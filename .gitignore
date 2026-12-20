@@ -1,0 +1,11 @@
+.godot/
+.import/
+data/meshes.bin
+release/
+engine/node.exe
+*.zip
+*.pck
+*.exe
+*.log
+.DS_Store
+node_modules/
