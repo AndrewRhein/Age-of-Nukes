@@ -260,7 +260,7 @@ function show(i){
   scene.add(current);
   bakeShading(current);
   const span = Math.max(sz.x, sz.z*1.3, sz.y*1.4);
-  target.set(0, Math.min(sz.y*0.42, 1.6), 0);
+  target.set(0, sz.y > 20 ? sz.y*0.42 : Math.min(sz.y*0.42, 1.6), 0);   // tall buildings: aim at mid-height
   home.dist = span * 2.35; home.az = 0.72; home.el = 0.55;
   Object.assign(goal, home); Object.assign(view, home);
   const r = span * 0.9;
@@ -355,6 +355,11 @@ window.__startViewer = () => { init(); tick(); };
 <script src="vehicles/13-university.js"></script>
 <script src="vehicles/14-power.js"></script>
 <script src="vehicles/15-hospital.js"></script>
+<script src="vehicles/16-office-glass.js"></script>
+<script src="vehicles/17-office-deco.js"></script>
+<script src="vehicles/18-office-postmodern.js"></script>
+<script src="vehicles/19-office-steel.js"></script>
+<script src="vehicles/20-office-podium.js"></script>
 <!-- /VEHICLES -->
 <script>__startViewer();</script>
 </body>

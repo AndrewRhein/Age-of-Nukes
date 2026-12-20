@@ -13,3 +13,8 @@
 13-university
 14-power
 15-hospital
+16-office-glass
+17-office-deco
+18-office-postmodern
+19-office-steel
+20-office-podium
