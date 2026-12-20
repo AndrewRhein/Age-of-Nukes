@@ -590,10 +590,43 @@ registerVehicle({
   add(C(0.011, 0.01, 10), rub, 0.388, 0.0, 0.054, R).rotation.z = Math.PI/2;
 
   // =====================================================================
+  // BULK: thicken body, uniform and armour around each bone's own axis (joints stay put, so the
+  // grip on the rifle and the skeleton are unchanged). x = front/back, z = side to side, per bone.
+  // =====================================================================
+  const BULK = {hips:[1.28,1.24], spine:[1.34,1.24], chest:[1.34,1.24], neck:[1.2,1.2], clavicle:[1.25,1.25],
+    upperarm:[1.3,1.3], forearm:[1.24,1.24], thigh:[1.28,1.28], shin:[1.2,1.2], foot:[1.08,1.12], toes:[1.08,1.12]};
+  const bulkOf = n => BULK[n.replace(/^[lr]_/, '')];
+  const chestK = BULK.chest;
+  {
+    root.updateMatrixWorld(true);
+    const isJoint = o => o && o.name && J[o.name] === o;
+    const meshes = []; root.traverse(o => { if(o.isMesh) meshes.push(o); });
+    const inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), S = new THREE.Matrix4();
+    for(const m of meshes){
+      let b = m.parent; while(b && !isJoint(b)) b = b.parent;
+      if(!b || !bulkOf(b.name)) continue;
+      const [kx, kz] = bulkOf(b.name);
+      inv.copy(b.matrixWorld).invert(); rel.multiplyMatrices(inv, m.matrixWorld);
+      S.makeScale(kx, 1, kz);
+      const g = m.geometry.clone(); g.applyMatrix4(rel); g.applyMatrix4(S);
+      if(rel.determinant() < 0){                       // mirrored part: keep faces pointing outward
+        if(g.index){ const a = g.index.array; for(let i=0;i<a.length;i+=3){ const t=a[i+1]; a[i+1]=a[i+2]; a[i+2]=t; } g.index.needsUpdate = true; }
+        else for(const key of Object.keys(g.attributes)){ const at = g.attributes[key], n = at.itemSize, arr = at.array;
+          for(let i=0;i<at.count;i+=3) for(let c=0;c<n;c++){ const t = arr[(i+1)*n+c]; arr[(i+1)*n+c] = arr[(i+2)*n+c]; arr[(i+2)*n+c] = t; } at.needsUpdate = true; }
+      }
+      g.computeBoundingBox(); g.computeBoundingSphere();
+      m.geometry = g; m.position.set(0,0,0); m.quaternion.identity(); m.scale.set(1,1,1);
+      b.add(m);
+    }
+    root.updateMatrixWorld(true);
+  }
+
+  // =====================================================================
   // SLING: body loop over left shoulder / under right arm (chest), short straps on the rifle
   // =====================================================================
   const sc = V(0.0, 0.12, 0);
-  const sl = [V(0.168, 0.15, -0.075), V(0.12, 0.25, -0.1), V(0.0, 0.31, -0.112), V(-0.12, 0.262, -0.1), V(-0.19, 0.19, -0.06), V(-0.214, 0.1, 0.0), V(-0.205, 0.035, 0.08), V(-0.145, 0.03, 0.162), V(0.0, 0.02, 0.205), V(0.1, 0.03, 0.18)];
+  const sl0 = [V(0.168, 0.15, -0.075), V(0.12, 0.25, -0.1), V(0.0, 0.31, -0.112), V(-0.12, 0.262, -0.1), V(-0.19, 0.19, -0.06), V(-0.214, 0.1, 0.0), V(-0.205, 0.035, 0.08), V(-0.145, 0.03, 0.162), V(0.0, 0.02, 0.205), V(0.1, 0.03, 0.18)];
+  const sl = sl0.map(v => V(v.x*chestK[0], v.y, v.z*chestK[1]));   // follow the bulked chest
   strapPath(CH, sl, 0.032, 0.004, od, sc);
   const ladder = A(rbox(0.012, 0.03, 0.04, 0.003), blk, 0, 0, 0, CH); ladder.position.copy(sl[0]).add(V(0.006, 0, 0)); ladder.rotation.set(-0.45, 0, -0.55);
   root.updateMatrixWorld(true);
