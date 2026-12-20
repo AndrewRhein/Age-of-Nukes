@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M2 Bradley 3D</title>
+<meta name="claude:search" content="An interactive low-poly 3D model of an M2 Bradley infantry fighting vehicle in desert tan. Drag to rotate, scroll or pinch to zoom, and snap back to an isometric front-quarter view. Blocky, toy-like model viewer on a dark ground.">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville&family=Figtree:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#141a1c;color:#e9e4da;font:15px/1.4 Figtree,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:absolute;inset:0 0 auto 0;padding:14px 18px;pointer-events:none;z-index:2}
+h1{margin:0;font:400 clamp(26px,4vw,38px)/1.05 "Libre Baskerville",Georgia,serif}
+.sub{margin-top:6px;color:#d8b97c;font-weight:700;font-size:13px}
+#stage{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,#3a4a3e 0%,#202a25 55%,#121618 100%);touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}
+canvas{display:block}
+.bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;z-index:2;width:calc(100% - 24px)}
+button{font:600 15px Figtree,sans-serif;color:#1b1d1a;background:#d8b97c;border:0;border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
+button.alt{background:#2c3631;color:#e9e4da;border:1px solid #4b5a51}
+button[aria-pressed=true]{background:#e9e4da;color:#1b1d1a}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.hint{position:absolute;right:18px;top:18px;font-size:13px;color:#a9b3ab;text-align:right;z-index:2;pointer-events:none}
+@media(max-width:600px){.hint{display:none}}
+
+.teams{display:flex;gap:6px;align-items:center;padding-left:4px}
+button.sw{width:44px;padding:0;border:2px solid #4b5a51}
+button.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px #141a1c inset}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:#a9b3ab}
+</style>
+<header><h1>M2 Bradley</h1><div class="sub">United States · infantry fighting vehicle</div></header>
+<div class="hint">Drag to rotate<br>Scroll or pinch to zoom</div>
+<div id="stage"><div id="load">Loading model…</div></div>
+<div class="bar">
+  <button id="reset">Reset view</button>
+  <button id="spin" class="alt" aria-pressed="false">Auto-rotate</button>
+  <button id="front" class="alt">Front</button>
+  <button id="side" class="alt">Side</button>
+  <button id="top" class="alt">Top</button>
+  <span class="teams" role="group" aria-label="Team colour">
+    <button class="sw" data-c="1f5ef0" aria-label="Blue team" aria-pressed="true" style="background:#1f5ef0"></button>
+    <button class="sw" data-c="d6352b" aria-label="Red team" aria-pressed="false" style="background:#d6352b"></button>
+    <button class="sw" data-c="2fa84f" aria-label="Green team" aria-pressed="false" style="background:#2fa84f"></button>
+    <button class="sw" data-c="f2c12e" aria-label="Yellow team" aria-pressed="false" style="background:#f2c12e"></button>
+  </span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const stage = document.getElementById('stage');
+document.getElementById('load').remove();
+
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight(0xfff2dd, 0x2c3330, 0.7));
+const sun = new THREE.DirectionalLight(0xfff0d8, 1.2);
+sun.position.set(-3, 12, 6.5);     // above and to the upper left of the starting view
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left:-7, right:7, top:7, bottom:-7, near:1, far:40});
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xd8e4ff, 0.28);
+fill.position.set(7, 4, -3);
+scene.add(fill);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({opacity:0.42}));
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------- materials ----------
+function grain(){
+  const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d'), img = g.createImageData(n, n);
+  for(let i=0;i<n*n;i++){
+    const v = 242 + Math.random()*13;
+    img.data[i*4] = img.data[i*4+1] = img.data[i*4+2] = v; img.data[i*4+3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.encoding = THREE.sRGBEncoding;
+  t.repeat.set(0.6, 0.6);
+  return t;
+}
+const GRAIN = grain();
+const lin = c => new THREE.Color(c).convertSRGBToLinear();
+const M = (c, o={}) => new THREE.MeshStandardMaterial(Object.assign({color:lin(c), roughness:0.92, metalness:0, flatShading:true}, o));
+const tan    = M(0xbd9a68, {map:GRAIN, vertexColors:true});
+const seam   = M(0x7c5f3d);
+const track  = M(0x262626);
+const pad    = M(0x171717);
+const wheelM = M(0xb48f5e);
+const hubM   = M(0x6c563a);
+const olive  = M(0x76843d);
+const oliveD = M(0x5b6630);
+const steel  = M(0x353838, {roughness:0.7});
+const glass  = M(0x1f4f6a, {roughness:0.35});
+const lamp   = M(0xf4f1e8);
+const red    = M(0x9a2e1c);
+const team   = M(0x1f5ef0, {roughness:0.6});   // RTS team colour (stripes)
+const rubber = M(0x1d1d1d);
+const brass  = M(0x8a7a52);
+
+const V = new THREE.Group();
+scene.add(V);
+function add(geo, mat, x=0, y=0, z=0, parent=V){
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+// boxes with a small chamfer so edges catch the light
+function box(w,h,d){
+  const b = Math.min(0.04, Math.min(w,h,d)*0.18);
+  if(b < 0.01) return new THREE.BoxGeometry(w,h,d);
+  const s = new THREE.Shape();
+  s.moveTo(-w/2+b,-h/2+b); s.lineTo(w/2-b,-h/2+b); s.lineTo(w/2-b,h/2-b); s.lineTo(-w/2+b,h/2-b);
+  const g = new THREE.ExtrudeGeometry(s, {depth:d-2*b, bevelEnabled:true, bevelThickness:b, bevelSize:b, bevelSegments:1});
+  g.translate(0,0,-(d-2*b)/2);
+  return g;
+}
+const cyl = (rt,rb,h,s=12) => new THREE.CylinderGeometry(rt,rb,h,s);
+// side profile (x,y) extruded across the vehicle's width
+function extrude(pts, depth, mat, z, parent=V, bev=0.05){
+  const s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
+  const g = new THREE.ExtrudeGeometry(s, {depth:depth-2*bev, bevelEnabled:bev>0, bevelThickness:bev, bevelSize:bev, bevelSegments:1});
+  g.translate(0, 0, -(depth-2*bev)/2);
+  return add(g, mat, 0, 0, z, parent);
+}
+// solid between a bottom outline and a smaller top outline (plan view, same point count) – gives sloped armour faces
+function frustum(bot, top, y0, y1, mat, parent){
+  const n = bot.length, pos = [];
+  const B = bot.map(([x,z]) => [x,y0,z]), T = top.map(([x,z]) => [x,y1,z]);
+  const tri = (a,b,c) => pos.push(...a,...b,...c);
+  for(let i=0;i<n;i++){
+    const j = (i+1)%n;
+    tri(B[i], B[j], T[j]); tri(B[i], T[j], T[i]);
+  }
+  for(let i=1;i<n-1;i++){ tri(T[0], T[i+1], T[i]); tri(B[0], B[i], B[i+1]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  // make winding face outward
+  g.computeVertexNormals();
+  const p = g.attributes.position, nrm = g.attributes.normal;
+  const cx = bot.reduce((a,b)=>a+b[0],0)/n, cz = bot.reduce((a,b)=>a+b[1],0)/n, cy = (y0+y1)/2;
+  for(let f=0; f<p.count; f+=3){
+    const mx = (p.getX(f)+p.getX(f+1)+p.getX(f+2))/3 - cx;
+    const my = (p.getY(f)+p.getY(f+1)+p.getY(f+2))/3 - cy;
+    const mz = (p.getZ(f)+p.getZ(f+1)+p.getZ(f+2))/3 - cz;
+    if(mx*nrm.getX(f) + my*nrm.getY(f) + mz*nrm.getZ(f) < 0){
+      for(let k=0;k<3;k++){ const t=[p.getX(f+1),p.getY(f+1),p.getZ(f+1)]; p.setXYZ(f+1,p.getX(f+2),p.getY(f+2),p.getZ(f+2)); p.setXYZ(f+2,...t); break; }
+    }
+  }
+  g.computeVertexNormals();
+  return add(g, mat, 0, 0, 0, parent);
+}
+
+// Axes: +X = front, +Y = up, +Z = vehicle's right side.
+
+// ---------- hull ----------
+const HW = 3.3;                       // hull width
+extrude([[-3.25,0.55],[-3.25,1.95],[1.35,1.95],[3.2,1.38],[3.3,1.05],[2.9,0.55]], HW, tan, 0);
+// fender ledge running along each side above the skirts
+[-1.72, 1.72].forEach(z => extrude([[-3.3,1.5],[-3.3,1.62],[1.4,1.62],[3.15,1.25],[3.15,1.13]], 0.26, tan, z, V, 0.03));
+// skirt armour: six tall panels per side, wheels peek out underneath
+const panelXs = [-2.68,-1.72,-0.76,0.2,1.16,2.12];
+[-1.86, 1.86].forEach(z => {
+  const out = Math.sign(z);
+  panelXs.forEach((x,i) => {
+    const w = i===5 ? 0.78 : 0.92;
+    add(box(w, 0.9, 0.16), tan, x + (i===5?-0.07:0), 1.03, z);
+    add(box(w-0.22, 0.035, 0.02), seam, x + (i===5?-0.07:0), 0.67, z + out*0.085);   // engraved groove
+    if(i<5) add(box(w-0.06, 0.17, 0.025), team, x, 0.95, z + out*0.088);             // team stripe
+    add(box(0.07,0.07,0.04), seam, x - w/2 + 0.12, 1.36, z + out*0.08);                // bolt heads
+    add(box(0.07,0.07,0.04), seam, x + w/2 - 0.12 + (i===5?-0.07:0)*0, 1.36, z + out*0.08);
+  });
+  // angled front skirt piece
+  const f = add(box(0.55, 0.55, 0.16), tan, 2.78, 1.12, z);
+  f.rotation.z = -0.5;
+});
+// rear: ramp outline, door, tail lights, stowage
+add(box(0.04, 1.1, 1.75), seam, -3.28, 1.22, 0.05);
+add(box(0.06, 0.42, 0.48), tan, -3.29, 1.3, 0.5);
+[-1.3, 1.3].forEach(z => add(box(0.06,0.14,0.2), red, -3.29, 1.82, z));
+// front: headlight guards, lights, tow hooks
+[-1.35, 1.35].forEach(z => {
+  add(box(0.22,0.24,0.34), tan, 3.28, 1.42, z);
+  add(box(0.05,0.12,0.2), lamp, 3.4, 1.43, z);
+});
+[-0.8, 0.8].forEach(z => add(box(0.18,0.14,0.16), steel, 3.33, 0.98, z));
+// glacis panel lines
+const slope = Math.atan((1.95-1.38)/(3.2-1.35));
+[[-0.95,2.0],[-0.95,2.55],[0.1,2.25],[0.1,2.8],[0.9,2.0]].forEach(([z,x]) => {
+  const g = add(box(0.42,0.025,0.05), seam, x, 1.95 - (x-1.35)*Math.tan(slope) + 0.015, z);
+  g.rotation.z = -slope;
+});
+// driver's hatch (front left) with periscopes
+add(cyl(0.3,0.32,0.12,8), tan, 0.95, 2.0, -0.95);
+add(box(0.3,0.1,0.14), glass, 1.25, 2.0, -0.95);
+// engine air grille (front right, ahead of the turret)
+add(box(0.9,0.04,0.9), track, 0.95, 1.96, 0.95);
+for(let i=0;i<6;i++) add(box(0.82,0.05,0.07), steel, 0.95, 1.99, 0.6 + i*0.14);
+// deck panel seams and rear deck dashes
+add(box(0.03,0.02,3.0), seam, -2.95, 1.96, 0);
+[[-2.7,-1.15],[-2.7,1.15],[-2.25,-1.15],[-2.25,1.15],[0.35,-1.15],[-0.1,-1.15]].forEach(([x,z]) => add(box(0.32,0.02,0.06), seam, x, 1.965, z));
+// tow cables along the hull sides, spare track links on the glacis
+[-1, 1].forEach(sd => {
+  for(let i=0;i<9;i++){ const c = add(cyl(0.035,0.035,0.42,5), M(0x4a4a44), -2.6 + i*0.42, 1.68, sd*1.74); c.rotation.z = Math.PI/2; }
+  [-2.85, 0.95].forEach(x => add(box(0.1,0.1,0.1), steel, x, 1.68, sd*1.76));
+});
+for(let i=0;i<3;i++){ const l = add(box(0.22,0.05,0.55), track, 2.45 + i*0.25, 0, -0.95 + 0.02); l.position.y = 1.95 - (l.position.x-1.35)*Math.tan(slope) + 0.035; l.rotation.z = -slope; }
+// grab handles, fuel caps, firing-port blocks
+[[-1.9,-1.25],[-1.2,-1.25],[0.2,-0.4]].forEach(([x,z]) => add(box(0.28,0.05,0.04), steel, x, 1.99, z));
+[[-0.9,1.3],[-2.4,-1.3]].forEach(([x,z]) => add(cyl(0.1,0.1,0.05,8), brass, x, 1.975, z));
+[-1, 1].forEach(sd => [-2.3,-1.35].forEach(x => {
+  add(box(0.24,0.2,0.1), tan, x, 1.78, sd*1.71);
+  add(cyl(0.04,0.04,0.06,6), rubber, x, 1.78, sd*1.77).rotation.x = Math.PI/2;
+}));
+// rear ramp hinges, handle, trailer hitch, jerrycans
+[-0.6, 0.7].forEach(z => add(cyl(0.06,0.06,0.3,6), steel, -3.3, 0.72, z).rotation.x = Math.PI/2);
+add(box(0.04,0.05,0.3), steel, -3.33, 1.3, -0.35);
+add(box(0.22,0.14,0.22), steel, -3.36, 0.75, 0.05);
+[1.05, 1.42].forEach(z => add(box(0.18,0.42,0.3), olive, -3.36, 1.42, z));
+// mud flaps behind the skirts
+[-1.86, 1.86].forEach(z => add(box(0.06,0.45,0.18), rubber, -3.2, 0.62, z));
+// exhaust on the right front
+add(box(0.3,0.16,0.18), steel, 1.65, 1.86, 1.62);
+
+// ---------- running gear ----------
+function trackSide(z){
+  const out = Math.sign(z);
+  const s = new THREE.Shape();
+  s.moveTo(-2.7, 0.02);
+  s.lineTo(2.55, 0.02);
+  s.absarc(2.62, 0.62, 0.42, -Math.PI/2.2, Math.PI/2, false);
+  s.lineTo(-2.92, 1.04);
+  s.absarc(-2.98, 0.62, 0.42, Math.PI/2, Math.PI*1.45, false);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, {depth:0.6, bevelEnabled:false, curveSegments:6});
+  g.translate(0,0,-0.3);
+  add(g, track, 0, 0, z);
+  for(let i=0;i<24;i++) add(box(0.13,0.05,0.62), pad, -2.75 + i*0.235, 0.015, z);
+  for(let i=0;i<6;i++){
+    const x = -2.3 + i*0.9;
+    const w = add(cyl(0.34,0.34,0.18,8), wheelM, x, 0.37, z + out*0.24); w.rotation.x = Math.PI/2; w.rotation.y = Math.PI/8;
+    const h = add(cyl(0.15,0.15,0.05,8), hubM, x, 0.37, z + out*0.35);    h.rotation.x = Math.PI/2; h.rotation.y = Math.PI/8;
+  }
+  const sp = add(cyl(0.36,0.36,0.18,10), steel, 2.62, 0.62, z + out*0.24); sp.rotation.x = Math.PI/2;
+  const id = add(cyl(0.3,0.3,0.18,8), wheelM, -2.98, 0.62, z + out*0.24); id.rotation.x = Math.PI/2;
+}
+trackSide(-1.38);
+trackSide(1.38);
+
+// ---------- turret (offset to the right, behind the driver and engine) ----------
+const T = new THREE.Group();
+T.position.set(-0.55, 1.95, 0.32);
+V.add(T);
+add(cyl(1.02,1.06,0.14,12), seam, 0, 0.07, 0, T);   // turret ring
+// angular armoured body: sloped front and sides, flat roof
+frustum(
+  [[1.15,-0.62],[1.15,0.62],[0.7,1.02],[-1.0,1.02],[-1.3,0.78],[-1.3,-0.78],[-1.0,-1.02],[0.7,-1.02]],
+  [[0.72,-0.5],[0.72,0.5],[0.38,0.82],[-0.88,0.82],[-1.12,0.62],[-1.12,-0.62],[-0.88,-0.82],[0.38,-0.82]],
+  0.13, 0.92, tan, T);
+// gun mantlet and 25 mm cannon
+add(box(0.42,0.46,0.62), tan, 1.25, 0.5, 0, T);
+add(box(0.3,0.32,0.4), tan, 1.55, 0.5, 0, T);
+const sleeve = add(cyl(0.12,0.12,0.45,8), steel, 1.9, 0.5, 0, T); sleeve.rotation.z = Math.PI/2;
+const barrel = add(cyl(0.06,0.06,2.1,8), steel, 3.0, 0.5, 0, T);  barrel.rotation.z = Math.PI/2;
+const muzzle = add(cyl(0.1,0.1,0.26,8), steel, 4.08, 0.5, 0, T);  muzzle.rotation.z = Math.PI/2;
+// coaxial machine gun
+const coax = add(cyl(0.035,0.035,0.55,6), steel, 1.55, 0.36, 0.38, T); coax.rotation.z = Math.PI/2;
+// commander's hatch (right rear of roof) with vision blocks
+add(cyl(0.36,0.4,0.16,8), tan, -0.45, 1.0, 0.38, T);
+add(cyl(0.28,0.28,0.05,8), seam, -0.45, 1.1, 0.38, T);
+for(let i=0;i<6;i++){
+  const a = i/6*Math.PI*2;
+  const v = add(box(0.13,0.08,0.06), glass, -0.45 + Math.cos(a)*0.37, 1.0, 0.38 + Math.sin(a)*0.37, T);
+  v.rotation.y = -a;
+}
+// gunner's sight housing (left front of roof)
+add(box(0.55,0.36,0.42), tan, 0.15, 1.1, -0.4, T);
+add(box(0.04,0.2,0.3), glass, 0.43, 1.12, -0.4, T);
+// smoke grenade dischargers on the front corners
+[-0.78, 0.78].forEach(z => {
+  const g = new THREE.Group(); g.position.set(0.7, 0.72, z); g.rotation.y = z>0 ? -0.6 : 0.6; T.add(g);
+  add(box(0.24,0.22,0.3), tan, -0.06, 0, 0, g);
+  for(let i=0;i<4;i++){ const t = add(cyl(0.045,0.045,0.22,6), steel, 0.08, -0.05 + (i>>1)*0.1, -0.08 + (i&1)*0.16, g); t.rotation.z = -Math.PI/2.6; }
+});
+// TOW missile launcher folded against the left side
+const tow = new THREE.Group();
+tow.position.set(-0.3, 0.62, -1.28);
+T.add(tow);
+// pivot arm and cradle bolted to the turret side
+add(box(0.62,0.42,0.48), tan, 0, -0.02, 0.36, tow);
+const hinge = add(cyl(0.09,0.09,0.5,8), steel, 0, 0.18, 0.4, tow); hinge.rotation.z = Math.PI/2;
+add(box(1.4,0.08,0.36), tan, 0, -0.12, 0.02, tow);      // cradle under the tubes
+[-0.5, 0.5].forEach(x => add(box(0.08,0.62,0.38), steel, x, 0.2, 0.02, tow));   // retaining straps
+[0.07, 0.39].forEach(y => {
+  const tb = add(cyl(0.16,0.16,1.6,10), olive, 0, y, 0, tow); tb.rotation.z = Math.PI/2;
+  [0.82,-0.82].forEach(x => { const c = add(cyl(0.17,0.17,0.07,10), oliveD, x, y, 0, tow); c.rotation.z = Math.PI/2; });
+  const ring = add(cyl(0.175,0.175,0.06,10), oliveD, 0.25, y, 0, tow); ring.rotation.z = Math.PI/2;
+});
+// team stripes on both turret sides (follow the sloped armour)
+[-1, 1].forEach(sd => {
+  const st = add(box(1.25,0.16,0.03), team, -0.2, 0.52, sd*0.935, T);
+  st.rotation.x = sd * -0.248;
+});
+// wind sensor mast and IR searchlight
+add(cyl(0.02,0.02,0.45,5), steel, -0.95, 1.15, -0.55, T);
+add(box(0.12,0.06,0.06), steel, -0.95, 1.38, -0.55, T);
+add(box(0.26,0.22,0.24), tan, 0.35, 1.0, 0.62, T);
+add(box(0.03,0.15,0.17), glass, 0.49, 1.0, 0.62, T);
+// lifting eyes and roof vent
+[[0.5,-0.7],[0.5,0.7],[-0.95,-0.7],[-0.95,0.7]].forEach(([x,z]) => { const e = add(new THREE.TorusGeometry(0.05,0.018,4,6), steel, x, 0.95, z, T); e.rotation.y = Math.PI/2; });
+add(cyl(0.12,0.14,0.08,6), seam, -0.2, 0.96, 0.05, T);
+// rear bustle stowage and antennas
+add(box(0.42,0.4,1.5), tan, -1.45, 0.42, 0, T);
+// stowage rack on the bustle with bags and tie-down straps
+[-0.7, 0.7].forEach(z => add(box(0.5,0.05,0.05), steel, -1.5, 0.67, z, T));
+add(box(0.38,0.22,0.6), oliveD, -1.48, 0.76, 0.3, T);
+add(box(0.34,0.18,0.45), M(0x6b5a3c), -1.48, 0.74, -0.3, T);
+[0.15,0.45,-0.2,-0.42].forEach(z => add(box(0.4,0.24,0.03), rubber, -1.48, 0.76, z, T));
+[[-1.5,0.6],[-1.5,-0.6]].forEach(([x,z]) => {
+  add(cyl(0.06,0.07,0.12,6), steel, x, 0.68, z, T);
+  add(cyl(0.012,0.016,2.2,4), M(0x111111), x, 1.8, z, T);
+});
+
+// soft shading: parts darken toward their base and toward the ground, like a baked ambient-occlusion pass
+V.updateMatrixWorld(true);
+const wp = new THREE.Vector3();
+V.traverse(o => {
+  if(!o.isMesh || o.material !== tan) return;
+  const g = o.geometry, p = g.attributes.position;
+  g.computeBoundingBox();
+  const lo = g.boundingBox.min.y, span = Math.max(1e-3, g.boundingBox.max.y - lo);
+  const col = new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){
+    wp.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+    const k = 0.8 + 0.1*((p.getY(i)-lo)/span) + 0.1*Math.min(1, Math.max(0, wp.y/2.6));
+    col[i*3] = col[i*3+1] = col[i*3+2] = k;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+});
+
+V.position.set(-0.2, 0, -0.1);
+
+// ---------- camera control ----------
+const target = new THREE.Vector3(0, 1.25, 0);
+const IMG = {az: 0.72, el: 0.58, dist: 16};   // matches the reference angle: front quarter, vehicle's right side, from above
+const view = {...IMG}, goal = {...IMG};
+let spin = false;
+
+function place(){
+  const c = Math.cos(view.el);
+  camera.position.set(
+    target.x + view.dist * c * Math.sin(view.az),
+    target.y + view.dist * Math.sin(view.el),
+    target.z + view.dist * c * Math.cos(view.az));
+  camera.lookAt(target);
+}
+const clampEl = e => Math.max(0.03, Math.min(1.5, e));
+const clampD = d => Math.max(7, Math.min(40, d));
+
+const pts = new Map();
+let pinch0 = 0, dist0 = 0;
+stage.addEventListener('pointerdown', e => {
+  stage.setPointerCapture(e.pointerId);
+  pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  stage.classList.add('drag');
+  if(pts.size === 2){
+    const [a,b] = [...pts.values()];
+    pinch0 = Math.hypot(a.x-b.x, a.y-b.y); dist0 = goal.dist;
+  }
+});
+stage.addEventListener('pointermove', e => {
+  const p = pts.get(e.pointerId); if(!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if(pts.size === 1){
+    goal.az -= dx * 0.008;
+    goal.el = clampEl(goal.el + dy * 0.006);
+  } else if(pts.size === 2 && pinch0){
+    const [a,b] = [...pts.values()];
+    goal.dist = clampD(dist0 * pinch0 / Math.hypot(a.x-b.x, a.y-b.y));
+  }
+});
+const up = e => { pts.delete(e.pointerId); if(!pts.size) stage.classList.remove('drag'); if(pts.size < 2) pinch0 = 0; };
+stage.addEventListener('pointerup', up);
+stage.addEventListener('pointercancel', up);
+stage.addEventListener('wheel', e => { e.preventDefault(); goal.dist = clampD(goal.dist * (1 + Math.sign(e.deltaY) * 0.1)); }, {passive:false});
+
+function go(az, el, dist){
+  // take the short way round
+  const tau = Math.PI*2;
+  goal.az = az + Math.round((goal.az - az)/tau)*tau;
+  goal.el = el; goal.dist = dist;
+}
+document.getElementById('reset').onclick = () => go(IMG.az, IMG.el, IMG.dist);
+document.getElementById('front').onclick = () => go(Math.PI/2, 0.12, 16);
+document.getElementById('side').onclick = () => go(0, 0.1, 18);
+document.getElementById('top').onclick = () => go(goal.az, 1.5, 19);
+const spinBtn = document.getElementById('spin');
+document.querySelectorAll('.sw').forEach(b => b.onclick = () => {
+  team.color.copy(lin(parseInt(b.dataset.c, 16)));
+  document.querySelectorAll('.sw').forEach(o => o.setAttribute('aria-pressed', o === b));
+});
+spinBtn.onclick = () => { spin = !spin; spinBtn.setAttribute('aria-pressed', spin); };
+
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.fov = w / h < 0.9 ? 44 : 30;   // fit the vehicle on tall/phone screens
+  camera.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(resize);
+ro.observe(stage);
+resize();
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tick(){
+  if(spin && !pts.size) goal.az += 0.004;
+  const k = reduce ? 1 : 0.15;
+  view.az += (goal.az - view.az) * k;
+  view.el += (goal.el - view.el) * k;
+  view.dist += (goal.dist - view.dist) * k;
+  place();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+tick();
+}
+</script>
+</body>
+</html>
