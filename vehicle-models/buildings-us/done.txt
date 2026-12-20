@@ -1,0 +1,15 @@
+01-hq
+02-home
+03-flats
+04-farm
+05-field
+06-lumber
+07-mine
+08-oil
+09-refinery
+10-depot
+11-market
+12-dock
+13-university
+14-power
+15-hospital
