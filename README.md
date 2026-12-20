@@ -1,0 +1,48 @@
+# Age of Nukes
+
+PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **City start** for an established base or **Start skirmish** for an economy opening.
+
+## Shared rules and art handoff
+
+[ROSTER.md](ROSTER.md) lists all 50 units and 45 buildings with stable IDs, production sources and current visuals. France, the United States, Germany and the United Kingdom share one baseline. New nations inherit it via the nations array in [engine/roster.mjs](engine/roster.mjs). No nation-specific bonuses or unit restrictions are active. Current numbers are provisional.
+
+- Edit class data, costs, vision and production in `engine/roster.mjs`. Preserve IDs even if the art or display name changes. Several classes deliberately share a temporary visual family.
+- The `art` field chooses a unit's visual family. Buildings use their own ID or an `img` tile in the town sheet. Mesh definitions and poses live in `tools/models.js` and `tools/abrams.js`. Bake them after editing. Keep the contact point at ground level and verify turret pivots, muzzle tips, team tint, recoil and shadows at gameplay scale.
+- `visuals.gd` handles rendering, animation and lower-detail representations. `command.gd` handles the resource strip, portrait and command grid, production, roster and minimap. Check portraits in both production and selection panels when replacing a model.
+- `engine/sim.mjs` runs the fixed 10 Hz simulation. `engine/formations.mjs` assigns facing-relative destination slots. `engine/bridge.mjs` sends visibility-filtered state over a private local connection to `main.gd`. `motion.gd` samples position and angle between snapshots each rendered frame. The field uses a fixed orthographic 2:1 view. Model inspection has independent controls.
+
+## Run from source
+
+Use Godot 4.8 and Node.js 22 or newer. No npm packages are needed. On Windows place a copy of the Windows Node runtime at `engine/node.exe` before running from the editor. On Linux make node available on PATH. Run these commands from the repository root.
+
+```sh
+node tools/bake.mjs
+godot --headless --import
+godot
+```
+
+The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Repeat the bake after changes to definitions or models. Commit the updated catalog and roster alongside source changes.
+
+## Play
+
+- Right-click to move, gather, repair, board, attack or set a rally point. Shift queues waypoints or construction. X then click sends an attack-move. Delete stops selected units.
+- Choose line, box, staggered or flank before the next move. Aggressive units close on visible targets. Defensive units return to their post. Stand ground fires in range. No attack waits for an explicit attack order. O toggles sight and weapon circles for a single selection.
+- Tab cycles worker building groups. Shift-click a production button to request five units. Click a queued portrait to cancel that specific job and refund its cost. Select multiple matching factories to split orders.
+- WASD, arrows, middle drag or minimap pan the field. H finds headquarters. I cycles idle workers. B selects workers and G the military. Ctrl+digit stores a group. Space pauses solo play. F11 toggles fullscreen.
+- Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
+
+## Checks
+
+```sh
+node tools/mechanics.mjs
+node tools/check.mjs
+godot --headless --script tools/motion_test.gd
+godot --headless -- --test=controls
+godot --headless -- --test=stress
+```
+
+For graphical checks, set IT_CAPTURE to an existing absolute directory and run `godot -- --test=panel`, `godot -- --test=wide` or `godot -- --test=roster` with a display. The 2,000-unit scenario starts with four armies of 500. It bypasses the normal 200 population cap and serves as a stress test. It does not establish a frame rate on any particular PC.
+
+## Windows packaging
+
+Install Godot's matching 4.8 export templates. After baking and importing, create a sibling release directory and run `godot --headless --export-release Windows`. Place every engine/*.mjs file, the Windows x64 Node runtime named node.exe and its LICENSE in release/engine. Include the font licenses from ui and Godot license and third-party notices in the release folder. Archive the whole folder, including the EXE and PCK. The launcher depends on the external engine files. This preview is unsigned and saves no ongoing matches.

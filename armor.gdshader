@@ -1,0 +1,26 @@
+shader_type spatial;
+render_mode cull_disabled, unshaded;
+uniform sampler2D atlas:filter_linear_mipmap;
+uniform vec3 team;
+varying vec3 n;
+varying float h;
+void vertex(){
+ n=normalize(mat3(MODEL_MATRIX)*NORMAL);
+ h=VERTEX.y;
+}
+void fragment(){
+ vec3 a=normalize(n);
+ if(dot(a,vec3(.612,.5,.612))<0.)a=-a;
+ float d=max(0.,dot(a,normalize(vec3(-.89,1.,-.29))));
+ float shade=.585+.155*a.y+.458*d+.082*pow(d,9.);
+ float id=round(COLOR.a*8.)-1.;
+ vec3 base=id>3.5?team:COLOR.rgb;
+ if(id>=0.&&id<3.5){
+  vec2 q=UV/6.;
+  vec2 cell=vec2(mod(id,2.),floor(id*.5));
+  float val=textureGrad(atlas,(cell+.024+.952*fract(q))*.5,dFdx(q)*.478,dFdy(q)*.478).g/(id<1.5?.287:.57);
+  base*=mix(1.,clamp(val,.32,1.94),id<1.5?.88:.61);
+ }
+ float grain=fract(sin(dot(floor(FRAGCOORD.xy),vec2(11.133,72.327)))*4182.28)-.5;
+ ALBEDO=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
+}

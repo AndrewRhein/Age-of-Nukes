@@ -1,0 +1,611 @@
+// All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
+export const N=208, POP=200, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
+export const colors=['#3687ff','#f2574c','#00c198','#edb12b']
+import {types,price,swivels,sight,foot,canBuild} from './roster.mjs'
+import {slots,formations} from './formations.mjs'
+export * from './roster.mjs'
+export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
+const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math.round(x*10000)/10000;
+export const basepoints=[[43,56],[165,152],[152,43],[56,165]];
+export class World{
+ constructor(room){
+ this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
+ const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
+ for(let j=0;j<N*N;j++){
+ let x=j%N+.5,y=(j/N|0)+.5,u=x-mid,v=y-mid;
+ let d=83-Math.pow(Math.abs(u)**3.4+Math.abs(v)**3.4,1/3.4)+1.35*Math.cos(u*.38)*Math.cos(v*.38)+.7*Math.cos(u*.68)*Math.cos(v*.68);
+ if(room.map===1)d-=Math.max(0,28-Math.abs(u)*1.3);
+ if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23+1.7*Math.cos(u*.5));
+ for(let [a,b] of basepoints)d=Math.max(d,17-Math.hypot(x-a,y-b));
+ this.terrain[j]=d;this.land[j]=+(d>=0);
+ }
+ room.players.forEach((m,i)=>{
+ const [x,y]=basepoints[i],p={...m,id:i,stock:[435,555,360,205],era:0,dead:false,tech:{},next:0};this.players.push(p);
+ p.hq=this.add(i,'hq',x+.5,y+.5);
+ this.add(i,'home',x-5,y+1);this.add(i,'camp',x+1.5,y-5.5);this.add(i,'farm',x+6.5,y-.5);this.add(i,'field',x+10.5,y-.5);
+ let sources=[];
+ for(let [dx,dy,r] of [[-4,6,0],[-5,-4,1],[-1,7,2],[6,-5,3]]){
+ let group=[];
+ for(let k=0;k<(r===1?15:4);k++){
+ for(let a=0;a<60;a++){
+ let X=x+dx+Math.round((rand()-.5)*(r===1?5:2)),Y=y+dy+Math.round((rand()-.5)*(r===1?5:2));
+ if(this.free(X,Y)){group.push(this.node(X,Y,r));break}
+ }}
+ sources.push(group);
+ }
+ for(let h=0;h<8;h++){
+ let r=h%4,n=sources[r][h<4?0:1]||sources[r][0],s=this.add(i,'worker',x+[.5,-2.5,1.5,3.5,-2.5,-2.5,-.5,3.5][h],y+[3.5,-1.5,3.5,.5,2.5,.5,3.5,-1.5][h]);if(this.block[cell(s.x,s.y)]){s.x=x+2.5;s.y=y+3.5}if(n)this.order(s,n.x,n.y,n)
+ }
+ for(let h=0;h<3;h++)this.add(i,'rifle',x+2.6+h*.98,y+5.2-h*.83);
+ let armor=this.add(i,'tank',x+6,y+3);armor.angle=-.37;
+ let best=1e6,sx,sy;
+ for(let j=0;j<N*N;j++){
+ let X=j%N+.5,Y=Math.floor(j/N)+.5;
+ if(this.terrain[j]>-1.75)continue;
+ let score=(X-x)**2+(Y-y)**2+Math.abs(X-Y-x+y)*10;
+ if(score<best){best=score;sx=X;sy=Y}
+ }
+ let boat=this.add(i,'boat',sx,sy);boat.angle=-.46;
+ 
+ });
+ for(let i=0;i<520;i++){
+ let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
+ let many=r===1?12+rand()*24:4;
+ for(let j=0;j<many;j++){
+ let X=Math.round(x+(rand()-.5)*Math.sqrt(many)),Y=Math.round(y+(rand()-.5)*Math.sqrt(many));
+ if(this.free(X,Y)&&basepoints.every(([a,b])=>Math.hypot(X-a,Y-b)>20))this.node(X,Y,r)
+ }}
+ this.recount();
+ if(room.city&&!room.code)this.city();
+ }
+ // Optional solo scene, using the actual placement grid, economy and unit orders.
+ city(){
+  const p=this.players[0],[X,Y]=basepoints[0];
+  const plot=(k,x,y)=>{
+   const s=this.snap(k,X+x,Y+y)
+   if(this.site(k,s))return this.add(0,k,s.x,s.y)
+  }
+  for(let y=-6;y<=10;y+=2)plot('home',-10,y)
+  for(let y=-2;y<=6;y+=2)plot('home',-13,y)
+  for(let x=4;x<=14;x+=2)plot('home',x,-10)
+  for(let y of [10.5,13.5])for(let x of [-5.5,-2.5,.5,3.5])plot(x===-2.5&&y===10.5?'farm':'field',x,y)
+  plot('field',13.5,-.5)
+  plot('depot',-6,5);plot('depot',-7,13);plot('depot',9,3);
+  plot('mill',11,-6);plot('works',16,-6);plot('hospital',-5.5,-10.5);plot('oil',6.5,-14.5);
+  plot('camp',-.5,-11.5);plot('lab',1.5,-16.5);plot('airport',18.5,5.5)||plot('airport',17.5,3.5);
+  for(let [x,y] of [[-12,11],[6,12],[10,12],[17,-2],[0,-9],[-9,-9]])plot('guard',x,y)
+  for(let x=-6;x<5;x++)plot('wall',x+.5,16.5)
+  this.recount()
+  for(const [kind,tx,ty] of [['dock',-15,-7],['port',-6,-19]]){
+   let best=Infinity,site
+   for(let dx=-29;dx<7;dx++)for(let dy=-29;dy<7;dy++){
+    const pos=this.snap(kind,X+dx,Y+dy),score=(dx-tx)**2+(dy-ty)**2
+    let water=0;this.footprint(pos,j=>{if(!this.land[j])water++})
+    const rank=score+Math.abs(water-12)*3
+    if(rank<best&&this.site(kind,pos)){best=rank;site=pos}
+   }
+   if(site)this.add(0,kind,site.x,site.y)
+  }
+  this.recount()
+  let farms=this.active.filter(o=>o.i===0&&o.k==='field')
+  for(let f of farms){
+   f.crop=(farms.indexOf(f)*43+24)%150;let u=this.add(0,'worker',f.x,f.y);this.order(u,f.x,f.y,f)
+  }
+  for(let x=0;x<6;x++)for(let y=0;y<3;y++){
+    const a=X+3+x*.94,b=Y+6.4+y*.85;
+    if(this.free(Math.floor(a),Math.floor(b)))this.add(0,x===5?'rocket':'rifle',a,b).angle=.18
+  }
+  for(let x of ([10.65,14.5,18.35]))this.add(0,'tank',X+x,Y+8.6).angle=.03;
+  {
+    for(const [k,dx,dy] of [['bradley',13.6,13.15],['humvee',17.35,13.15],['arty',21.1,13.15],['apache',15.9,2.3],['jet',20.1,1.8]]){
+      for(let j=0;j<15;j++){
+        const x=X+dx+j%4,y=Y+dy+Math.floor(j/4)
+        if(!this.free(x|0,y|0))continue
+        const u=this.add(0,k,x,y);u.angle=-.11;break
+      }
+    }
+    const port=this.owned.find(a=>!a.i&&a.k==='port')
+    if(port){
+      let best=Infinity,water
+      for(let j=0;j<N*N;j++)if(this.terrain[j]<-1.3&&!this.block[j]){
+        const x=j%N+.5,y=Math.floor(j/N)+.5,d=Math.hypot(x-port.x,y-port.y)
+        if(d>5.4&&d<best){best=d;water={x,y}}
+      }
+      if(water)this.add(0,'ship',water.x,water.y).angle=-.46
+    }
+  }
+  p.stock=[1900,2800,1600,800];
+  // The visual city study opens with the entire roster ready to inspect.
+  p.era=2;p.tech={ind:true,avi:true,guns:true,tools:true};
+  this.recount()
+ }
+ free(x,y){let j=x+y*N;return this.land[j]&&!this.block[j]&&!this.fields[j]}
+ node(x,y,r){let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=[240,150,1100,760][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
+ footprint(o,f){let d=o.size/2,dx=(o.span||o.size)/2;for(let y=Math.round(o.y-d);y<o.y+d-.01;y++)for(let x=Math.round(o.x-dx);x<o.x+dx-.01;x++)f(y*N+x)}
+ add(i,k,x,y,unfinished=false){
+ let d=types[k]||{hp:1,size:1},p=this.players[i],max=d.hp;
+ let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:d.armor||d.sea?.55:.25,build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
+ this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
+   this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0
+ }else if(d.surface)this.footprint(o,j=>this.fields[j]=o.id)
+ else if(o.b||i<0)this.footprint(o,j=>this.block[j]=o.id);
+ return o
+ }
+ spawn(a,k){
+ let d=types[k],z=a.size/2;
+ if(d.air){
+   const u=this.add(a.i,k,a.x-(a.k==='airport'?2:0),a.y);u.home=a.id;u.angle=0
+   if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true)
+   return u
+ }
+ for(let l=0;l<8;l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
+ let x=a.x+dx*(z+.5+l)+dy*off,y=a.y+dy*(z+.5+l)+dx*off,j=cell(x,y);
+ if(!this.objs.some(o=>!o.b&&o.i>=0&&dist(o,{x,y})<.75)&&!this.block[j]&&this.land[j]===+!d.sea&&x>1&&y>1&&x<N-1&&y<N-1){
+ let u=this.add(a.i,k,x,y);u.home=a.id;if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true);return u
+ }}
+ return this.add(a.i,k,a.x,a.y)
+ }
+ recount(){
+ for(let p of this.players){p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
+ this.army=[];this.active=[];
+ for(let o of this.owned)if(o.i>=0&&o.hp>0){
+ let p=this.players[o.i];if(o.inside){p.used+=types[o.k].pop||1;continue}this.active.push(o);
+ if(o.b){if(!o.build){p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
+ else{p.used+=types[o.k].pop||1;this.army.push(o)}
+ }
+ }
+ snap(k,x,y){let {size,span}=types[k],width=span||size;return {span,x:Math.round(x-width/2)+width/2,y:Math.round(y-size/2)+size/2,size}}
+ site(k,o){
+ const half=(o.span||o.size)/2;let ok=o.x>Math.max(half,3)&&o.x<N-Math.max(half,3)&&o.y>3&&o.y<N-3,water=0;
+ this.footprint(o,j=>{if(this.block[j]||this.fields[j])ok=false;if(!this.land[j])water++});
+ if(this.army?.some(a=>!types[a.k].air&&Math.abs(a.x-o.x)<half&&Math.abs(a.y-o.y)<o.size/2))return false;
+ return ok&&(types[k].shore?water>2&&water<o.size**2-1:k==='bridge'?water>0:water===0)
+ }
+ note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
+ pay(p,k){let priceList=price(p,k);if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>p.stock[j]-=v);return true}
+ orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=types[a.k].train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k])}
+ command(i,c){
+ const p=this.players[i];if(!p||p.dead||this.win!==-1)return;
+ const {kind,what:k}=c,d=Object.hasOwn(types,k)?types[k]:null,units=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.i===i&&a.hp>0),a=units[0],tar=this.ids[c.target],x=clamp(c.x/100,1,N-1),y=clamp(c.y/100,1,N-1);
+ if(kind==='giveup'){p.hq.hp=0;return}
+ if(kind==='chat'){this.note(-1,p.name+' · '+k);return}
+ if(!a)return;
+ if(kind==='train'&&d&&this.orders(a).includes(k)){
+ if(a.q.length>=8)return this.note(i,'Production queue full');
+ if((d.age||0)>p.era)return this.note(i,'Advance at your headquarters first');
+ if(d.tech&&this.active.some(u=>u.i===i&&u.q.some(q=>q.k===k)))return;
+ if(!d.tech&&p.used+p.pending+(d.pop||1)>p.cap)return this.note(i,'Population limit. Build a house.');
+ if(this.pay(p,k)){a.q.push({k,left:d.time*T,serial:a.nextSlot=(a.nextSlot||0)+1});if(!d.tech)p.pending+=d.pop||1}
+ }else if(kind==='cancel'&&a.b&&a.q.length){
+ let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
+ if(slot<0)return;
+ let [q]=a.q.splice(slot,1);price(p,q.k).forEach((v,j)=>p.stock[j]+=v);this.recount()
+ }else if(kind==='build'&&d?.b&&k!=='hq'&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
+ let spot=this.snap(k,x,y);
+ if(!this.site(k,spot))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
+ if(!this.pay(p,k))return;
+ let o=this.add(i,k,spot.x,spot.y,true);
+ for(let u of units)if(canBuild(u,d)){this.clearRoute(u);let prev=['return','gather'].includes(u.job)?u.source:u.resume;if(u.job==='build'&&(c.queue||k==='wall'&&this.ids[u.target]?.k==='wall')){(u.follow??=[]).push(o.id);continue}this.order(u,o.x,o.y,o);u.resume=prev}
+ }else if(kind==='up'){
+   if(['aggressive','defensive','stand','passive'].includes(k)){
+    for(const u of units)if(!u.b){
+     u.stance=k;u.foe=0;u.anchor=null
+     if(u.job==='returnPost')this.idle(u)
+    }
+   }else if(k==='unload')for(const u of units)this.unload(u)
+   else if(a.k==='market'&&!a.build&&/^swap[0-3]$/.test(k)){
+    const ri=Number(k[4]),other=(ri+1)%4
+    if(p.stock[ri]<100)return this.note(i,'Need 100 resources to exchange')
+    p.stock[ri]-=100;p.stock[other]+=75
+   }
+ }else if(kind==='go'){
+   for(const u of units)if(u.b)u.rally={x,y,id:tar?.id}
+   const group=units.filter(u=>!u.b)
+   const [shape,mode]=String(k||'line').split(' ')
+   const gap=group.some(u=>types[u.k].sea)?2.55:group.some(u=>types[u.k].armor)?1.7:1.04
+   for(const slot of slots(group,{x,y},formations.includes(shape)?shape:'line',gap,u=>c.queue&&u.route.at(-1)||u)){
+    let u=slot.unit
+    if(u.job==='fuel')continue
+    const order={x:clamp(slot.x,1,N-1),y:clamp(slot.y,1,N-1),id:tar?.id,attack:c.attack||mode==='patrol',mode}
+    if(c.queue&&['advance','move','attack','attackTo'].includes(u.job)){
+     if(u.route.length<20)u.route.push(order)
+    }else{
+     this.clearRoute(u)
+     this.dispatch(u,order)
+    }
+   }
+ }else if(kind==='stop')for(let u of units){
+   u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[]
+   if(u.job!=='fuel')this.idle(u)
+ }
+ }
+ clearRoute(u){u.route=[];u.patrol=null;u.escort=null;u.anchor=null}
+ dispatch(u,v){
+   const o=this.ids[v.id]
+   if(o&&o!==u&&o.i===u.i&&['guard','follow'].includes(v.mode)){
+    u.escort={id:o.id,guard:v.mode==='guard'};this.idle(u);return
+   }
+   if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);return}
+   this.order(u,v.x,v.y,o,v.attack)
+ }
+ unload(t){
+   if(!t.passengers?.length)return
+   const left=[]
+   for(const id of t.passengers){
+    const a=this.ids[id]
+    if(!a)continue
+    let found=false
+    for(let r=1;r<=5&&!found;r++)for(const [dx,dy] of dirs){
+     const x=Math.floor(t.x)+dx*r,y=Math.floor(t.y)+dy*r
+     if(x<1||x>=N-1||y<1||y>=N-1||!this.free(x,y)||this.owned.some(v=>!v.inside&&v.hp>0&&Math.floor(v.x)===x&&Math.floor(v.y)===y))continue
+     a.inside=0;a.x=x+.5;a.y=y+.5;this.idle(a);found=true;break
+    }
+    if(!found)left.push(id)
+   }
+   t.passengers=left
+   if(left.length)this.note(t.i,'Move closer to open ground')
+ }
+ walkable(u,j){
+   const tile=this.ids[this.fields[j]],b=this.ids[this.block[j]]
+   const bridge=tile?.k==='bridge'&&!tile.build
+   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
+ }
+ idle(u){u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ order(u,x,y,o,attack=false){
+ if(u.job==='fuel')return;
+ this.idle(u);u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
+ if(o?.hp>0){
+ if(o.i===u.i&&o!==u&&foot(u)&&types[o.k].carry&&!o.build&&o.passengers.length<types[o.k].carry&&!(u.k==='worker'&&o.hp<o.max)){u.job='board'}
+ else if(o.i>=0&&o.i!==u.i&&types[u.k].damage&&this.can(u,o))u.job='attack';
+ else if(['worker','engineer'].includes(u.k)&&o.i===u.i&&o.b&&(o.build||o.hp<o.max))u.job='build';
+ else if(u.k==='worker'&&o.r!==undefined&&(o.i<0||o.i===u.i)){u.job='gather';u.source=o.id;u.resource=o.r}
+ if(!['move','advance'].includes(u.job))u.target=o.id;
+ }
+ }
+ near(u,test,list=this.active){let best=null,d=Infinity;for(let a of list)if(a.hp>0&&test(a)){let r=(a.x-u.x)**2+(a.y-u.y)**2;if(r<d){d=r;best=a}}return best}
+ // Build a broad phase before movement. A unit advances less than one tile per
+ // tick. Include this margin, then test exact positions and rectangular footprints.
+ indexTargets(){
+   const bins=this.bins??=new Map()
+   for(const a of bins.values())a.length=0
+   for(const o of this.active){
+     const dx=o.b?(o.span||o.size)/2:0,dy=o.b?o.size/2:0
+     for(let y=Math.floor((o.y-dy)/5);y<=Math.floor((o.y+dy)/5);y++)
+       for(let x=Math.floor((o.x-dx)/5);x<=Math.floor((o.x+dx)/5);x++){
+         const key=y*64+x
+         if(!bins.has(key))bins.set(key,[])
+         bins.get(key).push(o)
+       }
+   }
+ }
+ enemy(u,range){
+   if(!this.bins)return this.near(u,a=>a.i!==u.i&&this.can(u,a)&&this.gap(u,a)<=range)
+   const r=range+1,l=Math.floor((u.x-r)/5),right=Math.floor((u.x+r)/5),end=Math.floor((u.y+r)/5)
+   let best=null,d=Infinity
+   for(let y=Math.floor((u.y-r)/5);y<=end;y++)for(let x=l;x<=right;x++){
+     const bin=this.bins.get(y*64+x)
+     if(!bin)continue
+     for(const a of bin){
+       if(a.i===u.i||a.hp<=0)continue
+       const delta=(a.x-u.x)**2+(a.y-u.y)**2
+       if(delta>d||delta===d&&a.id>best.id||(!a.b&&delta>range*range+.000001))continue
+       if(this.can(u,a)&&this.gap(u,a)<=range){best=a;d=delta}
+     }
+   }
+   return best
+ }
+ can(u,t){
+   const d=types[u.k],v=types[t.k]
+   if(!v||t.inside||t.hp<=0||t.i===u.i||t.i<0)return false
+   if(v.sub&&!d.sonar&&dist(u,t)>4&&!this.active.some(a=>a.i===u.i&&types[a.k].sonar&&a.hp>0&&dist(a,t)<=sight(a,this.players[u.i])))return false
+   if(d.only)return !!v[d.only]
+   return !v.air||!!d.anti
+ }
+ gap(u,o){return o.b||o.i<0?Math.hypot(Math.max(0,Math.abs(o.x-u.x)-(o.span||o.size)/2),Math.max(0,Math.abs(o.y-u.y)-o.size/2)):dist(u,o)}
+ // Deterministic A* with reusable arrays. Keep the closest fallback for coasts
+ // and occupied sites, and forbid moving diagonally between blocked corners.
+ route(u,o,range){
+ const start=cell(u.x,u.y),goal=+!types[u.k].sea;
+ const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
+ const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
+ let end=0,best=start,score=Infinity;
+ const valid=j=>this.walkable(u,j);
+ function push(j,r){
+   let i=end++;
+   while(i){let p=(i-1)>>1;if(rank[p]<=r)break;heap[i]=heap[p];rank[i]=rank[p];i=p}
+   heap[i]=j;rank[i]=r
+ }
+ function pop(){
+   const j=heap[0],k=heap[--end],r=rank[end];let i=0;
+   while(2*i+1<end){
+    let l=2*i+1;if(l+1<end&&rank[l+1]<rank[l])l++;
+    if(rank[l]>=r)break;
+    heap[i]=heap[l];rank[i]=rank[l];i=l
+   }
+   heap[i]=k;rank[i]=r;return j
+ }
+ push(start,0);cost[start]=0;seen[start]=serial;
+ const half=o.b||o.i<0?o.size/2:0,wide=o.span?o.span/2:half;
+ while(end){
+  let j=pop();if(seen[j]===serial+0x80000000)continue;seen[j]=serial+0x80000000;
+  let x=j%N,y=j/N|0,dx=Math.max(0,Math.abs(x+.5-o.x)-wide),dy=Math.max(0,Math.abs(y+.5-o.y)-half),s=dx*dx+dy*dy;
+  if(s<score&&valid(j)){score=s;best=j;if(s<=range*range)break}
+  for(let l=0;l<8;l++){
+   const ax=dirs[l][0],ay=dirs[l][1],X=x+ax,Y=y+ay,n=X+Y*N;
+   if(X<0||X>=N||Y<0||Y>=N||seen[n]===serial+0x80000000||!valid(n))continue;
+   if(ax&&ay&&(!valid(j+ax)||!valid(j+ay*N)))continue;
+   const g=cost[j]+(l>=4?1.4142:1);
+   if(seen[n]===serial&&cost[n]<=g)continue;
+   seen[n]=serial;cost[n]=g;from[n]=j;
+   const a=Math.max(0,Math.abs(X+.5-o.x)-wide),b=Math.max(0,Math.abs(Y+.5-o.y)-half)
+   push(n,g+1.08*(Math.max(a,b)+.4142*Math.min(a,b)))
+  }
+ }
+ let path=[];while(best!==start){path.push(best);best=from[best]}
+ return path
+ }
+ moveTo(u,o,range=.47){
+ const d=types[u.k];let target=o;
+ if(!d.air){
+ if(!u.path||u.path.length&&(!this.walkable(u,u.path.at(-1))||!this.walkable(u,u.path[0]))||u.routeId!==o.id||this.tick>u.repath){
+ u.path=this.route(u,o,Math.max(range,.72));u.routeId=o.id;u.repath=this.tick+(o.k&&!o.b&&o.i>=0?8:1200)}
+ if(!u.path.length){
+ if(range<1&&this.gap({x:Math.floor(u.x)+.5,y:Math.floor(u.y)+.5},o)<.81&&this.gap(u,o)>1.09)u.path=[cell(u.x,u.y)];
+ else return false
+ }
+ {
+   const tile=this.ids[this.fields[cell(u.x,u.y)]]
+   let budget=d.speed/T*(tile?.k==='road'&&!tile.build?1.35:1)
+   const sx=u.x,sy=u.y
+   while(u.path.length&&budget>1e-6){
+     const j=u.path.at(-1)
+     if(!this.walkable(u,j))break
+     const dx=j%N+.5-u.x,dy=(j/N|0)+.5-u.y,len=Math.hypot(dx,dy)
+     if(len<.0001){u.path.pop();continue}
+     const ds=Math.min(len,budget)
+     u.x=round(u.x+dx*ds/len);u.y=round(u.y+dy*ds/len)
+     u.walk+=ds;budget-=ds;u.move=true
+     if(ds>=len-.0001)u.path.pop()
+   }
+   if(u.move)u.angle=Math.atan2(u.y-sy,u.x-sx)
+   return u.move||u.path.length>0
+ }
+ }
+ let dx=target.x-u.x,dy=target.y-u.y,len=Math.hypot(dx,dy);
+ let step=Math.min(len,d.speed/T);
+ if(len>.001){u.x=round(u.x+dx/len*step);u.y=round(u.y+dy/len*step);u.angle=Math.atan2(dy,dx);u.walk+=step;u.move=true}
+ return true
+ }
+ gather(u){let o=this.ids[u.source];if(!o||o.hp<=0)o=this.near(u,a=>a.r===u.resource&&(a.i<0||a.i===u.i)&&!a.build,this.objs);
+ if(o)this.order(u,o.x,o.y,o);else this.idle(u)}
+ work(u){
+ let p=this.players[u.i],o=this.ids[u.target];
+ if(!o||o.hp<=0){if(u.job==='build'&&u.follow?.length){u.target=u.follow.shift();u.path=null;return}if(u.job==='gather')this.gather(u);else this.idle(u);return}
+ if(o.k==='field'&&u.job==='gather'){
+   const spot={id:-o.id,x:o.x+(u.id%3-1)*.56,y:o.y+((u.id/3|0)%3-1)*.56}
+   if(dist(u,spot)>.86&&this.moveTo(u,spot,.72))return
+ }
+ if(this.gap(u,o)>1.09||this.block[cell(u.x,u.y)]===o.id){
+ if(!this.moveTo(u,o,.8)){
+ if(u.job==='gather'){
+ let next=this.near(u,v=>v.id!==o.id&&v.r===u.resource&&(v.i<0||v.i===u.i)&&!v.build&&dirs.some(([dx,dy])=>this.free(Math.floor(v.x)+dx,Math.floor(v.y)+dy)),this.objs);
+ if(next){this.order(u,next.x,next.y,next);return}
+ }
+ if(u.job==='build'&&u.follow?.length){u.target=u.follow.shift();u.path=null;return}
+ if(u.job==='return'&&this.gap(u,o)<1.8){p.stock[u.carry]+=u.cargo;u.cargo=0;this.gather(u);return}
+ this.idle(u)
+ }return}
+ u.angle=Math.atan2(o.y-u.y,o.x-u.x);u.busy++;
+ if(o.k==='field'&&u.job==='gather'){
+   // Only labor advances a plot. Deliver three loads per harvest before replanting.
+   o.crop++;
+   if(o.crop<100||o.crop%25)return
+   if(o.crop===150)o.crop=0
+   u.busy=25
+ }
+ if(u.job==='build'){
+ if(o.build){o.build--;o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
+ else o.hp=Math.min(o.max,o.hp+2);
+ if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;if(u.follow?.length){u.target=u.follow.shift();u.path=null;u.busy=0}
+ else if(o.k==='field')this.order(u,o.x,o.y,o);
+ else if(u.resume){u.source=u.resume;u.resume=0;this.gather(u)}
+ else this.idle(u)}
+ }else if(u.job==='gather'&&u.busy>=25){
+ u.cargo=Math.min(o.stock,Math.ceil(14*(p.tech.tools?1.4:1)));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
+ let drop=this.near(u,a=>a.i===u.i&&!a.build&&(a.k==='hq'||types[a.k].drop?.includes(u.carry)));
+ if(drop){this.idle(u);u.job='return';u.target=drop.id}
+ }else if(u.job==='return'){p.stock[u.carry]+=u.cargo;u.cargo=0;this.gather(u)}
+ }
+ fire(u,t){
+ const d=types[u.k],p=this.players[u.i];if(!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
+ if(u.cd>0)return;u.cd=d.delay;
+ let dmg=d.damage*(p.tech.guns?1.25:1);
+ if(u.k==='rocket')dmg*=t.b||types[t.k].armor?2:.6;
+ if(t.b&&(u.k==='arty'||u.k==='bomber'))dmg*=1.45;
+ if(u.k==='aa'&&types[t.k].air)dmg*=2.5;
+ if(u.k==='rifle'&&(types[t.k].armor||t.b))dmg*=.55;
+ if(d.against==='foot'&&foot(t)||d.against==='armor'&&types[t.k].armor)dmg*=1.8
+ if(this.players[t.i].tech.armorTech&&types[t.k].armor)dmg*=.8
+ if(d.splash)for(const v of this.active)if(v!==t&&this.can(u,v)&&dist(t,v)<d.splash)v.hp-=dmg*.38
+ t.hp-=dmg;t.hit=this.tick;
+ if(t.b&&(!p.lastNote||this.tick-p.lastNote>100)){this.note(t.i,types[t.k].name+' under attack!');p.lastNote=this.tick}
+ u.fired=this.tick;this.fx.push({from:u.id,hull:u.launchAngle??u.angle,angle:u.turret??u.angle,seat:u.i,x:u.launchX??u.x,y:u.launchY??u.y,b:u.b,sky:!!d.air,toAir:!!types[t.k].air,tx:t.x,ty:t.y,k:u.k,t:this.tick})
+ }
+ stepUnit(u){
+ let p=this.players[u.i],d=types[u.k];u.move=false;if(u.cd)u.cd--;
+ if(u.inside)return
+ if(d.repairs&&!u.build&&this.tick%10===0)for(const a of this.army){
+  if(a.i===u.i&&a!==u&&a.hp>0&&a.hp<a.max&&a.fixed!==this.tick&&(d.sea?types[a.k].sea:types[a.k].armor)&&this.gap(a,u)<=4){
+   a.hp=Math.min(a.max,a.hp+d.repairs);a.fixed=this.tick
+  }
+ }
+ if(u.b){
+ if(u.build)return;
+ if(u.k==='hospital'&&this.tick%10===0){
+   for(const a of this.army)if(a.i===u.i&&a.hp>0&&a.hp<a.max&&foot(a)&&this.gap(a,u)<=5&&a.treated!==this.tick){a.hp=Math.min(a.max,a.hp+5);a.treated=this.tick}
+ }
+ if(u.k==='oil'&&this.tick%10===0)p.stock[3]+=p.refinery?3:2;
+ if(u.q.length&&(u.q[0].left-=p.power&&['mill','works','garage'].includes(u.k)?1.25:1)<=0){
+ let k=u.q.shift().k;
+ if(types[k].tech){p.tech[k]=true;if(k==='ind'||k==='avi')p.era++;this.note(u.i,types[k].name+' complete')}
+ else{this.spawn(u,k);u.opened=this.tick}
+ }
+ if(!d.damage)return;
+ }
+ if(u.k==='medic'&&this.tick%10===0){
+ let friend=this.near(u,t=>t!==u&&t.i===u.i&&foot(t)&&t.hp<t.max&&dist(t,u)<5);
+ if(friend)friend.hp=Math.min(friend.max,friend.hp+14)
+ }
+ if(d.air){
+ if(u.job==='fuel'){
+ const base=this.near(u,a=>a.i===u.i&&!a.build&&[d.facility,'airport','carrier','runway'].includes(a.k))||p.hq;
+ const landing=base.k==='airport'?{x:base.x+2,y:base.y}:base;
+ if(dist(u,landing)>.5)this.moveTo(u,landing);
+ else{u.landed=true;u.angle=Math.PI/2;u.fuel+=10;if(u.fuel>=360){u.fuel=360;u.landed=false;this.idle(u);if(u.prev){let v=u.prev;u.prev=null;this.order(u,v.x,v.y,this.ids[v.target],true)}}}return
+ }
+ if(--u.fuel<=0){if(u.job!=='idle')u.prev={...u.dest,target:u.target};this.idle(u);u.job='fuel';return}
+ }
+ if(['gather','build','return'].includes(u.job)){this.work(u);return}
+ if(u.job==='board'){
+  const t=this.ids[u.target]
+  if(!t||t.hp<=0||t.passengers.length>=types[t.k].carry){this.idle(u);return}
+  if(this.gap(u,t)<1.7){this.idle(u);u.inside=t.id;t.passengers.push(u.id)}
+  else if(!this.moveTo(u,t,1.3))this.idle(u)
+  return
+ }
+ if(u.k==='fishing'&&this.tick%10===0)p.stock[0]+=2
+ if(['trade','cargo'].includes(u.k)&&u.job==='idle'){
+  const site=u.k==='cargo'?'dock':'market'
+  const start=this.ids[u.lastStop||u.home]
+  if(start&&this.gap(u,start)<2&&u.trip){
+   p.stock[u.k==='cargo'?3:2]+=Math.ceil(u.trip*.8);u.trip=0
+  }
+  let end=this.near(u,t=>t.i===u.i&&t.k===site&&!t.build&&t!==start)
+  if(end){u.lastStop=end.id;u.trip=start?dist(start,end):0;this.order(u,end.x,end.y,null)}
+ }
+ if(u.job==='idle'&&!u.b){
+  if(u.route.length){u.patrol=null;this.dispatch(u,u.route.shift())}
+  else if(u.patrol){
+   u.patrol.reverse()
+   const o=u.patrol[0];this.order(u,o.x,o.y,null,true)
+  }
+ }
+ const manual=u.job==='attack'
+ const range=d.range||0,view=sight(u,p)
+ const moving=['move','advance'].includes(u.job)
+ const swivel=swivels(u)
+ const escort=u.escort&&this.ids[u.escort.id]
+ if(u.escort&&(!escort||escort.hp<=0||escort.inside))u.escort=null
+ // A move command keeps ownership of the tracks. Attack-move pauses to
+ // engage for infantry, while vehicles retain their independent gun.
+ const hold=u.b||(!manual&&u.stance==='stand')||(moving&&swivel)
+ const scan=hold?range:view
+ const acquire=d.damage&&u.stance!=='passive'&&(!u.escort||u.escort.guard)&&(!moving||swivel||u.job==='advance')
+ let target=manual?this.ids[u.target]:acquire?this.ids[u.foe]:null
+ if(manual&&(!target||!this.can(u,target))){this.idle(u);return}
+ if(!manual&&acquire){
+  if(!target||!this.can(u,target)||this.gap(u,target)>scan){
+   target=this.enemy(u,scan);u.foe=target?.id
+  }
+  if(target&&u.stance==='defensive'&&!hold){
+   u.anchor??={x:u.x,y:u.y}
+   if(dist(u,u.anchor)>4.5||this.gap(u.anchor,target)>range+4.5)target=null
+  }
+ }
+ if(!target&&u.anchor){
+  if(dist(u,u.anchor)>.83&&this.moveTo(u,u.anchor,.72))return
+  u.anchor=null
+ }
+ if(target&&this.gap(u,target)>range&&!hold){
+  if(!this.moveTo(u,target,range)){
+   if(manual)this.idle(u)
+   u.foe=null
+  }
+ }else if(moving&&(!target||swivel)){
+  if(dist(u,u.dest)<(d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
+ }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
+ if(swivel){
+  u.launchX=u.x;u.launchY=u.y;u.launchAngle=u.angle
+  const art=d.art,pivot=art==='ship'?2.4:art==='bradley'||art==='arty'?-.195:art==='humvee'?-.087:0
+  const prior=u.turret??u.angle
+  const heading=target?Math.atan2(target.y-u.y-pivot*Math.sin(u.angle),target.x-u.x-pivot*Math.cos(u.angle)):u.angle
+  const delta=Math.atan2(Math.sin(heading-prior),Math.cos(heading-prior))
+  u.turret=prior+clamp(delta,-.23,.23)
+  if(Math.abs(delta)>.23)return
+ }
+ if(target&&this.gap(u,target)<=range)this.fire(u,target)
+ }
+
+ ai(p){
+ const id=p.id,mine=this.active.filter(a=>a.i===id),workers=mine.filter(a=>a.k==='worker'),hq=p.hq;
+ let train=(a,k)=>{if(a&&!a.q.length)this.command(id,{kind:'train',ids:[a.id],what:k,x:0,y:0})};
+ let has=k=>mine.find(a=>a.k===k),builder=workers.find(u=>u.job!=='build');
+ let need=mine.find(a=>a.build>0);
+ if(need&&!workers.some(u=>u.job==='build'&&u.target===need.id)&&builder)this.order(builder,need.x,need.y,need);
+ if(!need&&builder){
+ let k=p.cap-p.used-p.pending<5&&p.cap<POP?'home':!has('guard')?'guard':!has('camp')?'camp':p.era&&!has('mill')?'mill':p.era&&!has('oil')?'oil':p.era&&!has('port')?'port':p.era===2&&!has('airport')?'airport':null;
+ if(k)for(let t=0;t<120;t++){
+ let x=hq.x+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14),y=hq.y+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14);
+ if(this.site(k,this.snap(k,x,y))){this.command(id,{kind:'build',ids:[builder.id],what:k,x:x*100,y:y*100});break}
+ }}
+ for(let u of workers)if(u.job==='idle'){
+ let ri=p.stock.indexOf(Math.min(...p.stock));
+ let o=this.near(u,a=>a.r===ri&&(a.i===id||a.i<0)&&!a.build,this.objs);
+ if(o)this.order(u,o.x,o.y,o)
+ }
+ if(!p.era&&this.tick>380)train(hq,'ind');else if(p.era===1&&this.tick>1480)train(hq,'avi');else if(workers.length<17)train(hq,'worker');
+ if(this.tick%160===0||this.room.hard)train(has('camp'),p.era&&this.random()<.35?'rocket':'rifle');
+ if(this.tick%240===0||this.room.hard){train(has('airport'),this.tick%480===0?'bomber':'jet');train(has('mill'),this.random()<.7?'tank':'lightTank');train(has('port'),p.era?'ship':'boat')}
+ if(!this.room.peace&&this.tick>p.next&&this.tick>(this.room.hard?700:1580)){
+ let target=this.near(hq,a=>a.i!==id&&a.k==='hq');
+ if(target){let army=mine.filter(a=>!a.b&&a.k!=='worker');for(let a of army.slice(1))this.order(a,target.x,target.y,types[a.k].sea?target:null,true)}
+ p.next=this.tick+(this.room.hard?520:950)
+ }
+ }
+ step(){
+ if(this.win!==-1)return;
+ this.tick++;
+ if(this.tick%20===0)for(let p of this.players)if(p.bot&&!p.dead)this.ai(p);
+ this.indexTargets()
+ for(let o of this.active)if(o.hp>0)this.stepUnit(o);
+ // Limit displacement over the whole tick, regardless of crowd size.
+ // Passing traffic yields to a stationary worker, guard or firing line.
+ for(let a of this.army)a.yieldLeft=a.move?.045:.012;
+ // Collision corrections total at most .045 per unit. Adjacent 2x2
+ // buckets cover all possible contacts. Preserve original pair order.
+ const cells=new Map(),candidates=[]
+ for(let n=0;n<this.army.length;n++){
+ let a=this.army[n];if(types[a.k].air)continue;
+ const key=Math.floor(a.x*.5)+128*Math.floor(a.y*.5)
+ candidates.length=0
+ for(let dy=-128;dy<=128;dy+=128)for(let dx=-1;dx<=1;dx++){
+   const bucket=cells.get(key+dx+dy)
+   if(bucket)for(const j of bucket)candidates.push(j)
+ }
+ if(!cells.has(key))cells.set(key,[])
+ cells.get(key).push(n)
+ candidates.sort((a,b)=>a-b)
+ for(const j of candidates){
+ let b=this.army[j];if(Math.abs(a.x-b.x)>1.4||Math.abs(a.y-b.y)>1.4||types[b.k].air)continue;
+ let dx=a.x-b.x,dy=a.y-b.y;if(!dx&&!dy)dx=.1;
+ let gap=Math.hypot(dx,dy),limit=(a.radius+b.radius)*(a.move||b.move?.94:.72);
+ let push=(limit-gap)*.13;
+ if(push>0)for(let o of [a,b]){
+ if(!o.yieldLeft||!o.move&&(a.move||b.move))continue;
+ let shift=Math.min(push,o.yieldLeft),s=(o===a?shift:-shift)/gap,x=round(o.x+dx*s),y=round(o.y+dy*s),i=cell(x,y);
+ if(x>0&&y>0&&x<N&&y<N&&!this.block[i]&&this.land[i]===+!types[o.k].sea){o.x=x;o.y=y;o.yieldLeft-=shift}
+ }
+ }}
+ for(let p of this.players)if(!p.dead&&p.hq.hp<=0){p.dead=true;for(let o of this.active)if(o.i===p.id)o.hp=0;this.note(-1,p.name+' eliminated')}
+ for(const a of this.owned)if(a.inside){let t=this.ids[a.inside];if(!t||t.hp<=0)a.hp=0;else{a.x=t.x;a.y=t.y}}
+ this.owned=this.owned.filter(o=>o.hp>0);
+ this.objs=this.objs.filter(o=>{
+ if(o.hp>0)return true;
+ if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});
+ if(o.i>=0)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,b:o.b,sky:!!types[o.k].air&&!o.landed});
+ delete this.ids[o.id];return false
+ });
+ this.fx=this.fx.filter(f=>this.tick-f.t<10);this.recount();
+ let live=this.players.filter(p=>!p.dead);if(live.length<=1)this.win=live[0]?.id??-2
+ }
+}

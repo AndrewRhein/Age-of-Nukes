@@ -1,0 +1,899 @@
+extends RefCounted
+# Shared draw and hit-test layout for the desktop command panel.
+const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
+const BOLD=preload("res://ui/OpenSans-Semibold.ttf")
+const TEXT=preload("res://ui/OpenSans-Regular.ttf")
+const INK=Color("30271d")
+const FAINT=Color("64543e")
+const GOLD=Color("efcf91")
+const BRASS=Color("a28a5c")
+const BLACK=Color("0e1517")
+const IVORY=Color("f4ecda")
+const GREEN=Color("6dbf52")
+const RED=Color("a33023")
+const OUT=Color("ffc080")
+const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
+const STANCES=["aggressive","defensive","stand","passive"]
+const SHAPES=["line","box","staggered","flank"]
+const ORDER_NAMES={"aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range"}
+const ORDER_INFO={"aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Fire within range. Never pursue automatically.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O."}
+const BADGES={"lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
+var engineering=false
+const KEYS="QERTYFJKLZCVNMU"
+const MARK={"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
+const NAMES={"army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
+const HINTS={"army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"Cycle through facilities with active production.","clear":"Deselect the current group."}
+var g
+var h
+var db
+var tex
+var plate
+var paper
+var x0=0.
+var x1=0.
+var top=0.
+var buttons=[]
+var hover=[]
+var shortcuts={}
+var own=[]
+var production=[]
+var construction=[]
+var idle=[]
+var troops=[]
+var staff=[]
+var faction=1
+var mode=0
+var page=0
+var last_group=""
+var roster_page=0
+var last_idle=0
+var last_prod=0
+var unit
+var group=[]
+var owner=0
+var map_center
+var scale_x
+var scale_y
+var map_area
+var round_trip=0
+var viewed=""
+var tip=[]
+var active_actions=[]
+var selection_tag=""
+var producers=[]
+var structures=[]
+var chosen=[]
+var icon_cache={}
+var last_tick=-1
+var local_notice=""
+var until=0
+var generation=-1
+var totals=[0,0,0,0]
+
+func _init(game):
+ g=game
+ h=g.hud
+ db=g.db
+ tex=g.vis.textures
+ var rng=RandomNumberGenerator.new()
+ rng.seed=387
+ var noise=FastNoiseLite.new()
+ noise.seed=556
+ noise.frequency=.032
+ var p=Image.create_empty(768,176,false,Image.FORMAT_RGB8)
+ var m=Image.create_empty(320,176,false,Image.FORMAT_RGB8)
+ for y in 176:
+  for x in 768:
+   var v=noise.get_noise_2d(x,y)
+   var edge=exp(-minf(minf(x,767-x)*.48,minf(y,175-y))*.119)
+   var fiber=rng.randf_range(-.023,.023)
+   var shade=v*.065+fiber-.23*edge
+   var c=Color(.924+shade,.849+shade,.686+shade)
+   if absf(fposmod(v*5.,1.)-.5)<.038:c=c.darkened(.024)
+   p.set_pixel(x,y,c)
+   if x<320:
+    var metal=.025*cos(y*.036)+v*.037+fiber*.58+(.011 if (x+y)%4==0 else 0.)-.08*edge
+    m.set_pixel(x,y,Color(.124+metal,.169+metal,.171+metal))
+ paper=ImageTexture.create_from_image(p)
+ plate=ImageTexture.create_from_image(m)
+ reset()
+
+func reset():
+ page=0
+ engineering=false
+ buttons=[]
+ shortcuts={}
+ roster_page=0
+ mode=0
+ last_tick=-1
+ last_idle=0
+ last_prod=0
+ selection_tag=""
+ until=0
+
+func box(r,c):
+ h.draw_rect(r,c)
+func rect(x,y,w,t,c):
+ box(Rect2(x,y,w,t),c)
+func border(r,c):
+ h.draw_rect(r,c,false,1.)
+func line(x,y,x2,y2,c):
+ h.draw_line(Vector2(x,y),Vector2(x2,y2),c,1.)
+func txt(s,x,y,fs=14,c=INK,w=-1,font=BOLD,align=HORIZONTAL_ALIGNMENT_LEFT):
+ s=str(s)
+ if w>0 and font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>w:
+  while fs>11 and font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>w:fs-=1
+  if font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>w:
+   while s.length()>1 and font.get_string_size(s+"…",HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>w:s=s.left(-1)
+   s+="…"
+ h.draw_string(font,Vector2(round(x),round(y)),s,align,w,fs,c)
+func right(s,x,y,w,fs=13,c=INK):
+ txt(s,x,y,fs,c,w,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+func center(s,x,y,w,fs=13,c=INK):
+ txt(s,x,y,fs,c,w,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+func bar(r,v,base=Color("602d21"),fill=GREEN):
+ box(r,BLACK)
+ var inner=r.grow(-1)
+ box(inner,base)
+ inner.size.x=floor(inner.size.x*clampf(v,0.,1.))
+ if inner.size.x>0:
+  box(inner,fill)
+  rect(inner.position.x,inner.position.y,inner.size.x,1,fill.lightened(.25))
+func pressable(r,cmd,info,enabled=true):
+ buttons.append([r,cmd,info,enabled])
+ if r.has_point(g.mouse):
+  hover=buttons.back()
+  return true
+ return false
+func frame(r,highlight=false,active=false):
+ box(r,Color("10181a"))
+ border(r,Color("070e12"))
+ border(r.grow(-1),GOLD if highlight or active else Color("99825a"))
+ box(r.grow(-3),Color("655536") if active else Color("3b524e") if highlight else Color("26363a"))
+ rect(r.position.x+3,r.position.y+3,r.size.x-6,1,Color("ffffff29"))
+ rect(r.position.x+3,r.end.y-4,r.size.x-6,1,Color("00000056"))
+func symbol(idx,r,alpha=1.):
+ h.draw_texture_rect_region(tex.icons,r,Rect2(idx%5*96,int(idx/5)*96,96,96),Color(1,1,1,alpha))
+func art(k,civ):
+ if k.begins_with("swap"):
+  return [tex.icons,Rect2(int(k[-1])*96,0,96,96)]
+ k=db.types.get(k,{}).get("art",k)
+ civ=1
+ var key=k+str(civ)
+ if icon_cache.has(key):return icon_cache[key]
+ var d=db.types.get(k,{})
+ var a=[]
+ if d.get("b",false):
+  a=["town",int(d.img),4,4]
+ elif k in ["worker","medic","rifle","rocket"]:
+  a=["people",0 if k=="worker" else 17 if k=="rocket" else 15 if k=="rifle" else 12,6,4]
+ elif k in MARK:
+  a=["icons",MARK[k],5,5]
+ else:
+  a={"tank":["tanks",civ*5+1,5,4],"aa":["defense",civ*5+1,5,4],"arty":["armor",11,5,3],"ship":["warships",civ*5+1,5,4],"jet":["fighters",maxi(0,civ-1)*5+1,5,3],"boat":["ships",1,5,3],"cruiser":["fleet",1,5,3],"bomber":["planes",11,5,3],"humvee":["armor",6,5,3],"bradley":["armor",1,5,3],"apache":["poses-layers",0,16,40]}.get(k,["icons",24,5,5])
+  if k=="jet" and civ==1:a=["planes",1,5,3]
+ var texture=tex[a[0]]
+ var dims=texture.get_size()/Vector2(a[2],a[3])
+ var region=Rect2(Vector2(a[1]%a[2],int(a[1]/a[2]))*dims,dims)
+ if k in ["worker","medic","rifle","rocket"]:
+  region.position+=Vector2(52,14)
+  region.size=Vector2(162,162)
+ elif k=="apache":
+  texture=tex["poses-aviation"]
+  region=Rect2(0,6*120,160,120)
+ elif not d.get("b",false) and a[0]!="icons":
+  region=region.grow(-dims.x*.058)
+ icon_cache[key]=[texture,region]
+ return icon_cache[key]
+
+func icon(k,r,civ=-1,dim=false):
+ if k in SHAPES:
+  var data={"line":[[0,1,2,3],[0,1,2,3]],"box":[[0,1,2],[0,2],[0,1,2]],"staggered":[[0,2],[1,3],[0,2]],"flank":[[0,3],[0,3],[1,2]]}[k]
+  for row in data.size():
+   for col in data[row]:
+    var p=r.get_center()+Vector2((col-(1 if k=="box" else 1.5))*10,(row-(data.size()-1.)*.5)*10)
+    h.draw_texture_rect_region(tex.people,Rect2(p-Vector2(6,8),Vector2(13,16)),Rect2(52,526,162,189))
+  return
+ if civ==-1:civ=faction
+ var a=art(k,civ)
+ var side=minf(r.size.x,r.size.y)
+ var sz=Vector2(side,side)
+ if k in ["ship","cruiser","boat","tank","aa","arty","bradley","humvee","apache","jet","bomber"]:
+  sz=Vector2(r.size.x,side)
+ var dest=Rect2((r.get_center()-sz*.5).round(),sz)
+ h.draw_texture_rect_region(a[0],dest,a[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
+ if k in BADGES and r.size.x>=28:
+  var tag=BADGES[k]
+  var width=tag.length()*6+5
+  rect(r.end.x-width,r.position.y,width,12,Color("0c171bef"))
+  center(tag,r.end.x-width,r.position.y+10,width,9,IVORY)
+ if k=="medic":
+  rect(r.end.x-13,r.position.y+6,11,4,Color("eb6651"))
+  rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
+
+func name_for(k,civ=-1):
+ if k.begins_with("swap"):
+  var ri=int(k[-1])
+  var labels=["food","timber","steel","oil"]
+  return "Trade 100 "+labels[ri]+" for 75 "+labels[(ri+1)%4]
+ if k in ORDER_NAMES:return ORDER_NAMES[k]
+ return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
+func update_data():
+ own=[]
+ staff=[]
+ troops=[]
+ idle=[]
+ production=[]
+ construction=[]
+ totals=[0,0,0,0]
+ for u in g.units.values():
+  if not g.own(u):continue
+  own.append(u)
+  if u[9]>0:construction.append(u)
+  if u[18]:production.append(u)
+  if u[1]=="worker":
+   staff.append(u)
+   if u[15]=="idle":idle.append(u)
+   if u[15] in ["gather","return"] and int(u[26])>=0:totals[int(u[26])]+=1
+  elif db.types[u[1]].category!="Civil" and not db.types[u[1]].get("b",false):troops.append(u)
+func flash(s):
+ local_notice=s
+ until=Time.get_ticks_msec()+1550
+func prices(d):
+ return d.prices[faction]
+func blocked(k):
+ var d=db.types[k]
+ if d.get("age",0)>g.state.era:return "Requires the "+db.ages[int(d.age)]+" era"
+ if d.get("tech",false):
+  for u in production:
+   for q in u[18]:
+    if q[0]==k:return "Already researching"
+ if not d.get("b",false):
+  if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Population limit reached"
+  if not producers.is_empty() and producers.all(func(u):return u[18].size()>=8):return "Production queue full"
+ var cost=prices(d)
+ for i in cost.size():
+  if cost[i]>g.state.stock[i]:return "Need %d more %s"%[cost[i]-g.state.stock[i],["food","timber","steel","oil"][i]]
+ return ""
+func draw_panel():
+ top=g.size.y-g.panel_y
+ x0=298.
+ x1=g.size.x-338.
+ owner=int(g.session.seat)
+ faction=int(g.session.players[owner].civ)
+ unit=g.one()
+ group=[]
+ producers=[]
+ for id in g.selected:
+  var u=g.units.get(id)
+  if u==null:continue
+  group.append(u)
+  if u[17] and g.own(u):producers.append(u)
+ var marker=str([g.selected.size(),g.selected.front() if g.selected else 0])
+ if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
+ buttons.clear()
+ shortcuts.clear()
+ hover=[]
+ chrome()
+ top_strip()
+ actions()
+ if not group:overview()
+ elif g.place:blueprint()
+ elif group.size()>1:formation()
+ else:single(unit)
+ tactical_map()
+ if hover and not g.dragging and not g.showing_menu:tooltip(hover[2])
+ if until>Time.get_ticks_msec():
+  rect(x0+14,top-43,356,33,Color("101a1bed"))
+  txt(local_notice,x0+25,top-21,14,OUT,332)
+
+func chrome():
+ var w=g.size.x
+ var y=top
+ var hh=g.panel_y
+ h.draw_texture_rect(plate,Rect2(0,y,x0,hh),false)
+ h.draw_texture_rect(paper,Rect2(x0,y,x1-x0,hh),false)
+ h.draw_texture_rect(plate,Rect2(x1,y,w-x1,hh),false)
+ for x in [x0,x1]:
+  for j in 9:rect(x-4+j,y,1,hh,[BLACK,BRASS,GOLD,FAINT,BLACK,FAINT,BRASS,FAINT,BLACK][j])
+ for j in 7:
+  var c=[BLACK,BRASS,GOLD,Color("806a44"),Color("493a28"),BLACK,Color("ffffff29")][j]
+  rect(0,y+j,w,1,c)
+  rect(0,g.size.y-1-j,w,1,c.darkened(.13))
+ for x in [9,x0-11,x1+10,w-9]:
+  for yy in [y+16,g.size.y-16]:
+   h.draw_circle(Vector2(x,yy),3.5,BLACK)
+   h.draw_circle(Vector2(x,yy-1),2.6,BRASS)
+   line(x-2,yy-1,x+2,yy-1,FAINT)
+ # Faint compass rose printed on the field chart.
+ var pt=Vector2(x1-95,y+91)
+ var tint=Color("79623b23")
+ for radius in [49.,52.,61.]:h.draw_arc(pt,radius,0,TAU,72,tint,1.,true)
+ for i in 32:
+  var v=Vector2.RIGHT.rotated(i*TAU/32.)
+  h.draw_line(pt+v*53.,pt+v*60.,tint,1.)
+  if i%4==0:
+   var dist=66 if i%8==0 else 41
+   h.draw_colored_polygon([pt,pt+v*dist,pt+v.orthogonal()*8.+v*8.],tint)
+   h.draw_line(pt+v*dist,pt-v.orthogonal()*8.+v*8.,tint,1.)
+
+func actions():
+ var title="Command"
+ var slots=["homebase","idle","workers","army","production"]
+ var suffix=""
+ var building=false
+ if unit and g.own(unit):
+  if group.any(func(u):return u[1]=="worker") or engineering:
+   building=true
+   slots=[]
+   if engineering and page<2:page=2
+   for i in 4:
+    var r=Rect2(17+66*i,top+9,64,24)
+    var allow=not engineering or i>=2
+    var over=pressable(r,["tab",i],["info",CATEGORIES[i],"Switch building group   ·   Tab to cycle"],allow)
+    frame(r,over,page==i)
+    center(["Economy","Military","Defense","Roads"][i],r.position.x,top+26,64,11,GOLD if page==i else IVORY if allow else FAINT)
+   for k in db.types:
+    var d=db.types[k]
+    if d.get("b",false) and k!="hq" and d.category==CATEGORIES[page]:slots.append(k)
+   if engineering:slots.append("orders")
+  elif producers:
+   slots=producers[0][17].duplicate()
+   if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
+   if unit[1]=="market":slots.append_array(["swap0","swap1","swap2","swap3"])
+   title="Production"
+   suffix="Shift  ×5"
+  elif not db.types[unit[1]].get("b",false):
+   slots=["attack","stop","patrol","guardUnit","follow","aggressive","defensive","stand","passive","vision","line","box","staggered","flank"]
+   if db.types[unit[1]].get("carry",0):slots.append("unload")
+   if unit[1]=="engineer":slots.append("engineering")
+   title="Orders"
+   suffix="Shift  ·  Queue"
+  else:
+   slots=["center","workers","idle","clear"]
+   if db.types[unit[1]].get("carry",0):slots.append("unload")
+   title="Structure"
+ if not building:
+  txt(title,21,top+29,19,GOLD,166,TITLE)
+  right(suffix,172,top+28,104,11,IVORY)
+ for j in slots.size():
+  var k=slots[j]
+  var r=Rect2(18+53*(j%5),top+36+int(j/5)*44,50,41)
+  var disabled=blocked(k) if db.types.has(k) else ""
+  var hot={"attack":"X","stop":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
+  if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
+  if hot.length()==1:shortcuts[hot]=k
+  var over=pressable(r,["do",k],[k,disabled,hot],true)
+  var active=g.place==k or g.attack and k=="attack" or g.choosing_rally and k=="rally" or g.formation==k or g.intent==k or g.intent=="guard" and k=="guardUnit" or unit and unit[28]==k or k=="vision" and g.show_vision
+  frame(r,over,active)
+  icon(k,r.grow(-2),faction,disabled!="")
+  if hot:
+   var ww=23 if hot.length()>1 else 13
+   rect(r.position.x+1,r.end.y-14,ww,13,Color("0a141ae6"))
+   center(hot,r.position.x+1,r.end.y-3,ww,10,GOLD if active else IVORY)
+  if disabled:
+   var needs=db.types[k].get("age",0)
+   var badge="!" if needs<=g.state.era else ["I","II","III"][int(needs)]
+   rect(r.end.x-21,r.position.y+1,20,15,Color("4d2419ed"))
+   center(badge,r.end.x-21,r.position.y+13,20,11,OUT)
+ if slots.size()<=5 and not building:
+  var s="Right-click to issue orders."
+  if not unit:s="Jump to a facility or select a group."
+  elif producers:s="Click a queue slot to cancel."
+  elif not g.own(unit):s="Viewing an enemy position."
+  elif unit[9]>0:s="Assign workers to finish construction."
+  elif db.types[unit[1]].get("b",false):s="Select workers to build or repair."
+  elif group.size()>1:s="Ctrl + number saves a control group."
+  line(21,top+99,277,top+99,Color("91866983"))
+  txt(s,20,top+121,13,IVORY,258,TEXT)
+  txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
+
+func overview():
+ var x=x0+21
+ var y=top
+ var room=x1-x-19
+ var nation=db.nations[faction][0]
+ txt(nation,x,y+37,25,INK,room*.51,TITLE)
+ right(db.ages[int(g.state.era)]+"   /   "+g.session.players[owner].name,x+room*.51,y+35,room*.49,14,FAINT)
+ line(x,y+46,x+room,y+46,Color("80673e96"))
+ var gap=floor(room/4.)
+ var values=[staff.size(),idle.size(),troops.size(),production.size()]
+ for i in 4:
+  var k=["workers","idle","army","production"][i]
+  var r=Rect2(x+i*gap,y+52,gap-4,36)
+  if pressable(r,["do",k],[k,"",""]):box(r,Color("f7eac08a"))
+  icon(k,Rect2(r.position+Vector2(1,4),Vector2(28,28)))
+  txt(str(values[i]),r.position.x+36,y+77,19,INK,48)
+  right(["Workers","Idle","Army","Active"][i],r.position.x+65,y+76,gap-78,13,FAINT)
+ var list=production+construction
+ if list:
+  txt("In progress",x,y+115,17,INK,101,TITLE)
+  txt("Click to locate",x,y+138,12,FAINT,100)
+  for j in mini(list.size(),int((room-112)/51.)):
+   var u=list[j]
+   var k=u[18][0][0] if u[18] else u[1]
+   var r=Rect2(x+111+j*51,y+101,48,49)
+   var progress=1.-(u[18][0][1] if u[18] else u[9])/(db.types[k].time*10.)
+   var hot=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),name_for(k)+"   ·   %d%%   ·   Click to locate"%int(progress*100)])
+   frame(r,hot)
+   icon(k,r.grow(-4))
+   bar(Rect2(r.position.x+2,r.end.y-6,44,5),progress,BLACK,GOLD)
+ else:
+  txt("Workers gathering",x,y+116,17,INK,165,TITLE)
+  txt("Select a worker to build.",x,y+142,13,FAINT,192,TEXT)
+  for i in 4:
+   var xx=x+203+(room-205)*i/4.
+   symbol(i,Rect2(xx,y+106,30,30))
+   txt(totals[i],xx+36,y+128,17)
+func job(u):
+ if u[9]>0:return "Under construction"
+ if u[31]:return u[31]
+ if u[18]:return "Researching" if db.types[u[18][0][0]].get("tech",false) else "Producing"
+ if u[23]>0 and db.types[u[1]].get("damage",0)>0:return "Engaging"
+ return {"idle":"Idle","build":"Building","gather":"Gathering","advance":"Advancing","return":"Delivering","move":"Moving","attack":"Attacking","fuel":"Refueling"}.get(u[15],"Ready")
+func single(u):
+ var x=x0+19
+ var y=top
+ var room=x1-x-18
+ var d=db.types[u[1]]
+ var b=d.get("b",false)
+ var player=g.session.players[int(u[2])]
+ var civ=int(player.civ)
+ var friendly=g.own(u)
+ var detail=x+minf(246.,room*.385)
+ var width=x+room-detail
+ var r=Rect2(x,y+50,86,82)
+ var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),"Click to center the camera."])
+ frame(r,focused)
+ icon(u[1],r.grow(-4),civ)
+ bar(Rect2(x,y+135,86,7),u[7]/u[8],Color("943424"),GREEN)
+ center("%d / %d"%[u[7],u[8]],x-4,y+158,94,12)
+ txt(g.unit_name(u),x,y+36,23,INK,detail-x-5,TITLE)
+ var col=x+98
+ var cw=detail-col-10
+ var flag=Rect2(col,y+53,32,32)
+ h.draw_texture_rect_region(tex.flags,flag,Rect2(0,civ*160,160,160))
+ txt(db.nations[civ][0],col+36,y+75,13,INK,cw-35)
+ rect(col,y+91,5,15,g.vis.palette[int(u[2])].darkened(.12))
+ txt(player.name,col+10,y+103,13,FAINT,cw-12)
+ txt(job(u),col,y+126,14,INK,cw)
+ var role="Structure" if b else "Aircraft" if d.get("air",false) else "Warship" if d.get("sea",false) else "Armor" if d.get("armor",false) else "Civilian" if u[1]=="worker" else "Infantry"
+ txt(role,col,y+147,13,FAINT,cw)
+ line(detail-6,y+20,detail-6,y+155,Color("94764787"))
+ detail+=9
+ width-=9
+ if u[9]>0:
+  txt("Construction",detail,y+39,21,INK,width,TITLE)
+  var v=1.-u[9]/(10.*d.time)
+  bar(Rect2(detail,y+54,width,12),v,Color("76603e"),Color("609151"))
+  txt("%d%% complete"%int(v*100),detail,y+90,15)
+  var count=staff.filter(func(a):return a[25]==u[0]).size()
+  if count:txt("%d workers assigned   ·   ~%ds left"%[count,ceili(u[9]/(10.*count))],detail,y+120,14,FAINT,width)
+  else:txt("Assign a worker to resume building.",detail,y+120,14,RED,width)
+ elif b and friendly and (u[17] or u[18] or d.get("train",[])):
+  queue_panel(u,detail,y,width)
+ else:
+  stats(u,detail,y,width,civ,friendly)
+
+func queue_panel(u,x,y,w):
+ var q=u[18]
+ var rate=12.5 if g.state.power and u[1] in ["garage","works","mill"] else 10.
+ if q:
+  var k=q[0][0]
+  var d=db.types[k]
+  var v=clampf(1.-q[0][1]/(d.time*10.),0.,1.)
+  txt(("Researching " if d.get("tech",false) else "Creating ")+name_for(k),x,y+34,19,INK,w-64,TITLE)
+  right("%d%%"%int(v*100),x+w-63,y+34,62,17)
+  bar(Rect2(x,y+45,w,10),v,Color("67563f"),Color("528040"))
+  txt("%ds remaining"%ceili(q[0][1]/rate),x,y+75,13,FAINT,w*.55)
+ else:
+  txt("Production queue",x,y+34,20,INK,w,TITLE)
+  bar(Rect2(x,y+45,w,10),0.,Color("796744"))
+  txt("Ready for orders",x,y+75,13,FAINT,w*.6)
+ right("%d / 8 slots"%q.size(),x+w*.6,y+75,w*.4,13)
+ var pitch=minf(floor(w/8.),54.)
+ for j in 8:
+  var r=Rect2(x+pitch*j,y+84,pitch-3,pitch-3)
+  if j>=q.size():
+   box(r,Color("76634032"))
+   border(r,Color("826a427f"))
+   center(str(j+1),r.position.x,r.get_center().y+4,r.size.x,12,Color("736244a6"))
+   continue
+  var slot=q[j]
+  var k=slot[0]
+  var enabled=true
+  var note="Click to cancel and refund the cost."
+  var over=pressable(r,["cancel",int(u[0]),int(slot[2])],["info",name_for(k)+"   ·   %ds"%ceili(slot[1]/rate),note],enabled)
+  frame(r,over,j==0)
+  icon(k,r.grow(-3))
+  if over and enabled:
+   box(r.grow(-2),Color("9527179e"))
+   center("×",r.position.x,r.get_center().y+8,r.size.x,27,IVORY)
+  elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),1.-slot[1]/(db.types[k].time*10.),BLACK,GOLD)
+ var info="Rally point set" if u[19] else "No rally point"
+ if u[1] in ["armory","university","research"]:info="Upgrades apply to your whole force."
+ elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
+ txt(info,x,y+156,12,FAINT,w,TEXT)
+
+func stats(u,x,y,w,civ,friendly):
+ var k=u[1]
+ var d=db.types[k]
+ var list=[]
+ if d.get("damage",0)>0:
+  var dmg=d.damage*(1.25 if friendly and g.state.tech.get("guns",false) else 1.)
+  list.append([9,"Attack",str(snappedf(dmg,.01))])
+  list.append([22,"Range",str(snappedf(d.range,.01))])
+  list.append([20,"Reload","%.1fs"%(d.delay*.1)])
+ if not d.get("b",false):
+  list.append([11,"Speed","%.2f"%(d.speed)])
+  if k=="worker":
+   list.append([19,"Capacity",ceili(14*(1.4 if friendly and g.state.tech.get("tools",false) else 1.))])
+   list.append([maxi(int(u[22]),0) if u[21]>0 else 10,"Carrying",int(u[21])])
+  if d.get("air",false):list.append([3,"Fuel","%ds"%ceili(u[20]*.1)])
+  if list.size()<5 and not d.get("carry",0):list.append([4,"Population",int(d.get("pop",1))])
+ else:
+  if k=="field":list.append([5,"Growth","%d%%"%mini(100,int(u[14]))])
+  if d.get("capacity",0):list.append([4,"Housing","+"+str(int(d.capacity))])
+  if k=="oil":list.append([3,"Oil","+3/s" if friendly and g.state.refinery else "+2/s"])
+  if k=="hospital":list.append([21,"Healing","5 HP/s"])
+ list.append([14,"Sight",int(u[27])])
+ if d.get("carry",0):list.append([4,"Aboard","%d/%d"%[u[29],d.carry]])
+ if list.size()<6 and d.get("damage",0)>0:list.append([23,"Targets","Air only" if d.get("only","")=="air" else "Sea only" if d.get("only","")=="sea" else "Air + land" if d.get("anti",false) else "Surface"])
+ var spacing=floor(w*.5)
+ for j in list.size():
+  var v=list[j]
+  var xx=x+(j%2)*spacing
+  var yy=y+18+34*int(j/2)
+  symbol(v[0],Rect2(xx,yy,25,25))
+  txt(v[1],xx+30,yy+18,13,FAINT,spacing-100)
+  right(v[2],xx+spacing-73,yy+18,63,14)
+ line(x,y+121,x+w,y+121,Color("93764288"))
+ var tail=d.desc
+ if not d.get("b",false) and d.get("damage",0):
+  tail=ORDER_NAMES[u[28]]+"   ·   "+("Air only" if d.get("only","")=="air" else "Ships only" if d.get("only","")=="sea" else "Air + surface" if d.get("anti",false) else "Surface targets")
+ if d.get("carry",0):tail="Passengers   %d / %d   ·   Right-click this unit to board"%[u[29],d.carry]
+ if u[30]:tail="%d queued waypoints"%u[30].size()
+ if u[24]:tail="%d more building orders queued"%u[24].size()
+ if not friendly:tail="Enemy unit   ·   Base statistics"
+ txt(tail,x,y+146,13,INK,w,TEXT)
+
+func formation():
+ var x=x0+18
+ var y=top
+ var room=x1-x-16
+ var counts={}
+ for u in group:counts[u[1]]=int(counts.get(u[1],0))+1
+ var n=group.size()
+ var title=name_for(group[0][1]) if counts.size()==1 else "Task force"
+ if producers:title="Production sites"
+ txt("%s   ×%d"%[title,n],x,y+35,22,INK,room-145,TITLE)
+ var cols=maxi(1,floori(room/40.))
+ var per=cols*3
+ var pages=ceili(n/float(per))
+ roster_page=clampi(roster_page,0,pages-1)
+ if pages>1:
+  for j in 2:
+   var r=Rect2(x+room-121+j*91,y+13,28,27)
+   var over=pressable(r,["page",j*2-1],["info","Selection pages","Use the wheel here to scroll through your selection."])
+   frame(r,over)
+   center("‹" if j==0 else "›",r.position.x,y+33,28,20,GOLD)
+  center("%d / %d"%[roster_page+1,pages],x+room-94,y+32,64,13)
+ elif producers:right("Shortest queue first",x+room-176,y+33,176,13,FAINT)
+ else:right("Click to select   ·   Shift to remove",x+room-226,y+33,226,12,FAINT)
+ for j in mini(n-roster_page*per,per):
+  var u=group[j+per*roster_page]
+  var r=Rect2(x+40*(j%cols),y+43+int(j/cols)*40,38,38)
+  var info="%d / %d HP   ·   %s   ·   Ctrl-click to select this type"%[u[7],u[8],job(u)]
+  var over=pressable(r,["select",int(u[0])],["info",g.unit_name(u),info])
+  frame(r,over)
+  icon(u[1],r.grow(-2))
+  bar(Rect2(r.position.x+1,r.end.y-5,36,5),u[7]/u[8])
+  if u[18]:
+   rect(r.end.x-14,r.position.y,14,15,BLACK)
+   center(str(u[18].size()),r.end.x-14,r.position.y+12,14,11,GOLD)
+func blueprint():
+ var x=x0+22
+ var y=top
+ var k=g.place
+ var d=db.types[k]
+ var w=x1-x-20
+ var r=Rect2(x,y+26,116,115)
+ frame(r,true)
+ icon(k,r.grow(-5))
+ x+=134
+ w-=134
+ txt(d.name,x,y+40,24,INK,w-87,TITLE)
+ right("%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
+ cost_row(k,x,y+54,INK)
+ txt(d.desc,x,y+108,14,INK,w,TEXT)
+ txt("Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
+func ghost(s,ok):
+ var k=g.place
+ var d=db.types[k]
+ var width=d.size*43*g.zoom
+ if k=="airport":s.x-=4.
+ var pt=g.screen(s)
+ var a=art(k,faction)
+ var r=Rect2(pt-Vector2(.5,.72)*width,Vector2.ONE*width)
+ if k=="field":r=Rect2(pt-Vector2(.5,.5)*width,Vector2.ONE*width)
+ h.draw_texture_rect_region(a[0],r,a[1],Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
+func cost_row(k,x,y,col):
+ var d=db.types[k]
+ var costs=prices(d)
+ for i in costs.size():
+  if costs[i]>0:
+   symbol(i,Rect2(x,y,23,23))
+   txt(int(costs[i]),x+27,y+17,14,col if g.state.stock[i]>=costs[i] else Color("e35f36"))
+   x+=67
+ symbol(20,Rect2(x,y,23,23))
+ txt("%ds"%d.time,x+27,y+17,14,col)
+ if not d.get("b",false) and not d.get("tech",false):
+  symbol(4,Rect2(x+69,y,23,23))
+  txt(int(d.get("pop",1)),x+95,y+17,14,col)
+func tooltip(fields):
+ var k=fields[0]
+ var detailed=db.types.has(k)
+ var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
+ var title=fields[1] if k=="info" else name_for(k)
+ var note=fields[1] if detailed else ""
+ var ht=126 if detailed else 73 if message!="" else 40
+ var w=458
+ var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
+ var y=37. if g.mouse.y<32 else top-ht-6
+ var r=Rect2(x,y,w,ht)
+ box(r,Color("101c1df9"))
+ border(r,GOLD)
+ border(r.grow(-3),Color("5b5545"))
+ txt(title,x+16,y+25,18,GOLD,w-72,TITLE)
+ if k!="info":right(fields[2],x+w-66,y+25,48,14,IVORY)
+ if detailed:
+  cost_row(k,x+16,y+36,IVORY)
+  if note=="":note="Click to build   ·   Shift to place several" if db.types[k].get("b",false) else "Click to research" if db.types[k].get("tech",false) else "Click to train   ·   Shift for 5"
+  txt(note,x+16,y+109,13,OUT,w-32)
+ txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
+
+func map_point(p):
+ return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-208)*scale_y)
+func mini_click(p):
+ var d=p-map_center
+ var sx=d.x/(2.*scale_x)
+ var sy=d.y/(2.*scale_y)
+ return (Vector2(104,104)+Vector2(sy+sx,sy-sx)).clamp(Vector2.ZERO,Vector2(208,208))
+func tactical_map():
+ var y=top
+ map_center=Vector2(x1+144,y+89)
+ scale_x=131./208.
+ scale_y=69./208.
+ map_area=Rect2(x1+10,y+12,270,153)
+ var vertices=[]
+ for v in [Vector2(0,0),Vector2(208,0),Vector2(208,208),Vector2(0,208),Vector2.ZERO]:vertices.append(map_point(v))
+ h.draw_polyline(vertices,BLACK,7.,true)
+ h.draw_polyline(vertices,BRASS,3.5,true)
+ h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),vertices[0]))
+ h.draw_texture(g.vis.mini,Vector2.ZERO)
+ if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
+ h.draw_set_transform(Vector2.ZERO)
+ if mode==2:
+  for n in g.nodes.values():
+   if n[5]==1 or g.vis.visibility and g.vis.visibility.get_pixel(int(n[1]),int(n[2])).r==0:continue
+   var pt=map_point(Vector2(n[1],n[2]))
+   rect(pt.x,pt.y,2.,2.,[Color("f6a557"),GREEN,Color("c6d2e0"),Color("0b0a12")][int(n[5])])
+ for u in g.units.values():
+  var d=db.types[u[1]]
+  var economic=u[1]=="worker" or d.get("b",false)
+  if u[1]!="hq" and (mode==1 and economic or mode==2 and not economic):continue
+  var p=map_point(Vector2(u[3],u[4])).round()
+  var rr=3. if u[1]=="hq" else 1.65 if d.get("b",false) else 1.
+  var c=g.vis.palette[int(u[2])].lightened(.11)
+  rect(p.x-rr,p.y-rr,rr*2,rr*2,c)
+  if u[1]=="hq":border(Rect2(p-Vector2.ONE*4,Vector2.ONE*8),GOLD)
+ var c1=map_point(g.at(Vector2(0,32)))
+ var c2=map_point(g.at(Vector2(g.size.x,top)))
+ var view=Rect2(c1,c2-c1)
+ if map_area.intersects(view):border(view.intersection(map_area),Color.WHITE)
+ var i=0
+ for k in ["idle","workers","army","map"]:
+  var r=Rect2(g.size.x-54,y+13+38*i,39,36)
+  var tiptext=["Next idle worker   ·   I","All workers   ·   B","Select army   ·   G","Map   ·   "+["All","Military","Economy"][mode]][i]
+  var hot=pressable(r,["do",k],["info",tiptext,HINTS[k]])
+  frame(r,hot,k=="map" and mode!=0)
+  icon(k,r.grow(-5))
+  if i<3:
+   rect(r.position.x-15,r.end.y-14,23,14,BLACK)
+   center([idle.size(),staff.size(),troops.size()][i],r.position.x-15,r.end.y-3,23,10,GOLD)
+  i+=1
+
+func focus_id(id):
+ if not g.units.has(id):return
+ g.set_place("")
+ g.selected=[id]
+ g.center_on(g.units[id])
+ g.refresh()
+func choose_next(list,prev):
+ if not list:return 0
+ for u in list:
+  if u[0]>prev:return int(u[0])
+ return int(list[0][0])
+func hotkey(e):
+ if e.keycode==KEY_TAB and unit and (unit[1]=="worker" or engineering):
+  page=(page+1)%4
+  if engineering and page<2:page=2
+  g.set_place("")
+  return true
+ if e.ctrl_pressed or e.alt_pressed or e.keycode<KEY_A or e.keycode>KEY_Z:return false
+ var key=String.chr(e.keycode)
+ if key=="I":activate("idle",false);return true
+ if not shortcuts.has(key):return false
+ activate(shortcuts[key],e.shift_pressed)
+ return true
+func press(e):
+ var p=e.position
+ if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+  if group.size()>1:roster_page+=1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+  return
+ for item in buttons:
+  if not item[0].has_point(p):continue
+  if not item[3]:flash("Combat engineers build defenses and infrastructure.");return
+  var cmd=item[1]
+  if e.button_index==MOUSE_BUTTON_RIGHT and cmd[0]!="cancel":
+   g.set_place("")
+   return
+  if e.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:return
+  match cmd[0]:
+   "tab":page=cmd[1];g.set_place("")
+   "resource":
+    g.set_place("")
+    if cmd[1]==4:g.select_all("workers")
+    else:
+     var workers=staff.filter(func(a):return a[15] in ["gather","return"] and int(a[26])==cmd[1])
+     if workers:g.selected=workers.map(func(a):return int(a[0]));g.refresh()
+     else:flash("No workers gathering this resource.")
+   "do":activate(cmd[1],e.shift_pressed)
+   "jump":focus_id(cmd[1])
+   "page":roster_page+=cmd[1]
+   "select":
+    if not g.units.has(cmd[1]):return
+    var k=g.units[cmd[1]][1]
+    if e.ctrl_pressed:g.selected=g.selected.filter(func(id):return g.units.has(id) and g.units[id][1]==k)
+    elif e.shift_pressed:g.selected.erase(cmd[1])
+    else:g.selected=[cmd[1]]
+    g.set_place("")
+    g.refresh()
+   "cancel":order_for(cmd[1],"cancel","",cmd[2])
+  return
+ if map_area!=null and map_area.has_point(p):
+  if e.button_index==MOUSE_BUTTON_LEFT:
+   if g.attack or g.choosing_rally or g.intent:g.order(mini_click(p),0)
+   else:g.minimoving=true;g.focus=mini_click(p);g.move_camera()
+  elif e.button_index==MOUSE_BUTTON_RIGHT:g.order(mini_click(p),0)
+ elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
+
+func activate(k,batch):
+ if k in SHAPES:
+  g.formation=k
+  flash(ORDER_NAMES[k]+" formation   ·   Choose a destination")
+  return
+ if k in STANCES or k=="unload" or k.begins_with("swap"):
+  g.give("up",k)
+  return
+ if k=="vision":g.show_vision=not g.show_vision;return
+ if k in ["engineering","orders"]:
+  g.set_place("")
+  engineering=k=="engineering"
+  page=2
+  return
+ if k in ["patrol","follow","guardUnit"]:
+  g.set_place("")
+  g.intent="guard" if k=="guardUnit" else k
+  return
+ if db.types.has(k):
+  var reason=blocked(k)
+  if reason!="":flash(reason);return
+  if db.types[k].get("b",false):
+   g.set_place("" if g.place==k else k)
+  else:train(k,5 if batch and not db.types[k].get("tech",false) else 1)
+  return
+ g.set_place("")
+ match k:
+  "pause":g.flip()
+  "fast":g.speed(1 if g.state.speed==2 else 2,g.state.pause)
+  "menu":g.menu()
+  "idle":
+   last_idle=choose_next(idle,last_idle)
+   if last_idle:focus_id(last_idle)
+   else:flash("No idle workers")
+  "production":
+   last_prod=choose_next(production+construction,last_prod)
+   if last_prod:focus_id(last_prod)
+   else:flash("No production in progress")
+  "homebase":g.headquarters()
+  "workers","army":g.select_all(k)
+  "center":
+   if g.one():g.center_on(g.one())
+  "rally":g.choosing_rally=true
+  "attack":g.attack=true
+  "stop":g.give("stop")
+  "clear":g.selected=[];g.refresh()
+  "map":mode=(mode+1)%3
+
+func order_for(id,kind,k,target):
+ g.send({"op":"command","data":{"kind":kind,"what":k,"ids":[id],"x":0,"y":0,"target":target,"queue":false,"attack":false}})
+func train(k,count):
+ var d=db.types[k]
+ var times={}
+ var slots={}
+ for u in producers:
+  if not u[17].has(k):continue
+  var id=int(u[0])
+  times[id]=0
+  slots[id]=u[18].size()
+  for task in u[18]:times[id]+=task[1]
+ var accepted=0
+ for j in count:
+  var id=-1
+  for key in times:
+   if slots[key]<8 and (id==-1 or times[key]<times[id]):id=key
+  if id==-1:break
+  if not d.get("tech",false) and g.state.used+g.state.pending+(j+1)*d.get("pop",1)>g.state.cap:break
+  var affordable=true
+  for i in prices(d).size():
+   if prices(d)[i]*(j+1)>g.state.stock[i]:affordable=false
+  if not affordable:break
+  order_for(id,"train",k,0)
+  times[id]+=d.time*10
+  slots[id]+=1
+  accepted+=1
+ if accepted:g.tone(540,.09)
+ if accepted<count:flash("%d of %d queued   ·   Check supplies, space and population."%[accepted,count])
+
+func top_strip():
+ var w=g.size.x
+ var s=g.state
+ h.draw_texture_rect(plate,Rect2(0,0,w,32),false)
+ rect(0,29,w,1,GOLD)
+ rect(0,30,w,1,FAINT)
+ rect(0,31,w,1,BLACK)
+ var labels=["Food","Timber","Steel","Oil","Population"]
+ for j in 5:
+  var x=5+j*98
+  var r=Rect2(x,2,96 if j<4 else 108,25)
+  var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
+  var details="%d workers gathering. Click to select them."%totals[j] if j<4 else "%d slots reserved. Click to select all workers."%s.pending
+  var hot=pressable(r,["resource",j],["info",labels[j],details])
+  box(r,Color("32443c") if hot else Color("0c1416"))
+  border(r,GOLD if hot else Color("726446"))
+  symbol(j,Rect2(x+3,3,23,23))
+  if j<4:
+   txt(int(s.stock[j]),x+29,20,14,IVORY,43)
+   rect(x+72,5,1,18,Color("68614f"))
+   center(totals[j],x+73,19,22,11,GOLD)
+  else:center(pop,x+25,20,79,14,OUT if s.used+s.pending>=s.cap else IVORY)
+ var era=db.ages[int(s.era)]+" era"
+ if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
+ var r=Rect2(floor(w*.5)-98,2,196,25)
+ var hot=pressable(r,["do","homebase"],["info",era,"Click to find headquarters. Advance to a new era at HQ."])
+ box(r,Color("435855") if hot else Color("263337"))
+ border(r,GOLD if hot else BRASS)
+ h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+7,2,25,25),Rect2(0,faction*160,160,160))
+ txt(era,r.position.x+29,20,16,GOLD,159,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
+ var total=construction.size()
+ for u in production:total+=u[18].size()
+ var clock=int(s.tick/10)
+ var list=[["idle",str(idle.size()),54,14,"Idle workers   ·   I"],["production",str(total),56,19,"Active and queued orders"],["timer","%02d:%02d"%[int(clock/60),clock%60],86,20,"Elapsed match time"]]
+ if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,-1,"Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,-1,"Change speed"]])
+ list.append(["menu","Menu",62,-1,"Game menu   ·   Esc"])
+ var xx=w-5
+ for i in range(list.size()-1,-1,-1):
+  var entry=list[i]
+  xx-=entry[2]+3
+  var rr=Rect2(xx,2,entry[2],25)
+  var action=entry[0]
+  var over=pressable(rr,["do",action],["info",entry[4],HINTS.get(action,"")])
+  box(rr,Color("44514b") if over else Color("182527"))
+  border(rr,GOLD if over else Color("87734d"))
+  var pad=0
+  if entry[3]>=0:
+   symbol(entry[3],Rect2(xx+3,4,21,21))
+   pad=23
+  center(entry[1],xx+pad,20,rr.size.x-pad,14,GOLD if action=="menu" or action=="idle" and idle else IVORY)
+

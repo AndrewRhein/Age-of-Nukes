@@ -1,0 +1,170 @@
+// One local match process per desktop session. Multiplayer relays commands only.
+import net from 'node:net'
+import {randomUUID} from 'node:crypto'
+import {World,N,nations,types,cell,sight} from './sim.mjs'
+const socket=net.createConnection(+process.argv[2],'127.0.0.1')
+socket.setNoDelay(true);socket.setEncoding('utf8')
+const send=data=>socket.write(JSON.stringify(data)+'\n')
+socket.on('connect',()=>send({token:process.argv[3]}))
+socket.on('close',()=>process.exit())
+socket.on('error',()=>process.exit(1))
+let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
+let explored=new Uint8Array(N*N)
+const protocol='AoN3 '
+let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
+const b64=a=>Buffer.from(a).toString('base64')
+const round=n=>Math.round(n*1000)/1000
+function fixture(){
+ for(const u of w.army)delete w.ids[u.id]
+ w.owned=w.owned.filter(u=>u.b)
+ w.objs=w.objs.filter(u=>u.b||u.i<0&&(u.x<55||u.x>152||u.y<35||u.y>170))
+ for(let y=35;y<=169;y++)for(let x=55;x<=151;x++){
+  let j=cell(x,y);w.land[j]=1;w.block[j]=0;w.terrain[j]=7
+ }
+ for(let i=0;i<4;i++)for(let j=0;j<500;j++){
+  const dir=i%2?-1:1,x=104-dir*(1.35+j%25*1.15),y=65+Math.floor(i/2)*60+Math.floor(j/25)*1.17
+  const u=w.add(i,['rifle','rifle','rocket','bradley','humvee','tank','arty','rifle'][j%8],x,y)
+  u.angle=dir<0?Math.PI:0;w.order(u,x+dir*12,y,null,true)
+ }
+ w.recount()
+}
+function terrain(){
+ const nodes=w.objs.filter(u=>u.i<0)
+ resources=new Set(nodes.map(u=>u.id))
+ const p=w.players[seat]
+ send({init:true,seat,online,stress,center:stress?[104,76]:[p.hq.x,p.hq.y],
+   players:w.players.map(({name,civ})=>({name,civ})),
+   terrain:b64(Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
+   nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r])})
+}
+function start(r,id=0,large=false){
+ explored.fill(0);room=r;seat=id;w=new World(r);stress=large;online=!!room.code
+ lastNet=Date.now();pause=stress;speed=1;queue=[];history=[];next=target=0;lastFx=-1
+ if(stress)fixture()
+ terrain();snapshot()
+ if(online)sync(generation)
+}
+function snapshot(){
+ if(socket.writableLength>500000)return
+ const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
+ if(stress)vis.fill(255)
+ else for(const a of w.active)if(a.i===seat){
+  let r=sight(a,p)
+  for(let y=Math.max(0,Math.floor(a.y-r));y<Math.min(N,a.y+r);y++){
+   const dx=Math.sqrt(Math.max(0,r*r-(y+.5-a.y)**2))
+   vis.fill(255,y*N+Math.max(0,Math.floor(a.x-dx)),y*N+Math.min(N,Math.ceil(a.x+dx)))
+  }
+ }
+ for(const u of w.active){
+  if(u.i!==seat&&!stress){
+   if(!vis[cell(u.x,u.y)])continue
+   if(types[u.k].sub&&!w.active.some(v=>v.i===seat&&Math.hypot(v.x-u.x,v.y-u.y)<=(types[v.k].sonar?sight(v,p):4)))continue
+  }
+  units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
+   Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.crop||0,u.job||'',u.fired??-100,
+   u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
+   sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):''])
+ }
+ for(const id of resources)if(!w.ids[id]){resources.delete(id);lost.push(id)}
+ const fx=w.fx.filter(f=>f.t>lastFx&&vis[cell(f.x,f.y)])
+ lastFx=w.tick
+ const shade=Buffer.alloc(vis.length*2)
+ for(let j=0;j<vis.length;j++){
+  if(vis[j])explored[j]=108
+  else {vis[j]=explored[j];shade[2*j+1]=explored[j]?112:222}
+ }
+ send({tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
+  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
+  shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
+}
+async function api(op,extra={}){
+ const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(8000)})
+ if(!r.ok)throw Error('Lobby unavailable')
+ const v=await r.json();if(v.error)throw Error(v.error);return v
+}
+async function sync(gen){
+ let q=[],batch='',seq=0,seen=new Set()
+ while(gen===generation&&online&&w.win===-1){
+  if(!q.length){q=queue.splice(0,5);batch=randomUUID()}
+  try{
+   const v=await api('sync',{q,batch,after:seq})
+   if(gen!==generation)return
+   lastNet=Date.now();q=[]
+   for(const item of v.orders){
+    seq=item.seq;let id=item.seat+'#'+item.nonce;if(seen.has(id))continue;seen.add(id)
+    const at=Math.max(0,Math.floor((item.stamp-room.start)/100))
+    history.push({at,seat:item.seat,c:JSON.parse(item.data)})
+    if(at<w.tick){w=new World(room);next=0;lastFx=w.tick;terrain()}
+   }
+   if(v.orders.length===256)continue
+   target=Math.max(0,Math.floor((v.clock-room.start)/100))
+  }catch{await new Promise(r=>setTimeout(r,850))}
+  await new Promise(r=>setTimeout(r,queue.length?5:135))
+ }
+}
+async function handle(m){
+ if(m.op==='resign'&&online){
+  api('sync',{q:[{kind:'giveup',ids:[],x:0,y:0,target:0,what:''}],batch:randomUUID(),after:0}).catch(()=>{})
+  return
+ }
+ if(m.op==='reset'){
+  if(room?.code&&!online)api('leave').catch(()=>{})
+  generation++;w=room=null;online=false;return
+ }
+ if(m.op==='solo'){
+  generation++
+  const players=Array.from({length:m.stress?4:m.count},(_,i)=>{
+   const c=m.stress?1:(m.civ+i)%4
+   return {name:i?nations[c][0]:m.name,civ:c,bot:i>0&&!m.stress}
+  })
+  start({seed:m.city||m.stress?24129:Math.floor(Math.random()*0x7fffffff),map:m.map,players,city:m.city,peace:m.level===0,hard:m.level===2},0,m.stress)
+ }else if(m.op==='room'){
+  let gen=generation
+  nick=m.name;civ=m.civ
+  try{
+   const opts={...m.args}
+   if(m.action==='create')opts.title=protocol+opts.title
+   if(m.action==='join'){
+    const peek=await api('peek',{code:opts.code})
+    if(!peek.room?.name.startsWith(protocol))throw Error('Choose an Age of Nukes PC room.')
+   }
+   const v=await api(m.action,opts)
+   if(v.rooms)v.rooms=v.rooms.filter(r=>r.name.startsWith(protocol)).map(r=>({...r,name:r.name.slice(protocol.length)}))
+   if(v.room)v.room.name=v.room.name.slice(protocol.length)
+   if(gen!==generation)return
+   if(v.room){room=v.room;seat=v.seat;if(room.start){start(room,seat);return}}
+   send({lobby:v})
+  }catch(e){if(gen===generation)send({error:e.message})}
+ }else if(w){
+  if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,valid:w.site(m.k,pt)});return}
+  if(m.op==='command'){
+   if(online){queue.push(m.data);return}
+   w.command(seat,m.data);w.recount()
+  }
+  if(!online&&m.op==='speed'){speed=m.speed;pause=m.pause}
+  snapshot()
+ }
+}
+let buffer=''
+socket.on('data',chunk=>{
+ buffer+=chunk
+ while(buffer.includes('\n')){
+  const i=buffer.indexOf('\n'),line=buffer.slice(0,i);buffer=buffer.slice(i+1)
+  handle(JSON.parse(line)).catch(e=>send({error:e.message}))
+ }
+})
+// Keep double speed on the same fixed-step timeline, one sample per step.
+let half=0
+setInterval(()=>{
+ if(!w||pause||w.win!==-1)return
+ half^=1
+ if(speed===1&&half)return
+ let times=online?Math.min(50,Math.max(target-w.tick,0)):1
+ for(let t=0;t<times&&w.win===-1;t++){
+  while(next<history.length&&history[next].at<=w.tick){
+   const c=history[next++];w.command(c.seat,c.c)
+  }
+  w.step()
+ }
+ snapshot()
+},50)

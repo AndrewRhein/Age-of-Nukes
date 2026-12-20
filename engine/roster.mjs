@@ -1,0 +1,137 @@
+// Gameplay IDs are stable. "art" points at a replaceable visual family, never a nation.
+export const nations=['France','United States','Germany','United Kingdom'].map(name=>[name,'Standard forces','Shared technology tree','star'])
+export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin'],ages=['Settlement','Industry','Aviation'],res=['Food','Timber','Steel','Oil']
+export const types={}
+const categories=['Civil','Infantry','Vehicles','Air','Navy','Economy','Military','Defense','Infrastructure']
+let category
+function site(k,name,img,size,hp,cost,time,desc,age=0,extra={}){
+ types[k]={k,name,img,size,hp,cost,time,desc,age,category,b:true,train:[],vision:9,...extra}
+}
+category=categories[5]
+site('hq','Headquarters',0,5,1900,[],0,'Train workers and advance eras. Protect this building to stay in the match.',0,{vision:17,damage:14,range:6.6,delay:10,anti:true})
+site('home','House',1,2,390,[0,55],6,'Adds 8 population slots.',0,{capacity:8})
+site('flats','Apartment complex',14,4,980,[0,132,52],15,'Adds 24 population slots.',1,{capacity:24})
+site('farm','Barn',8,3,420,[0,55],6,'Food drop-off for field workers.',0,{drop:[0]})
+site('field','Agricultural field',12,3,200,[0,40],4,'Assign workers to sow and harvest. Replants automatically.')
+site('lumber','Lumberyard',2,2,420,[0,45],6,'Timber collection point.',0,{drop:[1]})
+site('mine','Mining camp',2,2,430,[0,50],6,'Steel collection point.',0,{drop:[2]})
+site('oil','Oil well',9,3,660,[0,125,95],12,'Produces 2 oil per second and accepts oil deliveries.',1,{drop:[3]})
+site('refinery','Refinery',15,4,900,[0,140,100],16,'Increases all oil well output by 50%. Does not stack.',1,{drop:[3]})
+site('depot','Warehouse',2,2,480,[0,75],7,'Accepts deliveries of every resource.',0,{drop:[0,1,2,3]})
+site('market','Market',2,3,720,[0,125],9,'Train trade trucks. Exchange surplus resources for supplies.')
+site('dock','Fishing dock',6,4,790,[0,105,35],9,'Build across the shore to launch civilian vessels.',0,{shore:true})
+site('university','University',0,4,990,[0,185,65],16,'Research economic upgrades.',1)
+site('power','Power plant',15,4,860,[0,110,90,40],14,'Factories work 25% faster. Does not stack.',1)
+site('hospital','Hospital',14,3,830,[0,110,70],12,'Restores 5 HP per second to nearby infantry and workers.',0,{heal:5})
+category=categories[6]
+site('camp','Barracks',3,3,820,[0,125,30],10,'Train standard infantry.')
+site('academy','Military academy',3,4,1030,[0,160,100],14,'Train specialist infantry.',1)
+site('garage','Vehicle factory',4,4,980,[0,135,80],13,'Build scouts, transports and support vehicles.',1)
+site('mill','Tank factory',4,4,1150,[0,155,115],14,'Build tanks, tank destroyers and infantry fighting vehicles.',1)
+site('works','Artillery factory',15,4,1150,[0,155,115],14,'Produce mobile artillery and air defense.',1)
+site('airport','Airfield',5,3,940,[0,195,180,65],16,'Launch and refuel fixed-wing aircraft.',2,{span:11})
+site('heliport','Helipad',14,3,780,[0,120,115,40],12,'Build and refuel helicopters.',2)
+site('droneBase','Drone facility',10,3,680,[0,110,90,35],12,'Launch reconnaissance and strike drones.',2)
+site('port','Naval yard',13,4,1080,[0,150,65],12,'Build across the shore to launch warships.',0,{shore:true})
+site('shipyard','Advanced shipyard',13,5,1450,[0,225,180,50],20,'Build heavy ships and submarines on the shoreline.',2,{shore:true})
+site('armory','Armory',3,3,800,[0,120,65],12,'Research weapons and armor.',1)
+site('research','Military research center',10,4,970,[0,150,125],16,'Improve detection range across the force.',1)
+site('repair','Repair depot',4,3,780,[0,120,75],12,'Restores 12 HP per second to nearby vehicles.',1,{repairs:12})
+category=categories[7]
+site('lookout','Observation tower',7,1,260,[0,40],5,'Unarmed observation platform.',0,{vision:18})
+site('guard','Guard tower',7,2,720,[0,70,95],10,'Attacks nearby land, sea and air units.',0,{damage:23,delay:10,range:7.7,anti:true,vision:12})
+site('bunker','Machine gun bunker',7,2,1050,[0,100,75],11,'Fast suppression of infantry. Holds four soldiers.',0,{damage:10,delay:4,range:6,carry:4})
+site('atGun','Anti-tank emplacement',7,2,630,[0,80,115],10,'Strong against armor.',1,{damage:41,delay:18,range:8,against:'armor',vision:11})
+site('flak','Anti-aircraft emplacement',7,2,650,[0,75,90],11,'Short-range defense against aircraft.',1,{damage:22,delay:5,range:8,anti:true,only:'air',vision:12})
+site('samSite','SAM battery',7,3,710,[0,100,180,45],16,'Long-range air defense.',2,{damage:90,delay:22,range:16,anti:true,only:'air',vision:20})
+site('coastal','Coastal battery',7,3,920,[0,110,155],16,'Bombards naval targets.',1,{damage:75,delay:19,range:15,only:'sea',vision:19})
+site('lab','Radar station',10,3,620,[0,90,135,60],13,'Reveals a wide area. Detects targets well beyond the front.',1,{vision:26})
+site('wall','Concrete wall',11,1,460,[0,12,8],2,'Blocks land movement. Shift-click to chain segments.')
+site('reinforced','Reinforced wall',11,1,1050,[0,18,22],4,'Heavily reinforced defensive barrier.',1)
+site('gate','Gate',11,2,870,[0,36,32],6,'Friendly ground units may cross. Enemies must break through.')
+site('fort','Military base',3,5,2650,[0,300,385,70],26,'Fortified stronghold. Holds 12 infantry.',1,{vision:16,damage:48,delay:10,range:10,anti:true,carry:12})
+category=categories[8]
+site('road','Road',12,1,180,[0,4,2],1,'Ground units move 35% faster here.',0,{surface:true})
+site('bridge','Bridge',11,1,550,[0,22,18],3,'Build continuous bridge sections over water.',0,{surface:true})
+site('runway','Runway',12,3,430,[0,45,45],6,'Paved refueling point for fixed-wing aircraft.',2,{surface:true})
+site('outpost','Watch post',7,1,155,[0,22],3,'Inexpensive early warning post.',0,{vision:13})
+site('fieldRepair','Field repair station',2,2,390,[0,55,45],7,'Restores 6 HP per second to nearby vehicles.',1,{repairs:6})
+
+function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,desc,extra={}){
+ const age=types[facility].age
+ types[k]={k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,desc,category,age,size:1,
+ ...category==='Vehicles'?{armor:true,pop:2}:category==='Air'?{air:true,pop:3}:category==='Navy'?{sea:true,pop:2}:{},...extra}
+ types[facility].train.push(k)
+}
+category=categories[0]
+unit('worker','Worker','worker','hq',52,2.05,10,0,0,0,[48],6,'Gathers resources, constructs buildings and repairs structures.')
+unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Shuttles between two markets for steel.')
+unit('fishing','Fishing boat','boat','dock',120,2.4,12,0,0,0,[0,70],8,'Harvests food while afloat.',{sea:true})
+unit('cargo','Cargo ship','ship','dock',325,2.5,14,0,0,0,[0,100,55],12,'Trades between two fishing docks for oil.',{sea:true})
+unit('truck','Transport truck','humvee','garage',145,4.1,10,0,0,0,[0,30,55,18],8,'Carries eight infantry or workers.',{carry:8})
+category=categories[1]
+unit('rifle','Rifleman','rifle','camp',86,2.2,10,4.3,10,8,[60,0,14],6,'General infantry. Can engage aircraft.',{anti:true})
+unit('mg','Machine gunner','rifle','camp',98,1.85,11,5.3,8,4,[70,0,29],8,'Rapid fire against groups of infantry.',{against:'foot'})
+unit('rocket','Anti-tank infantry','rocket','camp',73,1.85,11,6.3,38,22,[70,0,44],8,'Strong against armor and structures.',{age:1})
+unit('manpad','Anti-air infantry','rocket','camp',71,1.9,14,8,40,16,[70,0,55],9,'Shoulder-launched air defense.',{anti:true,only:'air',age:1})
+unit('sniper','Sniper','rifle','academy',62,2.15,16,10,53,34,[100,0,55],12,'Long-range anti-infantry specialist.',{against:'foot'})
+unit('mortar','Mortar team','rocket','camp',75,1.6,12,9,37,25,[75,0,50],11,'Indirect fire against infantry and structures.',{age:1,splash:1.4})
+unit('medic','Combat medic','medic','academy',100,2.35,10,0,0,0,[95,0,35],8,'Heals nearby soldiers and workers.')
+unit('engineer','Combat engineer','worker','academy',85,2.25,11,3,9,9,[85,0,35],9,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
+unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[48,0,8],5,'Fast reconnaissance infantry.')
+unit('special','Special forces','rifle','academy',145,2.7,15,5.5,19,8,[125,0,72,15],13,'Elite mobile infantry.',{age:2})
+category=categories[2]
+unit('humvee','Recon vehicle','humvee','garage',122,4.65,20,4.8,12,8,[0,0,53,22],7,'Fast scout. Fires on the move.',{pop:1})
+unit('lav','Light armored vehicle','bradley','garage',195,3.65,12,5.2,15,6,[0,0,77,34],9,'Mobile fire support.',{against:'foot'})
+unit('apc','Armored personnel carrier','bradley','garage',255,3.2,12,4.6,10,9,[0,0,85,39],11,'Carries eight infantry or workers.',{carry:8})
+unit('bradley','Infantry fighting vehicle','bradley','mill',268,2.94,12,6.2,26,11,[0,0,92,40],11,'Fires on the move. Carries six soldiers.',{carry:6})
+unit('lightTank','Light tank','tank','mill',235,3.7,13,6,38,15,[0,0,83,34],10,'Fast flanking tank.')
+unit('tank','Main battle tank','tank','mill',370,2.45,12,6.7,53,19,[0,0,105,50],12,'Heavy cannon. Fires while moving.')
+unit('heavyTank','Heavy tank','tank','mill',565,1.65,11,7.1,77,24,[0,0,180,80],17,'Slow breakthrough armor.',{pop:3,age:2})
+unit('destroyer','Tank destroyer','arty','mill',246,2.7,14,9,57,21,[0,0,137,62],14,'Long-range anti-armor gun.',{against:'armor'})
+unit('arty','Self-propelled artillery','arty','works',245,1.8,15,10,82,26,[0,0,150,85],15,'Long-range mobile bombardment.',{pop:3,splash:1.3})
+unit('mlrs','Rocket artillery','arty','works',205,1.85,16,12,75,37,[0,0,170,105],17,'Wide-area bombardment.',{splash:2.5,pop:3,age:2})
+unit('aa','Mobile anti-aircraft gun','aa','works',192,3.25,13,7.4,18,8,[0,0,78,32],9,'Fast anti-air and light ground fire.',{anti:true})
+unit('sam','Mobile SAM launcher','aa','works',180,2.9,18,14,90,26,[0,0,143,75],14,'Long-range air defense.',{anti:true,only:'air',age:2})
+unit('radar','Mobile radar','humvee','garage',126,3.6,26,0,0,0,[0,0,85,60],12,'Extends sight for your army.')
+unit('recovery','Recovery vehicle','bradley','garage',245,2.6,10,0,0,0,[0,0,95,40],11,'Restores nearby vehicles.',{repairs:12})
+category=categories[3]
+unit('drone','Reconnaissance drone','jet','droneBase',60,5.3,22,0,0,0,[0,0,57,32],8,'Inexpensive aerial reconnaissance.',{pop:1})
+unit('strikeDrone','Attack drone','jet','droneBase',85,5.1,14,7,36,17,[0,0,77,49],10,'Light surface strikes.',{pop:2})
+unit('apache','Attack helicopter','apache','heliport',198,4.32,14,7.1,37,11,[0,0,115,83],13,'Mobile fire support. Can engage aircraft.',{anti:true})
+unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,70],12,'Lifts eight infantry or workers.',{carry:8})
+unit('fighter','Fighter','jet','airport',220,8,18,9,68,16,[0,0,135,100],15,'Fast air superiority interceptor.',{only:'air',anti:true})
+unit('jet','Strike fighter','jet','airport',218,6.8,16,7.5,53,13,[0,0,132,95],14,'Multirole fighter.',{anti:true})
+unit('cas','Ground attack aircraft','jet','airport',270,5.9,14,6.3,65,15,[0,0,151,105],16,'Close air support against armor.',{against:'armor'})
+unit('bomber','Strategic bomber','bomber','airport',310,5.1,15,6,92,24,[0,0,165,140],17,'Heavy strikes against buildings.',{pop:4,splash:2})
+unit('airlift','Transport aircraft','bomber','airport',345,5.8,13,0,0,0,[0,0,148,92],17,'Air transports carry 15 infantry.',{carry:15})
+unit('awacs','Early warning aircraft','bomber','airport',250,5.3,32,0,0,0,[0,0,130,115],17,'Wide-area airborne surveillance.')
+category=categories[4]
+unit('boat','Patrol boat','boat','port',215,3.2,15,7.6,18,9,[0,65,58,18],10,'Fast coastal defense.',{anti:true})
+unit('landing','Landing craft','boat','port',340,2.6,13,0,0,0,[0,85,62,20],11,'Carries 12 infantry to another shore.',{carry:12})
+unit('corvette','Corvette','boat','port',350,3.6,16,9,37,13,[0,80,82,45],12,'Fast escort vessel.',{age:1})
+unit('frigate','Frigate','ship','port',450,2.7,18,11,48,16,[0,90,110,60],14,'Escort with anti-submarine weapons.',{age:1,anti:true,sonar:true})
+unit('ship','Destroyer','ship','port',580,2.15,17,13,64,19,[0,100,145,72],16,'Shore bombardment and air defense.',{anti:true,age:1,pop:3,sonar:true})
+unit('cruiser','Cruiser','cruiser','shipyard',745,2.3,20,14,77,17,[0,125,200,95],18,'Naval gunfire and air defense.',{anti:true,pop:4})
+unit('battleship','Battleship','ship','shipyard',1100,1.65,22,17,135,30,[0,175,280,150],26,'Heavy naval bombardment.',{pop:5,splash:1.8})
+unit('sub','Attack submarine','boat','shipyard',334,2.9,14,9,105,22,[0,70,150,90],18,'Ambushes ships. Detected by sonar or close proximity.',{only:'sea',sub:true,sonar:true})
+unit('missileSub','Missile submarine','boat','shipyard',395,2.1,21,18,92,33,[0,140,220,135],23,'Stealthy long-range surface bombardment.',{sub:true,splash:1.3})
+unit('carrier','Aircraft carrier','ship','shipyard',1200,1.9,22,9,27,10,[0,220,310,180],30,'Mobile aircraft refueling base with air defense.',{anti:true,pop:6})
+unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repairs nearby ships.',{repairs:14,age:1})
+for(const [k,name,facility,cost,desc] of [
+ ['guns','Fire control','armory',[0,0,190,70],'+25% damage for all armed units.'],
+ ['armorTech','Composite armor','armory',[60,0,250,90],'Armored units take 20% less damage.'],
+ ['tools','Logistics','university',[130,125,75],'Workers gather 40% more per trip.'],
+ ['sensors','Optics','research',[0,0,205,85],'+2 sight for every unit and building.'],
+ ['ind','Industrial era',null,[245,105,75],'Unlock armor, ships and industry.'],
+ ['avi','Aviation era',null,[340,200,220,95],'Unlock advanced ships and air power.']
+]){
+ types[k]={k,name,cost,time:17,tech:true,desc}
+ if(facility)types[facility].train.push(k)
+}
+export const price=(_,k)=>types[k].cost.slice()
+export const sight=(o,p)=>o.build?3:types[o.k].vision+(p.tech.sensors?2:0)
+export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
+export const swivels=u=>['tank','bradley','arty','humvee','ship'].includes(types[u.k].art)&&!!types[u.k].damage
+export const canBuild=(u,d)=>u.k==='worker'||u.k==='engineer'&&['Defense','Infrastructure'].includes(d.category)
+

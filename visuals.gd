@@ -1,0 +1,331 @@
+extends RefCounted
+var db
+var meshes=[]
+var textures={}
+var team_mats=[]
+var quad=QuadMesh.new()
+var shadow_plane=PlaneMesh.new()
+var shades=[]
+var sheets={}
+var scene
+var fog
+var objs={}
+var surface
+var palette=[]
+var unit_defs
+var roster
+var mini
+var throttle=false
+const layered=["tank","bradley","humvee","arty","ship"]
+const crew=["rifle","rocket","worker"]
+const lengths={
+ "tank":[50,55,68,55,50],"aa":[45,49,54,49,45],"arty":[53,61,70,61,53],
+ "ship":[108,138,180,138,108],"boat":[57,65,79,65,57],"cruiser":[114,148,192,148,114],
+ "jet":[72,76,87,76,72],"bomber":[102,108,111,108,102]}
+
+func _init(parent):
+ scene=parent
+ db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ unit_defs=db.types
+ for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
+  textures[key]=load("res://art/"+key+".webp")
+ var file=FileAccess.open("res://data/meshes.bin",FileAccess.READ)
+ while file.get_position()<file.get_length():
+  var size=file.get_32()
+  var data=[]
+  data.resize(Mesh.ARRAY_MAX)
+  data[Mesh.ARRAY_VERTEX]=file.get_buffer(size*12).to_vector3_array()
+  data[Mesh.ARRAY_NORMAL]=file.get_buffer(size*12).to_vector3_array()
+  data[Mesh.ARRAY_COLOR]=file.get_buffer(size*16).to_color_array()
+  data[Mesh.ARRAY_TEX_UV]=file.get_buffer(size*8).to_vector2_array()
+  var mesh=ArrayMesh.new()
+  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+  meshes.append(mesh)
+ for c in db.colors:
+  var m=ShaderMaterial.new()
+  m.shader=preload("res://armor.gdshader")
+  m.set_shader_parameter("atlas",textures.materials)
+  var color=Color(c)
+  palette.append(color)
+  m.set_shader_parameter("team",Vector3(color.r,color.g,color.b))
+  team_mats.append(m)
+ shadow_plane.size=Vector2.ONE
+ for x in [0.,1.]:
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://shadow.gdshader")
+  mat.set_shader_parameter("box",x)
+  mat.render_priority=-5
+  shades.append(mat)
+ var white=Image.create_empty(208,208,false,Image.FORMAT_L8)
+ white.fill(Color.WHITE)
+ white.generate_mipmaps()
+ fog=ImageTexture.create_from_image(white)
+
+var shade
+var visibility
+func set_fog(b64,mask):
+ if b64.is_empty():return
+ var img=Image.create_from_data(208,208,false,Image.FORMAT_L8,Marshalls.base64_to_raw(b64))
+ visibility=img
+ var overlay=Image.create_from_data(208,208,false,Image.FORMAT_LA8,Marshalls.base64_to_raw(mask))
+ if shade:shade.update(overlay)
+ else:shade=ImageTexture.create_from_image(overlay)
+ img.generate_mipmaps()
+ fog.update(img)
+
+func reset():
+ for child in scene.get_children():child.queue_free()
+ objs.clear()
+ sheets.clear()
+ throttle=false
+
+func piece(parent,mesh,mat):
+ var v=MeshInstance3D.new()
+ v.mesh=mesh
+ v.material_override=mat
+ v.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ parent.add_child(v)
+ return v
+
+func battlefield(info):
+ reset()
+ throttle=info.stress
+ roster=info.players
+ var raw=Marshalls.base64_to_raw(info.terrain)
+ var height=Image.create_from_data(208,208,false,Image.FORMAT_L8,raw)
+ var mi=Image.create_empty(208,208,false,Image.FORMAT_RGB8)
+ for i in raw.size():
+  var t=raw[i]
+  mi.set_pixel(i%208,i/208,Color("365632") if t>150 else (Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
+ for o in info.nodes:
+  if int(o[5])==1:mi.set_pixel(int(o[1]),int(o[2]),Color("203e2a"))
+ mini=ImageTexture.create_from_image(mi)
+ var mat=ShaderMaterial.new()
+ mat.shader=preload("res://map.gdshader")
+ mat.set_shader_parameter("ground",textures.grass)
+ mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
+ mat.set_shader_parameter("visibility_map",fog)
+ var plane=PlaneMesh.new()
+ plane.size=Vector2(208,208)
+ surface=piece(scene,plane,mat)
+ surface.position=Vector3(104,-.025,104)
+
+func sheet(key,i,cols,rows,team,anchor,flat=false):
+ var tag=key+str(i)+"-"+str(team)
+ if sheets.has(tag):return sheets[tag]
+ var m=ShaderMaterial.new()
+ m.shader=preload("res://sprite.gdshader")
+ m.set_shader_parameter("sheet",textures[key])
+ m.set_shader_parameter("sight",fog)
+ m.set_shader_parameter("rect",Vector4(float(i%cols)/cols,float(int(i/cols))/rows,1./cols,1./rows))
+ m.set_shader_parameter("anchor",anchor)
+ m.set_shader_parameter("is_ground",flat)
+ var c=palette[team]
+ m.set_shader_parameter("team",Vector3(c.r,c.g,c.b))
+ sheets[tag]=m
+ return m
+
+func add_shadow(parent,sx,sz,box=false):
+ var sh=piece(parent,shadow_plane,shades[int(box)])
+ sh.scale=Vector3(sx,1.,sz)
+ sh.position=Vector3(.065,.006,.038)
+ return sh
+
+func plant(o):
+ var id=int(o[0])
+ if objs.has(id):return
+ var tree=int(o[5])==1
+ var root=Node3D.new()
+ root.position=Vector3(o[1],0,o[2])
+ scene.add_child(root)
+ var s=o[4]*(2.5 if tree else 1.45)
+ add_shadow(root,s*.8,s*.63)
+ var img=piece(root,quad,sheet("wild",int(o[3]),4,4,0,.924 if tree else .798))
+ img.scale=Vector3.ONE*s
+ img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
+ objs[id]={"root":root,"tree":true}
+
+func remove(id):
+ if objs.has(id):
+  objs[id].root.queue_free()
+  objs.erase(id)
+
+func make(u):
+ var id=int(u[0])
+ var k=unit_defs[u[1]].get("art",u[1])
+ var seat=int(u[2])
+ var civ=int(roster[seat].civ)
+ var def=unit_defs[u[1]]
+ var b=def.get("b",false)
+ var size=def.size
+ var root=Node3D.new()
+ scene.add_child(root)
+ var body=Node3D.new()
+ root.add_child(body)
+ var model=db.catalog.get(k)
+ if model and u[1]!=k:
+  model=model.duplicate()
+  model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
+ var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
+ objs[id]=rig
+ var dim=Vector2(size*1.34,size*1.34) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
+ if not def.get("surface",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
+ if def.get("surface",false):
+  var paving=PlaneMesh.new()
+  paving.size=Vector2(size,size)
+  var rm=StandardMaterial3D.new()
+  rm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  rm.albedo_texture=textures.runway
+  rm.albedo_color=Color("ccb389") if k=="bridge" else Color("898f84") if k=="road" else Color.WHITE
+  piece(body,paving,rm).position.y=.018
+  return rig
+ if k=="airport":
+  body.position.x=-4
+  rig.shadow.position.x=-4
+  var strip=PlaneMesh.new()
+  strip.size=Vector2(8.16,2.86)
+  var rm=StandardMaterial3D.new()
+  rm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  rm.albedo_texture=textures.runway
+  var runway=piece(root,strip,rm)
+  runway.position=Vector3(1.47,.008,0)
+ rig.low=throttle and model!=null and (k in layered or k in crew)
+ if rig.low:
+  var width=model.s*model.span
+  for j in 1:
+   var plane=piece(body,quad,null)
+   plane.custom_aabb=AABB(Vector3(-.8,-.5,-.8),Vector3(1.6,1.6,1.6))
+   plane.scale=Vector3(width,width*.75,width)
+   rig.parts.append(plane)
+   if k in layered:
+    var mat=sheet("poses-layers",0,16,40,seat,model.center).duplicate()
+    mat.set_shader_parameter("anchor",model.center)
+    plane.material_override=mat
+ elif model:
+  body.scale=Vector3.ONE*model.s
+  for part in model.frames[0]:
+   var v=piece(body,meshes[int(part[0])],team_mats[seat])
+   v.position=Vector3(part[1],part[2],part[3])
+   rig.parts.append(v)
+ else:
+  var sprite=piece(body,quad,null)
+  rig.sprite=sprite
+  sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+  if b and k!="field":
+   sprite.material_override=sheet("town",int(def.img),4,4,seat,.728)
+   sprite.scale=Vector3.ONE*size*1.55
+ return rig
+
+func update(u,dt,time,instant=false):
+ var id=int(u[0])
+ var k=unit_defs[u[1]].get("art",u[1])
+ var seat=int(u[2])
+ var d=unit_defs[u[1]]
+ var rig=objs.get(id)
+ if rig and rig.model and (k in layered or k in crew) and throttle!=rig.low:
+  remove(id)
+  rig=null
+ if rig==null:rig=make(u)
+ var a=rig.root
+ var b=rig.body
+ var model=rig.model
+ var air=d.get("air",false) and not u[13]
+ var q=1.0 if rig.first or instant else 1.-exp(-dt*20.)
+ var angle=u[5] if not d.get("b",false) else 0.
+ var gun=u[6]
+ rig.yaw=lerp_angle(rig.yaw,angle,q)
+ rig.gun=gun
+ a.position=Vector3(u[3],0.,u[4])
+ b.position.y=lerpf(b.position.y,2.5+sin(time*2.+id)*.048 if air else 0.0,q)
+ if rig.has("shadow"):rig.shadow.rotation.y=-rig.yaw
+ if u[16]!=rig.last:
+  rig.fire=0.
+  rig.last=u[16]
+ rig.fire+=dt
+ rig.first=false
+ if d.get("surface",false):return
+ var step=int(u[10]*8.)
+ var action=int(u[11])
+ if rig.low:
+  if k in crew:
+   var n={"worker":0,"rifle":496,"rocket":704}[k]+posmod(roundi((rig.yaw+PI/4)*16./TAU),16)*(31 if k=="worker" else 13)
+   if action==1:n+=1+step%12+(12 if u[12] and k=="worker" else 0)
+   elif action==2 and k=="worker":n+=25+int(time*7)%6
+   if n!=rig.frame:
+    rig.frame=n
+    rig.parts[0].material_override=sheet("poses-infantry",n,28,33,seat,model.center)
+  else:
+   var index=layered.find(k)*128
+   var hull=posmod(roundi((rig.yaw+PI/4)*64./TAU),64)
+   var gun_index=posmod(roundi((rig.gun+PI/4)*64./TAU),64)
+   if rig.frame!=hull*64+gun_index:
+    rig.frame=hull*64+gun_index
+    var mat=rig.parts[0].material_override
+    var bot=index+hull
+    var top=index+64+gun_index
+    mat.set_shader_parameter("rect",Vector4((bot%16)/16.,floor(bot/16.)/40.,1./16.,1./40.))
+    mat.set_shader_parameter("upper_rect",Vector4((top%16)/16.,floor(top/16.)/40.,1./16.,1./40.))
+    var bearing=hull*TAU/64.
+    mat.set_shader_parameter("shift",Vector2(cos(bearing),sin(bearing)*.5/.75)*model.pivot[0]/model.span)
+  return
+ if model:
+  var f=0
+  if k=="tank":f=step%6
+  if k=="apache":f=int(time*40)%12
+  if k=="mill":
+   rig.prog=move_toward(rig.prog,5. if u[18].size()>0 else 0.,dt*6.)
+   f=roundi(rig.prog)
+  if k in ["worker","rifle","rocket"]:
+   f=0 if not action else 1+step%12
+   if k=="worker" and action==2:f=13+int(time*12)%12
+   elif k=="worker" and u[12]:f=25+step%12
+  if rig.frame!=f:
+   for j in rig.parts.size():rig.parts[j].mesh=meshes[int(model.frames[f][j][0])]
+   rig.frame=f
+  b.rotation.y=-rig.yaw
+  if model.turret:
+   for j in range(2 if k=="tank" else 1,rig.parts.size()):
+    rig.parts[j].rotation.y=rig.yaw-rig.gun
+   var tip=rig.parts.back()
+   var recoil=clampf(1.-rig.fire*4.,0.,1.)*(.21 if k=="humvee" else .42 if k=="ship" else .88)
+   tip.position=Vector3(model.pivot[0],0.,0.)-tip.transform.basis.x*recoil
+  elif k=="lab":rig.parts[1].rotation.y=time
+  elif k=="port":rig.parts[1].rotation.y=.53*sin(time*.45)
+  elif k=="apache":rig.parts[1].rotation.y=time*19.
+  if d.get("b",false):b.scale.y=model.s*clampf(1.-u[9]/(d.time*10.+.01),.13,1.)
+ elif k=="field":
+  var stage=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
+  rig.sprite.scale=Vector3.ONE*d.size
+  rig.sprite.material_override=sheet("crops",stage,2,2,seat,.5,true)
+ elif not d.get("b",false):
+  var sp=rig.sprite
+  var c=1
+  angle=rig.yaw+PI/4
+  if k in ["rifle","worker","medic","rocket"]:
+   var row=(0 if k=="worker" else 2)+int(sin(angle)<-.03)
+   var f=5 if u[12] or k=="rocket" else 3+int(time*6)%2 if action==2 else step%3 if action else 0
+   sp.material_override=sheet("people",row*6+f,6,4,seat,.92)
+   sp.scale=Vector3(-.84 if cos(angle)<0 else .84,.84,1.)
+  else:
+   var direction=posmod(roundi((PI/2-angle)/(PI/4)),8)
+   var col=mini(direction,8-direction)
+   var r={"tank":["tanks",c],"aa":["defense",c],"arty":["armor",2],"ship":["warships",c],"cruiser":["fleet",0],"boat":[["fleet",1],["ships",0],["fleet",2],["ships",1]][c],"bomber":["planes",2],"jet":["fighters",maxi(0,c-1)]}[k]
+   var width=lengths[k][col]*1.15/28.284
+   sp.material_override=sheet(r[0],r[1]*5+col,5,4 if r[0] in ["tanks","defense","warships"] else 3,seat,.5 if d.get("air",false) else .67)
+   sp.scale=Vector3(-width if direction>4 else width,width,width)
+ elif u[9]>0:b.scale.y=clampf(1.-u[9]/(d.time*10.+.01),.12,1.)
+ else:b.scale.y=1.
+
+
+func muzzle(f):
+ var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
+ var rig=objs.get(int(f.get("from",-1)))
+ if rig and rig.get("model") and rig.model.tip:
+  var m=rig.model
+  var t=m.tip
+  var p=m.pivot
+  var pos=Vector3(p[0],p[2],p[1]).rotated(Vector3.UP,-rig.yaw)
+  return rig.root.position+Vector3.UP*rig.body.position.y+(pos+Vector3(t[0],t[2],t[1]).rotated(Vector3.UP,-(rig.gun if m.turret else rig.yaw)))*m.s
+ var long_gun=f.k in ["tank","arty","ship","cruiser"]
+ return src+Vector3(cos(f.angle),0,sin(f.angle))*(1.84 if long_gun else .44)+Vector3.UP*(2.2 if f.get("b",false) else .62)
+

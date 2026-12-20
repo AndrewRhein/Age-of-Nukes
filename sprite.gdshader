@@ -1,0 +1,39 @@
+shader_type spatial;
+render_mode cull_disabled,unshaded,depth_prepass_alpha;
+uniform sampler2D sheet:filter_linear_mipmap;
+uniform sampler2D sight:filter_linear_mipmap,repeat_disable;
+uniform vec4 rect;
+uniform float anchor;
+uniform vec4 upper_rect;
+uniform vec2 shift;
+uniform vec3 team;
+uniform bool is_ground=false;
+void vertex(){
+ if(!is_ground){
+  float x=VERTEX.x;
+  float y=VERTEX.y+anchor-.5;
+  float foot=max(0.,-y)*1.414214;
+  VERTEX=vec3(x*.707107+foot,max(0.,y)*1.1547,-x*.707107+foot);
+ }else{
+  VERTEX=vec3(VERTEX.x,0.,-VERTEX.y);
+  UV=vec2(.5+VERTEX.x*.5-VERTEX.z*.5,.5+VERTEX.x*.5+VERTEX.z*.5);
+ }
+}
+void fragment(){
+ vec4 texel=texture(sheet,rect.xy+UV*rect.zw);
+ if(upper_rect.z>0.){
+  vec2 c=UV-shift;
+  if(min(c.x,c.y)>0. && max(c.x,c.y)<1.){
+   vec4 mount=texture(sheet,upper_rect.xy+c*upper_rect.zw);
+   texel.rgb=mix(texel.rgb,mount.rgb,mount.a);
+   texel.a=max(texel.a,mount.a);
+  }
+ }
+ if(texel.a<.32)discard;
+ vec3 c=texel.rgb;
+ if(c.b>c.r*1.32&&c.b>c.g*1.16)c=team*clamp(c.b*1.25,.3,1.24);
+ vec2 pos=MODEL_MATRIX[3].xz/208.;
+ float f=textureLod(sight,pos,1.).r;
+ ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);
+ ALPHA=texel.a;
+}

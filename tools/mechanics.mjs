@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import {World,types,nations,price,cell,sight,canBuild,dist} from '../engine/sim.mjs'
+import {formations,slots} from '../engine/formations.mjs'
+
+const buildings=Object.values(types).filter(d=>d.b)
+const units=Object.values(types).filter(d=>!d.tech&&!d.b)
+assert.equal(units.length,50)
+assert.equal(buildings.length,45)
+const w=new World({players:nations.map(([name],civ)=>({name,civ})),map:0,seed:301})
+const p=w.players[0]
+function reset(){
+ w.objs=w.players.map(a=>a.hq)
+ w.owned=w.objs.slice()
+ w.ids=Object.fromEntries(w.objs.map(u=>[u.id,u]))
+ w.land.fill(1);w.fields.fill(0);w.block.fill(0)
+ for(const a of w.players){a.era=2;a.stock=[9000,9000,9000,9000];a.tech={}}
+ w.recount()
+}
+const run=n=>{w.recount();for(let j=0;j<n;j++)w.step()}
+const cmd=(u,kind,what,options={})=>w.command(0,{ids:[u.id],kind,what,x:10050,y:10050,...options})
+reset()
+for(const a of w.players){
+ for(const d of [...units,...buildings]){
+  assert.deepEqual(price(a,d.k),price(p,d.k))
+  assert.ok(d.vision>0)
+  if(!d.b)assert.ok(w.orders({k:d.facility,b:true,i:a.id}).includes(d.k),d.name)
+  else assert.ok(canBuild({k:'worker'},d))
+ }
+}
+for(const category of new Set(buildings.map(d=>d.category))){
+ const n=buildings.filter(d=>d.category===category&&d.k!=='hq').length
+ assert.ok(n+(canBuild({k:'engineer'},{category})?1:0)<=15)
+}
+const members=Array.from({length:12},(_,id)=>({id,x:80+id%4,y:80+Math.floor(id/4)}))
+const patterns=new Set()
+for(const shape of formations){
+ const out=slots(members,{x:110,y:80},shape,1)
+ assert.deepEqual(out,slots(members.slice().reverse(),{x:110,y:80},shape,1))
+ assert.equal(new Set(out.map(u=>[u.x,u.y].join())).size,12)
+ assert.ok(Math.abs(out.reduce((sum,u)=>sum+u.x,0)/12-110)<1e-5)
+ patterns.add(JSON.stringify(out))
+}
+assert.equal(patterns.size,4)
+for(const stance of ['aggressive','stand','passive','defensive']){
+ reset()
+ const r=w.add(0,'rifle',90.5,100.5),t=w.add(1,'worker',101.5,100.5)
+ cmd(r,'up',stance)
+ run(3)
+ assert.equal(r.x,90.5)
+ assert.equal(sight(r,p),10)
+ p.tech.sensors=true
+ assert.equal(sight(r,p),12)
+ t.x=98.5
+ run(25)
+ if(['stand','passive'].includes(stance)){
+  assert.equal(r.x,90.5)
+  assert.equal(t.hp,t.max)
+  t.x=93.5;run(2)
+  assert.equal(t.hp<t.max,stance==='stand')
+  t.x=98.5;cmd(r,'go','line',{target:t.id});run(25)
+  assert.ok(r.x>91&&t.hp<t.max)
+ }else{
+  assert.ok(r.x>91&&t.hp<t.max,stance)
+  t.x=120.5;run(32)
+  if(stance==='defensive')assert.ok(r.x<91.5)
+ }
+}
+reset()
+const mill=w.add(0,'mill',90,90)
+for(const id of ['tank','lightTank','heavyTank'])cmd(mill,'train',id)
+run(2)
+const first=mill.q[0].left,before=p.stock.slice()
+cmd(mill,'cancel','',{target:2})
+assert.deepEqual(mill.q.map(q=>q.k),['tank','heavyTank'])
+assert.equal(mill.q[0].left,first)
+assert.deepEqual(p.stock,before.map((v,i)=>v+(types.lightTank.cost[i]||0)))
+cmd(mill,'cancel','',{target:2})
+assert.equal(mill.q.length,2)
+reset()
+const scout=w.add(0,'rifle',95.5,100.5)
+cmd(scout,'go','line patrol')
+run(33);assert.ok(scout.x<99.5&&scout.dest.x===95.5)
+run(15);assert.ok(scout.x<98&&scout.dest.x===100.5)
+cmd(scout,'stop','')
+assert.equal(scout.patrol,null)
+cmd(scout,'go','line')
+cmd(scout,'go','line',{queue:true,y:10550})
+assert.equal(scout.route.length,1)
+run(70);assert.ok(scout.y>104.8)
+const friend=w.add(0,'worker',108.5,105.5)
+const foe=w.add(1,'worker',102.5,106.5)
+cmd(scout,'go','box follow',{target:friend.id})
+run(14);assert.ok(scout.x>102&&foe.hp===foe.max)
+cmd(scout,'go','box guard',{target:friend.id})
+run(2);assert.ok(foe.hp<foe.max)
+reset()
+const passenger=w.add(0,'worker',91.5,88.5),vehicle=w.add(0,'apc',90.5,88.5)
+cmd(passenger,'go','line',{target:vehicle.id});run(2)
+assert.equal(passenger.inside,vehicle.id)
+assert.ok(!w.active.includes(passenger))
+cmd(vehicle,'up','unload');run(1)
+assert.ok(!passenger.inside&&w.active.includes(passenger))
+assert.ok(dist(passenger,vehicle)<2)
+const gate=w.add(0,'gate',100,100),enemy=w.add(1,'rifle',80,80)
+assert.ok(w.walkable(passenger,cell(gate.x,gate.y)))
+assert.ok(!w.walkable(enemy,cell(gate.x,gate.y)))
+const j=cell(92,92);w.land[j]=0
+assert.ok(!w.walkable(passenger,j))
+w.add(0,'bridge',92.5,92.5)
+assert.ok(w.walkable(passenger,j))
+console.log('Pass: shared roster, menus, four formations, sight, four stances, manual overrides, queue, patrol, waypoints, escort, transport, gates and bridges')

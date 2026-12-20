@@ -1,0 +1,85 @@
+// Offline integration tests. Run with node tools/check.mjs from project root.
+import {spawn} from 'node:child_process'
+import {createServer} from 'node:net'
+import {createInterface} from 'node:readline'
+import {once} from 'node:events'
+import {resolve} from 'node:path'
+import assert from 'node:assert/strict'
+const server=createServer()
+server.listen(0,'127.0.0.1')
+await once(server,'listening')
+const child=spawn(process.execPath,[resolve(process.argv[2]||'engine/bridge.mjs'),server.address().port,'test'],{stdio:'inherit'})
+const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},25000)
+try{
+ const [socket]=await once(server,'connection')
+ const iter=createInterface({input:socket})[Symbol.asyncIterator]()
+ async function next(test=()=>true){
+  while(true){
+   const m=await iter.next()
+   assert(!m.done)
+   const obj=JSON.parse(m.value)
+   assert(!obj.error,obj.error)
+   if(test(obj))return obj
+  }
+ }
+ function send(m){socket.write(JSON.stringify(m)+'\n')}
+ function command(kind,what,ids,x=0,y=0,target=0){send({op:'command',data:{kind,what,ids,x:x*100,y:y*100,target}})}
+ assert.equal((await next()).token,'test')
+ for(let civ=0;civ<4;civ++){
+  send({op:'solo',count:4,civ,name:'Test',level:1,map:civ%3,city:true,stress:false})
+  const world=await next(v=>v.init)
+  assert.equal(world.players[0].civ,civ)
+  assert.equal(Buffer.from(world.terrain,'base64').length,208*208)
+  send({op:'speed',speed:2,pause:true})
+  let start=await next(v=>v.pause===true)
+  const own=k=>start.units.filter(a=>a[2]===0&&a[1]===k)
+  const hq=own('hq')[0],factory=own('mill')[0],tank=own('tank')[0]
+  assert(hq&&factory&&tank)
+  command('train','tank',[factory[0]])
+  let st=await next()
+  assert.equal(st.units.find(a=>a[0]===factory[0])[18][0][0],'tank')
+  command('cancel','',[factory[0]])
+  st=await next()
+  assert.equal(st.units.find(a=>a[0]===factory[0])[18].length,0)
+  assert.deepEqual(st.stock,start.stock)
+  if(civ===1){
+   let x=60,y=58
+   for(;x<80;x++){
+    send({op:'check',k:'home',x,y})
+    const info=await next()
+    if(info.valid)break
+   }
+   assert(x<80)
+   command('build','home',own('worker').slice(0,3).map(a=>a[0]),x,y)
+   st=await next()
+   assert(st.units.some(u=>u[1]==='home'&&u[9]>0))
+   command('go','',[tank[0]],tank[3]+5,tank[4]+4)
+   command('train','worker',[hq[0]])
+   send({op:'speed',speed:2,pause:false})
+   st=await next(v=>v.tick>start.tick+64)
+   const t=st.units.find(a=>a[0]===tank[0])
+   assert(Math.hypot(t[3]-tank[3],t[4]-tank[4])>.5)
+   assert(st.units.filter(a=>a[1]==='worker'&&a[2]===0).length>own('worker').length)
+   console.log('placement, construction, movement, recruitment OK')
+  }
+  send({op:'reset'})
+  console.log('nation',civ,'city, queue and refund OK')
+ }
+ send({op:'solo',count:4,civ:1,name:'Test',level:1,map:0,city:false,stress:true})
+ let st=await next(m=>m.pause&&m.army===2000)
+ assert.equal(st.units.filter(u=>u[1]==='tank').length,248)
+ send({op:'speed',pause:false,speed:1})
+ let shots=0,moving=0
+ while(st.tick<15){
+  st=await next()
+  shots+=st.fx.length
+  moving+=st.units.filter(u=>u[1]==='tank'&&u[11]&&u[16]===st.tick).length
+ }
+ console.log('stress at tick',st.tick,'army',st.army,'effects',shots,'tank shots on move',moving)
+ assert(shots>0&&moving>0)
+ socket.end()
+}finally{
+ child.kill()
+ clearTimeout(timeout)
+ server.close()
+}
