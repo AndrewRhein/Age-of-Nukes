@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Keep the fixed Windows Godot and Node binaries in the installed launcher.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest=${RUNNER_TEMP:-$(mktemp -d)}
+out=$(mktemp -d "$dest/pc-update.XXXXXXXX")
+mkdir -p "$out/engine"
+node tools/bake.mjs
+node tools/mechanics.mjs
+node tools/check.mjs
+godot --headless --import
+godot --headless --script tools/motion_test.gd
+godot --headless --export-pack Windows "$out/Age of Nukes.pck"
+cp engine/*.mjs "$out/engine/"
+cp ROSTER.md "$out/"
+cd "$out"
+timeout 50 godot --headless --main-pack 'Age of Nukes.pck' -- --test=controls > smoke.log 2>&1 || { cat smoke.log; exit 1; }
+cat smoke.log
+grep -q 'Model cycle complete' smoke.log
+if grep -q 'SCRIPT ERROR' smoke.log; then exit 1; fi
+python3 - "$dest" <<'PY'
+import pathlib, sys, zipfile
+target = pathlib.Path(sys.argv[1])/'Age-of-Nukes-Update.zip'
+with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+    for f in ['Age of Nukes.pck','ROSTER.md',*sorted(pathlib.Path('engine').glob('*.mjs'))]:
+        z.write(f)
+print(target)
+PY

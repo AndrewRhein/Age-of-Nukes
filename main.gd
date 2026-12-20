@@ -146,6 +146,15 @@ func network():
     ready_net=true
     server.stop()
     home()
+    # The launcher promotes a staged build only after both processes are ready.
+    for arg in OS.get_cmdline_user_args():
+     if arg.begins_with("--ready="):
+      var nonce=arg.trim_prefix("--ready=")
+      if nonce.length()==32 and nonce.is_valid_hex_number(false):
+       var marker=FileAccess.open(OS.get_executable_path().get_base_dir().path_join("ready-"+nonce),FileAccess.WRITE)
+       if marker:
+        marker.store_string("ok")
+        marker.close()
     if test=="lobby":open_lobby()
     if test in ["city","solo","stress","foreign","controls","panel","wide","roster"]:
      if test=="foreign":profile.civ=2
@@ -384,7 +393,9 @@ func home():
  var x=72
  var y=(size.y-620)*.5
  label("AGE OF NUKES",x,y,455,74,47,GOLD)
- label("F I E L D   C O M M A N D    /    P C",x+2,y+70,430,22,14,FADE)
+ var build_path=OS.get_executable_path().get_base_dir().path_join("version.txt")
+ var build_id=FileAccess.get_file_as_string(build_path).strip_edges().left(22) if FileAccess.file_exists(build_path) else "PC"
+ label("F I E L D   C O M M A N D    /    "+build_id,x+2,y+70,430,22,14,FADE)
  label("Commander",x,y+119,190,27,15,FADE)
  label("Nation",x+208,y+119,205,27,15,FADE)
  var name_box=edit(profile.name,x,y+149,198,18)
