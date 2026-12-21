@@ -1,3 +1,4 @@
+import {resolve} from '../engine/ballistics.mjs'
 import assert from 'node:assert/strict'
 import {World,types,nations,POP,cell,price} from '../engine/sim.mjs'
 import {finances,requirement} from '../engine/rules.mjs'
@@ -98,13 +99,15 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
 }
 // A unit at a bin boundary and a multi-bin structure each take one splash hit.
 {
- const w=new World(options),gun=w.add(0,'mlrs',95,99)
+ const w=new World(options),gun=w.add(0,'mortar',95,99)
  const aim=w.add(1,'tank',99.9,100),building=w.add(1,'mill',100,100)
- const close=w.add(1,'rifle',100.5,101),far=w.add(1,'rifle',103,100)
- const ally=w.add(0,'rifle',100.5,101)
+ const close=w.add(1,'rifle',100.5,100.8),far=w.add(1,'rifle',103,100)
+ const ally=w.add(0,'rifle',100.5,100.8)
  w.recount();w.indexTargets();w.fire(gun,aim)
- assert.equal(close.hp,close.max-38/100*types.mlrs.damage)
- assert.equal(building.hp,building.max-38/100*types.mlrs.damage)
+ assert.equal(close.hp,close.max)
+ w.tick=w.shells[0].due;resolve(w)
+ assert.equal(close.hp,close.max-.38*types.mortar.damage)
+ assert.equal(building.hp,building.max-types.mortar.damage)
  assert.equal(far.hp,far.max);assert.equal(ally.hp,ally.max)
 }
 // Orders to identical worlds must yield the same paths and targeting.

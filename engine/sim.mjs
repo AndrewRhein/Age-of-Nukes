@@ -1,4 +1,5 @@
 import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from './rules.mjs'
+import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase,maintain} from './oil.mjs'
 import {deploy,mobilize} from './conquest.mjs'
 import {marchPath} from './march.mjs'
@@ -14,7 +15,7 @@ const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math
 export const basepoints=[[43,56],[165,152],[152,43],[56,165]];
 export class World{
  constructor(room){
- this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
+ this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.shells=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  for(let j=0;j<N*N;j++){
  let x=j%N+.5,y=(j/N|0)+.5,u=x-mid,v=y-mid;
@@ -234,6 +235,13 @@ export class World{
    for(const u of units)if(u.b)u.rally={x,y,id:tar?.id}
    const group=units.filter(u=>!u.b)
    const [shape,mode]=String(k||'line').split(' ')
+   if(mode==='bombard'){
+    for(const u of group)if(indirect(u.k)){
+     this.clearRoute(u);this.idle(u)
+     u.job='bombard';u.dest={x,y}
+    }
+    return
+   }
    const gap=group.some(u=>types[u.k].sea)?2.55:group.some(u=>types[u.k].armor)?1.7:1.04
    const march=group.length>=12&&!tar?{x,y}:null
    for(const slot of slots(group,{x,y},formations.includes(shape)?shape:'line',gap,u=>c.queue&&u.route.at(-1)||u)){
@@ -480,8 +488,9 @@ export class World{
  const d=types[u.k],p=this.players[u.i];if(!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
  if(u.cd>0)return;u.cd=d.delay;
  let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1);
+ if(indirect(u.k))return launch(this,u,t,dmg)
  if(u.k==='rocket')dmg*=t.b||types[t.k].armor?2:.6;
- if(t.b&&(u.k==='arty'||u.k==='bomber'))dmg*=1.45;
+ if(t.b&&u.k==='bomber')dmg*=1.45;
  if(u.k==='aa'&&types[t.k].air)dmg*=2.5;
  if(u.k==='rifle'&&(types[t.k].armor||t.b))dmg*=.55;
  if(d.against==='foot'&&foot(t)||d.against==='armor'&&types[t.k].armor)dmg*=1.8
@@ -560,7 +569,10 @@ export class World{
    const o=u.patrol[0];this.order(u,o.x,o.y,null,true)
   }
  }
- const manual=u.job==='attack'
+ if(u.volley&&this.tick>=u.volley.next){
+  const v=u.volley;launch(this,u,v,v.power,v.round)
+ }
+ const manual=u.job==='attack',bombard=u.job==='bombard'
  const range=d.range||0,view=sight(u,p)
  const moving=['move','advance'].includes(u.job)
  const swivel=swivels(u)
@@ -568,12 +580,12 @@ export class World{
  if(u.escort&&(!escort||escort.hp<=0||escort.inside))u.escort=null
  // A move command keeps ownership of the tracks. Attack-move pauses to
  // engage for infantry, while vehicles retain their independent gun.
- const hold=u.b||(!manual&&u.stance==='stand')||(moving&&swivel)
+ const hold=u.b||(!manual&&!bombard&&u.stance==='stand')||(moving&&swivel)
  const scan=hold?range:view
  const acquire=d.damage&&u.stance!=='passive'&&(!u.escort||u.escort.guard)&&(!moving||swivel||u.job==='advance')
- let target=manual?this.ids[u.target]:acquire?this.ids[u.foe]:null
+ let target=bombard?u.dest:manual?this.ids[u.target]:acquire?this.ids[u.foe]:null
  if(manual&&(!target||!this.can(u,target))){this.idle(u);return}
- if(!manual&&acquire){
+ if(!manual&&!bombard&&acquire){
   if(!target||!this.can(u,target)||this.gap(u,target)>scan){
    target=this.enemy(u,scan);u.foe=target?.id
   }
@@ -588,10 +600,10 @@ export class World{
  }
  if(target&&this.gap(u,target)>range&&!hold){
   if(!this.moveTo(u,target,range)){
-   if(manual)this.idle(u)
+   if(manual||bombard)this.idle(u)
    u.foe=null
   }
- }else if(moving&&(!target||swivel)){
+ }else if(moving&&(!target||swivel&&(u.job==='move'||!indirect(u.k)))){
   if(dist(u,u.dest)<(d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
  }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
  if(swivel){
@@ -652,6 +664,7 @@ export class World{
  }
  if(this.tick%20===0)for(let p of this.players)if(p.bot&&!p.dead)this.ai(p);
  this.indexTargets()
+ resolve(this)
  for(let o of this.active)if(o.hp>0)this.stepUnit(o);
  // Limit displacement over the whole tick, regardless of crowd size.
  // Passing traffic yields to a stationary worker, guard or firing line.
@@ -689,7 +702,7 @@ export class World{
  if(['pipe','oil','refinery'].includes(o.k))this.oilDirty=true
  if(o.k==='pipe'){const p=this.players[o.i];if(!p.cuts.size)this.note(o.i,'Pipeline hit. Replace missing sections under Roads.');p.cuts.add(cell(o.x,o.y))}
  if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});
- if(o.i>=0)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,b:o.b,sky:!!types[o.k].air&&!o.landed});
+ if(o.i>=0&&!o.inside)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});
  delete this.ids[o.id];return false
  });
  this.fx=this.fx.filter(f=>this.tick-f.t<10);this.recount();

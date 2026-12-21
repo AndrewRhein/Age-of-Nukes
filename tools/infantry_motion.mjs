@@ -1,0 +1,85 @@
+// Rig-space clips for +X-facing bipeds, Y up. Solve the legs from the actual
+// bone lengths. The weapon remains parented to the hands through every pose.
+export const clips={idle:0,run:1,strides:12,strideLength:.97,aim:13,fire:14,kneel:15,low:18,lowFire:19,fall:20,fallFrames:11}
+export function poseInfantry(THREE,root,pose){
+ const c=clips, V=THREE.Vector3,Q=THREE.Quaternion
+ const node=name=>{
+  const o=root.getObjectByName(name)
+  if(!o)throw Error('Missing infantry joint '+name)
+  return o
+ }
+ const hips=node('hips'),chest=node('chest'),spine=node('spine'),head=node('head')
+ const h=hips.position.y/0.952
+ const down=new V(0,-1,0)
+ function orient(o,world){
+  o.quaternion.copy(o.parent.getWorldQuaternion(new Q()).invert().multiply(world))
+ }
+ // Bend towards the knee pole, then put the sole on its own world-space pitch.
+ function leg(s,x,y,z,pitch){
+  const prefix=s<0?'l_':'r_',thigh=node(prefix+'thigh'),shin=node(prefix+'shin'),foot=node(prefix+'foot')
+  const a=shin.position.length(),b=foot.position.length()
+  const from=thigh.getWorldPosition(new V()),to=new V(x,y,z).multiplyScalar(h)
+  const axis=to.sub(from)
+  const dist=Math.max(Math.abs(a-b)+.001,Math.min(a+b-.001,axis.length()))
+  axis.normalize()
+  const proj=(a*a-b*b+dist*dist)/(2*dist)
+  const pole=new V(1,0,s*.19)
+  pole.addScaledVector(axis,-pole.dot(axis)).normalize()
+  const knee=axis.clone().multiplyScalar(proj).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-proj*proj)))
+  orient(thigh,new Q().setFromUnitVectors(down,knee.normalize()))
+  shin.rotation.set(0,0,-Math.acos(Math.max(-1,Math.min(1,(dist*dist-a*a-b*b)/(2*a*b)))))
+  orient(foot,new Q().setFromEuler(new THREE.Euler(0,-s*.13,pitch,'YZX')))
+ }
+ const sin=Math.sin,cos=Math.cos,pi=Math.PI
+ if(pose>=c.run&&pose<c.aim){
+  const t=(pose-c.run)/c.strides*2*pi
+  hips.position.y=(.836-.041*sin(2*t))*h
+  hips.rotation.y+=.14*cos(t)
+  spine.rotation.y-=.24*cos(t)
+  spine.rotation.z-=.21
+  chest.rotation.x+=.052*sin(t)
+  head.rotation.z+=.14
+  for(const s of [-1,1]){
+   const f=t+(s===1?pi:0),lift=Math.max(0,-sin(f))
+   leg(s,.349*cos(f)-.088*lift,.096+.295*lift*lift,s*.107,-.94*lift*Math.max(.1,-cos(f)+.48))
+  }
+ }else if(pose>=c.kneel&&pose<c.fall){
+  const t=Math.min(1,(pose-c.kneel+1)/(c.low-c.kneel+1))
+  hips.position.y=(.903-.396*t)*h
+  spine.rotation.z-=.115*t
+  head.rotation.z+=.09*t
+  leg(-1,.11+.267*t,.095,-.147,0)
+  leg(1,-.088-.311*t,.095+.053*t,.145,-1.21*t)
+ }else if(pose>=c.fall){
+  // Recoil, knees give way, shoulder hits first, then the body settles.
+  const f=pose-c.fall
+  const [height,roll,tilt,fold]=[
+   [.878,.03,.09,.18],[.79,.09,.18,.48],[.65,.18,.31,.8],
+   [.49,.33,.43,1.15],[.355,.63,.57,1.31],[.24,.94,.62,1.25],
+   [.19,1.24,.71,1.05],[.175,1.51,.81,.79],[.215,1.41,.87,.62],
+   [.18,1.49,.93,.51],[.168,1.51,.94,.46]
+  ][f]
+  hips.position.set(-.12*Math.min(1,(pose-c.fall)/6)*h,height*h,.07*Math.min(f,6)*h)
+  hips.rotation.set(roll,-.12-.62*roll,tilt-.78*roll,'YXZ')
+  spine.rotation.z+=.22*Math.sin(f*pi/10)
+  head.rotation.z-=.2
+  for(const s of [-1,1]){
+   const p=s===1?'r_':'l_'
+   node(p+'thigh').rotation.set(s*.14,0,fold*(s===1?.69:1))
+   node(p+'shin').rotation.set(0,0,-fold*(s===1?1.35:1.75))
+   node(p+'foot').rotation.z=-.37
+  }
+ }
+ if(pose===c.fire||pose===c.lowFire){
+  chest.rotation.z+=.059
+  chest.position.x-=.034*h
+ }
+ root.updateMatrixWorld(true)
+ if(pose>=c.fall){
+  const box=new THREE.Box3().setFromObject(root,true)
+  hips.position.y-=box.min.y
+  hips.position.z-=(box.max.z+box.min.z)*.5
+  hips.position.x-=(box.max.x+box.min.x)*.5*Math.min(1,(pose-c.fall)/6)
+  root.updateMatrixWorld(true)
+ }
+}

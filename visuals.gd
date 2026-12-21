@@ -10,6 +10,9 @@ var sheets={}
 var scene
 var fog
 var objs={}
+var remains=[]
+var burnt
+const ARMOR=["tank","lightTank","heavyTank","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
 var surface
 var palette=[]
 var unit_defs
@@ -50,6 +53,9 @@ func _init(parent):
   palette.append(color)
   m.set_shader_parameter("team",Vector3(color.r,color.g,color.b))
   team_mats.append(m)
+ burnt=team_mats[0].duplicate()
+ burnt.set_shader_parameter("scorch",1.)
+ burnt.set_shader_parameter("team",Vector3(.15,.12,.08))
  shadow_plane.size=Vector2.ONE
  for x in [0.,1.]:
   var mat=ShaderMaterial.new()
@@ -77,6 +83,7 @@ func set_fog(b64,mask):
 func reset():
  for child in scene.get_children():child.queue_free()
  objs.clear()
+ remains.clear()
  sheets.clear()
  throttle=false
 
@@ -335,13 +342,21 @@ func update_kit(rig,u,d,seat,air,time,action):
  var model=rig.model
  var body=rig.body
  if model.get("marine",false):
-  var pose=1+int(u[10]*15.)%8 if action==1 else 0
-  if rig.fire<.095 or (rig.fire<.48 and not action):pose=10 if rig.fire<.095 else 9
-  var direction=posmod(roundi(rig.yaw*model.dirs/TAU),int(model.dirs))
-  var frame=pose*int(model.dirs)+direction
-  if frame!=rig.frame:
-   rig.sprite.material_override=sheet("marine",frame,int(model.dirs),int(model.poses),seat,model.anchor)
-   rig.frame=frame
+  var c=model.clips
+  var pose=c.idle
+  var still=action==0
+  var brace=still and u.size()>28 and u[28]=="stand"
+  var low=rig.get("kneel_time",0.)
+  if not brace:low=0.
+  elif rig.get("brace",false):low=minf(.26,low+maxf(0.,time-rig.get("clock",time)))
+  rig.clock=time
+  rig.brace=brace
+  rig.kneel_time=low
+  if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+  elif brace:pose=minf(c.low,c.kneel+floor(low/.065))
+  elif rig.fire<.64:pose=c.aim
+  if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
+  infantry_frame(rig,seat,int(pose))
   return
  if d.get("b",false):
   body.scale.y=clampf(1.-u[9]/(d.time*10.+.01),.13,1.)
@@ -378,7 +393,7 @@ func muzzle(f):
   var m=rig.model
   var t=m.tip
   if m.get("marine",false):
-   if rig.fire<.095:t=m.kickTip
+   t=m.tips.get(str(rig.pose),m.tip)
    var yaw=roundf(rig.yaw*m.dirs/TAU)*TAU/m.dirs
    return rig.root.position+Vector3(t[0],t[1],t[2]).rotated(Vector3.UP,-yaw)
   if m.get("kit",false):return rig.parts[int(m.tipPart)].to_global(Vector3(t[0],t[1],t[2]))
@@ -387,4 +402,62 @@ func muzzle(f):
   return rig.root.position+Vector3.UP*rig.body.position.y+(pos+Vector3(t[0],t[2],t[1]).rotated(Vector3.UP,-(rig.gun if m.turret else rig.yaw)))*m.s
  var long_gun=f.k in ["tank","arty","ship","cruiser"]
  return src+Vector3(cos(f.angle),0,sin(f.angle))*(1.84 if long_gun else .44)+Vector3.UP*(2.2 if f.get("b",false) else .62)
+
+
+func infantry_frame(rig,seat,pose):
+ var m=rig.model
+ var direction=posmod(roundi(rig.yaw*m.dirs/TAU),int(m.dirs))
+ var frame=pose*int(m.dirs)+direction
+ rig.pose=pose
+ if frame!=rig.frame:
+  rig.sprite.material_override=sheet("marine",frame,int(m.dirs),int(m.poses),seat,m.anchor)
+  rig.frame=frame
+
+# Death events transfer the visible rig out of the selection/render registry.
+# Vanishing into fog, embarking and leaving the camera never create casualties.
+func retire(f):
+ var id=int(f.from)
+ var rig=objs.get(id)
+ if not rig or not rig.get("model"):return
+ var infantry=rig.model.get("marine",false)
+ if not infantry and (not f.k in ARMOR or not rig.model.get("kit",false)):return
+ objs.erase(id)
+ rig.infantry=infantry
+ rig.death=f.t
+ rig.seat=int(f.seat)
+ rig.spin=-1. if id%2 else 1.
+ rig.scorched=false
+ if remains.size()>=96:remains.pop_front().root.queue_free()
+ remains.append(rig)
+
+func advance_remains(tick):
+ for idx in range(remains.size()-1,-1,-1):
+  var rig=remains[idx]
+  var t=(tick-rig.death)*.1
+  if t<0:continue
+  var duration=3.6 if rig.infantry else 5.0
+  if t>=duration:
+   rig.root.queue_free()
+   remains.remove_at(idx)
+   continue
+  var m=rig.model
+  if rig.infantry:
+   var c=m.clips
+   infantry_frame(rig,rig.seat,int(c.fall)+mini(int(c.fallFrames)-1,floori(t*15.)))
+   rig.shadow.scale.z=lerpf(.54,1.03,clampf(t*1.8,0.,1.))
+  else:
+   if not rig.scorched and t>.085:
+    for p in rig.parts:p.material_override=burnt
+    rig.scorched=true
+   var a=clampf(t/.77,0.,1.)
+   var hop=4.*a*(1.-a)
+   rig.body.rotation.x=rig.spin*(.085*a+.1*hop)
+   rig.body.position.y=-.10*a
+   for j in rig.parts.size():
+    if not m.keys[j] in ["turret","barrel"]:continue
+    var p=rig.parts[j]
+    var rest=m.frames[0][j]
+    p.position=Vector3(rest[1]-.17*a,rest[2]+1.27*hop-.05*a,rest[3]+rig.spin*.44*a)
+    p.rotation=Vector3(.43*a*rig.spin,rig.yaw-rig.gun+rig.spin*1.18*a,.21*hop-.18*a)
+  if t>duration-.68:rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
 

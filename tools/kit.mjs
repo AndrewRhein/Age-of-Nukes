@@ -1,4 +1,5 @@
 // Build-time adapter. Only the selected models ship, never the viewer or Three.js.
+import {poseInfantry,clips} from './infantry_motion.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {createRequire} from 'node:module'
@@ -10,9 +11,9 @@ const kit=html.match(/window\.VEHICLES = \[\];[\s\S]*?window\.KIT = \(\(\) => \{
 const helpers=html.match(/function makeHelpers\(root\)\{[\s\S]*?\n\}\n/)[0]
 const stub=read('tools/render.js').match(/function fakeCtx\(\)[\s\S]*?\n\}/)[0]
 const ground='ground-vehicles', air='vehicles', sites='buildings-us/vehicles'
-function load(folder,id,aim=false,step=null){
+function load(folder,id,aim=false){
  const filename=fs.readdirSync('vehicle-models/'+folder).find(f=>parseInt(f)===id)
- const ctx=vm.createContext({THREE,console,step})
+ const ctx=vm.createContext({THREE,console})
  ctx.window=ctx
  vm.runInContext(stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
  // Preserve the viewer's group origins while combining the small pieces into rigid parts.
@@ -37,7 +38,6 @@ function load(folder,id,aim=false,step=null){
   .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
  if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
   .replace('// antennas on bases','K.root.children.slice(K.root.userData.start).forEach(m=>m.userData.part="pintle"); // antennas on bases')
- if(step!==null)src=src.replace("0, 0.952, 0","0, .905+.035*Math.sin(step)**2, 0").replace("0.10, 0.095, -0.13",".265*Math.cos(step), .095+.126*Math.max(0,-Math.sin(step)), -.115").replace("-0.075, 0.095, 0.145","-.265*Math.cos(step), .095+.126*Math.max(0,Math.sin(step)), .115")
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
  vm.runInContext(src,ctx,{filename})
  const root=new THREE.Group(), K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
@@ -269,26 +269,35 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
 
 
 function marine(catalog,types){
- const n=112,dirs=24,poses=11,sheet=new PNG({width:n*dirs,height:n*poses})
- const frame={span:1.5,anchor:.72},scale=.49
+ const n=128,dirs=24,poses=clips.fall+clips.fallFrames,sheet=new PNG({width:n*dirs,height:n*poses})
+ const frame={span:1.92,anchor:.576},scale=.49
+ const models=[load(air,71),load(air,71,true)]
+ const tips={}
  let data
  for(let i=0;i<poses;i++){
-  const aim=i>=9,model=load(air,71,aim,i>=1&&!aim?(i-1)*Math.PI/4:null)
-  const {root,spec}=model
+  const aim=i>=clips.aim&&i<clips.fall
+  const base=models[Number(aim)]
+  const {spec}=base,root=base.root.clone(true)
   if(spec.skeleton.length!==42)throw Error('Check Marine skeleton')
-  if(i===10)root.getObjectByName('chest').rotation.z+=.057
-  const batches=collect(model,scale,new V(),{},()=> 'body',.006)
-  if(i===10)data.kickTip=arr(world(root.getObjectByName('rifle'),[.792,0,0]).multiplyScalar(scale))
-  if(i===9){
-   const tip=world(root.getObjectByName('rifle'),[.792,0,0]).multiplyScalar(scale)
+  poseInfantry(THREE,root,i)
+  const batches=collect({...base,root},scale,new V(),{},()=> 'body',.006)
+  const tip=world(root.getObjectByName('rifle'),[.792,0,0]).multiplyScalar(scale)
+  tips[i]=arr(tip)
+  if(i===clips.aim){
    const portrait=next++
    raster(atlas,portrait,side,batches,{},0,null,1.33)
-   data={kit:true,marine:true,source:spec.id,name:spec.name,tip:arr(tip),turret:false,
+   data={kit:true,marine:true,source:spec.id,name:spec.name,tip:arr(tip),turret:false,tips,clips,
     footprint:[.68,.51],portrait,...frame,dirs,poses}
   }
   for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,batches,{},j*Math.PI*2/dirs,frame,1.33)
  }
  for(const d of Object.values(types))if(d.art==='rifle')catalog[d.k]=data
+ let clipped=0
+ for(let y=0;y<sheet.height;y++)for(let x=0;x<sheet.width;x++){
+  if(x%n!==0&&y%n!==0&&x%n!==n-1&&y%n!==n-1)continue
+  if(sheet.data[(x+y*sheet.width)*4+3])clipped++
+ }
+ if(clipped)throw Error('Infantry frames touch atlas edges: '+clipped)
  fs.writeFileSync('art/marine.png',PNG.sync.write(sheet))
 }
 function pipeline(catalog,encode){

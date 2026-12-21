@@ -162,9 +162,9 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front"]:
      if test=="foreign":profile.civ=2
-     play(test in ["city","panel","wide"],test=="stress",test in ["conquest","tree"])
+     play(test in ["city","panel","wide"],test=="stress",test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -215,6 +215,8 @@ func receive(p):
   state=p
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
+  for f in p.fx:
+   if f.get("boom",false) and f.has("from"):vis.retire(f)
   for id in units:
    if not fresh.has(id):vis.remove(id)
   for id in p.lost:
@@ -231,14 +233,31 @@ func receive(p):
 func dispatch_effects():
  while waiting_fx and waiting_fx.front().t<=motion.cursor+.03:
   var f=waiting_fx.pop_front()
-  if session.stress and effects.size()>=94:continue
+  if effects.size()>=(94 if session.stress else 256):continue
+  if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
   if not on_screen(Vector2(f.x,f.y),90):continue
   var pt=Vector3(f.x,.4,f.y)
   var end=pt
-  if not f.get("boom",false):
+  var kind="shot"
+  var flight=.17
+  var ttl=.52
+  if f.get("impact",false):
+   kind="impact"
+   ttl=.84
+  elif f.get("boom",false):
+   kind="wreck" if f.k in vis.ARMOR else "blast"
+   ttl=2.6 if kind=="wreck" else .58
+   if f.get("sky",false):end.y=2.5
+  else:
    pt=vis.muzzle(f)
-   end=Vector3(f.tx,2.8 if f.toAir else .52,f.ty)
-  effects.append([pt,end,0.,f.get("boom",false),f.get("k","")])
+   end=Vector3(f.tx,2.8 if f.get("toAir",false) else .52,f.ty)
+   if f.has("flight"):
+    kind="arc"
+    flight=.1*f.flight
+    ttl=flight
+    end.y=.14
+  var elapsed_fx=maxf(0.,(motion.cursor-f.t)*.1)
+  effects.append([pt,end,elapsed_fx,kind,f.k,flight,ttl,f.t])
   if effects.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
 
 func move_camera():
@@ -312,6 +331,7 @@ func _process(dt):
     vis.update(motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u,0. if state.pause else dt*state.speed,visual_clock)
    elif vis.objs.has(id):vis.remove(id)
   dispatch_effects()
+  vis.advance_remains(motion.cursor)
   if place!="" and not showing_menu:
    var s=snap_pos(at(mouse))
    if s!=checked:
@@ -331,8 +351,10 @@ func _process(dt):
   if db.types[k].get("b",false) and not db.catalog[k].get("flat",false):vis.objs[0].body.rotation.y=-spin
   hud.queue_redraw()
  if page in ["inspect","game"]:
-  for fx in effects:fx[2]+=dt
-  while effects and effects.front()[2]>.52:effects.pop_front()
+  for j in range(effects.size()-1,-1,-1):
+   var fx=effects[j]
+   fx[2]=maxf(0.,(motion.cursor-fx[7])*.1) if page=="game" else fx[2]+dt
+   if fx[2]>=fx[6]:effects.remove_at(j)
  if test!="":qa()
 
 func clear():
@@ -420,16 +442,17 @@ func home():
  button("Multiplayer",x,y+434,201,44,open_lobby)
  button("Model viewer",x+211,y+434,201,44,inspect)
  button("2,000-unit test",x,y+488,201,44,play.bind(false,true)).tooltip_text="Start a paused four-army combat benchmark."
- button("Exit to desktop",x+211,y+488,201,44,func():get_tree().quit())
- label("F11   Fullscreen     /     Solo modes run offline",x,y+573,440,24,14,FADE)
+ button("Frontline",x+211,y+488,201,44,play.bind(false,false,true,true)).tooltip_text="Two Conquest armies meet on Sapphire Coast. Press H for your base."
+ button("Exit",x+331,y+550,81,38,func():get_tree().quit())
+ label("F11   Fullscreen    /    Solo modes run offline",x,y+559,326,24,13,FADE)
 
-func play(city,stress,conquest=false):
+func play(city,stress,conquest=false,front=false):
  clear()
  page="loading"
  started=Time.get_ticks_msec()
  status=""
  var options=profile.duplicate()
- options.merge({"op":"solo","conquest":conquest,"city":city,"stress":stress})
+ options.merge({"op":"solo","front":front,"conquest":conquest,"city":city,"stress":stress})
  send(options)
 
 func inspect():
@@ -467,7 +490,11 @@ func fire_demo():
  var start=vis.muzzle({"x":0,"y":0,"k":k,"from":0})
  var rig=vis.objs[0]
  var a=rig.gun if rig.model.turret else rig.yaw
- effects.append([start,start+Vector3(cos(a),0,sin(a))*4,0.,false,k])
+ var target=start+Vector3(cos(a),0,sin(a))*4
+ if k in ["arty","mlrs","mortar"]:
+  effects.append([start,target,0.,"arc",k,.7,.7,0])
+  effects.append([target,target,-.7,"impact",k,0.,.84,0])
+ else:effects.append([start,target,0.,"shot",k,.17,.52,0])
  inspect_firing+=1
  tone(49,.33,true)
 
@@ -925,22 +952,53 @@ func paint():
   box(0,0,size.x,size.y,Color("07151b90"))
   box(size.x/2-189,size.y/2-135,378,270,INK)
 
+func flight_point(a,b,t,height):
+ return a.lerp(b,t)-Vector2(0.,height*4.*t*(1.-t))
+
 func show_fx():
  for fx in effects:
   var age=fx[2]
+  if age<0.:continue
   var a=proj(fx[0])
   var b=proj(fx[1])
   var small=db.types.get(fx[4],{}).get("art",fx[4])=="rifle"
-  if not fx[3] and age<.17:
+  if fx[3]=="arc":
+   var t=clampf(age/fx[5],0.,1.)
+   var rocket=fx[4]=="mlrs"
+   var height=clampf(zoom*(26. if rocket else 53. if fx[4]=="arty" else 68.)*fx[5],14.,212.)
+   var tip=flight_point(a,b,t,height)
+   if t<.19:burst(a,zoom*32.,0,1.-t*4.)
+   if rocket:
+    for j in range(1,6):
+     var tail=t-.029*j
+     if tail>0.:burst(flight_point(a,b,tail,height),zoom*(9.+j*2.),4,.68-j*.1)
+    burst(tip,zoom*12.,0)
+   else:
+    if age<.4:burst(a-Vector2(-5,13)*age,zoom*(19.+51.*age),5,.58-age)
+    var dir=(tip-flight_point(a,b,maxf(0.,t-.05),height)).normalized()
+    hud.draw_line(tip-dir*5.*zoom,tip,Color("2e251d"),3.*zoom,true)
+    hud.draw_line(tip-dir*2.*zoom,tip,Color("ffcc68"),1.6*zoom,true)
+  elif fx[3] in ["wreck","impact"]:
+   var wreck=fx[3]=="wreck"
+   var scale_fx=clampf(zoom*(73. if wreck else 44. if fx[4]=="mortar" else 61.),22.,240.)
+   if age<.48:
+    burst(b+Vector2(0,scale_fx*.14),scale_fx*(.84+age),8+mini(3,int(age*9.)),.78*(1.-age/.48))
+   if age<.6:
+    burst(b-Vector2(0,scale_fx*age*.39),scale_fx*(.68+age),1 if age<.09 else 2 if age<.24 else 3,clampf(1.35-age*2.25,0.,1.))
+   if wreck and age>.19 and age<.6:burst(b+Vector2(-.21,.04)*scale_fx,scale_fx*.59,1 if age<.31 else 2,1.-(age-.19)*2.35)
+   var smoke=age/(2.6 if wreck else .84)
+   burst(b+Vector2(.42,-.84)*smoke*scale_fx,scale_fx*(.54+smoke),4+mini(3,int(smoke*4)),.84*(1.-smoke))
+  elif fx[3]=="shot" and age<.17:
    var t=age/.17
    var to=a.lerp(b,t)
    hud.draw_line(to,to-(b-a).normalized()*minf(to.distance_to(a),zoom*(4. if small else 8.)),Color("ffdf82"),1.5,true)
    if age<.095:burst(a,clampf(zoom*(9 if small else 23),9,165),0)
   else:
-   var t=age if fx[3] else age-.17
-   burst(b,clampf(zoom*(59 if fx[3] else 12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
+   var blast=fx[3]=="blast"
+   var t=age if blast else age-.17
+   burst(b,clampf(zoom*(59 if blast else 12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
 func burst(pt,s,i,opacity=1.):
- hud.draw_texture_rect_region(vis.textures.effects,Rect2(pt-Vector2.ONE*s/2,Vector2.ONE*s),Rect2(192*i,0,192,192),Color(1,1,1,opacity))
+ hud.draw_texture_rect_region(vis.textures.effects,Rect2(pt-Vector2.ONE*s/2,Vector2.ONE*s),Rect2(192*(i%4),192*int(i/4),192,192),Color(1,1,1,opacity))
 
 func qa():
  if page=="loading":return
@@ -948,6 +1006,17 @@ func qa():
   if busy:return
   print("Lobby read: ",lobby.has("rooms")," ",status)
   get_tree().quit(0 if lobby.has("rooms") else 1)
+  return
+ if test=="front":
+  if not state:return
+  if test_stage==0:
+   selected=units.values().filter(func(u):return own(u) and u[1] in ["arty","mlrs"]).map(func(u):return int(u[0]))
+   test_stage=1
+  elif state.tick>=test_stage*9:
+   snap_qa(str(test_stage))
+   print("Combat ",state.tick," / ",effects.size()," FX / ",vis.remains.size()," casualties")
+   test_stage+=1
+   if test_stage==10:get_tree().quit()
   return
  if test=="roster":
   if not state or not deck.buttons:return

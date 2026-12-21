@@ -46,6 +46,39 @@ func test():
     printerr("Missing Marine firing frame ",k)
     quit(4)
     return
+   u.resize(29)
+   u[28]="stand"
+   u[11]=0
+   vis.update(u,.35,.7,true)
+   vis.update(u,.32,1.02,true)
+   var shot={"x":42.,"y":41.,"k":k,"from":id}
+   var low=vis.muzzle(shot)
+   if rig.pose!=int(m.clips.low) or low.y>m.tip[1]-.1:
+    printerr("Kneeling weapon socket missing ",k)
+    quit(6)
+    return
+   u[16]=15
+   vis.update(u,.016,1.036,true)
+   if rig.pose!=int(m.clips.lowFire) or low.distance_to(vis.muzzle(shot))<.01:
+    printerr("Kneeling recoil missing ",k)
+    quit(7)
+    return
+  if m.get("marine",false) or k in vis.ARMOR:
+   vis.retire({"from":id,"t":9,"seat":0,"k":k})
+   vis.advance_remains(12)
+   if vis.objs.has(id) or vis.remains.is_empty():
+    printerr("Death lifecycle failed ",k)
+    quit(8)
+    return
+   if m.get("marine",false) and rig.pose<=int(m.clips.fall) or k in vis.ARMOR and not rig.scorched:
+    printerr("Death animation failed ",k)
+    quit(9)
+    return
+   vis.advance_remains(65)
+   if not vis.remains.is_empty():
+    printerr("Wreck still active ",k)
+    quit(10)
+    return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
  quit(0 if tested==63 else 5)

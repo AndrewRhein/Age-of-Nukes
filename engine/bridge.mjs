@@ -11,8 +11,9 @@ socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
 let explored=new Uint8Array(N*N)
+import {front} from './conquest.mjs'
 import {quote} from './oil.mjs'
-const protocol='AoN7 '
+const protocol='AoN8 '
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
@@ -34,7 +35,7 @@ function terrain(){
  const nodes=w.objs.filter(u=>u.i<0)
  resources=new Set(nodes.map(u=>u.id))
  const p=w.players[seat]
- send({init:true,seat,online,stress,conquest:!!room.conquest,center:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    players:w.players.map(({name,civ})=>({name,civ})),
    terrain:b64(Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r])})
@@ -43,6 +44,7 @@ function start(r,id=0,large=false){
  explored.fill(0);room=r;seat=id;w=new World(r);stress=large;online=!!room.code
  lastNet=Date.now();pause=stress;speed=1;queue=[];history=[];next=target=0;lastFx=-1
  if(stress)fixture()
+ if(r.front)front(w)
  terrain();snapshot()
  if(online)sync(generation)
 }
@@ -121,11 +123,11 @@ async function handle(m){
  }
  if(m.op==='solo'){
   generation++
-  const players=Array.from({length:m.stress?4:m.count},(_,i)=>{
+  const players=Array.from({length:m.stress?4:m.front?2:m.count},(_,i)=>{
    const c=m.stress?1:(m.civ+i)%4
    return {name:i?nations[c][0]:m.name,civ:c,bot:i>0&&!m.stress}
   })
-  start({seed:m.city||m.stress?24129:Math.floor(Math.random()*0x7fffffff),map:m.map,players,city:m.city,conquest:m.conquest,stress:m.stress,peace:m.level===0,hard:m.level===2},0,m.stress)
+  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2},0,m.stress)
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ

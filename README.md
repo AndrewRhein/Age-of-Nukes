@@ -30,6 +30,9 @@ The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Rep
 ## Play
 
 - Right-click to move, gather, repair, board, attack or set a rally point. Shift queues waypoints or construction. X then click sends an attack-move. Delete stops selected units.
+- Choose **Frontline** to jump straight into a two-army battle on Sapphire Coast. Both players also have functioning Conquest cities. Press H to jump back to your headquarters.
+- Select mortars, self-propelled artillery or rocket artillery and use **Attack ground** to bombard a point until stopped. A rocket launcher fires three rounds per salvo. Shots land where aimed, so an advancing group can avoid damage. An ordinary move allows drive-by fire. Artillery holds at firing range on attack-move. Tanks keep advancing and firing.
+- Stand Ground makes rifle troops kneel when stationary. The shared run, brace, shot, recoil and collapse clips live in `tools/infantry_motion.mjs`. The baker checks all 744 frames for atlas clipping. Rifleman, machine gunner, scout, sniper and special forces currently share the Marine. Heavy-weapon infantry still use separate art.
 - Choose line, box, staggered or flank before the next move. Aggressive units close on visible targets. Defensive units return to their post. Stand ground fires in range. No attack waits for an explicit attack order. O toggles sight and weapon circles for a single selection.
 - Tab cycles worker building groups. Shift-click a production button to request five units. Each producer can hold 15 orders including the active one. Click a queued portrait to cancel that specific job and refund its cost. Select multiple matching factories to split orders.
 - WASD, arrows, middle drag or minimap pan the field. H finds headquarters. I cycles idle workers. B selects workers and G the military. Ctrl+digit stores a group. Space pauses solo play. F11 toggles fullscreen.
@@ -53,6 +56,7 @@ node tools/mechanics.mjs
 node tools/conquest_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
+node tools/ballistics_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd

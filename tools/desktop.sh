@@ -11,6 +11,7 @@ node tools/mechanics.mjs
 node tools/conquest_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
+node tools/ballistics_test.mjs
 node tools/check.mjs
 godot --headless --import
 godot --headless --script tools/motion_test.gd

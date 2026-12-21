@@ -33,6 +33,45 @@ export function deploy(w,p){
  }
 }
 
+// Optional solo opening. The normal economy, reinforcements, targeting,
+// fog of war and headquarters victory rules continue behind the front.
+export function front(w){
+ const cleared=o=>Math.abs(o.x-104)<17&&Math.abs(o.y-104)<17
+ for(const o of w.objs)if(o.i<0&&cleared(o)){
+  w.footprint(o,j=>w.block[j]=0);delete w.ids[o.id]
+ }
+ w.objs=w.objs.filter(o=>w.ids[o.id])
+ for(const [j,pad] of w.reserves)if(cleared(pad)){
+  w.footprint(pad,t=>w.oilLand[t]=0);w.reserves.delete(j)
+ }
+ for(const i of [0,1]){
+  const dir=i?-1:1
+  function unit(k,z,offset,move=false){
+   offset+=Math.sin(3.2*z+offset*1.85+i)*.21
+   z+=Math.cos(1.32*offset+z+.79*i)*.39
+   const x=104+dir*(-z+offset)*Math.SQRT1_2,y=104+dir*(-z-offset)*Math.SQRT1_2
+   const u=w.add(i,k,x,y)
+   u.angle=i?-Math.PI*.75:Math.PI*.25
+   u.turret=u.angle
+   if(move)w.order(u,x+dir*6,y+dir*6,null,true)
+   else u.stance='stand'
+   return u
+  }
+  for(let r=0;r<3;r++)for(let j=-7;j<=7;j++){
+   const k=r===2&&j%3===0?'rocket':r===1&&j%4===0?'mg':'rifle'
+   unit(k,2.95+r*.94,j*1.14+r*.23,r!==1)
+  }
+  for(const [j,k] of ['lightTank','tank','heavyTank','tank','lightTank'].entries())
+   unit(k,6.65,(j-2)*4.13,true)
+  for(const j of [-1,1])unit('arty',8.05,5.6*j,true)
+  unit('mlrs',8.72,-1.7,true)
+  unit('mortar',7.77,2.27,true)
+  unit('scout',6,-9.8)
+  unit('scout',6,9.8)
+ }
+ w.recount()
+}
+
 export function mobilize(w,p,mine,train){
  const has=k=>mine.find(u=>u.k===k&&!u.build)
  const ready=p.era===2&&has('armory')
