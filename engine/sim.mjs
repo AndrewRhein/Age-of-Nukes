@@ -1,4 +1,5 @@
 import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from './rules.mjs'
+import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase,maintain} from './oil.mjs'
 import {deploy,mobilize} from './conquest.mjs'
@@ -86,14 +87,14 @@ export class World{
   for(let y of [10.5,13.5])for(let x of [-5.5,-2.5,.5,3.5])plot(x===-2.5&&y===10.5?'farm':'field',x,y)
   plot('field',13.5,-.5)
   plot('depot',-6,5);plot('depot',-7,13);plot('depot',9,3);
-  for(const [kind,dx,dy] of [['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6]]){
+  for(const [kind,dx,dy] of [['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6],['airport',18.5,5.5]]){
    let done=false
    for(let r=0;r<15&&!done;r++)for(let y=-r;y<=r&&!done;y++)for(let x=-r;x<=r;x++){
     if(Math.max(Math.abs(x),Math.abs(y))===r&&plot(kind,dx+x,dy+y)){done=true;break}
    }
   }
   plot('hospital',-5.5,-10.5)
-  plot('camp',-.5,-11.5);plot('lab',1.5,-16.5);plot('airport',18.5,5.5)||plot('airport',17.5,3.5);
+  plot('camp',-.5,-11.5);plot('lab',1.5,-16.5);
   for(let [x,y] of [[-12,11],[6,12],[10,12],[17,-2],[0,-9],[-9,-9]])plot('guard',x,y)
   for(let x=-6;x<5;x++)plot('wall',x+.5,16.5)
   this.recount()
@@ -116,7 +117,7 @@ export class World{
     const a=X+3+x*.94,b=Y+6.4+y*.85;
     if(this.free(Math.floor(a),Math.floor(b)))this.add(0,x===5?'rocket':'rifle',a,b).angle=.18
   }
-  for(let x of ([10.65,14.5,18.35]))this.add(0,'tank',X+x,Y+8.6).angle=.03;
+  for(let x of ([10.65,14.5,18.35]))if(this.free(Math.floor(X+x),Y+8))this.add(0,'tank',X+x,Y+8.6).angle=.03;
   {
     for(const [k,dx,dy] of [['bradley',13.6,13.15],['humvee',17.35,13.15],['arty',21.1,13.15],['apache',15.9,2.3],['jet',20.1,1.8]]){
       for(let j=0;j<15;j++){
@@ -149,6 +150,7 @@ export class World{
  let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:d.armor||d.sea?.55:.25,build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
  if(['pipe','oil','refinery'].includes(k))this.oilDirty=true
  if(p&&k==='pipe')p.cuts.delete(cell(x,y))
+ if(air.fixed(k)){o.flight='airborne';o.fuel=480;if(k==='bomber')o.bombs=3}
  if(p)applyTier(o,p,d)
  this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
    this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0
@@ -158,6 +160,7 @@ export class World{
  }
  spawn(a,k){
  let d=types[k],z=a.size/2;
+ if(air.fixed(k))return air.commission(this,a,k)
  if(d.air){
    const u=this.add(a.i,k,a.x-(a.k==='airport'?2:0),a.y);u.home=a.id;u.angle=0
    if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true)
@@ -174,9 +177,10 @@ export class World{
  }
  recount(){
  for(let p of this.players){p.sites={};p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
- this.army=[];this.active=[];
+ this.army=[];this.active=[];this.airfields=[];
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
  let p=this.players[o.i];if(o.inside){p.used+=types[o.k].pop||1;continue}this.active.push(o);
+ if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
  if(o.b){if(!o.build){p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else{p.used+=types[o.k].pop||1;this.army.push(o)}
  }
@@ -204,6 +208,7 @@ export class World{
  const lock=requirement(p,d,types)
  if(lock)return this.note(i,lock)
  if(d.tech&&this.active.some(u=>u.i===i&&u.q.some(q=>q.k===k)))return;
+ if(air.fixed(k)&&air.available(a)<=0)return this.note(i,'Airfield capacity reached. Build another airfield.')
  if(!d.tech&&p.used+p.pending+(d.pop||1)>p.cap)return this.note(i,'Population limit. Build a house.');
  if(this.pay(p,k)){a.q.push({k,left:d.time*T,serial:a.nextSlot=(a.nextSlot||0)+1});if(!d.tech)p.pending+=d.pop||1}
  }else if(kind==='cancel'&&a.b&&a.q.length){
@@ -362,6 +367,7 @@ export class World{
    const d=types[u.k],v=types[t.k]
    if(!v||t.inside||t.hp<=0||t.i===u.i||t.i<0)return false
    if(v.sub&&!d.sonar&&dist(u,t)>4&&!this.active.some(a=>a.i===u.i&&types[a.k].sonar&&a.hp>0&&dist(a,t)<=sight(a,this.players[u.i])))return false
+   if(v.air&&t.landed)return !d.only
    if(d.only)return !!v[d.only]
    return !v.air||!!d.anti
  }
@@ -500,11 +506,12 @@ export class World{
  }
  t.hp-=dmg;t.hit=this.tick;
  if(t.b&&(!p.lastNote||this.tick-p.lastNote>100)){this.note(t.i,types[t.k].name+' under attack!');p.lastNote=this.tick}
- u.fired=this.tick;this.fx.push({from:u.id,hull:u.launchAngle??u.angle,angle:u.turret??u.angle,seat:u.i,x:u.launchX??u.x,y:u.launchY??u.y,b:u.b,sky:!!d.air,toAir:!!types[t.k].air,tx:t.x,ty:t.y,k:u.k,t:this.tick})
+ u.fired=this.tick;this.fx.push({from:u.id,hull:u.launchAngle??u.angle,angle:u.turret??u.angle,seat:u.i,x:u.launchX??u.x,y:u.launchY??u.y,b:u.b,sky:!!d.air,toAir:!!types[t.k].air&&!t.landed,tx:t.x,ty:t.y,k:u.k,t:this.tick})
  }
  stepUnit(u){
  let p=this.players[u.i],d=types[u.k];u.move=false;if(u.cd)u.cd--;
  if(u.inside)return
+ if(u.berths&&u.hp>0)air.service(this,u)
  if(d.repairs&&!u.build&&this.tick%10===0)for(const a of this.nearby(u,4+(u.size||1))){
   if(!a.b&&!a.inside&&a.i===u.i&&a!==u&&a.hp>0&&a.hp<a.max&&a.fixed!==this.tick&&(d.sea?types[a.k].sea:types[a.k].armor)&&this.gap(a,u)<=4){
    a.hp=Math.min(a.max,a.hp+d.repairs);a.fixed=this.tick
@@ -535,7 +542,8 @@ export class World{
  let friend=this.near(u,t=>!t.inside&&t!==u&&t.i===u.i&&foot(t)&&t.hp<t.max&&dist(t,u)<5,this.nearby(u,5));
  if(friend)friend.hp=Math.min(friend.max,friend.hp+14)
  }
- if(d.air&&d.facility!=='droneBase'){
+ if(air.fixed(u.k)&&air.sortie(this,u))return
+ if(d.facility==='heliport'&&d.air){
  if(u.job==='fuel'){
  const base=this.near(u,a=>a.i===u.i&&!a.build&&[d.facility,'airport','carrier','runway'].includes(a.k))||p.hq;
  const landing=base.k==='airport'?{x:base.x+2,y:base.y}:base;
@@ -621,7 +629,14 @@ export class World{
   u.turret=prior+clamp(delta,-.23,.23)
   if(Math.abs(delta)>.23)return
  }
- if(target&&this.gap(u,target)<=range)this.fire(u,target)
+ if(target&&this.gap(u,target)<=range){
+  this.fire(u,target)
+  if(u.k==='bomber'&&u.fired===this.tick){
+   u.bombs--
+   if(u.route.length)this.idle(u)
+   if(!u.bombs)air.recall(this,u)
+  }
+ }
  }
 
  ai(p){
@@ -699,6 +714,7 @@ export class World{
  this.owned=this.owned.filter(o=>o.hp>0);
  this.objs=this.objs.filter(o=>{
  if(o.hp>0)return true;
+ if(air.fixed(o.k))air.release(this,o);
  if(['pipe','oil','refinery'].includes(o.k))this.oilDirty=true
  if(o.k==='pipe'){const p=this.players[o.i];if(!p.cuts.size)this.note(o.i,'Pipeline hit. Replace missing sections under Roads.');p.cuts.add(cell(o.x,o.y))}
  if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});

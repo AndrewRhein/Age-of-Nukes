@@ -161,7 +161,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Early warning aircraft | Airfield | Current day | Military research center | Wide-area airborne surveillance. |
 | Battleship | Advanced shipyard | Current day | Composite armor | Heavy naval bombardment. |
 | Missile submarine | Advanced shipyard | Current day | Military research center, Optics | Stealthy long-range surface bombardment. |
-| Aircraft carrier | Advanced shipyard | Current day | Airfield | Mobile aircraft refueling base with air defense. |
+| Aircraft carrier | Advanced shipyard | Current day | Airfield | Three mobile refueling berths and air defense. |
 | Fire control | Armory | 2000s | — | +25% damage for all armed units. |
 | Composite armor | Armory | 2000s | — | Armored units take 20% less damage. |
 | Logistics | University | 2000s | — | Workers gather 40% more per trip. |

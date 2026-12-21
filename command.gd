@@ -264,6 +264,9 @@ func blocked(k):
   for u in production:
    for q in u[18]:
     if q[0]==k:return "Already researching"
+ if d.get("facility","")=="airport" and not d.get("tech",false) and producers:
+  var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
+  if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full. Build another airfield."
  if not d.get("b",false):
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Population limit reached"
   if not producers.is_empty() and producers.all(func(u):return u[18].size()>=db.queueLimit):return "Production queue full"
@@ -450,6 +453,7 @@ func job(u):
  if u[9]>0:return "Under construction"
  if u[31]:return u[31]
  if u[18]:return "Researching" if db.types[u[18][0][0]].get("tech",false) else "Producing"
+ if u.size()>34 and u[34] and u[34].has("phase") and u[34].phase!="airborne":return u[34].phase.capitalize()
  if u[23]>0 and db.types[u[1]].get("damage",0)>0:return "Engaging"
  return {"idle":"Idle","build":"Building","gather":"Gathering","advance":"Advancing","return":"Delivering","move":"Moving","attack":"Attacking","fuel":"Refueling"}.get(u[15],"Ready")
 func single(u):
@@ -507,7 +511,7 @@ func queue_panel(u,x,y,w):
   txt(("Researching " if d.get("tech",false) else "Creating ")+name_for(k),x,y+27,19,INK,w-64,TITLE)
   right("%d%%"%int(v*100),x+w-63,y+27,62,17)
   bar(Rect2(x,y+34,w,8),v,Color("67563f"),Color("528040"))
-  txt("Clear an exit" if q[0][1]<=0 else "%ds remaining"%ceili(q[0][1]/rate),x,y+60,13,FAINT,w*.55)
+  txt(("Runway busy" if u[1]=="airport" else "Clear an exit") if q[0][1]<=0 else "%ds remaining"%ceili(q[0][1]/rate),x,y+60,13,FAINT,w*.55)
  else:
   txt("Production queue",x,y+27,20,INK,w,TITLE)
   bar(Rect2(x,y+34,w,8),0.,Color("796744"))
@@ -535,7 +539,12 @@ func queue_panel(u,x,y,w):
    center("×",r.position.x,r.get_center().y+8,r.size.x,27,IVORY)
   elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),1.-slot[1]/(db.types[k].time*10.),BLACK,GOLD)
  var info="Rally point set" if u[19] else "No rally point"
- if u[1] in ["armory","university","research"]:info="Upgrades apply to your whole force."
+ if u[1]=="airport" and u.size()>34 and u[34]:
+  var t=u[34]
+  info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
+  var r=Rect2(x,y+141,w,21)
+  if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
+ elif u[1] in ["armory","university","research"]:info="Upgrades apply to your whole force."
  elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
  txt(info,x,y+156,12,FAINT,w,TEXT)
 
@@ -582,6 +591,8 @@ func stats(u,x,y,w,civ,friendly):
   if k=="oil" and not u[34].remaining:tail="Depleted   ·   Find a new field."
  if not d.get("b",false) and d.get("damage",0):
   tail=ORDER_NAMES[u[28]]+"   ·   "+("Air only" if d.get("only","")=="air" else "Ships only" if d.get("only","")=="sea" else "Air + surface" if d.get("anti",false) else "Surface targets")
+ if k=="bomber" and friendly and u.size()>34 and u[34]:tail="Bombs   %d / 3    ·    Shift-click to queue targets"%u[34].bombs
+ if k in ["runway","carrier"] and friendly and u.size()>34 and u[34]:tail="Aircraft   %d / %d    ·    Runway %s"%[u[34].planes.size(),u[34].limit,u[34].strip]
  if d.get("carry",0):tail="Passengers   %d / %d   ·   Right-click this unit to board"%[u[29],d.carry]
  if u[30]:tail="%d queued waypoints"%u[30].size()
  if u[24]:tail="%d more building orders queued"%u[24].size()
@@ -672,6 +683,24 @@ func cost_row(k,x,y,col):
   symbol(4,Rect2(x+69,y,23,23))
   txt(int(d.get("pop",1)),x+95,y+17,14,col)
 func tooltip(fields):
+ if fields[0]=="flight":
+  var planes=fields[1]
+  var high=53+maxi(1,planes.size())*37
+  var x=clampf(g.mouse.x-129,10,g.size.x-395)
+  var y=top-high-9
+  box(Rect2(x,y,380,high),Color("101c1df9"))
+  border(Rect2(x,y,380,high),GOLD)
+  txt("Flight roster",x+17,y+30,20,GOLD,200,TITLE)
+  right("FUEL  /  SERVICE",x+199,y+28,163,11,IVORY)
+  if not planes:txt("No assigned aircraft",x+17,y+65,14,IVORY)
+  for j in planes.size():
+   var a=planes[j]
+   var yy=y+42+37*j
+   icon(a[0],Rect2(x+12,yy,34,34))
+   txt(name_for(a[0]),x+52,yy+22,13,IVORY,149)
+   txt(a[1].capitalize(),x+203,yy+22,12,GOLD,93)
+   right("%ds"%ceili((a[2] if a[1]=="servicing" else a[3])*.1),x+298,yy+22,64,13,IVORY)
+  return
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
@@ -902,17 +931,21 @@ func train(k,count):
  var d=db.types[k]
  var times={}
  var slots={}
+ var space={}
  for u in producers:
   if not u[17].has(k):continue
   var id=int(u[0])
   times[id]=0
   slots[id]=u[18].size()
+  space[id]=db.queueLimit
+  if not d.get("tech",false) and u[1]=="airport" and u.size()>34 and u[34]:
+   space[id]=u[34].limit-u[34].planes.size()-u[34].reserved
   for task in u[18]:times[id]+=task[1]
  var accepted=0
  for j in count:
   var id=-1
   for key in times:
-   if slots[key]<db.queueLimit and (id==-1 or times[key]<times[id]):id=key
+   if space[key]>0 and slots[key]<db.queueLimit and (id==-1 or times[key]<times[id]):id=key
   if id==-1:break
   if not d.get("tech",false) and g.state.used+g.state.pending+(j+1)*d.get("pop",1)>g.state.cap:break
   var affordable=true
@@ -922,6 +955,7 @@ func train(k,count):
   order_for(id,"train",k,0)
   times[id]+=d.time*10
   slots[id]+=1
+  space[id]-=1
   accepted+=1
  if accepted:g.tone(540,.09)
  if accepted<count:flash("%d of %d queued   ·   Check supplies, space and population."%[accepted,count])

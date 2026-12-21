@@ -109,7 +109,7 @@ class Install {
     // Explicit arrays bind to String.Split(char[]) on Windows .NET Framework.
     // Some Mono profiles bind a single char to a newer, incompatible overload.
     static readonly char[] VersionSeparator={'-'}, HistorySeparator={'\n'};
-    public const string Seed="base-frontline-1", Exe="Age of Nukes.exe", Pack="Age of Nukes.pck";
+    public const string Seed="base-frontline-2", Exe="Age of Nukes.exe", Pack="Age of Nukes.pck";
     static readonly string[] runtime={Exe,"engine/node.exe","engine/LICENSE","Godot-COPYRIGHT.txt",
         "Godot-LICENSE.txt","Sans-License.txt","Serif-License.txt","Readme.txt"};
     static readonly string[] required={Pack,"ROSTER.md","engine/bridge.mjs","engine/sim.mjs",

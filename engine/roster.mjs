@@ -32,7 +32,7 @@ site('academy','Military academy',3,4,1030,[0,160,100],14,'Train specialist infa
 site('garage','Vehicle factory',4,4,980,[0,135,80],13,'Build scouts, transports and support vehicles.',1)
 site('mill','Tank factory',4,4,1150,[0,155,115],14,'Build tanks, tank destroyers and infantry fighting vehicles.',0)
 site('works','Artillery factory',15,4,1150,[0,155,115],14,'Produce mobile artillery and air defense.',0)
-site('airport','Airfield',5,3,940,[0,195,180,65],16,'Launch and refuel fixed-wing aircraft.',2,{span:11})
+site('airport','Airfield',5,3,940,[0,195,180,65],16,'Six aircraft berths. One runway handles landings and departures.',2,{span:11})
 site('heliport','Helipad',14,3,780,[0,120,115,40],12,'Build and refuel helicopters.',2)
 site('droneBase','Drone facility',10,3,680,[0,110,90,35],12,'Launch reconnaissance and strike drones.',2)
 site('port','Naval yard',13,4,1080,[0,150,65],12,'Build across the shore to launch warships.',0,{shore:true})
@@ -57,7 +57,7 @@ category=categories[8]
 site('pipe','Pipeline',9,1,130,[0,3,4],1,'Drag from pump to refinery. Click to replace a lost section.',0,{surface:true,vision:2})
 site('road','Road',12,1,180,[0,4,2],1,'Ground units move 35% faster here.',0,{surface:true})
 site('bridge','Bridge',11,1,550,[0,22,18],3,'Build continuous bridge sections over water.',0,{surface:true})
-site('runway','Runway',12,3,430,[0,45,45],6,'Paved refueling point for fixed-wing aircraft.',2,{surface:true})
+site('runway','Runway',12,3,430,[0,45,45],6,'Emergency refueling strip. Supports one aircraft.',2,{surface:true})
 site('outpost','Watch post',7,1,155,[0,22],3,'Inexpensive early warning post.',0,{vision:13})
 site('fieldRepair','Field repair station',2,2,390,[0,55,45],7,'Restores 6 HP per second to nearby vehicles.',1,{repairs:6})
 
@@ -107,7 +107,7 @@ unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,
 unit('fighter','Fighter','jet','airport',220,8,18,9,68,16,[0,0,135,100],15,'Fast air superiority interceptor.',{only:'air',anti:true})
 unit('jet','Strike fighter','jet','airport',218,6.8,16,7.5,53,13,[0,0,132,95],14,'Multirole fighter.',{anti:true})
 unit('cas','Ground attack aircraft','jet','airport',270,5.9,14,6.3,65,15,[0,0,151,105],16,'Close air support against armor.',{against:'armor'})
-unit('bomber','Strategic bomber','bomber','airport',310,5.1,15,6,92,24,[0,0,165,140],17,'Heavy strikes against buildings.',{pop:4,splash:2})
+unit('bomber','Strategic bomber','bomber','airport',310,5.1,15,6,92,24,[0,0,165,140],17,'Three bomb drops per sortie. Shift-click successive targets.',{pop:4,splash:2})
 unit('airlift','Transport aircraft','bomber','airport',345,5.8,13,0,0,0,[0,0,148,92],17,'Air transports carry 15 infantry.',{carry:15})
 unit('awacs','Early warning aircraft','bomber','airport',250,5.3,32,0,0,0,[0,0,130,115],17,'Wide-area airborne surveillance.')
 category=categories[4]
@@ -120,7 +120,7 @@ unit('cruiser','Cruiser','cruiser','shipyard',745,2.3,20,14,77,17,[0,125,200,95]
 unit('battleship','Battleship','ship','shipyard',1100,1.65,22,17,135,30,[0,175,280,150],26,'Heavy naval bombardment.',{pop:5,splash:1.8})
 unit('sub','Attack submarine','boat','shipyard',334,2.9,14,9,105,22,[0,70,150,90],18,'Ambushes ships. Detected by sonar or close proximity.',{only:'sea',sub:true,sonar:true})
 unit('missileSub','Missile submarine','boat','shipyard',395,2.1,21,18,92,33,[0,140,220,135],23,'Stealthy long-range surface bombardment.',{sub:true,splash:1.3})
-unit('carrier','Aircraft carrier','ship','shipyard',1200,1.9,22,9,27,10,[0,220,310,180],30,'Mobile aircraft refueling base with air defense.',{anti:true,pop:6})
+unit('carrier','Aircraft carrier','ship','shipyard',1200,1.9,22,9,27,10,[0,220,310,180],30,'Three mobile refueling berths and air defense.',{anti:true,pop:6})
 unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repairs nearby ships.',{repairs:14,age:1})
 for(const [k,name,facility,cost,desc] of [
  ['guns','Fire control','armory',[0,0,190,70],'+25% damage for all armed units.'],

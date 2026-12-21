@@ -162,9 +162,9 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway"]:
      if test=="foreign":profile.civ=2
-     play(test in ["city","panel","wide"],test=="stress",test in ["conquest","tree"],test=="front")
+     play(test in ["city","panel","wide","runway"],test=="stress",test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -1006,6 +1006,23 @@ func qa():
   if busy:return
   print("Lobby read: ",lobby.has("rooms")," ",status)
   get_tree().quit(0 if lobby.has("rooms") else 1)
+  return
+ if test=="runway":
+  if not state:return
+  var airbase=units.values().filter(func(u):return own(u) and u[1]=="airport")[0]
+  if test_stage==0:
+   selected=[int(airbase[0])]
+   center_on(airbase)
+   deck.order_for(selected.front(),"train","bomber",0)
+   speed(2,false)
+   test_stage=1
+  elif test_stage==1 and airbase[34].strip=="takeoff":
+   mouse=Vector2(size.x-463,size.y-25)
+   test_stage=2
+  elif test_stage==2 and airbase[34].strip=="clear":
+   snap_qa("roster")
+   print("Airfield launch and roster complete")
+   get_tree().quit()
   return
  if test=="front":
   if not state:return
