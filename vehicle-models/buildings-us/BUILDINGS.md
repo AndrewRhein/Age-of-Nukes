@@ -24,3 +24,10 @@ BRIEF.md was written for vehicles. Here you build ONE building for the RTS's eco
 
 ## Done means
 - `floating` is `[]`, `errors` is `[]`, `minY` is 0, `parts` at or above your target, and you have looked at all 5 renders and your close-ups at least twice (fix, re-render, look again), and see nothing detached, floating or badly intersecting, with a building an American would recognise at a glance.
+
+## RTS scale rule (from the owner, Dec 21; overrides everything above where they differ)
+This is an RTS. A building must be the building itself, instantly recognisable at RTS zoom, and it must FILL MOST OF ITS LOT. The owner's words: "When I say I want a tower, I just want a tower that will be immediately recognizable at RTS scale. You can expand the proportions as needed. ... The tower itself should fill the majority of that space. Not a tiny tower surrounded by a parking lot or tents or something. ... They are buildings, not scenes with little people and cars and stuff."
+- Exaggerate proportions as needed so the main structure covers most of the lot (roughly 70% or more of the footprint, seen from above) and reads from far away. Chunky, bold shapes beat fine realism.
+- NO scene dressing: no people, no cars, trucks or other vehicles, no tents, no parking lots, no benches, bins, trees, shrubs, picnic tables, crates scattered around, or other props standing on the ground away from the structure. The lot base is only a thin pad, plinth or ground slab right under the structure, with at most a narrow apron.
+- Spend the detail ON the structure itself: wall panels, concrete seams and chamfers, sandbags built into the walls, firing slits, armour plates, hatches, doors, ladders, railings, rivets, bolts, lights, antennas, pipes, vents, gun or launcher detail, camouflage netting fixed to the structure, team-colour bands.
+- The ground slab's underside is at y = 0 as before. Team-colour markings as before.
