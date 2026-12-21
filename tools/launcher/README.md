@@ -27,13 +27,13 @@ Build a standalone game folder following the repository README. Copy the files f
 - Godot-COPYRIGHT.txt, Godot-LICENSE.txt, Sans-License.txt and Serif-License.txt
 - engine/node.exe, engine/LICENSE and engine/*.mjs
 
-Update the Seed constant to match a new base revision when shipping a different bundled game. Use Mono 6.12 or a compatible C# compiler targeting .NET Framework 4.8. From the repository root on a machine with Mono, run the following commands using paths to the actual seed and workflow update ZIPs.
+Update the Seed constant to match a new base revision when shipping a different bundled game. Compile against Microsoft's .NET Framework 4.8 reference assemblies. Mono's default profile includes newer methods that can fail at startup on Windows. Use the checked-in build script with Mono and the [Microsoft.NETFramework.ReferenceAssemblies.net48 package](https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net48/1.0.3) unpacked locally. From the repository root run the following commands with your seed and update archives.
 
 ```bash
-refs="-r:System.Core -r:System.Runtime.Serialization -r:System.Windows.Forms -r:System.Drawing -r:System.Security -r:System.IO.Compression -r:System.IO.Compression.FileSystem"
-mcs $refs -optimize+ -platform:x64 -target:winexe -resource:game.zip,game.zip -out:"Age of Nukes Launcher.exe" tools/launcher/Launcher.cs
-mcs $refs -platform:x64 -main:Tests -resource:game.zip,game.zip -out:tests.exe tools/launcher/{Launcher,Tests}.cs
-mono tests.exe Age-of-Nukes-Update.zip
+export NET48_REF="/path/to/unpacked-package/build/.NETFramework/v4.8"
+bash tools/launcher/build.sh game.zip Age-of-Nukes-Update.zip ../launcher-output
 ```
+
+Distribute only the launcher executable. A previous launcher that crashes before startup must be replaced manually.
 
 Smoke-test the GUI and a connected update on Windows before distributing a new launcher. Tests use temporary folders and synthetic release metadata without requiring repository credentials.
