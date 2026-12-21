@@ -2,8 +2,9 @@ import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from '.
 import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
-import {reserve,connect,refresh,pump,supplyBase,maintain} from './oil.mjs'
-import {deploy,mobilize} from './conquest.mjs'
+import {reserve,connect,refresh,pump,supplyBase} from './oil.mjs'
+import {commandBase} from './commander.mjs'
+import {deploy} from './conquest.mjs'
 import {marchPath} from './march.mjs'
 import {mounts} from './mounts.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
@@ -661,33 +662,7 @@ export class World{
  }
  }
 
- ai(p){
- const id=p.id,mine=this.active.filter(a=>a.i===id),workers=mine.filter(a=>a.k==='worker'),hq=p.hq;
- let train=(a,k)=>{if(a&&!a.q.length)this.command(id,{kind:'train',ids:[a.id],what:k,x:0,y:0})};
- let has=k=>mine.find(a=>a.k===k),builder=workers.find(u=>u.job!=='build');
- let need=mine.find(a=>a.build>0);
- if(need&&!workers.some(u=>u.job==='build'&&u.target===need.id)&&builder)this.order(builder,need.x,need.y,need);
- if(!need&&builder&&!(p.era&&maintain(this,p,mine,builder))){
- let k=p.cap-p.used-p.pending<(this.room.conquest?16:5)&&p.cap<POP?(p.era&&p.stock[2]>100?'flats':'home'):!has('home')&&!has('flats')?'home':p.era&&!has('office')&&p.stock[1]>200?'office':!has('guard')?'guard':!has('camp')?'camp':p.era&&!has('mill')?'mill':p.era&&!has('refinery')?'refinery':p.era&&!has('armory')?'armory':p.era&&!has('works')?'works':p.era&&!has('port')?'port':p.era===2&&!has('airport')?'airport':null;
- if(k)for(let t=0;t<120;t++){
- let x=hq.x+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14),y=hq.y+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14);
- if(this.site(k,this.snap(k,x,y))){this.command(id,{kind:'build',ids:[builder.id],what:k,x:x*100,y:y*100});break}
- }}
- for(let u of workers)if(u.job==='idle'){
- let ri=p.stock.indexOf(Math.min(...p.stock.slice(0,3)));
- let o=this.near(u,a=>a.r===ri&&(a.i===id||a.i<0)&&!a.build,this.objs);
- if(o)this.order(u,o.x,o.y,o)
- }
- if(!p.era&&this.tick>380)train(hq,'ind');else if(p.era===1&&this.tick>(this.room.conquest?620:1480))train(hq,'avi');else if(workers.length<17)train(hq,'worker');
- if(this.room.conquest){mobilize(this,p,mine,train);return}
- if(this.tick%160===0||this.room.hard)train(has('camp'),p.era&&this.random()<.35?'rocket':'rifle');
- if(this.tick%240===0||this.room.hard){train(has('airport'),this.tick%480===0?'bomber':'jet');train(has('mill'),this.random()<.7?'tank':'lightTank');train(has('port'),p.era?'ship':'boat')}
- if(!this.room.peace&&this.tick>p.next&&this.tick>(this.room.hard?700:1580)){
- let target=this.near(hq,a=>a.i!==id&&a.k==='hq');
- if(target){let army=mine.filter(a=>!a.b&&a.k!=='worker');for(let a of army.slice(1))this.order(a,target.x,target.y,types[a.k].sea?target:null,true)}
- p.next=this.tick+(this.room.hard?520:950)
- }
- }
+ ai(p){commandBase(this,p)}
  step(){
  if(this.win!==-1)return;
  this.tick++;

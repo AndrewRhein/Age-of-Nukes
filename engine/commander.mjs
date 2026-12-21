@@ -1,0 +1,243 @@
+// Solo computer player. All spending and combat orders use the normal
+// command path. A planning pass happens every two seconds of match time.
+import {types,price} from './roster.mjs'
+import {requirement,tier,tierKey} from './rules.mjs'
+import {maintain} from './oil.mjs'
+import {available} from './airfields.mjs'
+
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+const affordable=(p,k)=>price(p,k).every((v,i)=>p.stock[i]>=v)
+const extracting=u=>u.job==='gather'||u.job==='return'
+const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
+const nearest=(list,origin)=>list.reduce((best,a)=>!best||sq(a,origin)<sq(best,origin)?a:best,null)
+
+// Select a new source only when there is a vacant job. Do not send a
+// loaded worker to gather something else before delivering their cargo.
+function balance(w,p,workers){
+ const weight=[5,2,3]
+ if(p.stock[0]<350)weight[0]+=4
+ if(p.stock[1]<260)weight[1]+=4
+ if(p.stock[2]<350)weight[2]+=4
+ if(p.stock[3]<90&&!p.flow)weight[0]+=2
+ const counts=[0,0,0],assigned=new Map()
+ const idle=[]
+ for(const u of workers){
+  if(u.job==='idle'&&u.cargo){w.idle(u);u.job='return';u.target=p.hq.id}
+  if(extracting(u)){
+   counts[u.resource]++
+   assigned.set(u.source,(assigned.get(u.source)||0)+1)
+  }else if(u.job==='idle'&&!u.cargo)idle.push(u)
+ }
+ const targets=weight.map(v=>v*(idle.length+counts.reduce((a,b)=>a+b,0))/weight.reduce((a,b)=>a+b,0))
+ const deficit=r=>targets[r]-counts[r]
+ const sources=[]
+ function source(r){
+  if(!sources[r]){
+   sources[r]=[]
+   for(const a of w.objs)if(a.r===r&&a.hp>0&&!a.build&&(a.i<0||a.i===p.id)&&sq(a,p.hq)<55**2)
+    sources[r].push(a)
+  }
+  let best=null,score=Infinity
+  for(const a of sources[r]){
+   const rank=sq(a,p.hq)+32*(assigned.get(a.id)||0)
+   if(rank<score){best=a;score=rank}
+  }
+  return best
+ }
+ function send(u,r){
+  const a=source(r)
+  if(!a)return false
+  w.order(u,a.x,a.y,a)
+  assigned.set(a.id,(assigned.get(a.id)||0)+1);counts[r]++
+  return true
+ }
+ for(const u of idle){
+  for(const r of [0,1,2].sort((a,b)=>deficit(b)-deficit(a)))if(send(u,r))break
+ }
+ // Limit transfers to one every four seconds to prevent oscillation.
+ if(w.tick%40)return
+ const [to,,from]=[0,1,2].sort((a,b)=>deficit(b)-deficit(a))
+ if(deficit(to)<.8||deficit(from)>-.8||counts[from]<2)return
+ const u=workers.find(a=>a.resource===from&&a.job==='gather'&&!a.busy&&!a.cargo)
+ if(u)send(u,to)
+}
+
+function develop(w,p,own,workers,sites,count){
+ const hands=workers.filter(u=>!u.cargo&&['idle','gather'].includes(u.job))
+ if(!hands.length)return
+ const buildJobs=workers.filter(u=>u.job==='build')
+ const covered=new Set(buildJobs.flatMap(u=>[u.target,...u.follow||[]]))
+ const abandoned=sites.find(a=>a.build&&!covered.has(a.id))
+ if(abandoned){
+  const u=nearest(hands,abandoned)
+  w.order(u,abandoned.x,abandoned.y,abandoned)
+  return
+ }
+ const damage=sites.find(a=>!a.build&&a.hp<a.max*.72&&!covered.has(a.id)&&!['pipe','field'].includes(a.k))
+ if(damage){
+  const u=nearest(hands,damage)
+  w.order(u,damage.x,damage.y,damage)
+  return
+ }
+ if(buildJobs.length>=Math.max(1,Math.min(3,Math.floor(workers.length/4))))return
+ const has=k=>count[k]||0
+ const headroom=p.cap-p.used-p.pending+sites.reduce((n,a)=>n+(a.build?types[a.k].capacity||0:0),0)
+ const housing=headroom<(w.room.conquest?15:6)&&p.cap<500
+ const todo=[]
+ if(housing||!has('home')&&!has('flats')){
+  if(p.era&&p.stock[2]>=52&&p.stock[1]>=132)todo.push('flats')
+  todo.push('home')
+ }
+ if(!has('camp'))todo.push('camp')
+ if(!has('field'))todo.push('field')
+ if(!has('farm'))todo.push('farm')
+ const supply=sites.some(o=>['oil','refinery','pipe'].includes(o.k)&&o.build)
+ if(p.era&&!p.flow&&!supply&&!todo.length){
+  const builder=nearest(hands,p.pad)
+  if(maintain(w,p,own,builder)&&builder.job==='build')return
+  if(has('oil')&&!has('refinery'))todo.push('refinery')
+ }
+ if(!has('guard'))todo.push('guard')
+ if(p.era){
+  if(!has('office'))todo.push('office')
+  if(!has('mill'))todo.push('mill')
+  if(!has('armory'))todo.push('armory')
+  if(!has('works'))todo.push('works')
+  if(has('camp')<2&&p.used>30)todo.push('camp')
+  if(!has('university'))todo.push('university')
+  if(!has('airport')&&p.flow&&p.stock[3]>=types.airport.cost[3]+types.jet.cost[3])todo.push('airport')
+  if(!has('power')&&p.stock[3]>220)todo.push('power')
+  if(!has('port')&&w.tick%100===0)todo.push('port')
+  if(has('office')<Math.min(5,has('flats'))&&p.stock[1]>300)todo.push('office')
+  if(has('field')<Math.min(4,Math.floor(workers.length/6)))todo.push('field')
+ }
+ for(const k of todo){
+  if(!affordable(p,k)||requirement(p,types[k],types))continue
+  if(k==='refinery'&&!has('oil'))continue
+  const origin=sites.find(a=>a.k===({refinery:'oil',field:'farm',farm:'field'})[k])||p.hq
+  const radius=k==='port'?31:origin===p.hq?Math.min(30,15+Math.floor(p.used/26)):9
+  for(let t=0;t<72;t++){
+   const delta=()=>Math.floor(w.random()*(radius*2+1))-radius
+   const s=w.snap(k,origin.x+delta(),origin.y+delta())
+   if(!w.site(k,s))continue
+   // Keep an access lane between large facilities and avoid sealing exits.
+   if(k!=='port'&&sites.some(a=>!types[a.k].surface&&Math.abs(a.x-s.x)<((a.span||a.size)+(s.span||s.size))*.5+1&&Math.abs(a.y-s.y)<(a.size+s.size)*.5+1))continue
+   const u=nearest(hands,s)
+   w.command(p.id,{kind:'build',ids:[u.id],what:k,x:s.x*100,y:s.y*100})
+   return
+  }
+ }
+}
+
+function production(w,p,sites,count,workers){
+ const queued=new Set(sites.flatMap(u=>u.q.map(v=>v.k)))
+ function train(a,k){
+  if(!a||a.build||a.q.length||!k)return false
+  const d=types[k]
+  if(!d||requirement(p,d,types)||!affordable(p,k))return false
+  if(d.tech&&(p.tech[k]||queued.has(k)))return false
+  if(!d.tech&&p.used+p.pending+(d.pop||1)>p.cap)return false
+  w.command(p.id,{kind:'train',ids:[a.id],what:k,x:0,y:0})
+  if(!a.q.length)return false
+  queued.add(k)
+  count[k]=(count[k]||0)+1
+  return true
+ }
+ const wantWorkers=w.room.conquest?26:Math.min(24,15+5*p.era)
+ if(workers.length<8)train(p.hq,'worker')
+ if(!p.era&&w.tick>=380)train(p.hq,'ind')
+ if(p.era===1&&w.tick>=(w.room.conquest?620:1480))train(p.hq,'avi')
+ if(workers.length<wantWorkers)train(p.hq,'worker')
+ const n=k=>count[k]||0
+ const canAdvance=p.era<2&&w.tick>(p.era?1000:200)
+ const foodReserve=workers.length<8?96:canAdvance?types[p.era?'avi':'ind'].cost[0]:50
+ const oilReserve=p.era===1?types.avi.cost[3]:p.era===2&&p.flow&&!n('jet')&&!n('bomber')?
+  types.jet.cost[3]+(n('airport')?0:types.airport.cost[3]):0
+ const steelReserve=!p.flow&&p.era?120:0
+ // Upgrade one tier at a time. A second barracks keeps producing during research.
+ function upgrade(a,k){
+  const next=tier(p,k)+1
+  return next<=p.era&&train(a,tierKey(k,next))
+ }
+ const rich=p.stock[3]>oilReserve+220
+ const gear=p.stock[2]>steelReserve+175
+ const order=['rocket','mg','rifle','rifle','mortar','manpad','rifle','rocket','rifle']
+ for(const a of sites){
+  if(a.build||a.q.length)continue
+  switch(a.k){
+   case 'camp':{
+    if(p.stock[0]>foodReserve+270&&p.stock[4]>240&&upgrade(a,'rifle'))break
+    if(p.stock[0]<foodReserve+36)break
+    const k=order[p.recruit%order.length]
+    const preferred=p.stock[2]>=steelReserve+(types[k].cost[2]||0)&&p.stock[0]>=foodReserve+types[k].cost[0]
+    if(preferred&&train(a,k)||train(a,'rifle'))p.recruit++
+    break
+   }
+   case 'university':
+    if(p.stock[0]>foodReserve+200&&gear&&p.stock[1]>300)train(a,'tools')
+    break
+   case 'armory':
+    if(gear&&rich&&!train(a,'guns'))train(a,'armorTech')
+    break
+   case 'mill':{
+    if(!gear||p.stock[3]<oilReserve+types.lightTank.cost[3])break
+    if(rich&&p.stock[4]>300&&upgrade(a,'tank'))break
+    const k=n('tank')>2*n('lightTank')?'lightTank':'tank'
+    if(p.stock[3]>=oilReserve+types[k].cost[3]&&train(a,k))break
+    train(a,'lightTank')
+    break
+   }
+   case 'works':
+    if(!gear||p.stock[3]<oilReserve+85)break
+    if(rich&&p.stock[4]>450&&upgrade(a,'arty'))break
+    if(n('aa')*3<n('arty')+n('mlrs'))train(a,'aa')
+    else if(n('arty')+n('mlrs')<2+n('tank')&&!(rich&&n('arty')>2*n('mlrs')&&train(a,'mlrs')))train(a,'arty')
+    break
+   case 'airport':
+    if(gear&&available(a)>0)train(a,n('jet')<=n('bomber')?'jet':'bomber')
+    break
+   case 'port':
+    if(gear&&rich&&n('frigate')<2)train(a,'frigate')
+  }
+ }
+}
+
+function operations(w,p,own){
+ const troops=own.filter(a=>!a.b&&types[a.k].damage&&!types[a.k].sea&&!a.landed&&a.job==='idle')
+ // Respond to recent damage in our own city without inspecting hidden enemies.
+ const alarm=own.find(a=>(a.b||a.k==='worker')&&w.tick-(a.hit??-1000)<=30)
+ if(alarm&&w.tick>=p.respond){
+  const guard=troops.filter(u=>distance(u,alarm)<32).sort((a,b)=>sq(a,alarm)-sq(b,alarm)).slice(0,10)
+  if(guard.length){
+   w.command(p.id,{kind:'go',what:'staggered',attack:true,ids:guard.map(a=>a.id),x:alarm.x*100,y:alarm.y*100})
+   p.respond=w.tick+50
+  }
+ }
+ if(w.room.peace||w.tick<p.next||w.tick<(w.room.conquest?w.room.hard?230:400:w.room.hard?700:1580))return
+ const target=w.near(p.hq,a=>a.i!==p.id&&a.k==='hq')
+ if(!target)return
+ const reserve=new Set()
+ for(const k of ['rocket','manpad','rifle','mg']){
+  const defender=troops.find(a=>a.k===k&&a.job==='idle'&&distance(a,p.hq)<18)
+  if(defender)reserve.add(defender)
+ }
+ const wave=troops.filter(a=>!reserve.has(a)&&a.job==='idle')
+ if(wave.length<5)return
+ w.command(p.id,{kind:'go',what:'staggered',attack:true,ids:wave.map(a=>a.id),x:target.x*100,y:target.y*100})
+ p.next=w.tick+(w.room.hard?310:510)
+}
+
+export function commandBase(w,p){
+ p.recruit??=0;p.respond??=0
+ const own=w.active.filter(u=>u.i===p.id&&u.hp>0)
+ const workers=own.filter(u=>u.k==='worker')
+ const sites=own.filter(u=>u.b),count={}
+ for(const a of own){
+  count[a.k]=(count[a.k]||0)+1
+  for(const q of a.q)count[q.k]=(count[q.k]||0)+1
+ }
+ develop(w,p,own,workers,sites,count)
+ balance(w,p,workers)
+ production(w,p,sites,count,workers)
+ operations(w,p,own)
+}

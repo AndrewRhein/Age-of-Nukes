@@ -71,29 +71,3 @@ export function front(w){
  }
  w.recount()
 }
-
-export function mobilize(w,p,mine,train){
- const has=k=>mine.find(u=>u.k===k&&!u.build)
- const ready=p.era===2&&has('armory')
- for(const facility of mine){
-  if(facility.build||facility.q.length)continue
-  const k=facility.k
-  if(k==='camp'){
-   if(ready&&!p.tech.rifleTier3&&p.stock[4]>500)train(facility,'rifleTier3')
-   else train(facility,w.random()<.22?'rocket':'rifle')
-  }
-  if(k==='mill'&&p.stock[3]>100){
-   if(ready&&!p.tech.tankTier3&&p.stock[4]>500)train(facility,'tankTier3')
-   else train(facility,w.random()<.32?'lightTank':'tank')
-  }
-  if(k==='works'&&p.stock[3]>180&&w.tick%80===0)train(facility,'arty')
- }
- if(w.room.peace||w.tick<p.next||w.tick<(w.room.hard?230:400))return
- const target=w.near(p.hq,a=>a.i!==p.id&&a.k==='hq')
- if(!target)return
- const army=mine.filter(a=>!a.b&&!['worker','boat'].includes(a.k)&&a.job==='idle')
- if(army.length<5)return
- w.command(p.id,{kind:'go',what:'box',attack:true,ids:army.map(u=>u.id),
-  x:target.x*100,y:target.y*100})
- p.next=w.tick+(w.room.hard?310:510)
-}

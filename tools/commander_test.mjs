@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict'
+import {World} from '../engine/sim.mjs'
+
+const start=(options={})=>new World({
+ players:[{civ:0},{civ:1,bot:true}],seed:921,map:0,conquest:true,...options
+})
+const run=(w,ticks)=>{for(let i=0;i<ticks;i++)w.step()}
+const mine=w=>w.owned.filter(a=>a.i===1&&a.hp>0)
+
+function replay(){
+ const w=start({peace:true}),p=w.players[1]
+ run(w,1000)
+ const own=mine(w)
+ assert.equal(p.next,0,'Peaceful launched an assault')
+ assert.equal(p.era,2)
+ assert(p.tech.rifleTier3&&p.tech.tankTier3&&p.tech.artyTier3)
+ for(const k of ['rocket','mg','mortar','manpad','aa','arty','tank','jet','bomber'])
+  assert(own.some(u=>u.k===k),'Missing '+k)
+ assert(p.used+p.pending<=p.cap)
+ return [p.stock,own.map(a=>[a.id,a.k,a.x,a.y,a.job,a.target,a.q.map(q=>q.k)])]
+}
+assert.deepEqual(replay(),replay())
+
+for(const map of [0,1,2]){
+ const w=start({map,conquest:false}),p=w.players[1]
+ run(w,2200)
+ assert.equal(p.era,2)
+ assert(p.next>0&&p.flow>0&&p.used>50)
+ assert(mine(w).filter(u=>u.k==='worker').length>17)
+ assert(p.stock.every(n=>n>=0))
+}
+
+{
+ const w=start(),p=w.players[1]
+ run(w,19)
+ p.hq.hp*=.5;p.hq.hit=w.tick
+ w.step()
+ assert(mine(w).some(a=>a.job==='build'&&a.target===p.hq.id))
+ assert(p.respond>w.tick&&mine(w).some(a=>a.job==='advance'))
+ assert.equal(p.next,0,'Local defense consumed the next assault')
+}
+{
+ const w=start(),p=w.players[1]
+ run(w,19)
+ for(const pad of w.reserves.values())pad.stock=0
+ w.oilDirty=true;p.stock[3]=0
+ const worker=mine(w).find(a=>a.k==='worker')
+ w.idle(worker)
+ Object.assign(worker,{resource:1,carry:1,cargo:14})
+ w.step()
+ assert.equal(p.flow,0)
+ assert.equal(p.stock[3],0)
+ assert(mine(w).some(a=>a.k==='camp'&&a.q.some(q=>q.k==='rocket'||q.k==='rifle')))
+ assert(!worker.cargo||worker.job==='return'&&worker.target===p.hq.id)
+}
+{
+ const w=start()
+ run(w,20)
+ const site=mine(w).find(a=>a.build)
+ assert(site)
+ for(const u of mine(w))if(u.job==='build')w.idle(u)
+ run(w,20)
+ assert(mine(w).some(a=>a.job==='build'&&a.target===site.id))
+}
+console.log('Pass: deterministic commanders, mixed forces, three Skirmish maps, local defense, oil loss, cargo and abandoned construction')
