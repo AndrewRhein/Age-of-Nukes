@@ -106,6 +106,9 @@ class Source {
 }
 
 class Install {
+    // Explicit arrays bind to String.Split(char[]) on Windows .NET Framework.
+    // Some Mono profiles bind a single char to a newer, incompatible overload.
+    static readonly char[] VersionSeparator={'-'}, HistorySeparator={'\n'};
     public const string Seed="base-8b4e183", Exe="Age of Nukes.exe", Pack="Age of Nukes.pck";
     static readonly string[] runtime={Exe,"engine/node.exe","engine/LICENSE","Godot-COPYRIGHT.txt",
         "Godot-LICENSE.txt","Sans-License.txt","Serif-License.txt","Readme.txt"};
@@ -117,7 +120,7 @@ class Install {
     public static bool IsTag(string name) {return Regex.IsMatch(name??"",@"\Apc-[1-9][0-9]{0,8}-[1-9][0-9]{0,8}\z");}
     public static long Rank(string tag) {
         if(!IsTag(tag)) return 0;
-        var parts=tag.Split('-');
+        var parts=tag.Split(VersionSeparator);
         return long.Parse(parts[1])*1000000000L+long.Parse(parts[2]);
     }
     public string Read(string name) {return File.Exists(FileAt(name))?File.ReadAllText(FileAt(name)).Trim():"";}
@@ -134,12 +137,12 @@ class Install {
         return (IsTag(tag)||tag==Seed) && required.Concat(runtime).All(n=>File.Exists(Path.Combine(FileAt(tag),n)));
     }
     public string Active() {
-        foreach(var tag in Read("current.txt").Split('\n').Concat(new[]{Seed}))
+        foreach(var tag in Read("current.txt").Split(HistorySeparator).Concat(new[]{Seed}))
             if(Ready(tag.Trim()))return tag.Trim();
         return Seed;
     }
     public void Clean() {
-        var keep=new HashSet<string>(Read("current.txt").Split('\n'));
+        var keep=new HashSet<string>(Read("current.txt").Split(HistorySeparator));
         foreach(string dir in Directory.GetDirectories(root)){
             var name=Path.GetFileName(dir);
             if((IsTag(name)&&!keep.Contains(name)) || Regex.IsMatch(name,@"\Astage-[0-9a-f]{32}\z"))
