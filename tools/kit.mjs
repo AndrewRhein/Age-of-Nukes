@@ -22,7 +22,7 @@ function load(folder,id,aim=false){
   .replace(/const (\w+) = group\(MX, (?:HY, 0, root|0, 0)\);/g,'$& $1.userData.part="rotor";')
   .replace(/const g = group\(TRX, TRY, TRZ\+dz\);/g,'$& g.userData.part="tail";')
  // A shorter stack of the same floors keeps the tower inside the fixed camera.
- if(folder===sites&&id===20)src=src.replace('NF = 23','NF = 7')
+ if(folder===sites&&id===75)src=src.replace('NF = 23','NF = 7')
  if(folder===ground&&id===13){
   src=src.replace('const TX = -2.3;', '$& K.root.userData.first=K.root.children.length;')
    .replace('const EL = 0.0;', 'const EL = .23;')
@@ -77,7 +77,7 @@ const vehicles={
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
  fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
-const guns={atGun:[39,null,'TG','BG',[7.23,0,0]],flak:[40,null,'TR','P',[6.95,-.05,0]]}
+const guns={atGun:[39,null,'TG','BG',[7.23,0,0]],flak:[77,null,'TR','E',[2.955,.3,0]]}
 const arr=v=>v.toArray().map(x=>+x.toFixed(6))
 const world=(o,xyz=[0,0,0])=>o.localToWorld(new V(...xyz))
 function color(m,team){
@@ -180,8 +180,25 @@ function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1)
  }
  return {span,anchor}
 }
+// Preserve the live mesh. Crumple a copy of the foundation and darken
+// exposed masonry. Small defenses have much less room for scattered debris.
+function debris(base,id,width){
+ const vertices=base.vertices.slice(),half=width*.5
+ const bound=x=>Math.max(-half,Math.min(half,x))
+ for(let i=0;i<vertices.length;i+=3){
+  const x=vertices[i],z=vertices[i+1],h=vertices[i+2]
+  const noise=Math.sin(23*x+39*z+id)*Math.cos(31*z-9*x)
+  const amount=Math.min(.15,h*.32,.1*width)
+  vertices[i]=bound(x+amount*noise)
+  vertices[i+1]=bound(z+amount*Math.sin(h*27+x*31))
+  vertices[i+2]=.015+Math.min(.44,h,width*.25)*(.22+.65*Math.abs(noise))
+ }
+ const paint=base.paint.map(c=>c<0?0x493e37:((c>>16&255)*.25+64|0)*0x10101)
+ return {slot:next,...raster(atlas,next++,side,{body:{vertices,paint,indices:base.indices}},{},0,null,.81)}
+}
+
 function siteSprite(id,types,catalog){
- const model=load(sites,id),{root,groups,spec}=model,k=id===20?'office':spec.id.replace(/-rts$/,'')
+ const model=load(sites,id),{root,groups,spec}=model,k=id===75?'office':spec.id.replace(/-rts$/,'')
  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
  const scale=types[k].size/Math.max(size.x,size.z),origin=bounds.getCenter(new V()).setY(0)
  const slot=next
@@ -198,19 +215,7 @@ function siteSprite(id,types,catalog){
   if(k==='road'||k==='bridge'){
    variants=[{slot,...frame},{slot:next,...raster(atlas,next++,side,batches,{},Math.PI/2)}]
   }else if(!types[k].surface&&k!=='field'){
-   // Bake one broken foundation from this building's own masonry.
-   // Displace vertices, leaving a few taller sections of wall.
-   const b=batches.body,v=b.vertices
-   for(let i=0;i<v.length;i+=3){
-    const x=v[i],z=v[i+1],h=v[i+2]
-    const noise=Math.sin(23*x+39*z+id)*Math.cos(31*z-9*x)
-    const amount=Math.min(.15,h*.32)
-    v[i]=x+amount*noise
-    v[i+1]=z+amount*Math.sin(h*27+x*31)
-    v[i+2]=.015+Math.min(.44,h)*(.22+.65*Math.abs(noise))
-   }
-   b.paint=b.paint.map(c=>c<0?0x493e37:((c>>16&255)*.25+64|0)*0x10101)
-   ruin={slot:next,...raster(atlas,next++,side,batches,{},0,null,.81)}
+   ruin=debris(batches.body,id,types[k].size)
   }
  }
  catalog[k]={kit:true,flat:true,name:spec.name,source:model.file,portrait:k==='field'?slot+3:slot,ruin,variants,slot,...frame,tip:null,turret:false,
@@ -311,6 +316,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const exhaust=outlets[k]?.map(p=>arr(world(root,p).multiplyScalar(scale)))
  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,exhaust,
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
+  ruin:d.b?debris(batches.body,id,d.size):undefined,
   turret:!!yaw,recoil:['tank','heavyTank','lightTank','arty','atGun'].includes(k)?.113:.046}
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
 }
@@ -438,9 +444,15 @@ export function bakeKit(types,catalog,encode){
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,mounts)
  }
  marine(catalog,types)
- for(let i=8;i<=62;i++)if(i<=15||i===20||i>=23&&![39,40,44,45,46,53,54,55].includes(i))siteSprite(i,types,catalog)
+ // Preserve the old gameplay IDs and choose one shared, standalone
+ // model per role. The office uses the podium variant with a shorter stack.
+ for(let i=28;i<=82;i++){
+  if([39,40,44,45,46,53,54,55,71,72,73,74,76,77].includes(i))continue
+  siteSprite(i,types,catalog)
+ }
  for(const [key,ids] of [['wall',[44,53]],['reinforced',[45,55]],['gate',[54,46]]]){
   const variants=[]
+  let ruin
   for(const id of ids){
    const model=load(sites,id)
    const corner=id===53||id===55
@@ -448,13 +460,14 @@ export function bakeKit(types,catalog,encode){
    const fit=1/(2*Math.max(...[bounds.min.x,bounds.max.x,bounds.min.z,bounds.max.z].map(Math.abs)))
    for(const open of key==='gate'?[false,true]:[false]){
     const batches=collect(model,fit,new V(),{},(_,names,c)=>open&&Math.abs(c.z)<4.6&&c.y<7.25&&c.y>.45?null:'body')
+    ruin??=debris(batches.body,id,1)
     for(let turn=0;turn<(corner?4:2);turn++){
      const slot=next++
      variants.push({slot,...raster(atlas,slot,side,batches,{},turn*Math.PI/2)})
     }
    }
   }
-  catalog[key]={kit:true,flat:true,variants,...variants[0],portrait:variants[0].slot,source:key,footprint:[1,1],tip:null,turret:false}
+  catalog[key]={kit:true,flat:true,variants,ruin,...variants[0],portrait:variants[0].slot,source:key,footprint:[1,1],tip:null,turret:false}
  }
  pipeline(catalog,encode)
  strategicModels(catalog,encode)
@@ -542,7 +555,7 @@ function strategicModels(catalog,encode){
   const batches=collect({root,team},1,new V(),parts,o=>o.name)
   const portrait=next++,frame=raster(atlas,portrait,side,batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()])),0,null,1.29)
   const keys=Object.keys(batches),width=key==='silo'?7:1.2
-  catalog[key]={kit:true,name:key,source:'kit',portrait,...frame,footprint:[width,width],s:1,keys,
+  catalog[key]={kit:true,ruin:key==='silo'?debris(batches.pad,83,width):undefined,name:key,source:'kit',portrait,...frame,footprint:[width,width],s:1,keys,
    frames:[keys.map(k=>[encode(batches[k]),...(parts[k]||new V()).toArray()])],tip:null,tipPart:0,turret:false}
  }
 }

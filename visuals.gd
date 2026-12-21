@@ -528,6 +528,11 @@ func advance_remains(tick):
    elif not rig.scorched:
     var ruin=m.ruin
     rig.body.scale.y=1.
+    if not rig.has("sprite"):
+     for part in rig.parts:part.queue_free()
+     rig.parts.clear()
+     rig.sprite=piece(rig.body,quad,null)
+     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
     rig.sprite.scale=Vector3.ONE*ruin.span
     rig.sprite.material_override=sheet("shared",int(ruin.slot),8,18,rig.seat,ruin.anchor)
     rig.shadow.visible=false

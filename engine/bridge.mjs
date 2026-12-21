@@ -16,7 +16,7 @@ import {front} from './conquest.mjs'
 import {quote} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
-const protocol='AoN12 '
+const protocol='AoN13 '
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000

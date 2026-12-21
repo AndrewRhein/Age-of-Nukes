@@ -11,29 +11,29 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `hq` | Headquarters | Starting base | 1970s | 17 | hq-rts |
 | `home` | House | Worker | 1970s | 9 | home-rts |
 | `flats` | Apartment complex | Worker | 2000s | 9 | flats-rts |
-| `office` | Office tower | Worker | 2000s | 9 | office-podium |
+| `office` | Office tower | Worker | 2000s | 9 | office-podium-rts |
 | `farm` | Barn | Worker | 1970s | 9 | farm-rts |
 | `field` | Agricultural field | Worker | 1970s | 9 | field-rts |
 | `lumber` | Lumberyard | Worker | 1970s | 9 | lumber-rts |
 | `mine` | Mining camp | Worker | 1970s | 9 | mine-rts |
-| `oil` | Oil pump | Worker | 1970s | 9 | oil |
-| `refinery` | Refinery | Worker | 1970s | 9 | refinery |
-| `depot` | Warehouse | Worker | 1970s | 9 | depot |
-| `market` | Market | Worker | 1970s | 9 | market |
-| `dock` | Fishing dock | Worker | 1970s | 9 | dock |
-| `university` | University | Worker | 2000s | 9 | university |
-| `power` | Power plant | Worker | 2000s | 9 | power |
-| `hospital` | Hospital | Worker | 1970s | 9 | hospital |
+| `oil` | Oil pump | Worker | 1970s | 9 | oil-rts |
+| `refinery` | Refinery | Worker | 1970s | 9 | refinery-rts |
+| `depot` | Warehouse | Worker | 1970s | 9 | depot-rts |
+| `market` | Market | Worker | 1970s | 9 | market-rts |
+| `dock` | Fishing dock | Worker | 1970s | 9 | dock-rts |
+| `university` | University | Worker | 2000s | 9 | university-rts |
+| `power` | Power plant | Worker | 2000s | 9 | power-rts |
+| `hospital` | Hospital | Worker | 1970s | 9 | hospital-rts |
 
 ## Military (13)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `camp` | Barracks | Worker | 1970s | 9 | camp |
-| `academy` | Military academy | Worker | 2000s | 9 | academy |
-| `garage` | Vehicle factory | Worker | 2000s | 9 | garage |
-| `mill` | Tank factory | Worker | 1970s | 9 | mill |
-| `works` | Artillery factory | Worker | 1970s | 9 | works |
+| `camp` | Barracks | Worker | 1970s | 9 | camp-rts |
+| `academy` | Military academy | Worker | 2000s | 9 | academy-rts |
+| `garage` | Vehicle factory | Worker | 2000s | 9 | garage-rts |
+| `mill` | Tank factory | Worker | 1970s | 9 | mill-rts |
+| `works` | Artillery factory | Worker | 1970s | 9 | works-rts |
 | `airport` | Airfield | Worker | 2000s | 9 | airport |
 | `heliport` | Helipad | Worker | 2000s | 9 | heliport |
 | `droneBase` | Drone facility | Worker | Current day | 9 | droneBase |
@@ -51,7 +51,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `guard` | Guard tower | Worker | 1970s | 12 | guard |
 | `bunker` | Machine gun bunker | Worker | 1970s | 9 | bunker |
 | `atGun` | Anti-tank emplacement | Worker | 2000s | 11 | atGun |
-| `flak` | Anti-aircraft emplacement | Worker | 2000s | 12 | flak |
+| `flak` | Anti-aircraft emplacement | Worker | 2000s | 12 | aa-phalanx-rts |
 | `samSite` | SAM battery | Worker | Current day | 20 | samSite |
 | `coastal` | Coastal battery | Worker | 2000s | 19 | coastal |
 | `lab` | Radar station | Worker | 2000s | 26 | lab |

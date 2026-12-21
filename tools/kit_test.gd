@@ -31,18 +31,15 @@ func test():
       printerr("Missing tile frame ",k)
       quit(12)
       return
-   if m.has("ruin"):
-    vis.retire({"from":id,"t":0,"seat":0,"k":k})
-    vis.advance_remains(6)
-    if vis.objs.has(id) or not rig.scorched:
-     printerr("Missing rubble ",k)
-     quit(13)
+   if not k in ["field","pipe","bridge","road","runway"] and not m.has("ruin"):
+    printerr("Missing debris frame ",k)
+    quit(34)
+    return
+   if k in ["oil","refinery","depot","market","dock","university","power","hospital","office","camp","academy","garage","mill","works","flak"]:
+    if not m.source.ends_with("-rts") or maxf(m.footprint[0],m.footprint[1])<limit-.01:
+     printerr("Standalone model or footprint missing ",k)
+     quit(35)
      return
-    vis.advance_remains(230)
-    if not vis.remains.is_empty():
-     quit(14)
-     return
-    continue
   if k=="fpv":
    u[14]=1.65
    vis.update(u,.1,.4,true)
@@ -132,6 +129,24 @@ func test():
     printerr("Barrel did not return ",k)
     quit(3)
     return
+  if vis.db.types[k].get("b",false):
+   if m.has("ruin"):
+    vis.retire({"from":id,"t":0,"seat":0,"k":k})
+    vis.advance_remains(3)
+    if rig.body.scale.y>=1. or rig.scorched:
+     printerr("Missing collapse phase ",k)
+     quit(36)
+     return
+    vis.advance_remains(6)
+    if vis.objs.has(id) or not rig.scorched or not rig.sprite.material_override or rig.shadow.visible:
+     printerr("Missing rubble ",k)
+     quit(13)
+     return
+    vis.advance_remains(230)
+    if not vis.remains.is_empty():
+     quit(14)
+     return
+    continue
   if m.get("marine",false):
    var walk=rig.frame
    u[16]=5

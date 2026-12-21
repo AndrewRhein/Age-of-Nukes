@@ -58,13 +58,13 @@ The four countries share the same baseline. A Conquest start gives every player 
 
 ## Building visuals and defenses
 
-The PC baker maps the standalone models (56–62) to the shared headquarters, housing, barn, field, lumberyard and mine. Keep the original viewer sources intact. All 48 building types have catalog entries. The airfield reserves its longer footprint for the runway.
+The PC baker uses standalone models 56–70, 75 and 77–82 for the shared starting city, economy, dock, university, hospital, office, AA tower and first military buildings. The podium office uses a shorter stack of floors at game scale. The AA tower retains an independent turret and muzzle. Other office and AA alternatives remain in the viewer. Keep the original viewer sources intact. All 48 building types have catalog entries. The airfield reserves its longer footprint for the runway.
 
 Place concrete or reinforced wall segments on neighboring squares and use a one-square gate in the line. Turns select a corner automatically. A gate beside reinforced wall uses the heavier frame. Friendly ground units open it on approach. Hostile units remain blocked even during friendly passage. City start includes a sample perimeter.
 
 To block traffic, park a ground unit on a gate or bridge. Use **Stop** and **Stand ground** to keep defenders in place, including in one-tile gaps between structures. Other troops must use an open route or stop short. Move or destroy the blocker to reopen passage. Give a fresh order to groups that have already stopped. At a clear gate opposing friendly columns take turns. Stalled builders and gatherers check nearby traffic for a detour around a parked line. The units holding it stay in place.
 
-Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the effect. Destroyed buildings with a rubble frame leave cosmetic debris for 22 game seconds. The site can be rebuilt immediately.
+Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the effect. Destroyed buildings, including gates, walls, gun emplacements and silos, collapse and leave cosmetic debris for 22 game seconds. Fields, pipelines and road, bridge and runway surfaces are exempt. The site can be rebuilt immediately.
 
 ## Solo opponents
 
