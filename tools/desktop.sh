@@ -14,9 +14,12 @@ godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"
 cd "$out"
-timeout 50 godot --headless --main-pack 'Age of Nukes.pck' -- --test=controls > smoke.log 2>&1 || { cat smoke.log; exit 1; }
+cp "$(command -v godot)" "$out/health-check"
+nonce=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+timeout 50 "$out/health-check" --headless --main-pack 'Age of Nukes.pck' -- --test=controls --ready="$nonce" > smoke.log 2>&1 || { cat smoke.log; exit 1; }
 cat smoke.log
 grep -q 'Model cycle complete' smoke.log
+test "$(cat "$out/ready-$nonce")" = ok
 if grep -q 'ERROR:' smoke.log; then exit 1; fi
 python3 - "$dest" <<'PY'
 import pathlib, sys, zipfile
