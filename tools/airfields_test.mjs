@@ -115,3 +115,77 @@ console.log('Pass: aircraft reservations, serialized runway, vulnerability, thre
  assert.equal(runwayPose(w,jet),0)
 }
 console.log('Pass: runway rotation, approach, occupied strip and diversion pose')
+
+// Unassigned aircraft spread out. Player orders must override the orbit.
+{
+ const {w,base}=setup()
+ const group=[]
+ for(let i=0;i<6;i++){
+  group.push(w.spawn(base,i%2?'jet':'fighter'))
+  w.recount();run(w,25)
+ }
+ run(w,65)
+ for(const a of group){
+  assert(a.move&&!a.landed)
+  assert(Math.abs(Math.hypot(a.x-base.x,a.y-base.y)-6.6)<.01)
+  for(const b of group)if(a!==b)assert(Math.hypot(a.x-b.x,a.y-b.y)>6)
+ }
+ const [stop,move]=group
+ const position=[stop.x,stop.y]
+ w.command(0,{kind:'stop',ids:[stop.id]})
+ w.command(0,{kind:'go',ids:[move.id],x:9400,y:9500,what:'line'})
+ run(w,40)
+ assert.deepEqual([stop.x,stop.y],position)
+ assert(Math.hypot(move.x-94,move.y-95)<.75)
+}
+
+// A whole wing can return on the same tick. Prioritize the aircraft with
+// least fuel, keep its slot and hold serviced aircraft until arrivals clear.
+{
+ const {w,base}=setup()
+ const group=Array.from({length:6},(_,i)=>{
+  const u=w.add(0,'bomber',90.5,88.5+i*.5)
+  u.home=base.id;u.fuel=206-i
+  return u
+ })
+ base.berths=new Set(group.map(a=>a.id))
+ w.recount()
+ for(const u of group)recall(w,u)
+ w.step()
+ assert.equal(base.final,group[5].id)
+ assert.equal(report(w,base).strip,'final')
+ group[4].fuel-=10
+ w.step()
+ assert.equal(base.final,group[5].id)
+ const arrived=new Set()
+ for(let tick=0;tick<225;tick++){
+  w.step()
+  assert(group.every(a=>a.hp>0))
+  assert(group.filter(a=>a.landed&&!a.inside).length<=1)
+  for(const a of group){
+   if(a.flight==='holding')assert(a.move&&runwayPose(w,a)===0)
+   if(a.flight==='landing')arrived.add(a.id)
+   if(a.flight==='takeoff')assert.equal(arrived.size,6)
+  }
+ }
+ assert.equal(arrived.size,6)
+ run(w,180)
+ assert(group.every(a=>a.flight==='airborne'&&a.hp>0))
+}
+// A destroyed aircraft releases its approach. A rally order survives taxi.
+{
+ const {w,base}=setup()
+ const a=w.spawn(base,'fighter')
+ w.recount();run(w,30)
+ a.x=90;a.y=89
+ recall(w,a);w.step()
+ assert.equal(base.final,a.id)
+ assert.equal(w.spawn(base,'jet'),null)
+ a.hp=0;w.step()
+ assert.equal(report(w,base).strip,'clear')
+ base.rally={x:96,y:89}
+ const b=w.spawn(base,'jet')
+ w.recount();run(w,60)
+ assert(Math.hypot(b.x-96,b.y-89)<.75)
+}
+console.log('Pass: base circuits, rally and manual overrides, six simultaneous returns, fuel priority and approach release')

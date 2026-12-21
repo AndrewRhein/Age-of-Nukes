@@ -336,7 +336,7 @@ export class World{
    const bridge=tile?.k==='bridge'&&!tile.build
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  this.idle(u);u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
@@ -740,6 +740,7 @@ export class World{
  }else if(moving&&(!target||swivel&&(u.job==='move'||!indirect(u.k)))){
   if(dist(u,u.dest)<(d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
  }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
+ else if(u.coverBase&&u.job==='idle'&&!target&&!u.escort)air.coverBase(this,u)
  if(swivel){
   u.launchX=u.x;u.launchY=u.y;u.launchAngle=u.angle
   const [px,pz,lateral]=mounts[u.k]||[2.4,0,0] // legacy ship
