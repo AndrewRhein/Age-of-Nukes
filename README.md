@@ -30,6 +30,8 @@ The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Rep
 ## Play
 
 - Right-click to move, gather, repair, board, attack or set a rally point. Shift queues waypoints or construction. X then click sends an attack-move. Delete stops selected units.
+- A move sends out a green ripple with a fading dot for each assigned formation slot. Attack-move uses red. Right-click an enemy for a red flash that tracks its visible position. Obstacles can change where units actually settle.
+- Units choosing their own opponents prioritize a recent attacker within their engagement area. A direct attack stays on that enemy until it dies or you replace the order, even if the path temporarily closes or the enemy boards a transport. Passive and stand-ground settings still limit automatic reactions. Shift-queued bomber drops retain their one-drop-per-target behavior.
 - City start includes an advanced shipyard and two sample submarines. They dive to fire and resurface after disengaging. Select Dive to stay underwater for up to 30 seconds. A full recharge takes 15 seconds. Sonar escorts can attack submerged boats. Radar and sonar mark contacts on the minimap. Firing leaves a two-minute marker at the firing position when the target leaves sight.
 - Each airfield supports six fixed-wing aircraft including reservations in production. Hover over the aircraft count for a flight roster. One plane can use the runway at a time. Aircraft are vulnerable to ground fire until liftoff and after touchdown. A bomber carries three drops. Shift-click to assign successive targets. Aircraft reserve fuel for a return, disappear into the hangar for five seconds, then launch again. A carrier provides three alternate berths and an emergency strip provides one. Loss of the last reachable runway can cost a plane. Drones require no runway.
 - Watch a Fighter or Strike fighter take off and turn. Each tailplane pivots separately in a bank. Fixed-wing aircraft lift their noses near the runway end, extend gear on a clear final approach and flare before touchdown. Airborne status still determines which weapons can engage them.
@@ -72,6 +74,7 @@ Watch for staggered attack waves. Larger waves can split off a flanking group. I
 
 ```sh
 node tools/mechanics.mjs
+node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/navigation_test.mjs
 node tools/oil_test.mjs
@@ -83,6 +86,7 @@ node tools/commander_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
+godot --headless -- --test=orders
 godot --headless -- --test=controls
 godot --headless -- --test=stress
 ```

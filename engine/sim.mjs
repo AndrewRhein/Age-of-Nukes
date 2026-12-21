@@ -228,9 +228,26 @@ export class World{
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>p.stock[j]-=v);return true}
  orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=types[a.k].train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k]&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
+ selection(i,c){return [...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.i===i&&a.hp>0)}
+ positions(group,c,x,y){
+  const shape=String(c.what||'line').split(' ')[0]
+  const gap=group.some(u=>types[u.k].sea)?2.55:group.some(u=>types[u.k].armor)?1.7:1.04
+  const plan=slots(group,{x,y},formations.includes(shape)?shape:'line',gap,u=>c.queue&&u.route.at(-1)||u)
+  for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
+  return plan
+ }
+ // Local feedback uses the same facing, spacing, queued origins and bounds
+ // as dispatch. Never send preview data to the room or look up hidden foes.
+ markers(i,c){
+  if(c.kind!=='go'||c.target||String(c.what).endsWith(' bombard'))return []
+  const group=this.selection(i,c).filter(u=>!u.b)
+  return this.positions(group,c,clamp(c.x/100,1,N-1),clamp(c.y/100,1,N-1))
+   .filter(({unit:u})=>u.job!=='fuel'&&!(c.queue&&u.route.length>=20))
+   .map(s=>[round(s.x),round(s.y)])
+ }
  command(i,c){
  const p=this.players[i];if(!p||p.dead||this.win!==-1)return;
- const {kind,what:k}=c,d=Object.hasOwn(types,k)?types[k]:null,units=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.i===i&&a.hp>0),a=units[0],tar=this.ids[c.target],x=clamp(c.x/100,1,N-1),y=clamp(c.y/100,1,N-1);
+ const {kind,what:k}=c,d=Object.hasOwn(types,k)?types[k]:null,units=this.selection(i,c),a=units[0],tar=this.ids[c.target],x=clamp(c.x/100,1,N-1),y=clamp(c.y/100,1,N-1);
  if(kind==='giveup'){p.hq.hp=0;return}
  if(kind==='chat'){this.note(-1,p.name+' · '+k);return}
  if(!a)return;
@@ -272,7 +289,7 @@ export class World{
  }else if(kind==='go'){
    for(const u of units)if(u.b)u.rally={x,y,id:tar?.id}
    const group=units.filter(u=>!u.b)
-   const [shape,mode]=String(k||'line').split(' ')
+   const [,mode]=String(k||'line').split(' ')
    if(mode==='bombard'){
     for(const u of group)if(indirect(u.k)){
      this.clearRoute(u);this.idle(u)
@@ -280,14 +297,13 @@ export class World{
     }
     return
    }
-   const gap=group.some(u=>types[u.k].sea)?2.55:group.some(u=>types[u.k].armor)?1.7:1.04
    const assault=tar?.b&&tar.i!==i&&tar.i>=0
    const march=group.length>=12&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
-   for(const slot of slots(group,{x,y},formations.includes(shape)?shape:'line',gap,u=>c.queue&&u.route.at(-1)||u)){
+   for(const slot of this.positions(group,c,x,y)){
     let u=slot.unit
     if(u.job==='fuel')continue
-    const order={march,x:clamp(slot.x,1,N-1),y:clamp(slot.y,1,N-1),id:tar?.id,attack:c.attack||mode==='patrol',mode}
+    const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode}
     if(march){
      march.rx=Math.max(march.rx,Math.abs(order.x-x))
      march.ry=Math.max(march.ry,Math.abs(order.y-y))
@@ -336,7 +352,7 @@ export class World{
    const bridge=tile?.k==='bridge'&&!tile.build
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  this.idle(u);u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
@@ -622,9 +638,9 @@ export class World{
  if(d.against==='foot'&&foot(t)||d.against==='armor'&&types[t.k].armor)dmg*=1.8
  if(this.players[t.i].tech.armorTech&&types[t.k].armor)dmg*=.8
  if(d.splash)for(const v of this.nearby(t,d.splash)){
-  if(v!==t&&v.i!==u.i&&dist(t,v)<d.splash&&this.can(u,v))v.hp-=dmg*.38
+  if(v!==t&&v.i!==u.i&&dist(t,v)<d.splash&&this.can(u,v)){v.hp-=dmg*.38;v.hit=this.tick;v.attacker=u.id}
  }
- t.hp-=dmg;t.hit=this.tick;
+ t.hp-=dmg;t.hit=this.tick;t.attacker=u.id;
  if(t.b&&(!p.lastNote||this.tick-p.lastNote>100)){this.note(t.i,types[t.k].name+' under attack!');p.lastNote=this.tick}
  u.fired=this.tick;this.fx.push({from:u.id,hull:u.launchAngle??u.angle,angle:u.turret??u.angle,seat:u.i,x:u.launchX??u.x,y:u.launchY??u.y,b:u.b,sky:!!d.air,toAir:!!types[t.k].air&&!t.landed,tx:t.x,ty:t.y,k:u.k,t:this.tick})
  }
@@ -718,8 +734,19 @@ export class World{
  const scan=hold?range:view
  const acquire=d.damage&&u.stance!=='passive'&&(!u.escort||u.escort.guard)&&(!moving||swivel||u.job==='advance')
  let target=bombard?u.dest:manual?this.ids[u.target]:acquire?this.ids[u.foe]:null
- if(manual&&(!target||!this.can(u,target))){this.idle(u);return}
+ // A direct order owns the weapon. Transport, diving, a grounded jet
+ // or a closed route may pause it but cannot hand it to auto-acquisition.
+ if(manual){
+  if(!target||target.hp<=0){this.idle(u);return}
+  if(!this.can(u,target))return
+ }
  if(!manual&&!bombard&&acquire){
+  // A recent attacker takes priority over an incidental auto-lock.
+  // Respect passive, stand ground, defensive leash and plain move orders.
+  const threat=u.attacker&&this.tick-u.hit<=20&&this.ids[u.attacker]
+  if(threat&&this.can(u,threat)&&this.gap(u,threat)<=scan){
+   target=threat;u.foe=threat.id
+  }
   if(!target||!this.can(u,target)||this.gap(u,target)>scan){
    target=this.enemy(u,scan);u.foe=target?.id
   }
@@ -733,8 +760,12 @@ export class World{
   u.anchor=null
  }
  if(target&&this.gap(u,target)>range&&!hold){
+  if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(!this.moveTo(u,target,range)){
-   if(manual||bombard)this.idle(u)
+   if(manual){
+    u.retryAt=this.tick+8+u.id%5;u.retryLayout=this.layout
+    u.path=null
+   }else if(bombard)this.idle(u)
    u.foe=null
   }
  }else if(moving&&(!target||swivel&&(u.job==='move'||!indirect(u.k)))){

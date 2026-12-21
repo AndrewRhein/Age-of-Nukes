@@ -90,7 +90,12 @@ export function service(w,b){
   const resume=u.resumeFlight;u.resumeFlight=null
   w.idle(u)
   taxi(w,b,u)
-  if(resume)w.order(u,resume.x,resume.y,w.ids[resume.target],resume.attack)
+  if(resume){
+   const target=w.ids[resume.target]
+   if(resume.target&&!target)continue
+   w.order(u,resume.x,resume.y,target,resume.attack)
+   if(target&&resume.target){u.job='attack';u.target=target.id}
+  }
  }
 }
 function nearest(w,u){

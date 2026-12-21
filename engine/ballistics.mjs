@@ -11,7 +11,7 @@ export function launch(w,u,target,power,round=0){
  const range=Math.hypot(x-u.x,y-u.y)
  const flight=Math.min(13,Math.round((rocket?3:4)+range*(rocket?.44:.62)))
  const k=u.k
- w.shells.push({x,y,i:u.i,k,power:rocket?power/3:power,due:w.tick+flight})
+ w.shells.push({x,y,from:u.id,i:u.i,k,power:rocket?power/3:power,due:w.tick+flight})
  w.fx.push({from:u.id,k,x:u.x,y:u.y,tx:x,ty:y,t:w.tick,angle,seat:u.i,flight,round})
  u.fired=w.tick
  if(rocket&&round<2)u.volley={x:target.x,y:target.y,power,round:round+1,next:w.tick+2}
@@ -31,7 +31,7 @@ export function resolve(w){
    let amount=s.power*(r<=.47?1:.38)
    if(s.k==='arty'&&v.b)amount*=1.45
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
-   v.hp-=amount;v.hit=w.tick
+   v.hp-=amount;v.hit=w.tick;v.attacker=s.from
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){
     p.lastNote=w.tick;w.note(v.i,types[v.k].name+' under bombardment')
    }

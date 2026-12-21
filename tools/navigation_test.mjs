@@ -44,7 +44,7 @@ for(const mode of ['water','wall','assault']){
  assert.equal(new Set(group.map(a=>cell(a.approach.x,a.approach.y))).size,500)
  w.walkable=valid
  run(w,499)
- assert.ok(group.every(a=>a.x<100&&a.x>75&&a.job==='idle'))
+ assert.ok(group.every(a=>a.x<100&&a.x>75&&(target?a.job==='attack'&&a.target===target.id:a.job==='idle')))
  console.log('Pass: 500 infantry held ranks at '+mode+' boundary, '+probes+' initial walkability probes')
 }
 

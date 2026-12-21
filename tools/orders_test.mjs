@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import {World,N} from '../engine/sim.mjs'
+import {formations} from '../engine/formations.mjs'
+
+function arena(){
+ const w=new World({players:[{civ:0},{civ:1}],map:0,seed:97})
+ w.objs=w.players.map(p=>p.hq)
+ w.owned=w.objs.slice()
+ w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
+ w.land.fill(1);w.fields.fill(0);w.block.fill(0)
+ w.recount()
+ return w
+}
+const run=(w,n)=>{w.recount();for(let i=0;i<n;i++)w.step()}
+const focus=(w,a,t)=>w.command(0,{kind:'go',ids:[a.id],what:'line',target:t.id,x:t.x*100,y:t.y*100})
+const key=({x,y})=>[+x.toFixed(4),+y.toFixed(4)].join()
+for(const what of formations){
+ const w=arena()
+ const group=Array.from({length:40},(_,i)=>w.add(0,i%4?'rifle':'tank',50+i%8,80+(i/8|0)))
+ const invalid=w.add(1,'rifle',95,96)
+ for(const queue of [false,true]){
+  const c={kind:'go',what,queue,ids:[...group.map(a=>a.id),group[0].id,w.players[0].hq.id,invalid.id],x:queue?14150:10600,y:queue?5115:11570}
+  const preview=w.markers(0,c)
+  assert.equal(preview.length,40)
+  assert.equal(new Set(preview.map(String)).size,40)
+  assert(group.every(a=>a.route.length===0&&a.job===(queue?'move':'idle')))
+  w.command(0,c)
+  assert.deepEqual(preview.map(String).sort(),group.map(a=>key(queue?a.route[0]:a.dest)).sort())
+  assert.deepEqual(w.markers(0,{...c,target:invalid.id}),[])
+  assert.deepEqual(w.markers(0,{...c,what:'box bombard'}),[])
+ }
+}
+console.log('Pass: live and queued formation markers, ownership, duplicates, ground attack and focus')
+
+// Engage the closer decoy first. Direct damage should interrupt only
+// automatic targeting, including when the old target remains in range.
+for(const manual of [false,true]){
+ const w=arena(),u=w.add(0,'rifle',91,91),decoy=w.add(1,'tank',93,91),shooter=w.add(1,'rifle',95,91)
+ decoy.stance=shooter.stance='passive'
+ if(manual)focus(w,u,decoy)
+ run(w,1)
+ assert(decoy.hp<decoy.max)
+ w.fire(shooter,u)
+ run(w,9)
+ if(manual){
+  assert.equal(u.target,decoy.id)
+  assert.equal(shooter.hp,shooter.max)
+  decoy.hp=0;run(w,10)
+  assert(shooter.hp<shooter.max)
+ }else{
+  assert.equal(u.foe,shooter.id)
+  assert(shooter.hp<shooter.max)
+  shooter.x=99
+  run(w,7)
+  assert(u.x>92,'Pursue the automatic target while it is visible')
+ }
+}
+for(const stance of ['stand','passive']){
+ const w=arena(),u=w.add(0,'rifle',90,90),t=w.add(1,'tank',96,90)
+ u.stance=stance;t.stance='passive'
+ w.fire(t,u);run(w,5)
+ assert.equal(u.x,90);assert.equal(t.hp,t.max)
+}
+// A direct attack outlives a temporarily illegal shot and resumes
+// without allowing an intervening attacker to steal the order.
+{
+ const w=arena(),u=w.add(0,'tank',90,90),plane=w.add(1,'jet',94,90),r=w.add(1,'rifle',92,91)
+ plane.landed=true
+ focus(w,u,plane)
+ plane.landed=false
+ r.stance='passive';w.fire(r,u)
+ for(let i=0;i<10;i++){w.tick++;w.stepUnit(u)}
+ assert.equal(u.job,'attack');assert.equal(u.target,plane.id)
+ assert.equal(r.hp,r.max)
+ plane.landed=true
+ for(let i=0;i<10;i++){w.tick++;w.stepUnit(u)}
+ assert(plane.hp<plane.max)
+ focus(w,u,r);assert.equal(u.target,r.id)
+ w.command(0,{ids:[u.id],kind:'stop'})
+ assert.equal(u.target,0)
+}
+{
+ const w=arena(),u=w.add(0,'rifle',98.5,90.5),t=w.add(1,'worker',111.5,90.5)
+ const rival=w.add(1,'rifle',96,90)
+ rival.stance='passive'
+ const wall=Array.from({length:N},(_,y)=>w.add(1,'wall',100.5,y+.5))
+ focus(w,u,t);w.fire(rival,u);run(w,60)
+ assert.equal(u.job,'attack');assert.equal(u.target,t.id)
+ assert.equal(rival.hp,rival.max)
+ wall[90].hp=0;run(w,55)
+ assert(u.x>101&&t.hp<t.max)
+}
+console.log('Pass: retaliation, pursuit, passive and stand ground, focus through lost access, breach, death, stop and retarget')

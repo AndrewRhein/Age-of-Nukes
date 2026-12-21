@@ -8,6 +8,7 @@ mkdir -p "$out/engine"
 npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
 node tools/bake.mjs
 node tools/mechanics.mjs
+node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/navigation_test.mjs
 node tools/oil_test.mjs
@@ -22,6 +23,8 @@ godot --headless --script tools/motion_test.gd
 godot --headless --script tools/kit_test.gd
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"
 if grep -q 'ERROR:' "$out/roster.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=orders 2>&1 | tee "$out/orders.log"
+if grep -q 'ERROR:' "$out/orders.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=branches 2>&1 | tee "$out/branches.log"
 if grep -q 'ERROR:' "$out/branches.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"

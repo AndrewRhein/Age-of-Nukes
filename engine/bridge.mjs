@@ -156,6 +156,7 @@ async function handle(m){
  }else if(w){
   if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(w,seat,m.start,cell(pt.x,pt.y)):{valid:w.site(m.k,pt)})});return}
   if(m.op==='command'){
+   if(m.mark)send({mark:m.mark,slots:w.markers(seat,m.data)})
    if(online){queue.push(m.data);return}
    w.command(seat,m.data);w.recount()
   }

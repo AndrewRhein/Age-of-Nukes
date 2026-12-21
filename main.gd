@@ -39,7 +39,8 @@ var origin
 var pipe_start=0
 var place=""
 var attack=false
-var destination=[]
+var order_marks=[]
+var order_serial=0
 var check={}
 var checked=Vector2(-1,-1)
 var effects=[]
@@ -162,9 +163,9 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders"]:
      if test=="foreign":profile.civ=2
-     play(test in ["city","panel","wide","runway","dive"],test=="stress",test in ["conquest","tree"],test=="front")
+     play(test in ["city","panel","wide","runway","dive"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -181,6 +182,11 @@ func receive(p):
   var old=JSON.stringify(lobby)
   lobby=p.lobby
   if old!=JSON.stringify(lobby) or not status.is_empty():status="";lobby_ui()
+ elif p.has("mark"):
+  for mark in order_marks:
+   if mark.serial==int(p.mark):
+    for slot in p.slots:mark.points.append(Vector2(slot[0],slot[1]))
+    break
  elif p.has("check"):
   if p.check==place:check=p
  elif p.has("init"):
@@ -190,6 +196,7 @@ func receive(p):
   intent=""
   motion.reset(p.online)
   waiting_fx.clear()
+  order_marks.clear()
   choosing_rally=false
   page="game"
   clear()
@@ -299,6 +306,9 @@ func resize():
  elif page=="inspect":inspect()
 
 func _process(dt):
+ for i in range(order_marks.size()-1,-1,-1):
+  order_marks[i].age+=dt
+  if order_marks[i].age>=.66:order_marks.remove_at(i)
  network()
  timer+=dt
  elapsed+=dt
@@ -597,8 +607,8 @@ func unit_name(u):
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
  return units.get(selected[0]) if selected else null
-func give(kind,what="",point=Vector2.ZERO,target=0):
- send({"op":"command","data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
+func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
+ send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
  tone(460,.08)
 func speed(s,paused):
  if not session.online:send({"op":"speed","speed":s,"pause":paused})
@@ -731,9 +741,16 @@ func order(pt,id):
  if intent in ["follow","guard"] and (not units.has(id) or not own(units[id])):
   deck.flash("Select a friendly unit to "+intent+".")
   return
- give("go",formation+" "+intent,pt,id)
+ if not one() or not own(one()):return
+ var target=units.get(id)
+ var hostile=target!=null and not own(target) and intent!="bombard"
+ order_serial+=1
+ if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
+ if order_marks.size()>=4:order_marks.pop_front()
+ order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
+  "target":id if hostile else 0,"red":hostile or attack or intent=="bombard"})
+ give("go",formation+" "+intent,pt,id,order_serial if id<=0 else 0)
  intent=""
- destination=[pt,.58,attack]
  attack=false
 func _unhandled_input(e):
  if e is InputEventKey and e.pressed and not e.echo:
@@ -847,6 +864,51 @@ func diamond(a,dim,color):
  hud.draw_colored_polygon(corners,Color(color,.18))
  corners.append(corners[0])
  hud.draw_polyline(corners,color,1.25,true)
+# World anchors survive camera pans. Use the rendered pose for a moving
+# target. Drop the tracking flash immediately if it leaves visibility.
+func draw_order_mark(mark):
+ var t=mark.age/.66
+ var alpha=smoothstep(0.,.07,t)*(1.-smoothstep(.33,1.,t))
+ var light=Color("ff6751") if mark.red else Color("a4ffaf")
+ var tint=Color(light,alpha)
+ var rim=Color("15170f",alpha*.84)
+ var p=screen(mark.point)
+ var radius=8.
+ if mark.target:
+  var target=units.get(mark.target)
+  if target==null:return
+  var d=db.types[target[1]]
+  p=band(target)[0]
+  if d.get("b",false):
+   var dim=Vector2(d.get("span",d.size),d.size)
+   var corners=PackedVector2Array()
+   for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]:
+    corners.append(screen(Vector2(target[3],target[4])+v*(dim*.5+Vector2.ONE*(.05+.25*t))))
+   hud.draw_polyline(corners,rim,4.,true)
+   hud.draw_polyline(corners,tint,2.,true)
+   return
+  radius=23. if d.get("armor",false) or d.get("sea",false) or d.get("air",false) else 11.
+ # Apply the 2:1 ground projection once for the whole group.
+ hud.draw_set_transform(Vector2.ZERO,0,Vector2(1.,.5))
+ var center=p*Vector2(1.,2.)
+ var wave=(radius+(11. if mark.target else 20.)*(1.-pow(1.-t,3.)))*zoom
+ hud.draw_arc(center,wave,0,TAU,44,rim,4.,true)
+ hud.draw_arc(center,wave,0,TAU,44,tint,2.,true)
+ if mark.target:
+  for j in 4:
+   var start=j*PI*.5-.41
+   hud.draw_arc(center,radius*zoom,start,start+.82,10,Color("ffe6c4",alpha),2.6,true)
+ else:
+  var dot=(3.4+1.3*(1.-t))*zoom
+  for point in mark.points:
+   var q=screen(point)
+   if q.x< -10 or q.x>size.x+10 or q.y< -10 or q.y>size.y+10:continue
+   q.y*=2.
+   hud.draw_circle(q,dot+1.6,rim,true,-1.,true)
+   hud.draw_circle(q,dot,tint,true,-1.,true)
+  hud.draw_circle(center,3.4*zoom,Color("ffffdf",alpha),true,-1.,true)
+ hud.draw_set_transform(Vector2.ZERO)
+
 func paint():
  if not db:return
  if page in ["home","lobby","loading"]:
@@ -926,11 +988,7 @@ func paint():
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
    hud.draw_circle(end,5,GOLD)
  show_fx()
- if destination:
-  var atp=screen(destination[0])
-  hud.draw_arc(atp,5.+destination[1]*23.,0,TAU,32,Color(Color.ORANGE_RED if destination[2] else GOLD,destination[1]*1.65),2.,true)
-  destination[1]-=get_process_delta_time()
-  if destination[1]<=0:destination=[]
+ for mark in order_marks:draw_order_mark(mark)
  if dragging:hud.draw_rect(Rect2(origin,mouse-origin).abs(),LIGHT,false,1.)
  if place and mouse.y>=32 and mouse.y<size.y-panel_y:
   var d=db.types[place]
@@ -1028,6 +1086,41 @@ func qa():
   if busy:return
   print("Lobby read: ",lobby.has("rooms")," ",status)
   get_tree().quit(0 if lobby.has("rooms") else 1)
+  return
+ if test=="orders":
+  if not state:return
+  if test_stage==0:
+   selected=units.values().filter(func(a):return own(a) and not db.types[a[1]].get("b",false)).map(func(a):return int(a[0]))
+   formation="staggered"
+   order(Vector2(104,76),0)
+   test_stage=1
+   elapsed=0.
+  elif test_stage==1:
+   if not order_marks:
+    printerr("No formation preview")
+    get_tree().quit(24)
+    return
+   if not order_marks[0].points or elapsed<.15:return
+   if order_marks[0].points.size()!=500 or order_marks[0].red:
+    printerr("Incorrect formation markers")
+    get_tree().quit(25)
+    return
+   var enemy=units.values().filter(func(a):return not own(a) and a[1]=="tank")[0]
+   selected=[selected[0]]
+   order(Vector2(enemy[3],enemy[4]),int(enemy[0]))
+   if order_marks.size()!=1 or not order_marks[0].red or order_marks[0].target!=enemy[0]:
+    printerr("No target flash")
+    get_tree().quit(26)
+    return
+   test_stage=2
+   elapsed=0.
+  elif elapsed>.85:
+   if order_marks:
+    printerr("Feedback remained after fade")
+    get_tree().quit(27)
+    return
+   print("Verified 500 formation markers, enemy focus flash and paused fade")
+   get_tree().quit()
   return
  if test=="dive":
   if not state:return
