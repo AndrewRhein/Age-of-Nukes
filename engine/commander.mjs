@@ -1,8 +1,9 @@
 // Solo computer player. All spending and combat orders use the normal
 // command path. A planning pass happens every two seconds of match time.
-import {types,price} from './roster.mjs'
+import {types,price,sight} from './roster.mjs'
 import {requirement,tier,tierKey} from './rules.mjs'
 import {maintain} from './oil.mjs'
+import {regions} from './regions.mjs'
 import {available} from './airfields.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -99,6 +100,9 @@ function develop(w,p,own,workers,sites,count){
  }
  if(!has('guard'))todo.push('guard')
  if(p.era){
+  // Public construction alerts give the defender time to prepare, even
+  // when the actual launch site is still hidden under fog.
+  if(p.era===2&&p.siloWarning&&sites.filter(a=>a.k==='samSite'&&sq(a,p.hq)<=144).length<2)todo.push('samSite')
   if(!has('office'))todo.push('office')
   if(!has('mill'))todo.push('mill')
   if(!has('armory'))todo.push('armory')
@@ -108,6 +112,10 @@ function develop(w,p,own,workers,sites,count){
   if(!has('airport')&&p.flow&&p.stock[3]>=types.airport.cost[3]+types.jet.cost[3])todo.push('airport')
   if(!has('power')&&p.stock[3]>220)todo.push('power')
   if(!has('port')&&w.tick%100===0)todo.push('port')
+  if(p.era===2&&p.stock[4]>350){
+   if(!has('research'))todo.push('research')
+   if(!has('academy'))todo.push('academy')
+  }
   if(has('office')<Math.min(5,has('flats'))&&p.stock[1]>300)todo.push('office')
   if(has('field')<Math.min(4,Math.floor(workers.length/6)))todo.push('field')
  }
@@ -115,10 +123,11 @@ function develop(w,p,own,workers,sites,count){
   if(!affordable(p,k)||requirement(p,types[k],types))continue
   if(k==='refinery'&&!has('oil'))continue
   const origin=sites.find(a=>a.k===({refinery:'oil',field:'farm',farm:'field'})[k])||p.hq
-  const radius=k==='port'?31:origin===p.hq?Math.min(30,15+Math.floor(p.used/26)):9
+  const radius=k==='samSite'?11:k==='port'?31:origin===p.hq?Math.min(30,15+Math.floor(p.used/26)):9
   for(let t=0;t<72;t++){
    const delta=()=>Math.floor(w.random()*(radius*2+1))-radius
    const s=w.snap(k,origin.x+delta(),origin.y+delta())
+   if(k==='samSite'&&sq(s,p.hq)>144)continue
    if(!w.site(k,s))continue
    // Keep an access lane between large facilities and avoid sealing exits.
    if(k!=='port'&&sites.some(a=>!types[a.k].surface&&Math.abs(a.x-s.x)<((a.span||a.size)+(s.span||s.size))*.5+1&&Math.abs(a.y-s.y)<(a.size+s.size)*.5+1))continue
@@ -173,6 +182,12 @@ function production(w,p,sites,count,workers){
     if(preferred&&train(a,k)||train(a,'rifle'))p.recruit++
     break
    }
+   case 'research':
+    if(gear&&p.stock[3]>oilReserve+100)train(a,'sensors')
+    break
+   case 'academy':
+    if(p.era===2&&p.tech.sensors&&n('operator')<3&&p.stock[0]>foodReserve+150&&p.stock[4]>200)train(a,'operator')
+    break
    case 'university':
     if(p.stock[0]>foodReserve+200&&gear&&p.stock[1]>300)train(a,'tools')
     break
@@ -206,9 +221,9 @@ function production(w,p,sites,count,workers){
 // our own idle troops to a local staging area, leaving defenders engaged
 // with enemies, work crews and already moving units alone.
 function relieve(w,p,own,troops){
- const jam=own.find(a=>a.b&&a.q[0]?.left===0&&['camp','mill','works','hq'].includes(a.k))
+ const jam=own.find(a=>a.b&&a.q[0]?.left===0&&['camp','academy','mill','works','hq'].includes(a.k))
  if(!jam)return
- const nearby=troops.filter(u=>!types[u.k].air&&!u.foe&&u.job==='idle'&&sq(u,jam)<100)
+ const nearby=troops.filter(u=>!types[u.k].air&&!u.foe&&!u.escort&&!u.braced&&u.stance==='aggressive'&&u.job==='idle'&&sq(u,jam)<100)
  nearby.sort((a,b)=>sq(a,jam)-sq(b,jam)||a.id-b.id)
  if(!nearby.length)return
  const center=Math.sqrt(w.land.length)/2
@@ -270,10 +285,95 @@ function operations(w,p,own){
  p.next=w.tick+(w.room.hard?310:510)
 }
 
+// Public warnings are available to every commander. Keep evacuees
+// out of the work and attack pools until the threat has passed.
+function disperse(w,p,own){
+ if(!w.strikes.length)return own
+ const width=Math.sqrt(w.land.length),reserved=new Set()
+ const cell=a=>Math.floor(a.x)+Math.floor(a.y)*width
+ const clear=a=>w.strikes.every(s=>sq(s,a)>110)
+ for(const u of own)if(u.evading&&u.job==='move'&&u.dest)reserved.add(cell(u.dest))
+ return own.filter(u=>{
+  const d=types[u.k]
+  if(u.b||d.air||u.depth==='submerged')return true
+  const danger=w.strikes.find(s=>sq(u,s)<100)
+  if(!danger)return !w.strikes.some(s=>u.evading===s.end)
+  const {labels}=regions(w,u,width,d.sea)
+  const region=labels[cell(u)]
+  if(u.job==='move'&&u.dest&&clear(u.dest)&&labels[cell(u.dest)]===region){
+   u.evading=danger.end
+   return false
+  }
+  const angle=sq(u,danger)<2?u.id*2.4:Math.atan2(u.y-danger.y,u.x-danger.x)
+  for(let j=0;j<120;j++){
+   const a=angle+((j%2?1:-1)*Math.ceil(j%24/2))*Math.PI/12
+   const r=12+Math.floor(j/24)*2
+   const x=Math.floor(danger.x+Math.cos(a)*r),y=Math.floor(danger.y+Math.sin(a)*r)
+   const cell=x+y*width
+   if(x<1||y<1||x>=width-1||y>=width-1||reserved.has(cell)||!labels[cell]||region&&labels[cell]!==region)continue
+   if(!clear({x:x+.5,y:y+.5}))continue
+   reserved.add(cell)
+   w.command(p.id,{kind:'go',ids:[u.id],what:'line',x:x*100+50,y:y*100+50})
+   u.evading=danger.end
+   break
+  }
+  return false
+ })
+}
+
+// Only commit the long reload to a contact actually spotted by our team.
+// Let the operator move with the wave again while reloading.
+function droneOrders(w,p,own){
+ const claimed=new Set(own.filter(u=>u.k==='fpv').map(u=>u.lock))
+ for(const u of own){
+  if(u.k!=='operator')continue
+  if(u.job==='attack'&&(u.drone||u.cd))w.idle(u)
+  if(u.drone||u.cd||w.room.peace)continue
+  let best=null,score=-Infinity
+  for(const v of w.active){
+   if(v.i===u.i||claimed.has(v.id)||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
+   const rank=(['mlrs','arty','tank','heavyTank','sam'].includes(v.k)?5:types[v.k].armor?4:v.b?2:1)-distance(u,v)*.025
+   if(rank<=score||!own.some(a=>sq(a,v)<=sight(a,p)**2))continue
+   best=v;score=rank
+  }
+  if(best){
+   claimed.add(best.id)
+   w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:best.id,x:best.x*100,y:best.y*100})
+  }
+ }
+}
+
+// Park trained reserves on open ground outside the production district.
+// Move only our idle recruits. Never push traffic blockers out of the way.
+function muster(w,p,own){
+ const width=Math.sqrt(w.land.length)
+ const front=Math.atan2(width/2-p.hq.y,width/2-p.hq.x)
+ const ids=[]
+ for(const u of own){
+  const d=types[u.k]
+  if(u.b||d.air||d.sea||!d.damage||u.job!=='idle'||u.foe||u.escort||u.braced||u.stance!=='aggressive'||u.nextMuster>w.tick||sq(u,p.hq)>17**2)continue
+  if(!u.home||!['camp','academy','mill','works'].includes(w.ids[u.home]?.k))continue
+  ids.push(u.id)
+  if(ids.length===10)break
+ }
+ if(!ids.length)return
+ for(let i=0;i<24;i++){
+  const a=front+((ids[0]+i*7)%19-9)*.13
+  const r=21+(ids[0]+i)%7
+  const x=Math.floor(p.hq.x+Math.cos(a)*r),y=Math.floor(p.hq.y+Math.sin(a)*r)
+  if(x<3||y<3||x>=width-3||y>=width-3||!w.free(x,y))continue
+  if(!own.every(u=>u.b||Math.abs(u.x-x)>1.6||Math.abs(u.y-y)>1.6))continue
+  for(const id of ids)w.ids[id].nextMuster=w.tick+160
+  w.command(p.id,{kind:'go',ids,what:'box',x:x*100+50,y:y*100+50})
+  return
+ }
+}
+
 export function commandBase(w,p){
  p.recruit??=0;p.respond??=0
  const own=w.active.filter(u=>u.i===p.id&&u.hp>0)
- const workers=own.filter(u=>u.k==='worker')
+ const ready=disperse(w,p,own)
+ const workers=ready.filter(u=>u.k==='worker')
  const sites=own.filter(u=>u.b),count={}
  for(const a of own){
   count[a.k]=(count[a.k]||0)+1
@@ -281,6 +381,8 @@ export function commandBase(w,p){
  }
  develop(w,p,own,workers,sites,count)
  balance(w,p,workers)
- production(w,p,sites,count,workers)
- operations(w,p,own)
+ production(w,p,sites,count,ready===own?workers:own.filter(u=>u.k==='worker'))
+ droneOrders(w,p,ready)
+ operations(w,p,ready)
+ if(p.era===2&&p.used>=65&&!w.strikes.length&&w.tick>=p.respond)muster(w,p,ready)
 }

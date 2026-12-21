@@ -194,3 +194,31 @@ export function gateStep(w,u,goal,n,speed){
  u.x=round(u.x+vx);u.y=round(u.y+vy)
  return true
 }
+
+// A stalled work crew can afford another route search. Penalize nearby
+// occupied centers and the corners between them. Keep topology unchanged
+// so a sealed passage stays sealed and a moving queue can clear naturally.
+export function crewTraffic(w,u,n){
+ const busy=new Set(),key=Math.floor(u.x/2.5)+128*Math.floor(u.y/2.5)
+ for(let row=-5;row<=5;row++)for(let col=-5;col<=5;col++){
+  const group=w.traffic.get(key+row*128+col)
+  if(!group)continue
+  for(const a of group){
+   if(a===u||a.move||a.hp<=0||a.inside)continue
+   const r=Math.max(.74,u.radius+a.radius+.15)
+   // If a large hull shares our grid square, first back out on the
+   // near side. The opposite neighbor would require crossing its center.
+   const dx=a.x-u.x,dy=a.y-u.y
+   if(dx*dx+dy*dy<r*r){
+    const cx=Math.floor(u.x),cy=Math.floor(u.y)
+    for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++){
+     if((x+.5-u.x)*dx+(y+.5-u.y)*dy>0)busy.add(x+y*n)
+    }
+   }
+   for(let y=Math.ceil(a.y-r-.5);y<=a.y+r-.5;y++)
+    for(let x=Math.ceil(a.x-r-.5);x<=a.x+r-.5;x++)
+     if((x+.5-a.x)**2+(y+.5-a.y)**2<=r*r)busy.add(x+y*n)
+  }
+ }
+ return busy
+}

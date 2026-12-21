@@ -256,10 +256,10 @@ func dispatch_effects():
   elif f.get("boom",false):
    kind="wreck" if f.k in vis.ARMOR else "blast"
    ttl=2.6 if kind=="wreck" else .58
-   if f.get("sky",false):end.y=2.5
+   if f.get("sky",false):end.y=f.get("height",2.5)
   else:
    pt=vis.muzzle(f)
-   end=Vector3(f.tx,2.8 if f.get("toAir",false) else .52,f.ty)
+   end=Vector3(f.tx,f.get("height",2.8) if f.get("toAir",false) else .52,f.ty)
    if f.has("flight"):
     kind="arc"
     flight=.1*f.flight
@@ -1080,7 +1080,7 @@ func show_fx():
   else:
    var blast=fx[3]=="blast"
    var t=age if blast else age-.17
-   burst(b,clampf(zoom*(59 if blast else 12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
+   burst(b,clampf(zoom*(28 if blast and fx[4]=="fpv" else 59 if blast else 12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
 func burst(pt,s,i,opacity=1.):
  hud.draw_texture_rect_region(vis.textures.effects,Rect2(pt-Vector2.ONE*s/2,Vector2.ONE*s),Rect2(192*(i%4),192*int(i/4),192,192),Color(1,1,1,opacity))
 

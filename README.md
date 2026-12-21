@@ -6,7 +6,7 @@ PC real-time strategy game. This repository is the editable source for the deskt
 
 ## Shared rules and art handoff
 
-[ROSTER.md](ROSTER.md) lists all 50 units and 47 buildings with stable IDs, production sources and current visuals. France, the United States, Germany and the United Kingdom share one baseline. New nations inherit it via the nations array in [engine/roster.mjs](engine/roster.mjs). No nation-specific bonuses or unit restrictions are active. Current numbers are provisional.
+[ROSTER.md](ROSTER.md) lists all 51 trainable units, one operator-launched drone and 48 buildings with stable IDs, production sources and current visuals. France, the United States, Germany and the United Kingdom share one baseline. New nations inherit it via the nations array in [engine/roster.mjs](engine/roster.mjs). No nation-specific bonuses or unit restrictions are active. Current numbers are provisional.
 
 - Edit class data, costs, vision and production in `engine/roster.mjs`. Preserve IDs even if the art or display name changes. Several classes deliberately share a temporary visual family.
 - [tools/kit.mjs](tools/kit.mjs) selects shared assets by gameplay ID from the three model folders under `vehicle-models`. It bakes mobile meshes, turning weapons, muzzle offsets, fixed building sprites, infantry animation sheets and HUD portraits. Source files stay independent of gameplay. Keep the named pivots and sockets in sync when changing a model. Commit generated `engine/mounts.mjs` with the catalog.
@@ -58,11 +58,11 @@ The four countries share the same baseline. A Conquest start gives every player 
 
 ## Building visuals and defenses
 
-The PC baker maps the standalone models (56–62) to the shared headquarters, housing, barn, field, lumberyard and mine. Keep the original viewer sources intact. All 47 building types have catalog entries. The airfield reserves its longer footprint for the runway.
+The PC baker maps the standalone models (56–62) to the shared headquarters, housing, barn, field, lumberyard and mine. Keep the original viewer sources intact. All 48 building types have catalog entries. The airfield reserves its longer footprint for the runway.
 
 Place concrete or reinforced wall segments on neighboring squares and use a one-square gate in the line. Turns select a corner automatically. A gate beside reinforced wall uses the heavier frame. Friendly ground units open it on approach. Hostile units remain blocked even during friendly passage. City start includes a sample perimeter.
 
-To block traffic, park a ground unit on a gate or bridge. Use **Stop** and **Stand ground** to keep defenders in place, including in one-tile gaps between structures. Other troops must use an open route or stop short. Move or destroy the blocker to reopen passage. Give a fresh order to groups that have already stopped. At a clear gate opposing friendly columns take turns.
+To block traffic, park a ground unit on a gate or bridge. Use **Stop** and **Stand ground** to keep defenders in place, including in one-tile gaps between structures. Other troops must use an open route or stop short. Move or destroy the blocker to reopen passage. Give a fresh order to groups that have already stopped. At a clear gate opposing friendly columns take turns. Stalled builders and gatherers check nearby traffic for a detour around a parked line. The units holding it stay in place.
 
 Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the effect. Destroyed buildings with a rubble frame leave cosmetic debris for 22 game seconds. The site can be rebuilt immediately.
 
@@ -71,6 +71,10 @@ Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the
 In Conquest and Skirmish, the computer reallocates workers as supplies change, expands housing, resumes abandoned construction and repairs damaged structures. Its barracks keep training infantry when oil runs short. With enough resources it adds armor, artillery, air defense and aircraft, and researches shared upgrades through the same queues you use.
 
 Watch for staggered attack waves. Larger waves can split off a flanking group. If a factory exit fills up, the computer moves nearby idle troops aside. A few troops stay near headquarters and nearby idle units respond when workers or buildings take damage. Try cutting a pipeline and intercepting the repair crew. Veteran sends its first wave earlier and regroups faster.
+
+In the Current day, the computer can move reserves out of the production district to clear paths for civilian crews. It can build a research center, research Optics and train FPV operators. Its operators require a friendly spotter or their own sight and favor armor and artillery. Peaceful opponents do not dispatch FPV attacks.
+
+Starting a nuclear silo gives computer opponents a public warning. With enough resources they try to build two SAM batteries near HQ. A strike warning prompts ground and surface units to look for separate escape positions on reachable terrain, including when blast zones overlap. Dense crowds, a blocked route or a late warning can still cost them units.
 
 ## Checks
 
@@ -84,10 +88,13 @@ node tools/tree_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
+node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
+godot --headless --script tools/kit_test.gd
+godot --headless -- --test=strategy
 godot --headless -- --test=orders
 godot --headless -- --test=controls
 godot --headless -- --test=stress
@@ -105,6 +112,6 @@ Install Godot's matching 4.8 export templates. After baking and importing, creat
 
 Try **City start** as the United States, United Kingdom or France. A drone operator starts near HQ and a loaded silo stands beyond the housing and farms on the positive X/Y side of the base. Germany has the operator but no nuclear access under the current trial rules. In regular matches reach Current day and research Optics. Train the operator at a Military academy and place the silo through a worker’s Defense tab with a Military research center standing.
 
-- Right-click a surface target with the operator. One small drone pursues it up to six seconds. Rifle or AA fire can shoot it down. Enemy minimaps omit it, but it is visible in normal sight. The operator reloads for 30 seconds once the flight ends. A persistent attack order repeats until the target dies or you change orders. Use scouts to spot targets beyond the operator's own sight.
+- Right-click a surface target with the operator. One small drone pursues it up to six seconds. Rifle or AA fire can shoot it down. Dedicated anti-air units and mobile AA guns can interrupt an automatic engagement for an in-range drone. A specific attack order still takes priority. Enemy minimaps omit it, but it is visible in normal sight. The operator reloads for 30 seconds once the flight ends. A persistent attack order repeats until the target dies or you change orders. Use scouts to spot targets beyond the operator's own sight.
 - A silo occupies 7×7 tiles. Its foundation announces construction to everyone. Select the finished silo, designate a point and click FIRE to confirm or OFF to cancel. The first user must win within eight game minutes even if stopped. Further launches do not restart the clock.
 - Destroy the silo within five seconds to interrupt launch. The missile hits at 15 seconds. Move clear of the marked nine-tile radius or protect the target with two completed SAM batteries belonging to the same defender within 12 tiles of the center. Both sides take damage. Rearm costs 900 steel, 650 oil and 2,000 Money and takes one minute.

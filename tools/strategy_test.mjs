@@ -101,3 +101,96 @@ for(const outcome of ['hit','intercept','destroy']){
  assert(w.players[0].dead&&!w.players[1].dead)
 }
 console.log('Pass: FPV sortie, interception, reload, strategic locks, warnings, confirmation, silo destruction, retaliation and first use')
+
+// An operator cannot exploit the simulation's omniscient target list.
+{
+ const w=field(),p=w.players[1],op=w.add(1,'operator',88,100),tank=w.add(0,'tank',108,100)
+ w.room.peace=false
+ w.recount()
+ w.ai(p)
+ assert.notEqual(op.job,'attack')
+ const spot=w.add(1,'rifle',101,100)
+ w.recount()
+ w.ai(p)
+ assert.equal(op.target,tank.id)
+ run(w,1)
+ assert(op.drone)
+ w.ai(p)
+ assert(!op.target&&op.drone)
+ assert(spot.hp>0)
+}
+{
+ const w=field(),p=w.players[1],s=w.add(0,'silo',70.5,71.5)
+ const convoy=['worker','rifle','rocket','operator','heavyTank','tank','arty'].map((k,i)=>w.add(1,k,98.5+i,100.5))
+ const outsider=w.add(1,'rifle',135,120)
+ p.bot=true
+ fire(w,s)
+ run(w,20)
+ assert(convoy.every(u=>u.job==='move'&&u.evading===150))
+ assert(!outsider.evading)
+ run(w,130)
+ for(const u of convoy)assert.equal(u.hp,u.max,u.k+' did not evacuate')
+ assert(!w.strikes.length)
+}
+console.log('Pass: AI spotting limits, operator launch and public warning evacuation')
+
+// The existing lock on a helicopter may be interrupted automatically,
+// but not when the player explicitly ordered that helicopter destroyed.
+for(const direct of [false,true]){
+ const w=field(),op=w.add(0,'operator',82,100),victim=w.add(1,'tank',101,100)
+ const aa=w.add(1,'manpad',100,101),decoy=w.add(0,'apache',98,101)
+ victim.stance=decoy.stance='passive'
+ aa.cd=20
+ w.recount()
+ if(direct)send(w,aa,'go','line',decoy.x,decoy.y,decoy.id)
+ send(w,op,'go','line',victim.x,victim.y,victim.id)
+ run(w,19)
+ assert(op.drone)
+ assert.equal(direct?aa.target:aa.foe,decoy.id)
+ run(w,10)
+ assert.equal(victim.hp<victim.max,direct)
+ assert.equal(decoy.hp<decoy.max,direct)
+ assert(op.cd>0)
+}
+{
+ const w=field(),p=w.players[1],builder=w.add(0,'worker',92,100)
+ w.add(0,'research',70,70)
+ p.bot=true
+ const h=p.hq
+ // Give this isolated base its standard prerequisites and construction crew.
+ for(const [k,dx,dy] of [['camp',-7,0],['home',7,0],['farm',0,7],['field',0,-7],['guard',5,6]])
+  w.add(1,k,h.x+dx,h.y+dy)
+ for(let j=0;j<8;j++)w.add(1,'worker',h.x-4+j,h.y+4)
+ w.recount()
+ assert(!p.siloWarning)
+ send(w,builder,'build','silo')
+ assert(p.siloWarning)
+ run(w,800)
+ const defenses=w.active.filter(u=>u.k==='samSite'&&u.i===1&&!u.build&&Math.hypot(u.x-h.x,u.y-h.y)<=12)
+ assert.equal(defenses.length,2)
+}
+console.log('Pass: drone interception priority, manual focus, paired SAM construction after public silo announcement')
+
+// The geometrically nearest escape tile is behind an unbroken wall.
+// Pick the reachable side, even when a second strike overlaps the first.
+{
+ const w=field(),p=w.players[1]
+ for(let y=0;y<208;y++)w.add(1,'wall',105.5,y+.5)
+ const squad=Array.from({length:8},(_,j)=>w.add(1,'rifle',104.5,97+j))
+ const s=w.add(0,'silo',70.5,75.5),other=w.add(0,'silo',80.5,75.5)
+ fire(w,s)
+ send(w,other,'go','line designate',94,100)
+ send(w,other,'up','confirmStrike',94,100)
+ p.bot=true
+ run(w,20)
+ const slots=new Set()
+ for(const u of squad){
+  assert(u.dest.x<105)
+  assert(w.strikes.every(a=>Math.hypot(u.dest.x-a.x,u.dest.y-a.y)>10))
+  slots.add(u.dest.x+','+u.dest.y)
+ }
+ assert.equal(slots.size,squad.length)
+ run(w,130)
+ assert(squad.every(u=>u.hp===u.max&&u.x<105))
+}
+console.log('Pass: evacuation respects wall connectivity and overlapping warnings')

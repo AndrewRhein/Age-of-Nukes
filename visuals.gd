@@ -264,7 +264,12 @@ func update(u,dt,time,instant=false):
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
  var altitude=2.5+sin(time*2.+id)*.048 if air else 0.0
- if u[1]=="fpv":altitude=u[14]
+ if u[1]=="fpv":
+  altitude=u[14]
+  # Tilt into the turn, then pitch forward during the final descent.
+  b.rotation.x=lerpf(b.rotation.x,clampf(turn*1.8,-.42,.42),q)
+  var diving=1.-smoothstep(.45,1.65,altitude)
+  b.rotation.z=lerpf(b.rotation.z,-.08-.5*diving if u[11] else 0.,q)
  if d.get("facility","")=="airport" and d.get("air",false):
   # Nose points along +X. A turn toward +Z lowers the starboard wing.
   var approach=clampf(u[14],0.,1.) if air else 0.

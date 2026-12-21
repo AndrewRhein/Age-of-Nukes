@@ -43,6 +43,19 @@ func test():
      quit(14)
      return
     continue
+  if k=="fpv":
+   u[14]=1.65
+   vis.update(u,.1,.4,true)
+   var blade=rig.parts[1]
+   var hub=blade.position
+   var bearing=blade.rotation.y
+   u[14]=.55
+   u[5]=1.3
+   vis.update(u,.1,.5)
+   if rig.body.rotation.z>-.35 or rig.body.rotation.x<.1 or rig.body.position.y>1. or blade.position!=hub or blade.rotation.y==bearing:
+    printerr("Missing drone dive, bank or rotor motion")
+    quit(33)
+    return
   if k in ["fighter","jet"]:
    if rig.jets.size()!=(2 if k=="fighter" else 1):
     quit(15)

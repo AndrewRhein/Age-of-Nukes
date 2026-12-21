@@ -86,3 +86,15 @@ for(const map of [0,1,2]){
  assert.equal(p.next,0)
 }
 console.log('Pass: deterministic commanders, mixed forces, three Skirmish maps, local defense, oil loss, cargo and abandoned construction')
+
+// Late-game reserves used to seal paths between the factories and housing.
+// Give the bot enough time to fill a district without sending out its army.
+{
+ const w=start({peace:true}),p=w.players[1]
+ run(w,3200)
+ assert(p.used>215&&p.used<=p.cap,'Housing and production stalled')
+ assert(p.tech.sensors&&p.sites.research&&p.sites.academy)
+ assert(mine(w).some(a=>a.k==='operator'))
+ assert.equal(p.next,0)
+}
+console.log('Pass: late-game staging, expansion and specialist recruitment')

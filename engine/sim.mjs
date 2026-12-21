@@ -4,7 +4,7 @@ import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase} from './oil.mjs'
-import {clearStep,indexTraffic,steer,detour,gateStep} from './traffic.mjs'
+import {crewTraffic,clearStep,indexTraffic,steer,detour,gateStep} from './traffic.mjs'
 import {barrier} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -273,7 +273,10 @@ export class World{
  if(!this.site(k,spot))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
  if(!this.pay(p,k))return;
  let o=this.add(i,k,spot.x,spot.y,true);
- if(k==='silo')strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
+ if(k==='silo'){
+  strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
+  for(const defender of this.players)if(defender.bot&&defender!==p)defender.siloWarning=true
+ }
  for(let u of units)if(canBuild(u,d)){this.clearRoute(u);let prev=['return','gather'].includes(u.job)?u.source:u.resume;if(u.job==='build'&&(c.queue||barrier(k)&&barrier(this.ids[u.target]?.k))){(u.follow??=[]).push(o.id);continue}this.order(u,o.x,o.y,o);u.resume=prev}
  }else if(kind==='up'){
    if(['aggressive','defensive','stand','passive'].includes(k)){
@@ -372,9 +375,11 @@ export class World{
  // Build a broad phase before movement. A unit advances less than one tile per
  // tick. Include this margin, then test exact positions and rectangular footprints.
  indexTargets(){
+   this.hasFPV=false
    const bins=this.bins??=new Map()
    for(const a of bins.values()){a.length=0;a.team=-1}
    for(const o of this.active){
+     if(o.k==='fpv')this.hasFPV=true
      const dx=o.b?(o.span||o.size)/2:0,dy=o.b?o.size/2:0
      for(let y=Math.floor((o.y-dy)/5);y<=Math.floor((o.y+dy)/5);y++)
        for(let x=Math.floor((o.x-dx)/5);x<=Math.floor((o.x+dx)/5);x++){
@@ -434,7 +439,7 @@ export class World{
  gap(u,o){return o.b||o.i<0?Math.hypot(Math.max(0,Math.abs(o.x-u.x)-(o.span||o.size)/2),Math.max(0,Math.abs(o.y-u.y)-o.size/2)):dist(u,o)}
  // Deterministic A* with reusable arrays. Keep the closest fallback for coasts
  // and occupied sites, and forbid moving diagonally between blocked corners.
- route(u,o,range,projected=false){
+ route(u,o,range,projected=false,busy=null){
  const start=cell(u.x,u.y);
  const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
  const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
@@ -483,7 +488,7 @@ export class World{
     const j=nearest(map,id,N,o,wide,half),x=j%N+.5,y=(j/N|0)+.5
     if(this.gap({x,y},o)>range){
      u.fallback=this.layout
-     return this.route(u,{x,y},.01,true)
+     return this.route(u,{x,y},.01,true,busy)
     }
    }
   }
@@ -494,7 +499,8 @@ export class World{
    const ax=dirs[l][0],ay=dirs[l][1],X=x+ax,Y=y+ay,n=X+Y*N;
    if(X<0||X>=N||Y<0||Y>=N||seen[n]===serial+0x80000000||!valid(n))continue;
    if(ax&&ay&&(!valid(j+ax)||!valid(j+ay*N)))continue;
-   const g=cost[j]+(l>=4?1.4142:1);
+   const occupied=busy&&(busy.has(n)||ax&&ay&&(busy.has(j+ax)||busy.has(j+ay*N)))
+   const g=cost[j]+(l>=4?1.4142:1)+(occupied?24:0);
    if(seen[n]===serial&&cost[n]<=g)continue;
    seen[n]=serial;cost[n]=g;from[n]=j;
    const a=Math.max(0,Math.abs(X+.5-o.x)-wide),b=Math.max(0,Math.abs(Y+.5-o.y)-half)
@@ -517,6 +523,18 @@ export class World{
   }
  }
  if(u.fallback!==undefined&&u.fallback!==this.layout)u.path=null
+ if(this.traffic&&u.path?.length&&u.routeId===o.id&&['build','return','gather'].includes(u.job)){
+  if(!u.checkAt||this.tick>=u.checkAt){
+   if(u.checkAt&&Math.hypot(u.x-u.checkX,u.y-u.checkY)<1.25){
+    const busy=crewTraffic(this,u,N)
+    if(busy.size){
+     const path=this.route(u,o,Math.max(range,.72),false,busy)
+     if(path.length){u.path=path;u.segment=false}
+    }
+   }
+   u.checkAt=this.tick+18+u.id%9;u.checkX=u.x;u.checkY=u.y
+  }
+ }
  const blocked=u.path?.length&&(!this.walkable(u,u.path.at(-1))||!this.walkable(u,u.path[0]))
  if(blocked&&u.segment&&u.march)u.march[d.sea?'sea':'land']=null
  if(!u.path||!u.path.length&&u.segment||blocked||u.routeId!==o.id||this.tick>u.repath){
@@ -649,7 +667,7 @@ export class World{
  }
  t.hp-=dmg;t.hit=this.tick;t.attacker=u.id;
  if(t.b&&(!p.lastNote||this.tick-p.lastNote>100)){this.note(t.i,types[t.k].name+' under attack!');p.lastNote=this.tick}
- u.fired=this.tick;this.fx.push({from:u.id,hull:u.launchAngle??u.angle,angle:u.turret??u.angle,seat:u.i,x:u.launchX??u.x,y:u.launchY??u.y,b:u.b,sky:!!d.air,toAir:!!types[t.k].air&&!t.landed,tx:t.x,ty:t.y,k:u.k,t:this.tick})
+ u.fired=this.tick;this.fx.push({from:u.id,hull:u.launchAngle??u.angle,angle:u.turret??u.angle,seat:u.i,x:u.launchX??u.x,y:u.launchY??u.y,b:u.b,sky:!!d.air,height:t.height,toAir:!!types[t.k].air&&!t.landed,tx:t.x,ty:t.y,k:u.k,t:this.tick})
  }
  stepUnit(u){
  let p=this.players[u.i],d=types[u.k];u.move=false;if(u.cd)u.cd--;
@@ -758,6 +776,17 @@ export class World{
   if(!target||!this.can(u,target)||this.gap(u,target)>scan){
    target=this.enemy(u,scan);u.foe=target?.id
   }
+  // Dedicated air defense covers a passing drone before resuming its
+  // previous auto-lock. Do not spend a cooling weapon chasing a drone.
+  if(this.hasFPV&&!u.cd&&(d.only==='air'||u.k==='aa')&&target?.k!=='fpv'&&
+     !(threat&&target===threat&&this.gap(u,target)<=range)){
+   let best=Infinity
+   for(const v of this.nearby(u,range+(u.size||1))){
+    if(v.k!=='fpv'||v.i===u.i||v.hp<=0)continue
+    const gap=this.gap(u,v)
+    if(gap<=range&&gap<best){target=v;best=gap}
+   }
+  }
   if(target&&u.stance==='defensive'&&!hold){
    u.anchor??={x:u.x,y:u.y}
    if(dist(u,u.anchor)>4.5||this.gap(u.anchor,target)>range+4.5)target=null
@@ -863,7 +892,7 @@ export class World{
  if(o.k==='pipe'){const p=this.players[o.i];if(!p.cuts.size)this.note(o.i,'Pipeline hit. Replace missing sections under Roads.');p.cuts.add(cell(o.x,o.y))}
  if(o.i<0||o.k==='bridge'||o.b&&!types[o.k].surface&&o.k!=='field')this.layoutChanged()
  if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});
- if(o.i>=0&&!o.inside)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});
+ if(o.i>=0&&!o.inside)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,height:o.height,b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});
  delete this.ids[o.id];return false
  });
  this.fx=this.fx.filter(f=>this.tick-f.t<10);this.recount();
