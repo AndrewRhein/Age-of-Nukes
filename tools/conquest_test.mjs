@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import {World,types,nations,POP,cell,price} from '../engine/sim.mjs'
+import {finances,requirement} from '../engine/rules.mjs'
+const players=nations.map(([name],civ)=>({name,civ}))
+const run=(w,n)=>{for(let i=0;i<n;i++)w.step()}
+const command=(w,u,what,kind='train',target=0)=>w.command(u.i,{ids:[u.id],kind,what,x:0,y:0,target})
+const options={players,conquest:true,seed:329,map:0}
+for(let map=0;map<3;map++)for(const seed of [1,329,752]){
+ const w=new World({...options,seed,map})
+ for(const p of w.players){
+  assert.equal(p.era,1)
+  assert.equal(p.used,30)
+  assert.equal(p.cap,102)
+  assert.equal(p.sites.camp,2)
+  assert.equal(p.sites.works,1)
+  assert.equal(p.sites.mill,1)
+  assert.equal(finances(p).rate,450)
+  assert.deepEqual(p.stock,[5500,3800,3800,2200,2600])
+  for(const u of w.army.filter(a=>a.i===p.id&&types[a.k].tiers)){
+   assert.equal(u.tier,1)
+   assert.equal(u.attack,types[u.k].tiers[1].damage)
+  }
+ }
+}
+{
+ const w=new World(options),p=w.players[0]
+ const s=p.stock[4]
+ run(w,600)
+ assert.equal(p.stock[4],s+450)
+ const office=w.owned.find(u=>u.i===0&&u.k==='office')
+ office.hp=0;w.recount()
+ assert.equal(finances(p).rate,330)
+ const site=w.add(0,'office',80.5,90.5,true)
+ w.recount()
+ assert.equal(finances(p).rate,330)
+ site.build=0;w.recount()
+ assert.equal(finances(p).rate,450)
+ for(let j=0;j<19;j++)w.add(0,'flats',50+j*5,90)
+ w.recount();assert.equal(p.cap,POP);assert.equal(POP,500)
+ const sample={sites:{home:1,office:1}}
+ assert.equal(finances(sample).rate,70)
+ assert.equal(finances(sample).gain.office,0)
+ assert.equal(finances(sample).gain.home,70)
+}
+{
+ const w=new World({...options,conquest:false}),p=w.players[0]
+ const mill=w.add(0,'mill',85,80),tank=w.army.find(a=>a.i===0&&a.k==='tank')
+ const camp=w.active.find(a=>a.i===0&&a.k==='camp')
+ assert.equal(p.era,0);assert.equal(tank.tier,0)
+ p.stock.fill(12000);p.stock[4]=0
+ command(w,camp,'rifle')
+ assert.equal(camp.q.length,0)
+ p.stock[4]=12000
+ const before=p.stock.slice()
+ command(w,camp,'rifle')
+ assert.equal(before[4]-p.stock[4],price(p,'rifle')[4])
+ command(w,camp,'','cancel')
+ assert.deepEqual(p.stock,before)
+ w.recount()
+ command(w,mill,'tankTier2')
+ assert.equal(mill.q.length,0)
+ command(w,p.hq,'ind')
+ run(w,170);assert.equal(p.era,1)
+ assert.equal(tank.tier,0)
+ tank.hp=tank.max*.5
+ const other=w.add(0,'mill',70,80)
+ command(w,mill,'tankTier2')
+ command(w,other,'tankTier2')
+ assert.equal(other.q.length,0)
+ run(w,140)
+ assert.equal(tank.tier,1)
+ assert.equal(tank.hp/tank.max,.5)
+ assert.equal(tank.attack,types.tank.tiers[1].damage)
+ assert.equal(w.spawn(mill,'tank').tier,1)
+ assert.equal(w.army.find(u=>u.i===1&&u.k==='tank').tier,0)
+ command(w,p.hq,'avi');run(w,170)
+ command(w,mill,'tankTier3');assert.equal(mill.q.length,0)
+ w.add(0,'armory',72,86);w.recount()
+ p.limits.tank=1
+ assert.match(requirement(p,types.tankTier3,types),/nation/)
+ command(w,mill,'tankTier3');assert.equal(mill.q.length,0)
+ delete p.limits.tank
+ command(w,mill,'tankTier3');run(w,180)
+ assert.equal(tank.tier,2)
+ assert.equal(w.spawn(mill,'tank').tier,2)
+ assert.equal(w.spawn(mill,'lightTank').tier,0)
+}
+{
+ const w=new World(options),camp=w.owned.find(o=>!o.i&&o.k==='camp')
+ command(w,camp,'rifle')
+ const land=w.land.slice()
+ w.land.fill(0)
+ camp.q[0].left=1
+ w.stepUnit(camp)
+ assert.equal(camp.q[0].left,0)
+ w.land.set(land);w.stepUnit(camp)
+ assert.equal(camp.q.length,0)
+}
+// A unit at a bin boundary and a multi-bin structure each take one splash hit.
+{
+ const w=new World(options),gun=w.add(0,'mlrs',95,99)
+ const aim=w.add(1,'tank',99.9,100),building=w.add(1,'mill',100,100)
+ const close=w.add(1,'rifle',100.5,101),far=w.add(1,'rifle',103,100)
+ const ally=w.add(0,'rifle',100.5,101)
+ w.recount();w.indexTargets();w.fire(gun,aim)
+ assert.equal(close.hp,close.max-38/100*types.mlrs.damage)
+ assert.equal(building.hp,building.max-38/100*types.mlrs.damage)
+ assert.equal(far.hp,far.max);assert.equal(ally.hp,ally.max)
+}
+// Orders to identical worlds must yield the same paths and targeting.
+function replay(){
+ const w=new World(options)
+ w.land.fill(1);w.block.fill(0);w.fields.fill(0)
+ for(let y=65;y<=115;y++)if(y<102||y>106)w.land[cell(104,y)]=0
+ const group=Array.from({length:24},(_,j)=>w.add(0,'rifle',84+j%6,88+Math.floor(j/6)))
+ w.recount()
+ w.command(0,{kind:'go',what:'box',ids:group.map(a=>a.id),x:12200,y:9000})
+ for(let i=0;i<340;i++){
+  w.step()
+  for(const u of group)assert.ok(w.land[cell(u.x,u.y)],'Formation crossed water')
+ }
+ assert.ok(group.every(u=>u.x>113&&u.job==='idle'))
+ return group.map(u=>[u.id,u.x,u.y,u.walk])
+}
+assert.deepEqual(replay(),replay())
+{
+ const w=new World({...options,players:players.map(a=>({...a,bot:true}))})
+ run(w,450)
+ assert(w.players.every(p=>p.used>30&&p.next>450))
+ assert(w.army.some(a=>a.job==='advance'))
+}
+console.log('Pass: equal Conquest starts, taxes, refunds, limits, existing and future upgrades, blocked exits and shared routes')

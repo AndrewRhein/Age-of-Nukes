@@ -1,7 +1,8 @@
+import {configureRoster,epochs,resources} from './rules.mjs'
 import {mounts} from './mounts.mjs'
 // Gameplay IDs are stable. "art" points at a replaceable visual family, never a nation.
 export const nations=['France','United States','Germany','United Kingdom'].map(name=>[name,'Standard forces','Shared technology tree','star'])
-export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin'],ages=['Settlement','Industry','Aviation'],res=['Food','Timber','Steel','Oil']
+export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin'],ages=epochs,res=resources
 export const types={}
 const categories=['Civil','Infantry','Vehicles','Air','Navy','Economy','Military','Defense','Infrastructure']
 let category
@@ -10,8 +11,9 @@ function site(k,name,img,size,hp,cost,time,desc,age=0,extra={}){
 }
 category=categories[5]
 site('hq','Headquarters',0,5,1900,[],0,'Train workers and advance eras. Protect this building to stay in the match.',0,{vision:17,damage:14,range:6.6,delay:10,anti:true})
-site('home','House',1,2,390,[0,55],6,'Adds 8 population slots.',0,{capacity:8})
-site('flats','Apartment complex',14,4,980,[0,132,52],15,'Adds 24 population slots.',1,{capacity:24})
+site('home','House',1,2,390,[0,55],6,'Adds 8 population and 30 Money per minute.',0,{capacity:8})
+site('flats','Apartment complex',14,4,980,[0,132,52],15,'Adds 24 population and 90 Money per minute.',1,{capacity:24})
+site('office','Office tower',14,3,960,[0,165,85],14,'Earns up to 120 Money/min with 3 houses or 1 apartment.',1)
 site('farm','Barn',8,3,420,[0,55],6,'Food drop-off for field workers.',0,{drop:[0]})
 site('field','Agricultural field',12,3,200,[0,40],4,'Assign workers to sow and harvest. Replants automatically.')
 site('lumber','Lumberyard',2,2,420,[0,45],6,'Timber collection point.',0,{drop:[1]})
@@ -28,8 +30,8 @@ category=categories[6]
 site('camp','Barracks',3,3,820,[0,125,30],10,'Train standard infantry.')
 site('academy','Military academy',3,4,1030,[0,160,100],14,'Train specialist infantry.',1)
 site('garage','Vehicle factory',4,4,980,[0,135,80],13,'Build scouts, transports and support vehicles.',1)
-site('mill','Tank factory',4,4,1150,[0,155,115],14,'Build tanks, tank destroyers and infantry fighting vehicles.',1)
-site('works','Artillery factory',15,4,1150,[0,155,115],14,'Produce mobile artillery and air defense.',1)
+site('mill','Tank factory',4,4,1150,[0,155,115],14,'Build tanks, tank destroyers and infantry fighting vehicles.',0)
+site('works','Artillery factory',15,4,1150,[0,155,115],14,'Produce mobile artillery and air defense.',0)
 site('airport','Airfield',5,3,940,[0,195,180,65],16,'Launch and refuel fixed-wing aircraft.',2,{span:11})
 site('heliport','Helipad',14,3,780,[0,120,115,40],12,'Build and refuel helicopters.',2)
 site('droneBase','Drone facility',10,3,680,[0,110,90,35],12,'Launch reconnaissance and strike drones.',2)
@@ -59,7 +61,7 @@ site('outpost','Watch post',7,1,155,[0,22],3,'Inexpensive early warning post.',0
 site('fieldRepair','Field repair station',2,2,390,[0,55,45],7,'Restores 6 HP per second to nearby vehicles.',1,{repairs:6})
 
 function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,desc,extra={}){
- const age=types[facility].age
+ const age=['works','mill'].includes(facility)?1:types[facility].age
  types[k]={k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,desc,category,age,size:1,
  ...category==='Vehicles'?{armor:true,pop:2}:category==='Air'?{air:true,pop:3}:category==='Navy'?{sea:true,pop:2}:{},...extra}
  types[facility].train.push(k)
@@ -71,16 +73,16 @@ unit('fishing','Fishing boat','boat','dock',120,2.4,12,0,0,0,[0,70],8,'Harvests 
 unit('cargo','Cargo ship','ship','dock',325,2.5,14,0,0,0,[0,100,55],12,'Trades between two fishing docks for oil.',{sea:true})
 unit('truck','Transport truck','humvee','garage',145,4.1,10,0,0,0,[0,30,55,18],8,'Carries eight infantry or workers.',{carry:8})
 category=categories[1]
-unit('rifle','Rifleman','rifle','camp',86,2.2,10,4.3,10,8,[60,0,14],6,'General infantry. Can engage aircraft.',{anti:true})
-unit('mg','Machine gunner','rifle','camp',98,1.85,11,5.3,8,4,[70,0,29],8,'Rapid fire against groups of infantry.',{against:'foot'})
-unit('rocket','Anti-tank infantry','rocket','camp',73,1.85,11,6.3,38,22,[70,0,44],8,'Strong against armor and structures.',{age:1})
-unit('manpad','Anti-air infantry','rocket','camp',71,1.9,14,8,40,16,[70,0,55],9,'Shoulder-launched air defense.',{anti:true,only:'air',age:1})
-unit('sniper','Sniper','rifle','academy',62,2.15,16,10,53,34,[100,0,55],12,'Long-range anti-infantry specialist.',{against:'foot'})
-unit('mortar','Mortar team','rocket','camp',75,1.6,12,9,37,25,[75,0,50],11,'Indirect fire against infantry and structures.',{age:1,splash:1.4})
-unit('medic','Combat medic','medic','academy',100,2.35,10,0,0,0,[95,0,35],8,'Heals nearby soldiers and workers.')
-unit('engineer','Combat engineer','worker','academy',85,2.25,11,3,9,9,[85,0,35],9,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
-unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[48,0,8],5,'Fast reconnaissance infantry.')
-unit('special','Special forces','rifle','academy',145,2.7,15,5.5,19,8,[125,0,72,15],13,'Elite mobile infantry.',{age:2})
+unit('rifle','Rifleman','rifle','camp',86,2.2,10,4.3,10,8,[36,0,0,0,16],3,'General infantry. Can engage aircraft.',{anti:true})
+unit('mg','Machine gunner','rifle','camp',98,1.85,11,5.3,8,4,[54,0,0,0,25],5,'Rapid fire against groups of infantry.',{against:'foot'})
+unit('rocket','Anti-tank infantry','rocket','camp',73,1.85,11,6.3,38,22,[55,0,14,0,34],6,'Strong against armor and structures.',{age:1})
+unit('manpad','Anti-air infantry','rocket','camp',71,1.9,14,8,40,16,[55,0,18,0,40],7,'Shoulder-launched air defense.',{anti:true,only:'air',age:1})
+unit('sniper','Sniper','rifle','academy',62,2.15,16,10,53,34,[70,0,15,0,65],10,'Long-range anti-infantry specialist.',{against:'foot'})
+unit('mortar','Mortar team','rocket','camp',75,1.6,12,9,37,25,[60,0,18,0,40],8,'Indirect fire against infantry and structures.',{age:1,splash:1.4})
+unit('medic','Combat medic','medic','academy',100,2.35,10,0,0,0,[65,0,0,0,42],7,'Heals nearby soldiers and workers.')
+unit('engineer','Combat engineer','worker','academy',85,2.25,11,3,9,9,[65,0,12,0,35],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
+unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[32,0,0,0,12],4,'Fast reconnaissance infantry.')
+unit('special','Special forces','rifle','academy',145,2.7,15,5.5,19,8,[85,0,20,0,85],10,'Elite mobile infantry.',{age:2})
 category=categories[2]
 unit('humvee','Recon vehicle','humvee','garage',122,4.65,20,4.8,12,8,[0,0,53,22],7,'Fast scout. Fires on the move.',{pop:1})
 unit('lav','Light armored vehicle','bradley','garage',195,3.65,12,5.2,15,6,[0,0,77,34],9,'Mobile fire support.',{against:'foot'})
@@ -124,12 +126,13 @@ for(const [k,name,facility,cost,desc] of [
  ['armorTech','Composite armor','armory',[60,0,250,90],'Armored units take 20% less damage.'],
  ['tools','Logistics','university',[130,125,75],'Workers gather 40% more per trip.'],
  ['sensors','Optics','research',[0,0,205,85],'+2 sight for every unit and building.'],
- ['ind','Industrial era',null,[245,105,75],'Unlock armor, ships and industry.'],
- ['avi','Aviation era',null,[340,200,220,95],'Unlock advanced ships and air power.']
+ ['ind','Advance to 2000s',null,[245,105,75],'Unlock industry, specialists and second-tier research.'],
+ ['avi','Advance to current day',null,[340,200,220,95],'Unlock air power, advanced ships and final upgrades.']
 ]){
  types[k]={k,name,cost,time:17,tech:true,desc}
  if(facility)types[facility].train.push(k)
 }
+configureRoster(types)
 export const price=(_,k)=>types[k].cost.slice()
 export const sight=(o,p)=>o.build?3:types[o.k].vision+(p.tech.sensors?2:0)
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'

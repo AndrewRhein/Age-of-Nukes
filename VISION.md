@@ -2,6 +2,12 @@
 
 This is a living design proposal. All values, access rules, names and timings are open to balancing. This document describes the intended game. The [shared roster](ROSTER.md) describes the current build.
 
+## Playable milestones
+
+- **Conquest foundation** — Five resources, automatic housing and office taxes, a 500-population ceiling, faster infantry production, three epochs and shared upgrades for riflemen, light tanks, main battle tanks and artillery. Large groups share long-distance navigation. The [play guide](README.md) explains current rules.
+
+The following sections describe targets. Do not assume every proposed system is active in the game.
+
 ## The match we want
 
 A player can build a large city, raise an army in minutes, and win by breaking the opposing war economy or defeating its defenders. Aim for the pace of a deathmatch with a conquest objective. Start with generous stockpiles and allow several production buildings to work in parallel. Give players reasons to fight over territory early. Keep the research list short enough that commanding a battle is the main activity.

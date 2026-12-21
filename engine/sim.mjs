@@ -1,6 +1,9 @@
+import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from './rules.mjs'
+import {deploy,mobilize} from './conquest.mjs'
+import {marchPath} from './march.mjs'
 import {mounts} from './mounts.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
-export const N=208, POP=200, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
+export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b']
 import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT} from './roster.mjs'
 import {slots,formations} from './formations.mjs'
@@ -21,7 +24,7 @@ export class World{
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  room.players.forEach((m,i)=>{
- const [x,y]=basepoints[i],p={...m,id:i,stock:[435,555,360,205],era:0,dead:false,tech:{},next:0};this.players.push(p);
+ const [x,y]=basepoints[i],p={...m,id:i,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
  p.hq=this.add(i,'hq',x+.5,y+.5);
  this.add(i,'home',x-5,y+1);this.add(i,'camp',x+1.5,y-5.5);this.add(i,'farm',x+6.5,y-.5);this.add(i,'field',x+10.5,y-.5);
  let sources=[];
@@ -49,6 +52,11 @@ export class World{
  let boat=this.add(i,'boat',sx,sy);boat.angle=-.46;
  
  });
+ if(room.conquest&&!room.stress){
+  this.recount()
+  for(const p of this.players){deploy(this,p);this.recount()}
+  for(const u of this.army)applyTier(u,this.players[u.i],types[u.k])
+ }
  for(let i=0;i<520;i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
  let many=r===1?12+rand()*24:4;
@@ -57,7 +65,7 @@ export class World{
  if(this.free(X,Y)&&basepoints.every(([a,b])=>Math.hypot(X-a,Y-b)>20))this.node(X,Y,r)
  }}
  this.recount();
- if(room.city&&!room.code)this.city();
+ if(room.city&&!room.code&&!room.conquest)this.city();
  }
  // Optional solo scene, using the actual placement grid, economy and unit orders.
  city(){
@@ -115,9 +123,10 @@ export class World{
       if(water)this.add(0,'ship',water.x,water.y).angle=-.46
     }
   }
-  p.stock=[1900,2800,1600,800];
+  p.stock=[1900,2800,1600,800,1500];
   // The visual city study opens with the entire roster ready to inspect.
-  p.era=2;p.tech={ind:true,avi:true,guns:true,tools:true};
+  p.tech={guns:true,tools:true};setEpoch(p,2)
+  for(const u of this.owned)if(u.i===0)applyTier(u,p,types[u.k])
   this.recount()
  }
  free(x,y){let j=x+y*N;return this.land[j]&&!this.block[j]&&!this.fields[j]}
@@ -126,6 +135,7 @@ export class World{
  add(i,k,x,y,unfinished=false){
  let d=types[k]||{hp:1,size:1},p=this.players[i],max=d.hp;
  let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:d.armor||d.sea?.55:.25,build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
+ if(p)applyTier(o,p,d)
  this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
    this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0
  }else if(d.surface)this.footprint(o,j=>this.fields[j]=o.id)
@@ -141,17 +151,19 @@ export class World{
  }
  for(let l=0;l<8;l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
  let x=a.x+dx*(z+.5+l)+dy*off,y=a.y+dy*(z+.5+l)+dx*off,j=cell(x,y);
- if(!this.objs.some(o=>!o.b&&o.i>=0&&dist(o,{x,y})<.75)&&!this.block[j]&&this.land[j]===+!d.sea&&x>1&&y>1&&x<N-1&&y<N-1){
+ if(x>1&&y>1&&x<N-1&&y<N-1&&!this.block[j]&&this.land[j]===+!d.sea&&
+    !this.owned.some(o=>!o.b&&!o.inside&&o.hp>0&&!types[o.k].air&&Math.abs(o.x-x)<2.5&&Math.abs(o.y-y)<2.5&&
+      Math.hypot(o.x-x,o.y-y)<(d.armor||d.sea?2.1:types[o.k].armor?1.4:.85))){
  let u=this.add(a.i,k,x,y);u.home=a.id;if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true);return u
  }}
- return this.add(a.i,k,a.x,a.y)
+ return null // Keep a blocked producer at 100% until an exit opens.
  }
  recount(){
- for(let p of this.players){p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
+ for(let p of this.players){p.sites={};p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
  this.army=[];this.active=[];
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
  let p=this.players[o.i];if(o.inside){p.used+=types[o.k].pop||1;continue}this.active.push(o);
- if(o.b){if(!o.build){p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
+ if(o.b){if(!o.build){p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else{p.used+=types[o.k].pop||1;this.army.push(o)}
  }
  }
@@ -164,7 +176,7 @@ export class World{
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>p.stock[j]-=v);return true}
- orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=types[a.k].train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k])}
+ orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=types[a.k].train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k]&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  command(i,c){
  const p=this.players[i];if(!p||p.dead||this.win!==-1)return;
  const {kind,what:k}=c,d=Object.hasOwn(types,k)?types[k]:null,units=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.i===i&&a.hp>0),a=units[0],tar=this.ids[c.target],x=clamp(c.x/100,1,N-1),y=clamp(c.y/100,1,N-1);
@@ -173,7 +185,8 @@ export class World{
  if(!a)return;
  if(kind==='train'&&d&&this.orders(a).includes(k)){
  if(a.q.length>=QUEUE_LIMIT)return this.note(i,'Production queue full');
- if((d.age||0)>p.era)return this.note(i,'Advance at your headquarters first');
+ const lock=requirement(p,d,types)
+ if(lock)return this.note(i,lock)
  if(d.tech&&this.active.some(u=>u.i===i&&u.q.some(q=>q.k===k)))return;
  if(!d.tech&&p.used+p.pending+(d.pop||1)>p.cap)return this.note(i,'Population limit. Build a house.');
  if(this.pay(p,k)){a.q.push({k,left:d.time*T,serial:a.nextSlot=(a.nextSlot||0)+1});if(!d.tech)p.pending+=d.pop||1}
@@ -204,10 +217,11 @@ export class World{
    const group=units.filter(u=>!u.b)
    const [shape,mode]=String(k||'line').split(' ')
    const gap=group.some(u=>types[u.k].sea)?2.55:group.some(u=>types[u.k].armor)?1.7:1.04
+   const march=group.length>=12&&!tar?{x,y}:null
    for(const slot of slots(group,{x,y},formations.includes(shape)?shape:'line',gap,u=>c.queue&&u.route.at(-1)||u)){
     let u=slot.unit
     if(u.job==='fuel')continue
-    const order={x:clamp(slot.x,1,N-1),y:clamp(slot.y,1,N-1),id:tar?.id,attack:c.attack||mode==='patrol',mode}
+    const order={march,x:clamp(slot.x,1,N-1),y:clamp(slot.y,1,N-1),id:tar?.id,attack:c.attack||mode==='patrol',mode}
     if(c.queue&&['advance','move','attack','attackTo'].includes(u.job)){
      if(u.route.length<20)u.route.push(order)
     }else{
@@ -226,8 +240,8 @@ export class World{
    if(o&&o!==u&&o.i===u.i&&['guard','follow'].includes(v.mode)){
     u.escort={id:o.id,guard:v.mode==='guard'};this.idle(u);return
    }
-   if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);return}
-   this.order(u,v.x,v.y,o,v.attack)
+   if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
+   this.order(u,v.x,v.y,o,v.attack);u.march=v.march
  }
  unload(t){
    if(!t.passengers?.length)return
@@ -251,7 +265,7 @@ export class World{
    const bridge=tile?.k==='bridge'&&!tile.build
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  this.idle(u);u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
@@ -268,16 +282,39 @@ export class World{
  // tick. Include this margin, then test exact positions and rectangular footprints.
  indexTargets(){
    const bins=this.bins??=new Map()
-   for(const a of bins.values())a.length=0
+   for(const a of bins.values()){a.length=0;a.team=-1}
    for(const o of this.active){
      const dx=o.b?(o.span||o.size)/2:0,dy=o.b?o.size/2:0
      for(let y=Math.floor((o.y-dy)/5);y<=Math.floor((o.y+dy)/5);y++)
        for(let x=Math.floor((o.x-dx)/5);x<=Math.floor((o.x+dx)/5);x++){
          const key=y*64+x
          if(!bins.has(key))bins.set(key,[])
-         bins.get(key).push(o)
+         const group=bins.get(key)
+         group.team=!group.length||group.team===o.i?o.i:-1
+         group.push(o)
        }
    }
+ }
+ // Visit each target once, including structures spanning several bins.
+ // A one-tile margin accounts for movement since the tick began.
+ nearby(o,radius){
+  if(!this.bins)return this.active
+  const r=radius+1,found=this.neighbors??=[]
+  found.length=0
+  const mark=this.visit=(this.visit||0)+1
+  const bottom=Math.floor((o.y+r)/5),right=Math.floor((o.x+r)/5)
+  for(let y=Math.floor((o.y-r)/5);y<=bottom;y++)for(let x=Math.floor((o.x-r)/5);x<=right;x++){
+   const bin=this.bins.get(y*64+x)
+   if(!bin)continue
+   for(const v of bin){
+    if(v.b){
+     if(v.visited===mark)continue
+     v.visited=mark
+    }
+    found.push(v)
+   }
+  }
+  return found
  }
  enemy(u,range){
    if(!this.bins)return this.near(u,a=>a.i!==u.i&&this.can(u,a)&&this.gap(u,a)<=range)
@@ -285,7 +322,7 @@ export class World{
    let best=null,d=Infinity
    for(let y=Math.floor((u.y-r)/5);y<=end;y++)for(let x=l;x<=right;x++){
      const bin=this.bins.get(y*64+x)
-     if(!bin)continue
+     if(!bin||bin.team===u.i)continue
      for(const a of bin){
        if(a.i===u.i||a.hp<=0)continue
        const delta=(a.x-u.x)**2+(a.y-u.y)**2
@@ -348,8 +385,12 @@ export class World{
  moveTo(u,o,range=.47){
  const d=types[u.k];let target=o;
  if(!d.air){
- if(!u.path||u.path.length&&(!this.walkable(u,u.path.at(-1))||!this.walkable(u,u.path[0]))||u.routeId!==o.id||this.tick>u.repath){
- u.path=this.route(u,o,Math.max(range,.72));u.routeId=o.id;u.repath=this.tick+(o.k&&!o.b&&o.i>=0?8:1200)}
+ const blocked=u.path?.length&&(!this.walkable(u,u.path.at(-1))||!this.walkable(u,u.path[0]))
+ if(blocked&&u.segment&&u.march)u.march[d.sea?'sea':'land']=null
+ if(!u.path||!u.path.length&&u.segment||blocked||u.routeId!==o.id||this.tick>u.repath){
+ const leg=marchPath(this,u,o,N,d.sea)
+ u.segment=!!leg
+ u.path=leg||this.route(u,o,Math.max(range,.72));u.routeId=o.id;u.repath=this.tick+(o.k&&!o.b&&o.i>=0?8:1200)}
  if(!u.path.length){
  if(range<1&&this.gap({x:Math.floor(u.x)+.5,y:Math.floor(u.y)+.5},o)<.81&&this.gap(u,o)>1.09)u.path=[cell(u.x,u.y)];
  else return false
@@ -420,14 +461,16 @@ export class World{
  fire(u,t){
  const d=types[u.k],p=this.players[u.i];if(!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
  if(u.cd>0)return;u.cd=d.delay;
- let dmg=d.damage*(p.tech.guns?1.25:1);
+ let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1);
  if(u.k==='rocket')dmg*=t.b||types[t.k].armor?2:.6;
  if(t.b&&(u.k==='arty'||u.k==='bomber'))dmg*=1.45;
  if(u.k==='aa'&&types[t.k].air)dmg*=2.5;
  if(u.k==='rifle'&&(types[t.k].armor||t.b))dmg*=.55;
  if(d.against==='foot'&&foot(t)||d.against==='armor'&&types[t.k].armor)dmg*=1.8
  if(this.players[t.i].tech.armorTech&&types[t.k].armor)dmg*=.8
- if(d.splash)for(const v of this.active)if(v!==t&&this.can(u,v)&&dist(t,v)<d.splash)v.hp-=dmg*.38
+ if(d.splash)for(const v of this.nearby(t,d.splash)){
+  if(v!==t&&v.i!==u.i&&dist(t,v)<d.splash&&this.can(u,v))v.hp-=dmg*.38
+ }
  t.hp-=dmg;t.hit=this.tick;
  if(t.b&&(!p.lastNote||this.tick-p.lastNote>100)){this.note(t.i,types[t.k].name+' under attack!');p.lastNote=this.tick}
  u.fired=this.tick;this.fx.push({from:u.id,hull:u.launchAngle??u.angle,angle:u.turret??u.angle,seat:u.i,x:u.launchX??u.x,y:u.launchY??u.y,b:u.b,sky:!!d.air,toAir:!!types[t.k].air,tx:t.x,ty:t.y,k:u.k,t:this.tick})
@@ -435,26 +478,34 @@ export class World{
  stepUnit(u){
  let p=this.players[u.i],d=types[u.k];u.move=false;if(u.cd)u.cd--;
  if(u.inside)return
- if(d.repairs&&!u.build&&this.tick%10===0)for(const a of this.army){
-  if(a.i===u.i&&a!==u&&a.hp>0&&a.hp<a.max&&a.fixed!==this.tick&&(d.sea?types[a.k].sea:types[a.k].armor)&&this.gap(a,u)<=4){
+ if(d.repairs&&!u.build&&this.tick%10===0)for(const a of this.nearby(u,4+(u.size||1))){
+  if(!a.b&&!a.inside&&a.i===u.i&&a!==u&&a.hp>0&&a.hp<a.max&&a.fixed!==this.tick&&(d.sea?types[a.k].sea:types[a.k].armor)&&this.gap(a,u)<=4){
    a.hp=Math.min(a.max,a.hp+d.repairs);a.fixed=this.tick
   }
  }
  if(u.b){
  if(u.build)return;
  if(u.k==='hospital'&&this.tick%10===0){
-   for(const a of this.army)if(a.i===u.i&&a.hp>0&&a.hp<a.max&&foot(a)&&this.gap(a,u)<=5&&a.treated!==this.tick){a.hp=Math.min(a.max,a.hp+5);a.treated=this.tick}
+   for(const a of this.nearby(u,5+u.size))if(!a.inside&&a.i===u.i&&a.hp>0&&a.hp<a.max&&foot(a)&&this.gap(a,u)<=5&&a.treated!==this.tick){a.hp=Math.min(a.max,a.hp+5);a.treated=this.tick}
  }
  if(u.k==='oil'&&this.tick%10===0)p.stock[3]+=p.refinery?3:2;
  if(u.q.length&&(u.q[0].left-=p.power&&['mill','works','garage'].includes(u.k)?1.25:1)<=0){
- let k=u.q.shift().k;
- if(types[k].tech){p.tech[k]=true;if(k==='ind'||k==='avi')p.era++;this.note(u.i,types[k].name+' complete')}
- else{this.spawn(u,k);u.opened=this.tick}
+ const k=u.q[0].k
+ if(!types[k].tech&&!this.spawn(u,k)){u.q[0].left=0;return}
+ u.q.shift()
+ if(types[k].tech){
+  p.tech[k]=true
+  if(k==='ind'||k==='avi')p.era++
+  const line=types[k].line
+  if(line)for(const v of this.owned)if(v.i===u.i&&v.k===line&&v.hp>0)applyTier(v,p,types[line])
+  this.note(u.i,types[k].name+' complete')
+ }
+ else u.opened=this.tick
  }
  if(!d.damage)return;
  }
  if(u.k==='medic'&&this.tick%10===0){
- let friend=this.near(u,t=>t!==u&&t.i===u.i&&foot(t)&&t.hp<t.max&&dist(t,u)<5);
+ let friend=this.near(u,t=>!t.inside&&t!==u&&t.i===u.i&&foot(t)&&t.hp<t.max&&dist(t,u)<5,this.nearby(u,5));
  if(friend)friend.hp=Math.min(friend.max,friend.hp+14)
  }
  if(d.air){
@@ -550,17 +601,18 @@ export class World{
  let need=mine.find(a=>a.build>0);
  if(need&&!workers.some(u=>u.job==='build'&&u.target===need.id)&&builder)this.order(builder,need.x,need.y,need);
  if(!need&&builder){
- let k=p.cap-p.used-p.pending<5&&p.cap<POP?'home':!has('guard')?'guard':!has('camp')?'camp':p.era&&!has('mill')?'mill':p.era&&!has('oil')?'oil':p.era&&!has('port')?'port':p.era===2&&!has('airport')?'airport':null;
+ let k=p.cap-p.used-p.pending<(this.room.conquest?16:5)&&p.cap<POP?(p.era&&p.stock[2]>100?'flats':'home'):!has('home')&&!has('flats')?'home':p.era&&!has('office')&&p.stock[1]>200?'office':!has('guard')?'guard':!has('camp')?'camp':p.era&&!has('mill')?'mill':p.era&&!has('oil')?'oil':p.era&&!has('port')?'port':p.era===2&&!has('airport')?'airport':null;
  if(k)for(let t=0;t<120;t++){
  let x=hq.x+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14),y=hq.y+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14);
  if(this.site(k,this.snap(k,x,y))){this.command(id,{kind:'build',ids:[builder.id],what:k,x:x*100,y:y*100});break}
  }}
  for(let u of workers)if(u.job==='idle'){
- let ri=p.stock.indexOf(Math.min(...p.stock));
+ let ri=p.stock.indexOf(Math.min(...p.stock.slice(0,4)));
  let o=this.near(u,a=>a.r===ri&&(a.i===id||a.i<0)&&!a.build,this.objs);
  if(o)this.order(u,o.x,o.y,o)
  }
- if(!p.era&&this.tick>380)train(hq,'ind');else if(p.era===1&&this.tick>1480)train(hq,'avi');else if(workers.length<17)train(hq,'worker');
+ if(!p.era&&this.tick>380)train(hq,'ind');else if(p.era===1&&this.tick>(this.room.conquest?620:1480))train(hq,'avi');else if(workers.length<17)train(hq,'worker');
+ if(this.room.conquest){mobilize(this,p,mine,train);return}
  if(this.tick%160===0||this.room.hard)train(has('camp'),p.era&&this.random()<.35?'rocket':'rifle');
  if(this.tick%240===0||this.room.hard){train(has('airport'),this.tick%480===0?'bomber':'jet');train(has('mill'),this.random()<.7?'tank':'lightTank');train(has('port'),p.era?'ship':'boat')}
  if(!this.room.peace&&this.tick>p.next&&this.tick>(this.room.hard?700:1580)){
@@ -572,6 +624,13 @@ export class World{
  step(){
  if(this.win!==-1)return;
  this.tick++;
+ // Use completed buildings at the start of this tick. Carry fractions exactly.
+ for(const p of this.players)if(!p.dead){
+  p.taxCarry+=revenue(p.sites)
+  const earned=Math.floor(p.taxCarry/(60*T))
+  p.stock[MONEY]+=earned
+  p.taxCarry-=earned*60*T
+ }
  if(this.tick%20===0)for(let p of this.players)if(p.bot&&!p.dead)this.ai(p);
  this.indexTargets()
  for(let o of this.active)if(o.hp>0)this.stepUnit(o);

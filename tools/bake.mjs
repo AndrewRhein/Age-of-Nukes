@@ -1,7 +1,7 @@
 import {bakeKit} from "./kit.mjs"
 import fs from 'node:fs'
 import {models,pose} from './models.js'
-import {types,maps,nations,price,ages,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
+import {types,maps,nations,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
 fs.mkdirSync('data',{recursive:true})
 const blobs=[],seen=new Map(),catalog={}
 const encode=m=>{
@@ -39,7 +39,7 @@ for(const d of Object.values(types)){
  d.names=nations.map((n,i)=>d.name)
 }
 fs.writeFileSync('data/meshes.bin',Buffer.concat(blobs))
-fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,maps,colors,ages,queueLimit:QUEUE_LIMIT}))
+fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,maps,colors,ages,res,queueLimit:QUEUE_LIMIT}))
 console.log(Object.keys(catalog).length,seen.size)
 
 

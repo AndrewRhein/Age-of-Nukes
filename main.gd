@@ -19,6 +19,7 @@ var inbox=PackedByteArray()
 var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
+var host_mode=0
 var profile={"name":"Commander","civ":1,"map":0,"count":2,"level":1}
 var session={}
 var state={}
@@ -160,9 +161,9 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest"]:
      if test=="foreign":profile.civ=2
-     play(test in ["city","panel","wide"],test=="stress")
+     play(test in ["city","panel","wide"],test=="stress",test=="conquest")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -411,21 +412,23 @@ func home():
  choice(db.maps,profile.map,x,y+235,198,func(i):profile.map=i)
  choice(["2","3","4"],profile.count-2,x+208,y+235,84,func(i):profile.count=i+2)
  choice(["Peaceful","Standard","Veteran"],profile.level,x+302,y+235,110,func(i):profile.level=i)
- button("Start skirmish",x,y+307,412,50,play.bind(false,false),true)
- button("City start",x,y+367,201,47,play.bind(true,false)).tooltip_text="Explore a developed base and its military production."
- button("Multiplayer",x+211,y+367,201,47,open_lobby)
- button("Model viewer",x,y+424,201,47,inspect)
- button("2,000-unit test",x+211,y+424,201,47,play.bind(false,true)).tooltip_text="Start a paused four-army combat benchmark."
- button("Exit to desktop",x,y+500,412,43,func():get_tree().quit())
+ button("Conquest",x,y+299,412,49,play.bind(false,false,true),true).tooltip_text="Start in the 2000s with a city, troops and large stockpiles. Destroy enemy headquarters."
+ label("2000s    /    Established base    /    500 population",x+9,y+349,406,22,13,GOLD)
+ button("Skirmish",x,y+380,201,44,play.bind(false,false)).tooltip_text="Start in the 1970s with a small base."
+ button("City start",x+211,y+380,201,44,play.bind(true,false)).tooltip_text="Explore a developed base with current-day forces."
+ button("Multiplayer",x,y+434,201,44,open_lobby)
+ button("Model viewer",x+211,y+434,201,44,inspect)
+ button("2,000-unit test",x,y+488,201,44,play.bind(false,true)).tooltip_text="Start a paused four-army combat benchmark."
+ button("Exit to desktop",x+211,y+488,201,44,func():get_tree().quit())
  label("F11   Fullscreen     /     Solo modes run offline",x,y+573,440,24,14,FADE)
 
-func play(city,stress):
+func play(city,stress,conquest=false):
  clear()
  page="loading"
  started=Time.get_ticks_msec()
  status=""
  var options=profile.duplicate()
- options.merge({"op":"solo","city":city,"stress":stress})
+ options.merge({"op":"solo","conquest":conquest,"city":city,"stress":stress})
  send(options)
 
 func inspect():
@@ -520,20 +523,21 @@ func lobby_ui():
   for r in list.slice(0,7):
    var yy=y+90+line*44
    label(r.name,x,yy,310,36)
-   label(db.maps[int(r.map)],x+315,yy,223,36,15,FADE)
+   label(("Conquest" if r.conquest else "Skirmish")+"  /  "+db.maps[int(r.map)],x+290,yy,265,36,14,FADE)
    label(str(r.players.size())+" / "+str(int(r.cap)),x+560,yy,100,36)
    button("Join",x+682,yy,108,35,request.bind("join",{"code":r.code})).disabled=r.players.size()>=r.cap
    line+=1
   var code=edit("",x,y+419,139,6)
   code.placeholder_text="Room code"
   button("Join by code",x+149,y+419,134,38,func():request("join",{"code":code.text.strip_edges().to_upper()}))
-  label(db.maps[profile.map]+"   /   "+str(profile.count)+" players",x+335,y+419,275,38,15)
-  button("Host game",x+621,y+419,169,38,request.bind("create",{"map":profile.map,"cap":profile.count,"title":profile.name+"'s game"}),true)
+  choice(["Conquest","Skirmish"],host_mode,x+310,y+419,148,func(i):host_mode=i)
+  label(db.maps[profile.map]+"  /  "+str(profile.count),x+467,y+419,150,38,13)
+  button("Host game",x+621,y+419,169,38,func():request("create",{"conquest":host_mode==0,"map":profile.map,"cap":profile.count,"title":profile.name+"'s game"}),true)
  else:
   var r=lobby.room
   var id=int(lobby.seat)
   label(r.name,x,y,620,42,26,GOLD)
-  label(db.maps[int(r.map)]+"     /     Room "+r.code,x,y+50,650,28,17,FADE)
+  label(("Conquest" if r.conquest else "Skirmish")+"   /   "+db.maps[int(r.map)]+"     /     Room "+r.code,x,y+50,650,28,17,FADE)
   var i=0
   for member in r.players:
    var line=y+95+36*i
@@ -640,7 +644,11 @@ func band(u):
  var rig=vis.objs.get(int(u[0]))
  var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),2.5 if d.get("air",false) and not u[13] else 0.)
  var h=1.05 if d.get("armor",false) or d.get("sea",false) else .86
- if d.get("b",false):h=d.size*.88 if u[1]!="field" else .44
+ if d.get("b",false):
+  var model=db.catalog.get(u[1],{})
+  if model.get("flat",false):
+   h=model.span*(model.anchor-.03)*1.1547
+  else:h=d.size*.88
  return [p,h*24.49*zoom]
 func hit(p,u):
  var pos=Vector2(u[3],u[4])
@@ -648,6 +656,9 @@ func hit(p,u):
  if d.get("b",false):
   var rel=(at(p)-pos).abs()
   if rel.x<=d.get("span",d.size)/2. and rel.y<=d.size/2.:return 500.+pos.distance_to(at(p))
+  if u[1]=="office":
+   var from_base=p-screen(pos)
+   if absf(from_base.x)<26*zoom and from_base.y<0 and from_base.y>-band(u)[1]:return 525.
   if u[1]!="field" and (p-screen(pos,d.size*.38)).length()<d.size*10*zoom:return 800.
   return INF
  var shape=band(u)
@@ -903,7 +914,7 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   get_tree().quit(0 if test_stage==95 else 8)
+   get_tree().quit(0 if test_stage==96 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]

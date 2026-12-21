@@ -5,7 +5,7 @@ import {formations,slots} from '../engine/formations.mjs'
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
 assert.equal(units.length,50)
-assert.equal(buildings.length,45)
+assert.equal(buildings.length,46)
 const w=new World({players:nations.map(([name],civ)=>({name,civ})),map:0,seed:301})
 const p=w.players[0]
 function reset(){
@@ -13,7 +13,7 @@ function reset(){
  w.owned=w.objs.slice()
  w.ids=Object.fromEntries(w.objs.map(u=>[u.id,u]))
  w.land.fill(1);w.fields.fill(0);w.block.fill(0)
- for(const a of w.players){a.era=2;a.stock=[9000,9000,9000,9000];a.tech={}}
+ for(const a of w.players){a.era=2;a.stock=[9000,9000,9000,9000,9000];a.tech={}}
  w.recount()
 }
 const run=n=>{w.recount();for(let j=0;j<n;j++)w.step()}

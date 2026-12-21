@@ -2,11 +2,11 @@
 
 [Game vision and proposed balance rules](VISION.md) · [Current playable roster](ROSTER.md)
 
-PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **City start** for an established base or **Start skirmish** for an economy opening.
+PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Conquest** for a fast start with an established base, **Skirmish** for a smaller 1970s opening or **City start** to explore current-day equipment.
 
 ## Shared rules and art handoff
 
-[ROSTER.md](ROSTER.md) lists all 50 units and 45 buildings with stable IDs, production sources and current visuals. France, the United States, Germany and the United Kingdom share one baseline. New nations inherit it via the nations array in [engine/roster.mjs](engine/roster.mjs). No nation-specific bonuses or unit restrictions are active. Current numbers are provisional.
+[ROSTER.md](ROSTER.md) lists all 50 units and 46 buildings with stable IDs, production sources and current visuals. France, the United States, Germany and the United Kingdom share one baseline. New nations inherit it via the nations array in [engine/roster.mjs](engine/roster.mjs). No nation-specific bonuses or unit restrictions are active. Current numbers are provisional.
 
 - Edit class data, costs, vision and production in `engine/roster.mjs`. Preserve IDs even if the art or display name changes. Several classes deliberately share a temporary visual family.
 - [tools/kit.mjs](tools/kit.mjs) selects shared assets by gameplay ID from the three model folders under `vehicle-models`. It bakes mobile meshes, turning weapons, muzzle offsets, fixed building sprites, infantry animation sheets and HUD portraits. Source files stay independent of gameplay. Keep the named pivots and sockets in sync when changing a model. Commit generated `engine/mounts.mjs` with the catalog.
@@ -35,17 +35,30 @@ The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Rep
 - WASD, arrows, middle drag or minimap pan the field. H finds headquarters. I cycles idle workers. B selects workers and G the military. Ctrl+digit stores a group. Space pauses solo play. F11 toggles fullscreen.
 - Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
 
+## Conquest rules
+
+The four countries share the same baseline. A Conquest start gives every player a 2000s city with two barracks, tank and artillery factories, an armory, housing, a power plant, an office and starting forces. Destroy hostile headquarters and keep yours alive. The host selects Conquest or Skirmish when creating an online room. All players need the same build.
+
+- A house provides eight population and 30 Money/min. Apartments count as three houses. An office adds another 40 Money/min for each of up to three house equivalents. Multiple offices share the same pool of housing. Hover over Money for the breakdown. Click it to select tax buildings.
+- Riflemen need 36 Food and 16 Money. A barracks trains one every three seconds. Specialist infantry can require Steel. Units with a higher population cost count toward the same 500 slots.
+- Advance at headquarters. Research individual lines at their production building. The last upgrade requires a completed armory. Existing units retain their health percentage and new units inherit completed upgrades. See `engine/rules.mjs` for the shared tiers and per-country limits.
+- Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. A blocked production exit holds the completed order until there is room.
+
 ## Checks
 
 ```sh
 node tools/mechanics.mjs
+node tools/conquest_test.mjs
 node tools/check.mjs
+node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
 godot --headless -- --test=controls
 godot --headless -- --test=stress
 ```
 
-For graphical checks, set IT_CAPTURE to an existing absolute directory and run `godot -- --test=panel`, `godot -- --test=wide` or `godot -- --test=roster` with a display. The 2,000-unit scenario starts with four armies of 500. It bypasses the normal 200 population cap and serves as a stress test. It does not establish a frame rate on any particular PC.
+The benchmark orders four armies of 500 through two crossings for 180 simulation steps. Compare mean, p95, maximum, steps over 100 ms, commands, heap use and combat activity on the same machine. It excludes rendering and networking. Pass another copy of `engine/sim.mjs` as the first argument for a baseline.
+
+For graphical checks, set IT_CAPTURE to an existing absolute directory and run `godot -- --test=panel`, `godot -- --test=wide` or `godot -- --test=roster` with a display. The 2,000-unit scenario starts with four armies of 500. It bypasses the normal 500 population cap and serves as a stress test. It does not establish a frame rate on any particular PC.
 
 ## Windows packaging
 

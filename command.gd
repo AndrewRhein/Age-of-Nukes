@@ -153,8 +153,12 @@ func frame(r,highlight=false,active=false):
  rect(r.position.x+3,r.position.y+3,r.size.x-6,1,Color("ffffff29"))
  rect(r.position.x+3,r.end.y-4,r.size.x-6,1,Color("00000056"))
 func symbol(idx,r,alpha=1.):
+ if idx==25:
+  center("$",r.position.x,r.get_center().y+7,r.size.x,21,Color(GOLD,alpha))
+  return
  h.draw_texture_rect_region(tex.icons,r,Rect2(idx%5*96,int(idx/5)*96,96,96),Color(1,1,1,alpha))
 func art(k,civ):
+ if db.types.get(k,{}).has("line"):k=db.types[k].line
  if db.catalog.has(k) and db.catalog[k].get("kit",false):
   var tile=int(db.catalog[k].portrait)
   return [tex.shared,Rect2(tile%8*256,floori(tile/8.)*256,256,256)]
@@ -205,7 +209,10 @@ func icon(k,r,civ=-1,dim=false):
   sz=Vector2(r.size.x,side)
  var dest=Rect2((r.get_center()-sz*.5).round(),sz)
  h.draw_texture_rect_region(a[0],dest,a[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
- if k in BADGES and r.size.x>=28:
+ if db.types.get(k,{}).has("line"):
+  rect(r.end.x-21,r.position.y,21,15,Color("654717"))
+  center("II" if db.types[k].tier==1 else "III",r.end.x-21,r.position.y+12,21,11,IVORY)
+ elif k in BADGES and r.size.x>=28:
   var tag=BADGES[k]
   var width=tag.length()*6+5
   rect(r.end.x-width,r.position.y,width,12,Color("0c171bef"))
@@ -246,7 +253,8 @@ func prices(d):
  return d.prices[faction]
 func blocked(k):
  var d=db.types[k]
- if d.get("age",0)>g.state.era:return "Requires the "+db.ages[int(d.age)]+" era"
+ if g.state.locks.has(k):return g.state.locks[k]
+ if d.get("age",0)>g.state.era:return "Advance to "+db.ages[int(d.age)]+" at headquarters"
  if d.get("tech",false):
   for u in production:
    for q in u[18]:
@@ -256,7 +264,7 @@ func blocked(k):
   if not producers.is_empty() and producers.all(func(u):return u[18].size()>=db.queueLimit):return "Production queue full"
  var cost=prices(d)
  for i in cost.size():
-  if cost[i]>g.state.stock[i]:return "Need %d more %s"%[cost[i]-g.state.stock[i],["food","timber","steel","oil"][i]]
+  if cost[i]>g.state.stock[i]:return "Need %d more %s"%[cost[i]-g.state.stock[i],db.res[i].to_lower()]
  return ""
 func draw_panel():
  top=g.size.y-g.panel_y
@@ -461,6 +469,7 @@ func single(u):
  txt(player.name,col+10,y+103,13,FAINT,cw-12)
  txt(job(u),col,y+126,14,INK,cw)
  var role="Structure" if b else "Aircraft" if d.get("air",false) else "Warship" if d.get("sea",false) else "Armor" if d.get("armor",false) else "Civilian" if u[1]=="worker" else "Infantry"
+ if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  txt(role,col,y+147,13,FAINT,cw)
  line(detail-6,y+20,detail-6,y+155,Color("94764787"))
  detail+=9
@@ -488,7 +497,7 @@ func queue_panel(u,x,y,w):
   txt(("Researching " if d.get("tech",false) else "Creating ")+name_for(k),x,y+27,19,INK,w-64,TITLE)
   right("%d%%"%int(v*100),x+w-63,y+27,62,17)
   bar(Rect2(x,y+34,w,8),v,Color("67563f"),Color("528040"))
-  txt("%ds remaining"%ceili(q[0][1]/rate),x,y+60,13,FAINT,w*.55)
+  txt("Clear an exit" if q[0][1]<=0 else "%ds remaining"%ceili(q[0][1]/rate),x,y+60,13,FAINT,w*.55)
  else:
   txt("Production queue",x,y+27,20,INK,w,TITLE)
   bar(Rect2(x,y+34,w,8),0.,Color("796744"))
@@ -525,7 +534,7 @@ func stats(u,x,y,w,civ,friendly):
  var d=db.types[k]
  var list=[]
  if d.get("damage",0)>0:
-  var dmg=d.damage*(1.25 if friendly and g.state.tech.get("guns",false) else 1.)
+  var dmg=(u[33] if u.size()>33 and u[33]>0 else d.damage)*(1.25 if friendly and g.state.tech.get("guns",false) else 1.)
   list.append([9,"Attack",str(snappedf(dmg,.01))])
   list.append([22,"Range",str(snappedf(d.range,.01))])
   list.append([20,"Reload","%.1fs"%(d.delay*.1)])
@@ -539,6 +548,8 @@ func stats(u,x,y,w,civ,friendly):
  else:
   if k=="field":list.append([5,"Growth","%d%%"%mini(100,int(u[14]))])
   if d.get("capacity",0):list.append([4,"Housing","+"+str(int(d.capacity))])
+  if friendly and k in ["home","flats","office"]:
+   list.append([25,"City tax","%d/min"%g.state.finances.rate])
   if k=="oil":list.append([3,"Oil","+3/s" if friendly and g.state.refinery else "+2/s"])
   if k=="hospital":list.append([21,"Healing","5 HP/s"])
  list.append([14,"Sight",int(u[27])])
@@ -610,7 +621,9 @@ func blueprint():
  txt(d.name,x,y+40,24,INK,w-87,TITLE)
  right("%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
  cost_row(k,x,y+54,INK)
- txt(d.desc,x,y+108,14,INK,w,TEXT)
+ var desc=d.desc
+ if g.state.finances.gain.has(k):desc=tax_preview(k)
+ txt(desc,x,y+108,14,INK,w,TEXT)
  txt("Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
 func ghost(s,ok):
  var k=g.place
@@ -626,12 +639,16 @@ func ghost(s,ok):
   width=model.span*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,model.anchor)*width,Vector2.ONE*width)
  h.draw_texture_rect_region(a[0],r,a[1],Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
+func tax_preview(k):
+ var f=g.state.finances
+ if f.gain[k]==0:return "Add housing to support more businesses."
+ return "+%d Money/min    ·    City total %d/min"%[f.gain[k],f.gain[k]+f.rate]
 func cost_row(k,x,y,col):
  var d=db.types[k]
  var costs=prices(d)
  for i in costs.size():
   if costs[i]>0:
-   symbol(i,Rect2(x,y,23,23))
+   symbol(25 if i==4 else i,Rect2(x,y,23,23))
    txt(int(costs[i]),x+27,y+17,14,col if g.state.stock[i]>=costs[i] else Color("e35f36"))
    x+=67
  symbol(20,Rect2(x,y,23,23))
@@ -657,6 +674,7 @@ func tooltip(fields):
  if k!="info":right(fields[2],x+w-66,y+25,48,14,IVORY)
  if detailed:
   cost_row(k,x+16,y+36,IVORY)
+  if note=="" and g.state.finances.gain.has(k):note=tax_preview(k)
   if note=="":note="Click to build   ·   Shift to place several" if db.types[k].get("b",false) else "Click to research" if db.types[k].get("tech",false) else "Click to train   ·   Shift for 5"
   txt(note,x+16,y+109,13,OUT,w-32)
  txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
@@ -752,7 +770,11 @@ func press(e):
    "tab":page=cmd[1];g.set_place("")
    "resource":
     g.set_place("")
-    if cmd[1]==4:g.select_all("workers")
+    if cmd[1]==5:g.select_all("workers")
+    elif cmd[1]==4:
+     var sites=own.filter(func(u):return u[1] in ["home","flats","office"] and not u[9])
+     if sites:g.selected=sites.map(func(u):return int(u[0]));g.refresh()
+     else:flash("Build houses to collect taxes.")
     else:
      var workers=staff.filter(func(a):return a[15] in ["gather","return"] and int(a[26])==cmd[1])
      if workers:g.selected=workers.map(func(a):return int(a[0]));g.refresh()
@@ -862,25 +884,31 @@ func top_strip():
  rect(0,29,w,1,GOLD)
  rect(0,30,w,1,FAINT)
  rect(0,31,w,1,BLACK)
- var labels=["Food","Timber","Steel","Oil","Population"]
- for j in 5:
-  var x=5+j*98
-  var r=Rect2(x,2,96 if j<4 else 108,25)
+ var labels=db.res+["Population"]
+ var x=5
+ for j in 6:
+  var width=93 if j<4 else 138 if j==4 else 105
+  var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
   var details="%d workers gathering. Click to select them."%totals[j] if j<4 else "%d slots reserved. Click to select all workers."%s.pending
+  if j==4:
+   var f=s.finances
+   details="Housing +%d/min   ·   Offices +%d/min   ·   Click to select."%[f.housing,f.rate-f.housing]
   var hot=pressable(r,["resource",j],["info",labels[j],details])
   box(r,Color("32443c") if hot else Color("0c1416"))
   border(r,GOLD if hot else Color("726446"))
-  symbol(j,Rect2(x+3,3,23,23))
-  if j<4:
-   txt(int(s.stock[j]),x+29,20,14,IVORY,43)
-   rect(x+72,5,1,18,Color("68614f"))
-   center(totals[j],x+73,19,22,11,GOLD)
-  else:center(pop,x+25,20,79,14,OUT if s.used+s.pending>=s.cap else IVORY)
- var era=db.ages[int(s.era)]+" era"
+  symbol(j if j<4 else 25 if j==4 else 4,Rect2(x+2,3,23,23))
+  if j<5:
+   txt(int(s.stock[j]),x+26,20,14,IVORY,44)
+   rect(x+70,5,1,18,Color("68614f"))
+   center(totals[j] if j<4 else "+%d/min"%s.finances.rate,x+71,19,width-74,11,GOLD)
+  else:center(pop,x+25,20,76,14,OUT if s.used+s.pending>=s.cap else IVORY)
+  x+=width
+ var era=db.ages[int(s.era)]
+ if g.session.get("conquest",false):era="Conquest  /  "+era
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
- var r=Rect2(floor(w*.5)-98,2,196,25)
- var hot=pressable(r,["do","homebase"],["info",era,"Click to find headquarters. Advance to a new era at HQ."])
+ var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
+ var hot=pressable(r,["do","homebase"],["info",era,"Click to find headquarters. Advance epochs at HQ."])
  box(r,Color("435855") if hot else Color("263337"))
  border(r,GOLD if hot else BRASS)
  h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+7,2,25,25),Rect2(0,faction*160,160,160))

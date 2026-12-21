@@ -109,7 +109,7 @@ class Install {
     // Explicit arrays bind to String.Split(char[]) on Windows .NET Framework.
     // Some Mono profiles bind a single char to a newer, incompatible overload.
     static readonly char[] VersionSeparator={'-'}, HistorySeparator={'\n'};
-    public const string Seed="base-field-15", Exe="Age of Nukes.exe", Pack="Age of Nukes.pck";
+    public const string Seed="base-conquest-1", Exe="Age of Nukes.exe", Pack="Age of Nukes.pck";
     static readonly string[] runtime={Exe,"engine/node.exe","engine/LICENSE","Godot-COPYRIGHT.txt",
         "Godot-LICENSE.txt","Sans-License.txt","Serif-License.txt","Readme.txt"};
     static readonly string[] required={Pack,"ROSTER.md","engine/bridge.mjs","engine/sim.mjs",
@@ -192,7 +192,7 @@ class Install {
     public void EnsureSeed(Action<int> progress) {
         if(Ready(Seed))return;
         using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("game.zip"))
-            Stage(Seed,input,"15-slot production queues, shared vehicles and buildings, animated Marines and gun mounts.",progress);
+            Stage(Seed,input,"Conquest, 500 population, city taxes, shared epoch upgrades and formation movement.",progress);
     }
     public bool Promote(string candidate,Func<string,bool> launch){
         string before=Active();
