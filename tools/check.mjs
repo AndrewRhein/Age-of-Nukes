@@ -35,6 +35,9 @@ try{
   const own=k=>start.units.filter(a=>a[2]===0&&a[1]===k)
   const hq=own('hq')[0],factory=own('mill')[0],tank=own('tank')[0]
   assert(hq&&factory&&tank)
+  assert(own('operator').some(u=>!u[34].active))
+  assert.equal(own('silo').length,civ===2?0:1)
+  assert(own('academy').some(u=>u[17].includes('operator')))
   command('train','tank',[factory[0]])
   let st=await next()
   assert.equal(st.units.find(a=>a[0]===factory[0])[18][0][0],'tank')

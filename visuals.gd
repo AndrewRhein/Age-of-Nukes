@@ -264,6 +264,7 @@ func update(u,dt,time,instant=false):
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
  var altitude=2.5+sin(time*2.+id)*.048 if air else 0.0
+ if u[1]=="fpv":altitude=u[14]
  if d.get("facility","")=="airport" and d.get("air",false):
   # Nose points along +X. A turn toward +Z lowers the starboard wing.
   var approach=clampf(u[14],0.,1.) if air else 0.
@@ -418,6 +419,23 @@ func update_kit(rig,u,d,seat,air,time,action):
  body.rotation.y=-rig.yaw
  for j in rig.parts.size():
   var part=rig.parts[j]
+  if u[1]=="fpv":
+   if model.keys[j].begins_with("blade"):part.rotation.y=time*37.+j
+   continue
+  if u[1]=="silo":
+   body.rotation.y=0.
+   var phase=float(u[14])
+   var travel=smoothstep(0.,16.,phase)*(1.-smoothstep(63.,82.,phase))
+   var rise=-5.2+6.2*smoothstep(16.,44.,phase)+pow(maxf(0.,phase-46.)*.24,2.)
+   match model.keys[j]:
+    "west":part.position.x=-1.7*travel
+    "east":part.position.x=1.7*travel
+    "missile","plume":
+     var plume=model.keys[j]=="plume"
+     part.visible=phase>16. and phase<68. and (not plume or phase>45.)
+     part.position.y=rise
+     if plume:part.scale.y=.85+.14*sin(time*43.)
+   continue
   if u[1]=="pipe":
    var mask=int(u[34].mask) if u.size()>34 and u[34] else 15
    part.visible=j==0 or bool(mask & (1<<(j-1)))

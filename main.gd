@@ -163,9 +163,10 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy"]:
+     if test=="strategy":profile.civ=1
      if test=="foreign":profile.civ=2
-     play(test in ["city","panel","wide","runway","dive"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     play(test in ["strategy","city","panel","wide","runway","dive"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -219,6 +220,7 @@ func receive(p):
   elapsed=0.
   update_scene=true
  elif p.has("tick") and page=="game":
+  if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
   state=p
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
@@ -643,7 +645,7 @@ func set_place(k):
 func select_all(mode):
  selected=[]
  for u in units.values():
-  if not own(u) or db.types[u[1]].get("b",false):continue
+  if u[1]=="fpv" or not own(u) or db.types[u[1]].get("b",false):continue
   if mode=="army" and db.types[u[1]].category!="Civil" or mode=="workers" and u[1]=="worker":selected.append(int(u[0]))
   if mode=="idle" and u[1]=="worker" and u[15]=="idle":
    selected=[int(u[0])]
@@ -712,6 +714,7 @@ func pick(p):
  var score=INF
  for u in units.values():
   if not vis.objs.has(int(u[0])):continue
+  if u[1]=="fpv" and own(u):continue
   var f=hit(p,u)
   if f<score:best=int(u[0]);score=f
  if best==-1:
@@ -827,7 +830,7 @@ func _unhandled_input(e):
     var rect=Rect2(origin,mouse-origin).abs()
     if not e.shift_pressed:selected=[]
     for u in units.values():
-     if own(u) and not db.types[u[1]].get("b",false) and rect.has_point(band(u)[0]) and not selected.has(int(u[0])):selected.append(int(u[0]))
+     if own(u) and u[1]!="fpv" and not db.types[u[1]].get("b",false) and rect.has_point(band(u)[0]) and not selected.has(int(u[0])):selected.append(int(u[0]))
     refresh()
   return
  if not e.pressed:return
@@ -1007,6 +1010,7 @@ func paint():
  if note:
   box(12,42,470,34,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
+ draw_strategic()
  deck.draw_panel()
  if showing_menu or state.dead or state.win!=-1:
   box(0,0,size.x,size.y,Color("07151b90"))
@@ -1086,6 +1090,38 @@ func qa():
   if busy:return
   print("Lobby read: ",lobby.has("rooms")," ",status)
   get_tree().quit(0 if lobby.has("rooms") else 1)
+  return
+ if test=="strategy":
+  if not state:return
+  var silo=units.values().filter(func(a):return own(a) and a[1]=="silo")[0]
+  if test_stage==0:
+   selected=[int(silo[0])]
+   center_on(silo)
+   speed(2,false)
+   test_stage=1
+  elif test_stage==1 and deck.unit and deck.unit[1]=="silo":
+   deck.activate("designate",false)
+   order(Vector2(99,99),0)
+   test_stage=2
+  elif test_stage==2 and deck.unit[34].has("aim"):
+   deck.activate("confirmStrike",false)
+   test_stage=3
+  elif test_stage==3 and silo[14]>40:
+   var rig=vis.objs[int(silo[0])]
+   var door=rig.parts[rig.model.keys.find("east")]
+   var rocket=rig.parts[rig.model.keys.find("missile")]
+   if not state.deadline or not state.strikes or door.position.x<1.6 or not rocket.visible or rocket.position.y<0:
+    printerr("Launch animation or public countdown missing")
+    get_tree().quit(31)
+    return
+   test_stage=4
+  elif test_stage==4 and silo[14]>85:
+   var rig=vis.objs[int(silo[0])]
+   if rig.parts[rig.model.keys.find("missile")].visible or rig.parts[rig.model.keys.find("east")].position.x>.01:
+    get_tree().quit(32)
+    return
+   print("Verified launch confirmation, countdown, doors, missile and reset")
+   get_tree().quit()
   return
  if test=="orders":
   if not state:return
@@ -1176,7 +1212,7 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   get_tree().quit(0 if test_stage==97 else 8)
+   get_tree().quit(0 if test_stage==100 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]
@@ -1353,3 +1389,29 @@ func snap_qa(kind):
  if DisplayServer.get_name()!="headless":
   get_viewport().get_texture().get_image().save_png(OS.get_environment("IT_CAPTURE")+"/"+test+"-"+kind+".png")
 
+
+func draw_strategic():
+ var banners=[]
+ var deadline=state.get("deadline")
+ if deadline and deadline.end>state.tick:
+  var left=ceili((deadline.end-state.tick)*.1)
+  banners.append("%s must win in %d:%02d or lose power"%[session.players[int(deadline.i)].name,int(left/60),left%60])
+
+ var targets=state.get("strikes",[]).duplicate()
+ var silo=one()
+ if silo and silo[1]=="silo" and silo.size()>34 and silo[34] and silo[34].has("aim"):
+  targets.append(silo[34].aim)
+  banners.append("Launch hits both sides. First user must win in 8 minutes or be eliminated.")
+ for strike in targets:
+  var center_pt=screen(Vector2(strike.x,strike.y))
+  hud.draw_set_transform(center_pt,0.,Vector2(1.,.5))
+  hud.draw_arc(Vector2.ZERO,9.*28.284*zoom,0,TAU,96,Color("ff694c"),2.5,true)
+  hud.draw_circle(Vector2.ZERO,6.,Color("ff694c"))
+  hud.draw_set_transform(Vector2.ZERO)
+  if strike.has("end"):
+   var seconds=ceili((strike.end-state.tick)*.1)
+   banners.append("Nuclear impact in %ds   ·   Sector %d, %d   ·   Disperse!"%[seconds,strike.x,strike.y])
+ banners.append_array(state.get("alerts",[]))
+ for j in mini(8,banners.size()):
+  box(size.x*.5-307,77+29*j,614,28,Color("381714eb"))
+  caption(banners[j],Vector2(size.x*.5-296,97+29*j),15,Color("ffdda3"),594)

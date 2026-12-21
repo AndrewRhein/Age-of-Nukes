@@ -47,6 +47,7 @@ export function configureRoster(types){
  }
 }
 export function requirement(p,d,types){
+ if(d.k==='silo'&&p.civ===2)return 'Unavailable to this nation'
  if(d.tiers&&(p.limits[d.k]??2)<d.age)return 'Unavailable to this nation'
  if(d.line){
   if(d.tier>(p.limits[d.line]??2))return 'Unavailable to this nation'

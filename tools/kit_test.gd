@@ -162,4 +162,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==80 else 5)
+ quit(0 if tested==83 else 5)

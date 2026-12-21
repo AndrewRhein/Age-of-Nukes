@@ -43,7 +43,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `research` | Military research center | Worker | 2000s | 9 | research |
 | `repair` | Repair depot | Worker | 2000s | 9 | repair |
 
-## Defense (12)
+## Defense (13)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -59,6 +59,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `reinforced` | Reinforced wall | Worker | 2000s | 9 | reinforced |
 | `gate` | Gate | Worker | 1970s | 9 | gate |
 | `fort` | Military base | Worker | 2000s | 16 | fort |
+| `silo` | Nuclear missile silo | Worker | Current day | 9 | kit |
 
 ## Infrastructure (6)
 
@@ -81,7 +82,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `cargo` | Cargo ship | Fishing dock | 1970s | 14 | ship |
 | `truck` | Transport truck | Vehicle factory | 2000s | 10 | tornado-g |
 
-## Infantry (10)
+## Infantry (11)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -94,6 +95,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `medic` | Combat medic | Military academy | 2000s | 10 | medic |
 | `engineer` | Combat engineer | Military academy | 2000s | 11 | worker |
 | `scout` | Scout | Barracks | 1970s | 18 | us-marine |
+| `operator` | FPV drone operator | Military academy | Current day | 12 | us-marine |
 | `special` | Special forces | Military academy | Current day | 15 | us-marine |
 
 ## Vehicles (14)
@@ -115,11 +117,12 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `radar` | Mobile radar | Vehicle factory | 2000s | 26 | pantsir-s1 |
 | `recovery` | Recovery vehicle | Vehicle factory | 2000s | 10 | btr-mdm |
 
-## Air (10)
+## Air (11)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `drone` | Reconnaissance drone | Drone facility | Current day | 22 | tb2 |
+| `fpv` | One-way drone | FPV drone operator | Current day | 1 | kit |
 | `strikeDrone` | Attack drone | Drone facility | Current day | 14 | mq9-reaper |
 | `apache` | Attack helicopter | Helipad | 2000s | 14 | ah64e |
 | `lift` | Transport helicopter | Helipad | 2000s | 13 | uh60m |
@@ -153,6 +156,8 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Military academy | Worker | 2000s | Barracks | Train specialist infantry. |
 | Drone facility | Worker | Current day | Military research center | Launch reconnaissance and strike drones. |
 | Advanced shipyard | Worker | Current day | Naval yard | Build heavy ships and submarines on the shoreline. |
+| Nuclear missile silo | Worker | Current day | Military research center, Optics | Includes one missile. Construction is public. First launch starts an eight-minute deadline to win. |
+| FPV drone operator | Military academy | Current day | Optics | Right-click a surface target. One fragile strike drone, then 30 seconds to reload. |
 | Special forces | Military academy | Current day | Armory, Fire control | Elite mobile infantry. |
 | Heavy tank | Tank factory | 2000s | Armory | Slow breakthrough armor. |
 | Rocket artillery | Artillery factory | 2000s | Armory | Wide-area bombardment. |

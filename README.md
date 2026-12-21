@@ -100,3 +100,11 @@ For graphical checks, set IT_CAPTURE to an existing absolute directory and run `
 ## Windows packaging
 
 Install Godot's matching 4.8 export templates. After baking and importing, create a sibling release directory and run `godot --headless --export-release Windows`. Place every engine/*.mjs file, the Windows x64 Node runtime named node.exe and its LICENSE in release/engine. Include the font licenses from ui and Godot license and third-party notices in the release folder. Archive the whole folder, including the EXE and PCK. The launcher depends on the external engine files. This preview is unsigned and saves no ongoing matches.
+
+### FPV teams and strategic escalation
+
+Try **City start** as the United States, United Kingdom or France. A drone operator starts near HQ and a loaded silo stands beyond the housing and farms on the positive X/Y side of the base. Germany has the operator but no nuclear access under the current trial rules. In regular matches reach Current day and research Optics. Train the operator at a Military academy and place the silo through a worker’s Defense tab with a Military research center standing.
+
+- Right-click a surface target with the operator. One small drone pursues it up to six seconds. Rifle or AA fire can shoot it down. Enemy minimaps omit it, but it is visible in normal sight. The operator reloads for 30 seconds once the flight ends. A persistent attack order repeats until the target dies or you change orders. Use scouts to spot targets beyond the operator's own sight.
+- A silo occupies 7×7 tiles. Its foundation announces construction to everyone. Select the finished silo, designate a point and click FIRE to confirm or OFF to cancel. The first user must win within eight game minutes even if stopped. Further launches do not restart the clock.
+- Destroy the silo within five seconds to interrupt launch. The missile hits at 15 seconds. Move clear of the marked nine-tile radius or protect the target with two completed SAM batteries belonging to the same defender within 12 tiles of the center. Both sides take damage. Rearm costs 900 steel, 650 oil and 2,000 Money and takes one minute.

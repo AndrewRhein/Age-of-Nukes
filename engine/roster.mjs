@@ -53,6 +53,7 @@ site('wall','Concrete wall',11,1,460,[0,12,8],2,'Blocks land movement. Shift-cli
 site('reinforced','Reinforced wall',11,1,1050,[0,18,22],4,'Heavily reinforced defensive barrier.',1)
 site('gate','Gate',11,1,870,[0,36,32],6,'Friendly ground units may cross. Enemies must break through.')
 site('fort','Military base',3,5,2650,[0,300,385,70],26,'Fortified stronghold. Holds 12 infantry.',1,{vision:16,damage:48,delay:10,range:10,anti:true,carry:12})
+site('silo','Nuclear missile silo',7,7,4200,[0,1400,2400,1350,4500],120,'Includes one missile. Construction is public. First launch starts an eight-minute deadline to win.',2,{requires:'research',study:'sensors'})
 category=categories[8]
 site('pipe','Pipeline',9,1,130,[0,3,4],1,'Drag from pump to refinery. Click to replace a lost section.',0,{surface:true,vision:2})
 site('road','Road',12,1,180,[0,4,2],1,'Ground units move 35% faster here.',0,{surface:true})
@@ -83,6 +84,7 @@ unit('mortar','Mortar team','rocket','camp',75,1.6,12,9,37,25,[60,0,18,0,40],8,'
 unit('medic','Combat medic','medic','academy',100,2.35,10,0,0,0,[65,0,0,0,42],7,'Heals nearby soldiers and workers.')
 unit('engineer','Combat engineer','worker','academy',85,2.25,11,3,9,9,[65,0,12,0,35],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
 unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[32,0,0,0,12],4,'Fast reconnaissance infantry.')
+unit('operator','FPV drone operator','rifle','academy',74,2.15,12,21,165,300,[65,0,45,0,100],11,'Right-click a surface target. One fragile strike drone, then 30 seconds to reload.',{age:2,study:'sensors'})
 unit('special','Special forces','rifle','academy',145,2.7,15,5.5,19,8,[85,0,20,0,85],10,'Elite mobile infantry.',{age:2})
 category=categories[2]
 unit('humvee','Recon vehicle','humvee','garage',122,4.65,20,4.8,12,8,[0,0,53,22],7,'Fast scout. Fires on the move.',{pop:1})
@@ -101,6 +103,7 @@ unit('radar','Mobile radar','humvee','garage',126,3.6,26,0,0,0,[0,0,85,60],12,'E
 unit('recovery','Recovery vehicle','bradley','garage',245,2.6,10,0,0,0,[0,0,95,40],11,'Restores nearby vehicles.',{repairs:12})
 category=categories[3]
 unit('drone','Reconnaissance drone','jet','droneBase',60,5.3,22,0,0,0,[0,0,57,32],8,'Inexpensive aerial reconnaissance.',{pop:1})
+types.fpv={...types.drone,k:'fpv',name:'One-way drone',facility:'operator',pop:0,speed:7,hp:8,vision:1,transient:true,cost:[0],time:0,desc:'Guided by an operator. Vulnerable to rifle and anti-air fire.'}
 unit('strikeDrone','Attack drone','jet','droneBase',85,5.1,14,7,36,17,[0,0,77,49],10,'Light surface strikes.',{pop:2})
 unit('apache','Attack helicopter','apache','heliport',198,4.32,14,7.1,37,11,[0,0,115,83],13,'Mobile fire support. Can engage aircraft.',{anti:true})
 unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,70],12,'Lifts eight infantry or workers.',{carry:8})
