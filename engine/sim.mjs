@@ -3,6 +3,7 @@ import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase} from './oil.mjs'
+import {barrier} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
 import {marchPath} from './march.mjs'
@@ -98,7 +99,8 @@ export class World{
   plot('hospital',-5.5,-10.5)
   plot('camp',-.5,-11.5);plot('lab',1.5,-16.5);
   for(let [x,y] of [[-12,11],[6,12],[10,12],[17,-2],[0,-9],[-9,-9]])plot('guard',x,y)
-  for(let x=-6;x<5;x++)plot('wall',x+.5,16.5)
+  for(let x=-6;x<5;x++)plot(x===0?'gate':x<0?'wall':'reinforced',x+.5,16.5)
+  for(let y=17;y<=19;y++){plot('wall',-5.5,y+.5);plot('reinforced',4.5,y+.5)}
   this.recount()
   for(const [kind,tx,ty] of [['dock',-15,-7],['port',-6,-19],['shipyard',5,-20]]){
    let best=Infinity,site
@@ -248,7 +250,7 @@ export class World{
  if(!this.site(k,spot))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
  if(!this.pay(p,k))return;
  let o=this.add(i,k,spot.x,spot.y,true);
- for(let u of units)if(canBuild(u,d)){this.clearRoute(u);let prev=['return','gather'].includes(u.job)?u.source:u.resume;if(u.job==='build'&&(c.queue||k==='wall'&&this.ids[u.target]?.k==='wall')){(u.follow??=[]).push(o.id);continue}this.order(u,o.x,o.y,o);u.resume=prev}
+ for(let u of units)if(canBuild(u,d)){this.clearRoute(u);let prev=['return','gather'].includes(u.job)?u.source:u.resume;if(u.job==='build'&&(c.queue||barrier(k)&&barrier(this.ids[u.target]?.k))){(u.follow??=[]).push(o.id);continue}this.order(u,o.x,o.y,o);u.resume=prev}
  }else if(kind==='up'){
    if(['aggressive','defensive','stand','passive'].includes(k)){
     for(const u of units)if(!u.b){
@@ -565,6 +567,11 @@ export class World{
  }
  if(u.b){
  if(u.build)return;
+ if(u.k==='gate'){
+  for(const a of this.nearby(u,1.6))if(a.i===u.i&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&dist(a,u)<1.6){
+   u.openUntil=this.tick+6;break
+  }
+ }
  if(u.k==='hospital'&&this.tick%10===0){
    for(const a of this.nearby(u,5+u.size))if(!a.inside&&a.i===u.i&&a.hp>0&&a.hp<a.max&&foot(a)&&this.gap(a,u)<=5&&a.treated!==this.tick){a.hp=Math.min(a.max,a.hp+5);a.treated=this.tick}
  }

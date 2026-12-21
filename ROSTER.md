@@ -8,14 +8,14 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `hq` | Headquarters | Starting base | 1970s | 17 | hq |
-| `home` | House | Worker | 1970s | 9 | home |
-| `flats` | Apartment complex | Worker | 2000s | 9 | flats |
+| `hq` | Headquarters | Starting base | 1970s | 17 | hq-rts |
+| `home` | House | Worker | 1970s | 9 | home-rts |
+| `flats` | Apartment complex | Worker | 2000s | 9 | flats-rts |
 | `office` | Office tower | Worker | 2000s | 9 | office-podium |
-| `farm` | Barn | Worker | 1970s | 9 | farm |
-| `field` | Agricultural field | Worker | 1970s | 9 | field |
-| `lumber` | Lumberyard | Worker | 1970s | 9 | lumber |
-| `mine` | Mining camp | Worker | 1970s | 9 | mine |
+| `farm` | Barn | Worker | 1970s | 9 | farm-rts |
+| `field` | Agricultural field | Worker | 1970s | 9 | field-rts |
+| `lumber` | Lumberyard | Worker | 1970s | 9 | lumber-rts |
+| `mine` | Mining camp | Worker | 1970s | 9 | mine-rts |
 | `oil` | Oil pump | Worker | 1970s | 9 | oil |
 | `refinery` | Refinery | Worker | 1970s | 9 | refinery |
 | `depot` | Warehouse | Worker | 1970s | 9 | depot |
@@ -47,29 +47,29 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `lookout` | Observation tower | Worker | 1970s | 18 | Town 7 |
-| `guard` | Guard tower | Worker | 1970s | 12 | Town 7 |
-| `bunker` | Machine gun bunker | Worker | 1970s | 9 | Town 7 |
-| `atGun` | Anti-tank emplacement | Worker | 2000s | 11 | aa-heavy |
-| `flak` | Anti-aircraft emplacement | Worker | 2000s | 12 | aa-phalanx |
-| `samSite` | SAM battery | Worker | Current day | 20 | Town 7 |
-| `coastal` | Coastal battery | Worker | 2000s | 19 | Town 7 |
+| `lookout` | Observation tower | Worker | 1970s | 18 | lookout |
+| `guard` | Guard tower | Worker | 1970s | 12 | guard |
+| `bunker` | Machine gun bunker | Worker | 1970s | 9 | bunker |
+| `atGun` | Anti-tank emplacement | Worker | 2000s | 11 | atGun |
+| `flak` | Anti-aircraft emplacement | Worker | 2000s | 12 | flak |
+| `samSite` | SAM battery | Worker | Current day | 20 | samSite |
+| `coastal` | Coastal battery | Worker | 2000s | 19 | coastal |
 | `lab` | Radar station | Worker | 2000s | 26 | lab |
-| `wall` | Concrete wall | Worker | 1970s | 9 | Town 11 |
-| `reinforced` | Reinforced wall | Worker | 2000s | 9 | Town 11 |
-| `gate` | Gate | Worker | 1970s | 9 | Town 11 |
-| `fort` | Military base | Worker | 2000s | 16 | Town 3 |
+| `wall` | Concrete wall | Worker | 1970s | 9 | wall |
+| `reinforced` | Reinforced wall | Worker | 2000s | 9 | reinforced |
+| `gate` | Gate | Worker | 1970s | 9 | gate |
+| `fort` | Military base | Worker | 2000s | 16 | fort |
 
 ## Infrastructure (6)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `pipe` | Pipeline | Worker | 1970s | 2 | kit |
-| `road` | Road | Worker | 1970s | 9 | Paving |
-| `bridge` | Bridge | Worker | 1970s | 9 | Paving |
-| `runway` | Runway | Worker | Current day | 9 | Paving |
-| `outpost` | Watch post | Worker | 1970s | 13 | Town 7 |
-| `fieldRepair` | Field repair station | Worker | 2000s | 9 | Town 2 |
+| `road` | Road | Worker | 1970s | 9 | road |
+| `bridge` | Bridge | Worker | 1970s | 9 | bridge |
+| `runway` | Runway | Worker | Current day | 9 | runway |
+| `outpost` | Watch post | Worker | 1970s | 13 | outpost |
+| `fieldRepair` | Field repair station | Worker | 2000s | 9 | fieldRepair |
 
 ## Civil (5)
 

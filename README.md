@@ -51,6 +51,14 @@ The four countries share the same baseline. A Conquest start gives every player 
 - Advance at headquarters. Research individual lines at their production building. The last upgrade requires a completed armory. Existing units retain their health percentage and new units inherit completed upgrades. See `engine/rules.mjs` for the shared tiers and per-country limits.
 - Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. A blocked production exit holds the completed order until there is room.
 
+## Building visuals and defenses
+
+The PC baker maps the standalone models (56–62) to the shared headquarters, housing, barn, field, lumberyard and mine. Keep the original viewer sources intact. All 47 building types have catalog entries. The airfield reserves its longer footprint for the runway.
+
+Place concrete or reinforced wall segments on neighboring squares and use a one-square gate in the line. Turns select a corner automatically. A gate beside reinforced wall uses the heavier frame. Friendly ground units open it on approach. Hostile units remain blocked even during friendly passage. City start includes a sample perimeter.
+
+Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the effect. Destroyed buildings with a rubble frame leave cosmetic debris for 22 game seconds. The site can be rebuilt immediately.
+
 ## Solo opponents
 
 In Conquest and Skirmish, the computer reallocates workers as supplies change, expands housing, resumes abandoned construction and repairs damaged structures. Its barracks keep training infantry when oil runs short. With enough resources it adds armor, artillery, air defense and aircraft, and researches shared upgrades through the same queues you use.

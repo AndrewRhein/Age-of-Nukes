@@ -18,7 +18,7 @@ function load(folder,id,aim=false){
  vm.runInContext(stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
  // Preserve the viewer's group origins while combining the small pieces into rigid parts.
  let src=read(folder+'/'+filename)
-  .replace(/const (T|G|MG|GN|TR|U|E|P|cr|cornG) = group\(([^()\n]*)\);/g,'$& $1.userData.part="$1";')
+  .replace(/const (T|G|MG|GN|TG|BG|TR|U|E|P|cr|cornG) = group\(([^()\n]*)\);/g,'$& $1.userData.part="$1";')
   .replace(/const (\w+) = group\(MX, (?:HY, 0, root|0, 0)\);/g,'$& $1.userData.part="rotor";')
   .replace(/const g = group\(TRX, TRY, TRZ\+dz\);/g,'$& g.userData.part="tail";')
  // A shorter stack of the same floors keeps the tower inside the fixed camera.
@@ -66,7 +66,7 @@ const vehicles={
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
  fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
-const guns={atGun:[21,null,'U','E',[6.925,0,0]],flak:[22,null,'TR','E',[2.96,.3,0]]}
+const guns={atGun:[39,null,'TG','BG',[7.23,0,0]],flak:[40,null,'TR','P',[6.95,-.05,0]]}
 const arr=v=>v.toArray().map(x=>+x.toFixed(6))
 const world=(o,xyz=[0,0,0])=>o.localToWorld(new V(...xyz))
 function color(m,team){
@@ -112,7 +112,7 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
 
 // Orthographic camera matches main.gd. One depth-buffered sprite per fixed site,
 // plus square crops for the HUD. Keep the world origin for ghost placement.
-const side=256,atlas=new PNG({width:side*8,height:side*8})
+const side=256,atlas=new PNG({width:side*8,height:side*18})
 let next=0
 function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1){
  const depth=new Float32Array(n*n).fill(-Infinity),rgba=sheet.data
@@ -170,11 +170,11 @@ function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1)
  return {span,anchor}
 }
 function siteSprite(id,types,catalog){
- const model=load(sites,id),{root,groups,spec}=model,k=id===20?'office':spec.id
+ const model=load(sites,id),{root,groups,spec}=model,k=id===20?'office':spec.id.replace(/-rts$/,'')
  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
  const scale=types[k].size/Math.max(size.x,size.z),origin=bounds.getCenter(new V()).setY(0)
  const slot=next
- let frame
+ let frame,ruin,variants
  for(const growth of k==='field'?[.045,.32,.64,1]:[1]){
   if(k==='field'){
    groups.cornG.scale.y=growth
@@ -183,10 +183,27 @@ function siteSprite(id,types,catalog){
    })
   }
   const batches=collect(model,scale,origin,{},()=> 'body')
-  frame=raster(atlas,next++,side,batches,{},0,frame)
+  frame=raster(atlas,next++,side,batches,{},k==='runway'?-Math.PI/2:0,frame)
+  if(k==='road'||k==='bridge'){
+   variants=[{slot,...frame},{slot:next,...raster(atlas,next++,side,batches,{},Math.PI/2)}]
+  }else if(!types[k].surface&&k!=='field'){
+   // Bake one broken foundation from this building's own masonry.
+   // Displace vertices, leaving a few taller sections of wall.
+   const b=batches.body,v=b.vertices
+   for(let i=0;i<v.length;i+=3){
+    const x=v[i],z=v[i+1],h=v[i+2]
+    const noise=Math.sin(23*x+39*z+id)*Math.cos(31*z-9*x)
+    const amount=Math.min(.15,h*.32)
+    v[i]=x+amount*noise
+    v[i+1]=z+amount*Math.sin(h*27+x*31)
+    v[i+2]=.015+Math.min(.44,h)*(.22+.65*Math.abs(noise))
+   }
+   b.paint=b.paint.map(c=>c<0?0x493e37:((c>>16&255)*.25+64|0)*0x10101)
+   ruin={slot:next,...raster(atlas,next++,side,batches,{},0,null,.81)}
+  }
  }
- catalog[k]={kit:true,flat:true,name:spec.name,source:model.file,portrait:next-1,slot,...frame,tip:null,turret:false,
-  footprint:[size.x*scale,size.z*scale]}
+ catalog[k]={kit:true,flat:true,name:spec.name,source:model.file,portrait:k==='field'?slot+3:slot,ruin,variants,slot,...frame,tip:null,turret:false,
+  footprint:k==='runway'?[size.z*scale,size.x*scale]:[size.x*scale,size.z*scale]}
 }
 // Collapse subpixel detail on the high-poly airframes and defense sites.
 // Retain the original positions of representative vertices to preserve sharp edges.
@@ -211,10 +228,10 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const model=load(folder,id),{root,spec,groups}=model,d=types[k]
  const rotor=k==='apache'||k==='lift'
  if(yaw&&yaw!=='pintle')groups[yaw].rotation.y=0
- if(k==='atGun')groups.E.rotation.z=.12
+ if(k==='atGun')groups.BG.rotation.z=.08
 
  const bbox=new THREE.Box3().setFromObject(root),size=bbox.getSize(new V())
- const scale=d.b?d.size/Math.max(size.x,size.z):d.air?ratio/Math.max(size.x,size.z):ratio
+ const scale=d.b?d.size/(2*Math.max(...[bbox.min.x,bbox.max.x,bbox.min.z,bbox.max.z].map(Math.abs))):d.air?ratio/Math.max(size.x,size.z):ratio
  const origin=new V()
  const pivot=k==='mlrs'?new V(-2.3,1.49,0):yaw==='pintle'?new V(-.33,2.81,0):yaw?world(groups[yaw]):origin
  const points={turret:pivot,barrel:pivot}
@@ -390,10 +407,27 @@ export function bakeKit(types,catalog,encode){
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,mounts)
  }
  marine(catalog,types)
- for(let i=1;i<=35;i++)if(i<=15||i===20||i>=23)siteSprite(i,types,catalog)
+ for(let i=8;i<=62;i++)if(i<=15||i===20||i>=23&&![39,40,44,45,46,53,54,55].includes(i))siteSprite(i,types,catalog)
+ for(const [key,ids] of [['wall',[44,53]],['reinforced',[45,55]],['gate',[54,46]]]){
+  const variants=[]
+  for(const id of ids){
+   const model=load(sites,id)
+   const corner=id===53||id===55
+   const bounds=new THREE.Box3().setFromObject(model.root)
+   const fit=1/(2*Math.max(...[bounds.min.x,bounds.max.x,bounds.min.z,bounds.max.z].map(Math.abs)))
+   for(const open of key==='gate'?[false,true]:[false]){
+    const batches=collect(model,fit,new V(),{},(_,names,c)=>open&&Math.abs(c.z)<4.6&&c.y<7.25&&c.y>.45?null:'body')
+    for(let turn=0;turn<(corner?4:2);turn++){
+     const slot=next++
+     variants.push({slot,...raster(atlas,slot,side,batches,{},turn*Math.PI/2)})
+    }
+   }
+  }
+  catalog[key]={kit:true,flat:true,variants,...variants[0],portrait:variants[0].slot,source:key,footprint:[1,1],tip:null,turret:false}
+ }
  pipeline(catalog,encode)
  submarines(catalog,encode)
- if(next>64)throw Error('Shared atlas overflow')
+ if(next>144)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('engine/mounts.mjs','// Generated by tools/kit.mjs. Hull-local pivot X/Z and lateral muzzle offset.\nexport const mounts='+JSON.stringify(mounts,null,1)+'\n')
 }

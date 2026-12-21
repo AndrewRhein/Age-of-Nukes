@@ -51,7 +51,7 @@ site('coastal','Coastal battery',7,3,920,[0,110,155],16,'Bombards naval targets.
 site('lab','Radar station',10,3,620,[0,90,135,60],13,'Reveals a wide area. Detects targets well beyond the front.',1,{vision:26})
 site('wall','Concrete wall',11,1,460,[0,12,8],2,'Blocks land movement. Shift-click to chain segments.')
 site('reinforced','Reinforced wall',11,1,1050,[0,18,22],4,'Heavily reinforced defensive barrier.',1)
-site('gate','Gate',11,2,870,[0,36,32],6,'Friendly ground units may cross. Enemies must break through.')
+site('gate','Gate',11,1,870,[0,36,32],6,'Friendly ground units may cross. Enemies must break through.')
 site('fort','Military base',3,5,2650,[0,300,385,70],26,'Fortified stronghold. Holds 12 infantry.',1,{vision:16,damage:48,delay:10,range:10,anti:true,carry:12})
 category=categories[8]
 site('pipe','Pipeline',9,1,130,[0,3,4],1,'Drag from pump to refinery. Click to replace a lost section.',0,{surface:true,vision:2})

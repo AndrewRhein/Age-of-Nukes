@@ -17,6 +17,32 @@ func test():
   var u=[id,k,0,42.,41.,.42,-1.23,100,100,0,.3,1,false,false,0,"move",-100,[],[]]
   vis.update(u,.016,.3,true)
   var rig=vis.objs[id]
+  if vis.db.types[k].get("b",false):
+   var limit=vis.db.types[k].size+.001
+   if maxf(m.footprint[0],m.footprint[1])>limit:
+    printerr("Outside footprint ",k)
+    quit(11)
+    return
+   if m.has("variants"):
+    for index in m.variants.size():
+     u[14]=index
+     vis.update(u,.016,.35,true)
+     if rig.frame!=int(m.variants[index].slot):
+      printerr("Missing tile frame ",k)
+      quit(12)
+      return
+   if m.has("ruin"):
+    vis.retire({"from":id,"t":0,"seat":0,"k":k})
+    vis.advance_remains(6)
+    if vis.objs.has(id) or not rig.scorched:
+     printerr("Missing rubble ",k)
+     quit(13)
+     return
+    vis.advance_remains(230)
+    if not vis.remains.is_empty():
+     quit(14)
+     return
+    continue
   if m.turret:
    var part=rig.parts[int(m.tipPart)]
    var shot={"x":42.,"y":41.,"k":k,"from":id}
@@ -81,4 +107,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==65 else 5)
+ quit(0 if tested==80 else 5)

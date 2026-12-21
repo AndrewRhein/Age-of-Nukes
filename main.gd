@@ -897,6 +897,8 @@ func paint():
   var pp=band(u)
   var p=pp[0]
   var b=d.get("b",false)
+  if b and not u[9] and u[7]<u[8]*.65 and not d.get("surface",false) and u[1]!="field":
+   building_damage(u,p,pp[1],d.size)
   if sel and selected.size()==1 and own(u) and show_vision:
    var anchor=screen(Vector2(u[3],u[4]))
    hud.draw_set_transform(anchor,0,Vector2(1,.5))
@@ -954,6 +956,26 @@ func paint():
 
 func flight_point(a,b,t,height):
  return a.lerp(b,t)-Vector2(0.,height*4.*t*(1.-t))
+
+# Draw from the interpolated match clock so pausing freezes every plume.
+func building_damage(u,point:Vector2,height:float,tiles:float):
+ var hp=float(u[7])/u[8]
+ var width=tiles*zoom*21.
+ if u[1]=="airport":point+=Vector2(-80,-40)*zoom
+ var count=2 if hp<.25 and tiles>=3 else 1
+ for j in count:
+  var phase=motion.cursor*.1+int(u[0])*.73+j*2.13
+  var seat=point+Vector2(width*(-.21 if j else .14),-height*(.28 if j else .52))
+  var scale_fx=clampf(width*.52,16*zoom,65*zoom)
+  if hp<.42:
+   for i in 3:
+    var flicker=.82+.15*sin(phase*17.+i)+.1*cos(phase*28.+i*3.)
+    var pt=seat+Vector2((i-1)*.18+.04*sin(phase*11.),-.14 if i==1 else .0)*scale_fx
+    burst(pt,scale_fx*flicker*(.82 if i==1 else .57),1,.89)
+  for i in 3:
+   var life=fposmod(phase*.57+i/3.,1.)
+   var pos=seat+Vector2(.54*life+.045*sin(phase*4.+i),-1.46*life)*scale_fx
+   burst(pos,scale_fx*(.64+life),4+int(life*4),sin(PI*life)*(.82 if hp<.42 else .54))
 
 func show_fx():
  for fx in effects:

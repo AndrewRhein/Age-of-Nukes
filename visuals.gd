@@ -180,7 +180,7 @@ func make(u):
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])*(1.17 if b else 1.)
  if not def.get("surface",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
- if def.get("surface",false) and k!="pipe":
+ if def.get("surface",false) and k!="pipe" and not (model and model.get("flat",false)):
   var paving=PlaneMesh.new()
   paving.size=Vector2(size,size)
   var rm=StandardMaterial3D.new()
@@ -269,7 +269,7 @@ func update(u,dt,time,instant=false):
  if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
  rig.fire+=dt
  rig.first=false
- if d.get("surface",false) and u[1]!="pipe":return
+ if d.get("surface",false) and u[1]!="pipe" and not (model and model.get("flat",false)):return
  var step=int(u[10]*8.)
  var action=int(u[11])
  if model and model.get("kit",false):
@@ -371,8 +371,13 @@ func update_kit(rig,u,d,seat,air,time,action):
  if model.get("flat",false):
   var frame=int(model.slot)
   if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
+  var tile=model
+  if model.has("variants"):
+   tile=model.variants[clampi(int(u[14]),0,model.variants.size()-1)]
+   frame=int(tile.slot)
   if rig.frame!=frame:
-   rig.sprite.material_override=sheet("shared",frame,8,8,seat,model.anchor)
+   rig.sprite.scale=Vector3.ONE*tile.span
+   rig.sprite.material_override=sheet("shared",frame,8,18,seat,tile.anchor)
    rig.frame=frame
   return
  body.rotation.y=-rig.yaw
@@ -428,8 +433,10 @@ func retire(f):
  var rig=objs.get(id)
  if not rig or not rig.get("model"):return
  var infantry=rig.model.get("marine",false)
- if not infantry and (not f.k in ARMOR or not rig.model.get("kit",false)):return
+ var rubble=rig.model.has("ruin")
+ if not rubble and not infantry and (not f.k in ARMOR or not rig.model.get("kit",false)):return
  objs.erase(id)
+ rig.rubble=rubble
  rig.infantry=infantry
  rig.death=f.t
  rig.seat=int(f.seat)
@@ -443,13 +450,23 @@ func advance_remains(tick):
   var rig=remains[idx]
   var t=(tick-rig.death)*.1
   if t<0:continue
-  var duration=3.6 if rig.infantry else 5.0
+  var duration=22.0 if rig.rubble else 3.6 if rig.infantry else 5.0
   if t>=duration:
    rig.root.queue_free()
    remains.remove_at(idx)
    continue
   var m=rig.model
-  if rig.infantry:
+  if rig.rubble:
+   if t<.45:
+    rig.body.scale.y=minf(rig.body.scale.y,maxf(.1,1.-pow(t/.45,2.)))
+   elif not rig.scorched:
+    var ruin=m.ruin
+    rig.body.scale.y=1.
+    rig.sprite.scale=Vector3.ONE*ruin.span
+    rig.sprite.material_override=sheet("shared",int(ruin.slot),8,18,rig.seat,ruin.anchor)
+    rig.shadow.visible=false
+    rig.scorched=true
+  elif rig.infantry:
    var c=m.clips
    infantry_frame(rig,rig.seat,int(c.fall)+mini(int(c.fallFrames)-1,floori(t*15.)))
    rig.shadow.scale.z=lerpf(.54,1.03,clampf(t*1.8,0.,1.))

@@ -130,3 +130,37 @@ assert.ok(!w.walkable(passenger,j))
 w.add(0,'bridge',92.5,92.5)
 assert.ok(w.walkable(passenger,j))
 console.log('Pass: shared roster, menus, four formations, sight, four stances, manual overrides, queue, patrol, waypoints, escort, transport, gates and bridges')
+
+// Wall art follows the actual blocking grid, including losses and rebuilds.
+import {tileFrame} from '../engine/barriers.mjs'
+import {N} from '../engine/sim.mjs'
+const variant=a=>tileFrame(w,a,cell(a.x,a.y),N)
+for(const k of ['wall','reinforced'])for(let turn=0;turn<4;turn++){
+ reset()
+ const tile=w.add(0,k,100.5,100.5)
+ const arms=[[0,-1],[1,0],[0,1],[-1,0]]
+ for(let j=turn;j<=turn+1;j++){
+  const [x,y]=arms[j%4]
+  w.add(0,k,100.5+x,100.5+y)
+ }
+ assert.equal(variant(tile),2+turn)
+}
+for(const k of ['wall','reinforced']){
+ reset()
+ const g=w.add(0,'gate',100.5,100.5)
+ for(let x=96;x<105;x++)if(x!==100)w.add(0,k,x+.5,100.5)
+ const closed=k==='wall'?1:5
+ assert.equal(variant(g),closed)
+ const visitor=w.add(1,'worker',100.5,99.5)
+ run(1)
+ assert.equal(variant(g),closed)
+ assert(!w.walkable(visitor,cell(g.x,g.y)))
+ const friend=w.add(0,'worker',100.5,98.5)
+ w.order(friend,100.5,103.5)
+ run(8)
+ assert.equal(variant(g),closed+2)
+ run(38)
+ assert(friend.y>102)
+ assert.equal(variant(g),closed)
+}
+console.log('Pass: wall corners, gate families, friendly passage and hostile exclusion')
