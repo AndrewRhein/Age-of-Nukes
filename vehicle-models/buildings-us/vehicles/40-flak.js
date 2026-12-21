@@ -33,23 +33,48 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
   plate(oct(9.95, 1.6), 0, Y0, SLAB, undefined, 0.05);
 
   // ---------- gun platform ----------
-  const SB = 8.75, CB = 2.25, ST = 8.4, CT = 2.1, DECK = 3.45, H = DECK - Y0;
-  const PB = oct(SB, CB), PT = oct(ST, CT);
-  frustum(PB, PT, 0.1, DECK - 0.05, CON);
+  // two stepped tiers: a wide lower tier (door, lockers, generator) with a projecting ledge,
+  // then an inset upper tier (vent ports) carrying the gun deck at 5.5 m
+  const SB = 8.75, CB = 2.25, SM = 8.6, CM = 2.2, Y1 = 3.35;          // lower tier
+  const SU = 8.15, CU = 2.1, ST = 7.95, CT = 2.0, DECK = 5.5;          // upper tier
+  const H = DECK - Y0, H1 = Y1 - Y0, H2 = DECK - Y1;
+  const PB = oct(SB, CB), PM = oct(SM, CM), PU = oct(SU, CU), PT = oct(ST, CT);
+  frustum(PB, PM, 0.1, Y1, CON);
+  plate(oct(SM + 0.13, CM + 0.05), Y1 - 0.12, Y1 + 0.2, CON2, undefined, 0.05);   // tier ledge (coping)
+  frustum(PU, PT, Y1 - 0.05, DECK - 0.05, CON);
   plate(oct(ST + 0.02, CT + 0.01), DECK - 0.3, DECK, CON2, undefined, 0.05);   // deck cap
 
   // face frames: group whose local +X is the outward normal, local +Y runs up the battered face, local +Z along the face
-  const faces = [];
-  for (let i = 0; i < 8; i++){
-    const a = PB[i], b = PB[(i+1)%8], at = PT[i], bt = PT[(i+1)%8];
-    const mx = (a[0]+b[0])/2, mz = (a[1]+b[1])/2, tx = (at[0]+bt[0])/2, tz = (at[1]+bt[1])/2;
-    const L = Math.hypot(b[0]-a[0], b[1]-a[1]), LT = Math.hypot(bt[0]-at[0], bt[1]-at[1]);
-    const nx = mx / Math.hypot(mx, mz), nz = mz / Math.hypot(mx, mz);
-    const ang = Math.atan2(nz, nx), inset = Math.hypot(mx - tx, mz - tz);
-    const G = group(mx, Y0, mz); G.rotation.y = -ang;
-    const T = group(0, 0, 0, G); T.rotation.z = Math.atan2(inset, H);
-    faces.push({ T, L, LT, ang, nx, nz, slant: Math.hypot(inset, H), inset });
+  function frames(Pb, Pt, yb, hh){
+    const out = [];
+    for (let i = 0; i < 8; i++){
+      const a = Pb[i], b = Pb[(i+1)%8], at = Pt[i], bt = Pt[(i+1)%8];
+      const mx = (a[0]+b[0])/2, mz = (a[1]+b[1])/2, tx = (at[0]+bt[0])/2, tz = (at[1]+bt[1])/2;
+      const L = Math.hypot(b[0]-a[0], b[1]-a[1]), LT = Math.hypot(bt[0]-at[0], bt[1]-at[1]);
+      const nx = mx / Math.hypot(mx, mz), nz = mz / Math.hypot(mx, mz);
+      const ang = Math.atan2(nz, nx), inset = Math.hypot(mx - tx, mz - tz);
+      const G = group(mx, yb, mz); G.rotation.y = -ang;
+      const T = group(0, 0, 0, G); T.rotation.z = Math.atan2(inset, hh);
+      out.push({ T, L, LT, ang, nx, nz, slant: Math.hypot(inset, hh), inset });
+    }
+    return out;
   }
+  const faces = frames(PB, PM, Y0, H1);          // lower tier
+  const faces2 = frames(PU, PT, Y1, H2);         // upper tier
+  // outward distance of each tier's main face at height y
+  const wallL = y => SB - (y - Y0) * (SB - SM) / H1;
+  const wallU = y => SU - (y - Y1) * (SU - ST) / H2;
+
+  // stair layout along the -Z side: top landing at deck level, flight 2, mid landing level with the ledge, flight 1
+  const SX_L = -5.0, SX_A = -3.6, TRD = 0.3, N2 = 10, YL = Y1 + 0.2, R2 = (DECK - YL) / N2, LAND = 1.2, N1 = 17, R1 = (YL - Y0) / N1;
+  const XL0 = SX_A + (N2 - 1) * TRD, XB = XL0 + LAND, XE = XB + (N1 - 1) * TRD;   // landing start/end, bottom of flight 1
+  const SZ0 = -7.98, SZ1 = -9.7;
+  const surf = x => x < SX_A ? DECK
+    : x < XL0 ? DECK - (Math.floor((x - SX_A) / TRD) + 1) * R2
+    : x < XB ? YL
+    : x < XE ? YL - (Math.floor((x - XB) / TRD) + 1) * R1 : Y0;
+  const railH = x => x <= SX_A ? DECK : x <= XL0 ? DECK + (YL - DECK) * (x - SX_A) / (XL0 - SX_A)
+    : x <= XB ? YL : x <= XE ? YL + (Y0 + R1 - YL) * (x - XB) / (XE - XB) : Y0 + R1;
   // world position of a point on face i: u along face (local z), h height above pad, out offset
   // (helper for parts we want world-placed)
 
@@ -60,7 +85,7 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
     const a = PT[i], b = PT[(i+1)%8];
     const f = faces[i];
     const dx = b[0]-a[0], dz = b[1]-a[1], L = Math.hypot(dx, dz), ux = dx/L, uz = dz/L;
-    const pieces = (i === 6) ? [[0, (6.3-2.15)], [(6.3-0.65), L]] : [[0, L]];   // stair gap on the -Z face
+    const pieces = (i === 6) ? [[0, SX_L - a[0]], [SX_A - a[0], L]] : [[0, L]];   // stair gap on the -Z face
     for (const [s0, s1] of pieces){
       const c = (s0+s1)/2, len = s1 - s0;
       const cx = a[0] + ux*c - f.nx*PTk/2, cz = a[1] + uz*c - f.nz*PTk/2;
@@ -119,9 +144,9 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
   const fAdd = (i, geo, mat, out, h, u) => add(geo, mat, out, h, u, faces[i].T);
   const tie = cyl(0.045, 0.045, 0.05, 6);
 
-  // ---- platform faces: base kick, cold joint, ribs, form ties, scuppers ----
-  const ribsAt = { 0:[-4.6,-1.55,1.55,4.8], 1:[], 2:[-5.3,5.4], 3:[], 4:[-5.6,-3.2,3.2,5.6], 5:[], 6:[-5.8,-2.95,5.7], 7:[] };
-  const busy = { 0:[[-4.3,-2.1],[-1.25,1.25],[2.1,4.3],[-6.1,-5.1]], 1:[[-0.75,0.75]], 2:[[-4.4,4.4]], 3:[[-0.75,0.75]], 4:[[-2.65,2.65]], 5:[[-0.75,0.75]], 6:[[-2.4,5.2],[-5.45,-3.3]], 7:[[-0.75,0.75]] };
+  // ---- lower tier faces: base kick, cold joint, ribs, form ties ----
+  const ribsAt = { 0:[-4.6,-1.55,1.55,4.8], 1:[], 2:[-5.3,5.4], 3:[], 4:[-4.6,-3.2,3.2,4.6], 5:[], 6:[-5.8,5.7], 7:[] };
+  const busy = { 0:[[-4.3,-2.1],[-1.25,1.25],[2.1,4.3],[-6.1,-5.1],[5.2,5.6]], 1:[[-0.75,0.75]], 2:[[-4.4,4.4]], 3:[[-0.75,0.75]], 4:[[-2.65,2.65],[-5.6,-5.2],[5.2,5.6]], 5:[[-0.75,0.75]], 6:[[-5.15,5.25]], 7:[[-0.75,0.75]] };
   for (let i = 0; i < 8; i++){
     const f = faces[i], L = f.L, mid = (f.L + f.LT) / 2;
     fAdd(i, box(0.22, 0.34, L + 0.02, 0.05), CON2, 0.05, 0.12, 0);                 // base kicker
@@ -137,12 +162,63 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
         const t = fAdd(i, tie, dark, 0.0, h, z); t.rotation.z = Math.PI/2;
       }
     }
-    if (i % 2 === 0){
-      for (const z of [-(L/2) + 1.0, (L/2) - 1.0]){
-        if (ex.some(([a, b]) => z > a - 0.2 && z < b + 0.2)) continue;
-        fAdd(i, box(0.45, 0.16, 0.22, 0.03), CON2, 0.18, f.slant - 0.45, z);       // scupper
-        fAdd(i, box(0.02, 1.2, 0.18, 0), M(0x6d6a60), 0.005, f.slant - 1.15, z);   // water stain
+  }
+
+  // ---- upper tier faces: armoured vent ports (a second row of openings), ribs, form ties, scuppers ----
+  const uAdd = (i, geo, mat, out, h, u) => add(geo, mat, out, h, u, faces2[i].T);
+  const portsAt = { 0:[-3.8,-1.3,1.3,3.8], 1:[0], 2:[-3.8,-1.3,1.2], 3:[0], 4:[-3.8,-1.3,1.3], 5:[0], 6:[1.8,4.3], 7:[0] };
+  const ribs2 = { 0:[-2.55,0,2.55], 1:[], 2:[-2.55,-0.05,4.6], 3:[], 4:[-2.55,0,2.55], 5:[], 6:[0.75,3.05], 7:[] };
+  const busy2 = { 0:[[-6.1,-5.1],[5.2,5.6]], 2:[[2.1,3.85]], 4:[[3.45,4.25],[-5.6,-5.2],[5.2,5.6]], 6:[[-6.2,0.4]] };
+  const pipesAt = { 0:[5.4], 4:[-5.4, 5.4] };
+  const pbolt = cyl(0.035, 0.035, 0.05, 6);
+  function ventPort(i, u, w){
+    const hc = 1.1, hg = 0.85;
+    uAdd(i, box(0.16, hg + 0.26, w + 0.26, 0.04), CON2, 0.04, hc, u);             // cast surround
+    uAdd(i, box(0.04, hg, w, 0), BLK, 0.13, hc, u);                               // dark opening
+    for (let k = 0; k < 5; k++){
+      const sl = uAdd(i, box(0.14, 0.05, w - 0.06, 0), GRN, 0.15, hc - hg/2 + 0.1 + k*0.165, u); sl.rotation.z = -0.55;   // louvre
+    }
+    uAdd(i, box(0.42, 0.08, w + 0.34, 0.02), GRN2, 0.25, hc + hg/2 + 0.17, u);      // rain hood
+    for (const sd of [-1, 1]){
+      uAdd(i, box(0.34, hg + 0.22, 0.05, 0.01), GRN2, 0.22, hc + 0.05, u + sd*(w/2 + 0.12));   // hood cheeks
+      for (const dh of [-1, 1]){ const b = uAdd(i, pbolt, steel, 0.13, hc + dh*(hg/2 + 0.07), u + sd*(w/2 + 0.03)); b.rotation.z = Math.PI/2; }
+    }
+  }
+  for (let i = 0; i < 8; i++){
+    const f = faces2[i], L = f.L;
+    for (const u of portsAt[i]) ventPort(i, u, i % 2 ? 0.9 : 1.4);
+    for (const z of ribs2[i]){
+      uAdd(i, box(0.2, f.slant - 0.45, 0.36, 0.05), CON2, 0.07, (f.slant - 0.45)/2 + 0.2, z);   // pilaster
+    }
+    const ex = (busy2[i] || []).concat(ribs2[i].map(z => [z - 0.35, z + 0.35]), portsAt[i].map(z => [z - (i % 2 ? 0.6 : 0.85), z + (i % 2 ? 0.6 : 0.85)]));
+    for (const h of [0.45, 0.85, 1.25, 1.65]){
+      const half = (L - (L - f.LT) * h / f.slant) / 2 - 0.35;
+      for (let z = -half; z <= half + 1e-6; z += (i % 2 ? 0.55 : 0.6)){
+        if (ex.some(([a, b]) => z > a - 0.1 && z < b + 0.1)) continue;
+        const t = uAdd(i, tie, dark, 0.0, h, z); t.rotation.z = Math.PI/2;
       }
+    }
+    if (i % 2 === 0){
+      for (const z of [-5.4, 5.4]){
+        if ((busy2[i] || []).some(([a, b]) => z > a - 0.05 && z < b + 0.05) && !(pipesAt[i] || []).includes(z)) continue;
+        uAdd(i, box(0.45, 0.16, 0.22, 0.03), CON2, 0.18, f.slant - 0.35, z);       // scupper
+        if (!(pipesAt[i] || []).includes(z)) uAdd(i, box(0.02, 1.1, 0.18, 0), M(0x6d6a60), 0.005, f.slant - 1.0, z);   // water stain
+      }
+    }
+  }
+  // downpipes from the deck scuppers, over the ledge and down the lower tier
+  {
+    const wp = (i, d, u, y) => { const n = [Math.cos(faces[i].ang), Math.sin(faces[i].ang)], t = [-n[1], n[0]]; return [n[0]*d + t[0]*u, y, n[1]*d + t[1]*u]; };
+    for (const i of [0, 4]) for (const u of pipesAt[i]){
+      rod([0.12, 0.22, u], [0.12, faces2[i].slant - 0.3, u], 0.065, GRN2, faces2[i].T, 8);
+      for (const h of [0.7, 1.5]) uAdd(i, box(0.14, 0.06, 0.2, 0.01), steel, 0.08, h, u);
+      const dU = wallU(Y1 + 0.28) + 0.12, dL = SM + 0.12;
+      rod(wp(i, dU - 0.06, u, Y1 + 0.28), wp(i, dL + 0.04, u, Y1 + 0.28), 0.065, GRN2, undefined, 8);
+      add(box(0.16, 0.16, 0.16, 0.03), GRN2, ...wp(i, dL, u, Y1 + 0.28));
+      rod(wp(i, dL, u, Y1 + 0.28), wp(i, dL, u, Y1 + 0.08), 0.065, GRN2, undefined, 8);
+      rod([0.12, 0.1, u], [0.12, faces[i].slant - 0.05, u], 0.065, GRN2, faces[i].T, 8);
+      for (const h of [0.6, 1.5, 2.4]) fAdd(i, box(0.14, 0.06, 0.2, 0.01), steel, 0.08, h, u);
+      fAdd(i, box(0.4, 0.12, 0.18, 0.02), GRN2, 0.28, 0.12, u);
     }
   }
 
@@ -182,56 +258,70 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
       fAdd(i, box(0.02, 0.12, 0.3, 0), YEL, 0.205, 0.82, z - 0.05);                  // stencil plate
     }
   }
-  lockerBank(0, -3.2, 2, 1.0); lockerBank(0, 3.2, 2, 1.0); lockerBank(4, 0, 4, 1.15); lockerBank(6, -4.37, 2, 0.9);
+  lockerBank(0, -3.2, 2, 1.0); lockerBank(0, 3.2, 2, 1.0); lockerBank(4, 0, 4, 1.15);
   for (const i of [1, 3, 5, 7]) lockerBank(i, 0, 1, 1.05);
   // cable entry box on face 4
   fAdd(4, box(0.35, 0.6, 0.8, 0.04), GRN2, 0.2, 2.45, 0);
-  for (const z of [-0.25, 0, 0.25]) rod([0.25, 2.75, z], [0.25, 3.15, z], 0.05, dark, faces[4].T, 6);
+  for (const z of [-0.25, 0, 0.25]) rod([0.1, 2.7, z], [0.1, 3.2, z], 0.05, dark, faces[4].T, 6);
 
-  // ---- emergency ladder on +X wall ----
+  // ---- emergency ladder with safety cage on the +X wall ----
   {
     const lz = -5.6, lx = 9.05, top = PAR + 0.85;
     for (const dz of [-0.28, 0.28]){
       rod([lx, Y0, lz + dz], [lx, top, lz + dz], 0.035, steel, undefined, 6);
-      for (const h of [0.6, 1.8, 3.0]){
-        const wx = 8.75 - (h - Y0) * (0.35 / H);
-        rod([wx - 0.05, h, lz + dz], [lx, h, lz + dz], 0.03, steel, undefined, 6);
-      }
-      rod([8.4 - 0.02, DECK + 0.6, lz + dz], [lx, DECK + 0.6, lz + dz], 0.03, steel, undefined, 6);
+      for (const h of [0.7, 1.9, 2.9]) rod([wallL(h) - 0.05, h, lz + dz], [lx, h, lz + dz], 0.03, steel, undefined, 6);
+      for (const h of [4.0, 5.0]) rod([wallU(h) - 0.05, h, lz + dz], [lx, h, lz + dz], 0.03, steel, undefined, 6);
+      rod([ST - 0.02, DECK + 0.6, lz + dz], [lx, DECK + 0.6, lz + dz], 0.03, steel, undefined, 6);
     }
     for (let h = Y0 + 0.3; h < top - 0.1; h += 0.3) rod([lx, h, lz - 0.28], [lx, h, lz + 0.28], 0.022, steel, undefined, 6);
-    // safety hoops above the deck line
-    for (const h of [DECK + 0.3, DECK + 1.0]){
+    // safety cage: hoops from 2.4 m up, tied by three vertical bars
+    const hoops = [];
+    for (let h = Y0 + 2.4; h < top - 0.05; h += 0.75) hoops.push(h);
+    for (const h of hoops){
       const hp = add(new THREE.TorusGeometry(0.36, 0.025, 5, 12, Math.PI), steel, lx, h, lz);
       hp.rotation.set(Math.PI/2, 0, -Math.PI/2);
     }
+    const hl = hoops[hoops.length - 1];
+    for (const a of [Math.PI/4, Math.PI/2, 3*Math.PI/4]){
+      rod([lx + Math.sin(a)*0.36, hoops[0], lz - Math.cos(a)*0.36], [lx + Math.sin(a)*0.36, hl, lz - Math.cos(a)*0.36], 0.02, steel, undefined, 5);
+    }
   }
 
-  // ---- stair up the -Z side ----
+  // ---- two-flight stair up the -Z side, mid landing level with the tier ledge ----
   {
-    const n = 16, rise = H / n, run = 0.35, x0 = -0.65, xL = -2.15, z0 = -8.4, z1 = -9.7;
-    const pts = [[xL, Y0 - 0.05], [xL, DECK], [x0, DECK]];
-    let x = x0;
-    for (let k = n - 1; k >= 1; k--){ pts.push([x, Y0 + k*rise]); x += run; pts.push([x, Y0 + k*rise]); }
-    pts.push([x, Y0 - 0.05]);
-    extrude(pts, z0 - z1, CON2, (z0 + z1)/2, undefined, 0.03);
-    for (let k = 1; k < n; k++){
-      const tx = x0 + (n - 1 - k)*run;
-      add(box(0.06, 0.03, 1.22, 0), YEL, tx + 0.03, Y0 + k*rise + 0.01, (z0 + z1)/2);   // nosing
+    const pts = [[SX_L, Y0 - 0.05], [SX_L, DECK], [SX_A, DECK]];
+    let x = SX_A, y = DECK;
+    for (let k = 1; k <= N2; k++){ y -= R2; pts.push([x, y]); if (k < N2){ x += TRD; pts.push([x, y]); } }
+    x += LAND; pts.push([x, y]);
+    for (let k = 1; k <= N1; k++){ y -= R1; pts.push([x, y]); if (k < N1){ x += TRD; pts.push([x, y]); } }
+    pts[pts.length - 1][1] = Y0 - 0.05;
+    extrude(pts, SZ0 - SZ1, CON2, (SZ0 + SZ1)/2, undefined, 0.03);
+    // yellow nosings on every tread edge, plus the two landing edges
+    const zw = -8.6 - (SZ1 + 0.02);
+    for (let k = 1; k < N2; k++) add(box(0.06, 0.03, 1.6, 0), YEL, SX_A + k*TRD - 0.03, DECK - k*R2 + 0.01, SZ1 + 0.82);
+    for (let k = 1; k < N1; k++) add(box(0.06, 0.03, zw, 0), YEL, XB + k*TRD - 0.03, YL - k*R1 + 0.01, (SZ1 + 0.02 + -8.6)/2);
+    add(box(0.06, 0.03, 1.6, 0), YEL, SX_A - 0.03, DECK + 0.01, SZ1 + 0.82);
+    add(box(0.06, 0.03, zw, 0), YEL, XB - 0.03, YL + 0.01, (SZ1 + 0.02 + -8.6)/2);
+    // outer railing: posts, top and knee rails following each flight
+    const rz = SZ1 + 0.08;
+    const posts = [SX_L + 0.1, SX_A - 0.05, (SX_A + XL0)/2, XL0 + 0.05, XB - 0.05, XB + 1.6, XB + 3.2, XE - 0.1];
+    for (const px of posts) rod([px, surf(px) - 0.02, rz], [px, railH(px) + 1.05, rz], 0.035, YEL, undefined, 6);
+    for (let k = 0; k < posts.length - 1; k++){
+      const p0 = posts[k], p1 = posts[k + 1];
+      rod([p0, railH(p0) + 1.05, rz], [p1, railH(p1) + 1.05, rz], 0.03, YEL, undefined, 6);
+      rod([p0, railH(p0) + 0.55, rz], [p1, railH(p1) + 0.55, rz], 0.025, YEL, undefined, 6);
     }
-    // outer railing
-    const rz = z1 + 0.08, yTop = (xx) => xx <= x0 ? DECK : Y0 + (n - 1 - (xx - x0)/run) * rise;
-    const posts = [xL + 0.1, x0 - 0.1, x0 + 1.2, x0 + 2.6, x0 + 4.0, x - 0.2];
-    for (const px of posts){
-      const y0 = yTop(px) ; rod([px, y0 - 0.02, rz], [px, y0 + 1.05, rz], 0.035, YEL, undefined, 6);
+    // balusters, one per tread
+    for (let px = SX_A + 0.15; px < XE - 0.2; px += TRD){
+      if (posts.some(q => Math.abs(q - px) < 0.12)) continue;
+      rod([px, surf(px), rz], [px, railH(px) + 1.03, rz], 0.015, YEL, undefined, 4);
     }
-    rod([xL + 0.1, DECK + 1.05, rz], [x0 - 0.1, DECK + 1.05, rz], 0.03, YEL, undefined, 6);
-    rod([xL + 0.1, DECK + 0.55, rz], [x0 - 0.1, DECK + 0.55, rz], 0.025, YEL, undefined, 6);
-    rod([x0 - 0.1, DECK + 1.05, rz], [x - 0.2, yTop(x - 0.2) + 1.05, rz], 0.03, YEL, undefined, 6);
-    rod([x0 - 0.1, DECK + 0.55, rz], [x - 0.2, yTop(x - 0.2) + 0.55, rz], 0.025, YEL, undefined, 6);
-    // landing end rail (west side)
-    rod([xL + 0.1, DECK + 1.05, rz], [xL + 0.1, DECK + 1.05, z0 + 0.05], 0.03, YEL, undefined, 6);
-    rod([xL + 0.1, DECK - 0.02, z0 + 0.1], [xL + 0.1, DECK + 1.05, z0 + 0.1], 0.035, YEL, undefined, 6);
+    // top landing end rail (west side)
+    rod([SX_L + 0.1, DECK + 1.05, rz], [SX_L + 0.1, DECK + 1.05, SZ0 + 0.05], 0.03, YEL, undefined, 6);
+    rod([SX_L + 0.1, DECK - 0.02, SZ0 + 0.1], [SX_L + 0.1, DECK + 1.05, SZ0 + 0.1], 0.035, YEL, undefined, 6);
+    // mid landing inner end rail where it meets the ledge, and a landing light on the upper wall
+    add(box(0.1, 0.22, 0.32, 0.03), GRN2, XB - 0.6, YL + 1.7, -wallU(YL + 1.7) - 0.05).rotation.y = Math.PI/2;
+    add(box(0.06, 0.15, 0.24, 0.01), lamp, XB - 0.6, YL + 1.7, -wallU(YL + 1.7) - 0.11).rotation.y = Math.PI/2;
   }
 
   // ---- generator housing on the +Z wall ----
@@ -262,7 +352,7 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
     rod([gx0 + 0.6, gy1, cz], [gx0 + 0.6, gy1 + 1.9, cz], 0.13, dark, undefined, 10);
     rod([gx0 + 0.6, gy1 + 1.9, cz], [gx0 + 0.6, gy1 + 2.05, cz + 0.25], 0.13, dark, undefined, 10);
     add(cyl(0.2, 0.2, 0.25, 10), steel, gx0 + 0.6, gy1 + 0.25, cz);                              // muffler collar
-    rod([gx0 + 0.6, gy1 + 1.4, cz - 0.05], [gx0 + 0.6, gy1 + 1.4, 8.7 - (gy1 + 1.4 - Y0) * 0.35 / H - 0.3], 0.03, steel, undefined, 6);
+    rod([gx0 + 0.6, gy1 + 1.4, cz - 0.05], [gx0 + 0.6, gy1 + 1.4, wallU(gy1 + 1.4) - 0.03], 0.03, steel, undefined, 6);
     // roof vents
     for (const vx of [gx0 + 2.0, gx0 + 3.4]){ add(box(0.6, 0.2, 0.6, 0.03), GRN2, vx, gy1 + 0.2, cz); add(box(0.7, 0.05, 0.7, 0.02), GRN3, vx, gy1 + 0.32, cz); }
     // fuel tank on saddles
@@ -273,14 +363,14 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
     for (const sx of [tx0 + 0.4, tx1 - 0.4]){ const strap = add(new THREE.TorusGeometry(tr + 0.02, 0.025, 4, 14, Math.PI), steel, sx, Y0 + 0.2 + tr, 9.1); strap.rotation.y = Math.PI/2; }
     add(cyl(0.12, 0.12, 0.15, 8), YEL, (tx0 + tx1)/2, Y0 + 0.25 + tr*2, 9.1);                   // filler cap
     rod([tx0, Y0 + 0.5, 9.1], [gx1, Y0 + 0.5, 9.1], 0.04, dark, undefined, 6);                     // fuel line
-    // conduits up the wall to the deck
-    for (const [k, dx] of [[0, -3.0], [1, -2.75], [2, -2.5]]){
-      const ya = gy1 + 0.1, yb = DECK - 0.45;
-      const za = 8.75 - (ya - Y0) * 0.35 / H + 0.08, zb = 8.75 - (yb - Y0) * 0.35 / H + 0.08;
-      rod([dx, gy1 - 0.05, za], [dx, yb, zb], 0.05, dark, undefined, 6);
-      for (const y of [ya + 0.25]) add(box(0.14, 0.06, 0.14, 0), steel, dx, y, za - 0.02);
+    // conduits up the lower wall, through the ledge and up the upper wall to the deck
+    for (const dx of [-3.0, -2.75, -2.5]){
+      const ya = gy1 - 0.05, yb = Y1 - 0.02, yc = Y1 + 0.12, yd = DECK - 0.45;
+      rod([dx, ya, wallL(ya) + 0.08], [dx, yb, wallL(yb) + 0.08], 0.05, dark, undefined, 6);
+      rod([dx, yc, wallU(yc) + 0.08], [dx, yd, wallU(yd) + 0.08], 0.05, dark, undefined, 6);
+      for (const y of [gy1 + 0.35, Y1 + 0.75, Y1 + 1.35]) add(box(0.14, 0.06, 0.14, 0), steel, dx, y, (y < Y1 ? wallL(y) : wallU(y)) + 0.06);
     }
-    add(box(1.1, 0.5, 0.3, 0.03), GRN2, -2.75, DECK - 0.4, 8.75 - (DECK - 0.4 - Y0) * 0.35 / H + 0.1);   // junction box
+    add(box(1.1, 0.5, 0.3, 0.03), GRN2, -2.75, DECK - 0.4, wallU(DECK - 0.4) + 0.1);   // junction box
   }
 
   // ---- parapet: sandbag courses, team bands, seams, anchor bolts ----
@@ -326,12 +416,12 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
   {
     // concrete paving slabs on the deck (skip the turret plinth)
     const t = 1.3;
-    for (let gx = -7.0; gx <= 7.0 + 1e-6; gx += t){
-      for (let gz = -7.0; gz <= 7.0 + 1e-6; gz += t){
+    for (let gx = -6.5; gx <= 6.5 + 1e-6; gx += t){
+      for (let gz = -6.5; gz <= 6.5 + 1e-6; gz += t){
         const ax = Math.abs(gx), az = Math.abs(gz);
         if (ax + az > 2*ST - CT - 1.35) continue;                 // outside the chamfer
         if (Math.hypot(gx - RC[0], gz - RC[1]) < 5.0 + t*0.6) continue;  // under the turret plinth
-        if (ax > 7.1 || az > 7.1) continue;
+        if (ax > ST - PTk - 0.6 || az > ST - PTk - 0.6) continue;
         add(box(t - 0.07, 0.04, t - 0.07, 0.015), (Math.round(gx*7 + gz*3) % 3) ? CON3 : CON, gx, DECK + 0.01, gz);
       }
     }
@@ -341,7 +431,7 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
       add(box(0.3, 0.04, 0.3, 0.01), steel, x, DECK + 0.05, z);
       const tr = add(new THREE.TorusGeometry(0.1, 0.025, 5, 10), steel, x, DECK + 0.13, z); tr.rotation.y = a;
     }
-    for (const [x, z] of [[6.9, 3.6], [6.9, -3.6], [-6.9, 3.6], [-6.9, -3.6]]){
+    for (const [x, z] of [[6.7, 4.4], [6.7, -4.4], [-6.7, 4.4], [-6.7, -4.4]]){
       add(box(0.5, 0.03, 0.5, 0.01), dark, x, DECK + 0.04, z);
       for (let k = -2; k <= 2; k++) add(box(0.04, 0.02, 0.44, 0), steel, x + k*0.09, DECK + 0.055, z);
     }
@@ -352,14 +442,14 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
     rod([-1.0, DECK + 0.17, -6.65], [-1.0, DECK + 0.17, -6.35], 0.03, steel);
     add(box(0.5, 0.02, 0.12, 0), YEL, -1.4, DECK + 0.18, -6.2);
     // cable tray from the generator junction to the turret ring
-    add(box(0.5, 0.14, 3.5, 0.02), steel, -2.75, DECK + 0.07, 6.05);
-    for (let k = 0; k < 4; k++) add(box(0.56, 0.04, 0.78, 0.01), GRN2, -2.75, DECK + 0.16, 4.6 + k*0.86);
+    add(box(0.5, 0.14, 3.1, 0.02), steel, -2.75, DECK + 0.07, 5.85);
+    for (let k = 0; k < 3; k++) add(box(0.56, 0.04, 0.78, 0.01), GRN2, -2.75, DECK + 0.16, 4.75 + k*0.86);
     // fire extinguisher by the stair head
-    add(box(0.3, 0.4, 0.1, 0.02), steel, -2.7, DECK + 0.55, -7.74);
-    add(cyl(0.11, 0.11, 0.55, 10), M(0xb32418), -2.7, DECK + 0.55, -7.6);
-    add(cyl(0.04, 0.05, 0.12, 6), dark, -2.7, DECK + 0.88, -7.6);
+    add(box(0.3, 0.4, 0.1, 0.02), steel, -3.15, DECK + 0.55, -(ST - PTk) + 0.12);
+    add(cyl(0.11, 0.11, 0.55, 10), M(0xb32418), -3.15, DECK + 0.55, -(ST - PTk) + 0.26);
+    add(cyl(0.04, 0.05, 0.12, 6), dark, -3.15, DECK + 0.88, -(ST - PTk) + 0.26);
     // ready-ammunition lockers against the parapet inner face
-    const lockAt = [[0, 3.5], [0, 9.1], [2, 3.0], [2, 6.0], [4, 3.5], [4, 9.1], [6, 9.5], [6, 11.4]];
+    const lockAt = [[0, 3.15], [0, 8.75], [2, 2.65], [2, 5.65], [4, 3.15], [4, 8.75], [6, 8.9], [6, 10.7]];
     for (const [ei, sv] of lockAt){
       const a = PT[ei], b = PT[(ei+1)%8], L = Math.hypot(b[0]-a[0], b[1]-a[1]);
       const ux = (b[0]-a[0])/L, uz = (b[1]-a[1])/L, f = faces[ei];
@@ -574,7 +664,7 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
 
   // ---- armour facing on the parapet inner face (skipped behind lockers) ----
   {
-    const lockS = { 0:[3.5, 9.1], 2:[3.0, 6.0], 4:[3.5, 9.1], 6:[9.5, 11.4] };
+    const lockS = { 0:[3.15, 8.75], 2:[2.65, 5.65], 4:[3.15, 8.75], 6:[8.9, 10.7] };
     for (const g of parSegs){
       const rotY = -Math.atan2(g.uz, g.ux), len = g.s1 - g.s0;
       const n = Math.max(1, Math.round(len / 1.3)), pw = len / n;
@@ -591,64 +681,26 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
       }
     }
   }
-  // ---- steel corner guards on the eight platform arrises ----
-  for (let i = 0; i < 8; i++){
-    const b0 = PB[i], t0 = PT[i];
-    rod([b0[0], Y0 + 0.3, b0[1]], [t0[0], DECK - 0.15, t0[1]], 0.09, GRN2, undefined, 6);
-    for (let k = 0; k < 5; k++){
-      const t = (k + 0.5) / 5, x = b0[0] + (t0[0]-b0[0])*t, z = b0[1] + (t0[1]-b0[1])*t;
-      add(box(0.16, 0.08, 0.16, 0.02), steel, x, Y0 + 0.3 + (DECK - 0.45 - Y0)*t, z);
+  // ---- steel corner guards on the arrises of both tiers ----
+  for (const [Pb, Pt, ya, yb, n] of [[PB, PM, Y0 + 0.3, Y1 - 0.15, 4], [PU, PT, Y1 + 0.3, DECK - 0.15, 3]]){
+    for (let i = 0; i < 8; i++){
+      const b0 = Pb[i], t0 = Pt[i];
+      const fb = (ya - (ya === Y0 + 0.3 ? Y0 : Y1)) / (ya === Y0 + 0.3 ? H1 : H2), ft = (yb - (ya === Y0 + 0.3 ? Y0 : Y1)) / (ya === Y0 + 0.3 ? H1 : H2);
+      const pa = [b0[0] + (t0[0]-b0[0])*fb, ya, b0[1] + (t0[1]-b0[1])*fb], pb = [b0[0] + (t0[0]-b0[0])*ft, yb, b0[1] + (t0[1]-b0[1])*ft];
+      rod(pa, pb, 0.09, GRN2, undefined, 6);
+      for (let k = 0; k < n; k++){
+        const t = (k + 0.5) / n;
+        add(box(0.16, 0.08, 0.16, 0.02), steel, pa[0] + (pb[0]-pa[0])*t, ya + (yb - ya)*t, pa[2] + (pb[2]-pa[2])*t);
+      }
     }
   }
   // ---- form ties on the stair's side face ----
-  {
-    const n = 16, rise = H / n, run = 0.35, x0 = -0.65;
-    for (let x = -2.0; x < 4.6; x += 0.55){
-      const top = x <= x0 ? DECK : Y0 + (n - 1 - Math.ceil((x - x0)/run)) * rise;
-      for (let y = Y0 + 0.35; y < top - 0.2; y += 0.55){ const t = add(tie, dark, x, y, -9.7); t.rotation.x = Math.PI/2; }
-    }
-    add(box(6.6, 0.07, 0.04, 0), CON, 1.15, Y0 + 0.2, -9.71);
+  for (let x = SX_L + 0.3; x < XE; x += 0.55){
+    const top = surf(x);
+    for (let y = Y0 + 0.35; y < top - 0.2; y += 0.55){ const t = add(tie, dark, x, y, SZ1); t.rotation.x = Math.PI/2; }
   }
-  // ---- extra turret armour bolts ----
-  for (const sd of [-1, 1]){
-    const SG = group(0, TB, sd*1.8, TR); SG.rotation.x = -sd*0.1325;
-    for (let x = -2.45; x < 1.6; x += 0.28){ const b = add(tb, steel, x, 0.1, sd*0.01, SG); b.rotation.x = Math.PI/2; }
-    for (let x = -2.25; x < 1.1; x += 0.28){ const b = add(tb, steel, x, 2.0, sd*0.01, SG); b.rotation.x = Math.PI/2; }
-  }
-  {
-    const RG = group(-2.6, TB, 0, TR); RG.rotation.z = -0.1186;
-    for (let z = -1.6; z <= 1.6; z += 0.27){ add(tb, steel, -0.01, 0.1, z, RG).rotation.z = Math.PI/2; add(tb, steel, -0.01, 2.0, z, RG).rotation.z = Math.PI/2; }
-    const FG = group(2.5, TB, 0, TR); FG.rotation.z = 0.343;
-    for (let z = -1.1; z <= 1.1; z += 0.22){ add(tb, steel, 0.01, 0.1, z, FG).rotation.z = Math.PI/2; add(tb, steel, 0.01, 2.0, z*0.82, FG).rotation.z = Math.PI/2; }
-  }
-  for (const {P, sd} of pods){
-    for (let k = 0; k < 10; k++){ for (const y of [-0.45, 0.45]){ const b = add(tb, steel, -1.3 + k*0.3, y, sd*0.48, P); b.rotation.x = Math.PI/2; } }
-    for (let k = 0; k < 10; k++){ for (const y of [-0.45, 0.45]){ const b = add(tb, steel, -1.3 + k*0.3, y, -sd*0.48, P); b.rotation.x = Math.PI/2; } }
-    add(box(0.06, 0.8, 0.8, 0.02), GRN2, -1.47, 0, 0, P);                              // pod rear cap
-  }
-
-  // ---- cornice blocks under the parapet, drain slots ----
-  for (const g of parSegs){
-    const rotY = -Math.atan2(g.uz, g.ux), len = g.s1 - g.s0, n = Math.max(1, Math.round(len / 1.05)), bl = len / n;
-    for (let k = 0; k < n; k++){
-      const sv = g.s0 + bl*(k + 0.5), x = g.a[0] + g.ux*sv + g.nx*0.06, z = g.a[1] + g.uz*sv + g.nz*0.06;
-      const c = add(box(bl - 0.05, 0.2, 0.2, 0.03), CON2, x, DECK - 0.12, z); c.rotation.y = rotY;
-    }
-    for (let sv = g.s0 + 1.2; sv < g.s1 - 0.8; sv += 2.9){
-      const x = g.a[0] + g.ux*sv + g.nx*0.0, z = g.a[1] + g.uz*sv + g.nz*0.0;
-      const d = add(box(0.3, 0.1, 0.04, 0), dark, x, DECK + 0.1, z); d.rotation.y = rotY;
-    }
-  }
-  // ---- lighting conduit along the parapet inner face, with clamps ----
-  for (const g of parSegs){
-    const rotY = -Math.atan2(g.uz, g.ux), off = PTk + 0.06;
-    const A = [g.a[0] + g.ux*(g.s0 + 0.05) - g.nx*off, g.a[1] + g.uz*(g.s0 + 0.05) - g.nz*off];
-    const B = [g.a[0] + g.ux*(g.s1 - 0.05) - g.nx*off, g.a[1] + g.uz*(g.s1 - 0.05) - g.nz*off];
-    rod([A[0], DECK + 0.98, A[1]], [B[0], DECK + 0.98, B[1]], 0.03, dark, undefined, 5);
-    for (let sv = g.s0 + 0.35; sv < g.s1 - 0.2; sv += 0.7){
-      const c = add(box(0.06, 0.1, 0.1, 0), steel, g.a[0] + g.ux*sv - g.nx*(PTk + 0.04), DECK + 0.98, g.a[1] + g.uz*sv - g.nz*(PTk + 0.04)); c.rotation.y = rotY;
-    }
-  }
+  add(box(XE - SX_L - 0.2, 0.07, 0.04, 0), CON, (XE + SX_L)/2, Y0 + 0.2, SZ1 - 0.01);
+  add(box(XL0 - SX_L + 0.6, 0.07, 0.04, 0), CON, (XL0 + SX_L)/2 + 0.2, YL - 0.25, SZ1 - 0.01);
   // ---- wall formwork lines, bulkhead lights, downpipes ----
   for (let i = 0; i < 8; i++){
     const f = faces[i];
@@ -660,11 +712,6 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
     fAdd(i, box(0.06, 0.03, 0.3, 0), steel, 0.15, 2.88, z);
     rod([0.04, 2.6, z], [0.04, 2.0, z], 0.025, dark, faces[i].T, 5);
   }
-  for (const [i, z] of [[0, 6.0], [4, -6.2], [4, 6.2]]){
-    rod([0.12, 0.1, z], [0.12, faces[i].slant - 0.3, z], 0.065, GRN2, faces[i].T, 8);
-    for (const h of [0.6, 1.5, 2.4]) fAdd(i, box(0.14, 0.06, 0.2, 0.01), steel, 0.08, h, z);
-    fAdd(i, box(0.4, 0.12, 0.18, 0.02), GRN2, 0.28, 0.12, z);
-  }
   // ---- turret base skirt plates, mast rungs, radar dipoles ----
   for (let k = 0; k < 24; k++){
     const a = k/24*Math.PI*2, pl = add(box(0.04, 0.16, 0.6, 0.01), dark, Math.cos(a)*2.66, 0.08, Math.sin(a)*2.66, TR);
@@ -674,18 +721,9 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
   for (const sd of [-1, 1]) rod([-2.22, TT + 0.3, sd*0.13], [-2.22, TT + 2.2, sd*0.13], 0.018, steel, TR, 4);
   for (let r = 0; r < 4; r++) for (let c = 0; c < 10; c++) add(box(0.06, 0.06, 0.18, 0), GRN3, 0.27, -0.32 + r*0.13 + 0.065, -1.35 + c*0.3, SR);
   for (let k = 0; k < 5; k++) add(box(0.05, 0.9, 0.06, 0), GRN2, -0.24, -0.05, -1.2 + k*0.6, SR);
-  // stair balusters
-  {
-    const n = 16, rise = H / n, run = 0.35, x0 = -0.65, rz = -9.62;
-    for (let k = 1; k < n - 1; k += 1){
-      const x = x0 + k*run + 0.17, y = Y0 + (n - 1 - k) * rise;
-      if (x > 4.4) break;
-      rod([x, y, rz], [x, y + 0.98 - 0.02, rz], 0.015, YEL, undefined, 4);
-    }
-  }
 
   // ---- ready-round racks on the deck (ammunition cans in steel racks) ----
-  for (const [ei, sv] of [[4, 6.3], [0, 6.3]]){
+  for (const [ei, sv] of [[4, 5.95], [0, 5.95]]){
     const a = PT[ei], b = PT[(ei+1)%8], L = Math.hypot(b[0]-a[0], b[1]-a[1]);
     const ux = (b[0]-a[0])/L, uz = (b[1]-a[1])/L, f = faces[ei], rotY = -Math.atan2(uz, ux);
     const at = (s2, off, y, geo, mat) => { const m = add(geo, mat, a[0] + ux*s2 - f.nx*off, y, a[1] + uz*s2 - f.nz*off); m.rotation.y = rotY; return m; };
@@ -713,6 +751,13 @@ registerVehicle({ id:'flak', name:'Anti-aircraft emplacement', nation:'United St
     for (let k = 0; k < 8; k++) add(box(0.48, 0.04, 0.56, 0), GRN2, 0.25, 0.45 + k*0.35, 3.85, T);
     add(box(0.5, 0.35, 0.6, 0.03), GRN2, 0.27, 0.25, 3.85, T);
     for (const h of [1.0, 2.2]) add(box(0.1, 0.08, 0.7, 0.01), steel, 0.05, h, 3.85, T);
+    // second run up the upper tier, with a transfer housing on the ledge
+    const T2 = faces2[i].T, s2 = faces2[i].slant;
+    add(box(0.42, s2 - 0.3, 0.5, 0.04), GRN, 0.25, s2/2 + 0.1, 3.85, T2);
+    for (let k = 0; k < 5; k++) add(box(0.48, 0.04, 0.56, 0), GRN2, 0.25, 0.45 + k*0.35, 3.85, T2);
+    for (const h of [0.8, 1.6]) add(box(0.1, 0.08, 0.7, 0.01), steel, 0.05, h, 3.85, T2);
+    add(box(0.66, 0.4, 0.62, 0.04), GRN2, -(SU + SM + 0.13)/2 - 0.02, Y1 + 0.38, -3.85);
+    add(box(0.7, 0.05, 0.66, 0.01), GRN3, -(SU + SM + 0.13)/2 - 0.02, Y1 + 0.6, -3.85);
   }
 
   // ---- finishing details ----

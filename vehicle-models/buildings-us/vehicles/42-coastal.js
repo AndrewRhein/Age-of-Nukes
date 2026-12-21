@@ -85,7 +85,7 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   // =====================================================================
   // 2. CASEMATE: one huge sloped reinforced-concrete block
   // =====================================================================
-  const xF=12.6, xR=-11.0, zS=12.6, ch=2.6, Y0=SLAB, Y1=6.4, YR=6.9;
+  const xF=12.6, xR=-11.0, zS=12.6, ch=2.6, Y0=SLAB, Y1=10.0, YR=10.5;
   const CB = [[xF,-zS+ch],[xF,zS-ch],[xF-ch,zS],[xR+ch,zS],[xR,zS-ch],[xR,-zS+ch],[xR+ch,-zS],[xF-ch,-zS]];
   const CD = [2.4,2.0,1.6,1.4,1.2,1.4,1.6,2.0];
   const CT = offsetPoly(CB, CD);
@@ -98,7 +98,7 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   // =====================================================================
   // 3. MAIN GUN TURRET (stealth-faceted naval mount) on a barbette
   // =====================================================================
-  const TX = 0.6;
+  const TX = 0.4;
   const barb = group(TX, YR, 0);
   add(cyl(5.0,5.3,0.7,36), concL, 0, 0.35, 0, barb);
   const TR = group(TX, YR+0.7, 0);
@@ -117,16 +117,16 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   const GUN = group(4.1, 1.6, 0, TR); GUN.rotation.z = 0.06;
   add(box(2.0,1.6,1.9,0.14), armorD, 0.3, 0, 0, GUN);              // cradle block / mantlet
   add(xcyl(0.5,0.72,1.2,16), armorD, 1.6, 0, 0, GUN);              // gun shield boot
-  add(xcyl(0.34,0.43,7.4,16), steel, 5.6, 0, 0, GUN);              // barrel
+  add(xcyl(0.34,0.43,6.5,16), steel, 5.15, 0, 0, GUN);              // barrel
   add(xcyl(0.55,0.55,1.5,16), armorD, 4.6, 0, 0, GUN);             // bore evacuator
-  add(xcyl(0.45,0.45,0.8,16), steel, 9.7, 0, 0, GUN);              // muzzle
+  add(xcyl(0.45,0.45,0.8,16), steel, 8.8, 0, 0, GUN);              // muzzle
 
   // =====================================================================
   // 4. FIRE-CONTROL TOWER (rear left)
   // =====================================================================
   const TW = group(-6.6, YR, -5.4);
   const WB = [[1.9,-1.4],[1.9,1.4],[1.4,1.9],[-1.4,1.9],[-1.9,1.4],[-1.9,-1.4],[-1.4,-1.9],[1.4,-1.9]];
-  const WD = 0.35, WH = 3.4;
+  const WD = 0.5, WH = 6.2;
   const WT = offsetPoly(WB, WD);
   frustum(WB, WT, 0, WH, conc, TW);
   const WF = faceFrames(WB, WD, 0, WH);    // 0 +x, 2 +z, 4 -x, 6 -z
@@ -151,11 +151,11 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
     add(box(0.25,0.06,0.6,0.01), armorD, 1.15, CY+1.13, sz*2.3, TW);
   }
   // lattice radar mast (rear of cabin roof)
-  const MX = -0.85, MB = CY, MT = CY+5.6, r0 = 0.55, r1 = 0.28;
+  const MX = -0.85, MB = CY, MT = CY+4.6, r0 = 0.55, r1 = 0.28;
   const legs = [[1,1],[1,-1],[-1,-1],[-1,1]];
   add(box(1.6,0.18,1.6,0.04), armorD, MX, CY+0.09, 0, TW);
   for(const [a,b] of legs) rod(V3(MX+a*r0, MB+0.1, b*r0), V3(MX+a*r1, MT, b*r1), 0.07, steel, TW, 6);
-  const NB = 5;
+  const NB = 4;
   for(let k=1;k<=NB;k++){
     const y0 = MB+0.1+(MT-MB-0.1)*(k-1)/NB, y1 = MB+0.1+(MT-MB-0.1)*k/NB;
     const ra = r0+(r1-r0)*(k-1)/NB, rb = r0+(r1-r0)*k/NB;
@@ -263,8 +263,12 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   // 9. REAR PORTAL: armoured double doors with a ramp
   // =====================================================================
   const PZ = 3.8;
-  add(box(2.7,5.3,PZ*2,0.15), conc, -10.35, Y0+2.65, 0);                // portal block
-  frustum([[-11.7,-PZ],[-9.0,-PZ],[-9.0,PZ],[-11.7,PZ]], [[-11.2,-PZ+0.4],[-9.0,-PZ+0.4],[-9.0,PZ-0.4],[-11.2,PZ-0.4]], Y0+5.3, Y0+5.8, concL);
+  add(box(2.7,6.8,PZ*2,0.15), conc, -10.35, Y0+3.4, 0);                // portal block
+  frustum([[-11.7,-PZ],[-9.0,-PZ],[-9.0,PZ],[-11.7,PZ]], [[-11.2,-PZ+0.4],[-9.0,-PZ+0.4],[-9.0,PZ-0.4],[-11.2,PZ-0.4]], Y0+6.8, Y0+7.3, concL);
+  // armoured air-intake grille above the doors
+  add(box(0.16,1.0,3.4,0.03), armorD, -11.74, 6.0, 0);
+  for(let k=0;k<5;k++) add(box(0.26,0.07,3.2,0.01), armor, -11.8, 5.64+k*0.18, 0);
+  for(const z of [-1.6,1.6]) for(const y of [5.58,6.42]) add(cyl(0.05,0.05,0.08,6).rotateZ(PI/2), steel, -11.84, y, z);
   add(box(0.12,3.8,5.3,0.02), black, -11.72, 2.95, 0);                  // opening
   for(const sz of [-1,1]){
     add(box(0.2,3.55,2.45,0.04), armorD, -11.8, 2.92, sz*1.27);         // door leaf
@@ -295,7 +299,7 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
 
   // --- precast armour panels with form-tie cones on every casemate face
   F.forEach((f, fi) => {
-    const rows = 4, h = f.slant/rows;
+    const rows = 6, h = f.slant/rows;
     for(let r=0;r<rows;r++){
       const t = h*(r+0.5), [l0,r0] = f.range(h*r+0.1), [l1,r1] = f.range(h*(r+1)-0.1);
       const L = Math.max(l0,l1)+0.12, R = Math.min(r0,r1)-0.12, W = R-L; if(W < 0.8) continue;
@@ -310,20 +314,24 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
 
   // --- team-colour band, segmented, along both long sides and the chamfered corners
   for(const fi of [1,2,3,5,6,7]){
-    const f = F[fi], t = 2.35, [l,r] = f.range(t+0.4), W = r-l-0.6, n = Math.max(1, Math.round(W/2.8)), sw = W/n;
+    const f = F[fi], t = 3.3, [l,r] = f.range(t+0.4), W = r-l-0.6, n = Math.max(1, Math.round(W/2.8)), sw = W/n;
     for(let k=0;k<n;k++) onF(f, l+0.3+sw*(k+0.5), t, sw-0.35, 0.62, 0.1, team);
   }
 
   // --- front observation slit with armoured shutters and concrete visor
   {
-    const f = F[0], s0 = f.len/2, t = 4.35, W = 15.0;
+    const f = F[0], s0 = f.len/2;
+    const slit = (t, W, n) => {
     onF(f, s0, t, W, 0.55, 0.11, black);
     onF(f, s0, t+0.5, W+0.8, 0.32, 0.95, concL, undefined, 0.02, 0.06);     // visor
     onF(f, s0, t-0.42, W+0.8, 0.22, 0.4, concL, undefined, 0.02, 0.04);     // sill
     for(const e of [-1,1]) onF(f, s0+e*(W/2+0.25), t, 0.5, 1.0, 0.45, concL, undefined, 0.02, 0.05);   // cheeks
-    const n = 14;
     for(let k=0;k<=n;k++) onF(f, s0-W/2+W*k/n, t, 0.14, 0.58, 0.16, armorD);                 // mullions
     for(let k=0;k<n;k++) if(k%3!==1) onF(f, s0-W/2+W*(k+0.5)/n, t+0.1, W/n-0.2, 0.3, 0.13, armor);   // shutters (some open)
+    for(let k=0;k<=9;k++) onF(f, s0-W/2-0.4+k*(W+0.8)/9, t+0.33, 0.14, 0.28, 0.82, concD, undefined, 0.02, 0.02);   // visor brackets
+    };
+    slit(7.9, 15.0, 14);      // upper observation gallery
+    slit(5.0, 12.6, 12);      // lower observation gallery
     // lower firing embrasures
     for(const s of [3.2, 7.4, 12.6, 16.8]){
       onF(f, s, 1.75, 1.5, 0.95, 0.2, concL, undefined, 0.02, 0.05);
@@ -339,8 +347,17 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
     for(let k=0;k<5;k++) onF(f, s, t-0.36+k*0.18, 1.32, 0.07, 0.3, armor);
     for(const ds of [-0.68,0.68]) for(const dt of [-0.42,0.42]) onFg(f, s+ds, t+dt, 0.2, boltG, steel);
   };
-  for(const s of [3.2, 9.2, 15.2]){ vent(F[2], s, 4.6); vent(F[6], s, 4.6); }
-  vent(F[4], 2.6, 4.4); vent(F[4], 17.4, 4.4);
+  for(const s of [3.2, 9.2, 15.2]){ vent(F[2], s, 7.4); vent(F[6], s, 7.4); }
+  vent(F[4], 2.6, 7.2); vent(F[4], 17.4, 7.2); vent(F[4], 2.6, 4.6); vent(F[4], 17.4, 4.6);
+  // side gallery: firing slits with concrete hoods on both long walls
+  const sideSlit = (f, s, t) => {
+    onF(f, s, t, 1.7, 1.0, 0.2, concL, undefined, 0.02, 0.05);
+    onF(f, s, t, 1.2, 0.42, 0.24, black);
+    onF(f, s, t+0.34, 1.9, 0.18, 0.5, concL, undefined, 0.02, 0.04);
+    onF(f, s, t+0.08, 1.12, 0.12, 0.3, armorD);
+    for(const ds of [-0.7,0.7]) onFg(f, s+ds, t, 0.2, boltG, steel);
+  };
+  for(const s of [3.2, 9.2, 15.2]){ sideSlit(F[2], s, 5.3); sideSlit(F[6], s, 5.3); }
 
   // --- floodlights on brackets
   const light = (f, s, t) => {
@@ -349,10 +366,10 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
     const p = fpos(f, s, t+0.05, 0.62); const hd = add(box(0.4,0.32,0.36,0.04), armorD, p.x,p.y,p.z); hd.quaternion.copy(f.q);
     onFg(f, s, t-0.02, 0.81, discG(0.12), lamp);
   };
-  light(F[4], 5.6, 4.9); light(F[4], 14.4, 4.9);
-  light(F[2], 1.0, 5.2); light(F[2], 17.4, 5.2); light(F[6], 1.0, 5.2); light(F[6], 17.4, 5.2);
-  light(F[1], F[1].len/2, 4.9); light(F[7], F[7].len/2, 4.9);
-  light(F[3], F[3].len/2, 4.9); light(F[5], F[5].len/2, 4.9);
+  light(F[4], 5.6, 8.4); light(F[4], 14.4, 8.4);
+  light(F[2], 1.0, 8.6); light(F[2], 17.4, 8.6); light(F[6], 1.0, 8.6); light(F[6], 17.4, 8.6);
+  light(F[1], F[1].len/2, 8.4); light(F[7], F[7].len/2, 8.4);
+  light(F[3], F[3].len/2, 8.4); light(F[5], F[5].len/2, 8.4);
 
   // --- roof drain spouts with water stains
   for(const fi of [2,4,6]){ const f = FC[fi], g = F[fi];
@@ -365,14 +382,15 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
     const off = 0.19, top = f.slant+0.55;
     for(const sd of [-0.3,0.3]){
       onF(f, s+sd, top/2-0.05, 0.08, top+0.1, 0.08, steel, undefined, -off+0.04);
-      for(const t of [0.6, f.slant*0.5, f.slant-0.4]) onF(f, s+sd, t, 0.07, 0.07, 0.26, steel, undefined, 0.02);
+      for(let t=0.6; t<f.slant; t+=2.3) onF(f, s+sd, t, 0.07, 0.07, 0.26, steel, undefined, 0.02);
+      onF(f, s+sd, f.slant-0.4, 0.07, 0.07, 0.26, steel, undefined, 0.02);
       const a = fpos(f, s+sd, top-0.05, off), inw = V3(-f.n.x,0,-f.n.z).normalize();
       const b = V3(a.x+inw.x*1.0, YR+1.05, a.z+inw.z*1.0);
       rod(a, b, 0.04, steel); rod(b, V3(b.x, YR, b.z), 0.04, steel); add(box(0.16,0.04,0.16,0.01), steel, b.x, YR+0.02, b.z);
     }
     for(let t=0.25;t<top-0.2;t+=0.32) onF(f, s, t, 0.62, 0.05, 0.05, steel, undefined, -off+0.025);
   };
-  ladder(F[2], 15.0); ladder(F[6], 3.4); ladder(F[4], 16.0);
+  ladder(F[2], 12.9); ladder(F[6], 5.4); ladder(F[4], 16.0);
 
   // --- roof railing on the sides and rear
   {
@@ -465,9 +483,9 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   for(let k=0;k<36;k++){ const a=(k+0.5)/36*PI*2; add(cyl(0.07,0.07,0.1,6), steel, Math.cos(a)*5.18, 0.05, Math.sin(a)*5.18, barb).position.y = 0.36; }
   // gun detail: boot bellows, barrel clamps, muzzle slots
   for(const x of [1.25,1.55,1.85]) add(xcyl(0.6-(x-1.25)*0.2,0.6-(x-1.25)*0.2,0.1,16), armor, x, 0, 0, GUN);
-  for(const x of [2.8, 3.4, 6.2, 7.4, 8.6]) add(xcyl(0.42,0.42,0.12,14), armorD, x, 0, 0, GUN);
-  for(const sz of [-1,1]) for(const x of [9.5, 9.85]) add(box(0.18,0.32,0.08,0.02), black, x, 0, sz*0.43, GUN);
-  add(xcyl(0.48,0.48,0.1,16), armorD, 10.08, 0, 0, GUN);
+  for(const x of [2.8, 3.4, 6.0, 7.0, 7.8]) add(xcyl(0.42,0.42,0.12,14), armorD, x, 0, 0, GUN);
+  for(const sz of [-1,1]) for(const x of [8.6, 8.95]) add(box(0.18,0.32,0.08,0.02), black, x, 0, sz*0.43, GUN);
+  add(xcyl(0.48,0.48,0.1,16), armorD, 9.18, 0, 0, GUN);
 
   // --- hoist housing detail
   for(const {H, sz, f, fr} of HOIST){
@@ -527,7 +545,7 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   // =====================================================================
   // --- precast panels on the fire-control tower too
   WF.forEach((f) => {
-    const rows = 2, h = (f.slant-0.2)/rows;
+    const rows = 4, h = (f.slant-0.2)/rows;
     for(let r=0;r<rows;r++){
       const t = 0.1+h*(r+0.5), [l0,r0] = f.range(h*r+0.15), [l1,r1] = f.range(h*(r+1)+0.05);
       const L = Math.max(l0,l1)+0.08, R = Math.min(r0,r1)-0.08, W = R-L; if(W < 0.5) continue;
@@ -538,7 +556,11 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
       }
     }
   });
-  for(const i of [0,2,4,6]){ const f = WF[i]; const [l,r] = f.range(2.7); onF(f, (l+r)/2, 2.7, (r-l)-0.3, 0.45, 0.1, team, TW); }
+  for(const i of [0,2,4,6]){ const f = WF[i]; const tb = WH-0.75; const [l,r] = f.range(tb+0.25); onF(f, (l+r)/2, tb, (r-l)-0.3, 0.45, 0.1, team, TW); }
+  // tower observation slits (two levels) on the front and both sides
+  for(const i of [0,2,6]) for(const t of [2.6, 4.2]){ const f = WF[i]; if(i===2 && t<3) continue;
+    onF(f, f.len/2, t, 1.6, 0.6, 0.12, concL, TW, 0.02, 0.03); onF(f, f.len/2, t, 1.2, 0.3, 0.16, black, TW);
+    onF(f, f.len/2, t+0.36, 1.8, 0.12, 0.4, concL, TW, 0.02, 0.03); }
 
   // --- coping segments along the chamfered roof edge
   FC.forEach(f => { const n = Math.max(1, Math.round(f.len/1.9)), w = f.len/n;
@@ -570,7 +592,6 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   { const f = TF[7]; for(let k=0;k<5;k++) for(const dt of [0.35, 2.9]) onFg(f, 0.4+k*(f.len-0.8)/4, dt, 0.04, boltG, armorD, TR); }
 
   // --- visor support brackets over the observation slit
-  { const f = F[0]; for(let k=0;k<=9;k++) onF(f, f.len/2-7.6+k*15.2/9, 4.68, 0.14, 0.28, 0.82, concD, undefined, 0.02, 0.02); }
 
   // --- ammunition loading hatches on the roof by each hoist
   for(const sz of [-1,1]){
@@ -598,15 +619,15 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   for(let i=0;i<CB.length;i++){
     const a = V3(CB[i][0], Y0, CB[i][1]), b = V3(CT[i][0], Y1, CT[i][1]);
     beam(a, b, 0.24, armorD);
-    for(let k=1;k<=6;k++){ const p = a.clone().lerp(b, k/7); add(box(0.34,0.1,0.34,0.02), steel, p.x, p.y, p.z); }
+    for(let k=1;k<=10;k++){ const p = a.clone().lerp(b, k/11); add(box(0.34,0.1,0.34,0.02), steel, p.x, p.y, p.z); }
   }
   // --- weep holes along the foot of every wall
   F.forEach(f => { const [l,r] = f.range(0.5); const n = Math.max(1, Math.round((r-l-0.6)/1.25));
     for(let k=0;k<=n;k++){ const s = l+0.3+(r-l-0.6)*k/n; if(f === F[4] && Math.abs(s-f.len/2) < 4.3) continue; onFg(f, s, 0.52, 0.04, discG(0.08), black); } });
   // --- louvred vents on the chamfered corners
-  for(const fi of [1,3,5,7]) vent(F[fi], F[fi].len/2, 3.75);
+  for(const fi of [1,3,5,7]){ vent(F[fi], F[fi].len/2, 6.2); vent(F[fi], F[fi].len/2, 4.6); }
   // --- climbing rungs and cable on the radar mast
-  for(let k=0;k<18;k++){ const q = (k+0.5)/18, y = MB+0.3+(MT-MB-0.5)*q, rr = r0+(r1-r0)*(y-MB)/(MT-MB);
+  for(let k=0;k<15;k++){ const q = (k+0.5)/15, y = MB+0.3+(MT-MB-0.5)*q, rr = r0+(r1-r0)*(y-MB)/(MT-MB);
     add(box(0.05,0.05,rr*2,0.01), steel, MX-rr-0.02, y, 0, TW); }
   rod(V3(MX+0.05, MB+0.2, 0.05), V3(MX+0.05, MT, 0.05), 0.03, black, TW, 5);
   // --- roof gutter grilles inside the edge (sides and rear)
@@ -627,7 +648,7 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   for(const x of [-1.25,0,1.25]) add(box(0.5,0.08,2.4,0.02), armorL, x, 0.79, 0, LBOX);
   for(const sz of [-1,1]) for(let k=0;k<6;k++){ const a=k/6*PI*2; add(cyl(0.05,0.05,0.06,6).rotateX(PI/2), steel, Math.cos(a)*0.22, 2.4+Math.sin(a)*0.22, sz*1.62, LN); }
   // --- sandbags along the ledge above the rear portal
-  bagLine(-10.65, -3.3, -10.65, 3.3, 2, undefined, Y0+5.8);
+  bagLine(-10.65, -3.3, -10.65, 3.3, 2, undefined, Y0+7.3);
   // --- railing on the front chamfered corners too
   {
     const RG = offsetPoly(RF, 0.3);
@@ -656,7 +677,7 @@ registerVehicle({ id:'coastal', name:'Coastal battery', nation:'United States', 
   for(let k=0;k<8;k++){ const y = 1.25+k*0.5; for(const sz of [-1,1]) add(cyl(0.05,0.05,0.06,6).rotateZ(PI/2), steel, -11.74, y, sz*2.95); }
   for(let k=0;k<9;k++) add(cyl(0.05,0.05,0.06,6).rotateZ(PI/2), steel, -11.74, 4.85+0.15, -2.4+k*0.6).position.x = -12.02;
   // --- final touches: barrel straps, embrasure shutter hinges, CIWS band, launcher cable, roof lifting anchors
-  for(const x of [2.2, 4.0, 5.3, 8.0]) add(xcyl(0.4,0.4,0.06,14), armorD, x, 0, 0, GUN);
+  for(const x of [2.2, 4.0, 5.3, 7.4]) add(xcyl(0.4,0.4,0.06,14), armorD, x, 0, 0, GUN);
   for(const s of [3.2, 7.4, 12.6, 16.8]) for(const ds of [-0.4,0.4]) onF(F[0], s+ds, 2.16, 0.16, 0.12, 0.34, steel);
   add(cyl(1.24,1.24,0.18,18), team, 0, 0.52, 0, CW);
   for(const [x,z] of [[-7.0,-9.9],[-1.5,-9.9],[4.0,-9.9],[-7.0,9.9],[-1.5,9.9],[1.5,9.9],[-8.7,-6.0],[-8.7,6.0],[9.1,-6.0],[9.1,6.0]]){

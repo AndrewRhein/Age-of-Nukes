@@ -1,5 +1,6 @@
 // Field repair station: a big open-ended steel portal-frame maintenance shelter with a curved roof,
-// a yellow overhead travelling crane, a raised inspection ramp with a pit, and built-in workshop walls.
+// a yellow overhead travelling crane, a raised inspection ramp with a pit, built-in workshop walls and a mezzanine gallery.
+// Tall for the RTS camera: roof crown 14 m, eave ~10.6 m.
 // Lot 20 m x 20 m. +X = front (drive-through), +Z = right side, +Y up.
 registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United States', role:'Repairs nearby vehicles in the field', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, M, mats} = K;
@@ -46,8 +47,9 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
 
   // ---------- key dimensions ----------
   const FL = 0.3;                      // floor top
-  const R = 19.22, YC = 9.4 - R;       // roof arc: crown 9.4 m, eave ~7.0 m
-  const EZ = 9.4;                      // roof half-width at eave
+  const CROWN = 14.0, EZ = 9.4, RISE = 3.4;   // roof arc: crown 14 m, eave ~10.6 m (tall for the RTS camera)
+  const R = (EZ*EZ + RISE*RISE)/(2*RISE), YC = CROWN - R;
+  const WT = 6.9;                      // top of the clad side walls
   const A = Math.asin(EZ / R);
   const ry = (z, r=R) => YC + Math.sqrt(r*r - z*z);
   const FX = [-9.3, -4.65, 0, 4.65, 9.3];   // portal frame lines
@@ -85,6 +87,7 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
   // 2. PORTAL FRAMES
   // =====================================================================
   const colTop = ry(9.25, R-0.15) - 0.03;
+  const HY = colTop - 1.9;             // haunch foot
   FX.forEach((xf, fi) => {
     for(const s of [-1, 1]){
       const zc = s*CZ, h = colTop - FL, yc = FL + h/2;
@@ -100,9 +103,9 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
       // web stiffeners
       for(let y = FL+1.2; y < colTop-0.5; y += 1.4) for(const sx of [-1,1]) bx(0.22, 0.05, 0.5, frameM, xf+sx*0.15, y, zc, 0.005);
       // haunch plate tying column to rafter
-      const hp = [[s*8.55, 5.0], [s*8.55, colTop-0.1], [s*6.6, ry(6.6, R-1.0)+0.1]];
+      const hp = [[s*8.55, HY], [s*8.55, colTop-0.1], [s*6.6, ry(6.6, R-1.0)+0.1]];
       xEx(hp, xf-0.06, xf+0.06, frameM, 0.01);
-      beam([xf, 5.0, s*8.55], [xf, ry(6.6, R-1.0)+0.02, s*6.6], 0.08, 0.4, frameM);
+      beam([xf, HY, s*8.55], [xf, ry(6.6, R-1.0)+0.02, s*6.6], 0.08, 0.4, frameM);
     }
     // curved rafter: web + bottom flange + top flange
     xEx(archPts(R-0.95, R-0.16, -A, A), xf-0.06, xf+0.06, frameM, 0.01);
@@ -114,7 +117,7 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
   // eave struts and wall girts tying the frames together
   for(const s of [-1, 1]){
     bx(19.1, 0.4, 0.36, frameM, 0, colTop-0.25, s*8.9, 0.02);
-    bx(19.1, 0.18, 0.3, frameM, 0, 4.7, s*8.95, 0.02);
+    bx(19.1, 0.18, 0.3, frameM, 0, WT+0.1, s*8.95, 0.02);
   }
 
   // =====================================================================
@@ -132,17 +135,20 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
     for(let i=0;i<4;i++){
       const xa = FX[i]+0.28, xb = FX[i+1]-0.28, L = xb-xa, xm = (xa+xb)/2;
       bx(L+0.02, 1.05-FL, 0.45, conc, xm, (FL+1.05)/2, s*9.08, 0.03);       // upstand
-      bx(L+0.1, 4.62-1.05, 0.1, cladM, xm, (1.05+4.62)/2, s*9.0, 0.01);     // cladding sheet
-      for(let x = xa+0.15; x < xb-0.05; x += 0.3) bx(0.08, 4.6-1.06, 0.06, cladD, x, (1.06+4.6)/2, s*9.08, 0.01);
+      bx(L+0.1, WT-1.05, 0.1, cladM, xm, (1.05+WT)/2, s*9.0, 0.01);       // cladding sheet
+      bx(L-0.1, 0.62, 0.04, skyM, xm, 4.75, s*9.06, 0.005);                 // translucent daylight strip
+      for(let x = xa+0.15; x < xb-0.05; x += 0.3) bx(0.08, WT-0.02-1.06, 0.06, cladD, x, (1.06+WT-0.02)/2, s*9.08, 0.01);
+      bx(L+0.02, 0.08, 0.06, cladD, xm, 4.4, s*9.1, 0.01);                  // sheet lap trims
+      bx(L+0.02, 0.08, 0.06, cladD, xm, 5.1, s*9.1, 0.01);
       // segmented team band along the wall
-      bx(L-0.16, 0.5, 0.06, team, xm, 4.05, s*9.135, 0.01);
+      bx(L-0.16, 0.5, 0.06, team, xm, WT-0.57, s*9.135, 0.01);
     }
   }
 
   // =====================================================================
   // 5. END GABLES: hazard header over the open bay + clad gable
   // =====================================================================
-  const HY0 = 6.35, HY1 = 6.95;
+  const HY0 = 8.9, HY1 = 9.6;
   for(const e of [-1, 1]){
     const xf = e*9.3;
     bx(0.5, HY1-HY0, 17.1, yellow, xf, (HY0+HY1)/2, 0, 0.02);
@@ -163,7 +169,7 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
   // =====================================================================
   // 7. OVERHEAD TRAVELLING CRANE
   // =====================================================================
-  const CRZ = 7.9, RAIL = 4.75, CX = 6.6;
+  const CRZ = 7.9, RAIL = HY - 0.25, CX = 6.6;
   for(const s of [-1, 1]){
     // corbels on every column + runway beam + rail
     FX.forEach(xf => { bx(0.4, 0.3, 1.0, frameM, xf, RAIL-0.55, s*8.05, 0.02); beam([xf, RAIL-1.6, s*8.55], [xf, RAIL-0.66, s*7.75], 0.12, 0.22, frameM); });
@@ -226,7 +232,7 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
   bx(0.5, 0.35, 0.3, greyBox, CX+0.55, TY+0.55, -0.2, 0.03);                            // control box
   bx(0.06, 0.1, 0.02, lamp, CX+0.82, TY+0.62, -0.2, 0);
   // two load chains down to the hook block
-  const HB = 3.75;
+  const HB = 4.6;
   for(const dx of [-0.16, 0.16]){
     let i = 0;
     for(let y = TY+0.3; y > HB + 0.02; y -= 0.13, i++){
@@ -303,14 +309,19 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
     // team band across the gable
     bx(0.04, 0.32, 16.6, team, xo + e*0.31, HY1 + 0.25, 0, 0.005);
     if(e > 0){
-      bx(0.05, 1.5, 1.5, team, xo + e*0.33, 8.15, 0, 0.01);
-      for(const p of wrenchParts(0.5)){
-        if(p.t === 'b'){ const m = bx(0.03, p.wid, p.len, p.m, xo + e*(0.37 + p.lift), 8.15 + p.v, p.u, 0.005); m.rotation.x = -p.ang; }
-        else { const m = add(cyl(p.r, p.r, 0.03, 18), p.m, xo + e*(0.37 + p.lift), 8.15 + p.v, p.u); m.rotation.z = Math.PI/2; }
+      bx(0.05, 2.4, 2.4, team, xo + e*0.33, 11.9, 0, 0.01);
+      for(const p of wrenchParts(0.8)){
+        if(p.t === 'b'){ const m = bx(0.03, p.wid, p.len, p.m, xo + e*(0.37 + p.lift), 11.9 + p.v, p.u, 0.005); m.rotation.x = -p.ang; }
+        else { const m = add(cyl(p.r, p.r, 0.03, 18), p.m, xo + e*(0.37 + p.lift), 11.9 + p.v, p.u); m.rotation.z = Math.PI/2; }
       }
     } else {
-      bx(0.05, 0.8, 2.6, white, xo + e*0.33, 7.9, 0, 0.01);
-      for(let k=0;k<3;k++) bx(0.03, 0.12, 2.0 - k*0.5, black, xo + e*0.37, 8.12 - k*0.2, 0, 0);
+      bx(0.05, 2.4, 2.4, team, xo + e*0.33, 11.9, 0, 0.01);
+      bx(0.05, 0.75, 3.4, white, xo + e*0.33, 10.3, 0, 0.01);
+      for(let k=0;k<3;k++) bx(0.03, 0.14, 2.6 - k*0.6, black, xo + e*0.37, 10.52 - k*0.22, 0, 0);
+      for(const p of wrenchParts(0.8)){
+        if(p.t === 'b'){ const m = bx(0.03, p.wid, p.len, p.m, xo + e*(0.37 + p.lift), 11.9 + p.v, p.u, 0.005); m.rotation.x = -p.ang; }
+        else { const m = add(cyl(p.r, p.r, 0.03, 18), p.m, xo + e*(0.37 + p.lift), 11.9 + p.v, p.u); m.rotation.z = Math.PI/2; }
+      }
     }
     // bay number plate + floodlights over the opening
     for(const s of [-1, 1]){
@@ -384,17 +395,21 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
   // ---- side walls: X bracing in the open band, gutters, downpipes, column guards ----
   for(const s of [-1, 1]){
     for(let i=0;i<4;i++){
-      const xa = FX[i]+0.3, xb = FX[i+1]-0.3, y0 = 4.8, y1 = colTop - 0.45;
+      const xa = FX[i]+0.3, xb = FX[i+1]-0.3, y0 = WT + 0.22, y1 = colTop - 0.45;
       beam([xa, y0, s*8.95], [xb, y1, s*8.95], 0.07, 0.07, frameM);
       beam([xa, y1, s*8.95], [xb, y0, s*8.95], 0.07, 0.07, frameM);
       const cp = add(cyl(0.13, 0.13, 0.04, 10), frameM, (xa+xb)/2, (y0+y1)/2, s*8.95); cp.rotation.x = Math.PI/2;
     }
-    bx(19.6, 0.22, 0.3, cladD, 0, 6.84, s*9.52, 0.02);                              // gutter
-    for(let x = -9.6; x <= 9.6; x += 1.2) bx(0.04, 0.12, 0.34, steel, x, 6.98, s*9.47, 0);
+    const EV = ry(EZ), GY = EV - 0.105;
+    bx(19.6, 0.22, 0.3, cladD, 0, GY, s*9.52, 0.02);                                // gutter
+    for(let x = -9.6; x <= 9.6; x += 1.2) bx(0.04, 0.12, 0.34, steel, x, EV + 0.035, s*9.47, 0);
     for(const xd of [-8.85, -4.2, 0.45, 5.1, 8.85]){
-      cy(0.07, 0.07, 6.6 - FL, cladD, xd, (6.75 + FL)/2 + 0.05, s*9.42, 8);
+      const top = GY - 0.1, bot = 0.425;
+      cy(0.07, 0.07, top - bot, cladD, xd, (top + bot)/2, s*9.42, 8);
       const sh = add(cyl(0.07, 0.07, 0.3, 8), cladD, xd + 0.12, FL + 0.12, s*9.42); sh.rotation.z = 1.1;
-      for(const y of [1.6, 3.2, 4.9]) bx(0.05, 0.06, 0.2, steel, xd, y, s*9.33, 0);
+      for(const y of [1.6, 3.4, 5.6]) bx(0.05, 0.06, 0.2, steel, xd, y, s*9.33, 0);
+      bx(0.05, 0.06, 0.5, steel, xd, WT + 0.1, s*9.25, 0);                        // stays back to the girt and eave strut
+      bx(0.05, 0.06, 0.5, steel, xd, colTop - 0.25, s*9.25, 0);
     }
     // black and yellow guards round every column base
     FX.forEach(xf => { for(let k=0;k<4;k++) bx(0.6, 0.3, 0.06, k%2 ? black : yellow, xf, FL + 0.25 + k*0.3, s*8.53, 0.005); });
@@ -427,7 +442,7 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
     onArc(L, 0.6, 0.32, xc, 0, 0.36, cladM);
     onArc(L + 0.1, 1.0, 0.06, xc, 0, 0.55, cladD);
     for(const s of [-1, 1]) for(let x = xc - L/2 + 0.25; x < xc + L/2 - 0.1; x += 0.4){
-      const lv = bx(0.06, 0.24, 0.12, cladD, x, 9.4 + 0.36, s*0.33, 0.005); lv.rotation.x = s*0.5;
+      const lv = bx(0.06, 0.24, 0.12, cladD, x, CROWN + 0.36, s*0.33, 0.005); lv.rotation.x = s*0.5;
     }
   }
   for(const s of [-1, 1]) for(let i=0;i<4;i++){
@@ -457,11 +472,11 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
     bx(0.25, 0.35, 0.15, frameM, xa, yb + 1.1, za + 0.1, 0.02);
   }
   { // access ladder up the right side wall to the eave, rear bay
-    const zl = 9.86, xl0 = -8.25, xl1 = -7.75, ytop = 7.95;
+    const zl = 9.86, xl0 = -8.25, xl1 = -7.75, ytop = ry(8.95) + 0.75;
     for(const x of [xl0, xl1]){
       bx(0.08, ytop - FL, 0.06, yellow, x, (ytop + FL)/2, zl, 0.01);
       beam([x, ytop, zl], [x, ry(8.95) + 0.05, 8.95], 0.06, 0.06, yellow);
-      for(const y of [1.3, 3.0, 4.7, 6.4]) beam([x, y, zl], [x, y, 9.12], 0.06, 0.06, frameM);
+      for(const y of [1.3, 3.0, 4.7, 6.3, WT + 0.1, colTop - 0.25]) beam([x, y, zl], [x, y, 9.09], 0.06, 0.06, frameM);
     }
     for(let y = FL + 0.35; y < ytop - 0.1; y += 0.3) bar([xl0, y, zl], [xl1, y, zl], 0.02, yellow, 6);
   }
@@ -483,9 +498,11 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
   // column splice plates (outer flange) and haunch bolts
   FX.forEach(xf => {
     for(const s of [-1, 1]){
-      bx(0.62, 0.55, 0.04, frameM, xf, 3.4, s*9.27, 0.01);
-      for(const dx of [-0.2, 0, 0.2]) for(const dy of [-0.15, 0.15]){ const b = add(cyl(0.035, 0.035, 0.05, 6), steel, xf + dx, 3.4 + dy, s*9.3); b.rotation.x = Math.PI/2; }
-      for(const [z, y] of [[8.25, 5.6], [8.25, 6.15], [7.6, 6.45]]) for(const e of [-1, 1]){
+      for(const ys of [3.4, 7.4]){
+        bx(0.62, 0.55, 0.04, frameM, xf, ys, s*9.27, 0.01);
+        for(const dx of [-0.2, 0, 0.2]) for(const dy of [-0.15, 0.15]){ const b = add(cyl(0.035, 0.035, 0.05, 6), steel, xf + dx, ys + dy, s*9.3); b.rotation.x = Math.PI/2; }
+      }
+      for(const [z, y] of [[8.25, HY + 0.6], [8.25, HY + 1.15], [7.6, HY + 1.45]]) for(const e of [-1, 1]){
         const b = add(cyl(0.04, 0.04, 0.05, 6), steel, xf + e*0.085, y, s*z); b.rotation.z = Math.PI/2;
       }
       // power outlet on the inside of every column
@@ -494,19 +511,20 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
     }
   });
   // festoon cable track feeding the crane (right runway)
-  FX.forEach(xf => bx(0.08, 0.08, 0.36, frameM, xf, 6.0, 8.38, 0.005));
-  bx(18.7, 0.1, 0.1, steel, 0, 5.92, 8.3, 0.01);
+  const FY = RAIL + 1.25;
+  FX.forEach(xf => bx(0.08, 0.08, 0.36, frameM, xf, FY, 8.38, 0.005));
+  bx(18.7, 0.1, 0.1, steel, 0, FY - 0.08, 8.3, 0.01);
   for(let k=0;k<9;k++){
     const xc = 0.0 + k*0.62;
-    bx(0.14, 0.1, 0.14, dark, xc, 5.84, 8.3, 0.01);
-    if(k < 8){ const lp = add(new THREE.TorusGeometry(0.31, 0.03, 5, 12, Math.PI), black, xc + 0.31, 5.82, 8.3); lp.rotation.z = Math.PI; }
+    bx(0.14, 0.1, 0.14, dark, xc, FY - 0.16, 8.3, 0.01);
+    if(k < 8){ const lp = add(new THREE.TorusGeometry(0.31, 0.03, 5, 12, Math.PI), black, xc + 0.31, FY - 0.18, 8.3); lp.rotation.z = Math.PI; }
   }
-  bar([4.96, 5.82, 8.3], [CX - 1.3, RTOP + 0.6, CRZ + 0.2], 0.03, black, 6);
+  bar([4.96, FY - 0.18, 8.3], [CX - 1.3, RTOP + 0.6, CRZ + 0.2], 0.03, black, 6);
   // floodlights on the outside of the side columns
   for(const s of [-1, 1]) for(const xf of [-4.65, 0, 4.65]){
-    bx(0.12, 0.12, 0.3, frameM, xf, 5.9, s*9.38, 0.005);
-    const hs = bx(0.5, 0.3, 0.28, dark, xf, 5.82, s*9.58, 0.03); hs.rotation.x = s*0.5;
-    const ln = bx(0.42, 0.03, 0.22, lamp, xf, 5.68, s*9.63, 0); ln.rotation.x = s*0.5;
+    bx(0.12, 0.12, 0.3, frameM, xf, 8.4, s*9.38, 0.005);
+    const hs = bx(0.5, 0.3, 0.28, dark, xf, 8.32, s*9.58, 0.03); hs.rotation.x = s*0.5;
+    const ln = bx(0.42, 0.03, 0.22, lamp, xf, 8.18, s*9.63, 0); ln.rotation.x = s*0.5;
   }
   // more high-bay lights from the purlins, mid-bay
   for(const xm of [-6.975, -2.325, 2.325, 6.975]) for(const z of [-4.9, 4.9]){
@@ -523,7 +541,7 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
   }
   // louvred vents in both gables
   for(const e of [-1, 1]) for(const zc of [-4.6, 4.6]){
-    const xo = e*9.3 + e*0.33, yc = 7.75;
+    const xo = e*9.3 + e*0.33, yc = 11.0;
     bx(0.05, 0.9, 1.3, cladD, xo, yc, zc, 0.01);
     for(const dz of [-0.62, 0.62]) bx(0.08, 0.95, 0.06, frameM, xo + e*0.02, yc, zc + dz, 0.005);
     for(const dy of [-0.45, 0.45]) bx(0.08, 0.06, 1.3, frameM, xo + e*0.02, yc + dy, zc, 0.005);
@@ -766,4 +784,86 @@ registerVehicle({ id:'fieldRepair', name:'Field repair station', nation:'United 
   { const [a, b] = bayX(2); workbench(a, b, -1); toolBoard(a + 0.1, b - 0.1, -1, FL + 1.3, FL + 2.75); }
   { const [a, b] = bayX(1); toolCabinets(a, b, -1); toolBoard(a + 0.1, b - 0.1, -1, FL + 1.75, FL + 3.0); }
   { const [a, b] = bayX(0); electrical(a, b, -1); hoseReel(b - 0.6, 3.55, -1, yellow); }
+
+  // =====================================================================
+  // 10. MEZZANINE GALLERY along the left wall (bays 1-3) with a steel stair in bay 0
+  // =====================================================================
+  {
+    const DY = 5.0, ZB = -8.5, ZF = -6.88, XA = -4.75, XB = 9.22, DT = 0.06;
+    const zm = (ZB + ZF)/2, DW = ZF - ZB;
+    // deck: grating panels on joists, channel edge beams
+    bx(XB - XA, DT, DW, grate, (XA+XB)/2, DY - DT/2, zm, 0.005);
+    for(let x = XA + 0.35; x < XB - 0.2; x += 0.7) bx(0.04, 0.012, DW - 0.08, rampM, x, DY + 0.006, zm, 0);
+    for(const z of [ZB + 0.06, ZF - 0.06]) bx(XB - XA, 0.26, 0.12, frameM, (XA+XB)/2, DY - DT - 0.13, z, 0.01);
+    for(let x = XA + 1.15; x < XB - 0.4; x += 1.16) bx(0.08, 0.18, DW - 0.24, frameM, x, DY - DT - 0.09, zm, 0.005);
+    // main cross beams bolted to the column flanges, posts under the front edge
+    for(const xf of [XA + 0.1, 0, 4.65, XB - 0.08]){
+      bx(0.16, 0.3, DW + 0.06, frameM, xf, DY - DT - 0.15, zm, 0.01);
+      if(xf !== XA + 0.1 && xf !== XB - 0.08){
+        bx(0.5, 0.6, 0.04, frameM, xf, DY - 0.5, -8.57, 0.01);                       // fin plate on the column
+        for(const dx of [-0.15, 0.15]) for(const dy of [-0.15, 0.15]){ const bo = add(cyl(0.03, 0.03, 0.05, 6), steel, xf + dx, DY - 0.5 + dy, -8.53); bo.rotation.x = Math.PI/2; }
+      }
+      const ph = DY - DT - 0.3 - FL;
+      bx(0.2, ph, 0.2, frameM, xf, FL + ph/2, ZF - 0.1, 0.01);
+      bx(0.42, 0.04, 0.42, steel, xf, FL + 0.02, ZF - 0.1, 0.005);
+      for(let k=0;k<4;k++) bx(0.22, 0.3, 0.22, k%2 ? black : yellow, xf, FL + 0.2 + k*0.3, ZF - 0.1, 0.005);   // post guard
+      bx(0.06, 0.06, 0.9, frameM, xf, DY - 0.75, ZF - 0.5, 0).rotation.x = -0.6;  // knee brace
+    }
+    // back edge ledger tied into the wall cladding
+    bx(XB - XA, 0.14, 0.38, frameM, (XA+XB)/2, DY - DT - 0.07, -8.73, 0.01);
+    // railings: front edge, open front end, and the short back return at the stair head
+    const rail = (pts) => {
+      for(let i=0;i<pts.length-1;i++){
+        const [x0, z0] = pts[i], [x1, z1] = pts[i+1];
+        beam([x0, DY + 1.1, z0], [x1, DY + 1.1, z1], 0.06, 0.06, yellow);
+        beam([x0, DY + 0.55, z0], [x1, DY + 0.55, z1], 0.04, 0.04, yellow);
+        beam([x0, DY + 0.06, z0], [x1, DY + 0.06, z1], 0.12, 0.02, yellow);           // toe board
+        const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 1.15));
+        for(let k=0;k<=n;k++){ if(i > 0 && k === 0) continue; const t = k/n; bar([x0 + (x1-x0)*t, DY, z0 + (z1-z0)*t], [x0 + (x1-x0)*t, DY + 1.12, z0 + (z1-z0)*t], 0.03, yellow, 6); }
+      }
+    };
+    rail([[XA + 0.04, ZF - 0.04], [XB - 0.04, ZF - 0.04], [XB - 0.04, ZB + 0.04]]);
+    rail([[XA + 0.04, ZB + 0.04], [XA + 0.04, -7.84]]);
+    // team-colour kick panels on the gallery front
+    for(let i=0;i<3;i++){ const xa = FX[i+1] + 0.3, xb = (i < 2 ? FX[i+2] : XB) - 0.3; bx(xb - xa, 0.42, 0.04, team, (xa+xb)/2, DY - DT - 0.13, ZF + 0.02, 0.005); }
+    // lights under the gallery
+    for(const xm of [-2.325, 2.325, 6.975]){
+      bx(1.6, 0.06, 0.18, greyBox, xm, DY - DT - 0.21, zm, 0.01);
+      bx(1.5, 0.02, 0.12, lamp, xm, DY - DT - 0.25, zm, 0);
+    }
+    // storage lockers and a parts shelf up on the gallery, against the wall
+    for(let i=0;i<6;i++){
+      const x = 0.6 + i*0.62;
+      bx(0.58, 1.9, 0.5, i%3 === 1 ? greyBox : cladD, x, DY + 0.95, -8.68, 0.02);
+      for(const dy of [0.5, 1.4]) bx(0.3, 0.04, 0.02, dark, x, DY + dy, -8.42, 0);
+      bx(0.04, 0.16, 0.03, steel, x + 0.2, DY + 1.0, -8.42, 0);
+    }
+    for(const xs of [5.3, 7.9]){
+      for(const x of [xs - 1.0, xs + 1.0]) for(const z of [-8.85, -8.45]) bx(0.06, 2.2, 0.06, rackO, x, DY + 1.1, z, 0.005);
+      for(const lv of [0.1, 0.8, 1.5, 2.15]) bx(2.06, 0.05, 0.46, steel, xs, DY + lv, -8.65, 0.005);
+      for(const lv of [0.1, 0.8, 1.5]){
+        let x = xs - 0.9;
+        while(x < xs + 0.7){ const w = 0.3 + rnd()*0.15, hb = 0.25 + rnd()*0.2; bx(w, hb, 0.38, rnd() < 0.4 ? yellow : greyBox, x + w/2, DY + lv + 0.025 + hb/2, -8.65, 0.02); x += w + 0.05; }
+      }
+    }
+    // steel stair up from the rear opening, 22 risers
+    const N = 22, rise = (DY - FL)/N, go = 0.2, z0 = -7.84, z1 = ZF, zc = (z0 + z1)/2, xTop = XA;
+    for(let i=1;i<N;i++){
+      const y = FL + i*rise, x = xTop - (N - i)*go + go/2;
+      bx(go + 0.02, 0.04, z1 - z0 - 0.12, grate, x, y - 0.02, zc, 0.004);
+      bx(0.04, 0.05, z1 - z0 - 0.12, yellow, x + go/2 - 0.02, y - 0.015, zc, 0.004);
+    }
+    const xBot = xTop - N*go;
+    for(const z of [z0 + 0.03, z1 - 0.03]){
+      beam([xBot, FL + 0.12, z], [xTop + 0.02, DY - 0.12, z], 0.26, 0.06, frameM);
+      bx(0.36, 0.03, 0.2, steel, xBot + 0.12, FL + 0.015, z, 0.005);
+      bar([xBot + 0.06, FL + 0.06, z], [xBot + 0.06, FL + 1.0, z], 0.03, yellow, 6);
+      beam([xBot + 0.06, FL + 1.0, z], [xTop + 0.04, DY + 1.1, z], 0.05, 0.05, yellow);
+      beam([xBot + 0.06, FL + 0.5, z], [xTop + 0.04, DY + 0.55, z], 0.04, 0.04, yellow);
+      for(const t of [0.25, 0.5, 0.75]){
+        const px = xBot + 0.06 + (xTop - xBot)*t, py = FL + (DY - FL)*t;
+        bar([px, py - 0.05, z], [px, py + 1.02, z], 0.025, yellow, 6);
+      }
+    }
+  }
 }});

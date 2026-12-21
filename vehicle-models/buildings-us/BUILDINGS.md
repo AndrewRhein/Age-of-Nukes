@@ -31,3 +31,12 @@ This is an RTS. A building must be the building itself, instantly recognisable a
 - NO scene dressing: no people, no cars, trucks or other vehicles, no tents, no parking lots, no benches, bins, trees, shrubs, picnic tables, crates scattered around, or other props standing on the ground away from the structure. The lot base is only a thin pad, plinth or ground slab right under the structure, with at most a narrow apron.
 - Spend the detail ON the structure itself: wall panels, concrete seams and chamfers, sandbags built into the walls, firing slits, armour plates, hatches, doors, ladders, railings, rivets, bolts, lights, antennas, pipes, vents, gun or launcher detail, camouflage netting fixed to the structure, team-colour bands.
 - The ground slab's underside is at y = 0 as before. Team-colour markings as before.
+
+## Height rule (from the owner, Dec 21)
+Buildings must stand out from the angled RTS camera. Make the main structure tall and bold: roughly 1.5 times a realistic height (towers about twice). Get the extra height by redesigning proportions, not by stretching everything: taller walls, extra storeys or courses, taller roofs, higher plinths and towers. Keep human-scale details (doors, ladders and rungs, stair steps, railings, sandbags, windows, guns) at their normal size, and repeat or extend them to fill the extra height (more rungs, longer stairs, another row of windows).
+
+## Walls and gates (from the owner, Dec 21)
+A wall has no inside or outside, so wall, corner and gate pieces must look the same (or nearly the same) from both faces: mirror the design front to back. No numbers or lettering stencilled on walls.
+
+## Standalone copies of the first 35 buildings (from the owner, Dec 21)
+The owner's words: "A barn should be the barn, maybe with a couple silos. Not a full scene." A standalone copy keeps the building's identity but drops the scene: the main building (plus at most one or two attached signature features, like silos on a barn or a stack on a refinery) fills most of the lot, tall and bold per the height rule, with no parking, vehicles, people, trees, fences around the lot or loose props.

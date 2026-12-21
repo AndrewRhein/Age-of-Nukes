@@ -23,7 +23,7 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
 
   const Y0 = 0.15;            // top of ground pad
   const WALL_IN = 6.65, WALL_OUT = 7.75, WALL_C = 7.2;
-  const HES_H = 2.1;
+  const HES_T = 1.42, HES_N = 2, HES_H = HES_T*HES_N;   // two stacked HESCO courses
   const BAG_H = 0.165, STEP = 0.155;
 
   // ---------- ground pad ----------
@@ -85,7 +85,7 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
     {rot:PI/2,  segs:[[-6.65,6.65,'H']]},
     {rot:-PI/2, segs:[[-6.65,6.65,'H']]},
   ];
-  const TOP = Y0 + HES_H + STEP + BAG_H;    // top of the two sandbag courses on the HESCO
+  const TOP = Y0 + HES_H + 2*STEP + BAG_H;    // top of the three sandbag courses on the HESCO
   for(const sd of sides){
     const G = group(0,0,0); G.rotation.y = sd.rot;
     for(const [z0, z1, type] of sd.segs){
@@ -93,27 +93,33 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
         const n = Math.max(1, Math.round((z1-z0)/1.1)), cw = (z1-z0)/n;
         for(let i=0;i<n;i++){
           const zc = z0 + cw*(i+0.5);
-          add(box(WALL_OUT-WALL_IN, HES_H, cw-0.04, 0.03), fabric, WALL_C, Y0+HES_H/2, zc, G);
-          // welded mesh: verticals (heavier coil joints at cell corners) and horizontal wires, both faces
-          for(const fx of [WALL_OUT+0.018, WALL_IN-0.018]){
-            add(box(0.04, HES_H, 0.05, 0.01), wire, fx, Y0+HES_H/2, z0 + cw*i, G);
-            add(box(0.03, HES_H, 0.03, 0.01), wire, fx, Y0+HES_H/2, zc, G);
-            for(const hy of [0.12, 0.78, 1.42, 2.05]) add(box(0.03, 0.03, cw, 0.008), wire, fx, Y0+hy, zc, G);
+          for(let t=0;t<HES_N;t++){
+            const yb = Y0 + t*HES_T;
+            add(box(WALL_OUT-WALL_IN, HES_T-0.02, cw-0.04, 0.03), fabric, WALL_C, yb+HES_T/2, zc, G);
+            // welded mesh: verticals (heavier coil joints at cell corners) and horizontal wires, both faces
+            for(const fx of [WALL_OUT+0.018, WALL_IN-0.018]){
+              add(box(0.04, HES_T, 0.05, 0.01), wire, fx, yb+HES_T/2, z0 + cw*i, G);
+              add(box(0.03, HES_T, 0.03, 0.01), wire, fx, yb+HES_T/2, zc, G);
+              for(const hy of [0.08, 0.71, 1.34]) add(box(0.03, 0.03, cw, 0.008), wire, fx, yb+hy, zc, G);
+              if(i===n-1) add(box(0.04, HES_T, 0.05, 0.01), wire, fx, yb+HES_T/2, z1, G);
+            }
           }
-          // team-colour band on the outer face, one panel per cell
-          add(box(0.02, 0.4, cw-0.12, 0.005), team, WALL_OUT+0.008, Y0+1.74, zc, G);
-          if(i===n-1) for(const fx of [WALL_OUT+0.018, WALL_IN-0.018]) add(box(0.04, HES_H, 0.05, 0.01), wire, fx, Y0+HES_H/2, z1, G);
+          // team-colour band on both faces of the upper course, one panel per cell
+          for(const s of [1,-1]) add(box(0.02, 0.4, cw-0.12, 0.005), team, WALL_C + s*(WALL_OUT-WALL_C+0.008), Y0+HES_T+0.72, zc, G);
         }
         // mesh and team panel on an exposed end face at a corner of the lot
         for(const ze of [z0, z1]){
           if(Math.abs(Math.abs(ze) - WALL_OUT) > 0.01) continue;
           const fz = ze + Math.sign(ze)*0.018;
-          for(const vx of [WALL_IN+0.02, WALL_C, WALL_OUT-0.02]) add(box(0.04, HES_H, 0.04, 0.01), wire, vx, Y0+HES_H/2, fz, G);
-          for(const hy of [0.12, 0.78, 1.42, 2.05]) add(box(WALL_OUT-WALL_IN, 0.03, 0.03, 0.008), wire, WALL_C, Y0+hy, fz, G);
-          add(box(WALL_OUT-WALL_IN-0.14, 0.4, 0.02, 0.005), team, WALL_C, Y0+1.74, ze + Math.sign(ze)*0.008, G);
+          for(let t=0;t<HES_N;t++){
+            const yb = Y0 + t*HES_T;
+            for(const vx of [WALL_IN+0.02, WALL_C, WALL_OUT-0.02]) add(box(0.04, HES_T, 0.04, 0.01), wire, vx, yb+HES_T/2, fz, G);
+            for(const hy of [0.08, 0.71, 1.34]) add(box(WALL_OUT-WALL_IN, 0.03, 0.03, 0.008), wire, WALL_C, yb+hy, fz, G);
+          }
+          add(box(WALL_OUT-WALL_IN-0.14, 0.4, 0.02, 0.005), team, WALL_C, Y0+HES_T+0.72, ze + Math.sign(ze)*0.008, G);
         }
-        // two courses of sandbags on top
-        sbWall(WALL_IN, WALL_OUT, z0, z1, Y0+HES_H, 2, {parent:G});
+        // three courses of sandbags on top
+        sbWall(WALL_IN, WALL_OUT, z0, z1, Y0+HES_H, 3, {parent:G});
         // concertina wire along the top on steel pickets
         const nc = Math.floor((z1-z0-0.3)/0.4);
         for(let i=0;i<=nc;i++){
@@ -128,14 +134,14 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
         }
       } else {
         // sandbag pier, full wall height (gate cheeks)
-        sbWall(WALL_IN, WALL_OUT, z0, z1, Y0, 16, {parent:G});
+        sbWall(WALL_IN, WALL_OUT, z0, z1, Y0, 21, {parent:G});
       }
     }
   }
 
   // ---------- dog-leg entrance: baffle wall inside the gap, with a return to the front wall ----------
-  sbWall(4.5, 5.5, 0.6, 4.6, Y0, 14);
-  sbWall(4.5, WALL_IN, 4.6, 5.6, Y0, 14);
+  sbWall(4.5, 5.5, 0.6, 4.6, Y0, 19);
+  sbWall(4.5, WALL_IN, 4.6, 5.6, Y0, 19);
   // gate sign board on the right gate cheek (team colour with a pale stripe)
   add(box(0.04, 0.7, 1.0, 0.01), ply, WALL_OUT+0.05, 1.55, 4.0);
   add(box(0.03, 0.52, 0.82, 0.01), team, WALL_OUT+0.08, 1.55, 4.0);
@@ -143,8 +149,9 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
 
   // ---------- observation tower ----------
   const LEG = 4.0, DECK = 4.7;
-  const DK_B = 6.6, DK_J = 6.95, DECK_Y = 7.21;
-  const roofY = x => 9.75 + 0.06*x;    // underside of rafters
+  const DY = 3.8;                      // deck raised from ~7.2 m to ~11 m (height rule)
+  const DK_B = 6.6+DY, DK_J = 6.95+DY, DECK_Y = 7.21+DY;
+  const roofY = x => 9.75 + DY + 0.06*x;    // underside of rafters
   const SL = Math.atan(0.06);
 
   // footings and legs
@@ -157,12 +164,12 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
   }
   for(const [x,z] of corners){
     const top = roofY(x) - 0.3;
-    add(box(0.42, top-(Y0+0.3), 0.42, 0.04), timber, x, (top+Y0+0.3)/2, z);
+    add(box(0.46, top-(Y0+0.3), 0.46, 0.04), timber, x, (top+Y0+0.3)/2, z);
   }
-  for(const [x,z] of mids) add(box(0.38, DK_B-(Y0+0.3), 0.38, 0.04), timber, x, (DK_B+Y0+0.3)/2, z);
+  for(const [x,z] of mids) add(box(0.42, DK_B-(Y0+0.3), 0.42, 0.04), timber, x, (DK_B+Y0+0.3)/2, z);
 
   // girts and X-bracing on the four faces
-  const tiers = [[0.9, 3.75], [3.75, 6.45]];
+  const tiers = [[0.9, 4.1], [4.1, 7.25], [7.25, 10.25]];   // three bays of X-bracing
   for(let f=0; f<4; f++){
     // face frame: along a, at fixed b (outer)
     const alongX = f < 2, sgn = f%2 ? -1 : 1;
@@ -313,7 +320,7 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
   for(const [za, zb] of [[-NZ-0.17, -0.95], [0.95, NZ+0.17]]){
     sheet(16, 8, (u, v) => {
       const z = za + (zb-za)*u;
-      const bot = 7.75 + 0.3*Math.sin(z*2.1) + 0.18*Math.sin(z*5.3);
+      const bot = 7.75 + DY + 0.3*Math.sin(z*2.1) + 0.18*Math.sin(z*5.3);
       const y = nyw + (bot - nyw)*v;
       const x = nxw - 0.17 + Math.max(0, v-0.1)*0.5 - 0.1*Math.abs(Math.sin(z*2.4 + v*1.5))*Math.min(1, v*4) + 0.05*Math.sin(v*PI);
       return [x, y, z];
@@ -323,7 +330,7 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
     sheet(22, 8, (u, v) => {
       const xr = NX0 - 0.17 + (1.07 - NX0)*u;              // along the roof (roof-local x)
       const xw = xr*Math.cos(SL), top = roofY(0) + xr*Math.sin(SL) + 0.34;
-      const bot = 7.85 + (9.5-7.85)*u*u + 0.22*Math.sin(xw*2.7) + 0.12*Math.sin(xw*6.1);
+      const bot = 7.85 + DY + (9.5-7.85)*u*u + 0.22*Math.sin(xw*2.7) + 0.12*Math.sin(xw*6.1);
       const y = top + (bot - top)*v;
       const z = sg*(NZ + 0.17 - Math.max(0, v-0.1)*0.5 + 0.1*Math.abs(Math.sin(xw*2.4 + v*1.5))*Math.min(1, v*4) - 0.05*Math.sin(v*PI));
       return [xw, Math.min(y, top), z];
@@ -332,33 +339,42 @@ registerVehicle({ id:'outpost', name:'Watch post', nation:'United States', role:
   // tie-down ropes from the hanging net to the parapet corners and deck rim
   for(const sg of [1, -1]){
     for(const z of [2.6, 4.6]){
-      const zz = sg*z, bot = 7.75 + 0.3*Math.sin(zz*2.1) + 0.18*Math.sin(zz*5.3);
+      const zz = sg*z, bot = 7.75 + DY + 0.3*Math.sin(zz*2.1) + 0.18*Math.sin(zz*5.3);
       link([nxw+0.25, bot+0.05, zz], [-DECK+0.05, PAR_TOP-0.05, sg*Math.min(z, DECK-0.1)], 0.018, rope);
     }
     for(const x of [-4.6, -2.8]){
-      const bot = 7.85 + (9.5-7.85)*Math.pow((x-NX0)/(0.9-NX0),2) + 0.22*Math.sin(x*2.7) + 0.12*Math.sin(x*6.1);
+      const bot = 7.85 + DY + (9.5-7.85)*Math.pow((x-NX0)/(0.9-NX0),2) + 0.22*Math.sin(x*2.7) + 0.12*Math.sin(x*6.1);
       link([x, bot+0.05, sg*(NZ-0.25)], [Math.max(x, -DECK+0.05), PAR_TOP-0.05, sg*(DECK-0.05)], 0.018, rope);
     }
   }
 
   // ---------- ladder up the back, through the parapet gap ----------
   {
-    const footX = -5.95, ang = Math.atan2(1.2, DECK_Y - Y0), len = 8.35;
+    const footX = -5.95, ang = Math.atan2(1.2, DECK_Y - Y0), len = Math.hypot(1.2, DECK_Y - Y0) + 1.19;
+    const nR = Math.floor((len - 0.45)/0.3) + 1;
     const Lg = group(footX, Y0, 0); Lg.rotation.z = -ang;
     for(const z of [-0.29, 0.29]){
       add(box(0.1, len, 0.08, 0.015), timber, 0, len/2, z, Lg);
       add(box(0.22, 0.08, 0.14, 0.015), timberD, 0.02, 0.04, z, Lg);   // foot block
     }
-    for(let i=0;i<27;i++) add(box(0.06, 0.05, 0.58, 0.01), timberD, 0, 0.3 + i*0.3, 0, Lg);
+    for(let i=0;i<nR;i++) add(box(0.06, 0.05, 0.58, 0.01), timberD, 0, 0.3 + i*0.3, 0, Lg);
     // standoff brackets bolted to the deck fascia
-    for(const z of [-0.29, 0.29]) add(box(0.22, 0.14, 0.1, 0.02), mats.steel, 0.1, 6.78, z, Lg);
+    for(const z of [-0.29, 0.29]) add(box(0.22, 0.14, 0.1, 0.02), mats.steel, 0.1, (DK_B + 0.18 - Y0)/Math.cos(ang), z, Lg);
+    // timber standoffs from the back-face girts to the ladder rails (steady the long ladder)
+    for(const gyy of [4.1, 7.25]){
+      const rx = footX + (gyy - Y0)*Math.tan(ang) + 0.04, gxx = -(LEG + 0.27) - 0.04;
+      for(const z of [-0.29, 0.29]){
+        add(box(gxx - rx, 0.14, 0.12, 0.02), timberD, (gxx + rx)/2, gyy, z);
+        add(cyl(0.045, 0.045, 0.16, 6), mats.steel, rx + 0.02, gyy, z).rotation.x = PI/2;
+      }
+    }
     // grab rails on the hatch posts
     for(const z of [-0.8, 0.8]) add(box(0.06, 0.06, 0.32, 0.01), mats.steel, -LEG, DECK_Y+1.0, z > 0 ? 0.95-0.31 : -0.95+0.31);
   }
 
   // ---------- M240-style machine gun on a pintle at the front notch (scaled up to read) ----------
   {
-    const gx = 3.95, gy = 8.18;
+    const gx = 3.95, gy = 8.18 + DY;
     add(cyl(0.07, 0.09, gy-0.12-DECK_Y, 8), mats.steel, gx, (gy-0.12+DECK_Y)/2, 0);       // pintle post
     add(box(0.36, 0.06, 0.36, 0.01), mats.steel, gx, DECK_Y+0.03, 0);                       // base plate
     add(box(0.22, 0.14, 0.2, 0.02), gunM, gx, gy-0.08, 0);                                  // cradle

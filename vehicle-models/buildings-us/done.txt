@@ -50,3 +50,13 @@
 50-runway
 51-outpost
 52-fieldRepair
+53-wall-corner
+54-wall-gate
+55-reinforced-corner
+56-hq-rts
+57-home-rts
+58-flats-rts
+59-farm-rts
+60-field-rts
+61-lumber-rts
+62-mine-rts

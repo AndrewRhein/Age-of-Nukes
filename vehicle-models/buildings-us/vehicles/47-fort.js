@@ -83,7 +83,8 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
   const G = 0.3;            // top of ground slab
   const XO = 17.6;          // outer face of the perimeter
   const WI = 14.1;          // inner face of the perimeter wall
-  const WALK = 4.32;        // wall walkway / bunker terrace deck level
+  const WALK = 7.22;        // wall walkway / bunker terrace deck level
+  const WT = 8.5;           // top of the perimeter T-walls
   const TW = 6.4;           // corner tower size
   const TC = XO - TW/2;     // tower centre (14.4)
   const TI = XO - TW;       // tower inner face (11.2)
@@ -103,19 +104,21 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
     const L = z1 - z0, nb = Math.round(L/1.1), bw = L/nb;
     for(let i=0;i<nb;i++){
       const za = z0 + i*bw + 0.03, zb = z0 + (i+1)*bw - 0.03;
-      BB(16.4, XO, G, 2.5, za, zb, i%2?hesco:hescoD, g, 0.05);
-      BB(16.48, XO-0.08, 2.5, 2.6, za+0.08, zb-0.08, sand, g, 0.03);          // sand fill at the top
+      BB(16.4, XO, G, 2.5, za, zb, i%2?hesco:hescoD, g, 0.05);               // lower course
       BB(XO-0.02, XO+0.03, G, 2.55, za-0.02, za+0.05, wire, g, 0.005);        // mesh corner post
-      BB(XO-0.02, XO+0.03, 1.38, 1.44, za, zb, wire, g, 0.005);               // mid wire band
-      BB(XO-0.02, XO+0.03, 0.82, 0.86, za, zb, wire, g, 0.005);
-      BB(XO-0.02, XO+0.03, 1.96, 2.0, za, zb, wire, g, 0.005);
+      for(const y of [0.82, 1.38, 1.96]) BB(XO-0.02, XO+0.03, y, y+0.05, za, zb, wire, g, 0.005);
+      BB(17.35, XO-0.08, 2.5, 2.6, za+0.08, zb-0.08, sand, g, 0.03);           // exposed sand ledge
+      BB(16.45, 17.35, 2.5, 4.7, za+0.03, zb-0.03, i%2?hescoD:hesco, g, 0.05); // upper course, set back
+      BB(16.53, 17.27, 4.7, 4.8, za+0.11, zb-0.11, sand, g, 0.03);             // sand fill at the top
+      BB(17.33, 17.38, 2.5, 4.75, za+0.01, za+0.08, wire, g, 0.005);           // mesh corner post
+      for(const y of [3.15, 3.75, 4.3]) BB(17.33, 17.38, y, y+0.05, za+0.03, zb-0.03, wire, g, 0.005);
     }
     // concertina coil
     const ring = new THREE.TorusGeometry(0.34, 0.022, 3, 10);
     const c0 = Math.max(z0, -TI+0.1), c1 = Math.min(z1, TI-0.1), CL = c1 - c0;
     const nr = Math.floor(CL/0.32);
     for(let i=0;i<nr;i++){
-      const m = add(ring, steel, 17.05, 2.6+0.32, c0 + 0.16 + i*(CL/nr), g);
+      const m = add(ring, steel, 16.9, 4.8+0.32, c0 + 0.16 + i*(CL/nr), g);
       m.rotation.y = (i%2? 0.35 : -0.35);
     }
   }
@@ -127,17 +130,19 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
     const nt = Math.round(L/1.5), tw = L/nt;
     for(let i=0;i<nt;i++){
       const za = z0 + i*tw + 0.025, zb = z0 + (i+1)*tw - 0.025, zc = (za+zb)/2;
-      BB(16.0, 16.42, G, 5.45, za, zb, i%3===1?concreteL:concrete, g, 0.05);
-      BB(16.05, 16.37, 5.45, 5.6, za+0.06, zb-0.06, concreteD, g, 0.04);       // chamfered cap
-      BB(16.42, 16.47, 4.55, 4.95, za+0.08, zb-0.08, team, g, 0.01);           // team band (outside)
-      BB(15.96, 16.0, 4.95, 5.25, za+0.08, zb-0.08, team, g, 0.01);            // team band (inside)
-      for(const dz of [-0.4, 0.4]) BB(16.17, 16.25, 5.6, 5.72, zc+dz-0.08, zc+dz+0.08, steel, g, 0.01); // lifting loops
-      BB(16.42, 16.45, 2.62, 4.45, zc-0.02, zc+0.02, concreteD, g, 0.005);     // form seam
+      BB(16.0, 16.42, G, WT-0.15, za, zb, i%3===1?concreteL:concrete, g, 0.05);
+      BB(16.05, 16.37, WT-0.15, WT, za+0.06, zb-0.06, concreteD, g, 0.04);       // chamfered cap
+      BB(16.42, 16.47, WT-1.05, WT-0.65, za+0.08, zb-0.08, team, g, 0.01);           // team band (outside)
+      BB(15.96, 16.0, WT-0.75, WT-0.45, za+0.08, zb-0.08, team, g, 0.01);            // team band (inside)
+      for(const dz of [-0.4, 0.4]) BB(16.17, 16.25, WT, WT+0.12, zc+dz-0.08, zc+dz+0.08, steel, g, 0.01); // lifting loops
+      BB(16.42, 16.45, 4.85, 7.3, zc-0.02, zc+0.02, concreteD, g, 0.005);      // form seam
+      BB(16.42, 16.48, 6.0, 6.08, za+0.04, zb-0.04, concreteD, g, 0.005);      // course joint (stacked panel)
     }
     // inner HESCO fill, two tiers: x WI..16.0
     const ni = Math.round(L/1.0), iw = L/ni;
-    for(let t=0;t<2;t++){
-      const y0 = t ? 2.25 : G, y1 = t ? 4.2 : 2.25;
+    const tiers = [[G, 2.6], [2.6, 4.9], [4.9, WALK-0.12]];
+    for(let t=0;t<3;t++){
+      const [y0, y1] = tiers[t];
       for(let i=0;i<ni;i++){
         const za = z0 + i*iw + 0.03, zb = z0 + (i+1)*iw - 0.03;
         BB(WI, 16.0, y0, y1-0.02, za, zb, (i+t)%2?hesco:hescoD, g, 0.05);
@@ -149,8 +154,8 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
     const nd = Math.max(1, Math.round(L/2)), dw = L/nd;
     for(let i=0;i<nd;i++){
       const za = z0 + i*dw + 0.02, zb = z0 + (i+1)*dw - 0.02;
-      BB(WI-0.1, 16.0, 4.2, WALK, za, zb, deck, g, 0.02);
-      BB(WI-0.14, WI-0.06, 4.1, WALK+0.12, za, zb, rail, g, 0.01);             // toe board
+      BB(WI-0.1, 16.0, WALK-0.12, WALK, za, zb, deck, g, 0.02);
+      BB(WI-0.14, WI-0.06, WALK-0.22, WALK+0.12, za, zb, rail, g, 0.01);             // toe board
     }
     // railing on the inner edge (split around bridge / ladder gaps)
     const runs = []; let a = z0;
@@ -170,11 +175,11 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
     const nf = Math.max(1, Math.round(L/7));
     for(let i=0;i<nf;i++){
       const z = z0 + (i+0.5)*L/nf + 0.75;
-      BB(15.8, 16.0, 4.6, 6.4, z-0.08, z+0.08, steel, g, 0.02);
-      BB(15.8, 16.0, 4.9, 5.0, z-0.12, z+0.12, steel, g, 0.01);
-      const lg = group(15.9, 6.3, z, g); lg.rotation.y = Math.PI;   // light faces inward
+      BB(15.8, 16.0, WALK+0.28, WT+0.8, z-0.08, z+0.08, steel, g, 0.02);
+      BB(15.8, 16.0, WALK+0.6, WALK+0.7, z-0.12, z+0.12, steel, g, 0.01);
+      const lg = group(15.9, WT+0.7, z, g); lg.rotation.y = Math.PI;   // light faces inward
       flood(lg, 0.0, 0, 0, 1.1);
-      const lg2 = group(15.9, 6.15, z, g);                          // and outward
+      const lg2 = group(15.9, WT+0.55, z, g);                          // and outward
       flood(lg2, 0.1, 0, 0, 1.1);
     }
   }
@@ -194,10 +199,10 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
   // bridge from the bunker terrace (local x = 11.1) to the wall walkway (local x = WI), centred at zc
   function bridge(g, zc){
     const x0 = 10.9, x1 = WI + 0.1, w = 1.0;
-    BB(x0, x1, 4.2, WALK, zc-w, zc+w, deck, g, 0.02);
+    BB(x0, x1, WALK-0.12, WALK, zc-w, zc+w, deck, g, 0.02);
     for(const sz of [-1, 1]){
-      BB(x0, x1, 3.85, 4.2, zc+sz*(w-0.08)-0.08, zc+sz*(w-0.08)+0.08, steel, g, 0.02);   // I-beam stringers
-      BB(x0, x1, 3.85, 3.9, zc+sz*(w-0.08)-0.15, zc+sz*(w-0.08)+0.15, steel, g, 0.005);
+      BB(x0, x1, WALK-0.47, WALK-0.12, zc+sz*(w-0.08)-0.08, zc+sz*(w-0.08)+0.08, steel, g, 0.02);   // I-beam stringers
+      BB(x0, x1, WALK-0.47, WALK-0.42, zc+sz*(w-0.08)-0.15, zc+sz*(w-0.08)+0.15, steel, g, 0.005);
       const n = 4;
       for(let i=0;i<=n;i++){
         const x = x0 + 0.15 + i*(x1-x0-0.3)/n;
@@ -208,7 +213,7 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
       BB(x0+0.1, x1-0.1, WALK, WALK+0.15, zc+sz*(w-0.02)-0.02, zc+sz*(w-0.02)+0.02, rail, g, 0.005);
     }
     // cross beams under the deck
-    for(let i=0;i<4;i++){ const x = x0 + 0.4 + i*(x1-x0-0.8)/3; BB(x-0.06, x+0.06, 3.95, 4.2, zc-w, zc+w, steel, g, 0.01); }
+    for(let i=0;i<4;i++){ const x = x0 + 0.4 + i*(x1-x0-0.8)/3; BB(x-0.06, x+0.06, WALK-0.37, WALK-0.12, zc-w, zc+w, steel, g, 0.01); }
   }
 
   for(const s of sides){
@@ -234,7 +239,8 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
   function tower(sx, sz){
     const cx = sx*TC, cz = sz*TC;
     const g = group(cx, 0, cz);
-    const h = TW/2, CT = 7.2;            // core top
+    const h = TW/2, CT = 10.2;           // core top
+    const cg = group(0, CT-7.2, 0, g);   // cab frame (built at the old 7.2 m datum, raised)
     frustum([[-h,-h],[h,-h],[h,h],[-h,h]], [[-h+0.25,-h+0.25],[h-0.25,-h+0.25],[h-0.25,h-0.25],[-h+0.25,h-0.25]], G, CT, concrete, g);
     const coreR = y => h - 0.25*(y-G)/(CT-G);
     // core face details in 4 rotated frames (local +X outward)
@@ -249,25 +255,26 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
         const r = coreR(4.8);
         BB(r-0.02, r+0.06, 2.6, CT-0.1, z-0.04, z+0.04, concreteD, fg, 0.005);
       }
-      BB(coreR(5.6)-0.03, coreR(5.6)+0.08, 5.5, 5.75, -h+0.35, h-0.35, concreteD, fg, 0.01);
+      for(const yb of [3.05, 5.75, 8.45]) BB(coreR(yb+0.1)-0.03, coreR(yb+0.1)+0.08, yb, yb+0.25, -h+0.35, h-0.35, concreteD, fg, 0.01);
       if(outward){
         // firing slits with steel frames
-        for(const z of [-1.0, 1.0]){
-          const r = coreR(4.0);
-          BB(r-0.05, r+0.04, 3.7, 4.3, z-0.45, z+0.45, steel, fg, 0.02);
-          BB(r-0.04, r+0.05, 3.85, 4.15, z-0.35, z+0.35, black, fg, 0.005);
+        for(const ys of [3.9, 6.6, 9.3]) for(const z of [-1.0, 1.0]){
+          const r = coreR(ys+0.3);
+          BB(r-0.05, r+0.04, ys, ys+0.6, z-0.45, z+0.45, steel, fg, 0.02);
+          BB(r-0.04, r+0.05, ys+0.15, ys+0.45, z-0.35, z+0.35, black, fg, 0.005);
+          BB(r-0.02, r+0.18, ys+0.62, ys+0.7, z-0.5, z+0.5, steel, fg, 0.005);   // rain hood
         }
       }
     }
     // armoured cab, octagonal, overhanging
     const c = 3.3, k = 1.1;
-    plate(oct(c+0.05, k), CT, CT+0.3, concreteD, g, 0.05);                 // floor slab
-    frustum(oct(c-0.15, k), oct(c+0.05, k), CT+0.3, 9.5, od, g);            // flared armour walls
-    plate(oct(c+0.12, k), 9.5, 9.75, odD, g, 0.05);                        // roof
-    const cabR = y => (c-0.15) + 0.2*(y-(CT+0.3))/(9.5-CT-0.3);
+    plate(oct(c+0.05, k), 7.2, 7.2+0.3, concreteD, cg, 0.05);                 // floor slab
+    frustum(oct(c-0.15, k), oct(c+0.05, k), 7.2+0.3, 9.5, od, cg);            // flared armour walls
+    plate(oct(c+0.12, k), 9.5, 9.75, odD, cg, 0.05);                        // roof
+    const cabR = y => (c-0.15) + 0.2*(y-(7.2+0.3))/(9.5-7.2-0.3);
     for(let f=0; f<8; f++){
       const a = f*Math.PI/4;
-      const fg = group(0,0,0,g); fg.rotation.y = a;
+      const fg = group(0,0,0,cg); fg.rotation.y = a;
       const chamf = f%2===1;
       const d = chamf ? (2*cabR(8.4) - k)/Math.SQRT2 : cabR(8.4);
       const dR = chamf ? (2*cabR(9.2) - k)/Math.SQRT2 : cabR(9.2);
@@ -279,35 +286,35 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
       }
       if(!chamf){
         BB(dR-0.05, dR+0.04, 9.0, 9.35, -1.85, 1.85, team, fg, 0.01);   // team band
-        for(const z of [-1.95, -0.65, 0.65, 1.95]) BB(d-0.05, d+0.06, CT+0.4, 9.45, z-0.05, z+0.05, odD, fg, 0.005); // plate seams
+        for(const z of [-1.95, -0.65, 0.65, 1.95]) BB(d-0.05, d+0.06, 7.2+0.4, 9.45, z-0.05, z+0.05, odD, fg, 0.005); // plate seams
         BB(cabR(7.8)-0.04, cabR(7.8)+0.06, 7.7, 7.8, -2.1, 2.1, odD, fg, 0.005);
       }
       // corbels under the overhang
-      if(!chamf) for(const z of [-1.4, 1.4]) frustum([[2.7,z-0.25],[2.95,z-0.25],[2.95,z+0.25],[2.7,z+0.25]], [[2.9,z-0.25],[3.3,z-0.25],[3.3,z+0.25],[2.9,z+0.25]], CT-0.9, CT, concreteD, fg);
+      if(!chamf) for(const z of [-1.4, 1.4]) frustum([[2.7,z-0.25],[2.95,z-0.25],[2.95,z+0.25],[2.7,z+0.25]], [[2.9,z-0.25],[3.3,z-0.25],[3.3,z+0.25],[2.9,z+0.25]], 7.2-0.9, 7.2, concreteD, fg);
     }
     // roof: sandbag parapet, HMG, floodlight, antenna, hatch
-    bagRing(g, -2.65, 2.65, -2.65, 2.65, 9.75, 3);
-    hmg(g, sx*1.3, 9.75, sz*1.3, Math.atan2(-sz, sx), 0.75);
-    BB(-1.6, -0.6, 9.75, 9.9, -1.6, -0.6, odD, g, 0.03);              // roof hatch
-    BB(-1.5, -0.7, 9.9, 9.95, -1.5, -0.7, odL, g, 0.01);
-    CY(0.06, 9.75, 13.2, -sx*2.0, -sz*2.0, steel, g, 6);              // whip antenna on a base
-    CY(0.15, 9.75, 10.0, -sx*2.0, -sz*2.0, dark, g, 8);
-    CY(0.025, 13.2, 14.4, -sx*2.0, -sz*2.0, steel, g, 5);
+    bagRing(cg, -2.65, 2.65, -2.65, 2.65, 9.75, 3);
+    hmg(cg, sx*1.3, 9.75, sz*1.3, Math.atan2(-sz, sx), 0.75);
+    BB(-1.6, -0.6, 9.75, 9.9, -1.6, -0.6, odD, cg, 0.03);              // roof hatch
+    BB(-1.5, -0.7, 9.9, 9.95, -1.5, -0.7, odL, cg, 0.01);
+    CY(0.06, 9.75, 13.2, -sx*2.0, -sz*2.0, steel, cg, 6);              // whip antenna on a base
+    CY(0.15, 9.75, 10.0, -sx*2.0, -sz*2.0, dark, cg, 8);
+    CY(0.025, 13.2, 14.4, -sx*2.0, -sz*2.0, steel, cg, 5);
     // searchlight on the roof edge
-    const sl = group(sx*2.1, 9.75, -sz*1.9, g);
+    const sl = group(sx*2.1, 9.75, -sz*1.9, cg);
     CY(0.12, 0, 0.6, 0, 0, steel, sl, 8);
     BB(-0.25, 0.25, 0.55, 0.65, -0.2, 0.2, steel, sl, 0.01);
     const lampHead = add(cyl(0.28, 0.24, 0.5, 10), dark, 0, 0.9, 0, sl); lampHead.rotation.z = Math.PI/2 * sx;
     const lens = add(cyl(0.25, 0.25, 0.04, 10), lamp, sx*0.26, 0.9, 0, sl); lens.rotation.z = Math.PI/2;
     // gutter / drain spout on the roof edge
-    for(const [dx,dz] of [[1,1],[-1,1],[1,-1],[-1,-1]]) BB(dx*2.5-0.08, dx*2.5+0.08, 9.4, 9.6, Math.min(dz*3.3-0.1*dz, dz*3.3+0.12*dz), Math.max(dz*3.3-0.1*dz, dz*3.3+0.12*dz), steel, g, 0.01);
+    for(const [dx,dz] of [[1,1],[-1,1],[1,-1],[-1,-1]]) BB(dx*2.5-0.08, dx*2.5+0.08, 9.4, 9.6, Math.min(dz*3.3-0.1*dz, dz*3.3+0.12*dz), Math.max(dz*3.3-0.1*dz, dz*3.3+0.12*dz), steel, cg, 0.01);
     return {g, cx, cz, coreR};
   }
   const towers = [];
   for(const sx of [1,-1]) for(const sz of [1,-1]) towers.push({sx, sz, ...tower(sx, sz)});
   // tower doors onto the wall walkways (world coordinates)
   for(const t of towers){
-    const r = t.coreR(5.4);
+    const r = t.coreR(WALK+1.1);
     // walkway of the X-facing wall meets the tower face pointing -sz*Z, at world x ≈ sx*15
     // face pointing back along Z (toward the X-side wall walkway)
     {
@@ -330,43 +337,45 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
     const g = sides[0].g;
     for(const sz of [1,-1]){
       const z0 = sz>0 ? 3.5 : -5.7, z1 = sz>0 ? 5.7 : -3.5;
-      BB(WI, XO+0.1, G, 6.6, z0, z1, concrete, g, 0.08);                         // gate pillar
-      BB(WI-0.08, XO+0.18, 6.6, 6.8, z0-0.08, z1+0.08, concreteD, g, 0.05);       // cap
-      BB(XO+0.1, XO+0.15, 3.0, 3.4, z0+0.15, z1-0.15, team, g, 0.01);             // team band
+      BB(WI, XO+0.1, G, 9.6, z0, z1, concrete, g, 0.08);                         // gate pillar
+      BB(WI-0.08, XO+0.18, 9.6, 9.8, z0-0.08, z1+0.08, concreteD, g, 0.05);       // cap
+      BB(XO+0.1, XO+0.15, WT-1.05, WT-0.65, z0+0.15, z1-0.15, team, g, 0.01);             // team band
       BB(XO+0.1, XO+0.14, 0.5, 2.2, z0+0.3, z1-0.3, concreteL, g, 0.01);          // chevron board
       for(let i=0;i<4;i++) BB(XO+0.12, XO+0.17, 0.65+i*0.4, 0.82+i*0.4, z0+0.4, z1-0.4, i%2?black:yellow, g, 0.005);
       BB(XO+0.1, XO+0.13, 2.6, 2.65, z0+0.1, z1-0.1, concreteD, g, 0.005);
-      BB(WI-0.04, WI, 0.6, 6.2, (z0+z1)/2-0.04, (z0+z1)/2+0.04, concreteD, g, 0.005);
-      bagRing(g, WI+0.25, XO-0.15, z0+0.25, z1-0.25, 6.8, 3);
+      BB(WI-0.04, WI, 0.6, 9.2, (z0+z1)/2-0.04, (z0+z1)/2+0.04, concreteD, g, 0.005);
+      bagRing(g, WI+0.25, XO-0.15, z0+0.25, z1-0.25, 9.8, 3);
+      for(const y of [3.0, 6.1]) BB(XO+0.1, XO+0.16, y, y+0.08, z0+0.1, z1-0.1, concreteD, g, 0.005);   // panel joints
+      for(const y of [4.0, 6.5]){ BB(XO+0.08, XO+0.16, y, y+0.6, (z0+z1)/2-0.45, (z0+z1)/2+0.45, steel, g, 0.02); BB(XO+0.1, XO+0.18, y+0.15, y+0.45, (z0+z1)/2-0.35, (z0+z1)/2+0.35, black, g, 0.005); }
       // gate wheel rail housing in pillar face and gate post bumper
-      BB(16.0, 16.45, G, 4.9, sz>0 ? 3.42 : -3.58, sz>0 ? 3.58 : -3.42, steel, g, 0.02);
+      BB(16.0, 16.45, G, 6.6, sz>0 ? 3.42 : -3.58, sz>0 ? 3.58 : -3.42, steel, g, 0.02);
     }
     // armoured gatehouse bridge over the opening
-    BB(WI+0.3, XO-0.1, 5.0, 6.7, -3.6, 3.6, od, g, 0.08);
-    BB(WI+0.25, XO-0.05, 6.6, 6.75, -3.65, 3.65, odD, g, 0.04);
+    BB(WI+0.3, XO-0.1, 6.82, 9.7, -3.6, 3.6, od, g, 0.08);
+    BB(WI+0.25, XO-0.05, 9.6, 9.75, -3.65, 3.65, odD, g, 0.04);
     for(const x of [XO-0.1, WI+0.3]){
       const o = x > 16 ? 1 : -1;
-      BB(x-0.03*o, x+0.05*o, 6.1, 6.45, -3.3, 3.3, team, g, 0.01);               // team band
+      BB(x-0.03*o, x+0.05*o, 9.1, 9.45, -3.3, 3.3, team, g, 0.01);               // team band
       for(const z of [-2.4, -0.8, 0.8, 2.4]){
-        BB(x-0.06*o, x+0.06*o, 5.35, 5.8, z-0.45, z+0.45, odD, g, 0.02);         // firing slit frames
-        BB(x-0.04*o, x+0.08*o, 5.45, 5.7, z-0.35, z+0.35, black, g, 0.005);
+        BB(x-0.06*o, x+0.06*o, 7.95, 8.4, z-0.45, z+0.45, odD, g, 0.02);         // firing slit frames
+        BB(x-0.04*o, x+0.08*o, 8.05, 8.3, z-0.35, z+0.35, black, g, 0.005);
       }
-      for(const z of [-3.2, -1.6, 0, 1.6, 3.2]) BB(x-0.03*o, x+0.04*o, 5.05, 6.65, z-0.04, z+0.04, odD, g, 0.005);
+      for(const z of [-3.2, -1.6, 0, 1.6, 3.2]) BB(x-0.03*o, x+0.04*o, 6.87, 9.65, z-0.04, z+0.04, odD, g, 0.005);
     }
-    bagRow(g, 'z', -3.4, 3.4, XO-0.4, 6.75, 2);
-    bagRow(g, 'z', -3.4, 3.4, WI+0.55, 6.75, 2);
-    hmg(g, 15.2, 6.75, 0, 0, 0.75);
-    for(const z of [-3.2, 3.2]) flood(g, XO-0.15, 5.25, z, 0.8);
+    bagRow(g, 'z', -3.4, 3.4, XO-0.4, 9.75, 2);
+    bagRow(g, 'z', -3.4, 3.4, WI+0.55, 9.75, 2);
+    hmg(g, 15.2, 9.75, 0, 0, 0.75);
+    for(const z of [-3.2, 3.2]) flood(g, XO-0.15, 7.15, z, 0.8);
     // overhead guide track for the gate leaves
-    BB(15.9, 16.5, 4.8, 5.02, -3.5, 3.5, steel, g, 0.02);
+    BB(15.9, 16.5, 6.6, 6.82, -3.5, 3.5, steel, g, 0.02);
     // ground rail
     BB(16.1, 16.3, G, G+0.06, -5.6, 5.6, steel, g, 0.01);
     // sliding gate leaves with ribs, rails and wheels
     for(const sz of [1,-1]){
       const z0 = sz>0 ? 0.02 : -3.42, z1 = sz>0 ? 3.42 : -0.02;
-      BB(16.0, 16.4, G+0.14, 4.8, z0, z1, odD, g, 0.04);
-      for(let i=0;i<5;i++){ const z = z0 + 0.35 + i*(z1-z0-0.7)/4; BB(16.4, 16.52, G+0.2, 4.7, z-0.07, z+0.07, od, g, 0.02); BB(15.88, 16.0, G+0.2, 4.7, z-0.07, z+0.07, od, g, 0.02); }
-      for(const y of [1.3, 2.7, 4.1]){ BB(16.4, 16.55, y-0.08, y+0.08, z0+0.05, z1-0.05, odL, g, 0.02); BB(15.85, 16.0, y-0.08, y+0.08, z0+0.05, z1-0.05, odL, g, 0.02); }
+      BB(16.0, 16.4, G+0.14, 6.6, z0, z1, odD, g, 0.04);
+      for(let i=0;i<5;i++){ const z = z0 + 0.35 + i*(z1-z0-0.7)/4; BB(16.4, 16.52, G+0.2, 6.5, z-0.07, z+0.07, od, g, 0.02); BB(15.88, 16.0, G+0.2, 6.5, z-0.07, z+0.07, od, g, 0.02); }
+      for(const y of [1.3, 2.7, 4.1, 5.5]){ BB(16.4, 16.55, y-0.08, y+0.08, z0+0.05, z1-0.05, odL, g, 0.02); BB(15.85, 16.0, y-0.08, y+0.08, z0+0.05, z1-0.05, odL, g, 0.02); }
       for(let i=0;i<6;i++){ const z0b = z0 + i*(z1-z0)/6; BB(16.52, 16.56, 0.45, 0.8, z0b+0.02, z0b+(z1-z0)/6-0.02, i%2?black:yellow, g, 0.005); }
       for(const z of [z0+0.5, z1-0.5]){ const wh = add(cyl(0.14,0.14,0.12,10), steel, 16.2, G+0.14, z, g); wh.rotation.x = Math.PI/2; wh.rotation.z = Math.PI/2; }
       BB(16.4, 16.6, 2.3, 2.5, sz>0?0.1:-0.3, sz>0?0.3:-0.1, steel, g, 0.01);      // lock box
@@ -383,22 +392,22 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
   }
 
   // ================= COMMAND BUNKER =================
-  const LY1 = 4.0, UY1 = 7.9;
-  // lower storey: x -11..9, z -11..11 (battered walls)
+  const LY1 = 7.0, UY1 = 11.1, RY = UY1 + 0.3;   // two lower storeys + one upper storey
+  // lower block (two storeys): x -11..9, z -11..11 (battered walls)
   frustum([[-11,-11],[9,-11],[9,11],[-11,11]], [[-10.7,-10.7],[8.7,-10.7],[8.7,10.7],[-10.7,10.7]], G, LY1, concrete, K.root);
   BB(-11.12, 9.12, LY1, WALK, -11.12, 11.12, concreteD, K.root, 0.06);              // terrace slab
   // upper storey: x -9.5..5.5, z -8.5..8.5
   frustum([[-9.5,-8.5],[5.5,-8.5],[5.5,8.5],[-9.5,8.5]], [[-9.3,-8.3],[5.3,-8.3],[5.3,8.3],[-9.3,8.3]], WALK, UY1, concrete, K.root);
-  BB(-9.62, 5.62, UY1, 8.2, -8.62, 8.62, concreteD, K.root, 0.06);                 // roof slab
+  BB(-9.62, 5.62, UY1, RY, -8.62, 8.62, concreteD, K.root, 0.06);                 // roof slab
   // roof parapet
-  BB(-9.6, 5.6, 8.2, 8.8, -8.6, -8.3, concrete, K.root, 0.04);
-  BB(-9.6, 5.6, 8.2, 8.8, 8.3, 8.6, concrete, K.root, 0.04);
-  BB(-9.6, -9.3, 8.2, 8.8, -8.3, 8.3, concrete, K.root, 0.04);
-  BB(5.3, 5.6, 8.2, 8.8, -8.3, 8.3, concrete, K.root, 0.04);
-  BB(-9.65, 5.65, 8.8, 8.88, -8.65, -8.25, concreteD, K.root, 0.02);
-  BB(-9.65, 5.65, 8.8, 8.88, 8.25, 8.65, concreteD, K.root, 0.02);
-  BB(-9.65, -9.25, 8.8, 8.88, -8.25, 8.25, concreteD, K.root, 0.02);
-  BB(5.25, 5.65, 8.8, 8.88, -8.25, 8.25, concreteD, K.root, 0.02);
+  BB(-9.6, 5.6, RY, RY+0.6, -8.6, -8.3, concrete, K.root, 0.04);
+  BB(-9.6, 5.6, RY, RY+0.6, 8.3, 8.6, concrete, K.root, 0.04);
+  BB(-9.6, -9.3, RY, RY+0.6, -8.3, 8.3, concrete, K.root, 0.04);
+  BB(5.3, 5.6, RY, RY+0.6, -8.3, 8.3, concrete, K.root, 0.04);
+  BB(-9.65, 5.65, RY+0.6, RY+0.68, -8.65, -8.25, concreteD, K.root, 0.02);
+  BB(-9.65, 5.65, RY+0.6, RY+0.68, 8.25, 8.65, concreteD, K.root, 0.02);
+  BB(-9.65, -9.25, RY+0.6, RY+0.68, -8.25, 8.25, concreteD, K.root, 0.02);
+  BB(5.25, 5.65, RY+0.6, RY+0.68, -8.25, 8.25, concreteD, K.root, 0.02);
 
   const lowFaces = [
     {rot:0, d:9, zA:-11, zB:11, name:'front'}, {rot:Math.PI, d:11, zA:-11, zB:11, name:'rear'},
@@ -451,9 +460,20 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
         for(const s of [-1,1]) BB(da-0.05, da+0.7, 2.1, 2.2, z+s*0.4-0.04, z+s*0.4+0.04, steel, fg, 0.005);
         CY(0.03, G, 2.2, da+0.1, z+0.5, steel, fg, 5);                                    // drain line
       }
+      // second storey: armoured window with shutter box
+      if(!(f.name==='front' && z > 2.5)){
+        const d2 = f.d - lowIn(5.2);
+        BB(d2-0.05, d2+0.08, 4.85, 5.65, z-0.75, z+0.75, steel, fg, 0.02);
+        BB(d2-0.04, d2+0.1, 4.95, 5.55, z-0.62, z+0.62, glass, fg, 0.01);
+        BB(d2-0.02, d2+0.12, 4.95, 5.55, z-0.02, z+0.02, steel, fg, 0.005);
+        BB(d2-0.02, d2+0.22, 4.77, 4.85, z-0.82, z+0.82, concreteD, fg, 0.01);
+        BB(d2, d2+0.32, 5.68, 5.78, z-0.82, z+0.82, odD, fg, 0.01);
+      }
       // team band under the terrace slab
-      BB(f.d-lowIn(3.5)-0.02, f.d-lowIn(3.5)+0.05, 3.3, 3.65, z-bw/2+0.45, z+bw/2-0.45, team, fg, 0.01);
+      BB(f.d-lowIn(6.4)-0.02, f.d-lowIn(6.4)+0.05, 6.25, 6.6, z-bw/2+0.45, z+bw/2-0.45, team, fg, 0.01);
     }
+    // string course between the two lower storeys
+    BB(f.d-lowIn(3.9)-0.04, f.d-lowIn(3.9)+0.1, 3.82, 3.98, f.zA+0.2, f.zB-0.2, concreteD, fg, 0.01);
     // downpipes at the ends
     for(const z of [f.zA+0.9, f.zB-0.9]){
       CY(0.08, G, LY1+0.1, f.d+0.15, z, steel, fg, 6);
@@ -475,24 +495,44 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
     for(const z of [-2.45, 2.0]) BB(10.7, 11.25, G, 3.5, z, z+0.05, concreteD, g, 0.005);
     bagRow(g, 'z', -2.4, 2.4, 10.95, 3.85, 2);
   }
-  // exterior steel stair from the forecourt to the terrace (front face, +Z side)
+  // exterior steel switchback stair from the forecourt to the terrace (front face, +Z side)
   {
-    const g = K.root, xa = 9.25, xb = 10.45, z0 = 3.2, z1 = 9.6, n = 16;
-    const rise = (WALK - G)/n, run = (z1 - z0)/n;
-    for(let i=0;i<n;i++) BB(xa, xb, G + (i+1)*rise - 0.05, G + (i+1)*rise, z0 + i*run, z0 + (i+1)*run + 0.02, deck, g, 0.01);
-    const slope = Math.atan2(WALK-G, z1-z0), len = Math.hypot(WALK-G, z1-z0);
-    for(const x of [xa-0.04, xb+0.04]){
-      const s = add(box(0.08, 0.28, len+0.1, 0.01), steel, x, (G+WALK)/2 - 0.05, (z0+z1)/2, g); s.rotation.x = -slope;
-      const hr = add(box(0.06, 0.06, len, 0.005), rail, x, (G+WALK)/2 + 1.0, (z0+z1)/2, g); hr.rotation.x = -slope;
-      for(let i=1;i<n;i+=3){ const z = z0 + (i+0.5)*run, y = G + (i+1)*rise; BB(x-0.03, x+0.03, y, y+1.0 + 0.05, z-0.03, z+0.03, rail, g, 0.005); }
+    const g = K.root, z0 = 3.2, z1 = 9.6, MID = (G + WALK)/2, n = 13;
+    const flights = [[10.6, 11.8, G, MID, 1], [9.25, 10.45, MID, WALK, -1]];
+    for(const [xa, xb, ya, yb, dir] of flights){
+      const rise = (yb - ya)/n, run = (z1 - z0)/n;
+      for(let i=0;i<n;i++){
+        const za = dir > 0 ? z0 + i*run : z1 - (i+1)*run;
+        BB(xa, xb, ya + (i+1)*rise - 0.05, ya + (i+1)*rise, za - 0.01, za + run + 0.01, deck, g, 0.01);
+      }
+      const slope = Math.atan2(yb - ya, z1 - z0), len = Math.hypot(yb - ya, z1 - z0);
+      for(const x of [xa-0.04, xb+0.04]){
+        const s1 = add(box(0.08, 0.28, len+0.1, 0.01), steel, x, (ya+yb)/2 - 0.05, (z0+z1)/2, g); s1.rotation.x = -dir*slope;
+        const hr = add(box(0.06, 0.06, len, 0.005), rail, x, (ya+yb)/2 + 1.0, (z0+z1)/2, g); hr.rotation.x = -dir*slope;
+        for(let i=1;i<n;i+=3){
+          const z = dir > 0 ? z0 + (i+0.5)*run : z1 - (i+0.5)*run, y = ya + (i+1)*rise;
+          BB(x-0.03, x+0.03, y, y + 1.05, z-0.03, z+0.03, rail, g, 0.005);
+        }
+      }
     }
-    // top landing on posts
-    BB(9.0, xb+0.05, 4.18, WALK, z1-0.05, 10.9, deck, g, 0.01);
-    for(const z of [z1+0.1, 10.8]) BB(xb-0.08, xb+0.04, G, 4.18, z-0.06, z+0.06, steel, g, 0.01);
-    BB(xb-0.04, xb+0.04, WALK, WALK+1.1, z1+0.05, 10.9, rail, g, 0.01);
-    ROD('z', 0.035, z1+0.05, 10.9, WALK+1.08, xb+0.04, rail, g);
-    ROD('x', 0.035, 9.1, xb+0.04, WALK+1.08, 10.88, rail, g);
-    for(const x of [9.6, 10.1]) BB(x-0.03, x+0.03, WALK, WALK+1.1, 10.85, 10.91, rail, g, 0.005);
+    // mid landing on posts
+    BB(9.2, 11.85, MID-0.12, MID, z1-0.05, 10.9, deck, g, 0.01);
+    for(const [x, z] of [[11.78, z1+0.05], [11.78, 10.84], [9.3, 10.84]]) BB(x-0.06, x+0.06, G, MID-0.12, z-0.06, z+0.06, steel, g, 0.01);
+    BB(9.2, 11.85, MID-0.3, MID-0.12, 10.78, 10.9, steel, g, 0.01);
+    ROD('z', 0.035, z1+0.05, 10.88, MID+1.08, 11.84, rail, g);
+    ROD('z', 0.03, z1+0.05, 10.88, MID+0.58, 11.84, rail, g);
+    ROD('x', 0.035, 9.25, 11.84, MID+1.08, 10.88, rail, g);
+    ROD('x', 0.03, 9.25, 11.84, MID+0.58, 10.88, rail, g);
+    for(const [x, z] of [[11.84, 10.0], [11.84, 10.88], [10.5, 10.88], [9.3, 10.88]]) BB(x-0.03, x+0.03, MID, MID+1.1, z-0.03, z+0.03, rail, g, 0.005);
+    // top landing onto the terrace, on posts
+    BB(9.0, 10.5, WALK-0.12, WALK, 2.55, z0+0.05, deck, g, 0.01);
+    for(const z of [2.62, 3.18]) BB(10.4, 10.5, G, WALK-0.12, z-0.05, z+0.05, steel, g, 0.01);
+    for(const y of [1.6, 3.6, 5.6]) BB(10.42, 10.48, y-0.04, y+0.04, 2.62, 3.18, steel, g, 0.005);
+    BB(10.46, 10.52, WALK, WALK+1.1, 2.57, 2.63, rail, g, 0.005);
+    ROD('z', 0.035, 2.6, z0+0.05, WALK+1.08, 10.49, rail, g);
+    ROD('x', 0.035, 9.1, 10.49, WALK+1.08, 2.6, rail, g);
+    ROD('x', 0.03, 9.1, 10.49, WALK+0.58, 2.6, rail, g);
+    BB(9.6, 9.66, WALK, WALK+1.1, 2.57, 2.63, rail, g, 0.005);
   }
   // terrace railing along the lower roof edge (gaps at bridges and the stair)
   function railLine(axis, a0, a1, c, gaps){
@@ -513,8 +553,9 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
   railLine('x', -10.95, 8.95, 10.95, [[-3.0,-1.0]]);
   railLine('x', -10.95, 8.95, -10.95, [[-3.0,-1.0]]);
   railLine('z', -10.95, 10.95, -10.95, [[-1.0, 1.0]]);
-  railLine('z', -10.95, 10.95, 8.95, [[9.5, 10.95]]);
+  railLine('z', -10.95, 10.95, 8.95, [[2.5, 3.3]]);
 
+  const uo = WALK - 4.32;   // upper storey datum offset
   for(const f of upFaces){
     const fg = group(0,0,0); fg.rotation.y = f.rot;
     const L = f.zB - f.zA, nb = Math.round(L/2.5), bw = L/nb;
@@ -524,21 +565,25 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
       BB(f.d-0.25, f.d+0.12, WALK, UY1, z-0.22, z+0.22, concreteD, fg, 0.03);
     }
     // horizontal string course
-    BB(f.d-upIn(6.6)-0.05, f.d-upIn(6.6)+0.1, 6.55, 6.7, f.zA+0.1, f.zB-0.1, concreteD, fg, 0.01);
+    BB(f.d-upIn(6.6+uo)-0.05, f.d-upIn(6.6+uo)+0.1, 6.55+uo, 6.7+uo, f.zA+0.1, f.zB-0.1, concreteD, fg, 0.01);
     for(let i=0;i<nb;i++){
       const z = f.zA + (i+0.5)*bw;
-      const dW = f.d - upIn(5.6);
+      const dW = f.d - upIn(5.6+uo);
       if(Math.abs(z - f.door) < bw/2){
-        steelDoor(fg, f.d - upIn(5.4), f.door, WALK, 1.4, 2.25);
+        steelDoor(fg, f.d - upIn(5.4+uo), f.door, WALK, 1.4, 2.25);
       } else {
-        BB(dW-0.06, dW+0.06, 5.0, 6.2, z-0.75, z+0.75, steel, fg, 0.02);            // window frame
-        BB(dW-0.05, dW+0.09, 5.1, 6.1, z-0.64, z+0.64, glass, fg, 0.01);            // armoured glass
-        BB(dW-0.02, dW+0.03, 5.1, 6.1, z-0.02, z+0.02, steel, fg, 0.005);           // mullion
-        BB(dW-0.03, dW+0.25, 4.9, 5.0, z-0.85, z+0.85, concreteD, fg, 0.01);        // sill
-        for(const s of [-1,1]) BB(dW, dW+0.1, 5.0, 6.2, z+s*0.82-0.07, z+s*0.82+0.07, odD, fg, 0.01); // shutter rails
-        BB(dW, dW+0.35, 6.22, 6.32, z-0.85, z+0.85, odD, fg, 0.01);                 // armoured shutter box
+        BB(dW-0.06, dW+0.06, 5.0+uo, 6.2+uo, z-0.75, z+0.75, steel, fg, 0.02);            // window frame
+        BB(dW-0.05, dW+0.09, 5.1+uo, 6.1+uo, z-0.64, z+0.64, glass, fg, 0.01);            // armoured glass
+        BB(dW-0.02, dW+0.03, 5.1+uo, 6.1+uo, z-0.02, z+0.02, steel, fg, 0.005);           // mullion
+        BB(dW-0.03, dW+0.25, 4.9+uo, 5.0+uo, z-0.85, z+0.85, concreteD, fg, 0.01);        // sill
+        for(const s of [-1,1]) BB(dW, dW+0.1, 5.0+uo, 6.2+uo, z+s*0.82-0.07, z+s*0.82+0.07, odD, fg, 0.01); // shutter rails
+        BB(dW, dW+0.35, 6.22+uo, 6.32+uo, z-0.85, z+0.85, odD, fg, 0.01);                 // armoured shutter box
       }
-      BB(f.d-upIn(7.2)-0.03, f.d-upIn(7.2)+0.05, 6.95, 7.45, z-bw/2+0.3, z+bw/2-0.3, team, fg, 0.01); // team band
+      BB(f.d-upIn(7.25+uo)-0.03, f.d-upIn(7.25+uo)+0.05, 6.95+uo, 7.45+uo, z-bw/2+0.3, z+bw/2-0.3, team, fg, 0.01); // team band
+      // high ventilation louvre under the roof slab
+      const dL = f.d - upIn(UY1-0.45);
+      BB(dL-0.04, dL+0.07, UY1-0.65, UY1-0.25, z-0.5, z+0.5, steel, fg, 0.01);
+      for(let k=0;k<2;k++) BB(dL+0.05, dL+0.1, UY1-0.58+k*0.17, UY1-0.52+k*0.17, z-0.45, z+0.45, dark, fg, 0.005);
     }
   }
 
@@ -551,7 +596,6 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
   bagRing(K.root, -10.85, -9.65, 3.5, 7.0, WALK, 3);
 
   // ---------- roof equipment ----------
-  const RY = 8.2;
   // roof fighting positions with HMGs (front corners)
   for(const sz of [1,-1]){
     bagRing(K.root, 2.3, 5.2, sz>0?5.3:-8.2, sz>0?8.2:-5.3, RY, 4, 'x0');
@@ -624,13 +668,13 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
 
   // ---------- lattice communications mast ----------
   {
-    const mx = -6.8, mz = -6.0, y0 = RY, y1 = 21.0, w = 0.5;
+    const mx = -6.8, mz = -6.0, y0 = RY, y1 = RY + 12.8, w = 0.5, yo = y1 - 21.0;
     BB(mx-0.9, mx+0.9, y0, y0+0.35, mz-0.9, mz+0.9, concreteD, K.root, 0.04);
     for(const [dx,dz] of [[-1,-1],[1,-1],[1,1],[-1,1]]) BB(mx+dx*w-0.05, mx+dx*w+0.05, y0+0.3, y1, mz+dz*w-0.05, mz+dz*w+0.05, steel, K.root, 0.01);
-    const nl = 12, lh = (y1-y0-0.5)/nl;
+    const nl = 15, lh = (y1-y0-0.5)/nl;
     for(let i=0;i<=nl;i++){
       const y = y0 + 0.5 + i*lh;
-      const m = (i >= nl-3 || i === 5 || i === 6) ? team : (i%2 ? white : steel);
+      const m = (i >= nl-3 || i === 6 || i === 7) ? team : (i%2 ? white : steel);
       BB(mx-w, mx+w, y-0.04, y+0.04, mz-w-0.04, mz-w+0.04, m, K.root, 0.005);
       BB(mx-w, mx+w, y-0.04, y+0.04, mz+w-0.04, mz+w+0.04, m, K.root, 0.005);
       BB(mx-w-0.04, mx-w+0.04, y-0.04, y+0.04, mz-w, mz+w, m, K.root, 0.005);
@@ -650,16 +694,16 @@ registerVehicle({ id:'fort', name:'Military base', nation:'United States', role:
     CY(0.03, y1+0.12, y1+2.5, mx+0.45, mz+0.45, steel, K.root, 5);
     CY(0.03, y1+0.12, y1+1.8, mx-0.45, mz-0.45, steel, K.root, 5);
     // side-mounted panel antennas and microwave drum
-    for(const [dx,dz,y] of [[1,0,18.5],[-1,0,18.5],[0,1,17.2]]){
+    for(const [dx,dz,y] of [[1,0,18.5+yo],[-1,0,18.5+yo],[0,1,17.2+yo]]){
       const ax0 = mx+dx*(w-0.02), ax1 = mx+dx*(w+0.25), az0 = mz+dz*(w-0.02), az1 = mz+dz*(w+0.25);
       BB(Math.min(ax0,ax1)-0.05, Math.max(ax0,ax1)+0.05, y-0.05, y+0.05, Math.min(az0,az1)-0.05, Math.max(az0,az1)+0.05, steel, K.root, 0.005);
       BB(mx+dx*(w+0.25)-0.1, mx+dx*(w+0.25)+0.1, y-0.7, y+0.7, mz+dz*(w+0.25)-(dz?0.1:0.2), mz+dz*(w+0.25)+(dz?0.1:0.2), white, K.root, 0.02);
     }
-    const drum = add(cyl(0.45, 0.45, 0.3, 12), white, mx, 15.6, mz+w+0.3, K.root); drum.rotation.x = Math.PI/2;
-    BB(mx-0.08, mx+0.08, 15.5, 15.7, mz+w-0.04, mz+w+0.18, steel, K.root, 0.005);
+    const drum = add(cyl(0.45, 0.45, 0.3, 12), white, mx, 15.6+yo, mz+w+0.3, K.root); drum.rotation.x = Math.PI/2;
+    BB(mx-0.08, mx+0.08, 15.5+yo, 15.7+yo, mz+w-0.04, mz+w+0.18, steel, K.root, 0.005);
     // team banner on a yard arm
-    BB(mx+w, mx+w+1.8, 19.6, 19.7, mz-0.05, mz+0.05, steel, K.root, 0.005);
-    BB(mx+w+0.15, mx+w+1.75, 18.1, 19.6, mz-0.02, mz+0.02, team, K.root, 0.005);
+    BB(mx+w, mx+w+1.8, 19.6+yo, 19.7+yo, mz-0.05, mz+0.05, steel, K.root, 0.005);
+    BB(mx+w+0.15, mx+w+1.75, 18.1+yo, 19.6+yo, mz-0.02, mz+0.02, team, K.root, 0.005);
     // climbing ladder up the mast face
     BB(mx+w+0.04, mx+w+0.1, y0+0.35, y1, mz-0.22, mz-0.17, rail, K.root, 0.005);
     BB(mx+w+0.04, mx+w+0.1, y0+0.35, y1, mz+0.17, mz+0.22, rail, K.root, 0.005);

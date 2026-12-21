@@ -21,7 +21,7 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
   const DS = 9.8;                      // slab flat distance (lot 19.6 m)
   const Y0 = 0.3;                      // slab top
   const FL = 0.5;                      // pit floor top
-  const DO = 8.9, DT = 8.0, DI = 6.4, YT = 3.0;   // parapet: outer foot, outer top, inner face, wall top
+  const DO = 8.9, DT = 8.0, DI = 6.4, YT = 4.5;   // parapet: outer foot, outer top, inner face, wall top
   const YC = YT + 0.14;                // coping top
   const SA = Math.atan((DO-DT)/(YT-Y0)), cA = Math.cos(SA), sA = Math.sin(SA);
   const xs = y => DO - (y - Y0)*Math.tan(SA);      // outer slope radial position at height y
@@ -66,13 +66,16 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
   });
 
   // ================= OUTER SLOPE DETAIL =================
-  const bandY = 2.25, plateY = 1.15;
+  const bandY = 3.6, plateYs = [1.15, 2.42];
   sides.forEach((g,k) => {
     // vertical expansion joints
-    for(const z of [-1.08, 1.08]) slopeBox(g, 1.6, z, 0.07, (YT-Y0)/cA - 0.25, 0.03, joint, -0.01, 0.005);
+    for(const z of [-1.08, 1.08]) slopeBox(g, (Y0+YT)/2, z, 0.07, (YT-Y0)/cA - 0.25, 0.03, joint, -0.01, 0.005);
     // formwork tie holes
-    for(const y of [0.75, 1.7, 2.65]) for(const z of [-2.6, -1.75, -0.45, 0.45, 1.75, 2.6]){
+    // horizontal pour (lift) joint between the two concrete lifts
+    slopeBox(g, 3.12, 0, hl(xs(3.12))*2 - 0.2, 0.06, 0.03, joint, -0.01, 0.005);
+    for(const y of [3.0, 4.15]) for(const z of [-2.6, -1.75, -0.45, 0.45, 1.75, 2.6]){
       if(Math.abs(z) > hl(xs(y)) - 0.35) continue;
+      if(k === 3 && z < -1.5) continue;
       slopeBox(g, y, z, 0.11, 0.11, 0.03, joint, -0.01, 0.005);
     }
     // segmented team band
@@ -84,9 +87,11 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
     // bolted steel applique plates on the lower slope
     for(const z of [-2.15, 0, 2.15]){
       if(k === 3 && z !== 0) continue;               // ladder and door on side 3
-      slopeBox(g, plateY, z, 1.6, 1.15, 0.1, odL, -0.01, 0.03);
-      for(const dz of [-0.62, -0.21, 0.21, 0.62]) for(const dy of [-0.42, 0, 0.42])
-        slopeBox(g, plateY + dy*cA, z + dz, 0.09, 0.09, 0.05, dark, 0.08, 0.01);
+      for(const plateY of plateYs){
+        slopeBox(g, plateY, z, 1.6, 1.15, 0.1, odL, -0.01, 0.03);
+        for(const dz of [-0.62, -0.21, 0.21, 0.62]) for(const dy of [-0.42, 0, 0.42])
+          slopeBox(g, plateY + dy*cA, z + dz, 0.09, 0.09, 0.05, dark, 0.08, 0.01);
+      }
     }
   });
 
@@ -105,21 +110,14 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
   }
   const bagSides = [6,7,0,1,2], hescoSides = [3,4,5];
   // stepped sandbag berm along the outer edge: 4 courses
-  const berm = [[7.77, 7.38, 6.99], [7.7, 7.31, 6.92], [7.57, 7.18], [7.37]];
+  const berm = [[7.77, 7.38, 6.99], [7.7, 7.31, 6.92], [7.64, 7.25, 6.86], [7.5, 7.11], [7.3]];
   bagSides.forEach(k => {
     const g = sides[k];
-    for(let L=0; L<4; L++){
+    for(let L=0; L<berm.length; L++){
       const y = YC + BAG[1]/2 + L*BAG[1] - 0.01;
-      const skip = k === 0 ? (z => Math.abs(z) < 1.5) : null;
-      berm[L].forEach(x => bagRow(g, x, y, -hl(x) + 0.08, hl(x) - 0.08, L % 2 === 1, skip));
+      berm[L].forEach(x => bagRow(g, x, y, -hl(x) + 0.08, hl(x) - 0.08, L % 2 === 1, null));
     }
   });
-  // steel cheek plates either side of the gun embrasure
-  for(const s of [-1,1]){
-    const g = sides[0];
-    add(box(1.3, 1.15, 0.12, 0.03), odL, 7.35, YC + 0.57, s*1.58, g);
-    for(const x of [6.9, 7.35, 7.8]) for(const y of [0.25, 0.9]) add(box(0.09, 0.09, 0.05, 0.01), dark, x, YC + y, s*1.5, g);
-  }
   // HESCO bastion units on the rear sides
   const HX = 7.5, HS = 1.0;
   hescoSides.forEach(k => {
@@ -149,8 +147,7 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
     for(const y of [0.5, 0.98]) add(box(0.05, 0.05, z1 - z0 + 0.06, 0.005), yellow, 6.36, YC + y, (z0 + z1)/2, g);
   });
   // second HESCO tier on the rear face
-  {
-    const g = sides[4];
+  for(const g of [sides[3], sides[4]]){
     for(let i=1;i<5;i++){
       const z = -2.55 + i*1.02, y0 = YC + HS - 0.02;
       add(box(HS-0.04, HS-0.02, HS-0.04, 0.03), hesco, HX + 0.05, y0 + HS/2, z, g);
@@ -194,17 +191,18 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
     for(const z of [-1.4, 0, 1.4]) add(box(0.04, 0.12, 0.2, 0.005), dark, DI - 0.01, FL + 0.08, z, g);
     // conduit with clips
     const cl = hl(DI - 0.08)*2 - 0.1;
-    cylZ(0.045, cl, DI - 0.08, 2.78, 0, steel, g, 8);
-    for(const z of [-cl*0.4, -cl*0.13, cl*0.13, cl*0.4]) add(box(0.1, 0.12, 0.06, 0.01), dark, DI - 0.05, 2.78, z, g);
-    lampAt(g, k === 3 ? 0.4 : 0, 2.45);
-    add(box(0.14, 0.32, 0.26, 0.02), odD, DI - 0.07, 2.62, k === 3 ? 0.9 : 0.5, g);      // junction box on the conduit
+    cylZ(0.045, cl, DI - 0.08, YT - 0.22, 0, steel, g, 8);
+    for(const z of [-cl*0.4, -cl*0.13, cl*0.13, cl*0.4]) add(box(0.1, 0.12, 0.06, 0.01), dark, DI - 0.05, YT - 0.22, z, g);
+    lampAt(g, k === 3 ? 0.4 : 0, YT - 0.55);
+    if(k !== 3) lampAt(g, 0, FL + 2.35);
+    add(box(0.14, 0.32, 0.26, 0.02), odD, DI - 0.07, YT - 0.38, k === 3 ? 0.9 : 0.5, g);      // junction box on the conduit
     if(k !== 3){ locker(g, -1.3); locker(g, 1.3); }
   });
 
   // ================= ACCESS: STAIRS, DOORS, LADDER (side 3) =================
   {
     const g = sides[3];
-    const N = 7, run = 0.34, rise = (YT - FL)/8, sx0 = DI - 1.1;
+    const N = 11, run = 0.28, rise = (YT - FL)/12, sx0 = DI - 1.1;
     for(let i=0;i<N;i++){
       const top = YT - (i+1)*rise, z = -2.25 + i*run + run/2;
       add(box(1.1, top - FL + 0.01, run + 0.01, 0.02), concL, sx0 + 0.55, FL + (top - FL)/2, z, g);
@@ -242,13 +240,13 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
     add(box(0.03, 0.08, 0.22, 0.005), lamp, px1 + 0.25, Y0 + 2.26, pz, g);
     add(box(0.02, 0.22, 0.5, 0.005), white, px1 + 0.12, Y0 + 2.05, pz - 0.75, g);
     // ladder up the outer slope
-    const lz = -2.4, sl = (YT - Y0)/cA + 0.6;
-    for(const s of [-1,1]) slopeBox(g, 1.85, lz + s*0.25, 0.06, sl, 0.07, steel, 0.12, 0.01);
-    for(let i=0;i<10;i++){
+    const lz = -2.4, sl = (YT - Y0)/cA + 0.6, lmid = (Y0 + YT)/2 + 0.25;
+    for(const s of [-1,1]) slopeBox(g, lmid, lz + s*0.25, 0.06, sl, 0.07, steel, 0.12, 0.01);
+    for(let i=0;i<14;i++){
       const y = Y0 + 0.25 + i*0.3*cA;
       const r = add(cyl(0.025, 0.025, 0.5, 6), steel, xs(y) + 0.155*cA, y + 0.155*sA, lz, g); r.rotation.x = PI/2;
     }
-    for(const y of [0.7, 1.7, 2.6]) for(const s of [-1,1]) slopeBox(g, y, lz + s*0.25, 0.06, 0.08, 0.13, dark, 0, 0.005);
+    for(const y of [0.7, 1.7, 2.7, 3.7, 4.4]) for(const s of [-1,1]) slopeBox(g, y, lz + s*0.25, 0.06, 0.08, 0.13, dark, 0, 0.005);
   }
 
   // ================= ANTI-TANK HEDGEHOGS =================
@@ -284,13 +282,38 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
   // ================= PIT FLOOR AND PLINTH =================
   const TX = -1.0;                       // turret centre x
   const PR = 3.4;
-  add(cyl(PR, PR + 0.15, 2.3 - FL + 0.02, 24), conc, TX, FL + (2.3 - FL)/2 - 0.01, 0).name = 'plinth';
-  add(cyl(PR - 0.05, PR, 0.12, 24), concL, TX, 2.3, 0);
-  add(cyl(3.25, 3.25, 0.3, 32), steel, TX, 2.45, 0).name = 'ring';
-  for(let i=0;i<32;i++){ const a = i/32*PI*2; add(cyl(0.05,0.05,0.08,6), dark, TX + Math.cos(a)*3.32, 2.36, Math.sin(a)*3.32); }
-  // plinth ladder (rear) and drainage ring
-  for(let i=0;i<5;i++) cylZ(0.025, 0.5, TX - PR - 0.12, FL + 0.35 + i*0.36, 0, steel, undefined, 6);
-  for(const s of [-1,1]) add(box(0.05, 1.8, 0.05, 0.01), steel, TX - PR - 0.12, FL + 0.9, s*0.25);
+  const TGY = 6.2;                       // turret base height (raised barbette)
+  const P1 = 3.9, PT = TGY - 0.45, DR = 3.2; // concrete drum top, steel ring-mount drum top and radius
+  add(cyl(PR, PR + 0.15, P1 - FL + 0.02, 24), conc, TX, FL + (P1 - FL)/2 - 0.01, 0).name = 'plinth';
+  add(cyl(PR - 0.05, PR, 0.12, 24), concL, TX, P1, 0);
+  // concrete drum: horizontal lift joints and vertical seams
+  for(const y of [1.65, 2.8]) add(cyl(PR + 0.02 + 0.15*(1 - (y - FL)/(P1 - FL)), PR + 0.02 + 0.15*(1 - (y - FL)/(P1 - FL)), 0.05, 24), joint, TX, y, 0);
+  for(let i=0;i<8;i++){ const a = (i+0.5)/8*PI*2, r = PR + 0.08; const m = add(box(0.05, P1 - FL - 0.2, 0.08, 0.005), joint, TX + Math.cos(a)*r, FL + (P1 - FL)/2, Math.sin(a)*r); m.rotation.y = -a; }
+  // steel ring-mount drum with stiffener ribs, bolted bands and team panels
+  add(cyl(DR, DR, PT - P1, 32), odD, TX, (P1 + PT)/2, 0).name = 'ringDrum';
+  add(cyl(DR + 0.08, DR + 0.08, 0.16, 32), steel, TX, P1 + 0.14, 0);
+  add(cyl(DR + 0.06, DR + 0.06, 0.12, 32), steel, TX, PT - 0.1, 0);
+  for(let i=0;i<16;i++){
+    const a = (i+0.5)/16*PI*2;
+    const rb = add(box(0.18, PT - P1 - 0.3, 0.12, 0.01), od, TX + Math.cos(a)*(DR + 0.07), (P1 + PT)/2, Math.sin(a)*(DR + 0.07)); rb.rotation.y = -a;
+    for(const y of [P1 + 0.14, PT - 0.1]){ const b = add(box(0.06, 0.07, 0.07, 0.01), dark, TX + Math.cos(a + PI/16)*(DR + 0.1), y, Math.sin(a + PI/16)*(DR + 0.1)); b.rotation.y = -a; }
+    if(i % 2 === 0){ const tp = add(box(0.06, 0.4, 0.95, 0.01), team, TX + Math.cos(a + PI/16)*(DR + 0.02), PT - 0.5, Math.sin(a + PI/16)*(DR + 0.02)); tp.rotation.y = -(a + PI/16); }
+  }
+  // armoured access hatch in the drum (right rear)
+  { const a = 0.75*PI, hx = TX + Math.cos(a)*(DR + 0.05), hz = Math.sin(a)*(DR + 0.05);
+    const fr = add(box(0.1, 1.35, 1.0, 0.02), steel, hx, P1 + 0.95, hz); fr.rotation.y = -a;
+    const dr = add(box(0.08, 1.15, 0.8, 0.02), od, TX + Math.cos(a)*(DR + 0.1), P1 + 0.95, Math.sin(a)*(DR + 0.1)); dr.rotation.y = -a;
+    for(const dy of [-0.35, 0.35]){ const hg = add(box(0.08, 0.14, 0.08, 0.01), dark, TX + Math.cos(a - 0.12)*(DR + 0.15), P1 + 0.95 + dy, Math.sin(a - 0.12)*(DR + 0.15)); hg.rotation.y = -a; }
+    const hd = add(box(0.06, 0.06, 0.28, 0.01), dark, TX + Math.cos(a + 0.08)*(DR + 0.16), P1 + 0.95, Math.sin(a + 0.08)*(DR + 0.16)); hd.rotation.y = -a;
+  }
+  add(cyl(3.25, 3.25, 0.3, 32), steel, TX, PT + 0.15, 0).name = 'ring';
+  for(let i=0;i<32;i++){ const a = i/32*PI*2; add(cyl(0.05,0.05,0.08,6), dark, TX + Math.cos(a)*3.32, PT + 0.06, Math.sin(a)*3.32); }
+  // plinth ladder (rear) up to the ring, stood off the steel drum on brackets, and drainage ring
+  const LX = TX - PR - 0.12, nR = Math.floor((PT - 0.25 - FL - 0.35)/0.3) + 1;
+  for(let i=0;i<nR;i++) cylZ(0.025, 0.5, LX, FL + 0.35 + i*0.3, 0, steel, undefined, 6);
+  for(const s of [-1,1]) add(box(0.05, PT - FL - 0.05, 0.05, 0.01), steel, LX, FL + (PT - FL - 0.05)/2, s*0.25);
+  for(const y of [P1 + 0.55, PT - 0.45]) for(const s of [-1,1]) add(box(PR + 0.12 - DR + 0.04, 0.06, 0.06, 0.01), dark, TX - (PR + 0.12 + DR)/2, y, s*0.25);
+  for(const y of [1.5, 3.0]) for(const s of [-1,1]) add(box(0.14, 0.06, 0.06, 0.01), dark, LX + 0.06, y, s*0.25);
   { const dr = add(new THREE.TorusGeometry(PR + 0.45, 0.22, 3, 40), dark, TX, FL, 0); dr.rotation.x = PI/2; dr.scale.z = 0.12; }
   for(let i=0;i<40;i++){
     const a = (i+0.5)/40*PI*2, r = PR + 0.45;
@@ -322,7 +345,7 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
   }
 
   // ================= TURRET =================
-  const TG = group(TX, 2.6, 0);
+  const TG = group(TX, TGY, 0);
   const tb = [[2.8,-1.6],[2.8,1.6],[1.3,2.9],[-3.0,2.9],[-3.4,2.4],[-3.4,-2.4],[-3.0,-2.9],[1.3,-2.9]];
   const tt = [[2.2,-1.25],[2.2,1.25],[1.0,2.45],[-2.8,2.45],[-3.15,2.05],[-3.15,-2.05],[-2.8,-2.45],[1.0,-2.45]];
   const TH = 2.0;
@@ -480,23 +503,25 @@ registerVehicle({ id:'atGun', name:'Anti-tank emplacement', nation:'United State
   {
     const g = sides[7];
     add(box(0.6, 0.3, 0.6, 0.03), concL, 6.6, YC + 0.15, -1.3, g);
-    add(cyl(0.07, 0.09, 3.0, 8), steel, 6.6, YC + 1.8, -1.3, g);
+    const MH = 5.0;
+    add(cyl(0.08, 0.1, MH, 8), steel, 6.6, YC + 0.3 + MH/2, -1.3, g);
     add(box(0.3, 0.25, 0.4, 0.02), odD, 6.6, YC + 1.0, -1.15, g);
-    add(box(0.4, 0.12, 0.12, 0.01), dark, 6.6, YC + 3.0, -1.3, g);
+    for(const y of [1.9, 3.1, 4.3]) add(cyl(0.11, 0.11, 0.08, 8), dark, 6.6, YC + y, -1.3, g);   // mast section collars
+    add(box(0.4, 0.12, 0.12, 0.01), dark, 6.6, YC + MH, -1.3, g);
     for(const s of [-1,1]){
-      add(box(0.25, 0.25, 0.25, 0.03), odD, 6.6, YC + 2.9, -1.3 + s*0.25, g);
-      add(box(0.03, 0.18, 0.18, 0.005), lamp, 6.75, YC + 2.9, -1.3 + s*0.25, g);
+      add(box(0.25, 0.25, 0.25, 0.03), odD, 6.6, YC + MH - 0.1, -1.3 + s*0.25, g);
+      add(box(0.03, 0.18, 0.18, 0.005), lamp, 6.75, YC + MH - 0.1, -1.3 + s*0.25, g);
     }
-    add(cyl(0.015, 0.03, 1.6, 5), dark, 6.6, YC + 4.05, -1.3, g);
-    add(box(0.2, 0.12, 0.5, 0.01), team, 6.6, YC + 2.4, -1.3, g);
+    add(cyl(0.015, 0.03, 2.4, 5), dark, 6.6, YC + MH + 1.25, -1.3, g);
+    add(box(0.2, 0.12, 0.5, 0.01), team, 6.6, YC + MH - 0.6, -1.3, g);
     for(const s of [-1,1]) add(box(0.04, 0.04, 0.6, 0.005), steel, 6.6, YC + 0.32, -1.3 + s*0.3, g);
   }
 
   // ================= CAMOUFLAGE NET OVER THE LEFT SIDE =================
   {
-    const a0 = 235/180*PI, a1 = 305/180*PI, NU = 16, NV = 6, QH = 5.6, QF = 0.66, RD = 7.4;
+    const a0 = 235/180*PI, a1 = 305/180*PI, NU = 16, NV = 6, QH = 7.5, QF = 0.66, RD = 7.4;
     const rimR = a => { const k = Math.round(a/(PI/4)); return RD / Math.cos(a - k*PI/4); };
-    const rimY = a => { const k = ((Math.round(a/(PI/4)) % 8) + 8) % 8; return hescoSides.includes(k) ? YC + HS - 0.01 : YC + 4*BAG[1] - 0.02; };
+    const rimY = a => { const k = ((Math.round(a/(PI/4)) % 8) + 8) % 8; return hescoSides.includes(k) ? YC + HS - 0.01 : YC + berm.length*BAG[1] - 0.02; };
     const R = u => { const a = a0 + (a1 - a0)*u, r = rimR(a); return new THREE.Vector3(Math.cos(a)*r, rimY(a), Math.sin(a)*r); };
     const Q = u => { const p = R(u); return new THREE.Vector3(p.x*QF, QH, p.z*QF); };
     const P = (u, v) => { const q = Q(u), r = R(u); const p = q.clone().lerp(r, v); p.y -= 0.35*Math.sin(PI*v)*(0.6 + 0.4*Math.sin(PI*u)); if(v>0 && v<1) p.y += (rnd()-0.5)*0.12; return p; };

@@ -35,7 +35,7 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
   // ---------- dimensions ----------
   const PAD = 24, PADH = 0.3;
   const WB = 10.6, WT = 10.25;       // half-width of the block at foot and at roof
-  const RY = 6.3;                    // roof level
+  const RY = 9.0;                    // roof level (two storeys above the blast walls)
   const CH = 1.2;                    // corner chamfer
   const octo = (h, c) => [[h,-h+c],[h,h-c],[h-c,h],[-h+c,h],[-h,h-c],[-h,-h+c],[-h+c,-h],[h-c,-h]];
   const wallX = y => WB + (WT-WB) * (y-PADH)/(RY-PADH);   // wall face position at height y
@@ -66,7 +66,7 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
   });
 
   // ---------- central tower ----------
-  const TR = 4.2, TY0 = RY, TY1 = 11.0;
+  const TR = 4.2, TY0 = RY, TY1 = 22.8;   // tall radome tower
   add(cyl(TR+0.9, TR+1.1, 0.7, 12), wallD, 0, RY+0.35, 0).name = 'tower plinth';
   const tower = add(cyl(TR, TR, TY1-TY0, 12), towerM, 0, (TY0+TY1)/2, 0);
   tower.name = 'tower';
@@ -130,16 +130,27 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     // corner rib
     const rg = faceGroup(th + Math.PI/12);
     add(box(0.32, TY1-RY-0.75, 0.3, 0.04), towerM, 0, (RY+0.7+TY1)/2 - 0.02, TR - 0.05, rg);
-    // team band on every face
-    add(box(faceW - 0.32, 0.6, 0.08, 0.02), team, 0, 9.85, AP + 0.03, g);
-    // horizontal panel reveals
-    add(box(faceW - 0.36, 0.06, 0.05), wallD, 0, 8.55, AP + 0.01, g);
-    add(box(faceW - 0.36, 0.06, 0.05), wallD, 0, 10.35, AP + 0.01, g);
+    // team bands on every face: one under the catwalk, one above the mid gallery
+    add(box(faceW - 0.32, 0.6, 0.08, 0.02), team, 0, TY1 - 1.15, AP + 0.03, g);
+    add(box(faceW - 0.32, 0.45, 0.08, 0.02), team, 0, RY + 8.3, AP + 0.03, g);
+    // horizontal panel reveals (one per equipment floor)
+    [RY + 3.5, RY + 5.7, RY + 10.9, TY1 - 0.45].forEach(y => add(box(faceW - 0.36, 0.06, 0.05), wallD, 0, y, AP + 0.01, g));
     // louvred vents on the side faces
     if(i === 2 || i === 4 || i === 9 || i === 10){
-      add(box(1.1, 0.95, 0.1, 0.02), wallD, 0, 7.75, AP + 0.04, g);
-      for(let k=0;k<5;k++){ const s = add(box(1.0, 0.07, 0.12, 0.01), dark, 0, 7.4 + k*0.18, AP + 0.1, g); s.rotation.x = 0.5; }
+      add(box(1.1, 0.95, 0.1, 0.02), wallD, 0, RY + 1.45, AP + 0.04, g);
+      for(let k=0;k<5;k++){ const s = add(box(1.0, 0.07, 0.12, 0.01), dark, 0, RY + 1.1 + k*0.18, AP + 0.1, g); s.rotation.x = 0.5; }
     }
+    // equipment-floor windows: armoured slits with frames, sills and hoods
+    const winRows = [];
+    if([0, 1, 2, 4, 6, 9, 10].includes(i)) winRows.push(RY + 4.6);
+    if([0, 1, 2, 3, 4, 6, 10].includes(i)) winRows.push(RY + 9.6);
+    winRows.forEach(y => {
+      add(box(0.95, 1.25, 0.1, 0.02), steel, 0, y, AP + 0.04, g);
+      add(box(0.7, 1.0, 0.06, 0.01), mats.glass, 0, y, AP + 0.09, g);
+      add(box(0.06, 1.0, 0.07, 0.005), steel, 0, y, AP + 0.11, g);
+      add(box(1.05, 0.08, 0.22, 0.01), wallD, 0, y - 0.68, AP + 0.1, g);
+      add(box(1.15, 0.08, 0.36, 0.02), steel, 0, y + 0.7, AP + 0.17, g);
+    });
   }
   // tower door on the front face
   {
@@ -154,7 +165,7 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     add(box(1.7, 0.18, 0.7, 0.03), wallD, 0, RY + 0.75, AP + 0.55, g);          // step landing
   }
   // catwalk ring under the radome, with brackets and railing
-  const CWY = 10.6, CWR = 6.2;
+  const CWY = TY1 - 0.4, CWR = 6.2;
   add(cyl(CWR, CWR, 0.18, 36), steel, 0, CWY, 0).name = 'catwalk';
   add(cyl(CWR + 0.03, CWR + 0.03, 0.26, 36), M(0x6c7173), 0, CWY + 0.04, 0);
   for(let i=0;i<12;i++){
@@ -185,10 +196,33 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     // stand-off brackets back to the wall
     bracketYs.forEach((y, i) => [-0.24, 0.24].forEach(x => add(box(0.06, 0.06, bracketDepth[i], 0.005), rail, x, y, zOff - bracketDepth[i]/2, g)));
   }
+  const GY = RY + 6.6, GR = 5.6;            // mid-height gallery
   {
-    const g = faceGroup(Math.PI*4/3);
-    cagedLadder(g, AP + 0.32, RY + 0.7, CWY + 0.1, RY + 2.6, [RY + 1.4, 8.9, 10.0], [0.34, 0.34, 0.34]);
+    const br = (a, b) => { const r = []; for(let y = a; y < b - 0.3; y += 1.5) r.push(y); return r; };
+    const b1 = br(RY + 1.4, GY), b2 = br(GY + 1.0, CWY);
+    cagedLadder(faceGroup(Math.PI*4/3), AP + 0.32, RY + 0.7, GY + 0.1, RY + 2.6, b1, b1.map(() => 0.34));
+    cagedLadder(faceGroup(Math.PI*3/2), AP + 0.32, GY + 0.05, CWY + 0.1, GY + 2.2, b2, b2.map(() => 0.34));
   }
+  // mid gallery ring with brackets, railing and grating joints
+  add(cyl(GR, GR, 0.16, 36), steel, 0, GY, 0).name = 'gallery';
+  add(cyl(GR + 0.03, GR + 0.03, 0.24, 36), M(0x6c7173), 0, GY + 0.04, 0);
+  for(let i=0;i<12;i++){
+    const th = i*Math.PI/6 + Math.PI/12, s = Math.sin(th), c = Math.cos(th);
+    beam([s*(AP-0.05), GY - 1.3, c*(AP-0.05)], [s*(GR-0.3), GY - 0.07, c*(GR-0.3)], 0.13, steel);
+  }
+  for(let i=0;i<28;i++){
+    const th = i * Math.PI*2/28, s = Math.sin(th), c = Math.cos(th);
+    add(cyl(0.04, 0.04, 1.08, 5), rail, s*(GR-0.1), GY + 0.6, c*(GR-0.1));
+  }
+  [GY + 1.13, GY + 0.63].forEach(y => { const t = add(new THREE.TorusGeometry(GR-0.1, 0.045, 5, 56), rail, 0, y, 0); t.rotation.x = Math.PI/2; });
+  for(let i=0;i<24;i++){ const g = faceGroup(i*Math.PI/12 + Math.PI/24); add(box(0.04, 0.02, GR - AP - 0.1, 0.005), dark, 0, GY + 0.09, (GR + AP)/2, g); }
+  // gallery floodlights
+  [Math.PI/4, Math.PI*3/4, Math.PI*5/4, Math.PI*7/4].forEach(th => {
+    const g = faceGroup(th);
+    add(box(0.12, 0.5, 0.12, 0.01), steel, 0, GY + 1.2, GR - 0.1, g);
+    const h = add(box(0.34, 0.24, 0.3, 0.02), steel, 0, GY + 1.5, GR, g); h.rotation.x = -0.4;
+    add(box(0.24, 0.14, 0.04), mats.lamp, 0, GY + 1.45, GR + 0.16, g).rotation.x = -0.4;
+  });
   // cable trays climbing the tower
   function tray(g, z0, y0, y1, w){
     [-w/2, w/2].forEach(x => add(box(0.05, y1 - y0, 0.14, 0.01), steel, x, (y0 + y1)/2, z0, g));
@@ -245,34 +279,37 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
   sides.forEach(S => {
     const g = sideGroup(S.phi);
     panelZ.forEach(z => { if(!S.skip(z)) tWall(g, z, WB + 0.02); });
-    // fascia team band, segmented
+    // fascia team bands, segmented: one over the blast walls, one under the parapet
     panelZ.forEach(z => wallItem(g, box(0.06, 0.42, 1.3, 0.015), team, 4.8, z, 0.02));
-    // reveal under the band and vertical panel joints
+    panelZ.forEach(z => wallItem(g, box(0.06, 0.32, 1.3, 0.015), team, RY - 0.45, z, 0.02));
+    // reveals (under the band and at the floor line) and vertical panel joints
     wallItem(g, box(0.05, 0.07, 2*(WB - CH) - 0.4, 0.01), wallD, 4.4, 0, 0.0);
-    [-7.6, -4.56, -1.52, 1.52, 4.56, 7.6].forEach(z => wallItem(g, box(0.05, 1.25, 0.07, 0.01), wallD, 5.65, z, 0.0));
-    // narrow armoured windows with hoods
-    [-6.08, 0, 6.08].forEach(z => {
-      wallItem(g, box(0.1, 0.62, 1.15, 0.02), steel, 5.62, z, 0.02);
-      wallItem(g, box(0.06, 0.4, 0.92, 0.01), mats.glass, 5.6, z, 0.06);
-      wallItem(g, box(0.4, 0.08, 1.3, 0.02), steel, 6.0, z, 0.12);
-      wallItem(g, box(0.18, 0.06, 1.2, 0.01), wallD, 5.27, z, 0.06);
-      [-0.6, 0.6].forEach(dz => wallItem(g, box(0.12, 0.7, 0.08, 0.01), steel, 5.62, z + dz, 0.04));
-    });
-    // louvred vents
-    [-3.04, 3.04].forEach(z => {
-      wallItem(g, box(0.1, 0.7, 0.9, 0.02), wallD, 5.62, z, 0.02);
-      for(let k=0;k<4;k++){ const s = wallItem(g, box(0.1, 0.06, 0.8, 0.005), dark, 5.37 + k*0.16, z, 0.07); s.rotation.z = batter + 0.6; }
-    });
+    wallItem(g, box(0.05, 0.07, 2*(WB - CH) - 0.4, 0.01), wallD, 6.9, 0, 0.0);
+    [-7.6, -4.56, -1.52, 1.52, 4.56, 7.6].forEach(z => wallItem(g, box(0.05, RY - 5.1, 0.07, 0.01), wallD, (RY + 5.0)/2, z, 0.0));
+    // narrow armoured windows with hoods, two storeys
+    [5.9, 7.75].forEach(wy => [-6.08, 0, 6.08].forEach(z => {
+      wallItem(g, box(0.1, 0.62, 1.15, 0.02), steel, wy, z, 0.02);
+      wallItem(g, box(0.06, 0.4, 0.92, 0.01), mats.glass, wy - 0.02, z, 0.06);
+      wallItem(g, box(0.4, 0.08, 1.3, 0.02), steel, wy + 0.38, z, 0.12);
+      wallItem(g, box(0.18, 0.06, 1.2, 0.01), wallD, wy - 0.35, z, 0.06);
+      [-0.6, 0.6].forEach(dz => wallItem(g, box(0.12, 0.7, 0.08, 0.01), steel, wy, z + dz, 0.04));
+    }));
+    // louvred vents, two storeys
+    [5.9, 7.75].forEach(wy => [-3.04, 3.04].forEach(z => {
+      wallItem(g, box(0.1, 0.7, 0.9, 0.02), wallD, wy, z, 0.02);
+      for(let k=0;k<4;k++){ const s = wallItem(g, box(0.1, 0.06, 0.8, 0.005), dark, wy - 0.25 + k*0.16, z, 0.07); s.rotation.z = batter + 0.6; }
+    }));
     // wall-pack lights
     [-7.6, 7.6, -1.52, 1.52].forEach(z => {
-      wallItem(g, box(0.22, 0.22, 0.3, 0.02), steel, 6.0, z, 0.1);
-      wallItem(g, box(0.06, 0.1, 0.22, 0.01), mats.lamp, 5.94, z, 0.22);
+      wallItem(g, box(0.22, 0.22, 0.3, 0.02), steel, 6.5, z, 0.1);
+      wallItem(g, box(0.06, 0.1, 0.22, 0.01), mats.lamp, 6.44, z, 0.22);
     });
-    // scuppers and downpipes
+    // scuppers and downpipes (down to the top of the blast walls)
     [-4.56, 4.56].forEach(z => {
-      wallItem(g, box(0.45, 0.22, 0.32, 0.02), pipeM, 6.1, z, 0.15);
-      add(cyl(0.08, 0.08, 1.75, 6), pipeM, wallX(5.1) + 0.12, 5.1, z, g);
-      add(box(0.06, 0.06, 0.24, 0.01), steel, wallX(5.5) + 0.04, 5.5, z, g);
+      wallItem(g, box(0.45, 0.22, 0.32, 0.02), pipeM, RY - 0.2, z, 0.15);
+      const pl = RY - 0.25 - 4.2, py = 4.2 + pl/2;
+      add(cyl(0.08, 0.08, pl, 6), pipeM, wallX(py) + 0.12, py, z, g);
+      [5.5, 7.2, RY - 0.6].forEach(y => add(box(0.06, 0.06, 0.24, 0.01), steel, wallX(y) + 0.04, y, z, g));
       add(box(0.06, 0.06, 0.24, 0.01), steel, wallX(4.6) + 0.06, 4.6, z, g).rotation.y = Math.PI/2;
     });
   });
@@ -283,6 +320,12 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     tWall(g, 0, d + 0.02);
     const dTop = (2*WT - 0.95*CH)/Math.SQRT2, fr = (4.8 - PADH)/(RY - PADH);
     const m = add(box(0.06, 0.42, 1.2, 0.015), team, d + (dTop - d)*fr + 0.03, 4.8, 0, g); m.rotation.z = Math.atan((d - dTop)/(RY - PADH));
+    const fr2 = (RY - 0.45 - PADH)/(RY - PADH);
+    const m2 = add(box(0.06, 0.32, 1.2, 0.015), team, d + (dTop - d)*fr2 + 0.03, RY - 0.45, 0, g); m2.rotation.z = Math.atan((d - dTop)/(RY - PADH));
+    // slit window between the bands on each chamfer
+    const fr3 = (6.9 - PADH)/(RY - PADH), xw = d + (dTop - d)*fr3;
+    [add(box(0.1, 0.62, 0.8, 0.02), steel, xw + 0.02, 6.9, 0, g), add(box(0.06, 0.4, 0.6, 0.01), mats.glass, xw + 0.06, 6.88, 0, g),
+     add(box(0.4, 0.08, 0.95, 0.02), steel, xw + 0.14, 7.28, 0, g)].forEach(q => q.rotation.z = m.rotation.z);
   });
 
   // =====================================================================
@@ -331,9 +374,10 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     g2.position.set(WB + 0.0, 0, 2.28);
     // shift so the ladder stands 0.45 off the wall foot
     const off = 0.5, y1 = RY + PH + 1.2;
-    const depths = [1.2, 2.6, 4.0, 5.6, 6.8].map(y => off + (WB - wallX(y)));
+    const bys = [1.2, 2.6, 4.0, 5.6, 7.2, 8.6];
+    const depths = bys.map(y => off + (WB - wallX(y)));
     // rails/rungs/cage
-    cagedLadder(g2, off, PADH, y1, 2.6, [1.2, 2.6, 4.0, 5.6, 6.8], depths.map(d => d + 0.02));
+    cagedLadder(g2, off, PADH, y1, 2.6, bys, depths.map(d => d + 0.02));
     add(box(0.9, 0.08, 0.6, 0.01), steel, 0, PADH + 0.04, off, g2);   // base plate
   }
 
@@ -364,12 +408,28 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     add(box(3.4, 0.6, 3.4, 0.06), wallD, P[0], RY + 0.3, P[1]).name = 'radar plinth';
     [[-1.3,-1.3],[1.3,-1.3],[1.3,1.3],[-1.3,1.3]].forEach(([dx,dz]) => add(cyl(0.12, 0.12, 0.12, 6), steel, P[0]+dx, RY + 0.66, P[1]+dz));
     add(box(2.0, 0.35, 2.0, 0.04), steel, P[0], RY + 0.78, P[1]);
-    add(cyl(0.85, 1.05, 1.4, 10), paint(0xb9bcb6), P[0], RY + 1.65, P[1]).name = 'pedestal';
-    add(cyl(0.88, 0.88, 0.32, 10), team, P[0], RY + 1.75, P[1]);
-    add(cyl(1.25, 1.25, 0.3, 18), steel, P[0], RY + 2.5, P[1]);
-    // access hatch + ladder rungs on the pedestal
-    add(box(0.08, 0.7, 0.5, 0.01), steel, P[0] + 0.97, RY + 1.3, P[1]);
-    const G = group(P[0], RY + 2.65, P[1]);
+    const PH2 = 3.5;                                   // extra pedestal height
+    add(cyl(0.92, 1.05, 1.4 + PH2, 10), paint(0xb9bcb6), P[0], RY + 1.65 + PH2/2, P[1]).name = 'pedestal';
+    add(cyl(0.96, 0.96, 0.36, 10), team, P[0], RY + 1.9 + PH2, P[1]);
+    add(cyl(0.99, 0.99, 0.12, 10), steel, P[0], RY + 2.0, P[1]);
+    add(cyl(0.97, 0.97, 0.12, 10), steel, P[0], RY + 3.8, P[1]);
+    add(cyl(1.25, 1.25, 0.3, 18), steel, P[0], RY + 2.5 + PH2, P[1]);
+    // bearing-ring gussets under the turntable
+    for(let k=0;k<8;k++){ const a = k*Math.PI/4 + Math.PI/8, gg = group(P[0], RY + 2.1 + PH2, P[1]); gg.rotation.y = a; add(box(0.06, 0.5, 0.32, 0.01), steel, 0, 0, 1.02, gg); }
+    // access hatch on the pedestal
+    { const hg = group(P[0], 0, P[1]); hg.rotation.y = -0.45;
+      add(box(0.08, 1.9, 0.55, 0.01), steel, 0.99, RY + 1.9, 0, hg);
+      add(box(0.06, 0.3, 0.06, 0.01), dark, 1.05, RY + 1.9, -0.18, hg); }
+    // vertical ladder up the pedestal on stand-off brackets
+    {
+      const lx = P[0] + 1.25, lz = P[1] - 0.5, ya = RY + 0.95, yb = RY + 2.6 + PH2;
+      [-0.22, 0.22].forEach(dz => {
+        add(box(0.06, yb - ya, 0.06, 0.01), rail, lx, (ya + yb)/2, lz + dz);
+        [ya + 0.6, (ya + yb)/2, yb - 0.4].forEach(y => add(box(0.5, 0.05, 0.05, 0.005), rail, lx - 0.25, y, lz + dz));
+      });
+      for(let y = ya + 0.3; y < yb - 0.05; y += 0.3) add(cyl(0.022, 0.022, 0.44, 5), rail, lx, y, lz).rotation.x = Math.PI/2;
+    }
+    const G = group(P[0], RY + 2.65 + PH2, P[1]);
     G.rotation.y = -Math.PI*3/4 + 0.4;
     // rotating housing
     add(box(1.9, 0.9, 1.7, 0.06), paint(0xc4c7c1), -0.35, 0.45, 0, G);
@@ -432,15 +492,19 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
   // =====================================================================
   // LATTICE MAST (front-left roof corner)
   // =====================================================================
+  const MQ = [6.6, -6.6], MY0 = RY + 0.5, MY1 = 30.5, MRB = 1.2, MRT = 0.45;
+  const mLeg = (k, y) => { const r = MRB - (MRB - MRT)*(y - MY0)/(MY1 - MY0), a = k*Math.PI*2/3 + Math.PI/6; return [MQ[0] + Math.cos(a)*r, y, MQ[1] + Math.sin(a)*r]; };
+  const mH = y => MY0 + (y - 6.8)*(MY1 - MY0)/11.6;       // old mast heights -> new
+  const DISHES = [[mH(13.2), 0], [mH(15.6), 1], [mH(11.0), 2]];
   {
-    const Q = [6.6, -6.6], y0 = RY + 0.5, y1 = 18.4, NL = 10;
+    const Q = MQ, y0 = MY0, y1 = MY1, NL = 18;
     add(box(2.8, 0.5, 2.8, 0.05), wallD, Q[0], RY + 0.25, Q[1]).name = 'mast plinth';
     const orange = paint(0xd6582a), whiteP = paint(0xe9e7df);
-    const leg = (k, y) => { const r = 1.05 - 0.6*(y - y0)/(y1 - y0), a = k*Math.PI*2/3 + Math.PI/6; return [Q[0] + Math.cos(a)*r, y, Q[1] + Math.sin(a)*r]; };
+    const leg = mLeg;
     for(let l=0;l<NL;l++){
-      const ya = y0 + (y1 - y0)*l/NL, yb = y0 + (y1 - y0)*(l+1)/NL, m = l % 2 ? whiteP : orange;
+      const ya = y0 + (y1 - y0)*l/NL, yb = y0 + (y1 - y0)*(l+1)/NL, m = Math.floor(l/2) % 2 ? whiteP : orange;
       for(let k=0;k<3;k++){
-        bar(leg(k, ya), leg(k, yb), 0.07, m, 6);
+        bar(leg(k, ya), leg(k, yb), 0.08, m, 6);
         bar(leg(k, yb), leg((k+1)%3, yb), 0.035, m, 4);
         bar(leg(k, ya), leg((k+1)%3, yb), 0.03, m, 4);
       }
@@ -457,9 +521,9 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
       add(cyl(0.02, 0.03, 2.6, 4), dark, Q[0]+dx, y1 + 1.6, Q[1]+dz);
     });
     // mid-level obstruction lights
-    [0, 1, 2].forEach(k => { const p = leg(k, y0 + (y1-y0)*0.5); add(box(0.14, 0.14, 0.14, 0.02), steel, p[0], p[1] + 0.12, p[2]); add(new THREE.SphereGeometry(0.1, 6, 4), mats.red, p[0], p[1] + 0.25, p[2]); });
+    [0.36, 0.68].forEach(fr => [0, 1, 2].forEach(k => { const p = leg(k, y0 + (y1-y0)*fr); add(box(0.14, 0.14, 0.14, 0.02), steel, p[0], p[1] + 0.12, p[2]); add(new THREE.SphereGeometry(0.1, 6, 4), mats.red, p[0], p[1] + 0.25, p[2]); }));
     // microwave drum dishes on arms
-    [[13.2, 0], [15.6, 1], [11.0, 2]].forEach(([y, k]) => {
+    DISHES.forEach(([y, k]) => {
       const a = k*Math.PI*2/3 + Math.PI/6, dx = Math.cos(a), dz = Math.sin(a);
       const arm0 = leg(k, y), arm1 = [arm0[0] + dx*0.7, y, arm0[2] + dz*0.7];
       beam(arm0, arm1, 0.1, steel);
@@ -471,7 +535,7 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     });
     // yagi on a side arm
     {
-      const y = 16.9, a = 2*Math.PI*2/3 + Math.PI/6 + 0.0, dx = Math.cos(a), dz = Math.sin(a);
+      const y = mH(16.9), a = 2*Math.PI*2/3 + Math.PI/6 + 0.0, dx = Math.cos(a), dz = Math.sin(a);
       const p0 = leg(2, y), p1 = [p0[0] + dx*1.2, y, p0[2] + dz*1.2];
       beam(p0, p1, 0.07, steel);
       beam([p1[0] - dz*1.0, y, p1[2] + dx*1.0], [p1[0] + dz*1.0, y, p1[2] - dx*1.0], 0.06, steel);
@@ -550,7 +614,8 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     for(let i=0;i<24;i++){
       const z = -8.7 + i*0.757;
       if(Math.abs(((z + 9.12) % 3.04)) < 0.25) continue;
-      [5.15, 6.1].forEach(y => { if(y > 6 && Math.abs(z % 6.08) < 0.8) return; wallItem(g, box(0.03, 0.06, 0.06, 0.005), wallD, y, z, 0.0); });
+      if([-6.08, 0, 6.08].some(w => Math.abs(z - w) < 0.8) || [-3.04, 3.04].some(w => Math.abs(z - w) < 0.6)) continue;
+      [5.3, 6.7, 8.2].forEach(y => wallItem(g, box(0.03, 0.06, 0.06, 0.005), wallD, y, z, 0.0));
     }
     for(let i=0;i<12;i++){
       const z = -8.36 + i*1.52 + 0.76;
@@ -627,13 +692,12 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
   // junction boxes beside the tower trays
   [Math.PI*11/6 + 0.16, Math.PI*5/6 + 0.16, Math.PI*7/6 - 0.2].forEach(th => {
     const g = faceGroup(th);
-    [7.6, 9.0].forEach(y => { add(box(0.5, 0.6, 0.2, 0.02), M(0x8c918d), 0.55, y, AP + 0.05, g); add(box(0.08, 0.08, 0.06), dark, 0.55, y - 0.36, AP + 0.05, g); });
+    [RY + 1.3, RY + 2.7].forEach(y => { add(box(0.5, 0.6, 0.2, 0.02), M(0x8c918d), 0.55, y, AP + 0.05, g); add(box(0.08, 0.08, 0.06), dark, 0.55, y - 0.36, AP + 0.05, g); });
   });
 
   // climbing ladder up the mast leg and feeder cables
   {
-    const Q = [6.6, -6.6], y0 = RY + 0.5, y1 = 18.4;
-    const leg = (k, y) => { const r = 1.05 - 0.6*(y - y0)/(y1 - y0), a = k*Math.PI*2/3 + Math.PI/6; return [Q[0] + Math.cos(a)*r, y, Q[1] + Math.sin(a)*r]; };
+    const Q = MQ, y0 = MY0, y1 = MY1, leg = mLeg;
     for(let y = y0 + 0.4; y < y1 - 0.1; y += 0.42){
       const a = leg(0, y), b = leg(1, y);
       const m = [(a[0]*0.6 + b[0]*0.4), y, (a[2]*0.6 + b[2]*0.4)], n = [(a[0]*0.4 + b[0]*0.6), y, (a[2]*0.4 + b[2]*0.6)];
@@ -642,25 +706,24 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
     [0.4, 0.6].forEach(t => bar(
       [leg(0, y0)[0]*(1-t) + leg(1, y0)[0]*t, y0, leg(0, y0)[2]*(1-t) + leg(1, y0)[2]*t],
       [leg(0, y1)[0]*(1-t) + leg(1, y1)[0]*t, y1, leg(0, y1)[2]*(1-t) + leg(1, y1)[2]*t], 0.03, rail, 4));
-    [[13.2, 0], [15.6, 1], [11.0, 2]].forEach(([y, k]) => { const p = leg(k, y), q = leg(k, y0), w = (v, t) => [v[0] + (Q[0]-v[0])*t, v[1], v[2] + (Q[1]-v[2])*t]; bar(w([p[0], y - 0.1, p[2]], 0.18), w([q[0], y0 + 0.1, q[2]], 0.12), 0.04, dark, 4); });
+    DISHES.forEach(([y, k]) => { const p = leg(k, y), q = leg(k, y0), w = (v, t) => [v[0] + (Q[0]-v[0])*t, v[1], v[2] + (Q[1]-v[2])*t]; bar(w([p[0], y - 0.1, p[2]], 0.18), w([q[0], y0 + 0.1, q[2]], 0.12), 0.04, dark, 4); });
   }
 
   // bolts down the tower ribs
   for(let i=0;i<12;i++){
     const rg = faceGroup(i*Math.PI/6 + Math.PI/12);
-    [7.6, 8.9, 10.2].forEach(y => add(box(0.1, 0.1, 0.06, 0.01), steel, 0, y, TR + 0.12, rg));
+    for(let y = RY + 1.3; y < TY1 - 0.5; y += 1.3) add(box(0.1, 0.1, 0.06, 0.01), steel, 0, y, TR + 0.12, rg);
   }
   // rungs up the radar pedestal
-  for(let k=0;k<6;k++) add(box(0.06, 0.04, 0.4, 0.005), rail, -6.5 + 1.08, RY + 1.05 + k*0.25, 6.5 - 0.5);
-  // mid-height rest platform on the mast
-  {
-    const Q = [6.6, -6.6], y = 12.4;
-    const pg = group(Q[0], y, Q[1]);
-    add(cyl(1.25, 1.25, 0.1, 6), steel, 0, 0, 0, pg);
-    for(let k=0;k<12;k++){ const a = k*Math.PI/6; add(cyl(0.025, 0.025, 0.95, 4), rail, Math.cos(a)*1.18, 0.5, Math.sin(a)*1.18, pg); }
-    const t = add(new THREE.TorusGeometry(1.18, 0.03, 4, 18), rail, 0, 0.97, 0, pg); t.rotation.x = Math.PI/2;
-    const t2 = add(new THREE.TorusGeometry(1.18, 0.025, 4, 18), rail, 0, 0.5, 0, pg); t2.rotation.x = Math.PI/2;
-  }
+    // mid-height rest platform on the mast
+  [mH(9.0), mH(12.4)].forEach(y => {
+    const pg = group(MQ[0], y, MQ[1]);
+    const pr = MRB - (MRB - MRT)*(y - MY0)/(MY1 - MY0) + 0.5;
+    add(cyl(pr, pr, 0.1, 6), steel, 0, 0, 0, pg);
+    for(let k=0;k<12;k++){ const a = k*Math.PI/6; add(cyl(0.025, 0.025, 0.95, 4), rail, Math.cos(a)*(pr-0.07), 0.5, Math.sin(a)*(pr-0.07), pg); }
+    const t = add(new THREE.TorusGeometry(pr-0.07, 0.03, 4, 18), rail, 0, 0.97, 0, pg); t.rotation.x = Math.PI/2;
+    const t2 = add(new THREE.TorusGeometry(pr-0.07, 0.025, 4, 18), rail, 0, 0.5, 0, pg); t2.rotation.x = Math.PI/2;
+  });
   // security cameras on the wall corners
   [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([sx,sz]) => {
     const g = sideGroup(-Math.atan2(sz, sx));
@@ -708,8 +771,8 @@ registerVehicle({ id:'lab', name:'Radar station', nation:'United States', role:'
   // conduits down from the tower junction boxes
   [Math.PI*11/6 + 0.16, Math.PI*5/6 + 0.16, Math.PI*7/6 - 0.2].forEach(th => {
     const g = faceGroup(th);
-    add(box(0.07, 1.0, 0.07, 0.005), pipeM, 0.55, 8.1, AP + 0.05, g);
-    add(box(0.07, 0.6, 0.07, 0.005), pipeM, 0.55, 7.0, AP + 0.05, g);
+    add(box(0.07, 1.0, 0.07, 0.005), pipeM, 0.55, RY + 1.8, AP + 0.05, g);
+    add(box(0.07, 0.6, 0.07, 0.005), pipeM, 0.55, RY + 0.7, AP + 0.05, g);
   });
   // vestibule pilasters and anchor bolts
   [-2.0, 2.0].forEach(z => {

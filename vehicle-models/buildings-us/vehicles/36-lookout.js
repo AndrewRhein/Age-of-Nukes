@@ -41,13 +41,17 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
 
   // ---------- key dimensions ----------
   const PAD = 0.35;            // pad thickness
-  const y0 = 1.28, y1 = 25.5;  // leg foot (top of base plate) / deck underside
-  const hb = 8.35, ht = 5.0;   // leg half-spacing at foot / at top
+  const y0 = 1.28, y1 = 54.0;  // leg foot (top of base plate) / deck underside (tower doubled for the RTS camera)
+  const hb = 8.45, ht = 4.9;   // leg half-spacing at foot / at top
+  const LW = 1.0;              // leg section (chunky so the tall legs read at RTS zoom)
   const h = y => hb + (ht-hb)*(y-y0)/(y1-y0);
   const a = Math.atan((hb-ht)/(y1-y0)), cosA = Math.cos(a);
   const S = y => (y-y0)/cosA;  // distance up a face
-  const LEV = [2.0, 6.2, 10.4, 14.4, 18.2, 21.8, 25.2];
-  const DECK0 = 25.5, DECK1 = 25.9, DE = 8.3;     // deck slab and half-size
+  // 13 bracing bays, a little taller at the wide base than near the top
+  const NB = 13, LEV = [];
+  for(let i=0;i<=NB;i++){ const t = i/NB; LEV.push(+(2.0 + (y1-0.3-2.0)*(t + 0.22*t*(1-t))).toFixed(2)); }
+  const DECK0 = y1, DECK1 = y1+0.4, DE = 8.3;     // deck slab and half-size
+  const LEVM = LEV.slice(0,-1);                    // levels below the deck
   const CW = 6.0;                                  // cab half-width at floor
   const THETA = [0, -Math.PI/2, Math.PI, Math.PI/2]; // faces +X, +Z, -X, -Z
 
@@ -62,16 +66,16 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
     const cx = sx*hb, cz = sz*hb;
     frustum([[cx-1.25,cz-1.25],[cx+1.25,cz-1.25],[cx+1.25,cz+1.25],[cx-1.25,cz+1.25]],
             [[cx-0.9,cz-0.9],[cx+0.9,cz-0.9],[cx+0.9,cz+0.9],[cx-0.9,cz+0.9]], PAD-0.02, 1.2, conc);
-    add(box(1.4, 0.08, 1.4, 0.02), steelD, cx, 1.24, cz);                 // base plate
+    add(box(1.6, 0.08, 1.6, 0.02), steelD, cx, 1.24, cz);                 // base plate
     for(let i=0;i<8;i++){                                                    // anchor bolts + nuts
-      const ang = i/8*Math.PI*2 + Math.PI/8, r = 0.58;
+      const ang = i/8*Math.PI*2 + Math.PI/8, r = 0.68;
       const bx = cx + Math.cos(ang)*r*1.0, bz = cz + Math.sin(ang)*r*1.0;
       add(cyl(0.04,0.04,0.2,6), blk, bx, 1.36, bz);
       add(cyl(0.075,0.075,0.07,6), dark, bx, 1.31, bz);
     }
     // stiffener plates around the leg foot
-    for(const [dx,dz,w,d] of [[0.46,0,0.36,0.06],[-0.46,0,0.36,0.06],[0,0.46,0.06,0.36],[0,-0.46,0.06,0.36]]){
-      add(box(w, 0.5, d, 0.01), steelD, cx+dx*0.9 - sx*0.02, 1.53, cz+dz*0.9 - sz*0.02);
+    for(const [dx,dz,w,d] of [[0.58,0,0.3,0.06],[-0.58,0,0.3,0.06],[0,0.58,0.06,0.3],[0,-0.58,0.06,0.3]]){
+      add(box(w, 0.5, d, 0.01), steelD, cx+dx - sx*0.02, 1.53, cz+dz - sz*0.02);
     }
   }
 
@@ -82,20 +86,20 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
     const g = group(...legP(sx,sz,y)); g.quaternion.setFromUnitVectors(UP, legDir(sx,sz)); return g;
   }
   for(const [sx,sz] of corners){
-    beam(legP(sx,sz,y0-0.02), legP(sx,sz,y1+0.25), 0.8, 0.8, steel, K.root, 0.06);
+    beam(legP(sx,sz,y0-0.02), legP(sx,sz,y1+0.25), LW, LW, steel, K.root, 0.06);
     // splice collars with bolts at every bracing level
-    for(const y of LEV.slice(0,6)){
+    for(const y of LEVM){
       const g = legFrame(sx,sz,y);
-      add(box(0.94, 0.5, 0.94, 0.03), steelD, 0, 0, 0, g);
-      for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]) for(const dy of [-0.13,0.13]) for(const dl of [-0.22,0.22]){
-        const b = add(cyl(0.04,0.04,0.06,6), blk, nx*0.49 + nz*dl, dy, nz*0.49 + nx*dl, g);
+      add(box(LW+0.14, 0.5, LW+0.14, 0.03), steelD, 0, 0, 0, g);
+      for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]) for(const dy of [-0.13,0.13]) for(const dl of [-0.27,0.27]){
+        const b = add(cyl(0.04,0.04,0.06,6), blk, nx*(LW/2+0.09) + nz*dl, dy, nz*(LW/2+0.09) + nx*dl, g);
         if(nx) b.rotation.z = Math.PI/2; else b.rotation.x = Math.PI/2;
       }
     }
     // team-colour bands on each leg
-    for(const y of [8.3, 16.3]){
+    for(const y of [11.0, 27.5, 44.0]){
       const g = legFrame(sx,sz,y);
-      add(box(0.86, 1.1, 0.86, 0.02), team, 0, 0, 0, g);
+      add(box(LW+0.06, 1.4, LW+0.06, 0.02), team, 0, 0, 0, g);
     }
   }
 
@@ -108,8 +112,8 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
       add(box(0.34, 0.42, 2*hw - 0.3, 0.03), steel, 0, s, 0, f);          // girt
       if(li < LEV.length-1){
         const y2 = LEV[li+1], hw2 = h(y2), s2 = S(y2);
-        beam([-0.04, s, -hw+0.3], [-0.04, s2, hw2-0.3], 0.26, 0.26, steel, f);
-        beam([ 0.04, s, hw-0.3],  [ 0.04, s2, -hw2+0.3], 0.26, 0.26, steel, f);
+        beam([-0.04, s, -hw+0.3], [-0.04, s2, hw2-0.3], 0.3, 0.3, steel, f);
+        beam([ 0.04, s, hw-0.3],  [ 0.04, s2, -hw2+0.3], 0.3, 0.3, steel, f);
         // crossing gusset
         const t = hw/(hw+hw2), sc = s + t*(s2-s);
         add(box(0.06, 0.75, 0.75, 0.01), steelD, 0.2, sc, 0, f).rotation.x = Math.PI/4;
@@ -127,7 +131,7 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
   // ---------- central stair tower ----------
   const SX = 2.0, SZ = 1.3;
   for(const cx of [-SX,SX]) for(const cz of [-SZ,SZ]) add(box(0.26, DECK0-PAD+0.02, 0.26, 0.03), steelD, cx, (DECK0+PAD)/2, cz);
-  const NF = 12, RISE = (DECK1-PAD)/NF;
+  const NF = 25, RISE = (DECK1-PAD)/NF;
   for(let k=0;k<NF;k++){
     const ya = PAD + k*RISE, yb = ya + RISE;
     const dirx = (k%2===0) ? 1 : -1, zc = (k%2===0) ? -0.65 : 0.65;
@@ -154,7 +158,7 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
     }
   }
   // ties from stair tower to the tower faces
-  for(const y of LEV.slice(0,6)){
+  for(const y of LEVM){
     const hw = h(y);
     for(const sx of [-1,1]) for(const sz of [-1,1]){
       beam([sx*SX, y, sz*SZ], [sx*(hw-0.1), y, sz*SZ], 0.2, 0.2, steelD);
@@ -174,7 +178,7 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
     // edge beam + outriggers + knee braces
     add(box(0.3, 0.36, 2*DE-0.3, 0.03), steelD, DE-0.3, DECK0-0.18, 0, o);
     for(const lc of [-ht, -1.5, 1.5, ht]) add(box(DE-ht, 0.34, 0.26, 0.03), steelD, (DE+ht)/2-0.1, DECK0-0.17, lc, o);
-    const yk = LEV[5], hk = h(yk);
+    const yk = LEV[NB-1], hk = h(yk);
     for(const lc of [-hk+0.4, 0, hk-0.4]) beam([hk-0.05, yk+0.1, lc], [DE-0.35, DECK0-0.3, lc], 0.24, 0.24, steelD, o);
     beam(legP(1,1,yk), [DE-0.45, DECK0-0.3, DE-0.45], 0.26, 0.26, steelD, o);   // corner knee
     // walkway deck-plate seams
@@ -192,7 +196,7 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
   });
 
   // ---------- cab ----------
-  const CY0 = DECK1, CY1 = 27.0, GY1 = 29.7, GT = 6.42;   // wall top / glass top / glass top half-width
+  const CY0 = DECK1, CY1 = DECK1+1.1, GY1 = DECK1+3.8, GT = 6.42;   // wall top / glass top / glass top half-width
   add(box(2*CW, CY1-CY0, 2*CW, 0.05), cabM, 0, (CY0+CY1)/2, 0);
   frustum([[-CW+0.04,-CW+0.04],[CW-0.04,-CW+0.04],[CW-0.04,CW-0.04],[-CW+0.04,CW-0.04]],
           [[-GT,-GT],[GT,-GT],[GT,GT],[-GT,GT]], CY1-0.02, GY1+0.02, glass);
@@ -338,23 +342,24 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
     add(box(0.07, RT+1.3-DECK1, 0.07, 0.01), yel, LX, (DECK1+RT+1.3)/2, LZ+dz);
     beam([LX, RT+1.3, LZ+dz], [-RO+0.6, RT+1.3, LZ+dz], 0.07, 0.07, yel);           // goose-neck over parapet
     beam([-RO+0.6, RT+1.3, LZ+dz], [-RO+0.6, RT, LZ+dz], 0.07, 0.07, yel);
-    beam([LX, 26.6, LZ+dz], [-CW, 26.6, LZ+dz], 0.06, 0.12, steelD);              // standoffs
+    beam([LX, DECK1+0.7, LZ+dz], [-CW, DECK1+0.7, LZ+dz], 0.06, 0.12, steelD);              // standoffs
     beam([LX, GY1+0.3, LZ+dz], [-GT-0.08, GY1+0.3, LZ+dz], 0.06, 0.12, steelD);
   }
   for(let y=DECK1+0.3; y<RT+1.2; y+=0.3) add(cyl(0.022,0.022,0.56,6), steel, LX, y, LZ).rotation.x = Math.PI/2;
-  for(let y=27.8; y<RT+1.2; y+=0.7){
+  const HOOP0 = DECK1+1.9;
+  for(let y=HOOP0; y<RT+1.2; y+=0.7){
     const hoop = add(new THREE.TorusGeometry(0.42, 0.03, 4, 12, Math.PI), yel, LX, y, LZ);
     hoop.rotation.x = Math.PI/2; hoop.rotation.z = Math.PI/2;
   }
   for(const ang of [0.4, Math.PI/2, Math.PI-0.4]){
     const dx = -Math.sin(ang)*0.42, dz = Math.cos(ang)*0.42;
-    add(box(0.04, RT+1.2-27.8, 0.04, 0), yel, LX+dx, (27.8+RT+1.2)/2, LZ+dz);
+    add(box(0.04, RT+1.2-HOOP0, 0.04, 0), yel, LX+dx, (HOOP0+RT+1.2)/2, LZ+dz);
   }
 
   // ---------- cable conduit down one leg ----------
   {
-    const sx = -1, sz = -1, n = 8;
-    const off = 0.55;
+    const sx = -1, sz = -1, n = 16;
+    const off = 0.65;
     const pA = legP(sx,sz,DECK0-0.2), pB = legP(sx,sz,y0+0.6);
     const oA = [pA[0]+sx*off*0.7, pA[1], pA[2]+sz*off*0.7], oB = [pB[0]+sx*off*0.7, pB[1], pB[2]+sz*off*0.7];
     rod(oA, oB, 0.08, dark);
@@ -382,7 +387,7 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
   });
 
   // ---------- horizontal corner braces (plan bracing) ----------
-  for(const y of LEV.slice(0,6)){
+  for(const y of LEVM){
     const hw = h(y), d = 2.6;
     for(const [sx,sz] of corners){
       const p1 = [sx*hw, y, sz*(hw-d)], p2 = [sx*(hw-d), y, sz*hw];
@@ -421,20 +426,21 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
   // ---------- wall-mounted AC units on the cab ----------
   sides.forEach((o, si) => {
     const lc = si===2 ? -0.6 : -2.4;
-    add(box(0.55, 0.62, 1.0, 0.04), galv, CW+0.28, 26.45, lc, o);
-    add(box(0.03, 0.46, 0.8, 0), dark, CW+0.57, 26.45, lc, o);
-    for(const dz of [-0.25, 0, 0.25]) add(box(0.04, 0.04, 0.02, 0), steelD, CW+0.59, 26.45, lc+dz, o).scale.y = 10;
-    for(const dz of [-0.4, 0.4]) add(box(0.6, 0.08, 0.08, 0.01), blk, CW+0.3, 26.1, lc+dz, o);
+    const ya = DECK1+0.55;
+    add(box(0.55, 0.62, 1.0, 0.04), galv, CW+0.28, ya, lc, o);
+    add(box(0.03, 0.46, 0.8, 0), dark, CW+0.57, ya, lc, o);
+    for(const dz of [-0.25, 0, 0.25]) add(box(0.04, 0.04, 0.02, 0), steelD, CW+0.59, ya, lc+dz, o).scale.y = 10;
+    for(const dz of [-0.4, 0.4]) add(box(0.6, 0.08, 0.08, 0.01), blk, CW+0.3, ya-0.35, lc+dz, o);
     // fire extinguisher cabinet
-    add(box(0.18, 0.6, 0.45, 0.02), mats.red, CW+0.09, 26.5, lc+2.0, o);
+    add(box(0.18, 0.6, 0.45, 0.02), mats.red, CW+0.09, ya+0.05, lc+2.0, o);
     // transom bar across the glass
-    const yt = 27.6, wt = CW-0.04 + (GT-CW+0.04)*(yt-CY1)/(GY1-CY1);
+    const yt = DECK1+1.7, wt = CW-0.04 + (GT-CW+0.04)*(yt-CY1)/(GY1-CY1);
     add(box(0.1, 0.1, 2*wt, 0.01), cabD, wt+0.05, yt, 0, o);
   });
 
   // ---------- obstruction lights on the legs ----------
-  for(const [sx,sz] of corners) for(const y of [12.4, 20.0]){
-    const p = legP(sx,sz,y), q = [p[0]+sx*0.6, y, p[2]+sz*0.6];
+  for(const [sx,sz] of corners) for(const y of [19.3, 35.8, 49.5]){
+    const p = legP(sx,sz,y), q = [p[0]+sx*0.7, y, p[2]+sz*0.7];
     beam(p, q, 0.1, 0.1, blk);
     add(cyl(0.16,0.16,0.08,8), dark, q[0], y+0.02, q[2]);
     add(cyl(0.12,0.14,0.26,8), redL, q[0], y+0.19, q[2]);
@@ -442,7 +448,7 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
 
   // ---------- lightning down-conductor on the front-right leg ----------
   {
-    const sx = 1, sz = 1, n = 8, off = 0.42;
+    const sx = 1, sz = 1, n = 16, off = 0.52;
     const pA = legP(sx,sz,DECK0-0.2), pB = legP(sx,sz,y0+0.5);
     const oA = [pA[0]+sx*off, pA[1], pA[2]+sz*off], oB = [pB[0]+sx*off, pB[1], pB[2]+sz*off];
     rod(oA, oB, 0.035, mats.brass);
@@ -460,21 +466,21 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
     let k = 0;
     for(let y=2.6; y<y1-0.6; y+=0.42, k++){
       const ly = (y-y0)/cb, off = (k%2) ? 0.16 : -0.16;
-      const pg = add(cyl(0.035,0.035,0.34,6), galv, 0.55, ly, off, g); pg.rotation.z = Math.PI/2;
-      add(cyl(0.06,0.06,0.04,6), blk, 0.72, ly, off, g).rotation.z = Math.PI/2;
+      const pg = add(cyl(0.035,0.035,0.34,6), galv, LW/2+0.15, ly, off, g); pg.rotation.z = Math.PI/2;
+      add(cyl(0.06,0.06,0.04,6), blk, LW/2+0.32, ly, off, g).rotation.z = Math.PI/2;
     }
   }
 
   // ---------- leg cap plates under the deck ----------
   for(const [sx,sz] of corners){
     const p = legP(sx,sz,y1);
-    add(box(1.3, 0.08, 1.3, 0.02), steelD, p[0], DECK0-0.04, p[2]);
-    for(const [dx,dz] of [[0.5,0.5],[0.5,-0.5],[-0.5,0.5],[-0.5,-0.5],[0.5,0],[-0.5,0],[0,0.5],[0,-0.5]])
+    add(box(1.5, 0.08, 1.5, 0.02), steelD, p[0], DECK0-0.04, p[2]);
+    for(const [dx,dz] of [[0.6,0.6],[0.6,-0.6],[-0.6,0.6],[-0.6,-0.6],[0.6,0],[-0.6,0],[0,0.6],[0,-0.6]])
       add(cyl(0.045,0.045,0.06,6), blk, p[0]+dx, DECK0-0.1, p[2]+dz);
   }
 
   // ---------- clip plates where the stair ties meet the girts ----------
-  for(const y of LEV.slice(0,6)){
+  for(const y of LEVM){
     const hw = h(y);
     for(const sx of [-1,1]) for(const sz of [-1,1]){
       add(box(0.06, 0.4, 0.4, 0.01), steelD, sx*(hw-0.22), y, sz*SZ);
@@ -527,6 +533,6 @@ registerVehicle({ id:'lookout', name:'Observation tower', nation:'United States'
   });
 
   // ---------- tactical plate on the front cab wall ----------
-  add(box(0.04, 0.6, 1.6, 0.01), M(0xe6e3d8), CW+0.04, 26.45, 1.5);
-  add(box(0.03, 0.16, 1.4, 0), team, CW+0.075, 26.45, 1.5);
+  add(box(0.04, 0.6, 1.6, 0.01), M(0xe6e3d8), CW+0.04, DECK1+0.55, 1.5);
+  add(box(0.03, 0.16, 1.4, 0), team, CW+0.075, DECK1+0.55, 1.5);
 }});
