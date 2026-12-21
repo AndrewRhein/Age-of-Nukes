@@ -53,12 +53,50 @@ func test():
     printerr("Missing bank or exhaust ",k)
     quit(16)
     return
+   var port=rig.parts[m.keys.find("stabL")]
+   var starboard=rig.parts[m.keys.find("stabR")]
+   var hinge=port.position
+   if hinge.z>=0 or starboard.position.z<=0 or rig.body.rotation.x<=0 or port.rotation.z<=0 or starboard.rotation.z>=0:
+    printerr("Incorrect bank or differential stabilators ",k)
+    quit(18)
+    return
+   u[5]=-.4
+   for j in 4:vis.update(u,.04,.39+j*.04)
+   if port.rotation.z>=0 or starboard.rotation.z<=0 or port.position!=hinge:
+    printerr("Bank reversal or hinge drift ",k)
+    quit(19)
+    return
+   u[14]=.96
+   for j in 14:vis.update(u,.05,.56+j*.05)
+   if rig.gear<.99 or rig.body.position.y>.3 or rig.body.rotation.z<.07 or maxf(port.rotation.z,starboard.rotation.z)>=0:
+    printerr("Approach flare or gear missing ",k)
+    quit(20)
+    return
+   u[14]=0
    u[13]=true
    u[11]=0
-   for j in 12:vis.update(u,.05,.4+.05*j)
+   for j in 12:vis.update(u,.05,1.26+.05*j)
    if rig.gear<.99 or rig.jets[0].visible or absf(rig.body.rotation.x)>.02:
     printerr("Landing fails to settle ",k)
     quit(17)
+    return
+   if absf(port.rotation.z)+absf(starboard.rotation.z)>.02:
+    printerr("Tail controls failed to return to neutral ",k)
+    quit(21)
+    return
+   u[14]=-.9
+   u[11]=1
+   for j in 5:vis.update(u,.05,1.86+.05*j)
+   if rig.body.rotation.z<.05 or rig.body.position.y>.01 or rig.gear<.99:
+    printerr("Runway rotation failed ",k)
+    quit(22)
+    return
+   u[13]=false
+   u[14]=0
+   vis.update(u,.05,2.11)
+   if rig.body.position.y<.1 or rig.body.position.y>1. or rig.gear>=1.:
+    printerr("Liftoff failed ",k)
+    quit(23)
     return
   if m.turret:
    var part=rig.parts[int(m.tipPart)]

@@ -54,6 +54,10 @@ func sample(u):
  var t=weight
  var pose=b.duplicate()
  for i in [3,4,10]:pose[i]=lerpf(a[i],b[i],t)
+ # Slot 14 is a discrete tile frame for structures. Only planes use
+ # fractional values, and a touchdown should settle from the last sample.
+ if a[14]!=b[14] and a[13]==b[13] and a[1] in ["fighter","jet","cas","bomber","airlift","awacs"]:
+  pose[14]=lerpf(a[14],b[14],t)
  pose[5]=lerp_angle(a[5],b[5],t)
  pose[6]=lerp_angle(a[6],b[6],t)
  if a[10]!=b[10] and t<1.:pose[11]=1

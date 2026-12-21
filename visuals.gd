@@ -263,9 +263,26 @@ func update(u,dt,time,instant=false):
  var gun=u[6]
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
+ var altitude=2.5+sin(time*2.+id)*.048 if air else 0.0
  if d.get("facility","")=="airport" and d.get("air",false):
-  var roll=clampf(-turn*2.4,-.48,.48) if air and u[11]!=0 else 0.
-  b.rotation.x=lerpf(b.rotation.x,roll,1.-exp(-dt*6.))
+  # Nose points along +X. A turn toward +Z lowers the starboard wing.
+  var approach=clampf(u[14],0.,1.) if air else 0.
+  var rotate=clampf(-u[14],0.,1.) if not air else 0.
+  var roll=clampf(turn*2.4,-.48,.48)*(1.-approach) if air and u[11]!=0 else 0.
+  var ease=1.-exp(-dt*6.)
+  b.rotation.x=lerpf(b.rotation.x,roll,ease)
+  rig.lower_gear=not air or approach>.15
+  # Start the flare above the threshold and let the wheels settle on
+  # touchdown. A blocked strip keeps approaching planes at cruise height.
+  altitude*=1.-.94*smoothstep(0.,1.,approach)
+  var flare=smoothstep(.52,1.,approach)
+  var pitch=.105*rotate+.115*flare-.085*sin(PI*approach)
+  if air and not instant and not rig.first and approach==0. and b.position.y<2.45:
+   pitch+=.16*(1.-b.position.y/2.5)
+   q=1.-exp(-dt*5.)
+  b.rotation.z=lerpf(b.rotation.z,pitch,ease)
+  rig.tail_pitch=-clampf(b.rotation.z*1.65,-.13,.21)
+  rig.tail_roll=clampf(b.rotation.x*.46,-.22,.22)
   if rig.has("jets"):
    for jet in rig.jets:
     jet.visible=u[11]!=0
@@ -273,7 +290,7 @@ func update(u,dt,time,instant=false):
     jet.scale=Vector3((.51 if air else .29)*pulse,.17 if u[1]=="fighter" else .24,1.)
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
- b.position.y=lerpf(b.position.y,2.5+sin(time*2.+id)*.048 if air else 0.0,q)
+ b.position.y=lerpf(b.position.y,altitude,q)
  if d.get("sub",false):
   var submerged=u.size()>34 and u[34] and u[34].submerged
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
@@ -415,8 +432,12 @@ func update_kit(rig,u,d,seat,air,time,action):
      part.position=Vector3(rest[1],rest[2],rest[3])-part.transform.basis.x*kick
    "rotor":part.rotation.y=time*18.
    "tail":part.rotation.z=time*31.
+   "stabL","stabR":
+    var side=1. if model.keys[j]=="stabL" else -1.
+    part.rotation.z=clampf(rig.tail_pitch+side*rig.tail_roll,-.32,.32)
    "gear":
-    rig.gear=move_toward(rig.get("gear",0. if air else 1.),0. if air else 1.,minf(.12,maxf(0.,time-rig.get("gear_time",time)))*2.8)
+    var lowered=1. if rig.get("lower_gear",not air) else 0.
+    rig.gear=move_toward(rig.get("gear",lowered),lowered,minf(.12,maxf(0.,time-rig.get("gear_time",time)))*2.8)
     rig.gear_time=time
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16

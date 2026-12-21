@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
-import {available,report,recall} from '../engine/airfields.mjs'
+import {available,report,recall,runwayPose} from '../engine/airfields.mjs'
 const setup=()=>{
  const w=new World({players:[{civ:0},{civ:1}],map:0,seed:19,conquest:true})
  const base=w.add(0,'airport',81.5,88.5)
@@ -92,3 +92,26 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
  assert(!w.ids[a.id])
 }
 console.log('Pass: aircraft reservations, serialized runway, vulnerability, three targeted drops, hangar service, diversion and fuel exhaustion')
+
+// Pose samples are visual only. A queueing aircraft must stay high with
+// another aircraft on the strip, then descend on the cleared approach.
+{
+ const {w,base}=setup()
+ const jet=w.add(0,'jet',base.x+9,base.y)
+ jet.home=base.id;jet.flight='approach'
+ assert.equal(runwayPose(w,jet),.5)
+ base.strip=w.add(0,'fighter',base.x,base.y).id
+ assert.equal(runwayPose(w,jet),0)
+ base.strip=0;jet.x=base.x+5
+ assert.equal(runwayPose(w,jet),1)
+ assert.equal(jet.flight,'approach')
+ jet.flight='landing';jet.landed=true
+ assert.equal(runwayPose(w,jet),0)
+ jet.flight='takeoff';jet.x=base.x+4
+ assert(runwayPose(w,jet)<-.5)
+ jet.flight='airborne';jet.landed=false
+ assert.equal(runwayPose(w,jet),0)
+ base.hp=0;jet.flight='approach'
+ assert.equal(runwayPose(w,jet),0)
+}
+console.log('Pass: runway rotation, approach, occupied strip and diversion pose')

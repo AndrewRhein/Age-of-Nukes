@@ -116,6 +116,18 @@ export function sortie(w,u){
  }else u.flight='holding'
  return true
 }
+// Visual channel only. Negative values rotate the nose on departure,
+// positive values lower the approach altitude. Do not send a base ID or
+// modify the simulation's runway occupancy and vulnerability rules.
+export function runwayPose(w,u){
+ if(u.flight!=='takeoff'&&u.flight!=='approach'&&u.flight!=='holding')return 0
+ const b=w.ids[u.home]
+ if(!ready(b)||b.k==='carrier')return 0
+ const far=dock(b,true),distance=Math.hypot(far.x-u.x,far.y-u.y)
+ if(u.flight==='takeoff')return -Math.max(0,1-distance/(b.k==='airport'?2.4:1))
+ if(!free(w,b))return 0
+ return Math.max(0,1-distance/8)
+}
 export function report(w,u){
  if(fixed(u.k))return {phase:u.flight||'airborne',bombs:u.bombs??0}
  const planes=Array.from(u.berths||[]).map(id=>w.ids[id]).filter(Boolean)

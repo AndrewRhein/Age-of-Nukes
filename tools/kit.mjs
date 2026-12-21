@@ -33,6 +33,17 @@ function load(folder,id,aim=false){
    .replace('// gun cradle below','P.children.slice(tubes).forEach(m=>m.userData.tube=true); const guns=P.children.length; // gun cradle below')
    .replace('// case ejector','P.children.slice(guns).forEach(m=>m.userData.cannon=true); // case ejector')
  }
+ // F-35 skin and panel meshes are anonymous. Tag just the two
+ // stabilator passes in the in-memory build, leaving fixed fins alone.
+ if(folder===air&&id===22){
+  for(const [start,end] of [['stabs.forEach(S =>','// twin canted vertical tails'],
+                             ['stabs.forEach((S, i)','fins.forEach((Fo, i)']]){
+   const a=src.indexOf(start),b=src.indexOf(end,a)
+   if(a<0||b<a)throw Error('F-35 stabilator section missing')
+   src=src.slice(0,a)+'{const firstTail=K.root.children.length;'+src.slice(a,b)+
+    '\nK.root.children.slice(firstTail).forEach(m=>m.userData.part="stab");}\n'+src.slice(b)
+  }
+ }
  // Widen the existing helmet tape and armbands for ~30 pixel infantry.
  if(folder===air&&id===71)src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
   .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
@@ -239,8 +250,21 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   points.rotor=world(groups.rotor)
   points.tail=world(groups.tail||groups.TR)
  }
+ // Local spanwise axes through the boom fairings. All panel details
+ // use the same hinge as the skin so they move as one rigid surface.
+ const hinge=k==='fighter'?[-6.4,1.98,1.78]:k==='jet'?[-5.85,1.92,1.1]:null
+ if(hinge){
+  points.stabR=world(root,hinge)
+  points.stabL=world(root,[hinge[0],hinge[1],-hinge[2]])
+ }
  const parts=Object.fromEntries(Object.entries(points).map(([key,v])=>[key,arr(v.clone().multiplyScalar(scale))]))
  const choose=(o,names,center,extent)=>{
+  if(hinge){
+   const z=Math.abs(center.z)
+   const detail=k==='fighter'&&center.x<-5.45&&z>1.88&&z<4.5&&
+    Math.abs(center.y-1.98)<.14&&extent.y<.28&&(!o.name||o.name==='leStrip')
+   if(o.name==='stab'||names.includes('stab')||detail)return center.z<0?'stabL':'stabR'
+  }
   if(k==='trade'&&names.includes('pintle'))return null
   if(k==='truck'&&center.x<-.34&&center.y>1.4)return null
   if(k==='mlrs'&&o.userData.launch)return 'turret'
@@ -258,6 +282,10 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  }
  const batches=collect(model,scale,origin,points,choose,d.air?.055:d.b?.021:.031)
  const keys=Object.keys(batches)
+ if(hinge){
+  const counts=['stabL','stabR'].map(name=>batches[name]?.paint.length||0)
+  if(counts[0]<60||counts[0]!==counts[1])throw Error(k+' mismatched stabilators '+counts)
+ }
  for(const part of ['body',...(yaw?['turret']:[]),...(rotor?['rotor','tail']:[])]){
   if(!keys.includes(part))throw Error(k+' missing '+part)
  }

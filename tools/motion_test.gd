@@ -23,5 +23,17 @@ func _init():
   if clock.sample([1])[3]!=29.:
    quit(2)
    return
+ # Flight approach should blend. Structure variants must remain discrete.
+ for k in ["fighter","gate"]:
+  var first=[1,k,0,0.,0.,0.,0.,1,1,0,0.,1,false,false,0.,"move",-1]
+  var last=first.duplicate()
+  last[14]=1.
+  clock.prev={1:first}
+  clock.following={1:last}
+  clock.weight=.5
+  if clock.sample(first)[14]!=(.5 if k=="fighter" else 1.):
+   printerr("Visual channel interpolation failed ",k)
+   quit(3)
+   return
  print("Pass: 60 Hz motion, angle wrap, repeated ticks and pause in both clock modes")
  quit(0)
