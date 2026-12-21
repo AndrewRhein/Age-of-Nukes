@@ -1,3 +1,4 @@
+import {mounts} from './mounts.mjs'
 // Gameplay IDs are stable. "art" points at a replaceable visual family, never a nation.
 export const nations=['France','United States','Germany','United Kingdom'].map(name=>[name,'Standard forces','Shared technology tree','star'])
 export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin'],ages=['Settlement','Industry','Aviation'],res=['Food','Timber','Steel','Oil']
@@ -132,6 +133,7 @@ for(const [k,name,facility,cost,desc] of [
 export const price=(_,k)=>types[k].cost.slice()
 export const sight=(o,p)=>o.build?3:types[o.k].vision+(p.tech.sensors?2:0)
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
-export const swivels=u=>['tank','bradley','arty','humvee','ship'].includes(types[u.k].art)&&!!types[u.k].damage
+export const QUEUE_LIMIT=15
+export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 export const canBuild=(u,d)=>u.k==='worker'||u.k==='engineer'&&['Defense','Infrastructure'].includes(d.category)
 

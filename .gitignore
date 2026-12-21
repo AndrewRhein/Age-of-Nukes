@@ -9,3 +9,6 @@ engine/node.exe
 *.log
 .DS_Store
 node_modules/
+
+art/shared.png
+art/marine.png

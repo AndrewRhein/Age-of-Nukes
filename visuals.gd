@@ -29,6 +29,7 @@ func _init(parent):
  unit_defs=db.types
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
   textures[key]=load("res://art/"+key+".webp")
+ for key in ["marine","shared"]:textures[key]=load("res://art/"+key+".png")
  var file=FileAccess.open("res://data/meshes.bin",FileAccess.READ)
  while file.get_position()<file.get_length():
   var size=file.get_32()
@@ -152,7 +153,7 @@ func remove(id):
 
 func make(u):
  var id=int(u[0])
- var k=unit_defs[u[1]].get("art",u[1])
+ var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
  var seat=int(u[2])
  var civ=int(roster[seat].civ)
  var def=unit_defs[u[1]]
@@ -169,6 +170,8 @@ func make(u):
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
  var dim=Vector2(size*1.34,size*1.34) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
+ if model and model.get("kit",false):
+  dim=Vector2(model.footprint[0],model.footprint[1])*(1.17 if b else 1.)
  if not def.get("surface",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
  if def.get("surface",false):
   var paving=PlaneMesh.new()
@@ -189,7 +192,14 @@ func make(u):
   rm.albedo_texture=textures.runway
   var runway=piece(root,strip,rm)
   runway.position=Vector3(1.47,.008,0)
- rig.low=throttle and model!=null and (k in layered or k in crew)
+ if model and model.get("kit",false):
+  rig.low=false
+  if model.get("flat",false) or model.get("marine",false):
+   rig.sprite=piece(body,quad,null)
+   rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+   rig.sprite.scale=Vector3.ONE*model.span
+   return rig
+ rig.low=throttle and model!=null and not model.get("kit",false) and (k in layered or k in crew)
  if rig.low:
   var width=model.s*model.span
   for j in 1:
@@ -218,11 +228,11 @@ func make(u):
 
 func update(u,dt,time,instant=false):
  var id=int(u[0])
- var k=unit_defs[u[1]].get("art",u[1])
+ var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
  var seat=int(u[2])
  var d=unit_defs[u[1]]
  var rig=objs.get(id)
- if rig and rig.model and (k in layered or k in crew) and throttle!=rig.low:
+ if rig and rig.model and not rig.model.get("kit",false) and (k in layered or k in crew) and throttle!=rig.low:
   remove(id)
   rig=null
  if rig==null:rig=make(u)
@@ -241,11 +251,15 @@ func update(u,dt,time,instant=false):
  if u[16]!=rig.last:
   rig.fire=0.
   rig.last=u[16]
+ if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
  rig.fire+=dt
  rig.first=false
  if d.get("surface",false):return
  var step=int(u[10]*8.)
  var action=int(u[11])
+ if model and model.get("kit",false):
+  update_kit(rig,u,d,seat,air,time,action)
+  return
  if rig.low:
   if k in crew:
    var n={"worker":0,"rifle":496,"rocket":704}[k]+posmod(roundi((rig.yaw+PI/4)*16./TAU),16)*(31 if k=="worker" else 13)
@@ -317,12 +331,52 @@ func update(u,dt,time,instant=false):
  else:b.scale.y=1.
 
 
+func update_kit(rig,u,d,seat,air,time,action):
+ var model=rig.model
+ var body=rig.body
+ if model.get("marine",false):
+  var pose=1+int(u[10]*15.)%8 if action==1 else 0
+  if rig.fire<.095 or (rig.fire<.48 and not action):pose=10 if rig.fire<.095 else 9
+  var direction=posmod(roundi(rig.yaw*model.dirs/TAU),int(model.dirs))
+  var frame=pose*int(model.dirs)+direction
+  if frame!=rig.frame:
+   rig.sprite.material_override=sheet("marine",frame,int(model.dirs),int(model.poses),seat,model.anchor)
+   rig.frame=frame
+  return
+ if d.get("b",false):
+  body.scale.y=clampf(1.-u[9]/(d.time*10.+.01),.13,1.)
+ if model.get("flat",false):
+  var frame=int(model.slot)
+  if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
+  if rig.frame!=frame:
+   rig.sprite.material_override=sheet("shared",frame,8,8,seat,model.anchor)
+   rig.frame=frame
+  return
+ body.rotation.y=-rig.yaw
+ for j in rig.parts.size():
+  var part=rig.parts[j]
+  match model.keys[j]:
+   "turret","barrel":
+    part.rotation.y=rig.yaw-rig.gun
+    if model.keys[j]=="barrel":
+     var rest=model.frames[0][j]
+     var kick=model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.)
+     part.position=Vector3(rest[1],rest[2],rest[3])-part.transform.basis.x*kick
+   "rotor":part.rotation.y=time*18.
+   "tail":part.rotation.z=time*31.
+   "gear":part.visible=not air
+
 func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
  if rig and rig.get("model") and rig.model.tip:
   var m=rig.model
   var t=m.tip
+  if m.get("marine",false):
+   if rig.fire<.095:t=m.kickTip
+   var yaw=roundf(rig.yaw*m.dirs/TAU)*TAU/m.dirs
+   return rig.root.position+Vector3(t[0],t[1],t[2]).rotated(Vector3.UP,-yaw)
+  if m.get("kit",false):return rig.parts[int(m.tipPart)].to_global(Vector3(t[0],t[1],t[2]))
   var p=m.pivot
   var pos=Vector3(p[0],p[2],p[1]).rotated(Vector3.UP,-rig.yaw)
   return rig.root.position+Vector3.UP*rig.body.position.y+(pos+Vector3(t[0],t[2],t[1]).rotated(Vector3.UP,-(rig.gun if m.turret else rig.yaw)))*m.s

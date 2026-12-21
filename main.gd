@@ -87,6 +87,10 @@ func _ready():
  size=get_viewport().get_visible_rect().size
  vis=preload("res://visuals.gd").new(world)
  db=vis.db
+ for k in db.catalog:
+  var model=db.catalog[k]
+  if model.get("kit",false) and not model.get("flat",false) and not model.get("marine",false) and not k in inspect_keys:
+   inspect_keys.append(k)
  deck=preload("res://command.gd").new(self)
  get_viewport().size_changed.connect(resize)
  for a in OS.get_cmdline_user_args():
@@ -303,7 +307,7 @@ func _process(dt):
   for u in units.values():
    var id=int(u[0])
    if on_screen(Vector2(u[3],u[4]),170*zoom):
-    vis.update(motion.sample(u) if not db.types[u[1]].get("b",false) else u,dt,visual_clock)
+    vis.update(motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u,0. if state.pause else dt*state.speed,visual_clock)
    elif vis.objs.has(id):vis.remove(id)
   dispatch_effects()
   if place!="" and not showing_menu:
@@ -322,7 +326,7 @@ func _process(dt):
   var u=[0,k,0,0,0,spin,spin+sin(visual_clock*.86)*.84,1,1,0,visual_clock*1.6,1,false,true,0,"",inspect_firing,[],[1] if sin(visual_clock)>0 else [],[],0]
   if db.types[k].get("b",false):u[5]=0;u[6]=0
   vis.update(u,dt,visual_clock)
-  if db.types[k].get("b",false):vis.objs[0].body.rotation.y=-spin
+  if db.types[k].get("b",false) and not db.catalog[k].get("flat",false):vis.objs[0].body.rotation.y=-spin
   hud.queue_redraw()
  if page in ["inspect","game"]:
   for fx in effects:fx[2]+=dt
@@ -438,6 +442,7 @@ func inspect():
  var b=db.types[k].get("b",false)
  zoom=clampf(10.5/(db.types[k].size if b else (2.85 if k=="ship" else 1.7 if k=="apache" else .53 if k in ["worker","rifle","rocket"] else 1.)),2.,25.)
  focus=Vector2.ONE*(-1.15 if b else -.61)
+ if db.catalog[k].get("kit",false):zoom=clampf(22./db.catalog[k].span,1.6,22.)
  if k=="airport":zoom=2.55
  spin=.1
  move_camera()
@@ -973,6 +978,14 @@ func qa():
     snap_qa("army")
     var here=Vector2(113.0,48.0)
     print("Map round trip ",deck.mini_click(deck.map_point(here)).distance_to(here))
+    selected=[int(units.values().filter(func(u):return own(u) and u[1]=="camp")[0][0])]
+   12:
+    if not deck.producers:return
+    for j in 3:deck.activate("rifle",true)
+   13:
+    if one()[18].size()!=15:return
+    snap_qa("full")
+    if deck.buttons.filter(func(a):return a[1][0]=="cancel").size()!=15:get_tree().quit(7);return
     print("UI test complete at ",size," zoom ",zoom)
     get_tree().quit()
   test_stage+=1
@@ -1025,7 +1038,7 @@ func qa():
    inspect()
    test_stage=4
   elif test_stage>=4:
-   if test_stage<21:
+   if test_stage<4+inspect_keys.size():
     cycle(1)
     test_stage+=1
    else:

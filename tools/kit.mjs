@@ -1,0 +1,302 @@
+// Build-time adapter. Only the selected models ship, never the viewer or Three.js.
+import fs from 'node:fs'
+import vm from 'node:vm'
+import {createRequire} from 'node:module'
+const require=createRequire(new URL('../vehicle-models/tools/package.json',import.meta.url))
+const THREE=require('three'),{PNG}=require('pngjs')
+const V=THREE.Vector3, read=p=>fs.readFileSync('vehicle-models/'+p,'utf8')
+const html=read('index.html')
+const kit=html.match(/window\.VEHICLES = \[\];[\s\S]*?window\.KIT = \(\(\) => \{[\s\S]*?\n\}\)\(\);/)[0]
+const helpers=html.match(/function makeHelpers\(root\)\{[\s\S]*?\n\}\n/)[0]
+const stub=read('tools/render.js').match(/function fakeCtx\(\)[\s\S]*?\n\}/)[0]
+const ground='ground-vehicles', air='vehicles', sites='buildings-us/vehicles'
+function load(folder,id,aim=false,step=null){
+ const filename=fs.readdirSync('vehicle-models/'+folder).find(f=>parseInt(f)===id)
+ const ctx=vm.createContext({THREE,console,step})
+ ctx.window=ctx
+ vm.runInContext(stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
+ // Preserve the viewer's group origins while combining the small pieces into rigid parts.
+ let src=read(folder+'/'+filename)
+  .replace(/const (T|G|MG|GN|TR|U|E|P|cr|cornG) = group\(([^()\n]*)\);/g,'$& $1.userData.part="$1";')
+  .replace(/const (\w+) = group\(MX, (?:HY, 0, root|0, 0)\);/g,'$& $1.userData.part="rotor";')
+  .replace(/const g = group\(TRX, TRY, TRZ\+dz\);/g,'$& g.userData.part="tail";')
+ if(folder===ground&&id===13){
+  src=src.replace('const TX = -2.3;', '$& K.root.userData.first=K.root.children.length;')
+   .replace('const EL = 0.0;', 'const EL = .23;')
+   .replace('// travel lock:', 'K.root.children.slice(K.root.userData.first).forEach(m=>m.userData.launch=true); // travel lock:')
+ }
+ if(folder===ground&&id===15){
+  src=src.replace('// 6 containers:', 'const tubes=P.children.length; // 6 containers:')
+   .replace('// gun cradle below','P.children.slice(tubes).forEach(m=>m.userData.tube=true); const guns=P.children.length; // gun cradle below')
+   .replace('// case ejector','P.children.slice(guns).forEach(m=>m.userData.cannon=true); // case ejector')
+ }
+ // Widen the existing helmet tape and armbands for ~30 pixel infantry.
+ if(folder===air&&id===71)src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
+  .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
+ if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
+  .replace('// antennas on bases','K.root.children.slice(K.root.userData.start).forEach(m=>m.userData.part="pintle"); // antennas on bases')
+ if(step!==null)src=src.replace("0, 0.952, 0","0, .905+.035*Math.sin(step)**2, 0").replace("0.10, 0.095, -0.13",".265*Math.cos(step), .095+.126*Math.max(0,-Math.sin(step)), -.115").replace("-0.075, 0.095, 0.145","-.265*Math.cos(step), .095+.126*Math.max(0,Math.sin(step)), .115")
+ if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
+ vm.runInContext(src,ctx,{filename})
+ const root=new THREE.Group(), K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
+ // Bevels smaller than a pixel cost far more than the silhouette does.
+ K.box=(x,y,z)=>new THREE.BoxGeometry(x,y,z)
+ K.cyl=(a,b,h,n=12)=>new THREE.CylinderGeometry(a,b,h,Math.min(n,10))
+ K.camo=cols=>K.paint(cols[0])
+ const spec=ctx.VEHICLES.pop()
+ spec.build(K)
+ const groups={}
+ root.traverse(o=>{if(o.userData.part)groups[o.userData.part]??=o})
+ root.updateMatrixWorld(true)
+ return {root,groups,team:K.team,spec,file:filename.slice(3,-3)}
+}
+
+// Each tip is in the local coordinates of the named socket, before model scaling.
+// Entries without a turntable use hull heading.
+const vehicles={
+ lightTank:[2,.26,'T','T',[6.11,.4,0]],tank:[1,.315,'T','GN',[4.74,0,0]],
+ heavyTank:[4,.314,'T','T',[7.30,.42,0]],bradley:[5,.285,'T','G',[3.42,0,0]],
+ lav:[8,.24,'T','G',[2.96,0,0]],apc:[6,.26,'T','T',[3.48,.30,0]],
+ destroyer:[10,.30,'T','MG',[3.1,.02,.1]],arty:[11,.30,'T','G',[6,0,0]],
+ mlrs:[13,.286,'cr','cr',[2.6,.62,.074]],aa:[15,.23,'T','P',[3.04,-.42,-.42]],
+ sam:[15,.23,'T','P',[1.385,.2,-.13]],radar:[15,.23],humvee:[19,.283,'pintle',null,[.97,2.81,0]],
+ recovery:[9,.28],trade:[19,.26],truck:[13,.235]
+}
+const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
+ fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
+const guns={atGun:[21,null,'U','E',[6.925,0,0]],flak:[22,null,'TR','E',[2.96,.3,0]]}
+const arr=v=>v.toArray().map(x=>+x.toFixed(6))
+const world=(o,xyz=[0,0,0])=>o.localToWorld(new V(...xyz))
+function color(m,team){
+ if(m===team)return -1
+ const preview=m.userData.preview?.[0]
+ if(preview)return new THREE.Color(preview).getHex()
+ const c=m.color.clone().convertLinearToSRGB().getHex()
+ return m.map&&c>=0xfefefe?(m.userData.ao?0x616845:0x32352d):c
+}
+function collect(model,scale,origin,parts,choose,cutoff=0){
+ const {root,team}=model
+ const pt=new V(),box=new THREE.Box3(),size=new V(),center=new V()
+ const batches={}
+ root.updateMatrixWorld(true)
+ root.traverseVisible(o=>{
+  if(!o.isMesh)return
+  const g=o.geometry
+  if(!g.boundingBox)g.computeBoundingBox()
+  box.copy(g.boundingBox).applyMatrix4(o.matrixWorld)
+  box.getSize(size)
+  if(size.length()*scale<cutoff)return
+  const names=[]
+  for(let p=o;p;p=p.parent)if(p.userData.part)names.push(p.userData.part)
+  const part=choose(o,names,box.getCenter(center),size)
+  if(!part)return
+  const base=parts[part]||origin
+  const b=batches[part]??={vertices:[],indices:[],paint:[]}
+  const v=g.attributes.position,idx=g.index?.array
+  const start=b.vertices.length/3
+  const c=color(Array.isArray(o.material)?o.material[0]:o.material,team)
+  for(let i=0;i<v.count;i++){
+   pt.fromBufferAttribute(v,i).applyMatrix4(o.matrixWorld).sub(base).multiplyScalar(scale)
+   b.vertices.push(pt.x,pt.z,pt.y)
+  }
+  for(let i=0;i<(idx?.length??v.count);i+=3){
+   if(idx)b.indices.push(start+idx[i],start+idx[i+1],start+idx[i+2])
+   else b.indices.push(start+i,start+i+1,start+i+2)
+   b.paint.push(c)
+  }
+ })
+ return batches
+}
+
+// Orthographic camera matches main.gd. One depth-buffered sprite per fixed site,
+// plus square crops for the HUD. Keep the world origin for ghost placement.
+const side=256,atlas=new PNG({width:side*8,height:side*8})
+let next=0
+function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1){
+ const depth=new Float32Array(n*n).fill(-Infinity),rgba=sheet.data
+ const cols=sheet.width/n,start=(Math.floor(slot/cols)*sheet.width+slot%cols)*n
+ let top=0,bottom=0,r=0
+ const cos=Math.cos(angle),sin=Math.sin(angle)
+ const projected=[]
+ for(const [part,m] of Object.entries(batches)){
+  const [ox,oy,oz]=parts[part]||[0,0,0],v=m.vertices,q=new Float32Array(v.length)
+  for(let i=0;i<v.length;i+=3){
+   const a=v[i]+ox,b=v[i+1]+oz,h=v[i+2]+oy,x=a*cos-b*sin,z=b*cos+a*sin
+   q[i]=.707107*(x-z);q[i+1]=.353553*(x+z)-.866025*h;q[i+2]=.612372*(x+z)+.5*h
+   r=Math.max(r,Math.abs(q[i]));top=Math.min(top,q[i+1]);bottom=Math.max(bottom,q[i+1])
+  }
+  projected.push([m,q])
+ }
+ const span=framing?.span??Math.max(2*r,bottom-top)*1.065
+ const anchor=framing?.anchor??.5-(top+bottom)/(2*span)
+ const s=n/span
+ for(const [{indices,paint},q] of projected){
+  for(let i=0;i<q.length;i+=3){q[i]=q[i]*s+n/2;q[i+1]=q[i+1]*s+anchor*n;q[i+2]*=s}
+  for(let i=0;i<indices.length;i+=3){
+   const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3
+   const x=q[a],y=q[a+1],z=q[a+2],dx=q[b]-x,dy=q[b+1]-y,dz=q[b+2]-z
+   const ex=q[c]-x,ey=q[c+1]-y,ez=q[c+2]-z,det=dx*ey-dy*ex
+   if(Math.abs(det)<.0001)continue
+   const l=Math.max(0,Math.floor(Math.min(x,q[b],q[c]))),u=Math.min(n-1,Math.ceil(Math.max(x,q[b],q[c])))
+   const t=Math.max(0,Math.floor(Math.min(y,q[b+1],q[c+1]))),v=Math.min(n-1,Math.ceil(Math.max(y,q[b+1],q[c+1])))
+   const nx=(dy*ez-dz*ey)/det,ny=(dz*ex-dx*ez)/det
+   const light=Math.max(0,(.27*nx-.87*ny+.4)/Math.sqrt(1+nx*nx+ny*ny))
+   const shade=(.62+.57*light)*brightness
+   const col=paint[i/3],rgb=col<0?0x2869ff:col
+   const red=Math.min(255,(rgb>>16&255)*shade),green=Math.min(255,(rgb>>8&255)*shade)
+   const blue=Math.min(255,(rgb&255)*shade,col<0?255:Math.max(1.28*red,1.12*green))
+   for(let j=t;j<=v;j++)for(let k=l;k<=u;k++){
+    const m=((k+.5-x)*ey-(j+.5-y)*ex)/det,f=((j+.5-y)*dx-(k+.5-x)*dy)/det
+    if(m<0||f<0||m+f>1)continue
+    const d=z+m*dz+f*ez,at=j*n+k
+    if(depth[at]>d)continue
+    depth[at]=d
+    const p=4*(start+j*sheet.width+k)
+    rgba[p]=red;rgba[p+1]=green;rgba[p+2]=blue;rgba[p+3]=255
+   }
+  }
+ }
+ // A short ambient shadow at intersections and recessed edges.
+ for(let y=2;y<n-2;y++)for(let x=2;x<n-2;x++){
+  const i=y*n+x,d=depth[i]
+  if(!Number.isFinite(d))continue
+  let ao=1
+  for(const offset of [-2,2,-2*n,2*n,-n-1,n-1,-n+1,n+1])if(depth[i+offset]>d+2.5)ao-=.055
+  const p=4*(start+y*sheet.width+x)
+  for(let j=0;j<3;j++)rgba[p+j]*=ao
+ }
+ return {span,anchor}
+}
+function siteSprite(id,types,catalog){
+ const model=load(sites,id),{root,groups,spec}=model,k=spec.id
+ const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
+ const scale=types[k].size/Math.max(size.x,size.z),origin=bounds.getCenter(new V()).setY(0)
+ const slot=next
+ let frame
+ for(const growth of k==='field'?[.045,.32,.64,1]:[1]){
+  if(k==='field'){
+   groups.cornG.scale.y=growth
+   root.traverse(o=>{
+    if(o.isMesh&&[0x5f8a33,0x52792c].includes(color(o.material,model.team)))o.scale.y=growth
+   })
+  }
+  const batches=collect(model,scale,origin,{},()=> 'body')
+  frame=raster(atlas,next++,side,batches,{},0,frame)
+ }
+ catalog[k]={kit:true,flat:true,name:spec.name,source:model.file,portrait:next-1,slot,...frame,tip:null,turret:false,
+  footprint:[size.x*scale,size.z*scale]}
+}
+// Collapse subpixel detail on the high-poly airframes and defense sites.
+// Retain the original positions of representative vertices to preserve sharp edges.
+function simplify(m,cell){
+ const v=m.vertices,map=new Map(),indices=[],paint=[]
+ const ids=[]
+ for(let i=0;i<v.length;i+=3){
+  const hash=(Math.round(v[i]/cell)*2048+Math.round(v[i+1]/cell))*2048+Math.round(v[i+2]/cell)
+  if(!map.has(hash))map.set(hash,i/3)
+  ids.push(map.get(hash))
+ }
+ for(let i=0;i<m.indices.length;i+=3){
+  const a=ids[m.indices[i]],b=ids[m.indices[i+1]],c=ids[m.indices[i+2]]
+  if(a===b||b===c||a===c)continue
+  indices.push(a,b,c)
+  paint.push(m.paint[i/3])
+ }
+ return {vertices:v,indices,paint}
+}
+function mobile(k,config,folder,types,catalog,encode,mounts){
+ const [id,ratio,yaw,socket,tip]=config
+ const model=load(folder,id),{root,spec,groups}=model,d=types[k]
+ const rotor=k==='apache'||k==='lift'
+ if(yaw&&yaw!=='pintle')groups[yaw].rotation.y=0
+ if(k==='atGun')groups.E.rotation.z=.12
+
+ const bbox=new THREE.Box3().setFromObject(root),size=bbox.getSize(new V())
+ const scale=d.b?d.size/Math.max(size.x,size.z):d.air?ratio/Math.max(size.x,size.z):ratio
+ const origin=new V()
+ const pivot=k==='mlrs'?new V(-2.3,1.49,0):yaw==='pintle'?new V(-.33,2.81,0):yaw?world(groups[yaw]):origin
+ const points={turret:pivot,barrel:pivot}
+ if(rotor){
+  points.rotor=world(groups.rotor)
+  points.tail=world(groups.tail||groups.TR)
+ }
+ const parts=Object.fromEntries(Object.entries(points).map(([key,v])=>[key,arr(v.clone().multiplyScalar(scale))]))
+ const choose=(o,names,center,extent)=>{
+  if(k==='trade'&&names.includes('pintle'))return null
+  if(k==='truck'&&center.x<-.34&&center.y>1.4)return null
+  if(k==='mlrs'&&o.userData.launch)return 'turret'
+  if(k==='aa'&&o.userData.tube||k==='sam'&&o.userData.cannon)return null
+  if(k==='radar'&&names.includes('P'))return null
+  if(rotor){
+   if(names.includes('rotor'))return 'rotor'
+   if(names.includes('tail')||names.includes('TR'))return 'tail'
+  }else if(d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
+  if(!yaw||!names.includes(yaw))return 'body'
+  if(['mlrs','aa','sam'].includes(k))return 'turret'
+  if(yaw==='pintle')return /MG|ammo|brake/.test(o.name)?'barrel':'turret'
+  if(socket!==yaw)return names.includes(socket)?'barrel':'turret'
+  return center.x-pivot.x>1.55&&Math.abs(center.z-pivot.z)<.23?'barrel':'turret'
+ }
+ const batches=collect(model,scale,origin,points,choose,d.air?.055:d.b?.021:.031)
+ const keys=Object.keys(batches)
+ for(const part of ['body',...(yaw?['turret']:[]),...(rotor?['rotor','tail']:[])]){
+  if(!keys.includes(part))throw Error(k+' missing '+part)
+ }
+ let muzzle=null
+ if(tip)muzzle=world(socket?groups[socket]:root,tip).sub(pivot)
+ else if(d.damage){
+  const socket={apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],
+   fighter:[1.5,1.5,0],jet:[1,1.4,0],strikeDrone:[.5,.82,-1.65]}[k]
+  if(!socket)throw Error('Missing launch socket for '+k)
+  muzzle=new V(...socket)
+ }
+ if(yaw)mounts[k]=[parts.turret[0],parts.turret[2],+(muzzle.z*scale).toFixed(6)]
+ const portrait=next++,frame=raster(atlas,portrait,side,batches,parts,0,null,1.16)
+ for(const key of keys){
+  const b=batches[key]
+  if(b.paint.length>16000)batches[key]=simplify(b,.014)
+ }
+ const frames=[keys.map(p=>[encode(batches[p]),...parts[p]||[0,0,0]])]
+ const tipPart=keys.includes('barrel')?'barrel':yaw?'turret':'body'
+ const footprint=d.b?[d.size,d.size]:d.air?[ratio*.72,ratio*.64]:[scale*size.z*2.25,scale*size.z*1.15]
+ catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,
+  s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
+  turret:!!yaw,recoil:['tank','heavyTank','lightTank','arty','atGun'].includes(k)?.113:.046}
+ console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
+}
+
+
+function marine(catalog,types){
+ const n=112,dirs=24,poses=11,sheet=new PNG({width:n*dirs,height:n*poses})
+ const frame={span:1.5,anchor:.72},scale=.49
+ let data
+ for(let i=0;i<poses;i++){
+  const aim=i>=9,model=load(air,71,aim,i>=1&&!aim?(i-1)*Math.PI/4:null)
+  const {root,spec}=model
+  if(spec.skeleton.length!==42)throw Error('Check Marine skeleton')
+  if(i===10)root.getObjectByName('chest').rotation.z+=.057
+  const batches=collect(model,scale,new V(),{},()=> 'body',.006)
+  if(i===10)data.kickTip=arr(world(root.getObjectByName('rifle'),[.792,0,0]).multiplyScalar(scale))
+  if(i===9){
+   const tip=world(root.getObjectByName('rifle'),[.792,0,0]).multiplyScalar(scale)
+   const portrait=next++
+   raster(atlas,portrait,side,batches,{},0,null,1.33)
+   data={kit:true,marine:true,source:spec.id,name:spec.name,tip:arr(tip),turret:false,
+    footprint:[.68,.51],portrait,...frame,dirs,poses}
+  }
+  for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,batches,{},j*Math.PI*2/dirs,frame,1.33)
+ }
+ for(const d of Object.values(types))if(d.art==='rifle')catalog[d.k]=data
+ fs.writeFileSync('art/marine.png',PNG.sync.write(sheet))
+}
+export function bakeKit(types,catalog,encode){
+ const mounts={}
+ for(const [folder,list] of [[ground,vehicles],[air,planes],[sites,guns]]){
+  for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,mounts)
+ }
+ marine(catalog,types)
+ for(let i=1;i<=35;i++)if(i<=15||i>=23)siteSprite(i,types,catalog)
+ if(next>64)throw Error('Shared atlas overflow')
+ fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
+ fs.writeFileSync('engine/mounts.mjs','// Generated by tools/kit.mjs. Hull-local pivot X/Z and lateral muzzle offset.\nexport const mounts='+JSON.stringify(mounts,null,1)+'\n')
+}

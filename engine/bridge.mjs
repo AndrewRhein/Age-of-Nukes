@@ -10,7 +10,7 @@ socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
 let explored=new Uint8Array(N*N)
-const protocol='AoN3 '
+const protocol='AoN4 '
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000

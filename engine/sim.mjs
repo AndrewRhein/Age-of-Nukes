@@ -1,7 +1,8 @@
+import {mounts} from './mounts.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=200, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b']
-import {types,price,swivels,sight,foot,canBuild} from './roster.mjs'
+import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT} from './roster.mjs'
 import {slots,formations} from './formations.mjs'
 export * from './roster.mjs'
 export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
@@ -171,7 +172,7 @@ export class World{
  if(kind==='chat'){this.note(-1,p.name+' · '+k);return}
  if(!a)return;
  if(kind==='train'&&d&&this.orders(a).includes(k)){
- if(a.q.length>=8)return this.note(i,'Production queue full');
+ if(a.q.length>=QUEUE_LIMIT)return this.note(i,'Production queue full');
  if((d.age||0)>p.era)return this.note(i,'Advance at your headquarters first');
  if(d.tech&&this.active.some(u=>u.i===i&&u.q.some(q=>q.k===k)))return;
  if(!d.tech&&p.used+p.pending+(d.pop||1)>p.cap)return this.note(i,'Population limit. Build a house.');
@@ -526,9 +527,15 @@ export class World{
  }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
  if(swivel){
   u.launchX=u.x;u.launchY=u.y;u.launchAngle=u.angle
-  const art=d.art,pivot=art==='ship'?2.4:art==='bradley'||art==='arty'?-.195:art==='humvee'?-.087:0
-  const prior=u.turret??u.angle
-  const heading=target?Math.atan2(target.y-u.y-pivot*Math.sin(u.angle),target.x-u.x-pivot*Math.cos(u.angle)):u.angle
+  const [px,pz,lateral]=mounts[u.k]||[2.4,0,0] // legacy ship
+  const hull=u.b?0:u.angle
+  const prior=u.turret??hull
+  let heading=hull
+  if(target){
+   const dx=target.x-u.x-px*Math.cos(hull)+pz*Math.sin(hull)
+   const dz=target.y-u.y-px*Math.sin(hull)-pz*Math.cos(hull)
+   heading=Math.atan2(dz,dx)-Math.asin(clamp(lateral/Math.max(.01,Math.hypot(dx,dz)),-1,1))
+  }
   const delta=Math.atan2(Math.sin(heading-prior),Math.cos(heading-prior))
   u.turret=prior+clamp(delta,-.23,.23)
   if(Math.abs(delta)>.23)return

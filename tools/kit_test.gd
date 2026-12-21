@@ -1,0 +1,51 @@
+extends SceneTree
+
+func _init():
+ call_deferred("test")
+
+func test():
+ var scene=Node3D.new()
+ root.add_child(scene)
+ var vis=preload("res://visuals.gd").new(scene)
+ vis.roster=[{"civ":0}]
+ var tested=0
+ for k in vis.db.catalog:
+  var m=vis.db.catalog[k]
+  if not m.get("kit",false):continue
+  tested+=1
+  var id=1000+tested
+  var u=[id,k,0,42.,41.,.42,-1.23,100,100,0,.3,1,false,false,0,"move",-100,[],[]]
+  vis.update(u,.016,.3,true)
+  var rig=vis.objs[id]
+  if m.turret:
+   var part=rig.parts[int(m.tipPart)]
+   var shot={"x":42.,"y":41.,"k":k,"from":id}
+   var before=vis.muzzle(shot)
+   var direction=Vector3(cos(u[6]),0.,sin(u[6]))
+   if part.global_basis.x.normalized().dot(direction)<.999:
+    printerr("Mount does not track ",k)
+    quit(1)
+    return
+   u[16]=5
+   vis.update(u,.001,.301,true)
+   var kick=(before-vis.muzzle(shot)).dot(direction)
+   if m.keys.has("barrel") and kick<m.recoil*.95:
+    printerr("Recoil missing ",k)
+    quit(2)
+    return
+   vis.update(u,.3,.601,true)
+   if before.distance_to(vis.muzzle(shot))>.0001:
+    printerr("Barrel did not return ",k)
+    quit(3)
+    return
+  if m.get("marine",false):
+   var walk=rig.frame
+   u[16]=5
+   vis.update(u,.016,.32,true)
+   if walk==rig.frame or rig.frame<10*m.dirs:
+    printerr("Missing Marine firing frame ",k)
+    quit(4)
+    return
+  vis.remove(id)
+ print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
+ quit(0 if tested==61 else 5)

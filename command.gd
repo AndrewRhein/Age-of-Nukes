@@ -155,6 +155,9 @@ func frame(r,highlight=false,active=false):
 func symbol(idx,r,alpha=1.):
  h.draw_texture_rect_region(tex.icons,r,Rect2(idx%5*96,int(idx/5)*96,96,96),Color(1,1,1,alpha))
 func art(k,civ):
+ if db.catalog.has(k) and db.catalog[k].get("kit",false):
+  var tile=int(db.catalog[k].portrait)
+  return [tex.shared,Rect2(tile%8*256,floori(tile/8.)*256,256,256)]
  if k.begins_with("swap"):
   return [tex.icons,Rect2(int(k[-1])*96,0,96,96)]
  k=db.types.get(k,{}).get("art",k)
@@ -250,7 +253,7 @@ func blocked(k):
     if q[0]==k:return "Already researching"
  if not d.get("b",false):
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Population limit reached"
-  if not producers.is_empty() and producers.all(func(u):return u[18].size()>=8):return "Production queue full"
+  if not producers.is_empty() and producers.all(func(u):return u[18].size()>=db.queueLimit):return "Production queue full"
  var cost=prices(d)
  for i in cost.size():
   if cost[i]>g.state.stock[i]:return "Need %d more %s"%[cost[i]-g.state.stock[i],["food","timber","steel","oil"][i]]
@@ -482,18 +485,20 @@ func queue_panel(u,x,y,w):
   var k=q[0][0]
   var d=db.types[k]
   var v=clampf(1.-q[0][1]/(d.time*10.),0.,1.)
-  txt(("Researching " if d.get("tech",false) else "Creating ")+name_for(k),x,y+34,19,INK,w-64,TITLE)
-  right("%d%%"%int(v*100),x+w-63,y+34,62,17)
-  bar(Rect2(x,y+45,w,10),v,Color("67563f"),Color("528040"))
-  txt("%ds remaining"%ceili(q[0][1]/rate),x,y+75,13,FAINT,w*.55)
+  txt(("Researching " if d.get("tech",false) else "Creating ")+name_for(k),x,y+27,19,INK,w-64,TITLE)
+  right("%d%%"%int(v*100),x+w-63,y+27,62,17)
+  bar(Rect2(x,y+34,w,8),v,Color("67563f"),Color("528040"))
+  txt("%ds remaining"%ceili(q[0][1]/rate),x,y+60,13,FAINT,w*.55)
  else:
-  txt("Production queue",x,y+34,20,INK,w,TITLE)
-  bar(Rect2(x,y+45,w,10),0.,Color("796744"))
-  txt("Ready for orders",x,y+75,13,FAINT,w*.6)
- right("%d / 8 slots"%q.size(),x+w*.6,y+75,w*.4,13)
- var pitch=minf(floor(w/8.),54.)
- for j in 8:
-  var r=Rect2(x+pitch*j,y+84,pitch-3,pitch-3)
+  txt("Production queue",x,y+27,20,INK,w,TITLE)
+  bar(Rect2(x,y+34,w,8),0.,Color("796744"))
+  txt("Ready for orders",x,y+60,13,FAINT,w*.6)
+ var limit=int(db.queueLimit)
+ right("%d / %d slots"%[q.size(),limit],x+w*.6,y+60,w*.4,13)
+ var cols=limit if w>=limit*40 else ceili(limit*.5)
+ var pitch=minf(floor(w/cols),54. if cols==limit else 38.)
+ for j in limit:
+  var r=Rect2(x+pitch*(j%cols),y+66+pitch*floori(float(j)/cols),pitch-3,pitch-3)
   if j>=q.size():
    box(r,Color("76634032"))
    border(r,Color("826a427f"))
@@ -616,6 +621,10 @@ func ghost(s,ok):
  var a=art(k,faction)
  var r=Rect2(pt-Vector2(.5,.72)*width,Vector2.ONE*width)
  if k=="field":r=Rect2(pt-Vector2(.5,.5)*width,Vector2.ONE*width)
+ if db.catalog.has(k) and db.catalog[k].get("kit",false):
+  var model=db.catalog[k]
+  width=model.span*28.28427*g.zoom
+  r=Rect2(pt-Vector2(.5,model.anchor)*width,Vector2.ONE*width)
  h.draw_texture_rect_region(a[0],r,a[1],Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
 func cost_row(k,x,y,col):
  var d=db.types[k]
@@ -832,7 +841,7 @@ func train(k,count):
  for j in count:
   var id=-1
   for key in times:
-   if slots[key]<8 and (id==-1 or times[key]<times[id]):id=key
+   if slots[key]<db.queueLimit and (id==-1 or times[key]<times[id]):id=key
   if id==-1:break
   if not d.get("tech",false) and g.state.used+g.state.pending+(j+1)*d.get("pop",1)>g.state.cap:break
   var affordable=true

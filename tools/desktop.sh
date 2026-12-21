@@ -5,11 +5,13 @@ cd "$(dirname "$0")/.."
 dest=${RUNNER_TEMP:-$(mktemp -d)}
 out=$(mktemp -d "$dest/pc-update.XXXXXXXX")
 mkdir -p "$out/engine"
+npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
 node tools/bake.mjs
 node tools/mechanics.mjs
 node tools/check.mjs
 godot --headless --import
 godot --headless --script tools/motion_test.gd
+godot --headless --script tools/kit_test.gd
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"

@@ -19,6 +19,24 @@ function reset(){
 const run=n=>{w.recount();for(let j=0;j<n;j++)w.step()}
 const cmd=(u,kind,what,options={})=>w.command(0,{ids:[u.id],kind,what,x:10050,y:10050,...options})
 reset()
+{
+ const camp=w.add(0,'camp',80,80)
+ w.add(0,'flats',76,76)
+ w.recount()
+ for(let i=0;i<15;i++)cmd(camp,'train','rifle')
+ assert.equal(camp.q.length,15)
+ const stock=p.stock.slice()
+ cmd(camp,'train','rifle')
+ assert.equal(camp.q.length,15)
+ assert.deepEqual(p.stock,stock)
+ const serial=camp.q[12].serial
+ cmd(camp,'cancel','',{target:serial})
+ assert.equal(camp.q.length,14)
+ assert(!camp.q.some(v=>v.serial===serial))
+ cmd(camp,'train','rifle')
+ assert.deepEqual(p.stock,stock)
+}
+reset()
 for(const a of w.players){
  for(const d of [...units,...buildings]){
   assert.deepEqual(price(a,d.k),price(p,d.k))
