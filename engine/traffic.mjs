@@ -40,7 +40,9 @@ export function steer(w,u,dx,dy,n){
  }
  if(!near.length)return 0
  const length=dx*dx+dy*dy
- const clearance=(u.segment||w.block[Math.floor(u.x)+n*Math.floor(u.y)]) ? .72 : .9
+ // Keep a solid core during a temporary squeeze past a blocked rank.
+ const tight=u.segment||w.block[Math.floor(u.x)+n*Math.floor(u.y)]
+ const clearance=u.bypass>w.tick ? .68 : tight ? .72 : .9
  // Test the swept segment, not just the endpoints. Let units already
  // touching move apart. Opposing traffic tries its own right side first.
  outer:for(let i=0;i<turns.length;i++){

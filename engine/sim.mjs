@@ -326,7 +326,7 @@ export class World{
    const bridge=tile?.k==='bridge'&&!tile.build
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  this.idle(u);u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
@@ -482,7 +482,7 @@ export class World{
      if(!this.walkable(u,j)){u.path=null;return true}
      const dx=j%N+.5-u.x,dy=(j/N|0)+.5-u.y,len=Math.hypot(dx,dy)
      if(len<.64&&cell(u.x,u.y)===j&&u.segment&&u.path.length===1){u.path.pop();break}
-     if(len<.48&&u.path.length>1){
+     if(len<.65&&u.path.length>1){
       const next=u.path.at(-2)
       if(clearStep(this,u,next%N+.5,(next/N|0)+.5,N)){u.path.pop();continue}
      }
@@ -490,9 +490,18 @@ export class World{
      const ds=Math.min(len,budget)
      const vx=dx*ds/len,vy=dy*ds/len
      if(!clearStep(this,u,round(u.x+vx),round(u.y+vy),N)){u.path=null;return true}
+     if(o===u.dest&&(u.job==='move'||u.job==='advance')){
+      if(!u.checkAt||this.tick>=u.checkAt){
+       if(u.checkAt&&Math.hypot(u.x-u.checkX,u.y-u.checkY)<.8){
+        if(this.gap(u,o)<1.75){this.idle(u);return false}
+        u.bypass=this.tick+20
+       }
+       u.checkAt=this.tick+25;u.checkX=u.x;u.checkY=u.y
+      }
+     }
      const side=steer(this,u,vx,vy,N)
      if(side){
-      if(o===u.dest&&!u.segment&&u.path.length>1){
+      if(o===u.dest&&(u.segment||u.path.length>1||this.gap(u,o)>1.75)){
        if(u.lastObstruction!==j){u.lastObstruction=j;u.holds=0}
        if(++u.holds>=8){
         u.holds=0

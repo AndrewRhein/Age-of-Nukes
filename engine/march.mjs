@@ -44,7 +44,11 @@ export function marchPath(world,u,goal,n,sea){
  const path=[]
  // Pick downhill steps toward each soldier's own slot. Take short legs so
  // changes in walkability can be caught without caching a path per soldier.
- while(cost[i]>1&&path.length<8){
+ // Stop following the center before passing an outer rank's slot.
+ // Cost counts eight-way grid steps. Leave a short final approach so
+ // arrivals do not all try to enter an already occupied center tile.
+ const handoff=Math.min(32,Math.max(Math.abs(goal.x-order.x),Math.abs(goal.y-order.y))+4)
+ while(cost[i]>handoff&&path.length<8){
   const x=i%n,y=Math.floor(i/n),tx=goal.x-x-.5,ty=goal.y-y-.5
   if(tx*tx+ty*ty<12*12)break
   let next=i,best=Infinity
