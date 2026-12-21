@@ -17,7 +17,7 @@ cd "$out"
 timeout 50 godot --headless --main-pack 'Age of Nukes.pck' -- --test=controls > smoke.log 2>&1 || { cat smoke.log; exit 1; }
 cat smoke.log
 grep -q 'Model cycle complete' smoke.log
-if grep -q 'SCRIPT ERROR' smoke.log; then exit 1; fi
+if grep -q 'ERROR:' smoke.log; then exit 1; fi
 python3 - "$dest" <<'PY'
 import pathlib, sys, zipfile
 target = pathlib.Path(sys.argv[1])/'Age-of-Nukes-Update.zip'
