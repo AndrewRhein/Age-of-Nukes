@@ -3,6 +3,7 @@ render_mode cull_disabled, unshaded;
 uniform sampler2D atlas:filter_linear_mipmap;
 uniform vec3 team;
 uniform float scorch=0.;
+uniform float depth_mix=0.;
 varying vec3 n;
 varying float h;
 void vertex(){
@@ -25,5 +26,9 @@ void fragment(){
  float grain=fract(sin(dot(floor(FRAGCOORD.xy),vec2(11.133,72.327)))*4182.28)-.5;
  if(id<0.)base*=1.18;
  base=mix(base,vec3(.15,.128,.105)+base*.46,scorch);
+ if(depth_mix>0.){
+  if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<depth_mix*.9)discard;
+  base=mix(base,vec3(.045,.24,.31)+base*.18,depth_mix);
+ }
  ALBEDO=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
 }

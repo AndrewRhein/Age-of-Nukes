@@ -1,4 +1,5 @@
 import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from './rules.mjs'
+import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase,maintain} from './oil.mjs'
@@ -16,7 +17,7 @@ const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math
 export const basepoints=[[43,56],[165,152],[152,43],[56,165]];
 export class World{
  constructor(room){
- this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.shells=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
+ this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.shells=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  for(let j=0;j<N*N;j++){
  let x=j%N+.5,y=(j/N|0)+.5,u=x-mid,v=y-mid;
@@ -87,7 +88,7 @@ export class World{
   for(let y of [10.5,13.5])for(let x of [-5.5,-2.5,.5,3.5])plot(x===-2.5&&y===10.5?'farm':'field',x,y)
   plot('field',13.5,-.5)
   plot('depot',-6,5);plot('depot',-7,13);plot('depot',9,3);
-  for(const [kind,dx,dy] of [['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6],['airport',18.5,5.5]]){
+  for(const [kind,dx,dy] of [['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6],['airport',18.5,5.5],['research',-12,12]]){
    let done=false
    for(let r=0;r<15&&!done;r++)for(let y=-r;y<=r&&!done;y++)for(let x=-r;x<=r;x++){
     if(Math.max(Math.abs(x),Math.abs(y))===r&&plot(kind,dx+x,dy+y)){done=true;break}
@@ -98,7 +99,7 @@ export class World{
   for(let [x,y] of [[-12,11],[6,12],[10,12],[17,-2],[0,-9],[-9,-9]])plot('guard',x,y)
   for(let x=-6;x<5;x++)plot('wall',x+.5,16.5)
   this.recount()
-  for(const [kind,tx,ty] of [['dock',-15,-7],['port',-6,-19]]){
+  for(const [kind,tx,ty] of [['dock',-15,-7],['port',-6,-19],['shipyard',5,-20]]){
    let best=Infinity,site
    for(let dx=-29;dx<7;dx++)for(let dy=-29;dy<7;dy++){
     const pos=this.snap(kind,X+dx,Y+dy),score=(dx-tx)**2+(dy-ty)**2
@@ -136,9 +137,14 @@ export class World{
       if(water)this.add(0,'ship',water.x,water.y).angle=-.46
     }
   }
+  const yard=this.owned.find(a=>!a.i&&a.k==='shipyard')
+  if(yard)for(const k of ['sub','missileSub']){
+   const hull=this.spawn(yard,k)
+   if(hull)hull.angle=-.55
+  }
   p.stock=[1900,2800,1600,800,1500];
   // The visual city study opens with the entire roster ready to inspect.
-  p.tech={guns:true,tools:true};setEpoch(p,2)
+  p.tech={guns:true,tools:true,sensors:true,armorTech:true};setEpoch(p,2)
   for(const u of this.owned)if(u.i===0)applyTier(u,p,types[u.k])
   this.recount()
  }
@@ -150,6 +156,7 @@ export class World{
  let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:d.armor||d.sea?.55:.25,build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
  if(['pipe','oil','refinery'].includes(k))this.oilDirty=true
  if(p&&k==='pipe')p.cuts.delete(cell(x,y))
+ if(d.sub)naval.init(o)
  if(air.fixed(k)){o.flight='airborne';o.fuel=480;if(k==='bomber')o.bombs=3}
  if(p)applyTier(o,p,d)
  this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
@@ -166,8 +173,17 @@ export class World{
    if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true)
    return u
  }
- for(let l=0;l<8;l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
+ for(let l=0;l<(d.sea?13:8);l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
  let x=a.x+dx*(z+.5+l)+dy*off,y=a.y+dy*(z+.5+l)+dx*off,j=cell(x,y);
+ if(d.sea){
+  // Leave room for both ends of a long hull and for a turn out of port.
+  const radius=d.sub?3.3:d.pop>=3?3:1.7
+  if(this.terrain[j]>-radius||dirs.some(([u,v])=>{
+   const t=cell(x+u*radius,y+v*radius)
+   return this.land[t]||this.block[t]
+  }))continue
+  if(this.owned.some(o=>!o.inside&&o.hp>0&&types[o.k].sea&&Math.hypot(o.x-x,o.y-y)<radius+2.4))continue
+ }
  if(x>1&&y>1&&x<N-1&&y<N-1&&!this.block[j]&&this.land[j]===+!d.sea&&
     !this.owned.some(o=>!o.b&&!o.inside&&o.hp>0&&!types[o.k].air&&Math.abs(o.x-x)<2.5&&Math.abs(o.y-y)<2.5&&
       Math.hypot(o.x-x,o.y-y)<(d.armor||d.sea?2.1:types[o.k].armor?1.4:.85))){
@@ -177,9 +193,10 @@ export class World{
  }
  recount(){
  for(let p of this.players){p.sites={};p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
- this.army=[];this.active=[];this.airfields=[];
+ this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
  let p=this.players[o.i];if(o.inside){p.used+=types[o.k].pop||1;continue}this.active.push(o);
+ if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
  if(o.b){if(!o.build){p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else{p.used+=types[o.k].pop||1;this.army.push(o)}
@@ -230,6 +247,8 @@ export class World{
      u.stance=k;u.foe=0;u.anchor=null
      if(u.job==='returnPost')this.idle(u)
     }
+   }else if(k==='dive'||k==='surface'){
+    for(const u of units)if(types[u.k].sub)naval.request(u,k==='dive')
    }else if(k==='unload')for(const u of units)this.unload(u)
    else if(a.k==='market'&&!a.build&&/^swap[0-2]$/.test(k)){
     const ri=Number(k[4]),other=(ri+1)%3
@@ -366,7 +385,7 @@ export class World{
  can(u,t){
    const d=types[u.k],v=types[t.k]
    if(!v||t.inside||t.hp<=0||t.i===u.i||t.i<0)return false
-   if(v.sub&&!d.sonar&&dist(u,t)>4&&!this.active.some(a=>a.i===u.i&&types[a.k].sonar&&a.hp>0&&dist(a,t)<=sight(a,this.players[u.i])))return false
+   if(v.sub&&t.depth==='submerged'&&!d.sonar)return false
    if(v.air&&t.landed)return !d.only
    if(d.only)return !!v[d.only]
    return !v.air||!!d.anti
@@ -492,7 +511,9 @@ export class World{
  }
  fire(u,t){
  const d=types[u.k],p=this.players[u.i];if(!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
+ if(d.sub&&!naval.engage(u))return
  if(u.cd>0)return;u.cd=d.delay;
+ if(d.sub)naval.ping(this,u)
  let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
  if(u.k==='rocket')dmg*=t.b||types[t.k].armor?2:.6;
@@ -511,6 +532,7 @@ export class World{
  stepUnit(u){
  let p=this.players[u.i],d=types[u.k];u.move=false;if(u.cd)u.cd--;
  if(u.inside)return
+ if(d.sub)naval.tick(u)
  if(u.berths&&u.hp>0)air.service(this,u)
  if(d.repairs&&!u.build&&this.tick%10===0)for(const a of this.nearby(u,4+(u.size||1))){
   if(!a.b&&!a.inside&&a.i===u.i&&a!==u&&a.hp>0&&a.hp<a.max&&a.fixed!==this.tick&&(d.sea?types[a.k].sea:types[a.k].armor)&&this.gap(a,u)<=4){
@@ -669,6 +691,7 @@ export class World{
  step(){
  if(this.win!==-1)return;
  this.tick++;
+ if(this.tick%10===0)for(const [id,p] of this.contacts)if(this.tick>=p.until)this.contacts.delete(id)
  if(this.tick%T===0)pump(this)
  // Use completed buildings at the start of this tick. Carry fractions exactly.
  for(const p of this.players)if(!p.dead){

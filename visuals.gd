@@ -223,6 +223,8 @@ func make(u):
   for part in model.frames[0]:
    var v=piece(body,meshes[int(part[0])],team_mats[seat])
    v.position=Vector3(part[1],part[2],part[3])
+   if def.get("sub",false):
+    v.material_override=team_mats[seat].duplicate()
    rig.parts.append(v)
  else:
   var sprite=piece(body,quad,null)
@@ -254,6 +256,12 @@ func update(u,dt,time,instant=false):
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
  b.position.y=lerpf(b.position.y,2.5+sin(time*2.+id)*.048 if air else 0.0,q)
+ if d.get("sub",false):
+  var submerged=u.size()>34 and u[34] and u[34].submerged
+  rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
+  b.position.y=-.24*rig.prog
+  rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
+  rig.shadow.visible=rig.prog<.5
  if rig.has("shadow"):rig.shadow.rotation.y=-rig.yaw
  if u[16]!=rig.last:
   rig.fire=0.

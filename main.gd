@@ -162,9 +162,9 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive"]:
      if test=="foreign":profile.civ=2
-     play(test in ["city","panel","wide","runway"],test=="stress",test in ["conquest","tree"],test=="front")
+     play(test in ["city","panel","wide","runway","dive"],test=="stress",test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -1006,6 +1006,24 @@ func qa():
   if busy:return
   print("Lobby read: ",lobby.has("rooms")," ",status)
   get_tree().quit(0 if lobby.has("rooms") else 1)
+  return
+ if test=="dive":
+  if not state:return
+  var sub=units.values().filter(func(u):return own(u) and u[1]=="sub")[0]
+  if test_stage==0:
+   selected=[int(sub[0])]
+   center_on(sub)
+   test_stage=1
+   elapsed=0.
+  elif test_stage==1 and elapsed>.6:
+   snap_qa("surface")
+   deck.activate("dive",false)
+   test_stage=2
+   elapsed=0.
+  elif test_stage==2 and elapsed>1. and sub[34].submerged:
+   snap_qa("under")
+   print("Dive cycle visible")
+   get_tree().quit()
   return
  if test=="runway":
   if not state:return

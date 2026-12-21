@@ -15,12 +15,12 @@ const OUT=Color("ffc080")
 const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
-const ORDER_NAMES={"bombard":"Attack ground","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range"}
-const ORDER_INFO={"bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold position. Rifle troops kneel and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O."}
+const ORDER_NAMES={"dive":"Dive","surface":"Surface","bombard":"Attack ground","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range"}
+const ORDER_INFO={"dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold position. Rifle troops kneel and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O."}
 const BADGES={"lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 var engineering=false
 const KEYS="QERTYFJKLZCVNMU"
-const MARK={"bombard":9,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
+const MARK={"dive":3,"surface":14,"bombard":9,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
 const NAMES={"army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
 const HINTS={"army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"Cycle through facilities with active production.","clear":"Deselect the current group."}
 var g
@@ -370,6 +370,7 @@ func actions():
    slots=["attack","stop","patrol","guardUnit","follow","aggressive","defensive","stand","passive","vision","line","box","staggered","flank"]
    if db.types[unit[1]].get("carry",0):slots.append("unload")
    if unit[1]=="engineer":slots.append("engineering")
+   if db.types[unit[1]].get("sub",false) and unit.size()>34 and unit[34]:slots.append("surface" if unit[34].submerged else "dive")
    if unit[1] in ["arty","mlrs","mortar"]:slots.append("bombard")
    title="Orders"
    suffix="Shift  ·  Queue"
@@ -591,6 +592,10 @@ func stats(u,x,y,w,civ,friendly):
   if k=="oil" and not u[34].remaining:tail="Depleted   ·   Find a new field."
  if not d.get("b",false) and d.get("damage",0):
   tail=ORDER_NAMES[u[28]]+"   ·   "+("Air only" if d.get("only","")=="air" else "Ships only" if d.get("only","")=="sea" else "Air + surface" if d.get("anti",false) else "Surface targets")
+ if d.get("sub",false) and friendly and u.size()>34 and u[34]:
+  var sub=u[34]
+  tail=("Recharge   %ds"%ceili(sub.charge*.1) if sub.charge else "Submerged   %ds"%ceili(sub.air*.1) if sub.submerged else "Surfaced   ·   Dive ready")
+  if sub.exposed:tail+="    ·    Contact   %ds"%ceili(sub.exposed*.1)
  if k=="bomber" and friendly and u.size()>34 and u[34]:tail="Bombs   %d / 3    ·    Shift-click to queue targets"%u[34].bombs
  if k in ["runway","carrier"] and friendly and u.size()>34 and u[34]:tail="Aircraft   %d / %d    ·    Runway %s"%[u[34].planes.size(),u[34].limit,u[34].strip]
  if d.get("carry",0):tail="Passengers   %d / %d   ·   Right-click this unit to board"%[u[29],d.carry]
@@ -753,8 +758,12 @@ func tactical_map():
    if n[5]==1 or g.vis.visibility and g.vis.visibility.get_pixel(int(n[1]),int(n[2])).r==0:continue
    var pt=map_point(Vector2(n[1],n[2]))
    rect(pt.x,pt.y,2.,2.,[Color("f6a557"),GREEN,Color("c6d2e0"),Color("0b0a12")][int(n[5])])
+ for ping in g.state.get("echoes",[]):
+  var pp=map_point(Vector2(ping[0],ping[1]))
+  border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
  for u in g.units.values():
   var d=db.types[u[1]]
+  if d.get("sub",false) and u.size()>34 and u[34] and not u[34].track:continue
   var economic=u[1]=="worker" or d.get("b",false)
   if u[1]!="hq" and (mode==1 and economic or mode==2 and not economic):continue
   var p=map_point(Vector2(u[3],u[4])).round()
@@ -881,7 +890,7 @@ func activate(k,batch):
   g.formation=k
   flash(ORDER_NAMES[k]+" formation   ·   Choose a destination")
   return
- if k in STANCES or k=="unload" or k.begins_with("swap"):
+ if k in STANCES or k in ["unload","surface","dive"] or k.begins_with("swap"):
   g.give("up",k)
   return
  if k=="vision":g.show_vision=not g.show_vision;return

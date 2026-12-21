@@ -13,6 +13,7 @@ node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
+node tools/naval_test.mjs
 node tools/check.mjs
 godot --headless --import
 godot --headless --script tools/motion_test.gd

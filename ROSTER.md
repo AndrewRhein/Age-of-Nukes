@@ -141,8 +141,8 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `ship` | Destroyer | Naval yard | 2000s | 17 | ship |
 | `cruiser` | Cruiser | Advanced shipyard | Current day | 20 | cruiser |
 | `battleship` | Battleship | Advanced shipyard | Current day | 22 | ship |
-| `sub` | Attack submarine | Advanced shipyard | Current day | 14 | boat |
-| `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | boat |
+| `sub` | Attack submarine | Advanced shipyard | Current day | 14 | kit |
+| `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | kit |
 | `carrier` | Aircraft carrier | Advanced shipyard | Current day | 22 | ship |
 | `tender` | Repair ship | Naval yard | 2000s | 15 | boat |
 
@@ -160,7 +160,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Attack drone | Drone facility | Current day | Military research center, Optics | Light surface strikes. |
 | Early warning aircraft | Airfield | Current day | Military research center | Wide-area airborne surveillance. |
 | Battleship | Advanced shipyard | Current day | Composite armor | Heavy naval bombardment. |
-| Missile submarine | Advanced shipyard | Current day | Military research center, Optics | Stealthy long-range surface bombardment. |
+| Missile submarine | Advanced shipyard | Current day | Military research center, Optics | Dives to bombard surface targets. Firing reveals a contact for two minutes. |
 | Aircraft carrier | Advanced shipyard | Current day | Airfield | Three mobile refueling berths and air defense. |
 | Fire control | Armory | 2000s | — | +25% damage for all armed units. |
 | Composite armor | Armory | 2000s | — | Armored units take 20% less damage. |

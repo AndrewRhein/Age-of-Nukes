@@ -118,8 +118,8 @@ unit('frigate','Frigate','ship','port',450,2.7,18,11,48,16,[0,90,110,60],14,'Esc
 unit('ship','Destroyer','ship','port',580,2.15,17,13,64,19,[0,100,145,72],16,'Shore bombardment and air defense.',{anti:true,age:1,pop:3,sonar:true})
 unit('cruiser','Cruiser','cruiser','shipyard',745,2.3,20,14,77,17,[0,125,200,95],18,'Naval gunfire and air defense.',{anti:true,pop:4})
 unit('battleship','Battleship','ship','shipyard',1100,1.65,22,17,135,30,[0,175,280,150],26,'Heavy naval bombardment.',{pop:5,splash:1.8})
-unit('sub','Attack submarine','boat','shipyard',334,2.9,14,9,105,22,[0,70,150,90],18,'Ambushes ships. Detected by sonar or close proximity.',{only:'sea',sub:true,sonar:true})
-unit('missileSub','Missile submarine','boat','shipyard',395,2.1,21,18,92,33,[0,140,220,135],23,'Stealthy long-range surface bombardment.',{sub:true,splash:1.3})
+unit('sub','Attack submarine','boat','shipyard',334,2.9,14,9,105,22,[0,70,150,90],18,'Dives to attack ships. Sonar escorts can hit submerged targets.',{only:'sea',sub:true,sonar:true})
+unit('missileSub','Missile submarine','boat','shipyard',395,2.1,21,18,92,33,[0,140,220,135],23,'Dives to bombard surface targets. Firing reveals a contact for two minutes.',{sub:true,splash:1.3})
 unit('carrier','Aircraft carrier','ship','shipyard',1200,1.9,22,9,27,10,[0,220,310,180],30,'Three mobile refueling berths and air defense.',{anti:true,pop:6})
 unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repairs nearby ships.',{repairs:14,age:1})
 for(const [k,name,facility,cost,desc] of [

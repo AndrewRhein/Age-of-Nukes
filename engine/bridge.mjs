@@ -14,7 +14,8 @@ let explored=new Uint8Array(N*N)
 import {front} from './conquest.mjs'
 import {quote} from './oil.mjs'
 import * as air from './airfields.mjs'
-const protocol='AoN9 '
+import * as naval from './naval.mjs'
+const protocol='AoN10 '
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
@@ -51,6 +52,7 @@ function start(r,id=0,large=false){
 }
 function snapshot(){
  if(socket.writableLength>500000)return
+ const contacts=new Set()
  const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
  if(stress)vis.fill(255)
  else for(const a of w.active)if(a.i===seat){
@@ -63,12 +65,12 @@ function snapshot(){
  for(const u of w.active){
   if(u.i!==seat&&!stress){
    if(!vis[cell(u.x,u.y)])continue
-   if(types[u.k].sub&&!w.active.some(v=>v.i===seat&&Math.hypot(v.x-u.x,v.y-u.y)<=(types[v.k].sonar?sight(v,p):4)))continue
+   if(types[u.k].sub)contacts.add(u.id)
   }
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.crop||0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
-   sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
+   sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
  }
  for(const id of resources)if(!w.ids[id]){resources.delete(id);lost.push(id)}
  const fx=w.fx.filter(f=>f.t>lastFx&&vis[cell(f.x,f.y)])
@@ -84,7 +86,7 @@ function snapshot(){
   if(reason)locks[d.k]=reason
  }
  const deposits=[...w.reserves.values()].filter(a=>vis[cell(a.x,a.y)]===255&&!w.block[cell(a.x,a.y)]&&a.stock).map(a=>[a.x,a.y,a.stock])
- send({deposits,cuts:[...p.cuts].filter(j=>!w.fields[j]&&!w.block[j]),flow:p.flow,finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
+ send({echoes:naval.echoes(w,seat,contacts),deposits,cuts:[...p.cuts].filter(j=>!w.fields[j]&&!w.block[j]),flow:p.flow,finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }

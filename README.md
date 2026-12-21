@@ -30,6 +30,7 @@ The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Rep
 ## Play
 
 - Right-click to move, gather, repair, board, attack or set a rally point. Shift queues waypoints or construction. X then click sends an attack-move. Delete stops selected units.
+- City start includes an advanced shipyard and two sample submarines. They dive to fire and resurface after disengaging. Select Dive to stay underwater for up to 30 seconds. A full recharge takes 15 seconds. Sonar escorts can attack submerged boats. Radar and sonar mark contacts on the minimap. Firing leaves a two-minute marker at the firing position when the target leaves sight.
 - Each airfield supports six fixed-wing aircraft including reservations in production. Hover over the aircraft count for a flight roster. One plane can use the runway at a time. Aircraft are vulnerable to ground fire until liftoff and after touchdown. A bomber carries three drops. Shift-click to assign successive targets. Aircraft reserve fuel for a return, disappear into the hangar for five seconds, then launch again. A carrier provides three alternate berths and an emergency strip provides one. Loss of the last reachable runway can cost a plane. Drones require no runway.
 - Choose **Frontline** to jump straight into a two-army battle on Sapphire Coast. Both players also have functioning Conquest cities. Press H to jump back to your headquarters.
 - Select mortars, self-propelled artillery or rocket artillery and use **Attack ground** to bombard a point until stopped. A rocket launcher fires three rounds per salvo. Shots land where aimed, so an advancing group can avoid damage. An ordinary move allows drive-by fire. Artillery holds at firing range on attack-move. Tanks keep advancing and firing.
@@ -59,6 +60,7 @@ node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
+node tools/naval_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd

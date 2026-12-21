@@ -1,0 +1,56 @@
+import {sight,types} from './roster.mjs'
+
+const DIVE=300, RECHARGE=150, REVEAL=1200
+export function init(u){
+ u.depth='surface';u.airLeft=DIVE;u.charge=0;u.forced=false
+}
+export function request(u,dive){
+ if(dive){
+  if(u.charge>0||u.depth==='submerged')return
+  u.depth='submerged';u.forced=true
+ }else if(u.depth==='submerged')surface(u)
+}
+function surface(u){
+ u.depth='surface'
+ u.charge=Math.max(30,Math.ceil((DIVE-u.airLeft)*RECHARGE/DIVE))
+ u.forced=false
+}
+export function tick(u){
+ if(u.depth==='submerged'){
+  if(--u.airLeft<=0||(!u.forced&&u.quiet>=30))surface(u)
+  else u.quiet=(u.quiet||0)+1
+ }else if(u.charge>0){
+  u.charge--
+  u.airLeft=u.charge?Math.min(DIVE,u.airLeft+2):DIVE
+ }
+}
+export function engage(u){
+ if(u.charge)return false
+ u.depth='submerged';u.quiet=0
+ return true
+}
+export function ping(w,u){
+ w.contacts.set(u.id,{i:u.i,x:u.x,y:u.y,until:w.tick+REVEAL})
+}
+// Observation does not grant a weapon. Escorts need sonar to hit submerged
+// contacts. A radar station or mobile radar can report the contact.
+export function detected(w,u,seat){
+ if(u.i===seat||u.depth!=='submerged'||w.tick-(u.fired??-Infinity)<REVEAL)return true
+ for(const a of w.detectors[seat]){
+  if(a.hp<=0||a.inside||a.build)continue
+  const range=sight(a,w.players[seat])
+  if((a.x-u.x)**2+(a.y-u.y)**2<=range*range)return true
+ }
+ return false
+}
+export function report(w,u,seat){
+ const own=u.i===seat
+ return {submerged:u.depth==='submerged',track:detected(w,u,seat),
+  ...(own?{air:u.airLeft,charge:u.charge,exposed:Math.max(0,(u.fired??-REVEAL)+REVEAL-w.tick)}:{})}
+}
+export function echoes(w,seat,visible){
+ const result=[]
+ for(const [id,p] of w.contacts)if(p.i!==seat&&p.until>w.tick&&!visible.has(id))
+  result.push([p.x,p.y,p.i,p.until-w.tick])
+ return result
+}
