@@ -173,7 +173,7 @@ func make(u):
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])*(1.17 if b else 1.)
  if not def.get("surface",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
- if def.get("surface",false):
+ if def.get("surface",false) and k!="pipe":
   var paving=PlaneMesh.new()
   paving.size=Vector2(size,size)
   var rm=StandardMaterial3D.new()
@@ -254,7 +254,7 @@ func update(u,dt,time,instant=false):
  if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
  rig.fire+=dt
  rig.first=false
- if d.get("surface",false):return
+ if d.get("surface",false) and u[1]!="pipe":return
  var step=int(u[10]*8.)
  var action=int(u[11])
  if model and model.get("kit",false):
@@ -355,6 +355,11 @@ func update_kit(rig,u,d,seat,air,time,action):
  body.rotation.y=-rig.yaw
  for j in rig.parts.size():
   var part=rig.parts[j]
+  if u[1]=="pipe":
+   var mask=int(u[34].mask) if u.size()>34 and u[34] else 15
+   part.visible=j==0 or bool(mask & (1<<(j-1)))
+   body.rotation.y=0
+   continue
   match model.keys[j]:
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun

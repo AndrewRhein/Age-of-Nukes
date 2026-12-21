@@ -11,7 +11,8 @@ socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
 let explored=new Uint8Array(N*N)
-const protocol='AoN5 '
+import {quote} from './oil.mjs'
+const protocol='AoN6 '
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
@@ -64,7 +65,7 @@ function snapshot(){
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.crop||0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
-   sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0])
+   sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:null])
  }
  for(const id of resources)if(!w.ids[id]){resources.delete(id);lost.push(id)}
  const fx=w.fx.filter(f=>f.t>lastFx&&vis[cell(f.x,f.y)])
@@ -79,7 +80,8 @@ function snapshot(){
   const reason=requirement(p,d,types)
   if(reason)locks[d.k]=reason
  }
- send({finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
+ const deposits=[...w.reserves.values()].filter(a=>vis[cell(a.x,a.y)]===255&&!w.block[cell(a.x,a.y)]&&a.stock).map(a=>[a.x,a.y,a.stock])
+ send({deposits,cuts:[...p.cuts].filter(j=>!w.fields[j]&&!w.block[j]),flow:p.flow,finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
@@ -146,7 +148,7 @@ async function handle(m){
    send({lobby:v})
   }catch(e){if(gen===generation)send({error:e.message})}
  }else if(w){
-  if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,valid:w.site(m.k,pt)});return}
+  if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(w,seat,m.start,cell(pt.x,pt.y)):{valid:w.site(m.k,pt)})});return}
   if(m.op==='command'){
    if(online){queue.push(m.data);return}
    w.command(seat,m.data);w.recount()

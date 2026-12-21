@@ -225,7 +225,7 @@ func name_for(k,civ=-1):
  if k.begins_with("swap"):
   var ri=int(k[-1])
   var labels=["food","timber","steel","oil"]
-  return "Trade 100 "+labels[ri]+" for 75 "+labels[(ri+1)%4]
+  return "Trade 100 "+labels[ri]+" for 75 "+labels[(ri+1)%3]
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 func update_data():
@@ -351,7 +351,7 @@ func actions():
   elif producers:
    slots=producers[0][17].duplicate()
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
-   if unit[1]=="market":slots.append_array(["swap0","swap1","swap2","swap3"])
+   if unit[1]=="market":slots.append_array(["swap0","swap1","swap2"])
    title="Production"
    suffix="Shift  ×5"
   elif not db.types[unit[1]].get("b",false):
@@ -550,7 +550,9 @@ func stats(u,x,y,w,civ,friendly):
   if d.get("capacity",0):list.append([4,"Housing","+"+str(int(d.capacity))])
   if friendly and k in ["home","flats","office"]:
    list.append([25,"City tax","%d/min"%g.state.finances.rate])
-  if k=="oil":list.append([3,"Oil","+3/s" if friendly and g.state.refinery else "+2/s"])
+  if friendly and k in ["pipe","oil","refinery"]:
+   list.append([3,"Network","+%d/s"%g.state.flow])
+   if k=="oil" and u.size()>34 and u[34]:list.append([3,"Reserve",int(u[34].remaining)])
   if k=="hospital":list.append([21,"Healing","5 HP/s"])
  list.append([14,"Sight",int(u[27])])
  if d.get("carry",0):list.append([4,"Aboard","%d/%d"%[u[29],d.carry]])
@@ -565,6 +567,9 @@ func stats(u,x,y,w,civ,friendly):
   right(v[2],xx+spacing-73,yy+18,63,14)
  line(x,y+121,x+w,y+121,Color("93764288"))
  var tail=d.desc
+ if friendly and u.size()>34 and u[34] and k in ["pipe","oil"]:
+  tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
+  if k=="oil" and not u[34].remaining:tail="Depleted   ·   Find a new field."
  if not d.get("b",false) and d.get("damage",0):
   tail=ORDER_NAMES[u[28]]+"   ·   "+("Air only" if d.get("only","")=="air" else "Ships only" if d.get("only","")=="sea" else "Air + surface" if d.get("anti",false) else "Surface targets")
  if d.get("carry",0):tail="Passengers   %d / %d   ·   Right-click this unit to board"%[u[29],d.carry]
@@ -701,6 +706,10 @@ func tactical_map():
  if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
  h.draw_set_transform(Vector2.ZERO)
  if mode==2:
+  for a in g.state.deposits:
+   var v=map_point(Vector2(a[0],a[1]))
+   rect(v.x-2,v.y-2,5.,5.,GOLD)
+   rect(v.x-1,v.y-1,3.,3.,BLACK)
   for n in g.nodes.values():
    if n[5]==1 or g.vis.visibility and g.vis.visibility.get_pixel(int(n[1]),int(n[2])).r==0:continue
    var pt=map_point(Vector2(n[1],n[2]))
@@ -771,6 +780,10 @@ func press(e):
    "resource":
     g.set_place("")
     if cmd[1]==5:g.select_all("workers")
+    elif cmd[1]==3:
+     var pumps=own.filter(func(u):return u[1]=="oil")
+     if pumps:focus_id(choose_next(pumps,g.selected.front() if g.selected else 0))
+     else:flash("Build a pump on a marked oil field.")
     elif cmd[1]==4:
      var sites=own.filter(func(u):return u[1] in ["home","flats","office"] and not u[9])
      if sites:g.selected=sites.map(func(u):return int(u[0]));g.refresh()
@@ -891,6 +904,7 @@ func top_strip():
   var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
   var details="%d workers gathering. Click to select them."%totals[j] if j<4 else "%d slots reserved. Click to select all workers."%s.pending
+  if j==3:details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
   if j==4:
    var f=s.finances
    details="Housing +%d/min   ·   Offices +%d/min   ·   Click to select."%[f.housing,f.rate-f.housing]
@@ -901,7 +915,7 @@ func top_strip():
   if j<5:
    txt(int(s.stock[j]),x+26,20,14,IVORY,44)
    rect(x+70,5,1,18,Color("68614f"))
-   center(totals[j] if j<4 else "+%d/min"%s.finances.rate,x+71,19,width-74,11,GOLD)
+   center(totals[j] if j<3 else "+%d"%s.flow if j==3 else "+%d/min"%s.finances.rate,x+71,19,width-74,11,GOLD)
   else:center(pop,x+25,20,76,14,OUT if s.used+s.pending>=s.cap else IVORY)
   x+=width
  var era=db.ages[int(s.era)]

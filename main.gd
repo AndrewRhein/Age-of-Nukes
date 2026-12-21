@@ -36,6 +36,7 @@ var dragging=false
 var pan=false
 var minimoving=false
 var origin
+var pipe_start=0
 var place=""
 var attack=false
 var destination=[]
@@ -315,7 +316,7 @@ func _process(dt):
    var s=snap_pos(at(mouse))
    if s!=checked:
     checked=s
-    send({"op":"check","k":place,"x":s.x,"y":s.y})
+    send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y})
   if timer>.058:
    hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
    timer=0.
@@ -587,12 +588,17 @@ func menu():
  ui_tag=""
  refresh()
 func snap_pos(v):
+ if place=="oil":
+  for a in state.deposits:
+   var s=Vector2(a[0],a[1])
+   if maxf(absf(v.x-s.x),absf(v.y-s.y))<1.5:return s
  var d=db.types[place]
  var h=Vector2(d.get("span",d.size),d.size)*.5
  return (v-h+Vector2.ONE*.5).floor()+h
 func set_place(k):
  intent=""
  choosing_rally=false
+ pipe_start=0
  place=k
  attack=false
  checked=Vector2(-1,-1)
@@ -758,6 +764,10 @@ func _unhandled_input(e):
  if page!="game" or not state:return
  if not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
   minimoving=false
+  if pipe_start:
+   if mouse.y>=32 and mouse.y<size.y-panel_y:give("build","pipe",snap_pos(at(mouse)),pipe_start)
+   set_place("pipe" if e.shift_pressed else "")
+   return
   if dragging:
    dragging=false
    if mouse.distance_to(origin)<5:choose(mouse)
@@ -775,6 +785,11 @@ func _unhandled_input(e):
   else:order(at(mouse),pick(mouse))
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
+   if place=="pipe":
+    var v=at(mouse)
+    pipe_start=floori(v.x)+208*floori(v.y)
+    checked=Vector2(-1,-1)
+    return
    give("build",place,snap_pos(at(mouse)))
    checked=Vector2(-1,-1)
    if not e.shift_pressed:set_place("")
@@ -786,7 +801,7 @@ func _input(e):
   if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect":pan=false
   if e.button_index==MOUSE_BUTTON_LEFT:
    minimoving=false
-   if get_viewport().gui_get_hovered_control()!=null:dragging=false
+   if get_viewport().gui_get_hovered_control()!=null:dragging=false;pipe_start=0
 func caption(txt,p,fs=16,c=LIGHT,width=-1):
  hud.draw_string(ThemeDB.fallback_font,p,txt,HORIZONTAL_ALIGNMENT_LEFT,width,fs,c)
 func box(x,y,w,h,c):
@@ -825,6 +840,19 @@ func paint():
   return
  if not state:return
  var team=int(session.seat)
+ for a in state.deposits:
+  var v=Vector2(a[0],a[1])
+  if not on_screen(v,60):continue
+  var pt=screen(v)
+  diamond(v,Vector2(3,3),Color("211c13"))
+  box(pt.x-34,pt.y-12,68,24,INK)
+  deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
+  caption(str(int(a[2])),pt+Vector2(-9,5),13,GOLD)
+ for j in state.cuts:
+  var v=Vector2(int(j)%208+.5,floori(j/208.)+.5)
+  if on_screen(v,30):
+   diamond(v,Vector2.ONE,Color.RED)
+   caption("×",screen(v)+Vector2(-7,6),21,Color("ff7850"))
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
@@ -872,8 +900,15 @@ func paint():
   var s=snap_pos(at(mouse))
   var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
   diamond(s,Vector2(d.get("span",d.size),d.size),Color("71f890") if ok else Color("ff6550"))
-  deck.ghost(s,ok)
+  if place=="pipe":
+   for j in check.get("route",[]):
+    diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,Color("75ffa4") if ok else Color("ff6550"))
+  else:deck.ghost(s,ok)
  var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
+ if place=="pipe":
+  note="Drag from pump to refinery   /   Click to repair a gap"
+  if pipe_start:
+   note="No clear route" if not check.get("route",[]) else "%d sections   /   %d timber   /   %d steel"%[check.route.size(),check.cost[1],check.cost[2]]
  if note:
   box(12,42,470,34,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
@@ -914,7 +949,7 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   get_tree().quit(0 if test_stage==96 else 8)
+   get_tree().quit(0 if test_stage==97 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]

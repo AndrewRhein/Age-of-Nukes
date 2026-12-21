@@ -16,8 +16,8 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `field` | Agricultural field | Worker | 1970s | 9 | field |
 | `lumber` | Lumberyard | Worker | 1970s | 9 | lumber |
 | `mine` | Mining camp | Worker | 1970s | 9 | mine |
-| `oil` | Oil well | Worker | 2000s | 9 | oil |
-| `refinery` | Refinery | Worker | 2000s | 9 | refinery |
+| `oil` | Oil pump | Worker | 1970s | 9 | oil |
+| `refinery` | Refinery | Worker | 1970s | 9 | refinery |
 | `depot` | Warehouse | Worker | 1970s | 9 | depot |
 | `market` | Market | Worker | 1970s | 9 | market |
 | `dock` | Fishing dock | Worker | 1970s | 9 | dock |
@@ -60,10 +60,11 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `gate` | Gate | Worker | 1970s | 9 | Town 11 |
 | `fort` | Military base | Worker | 2000s | 16 | Town 3 |
 
-## Infrastructure (5)
+## Infrastructure (6)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
+| `pipe` | Pipeline | Worker | 1970s | 2 | kit |
 | `road` | Road | Worker | 1970s | 9 | Paving |
 | `bridge` | Bridge | Worker | 1970s | 9 | Paving |
 | `runway` | Runway | Worker | Current day | 9 | Paving |

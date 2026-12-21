@@ -1,4 +1,5 @@
 import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from './rules.mjs'
+import {reserve,connect,refresh,pump,supplyBase,maintain} from './oil.mjs'
 import {deploy,mobilize} from './conquest.mjs'
 import {marchPath} from './march.mjs'
 import {mounts} from './mounts.mjs'
@@ -23,12 +24,14 @@ export class World{
  for(let [a,b] of basepoints)d=Math.max(d,17-Math.hypot(x-a,y-b));
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
+ this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  room.players.forEach((m,i)=>{
  const [x,y]=basepoints[i],p={...m,id:i,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
  p.hq=this.add(i,'hq',x+.5,y+.5);
  this.add(i,'home',x-5,y+1);this.add(i,'camp',x+1.5,y-5.5);this.add(i,'farm',x+6.5,y-.5);this.add(i,'field',x+10.5,y-.5);
+ reserve(this,x+6,y-6);p.pad=this.reserves.get(cell(x+6,y-6));p.cuts=new Set()
  let sources=[];
- for(let [dx,dy,r] of [[-4,6,0],[-5,-4,1],[-1,7,2],[6,-5,3]]){
+ for(let [dx,dy,r] of [[-4,6,0],[-5,-4,1],[-1,7,2]]){
  let group=[];
  for(let k=0;k<(r===1?15:4);k++){
  for(let a=0;a<60;a++){
@@ -38,7 +41,7 @@ export class World{
  sources.push(group);
  }
  for(let h=0;h<8;h++){
- let r=h%4,n=sources[r][h<4?0:1]||sources[r][0],s=this.add(i,'worker',x+[.5,-2.5,1.5,3.5,-2.5,-2.5,-.5,3.5][h],y+[3.5,-1.5,3.5,.5,2.5,.5,3.5,-1.5][h]);if(this.block[cell(s.x,s.y)]){s.x=x+2.5;s.y=y+3.5}if(n)this.order(s,n.x,n.y,n)
+ let r=h%3,n=sources[r][h<4?0:1]||sources[r][0],s=this.add(i,'worker',x+[.5,-2.5,1.5,3.5,-2.5,-2.5,-.5,3.5][h],y+[3.5,-1.5,3.5,.5,2.5,.5,3.5,-1.5][h]);if(this.block[cell(s.x,s.y)]){s.x=x+2.5;s.y=y+3.5}if(n)this.order(s,n.x,n.y,n)
  }
  for(let h=0;h<3;h++)this.add(i,'rifle',x+2.6+h*.98,y+5.2-h*.83);
  let armor=this.add(i,'tank',x+6,y+3);armor.angle=-.37;
@@ -59,6 +62,7 @@ export class World{
  }
  for(let i=0;i<520;i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
+ if(r===3){if(basepoints.every(([a,b])=>Math.hypot(x-a,y-b)>22))reserve(this,x,y);continue}
  let many=r===1?12+rand()*24:4;
  for(let j=0;j<many;j++){
  let X=Math.round(x+(rand()-.5)*Math.sqrt(many)),Y=Math.round(y+(rand()-.5)*Math.sqrt(many));
@@ -70,6 +74,7 @@ export class World{
  // Optional solo scene, using the actual placement grid, economy and unit orders.
  city(){
   const p=this.players[0],[X,Y]=basepoints[0];
+  supplyBase(this,p)
   const plot=(k,x,y)=>{
    const s=this.snap(k,X+x,Y+y)
    if(this.site(k,s))return this.add(0,k,s.x,s.y)
@@ -80,7 +85,7 @@ export class World{
   for(let y of [10.5,13.5])for(let x of [-5.5,-2.5,.5,3.5])plot(x===-2.5&&y===10.5?'farm':'field',x,y)
   plot('field',13.5,-.5)
   plot('depot',-6,5);plot('depot',-7,13);plot('depot',9,3);
-  plot('mill',11,-6);plot('works',16,-6);plot('hospital',-5.5,-10.5);plot('oil',6.5,-14.5);
+  plot('mill',11,-15);plot('works',16,-6);plot('hospital',-5.5,-10.5);
   plot('camp',-.5,-11.5);plot('lab',1.5,-16.5);plot('airport',18.5,5.5)||plot('airport',17.5,3.5);
   for(let [x,y] of [[-12,11],[6,12],[10,12],[17,-2],[0,-9],[-9,-9]])plot('guard',x,y)
   for(let x=-6;x<5;x++)plot('wall',x+.5,16.5)
@@ -129,12 +134,14 @@ export class World{
   for(const u of this.owned)if(u.i===0)applyTier(u,p,types[u.k])
   this.recount()
  }
- free(x,y){let j=x+y*N;return this.land[j]&&!this.block[j]&&!this.fields[j]}
- node(x,y,r){let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=[240,150,1100,760][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
+ free(x,y){let j=x+y*N;return !this.oilLand[j]&&this.land[j]&&!this.block[j]&&!this.fields[j]}
+ node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=[240,150,1100][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
  footprint(o,f){let d=o.size/2,dx=(o.span||o.size)/2;for(let y=Math.round(o.y-d);y<o.y+d-.01;y++)for(let x=Math.round(o.x-dx);x<o.x+dx-.01;x++)f(y*N+x)}
  add(i,k,x,y,unfinished=false){
  let d=types[k]||{hp:1,size:1},p=this.players[i],max=d.hp;
  let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:d.armor||d.sea?.55:.25,build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
+ if(['pipe','oil','refinery'].includes(k))this.oilDirty=true
+ if(p&&k==='pipe')p.cuts.delete(cell(x,y))
  if(p)applyTier(o,p,d)
  this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
    this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0
@@ -166,11 +173,13 @@ export class World{
  if(o.b){if(!o.build){p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else{p.used+=types[o.k].pop||1;this.army.push(o)}
  }
+ refresh(this)
  }
  snap(k,x,y){let {size,span}=types[k],width=span||size;return {span,x:Math.round(x-width/2)+width/2,y:Math.round(y-size/2)+size/2,size}}
  site(k,o){
+ if(k==='oil'&&!this.reserves.get(cell(o.x,o.y))?.stock)return false
  const half=(o.span||o.size)/2;let ok=o.x>Math.max(half,3)&&o.x<N-Math.max(half,3)&&o.y>3&&o.y<N-3,water=0;
- this.footprint(o,j=>{if(this.block[j]||this.fields[j])ok=false;if(!this.land[j])water++});
+ this.footprint(o,j=>{if(this.block[j]||this.fields[j]||k!=='oil'&&this.oilLand[j])ok=false;if(!this.land[j])water++});
  if(this.army?.some(a=>!types[a.k].air&&Math.abs(a.x-o.x)<half&&Math.abs(a.y-o.y)<o.size/2))return false;
  return ok&&(types[k].shore?water>2&&water<o.size**2-1:k==='bridge'?water>0:water===0)
  }
@@ -195,7 +204,10 @@ export class World{
  if(slot<0)return;
  let [q]=a.q.splice(slot,1);price(p,q.k).forEach((v,j)=>p.stock[j]+=v);this.recount()
  }else if(kind==='build'&&d?.b&&k!=='hq'&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
+ const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
+ if(k==='pipe')return connect(this,p,units,c.target,cell(x,y),c.queue)
  let spot=this.snap(k,x,y);
+ if(k==='oil'&&!this.reserves.get(cell(spot.x,spot.y))?.stock)return this.note(i,'Place the pump on a marked oil field')
  if(!this.site(k,spot))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
  if(!this.pay(p,k))return;
  let o=this.add(i,k,spot.x,spot.y,true);
@@ -207,8 +219,8 @@ export class World{
      if(u.job==='returnPost')this.idle(u)
     }
    }else if(k==='unload')for(const u of units)this.unload(u)
-   else if(a.k==='market'&&!a.build&&/^swap[0-3]$/.test(k)){
-    const ri=Number(k[4]),other=(ri+1)%4
+   else if(a.k==='market'&&!a.build&&/^swap[0-2]$/.test(k)){
+    const ri=Number(k[4]),other=(ri+1)%3
     if(p.stock[ri]<100)return this.note(i,'Need 100 resources to exchange')
     p.stock[ri]-=100;p.stock[other]+=75
    }
@@ -446,7 +458,7 @@ export class World{
    u.busy=25
  }
  if(u.job==='build'){
- if(o.build){o.build--;o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
+ if(o.build){o.build--;if(!o.build)this.oilDirty=true;o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
  else o.hp=Math.min(o.max,o.hp+2);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;if(u.follow?.length){u.target=u.follow.shift();u.path=null;u.busy=0}
  else if(o.k==='field')this.order(u,o.x,o.y,o);
@@ -488,7 +500,7 @@ export class World{
  if(u.k==='hospital'&&this.tick%10===0){
    for(const a of this.nearby(u,5+u.size))if(!a.inside&&a.i===u.i&&a.hp>0&&a.hp<a.max&&foot(a)&&this.gap(a,u)<=5&&a.treated!==this.tick){a.hp=Math.min(a.max,a.hp+5);a.treated=this.tick}
  }
- if(u.k==='oil'&&this.tick%10===0)p.stock[3]+=p.refinery?3:2;
+
  if(u.q.length&&(u.q[0].left-=p.power&&['mill','works','garage'].includes(u.k)?1.25:1)<=0){
  const k=u.q[0].k
  if(!types[k].tech&&!this.spawn(u,k)){u.q[0].left=0;return}
@@ -530,7 +542,7 @@ export class World{
   const site=u.k==='cargo'?'dock':'market'
   const start=this.ids[u.lastStop||u.home]
   if(start&&this.gap(u,start)<2&&u.trip){
-   p.stock[u.k==='cargo'?3:2]+=Math.ceil(u.trip*.8);u.trip=0
+   p.stock[u.k==='cargo'?MONEY:2]+=Math.ceil(u.trip*.8);u.trip=0
   }
   let end=this.near(u,t=>t.i===u.i&&t.k===site&&!t.build&&t!==start)
   if(end){u.lastStop=end.id;u.trip=start?dist(start,end):0;this.order(u,end.x,end.y,null)}
@@ -600,14 +612,14 @@ export class World{
  let has=k=>mine.find(a=>a.k===k),builder=workers.find(u=>u.job!=='build');
  let need=mine.find(a=>a.build>0);
  if(need&&!workers.some(u=>u.job==='build'&&u.target===need.id)&&builder)this.order(builder,need.x,need.y,need);
- if(!need&&builder){
- let k=p.cap-p.used-p.pending<(this.room.conquest?16:5)&&p.cap<POP?(p.era&&p.stock[2]>100?'flats':'home'):!has('home')&&!has('flats')?'home':p.era&&!has('office')&&p.stock[1]>200?'office':!has('guard')?'guard':!has('camp')?'camp':p.era&&!has('mill')?'mill':p.era&&!has('oil')?'oil':p.era&&!has('port')?'port':p.era===2&&!has('airport')?'airport':null;
+ if(!need&&builder&&!(p.era&&maintain(this,p,mine,builder))){
+ let k=p.cap-p.used-p.pending<(this.room.conquest?16:5)&&p.cap<POP?(p.era&&p.stock[2]>100?'flats':'home'):!has('home')&&!has('flats')?'home':p.era&&!has('office')&&p.stock[1]>200?'office':!has('guard')?'guard':!has('camp')?'camp':p.era&&!has('mill')?'mill':p.era&&!has('refinery')?'refinery':p.era&&!has('port')?'port':p.era===2&&!has('airport')?'airport':null;
  if(k)for(let t=0;t<120;t++){
  let x=hq.x+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14),y=hq.y+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14);
  if(this.site(k,this.snap(k,x,y))){this.command(id,{kind:'build',ids:[builder.id],what:k,x:x*100,y:y*100});break}
  }}
  for(let u of workers)if(u.job==='idle'){
- let ri=p.stock.indexOf(Math.min(...p.stock.slice(0,4)));
+ let ri=p.stock.indexOf(Math.min(...p.stock.slice(0,3)));
  let o=this.near(u,a=>a.r===ri&&(a.i===id||a.i<0)&&!a.build,this.objs);
  if(o)this.order(u,o.x,o.y,o)
  }
@@ -624,6 +636,7 @@ export class World{
  step(){
  if(this.win!==-1)return;
  this.tick++;
+ if(this.tick%T===0)pump(this)
  // Use completed buildings at the start of this tick. Carry fractions exactly.
  for(const p of this.players)if(!p.dead){
   p.taxCarry+=revenue(p.sites)
@@ -667,6 +680,8 @@ export class World{
  this.owned=this.owned.filter(o=>o.hp>0);
  this.objs=this.objs.filter(o=>{
  if(o.hp>0)return true;
+ if(['pipe','oil','refinery'].includes(o.k))this.oilDirty=true
+ if(o.k==='pipe'){const p=this.players[o.i];if(!p.cuts.size)this.note(o.i,'Pipeline hit. Replace missing sections under Roads.');p.cuts.add(cell(o.x,o.y))}
  if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});
  if(o.i>=0)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,b:o.b,sky:!!types[o.k].air&&!o.landed});
  delete this.ids[o.id];return false

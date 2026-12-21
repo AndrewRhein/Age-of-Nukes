@@ -40,6 +40,7 @@ The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Rep
 The four countries share the same baseline. A Conquest start gives every player a 2000s city with two barracks, tank and artillery factories, an armory, housing, a power plant, an office and starting forces. Destroy hostile headquarters and keep yours alive. The host selects Conquest or Skirmish when creating an online room. All players need the same build.
 
 - A house provides eight population and 30 Money/min. Apartments count as three houses. An office adds another 40 Money/min for each of up to three house equivalents. Multiple offices share the same pool of housing. Hover over Money for the breakdown. Click it to select tax buildings.
+- Each field contains 4,800 oil. Select a worker, build an oil pump on the marker and place a refinery nearby. Under Roads, drag Pipeline between them. A completed link delivers 4 oil/s until depletion. Click Oil to cycle pumps. Replace broken sections at the red marks, or build a second route. Workers cannot gather oil by hand. Conquest begins with a connected field.
 - Riflemen need 36 Food and 16 Money. A barracks trains one every three seconds. Specialist infantry can require Steel. Units with a higher population cost count toward the same 500 slots.
 - Advance at headquarters. Research individual lines at their production building. The last upgrade requires a completed armory. Existing units retain their health percentage and new units inherit completed upgrades. See `engine/rules.mjs` for the shared tiers and per-country limits.
 - Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. A blocked production exit holds the completed order until there is room.
@@ -49,6 +50,7 @@ The four countries share the same baseline. A Conquest start gives every player 
 ```sh
 node tools/mechanics.mjs
 node tools/conquest_test.mjs
+node tools/oil_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd

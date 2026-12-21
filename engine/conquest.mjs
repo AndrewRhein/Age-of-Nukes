@@ -1,3 +1,4 @@
+import {supplyBase} from './oil.mjs'
 import {setEpoch} from './rules.mjs'
 
 // The same production, army and economy for every seat. Reserve the opening
@@ -6,6 +7,7 @@ export function deploy(w,p){
  const a=Math.floor(p.hq.x),b=Math.floor(p.hq.y)
  p.stock=[5500,3800,3800,2200,2600]
  setEpoch(p,1)
+ supplyBase(w,p)
  for(const [k,dx,dy] of [
   ['camp',-4,-10],['mill',3,-11],['works',10,-9],['armory',-10,-8],
   ['flats',-10,0],['flats',-11,-5],['office',-9,6],
