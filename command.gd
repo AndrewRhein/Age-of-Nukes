@@ -43,6 +43,10 @@ var troops=[]
 var staff=[]
 var faction=1
 var mode=0
+var tree_open=false
+var branch=2
+var first_row=0
+var max_row=0
 var page=0
 var last_group=""
 var roster_page=0
@@ -99,6 +103,7 @@ func _init(game):
  reset()
 
 func reset():
+ tree_open=false
  page=0
  engineering=false
  buttons=[]
@@ -285,6 +290,10 @@ func draw_panel():
  buttons.clear()
  shortcuts.clear()
  hover=[]
+ if g.state.dead or g.state.win!=-1:tree_open=false
+ if tree_open:
+  draw_tree()
+  return
  chrome()
  top_strip()
  actions()
@@ -543,7 +552,7 @@ func stats(u,x,y,w,civ,friendly):
   if k=="worker":
    list.append([19,"Capacity",ceili(14*(1.4 if friendly and g.state.tech.get("tools",false) else 1.))])
    list.append([maxi(int(u[22]),0) if u[21]>0 else 10,"Carrying",int(u[21])])
-  if d.get("air",false):list.append([3,"Fuel","%ds"%ceili(u[20]*.1)])
+  if d.get("air",false) and d.facility!="droneBase":list.append([3,"Fuel","%ds"%ceili(u[20]*.1)])
   if list.size()<5 and not d.get("carry",0):list.append([4,"Population",int(d.get("pop",1))])
  else:
   if k=="field":list.append([5,"Growth","%d%%"%mini(100,int(u[14]))])
@@ -764,6 +773,31 @@ func hotkey(e):
  return true
 func press(e):
  var p=e.position
+ if tree_open:
+  if e.button_index==MOUSE_BUTTON_RIGHT:toggle_tree()
+  elif e.button_index==MOUSE_BUTTON_WHEEL_DOWN:first_row=mini(first_row+1,max_row)
+  elif e.button_index==MOUSE_BUTTON_WHEEL_UP:first_row=maxi(first_row-1,0)
+  elif e.button_index==MOUSE_BUTTON_LEFT:
+   for button in buttons:
+    if not button[0].has_point(p):continue
+    var op=button[1]
+    match op[0]:
+     "close":toggle_tree()
+     "branch":branch=op[1];first_row=0
+     "scroll":first_row=clampi(first_row+op[1],0,max_row)
+     "site":
+      if op[1]:
+       toggle_tree()
+       focus_id(op[1])
+      else:
+       var worker=choose_next(staff,0)
+       if worker:
+        toggle_tree()
+        focus_id(worker)
+        page=CATEGORIES.find(db.types[op[2]].category)
+        selection_tag=str([1,worker])
+    return
+  return
  if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
   if group.size()>1:roster_page+=1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
   return
@@ -841,6 +875,7 @@ func activate(k,batch):
  match k:
   "pause":g.flip()
   "fast":g.speed(1 if g.state.speed==2 else 2,g.state.pause)
+  "tree":toggle_tree()
   "menu":g.menu()
   "idle":
    last_idle=choose_next(idle,last_idle)
@@ -922,11 +957,12 @@ func top_strip():
  if g.session.get("conquest",false):era="Conquest  /  "+era
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
  var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
- var hot=pressable(r,["do","homebase"],["info",era,"Click to find headquarters. Advance epochs at HQ."])
+ var hot=pressable(r,["do","tree"],["info","Technology tree   ·   F2","Explore production and upgrades. Press H for headquarters."])
  box(r,Color("435855") if hot else Color("263337"))
  border(r,GOLD if hot else BRASS)
  h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+7,2,25,25),Rect2(0,faction*160,160,160))
- txt(era,r.position.x+29,20,16,GOLD,159,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
+ txt(era,r.position.x+29,20,15,GOLD,136,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
+ right("F2",r.end.x-27,19,21,11,IVORY)
  var total=construction.size()
  for u in production:total+=u[18].size()
  var clock=int(s.tick/10)
@@ -947,4 +983,113 @@ func top_strip():
    symbol(entry[3],Rect2(xx+3,4,21,21))
    pad=23
   center(entry[1],xx+pad,20,rr.size.x-pad,14,GOLD if action=="menu" or action=="idle" and idle else IVORY)
+
+
+const BRANCHES=["Research","Infantry","Vehicles","Air","Navy","Civil","Buildings"]
+func toggle_tree():
+ tree_open=not tree_open
+ g.set_place("")
+ g.dragging=false
+ g.pan=false
+ g.minimoving=false
+ buttons.clear()
+
+func draw_tree():
+ var rows=[]
+ var sites={}
+ var queued={}
+ for u in own:
+  if not u[9] and db.types[u[1]].get("b",false):sites[u[1]]=int(u[0])
+  for task in u[18]:queued[task[0]]=int(u[0])
+ for k in db.types:
+  var d=db.types[k]
+  if d.has("line"):continue
+  if (branch==0 and d.get("tech",false)) or (branch==6 and d.get("b",false)) or (branch in range(1,6) and d.get("category","")==BRANCHES[branch]):rows.append(k)
+ var count=mini(rows.size(),clampi(int((g.size.y-262)/47),5,14))
+ max_row=maxi(0,rows.size()-count)
+ first_row=clampi(first_row,0,max_row)
+ var w=minf(1110,g.size.x-46)
+ var height=231+count*47
+ var x=floor((g.size.x-w)/2)
+ var y=floor((g.size.y-height)/2)
+ var label=minf(302,w*.31)
+ var col=(w-label-44)/3
+ rect(0,0,g.size.x,g.size.y,Color("061119ac"))
+ var panel=Rect2(x,y,w,height)
+ h.draw_texture_rect(plate,panel,false)
+ border(panel,GOLD)
+ border(panel.grow(-4),BRASS)
+ txt("Technology tree",x+24,y+41,29,GOLD,283,TITLE)
+ right(db.nations[faction][0]+"     /     "+db.ages[int(g.state.era)],x+300,y+39,w-458,16,IVORY)
+ var close=Rect2(x+w-136,y+13,116,34)
+ frame(close,pressable(close,["close"],[]))
+ center("Close    Esc",close.position.x,y+36,116,14,IVORY)
+ for i in BRANCHES.size():
+  var span=(w-34)/BRANCHES.size()
+  var r=Rect2(x+17+i*span,y+60,span-3,34)
+  frame(r,pressable(r,["branch",i],[]),branch==i)
+  center(BRANCHES[i],r.position.x,y+82,r.size.x,14,GOLD if branch==i else IVORY)
+ txt("PROGRAM  /  PRODUCTION",x+25,y+122,12,IVORY,label-10)
+ for i in 3:
+  center(db.ages[i],x+label+18+i*col,y+122,col,16,GOLD if i==g.state.era else IVORY)
+ var hint="Select a program to visit its production building or find a worker to build it."
+ var detail="Green marks available equipment. Hover over a tier to see requirements and costs."
+ for j in count:
+  var k=rows[first_row+j]
+  var d=db.types[k]
+  var b=d.get("b",false)
+  var site=k if b else d.facility
+  var have=sites.has(site)
+  var base=int(d.get("age",0))
+  var yy=y+134+j*47
+  var rr=Rect2(x+18,yy,label,45)
+  var producer=sites.get(site,0)
+  var over=pressable(rr,["site",producer,site],[])
+  box(rr,Color("41514b") if over else Color("15252a"))
+  icon(k,Rect2(x+21,yy+1,44,44))
+  txt(d.name,x+73,yy+19,14,IVORY,label-61)
+  txt(("Built" if have else "Worker") if b else db.types[site].name,x+73,yy+36,12,GOLD if have else Color("afc0c5"),label-61,TEXT)
+  if over:
+   hint=d.name+"    /    "+("Select "+db.types[site].name if have else "Find a worker")
+   detail=d.desc
+  for i in 3:
+   var r=Rect2(x+label+21+i*col,yy,col-3,45)
+   if i<base or (i>base and not d.has("tiers")):
+    box(r,Color("122126"))
+    center("—",r.position.x,yy+28,r.size.x,14,Color("617477"))
+    continue
+   var id=k if i==base else k+"Tier"+str(i+1)
+   var v=db.types[id]
+   var lock=g.state.locks.get(id,"")
+   if i>g.state.era:lock="Advance to "+db.ages[i]+" at headquarters"
+   if not b and not have and not lock:lock="Build "+db.types[site].name
+   var done=g.state.tech.has(id)
+   var pending=queued.has(id)
+   var active=done or (not v.get("tech",false) and not lock)
+   var hot=pressable(r,["site",queued.get(id,producer),site],[])
+   box(r,Color("224537") if active else Color("55472d") if pending else Color("24363c") if not lock else Color("19292e"))
+   var status="Complete" if done else "Queued" if pending else "Locked" if lock else "Research" if v.get("tech",false) else "Built" if b and have else "Available"
+   center(status,r.position.x,yy+18,r.size.x,13,Color("a3edae") if active else Color("9fb1b6") if lock and not pending else GOLD)
+   var info=""
+   if d.has("tiers"):info="%d HP   /   %d attack"%[d.tiers[i].hp,d.tiers[i].damage]
+   elif v.get("tech",false):info="%d seconds"%v.time
+   else:info="%d HP"%v.hp
+   center(info,r.position.x,yy+35,r.size.x,12,IVORY)
+   if hot:
+    border(r,GOLD)
+    hint=v.name+"    /    "+("Complete" if done else status if pending else lock if lock else v.desc)
+    var costs=[]
+    for n in prices(v).size():
+     if prices(v)[n]:costs.append("%d %s"%[prices(v)[n],db.res[n]])
+    detail="     ·     ".join(costs+["%d s"%v.time,db.types[site].name if not b else "Worker"])
+ var foot=y+height-84
+ line(x+20,foot,x+w-20,foot,BRASS)
+ txt(hint,x+25,foot+30,15,GOLD,w-224)
+ txt(detail,x+25,foot+55,14,IVORY,w-224,TEXT)
+ if max_row:
+  for dir in [-1,1]:
+   var btn=Rect2(x+w-187+(123 if dir==1 else 0),foot+19,43,37)
+   frame(btn,pressable(btn,["scroll",dir*count],[]))
+   center("‹" if dir<0 else "›",btn.position.x,foot+44,43,22,GOLD)
+  center("%d–%d / %d"%[first_row+1,first_row+count,rows.size()],x+w-145,foot+43,81,12,IVORY)
 

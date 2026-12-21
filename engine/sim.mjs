@@ -85,7 +85,13 @@ export class World{
   for(let y of [10.5,13.5])for(let x of [-5.5,-2.5,.5,3.5])plot(x===-2.5&&y===10.5?'farm':'field',x,y)
   plot('field',13.5,-.5)
   plot('depot',-6,5);plot('depot',-7,13);plot('depot',9,3);
-  plot('mill',11,-15);plot('works',16,-6);plot('hospital',-5.5,-10.5);
+  for(const [kind,dx,dy] of [['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6]]){
+   let done=false
+   for(let r=0;r<15&&!done;r++)for(let y=-r;y<=r&&!done;y++)for(let x=-r;x<=r;x++){
+    if(Math.max(Math.abs(x),Math.abs(y))===r&&plot(kind,dx+x,dy+y)){done=true;break}
+   }
+  }
+  plot('hospital',-5.5,-10.5)
   plot('camp',-.5,-11.5);plot('lab',1.5,-16.5);plot('airport',18.5,5.5)||plot('airport',17.5,3.5);
   for(let [x,y] of [[-12,11],[6,12],[10,12],[17,-2],[0,-9],[-9,-9]])plot('guard',x,y)
   for(let x=-6;x<5;x++)plot('wall',x+.5,16.5)
@@ -520,7 +526,7 @@ export class World{
  let friend=this.near(u,t=>!t.inside&&t!==u&&t.i===u.i&&foot(t)&&t.hp<t.max&&dist(t,u)<5,this.nearby(u,5));
  if(friend)friend.hp=Math.min(friend.max,friend.hp+14)
  }
- if(d.air){
+ if(d.air&&d.facility!=='droneBase'){
  if(u.job==='fuel'){
  const base=this.near(u,a=>a.i===u.i&&!a.build&&[d.facility,'airport','carrier','runway'].includes(a.k))||p.hq;
  const landing=base.k==='airport'?{x:base.x+2,y:base.y}:base;
@@ -613,7 +619,7 @@ export class World{
  let need=mine.find(a=>a.build>0);
  if(need&&!workers.some(u=>u.job==='build'&&u.target===need.id)&&builder)this.order(builder,need.x,need.y,need);
  if(!need&&builder&&!(p.era&&maintain(this,p,mine,builder))){
- let k=p.cap-p.used-p.pending<(this.room.conquest?16:5)&&p.cap<POP?(p.era&&p.stock[2]>100?'flats':'home'):!has('home')&&!has('flats')?'home':p.era&&!has('office')&&p.stock[1]>200?'office':!has('guard')?'guard':!has('camp')?'camp':p.era&&!has('mill')?'mill':p.era&&!has('refinery')?'refinery':p.era&&!has('port')?'port':p.era===2&&!has('airport')?'airport':null;
+ let k=p.cap-p.used-p.pending<(this.room.conquest?16:5)&&p.cap<POP?(p.era&&p.stock[2]>100?'flats':'home'):!has('home')&&!has('flats')?'home':p.era&&!has('office')&&p.stock[1]>200?'office':!has('guard')?'guard':!has('camp')?'camp':p.era&&!has('mill')?'mill':p.era&&!has('refinery')?'refinery':p.era&&!has('armory')?'armory':p.era&&!has('works')?'works':p.era&&!has('port')?'port':p.era===2&&!has('airport')?'airport':null;
  if(k)for(let t=0;t<120;t++){
  let x=hq.x+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14),y=hq.y+Math.floor(this.random()*(k==='port'?61:29))-(k==='port'?30:14);
  if(this.site(k,this.snap(k,x,y))){this.command(id,{kind:'build',ids:[builder.id],what:k,x:x*100,y:y*100});break}

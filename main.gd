@@ -162,9 +162,9 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches"]:
      if test=="foreign":profile.civ=2
-     play(test in ["city","panel","wide"],test=="stress",test=="conquest")
+     play(test in ["city","panel","wide"],test=="stress",test in ["conquest","tree"])
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -291,7 +291,7 @@ func _process(dt):
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
  if page=="game" and state:
   var delta=Vector2.ZERO
-  if not showing_menu:
+  if not showing_menu and not deck.tree_open:
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    delta+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
    if delta!=Vector2.ZERO:
@@ -720,6 +720,11 @@ func _unhandled_input(e):
    return
   if page=="lobby" and e.keycode==KEY_ESCAPE:leave();return
   if page!="game" or not state:return
+  if not showing_menu and not state.dead and state.win==-1:
+   if e.keycode==KEY_F2:deck.toggle_tree();return
+   if deck.tree_open:
+    if e.keycode==KEY_ESCAPE:deck.toggle_tree()
+    return
   if e.keycode==KEY_ESCAPE:
    if place or attack or choosing_rally or intent:set_place("")
    elif state.win!=-1 or state.dead:leave()
@@ -752,6 +757,9 @@ func _unhandled_input(e):
   if minimoving:focus=mini_click(mouse);move_camera()
  if not e is InputEventMouseButton:return
  mouse=e.position
+ if page=="game" and deck.tree_open:
+  if e.pressed:deck.press(e)
+  return
  if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect" and e.button_index==MOUSE_BUTTON_LEFT:pan=e.pressed
  if page=="game" and state and e.pressed and (mouse.y>=size.y-panel_y or mouse.y<32):
   if not state.dead and state.win==-1:deck.press(e)
@@ -954,7 +962,7 @@ func qa():
   var k=keys[test_stage]
   var d=db.types[k]
   var id=50000+test_stage
-  var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
+  var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]).filter(func(t):return db.types[t].get("tier",1)<2),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
   if test_stage>0:
    vis.remove(id-1)
    units.erase(id-1)
@@ -963,6 +971,19 @@ func qa():
   vis.update(u,.016,2.,true)
   deck.art(k,1)
   hud.queue_redraw()
+  test_stage+=1
+  return
+ if test=="branches":
+  if not state or not deck.buttons:return
+  if test_stage==0:
+   deck.toggle_tree()
+  elif test_stage<=14:
+   deck.branch=int((test_stage-1)/2)
+   deck.first_row=0 if test_stage%2 else deck.max_row
+  else:
+   deck.toggle_tree()
+   print("Tree branch checks complete")
+   get_tree().quit()
   test_stage+=1
   return
  if test in ["panel","wide"]:
@@ -1095,7 +1116,8 @@ func qa():
   print("QA ",page,"  objects ",vis.objs.size(),"  units ",units.size())
   test_stage=1
   if page=="game" and not session.stress:
-   if test=="city":select_all("workers")
+   if test=="tree":deck.toggle_tree()
+   elif test=="city":select_all("workers")
    else:headquarters()
   if page=="inspect":fire_demo()
   if page=="game" and session.stress:

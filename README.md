@@ -6,7 +6,7 @@ PC real-time strategy game. This repository is the editable source for the deskt
 
 ## Shared rules and art handoff
 
-[ROSTER.md](ROSTER.md) lists all 50 units and 46 buildings with stable IDs, production sources and current visuals. France, the United States, Germany and the United Kingdom share one baseline. New nations inherit it via the nations array in [engine/roster.mjs](engine/roster.mjs). No nation-specific bonuses or unit restrictions are active. Current numbers are provisional.
+[ROSTER.md](ROSTER.md) lists all 50 units and 47 buildings with stable IDs, production sources and current visuals. France, the United States, Germany and the United Kingdom share one baseline. New nations inherit it via the nations array in [engine/roster.mjs](engine/roster.mjs). No nation-specific bonuses or unit restrictions are active. Current numbers are provisional.
 
 - Edit class data, costs, vision and production in `engine/roster.mjs`. Preserve IDs even if the art or display name changes. Several classes deliberately share a temporary visual family.
 - [tools/kit.mjs](tools/kit.mjs) selects shared assets by gameplay ID from the three model folders under `vehicle-models`. It bakes mobile meshes, turning weapons, muzzle offsets, fixed building sprites, infantry animation sheets and HUD portraits. Source files stay independent of gameplay. Keep the named pivots and sockets in sync when changing a model. Commit generated `engine/mounts.mjs` with the catalog.
@@ -42,6 +42,7 @@ The four countries share the same baseline. A Conquest start gives every player 
 - A house provides eight population and 30 Money/min. Apartments count as three houses. An office adds another 40 Money/min for each of up to three house equivalents. Multiple offices share the same pool of housing. Hover over Money for the breakdown. Click it to select tax buildings.
 - Each field contains 4,800 oil. Select a worker, build an oil pump on the marker and place a refinery nearby. Under Roads, drag Pipeline between them. A completed link delivers 4 oil/s until depletion. Click Oil to cycle pumps. Replace broken sections at the red marks, or build a second route. Workers cannot gather oil by hand. Conquest begins with a connected field.
 - Riflemen need 36 Food and 16 Money. A barracks trains one every three seconds. Specialist infantry can require Steel. Units with a higher population cost count toward the same 500 slots.
+- Click the epoch strip or press F2 to compare the 27 equipment lines. Select a cell to jump to its producer. Missing facilities take you to the worker building tab. Research, construction and training use the same requirements shown in the tree. Press H to find headquarters.
 - Advance at headquarters. Research individual lines at their production building. The last upgrade requires a completed armory. Existing units retain their health percentage and new units inherit completed upgrades. See `engine/rules.mjs` for the shared tiers and per-country limits.
 - Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. A blocked production exit holds the completed order until there is room.
 
@@ -51,6 +52,7 @@ The four countries share the same baseline. A Conquest start gives every player 
 node tools/mechanics.mjs
 node tools/conquest_test.mjs
 node tools/oil_test.mjs
+node tools/tree_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd

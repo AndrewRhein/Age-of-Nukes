@@ -10,12 +10,15 @@ node tools/bake.mjs
 node tools/mechanics.mjs
 node tools/conquest_test.mjs
 node tools/oil_test.mjs
+node tools/tree_test.mjs
 node tools/check.mjs
 godot --headless --import
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/kit_test.gd
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"
 if grep -q 'ERROR:' "$out/roster.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=branches 2>&1 | tee "$out/branches.log"
+if grep -q 'ERROR:' "$out/branches.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"

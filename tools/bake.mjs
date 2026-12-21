@@ -56,5 +56,11 @@ for(const group of new Set(entries.map(d=>d.category))){
  }
  lines.push('')
 }
+lines.push("## Technology tree","","| Program | Producer | Epoch | Requirements | Effect |","|---|---|---|---|---|")
+for(const d of Object.values(types).filter(d=>d.tech||d.requires||d.study)){
+ const deps=[d.requires,d.study,d.line&&d.tier===2&&types[d.line].age===0?d.line+'Tier2':null].filter(Boolean)
+ lines.push(['',d.name,d.b?'Worker':types[d.facility].name,ages[d.age],deps.map(k=>types[k].name).join(', ')||'—',d.desc,''].join(' | ').trim())
+}
+lines.push('')
 fs.writeFileSync('ROSTER.md',lines.join('\n'))
 

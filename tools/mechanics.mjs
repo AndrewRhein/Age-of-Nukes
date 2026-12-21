@@ -85,6 +85,9 @@ for(const stance of ['aggressive','stand','passive','defensive']){
 }
 reset()
 const mill=w.add(0,'mill',90,90)
+cmd(mill,'train','heavyTank')
+assert.equal(mill.q.length,0)
+w.add(0,'armory',80.5,85.5);w.recount()
 for(const id of ['tank','lightTank','heavyTank'])cmd(mill,'train',id)
 run(2)
 const first=mill.q[0].left,before=p.stock.slice()

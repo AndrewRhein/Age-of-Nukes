@@ -12,7 +12,7 @@ socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
 let explored=new Uint8Array(N*N)
 import {quote} from './oil.mjs'
-const protocol='AoN6 '
+const protocol='AoN7 '
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
@@ -76,7 +76,7 @@ function snapshot(){
   else {vis[j]=explored[j];shade[2*j+1]=explored[j]?112:222}
  }
  const locks={}
- for(const d of Object.values(types))if(d.line){
+ for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers){
   const reason=requirement(p,d,types)
   if(reason)locks[d.k]=reason
  }

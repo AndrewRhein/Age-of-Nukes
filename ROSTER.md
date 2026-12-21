@@ -34,8 +34,8 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `garage` | Vehicle factory | Worker | 2000s | 9 | garage |
 | `mill` | Tank factory | Worker | 1970s | 9 | mill |
 | `works` | Artillery factory | Worker | 1970s | 9 | works |
-| `airport` | Airfield | Worker | Current day | 9 | airport |
-| `heliport` | Helipad | Worker | Current day | 9 | heliport |
+| `airport` | Airfield | Worker | 2000s | 9 | airport |
+| `heliport` | Helipad | Worker | 2000s | 9 | heliport |
 | `droneBase` | Drone facility | Worker | Current day | 9 | droneBase |
 | `port` | Naval yard | Worker | 1970s | 9 | port |
 | `shipyard` | Advanced shipyard | Worker | Current day | 9 | shipyard |
@@ -87,10 +87,10 @@ The visual column identifies the shared model, fallback sprite family or paving.
 |---|---|---|---|---:|---|
 | `rifle` | Rifleman | Barracks | 1970s | 10 | us-marine |
 | `mg` | Machine gunner | Barracks | 1970s | 11 | us-marine |
-| `rocket` | Anti-tank infantry | Barracks | 2000s | 11 | rocket |
+| `rocket` | Anti-tank infantry | Barracks | 1970s | 11 | rocket |
 | `manpad` | Anti-air infantry | Barracks | 2000s | 14 | rocket |
 | `sniper` | Sniper | Military academy | 2000s | 16 | us-marine |
-| `mortar` | Mortar team | Barracks | 2000s | 12 | rocket |
+| `mortar` | Mortar team | Barracks | 1970s | 12 | rocket |
 | `medic` | Combat medic | Military academy | 2000s | 10 | medic |
 | `engineer` | Combat engineer | Military academy | 2000s | 11 | worker |
 | `scout` | Scout | Barracks | 1970s | 18 | us-marine |
@@ -106,11 +106,11 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `bradley` | Infantry fighting vehicle | Tank factory | 2000s | 12 | bmp3 |
 | `lightTank` | Light tank | Tank factory | 1970s | 13 | t72b3m |
 | `tank` | Main battle tank | Tank factory | 1970s | 12 | t90m |
-| `heavyTank` | Heavy tank | Tank factory | Current day | 11 | t14-armata |
+| `heavyTank` | Heavy tank | Tank factory | 2000s | 11 | t14-armata |
 | `destroyer` | Tank destroyer | Tank factory | 2000s | 14 | bmpt |
 | `arty` | Self-propelled artillery | Artillery factory | 1970s | 15 | 2s19m2 |
-| `mlrs` | Rocket artillery | Artillery factory | Current day | 16 | tornado-g |
-| `aa` | Mobile anti-aircraft gun | Artillery factory | 2000s | 13 | pantsir-s1 |
+| `mlrs` | Rocket artillery | Artillery factory | 2000s | 16 | tornado-g |
+| `aa` | Mobile anti-aircraft gun | Artillery factory | 1970s | 13 | pantsir-s1 |
 | `sam` | Mobile SAM launcher | Artillery factory | Current day | 18 | pantsir-s1 |
 | `radar` | Mobile radar | Vehicle factory | 2000s | 26 | pantsir-s1 |
 | `recovery` | Recovery vehicle | Vehicle factory | 2000s | 10 | btr-mdm |
@@ -121,13 +121,13 @@ The visual column identifies the shared model, fallback sprite family or paving.
 |---|---|---|---|---:|---|
 | `drone` | Reconnaissance drone | Drone facility | Current day | 22 | tb2 |
 | `strikeDrone` | Attack drone | Drone facility | Current day | 14 | mq9-reaper |
-| `apache` | Attack helicopter | Helipad | Current day | 14 | ah64e |
-| `lift` | Transport helicopter | Helipad | Current day | 13 | uh60m |
-| `fighter` | Fighter | Airfield | Current day | 18 | f22-raptor |
-| `jet` | Strike fighter | Airfield | Current day | 16 | f35a |
-| `cas` | Ground attack aircraft | Airfield | Current day | 14 | a10c |
-| `bomber` | Strategic bomber | Airfield | Current day | 15 | b2-spirit |
-| `airlift` | Transport aircraft | Airfield | Current day | 13 | c17 |
+| `apache` | Attack helicopter | Helipad | 2000s | 14 | ah64e |
+| `lift` | Transport helicopter | Helipad | 2000s | 13 | uh60m |
+| `fighter` | Fighter | Airfield | 2000s | 18 | f22-raptor |
+| `jet` | Strike fighter | Airfield | 2000s | 16 | f35a |
+| `cas` | Ground attack aircraft | Airfield | 2000s | 14 | a10c |
+| `bomber` | Strategic bomber | Airfield | 2000s | 15 | b2-spirit |
+| `airlift` | Transport aircraft | Airfield | 2000s | 13 | c17 |
 | `awacs` | Early warning aircraft | Airfield | Current day | 32 | e3-sentry |
 
 ## Navy (11)
@@ -145,3 +145,63 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | boat |
 | `carrier` | Aircraft carrier | Advanced shipyard | Current day | 22 | ship |
 | `tender` | Repair ship | Naval yard | 2000s | 15 | boat |
+
+## Technology tree
+
+| Program | Producer | Epoch | Requirements | Effect |
+|---|---|---|---|---|
+| Military academy | Worker | 2000s | Barracks | Train specialist infantry. |
+| Drone facility | Worker | Current day | Military research center | Launch reconnaissance and strike drones. |
+| Advanced shipyard | Worker | Current day | Naval yard | Build heavy ships and submarines on the shoreline. |
+| Special forces | Military academy | Current day | Armory, Fire control | Elite mobile infantry. |
+| Heavy tank | Tank factory | 2000s | Armory | Slow breakthrough armor. |
+| Rocket artillery | Artillery factory | 2000s | Armory | Wide-area bombardment. |
+| Mobile SAM launcher | Artillery factory | Current day | Military research center, Optics | Long-range air defense. |
+| Attack drone | Drone facility | Current day | Military research center, Optics | Light surface strikes. |
+| Early warning aircraft | Airfield | Current day | Military research center | Wide-area airborne surveillance. |
+| Battleship | Advanced shipyard | Current day | Composite armor | Heavy naval bombardment. |
+| Missile submarine | Advanced shipyard | Current day | Military research center, Optics | Stealthy long-range surface bombardment. |
+| Aircraft carrier | Advanced shipyard | Current day | Airfield | Mobile aircraft refueling base with air defense. |
+| Fire control | Armory | 2000s | — | +25% damage for all armed units. |
+| Composite armor | Armory | 2000s | — | Armored units take 20% less damage. |
+| Logistics | University | 2000s | — | Workers gather 40% more per trip. |
+| Optics | Military research center | 2000s | — | +2 sight for every unit and building. |
+| Advance to 2000s | Headquarters | 1970s | — | Unlock aircraft, industry, specialists and second-tier research. |
+| Advance to current day | Headquarters | 2000s | — | Unlock drones, advanced ships and final upgrades. |
+| Rifleman · 2000s | Barracks | 2000s | — | All rifleman units gain 15 HP and 2 attack. |
+| Rifleman · Current day | Barracks | Current day | Armory, Rifleman · 2000s | All rifleman units gain 15 HP and 2 attack. |
+| Machine gunner · 2000s | Barracks | 2000s | — | All machine gunner units gain 18 HP and 1 attack. |
+| Machine gunner · Current day | Barracks | Current day | Armory, Machine gunner · 2000s | All machine gunner units gain 18 HP and 1 attack. |
+| Scout · 2000s | Barracks | 2000s | — | All scout units gain 10 HP and 1 attack. |
+| Scout · Current day | Barracks | Current day | Armory, Scout · 2000s | All scout units gain 10 HP and 1 attack. |
+| Anti-tank infantry · 2000s | Barracks | 2000s | — | All anti-tank infantry units gain 13 HP and 7 attack. |
+| Anti-tank infantry · Current day | Barracks | Current day | Armory, Anti-tank infantry · 2000s | All anti-tank infantry units gain 13 HP and 7 attack. |
+| Mortar team · 2000s | Barracks | 2000s | — | All mortar team units gain 14 HP and 7 attack. |
+| Mortar team · Current day | Barracks | Current day | Armory, Mortar team · 2000s | All mortar team units gain 14 HP and 7 attack. |
+| Anti-air infantry · Current day | Barracks | Current day | Armory | All anti-air infantry units gain 13 HP and 7 attack. |
+| Sniper · Current day | Military academy | Current day | Armory | All sniper units gain 11 HP and 10 attack. |
+| Light tank · 2000s | Tank factory | 2000s | — | All light tank units gain 42 HP and 7 attack. |
+| Light tank · Current day | Tank factory | Current day | Armory, Light tank · 2000s | All light tank units gain 42 HP and 7 attack. |
+| Main battle tank · 2000s | Tank factory | 2000s | — | All main battle tank units gain 67 HP and 10 attack. |
+| Main battle tank · Current day | Tank factory | Current day | Armory, Main battle tank · 2000s | All main battle tank units gain 67 HP and 10 attack. |
+| Heavy tank · Current day | Tank factory | Current day | Armory | All heavy tank units gain 102 HP and 14 attack. |
+| Infantry fighting vehicle · Current day | Tank factory | Current day | Armory | All infantry fighting vehicle units gain 48 HP and 5 attack. |
+| Tank destroyer · Current day | Tank factory | Current day | Armory | All tank destroyer units gain 44 HP and 10 attack. |
+| Self-propelled artillery · 2000s | Artillery factory | 2000s | — | All self-propelled artillery units gain 44 HP and 15 attack. |
+| Self-propelled artillery · Current day | Artillery factory | Current day | Armory, Self-propelled artillery · 2000s | All self-propelled artillery units gain 44 HP and 15 attack. |
+| Rocket artillery · Current day | Artillery factory | Current day | Armory | All rocket artillery units gain 37 HP and 14 attack. |
+| Mobile anti-aircraft gun · 2000s | Artillery factory | 2000s | — | All mobile anti-aircraft gun units gain 35 HP and 3 attack. |
+| Mobile anti-aircraft gun · Current day | Artillery factory | Current day | Armory, Mobile anti-aircraft gun · 2000s | All mobile anti-aircraft gun units gain 35 HP and 3 attack. |
+| Recon vehicle · Current day | Vehicle factory | Current day | Armory | All recon vehicle units gain 22 HP and 2 attack. |
+| Light armored vehicle · Current day | Vehicle factory | Current day | Armory | All light armored vehicle units gain 35 HP and 3 attack. |
+| Armored personnel carrier · Current day | Vehicle factory | Current day | Armory | All armored personnel carrier units gain 46 HP and 2 attack. |
+| Patrol boat · 2000s | Naval yard | 2000s | — | All patrol boat units gain 39 HP and 3 attack. |
+| Patrol boat · Current day | Naval yard | Current day | Armory, Patrol boat · 2000s | All patrol boat units gain 39 HP and 3 attack. |
+| Corvette · Current day | Naval yard | Current day | Armory | All corvette units gain 63 HP and 7 attack. |
+| Frigate · Current day | Naval yard | Current day | Armory | All frigate units gain 81 HP and 9 attack. |
+| Destroyer · Current day | Naval yard | Current day | Armory | All destroyer units gain 104 HP and 12 attack. |
+| Fighter · Current day | Airfield | Current day | Armory | All fighter units gain 40 HP and 12 attack. |
+| Strike fighter · Current day | Airfield | Current day | Armory | All strike fighter units gain 39 HP and 10 attack. |
+| Ground attack aircraft · Current day | Airfield | Current day | Armory | All ground attack aircraft units gain 49 HP and 12 attack. |
+| Strategic bomber · Current day | Airfield | Current day | Armory | All strategic bomber units gain 56 HP and 17 attack. |
+| Attack helicopter · Current day | Helipad | Current day | Armory | All attack helicopter units gain 36 HP and 7 attack. |
