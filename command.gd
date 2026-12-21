@@ -443,19 +443,23 @@ func overview():
   icon(k,Rect2(r.position+Vector2(1,4),Vector2(28,28)))
   txt(str(values[i]),r.position.x+36,y+77,19,INK,48)
   right(["Workers","Idle","Army","Active"][i],r.position.x+65,y+76,gap-78,13,FAINT)
- var list=production+construction
+ var held=production.filter(func(u):return u[18][0][1]<=0)
+ var list=held+production.filter(func(u):return u[18][0][1]>0)+construction if held else production+construction
  if list:
-  txt("In progress",x,y+115,17,INK,101,TITLE)
+  txt("%d waiting"%held.size() if held else "In progress",x,y+115,17,RED if held else INK,101,TITLE)
   txt("Click to locate",x,y+138,12,FAINT,100)
   for j in mini(list.size(),int((room-112)/51.)):
    var u=list[j]
    var k=u[18][0][0] if u[18] else u[1]
    var r=Rect2(x+111+j*51,y+101,48,49)
    var progress=1.-(u[18][0][1] if u[18] else u[9])/(db.types[k].time*10.)
-   var hot=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),name_for(k)+"   ·   %d%%   ·   Click to locate"%int(progress*100)])
+   var waiting=j<held.size()
+   var status=job(u) if waiting else "%d%%"%int(progress*100)
+   var hot=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),name_for(k)+"   ·   "+status+"   ·   Click to locate"])
    frame(r,hot)
    icon(k,r.grow(-4))
-   bar(Rect2(r.position.x+2,r.end.y-6,44,5),progress,BLACK,GOLD)
+   bar(Rect2(r.position.x+2,r.end.y-6,44,5),progress,BLACK,RED if waiting else GOLD)
+   if waiting:border(r,RED)
  else:
   txt("Workers gathering",x,y+116,17,INK,165,TITLE)
   txt("Select a worker to build.",x,y+142,13,FAINT,192,TEXT)
@@ -466,6 +470,7 @@ func overview():
 func job(u):
  if u[9]>0:return "Under construction"
  if u[31]:return u[31]
+ if u[18] and u[18][0][1]<=0:return "Runway busy" if u[1]=="airport" else "Exit blocked"
  if u[18]:return "Researching" if db.types[u[18][0][0]].get("tech",false) else "Producing"
  if u.size()>34 and u[34] and u[34].has("phase") and u[34].phase!="airborne":return u[34].phase.capitalize()
  if u[23]>0 and db.types[u[1]].get("damage",0)>0:return "Engaging"
@@ -522,10 +527,11 @@ func queue_panel(u,x,y,w):
   var k=q[0][0]
   var d=db.types[k]
   var v=clampf(1.-q[0][1]/(d.time*10.),0.,1.)
-  txt(("Researching " if d.get("tech",false) else "Creating ")+name_for(k),x,y+27,19,INK,w-64,TITLE)
+  var waiting=q[0][1]<=0
+  txt(("Ready   ·   " if waiting else "Researching " if d.get("tech",false) else "Creating ")+name_for(k),x,y+27,19,INK,w-64,TITLE)
   right("%d%%"%int(v*100),x+w-63,y+27,62,17)
-  bar(Rect2(x,y+34,w,8),v,Color("67563f"),Color("528040"))
-  txt(("Runway busy" if u[1]=="airport" else "Clear an exit") if q[0][1]<=0 else "%ds remaining"%ceili(q[0][1]/rate),x,y+60,13,FAINT,w*.55)
+  bar(Rect2(x,y+34,w,8),v,Color("67563f"),RED if waiting else Color("528040"))
+  txt(job(u) if waiting else "%ds remaining"%ceili(q[0][1]/rate),x,y+60,13,RED if waiting else FAINT,w*.55)
  else:
   txt("Production queue",x,y+27,20,INK,w,TITLE)
   bar(Rect2(x,y+34,w,8),0.,Color("796744"))
@@ -545,7 +551,8 @@ func queue_panel(u,x,y,w):
   var k=slot[0]
   var enabled=true
   var note="Click to cancel and refund the cost."
-  var over=pressable(r,["cancel",int(u[0]),int(slot[2])],["info",name_for(k)+"   ·   %ds"%ceili(slot[1]/rate),note],enabled)
+  var eta=job(u) if slot[1]<=0 else "%ds"%ceili(slot[1]/rate)
+  var over=pressable(r,["cancel",int(u[0]),int(slot[2])],["info",name_for(k)+"   ·   "+eta,note],enabled)
   frame(r,over,j==0)
   icon(k,r.grow(-3))
   if over and enabled:
@@ -558,6 +565,7 @@ func queue_panel(u,x,y,w):
   info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
   var r=Rect2(x,y+141,w,21)
   if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
+ elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","research"]:info="Upgrades apply to your whole force."
  elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
  txt(info,x,y+156,12,FAINT,w,TEXT)

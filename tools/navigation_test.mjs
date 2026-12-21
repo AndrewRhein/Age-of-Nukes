@@ -174,3 +174,54 @@ for(const spacing of [1.2,1.3,1.46]){
  assert(outside&&!site.build,'Work order failed to route around stationary armor')
 }
 console.log('Pass: builders detour around parked armor without displacing or crossing the line')
+
+// Exit searches must not project recruits or passengers across an
+// enclosure. A friendly gate can lead to a free slot beyond the gate.
+for(const kind of ['camp','apc','bunker','fort']){
+ const w=arena(),size={camp:3,apc:1,bunker:2,fort:5}[kind]
+ const center=100+(size%2)*.5,base=w.add(0,kind,center,center)
+ const low=100-Math.floor(size/2),high=low+size
+ for(let i=low;i<high;i++){
+  w.add(0,'wall',i+.5,low-.5)
+  if(i!==100)w.add(0,'wall',i+.5,high+.5)
+  w.add(0,'wall',low-.5,i+.5)
+  w.add(0,'wall',high+.5,i+.5)
+ }
+ const gate=w.add(1,'gate',100.5,high+.5)
+ const recruit=kind==='camp'
+ if(recruit)base.q.push({k:'rifle',left:1,serial:1})
+ else for(let j=0;j<3;j++){
+  const a=w.add(0,'rifle',center,center)
+  a.inside=base.id
+  base.passengers.push(a.id)
+ }
+ w.recount()
+ const attempt=()=>{if(recruit)w.stepUnit(base);else w.unload(base)}
+ const waiting=()=>recruit?base.q.length===1&&base.q[0].left===0:base.passengers.length===3
+ attempt()
+ assert(waiting(),kind+' crossed hostile gate')
+ gate.i=0
+ const blocker=w.add(0,'tank',gate.x,gate.y)
+ blocker.stance='stand'
+ w.recount()
+ attempt()
+ assert(waiting(),kind+' crossed held gate')
+ blocker.x+=12
+ attempt()
+ assert(!base.q.length&&!base.passengers.length)
+ const out=w.owned.filter(u=>u.k==='rifle')
+ assert.equal(out.length,recruit?1:3)
+ assert(out.every(a=>!a.inside&&!w.block[cell(a.x,a.y)]&&a.y>=high))
+ assert.equal(new Set(out.map(a=>cell(a.x,a.y))).size,out.length)
+}
+{
+ const w=arena(),port=w.add(0,'port',100,100)
+ w.land.fill(0);w.terrain.fill(-6)
+ for(let i=0;i<N;i++)w.land[cell(i,102)]=1
+ for(let i=0;i<N;i++)for(let j=0;j<102;j++)w.land[cell(i,j)]=1
+ w.recount()
+ assert.equal(w.spawn(port,'boat'),null,'Naval producer crossed a land strip')
+ w.land[cell(100,102)]=0
+ assert(w.spawn(port,'boat'))
+}
+console.log('Pass: recruits, garrison, transport and ship launches respect blockades and release on opening')

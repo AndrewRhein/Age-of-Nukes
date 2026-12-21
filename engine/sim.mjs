@@ -4,7 +4,7 @@ import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase} from './oil.mjs'
-import {crewTraffic,clearStep,indexTraffic,steer,detour,gateStep} from './traffic.mjs'
+import {exits,crewTraffic,clearStep,indexTraffic,steer,detour,gateStep} from './traffic.mjs'
 import {barrier} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -188,6 +188,7 @@ export class World{
  const extent=z+layers-.5+(d.sea?5.7:2.5)
  const blockers=this.owned.filter(o=>!o.b&&!o.inside&&o.hp>0&&
   Math.abs(o.x-a.x)<=extent&&Math.abs(o.y-a.y)<=extent&&!types[o.k].air)
+ let reachable
  for(let l=0;l<layers;l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
  let x=a.x+dx*(z+.5+l)+dy*off,y=a.y+dy*(z+.5+l)+dx*off,j=cell(x,y);
  if(d.sea){
@@ -202,6 +203,11 @@ export class World{
  if(x>1&&y>1&&x<N-1&&y<N-1&&!this.block[j]&&this.land[j]===+!d.sea&&
     !blockers.some(o=>Math.abs(o.x-x)<2.5&&Math.abs(o.y-y)<2.5&&
       Math.hypot(o.x-x,o.y-y)<(d.armor||d.sea?2.1:types[o.k].armor?1.4:.85))){
+ // An immediate neighbor already shares a face with the building.
+ if(l>0){
+  reachable??=exits(this,a,k,N,layers,blockers).seen
+  if(!reachable.has(j))continue
+ }
  let u=this.add(a.i,k,x,y);u.home=a.id;if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true);return u
  }}
  return null // Keep a blocked producer at 100% until an exit opens.
@@ -338,15 +344,22 @@ export class World{
  }
  unload(t){
    if(!t.passengers?.length)return
-   const left=[]
+   const left=[],radius=6+(t.b?t.size/2:0)
+   const near=this.owned.filter(v=>!v.inside&&v.hp>0&&!v.b&&!types[v.k].air&&
+    Math.abs(v.x-t.x)<=radius&&Math.abs(v.y-t.y)<=radius)
+   const occupied=new Set(near.map(v=>cell(v.x,v.y)))
+   const {cells}=exits(this,t,'rifle',N,5,near)
+   let next=0
    for(const id of t.passengers){
     const a=this.ids[id]
     if(!a)continue
     let found=false
-    for(let r=1;r<=5&&!found;r++)for(const [dx,dy] of dirs){
-     const x=Math.floor(t.x)+dx*r,y=Math.floor(t.y)+dy*r
-     if(x<1||x>=N-1||y<1||y>=N-1||!this.free(x,y)||this.owned.some(v=>!v.inside&&v.hp>0&&Math.floor(v.x)===x&&Math.floor(v.y)===y))continue
-     a.inside=0;a.x=x+.5;a.y=y+.5;this.idle(a);found=true;break
+    while(next<cells.length){
+     const j=cells[next++]
+     if(this.block[j]||occupied.has(j))continue
+     const x=j%N+.5,y=Math.floor(j/N)+.5
+     if(near.some(v=>Math.hypot(v.x-x,v.y-y)<v.radius+a.radius))continue
+     a.inside=0;a.x=x;a.y=y;this.idle(a);found=true;break
     }
     if(!found)left.push(id)
    }

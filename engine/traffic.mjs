@@ -222,3 +222,37 @@ export function crewTraffic(w,u,n){
  }
  return busy
 }
+
+// Flood outward from the sides of a producer or transport, never through
+// its corners. Only consider local exits, even if a distant gate exists.
+// The caller keeps its usual spacing and deep-water checks for final slots.
+export function exits(w,source,k,n,depth,near){
+ const sea=!!types[k].sea,unit={k,i:source.i}
+ const cells=[],seen=new Set(),sealed=new Set()
+ for(const a of near){
+  if(a===source||!!types[a.k].sea!==sea)continue
+  if(a.i!==source.i||a.braced||a.stance==='stand')
+   sealed.add(Math.floor(a.x)+Math.floor(a.y)*n)
+ }
+ function visit(x,y){
+  if(x<1||x>=n-1||y<1||y>=n-1)return
+  const j=x+y*n
+  if(seen.has(j)||sealed.has(j)||!w.walkable(unit,j))return
+  seen.add(j);cells.push(j)
+ }
+ const width=source.b?source.span||source.size:1,height=source.b?source.size:1
+ const x0=Math.floor(source.x-width/2+.5),y0=Math.floor(source.y-height/2+.5)
+ // Exclude the footprint even for a vehicle standing on passable ground.
+ for(let y=y0;y<y0+height;y++)for(let x=x0;x<x0+width;x++)sealed.add(x+y*n)
+ for(let x=x0;x<x0+width;x++){visit(x,y0+height);visit(x,y0-1)}
+ for(let y=y0;y<y0+height;y++){visit(x0+width,y);visit(x0-1,y)}
+ let head=0
+ for(let r=1;r<depth&&head<cells.length;r++){
+  const end=cells.length
+  while(head<end){
+   const j=cells[head++],x=j%n,y=Math.floor(j/n)
+   visit(x+1,y);visit(x-1,y);visit(x,y+1);visit(x,y-1)
+  }
+ }
+ return {cells,seen}
+}

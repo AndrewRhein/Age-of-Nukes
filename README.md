@@ -54,7 +54,7 @@ The four countries share the same baseline. A Conquest start gives every player 
 - Click the epoch strip or press F2 to compare the 27 equipment lines. Select a cell to jump to its producer. Missing facilities take you to the worker building tab. Research, construction and training use the same requirements shown in the tree. Press H to find headquarters.
 - Advance at headquarters. Research individual lines at their production building. The last upgrade requires a completed armory. Existing units retain their health percentage and new units inherit completed upgrades. See `engine/rules.mjs` for the shared tiers and per-country limits.
 - Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. On a move or building assault with 12 or more units, ranks cut off by water or a sealed wall form up on their own side. If a crossing opens while they are moving, they can continue toward the original order. Issue a fresh order to troops that have already stopped. Weapons with sufficient range can still fire across the gap.
-- A blocked production exit holds the completed order until there is room.
+- A blocked production exit holds the completed order at 100%. Deselect your units to see waiting orders first, outlined in red. Click one to jump to the producer. Clear a connected exit and the queue resumes automatically. Barracks, factories, shipyards and transports cannot deploy through a sealed wall. A friendly gate can provide an exit unless occupied by a blocker. Unload beside open ground and retry after clearing a blocked path.
 
 ## Building visuals and defenses
 
