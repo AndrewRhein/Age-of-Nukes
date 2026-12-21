@@ -72,7 +72,7 @@ const chk = __check();
 // ---- software renderer ----
 const SS = 2, W = 1000 * SS, H = 700 * SS;
 const span = Math.max(sz.x, sz.z * 1.3, sz.y * 1.4);
-const target = new THREE.Vector3(0, Math.min(sz.y * 0.42, 1.6), 0);
+const target = new THREE.Vector3(0, (html.includes('sz.y > 20 ? sz.y*0.42') && sz.y > 20) ? sz.y * 0.42 : Math.min(sz.y * 0.42, 1.6), 0);
 const dist0 = span * 2.35;
 const lin = h => new THREE.Color(h); // light colours are used as-is by three r128
 const SKY = lin(0xfff2dd), GND = lin(0x2c3330), SUNC = lin(0xfff0d8), FILLC = lin(0xd8e4ff);
