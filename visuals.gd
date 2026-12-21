@@ -11,6 +11,7 @@ var scene
 var fog
 var objs={}
 var remains=[]
+var plume=ShaderMaterial.new()
 var burnt
 const ARMOR=["tank","lightTank","heavyTank","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
 var surface
@@ -28,6 +29,7 @@ const lengths={
 
 func _init(parent):
  scene=parent
+ plume.shader=preload("res://exhaust.gdshader")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  unit_defs=db.types
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
@@ -220,6 +222,13 @@ func make(u):
     plane.material_override=mat
  elif model:
   body.scale=Vector3.ONE*model.s
+  if model.has("exhaust"):
+   rig.jets=[]
+   for socket in model.exhaust:
+    var jet=piece(body,quad,plume)
+    jet.position=Vector3(socket[0],socket[1],socket[2])
+    jet.custom_aabb=AABB(Vector3(-1,-.5,-.5),Vector3(1.5,1,1))
+    rig.jets.append(jet)
   for part in model.frames[0]:
    var v=piece(body,meshes[int(part[0])],team_mats[seat])
    v.position=Vector3(part[1],part[2],part[3])
@@ -252,7 +261,16 @@ func update(u,dt,time,instant=false):
  var q=1.0 if rig.first or instant else 1.-exp(-dt*20.)
  var angle=u[5] if not d.get("b",false) else 0.
  var gun=u[6]
+ var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
+ if d.get("facility","")=="airport" and d.get("air",false):
+  var roll=clampf(-turn*2.4,-.48,.48) if air and u[11]!=0 else 0.
+  b.rotation.x=lerpf(b.rotation.x,roll,1.-exp(-dt*6.))
+  if rig.has("jets"):
+   for jet in rig.jets:
+    jet.visible=u[11]!=0
+    var pulse=1.+.085*sin(time*41.+id)+.055*cos(time*29.+jet.position.z*7.)
+    jet.scale=Vector3((.51 if air else .29)*pulse,.17 if u[1]=="fighter" else .24,1.)
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
  b.position.y=lerpf(b.position.y,2.5+sin(time*2.+id)*.048 if air else 0.0,q)
@@ -397,7 +415,11 @@ func update_kit(rig,u,d,seat,air,time,action):
      part.position=Vector3(rest[1],rest[2],rest[3])-part.transform.basis.x*kick
    "rotor":part.rotation.y=time*18.
    "tail":part.rotation.z=time*31.
-   "gear":part.visible=not air
+   "gear":
+    rig.gear=move_toward(rig.get("gear",0. if air else 1.),0. if air else 1.,minf(.12,maxf(0.,time-rig.get("gear_time",time)))*2.8)
+    rig.gear_time=time
+    part.visible=rig.gear>.01
+    part.position.y=(1.-rig.gear)*.16
 
 func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)

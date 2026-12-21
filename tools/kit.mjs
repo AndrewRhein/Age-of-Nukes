@@ -278,7 +278,10 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const frames=[keys.map(p=>[encode(batches[p]),...parts[p]||[0,0,0]])]
  const tipPart=keys.includes('barrel')?'barrel':yaw?'turret':'body'
  const footprint=d.b?[d.size,d.size]:d.air?[ratio*.72,ratio*.64]:[scale*size.z*2.25,scale*size.z*1.15]
- catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,
+ // Socket centers at the authored F-22 and F-35 nozzle exits.
+ const outlets={fighter:[[-8.39,1.9,-.62],[-8.39,1.9,.62]],jet:[[-7.54,1.9,0]]}
+ const exhaust=outlets[k]?.map(p=>arr(world(root,p).multiplyScalar(scale)))
+ catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,exhaust,
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
   turret:!!yaw,recoil:['tank','heavyTank','lightTank','arty','atGun'].includes(k)?.113:.046}
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))

@@ -3,6 +3,7 @@ import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase} from './oil.mjs'
+import {clearStep,indexTraffic,steer} from './traffic.mjs'
 import {barrier} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -478,16 +479,36 @@ export class World{
    const sx=u.x,sy=u.y
    while(u.path.length&&budget>1e-6){
      const j=u.path.at(-1)
-     if(!this.walkable(u,j))break
+     if(!this.walkable(u,j)){u.path=null;return true}
      const dx=j%N+.5-u.x,dy=(j/N|0)+.5-u.y,len=Math.hypot(dx,dy)
+     if(len<.64&&cell(u.x,u.y)===j&&u.segment&&u.path.length===1){u.path.pop();break}
+     if(len<.48&&u.path.length>1){
+      const next=u.path.at(-2)
+      if(clearStep(this,u,next%N+.5,(next/N|0)+.5,N)){u.path.pop();continue}
+     }
      if(len<.0001){u.path.pop();continue}
      const ds=Math.min(len,budget)
-     u.x=round(u.x+dx*ds/len);u.y=round(u.y+dy*ds/len)
+     const vx=dx*ds/len,vy=dy*ds/len
+     if(!clearStep(this,u,round(u.x+vx),round(u.y+vy),N)){u.path=null;return true}
+     const side=steer(this,u,vx,vy,N)
+     if(side){
+      if(side>0){
+       u.x=round(u.x+u.shiftX);u.y=round(u.y+u.shiftY);u.walk+=ds;u.move=true
+      }
+      // A stationary unit can occupy an intermediate waypoint forever.
+      // Skip just that point when the next point is directly accessible.
+      if(u.path.length>1){
+       const next=u.path.at(-2),x=next%N+.5,y=(next/N|0)+.5
+       if(Math.abs(x-u.x)<1.7&&Math.abs(y-u.y)<1.7&&clearStep(this,u,x,y,N))u.path.pop()
+      }else if(!o.k&&this.gap(u,o)<1.25)u.path.pop()
+      break
+     }
+     u.x=round(u.x+vx);u.y=round(u.y+vy)
      u.walk+=ds;budget-=ds;u.move=true
      if(ds>=len-.0001)u.path.pop()
    }
    if(u.move)u.angle=Math.atan2(u.y-sy,u.x-sx)
-   return u.move||u.path.length>0
+   return u.move||u.segment||u.path.length>0
  }
  }
  let dx=target.x-u.x,dy=target.y-u.y,len=Math.hypot(dx,dy);
@@ -708,6 +729,7 @@ export class World{
  if(this.tick%20===0)for(let p of this.players)if(p.bot&&!p.dead)this.ai(p);
  this.indexTargets()
  resolve(this)
+ indexTraffic(this)
  for(let o of this.active)if(o.hp>0)this.stepUnit(o);
  // Limit displacement over the whole tick, regardless of crowd size.
  // Passing traffic yields to a stationary worker, guard or firing line.

@@ -164,3 +164,23 @@ for(const k of ['wall','reinforced']){
  assert.equal(variant(g),closed)
 }
 console.log('Pass: wall corners, gate families, friendly passage and hostile exclusion')
+
+// A parked unit keeps its position. Traffic passes on a flank. Opposing
+// vehicles must make it through a narrow opening without swapping centers.
+for(const k of ['tank','rifle'])for(const mode of ['parked','head-on','gate']){
+ reset()
+ const a=w.add(0,k,80.5,85.5),b=w.add(0,k,90.5,85.5)
+ if(mode==='gate')for(let z=70;z<100;z++)w.add(0,z===85?'gate':'wall',85.5,z+.5)
+ w.order(a,100.5,85.5)
+ if(mode!=='parked')w.order(b,76.5,85.5)
+ w.recount()
+ for(let tick=0;tick<175;tick++){
+  w.step()
+  assert(dist(a,b)>(a.radius+b.radius)*.68)
+  for(const u of [a,b])assert(w.walkable(u,cell(u.x,u.y)))
+ }
+ assert(a.x>99)
+ if(mode==='parked')assert.deepEqual([b.x,b.y],[90.5,85.5])
+ else assert(b.x<78)
+}
+console.log('Pass: infantry and armor sidestep parked and opposing units, including at gates')

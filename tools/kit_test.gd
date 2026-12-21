@@ -43,6 +43,23 @@ func test():
      quit(14)
      return
     continue
+  if k in ["fighter","jet"]:
+   if rig.jets.size()!=(2 if k=="fighter" else 1):
+    quit(15)
+    return
+   u[5]=1.7
+   vis.update(u,.05,.35)
+   if absf(rig.body.rotation.x)<.01 or not rig.jets[0].visible or rig.jets[0].position.x>=0:
+    printerr("Missing bank or exhaust ",k)
+    quit(16)
+    return
+   u[13]=true
+   u[11]=0
+   for j in 12:vis.update(u,.05,.4+.05*j)
+   if rig.gear<.99 or rig.jets[0].visible or absf(rig.body.rotation.x)>.02:
+    printerr("Landing fails to settle ",k)
+    quit(17)
+    return
   if m.turret:
    var part=rig.parts[int(m.tipPart)]
    var shot={"x":42.,"y":41.,"k":k,"from":id}
