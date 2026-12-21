@@ -28,3 +28,8 @@
 28-airport
 29-heliport
 30-droneBase
+31-port
+32-shipyard
+33-armory
+34-research
+35-repair
