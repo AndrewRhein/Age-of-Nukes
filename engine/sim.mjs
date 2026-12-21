@@ -7,7 +7,8 @@ import {clearStep,indexTraffic,steer,detour} from './traffic.mjs'
 import {barrier} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
-import {marchPath} from './march.mjs'
+import {regions,nearest} from './regions.mjs'
+import {marchPath,approach} from './march.mjs'
 import {mounts} from './mounts.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
@@ -20,7 +21,7 @@ const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math
 export const basepoints=[[43,56],[165,152],[152,43],[56,165]];
 export class World{
  constructor(room){
- this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.shells=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
+ this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.shells=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  for(let j=0;j<N*N;j++){
  let x=j%N+.5,y=(j/N|0)+.5,u=x-mid,v=y-mid;
@@ -152,6 +153,7 @@ export class World{
   for(const u of this.owned)if(u.i===0)applyTier(u,p,types[u.k])
   this.recount()
  }
+ layoutChanged(){this.layout++;this.regions=null}
  free(x,y){let j=x+y*N;return !this.oilLand[j]&&this.land[j]&&!this.block[j]&&!this.fields[j]}
  node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=[240,150,1100][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
  footprint(o,f){let d=o.size/2,dx=(o.span||o.size)/2;for(let y=Math.round(o.y-d);y<o.y+d-.01;y++)for(let x=Math.round(o.x-dx);x<o.x+dx-.01;x++)f(y*N+x)}
@@ -166,7 +168,8 @@ export class World{
  this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
    this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0
  }else if(d.surface)this.footprint(o,j=>this.fields[j]=o.id)
- else if(o.b||i<0)this.footprint(o,j=>this.block[j]=o.id);
+ else if(o.b||i<0){this.footprint(o,j=>this.block[j]=o.id);this.layoutChanged()}
+ if(k==='bridge'&&!unfinished)this.layoutChanged()
  return o
  }
  spawn(a,k){
@@ -278,11 +281,18 @@ export class World{
     return
    }
    const gap=group.some(u=>types[u.k].sea)?2.55:group.some(u=>types[u.k].armor)?1.7:1.04
-   const march=group.length>=12&&!tar?{x,y}:null
+   const assault=tar?.b&&tar.i!==i&&tar.i>=0
+   const march=group.length>=12&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
+    target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
    for(const slot of slots(group,{x,y},formations.includes(shape)?shape:'line',gap,u=>c.queue&&u.route.at(-1)||u)){
     let u=slot.unit
     if(u.job==='fuel')continue
     const order={march,x:clamp(slot.x,1,N-1),y:clamp(slot.y,1,N-1),id:tar?.id,attack:c.attack||mode==='patrol',mode}
+    if(march){
+     march.rx=Math.max(march.rx,Math.abs(order.x-x))
+     march.ry=Math.max(march.ry,Math.abs(order.y-y))
+     if(assault){order.x+=tar.x-x;order.y+=tar.y-y}
+    }
     if(c.queue&&['advance','move','attack','attackTo'].includes(u.job)){
      if(u.route.length<20)u.route.push(order)
     }else{
@@ -326,7 +336,7 @@ export class World{
    const bridge=tile?.k==='bridge'&&!tile.build
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  this.idle(u);u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
@@ -404,7 +414,7 @@ export class World{
  gap(u,o){return o.b||o.i<0?Math.hypot(Math.max(0,Math.abs(o.x-u.x)-(o.span||o.size)/2),Math.max(0,Math.abs(o.y-u.y)-o.size/2)):dist(u,o)}
  // Deterministic A* with reusable arrays. Keep the closest fallback for coasts
  // and occupied sites, and forbid moving diagonally between blocked corners.
- route(u,o,range){
+ route(u,o,range,projected=false){
  const start=cell(u.x,u.y);
  const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
  const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
@@ -442,7 +452,21 @@ export class World{
    if(closest<=(r+.5)**2){stopSq=Math.max(stopSq,closest);break}
   }
  }
+ // Short routes stay local. If this search gets expensive, share
+ // connectivity with the rest of the army instead of proving the same
+ // destination unreachable with a full-map search for every soldier.
+ let probe=projected?-1:this.regions?.[types[u.k].sea?'water':u.i]?0:192
  while(end){
+  if(probe--===0){
+   const map=regions(this,u,N,types[u.k].sea),id=map.labels[start]
+   if(id&&map.labels[cell(o.x,o.y)]!==id){
+    const j=nearest(map,id,N,o,wide,half),x=j%N+.5,y=(j/N|0)+.5
+    if(this.gap({x,y},o)>range){
+     u.fallback=this.layout
+     return this.route(u,{x,y},.01,true)
+    }
+   }
+  }
   let j=pop();if(seen[j]===serial+0x80000000)continue;seen[j]=serial+0x80000000;
   let x=j%N,y=j/N|0,dx=Math.max(0,Math.abs(x+.5-o.x)-wide),dy=Math.max(0,Math.abs(y+.5-o.y)-half),s=dx*dx+dy*dy;
   if(s<score&&valid(j)){score=s;best=j;if(s<=stopSq)break}
@@ -463,10 +487,21 @@ export class World{
  moveTo(u,o,range=.47){
  const d=types[u.k];let target=o;
  if(!d.air){
+ const original=o
+ if(u.march){
+  if(u.approach&&u.approach.version!==this.layout){u.approach=null;u.path=null}
+  o=approach(this,u,o,N,d.sea,range)
+  if(o!==original){
+   if(this.gap(u,o)<.46)return false
+   range=.47
+  }
+ }
+ if(u.fallback!==undefined&&u.fallback!==this.layout)u.path=null
  const blocked=u.path?.length&&(!this.walkable(u,u.path.at(-1))||!this.walkable(u,u.path[0]))
  if(blocked&&u.segment&&u.march)u.march[d.sea?'sea':'land']=null
  if(!u.path||!u.path.length&&u.segment||blocked||u.routeId!==o.id||this.tick>u.repath){
- const leg=marchPath(this,u,o,N,d.sea)
+ u.fallback=undefined
+ const leg=marchPath(this,u,o,N,d.sea,range)
  u.segment=!!leg
  u.path=leg||this.route(u,o,Math.max(range,.72));u.routeId=o.id;u.repath=this.tick+(o.k&&!o.b&&o.i>=0?8:1200)}
  if(!u.path.length){
@@ -490,7 +525,7 @@ export class World{
      const ds=Math.min(len,budget)
      const vx=dx*ds/len,vy=dy*ds/len
      if(!clearStep(this,u,round(u.x+vx),round(u.y+vy),N)){u.path=null;return true}
-     if(o===u.dest&&(u.job==='move'||u.job==='advance')){
+     if((o===u.dest||o===u.approach)&&(u.job==='move'||u.job==='advance')){
       if(!u.checkAt||this.tick>=u.checkAt){
        if(u.checkAt&&Math.hypot(u.x-u.checkX,u.y-u.checkY)<.8){
         if(this.gap(u,o)<1.75){this.idle(u);return false}
@@ -501,7 +536,7 @@ export class World{
      }
      const side=steer(this,u,vx,vy,N)
      if(side){
-      if(o===u.dest&&(u.segment||u.path.length>1||this.gap(u,o)>1.75)){
+      if((o===u.dest||o===u.approach)&&(u.segment||u.path.length>1||this.gap(u,o)>1.75)){
        if(u.lastObstruction!==j){u.lastObstruction=j;u.holds=0}
        if(++u.holds>=8){
         u.holds=0
@@ -561,7 +596,7 @@ export class World{
    u.busy=25
  }
  if(u.job==='build'){
- if(o.build){o.build--;if(!o.build)this.oilDirty=true;o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
+ if(o.build){o.build--;if(!o.build){this.oilDirty=true;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
  else o.hp=Math.min(o.max,o.hp+2);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;if(u.follow?.length){u.target=u.follow.shift();u.path=null;u.busy=0}
  else if(o.k==='field')this.order(u,o.x,o.y,o);
@@ -772,8 +807,8 @@ export class World{
  let push=(limit-gap)*.13;
  if(push>0)for(let o of [a,b]){
  if(!o.yieldLeft||!o.move&&(a.move||b.move))continue;
- let shift=Math.min(push,o.yieldLeft),s=(o===a?shift:-shift)/gap,x=round(o.x+dx*s),y=round(o.y+dy*s),i=cell(x,y);
- if(x>0&&y>0&&x<N&&y<N&&!this.block[i]&&this.land[i]===+!types[o.k].sea){o.x=x;o.y=y;o.yieldLeft-=shift}
+ let shift=Math.min(push,o.yieldLeft),s=(o===a?shift:-shift)/gap,x=round(o.x+dx*s),y=round(o.y+dy*s);
+ if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
  }}
  for(let p of this.players)if(!p.dead&&p.hq.hp<=0){p.dead=true;for(let o of this.owned)if(o.i===p.id)o.hp=0;this.note(-1,p.name+' eliminated')}
@@ -784,6 +819,7 @@ export class World{
  if(air.fixed(o.k))air.release(this,o);
  if(['pipe','oil','refinery'].includes(o.k))this.oilDirty=true
  if(o.k==='pipe'){const p=this.players[o.i];if(!p.cuts.size)this.note(o.i,'Pipeline hit. Replace missing sections under Roads.');p.cuts.add(cell(o.x,o.y))}
+ if(o.i<0||o.k==='bridge'||o.b&&!types[o.k].surface&&o.k!=='field')this.layoutChanged()
  if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});
  if(o.i>=0&&!o.inside)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});
  delete this.ids[o.id];return false

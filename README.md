@@ -49,7 +49,8 @@ The four countries share the same baseline. A Conquest start gives every player 
 - Riflemen need 36 Food and 16 Money. A barracks trains one every three seconds. Specialist infantry can require Steel. Units with a higher population cost count toward the same 500 slots.
 - Click the epoch strip or press F2 to compare the 27 equipment lines. Select a cell to jump to its producer. Missing facilities take you to the worker building tab. Research, construction and training use the same requirements shown in the tree. Press H to find headquarters.
 - Advance at headquarters. Research individual lines at their production building. The last upgrade requires a completed armory. Existing units retain their health percentage and new units inherit completed upgrades. See `engine/rules.mjs` for the shared tiers and per-country limits.
-- Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. A blocked production exit holds the completed order until there is room.
+- Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. On a move or building assault with 12 or more units, ranks cut off by water or a sealed wall form up on their own side. If a crossing opens while they are moving, they can continue toward the original order. Issue a fresh order to troops that have already stopped. Weapons with sufficient range can still fire across the gap.
+- A blocked production exit holds the completed order until there is room.
 
 ## Building visuals and defenses
 
@@ -70,6 +71,7 @@ Watch for staggered attack waves. Larger waves can split off a flanking group. I
 ```sh
 node tools/mechanics.mjs
 node tools/conquest_test.mjs
+node tools/navigation_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/ballistics_test.mjs

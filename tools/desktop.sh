@@ -9,6 +9,7 @@ npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
 node tools/bake.mjs
 node tools/mechanics.mjs
 node tools/conquest_test.mjs
+node tools/navigation_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/ballistics_test.mjs
