@@ -101,3 +101,51 @@ for(const kind of ['gate','bridge']){
  assert.ok(group.every(a=>a.x<100))
 }
 console.log('Pass: breach response, friendly gates, bridge completion, naval passage and cross-bank fire')
+
+// Friendly traffic may queue, but can never push through a deliberate block.
+for(const mode of ['gate','gap','bridge','alternate']){
+ const w=arena()
+ for(let y=0;y<N;y++){
+  if(mode==='bridge')w.land[cell(100,y)]=0
+  else if(y!==90)w.add(0,mode==='alternate'&&y===101?'gate':'wall',100.5,y+.5)
+ }
+ if(mode!=='gap')w.add(0,mode==='bridge'?'bridge':'gate',100.5,90.5)
+ const blocker=w.add(0,'tank',100.5,90.5)
+ w.command(0,{kind:'stop',ids:[blocker.id]})
+ w.command(0,{kind:'up',what:'stand',ids:[blocker.id]})
+ const column=troops(w,24,78.5,6)
+ send(w,column,null,12250,9050)
+ for(let tick=0;tick<500;tick++){
+  w.step()
+  assert.deepEqual([blocker.x,blocker.y],[100.5,90.5])
+  for(const u of column)if(Math.floor(u.x)===100)assert(mode==='alternate'&&Math.floor(u.y)===101)
+ }
+ assert(column.every(a=>mode==='alternate'?a.x>102:a.x<100))
+ if(mode==='alternate')continue
+ if(mode==='gate')w.order(blocker,111.5,88.5)
+ else blocker.hp=0
+ run(w,60)
+ assert(w.walkable(column[0],cell(100,90)))
+ send(w,column,null,12250,9050)
+ run(w,480)
+ assert(column.every(a=>a.x>102),mode)
+}
+console.log('Pass: tactical gate, bridge and wall-gap blocks, alternate route, release on movement or death')
+for(const vertical of [false,true]){
+ const w=arena(),column=[]
+ for(let y=0;y<N;y++)w.add(0,y===104?'gate':'wall',...vertical?[y+.5,104.5]:[104.5,y+.5])
+ for(const side of [1,-1]){
+  const group=Array.from({length:80},(_,i)=>{
+   const x=104.5-side*(12+i%8*1.5),y=99+Math.floor(i/8)*1.5
+   return w.add(0,i%4?'rifle':'tank',...vertical?[y,x]:[x,y])
+  })
+  send(w,group,null,10450+(vertical?0:side*2550),10450+(vertical?side*2550:0))
+  column.push(...group.map(a=>[a,side]))
+ }
+ for(let t=0;t<1200;t++){
+  w.step()
+  for(const [a] of column)assert(w.walkable(a,cell(a.x,a.y)))
+ }
+ assert(column.every(([a,s])=>((vertical?a.y:a.x)-104.5)*s>2))
+}
+console.log('Pass: 160 mixed troops through one gate from opposite sides on both axes')

@@ -62,6 +62,8 @@ The PC baker maps the standalone models (56–62) to the shared headquarters, ho
 
 Place concrete or reinforced wall segments on neighboring squares and use a one-square gate in the line. Turns select a corner automatically. A gate beside reinforced wall uses the heavier frame. Friendly ground units open it on approach. Hostile units remain blocked even during friendly passage. City start includes a sample perimeter.
 
+To block traffic, park a ground unit on a gate or bridge. Use **Stop** and **Stand ground** to keep defenders in place, including in one-tile gaps between structures. Other troops must use an open route or stop short. Move or destroy the blocker to reopen passage. Give a fresh order to groups that have already stopped. At a clear gate opposing friendly columns take turns.
+
 Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the effect. Destroyed buildings with a rubble frame leave cosmetic debris for 22 game seconds. The site can be rebuilt immediately.
 
 ## Solo opponents

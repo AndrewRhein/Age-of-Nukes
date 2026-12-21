@@ -3,7 +3,7 @@ import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase} from './oil.mjs'
-import {clearStep,indexTraffic,steer,detour} from './traffic.mjs'
+import {clearStep,indexTraffic,steer,detour,gateStep} from './traffic.mjs'
 import {barrier} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -318,7 +318,7 @@ export class World{
    }
  }else if(kind==='stop')for(let u of units){
    u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[]
-   if(u.job!=='fuel')this.idle(u)
+   if(u.job!=='fuel'){this.idle(u);u.braced=true}
  }
  }
  clearRoute(u){u.route=[];u.patrol=null;u.escort=null;u.anchor=null}
@@ -350,12 +350,13 @@ export class World{
  walkable(u,j){
    const tile=this.ids[this.fields[j]],b=this.ids[this.block[j]]
    const bridge=tile?.k==='bridge'&&!tile.build
+   if(this.closed?.size&&this.closed.has(j))return false
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
- this.idle(u);u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
+ this.idle(u);u.braced=false;u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
  if(o?.hp>0){
  if(o.i===u.i&&o!==u&&foot(u)&&types[o.k].carry&&!o.build&&o.passengers.length<types[o.k].carry&&!(u.k==='worker'&&o.hp<o.max)){u.job='board'}
  else if(o.i>=0&&o.i!==u.i&&types[u.k].damage&&this.can(u,o))u.job='attack';
@@ -527,6 +528,7 @@ export class World{
  {
    const tile=this.ids[this.fields[cell(u.x,u.y)]]
    let budget=d.speed/T*(tile?.k==='road'&&!tile.build?1.35:1)
+   if(!d.sea&&o===u.dest&&gateStep(this,u,o,N,budget))return true
    const sx=u.x,sy=u.y
    while(u.path.length&&budget>1e-6){
      const j=u.path.at(-1)
@@ -813,11 +815,11 @@ export class World{
  if(this.tick%20===0)for(let p of this.players)if(p.bot&&!p.dead)this.ai(p);
  this.indexTargets()
  resolve(this)
- indexTraffic(this)
+ indexTraffic(this,N)
  for(let o of this.active)if(o.hp>0)this.stepUnit(o);
  // Limit displacement over the whole tick, regardless of crowd size.
  // Passing traffic yields to a stationary worker, guard or firing line.
- for(let a of this.army)a.yieldLeft=a.move?.045:.012;
+ for(let a of this.army)a.yieldLeft=a.move?.045:a.job==='idle'?0:.012;
  // Collision corrections total at most .045 per unit. Adjacent 2x2
  // buckets cover all possible contacts. Preserve original pair order.
  const cells=new Map(),candidates=[]

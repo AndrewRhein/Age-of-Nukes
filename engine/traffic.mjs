@@ -1,7 +1,9 @@
 // The simulation processes movers in ID order. Buckets hold references so
 // later movers see the positions already claimed by earlier ones.
 import {types} from './roster.mjs'
-export function indexTraffic(world){
+export function indexTraffic(world,n){
+ const closed=new Set()
+ const queues=new Map()
  const buckets=world.traffic??=new Map()
  for(const group of buckets.values())group.length=0
  for(const a of world.army){
@@ -10,6 +12,42 @@ export function indexTraffic(world){
   let group=buckets.get(key)
   if(!group)buckets.set(key,group=[])
   group.push(a)
+  // A unit parked on a choke point controls the whole tile. Waiting
+  // movers never reserve it. A new order releases the block immediately.
+  if(!types[a.k].sea&&a.job==='idle'&&!a.move&&!a.escort&&!a.patrol&&!a.route.length){
+   const j=Math.floor(a.x)+n*Math.floor(a.y)
+   const pinched=(a.braced||a.stance==='stand')&&
+    ((world.block[j-1]&&world.block[j+1])||(world.block[j-n]&&world.block[j+n]))
+   if(pinched||world.ids[world.block[j]]?.k==='gate'||world.ids[world.fields[j]]?.k==='bridge')closed.add(j)
+  }
+  const l=a.lane
+  if(l){
+   const k=l.dir
+   if(!queues.has(k))queues.set(k,[])
+   const d=(a.x-l.x)*l.fx+(a.y-l.y)*l.fy
+   const lateral=(a.y-l.y)*l.fx-(a.x-l.x)*l.fy
+   l.distance=-d+Math.abs(lateral-.43)
+   if(d<-.55)queues.get(k).push(a)
+   else {l.rank=0;l.wait=false}
+  }
+ }
+ const last=world.closed
+ if((last?.size||0)!==closed.size||[...closed].some(j=>!last.has(j)))world.layoutChanged()
+ world.closed=closed
+ // Alternate six-second batches when both approaches have traffic.
+ // Units already in the throat finish before staging for another turn.
+ for(const [dir,q] of queues){
+  const gate=world.ids[world.block[Math.abs(dir)]]
+  if(gate?.k!=='gate')continue
+  const other=queues.get(-dir)
+  if(q.length&&(!gate.flow||!other?.length||gate.flow!==dir&&world.tick>=gate.turnAt)){
+   if(gate.flow!==dir){gate.flow=dir;gate.turnAt=world.tick+60}
+  }
+  q.sort((a,b)=>a.lane.distance-b.lane.distance||a.id-b.id)
+  for(let i=0;i<q.length;i++){
+   q[i].lane.rank=i
+   q[i].lane.wait=gate.flow!==dir
+  }
  }
 }
 
@@ -42,7 +80,7 @@ export function steer(w,u,dx,dy,n){
  const length=dx*dx+dy*dy
  // Keep a solid core during a temporary squeeze past a blocked rank.
  const tight=u.segment||w.block[Math.floor(u.x)+n*Math.floor(u.y)]
- const clearance=u.bypass>w.tick ? .68 : tight ? .72 : .9
+ const clearance=u.lane ? .72 : u.bypass>w.tick ? .68 : tight ? .72 : .9
  // Test the swept segment, not just the endpoints. Let units already
  // touching move apart. Opposing traffic tries its own right side first.
  outer:for(let i=0;i<turns.length;i++){
@@ -51,7 +89,7 @@ export function steer(w,u,dx,dy,n){
   for(const b of near){
    const x=b.x-u.x,y=b.y-u.y,dot=x*vx+y*vy
    if(dot<=0)continue
-   const t=Math.min(1,dot/length),r=(b.radius+u.radius)*clearance
+   const t=Math.min(1,dot/length),r=(b.radius+u.radius)*(b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
    if((x-vx*t)**2+(y-vy*t)**2<r*r)continue outer
   }
   if(!i)return 0
@@ -83,4 +121,76 @@ export function detour(w,u,goal,n){
  if(!via)return
  u.path=[via]
  u.segment=true
+}
+
+// Keep the two streams through a narrow gate on their own right. Only
+// replace the short, straight approach. The normal path still chooses
+// which gate, and regular steering checks every step for collisions.
+export function gateStep(w,u,goal,n,speed){
+ let lane=u.lane
+ if(lane&&(lane.goal!==goal||lane.version!==w.layout||lane.expires<w.tick)){
+  u.lane=null;u.path=null
+  return true
+ }
+ if(!lane){
+  for(let i=u.path.length-1;i>=Math.max(0,u.path.length-9);i--){
+   const j=u.path[i],b=w.ids[w.block[j]]
+   if(b?.k!=='gate'||b.build||b.i!==u.i)continue
+   const step=w.block[j-n]&&w.block[j+n]?1:w.block[j-1]&&w.block[j+1]?n:0
+   if(!step)return false
+   const sign=Math.sign((step===1?b.x-u.x:b.y-u.y))
+   const fx=step===1?sign:0,fy=step===n?sign:0
+   if((goal.x-b.x)*fx+(goal.y-b.y)*fy<3)return false
+   const depth=(b.x-u.x)*fx+(b.y-u.y)*fy
+   if(depth>7||Math.abs((u.y-b.y)*fx-(u.x-b.x)*fy)>6)return false
+   for(let k=-Math.ceil(depth);k<=3;k++)if(!w.walkable(u,j+k*step*sign))return false
+   lane=u.lane={x:b.x,y:b.y,fx,fy,version:w.layout,goal,dir:j*sign,rank:0,expires:w.tick+900}
+   return true
+  }
+ }
+ if(!lane)return false
+ const {x,y,fx,fy}=lane
+ const along=(u.x-x)*fx+(u.y-y)*fy,side=(u.y-y)*fx-(u.x-x)*fy
+ if(along>=2.6){
+  u.lane=null;u.path=null
+  return true
+ }
+ let ahead,across
+ if(lane.wait){
+  ahead=-1.95-(lane.rank%7)*1.18
+  across=Math.min(9,1.75+Math.floor(lane.rank/7)*1.14)
+ }else if(lane.rank){
+  const rank=lane.rank
+  ahead=-.4-Math.min(6,rank)*.98
+  across=.43
+  if(rank>6){
+   ahead=-5.7-((rank-7)%5)*1.15
+   across=Math.min(9,1.7+Math.floor((rank-7)/5)*1.15)
+  }
+  if(side<-.5&&along< -2)across=Math.min(1.5,across)
+ }else if(along<-.5&&Math.abs(side-.43)>.035){
+  ahead=Math.max(along,Math.min(-.87,along+.6));across=.43
+ }else if(along<.65){
+  ahead=.95;across=.43
+ }else{
+  ahead=3.3;across=.62
+ }
+ const dx=(ahead-along)*fx-(across-side)*fy,dy=(ahead-along)*fy+(across-side)*fx
+ if(Math.abs(dx)+Math.abs(dy)<.035)return true
+ const factor=Math.min(1,speed/Math.max(.0001,Math.hypot(dx,dy)))
+ let vx=dx*factor,vy=dy*factor
+ const round=a=>Math.round(a*10000)/10000
+ if(!clearStep(w,u,round(u.x+vx),round(u.y+vy),n)){
+  u.lane=null;u.path=null;return true
+ }
+ const shift=steer(w,u,vx,vy,n)
+ if(shift<0&&along>-.85&&along<.85&&side<.44){
+  const correction=Math.min(.445-side,speed)
+  vx=-fy*correction;vy=fx*correction
+  if(!clearStep(w,u,round(u.x+vx),round(u.y+vy),n)||steer(w,u,vx,vy,n)!==0)return true
+ }else if(shift<0)return true
+ if(shift>0){vx=u.shiftX;vy=u.shiftY}
+ u.angle=Math.atan2(vy,vx);u.move=true;u.walk+=Math.hypot(vx,vy)
+ u.x=round(u.x+vx);u.y=round(u.y+vy)
+ return true
 }
