@@ -135,6 +135,29 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  assert.equal(building.hp,building.max-types.mortar.damage)
  assert.equal(far.hp,far.max);assert.equal(ally.hp,ally.max)
 }
+// A formation slot inside a blocked square must choose the same nearest
+// legal center without scanning the full map. Count probes, not wall time.
+{
+ const w=new World(options),unit=w.add(0,'rifle',85.5,100.5)
+ w.land.fill(1);w.block.fill(0);w.fields.fill(0)
+ for(let y=98;y<=102;y++)for(let x=98;x<=102;x++)w.land[cell(x,y)]=0
+ let probes=0
+ const valid=w.walkable.bind(w)
+ w.walkable=(u,j)=>{probes++;return valid(u,j)}
+ const goal={x:100.1,y:100.5}
+ const path=w.route(unit,goal,.72)
+ assert.equal(path[0],cell(97,100))
+ assert(path.every(j=>valid(unit,j)))
+ assert(probes<2000,'Blocked formation slot searched beyond the neighborhood')
+ // The best geometric option may be on a separate island. Exhaust the
+ // reachable component in this case instead of crossing water.
+ w.land.fill(0)
+ for(let y=98;y<=102;y++)for(let x=84;x<=93;x++)w.land[cell(x,y)]=1
+ w.land[cell(99,100)]=1
+ const fallback=w.route(unit,goal,.72)
+ assert.equal(fallback[0],cell(93,100))
+ assert(fallback.every(j=>valid(unit,j)))
+}
 // Orders to identical worlds must yield the same paths and targeting.
 function replay(){
  const w=new World(options)
@@ -157,4 +180,4 @@ assert.deepEqual(replay(),replay())
  assert(w.players.every(p=>p.used>30&&p.next>450))
  assert(w.army.some(a=>a.job==='advance'))
 }
-console.log('Pass: equal Conquest starts, taxes, refunds, limits, existing and future upgrades, blocked exits and shared routes')
+console.log('Pass: equal Conquest starts, taxes, refunds, limits, existing and future upgrades, blocked exits, unreachable slots and shared routes')

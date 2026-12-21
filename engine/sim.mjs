@@ -402,7 +402,7 @@ export class World{
  // Deterministic A* with reusable arrays. Keep the closest fallback for coasts
  // and occupied sites, and forbid moving diagonally between blocked corners.
  route(u,o,range){
- const start=cell(u.x,u.y),goal=+!types[u.k].sea;
+ const start=cell(u.x,u.y);
  const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
  const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
  let end=0,best=start,score=Infinity;
@@ -423,10 +423,26 @@ export class World{
  }
  push(start,0);cost[start]=0;seen[start]=serial;
  const half=o.b||o.i<0?o.size/2:0,wide=o.span?o.span/2:half;
+ // A formation slot can be inside a building, forest or lake. The
+ // ordinary fallback remembers the closest reachable cell. Stop as soon
+ // as that cell is provably optimal instead of exhausting the whole map.
+ let stopSq=range*range
+ if(!half&&!wide&&!valid(cell(o.x,o.y))){
+  const cx=Math.floor(o.x),cy=Math.floor(o.y)
+  let closest=Infinity
+  for(let r=1;r<=12;r++){
+   for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){
+    if(x<0||x>=N||y<0||y>=N||Math.max(Math.abs(x-cx),Math.abs(y-cy))!==r)continue
+    if(valid(x+y*N))closest=Math.min(closest,(x+.5-o.x)**2+(y+.5-o.y)**2)
+   }
+   // All unexamined centers are at least r + 0.5 tiles away.
+   if(closest<=(r+.5)**2){stopSq=Math.max(stopSq,closest);break}
+  }
+ }
  while(end){
   let j=pop();if(seen[j]===serial+0x80000000)continue;seen[j]=serial+0x80000000;
   let x=j%N,y=j/N|0,dx=Math.max(0,Math.abs(x+.5-o.x)-wide),dy=Math.max(0,Math.abs(y+.5-o.y)-half),s=dx*dx+dy*dy;
-  if(s<score&&valid(j)){score=s;best=j;if(s<=range*range)break}
+  if(s<score&&valid(j)){score=s;best=j;if(s<=stopSq)break}
   for(let l=0;l<8;l++){
    const ax=dirs[l][0],ay=dirs[l][1],X=x+ax,Y=y+ay,n=X+Y*N;
    if(X<0||X>=N||Y<0||Y>=N||seen[n]===serial+0x80000000||!valid(n))continue;
