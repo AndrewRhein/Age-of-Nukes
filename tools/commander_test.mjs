@@ -17,6 +17,13 @@ function replay(){
  for(const k of ['rocket','mg','mortar','manpad','aa','arty','tank','jet','bomber'])
   assert(own.some(u=>u.k===k),'Missing '+k)
  assert(p.used+p.pending<=p.cap)
+ // Resume with a large second wave. Part of the force uses a flank
+ // waypoint while the main group keeps its direct assault order.
+ w.room.peace=false;p.waves=1
+ w.ai(p)
+ const attackers=own.filter(a=>a.job==='advance')
+ assert(attackers.some(a=>a.route.length===1&&a.route[0].attack))
+ assert(attackers.some(a=>!a.route.length))
  return [p.stock,own.map(a=>[a.id,a.k,a.x,a.y,a.job,a.target,a.q.map(q=>q.k)])]
 }
 assert.deepEqual(replay(),replay())
@@ -61,5 +68,21 @@ for(const map of [0,1,2]){
  for(const u of mine(w))if(u.job==='build')w.idle(u)
  run(w,20)
  assert(mine(w).some(a=>a.job==='build'&&a.target===site.id))
+}
+// Reproduce a jam without waiting for hundreds of troops to train.
+{
+ const w=start({peace:true}),p=w.players[1]
+ const mill=mine(w).find(a=>a.k==='mill')
+ const tanks=[]
+ for(let x=-9;x<=9;x+=2)for(let y=-9;y<=9;y+=2)
+  tanks.push(w.add(1,'tank',mill.x+x,mill.y+y))
+ w.recount()
+ assert.equal(w.spawn(mill,'tank'),null)
+ mill.q.push({k:'tank',left:0,serial:1})
+ w.ai(p)
+ const staged=tanks.filter(a=>a.job==='advance')
+ assert(staged.length>0&&staged.length<=8)
+ assert(staged.every(u=>Math.hypot(u.dest.x-mill.x,u.dest.y-mill.y)<20))
+ assert.equal(p.next,0)
 }
 console.log('Pass: deterministic commanders, mixed forces, three Skirmish maps, local defense, oil loss, cargo and abandoned construction')

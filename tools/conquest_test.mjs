@@ -97,6 +97,31 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  w.land.set(land);w.stepUnit(camp)
  assert.equal(camp.q.length,0)
 }
+// Elimination includes recruits completed on the same tick, even in a
+// continuing four-player match where active does not include them yet.
+{
+ const w=new World(options),camp=w.owned.find(o=>o.i===0&&o.k==='camp')
+ command(w,camp,'rifle')
+ camp.q[0].left=1
+ w.players[0].hq.hp=0
+ w.step()
+ assert.equal(w.win,-1)
+ assert(w.players[0].dead)
+ assert(!w.owned.some(o=>o.i===0))
+ assert.equal(w.players[0].used,0)
+}
+// Exit checks include other units trained this tick, even before recount.
+{
+ const w=new World(options),mill=w.owned.find(o=>o.i===0&&o.k==='mill')
+ w.land.fill(1);w.block.fill(0)
+ const queued=[]
+ for(let i=0;i<8;i++){
+  const next=w.spawn(mill,'tank')
+  assert(next)
+  assert(queued.every(u=>Math.hypot(next.x-u.x,next.y-u.y)>=2.1))
+  queued.push(next)
+ }
+}
 // A unit at a bin boundary and a multi-bin structure each take one splash hit.
 {
  const w=new World(options),gun=w.add(0,'mortar',95,99)

@@ -174,7 +174,14 @@ export class World{
    if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true)
    return u
  }
- for(let l=0;l<(d.sea?13:8);l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
+ // Only units near the search area can block an exit. Gather once per
+ // attempt, including troops spawned earlier this tick and newly unloaded
+ // passengers. The widest hull needs 5.7 tiles beyond the last probe.
+ const layers=d.sea?13:8
+ const extent=z+layers-.5+(d.sea?5.7:2.5)
+ const blockers=this.owned.filter(o=>!o.b&&!o.inside&&o.hp>0&&
+  Math.abs(o.x-a.x)<=extent&&Math.abs(o.y-a.y)<=extent&&!types[o.k].air)
+ for(let l=0;l<layers;l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
  let x=a.x+dx*(z+.5+l)+dy*off,y=a.y+dy*(z+.5+l)+dx*off,j=cell(x,y);
  if(d.sea){
   // Leave room for both ends of a long hull and for a turn out of port.
@@ -183,10 +190,10 @@ export class World{
    const t=cell(x+u*radius,y+v*radius)
    return this.land[t]||this.block[t]
   }))continue
-  if(this.owned.some(o=>!o.inside&&o.hp>0&&types[o.k].sea&&Math.hypot(o.x-x,o.y-y)<radius+2.4))continue
+  if(blockers.some(o=>types[o.k].sea&&Math.hypot(o.x-x,o.y-y)<radius+2.4))continue
  }
  if(x>1&&y>1&&x<N-1&&y<N-1&&!this.block[j]&&this.land[j]===+!d.sea&&
-    !this.owned.some(o=>!o.b&&!o.inside&&o.hp>0&&!types[o.k].air&&Math.abs(o.x-x)<2.5&&Math.abs(o.y-y)<2.5&&
+    !blockers.some(o=>Math.abs(o.x-x)<2.5&&Math.abs(o.y-y)<2.5&&
       Math.hypot(o.x-x,o.y-y)<(d.armor||d.sea?2.1:types[o.k].armor?1.4:.85))){
  let u=this.add(a.i,k,x,y);u.home=a.id;if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true);return u
  }}
@@ -707,7 +714,7 @@ export class World{
  if(x>0&&y>0&&x<N&&y<N&&!this.block[i]&&this.land[i]===+!types[o.k].sea){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
  }}
- for(let p of this.players)if(!p.dead&&p.hq.hp<=0){p.dead=true;for(let o of this.active)if(o.i===p.id)o.hp=0;this.note(-1,p.name+' eliminated')}
+ for(let p of this.players)if(!p.dead&&p.hq.hp<=0){p.dead=true;for(let o of this.owned)if(o.i===p.id)o.hp=0;this.note(-1,p.name+' eliminated')}
  for(const a of this.owned)if(a.inside){let t=this.ids[a.inside];if(!t||t.hp<=0)a.hp=0;else{a.x=t.x;a.y=t.y}}
  this.owned=this.owned.filter(o=>o.hp>0);
  this.objs=this.objs.filter(o=>{

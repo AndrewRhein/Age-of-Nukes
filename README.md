@@ -55,7 +55,7 @@ The four countries share the same baseline. A Conquest start gives every player 
 
 In Conquest and Skirmish, the computer reallocates workers as supplies change, expands housing, resumes abandoned construction and repairs damaged structures. Its barracks keep training infantry when oil runs short. With enough resources it adds armor, artillery, air defense and aircraft, and researches shared upgrades through the same queues you use.
 
-Watch for staggered attack waves. A few troops stay near headquarters and nearby idle units respond when workers or buildings take damage. Try cutting a pipeline and intercepting the repair crew. Veteran sends its first wave earlier and regroups faster.
+Watch for staggered attack waves. Larger waves can split off a flanking group. If a factory exit fills up, the computer moves nearby idle troops aside. A few troops stay near headquarters and nearby idle units respond when workers or buildings take damage. Try cutting a pipeline and intercepting the repair crew. Veteran sends its first wave earlier and regroups faster.
 
 ## Checks
 

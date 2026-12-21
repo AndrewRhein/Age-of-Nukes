@@ -202,6 +202,26 @@ function production(w,p,sites,count,workers){
  }
 }
 
+// A completed queue can wait for an open exit. Move a small group of
+// our own idle troops to a local staging area, leaving defenders engaged
+// with enemies, work crews and already moving units alone.
+function relieve(w,p,own,troops){
+ const jam=own.find(a=>a.b&&a.q[0]?.left===0&&['camp','mill','works','hq'].includes(a.k))
+ if(!jam)return
+ const nearby=troops.filter(u=>!types[u.k].air&&!u.foe&&u.job==='idle'&&sq(u,jam)<100)
+ nearby.sort((a,b)=>sq(a,jam)-sq(b,jam)||a.id-b.id)
+ if(!nearby.length)return
+ const center=Math.sqrt(w.land.length)/2
+ const facing=Math.atan2(center-jam.y,center-jam.x)
+ for(let j=0;j<12;j++){
+  const angle=facing+(j%2?1:-1)*Math.ceil(j/2)*Math.PI/6
+  const x=Math.floor(jam.x+14*Math.cos(angle)),y=Math.floor(jam.y+14*Math.sin(angle))
+  if(!w.free(x,y))continue
+  w.command(p.id,{kind:'go',what:'box',attack:true,ids:nearby.slice(0,8).map(a=>a.id),x:x*100+50,y:y*100+50})
+  return
+ }
+}
+
 function operations(w,p,own){
  const troops=own.filter(a=>!a.b&&types[a.k].damage&&!types[a.k].sea&&!a.landed&&a.job==='idle')
  // Respond to recent damage in our own city without inspecting hidden enemies.
@@ -213,6 +233,7 @@ function operations(w,p,own){
    p.respond=w.tick+50
   }
  }
+ if(!alarm)relieve(w,p,own,troops)
  if(w.room.peace||w.tick<p.next||w.tick<(w.room.conquest?w.room.hard?230:400:w.room.hard?700:1580))return
  const target=w.near(p.hq,a=>a.i!==p.id&&a.k==='hq')
  if(!target)return
@@ -223,7 +244,29 @@ function operations(w,p,own){
  }
  const wave=troops.filter(a=>!reserve.has(a)&&a.job==='idle')
  if(wave.length<5)return
- w.command(p.id,{kind:'go',what:'staggered',attack:true,ids:wave.map(a=>a.id),x:target.x*100,y:target.y*100})
+ // Alternate approaches on larger reinforcement waves. The waypoint is
+ // derived from the two known HQ positions, never from hidden workers.
+ p.waves??=0
+ const flank=p.waves++%3
+ let detachment=[]
+ if(flank&&wave.length>=10){
+  const side=flank===1?1:-1
+  const offset=side*36/distance(target,p.hq)
+  const x=Math.floor((target.x+p.hq.x)/2-(target.y-p.hq.y)*offset)
+  const y=Math.floor((target.y+p.hq.y)/2+(target.x-p.hq.x)*offset)
+  if(w.free(x,y)){
+   const candidates=wave.filter(a=>['lightTank','tank','rifle','rocket','mg'].includes(a.k))
+    .sort((a,b)=>types[b.k].speed-types[a.k].speed).slice(0,Math.floor(wave.length*.4))
+   if(candidates.length>=3){
+    detachment=candidates
+    w.command(p.id,{kind:'go',what:'box',attack:true,ids:detachment.map(a=>a.id),x:x*100+50,y:y*100+50})
+   }
+  }
+ }
+ const flanking=new Set(detachment)
+ const attack={kind:'go',what:'staggered',attack:true,x:target.x*100,y:target.y*100}
+ w.command(p.id,{...attack,ids:wave.filter(a=>!flanking.has(a)).map(a=>a.id)})
+ if(detachment.length)w.command(p.id,{...attack,queue:true,ids:detachment.map(a=>a.id)})
  p.next=w.tick+(w.room.hard?310:510)
 }
 
