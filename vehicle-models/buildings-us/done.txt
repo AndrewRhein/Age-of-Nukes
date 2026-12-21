@@ -18,3 +18,13 @@
 18-office-postmodern
 19-office-steel
 20-office-podium
+21-aa-heavy
+22-aa-phalanx
+23-camp
+24-academy
+25-garage
+26-mill
+27-works
+28-airport
+29-heliport
+30-droneBase
