@@ -181,3 +181,20 @@ assert.deepEqual(replay(),replay())
  assert(w.army.some(a=>a.job==='advance'))
 }
 console.log('Pass: equal Conquest starts, taxes, refunds, limits, existing and future upgrades, blocked exits, unreachable slots and shared routes')
+
+// Mixed formations can arrive behind units already parked on their route.
+// A soldier must take a detour instead of circling the same occupied tile.
+{
+ const w=new World({map:0,seed:921,players:[{civ:1},{civ:0}]})
+ w.land.fill(1);w.fields.fill(0);w.block.fill(0)
+ for(let y=40;y<166;y++)if(y<100||y>108)w.add(0,'wall',104.5,y+.5)
+ const troops=Array.from({length:120},(_,i)=>w.add(0,i%6===0?'tank':'rifle',70+(i%10)*1.4,92+Math.floor(i/10)*1.4))
+ w.recount()
+ w.command(0,{kind:'go',ids:troops.map(a=>a.id),what:'box',x:13100,y:10400})
+ for(let i=0;i<900;i++){
+  w.step()
+  assert(troops.every(a=>!w.block[cell(a.x,a.y)]))
+ }
+ assert(troops.every(a=>a.x>105&&a.job==='idle'))
+ console.log('Pass: 120 mixed units crossed a wall opening and settled')
+}

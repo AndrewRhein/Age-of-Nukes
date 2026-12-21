@@ -58,3 +58,27 @@ export function steer(w,u,dx,dy,n){
  }
  return -1
 }
+
+// If an idle unit is parked on a path point, continuous steering can
+// keep aiming back at that same point. Commit to an adjacent cell long
+// enough to pass it. Search at most eight candidates in the local lane.
+export function detour(w,u,goal,n){
+ const x=Math.floor(u.x),y=Math.floor(u.y)
+ let best=Infinity,via=0
+ for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+  if(!i&&!j)continue
+  const index=x+i+n*(y+j)
+  if(index===u.path.at(-1))continue
+  const a=x+i+.5,b=y+j+.5
+  if(!clearStep(w,u,a,b,n))continue
+  let score=(a-goal.x)**2+(b-goal.y)**2
+  for(const v of w.lane){
+   const r=u.radius+v.radius
+   if((a-v.x)**2+(b-v.y)**2<r*r){score=Infinity;break}
+  }
+  if(score<best){best=score;via=index}
+ }
+ if(!via)return
+ u.path=[via]
+ u.segment=true
+}

@@ -3,7 +3,7 @@ import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,refresh,pump,supplyBase} from './oil.mjs'
-import {clearStep,indexTraffic,steer} from './traffic.mjs'
+import {clearStep,indexTraffic,steer,detour} from './traffic.mjs'
 import {barrier} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -326,7 +326,7 @@ export class World{
    const bridge=tile?.k==='bridge'&&!tile.build
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  this.idle(u);u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
@@ -492,6 +492,14 @@ export class World{
      if(!clearStep(this,u,round(u.x+vx),round(u.y+vy),N)){u.path=null;return true}
      const side=steer(this,u,vx,vy,N)
      if(side){
+      if(o===u.dest&&!u.segment&&u.path.length>1){
+       if(u.lastObstruction!==j){u.lastObstruction=j;u.holds=0}
+       if(++u.holds>=8){
+        u.holds=0
+        detour(this,u,o,N)
+        break
+       }
+      }
       if(side>0){
        u.x=round(u.x+u.shiftX);u.y=round(u.y+u.shiftY);u.walk+=ds;u.move=true
       }
