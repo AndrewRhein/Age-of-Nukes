@@ -1,4 +1,4 @@
-registerVehicle({ id:'2s19m2', name:'2S19M2 Msta-S', role:'152 mm self-propelled howitzer', build(K){
+registerVehicle({ id:'2s19m2', nation:'Russia', name:'2S19M2 Msta-S', role:'152 mm self-propelled howitzer', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, M, mats, team} = K;
   const PI = Math.PI;
   const body  = paint(0x586237);

@@ -1,5 +1,5 @@
 // T-80BVM — gas-turbine main battle tank (Relikt ERA, slat cages, Sosna-U sight)
-registerVehicle({ id:'t80bvm', name:'T-80BVM', role:'Gas-turbine main battle tank', build(K){
+registerVehicle({ id:'t80bvm', nation:'Russia', name:'T-80BVM', role:'Gas-turbine main battle tank', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, M, mats, team} = K;
   const {steel, dark, rubber, track, pad, glass, lamp, red, olive} = mats;
 

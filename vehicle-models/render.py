@@ -18,6 +18,7 @@ async def main():
         await pg.wait_for_timeout(1500)
         ok = await pg.evaluate(f"VEHICLES.some(v=>v.id==='{VID}')")
         if not ok: print(json.dumps({'error':'vehicle id not registered', 'errors':errs})); await b.close(); return
+        await pg.evaluate("window.__noMerge = true")
         await pg.evaluate(f"__show('{VID}')")
         await pg.evaluate("document.querySelector('.bar').style.display='none'")
         views = {'hero':(0.72,0.55), 'front':(1.75,0.18), 'rear':(-2.3,0.45), 'top':(0.72,1.45), 'low':(-0.9,0.08)}

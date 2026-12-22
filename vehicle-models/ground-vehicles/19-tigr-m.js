@@ -1,6 +1,6 @@
 // GAZ Tigr-M — armoured light utility vehicle (4x4). Built from scratch.
 // Axes: +X front, +Y up, +Z vehicle right. Units ≈ metres.
-registerVehicle({ id:'tigr-m', name:'GAZ Tigr-M', role:'Armoured light utility vehicle (4×4)', build(K){
+registerVehicle({ id:'tigr-m', nation:'Russia', name:'GAZ Tigr-M', role:'Armoured light utility vehicle (4×4)', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, camo, M, mats, team} = K;
 
   // ---------- materials ----------

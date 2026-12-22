@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modern military aircraft 3D</title>
-<meta name="claude:search" content="A gallery of 3D models of famous modern military aircraft from many nations, including fighters, bombers, transports, drones and helicopters, made for a real-time strategy game, with team-colour stripes. Step through the aircraft, drag to rotate, zoom, and switch team colours. Model viewer and unit roster.">
+<title>Military units 3D</title>
+<meta name="claude:search" content="A gallery of 3D models of military units from many nations, including tanks, artillery, ships, aircraft and infantry, made for a real-time strategy game, with team-colour stripes. Step through the units, drag to rotate, zoom, and switch team colours. Model viewer and unit roster.">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville&family=Figtree:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark}
@@ -35,8 +35,8 @@ button.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px #141a1c inse
 @media(max-width:700px){.hint{display:none}.bar{gap:6px}button,select{padding:0 10px}}
 #msg{position:absolute;inset:0;display:grid;place-items:center;color:#a9b3ab;pointer-events:none}
 </style>
-<header><h1 id="name">Loading…</h1><div class="sub" id="count">Aircraft of the world</div><div class="role" id="role"></div></header>
-<div class="hint">Drag to rotate · scroll or pinch to zoom<br>Arrow keys step through aircraft</div>
+<header><h1 id="name">Loading…</h1><div class="sub" id="count">Units of the world</div><div class="role" id="role"></div></header>
+<div class="hint">Drag to rotate · scroll or pinch to zoom<br>Arrow keys step through units</div>
 <div id="stage"><div id="msg">Loading models…</div></div>
 <div class="bar">
   <button id="prev" class="alt" aria-label="Previous vehicle">‹</button>
@@ -137,6 +137,8 @@ const fill = new THREE.DirectionalLight(0xd8e4ff, 0.28);
 scene.add(fill);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({opacity:0.42}));
 ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({color:KIT.lin(0x2d6479), transparent:true, opacity:0.62, roughness:0.35, metalness:0.1}));
+water.rotation.x = -Math.PI/2; water.receiveShadow = true; water.visible = false; scene.add(water);
 
 // ----- geometry helpers handed to vehicle builders -----
 function makeHelpers(root){
@@ -222,6 +224,38 @@ function bakeShading(root){
   });
 }
 
+// ----- merge meshes that share a material into one mesh (big models stay fast) -----
+function mergeByMaterial(root){
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map();
+  root.traverse(o => { if(o.isMesh && !o.userData.keep){ if(!buckets.has(o.material)) buckets.set(o.material, []); buckets.get(o.material).push(o); } });
+  const nm = new THREE.Matrix3();
+  buckets.forEach((list, mat) => {
+    if(list.length < 2) return;
+    let n = 0; const geos = list.map(m => { let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry; n += g.attributes.position.count; return [m, g]; });
+    const pos = new Float32Array(n*3), nor = new Float32Array(n*3), uv = new Float32Array(n*2), col = new Float32Array(n*3);
+    let o = 0; const v = new THREE.Vector3(), mtx = new THREE.Matrix4();
+    for(const [m, g] of geos){
+      mtx.multiplyMatrices(inv, m.matrixWorld); nm.getNormalMatrix(mtx);
+      const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color;
+      for(let i=0;i<P.count;i++,o++){
+        v.fromBufferAttribute(P,i).applyMatrix4(mtx); pos.set([v.x,v.y,v.z], o*3);
+        if(N){ v.fromBufferAttribute(N,i).applyMatrix3(nm).normalize(); nor.set([v.x,v.y,v.z], o*3); }
+        if(U) uv.set([U.getX(i), U.getY(i)], o*2);
+        if(C) col.set([C.getX(i), C.getY(i), C.getZ(i)], o*3); else col.set([1,1,1], o*3);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setAttribute('normal', new THREE.BufferAttribute(nor,3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv,2)); if(mat.vertexColors) g.setAttribute('color', new THREE.BufferAttribute(col,3));
+    list.forEach(m => { m.parent.remove(m); m.geometry.dispose(); });
+    const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh);
+  });
+  // drop now-empty groups
+  const empty = []; root.traverse(o => { if(o !== root && !o.isMesh && o.children.length === 0) empty.push(o); }); empty.forEach(o => o.parent && o.parent.remove(o));
+}
+
 // ----- floating-part checker: every mesh must touch the main body through a chain of touching parts -----
 window.__check = function(tol = 0.03){
   const meshes = []; current.traverse(o => { if(o.isMesh) meshes.push(o); });
@@ -256,11 +290,22 @@ function show(i){
   // sit it on the ground, centred
   const bb = new THREE.Box3().setFromObject(current), c = new THREE.Vector3(), sz = new THREE.Vector3();
   bb.getCenter(c); bb.getSize(sz);
-  current.position.set(-c.x, -bb.min.y, -c.z);
+  // seat it on its true lowest vertex: r128 boxes grow around tilted parts and leave the model hovering
+  current.updateMatrixWorld(true);
+  let low = Infinity; const vtx = new THREE.Vector3();
+  current.traverse(o => { if(!o.isMesh) return; const p = o.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){ const y = vtx.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y; if(y < low) low = y; } });
+  if(!isFinite(low)) low = bb.min.y;
+  current.userData.gap = +(low - bb.min.y).toFixed(4);
+  current.position.set(-c.x, -low, -c.z);
   scene.add(current);
   bakeShading(current);
+  if(!window.__noMerge) mergeByMaterial(current);
   const span = Math.max(sz.x, sz.z*1.3, sz.y*1.4);
-  target.set(0, Math.min(sz.y*0.42, 1.6), 0);
+  camera.far = Math.max(1500, span*20); camera.updateProjectionMatrix();
+  water.visible = !!v.naval; ground.visible = !v.naval;
+  if(v.naval) water.position.y = v.draft || 0;
+  target.set(0, v.naval ? (v.draft||0) + (sz.y-(v.draft||0))*0.3 : Math.min(sz.y*0.42, 1.6), 0);
   home.dist = span * 2.35; home.az = 0.72; home.el = 0.55;
   Object.assign(goal, home); Object.assign(view, home);
   const r = span * 0.9;
@@ -268,7 +313,7 @@ function show(i){
   sun.shadow.camera.updateProjectionMatrix();
   sun.position.set(-0.25*span, 1.0*span, 0.55*span); fill.position.set(0.6*span, 0.3*span, -0.3*span);
   document.getElementById('name').textContent = v.name;
-  document.getElementById('count').textContent = `${v.nation || 'Aircraft of the world'} · ${String(idx+1).padStart(2,'0')} of ${VEHICLES.length}`;
+  document.getElementById('count').textContent = `${v.nation || 'Units of the world'} · ${String(idx+1).padStart(2,'0')} of ${VEHICLES.length}`;
   document.getElementById('role').textContent = v.role || '';
   pick.value = v.id;
   if(location.hash.slice(1) !== v.id) history.replaceState(null, '', '#' + v.id);
@@ -276,6 +321,7 @@ function show(i){
 window.__show = id => show(VEHICLES.findIndex(v => v.id === id));
 window.__view = (az, el, dist) => { Object.assign(goal, {az, el, dist: dist || home.dist}); Object.assign(view, goal); };
 window.__home = () => home;
+window.__gap = () => current.userData.gap;
 
 function init(){
   document.getElementById('msg').remove();
@@ -339,7 +385,43 @@ function tick(){
 window.__startViewer = () => { init(); tick(); };
 }
 </script>
-<!-- VEHICLES (one file each, built independently) -->
+<!-- VEHICLES -->
+<script src="ground-vehicles/01-t90m.js"></script>
+<script src="ground-vehicles/02-t72b3m.js"></script>
+<script src="ground-vehicles/03-t80bvm.js"></script>
+<script src="ground-vehicles/04-t14-armata.js"></script>
+<script src="ground-vehicles/05-bmp3.js"></script>
+<script src="ground-vehicles/06-bmp2m.js"></script>
+<script src="ground-vehicles/07-bmd4m.js"></script>
+<script src="ground-vehicles/08-btr82a.js"></script>
+<script src="ground-vehicles/09-btr-mdm.js"></script>
+<script src="ground-vehicles/10-bmpt.js"></script>
+<script src="ground-vehicles/11-2s19m2.js"></script>
+<script src="ground-vehicles/12-2s35.js"></script>
+<script src="ground-vehicles/13-tornado-g.js"></script>
+<script src="ground-vehicles/14-tos1a.js"></script>
+<script src="ground-vehicles/15-pantsir-s1.js"></script>
+<script src="ground-vehicles/16-tor-m2.js"></script>
+<script src="ground-vehicles/17-buk-m3.js"></script>
+<script src="ground-vehicles/18-iskander-m.js"></script>
+<script src="ground-vehicles/19-tigr-m.js"></script>
+<script src="ground-vehicles/20-typhoon-k.js"></script>
+<script src="ground-vehicles/21-is7.js"></script>
+<script src="ground-vehicles/22-object-279.js"></script>
+<script src="ground-vehicles/23-t35.js"></script>
+<script src="ground-vehicles/24-molniya.js"></script>
+<script src="ground-vehicles/25-admiral-gorshkov.js"></script>
+<script src="ground-vehicles/26-typhoon-sub.js"></script>
+<script src="ground-vehicles/27-zubr.js"></script>
+<script src="ground-vehicles/28-admiral-kuznetsov.js"></script>
+<script src="ground-vehicles/29-ivan-rogov.js"></script>
+<script src="ground-vehicles/30-kirov.js"></script>
+<script src="ground-vehicles/31-trawler.js"></script>
+<script src="ground-vehicles/32-d30a.js"></script>
+<script src="ground-vehicles/33-2a65-msta-b.js"></script>
+<script src="ground-vehicles/34-2s7m-malka.js"></script>
+<script src="ground-vehicles/35-2s4-tyulpan.js"></script>
+<script src="ground-vehicles/36-2a3-kondensator.js"></script>
 <script src="vehicles/21-f22-raptor.js"></script>
 <script src="vehicles/22-f35a.js"></script>
 <script src="vehicles/23-f16c.js"></script>
@@ -391,6 +473,26 @@ window.__startViewer = () => { init(); tick(); };
 <script src="vehicles/69-tb2.js"></script>
 <script src="vehicles/70-kf21.js"></script>
 <script src="vehicles/71-us-marine.js"></script>
+<script src="vehicles/72-ru-rpg7.js"></script>
+<script src="vehicles/73-ru-pkm.js"></script>
+<script src="vehicles/74-us-javelin.js"></script>
+<script src="vehicles/75-us-drone-op.js"></script>
+<script src="vehicles/76-uk-sniper.js"></script>
+<script src="vehicles/77-uk-nlaw.js"></script>
+<script src="vehicles/78-de-mg5.js"></script>
+<script src="vehicles/79-de-pzf3.js"></script>
+<script src="vehicles/80-fr-minimi.js"></script>
+<script src="vehicles/81-fr-hecate.js"></script>
+<script src="vehicles/82-ua-fpv-op.js"></script>
+<script src="vehicles/83-ua-stinger.js"></script>
+<script src="vehicles/84-cn-hmg.js"></script>
+<script src="vehicles/85-cn-pf98.js"></script>
+<script src="vehicles/86-il-negev.js"></script>
+<script src="vehicles/87-il-spike.js"></script>
+<script src="vehicles/88-pl-piorun.js"></script>
+<script src="vehicles/89-pl-grot-gl.js"></script>
+<script src="vehicles/90-fi-sniper.js"></script>
+<script src="vehicles/91-fi-mortar.js"></script>
 <!-- /VEHICLES -->
 <script>__startViewer();</script>
 </body>

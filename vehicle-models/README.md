@@ -4,13 +4,16 @@
 
 - `vehicles/21-*.js` to `vehicles/70-*.js`: 50 modern military aircraft from many nations (fighters, bombers, transports, drones, helicopters). Each calls `registerVehicle()` and has a `nation` field.
 - `vehicles/71-us-marine.js`: a US Marine rifleman built as a jointed figure. Each joint is a named `THREE.Group` at the real joint centre (hips, spine, chest, neck, head and, per side, clavicle, upperarm, forearm, hand, two-segment fingers and thumb, thigh, shin, foot, toes). The joint list is in `skeleton` on the vehicle object and in `root.userData.skeleton` after build.
-- `ground-vehicles/`: the original 15 Russian ground vehicles from the kit.
-- `index.html`: the viewer and helper kit. `BRIEF.md` and `AIRCRAFT.md`: the build rules.
+- `vehicles/72-*.js` to `vehicles/91-*.js`: 20 infantry specialists from ten countries, built on the same jointed figure as the Marine: rocket and missile launchers, machine guns, snipers, drone operators and a mortar. All keep the Marine's joints. The weapon joint may be named `weapon`, `launcher` or similar in place of `rifle`, and some have an extra joint for a controller.
+- `ground-vehicles/`: 36 Russian and Soviet models. 01–20 are modern land vehicles, 21–23 heavy tanks, 24–31 ships and 32–36 artillery. Ships set `naval: true` and `draft`, and the viewer draws water at that height.
+- `index.html`: the viewer and helper kit. `BRIEF.md`, `BRIEF_NAVAL.md`, `BRIEF_SOLDIER.md` and `AIRCRAFT.md`: the build rules.
 
 ## View the gallery
 
-`python3 build.py` copies every model listed in `done.txt` into `dist/`. Open `dist/index.html` through any local web server (for example `python3 -m http.server` inside `dist/`).
+`python3 build.py` copies every model listed in `done.txt` and `ground-vehicles/done.txt` into `dist/`. Add `--tags` to refresh the script tags in `index.html` after adding a model. Open `dist/index.html` through any local web server (for example `python3 -m http.server` inside `dist/`).
 
 ## Checks
 
 `python3 render.py <id>` renders 5 views and runs the floating-part check in Chrome (it expects the paths it was written with). `tools/render.js` is a browser-free stand-in that runs the same kit code and the same check from `index.html`: `cd tools && npm install && KITDIR=.. node render.js <id> ../renders/<id>`.
+
+Model numbers repeat between folders (21–36 are aircraft in `vehicles/` and Russian models in `ground-vehicles/`). `tools/kit.mjs` looks models up by folder and number, so keep numbers unique inside each folder.

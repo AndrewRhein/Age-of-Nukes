@@ -1,6 +1,6 @@
 // BMP-3 amphibious infantry fighting vehicle — built from scratch for the RTS roster.
 // Axes: +X front, +Y up, +Z vehicle's right. Units ≈ metres.
-registerVehicle({ id:'bmp3', name:'BMP-3', role:'Amphibious infantry fighting vehicle', build(K){
+registerVehicle({ id:'bmp3', nation:'Russia', name:'BMP-3', role:'Amphibious infantry fighting vehicle', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, camo, M, mats, team} = K;
 
   // ---------- materials ----------

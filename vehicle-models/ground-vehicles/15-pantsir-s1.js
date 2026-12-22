@@ -1,5 +1,5 @@
 // Pantsir-S1 — combat module on KamAZ-6560 8x8. Axes: +X front, +Y up, +Z right side.
-registerVehicle({ id:'pantsir-s1', name:'Pantsir-S1', role:'Self-propelled gun and missile air-defence system', build(K){
+registerVehicle({ id:'pantsir-s1', nation:'Russia', name:'Pantsir-S1', role:'Self-propelled gun and missile air-defence system', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, M, mats, team} = K;
   const G   = paint(0x515d36);            // Russian green
   const G2  = paint(0x48532f);            // slightly darker panels

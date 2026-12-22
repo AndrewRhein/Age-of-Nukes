@@ -1,5 +1,5 @@
 // BMD-4M airborne infantry fighting vehicle — built from scratch for the RTS roster.
-registerVehicle({ id:'bmd4m', name:'BMD-4M', role:'Airborne infantry fighting vehicle', build(K){
+registerVehicle({ id:'bmd4m', nation:'Russia', name:'BMD-4M', role:'Airborne infantry fighting vehicle', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, camo, M, mats, team} = K;
   const PI = Math.PI;
 

@@ -29,7 +29,7 @@ function rig(THREE, root){
   for(const s of [-1, 1]){
     const p = s > 0 ? 'r_' : 'l_';
     joint(p+'clavicle', 'chest', 0.02, 0.212, 0.022*s);
-    joint(p+'upperarm', p+'clavicle', -0.02, -0.006, 0.156*s);
+    joint(p+'upperarm', p+'clavicle', -0.02, -0.006, 0.192*s);   // set outboard so the bulked torso never swallows the arm
     joint(p+'forearm', p+'upperarm', 0, -LUA, 0);
     joint(p+'hand', p+'forearm', 0, -LFA, 0);
     joint(p+'thumb', p+'hand', 0.03, -0.022, -0.008*s);
@@ -102,13 +102,13 @@ function rig(THREE, root){
   const RW = new THREE.Matrix4().compose(org, qR, V(1,1,1));
   const RH = RW.clone().multiply(RHinR), rp = new THREE.Vector3(), rq = new THREE.Quaternion(), sc = new THREE.Vector3();
   RH.decompose(rp, rq, sc);
-  ik2(J.r_upperarm, J.r_forearm, rp, V(-0.35, -1, 0.55), LUA, LFA, 1);
+  ik2(J.r_upperarm, J.r_forearm, rp, V(-0.15, -0.8, 1.2), LUA, LFA, 1);   // elbow flared out from the ribs
   setWQ(J.r_hand, rq); root.updateMatrixWorld(true);
   const rifle = joint('rifle', 'r_hand', 0, 0, 0);
   new THREE.Matrix4().copy(RHinR).invert().decompose(rifle.position, rifle.quaternion, sc);
   root.updateMatrixWorld(true);
   const LH = rifle.matrixWorld.clone().multiply(LHinR); LH.decompose(rp, rq, sc);
-  ik2(J.l_upperarm, J.l_forearm, rp, V(-0.15, -1, -0.65), LUA, LFA, 1);
+  ik2(J.l_upperarm, J.l_forearm, rp, V(0.05, -0.8, -1.3), LUA, LFA, 1);   // elbow flared out from the ribs
   setWQ(J.l_hand, rq); root.updateMatrixWorld(true);
   return J;
 }
@@ -148,8 +148,8 @@ registerVehicle({
     const m = M(0xffffff, {map:t, vertexColors:true, flatShading:false}); m.userData.ao = true; m.userData.preview = [preview];
     return m;
   }
-  const uni = marpat(5, '#827d5b', [['#55623f', 34, 9], ['#6b5a42', 26, 7], ['#2c2c25', 20, 4]], '#6d6c4e');
-  const cover = marpat(9, '#857e5c', [['#59653f', 30, 9], ['#6e5c43', 26, 7], ['#2c2c25', 18, 4]], '#706d4f');
+  const uni = marpat(5, '#465233', [['#2f3a22', 34, 9], ['#3d3826', 26, 7], ['#191a15', 20, 4]], '#3c4630');
+  const cover = marpat(9, '#485434', [['#303b23', 30, 9], ['#3e3927', 26, 7], ['#191a15', 18, 4]], '#3e4831');
   const coy = paint(0x86704f, sm()), coyD = paint(0x6d5b41, sm()), web = paint(0x77654b, sm());
   const tanM = paint(0x9c8763, sm()), od = paint(0x56583e, sm());
   const skin = paint(0xc08a66, sm({roughness:0.78})), skinD = paint(0x9e6c50, sm()), brow = M(0x3b2c22, sm());
@@ -593,10 +593,13 @@ registerVehicle({
   // BULK: thicken body, uniform and armour around each bone's own axis (joints stay put, so the
   // grip on the rifle and the skeleton are unchanged). x = front/back, z = side to side, per bone.
   // =====================================================================
-  const BULK = {hips:[1.28,1.24], spine:[1.34,1.24], chest:[1.34,1.24], neck:[1.2,1.2], clavicle:[1.25,1.25],
+  const BULK = {hips:[1.28,1.24], spine:[1.34,1.24], chest:[1.34,1.24], neck:[1.2,1.2], clavicle:[1.3,1.6],
     upperarm:[1.3,1.3], forearm:[1.24,1.24], thigh:[1.28,1.28], shin:[1.2,1.2], foot:[1.08,1.12], toes:[1.08,1.12]};
   const bulkOf = n => BULK[n.replace(/^[lr]_/, '')];
   const chestK = BULK.chest;
+  // a man's torso widens toward the shoulders: extra side-to-side scale near the top of the chest
+  const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x-a)/(b-a))); return t*t*(3-2*t); };
+  const shoulderK = y => 1 + 0.36*sstep(0.08, 0.235, y) - 0.12*sstep(0.27, 0.30, y);
   {
     root.updateMatrixWorld(true);
     const isJoint = o => o && o.name && J[o.name] === o;
@@ -614,6 +617,7 @@ registerVehicle({
         else for(const key of Object.keys(g.attributes)){ const at = g.attributes[key], n = at.itemSize, arr = at.array;
           for(let i=0;i<at.count;i+=3) for(let c=0;c<n;c++){ const t = arr[(i+1)*n+c]; arr[(i+1)*n+c] = arr[(i+2)*n+c]; arr[(i+2)*n+c] = t; } at.needsUpdate = true; }
       }
+      if(b === J.chest){ const P = g.attributes.position; for(let i=0;i<P.count;i++) P.setZ(i, P.getZ(i)*shoulderK(P.getY(i))); P.needsUpdate = true; g.computeVertexNormals(); }
       g.computeBoundingBox(); g.computeBoundingSphere();
       m.geometry = g; m.position.set(0,0,0); m.quaternion.identity(); m.scale.set(1,1,1);
       b.add(m);
@@ -626,7 +630,7 @@ registerVehicle({
   // =====================================================================
   const sc = V(0.0, 0.12, 0);
   const sl0 = [V(0.168, 0.15, -0.075), V(0.12, 0.25, -0.1), V(0.0, 0.31, -0.112), V(-0.12, 0.262, -0.1), V(-0.19, 0.19, -0.06), V(-0.214, 0.1, 0.0), V(-0.205, 0.035, 0.08), V(-0.145, 0.03, 0.162), V(0.0, 0.02, 0.205), V(0.1, 0.03, 0.18)];
-  const sl = sl0.map(v => V(v.x*chestK[0], v.y, v.z*chestK[1]));   // follow the bulked chest
+  const sl = sl0.map(v => V(v.x*chestK[0], v.y, v.z*chestK[1]*shoulderK(v.y)));   // follow the bulked chest
   strapPath(CH, sl, 0.032, 0.004, od, sc);
   const ladder = A(rbox(0.012, 0.03, 0.04, 0.003), blk, 0, 0, 0, CH); ladder.position.copy(sl[0]).add(V(0.006, 0, 0)); ladder.rotation.set(-0.45, 0, -0.55);
   root.updateMatrixWorld(true);

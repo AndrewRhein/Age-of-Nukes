@@ -1,4 +1,4 @@
-registerVehicle({ id:'btr-mdm', name:'BTR-MDM Rakushka', role:'Airborne armoured personnel carrier', build(K){
+registerVehicle({ id:'btr-mdm', nation:'Russia', name:'BTR-MDM Rakushka', role:'Airborne armoured personnel carrier', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, M, mats} = K;
   // Axes: +X front, +Y up, +Z right. Units ~ metres.
   const hullP = paint(0x4a5636);          // slightly bluish dark Russian green

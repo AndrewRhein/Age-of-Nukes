@@ -1,6 +1,6 @@
 // BMPT "Terminator" — tank support fighting vehicle on a T-72 chassis.
 // Axes: +X front, +Y up, +Z right. Units ≈ metres.
-registerVehicle({ id:'bmpt', name:'BMPT Terminator', role:'Tank support fighting vehicle', build(K){
+registerVehicle({ id:'bmpt', nation:'Russia', name:'BMPT Terminator', role:'Tank support fighting vehicle', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, camo, M, mats, team} = K;
   const PI = Math.PI;
 

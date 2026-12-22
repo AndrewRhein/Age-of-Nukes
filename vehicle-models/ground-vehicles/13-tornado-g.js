@@ -1,7 +1,7 @@
 // 9K51M Tornado-G — 122 mm MRL on the Ural-4320 6x6 chassis.
 // Built from scratch: long bonnet ahead of the cab, separate round wings, 3-axle running gear,
 // rear turntable with elevating 40-tube pack resting on a travel lock.
-registerVehicle({ id:'tornado-g', name:'9K51M Tornado-G', role:'122 mm multiple rocket launcher (Ural 6×6)', build(K){
+registerVehicle({ id:'tornado-g', nation:'Russia', name:'9K51M Tornado-G', role:'122 mm multiple rocket launcher (Ural 6×6)', build(K){
   const {THREE, add, box, cyl, extrude, group, paint, M, mats, team} = K;
   const body  = paint(0x535a3a);           // greyish Russian green
   const bodyD = paint(0x454b30);           // shaded green for under-structure
@@ -85,9 +85,9 @@ registerVehicle({ id:'tornado-g', name:'9K51M Tornado-G', role:'122 mm multiple 
   for(let i=0;i<9;i++) add(box(0.07, 0.68, 0.045, 0.01), body, 3.45, 1.37, -0.44 + i*0.11);
   // bonnet side louvres, latches, team stripe
   sides.forEach(s => {
-    for(let i=0;i<5;i++) add(box(0.04, 0.3, 0.02, 0.005), dark, 1.8 + i*0.09, 1.58, s*0.567);
+    for(let i=0;i<5;i++) add(box(0.04, 0.26, 0.02, 0.005), dark, 1.76 + i*0.09, 1.6, s*0.567);
     [2.3, 3.15].forEach(x => add(box(0.07, 0.06, 0.04, 0.01), steel, x, 1.78, s*0.565));
-    add(box(1.2, 0.13, 0.02, 0.005), team, 2.75, 1.42, s*0.57);
+    add(box(1.05, 0.12, 0.02, 0.005), team, 2.78, 1.66, s*0.57);
   });
   // separate rounded front wings over the front wheels
   function arch(cx, cy, rx, ry, a0, a1, n){ const p = []; for(let i=0;i<=n;i++){ const a = a0 + (a1-a0)*i/n; p.push([cx + Math.cos(a)*rx, cy + Math.sin(a)*ry]); } return p; }
@@ -134,15 +134,16 @@ registerVehicle({ id:'tornado-g', name:'9K51M Tornado-G', role:'122 mm multiple 
     add(box(0.04, 0.6, 0.04, 0.01), dark, 0.98, 0.75, s*1.02);
     add(box(0.04, 0.6, 0.04, 0.01), dark, 1.38, 0.75, s*1.02);
     // mirrors on two arms
-    rod([1.6, 1.95, s*1.1], [1.75, 2.06, s*1.4], 0.016, steel, 5);
-    rod([1.5, 2.4, s*1.04], [1.75, 2.32, s*1.4], 0.016, steel, 5);
-    add(box(0.05, 0.36, 0.2, 0.015), dark, 1.76, 2.19, s*1.42);
+    rod([1.6, 1.95, s*1.1], [1.75, 2.06, s*1.3], 0.016, steel, 5);
+    rod([1.5, 2.4, s*1.04], [1.75, 2.32, s*1.3], 0.016, steel, 5);
+    add(box(0.05, 0.36, 0.2, 0.015), dark, 1.76, 2.19, s*1.32);
   });
   add(box(0.02, 0.3, 0.7, 0.008), glass, 0.475, 2.25, 0);                // rear window
   // roof marker lights and radio antenna with base
   [-0.5, 0, 0.5].forEach(z => add(box(0.06, 0.05, 0.08, 0.01), amber, 1.42, 2.62, z));
   add(cyl(0.06, 0.08, 0.1, 8), dark, 0.6, 2.65, -0.85);
-  add(cyl(0.008, 0.012, 1.6, 4), dark, 0.6, 3.5, -0.85);
+  add(cyl(0.008, 0.012, 1.2, 4), dark, 0.6, 3.3, -0.85);
+  add(cyl(0.07, 0.07, 0.04, 8), dark, 0.9, 2.62, 0.6);  // satnav antenna puck
   // folding armoured shields: windscreen shutters hinged at the roof front, swung up onto the roof
   const hinge = add(cyl(0.03, 0.03, 2.0, 6), steel, 1.47, 2.62, 0); hinge.rotation.x = PI/2;
   sides.forEach(s => {
@@ -151,7 +152,7 @@ registerVehicle({ id:'tornado-g', name:'9K51M Tornado-G', role:'122 mm multiple 
     add(box(0.08, 0.02, 0.4, 0.005), seam, 1.25, 2.74, s*0.51).rotation.z = -0.16; // stiffener
     // side window shutters, hinged at the top of the doors and raised outwards
     const hs = add(cyl(0.02, 0.02, 0.62, 6), steel, 1.1, 2.5, s*1.06); hs.rotation.z = PI/2;
-    const ss = add(box(0.6, 0.03, 0.4, 0.01), body, 1.1, 2.56, s*1.24); ss.rotation.x = s*0.32;
+    const ss = add(box(0.6, 0.03, 0.4, 0.01), body, 1.1, 2.66, s*1.18); ss.rotation.x = s*0.9;
   });
 
   // ================= MID CHASSIS: tanks, boxes, spare wheel =================
@@ -274,4 +275,20 @@ registerVehicle({ id:'tornado-g', name:'9K51M Tornado-G', role:'122 mm multiple 
   add(box(0.34, 0.36, 0.26, 0.03), body, -1.0, 1.95, 0.95).name = 'controlBox';
   add(box(0.02, 0.2, 0.18, 0.005), dark, -0.82, 1.98, 0.95);
   rod([-1.0, 1.36, 0.88], [-1.6, 1.62, 0.6], 0.02, cable, 5);
+
+  // deck detail: tread-plate seams, stowage boxes, extinguisher, shovel, exhaust
+  [-0.9, -2.0, -3.2].forEach(x => add(box(0.03, 0.02, 2.2, 0.005), seam, x, 1.325, 0));
+  sides.forEach(s => {
+    add(box(0.6, 0.34, 0.36, 0.03), body, -3.3, 1.49, s*0.9).name = 'stowBox';
+    add(box(0.62, 0.03, 0.38, 0.01), bodyD, -3.3, 1.67, s*0.9);
+    add(box(0.05, 0.08, 0.04, 0.01), steel, -3.3, 1.56, s*1.09);
+  });
+  add(cyl(0.07, 0.07, 0.4, 8), red, -3.0, 1.52, -0.55).name = 'extinguisher';
+  add(box(0.06, 0.1, 0.1, 0.01), dark, -3.0, 1.75, -0.55);
+  add(box(1.0, 0.04, 0.12, 0.01), M(0x6b5636), -2.0, 1.25, -1.24);            // shovel handle on deck edge
+  add(box(0.26, 0.04, 0.2, 0.01), steel, -1.4, 1.25, -1.24);
+  [-2.4, -1.5].forEach(x => add(box(0.05, 0.08, 0.06, 0.01), steel, x, 1.25, -1.22));
+  const mf = add(cyl(0.13, 0.13, 0.6, 8), dark, 1.5, 0.62, 0.62); mf.rotation.z = PI/2; mf.name = 'muffler';
+  rod([1.8, 0.62, 0.62], [1.9, 0.9, 0.55], 0.04, dark, 6);
+  rod([1.2, 0.62, 0.62], [0.95, 0.5, 0.75], 0.04, dark, 6);
 }});

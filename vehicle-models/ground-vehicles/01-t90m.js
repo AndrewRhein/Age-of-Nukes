@@ -1,6 +1,6 @@
 // T-90M Proryv — main battle tank. Built from scratch for the RTS roster.
 // Axes: +X front, +Y up, +Z right. Units ≈ metres.
-registerVehicle({ id:'t90m', name:'T-90M Proryv', role:'Main battle tank — 125 mm smoothbore, Relikt ERA, remote 12.7 mm station', build(K){
+registerVehicle({ id:'t90m', nation:'Russia', name:'T-90M Proryv', role:'Main battle tank — 125 mm smoothbore, Relikt ERA, remote 12.7 mm station', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, M, mats} = K;
 
   // ---------- materials ----------

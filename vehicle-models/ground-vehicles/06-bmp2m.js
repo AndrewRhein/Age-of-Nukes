@@ -1,4 +1,4 @@
-registerVehicle({ id:'bmp2m', name:'BMP-2M Berezhok', role:'Upgraded infantry fighting vehicle — 30 mm cannon, AG-30, 4× Kornet ATGM', build(K){
+registerVehicle({ id:'bmp2m', nation:'Russia', name:'BMP-2M Berezhok', role:'Upgraded infantry fighting vehicle — 30 mm cannon, AG-30, 4× Kornet ATGM', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, M, mats} = K;
   const PI = Math.PI;
   const G = paint(0x545f2f);          // Russian green, slightly yellow

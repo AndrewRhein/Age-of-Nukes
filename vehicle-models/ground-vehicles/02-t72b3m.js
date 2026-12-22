@@ -1,6 +1,6 @@
 // T-72B3M main battle tank — built from scratch for the RTS roster.
 // Axes: +X front, +Y up, +Z vehicle's right. Units ≈ metres.
-registerVehicle({ id:'t72b3m', name:'T-72B3M', role:'Main battle tank', build(K){
+registerVehicle({ id:'t72b3m', nation:'Russia', name:'T-72B3M', role:'Main battle tank', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, camo, M, mats, team} = K;
   const {steel, dark, rubber, track, pad, glass, lamp, red, brass, canvas} = mats;
 

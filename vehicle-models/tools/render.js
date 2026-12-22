@@ -45,13 +45,13 @@ vm.runInThisContext(grab(/window\.__check = function[\s\S]*?\n\};/, '__check'));
 const camo0 = KIT.camo; KIT.camo = (colors, o = {}) => { const m = camo0(colors, o); m.userData.preview = colors; return m; };
 
 // ---- find and load the vehicle file ----
-const vdir = path.join(KITDIR, 'vehicles');
-const files = fs.readdirSync(vdir).filter(f => f.endsWith('.js'));
+const files = ['vehicles', 'ground-vehicles'].map(d => path.join(KITDIR, d)).filter(d => fs.existsSync(d))
+  .flatMap(d => fs.readdirSync(d).filter(f => f.endsWith('.js')).map(f => path.join(d, f)));
 const idRe = new RegExp(`id\\s*:\\s*['"\`]${VID.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`);
-const hit = files.filter(f => idRe.test(fs.readFileSync(path.join(vdir, f), 'utf8')));
+const hit = files.filter(f => idRe.test(fs.readFileSync(f, 'utf8')));
 if (!hit.length) { realConsole.log(JSON.stringify({ error: 'vehicle id not registered', errors: errs })); process.exit(0); }
 for (const f of hit) {
-  try { vm.runInThisContext(fs.readFileSync(path.join(vdir, f), 'utf8'), { filename: f }); }
+  try { vm.runInThisContext(fs.readFileSync(f, 'utf8'), { filename: f }); }
   catch (e) { errs.push('pageerror: ' + f + ': ' + (e && e.stack || e)); }
 }
 const v = VEHICLES.find(x => x.id === VID);

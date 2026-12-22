@@ -1,6 +1,6 @@
 // 2S35 Koalitsiya-SV — 152 mm self-propelled howitzer with an unmanned, heavily faceted turret.
 // Built from scratch. Axes: +X front, +Y up, +Z right. Engine and crew capsule at the front, sprocket at the front.
-registerVehicle({ id:'2s35', name:'2S35 Koalitsiya-SV', role:'152 mm self-propelled howitzer (automated turret)', build(K){
+registerVehicle({ id:'2s35', nation:'Russia', name:'2S35 Koalitsiya-SV', role:'152 mm self-propelled howitzer (automated turret)', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, M, mats} = K;
   const PI = Math.PI;
 
@@ -115,8 +115,8 @@ registerVehicle({ id:'2s35', name:'2S35 Koalitsiya-SV', role:'152 mm self-propel
 
   // ----- engine deck grilles behind the capsule (engine is in front) -----
   [-1.0, 1.0].forEach(z => {
-    add(box(0.75, 0.05, 0.85), GREEN2, 1.5, 1.88, z);
-    for(let i=0;i<5;i++) add(box(0.04, 0.04, 0.78), DARK, 1.2 + i*0.15, 1.92, z);
+    add(box(0.46, 0.05, 0.8), GREEN2, 1.76, 1.88, z);
+    for(let i=0;i<3;i++) add(box(0.04, 0.04, 0.72), DARK, 1.62 + i*0.14, 1.92, z);
   });
   // exhaust louvre box on the left front fender (engine at front-left)
   add(box(0.7, 0.32, 0.22), GREEN2, 2.25, 1.68, -1.84);
@@ -131,8 +131,8 @@ registerVehicle({ id:'2s35', name:'2S35 Koalitsiya-SV', role:'152 mm self-propel
     [0.4, -3.2].forEach((x, i) => rot(add(new THREE.TorusGeometry(0.08, 0.025, 4, 8), STEEL, x + (i ? -0.1 : 0.1), 1.9, z), PI/2, 0, 0));
     [-0.4, -1.4, -2.4].forEach(x => add(box(0.06, 0.08, 0.12), GREEN2, x, 1.9, z));
     // second cable on the side face
-    add(cylX(0.03, 0.03, 3.0, 6), STEEL, -1.0, 1.55, s * 1.77);
-    [0.3, -1.0, -2.3].forEach(x => add(box(0.06, 0.1, 0.06), STEEL, x, 1.55, s * 1.755));
+    add(cylX(0.03, 0.03, 2.4, 6), STEEL, 0.4, 1.5, s * 1.77);
+    [1.4, 0.4, -0.6].forEach(x => add(box(0.06, 0.1, 0.06), STEEL, x, 1.5, s * 1.755));
   });
   // tools on the right roof strip: shovel, crowbar
   add(box(1.0, 0.04, 0.06), mats.brass, 0.7, 1.89, 1.42);                  // shovel handle
@@ -148,9 +148,9 @@ registerVehicle({ id:'2s35', name:'2S35 Koalitsiya-SV', role:'152 mm self-propel
   // fender stowage boxes on the side faces (rear quarter)
   [-1, 1].forEach(s => {
     [-2.0, -3.0].forEach(x => {
-      add(box(0.85, 0.42, 0.2), GREEN, x, 1.5, s * 1.84);
-      add(box(0.7, 0.03, 0.02), SEAM, x, 1.62, s * 1.95);
-      add(box(0.06, 0.1, 0.04), STEEL, x, 1.5, s * 1.95);
+      add(box(0.85, 0.42, 0.14), GREEN, x, 1.5, s * 1.81);
+      add(box(0.7, 0.03, 0.02), SEAM, x, 1.62, s * 1.885);
+      add(box(0.06, 0.1, 0.04), STEEL, x, 1.5, s * 1.885);
     });
   });
 
@@ -246,7 +246,7 @@ registerVehicle({ id:'2s35', name:'2S35 Koalitsiya-SV', role:'152 mm self-propel
   // TURRET (large, unmanned, faceted)
   // ======================================================================
   const T = group(0, 0, 0);
-  const lowBot = [[1.0,-0.95],[0.45,-1.42],[-3.85,-1.42],[-4.05,-1.18],[-4.05,1.18],[-3.85,1.42],[0.45,1.42],[1.0,0.95]];
+  const lowBot = [[1.42,-0.95],[0.75,-1.42],[-3.85,-1.42],[-4.05,-1.18],[-4.05,1.18],[-3.85,1.42],[0.75,1.42],[1.42,0.95]];
   const lowTop = [[1.55,-0.95],[0.6,-1.6],[-3.95,-1.6],[-4.2,-1.3],[-4.2,1.3],[-3.95,1.6],[0.6,1.6],[1.55,0.95]];
   const upBot  = [[1.45,-0.9],[0.55,-1.52],[-3.88,-1.52],[-4.12,-1.24],[-4.12,1.24],[-3.88,1.52],[0.55,1.52],[1.45,0.9]];
   const upTop  = [[0.75,-0.72],[0.1,-1.28],[-3.7,-1.28],[-3.95,-1.02],[-3.95,1.02],[-3.7,1.28],[0.1,1.28],[0.75,0.72]];
@@ -255,7 +255,7 @@ registerVehicle({ id:'2s35', name:'2S35 Koalitsiya-SV', role:'152 mm self-propel
   frustum(upBot, upTop, 2.6, 3.3, CAMO, T);
   // raised roof armour plate, chamfered
   frustum([[0.6,-0.65],[0.05,-1.18],[-3.6,-1.18],[-3.85,-0.95],[-3.85,0.95],[-3.6,1.18],[0.05,1.18],[0.6,0.65]],
-          [[0.5,-0.6],[0.0,-1.1],[-3.55,-1.1],[-3.78,-0.9],[-3.78,0.9],[-3.55,1.1],[0.0,1.1],[0.5,0.6]], 3.29, 3.36, GREEN2, T);
+          [[0.5,-0.6],[0.0,-1.1],[-3.55,-1.1],[-3.78,-0.9],[-3.78,0.9],[-3.55,1.1],[0.0,1.1],[0.5,0.6]], 3.29, 3.36, CAMO, T);
   const ROOF = 3.36;
 
   // side-face helpers
@@ -299,7 +299,7 @@ registerVehicle({ id:'2s35', name:'2S35 Koalitsiya-SV', role:'152 mm self-propel
   [-1, 1].forEach(s => {
     for(let i=0;i<3;i++){
       const t = (i + 0.5) / 3;
-      add(box(0.07, 0.07, 0.07), BOLT, 1.0 + 0.5*(1-t) + 0.03, 2.06, s * (0.98 + 0.42*t), T);
+      add(box(0.07, 0.07, 0.07), BOLT, 1.467 - 0.74*t, 2.06, s * (0.975 + 0.51*t), T);
     }
   });
 
@@ -380,17 +380,17 @@ registerVehicle({ id:'2s35', name:'2S35 Koalitsiya-SV', role:'152 mm self-propel
   [-0.13, 0.13].forEach(z => add(cylX(0.06, 0.06, 0.9, 8), STEEL, 1.1, 0.2, z, gun));   // recoil cylinders
   add(cylX(0.13, 0.15, 2.2, 12), GREEN, 2.8, 0, 0, gun);                     // barrel, rear section
   add(cylX(0.17, 0.17, 0.75, 12), GREEN2, 4.15, 0, 0, gun);                  // fume evacuator
-  add(cylX(0.115, 0.13, 2.0, 12), GREEN, 5.5, 0, 0, gun);                    // barrel, front section
+  add(cylX(0.115, 0.13, 1.65, 12), GREEN, 5.33, 0, 0, gun);                    // barrel, front section
   [2.2, 3.4, 4.9].forEach(x => add(cylX(0.165, 0.165, 0.06, 12), DARK, x, 0, 0, gun));   // thermal sleeve clamps
-  add(box(0.12, 0.1, 0.1), DARK, 6.4, 0.15, 0, gun);                         // muzzle reference sensor
-  add(cylX(0.12, 0.12, 0.2, 10), GREEN2, 6.55, 0, 0, gun);
+  add(box(0.12, 0.1, 0.1), DARK, 6.05, 0.15, 0, gun);                         // muzzle reference sensor
+  add(cylX(0.12, 0.12, 0.2, 10), GREEN2, 6.2, 0, 0, gun);
   // large multi-baffle muzzle brake
-  add(box(0.9, 0.36, 0.38, 0.05), GREEN2, 7.05, 0, 0, gun);
+  add(box(0.9, 0.36, 0.38, 0.05), GREEN2, 6.7, 0, 0, gun);
   for(let i=0;i<5;i++){
-    add(box(0.05, 0.44, 0.46, 0.015), DARK, 6.7 + i*0.17, 0, 0, gun);       // baffle ribs
-    if(i<4) [-1, 1].forEach(s => add(box(0.1, 0.24, 0.02), PAD, 6.785 + i*0.17, 0, s*0.19, gun));   // side ports
+    add(box(0.05, 0.44, 0.46, 0.015), DARK, 6.35 + i*0.17, 0, 0, gun);       // baffle ribs
+    if(i<4) [-1, 1].forEach(s => add(box(0.1, 0.24, 0.02), PAD, 6.435 + i*0.17, 0, s*0.19, gun));   // side ports
   }
-  add(cylX(0.13, 0.13, 0.06, 10), DARK, 7.52, 0, 0, gun);
+  add(cylX(0.13, 0.13, 0.06, 10), DARK, 7.17, 0, 0, gun);
 
   // ---- travel lock on the glacis front ----
   const TLX = 3.82, bore = GP[1] - (TLX - GP[0]) * Math.tan(GD);            // barrel height at the lock

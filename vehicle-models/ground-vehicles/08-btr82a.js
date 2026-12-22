@@ -1,5 +1,5 @@
 // BTR-82A — Russian 8x8 wheeled armoured personnel carrier
-registerVehicle({ id:'btr82a', name:'BTR-82A', role:'Wheeled armoured personnel carrier (8×8)', build(K){
+registerVehicle({ id:'btr82a', nation:'Russia', name:'BTR-82A', role:'Wheeled armoured personnel carrier (8×8)', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, paint, camo, M, mats, team} = K;
   const PI = Math.PI;
 

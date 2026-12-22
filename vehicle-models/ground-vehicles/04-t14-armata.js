@@ -1,7 +1,7 @@
 // T-14 Armata — next-generation MBT on the Armata universal chassis.
 // Built from scratch: long 7-wheel hull with rear sprocket, tall stepped ERA skirts,
 // flat faceted unmanned turret with Afganit APS, front crew capsule, rear slat armour.
-registerVehicle({ id:'t14-armata', name:'T-14 Armata', role:'Next-generation main battle tank', build(K){
+registerVehicle({ id:'t14-armata', nation:'Russia', name:'T-14 Armata', role:'Next-generation main battle tank', build(K){
   const {THREE, add, box, cyl, extrude, plate, frustum, group, M, mats} = K;
   const team = mats.team, steel = mats.steel, dark = mats.dark, glass = mats.glass;
   const PI = Math.PI;
