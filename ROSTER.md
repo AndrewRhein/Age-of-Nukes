@@ -34,14 +34,14 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `garage` | Vehicle factory | Worker | 2000s | 9 | garage-rts |
 | `mill` | Tank factory | Worker | 1970s | 9 | mill-rts |
 | `works` | Artillery factory | Worker | 1970s | 9 | works-rts |
-| `airport` | Airfield | Worker | 2000s | 9 | airport |
-| `heliport` | Helipad | Worker | 2000s | 9 | heliport |
-| `droneBase` | Drone facility | Worker | Current day | 9 | droneBase |
-| `port` | Naval yard | Worker | 1970s | 9 | port |
-| `shipyard` | Advanced shipyard | Worker | Current day | 9 | shipyard |
-| `armory` | Armory | Worker | 2000s | 9 | armory |
-| `research` | Military research center | Worker | 2000s | 9 | research |
-| `repair` | Repair depot | Worker | 2000s | 9 | repair |
+| `airport` | Airfield | Worker | 2000s | 9 | airport-rts |
+| `heliport` | Helipad | Worker | 2000s | 9 | heliport-rts |
+| `droneBase` | Drone facility | Worker | Current day | 9 | droneBase-rts |
+| `port` | Naval yard | Worker | 1970s | 9 | port-rts |
+| `shipyard` | Advanced shipyard | Worker | Current day | 9 | shipyard-rts |
+| `armory` | Armory | Worker | 2000s | 9 | armory-rts |
+| `research` | Military research center | Worker | 2000s | 9 | research-rts |
+| `repair` | Repair depot | Worker | 2000s | 9 | repair-rts |
 
 ## Defense (13)
 

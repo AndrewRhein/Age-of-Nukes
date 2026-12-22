@@ -260,8 +260,8 @@ function show(i){
   scene.add(current);
   bakeShading(current);
   const span = Math.max(sz.x, sz.z*1.3, sz.y*1.4);
-  target.set(0, sz.y > 20 ? sz.y*0.42 : Math.min(sz.y*0.42, 1.6), 0);   // tall buildings: aim at mid-height
-  home.dist = span * 2.35; home.az = 0.72; home.el = 0.55;
+  target.set(0, (sz.y > 20 || sz.y > sz.x*1.1) ? sz.y*0.42 : Math.min(sz.y*0.42, 1.6), 0);   // tall buildings: aim at mid-height
+  home.dist = span * 2.35 * (v.zoom || 1); home.az = 0.72; home.el = 0.55;
   Object.assign(goal, home); Object.assign(view, home);
   const r = span * 0.9;
   Object.assign(sun.shadow.camera, {left:-r, right:r, top:r, bottom:-r, near:1, far:span*6});
@@ -339,7 +339,7 @@ function tick(){
 window.__startViewer = () => { init(); tick(); };
 }
 </script>
-<!-- VEHICLES (one file each, built independently) -->
+<!-- VEHICLES -->
 <script src="vehicles/01-hq.js"></script>
 <script src="vehicles/02-home.js"></script>
 <script src="vehicles/03-flats.js"></script>
@@ -422,6 +422,60 @@ window.__startViewer = () => { init(); tick(); };
 <script src="vehicles/80-garage-rts.js"></script>
 <script src="vehicles/81-mill-rts.js"></script>
 <script src="vehicles/82-works-rts.js"></script>
+<script src="vehicles/83-airport-rts.js"></script>
+<script src="vehicles/84-heliport-rts.js"></script>
+<script src="vehicles/85-droneBase-rts.js"></script>
+<script src="vehicles/86-port-rts.js"></script>
+<script src="vehicles/87-shipyard-rts.js"></script>
+<script src="vehicles/88-armory-rts.js"></script>
+<script src="vehicles/89-research-rts.js"></script>
+<script src="vehicles/90-repair-rts.js"></script>
+<script src="vehicles/91-home-colonial.js"></script>
+<script src="vehicles/92-home-victorian.js"></script>
+<script src="vehicles/93-home-spanish.js"></script>
+<script src="vehicles/94-home-modern.js"></script>
+<script src="vehicles/95-home-townhouses.js"></script>
+<script src="vehicles/96-home-farmhouse.js"></script>
+<script src="vehicles/97-home-craftsman.js"></script>
+<script src="vehicles/98-home-midcentury.js"></script>
+<script src="vehicles/99-flats-prewar.js"></script>
+<script src="vehicles/100-flats-loft.js"></script>
+<script src="vehicles/101-flats-terrace.js"></script>
+<script src="vehicles/102-flats-garden.js"></script>
+<script src="vehicles/103-flats-deco.js"></script>
+<script src="vehicles/104-flats-mission.js"></script>
+<script src="vehicles/105-office-atrium.js"></script>
+<script src="vehicles/106-office-chicago.js"></script>
+<script src="vehicles/107-office-corporate.js"></script>
+<script src="vehicles/108-office-brutalist.js"></script>
+<script src="vehicles/109-office-tech.js"></script>
+<script src="vehicles/110-office-classical.js"></script>
+<script src="vehicles/111-office-drum.js"></script>
+<script src="vehicles/112-office-courtyard.js"></script>
+<script src="vehicles/113-shop-diner.js"></script>
+<script src="vehicles/114-shop-cinema.js"></script>
+<script src="vehicles/115-shop-mainstreet.js"></script>
+<script src="vehicles/116-shop-mall.js"></script>
+<script src="vehicles/117-shop-gas.js"></script>
+<script src="vehicles/118-shop-burger.js"></script>
+<script src="vehicles/119-shop-bank.js"></script>
+<script src="vehicles/120-shop-hotel.js"></script>
+<script src="vehicles/121-shop-bowling.js"></script>
+<script src="vehicles/122-shop-autodealer.js"></script>
+<script src="vehicles/123-airport-runway.js"></script>
+<script src="vehicles/124-silo-rts.js"></script>
+<script src="vehicles/125-icbm-minuteman.js"></script>
+<script src="vehicles/126-icbm-peacekeeper.js"></script>
+<script src="vehicles/127-icbm-titan2.js"></script>
+<script src="vehicles/128-icbm-sarmat.js"></script>
+<script src="vehicles/129-icbm-satan.js"></script>
+<script src="vehicles/130-icbm-yars.js"></script>
+<script src="vehicles/131-icbm-df5.js"></script>
+<script src="vehicles/132-icbm-df41.js"></script>
+<script src="vehicles/133-icbm-hwasong17.js"></script>
+<script src="vehicles/134-icbm-agni5.js"></script>
+<script src="vehicles/135-icbm-m51.js"></script>
+<script src="vehicles/136-icbm-trident2.js"></script>
 <!-- /VEHICLES -->
 <script>__startViewer();</script>
 </body>

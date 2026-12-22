@@ -450,7 +450,8 @@ export function bakeKit(types,catalog,encode){
  // model per role. The office uses the podium variant with a shorter stack.
  for(let i=28;i<=82;i++){
   if([39,40,44,45,46,53,54,55,71,72,73,74,76,77].includes(i))continue
-  siteSprite(i,types,catalog)
+  // 83-90 are the standalone versions of the full scenes 28-35.
+  siteSprite(i<36?i+55:i,types,catalog)
  }
  for(const [key,ids] of [['wall',[44,53]],['reinforced',[45,55]],['gate',[54,46]]]){
   const variants=[]
