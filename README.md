@@ -70,6 +70,10 @@ Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the
 
 In Conquest and Skirmish, the computer reallocates workers as supplies change, expands housing, resumes abandoned construction and repairs damaged structures. Its barracks keep training infantry when oil runs short. With enough resources it adds armor, artillery, air defense and aircraft, and researches shared upgrades through the same queues you use.
 
+Workers prefer reachable collection points for food, timber and steel. If a depot falls during a return trip, they keep their cargo and try another reachable depot. If all exits are blocked, they wait and retry until a route becomes available, unless given a new order. Blocking a corridor can therefore interrupt resource deliveries. A new gathering order delivers the previous load before collecting more.
+
+Computer opponents favor shorter hauls, build mining camps and lumberyards near distant work crews, and use completed markets to exchange surplus timber for steel when mining falls behind. They can also exchange surplus food for timber. This uses the normal 100-for-75 market exchange and preserves a construction reserve. They reach Current day slightly earlier in Conquest, and try a local refinery if an exhausted oil field has left all existing refineries out of pipeline range.
+
 Watch for staggered attack waves. Larger waves can split off a flanking group. If a factory exit fills up, the computer moves nearby idle troops aside. A few troops stay near headquarters and nearby idle units respond when workers or buildings take damage. Try cutting a pipeline and intercepting the repair crew. Veteran sends its first wave earlier and regroups faster.
 
 In the Current day, the computer can move reserves out of the production district to clear paths for civilian crews. It can build a research center, research Optics and train FPV operators. Its operators require a friendly spotter or their own sight and favor armor and artillery. Peaceful opponents do not dispatch FPV attacks.

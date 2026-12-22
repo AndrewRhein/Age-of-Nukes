@@ -225,3 +225,59 @@ for(const kind of ['camp','apc','bunker','fort']){
  assert(w.spawn(port,'boat'))
 }
 console.log('Pass: recruits, garrison, transport and ship launches respect blockades and release on opening')
+
+// A worker with a load must choose a reachable drop-off, even when the
+// geometrically closest one is behind an enemy gate. Losing a drop-off
+// en route preserves the load and redirects to another reachable depot.
+{
+ const w=arena(),p=w.players[0]
+ const near=w.add(0,'depot',100,100),far=w.add(0,'depot',90,103),backup=w.add(0,'mine',86,103)
+ for(let y=98;y<=101;y++)for(let x=98;x<=101;x++)
+  if(x===98||x===101||y===98||y===101)w.add(1,'wall',x+.5,y+.5)
+ const worker=w.add(0,'worker',96.5,100.5),node=w.node(95,101,2)
+ w.recount()
+ const stock=p.stock[2]
+ w.order(worker,node.x,node.y,node)
+ run(w,35)
+ assert(worker.cargo>0&&worker.job==='return'&&worker.target===far.id,'chose sealed depot')
+ const load=worker.cargo
+ far.hp=0
+ run(w,5)
+ assert.equal(worker.cargo,load)
+ assert.equal(worker.target,backup.id)
+ run(w,100)
+ assert(p.stock[2]>=stock+load)
+ assert(worker.x<98)
+ // Explicitly change resource before depositing the current load.
+ w.idle(worker);worker.cargo=9;worker.carry=2
+ const food=w.node(86,100,0)
+ const old=p.stock[2]
+ w.order(worker,food.x,food.y,food)
+ run(w,100)
+ assert(p.stock[2]>=old+9)
+}
+console.log('Pass: reachable drop-offs, rerouting destroyed storage and cargo preservation on new orders')
+// A deliberate blockade interrupts a loaded worker without deleting
+// its cargo. Opening the route resumes delivery without another click.
+{
+ const w=arena(),p=w.players[0],worker=w.add(0,'worker',99.5,99.5)
+ let gate
+ for(let y=98;y<=102;y++)for(let x=98;x<=102;x++){
+  if(x!==98&&x!==102&&y!==98&&y!==102)continue
+  const a=w.add(0,x===98&&y===100?'gate':'wall',x+.5,y+.5)
+  if(a.k==='gate')gate=a
+ }
+ const depot=w.add(0,'mine',94,101),blocker=w.add(0,'rifle',gate.x,gate.y)
+ blocker.stance='stand';w.recount()
+ worker.carry=2;worker.cargo=14
+ const before=p.stock[2]
+ w.order(worker,depot.x,depot.y,depot)
+ run(w,100)
+ assert.equal(worker.cargo,14)
+ assert.equal(p.stock[2],before)
+ blocker.x-=6
+ run(w,150)
+ assert.equal(worker.cargo,0)
+ assert.equal(p.stock[2],before+14)
+}
+console.log('Pass: cargo waits behind a tactical blockade and resumes when cleared')

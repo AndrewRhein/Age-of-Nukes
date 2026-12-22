@@ -98,3 +98,43 @@ console.log('Pass: deterministic commanders, mixed forces, three Skirmish maps, 
  assert.equal(p.next,0)
 }
 console.log('Pass: late-game staging, expansion and specialist recruitment')
+
+// A starving economy can only trade through a completed market, using
+// precisely the player's exchange rates. Never create free oil or money.
+{
+ const w=start({peace:true}),p=w.players[1]
+ const market=w.add(1,'market',150.5,150.5)
+ for(const u of mine(w))if(u!==p.hq&&u!==market)u.hp=0
+ w.recount()
+ p.hq.build=1 // isolate exchange from HQ worker production
+ p.stock=[2000,1400,0,0,0]
+ w.ai(p)
+ assert.deepEqual(p.stock,[2000,1200,150,0,0])
+ p.stock=[2000,600,0,0,0]
+ w.ai(p)
+ assert.deepEqual(p.stock,[1900,575,75,0,0])
+ market.build=10
+ w.ai(p)
+ assert.deepEqual(p.stock,[1900,575,75,0,0])
+}
+// Low steel with a cluster of miners far from HQ warrants a local camp.
+{
+ const w=start({peace:true}),p=w.players[1]
+ const pos={x:139,y:123}
+ w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0);w.layoutChanged()
+ for(const a of w.objs)if(a.i<0)a.hp=0
+ for(const u of mine(w))w.idle(u)
+ const workers=mine(w).filter(a=>a.k==='worker')
+ while(workers.length<12)workers.push(w.add(1,'worker',pos.x-6, pos.y+workers.length*.5))
+ for(let i=0;i<4;i++){
+  const source=w.node(pos.x+i,pos.y,2)
+  w.order(workers[i],source.x,source.y,source)
+ }
+ w.recount()
+ p.stock=[500,1000,500,0,500]
+ // All resources are finite; a mine is a normal paid drop point.
+ w.ai(p)
+ const site=mine(w).find(a=>a.k==='mine')
+ assert(site&&site.build&&Math.hypot(site.x-pos.x,site.y-pos.y)<9)
+}
+console.log('Pass: legal emergency trade and forward collection camp planning')

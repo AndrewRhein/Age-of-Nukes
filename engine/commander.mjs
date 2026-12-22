@@ -5,6 +5,7 @@ import {requirement,tier,tierKey} from './rules.mjs'
 import {maintain} from './oil.mjs'
 import {regions} from './regions.mjs'
 import {available} from './airfields.mjs'
+import {access,sourceFor,dropFor,deliver} from './economy.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const affordable=(p,k)=>price(p,k).every((v,i)=>p.stock[i]>=v)
@@ -23,7 +24,7 @@ function balance(w,p,workers){
  const counts=[0,0,0],assigned=new Map()
  const idle=[]
  for(const u of workers){
-  if(u.job==='idle'&&u.cargo){w.idle(u);u.job='return';u.target=p.hq.id}
+  if(u.job==='idle'&&u.cargo)deliver(w,u)
   if(extracting(u)){
    counts[u.resource]++
    assigned.set(u.source,(assigned.get(u.source)||0)+1)
@@ -31,25 +32,30 @@ function balance(w,p,workers){
  }
  const targets=weight.map(v=>v*(idle.length+counts.reduce((a,b)=>a+b,0))/weight.reduce((a,b)=>a+b,0))
  const deficit=r=>targets[r]-counts[r]
- const sources=[]
- function source(r){
-  if(!sources[r]){
-   sources[r]=[]
-   for(const a of w.objs)if(a.r===r&&a.hp>0&&!a.build&&(a.i<0||a.i===p.id)&&sq(a,p.hq)<55**2)
-    sources[r].push(a)
-  }
-  let best=null,score=Infinity
-  for(const a of sources[r]){
-   const rank=sq(a,p.hq)+32*(assigned.get(a.id)||0)
-   if(rank<score){best=a;score=rank}
-  }
-  return best
+ // Prefer short hauls and spread workers across the available deposits.
+ // Remote collection camps extend the working district without sending
+ // every idle worker across the map or through a hostile gate.
+ const drops=[0,1,2].map(r=>w.owned.filter(o=>dropFor({i:p.id,carry:r},o)))
+ const sources=[[],[],[]]
+ for(const a of w.objs){
+  const r=a.r
+  if(r===undefined||!sourceFor({i:p.id,resource:r},a))continue
+  let haul=Math.sqrt(sq(a,p.hq))
+  for(const d of drops[r])haul=Math.min(haul,distance(a,d))
+  if(haul<=55)sources[r].push({a,haul})
  }
  function send(u,r){
-  const a=source(r)
-  if(!a)return false
-  w.order(u,a.x,a.y,a)
-  assigned.set(a.id,(assigned.get(a.id)||0)+1);counts[r]++
+  if(!drops[r].some(d=>access(w,u,d)))return false
+  let best=null,score=Infinity
+  for(const {a,haul} of sources[r]){
+   const crowd=assigned.get(a.id)||0
+   if(crowd>=(a.k==='field'?6:4))continue
+   const rank=haul*2+distance(a,u)*.35+crowd*5
+   if(rank<score&&access(w,u,a)){best=a;score=rank}
+  }
+  if(!best)return false
+  w.order(u,best.x,best.y,best)
+  assigned.set(best.id,(assigned.get(best.id)||0)+1);counts[r]++
   return true
  }
  for(const u of idle){
@@ -92,6 +98,10 @@ function develop(w,p,own,workers,sites,count){
  if(!has('camp'))todo.push('camp')
  if(!has('field'))todo.push('field')
  if(!has('farm'))todo.push('farm')
+ // If mining has slowed, exchange surplus goods rather than endlessly
+ // waiting for a specialist or refinery. Keep an operating reserve for
+ // construction and food; oil and taxes cannot be created by exchange.
+ if(p.stock[2]<325&&p.stock[1]>650&&!has('market'))todo.unshift('market')
  const supply=sites.some(o=>['oil','refinery','pipe'].includes(o.k)&&o.build)
  if(p.era&&!p.flow&&!supply&&!todo.length){
   const builder=nearest(hands,p.pad)
@@ -138,6 +148,51 @@ function develop(w,p,own,workers,sites,count){
  }
 }
 
+// Build a drop point next to an active distant work site. Use the same
+// placement and payment path as a player; no free depots or teleported cargo.
+function expandCollection(w,p,workers,sites){
+ if(p.stock[1]<220||workers.length<10||workers.filter(u=>u.job==='build').length>=2)return
+ for(const r of [2,1]){
+  const k=r===2?'mine':'lumber'
+  if(p.stock[r]>(r===2?1100:800)||sites.filter(a=>a.k===k).length>=5||sites.some(a=>a.k===k&&a.build)||!affordable(p,k))continue
+  const drops=sites.filter(a=>dropFor({i:p.id,carry:r},a))
+  const active=workers.filter(u=>extracting(u)&&u.resource===r)
+  let target=null,score=0
+  for(const u of active){
+   const a=w.ids[u.source]
+   if(!sourceFor(u,a)||sq(a,p.hq)>70**2)continue
+   const haul=Math.min(...drops.map(d=>distance(a,d)))
+   if(haul<10)continue
+   const peers=active.filter(v=>w.ids[v.source]&&sq(w.ids[v.source],a)<9**2).length
+   const rank=haul*peers
+   if(peers>=2&&rank>score){target=a;score=rank}
+  }
+  if(!target)continue
+  const hands=workers.filter(u=>!u.cargo&&['idle','gather'].includes(u.job)&&access(w,u,target))
+  if(!hands.length)continue
+  const u=nearest(hands,target)
+  for(let radius=2;radius<=7;radius++)for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+   if(Math.max(Math.abs(dx),Math.abs(dy))!==radius)continue
+   const s=w.snap(k,target.x+dx,target.y+dy)
+   if(!w.site(k,s)||!access(w,u,s)||sites.some(a=>!types[a.k].surface&&Math.abs(a.x-s.x)<((a.span||a.size)+(s.span||s.size))*.5+1&&Math.abs(a.y-s.y)<(a.size+s.size)*.5+1))continue
+   w.command(p.id,{kind:'build',ids:[u.id],what:k,x:s.x*100,y:s.y*100})
+   return
+  }
+ }
+}
+
+function recoverSteel(w,p,sites){
+ if(p.stock[2]>=325)return
+ const market=sites.find(a=>a.k==='market'&&!a.build)
+ if(!market)return
+ // A maximum of two ordinary exchanges per planning pass. Only trade
+ // timber above the construction reserve; food may replenish excess timber.
+ if(p.stock[1]<650&&p.stock[0]>1000)
+  w.command(p.id,{kind:'up',ids:[market.id],what:'swap0'})
+ for(let i=0;i<2&&p.stock[2]<325&&p.stock[1]>=650;i++)
+  w.command(p.id,{kind:'up',ids:[market.id],what:'swap1'})
+}
+
 function production(w,p,sites,count,workers){
  const queued=new Set(sites.flatMap(u=>u.q.map(v=>v.k)))
  function train(a,k){
@@ -155,7 +210,7 @@ function production(w,p,sites,count,workers){
  const wantWorkers=w.room.conquest?26:Math.min(24,15+5*p.era)
  if(workers.length<8)train(p.hq,'worker')
  if(!p.era&&w.tick>=380)train(p.hq,'ind')
- if(p.era===1&&w.tick>=(w.room.conquest?620:1480))train(p.hq,'avi')
+ if(p.era===1&&w.tick>=(w.room.conquest?560:1480))train(p.hq,'avi')
  if(workers.length<wantWorkers)train(p.hq,'worker')
  const n=k=>count[k]||0
  const canAdvance=p.era<2&&w.tick>(p.era?1000:200)
@@ -379,8 +434,10 @@ export function commandBase(w,p){
   count[a.k]=(count[a.k]||0)+1
   for(const q of a.q)count[q.k]=(count[q.k]||0)+1
  }
+ recoverSteel(w,p,sites)
  develop(w,p,own,workers,sites,count)
  balance(w,p,workers)
+ expandCollection(w,p,workers,sites)
  production(w,p,sites,count,ready===own?workers:own.filter(u=>u.k==='worker'))
  droneOrders(w,p,ready)
  operations(w,p,ready)

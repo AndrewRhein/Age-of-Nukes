@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {World,cell} from '../engine/sim.mjs'
-import {quote,plan} from '../engine/oil.mjs'
+import {quote,plan,reserve,maintain} from '../engine/oil.mjs'
 const start=(conquest=true,map=0)=>new World({players:[{civ:0},{civ:1}],map,seed:77,conquest})
 const run=(w,n)=>{while(n--)w.step()}
 const at=(w,k)=>w.owned.filter(o=>o.i===0&&o.k===k)
@@ -84,3 +84,29 @@ for(let map=0;map<3;map++){
  assert.equal(p.flow,4)
 }
 console.log('Pass: finite fields, routing, paid construction, no cross-faction links, cuts, repairs, bypass, refinery loss, exhaustion and AI reconnection')
+// The original refinery can be too far from the new field. Build a paid
+// local refinery, then connect it normally instead of abandoning the field.
+{
+ const w=start(false),p=w.players[0]
+ w.objs=w.players.map(a=>a.hq);w.owned=w.objs.slice()
+ w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
+ w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0);w.reserves.clear()
+ w.layoutChanged()
+ p.stock=[500,2000,2000,0,500]
+ assert(reserve(w,62,58))
+ const worker=w.add(0,'worker',58.5,58.5)
+ const site=w.add(0,'oil',62.5,58.5)
+ const old=w.add(0,'refinery',145,145)
+ w.recount()
+ assert(maintain(w,p,at(w,'oil').concat(old),worker))
+ const next=at(w,'refinery').find(a=>a!==old)
+ assert(next?.build&&Math.hypot(site.x-next.x,site.y-next.y)<15)
+ assert(p.stock[1]<2000&&p.stock[2]<2000)
+ run(w,300)
+ assert.equal(next.build,0)
+ assert(maintain(w,p,[site,old,next],worker))
+ run(w,300)
+ assert.equal(p.flow,4)
+ assert(p.stock[3]>0)
+}
+console.log('Pass: replacement refinery and finite oil from a distant field')

@@ -11,6 +11,7 @@ import {deploy} from './conquest.mjs'
 import {regions,nearest} from './regions.mjs'
 import {marchPath,approach} from './march.mjs'
 import {mounts} from './mounts.mjs'
+import {access,sourceFor,dropFor,nearestSource,deliver} from './economy.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b']
@@ -372,13 +373,14 @@ export class World{
    if(this.closed?.size&&this.closed.has(j))return false
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  this.idle(u);u.braced=false;u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
  if(o?.hp>0){
  if(o.i===u.i&&o!==u&&foot(u)&&types[o.k].carry&&!o.build&&o.passengers.length<types[o.k].carry&&!(u.k==='worker'&&o.hp<o.max)){u.job='board'}
  else if(o.i>=0&&o.i!==u.i&&types[u.k].damage&&this.can(u,o))u.job='attack';
+ else if(u.k==='worker'&&u.cargo&&dropFor(u,o))u.job='return';
  else if(['worker','engineer'].includes(u.k)&&o.i===u.i&&o.b&&(o.build||o.hp<o.max))u.job='build';
  else if(u.k==='worker'&&o.r!==undefined&&(o.i<0||o.i===u.i)){u.job='gather';u.source=o.id;u.resource=o.r}
  if(!['move','advance'].includes(u.job))u.target=o.id;
@@ -620,11 +622,14 @@ export class World{
  if(len>.001){u.x=round(u.x+dx/len*step);u.y=round(u.y+dy/len*step);u.angle=Math.atan2(dy,dx);u.walk+=step;u.move=true}
  return true
  }
- gather(u){let o=this.ids[u.source];if(!o||o.hp<=0)o=this.near(u,a=>a.r===u.resource&&(a.i<0||a.i===u.i)&&!a.build,this.objs);
+ gather(u){let o=this.ids[u.source];
+ if(u.cargo){deliver(this,u);return}
+ if(!sourceFor(u,o)||!access(this,u,o))o=nearestSource(this,u)
  if(o)this.order(u,o.x,o.y,o);else this.idle(u)}
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
- if(!o||o.hp<=0){if(u.job==='build'&&u.follow?.length){u.target=u.follow.shift();u.path=null;return}if(u.job==='gather')this.gather(u);else this.idle(u);return}
+ if(!o||o.hp<=0){if(u.job==='build'&&u.follow?.length){u.target=u.follow.shift();u.path=null;return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
+ if(u.job==='gather'&&u.cargo){deliver(this,u);return}
  if(o.k==='field'&&u.job==='gather'){
    const spot={id:-o.id,x:o.x+(u.id%3-1)*.56,y:o.y+((u.id/3|0)%3-1)*.56}
    if(dist(u,spot)>.86&&this.moveTo(u,spot,.72))return
@@ -632,11 +637,11 @@ export class World{
  if(this.gap(u,o)>1.09||this.block[cell(u.x,u.y)]===o.id){
  if(!this.moveTo(u,o,.8)){
  if(u.job==='gather'){
- let next=this.near(u,v=>v.id!==o.id&&v.r===u.resource&&(v.i<0||v.i===u.i)&&!v.build&&dirs.some(([dx,dy])=>this.free(Math.floor(v.x)+dx,Math.floor(v.y)+dy)),this.objs);
+ let next=nearestSource(this,u,o);
  if(next){this.order(u,next.x,next.y,next);return}
  }
  if(u.job==='build'&&u.follow?.length){u.target=u.follow.shift();u.path=null;return}
- if(u.job==='return'&&this.gap(u,o)<1.8){p.stock[u.carry]+=u.cargo;u.cargo=0;this.gather(u);return}
+ if(u.job==='return'&&u.cargo){deliver(this,u,o);return}
  this.idle(u)
  }return}
  u.angle=Math.atan2(o.y-u.y,o.x-u.x);u.busy++;
@@ -656,8 +661,7 @@ export class World{
  else this.idle(u)}
  }else if(u.job==='gather'&&u.busy>=25){
  u.cargo=Math.min(o.stock,Math.ceil(14*(p.tech.tools?1.4:1)));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
- let drop=this.near(u,a=>a.i===u.i&&!a.build&&(a.k==='hq'||types[a.k].drop?.includes(u.carry)));
- if(drop){this.idle(u);u.job='return';u.target=drop.id}
+ deliver(this,u)
  }else if(u.job==='return'){p.stock[u.carry]+=u.cargo;u.cargo=0;this.gather(u)}
  }
  fire(u,t){
@@ -733,6 +737,7 @@ export class World{
  }
  if(--u.fuel<=0){if(u.job!=='idle')u.prev={...u.dest,target:u.target};this.idle(u);u.job='fuel';return}
  }
+ if(u.k==='worker'&&u.job==='idle'&&u.cargo&&u.waitDrop&&this.tick>=u.waitDrop){deliver(this,u);return}
  if(['gather','build','return'].includes(u.job)){this.work(u);return}
  if(u.job==='board'){
   const t=this.ids[u.target]

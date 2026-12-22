@@ -1,5 +1,6 @@
 import {cell,N} from './sim.mjs'
 import {price,canBuild,types} from './roster.mjs'
+import {access} from './economy.mjs'
 
 const steps=()=>[1,N,-1,-N]
 export const point=j=>({x:j%N+.5,y:Math.floor(j/N)+.5})
@@ -118,20 +119,50 @@ export function supplyBase(w,p){
  throw Error('Missing opening refinery')
 }
 export function maintain(w,p,mine,builder){
- const refinery=mine.find(o=>o.k==='refinery')
- const active=mine.filter(o=>o.k==='oil'&&w.reserves.get(cell(o.x,o.y))?.stock)
+ const refineries=mine.filter(o=>o.k==='refinery'&&!o.build&&o.hp>0)
+ const active=mine.filter(o=>o.k==='oil'&&!o.build&&o.hp>0&&w.reserves.get(cell(o.x,o.y))?.stock)
  if(active.some(o=>o.linked))return false
+ const d=a=>Math.hypot(a.x-p.hq.x,a.y-p.hq.y)
  if(!active.length){
-  const pads=[...w.reserves.values()].filter(a=>a.stock&&w.site('oil',a))
-  const d=a=>Math.hypot(a.x-p.hq.x,a.y-p.hq.y)
+  const pads=[...w.reserves.values()].filter(a=>a.stock&&d(a)<=55&&w.site('oil',a)&&access(w,builder,a))
   const pad=pads.sort((a,b)=>d(a)-d(b))[0]
-  if(!pad||d(pad)>55)return false
+  if(!pad||!price(p,'oil').every((v,r)=>p.stock[r]>=v))return false
   w.command(p.id,{kind:'build',ids:[builder.id],what:'oil',x:pad.x*100,y:pad.y*100})
-  return true
+  return builder.job==='build'
  }
- if(!refinery)return false
- const start=cell(active[0].x,active[0].y),end=cell(refinery.x,refinery.y)
- if(!quote(w,p.id,start,end).valid)return false
- connect(w,p,[builder],start,end,false)
- return true
+ // Choose the shortest affordable route among surviving pumps/refineries.
+ // The first refinery may be too far away after the original field dries.
+ let best=null,hasRoute=false
+ for(const o of active){
+  if(!access(w,builder,o))continue
+  for(const r of refineries){
+   if(!access(w,builder,r))continue
+   const start=cell(o.x,o.y),end=cell(r.x,r.y)
+   if(Math.hypot(o.x-r.x,o.y-r.y)>64)continue
+   const q=quote(w,p.id,start,end)
+   if(q.route.length)hasRoute=true
+   if(q.valid&&(!best||q.route.length<best.length))best={start,end,length:q.route.length}
+  }
+ }
+ if(best){
+  connect(w,p,[builder],best.start,best.end,false)
+  return builder.job==='build'
+ }
+ // A valid but unaffordable repair can wait for resources. If there is
+ // no route at all, try a fresh local refinery next to the new pump.
+ if(hasRoute||!price(p,'refinery').every((v,r)=>p.stock[r]>=v))return false
+ for(const o of active){
+  if(!access(w,builder,o))continue
+  for(let radius=5;radius<=9;radius++)for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+   if(Math.max(Math.abs(dx),Math.abs(dy))!==radius)continue
+   const s=w.snap('refinery',o.x+dx,o.y+dy)
+   if(!w.site('refinery',s)||!access(w,builder,s))continue
+   // Require a path to the proposed receiving footprint. Routing to its
+   // empty center also guarantees an available end before construction.
+   if(!plan(w,p.id,cell(o.x,o.y),cell(s.x,s.y)).length)continue
+   w.command(p.id,{kind:'build',ids:[builder.id],what:'refinery',x:s.x*100,y:s.y*100})
+   return builder.job==='build'
+  }
+ }
+ return false
 }
