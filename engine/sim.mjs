@@ -4,7 +4,7 @@ import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
-import {exits,crewTraffic,clearStep,indexTraffic,steer,detour,gateStep} from './traffic.mjs'
+import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,detour,gateStep} from './traffic.mjs'
 import {barrier,buildLine} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -1037,18 +1037,26 @@ export class World{
  for(let a of this.army)a.yieldLeft=a.move?.045:a.job==='idle'?0:.012;
  // Collision corrections total at most .045 per unit. Adjacent 2x2
  // buckets cover all possible contacts. Preserve original pair order.
- const cells=new Map(),candidates=[]
+ const index=this.contactIndex??=bucketIndex()
+ const cells=resetBuckets(index),candidates=[]
  for(let n=0;n<this.army.length;n++){
  let a=this.army[n];if(types[a.k].air)continue;
  const key=Math.floor(a.x*.5)+128*Math.floor(a.y*.5)
  candidates.length=0
  for(let dy=-128;dy<=128;dy+=128)for(let dx=-1;dx<=1;dx++){
-   const bucket=cells.get(key+dx+dy)
-   if(bucket)for(const j of bucket)candidates.push(j)
+   const bucket=cells[key+dx+dy]
+   if(!bucket)continue
+   for(const j of bucket){
+    // Only a can move before this pair is visited. Leave room for its
+    // entire correction budget plus rounding, then recheck in ID order.
+    const b=this.army[j],reach=a.radius+b.radius+.06
+    if(Math.abs(a.x-b.x)<=reach&&Math.abs(a.y-b.y)<=reach)candidates.push(j)
+   }
  }
- if(!cells.has(key))cells.set(key,[])
- cells.get(key).push(n)
- candidates.sort((a,b)=>a-b)
+ const bucket=cells[key]??=[]
+ if(!bucket.length)index.used.push(bucket)
+ bucket.push(n)
+ if(candidates.length>1)candidates.sort((a,b)=>a-b)
  for(const j of candidates){
  let b=this.army[j];if(Math.abs(a.x-b.x)>1.4||Math.abs(a.y-b.y)>1.4||types[b.k].air)continue;
  let dx=a.x-b.x,dy=a.y-b.y;if(!dx&&!dy)dx=.1;

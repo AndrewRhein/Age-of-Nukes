@@ -1,16 +1,26 @@
 // The simulation processes movers in ID order. Buckets hold references so
 // later movers see the positions already claimed by earlier ones.
 import {types} from './roster.mjs'
+// Both grids use a 128-cell row stride. Reuse populated arrays without
+// retaining old occupants or scanning every cell visited since match start.
+export function resetBuckets(index){
+ for(const group of index.used)group.length=0
+ index.used.length=0
+ return index.cells
+}
+export function bucketIndex(){
+ return {cells:new Array(128*128),used:[]}
+}
 export function indexTraffic(world,n){
  const closed=new Set()
  const queues=new Map()
- const buckets=world.traffic??=new Map()
- for(const group of buckets.values())group.length=0
+ const index=world.traffic??=bucketIndex()
+ const buckets=resetBuckets(index)
  for(const a of world.army){
   if(a.hp<=0||a.inside||types[a.k].air)continue
   const key=Math.floor(a.x/2.5)+128*Math.floor(a.y/2.5)
-  let group=buckets.get(key)
-  if(!group)buckets.set(key,group=[])
+  const group=buckets[key]??=[]
+  if(!group.length)index.used.push(group)
   group.push(a)
   // A unit parked on a choke point controls the whole tile. Waiting
   // movers never reserve it. A new order releases the block immediately.
@@ -64,21 +74,29 @@ export function clearStep(w,u,x,y,n){
 }
 
 const turns=[0, .72,-.72, 1.34,-1.34, 1.72,-1.72].map(t=>[Math.cos(t),Math.sin(t)])
-export function steer(w,u,dx,dy,n){
- if(!w.traffic)return 0
+// A turn changes heading, never step length. A body farther than the
+// step plus both radii on either axis cannot intercept any candidate.
+// Detours still inspect the whole two-tile neighborhood for safe landings.
+function neighbors(w,u,reach){
  const near=w.lane??=[]
  near.length=0
  const key=Math.floor(u.x/2.5)+128*Math.floor(u.y/2.5)
  for(let i=-128;i<=128;i+=128)for(let j=-1;j<=1;j++){
-  const group=w.traffic.get(key+i+j)
+  const group=w.traffic.cells[key+i+j]
   if(!group)continue
   for(const b of group){
-   if(b===u||b.hp<=0||b.inside||Math.abs(u.x-b.x)>2||Math.abs(u.y-b.y)>2)continue
+   const limit=Math.min(2,reach+b.radius)
+   if(b===u||b.hp<=0||b.inside||Math.abs(u.x-b.x)>limit||Math.abs(u.y-b.y)>limit)continue
    near.push(b)
   }
  }
- if(!near.length)return 0
+ return near
+}
+export function steer(w,u,dx,dy,n){
+ if(!w.traffic)return 0
  const length=dx*dx+dy*dy
+ const near=neighbors(w,u,Math.sqrt(length)+u.radius+.00001)
+ if(!near.length)return 0
  // Keep a solid core during a temporary squeeze past a blocked rank.
  const tight=u.segment||w.block[Math.floor(u.x)+n*Math.floor(u.y)]
  const clearance=u.lane ? .72 : u.bypass>w.tick ? .68 : tight ? .72 : .9
@@ -105,6 +123,7 @@ export function steer(w,u,dx,dy,n){
 // enough to pass it. Search at most eight candidates in the local lane.
 export function detour(w,u,goal,n){
  const x=Math.floor(u.x),y=Math.floor(u.y)
+ const near=neighbors(w,u,2)
  let best=Infinity,via=0
  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
   if(!i&&!j)continue
@@ -113,7 +132,7 @@ export function detour(w,u,goal,n){
   const a=x+i+.5,b=y+j+.5
   if(!clearStep(w,u,a,b,n))continue
   let score=(a-goal.x)**2+(b-goal.y)**2
-  for(const v of w.lane){
+  for(const v of near){
    const r=u.radius+v.radius
    if((a-v.x)**2+(b-v.y)**2<r*r){score=Infinity;break}
   }
@@ -202,7 +221,7 @@ export function gateStep(w,u,goal,n,speed){
 export function crewTraffic(w,u,n){
  const busy=new Set(),key=Math.floor(u.x/2.5)+128*Math.floor(u.y/2.5)
  for(let row=-5;row<=5;row++)for(let col=-5;col<=5;col++){
-  const group=w.traffic.get(key+row*128+col)
+  const group=w.traffic.cells[key+row*128+col]
   if(!group)continue
   for(const a of group){
    if(a===u||a.move||a.hp<=0||a.inside)continue

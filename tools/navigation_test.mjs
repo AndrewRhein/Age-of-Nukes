@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {World,cell,N} from '../engine/sim.mjs'
 import {regions} from '../engine/regions.mjs'
+import {steer,detour,indexTraffic} from '../engine/traffic.mjs'
 
 function arena(){
  const w=new World({players:[{civ:0},{civ:1}],seed:301,map:0})
@@ -308,3 +309,61 @@ console.log('Pass: reachable drop-offs, rerouting destroyed storage and cargo pr
  assert.equal(p.stock[2],before+14)
 }
 console.log('Pass: cargo waits behind a tactical blockade and resumes when cleared')
+
+// A short step doesn't have to test the whole adjacent tile. A detour
+// does. Verify both decisions on the same frame, then vacate the tile.
+{
+ const w=arena(),u=w.add(0,'rifle',100.5,100.5)
+ const guard=w.add(1,'rifle',101.5,100.5)
+ guard.stance='stand'
+ w.recount()
+ indexTraffic(w,N)
+ assert.equal(steer(w,u,.12,0,N),0)
+ assert.equal(w.lane.length,0)
+ u.path=[cell(100,101)]
+ detour(w,u,{x:120.5,y:100.5},N)
+ assert.notEqual(u.path.at(-1),cell(101,100))
+ guard.x=101.10
+ indexTraffic(w,N)
+ assert.notEqual(steer(w,u,.12,0,N),0,'swept step reaches a stationary guard')
+ guard.x=140.5
+ indexTraffic(w,N)
+ u.path=[cell(100,101)]
+ detour(w,u,{x:120.5,y:100.5},N)
+ assert.equal(u.path.at(-1),cell(101,100))
+}
+
+// Compare the sorted local pairs with a full pair scan across grid seams.
+// Hold intended movement constant so the comparison isolates contact
+// resolution. Remove half the force midway to catch stale bucket indices.
+{
+ const w=arena(),round=x=>Math.round(x*10000)/10000
+ for(let i=0;i<128;i++){
+  const u=w.add(i%2,i%3?'rifle':'tank',94+(i*37%128)*.058,93+(i*79%127)*.057)
+  u.move=i%4!==0
+  u.job=u.move?'move':'idle'
+ }
+ w.recount()
+ w.stepUnit=()=>{}
+ for(let tick=0;tick<8;tick++){
+  if(tick===4){
+   w.army.forEach((a,i)=>{if(i%2)a.hp=0})
+   w.recount()
+  }
+  const expected=w.army.map(a=>({x:a.x,y:a.y,r:a.radius,left:a.move?.045:0}))
+  for(let i=0;i<expected.length;i++)for(let j=0;j<i;j++){
+   const a=expected[i],b=expected[j]
+   const dx=a.x-b.x,dy=a.y-b.y,gap=Math.hypot(dx,dy)
+   const push=((a.r+b.r)*.94-gap)*.13
+   if(push<=0)continue
+   for(const v of [a,b]){
+    if(!v.left)continue
+    const shift=Math.min(push,v.left),scale=(a===v?shift:-shift)/gap
+    v.x=round(v.x+dx*scale);v.y=round(v.y+dy*scale);v.left-=shift
+   }
+  }
+  w.step()
+  assert.deepEqual(w.army.map(u=>[u.x,u.y]),expected.map(u=>[u.x,u.y]))
+ }
+}
+console.log('Pass: swept contact bounds, wider detours and dense movement match exhaustive pair ordering')
