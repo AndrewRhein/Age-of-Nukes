@@ -56,7 +56,7 @@ var test=""
 var test_stage=0
 var elapsed=0.
 var visual_clock=0.
-var inspect_keys=["tank","bradley","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","farm","mill","airport","port","lab"]
+var inspect_keys=["tank","bradley","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
 var spin=0.
 var inspect_firing=0
@@ -94,7 +94,7 @@ func _ready():
  db=vis.db
  for k in db.catalog:
   var model=db.catalog[k]
-  if model.get("kit",false) and not model.get("flat",false) and not model.get("marine",false) and not k in inspect_keys:
+  if model.get("kit",false) and not model.get("flat",false) and not k in inspect_keys:
    inspect_keys.append(k)
  deck=preload("res://command.gd").new(self)
  get_viewport().size_changed.connect(resize)
@@ -368,10 +368,15 @@ func _process(dt):
   for u in units.values():
    var id=int(u[0])
    if on_screen(Vector2(u[3],u[4]),170*zoom):
-    vis.update(motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u,0. if state.pause else dt*state.speed,visual_clock)
+    var pose=motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u
+    if u[1]=="silo" and u[14]>0:
+     pose=u.duplicate()
+     pose[14]=maxf(0.,u[14]+motion.cursor-state.tick)
+    vis.update(pose,0. if state.pause else dt*state.speed,visual_clock)
    elif vis.objs.has(id):vis.remove(id)
   dispatch_effects()
   vis.advance_remains(motion.cursor)
+  vis.update_strikes(state.get("strikes",[]),motion.cursor)
   if place!="" and not showing_menu:
    var s=snap_pos(at(mouse))
    if s!=checked:
@@ -387,6 +392,7 @@ func _process(dt):
   var k=inspect_keys[inspect_idx]
   var u=[0,k,0,0,0,spin,spin+sin(visual_clock*.86)*.84,1,1,0,visual_clock*1.6,1,false,true,0,"",inspect_firing,[],[1] if sin(visual_clock)>0 else [],[],0]
   if db.types[k].get("b",false):u[5]=0;u[6]=0
+  if k=="silo":u[14]=fposmod(visual_clock*10.,96.)
   vis.update(u,dt,visual_clock)
   if db.types[k].get("b",false) and not db.catalog[k].get("flat",false):vis.objs[0].body.rotation.y=-spin
   hud.queue_redraw()
@@ -509,20 +515,33 @@ func inspect():
  var b=db.types[k].get("b",false)
  zoom=clampf(10.5/(db.types[k].size if b else (2.85 if k=="ship" else 1.7 if k=="apache" else .53 if k in ["worker","rifle","rocket"] else 1.)),2.,25.)
  focus=Vector2.ONE*(-1.15 if b else -.61)
- if db.catalog[k].get("kit",false):zoom=clampf(22./db.catalog[k].span,1.6,22.)
+ var model=db.catalog[k]
+ var styles=model.get("skins",[])
+ if styles:model=styles[vis.study_skin]
+ if model.get("kit",false):zoom=clampf(22./model.span,1.6,22.)
  if k=="airport":zoom=2.55
  spin=.1
  move_camera()
  label("UNIT STUDY     /     SHARED MODELS",36,25,650,25,14,GOLD)
- label(db.catalog[k].name,34,48,840,48,32)
+ label(model.name,34,48,size.x-510,48,30)
+ choice(inspect_keys.map(func(key):return db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
- button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=b or not db.catalog[k].tip
+ if styles:
+  button("Style %d / %d"%[vis.study_skin+1,styles.size()],size.x/2-68,size.y-77,136,44,next_style,true)
+ else:
+  button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=b or not model.tip or not db.types[k].get("damage",0)
  button("Next",size.x/2+82,size.y-77,133,44,cycle.bind(1))
- label("Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
-func cycle(j):
- inspect_idx=posmod(inspect_idx+j,inspect_keys.size())
+ label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
+func next_style():
+ vis.study_skin=(vis.study_skin+1)%db.catalog[inspect_keys[inspect_idx]].skins.size()
  inspect()
+func study(index):
+ inspect_idx=index
+ vis.study_skin=0
+ inspect()
+func cycle(j):
+ study(posmod(inspect_idx+j,inspect_keys.size()))
 func fire_demo():
  if not vis.objs.has(0):return
  var k=inspect_keys[inspect_idx]
@@ -725,7 +744,7 @@ func band(u):
  var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),2.5 if d.get("air",false) and not u[13] else 0.)
  var h=1.05 if d.get("armor",false) or d.get("sea",false) else .86
  if d.get("b",false):
-  var model=db.catalog.get(u[1],{})
+  var model=vis.lot(db.catalog.get(u[1],{}),u[3],u[4])
   if model.get("flat",false):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
@@ -1210,7 +1229,7 @@ func qa():
    var rig=vis.objs[int(silo[0])]
    var door=rig.parts[rig.model.keys.find("east")]
    var rocket=rig.parts[rig.model.keys.find("missile")]
-   if not state.deadline or not state.strikes or door.position.x<1.6 or not rocket.visible or rocket.position.y<0:
+   if not state.deadline or not state.strikes or door.position.x<rig.model.travel-.01 or not rocket.visible or rocket.position.y<0:
     printerr("Launch animation or public countdown missing")
     get_tree().quit(31)
     return

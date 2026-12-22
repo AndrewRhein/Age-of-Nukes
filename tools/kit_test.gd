@@ -9,6 +9,46 @@ func test():
  var vis=preload("res://visuals.gd").new(scene)
  vis.roster=[{"civ":0}]
  var tested=0
+ var soldiers={"rifle":"us-marine","mg":"us-m250","rocket":"us-javelin","manpad":"ua-stinger",
+  "sniper":"ru-svd","special":"us-seal","scout":"ph-scout","medic":"us-medic",
+  "engineer":"de-breacher","mortar":"fi-mortar","operator":"us-drone-op"}
+ for role in soldiers:
+  var data=vis.db.catalog[role]
+  var atlas=vis.textures.get(data.texture)
+  if data.source!=soldiers[role] or not atlas or atlas.get_width()*data.poses!=atlas.get_height()*data.dirs:
+   printerr("Bad infantry atlas ",role)
+   quit(43)
+   return
+ var counts={"home":8,"flats":6,"office":8,"market":10}
+ for role in counts:
+  var data=vis.db.catalog[role]
+  var lot_size=vis.db.types[role].size
+  var seen={}
+  for j in 256:
+   var tile=vis.lot(data,10+j%16*lot_size,10+floori(j/16.)*lot_size)
+   seen[tile.source]=true
+   if absf(maxf(tile.footprint[0],tile.footprint[1])-lot_size)>.001 or not tile.has("ruin"):
+    printerr("Bad lot ",tile.source)
+    quit(44)
+    return
+  if seen.size()!=counts[role]:
+   printerr("Unreachable variations ",role," ",seen.size())
+   quit(45)
+   return
+ var incoming=[{"from":121,"i":0,"x":83.,"y":69.,"end":150.}]
+ vis.update_strikes(incoming,125.)
+ if not vis.incoming.is_empty():quit(46);return
+ vis.update_strikes(incoming,130.)
+ var missile=vis.incoming[121]
+ var first=missile.position.y
+ vis.update_strikes([],149.999)
+ var tip=missile.position+missile.transform.basis.y*vis.db.catalog.silo.missileHeight
+ if first<=missile.position.y or tip.distance_to(Vector3(83.,0.,69.))>.01:
+  printerr("Descent missed the impact point")
+  quit(47)
+  return
+ vis.update_strikes([],150.)
+ if not vis.incoming.is_empty():quit(48);return
  for k in vis.db.catalog:
   var m=vis.db.catalog[k]
   if k=="operator" and (m.get("source","")!="us-drone-op" or m.get("texture","")!="operator" or not m.get("kit",false)):
@@ -38,6 +78,15 @@ func test():
    if k=="gate" and (m.footprint[0]!=1 or m.footprint[1]!=4):
     quit(42)
     return
+   if k=="airport":
+    limit=vis.db.types[k].span+.001
+    if m.source!="airport-runway" or m.footprint[0]<10.9 or m.footprint[1]>3.001 or rig.body.position.x!=0 or m.hangar_mouth[0]>-2.4 or m.runway_end[0]<5.:
+     printerr("Misaligned airfield")
+     quit(49)
+     return
+   if k=="silo" and (m.source!="silo-rts" or m.travel<1.2 or m.missileHeight<5.):
+    quit(50)
+    return
    if maxf(m.footprint[0],m.footprint[1])>limit:
     printerr("Outside footprint ",k)
     quit(11)
@@ -54,7 +103,7 @@ func test():
     printerr("Missing debris frame ",k)
     quit(34)
     return
-   if k in ["oil","refinery","depot","market","dock","university","power","hospital","office","camp","academy","garage","mill","works","flak"]:
+   if k in ["oil","refinery","depot","dock","university","power","hospital","camp","academy","garage","mill","works","flak"]:
     if not m.source.ends_with("-rts") or maxf(m.footprint[0],m.footprint[1])<limit-.01:
      printerr("Standalone model or footprint missing ",k)
      quit(35)
@@ -72,6 +121,18 @@ func test():
     printerr("Missing drone dive, bank or rotor motion")
     quit(33)
     return
+  if vis.db.types[k].get("facility","")=="airport" and vis.db.types[k].get("air",false):
+   u[13]=true
+   vis.update(u,.05,.31,true)
+   for mesh in rig.parts:
+    var box=mesh.get_aabb()
+    for edge in [box.position.z,box.end.z]:
+     if absf(mesh.position.z+edge)*rig.body.scale.z>1.18:
+      printerr("Wing clips the new hangar ",k)
+      quit(52)
+      return
+   u[13]=false
+   vis.update(u,.05,.32,true)
   if k in ["fighter","jet"]:
    if rig.jets.size()!=(2 if k=="fighter" else 1):
     quit(15)
@@ -116,7 +177,7 @@ func test():
    u[14]=-.9
    u[11]=1
    for j in 5:vis.update(u,.05,1.86+.05*j)
-   if rig.body.rotation.z<.05 or rig.body.position.y>.01 or rig.gear<.99:
+   if rig.body.rotation.z<.05 or absf(rig.body.position.y-vis.db.catalog.airport.hangar_mouth[1])>.01 or rig.gear<.99:
     printerr("Runway rotation failed ",k)
     quit(22)
     return
@@ -171,6 +232,10 @@ func test():
      return
     continue
   if m.get("marine",false):
+   if k=="mortar" and (absf(m.tip[1]-.498)>.01 or absf(m.tip[0]-.142)>.01):
+    printerr("Misaligned mortar tube")
+    quit(51)
+    return
    var walk=rig.frame
    u[16]=5
    vis.update(u,.016,.32,true)
@@ -185,13 +250,13 @@ func test():
    vis.update(u,.32,1.02,true)
    var shot={"x":42.,"y":41.,"k":k,"from":id}
    var low=vis.muzzle(shot)
-   if rig.pose!=int(m.clips.low) or low.y>m.tip[1]-.1:
+   if rig.pose!=int(m.clips.low) or (k!="mortar" and low.y>m.tip[1]-.1):
     printerr("Kneeling weapon socket missing ",k)
     quit(6)
     return
    u[16]=15
    vis.update(u,.016,1.036,true)
-   if rig.pose!=int(m.clips.lowFire) or low.distance_to(vis.muzzle(shot))<.01:
+   if rig.pose!=int(m.clips.lowFire) or (k!="mortar" and low.distance_to(vis.muzzle(shot))<.01):
     printerr("Kneeling recoil missing ",k)
     quit(7)
     return
@@ -213,4 +278,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==83 else 5)
+ quit(0 if tested==88 else 5)

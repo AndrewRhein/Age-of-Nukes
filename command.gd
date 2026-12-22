@@ -169,13 +169,15 @@ func symbol(idx,r,alpha=1.):
   center("$",r.position.x,r.get_center().y+7,r.size.x,21,Color(GOLD,alpha))
   return
  h.draw_texture_rect_region(tex.icons,r,Rect2(idx%5*96,int(idx/5)*96,96,96),Color(1,1,1,alpha))
+func shared_tile(tile):
+ return [tex.shared,Rect2(tile%16*256,floori(tile/16.)*256,256,256)]
 func art(k,civ):
  if db.types.get(k,{}).has("program"):
   return [tex.icons,Rect2(db.types[k].resource*96,0,96,96)]
  if db.types.get(k,{}).has("line"):k=db.types[k].line
  if db.catalog.has(k) and db.catalog[k].get("kit",false):
   var tile=int(db.catalog[k].portrait)
-  return [tex.shared,Rect2(tile%8*256,floori(tile/8.)*256,256,256)]
+  return shared_tile(tile)
  if k.begins_with("swap"):
   return [tex.icons,Rect2(int(k[-1])*96,0,96,96)]
  k=db.types.get(k,{}).get("art",k)
@@ -546,7 +548,12 @@ func single(u):
  var r=Rect2(x,y+50,86,82)
  var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),"Click to center the camera."])
  frame(r,focused)
- icon(u[1],r.grow(-4),civ)
+ var model=db.catalog.get(u[1],{})
+ if model.has("skins"):
+  var tile=g.vis.lot(model,u[3],u[4])
+  var image=shared_tile(int(tile.portrait))
+  h.draw_texture_rect_region(image[0],r.grow(-4),image[1])
+ else:icon(u[1],r.grow(-4),civ)
  bar(Rect2(x,y+135,86,7),u[7]/u[8],Color("943424"),GREEN)
  center("%d / %d"%[u[7],u[8]],x-4,y+158,94,12)
  txt(g.unit_name(u),x,y+36,23,INK,detail-x-5,TITLE)
@@ -757,13 +764,16 @@ func ghost(s,ok):
  var k=g.place
  var d=db.types[k]
  var width=d.size*43*g.zoom
- if k=="airport":s.x-=4.
  var pt=g.screen(s)
  var a=art(k,faction)
  var r=Rect2(pt-Vector2(.5,.72)*width,Vector2.ONE*width)
  if k=="field":r=Rect2(pt-Vector2(.5,.5)*width,Vector2.ONE*width)
  if db.catalog.has(k) and db.catalog[k].get("kit",false):
-  var model=db.catalog[k]
+  var model=g.vis.lot(db.catalog[k],s.x,s.y)
+  if model.has("preview"):
+   model=model.preview
+   a=shared_tile(int(model.slot))
+  elif model.has("portrait"):a=shared_tile(int(model.portrait))
   width=model.span*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,model.anchor)*width,Vector2.ONE*width)
  h.draw_texture_rect_region(a[0],r,a[1],Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))

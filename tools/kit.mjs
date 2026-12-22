@@ -49,6 +49,9 @@ function load(folder,id,aim=false){
   .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
  if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
   .replace('// antennas on bases','K.root.children.slice(K.root.userData.start).forEach(m=>m.userData.part="pintle"); // antennas on bases')
+ if(folder===air&&id===91)src=src.replace('// tube: breech piece','const startTube=root.children.length; // tube: breech piece')
+  .replace('// bipod collar','root.children.slice(startTube).forEach(o=>o.userData.tube=true); // bipod collar')
+ if(aim&&[93,101,118,187].includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
  vm.runInContext(src,ctx,{filename})
  const root=new THREE.Group(), K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
@@ -61,7 +64,7 @@ function load(folder,id,aim=false){
  const groups={}
  root.traverse(o=>{if(o.userData.part)groups[o.userData.part]??=o})
  root.updateMatrixWorld(true)
- return {root,groups,team:K.team,spec,file:filename.slice(3,-3)}
+ return {root,groups,team:K.team,spec,file:filename.replace(/^\d+-/,'').slice(0,-3)}
 }
 
 // Each tip is in the local coordinates of the named socket, before model scaling.
@@ -123,7 +126,7 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
 
 // Orthographic camera matches main.gd. One depth-buffered sprite per fixed site,
 // plus square crops for the HUD. Keep the world origin for ghost placement.
-const side=256,atlas=new PNG({width:side*8,height:side*18})
+const side=256,atlas=new PNG({width:side*16,height:side*16})
 let next=0
 function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1){
  const depth=new Float32Array(n*n).fill(-Infinity),rgba=sheet.data
@@ -182,7 +185,7 @@ function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1)
 }
 // Preserve the live mesh. Crumple a copy of the foundation and darken
 // exposed masonry. Small defenses have much less room for scattered debris.
-function debris(base,id,width){
+function debris(base,id,width,depth=width){
  const vertices=base.vertices.slice(),half=width*.5
  const bound=x=>Math.max(-half,Math.min(half,x))
  for(let i=0;i<vertices.length;i+=3){
@@ -190,7 +193,7 @@ function debris(base,id,width){
   const noise=Math.sin(23*x+39*z+id)*Math.cos(31*z-9*x)
   const amount=Math.min(.15,h*.32,.1*width)
   vertices[i]=bound(x+amount*noise)
-  vertices[i+1]=bound(z+amount*Math.sin(h*27+x*31))
+  vertices[i+1]=Math.max(-depth/2,Math.min(depth/2,z+amount*Math.sin(h*27+x*31)))
   vertices[i+2]=.015+Math.min(.44,h,width*.25)*(.22+.65*Math.abs(noise))
  }
  const paint=base.paint.map(c=>c<0?0x493e37:((c>>16&255)*.25+64|0)*0x10101)
@@ -322,39 +325,80 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
 }
 
 
-function infantry(catalog,types,id=71){
- const operator=id===75,texture=operator?"operator":"marine"
- const n=operator?88:128,dirs=24,poses=clips.fall+clips.fallFrames,sheet=new PNG({width:n*dirs,height:n*poses})
- const frame={span:1.92,anchor:.576},scale=.49
- const models=[load(air,id),load(air,id,!operator)]
- const tips={}
- let data
+// One shared role per nation. The named joint stays attached to both hands
+// through the artist's IK pass, so its local muzzle follows the baked pose.
+const soldiers={rifle:[71,'rifle',.792],mg:[93,'rifle',.85],engineer:[101,'rifle',.66],
+ sniper:[95,'rifle',.96],special:[118,'rifle',.61],scout:[187,'rifle',.86],
+ rocket:[74,'rifle',.81],manpad:[83,'launcher',.92],medic:[92,'dressing',.02],
+ mortar:[91,'bomb',0],operator:[75,'controller',0]}
+function infantry(catalog,k){
+ const [id,joint,bore]=soldiers[k],mortar=k==='mortar'
+ const texture=k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
+ const legacy=id===71||id===75
+ const n=legacy?(id===71?128:88):80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
+ const sheet=new PNG({width:n*dirs,height:n*poses})
+ const scale=.49,models=[load(air,id),load(air,id,joint==='rifle')]
+ const tips={},frames=[]
+ let radius=.94,top=1.08,bottom=.77
  for(let i=0;i<poses;i++){
   const aim=i>=clips.aim&&i<clips.fall
   const base=models[Number(aim)]
-  const {spec}=base,root=base.root.clone(true)
-  if(!operator&&spec.skeleton.length!==42)throw Error('Check Marine skeleton')
-  poseInfantry(THREE,root,i)
-  const batches=collect({...base,root},scale,new V(),{},()=> 'body',.006)
-  const tip=world(root.getObjectByName(operator?'controller':'rifle'),operator?[0,.015,0]:[.792,0,0]).multiplyScalar(scale)
-  tips[i]=arr(tip)
-  if(i===clips.aim){
-   const portrait=next++
-   raster(atlas,portrait,side,batches,{},0,null,1.33)
-   data={kit:true,marine:true,source:spec.id,name:spec.name,tip:arr(tip),turret:false,tips,clips,
-    footprint:[.68,.51],portrait,...frame,dirs,poses}
+  const root=base.root.clone(true),hips=root.getObjectByName('hips')
+  const running=i>=clips.run&&i<clips.aim
+  if(k==='medic')root.getObjectByName('aidbag').visible=i>=clips.kneel&&i<clips.fall
+  if(mortar&&running){
+   // Pack the tube on the runner's back. The baseplate and case are
+   // separate ground props and must never slide along under his feet.
+   const pack=new THREE.Group()
+   for(const o of [...root.children])if(o!==hips){
+    if(o.userData.tube)pack.add(o)
+    else o.visible=false
+   }
+   const socket=new V(.66,.075,-.5)
+   pack.rotation.x=-.61
+   pack.position.copy(new V(-.32,-.45,.1).sub(socket.applyQuaternion(pack.quaternion)))
+   root.getObjectByName('spine').add(pack)
   }
-  for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,batches,{},j*Math.PI*2/dirs,frame,1.33)
+  if(mortar&&!running&&i<clips.fall){
+   // Keep the deployed crewman's hands at the mouth of the mortar.
+   if(i===clips.fire||i===clips.lowFire){
+    root.getObjectByName('bomb').visible=false
+    root.getObjectByName('chest').rotation.z+=.065
+   }
+  }else poseInfantry(THREE,root,i)
+  if(mortar&&!running){root.rotation.y=Math.PI/2;root.position.set(.13,0,.32)}
+  root.updateMatrixWorld(true)
+  const batches=collect({...base,root},scale,new V(),{},()=> 'body',legacy?.006:.009)
+  const tip=mortar&&!running?world(root,[.66,.075+1.15*Math.sin(55*Math.PI/180),-.5+1.15*Math.cos(55*Math.PI/180)]):
+   world(root.getObjectByName(joint),[bore,id===75?.015:0,0])
+  tips[i]=arr(tip.multiplyScalar(scale))
+  if(!legacy)batches.body=simplify(batches.body,.009)
+  frames.push(batches)
+  // Keep a single ground origin through all poses, even the longest
+  // falling rifle or tallest launcher, and leave a clear texture border.
+  const v=batches.body.vertices
+  for(let j=0;j<v.length;j+=3){
+   const r=Math.sqrt(v[j]**2+v[j+1]**2)
+   radius=Math.max(radius,r)
+   top=Math.max(top,r*.5+.866026*v[j+2])
+   bottom=Math.max(bottom,r*.5-.866026*v[j+2])
+  }
  }
- if(operator)catalog.operator={...data,texture}
- else for(const d of Object.values(types))if(d.art==='rifle')catalog[d.k]=data
+ const span=Math.max(2*radius,top+bottom)*1.055
+ const frame=legacy?{span:1.92,anchor:.576}:{span,anchor:.5+(top-bottom)/(2*span)}
+ const portrait=next++,spec=models[0].spec
+ raster(atlas,portrait,side,frames[clips.aim],{},0,null,1.33)
+ catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:tips[clips.aim],turret:false,tips,clips,
+  footprint:[.68,.51],portrait,...frame,dirs,poses}
+ for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,1.33)
  let clipped=0
  for(let y=0;y<sheet.height;y++)for(let x=0;x<sheet.width;x++){
   if(x%n!==0&&y%n!==0&&x%n!==n-1&&y%n!==n-1)continue
   if(sheet.data[(x+y*sheet.width)*4+3])clipped++
  }
- if(clipped)throw Error('Infantry frames touch atlas edges: '+clipped)
+ if(clipped)throw Error('Infantry frames touch atlas edges: '+k+' '+clipped)
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
+ console.log('Baked',k,spec.id,dirs*poses)
 }
 // Generic shared hulls in tile coordinates. The sail, dorsal hatch bank
 // and tail surfaces keep the two classes distinct at normal field zoom.
@@ -445,12 +489,12 @@ export function bakeKit(types,catalog,encode){
  for(const [folder,list] of [[ground,vehicles],[air,planes],[sites,guns]]){
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,mounts)
  }
- infantry(catalog,types)
+ infantry(catalog,"rifle")
  // Preserve the old gameplay IDs and choose one shared, standalone
- // model per role. The office uses the podium variant with a shorter stack.
+ // model per role. Residential and commercial lots are handled below.
  for(let i=28;i<=82;i++){
-  if([39,40,44,45,46,53,54,55,71,72,73,74,76,77].includes(i))continue
-  // 83-90 are the standalone versions of the full scenes 28-35.
+  if([28,57,58,66,75,39,40,44,45,46,53,54,55,71,72,73,74,76,77].includes(i))continue
+  // Standalone lots 84-90 replace the old scenes. Airport 123 has its own runway.
   siteSprite(i<36?i+55:i,types,catalog)
  }
  for(const [key,ids] of [['wall',[44,53]],['reinforced',[45,55]],['gate',[54,46]]]){
@@ -488,16 +532,81 @@ export function bakeKit(types,catalog,encode){
   catalog[key]={kit:true,flat:true,variants,ruin,...variants[0],portrait:variants[0].slot,source:key,footprint:key==='gate'?[1,4]:[1,1],tip:null,turret:false}
  }
  pipeline(catalog,encode)
- strategicModels(catalog,encode)
+ cityLots(types,catalog)
+ facilities(types,catalog,encode)
+ droneModel(catalog,encode)
  submarines(catalog,encode)
- infantry(catalog,types,75)
- if(next>144)throw Error('Shared atlas overflow')
+ for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
+ if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('engine/mounts.mjs','// Generated by tools/kit.mjs. Hull-local pivot X/Z and lateral muzzle offset.\nexport const mounts='+JSON.stringify(mounts,null,1)+'\n')
 }
-// Game-only geometry. Keep author files untouched and bake each moving part once.
-function strategicModels(catalog,encode){
- for(const key of ['fpv','silo']){
+// Fixed city lots have one gameplay ID. Keep each facade, foundation,
+// portrait and destruction frame together under that ID.
+function cityLots(types,catalog){
+ for(const [k,start,end] of [['home',91,98],['flats',99,104],['office',105,112],['market',113,122]]){
+  const skins=[]
+  for(let id=start;id<=end;id++){
+   const m=load(sites,id),lot=types[k].size
+   const bounds=new THREE.Box3().setFromObject(m.root),size=bounds.getSize(new V())
+   const scale=lot/Math.max(size.x,size.z)
+   // Broaden narrow facades slightly while retaining the authored roofline.
+   m.root.scale.x=Math.min(1.24,lot/(size.x*scale))
+   m.root.scale.z=Math.min(1.24,lot/(size.z*scale))
+   const origin=bounds.setFromObject(m.root).getCenter(new V()).setY(0)
+   const batches=collect(m,scale,origin,{},()=> 'body')
+   const portrait=next++,frame=raster(atlas,portrait,side,batches)
+   const footprint=[size.x*scale*m.root.scale.x,size.z*scale*m.root.scale.z]
+   skins.push({kit:true,flat:true,source:m.spec.id,name:m.spec.name,slot:portrait,portrait,
+    footprint,...frame,ruin:debris(batches.body,id,lot),turret:false,tip:null})
+  }
+  catalog[k]={...skins[0],skins}
+ }
+}
+
+// Bake the authored airfield and silo as true meshes so aircraft pass
+// through the mouth and the doors expose a recessed shaft.
+function facilities(types,catalog,encode){
+ for(const [k,id] of [['airport',123],['silo',124]]){
+  const m=load(sites,id),root=m.root,d=types[k]
+  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
+  const scale=Math.min((d.span||d.size)/size.x,d.size/size.z)
+  const origin=bounds.getCenter(new V()).setY(0)
+  const sockets={},offsets={}
+  if(k==='silo'){
+   for(const name of ['east','west','missile']){
+    const node=root.getObjectByName(name)
+    node.userData.part=name
+    offsets[name]=arr(node.position.clone().multiplyScalar(scale))
+    node.position.set(0,0,0)
+   }
+   const flame=new THREE.Mesh(new THREE.ConeGeometry(.25,2.5,14),new THREE.MeshBasicMaterial({color:0xffab34}))
+   flame.userData.part='plume'
+   flame.rotation.z=Math.PI
+   flame.position.y=-1.25/scale
+   flame.scale.setScalar(1/scale)
+   root.add(flame)
+   sockets.travel=offsets.east[0]
+   sockets.missileHeight=new THREE.Box3().setFromObject(root.getObjectByName('missile')).max.y*scale
+  }else{
+   for(const name of ['hangar_park','hangar_mouth','runway_end']){
+    sockets[name]=arr(world(root.getObjectByName(name)).sub(origin).multiplyScalar(scale))
+   }
+  }
+  const batches=collect(m,scale,origin,{},(_,names)=>names.find(n=>['west','east','missile','plume'].includes(n))||'pad',.008)
+  const keys=Object.keys(batches)
+  const portrait=next++,frame=raster(atlas,portrait,side,Object.fromEntries(Object.entries(batches).filter(([name])=>name!=='plume')),offsets)
+  const closed=k==='silo'?next++:portrait
+  const preview=k==='silo'?raster(atlas,closed,side,{pad:batches.pad,east:batches.east,west:batches.west}):frame
+  const footprint=[size.x*scale,size.z*scale]
+  catalog[k]={kit:true,source:m.spec.id,name:m.spec.name,portrait,...frame,footprint,...sockets,s:1,keys,
+   preview:{slot:closed,...preview},ruin:debris(batches.pad,id,footprint[0],footprint[1]),
+   frames:[keys.map(key=>[encode(simplify(batches[key],.009)),0,0,0])],tip:null,tipPart:0,turret:false}
+ }
+}
+
+function droneModel(catalog,encode){
+  const key='fpv'
   const root=new THREE.Group(),mat=color=>new THREE.MeshStandardMaterial({color})
   const team=mat(0x306ae0),steel=mat(0x77838b),ink=mat(0x161e25),light=mat(0xe7e7d8),
    concrete=mat(0x99978c),gold=mat(0xffb72c),red=mat(0xdc3526),dark=mat(0x414a51)
@@ -508,7 +617,6 @@ function strategicModels(catalog,encode){
   const box=(n,m,x,y,z,w,h,l,a)=>mesh(n,new THREE.BoxGeometry(w,h,l),m,x,y,z,a)
   const tube=(n,m,x,y,z,r,h,t=r)=>mesh(n,new THREE.CylinderGeometry(t,r,h,24),m,x,y,z)
   const parts={}
-  if(key==='fpv'){
    box('body',ink,0,0,0,.51,.18,.31)
    box('body',team,0,.1,0,.4,.065,.29)
    box('body',gold,.22,.052,0,.11,.13,.23)
@@ -523,58 +631,9 @@ function strategicModels(catalog,encode){
      for(const s of [-1,1])box(id,light,x+.227*s,.17,z,.066,.027,.074)
     }
    }
-  }else{
-   box('pad',dark,0,.12,0,6.96,.32,6.96)
-   box('pad',concrete,0,.35,0,6.8,.22,6.8)
-   tube('pad',dark,0,.58,0,2.77,.28,2.54)
-   tube('pad',steel,0,.76,0,2.49,.13)
-   tube('pad',ink,0,.84,0,1.58,.04)
-   for(let j=0;j<36;j++){
-    const a=j*Math.PI/18
-    box('pad',j%2?ink:gold,2.32*Math.sin(a),.84,2.32*Math.cos(a),.39,.055,.22,a)
-   }
-   for(const i of [-1,1]){
-    const n=i<0?'west':'east'
-    box(n,dark,.82*i,.97,0,1.63,.2,3.25)
-    box(n,steel,.82*i,1.08,0,1.55,.07,3.14)
-    for(const s of [-1,1]){
-     box(n,team,.82*i,1.13,1.44*s,1.52,.05,.14)
-     box('pad',ink,0,.49,1.58*s,6.7,.06,.11)
-     const x=2.76*i,z=2.76*s
-     box('pad',dark,x,.95,z,1.04,1.02,1.04)
-     box('pad',team,x,1.39,z,1.1,.18,1.1)
-     box('pad',light,x,1.52,z,1.06,.08,1.06)
-     tube('pad',ink,x,1.65,z,.25,.2)
-     tube('pad',red,x,1.82,z,.17,.2)
-     for(let j=-2;j<=2;j++)box('pad',ink,x+j*.15,1.04,z+.529,.08,.42,.04)
-    }
-    box('pad',team,0,.5,i*3.15,4.15,.11,.24)
-    for(let j=0;j<6;j++)box('pad',steel,2.95*i,.53,j*.34-.85,.59,.15,.19)
-    // Split the trefoil at the door seam.
-    const arc=(m,r,R,a,len,h)=>{mesh(n,new THREE.RingGeometry(r,R,48,1,a,len),m,0,h,0).rotation.x=-Math.PI/2}
-    const start=i<0?Math.PI/2:-Math.PI/2
-    arc(gold,0,1.21,start,Math.PI,1.14)
-    arc(ink,0,.19,start,Math.PI,1.16)
-    for(let j=-2;j<=2;j++){
-     const a=Math.max(start,j*2*Math.PI/3),b=Math.min(start+Math.PI,j*2*Math.PI/3+Math.PI/3)
-     if(b>a)arc(ink,.32,1.06,a,b-a,1.16)
-    }
-   }
-   tube('missile',light,0,2.36,0,.53,4.42)
-   tube('missile',red,0,5.28,0,.53,1.43,.025)
-   tube('missile',ink,0,.18,0,.58,.36,.46)
-   for(const y of [.55,1,3.75,4.4])tube('missile',y===1?team:dark,0,y,0,.542,.15)
-   for(let j=0;j<4;j++){
-    const a=j*Math.PI/2
-    box('missile',red,.55*Math.sin(a),.65,.55*Math.cos(a),.09,1.18,.55,a)
-   }
-   tube('plume',gold,0,-1.52,0,.02,3,.46)
-   tube('plume',light,0,-.62,0,.12,1.21,.49)
-  }
   const batches=collect({root,team},1,new V(),parts,o=>o.name)
   const portrait=next++,frame=raster(atlas,portrait,side,batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()])),0,null,1.29)
-  const keys=Object.keys(batches),width=key==='silo'?7:1.2
-  catalog[key]={kit:true,ruin:key==='silo'?debris(batches.pad,83,width):undefined,name:key,source:'kit',portrait,...frame,footprint:[width,width],s:1,keys,
+  const keys=Object.keys(batches),width=1.2
+  catalog[key]={kit:true,name:key,source:'kit',portrait,...frame,footprint:[width,width],s:1,keys,
    frames:[keys.map(k=>[encode(batches[k]),...(parts[k]||new V()).toArray()])],tip:null,tipPart:0,turret:false}
  }
-}

@@ -9,9 +9,9 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `hq` | Headquarters | Starting base or worker after loss | 1970s | 17 | hq-rts |
-| `home` | House | Worker | 1970s | 9 | home-rts |
-| `flats` | Apartment complex | Worker | 2000s | 9 | flats-rts |
-| `office` | Office tower | Worker | 2000s | 9 | office-podium-rts |
+| `home` | House | Worker | 1970s | 9 | home-colonial, home-victorian, home-spanish, home-modern, home-townhouses, home-farmhouse, home-craftsman, home-midcentury |
+| `flats` | Apartment complex | Worker | 2000s | 9 | flats-prewar, flats-loft, flats-terrace, flats-garden, flats-deco, flats-mission |
+| `office` | Office tower | Worker | 2000s | 9 | office-atrium, office-chicago, office-corporate, office-brutalist, office-tech, office-classical, office-drum, office-courtyard |
 | `farm` | Barn | Worker | 1970s | 9 | farm-rts |
 | `field` | Agricultural field | Worker | 1970s | 9 | field-rts |
 | `lumber` | Lumberyard | Worker | 1970s | 9 | lumber-rts |
@@ -19,7 +19,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `oil` | Oil pump | Worker | 1970s | 9 | oil-rts |
 | `refinery` | Refinery | Worker | 1970s | 9 | refinery-rts |
 | `depot` | Warehouse | Worker | 1970s | 9 | depot-rts |
-| `market` | Market | Worker | 1970s | 9 | market-rts |
+| `market` | Market | Worker | 1970s | 9 | shop-diner, shop-cinema, shop-mainstreet, shop-mall, shop-gas, shop-burger, shop-bank, shop-hotel, shop-bowling, shop-autodealer |
 | `dock` | Fishing dock | Worker | 1970s | 9 | dock-rts |
 | `university` | University | Worker | 2000s | 9 | university-rts |
 | `power` | Power plant | Worker | 2000s | 9 | power-rts |
@@ -34,7 +34,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `garage` | Vehicle factory | Worker | 2000s | 9 | garage-rts |
 | `mill` | Tank factory | Worker | 1970s | 9 | mill-rts |
 | `works` | Artillery factory | Worker | 1970s | 9 | works-rts |
-| `airport` | Airfield | Worker | 2000s | 9 | airport-rts |
+| `airport` | Airfield | Worker | 2000s | 9 | airport-runway |
 | `heliport` | Helipad | Worker | 2000s | 9 | heliport-rts |
 | `droneBase` | Drone facility | Worker | Current day | 9 | droneBase-rts |
 | `port` | Naval yard | Worker | 1970s | 9 | port-rts |
@@ -59,7 +59,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `reinforced` | Reinforced wall | Worker | 2000s | 9 | reinforced |
 | `gate` | Gate | Worker | 1970s | 9 | gate |
 | `fort` | Military base | Worker | 2000s | 16 | fort |
-| `silo` | Nuclear missile silo | Worker | Current day | 9 | kit |
+| `silo` | Nuclear missile silo | Worker | Current day | 9 | silo-rts |
 
 ## Infrastructure (6)
 
@@ -87,16 +87,16 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `rifle` | Rifleman | Barracks | 1970s | 10 | us-marine |
-| `mg` | Machine gunner | Barracks | 1970s | 11 | us-marine |
-| `rocket` | Anti-tank infantry | Barracks | 1970s | 11 | rocket |
-| `manpad` | Anti-air infantry | Barracks | 2000s | 14 | rocket |
-| `sniper` | Sniper | Military academy | 2000s | 16 | us-marine |
-| `mortar` | Mortar team | Barracks | 1970s | 12 | rocket |
-| `medic` | Combat medic | Military academy | 2000s | 10 | medic |
-| `engineer` | Combat engineer | Military academy | 2000s | 11 | worker |
-| `scout` | Scout | Barracks | 1970s | 18 | us-marine |
+| `mg` | Machine gunner | Barracks | 1970s | 11 | us-m250 |
+| `rocket` | Anti-tank infantry | Barracks | 1970s | 11 | us-javelin |
+| `manpad` | Anti-air infantry | Barracks | 2000s | 14 | ua-stinger |
+| `sniper` | Sniper | Military academy | 2000s | 16 | ru-svd |
+| `mortar` | Mortar team | Barracks | 1970s | 12 | fi-mortar |
+| `medic` | Combat medic | Military academy | 2000s | 10 | us-medic |
+| `engineer` | Combat engineer | Military academy | 2000s | 11 | de-breacher |
+| `scout` | Scout | Barracks | 1970s | 18 | ph-scout |
 | `operator` | FPV drone operator | Military academy | Current day | 12 | us-drone-op |
-| `special` | Special forces | Military academy | Current day | 15 | us-marine |
+| `special` | Special forces | Military academy | Current day | 15 | us-seal |
 
 ## Vehicles (14)
 

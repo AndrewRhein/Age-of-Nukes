@@ -11,6 +11,8 @@ var scene
 var fog
 var objs={}
 var remains=[]
+var incoming={}
+var study_skin=0
 var plume=ShaderMaterial.new()
 var burnt
 const ARMOR=["tank","lightTank","heavyTank","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
@@ -34,7 +36,10 @@ func _init(parent):
  unit_defs=db.types
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
   textures[key]=load("res://art/"+key+".webp")
- for key in ["marine","shared","operator"]:textures[key]=load("res://art/"+key+".png")
+ textures.shared=load("res://art/shared.png")
+ for model in db.catalog.values():
+  if model.get("marine",false):
+   textures[model.texture]=load("res://art/"+model.texture+".png")
  var file=FileAccess.open("res://data/meshes.bin",FileAccess.READ)
  while file.get_position()<file.get_length():
   var size=file.get_32()
@@ -86,6 +91,7 @@ func reset():
  for child in scene.get_children():child.queue_free()
  objs.clear()
  remains.clear()
+ incoming.clear()
  sheets.clear()
  throttle=false
 
@@ -163,6 +169,15 @@ func remove(id):
   objs[id].root.queue_free()
   objs.erase(id)
 
+# Use only the snapped lot center so the ghost, completed site, fog
+# memory and a rebuilt house agree on every client without simulation RNG.
+func lot(model,x,y):
+ if not model or not model.has("skins"):return model
+ var ix=floori(x)
+ var iy=floori(y)
+ var variant=(ix*73856093)^(iy*19349663)^((ix+iy)*83492791>>5)
+ return model.skins[posmod(variant,model.skins.size())]
+
 func make(u):
  var id=int(u[0])
  var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
@@ -175,7 +190,8 @@ func make(u):
  scene.add_child(root)
  var body=Node3D.new()
  root.add_child(body)
- var model=db.catalog.get(k)
+ var model=lot(db.catalog.get(k),u[3],u[4])
+ if id==0 and db.catalog.get(k,{}).has("skins"):model=db.catalog[k].skins[study_skin]
  if model and u[1]!=k:
   model=model.duplicate()
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
@@ -194,16 +210,6 @@ func make(u):
   rm.albedo_color=Color("ccb389") if k=="bridge" else Color("898f84") if k=="road" else Color.WHITE
   piece(body,paving,rm).position.y=.018
   return rig
- if k=="airport":
-  body.position.x=-4
-  rig.shadow.position.x=-4
-  var strip=PlaneMesh.new()
-  strip.size=Vector2(8.16,2.86)
-  var rm=StandardMaterial3D.new()
-  rm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-  rm.albedo_texture=textures.runway
-  var runway=piece(root,strip,rm)
-  runway.position=Vector3(1.47,.008,0)
  if model and model.get("kit",false):
   rig.low=false
   if model.get("flat",false) or model.get("marine",false):
@@ -238,6 +244,15 @@ func make(u):
    if def.get("sub",false):
     v.material_override=team_mats[seat].duplicate()
    rig.parts.append(v)
+  if def.get("facility","")=="airport" and def.get("air",false):
+   # The authored arch has a 70m opening on an 84m apron. Use the
+   # actual moving parts, including wingtip controls, to size taxiing jets.
+   var half_width=0.
+   for part in rig.parts:
+    var bounds=part.get_aabb()
+    half_width=maxf(half_width,maxf(absf(part.position.z+bounds.position.z),absf(part.position.z+bounds.end.z)))
+   rig.taxi_scale=minf(1.,1.17/maxf(half_width,.01))
+   rig.shadow_size=rig.shadow.scale
  else:
   var sprite=piece(body,quad,null)
   rig.sprite=sprite
@@ -276,6 +291,9 @@ func update(u,dt,time,instant=false):
  if d.get("facility","")=="airport" and d.get("air",false):
   # Nose points along +X. A turn toward +Z lowers the starboard wing.
   var approach=clampf(u[14],0.,1.) if air else 0.
+  if not air:
+   altitude=db.catalog.airport.hangar_mouth[1]
+   rig.yaw=angle
   var rotate=clampf(-u[14],0.,1.) if not air else 0.
   var roll=clampf(turn*2.4,-.48,.48)*(1.-approach) if air and u[11]!=0 else 0.
   var ease=1.-exp(-dt*6.)
@@ -300,6 +318,11 @@ func update(u,dt,time,instant=false):
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
+ if rig.has("taxi_scale"):
+  var lift=smoothstep(.18,2.48,b.position.y) if air else 0.
+  var display_scale=lerpf(rig.taxi_scale,1.,lift)
+  b.scale=Vector3.ONE*display_scale
+  rig.shadow.scale=rig.shadow_size*display_scale
  if d.get("sub",false):
   var submerged=u.size()>34 and u[34] and u[34].submerged
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
@@ -431,7 +454,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.frame!=frame:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   rig.sprite.material_override=sheet("shared",frame,8,18,seat,tile.anchor,false,floor_tile,planned)
+   rig.sprite.material_override=sheet("shared",frame,16,16,seat,tile.anchor,false,floor_tile,planned)
    rig.frame=frame
   return
  body.rotation.y=-rig.yaw
@@ -444,10 +467,10 @@ func update_kit(rig,u,d,seat,air,time,action):
    body.rotation.y=0.
    var phase=float(u[14])
    var travel=smoothstep(0.,16.,phase)*(1.-smoothstep(63.,82.,phase))
-   var rise=-5.2+6.2*smoothstep(16.,44.,phase)+pow(maxf(0.,phase-46.)*.24,2.)
+   var rise=lerpf(-model.missileHeight,1.12,smoothstep(16.,44.,phase))+pow(maxf(0.,phase-50.)*.26,2.)
    match model.keys[j]:
-    "west":part.position.x=-1.7*travel
-    "east":part.position.x=1.7*travel
+    "west":part.position.x=-model.travel*travel
+    "east":part.position.x=model.travel*travel
     "missile","plume":
      var plume=model.keys[j]=="plume"
      part.visible=phase>16. and phase<68. and (not plume or phase>45.)
@@ -477,6 +500,38 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.gear_time=time
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
+
+# Reuse the missile mesh from the public launch. Only the announced
+# impact point and timer are needed, even if the original silo is gone.
+func update_strikes(strikes,tick):
+ if not strikes and not incoming:return
+ var active={}
+ var flying=strikes.duplicate()
+ # A launch cannot be cancelled in terminal descent. The simulation can
+ # deliver the impact snapshot a few frames before the display catches up.
+ for id in incoming:
+  var prior=incoming[id].get_meta("strike")
+  if prior.end>tick and not strikes.any(func(s):return int(s.from)==id):flying.append(prior)
+ for strike in flying:
+  var left=strike.end-tick
+  if left>24. or left<=0.:continue
+  var id=int(strike.from)
+  var model=db.catalog.silo
+  if not incoming.has(id):
+   var index=model.keys.find("missile")
+   var mesh=meshes[int(model.frames[0][index][0])]
+   incoming[id]=piece(scene,mesh,team_mats[int(strike.i)])
+   incoming[id].rotation.z=PI-.32
+   incoming[id].set_meta("strike",strike)
+  var rocket=incoming[id]
+  var axis=rocket.transform.basis.y
+  var t=1.-left/24.
+  rocket.position=Vector3(strike.x,0.,strike.y)-axis*(model.missileHeight+27.*(1.-t*t))
+  active[id]=true
+ for id in incoming.keys():
+  if not active.has(id):
+   incoming[id].queue_free()
+   incoming.erase(id)
 
 func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
@@ -547,7 +602,7 @@ func advance_remains(tick):
      rig.sprite=piece(rig.body,quad,null)
      rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
     rig.sprite.scale=Vector3.ONE*ruin.span
-    rig.sprite.material_override=sheet("shared",int(ruin.slot),8,18,rig.seat,ruin.anchor)
+    rig.sprite.material_override=sheet("shared",int(ruin.slot),16,16,rig.seat,ruin.anchor)
     rig.shadow.visible=false
     rig.scorched=true
   elif rig.infantry:

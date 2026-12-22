@@ -15,7 +15,8 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Spread crowded wall crews across panels and clear active builders without moving parked troops.
 - [x] Build four-segment gates over existing walls. Preserve ownership, pathfinding, corners, traffic blocks and safe replacement.
 - [x] Make walls wider and taller. Strengthen walls, towers, anti-tank guns and other dedicated defenses.
-- [ ] Adjust model scales and footprints together, starting with apartments and larger airports that fit aircraft.
+- [x] Integrate 32 city styles, broaden narrow apartment models and fit the open runway hangar and taxiing aircraft to the 11 by 3 lot.
+- [ ] Evaluate larger airfield lots and full-size runway clearances.
 - [ ] Anchor fire to building surfaces, with eventual structural damage.
 - [x] Keep demolition rubble longer.
 
@@ -35,12 +36,13 @@ These requests supersede older rules in the play guide. Check items off when the
 ## Movement, weapons and effects
 
 - [x] Make infantry a little faster than a regular tank.
-- [ ] Retire remaining old infantry visuals.
+- [x] Replace legacy infantry art across all 11 shared roles. Keep the unarmed civilian separate.
 - [ ] Launch visible tank shells on flat paths from the barrel. Draw physical artillery rounds and vary explosion effects.
 - [ ] Use moving missiles and torpedoes for submarines and other launchers, including a climbing and descending submarine missile.
 - [x] Apply friendly fire to heavy artillery, bombing and nuclear blast areas.
 - [x] Double strategic weapon costs, increase blast damage and radius substantially, and synchronize warnings and AI evacuation.
-- [ ] Rework silo and missile details. Animate launch, flight, descent and impact on the actual target.
+- [x] Use the detailed launch complex, sliding doors, rising missile and terminal descent to the designated impact point.
+- [ ] Extend the offscreen middle of strategic missile flight with a map trajectory.
 - [ ] Keep new planes inside the airport until dispatched and preserve mandatory return for service.
 - [x] Double initial and refueled endurance for fixed-wing aircraft.
 - [ ] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Normalize aircraft sizes, especially helicopters.
