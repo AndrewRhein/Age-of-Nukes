@@ -34,7 +34,7 @@ func _init(parent):
  unit_defs=db.types
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
   textures[key]=load("res://art/"+key+".webp")
- for key in ["marine","shared"]:textures[key]=load("res://art/"+key+".png")
+ for key in ["marine","shared","operator"]:textures[key]=load("res://art/"+key+".png")
  var file=FileAccess.open("res://data/meshes.bin",FileAccess.READ)
  while file.get_position()<file.get_length():
   var size=file.get_32()
@@ -489,7 +489,7 @@ func infantry_frame(rig,seat,pose):
  var frame=pose*int(m.dirs)+direction
  rig.pose=pose
  if frame!=rig.frame:
-  rig.sprite.material_override=sheet("marine",frame,int(m.dirs),int(m.poses),seat,m.anchor)
+  rig.sprite.material_override=sheet(m.get("texture","marine"),frame,int(m.dirs),int(m.poses),seat,m.anchor)
   rig.frame=frame
 
 # Death events transfer the visible rig out of the selection/render registry.

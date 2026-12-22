@@ -11,7 +11,8 @@ import {deploy} from './conquest.mjs'
 import {regions,nearest} from './regions.mjs'
 import {marchPath,approach} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {access,sourceFor,dropFor,nearestSource,deliver} from './economy.mjs'
+import {dropFor,deliver,assignment,distribute,resumeGather,startTrade,tradeStep} from './economy.mjs'
+import {workTicks,capacity} from './gathering.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b']
@@ -50,7 +51,7 @@ export class World{
  sources.push(group);
  }
  for(let h=0;h<8;h++){
- let r=h%3,n=sources[r][h<4?0:1]||sources[r][0],s=this.add(i,'worker',x+[.5,-2.5,1.5,3.5,-2.5,-2.5,-.5,3.5][h],y+[3.5,-1.5,3.5,.5,2.5,.5,3.5,-1.5][h]);if(this.block[cell(s.x,s.y)]){s.x=x+2.5;s.y=y+3.5}if(n)this.order(s,n.x,n.y,n)
+ let r=h%3,n=sources[r][h<4?0:1]||sources[r][0],s=this.add(i,'worker',x+[.5,-2.5,1.5,3.5,-2.5,-2.5,-.5,3.5][h],y+[3.5,-1.5,3.5,.5,2.5,.5,3.5,-1.5][h]);if(this.block[cell(s.x,s.y)]){s.x=x+2.5;s.y=y+3.5}if(n&&p.bot)this.order(s,n.x,n.y,n)
  }
  for(let h=0;h<3;h++)this.add(i,'rifle',x+2.6+h*.98,y+5.2-h*.83);
  let armor=this.add(i,'tank',x+6,y+3);armor.angle=-.37;
@@ -119,7 +120,7 @@ export class World{
   this.recount()
   let farms=this.active.filter(o=>o.i===0&&o.k==='field')
   for(let f of farms){
-   f.crop=(farms.indexOf(f)*43+24)%150;let u=this.add(0,'worker',f.x,f.y);this.order(u,f.x,f.y,f)
+   f.crop=(farms.indexOf(f)*43+24)%150;this.add(0,'worker',f.x,f.y)
   }
   for(let x=0;x<6;x++)for(let y=0;y<3;y++){
     const a=X+3+x*.94,b=Y+6.4+y*.85;
@@ -284,9 +285,13 @@ export class World{
   strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
   for(const defender of this.players)if(defender.bot&&defender!==p)defender.siloWarning=true
  }
- for(let u of units)if(canBuild(u,d)){this.clearRoute(u);let prev=['return','gather'].includes(u.job)?u.source:u.resume;if(u.job==='build'&&(c.queue||barrier(k)&&barrier(this.ids[u.target]?.k))){(u.follow??=[]).push(o.id);continue}this.order(u,o.x,o.y,o);u.resume=prev}
+ for(let u of units)if(canBuild(u,d)){this.clearRoute(u);if(u.job==='build'&&(c.queue||barrier(k)&&barrier(this.ids[u.target]?.k))){(u.follow??=[]).push(o.id);continue}this.order(u,o.x,o.y,o)}
  }else if(kind==='up'){
-   if(['aggressive','defensive','stand','passive'].includes(k)){
+   if(k==='fish'){
+    for(const u of units)if(u.k==='fishing'&&!this.land[cell(u.x,u.y)]){
+     this.clearRoute(u);this.idle(u);u.braced=false;u.job='fish';u.busy=0
+    }
+   }else if(['aggressive','defensive','stand','passive'].includes(k)){
     for(const u of units)if(!u.b){
      u.stance=k;u.foe=0;u.anchor=null
      if(u.job==='returnPost')this.idle(u)
@@ -313,6 +318,7 @@ export class World{
    const assault=tar?.b&&tar.i!==i&&tar.i>=0
    const march=group.length>=12&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
+   const split=c.queue?null:distribute(this,group,tar)
    for(const slot of this.positions(group,c,x,y)){
     let u=slot.unit
     if(u.job==='fuel')continue
@@ -322,15 +328,18 @@ export class World{
      march.ry=Math.max(march.ry,Math.abs(order.y-y))
      if(assault){order.x+=tar.x-x;order.y+=tar.y-y}
     }
-    if(c.queue&&['advance','move','attack','attackTo'].includes(u.job)){
+    if(c.queue&&(['advance','move','attack','attackTo'].includes(u.job)||u.k==='worker'&&['gather','return','build','blocked'].includes(u.job))){
+     if(u.job==='blocked'&&!u.cargo){this.clearRoute(u);this.dispatch(u,order);continue}
      if(u.route.length<20)u.route.push(order)
     }else{
      this.clearRoute(u)
+     if(split?.has(u.id))order.id=split.get(u.id).id
      this.dispatch(u,order)
+     if(split&&u.job==='gather')u.task=assignment(tar)
     }
    }
  }else if(kind==='stop')for(let u of units){
-   u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[]
+   u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;u.source=0;u.resource=undefined
    if(u.job!=='fuel'){this.idle(u);u.braced=true}
  }
  }
@@ -338,7 +347,7 @@ export class World{
  dispatch(u,v){
    const o=this.ids[v.id]
    if(o&&o!==u&&o.i===u.i&&['guard','follow'].includes(v.mode)){
-    u.escort={id:o.id,guard:v.mode==='guard'};this.idle(u);return
+    u.escort={id:o.id,guard:v.mode==='guard'};this.idle(u);u.task=null;return
    }
    if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
    this.order(u,v.x,v.y,o,v.attack);u.march=v.march
@@ -376,15 +385,17 @@ export class World{
  idle(u){u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
- this.idle(u);u.braced=false;u.follow=[];u.resume=0;u.dest={x,y};u.job=attack?'advance':'move';
+ this.idle(u);u.braced=false;u.follow=[];u.dest={x,y};u.job=attack?'advance':'move';
  if(o?.hp>0){
  if(o.i===u.i&&o!==u&&foot(u)&&types[o.k].carry&&!o.build&&o.passengers.length<types[o.k].carry&&!(u.k==='worker'&&o.hp<o.max)){u.job='board'}
  else if(o.i>=0&&o.i!==u.i&&types[u.k].damage&&this.can(u,o))u.job='attack';
- else if(u.k==='worker'&&u.cargo&&dropFor(u,o))u.job='return';
+ else if(['trade','cargo'].includes(u.k)&&startTrade(this,u,o))return
+ else if(u.k==='worker'&&u.cargo&&dropFor(u,o)&&o.hp>=o.max)u.job='return';
  else if(['worker','engineer'].includes(u.k)&&o.i===u.i&&o.b&&(o.build||o.hp<o.max))u.job='build';
- else if(u.k==='worker'&&o.r!==undefined&&(o.i<0||o.i===u.i)){u.job='gather';u.source=o.id;u.resource=o.r}
+ else if(u.k==='worker'&&o.r!==undefined&&(o.i<0||o.i===u.i)){u.job='gather';u.source=o.id;u.resource=o.r;u.task=assignment(o)}
  if(!['move','advance'].includes(u.job))u.target=o.id;
  }
+ if(u.k==='worker'&&!['gather','build','return'].includes(u.job))u.task=null
  }
  near(u,test,list=this.active){let best=null,d=Infinity;for(let a of list)if(a.hp>0&&test(a)){let r=(a.x-u.x)**2+(a.y-u.y)**2;if(r<d){d=r;best=a}}return best}
  // Build a broad phase before movement. A unit advances less than one tile per
@@ -622,13 +633,16 @@ export class World{
  if(len>.001){u.x=round(u.x+dx/len*step);u.y=round(u.y+dy/len*step);u.angle=Math.atan2(dy,dx);u.walk+=step;u.move=true}
  return true
  }
- gather(u){let o=this.ids[u.source];
- if(u.cargo){deliver(this,u);return}
- if(!sourceFor(u,o)||!access(this,u,o))o=nearestSource(this,u)
- if(o)this.order(u,o.x,o.y,o);else this.idle(u)}
+ gather(u){resumeGather(this,u)}
+ finishSite(u){
+  if(u.follow?.length){u.retryAt=0;u.target=u.follow.shift();u.path=null;u.busy=0;return}
+  if(u.task)this.gather(u)
+  else this.idle(u)
+ }
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
- if(!o||o.hp<=0){if(u.job==='build'&&u.follow?.length){u.target=u.follow.shift();u.path=null;return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
+ if(!o||o.hp<=0){if(u.job==='build'){this.finishSite(u);return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
+ if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
  if(o.k==='field'&&u.job==='gather'){
    const spot={id:-o.id,x:o.x+(u.id%3-1)*.56,y:o.y+((u.id/3|0)%3-1)*.56}
@@ -636,31 +650,34 @@ export class World{
  }
  if(this.gap(u,o)>1.09||this.block[cell(u.x,u.y)]===o.id){
  if(!this.moveTo(u,o,.8)){
- if(u.job==='gather'){
- let next=nearestSource(this,u,o);
- if(next){this.order(u,next.x,next.y,next);return}
+ if(u.job==='gather'){resumeGather(this,u,o);return}
+ if(u.job==='build'){
+  if(p.bot){this.finishSite(u);return}
+  u.retryAt=this.tick+20+u.id%10;u.retryLayout=this.layout;u.busy=0;u.path=null
+  return
  }
- if(u.job==='build'&&u.follow?.length){u.target=u.follow.shift();u.path=null;return}
  if(u.job==='return'&&u.cargo){deliver(this,u,o);return}
  this.idle(u)
  }return}
  u.angle=Math.atan2(o.y-u.y,o.x-u.x);u.busy++;
  if(o.k==='field'&&u.job==='gather'){
    // Only labor advances a plot. Deliver three loads per harvest before replanting.
-   o.crop++;
-   if(o.crop<100||o.crop%25)return
+   // Fixed-point labor keeps existing growth and harvest markers intact.
+   const ticks=workTicks(p,0)
+   o.labor=(o.labor||0)+400/ticks
+   const next=o.crop<100?100:o.crop<125?125:150
+   const work=Math.min(next-o.crop,Math.floor(o.labor/16))
+   o.crop+=work;o.labor-=work*16
+   if(o.crop<next)return
    if(o.crop===150)o.crop=0
-   u.busy=25
+   u.busy=ticks
  }
  if(u.job==='build'){
  if(o.build){o.build--;if(!o.build){this.oilDirty=true;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
  else o.hp=Math.min(o.max,o.hp+2);
- if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;if(u.follow?.length){u.target=u.follow.shift();u.path=null;u.busy=0}
- else if(o.k==='field')this.order(u,o.x,o.y,o);
- else if(u.resume){u.source=u.resume;u.resume=0;this.gather(u)}
- else this.idle(u)}
- }else if(u.job==='gather'&&u.busy>=25){
- u.cargo=Math.min(o.stock,Math.ceil(14*(p.tech.tools?1.4:1)));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
+ if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u)}
+ }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
+ u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){p.stock[u.carry]+=u.cargo;u.cargo=0;this.gather(u)}
  }
@@ -714,6 +731,7 @@ export class World{
  u.q.shift()
  if(types[k].tech){
   p.tech[k]=true
+  if(types[k].resource===3)this.oilDirty=true
   if(k==='ind'||k==='avi')p.era++
   const line=types[k].line
   if(line)for(const v of this.owned)if(v.i===u.i&&v.k===line&&v.hp>0)applyTier(v,p,types[line])
@@ -737,7 +755,11 @@ export class World{
  }
  if(--u.fuel<=0){if(u.job!=='idle')u.prev={...u.dest,target:u.target};this.idle(u);u.job='fuel';return}
  }
- if(u.k==='worker'&&u.job==='idle'&&u.cargo&&u.waitDrop&&this.tick>=u.waitDrop){deliver(this,u);return}
+ if(u.job==='blocked'){
+  if(u.cargo){if(this.tick>=u.waitDrop)deliver(this,u)}
+  else if(this.tick>=u.retryAt||this.layout!==u.retryLayout)this.gather(u)
+  return
+ }
  if(['gather','build','return'].includes(u.job)){this.work(u);return}
  if(u.job==='board'){
   const t=this.ids[u.target]
@@ -746,16 +768,11 @@ export class World{
   else if(!this.moveTo(u,t,1.3))this.idle(u)
   return
  }
- if(u.k==='fishing'&&this.tick%10===0)p.stock[0]+=2
- if(['trade','cargo'].includes(u.k)&&u.job==='idle'){
-  const site=u.k==='cargo'?'dock':'market'
-  const start=this.ids[u.lastStop||u.home]
-  if(start&&this.gap(u,start)<2&&u.trip){
-   p.stock[u.k==='cargo'?MONEY:2]+=Math.ceil(u.trip*.8);u.trip=0
-  }
-  let end=this.near(u,t=>t.i===u.i&&t.k===site&&!t.build&&t!==start)
-  if(end){u.lastStop=end.id;u.trip=start?dist(start,end):0;this.order(u,end.x,end.y,null)}
+ if(u.job==='fish'){
+  if(++u.busy===10){p.stock[0]+=2;u.busy=0}
+  return
  }
+ if(u.job==='trade'){tradeStep(this,u);return}
  if(u.job==='idle'&&!u.b){
   if(u.route.length){u.patrol=null;this.dispatch(u,u.route.shift())}
   else if(u.patrol){

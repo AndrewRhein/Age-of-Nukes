@@ -35,6 +35,10 @@ try{
   const own=k=>start.units.filter(a=>a[2]===0&&a[1]===k)
   const hq=own('hq')[0],factory=own('mill')[0],tank=own('tank')[0]
   assert(hq&&factory&&tank)
+  assert(own('worker').length>=8&&own('worker').every(u=>u[15]==='idle'))
+  assert.deepEqual(start.gathering,{ticks:[25,25,25],oil:4,load:20})
+  assert(own('farm').some(u=>u[17].includes('agricultureII')))
+  assert.match(start.locks.agricultureIII,/Crop rotation/)
   assert(own('operator').some(u=>!u[34].active))
   assert.equal(own('silo').length,civ===2?0:1)
   assert(own('academy').some(u=>u[17].includes('operator')))

@@ -20,9 +20,9 @@ const ORDER_INFO={"designate":"Click a strike point. A separate confirmation is 
 const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 var engineering=false
 const KEYS="QERTYFJKLZCVNMU"
-const MARK={"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
-const NAMES={"army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
-const HINTS={"army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"Cycle through facilities with active production.","clear":"Deselect the current group."}
+const MARK={"fish":0,"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
+const NAMES={"fish":"Fish here","army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
+const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"Cycle through facilities with active production.","clear":"Deselect the current group."}
 var g
 var h
 var db
@@ -163,6 +163,8 @@ func symbol(idx,r,alpha=1.):
   return
  h.draw_texture_rect_region(tex.icons,r,Rect2(idx%5*96,int(idx/5)*96,96,96),Color(1,1,1,alpha))
 func art(k,civ):
+ if db.types.get(k,{}).has("program"):
+  return [tex.icons,Rect2(db.types[k].resource*96,0,96,96)]
  if db.types.get(k,{}).has("line"):k=db.types[k].line
  if db.catalog.has(k) and db.catalog[k].get("kit",false):
   var tile=int(db.catalog[k].portrait)
@@ -214,9 +216,9 @@ func icon(k,r,civ=-1,dim=false):
   sz=Vector2(r.size.x,side)
  var dest=Rect2((r.get_center()-sz*.5).round(),sz)
  h.draw_texture_rect_region(a[0],dest,a[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
- if db.types.get(k,{}).has("line"):
+ if db.types.get(k,{}).has("line") or db.types.get(k,{}).has("program"):
   rect(r.end.x-21,r.position.y,21,15,Color("654717"))
-  center("II" if db.types[k].tier==1 else "III",r.end.x-21,r.position.y+12,21,11,IVORY)
+  center("II" if db.types[k].get("tier",db.types[k].get("age",1))==1 else "III",r.end.x-21,r.position.y+12,21,11,IVORY)
  elif k in BADGES and r.size.x>=28:
   var tag=BADGES[k]
   var width=tag.length()*6+5
@@ -248,7 +250,7 @@ func update_data():
   if u[18]:production.append(u)
   if u[1]=="worker":
    staff.append(u)
-   if u[15]=="idle":idle.append(u)
+   if u[15]=="idle" and not u[31] and not u[30]:idle.append(u)
    if u[15] in ["gather","return"] and int(u[26])>=0:totals[int(u[26])]+=1
   elif u[1]!="fpv" and db.types[u[1]].category!="Civil" and not db.types[u[1]].get("b",false):troops.append(u)
 func flash(s):
@@ -367,12 +369,16 @@ func actions():
     if unit[34].has("aim"):slots=["disarm","confirmStrike"]
     elif unit[34].spent:slots=["reloadSilo"]
     else:slots=["designate"]
+  elif unit[1] in ["fishing","trade","cargo"]:
+   slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
+   title="Civilian orders"
   elif producers:
    slots=producers[0][17].duplicate()
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
    if unit[1]=="market":slots.append_array(["swap0","swap1","swap2"])
-   title="Production"
-   suffix="Shift  ×5"
+   var research_only=slots.all(func(k):return db.types.get(k,{}).get("tech",false))
+   title="Research" if research_only else "Production"
+   suffix="" if research_only else "Shift  ×5"
   elif not db.types[unit[1]].get("b",false):
    slots=["attack","stop","patrol","guardUnit","follow","aggressive","defensive","stand","passive","vision","line","box","staggered","flank"]
    if db.types[unit[1]].get("carry",0):slots.append("unload")
@@ -417,6 +423,14 @@ func actions():
    txt("First use starts an 8 min win timer." if armed else "Two nearby SAM sites can intercept.",20,top+139,13,IVORY,266)
    return
   if not unit:s="Jump to a facility or select a group."
+  elif g.own(unit) and unit[1] in ["fishing","trade","cargo"]:
+   txt({"fishing":"Fish here   ·   2 Food per second","trade":"Right-click a second market.","cargo":"Right-click a second fishing dock."}[unit[1]],20,top+120,13,IVORY,260,TEXT)
+   txt("Move or stop to cancel.",20,top+145,12,Color("c0cdc8"),258,TEXT)
+   return
+  elif producers and title=="Research":
+   txt("Choose an upgrade for your nation.",20,top+120,13,IVORY,260,TEXT)
+   txt("F2   ·   View the technology tree",20,top+145,12,Color("c0cdc8"),258,TEXT)
+   return
   elif producers:s="Click a queue slot to cancel."
   elif not g.own(unit):s="Viewing an enemy position."
   elif unit[9]>0:s="Assign workers to finish construction."
@@ -470,6 +484,10 @@ func overview():
 func job(u):
  if u[9]>0:return "Under construction"
  if u[31]:return u[31]
+ if u[15]=="blocked":return "Route blocked"
+ if u[15]=="fish":return "Fishing"
+ if u[15]=="trade":return "Trading"
+ if u[15]=="gather" and u[26]>=0:return ["Gathering food","Logging","Mining"][int(u[26])]
  if u[18] and u[18][0][1]<=0:return "Runway busy" if u[1]=="airport" else "Exit blocked"
  if u[18]:return "Researching" if db.types[u[18][0][0]].get("tech",false) else "Producing"
  if u.size()>34 and u[34] and u[34].has("phase") and u[34].phase!="airborne":return u[34].phase.capitalize()
@@ -501,7 +519,7 @@ func single(u):
  rect(col,y+91,5,15,g.vis.palette[int(u[2])].darkened(.12))
  txt(player.name,col+10,y+103,13,FAINT,cw-12)
  txt(job(u),col,y+126,14,INK,cw)
- var role="Structure" if b else "Aircraft" if d.get("air",false) else "Warship" if d.get("sea",false) else "Armor" if d.get("armor",false) else "Civilian" if u[1]=="worker" else "Infantry"
+ var role="Structure" if b else "Civilian" if d.category=="Civil" else "Aircraft" if d.get("air",false) else "Warship" if d.get("sea",false) else "Armor" if d.get("armor",false) else "Infantry"
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  txt(role,col,y+147,13,FAINT,cw)
  line(detail-6,y+20,detail-6,y+155,Color("94764787"))
@@ -515,7 +533,7 @@ func single(u):
   var count=staff.filter(func(a):return a[25]==u[0]).size()
   if count:txt("%d workers assigned   ·   ~%ds left"%[count,ceili(u[9]/(10.*count))],detail,y+120,14,FAINT,width)
   else:txt("Assign a worker to resume building.",detail,y+120,14,RED,width)
- elif b and friendly and (u[17] or u[18] or d.get("train",[])):
+ elif b and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
   queue_panel(u,detail,y,width)
  else:
   stats(u,detail,y,width,civ,friendly)
@@ -566,7 +584,7 @@ func queue_panel(u,x,y,w):
   var r=Rect2(x,y+141,w,21)
   if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
- elif u[1] in ["armory","university","research"]:info="Upgrades apply to your whole force."
+ elif u[1] in ["armory","university","research","farm","lumber","mine","refinery"]:info="Research applies across your nation."
  elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
  txt(info,x,y+156,12,FAINT,w,TEXT)
 
@@ -582,11 +600,16 @@ func stats(u,x,y,w,civ,friendly):
  if not d.get("b",false):
   list.append([11,"Speed","%.2f"%(d.speed)])
   if k=="worker":
-   list.append([19,"Capacity",ceili(14*(1.4 if friendly and g.state.tech.get("tools",false) else 1.))])
+   list.append([19,"Capacity",int(g.state.gathering.load) if friendly else 14])
    list.append([maxi(int(u[22]),0) if u[21]>0 else 10,"Carrying",int(u[21])])
   if d.get("air",false) and d.facility!="droneBase" and k!="fpv":list.append([3,"Fuel","%ds"%ceili(u[20]*.1)])
   if list.size()<5 and not d.get("carry",0):list.append([4,"Population",int(d.get("pop",1))])
  else:
+  if friendly and k in ["farm","lumber","mine","field"]:
+   var ri=["farm","lumber","mine"].find(k) if k!="field" else 0
+   list.append([ri,"Load",int(g.state.gathering.load)])
+   list.append([20,"Labor","%.1fs"%(g.state.gathering.ticks[ri]*.1)])
+  if friendly and k in ["oil","refinery"]:list.append([3,"Per pump","%d/s"%g.state.gathering.oil])
   if k=="field":list.append([5,"Growth","%d%%"%mini(100,int(u[14]))])
   if d.get("capacity",0):list.append([4,"Housing","+"+str(int(d.capacity))])
   if friendly and k in ["home","flats","office"]:
@@ -608,6 +631,12 @@ func stats(u,x,y,w,civ,friendly):
   right(v[2],xx+spacing-73,yy+18,63,14)
  line(x,y+121,x+w,y+121,Color("93764288"))
  var tail=d.desc
+ if friendly and k=="worker":
+  if u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
+  elif u[15]=="idle":tail="Right-click a resource, field or construction site."
+  elif u[15] in ["gather","return"] and u[26]>=0:
+   tail="%s   ·   %.1fs base labor per load   ·   %d queued"%[db.res[int(u[26])],g.state.gathering.ticks[int(u[26])]*.1,u[30].size()]
+  elif u[15]=="build":tail="%d more sites   ·   %d queued orders"%[u[24].size(),u[30].size()]
  if friendly and u.size()>34 and u[34] and k in ["pipe","oil"]:
   tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
   if k=="oil" and not u[34].remaining:tail="Depleted   ·   Find a new field."
@@ -837,7 +866,7 @@ func hotkey(e):
   return true
  if e.ctrl_pressed or e.alt_pressed or e.keycode<KEY_A or e.keycode>KEY_Z:return false
  var key=String.chr(e.keycode)
- if key=="I":activate("idle",false);return true
+ if key=="I":activate("idle",e.shift_pressed);return true
  if not shortcuts.has(key):return false
  activate(shortcuts[key],e.shift_pressed)
  return true
@@ -921,7 +950,7 @@ func activate(k,batch):
   g.formation=k
   flash(ORDER_NAMES[k]+" formation   ·   Choose a destination")
   return
- if k in STANCES or k in ["unload","surface","dive"] or k.begins_with("swap"):
+ if k in STANCES or k in ["unload","surface","dive","fish"] or k.begins_with("swap"):
   g.give("up",k)
   return
  if k=="confirmStrike":
@@ -956,6 +985,10 @@ func activate(k,batch):
   "tree":toggle_tree()
   "menu":g.menu()
   "idle":
+   if batch and idle:
+    g.selected=idle.map(func(a):return int(a[0]))
+    g.refresh()
+    return
    last_idle=choose_next(idle,last_idle)
    if last_idle:focus_id(last_idle)
    else:flash("No idle workers")
@@ -1049,7 +1082,7 @@ func top_strip():
  var total=construction.size()
  for u in production:total+=u[18].size()
  var clock=int(s.tick/10)
- var list=[["idle",str(idle.size()),54,14,"Idle workers   ·   I"],["production",str(total),56,19,"Active and queued orders"],["timer","%02d:%02d"%[int(clock/60),clock%60],86,20,"Elapsed match time"]]
+ var list=[["idle",str(idle.size()),54,14,"I   ·   Next idle worker    Shift+I   ·   Select all idle workers"],["production",str(total),56,19,"Active and queued orders"],["timer","%02d:%02d"%[int(clock/60),clock%60],86,20,"Elapsed match time"]]
  if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,-1,"Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,-1,"Change speed"]])
  list.append(["menu","Menu",62,-1,"Game menu   ·   Esc"])
  var xx=w-5
@@ -1068,7 +1101,7 @@ func top_strip():
   center(entry[1],xx+pad,20,rr.size.x-pad,14,GOLD if action=="menu" or action=="idle" and idle else IVORY)
 
 
-const BRANCHES=["Research","Infantry","Vehicles","Air","Navy","Civil","Buildings"]
+const BRANCHES=["Research","Infantry","Vehicles","Air","Navy","Civil","Buildings","Gathering"]
 func toggle_tree():
  tree_open=not tree_open
  g.set_place("")
@@ -1087,6 +1120,9 @@ func draw_tree():
  for k in db.types:
   var d=db.types[k]
   if d.has("line") or d.get("transient",false):continue
+  if d.has("program"):
+   if branch==7 and d.age==1:rows.append(k)
+   continue
   if (branch==0 and d.get("tech",false)) or (branch==6 and d.get("b",false)) or (branch in range(1,6) and d.get("category","")==BRANCHES[branch]):rows.append(k)
  var count=mini(rows.size(),clampi(int((g.size.y-262)/47),5,14))
  max_row=maxi(0,rows.size()-count)
@@ -1117,12 +1153,16 @@ func draw_tree():
   center(db.ages[i],x+label+18+i*col,y+122,col,16,GOLD if i==g.state.era else IVORY)
  var hint="Select a program to visit its production building or find a worker to build it."
  var detail="Green marks available equipment. Hover over a tier to see requirements and costs."
+ if branch==7:
+  hint="Choose a resource to find its research building. Upgrades apply to all crews."
+  detail="Travel time and oil reserves stay the same. Research Logistics at a university to carry more."
  for j in count:
   var k=rows[first_row+j]
   var d=db.types[k]
   var b=d.get("b",false)
   var site=k if b else d.facility
   var have=sites.has(site)
+  var gathering=d.has("program")
   var base=int(d.get("age",0))
   var yy=y+134+j*47
   var rr=Rect2(x+18,yy,label,45)
@@ -1130,18 +1170,23 @@ func draw_tree():
   var over=pressable(rr,["site",producer,site],[])
   box(rr,Color("41514b") if over else Color("15252a"))
   icon(k,Rect2(x+21,yy+1,44,44))
-  txt(d.name,x+73,yy+19,14,IVORY,label-61)
+  txt(d.get("program",d.name),x+73,yy+19,14,IVORY,label-61)
   txt(("Built" if have else "Worker") if b else db.types[site].name,x+73,yy+36,12,GOLD if have else Color("afc0c5"),label-61,TEXT)
   if over:
    hint=d.name+"    /    "+("Select "+db.types[site].name if have else "Find a worker")
    detail=d.desc
   for i in 3:
    var r=Rect2(x+label+21+i*col,yy,col-3,45)
-   if i<base or (i>base and not d.has("tiers")):
+   if gathering and i==0:
+    box(r,Color("224537"))
+    center("Standard",r.position.x,yy+18,r.size.x,13,Color("a3edae"))
+    center("4 oil/s per pump" if d.resource==3 else "2.5 s base labor",r.position.x,yy+35,r.size.x,12,IVORY)
+    continue
+   if i<base or (i>base and not d.has("tiers") and not gathering):
     box(r,Color("122126"))
     center("—",r.position.x,yy+28,r.size.x,14,Color("617477"))
     continue
-   var id=k if i==base else k+"Tier"+str(i+1)
+   var id=d.steps[i-1] if gathering else k if i==base else k+"Tier"+str(i+1)
    var v=db.types[id]
    var lock=g.state.locks.get(id,"")
    if i>g.state.era:lock="Advance to "+db.ages[i]+" at headquarters"
@@ -1152,9 +1197,10 @@ func draw_tree():
    var hot=pressable(r,["site",queued.get(id,producer),site],[])
    box(r,Color("224537") if active else Color("55472d") if pending else Color("24363c") if not lock else Color("19292e"))
    var status="Complete" if done else "Queued" if pending else "Locked" if lock else "Research" if v.get("tech",false) else "Built" if b and have else "Available"
-   center(status,r.position.x,yy+18,r.size.x,13,Color("a3edae") if active else Color("9fb1b6") if lock and not pending else GOLD)
+   center(v.name+"  ·  "+status if gathering else status,r.position.x,yy+18,r.size.x,13,Color("a3edae") if active else Color("9fb1b6") if lock and not pending else GOLD)
    var info=""
-   if d.has("tiers"):info="%d HP   /   %d attack"%[d.tiers[i].hp,d.tiers[i].damage]
+   if gathering:info=v.effect
+   elif d.has("tiers"):info="%d HP   /   %d attack"%[d.tiers[i].hp,d.tiers[i].damage]
    elif v.get("tech",false):info="%d seconds"%v.time
    else:info="%d HP"%v.hp
    center(info,r.position.x,yy+35,r.size.x,12,IVORY)

@@ -1,3 +1,4 @@
+import {addGathering} from './gathering.mjs'
 import {configureRoster,epochs,resources} from './rules.mjs'
 import {mounts} from './mounts.mjs'
 // Gameplay IDs are stable. "art" points at a replaceable visual family, never a nation.
@@ -15,10 +16,10 @@ site('home','House',1,2,390,[0,55],6,'Adds 8 population and 30 Money per minute.
 site('flats','Apartment complex',14,4,980,[0,132,52],15,'Adds 24 population and 90 Money per minute.',1,{capacity:24})
 site('office','Office tower',14,3,960,[0,165,85],14,'Earns up to 120 Money/min with 3 houses or 1 apartment.',1)
 site('farm','Barn',8,3,420,[0,55],6,'Food drop-off for field workers.',0,{drop:[0]})
-site('field','Agricultural field',12,3,200,[0,40],4,'Assign workers to sow and harvest. Replants automatically.')
+site('field','Agricultural field',12,3,200,[0,40],4,'Right-click a finished field to farm it. Assigned workers replant automatically.')
 site('lumber','Lumberyard',2,2,420,[0,45],6,'Timber collection point.',0,{drop:[1]})
 site('mine','Mining camp',2,2,430,[0,50],6,'Steel collection point.',0,{drop:[2]})
-site('oil','Oil pump',9,3,660,[0,125,95],12,'Build on an oil field. Connect a pipeline to a refinery for 4 oil/s.',0)
+site('oil','Oil pump',9,3,660,[0,125,95],12,'Build on an oil field. Connect to a refinery for 4–6 oil/s.',0)
 site('refinery','Refinery',15,4,900,[0,140,100],16,'Receives oil through connected pipelines. One can serve multiple fields.',0)
 site('depot','Warehouse',2,2,480,[0,75],7,'Accepts food, timber and steel.',0,{drop:[0,1,2]})
 site('market','Market',2,3,720,[0,125],9,'Train trade trucks. Exchange surplus resources for supplies.')
@@ -70,9 +71,9 @@ function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,d
 }
 category=categories[0]
 unit('worker','Worker','worker','hq',52,2.05,10,0,0,0,[48],6,'Gathers resources, constructs buildings and repairs structures.')
-unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Shuttles between two markets for steel.')
-unit('fishing','Fishing boat','boat','dock',120,2.4,12,0,0,0,[0,70],8,'Harvests food while afloat.',{sea:true})
-unit('cargo','Cargo ship','ship','dock',325,2.5,14,0,0,0,[0,100,55],12,'Trades between two fishing docks for Money.',{sea:true})
+unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click a second friendly market to start a steel trade route.')
+unit('fishing','Fishing boat','boat','dock',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true})
+unit('cargo','Cargo ship','ship','dock',325,2.5,14,0,0,0,[0,100,55],12,'Right-click a second friendly dock to start a Money trade route.',{sea:true})
 unit('truck','Transport truck','humvee','garage',145,4.1,10,0,0,0,[0,30,55,18],8,'Carries eight infantry or workers.',{carry:8})
 category=categories[1]
 unit('rifle','Rifleman','rifle','camp',86,2.2,10,4.3,10,8,[36,0,0,0,16],3,'General infantry. Can engage aircraft.',{anti:true})
@@ -128,7 +129,7 @@ unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repa
 for(const [k,name,facility,cost,desc] of [
  ['guns','Fire control','armory',[0,0,190,70],'+25% damage for all armed units.'],
  ['armorTech','Composite armor','armory',[60,0,250,90],'Armored units take 20% less damage.'],
- ['tools','Logistics','university',[130,125,75],'Workers gather 40% more per trip.'],
+ ['tools','Logistics','university',[130,125,75],'Workers carry 20 per load instead of 14.'],
  ['sensors','Optics','research',[0,0,205,85],'+2 sight for every unit and building.'],
  ['ind','Advance to 2000s',null,[245,105,75],'Unlock aircraft, industry, specialists and second-tier research.'],
  ['avi','Advance to current day',null,[340,200,220,95],'Unlock drones, advanced ships and final upgrades.']
@@ -136,6 +137,7 @@ for(const [k,name,facility,cost,desc] of [
  types[k]={k,name,cost,time:17,tech:true,desc,facility:facility||'hq',age:facility?types[facility].age:k==='avi'?1:0}
  if(facility)types[facility].train.push(k)
 }
+addGathering(types)
 configureRoster(types)
 export const price=(_,k)=>types[k].cost.slice()
 export const sight=(o,p)=>o.build?3:types[o.k].vision+(p.tech.sensors?2:0)

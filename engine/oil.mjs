@@ -1,3 +1,4 @@
+import {oilRate} from './gathering.mjs'
 import {cell,N} from './sim.mjs'
 import {price,canBuild,types} from './roster.mjs'
 import {access} from './economy.mjs'
@@ -59,9 +60,8 @@ export function connect(w,p,units,start,end,queue){
  for(const u of workers){
   w.clearRoute(u)
   if(queue&&u.job==='build'){(u.follow??=[]).push(...line.map(o=>o.id));continue}
-  const prev=['return','gather'].includes(u.job)?u.source:u.resume
   w.order(u,line[0].x,line[0].y,line[0])
-  u.follow=line.slice(1).map(o=>o.id);u.resume=prev
+  u.follow=line.slice(1).map(o=>o.id)
  }
 }
 // One flood from all refineries. A pump must touch at least one completed
@@ -88,7 +88,7 @@ export function refresh(w){
  for(let h=0;h<q.length;h++)for(const d of dirs)visit(q[h]+d,at(w,q[h]).i,true)
  for(const p of w.players)p.flow=0
  for(const o of w.owned)if(o.k==='oil'&&o.linked){
-  w.players[o.i].flow+=Math.min(4,w.reserves.get(cell(o.x,o.y))?.stock||0)
+  w.players[o.i].flow+=Math.min(oilRate(w.players[o.i]),w.reserves.get(cell(o.x,o.y))?.stock||0)
  }
 }
 export function pump(w){
@@ -96,10 +96,10 @@ export function pump(w){
  for(const o of w.owned)if(o.k==='oil'&&o.linked&&o.hp>0){
   const pad=w.reserves.get(cell(o.x,o.y))
   if(!pad?.stock)continue
-  const n=Math.min(4,pad.stock)
+  const rate=oilRate(w.players[o.i]),before=pad.stock,n=Math.min(rate,before)
   pad.stock-=n;w.players[o.i].stock[3]+=n
-  if(pad.stock<4)w.oilDirty=true
-  if(pad.stock===480||!pad.stock)w.note(o.i,pad.stock?'Oil field below 10%':'Oil field depleted')
+  if(pad.stock<rate)w.oilDirty=true
+  if(before>480&&pad.stock<=480||!pad.stock)w.note(o.i,pad.stock?'Oil field below 10%':'Oil field depleted')
  }
 }
 export function supplyBase(w,p){

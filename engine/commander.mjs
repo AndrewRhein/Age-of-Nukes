@@ -270,6 +270,14 @@ function production(w,p,sites,count,workers){
     if(gear&&rich&&n('frigate')<2)train(a,'frigate')
   }
  }
+ // Buy at most one economic upgrade per decision after military spending.
+ if(p.era&&w.tick>=(w.room.conquest?1100:2200)&&p.stock[0]>500&&p.stock[1]>400&&p.stock[4]>300){
+  for(const a of sites){
+   if(a.k==='refinery'&&!p.flow)continue
+   const k=types[a.k].train.find(key=>types[key].program&&!p.tech[key])
+   if(k&&p.stock[2]>=types[k].cost[2]+110&&train(a,k))break
+  }
+ }
 }
 
 // A completed queue can wait for an open exit. Move a small group of

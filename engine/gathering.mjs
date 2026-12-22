@@ -1,0 +1,30 @@
+// Each resource has a baseline and two optional purchases. Research the
+// line at its collection building. The same data drives F2 and production.
+export const gathering=[
+ ['agriculture','Food','farm','Crop rotation','Precision farming',[95,80,0,0,40],[150,110,60,0,90]],
+ ['forestry','Timber','lumber','Power saws','Timber harvesters',[100,65,0,0,40],[140,85,75,0,90]],
+ ['mining','Steel','mine','Power drills','Automated mining',[115,90,0,0,50],[160,120,50,0,110]],
+ ['extraction','Oil','refinery','Pump controls','Smart pumps',[0,115,90,0,70],[0,150,155,0,150]]
+]
+export function addGathering(types){
+ for(const [resource,[key,label,facility,second,third,price2,price3]] of gathering.entries()){
+  const steps=[key+'II',key+'III']
+  for(const age of [1,2]){
+   const k=steps[age-1]
+   const effect=resource===3?(4+age)+' oil/s per pump':(age===1?'+25%':'+56%')+' work speed'
+   const desc=resource===3?'Each connected pump draws '+(4+age)+' oil/s. Field reserves stay finite.':
+    label+' gathering takes '+(age===1?'2.0':'1.6')+' s per load. '+(resource===0?'Includes field labor.':'Travel time stays the same.')
+   types[k]={k,name:age===1?second:third,tech:true,age,facility,time:age===1?14:19,
+    cost:age===1?price2:price3,study:age===2?steps[0]:undefined,desc,
+    resource,program:label,effect,steps}
+   types[facility].train.push(k)
+  }
+ }
+}
+export function level(p,r){
+ const key=gathering[r]?.[0]
+ return key&&p.tech[key+'III']?2:key&&p.tech[key+'II']?1:0
+}
+export const workTicks=(p,r)=>[25,20,16][level(p,r)]
+export const oilRate=p=>4+level(p,3)
+export const capacity=p=>p.tech.tools?20:14

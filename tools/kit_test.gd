@@ -11,6 +11,10 @@ func test():
  var tested=0
  for k in vis.db.catalog:
   var m=vis.db.catalog[k]
+  if k=="operator" and (m.get("source","")!="us-drone-op" or m.get("texture","")!="operator" or not m.get("kit",false)):
+   printerr("Missing FPV controller rig")
+   quit(39)
+   return
   if not m.get("kit",false):continue
   tested+=1
   var id=1000+tested

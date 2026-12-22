@@ -1232,7 +1232,7 @@ func qa():
   if not state or not deck.buttons:return
   if test_stage==0:
    deck.toggle_tree()
-  elif test_stage<=14:
+  elif test_stage<=deck.BRANCHES.size()*2:
    deck.branch=int((test_stage-1)/2)
    deck.first_row=0 if test_stage%2 else deck.max_row
   else:

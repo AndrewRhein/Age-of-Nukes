@@ -38,18 +38,39 @@ The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Rep
 - Aircraft launched without orders circle their base. A rally point, move or stop command overrides the circuit. Returning aircraft fly a holding pattern while the runway is busy. The lowest-fuel aircraft nearby gets the next approach, and planes on final have priority over departures.
 - Choose **Frontline** to jump straight into a two-army battle on Sapphire Coast. Both players also have functioning Conquest cities. Press H to jump back to your headquarters.
 - Select mortars, self-propelled artillery or rocket artillery and use **Attack ground** to bombard a point until stopped. A rocket launcher fires three rounds per salvo. Shots land where aimed, so an advancing group can avoid damage. An ordinary move allows drive-by fire. Artillery holds at firing range on attack-move. Tanks keep advancing and firing.
-- Stand Ground makes rifle troops kneel when stationary. The shared run, brace, shot, recoil and collapse clips live in `tools/infantry_motion.mjs`. The baker checks all 744 frames for atlas clipping. Rifleman, machine gunner, scout, sniper and special forces currently share the Marine. Heavy-weapon infantry still use separate art.
+- Stand Ground makes rifle troops kneel when stationary. The shared run, brace, shot, recoil and collapse clips live in `tools/infantry_motion.mjs`. The baker checks all 744 frames for atlas clipping. Rifleman, machine gunner, scout, sniper and special forces currently share the Marine. The FPV operator uses the separate US drone controller model with the same pose system. Heavy-weapon infantry still use separate art.
 - Choose line, box, staggered or flank before the next move. Aggressive units close on visible targets. Defensive units return to their post. Stand ground fires in range. No attack waits for an explicit attack order. O toggles sight and weapon circles for a single selection.
 - Tab cycles worker building groups. Shift-click a production button to request five units. Each producer can hold 15 orders including the active one. Click a queued portrait to cancel that specific job and refund its cost. Select multiple matching factories to split orders.
-- WASD, arrows, middle drag or minimap pan the field. H finds headquarters. I cycles idle workers. B selects workers and G the military. Ctrl+digit stores a group. Space pauses solo play. F11 toggles fullscreen.
+- WASD, arrows, middle drag or minimap pan the field. H finds headquarters. I cycles idle workers. Shift+I selects all idle workers. B selects workers and G the military. Ctrl+digit stores a group. Space pauses solo play. F11 toggles fullscreen.
 - Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
+
+## Civilian orders and gathering
+
+Your starting workers and new recruits wait for orders. Right-click a resource with headquarters selected to send future workers directly to it. Select a crew and right-click one tree or deposit to spread them over the same resource within five tiles. After a node runs out, they stay within twelve tiles of the original click. When the patch runs out they wait for you.
+
+Right-click a finished field to farm and replant that plot. Building a field alone leaves it fallow. To assign both jobs, place the field and Shift-right-click its foundation while the builders are selected. A gathering crew temporarily assigned to build or repair returns to its patch afterward. Shift-right-click a new resource to switch after one delivery. Move or Stop cancels the assignment.
+
+Workers prefer reachable collection points for food, timber and steel. If a depot falls during a return trip, they keep their cargo and try another reachable depot. If all exits are blocked, they wait and retry until a route becomes available, unless given a new order. Blocking a corridor can therefore interrupt resource deliveries. A new gathering order delivers the previous load before collecting more.
+
+Select a fishing boat and choose **Fish here** for 2 Food/s. Right-click a second friendly market with a trade truck for Steel or a second fishing dock with a cargo ship for Money. Both routes pay on arrival. Move or Stop ends either job.
+
+Open **F2 → Gathering** to find the collection building and see costs and prerequisites. Buy each upgrade once for all crews. The 2000s upgrade takes 14 seconds and the Current day upgrade takes 19 seconds and requires the first. Bots use the same queues and pay the same costs.
+
+| Resource | Building | 2000s | Current day |
+| --- | --- | --- | --- |
+| Food | Barn | Crop rotation | Precision farming |
+| Timber | Lumberyard | Power saws | Timber harvesters |
+| Steel | Mining camp | Power drills | Automated mining |
+| Oil | Refinery | Pump controls | Smart pumps |
+
+Food, Timber and Steel take 2.5, 2.0 and 1.6 seconds of work per standard load across the three epochs with research. A field takes four loads of labor to ripen, then produces three loads over the harvest cycle before replanting. Travel time stays the same. University Logistics raises capacity from 14 to 20. Oil upgrades increase each connected pump from 4 to 5 to 6 oil/s and exhaust the same reserve sooner.
 
 ## Conquest rules
 
 The four countries share the same baseline. A Conquest start gives every player a 2000s city with two barracks, tank and artillery factories, an armory, housing, a power plant, an office and starting forces. Destroy hostile headquarters and keep yours alive. The host selects Conquest or Skirmish when creating an online room. All players need the same build.
 
 - A house provides eight population and 30 Money/min. Apartments count as three houses. An office adds another 40 Money/min for each of up to three house equivalents. Multiple offices share the same pool of housing. Hover over Money for the breakdown. Click it to select tax buildings.
-- Each field contains 4,800 oil. Select a worker, build an oil pump on the marker and place a refinery nearby. Under Roads, drag Pipeline between them. A completed link delivers 4 oil/s until depletion. Click Oil to cycle pumps. Replace broken sections at the red marks, or build a second route. Workers cannot gather oil by hand. Conquest begins with a connected field.
+- Each field contains 4,800 oil. Select a worker, build an oil pump on the marker and place a refinery nearby. Under Roads, drag Pipeline between them. A completed link starts at 4 oil/s until depletion. Click Oil to cycle pumps. Replace broken sections at the red marks, or build a second route. Workers cannot gather oil by hand. Conquest begins with a connected field.
 - Riflemen need 36 Food and 16 Money. A barracks trains one every three seconds. Specialist infantry can require Steel. Units with a higher population cost count toward the same 500 slots.
 - Click the epoch strip or press F2 to compare the 27 equipment lines. Select a cell to jump to its producer. Missing facilities take you to the worker building tab. Research, construction and training use the same requirements shown in the tree. Press H to find headquarters.
 - Advance at headquarters. Research individual lines at their production building. The last upgrade requires a completed armory. Existing units retain their health percentage and new units inherit completed upgrades. See `engine/rules.mjs` for the shared tiers and per-country limits.
@@ -70,8 +91,6 @@ Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the
 
 In Conquest and Skirmish, the computer reallocates workers as supplies change, expands housing, resumes abandoned construction and repairs damaged structures. Its barracks keep training infantry when oil runs short. With enough resources it adds armor, artillery, air defense and aircraft, and researches shared upgrades through the same queues you use.
 
-Workers prefer reachable collection points for food, timber and steel. If a depot falls during a return trip, they keep their cargo and try another reachable depot. If all exits are blocked, they wait and retry until a route becomes available, unless given a new order. Blocking a corridor can therefore interrupt resource deliveries. A new gathering order delivers the previous load before collecting more.
-
 Computer opponents favor shorter hauls, build mining camps and lumberyards near distant work crews, and use completed markets to exchange surplus timber for steel when mining falls behind. They can also exchange surplus food for timber. This uses the normal 100-for-75 market exchange and preserves a construction reserve. They reach Current day slightly earlier in Conquest, and try a local refinery if an exhausted oil field has left all existing refineries out of pipeline range.
 
 Watch for staggered attack waves. Larger waves can split off a flanking group. If a factory exit fills up, the computer moves nearby idle troops aside. A few troops stay near headquarters and nearby idle units respond when workers or buildings take damage. Try cutting a pipeline and intercepting the repair crew. Veteran sends its first wave earlier and regroups faster.
@@ -89,6 +108,7 @@ node tools/conquest_test.mjs
 node tools/navigation_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
+node tools/civilians_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
