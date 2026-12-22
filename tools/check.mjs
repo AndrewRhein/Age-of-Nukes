@@ -36,6 +36,7 @@ try{
   const hq=own('hq')[0],factory=own('mill')[0],tank=own('tank')[0]
   assert(hq&&factory&&tank)
   assert(own('worker').length>=8&&own('worker').every(u=>u[15]==='idle'))
+  assert.deepEqual(start.delivered,[0,0,0])
   assert.deepEqual(start.gathering,{ticks:[25,25,25],oil:4,load:20})
   assert(own('farm').some(u=>u[17].includes('agricultureII')))
   assert.match(start.locks.agricultureIII,/Crop rotation/)

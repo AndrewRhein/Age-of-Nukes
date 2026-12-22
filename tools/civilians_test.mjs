@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {deliver} from '../engine/economy.mjs'
 import {World,types} from '../engine/sim.mjs'
 import {gathering,workTicks} from '../engine/gathering.mjs'
 
@@ -196,3 +197,140 @@ for(const [tier,ticks] of [25,20,16].entries()){
  assert(gathering.some(([key])=>w.players[1].tech[key+'II']))
 }
 console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, yields, finite reserves and bot research')
+
+// A finite resource order binds to the patch, not a vacant coordinate.
+// Successive HQ recruits share surviving sources. A different resource
+// or another forest beyond the original radius must never attract them.
+{
+ const w=arena(),h=w.players[0].hq,tree=w.node(54,54,1)
+ const a=w.node(55,54,1),b=w.node(54,55,1),ore=w.node(53,54,2),far=w.node(67,54,1)
+ go(w,h,tree)
+ tree.hp=0;run(w,1)
+ const recruits=[w.spawn(h,'worker'),w.spawn(h,'worker')]
+ assert.deepEqual(new Set(recruits.map(u=>u.source)),new Set([a.id,b.id]))
+ assert(recruits.every(u=>u.task.x===tree.x&&u.task.y===tree.y))
+ a.hp=b.hp=0;run(w,3)
+ const last=w.spawn(h,'worker')
+ assert([...recruits,last].every(u=>u.job==='idle'&&!u.task))
+ assert.equal(ore.stock,1100);assert.equal(far.stock,150)
+}
+{
+ const w=arena(),u=w.add(0,'worker',98.5,100.5),a=w.node(100,100,2),b=w.node(101,101,2)
+ const c=w.node(98,98,1)
+ w.add(0,'depot',95,100)
+ go(w,u,{x:99.5,y:100.5})
+ go(w,u,a,true);go(w,u,c,true)
+ a.hp=0;run(w,20)
+ assert.equal(u.source,b.id)
+ assert.equal(u.task.x,a.x)
+ assert.equal(u.route.length,1)
+ run(w,120)
+ assert.equal(w.players[0].stock[2],5014)
+ assert.equal(u.source,c.id)
+}
+{
+ const w=arena(),a=w.node(100,100,1)
+ const crew=[98,99,100].map(x=>w.add(0,'worker',x+.5,97.5))
+ const fresh=[99,100,101].map(x=>w.node(x,101,1))
+ for(const u of crew)go(w,u,a)
+ a.hp=0;run(w,1)
+ assert.deepEqual(new Set(crew.map(u=>u.source)),new Set(fresh.map(o=>o.id)))
+ issue(w,crew,'stop')
+ run(w,50)
+ assert(crew.every(u=>!u.task&&u.job==='idle'))
+}
+
+// The closest roof is on the wrong side of a long wall. A friendly
+// gate changes the best route, unless a unit is holding the opening.
+for(const mode of ['wall','friendly','held','enemy']){
+ const w=arena(),u=w.add(0,'worker',100.5,100.5),a=w.node(100,101,1)
+ const near=w.add(0,'lumber',104,100),far=w.add(0,'lumber',93,100)
+ for(let y=80;y<=120;y++)w.add(mode==='enemy'?1:0,y===100&&mode!=='wall'?'gate':'wall',102.5,y+.5)
+ if(mode==='held')w.add(0,'rifle',102.5,100.5)
+ go(w,u,a);run(w,25)
+ assert.equal(u.target,mode==='friendly'?near.id:far.id,mode)
+ assert.equal(u.cargo,14)
+ assert.equal(w.players[0].stock[1],5000)
+ if(mode==='wall'){
+  assert.equal(u.path.length,6)
+  run(w,575)
+  assert(w.players[0].delivered[1]>=100)
+  assert.equal(w.players[0].stock[1],5000+w.players[0].delivered[1])
+  // A manual unloading order is still binding.
+  u.cargo=4;u.carry=1
+  go(w,u,near);w.step()
+  assert.equal(u.target,near.id)
+ }
+}
+
+// Only real deliveries count. A partial load counts once, for its exact
+// resource, even when a new job has already been assigned.
+{
+ const w=arena(),p=w.players[0],d=w.add(0,'depot',100,100)
+ const u=w.add(0,'worker',98.5,100.5),v=w.add(0,'worker',101.5,100.5)
+ u.carry=2;u.cargo=7;v.carry=2;v.cargo=14
+ go(w,u,w.node(96,99,1));go(w,v,d)
+ run(w,2)
+ assert.deepEqual(p.delivered,[0,0,21])
+ assert.equal(p.stock[2],5021)
+ assert.equal(w.players[1].delivered,undefined)
+ issue(w,[u,v],'stop')
+ issue(w,p.hq,'train','worker');issue(w,p.hq,'cancel')
+ run(w,598);assert.deepEqual(p.delivered,[0,0,21])
+ w.step();assert.deepEqual(p.delivered,[0,0,7])
+ w.step();assert.deepEqual(p.delivered,[0,0,0])
+}
+console.log('Pass: depleted rallies, queued patch orders, crew distribution, wall and gate haul choices, rolling deliveries')
+
+// Only an explicit farm-area command spreads labor. Distant, unfinished,
+// hostile and unreachable plots stay fallow. Count pre-existing workers.
+{
+ const w=arena(),a=w.add(0,'field',100.5,100.5),b=w.add(0,'field',104.5,100.5)
+ const untouched=[w.add(0,'field',109.5,100.5),w.add(0,'field',100.5,104.5,true),
+  w.add(1,'field',100.5,96.5),w.add(0,'field',94.5,100.5)]
+ for(let y=0;y<208;y++)w.add(0,'wall',97.5,y+.5)
+ const crew=[99,100,101,102].map(x=>w.add(0,'worker',x+.5,98.5))
+ const idle=w.add(0,'worker',101.5,97.5)
+ go(w,crew,a)
+ assert(crew.every(u=>u.task.field===a.id))
+ issue(w,crew.slice(1),'go','line farm',a)
+ assert.equal(crew.filter(u=>u.task.field===a.id).length,2)
+ assert.equal(crew.filter(u=>u.task.field===b.id).length,2)
+ run(w,80)
+ assert(a.crop>0&&b.crop>0&&untouched.every(f=>!f.crop))
+ assert.equal(idle.job,'idle')
+ issue(w,crew,'stop')
+ const u=idle
+ go(w,u,{x:100,y:97})
+ issue(w,u,'go','line farm',a,true)
+ assert.equal(u.job,'move')
+ const gone=w.ids[u.route[0].id]
+ gone.hp=0
+ run(w,100)
+ assert.equal(u.job,'idle')
+ assert(!u.task)
+}
+console.log('Pass: opt-in field crews, existing claims, terrain, ownership and lost queued fields')
+
+// A mass return must not trace the entire far side of this wall for
+// every worker. Count searches and tile probes instead of using a timer.
+{
+ const w=arena(),open=w.add(0,'depot',85,100)
+ w.add(0,'lumber',104,100)
+ for(let y=10;y<=190;y++)w.add(0,'wall',102.5,y+.5)
+ const crew=Array.from({length:100},(_,i)=>w.add(0,'worker',100.5-i%10,95.5+Math.floor(i/10)))
+ w.recount()
+ let probes=0,searches=0
+ const walk=w.walkable.bind(w),route=w.route.bind(w)
+ w.walkable=(...args)=>{probes++;return walk(...args)}
+ w.route=(...args)=>{searches++;return route(...args)}
+ for(const u of crew){
+  u.cargo=14;u.carry=1
+  assert(deliver(w,u))
+  assert.equal(u.target,open.id)
+  assert(u.path.length&&u.path.every(j=>!w.block[j]))
+ }
+ assert.equal(searches,100)
+ assert(probes<250000,'excessive work comparing depot routes')
+ console.log('Pass: 100 simultaneous hauls,',searches,'searches,',probes,'tile probes')
+}

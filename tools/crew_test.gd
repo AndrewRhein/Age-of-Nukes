@@ -21,6 +21,9 @@ func add_unit(id,k,state,notice="",seat=0):
  u[9]=0
  u[15]=state
  u[18]=[]
+ u[21]=0
+ u[22]=-1
+ u[26]=-1
  u[30]=[]
  u[31]=notice
  units[id]=u
@@ -59,5 +62,28 @@ func _init():
  if deck.stalled or deck.totals[1]!=1:
   quit(4)
   return
+ units[2][21]=12
+ units[2][22]=2
+ units[4][15]="blocked"
+ units[4][26]=2
+ units[5][26]=2
+ deck.update_data()
+ if deck.totals!=[0,0,1,0] or deck.hauling!=[0,0,12] or deck.held[2]!=[units[4]]:
+  quit(5)
+  return
+ var e=InputEventMouseButton.new()
+ e.button_index=MOUSE_BUTTON_LEFT
+ e.position=Vector2(10,10)
+ deck.buttons=[[Rect2(0,0,50,50),["resource",2],[],true]]
+ deck.press(e)
+ if selected!=[2]:
+  quit(6)
+  return
+ e.shift_pressed=true
+ deck.press(e)
+ if focus!=4 or selected!=[4]:
+  quit(7)
+  return
+ print("Pass: resource selection, in-transit cargo and locating a blocked hauler")
  print("Pass: idle and blocked crew selection, cycling and resumed delivery")
  quit()

@@ -754,7 +754,19 @@ func pipe_gap(pt):
   if selected.all(func(id):return units.has(id) and own(units[id]) and units[id][1] in ["worker","engineer"]):return gap
  return []
 
-func field_order(pt,id):
+func field_order(pt,id,spread=false):
+ if spread and selected.any(func(i):return units.has(i) and units[i][1]=="worker" and own(units[i])):
+  # A worker standing on a plot normally wins picking over the field.
+  for u in units.values():
+   if u[1]!="field" or not own(u):continue
+   var delta=(pt-Vector2(u[3],u[4])).abs()
+   if maxf(delta.x,delta.y)>=db.types.field.size*.5:continue
+   if u[9]:
+    deck.flash("Finish this field before assigning a crew.")
+    return
+   intent="farm"
+   order(pt,int(u[0]))
+   return
  var gap=pipe_gap(pt)
  if gap and not (units.has(id) and not own(units[id])):
   var center=pt.floor()+Vector2.ONE*.5
@@ -861,7 +873,7 @@ func _unhandled_input(e):
  if mouse.y<32 or state.dead or state.win!=-1:return
  if e.button_index==MOUSE_BUTTON_RIGHT:
   if place or attack or choosing_rally or intent:set_place("")
-  else:field_order(at(mouse),pick(mouse))
+  else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
    if place=="pipe":

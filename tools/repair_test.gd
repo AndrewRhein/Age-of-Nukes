@@ -48,11 +48,34 @@ func run():
   if game.selected!=[worker] or not is_equal_approx(game.focus.x-first.x,9.):
    quit(5)
    return
+  for r in 3:
+   var supply=game.deck.buttons.filter(func(b):return b[1]==["resource",r])
+   game.mouse=supply[0][0].get_center()
+   game.hud.queue_redraw()
+   await process_frame
+   await process_frame
+   if not game.deck.hover or game.deck.hover[2]!=["crew",r]:
+    quit(7)
+    return
  var before=game.state.stock.duplicate()
  game.field_order(pt,-1)
  while not game.state.note.contains("damage changed"):await process_frame
  if game.state.stock!=before or game.units[worker][15]!="idle":
   quit(6)
   return
+ var plot=game.units.values().filter(func(u):return u[1]=="field" and game.own(u))[0]
+ var center=Vector2(plot[3],plot[4])
+ game.center_at(center)
+ var click=InputEventMouseButton.new()
+ click.button_index=MOUSE_BUTTON_RIGHT
+ click.ctrl_pressed=true
+ click.pressed=true
+ click.position=game.screen(center)
+ game._unhandled_input(click)
+ while game.units[worker][15]=="idle":await process_frame
+ if game.units[worker][15]!="gather" or game.units[worker][25]!=plot[0]:
+  quit(8)
+  return
+ print("Pass: resource panels and Ctrl-right-click from battlefield to worker order")
  print("Pass: gap preview, Oil navigation, selection, attack override and stale repair rejection")
  quit()

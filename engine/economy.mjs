@@ -3,7 +3,7 @@
 // not a path into the center of an occupied building or resource node.
 import {regions} from './regions.mjs'
 import {types} from './roster.mjs'
-import {N,cell} from './sim.mjs'
+import {N,T,cell} from './sim.mjs'
 
 export function access(w,u,o){
  const {labels}=regions(w,u,N,false)
@@ -22,25 +22,63 @@ export function access(w,u,o){
 export const sourceFor=(u,o,r=u.resource)=>o?.hp>0&&o.r===r&&o.stock>0&&!o.build&&(o.i<0||o.i===u.i)
 export const dropFor=(u,o,r=u.carry)=>o?.hp>0&&o.i===u.i&&!o.build&&(o.k==='hq'||types[o.k].drop?.includes(r))
 
-function closest(w,u,list,test,exclude){
- let best=null,score=Infinity
- for(const o of list){
-  if(o===exclude||!test(u,o))continue
-  const rank=(o.x-u.x)**2+(o.y-u.y)**2
-  if(rank>=score||!access(w,u,o))continue
-  best=o;score=rank
+// Collection buildings have grid-aligned footprints. Their ring of cell
+// centers extends half a tile beyond each face (corners included). Minimum
+// octile distance to any ring is a lower bound even with walls in the way.
+function estimate(sites,x,y){
+ let best=Infinity
+ for(const site of sites){
+  const a=Math.max(0,Math.abs(x-site.o.x)-site.wide)
+  const b=Math.max(0,Math.abs(y-site.o.y)-site.half)
+  best=Math.min(best,Math.max(a,b)+.4142*Math.min(a,b))
  }
  return best
 }
+function haul(w,u,exclude){
+ const sites=[]
+ for(const o of w.owned){
+  if(!o.b||o===exclude||!dropFor(u,o)||!access(w,u,o))continue
+  if(w.gap(u,o)<=1.09)return {o}
+  sites.push({o,wide:(o.span||o.size)/2+.5,half:o.size/2+.5})
+ }
+ if(sites.length<2)return sites[0]
+ // One search, terminating at the first legal unloading cell. All sites
+ // have already passed the component check, so no fallback projection.
+ const path=w.route(u,sites[0].o,.8,true,null,(x,y)=>estimate(sites,x,y))
+ const j=path[0]??cell(u.x,u.y),x=j%N+.5,y=(j/N|0)+.5
+ const site=sites.find(s=>Math.abs(x-s.o.x)<=s.wide&&Math.abs(y-s.o.y)<=s.half)
+ if(site)return {o:site.o,path}
+}
 export function nearestDrop(w,u,exclude){
- return closest(w,u,w.owned,dropFor,exclude)
+ return haul(w,u,exclude)?.o??null
 }
 export function deliver(w,u,exclude){
- const drop=nearestDrop(w,u,exclude)
+ const trip=haul(w,u,exclude)
  w.idle(u)
- if(!drop){u.job='blocked';u.waitDrop=w.tick+20+u.id%10;u.retryLayout=w.layout;return false}
- u.job='return';u.target=drop.id
+ if(!trip){u.job='blocked';u.waitDrop=w.tick+20+u.id%10;u.retryLayout=w.layout;return false}
+ u.job='return';u.target=trip.o.id
+ if(trip.path){
+  u.workLayout=w.layout;u.routeId=u.target;u.path=trip.path;u.segment=false;u.repath=w.tick+1200
+ }
  return true
+}
+
+// Gross worker deliveries only. Expire the exact tick one game minute ago.
+// No market exchanges, starting resources, production refunds or estimates.
+export function expireLoads(p,tick){
+ if(!p.loads)return
+ const offset=tick%(60*T)*3
+ for(let i=0;i<3;i++){
+  p.delivered[i]-=p.loads[offset+i]
+  p.loads[offset+i]=0
+ }
+}
+export function unloadCargo(p,u,tick){
+ const r=u.carry
+ p.loads??=new Uint32Array(60*T*3)
+ p.delivered??=[0,0,0]
+ p.loads[tick%(60*T)*3+r]+=u.cargo
+ p.delivered[r]+=u.cargo;p.stock[r]+=u.cargo;u.cargo=0
 }
 
 // A job stays anchored to the original click. Clearing a forest cannot
@@ -59,24 +97,87 @@ export function patch(w,task,radius=12){
  return result
 }
 
-// Group clicks spread between nearby accessible nodes. A single worker
-// always starts on the exact target. A shift order keeps the queued target.
+// Count teammates already working or returning from each node. Include
+// recruits spawned earlier this tick, before the army is recounted.
+function claimsFor(w,i,skip){
+ const claims=new Map()
+ for(const u of w.owned)if(u.i===i&&u.k==='worker'&&u.hp>0&&u.task&&u.source&&!skip.has(u)){
+  claims.set(u.source,(claims.get(u.source)||0)+1)
+ }
+ return claims
+}
+function pick(w,u,nodes,origin,claims,exclude){
+ let best,score=Infinity
+ for(const v of nodes){
+  if(v===exclude||!sourceFor(u,v,origin.r))continue
+  const rank=(v.x-origin.x)**2+(v.y-origin.y)**2+9*(claims.get(v.id)||0)
+  if(rank<score&&access(w,u,v)){score=rank;best=v}
+ }
+ return best
+}
+
+// A single direct order still starts at the exact node.
 export function distribute(w,units,o){
  if(o?.i!==-1||o.r===undefined)return
  const crew=units.filter(u=>u.k==='worker')
  if(crew.length<2)return
  const task=assignment(o),nodes=patch(w,task,5)
- const selected=new Set(crew),claims=new Map(),plan=new Map()
- for(const u of w.army)if(u.i===crew[0].i&&u.k==='worker'&&u.task&&!selected.has(u))claims.set(u.source,(claims.get(u.source)||0)+1)
+ const claims=claimsFor(w,crew[0].i,new Set(crew)),plan=new Map()
  for(const u of crew){
-  let best=o,score=Infinity
-  for(const v of nodes){
-   const rank=(v.x-o.x)**2+(v.y-o.y)**2+9*(claims.get(v.id)||0)
-   if(rank<score&&access(w,u,v)){score=rank;best=v}
-  }
+  const best=pick(w,u,nodes,task,claims)||o
   claims.set(best.id,(claims.get(best.id)||0)+1);plan.set(u.id,best)
  }
  return plan
+}
+
+// Explicit area farming only. Commit each worker to one existing plot.
+// A later field in the same district does not inherit an old order.
+export function fieldPlan(w,units,o){
+ const plan=new Map(),crew=units.filter(u=>u.k==='worker')
+ if(!crew.length||o?.k!=='field'||!sourceFor(crew[0],o,0))return plan
+ const claims=claimsFor(w,o.i,new Set(crew))
+ const fields=w.owned.filter(f=>f.k==='field'&&sourceFor(crew[0],f,0)&&
+  (f.x-o.x)**2+(f.y-o.y)**2<=8**2)
+ for(const u of crew){
+  let best,count=Infinity,score=Infinity
+  for(const f of fields){
+   const n=claims.get(f.id)||0
+   if(n>count)continue
+   const rank=(f.x-u.x)**2+(f.y-u.y)**2
+   if(n===count&&rank>=score||!access(w,u,f))continue
+   best=f;count=n;score=rank
+  }
+  if(best){
+   claims.set(best.id,count+1)
+   plan.set(u.id,best)
+  }
+ }
+ return plan
+}
+
+// A queued order or HQ rally can outlive its tree. Keep the original
+// patch, even when the replacement is on its edge. Do not consume the
+// next queued order merely because this job has not started yet.
+export function startPatch(w,u,v){
+ w.idle(u);u.braced=false;u.follow=[]
+ u.task=v.patch;u.resource=v.patch.r;u.source=v.id
+ const o=w.ids[v.id]
+ if(!v.spread&&sourceFor(u,o)&&access(w,u,o)){
+  u.job='gather';u.target=o.id;u.dest={x:o.x,y:o.y}
+ }else reassign(w,u,v.patch)
+}
+
+function reassign(w,u,origin,exclude){
+ const list=patch(w,u.task)
+ const o=pick(w,u,list,origin,claimsFor(w,u.i,new Set([u])),exclude)
+ if(o){
+  u.job='gather';u.source=o.id;u.target=o.id;u.dest={x:o.x,y:o.y}
+ }else if(list.some(v=>sourceFor(u,v))){
+  u.job='blocked';u.retryAt=w.tick+20+u.id%10;u.retryLayout=w.layout
+ }else{
+  u.task=null;u.source=0
+  if(u.cargo)deliver(w,u)
+ }
 }
 
 export function resumeGather(w,u,exclude){
@@ -88,18 +189,12 @@ export function resumeGather(w,u,exclude){
  }
  if(u.cargo){deliver(w,u);return}
  if(!u.task)return
- let o=w.ids[u.source]
+ const o=w.ids[u.source]
  if(o===exclude||!sourceFor(u,o)||!access(w,u,o)){
-  const list=patch(w,u.task)
-  o=closest(w,u,list,sourceFor,exclude)
-  if(!o){
-   if(list.some(v=>sourceFor(u,v))){
-    u.job='blocked';u.retryAt=w.tick+20+u.id%10;u.retryLayout=w.layout
-   }else u.task=null
-   return
-  }
+  reassign(w,u,{x:u.x,y:u.y,r:u.resource},exclude)
+  return
  }
- u.job='gather';u.source=o.id;u.target=o.id;u.dest={x:o.x,y:o.y}
+ u.job='gather';u.target=o.id;u.dest={x:o.x,y:o.y}
 }
 
 // A route only begins on the player's order. Visit both real buildings

@@ -11,7 +11,7 @@ import {deploy} from './conquest.mjs'
 import {regions,nearest} from './regions.mjs'
 import {marchPath,approach} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {access,dropFor,deliver,assignment,distribute,resumeGather,startTrade,tradeStep} from './economy.mjs'
+import {access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,startTrade,tradeStep} from './economy.mjs'
 import {workTicks,capacity} from './gathering.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
@@ -210,7 +210,10 @@ export class World{
   reachable??=exits(this,a,k,N,layers,blockers).seen
   if(!reachable.has(j))continue
  }
- let u=this.add(a.i,k,x,y);u.home=a.id;if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true);return u
+ let u=this.add(a.i,k,x,y);u.home=a.id
+ if(a.rally?.patch&&k==='worker')startPatch(this,u,a.rally)
+ else if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true)
+ return u
  }}
  return null // Keep a blocked producer at 100% until an exit opens.
  }
@@ -308,9 +311,12 @@ export class World{
     p.stock[ri]-=100;p.stock[other]+=75
    }
  }else if(kind==='go'){
-   for(const u of units)if(u.b)u.rally={x,y,id:tar?.id}
-   const group=units.filter(u=>!u.b)
    const [,mode]=String(k||'line').split(' ')
+   const fields=mode==='farm'?fieldPlan(this,units,tar):null
+   if(fields&&!fields.size)return this.note(i,'No reachable finished fields nearby.')
+   const patch=tar?.i===-1&&tar.r!==undefined?assignment(tar):null
+   for(const u of units)if(!fields&&u.b)u.rally={x,y,id:tar?.id,patch,spread:true}
+   const group=units.filter(u=>!u.b)
    if(mode==='bombard'){
     for(const u of group)if(indirect(u.k)){
      this.clearRoute(u);this.idle(u)
@@ -321,11 +327,18 @@ export class World{
    const assault=tar?.b&&tar.i!==i&&tar.i>=0
    const march=group.length>=12&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
+   const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
    for(const slot of this.positions(group,c,x,y)){
     let u=slot.unit
     if(u.job==='fuel')continue
     const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode}
+    if(fields){
+     const f=fields.get(u.id)
+     if(!f)continue
+     order.patch=assignment(f);order.id=f.id;order.x=f.x;order.y=f.y
+    }
+    if(patch&&c.queue&&u.k==='worker'&&!mode){order.patch=patch;order.spread=spread}
     if(march){
      march.rx=Math.max(march.rx,Math.abs(order.x-x))
      march.ry=Math.max(march.ry,Math.abs(order.y-y))
@@ -375,6 +388,7 @@ export class World{
   this.finishSite(u)
  }
  dispatch(u,v){
+   if(v.patch)return startPatch(this,u,v)
    if(v.sites)return this.startSites(u,v.sites)
    const o=this.ids[v.id]
    if(v.repair){
@@ -502,7 +516,7 @@ export class World{
  gap(u,o){return o.b||o.i<0?Math.hypot(Math.max(0,Math.abs(o.x-u.x)-(o.span||o.size)/2),Math.max(0,Math.abs(o.y-u.y)-o.size/2)):dist(u,o)}
  // Deterministic A* with reusable arrays. Keep the closest fallback for coasts
  // and occupied sites, and forbid moving diagonally between blocked corners.
- route(u,o,range,projected=false,busy=null){
+ route(u,o,range,projected=false,busy=null,goals=null){
  const start=cell(u.x,u.y);
  const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
  const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
@@ -557,7 +571,9 @@ export class World{
   }
   let j=pop();if(seen[j]===serial+0x80000000)continue;seen[j]=serial+0x80000000;
   let x=j%N,y=j/N|0,dx=Math.max(0,Math.abs(x+.5-o.x)-wide),dy=Math.max(0,Math.abs(y+.5-o.y)-half),s=dx*dx+dy*dy;
-  if(s<score&&valid(j)){score=s;best=j;if(s<=stopSq)break}
+  if(goals){
+   if(goals(x+.5,y+.5)===0&&valid(j)){best=j;break}
+  }else if(s<score&&valid(j)){score=s;best=j;if(s<=stopSq)break}
   for(let l=0;l<8;l++){
    const ax=dirs[l][0],ay=dirs[l][1],X=x+ax,Y=y+ay,n=X+Y*N;
    if(X<0||X>=N||Y<0||Y>=N||seen[n]===serial+0x80000000||!valid(n))continue;
@@ -566,6 +582,9 @@ export class World{
    const g=cost[j]+(l>=4?1.4142:1)+(occupied?24:0);
    if(seen[n]===serial&&cost[n]<=g)continue;
    seen[n]=serial;cost[n]=g;from[n]=j;
+   // Multi-goal hauls use the exact heuristic weight. Ordinary movement
+   // retains the existing slightly greedy single-target ordering.
+   if(goals){push(n,g+goals(X+.5,Y+.5));continue}
    const a=Math.max(0,Math.abs(X+.5-o.x)-wide),b=Math.max(0,Math.abs(Y+.5-o.y)-half)
    push(n,g+1.08*(Math.max(a,b)+.4142*Math.min(a,b)))
   }
@@ -749,7 +768,7 @@ export class World{
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
- }else if(u.job==='return'){p.stock[u.carry]+=u.cargo;u.cargo=0;this.gather(u)}
+ }else if(u.job==='return'){unloadCargo(p,u,this.tick);this.gather(u)}
  }
  fire(u,t){
  const d=types[u.k],p=this.players[u.i];if(!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
@@ -948,6 +967,7 @@ export class World{
  if(this.tick%T===0)pump(this)
  // Use completed buildings at the start of this tick. Carry fractions exactly.
  for(const p of this.players)if(!p.dead){
+  expireLoads(p,this.tick)
   p.taxCarry+=revenue(p.sites)
   const earned=Math.floor(p.taxCarry/(60*T))
   p.stock[MONEY]+=earned

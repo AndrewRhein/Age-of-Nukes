@@ -76,6 +76,8 @@ var local_notice=""
 var until=0
 var generation=-1
 var totals=[0,0,0,0]
+var hauling=[0,0,0]
+var held=[[],[],[]]
 
 func _init(game):
  g=game
@@ -249,6 +251,8 @@ func update_data():
  production=[]
  construction=[]
  totals=[0,0,0,0]
+ hauling=[0,0,0]
+ held=[[],[],[]]
  for u in g.units.values():
   if not g.own(u):continue
   own.append(u)
@@ -258,8 +262,18 @@ func update_data():
   if u[1]=="worker":
    staff.append(u)
    if u[15]=="idle" and not u[31] and not u[30]:idle.append(u)
-   if u[15] in ["gather","return"] and int(u[26])>=0:totals[int(u[26])]+=1
+   var r=crew_resource(u)
+   if r>=0:
+    if u[15]=="blocked":held[r].append(u)
+    elif u[15] in ["gather","return"]:
+     totals[r]+=1
+     if u[15]=="return":hauling[r]+=int(u[21])
   elif u[1]!="fpv" and db.types[u[1]].category!="Civil" and not db.types[u[1]].get("b",false):troops.append(u)
+func crew_resource(u):
+ # A reassigned worker finishes hauling the previous resource first.
+ if u[15] in ["return","blocked"] and u[21]:return int(u[22])
+ return int(u[26])
+
 func flash(s):
  local_notice=s
  until=Time.get_ticks_msec()+1550
@@ -638,9 +652,10 @@ func stats(u,x,y,w,civ,friendly):
   right(v[2],xx+spacing-73,yy+18,63,14)
  line(x,y+121,x+w,y+121,Color("93764288"))
  var tail=d.desc
+ if friendly and k=="field":tail="Ctrl-right-click with workers to share nearby fields."
  if friendly and k=="worker":
   if u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
-  elif u[15]=="idle":tail="Right-click a resource, field or construction site."
+  elif u[15]=="idle":tail="Right-click to work. Ctrl-right-click a field to spread out."
   elif u[15] in ["gather","return"] and u[26]>=0:
    tail="%s   ·   %.1fs base labor per load   ·   %d queued"%[db.res[int(u[26])],g.state.gathering.ticks[int(u[26])]*.1,u[30].size()]
   elif u[15]=="build":tail="%d more sites   ·   %d queued orders"%[u[24].size(),u[30].size()]
@@ -752,6 +767,23 @@ func cost_row(k,x,y,col):
   symbol(4,Rect2(x+69,y,23,23))
   txt(int(d.get("pop",1)),x+95,y+17,14,col)
 func tooltip(fields):
+ if fields[0]=="crew":
+  var r=fields[1]
+  var s=g.state
+  var x=clampf(g.mouse.x-85,8,g.size.x-416)
+  var y=37
+  var panel=Rect2(x,y,408,126)
+  box(panel,Color("101c1df9"))
+  border(panel,GOLD)
+  border(panel.grow(-3),Color("5b5545"))
+  symbol(r,Rect2(x+14,y+9,24,24))
+  txt(db.res[r],x+44,y+27,18,GOLD,152,TITLE)
+  right("+%d delivered   /   last 60s"%s.delivered[r],x+180,y+26,212,14,Color("a3edae"))
+  rect(x+15,y+39,378,1,BRASS)
+  txt("%d working     ·     %d in transit     ·     %d blocked"%[totals[r],hauling[r],held[r].size()],x+16,y+61,14,OUT if held[r] else IVORY,376)
+  txt("%.1fs base labor     ·     %d per load     ·     F2  Gathering"%[s.gathering.ticks[r]*.1,s.gathering.load],x+16,y+84,14,IVORY,376)
+  txt("Click to select crew     ·     Shift-click to find blockages",x+16,y+108,13,GOLD,376)
+  return
  if fields[0]=="flight":
   var planes=fields[1]
   var high=53+maxi(1,planes.size())*37
@@ -943,7 +975,12 @@ func press(e):
      if sites:g.selected=sites.map(func(u):return int(u[0]));g.refresh()
      else:flash("Build houses to collect taxes.")
     else:
-     var workers=staff.filter(func(a):return a[15] in ["gather","return"] and int(a[26])==cmd[1])
+     if e.shift_pressed:
+      var stuck=held[cmd[1]]
+      if stuck:focus_id(choose_next(stuck,g.selected.front() if g.selected else 0))
+      else:flash("No blocked "+db.res[cmd[1]]+" routes.")
+      return
+     var workers=staff.filter(func(a):return a[15] in ["gather","return"] and crew_resource(a)==cmd[1])
      if workers:g.selected=workers.map(func(a):return int(a[0]));g.refresh()
      else:flash("No workers gathering this resource.")
    "do":activate(cmd[1],e.shift_pressed)
@@ -1083,16 +1120,16 @@ func top_strip():
   var width=93 if j<4 else 138 if j==4 else 105
   var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
-  var details="%d workers gathering. Click to select them."%totals[j] if j<4 else "%d slots reserved. Click to select all workers."%s.pending
+  var details="%d slots reserved. Click to select all workers."%s.pending
   if j==3:
    details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
    if s.breaks:details="%d pipeline gaps   ·   Shift-click to locate. Right-click a gap with builders to repair."%s.breaks.size()
   if j==4:
    var f=s.finances
    details="Housing +%d/min   ·   Offices +%d/min   ·   Click to select."%[f.housing,f.rate-f.housing]
-  var hot=pressable(r,["resource",j],["info",labels[j],details])
+  var hot=pressable(r,["resource",j],["crew",j] if j<3 else ["info",labels[j],details])
   box(r,Color("32443c") if hot else Color("0c1416"))
-  border(r,Color("ff7850") if j==3 and s.breaks else GOLD if hot else Color("726446"))
+  border(r,Color("ff7850") if (j==3 and s.breaks) or (j<3 and held[j]) else GOLD if hot else Color("726446"))
   symbol(j if j<4 else 25 if j==4 else 4,Rect2(x+2,3,23,23))
   if j<5:
    txt(int(s.stock[j]),x+26,20,14,IVORY,44)
