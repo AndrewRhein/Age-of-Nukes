@@ -14,6 +14,7 @@ node tools/navigation_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/civilians_test.mjs
+node tools/projects_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
@@ -24,6 +25,8 @@ node tools/check.mjs
 godot --headless --import
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/crew_test.gd
+timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repair.log"
+if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd
 timeout 35 godot --headless -- --test=strategy 2>&1 | tee "$out/strategy.log"
 if grep -q "ERROR:" "$out/strategy.log"; then exit 1; fi

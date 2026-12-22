@@ -81,7 +81,11 @@ export function distribute(w,units,o){
 
 export function resumeGather(w,u,exclude){
  w.idle(u)
- if(u.route.length){u.task=null;return}
+ if(u.route.length){
+  const next=u.route[0]
+  if(!next.sites&&!next.repair)u.task=null
+  return
+ }
  if(u.cargo){deliver(w,u);return}
  if(!u.task)return
  let o=w.ids[u.source]

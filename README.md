@@ -50,6 +50,8 @@ Your starting workers and new recruits wait for orders. Right-click a resource w
 
 Right-click a finished field to farm and replant that plot. Building a field alone leaves it fallow. To assign both jobs, place the field and Shift-right-click its foundation while the builders are selected. A gathering crew temporarily assigned to build or repair returns to its patch afterward. Shift-right-click a new resource to switch after one delivery. Move or Stop cancels the assignment.
 
+Hold Shift when placing a foundation to queue it after a delivery, repair or move. The foundation reserves the site and costs supplies immediately. The crew follows the order you gave, skips completed sites and returns to its previous resource after the last construction or repair job. Stop leaves paid foundations available to finish later.
+
 Workers prefer reachable collection points for food, timber and steel. If a depot falls during a return trip, they keep their cargo and try another reachable depot. If all exits are blocked, they wait and retry until a route becomes available, unless given a new order. Blocking a corridor can therefore interrupt resource deliveries. The red **!** count beside idle workers tracks blocked routes. Click it or press Ctrl+I to visit each blocked crew. Shift-click it or use Ctrl+Shift+I to select them together. Only idle workers appear in Shift+I. A new gathering order delivers the previous load before collecting more.
 
 Select a fishing boat and choose **Fish here** for 2 Food/s. Right-click a second friendly market with a trade truck for Steel or a second fishing dock with a cargo ship for Money. Both routes pay on arrival. Move or Stop ends either job.
@@ -77,6 +79,12 @@ The four countries share the same baseline. A Conquest start gives every player 
 - Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. On a move or building assault with 12 or more units, ranks cut off by water or a sealed wall form up on their own side. If a crossing opens while they are moving, they can continue toward the original order. Issue a fresh order to troops that have already stopped. Weapons with sufficient range can still fire across the gap.
 - A blocked production exit holds the completed order at 100%. Deselect your units to see waiting orders first, outlined in red. Click one to jump to the producer. Clear a connected exit and the queue resumes automatically. Barracks, factories, shipyards and transports cannot deploy through a sealed wall. A friendly gate can provide an exit unless occupied by a blocker. Unload beside open ground and retry after clearing a blocked path.
 
+### Repair a pipeline
+
+Shift-click **Oil** in the top bar to cycle through red breaks without losing your selection. Select workers or combat engineers and hover over a red ×. The highlighted group shows the connected missing sections and the total price. Right-click to repair, or Shift-right-click to queue. This works with builder-only selections. You can still use Roads → Pipeline to replace a single tile or lay a bypass.
+
+One repair covers up to 60 adjacent missing tiles of your own line at 3 Timber and 4 Steel each. Diagonal gaps, standing pipes and occupied building sites separate groups. No charge applies if the highlighted count changes before the command arrives. Crews divide the work, favor nearby reachable sections and can take over a teammate's unfinished work if that builder leaves. Keep the line protected while they work.
+
 ## Building visuals and defenses
 
 The PC baker uses standalone models 56–70, 75 and 77–82 for the shared starting city, economy, dock, university, hospital, office, AA tower and first military buildings. The podium office uses a shorter stack of floors at game scale. The AA tower retains an independent turret and muzzle. Other office and AA alternatives remain in the viewer. Keep the original viewer sources intact. All 48 building types have catalog entries. The airfield reserves its longer footprint for the runway.
@@ -90,6 +98,8 @@ Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the
 ## Solo opponents
 
 In Conquest and Skirmish, the computer reallocates workers as supplies change, expands housing, resumes abandoned construction and repairs damaged structures. Its barracks keep training infantry when oil runs short. With enough resources it adds armor, artillery, air defense and aircraft, and researches shared upgrades through the same queues you use.
+
+Computer opponents skip sealed construction sites until they become reachable. They can rebuild damaged oil routes to productive wells even while another pump is supplying the city.
 
 Computer opponents favor shorter hauls, build mining camps and lumberyards near distant work crews, and use completed markets to exchange surplus timber for steel when mining falls behind. They can also exchange surplus food for timber. This uses the normal 100-for-75 market exchange and preserves a construction reserve. They reach Current day slightly earlier in Conquest, and try a local refinery if an exhausted oil field has left all existing refineries out of pipeline range.
 
@@ -109,6 +119,7 @@ node tools/navigation_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/civilians_test.mjs
+node tools/projects_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
@@ -119,6 +130,7 @@ node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/crew_test.gd
+godot --headless --script tools/repair_test.gd
 godot --headless --script tools/kit_test.gd
 godot --headless -- --test=strategy
 godot --headless -- --test=orders

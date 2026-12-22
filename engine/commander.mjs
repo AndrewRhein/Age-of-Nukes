@@ -2,7 +2,7 @@
 // command path. A planning pass happens every two seconds of match time.
 import {types,price,sight} from './roster.mjs'
 import {requirement,tier,tierKey} from './rules.mjs'
-import {maintain} from './oil.mjs'
+import {maintain,restoreSupply} from './oil.mjs'
 import {regions} from './regions.mjs'
 import {available} from './airfields.mjs'
 import {access,sourceFor,dropFor,deliver} from './economy.mjs'
@@ -74,16 +74,15 @@ function develop(w,p,own,workers,sites,count){
  if(!hands.length)return
  const buildJobs=workers.filter(u=>u.job==='build')
  const covered=new Set(buildJobs.flatMap(u=>[u.target,...u.follow||[]]))
- const abandoned=sites.find(a=>a.build&&!covered.has(a.id))
- if(abandoned){
-  const u=nearest(hands,abandoned)
-  w.order(u,abandoned.x,abandoned.y,abandoned)
-  return
- }
- const damage=sites.find(a=>!a.build&&a.hp<a.max*.72&&!covered.has(a.id)&&!['pipe','field'].includes(a.k))
- if(damage){
-  const u=nearest(hands,damage)
-  w.order(u,damage.x,damage.y,damage)
+ // Sealed foundations must not consume every planning pass. Reconsider
+ // them when a gate opens or another worker can reach the far side.
+ const builderFor=site=>nearest(hands.filter(u=>access(w,u,site)),site)
+ for(const unfinished of [true,false])for(const a of sites){
+  if(covered.has(a.id)||Boolean(a.build)!==unfinished)continue
+  if(!unfinished&&(a.hp>=a.max*.72||['pipe','field'].includes(a.k)))continue
+  const u=builderFor(a)
+  if(!u)continue
+  w.order(u,a.x,a.y,a)
   return
  }
  if(buildJobs.length>=Math.max(1,Math.min(3,Math.floor(workers.length/4))))return
@@ -103,6 +102,7 @@ function develop(w,p,own,workers,sites,count){
  // construction and food; oil and taxes cannot be created by exchange.
  if(p.stock[2]<325&&p.stock[1]>650&&!has('market'))todo.unshift('market')
  const supply=sites.some(o=>['oil','refinery','pipe'].includes(o.k)&&o.build)
+ if(!supply&&!todo.length&&restoreSupply(w,p,sites,hands))return
  if(p.era&&!p.flow&&!supply&&!todo.length){
   const builder=nearest(hands,p.pad)
   if(maintain(w,p,own,builder)&&builder.job==='build')return
@@ -141,7 +141,8 @@ function develop(w,p,own,workers,sites,count){
    if(!w.site(k,s))continue
    // Keep an access lane between large facilities and avoid sealing exits.
    if(k!=='port'&&sites.some(a=>!types[a.k].surface&&Math.abs(a.x-s.x)<((a.span||a.size)+(s.span||s.size))*.5+1&&Math.abs(a.y-s.y)<(a.size+s.size)*.5+1))continue
-   const u=nearest(hands,s)
+   const u=builderFor(s)
+   if(!u)continue
    w.command(p.id,{kind:'build',ids:[u.id],what:k,x:s.x*100,y:s.y*100})
    return
   }

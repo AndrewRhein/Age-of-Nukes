@@ -14,12 +14,12 @@ let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set()
 let explored=new Uint8Array(N*N)
 import {tileFrame} from './barriers.mjs'
 import {front} from './conquest.mjs'
-import {quote} from './oil.mjs'
+import {quote,breaks} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN17 '
+const protocol='AoN18 '
 const compatible=r=>typeof r?.name==='string'&&
  (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
 const mismatch='Different PC game version. Restart the launcher to update.'
@@ -93,7 +93,7 @@ function snapshot(){
   if(reason)locks[d.k]=reason
  }
  const deposits=[...w.reserves.values()].filter(a=>vis[cell(a.x,a.y)]===255&&!w.block[cell(a.x,a.y)]&&a.stock).map(a=>[a.x,a.y,a.stock])
- send({deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,cuts:[...p.cuts].filter(j=>!w.fields[j]&&!w.block[j]),flow:p.flow,gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
+ send({deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }

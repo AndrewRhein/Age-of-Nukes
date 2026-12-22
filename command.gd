@@ -53,6 +53,7 @@ var last_group=""
 var roster_page=0
 var last_idle=0
 var last_stalled=0
+var last_gap=-1
 var last_prod=0
 var unit
 var group=[]
@@ -115,6 +116,7 @@ func reset():
  last_tick=-1
  last_idle=0
  last_stalled=0
+ last_gap=-1
  last_prod=0
  selection_tag=""
  until=0
@@ -660,8 +662,9 @@ func stats(u,x,y,w,civ,friendly):
  if k=="bomber" and friendly and u.size()>34 and u[34]:tail="Bombs   %d / 3    ·    Shift-click to queue targets"%u[34].bombs
  if k in ["runway","carrier"] and friendly and u.size()>34 and u[34]:tail="Aircraft   %d / %d    ·    Runway %s"%[u[34].planes.size(),u[34].limit,u[34].strip]
  if d.get("carry",0):tail="Passengers   %d / %d   ·   Right-click this unit to board"%[u[29],d.carry]
- if u[30]:tail="%d queued waypoints"%u[30].size()
- if u[24]:tail="%d more building orders queued"%u[24].size()
+ if u[30] and k not in ["worker","engineer"]:tail="%d queued waypoints"%u[30].size()
+ if k in ["worker","engineer"] and (u[30] or u[24]):
+  tail="%s   ·   %d sites left   ·   %d queued orders"%[job(u),u[24].size()+int(u[15]=="build"),u[30].size()]
  if not friendly:tail="Enemy unit   ·   Base statistics"
  txt(tail,x,y+146,13,INK,w,TEXT)
 
@@ -922,6 +925,16 @@ func press(e):
     g.set_place("")
     if cmd[1]==5:g.select_all("workers")
     elif cmd[1]==3:
+     if e.shift_pressed:
+      if not g.state.breaks:
+       flash("No damaged pipeline sections.")
+       return
+      var next=0
+      for i in g.state.breaks.size():
+       if int(g.state.breaks[i][0])==last_gap:next=(i+1)%g.state.breaks.size()
+      last_gap=int(g.state.breaks[next][0])
+      g.center_at(g.pipe_point(last_gap))
+      return
      var pumps=own.filter(func(u):return u[1]=="oil")
      if pumps:focus_id(choose_next(pumps,g.selected.front() if g.selected else 0))
      else:flash("Build a pump on a marked oil field.")
@@ -1071,13 +1084,15 @@ func top_strip():
   var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
   var details="%d workers gathering. Click to select them."%totals[j] if j<4 else "%d slots reserved. Click to select all workers."%s.pending
-  if j==3:details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
+  if j==3:
+   details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
+   if s.breaks:details="%d pipeline gaps   ·   Shift-click to locate. Right-click a gap with builders to repair."%s.breaks.size()
   if j==4:
    var f=s.finances
    details="Housing +%d/min   ·   Offices +%d/min   ·   Click to select."%[f.housing,f.rate-f.housing]
   var hot=pressable(r,["resource",j],["info",labels[j],details])
   box(r,Color("32443c") if hot else Color("0c1416"))
-  border(r,GOLD if hot else Color("726446"))
+  border(r,Color("ff7850") if j==3 and s.breaks else GOLD if hot else Color("726446"))
   symbol(j if j<4 else 25 if j==4 else 4,Rect2(x+2,3,23,23))
   if j<5:
    txt(int(s.stock[j]),x+26,20,14,IVORY,44)

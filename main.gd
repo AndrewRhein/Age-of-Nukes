@@ -654,7 +654,9 @@ func select_all(mode):
  set_place("")
  refresh()
 func center_on(u):
- focus=Vector2(u[3],u[4])+Vector2.ONE*(panel_y-32)/(40.*zoom)
+ center_at(Vector2(u[3],u[4]))
+func center_at(pt):
+ focus=pt+Vector2.ONE*(panel_y-32)/(40.*zoom)
  move_camera()
 func headquarters():
  for u in units.values():
@@ -738,6 +740,28 @@ func choose(p,double=false):
    if add and selected and (not own(one()) or db.types[one()[1]].get("b",false)!=db.types[u[1]].get("b",false) or db.types[u[1]].get("b",false) and u[1]!=one()[1]):selected=[]
    selected.append(id)
  refresh()
+func pipe_point(j):
+ return Vector2(int(j)%208+.5,floori(j/208.)+.5)
+
+# Only an explicit click on a break with builders can spend supplies.
+# Minimap orders, attack orders and mixed army selections stay normal.
+func pipe_gap(pt):
+ if not state.breaks or place or attack or intent or choosing_rally or dragging or not selected:return []
+ var j=floori(pt.x)+208*floori(pt.y)
+ if pt.x<0 or pt.x>=208 or pt.y<0 or pt.y>=208:return []
+ for gap in state.breaks:
+  if not gap.has(float(j)):continue
+  if selected.all(func(id):return units.has(id) and own(units[id]) and units[id][1] in ["worker","engineer"]):return gap
+ return []
+
+func field_order(pt,id):
+ var gap=pipe_gap(pt)
+ if gap and not (units.has(id) and not own(units[id])):
+  var center=pt.floor()+Vector2.ONE*.5
+  give("up","patch",center,gap.size())
+  return
+ order(pt,id)
+
 func order(pt,id):
  if not selected:return
  choosing_rally=false
@@ -837,7 +861,7 @@ func _unhandled_input(e):
  if mouse.y<32 or state.dead or state.win!=-1:return
  if e.button_index==MOUSE_BUTTON_RIGHT:
   if place or attack or choosing_rally or intent:set_place("")
-  else:order(at(mouse),pick(mouse))
+  else:field_order(at(mouse),pick(mouse))
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
    if place=="pipe":
@@ -948,11 +972,16 @@ func paint():
   box(pt.x-34,pt.y-12,68,24,INK)
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])),pt+Vector2(-9,5),13,GOLD)
- for j in state.cuts:
-  var v=Vector2(int(j)%208+.5,floori(j/208.)+.5)
-  if on_screen(v,30):
-   diamond(v,Vector2.ONE,Color.RED)
-   caption("×",screen(v)+Vector2(-7,6),21,Color("ff7850"))
+ var repair_gap=[]
+ if state.breaks and mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open:
+  if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))
+ for gap in state.breaks:
+  var tint=GOLD if gap==repair_gap else Color("ff7850")
+  for j in gap:
+   var v=pipe_point(j)
+   if on_screen(v,30):
+    diamond(v,Vector2.ONE,tint)
+    caption("×",screen(v)+Vector2(-7,6),21,tint)
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
@@ -1007,6 +1036,11 @@ func paint():
   note="Drag from pump to refinery   /   Click to repair a gap"
   if pipe_start:
    note="No clear route" if not check.get("route",[]) else "%d sections   /   %d timber   /   %d steel"%[check.route.size(),check.cost[1],check.cost[2]]
+ if repair_gap:
+  var cost=db.types.pipe.prices[int(session.players[session.seat].civ)]
+  var n=repair_gap.size()
+  var action="Right-click to repair" if state.stock[1]>=n*cost[1] and state.stock[2]>=n*cost[2] else "Need supplies"
+  note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
  if note:
   box(12,42,470,34,INK)
   caption(note,Vector2(23,65),15,GOLD,450)

@@ -50,19 +50,50 @@ export function quote(w,i,start,end){
  const route=plan(w,i,start||end,end),cost=price(w.players[i],'pipe').map(v=>v*route.length)
  return {route,cost,valid:!!route.length&&cost.every((v,r)=>w.players[i].stock[r]>=v)}
 }
+// A repair is one connected gap in the player's own former pipeline.
+// Existing pipes, other structures and diagonal neighbors split the order.
+// The UI and simulation use this same grouping, including the 60-tile cap.
+export function breaks(w,p){
+ if(!p.cuts.size)return []
+ const pending=new Set()
+ for(const j of p.cuts)if(w.land[j]&&!w.oilLand[j]&&!at(w,j))pending.add(j)
+ const groups=[],dirs=steps()
+ for(const j of pending){
+  pending.delete(j)
+  const group=[j]
+  for(let h=0;h<group.length&&group.length<60;h++){
+   const v=group[h]
+   for(const d of dirs){
+    const k=v+d
+    if(Math.abs(k%N-v%N)>1||!pending.delete(k))continue
+    group.push(k)
+    if(group.length===60)break
+   }
+  }
+  groups.push(group)
+ }
+ return groups
+}
+export function repair(w,p,units,j,count,queue){
+ const group=breaks(w,p).find(line=>line.includes(j))
+ // Never spend more than the player saw on the preview, even if an
+ // explosion joined two breaks while the command was in flight.
+ if(!group||count!==group.length)return w.note(p.id,'Pipeline damage changed. Check the gap again.')
+ const cost=price(p,'pipe').map(v=>v*count)
+ install(w,p,units,group,cost,queue)
+}
 export function connect(w,p,units,start,end,queue){
- const {route,cost,valid}=quote(w,p.id,start,end)
- if(!valid)return w.note(p.id,route.length?'Insufficient supplies for this pipeline':'Choose a clear land route of up to 60 new sections')
+ const {route,cost}=quote(w,p.id,start,end)
+ if(!route.length)return w.note(p.id,'Choose a clear land route of up to 60 new sections')
+ install(w,p,units,route,cost,queue)
+}
+function install(w,p,units,route,cost,queue){
  const workers=units.filter(u=>canBuild(u,types.pipe))
- if(!workers.length)return
+ if(!workers.length||!w.canSchedule(workers,queue))return
+ if(cost.some((v,r)=>p.stock[r]<v))return w.note(p.id,'Insufficient supplies for this pipeline')
  cost.forEach((v,r)=>p.stock[r]-=v)
  const line=route.map(j=>{const {x,y}=point(j);return w.add(p.id,'pipe',x,y,true)})
- for(const u of workers){
-  w.clearRoute(u)
-  if(queue&&u.job==='build'){(u.follow??=[]).push(...line.map(o=>o.id));continue}
-  w.order(u,line[0].x,line[0].y,line[0])
-  u.follow=line.slice(1).map(o=>o.id)
- }
+ w.schedule(workers,line,queue)
 }
 // One flood from all refineries. A pump must touch at least one completed
 // pipe. Loops, parallel lines and multiple refineries never multiply output.
@@ -117,6 +148,43 @@ export function supplyBase(w,p){
   return
  }
  throw Error('Missing opening refinery')
+}
+// Trace only the player's pre-existing network. Repair a gap on a
+// path from a disconnected live pump to a working refinery. A bypass
+// or a spent well needs no work. Multiple breaks take separate orders.
+export function restoreSupply(w,p,sites,hands){
+ if(!p.cuts.size)return false
+ const queue=[],parent=new Map(),groups=new Map(),dirs=steps()
+ for(const pump of sites){
+  if(pump.k!=='oil'||pump.linked||pump.build||!w.reserves.get(cell(pump.x,pump.y))?.stock)continue
+  w.footprint(pump,j=>{parent.set(j,0);queue.push(j)})
+ }
+ if(!queue.length)return false
+ for(const group of breaks(w,p))for(const j of group)groups.set(j,group)
+ for(let h=0;h<queue.length;h++)for(const d of dirs){
+  const j=queue[h]+d
+  if(parent.has(j)||Math.abs(j%N-queue[h]%N)>1)continue
+  const o=at(w,j)
+  if(!groups.has(j)&&(!o||o.i!==p.id||o.build||o.hp<=0||!['pipe','refinery'].includes(o.k)))continue
+  parent.set(j,queue[h])
+  if(!o||o.k==='pipe'&&!o.linked){queue.push(j);continue}
+  for(let k=queue[h];k;k=parent.get(k)){
+   const group=groups.get(k)
+   if(!group)continue
+   const pt=point(k)
+   if(!price(p,'pipe').every((v,r)=>v*group.length<=p.stock[r]))break
+   const sites=group.map(t=>({...point(t),size:1}))
+   let chosen=null,best=Infinity
+   for(const u of hands){
+    const dist=(u.x-pt.x)**2+(u.y-pt.y)**2
+    if(dist<best&&sites.every(s=>access(w,u,s))){best=dist;chosen=u}
+   }
+   if(!chosen)break
+   w.command(p.id,{kind:'up',what:'patch',ids:[chosen.id],x:pt.x*100,y:pt.y*100,target:group.length})
+   return chosen.job==='build'
+  }
+ }
+ return false
 }
 export function maintain(w,p,mine,builder){
  const refineries=mine.filter(o=>o.k==='refinery'&&!o.build&&o.hp>0)

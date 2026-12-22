@@ -3,7 +3,7 @@ import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from '.
 import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
-import {reserve,connect,refresh,pump,supplyBase} from './oil.mjs'
+import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {exits,crewTraffic,clearStep,indexTraffic,steer,detour,gateStep} from './traffic.mjs'
 import {barrier} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
@@ -276,6 +276,8 @@ export class World{
  }else if(kind==='build'&&d?.b&&k!=='hq'&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
  if(k==='pipe')return connect(this,p,units,c.target,cell(x,y),c.queue)
+ const builders=units.filter(u=>canBuild(u,d))
+ if(!this.canSchedule(builders,c.queue))return
  let spot=this.snap(k,x,y);
  if(k==='oil'&&!this.reserves.get(cell(spot.x,spot.y))?.stock)return this.note(i,'Place the pump on a marked oil field')
  if(!this.site(k,spot))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
@@ -285,8 +287,9 @@ export class World{
   strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
   for(const defender of this.players)if(defender.bot&&defender!==p)defender.siloWarning=true
  }
- for(let u of units)if(canBuild(u,d)){this.clearRoute(u);if(u.job==='build'&&(c.queue||barrier(k)&&barrier(this.ids[u.target]?.k))){(u.follow??=[]).push(o.id);continue}this.order(u,o.x,o.y,o)}
+ this.schedule(builders,[o],c.queue)
  }else if(kind==='up'){
+   if(k==='patch')return repair(this,p,units,cell(x,y),c.target,c.queue)
    if(k==='fish'){
     for(const u of units)if(u.k==='fishing'&&!this.land[cell(u.x,u.y)]){
      this.clearRoute(u);this.idle(u);u.braced=false;u.job='fish';u.busy=0
@@ -328,8 +331,11 @@ export class World{
      march.ry=Math.max(march.ry,Math.abs(order.y-y))
      if(assault){order.x+=tar.x-x;order.y+=tar.y-y}
     }
-    if(c.queue&&(['advance','move','attack','attackTo'].includes(u.job)||u.k==='worker'&&['gather','return','build','blocked'].includes(u.job))){
+    if(c.queue&&(u.route.length||['advance','move','attack','attackTo','build'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
      if(u.job==='blocked'&&!u.cargo){this.clearRoute(u);this.dispatch(u,order);continue}
+     // A queued repair stays a repair. A teammate finishing it must not
+     // turn it into a move or a boarding order for a restored bunker.
+     if(!mode&&tar?.b&&tar.i===i&&tar.k!=='field'&&tar.hp<tar.max&&['worker','engineer'].includes(u.k))order.repair=true
      if(u.route.length<20)u.route.push(order)
     }else{
      this.clearRoute(u)
@@ -344,8 +350,39 @@ export class World{
  }
  }
  clearRoute(u){u.route=[];u.patrol=null;u.escort=null;u.anchor=null}
+ // A Shift placement reserves its site immediately but takes its turn
+ // with moves and deliveries. Check capacity before buying any foundations.
+ canSchedule(workers,queue){
+  if(!queue||workers.every(u=>u.route.length<20))return true
+  this.note(workers[0].i,'Construction queue full')
+  return false
+ }
+ schedule(workers,sites,queue){
+  const first=sites[0],ids=sites.map(o=>o.id)
+  for(const u of workers){
+   const wall=u.job==='build'&&barrier(first.k)&&barrier(this.ids[u.target]?.k)
+   if(wall&&!u.route.length){(u.follow??=[]).push(first.id);continue}
+   if(queue&&(u.route.length||['advance','move','attack','attackTo','build','return','gather','blocked'].includes(u.job))){
+    u.route.push({sites:ids,x:first.x,y:first.y})
+    continue
+   }
+   this.clearRoute(u)
+   this.startSites(u,ids)
+  }
+ }
+ startSites(u,ids){
+  this.idle(u);u.braced=false;u.follow=ids.slice()
+  this.finishSite(u)
+ }
  dispatch(u,v){
+   if(v.sites)return this.startSites(u,v.sites)
    const o=this.ids[v.id]
+   if(v.repair){
+    this.idle(u);u.follow=[];u.braced=false
+    if(!o||o.hp<=0||!o.build&&o.hp>=o.max)return this.finishSite(u)
+    u.job='build';u.target=o.id;u.dest={x:o.x,y:o.y}
+    return
+   }
    if(o&&o!==u&&o.i===u.i&&['guard','follow'].includes(v.mode)){
     u.escort={id:o.id,guard:v.mode==='guard'};this.idle(u);u.task=null;return
    }
@@ -635,7 +672,27 @@ export class World{
  }
  gather(u){resumeGather(this,u)}
  finishSite(u){
-  if(u.follow?.length){u.retryAt=0;u.target=u.follow.shift();u.path=null;u.busy=0;return}
+  if(u.follow?.length){
+   // Skip work already completed by a teammate. Keep walls in placement
+   // order. For pipes, prefer reachable, unclaimed jobs near this worker.
+   const left=u.follow.filter(id=>this.ids[id]?.hp>0&&this.ids[id].build)
+   u.follow=left
+   if(left.length){
+    let pick=0,best=Infinity
+    for(let j=0;j<left.length;j++){
+     const o=this.ids[left[j]]
+     if(o.k!=='pipe'||left.length===1)break
+     const other=this.ids[o.builder]
+     const busy=other?.hp>0&&other.job==='build'&&other.target===o.id
+     const score=(busy?N*N*2:0)+(o.x-u.x)**2+(o.y-u.y)**2
+     if(score<best&&access(this,u,o)){pick=j;best=score}
+    }
+    const o=this.ids[left.splice(pick,1)[0]]
+    if(o.k==='pipe')o.builder=u.id
+    this.idle(u);u.job='build';u.target=o.id;u.dest={x:o.x,y:o.y}
+    return
+   }
+  }
   if(u.task)this.gather(u)
   else this.idle(u)
  }
@@ -652,6 +709,7 @@ export class World{
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
  if(!o||o.hp<=0){if(u.job==='build'){this.finishSite(u);return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
+ if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u);return}
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
  // A soldier may approach the near side of a wall. A civilian needs
@@ -936,7 +994,7 @@ export class World{
  if(o.k==='fpv')strategic.reload(this,o)
  if(air.fixed(o.k))air.release(this,o);
  if(['pipe','oil','refinery'].includes(o.k))this.oilDirty=true
- if(o.k==='pipe'){const p=this.players[o.i];if(!p.cuts.size)this.note(o.i,'Pipeline hit. Replace missing sections under Roads.');p.cuts.add(cell(o.x,o.y))}
+ if(o.k==='pipe'){const p=this.players[o.i];if(!p.cuts.size)this.note(o.i,'Pipeline hit. Shift-click Oil to locate damage.');p.cuts.add(cell(o.x,o.y))}
  if(o.i<0||o.k==='bridge'||o.b&&!types[o.k].surface&&o.k!=='field')this.layoutChanged()
  if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});
  if(o.i>=0&&!o.inside)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,height:o.height,b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});
