@@ -17,7 +17,12 @@ import {front} from './conquest.mjs'
 import {quote} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
-const protocol='AoN16 '
+// Commands are replayed locally. Bump this when movement or other match
+// rules change, even when the command format itself stays the same.
+const protocol='AoN17 '
+const compatible=r=>typeof r?.name==='string'&&
+ (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
+const mismatch='Different PC game version. Restart the launcher to update.'
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
@@ -144,11 +149,13 @@ async function handle(m){
    }
    if(m.action==='join'){
     const peek=await api('peek',{code:opts.code})
-    if(!peek.room?.name.startsWith(protocol))throw Error('Choose an Age of Nukes PC room.')
+    if(!peek.room)throw Error('Room unavailable.')
+    if(!compatible(peek.room))throw Error(mismatch)
    }
    const v=await api(m.action,opts)
    const decode=r=>({...r,conquest:r.name.startsWith(protocol+'C '),name:r.name.slice(protocol.length+2)})
-   if(v.rooms)v.rooms=v.rooms.filter(r=>r.name.startsWith(protocol)).map(decode)
+   if(v.rooms)v.rooms=v.rooms.filter(compatible).map(decode)
+   if(v.room&&!compatible(v.room))throw Error(mismatch)
    if(v.room)v.room=decode(v.room)
    if(gen!==generation)return
    if(v.room){room=v.room;seat=v.seat;if(room.start){start(room,seat);return}}

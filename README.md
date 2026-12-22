@@ -114,6 +114,7 @@ node tools/airfields_test.mjs
 node tools/naval_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
+node tools/room_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
