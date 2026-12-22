@@ -639,7 +639,7 @@ export class World{
   }
  }
  if(u.fallback!==undefined&&u.fallback!==this.layout)u.path=null
- if(this.traffic&&u.path?.length&&u.routeId===o.id&&['build','return','gather'].includes(u.job)){
+ if(this.traffic&&u.path?.length&&u.routeId===o.id&&['build','return','gather','trade'].includes(u.job)){
   if(!u.checkAt||this.tick>=u.checkAt){
    if(u.checkAt&&Math.hypot(u.x-u.checkX,u.y-u.checkY)<1.25){
     const busy=crewTraffic(this,u,N)

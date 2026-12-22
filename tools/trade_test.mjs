@@ -182,3 +182,24 @@ console.log('Pass: foreign dock and naval yard, peninsula, Steel only on return,
  assert.equal(u.job,'idle')
 }
 console.log('Pass: terminal trimming, equal pay for bypass, ambush, parked armor and loss of home')
+// Real City start coast. The patrol boat near the Sunset Basin shipping
+// lane used to trap both directions on the same waypoint for over a minute.
+{
+ const w=new World({players:[{civ:0},{civ:1}],city:true,map:2,seed:301})
+ const a=w.owned.find(u=>!u.i&&u.k==='dock'),b=w.owned.find(u=>!u.i&&u.k==='port')
+ const p=w.players[0],start=p.stock[2],ships=[]
+ for(let tick=0;tick<1300;tick++){
+  if(tick%120===0&&ships.length<6){
+   const home=ships.length%2?b:a
+   order(w,home,'go',home===a?b:a)
+   const u=w.spawn(home,'cargo')
+   if(u)ships.push(u)
+   w.recount()
+  }
+  w.step()
+  for(const u of ships)assert(!w.land[cell(u.x,u.y)])
+ }
+ assert.equal(ships.length,6)
+ assert(p.stock[2]-start>=ships[0].trade.value*24,'maritime traffic locked behind a patrol boat')
+}
+console.log('Pass: opposing container services reroute around moored ships on Sunset Basin')

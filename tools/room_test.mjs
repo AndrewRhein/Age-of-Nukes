@@ -9,7 +9,7 @@ let name
 globalThis.fetch=async(_,options)=>{
  const {op,title,code}=JSON.parse(options.body)
  let data
- const old={name:'AoN21 C Old'}
+ const old={name:'AoN22 C Old'}
  if(op==='create'){name=title;data={room:{name},seat:0}}
  else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:name.slice(0,-6)+'X Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
