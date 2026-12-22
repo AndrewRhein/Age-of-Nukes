@@ -117,3 +117,26 @@ console.log('Pass: site clearance, plan immunity, local projects, resource hando
  assert.equal(plan.hp,hp)
  assert.equal(high.hp,high.max)
 }
+// Sixteen workers used to surround one another on the third panel.
+for(const reverse of [false,true]){
+ const w=arena(),crew=Array.from({length:16},(_,i)=>w.add(0,'worker',98.5+i%4,98.5+Math.floor(i/4)))
+ const p=w.players[0]
+ p.era=1
+ w.recount()
+ const k=reverse?'reinforced':'wall'
+ w.command(0,{kind:'build',what:k,ids:crew.map(u=>u.id),x:reverse?9850:10950,y:10050,target:cell(reverse?109:98,100)})
+ assert.equal(new Set(crew.map(u=>u.target)).size,12)
+ run(w,210)
+ assert.equal(w.owned.filter(u=>u.k===k&&!u.build).length,12)
+ assert(crew.every(u=>u.job==='idle'&&!w.block[cell(u.x,u.y)]))
+}
+console.log('Pass: 16 workers clear and complete both directions of a 12-panel wall')
+for(const [side,count] of [[5,5],[6,12]]){
+ const w=arena(),crew=Array.from({length:side*side},(_,i)=>w.add(0,'worker',98.5+i%side,98.5+Math.floor(i/side)))
+ w.recount()
+ w.command(0,{kind:'build',what:'wall',ids:crew.map(u=>u.id),x:(97.5+count)*100,y:10050,target:cell(98,100)})
+ run(w,225)
+ assert.equal(w.owned.filter(u=>u.k==='wall'&&!u.build).length,count)
+ assert(crew.every(u=>u.job==='idle'&&!w.block[cell(u.x,u.y)]))
+}
+console.log('Pass: crowded builders make room for the last worker inside a panel')

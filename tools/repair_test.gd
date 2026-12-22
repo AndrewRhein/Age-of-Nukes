@@ -119,4 +119,73 @@ func run():
   quit(12)
   return
  print("Pass: steel inspection and wall drag through the paused game UI")
+ # A lost building is frozen at its last observed pose. Do not leave
+ # live targets or health bars when the building is outside vision.
+ var light=Image.create_empty(208,208,false,Image.FORMAT_L8)
+ var sample=plot.duplicate(true)
+ sample[0]=78000
+ sample[1]="home"
+ sample[2]=1
+ sample[3]=strip.x-3
+ sample[4]=strip.y+2
+ var infantry=sample.duplicate(true)
+ infantry[0]=78001
+ infantry[1]="rifle"
+ var fresh=game.units.duplicate()
+ game.units[78000]=sample
+ game.units[78001]=infantry
+ game.update_intel(fresh,light)
+ game.units=fresh
+ if game.last_seen.size()!=1 or not game.vis.objs.has(78000) or game.last_seen.has(78001):
+  quit(13)
+  return
+ game.update_intel(fresh,light)
+ if not game.last_seen.has(78000) or game.pick(game.screen(Vector2(sample[3],sample[4])))==78000:
+  quit(14)
+  return
+ light.set_pixel(int(sample[3]),int(sample[4]),Color.WHITE)
+ game.update_intel(fresh,light)
+ if game.last_seen or game.vis.objs.has(78000):
+  quit(15)
+  return
+ game.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ for k in ["homebase","production","workers","army","idle","map"]:
+  var matches=game.deck.buttons.filter(func(b):return b[1]==["do",k] and b[0].position.x>game.deck.x1 and b[0].position.y>=game.deck.top)
+  if matches.size()!=1:
+   quit(16)
+   return
+  var relative=matches[0][0].get_center()-game.deck.map_center
+  if absf(relative.x)<90 or absf(relative.y)<48:
+   quit(17)
+   return
+ print("Pass: scouting memory, hidden unit exclusion, re-scouting and minimap corner buttons")
+ # Simulate losing HQ in the paused client without changing the match.
+ if game.state.producers!=2 or game.deck.buttons.any(func(b):return b[1]==["do","hq"]):
+  quit(18)
+  return
+ var base=game.units.values().filter(func(u):return u[1]=="hq" and game.own(u))[0]
+ game.units.erase(int(base[0]))
+ game.deck.update_data()
+ game.headquarters()
+ if not game.one() or game.one()[1]!="camp":
+  quit(19)
+  return
+ game.selected=[worker]
+ game.refresh()
+ await process_frame
+ await process_frame
+ game.deck.page=1
+ game.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ if not game.deck.buttons.any(func(b):return b[1]==["do","hq"]):
+  quit(20)
+  return
+ game.deck.activate("hq",false)
+ if game.place!="hq":
+  quit(21)
+  return
+ print("Pass: H selects surviving producer and HQ replacement appears only after loss")
  quit()

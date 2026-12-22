@@ -383,6 +383,8 @@ func actions():
    for k in db.types:
     var d=db.types[k]
     if d.get("b",false) and k!="hq" and d.category==CATEGORIES[page]:slots.append(k)
+   # Append the replacement so familiar build hotkeys never shift.
+   if page==1 and not own.any(func(u):return u[1]=="hq"):slots.append("hq")
    if engineering:slots.append("orders")
   elif unit[1]=="silo" and not unit[9] and unit.size()>34 and unit[34]:
    title="Missile silo"
@@ -849,10 +851,10 @@ func mini_click(p):
  return (Vector2(104,104)+Vector2(sy+sx,sy-sx)).clamp(Vector2.ZERO,Vector2(208,208))
 func tactical_map():
  var y=top
- map_center=Vector2(x1+144,y+89)
+ map_center=Vector2(x1+169,y+89)
  scale_x=131./208.
  scale_y=69./208.
- map_area=Rect2(x1+10,y+12,270,153)
+ map_area=Rect2(x1+34,y+12,270,153)
  var vertices=[]
  for v in [Vector2(0,0),Vector2(208,0),Vector2(208,208),Vector2(0,208),Vector2.ZERO]:vertices.append(map_point(v))
  h.draw_polyline(vertices,BLACK,7.,true)
@@ -876,6 +878,10 @@ func tactical_map():
  for ping in g.state.get("echoes",[]):
   var pp=map_point(Vector2(ping[0],ping[1]))
   border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
+ for u in g.last_seen.values():
+  if mode==1 and u[1]!="hq":continue
+  var last=map_point(Vector2(u[3],u[4])).round()
+  border(Rect2(last-Vector2.ONE*2,Vector2.ONE*4),Color(g.vis.palette[int(u[2])],.68))
  for u in g.units.values():
   var d=db.types[u[1]]
   if u[1]=="fpv" and not g.own(u):continue
@@ -891,17 +897,32 @@ func tactical_map():
  var c2=map_point(g.at(Vector2(g.size.x,top)))
  var view=Rect2(c1,c2-c1)
  if map_area.intersects(view):border(view.intersection(map_area),Color.WHITE)
- var i=0
- for k in ["idle","workers","army","map"]:
-  var r=Rect2(g.size.x-54,y+13+38*i,39,36)
-  var tiptext=["Next idle worker   ·   I","All workers   ·   B","Select army   ·   G","Map   ·   "+["All","Military","Economy"][mode]][i]
-  var hot=pressable(r,["do",k],["info",tiptext,HINTS[k]])
+ # Reserve each corner outside the diamond for navigation.
+ var score=g.state.get("scores",[0,0])
+ var ribbon=Rect2(x1+5,y-28,328,27)
+ box(ribbon,Color("10181ae8"))
+ border(ribbon,BRASS)
+ for i in 2:
+  var xx=x1+12+161*i
+  symbol(10 if not i else 23,Rect2(xx,y-25,21,21))
+  txt("Economy" if not i else "Army",xx+26,y-9,13,IVORY,69)
+  right(str(int(score[i])),xx+92,y-9,57,15,GOLD)
+ var nav=[["idle",14,13,idle.size()],["homebase",287,13,-1],["production",248,13,-1],
+  ["workers",14,128,staff.size()],["army",287,128,troops.size()],["map",248,128,-1]]
+ for entry in nav:
+  var k=entry[0]
+  var r=Rect2(x1+entry[1],y+entry[2],35,35)
+  var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else NAMES[k]
+  var help=HINTS[k]
+  if k=="homebase":
+   tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
+   help="Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls."
+  var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
-  icon(k,r.grow(-5))
-  if i<3:
-   rect(r.position.x-15,r.end.y-14,23,14,BLACK)
-   center([idle.size(),staff.size(),troops.size()][i],r.position.x-15,r.end.y-3,23,10,GOLD)
-  i+=1
+  icon(k,r.grow(-4))
+  if entry[3]>=0:
+   rect(r.end.x-17,r.end.y-9,25,14,BLACK)
+   center(str(entry[3]),r.end.x-17,r.end.y+2,25,10,GOLD)
 
 func focus_id(id):
  if not g.units.has(id):return
@@ -952,7 +973,7 @@ func press(e):
        if worker:
         toggle_tree()
         focus_id(worker)
-        page=CATEGORIES.find(db.types[op[2]].category)
+        page=1 if op[2]=="hq" else CATEGORIES.find(db.types[op[2]].category)
         selection_tag=str([1,worker])
     return
   return

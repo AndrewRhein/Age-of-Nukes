@@ -38,6 +38,7 @@ export class World{
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  room.players.forEach((m,i)=>{
  const [x,y]=basepoints[i],p={...m,id:i,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ p.origin={x:x+.5,y:y+.5}
  p.hq=this.add(i,'hq',x+.5,y+.5);
  this.add(i,'home',x-5,y+1);this.add(i,'camp',x+1.5,y-5.5);this.add(i,'farm',x+6.5,y-.5);this.add(i,'field',x+10.5,y-.5);
  reserve(this,x+6,y-6);p.pad=this.reserves.get(cell(x+6,y-6));p.cuts=new Set()
@@ -233,13 +234,13 @@ export class World{
  return null // Keep a blocked producer at 100% until an exit opens.
  }
  recount(){
- for(let p of this.players){p.sites={};p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
+ for(let p of this.players){p.sites={};p.producers=0;p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
  this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
  let p=this.players[o.i];if(o.inside){p.used+=types[o.k].pop||1;continue}this.active.push(o);
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
- if(o.b){if(!o.build){p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
+ if(o.b){if(!o.build){if(types[o.k].producer)p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else if(!types[o.k].transient){p.used+=types[o.k].pop||1;this.army.push(o)}
  }
  refresh(this)
@@ -273,9 +274,9 @@ export class World{
    .map(s=>[round(s.x),round(s.y)])
  }
  command(i,c){
- const p=this.players[i];if(!p||p.dead||this.win!==-1)return;
+ const p=this.players[i];if(!p||p.dead||p.forfeit||this.win!==-1)return;
  const {kind,what:k}=c,d=Object.hasOwn(types,k)?types[k]:null,units=this.selection(i,c),a=units[0],tar=this.ids[c.target],x=clamp(c.x/100,1,N-1),y=clamp(c.y/100,1,N-1);
- if(kind==='giveup'){p.hq.hp=0;return}
+ if(kind==='giveup'){p.forfeit='resigned';return}
  if(kind==='chat'){this.note(-1,p.name+' · '+k);return}
  if(!a)return;
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
@@ -291,8 +292,9 @@ export class World{
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
  let [q]=a.q.splice(slot,1);price(p,q.k).forEach((v,j)=>p.stock[j]+=v);this.recount()
- }else if(kind==='build'&&d?.b&&k!=='hq'&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
+ }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
+ if(k==='hq'&&p.hq.hp>0)return this.note(i,'You already have a headquarters or a reserved site.')
  if(k==='pipe')return connect(this,p,units,c.target,cell(x,y),c.queue)
  const builders=units.filter(u=>canBuild(u,d))
  if(!this.canSchedule(builders,c.queue))return
@@ -302,6 +304,7 @@ export class World{
  if(!this.site(k,spot,i))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
  if(!this.pay(p,k))return;
  let o=this.add(i,k,spot.x,spot.y,true);
+ if(k==='hq')p.hq=o
  if(k==='silo'){
   strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
   for(const defender of this.players)if(defender.bot&&defender!==p)defender.siloWarning=true
@@ -714,22 +717,26 @@ export class World{
  gather(u){resumeGather(this,u)}
  finishSite(u,done){
   if(u.follow?.length){
-   // Skip work already completed by a teammate. Keep walls in placement
-   // order. For pipes, prefer reachable, unclaimed jobs near this worker.
+   // Spread crews across reachable, unclaimed panels. Start at the
+   // drag origin for a single wall builder. Keep gates in queue order.
    const left=u.follow.filter(id=>this.ids[id]?.hp>0&&this.ids[id].build)
    u.follow=left
    if(left.length){
     let pick=0,best=Infinity
     for(let j=0;j<left.length;j++){
      const o=this.ids[left[j]]
-     if(o.k!=='pipe'||left.length===1)break
+     const panel=o.k==='wall'||o.k==='reinforced'
+     if(left.length===1||!panel&&o.k!=='pipe')break
      const other=this.ids[o.builder]
      const busy=other?.hp>0&&other.job==='build'&&other.target===o.id
-     const score=(busy?N*N*2:0)+(o.x-u.x)**2+(o.y-u.y)**2
-     if(score<best&&access(this,u,o)){pick=j;best=score}
+     const score=(busy?N*N*2:0)+(panel?j:(o.x-u.x)**2+(o.y-u.y)**2)
+     if(score<best&&access(this,u,o)){
+      pick=j;best=score
+      if(panel&&!busy)break
+     }
     }
     const o=this.ids[left.splice(pick,1)[0]]
-    if(o.k==='pipe')o.builder=u.id
+    if(o.k==='pipe'||o.k==='wall'||o.k==='reinforced')o.builder=u.id
     this.idle(u);u.project={x:o.x,y:o.y};u.job='build';u.target=o.id;u.dest={x:o.x,y:o.y}
     return
    }
@@ -863,7 +870,8 @@ export class World{
  if(air.fixed(u.k)&&air.sortie(this,u))return
  if(d.facility==='heliport'&&d.air){
  if(u.job==='fuel'){
- const base=this.near(u,a=>a.i===u.i&&!a.build&&[d.facility,'airport','carrier','runway'].includes(a.k))||p.hq;
+ const base=this.near(u,a=>a.i===u.i&&!a.build&&[d.facility,'airport','carrier','runway'].includes(a.k))||(p.hq.hp>0&&!p.hq.build?p.hq:null);
+ if(!base)return
  const landing=base.k==='airport'?{x:base.x+2,y:base.y}:base;
  if(dist(u,landing)>.5)this.moveTo(u,landing);
  else{u.landed=true;u.angle=Math.PI/2;u.fuel+=10;if(u.fuel>=360){u.fuel=360;u.landed=false;this.idle(u);if(u.prev){let v=u.prev;u.prev=null;this.order(u,v.x,v.y,this.ids[v.target],true)}}}return
@@ -984,6 +992,26 @@ export class World{
  }
  }
 
+ // Resolve after combat and production. A facility completed this tick
+ // counts immediately. Resignation and political defeat bypass recovery.
+ settleDefeats(){
+  for(const p of this.players){
+   if(p.dead)continue
+   if(!p.forfeit){
+    if(p.hq.hp>0&&!p.hq.build)continue
+    if(this.owned.some(a=>a.i===p.id&&a.b&&a.hp>0&&!a.build&&types[a.k].producer)){
+     if(p.hq.hp<=0&&p.reportedLoss!==p.hq.id){
+      p.reportedLoss=p.hq.id
+      this.note(p.id,'HQ lost. Rebuild with a worker under Military.')
+     }
+     continue
+    }
+   }
+   p.dead=true
+   for(const a of this.owned)if(a.i===p.id)a.hp=0
+   this.note(-1,p.name+' '+(p.forfeit||'lost the last unit producer'))
+  }
+ }
  ai(p){commandBase(this,p)}
  step(){
  if(this.win!==-1)return;
@@ -1032,7 +1060,7 @@ export class World{
  if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
  }}
- for(let p of this.players)if(!p.dead&&p.hq.hp<=0){p.dead=true;for(let o of this.owned)if(o.i===p.id)o.hp=0;this.note(-1,p.name+' eliminated')}
+ this.settleDefeats()
  for(const a of this.owned)if(a.inside){let t=this.ids[a.inside];if(!t||t.hp<=0)a.hp=0;else{a.x=t.x;a.y=t.y}}
  this.owned=this.owned.filter(o=>o.hp>0);
  this.objs=this.objs.filter(o=>{

@@ -44,6 +44,14 @@ The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Rep
 - WASD, arrows, middle drag or minimap pan the field. H finds headquarters. I cycles idle workers. Shift+I selects all idle workers. B selects workers and G the military. Ctrl+digit stores a group. Space pauses solo play. F11 toggles fullscreen.
 - Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
 
+## Scouting and the minimap
+
+Enemy buildings remain where you last saw them under fog. A dim outline on the minimap marks an old sighting. The building is a frozen image. You cannot select it, target it or see new damage until you scout its center again. Use attack-ground to shell a suspected location. Enemy troops still disappear when you lose sight of them.
+
+The minimap corners offer idle workers at top left, headquarters and production at top right, all workers at bottom left, and the army and map filter at bottom right. Shift-click idle to select all idle workers. The resource strip retains its keyboard and mouse shortcuts.
+
+The scores above the map measure your current investment. Economy counts completed economy buildings and civilian units. Army counts other finished buildings, defenses, infrastructure and military units. Every ten resources of base cost are worth one point. Lost assets reduce the score. Embarked units count, while stockpiles, unfinished projects, queues and disposable drones do not. These scores have no effect on victory.
+
 ## Civilian orders and gathering
 
 Your starting workers and new recruits wait for orders. Right-click a resource with headquarters selected to send future workers directly to it. Select a crew and right-click one tree or deposit to spread them over the same resource within five tiles. After a node runs out, they stay within twelve tiles of the original click. HQ recruits and Shift-queued crews remember the same twelve-tile patch even if the clicked node disappears before they arrive. Workers favor less crowded replacements of the same resource. When the patch runs out they wait for you.
@@ -73,9 +81,15 @@ Open **F2 → Gathering** to find the collection building and see costs and prer
 
 Food, Timber and Steel take 2.5, 2.0 and 1.6 seconds of work per standard load across the three epochs with research. A field takes four loads of labor to ripen, then produces three loads over the harvest cycle before replanting. Travel time stays the same. University Logistics raises capacity from 14 to 20. Oil upgrades increase each connected pump from 4 to 5 to 6 oil/s and exhaust the same reserve sooner.
 
+## Victory and recovery
+
+In every match, destroy the last completed unit producer of every rival. HQ, markets, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
+
+Hover over the HQ button at the upper right of the minimap to check how many producers you have left. After losing HQ, press **H** to cycle through surviving producers. While another producer survives, select a worker and open **Military** to build one replacement headquarters. It costs 230 timber and 120 steel and takes 25 seconds with one worker. Epochs and completed research are preserved. After placement, H locates the new site.
+
 ## Conquest rules
 
-The four countries share the same baseline. A Conquest start gives every player a 2000s city with two barracks, tank and artillery factories, an armory, housing, a power plant, an office and starting forces. Destroy hostile headquarters and keep yours alive. The host selects Conquest or Skirmish when creating an online room. All players need the same build.
+The four countries share the same baseline. A Conquest start gives every player a 2000s city with two barracks, tank and artillery factories, an armory, housing, a power plant, an office and starting forces. The host selects Conquest or Skirmish when creating an online room. All players need the same build.
 
 - A house provides eight population and 30 Money/min. Apartments count as three houses. An office adds another 40 Money/min for each of up to three house equivalents. Multiple offices share the same pool of housing. Hover over Money for the breakdown. Click it to select tax buildings.
 - Outlying deposits usually occur in pairs six tiles apart. Each field contains 4,800 oil. A refinery costs 440 timber and 320 steel and can serve several fields. Select a worker, build an oil pump on the marker and place a refinery nearby. Under Roads, drag Pipeline between them. A completed link starts at 4 oil/s until depletion. Click Oil to cycle pumps. Replace broken sections at the red marks, or build a second route. Workers cannot gather oil by hand. Conquest begins with a connected field.
@@ -95,13 +109,15 @@ One repair covers up to 60 adjacent missing tiles of your own line at 3 Timber a
 
 The PC baker uses standalone models 56–70, 75 and 77–82 for the shared starting city, economy, dock, university, hospital, office, AA tower and first military buildings. The podium office uses a shorter stack of floors at game scale. The AA tower retains an independent turret and muzzle. Other office and AA alternatives remain in the viewer. Keep the original viewer sources intact. All 48 building types have catalog entries. The airfield reserves its longer footprint for the runway.
 
-Click and drag concrete or reinforced walls to build up to 60 segments at once. Drag diagonally for a right-angle bend. Existing friendly panels are skipped. Select Gate and click a completed friendly wall to replace four segments, or drag from one post to set the direction. Existing panels stay solid until work starts. Turns select a corner automatically. A gate beside reinforced wall uses the heavier frame. Friendly ground units open it on approach. Hostile units remain blocked even during friendly passage. City start includes a sample perimeter.
+Click and drag concrete or reinforced walls to build up to 60 segments at once. Drag diagonally for a right-angle bend. Existing friendly panels are skipped. Crews split across the line and give builders on a planned panel room to leave. Soldiers holding a position still have to be moved manually. Select Gate and click a completed friendly wall to replace four segments, or drag from one post to set the direction. Existing panels stay solid until work starts. Turns select a corner automatically. A gate beside reinforced wall uses the heavier frame. Friendly ground units open it on approach. Hostile units remain blocked even during friendly passage. City start includes a sample perimeter.
 
 To block traffic, park a ground unit on a gate or bridge. Use **Stop** and **Stand ground** to keep defenders in place, including in one-tile gaps between structures. Other troops must use an open route or stop short. Move or destroy the blocker to reopen passage. Give a fresh order to groups that have already stopped. A four-tile gate has room for parallel lanes. Stalled builders and gatherers check nearby traffic for a detour around a parked line. The units holding it stay in place.
 
 Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the effect. Destroyed buildings, including gates, walls, gun emplacements and silos, collapse and leave cosmetic debris for 60 game seconds. Fields, pipelines and road, bridge and runway surfaces are exempt. The site can be rebuilt immediately.
 
 ## Solo opponents
+
+Computer opponents can rebuild a lost HQ near surviving production. They know the opening spawn points. They use their own sight to record enemy producers and keep the last known coordinates until scouting the tile again. When no known targets remain, they search around rival starting locations.
 
 In Conquest and Skirmish, the computer reallocates workers as supplies change, expands housing, resumes abandoned construction and repairs damaged structures. Its barracks keep training infantry when oil runs short. With enough resources it adds armor, artillery, air defense and aircraft, and researches shared upgrades through the same queues you use.
 
@@ -121,6 +137,7 @@ Starting a nuclear silo gives computer opponents a public warning. With enough r
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
+node tools/objectives_test.mjs
 node tools/navigation_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs

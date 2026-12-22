@@ -10,6 +10,7 @@ node tools/bake.mjs
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
+node tools/objectives_test.mjs
 node tools/navigation_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs

@@ -1,3 +1,4 @@
+import {observe} from './recon.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
 import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
@@ -20,7 +21,7 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN20 '
+const protocol='AoN21 '
 const compatible=r=>typeof r?.name==='string'&&
  (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
 const mismatch='Different PC game version. Restart the launcher to update.'
@@ -58,18 +59,27 @@ function start(r,id=0,large=false){
  terrain();snapshot()
  if(online)sync(generation)
 }
+// Scores measure standing investments in tens of resources. Count
+// garrisons and hangars, never planned sites, FPVs, stocks or queues.
+const weights=new Map(Object.values(types).map(d=>[d.k,{
+ side:['Economy','Civil'].includes(d.category)?0:1,
+ value:(d.cost||[]).reduce((sum,v)=>sum+v,0)
+}]))
+function scores(){
+ const value=[0,0]
+ for(const u of w.owned){
+  if(u.i!==seat||u.build||u.hp<=0||types[u.k].transient)continue
+  const weight=weights.get(u.k)
+  value[weight.side]+=weight.value
+ }
+ return value.map(v=>Math.floor(v/10))
+}
 function snapshot(){
  if(socket.writableLength>500000)return
  const contacts=new Set()
  const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
  if(stress)vis.fill(255)
- else for(const a of w.active)if(a.i===seat&&!a.plan){
-  let r=sight(a,p)
-  for(let y=Math.max(0,Math.floor(a.y-r));y<Math.min(N,a.y+r);y++){
-   const dx=Math.sqrt(Math.max(0,r*r-(y+.5-a.y)**2))
-   vis.fill(255,y*N+Math.max(0,Math.floor(a.x-dx)),y*N+Math.min(N,Math.ceil(a.x+dx)))
-  }
- }
+ else observe(w,p,vis)
  for(const u of w.active){
   if(u.plan&&u.i!==seat)continue
   if(u.i!==seat&&!stress){
@@ -100,7 +110,7 @@ function snapshot(){
  const inspection=node&&node.stock>0&&vis[cell(node.x,node.y)]===255&&
   (survey<0?!w.block[-survey]:node.i===-1)
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- send({inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
+ send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }

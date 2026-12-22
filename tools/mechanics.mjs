@@ -47,7 +47,7 @@ for(const a of w.players){
  }
 }
 for(const category of new Set(buildings.map(d=>d.category))){
- const n=buildings.filter(d=>d.category===category&&d.k!=='hq').length
+ const n=buildings.filter(d=>(d.k==='hq'?'Military':d.category)===category).length
  assert.ok(n+(canBuild({k:'engineer'},{category})?1:0)<=15)
 }
 const members=Array.from({length:12},(_,id)=>({id,x:80+id%4,y:80+Math.floor(id/4)}))

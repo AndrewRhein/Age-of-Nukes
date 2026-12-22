@@ -48,6 +48,7 @@ try{
   const own=k=>start.units.filter(a=>a[2]===0&&a[1]===k)
   const hq=own('hq')[0],factory=own('mill')[0],tank=own('tank')[0]
   assert(hq&&factory&&tank)
+  assert(start.scores.length===2&&start.scores.every(v=>Number.isInteger(v)&&v>0))
   assert(own('worker').length>=8&&own('worker').every(u=>u[15]==='idle'))
   assert.deepEqual(start.delivered,[0,0,0])
   assert.deepEqual(start.gathering,{ticks:[25,25,25],oil:4,load:20})
@@ -59,6 +60,7 @@ try{
   command('train','tank',[factory[0]])
   let st=await next()
   assert.equal(st.units.find(a=>a[0]===factory[0])[18][0][0],'tank')
+  assert.deepEqual(st.scores,start.scores,'queued units must not score')
   command('cancel','',[factory[0]])
   st=await next()
   assert.equal(st.units.find(a=>a[0]===factory[0])[18].length,0)
@@ -74,6 +76,7 @@ try{
    command('build','home',own('worker').slice(0,3).map(a=>a[0]),x,y)
    st=await next()
    assert(st.units.some(u=>u[1]==='home'&&u[9]>0))
+   assert.deepEqual(st.scores,start.scores,'plans must not score')
    command('go','',[tank[0]],tank[3]+5,tank[4]+4)
    command('train','worker',[hq[0]])
    send({op:'speed',speed:2,pause:false})
@@ -81,6 +84,7 @@ try{
    const t=st.units.find(a=>a[0]===tank[0])
    assert(Math.hypot(t[3]-tank[3],t[4]-tank[4])>.5)
    assert(st.units.filter(a=>a[1]==='worker'&&a[2]===0).length>own('worker').length)
+   assert(st.scores[0]>start.scores[0])
    console.log('placement, construction, movement, recruitment OK')
   }
   send({op:'reset'})

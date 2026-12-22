@@ -52,7 +52,7 @@ for(const group of new Set(entries.map(d=>d.category))){
  lines.push('## '+group+' ('+items.length+')','','| ID | Name | Available from | Era | Sight | Visual |','|---|---|---|---|---:|---|')
  for(const d of items){
   let visual=catalog[d.k]?.source|| (d.surface?'Paving':d.k==='field'?'Crops':d.art|| (catalog[d.k]?d.k:'Town '+d.img))
-  lines.push(['','`'+d.k+'`',d.name,d.b?d.k==='hq'?'Starting base':'Worker':types[d.facility].name,ages[d.age],d.vision,visual,''].join(' | ').trim())
+  lines.push(['','`'+d.k+'`',d.name,d.b?d.k==='hq'?'Starting base or worker after loss':'Worker':types[d.facility].name,ages[d.age],d.vision,visual,''].join(' | ').trim())
  }
  lines.push('')
 }

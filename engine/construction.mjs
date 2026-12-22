@@ -12,19 +12,37 @@ export function begin(w,u,o){
  if(solid){
   // Builders can receive the order from inside the proposed building.
   // Walk them to a reachable perimeter cell before closing the footprint.
-  if(covers(o,u)){
-   const dx=(o.span||o.size)/2+.5,dy=o.size/2+.5
+  // Two crew members can be standing on each other's unfinished
+  // panels. Clear the one underfoot before waiting for the next one.
+  const under=w.ids[w.block[cell(u.x,u.y)]]
+  const ownLine=under?.plan&&under.i===u.i&&u.follow?.includes(under.id)&&
+   (under.k==='wall'||under.k==='reinforced')
+  if(covers(o,u)||ownLine){
+   const site=ownLine?under:o
+   const dx=(site.span||site.size)/2+.5,dy=site.size/2+.5
    const ring=[]
-   for(let y=o.y-dy;y<=o.y+dy;y++)for(let x=o.x-dx;x<=o.x+dx;x++){
-    if(Math.abs(o.x-x)<dx&&Math.abs(o.y-y)<dy)continue
-    if(w.walkable(u,cell(x,y)))ring.push({x,y,id:-cell(x,y)})
+   for(let y=site.y-dy;y<=site.y+dy;y++)for(let x=site.x-dx;x<=site.x+dx;x++){
+    if(Math.abs(site.x-x)<dx&&Math.abs(site.y-y)<dy)continue
+    const j=cell(x,y)
+    if(w.walkable(u,j))ring.push({x,y,id:-j,score:distance({x,y},u)+(w.block[j]?1000:0)})
    }
-   for(const pt of ring.sort((a,b)=>distance(a,u)-distance(b,u))){
+   for(const pt of ring.sort((a,b)=>a.score-b.score)){
     if(w.moveTo(u,pt,.36))return false
    }
   }
   const blocker=w.owned.find(v=>!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&covers(o,v))
   if(blocker){
+   if(blocker.i===u.i&&blocker.job==='build'&&blocker.target===o.id&&blocker!==u){
+    // Back away to let the builder inside exit. Only members of the
+    // same active crew yield, using normal movement and collision rules.
+    const dx=u.x-o.x,dy=u.y-o.y
+    const x=Math.floor(u.x)+.5+(Math.abs(dx)>Math.abs(dy)?Math.sign(dx):0)
+    const y=Math.floor(u.y)+.5+(Math.abs(dx)<=Math.abs(dy)?Math.sign(dy):0)
+    const j=cell(x,y)
+    if(w.walkable(u,j)&&!w.block[j])w.moveTo(u,{x,y,id:-j},.36)
+    if(w.gap(u,o)>1.09){u.retryAt=w.tick+7;u.retryLayout=w.layout}
+    return false
+   }
    if(!(o.warning>w.tick)){
     w.note(o.i,'Clear the '+types[o.k].name+' site to start construction.')
     o.warning=w.tick+50

@@ -26,6 +26,7 @@ var state={}
 var units={}
 var nodes={}
 var survey=0
+var last_seen={}
 var focus=Vector2.ZERO
 const FIELD_ZOOM=1.36
 var zoom=FIELD_ZOOM
@@ -205,6 +206,7 @@ func receive(p):
   state={}
   units.clear()
   nodes.clear()
+  last_seen.clear()
   survey=0
   selected.clear()
   groups.clear()
@@ -228,8 +230,8 @@ func receive(p):
   for u in state.units:fresh[int(u[0])]=u
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
-  for id in units:
-   if not fresh.has(id):vis.remove(id)
+  vis.set_fog(state.fog,state.shade)
+  update_intel(fresh,vis.visibility)
   for id in p.lost:
    nodes.erase(int(id))
    vis.remove(int(id))
@@ -237,9 +239,32 @@ func receive(p):
   deck.update_data()
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
-  vis.set_fog(state.fog,state.shade)
   waiting_fx.append_array(p.fx)
   refresh()
+
+# Keep only the last visible building pose, separate from selectable
+# units and order targets. Scout the center tile to invalidate the record.
+func update_intel(fresh,light):
+ for id in units:
+  if fresh.has(id):continue
+  var u=units[id]
+  if not own(u) and db.types[u[1]].get("b",false):
+   last_seen[id]=u
+  else:vis.remove(id)
+ for id in last_seen.keys():
+  var u=last_seen[id]
+  if fresh.has(id) or light.get_pixel(int(u[3]),int(u[4])).r>.9:
+   last_seen.erase(id)
+   vis.remove(id)
+   continue
+ if last_seen:draw_intel()
+
+func draw_intel():
+ for id in last_seen:
+  var u=last_seen[id]
+  if on_screen(Vector2(u[3],u[4]),170*zoom):
+   if not vis.objs.has(id):vis.update(u,0.,visual_clock,true)
+  else:vis.remove(id)
 
 func dispatch_effects():
  while waiting_fx and waiting_fx.front().t<=motion.cursor+.03:
@@ -332,6 +357,7 @@ func _process(dt):
     move_camera()
   if not state.pause:visual_clock+=dt*state.speed
   if update_scene:
+   if last_seen:draw_intel()
    for o in nodes.values():
     var id=int(o[0])
     if on_screen(Vector2(o[1],o[2]),100*zoom):vis.plant(o)
@@ -449,7 +475,7 @@ func home():
  choice(db.maps,profile.map,x,y+235,198,func(i):profile.map=i)
  choice(["2","3","4"],profile.count-2,x+208,y+235,84,func(i):profile.count=i+2)
  choice(["Peaceful","Standard","Veteran"],profile.level,x+302,y+235,110,func(i):profile.level=i)
- button("Conquest",x,y+299,412,49,play.bind(false,false,true),true).tooltip_text="Start in the 2000s with a city, troops and large stockpiles. Destroy enemy headquarters."
+ button("Conquest",x,y+299,412,49,play.bind(false,false,true),true).tooltip_text="Start in the 2000s with a city, troops and large stockpiles. Destroy every enemy unit producer."
  label("2000s    /    Established base    /    500 population",x+9,y+349,406,22,13,GOLD)
  button("Skirmish",x,y+380,201,44,play.bind(false,false)).tooltip_text="Start in the 1970s with a small base."
  button("City start",x+211,y+380,201,44,play.bind(true,false)).tooltip_text="Explore a developed base with current-day forces."
@@ -661,12 +687,16 @@ func center_at(pt):
  focus=pt+Vector2.ONE*(panel_y-32)/(40.*zoom)
  move_camera()
 func headquarters():
+ var fallback=[]
  for u in units.values():
-  if own(u) and u[1]=="hq":
-   selected=[int(u[0])]
-   center_on(u)
-   refresh()
+  if not own(u):continue
+  if u[1]=="hq":
+   deck.focus_id(int(u[0]))
    return
+  if not u[9] and db.types[u[1]].get("producer",false):fallback.append(u)
+ if fallback:
+  deck.focus_id(deck.choose_next(fallback,selected.front() if selected else 0))
+  deck.flash("Rebuild HQ with a worker under Military.")
 func refresh():
  if not state:return
  if selected:survey=0
@@ -680,7 +710,7 @@ func refresh():
  if finished or showing_menu:
   var x=size.x/2-154
   var y=size.y/2-110
-  label(("Victory" if state.win==session.seat else "Defeat") if finished else "Command menu",x,y,318,46,27,GOLD)
+  label(("Draw" if state.win==-2 else "Victory" if state.win==session.seat else "Defeat") if finished else "Command menu",x,y,318,46,27,GOLD)
   if not finished:
    button("Resume",x,y+62,308,43,menu,true)
    button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;refresh())
@@ -1376,8 +1406,11 @@ func qa():
     for j in 3:deck.activate("rifle",true)
    13:
     if one()[18].size()!=15:return
+    # The fifteenth order can arrive after the previous HUD draw.
+    if deck.buttons.filter(func(a):return a[1][0]=="cancel").size()!=15:
+     if elapsed>2.:get_tree().quit(7)
+     return
     snap_qa("full")
-    if deck.buttons.filter(func(a):return a[1][0]=="cancel").size()!=15:get_tree().quit(7);return
     print("UI test complete at ",size," zoom ",zoom)
     get_tree().quit()
   test_stage+=1

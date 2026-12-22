@@ -103,7 +103,7 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  const w=new World(options),camp=w.owned.find(o=>o.i===0&&o.k==='camp')
  command(w,camp,'rifle')
  camp.q[0].left=1
- w.players[0].hq.hp=0
+ w.command(0,{ids:[],kind:"giveup"})
  w.step()
  assert.equal(w.win,-1)
  assert(w.players[0].dead)

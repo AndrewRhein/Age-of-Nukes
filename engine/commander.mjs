@@ -1,3 +1,4 @@
+import {scout,objective} from './recon.mjs'
 // Solo computer player. All spending and combat orders use the normal
 // command path. A planning pass happens every two seconds of match time.
 import {types,price,sight} from './roster.mjs'
@@ -11,7 +12,7 @@ import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const affordable=(p,k)=>price(p,k).every((v,i)=>p.stock[i]>=v)
 // Preserve the next epoch's building materials once oil is flowing.
-const advancing=(w,p)=>p.era===1&&p.flow&&w.tick>=(w.room.conquest?480:1220)&&!p.hq.q.some(q=>q.k==='avi')
+const advancing=(w,p)=>p.sites.hq&&p.era===1&&p.flow&&w.tick>=(w.room.conquest?480:1220)&&!p.hq.q.some(q=>q.k==='avi')
 const eatsReserve=(p,k)=>types.avi.cost.some((cost,r)=>r>0&&(types[k].cost[r]||0)>0&&p.stock[r]-types[k].cost[r]<cost)
 const extracting=u=>u.job==='gather'||u.job==='return'
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
@@ -76,6 +77,8 @@ function balance(w,p,workers){
 
 function develop(w,p,own,workers,sites,count){
  const hands=workers.filter(u=>!u.cargo&&['idle','gather'].includes(u.job))
+ // A displaced crew may be holding loads with no surviving drop point.
+ if(!hands.length&&!p.sites.hq)hands.push(...workers.filter(u=>u.job==='blocked'))
  if(!hands.length)return
  const buildJobs=workers.filter(u=>u.job==='build')
  const covered=new Set(buildJobs.flatMap(u=>[u.target,...u.follow||[]]))
@@ -142,14 +145,16 @@ function develop(w,p,own,workers,sites,count){
   if(has('office')<Math.min(5,has('flats'))&&p.stock[1]>300)todo.push('office')
   if(has('field')<Math.min(10,Math.floor(workers.length/2)))todo.push('field')
  }
+ if(!has('hq'))todo.unshift('hq')
  for(const k of todo){
   if(advancing(w,p)&&!["home","flats","camp"].includes(k)&&eatsReserve(p,k))continue
-  if(saving&&!['home','flats','camp','refinery','farm','field'].includes(k))continue
+  if(saving&&!['hq','home','flats','camp','refinery','farm','field'].includes(k))continue
   if(saving&&['camp','field'].includes(k)&&has(k))continue
   if(!affordable(p,k)||requirement(p,types[k],types))continue
   if(k==='refinery'&&!has('oil'))continue
-  const origin=sites.find(a=>a.k===({refinery:'oil',field:'farm',farm:'field'})[k])||p.hq
-  const radius=k==='samSite'?11:k==='port'?31:origin===p.hq?Math.min(30,15+Math.floor(p.used/26)):9
+  const origin=k==='hq'?(sites.find(a=>types[a.k].producer&&!a.build)||p.hq):
+   sites.find(a=>a.k===({refinery:'oil',field:'farm',farm:'field'})[k])||p.hq
+  const radius=k==='hq'?16:k==='samSite'?11:k==='port'?31:origin===p.hq?Math.min(30,15+Math.floor(p.used/26)):9
   for(let t=0;t<72;t++){
    const delta=()=>Math.floor(w.random()*(radius*2+1))-radius
    const s=w.snap(k,origin.x+delta(),origin.y+delta())
@@ -213,7 +218,7 @@ function recoverSteel(w,p,sites){
 function production(w,p,sites,count,workers){
  const queued=new Set(sites.flatMap(u=>u.q.map(v=>v.k)))
  function train(a,k){
-  if(!a||a.build||a.q.length||!k)return false
+  if(!a||a.hp<=0||a.build||a.q.length||!k)return false
   const d=types[k]
   if(!d||requirement(p,d,types)||!affordable(p,k))return false
   if(k!=="avi"&&advancing(w,p)&&eatsReserve(p,k))return false
@@ -231,7 +236,7 @@ function production(w,p,sites,count,workers){
  if(p.era===1&&w.tick>=(w.room.conquest?560:1480))train(p.hq,'avi')
  if(workers.length<wantWorkers)train(p.hq,'worker')
  const n=k=>count[k]||0
- const canAdvance=p.era<2&&w.tick>(p.era?1000:200)
+ const canAdvance=p.sites.hq&&p.era<2&&w.tick>(p.era?1000:200)
  const foodReserve=workers.length<8?96:canAdvance?types[p.era?'avi':'ind'].cost[0]:50
  const oilReserve=p.era===1?types.avi.cost[3]:p.era===2&&p.flow&&!n('jet')&&!n('bomber')?
   types.jet.cost[3]+(n('airport')?0:types.airport.cost[3]):0
@@ -331,25 +336,27 @@ function operations(w,p,own){
  }
  if(!alarm)relieve(w,p,own,troops)
  if(w.room.peace||w.tick<p.next||w.tick<(w.room.conquest?w.room.hard?230:400:w.room.hard?700:1580))return
- const target=w.near(p.hq,a=>a.i!==p.id&&a.k==='hq')
- if(!target)return
+ const base=p.hq.hp>0?p.hq:own.find(a=>a.b&&!a.build&&types[a.k].producer)
+ if(!base)return
  const reserve=new Set()
  for(const k of ['rocket','manpad','rifle','mg']){
-  const defender=troops.find(a=>a.k===k&&a.job==='idle'&&distance(a,p.hq)<18)
+  const defender=troops.find(a=>a.k===k&&a.job==='idle'&&distance(a,base)<18)
   if(defender)reserve.add(defender)
  }
  const wave=troops.filter(a=>!reserve.has(a)&&a.job==='idle')
  if(wave.length<5)return
+ const target=objective(w,p,base)
+ if(!target)return
  // Alternate approaches on larger reinforcement waves. The waypoint is
- // derived from the two known HQ positions, never from hidden workers.
+ // derived from the known or planned objectives, never from hidden workers.
  p.waves??=0
  const flank=p.waves++%3
  let detachment=[]
  if(flank&&wave.length>=10){
   const side=flank===1?1:-1
-  const offset=side*36/distance(target,p.hq)
-  const x=Math.floor((target.x+p.hq.x)/2-(target.y-p.hq.y)*offset)
-  const y=Math.floor((target.y+p.hq.y)/2+(target.x-p.hq.x)*offset)
+  const offset=side*36/Math.max(1,distance(target,base))
+  const x=Math.floor((target.x+base.x)/2-(target.y-base.y)*offset)
+  const y=Math.floor((target.y+base.y)/2+(target.x-base.x)*offset)
   if(w.free(x,y)){
    const candidates=wave.filter(a=>['lightTank','tank','rifle','rocket','mg'].includes(a.k))
     .sort((a,b)=>types[b.k].speed-types[a.k].speed).slice(0,Math.floor(wave.length*.4))
@@ -466,6 +473,7 @@ export function commandBase(w,p){
  expandCollection(w,p,workers,sites)
  production(w,p,sites,count,ready===own?workers:own.filter(u=>u.k==='worker'))
  droneOrders(w,p,ready)
+ if(!w.room.peace)scout(w,p)
  operations(w,p,ready)
  if(p.era===2&&p.used>=65&&!w.strikes.length&&w.tick>=p.respond)muster(w,p,ready)
 }

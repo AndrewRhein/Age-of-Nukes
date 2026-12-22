@@ -12,6 +12,7 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] After a construction order, finish nearby friendly projects. Respect explicit orders and Stop. Leave unassigned workers idle.
 - [x] Start local gathering after building a mining camp, lumberyard, barn or field. Limit each field to one farmer including during deliveries.
 - [x] Allow drag placement of both wall types with a route preview and total price like pipelines.
+- [x] Spread crowded wall crews across panels and clear active builders without moving parked troops.
 - [x] Build four-segment gates over existing walls. Preserve ownership, pathfinding, corners, traffic blocks and safe replacement.
 - [x] Make walls wider and taller. Strengthen walls, towers, anti-tank guns and other dedicated defenses.
 - [ ] Adjust model scales and footprints together, starting with apartments and larger airports that fit aircraft.
@@ -23,12 +24,12 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Make steel deposits last much longer and look metallic.
 - [x] Select resource nodes to inspect type and remaining amount.
 - [x] Group oil wells closer together and raise refinery cost so a few refineries serve longer pipeline networks.
-- [ ] Retain last-seen enemy buildings under fog until scouted again. Never leak unseen changes.
-- [ ] Lose on destruction of the last unit producer instead of HQ. Preserve resignation and political defeat. Update AI objectives and recovery.
+- [x] Retain last-seen enemy buildings under fog until scouted again. Never leak unseen changes.
+- [x] Lose on destruction of the last unit producer instead of HQ. Preserve resignation and political defeat. Update AI objectives and recovery.
 - [ ] Enter opens chat and submits named messages on the left. Add the “god mode” command for infinite resources and full vision with fair multiplayer handling.
 - [ ] Give commands, research and action buttons their own illustrated icons.
 - [x] Left-align and compact the middle selection panel.
-- [ ] Place economy and army scores above the minimap and navigation shortcuts, including idle workers, at its four corners.
+- [x] Place economy and army scores above the minimap and navigation shortcuts, including idle workers, at its four corners.
 - [x] Scale bot production with sustained surpluses, available population and safe exits.
 
 ## Movement, weapons and effects

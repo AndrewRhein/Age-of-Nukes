@@ -11,7 +11,7 @@ function site(k,name,img,size,hp,cost,time,desc,age=0,extra={}){
  types[k]={k,name,img,size,hp,cost,time,desc,age,category,b:true,train:[],vision:9,...extra}
 }
 category=categories[5]
-site('hq','Headquarters',0,5,1900,[],0,'Train workers and advance eras. Protect this building to stay in the match.',0,{vision:17,damage:14,range:6.6,delay:10,anti:true})
+site('hq','Headquarters',0,5,1900,[0,230,120],25,'Train workers and advance eras. Rebuild a lost HQ while another unit producer survives.',0,{vision:17,damage:14,range:6.6,delay:10,anti:true})
 site('home','House',1,2,390,[0,55],6,'Adds 8 population and 30 Money per minute.',0,{capacity:8})
 site('flats','Apartment complex',14,4,980,[0,132,52],15,'Adds 24 population and 90 Money per minute.',1,{capacity:24})
 site('office','Office tower',14,3,960,[0,165,85],14,'Earns up to 120 Money/min with 3 houses or 1 apartment.',1)
@@ -139,6 +139,10 @@ for(const [k,name,facility,cost,desc] of [
 }
 addGathering(types)
 configureRoster(types)
+// A temporarily locked, full or blockaded producer still sustains a nation.
+// Research-only queues and the silo's rearm action do not qualify.
+for(const d of Object.values(types))if(d.b)
+ d.producer=d.train.some(k=>!types[k].tech&&!types[k].transient)
 export const price=(_,k)=>types[k].cost.slice()
 export const sight=(o,p)=>o.build?3:types[o.k].vision+(p.tech.sensors?2:0)
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'

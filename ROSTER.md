@@ -8,7 +8,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `hq` | Headquarters | Starting base | 1970s | 17 | hq-rts |
+| `hq` | Headquarters | Starting base or worker after loss | 1970s | 17 | hq-rts |
 | `home` | House | Worker | 1970s | 9 | home-rts |
 | `flats` | Apartment complex | Worker | 2000s | 9 | flats-rts |
 | `office` | Office tower | Worker | 2000s | 9 | office-podium-rts |

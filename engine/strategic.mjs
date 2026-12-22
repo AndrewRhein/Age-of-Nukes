@@ -79,7 +79,7 @@ function impact(w,s){
 export function tick(w){
  const d=w.deadline
  if(d&&w.tick===d.end&&!w.players[d.i].dead){
-  w.players[d.i].hq.hp=0
+  w.players[d.i].forfeit='removed from power'
   announce(w,w.players[d.i].name+' removed from power after first use.')
  }
  if(w.strikes.length)w.strikes=w.strikes.filter(s=>{
