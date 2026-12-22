@@ -3,12 +3,16 @@
 import {types,price,sight} from './roster.mjs'
 import {requirement,tier,tierKey} from './rules.mjs'
 import {maintain,restoreSupply} from './oil.mjs'
+import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {available} from './airfields.mjs'
-import {access,sourceFor,dropFor,deliver} from './economy.mjs'
+import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const affordable=(p,k)=>price(p,k).every((v,i)=>p.stock[i]>=v)
+// Preserve the next epoch's building materials once oil is flowing.
+const advancing=(w,p)=>p.era===1&&p.flow&&w.tick>=(w.room.conquest?480:1220)&&!p.hq.q.some(q=>q.k==='avi')
+const eatsReserve=(p,k)=>types.avi.cost.some((cost,r)=>r>0&&(types[k].cost[r]||0)>0&&p.stock[r]-types[k].cost[r]<cost)
 const extracting=u=>u.job==='gather'||u.job==='return'
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,origin)=>list.reduce((best,a)=>!best||sq(a,origin)<sq(best,origin)?a:best,null)
@@ -19,6 +23,7 @@ function balance(w,p,workers){
  const weight=[5,2,3]
  if(p.stock[0]<350)weight[0]+=4
  if(p.stock[1]<260)weight[1]+=4
+ if(p.sites.oil&&!p.sites.refinery&&p.stock[1]<types.refinery.cost[1]+30)weight[1]+=5
  if(p.stock[2]<350)weight[2]+=4
  if(p.stock[3]<90&&!p.flow)weight[0]+=2
  const counts=[0,0,0],assigned=new Map()
@@ -49,7 +54,7 @@ function balance(w,p,workers){
   let best=null,score=Infinity
   for(const {a,haul} of sources[r]){
    const crowd=assigned.get(a.id)||0
-   if(crowd>=(a.k==='field'?6:4))continue
+   if(a.k==='field'?fieldOwner(w,a)||crowd:crowd>=4)continue
    const rank=haul*2+distance(a,u)*.35+crowd*5
    if(rank<score&&access(w,u,a)){best=a;score=rank}
   }
@@ -108,6 +113,9 @@ function develop(w,p,own,workers,sites,count){
   if(maintain(w,p,own,builder)&&builder.job==='build')return
   if(has('oil')&&!has('refinery'))todo.push('refinery')
  }
+ // Save for the first refinery instead of repeatedly buying small
+ // buildings whenever timber arrives. Keep room for emergency housing.
+ const saving=has('oil')&&!has('refinery')
  if(!has('guard'))todo.push('guard')
  if(p.era){
   // Public construction alerts give the defender time to prepare, even
@@ -118,6 +126,11 @@ function develop(w,p,own,workers,sites,count){
   if(!has('armory'))todo.push('armory')
   if(!has('works'))todo.push('works')
   if(has('camp')<2&&p.used>30)todo.push('camp')
+  // Add one barracks at a time, only after sustained recruitment.
+  if(!w.room.peace&&p.era===2&&w.tick>=2400&&has('camp')>=2&&has('camp')<5&&
+    headroom>=10&&p.stock[0]>has('camp')*800&&p.stock[4]>has('camp')*260&&
+    p.stock[1]>400&&p.stock[2]>250&&sites.every(a=>a.k!=='camp'||!a.build&&a.q[0]?.left>0))
+   todo.push('camp')
   if(!has('university'))todo.push('university')
   if(!has('airport')&&p.flow&&p.stock[3]>=types.airport.cost[3]+types.jet.cost[3])todo.push('airport')
   if(!has('power')&&p.stock[3]>220)todo.push('power')
@@ -127,9 +140,12 @@ function develop(w,p,own,workers,sites,count){
    if(!has('academy'))todo.push('academy')
   }
   if(has('office')<Math.min(5,has('flats'))&&p.stock[1]>300)todo.push('office')
-  if(has('field')<Math.min(4,Math.floor(workers.length/6)))todo.push('field')
+  if(has('field')<Math.min(10,Math.floor(workers.length/2)))todo.push('field')
  }
  for(const k of todo){
+  if(advancing(w,p)&&!["home","flats","camp"].includes(k)&&eatsReserve(p,k))continue
+  if(saving&&!['home','flats','camp','refinery','farm','field'].includes(k))continue
+  if(saving&&['camp','field'].includes(k)&&has(k))continue
   if(!affordable(p,k)||requirement(p,types[k],types))continue
   if(k==='refinery'&&!has('oil'))continue
   const origin=sites.find(a=>a.k===({refinery:'oil',field:'farm',farm:'field'})[k])||p.hq
@@ -152,7 +168,7 @@ function develop(w,p,own,workers,sites,count){
 // Build a drop point next to an active distant work site. Use the same
 // placement and payment path as a player; no free depots or teleported cargo.
 function expandCollection(w,p,workers,sites){
- if(p.stock[1]<220||workers.length<10||workers.filter(u=>u.job==='build').length>=2)return
+ if(advancing(w,p)||p.sites.oil&&!p.sites.refinery||p.stock[1]<220||workers.length<10||workers.filter(u=>u.job==='build').length>=2)return
  for(const r of [2,1]){
   const k=r===2?'mine':'lumber'
   if(p.stock[r]>(r===2?1100:800)||sites.filter(a=>a.k===k).length>=5||sites.some(a=>a.k===k&&a.build)||!affordable(p,k))continue
@@ -200,6 +216,7 @@ function production(w,p,sites,count,workers){
   if(!a||a.build||a.q.length||!k)return false
   const d=types[k]
   if(!d||requirement(p,d,types)||!affordable(p,k))return false
+  if(k!=="avi"&&advancing(w,p)&&eatsReserve(p,k))return false
   if(d.tech&&(p.tech[k]||queued.has(k)))return false
   if(!d.tech&&p.used+p.pending+(d.pop||1)>p.cap)return false
   w.command(p.id,{kind:'train',ids:[a.id],what:k,x:0,y:0})
@@ -355,12 +372,12 @@ function disperse(w,p,own){
  if(!w.strikes.length)return own
  const width=Math.sqrt(w.land.length),reserved=new Set()
  const cell=a=>Math.floor(a.x)+Math.floor(a.y)*width
- const clear=a=>w.strikes.every(s=>sq(s,a)>110)
+ const clear=a=>w.strikes.every(s=>sq(s,a)>(blastRadius+1.5)**2)
  for(const u of own)if(u.evading&&u.job==='move'&&u.dest)reserved.add(cell(u.dest))
  return own.filter(u=>{
   const d=types[u.k]
   if(u.b||d.air||u.depth==='submerged')return true
-  const danger=w.strikes.find(s=>sq(u,s)<100)
+  const danger=w.strikes.find(s=>sq(u,s)<(blastRadius+1)**2)
   if(!danger)return !w.strikes.some(s=>u.evading===s.end)
   const {labels}=regions(w,u,width,d.sea)
   const region=labels[cell(u)]
@@ -371,7 +388,7 @@ function disperse(w,p,own){
   const angle=sq(u,danger)<2?u.id*2.4:Math.atan2(u.y-danger.y,u.x-danger.x)
   for(let j=0;j<120;j++){
    const a=angle+((j%2?1:-1)*Math.ceil(j%24/2))*Math.PI/12
-   const r=12+Math.floor(j/24)*2
+   const r=blastRadius+3+Math.floor(j/24)*2
    const x=Math.floor(danger.x+Math.cos(a)*r),y=Math.floor(danger.y+Math.sin(a)*r)
    const cell=x+y*width
    if(x<1||y<1||x>=width-1||y>=width-1||reserved.has(cell)||!labels[cell]||region&&labels[cell]!==region)continue
@@ -397,7 +414,7 @@ function droneOrders(w,p,own){
   for(const v of w.active){
    if(v.i===u.i||claimed.has(v.id)||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
    const rank=(['mlrs','arty','tank','heavyTank','sam'].includes(v.k)?5:types[v.k].armor?4:v.b?2:1)-distance(u,v)*.025
-   if(rank<=score||!own.some(a=>sq(a,v)<=sight(a,p)**2))continue
+   if(rank<=score||!own.some(a=>!a.plan&&sq(a,v)<=sight(a,p)**2))continue
    best=v;score=rank
   }
   if(best){

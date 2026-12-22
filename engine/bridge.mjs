@@ -11,15 +11,16 @@ socket.on('connect',()=>send({token:process.argv[3]}))
 socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
+let survey=0
 let explored=new Uint8Array(N*N)
-import {tileFrame} from './barriers.mjs'
+import {tileFrame,barrier,lineQuote} from './barriers.mjs'
 import {front} from './conquest.mjs'
 import {quote,breaks} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN19 '
+const protocol='AoN20 '
 const compatible=r=>typeof r?.name==='string'&&
  (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
 const mismatch='Different PC game version. Restart the launcher to update.'
@@ -50,7 +51,7 @@ function terrain(){
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r])})
 }
 function start(r,id=0,large=false){
- explored.fill(0);room=r;seat=id;w=new World(r);stress=large;online=!!room.code
+ survey=0;explored.fill(0);room=r;seat=id;w=new World(r);stress=large;online=!!room.code
  lastNet=Date.now();pause=stress;speed=1;queue=[];history=[];next=target=0;lastFx=-1
  if(stress)fixture()
  if(r.front)front(w)
@@ -62,7 +63,7 @@ function snapshot(){
  const contacts=new Set()
  const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
  if(stress)vis.fill(255)
- else for(const a of w.active)if(a.i===seat){
+ else for(const a of w.active)if(a.i===seat&&!a.plan){
   let r=sight(a,p)
   for(let y=Math.max(0,Math.floor(a.y-r));y<Math.min(N,a.y+r);y++){
    const dx=Math.sqrt(Math.max(0,r*r-(y+.5-a.y)**2))
@@ -70,6 +71,7 @@ function snapshot(){
   }
  }
  for(const u of w.active){
+  if(u.plan&&u.i!==seat)continue
   if(u.i!==seat&&!stress){
    if(!vis[cell(u.x,u.y)])continue
    if(types[u.k].sub)contacts.add(u.id)
@@ -93,7 +95,12 @@ function snapshot(){
   if(reason)locks[d.k]=reason
  }
  const deposits=[...w.reserves.values()].filter(a=>vis[cell(a.x,a.y)]===255&&!w.block[cell(a.x,a.y)]&&a.stock).map(a=>[a.x,a.y,a.stock])
- send({deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
+ // Local UI selection only. Never return a live count through fog.
+ const node=survey<0?w.reserves.get(-survey):w.ids[survey]
+ const inspection=node&&node.stock>0&&vis[cell(node.x,node.y)]===255&&
+  (survey<0?!w.block[-survey]:node.i===-1)
+  ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
+ send({inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
@@ -162,7 +169,8 @@ async function handle(m){
    send({lobby:v})
   }catch(e){if(gen===generation)send({error:e.message})}
  }else if(w){
-  if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(w,seat,m.start,cell(pt.x,pt.y)):{valid:w.site(m.k,pt)})});return}
+  if(m.op==='inspect'&&Number.isInteger(m.id))survey=m.id
+  if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(w,seat,m.start,cell(pt.x,pt.y)):barrier(m.k)?lineQuote(w,seat,m.k,m.start,cell(pt.x,pt.y),N):{valid:w.site(m.k,pt,seat)})});return}
   if(m.op==='command'){
    if(m.mark)send({mark:m.mark,slots:w.markers(seat,m.data)})
    if(online){queue.push(m.data);return}

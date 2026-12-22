@@ -32,6 +32,19 @@ try{
   assert.equal(Buffer.from(world.terrain,'base64').length,208*208)
   send({op:'speed',speed:2,pause:true})
   let start=await next(v=>v.pause===true)
+  const fog=Buffer.from(start.fog,'base64')
+  const lit=a=>fog[Math.floor(a[1])+Math.floor(a[2])*208]===255
+  const steel=world.nodes.find(a=>a[5]===2&&lit(a))
+  assert(steel)
+  send({op:'inspect',id:steel[0]})
+  assert.deepEqual((await next()).inspection,[steel[0],2,4400,4400,steel[1],steel[2]])
+  send({op:'inspect',id:world.nodes.find(a=>!lit(a))[0]})
+  assert.deepEqual((await next()).inspection,[])
+  if(start.deposits.length){
+   const [x,y,amount]=start.deposits[0],id=-Math.floor(x)-208*Math.floor(y)
+   send({op:'inspect',id})
+   assert.deepEqual((await next()).inspection,[id,3,amount,4800,x,y])
+  }
   const own=k=>start.units.filter(a=>a[2]===0&&a[1]===k)
   const hq=own('hq')[0],factory=own('mill')[0],tank=own('tank')[0]
   assert(hq&&factory&&tank)

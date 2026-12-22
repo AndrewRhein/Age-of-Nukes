@@ -112,7 +112,7 @@ console.log('Pass: exact repair cost, separate breaks, occupied tiles, engineer 
   w.step()
   if(Math.hypot(u.x-94,u.y-105)<1)visited=true
  }
- assert(!field.build&&!field.crop&&u.job==='idle')
+ assert(!field.build&&u.task?.field===field.id&&field.crop>0)
  assert(visited,'lost queued move')
  issue(w,u,'go','line',111,111)
  for(let i=0;i<20;i++)issue(w,u,'go','line',110,110,0,true)

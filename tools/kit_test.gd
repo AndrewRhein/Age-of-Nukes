@@ -22,7 +22,22 @@ func test():
   vis.update(u,.016,.3,true)
   var rig=vis.objs[id]
   if vis.db.types[k].get("b",false):
-   var limit=vis.db.types[k].size+.001
+   var completed=rig.body.scale
+   u[9]=maxi(1,int(vis.db.types[k].time*10))
+   vis.update(u,.016,.32,true)
+   if not rig.body.scale.is_equal_approx(completed) or (m.get("flat",false) and not rig.sprite.material_override.get_shader_parameter("blueprint")):
+    printerr("Distorted or unmarked plan ",k)
+    quit(40)
+    return
+   u[9]=0
+   vis.update(u,.016,.34,true)
+   if k=="field" and not rig.sprite.material_override.get_shader_parameter("projected_ground"):
+    quit(41)
+    return
+   var limit=(4 if k=="gate" else vis.db.types[k].size)+.001
+   if k=="gate" and (m.footprint[0]!=1 or m.footprint[1]!=4):
+    quit(42)
+    return
    if maxf(m.footprint[0],m.footprint[1])>limit:
     printerr("Outside footprint ",k)
     quit(11)
@@ -147,6 +162,10 @@ func test():
      quit(13)
      return
     vis.advance_remains(230)
+    if vis.remains.is_empty():
+     quit(42)
+     return
+    vis.advance_remains(610)
     if not vis.remains.is_empty():
      quit(14)
      return

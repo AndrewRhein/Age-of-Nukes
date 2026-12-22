@@ -130,25 +130,37 @@ export function distribute(w,units,o){
  return plan
 }
 
+// Keep a plot reserved while its farmer unloads or makes a temporary repair.
+export function fieldOwner(w,f){
+ const u=w.ids[f.farmer]
+ return u?.hp>0&&!u.inside&&u.task?.field===f.id?u:null
+}
+export function claimField(w,u,f){
+ const owner=fieldOwner(w,f)
+ if(owner&&owner!==u)return false
+ f.farmer=u.id
+ return true
+}
+
 // Explicit area farming only. Commit each worker to one existing plot.
 // A later field in the same district does not inherit an old order.
 export function fieldPlan(w,units,o){
  const plan=new Map(),crew=units.filter(u=>u.k==='worker')
  if(!crew.length||o?.k!=='field'||!sourceFor(crew[0],o,0))return plan
- const claims=claimsFor(w,o.i,new Set(crew))
+ const taken=new Set()
  const fields=w.owned.filter(f=>f.k==='field'&&sourceFor(crew[0],f,0)&&
   (f.x-o.x)**2+(f.y-o.y)**2<=8**2)
  for(const u of crew){
-  let best,count=Infinity,score=Infinity
+  let best,score=Infinity
   for(const f of fields){
-   const n=claims.get(f.id)||0
-   if(n>count)continue
+   const owner=fieldOwner(w,f)
+   if(taken.has(f.id)||owner&&owner!==u)continue
    const rank=(f.x-u.x)**2+(f.y-u.y)**2
-   if(n===count&&rank>=score||!access(w,u,f))continue
-   best=f;count=n;score=rank
+   if(rank>=score||!access(w,u,f))continue
+   best=f;score=rank
   }
   if(best){
-   claims.set(best.id,count+1)
+   taken.add(best.id)
    plan.set(u.id,best)
   }
  }
@@ -159,6 +171,7 @@ export function fieldPlan(w,units,o){
 // patch, even when the replacement is on its edge. Do not consume the
 // next queued order merely because this job has not started yet.
 export function startPatch(w,u,v){
+ if(v.patch.field&&w.ids[v.id]&&!claimField(w,u,w.ids[v.id]))return
  w.idle(u);u.braced=false;u.follow=[]
  u.task=v.patch;u.resource=v.patch.r;u.source=v.id
  const o=w.ids[v.id]
@@ -189,6 +202,7 @@ export function resumeGather(w,u,exclude){
  }
  if(u.cargo){deliver(w,u);return}
  if(!u.task)return
+ if(u.task.field&&w.ids[u.task.field]&&!claimField(w,u,w.ids[u.task.field])){u.task=null;return}
  const o=w.ids[u.source]
  if(o===exclude||!sourceFor(u,o)||!access(w,u,o)){
   reassign(w,u,{x:u.x,y:u.y,r:u.resource},exclude)

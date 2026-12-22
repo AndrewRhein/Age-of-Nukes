@@ -14,10 +14,85 @@ export function tileFrame(w,u,j,n){
   if(neighbor.k==='reinforced')heavy=true
  }
  const axis=Number((mask&10)!==0&&(mask&5)!==5)
+ if(u.k==='gate'&&u.span){
+  const step=u.span===4?1:n
+  const ends=[u.span===4?j-3:j-3*n,u.span===4?j+2:j+2*n]
+  const strong=u.heavy||ends.some(t=>w.ids[grid[t]]?.k==='reinforced')
+  return Number(step===1)+(strong?4:0)+(u.openUntil>w.tick?2:0)
+ }
  if(u.k==='gate')return axis+(heavy?4:0)+(u.openUntil>w.tick?2:0)
  if(wall){
   const turn=[3,6,12,9].indexOf(mask)
   if(turn>=0)return turn+2
  }
  return axis
+}
+
+// A cardinal dogleg has no diagonal leaks. Price only new segments. Gate
+// clicks infer the wall axis, while dragging fixes the first post and axis.
+export function lineQuote(w,i,k,start,end,n){
+ const fail={valid:false,route:[],cost:[]}
+ start=start||end
+ const valid=j=>Number.isInteger(j)&&j>=0&&j<n*n
+ if(!valid(start)||!valid(end))return fail
+ const dx=end%n-start%n,dy=Math.floor(end/n)-Math.floor(start/n)
+ const gate=k==='gate',route=[]
+ const wallAt=j=>{
+  const a=w.ids[w.block[j]]
+  return a&&a.i===i&&a.hp>0&&!a.build&&(a.k==='wall'||a.k==='reinforced')
+ }
+ if(gate){
+  let axis=Math.abs(dx)>=Math.abs(dy)?1:n
+  if(start===end){
+   const score=s=>[-2,-1,1,2].filter(d=>wallAt(start+s*d)).length
+   if(score(n)>score(1))axis=n
+   // Favor four existing panels, even when clicking near the end.
+   let first=start-axis,best=-1
+   for(const offset of [1,2,0,3]){
+    const j=start-offset*axis
+    const count=[0,1,2,3].filter(t=>wallAt(j+t*axis)).length
+    if(count>best){first=j;best=count}
+   }
+   start=first
+  }else axis*=Math.sign(axis===1?dx:dy)
+  for(let j=0;j<4;j++)route.push(start+j*axis)
+ }else{
+  if(Math.abs(dx)+Math.abs(dy)>=60)return fail
+  let j=start
+  route.push(j)
+  for(let x=0;x<Math.abs(dx);x++)route.push(j+=Math.sign(dx))
+  for(let y=0;y<Math.abs(dy);y++)route.push(j+=n*Math.sign(dy))
+ }
+ const tiles=[]
+ let ok=true
+ for(const j of route){
+  const x=j%n,y=Math.floor(j/n),v=w.ids[w.block[j]]
+  if(!valid(j)||x<3||y<3||x>=n-3||y>=n-3)return fail
+  if(!gate&&v?.i===i&&barrier(v.k))continue
+  if(w.fields[j]||w.oilLand[j]||!w.land[j]||v&&!(gate&&wallAt(j)))ok=false
+  tiles.push(j)
+ }
+ const set=new Set(tiles)
+ if(w.army.some(a=>a.i!==i&&!types[a.k].air&&set.has(Math.floor(a.x)+Math.floor(a.y)*n)))ok=false
+ const cost=types[k].cost.map(c=>c*(gate?1:tiles.length))
+ return {route:tiles,cost,valid:ok&&!!tiles.length&&cost.every((v,j)=>v<=w.players[i].stock[j])}
+}
+
+import {types} from './roster.mjs'
+export function buildLine(w,p,workers,k,start,end,queue,n){
+ const {route,cost,valid}=lineQuote(w,p.id,k,start,end,n)
+ if(!valid)return w.note(p.id,'Check your supplies and choose a clear wall line.')
+ cost.forEach((v,r)=>p.stock[r]-=v)
+ let sites
+ if(k==='gate'){
+  const a=route[0],b=route[3],horizontal=Math.abs(a-b)===3
+  const x=(a%n+b%n+1)/2,y=(Math.floor(a/n)+Math.floor(b/n)+1)/2
+  const over=route.map(j=>w.ids[w.block[j]]).filter(Boolean)
+  const gate=w.add(p.id,k,x,y,true,horizontal?{span:4,size:1}:{span:1,size:4})
+  gate.heavy=over.some(v=>v.k==='reinforced')
+  // Existing wall panels remain real, attackable obstacles until work starts.
+  for(const v of over)w.footprint(v,j=>{w.block[j]=v.id;w.fields[j]=gate.id})
+  sites=[gate]
+ }else sites=route.map(j=>w.add(p.id,k,j%n+.5,Math.floor(j/n)+.5,true))
+ w.schedule(workers,sites,queue)
 }

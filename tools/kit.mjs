@@ -462,14 +462,29 @@ export function bakeKit(types,catalog,encode){
    const fit=1/(2*Math.max(...[bounds.min.x,bounds.max.x,bounds.min.z,bounds.max.z].map(Math.abs)))
    for(const open of key==='gate'?[false,true]:[false]){
     const batches=collect(model,fit,new V(),{},(_,names,c)=>open&&Math.abs(c.z)<4.6&&c.y<7.25&&c.y>.45?null:'body')
-    ruin??=debris(batches.body,id,1)
+    // Stretch the straight panels across their thickness only. Corner
+    // profiles taper back to the shared ends at the grid boundary.
+    const verts=batches.body.vertices
+    for(let i=0;i<verts.length;i+=3){
+     const x=verts[i],z=verts[i+1]
+     if(key==='gate'){
+      verts[i]=Math.max(-.5,Math.min(.5,x*2.2))
+      verts[i+1]=z*4
+     }else if(corner){
+      if(Math.abs(x)<Math.abs(z))verts[i]=x*1.85
+      else verts[i+1]=z*1.85
+      for(const j of [i,i+1])verts[j]=Math.max(-.5,Math.min(.5,verts[j]))
+     }else verts[i]=Math.max(-.5,Math.min(.5,x*1.85))
+     verts[i+2]*=2.15
+    }
+    ruin??=debris(batches.body,id,key==='gate'?4:1)
     for(let turn=0;turn<(corner?4:2);turn++){
      const slot=next++
      variants.push({slot,...raster(atlas,slot,side,batches,{},turn*Math.PI/2)})
     }
    }
   }
-  catalog[key]={kit:true,flat:true,variants,ruin,...variants[0],portrait:variants[0].slot,source:key,footprint:[1,1],tip:null,turret:false}
+  catalog[key]={kit:true,flat:true,variants,ruin,...variants[0],portrait:variants[0].slot,source:key,footprint:key==='gate'?[1,4]:[1,1],tip:null,turret:false}
  }
  pipeline(catalog,encode)
  strategicModels(catalog,encode)

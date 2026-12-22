@@ -100,7 +100,8 @@ for(const kind of ['gate','bridge']){
   const {labels}=regions(w,u,N,sea)
   return sea?labels[j-N]===labels[j+N]:labels[j-1]===labels[j+1]
  }
- assert.ok(!joins(worker)&&!joins(enemy))
+ assert.equal(joins(worker),kind==='gate')
+ assert.equal(joins(enemy),kind==='gate')
  if(kind==='bridge')assert.ok(joins(boat,true))
  site.build=1
  w.order(worker,site.x,site.y,site);w.recount();w.step()

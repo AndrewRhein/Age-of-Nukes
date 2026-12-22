@@ -15,6 +15,7 @@ node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/civilians_test.mjs
 node tools/projects_test.mjs
+node tools/building_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs

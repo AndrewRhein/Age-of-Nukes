@@ -34,7 +34,8 @@ export function announce(w,text){
  w.alerts.push(w.warning)
  w.note(-1,text)
 }
-const payload=[0,0,900,650,2000]
+export const blastRadius=16
+const payload=[0,0,1800,1300,4000]
 export function control(w,p,a,c,x,y){
  if(a.build||p.civ===2||a.cd)return
  if(a.spent){
@@ -45,14 +46,14 @@ export function control(w,p,a,c,x,y){
   return
  }
  if(c.kind==='go'&&String(c.what).endsWith(' designate')&&Number.isFinite(x+y)){
-  a.aim={x,y};return
+  a.aim={x,y,radius:blastRadius};return
  }
  if(c.kind!=='up'||!a.aim)return
  if(c.what==='disarm'){delete a.aim;return}
  if(c.what!=='confirmStrike'||x!==a.aim.x||y!==a.aim.y)return
  delete a.aim
  a.spent=true;a.started=w.tick;a.cd=150
- w.strikes.push({i:p.id,from:a.id,x,y,lift:w.tick+50,end:w.tick+150})
+ w.strikes.push({i:p.id,from:a.id,x,y,radius:blastRadius,lift:w.tick+50,end:w.tick+150})
  w.deadline??={i:p.id,end:w.tick+4800}
  announce(w,p.name+' initiated a nuclear launch! Disperse or destroy the silo now.')
 }
@@ -64,14 +65,14 @@ function impact(w,s){
  }
  announce(w,'Nuclear detonation at '+Math.floor(s.x)+', '+Math.floor(s.y))
  for(const v of w.active){
-  if(v.hp<=0||v.depth==='submerged')continue
+  if(v.hp<=0||v.plan||v.depth==='submerged')continue
   const r=w.gap(s,v)
-  if(r>=9)continue
-  v.hp-=Math.min(1,(9-r)/6)*1800
+  if(r>=blastRadius)continue
+  v.hp-=Math.min(1,(blastRadius-r)/10)*4200
   v.hit=w.tick;v.attacker=s.from
  }
- for(let j=0;j<45;j++){
-  const r=Math.sqrt(j)*1.14
+ for(let j=0;j<76;j++){
+  const r=Math.sqrt(j)*1.8
   w.fx.push({k:'silo',impact:true,t:w.tick,x:s.x+r*Math.sin(j*2.4),y:s.y+r*Math.cos(j*2.4)})
  }
 }

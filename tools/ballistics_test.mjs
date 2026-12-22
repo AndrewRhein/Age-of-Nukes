@@ -22,7 +22,7 @@ const attack=(w,u,x,y)=>w.command(0,{kind:'go',ids:[u.id],what:'box bombard',x:x
  w.step()
  assert(victim.hp<victim.max)
  assert.equal(target.hp,target.max)
- assert.equal(ally.hp,ally.max)
+ assert(ally.hp<ally.max)
  assert.equal(w.shells.length,0)
  assert.equal(w.fx.filter(f=>f.impact).length,1)
 }

@@ -16,9 +16,10 @@ export function indexTraffic(world,n){
   // movers never reserve it. A new order releases the block immediately.
   if(!types[a.k].sea&&a.job==='idle'&&!a.move&&!a.escort&&!a.patrol&&!a.route.length){
    const j=Math.floor(a.x)+n*Math.floor(a.y)
+   const solid=t=>world.block[t]&&!world.ids[world.block[t]]?.plan
    const pinched=(a.braced||a.stance==='stand')&&
-    ((world.block[j-1]&&world.block[j+1])||(world.block[j-n]&&world.block[j+n]))
-   if(pinched||world.ids[world.block[j]]?.k==='gate'||world.ids[world.fields[j]]?.k==='bridge')closed.add(j)
+    ((solid(j-1)&&solid(j+1))||(solid(j-n)&&solid(j+n)))
+   if(pinched||solid(j)&&world.ids[world.block[j]]?.k==='gate'||world.ids[world.fields[j]]?.k==='bridge')closed.add(j)
   }
   const l=a.lane
   if(l){
@@ -135,7 +136,7 @@ export function gateStep(w,u,goal,n,speed){
  if(!lane){
   for(let i=u.path.length-1;i>=Math.max(0,u.path.length-9);i--){
    const j=u.path[i],b=w.ids[w.block[j]]
-   if(b?.k!=='gate'||b.build||b.i!==u.i)continue
+   if(b?.k!=='gate'||b.span||b.build||b.i!==u.i)continue
    const step=w.block[j-n]&&w.block[j+n]?1:w.block[j-1]&&w.block[j+1]?n:0
    if(!step)return false
    const sign=Math.sign((step===1?b.x-u.x:b.y-u.y))

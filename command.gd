@@ -16,7 +16,7 @@ const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const ORDER_NAMES={"designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range"}
-const ORDER_INFO={"designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"900 steel, 650 oil, 2000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O."}
+const ORDER_INFO={"designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O."}
 const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 var engineering=false
 const KEYS="QERTYFJKLZCVNMU"
@@ -323,7 +323,8 @@ func draw_panel():
  chrome()
  top_strip()
  actions()
- if not group:overview()
+ if not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
+ elif not group:overview()
  elif g.place:blueprint()
  elif group.size()>1:formation()
  else:single(unit)
@@ -461,10 +462,25 @@ func actions():
   txt(s,20,top+121,13,IVORY,258,TEXT)
   txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
 
+func resource_info(info):
+ var x=x0+24
+ var y=top
+ var r=int(info[1])
+ var w=minf(x1-x-140,410.)
+ var portrait=Rect2(x,y+37,88,88)
+ frame(portrait)
+ symbol(r,portrait.grow(-6))
+ x+=108
+ txt(["Food source","Timber","Steel deposit","Oil field"][r],x,y+43,23,INK,w,TITLE)
+ txt("%d / %d remaining"%[info[2],info[3]],x,y+74,17,INK,w)
+ bar(Rect2(x,y+86,w,9),float(info[2])/info[3],Color("76603e"),Color("609151"))
+ var tip=["Collect with workers. Build a barn nearby.","Assign workers and build a lumberyard nearby.","Assign workers and build a mining camp nearby.","Connect a pump to a refinery with a pipeline."][r]
+ txt(tip,x,y+124,14,FAINT,w,TEXT)
+
 func overview():
  var x=x0+21
  var y=top
- var room=x1-x-19
+ var room=minf(x1-x-19,770.)
  var nation=db.nations[faction][0]
  txt(nation,x,y+37,25,INK,room*.51,TITLE)
  right(db.ages[int(g.state.era)]+"   /   "+g.session.players[owner].name,x+room*.51,y+35,room*.49,14,FAINT)
@@ -517,7 +533,7 @@ func job(u):
 func single(u):
  var x=x0+19
  var y=top
- var room=x1-x-18
+ var room=minf(x1-x-18,680.)
  var d=db.types[u[1]]
  var b=d.get("b",false)
  var player=g.session.players[int(u[2])]
@@ -652,7 +668,7 @@ func stats(u,x,y,w,civ,friendly):
   right(v[2],xx+spacing-73,yy+18,63,14)
  line(x,y+121,x+w,y+121,Color("93764288"))
  var tail=d.desc
- if friendly and k=="field":tail="Ctrl-right-click with workers to share nearby fields."
+ if friendly and k=="field":tail="One worker per field. Ctrl-right-click to staff nearby plots."
  if friendly and k=="worker":
   if u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
   elif u[15]=="idle":tail="Right-click to work. Ctrl-right-click a field to spread out."
@@ -672,7 +688,7 @@ func stats(u,x,y,w,civ,friendly):
   if k=="operator":
    tail="1 / 1 airborne" if u[34].active else "Reloading   %ds"%ceili(u[23]*.1) if u[23] else "Ready   ·   Right-click a surface target"
   if k=="silo" and not u[9]:
-   tail="Launch in progress" if u[23] and u[34].spent else "Rearming   %ds"%ceili(u[23]*.1) if u[23] else "Empty   ·   Rearm for 900 steel, 650 oil, 2000 Money" if u[34].spent else "Missile ready"
+   tail="Launch in progress" if u[23] and u[34].spent else "Rearming   %ds"%ceili(u[23]*.1) if u[23] else "Empty   ·   Rearm for 1800 steel, 1300 oil, 4000 Money" if u[34].spent else "Missile ready"
    if u[34].has("aim"):tail="Confirm strike   ·   Friendly fire   ·   First user must win in 8 min or lose"
  if k=="bomber" and friendly and u.size()>34 and u[34]:tail="Bombs   %d / 3    ·    Shift-click to queue targets"%u[34].bombs
  if k in ["runway","carrier"] and friendly and u.size()>34 and u[34]:tail="Aircraft   %d / %d    ·    Runway %s"%[u[34].planes.size(),u[34].limit,u[34].strip]
@@ -686,7 +702,7 @@ func stats(u,x,y,w,civ,friendly):
 func formation():
  var x=x0+18
  var y=top
- var room=x1-x-16
+ var room=minf(x1-x-16,830.)
  var counts={}
  for u in group:counts[u[1]]=int(counts.get(u[1],0))+1
  var n=group.size()
@@ -722,19 +738,19 @@ func blueprint():
  var y=top
  var k=g.place
  var d=db.types[k]
- var w=x1-x-20
+ var w=minf(x1-x-20,720.)
  var r=Rect2(x,y+26,116,115)
  frame(r,true)
  icon(k,r.grow(-5))
  x+=134
  w-=134
  txt(d.name,x,y+40,24,INK,w-87,TITLE)
- right("%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
+ right("4 × 1" if k=="gate" else "%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
  cost_row(k,x,y+54,INK)
  var desc=d.desc
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
- txt("Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
+ txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe"] else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
 func ghost(s,ok):
  var k=g.place
  var d=db.types[k]
@@ -856,7 +872,7 @@ func tactical_map():
    rect(pt.x,pt.y,2.,2.,[Color("f6a557"),GREEN,Color("c6d2e0"),Color("0b0a12")][int(n[5])])
  for warning in g.state.get("strikes",[]):
   var danger=map_point(Vector2(warning.x,warning.y))
-  h.draw_arc(danger,8.,0,TAU,24,Color("ff5238"),2.)
+  h.draw_arc(danger,float(warning.get("radius",16))*.89,0,TAU,24,Color("ff5238"),2.)
  for ping in g.state.get("echoes",[]):
   var pp=map_point(Vector2(ping[0],ping[1]))
   border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))

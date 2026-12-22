@@ -78,4 +78,45 @@ func run():
   return
  print("Pass: resource panels and Ctrl-right-click from battlefield to worker order")
  print("Pass: gap preview, Oil navigation, selection, attack override and stale repair rejection")
+ var fog=Marshalls.base64_to_raw(game.state.fog)
+ var inspected=false
+ for node in game.nodes.values():
+  if node[5]!=2 or fog[floori(node[1])+208*floori(node[2])]!=255:continue
+  var metal=Vector2(node[1],node[2])
+  game.center_at(metal)
+  await process_frame
+  await process_frame
+  var p=game.screen(metal,.35)
+  if game.pick(p)!=node[0]:continue
+  game.choose(p)
+  while not game.state.inspection:await process_frame
+  game.hud.queue_redraw()
+  await process_frame
+  if game.state.inspection[0]!=node[0] or game.state.inspection[2]!=4400 or game.selected:
+   quit(9)
+   return
+  inspected=true
+  break
+ if not inspected:
+  quit(10)
+  return
+ game.selected=[worker]
+ game.refresh()
+ # Drag across the guaranteed clear area southeast of the starting barn.
+ var strip=Vector2(49.5,61.5)
+ game.set_place("wall")
+ game.center_at(strip)
+ var drag=InputEventMouseButton.new()
+ drag.button_index=MOUSE_BUTTON_LEFT
+ drag.pressed=true
+ drag.position=game.screen(strip)
+ game._unhandled_input(drag)
+ drag.pressed=false
+ drag.position=game.screen(strip+Vector2(3,0))
+ game._unhandled_input(drag)
+ while game.state.stock==before:await process_frame
+ if game.units.values().filter(func(u):return u[1]=="wall" and u[9]>0).size()!=4 or game.state.stock[1]!=before[1]-48:
+  quit(12)
+  return
+ print("Pass: steel inspection and wall drag through the paused game UI")
  quit()

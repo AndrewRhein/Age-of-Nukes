@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, unshaded;
 uniform sampler2D atlas:filter_linear_mipmap;
 uniform vec3 team;
+uniform bool blueprint=false;
 uniform float scorch=0.;
 uniform float depth_mix=0.;
 varying vec3 n;
@@ -29,6 +30,10 @@ void fragment(){
  if(depth_mix>0.){
   if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<depth_mix*.9)discard;
   base=mix(base,vec3(.045,.24,.31)+base*.18,depth_mix);
+ }
+ if(blueprint){
+  if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
+  base=mix(base,vec3(.40,.67,.81),.51);
  }
  ALBEDO=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
 }

@@ -70,6 +70,7 @@ function fire(w,s){
 }
 for(const outcome of ['hit','intercept','destroy']){
  const w=field(),s=w.add(0,'silo',71.5,75.5),target=w.add(1,'home',100,100),ally=w.add(0,'home',102,102),safe=w.add(1,'home',113,113)
+ const distant=w.add(1,'home',113,100)
  w.add(1,'samSite',94.5,94.5)
  if(outcome==='intercept')w.add(1,'samSite',106.5,94.5)
  send(w,s,'go','line designate')
@@ -87,10 +88,13 @@ for(const outcome of ['hit','intercept','destroy']){
  assert.equal(w.strikes.length,0)
  assert.equal(target.hp<=0,outcome==='hit')
  assert.equal(ally.hp<=0,outcome==='hit')
+ assert.equal(distant.hp<distant.max,outcome==='hit')
  assert.equal(safe.hp,safe.max)
  if(outcome==='intercept'){
   assert.match(w.warning.text,/intercepted/)
+  const before=w.players[0].stock.slice()
   send(w,s,'up','reloadSilo')
+  assert.deepEqual(before.map((v,i)=>v-w.players[0].stock[i]),[0,0,1800,1300,4000])
   assert.equal(s.cd,600)
   assert(!s.spent)
  }
@@ -186,7 +190,7 @@ console.log('Pass: drone interception priority, manual focus, paired SAM constru
  const slots=new Set()
  for(const u of squad){
   assert(u.dest.x<105)
-  assert(w.strikes.every(a=>Math.hypot(u.dest.x-a.x,u.dest.y-a.y)>10))
+  assert(w.strikes.every(a=>Math.hypot(u.dest.x-a.x,u.dest.y-a.y)>17))
   slots.add(u.dest.x+','+u.dest.y)
  }
  assert.equal(slots.size,squad.length)

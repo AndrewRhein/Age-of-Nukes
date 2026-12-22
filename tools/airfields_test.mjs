@@ -65,7 +65,7 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
  assert.deepEqual(shots,[90,91,92])
  assert(hidden&&phases.has('approach')&&phases.has('landing')&&phases.has('takeoff'))
  assert.equal(bomber.bombs,3)
- assert.equal(bomber.fuel,480)
+ assert.equal(bomber.fuel,960)
 }
 {
  const {w,base}=setup()

@@ -120,8 +120,8 @@ func battlefield(info):
  surface=piece(scene,plane,mat)
  surface.position=Vector3(104,-.025,104)
 
-func sheet(key,i,cols,rows,team,anchor,flat=false):
- var tag=key+str(i)+"-"+str(team)
+func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
+ var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")
  if sheets.has(tag):return sheets[tag]
  var m=ShaderMaterial.new()
  m.shader=preload("res://sprite.gdshader")
@@ -130,6 +130,9 @@ func sheet(key,i,cols,rows,team,anchor,flat=false):
  m.set_shader_parameter("rect",Vector4(float(i%cols)/cols,float(int(i/cols))/rows,1./cols,1./rows))
  m.set_shader_parameter("anchor",anchor)
  m.set_shader_parameter("is_ground",flat)
+ m.set_shader_parameter("projected_ground",ground)
+ m.set_shader_parameter("blueprint",plan)
+ m.set_shader_parameter("steel",key=="wild" and i==8)
  var c=palette[team]
  m.set_shader_parameter("team",Vector3(c.r,c.g,c.b))
  sheets[tag]=m
@@ -362,7 +365,7 @@ func update(u,dt,time,instant=false):
   elif k=="lab":rig.parts[1].rotation.y=time
   elif k=="port":rig.parts[1].rotation.y=.53*sin(time*.45)
   elif k=="apache":rig.parts[1].rotation.y=time*19.
-  if d.get("b",false):b.scale.y=model.s*clampf(1.-u[9]/(d.time*10.+.01),.13,1.)
+  if d.get("b",false):b.scale.y=model.s
  elif k=="field":
   var stage=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
   rig.sprite.scale=Vector3.ONE*d.size
@@ -383,7 +386,7 @@ func update(u,dt,time,instant=false):
    var width=lengths[k][col]*1.15/28.284
    sp.material_override=sheet(r[0],r[1]*5+col,5,4 if r[0] in ["tanks","defense","warships"] else 3,seat,.5 if d.get("air",false) else .67)
    sp.scale=Vector3(-width if direction>4 else width,width,width)
- elif u[9]>0:b.scale.y=clampf(1.-u[9]/(d.time*10.+.01),.12,1.)
+
  else:b.scale.y=1.
 
 
@@ -407,8 +410,17 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
   infantry_frame(rig,seat,int(pose))
   return
- if d.get("b",false):
-  body.scale.y=clampf(1.-u[9]/(d.time*10.+.01),.13,1.)
+ # Never compress the vertical component of a pre-projected sprite.
+ # Switch material once per construction state, not every frame.
+ var planned=u[9]>0
+ if d.get("b",false) and rig.get("planned",false)!=planned:
+  rig.planned=planned
+  rig.frame=-1
+  for part in rig.parts:
+   if planned:
+    part.material_override=team_mats[seat].duplicate()
+    part.material_override.set_shader_parameter("blueprint",true)
+   else:part.material_override=team_mats[seat]
  if model.get("flat",false):
   var frame=int(model.slot)
   if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
@@ -418,7 +430,8 @@ func update_kit(rig,u,d,seat,air,time,action):
    frame=int(tile.slot)
   if rig.frame!=frame:
    rig.sprite.scale=Vector3.ONE*tile.span
-   rig.sprite.material_override=sheet("shared",frame,8,18,seat,tile.anchor)
+   var floor_tile=u[1] in ["field","road","bridge","runway"]
+   rig.sprite.material_override=sheet("shared",frame,8,18,seat,tile.anchor,false,floor_tile,planned)
    rig.frame=frame
   return
  body.rotation.y=-rig.yaw
@@ -516,7 +529,7 @@ func advance_remains(tick):
   var rig=remains[idx]
   var t=(tick-rig.death)*.1
   if t<0:continue
-  var duration=22.0 if rig.rubble else 3.6 if rig.infantry else 5.0
+  var duration=60.0 if rig.rubble else 3.6 if rig.infantry else 5.0
   if t>=duration:
    rig.root.queue_free()
    remains.remove_at(idx)

@@ -2,7 +2,8 @@ import {types} from './roster.mjs'
 
 // All times in simulation ticks. A berth belongs to an aircraft throughout
 // its sortie. Production reserves the same resource as returning aircraft.
-const MAX_FUEL=480, SERVICE=50
+export const MAX_FUEL=960
+const SERVICE=50
 export const fixed=k=>types[k]?.air&&types[k].facility==='airport'
 export const capacity=k=>({airport:6,carrier:3,runway:1})[k]||0
 const ready=b=>b&&b.hp>0&&!b.build&&capacity(b.k)

@@ -101,8 +101,13 @@ assert.equal(mill.q.length,2)
 reset()
 const scout=w.add(0,'rifle',95.5,100.5)
 cmd(scout,'go','line patrol')
-run(33);assert.ok(scout.x<99.5&&scout.dest.x===95.5)
-run(15);assert.ok(scout.x<98&&scout.dest.x===100.5)
+// Test both reversals at the endpoints regardless of infantry speed.
+for(const x of [100.5,95.5]){
+ assert.equal(scout.dest.x,x)
+ for(let j=0;j<32&&scout.dest.x===x;j++)run(1)
+ assert.ok(Math.abs(scout.x-x)<.75)
+ assert.equal(scout.dest.x,196-x)
+}
 cmd(scout,'stop','')
 assert.equal(scout.patrol,null)
 cmd(scout,'go','line')

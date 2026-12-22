@@ -25,6 +25,7 @@ var session={}
 var state={}
 var units={}
 var nodes={}
+var survey=0
 var focus=Vector2.ZERO
 const FIELD_ZOOM=1.36
 var zoom=FIELD_ZOOM
@@ -204,6 +205,7 @@ func receive(p):
   state={}
   units.clear()
   nodes.clear()
+  survey=0
   selected.clear()
   groups.clear()
   effects.clear()
@@ -667,6 +669,7 @@ func headquarters():
    return
 func refresh():
  if not state:return
+ if selected:survey=0
  var u=one()
  var finished=state.win!=-1 or state.dead
  var tag=str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,u[17] if u else [],u[18].size() if u else 0,sound])
@@ -702,6 +705,9 @@ func hit(p,u):
  var d=db.types[u[1]]
  if d.get("b",false):
   var rel=(at(p)-pos).abs()
+  if u[1]=="gate":
+   var extent=Vector2(2.,.5) if int(u[14])%2 else Vector2(.5,2.)
+   return 499.+rel.length() if rel.x<=extent.x and rel.y<=extent.y else INF
   if rel.x<=d.get("span",d.size)/2. and rel.y<=d.size/2.:return 500.+pos.distance_to(at(p))
   if u[1]=="office":
    var from_base=p-screen(pos)
@@ -730,6 +736,16 @@ func choose(p,double=false):
  var id=pick(p)
  var add=Input.is_key_pressed(KEY_SHIFT)
  if not add:selected=[]
+ survey=0
+ if not selected and not units.has(id):
+  if nodes.has(id):survey=id
+  else:
+   for a in state.deposits:
+    var delta=(at(p)-Vector2(a[0],a[1])).abs()
+    if maxf(delta.x,delta.y)<1.5:
+     survey=-floori(a[0])-208*floori(a[1])
+     break
+  if survey:send({"op":"inspect","id":survey})
  if units.has(id):
   var u=units[id]
   if double and own(u):
@@ -811,7 +827,7 @@ func _unhandled_input(e):
   if e.keycode==KEY_ESCAPE:
    if place or attack or choosing_rally or intent:set_place("")
    elif state.win!=-1 or state.dead:leave()
-   elif selected and not showing_menu:selected=[];refresh()
+   elif (selected or survey) and not showing_menu:selected=[];survey=0;refresh()
    else:menu()
    return
   if showing_menu or state.dead or state.win!=-1:return
@@ -856,14 +872,15 @@ func _unhandled_input(e):
  if not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
   minimoving=false
   if pipe_start:
-   if mouse.y>=32 and mouse.y<size.y-panel_y:give("build","pipe",snap_pos(at(mouse)),pipe_start)
-   set_place("pipe" if e.shift_pressed else "")
+   if mouse.y>=32 and mouse.y<size.y-panel_y:give("build",place,snap_pos(at(mouse)),pipe_start)
+   set_place(place if e.shift_pressed else "")
    return
   if dragging:
    dragging=false
    if mouse.distance_to(origin)<5:choose(mouse)
    else:
     var rect=Rect2(origin,mouse-origin).abs()
+    survey=0
     if not e.shift_pressed:selected=[]
     for u in units.values():
      if own(u) and u[1]!="fpv" and not db.types[u[1]].get("b",false) and rect.has_point(band(u)[0]) and not selected.has(int(u[0])):selected.append(int(u[0]))
@@ -876,7 +893,7 @@ func _unhandled_input(e):
   else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
-   if place=="pipe":
+   if place in ["wall","reinforced","gate","pipe"]:
     var v=at(mouse)
     pipe_start=floori(v.x)+208*floori(v.y)
     checked=Vector2(-1,-1)
@@ -920,6 +937,7 @@ func draw_order_mark(mark):
   p=band(target)[0]
   if d.get("b",false):
    var dim=Vector2(d.get("span",d.size),d.size)
+   if target[1]=="gate":dim=Vector2(4,1) if int(target[14])%2 else Vector2(1,4)
    var corners=PackedVector2Array()
    for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]:
     corners.append(screen(Vector2(target[3],target[4])+v*(dim*.5+Vector2.ONE*(.05+.25*t))))
@@ -976,6 +994,9 @@ func paint():
   return
  if not state:return
  var team=int(session.seat)
+ if survey and state.inspection and state.inspection[0]==survey:
+  var info=state.inspection
+  diamond(Vector2(info[4],info[5]),Vector2.ONE*(3. if survey<0 else 1.),Color("ffe7a0"))
  for a in state.deposits:
   var v=Vector2(a[0],a[1])
   if not on_screen(v,60):continue
@@ -1017,7 +1038,10 @@ func paint():
     hud.draw_circle(to,4,GOLD)
     anchor=to
   if sel or id==hover:
-   if b:diamond(Vector2(u[3],u[4]),Vector2(d.get("span",d.size),d.size),Color("f5efd995"))
+   if b:
+    var dim=Vector2(d.get("span",d.size),d.size)
+    if u[1]=="gate":dim=Vector2(4,1) if int(u[14])%2 else Vector2(1,4)
+    diamond(Vector2(u[3],u[4]),dim,Color("f5efd995"))
    else:
     hud.draw_set_transform(p,0,Vector2(1,.5))
     hud.draw_arc(Vector2.ZERO,zoom*(23 if d.get("armor",false) or d.get("sea",false) else 10),0,TAU,32,Color("fffff3e0"),1.32,true)
@@ -1038,14 +1062,14 @@ func paint():
   var d=db.types[place]
   var s=snap_pos(at(mouse))
   var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
-  diamond(s,Vector2(d.get("span",d.size),d.size),Color("71f890") if ok else Color("ff6550"))
-  if place=="pipe":
+  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.get("span",d.size),d.size),Color("71f890") if ok else Color("ff6550"))
+  if place in ["wall","reinforced","gate","pipe"]:
    for j in check.get("route",[]):
     diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,Color("75ffa4") if ok else Color("ff6550"))
   else:deck.ghost(s,ok)
  var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
- if place=="pipe":
-  note="Drag from pump to refinery   /   Click to repair a gap"
+ if place in ["wall","reinforced","gate","pipe"]:
+  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a wall line   /   Shift to repeat"
   if pipe_start:
    note="No clear route" if not check.get("route",[]) else "%d sections   /   %d timber   /   %d steel"%[check.route.size(),check.cost[1],check.cost[2]]
  if repair_gap:
@@ -1451,7 +1475,7 @@ func draw_strategic():
  for strike in targets:
   var center_pt=screen(Vector2(strike.x,strike.y))
   hud.draw_set_transform(center_pt,0.,Vector2(1.,.5))
-  hud.draw_arc(Vector2.ZERO,9.*28.284*zoom,0,TAU,96,Color("ff694c"),2.5,true)
+  hud.draw_arc(Vector2.ZERO,float(strike.get("radius",16))*28.284*zoom,0,TAU,96,Color("ff694c"),2.5,true)
   hud.draw_circle(Vector2.ZERO,6.,Color("ff694c"))
   hud.draw_set_transform(Vector2.ZERO)
   if strike.has("end"):

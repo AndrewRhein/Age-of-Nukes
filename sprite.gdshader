@@ -8,12 +8,17 @@ uniform vec4 upper_rect;
 uniform vec2 shift;
 uniform vec3 team;
 uniform bool is_ground=false;
+uniform bool projected_ground=false;
+uniform bool blueprint=false;
+uniform bool steel=false;
 void vertex(){
  if(!is_ground){
   float x=VERTEX.x;
   float y=VERTEX.y+anchor-.5;
-  float foot=max(0.,-y)*1.414214;
-  VERTEX=vec3(x*.707107+foot,max(0.,y)*1.1547,-x*.707107+foot);
+  // Preserve the baked screen projection but put the entire field on
+  // the terrain plane, including the back half under passing troops.
+  float foot=(projected_ground?-y:max(0.,-y))*1.414214;
+  VERTEX=vec3(x*.707107+foot,projected_ground?0.:max(0.,y)*1.1547,-x*.707107+foot);
  }else{
   VERTEX=vec3(VERTEX.x,0.,-VERTEX.y);
   UV=vec2(.5+VERTEX.x*.5-VERTEX.z*.5,.5+VERTEX.x*.5+VERTEX.z*.5);
@@ -32,6 +37,15 @@ void fragment(){
  if(texel.a<.32)discard;
  vec3 c=texel.rgb;
  if(c.b>c.r*1.32&&c.b>c.g*1.16)c=team*clamp(c.b*1.25,.3,1.24);
+ if(steel){
+  float l=dot(texel.rgb,vec3(.30,.55,.15));
+  c=mix(vec3(.105,.14,.18),vec3(.83,.90,.95),smoothstep(.10,.82,l));
+  c+=vec3(.20,.21,.22)*smoothstep(.66,.96,l);
+ }
+ if(blueprint){
+  if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
+  c=mix(c,vec3(.40,.67,.81),.51);
+ }
  vec2 pos=MODEL_MATRIX[3].xz/208.;
  float f=textureLod(sight,pos,1.).r;
  ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);

@@ -7,10 +7,11 @@ const steps=()=>[1,N,-1,-N]
 export const point=j=>({x:j%N+.5,y:Math.floor(j/N)+.5})
 const at=(w,j)=>w.ids[w.fields[j]||w.block[j]]
 const network=o=>o&&['pipe','oil','refinery'].includes(o.k)
-export function reserve(w,x,y){
+export function reserve(w,x,y,separation=13){
+ if(x<3||y<3||x>N-4||y>N-4)return false
  const j=cell(x,y)
- for(const a of w.reserves.values())if(Math.hypot(x+.5-a.x,y+.5-a.y)<13)return false
- const pad={...point(j),size:3,stock:4800}
+ for(const a of w.reserves.values())if(Math.hypot(x+.5-a.x,y+.5-a.y)<separation)return false
+ const pad={...point(j),size:3,stock:4800,initialStock:4800}
  if(!w.site('home',pad))return false
  w.reserves.set(j,pad)
  w.footprint(pad,t=>w.oilLand[t]=j)
