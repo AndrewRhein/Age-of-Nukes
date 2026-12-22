@@ -39,6 +39,7 @@ var own=[]
 var production=[]
 var construction=[]
 var idle=[]
+var stalled=[]
 var troops=[]
 var staff=[]
 var faction=1
@@ -51,6 +52,7 @@ var page=0
 var last_group=""
 var roster_page=0
 var last_idle=0
+var last_stalled=0
 var last_prod=0
 var unit
 var group=[]
@@ -112,6 +114,7 @@ func reset():
  mode=0
  last_tick=-1
  last_idle=0
+ last_stalled=0
  last_prod=0
  selection_tag=""
  until=0
@@ -240,6 +243,7 @@ func update_data():
  staff=[]
  troops=[]
  idle=[]
+ stalled=[]
  production=[]
  construction=[]
  totals=[0,0,0,0]
@@ -248,6 +252,7 @@ func update_data():
   own.append(u)
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
+  if u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"):stalled.append(u)
   if u[1]=="worker":
    staff.append(u)
    if u[15]=="idle" and not u[31] and not u[30]:idle.append(u)
@@ -864,6 +869,9 @@ func hotkey(e):
   if engineering and page<2:page=2
   g.set_place("")
   return true
+ if e.ctrl_pressed and e.keycode==KEY_I:
+  activate("stalled",e.shift_pressed)
+  return true
  if e.ctrl_pressed or e.alt_pressed or e.keycode<KEY_A or e.keycode>KEY_Z:return false
  var key=String.chr(e.keycode)
  if key=="I":activate("idle",e.shift_pressed);return true
@@ -984,14 +992,22 @@ func activate(k,batch):
   "fast":g.speed(1 if g.state.speed==2 else 2,g.state.pause)
   "tree":toggle_tree()
   "menu":g.menu()
-  "idle":
-   if batch and idle:
-    g.selected=idle.map(func(a):return int(a[0]))
+  "idle","stalled":
+   var matches=idle if k=="idle" else stalled
+   if not matches:
+    flash("No idle workers" if k=="idle" else "No blocked routes")
+    return
+   if batch:
+    g.set_place("")
+    g.selected=matches.map(func(a):return int(a[0]))
     g.refresh()
     return
-   last_idle=choose_next(idle,last_idle)
-   if last_idle:focus_id(last_idle)
-   else:flash("No idle workers")
+   if k=="idle":
+    last_idle=choose_next(idle,last_idle)
+    focus_id(last_idle)
+   else:
+    last_stalled=choose_next(stalled,last_stalled)
+    focus_id(last_stalled)
   "production":
    last_prod=choose_next(production+construction,last_prod)
    if last_prod:focus_id(last_prod)
@@ -1085,6 +1101,14 @@ func top_strip():
  var list=[["idle",str(idle.size()),54,14,"I   ·   Next idle worker    Shift+I   ·   Select all idle workers"],["production",str(total),56,19,"Active and queued orders"],["timer","%02d:%02d"%[int(clock/60),clock%60],86,20,"Elapsed match time"]]
  if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,-1,"Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,-1,"Change speed"]])
  list.append(["menu","Menu",62,-1,"Game menu   ·   Esc"])
+ # Keep the warning beside the idle count only while routes are blocked.
+ if stalled:
+  var spare=w-5-r.end.x
+  for entry in list:spare-=entry[2]+3
+  if spare>=56:
+   list.push_front(["stalled","! "+str(stalled.size()),52,-1,"Blocked routes    Ctrl+I   ·   Locate    Shift-click   ·   Select all"])
+  else:
+   list[0][4]+="    ·    %d blocked (Ctrl+I)"%stalled.size()
  var xx=w-5
  for i in range(list.size()-1,-1,-1):
   var entry=list[i]
@@ -1092,7 +1116,7 @@ func top_strip():
   var rr=Rect2(xx,2,entry[2],25)
   var action=entry[0]
   var over=pressable(rr,["do",action],["info",entry[4],HINTS.get(action,"")])
-  box(rr,Color("44514b") if over else Color("182527"))
+  box(rr,Color("44514b") if over else Color("732d21") if action=="stalled" else Color("182527"))
   border(rr,GOLD if over else Color("87734d"))
   var pad=0
   if entry[3]>=0:

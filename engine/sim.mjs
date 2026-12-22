@@ -11,7 +11,7 @@ import {deploy} from './conquest.mjs'
 import {regions,nearest} from './regions.mjs'
 import {marchPath,approach} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {dropFor,deliver,assignment,distribute,resumeGather,startTrade,tradeStep} from './economy.mjs'
+import {access,dropFor,deliver,assignment,distribute,resumeGather,startTrade,tradeStep} from './economy.mjs'
 import {workTicks,capacity} from './gathering.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
@@ -639,26 +639,38 @@ export class World{
   if(u.task)this.gather(u)
   else this.idle(u)
  }
+ blockedWork(u,o){
+  if(u.job==='gather'){resumeGather(this,u,o);return}
+  if(u.job==='build'){
+   if(this.players[u.i].bot){this.finishSite(u);return}
+   u.retryAt=this.tick+20+u.id%10;u.retryLayout=this.layout;u.busy=0;u.path=null
+   return
+  }
+  if(u.job==='return'&&u.cargo){deliver(this,u,o);return}
+  this.idle(u)
+ }
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
  if(!o||o.hp<=0){if(u.job==='build'){this.finishSite(u);return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
+ // A soldier may approach the near side of a wall. A civilian needs
+ // actual access to the job. Recheck an existing route after a breach,
+ // new construction or a traffic blockade, even midway through a haul.
+ if(!u.path||u.workLayout!==this.layout){
+  u.workLayout=this.layout
+  if(this.gap(u,o)>1.09&&this.walkable(u,cell(u.x,u.y))&&!access(this,u,o)){
+   this.blockedWork(u,o);return
+  }
+ }
  if(o.k==='field'&&u.job==='gather'){
    const spot={id:-o.id,x:o.x+(u.id%3-1)*.56,y:o.y+((u.id/3|0)%3-1)*.56}
    if(dist(u,spot)>.86&&this.moveTo(u,spot,.72))return
  }
  if(this.gap(u,o)>1.09||this.block[cell(u.x,u.y)]===o.id){
- if(!this.moveTo(u,o,.8)){
- if(u.job==='gather'){resumeGather(this,u,o);return}
- if(u.job==='build'){
-  if(p.bot){this.finishSite(u);return}
-  u.retryAt=this.tick+20+u.id%10;u.retryLayout=this.layout;u.busy=0;u.path=null
+  if(!this.moveTo(u,o,.8))this.blockedWork(u,o)
   return
  }
- if(u.job==='return'&&u.cargo){deliver(this,u,o);return}
- this.idle(u)
- }return}
  u.angle=Math.atan2(o.y-u.y,o.x-u.x);u.busy++;
  if(o.k==='field'&&u.job==='gather'){
    // Only labor advances a plot. Deliver three loads per harvest before replanting.
@@ -756,7 +768,7 @@ export class World{
  if(--u.fuel<=0){if(u.job!=='idle')u.prev={...u.dest,target:u.target};this.idle(u);u.job='fuel';return}
  }
  if(u.job==='blocked'){
-  if(u.cargo){if(this.tick>=u.waitDrop)deliver(this,u)}
+  if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
   else if(this.tick>=u.retryAt||this.layout!==u.retryLayout)this.gather(u)
   return
  }

@@ -63,6 +63,29 @@ for(const mode of ['water','wall','assault']){
  assert.ok([...left,...right].every(u=>u.x>120&&u.job==='idle'))
 }
 
+// Four simultaneous crew orders share a flood fill. Gate owners stay
+// separate, including when the owner requests the first map.
+{
+ const w=arena(),units=[0,1,2,3].map(i=>({k:'worker',i}))
+ const lookup=i=>regions(w,units[i],N,false)
+ let probes=0
+ const walk=w.walkable.bind(w)
+ w.walkable=(u,j)=>{probes++;return walk(u,j)}
+ const a=lookup(0)
+ for(let i=1;i<4;i++)assert(lookup(i)===a)
+ assert.equal(probes,N*N)
+ const gate=w.add(0,'gate',100.5,100.5)
+ const j=cell(gate.x,gate.y)
+ assert(lookup(0).labels[j]&&!lookup(1).labels[j])
+ assert(lookup(1)===lookup(2))
+ assert(lookup(2)!==a)
+ w.add(1,'gate',105.5,100.5)
+ assert(lookup(2)===lookup(3))
+ assert(lookup(0)!==lookup(1)&&lookup(1)!==lookup(2))
+ assert(lookup(1).labels[cell(105,100)]&&!lookup(0).labels[cell(105,100)])
+}
+console.log('Pass: shared land connectivity and private gate access')
+
 // Gate and bridge completion change connectivity. Ships lose the same
 // crossing when the bridge connects land. Demolition reverses both.
 for(const kind of ['gate','bridge']){
@@ -276,7 +299,10 @@ console.log('Pass: reachable drop-offs, rerouting destroyed storage and cargo pr
  assert.equal(worker.cargo,14)
  assert.equal(p.stock[2],before)
  blocker.x-=6
- run(w,150)
+ worker.waitDrop=w.tick+100
+ w.step()
+ assert.equal(worker.job,'return','opening the gate should wake blocked deliveries immediately')
+ run(w,149)
  assert.equal(worker.cargo,0)
  assert.equal(p.stock[2],before+14)
 }

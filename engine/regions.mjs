@@ -5,6 +5,11 @@ export function regions(w,u,n,sea){
  const key=sea?'water':u.i
  const byTeam=w.regions??={}
  if(byTeam[key])return byTeam[key]
+ // Only finished friendly gates grant a team private land access. Share
+ // the base flood fill between teams without gates, including after each
+ // tree falls. Retain the team key for the short-route probe in World.
+ const shared=!sea&&!w.owned.some(o=>o.k==='gate'&&o.i===u.i&&!o.build)
+ if(shared&&byTeam.land)return byTeam[key]=byTeam.land
  const labels=new Int32Array(n*n),edges=[[]],queue=new Int32Array(n*n)
  for(let i=0;i<labels.length;i++)if(w.walkable(u,i))labels[i]=-1
  for(let seed=0;seed<labels.length;seed++){
@@ -24,7 +29,9 @@ export function regions(w,u,n,sea){
    if(edge)border.push(i)
   }
  }
- return byTeam[key]={labels,edges}
+ const map={labels,edges}
+ if(shared)byTeam.land=map
+ return byTeam[key]=map
 }
 
 // The nearest point outside a region must be on its boundary. Measure

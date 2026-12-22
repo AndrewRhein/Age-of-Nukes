@@ -90,10 +90,25 @@ for(const kind of ['gather','build']){
  const dest=kind==='gather'?w.node(106,100,1):w.add(0,'home',106,100,true)
  const wall=Array.from({length:208},(_,y)=>w.add(0,'wall',102.5,y+.5))
  go(w,u,dest);run(w,90)
+ assert.equal(u.x,99.5,'an inaccessible job led the worker into a wall')
  assert.equal(u.job,kind==='build'?'build':'blocked')
  assert(dest.build||dest.stock===150)
  wall[100].hp=0;run(w,130)
  assert(kind==='build'?!dest.build:dest.stock<150)
+}
+// A new wall during a haul must redirect the load immediately, even
+// when the worker already has a path to the first camp.
+{
+ const w=arena(),u=w.add(0,'worker',100.5,99.5)
+ const near=w.add(0,'mine',111,100),far=w.add(0,'mine',86,100)
+ u.carry=2;u.cargo=9
+ go(w,u,near);run(w,5)
+ assert(u.path.length&&u.target===near.id)
+ for(let y=0;y<208;y++)w.add(0,'wall',107.5,y+.5)
+ w.step()
+ assert(u.target===far.id&&u.cargo===9)
+ run(w,130)
+ assert.equal(w.players[0].stock[2],5009)
 }
 console.log('Pass: idle starts, rallies, local jobs, field orders, repairs, shift, stop and blockades')
 

@@ -38,7 +38,7 @@ export function nearestDrop(w,u,exclude){
 export function deliver(w,u,exclude){
  const drop=nearestDrop(w,u,exclude)
  w.idle(u)
- if(!drop){u.job='blocked';u.waitDrop=w.tick+20+u.id%10;return false}
+ if(!drop){u.job='blocked';u.waitDrop=w.tick+20+u.id%10;u.retryLayout=w.layout;return false}
  u.job='return';u.target=drop.id
  return true
 }

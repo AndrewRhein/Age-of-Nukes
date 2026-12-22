@@ -50,7 +50,7 @@ Your starting workers and new recruits wait for orders. Right-click a resource w
 
 Right-click a finished field to farm and replant that plot. Building a field alone leaves it fallow. To assign both jobs, place the field and Shift-right-click its foundation while the builders are selected. A gathering crew temporarily assigned to build or repair returns to its patch afterward. Shift-right-click a new resource to switch after one delivery. Move or Stop cancels the assignment.
 
-Workers prefer reachable collection points for food, timber and steel. If a depot falls during a return trip, they keep their cargo and try another reachable depot. If all exits are blocked, they wait and retry until a route becomes available, unless given a new order. Blocking a corridor can therefore interrupt resource deliveries. A new gathering order delivers the previous load before collecting more.
+Workers prefer reachable collection points for food, timber and steel. If a depot falls during a return trip, they keep their cargo and try another reachable depot. If all exits are blocked, they wait and retry until a route becomes available, unless given a new order. Blocking a corridor can therefore interrupt resource deliveries. The red **!** count beside idle workers tracks blocked routes. Click it or press Ctrl+I to visit each blocked crew. Shift-click it or use Ctrl+Shift+I to select them together. Only idle workers appear in Shift+I. A new gathering order delivers the previous load before collecting more.
 
 Select a fishing boat and choose **Fish here** for 2 Food/s. Right-click a second friendly market with a trade truck for Steel or a second fishing dock with a cargo ship for Money. Both routes pay on arrival. Move or Stop ends either job.
 
@@ -117,6 +117,7 @@ node tools/commander_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
+godot --headless --script tools/crew_test.gd
 godot --headless --script tools/kit_test.gd
 godot --headless -- --test=strategy
 godot --headless -- --test=orders

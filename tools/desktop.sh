@@ -22,6 +22,7 @@ node tools/commander_test.mjs
 node tools/check.mjs
 godot --headless --import
 godot --headless --script tools/motion_test.gd
+godot --headless --script tools/crew_test.gd
 godot --headless --script tools/kit_test.gd
 timeout 35 godot --headless -- --test=strategy 2>&1 | tee "$out/strategy.log"
 if grep -q "ERROR:" "$out/strategy.log"; then exit 1; fi
