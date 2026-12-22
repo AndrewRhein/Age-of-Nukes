@@ -43,7 +43,10 @@ export function indexTraffic(world,n){
   }
  }
  const last=world.closed
- if((last?.size||0)!==closed.size||[...closed].some(j=>!last.has(j)))world.layoutChanged()
+ if((last?.size||0)!==closed.size||[...closed].some(j=>!last.has(j))){
+  world.layoutChanged()
+  world.roadVersion++
+ }
  world.closed=closed
  // Alternate six-second batches when both approaches have traffic.
  // Units already in the throat finish before staging for another turn.

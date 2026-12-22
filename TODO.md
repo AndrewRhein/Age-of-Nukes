@@ -22,6 +22,8 @@ These requests supersede older rules in the play guide. Check items off when the
 
 ## Economy, match rules and interface
 
+- [x] Bring Steel home via road-bound warehouse trucks or container vessels between docks and naval yards. Support road bends, rally orders, blockades and repairs.
+- [ ] Hook dedicated truck and container vessel art to the existing trade and cargo roles once available.
 - [x] Make steel deposits last much longer and look metallic.
 - [x] Select resource nodes to inspect type and remaining amount.
 - [x] Group oil wells closer together and raise refinery cost so a few refineries serve longer pipeline networks.

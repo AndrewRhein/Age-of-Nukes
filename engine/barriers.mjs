@@ -68,7 +68,13 @@ export function lineQuote(w,i,k,start,end,n){
  for(const j of route){
   const x=j%n,y=Math.floor(j/n),v=w.ids[w.block[j]]
   if(!valid(j)||x<3||y<3||x>=n-3||y>=n-3)return fail
-  if(!gate&&v?.i===i&&barrier(v.k))continue
+  if(k==='road'){
+   // A drag can start and end inside a warehouse. Trim its footprint
+   // only at those ends so unrelated sites still block construction.
+   if(v?.k==='depot'&&v.i===i&&(v.id===w.block[start]||v.id===w.block[end]))continue
+   const pavement=w.ids[w.fields[j]]
+   if(pavement?.i===i&&['road','bridge'].includes(pavement.k))continue
+  }else if(!gate&&v?.i===i&&barrier(v.k))continue
   if(w.fields[j]||w.oilLand[j]||!w.land[j]||v&&!(gate&&wallAt(j)))ok=false
   tiles.push(j)
  }
@@ -81,7 +87,7 @@ export function lineQuote(w,i,k,start,end,n){
 import {types} from './roster.mjs'
 export function buildLine(w,p,workers,k,start,end,queue,n){
  const {route,cost,valid}=lineQuote(w,p.id,k,start,end,n)
- if(!valid)return w.note(p.id,'Check your supplies and choose a clear wall line.')
+ if(!valid)return w.note(p.id,k==='road'?'Check supplies and drag a clear road, up to 60 tiles.':'Check your supplies and choose a clear wall line.')
  cost.forEach((v,r)=>p.stock[r]-=v)
  let sites
  if(k==='gate'){

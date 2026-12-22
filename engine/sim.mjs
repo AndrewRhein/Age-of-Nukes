@@ -12,7 +12,8 @@ import {regions,nearest} from './regions.mjs'
 import {marchPath,approach} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild} from './construction.mjs'
-import {claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,startTrade,tradeStep} from './economy.mjs'
+import {claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
+import {startTrade,tradeStep,paved,truckExit} from './trade.mjs'
 import {workTicks,capacity} from './gathering.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
@@ -25,7 +26,7 @@ const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math
 export const basepoints=[[43,56],[165,152],[152,43],[56,165]];
 export class World{
  constructor(room){
- this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.strikes=[];this.shells=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
+ this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.strikes=[];this.shells=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  for(let j=0;j<N*N;j++){
  let x=j%N+.5,y=(j/N|0)+.5,u=x-mid,v=y-mid;
@@ -189,6 +190,7 @@ export class World{
  }else if(d.surface)this.footprint(o,j=>this.fields[j]=o.id)
  else if(o.b||i<0){this.footprint(o,j=>this.block[j]=o.id);this.layoutChanged()}
  if(k==='bridge'&&!unfinished)this.layoutChanged()
+ if((k==='road'||k==='bridge')&&!unfinished)this.roadVersion++
  return o
  }
  spawn(a,k){
@@ -202,13 +204,15 @@ export class World{
  // Only units near the search area can block an exit. Gather once per
  // attempt, including troops spawned earlier this tick and newly unloaded
  // passengers. The widest hull needs 5.7 tiles beyond the last probe.
- const layers=d.sea?13:8
+ const layers=k==='trade'?1:d.sea?13:8
+ const exitsTo=k==='trade'?truckExit(this,a):null
  const extent=z+layers-.5+(d.sea?5.7:2.5)
  const blockers=this.owned.filter(o=>!o.b&&!o.inside&&o.hp>0&&
   Math.abs(o.x-a.x)<=extent&&Math.abs(o.y-a.y)<=extent&&!types[o.k].air)
  let reachable
  for(let l=0;l<layers;l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
  let x=a.x+dx*(z+.5+l)+dy*off,y=a.y+dy*(z+.5+l)+dx*off,j=cell(x,y);
+ if(k==='trade'&&(!paved(this,j)||exitsTo&&!exitsTo.has(j)))continue
  if(d.sea){
   // Leave room for both ends of a long hull and for a turn out of port.
   const radius=d.sub?3.3:d.pop>=3?3:1.7
@@ -298,7 +302,7 @@ export class World{
  if(k==='pipe')return connect(this,p,units,c.target,cell(x,y),c.queue)
  const builders=units.filter(u=>canBuild(u,d))
  if(!this.canSchedule(builders,c.queue))return
- if(barrier(k))return buildLine(this,p,builders,k,c.target,cell(x,y),c.queue,N)
+ if(barrier(k)||k==='road')return buildLine(this,p,builders,k,c.target,cell(x,y),c.queue,N)
  let spot=this.snap(k,x,y);
  if(k==='oil'&&!this.reserves.get(cell(spot.x,spot.y))?.stock)return this.note(i,'Place the pump on a marked oil field')
  if(!this.site(k,spot,i))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
@@ -453,10 +457,11 @@ export class World{
  walkable(u,j){
    const tile=this.ids[this.fields[j]],b=this.ids[this.block[j]]
    const bridge=tile?.k==='bridge'&&!tile.build
+   if(u.k==='trade')return paved(this,j)
    if(this.closed?.size&&this.closed.has(j))return false
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&b.i===u.i)
  }
- idle(u){u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){if(u.trade)u.trade=null;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  if(u.k==='worker'&&o?.k==='field'&&o.i===u.i&&!o.build&&o.hp===o.max&&!claimField(this,u,o))return
@@ -582,7 +587,7 @@ export class World{
  // Short routes stay local. If this search gets expensive, share
  // connectivity with the rest of the army instead of proving the same
  // destination unreachable with a full-map search for every soldier.
- let probe=projected?-1:this.regions?.[types[u.k].sea?'water':u.i]?0:192
+ let probe=projected||u.k==='trade'?-1:this.regions?.[types[u.k].sea?'water':u.i]?0:192
  while(end){
   if(probe--===0){
    const map=regions(this,u,N,types[u.k].sea),id=map.labels[start]
@@ -621,6 +626,10 @@ export class World{
  const d=types[u.k];let target=o;
  if(!d.air){
  const original=o
+ if(u.k==='trade'){
+  u.march=null
+  if(!paved(this,cell(u.x,u.y)))return false
+ }
  if(u.march){
   if(u.approach&&u.approach.version!==this.layout){u.approach=null;u.path=null}
   o=approach(this,u,o,N,d.sea,range)
@@ -726,7 +735,7 @@ export class World{
     for(let j=0;j<left.length;j++){
      const o=this.ids[left[j]]
      const panel=o.k==='wall'||o.k==='reinforced'
-     if(left.length===1||!panel&&o.k!=='pipe')break
+     if(left.length===1||!panel&&o.k!=='pipe'&&o.k!=='road')break
      const other=this.ids[o.builder]
      const busy=other?.hp>0&&other.job==='build'&&other.target===o.id
      const score=(busy?N*N*2:0)+(panel?j:(o.x-u.x)**2+(o.y-u.y)**2)
@@ -736,7 +745,7 @@ export class World{
      }
     }
     const o=this.ids[left.splice(pick,1)[0]]
-    if(o.k==='pipe'||o.k==='wall'||o.k==='reinforced')o.builder=u.id
+    if(o.k==='pipe'||o.k==='road'||o.k==='wall'||o.k==='reinforced')o.builder=u.id
     this.idle(u);u.project={x:o.x,y:o.y};u.job='build';u.target=o.id;u.dest={x:o.x,y:o.y}
     return
    }
@@ -794,7 +803,7 @@ export class World{
    u.busy=ticks
  }
  if(u.job==='build'){
- if(o.build){o.build--;if(!o.build){this.oilDirty=true;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
+ if(o.build){o.build--;if(!o.build){this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
  else o.hp=Math.min(o.max,o.hp+2);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
@@ -1077,6 +1086,7 @@ export class World{
  if(air.fixed(o.k))air.release(this,o);
  if(['pipe','oil','refinery'].includes(o.k))this.oilDirty=true
  if(o.k==='pipe'){const p=this.players[o.i];if(!p.cuts.size)this.note(o.i,'Pipeline hit. Shift-click Oil to locate damage.');p.cuts.add(cell(o.x,o.y))}
+ if(o.k==='road'||o.k==='bridge')this.roadVersion++
  if(o.i<0||o.k==='bridge'||o.b&&!types[o.k].surface&&o.k!=='field')this.layoutChanged()
  if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});
  if(o.i>=0&&!o.inside&&!o.plan&&!o.replaced)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,height:o.height,b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});

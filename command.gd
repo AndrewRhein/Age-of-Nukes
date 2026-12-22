@@ -398,10 +398,12 @@ func actions():
   elif unit[1] in ["fishing","trade","cargo"]:
    slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
    title="Civilian orders"
+  elif unit[1]=="market" and not unit[9] and g.own(unit):
+   slots=["swap0","swap1","swap2"]
+   title="Exchange"
   elif producers:
    slots=producers[0][17].duplicate()
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
-   if unit[1]=="market":slots.append_array(["swap0","swap1","swap2"])
    var research_only=slots.all(func(k):return db.types.get(k,{}).get("tech",false))
    title="Research" if research_only else "Production"
    suffix="" if research_only else "Shift  ×5"
@@ -450,7 +452,7 @@ func actions():
    return
   if not unit:s="Jump to a facility or select a group."
   elif g.own(unit) and unit[1] in ["fishing","trade","cargo"]:
-   txt({"fishing":"Fish here   ·   2 Food per second","trade":"Right-click a second market.","cargo":"Right-click a second fishing dock."}[unit[1]],20,top+120,13,IVORY,260,TEXT)
+   txt({"fishing":"Fish here   ·   2 Food per second","trade":"Right-click another warehouse.","cargo":"Right-click a dock or naval yard."}[unit[1]],20,top+120,13,IVORY,260,TEXT)
    txt("Move or stop to cancel.",20,top+145,12,Color("c0cdc8"),258,TEXT)
    return
   elif producers and title=="Research":
@@ -527,7 +529,9 @@ func job(u):
  if u[31]:return u[31]
  if u[15]=="blocked":return "Route blocked"
  if u[15]=="fish":return "Fishing"
- if u[15]=="trade":return "Trading"
+ if u[15]=="trade":
+  if u.size()>34 and u[34]:return {"home":"To base","out":"Outbound","back":"Returning","recall":"Recalled"}.get(u[34].phase,"Trading")
+  return "Trading"
  if u[15]=="gather" and u[26]>=0:return ["Gathering food","Logging","Mining"][int(u[26])]
  if u[18] and u[18][0][1]<=0:return "Runway busy" if u[1]=="airport" else "Exit blocked"
  if u[18]:return "Researching" if db.types[u[18][0][0]].get("tech",false) else "Producing"
@@ -629,6 +633,7 @@ func queue_panel(u,x,y,w):
   info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
   var r=Rect2(x,y+141,w,21)
   if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
+ elif q and q[0][1]<=0 and u[1]=="depot":info="Clear a finished road tile beside the warehouse."
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","research","farm","lumber","mine","refinery"]:info="Research applies across your nation."
  elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
@@ -664,6 +669,9 @@ func stats(u,x,y,w,civ,friendly):
    list.append([3,"Network","+%d/s"%g.state.flow])
    if k=="oil" and u.size()>34 and u[34]:list.append([3,"Reserve",int(u[34].remaining)])
   if k=="hospital":list.append([21,"Healing","5 HP/s"])
+ if friendly and k in ["trade","cargo"] and u[15]=="trade" and u.size()>34 and u[34]:
+  list.append([2,"On board",int(u[34].load)])
+  list.append([2,"Per trip",int(u[34].value)])
  list.append([14,"Sight",int(u[27])])
  if d.get("carry",0):list.append([4,"Aboard","%d/%d"%[u[29],d.carry]])
  if list.size()<6 and d.get("damage",0)>0:list.append([23,"Targets","Air only" if d.get("only","")=="air" else "Sea only" if d.get("only","")=="sea" else "Air + land" if d.get("anti",false) else "Surface"])
@@ -677,6 +685,7 @@ func stats(u,x,y,w,civ,friendly):
   right(v[2],xx+spacing-73,yy+18,63,14)
  line(x,y+121,x+w,y+121,Color("93764288"))
  var tail=d.desc
+ if friendly and k in ["trade","cargo"] and u[31]=="Route blocked":tail="Route blocked. Reconnect the road or clear traffic." if k=="trade" else "Route blocked. Check the waterway between ports."
  if friendly and k=="field":tail="One worker per field. Ctrl-right-click to staff nearby plots."
  if friendly and k=="worker":
   if u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
@@ -759,7 +768,7 @@ func blueprint():
  var desc=d.desc
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
- txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe"] else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
+ txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
 func ghost(s,ok):
  var k=g.place
  var d=db.types[k]
@@ -1344,4 +1353,3 @@ func draw_tree():
    frame(btn,pressable(btn,["scroll",dir*count],[]))
    center("‹" if dir<0 else "›",btn.position.x,foot+44,43,22,GOLD)
   center("%d–%d / %d"%[first_row+1,first_row+count,rows.size()],x+w-145,foot+43,81,12,IVORY)
-

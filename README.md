@@ -68,7 +68,7 @@ Workers compare walking routes to reachable collection points for food, timber a
 
 Hover over **Food**, **Timber** or **Steel** for the amount workers delivered in the last 60 game seconds, cargo in transit, blocked crews, labor time and capacity. Deliveries exclude trades, refunds, fishing and starting supplies. A loaded worker counts toward the resource being delivered until unloading. Click the resource to select active workers. **Shift-click** it to cycle through blocked workers for that resource. An orange border indicates a blockage.
 
-Select a fishing boat and choose **Fish here** for 2 Food/s. Right-click a second friendly market with a trade truck for Steel or a second fishing dock with a cargo ship for Money. Both routes pay on arrival. Move or Stop ends either job.
+Select a fishing boat and choose **Fish here** for 2 Food/s. Move or Stop ends fishing.
 
 Open **F2 → Gathering** to find the collection building and see costs and prerequisites. Buy each upgrade once for all crews. The 2000s upgrade takes 14 seconds and the Current day upgrade takes 19 seconds and requires the first. Bots use the same queues and pay the same costs.
 
@@ -81,9 +81,17 @@ Open **F2 → Gathering** to find the collection building and see costs and prer
 
 Food, Timber and Steel take 2.5, 2.0 and 1.6 seconds of work per standard load across the three epochs with research. A field takes four loads of labor to ripen, then produces three loads over the harvest cycle before replanting. Travel time stays the same. University Logistics raises capacity from 14 to 20. Oil upgrades increase each connected pump from 4 to 5 to 6 oil/s and exhaust the same reserve sooner.
 
+## Steel trade
+
+- **Road freight** — Select a worker or engineer, open **Roads** and drag **Road** between two warehouses. Shift-drag successive stretches to bend the road around danger. Each drag covers up to 60 tiles. Existing friendly road or bridge sections are free to reuse. Join tiles edge to edge. Finish a road beside the warehouse to release a trained **Trade truck**.
+- **Sea freight** — Train a **Container vessel** at a fishing dock or naval yard. Pick a second dock or yard on connected water.
+- **Orders** — Right-click the other terminal with a trader selected, or set the home building’s rally on the other terminal before training. Choose sites at least eight tiles apart. You can trade with your own sites or another player's. Trade grants no ceasefire. Move or Stop cancels the route and forfeits the current load.
+- **Income** — Traders visit home, collect Steel at the other end and bring it home repeatedly. Select one to see the load and payout. Greater straight-line separation pays more. At 20 tiles a truck carries 15 Steel and a vessel carries 30. A winding road takes longer for the same payout. Markets still exchange stockpiles.
+- **Raids** — Trucks use the shortest connected stretch of finished pavement, including bridges. A cut forces a detour or stops the trucks until repaired. Parked armor can block traffic. Ctrl+I cycles blocked crews and traders. Killing a loaded trader denies the delivery.
+
 ## Victory and recovery
 
-In every match, destroy the last completed unit producer of every rival. HQ, markets, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
+In every match, destroy the last completed unit producer of every rival. HQ, warehouses, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
 
 Hover over the HQ button at the upper right of the minimap to check how many producers you have left. After losing HQ, press **H** to cycle through surviving producers. While another producer survives, select a worker and open **Military** to build one replacement headquarters. It costs 230 timber and 120 steel and takes 25 seconds with one worker. Epochs and completed research are preserved. After placement, H locates the new site.
 
@@ -146,6 +154,7 @@ node tools/navigation_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/civilians_test.mjs
+node tools/trade_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs

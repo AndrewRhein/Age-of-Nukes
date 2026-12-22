@@ -942,7 +942,7 @@ func _unhandled_input(e):
   else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
-   if place in ["wall","reinforced","gate","pipe"]:
+   if place in ["wall","reinforced","gate","pipe","road"]:
     var v=at(mouse)
     pipe_start=floori(v.x)+208*floori(v.y)
     checked=Vector2(-1,-1)
@@ -1112,13 +1112,13 @@ func paint():
   var s=snap_pos(at(mouse))
   var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
   if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.get("span",d.size),d.size),Color("71f890") if ok else Color("ff6550"))
-  if place in ["wall","reinforced","gate","pipe"]:
+  if place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
     diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,Color("75ffa4") if ok else Color("ff6550"))
   else:deck.ghost(s,ok)
  var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
- if place in ["wall","reinforced","gate","pipe"]:
-  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a wall line   /   Shift to repeat"
+ if place in ["wall","reinforced","gate","pipe","road"]:
+  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
   if pipe_start:
    note="No clear route" if not check.get("route",[]) else "%d sections   /   %d timber   /   %d steel"%[check.route.size(),check.cost[1],check.cost[2]]
  if repair_gap:

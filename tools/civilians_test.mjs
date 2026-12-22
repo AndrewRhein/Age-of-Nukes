@@ -114,10 +114,11 @@ for(const kind of ['gather','build']){
 }
 console.log('Pass: idle starts, rallies, local jobs, field orders, repairs, shift, stop and blockades')
 
-for(const [k,site,r] of [['trade','market',2],['cargo','dock',4]]){
+for(const [k,site,r] of [['trade','depot',2],['cargo','dock',2]]){
  const w=arena(),p=w.players[0]
  if(k==='cargo')w.land.fill(0)
- const a=w.add(0,site,91.5,100.5),b=w.add(0,site,111.5,100.5)
+ const a=w.add(0,site,91,100),b=w.add(0,site,111,100)
+ if(k==='trade')for(let x=92;x<110;x++)w.add(0,'road',x+.5,100.5)
  const u=w.add(0,k,94.5,100.5)
  u.home=a.id;w.recount();run(w,80)
  assert.equal(p.stock[r],5000)

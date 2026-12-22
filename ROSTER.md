@@ -77,9 +77,9 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `worker` | Worker | Headquarters | 1970s | 10 | worker |
-| `trade` | Trade truck | Market | 1970s | 10 | tigr-m |
+| `trade` | Trade truck | Warehouse | 1970s | 10 | tigr-m |
 | `fishing` | Fishing boat | Fishing dock | 1970s | 12 | boat |
-| `cargo` | Cargo ship | Fishing dock | 1970s | 14 | ship |
+| `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | ship |
 | `truck` | Transport truck | Vehicle factory | 2000s | 10 | tornado-g |
 
 ## Infantry (11)

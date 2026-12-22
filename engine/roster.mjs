@@ -21,9 +21,9 @@ site('lumber','Lumberyard',2,2,420,[0,45],6,'Timber collection point.',0,{drop:[
 site('mine','Mining camp',2,2,430,[0,50],6,'Steel collection point.',0,{drop:[2]})
 site('oil','Oil pump',9,3,660,[0,125,95],12,'Build on an oil field. Connect to a refinery for 4–6 oil/s.',0)
 site('refinery','Refinery',15,4,900,[0,440,320],16,'Receives oil through connected pipelines. One can serve multiple fields.',0)
-site('depot','Warehouse',2,2,480,[0,75],7,'Accepts food, timber and steel.',0,{drop:[0,1,2]})
-site('market','Market',2,3,720,[0,125],9,'Train trade trucks. Exchange surplus resources for supplies.')
-site('dock','Fishing dock',6,4,790,[0,105,35],9,'Build across the shore to launch civilian vessels.',0,{shore:true})
+site('depot','Warehouse',2,2,480,[0,75],7,'Accepts food, timber and steel. Train trade trucks at a finished road exit.',0,{drop:[0,1,2]})
+site('market','Market',2,3,720,[0,125],9,'Exchange surplus resources for supplies.')
+site('dock','Fishing dock',6,4,790,[0,105,35],9,'Launch fishing boats and container vessels. Trade with docks or naval yards.',0,{shore:true})
 site('university','University',0,4,990,[0,185,65],16,'Research economic upgrades.',1)
 site('power','Power plant',15,4,860,[0,110,90,40],14,'Factories work 25% faster. Does not stack.',1)
 site('hospital','Hospital',14,3,830,[0,110,70],12,'Restores 5 HP per second to nearby infantry and workers.',0,{heal:5})
@@ -36,7 +36,7 @@ site('works','Artillery factory',15,4,1150,[0,155,115],14,'Produce mobile artill
 site('airport','Airfield',5,3,940,[0,195,180,65],16,'Six aircraft berths. One runway handles landings and departures.',2,{span:11})
 site('heliport','Helipad',14,3,780,[0,120,115,40],12,'Build and refuel helicopters.',2)
 site('droneBase','Drone facility',10,3,680,[0,110,90,35],12,'Launch reconnaissance and strike drones.',2)
-site('port','Naval yard',13,4,1080,[0,150,65],12,'Build across the shore to launch warships.',0,{shore:true})
+site('port','Naval yard',13,4,1080,[0,150,65],12,'Launch warships and container vessels. Accepts sea trade.',0,{shore:true})
 site('shipyard','Advanced shipyard',13,5,1450,[0,225,180,50],20,'Build heavy ships and submarines on the shoreline.',2,{shore:true})
 site('armory','Armory',3,3,800,[0,120,65],12,'Research weapons and armor.',1)
 site('research','Military research center',10,4,970,[0,150,125],16,'Improve detection range across the force.',1)
@@ -57,7 +57,7 @@ site('fort','Military base',3,5,3800,[0,300,385,70],26,'Fortified stronghold. Ho
 site('silo','Nuclear missile silo',7,7,4200,[0,2800,4800,2700,9000],120,'Includes one missile. Construction is public. First launch starts an eight-minute deadline to win.',2,{requires:'research',study:'sensors'})
 category=categories[8]
 site('pipe','Pipeline',9,1,130,[0,3,4],1,'Drag from pump to refinery. Click to replace a lost section.',0,{surface:true,vision:2})
-site('road','Road',12,1,180,[0,4,2],1,'Ground units move 35% faster here.',0,{surface:true})
+site('road','Road',12,1,180,[0,4,2],1,'Drag connected stretches between warehouses. Trucks require roads. Ground speed +35%.',0,{surface:true})
 site('bridge','Bridge',11,1,550,[0,22,18],3,'Build continuous bridge sections over water.',0,{surface:true})
 site('runway','Runway',12,3,430,[0,45,45],6,'Emergency refueling strip. Supports one aircraft.',2,{surface:true})
 site('outpost','Watch post',7,1,310,[0,22],3,'Inexpensive early warning post.',0,{vision:13})
@@ -71,9 +71,9 @@ function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,d
 }
 category=categories[0]
 unit('worker','Worker','worker','hq',52,2.05,10,0,0,0,[48],6,'Gathers resources, constructs buildings and repairs structures.')
-unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click a second friendly market to start a steel trade route.')
+unit('trade','Trade truck','humvee','depot',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another warehouse connected by road. Brings Steel home.')
 unit('fishing','Fishing boat','boat','dock',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true})
-unit('cargo','Cargo ship','ship','dock',325,2.5,14,0,0,0,[0,100,55],12,'Right-click a second friendly dock to start a Money trade route.',{sea:true})
+unit('cargo','Container vessel','ship','dock',325,2.5,14,0,0,0,[0,100,55],12,'Right-click another dock or naval yard. Brings Steel home.',{sea:true})
 unit('truck','Transport truck','humvee','garage',145,4.1,10,0,0,0,[0,30,55,18],8,'Carries eight infantry or workers.',{carry:8})
 category=categories[1]
 unit('rifle','Rifleman','rifle','camp',86,2.7,10,4.3,10,8,[36,0,0,0,16],3,'General infantry. Can engage aircraft.',{anti:true})
@@ -139,6 +139,8 @@ for(const [k,name,facility,cost,desc] of [
 }
 addGathering(types)
 configureRoster(types)
+// Keep existing naval hotkeys stable. Both shoreline producers ship freight.
+types.port.train.push('cargo')
 // A temporarily locked, full or blockaded producer still sustains a nation.
 // Research-only queues and the silo's rearm action do not qualify.
 for(const d of Object.values(types))if(d.b)
@@ -149,4 +151,3 @@ export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
 export const QUEUE_LIMIT=15
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 export const canBuild=(u,d)=>u.k==='worker'||u.k==='engineer'&&['Defense','Infrastructure'].includes(d.category)
-

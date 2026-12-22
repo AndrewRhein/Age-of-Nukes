@@ -47,11 +47,15 @@ Five resources share one compact HUD. Use large, readable deposits and few routi
 |---|---|---|
 | Food | Farms and other food sources | Workers and mass infantry |
 | Timber | Large forests and lumberyards | Early construction and expansion |
-| Steel | Large deposits and mining camps | Armor, production and fortifications |
+| Steel | Large deposits, mining camps and returning trade convoys | Armor, production and fortifications |
 | Oil | Finite fields feeding pumps, pipelines and refineries | Heavy equipment and sustained air operations |
 | Money | Automatic taxes from homes and businesses | Personnel, procurement, research and strategic weapons |
 
 Houses provide population capacity and recurring tax income. Apartments scale housing. Businesses and skyscrapers add tax revenue and make a dense city a valuable target. Start with flat income per completed building and a simple business bonus capped by available housing. Show the resulting income per minute before placement. Avoid zoning, individual tax settings or assigning citizens to offices. Make repeated placement and rebuilding fast. Losing housing should slow reinforcement without deleting existing units.
+
+### Steel trade
+
+Use an owned warehouse or harbor as the home terminal. Road-bound trucks and seagoing container vessels bring back Steel from a second domestic or foreign terminal. Pay on delivery. A distant partner is worth defending, and choosing a longer road through safe territory costs time. Preserve ambushes, road cuts, blockades and rerouting as alternatives to attacking the city directly. Keep the shared vehicle IDs `trade` and `cargo` when the dedicated models arrive.
 
 ### Oil supply
 

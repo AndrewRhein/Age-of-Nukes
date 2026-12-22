@@ -49,6 +49,8 @@ try{
   const hq=own('hq')[0],factory=own('mill')[0],tank=own('tank')[0]
   assert(hq&&factory&&tank)
   assert(start.scores.length===2&&start.scores.every(v=>Number.isInteger(v)&&v>0))
+  assert(own('depot').some(a=>a[17].includes('trade')))
+  for(const k of ['port','dock'])assert(own(k).some(a=>a[17].includes('cargo')))
   assert(own('worker').length>=8&&own('worker').every(u=>u[15]==='idle'))
   assert.deepEqual(start.delivered,[0,0,0])
   assert.deepEqual(start.gathering,{ticks:[25,25,25],oil:4,load:20})
@@ -73,6 +75,11 @@ try{
     if(info.valid)break
    }
    assert(x<80)
+   const first=x+208*y
+   send({op:'check',k:'road',start:first,x:x+1.5,y:y+.5})
+   const road=await next(v=>v.check==='road')
+   assert.deepEqual(road.route,[first,first+1])
+   assert.deepEqual(road.cost,[0,8,4])
    command('build','home',own('worker').slice(0,3).map(a=>a[0]),x,y)
    st=await next()
    assert(st.units.some(u=>u[1]==='home'&&u[9]>0))

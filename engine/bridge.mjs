@@ -21,7 +21,7 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN21 '
+const protocol='AoN22 '
 const compatible=r=>typeof r?.name==='string'&&
  (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
 const mismatch='Different PC game version. Restart the launcher to update.'
@@ -89,7 +89,7 @@ function snapshot(){
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(air.runwayPose(w,u)):0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
-   sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
+   sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?{load:u.trade.load,value:u.trade.value,phase:u.trade.phase}:u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
  }
  for(const id of resources)if(!w.ids[id]){resources.delete(id);lost.push(id)}
  const fx=w.fx.filter(f=>f.t>lastFx&&vis[cell(f.x,f.y)])
@@ -180,7 +180,7 @@ async function handle(m){
   }catch(e){if(gen===generation)send({error:e.message})}
  }else if(w){
   if(m.op==='inspect'&&Number.isInteger(m.id))survey=m.id
-  if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(w,seat,m.start,cell(pt.x,pt.y)):barrier(m.k)?lineQuote(w,seat,m.k,m.start,cell(pt.x,pt.y),N):{valid:w.site(m.k,pt,seat)})});return}
+  if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(w,seat,m.start,cell(pt.x,pt.y)):(barrier(m.k)||m.k==='road')?lineQuote(w,seat,m.k,m.start,cell(pt.x,pt.y),N):{valid:w.site(m.k,pt,seat)})});return}
   if(m.op==='command'){
    if(m.mark)send({mark:m.mark,slots:w.markers(seat,m.data)})
    if(online){queue.push(m.data);return}

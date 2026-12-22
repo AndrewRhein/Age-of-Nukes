@@ -38,6 +38,15 @@ func _init():
  units[6][30]=[[90,90]]
  add_unit(7,"tank","attack","Route blocked")
  var deck=preload("res://command.gd").new(self)
+ units[3][34]={"phase":"back","load":31,"value":31}
+ if deck.job(units[3])!="Route blocked":
+  quit(20)
+  return
+ units[3][31]=""
+ if deck.job(units[3])!="Returning":
+  quit(21)
+  return
+ units[3][31]="Route blocked"
  deck.update_data()
  var key=InputEventKey.new()
  key.keycode=KEY_I

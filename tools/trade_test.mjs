@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict'
+import {World,N,cell,types} from '../engine/sim.mjs'
+import {lineQuote} from '../engine/barriers.mjs'
+import {paved} from '../engine/trade.mjs'
+
+function arena(){
+ const w=new World({players:[{civ:0},{civ:1}],seed:347,map:0})
+ w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice()
+ w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
+ w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0)
+ w.reserves.clear();w.layoutChanged();w.players[0].stock.fill(5000)
+ w.recount()
+ return w
+}
+function order(w,u,kind,o={},what='',queue=false){
+ w.command(0,{ids:[u.id],kind,what,target:o.id||0,x:100*(o.x||0),y:100*(o.y||0),queue})
+}
+function run(w,n,done=()=>false){
+ for(let t=0;t<n;t++){
+  w.step()
+  if(done())return true
+ }
+ return false
+}
+const road=(w,x,y)=>w.add(0,'road',x+.5,y+.5)
+function depots(w){
+ const a=w.add(0,'depot',80,90),b=w.add(0,'depot',100,90)
+ w.recount()
+ return [a,b]
+}
+function bend(w){
+ for(let y=90;y<=98;y++){road(w,81,y);road(w,98,y)}
+ for(let x=82;x<=97;x++)road(w,x,98)
+}
+{
+ const w=arena(),[a,b]=depots(w),p=w.players[0]
+ const u=w.add(0,'worker',81.5,91.5)
+ w.recount()
+ assert(w.orders(a).includes('trade'))
+ assert(!types.market.train.includes('trade'))
+ order(w,a,'go',b)
+ order(w,a,'train',{},'trade')
+ run(w,90)
+ assert.equal(a.q[0].left,0)
+ const drag=(x,y,X,Y,shift)=>order(w,u,'build',{x:X+.5,y:Y+.5,id:cell(x,y)},'road',shift)
+ const start=p.stock[2]
+ drag(81,90,81,94,false)
+ assert(!w.spawn(a,'trade'),'unfinished road released truck')
+ const q=lineQuote(w,0,'road',cell(81,94),cell(98,94),N)
+ assert(q.valid&&q.route.length===17)
+ drag(81,94,98,94,true)
+ drag(98,94,98,90,true)
+ assert.equal(start-p.stock[2],26*types.road.cost[2])
+ assert(run(w,1000,()=>p.stock[2]>start-52),'worker-built route did not pay')
+ assert.equal(w.owned.filter(o=>o.k==='road'&&!o.build).length,26)
+ assert.equal(w.owned.find(o=>o.k==='trade').job,'trade')
+}
+console.log('Pass: Shift-drag, junction costs, actual construction, blocked exit and automatic rally')
+{
+ const w=arena(),[a,b]=depots(w),p=w.players[0]
+ bend(w)
+ road(w,79,91) // isolated spur on the first production exit
+ order(w,a,'go',b)
+ const u=w.spawn(a,'trade')
+ assert.equal(u.x,81.5)
+ w.recount()
+ const amount=u.trade.value
+ let maxY=0
+ assert(run(w,200,()=>{
+  assert(paved(w,cell(u.x,u.y)));maxY=Math.max(maxY,u.y)
+  return u.trade.load>0
+ }))
+ assert(maxY>=98&&p.stock[2]===5000)
+ const section=w.ids[w.fields[cell(90,98)]]
+ section.hp=0
+ run(w,120)
+ assert(u.retryAt>w.tick&&u.trade.load===amount&&p.stock[2]===5000)
+ road(w,90,98)
+ assert(run(w,150,()=>p.stock[2]>5000))
+ assert.equal(p.stock[2],5000+amount)
+ assert.equal(u.trade.load,0)
+ order(w,u,'go',{x:52,y:64})
+ run(w,60,()=>{assert(paved(w,cell(u.x,u.y)))})
+ assert.equal(p.stock[2],5000+amount)
+ order(w,u,'go',b)
+ assert(run(w,280,()=>u.trade.load))
+ order(w,u,'stop')
+ run(w,140)
+ assert.equal(p.stock[2],5000+amount)
+}
+console.log('Pass: connected exits, detours, loaded road cuts and repairs, off-road commands, cancellation')
+{
+ const w=arena(),[a,b]=depots(w),p=w.players[0]
+ bend(w)
+ const trucks=[]
+ for(let tick=0;tick<800&&trucks.length<24;tick++){
+  if(tick%12===0){
+   const src=trucks.length%2?a:b
+   order(w,src,'go',src===a?b:a)
+   const u=w.spawn(src,'trade')
+   if(u){trucks.push(u);w.recount()}
+  }
+  w.step()
+ }
+ assert.equal(trucks.length,24)
+ const paid=new Set(),before=p.stock[2]
+ run(w,1200,()=>{
+  for(const u of trucks){
+   assert(paved(w,cell(u.x,u.y)))
+   if(u.trade.phase==='back')paid.add(u.id)
+  }
+ })
+ assert.equal(paid.size,24,JSON.stringify(trucks.map(u=>[u.x,u.y,u.trade.phase])))
+ assert(p.stock[2]>=before+24*5*trucks[0].trade.value,'convoy stalled')
+ assert.equal(w.roadCache.ends.size,2)
+}
+console.log('Pass: two-way convoy through bends, shared directions')
+{
+ const w=arena(),p=w.players[0]
+ w.land.fill(0);w.terrain.fill(-9)
+ const a=w.add(0,'port',80,90),b=w.add(1,'dock',108,90)
+ for(let y=0;y<99;y++)w.land[cell(95,y)]=1
+ order(w,a,'go',b)
+ const u=w.spawn(a,'cargo')
+ w.recount()
+ assert(w.orders(a).includes('cargo')&&types.dock.train.includes('cargo'))
+ let maxY=0
+ assert(run(w,260,()=>{
+  assert(!w.land[cell(u.x,u.y)])
+  maxY=Math.max(maxY,u.y)
+  return u.trade.load
+ }))
+ assert(maxY>99&&p.stock[2]===5000)
+ const load=u.trade.load
+ assert(run(w,230,()=>p.stock[2]>5000))
+ assert.equal(p.stock[2],5000+load)
+ assert.equal(p.stock[4],5000)
+ b.hp=0
+ run(w,440)
+ assert.equal(u.job,'idle')
+ assert(w.gap(u,a)<1)
+ assert.equal(p.stock[2],5000+load)
+}
+console.log('Pass: foreign dock and naval yard, peninsula, Steel only on return, missing partner recall')
+{
+ const w=arena(),[a,b]=depots(w),p=w.players[0]
+ const q=lineQuote(w,0,'road',cell(a.x,a.y),cell(b.x,b.y),N)
+ assert(q.valid&&q.route.length===18)
+ for(let x=81;x<=98;x++)road(w,x,90)
+ const u=w.spawn(a,'trade')
+ w.recount();order(w,u,'go',b)
+ const value=u.trade.value
+ run(w,8)
+ // A cut should use a connected bypass immediately. No added detour bonus.
+ for(let x=87;x<=93;x++)road(w,x,91)
+ w.ids[w.fields[cell(90,90)]].hp=0
+ let bypass=false
+ assert(run(w,130,()=>{
+  if(u.y>=91)bypass=true
+  return p.stock[2]>5000
+ }))
+ assert(bypass&&p.stock[2]===5000+value)
+ assert(run(w,140,()=>u.trade.load))
+ u.hp=0
+ run(w,150)
+ assert.equal(p.stock[2],5000+value)
+}
+{
+ const w=arena(),[a,b]=depots(w),p=w.players[0]
+ for(let x=81;x<=98;x++)road(w,x,90)
+ const u=w.spawn(a,'trade'),tank=w.add(0,'tank',90.5,90.5)
+ w.recount();order(w,u,'go',b);order(w,tank,'stop')
+ run(w,170)
+ assert(u.x<90.5&&p.stock[2]===5000)
+ order(w,tank,'go',{x:90.5,y:98.5})
+ assert(run(w,150,()=>p.stock[2]>5000))
+ const stock=p.stock[2]
+ assert(run(w,120,()=>u.trade.load))
+ a.hp=0
+ run(w,100)
+ assert.equal(p.stock[2],stock)
+ assert.equal(u.job,'idle')
+}
+console.log('Pass: terminal trimming, equal pay for bypass, ambush, parked armor and loss of home')

@@ -210,32 +210,3 @@ export function resumeGather(w,u,exclude){
  }
  u.job='gather';u.target=o.id;u.dest={x:o.x,y:o.y}
 }
-
-// A route only begins on the player's order. Visit both real buildings
-// before earning anything, even if the vehicle was moved away from home.
-export function startTrade(w,u,end){
- const site=u.k==='trade'?'market':'dock'
- if(end.k!==site||end.i!==u.i||end.build)return false
- let start=w.ids[u.home]
- const valid=a=>a.i===u.i&&a.k===site&&!a.build&&a.hp>0&&a!==end
- if(!start||!valid(start))start=w.near(u,valid)
- if(!start)return false
- u.trade=[start.id,end.id];u.job='trade';u.target=start.id;u.lastVisit=null
- return true
-}
-export function tradeStep(w,u){
- const [a,b]=u.trade.map(id=>w.ids[id])
- if(!a||!b||a.hp<=0||b.hp<=0){w.idle(u);return}
- const dest=w.ids[u.target]
- if(w.gap(u,dest)<=1.09){
-  if(u.lastVisit){
-   const haul=Math.hypot(u.x-u.lastVisit.x,u.y-u.lastVisit.y)
-   if(haul<1){w.idle(u);return}
-   w.players[u.i].stock[u.k==='cargo'?4:2]+=Math.ceil(Math.min(haul,Math.hypot(a.x-b.x,a.y-b.y))*.8)
-  }
-  u.lastVisit={x:u.x,y:u.y};u.retryAt=0;u.target=dest===a?b.id:a.id;u.path=null
-  return
- }
- if(u.retryAt>w.tick&&u.retryLayout===w.layout)return
- if(!w.moveTo(u,dest,.8)){u.retryAt=w.tick+20+u.id%10;u.retryLayout=w.layout;u.path=null}
-}
