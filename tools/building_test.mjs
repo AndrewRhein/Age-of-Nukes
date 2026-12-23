@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {lineQuote} from '../engine/barriers.mjs'
+import {accepts,HELP_RADIUS} from '../engine/construction.mjs'
 import {N,cell} from '../engine/sim.mjs'
 import {World,types} from '../engine/sim.mjs'
 
@@ -108,6 +109,70 @@ for(const vertical of [false,true]){
  assert(!w.owned.some(o=>o.i===0&&o.plan))
 }
 console.log('Pass: site clearance, plan immunity, local projects, resource handoff, exclusive fields, paid walls and four-cell gates')
+// What builders do after finishing: drop-offs start matching work, other
+// buildings send them to a nearby unfinished site or leave them idle.
+assert.deepEqual([accepts('lumber'),accepts('mine'),accepts('farm'),accepts('field'),accepts('depot'),accepts('hq')],
+ [[1],[2],[0],[0],[0,1,2],[0,1,2]])
+for(const k of ['guard','lookout','home','camp','dock','market','armory'])assert.deepEqual(accepts(k),[],k)
+{
+ // Warehouse: the nearest resource it accepts, whichever kind it is.
+ const w=arena(),u=w.add(0,'worker',97.5,100.5)
+ const steel=w.node(103,100,2),tree=w.node(100,106,1)
+ const v=w.add(0,'depot',100,100,true)
+ go(w,u,v);run(w,260)
+ assert(!v.build&&u.task?.r===2&&u.source===steel.id&&w.players[0].stock[2]>5000,'warehouse')
+ assert.equal(w.players[0].stock[1],5000)
+}
+{
+ // Lumberyard with only steel nearby: never wander off to mine.
+ const w=arena(),u=w.add(0,'worker',97.5,100.5)
+ w.node(103,100,2)
+ const v=w.add(0,'lumber',100,100,true)
+ go(w,u,v);run(w,200)
+ assert(!v.build&&u.job==='idle'&&!u.task)
+ assert.equal(w.players[0].stock[2],5000)
+}
+{
+ // A gatherer ordered straight to build a tower stops there. It does not
+ // walk back to its trees, even with a lumberyard beside them.
+ const w=arena(),u=w.add(0,'worker',101.5,100.5),tree=w.node(104,100,1)
+ w.add(0,'lumber',101,103)
+ go(w,u,tree);run(w,40)
+ assert.equal(u.task?.r,1)
+ build(w,u,'guard',96,96)
+ const tower=w.owned.find(a=>a.k==='guard')
+ assert(!u.task)
+ run(w,240)
+ assert(!tower.build,'tower')
+ const timber=w.players[0].stock[1]
+ run(w,120)
+ assert(u.job==='idle'&&!u.task&&u.target===0)
+ assert.equal(w.players[0].stock[1],timber)
+}
+{
+ // A tower with an unfinished friendly site nearby: help build it.
+ const w=arena(),u=w.add(0,'worker',97.5,96.5)
+ build(w,u,'guard',96,96)
+ const tower=w.owned.at(-1),site=w.add(0,'home',96+HELP_RADIUS-2,96,true)
+ const tree=w.node(99,99,1)
+ run(w,240)
+ assert(!tower.build)
+ assert(u.job==='build'&&u.target===site.id||!site.build,'help nearby site')
+ run(w,200)
+ assert(!site.build&&u.job==='idle'&&!u.task)
+ assert(tree.stock===tree.initialStock)
+}
+{
+ // Shift-queued construction from a gathering job returns to the patch.
+ const w=arena(),u=w.add(0,'worker',101.5,100.5),tree=w.node(104,100,1)
+ w.add(0,'lumber',101,103)
+ go(w,u,tree);run(w,40)
+ build(w,u,'lookout',97.5,96.5,0,true)
+ const post=w.owned.find(a=>a.k==='lookout')
+ run(w,320)
+ assert(!post.build&&u.task?.r===1&&['gather','return'].includes(u.job),'queued return')
+}
+console.log('Pass: drop-offs start matching work, other buildings help nearby or idle, queued work resumes the patch')
 {
  const w=arena(),b=w.add(0,'bomber',96,100),target=w.add(1,'tank',100,100)
  const friend=w.add(0,'tank',101,100),plan=w.add(0,'home',99,100,true)

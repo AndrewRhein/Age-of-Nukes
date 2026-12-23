@@ -64,24 +64,38 @@ export function begin(w,u,o){
 
 // Only a completed construction order can start another job. Bound the
 // chain to the original site so it cannot walk across the map indefinitely.
+// A drop-off sends its builder to the resource it accepts. Any other
+// building sends them to a nearby unfinished friendly site, or nowhere:
+// the caller leaves them idle instead of resuming an unrelated job.
+export const HARVEST_RADIUS=9,HELP_RADIUS=10
+export function accepts(k){
+ if(k==='field')return [0]
+ if(k==='hq')return [0,1,2]
+ return types[k]?.drop||[]
+}
+function harvest(w,u,done){
+ const list=accepts(done.k)
+ if(!list.length)return null
+ const options=done.k==='field'?[done]:list.flatMap(r=>patch(w,{x:done.x,y:done.y,r},HARVEST_RADIUS))
+ if(done.k!=='field'&&list.includes(0))
+  for(const f of w.owned)if(f.k==='field'&&f.i===u.i&&distance(f,done)<=HARVEST_RADIUS**2)options.push(f)
+ const free=options.filter(v=>sourceFor(u,v,v.r)&&(v.k!=='field'||!fieldOwner(w,v)||fieldOwner(w,v)===u))
+ // Barns fill their own plots first. Mixed drop-offs take the nearest work.
+ const farm=done.k==='farm'||done.k==='field'
+ free.sort((a,b)=>farm&&Number(b.k==='field')-Number(a.k==='field')||distance(a,done)-distance(b,done))
+ return free.find(v=>access(w,u,v))||null
+}
 export function afterBuild(w,u,done){
  if(u.k!=='worker'||u.route.length||w.players[u.i].bot)return false
  const anchor=u.project||done
- const r={mine:2,lumber:1,farm:0,field:0}[done.k]
- if(r!==undefined){
-  const options=done.k==='field'?[done]:patch(w,{x:done.x,y:done.y,r},9)
-  if(done.k==='farm')for(const f of w.owned)if(f.k==='field'&&distance(f,done)<=81)options.push(f)
-  const free=options.filter(v=>sourceFor(u,v,r)&&(v.k!=='field'||!fieldOwner(w,v)||fieldOwner(w,v)===u))
-  free.sort((a,b)=>Number(b.k==='field')-Number(a.k==='field')||distance(a,done)-distance(b,done))
-  const source=free.find(v=>access(w,u,v))
-  if(source){
-   w.order(u,source.x,source.y,source)
-   return true
-  }
+ const source=harvest(w,u,done)
+ if(source){
+  w.order(u,source.x,source.y,source)
+  return true
  }
  // Leave other crews' queued instructions alone, including pipe routes.
  const sites=w.owned.filter(o=>o.i===u.i&&o.b&&o.build&&o.hp>0&&o.k!=='pipe'&&
-  distance(o,anchor)<=64&&canBuild(u,types[o.k]))
+  distance(o,anchor)<=HELP_RADIUS**2&&canBuild(u,types[o.k]))
  if(!sites.length)return false
  const reserved=new Set()
  for(const v of w.army)if(v.i===u.i&&v.hp>0){

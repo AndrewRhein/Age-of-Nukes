@@ -405,6 +405,7 @@ export class World{
      if(split?.has(u.id))order.id=split.get(u.id).id
      this.dispatch(u,order)
      if(split&&u.job==='gather')u.task=assignment(tar)
+     this.dropTask(u)
     }
    }
  }else if(kind==='stop')for(let u of units){
@@ -431,7 +432,13 @@ export class World{
    }
    this.clearRoute(u)
    this.startSites(u,ids)
+   this.dropTask(u)
   }
+ }
+ // A direct construction order replaces a player's gathering assignment.
+ // Shift-queued sites and repairs return to the old patch afterwards.
+ dropTask(u){
+  if(u.k==='worker'&&u.job==='build'&&this.ids[u.target]?.build&&!this.players[u.i].bot){u.task=null;u.source=0}
  }
  startSites(u,ids){
   this.idle(u);u.braced=false;u.follow=ids.slice()
