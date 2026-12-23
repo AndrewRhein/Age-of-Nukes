@@ -175,6 +175,13 @@ func network():
         marker.close()
     if test=="lobby":open_lobby()
     if test=="setup":setup_ui()
+    if test=="launch":
+     # Start from the setup screen with non-default seats and options.
+     setup_ui()
+     profile.map=5;profile.size=1;profile.count=3;profile.pop=2;profile.god=true;profile.reveal=2;profile.era=1;profile.resources=2
+     set_color(1,6)
+     set_civ(2,0)
+     start_setup()
     if test=="options":options_ui()
     if test=="models":menu_mode="models";home()
     if test in ["desert","oasis","dunes"]:
@@ -654,6 +661,8 @@ func setup_ui():
  var w=r.size.x
  var mode=int(profile.mode)
  var fixed_map=mode in [3,4]
+ # Conquest always opens in the 2000s; a later start is still possible.
+ var floor_era=1 if mode==1 else 0
  heading("Single Player   ·   "+MODES[mode],x+26,y+12,w*.62,28)
  label(MODE_INFO[mode],x+28,y+52,w*.62,22,14,FADE)
  # Players: slot, nation, colour.
@@ -693,7 +702,7 @@ func setup_ui():
   ["Map size",SIZES,int(profile.size),func(i):profile.size=i;setup_ui(),fixed_map],
   ["Difficulty",LEVELS,int(profile.level),func(i):profile.level=i,mode==4],
   ["Resources",PLENTY,int(profile.resources),func(i):profile.resources=i,fixed_map],
-  ["Starting era",db.ages,int(profile.era),func(i):profile.era=i,fixed_map],
+  ["Starting era",db.ages.slice(floor_era),maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map],
   ["Population limit",POPS.map(func(n):return str(n)),int(profile.pop),func(i):profile.pop=i,fixed_map],
   ["Victory",VICTORY,int(profile.victory),func(i):profile.victory=i;setup_ui(),fixed_map],
   ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or int(profile.victory)!=2],
@@ -1829,6 +1838,22 @@ func qa():
    print("Tree branch checks complete")
    get_tree().quit()
   test_stage+=1
+  return
+ if test=="launch":
+  if not state or elapsed<.3:return
+  var problems=[]
+  if session.players.size()!=3:problems.append("seats %d"%session.players.size())
+  if int(session.players[1].color)!=6 or vis.palette[1]!=vis.base_palette[6]:problems.append("seat colour")
+  if int(session.players[2].civ)!=0:problems.append("seat nation")
+  if not state.god or int(state.cap)!=150:problems.append("god mode population %d"%int(state.cap))
+  if int(state.era)!=1:problems.append("starting era")
+  if session.get("biome","")!="desert" or not vis.desert:problems.append("desert biome")
+  if problems:
+   printerr("ERROR: setup screen options did not reach the match: ",problems)
+   get_tree().quit(51)
+   return
+  print("Setup screen launch verified")
+  get_tree().quit()
   return
  if test=="commands":
   if not state or not deck.buttons or elapsed<.25:return

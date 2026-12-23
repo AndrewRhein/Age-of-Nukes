@@ -170,7 +170,7 @@ async function handle(m){
   const plan=desert(room.map)?desertPlan(room,bases,N/2):null
   const tiles=new Uint8Array(N*N)
   for(let j=0;j<N*N;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%N+.5,(j/N|0)+.5,N/2,bases,plan)*15))
-  send({preview:b64(tiles),map:room.map,size:room.size,bases:bases.slice(0,Math.max(2,Math.min(4,m.count|0)))})
+  send({preview:b64(tiles),biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases:bases.slice(0,Math.max(2,Math.min(4,m.count|0)))})
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ
