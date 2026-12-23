@@ -483,6 +483,10 @@ func update_kit(rig,u,d,seat,air,time,action):
    body.rotation.y=0
    continue
   match model.keys[j]:
+   "freight":
+    # Only the owner receives a manifest. The viewer and other seats
+    # always see the complete model, regardless of the shipment.
+    part.visible=u.size()<=34 or not u[34] or u[34].load>0
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
     if model.keys[j]=="barrel":

@@ -1,4 +1,5 @@
 // Build-time adapter. Only the selected models ship, never the viewer or Three.js.
+import {freightModel} from './freight.mjs'
 import {poseInfantry,clips} from './infantry_motion.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -76,7 +77,7 @@ const vehicles={
  destroyer:[10,.30,'T','MG',[3.1,.02,.1]],arty:[11,.30,'T','G',[6,0,0]],
  mlrs:[13,.286,'cr','cr',[2.6,.62,.074]],aa:[15,.23,'T','P',[3.04,-.42,-.42]],
  sam:[15,.23,'T','P',[1.385,.2,-.13]],radar:[15,.23],humvee:[19,.283,'pintle',null,[.97,2.81,0]],
- recovery:[9,.28],trade:[19,.26],truck:[13,.235]
+ recovery:[9,.28],truck:[13,.235]
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
  fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
@@ -273,7 +274,6 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
     Math.abs(center.y-1.98)<.14&&extent.y<.28&&(!o.name||o.name==='leStrip')
    if(o.name==='stab'||names.includes('stab')||detail)return center.z<0?'stabL':'stabR'
   }
-  if(k==='trade'&&names.includes('pintle'))return null
   if(k==='truck'&&center.x<-.34&&center.y>1.4)return null
   if(k==='mlrs'&&o.userData.launch)return 'turret'
   if(k==='aa'&&o.userData.tube||k==='sam'&&o.userData.cannon)return null
@@ -400,6 +400,19 @@ function infantry(catalog,k){
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
  console.log('Baked',k,spec.id,dirs*poses)
 }
+function freight(types,catalog,encode){
+ for(const k of ['trade','cargo']){
+  const model=freightModel(THREE,k)
+  const batches=collect(model,1,new V(),{},(_,names)=>names.includes('freight')?'freight':'body')
+  const portrait=next++,frame=raster(atlas,portrait,side,batches,{},0,null,1.15)
+  const size=new THREE.Box3().setFromObject(model.root).getSize(new V())
+  const keys=['body','freight']
+  catalog[k]={kit:true,name:types[k].name,source:k==='trade'?'container-truck':'container-vessel',
+   portrait,...frame,footprint:[size.x,size.z].map(x=>+x.toFixed(4)),s:1,keys,
+   frames:[keys.map(key=>[encode(batches[key]),0,0,0])],tip:null,tipPart:0,turret:false}
+ }
+}
+
 // Generic shared hulls in tile coordinates. The sail, dorsal hatch bank
 // and tail surfaces keep the two classes distinct at normal field zoom.
 function submarines(catalog,encode){
@@ -536,6 +549,7 @@ export function bakeKit(types,catalog,encode){
  facilities(types,catalog,encode)
  droneModel(catalog,encode)
  submarines(catalog,encode)
+ freight(types,catalog,encode)
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))

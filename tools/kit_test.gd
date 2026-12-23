@@ -49,6 +49,14 @@ func test():
   return
  vis.update_strikes([],150.)
  if not vis.incoming.is_empty():quit(48);return
+ for k in ["trade","cargo"]:
+  if not vis.db.catalog.has(k) or not vis.db.catalog[k].get("kit",false):
+   printerr("Missing dedicated freight role ",k)
+   quit(52)
+   return
+ if vis.db.catalog.trade.portrait==vis.db.catalog.cargo.portrait:
+  quit(53)
+  return
  for k in vis.db.catalog:
   var m=vis.db.catalog[k]
   if k=="operator" and (m.get("source","")!="us-drone-op" or m.get("texture","")!="operator" or not m.get("kit",false)):
@@ -107,6 +115,36 @@ func test():
     if not m.source.ends_with("-rts") or maxf(m.footprint[0],m.footprint[1])<limit-.01:
      printerr("Standalone model or footprint missing ",k)
      quit(35)
+     return
+  if k in ["trade","cargo"]:
+   if m.turret or m.tip or m.keys!=["body","freight"] or rig.parts.size()!=2:
+    printerr("Unexpected freight rig ",k)
+    quit(54)
+    return
+   var hull=rig.parts[0]
+   var load_mesh=rig.parts[1]
+   var bounds=hull.get_aabb().merge(load_mesh.get_aabb())
+   if k=="trade" and (absf(bounds.position.y)>.001 or bounds.position.z<-.21 or bounds.end.z>.21):
+    printerr("Truck outside its lane or off the road")
+    quit(55)
+    return
+   if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<4. or bounds.size.x>5.5):
+    printerr("Vessel misses waterline or exceeds ship scale")
+    quit(56)
+    return
+   # The model viewer uses a short snapshot. Only the owner receives
+   # the live load. Reuse the same rig across pickups and deliveries.
+   if not load_mesh.visible:
+    quit(57)
+    return
+   u.resize(35)
+   u[15]="trade"
+   for manifest in [{"load":0},{"load":15},{"load":0},null]:
+    u[34]=manifest
+    vis.update(u,.016,.32,true)
+    if not hull.visible or load_mesh.visible!=(manifest==null or manifest.load>0):
+     printerr("Incorrect freight visibility ",k," ",manifest)
+     quit(58)
      return
   if k=="fpv":
    u[14]=1.65
@@ -278,4 +316,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==88 else 5)
+ quit(0 if tested==89 else 5)
