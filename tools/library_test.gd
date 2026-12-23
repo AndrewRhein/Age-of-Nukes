@@ -31,7 +31,9 @@ func test():
  game.add_child(lib)
  await process_frame
 
- if lib.models.size()!=332 or int(lib.data.used)!=119 or int(lib.data.unused)!=213:
+ var total=lib.models.size()
+ var used=lib.models.filter(func(model):return model.used).size()
+ if total==0 or total!=int(lib.data.total) or used!=int(lib.data.used) or total-used!=int(lib.data.unused):
   fail("Model library totals do not match the generated inventory",61)
   return
  if lib.ids_for("tank")!=["G-001"] or lib.ids_for("home",3)!=["B-094"]:
@@ -76,7 +78,7 @@ func test():
  lib.show=0
  lib.kind=0
  lib.open()
- if not lib.root.visible or lib.shown.size()!=332 or lib.list.item_count!=332:
+ if not lib.root.visible or lib.shown.size()!=total or lib.list.item_count!=total:
   fail("Model library did not build the full list",70)
   return
  lib.query="container vessel"

@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import {isDeepStrictEqual} from 'node:util'
 import {buildModelIndex} from './model_index.mjs'
 
 const atlas=JSON.parse(fs.readFileSync('data/atlas.json','utf8'))
 const saved=JSON.parse(fs.readFileSync('data/models.json','utf8'))
 const built=buildModelIndex(atlas)
 
-// The committed inventory is a shipped UI resource. Fail when a bake, model
-// addition or role assignment changes the source of truth without refreshing it.
+// The desktop script saves the checked-out copy before the bake overwrites it.
+const beforeBake=process.argv[2]
+if(beforeBake){
+ const committed=JSON.parse(fs.readFileSync(beforeBake,'utf8'))
+ assert(isDeepStrictEqual(committed,saved),
+  'The committed data/models.json is stale. Run node tools/bake.mjs and commit the refreshed inventory.')
+}
 assert.deepEqual(saved,built)
 assert.equal(saved.total,saved.models.length)
 assert.equal(saved.used+saved.unused,saved.total)
@@ -38,8 +44,9 @@ for(const model of saved.models){
 // A gameplay role can be absent only when it deliberately uses the legacy
 // sprite families. Every catalog-backed 3D role must resolve to a model.
 const missing=Object.values(atlas.types).filter(d=>!d.tech&&!covered.has(d.k))
-assert(missing.length>0,'Expected the documented sprite-only naval families')
+const spriteOnlyRoles=new Set(['fishing','boat','landing','corvette','cruiser','tender'])
 for(const role of missing){
+ assert(spriteOnlyRoles.has(role.k),role.k+' is missing from the model inventory')
  assert(!atlas.catalog[role.k],role.k+' has a catalog model but no inventory usage')
  assert(!atlas.catalog[role.art],role.k+' borrows a catalog model but is missing from its usage')
 }
