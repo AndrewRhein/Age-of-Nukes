@@ -38,6 +38,8 @@ const SLITS=[]; SLY.forEach((y,k)=>[0,2,4,6].forEach(i=>[.3,.7].forEach(u=>SLITS
 const inSlit=(i,u,y0,y1,len,list,pad=.35)=>list.some(([f,c,y,w,h])=>f===i&&Math.abs(u-c)*len<w/2+pad&&y1>y-h/2-.15&&y0<y+h/2+.15);
 
 registerBuilding({ id:'guard', name:'Guard tower', role:'Attacks nearby land, sea and air units · 2 × 2 tiles', dist:72, ty:9.5, seed:433,
+// the roof cannon turret scans: about 25 degrees either way over the sunny side and back (kept inside the fighting top's outline)
+anim:{ frames:16, fps:6, run(root,t){ const g=root.getObjectByName('turret'); if(g) g.rotation.y+=.45*Math.sin(2*Math.PI*t); } },
 
 build(H){ draw(H,'done'); },
 build1(H){ draw(H,'b1'); },
@@ -94,7 +96,7 @@ function draw(H,st){
     }
   }
   // ---------- roof weapon: remote cannon turret on a ring ----------
-  if(done){ const g=group(TX,FY1,0); g.rotation.y=-.18; g.scale.setScalar(1.25); add(cy(TR,TR+.1,.45,24),m.dark,0,.22,0,g); add(cy(TR+.12,TR+.12,.14,24),m.team,0,.4,0,g);
+  if(done){ const g=group(TX,FY1,0); g.name='turret'; g.rotation.y=-.18; g.scale.setScalar(1.25); add(cy(TR,TR+.1,.45,24),m.dark,0,.22,0,g); add(cy(TR+.12,TR+.12,.14,24),m.team,0,.4,0,g);
     frustum([[1.5,-.9],[1.5,.9],[-.2,1.35],[-1.6,1.25],[-1.6,-1.25],[-.2,-1.35]],[[1.05,-.7],[1.05,.7],[-.3,1.0],[-1.45,.95],[-1.45,-.95],[-.3,-1.0]],.45,1.75,m.hull,g);
     const L=[],Gl=[]; L.push([at(GEO(1.2,.9,.9),1.35,1.05,0),[70,76,62]],[at(cy(.11,.13,3.3,10),3.2,1.1,0,0,0,-PI/2),[52,56,50]],[at(cy(.17,.17,1.0,10),2.2,1.1,0,0,0,-PI/2),[74,80,64]],[at(cy(.16,.16,.42,10),4.85,1.1,0,0,0,-PI/2),[40,42,40]]); [-.24,.24].forEach(o=>L.push([at(GEO(.3,.06,.24),4.85,1.1+o,0),[40,42,40]]));
     L.push([at(GEO(.8,.55,.45),.2,1.95,-.95),[96,102,84]],[at(GEO(.9,.6,.5),-.5,.75,1.45),[86,96,70]],[at(GEO(.75,.06,.45),-.5,1.08,1.45),[62,70,52]],[bg([-1.2,1.75,.6],[-1.3,3.4,.6],.03,.02,4),[40,40,40]],[at(GEO(.5,.08,.5),-.9,1.78,-.4),[62,70,52]]); Gl.push([at(GEO(.06,.36,.3),.62,1.98,-.95),[60,110,126]]);

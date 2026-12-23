@@ -41,6 +41,8 @@ const bin=(H,x,z,{h=BH,roof=1,band=1,cols=GALV,cut=null,fan=1,ladder=1}={})=>{
 };
 
 registerBuilding({ id:'farm', name:'Barn', role:'Grows, dries and stores grain · 3 × 3 tiles', dist:100, ty:12, seed:47,
+// the warning lights on the elevator head house blink slowly
+anim:{ frames:8, fps:6, run(root,t){ const dark=Math.round(t*8)%8>=5; root.traverse(o=>{ if(o.name==='beaconOn') o.visible=!dark; if(o.name==='beaconOff') o.visible=dark; }); } },
 
 build(H){
   const {skin,CONC,CLAD,STEEL,THREE,add,extrude,root,m,PI,V,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,shutter,unit,mesh,GEO,block,roof,ridge,lattice,pipe,YEL,RED,c8,wheels,place,tufts}=H;
@@ -118,7 +120,7 @@ build(H){
     // unload conveyor from the bin bases along the yard to the boot
     pipe(L,[[BIX-BR-.4,1.0,BIZ[0]],[8.6,1.0,BIZ[0]],[8.6,1.0,LZ+1.9],[LX+1.3,1.0,LZ+1.9]],.3,[200,160,44]); BIZ.slice(0,2).forEach(z=>bb(L,8.2,9.0,0,.75,z-.3,z+.3,[150,148,142])); bb(L,8.2,9.0,0,.75,-9.2,-8.6,[150,148,142]); bb(L,8.2,9.0,0,.75,.2,.8,[150,148,142]);
     mesh(L); trim(face('x',LX+1.6),LZ-1.4,LZ+2.6,LH+1.9,.2); trim(face('z',LZ+2.6),LX-1.6,LX+1.6,LH+1.9,.2);
-    [[LX-1.8,LZ-1.6],[LX+1.8,LZ+2.8]].forEach(([x,z])=>add(new THREE.SphereGeometry(.24,8,6),m.lamp,x,LH+3.05,z)); }
+    [[LX-1.8,LZ-1.6],[LX+1.8,LZ+2.8]].forEach(([x,z])=>{ add(new THREE.SphereGeometry(.24,8,6),m.lamp,x,LH+3.05,z).name='beaconOn'; const d=add(new THREE.SphereGeometry(.24,8,6),m.dark,x,LH+3.05,z); d.name='beaconOff'; d.visible=false; }); }
 
   // ---------- tower dryer: screened column, burner housings, wet holding hopper on top ----------
   { const x0=DX-DW,x1=DX+DW,z0=DZ-DD,z1=DZ+DD,FX=face('x',x1),FZ=face('z',z1),L=[]; block(x0-.4,x1+.4,z0-.4,z1+.4,0,.5,m.slab); block(x0+.1,x1-.1,z0+.1,z1-.1,.5,DH,m.dark);

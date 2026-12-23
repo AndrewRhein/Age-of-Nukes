@@ -44,6 +44,8 @@ const frontHoles=()=>[...GWIN.map(z=>[z-.62,z+.62,1.6,4.0]),[DOOR-.7,DOOR+.7,FL,
 const gableTop=x=>Math.max(E,...CG.map(([c,w])=>E+CR*(1-Math.abs(x-c)/w)));
 
 registerBuilding({ id:'home-farmhouse', name:'Farmhouse', role:'Country house with porch and windpump · 2 × 2 tiles', dist:54, ty:6.8, seed:963,
+// the windpump wheel turns slowly in the breeze; 18 blades, so two blade pitches loop seamlessly
+anim:{ frames:8, fps:6, run(root,t){ const g=root.getObjectByName('wheel'); if(g) g.rotation.x+=2*Math.PI*(2/18)*t; } },
 
 build(H){
   const {m,face,block,bb,bx,bg,mesh,shade,pick,glaze,cy,at,GEO,R,J,THREE,extrude,root,PI}=H, K=kit(H), {flip,boards,stones,seam,band,win,lamp}=K;
@@ -113,7 +115,7 @@ build(H){
     // head, wheel facing +X, tail vane with the team band
     const hy=WPH+.75; bb(G,x-.4,x+.6,WPH+.05,hy+.25,z-.28,z+.28,[90,96,100]); G.push([bg([x+.6,hy,z],[x+1.05,hy,z],.14,.14,8),[70,74,78]]);
     const W=[]; for(let k=0;k<18;k++){ const a=k/18*PI*2; W.push([at(GEO(.06,1.5,.34),x+1.1,hy+Math.cos(a)*1.25,z+Math.sin(a)*1.25,a,.0,0),shade(GALV[2],.1)]); } for(const r of [.55,1.95]){ for(let k=0;k<18;k++){ const a=k/18*PI*2,a2=(k+1)/18*PI*2; W.push([bg([x+1.1,hy+Math.cos(a)*r,z+Math.sin(a)*r],[x+1.1,hy+Math.cos(a2)*r,z+Math.sin(a2)*r],.035,.035,4),GALV[1]]); } }
-mesh(W); G.push([at(cy(.22,.22,.3,10),x+1.12,hy,z,0,0,PI/2),[60,62,64]]);
+    { const g=H.group(x+1.1,hy,z); g.name='wheel'; const M=H.merge(W); M.translate(-(x+1.1),-hy,-z); H.add(M,m.any,0,0,0,g); } G.push([at(cy(.22,.22,.3,10),x+1.12,hy,z,0,0,PI/2),[60,62,64]]);
     G.push([bg([x-.4,hy,z],[x-3.0,hy+.2,z],.06,.06,4),[80,84,88]]); bb(G,x-3.9,x-2.5,hy-.55,hy+.75,z-.04,z+.04,[214,218,220]); mesh(G);
     { const T=face('z',z+.05),V=[]; T.bb(V,x-3.85,x-2.55,hy+.1,hy+.3,0,.06,[1,1,1]); T.bb(V,x-3.85,x-2.55,hy+.1,hy+.3,-.14,-.08,[1,1,1]); H.add(H.merge(V.map(e=>e[0])),m.team); H.bx(x-.6,x+.6,WPH-.08,WPH+.0,z-.6,z+.6,m.team); }
     // pump rod, pump head, galvanised stock tank

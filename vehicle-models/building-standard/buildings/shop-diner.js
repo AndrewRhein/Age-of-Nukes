@@ -66,6 +66,9 @@ const REDE=[[182,38,34],[168,32,30],[194,48,42]], GRAN=[[58,62,66],[50,54,58],[6
 const BUFF=[[204,180,142],[192,168,132],[212,190,152],[184,162,128],[198,174,138]];
 const WHT=[[226,230,230],[216,220,221],[234,236,236],[208,213,215]], ROOFC=[[92,98,102],[84,90,95],[100,106,110]];
 const DK=[52,60,66], LT=[255,226,160], NEON=[255,96,118], NEONB=[120,220,236];
+// chaser bulbs: three phases, each built lit (named chaseOn<p>) and dull (chaseOff<p>, hidden); the animation darkens one phase at a time
+const BULD=[118,104,82], CHASE=()=>({on:[[],[],[]],off:[[],[],[]]});
+const chaseMesh=(H,C,set)=>[0,1,2].forEach(p=>{ if(!C.on[p].length) return; const a=H.mesh(C.on[p],H.m.sign), b=H.mesh(C.off[p],H.m.any); a.name='chaseOn'+p; b.name='chaseOff'+p; b.visible=false; if(set){ set(a); set(b); } });
 const P=rrect(CX0,CX1,CZ0,CZ1,CR);
 const atBack=pm=>pm[2]<-.5&&pm[1]>KZ0-.2&&pm[1]<KZ1+.2;                  // where the kitchen joins the car
 const atVest=pm=>pm[2]>.5&&pm[1]>VZ0-.1&&pm[1]<VZ1+.1;                  // where the vestibule joins the car
@@ -104,8 +107,9 @@ function poleSign(H,K,{upto=1,boards=1,words=1,lit=1,team=1}={}){
     // EAT arrow: cream board with a stepped tip pointing down to the door, bulbs round it
     const y0=6.2,y1=8.6; F.bb(L,-2.4,3.0,y0,y1,-.28,.28,[234,224,196]); for(let i=0;i<4;i++) F.bb(L,-2.4-(i+1)*.45,-2.4-i*.45,y0+i*.3,y1-i*.3,-.24,.24,[234,224,196]);
     F.bb(L,-2.5,3.1,y1,y1+.16,-.32,.32,[200,206,210]); F.bb(L,-2.5,3.1,y0-.16,y0,-.32,.32,[200,206,210]); F.bb(L,3.0,3.16,y0-.16,y1+.16,-.32,.32,[200,206,210]);
-    if(lit){ for(let s=-2.2;s<2.9;s+=.42) F.bb(Q,s-.08,s+.08,y0+.06,y0+.22,.28,.4,LT); }
-    if(words) K.letters(F,'EAT',.4,y0+.45,.36,{q:REDE[0],lift:.28,out:Q});
+    if(lit){ const C=CHASE(); let k=0; for(let s=-2.2;s<2.9;s+=.42,k++){ const p=(300-k)%3; F.bb(C.on[p],s-.08,s+.08,y0+.06,y0+.22,.28,.4,LT); F.bb(C.off[p],s-.08,s+.08,y0+.06,y0+.22,.28,.4,BULD); } chaseMesh(H,C,g=>{ g.position.set(PX,0,PZ); g.rotation.y=PRY; }); }
+    if(words&&lit){ const A=[],B=[]; K.letters(F,'EAT',.4,y0+.45,.36,{q:REDE[0],lift:.28,out:A}); K.letters(F,'EAT',.4,y0+.45,.36,{q:[120,70,64],lift:.28,out:B}); const a=H.mesh(A,m.sign), b=H.mesh(B,m.any); a.name='blinkOn'; b.name='blinkOff'; b.visible=false; [a,b].forEach(g=>{ g.position.set(PX,0,PZ); g.rotation.y=PRY; }); }
+    else if(words) K.letters(F,'EAT',.4,y0+.45,.36,{q:REDE[0],lift:.28,out:Q});
     // DINER board: red enamel, chrome frame, cream letters
     const d0=9.4,d1=12.0; F.bb(L,-3.6,3.6,d0,d1,-.3,.3,shade(REDE[0],.04)); F.bb(L,-3.75,3.75,d1,d1+.2,-.36,.36,[214,220,224]); F.bb(L,-3.75,3.75,d0-.2,d0,-.36,.36,[214,220,224]); [-3.75,3.55].forEach(s=>F.bb(L,s,s+.2,d0-.2,d1+.2,-.36,.36,[214,220,224]));
     if(lit) for(let s=-3.4;s<3.5;s+=.5) F.bb(Q,s-.07,s+.07,d1-.24,d1-.1,.3,.4,NEONB);
@@ -120,6 +124,8 @@ function poleSign(H,K,{upto=1,boards=1,words=1,lit=1,team=1}={}){
 const PI2=Math.PI/2;
 
 registerBuilding({ id:'shop-diner', name:'Chrome Diner', role:'Storefront · 3 × 3 tiles', dist:62, ty:6.2, seed:1131,
+// the neon EAT blinks off and on, and the bulbs under the arrow chase toward its tip, one in three dark at a time
+anim:{ frames:12, fps:6, run(root,t){ const i=Math.round(t*12)%12, f=i%3, dark=i>=8; root.traverse(o=>{ const r=/^chase(On|Off)(\d)$/.exec(o.name); if(r){ const off=+r[2]===f; o.visible=r[1]==='On'?!off:off; } if(o.name==='blinkOn') o.visible=!dark; if(o.name==='blinkOff') o.visible=dark; }); } },
 
 build(H){
   const {m,face,block,skin,flat,trim,glaze,posts,unit,stack,vault,bx,bb,shade,pick,mesh,add,cy,at,GEO,THREE,stairs,pdoor,R,J}=H, K=shopKit(H);

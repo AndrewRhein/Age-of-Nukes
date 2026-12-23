@@ -58,7 +58,7 @@ function rack(H,{pipes=2,upto=1,cool=1,burnt=0,sag=null}={}){
     if(pipes>1&&!burnt){ bb(P,RX0,RX1,RTOP+.05,RTOP+.25,RZ0+.2,RZ0+1.2,[140,146,150]); for(let x=RX0;x<RX1;x+=.8) bb(P,x,x+.1,RTOP+.25,RTOP+.4,RZ0+.2,RZ0+1.2,[110,116,120]); } }
   if(L.length) mesh(L); if(P.length) mesh(P);
   // fin-fan air coolers riding on top of the rack
-  if(cool&&upto>=1&&!burnt){ for(let x=-2.2;x<12;x+=4.6){ const B=[]; bb(B,x-2.1,x+2.1,RTOP,RTOP+1.2,RZ0-.4,RZ1+.4,[150,156,160]); for(let k=0;k<9;k++) bb(B,x-2,x+2,RTOP+.15+k*.12,RTOP+.2+k*.12,RZ0-.3,RZ1+.3,[120,126,130]); bb(B,x-2.2,x+2.2,RTOP+1.2,RTOP+1.4,RZ0-.5,RZ1+.5,[96,104,110]); [RZ0+1,RZ1-1].forEach(z=>{ B.push([at(cy(.95,.95,.3,16),x,RTOP+1.55,z),[60,64,66]]); for(let k=0;k<4;k++) B.push([at(GEO(1.7,.08,.22),x,RTOP+1.75,z,0,k*Math.PI/4,0),[170,172,170]]); B.push([at(cy(.2,.2,.3,8),x,RTOP+1.8,z),[224,170,40]]); }); mesh(B); } }
+  if(cool&&upto>=1&&!burnt){ for(let x=-2.2;x<12;x+=4.6){ const B=[]; bb(B,x-2.1,x+2.1,RTOP,RTOP+1.2,RZ0-.4,RZ1+.4,[150,156,160]); for(let k=0;k<9;k++) bb(B,x-2,x+2,RTOP+.15+k*.12,RTOP+.2+k*.12,RZ0-.3,RZ1+.3,[120,126,130]); bb(B,x-2.2,x+2.2,RTOP+1.2,RTOP+1.4,RZ0-.5,RZ1+.5,[96,104,110]); [RZ0+1,RZ1-1].forEach(z=>{ B.push([at(cy(.95,.95,.3,16),x,RTOP+1.55,z),[60,64,66]]); const Fn=[]; for(let k=0;k<4;k++) Fn.push([at(GEO(1.7,.08,.22),0,.2,0,0,k*Math.PI/4,0),[170,172,170]]); Fn.push([at(cy(.2,.2,.3,8),0,.25,0),[224,170,40]]); const g=H.group(x,RTOP+1.55,z); g.name='fan'; H.add(H.merge(Fn),m.any,0,0,0,g); }); mesh(B); } }
 }
 // lattice flare derrick with the riser inside, knock-out drum, burning tip
 function flare(H,{upto=1,lit=1,burnt=0,bend=0}={}){
@@ -70,12 +70,17 @@ function flare(H,{upto=1,lit=1,burnt=0,bend=0}={}){
   if(upto>=1){ bb(L,x-1.3,x+1.3,h,h+.6,z-1.3,z+1.3,[90,96,100]); L.push([at(cy(.55,.7,2.4,12),x,h+1.8,z),burnt?[60,56,52]:[180,184,186]]); [0,PI/2,PI,1.5*PI].forEach(t=>L.push([bg([x+Math.sin(t)*.7,h+3,z+Math.cos(t)*.7],[x+Math.sin(t)*1.4,h+3.6,z+Math.cos(t)*1.4],.08,.08,4),[110,114,116]]));
     if(!burnt){ add(cy(w1+.45,w1+.45,1.3,12),m.team,x,h-3.4,z); add(cy(w1+.46,w1+.46,.6,12),m.signW,x,h-5,z); } }
   mesh(L);
-  if(lit&&upto>=1&&!burnt){ const F=[]; [[0,1.6,4.2,0],[.5,1.0,3,.4],[-.4,.8,2.4,-.3]].forEach(([o,r,hh,t])=>{ const g=new THREE.ConeGeometry(r,hh,7); g.rotateZ(t*.3-.25); g.translate(x+o-.4,h+3+hh/2,z+o*.3); F.push(g); }); add(H.merge(F),m.flame); const G=new THREE.ConeGeometry(.6,1.6,7); G.translate(x-.2,h+3.7,z); add(G,m.lamp); }
+  if(lit&&upto>=1&&!burnt){ const F=[]; [[0,1.6,4.2,0],[.5,1.0,3,.4],[-.4,.8,2.4,-.3]].forEach(([o,r,hh,t])=>{ const g=new THREE.ConeGeometry(r,hh,7); g.rotateZ(t*.3-.25); g.translate(x+o-.4,h+3+hh/2,z+o*.3); F.push(g); }); const fg=H.group(x-.4,h+3,z); fg.name='flame'; add(H.merge(F),m.flame,-(x-.4),-(h+3),-z,fg); const G=new THREE.ConeGeometry(.6,1.6,7); G.translate(x-.2,h+3.7,z); add(G,m.lamp,-(x-.4),-(h+3),-z,fg); }
   // knock-out drum at the base, on saddles
   const D=[]; D.push([at(cy(1.3,1.3,5.6,16),x+3.6,1.9,z+.8,PI/2),burnt?[80,76,72]:[206,210,210]]); [-1.6,1.6].forEach(o=>bb(D,x+2.8,x+4.4,0,1,z+.8+o-.3,z+.8+o+.3,[170,168,162])); D.push([bg([x+3.6,3.2,z+.8],[x+3.6,4.6,z+.8],.35,.35,8),[164,170,172]],[bg([x+3.6,4.6,z+.8],[x+.4,4.6,z+.8],.35,.35,8),[164,170,172]]); mesh(D);
 }
 
 registerBuilding({ id:'refinery', name:'Refinery', role:'Refines crude from connected oil fields · 4 × 4 tiles', dist:112, ty:22, seed:47,
+// in the game the flare burns: the flame on the derrick tip flickers lower and back up and leans in the wind, and the
+// fin-fan coolers on the rack turn (their blades repeat every eighth of a turn).
+anim:{ frames:8, fps:6, run(root,t){ const a=2*Math.PI*t, f=root.getObjectByName('flame');
+  const k=(1-Math.cos(a))/2, j=(1-Math.cos(2*a))/2; f.scale.set(1-.08*j,1-.22*k-.08*j,1-.08*j); f.rotation.z=-.14*Math.sin(a/2)*Math.sin(a/2)*(1+.4*Math.sin(a));
+  root.traverse(o=>{ if(o.name==='fan') o.rotation.y=-Math.PI/4*t; }); } },
 
 build(H){
   const {skin,CONC,CLAD,STEEL,THREE,add,m,PI,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,unit,mesh,GEO,block,flat,pipe,stack,YEL,BLU,RED,c8,tufts,merge}=H;

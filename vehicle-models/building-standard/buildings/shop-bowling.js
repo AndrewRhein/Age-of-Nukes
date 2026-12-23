@@ -18,6 +18,9 @@ const CREAM=[[232,226,212],[222,218,204],[238,234,222],[226,222,208],[216,212,19
 const TURQ=[[64,160,156],[56,148,146],[74,172,166],[60,154,150]];
 const STONE=[[176,160,136],[150,136,116],[190,176,152],[138,124,106],[164,146,122]];
 const ORANGE=[228,118,40], W=[236,236,230], DK=[46,50,54], LT=[255,226,160];
+// chaser bulbs: three phases, each built lit (named chaseOn<p>) and dull (chaseOff<p>, hidden); the animation darkens one phase at a time
+const BULB=[255,214,120], BULD=[118,104,82], CHASE=()=>({on:[[],[],[]],off:[[],[],[]]});
+const chaseMesh=(H,C)=>[0,1,2].forEach(p=>{ if(!C.on[p].length) return; const a=H.mesh(C.on[p],H.m.sign), b=H.mesh(C.off[p],H.m.any); a.name='chaseOn'+p; b.name='chaseOff'+p; b.visible=false; });
 const PROF=[[0,.61],[.45,.84],[.9,1.02],[1.35,1.16],[1.8,1.28],[2.25,1.37],[2.7,1.43],[3.15,1.42],[3.6,1.36],[4.05,1.24],[4.5,1.06],[4.95,.84],[5.4,.65],[5.75,.56],[6.0,.54],[6.2,.55],[6.45,.58],[6.7,.62],[7.15,.69],[7.6,.74],[8.05,.76],[8.5,.71],[8.8,.56],[9.0,.18]];
 const RED_ROWS=[13,15];                                           // neck stripes on the pin
 
@@ -48,6 +51,8 @@ const kit=H=>{ const {THREE,m,PI,V,R,J,cy,at,bg,shade,pick,mesh,GEO,bb,face,skin
 };
 
 registerBuilding({ id:'shop-bowling', name:'Bowling Alley', role:'Googie bowling center with a giant pin sign · 3 × 3 tiles', dist:94, ty:10.5, seed:121,
+// the pylon's bulbs chase: down both edges of the BOWL board and along the arrow to the doors, one in three dark at a time
+anim:{ frames:12, fps:6, run(root,t){ const f=Math.round(t*12)%3; root.traverse(o=>{ const r=/^chase(On|Off)(\d)$/.exec(o.name); if(r){ const off=+r[2]===f; o.visible=r[1]==='On'?!off:off; } }); } },
 build(H){
   const {m,PI,THREE,add,cy,at,bg,shade,pick,mesh,GEO,bb,bx,face,skin,block,vault,glaze,trim,posts,unit,pipe,dome,stack,STEEL,YEL,CONC}=H, {flip,word,pin,flag,cream,conc,star,plates,fascia}=kit(H);
   const XF=face('x',HX1), ZF=face('z',HZ1), BK=flip(face('x',HX0)), NZ=flip(face('z',HZ0));
@@ -105,13 +110,13 @@ build(H){
     ['B','O','W','L'].forEach((ch,i)=>word(F,ch,PZ,15.4-i*3.7,2.0,2.9,0,-.05,.12,[250,238,210]));
     skin(flip(face('x',PX-.25)),PZ-1.15,PZ+1.15,3.65,18.95,{tw:1.15,th:1.5,cols:TURQ,mt:m.any});
     // chaser bulbs down both edges of the board
-    { const Q=[]; for(let y=4;y<19;y+=.75) [-1.05,1.05].forEach(o=>bb(Q,PX+.55,PX+.68,y,y+.18,PZ+o-.09,PZ+o+.09,[255,214,120])); mesh(Q,m.sign); }
+    { const C=CHASE(); let k=0; for(let y=4;y<19;y+=.75,k++) [-1.05,1.05].forEach(o=>{ const p=(300-k)%3; bb(C.on[p],PX+.55,PX+.68,y,y+.18,PZ+o-.09,PZ+o+.09,BULB); bb(C.off[p],PX+.55,PX+.68,y,y+.18,PZ+o-.09,PZ+o+.09,BULD); }); chaseMesh(H,C); }
     trim(F,PZ-1.2,PZ+1.2,2.6,.25);
     // Googie arrow pointing down the front to the doors, chaser bulbs round it, hung from the mast
     { const A=face('x',PX-.15),G=[],Q=[],yc=ARY,s0=PZ+1.75,s1=ARX; A.bb(G,s0,s1,yc-.55,yc+.55,0,.5,ORANGE); A.bb(G,s0,s1,yc-.75,yc-.55,0,.5,W); A.bb(G,s0,s1,yc+.55,yc+.75,0,.5,W);
       for(let k=0;k<12;k++){ const y0=yc-1.5+k*.25,e=1-Math.abs(y0+.125-yc)/1.5; A.bb(G,s1-.05,s1+2.1*e+.05,y0,y0+.25,0,.5,e<.12?W:ORANGE); }
-      for(let s=s0+.3;s<s1-.1;s+=.7) [yc-.65,yc+.65].forEach(y=>A.bb(Q,s-.09,s+.09,y-.09,y+.09,.5,.62,[255,214,120]));
-      mesh(G); mesh(Q,m.sign); const T=[]; T.push([H.bg([PX+.1,PT-1.2,PZ+1.4],[PX+.1,yc+.7,s1-.6],.06,.06,4),DK],[H.bg([PX+.1,yc-.75,PZ+1.4],[PX+.1,yc-.75,PZ+1.9],.2,.2,4),DK]); mesh(T); }
+      const C=CHASE(); let k=0; for(let s=s0+.3;s<s1-.1;s+=.7,k++) [yc-.65,yc+.65].forEach(y=>{ A.bb(C.on[k%3],s-.09,s+.09,y-.09,y+.09,.5,.62,BULB); A.bb(C.off[k%3],s-.09,s+.09,y-.09,y+.09,.5,.62,BULD); });
+      mesh(G); chaseMesh(H,C); const T=[]; T.push([H.bg([PX+.1,PT-1.2,PZ+1.4],[PX+.1,yc+.7,s1-.6],.06,.06,4),DK],[H.bg([PX+.1,yc-.75,PZ+1.4],[PX+.1,yc-.75,PZ+1.9],.2,.2,4),DK]); mesh(T); }
     // round platform with a starburst rim
     add(cy(2.3,2.0,.5,24),m.steel,PX,PT+.25,PZ); add(cy(2.36,2.36,.18,24),m.white,PX,PT+.5,PZ); add(cy(1.7,1.7,.12,24),m.team,PX,PT-.05,PZ);
     { const S=[]; for(let k=0;k<12;k++){ const t=k/12*2*PI,l=k%2?.9:1.5; S.push([bg([PX+Math.cos(t)*1.2,PT+.1,PZ+Math.sin(t)*1.2],[PX+Math.cos(t)*Math.min(2.5,1.2+l),PT-.1-l*.5,PZ+Math.sin(t)*Math.min(2.5,1.2+l)],.09,.05,5),k%2?ORANGE:W]); } mesh(S); }

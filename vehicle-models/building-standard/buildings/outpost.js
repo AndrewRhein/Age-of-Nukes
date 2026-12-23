@@ -13,6 +13,8 @@ const SB=3.6;                                  // sandbag ring half size
 const MASTH=4.2;                               // radio mast above the roof
 
 registerBuilding({ id:'outpost', name:'Watch post', role:'Early warning post · 1 × 1 tile', dist:44, ty:5.6, seed:617,
+// the roof searchlight sweeps the approach: 50 degrees either way about its rest bearing and back
+anim:{ frames:16, fps:6, run(root,t){ const g=root.getObjectByName('searchlight'); if(g) g.rotation.y+=.9*Math.sin(2*Math.PI*t); } },
 build(H){ draw(H,'done'); }, build1(H){ draw(H,'b1'); }, build2(H){ draw(H,'b2'); }, build3(H){ draw(H,'b3'); }, destroyed1(H){ draw(H,'d1'); }, destroyed2(H){ draw(H,'d2'); }});
 
 function draw(H,st){
@@ -76,7 +78,10 @@ function draw(H,st){
         const Fa=[]; bb(Fa,-RO-.04,RO+.04,HY1+.05,HY1+.37,RO,RO+.06,[24,26,28]); bb(Fa,RO,RO+.06,HY1+.05,HY1+.37,-RO-.04,RO+.04,[24,26,28]); put(Fa);
         if(done){ const T=[]; for(let k=0;k<5;k++){ const a=-RO+.06+k*(2*RO-.12)/5; T.push(at(GEO((2*RO-.12)/5-.1,.22,.08),a+(2*RO-.12)/10,HY1+.21,RO+.08)); T.push(at(GEO(.08,.22,(2*RO-.12)/5-.1),RO+.08,HY1+.21,a+(2*RO-.12)/10)); } const tm=add(H.merge(T),m.team); up.add(tm); } }
       // roof kit: searchlight on its yoke, radio mast with team band, solar panel, camera
-      if(done){ const L=[],Q=[],S=[], ry=HY1+.44; const sx=1.7,sz=1.7; L.push([at(cy(.22,.3,.4,10),sx,ry+.2,sz),DKc]); [-.4,.4].forEach(o=>bb(L,sx-.06,sx+.06,ry+.4,ry+1.1,sz+o-.05,sz+o+.05,DKc)); L.push([at(cy(.36,.36,.7,14),sx+.05,ry+.9,sz,0,0,PI/2-.25),[176,184,188]]); Q.push([at(cy(.3,.3,.08,14),sx+.42,ry+1.0,sz,0,0,PI/2-.25),[255,236,190]]);
+      if(done){ const L=[],Q=[],S=[], ry=HY1+.44; const sx=1.7,sz=1.7; L.push([at(cy(.22,.3,.4,10),sx,ry+.2,sz),DKc]);
+        // yoke, lamp and lens turn together on the pedestal: their own group pivoting at the pedestal axis
+        { const Y=[],G=[]; [-.4,.4].forEach(o=>bb(Y,-.06,.06,ry+.4,ry+1.1,o-.05,o+.05,DKc)); Y.push([at(cy(.36,.36,.7,14),.05,ry+.9,0,0,0,PI/2-.25),[176,184,188]]); G.push([at(cy(.3,.3,.08,14),.42,ry+1.0,0,0,0,PI/2-.25),[255,236,190]]);
+          const sl=group(sx,0,sz,up); sl.name='searchlight'; sl.add(mesh(Y)); sl.add(mesh(G,m.sign)); }
         const mx=-1.8,mz=-1.8,top=ry+MASTH; L.push([bg([mx,ry,mz],[mx,top,mz],.07,.05,6),[200,206,208]]); bb(L,mx-.25,mx+.25,ry,ry+.15,mz-.25,mz+.25,DKc); for(let k=0;k<4;k++) L.push([bg([mx-.5+k*.33,top-.8,mz],[mx-.5+k*.33,top-.8,mz+.01],.01,.01,4),DKc],[bg([mx-.5+k*.33,top-1.1,mz],[mx-.5+k*.33,top-.5,mz],.02,.02,4),DKc]); L.push([bg([mx-.6,top-.8,mz],[mx+.6,top-.8,mz],.03,.03,4),DKc]);
         L.push([bg([mx+.5,ry,mz+.2],[mx+.5,ry+2.6,mz+.2],.025,.015,4),[60,60,60]]); const tb=adda(cy(.12,.12,.45,8),m.team,mx,top-2.0,mz); Q.push([at(new THREE.SphereGeometry(.1,8,6),mx,top+.06,mz),[240,60,40]]);
         { const tl=.38, cx=.35, cz=-1.15; for(let i=0;i<3;i++) for(let j=0;j<2;j++){ const d=(i-1)*.64; S.push([at(GEO(.6,.08,.66),cx+d*Math.cos(tl),ry+.62-d*Math.sin(tl),cz+(j-.5)*.7,0,0,-tl),shade([34,50,76],.6)]); } [[-.55,.95],[1.25,.3]].forEach(([dx,h])=>[-.6,.6].forEach(o=>bb(L,cx+dx-.04,cx+dx+.04,ry,ry+h,cz+o-.04,cz+o+.04,[170,176,180]))); L.push([bg([cx-.62,ry+.9,cz-.7],[cx-.62,ry+.9,cz+.7],.04,.04,4),[170,176,180]],[bg([cx+1.0,ry+.3,cz-.7],[cx+1.0,ry+.3,cz+.7],.04,.04,4),[170,176,180]]); }

@@ -27,13 +27,15 @@ function tower(H,cx,cz,{rows=TROWS,hf=null,burnt=0,band=1,rim=1,legs=1,form=0,co
   // fill deck seen from above through the top
   if(rows>=TROWS-2&&!burnt){ const F=[]; F.push([at(cy(R0-1,R0-1,.2,24),cx,T0+.2,cz),[78,82,80]]); for(let k=-3;k<=3;k++){ F.push([at(GEO(.2,.25,2*(R0-1.4)*Math.cos(Math.asin(Math.abs(k)/4.2))),cx+k*2,T0+.4,cz),[60,62,60]]); } mesh(F); }
   if(rows>=TROWS&&rim){ const top=tr(TT), Rm=[]; for(let i=0;i<n;i++){ const t=(i+.5)/n*2*PI; Rm.push([at(GEO(2*(top+.1)*Math.tan(PI/n)+.04,.5,.55),cx+Math.sin(t)*(top+.05),TT+.25,cz+Math.cos(t)*(top+.05),0,t,0),shade([222,222,216],.08)]); } mesh(Rm);
-    const Q=[]; [0,PI/2,PI,1.5*PI].forEach(t=>Q.push([at(GEO(.5,.4,.5),cx+Math.sin(t)*(top+.05),TT+.7,cz+Math.cos(t)*(top+.05)),[255,70,40]])); mesh(Q,m.sign); }
+    const Q=[]; [0,PI/2,PI,1.5*PI].forEach(t=>Q.push([at(GEO(.5,.4,.5),cx+Math.sin(t)*(top+.05),TT+.7,cz+Math.cos(t)*(top+.05)),[255,70,40]])); const g=H.group(0,0,0); g.name='beacon'; H.add(H.merge(Q),m.sign,0,0,0,g); }
   if(band&&rows>=TROWS-1){ const y=TT-2.6, r=tr(y)+.2, T=[]; for(let i=0;i<n;i++){ const t=(i+.5)/n*2*PI; T.push(at(GEO(2*r*Math.tan(PI/n)-.12,.55,.16),cx+Math.sin(t)*r,y,cz+Math.cos(t)*r,0,t,0)); } add(H.merge(T),m.team); }
   // climbing formwork: a yellow work ring and a dark shutter band round the top course
   if(form){ const y=T0+rows*dh, r=tr(y), F=[]; for(let i=0;i<n;i++){ const t=(i+.5)/n*2*PI; F.push([at(GEO(2*(r+.9)*Math.tan(PI/n),.14,1.2),cx+Math.sin(t)*(r+.7),y-.4,cz+Math.cos(t)*(r+.7),0,t,0),[196,150,92]],[at(GEO(2*(r+.3)*Math.tan(PI/n),1.6,.14),cx+Math.sin(t)*(r+.25),y+.6,cz+Math.cos(t)*(r+.25),0,t,0),[60,64,66]],[at(GEO(2*(r+1.3)*Math.tan(PI/n),.12,.1),cx+Math.sin(t)*(r+1.3),y+.6,cz+Math.cos(t)*(r+1.3),0,t,0),[224,170,40]]); } mesh(F); }
 }
 
 registerBuilding({ id:'power', name:'Power Plant', role:'Makes power, factories work faster · 4 × 4 tiles', dist:122, ty:19, seed:83,
+// in the game the red aviation lights round the chimney top and the two tower rims flash: on for a second, off for a second.
+anim:{ frames:8, fps:4, run(root,t){ root.traverse(o=>{ if(o.name==='beacon') o.visible=t<.5; }); } },
 
 build(H){
   const {skin,CONC,CLAD,STEEL,THREE,add,m,PI,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,shutter,unit,mesh,GEO,block,flat,roof,ridge,pipe,stack,lattice,YEL,BLU,RED,c8,tufts,merge}=H;
@@ -90,7 +92,7 @@ build(H){
     [CH-9,CH-14].forEach(y=>add(cy(CR+.08,CR+.08,1.4,14),m.signW,CX,y,CZ)); add(cy(CR+.08,CR+.08,1.4,14),m.dark,CX,CH-11.5,CZ);
     [36,CH-6].forEach(y=>{ bb(L,CX-CR-1,CX+CR+1,y-.2,y,CZ-CR-1,CZ+CR+1,STEEL[1]); for(let i=0;i<12;i++){ const t=i/12*2*PI,u=(i+1)/12*2*PI,r=CR+1; [.6,1.1].forEach(h=>L.push([bg([CX+Math.sin(t)*r,y+h,CZ+Math.cos(t)*r],[CX+Math.sin(u)*r,y+h,CZ+Math.cos(u)*r],.05,.05,4),YEL])); L.push([bg([CX+Math.sin(t)*r,y,CZ+Math.cos(t)*r],[CX+Math.sin(t)*r,y+1.1,CZ+Math.cos(t)*r],.05,.05,4),YEL]); } });
     for(let y=1.6;y<CH-.5;y+=.55) bb(L,CX+CR+.25,CX+CR+.4,y,y+.09,CZ-.4,CZ+.4,DK); [-.42,.42].forEach(o=>bb(L,CX+CR+.22,CX+CR+.42,1.4,CH,CZ+o-.06,CZ+o+.06,DK));
-    [[CX+CR+.2,CZ],[CX-CR-.2,CZ],[CX,CZ+CR+.2]].forEach(([x,z])=>Q.push([at(GEO(.4,.4,.4),x,CH-.6,z),[255,70,40]])); }
+    { const A=[]; [[CX+CR+.2,CZ],[CX-CR-.2,CZ],[CX,CZ+CR+.2]].forEach(([x,z])=>A.push([at(GEO(.4,.4,.4),x,CH-.6,z),[255,70,40]])); const g=H.group(0,0,0); g.name='beacon'; add(merge(A),m.sign,0,0,0,g); } }
 
   // ---------- transformer yard: two transformers with a fire wall, breakers, switchgear gantry, fence ----------
   { const xfm=(x)=>{ const z=TRZ; bx(x-2.2,x+2.2,0,.6,z-2.4,z+2.4,m.slab); const T=[]; bb(T,x-1.5,x+1.5,.6,4.0,z-1.8,z+1.8,[96,112,104]); bb(T,x-1.6,x+1.6,4.0,4.25,z-1.9,z+1.9,[84,98,92]);

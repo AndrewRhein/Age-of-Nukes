@@ -11,9 +11,13 @@ const TX0=-6, TX1=2, TZ0=-15, TZ1=-7, TH=32;                // heat-treatment to
 const SX0=-19, SX1=-.5, SZ0=VZ1, SZ1=15.5, SE=8.5;          // shell shop
 const PX0=7.6, PX1=17, PZ0=VC-4.2, PZ1=VC+4.2;              // proof pad
 const GX=10.6, GY=7.4, GZ=VC, EL=.5, GS=1.7, PH=2.8, YAW=Math.PI/5;     // gun trunnion, elevation, gun scale, pedestal height
+const AMP=.35;                                                  // proof gun traverse in the anim
 const RIBX=[-18,-14,-10,-6,-2,2,5.6];                         // vault rib positions
 
 registerBuilding({ id:'works', name:'Artillery Factory', role:'Builds artillery · 4 × 4 tiles', dist:116, ty:14, seed:147,
+// in the game the proof gun traverses slowly on its turntable, cheeks, cradle, ram and barrel together, swinging
+// its muzzle to one side and back as if being laid for a proof shot.
+anim:{ frames:16, fps:5, run(root,t){ root.getObjectByName('traverse').rotation.y=YAW+AMP*(1-Math.cos(2*Math.PI*t))/2; } },
 
 build(H){
   const {skin,CONC,CLAD,STEEL,WARM,GLASS,THREE,add,extrude,group,m,PI,V,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,shutter,unit,mesh,GEO,block,flat,vault,stack,pipe,YEL,BLU,RED,c8,drum,rounds,tufts}=H;
@@ -158,7 +162,7 @@ destroyed2(H){
 }});
 
 // move every mesh added to the root since n0 into a group turned by YAW about the trunnion's foot
-function spin(H,n0){ const r=H.root, k=r.children.slice(n0), g=new H.THREE.Group(); g.position.set(GX,0,GZ); g.rotation.y=YAW; k.forEach(o=>{ r.remove(o); o.position.x-=GX; o.position.z-=GZ; g.add(o); }); r.add(g); }
+function spin(H,n0){ const r=H.root, k=r.children.slice(n0), g=new H.THREE.Group(); g.name='traverse'; g.position.set(GX,0,GZ); g.rotation.y=YAW; k.forEach(o=>{ r.remove(o); o.position.x-=GX; o.position.z-=GZ; g.add(o); }); r.add(g); }
 
 // gun mount: pedestal, turntable, yellow cheeks with trunnion pins. burnt: dark, cheek tipped over
 function mount(H,burnt){ const {m,block,skin,face,add,cy,extrude,mesh,at,GEO,CONC,PI}=H, Y=burnt?m.rub:m.yel, panels={tw:2.3,th:.95,cols:CONC,mt:m.any};

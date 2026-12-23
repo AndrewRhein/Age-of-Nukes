@@ -43,6 +43,8 @@ function ladder(H,L,a,y0,y1,cage=1,q=[52,60,66]){ const {bg,at,GEO}=H, s=Math.si
   if(cage) [[.72,-.36],[1.0,0],[.72,.36]].forEach(([o,sd])=>L.push([bg(P(y0+2.4,o,sd),P(y1-.3,o,sd),.03,.03,4),q])); }
 
 registerBuilding({ id:'lookout', name:'Observation tower', role:'Long-range spotting · 1 × 1 tile', dist:66, ty:16.5, seed:361,
+// the red obstruction light on top of the mast flashes: on for half a second in every two
+anim:{ frames:8, fps:4, run(root,t){ const b=root.getObjectByName('beacon'); if(b) b.visible=t<.25; } },
 
 build(H){
   const {THREE,m,add,mesh,bx,bb,bg,at,cy,GEO,face,skin,flat,trim,glaze,pdoor,unit,lattice,pipe,shade,pick,PI,R,J,CLAD,CONC,STEEL,GLASS,WARM,YEL,frustum,tufts,dishAt}=H;
@@ -97,7 +99,7 @@ build(H){
     const D=[]; for(let i=0;i<8;i++){ const a=OV(i,.3,RY+.56),b=OV(i+1,.3,RY+.56),c2=OV(i+1,RR-.25,RY+.56),d=OV(i,RR-.25,RY+.56); grid(H,D,[a,b,c2,d],3,2,[0,1,0],[[118,122,124],[106,110,112],[128,132,134]],{off:.06,k:.05}); } mesh(D); { const L2=[]; ring8(H,L2,RR-.12,RY+.8,.5,.22,9,W); mesh(L2); }
     // lattice mast with a team sleeve, red light, small dish and yagi
     const M=[],top=RY+.6+MAST; lattice(M,[-.6,RY+.6,-.6],[-.6,top,-.6],[1,0,0],[0,0,1],.4,[206,212,214],.08); bb(M,-1.1,-.1,RY+.55,RY+.75,-1.1,-.1,[90,96,100]); [-1,1].forEach(o=>M.push([bg([-.6+o*.32,top-1.6,-.6],[-.6+o*1.5,top-1.6,-.6],.04,.04,4),DK])); M.push([bg([-.6,top,-.6],[-.6,top+1.4,-.6],.05,.03,4),[210,214,214]]); for(let k=0;k<5;k++) M.push([bg([-.6+(k-2)*.35,top-.9,-1.0],[-.6+(k-2)*.35,top-.9,-.2],.03,.03,4),DK]); M.push([bg([-.6,top-.9,-1.0],[-.6,top-.9,-.2],.04,.04,4),DK]); mesh(M);
-    add(cy(.42,.42,.86,12),m.team,-.6,top-3.0,-.6); mesh([[at(new THREE.SphereGeometry(.18,8,6),-.6,top+1.45,-.6),[240,60,40]]],m.sign);
+    add(cy(.42,.42,.86,12),m.team,-.6,top-3.0,-.6); { const b=H.group(0,0,0); b.name='beacon'; b.add(mesh([[at(new THREE.SphereGeometry(.18,8,6),-.6,top+1.45,-.6),[240,60,40]]],m.sign)); }
     dishAt(-.6+.35,top-3.6,-.6+.35,.62,PI/4,1.2);
     // radome on the shaded side, weather mast, hatch
     { const Rd=[]; const r=1.0,x=-1.8,z=1.5; Rd.push([at(cy(.7,.8,.5,12),x,RY+.8,z),[150,156,160]]); for(let j=0;j<4;j++) for(let i=0;i<12;i++) Rd.push([at(new THREE.SphereGeometry(r,2,2,i/12*2*PI,2*PI/12*.94,j/4*PI*.55+.02,PI*.55/4*.92),x,RY+1.4,z),shade([222,224,222],.12)]); mesh(Rd,m.dishV); add(new THREE.SphereGeometry(r*.97,16,8),m.black,x,RY+1.4,z); }

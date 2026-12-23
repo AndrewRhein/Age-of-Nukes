@@ -18,6 +18,9 @@ const PREC=[[176,174,166],[168,166,158],[184,182,174],[162,160,152]];
 const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar});
 
 registerBuilding({ id:'samSite', name:'SAM battery', role:'Long-range air defence · 3 × 3 tiles', dist:82, ty:9.5, seed:141,
+// the engagement radar scans its sector: the array swings 40 degrees to one side of its rest bearing and back.
+// One-sided on purpose: swinging the other way lifts the array's top corner and would shift every state's sprite.
+anim:{ frames:16, fps:6, run(root,t){ const g=root.getObjectByName('array'); if(g) g.rotation.y-=.7*(1-Math.cos(2*Math.PI*t))/2; } },
 
 build(H){
   const {m,THREE,add,mesh,bb,bx,bg,shade,pick,face,trim,pipe,hazard,unit,drum,cont,YEL,RED,BLU,tufts,cy,at,GEO}=H;
@@ -189,7 +192,7 @@ function radar(H,{cells=1}={}){ const {group,add,merge,bb,bx,bg,mesh,shade,pick,
     bb(L,MX-2.0,MX+2.0,MT,MT+.35,MZ-2.0,MZ+2.0,[150,154,156]); const n=8; for(let i=0;i<n;i++){ const t=i/n*Math.PI*2; L.push([bg([MX+Math.cos(t)*1.95,MT+.35,MZ+Math.sin(t)*1.95],[MX+Math.cos(t)*1.95,MT+1.4,MZ+Math.sin(t)*1.95],.05,.05,4),YEL]); L.push([bg([MX+Math.cos(t)*1.95,MT+1.35,MZ+Math.sin(t)*1.95],[MX+Math.cos(t+Math.PI*2/n)*1.95,MT+1.35,MZ+Math.sin(t+Math.PI*2/n)*1.95],.05,.05,4),YEL]); } mesh(L); }
   // turntable, then the array: frame, tilted face of small radiating tiles, back housing, IFF bar on top
   add(new THREE.CylinderGeometry(1.2,1.4,.8,16),m.dark,MX,MT+.75,MZ);
-  const g=group(MX,MT+1.15,MZ); g.rotation.y=AY; const t=group(0,0,0,g); t.rotation.z=AT; const L=[],C=[],B=[];
+  const g=group(MX,MT+1.15,MZ); g.name='array'; g.rotation.y=AY; const t=group(0,0,0,g); t.rotation.z=AT; const L=[],C=[],B=[];
   bb(L,-.4,.4,0,1.2,-1.2,1.2,[96,104,84]); bb(L,-1.9,-.1,.6,AH-.4,-AW/2+.4,AW/2-.4,[104,112,90]); for(let i=0;i<5;i++) bb(L,-1.96,-1.9,1.2+i*1.3,1.9+i*1.3,-AW/2+.6,AW/2-.6,[86,94,76]);
   bb(B,-.1,.08,.3,AH,-AW/2,AW/2,[20,20,20]);
   bb(L,-.15,.36,0,.3,-AW/2-.18,AW/2+.18,[84,92,76]); bb(L,-.15,.36,AH,AH+.3,-AW/2-.18,AW/2+.18,[84,92,76]); [-1,1].forEach(o=>bb(L,-.15,.36,0,AH+.3,o*(AW/2)-.18,o*(AW/2)+.18,[84,92,76]));

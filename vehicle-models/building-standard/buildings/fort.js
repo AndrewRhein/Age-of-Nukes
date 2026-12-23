@@ -27,6 +27,8 @@ const RUNS=[
 const SEG=r=>r.gate?[[W0+T-TO,-GZ-GW],[GZ+GW,W1-T+TO]]:[[W0+T-TO,W1-T+TO]];   // stretches of wall between towers
 
 registerBuilding({ id:'fort', name:'Military base', role:'Fortified stronghold, holds 12 infantry · 5 × 5 tiles', dist:122, ty:12, seed:547,
+// the remote gun turret on the keep scans its arc: 35 degrees either way across the gate side and back
+anim:{ frames:16, fps:6, run(root,t){ const g=root.getObjectByName('turret'); if(g) g.rotation.y+=.6*Math.sin(2*Math.PI*t); } },
 
 build(H){
   const {m,mesh,bb,shade,pick,tufts,barrier,rounds,drum,GRN,RED}=H;
@@ -174,7 +176,7 @@ function keep(H,{part=0,burnt=0}={}){ const {m,bx,bb,mesh,shade,pick,face,skin,t
     const L=[]; bb(L,UX0-.5,UX1+.5,UH,UH+.45,UZ0-.5,UZ1+.5,[150,154,156]); for(let i=0;i<4;i++) for(let j=0;j<4;j++) bb(L,UX0+.1+i*(UX1-UX0-.2)/4+.04,UX0+.1+(i+1)*(UX1-UX0-.2)/4-.04,UH+.45,UH+.57,UZ0+.1+j*(UZ1-UZ0-.2)/4+.04,UZ0+.1+(j+1)*(UZ1-UZ0-.2)/4-.04,shade([132,132,128],.2)); mesh(L);
   }
   // remote weapon turret on the command room roof
-  { const g=group((UX0+UX1)/2+1.6,UH+.57,(UZ0+UZ1)/2-.8); g.rotation.y=-.5; const L=[]; L.push([H.at(new THREE.CylinderGeometry(1.4,1.6,.5,16),0,.25,0),[96,104,104]]); bb(L,-1.4,1.2,.5,1.9,-1.1,1.1,[110,118,116]); bb(L,1.2,1.8,.7,1.7,-.9,.9,[104,112,110]); bb(L,-1.0,.4,1.9,2.5,-.6,.6,[96,104,104]); bb(L,.4,.7,2.0,2.4,-.5,.5,[30,40,48]);
+  { const g=group((UX0+UX1)/2+1.6,UH+.57,(UZ0+UZ1)/2-.8); g.name='turret'; g.rotation.y=-.5; const L=[]; L.push([H.at(new THREE.CylinderGeometry(1.4,1.6,.5,16),0,.25,0),[96,104,104]]); bb(L,-1.4,1.2,.5,1.9,-1.1,1.1,[110,118,116]); bb(L,1.2,1.8,.7,1.7,-.9,.9,[104,112,110]); bb(L,-1.0,.4,1.9,2.5,-.6,.6,[96,104,104]); bb(L,.4,.7,2.0,2.4,-.5,.5,[30,40,48]);
     [-.35,.35].forEach(o=>{ L.push([H.at(new THREE.CylinderGeometry(.13,.15,4.2,10),3.8,1.2,o,0,0,-Math.PI/2),[70,76,76]]); L.push([H.at(new THREE.CylinderGeometry(.2,.2,.6,10),5.6,1.2,o,0,0,-Math.PI/2),[60,64,64]]); }); bb(L,-1.0,-.2,.6,1.6,1.1,1.5,OD[0]); add(merge(L),m.any,0,0,0,g); }
   // comms mast on the keep roof: lattice, guy wires to the roof, panel aerials, dish, team band, beacon
   { const L=[]; bb(L,MX-1.1,MX+1.1,y,y+.5,MZ-1.1,MZ+1.1,[176,174,168]); lattice(L,[MX,y+.5,MZ],[MX,MH,MZ],[1,0,0],[0,0,1],.55,[214,220,222],.1);

@@ -19,6 +19,8 @@ const GREEN=[46,156,98], WT=[236,240,240], DK=[52,60,66], LT=[255,226,160];
 const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt)});
 
 registerBuilding({ id:'hospital', name:'Hospital', role:'Heals infantry and crews · 3 × 3 tiles', dist:100, ty:15, seed:73,
+// the helipad's rim lights run round the deck, one in four dark at a time, and the ambulance's roof bar flashes blue
+anim:{ frames:8, fps:6, run(root,t){ const f=Math.round(t*8)%8; root.traverse(o=>{ const r=/^padLamp(\d)$/.exec(o.name); if(r) o.visible=+r[1]!==f%4; if(o.name==='barOn') o.visible=f%2===0; if(o.name==='barOff') o.visible=f%2===1; }); } },
 
 build(H){
   const {skin,CONC,CLAD,STEEL,THREE,add,m,PI,V,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,shutter,unit,mesh,GEO,block,flat,pipe,silo,stack,YEL,BLU,RED,c8,drum,tufts,wheels,place,stairs}=H;
@@ -59,7 +61,7 @@ build(H){
     [[-1.3,-1.0,-1.9,1.9],[1.0,1.3,-1.9,1.9],[-1.0,1.0,-.18,.18]].forEach(([a,b,c,d])=>M.push([at(GEO(b-a,.06,d-c),HPX+(c+d)/2,HPY+.15,HPZ+(a+b)/2),[240,242,238]]));
     mesh(M,m.sign);
     // perimeter lights and the sloped safety net
-    for(let i=0;i<16;i++){ const t=i/16*2*PI; add(new THREE.SphereGeometry(.16,6,4),m.lamp,HPX+Math.sin(t)*(HPR+.1),HPY+.2,HPZ+Math.cos(t)*(HPR+.1)); }
+    for(let i=0;i<16;i++){ const t=i/16*2*PI; add(new THREE.SphereGeometry(.16,6,4),m.lamp,HPX+Math.sin(t)*(HPR+.1),HPY+.2,HPZ+Math.cos(t)*(HPR+.1)).name='padLamp'+(i%4); }
     const N=[]; for(let i=0;i<32;i++){ const t=(i+.5)/32*2*PI; N.push([at(GEO(1.18,.08,1.1),HPX+Math.sin(t)*(HPR+.55),HPY-.05,HPZ+Math.cos(t)*(HPR+.55),.28,t,0),shade([60,66,70],.2)]); } mesh(N);
     // table: legs and braces down to the ward roof
     const S=[]; [[-4.2,-4.2],[4.2,-4.2],[-4.2,4.2],[4.2,4.2],[0,-5.4],[0,5.4],[-5.4,0],[5.4,0]].forEach(([a,b])=>{ S.push([bg([HPX+a,WH+.1,HPZ+b],[HPX+a,HPY-.5,HPZ+b],.22,.22,6),STEEL[1]]); }); [[-4.2,-4.2,4.2,-4.2],[4.2,-4.2,4.2,4.2],[4.2,4.2,-4.2,4.2],[-4.2,4.2,-4.2,-4.2]].forEach(([a,b,c,d])=>{ S.push([bg([HPX+a,WH+.3,HPZ+b],[HPX+c,HPY-.6,HPZ+d],.1,.1,4),STEEL[0]],[bg([HPX+a,HPY-.6,HPZ+b],[HPX+c,WH+.3,HPZ+d],.1,.1,4),STEEL[0]]); }); mesh(S,m.beam);
@@ -98,8 +100,10 @@ build(H){
       // bay floor with yellow bay lines and a kerb
       const B=[]; for(let i=0;i<5;i++) for(let j=0;j<6;j++) bb(B,EX1+.05+i*1.28,EX1+1.28*(i+1)-.03,0,.12,CZ0-.3+j*2.3+.03,CZ0-.3+(j+1)*2.3-.03,shade([150,150,146],.2)); [CZ0+.3,1.4,CZ1-.3].forEach(z=>bb(B,EX1+.8,CX1-.4,.12,.15,z-.08,z+.08,YEL)); mesh(B); }
     // ambulance backed up to the doors
-    { const A=[],x=13.0,z=2.1; bb(A,-3.0,-.1,.55,3.0,-1.15,1.15,[234,236,232]); bb(A,-.1,1.6,.55,2.2,-1.1,1.1,[234,236,232]); bb(A,.9,1.65,1.4,2.1,-1.0,1.0,[84,128,140]); bb(A,-3.05,1.7,1.1,1.5,-1.2,1.2,GREEN); bb(A,-2.2,-1.0,3.0,3.2,-.6,.6,[40,110,180]); bb(A,-2.6,-1.7,1.6,2.6,1.16,1.2,[84,128,140]);
-      for(let i=0;i<3;i++) bb(A,-3.0+i*.98,-2.12+i*.98,3.0,3.06,-1.1,1.1,[214,216,212]); bb(A,1.6,1.72,.7,1.0,-.9,.9,[230,220,180]); wheels(A,[[-2.2,-1.05],[-2.2,1.05],[.8,-1.05],[.8,1.05]],.5,.32); place(A,x,z,PI); } }
+    { const A=[],x=13.0,z=2.1; bb(A,-3.0,-.1,.55,3.0,-1.15,1.15,[234,236,232]); bb(A,-.1,1.6,.55,2.2,-1.1,1.1,[234,236,232]); bb(A,.9,1.65,1.4,2.1,-1.0,1.0,[84,128,140]); bb(A,-3.05,1.7,1.1,1.5,-1.2,1.2,GREEN);  bb(A,-2.6,-1.7,1.6,2.6,1.16,1.2,[84,128,140]);
+      for(let i=0;i<3;i++) bb(A,-3.0+i*.98,-2.12+i*.98,3.0,3.06,-1.1,1.1,[214,216,212]); bb(A,1.6,1.72,.7,1.0,-.9,.9,[230,220,180]); wheels(A,[[-2.2,-1.05],[-2.2,1.05],[.8,-1.05],[.8,1.05]],.5,.32); place(A,x,z,PI);
+      // roof light bar on its own, lit and dark copies so the animation can flash it
+      { const a=[],b=[]; bb(a,-2.2,-1.0,3.0,3.2,-.6,.6,[90,170,255]); bb(b,-2.2,-1.0,3.0,3.2,-.6,.6,[40,110,180]); const g=mesh(a,m.sign), d=mesh(b); [g,d].forEach(o=>{ o.position.set(x,0,z); o.rotation.y=PI; }); g.name='barOn'; d.name='barOff'; g.visible=false; } } }
 
   // ---------- entrance hall: glass box on the shaded side with a canopy over the doors ----------
   { block(AX0,AX1,AZ0,AZ1,0,.3,m.slab); bx(AX0,AX0+.4,.3,AH,AZ0,AZ1,m.slab); skin(flip(face('x',AX0)),AZ0+.05,AZ1-.05,.3,AH-.05,panels); const FZ=face('z',AZ1);

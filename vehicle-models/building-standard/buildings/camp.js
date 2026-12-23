@@ -18,6 +18,12 @@ const DAZ=[-5.5,-3,-.5,2,7,9.5,12], DAZT=[-15.5,-13,-10.5,-8.2];            // d
 const DBX=[-5.6,-3.2,-.6,1.8,4.4], DBZ=[-15,-12.5,-10,-8.2];                 // dorm B window columns (+Z face, +X face)
 
 registerBuilding({ id:'camp', name:'Barracks', role:'Trains standard infantry · 3 × 3 tiles', dist:92, ty:10, seed:78,
+// the courtyard flag flies: ripples run out along the cloth and swell in a gust, then settle back to the built pose.
+// The cloth is regenerated from the kit's own flag formula (flag(2.6,-4.4,13.5,0,.8)) with a travelling phase.
+anim:{ frames:12, fps:6, run(root,ph){ const g=root.getObjectByName('flag'), e=g&&g.children[0]; if(!e) return;
+  const x=2.6,z=-4.4,h=13.5,y0=0,s=.8,nx=10,ny=4,P=[],ix=[], a=2*Math.PI*ph, amp=.32+.55*Math.sin(Math.PI*ph)**2;
+  for(let i=0;i<=nx;i++) for(let j=0;j<=ny;j++){ const t=i/nx,w=Math.sin(t*6.5+j*.4-a)*amp*t*s; P.push([x+t*4.2*s+w*.3,y0+h-.4-j*.68*s-t*.4*s,z+w-t*1.4*s]); if(i<nx&&j<ny){ const q=i*(ny+1)+j,b=q+ny+1; ix.push(q,q+1,b+1,q,b+1,b, q,b+1,q+1,q,b,b+1); } }
+  const pos=e.geometry.attributes.position; ix.forEach((k,n)=>pos.setXYZ(n,...P[k])); pos.needsUpdate=true; e.geometry.computeVertexNormals(); } },
 
 build(H){
   const {skin,CONC,CLAD,STEEL,GLASS,WARM,THREE,add,extrude,root,m,PI,R,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,shutter,unit,mesh,GEO,block,flat,roof,pipe,stack,flag,truck,YEL,BLU,RED,c8,drum,tufts}=H;
@@ -120,7 +126,7 @@ build(H){
       const yr=Y0+TCH+1.4,Q=[]; c8(Q,c+3.0,Y0,e+3.0,.3,1.2,DK); Q.push([at(cy(.4,.5,.8,12),c+3.0,Y0+1.6,e+3.0,PI/2,0,0),[60,66,70]]); Q.push([at(cy(.25,.4,.5,10),c+1.4,yr+.15,e),[200,204,206]]); Q.push([bg([c-1.6,yr,e],[c-1.6,yr+5.5,e],.1,.06,6),[196,204,208]]); [1.6,3.2].forEach(h=>Q.push([bg([c-2.2,yr+h,e],[c-1.0,yr+h,e],.04,.04,4),DK])); mesh(Q); add(cy(.36,.36,.12,12),m.lamp,c+3.0,Y0+1.6,e+3.44).rotation.x=PI/2; add(new THREE.SphereGeometry(.2,8,6),m.lamp,c-1.6,yr+5.6,e); } }
 
   // ---------- courtyard flag and obstacle course on the sunny side of the mess hall ----------
-  flag(2.6,-4.4,13.5,0,.8);
+  flag(2.6,-4.4,13.5,0,.8); { const r=H.root, cloth=r.children[r.children.length-1], g=H.group(0,0,0); g.name='flag'; g.add(cloth); }
   { const L=[],Gv=[176,182,186],WD=[[186,140,88],[168,124,76],[200,156,100]];
     // climbing wall: timber boards between steel posts, a platform behind
     [3.6,7.0].forEach(z=>L.push([bg([16.0,0,z],[16.0,3.6,z],.14,.14,6),Gv])); for(let i=0;i<7;i++) bb(L,15.85,16.05,.2+i*.48,.64+i*.48,3.7,6.9,shade(pick(WD),.2)); bb(L,16.05,17.0,2.3,2.45,3.6,7.0,Gv); [3.6,7.0].forEach(z=>L.push([bg([16.95,0,z],[16.95,2.4,z],.08,.08,4),Gv]));

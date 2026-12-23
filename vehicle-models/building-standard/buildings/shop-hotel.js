@@ -140,16 +140,20 @@ const pylon=(H,{part=2}={})=>{ const {m,mesh,shade,pick,GEO,at,bg,PI}=H, L=[], T
   if(part>=1){ B(L,-2.9,2.9,BY0,BY1,-.45,.45,DK); B(L,-2.95,2.95,BY0-.3,BY0,-.5,.5,[214,104,78]); B(L,-2.95,2.95,BY1,BY1+.3,-.5,.5,[214,104,78]); }
   if(part>=2){ for(let i=0;i<5;i++) for(let j=0;j<3;j++){ B(Q,-2.8+i*1.12+.03,-2.8+(i+1)*1.12-.03,BY0+.05+j*1.15+.03,BY0+.05+(j+1)*1.15-.03,.4,.48,shade([250,240,214],.05)); B(L,-2.8+i*1.12+.03,-2.8+(i+1)*1.12-.03,BY0+.05+j*1.15+.03,BY0+.05+(j+1)*1.15-.03,-.48,-.4,shade(pick(MU),.06)); }
     let x=-2.55; ['H','O','T','E','L'].forEach(ch=>{ FONT[ch].forEach((row,j)=>[...row].forEach((v,i)=>{ if(v==='1') B(T,x+i*.3+.02,x+(i+1)*.3-.02,BY0+.95+(4-j)*.36,BY0+.95+(5-j)*.36-.02,.48,.58,[214,104,78]); })); x+=1.2; });
-    for(let i=0;i<14;i++) B(Q,-2.8+i*.42,-2.65+i*.42,BY1+.32,BY1+.42,.3,.5,LT);
+    // chaser bulbs in three phases, each lit (chaseOn<p>) and dull (chaseOff<p>, hidden); the animation darkens one phase at a time
+    const C={on:[[],[],[]],off:[[],[],[]]}, cb=(p,...a)=>{ B(C.on[p],...a,LT); B(C.off[p],...a,[118,104,82]); };
+    for(let i=0;i<14;i++) cb(i%3,-2.8+i*.42,-2.65+i*.42,BY1+.32,BY1+.42,.3,.5);
     // star on a short mast
     B(L,-.12,.12,BY1+.3,SH,-.12,.12,DK); for(let k=0;k<8;k++){ const t=k/8*2*PI; T.push([at(GEO(.3,k%2?1.2:2.0,.2),Math.sin(t)*(k%2?.6:1.0),SH+.2+Math.cos(t)*(k%2?.6:1.0),.15,0,0,-t),[255,214,96]]); } T.push([at(H.cy(.45,.45,.3,12),0,SH+.2,.15,PI/2,0,0),[255,236,190]]);
     // bent arrow: shaft along the column, head pointing down to the office, a row of bulbs
-    B(L,-2.4,-1.6,3.2,BY0-.6,.5,.8,[214,104,78]); B(L,-2.4,.5,BY0-1.4,BY0-.6,.5,.8,[214,104,78]); for(let k=0;k<4;k++) B(L,-2.0-(4-k)*.32,-2.0+(4-k)*.32,3.2-k*.35-.35,3.2-k*.35,.5,.8,[214,104,78]); for(let i=0;i<8;i++) B(Q,-2.1,-1.9,4.0+i*.75,4.25+i*.75,.8,.86,LT);
+    B(L,-2.4,-1.6,3.2,BY0-.6,.5,.8,[214,104,78]); B(L,-2.4,.5,BY0-1.4,BY0-.6,.5,.8,[214,104,78]); for(let k=0;k<4;k++) B(L,-2.0-(4-k)*.32,-2.0+(4-k)*.32,3.2-k*.35-.35,3.2-k*.35,.5,.8,[214,104,78]); for(let i=0;i<8;i++) cb((300-i)%3,-2.1,-1.9,4.0+i*.75,4.25+i*.75,.8,.86); [0,1,2].forEach(p=>{ const a=put(C.on[p],m.sign), b=put(C.off[p],m.any); a.name='chaseOn'+p; b.name='chaseOff'+p; b.visible=false; });
     B(L,.55,2.75,4.0,5.2,-.4,.4,DK); let v=.65; ['V','A','C','A','N','C','Y'].forEach(ch=>{ FONT[ch].forEach((row,j)=>[...row].forEach((q,i)=>{ if(q==='1') B(Q,v+i*.09,v+(i+1)*.09-.01,4.35+(4-j)*.09,4.35+(5-j)*.09-.01,.4,.45,[150,230,150]); })); v+=(FONT[ch][0].length+1)*.09; }); B(L,1.55,1.75,.8,4.0,-.1,.1,DK); }
   put(L); put(T,m.sign); put(Q,m.sign); if(part>=2) put([[at(GEO(5.8,.16,.12),0,BY0-.15,.52),[1,1,1]]],m.team);
 };
 
 registerBuilding({ id:'shop-hotel', name:'Roadside Hotel', role:'Motor hotel with galleries, pool and lobby · 3 × 3 tiles', dist:88, ty:8, seed:1201,
+// the pylon's bulbs chase: along the top of the HOTEL board and down the arrow to the office, one in three dark at a time
+anim:{ frames:12, fps:6, run(root,t){ const f=Math.round(t*12)%3; root.traverse(o=>{ const r=/^chase(On|Off)(\d)$/.exec(o.name); if(r){ const off=+r[2]===f; o.visible=r[1]==='On'?!off:off; } }); } },
 
 build(H){
   const {m,bb,mesh,shade,trim,unit}=H, K=kit(H), F=faces(H);

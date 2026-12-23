@@ -23,11 +23,16 @@ const SC=[[132,128,120],[116,112,106],[146,140,132],[104,100,96]];
 const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar});
 
 registerBuilding({ id:'coastal', name:'Coastal battery', role:'Bombards naval targets · 3 × 3 tiles', dist:88, ty:9, seed:242,
+// watching the sea: the gun house traverses slowly a few degrees either side of +X while the rangefinder on the
+// fire-control tower sweeps a wider arc a quarter cycle ahead of it, as if the director leads and the gun follows
+anim:{ frames:16, fps:6, run(root,t){ const a=2*Math.PI*t, g=root.getObjectByName('gun'), r=root.getObjectByName('rangefinder'); if(g) g.rotation.y+=.22*Math.sin(a); if(r) r.rotation.y+=.5*Math.sin(a+Math.PI/2)-.5; } },
 
 build(H){
   const {m,mesh,bb,bx,bg,shade,pick,face,trim,pipe,rounds,drum,YEL,RED,GRN,tufts}=H;
   casemate(H); berms(H); entrance(H); roofkit(H);
-  ring(H); gunhouse(H); barrel(H);
+  ring(H);
+  // the gun house and barrel go on one group pivoting on the turret ring, so the standing battery can traverse
+  { const n0=H.root.children.length; gunhouse(H); barrel(H); const kids=H.root.children.slice(n0), g=H.group(TX,0,TZ); g.name='gun'; kids.forEach(k=>{ g.add(k); k.position.x-=TX; k.position.z-=TZ; }); }
   tower(H); davit(H);
   { const P=[]; rounds(P,EX0+1.4,CZ1+3.6); rounds(P,EX0+3.6,CZ1+3.8); drum(P,EX1+.9,CZ1+4.2,GRN); drum(P,EX1+.9,CZ1+3.0,RED); mesh(P); }
   tufts([[CX1+1.2,-10.6],[CX1+1.6,7.4],[-15.6,12.8],[12.6,11.4],[-6,14.6],[4,-13.6]]);
@@ -239,7 +244,7 @@ function tower(H,{cab=1,burnt=0}={}){ const {m,bx,bb,mesh,shade,pick,face,skin,t
   { const L=[]; bb(L,c0-.4,c1+.4,FH,FH+.35,d0-.4,d1+.4,[150,154,156]); bb(L,c0-.2,c1+.2,FH+.35,FH+.5,d0-.2,d1+.2,[110,112,112]); mesh(L); }
   // rangefinder: turntable, long horizontal tube with end prisms, sighting heads
   add(new THREE.CylinderGeometry(1.2,1.3,.6,16),m.dark,(FX0+FX1)/2,FH+.8,(FZ0+FZ1)/2);
-  const g=group((FX0+FX1)/2,FH+1.1,(FZ0+FZ1)/2); g.rotation.y=-.85; const L=[]; L.push([H.at(new THREE.BoxGeometry(1.8,1.1,1.6),0,.55,0),[110,118,116]]); for(let i=0;i<6;i++) L.push([H.at(new THREE.CylinderGeometry(.42,.42,1.25,14),0,.9,-3.6+i*1.3+.65,Math.PI/2,0,0),shade(pick([[214,218,212],[204,208,202],[222,224,218]]),.08)]);
+  const g=group((FX0+FX1)/2,FH+1.1,(FZ0+FZ1)/2); g.name='rangefinder'; g.rotation.y=-.85; const L=[]; L.push([H.at(new THREE.BoxGeometry(1.8,1.1,1.6),0,.55,0),[110,118,116]]); for(let i=0;i<6;i++) L.push([H.at(new THREE.CylinderGeometry(.42,.42,1.25,14),0,.9,-3.6+i*1.3+.65,Math.PI/2,0,0),shade(pick([[214,218,212],[204,208,202],[222,224,218]]),.08)]);
   [-1,1].forEach(o=>{ L.push([H.at(new THREE.BoxGeometry(.9,1.0,.7),0,.9,o*4.0),[110,118,116]]); L.push([H.at(new THREE.BoxGeometry(.2,.5,.5),.55,.95,o*4.0),[30,40,48]]); }); bb(L,-.9,.9,1.1,1.8,-.6,.6,[96,104,104]);
   add(merge(L),m.any,0,0,0,g);
   // antenna mast with the team band, beacon on top

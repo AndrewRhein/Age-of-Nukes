@@ -13,6 +13,8 @@ const RF=13.4, TG=RF+2.8;                                     // service hall: f
 const RH=x=>TG;                                              // column head height on the hall lines
 
 registerBuilding({ id:'repair', name:'Repair Depot', role:'Repairs vehicles · 3 × 3 tiles', dist:80, ty:9, seed:211,
+// the crane trolley runs slowly along the bridge with the turret on its hook, two metres each way over the hull and back
+anim:{ frames:16, fps:6, run(root,t){ const g=root.getObjectByName('trolley'); if(g) g.position.x+=2.0*Math.sin(2*Math.PI*t); } },
 
 build(H){
   const {skin,CONC,CLAD,STEEL,WARM,THREE,add,group,m,PI,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,shutter,unit,mesh,GEO,block,flat,roof,stack,pipe,lattice,tank,turret,YEL,BLU,RED,GRN,c8,drum,cont,wheel,tufts}=H;
@@ -54,13 +56,14 @@ build(H){
   // ---------- overhead crane: yellow box bridge on end trucks, trolley, the turret on the hook ----------
   { const L=[],x0=CX0+1.3,x1=CX1-1.3; [x0,x1].forEach(x=>{ bb(L,x-.6,x+.6,RY+.7,RY+1.6,LZ-2.2,LZ+2.2,Yq); [-1.6,1.6].forEach(o=>L.push([at(cy(.36,.36,.4,10),x,RY+.75,LZ+o,0,0,PI/2),[40,40,40]])); });
     bb(L,x0,x1,RY+1.0,RY+2.4,LZ-1.4,LZ-.4,Yq); bb(L,x0,x1,RY+1.0,RY+2.4,LZ+.4,LZ+1.4,Yq); for(let i=0;i<10;i++){ const x=x0+.8+i*1.6; bb(L,x-.06,x+.06,RY+1.1,RY+2.3,LZ+1.38,LZ+1.48,shade(Yq,.15)); } [x0+.2,x1-.2].forEach(x=>bb(L,x-.3,x+.3,RY+2.4,RY+2.6,LZ-1.5,LZ+1.5,[200,146,36])); [x0+.7,x1-.7].forEach(x=>{ for(let i=0;i<5;i++) bb(L,x-.62,x+.62,RY+.75+i*.18,RY+.84+i*.18,LZ+2.2,LZ+2.26,i%2?[26,24,20]:YEL); });
-    // trolley and hoist
+    // trolley and hoist: their own group with the pendant, lamp and the turret on the hook, so it can run along the bridge
+    mesh(L); L.length=0; const tg=group(0,0,0); tg.name='trolley';
     bb(L,BX-1.3,BX+1.3,RY+2.4,RY+3.4,LZ-1.6,LZ+1.6,[60,64,66]); L.push([at(cy(.55,.55,2.4,12),BX,RY+3.0,LZ,PI/2),[90,96,100]]); bb(L,BX-1.4,BX+1.4,RY+3.4,RY+3.55,LZ-1.7,LZ+1.7,STEEL[1]);
     [-.3,.3].forEach(o=>L.push([bg([BX+o,RY+1.0,LZ],[BX+o,HY+2.6,LZ],.05,.05,4),[40,40,40]])); bb(L,BX-.5,BX+.5,HY+1.8,HY+2.6,LZ-.35,LZ+.35,YEL); [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>L.push([bg([BX,HY+1.8,LZ],[BX+a*1.1,HY+.9,LZ+b*1.0],.04,.04,4),[40,40,40]]));
     // control pendant, warning lamp
-    L.push([bg([BX+1.2,RY+2.4,LZ+1.2],[BX+1.2,4.4,LZ+1.2],.03,.03,4),[30,30,30]]); bb(L,BX+1.0,BX+1.4,3.6,4.4,LZ+1.0,LZ+1.4,YEL); mesh(L); add(new THREE.SphereGeometry(.25,8,6),m.lamp,BX,RY+3.8,LZ);
+    L.push([bg([BX+1.2,RY+2.4,LZ+1.2],[BX+1.2,4.4,LZ+1.2],.03,.03,4),[30,30,30]]); bb(L,BX+1.0,BX+1.4,3.6,4.4,LZ+1.0,LZ+1.4,YEL); tg.add(mesh(L)); add(new THREE.SphereGeometry(.25,8,6),m.lamp,BX,RY+3.8,LZ,tg);
     trim(face('z',LZ+1.4),x0+.4,x1-.4,RY+1.7,.12);
-    const t=turret(m.hull,m.dark); t.scale.setScalar(1.12); t.position.set(BX-.2,HY,LZ); t.rotation.y=.35; }
+    const t=turret(m.hull,m.dark); t.scale.setScalar(1.12); t.position.set(BX-.2,HY,LZ); t.rotation.y=.35; tg.add(t); }
 
   // ---------- workshop and stores block: concrete below, sheets above, roller door into the canopy ----------
   { block(OX0,OX1,OZ0,OZ1,0,OE,m.slab); const yo=flat(OX0,OX1,OZ0,OZ1,OE,{p:.8}); const FX=face('x',OX1), FZ=face('z',OZ1), B=flip(face('x',OX0)), N=flip(face('z',OZ0));

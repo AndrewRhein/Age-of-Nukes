@@ -74,6 +74,12 @@ function shop(H,st){ const {block,face,skin,glaze,flat,trim,unit,pdoor,shutter,h
     const A=[]; A.push([bg([CX0+1.2,cy1+.1,CZ0+1.0],[CX0+1.2,cy1+5.0,CZ0+1.0],.07,.03,5),[60,66,70]]); bb(A,CX0+2.4,CX0+3.2,cy1+.1,cy1+1.3,CZ0+.7,CZ0+1.5,[196,202,206]); mesh(A); } }
 
 registerBuilding({ id:'droneBase', name:'Drone Facility', role:'Builds and launches drones · 3 × 3 tiles', dist:90, ty:7, seed:85,
+// launch cycle: the shuttle throws the drone up the rail and the drone flies off the top, the empty shuttle runs back
+// down, a fresh drone is loaded and it rests a moment before the next launch
+anim:{ frames:16, fps:6, run(root,t){ const sg=root.getObjectByName('shuttle'), u=root.getObjectByName('uav'); if(!sg) return;
+  const zs=RZ0-5.2, zt=RZ1+2.0, T1=7/16, T2=13/16; let z=zs;
+  if(t<=T1) z=zs+(zt-zs)*(t/T1)**2; else if(t<T2){ const k=(t-T1)/(T2-T1); z=zt+(zs-zt)*(1-Math.cos(Math.PI*k))/2; }
+  sg.position.set(0,ry(z)-ry(zs),z-zs); if(u) u.visible=!(t>T1+.01&&t<T2+.01); } },
 
 build(H){
   const {skin,CONC,THREE,add,root,m,PI,V,cy,at,bg,bb,bx,shade,pick,face,trim,STEEL,glaze,posts,hazard,shutter,unit,mesh,GEO,block,vault,pipe,YEL,RED,BLU,GRN,c8,drum,tufts,lattice,dishAt,stack,HZ}=H;
@@ -89,7 +95,7 @@ build(H){
     // buffer at the top: brake housing, black-yellow face, warning light, team band on the tallest point
     const y1=ry(RZ1); bx(RX-1.1,RX+1.1,y1-1.9,y1+.5,RZ1-1.2,RZ1+.6,m.plateG); hazard(face('z',RZ1+.6),RX-1.1,RX+1.1,y1-.3,y1+.5,0,.1,0); bx(RX-1.15,RX+1.15,y1-1.25,y1-.75,RZ1-1.25,RZ1+.65,m.team); add(new THREE.SphereGeometry(.3,8,6),m.lamp,RX,y1+.8,RZ1-.3);
     // shuttle with the drone cocked at the low end
-    const zs=RZ0-5.2, ys=ry(zs), pitch=Math.atan2(RY1-RY0,RZ0-RZ1); { const S=[]; S.push([at(GEO(1.9,.5,2.2),RX,ys+.32,zs,pitch,0,0),[222,160,38]],[at(GEO(.5,.9,.6),RX,ys+.9,zs-.4,pitch,0,0),[60,64,66]]); mesh(S); } drone(RX,ys+1.65,zs,PI/2,pitch,{s:1.22});
+    const zs=RZ0-5.2, ys=ry(zs), pitch=Math.atan2(RY1-RY0,RZ0-RZ1); { const S=[]; S.push([at(GEO(1.9,.5,2.2),RX,ys+.32,zs,pitch,0,0),[222,160,38]],[at(GEO(.5,.9,.6),RX,ys+.9,zs-.4,pitch,0,0),[60,64,66]]); const sg=H.group(0,0,0); sg.name='shuttle'; sg.add(mesh(S)); const u=H.group(0,0,0,sg); u.name='uav'; u.add(drone(RX,ys+1.65,zs,PI/2,pitch,{s:1.22})); }
     // cable tray from the control station
     // cable tray from the workshop to the rail
     const C=[]; for(let x=KX1+.6;x<RX-2.9;x+=1.4) bb(C,x,x+.2,0,1.2,-2.4,-2.2,DK); bb(C,KX1,RX-2.9,1.2,1.35,-2.7,-1.9,[150,156,158]); mesh(C); }

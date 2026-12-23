@@ -89,7 +89,7 @@ function jibCrane(H,x,z,yaw,{boom=1,load=1,tilt=0}={}){ const {mesh,bb,bg,shade,
     L.push([bg([-.4,6.6,0],[b[0],b[1],0],.04,.04,4),[40,40,40]],[bg([-1.2,5.0,0],[-.4,6.6,0],.12,.12,4),Y]);
     if(load){ L.push([bg([b[0],b[1],0],[b[0],5.6,0],.04,.04,4),[30,30,30]],[new THREE.BoxGeometry(.5,.6,.5).translate(b[0],5.4,0),Y]); // a stack of fish crates on the hook
       [[-.4,-.3],[.4,-.3],[-.4,.3],[.4,.3]].forEach(([dx,dz])=>L.push([bg([b[0],5.1,0],[b[0]+dx*1.6,4.1,dz*1.8],.03,.03,4),[30,30,30]])); for(let k=0;k<3;k++) for(let i=0;i<2;i++) for(let j=0;j<2;j++) L.push([new THREE.BoxGeometry(1.0,.38,.7).translate(b[0]-.5+i*1.04,3.9-k*.4,-.36+j*.74),k%2?[222,112,40]:[226,228,224]]); } }
-  add(merge(L),m.any,0,0,0,g); }
+  add(merge(L),m.any,0,0,0,g); return g; }
 
 // ---------- the trawler: lofted hull cut at the waterline, shelter deck, wheelhouse, gantry, net drum ----------
 // local frame in a group: x along the boat (bow +), y up, z across; the group turns it so the bow points to +Z
@@ -118,7 +118,8 @@ function trawler(H,{state=1,burnt=0,sinkK=0,list=0}={}){ const {THREE,add,m,merg
   const sy=dk(1.5); box(-.6,7.6,sy,sy+2.6,3.5,WHITE); const wy=sy+2.78; box(1.2,5.8,wy,wy+2.8,2.7,WHITE);
   if(!burnt){ W.push([new THREE.BoxGeometry(.14,1.0,5.0).translate(5.9,wy+1.75,0),[30,34,36]],[new THREE.BoxGeometry(4.2,1.0,.14).translate(3.5,wy+1.75,2.76),[30,34,36]],[new THREE.BoxGeometry(4.2,1.0,.14).translate(3.5,wy+1.75,-2.76),[30,34,36]]); for(let i=0;i<5;i++) W.push([new THREE.BoxGeometry(.06,.8,.82).translate(5.99,wy+1.75,-2+i*1.0),i===2?[196,160,92]:[84,128,140]]); for(let i=0;i<4;i++) W.push([new THREE.BoxGeometry(.8,.8,.06).translate(1.9+i*1.0,wy+1.75,2.84),i===1?[196,160,92]:[84,128,140]]); }
   // mast with radar, lights and a yard; whaleback over the bow
-  const my=wy+2.98; S.push([bg([3.2,my,0],[3.2,my+5.4,0],.12,.09,6),[226,228,226]],[bg([3.2,my+3.6,-1.5],[3.2,my+3.6,1.5],.06,.06,4),[226,228,226]],[new THREE.BoxGeometry(2.6,.16,.3).translate(4.2,my+.5,0),[40,42,44]],[new THREE.BoxGeometry(.4,.4,.4).translate(4.2,my+.2,0),[60,62,64]]);
+  const my=wy+2.98; S.push([bg([3.2,my,0],[3.2,my+5.4,0],.12,.09,6),[226,228,226]],[bg([3.2,my+3.6,-1.5],[3.2,my+3.6,1.5],.06,.06,4),[226,228,226]],[new THREE.BoxGeometry(.4,.4,.4).translate(4.2,my+.2,0),[60,62,64]]);
+  { const rg=group(4.2,my+.5,0,g); rg.name='radar'; add(merge([[new THREE.BoxGeometry(2.6,.16,.3),[40,42,44]]]),m.any,0,0,0,rg); }   // radar scanner, its own group so it can turn
   if(!burnt) add(new THREE.SphereGeometry(.18,8,6),m.lamp,3.2,my+5.5,0,g);
   // A-frame gantry over the stern, gallows, net drum with net and floats, winches, trawl doors on the quarters
   const ax=BT.x0+1.0,ay=dk(BT.x0+1); S.push([bg([ax,ay,-3.3],[ax-.6,ay+6.2,-1.6],.24,.2,6),BC?BC():ORANGE[0]],[bg([ax,ay,3.3],[ax-.6,ay+6.2,1.6],.24,.2,6),BC?BC():ORANGE[0]],[bg([ax-.6,ay+6.2,-1.9],[ax-.6,ay+6.2,1.9],.26,.26,6),BC?BC():ORANGE[1]],[new THREE.BoxGeometry(.6,.6,.6).translate(ax-.6,ay+5.7,0),[50,50,50]]);
@@ -189,11 +190,14 @@ function pierLight(H,{top=1,burnt=0,stump=0}={}){ const {mesh,bb,bg,c8,add,m,THR
   add(new THREE.CylinderGeometry(.48,.48,1.0,10),m.lamp,LX,y+.95,LZ); add(new THREE.ConeGeometry(.72,.7,10),m.dark,LX,y+1.8,LZ); add(new THREE.CylinderGeometry(.06,.06,.8,5),m.dark,LX,y+2.4,LZ); }
 
 registerBuilding({ id:'dock', name:'Fishing Dock', role:'Lands and stores the catch · 4 × 4 tiles', dist:104, ty:10, seed:63,
+// in the game the quay crane with the crates on its hook slews to and fro over the trawler's deck, and the trawler's
+// radar scanner turns (a half turn repeats, the bar is symmetric).
+anim:{ frames:16, fps:5, run(root,t){ root.getObjectByName('jibcrane').rotation.y+=.35*Math.sin(2*Math.PI*t); root.getObjectByName('radar').rotation.y=Math.PI*t; } },
 
 build(H){
   const {m,mesh,bb,shade,pick,tufts,forklift,c8,bg,THREE}=H;
   quay(H); pier(H); coldStore(H); iceTower(H); icePlant(H); trawler(H);
-  jibCrane(H,LQ[1]-1.8,-3.0,0); jibCrane(H,LQ[1]-1.8,11.4,-.12,{load:0}); pierShed(H); pierLight(H);
+  jibCrane(H,LQ[1]-1.8,-3.0,0).name='jibcrane'; jibCrane(H,LQ[1]-1.8,11.4,-.12,{load:0}); pierShed(H); pierLight(H);
   // props: fish crates stacked on the apron and the pier, net heaps with floats, pallets of ice
   { const P=[],crate=(x,y,z,q)=>{ P.push([new THREE.BoxGeometry(1.0,.38,.7).translate(x,y+.19,z),q]); P.push([new THREE.BoxGeometry(.9,.04,.6).translate(x,y+.38,z),q.map(v=>v*.8)]); }, CR=[[226,228,224],[222,112,40],[214,216,212]];
     const stackC=(x,z,n,k=2)=>{ for(let a=0;a<k;a++) for(let b=0;b<2;b++) for(let i=0;i<n-((a+b)%2);i++) crate(x+a*1.04,QY+i*.4,z+b*.74,CR[(i+a)%3]); };

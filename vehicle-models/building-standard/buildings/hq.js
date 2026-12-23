@@ -23,6 +23,12 @@ const CONC2=[[176,174,168],[188,186,180],[166,165,160],[196,194,188]];
 const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt)});
 
 registerBuilding({ id:'hq', name:'Headquarters', role:'Commands the base, trains engineers · 5 × 5 tiles', dist:136, ty:20, seed:101,
+// the flag in the forecourt flies: ripples run out along the cloth and swell in a gust, then settle back to the built pose.
+// The cloth is regenerated from the kit's own flag formula (flag(FLX,FLZ+3.5,15,.4,.8)) with a travelling phase.
+anim:{ frames:12, fps:6, run(root,ph){ const g=root.getObjectByName('flag'), e=g&&g.children[0]; if(!e) return;
+  const x=FLX,z=FLZ+3.5,h=15,y0=.4,s=.8,nx=10,ny=4,P=[],ix=[], a=2*Math.PI*ph, amp=.32+.55*Math.sin(Math.PI*ph)**2;
+  for(let i=0;i<=nx;i++) for(let j=0;j<=ny;j++){ const t=i/nx,w=Math.sin(t*6.5+j*.4-a)*amp*t*s; P.push([x+t*4.2*s+w*.3,y0+h-.4-j*.68*s-t*.4*s,z+w-t*1.4*s]); if(i<nx&&j<ny){ const q=i*(ny+1)+j,b=q+ny+1; ix.push(q,q+1,b+1,q,b+1,b, q,b+1,q+1,q,b,b+1); } }
+  const pos=e.geometry.attributes.position; ix.forEach((k,n)=>pos.setXYZ(n,...P[k])); pos.needsUpdate=true; e.geometry.computeVertexNormals(); } },
 
 build(H){
   const {skin,CONC,CLAD,STEEL,THREE,add,extrude,frustum,m,PI,V,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,shutter,unit,mesh,GEO,block,flat,pipe,lattice,dome,dishAt,bigdoor,stairs,flag,YEL,BLU,RED,c8,drum,cont,tufts,barrier}=H;
@@ -137,7 +143,7 @@ build(H){
     [[-9,-3.2],[3.4,9.6]].forEach(([a,b])=>{ bb(S,EX+5,22.4,0,.3,a,a+.25,[176,174,166]); bb(S,EX+5,22.4,0,.3,b-.25,b,[176,174,166]); });
     for(let x=EX+6;x<22;x+=3) [-2.6,2.6].forEach(z=>{ c8(S,x,0,z,.16,.9,[60,64,66]); c8(S,x,.85,z,.2,.1,[230,180,60]); });
     // flag mast base
-    bb(S,FLX-1.1,FLX+1.1,0,.4,FLZ+2.4,FLZ+4.6,[176,172,164]); mesh(S); flag(FLX,FLZ+3.5,15,.4,.8);
+    bb(S,FLX-1.1,FLX+1.1,0,.4,FLZ+2.4,FLZ+4.6,[176,172,164]); mesh(S); flag(FLX,FLZ+3.5,15,.4,.8); { const r=H.root, cloth=r.children[r.children.length-1], g=H.group(0,0,0); g.name='flag'; g.add(cloth); }
     // guard booth with a boom across the path at the forecourt mouth
     { const x=21.6,z=-4.6; block(x-1.4,x+1.4,z-1.3,z+1.3,0,2.9,m.slab); glaze(face('x',x+1.4),z-1.1,z+1.1,1.1,2.5,2,1,{warm:.5}); glaze(face('z',z+1.3),x-1.2,x+1.2,1.1,2.5,2,1,{warm:.5}); bx(x-1.7,x+1.7,2.9,3.2,z-1.6,z+1.6,m.slab); trim(face('x',x+1.7),z-1.6,z+1.6,3.05,.2);
       [[22.6,6.2],[22.6,9.4],[22.6,-9.6]].forEach(([a,b])=>barrier(a,b,0)); const B=[]; bb(B,x-.3,x+.3,0,1.1,z+1.6,z+2.2,[60,64,66]); for(let i=0;i<8;i++) bb(B,x-.08,x+.08,.95,1.12,z+2.2+i*.7,z+2.9+i*.7,i%2?[230,230,226]:[196,40,34]); mesh(B); } }

@@ -63,6 +63,9 @@ const KX0=12.0, KX1=13.9, KZ=1.0, KH=3.0;                   // ticket booth
 const CREAM=[[236,226,204],[226,216,194],[242,234,214],[220,210,188],[232,222,200]], CREAMD=[[206,192,166],[196,182,156],[214,200,174]];
 const BRICK=[[150,78,58],[138,70,52],[160,86,64],[130,66,50],[146,76,56]], WINE=[[136,36,50],[122,30,44],[148,44,58]], GOLD=[[214,166,72],[200,152,62],[224,178,86]];
 const DK=[52,60,66], LT=[255,226,160], BUL=[255,232,160], NEONR=[255,92,110], NEONG=[255,200,96];
+// chaser bulbs: three phases, each built lit (named chaseOn<p>) and dull (chaseOff<p>, hidden); the animation darkens one phase at a time
+const BULD=[118,104,82], CHASE=()=>({on:[[],[],[]],off:[[],[],[]]});
+const chaseMesh=(H,C,set)=>[0,1,2].forEach(p=>{ if(!C.on[p].length) return; const a=H.mesh(C.on[p],H.m.sign), b=H.mesh(C.off[p],H.m.any); a.name='chaseOn'+p; b.name='chaseOff'+p; b.visible=false; if(set){ set(a); set(b); } });
 const BURNTB=[[110,80,70],[92,70,62],[124,92,80],[80,64,58]];
 
 function deco(H,K){
@@ -110,7 +113,7 @@ function marquee(H,K,D,{boards=1,lit=1,words=1}={}){
   faces.forEach(([cx,X1,z,ry,l,w1,w2,k1,k2],i)=>{ const F=face('z',0),A=[],B=[],x=i===0?fx:cx;
     F.bb(A,-l/2,l/2,MY0,MY1,-.5,0,[48,46,50]);
     if(boards){ F.bb(A,-l/2-.15,l/2+.15,MY1-.32,MY1,0,.32,shade(GOLD[0],.05)); F.bb(A,-l/2-.15,l/2+.15,MY0,MY0+.32,0,.32,shade(GOLD[0],.05)); F.bb(A,-l/2+.1,l/2-.1,MY0+.32,MY1-.32,0,.12,[246,240,222]);
-      if(lit) for(let s=-l/2+.2;s<l/2-.1;s+=.4){ F.bb(B,s-.09,s+.09,MY1-.25,MY1-.07,.32,.44,BUL); F.bb(B,s-.09,s+.09,MY0+.07,MY0+.25,.32,.44,BUL); }
+      if(lit){ const C=CHASE(); let k=0; for(let s=-l/2+.2;s<l/2-.1;s+=.4,k++){ const p=k%3; [[C.on,BUL],[C.off,BULD]].forEach(([S,q])=>{ F.bb(S[p],s-.09,s+.09,MY1-.25,MY1-.07,.32,.44,q); F.bb(S[p],s-.09,s+.09,MY0+.07,MY0+.25,.32,.44,q); }); } chaseMesh(H,C,g=>{ g.position.set(x,0,z); g.rotation.y=ry; }); }
       if(words){ K.letters(F,w1,0,MY0+.95,k1,{q:[44,38,48],mt:m.any,lift:.12,out:A}); K.letters(F,w2,0,MY0+.4,k2,{q:[150,34,48],mt:m.any,lift:.12,out:A}); } }
     K.stand([[A,m.any],[B,m.sign]],x,0,z,ry); });
   for(let x=xw;x<fx-.05;x+=.8){ const e=Math.min(fx,x+.8); L.push([at(GEO(e-x-.04,.22,2*MW-.3),(x+e)/2,MY1-.11,0),shade([70,66,74],.1)],[at(GEO(e-x-.04,.18,2*MW-.3),(x+e)/2,MY0+.09,0),[230,220,196]]); if(lit) Q.push([at(GEO(.3,.06,2*MW-1),(x+e)/2,MY0-.02,0),[255,240,200]]); }
@@ -127,7 +130,7 @@ function blade(H,K,{upto=1,skin=1,words=1,lit=1,team=1}={}){
   // body: wine-red panels lapped up the fin, cream edge, neon edges
   for(let y=BY0,j=0;y<top-.05;y+=1.1,j++) for(let i=0;i<2;i++){ const a=BX0+.3+i*(BX1-BX0-.3)/2,b=a+(BX1-BX0-.3)/2; bb(L,a+.03,b-.03,y+.03,Math.min(top,y+1.1)-.03,-BZ,BZ,shade(pick(WINE),.08)); }
   bb(L,BX1-.05,BX1+.25,BY0,top,-BZ-.05,BZ+.05,shade(CREAM[0],.04));
-  if(lit){ for(let y=BY0+.3;y<top-.3;y+=.5) Q.push([at(GEO(.14,.14,.14),BX1+.32,y,0),BUL]); [-1,1].forEach(s=>{ bb(Q,BX0+.4,BX1-.2,top-.15,top-.02,s*BZ-.05,s*BZ+.05,NEONR); bb(Q,BX1-.2,BX1-.1,BY0,top,s*(BZ+.02)-.04,s*(BZ+.02)+.04,NEONG); }); }
+  if(lit){ const C=CHASE(); let k=0; for(let y=BY0+.3;y<top-.3;y+=.5,k++){ const p=(300-k)%3; C.on[p].push([at(GEO(.14,.14,.14),BX1+.32,y,0),BUL]); C.off[p].push([at(GEO(.14,.14,.14),BX1+.32,y,0),BULD]); } chaseMesh(H,C); [-1,1].forEach(s=>{ bb(Q,BX0+.4,BX1-.2,top-.15,top-.02,s*BZ-.05,s*BZ+.05,NEONR); bb(Q,BX1-.2,BX1-.1,BY0,top,s*(BZ+.02)-.04,s*(BZ+.02)+.04,NEONG); }); }
   if(words&&upto>=1){ const F=face('z',BZ),G=flip(face('z',-BZ)); [F,G].forEach(E=>K.lettersV(E,'PALACE',(BX0+.25+BX1)/2,BY1-1.0,.5,{q:[250,236,190],lift:.0,out:Q})); }
   if(upto>=1){ // stepped crest with a lit ball
     [[0,1.0,.0],[1.0,1.9,.45],[1.9,2.6,.9]].forEach(([a,b,o])=>bb(L,BX0+o,BX1-o*.6,BY1+a,BY1+b,-BZ-.15+o*.15,BZ+.15-o*.15,shade(GOLD[0],.06)));
@@ -158,6 +161,8 @@ function hall(H,K,D,{upto=1,doors=1,fly=1,flyUp=FH}={}){
 }
 
 registerBuilding({ id:'shop-cinema', name:'Movie Palace', role:'Storefront · 3 × 3 tiles', dist:86, ty:12.5, seed:1141,
+// the marquee and blade-sign chaser bulbs run: one bulb in three goes dark, stepping along the row
+anim:{ frames:12, fps:6, run(root,t){ const f=Math.round(t*12)%3; root.traverse(o=>{ const r=/^chase(On|Off)(\d)$/.exec(o.name); if(r){ const off=+r[2]===f; o.visible=r[1]==='On'?!off:off; } }); } },
 
 build(H){
   const {m,face,bx,bb,shade,mesh,add,cy,at,GEO,THREE,glaze,stairs}=H, K=shopKit(H), D=deco(H,K);

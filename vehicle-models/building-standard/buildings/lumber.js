@@ -71,6 +71,10 @@ const kit=H=>{
 };
 
 registerBuilding({ id:'lumber', name:'Lumberyard', role:'Gathers and saws timber · 2 × 2 tiles', dist:88, ty:8.5, seed:55,
+// in the game the log conveyor runs: the logs ride up the belt one slot (three roller pitches) per loop, the top one
+// disappears into the hall's intake and a fresh log grows onto the belt at the foot.
+anim:{ frames:12, fps:5, run(root,t){ const dx=(CVB[0]-CVA[0])*3/14*t, dy=(CVB[1]-CVA[1])*3/14*t;
+  root.traverse(o=>{ if(o.name==='clog'){ o.position.x+=dx; o.position.y+=dy; } }); const e=root.getObjectByName('clognew'); if(t>0){ const k=t*t*(3-2*t); e.visible=true; e.scale.setScalar(Math.max(.01,k)); } } },
 
 build(H){
   const {skin,THREE,add,m,PI,V,J,cy,at,bg,shade,pick,bb,roof,face,trim,STEEL,glaze,posts,mesh,GEO,block,gable,bigdoor,silo,pipe,YEL,c8,tufts,tree,wheels,place}=H;
@@ -89,7 +93,10 @@ build(H){
   { const x1=9.4,z0=-12,z1=7,L=[]; block(-1,x1+.4,z0,z1+.4,0,.3,m.slab); [z0+.4,-5.8,.6,z1-.4].forEach(z=>{ bb(L,x1-.75,x1-.05,.2,9.4,z-.32,z+.32,[214,220,222]); bb(L,x1-.9,x1+.1,.2,.9,z-.45,z+.45,[222,170,44]); L.push([bg([x1-.4,7.2,z],[x1-2.8,10,z],.16,.16,4),STEEL[0]]); bb(L,-1,x1,9.5,10.0,z-.2,z+.2,STEEL[0]); }); bb(L,x1-.75,x1-.05,9.2,9.8,z0,z1,STEEL[1]); mesh(L); roof([-1.4,E,z0-.6],[0,0,z1-z0+1.2],[x1+2.2,-3.1,0],m.sheetZ,1.35,1.8); trim(face('x',x1),z0,z1,9.5,.25); block(-1,-.7,z0,z1,.3,10,m.inW); skin(face('x',-.75),z0,z1,.4,9.9,{tw:1.2,th:1.8});
     const S=[]; bb(S,2.2,6.2,.3,1.9,-11,5.6,shade([112,116,108],.2)); for(let i=0;i<17;i++) S.push([bg([2.3,2.0,-10.6+i],[6.1,2.0,-10.6+i],.2,.2,7),[70,70,68]]); [3.0,5.4].forEach(x=>bb(S,x-.12,x+.12,1.9,2.3,-11,5.6,YEL)); log(S,[4.2,2.95,-10.6],[4.2,2.95,-3.4],.78); for(let i=0;i<3;i++) bb(S,3.4+i*.6,3.9+i*.6,2.2,3.4,-1.4,5.2,shade(WD[i],.2)); bb(S,1.2,2.2,.3,4.4,-3.4,-1.6,[60,92,78]); mesh(S); const b=at(cy(2.3,2.3,.14,28),0,0,0,0,0,PI/2); b.rotateY(0); add(b,m.plateG,2.6,3.2,-2.5); const T=[]; for(let i=0;i<24;i++){ const t=i/24*2*PI; T.push([at(GEO(.16,.5,.3),2.6,3.2+Math.sin(t)*2.35,-2.5+Math.cos(t)*2.35,-t+.6),[196,200,198]]); } mesh(T); add(at(cy(.5,.5,.4,12),0,0,0,0,0,PI/2),m.dark,2.7,3.2,-2.5); }
   // log conveyor climbing into the hall
-  { const L=[],a=CVA,b=CVB; [-1.1,1.1].forEach(o=>L.push([bg([a[0],a[1],a[2]+o],[b[0],b[1],b[2]+o],.24,.24,4),YEL])); const n=14; for(let i=0;i<=n;i++){ const t=i/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t; L.push([bg([x,y+.1,8.1],[x,y+.1,10.3],.14,.14,5),[64,62,60]]); if(i%4===1) [-1.1,1.1].forEach(o=>L.push([bg([x,0,9.2+o],[x,y,9.2+o],.18,.18,4),STEEL[1]])); if(i%3===1&&i<13) log(L,[x,y+.95,7.4],[x,y+.95,11.0],.66); } mesh(L); block(-1.3,.2,7.4,11.0,8.0,11.6,m.steel); block(.2,.3,7.8,10.6,8.4,11.2,m.black); }
+  { const L=[],a=CVA,b=CVB; [-1.1,1.1].forEach(o=>L.push([bg([a[0],a[1],a[2]+o],[b[0],b[1],b[2]+o],.24,.24,4),YEL])); const n=14, LG=[]; for(let i=0;i<=n;i++){ const t=i/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t; L.push([bg([x,y+.1,8.1],[x,y+.1,10.3],.14,.14,5),[64,62,60]]); if(i%4===1) [-1.1,1.1].forEach(o=>L.push([bg([x,0,9.2+o],[x,y,9.2+o],.18,.18,4),STEEL[1]])); if(i%3===1&&i<13){ const G=[]; log(G,[x,y+.95,7.4],[x,y+.95,11.0],.66); LG.push([G,x,y+.95]); } } mesh(L);
+    // each log on the belt is its own group so the anim can carry them up into the hall; a spare copy of the lowest log,
+    // hidden in the still, grows in at the foot while the others ride up one slot
+    LG.forEach(([G,x,y],j)=>{ const g=H.group(x,y,9.2); g.name='clog'; add(H.merge(G),m.any,-x,-y,-9.2,g); if(j===0){ const e=H.group(x,y,9.2); e.name='clognew'; e.visible=false; add(H.merge(G),m.any,-x,-y,-9.2,e); } }); block(-1.3,.2,7.4,11.0,8.0,11.6,m.steel); block(.2,.3,7.8,10.6,8.4,11.2,m.black); }
   // ---------- finish: gutters, trims, access, lights and markings ----------
   { const L=[],D=[],W=[214,220,222],DK=[52,60,66],X=face('x',-1),Z=face('z',11),C=face('x',9.4);
     // canopy eave gutter, downpipes at the end frames, hall gutter on the far side
