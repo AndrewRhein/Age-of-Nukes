@@ -90,10 +90,12 @@ for(const vertical of [false,true]){
  run(w,180)
  assert(!gate.build)
  assert.equal(w.owned.filter(a=>a.k==='wall').length,2)
- for(const t of q.route){
+ // Only the two middle tiles are the door. The outer two are solid gatehouse towers.
+ q.route.forEach((t,i)=>{
   assert.equal(w.block[t],gate.id)
-  assert(w.walkable(u,t)&&!w.walkable({k:'rifle',i:1},t))
- }
+  assert.equal(w.walkable(u,t),i===1||i===2)
+  assert(!w.walkable({k:'rifle',i:1},t))
+ })
  assert.equal(p.stock[1],5000-6*12-types.gate.cost[1])
  gate.hp=0;run(w,1)
  assert(q.route.every(t=>!w.block[t]&&!w.fields[t]))
@@ -107,7 +109,35 @@ for(const vertical of [false,true]){
  assert.deepEqual(p.stock,before)
  assert(!w.owned.some(o=>o.i===0&&o.plan))
 }
-console.log('Pass: site clearance, plan immunity, local projects, resource handoff, exclusive fields, paid walls and four-cell gates')
+// A wall line with a four-tile gate: friendly units cross through the two
+// door tiles only, never through the towers; enemies cannot cross at all.
+for(const vertical of [false,true]){
+ const w=arena(),p=w.players[0],line=100
+ for(let t=0;t<N;t++){
+  if(t>=98&&t<102)continue
+  w.add(0,'wall',...vertical?[t+.5,line+.5]:[line+.5,t+.5])
+ }
+ // Horizontal gates (span 4) run along x and block a wall along x; vertical ones run along y.
+ const gate=w.add(0,'gate',...vertical?[100,line+.5]:[line+.5,100],false,vertical?{span:4,size:1}:{span:1,size:4})
+ const tiles=[98,99,100,101].map(t=>vertical?cell(t,line):cell(line,t))
+ tiles.forEach((t,i)=>assert.equal(w.block[t],gate.id))
+ assert.deepEqual(tiles.map(t=>w.walkable({k:'tank',i:0},t)),[false,true,true,false])
+ const near=vertical?[[98.5,line-6.5],[101.5,line-6.5]]:[[line-6.5,98.5],[line-6.5,101.5]]
+ const units=near.map(([x,y],i)=>w.add(0,i?'tank':'rifle',x,y))
+ const foe=w.add(1,'rifle',...vertical?[100.5,line-8.5]:[line-8.5,100.5])
+ const goal=vertical?{x:100,y:line+8}:{x:line+8,y:100}
+ const stepped=new Set()
+ for(const a of [...units,foe])w.order(a,goal.x,goal.y)
+ for(let t=0;t<400;t++){
+  w.step()
+  for(const a of units)stepped.add(cell(a.x,a.y))
+ }
+ for(const a of units)assert((vertical?a.y:a.x)>line+1,a.k+' crossed through the door')
+ assert(!stepped.has(tiles[0])&&!stepped.has(tiles[3]),'nobody walked through a gate tower')
+ assert(stepped.has(tiles[1])||stepped.has(tiles[2]))
+ assert((vertical?foe.y:foe.x)<line,'the enemy stays outside')
+}
+console.log('Pass: site clearance, plan immunity, local projects, resource handoff, exclusive fields, paid walls and four-cell gates with a two-tile door')
 {
  const w=arena(),b=w.add(0,'bomber',96,100),target=w.add(1,'tank',100,100)
  const friend=w.add(0,'tank',101,100),plan=w.add(0,'home',99,100,true)

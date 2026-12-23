@@ -1,6 +1,13 @@
 // Cardinal bits in clockwise order starting at -Z. Corner meshes have
 // their unrotated arms on -Z and +X. Frames live in tools/kit.mjs.
 export const barrier=k=>k==='wall'||k==='reinforced'||k==='gate'
+// A four-tile gate is two solid gatehouse towers with a two-tile door
+// between them. Only the middle two tiles ever let units through.
+export function gateDoor(o,j,n){
+ if(o.k!=='gate'||!o.span||Math.max(o.span,o.size)<4)return true
+ const along=o.span===4?j%n+.5-o.x:Math.floor(j/n)+.5-o.y
+ return Math.abs(along)<1
+}
 export function tileFrame(w,u,j,n){
  const wall=barrier(u.k)
  if(!wall&&u.k!=='road'&&u.k!=='bridge')return u.crop||0
