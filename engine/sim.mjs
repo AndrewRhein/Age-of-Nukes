@@ -11,7 +11,7 @@ import {deploy} from './conquest.mjs'
 import {regions,nearest} from './regions.mjs'
 import {marchPath,approach} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {begin,afterBuild} from './construction.mjs'
+import {begin,afterBuild,buildDistance} from './construction.mjs'
 import {claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {startTrade,tradeStep,paved,truckExit} from './trade.mjs'
 import {workTicks,capacity} from './gathering.mjs'
@@ -570,6 +570,10 @@ export class World{
  // Deterministic A* with reusable arrays. Keep the closest fallback for coasts
  // and occupied sites, and forbid moving diagonally between blocked corners.
  route(u,o,range,projected=false,busy=null,goals=null){
+ if(u.job==='build'&&o.b&&o.id===u.target&&!goals){
+  goals=(x,y)=>buildDistance(o,x,y)
+  projected=true
+ }
  const start=cell(u.x,u.y);
  const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
  const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
@@ -683,7 +687,11 @@ export class World{
  u.segment=!!leg
  u.path=leg||this.route(u,o,Math.max(range,.72));u.routeId=o.id;u.repath=this.tick+(o.k&&!o.b&&o.i>=0?8:1200)}
  if(!u.path.length){
- if(range<1&&this.gap({x:Math.floor(u.x)+.5,y:Math.floor(u.y)+.5},o)<.81&&this.gap(u,o)>1.09)u.path=[cell(u.x,u.y)];
+ if(u.job==='build'&&o.b&&o.id===u.target){
+  if(buildDistance(o,Math.floor(u.x)+.5,Math.floor(u.y)+.5)>0||!this.walkable(u,cell(u.x,u.y)))return false
+  u.path=[cell(u.x,u.y)]
+ }
+ else if(range<1&&this.gap({x:Math.floor(u.x)+.5,y:Math.floor(u.y)+.5},o)<.81&&this.gap(u,o)>1.09)u.path=[cell(u.x,u.y)];
  else return false
  }
  {
@@ -763,7 +771,7 @@ export class World{
      const other=this.ids[o.builder]
      const busy=other?.hp>0&&other.job==='build'&&other.target===o.id
      const score=(busy?N*N*2:0)+(panel?j:(o.x-u.x)**2+(o.y-u.y)**2)
-     if(score<best&&access(this,u,o)){
+     if(score<best&&access(this,u,o,buildDistance)){
       pick=j;best=score
       if(panel&&!busy)break
      }
@@ -775,6 +783,19 @@ export class World{
    }
   }
   if(done&&u.project&&afterBuild(this,u,done))return
+  // The previous panel is often the nearest face of the last road tile.
+  // Clear the lane using a normal move, without replacing queued orders.
+  if(done?.k==='road'&&!u.route.length&&!u.task&&paved(this,cell(u.x,u.y))){
+   for(const [dx,dy] of dirs.slice(0,4)){
+    const x=Math.floor(u.x)+.5+dx,y=Math.floor(u.y)+.5+dy,j=cell(x,y)
+    if(!this.fields[j]&&!this.block[j]&&this.walkable(u,j)){
+     // A move stops within .46 of its target. Aim beyond the center
+     // so both truck lanes (offset .29) have room to pass.
+     this.order(u,x+.4*dx,y+.4*dy,null)
+     return
+    }
+   }
+  }
   if(u.task)this.gather(u)
   else this.idle(u)
  }
@@ -794,22 +815,28 @@ export class World{
  if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u,o);return}
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
+ const building=u.job==='build'&&o.b
+ const outOfReach=building?buildDistance(o,u.x,u.y)>0:this.gap(u,o)>1.09
  // A soldier may approach the near side of a wall. A civilian needs
  // actual access to the job. Recheck an existing route after a breach,
  // new construction or a traffic blockade, even midway through a haul.
  if(!u.path||u.workLayout!==this.layout){
   u.workLayout=this.layout
-  if(this.gap(u,o)>1.09&&this.walkable(u,cell(u.x,u.y))&&!access(this,u,o)){
+  if(outOfReach&&this.walkable(u,cell(u.x,u.y))&&!access(this,u,o,building?buildDistance:null)){
    this.blockedWork(u,o);return
   }
  }
- if(o.plan&&u.job==='build'&&this.gap(u,o)<=1.09&&!begin(this,u,o))return
+ // A worker inside a solid reservation must clear it before it can close.
+ if(o.plan&&building){
+  const inside=this.gap(u,o)===0&&!types[o.k].surface&&o.k!=='field'
+  if((inside||!outOfReach)&&!begin(this,u,o))return
+ }
  if(o.k==='field'&&u.job==='gather'){
    if(!claimField(this,u,o)){u.task=null;this.idle(u);return}
    const spot={id:-o.id,x:o.x,y:o.y}
    if(dist(u,spot)>.86&&this.moveTo(u,spot,.72))return
  }
- if(this.gap(u,o)>1.09||this.block[cell(u.x,u.y)]===o.id){
+ if(outOfReach||this.block[cell(u.x,u.y)]===o.id){
   if(!this.moveTo(u,o,.8))this.blockedWork(u,o)
   return
  }

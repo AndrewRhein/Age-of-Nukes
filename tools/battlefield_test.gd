@@ -31,6 +31,18 @@ func test():
  terrain.fill(220)
  vis.battlefield({"players":[{"civ":0}],"stress":false,"terrain":Marshalls.raw_to_base64(terrain),"nodes":[]})
  game.hud.draw.connect(game.show_fx)
+ for k in game.db.types:
+  var d=game.db.types[k]
+  if not d.get("b",false):continue
+  for turn in [0,1]:
+   var building=actor(100,k,100.,100.)
+   building[14]=turn
+   var half=Vector2(d.get("span",d.size),d.size)*.5
+   if k=="gate":half=Vector2(2.,.5) if turn else Vector2(.5,2.)
+   for v in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN,Vector2.ONE,-Vector2.ONE]:
+    var edge=game.focus+v*half
+    check(is_finite(game.hit(game.screen(edge-v*.01),building)),"Miss inside "+k)
+    check(is_inf(game.hit(game.screen(edge+v*.01),building)),"Hit outside "+k)
  var id=0
  for k in ["mortar","arty","mlrs","missileSub","sub","fighter","jet"]:
   id+=1

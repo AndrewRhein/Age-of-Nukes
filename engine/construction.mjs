@@ -7,6 +7,13 @@ import {access,fieldOwner,patch,sourceFor} from './economy.mjs'
 const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const covers=(o,v)=>Math.abs(o.x-v.x)<(o.span||o.size)/2&&Math.abs(o.y-v.y)<o.size/2
 
+// Distance to the four strips directly alongside the footprint. A tile
+// center is half a tile from its face. Diagonal cells never touch a face.
+export function buildDistance(o,x,y){
+ const dx=Math.abs(x-o.x)-(o.span||o.size)/2,dy=Math.abs(y-o.y)-o.size/2
+ return Math.min(Math.max(0,-dx,dx-.5,dy),Math.max(0,-dy,dy-.5,dx))
+}
+
 export function begin(w,u,o){
  const solid=o.k!=='field'&&!types[o.k].surface
  if(solid){
@@ -30,6 +37,7 @@ export function begin(w,u,o){
     if(w.moveTo(u,pt,.36))return false
    }
   }
+  if(buildDistance(o,u.x,u.y)>0)return false
   const blocker=w.owned.find(v=>!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&covers(o,v))
   if(blocker){
    if(blocker.i===u.i&&blocker.job==='build'&&blocker.target===o.id&&blocker!==u){
@@ -88,7 +96,7 @@ export function afterBuild(w,u,done){
   for(const order of v.route)for(const id of order.sites||[])reserved.add(id)
   for(const id of v.follow||[])reserved.add(id)
  }
- const next=sites.filter(o=>!reserved.has(o.id)&&access(w,u,o)).sort((a,b)=>distance(a,u)-distance(b,u))[0]
+ const next=sites.filter(o=>!reserved.has(o.id)&&access(w,u,o,buildDistance)).sort((a,b)=>distance(a,u)-distance(b,u))[0]
  if(!next)return false
  w.order(u,next.x,next.y,next)
  u.project=anchor

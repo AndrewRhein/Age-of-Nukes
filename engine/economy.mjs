@@ -5,7 +5,7 @@ import {regions} from './regions.mjs'
 import {types} from './roster.mjs'
 import {N,T,cell} from './sim.mjs'
 
-export function access(w,u,o){
+export function access(w,u,o,distance=null){
  const {labels}=regions(w,u,N,false)
  const id=labels[cell(u.x,u.y)]
  if(!id)return false
@@ -13,6 +13,7 @@ export function access(w,u,o){
  for(let y=Math.max(0,Math.floor(o.y-half-.8));y<Math.min(N,Math.ceil(o.y+half+.8));y++){
   for(let x=Math.max(0,Math.floor(o.x-wide-.8));x<Math.min(N,Math.ceil(o.x+wide+.8));x++){
    if(labels[x+y*N]!==id)continue
+   if(distance&&distance(o,x+.5,y+.5)>0)continue
    const dx=Math.max(0,Math.abs(x+.5-o.x)-wide),dy=Math.max(0,Math.abs(y+.5-o.y)-half)
    if(dx*dx+dy*dy<=.8**2)return true
   }

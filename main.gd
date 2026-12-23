@@ -840,20 +840,19 @@ func band(u):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
  return [p,h*24.49*zoom]
+func footprint(u):
+ if u[1]=="gate":return Vector2(4,1) if int(u[14])%2 else Vector2(1,4)
+ var d=db.types[u[1]]
+ return Vector2(d.get("span",d.size),d.size)
+
 func hit(p,u):
  var pos=Vector2(u[3],u[4])
  var d=db.types[u[1]]
  if d.get("b",false):
   var rel=(at(p)-pos).abs()
-  if u[1]=="gate":
-   var extent=Vector2(2.,.5) if int(u[14])%2 else Vector2(.5,2.)
-   return 499.+rel.length() if rel.x<=extent.x and rel.y<=extent.y else INF
-  if rel.x<=d.get("span",d.size)/2. and rel.y<=d.size/2.:return 500.+pos.distance_to(at(p))
-  if u[1]=="office":
-   var from_base=p-screen(pos)
-   if absf(from_base.x)<26*zoom and from_base.y<0 and from_base.y>-band(u)[1]:return 525.
-  if u[1]!="field" and (p-screen(pos,d.size*.38)).length()<d.size*10*zoom:return 800.
-  return INF
+  var extent=footprint(u)*.5
+  if rel.x>extent.x or rel.y>extent.y:return INF
+  return (499. if u[1]=="gate" else 500.)+rel.length()
  var shape=band(u)
  var r=(p-shape[0]+Vector2(0,shape[1]*.4)).length()
  return r if r<maxf(11.,zoom*(21 if vis.lengths.has(u[1]) or d.get("armor",false) else 12)) else INF
@@ -1082,8 +1081,7 @@ func draw_order_mark(mark):
   var d=db.types[target[1]]
   p=band(target)[0]
   if d.get("b",false):
-   var dim=Vector2(d.get("span",d.size),d.size)
-   if target[1]=="gate":dim=Vector2(4,1) if int(target[14])%2 else Vector2(1,4)
+   var dim=footprint(target)
    var corners=PackedVector2Array()
    for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]:
     corners.append(screen(Vector2(target[3],target[4])+v*(dim*.5+Vector2.ONE*(.05+.25*t))))
@@ -1185,9 +1183,7 @@ func paint():
     anchor=to
   if sel or id==hover:
    if b:
-    var dim=Vector2(d.get("span",d.size),d.size)
-    if u[1]=="gate":dim=Vector2(4,1) if int(u[14])%2 else Vector2(1,4)
-    diamond(Vector2(u[3],u[4]),dim,Color("f5efd995"))
+    diamond(Vector2(u[3],u[4]),footprint(u),Color("f5efd995"))
    else:
     hud.draw_set_transform(p,0,Vector2(1,.5))
     hud.draw_arc(Vector2.ZERO,zoom*(23 if d.get("armor",false) or d.get("sea",false) else 10),0,TAU,32,Color("fffff3e0"),1.32,true)

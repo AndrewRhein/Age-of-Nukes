@@ -7,6 +7,7 @@ import {maintain,restoreSupply} from './oil.mjs'
 import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {available} from './airfields.mjs'
+import {buildDistance} from './construction.mjs'
 import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -84,7 +85,12 @@ function develop(w,p,own,workers,sites,count){
  const covered=new Set(buildJobs.flatMap(u=>[u.target,...u.follow||[]]))
  // Sealed foundations must not consume every planning pass. Reconsider
  // them when a gate opens or another worker can reach the far side.
- const builderFor=site=>nearest(hands.filter(u=>access(w,u,site)),site)
+ // Long lots can have a nearby end even when their center is far away.
+ const builderFor=site=>{
+  const reach=u=>buildDistance(site,u.x,u.y)
+  return hands.filter(u=>access(w,u,site,buildDistance))
+   .sort((a,b)=>reach(a)-reach(b)||sq(a,site)-sq(b,site))[0]
+ }
  for(const unfinished of [true,false])for(const a of sites){
   if(covered.has(a.id)||Boolean(a.build)!==unfinished)continue
   if(!unfinished&&(a.hp>=a.max*.72||['pipe','field'].includes(a.k)))continue
