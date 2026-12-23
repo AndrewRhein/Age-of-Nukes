@@ -9,8 +9,8 @@ const BT=-8.8, BH=8.0, RH=9.6;                        // beam tail and head ends
 const WHX=PVX+RH, WHZ=0;                              // the wellhead sits under the bridle
 const GX=-7.6, GY=5.0, CRK=2.8, PHI=1.2, CZ=2.0;    // gearbox crankshaft, crank radius and angle, crank planes
 const PX0=-13.2, PX1=WHX+2.2, PZ0=-3.6, PZ1=3.6;      // concrete pad under the unit
-const TK=[[-12,-10.8],[-7,-10.8],[-2,-10.8]], TR=2.15, TKH=6.4;   // tank battery
-const BRX0=-15, BRX1=1, BRZ0=-13.8, BRZ1=-7.8;    // containment wall round the tanks
+const TK=[[-12.6,-10.8],[-7,-10.8],[-1.4,-10.8]], TR=2.5, TKH=8.6;   // tank battery
+const BRX0=-15.6, BRX1=1.6, BRZ0=-14.0, BRZ1=-7.6;    // containment wall round the tanks
 const SPX=7.8, SPZ=-10.2, HTX=12.2, HTZ=-11.6;        // separator (horizontal) and heater-treater (vertical)
 const FLX=12.6, FLZ=-4.6, FLH=17.5;                   // flare stack
 const CHX0=-13.6, CHX1=-8.8, CHZ0=6.8, CHZ1=10.4, CHH=3.6;   // control shelter
@@ -92,7 +92,8 @@ build(H){
     TK.forEach(([x,z])=>silo(x,z,TR,TKH,{y0:.3,q:TQ[0],dome:0,rows:5,n:16,band:.5}));
     const L=[],y=TKH+.6; bb(L,TK[0][0]-1.2,TK[2][0]+1.2,y-.15,y,TK[0][1]-.6,TK[0][1]+.6,[120,126,130]); [-.62,.62].forEach(o=>{ L.push([bg([TK[0][0]-1.2,y+1.05,TK[0][1]+o],[TK[2][0]+1.2,y+1.05,TK[0][1]+o],.05,.05,4),YEL]); for(let x=TK[0][0]-1.2;x<=TK[2][0]+1.3;x+=1.8) L.push([bg([x,y,TK[0][1]+o],[x,y+1.05,TK[0][1]+o],.05,.05,4),YEL]); });
     // stair from the catwalk down the sunny end
-    const sx0=TK[2][0]+1.3; for(let i=0;i<20;i++) bb(L,sx0+i*.32,sx0+i*.32+.34,y-.15-i*.36,y-.05-i*.36,TK[2][1]-.55,TK[2][1]+.55,[150,156,160]); [-.6,.6].forEach(o=>L.push([bg([sx0,y+1.05,TK[2][1]+o],[sx0+6.4,y+1.05-7.2,TK[2][1]+o],.05,.05,4),YEL],[bg([sx0,y-.1,TK[2][1]+o],[sx0+6.4,.3,TK[2][1]+o],.08,.08,4),DK]));
+    // caged ladder up the sunny end tank to the catwalk, with a landing rail
+    { const lx=TK[2][0]+TR+.35,lz=TK[2][1]; for(let yy=.6;yy<y;yy+=.5) bb(L,lx,lx+.12,yy,yy+.08,lz-.4,lz+.4,DK); [lz-.42,lz+.42].forEach(zz=>bb(L,lx,lx+.1,.3,y+1.1,zz-.05,zz+.05,DK)); for(let yy=2.6;yy<y+1;yy+=1.2){ L.push([bg([lx+.05,yy,lz-.45],[lx+.9,yy,lz-.45],.04,.04,4),YEL],[bg([lx+.9,yy,lz-.45],[lx+.9,yy,lz+.45],.04,.04,4),YEL],[bg([lx+.9,yy,lz+.45],[lx+.05,yy,lz+.45],.04,.04,4),YEL]); } [[lz-.45],[lz+.45]].forEach(([zz])=>L.push([bg([lx+.9,2.6,zz],[lx+.9,y+1.0,zz],.04,.04,4),YEL])); bb(L,TK[2][0]+1.2,lx,y-.15,y,lz-.6,lz+.6,[120,126,130]); }
     // thief hatches, vents, level gauges and the load line to the truck stand
     TK.forEach(([x,z])=>{ L.push([at(cy(.35,.35,.5,10),x-1,TKH+.6,z),[150,156,160]],[bg([x+1,TKH+.3,z-.8],[x+1,TKH+1.6,z-.8],.12,.12,6),[150,156,160]],[at(cy(.22,.22,.3,8),x+1,TKH+1.7,z-.8),DK]); bb(L,x+TR*.7,x+TR*.7+.14,.8,TKH-.4,z+TR*.7,z+TR*.7+.14,[60,64,66]); });
     const G=[]; pipe(G,[[TK[0][0],.9,TK[0][1]+TR+.1],[TK[0][0],.9,BRZ1+.9],[TK[2][0]+2,.9,BRZ1+.9]],.18,PIPE); TK.slice(1).forEach(([x,z])=>pipe(G,[[x,.9,z+TR+.1],[x,.9,BRZ1+.9]],.18,PIPE)); mesh(G);

@@ -162,19 +162,38 @@ function iceTower(H,{h=1,plant=1,boomOn=1,done=1}={}){ const {m,block,face,skin,
     const R=[]; [[TX0,TZ1],[TX1,TZ1],[TX1,TZ0]].forEach(([x,z])=>{ R.push([bg([x,y,z],[x,y+1.1,z],.05,.05,4),YEL]); }); [[TX0,TZ1,TX1,TZ1],[TX1,TZ1,TX1,TZ0]].forEach(([a,b,c,d])=>[.55,1.1].forEach(hh=>R.push([bg([a,y+hh,b],[c,y+hh,d],.05,.05,4),YEL]))); mesh(R); }
   if(boomOn){ // ice boom: an enclosed conveyor gallery cantilevered toward the boat with stays, a telescopic chute at the end
     const by=top-5.4, z0=TZ1, z1=BZ-BL+6.4, ey=BF.P(.25,1,1)[1]+4.2, L=[];
-    const c=(TX0+TX1)/2; tube(H,L,[c,by+.95,z0-.4],[c,ey+.95,z1],[1.1,.95],[1.1,.95],'z',WHITE,{seg:1.6,col:1.2}); for(let k=1;k<4;k++){ const zz=z0+(z1-z0)*k/4,yy=by+(ey-by)*k/4; L.push([new THREE.BoxGeometry(2.5,.3,.3).translate(c,yy+2.0,zz),[150,156,158]]); }
+    const c=(TX0+TX1)/2; tube(H,L,[c,by+.95,z0-.4],[c,ey+.95,z1],[.8,.72],[.8,.72],'z',[[200,206,210],[188,194,198],[208,212,214]],{seg:1.4,col:.8}); for(let k=1;k<4;k++){ const zz=z0+(z1-z0)*k/4,yy=by+(ey-by)*k/4; L.push([new THREE.BoxGeometry(2.5,.3,.3).translate(c,yy+2.0,zz),[150,156,158]]); }
     // stays from a short mast on the tower roof
     L.push([bg([c-.8,top,TZ1-1],[c-.8,top+3.6,TZ1-1],.12,.12,4),[200,204,204]],[bg([c+.8,top,TZ1-1],[c+.8,top+3.6,TZ1-1],.12,.12,4),[200,204,204]],[bg([c-.8,top+3.6,TZ1-1],[c-1,ey+1.9,z1-.5],.05,.05,4),[60,60,60]],[bg([c+.8,top+3.6,TZ1-1],[c+1,ey+1.9,z1-.5],.05,.05,4),[60,60,60]]);
     // chute: a short telescopic tube down toward the hatch
     L.push([bg([c,ey+.1,z1-.6],[c,ey-1.8,z1-.2],.45,.45,10),[170,176,178]],[bg([c,ey-1.8,z1-.2],[c,ey-3.0,z1],.36,.36,10),[150,156,158]]);
-    mesh(L); trim(face('x',c+1.1),z0+.4,z1-.4,(by+ey)/2+.95,.08); } }
+    for(let k=0;k<=8;k++){ const zz=z0+(z1-z0)*k/8,yy=by+(ey-by)*k/8; [-.85,.85].forEach(o=>L.push([bg([c+o,yy+1.75,zz],[c+o,yy+2.55,zz],.04,.04,4),YEL])); } [-.85,.85].forEach(o=>L.push([bg([c+o,by+2.55,z0],[c+o,ey+2.55,z1],.05,.05,4),YEL]));
+    mesh(L); } }
+
+// ---------- fish landing shelter on the pier: steel posts, a lapped mono-pitch roof rising to the sun, gutter with the team band ----------
+const SX0=12.4, SX1=17.0, SZ0=1.6, SZ1=9.8, SL=QY+4.0, SHh=QY+5.0;
+function pierShed(H,{roofOn=1}={}){ const {mesh,bb,bg,roof,m,trim,face,YEL,shade}=H, L=[], ZS=[SZ0+.3,(SZ0+SZ1)/2,SZ1-.3];
+  ZS.forEach(z=>{ bb(L,SX0+.1,SX0+.4,QY,SL,z-.15,z+.15,[92,102,110]); bb(L,SX1-.4,SX1-.1,QY,SHh,z-.15,z+.15,[92,102,110]); L.push([bg([SX0+.25,SL-.1,z],[SX1-.25,SHh-.1,z],.12,.12,4),[92,102,110]]); bb(L,SX0-.05,SX0+.55,QY,QY+.25,z-.3,z+.3,YEL); bb(L,SX1-.55,SX1+.05,QY,QY+.25,z-.3,z+.3,YEL); });
+  [SX0+.25,SX1-.25].forEach((x,i)=>bb(L,x-.12,x+.12,(i?SHh:SL)-.35,(i?SHh:SL)-.05,SZ0,SZ1,[92,102,110])); mesh(L);
+  if(!roofOn) return; roof([SX0-.5,SL+.05,SZ0-.4],[0,0,SZ1-SZ0+.8],[SX1-SX0+1.0,SHh-SL+.2,0],m.sheetZ,1.4,1.7);
+  const G=[]; bb(G,SX1+.35,SX1+.7,SHh-.1,SHh+.25,SZ0-.4,SZ1+.4,[214,220,222]); bb(G,SX1+.45,SX1+.6,QY,SHh,SZ0-.2,SZ0+.0,[214,220,222]); mesh(G); trim(face('x',SX1+.7),SZ0-.4,SZ1+.4,SHh-.25,.12);
+  const Q=[]; [SZ0+2.2,SZ1-2.2].forEach(z=>bb(Q,(SX0+SX1)/2-.4,(SX0+SX1)/2+.4,SL+.2,SL+.35,z-.25,z+.25,[255,226,160])); mesh(Q,m.sign); }
+
+// ---------- pier-head light: red and white banded tower, gallery, lantern ----------
+const LX=15.4, LZ=15.9, LH=9.6;
+function pierLight(H,{top=1,burnt=0,stump=0}={}){ const {mesh,bb,bg,c8,add,m,THREE,shade}=H, L=[], R=burnt?[70,62,58]:[196,52,40], Wt=burnt?[96,92,88]:[232,234,232], h=stump?stump:LH;
+  c8(L,LX,QY,LZ,1.4,.4,shade([170,168,162],.1),10); for(let y=0,i=0;y<h;y+=1.6,i++) c8(L,LX,QY+.4+y,LZ,1.0-y*.03,Math.min(1.6,h-y)-.04,i%2?R:Wt,10);
+  if(!stump){ bb(L,LX+.85,LX+1.0,QY+.4,QY+2.4,LZ-.45,LZ+.45,[60,66,70]); }
+  mesh(L); if(!top||stump) return;
+  const T=[],y=QY+.4+LH; c8(T,LX,y,LZ,1.25,.18,[60,66,70],12); for(let i=0;i<10;i++){ const a=i/10*Math.PI*2; T.push([bg([LX+Math.cos(a)*1.15,y+.18,LZ+Math.sin(a)*1.15],[LX+Math.cos(a)*1.15,y+1.0,LZ+Math.sin(a)*1.15],.03,.03,4),[60,66,70]]); } c8(T,LX,y+.18,LZ,.55,.25,[60,66,70],10); mesh(T);
+  add(new THREE.CylinderGeometry(.48,.48,1.0,10),m.lamp,LX,y+.95,LZ); add(new THREE.ConeGeometry(.72,.7,10),m.dark,LX,y+1.8,LZ); add(new THREE.CylinderGeometry(.06,.06,.8,5),m.dark,LX,y+2.4,LZ); }
 
 registerBuilding({ id:'dock', name:'Fishing Dock', role:'Lands and stores the catch · 4 × 4 tiles', dist:104, ty:10, seed:63,
 
 build(H){
   const {m,mesh,bb,shade,pick,tufts,forklift,c8,bg,THREE}=H;
   quay(H); pier(H); coldStore(H); iceTower(H); icePlant(H); trawler(H);
-  jibCrane(H,LQ[1]-1.8,-3.0,0); jibCrane(H,LQ[1]-1.8,11.4,-.12,{load:0});
+  jibCrane(H,LQ[1]-1.8,-3.0,0); jibCrane(H,LQ[1]-1.8,11.4,-.12,{load:0}); pierShed(H); pierLight(H);
   // props: fish crates stacked on the apron and the pier, net heaps with floats, pallets of ice
   { const P=[],crate=(x,y,z,q)=>{ P.push([new THREE.BoxGeometry(1.0,.38,.7).translate(x,y+.19,z),q]); P.push([new THREE.BoxGeometry(.9,.04,.6).translate(x,y+.38,z),q.map(v=>v*.8)]); }, CR=[[226,228,224],[222,112,40],[214,216,212]];
     const stackC=(x,z,n,k=2)=>{ for(let a=0;a<k;a++) for(let b=0;b<2;b++) for(let i=0;i<n-((a+b)%2);i++) crate(x+a*1.04,QY+i*.4,z+b*.74,CR[(i+a)%3]); };
@@ -217,7 +236,7 @@ build3(H){
   quay(H); pier(H);
   coldStore(H,{roof:1,done:0,doors:0}); { const L=[]; face('z',CZ1).bb(L,CX0+.4,CX1-.4,QY,CE-.4,-.4,.05,[34,36,38]); mesh(L); } scaffold(face('z',CZ1),CX0+.2,CX1-.2,CE-QY-1);
   iceTower(H,{boomOn:0,plant:0}); icePlant(H,{done:0}); scaffold(face('z',IZ1),IX0+.4,IX1-.4,IE-QY-1);
-  jibCrane(H,LQ[1]-1.8,-3.0,0,{load:0});
+  jibCrane(H,LQ[1]-1.8,-3.0,0,{load:0}); pierShed(H,{roofOn:0}); pierLight(H,{top:0});
   siteboard(PX1-.8,-6.2,QY);
 },
 
@@ -237,13 +256,16 @@ destroyed1(H){
   // ice plant hall: walls torn down to the door heads; one jib crane with its boom broken onto the boat, the other a stump
   block(IX0,IX1,IZ0,IZ1,QY,QY+.3,m.rub); broken(face('x',IX1),IZ0,IZ1,s=>QY+4.4-Math.abs(s+14)*.4); broken(face('z',IZ1),IX0,IX1,s=>QY+3.6+Math.sin(s)*.8); broken(flipF(face('z',IZ0+.4)),IX0,IX1,s=>QY+5.2); heap(H,IX0+.3,IX1-.3,IZ0+.3,IZ1-.3,QY,1.8,60,{ember:.1});
   jibCrane(H,LQ[1]-1.8,-3.0,0,{boom:0}); { const L=[],x=LQ[1]-1.8; L.push([bg([x+.6,QY+5.4,-3.2],[x+5.4,QY+3.4,-3.6],.16,.12,4),[150,112,40]],[bg([x+5.4,QY+3.4,-3.6],[x+8.6,QY+.8,-4.2],.14,.12,4),[140,104,38]]); c8(L,x,QY,11.4,.85,1.4,[120,118,114],12); mesh(L); }
+  // fish shelter: two posts left standing, its roof torn off and hanging; pier light snapped, the lantern section lying on the deck
+  { const L=[]; [SZ0+.3,(SZ0+SZ1)/2].forEach((z,i)=>bb(L,SX1-.4,SX1-.1,QY,SHh-(i?1.8:.4),z-.15,z+.15,[70,66,62])); L.push([bg([SX1-.25,SHh-.5,SZ0+.3],[SX0+.6,QY+.4,SZ0+2.6],.14,.14,4),[84,80,76]]); for(let i=0;i<3;i++) L.push([H.at(H.GEO(1.3,.18,2.2),SX0+1.8+i*.9,QY+.5+i*.55,SZ0+1.4+i*.2,.2,0,.5),shade(pick(BURNT),.2)]); mesh(L); }
+  pierLight(H,{stump:2.8,burnt:1}); { const L=[]; L.push([bg([LX-.6,QY+.75,LZ-.4],[LX-4.6,QY+.7,LZ-2.2],.7,.66,10),[120,56,46]],[bg([LX-4.6,QY+.7,LZ-2.2],[LX-5.6,QY+.75,LZ-2.7],.5,.5,10),[64,60,58]]); mesh(L); }
 },
 
 // 2: low heap: the quay remains, pile stumps with a few slabs, the burnt trawler's hull settled low with her A-frame lying across
 destroyed2(H){
   const {m,block,face,broken,rubble,scorch,mesh,bb,bg,shade,pick,BURNT,c8}=H;
   scorch(BQ[0],BQ[1],BQ[2],LQ[3]); quay(H,{h:.9}); sootAt(H,BQ[0],BQ[1],BQ[2],BQ[3],QY*.9+.1,50); sootAt(H,LQ[0],LQ[1],BQ[3],LQ[3],QY*.9+.1,30);
-  { const P=[]; for(let z=PZ0+1.2;z<=PZ1;z+=3.2) [PX0+.7,(PX0+PX1)/2,PX1-.7].forEach(x=>c8(P,x,0,z,.42,.6+H.R()*1.4,shade([150,148,142],.12),10)); for(let i=0;i<5;i++) bb(P,PX0+H.R()*3,PX0+3+H.R()*3,0,.6+H.R()*.8,PZ0+i*5,PZ0+i*5+2.4,shade(pick(BURNT),.2)); mesh(P); }
+  { const P=[]; for(let z=PZ0+1.2;z<=PZ1;z+=3.2) [PX0+.7,(PX0+PX1)/2,PX1-.7].forEach(x=>c8(P,x,0,z,.42,.6+H.R()*1.4,shade([150,148,142],.12),10)); for(let i=0;i<5;i++) bb(P,PX0+H.R()*3,PX0+3+H.R()*3,0,.6+H.R()*.8,PZ0+i*5,PZ0+i*5+2.4,shade(pick(BURNT),.2)); c8(P,LX,0,LZ,1.0,QY+.6,[112,104,98],10); c8(P,LX-.2,QY+.6,LZ,.78,.7,[120,56,46],10); mesh(P); }
   trawler(H,{burnt:1,sinkK:3,list:.14,state:0});
   { const L=[]; L.push([bg([BX-3,.6,BZ-BL+1],[BX+3.4,1.4,BZ-BL+5],.24,.2,6),[120,70,40]],[bg([BX+3.4,1.4,BZ-BL+5],[BX+4.4,.4,BZ-BL+8],.24,.2,6),[120,70,40]]); mesh(L); }
   block(CX0,CX1,CZ0,CZ1,QY,QY+.3,m.rub); broken(face('x',CX1),CZ0,CZ1,s=>QY+1.6+Math.sin(s)*.6,{w:1.2}); broken(flipF(face('z',CZ0+.4)),CX0,CX1,s=>QY+2.2,{w:1.2}); heap(H,CX0+.4,CX1-.4,CZ0+.4,CZ1-.4,QY,2.4,220);

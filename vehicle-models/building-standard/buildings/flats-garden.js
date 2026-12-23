@@ -263,26 +263,40 @@ build3(H){
 
 // destroyed 1: roofs burnt off, siding charred and torn to ragged heights, cupola fallen into the court, stair towers still standing
 destroyed1(H){
-  const {m,face,block,bb,mesh,shade,pick,broken,rubble,scorch,trim,at,GEO,add,THREE,BURNT}=H, K=kit(H), {flip,paint,breeze,BS,BSIDE}=K;
+  const {m,face,block,bb,mesh,shade,pick,rubble,scorch,trim,at,GEO,add,THREE,BURNT,R,J,bg,PI}=H, K=kit(H), {flip,paint,breeze}=K;
   scorch(WX0,WX1+2,WZ0,WZ1); scorch(NX0,NX1,NZ0,NZ1+2); scorch(PX0,PX1,PZ0,PZ1); scorch(CX0-1,CX1+3,CZ0-1,CZ1+1);
   const sw=s=>Math.sin(s*.7)*1.6+Math.sin(s*.23)*2.2;
-  // west wing: ragged burnt walls, stone base mostly intact
-  broken(face('x',WX1),WZ0,WZ1,s=>s>WB[0]&&s<WB[1]?0:9+sw(s)-(s>12?4:0),{cols:BSIDE}); broken(face('x',WX1),WZ0,WZ1,s=>s>WB[0]&&s<WB[1]?0:P0+FL,{cols:BS,t:.6,w:.8}); broken(face('z',WZ1),WX0,WX1,s=>7+sw(s),{cols:BSIDE}); broken(flip(face('x',WX0)),WZ0,WZ1,s=>10+sw(s),{cols:BSIDE});
-  broken(face('x',NX1),NZ0,NZ1,s=>11.5+sw(s)-Math.abs(s+14)*.4,{cols:BSIDE}); broken(face('z',NZ1),NX0,NX1,s=>s>NB[0]&&s<NB[1]?0:8.5+sw(s),{cols:BSIDE}); broken(face('z',NZ1),NX0,NX1,s=>s>NB[0]&&s<NB[1]?0:P0+FL,{cols:BS,t:.6,w:.8}); broken(flip(face('z',NZ0)),NX0,NX1,s=>9.5+sw(s),{cols:BSIDE});
-  // pavilion stands tallest, its top floor open to the sky
-  [[face('x',PX1),PZ0,PZ1],[face('z',PZ1),PX0,PX1],[flip(face('x',PX0)),PZ0,PZ1],[flip(face('z',PZ0)),PX0,PX1]].forEach(([F,a,b],i)=>broken(F,a,b,s=>13.5+sw(s)*1.2-(i===1?Math.max(0,s+12)*.9:0),{cols:BSIDE}));
-  // charred floor plates and a few roof trusses left on the west wing
-  { const L=[]; [[WX0+.6,WX1-.6,WZ0+.6,WZ1-.6],[NX0+.6,NX1-.6,NZ0+.6,NZ1-.6],[PX0+.6,PX1-.6,PZ0+.6,PZ1-.6]].forEach(([a,b,c,d])=>{ [P0+FL,P0+2*FL].forEach((y,i)=>{ for(let k=0;k<6;k++){ const u=a+(b-a)*H.R(),v=c+(d-c)*H.R(); bb(L,u-1.4,u+1.4,y-.25,y,v-1.2,v+1.2,shade(pick(BURNT),.3)); } }); });
-    for(let i=0;i<5;i++){ const z=10+i*1.8,c=(WX0+WX1)/2,tilt=H.J(.5); L.push([H.bg([WX0+.4,9,z],[c,9+RISE*.8,z+tilt],.12,.12,4),[40,36,32]],[H.bg([WX1-.4,8.5,z],[c,9+RISE*.8,z+tilt],.12,.12,4),[40,36,32]]); } mesh(L); }
+  // charred walls in courses: the stone ground floor grimed but whole, the lap siding above it sage at the foot and
+  // smoke-black toward the ragged top, every window a burnt-out hole with soot licked up over it
+  const SG=[[124,134,116],[116,126,110],[130,140,122]], CH=[[62,64,60],[56,58,54],[68,70,64]], STN=[[150,140,124],[140,130,114],[158,148,132]];
+  const L=[],Hh=[];
+  const mix=(a,b,q)=>a.map((v,i)=>v+(b[i]-v)*q);
+  const wall=(F,s0,s1,hf,{cut=null}={})=>{ const n=Math.max(1,Math.round((s1-s0)/1.2)),e=(s1-s0)/n;
+    for(let i=0;i<n;i++){ const a=s0+i*e,c=a+e/2; if(cut&&c>cut[0]&&c<cut[1]) continue; const top=Math.max(P0+.4,hf(c)+J(.6));
+      for(let y=0;y<top-.02;y+=y<P0+FL-.01?.5:.42){ const y1=Math.min(top,y+(y<P0+FL-.01?.5:.42)), st=y<P0+FL-.01, q=st?.15:Math.min(1,Math.max(0,(y-P0-FL)/Math.max(1.5,top-P0-FL))*1.1+.15);
+        F.bb(L,a+.03+(st?0:J(.08)),a+e-.03,y+.03,y1,-.5,.06+R()*.03,shade(st?pick(STN):mix(pick(SG),pick(CH),q),.05)); }
+      // the window of each floor this strip still reaches
+      for(let f=1;f<4;f++){ const y=wy(f); if(y+.9<top&&(i%2===1)) { F.bb(Hh,c-.6,c+.6,y-.9,y+.9,.08,.11,shade([20,18,16],.15)); F.bb(Hh,c-.7,c+.7,y+.9,Math.min(top,y+1.6),.08,.1,shade([40,38,34],.15)); } } } };
+  // west wing: court face torn open at the breezeway, a gable end still standing on the street end
+  wall(face('x',WX1),WZ0,WZ1,s=>9+sw(s)-(s>12?4:0),{cut:WB}); wall(face('z',WZ1),WX0,WX1,s=>E+RISE*(1-Math.abs(s-(WX0+WX1)/2)/((WX1-WX0)/2))*.85-.4); wall(flip(face('x',WX0)),WZ0,WZ1,s=>10+sw(s));
+  // north wing and the pavilion, tallest, its top floor open to the sky
+  wall(face('x',NX1),NZ0,NZ1,s=>E+RISE*(1-Math.abs(s-(NZ0+NZ1)/2)/((NZ1-NZ0)/2))*.8-.6); wall(face('z',NZ1),NX0,NX1,s=>8.5+sw(s),{cut:NB}); wall(flip(face('z',NZ0)),NX0,NX1,s=>9.5+sw(s));
+  [[face('x',PX1),PZ0,PZ1],[face('z',PZ1),PX0,PX1],[flip(face('x',PX0)),PZ0,PZ1],[flip(face('z',PZ0)),PX0,PX1]].forEach(([F,a,b],i)=>wall(F,a,b,s=>13.5+sw(s)*1.2-(i===1?Math.max(0,s+12)*.9:0)));
+  mesh(L,paint); mesh(Hh); L.length=0;
+  // inside: black voids behind the walls, charred floor plates, roof trusses left standing on both wings
+  { const V=[],P=[]; [[WX0+.5,WX1-.5,WZ0+.5,WZ1-.5],[NX0+.5,NX1-.5,NZ0+.5,NZ1-.5],[PX0+.5,PX1-.5,PZ0+.5,PZ1-.5]].forEach(([a,b,c,d])=>{ bb(V,a,b,0,P0+.3,c,d,[26,24,22]); [P0+FL,P0+2*FL].forEach(y=>{ for(let k=0;k<6;k++){ const u=a+1.5+(b-a-3)*R(),v=c+1.4+(d-c-2.8)*R(); bb(P,u-1.4,u+1.4,y-.25,y,v-1.2,v+1.2,shade(pick(BURNT),.2)); } }); });
+    const T=[40,36,32]; for(let i=0;i<6;i++){ const z=9.5+i*1.7,c=(WX0+WX1)/2; if(i===2) continue; P.push([bg([WX0+.3,E-.2,z],[c,E+RISE*.9,z+J(.3)],.12,.12,4),T],[bg([WX1-.3,E-.2,z],[c,E+RISE*.9,z+J(.3)],.12,.12,4),T],[bg([WX0+.3,E-.2,z],[WX1-.3,E-.2,z],.1,.1,4),T]); }
+    for(let i=0;i<5;i++){ const x=11+i*1.7,c=(NZ0+NZ1)/2; P.push([bg([x,E-.2,NZ0+.3],[x+J(.3),E+RISE*.9,c],.12,.12,4),T],[bg([x,E-.2,NZ1-.3],[x+J(.3),E+RISE*.9,c],.12,.12,4),T]); }
+    // pavilion: hip rafters of the pyramid roof still meeting over the burnt top floor
+    const pc=[(PX0+PX1)/2,PE+PR*.85,(PZ0+PZ1)/2]; [[PX0+.4,PZ0+.4],[PX1-.4,PZ0+.4],[PX1-.4,PZ1-.4],[PX0+.4,PZ1-.4]].forEach(([x,z],k)=>{ if(k===2) return; P.push([bg([x,PE-1.2,z],pc,.14,.14,4),T]); });
+    mesh(V); mesh(P); }
   breeze('z',WB[0],WB[1],WX0+.4,WX1,2.4,1,1); breeze('x',NB[0],NB[1],NZ0+.4,NZ1,2.4,1,1);
-  // the cupola, knocked off and lying in the court on its side
-  { const g=H.group(-4.2,1.6,-3.6); g.rotation.set(.2,.7,1.15); const L=[],h2=CU/2; L.push([at(GEO(CU,3.4,CU),0,0,0),[214,212,204]]); for(let i=0;i<7;i++) L.push([at(GEO(CU-.6,.12,.2),0,-1+i*.3,h2+.05),[180,178,170]]); L.push([at(new THREE.ConeGeometry(h2*1.6,1.8,4).rotateY(Math.PI/4),0,2.6,0),[80,88,96]]); const q=add(merge(L),m.any,0,0,0,g); q.castShadow=true; add(new THREE.BoxGeometry(CU+.1,.5,CU+.1),m.team,0,-1.2,0,g); }
-  function merge(L){ return H.merge(L); }
-  // clubhouse: stone piers and a pergola post or two
-  [[face('x',CX1),CZ0,CZ1],[face('z',CZ1),CX0,CX1],[flip(face('x',CX0)),CZ0,CZ1],[flip(face('z',CZ0)),CX0,CX1]].forEach(([F,a,b])=>broken(F,a,b,s=>2.6+Math.sin(s*1.3)*1.4,{cols:BS}));
-  { const P=[]; bb(P,CX1+3.3,CX1+3.6,0,3.3,CZ0+.45,CZ0+.75,[70,66,62]); bb(P,CX1+3.3,CX1+3.6,0,2.1,(CZ0+CZ1)/2-.15,(CZ0+CZ1)/2+.15,[70,66,62]); mesh(P); }
-  rubble(WX0+.5,WX1-.5,WZ0+.5,WZ1-.5,3.4,160,{ember:.08}); rubble(NX0+.5,NX1-.5,NZ0+.5,NZ1-.5,3.4,170,{ember:.08}); rubble(PX0+.5,PX1-.5,PZ0+.5,PZ1-.5,4.4,90,{ember:.1}); rubble(CX0,CX1,CZ0,CZ1,1.6,40);
-  trim(face('x',NX1),NZ0+1,NZ0+5.5,8.6,.3);
+  // the cupola, knocked off and lying in the court on its side, smoke-stained, a scrap of team band on its base
+  { const g=H.group(-4.2,1.6,-3.6); g.rotation.set(.2,.7,1.15); const C=[],h2=CU/2; C.push([at(GEO(CU,3.4,CU),0,0,0),[168,164,154]]); for(let i=0;i<7;i++) C.push([at(GEO(CU-.6,.12,.2),0,-1+i*.3,h2+.05),[112,108,100]]); C.push([at(new THREE.ConeGeometry(h2*1.6,1.8,4).rotateY(PI/4),0,2.6,0),[70,76,84]]); const q=add(H.merge(C),m.any,0,0,0,g); q.castShadow=true; add(new THREE.BoxGeometry(CU+.1,.25,1.2),m.team,0,-1.3,h2-.55,g); }
+  // clubhouse: stone piers knee high, one pergola post
+  { const P=[]; [[face('x',CX1),CZ0,CZ1],[face('z',CZ1),CX0,CX1],[flip(face('x',CX0)),CZ0,CZ1],[flip(face('z',CZ0)),CX0,CX1]].forEach(([F,a,b])=>{ for(let s=a+.05;s<b-.3;s+=1.1){ const hh=1.2+Math.max(0,Math.sin(s*1.3))*1.6+J(.3); for(let y=0;y<hh;y+=.5) F.bb(P,s,s+1.05,y+.03,Math.min(hh,y+.5),-.5,.05,shade(pick(STN).map(v=>v*.8),.06)); } }); bb(P,CX1+3.3,CX1+3.6,0,3.3,CZ0+.45,CZ0+.75,[70,66,62]); mesh(P,paint); }
+  rubble(WX0+.5,WX1-.5,WZ0+.5,WZ1-.5,3.4,160,{ember:.08}); rubble(NX0+.5,NX1-.5,NZ0+.5,NZ1-.5,3.4,170,{ember:.08}); rubble(PX0+.5,PX1-.5,PZ0+.5,PZ1-.5,4.4,90,{ember:.1}); rubble(CX0,CX1,CZ0,CZ1,1.4,40);
+  trim(face('x',NX1),NZ0+1,NZ0+5.5,8.2,.3);
 },
 
 // destroyed 2: low heaps on the L of the wings, a stub of stone wall, the toppled cupola, one stair flight

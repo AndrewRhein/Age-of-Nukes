@@ -47,15 +47,28 @@ build1(H){
   siteboard(CX1+1.4,3.4,0);
 },
 
-// 2: casemate walls cast, roof slab half poured on falsework, ring set, tower frame up, scaffold, no earth yet
+// 2: back and far walls cast full height, the sunlit front and the near wall still one lift high with bars showing;
+// the roof slab poured over the back half on falsework, steel props and timber joists under the front half, ring set, tower frame up
 build2(H){
-  const {m,mesh,bb,bx,bg,shade,pick,face,skin,siteboard,scaffold,steelframe,PRIMER,CONC}=H;
-  bx(CX0,CX1,0,.5,CZ0,CZ1,m.slab); walls(H,{top:CH-.2,shell:1});
-  { const L=[]; for(let i=0;i<6;i++) for(let j=0;j<5;j++) bb(L,CX0+.6+i*(CX1-CX0-1.2)/6+.05,CX0+.6+(i+1)*(CX1-CX0-1.2)/6-.05,CH-.5,CH-.2,CZ0+.6+j*(CZ1-CZ0-1.2)/5+.05,CZ0+.6+(j+1)*(CZ1-CZ0-1.2)/5-.05,i<3?shade(pick(PREC),.12):shade([182,146,98],.2)); mesh(L); }
-  { const L=[]; for(let k=0;k<20;k++){ const t=k/20*Math.PI*2; bb(L,TX+Math.cos(t)*TR-.3,TX+Math.cos(t)*TR+.3,CH-.2,CH+.6,TZ+Math.sin(t)*TR-.3,TZ+Math.sin(t)*TR+.3,[120,128,126]); } mesh(L); }
-  steelframe(FX0,FX1,FZ0,FZ1,FH-3.2,{nx:1,nz:1,floors:6,cols:PRIMER}); { const L=[]; [[FX0,FZ0],[FX1,FZ0],[FX0,FZ1],[FX1,FZ1]].forEach(([x,z])=>bb(L,x-.2,x+.2,CH-.2,CH,z-.2,z+.2,[150,148,142])); mesh(L); }
-  // the tower frame stands on the roof: lift it
-  scaffold(face('x',CX1),CZ0+.4,CZ1-.4,CH-1.2); scaffold(face('z',CZ1),EX0-2,CX1-.6,CH-1.2);
+  const {m,mesh,bb,bx,bg,shade,pick,face,skin,siteboard,scaffold,steelframe,PRIMER,CONC,YEL}=H, P={tw:2.3,th:1.5,cols:PREC,mt:m.any}, top=CH-.2, low=2.6;
+  bx(CX0,CX1,0,.5,CZ0,CZ1,m.slab);
+  // shells: back (-X) and far (-Z) full height, front (+X) and near (+Z) one lift
+  bx(CX0,CX0+.9,.5,top,CZ0,CZ1,m.slab); bx(CX0,CX1,.5,top,CZ0,CZ0+.9,m.slab); bx(CX1-.9,CX1,.5,low,CZ0,CZ1,m.slab); bx(CX0,CX1,.5,low,CZ1-.9,CZ1,m.slab); bx(CX0,EX0+.6,low,top,CZ1-.9,CZ1,m.slab);
+  skin(flip(face('x',CX0)),CZ0+.1,CZ1-.1,.05,top,P); skin(flip(face('z',CZ0)),CX0+.1,CX1-.1,.05,top,P); skin(face('x',CX1),CZ0+.1,CZ1-.1,.05,low,P); skin(face('z',CZ1),CX0+.1,CX1-.1,.05,low,{...P,holes:[[EX0+.6,EX1-.6,0,4.4]]}); skin(face('z',CZ1),CX0+.1,EX0+.6,low,top,P);
+  skin(face('x',CX0+.9),CZ0+.95,CZ1-.95,.5,top,P); skin(face('z',CZ0+.9),CX0+.95,CX1-.95,.5,top,P);   // inner faces seen through the open front
+  const L=[], R2=[120,84,60];
+  // starter bars along the low walls, ready for the next lift
+  for(let z=CZ0+.6;z<CZ1-.5;z+=.7) bb(L,CX1-.5,CX1-.4,low,low+1.3,z-.05,z+.05,R2); for(let x=EX0+1;x<CX1-.5;x+=.7) bb(L,x-.05,x+.05,low,low+1.3,CZ1-.5,CZ1-.4,R2);
+  // roof: back half poured on precast, front half joists and beams on a forest of props
+  const xm=CX0+(CX1-CX0)*.5; for(let i=0;i<3;i++) for(let j=0;j<5;j++) bb(L,CX0+.6+i*(xm-CX0-.6)/3+.05,CX0+.6+(i+1)*(xm-CX0-.6)/3-.05,top-.3,top,CZ0+.6+j*(CZ1-CZ0-1.2)/5+.05,CZ0+.6+(j+1)*(CZ1-CZ0-1.2)/5-.05,shade(pick(PREC),.12));
+  for(let x=xm+.6;x<CX1-.6;x+=2.3){ bb(L,x-.18,x+.18,top-.6,top-.3,CZ0+.6,CZ1-.6,shade([196,150,92],.15)); for(let z=CZ0+1.4;z<CZ1-1;z+=2.4) L.push([bg([x,.5,z],[x,top-.6,z],.06,.06,4),[176,182,186]]); }
+  for(let z=CZ0+.9;z<CZ1-.6;z+=.8) bb(L,xm,CX1-.6,top-.3,top-.18,z-.07,z+.07,shade([196,150,92],.15));
+  // turret ring set on the roof line, bars and form panels stacked on the slab
+  for(let k=0;k<20;k++){ const t=k/20*Math.PI*2; bb(L,TX+Math.cos(t)*TR-.3,TX+Math.cos(t)*TR+.3,top,CH+.6,TZ+Math.sin(t)*TR-.3,TZ+Math.sin(t)*TR+.3,[120,128,126]); }
+  for(let k=0;k<5;k++) bb(L,CX1+1,CX1+3.2,k*.14,k*.14+.12,-8.4,-6.6,shade([196,150,92],.2)); for(let k=0;k<6;k++) L.push([bg([CX1+.8,.1+k*.07,4.2+k*.15],[CX1+3.6,.1+k*.07,4.4+k*.15],.05,.05,4),R2]);
+  mesh(L);
+  steelframe(FX0,FX1,FZ0,FZ1,FH-3.2,{nx:1,nz:1,floors:6,cols:PRIMER}); { const L2=[]; [[FX0,FZ0],[FX1,FZ0],[FX0,FZ1],[FX1,FZ1]].forEach(([x,z])=>bb(L2,x-.2,x+.2,CH-.2,CH,z-.2,z+.2,[150,148,142])); mesh(L2); }
+  scaffold(face('x',CX1),CZ0+.4,CZ1-.4,low+.4); scaffold(face('z',CZ1),EX1-.6,CX1-.6,low+.4);
   siteboard(CX1+2.6,-6,0);
 },
 
@@ -141,7 +154,14 @@ function berms(H,{near=1,burnt=0,low=0}={}){ const {m}=H, top=low?1.7:CH-1.4, W=
   bank(H,CX0-.4,CX1-1.0,CZ0,-1,W,top,0,1);
   if(near>0){ const t=top*near,w=W*Math.max(.5,near); bank(H,EX1+.3,CX1-1.0,CZ1,1,w,t,0,1); bank(H,CX0-.4,EX0-.3,CZ1,1,w,t,0,0); }
   // the back bank, along Z against the back wall
-  bank(H,CZ0-W*.5,CZ1+W*.5,CX0,-1,W*.62,top,0,0,'z'); }
+  bank(H,CZ0-W*.5,CZ1+W*.5,CX0,-1,W*.62,top,0,0,'z');
+  // turf: tussocks and low shrubs over every slope so no bank reads as one smooth sheet; scorched brown after a hit
+  const T=[]; turf(H,T,CX0-.4,CX1-1.0,CZ0,-1,W,top,'x',burnt,60); if(near>0){ turf(H,T,EX1+.3,CX1-1.0,CZ1,1,W*Math.max(.5,near),top*near,'x',burnt,Math.round(26*near)); turf(H,T,CX0-.4,EX0-.3,CZ1,1,W*Math.max(.5,near),top*near,'x',burnt,Math.round(22*near)); }
+  turf(H,T,CZ0-W*.5,CZ1+W*.5,CX0,-1,W*.62,top,'z',burnt,40); if(T.length) H.mesh(T,m.leaf); }
+function turf(H,T,a0,a1,zw,s,W,top,ax,burnt,n){ const {R,J,bg,shade,pick}=H, d1=.9+(W-.9)*.45, Y=d=>d<.9?top:d<d1?top-(top*.4)*(d-.9)/(d1-.9):top*.6*(W-d)/(W-d1);
+  const G=burnt?[[70,58,44],[58,50,40],[84,70,52]]:[[78,118,40],[92,130,46],[68,104,36],[104,136,52]];
+  for(let i=0;i<n;i++){ const a=a0+.6+R()*(a1-a0-1.2), d=.5+R()*(W-.9), y=Y(d)-.08, x=ax==='x'?a:zw+s*d, z=ax==='x'?zw+s*d:a, big=R()<.25, k=big?9:6, sc=big?1.1:.7;
+    for(let j=0;j<k;j++){ const b=R()*6.28, r=(.25+R()*.4)*sc; T.push([bg([x+Math.cos(b)*.15,y,z+Math.sin(b)*.15],[x+Math.cos(b)*r,y+(.3+R()*.45)*sc*(burnt?.6:1),z+Math.sin(b)*r],.12,.02,4),shade(pick(G),.25)]); } } }
 // one earth bank: profile rows (distance from the wall, height), hipped ends where asked; ax 'x' runs along X with the wall at z=zw
 function bank(H,a0,a1,zw,s,W,top,hipA,hipB,ax='x'){ const {THREE,add,m}=H, R=[[0,top],[.9,top],[.9+(W-.9)*.45,top*.6],[W,0]], p=[], P=(a,d,y)=>ax==='x'?[a,y,zw+s*d]:[zw+s*d,y,a], out=(v)=>ax==='x'?[0,0,s]:[s,0,0];
   const ea=k=>hipA&&k>0?a0-(R[k][0]-.9):a0, eb=k=>hipB&&k>0?a1+(R[k][0]-.9):a1;

@@ -161,14 +161,22 @@ build3(H){
 },
 // 1: roofs burnt off, stucco blackened and broken, the tower stands with its belfry smashed, loggia arches half down
 destroyed1(H){
-  const {m,bb,bx,mesh,face,broken,rubble,scorch,bg,cy,at,add,block}=H, T=tools(H), L=[], SOOT=[[188,180,164],[156,148,136],[120,114,106],[86,82,78],[62,60,58],[170,162,148]];
+  const {m,bb,bx,mesh,face,rubble,scorch,bg,cy,at,add,block,shade,pick,J,R}=H, T=tools(H), L=[], SOOT=[[150,144,134],[140,134,124],[158,152,142]];
+  // charred stucco: grimy lime low down, smoke-black toward the ragged tops, little shade noise so it never reads as a checkerboard
+  const LO=[[176,168,154],[168,160,146],[182,174,160]], HI=[[78,74,70],[70,66,62],[84,80,76]];
+  const tone=f=>{ const a=pick(LO),b=pick(HI),q=Math.min(1,Math.max(0,f)); return shade(a.map((v,i)=>v+(b[i]-v)*q),.05); };
+  const broken=(F,s0,s1,hf,{w=1.0,t=.45,top=7}={})=>{ const P=[],n=Math.max(1,Math.round((s1-s0)/w)),e=(s1-s0)/n; for(let i=0;i<n;i++){ const a=s0+i*e,h1=Math.max(.3,hf(a+e/2)+J(.7)); for(let y=0;y<h1-.02;y+=.95) P.push([y,Math.min(h1,y+.95),a]); }
+    P.forEach(([y0,y1,a])=>F.bb(L,a+.02,a+e-.02,y0+.02,y1,-t,.02+R()*.02,tone((y0+y1)/2/top))); };
+  const hole=(F,s0,s1,y0,y1,top)=>{ F.bb(L,s0,s1,y0,Math.min(y1,top),.04,.07,shade([22,20,18],.15)); F.bb(L,s0-.1,s1+.1,Math.min(y1,top),Math.min(y1+.8,top),.04,.06,shade([44,40,36],.2)); };   // burnt-out window and the soot it licked up the wall
   scorch(MX0,GX,TZ0,GZ-.5);
   block(MX0,MX1,MZ0,MZ1,0,.4,m.dark); block(MX1,WX1,WZ0,WZ1,0,.4,m.dark);
   broken(face('x',MX1+.12),MZ0,MZ1,s=>s<1?8.8-Math.abs(s)*.3:6.6+Math.sin(s*1.4)*1.6,{cols:SOOT,w:1.0}); broken(face('z',MZ1+.12),MX0,MX1,s=>9.4-Math.abs(s-MC)*.7,{cols:SOOT,w:1.0}); broken(face('x',MX0+.4),MZ0,MZ1,s=>7.8+Math.cos(s)*1.3,{cols:SOOT,w:1.0}); broken(face('z',MZ0+.4),MX0,MX1,s=>8.6,{cols:SOOT,w:1.0});
   broken(face('x',WX1+.12),WZ0,WZ1,s=>Math.abs(s-WC)<1.4?.9:4.6+Math.abs(s-WC)*.4,{cols:SOOT,w:.9}); broken(face('z',WZ1+.12),MX1,WX1,s=>3.4+Math.sin(s)*1.2,{cols:SOOT,w:.9});
+  [.2,2.8].forEach(z=>hole(face('x',MX1+.12),z-.6,z+.6,6.7,8.7,8.2)); hole(face('x',MX1+.12),5.0,5.8,6.7,8.7,7.4); hole(face('z',MZ1+.12),-3.7,-2.6,2.1,4.4,9); hole(face('z',MZ1+.12),-3.7,-2.6,6.5,8.4,8.6); hole(face('z',WZ1+.12),3.25,4.35,1.6,4.0,3.6);
+  [[-2.9,6.7],[2.3,6.7],[2.3,2.1]].forEach(([z,y])=>hole(T.bk(face('x',MX0-.05)),z-.6,z+.6,y,y+2,y>5?7.6:9));
   // tower: standing to the belfry floor, a corner of the belfry left, the bell on the ground
   { const F=[face('x',TX1+.12),face('z',TZ1+.12),face('x',TX0+.4),face('z',TZ0+.4)]; bx(TX0+.2,TX1-.2,0,12.6,TZ0+.2,TZ1-.2,m.dark); broken(F[0],TZ0,TZ1,s=>13.2+(s-TZ0)*.9,{cols:SOOT,w:.9}); broken(F[1],TX0,TX1,s=>12.4+(TX1-s)*.4,{cols:SOOT,w:.9}); broken(F[2],TZ0,TZ1,s=>12.8,{cols:SOOT,w:.9}); broken(F[3],TX0,TX1,s=>13.6-Math.abs(s-6.5),{cols:SOOT,w:.9});
-    const b=add(new H.THREE.CylinderGeometry(.35,.75,1.1,12),m.yel,TX1+1.1,.55,TZ1+1.8); b.rotation.z=1.2; }
+    const b=add(new H.THREE.CylinderGeometry(.35,.75,1.1,12),m.dark,TX1+1.1,.55,TZ1+1.8); b.rotation.z=1.2; hole(F[0],-8.3,-7.5,7.2,8.8,13); hole(F[0],-8.3,-7.5,3.0,4.6,13); hole(F[1],6.1,6.9,9.6,11.2,12); }
   // loggia: two piers and one arch left, the rest down
   { const piers=[LZ0+.3,...ARCH.slice(0,-1).map((z,i)=>(z+ARCH[i+1])/2),LZ1-.3]; bx(MX1,LX1,0,.25,LZ0,LZ1,m.dark); piers.forEach((z,i)=>{ const h=i<2?LE:i===2?2.2:1.0; bx(LX1-.8,LX1,0,h,z-PIER/2,z+PIER/2,m.slab); T.course(face('x',LX1),z-PIER/2,z+PIER/2,0,h,{len:.6,h:.9,cols:SOOT}); }); const w=piers[1]-piers[0]-PIER; bx(LX1-.8,LX1,LE-.6,LE,piers[0],piers[1],m.slab); T.archHead(face('x',LX1),(piers[0]+piers[1])/2,LE-.25-w/2,w,{cols:SOOT,ring:[120,112,100]});
     const B=[]; for(let z=piers[0];z<piers[1]-.1;z+=.95) bb(B,LX1+.12,LX1+.2,LE-.35,LE-.1,z+.05,Math.min(piers[1],z+.95)-.05,[255,255,255]); mesh(B,m.team); }
@@ -179,12 +187,13 @@ destroyed1(H){
 },
 // 2: low heap of stucco and broken clay tile, the tower stump and one loggia arch remain
 destroyed2(H){
-  const {m,bb,bx,mesh,face,broken,rubble,scorch,bg,add,block}=H, T=tools(H), L=[], SOOT=[[196,188,172],[168,160,148],[132,126,118],[100,96,90]], HEAP={cols:[...SOOT,[176,86,50],[150,76,44],[190,100,60],[214,206,190]]};
+  const {m,bb,bx,mesh,face,rubble,scorch,bg,add,block,shade,pick,J}=H, T=tools(H), L=[], SOOT=[[176,168,154],[166,158,146],[182,174,160]],
+    broken=(F,s0,s1,hf)=>{ const n=Math.max(1,Math.round((s1-s0)/1.0)),e=(s1-s0)/n; for(let i=0;i<n;i++){ const a=s0+i*e,h1=Math.max(.3,hf(a+e/2)+J(.5)); for(let y=0;y<h1-.02;y+=.95) F.bb(L,a+.02,a+e-.02,y+.02,Math.min(h1,y+.95),-.45,.03,shade(y>1.2?[120,114,106]:[170,162,150],.06)); } }, HEAP={cols:[...SOOT,[92,88,82],[80,76,72],[150,76,44],[128,66,40],[160,82,50]]};
   scorch(MX0,GX,TZ0,GZ-.5); block(MX0,MX1,MZ0,MZ1,0,.4,m.dark); block(MX1,WX1,WZ0,WZ1,0,.4,m.dark);
   bx(TX0+.2,TX1-.2,0,2.4,TZ0+.2,TZ1-.2,m.dark); broken(face('x',TX1+.12),TZ0,TZ1,s=>2.4+(s-TZ0)*.2,{cols:SOOT}); broken(face('z',TZ1+.12),TX0,TX1,s=>2.6-(s-TX0)*.3,{cols:SOOT});
   { const piers=[LZ0+.3,...ARCH.slice(0,-1).map((z,i)=>(z+ARCH[i+1])/2)]; bx(LX1-.8,LX1,0,2.4,piers[0]-PIER/2,piers[0]+PIER/2,m.slab); T.course(face('x',LX1),piers[0]-PIER/2,piers[0]+PIER/2,0,2.4,{len:.6,h:.8,cols:SOOT}); }
   broken(face('x',MX0+.4),MZ0,MZ1,s=>1.8+Math.sin(s)*.5,{cols:SOOT}); broken(face('x',GX),WZ1,2,s=>1.1,{cols:SOOT});
-  const b=add(new H.THREE.CylinderGeometry(.35,.75,1.1,12),m.yel,TX1+1.0,.55,TZ1+1.6); b.rotation.z=1.25;
-  rubble(MX0+.2,MX1+.3,MZ0+.2,MZ1-.2,2.6,260,HEAP); rubble(MX1,WX1,WZ0,WZ1,1.6,120,HEAP);
+  const b=add(new H.THREE.CylinderGeometry(.35,.75,1.1,12),m.dark,TX1+1.0,.55,TZ1+1.6); b.rotation.z=1.25;
+  mesh(L); rubble(MX0+.2,MX1+.3,MZ0+.2,MZ1-.2,2.6,260,HEAP); rubble(MX1,WX1,WZ0,WZ1,1.6,120,HEAP);
 }});
 }

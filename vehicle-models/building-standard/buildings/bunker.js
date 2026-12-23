@@ -30,6 +30,8 @@ const CT=offsetPoly(CB,-BAT), CR0=offsetPoly(CT,.3), CR1=offsetPoly(CT,-.75);
 const wallC=(i,y0=0,y1=CH)=>{ const j=(i+1)%6, f0=y0/CH, f1=y1/CH, L=(A,B,f)=>[A[0]+(B[0]-A[0])*f,A[1]+(B[1]-A[1])*f]; const a0=L(CB[i],CT[i],f0),b0=L(CB[j],CT[j],f0),a1=L(CB[i],CT[i],f1),b1=L(CB[j],CT[j],f1); return [[a0[0],y0,a0[1]],[b0[0],y0,b0[1]],[b1[0],y1,b1[1]],[a1[0],y1,a1[1]]]; };
 const outN=i=>{ const j=(i+1)%6, e=[CB[j][0]-CB[i][0],CB[j][1]-CB[i][1]], l=Math.hypot(...e); let n=[e[1]/l,-e[0]/l]; const mx=(CB[i][0]+CB[j][0])/2-1.0, mz=(CB[i][1]+CB[j][1])/2; if(n[0]*mx+n[1]*mz<0) n=[-n[0],-n[1]]; return [n[0],.24,n[1]]; };
 const front=x=>6.6-BAT*(x/CH);   // front face x at height y
+// height of the earth mound's surface at (x,z): the layer it lies on, back through the slope profile
+const moundY=(x,z)=>{ const f=Math.max(0,Math.min(1,(x+8.4)/3.0,(8.3-Math.abs(z))/3.9,(-1.5-x)/1.2)), P=[[0,0],[.24,.15],[.5,.34],[.72,.56],[.88,.78],[1,1]]; for(let k=0;k<5;k++) if(f<=P[k+1][1]) return MH*(P[k][0]+(P[k+1][0]-P[k][0])*(f-P[k][1])/(P[k+1][1]-P[k][1])); return MH; };
 
 registerBuilding({ id:'bunker', name:'Machine gun bunker', role:'Suppresses infantry, holds four soldiers · 2 × 2 tiles', dist:44, ty:2.6, seed:521,
 build(H){ draw(H,'done'); }, build1(H){ draw(H,'b1'); }, build2(H){ draw(H,'b2'); }, build3(H){ draw(H,'b3'); }, destroyed1(H){ draw(H,'d1'); }, destroyed2(H){ draw(H,'d2'); }});
@@ -43,13 +45,19 @@ function draw(H,st){
   if(ruin) scorch(-5,6.8,-6.5,6.5);
 
   // ---------- earth mound behind and the low wings at the sides ----------
-  { const mh=b1?1.4:b2?3.0:d2?1.2:MH, lay=(f)=>MB.map((p,i)=>[p[0]+(MT[i][0]-p[0])*f,p[1]+(MT[i][1]-p[1])*f]); const prof=[[0,0],[.24,.15],[.5,.34],[.72,.56],[.88,.78],[1,1]]; for(let k=0;k<5;k++){ const ya=prof[k][0]*MH, yb=Math.min(mh,prof[k+1][0]*MH); if(yb<=ya) break; const fa=prof[k][1], fb=prof[k][1]+(prof[k+1][1]-prof[k][1])*(yb-ya)/(prof[k+1][0]*MH-ya); frustum(lay(fa),lay(fb),ya,yb,EARTH); }
-    if(!b1&&!b2){ const wh=d2?.7:WING[2]; frustum([[WING[0][0],WING[1][0]],[WING[0][1],WING[1][0]],[WING[0][1],WING[1][1]],[WING[0][0],WING[1][1]]],[[WING[0][0],WING[1][0]-.3],[WING[0][1]-1.4,WING[1][0]-.3],[WING[0][1]-1.4,WING[1][0]+.9],[WING[0][0],WING[1][0]+.9]],0,wh,EARTH);
+  { const mh=b1||b2?0:b3?2.4:d2?1.2:MH, lay=(f)=>MB.map((p,i)=>[p[0]+(MT[i][0]-p[0])*f,p[1]+(MT[i][1]-p[1])*f]); const prof=[[0,0],[.24,.15],[.5,.34],[.72,.56],[.88,.78],[1,1]]; for(let k=0;k<5;k++){ const ya=prof[k][0]*MH, yb=Math.min(mh,prof[k+1][0]*MH); if(yb<=ya) break; const fa=prof[k][1], fb=prof[k][1]+(prof[k+1][1]-prof[k][1])*(yb-ya)/(prof[k+1][0]*MH-ya); frustum(lay(fa),lay(fb),ya,yb,EARTH); }
+    if(!b1&&!b2&&!b3){ const wh=d2?.7:WING[2]; frustum([[WING[0][0],WING[1][0]],[WING[0][1],WING[1][0]],[WING[0][1],WING[1][1]],[WING[0][0],WING[1][1]]],[[WING[0][0],WING[1][0]-.3],[WING[0][1]-1.4,WING[1][0]-.3],[WING[0][1]-1.4,WING[1][0]+.9],[WING[0][0],WING[1][0]+.9]],0,wh,EARTH);
       frustum([[-1.5,-8.0],[4.9,-8.0],[4.9,-5.0],[-1.5,-5.0]],[[-1.5,-5.9],[3.5,-5.9],[3.5,-4.7],[-1.5,-4.7]],0,wh,EARTH); }
     if(done||d1){ // turf: tufts scattered over the mound and wings, following its surface
       const T=[]; for(let k=0;k<46;k++){ const u=R(),v=R(); const x=-8.0+u*6.2, z=-7.8+v*15.6, edge=Math.min((x+8.4)/3.0,(8.3-Math.abs(z))/3.9,1); const yy=Math.max(0,Math.min(1,edge))*MH*.92; T.push([x,z,.7,yy]); }
       [[2.4,-7.0],[3.6,-6.4],[3.2,6.6],[4.2,7.2],[1.0,-7.4]].forEach(([x,z])=>T.push([x,z,.6,.2])); T.forEach(([x,z,sc,y])=>{ const L=[]; for(let j=0;j<7;j++){ const b=R()*6.28; L.push([bg([x+Math.cos(b)*.2,y-.05,z+Math.sin(b)*.2],[x+Math.cos(b)*(.35+R()*.35)*sc,y+(.35+R()*.5)*sc,z+Math.sin(b)*(.35+R()*.35)*sc],.11,.02,4),shade([64,112,36],.6)]); } add(H.merge(L),m.leaf); }); }
-    if(b1||b2||b3||d2){ const C=[]; for(let k=0;k<40;k++){ const x=-8+R()*6, z=-7.6+R()*15.2; C.push([at(GEO(.3+R()*.4,.2+R()*.2,.3+R()*.4),x,.1,z,J(.5),R()*3,J(.5)),shade([112,90,66],.3)]); } mesh(C); } }
+    // earth is only backfilled once the casemate is cast: a spoil heap of clods waits behind the slab, then the mound rises in loose soil
+    const SOILC=[[122,98,72],[110,88,64],[132,108,80],[100,80,60]];
+    if(b1||b2){ const C=[]; for(let k=0;k<150;k++){ const u=R(),v=R(),x=-8.2+u*4.2,z=-6.4+v*12.8,f=Math.sin(PI*u)*Math.sin(PI*v); C.push([at(GEO(.4+R()*.5,.25+R()*.25,.4+R()*.5),x,.12+f*(b2?1.9:1.3)*(.55+R()*.45),z,J(.6),R()*3,J(.6)),shade(pick(SOILC),.2)]); } mesh(C); }
+    if(b3){ const C=[]; for(let k=0;k<230;k++){ const x=-8.3+R()*6.6, z=-8.1+R()*16.2, y=Math.min(mh,moundY(x,z)); C.push([at(GEO(.45+R()*.5,.22+R()*.2,.45+R()*.5),x,Math.max(.1,y-.05),z,J(.5),R()*3,J(.5)),shade(pick(SOILC),.2)]); }
+      for(let k=0;k<50;k++){ const w=k%2, x=w?WING[0][0]+R()*(WING[0][1]-WING[0][0]-1):-1.3+R()*6, z=w?WING[1][0]+R()*(WING[1][1]-WING[1][0]):-7.8+R()*2.8; C.push([at(GEO(.4+R()*.4,.22+R()*.2,.4+R()*.4),x,.12+R()*.45,z,J(.5),R()*3,J(.5)),shade(pick(SOILC),.2)]); } mesh(C); }
+    if(d2){ // the blast threw the mound's crest over the wreck: torn turf and scorched clods over the slumped earth
+      const C=[]; for(let k=0;k<170;k++){ const x=-8.2+R()*6.8, z=-8+R()*16, y=Math.min(mh,moundY(x,z)); C.push([at(GEO(.4+R()*.6,.2+R()*.25,.4+R()*.6),x,Math.max(.1,y-.04),z,J(.6),R()*3,J(.6)),shade(pick(R()<.45?[[86,104,52],[96,116,58],[74,92,46]]:[[98,80,60],[84,68,52],[70,60,50]]),.2)]); } mesh(C); } }
 
   // ---------- casemate: battered concrete walls, panelled ----------
   const wallH=b1?.55:d2?1.5:CH;
@@ -109,7 +117,7 @@ function draw(H,st){
     // net: small garnish scraps over a sagging mesh, on four poles
     const N=[],P=[], x0=-4.4,x1=.9,z0=-3.6,z1=2.4, yA=MH+.15, yB=ry+1.05; [[x1,z0],[x1,z1]].forEach(([x,z])=>P.push([bg([x,ry,z],[x,yB+.05,z],.05,.05,4),[96,84,60]])); P.push([bg([x1,yB,z0],[x1,yB,z1],.03,.03,4),[70,64,50]]);
     const hy=(u,v)=>yA+(yB-yA)*u-.3*Math.sin(PI*u)*Math.sin(PI*v);
-    for(let i=0;i<12;i++) for(let j=0;j<12;j++){ if(R()<.06) continue; const u=(i+.5)/12,v=(j+.5)/12, x=x0+(x1-x0)*u+J(.15), z=z0+(z1-z0)*v+J(.15); N.push([at(GEO(.52+R()*.25,.07,.52+R()*.25),x,hy(u,v),z,J(.3),R()*3,J(.3)),shade(pick([[86,92,58],[98,100,66],[72,76,50],[112,104,72],[80,70,48]]),.25)]); }
+    for(let i=0;i<12;i++) for(let j=0;j<12;j++){ if(R()<.06) continue; const u=(i+.5)/12,v=(j+.5)/12, x=x0+(x1-x0)*u+J(.15), z=z0+(z1-z0)*v+J(.15); N.push([at(GEO(.52+R()*.25,.07,.52+R()*.25),x,hy(u,v),z,J(.3),R()*3,J(.3)),shade(pick([[88,96,58],[94,100,62],[82,90,54],[100,100,66]]),.12)]); }
     mesh(N); mesh(P);
     // ammunition boxes stacked in the trench mouth
     const A=[]; [[1.25,7.3,0],[1.25,7.8,0],[1.25,7.55,.42],[.6,7.75,0]].forEach(([x,z,y])=>{ bb(A,x-.3,x+.3,y,y+.4,z-.22,z+.22,shade([88,100,64],.12)); bb(A,x-.31,x+.31,y+.15,y+.24,z-.23,z+.23,[214,170,46]); }); mesh(A);

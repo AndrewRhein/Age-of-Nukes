@@ -11,7 +11,7 @@ const TZ=11.2, TY=5.2;                                                         /
 const TX=[-21.6,-16.6,-6.2,3.2,9.2,12.2];                                      // fan | diffuser | test section | contraction | settling | mouth
 const TR=[3.9,3.9,2.7,2.7,4.6,4.6];
 
-const W=[214,220,222], DK=[52,60,66], LT=[255,226,160], WHITE=[[226,230,230],[214,220,222],[236,238,236],[220,224,224]], DOMEC=[[172,182,190],[162,172,180],[184,192,198],[154,164,172]];
+const W=[214,220,222], DK=[52,60,66], LT=[255,226,160], WHITE=[[226,230,230],[214,220,222],[236,238,236],[220,224,224]], DOMEC=[[150,162,172],[140,152,162],[160,170,178],[132,144,154],[146,158,168]];
 const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt)});
 
 function kit(H){
@@ -66,7 +66,10 @@ build(H){
 
   // ---------- test dome: concrete drum, white panelled dome, equipment hatch to the sun, glazed link ----------
   { const L=[]; drum(L,DR,0,DE,CONC,{n:26}); mesh(L); add(cy(DR-.1,DR-.1,DE,26),m.slab,DX,DE/2,DZ);
-    dome(DX,DE,DZ,DR+.15,{q:DOMEC,n:28,rows:7,sy:DS});
+    dome(DX,DE,DZ,DR+.15,{q:DOMEC,n:44,rows:10,sy:DS});
+    // meridian ribs and two stiffener rings in white, so the dome reads as a framed metal shell, not a heap of blocks
+    { const B=[],P=(a,t,r)=>[DX+Math.sin(t)*Math.cos(a)*r,DE+Math.cos(t)*r*DS,DZ+Math.sin(t)*Math.sin(a)*r]; for(let i=0;i<16;i++){ const a=i/16*2*PI; for(let k=0;k<8;k++){ const t0=.2+k/8*(PI/2-.2),t1=.2+(k+1)/8*(PI/2-.2); B.push([bg(P(a,t0,DR+.32),P(a,t1,DR+.32),.13,.13,4),shade(W,.05)]); } }
+      [.62,1.08].forEach(t=>{ for(let i=0;i<48;i++){ const a0=i/48*2*PI,a1=(i+1)/48*2*PI; B.push([bg(P(a0,t,DR+.3),P(a1,t,DR+.3),.11,.11,4),shade(W,.05)]); } }); mesh(B); }
     // ring beam with the team band, crane rail and top vent
     const R=[]; for(let i=0;i<40;i++){ const t=i/40*2*PI; R.push([at(GEO(2*(DR+.45)*Math.tan(PI/40)-.03,.7,.4),DX+Math.sin(t)*(DR+.25),DE-.1,DZ+Math.cos(t)*(DR+.25),0,t,0),shade(W,.06)]); } mesh(R);
     const T=[]; for(let i=0;i<40;i++){ const t=i/40*2*PI; T.push(at(GEO(2*(DR+.5)*Math.tan(PI/40)-.12,.45,.2),DX+Math.sin(t)*(DR+.5),DE-1.1,DZ+Math.cos(t)*(DR+.5),0,t,0)); } add(H.merge(T),m.team);
@@ -117,8 +120,12 @@ build(H){
   { silo(18.6,3.4,1.5,9.4,{rows:5,n:14,q:[222,226,224]}); silo(18.6,7.6,1.5,9.4,{rows:5,n:14,q:[222,226,224]});
     const P=[]; for(let i=0;i<5;i++) bb(P,14.6+i*.5,14.75+i*.5,.3,3.0,2.4,8.6,[176,184,188]); bb(P,14.4,17.0,0,.3,2.2,8.8,[170,168,162]); bb(P,14.4,17.0,3.0,3.2,2.2,8.8,DK); pipe(P,[[17.1,2.0,5.5],[18.6,2.0,5.5]],.12,[200,206,208]);
     // missile test article on a cradle, the kind of thing this place develops
-    const mz=14.6; bb(P,12.4,21.6,0,.5,mz-1.1,mz+1.1,[86,112,66]); [13.8,19.4].forEach(x=>{ bb(P,x-.4,x+.4,.5,1.4,mz-1.0,mz+1.0,DK); }); P.push([bg([12.6,2.1,mz],[19.8,2.1,mz],.78,.78,14),[214,218,214]],[bg([19.8,2.1,mz],[21.6,2.1,mz],.78,.08,14),[214,218,214]],[bg([12.3,2.1,mz],[12.6,2.1,mz],.6,.7,14),DK]);
-    for(let i=0;i<4;i++){ const a=i*PI/2+PI/4; P.push([at(GEO(1.4,.08,.9),13.4,2.1+Math.sin(a)*1.1,mz+Math.cos(a)*1.1,a,0,0),[60,66,70]]); } P.push([at(cy(.82,.82,.5,14),16.4,2.1,mz,0,0,PI/2),[214,170,44]]);
+    const mz=14.6; bb(P,12.4,21.0,0,.5,mz-1.1,mz+1.1,[86,112,66]); for(let i=0;i<7;i++) bb(P,12.5+i*1.22,13.1+i*1.22,.5,.56,mz+1.0,mz+1.1,i%2?[30,30,30]:[226,170,40]); bb(P,13.3,14.3,.5,1.3,mz-.8,mz+.8,DK);
+    P.push([bg([17.2,.5,mz-.5],[17.9,2.0,mz-.5],.16,.16,6),[150,156,158]],[bg([17.2,.5,mz+.5],[17.9,2.0,mz+.5],.16,.16,6),[150,156,158]]);
+    { const M=[]; M.push([GEO(8.6,.3,1.2).translate(3.0,-.05,0),[60,66,70]]); [-.7,.7].forEach(o=>M.push([GEO(8.4,.2,.14).translate(3.0,.2,o),[200,204,206]]));
+      M.push([bg([-1.0,1.05,0],[6.2,1.05,0],.78,.78,14),[214,218,214]],[bg([6.2,1.05,0],[8.0,1.05,0],.78,.08,14),[214,218,214]],[bg([-1.3,1.05,0],[-1.0,1.05,0],.6,.7,14),DK]);
+      for(let i=0;i<4;i++){ const a=i*PI/2+PI/4; M.push([at(GEO(1.4,.08,.9),-.4,1.05+Math.sin(a)*1.1,Math.cos(a)*1.1,a,0,0),[60,66,70]]); } M.push([at(cy(.82,.82,.5,14),2.6,1.05,0,0,0,PI/2),[214,170,44]]);
+      const g=mesh(M); g.position.set(13.8,1.35,mz); g.rotation.z=.3; }
     [[6.2,4.4,BLU],[7.0,5.4,RED],[5.6,5.6,BLU]].forEach(q=>drm(P,...q)); for(let i=0;i<6;i++) c8(P,-.4+(i%3)*.6,0,4.2+(i>>1>0?.6:0)*(i>>1),.24,1.6,[60,110,70],10); mesh(P); }
   tufts([[-21.6,6],[21.6,-21.4],[1.4,21],[21.6,14],[-2,-21.6],[-21.6,21]]);
 },

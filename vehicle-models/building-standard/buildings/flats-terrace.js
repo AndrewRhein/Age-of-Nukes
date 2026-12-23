@@ -138,30 +138,57 @@ build3(H){
   function z1Bot(){ return BL[1].z1(0); }
   siteboard(14.2,-1,.5); flush();
 },
-// 1: burnt out: upper floors fallen onto the terraces, facades charred and open, the core cracked but standing
+// 1: burnt out: the stepped concrete frame still stands four and six floors high, every flat gutted black behind
+// charred piers; slab edges and planters still trace the terraces, the top floors fallen in, the core cracked but standing
 destroyed1(H){
-  const {m,block,face,broken,rubble,scorch,mesh,bb,bg,at,shade,pick,GEO,trim,J,R}=H, {flush,L}=kit(H);
+  const {m,face,rubble,scorch,mesh,bb,bg,at,shade,pick,GEO,trim,J,R,PI}=H;
   scorch(X0,XE,Z0,ZE);
-  BL.forEach(({z0:Z0,z1,n:N},bi)=>{ const keep=bi?3:5; for(let k=0;k<keep;k++){ const y=Y(k),h=H_(k),xa=x1(k),za=z1(k),ys=y+h;
-      block(X0+.4,xa-.6,Z0+.4,za-.6,y,y+(k?.6:1.2),m.dark); if(k) H.bx(X0+.4,X0+2,y,y+h-.3,Z0+.4,za-.6,m.dark);
-      // charred facade: precast stubs, black openings
-      [[face('x',xa),Z0,za],[face('z',za),X0,xa]].forEach(([F,a,b])=>{ const S=[]; for(let s=a;s<b-.3;s+=1.15){ const t=R(); const hh=t<.4?h*.25:t<.75?h*.6:h-.05; F.bb(S,s+.03,s+1.12,y+.05,y+hh,-.2,.1,shade(pick(BURNTW),.25)); if(hh<h-.2) F.bb(S,s+.03,s+1.12,y+hh,y+h-.05,-.7,-.5,shade([18,16,14],.3)); if(R()<.4) F.bb(S,s+.03,s+1.12,y+hh-.8,y+hh,.1,.14,shade([40,36,32],.3)); } mesh(S); });
-      // the slab above, chipped at its edges, sagging toward the sun
-      const P=[]; for(let x=X0;x<xa-.05;x+=2.3) for(let z=Z0;z<za-.05;z+=2.3){ const edge=x>xa-2.4||z>za-2.4; if(R()<(edge?.5:.3)) continue; bb(P,x+.04,Math.min(xa,x+2.3)-.04,ys-.3-(edge?R()*.5:0),ys+.05,z+.04,Math.min(za,z+2.3)-.04,shade(pick([[92,88,84],[74,70,66],[104,100,94],[58,54,50]]),.2)); } mesh(P);
-      if(k<keep-1){ const xb=x1(k+1),F=face('x',xa),C=[]; F.bb(C,Z0+.3,za-.3,ys+.1,ys+.75,-.9,.05,shade(BURNTW[0],.15)); for(let s=Z0+.8;s<za-.6;s+=1.4) C.push([bg([xa-.45,ys+.75,s],[xa-.45+J(.4),ys+1.4+R()*.6,s+J(.4)],.06,.03,4),[40,34,30]]); mesh(C); } }
-    // what fell from above lies on the top surviving terrace
-    const k=keep-1; rubble(X0+1,x1(k)-1,Z0+1,z1(k)-1,4.5,160,{ember:.14,cols:[...BURNTW,[150,146,138],[60,56,52]]}); });
-  // core still standing, top floors cracked away
-  { block(KX0,KX1,KZ0,KZ1,0,TOP-6,m.slab); block(KX0+.1,KX1-.1,KZ0+.1,KZ1-.1,TOP-6,TOP-5.8,m.rub); broken(face('x',KX1),KZ0,KZ1,s=>TOP-4+Math.sin(s*2)*2,{cols:BURNTW,t:.5}); broken(face('z',KZ1),KX0,KX1,s=>TOP-3-Math.abs(s+14)*.5,{cols:BURNTW,t:.5}); broken(face('x',KX0+.5),KZ0,KZ1,s=>TOP-2,{cols:BURNTW}); broken(face('z',KZ0+.5),KX0,KX1,s=>TOP-5,{cols:BURNTW});
-    const F=face('x',KX1),S=[]; for(let y=G;y<TOP-8;y+=FH) F.bb(S,KZ0+1.2,KZ1-1.2,y+.5,y+2.6,.06,.16,shade([24,22,20],.3)); mesh(S); trim(F,KZ0+.2,KZ1-.2,TOP-9,.3); }
-  block(KX1,LX1,KZ0,KZ1,0,.4,m.slab); rubble(KX1,LX1,KZ0,KZ1,2.6,60,{ember:.1}); rubble(X0+.4,0,Z0+.4,-3.6,6,120); rubble(X0+.4,-4,3.6,16,5,90);
-  flush();
+  const SMK=[[146,140,130],[136,130,121],[154,148,137]], CHAR=[[78,74,70],[70,66,62],[86,82,77]], VOID=[22,20,18], STICK=[44,36,30];
+  // smoke stains the precast darker toward the top of what stands: f runs 0 at the foot to 1 at the head
+  const tone=f=>{ const a=pick(SMK),b=pick(CHAR),q=Math.min(1,Math.max(0,f)); return shade(a.map((v,i)=>v+(b[i]-v)*q),.06); };
+  const S=[],V=[],P=[],K=[];
+  // a ragged charred wall: panels of 1.15 m whose height falls away along the wall, smoke tone by height
+  const ragwall=(F,s0,s1,y0,hf,t=.4)=>{ const n=Math.max(1,Math.round((s1-s0)/1.15)),e=(s1-s0)/n; for(let i=0;i<n;i++){ const a=s0+i*e,h1=Math.max(.3,hf(a+e/2)+J(.6)); for(let y=y0;y<y0+h1-.05;y+=1.5) F.bb(S,a+.03,a+e-.03,y+.03,Math.min(y0+h1,y+1.5),-t,.02,tone((y-y0)/Math.max(4,h1))); } };
+  BL.forEach(({z0:Z0,z1},bi)=>{ const keep=bi?4:6;
+    for(let k=0;k<keep;k++){ const y=Y(k),h=H_(k),xa=x1(k),za=z1(k),ys=y+h,top=k===keep-1,f=k/keep;
+      // gutted flats: a black void behind the line of piers
+      bb(V,X0+.4,xa-.8,y+.02,(top?y+.3:ys-.3),Z0+.4,za-.8,VOID);
+      // charred piers between the flats on the sunlit and street faces, lower and broken on the top floor
+      [[face('x',xa),Z0,za],[face('z',za),X0,xa]].forEach(([F,a,b])=>{ const n=Math.max(1,Math.round((b-a)/6.3)),u=(b-a)/n;
+        for(let i=0;i<=n;i++){ const s=Math.min(b-.4,Math.max(a+.4,a+i*u)), hh=top?h*(.35+R()*.6):h-.3; F.bb(S,s-.4,s+.4,y,y+hh,-.55,.04,tone(f+.1)); }
+        for(let i=0;i<n;i++){ const s=a+i*u; if(R()<.55) F.bb(K,s+4.8,Math.min(b-.5,s+5.9),y+.2,y+h*(.35+R()*.45),-.45,-.3,shade(STICK,.2));   // burnt slat panel stumps
+          if(R()<.5) F.bb(K,s+.8,s+.9+R()*2.6,y+h*.55,y+h*.62,-.4,-.3,shade([58,62,64],.15)); } });   // a bent sill rail
+      // back walls: plain precast, charred, ragged where the floor above came down
+      ragwall(flip(face('x',X0)),Z0,za,y,s=>top?h*.6+Math.sin(s*.7)*1.2:h,.4); ragwall(flip(face('z',Z0)),X0,xa,y,s=>top?h*.5+Math.cos(s*.5)*1.2:h,.4);
+      if(!top){ // slab over the floor, its sunlit edge chipped; fascia band and the charred planter still trace each terrace
+        for(let x=X0;x<xa-.05;x+=2.3) for(let z=Z0;z<za-.05;z+=2.3){ const edge=x>xa-2.4||z>za-2.4; if(edge&&R()<.2) continue; bb(P,x+.04,Math.min(xa,x+2.3)-.04,ys-.3,ys+.04,z+.04,Math.min(za,z+2.3)-.04,tone(f+.25)); }
+        [[face('x',xa),Z0,za],[face('z',za),X0,xa]].forEach(([F,a,b],j)=>{ const n=Math.max(1,Math.round((b-a)/2.4)),e=(b-a)/n; for(let i=0;i<n;i++){ if(R()<.12) continue; F.bb(P,a+i*e+.03,a+(i+1)*e-.03,ys-.55,ys+.05,0,.4,tone(f+.15)); }
+          for(let i=0;i<n;i++) if(R()<.55) F.bb(K,a+i*e+.2,a+(i+1)*e-.2,ys-.55,ys-.55+.25+R()*.25,.41,.43,shade([34,30,28],.2));   // soot licked up over the openings
+          if(j===0||z1(k+1)<za){ const xb=F.ax==='x'?x1(k+1):0; for(let i=0;i<Math.round((b-a)/2.2);i++) if(R()<.7){ const s=a+.6+R()*(b-a-1.2),c=F.ax==='x'?[F.p-1.2-R()*(SX-1.6),ys+.25,s]:[s,ys+.25,F.p-1.2-R()*(SZ-1.6)]; K.push([at(GEO(.4+R()*.9,.2+R()*.3,.4+R()*.8),c[0],c[1],c[2],J(.5),R()*3,J(.5)),shade(pick([...CHAR,[120,116,108]]),.2)]); } for(let i=0;i<n;i++){ if(R()<.2) continue; F.bb(P,a+i*e+.05,a+(i+1)*e-.05,ys+.05,ys+.7,-.9,.02,tone(f+.3)); }
+            for(let s=a+.8;s<b-.6;s+=1.5) if(R()<.6){ const c=F.ax==='x'?[F.p-.45,ys+.7,s]:[s,ys+.7,F.p-.45]; K.push([bg(c,[c[0]+J(.5),c[1]+.5+R()*.7,c[2]+J(.5)],.05,.03,4),STICK]); } } }); }
+      else { // the floors above fell into this one: broken slabs pancaked in, leaning every way, a burning heap between
+        for(let x=X0+.4;x<xa-1.4;x+=2.4) for(let z=Z0+.4;z<za-1.4;z+=2.4){ if(R()<.22) continue; const u=(x-X0)/(xa-X0),v=(z-Z0)/(za-Z0),dome=Math.sin(PI*Math.min(1,u*1.1))*Math.sin(PI*v);
+          P.push([at(GEO(2.2+R()*.5,.3,2.1+R()*.5),x+1.2,y+.5+dome*h*.75+R()*.6,z+1.2,J(.55),J(.3),J(.55)),tone(.75+R()*.3)]); }
+        rubble(X0+.6,xa-1.2,Z0+.6,za-1.2,h*.6,70,{ember:.16,cols:[...CHAR,[132,128,120],[60,56,52]]}); }
+    } });
+  { const k=2,xa=x1(k),ys=Y(k)+H_(k); P.push([at(GEO(2.3,.32,4.4),xa+.2,ys-1.3,-11.5,.0,0,-1.05),tone(.6)]); P.push([at(GEO(2.3,.32,3.6),x1(1)+.3,Y(1)+H_(1)-1.2,12.2,0,0,-.95),tone(.6)]); }
+  mesh(V); mesh(S); mesh(P); mesh(K); S.length=P.length=0;
+  // core still standing, top storeys cracked away
+  { const FX=face('x',KX1),FZ=face('z',KZ1),BX=flip(face('x',KX0)),BZ=flip(face('z',KZ0)), V2=[];
+    bb(V2,KX0+.4,KX1-.4,0,TOP-7,KZ0+.4,KZ1-.4,VOID); mesh(V2);
+    ragwall(FX,KZ0,KZ1,0,s=>TOP-4+Math.sin(s*1.3)*1.8,.45); ragwall(FZ,KX0,KX1,0,s=>TOP-3.5-Math.abs(s+14)*.45,.45); ragwall(BX,KZ0,KZ1,0,s=>TOP-2.5,.45); ragwall(BZ,KX0,KX1,0,s=>TOP-5,.45);
+    const W2=[]; for(let y=G;y<TOP-8;y+=FH) FX.bb(W2,KZ0+1.2,KZ1-1.2,y+.5,y+2.6,.05,.14,shade([20,18,16],.2)); mesh(W2); mesh(S); trim(FX,KZ0+.4,KZ1-.4,TOP-9.6,.3); }
+  // lobby gone, heaps at the foot of the sunlit steps
+  bb(P,KX1,LX1,0,.4,KZ0,KZ1,CHAR[1]); mesh(P); rubble(KX1,LX1,KZ0,KZ1,2.6,60,{ember:.1,cols:[...CHAR,[150,146,138]]});
+  rubble(x1(5),XE-.5,Z0+.5,-3.6,2.2,70,{cols:[...CHAR,[150,146,138],[132,124,112]]}); rubble(x1(3),XE-.5,3.8,ZE-.5,2,60,{cols:[...CHAR,[150,146,138],[132,124,112]]});
 },
 // 2: a low heap, highest at the back where the blocks were tallest; the core's stump and the stepped wall stubs show what stood
 destroyed2(H){
-  const {m,block,face,broken,rubble,scorch,mesh,bb,bg,shade,pick,J,R,at,GEO}=H;
+  const {m,block,face,rubble,scorch,mesh,bb,bg,shade,pick,J,R,at,GEO}=H;
   scorch(X0,XE,Z0,ZE);
-  const pile=[...BURNTW,[150,146,138],[120,116,108],[132,124,112],[70,66,62]];
+  const pile=[[78,74,70],[70,66,62],[86,82,77],[132,128,120],[112,108,100],[60,56,52]];
+  // wall stubs in one charred tone, slightly lighter at the foot, so the outline reads without a checkerboard
+  const broken=(F,s0,s1,hf)=>{ const L=[],n=Math.max(1,Math.round((s1-s0)/1.15)),e=(s1-s0)/n; for(let i=0;i<n;i++){ const a=s0+i*e,h1=Math.max(.3,hf(a+e/2)+J(.5)); for(let y=0;y<h1;y+=1.5) F.bb(L,a+.03,a+e-.03,y+.03,Math.min(h1,y+1.5),-.5,.02,shade(y<1.4?[112,108,100]:[86,82,77],.08)); } mesh(L); };
   // wall stubs follow the stepped outline: ground floor, then the first step back
   BL.forEach(({z0:Z0,z1})=>{ broken(face('x',x1(0)),Z0,z1(0),s=>1.0+R()*1.0,{cols:BURNTW,t:.5}); broken(face('z',z1(0)),X0,x1(0),s=>.8+R()*1.2,{cols:BURNTW,t:.5});
     broken(face('x',x1(1)),Z0,z1(1)-.5,s=>2.6+R()*1.4,{cols:BURNTW,t:.5}); broken(face('x',x1(2)),Z0,z1(2)-.5,s=>4+R()*1.2,{cols:BURNTW,t:.5});
