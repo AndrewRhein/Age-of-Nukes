@@ -37,6 +37,7 @@ func run():
  await artillery_scene()
  await bomb_scene()
  await mixed_scene()
+ await air_sea_scene()
  await silo_scene()
  if failures:
   quit(1)
@@ -192,6 +193,30 @@ func mixed_scene():
  at_time(40.3)
  await snap("mixed-mid")
  at_time(45.)
+ for s in shooters:vis.remove(s[0])
+
+# Aircraft fire from their hardpoints, ships from their guns, submarines
+# launch torpedoes at the waterline.
+func air_sea_scene():
+ look_at_field(103.,101.,1.3)
+ var shooters=[[12,"jet",98.,98.,true],[13,"apache",100.,96.,true],[14,"ship",97.,104.,false],[15,"sub",101.,106.,false]]
+ for s in shooters:
+  var bearing=atan2(101.-s[3],107.-s[2])
+  var u=unit(s[0],s[1],s[2],s[3],bearing,bearing)
+  if s[4]:u[11]=1
+  for j in 4:vis.update(u,.1,j*.1)
+ await settle(2)
+ at_time(60.)
+ for s in shooters:
+  var bearing=atan2(101.-s[3],107.-s[2])
+  var tip=vis.muzzle({"x":s[2],"y":s[3],"k":s[1],"from":s[0],"angle":bearing,"sky":s[4]})
+  if s[4] and tip.y<1.:fail(s[1]+" fires from the ground")
+  for tick in [0,1]:vis.fx.fire(tip,Vector3(107.,.52,101.),s[1],{"born":60.+tick*.35,"tick":tick})
+ at_time(60.12)
+ await snap("airsea-early")
+ at_time(60.5)
+ await snap("airsea-mid")
+ at_time(65.)
  for s in shooters:vis.remove(s[0])
 
 # Phase is in simulation ticks after the launch order (doors 0-16, slow rise,
