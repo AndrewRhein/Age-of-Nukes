@@ -306,7 +306,12 @@ func dispatch_effects():
   else:
    pt=vis.muzzle(f)
    end=Vector3(f.tx,f.get("height",2.8) if f.get("toAir",false) else .52,f.ty)
-   if f.has("flight"):
+   if f.get("bomb",false):
+    kind="bomb"
+    flight=.1*f.flight
+    ttl=flight
+    end.y=.14
+   elif f.has("flight"):
     kind="arc"
     flight=.1*f.flight
     ttl=flight
@@ -1247,9 +1252,9 @@ func show_fx():
   var a=proj(fx[0])
   var b=proj(fx[1])
   var small=db.types.get(fx[4],{}).get("art",fx[4])=="rifle"
-  if fx[3] in ["arc","shell","missile","breach","torpedo"]:
+  if fx[3] in ["arc","bomb","shell","missile","breach","torpedo"]:
    if age<fx[5]:Rounds.draw_round(self,fx)
-   elif fx[3]!="arc":Rounds.impact(self,b,fx[3],age-fx[5])
+   elif not fx[3] in ["arc","bomb"]:Rounds.impact(self,b,fx[3],age-fx[5])
   elif fx[3] in ["wreck","impact"]:
    var wreck=fx[3]=="wreck"
    var scale_fx=clampf(zoom*(73. if wreck else 44. if fx[4]=="mortar" else 61.),22.,240.)

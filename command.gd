@@ -456,7 +456,7 @@ func actions():
    if db.types[unit[1]].get("carry",0):slots.append("unload")
    if unit[1]=="engineer":slots.append("engineering")
    if db.types[unit[1]].get("sub",false) and unit.size()>34 and unit[34]:slots.append("surface" if unit[34].submerged else "dive")
-   if unit[1] in ["arty","mlrs","mortar"]:slots.append("bombard")
+   if unit[1] in ["arty","mlrs","mortar","bomber"]:slots.append("bombard")
    title="Orders"
    suffix="Shift  ·  Queue"
   else:

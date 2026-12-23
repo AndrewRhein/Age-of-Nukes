@@ -127,8 +127,9 @@ func test():
   var u=[id,k,0,42.,41.,.42,-1.23,100,100,0,.3,1,false,false,0,"move",-100,[],[]]
   vis.update(u,.016,.3,true)
   var rig=vis.objs[id]
-  if k in ["apache","lift"] and (not is_equal_approx(rig.body.scale.x,.72) or m.s!=1.):
-   printerr("Incorrect rotor scale or modified source kit ",k)
+  # Every aircraft sits on one size ladder; the shared catalog entry stays untouched.
+  if vis.AIR_LENGTH.has(k) and (not is_equal_approx(rig.model.s,vis.air_size(k)/maxf(m.footprint[0],m.footprint[1])) or m.s!=1.):
+   printerr("Incorrect aircraft scale or modified source kit ",k)
    quit(49)
    return
   if vis.db.types[k].get("b",false):

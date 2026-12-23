@@ -16,8 +16,8 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Build four-segment gates over existing walls. Preserve ownership, pathfinding, corners, traffic blocks and safe replacement.
 - [x] Make walls wider and taller. Strengthen walls, towers, anti-tank guns and other dedicated defenses.
 - [x] Integrate 32 city styles, broaden narrow apartment models and fit the open runway hangar and taxiing aircraft to the 11 by 3 lot.
-- [ ] Evaluate larger airfield lots and full-size runway clearances.
-- [ ] Anchor fire to building surfaces, with eventual structural damage.
+- [x] Evaluate larger airfield lots and full-size runway clearances. Keep 11 by 3; see the README airfield table.
+- [x] Anchor fire to building surfaces, with eventual structural damage.
 - [x] Keep demolition rubble longer.
 
 ## Economy, match rules and interface
@@ -47,4 +47,5 @@ These requests supersede older rules in the play guide. Check items off when the
 - [ ] Extend the offscreen middle of strategic missile flight with a map trajectory.
 - [ ] Keep new planes inside the airport until dispatched and preserve mandatory return for service.
 - [x] Double initial and refueled endurance for fixed-wing aircraft.
-- [ ] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Normalize aircraft sizes, especially helicopters.
+- [x] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Give jets strafing passes and bombers straight release runs with falling bombs.
+- [x] Normalize aircraft sizes, especially helicopters.

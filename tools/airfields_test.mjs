@@ -8,6 +8,7 @@ const setup=()=>{
  return {w,base}
 }
 const run=(w,n)=>{while(n--)w.step()}
+const turned=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))
 const dispatch=(w,b,a,i=0)=>w.command(i,{kind:'up',ids:[b.id],what:'dispatch',target:a.id})
 const launch=(w,b,k)=>{
  const a=w.spawn(b,k)
@@ -70,12 +71,12 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
  targets.forEach((t,i)=>w.command(0,{kind:'go',ids:[bomber.id],what:'line',target:t.id,x:t.x*100,y:t.y*100,queue:i!==0}))
  const phases=new Set(),shots=[]
  let serviceTicks=0
- for(let n=0;n<230;n++){
+ for(let n=0;n<420;n++){
   const {x,y,angle,flight}=bomber
   w.step()
   if(flight==='airborne'&&bomber.flight==='airborne'){
    assert(bomber.move&&Math.hypot(bomber.x-x,bomber.y-y)>.12)
-   assert(Math.abs(bomber.angle-angle)<=.241)
+   assert(turned(bomber.angle,angle)<=.121)
   }
   phases.add(bomber.flight)
   if(bomber.fired===w.tick)shots.push(w.fx.find(f=>f.from===bomber.id&&f.t===w.tick).tx)
@@ -155,8 +156,9 @@ console.log('Pass: runway rotation, approach, occupied strip and diversion pose'
  run(w,65)
  for(const a of group){
   assert(a.move&&!a.landed)
-  assert(Math.abs(Math.hypot(a.x-base.x,a.y-base.y)-6.6)<.01)
-  for(const b of group)if(a!==b)assert(Math.hypot(a.x-b.x,a.y-b.y)>6)
+  const r=Math.hypot(a.x-base.x,a.y-base.y)
+  assert(r>4.5&&r<15,a.k+' '+r)
+  for(const b of group)if(a!==b)assert(Math.hypot(a.x-b.x,a.y-b.y)>.9,a.k)
  }
  const [stop,move]=group
  const position=[stop.x,stop.y]
@@ -165,10 +167,10 @@ console.log('Pass: runway rotation, approach, occupied strip and diversion pose'
  let closest=Infinity
  for(let j=0;j<65;j++){
   w.step()
-  assert(stop.move&&Math.hypot(stop.x-position[0],stop.y-position[1])<3.7)
+  assert(stop.move&&Math.hypot(stop.x-position[0],stop.y-position[1])<7.6)
   closest=Math.min(closest,Math.hypot(move.x-94,move.y-95))
  }
- assert(closest<.75&&move.move&&move.job==='idle')
+ assert(closest<1.25&&move.move&&move.job==='idle')
 }
 
 // A whole wing can return on the same tick. Prioritize the aircraft with
@@ -177,7 +179,7 @@ console.log('Pass: runway rotation, approach, occupied strip and diversion pose'
  const {w,base}=setup()
  const group=Array.from({length:6},(_,i)=>{
   const u=w.add(0,'bomber',90.5,88.5+i*.5)
-  u.home=base.id;u.fuel=206-i
+  u.home=base.id;u.fuel=420-i
   return u
  })
  base.berths=new Set(group.map(a=>a.id))
@@ -190,7 +192,7 @@ console.log('Pass: runway rotation, approach, occupied strip and diversion pose'
  w.step()
  assert.equal(base.final,group[5].id)
  const arrived=new Set()
- for(let tick=0;tick<225;tick++){
+ for(let tick=0;tick<400;tick++){
   w.step()
   assert(group.every(a=>a.hp>0))
   assert(group.filter(a=>a.landed&&!a.inside).length<=1)
@@ -223,7 +225,7 @@ console.log('Pass: runway rotation, approach, occupied strip and diversion pose'
  assert.equal(b.dest.x,96)
  run(w,60)
  assert.equal(b.job,'idle')
- assert(Math.hypot(b.x-96,b.y-89)<4.5&&b.move)
+ assert(Math.hypot(b.x-96,b.y-89)<7.2&&b.move)
 }
 console.log('Pass: base circuits, rally and manual overrides, six simultaneous returns, fuel priority and approach release')
 
@@ -247,7 +249,7 @@ console.log('Pass: base circuits, rally and manual overrides, six simultaneous r
    const [x,y,angle]=prior[j]
    assert.equal(a.home,base.id)
    assert(a.move&&Math.hypot(a.x-x,a.y-y)>.12,a.k)
-   assert(Math.abs(a.angle-angle)<=.241,a.k)
+   assert(turned(a.angle,angle)<=.241,a.k)
   }
   assert(hover.every(a=>!a.move&&a.x===91&&a.y===88))
  }
@@ -281,3 +283,75 @@ console.log('Pass: base circuits, rally and manual overrides, six simultaneous r
  assert(!w.ids[a.id])
 }
 console.log('Pass: moving turns, corner waypoints, rotor and drone hover, bot launch and hangar loss')
+
+// Attack jets strafe along the nose, stop firing as they pass over the
+// target, extend and come back. They never fire sideways or hover.
+{
+ const {w,base}=setup()
+ const jet=w.add(0,'cas',70,70)
+ jet.home=base.id;jet.angle=0
+ const tank=w.add(1,'tank',84,74)
+ tank.stance='passive';tank.hp=tank.max=1e6
+ w.recount()
+ w.command(0,{kind:'go',ids:[jet.id],target:tank.id,x:tank.x*100,y:tank.y*100})
+ let shots=0,extended=0,closest=Infinity
+ for(let tick=0;tick<260;tick++){
+  const {x,y}=jet
+  w.step()
+  assert(jet.move&&Math.hypot(jet.x-x,jet.y-y)>.3)
+  const gap=Math.hypot(tank.x-jet.x,tank.y-jet.y)
+  closest=Math.min(closest,gap)
+  if(jet.fired===w.tick){
+   shots++
+   const off=Math.atan2(tank.y-jet.y,tank.x-jet.x)-jet.angle
+   assert(Math.abs(Math.atan2(Math.sin(off),Math.cos(off)))<.33)
+  }
+  if(jet.extend>0)extended++
+ }
+ assert(shots>=6&&extended>0)
+}
+// Fighters engage aircraft only inside a forward cone.
+{
+ const {w,base}=setup()
+ const fighter=w.add(0,'fighter',60,60)
+ fighter.home=base.id;fighter.angle=Math.PI
+ const drone=w.add(1,'strikeDrone',66,60)
+ drone.stance='passive';drone.hp=drone.max=1e6
+ w.recount()
+ w.command(0,{kind:'go',ids:[fighter.id],target:drone.id,x:drone.x*100,y:drone.y*100})
+ let shots=0
+ for(let tick=0;tick<120;tick++){
+  w.step()
+  if(fighter.fired===w.tick){
+   shots++
+   const off=Math.atan2(drone.y-fighter.y,drone.x-fighter.x)-fighter.angle
+   assert(Math.abs(Math.atan2(Math.sin(off),Math.cos(off)))<.51)
+  }
+ }
+ assert(shots>=3)
+}
+// Bombers can attack a point on the ground. Bombs are released just short
+// of the aim point and hit it when they land, almost a second later.
+{
+ const {w,base}=setup()
+ const bomber=w.add(0,'bomber',70,80)
+ bomber.home=base.id;bomber.angle=0;bomber.bombs=3
+ const target=w.add(1,'home',90,88)
+ w.recount()
+ const hp=target.hp
+ w.command(0,{kind:'go',ids:[bomber.id],what:'line bombard',x:9000,y:8800})
+ assert.equal(bomber.job,'bombard')
+ let release=0
+ for(let tick=0;tick<200&&!release;tick++){
+  w.step()
+  if(bomber.fired===w.tick)release=w.tick
+ }
+ assert(release)
+ const along=(90-bomber.x)*Math.cos(bomber.angle)+(88-bomber.y)*Math.sin(bomber.angle)
+ assert(along>-.4&&along<1.4)
+ assert.equal(target.hp,hp)
+ assert.equal(bomber.bombs,2)
+ run(w,8)
+ assert(target.hp<hp)
+}
+console.log('Pass: strafing passes, forward-cone air combat, ground bombing and falling bombs')

@@ -364,7 +364,7 @@ export class World{
    for(const u of units)if(!fields&&u.b)u.rally={x,y,id:tar?.id,patch,spread:true}
    const group=units.filter(u=>!u.b)
    if(mode==='bombard'){
-    for(const u of group)if(indirect(u.k)){
+    for(const u of group)if(indirect(u.k)||u.k==='bomber'){
      this.clearRoute(u);this.idle(u)
      u.job='bombard';u.dest={x,y}
     }
@@ -646,7 +646,7 @@ export class World{
  return path
  }
  moveTo(u,o,range=.47){
- if(air.fixed(u.k)&&u.job!=='fuel')return air.fly(this,u,o)
+ if(air.fixed(u.k)&&!u.landed)return air.fly(this,u,o)
  const d=types[u.k];let target=o;
  if(!d.air){
  const original=o
@@ -840,12 +840,13 @@ export class World{
  if(d.sub&&!naval.engage(u))return
  if(u.cd>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
- u.cd=d.delay;
+ // Fixed wings fire short bursts on each pass at a ground target.
+ u.cd=air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay;
  if(d.sub)naval.ping(this,u)
  let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
+ if(u.k==='bomber')return air.drop(this,u,t,dmg)
  if(u.k==='rocket')dmg*=t.b||types[t.k].armor?2:.6;
- if(t.b&&u.k==='bomber')dmg*=1.45;
  if(u.k==='aa'&&types[t.k].air)dmg*=2.5;
  if(u.k==='rifle'&&(types[t.k].armor||t.b))dmg*=.55;
  if(d.against==='foot'&&foot(t)||d.against==='armor'&&types[t.k].armor)dmg*=1.8
@@ -1002,6 +1003,7 @@ export class World{
  }
  if(target&&this.gap(u,target)>range&&!hold){
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
+  if(u.extend)u.extend=0
   if(!this.moveTo(u,target,range)){
    if(manual){
     u.retryAt=this.tick+8+u.id%5;u.retryLayout=this.layout
@@ -1010,7 +1012,8 @@ export class World{
    u.foe=null
   }
  }else if(moving&&(!target||swivel&&(u.job==='move'||!indirect(u.k)))){
-  if(dist(u,u.dest)<(d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
+  // A fixed wing overflies a waypoint rather than stopping on it.
+  if(dist(u,u.dest)<(air.fixed(u.k)?1.2:d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
  }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
  else if(u.coverBase&&u.job==='idle'&&!target&&!u.escort)air.coverBase(this,u)
  if(swivel){
@@ -1029,12 +1032,12 @@ export class World{
   if(Math.abs(delta)>.23)return
  }
  if(target&&this.gap(u,target)<=range){
-  if(u.k==='bomber'){
-   if(!u.move)air.fly(this,u,target)
-   // Complete a pass before dropping on a target behind the aircraft.
-   if((target.x-u.x)*Math.cos(u.angle)+(target.y-u.y)*Math.sin(u.angle)<-1||this.gap(u,target)>range)return
-  }
-  this.fire(u,target)
+  if(air.fixed(u.k)&&!air.attackRun(this,u,target,range))return
+  if(bombard&&u.k==='bomber'){
+   if(u.cd>0)return
+   u.cd=d.delay
+   air.drop(this,u,target,d.damage*(p.tech.guns?1.25:1))
+  }else this.fire(u,target)
   if(u.k==='bomber'&&u.fired===this.tick){
    u.bombs--
    if(u.route.length)this.idle(u)
