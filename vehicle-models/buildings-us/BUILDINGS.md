@@ -1,5 +1,7 @@
 # Buildings addendum to BRIEF.md (read BRIEF.md first, then this; where they differ, this wins)
 
+> **New buildings (from the owner, Dec 23):** the look is now set by [../building-standard/README.md](../building-standard/README.md), with its own kit, examples and checker. Where the two differ, the standard wins. The rules below on filling the lot, height, scenery and walls still apply. This file otherwise describes how the existing models in this folder were made.
+
 BRIEF.md was written for vehicles. Here you build ONE building for the RTS's economy roster, in a modern-day United States style.
 
 ## Paths in this environment
