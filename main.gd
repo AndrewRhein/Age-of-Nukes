@@ -1115,8 +1115,8 @@ func paint():
  for a in state.deposits:
   var v=Vector2(a[0],a[1])
   if not on_screen(v,60):continue
-  var pt=screen(v)
-  diamond(v,Vector2(3,3),Color("211c13"))
+  var pt=screen(v)+Vector2(0,-30*zoom)
+  # The field itself is drawn on the ground; this tag only carries the reserve.
   box(pt.x-34,pt.y-12,68,24,INK)
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])),pt+Vector2(-9,5),13,GOLD)

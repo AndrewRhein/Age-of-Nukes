@@ -125,6 +125,14 @@ func battlefield(info):
  plane.size=Vector2(208,208)
  surface=piece(scene,plane,mat)
  surface.position=Vector3(104,-.025,104)
+ # Oil reserves read on the ground itself: stained earth, a capped wellhead, stakes and drums.
+ var oilfield=db.catalog.get("oilfield")
+ if oilfield:
+  for a in info.get("oilFields",[]):
+   var spot=piece(scene,quad,sheet(oilfield.texture,int(oilfield.slot),int(oilfield.cols),int(oilfield.rows),0,oilfield.anchor,false,true))
+   spot.position=Vector3(a[0],.004,a[1])
+   spot.scale=Vector3.ONE*oilfield.span
+   spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
 
 func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
  var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")
