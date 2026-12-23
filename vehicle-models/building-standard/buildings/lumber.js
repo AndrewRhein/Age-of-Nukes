@@ -9,6 +9,23 @@ const SX=4.6, SZ=-15.6, SR=2.6, SH=16;                           // sawdust silo
 const CVA=[15,1.0,9.2], CVB=[-1,8.8,9.2];                         // log conveyor: foot and head
 const BLADE=[2.6,3.2,-2.5];                                      // the big saw blade
 const TREES=tree=>{ tree(-15.4,14.4,8.5,1.9); tree(11.6,-15.4,10,2.2); tree(15.8,-13.4,7,1.6); };
+// the same three trees after the site has been cleared or burnt. mode 'b1': two stand, the third felled (fresh stump, trunk
+// lying); 'd1': one charred snag with bare limbs, one burnt trunk thrown flat, one scorched stump; 'd2': only low burnt
+// stumps and a charred trunk on the ground// rubble heap like the kit's, but every chunk is lifted so nothing sinks below the grass (keeps the ruin on the ground)
+const heap=(H,x0,x1,z0,z1,h,n,{cols=null,ember=.04}={})=>{ const {R,J,PI,at,GEO,shade,pick,mesh,m,BURNT}=H, C=cols||[...BURNT,[150,146,138],[132,120,106]], L=[],Q=[], up=g=>{ g.computeBoundingBox(); if(g.boundingBox.min.y<.02) g.translate(0,.02-g.boundingBox.min.y,0); return g; };
+  for(let i=0;i<n;i++){ const u=R(),v=R(),x=x0+1+(x1-x0-2)*u,z=z0+1+(z1-z0-2)*v,f=Math.sin(PI*u)*Math.sin(PI*v),y=h*f*(.25+R()*.6),k=R(); const g=k<.5?GEO(.6+R()*1.5,.18+R()*.25,.5+R()*1.1):k<.8?GEO(.35+R()*.8,.3+R()*.6,.35+R()*.8):GEO(1.4+R()*2,.2,.2); L.push([up(at(g,x,Math.max(.15,y),z,J(.9),R()*3,J(.9))),k>=.8?shade([112,70,50],.4):shade(pick(C),.35)]); if(R()<ember) Q.push([at(GEO(.4,.12,.3),x,Math.max(.15,y)+.3,z,0,R()*3,0),[255,122,32]]); }
+  for(let i=0;i<14;i++){ const u=(i%4+.5)/4,v=((i>>2)+.5)/4,hh=h*.5*Math.sin(PI*u)*Math.sin(PI*v)+.2; L.push([at(GEO((x1-x0)/4,hh,(z1-z0)/4),x0+(x1-x0)*u,hh/2,z0+(z1-z0)*v,0,J(.5),0),shade([70,66,62],.3)]); }
+  mesh(L); if(Q.length) mesh(Q,m.sign); };
+const SNAGS=(H,mode)=>{ const {bg,at,cy,mesh,shade,pick,R,J,m}=H, L=[], E=[], CH=[[44,38,34],[54,46,40],[38,34,30],[62,52,44]], BARK=[84,62,44], CUT=[214,178,120];
+  const stump=(x,z,h,r,fresh)=>{ L.push([at(cy(r*.9,r,h,9),x,h/2,z),fresh?BARK:shade(pick(CH),.15)],[at(cy(r*.92,r*.92,.06,9),x,h+.03,z),fresh?CUT:[30,26,24]]); for(let k=0;k<4;k++){ const a=k*1.57+J(.6); L.push([bg([x,.25,z],[x+Math.cos(a)*r*2.2,.05,z+Math.sin(a)*r*2.2],r*.35,r*.15,5),fresh?BARK:shade(pick(CH),.15)]); } };
+  const log=(A,B,r,fresh)=>{ L.push([bg(A,B,r,r*.75,8),fresh?BARK:shade(pick(CH),.12)]); if(fresh) L.push([at(cy(r*.95,r*.95,.06,8),A[0],A[1],A[2],0,0,0),CUT]); for(let k=0;k<(fresh?3:5);k++){ const t=.3+R()*.6, P=A.map((v,i)=>v+(B[i]-v)*t); L.push([bg(P,[P[0]+J(2.4),P[1]+.4+R()*1.2,P[2]+J(2.4)],.1,.04,4),fresh?BARK:shade(pick(CH),.15)]); } };
+  if(mode==='b1'){ H.tree(-15.4,14.4,8.5,1.9); H.tree(11.6,-15.4,10,2.2); stump(15.8,-13.4,.7,.36,1); log([15.4,.36,-12.4],[15.8,.3,-6.6],.32,1); }
+  if(mode==='d1'){ // charred snag: trunk broken at mid height, two bare limbs
+    L.push([bg([-15.4,0,14.4],[-15.3,4.6,14.5],.36,.24,8),shade(pick(CH),.1)],[bg([-15.3,3.6,14.5],[-16.6,6.0,14.0],.12,.05,5),pick(CH)],[bg([-15.35,4.2,14.45],[-14.2,6.4,15.2],.1,.04,5),pick(CH)],[bg([-15.3,2.8,14.5],[-16.8,3.9,15.6],.08,.03,4),pick(CH)]);
+    stump(11.6,-15.4,1.4,.38,0); log([12.0,.45,-15.2],[17.4,.35,-16.6],.34,0); stump(15.8,-13.4,2.1,.3,0); L.push([bg([15.8,2.0,-13.4],[16.9,3.1,-13.0],.1,.04,4),pick(CH)]);
+    [[11.8,-15.2],[15.8,-13.4],[-15.4,14.4]].forEach(([x,z])=>{ for(let k=0;k<3;k++) E.push([at(H.GEO(.3,.12,.24),x+J(1.2),.12,z+J(1.2),0,R()*3,0),[255,122,32]]); }); }
+  if(mode==='d2'){ stump(-15.4,14.4,.9,.36,0); stump(11.6,-15.4,.7,.38,0); stump(15.8,-13.4,.5,.3,0); log([-15.0,.38,13.8],[-10.2,.32,16.0],.34,0); log([12.0,.42,-15.2],[17.4,.35,-16.6],.34,0); }
+  mesh(L,m.any); if(E.length) mesh(E,m.sign); };
 
 const PI=Math.PI, FRZ=[0,1,2,3,4,5].map(i=>HZ0+.35+i*(HZ1-HZ0-.7)/5);   // portal frame lines of the saw hall
 const CCZ=[CZ0+.4,-5.8,.6,CZ1-.4];                                        // canopy column lines
@@ -115,7 +132,7 @@ build(H){
 // ---------- 1: slabs poured, first portal columns, silo ring footing, steel and sheets delivered ----------
 build1(H){
   const K=kit(H), {m,block,bb,mesh,shade,pick,PRIMER,YEL,CONC,siteboard,tufts}=H;
-  TREES(H.tree);
+  SNAGS(H,'b1');
   block(HX0,HX1,HZ0,HZ1,0,.5,m.slab); block(-1,CX1+.4,CZ0,CZ1+.4,0,.3,m.slab);
   // plinth panels started on the lit corner
   { const L=[]; for(let i=0;i<4;i++) bb(L,HX0+.05+i*2.31,HX0+(i+1)*2.31-.05,.5,i<3?2.2:1.4,HZ1-.32,HZ1,shade(pick(CONC),.2)); for(let i=0;i<5;i++) bb(L,HX1-.32,HX1,.5,i<2?2.2:1.2,HZ0+.05+i*2.31+12,HZ0+(i+1)*2.31-.05+12,shade(pick(CONC),.2)); mesh(L,m.any); }
@@ -166,7 +183,7 @@ build3(H){
 // ---------- just hit: roof gone, walls ragged and burnt, canopy down at one end, blade knocked over, silo torn open ----------
 destroyed1(H){
   const K=kit(H), {m,face,bb,mesh,broken,rubble,scorch,trim,block,BURNT,shade,pick,tufts}=H, flip=K.flip;
-  TREES(H.tree); scorch(HX0,CX1+1,HZ0,HZ1+2); scorch(SX-3,SX+3,SZ-2.6,SZ+3);
+  SNAGS(H,'d1'); scorch(HX0,CX1+1,HZ0,HZ1+2); scorch(SX-3,SX+3,SZ-2.6,SZ+3);
   block(HX0,HX1,HZ0,HZ1,0,.3,m.slab); K.burntSlab(-1,CX1+.4,CZ0,CZ1+.4);
   // ragged walls, the lit gable corner still tall with a scrap of team band
   broken(face('z',HZ1),HX0,HX1,s=>s<-11?10.8-(s+15)*.4:s<-8?6.4:s<-4?2.6+Math.abs(s+6):5.2); broken(face('x',HX1),HZ0,HZ1,s=>s>4?6.2:s>-7?2.2+Math.abs(Math.sin(s))*1.6:5.4);
@@ -188,13 +205,13 @@ destroyed1(H){
 // ---------- burnt out: low heap, the saw blade on top of it, silo stump and charred logs ----------
 destroyed2(H){
   const K=kit(H), {m,face,bb,mesh,broken,rubble,scorch,block,BURNT,tufts}=H, flip=K.flip;
-  TREES(H.tree); scorch(HX0-.5,CX1+1.5,HZ0-.5,HZ1+2.5); scorch(SX-3.2,SX+3.2,SZ-2.6,SZ+3.2);
-  K.burntSlab(-1,CX1+.4,CZ0,CZ1+.4); rubble(-.6,CX1,-2,CZ1,1.0,60);
+  SNAGS(H,'d2'); scorch(HX0-.5,CX1+1.5,HZ0-.5,HZ1+2.5); scorch(SX-3.2,SX+3.2,SZ-2.6,SZ+3.2);
+  K.burntSlab(-1,CX1+.4,CZ0,CZ1+.4); heap(H,-.6,CX1,-2,CZ1,1.0,60);
   broken(face('z',HZ1),HX0,HX1,s=>1.6+Math.sin(s*1.7)*.6); broken(face('x',HX1),HZ0,HZ1,s=>1.3+Math.cos(s)*.5); broken(flip(face('x',HX0)),HZ0,HZ1,s=>2.2); broken(flip(face('z',HZ0)),HX0,HX1,s=>2.4-(s>-6?.9:0));
   const L=[]; CCZ.forEach((z,i)=>K.ccol(L,z,[2.2,1.4,.9,1.6][i],[62,58,54])); K.plane(L,[.4,1.6,-11.4],[0,0,8.6],[CX1-.6,-1.1,0],1.35,1.8,BURNT,{skip:.4,jit:.25}); K.bed(L,{burnt:1,rollers:0});
   K.ring(L,0,{cols:BURNT,rag:1}); K.pile(L,14.0,-7.6,3,.78,5.6,1); K.pile(L,-9.8,13.5,2,.74,6.8,1); K.scatter(L,[[12.0,-1.0,.5],[9.8,10.4,-.4],[-4.6,13.2,.2],[16.0,-2.6,1.3],[11.4,12.8,.9],[6.4,9.4,-.2]],1);
   [-1.1,1.1].forEach(o=>L.push([H.bg([14.6,.3,9.2+o],[4.0,.5,9.4+o*.7],.22,.22,4),[80,68,50]])); mesh(L,m.any); K.siloCore(2.0);
-  rubble(HX0+.3,HX1-.3,HZ0+.3,HZ1-.3,3.4,240,{ember:.05}); rubble(SX-2.6,SX+2.6,SZ-2.4,SZ+2.4,1.6,40);
+  heap(H,HX0+.3,HX1-.3,HZ0+.3,HZ1-.3,3.4,240,{ember:.05}); heap(H,SX-2.6,SX+2.6,SZ-2.4,SZ+2.4,1.6,40);
   K.blade(7.4,2.05,-8.2,.1,0,.62,{burnt:1,miss:.3}); K.cyclone(8.6,1.3,-16.2,PI/2.2,1); tufts([[-15.4,11.6],[1,12],[13.6,-3]]);
 }
 

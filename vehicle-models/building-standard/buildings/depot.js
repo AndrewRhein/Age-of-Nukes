@@ -10,6 +10,7 @@ const OX0=1, OX1=12.6, OZ0=WZ1, OZ1=18.6, OH=9.4;                  // two-storey
 const DOCKS=[-11.2,-7.4,-3.6,.2,4], OPEN=-3.6, DW=1.5, SILL=1.3, DTOP=4.5;   // dock doors on +X: centres, half width, sill, head
 const DRIVE=[8.4,11.6], CAN=7.0, CD=2.1;                           // drive-in door, dock canopy height and depth
 const TX=-14, TZ=10, TR=2.8, TH=11;                                // sprinkler tank
+const MX0=WX0+1.4, MX1=WX1-2.2, MZ0=ZC-2.6, MZ1=ZC+2.6, MH=E+RISE+2.5, MR=1.0; // raised roof monitor along the ridge: clerestory glass, its own low roof
 
 registerBuilding({ id:'depot', name:'Warehouse', role:'Stores food, timber and steel · 2 × 2 tiles', dist:98, ty:11, seed:64,
 
@@ -37,13 +38,26 @@ build(H){
     glaze(FZ,-8.2,11.2,11.2,13.4,16,1,{warm:.15}); posts(FZ,[WX0+.3,-2.6,3.8,WX1-.3],6.4,E,.24,.42); posts(FX,[WZ0+.3,-5.5,2.1,WZ1-.3],6.4,E,.24,.42);
     trim(FX,WZ0,WZ1,E-.6,.5); trim(FZ,WX0,WX1,E-.6,.5); }
 
-  // low-slope roof: lapped sheets either side of a low ridge, parapet with white coping, skylights, vents
-  { const hw=(WZ1-WZ0)/2; bx(WX0,WX1,E-.2,E,WZ0,WZ1,m.deck); [1,-1].forEach(s=>roof([WX0+.3,E+RISE,ZC],[WX1-WX0-.6,0,0],[0,-RISE,s*(s>0?WZ1-ZC-.3:ZC-WZ0-.3)],m.sheetX,1.5,1.8)); ridge([WX0+.3,E+RISE+.3,ZC],[WX1-.3,E+RISE+.3,ZC]);
+  // low-slope roof broken up: a raised clerestory monitor along the ridge, a skylight strip and smoke vents on the far slope,
+  // two solar arrays, a walkway and the plant (units, ducts) on the near slope, parapet with white coping
+  { const yAt=z=>E+RISE-RISE*Math.abs(z-ZC)/(z>ZC?WZ1-ZC:ZC-WZ0), ang=z=>Math.atan2(RISE,z>ZC?WZ1-ZC:ZC-WZ0)*(z>ZC?1:-1);
+    bx(WX0,WX1,E-.2,E,WZ0,WZ1,m.deck); [1,-1].forEach(s=>roof([WX0+.3,E+RISE,ZC],[WX1-WX0-.6,0,0],[0,-RISE,s*(s>0?WZ1-ZC-.3:ZC-WZ0-.3)],m.sheetX,1.5,1.8));
     [[WX0,WX1,WZ1-.45,WZ1],[WX1-.45,WX1,WZ0,WZ1],[WX0,WX1,WZ0,WZ0+.45]].forEach(([a,b,c,d])=>bx(a,b,E,E+1.0,c,d,m.slab)); bb(L,WX0,WX1+.12,E+1.0,E+1.22,WZ1-.55,WZ1+.12,W); bb(L,WX1-.55,WX1+.12,E+1.0,E+1.22,WZ0,WZ1+.12,W); bb(L,WX0,WX1,E+1.0,E+1.22,WZ0,WZ0+.55,W);
-    const yAt=z=>E+RISE-RISE*Math.abs(z-ZC)/(z>ZC?WZ1-ZC:ZC-WZ0), S=[];
-    [-10.6,-6.2,4.2,8.6].forEach(z=>{ const a=Math.atan2(RISE,z>ZC?WZ1-ZC:ZC-WZ0)*(z>ZC?1:-1); for(let x=WX0+1.4;x<WX1-1.6;x+=1.05) for(let k=0;k<2;k++) S.push([at(GEO(.9,.16,.8),x+.45,yAt(z+k*.9)+.46,z+k*.9,a,0,0),shade(pick([[70,104,118],[86,122,134],[58,90,104],[96,130,140]]),.35)]); });
-    mesh(S,m.pane); [[-6,-2.6],[0,-2.6],[6,-2.6]].forEach(([x,z])=>{ bb(L,x-.8,x+.8,yAt(z)+.2,yAt(z)+.9,z-.8,z+.8,[176,184,188]); bb(L,x-.95,x+.95,yAt(z)+.9,yAt(z)+1.05,z-.95,z+.95,DK); });
-    unit(-3.2,yAt(1.8),1.8,2.6,1.3,3.2,2); unit(5.6,yAt(1.2),1.2,2.2,1.2,2.4); }
+    // monitor: sheet-clad upstand, a ribbon of clerestory glass each side, low twin-slope roof with its own ridge cap
+    { block(MX0,MX1,MZ0,MZ1,E,MH,m.slab); const fl=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar}), Mz=face('z',MZ1), Mzb=fl(face('z',MZ0)), Mx=face('x',MX1), Mxb=fl(face('x',MX0));
+      [Mz,Mzb].forEach(F=>{ skin(F,MX0+.05,MX1-.05,E+RISE-.4,E+RISE+.5,{cols:BASE}); glaze(F,MX0+.3,MX1-.3,E+RISE+.55,MH-.45,14,1,{warm:.12}); skin(F,MX0+.05,MX1-.05,MH-.4,MH,{}); });
+      [Mx,Mxb].forEach(F=>skin(F,MZ0+.05,MZ1-.05,E+RISE-.4,MH,{}));
+      [1,-1].forEach(s=>roof([MX0-.3,MH+MR,ZC],[MX1-MX0+.6,0,0],[0,-MR,s*2.95],m.sheetX,1.5,1.6)); ridge([MX0-.3,MH+MR+.25,ZC],[MX1+.3,MH+MR+.25,ZC]);
+      [MZ0-.35,MZ1+.35].forEach(z=>bb(L,MX0-.3,MX1+.3,MH-.12,MH+.06,z-.12,z+.12,W));
+      for(let x=MX0+2;x<MX1-1;x+=4.2) [MZ0,MZ1].forEach((z,k)=>L.push([bg([x,MH-.4,z+(k?.15:-.15)],[x,yAt(z+(k?1.1:-1.1)),z+(k?1.1:-1.1)],.05,.05,4),[150,156,160]])); }
+    // far slope: one skylight strip of small lapped panes, a row of smoke vents
+    { const S=[]; for(let x=WX0+1.4;x<WX1-1.6;x+=1.05) for(let k=0;k<2;k++){ const z=-7.4+k*.9; S.push([at(GEO(.9,.16,.8),x+.45,yAt(z)+.46,z,ang(z),0,0),shade(pick([[70,104,118],[86,122,134],[58,90,104],[96,130,140]]),.35)]); } mesh(S,m.pane);
+      [-6.2,-1.8,2.6,7.0].forEach(x=>{ const z=-11.2, y=yAt(z); bb(L,x-.9,x+.9,y,y+.55,z-.7,z+.7,[176,184,188]); [-.45,.45].forEach(o=>bb(L,x+o-.42,x+o+.42,y+.55,y+.68,z-.75,z+.75,shade([60,68,74],.1))); }); }
+    // near slope: two solar arrays of small cells on low frames, a grating walkway with a rail, rooftop units and ducts
+    { const P=[]; [[WX0+1.2,WX0+8.6],[WX0+9.8,WX0+16.4]].forEach(([a,b])=>{ for(let x=a;x<b-.5;x+=1.1) for(let z=4.4;z<9.4;z+=1.25){ const y=yAt(z+.6)+.35; P.push([at(GEO(1.0,.07,1.15),x+.5,y,z+.6,ang(z)+.12,0,0),shade(pick([[40,58,84],[46,64,92],[36,52,76]]),.2)]); } for(let x=a;x<b;x+=2.2) [4.6,9.0].forEach(z=>bb(L,x,x+.12,yAt(z),yAt(z)+.38,z,z+.12,[150,156,160])); }); mesh(P,m.pane);
+      const wz=11.0; for(let x=WX0+1;x<WX1-1;x+=1.2) bb(L,x,x+1.1,yAt(wz)+.06,yAt(wz)+.16,wz-.5,wz+.5,shade([96,104,110],.1)); for(let x=WX0+1;x<=WX1-1;x+=2.4) bb(L,x,x+.07,yAt(wz),yAt(wz)+1.1,wz-.56,wz-.49,YEL); bb(L,WX0+1,WX1-1,yAt(wz)+1.05,yAt(wz)+1.12,wz-.56,wz-.49,YEL);
+      unit(6.6,yAt(5.0),5.0,2.8,1.4,3.0,2); unit(9.6,yAt(9.2),9.2,1.6,1.2,1.8); unit(-6.4,yAt(-9.8),-9.8,2.2,1.2,2.4,1);
+      const D=[]; D.push([bg([6.6,yAt(3.2)+.7,3.4],[6.6,yAt(1.9)+.7,MZ1+.1],.32,.32,8),[176,182,186]],[bg([-6.4,yAt(-8.4)+.6,-8.5],[-6.4,yAt(-3.6)+.6,MZ0-.1],.28,.28,8),[176,182,186]]); mesh(D); } }
 
   // ---------- truck docks on +X: shelters, shutters, bumpers, levelers, canopy, lamps, apron ----------
   { DOCKS.forEach((c,i)=>{ const open=c===OPEN; FX.bb(L,c-DW-.42,c-DW,SILL-.1,DTOP+.4,0,.95,[30,30,32]); FX.bb(L,c+DW,c+DW+.42,SILL-.1,DTOP+.4,0,.95,[30,30,32]); FX.bb(L,c-DW-.42,c+DW+.42,DTOP,DTOP+.42,0,.95,[30,30,32]);
@@ -138,6 +152,7 @@ build3(H){
   skin(FZ,WX0+.1,OX0-.1,.05,2.2,panels); skin(FZ,WX0+.1,-2,2.25,E-.4,{cols:BASE}); steelframe(WX0+.2,WX1-.2,WZ0+.2,WZ1-.2,E,{nx:4,nz:5,floors:1,brace:0});
   // roof: sheets on the front half, black underlay on the far slope
   roof([WX0+.3,E+RISE,ZC],[WX1-WX0-.6,0,0],[0,-RISE,WZ1-ZC-.3],m.sheetX,1.5,1.8); bx(WX0+.3,WX1-.3,E,E+.25,WZ0+.3,ZC,m.black);
+  { const F=[]; for(let x=MX0;x<=MX1+.01;x+=(MX1-MX0)/4) [MZ0,MZ1].forEach(z=>bb(F,x-.12,x+.12,E,MH,z-.12,z+.12,PRIMER[0])); [MZ0,MZ1].forEach(z=>bb(F,MX0,MX1,MH-.25,MH,z-.12,z+.12,PRIMER[0])); for(let x=MX0;x<=MX1+.01;x+=(MX1-MX0)/4) bb(F,x-.1,x+.1,MH-.25,MH,MZ0,MZ1,PRIMER[0]); mesh(F); }
   // high-bay: racks inside, skin up two thirds, top still open frame
   block(HX0+.2,HX1-.2,HZ0+.2,HZ1-.2,.5,HH*.66,m.black); skin(HZf,HX0+.1,HX1-.1,.05,2.2,panels); skin(HZf,HX0+.1,HX1-.1,2.25,HH*.66,{cols:HB}); skin(HXf,HZ0+.1,HZ1-.1,E+1.2,HH*.66,{cols:HB});
   steelframe(HX0+.3,HX1-.3,HZ0+.3,HZ1-.3,HH,{nx:2,nz:4,floors:3,brace:0}); for(let x=HX0+.9;x<HX1-.4;x+=2.7) for(let z=HZ0+.9;z<HZ1-.4;z+=4.4) bb(L,x-.1,x+.1,HH*.66,HH-.6,z-.1,z+.1,BLU);

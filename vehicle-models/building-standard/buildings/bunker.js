@@ -45,7 +45,7 @@ function draw(H,st){
   if(ruin) scorch(-5,6.8,-6.5,6.5);
 
   // ---------- earth mound behind and the low wings at the sides ----------
-  { const mh=b1||b2?0:b3?2.4:d2?1.2:MH, lay=(f)=>MB.map((p,i)=>[p[0]+(MT[i][0]-p[0])*f,p[1]+(MT[i][1]-p[1])*f]); const prof=[[0,0],[.24,.15],[.5,.34],[.72,.56],[.88,.78],[1,1]]; for(let k=0;k<5;k++){ const ya=prof[k][0]*MH, yb=Math.min(mh,prof[k+1][0]*MH); if(yb<=ya) break; const fa=prof[k][1], fb=prof[k][1]+(prof[k+1][1]-prof[k][1])*(yb-ya)/(prof[k+1][0]*MH-ya); frustum(lay(fa),lay(fb),ya,yb,EARTH); }
+  { const mh=b1||b2?0:b3?2.4:d2?.9:MH, lay=(f)=>MB.map((p,i)=>[p[0]+(MT[i][0]-p[0])*f,p[1]+(MT[i][1]-p[1])*f]); const prof=[[0,0],[.24,.15],[.5,.34],[.72,.56],[.88,.78],[1,1]]; for(let k=0;k<5;k++){ const ya=prof[k][0]*MH, yb=Math.min(mh,prof[k+1][0]*MH); if(yb<=ya) break; const fa=prof[k][1], fb=prof[k][1]+(prof[k+1][1]-prof[k][1])*(yb-ya)/(prof[k+1][0]*MH-ya); frustum(lay(fa),lay(fb),ya,yb,EARTH); }
     if(!b1&&!b2&&!b3){ const wh=d2?.7:WING[2]; frustum([[WING[0][0],WING[1][0]],[WING[0][1],WING[1][0]],[WING[0][1],WING[1][1]],[WING[0][0],WING[1][1]]],[[WING[0][0],WING[1][0]-.3],[WING[0][1]-1.4,WING[1][0]-.3],[WING[0][1]-1.4,WING[1][0]+.9],[WING[0][0],WING[1][0]+.9]],0,wh,EARTH);
       frustum([[-1.5,-8.0],[4.9,-8.0],[4.9,-5.0],[-1.5,-5.0]],[[-1.5,-5.9],[3.5,-5.9],[3.5,-4.7],[-1.5,-4.7]],0,wh,EARTH); }
     if(done||d1){ // turf: tufts scattered over the mound and wings, following its surface
@@ -57,7 +57,7 @@ function draw(H,st){
     if(b3){ const C=[]; for(let k=0;k<230;k++){ const x=-8.3+R()*6.6, z=-8.1+R()*16.2, y=Math.min(mh,moundY(x,z)); C.push([at(GEO(.45+R()*.5,.22+R()*.2,.45+R()*.5),x,Math.max(.1,y-.05),z,J(.5),R()*3,J(.5)),shade(pick(SOILC),.2)]); }
       for(let k=0;k<50;k++){ const w=k%2, x=w?WING[0][0]+R()*(WING[0][1]-WING[0][0]-1):-1.3+R()*6, z=w?WING[1][0]+R()*(WING[1][1]-WING[1][0]):-7.8+R()*2.8; C.push([at(GEO(.4+R()*.4,.22+R()*.2,.4+R()*.4),x,.12+R()*.45,z,J(.5),R()*3,J(.5)),shade(pick(SOILC),.2)]); } mesh(C); }
     if(d2){ // the blast threw the mound's crest over the wreck: torn turf and scorched clods over the slumped earth
-      const C=[]; for(let k=0;k<170;k++){ const x=-8.2+R()*6.8, z=-8+R()*16, y=Math.min(mh,moundY(x,z)); C.push([at(GEO(.4+R()*.6,.2+R()*.25,.4+R()*.6),x,Math.max(.1,y-.04),z,J(.6),R()*3,J(.6)),shade(pick(R()<.45?[[86,104,52],[96,116,58],[74,92,46]]:[[98,80,60],[84,68,52],[70,60,50]]),.2)]); } mesh(C); } }
+      const C=[]; for(let k=0;k<170;k++){ const x=-8.2+R()*6.8, z=-8+R()*16, y=Math.min(mh,moundY(x,z)); C.push([at(GEO(.4+R()*.6,.18+R()*.18,.4+R()*.6),x,Math.max(.24,y-.12),z,J(.4),R()*3,J(.4)),shade(pick(R()<.45?[[86,104,52],[96,116,58],[74,92,46]]:[[98,80,60],[84,68,52],[70,60,50]]),.2)]); } mesh(C); } }
 
   // ---------- casemate: battered concrete walls, panelled ----------
   const wallH=b1?.55:d2?1.5:CH;
@@ -67,13 +67,13 @@ function draw(H,st){
     const L=[], Fm=[];
     for(let i=0;i<6;i++){ const out=outN(i); if(b2){ if(i===3) continue; // timber formwork boards still on, braced with raking props
         const C=wallC(i); grid(H,Fm,C,Math.max(1,Math.round(Math.hypot(C[1][0]-C[0][0],C[1][2]-C[0][2])/1.2)),3,out,[[196,150,92],[180,134,80],[208,164,106]],{off:.12,stag:0,skip:i===2?(u,v)=>v<.45&&u>.55&&u<.85:null}); continue; }
-      const hh=d1?[2.6,3.4,CH,CH,CH,2.2][i]:d2?[.9,1.1,1.2,1.3,1.2,.8][i]:CH, C=wallC(i,0,hh), len=Math.hypot(C[1][0]-C[0][0],C[1][2]-C[0][2]), nv=Math.max(1,Math.round(hh/1.5));
+      const hh=d1?[2.6,3.4,CH,CH,CH,2.2][i]:d2?[.8,1.0,1.1,1.15,1.05,.7][i]:CH, C=wallC(i,0,hh), len=Math.hypot(C[1][0]-C[0][0],C[1][2]-C[0][2]), nv=Math.max(1,Math.round(hh/1.5));
       if(i===0&&!d2){ // front: panels around the embrasure band, rows below, beside and above it
         const vb=SL[0]/hh, vt=SL[1]/hh; grid(H,L,sub(C,0,1,0,vb),4,1,out,CC,{stag:0}); [[0,SLU[0]],[SLU[1],1]].forEach(([a,b])=>grid(H,L,sub(C,a,b,vb,Math.min(1,vt)),1,1,out,CC,{stag:0})); if(vt<1) grid(H,L,sub(C,0,1,vt,1),4,1,out,CC,{stag:0});
         continue; }
       if((i===1||i===5)&&!d2){ const vb=(SL[0]+.05)/hh, vt=(SL[1]-.05)/hh; grid(H,L,sub(C,0,1,0,vb),1,1,out,CC); [[0,.28],[.72,1]].forEach(([a,b])=>grid(H,L,sub(C,a,b,vb,Math.min(1,vt)),1,1,out,CC,{stag:0})); if(vt<1) grid(H,L,sub(C,0,1,vt,1),2,1,out,CC); continue; }
       grid(H,L,C,Math.max(1,Math.round(len/1.6)),nv,out,CC,{skip:i===2?(u,v)=>{ const x=C[0][0]+(C[1][0]-C[0][0])*u; return x>DX[0]-.3&&x<DX[1]+.3&&v*hh<DH-.4; }:null}); }
-    if(d2){ const In=[],hh=[.9,1.1,1.2,1.3,1.2,.8]; for(let i=0;i<6;i++){ const C=wallC(i,0,hh[i]),o=outN(i),a=C[0],b=C[1],t=Math.atan2(-(b[2]-a[2]),b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[2]-a[2]); In.push([at(GEO(len,hh[i]-.15,.5),(a[0]+b[0])/2-o[0]*.35,(hh[i]-.15)/2,(a[2]+b[2])/2-o[2]*.35,0,t,0),shade(pick(BURNT),.2)]); } mesh(In); }
+    if(d2){ const In=[],hh=[.8,1.0,1.1,1.15,1.05,.7]; for(let i=0;i<6;i++){ const C=wallC(i,0,hh[i]),o=outN(i),a=C[0],b=C[1],t=Math.atan2(-(b[2]-a[2]),b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[2]-a[2]); In.push([at(GEO(len,hh[i]-.15,.5),(a[0]+b[0])/2-o[0]*.35,(hh[i]-.15)/2,(a[2]+b[2])/2-o[2]*.35,0,t,0),shade(pick(BURNT),.2)]); } mesh(In); }
     mesh(L); if(Fm.length){ mesh(Fm); const P=[]; [0,1,2,5].forEach(i=>{ const C=wallC(i),o=outN(i); for(let k=1;k<4;k++){ const a=sub(C,(k-.5)/3.5,(k-.5)/3.5,0,0)[0], b=sub(C,(k-.5)/3.5,(k-.5)/3.5,.85,.85)[0]; P.push([bg([a[0]+o[0]*1.3,0,a[2]+o[2]*1.3],[b[0]+o[0]*.2,b[1],b[2]+o[2]*.2],.09,.09,4),[176,182,186]]); } }); mesh(P); }
   }
   // ---------- roof cap: chamfered concrete lid, panelled edge band ----------
@@ -133,6 +133,16 @@ function draw(H,st){
   if(d1){ rubble(-1.0,6.6,-4.4,4.4,1.6,130,{ember:.1}); const N=[]; for(let i=0;i<14;i++) N.push([at(GEO(.5,.05,.5),-1+R()*5,CH+CAPH+.05,-4+R()*2.4,J(.5),R()*3,J(.5)),shade([46,44,36],.2)]); mesh(N);
     // scrap of team band left on the +Z edge
     const i=2,j=3, a=[CR0[i][0],CH+.2,CR0[i][1]], b=[CR0[j][0],CH+.2,CR0[j][1]]; add(at(GEO(1.6,.3,.12),a[0]+(b[0]-a[0])*.6,CH+.2,a[2]+(b[2]-a[2])*.6+.12),m.team); }
-  if(d2){ rubble(-3.4,6.6,-4.8,5.0,.9,260,{ember:.04}); const G=[]; G.push([bg([4.2,.5,-.8],[6.4,.35,.4],.07,.06,8),[40,42,40]],[at(GEO(.9,.4,3.8),5.2,.35,1.6,.1,.5,.25),[132,130,124]]); mesh(G); }
+  if(d2){ // settled heap: every chunk lifted so nothing sinks below the grass, nothing higher than about 1.2 m
+    const Hp=[],Em=[], up=g=>{ g.computeBoundingBox(); if(g.boundingBox.min.y<0) g.translate(0,-g.boundingBox.min.y,0); return g; };
+    for(let i=0;i<240;i++){ const u=R(),v=R(),x=-2.6+u*8.6,z=-4.2+v*8.6,f=Math.sin(PI*u)*Math.sin(PI*v),y=.7*f*(.3+R()*.7),k=R();
+      const g=k<.55?GEO(.6+R()*1.3,.16+R()*.2,.5+R()*1.0):k<.85?GEO(.35+R()*.6,.25+R()*.35,.35+R()*.6):GEO(1.2+R()*1.6,.16,.16);
+      Hp.push([up(at(g,x,Math.max(.1,y),z,J(.5),R()*3,J(.5))),k>=.85?shade([112,70,50],.4):shade(pick([...BURNT,[150,146,138],[132,120,106],[120,118,112]]),.35)]); if(R()<.03) Em.push([at(GEO(.4,.1,.3),x,Math.max(.1,y)+.25,z,0,R()*3,0),[255,122,32]]); }
+    for(let i=0;i<12;i++){ const u=(i%4+.5)/4,v=((i>>2)+.5)/4, hh=.55*Math.sin(PI*u)*Math.sin(PI*v)+.15; Hp.push([at(GEO(2.4,hh,2.3),-2.6+8.6*u,hh/2,-4.2+8.6*v,0,J(.4),0),shade([70,66,62],.3)]); }
+    // ragged wall tops: broken lumps of uneven height along each stump, gaps where pieces fell out
+    const hw=[.8,1.0,1.1,1.15,1.05,.7]; for(let i=0;i<6;i++){ const C=wallC(i,0,hw[i]), a=C[3], b=C[2], o=outN(i), len=Math.hypot(b[0]-a[0],b[2]-a[2]), t=Math.atan2(-(b[2]-a[2]),b[0]-a[0]); for(let q=.3;q<len-.3;q+=.55+R()*.5){ if(R()<.3) continue; const f=q/len, x=a[0]+(b[0]-a[0])*f-o[0]*.3, z=a[2]+(b[2]-a[2])*f-o[2]*.3, h=.08+R()*.2; Hp.push([at(GEO(.4+R()*.5,h,.45),x,hw[i]+h/2-.05,z,J(.3),t+J(.4),J(.3)),shade(pick(R()<.5?BURNT:BC),.25)]); } }
+    // spill of broken panels against the front and the sunny cheeks
+    for(let i=0;i<46;i++){ const z=-4.6+R()*9.2, x=6.3+R()*.9-Math.max(0,Math.abs(z)-2.6)*.9; Hp.push([up(at(GEO(.5+R()*.9,.14+R()*.16,.4+R()*.8),x,.12+R()*.35*(1-(x-6.4)/1.6),z,J(.6),R()*3,J(.6))),shade(pick([...BC,...BURNT]),.3)]); }
+    mesh(Hp); mesh(Em,m.sign); const G=[]; G.push([bg([4.2,.5,-.8],[6.4,.35,.4],.07,.06,8),[40,42,40]],[at(GEO(.9,.4,3.8),5.2,.62,1.6,.1,.5,.18),[132,130,124]]); mesh(G); }
 }
 }

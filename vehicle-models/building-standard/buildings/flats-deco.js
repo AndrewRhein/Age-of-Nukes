@@ -17,6 +17,44 @@ const CREAM=[[242,238,228],[234,230,218],[248,245,236],[228,224,212],[238,233,22
 const GRAN=[[56,70,70],[46,58,60],[64,80,78],[50,62,64]];
 const inE=(x,z,o=0)=>x>EX0-o&&x<EX1+o&&z>EZ0-o&&z<EZ1+o, inW=(x,z,o=0)=>x>WX0-o&&x<WX1+o&&z>WZ0-o&&z<WZ1+o, inD=(x,z,o=0)=>Math.hypot(x-DX,z-DZ)<DR+o;
 
+// rubble heap like the kit's, but every chunk is lifted so nothing sinks below the grass (keeps the ruin on the ground)
+const heap=(H,x0,x1,z0,z1,h,n,{cols=null,ember=.04}={})=>{ const {R,J,PI,at,GEO,shade,pick,mesh,m,BURNT}=H, C=cols||[...BURNT,[150,146,138],[132,120,106]], L=[],Q=[], up=g=>{ g.computeBoundingBox(); if(g.boundingBox.min.y<.02) g.translate(0,.02-g.boundingBox.min.y,0); return g; };
+  for(let i=0;i<n;i++){ const u=R(),v=R(),x=x0+1+(x1-x0-2)*u,z=z0+1+(z1-z0-2)*v,f=Math.sin(PI*u)*Math.sin(PI*v),y=h*f*(.25+R()*.6),k=R(); const g=k<.5?GEO(.6+R()*1.5,.18+R()*.25,.5+R()*1.1):k<.8?GEO(.35+R()*.8,.3+R()*.6,.35+R()*.8):GEO(1.4+R()*2,.2,.2); L.push([up(at(g,x,Math.max(.15,y),z,J(.9),R()*3,J(.9))),k>=.8?shade([112,70,50],.4):shade(pick(C),.35)]); if(R()<ember) Q.push([at(GEO(.4,.12,.3),x,Math.max(.15,y)+.3,z,0,R()*3,0),[255,122,32]]); }
+  for(let i=0;i<14;i++){ const u=(i%4+.5)/4,v=((i>>2)+.5)/4,hh=h*.5*Math.sin(PI*u)*Math.sin(PI*v)+.2; L.push([at(GEO((x1-x0)/4,hh,(z1-z0)/4),x0+(x1-x0)*u,hh/2,z0+(z1-z0)*v,0,J(.5),0),shade([70,66,62],.3)]); }
+  mesh(L); if(Q.length) mesh(Q,m.sign); };
+// ---- ruin kit (destroyed states): ragged burnt walls, broken floors, spill heaps. Irregular on purpose ----
+const mixc=(a,b,q)=>a.map((v,i)=>Math.round(v+(b[i]-v)*Math.max(0,Math.min(1,q))));
+const lift=g=>{ g.computeBoundingBox(); if(g.boundingBox.min.y<.02) g.translate(0,.02-g.boundingBox.min.y,0); return g; };
+// height profile through hand-set points [[s,h],...], with a little noise between them
+const prof=(P)=>s=>{ if(s<=P[0][0]) return P[0][1]; for(let i=0;i<P.length-1;i++) if(s<=P[i+1][0]){ const f=(s-P[i][0])/(P[i+1][0]-P[i][0]); return P[i][1]+(P[i+1][1]-P[i][1])*f; } return P[P.length-1][1]; };
+// ragged wall: strips of uneven width, each a stack of small courses. Colour runs from grimed base to soot toward the torn
+// top, each strip its own smoke streak, so no two neighbours alternate. holes [s0,s1,y0,y1] are burnt-out windows
+const rwall=(H,F,s0,s1,hf,{lo,hi,y0=0,th=.8,t=.45,wmin=.45,wmax=1.6,holes=[],mt=null,ragged=1.3}={})=>{ const {R,J,mesh,shade,m}=H, L=[]; let s=s0;
+  while(s<s1-.05){ const w=Math.min(s1-s,wmin+R()*(wmax-wmin)), c=s+w/2, top=Math.max(y0+.3,hf(c)+J(ragged)), st=J(.35);
+    for(let y=y0;y<top-.05;y+=th){ const y1=Math.min(top,y+th), ym=(y+y1)/2; if(holes.some(([a,b,u,v])=>c>a&&c<b&&ym>u&&ym<v)) continue; const q=(ym-y0)/Math.max(4,top-y0)+st+(y1>top-1.4?.3:0);
+      F.bb(L,s+.03+J(.05),s+w-.03+J(.05),y+.03,y1-.02,-t,.03+R()*.05,shade(mixc(lo,hi,q),.04)); }
+    s+=w; }
+  if(L.length) mesh(L,mt||m.any); };
+// burnt-out window openings along a face: [s0,s1,y0,y1] per window per floor
+const winHoles=(s0,s1,sp,ys,w=1.2,h=1.9)=>{ const o=[]; for(let s=s0+sp/2;s<s1-w/2;s+=sp) ys.forEach(y=>o.push([s-w/2,s+w/2,y,y+h])); return o; };
+// broken floor plates: irregular slabs, gone where keep()<=0, the torn edge (0<keep<1) dropped and tilted
+const floors=(H,x0,x1,z0,z1,ys,keep,cols)=>{ const {R,J,at,GEO,mesh,shade,pick}=H, L=[];
+  ys.forEach(y=>{ for(let x=x0+.2;x<x1-.3;){ const xa=x, xb=Math.min(x1-.2,x+1.4+R()*2.4); x=xb; for(let z=z0+.2;z<z1-.3;){ const za=z, zb=Math.min(z1-.2,z+1.3+R()*2.4); z=zb; const cx=(xa+xb)/2, cz=(za+zb)/2, k=keep(cx,cz,y); if(k<=0) continue;
+      const sg=k<1?1-k:0; L.push([lift(at(GEO(xb-xa-.1,.3,zb-za-.1),cx,y-.15-sg*1.8,cz,J(.08)+sg*J(1.1),J(.25),J(.08)+sg*J(1.1))),shade(pick(cols),.05)]); } } }); if(L.length) mesh(L); };
+// rubble heaped against a wall foot, reaching out up to `out` metres; ax 'x' = wall at x=p, s along z (and the reverse)
+const spill=(H,ax,p,s0,s1,dir,h,n,cols,out=1.3)=>{ const {R,J,at,GEO,mesh,shade,pick}=H, L=[];
+  for(let i=0;i<n;i++){ const d=Math.pow(R(),1.4)*out, s=s0+.4+R()*(s1-s0-.8), y=Math.max(.12,h*(1-d/out)*(.3+R()*.7)), g=R()<.7?GEO(.5+R()*1.1,.18+R()*.3,.4+R()*.9):GEO(.3+R()*.5,.3+R()*.4,.3+R()*.5);
+    const x=ax==='x'?p+dir*d:s, z=ax==='x'?s:p+dir*d; L.push([lift(at(g,x,y,z,J(.8),R()*3,J(.8))),shade(pick(cols),.2)]); } if(L.length) mesh(L); };
+// ragged round wall: arc segments of uneven width, graded from grimed stucco to soot like rwall. t from +Z toward +X
+const rring=(H,cx,cz,r,t0,t1,hf,{lo,hi,y0=0,th=.82,t=.45,holes=null,skip=null,ragged=1.3}={})=>{ const {R,J,at,GEO,mesh,shade,m}=H, L=[]; let a=t0;
+  while(a<t1-.01){ const da=Math.min(t1-a,(.5+R()*1.1)/r), c=a+da/2, x=cx+Math.sin(c)*(r-t/2), z=cz+Math.cos(c)*(r-t/2); a+=da; if(skip&&skip(x,z)) continue; const top=Math.max(y0+.3,hf(c)+J(ragged)), st=J(.35), w=2*r*Math.sin(da/2)-.06;
+    for(let y=y0;y<top-.05;y+=th){ const y1=Math.min(top,y+th), ym=(y+y1)/2; if(holes&&holes(c,ym)) continue; const q=(ym-y0)/Math.max(4,top-y0)+st+(y1>top-1.4?.3:0); L.push([at(GEO(w,y1-y-.05,t),x,ym,z,0,c,0),shade(mixc(lo,hi,q),.04)]); } }
+  if(L.length) mesh(L,m.any); };
+// broken round floors: sectors of uneven size, gone or torn and sagging where keep() says
+const rfloors=(H,cx,cz,r,ys,keep,cols,skip=null)=>{ const {R,J,at,GEO,mesh,shade,pick,PI}=H, L=[];
+  ys.forEach(y=>{ for(let rr=.3;rr<r-.3;){ const r2=Math.min(r,rr+1.6+R()*1.6); for(let a=0;a<2*PI-.01;){ const da=Math.min(2*PI-a,(1.4+R()*2.2)/((rr+r2)/2)), c=a+da/2, rm=(rr+r2)/2, x=cx+Math.sin(c)*rm, z=cz+Math.cos(c)*rm; a+=da; if(skip&&skip(x,z)) continue; const k=keep(x,z,y,c); if(k<=0) continue; const sg=k<1?1-k:0;
+      L.push([lift(at(GEO(2*rm*Math.sin(da/2)-.08,.3,r2-rr-.08),x,y-.15-sg*1.8,z,J(.06)+sg*J(1.0),c,J(.06)+sg*J(1.0))),shade(pick(cols),.05)]); } rr=r2; } }); mesh(L); };
+
 const kit=H=>{
   const {m,R,bb,shade,pick,mesh,face,at,GEO,THREE,add,PI,GLASS,WARM,bg,cy}=H;
   const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar});
@@ -41,7 +79,7 @@ const kit=H=>{
       const [mx,mz]=P(cx,cz,r+.1,t0+i*dt); M.push([at(GEO(.1,y1-y0,.12),mx,(y0+y1)/2,mz,0,t0+i*dt,0),W]); }
     mesh(B); mesh(Q,m.pane); mesh(M,paint); };
   // flat ring sector (eyebrow, balcony, parapet cap) made of short wedges
-  const ringSlab=(cx,cz,r0,r1,t0,t1,y,h,q=W,{skip=null,mt=paint,v=.06}={})=>{ const L=[],n=Math.max(2,Math.round(Math.abs(t1-t0)*r1/1.0)),dt=(t1-t0)/n; for(let i=0;i<n;i++){ const t=t0+(i+.5)*dt,[x,z]=P(cx,cz,(r0+r1)/2,t); if(skip&&skip(x,z)) continue; L.push([at(GEO(2*r1*Math.sin(Math.abs(dt)/2)+.04,h,r1-r0),x,y+h/2,z,0,t,0),shade(q,v)]); } mesh(L,mt); };
+  const ringSlab=(cx,cz,r0,r1,t0,t1,y,h,q=W,{skip=null,mt=paint,v=.06}={})=>{ const L=[],n=Math.max(2,Math.round(Math.abs(t1-t0)*r1/1.0)),dt=(t1-t0)/n; for(let i=0;i<n;i++){ const t=t0+(i+.5)*dt,[x,z]=P(cx,cz,(r0+r1)/2,t); if(skip&&skip(x,z)) continue; L.push([at(GEO(2*r1*Math.sin(Math.abs(dt)/2)+.04,h,r1-r0),x,y+h/2,z,0,t,0),shade(q,v)]); } if(L.length) mesh(L,mt); };
   // tubular rail along an arc: posts and three pipes
   const ringRail=(cx,cz,r,t0,t1,y,{skip=null,h=1.05,q=W}={})=>{ const L=[],n=Math.max(2,Math.round(Math.abs(t1-t0)*r/1.4)),dt=(t1-t0)/n; for(let i=0;i<=n;i++){ const [x,z]=P(cx,cz,r,t0+i*dt); if(skip&&skip(x,z)) continue; L.push([bg([x,y,z],[x,y+h,z],.04,.04,4),q]); if(i<n){ const [x2,z2]=P(cx,cz,r,t0+(i+1)*dt); if(skip&&skip(x2,z2)) continue; [.35,.7,h].forEach(k=>L.push([bg([x,y+k,z],[x2,y+k,z2],.045,.045,5),q])); } } mesh(L,paint); };
   const ringTrim=(cx,cz,r,t0,t1,y,{skip=null}={})=>{ const L=[],D=[],n=Math.max(2,Math.round(Math.abs(t1-t0)*r/1.0)),dt=(t1-t0)/n; for(let i=0;i<n;i++){ const t=t0+(i+.5)*dt,[x,z]=P(cx,cz,r+.25,t),[x2,z2]=P(cx,cz,r+.12,t); if(skip&&skip(x,z)) continue; const w=2*r*Math.sin(Math.abs(dt)/2); L.push(at(GEO(w-.2,.48,.16),x,y,z,0,t,0)); D.push([at(GEO(w+.05,.6,.3),x2,y,z2,0,t,0),[12,10,8]]); } mesh(D,m.black); add(H.merge(L),m.team); };
@@ -219,19 +257,40 @@ build3(H){
 
 // destroyed 1: burnt-out concrete skeleton, slabs and eyebrows still stacked round the drum, upper floors fallen on the far side, pylon snapped
 destroyed1(H){
-  const {m,face,bb,mesh,shade,pick,add,cy,PI,at,GEO,scorch,rubble,broken,group,BURNT,trim}=H, K=kit(H), {flip,paint,ringPosts,ringPlates,plates,posts,ringBroken,SOOT}=K;
+  const {m,face,bb,mesh,shade,pick,add,cy,PI,at,GEO,scorch,group,BURNT,trim,R,J,bg}=H, K=kit(H), {flip,paint,ringPosts,SOOT}=K;
   scorch(EX0,EX1,EZ0,EZ1); scorch(WX0,WX1,WZ0,WZ1); scorch(BX0,BX1,BZ0,BZ1); scorch(DX-DR,DX+DR,DZ-DR,DZ+DR);
-  const ht=t=>fy(6)+Math.cos(t-PI/4)*fy(3)+Math.sin(t*3)*2, inEc=(x,z)=>Math.hypot(x-(EX1-ER),z-(EZ0+ER))>ER&&x>EX1-ER&&z<EZ0+ER, inWc=(x,z)=>Math.hypot(x-(WX0+WR),z-(WZ1-WR))>WR&&x<WX0+WR&&z>WZ1-WR;
-  // drum: charred slabs with ragged edges, columns, a burnt shell low down
-  { const ys=Array.from({length:DN},(_,i)=>fy(i+1)); ringPlates(DX,DZ,DR+.7,ys,{cols:SOOT,skip:(x,z,y,t)=>y>ht(t)||inE(x,z,-.5)||inW(x,z,-.5)||H.R()<.12}); ringPosts(DX,DZ,DR-.5,18,P0,t=>ht(t)-1,{cols:SOOT}); const sk=(x,z)=>inE(x,z,-.05)||inW(x,z,-.05);
-    for(let f=1;f<DN;f++){ const y=fy(f); K.ringSlab(DX,DZ,DR+.2,DR+.9,-PI*.45,PI*1.2,y+2.75,.16,[104,100,94],{skip:(x,z)=>sk(x,z)||y+3>ht(Math.atan2(x-DX,z-DZ))||H.R()<.2,mt:m.any,v:.2}); if(f<5) K.ring(DX,DZ,DR,-PI*.45,PI*1.2,y,y+.9,{cols:[[150,144,134],[128,122,114],[164,158,148]],skip:(x,z)=>sk(x,z)||H.R()<.3,mt:m.any,v:.2}); } ringBroken(DX,DZ,DR,-PI*.45,PI*1.2,t=>2.5+Math.max(0,Math.sin(t*2.3))*4,{skip:(x,z)=>inE(x,z,-.05)||inW(x,z,-.05)}); }
-  plates(EX0,EX1,EZ0,EZ1,Array.from({length:EN},(_,i)=>fy(i+1)),{cols:SOOT,skip:(x,z,y)=>inEc(x,z)||inD(x,z)||y>fy(4)+(z+18)*.25+H.R()*3}); posts(EX0+.4,EX1-.4,EZ0+.4,EZ1-.4,P0,(x,z)=>fy(4)+(z+18)*.2,{sp:4.6,skip:inEc,cols:SOOT});
-  plates(WX0,WX1,WZ0,WZ1,Array.from({length:WN},(_,i)=>fy(i+1)),{cols:SOOT,skip:(x,z,y)=>inWc(x,z)||inD(x,z)||y>fy(3)+(x+18)*.2+H.R()*3}); posts(WX0+.4,WX1-.4,WZ0+.4,WZ1-.4,P0,(x,z)=>fy(3)+(x+18)*.18,{sp:4.6,skip:inWc,cols:SOOT});
-  broken(face('x',EX1),EZ0+ER,5,s=>5+Math.sin(s*.5)*2.5); broken(face('z',WZ1),WX0+WR,5,s=>4+Math.sin(s*.6)*2.2); broken(flip(face('x',BX0)),BZ0,BZ1,s=>7+Math.sin(s*.4)*3); broken(flip(face('z',BZ0)),BX0,EX1,s=>8+Math.sin(s*.3)*3);
-  ringBroken(EX1-ER,EZ0+ER,ER,PI/2,PI,t=>6); ringBroken(WX0+WR,WZ1-WR,WR,-PI/2,0,t=>5);
-  // pylon snapped at two thirds, glass blocks blown out
-  { const g=group(DX,0,DZ); g.rotation.y=-PI/4; const L=[],F=face('x',PY1); for(let k=0;k<4;k++){ const top=fy(7)+[2.5,-.8,1.4,-2.2][k]; for(let y=0;y<top;y+=1.7) bb(L,PY1-.5,PY1,y,Math.min(top,y+1.7)-.04,-PW+k*1.3+.03,-PW+(k+1)*1.3-.03,shade(pick(BURNT),.3)); } [-PW,PW].forEach(z=>{ for(let y=0;y<fy(6);y+=1.7) bb(L,PY0+.6,PY1,y,y+1.66,z-.25,z+.25,shade(pick(BURNT),.3)); }); add(H.merge(L),m.any,0,0,0,g); const T=[]; F.bb(T,-PW,-PW+1.2,fy(5)-.3,fy(5)+.2,.1,.5,[255,255,255]); add(H.merge(T.map(e=>e[0])),m.team,0,0,0,g); }
-  rubble(EX0+.5,EX1-.5,EZ0+.5,EZ1-.5,3,120,{ember:.08}); rubble(WX0+.5,WX1-.5,WZ0+.5,WZ1-.5,3,120,{ember:.08}); rubble(BX0+.5,BX1-.5,BZ0+.5,BZ1-.5,3,100); rubble(DX-DR+1,DX+DR-1,DZ-DR+1,DZ+DR-1,5,110,{ember:.1});
+  const LO=[172,166,152], HI=[42,40,38], o={lo:LO,hi:HI}, CONB=[[118,112,104],[100,96,90],[132,126,116],[88,84,80]];
+  const rib=(s0,s1,n)=>{ const o=[]; for(let f=0;f<n;f++) for(let a=s0+.8;a<s1-1.2;a+=4.1) o.push([a,Math.min(s1-.8,a+3.4),fy(f)+.95,fy(f)+2.65]); return o; };
+  const inEc=(x,z)=>Math.hypot(x-(EX1-ER),z-(EZ0+ER))>ER&&x>EX1-ER&&z<EZ0+ER, inWc=(x,z)=>Math.hypot(x-(WX0+WR),z-(WZ1-WR))>WR&&x<WX0+WR&&z>WZ1-WR;
+  // drum: the sunlit prow still stands six and seven floors high, torn down in steps to two floors at the back
+  const dh=t=>{ const a=((t-PI/4)%(2*PI)+3*PI)%(2*PI)-PI; return Math.max(fy(2),fy(7.4)-Math.abs(a)*fy(2.6)+Math.sin(t*2.7+1)*2.4); };
+  const dhole=(t,y,r=DR)=>{ const f=Math.floor((y-P0)/FL), yy=y-fy(f), u=(((t*r)/4.1)%1+1)%1; return f>=0&&yy>.95&&yy<2.65&&u>.18; };
+  rring(H,DX,DZ,DR,-PI*.45,PI*1.2,dh,{...o,holes:dhole,skip:(x,z)=>inE(x,z,-.05)||inW(x,z,-.05)});
+  // eyebrow slabs only where the wall behind still reaches, many snapped off
+  for(let f=1;f<8;f++){ const y=fy(f); K.ringSlab(DX,DZ,DR+.2,DR+.9,-PI*.45,PI*1.2,y+2.75,.16,[112,108,100],{skip:(x,z)=>inE(x,z,-.05)||inW(x,z,-.05)||y+3.2>dh(Math.atan2(x-DX,z-DZ))||R()<.35,mt:m.any,v:.12}); }
+  // floors of the drum: whole under the standing prow, torn and hanging toward the fallen back
+  rfloors(H,DX,DZ,DR-.3,Array.from({length:7},(_,i)=>fy(i+1)),(x,z,y,t)=>{ const v=(dh(t)-y)/4+.25*Math.sin(x*.5+z*.3); return v>1?1:v>.35?(v-.35)/.65:0; },CONB);
+  ringPosts(DX,DZ,DR-.9,14,P0,t=>R()<.35?P0:dh(t)-1-R()*3,{cols:CONB});
+  // wings: outer walls ragged, the east wing's rounded corner left standing nearly to its top floor, its run behind fallen
+  const eh=prof([[-13,fy(5.6)],[-9,fy(3.2)],[-5,fy(1.6)],[-1,fy(2.8)],[5,fy(4.2)]]);
+  rwall(H,face('x',EX1),EZ0+ER,5,eh,{...o,holes:rib(EZ0+ER,5,EN)});
+  rring(H,EX1-ER,EZ0+ER,ER,PI/2,PI,t=>fy(6.2)-(t-PI/2)*fy(1.4),{...o,holes:(t,y)=>dhole(t,y,ER)});
+  rwall(H,flip(face('z',BZ0)),BX0,EX1-ER,prof([[-18,fy(2.4)],[-12,fy(1.2)],[-6,fy(3.0)],[0,fy(1.6)],[5,fy(3.8)],[11,fy(5.2)]]),{...o,holes:rib(BX0,EX1-ER,6)});
+  rwall(H,flip(face('x',BX0)),BZ0,WZ1-WR,prof([[-18,fy(2.8)],[-10,fy(1.4)],[-3,fy(3.2)],[4,fy(2.0)],[11,fy(3.4)]]),{...o,holes:rib(BZ0,WZ1-WR,5)});
+  rring(H,WX0+WR,WZ1-WR,WR,-PI/2,0,t=>fy(3.4)-(t+PI/2)*fy(.8),{...o,holes:(t,y)=>dhole(t,y,WR)});
+  rwall(H,face('z',WZ1),WX0+WR,5,prof([[-13,fy(2.6)],[-8,fy(1.2)],[-3,fy(2.4)],[1,fy(1.4)],[5,fy(3.2)]]),{...o,holes:rib(WX0+WR,5,WN)});
+  // wing floors: broken plates at uneven heights, more of them left near the standing walls
+  { const nz=(x,z)=>.5+.28*Math.sin(x*.41+.6)+.22*Math.sin(z*.33+x*.17)+.15*Math.sin(z*.7-1);
+    floors(H,EX0+.4,EX1-.4,EZ0+.4,DZ-DR+1,Array.from({length:6},(_,i)=>fy(i+1)),(x,z,y)=>{ if(inEc(x,z)||y>eh(z)-1.2) return 0; const v=nz(x,z)-.15+(eh(z)-y)/5; return v>.95?1:v>.55?(v-.55)/.4:0; },CONB);
+    floors(H,WX0+.4,DX-DR+1,WZ0+.4,WZ1-.4,Array.from({length:5},(_,i)=>fy(i+1)),(x,z,y)=>{ if(inWc(x,z)) return 0; const v=nz(x,z)-(y-fy(1))/8; return v>.75?1:v>.45?(v-.45)/.3:0; },CONB);
+    floors(H,BX0+.4,BX1-.4,BZ0+.4,BZ1-.4,[fy(1),fy(2),fy(3)],(x,z,y)=>{ const v=nz(x,z)-(y-fy(1))/7; return v>.7?1:v>.42?(v-.42)/.28:0; },CONB); }
+  K.posts(EX0+.4,EX1-.4,EZ0+.4,EZ1-.4,P0,(x,z)=>R()<.3?P0:Math.min(eh(z),fy(4))-R()*4,{sp:4.6,skip:inEc,cols:CONB}); K.posts(WX0+.4,WX1-.4,WZ0+.4,WZ1-.4,P0,(x,z)=>R()<.35?P0:fy(2.4)-R()*4,{sp:4.6,skip:inWc,cols:CONB});
+  // pylon snapped at two thirds, soot rising up its broken shaft; a scrap of team band left on it
+  { const g=group(DX,0,DZ); g.rotation.y=-PI/4; const L=[],F=face('x',PY1); for(let k=0;k<4;k++){ const top=fy(7)+[2.5,-.8,1.4,-2.2][k]; for(let y=0;y<top;y+=.82) bb(L,PY1-.5,PY1,y,Math.min(top,y+.82)-.04,-PW+k*1.3+.03,-PW+(k+1)*1.3-.03,shade(mixc(LO,HI,y/top*.9+J(.2)+(y>top-1.5?.3:0)),.04)); } [-PW,PW].forEach((z,i)=>{ const top=fy(6)-[0,3.4][i]; for(let y=0;y<top;y+=.82) bb(L,PY0+.6,PY1,y,Math.min(top,y+.82)-.04,z-.25,z+.25,shade(mixc(LO,HI,y/top*.9+J(.2)),.04)); }); add(H.merge(L),m.any,0,0,0,g); const T=[]; F.bb(T,-PW,-PW+1.2,fy(5)-.3,fy(5)+.2,.1,.5,[255,255,255]); add(H.merge(T.map(e=>e[0])),m.team,0,0,0,g); }
+  // heaps inside and slumped against every wall foot
+  heap(H,EX0+.5,EX1-.5,EZ0+.5,EZ1-.5,3.4,130,{ember:.08}); heap(H,WX0+.5,WX1-.5,WZ0+.5,WZ1-.5,3.2,130,{ember:.08}); heap(H,BX0+.5,BX1-.5,BZ0+.5,BZ1-.5,3.4,110); heap(H,DX-DR+1,DX+DR-1,DZ-DR+1,DZ+DR-1,5,130,{ember:.1});
+  { const C=[[176,170,156],[140,134,124],[96,92,86],[62,60,56],[132,126,116]]; spill(H,'x',EX1,EZ0+ER,4,1,1.8,90,C,1.0); spill(H,'z',BZ0,BX0,EX1-ER,-1,1.6,110,C,1.0); spill(H,'x',BX0,BZ0,WZ1-WR,-1,1.6,100,C,1.0); spill(H,'z',WZ1,WX0+WR,4,1,1.6,70,C,1.0);
+    const D=[]; for(let i=0;i<70;i++){ const t=PI*(-.1+R()*.75), d=Math.pow(R(),1.4)*1.1, x=DX+Math.sin(t)*(DR+d), z=DZ+Math.cos(t)*(DR+d); D.push([lift(at(GEO(.5+R()*1.1,.18+R()*.3,.4+R()*.9),x,Math.max(.12,2.2*(1-d/1.1)*(.3+R()*.7)),z,J(.8),R()*3,J(.8))),shade(pick(C),.2)]); } mesh(D); }
 },
 
 // destroyed 2: a low ring of drum wall in the heap, the pylon's stump, slabs pancaked over the wings

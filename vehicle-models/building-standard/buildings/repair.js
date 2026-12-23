@@ -9,7 +9,8 @@ const LX=4.2, LZ=5, LY=2.4;                                    // scissor lift: 
 const BX=LX+.6, HY=7.9;                                       // crane bridge line (x) and the turret's height on the hook
 const OX0=-15, OX1=-6, OZ0=-13, OZ1=3, OE=10.5;               // workshop and stores block
 const TX0=-15, TX1=-8.4, TZ0=3, TZ1=10.4, TE=6.4, SKX=-12.6, SKZ=7.4, SKH=24;  // engine test cell and its silencer stack
-const RH=x=>RHI-(x-CX0)/(CX1-CX0)*(RHI-RLO);                  // roof height along the slope
+const RF=13.4, TG=RF+2.8;                                     // service hall: flat roof deck hung under external lattice girders (top chord TG)
+const RH=x=>TG;                                              // column head height on the hall lines
 
 registerBuilding({ id:'repair', name:'Repair Depot', role:'Repairs vehicles · 3 × 3 tiles', dist:80, ty:9, seed:211,
 
@@ -23,21 +24,23 @@ build(H){
     const P=[]; [[LX-6,LX+6,LZ-3.6,LZ-3.45],[LX-6,LX+6,LZ+3.45,LZ+3.6],[LX+5.85,LX+6,LZ-3.6,LZ+3.6]].forEach(([a,b,c,d])=>bb(P,a,b,.22,.25,c,d,YEL)); for(let i=0;i<10;i++) bb(P,CX1+.2,CX1+.5,.05,.26,CZ0+1+i*2.2,CZ0+2+i*2.2,i%2?[26,24,20]:YEL);
     for(let i=0;i<8;i++) bb(P,CX0+1+i*2.1,CX0+2.7+i*2.1,.22,.25,LZ+6.2,LZ+6.5,[40,42,44]); mesh(P); }
 
-  // ---------- canopy: steel columns, crane runway on brackets, sloped roof on deep trusses ----------
-  { const L=[]; [CX0+.4,CX1-.4].forEach(x=>COLZ.concat(RUNZ).forEach(z=>{ const h=z>CM?RY+1.4:RH(x); bb(L,x-.32,x+.32,.2,h,z-.24,z+.24,STEEL[1]); bb(L,x-.12,x+.12,.2,h,z-.38,z+.38,STEEL[0]); bb(L,x-.6,x+.6,0,.4,z-.6,z+.6,[150,148,142]);
-      const s=x<0?1:-1; bb(L,x,x+s*1.1,RY-1.4,RY-.4,z-.2,z+.2,STEEL[1]); L.push([bg([x,RY-3,z],[x+s*.9,RY-1.4,z],.12,.12,4),STEEL[0]]); }));
+  // ---------- service hall: steel columns rising through a flat roof to three external lattice girders that carry it,
+  // crane runway on brackets; the roof itself is small lapped sheets with rooflight ridges and extract fans between the girders
+  { const L=[]; [CX0+.4,CX1-.4].forEach(x=>COLZ.concat(RUNZ).forEach(z=>{ const h=z>CM?RY+1.4:TG+.2; bb(L,x-.32,x+.32,.2,h,z-.24,z+.24,STEEL[1]); bb(L,x-.12,x+.12,.2,h,z-.38,z+.38,STEEL[0]); bb(L,x-.6,x+.6,0,.4,z-.6,z+.6,[150,148,142]);
+      const s=x<0?1:-1; bb(L,x,x+s*1.1,RY-1.4,RY-.4,z-.2,z+.2,STEEL[1]); L.push([bg([x,RY-3,z],[x+s*.9,RY-1.4,z],.12,.12,4),STEEL[0]]); if(z<=CM) bb(L,x-.42,x+.42,TG+.2,TG+.4,z-.42,z+.42,DK); }));
     // runway girders along Z with rails
     [CX0+1.3,CX1-1.3].forEach(x=>{ bb(L,x-.35,x+.35,RY-.4,RY+.5,CZ0-.3,CZ1+.3,STEEL[1]); bb(L,x-.1,x+.1,RY+.5,RY+.7,CZ0-.3,CZ1+.3,[60,64,66]); }); [CX0+1.3,CX1-1.3].forEach(x=>{ bb(L,x-.4,x+.4,RY+.5,RY+1.4,CZ1-.6,CZ1-.1,[40,40,40]); L.push([bg([x,RY-.6,RUNZ[0]],[x,RY-.6,CZ1],.1,.1,4),STEEL[0]]); [RUNZ[0],CZ1].forEach(z=>L.push([bg([x,RY-.4,z],[x,RY-2.6,z+(z>RUNZ[0]?-2.4:2.4)],.1,.1,4),STEEL[0]])); });
-    // eave and back beams, trusses at every column line
-    COLZ.forEach(z=>{ const n=8; for(let i=0;i<n;i++){ const xa=CX0+.4+i*(CX1-CX0-.8)/n, xb=xa+(CX1-CX0-.8)/n; L.push([bg([xa,RH(xa)-.25,z],[xb,RH(xb)-.25,z],.16,.16,4),STEEL[1]],[bg([xa,RLO-1.6,z],[xb,RLO-1.6,z],.13,.13,4),STEEL[1]],[bg([xa,RLO-1.6,z],[xb,RH(xb)-.3,z],.09,.09,4),STEEL[0]],[bg([xb,RLO-1.6,z],[xb,RH(xb)-.3,z],.08,.08,4),STEEL[0]]); } });
-    [CX0+.4,CX1-.4].forEach(x=>bb(L,x-.3,x+.3,RH(x)-.9,RH(x)-.2,CZ0-.2,CM+.2,STEEL[1])); mesh(L,m.beam);
-    roof([CX0-.7,RHI+.1,CZ0-.7],[0,0,CM-CZ0+1.4],[CX1-CX0+1.4,-(RHI-RLO)*(CX1-CX0+1.4)/(CX1-CX0),0],m.sheetZ,1.35,1.8);
-    // skylight strips in the roof
-    { const q=Math.atan2(RHI-RLO,CX1-CX0), Q=[]; for(let i=0;i<2;i++) for(let j=0;j<10;j++){ const z=CZ0+2.8+i*6,t=2+j*1.6; Q.push([at(GEO(1.4,.14,1.5),CX0+Math.cos(q)*t,RHI-Math.sin(q)*t+.48,z,0,0,-q),shade(pick([[70,104,118],[86,122,134],[58,90,104]]),.35)]); } mesh(Q,m.pane); }
-    // fascia with team bands on the open sides, gutter on the eave
-    const FX=face('x',CX1+.3), FZ=face('z',CM+.3); { const Fs=[]; FX.bb(Fs,CZ0-.7,CM+.7,RLO-1.1,RLO+.2,0,.3,[196,202,204]); for(let i=0;i<20;i++){ const xa=CX0-.7+i*(CX1-CX0+1.4)/20,xb=xa+(CX1-CX0+1.4)/20; FZ.bb(Fs,xa+.04,xb-.04,RH(xb)-1.3,RH(xa)+.15,0,.3,shade([196,202,204],.1)); } mesh(Fs); }
-    trim(FX,CZ0-.7,CM+.7,RLO-.5,.4); { const T=[]; for(let i=0;i<20;i++){ const xa=CX0-.7+i*(CX1-CX0+1.4)/20+.1,xb=xa+(CX1-CX0+1.4)/20-.2; T.push(at(GEO(xb-xa,.46,.22),(xa+xb)/2,(RH(xa)+RH(xb))/2-.65,CM+.72)); } add(H.merge(T),m.team); }
-    { const G=[]; G.push([bg([CX1+.8,RLO-1.1,CZ0-.7],[CX1+.8,RLO-1.1,CM+.7],.24,.24,8),W]); [CZ0+.3,CM-.3].forEach(z=>pipe(G,[[CX1+.8,RLO-1.2,z],[CX1-.1,RLO-2,z],[CX1-.1,.3,z]],.13,W)); mesh(G); } }
+    mesh(L,m.beam); }
+  { const G=[], GW=[206,212,214], GD=[150,158,162]; COLZ.forEach(z=>{ const xa=CX0+.4, xb=CX1-.4, n=9, d=(xb-xa)/n; G.push([bg([xa,RF+.25,z],[xb,RF+.25,z],.2,.2,4),GW],[bg([xa,TG,z],[xb,TG,z],.24,.24,4),GW]); for(let i=0;i<=n;i++){ const x=xa+i*d; G.push([bg([x,RF+.25,z],[x,TG,z],.1,.1,4),GD]); if(i<n) G.push([bg(i%2?[x,TG,z]:[x,RF+.25,z],i%2?[x+d,RF+.25,z]:[x+d,TG,z],.09,.09,4),GD]); } });
+    for(let x=CX0+2.4;x<CX1-1;x+=4.2) G.push([bg([x,TG,COLZ[0]],[x,TG,COLZ[2]],.08,.08,4),GD]); mesh(G,m.beam); }
+  { bx(CX0-.7,CX1+.7,RF-.25,RF,CZ0-.7,CM+.7,m.deck); roof([CX0-.7,RF+.36,CZ0-.7],[0,0,CM-CZ0+1.4],[CX1-CX0+1.4,-.34,0],m.sheetZ,1.35,1.8);
+    // rooflight ridges between the girders: two rows of small tilted panes on a white upstand
+    const Q=[],U=[]; [-10,-4].forEach(zc=>{ for(let x=CX0+.6;x<CX1-.8;x+=1.25){ const y=RF+.36-.34*(x-CX0+.7)/(CX1-CX0+1.4); bb(U,x,x+1.2,y,y+.32,zc-1.2,zc+1.2,[214,220,222]); [-1,1].forEach(s=>Q.push([at(GEO(1.1,.1,1.15),x+.6,y+.62,zc+s*.55,s*.48,0,0),shade(pick([[70,104,118],[86,122,134],[58,90,104],[96,130,140]]),.35)])); } }); mesh(U); mesh(Q,m.pane);
+    unit(-2.4,RF+.3,-7,2.2,1.1,2.2,1); unit(5.8,RF+.2,-7,2.2,1.1,2.2,1); unit(10.6,RF+.15,-7,1.6,.9,1.8,1); }
+  // fascia: deep white edge on the open sides with the team band, gutter and downpipes on the sunlit edge
+  { const FX=face('x',CX1+.3), FZ=face('z',CM+.3), Fs=[]; FX.bb(Fs,CZ0-.7,CM+.7,RF-1.1,RF+.55,0,.3,[196,202,204]); for(let i=0;i<10;i++){ const xa=CX0-.7+i*(CX1-CX0+1.4)/10; FZ.bb(Fs,xa+.04,xa+(CX1-CX0+1.4)/10-.04,RF-1.1,RF+.55,0,.3,shade([196,202,204],.08)); } mesh(Fs);
+    trim(FX,CZ0-.7,CM+.7,RF-.55,.4); trim(FZ,CX0-.7,CX1+.7,RF-.55,.4);
+    const G=[]; G.push([bg([CX1+.8,RF-1.1,CZ0-.7],[CX1+.8,RF-1.1,CM+.7],.24,.24,8),W]); [CZ0+.3,CM-.3].forEach(z=>pipe(G,[[CX1+.8,RF-1.2,z],[CX1-.1,RF-2,z],[CX1-.1,.3,z]],.13,W)); mesh(G); }
 
   // ---------- the scissor lift and the tank on it, turret off ----------
   { const L=[]; bb(L,LX-5.2,LX+5.2,.22,.6,LZ-2.6,LZ+2.6,[60,64,66]); [-1,1].forEach(s=>{ const z=LZ+s*2.3; for(let k=0;k<2;k++) L.push([bg([LX-4.4+k*.5,.6,z],[LX+4.4-k*.5,LY-.3,z],.16,.16,4),Yq],[bg([LX+4.4-k*.5,.6,z],[LX-4.4+k*.5,LY-.3,z],.16,.16,4),Yq]); L.push([at(cy(.18,.18,4.8,8),LX,(LY+.3)/2,LZ,PI/2),[70,70,70]]); });
@@ -107,8 +110,8 @@ build2(H){
 
 // 3: back half of the roof sheeted, crane rails in but no bridge; block closed except its front; cell done, stack half up
 build3(H){
-  const {m,block,face,skin,CONC,CLAD,siteboard,scaffold,roof,flat,glaze,trim,shutter,stack,mesh,bb,shade,PRIMER,STEEL}=H, panels={tw:2.3,th:1.5,cols:CONC,mt:m.any};
-  block(CX0,CX1+.6,CZ0,CZ1,0,.22,m.slab); canopyFrame(H,STEEL,1,0); const k=(RHI-RLO)/(CX1-CX0); roof([CX0-.7,RHI+.1,CZ0-.7],[0,0,(CM-CZ0)*.6],[CX1-CX0+1.4,-k*(CX1-CX0+1.4),0],m.sheetZ,1.35,1.8);
+  const {m,block,face,skin,CONC,CLAD,siteboard,scaffold,roof,flat,glaze,trim,shutter,stack,mesh,bb,bx,shade,PRIMER,STEEL}=H, panels={tw:2.3,th:1.5,cols:CONC,mt:m.any};
+  block(CX0,CX1+.6,CZ0,CZ1,0,.22,m.slab); canopyFrame(H,STEEL,1,0); bx(CX0-.7,CX1+.7,RF-.25,RF,CZ0-.7,CM+.7,m.deck); roof([CX0-.7,RF+.36,CZ0-.7],[0,0,(CM-CZ0)*.6],[CX1-CX0+1.4,-.34,0],m.sheetZ,1.35,1.8);
   { const L=[]; for(let i=0;i<4;i++) bb(L,LX-5.2,LX+5.2,.22+i*.3,.48+i*.3,LZ-2.6,LZ+2.6,shade([78,84,88],.2)); mesh(L); }
   block(OX0,OX1,OZ0,OZ1,0,OE,m.slab); flat(OX0,OX1,OZ0,OZ1,OE,{p:.8}); skin(face('x',OX1),OZ0+.1,OZ1-.1,.05,OE-.1,{...panels,holes:[[-11,-4.4,0,6]]}); shutter(face('x',OX1),-10.8,-4.6,.1,5.8,[176,120,60]); trim(face('x',OX1),OZ0,OZ1,OE-.6,.5);
   skin(face('z',OZ1),TX1+.1,OX1-.1,.05,4,panels); scaffold(face('z',OZ1),TX1,OX1,OE-1);
@@ -123,6 +126,8 @@ destroyed1(H){
   // surviving columns, some bent; one runway still on its brackets
   { const L=[],B=[[84,70,62],[70,60,54]]; [CX0+.4,CX1-.4].forEach((x,i)=>COLZ.concat(RUNZ).forEach((z,j)=>{ const h=[[13,14.6,9,10,11.4],[6,11,12.6,4,9.4]][i][j]; if((i+j)%3===2) L.push([bg([x,0,z],[x+(i?-2.4:1.6),h*.8,z-1.2],.3,.3,4),shade(pick(B),.2)]); else bb(L,x-.3,x+.3,0,h,z-.24,z+.24,shade(pick(B),.2)); }));
     bb(L,CX0+.95,CX0+1.65,RY-.4,RY+.5,CZ0-.3,CZ1+.3,[74,66,60]); L.push([bg([CX0+1.3,RY+1,LZ-1],[CX1-.6,1.4,LZ+.6],.7,.7,4),[150,112,40]],[bg([CX0+1.3,RY+1,LZ+.6],[CX1-.6,1.4,LZ+2.2],.6,.6,4),[136,100,36]]);
+    // one roof girder still hung off its back column, the other end down on the floor; a second fallen flat
+    [[[CX0+.4,12.6,COLZ[0]],[CX1-1.2,.5,COLZ[0]+1.6]],[[CX0+1.2,.4,COLZ[1]+.6],[CX1-.8,.5,COLZ[1]-.8]]].forEach(([A,B],k)=>{ const n=8, up=k?[0,.2,2.6]:[0,2.6,0]; for(let i=0;i<=n;i++){ const P=A.map((v,j)=>v+(B[j]-v)*i/n), Q=P.map((v,j)=>v+up[j]); L.push([bg(P,Q,.09,.09,4),[96,90,84]]); if(i<n){ const P2=A.map((v,j)=>v+(B[j]-v)*(i+1)/n); L.push([bg(i%2?Q:P,i%2?P2:P2.map((v,j)=>v+up[j]),.08,.08,4),[88,82,76]]); } } L.push([bg(A,B,.18,.18,4),[104,96,90]],[bg(A.map((v,j)=>v+up[j]),B.map((v,j)=>v+up[j]),.2,.2,4),[104,96,90]]); });
     for(let i=0;i<6;i++){ const xa=CX0+1+i*2.6; L.push([at(GEO2(2.4,.2,1.4),xa,.5+(i%3)*.25,CZ0+2.6+(i%2)*1.6,.2,i,.3),shade([96,92,88],.3)]); } mesh(L); }
   { const L=[]; bb(L,LX-5.2,LX+5.2,.1,.6,LZ-2.6,LZ+2.6,[50,52,54]); bb(L,LX-5.4,LX+3,.6,1.2,LZ-2.8,LZ+2.8,[60,58,56]); mesh(L); const t=tank(LX,LZ,.1,{y:.9,turret:0,hull:m.rub,dark:m.rub}); t.rotation.z=.08; }
   broken(face('x',OX1),OZ0,OZ1,s=>s>-11&&s<-4.4?0:7-Math.abs(s+4)*.25); broken(face('z',OZ1),OX0,OX1,s=>8-Math.abs(s+10)*.3); broken(flip(face('x',OX0+.4)),OZ0,OZ1,s=>9.4); broken(flip(face('z',OZ0+.4)),OX0,OX1,s=>9); trim(face('z',OZ1),OX0+.2,-11,6.2,.3);
@@ -143,6 +148,6 @@ destroyed2(H){
 function canopyFrame(H,cols,full){ const {mesh,bb,bg,shade,pick}=H, L=[], c=()=>shade(pick(cols),.2);
   [CX0+.4,CX1-.4].forEach(x=>COLZ.concat(RUNZ).forEach(z=>{ bb(L,x-.6,x+.6,0,.4,z-.6,z+.6,[150,148,142]); bb(L,x-.3,x+.3,.2,z>CM?RY+1.4:RH(x),z-.24,z+.24,c()); const s=x<0?1:-1; bb(L,x,x+s*1.1,RY-1.4,RY-.4,z-.2,z+.2,c()); }));
   [CX0+1.3,CX1-1.3].forEach(x=>bb(L,x-.35,x+.35,RY-.4,RY+.5,CZ0-.3,CZ1+.3,c()));
-  COLZ.forEach(z=>{ const n=8; for(let i=0;i<n;i++){ const xa=CX0+.4+i*(CX1-CX0-.8)/n, xb=xa+(CX1-CX0-.8)/n; L.push([bg([xa,RH(xa)-.25,z],[xb,RH(xb)-.25,z],.16,.16,4),c()],[bg([xa,RLO-1.6,z],[xb,RLO-1.6,z],.13,.13,4),c()],[bg([xa,RLO-1.6,z],[xb,RH(xb)-.3,z],.09,.09,4),c()],[bg([xb,RLO-1.6,z],[xb,RH(xb)-.3,z],.08,.08,4),c()]); } });
-  [CX0+.4,CX1-.4].forEach(x=>bb(L,x-.3,x+.3,RH(x)-.9,RH(x)-.2,CZ0-.2,CM+.2,c())); for(let i=0;i<6;i++){ const x=CX0+.4+i*(CX1-CX0-.8)/5; bb(L,x-.1,x+.1,RH(x)-.35,RH(x)-.15,CZ0,CM,c()); } mesh(L); }
+  COLZ.forEach(z=>{ const xa=CX0+.4, xb=CX1-.4, n=9, d=(xb-xa)/n; L.push([bg([xa,RF+.25,z],[xb,RF+.25,z],.18,.18,4),c()],[bg([xa,TG,z],[xb,TG,z],.2,.2,4),c()]); for(let i=0;i<=n;i++){ const x=xa+i*d; L.push([bg([x,RF+.25,z],[x,TG,z],.09,.09,4),c()]); if(i<n) L.push([bg(i%2?[x,TG,z]:[x,RF+.25,z],i%2?[x+d,RF+.25,z]:[x+d,TG,z],.08,.08,4),c()]); } });
+  [CX0+.4,CX1-.4].forEach(x=>bb(L,x-.3,x+.3,RF-.6,RF,CZ0-.2,CM+.2,c())); for(let i=0;i<6;i++){ const x=CX0+.4+i*(CX1-CX0-.8)/5; bb(L,x-.1,x+.1,RF-.3,RF-.1,CZ0,CM,c()); } mesh(L); }
 }

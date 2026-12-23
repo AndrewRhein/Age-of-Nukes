@@ -18,6 +18,35 @@ const STUC=[[242,236,222],[234,226,208],[246,241,229],[228,220,202],[238,231,214
 const TERRA=[[180,92,58],[166,84,52],[190,104,66],[172,96,62],[158,82,52]], WOOD=[[96,64,42],[86,56,36],[106,72,48]], IRON=[34,32,30], W=[246,242,232], DK=[40,36,32], LT=[255,226,160];
 const TILE=[[44,96,150],[226,170,40],[236,232,220],[44,96,150]];
 
+// rubble heap like the kit's, but every chunk is lifted so nothing sinks below the grass (keeps the ruin on the ground)
+const heap=(H,x0,x1,z0,z1,h,n,{cols=null,ember=.04}={})=>{ const {R,J,PI,at,GEO,shade,pick,mesh,m,BURNT}=H, C=cols||[...BURNT,[150,146,138],[132,120,106]], L=[],Q=[], up=g=>{ g.computeBoundingBox(); if(g.boundingBox.min.y<.02) g.translate(0,.02-g.boundingBox.min.y,0); return g; };
+  for(let i=0;i<n;i++){ const u=R(),v=R(),x=x0+1+(x1-x0-2)*u,z=z0+1+(z1-z0-2)*v,f=Math.sin(PI*u)*Math.sin(PI*v),y=h*f*(.25+R()*.6),k=R(); const g=k<.5?GEO(.6+R()*1.5,.18+R()*.25,.5+R()*1.1):k<.8?GEO(.35+R()*.8,.3+R()*.6,.35+R()*.8):GEO(1.4+R()*2,.2,.2); L.push([up(at(g,x,Math.max(.15,y),z,J(.9),R()*3,J(.9))),k>=.8?shade([112,70,50],.4):shade(pick(C),.35)]); if(R()<ember) Q.push([at(GEO(.4,.12,.3),x,Math.max(.15,y)+.3,z,0,R()*3,0),[255,122,32]]); }
+  for(let i=0;i<14;i++){ const u=(i%4+.5)/4,v=((i>>2)+.5)/4,hh=h*.5*Math.sin(PI*u)*Math.sin(PI*v)+.2; L.push([at(GEO((x1-x0)/4,hh,(z1-z0)/4),x0+(x1-x0)*u,hh/2,z0+(z1-z0)*v,0,J(.5),0),shade([70,66,62],.3)]); }
+  mesh(L); if(Q.length) mesh(Q,m.sign); };
+// ---- ruin kit (destroyed states): ragged burnt walls, broken floors, spill heaps. Irregular on purpose ----
+const mixc=(a,b,q)=>a.map((v,i)=>Math.round(v+(b[i]-v)*Math.max(0,Math.min(1,q))));
+const lift=g=>{ g.computeBoundingBox(); if(g.boundingBox.min.y<.02) g.translate(0,.02-g.boundingBox.min.y,0); return g; };
+// height profile through hand-set points [[s,h],...], with a little noise between them
+const prof=(P)=>s=>{ if(s<=P[0][0]) return P[0][1]; for(let i=0;i<P.length-1;i++) if(s<=P[i+1][0]){ const f=(s-P[i][0])/(P[i+1][0]-P[i][0]); return P[i][1]+(P[i+1][1]-P[i][1])*f; } return P[P.length-1][1]; };
+// ragged wall: strips of uneven width, each a stack of small courses. Colour runs from grimed base to soot toward the torn
+// top, each strip its own smoke streak, so no two neighbours alternate. holes [s0,s1,y0,y1] are burnt-out windows
+const rwall=(H,F,s0,s1,hf,{lo,hi,y0=0,th=.8,t=.45,wmin=.45,wmax=1.6,holes=[],mt=null,ragged=1.3}={})=>{ const {R,J,mesh,shade,m}=H, L=[]; let s=s0;
+  while(s<s1-.05){ const w=Math.min(s1-s,wmin+R()*(wmax-wmin)), c=s+w/2, top=Math.max(y0+.3,hf(c)+J(ragged)), st=J(.35);
+    for(let y=y0;y<top-.05;y+=th){ const y1=Math.min(top,y+th), ym=(y+y1)/2; if(holes.some(([a,b,u,v])=>c>a&&c<b&&ym>u&&ym<v)) continue; const q=(ym-y0)/Math.max(4,top-y0)+st+(y1>top-1.4?.3:0);
+      F.bb(L,s+.03+J(.05),s+w-.03+J(.05),y+.03,y1-.02,-t,.03+R()*.05,shade(mixc(lo,hi,q),.04)); }
+    s+=w; }
+  if(L.length) mesh(L,mt||m.any); };
+// burnt-out window openings along a face: [s0,s1,y0,y1] per window per floor
+const winHoles=(s0,s1,sp,ys,w=1.2,h=1.9)=>{ const o=[]; for(let s=s0+sp/2;s<s1-w/2;s+=sp) ys.forEach(y=>o.push([s-w/2,s+w/2,y,y+h])); return o; };
+// broken floor plates: irregular slabs, gone where keep()<=0, the torn edge (0<keep<1) dropped and tilted
+const floors=(H,x0,x1,z0,z1,ys,keep,cols)=>{ const {R,J,at,GEO,mesh,shade,pick}=H, L=[];
+  ys.forEach(y=>{ for(let x=x0+.2;x<x1-.3;){ const xa=x, xb=Math.min(x1-.2,x+1.4+R()*2.4); x=xb; for(let z=z0+.2;z<z1-.3;){ const za=z, zb=Math.min(z1-.2,z+1.3+R()*2.4); z=zb; const cx=(xa+xb)/2, cz=(za+zb)/2, k=keep(cx,cz,y); if(k<=0) continue;
+      const sg=k<1?1-k:0; L.push([lift(at(GEO(xb-xa-.1,.3,zb-za-.1),cx,y-.15-sg*1.8,cz,J(.08)+sg*J(1.1),J(.25),J(.08)+sg*J(1.1))),shade(pick(cols),.05)]); } } }); if(L.length) mesh(L); };
+// rubble heaped against a wall foot, reaching out up to `out` metres; ax 'x' = wall at x=p, s along z (and the reverse)
+const spill=(H,ax,p,s0,s1,dir,h,n,cols,out=1.3)=>{ const {R,J,at,GEO,mesh,shade,pick}=H, L=[];
+  for(let i=0;i<n;i++){ const d=Math.pow(R(),1.4)*out, s=s0+.4+R()*(s1-s0-.8), y=Math.max(.12,h*(1-d/out)*(.3+R()*.7)), g=R()<.7?GEO(.5+R()*1.1,.18+R()*.3,.4+R()*.9):GEO(.3+R()*.5,.3+R()*.4,.3+R()*.5);
+    const x=ax==='x'?p+dir*d:s, z=ax==='x'?s:p+dir*d; L.push([lift(at(g,x,y,z,J(.8),R()*3,J(.8))),shade(pick(cols),.2)]); } if(L.length) mesh(L); };
+
 const kit=H=>{
   const {m,R,bb,shade,pick,mesh,face,at,GEO,THREE,add,PI,GLASS,WARM,bg,cy}=H;
   const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:(L,a,b,w,d,q)=>{ F.bar(L,a,b,w,d,q); const g=L[L.length-1][0]; F.ax==='x'?g.translate(-d,0,0):g.translate(0,0,-d); }});
@@ -214,19 +243,36 @@ build3(H){ drawAll(H,{s3:1}); },
 destroyed1(H){
   const {m,face,bb,mesh,shade,pick,broken,rubble,scorch,trim,at,GEO,add,THREE,BURNT,cy,PI,bg}=H, K=kit(H), {flip,paint,courses,archHoles,archRing,SOOT,TIM}=K, sw=(s,a=.7)=>Math.sin(s*a)*1.4+Math.sin(s*.23+1)*1.8;
   [[BX0,BX1,BZ0,BZ1],[WX0,WX1,WZ0,WZ1],[EX0,EX1,EZ0,EZ1],[AX0,AX1,AZ0,AZ1]].forEach(([a,b,c,d])=>scorch(a,b,c,d));
-  broken(flip(face('z',BZ0)),BX0,BX1,s=>8+sw(s),{cols:SOOT}); broken(face('z',BZ1),WX1,EX0,s=>7.5+sw(s),{cols:SOOT}); broken(face('x',BX1),BZ0,TZ0,s=>8,{cols:SOOT}); broken(flip(face('x',BX0)),BZ0,BZ1,s=>7+sw(s),{cols:SOOT});
-  broken(flip(face('x',WX0)),WZ0,WZ1,s=>7+sw(s),{cols:SOOT}); broken(face('z',WZ1),WX0,WX1-LD,s=>8.5+sw(s)-Math.abs(s+13.5)*.3,{cols:SOOT}); broken(face('x',WX1-LD),WZ0,WZ1,s=>6+sw(s),{cols:SOOT});
-  broken(face('x',EX1),EZ0,EZ1,s=>s>PV[0]&&s<PV[1]?6.5:4.6+sw(s,.9)*.8,{cols:SOOT}); broken(face('z',EZ1),EX0,EX1,s=>5+sw(s),{cols:SOOT}); broken(flip(face('x',EX0)),EZ0,AZ0,s=>4.4+sw(s),{cols:SOOT});
+  // walls torn to uneven heights: the north-west corner still stands almost to the eaves, the back wall sags to a storey in
+  // the middle, the east wing is down to its ground floor but for the pavilion's parapet. Burnt-out windows on every floor
+  const LO=[176,166,150], HI=[46,42,38], o={lo:LO,hi:HI}, Y3=[fy(0)+.9,fy(1)+.9,fy(2)+.9], Y2=[fy(0)+.9,fy(1)+.9];
+  rwall(H,flip(face('z',BZ0)),BX0,BX1,prof([[-19,12.4],[-15.8,11.6],[-14.2,8.2],[-11,4.4],[-7.5,5.2],[-3,9.0],[-.5,7.2],[3.5,3.0],[8,4.4],[12,8.2],[15,6.4],[19,8.8]]),{...o,holes:winHoles(BX0,BX1,3.6,Y3)});
+  rwall(H,flip(face('x',BX0)),BZ0,BZ1,prof([[-19,12.4],[-16.5,11.8],[-13.5,7.4],[-10,4.6],[-8,5.4]]),{...o,holes:winHoles(BZ0,BZ1,3.6,Y3)});
+  rwall(H,face('z',BZ1),WX1,EX0,prof([[-8,7.6],[-5,3.2],[-1,5.6],[3,2.4],[6.5,6.2],[10,7.0]]),{...o,holes:winHoles(WX1,EX0,3.6,Y3)});
+  rwall(H,face('x',BX1),BZ0,TZ0,prof([[-19,8.8],[-15,6.6]]),{...o,holes:winHoles(BZ0,TZ0,3.6,Y3)});
+  rwall(H,flip(face('x',WX0)),WZ0,WZ1,prof([[-8,5.4],[-4,3.2],[1,7.0],[5,4.0],[9.5,2.4],[14,5.2],[19,7.4]]),{...o,holes:winHoles(WZ0,WZ1,3.5,Y3)});
+  rwall(H,face('z',WZ1),WX0,WX1-LD,prof([[-19,7.6],[-15,10.8],[-12.5,8.0],[-10.6,4.6]]),{...o,holes:winHoles(WX0,WX1-LD,4.2,Y3)});
+  rwall(H,face('x',WX1-LD),WZ0,WZ1,prof([[-8,6.8],[-3,3.6],[3,7.4],[9,2.8],[14,4.6],[19,3.2]]),{...o,holes:winHoles(WZ0,WZ1,3.1,Y3)});
+  rwall(H,face('x',EX1),EZ0,EZ1,prof([[-8,5.0],[-4.5,2.6],[-.5,4.4],[1.2,7.0],[4.5,PVH-1.2],[7.8,5.6],[10.5,2.2],[15,3.8],[19,2.6]]),{...o,holes:winHoles(EZ0,EZ1,3.0,Y2)});
+  rwall(H,face('z',EZ1),EX0,EX1,prof([[10,3.0],[13.5,5.4],[16,4.2],[19,2.6]]),{...o,holes:winHoles(EX0,EX1,3.0,Y2)});
+  rwall(H,flip(face('x',EX0)),EZ0,AZ0,prof([[-8,6.4],[-3,2.6],[3,4.8],[9,2.0],[15,3.4]]),{...o,holes:winHoles(EZ0,AZ0,3.0,Y2)});
+  // the north-west corner keeps a scrap of eave and two charred rafters leaning off it
+  { const L=[]; bb(L,BX0-.1,BX0+3.4,11.4,11.75,BZ0-.25,BZ0+.5,[60,56,52]); bb(L,BX0-.25,BX0+.5,11.4,11.75,BZ0-.1,BZ0+3.0,[60,56,52]); L.push([bg([BX0+.6,11.6,BZ0+.6],[BX0+4.5,9.2,BZ0+3.8],.12,.12,4),[40,36,32]],[bg([BX0+1.6,11.6,BZ0+.4],[BX0+5.8,10.0,BZ0+2.0],.12,.12,4),[40,36,32]]); mesh(L); }
+  // broken floors: whole where the walls still hold, sagging and torn toward the collapse
+  { const nz=(x,z)=>.55+.3*Math.sin(x*.37+1)+.22*Math.sin(z*.29+x*.11)+.18*Math.sin(z*.6-2), cols=[[112,104,96],[96,90,84],[124,116,106],[84,78,72]];
+    const keep=(x,z,y)=>{ const v=nz(x,z)-(y-3)/9+(x<-14&&z<-12?.6:0); return v>.7?1:v>.48?(v-.48)/.22:0; };
+    floors(H,BX0+.5,BX1-.5,BZ0+.5,BZ1-.5,[fy(1),fy(2)],keep,cols); floors(H,WX0+.5,WX1-LD-.4,WZ0+.4,WZ1-.5,[fy(1),fy(2)],keep,cols); floors(H,EX0+.5,EX1-.5,EZ0+.4,EZ1-.5,[fy(1)],(x,z,y)=>keep(x,z,y)-.25,cols); }
   // the loggia and front arcades keep most of their arches: stucco smoke-stained, timber gallery gone
   { const F=face('x',WX1); courses(F,WZ0+.05,WZ1-.05,0,fy(1)-.4,{holes:[...archHoles(LA,2.6,1.15),[8,WZ1,2.2,9]],th:.6,cols:SOOT.map(q=>q.map(v=>v*1.35)),mt:m.any}); archRing(F,LA.slice(0,6),2.6,1.15,{q:[120,112,104]}); }
   { const F=face('z',AZ1); courses(F,AX0+.05,AX1-.05,0,AE-.8,{holes:[...archHoles(FA,2.3,1.1),...archHoles([GATE],2.7,1.7),[5.6,AX1,2.0,9]],th:.6,cols:SOOT.map(q=>q.map(v=>v*1.35)),mt:m.any}); archRing(F,[...FA.slice(0,2),GATE],2.3,1.1,{q:[120,112,104]}); }
   // charred roof timbers still spanning the back wing
   { const L=[]; for(let i=0;i<8;i++){ const x=-14+i*3.6+H.J(1),c=(BZ0+BZ1)/2; L.push([bg([x,BE-1.2,BZ0+.4],[x+H.J(.6),BE+BR*.7,c],.13,.13,4),[40,36,32]],[bg([x,BE-1.6,BZ1-.4],[x+H.J(.6),BE+BR*.7,c],.13,.13,4),[40,36,32]]); } mesh(L); }
   // tower: shaft stands, belfry broken open, a corner pier and the bell beam left, bell in the court
-  { const cx=(TX0+TX1)/2,cz=(TZ0+TZ1)/2; [[face('x',TX1),TZ0,TZ1],[face('z',TZ1),TX0,TX1],[flip(face('x',TX0)),TZ0,TZ1],[flip(face('z',TZ0)),TX0,TX1]].forEach(([F,a,b],i)=>broken(F,a,b,s=>TS+[1.6,-1.0,2.6,.4][i]+Math.sin(s*1.7)*1.2,{cols:i<2?SOOT.map(q=>q.map(v=>v*1.3)):SOOT,t:.6}));
+  { const cx=(TX0+TX1)/2,cz=(TZ0+TZ1)/2; [[face('x',TX1),TZ0,TZ1],[face('z',TZ1),TX0,TX1],[flip(face('x',TX0)),TZ0,TZ1],[flip(face('z',TZ0)),TX0,TX1]].forEach(([F,a,b],i)=>rwall(H,F,a,b,prof([[a,TS+[2.2,-1.6,3.0,.6][i]],[(a+b)/2+[.8,-1,0,1][i],TS+[-.8,.6,1.4,-1.2][i]],[b,TS+[.2,2.4,-.6,2.0][i]]]),{lo:[150,140,126],hi:[48,44,40],t:.6,th:.9,ragged:1.6,holes:[[a+1.8,b-1.8,fy(1)+.9,fy(1)+2.8],[a+1.8,b-1.8,fy(3)+.9,fy(3)+2.8]]}));
     const L=[]; bb(L,TX1-1.2,TX1-.1,TS,TB-.4,TZ1-1.2,TZ1-.1,[124,116,108]); L.push([bg([TX0+.6,TS+3.2,cz],[TX1-1.0,TS+2.6,cz-.8],.15,.15,4),[44,40,36]]); mesh(L); trim(face('x',TX1),TZ0+.4,TZ0+3,TS-.05,.5);
     const B=[]; B.push([at(cy(.75,1.1,1.5,14),6,.75,-4.5,1.2,0,.4),[120,94,48]]); mesh(B,paint); }
-  rubble(BX0+.5,BX1-.5,BZ0+.5,BZ1-.5,2.8,200,{ember:.08}); rubble(WX0+.5,WX1-LD,WZ0+.5,WZ1-.5,2.6,150,{ember:.08}); rubble(EX0+.5,EX1-.5,EZ0+.5,EZ1-.5,2.2,140,{ember:.08}); rubble(-3,5,0,7,.8,25);
+  heap(H,BX0+.5,BX1-.5,BZ0+.5,BZ1-.5,3.4,220,{ember:.08}); heap(H,WX0+.5,WX1-LD,WZ0+.5,WZ1-.5,3.0,170,{ember:.08}); heap(H,EX0+.5,EX1-.5,EZ0+.5,EZ1-.5,2.8,170,{ember:.08}); heap(H,-3,5,0,7,.8,25);
+  { const C=[[150,142,128],[120,112,102],[86,80,74],[60,56,52],[166,96,66],[142,84,58]]; spill(H,'z',BZ0,BX0,BX1,-1,1.6,110,C,.8); spill(H,'x',BX0,BZ0,WZ1,-1,1.5,120,C,.8); spill(H,'x',EX1,EZ0,EZ1,1,1.4,80,C,1.1); spill(H,'z',EZ1,EX0,EX1,1,1.2,30,C,.8); spill(H,'z',WZ1,WX0,WX1,1,1.3,30,C,.8); }
   { const L=[]; for(let k=0;k<30;k++){ const x=-17+H.R()*36,z=-18+H.R()*10; L.push([at(new THREE.CylinderGeometry(.21,.18,.6,5,1,false,-PI/2,PI),x,.3+H.R()*2,z,H.R()*3,H.R()*3,H.R()*3),[120,64,44]]); } mesh(L,K.clay); }
 },
 

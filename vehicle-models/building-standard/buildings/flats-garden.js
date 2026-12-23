@@ -17,6 +17,12 @@ const wy=f=>P0+f*FL+1.65;                                          // window cen
 const SAGE=[[150,168,140],[142,160,132],[160,176,150],[136,154,128],[154,170,146]], STONE=[[178,166,146],[162,150,130],[190,180,162],[150,140,122],[172,158,136]];
 const SLATE=[[84,92,102],[96,104,112],[74,82,92],[108,114,122]], W=[236,233,224], WW=W, DK=[44,50,56], LT=[255,226,160];
 
+// rubble heap like the kit's, but every chunk is lifted so nothing sinks below the grass (keeps the ruin on the ground)
+const heap=(H,x0,x1,z0,z1,h,n,{cols=null,ember=.04}={})=>{ const {R,J,PI,at,GEO,shade,pick,mesh,m,BURNT}=H, C=cols||[...BURNT,[150,146,138],[132,120,106]], L=[],Q=[], up=g=>{ g.computeBoundingBox(); if(g.boundingBox.min.y<.02) g.translate(0,.02-g.boundingBox.min.y,0); return g; };
+  for(let i=0;i<n;i++){ const u=R(),v=R(),x=x0+1+(x1-x0-2)*u,z=z0+1+(z1-z0-2)*v,f=Math.sin(PI*u)*Math.sin(PI*v),y=h*f*(.25+R()*.6),k=R(); const g=k<.5?GEO(.6+R()*1.5,.18+R()*.25,.5+R()*1.1):k<.8?GEO(.35+R()*.8,.3+R()*.6,.35+R()*.8):GEO(1.4+R()*2,.2,.2); L.push([up(at(g,x,Math.max(.15,y),z,J(.9),R()*3,J(.9))),k>=.8?shade([112,70,50],.4):shade(pick(C),.35)]); if(R()<ember) Q.push([at(GEO(.4,.12,.3),x,Math.max(.15,y)+.3,z,0,R()*3,0),[255,122,32]]); }
+  for(let i=0;i<14;i++){ const u=(i%4+.5)/4,v=((i>>2)+.5)/4,hh=h*.5*Math.sin(PI*u)*Math.sin(PI*v)+.2; L.push([at(GEO((x1-x0)/4,hh,(z1-z0)/4),x0+(x1-x0)*u,hh/2,z0+(z1-z0)*v,0,J(.5),0),shade([70,66,62],.3)]); }
+  mesh(L); if(Q.length) mesh(Q,m.sign); };
+
 // local helpers shared by the six states
 const kit=H=>{
   const {m,R,bb,shade,pick,mesh,face,at,GEO,THREE,add,PI,GLASS,WARM}=H;
@@ -304,9 +310,9 @@ destroyed2(H){
   const {m,face,bb,mesh,shade,pick,broken,rubble,scorch,at,GEO,add,THREE,BURNT}=H, K=kit(H), {flip,BS,BSIDE,paint}=K;
   scorch(WX0,WX1+2,WZ0,WZ1); scorch(NX0,NX1,NZ0,NZ1+2); scorch(PX0,PX1,PZ0,PZ1); scorch(CX0-1,CX1+1,CZ0-1,CZ1+1);
   broken(face('x',WX1),WZ0,WZ1,s=>1.2+Math.max(0,Math.sin(s*.4))*2.4,{cols:BS,t:.6,w:.8}); broken(face('z',NZ1),NX0,NX1,s=>1.0+Math.max(0,Math.sin(s*.5+1))*2.2,{cols:BS,t:.6,w:.8}); broken(face('x',PX1),PZ0,PZ1,s=>3.0+Math.sin(s)*1.0,{cols:BSIDE}); broken(face('z',PZ1),PX0,PX1,s=>2.8+Math.sin(s*1.3)*.9,{cols:BSIDE});
-  rubble(WX0,WX1,WZ0,WZ1,2.6,220); rubble(NX0,NX1,NZ0,NZ1,2.6,220); rubble(PX0,PX1,PZ0,PZ1,3.4,130); rubble(CX0,CX1,CZ0,CZ1,1.2,50);
+  heap(H,WX0,WX1,WZ0,WZ1,2.4,220); heap(H,NX0,NX1,NZ0,NZ1,2.4,220); heap(H,PX0,PX1,PZ0,PZ1,3.2,130); heap(H,CX0,CX1,CZ0,CZ1,1.1,50);
   // the cupola, charred, tipped against the heap
-  { const g=H.group(-4.2,1.5,-3.6); g.rotation.set(.25,.7,1.2); const L=[]; L.push([at(GEO(CU,3.4,CU),0,0,0),[86,82,78]]); for(let i=0;i<7;i++) L.push([at(GEO(CU-.6,.12,.2),0,-1+i*.3,CU/2+.05),[70,66,62]]); L.push([at(new THREE.ConeGeometry(CU*.8,1.8,4).rotateY(Math.PI/4),0,2.6,0),[54,58,62]]); add(H.merge(L),m.any,0,0,0,g); }
+  { const g=H.group(-4.2,0,-3.6); g.rotation.set(.15,.7,1.5); g.scale.set(.8,.8,.8); const L=[]; L.push([at(GEO(CU,3.4,CU),0,0,0),[86,82,78]]); for(let i=0;i<7;i++) L.push([at(GEO(CU-.6,.12,.2),0,-1+i*.3,CU/2+.05),[70,66,62]]); L.push([at(new THREE.ConeGeometry(CU*.8,1.8,4).rotateY(Math.PI/4),0,2.6,0),[54,58,62]]); const q=add(H.merge(L),m.any,0,0,0,g); g.updateMatrixWorld(true); const bx3=new THREE.Box3().setFromObject(q); g.position.y+=.05-bx3.min.y; }
   // one steel stair flight left standing against the west wing breezeway
   { const L=[],z0=WB[0]+.7,z1=WB[1]-.7; for(let k=0;k<14;k++){ const t=k/14; bb(L,WX1-1.5,WX1-.3,.25+t*2.9,.37+t*2.9,z0+(z1-z0)*t,z0+(z1-z0)*(t+1/14),[150,148,144]); } L.push([H.bg([WX1-.25,.2,z0],[WX1-.25,3.1,z1],.09,.09,4),[110,108,104]]); mesh(L); }
 },
