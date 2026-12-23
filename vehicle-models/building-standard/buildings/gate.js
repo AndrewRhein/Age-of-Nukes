@@ -5,19 +5,22 @@
 // Three registered models: `gate` (closed, all six states), `gate-open` (leaves run back into the towers) and
 // `wall-gate` (a lighter gate between concrete jamb piers, set in the concrete wall, with telescopic leaves).
 // Tiling: every model runs along Z from -9.6 to +9.6 (four tiles, ends flush) and fits within x = ±2.4 (one tile).
+// The opening is exactly the middle two tiles (|z| < 4.8): the outer two tiles are solid towers or piers, the only
+// tiles the engine lets units through are the middle two (engine/barriers.mjs gateDoor). The apron is kept flat so
+// units passing through the opening are never drawn under a raised floor, and open leaves vanish into the towers.
 // Both faces are the same: `gate` and `gate-open` are mirrored about x = 0, `wall-gate` is the same turned half round.
 {
 // ---------- shared by every state (metres) ----------
-const GL=9.6, OP=4.9;                            // half length; half width of the opening (inner face of the towers)
+const GL=9.6, OP=4.8;                            // half length; half width of the opening (inner face of the towers)
 const TX=2.05, TOE=.72, TB=6.2, CAPY=6.46;       // tower half depth, plinth top, top of the armoured base, top of its cap
 const CB0=CAPY+.04, CBT=9.35, CX=TX-.3;          // guard cab: floor, roof, half depth
 const CZ0=OP+.25, CZ1=GL-.72;                    // guard cab z range (on the +z tower)
-const SILL=.3, LT=.15, LY0=.42, LY1=5.9, LL=4.96; // sill height; leaf half thickness, bottom, top and length
+const SILL=.1, LT=.15, LY0=.42, LY1=5.9, LL=4.8; // sill height; leaf half thickness, bottom, top and length
 const PY0=7.35, PY1=8.65, PXH=.55;               // portal truss: bottom and top chord heights, half depth
 const ROWS=4, RY0=.8, RY1=6.1;                   // armour plate rows on the tower base (same as the reinforced wall)
 // concrete wall parts (same profile as wall.js, so the wall gate joins a concrete wall run)
-const WPB=.62, WCW=1.5, WPT=WPB+3*WCW, WCT=WPT+.2, WPOST=WPT+.44, WPX=.42, WPZ=.27, WPN=.15, WPLX=.6, WCY=WCT+.5, WCR=.34;
-const JZ0=4.8, JZ1=7.2, JX=1.3, JH=7.3;          // wall gate: jamb pier z range, half depth, height (opening is |z| < 4.8)
+const WPB=.62, WCW=1.5, WPT=WPB+3*WCW, WCT=WPT+.2, WPOST=WPT+.44, WPX=.84, WPZ=.36, WPN=.3, WPLX=1.2, WCPX=.62, WCY=WCT+.5, WCR=.3, WCXO=.36;
+const JZ0=4.8, JZ1=7.2, JX=1.6, JH=7.3;          // wall gate: jamb pier z range, half depth, height (opening is |z| < 4.8)
 
 const kit=H=>{
   const {bb,shade,pick,GEO,at,THREE,PI,R,J,mesh,m,bg,face,CLAD,CONC,STEEL,GLASS,WARM,YEL}=H;
@@ -43,7 +46,7 @@ const kit=H=>{
       B(s.c,sz,a+.035,a+w-.035,ya+.035,ya+rh-.035,Math.min(d0,d1),Math.max(d0,d1),q); for(const f of [.3,.7]) B(s.c,sz,a+w*f-.035,a+w*f+.035,ya+rh-.22,ya+rh-.15,Math.min(d1,d1+dir*.04),Math.max(d1,d1+dir*.04),q.map(v=>v*.62)); } };
   // tower base: plinth, dark core, plates on all four faces (a slot left for the leaf on the inner face), edge angles, cap ledge
   const towerBase=(s,sz,{top=TB,rows=ROWS,plates=1,skip=()=>0,cols=PLT,coreq=[64,68,70],capped=1}={})=>{
-    B(s.c,sz,-TX-.16,TX+.16,0,TOE-.12,OP-.16,GL,[146,144,138]); B(s.c,sz,-TX-.08,TX+.08,TOE-.12,TOE,OP-.08,GL,[158,156,150]);
+    B(s.c,sz,-TX-.16,TX+.16,0,TOE-.12,OP,GL,[146,144,138]); B(s.c,sz,-TX-.08,TX+.08,TOE-.12,TOE,OP,GL,[158,156,150]);
     B(s.c,sz,-TX,TX,TOE,top,OP,GL-.2,coreq);
     if(plates){ const rh=(RY1-RY0)/ROWS,ry=Math.min(rows,Math.floor((top-RY0)/rh+.01)); platesX(s,sz,OP+.12,GL-.32,RY0,RY0+ry*rh,ry,cols,skip);
       platesZ(s,sz,OP,-1,-TX+.1,-.36,RY0,RY0+ry*rh,ry,cols,skip); platesZ(s,sz,OP,-1,.36,TX-.1,RY0,RY0+ry*rh,ry,cols,skip); platesZ(s,sz,GL-.2,1,-TX+.1,TX-.1,RY0,RY0+ry*rh,ry,cols,skip); }
@@ -104,7 +107,6 @@ const kit=H=>{
 
   // ---- sill: concrete apron in panels, ground rail into both pockets, painted hazard edges, road studs ----
   const sill=(s,op,{rail=1,paint=1}={})=>{ const n=4; for(let i=0;i<n;i++) for(const x of [-1,1]){ const za=-op+i*2*op/n,zb=za+2*op/n; bb(s.c,x>0?.03:-TX-.16,x>0?TX+.16:-.03,0,SILL,za+.03,zb-.03,shade([160,158,152],.08)); }
-    bb(s.k,-TX,TX,0,SILL-.02,-op,op);
     if(rail){ bb(s.c,-.22,.22,SILL,SILL+.03,-op-.3,op+.3,[96,104,110]); bb(s.c,-.06,.06,SILL+.03,SILL+.13,-op-.3,op+.3,GV); }
     if(paint) for(const x of [-1,1]){ const m2=Math.round(2*op/.6); for(let i=0;i<m2;i++) bb(s.c,x>0?TX-.36:-TX+.06,x>0?TX-.06:-TX+.36,SILL,SILL+.02,-op+i*2*op/m2,-op+(i+1)*2*op/m2,HZ(i));
       for(let i=0;i<5;i++){ const z=-op+.9+i*(2*op-1.8)/4; bb(s.g,x*.75-.08,x*.75+.08,SILL,SILL+.04,z-.05,z+.05,[255,230,150]); } } };
@@ -130,10 +132,10 @@ const kit=H=>{
     if(courses<3) return;
     B2(s.k,sz,WPN,WPN+.02,WPT-.64,WPT-.32,za+.12,zb-.12); B2(s.t,sz,WPN+.01,WPN+.035,WPT-.59,WPT-.37,za+.16,zb-.16);
     if(!cope) return;
-    B(s.c,sz,-.28,.28,WPT,WCT,za,zb,shade([190,188,182],.06)); const zm=(za+zb)/2;
-    B(s.c,sz,-.06,.06,WCT,WCT+.3,zm-.05,zm+.05,GV); s.c.push([bg([0,WCT+.26,sz*zm],[.36,WCY+.18,sz*zm],.04,.04,4),GV],[bg([0,WCT+.26,sz*zm],[-.36,WCY+.18,sz*zm],.04,.04,4),GV]);
-    const n=Math.round((GL-za)/.2); for(let i=0;i<n;i++) s.c.push([at(new THREE.TorusGeometry(WCR,.018,4,14),0,WCY,sz*(za+(i+.5)*(GL-za)/n),(i%2?1:-1)*.24,0,0),shade(GV,.1)]);
-    for(const [x,y] of [[WCR,WCY],[-WCR,WCY],[0,WCY-WCR]]) s.c.push([bg([x,y,sz*za],[x,y,sz*GL],.018,.018,4),GV]); };
+    B(s.c,sz,-WCPX,WCPX,WPT,WCT,za,zb,shade([190,188,182],.06)); const zm=(za+zb)/2;
+    B(s.c,sz,-.06,.06,WCT,WCT+.3,zm-.05,zm+.05,GV); s.c.push([bg([0,WCT+.26,sz*zm],[WCXO+.3,WCY+.24,sz*zm],.04,.04,4),GV],[bg([0,WCT+.26,sz*zm],[-WCXO-.3,WCY+.24,sz*zm],.04,.04,4),GV]);
+    const n=Math.round((GL-za)/.2); for(const xo of [-WCXO,WCXO]){ for(let i=0;i<n;i++) s.c.push([at(new THREE.TorusGeometry(WCR,.018,4,14),xo,WCY,sz*(za+(i+.5)*(GL-za)/n),(i%2?1:-1)*.24,0,0),shade(GV,.1)]);
+      for(const [x,y] of [[xo+WCR,WCY],[xo-WCR,WCY],[xo,WCY-WCR]]) s.c.push([bg([x,y,sz*za],[x,y,sz*GL],.018,.018,4),GV]); } };
   // cast jamb pier with panel joints, pale arrises, hazard corners, band, lamps and a beacon
   // rows: panel courses cast (0..5); fit: cap, slot, hazard corners, signals, lamps and beacon fitted; burnt: scorched panels
   const jamb=(s,sz,{signal='red',rows=5,fit=1,burnt=0}={})=>{ const Q=burnt?[[84,86,88],[72,74,76],[96,96,94]]:[[176,175,170],[168,167,162],[182,181,176]], top=WPB+rows*(JH-WPB)/5;
@@ -170,7 +172,7 @@ const kit=H=>{
 
 // the finished gate; open: leaves run back into the pockets, lights go green
 const gateModel=(H,open)=>{ const K=kit(H), s=K.S();
-  K.sill(s,OP); for(const sz of [1,-1]){ K.towerBase(s,sz); K.door(s,sz); K.pocket(s,sz,{signal:open?'green':'red'}); K.cab(s,sz,H); K.leaf(s,sz,open?OP-.42:.03); }
+  K.sill(s,OP); for(const sz of [1,-1]){ K.towerBase(s,sz); K.door(s,sz); K.pocket(s,sz,{signal:open?'green':'red'}); K.cab(s,sz,H); K.leaf(s,sz,open?OP:0); }
   K.antenna(s,1,CBT+.55); K.portal(s); K.flush(s); };
 
 registerBuilding({ id:'gate', name:'Gate', role:'Lets friendly units through the wall · 1 × 4 tiles', dist:46, ty:4.6, seed:46,
@@ -179,7 +181,7 @@ build(H){ gateModel(H,false); },
 // 1: plinths for both towers and the apron cast, starter bars and the first column stubs, armour plates delivered
 build1(H){ const {bb,bg,shade,pick,siteboard}=H, K=kit(H), s=K.S();
   K.sill(s,OP,{rail:0,paint:0});
-  for(const sz of [1,-1]){ K.B(s.c,sz,-TX-.16,TX+.16,0,TOE-.12,OP-.16,GL,[146,144,138]); K.B(s.c,sz,-TX-.08,TX+.08,TOE-.12,TOE,OP-.08,GL,[158,156,150]);
+  for(const sz of [1,-1]){ K.B(s.c,sz,-TX-.16,TX+.16,0,TOE-.12,OP,GL,[146,144,138]); K.B(s.c,sz,-TX-.08,TX+.08,TOE-.12,TOE,OP,GL,[158,156,150]);
     for(const x of [-TX,TX]) for(const [za,zb] of [[OP-.13,OP+.13],[GL-.32,GL-.04]]) K.B(s.c,sz,x-.13,x+.13,TOE,TOE+.9,za,zb,K.PILQ);
     for(let i=0;i<7;i++) for(const x of [-1.4,-.7,0,.7,1.4]) { const z=OP+.5+i*.62; s.c.push([bg([x,TOE,sz*z],[x,TOE+1.1,sz*z],.025,.025,4),[118,82,62]]); } }
   for(let j=0;j<4;j++) bb(s.c,-1.0,1.0,SILL+j*.12,SILL+.1+j*.12,-1.6+j*.05,1.6-j*.05,shade(pick(K.PLT),.2)); bb(s.c,-1.05,1.05,SILL,SILL+.02,-1.7,1.7,[176,134,84]);
@@ -188,7 +190,7 @@ build1(H){ const {bb,bg,shade,pick,siteboard}=H, K=kit(H), s=K.S();
 // 2: both tower frames up with their floors, the core of one tower cast to the cab floor, scaffold on the other
 build2(H){ const {steelframe,scaffold,face,siteboard}=H, K=kit(H), s=K.S();
   K.sill(s,OP,{rail:0,paint:0});
-  for(const sz of [1,-1]){ K.B(s.c,sz,-TX-.16,TX+.16,0,TOE-.12,OP-.16,GL,[146,144,138]); K.B(s.c,sz,-TX-.08,TX+.08,TOE-.12,TOE,OP-.08,GL,[158,156,150]); }
+  for(const sz of [1,-1]){ K.B(s.c,sz,-TX-.16,TX+.16,0,TOE-.12,OP,GL,[146,144,138]); K.B(s.c,sz,-TX-.08,TX+.08,TOE-.12,TOE,OP,GL,[158,156,150]); }
   K.towerBase(s,1,{rows:2,capped:0}); K.flush(s);
   steelframe(-TX+.1,TX-.1,CZ0,CZ1,CBT,{nx:2,nz:2,floors:3}); steelframe(-TX+.1,TX-.1,-CZ1,-CZ0,CBT,{nx:2,nz:2,floors:3});
   scaffold(face('x',TX+.1),-GL+.3,-OP-.2,7.6,.1); siteboard(TX+.1,1.8,0); },
@@ -205,14 +207,14 @@ destroyed1(H){ const {bb,shade,pick,BURNT,at,GEO,bg,broken,face}=H, K=kit(H), s=
 
   K.B(s.t,1,TX+.09,TX+.12,4.5,4.75,OP+.4,OP+1.6);
   // the portal truss dropped: one end still on the -z tower, the other down on the apron; one leaf flat on the ground
-  K.portal(s,{fallen:Math.asin((4.3-.45)/(2*CZ0)),y:4.3}); K.leaf(s,1,.03); const LF=K.S(); K.leaf(LF,-1,.03); LF.t.length=0; for(const k of ['c','k']) LF[k].forEach(e=>e[0].rotateZ(.3)); K.join(s,LF);
+  K.portal(s,{fallen:Math.asin((4.3-.45)/(2*CZ0)),y:4.3}); K.leaf(s,1,0); const LF=K.S(); K.leaf(LF,-1,0); LF.t.length=0; for(const k of ['c','k']) LF[k].forEach(e=>e[0].rotateZ(.3)); K.join(s,LF);
   K.heap(s,-1.6,1.6,OP+.4,GL-.5,1.0,30,undefined,.1,5.0); K.heap(s,-1.6,1.6,-GL+.5,-OP-.4,.8,30,undefined,.1,3.8); K.heap(s,-2.3,2.3,-OP,OP,.7,40);
   K.flush(s); },
 
 // 2: two low heaps where the towers stood, the bent truss across the apron, no team colour
 destroyed2(H){ const {bb,shade,pick,at,GEO,bg}=H, K=kit(H), s=K.S();
   K.burn(s,-2.3,2.3,-GL,GL); K.sill(s,OP,{rail:0,paint:0});
-  for(const sz of [1,-1]){ K.B(s.c,sz,-TX-.16,TX+.16,0,TOE-.12,OP-.16,GL,[112,108,102]); K.ragTop(s,sz,TOE,1.0,undefined,0); K.heap(s,-2.2,2.2,sz>0?OP:-GL+.1,sz>0?GL-.1:-OP,1.0,60,undefined,0,.8); }
+  for(const sz of [1,-1]){ K.B(s.c,sz,-TX-.16,TX+.16,0,TOE-.12,OP,GL,[112,108,102]); K.ragTop(s,sz,TOE,1.0,undefined,0); K.heap(s,-2.2,2.2,sz>0?OP:-GL+.1,sz>0?GL-.1:-OP,1.0,60,undefined,0,.8); }
   const Q=[70,74,78]; for(const x of [-PXH,PXH]){ s.c.push([bg([x+.6,.45,-5.5],[x+.3,.6,-1.2],.13,.13,4),Q],[bg([x+.3,.6,-1.2],[x-.2,.4,3.6],.13,.13,4),Q]); }
   for(let i=0;i<6;i++) s.c.push([bg([.85-i*.18,.5,-5.2+i*1.5],[-.2-i*.12,.55,-4.4+i*1.5],.07,.07,4),Q]);
   s.c.push([at(GEO(1.1,.12,2.4),-1.2,.42,1.6,.1,.3,.06),[86,92,98]]);

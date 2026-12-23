@@ -5,7 +5,7 @@ import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,detour,gateStep} from './traffic.mjs'
-import {barrier,buildLine} from './barriers.mjs'
+import {barrier,buildLine,gateDoor} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
 import {regions,nearest} from './regions.mjs'
@@ -489,7 +489,7 @@ export class World{
    const bridge=tile?.k==='bridge'&&!tile.build
    if(u.k==='trade')return paved(this,j)
    if(this.closed?.size&&this.closed.has(j))return false
-   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&b.i===u.i)
+   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&b.i===u.i&&gateDoor(b,j,N))
  }
  idle(u){if(u.trade)u.trade=null;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){

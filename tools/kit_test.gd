@@ -75,6 +75,27 @@ func test():
    return
  # A site first seen halfway through work must survive destruction without
  # showing the finished mesh. A horizontal gate leaves horizontal debris.
+ # Finished gates fold their sprite onto solid towers (and shut leaves, and the
+ # heavy gate's portal) so units in the two-tile opening draw in front of the
+ # far tower and under no floor. Frame = turn + 2*open + 4*heavy.
+ for frame in 8:
+  var g=[906+frame,"gate",0,60.+frame*6.,60.,0.,0.,100,100,0,0,0,false,false,frame,"",-100,[],[]]
+  vis.update(g,0.,1.,true)
+  var mat=vis.objs[906+frame].sprite.material_override
+  var want=2+(1 if frame&4 else 0)+(0 if frame&2 else 1)
+  var lo=mat.get_shader_parameter("box_lo")
+  var hi=mat.get_shader_parameter("box_hi")
+  if vis.objs[906+frame].sprite.mesh!=vis.fine_quad or mat.get_shader_parameter("boxes")!=want or lo.size()!=want:
+   printerr("Gate frame ",frame," lacks its solid boxes")
+   quit(63)
+   return
+  # The towers sit on the outer tiles only: their inner faces are one tile from the centre.
+  var span=float(vis.objs[906+frame].tile.span)
+  var inner=minf(absf(lo[0].z if frame%2==0 else lo[0].x),absf(hi[0].z if frame%2==0 else hi[0].x))*span
+  if absf(inner-1.)>.001:
+   printerr("Gate frame ",frame," tower starts at ",inner," tiles")
+   quit(64)
+   return
  for k in ["airport","gate"]:
   var site=[905,k,0,53.,55.,0.,0.,70,100,vis.db.types[k].time*5.,0,0,false,false,1,"",-100,[],[]]
   vis.update(site,0.,1.,true)
