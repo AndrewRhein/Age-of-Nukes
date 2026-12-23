@@ -34,8 +34,9 @@ func _init(parent):
  plume.shader=preload("res://exhaust.gdshader")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  unit_defs=db.types
- for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
+ for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships"]:
   textures[key]=load("res://art/"+key+".webp")
+ textures.nature=load("res://art/nature.png")
  textures.shared=load("res://art/shared.png")
  for model in db.catalog.values():
   if model.get("marine",false):
@@ -140,7 +141,6 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
  m.set_shader_parameter("is_ground",flat)
  m.set_shader_parameter("projected_ground",ground)
  m.set_shader_parameter("blueprint",plan)
- m.set_shader_parameter("steel",key=="wild" and i==8)
  var c=palette[team]
  m.set_shader_parameter("team",Vector3(c.r,c.g,c.b))
  sheets[tag]=m
@@ -152,6 +152,9 @@ func add_shadow(parent,sx,sz,box=false):
  sh.position=Vector3(0.,.006,0.) if box else Vector3(.065,.006,.038)
  return sh
 
+# Trees, berry bushes and ore heaps come from one baked sheet (vehicle-models/building-standard/
+# nature, baked by bake/nature.cjs). o: id, x, y, sprite number, scale, resource, stage.
+var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
 func plant(o):
  var id=int(o[0])
  if objs.has(id):return
@@ -159,10 +162,13 @@ func plant(o):
  var root=Node3D.new()
  root.position=Vector3(o[1],0,o[2])
  scene.add_child(root)
- var s=o[4]*(2.5 if tree else 1.45)
- add_shadow(root,s*.8,s*.63)
- var img=piece(root,quad,sheet("wild",int(o[3]),4,4,0,.924 if tree else .798))
- img.scale=Vector3.ONE*s
+ var frames=nature.kinds.get(str(int(o[3])),nature.kinds["0"])
+ var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
+ var s=o[4]*(1. if tree else .82)
+ var felled=tree and stage>0
+ add_shadow(root,s*(1.5 if tree and not felled else 1.1)*(.62 if felled else 1.),s*(1.15 if tree else .85)*(.62 if felled else 1.))
+ var img=piece(root,quad,sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor))
+ img.scale=Vector3.ONE*s*nature.span
  img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
  objs[id]={"root":root,"tree":true}
 

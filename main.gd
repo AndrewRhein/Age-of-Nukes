@@ -245,6 +245,17 @@ func receive(p):
   for id in p.lost:
    nodes.erase(int(id))
    vis.remove(int(id))
+  # A cut tree, picked bush or mined heap changes its picture in place.
+  for d in p.get("drain",[]):
+   var nid=int(d[0])
+   if not nodes.has(nid):continue
+   var node=nodes[nid].duplicate()
+   node.resize(7)
+   node[6]=int(d[1])
+   nodes[nid]=node
+   if vis.objs.has(nid):
+    vis.remove(nid)
+    vis.plant(node)
   units=fresh
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()

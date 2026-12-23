@@ -1,5 +1,5 @@
 import {observe} from './recon.mjs'
-import {workTicks,oilRate,capacity} from './gathering.mjs'
+import {workTicks,oilRate,capacity,nodeStage} from './gathering.mjs'
 import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
@@ -13,6 +13,8 @@ socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
 let survey=0
+// Depletion stage last sent per resource node: a tree is felled once cut, bushes and heaps shrink in thirds.
+let stages=new Map()
 let explored=new Uint8Array(N*N)
 import {tileFrame,barrier,lineQuote} from './barriers.mjs'
 import {front} from './conquest.mjs'
@@ -45,6 +47,7 @@ function fixture(){
 function terrain(){
  const nodes=w.objs.filter(u=>u.i<0)
  resources=new Set(nodes.map(u=>u.id))
+ stages=new Map()
  const p=w.players[seat]
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    players:w.players.map(({name,civ})=>({name,civ})),
@@ -91,7 +94,15 @@ function snapshot(){
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
    sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?{load:u.trade.load,value:u.trade.value,phase:u.trade.phase}:u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
  }
- for(const id of resources)if(!w.ids[id]){resources.delete(id);lost.push(id)}
+ const drain=[]
+ for(const id of resources){
+  const o=w.ids[id]
+  if(!o){resources.delete(id);stages.delete(id);lost.push(id);continue}
+  // Only what the seat sees now: a cut tree behind fog keeps its last known look.
+  if(!vis[cell(o.x,o.y)])continue
+  const stage=nodeStage(o)
+  if(stage!==(stages.get(id)||0)){stages.set(id,stage);drain.push([id,stage])}
+ }
  const fx=w.fx.filter(f=>f.t>lastFx&&vis[cell(f.x,f.y)])
  lastFx=w.tick
  const shade=Buffer.alloc(vis.length*2)
@@ -111,7 +122,7 @@ function snapshot(){
   (survey<0?!w.block[-survey]:node.i===-1)
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
  send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
-  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
+  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
 async function api(op,extra={}){
