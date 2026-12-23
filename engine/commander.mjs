@@ -96,7 +96,7 @@ function develop(w,p,own,workers,sites,count){
  if(buildJobs.length>=Math.max(1,Math.min(3,Math.floor(workers.length/4))))return
  const has=k=>count[k]||0
  const headroom=p.cap-p.used-p.pending+sites.reduce((n,a)=>n+(a.build?types[a.k].capacity||0:0),0)
- const housing=headroom<(w.room.conquest?15:6)&&p.cap<500
+ const housing=headroom<(w.room.conquest?15:6)&&p.cap<(w.pop??500)
  const todo=[]
  if(housing||!has('home')&&!has('flats')){
   if(p.era&&p.stock[2]>=52&&p.stock[1]>=132)todo.push('flats')
