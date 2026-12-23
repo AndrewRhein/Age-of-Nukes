@@ -1,99 +1,595 @@
 extends RefCounted
-# Visuals only. Direct hits stay immediate in the simulation. Indirect fire
-# uses the launch event's flight time and a separate, sight-filtered impact.
-const CANNON=["lightTank","tank","heavyTank","destroyer","atGun","coastal","battleship"]
-const GUIDED=["rocket","manpad","sam","samSite","strikeDrone","apache"]
+# Battlefield rounds, trails, muzzle blasts and explosions as real objects in
+# the 3D field, lit and depth-sorted with the units that fire them. Direct hits
+# stay immediate in the simulation; indirect fire uses the launch event's
+# flight time and a separate, sight-filtered impact event.
+#
+# Three cheap layers carry everything:
+#  - pooled MeshInstance3D bodies (dart, shell, rocket, missile, bomb ...) that
+#    use the unit armor material, so a round is shaded like the gun it left;
+#  - one alpha-blended MultiMesh of smoke puffs and painted explosion cells;
+#  - one additive MultiMesh of glows: muzzle stars, tracers and rocket flames.
 
-static func kind(k,air=false):
+# Weapon looks. speed is in tiles per second for direct fire. arc is the apex
+# height as a share of the range; only indirect fire and climbing SAMs arc.
+const LOOKS={
+ "sabot":{"speed":42.,"arc":0.,"body":"dart","tracer":Color(1.,.55,.22),"tracer_len":1.5,"tracer_w":.11,"muzzle":"cannon","hit":"armor"},
+ "naval":{"speed":40.,"arc":0.,"body":"shell","tracer":Color(1.,.7,.3),"tracer_len":1.3,"tracer_w":.12,"muzzle":"naval","hit":"shell"},
+ "autocannon":{"speed":38.,"arc":0.,"tracer":Color(1.,.62,.24),"tracer_len":.85,"tracer_w":.075,"muzzle":"small","hit":"sparks","gap":.07},
+ "bullet":{"speed":34.,"arc":0.,"tracer":Color(1.,.86,.48),"tracer_len":.6,"tracer_w":.05,"muzzle":"tiny","hit":"dust","gap":.06},
+ "rpg":{"speed":15.,"arc":0.,"body":"rpg","flame":.32,"trail":"thin","muzzle":"backblast","hit":"armor"},
+ "agm":{"speed":21.,"arc":0.,"body":"missile","flame":.45,"trail":"thin","muzzle":"launch","hit":"armor"},
+ "aam":{"speed":27.,"arc":0.,"body":"missile","flame":.5,"trail":"white","muzzle":"launch","hit":"air"},
+ "sam":{"speed":20.,"arc":.1,"body":"missile","flame":.6,"trail":"white","muzzle":"launch","hit":"air"},
+ "artillery":{"arc":.32,"body":"shell","trail":"wisp","muzzle":"howitzer","indirect":true},
+ "mortar":{"arc":.62,"body":"mortar","muzzle":"mortar","indirect":true},
+ "mlrs":{"arc":.2,"body":"rocket","flame":.7,"trail":"dense","muzzle":"salvo","indirect":true},
+ "bomb":{"body":"bomb","indirect":true},
+ "torpedo":{"speed":7.,"arc":0.,"body":"torpedo","trail":"wake","hit":"splash"},
+ "breach":{"body":"slbm","flame":1.,"trail":"dense","muzzle":"breach"},
+}
+const BODY_LENGTH={"dart":.36,"shell":.55,"rocket":.82,"missile":.7,"rpg":.34,"bomb":.6,"mortar":.26,"torpedo":.7,"slbm":1.4}
+# Rounds per trigger pull for automatic weapons.
+const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3,"lav":2,"aa":4,"flak":4,
+ "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"corvette":2}
+
+# The weapon a unit fires decides the round. Aircraft and ships switch to
+# missiles against aircraft; attack helicopters alternate gun and Hellfire.
+static func look(k,to_air=false,tick=0):
  if k=="sub":return "torpedo"
  if k=="missileSub":return "breach"
- if k in CANNON:return "shell"
- if k in GUIDED or (air and k in ["fighter","jet","ship","frigate","cruiser","carrier"]):return "missile"
- return "shot"
+ if k=="arty":return "artillery"
+ if k=="mortar":return "mortar"
+ if k=="mlrs":return "mlrs"
+ if k=="bomber":return "bomb"
+ if k in ["tank","lightTank","heavyTank","destroyer","atGun"]:return "sabot"
+ if k in ["sam","samSite","manpad"]:return "sam"
+ if k in ["ship","frigate","cruiser","battleship","corvette","coastal"]:return "aam" if to_air else "naval"
+ if k in ["fighter","jet"]:return "aam" if to_air else "agm"
+ if k=="strikeDrone":return "agm"
+ if k=="rocket":return "rpg"
+ if k=="apache":return "aam" if to_air else ("agm" if int(tick)%2==0 else "autocannon")
+ if k=="cas":return "autocannon" if int(tick)%3 else "agm"
+ if k=="carrier":return "aam" if to_air and int(tick)%2==0 else "autocannon"
+ if k in ["bradley","lav","aa","flak","humvee","boat","fort"]:return "autocannon"
+ return "bullet"
 
-static func duration(style,distance):
- match style:
-  "shell":return clampf(distance*.024,.14,.32)
-  "torpedo":return clampf(distance*.082,.28,.88)
-  "breach":return clampf(.52+distance*.038,.6,1.24)
-  "missile":return clampf(distance*.043,.18,.62)
- return .17
+static func indirect(style):
+ return LOOKS[style].get("indirect",false)
 
-static func point(a:Vector3,b:Vector3,t:float,style,k,flight):
+# Seconds a round takes. Indirect fire passes the simulation's flight time.
+static func duration(style,distance,sim_flight=0.):
+ if sim_flight>0.:return sim_flight
+ if style=="breach":return clampf(.6+distance*.04,.7,1.4)
+ if style in ["artillery","mortar","mlrs"]:return clampf(.3+distance*.09,.5,1.3)
+ if style=="bomb":return .8
+ return clampf(distance/float(LOOKS[style].speed),.06,1.6)
+
+static func apex(style,a:Vector3,b:Vector3):
+ var arc=float(LOOKS[style].get("arc",0.))
+ if arc<=0.:return 0.
+ var d=Vector2(b.x-a.x,b.z-a.z).length()
+ if style=="sam":return clampf(d*arc,.25,1.4)
+ return clampf(d*arc,1.2 if style=="mortar" else .9,6.)
+
+# Position along the flight. Direct fire is a straight line from the muzzle.
+static func point(a:Vector3,b:Vector3,t:float,style,top=-1.):
  t=clampf(t,0.,1.)
+ if top<0.:top=apex(style,a,b)
+ if style=="bomb":
+  # Bombs keep the aircraft's forward speed and accelerate downward.
+  var q=a.lerp(b,t)
+  q.y=a.y+(b.y-a.y)*t*t
+  return q
+ if style=="breach":
+  # Clear the water vertically, pitch over, then descend on the target.
+  var q=a.lerp(b,smoothstep(.08,1.,t))
+  q.y=lerpf(a.y,b.y,t)+4.*t*(1.-t)*clampf(a.distance_to(b)*.29,1.8,4.6)
+  return q
  var p=a.lerp(b,t)
- var arc=4.*t*(1.-t)
- match style:
-  "arc":
-   var lift=1.06 if k=="mlrs" else 2.16 if k=="arty" else 2.78
-   p.y+=arc*lift*flight
-  "breach":
-   # Clear the water vertically, pitch over, then descend on the target.
-   p=a.lerp(b,smoothstep(.08,1.,t))
-   p.y+=arc*clampf(a.distance_to(b)*.29,1.8,4.6)
-  "missile":p.y+=arc*.33
-  "bomb":
-   # Bombs keep the aircraft's forward speed and accelerate downward.
-   p.y=a.y+(b.y-a.y)*t*t
+ p.y+=4.*top*t*(1.-t)
  return p
 
-static func draw_round(g,fx):
- var a=fx[0]
- var b=fx[1]
- var style=fx[3]
- var k=fx[4]
- var flight=fx[5]
- var t=fx[2]/flight
- var tip=g.proj(point(a,b,t,style,k,flight))
- var ahead=g.proj(point(a,b,t+.012,style,k,flight))
- var behind=g.proj(point(a,b,t-.012,style,k,flight))
- var dir=(ahead-behind).normalized()
- if dir==Vector2.ZERO:dir=Vector2.UP
- var size=clampf(g.zoom,.75,4.)
- var start=g.proj(a)
- var torpedo=style=="torpedo"
- var missile=style in ["missile","breach"] or k=="mlrs"
- if torpedo:
-  var wake=tip-dir*minf(start.distance_to(tip),21.*size)
-  for side in [-1.,1.]:
-   g.hud.draw_line(tip,wake+dir.orthogonal()*side*size*3.,Color("d4faffaa"),size,true)
- elif missile:
-  for j in range(1,6):
-   var tail=t-.031*j
-   if tail<=0.:break
-   var at=g.proj(point(a,b,tail,style,k,flight))
-   g.burst(at,size*(6.+j*2.),4,.67-j*.1)
- elif fx[2]<.12 and style!="bomb":
-  g.burst(start,size*(19. if k=="mortar" else 32.),0,1.-fx[2]/.12)
- if style=="arc" and not missile and fx[2]<.4:
-  g.burst(start+Vector2(5,-13)*fx[2],size*(19.+51.*fx[2]),5,.58-fx[2])
- # Draw the shell body, pointed cap and base band along the path tangent.
- var bomb=style=="bomb"
- var length_px=(13. if missile or torpedo else 6. if k=="mortar" else 10. if bomb else 8.)*size
- var base=tip-dir*length_px
- var nose=tip-dir*size*2.
- var normal=dir.orthogonal()*size*1.8
- var metal=Color("d1dcdf") if missile else Color("335264") if torpedo else Color("4e5844") if bomb else Color("89714a")
- g.hud.draw_line(base,nose,Color("191e20"),4.4*size,true)
- g.hud.draw_line(base,nose,metal,2.6*size,true)
- g.hud.draw_colored_polygon(PackedVector2Array([tip,nose+normal,nose-normal]),Color("f67943") if missile else Color("3a4236") if bomb else Color("fff0b0"))
- if missile:g.burst(base,size*9.,0)
- elif bomb:g.hud.draw_line(base,base-dir*size*2.5,Color("2b3127"),4.*size,true)
- elif not torpedo:g.hud.draw_line(base,base+dir*size*2.,Color("ffdb7a"),2.6*size,true)
+# ---------------------------------------------------------------- runtime
+var scene
+var atlas
+var mats
+var root
+var smoke
+var glow
+var bodies={}
+var pool={}
+var rounds=[]
+var puffs=[]
+var flashes=[]
+var lights=[]
+var nuke_born=-99.
+var nuke_center=Vector3.ZERO
+var clock=0.
+var cap_puffs=1800
+var cap_glow=700
+var rng=RandomNumberGenerator.new()
 
-static func impact(g,at,style,age):
- var t=clampf(age/.42,0.,1.)
- var size=clampf(g.zoom,.75,4.)
+func _init(parent,effects_texture,team_materials):
+ scene=parent
+ atlas=effects_texture
+ mats=team_materials
+ rng.seed=77
+ build_bodies()
+
+func ensure():
+ if root and is_instance_valid(root) and root.is_inside_tree():return
+ root=Node3D.new()
+ root.name="Rounds"
+ scene.add_child(root)
+ smoke=layer(preload("res://smoke.gdshader"),cap_puffs,5,true)
+ glow=layer(preload("res://glow.gdshader"),cap_glow,6,false)
+ pool.clear()
+ for r in rounds:r.node=null
+
+func layer(shader,count,priority,textured):
+ var mm=MultiMesh.new()
+ mm.transform_format=MultiMesh.TRANSFORM_3D
+ mm.use_colors=true
+ mm.use_custom_data=true
+ mm.mesh=QuadMesh.new()
+ mm.instance_count=count
+ mm.visible_instance_count=0
+ var node=MultiMeshInstance3D.new()
+ node.multimesh=mm
+ var mat=ShaderMaterial.new()
+ mat.shader=shader
+ if textured:mat.set_shader_parameter("atlas",atlas)
+ mat.render_priority=priority
+ node.material_override=mat
+ node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ node.custom_aabb=AABB(Vector3(-100,-60,-100),Vector3(420,260,420))
+ root.add_child(node)
+ return node
+
+# The scene owner frees every child on a new match; drop our handles too.
+func clear():
+ rounds.clear()
+ puffs.clear()
+ flashes.clear()
+ lights.clear()
+ pool.clear()
+ root=null
+
+# Fire one trigger pull. Bursts become several rounds a few frames apart.
+# opts: seat, to_air, flight (seconds, indirect fire), born (clock seconds), tick
+func fire(a:Vector3,b:Vector3,k,opts={}):
+ ensure()
+ var style=opts.get("style",look(k,opts.get("to_air",false),opts.get("tick",0)))
+ var p=LOOKS[style]
+ var born=float(opts.get("born",clock))
+ var seat=int(opts.get("seat",0))
  if style=="torpedo":
-  g.hud.draw_arc(at,1.+t*21.*size,0,TAU,20,Color(.81,.96,1.,1.-t),2.*size,true)
-  for j in range(-2,3):
-   var drop=g.flight_point(at,at+Vector2.RIGHT*j*7.*size,t,(31.-abs(j)*5.)*size)
-   g.hud.draw_line(drop,drop+Vector2.DOWN*5.*size,Color(.75,.93,1.,1.-t),2.*size,true)
+  a.y=.03
+  b.y=.03
+ var count=1 if p.has("body") else int(BURST.get(k,1))
+ var spread=clampf(a.distance_to(b)*.03,.05,.35)
+ var made=[]
+ for j in count:
+  var end=b
+  if j:end+=Vector3(rng.randf_range(-spread,spread),rng.randf_range(-.08,.12),rng.randf_range(-spread,spread))
+  var flight=duration(style,a.distance_to(end),float(opts.get("flight",0.)))
+  var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*float(p.get("gap",.07)),"flight":flight,
+   "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","trail":0.,
+   "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false)}
+  rounds.append(r)
+  made.append(r)
+ while rounds.size()>280:release(rounds.pop_front())
+ return made
+
+# Explosion where an indirect round, a bomb or the strategic strike lands.
+func blast(at:Vector3,k,born=-1.):
+ ensure()
+ if born<0.:born=clock
+ at.y=maxf(at.y,0.)
+ match k:
+  "silo":
+   # The strike's impact events arrive together, the first at ground zero.
+   if absf(born-nuke_born)>.05:
+    nuke_born=born
+    nuke_center=at
+    nuke(at,born)
+   else:
+    var delay=at.distance_to(nuke_center)*.045
+    dust(at,born+delay,rng.randf_range(1.6,2.6),rng.randf_range(3.,4.6),rng.randf_range(3.,5.),Color(.5,.43,.35,.72))
+    if rng.randf()<.35:cell(at+Vector3(0,.6,0),born+delay,rng.randf_range(.7,1.2),1.2,rng.randf_range(2.,3.2),Color(1,1,1,.9),1,3)
+  "mortar":boom(at,born,.75)
+  "mlrs":boom(at,born,1.)
+  "bomber":boom(at,born,1.55)
+  "missileSub":boom(at,born,1.25)
+  _:boom(at,born,1.15)
+
+# Ground zero: a white flash, a rising fireball, a stem and a spreading cap,
+# and a dust shockwave racing out across the field.
+func nuke(at,born):
+ flash(at+Vector3(0,3.,0),born,.8,42.,Color(1.,.95,.85,1.),0)
+ flash(at+Vector3(0,3.,0),born,.45,26.,Color(1.,.9,.7,1.),2)
+ cell(at+Vector3(0,2.5,0),born,1.1,7.,12.,Color(1,1,1,1),1,2)
+ for j in 3:
+  puff(at+Vector3(rng.randf_range(-1,1),3.+j,rng.randf_range(-1,1)),Vector3(0,3.4,0),born+.3+j*.15,3.2,7.,11.,Color(1,1,1,1),.35,.2,2)
+ for j in 12:
+  var h=j*1.05
+  puff(at+Vector3(rng.randf_range(-.4,.4),h,rng.randf_range(-.4,.4)),Vector3(0,.8,0),born+.4+j*.08,rng.randf_range(9.,12.),2.4,4.6,Color(.46,.39,.33,.85),.5,.25)
+ for j in 16:
+  var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/16.+rng.randf()*.3)
+  puff(at+Vector3(0,12.5+rng.randf_range(-1,1),0)+dir*rng.randf_range(1.,3.),dir*1.4+Vector3(0,.5,0),born+1.+rng.randf()*.4,rng.randf_range(10.,13.),5.,9.,Color(.4,.34,.3,.88),.4,.25)
+ for j in 4:
+  puff(at+Vector3(rng.randf_range(-2,2),12.+rng.randf_range(-1,1),rng.randf_range(-2,2)),Vector3(0,.6,0),born+1.2,3.,6.,9.,Color(1,1,1,.85),.4,.2,3)
+ for j in 44:
+  var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/44.+rng.randf()*.15)
+  puff(at+Vector3(0,.6,0)+dir*2.,dir*rng.randf_range(10.,13.),born+.15,rng.randf_range(6.,8.),3.,7.5,Color(.64,.57,.47,.82),.8,.15)
+
+func boom(at,born,s):
+ flash(at+Vector3(0,.35*s,0),born,.16,2.2*s,Color(1.,.8,.45),2)
+ cell(at+Vector3(0,.55*s,0),born,.42,1.1*s,1.9*s,Color(1,1,1,1),1,2)
+ cell(at+Vector3(0,.8*s,0),born+.12,.7,1.4*s,2.4*s,Color(1,1,1,.92),2,3)
+ for j in 3:
+  var off=Vector3(rng.randf_range(-.5,.5),0,rng.randf_range(-.5,.5))*s
+  dust(at+off,born+.05*j,.7*s,1.9*s,1.6+.4*j,Color(.52,.45,.36,.75))
+ puff(at+Vector3(0,.9*s,0),Vector3(.25,.9,.15),born+.35,2.2,.8*s,1.9*s,Color(.32,.3,.28,.6),.8,.6)
+ for j in 5:
+  var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(1.6,2.8),rng.randf_range(-1,1))*s*1.6
+  puff(at+Vector3(0,.2,0),dir,born,.55,.09*s,.06*s,Color(.13,.11,.09,.95),.01,-2.6)
+
+# ---------------------------------------------------------- particles
+# puff: [origin, velocity, born, life, size0, size1, color, cell, rotation, spin, drag, rise, seed]
+# A negative rise means a ballistic fleck (debris) falling under gravity.
+func puff(at:Vector3,vel:Vector3,born,life,s0,s1,color:Color,drag=1.2,rise=.35,cell_index=-1):
+ if puffs.size()>=cap_puffs:puffs.pop_front()
+ puffs.append([at,vel,float(born),float(life),s0,s1,color,cell_index,rng.randf()*TAU,rng.randf_range(-.6,.6),maxf(drag,.01),rise,rng.randf()*9.])
+
+func cell(at,born,life,s0,s1,color,first,last):
+ # Painted explosion frames from art/effects, played in place and crossfaded.
+ var span=float(last-first+1)
+ for j in range(first,last+1):
+  var start=born+life*(j-first)/span
+  if puffs.size()>=cap_puffs:puffs.pop_front()
+  puffs.append([at,Vector3.ZERO,start,life/span*1.35,lerpf(s0,s1,(j-first)/span),lerpf(s0,s1,(j-first+1)/span),color,j,0.,0.,1.,.3,0.])
+
+func dust(at,born,s0,s1,life,color):
+ var dir=Vector3(rng.randf_range(-1,1),0,rng.randf_range(-1,1)).normalized()
+ puff(at+Vector3(0,s0*.2,0),dir*1.4+Vector3(0,.4,0),born,life,s0,s1,color,2.2,.12)
+
+# flash: [at, born, life, size, color, shape, axis, width, rotation]
+# shapes: 0 soft glow, 1 streak along axis, 2 star, 3 flame along axis
+func flash(at,born,life,s,color,shape=0,axis=Vector3.ZERO,width=0.):
+ flashes.append([at,float(born),float(life),s,color,shape,axis,width,rng.randf()*TAU])
+
+# A glow for this frame only, for effects driven by an animation (the silo).
+func light(at,s,color,shape=0,axis=Vector3.ZERO,width=0.):
+ lights.append([at,s,color,shape,axis,width,0.])
+
+func muzzle(r):
+ var p=LOOKS[r.style]
+ var a=r.a
+ var dir=(point(r.a,r.b,.03,r.style,r.top)-a).normalized()
+ if dir==Vector3.ZERO:dir=Vector3.RIGHT
+ var side=dir.cross(Vector3.UP).normalized()
+ if side==Vector3.ZERO:side=Vector3.RIGHT
+ var born=r.born
+ match p.get("muzzle",""):
+  "cannon","naval":
+   var s=1.3 if p.muzzle=="naval" else 1.
+   flash(a+dir*.2*s,born,.09,1.5*s,Color(1.,.78,.42),2)
+   flash(a+dir*.5*s,born,.07,.9*s,Color(1.,.62,.25),1,dir*1.1*s,.45*s)
+   for j in 4:
+    var v=dir*(2.6 if j<2 else .8)+side*(.5 if j<2 else 1.7)*(1. if j%2 else -1.)+Vector3(0,.25,0)
+    puff(a+dir*.25,v*s,born,.8+.3*j,.3*s,1.05*s,Color(.74,.7,.62,.6),3.,.25)
+  "small":
+   flash(a+dir*.1,born,.05,.55,Color(1.,.75,.35),2)
+  "tiny":
+   flash(a+dir*.06,born,.04,.3,Color(1.,.82,.45),2)
+  "backblast":
+   flash(a+dir*.15,born,.07,.6,Color(1.,.7,.35),2)
+   for j in 3:puff(a-dir*.25,-dir*(1.8+j)+Vector3(0,.3,0),born,.8,.2,.7,Color(.8,.77,.72,.65),3.,.2)
+  "launch":
+   flash(a,born,.08,.7,Color(1.,.75,.4),0)
+   for j in 3:puff(a-dir*.3,-dir*(.8+j*.6)+Vector3(rng.randf_range(-.4,.4),.2,rng.randf_range(-.4,.4)),born,1.1,.3,.9,Color(.86,.85,.83,.7),2.,.3)
+  "howitzer":
+   flash(a+dir*.35,born,.12,2.4,Color(1.,.78,.45),2)
+   flash(a+dir*.6,born,.1,1.4,Color(1.,.6,.25),1,dir*1.8,.8)
+   for j in 6:
+    puff(a+dir*.4,dir*rng.randf_range(1.,3.)+side*rng.randf_range(-1.4,1.4)+Vector3(0,.5,0),born+j*.03,1.6+.25*j,.5,1.7,Color(.72,.68,.61,.66),2.2,.35)
+   dust(Vector3(a.x,0.,a.z),born,.8,2.,1.6,Color(.6,.53,.42,.5))
+  "mortar":
+   flash(a,born,.07,.6,Color(1.,.75,.4),2)
+   puff(a,Vector3(0,1.4,0),born,1.,.3,1.,Color(.76,.73,.67,.6),2.,.4)
+  "salvo":
+   flash(a,born,.1,1.,Color(1.,.72,.35),0)
+   for j in 3:puff(a-dir*.5,-dir*rng.randf_range(1.,2.5)+Vector3(rng.randf_range(-.6,.6),.4,rng.randf_range(-.6,.6)),born,1.8,.45,1.5,Color(.75,.73,.7,.7),1.8,.3)
+  "breach":
+   cell(Vector3(a.x,.1,a.z),born,.8,.8,1.6,Color(1,1,1,.9),12,15)
+   for j in 3:puff(Vector3(a.x,.2,a.z),Vector3(rng.randf_range(-1,1),.8,rng.randf_range(-1,1)),born,1.4,.5,1.5,Color(.9,.92,.95,.7),2.,.3)
+
+func impact(r):
+ var p=LOOKS[r.style]
+ var at=r.b
+ var born=r.born+r.flight
+ var dir=(r.b-point(r.a,r.b,.97,r.style,r.top)).normalized()
+ match p.get("hit",""):
+  "armor":
+   flash(at,born,.1,1.3,Color(1.,.85,.5),2)
+   cell(at+Vector3(0,.25,0),born,.35,.7,1.1,Color(1,1,1,1),1,2)
+   puff(at,Vector3(0,.8,0)-dir*.6,born+.08,1.4,.4,1.2,Color(.25,.23,.22,.65),1.5,.4)
+   for j in 4:puff(at,(-dir+Vector3(rng.randf_range(-1,1),rng.randf_range(.4,1.4),rng.randf_range(-1,1)))*2.,born,.35,.07,.04,Color(1.,.75,.35,1.),.01,-2.)
+  "shell":
+   flash(at,born,.12,1.6,Color(1.,.8,.45),2)
+   cell(at+Vector3(0,.4,0),born,.5,1.,1.7,Color(1,1,1,1),1,3)
+   dust(at,born,.5,1.4,1.4,Color(.55,.48,.38,.6))
+  "sparks":
+   flash(at,born,.05,.45,Color(1.,.78,.4),2)
+   if rng.randf()<.5:puff(at,Vector3(0,.6,0),born,.5,.15,.45,Color(.62,.56,.46,.55),2.,.2)
+  "dust":
+   if rng.randf()<.6:puff(Vector3(at.x,maxf(at.y-.3,.08),at.z),Vector3(0,.5,0),born,.45,.1,.32,Color(.66,.6,.5,.5),2.,.15)
+  "air":
+   flash(at,born,.12,1.4,Color(1.,.8,.45),0)
+   cell(at,born,.45,.7,1.3,Color(1,1,1,1),1,3)
+  "splash":
+   cell(Vector3(at.x,.05,at.z),born,.9,.9,1.8,Color(1,1,1,.95),12,15)
+
+# --------------------------------------------------------------- bodies
+func release(r):
+ if r.node and is_instance_valid(r.node):
+  r.node.visible=false
+  pool[r.body_key].append(r.node)
+ r.node=null
+
+func body_for(r):
+ var key=LOOKS[r.style].get("body","")
+ if key=="":return null
+ if not pool.has(key):pool[key]=[]
+ var node
+ if pool[key]:node=pool[key].pop_back()
  else:
-  var radius=32. if style=="shell" else 52. if style=="breach" else 41.
-  g.burst(at+Vector2(7.,-12.)*size*t,radius*size*(.48+t),5,.64*(1.-t))
-  if t<.74:g.burst(at,radius*size,1 if t<.19 else 2 if t<.42 else 3,1.-t)
-  if style=="shell" and t<.5:
-   for j in 5:
-    var ray=Vector2.RIGHT.rotated(j*1.257+.5)*size*28.*t
-    g.hud.draw_line(at+ray*.45,at+ray,Color(1.,.78,.34,1.-2.*t),size,true)
+  node=MeshInstance3D.new()
+  node.mesh=bodies[key]
+  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  root.add_child(node)
+ node.material_override=mats[clampi(r.seat,0,mats.size()-1)]
+ node.visible=true
+ r.body_key=key
+ return node
+
+static func aim(dir:Vector3):
+ var x=dir.normalized()
+ var up=Vector3.UP if absf(x.y)<.96 else Vector3.RIGHT
+ var z=x.cross(up).normalized()
+ return Basis(x,z.cross(x),z)
+
+# Nose position and travel direction of a live round, for tests and tools.
+func where(r,now=-1.):
+ if now<0.:now=clock
+ var t=clampf((now-r.born)/r.flight,0.,1.)
+ var pos=point(r.a,r.b,t,r.style,r.top)
+ var ahead=point(r.a,r.b,minf(1.,t+.02),r.style,r.top)
+ var behind=point(r.a,r.b,maxf(0.,t-.02),r.style,r.top)
+ var dir=ahead-behind
+ if dir.length()<.0001:dir=r.b-r.a
+ return [pos,dir.normalized()]
+
+# ---------------------------------------------------------------- frame
+func set_clock(now):
+ clock=now
+
+func advance(dt=0.):
+ clock+=dt
+ if not (root and is_instance_valid(root) and root.is_inside_tree()):
+  if rounds or puffs or flashes or lights:ensure()
+  else:return
+ var glows=lights
+ lights=[]
+ for j in range(rounds.size()-1,-1,-1):
+  var r=rounds[j]
+  var age=clock-r.born
+  if age<0.:
+   if r.node:r.node.visible=false
+   continue
+  if not r.muzzle:
+   r.muzzle=true
+   muzzle(r)
+  if age>=r.flight:
+   if r.hit:impact(r)
+   release(r)
+   rounds.remove_at(j)
+   continue
+  draw_round(r,age,glows)
+ for j in range(flashes.size()-1,-1,-1):
+  var f=flashes[j]
+  var age=clock-f[1]
+  if age>f[2]:
+   flashes.remove_at(j)
+   continue
+  if age<0.:continue
+  var fade=1.-age/f[2]
+  var c=f[4]
+  glows.append([f[0],f[3]*(.75+.25*fade),Color(c.r,c.g,c.b,c.a*fade),f[5],f[6],f[7],f[8]])
+ write_glow(glows)
+ write_smoke()
+
+func draw_round(r,age,glows):
+ var style=r.style
+ var p=LOOKS[style]
+ var w=where(r)
+ var pos:Vector3=w[0]
+ var dir:Vector3=w[1]
+ if p.has("body"):
+  if not r.node:r.node=body_for(r)
+  r.node.visible=true
+  var at=pos
+  if style=="torpedo":at.y=-.02
+  r.node.transform=Transform3D(aim(dir),at)
+ if p.has("tracer"):
+  # The visible streak never reaches back past the muzzle.
+  var length=minf(float(p.tracer_len),r.a.distance_to(pos))
+  if length>.02:glows.append([pos,length,Color(p.tracer.r,p.tracer.g,p.tracer.b,1.),1,dir*length,float(p.tracer_w),0.])
+ var back=float(BODY_LENGTH.get(p.get("body",""),0.))
+ if p.has("flame"):
+  var f=float(p.flame)*(.85+.15*sin(clock*53.+r.born*7.))
+  var tail=pos-dir*back
+  glows.append([tail,f,Color(1.,.72,.36,1.),3,dir*f*1.7,f*.5,0.])
+  glows.append([tail,f*1.4,Color(1.,.5,.18,.65),0,Vector3.ZERO,0.,0.])
+ # Trails are emitted by distance so speed never thins the column.
+ var kind=p.get("trail","")
+ if kind!="":
+  var spacing={"thin":.13,"white":.13,"dense":.14,"wake":.24,"wisp":.2}[kind]
+  var travelled=r.a.distance_to(pos)
+  var t=clampf(age/r.flight,0.,1.)
+  while r.trail+spacing<=travelled:
+   r.trail+=spacing
+   var share=r.trail/maxf(travelled,.001)
+   var at=point(r.a,r.b,t*share,style,r.top)-dir*back
+   var born=r.born+age*share
+   match kind:
+    "thin":puff(at,Vector3(0,.15,0),born,1.,.17,.5,Color(.72,.7,.67,.5),1.,.2)
+    "white":puff(at,Vector3(0,.1,0),born,1.6,.17,.65,Color(.93,.93,.91,.6),1.,.15)
+    "dense":puff(at,Vector3(rng.randf_range(-.2,.2),.2,rng.randf_range(-.2,.2)),born,1.5,.22,.85,Color(.7,.68,.66,.6),1.,.25)
+    "wisp":puff(at,Vector3(0,.1,0),born,.9,.15,.45,Color(.72,.7,.66,.4),1.,.1)
+    "wake":puff(Vector3(at.x,.04,at.z),Vector3.ZERO,born,1.2,.18,.55,Color(.88,.96,1.,.7),1.,0.)
+
+func write_glow(list):
+ var mm=glow.multimesh
+ var n=mini(list.size(),cap_glow)
+ if n==0 and mm.visible_instance_count==0:return
+ var buf=PackedFloat32Array()
+ buf.resize(cap_glow*20)
+ for i in n:
+  var g=list[i]
+  var o=i*20
+  var at:Vector3=g[0]
+  if int(g[3]) in [1,3]:
+   var axis:Vector3=g[4]
+   var w=float(g[5])
+   buf[o]=axis.x;buf[o+3]=at.x
+   buf[o+4]=axis.y;buf[o+5]=w;buf[o+7]=at.y
+   buf[o+8]=axis.z;buf[o+11]=at.z
+  else:
+   var s=float(g[1])
+   buf[o]=s;buf[o+3]=at.x
+   buf[o+5]=s;buf[o+7]=at.y
+   buf[o+10]=s;buf[o+11]=at.z
+  var c:Color=g[2]
+  buf[o+12]=c.r;buf[o+13]=c.g;buf[o+14]=c.b;buf[o+15]=c.a
+  buf[o+16]=float(g[3]);buf[o+17]=float(g[6])
+ mm.buffer=buf
+ mm.visible_instance_count=n
+
+func write_smoke():
+ var mm=smoke.multimesh
+ if puffs.is_empty() and mm.visible_instance_count==0:return
+ var buf=PackedFloat32Array()
+ buf.resize(cap_puffs*20)
+ var n=0
+ var keep=[]
+ for q in puffs:
+  var age=clock-q[2]
+  var life=q[3]
+  if age>life:continue
+  keep.append(q)
+  if age<0. or n>=cap_puffs:continue
+  var u=age/life
+  var at:Vector3
+  if q[11]<0.:
+   # Debris flecks fly ballistically and stop on the ground.
+   at=q[0]+q[1]*age
+   at.y=maxf(.02,q[0].y+q[1].y*age+q[11]*age*age*2.)
+  else:
+   var drag=q[10]
+   var travel=(1.-exp(-drag*age))/drag
+   at=q[0]+q[1]*travel+Vector3(.12*age,q[11]*age,.05*age)
+  var s=lerpf(q[4],q[5],1.-pow(1.-u,1.8))
+  var c:Color=q[6]
+  var alpha=c.a*minf(1.,age*14.+.25)*pow(1.-u,1.25)
+  if q[7]>=0 and q[7]<4:alpha=c.a*(1.-smoothstep(.6,1.,u))
+  var o=n*20
+  buf[o]=s;buf[o+3]=at.x
+  buf[o+5]=s;buf[o+7]=at.y
+  buf[o+10]=s;buf[o+11]=at.z
+  buf[o+12]=c.r;buf[o+13]=c.g;buf[o+14]=c.b;buf[o+15]=alpha
+  buf[o+16]=float(q[7]);buf[o+17]=q[8]+q[9]*age;buf[o+18]=q[12];buf[o+19]=u
+  n+=1
+ puffs=keep
+ mm.buffer=buf
+ mm.visible_instance_count=n
+
+# ------------------------------------------------------------ meshes
+# Low-poly rounds built along +X with the nose at the origin, colored by
+# vertex like the unit models (alpha 0 = plain paint, 1 = team color).
+func build_bodies():
+ var olive=Color(.36,.38,.27,0.)
+ var steel=Color(.5,.52,.52,0.)
+ var brass=Color(.71,.55,.27,0.)
+ var white=Color(.86,.86,.82,0.)
+ var dark=Color(.15,.16,.16,0.)
+ var team=Color(1,1,1,1.)
+ bodies.dart=solid([[0.,0.,steel],[-.06,.03,steel],[-.3,.03,steel]],[[-.25,-.36,.075,.012,dark]],8)
+ bodies.shell=solid([[0.,0.,olive],[-.08,.05,olive],[-.2,.09,olive],[-.4,.092,olive],[-.41,.098,brass],[-.47,.098,brass],[-.48,.09,dark],[-.55,.08,dark]],[],10)
+ bodies.mortar=solid([[0.,0.,olive],[-.05,.045,olive],[-.12,.052,olive],[-.19,.03,dark],[-.26,.016,dark]],[[-.18,-.26,.06,.008,dark]],8)
+ bodies.rocket=solid([[0.,0.,dark],[-.1,.05,olive],[-.68,.05,olive],[-.7,.052,team],[-.75,.052,team],[-.82,.045,dark]],[[-.62,-.8,.13,.01,olive]],8)
+ bodies.missile=solid([[0.,0.,white],[-.07,.036,white],[-.12,.04,dark],[-.16,.04,white],[-.5,.04,white],[-.52,.043,team],[-.57,.043,team],[-.7,.036,dark]],[[-.2,-.28,.08,.008,white],[-.56,-.7,.1,.008,white]],8)
+ bodies.rpg=solid([[0.,0.,olive],[-.05,.05,olive],[-.13,.052,olive],[-.16,.022,dark],[-.34,.02,dark]],[[-.28,-.34,.05,.006,dark]],8)
+ bodies.bomb=solid([[0.,.02,olive],[-.06,.07,olive],[-.16,.09,olive],[-.4,.09,olive],[-.43,.093,brass],[-.46,.09,olive],[-.6,.035,olive]],[[-.46,-.64,.12,.01,olive]],10)
+ bodies.torpedo=solid([[0.,.02,dark],[-.08,.06,dark],[-.62,.06,dark],[-.7,.03,dark]],[[-.6,-.7,.08,.01,dark]],8)
+ # Strategic re-entry vehicle: blunt nose, long cone, scorched heat shield.
+ bodies.rv=solid([[0.,.06,Color(.2,.17,.14,0.)],[-.06,.13,Color(.22,.18,.15,0.)],[-.2,.2,dark],[-.95,.4,dark],[-1.,.4,team],[-1.04,.36,dark]],[],12)
+ bodies.slbm=solid([[0.,0.,white],[-.18,.11,white],[-.35,.14,white],[-1.2,.14,white],[-1.22,.146,team],[-1.3,.146,team],[-1.4,.12,dark]],[],10)
+
+# profile: [x, radius, color] from nose to tail; fins: [x0, x1, span, thickness, color]
+static func solid(profile,fins,segments):
+ var v=PackedVector3Array()
+ var nrm=PackedVector3Array()
+ var col=PackedColorArray()
+ for i in profile.size()-1:
+  var x0=float(profile[i][0])
+  var r0=float(profile[i][1])
+  var x1=float(profile[i+1][0])
+  var r1=float(profile[i+1][1])
+  var c:Color=profile[i+1][2]
+  # Outward normal of the segment in the (axis, radius) plane.
+  var flat=Vector2(r1-r0,-(x1-x0)).normalized()
+  for s in segments:
+   var a0=TAU*s/segments
+   var a1=TAU*(s+1)/segments
+   var am=(a0+a1)*.5
+   var n=Vector3(flat.x,flat.y*cos(am),flat.y*sin(am))
+   var p=[Vector3(x0,r0*cos(a0),r0*sin(a0)),Vector3(x0,r0*cos(a1),r0*sin(a1)),Vector3(x1,r1*cos(a1),r1*sin(a1)),Vector3(x1,r1*cos(a0),r1*sin(a0))]
+   for idx in [0,1,2,0,2,3]:
+    v.append(p[idx])
+    nrm.append(n)
+    col.append(c)
+ var last=profile.back()
+ var lx=float(last[0])
+ var lr=float(last[1])
+ for s in segments:
+  var a0=TAU*s/segments
+  var a1=TAU*(s+1)/segments
+  for p in [Vector3(lx,0,0),Vector3(lx,lr*cos(a1),lr*sin(a1)),Vector3(lx,lr*cos(a0),lr*sin(a0))]:
+   v.append(p)
+   nrm.append(Vector3(-1,0,0))
+   col.append(last[2])
+ for f in fins:
+  for q in 4:
+   var ang=TAU*q/4.+PI/4.
+   var out=Vector3(0,cos(ang),sin(ang))
+   var side=Vector3(0,-sin(ang),cos(ang))
+   var fx0=float(f[0])
+   var fx1=float(f[1])
+   var span=float(f[2])
+   var tri=[Vector3(fx0,0,0)+out*.02,Vector3(fx1,0,0)+out*(span+.02),Vector3(fx1,0,0)+out*.02]
+   for flip in [1.,-1.]:
+    for p in tri:
+     v.append(p+side*float(f[3])*flip)
+     nrm.append(side*flip)
+     col.append(f[4])
+ var arrays=[]
+ arrays.resize(Mesh.ARRAY_MAX)
+ arrays[Mesh.ARRAY_VERTEX]=v
+ arrays[Mesh.ARRAY_NORMAL]=nrm
+ arrays[Mesh.ARRAY_COLOR]=col
+ var mesh=ArrayMesh.new()
+ mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+ return mesh

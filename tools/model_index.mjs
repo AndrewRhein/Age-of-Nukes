@@ -56,6 +56,7 @@ const EXTRA_PIECES={
  gate:[[S+'wall-gate-open','gate in a wall, open'],[S+'gate','gate in a reinforced wall'],[S+'gate-open','gate in a reinforced wall, open']],
  road:[[S+'road-x','road across']],
  bridge:[[S+'bridge-x','bridge across']],
+ silo:[['icbm-minuteman','launched missile']],
 }
 
 const field=(head,key)=>{

@@ -641,18 +641,30 @@ function facilities(types,catalog,encode){
   const origin=bounds.getCenter(new V()).setY(0)
   const sockets={},offsets={}
   if(k==='silo'){
+   // The silo launches the library's LGM-30G Minuteman III, fitted to the
+   // shaft's missile envelope. Its exhaust and smoke are drawn in the game.
+   const slot=root.getObjectByName('missile'),icbm=load(sites,125),rocket=icbm.root.getObjectByName('missile')
+   rocket.parent.remove(rocket)
+   rocket.position.set(0,0,0)
+   rocket.updateMatrixWorld(true)
+   const have=new THREE.Box3().setFromObject(rocket),want=new THREE.Box3()
+   slot.updateMatrixWorld(true)
+   for(const o of slot.children){o.updateMatrixWorld(true);want.expandByObject(o)}
+   const inv=new THREE.Matrix4().copy(slot.matrixWorld).invert()
+   want.applyMatrix4(inv)
+   const fit=(want.max.y-want.min.y)/(have.max.y-have.min.y)
+   rocket.traverse(o=>{if(o.isMesh&&o.material===icbm.team)o.material=m.team})
+   while(slot.children.length)slot.remove(slot.children[0])
+   rocket.scale.setScalar(fit)
+   rocket.position.y=want.min.y-have.min.y*fit
+   slot.add(rocket)
+   root.updateMatrixWorld(true)
    for(const name of ['east','west','missile']){
     const node=root.getObjectByName(name)
     node.userData.part=name
     offsets[name]=arr(node.position.clone().multiplyScalar(scale))
     node.position.set(0,0,0)
    }
-   const flame=new THREE.Mesh(new THREE.ConeGeometry(.25,2.5,14),new THREE.MeshBasicMaterial({color:0xffab34}))
-   flame.userData.part='plume'
-   flame.rotation.z=Math.PI
-   flame.position.y=-1.25/scale
-   flame.scale.setScalar(1/scale)
-   root.add(flame)
    sockets.travel=offsets.east[0]
    sockets.missileHeight=new THREE.Box3().setFromObject(root.getObjectByName('missile')).max.y*scale
   }else{
@@ -671,10 +683,10 @@ function facilities(types,catalog,encode){
     node.position.set(0,0,0)
    }
   }
-  const live=['west','east','missile','plume',...HANGAR_DOORS]
+  const live=['west','east','missile',...HANGAR_DOORS]
   const batches=collect(m,scale,origin,{},(_,names)=>names.find(n=>live.includes(n))||'pad',.008)
   const keys=Object.keys(batches)
-  const portrait=next++,frame=raster(atlas,portrait,side,Object.fromEntries(Object.entries(batches).filter(([name])=>name!=='plume')),offsets,0,null,1,Infinity,true)
+  const portrait=next++,frame=raster(atlas,portrait,side,batches,offsets,0,null,1,Infinity,true)
   const closed=k==='silo'?next++:portrait
   const preview=k==='silo'?raster(atlas,closed,side,{pad:batches.pad,east:batches.east,west:batches.west}):frame
   const footprint=[size.x*scale,size.z*scale]

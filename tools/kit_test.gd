@@ -127,13 +127,19 @@ func test():
    return
   vis.remove(probe[0])
  var incoming=[{"from":121,"i":0,"x":83.,"y":69.,"end":150.}]
- vis.update_strikes(incoming,125.)
+ # The warhead appears REENTRY ticks before impact, high in the sky, and
+ # its nose (the node origin) comes down on the announced point.
+ vis.update_strikes(incoming,150.-vis.REENTRY-1.)
  if not vis.incoming.is_empty():quit(46);return
- vis.update_strikes(incoming,130.)
+ vis.update_strikes(incoming,150.-vis.REENTRY+4.)
  var missile=vis.incoming[121]
  var first=missile.position.y
+ if first<20.:
+  printerr("Warhead starts too low")
+  quit(47)
+  return
  vis.update_strikes([],149.999)
- var tip=missile.position+missile.transform.basis.y*vis.db.catalog.silo.missileHeight
+ var tip=missile.position
  if first<=missile.position.y or tip.distance_to(Vector3(83.,0.,69.))>.01:
   printerr("Descent missed the impact point")
   quit(47)
@@ -446,7 +452,13 @@ func test():
     quit(2)
     return
    vis.update(u,.3,.601,true)
-   if before.distance_to(vis.muzzle(shot))>.0001:
+   # Indirect fire raises the gun or pod in action instead of returning flat.
+   if k in vis.ELEVATE:
+    if vis.muzzle(shot).y<before.y+.1:
+     printerr("Gun not raised in action ",k)
+     quit(3)
+     return
+   elif before.distance_to(vis.muzzle(shot))>.0001:
     printerr("Barrel did not return ",k)
     quit(3)
     return

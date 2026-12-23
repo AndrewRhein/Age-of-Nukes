@@ -1,5 +1,4 @@
 extends Node3D
-const Rounds=preload("res://projectiles.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
 const LIGHT=Color("e4edea")
@@ -278,48 +277,44 @@ func draw_intel():
    if not vis.objs.has(id):vis.update(u,0.,visual_clock,true)
   else:vis.remove(id)
 
-func direct_effect(start,target,k,tick,air=false):
- var style=Rounds.kind(k,air)
- if style=="torpedo":
-  start.y=.04
-  target.y=.04
- var flight=Rounds.duration(style,start.distance_to(target))
- effects.append([start,target,0.,style,k,flight,flight+(.35 if style=="shot" else .42),tick])
-
+# Rounds fly in the 3D field from the firing unit's real muzzle (see
+# projectiles.gd). Explosions of indirect fire, bombs and the strategic
+# strike arrive as their own sight-filtered impact events. Deaths stay here.
 func dispatch_effects():
  while waiting_fx and waiting_fx.front().t<=motion.cursor+.03:
   var f=waiting_fx.pop_front()
-  if effects.size()>=(94 if session.stress else 256):continue
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
   if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):continue
-  var pt=Vector3(f.x,.4,f.y)
-  var end=pt
-  var kind="shot"
-  var flight=.17
-  var ttl=.52
+  var born=f.t*.1
   if f.get("impact",false):
-   kind="impact"
-   ttl=.84
-  elif f.get("boom",false):
-   kind="wreck" if f.k in vis.ARMOR else "blast"
-   ttl=2.6 if kind=="wreck" else .58
+   vis.fx.blast(Vector3(f.x,0.,f.y),f.k,born)
+   continue
+  if f.get("boom",false):
+   if effects.size()>=(94 if session.stress else 256):continue
+   var pt=Vector3(f.x,.4,f.y)
+   var end=pt
+   var kind="wreck" if f.k in vis.ARMOR else "blast"
    if f.get("sky",false):end.y=f.get("height",2.5)
-  else:
-   pt=vis.muzzle(f)
-   end=Vector3(f.tx,f.get("height",2.8) if f.get("toAir",false) else .52,f.ty)
-   if f.get("bomb",false):
-    kind="bomb"
-    flight=.1*f.flight
-    ttl=flight
-    end.y=.14
-   elif f.has("flight"):
-    kind="arc"
-    flight=.1*f.flight
-    ttl=flight
-    end.y=.14
-  if kind=="shot":direct_effect(pt,end,f.k,f.t,f.get("toAir",false))
-  else:effects.append([pt,end,0.,kind,f.k,flight,ttl,f.t])
-  if effects.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
+   effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else .58,f.t])
+   continue
+  if session.stress and vis.fx.rounds.size()>=120:continue
+  var start=vis.muzzle(f)
+  var to_air=f.get("toAir",false)
+  var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
+  var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t)}
+  if f.get("bomb",false):
+   opts.style="bomb"
+   opts.flight=.1*f.flight
+   end.y=.14
+  elif f.has("flight"):
+   opts.flight=.1*f.flight
+   end.y=.14
+  elif not to_air:
+   # Direct fire strikes the face toward the gun, not the target's center.
+   var flat=Vector3(end.x-start.x,0.,end.z-start.z)
+   if flat.length()>1.:end-=flat.normalized()*.35
+  vis.fx.fire(start,end,f.k,opts)
+  if vis.fx.rounds.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
 
 func move_camera():
  var center=Vector3(focus.x,0.,focus.y)
@@ -389,6 +384,7 @@ func _process(dt):
     elif vis.objs.has(id):vis.remove(id)
    update_scene=false
   motion.advance(dt,state.speed,state.pause or state.win!=-1)
+  vis.fx.set_clock(motion.cursor*.1)
   vis.throttle=zoom<.81 or (units.size()>155 and zoom<1.6)
   for u in units.values():
    var id=int(u[0])
@@ -402,6 +398,7 @@ func _process(dt):
   dispatch_effects()
   vis.advance_remains(motion.cursor)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
+  vis.fx.advance()
   if place!="" and not showing_menu:
    var s=snap_pos(at(mouse))
    if s!=checked:
@@ -420,6 +417,7 @@ func _process(dt):
   if k=="silo":u[14]=fposmod(visual_clock*10.,96.)
   vis.update(u,dt,visual_clock)
   if db.types[k].get("b",false) and not db.catalog[k].get("flat",false):vis.objs[0].body.rotation.y=-spin
+  vis.fx.advance(dt)
   hud.queue_redraw()
  if page in ["inspect","game"]:
   for j in range(effects.size()-1,-1,-1):
@@ -580,10 +578,12 @@ func fire_demo():
  var rig=vis.objs[0]
  var a=rig.gun if rig.model.turret else rig.yaw
  var target=start+Vector3(cos(a),0,sin(a))*4
+ var now=vis.fx.clock
  if k in ["arty","mlrs","mortar"]:
-  effects.append([start,target,0.,"arc",k,.7,.7,0])
-  effects.append([target,target,-.7,"impact",k,0.,.84,0])
- else:direct_effect(start,target,k,0)
+  target.y=.14
+  vis.fx.fire(start,target,k,{"flight":.7,"born":now})
+  vis.fx.blast(target,k,now+.7)
+ else:vis.fx.fire(start,target,k,{"born":now})
  inspect_firing+=1
  tone(49,.33,true)
 
@@ -1255,10 +1255,7 @@ func show_fx():
   var a=proj(fx[0])
   var b=proj(fx[1])
   var small=db.types.get(fx[4],{}).get("art",fx[4])=="rifle"
-  if fx[3] in ["arc","bomb","shell","missile","breach","torpedo"]:
-   if age<fx[5]:Rounds.draw_round(self,fx)
-   elif not fx[3] in ["arc","bomb"]:Rounds.impact(self,b,fx[3],age-fx[5])
-  elif fx[3] in ["wreck","impact"]:
+  if fx[3]=="wreck":
    var wreck=fx[3]=="wreck"
    var scale_fx=clampf(zoom*(73. if wreck else 44. if fx[4]=="mortar" else 61.),22.,240.)
    if age<.48:
@@ -1270,11 +1267,6 @@ func show_fx():
    if wreck and age>.19 and age<.6:burst(b+Vector2(-.21,.04)*scale_fx,scale_fx*.59,1 if age<.31 else 2,1.-(age-.19)*2.35)
    var smoke=age/(2.6 if wreck else .84)
    burst(b+Vector2(.42,-.84)*smoke*scale_fx,scale_fx*(.54+smoke),4+mini(3,int(smoke*4)),.84*(1.-smoke))
-  elif fx[3]=="shot" and age<.17:
-   var t=age/.17
-   var to=a.lerp(b,t)
-   hud.draw_line(to,to-(b-a).normalized()*minf(to.distance_to(a),zoom*(4. if small else 8.)),Color("ffdf82"),1.5,true)
-   if age<.095:burst(a,clampf(zoom*(9 if small else 23),9,165),0)
   else:
    var blast=fx[3]=="blast"
    var t=age if blast else age-.17
