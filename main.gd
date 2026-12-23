@@ -1,4 +1,5 @@
 extends Node3D
+const Rounds=preload("res://projectiles.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
 const LIGHT=Color("e4edea")
@@ -236,6 +237,7 @@ func receive(p):
    nodes.erase(int(id))
    vis.remove(int(id))
   units=fresh
+  deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
@@ -266,12 +268,20 @@ func draw_intel():
    if not vis.objs.has(id):vis.update(u,0.,visual_clock,true)
   else:vis.remove(id)
 
+func direct_effect(start,target,k,tick,air=false):
+ var style=Rounds.kind(k,air)
+ if style=="torpedo":
+  start.y=.04
+  target.y=.04
+ var flight=Rounds.duration(style,start.distance_to(target))
+ effects.append([start,target,0.,style,k,flight,flight+(.35 if style=="shot" else .42),tick])
+
 func dispatch_effects():
  while waiting_fx and waiting_fx.front().t<=motion.cursor+.03:
   var f=waiting_fx.pop_front()
   if effects.size()>=(94 if session.stress else 256):continue
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
-  if not on_screen(Vector2(f.x,f.y),90):continue
+  if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):continue
   var pt=Vector3(f.x,.4,f.y)
   var end=pt
   var kind="shot"
@@ -292,8 +302,8 @@ func dispatch_effects():
     flight=.1*f.flight
     ttl=flight
     end.y=.14
-  var elapsed_fx=maxf(0.,(motion.cursor-f.t)*.1)
-  effects.append([pt,end,elapsed_fx,kind,f.k,flight,ttl,f.t])
+  if kind=="shot":direct_effect(pt,end,f.k,f.t,f.get("toAir",false))
+  else:effects.append([pt,end,0.,kind,f.k,flight,ttl,f.t])
   if effects.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
 
 func move_camera():
@@ -553,7 +563,7 @@ func fire_demo():
  if k in ["arty","mlrs","mortar"]:
   effects.append([start,target,0.,"arc",k,.7,.7,0])
   effects.append([target,target,-.7,"impact",k,0.,.84,0])
- else:effects.append([start,target,0.,"shot",k,.17,.52,0])
+ else:direct_effect(start,target,k,0)
  inspect_firing+=1
  tone(49,.33,true)
 
@@ -1165,22 +1175,9 @@ func show_fx():
   var a=proj(fx[0])
   var b=proj(fx[1])
   var small=db.types.get(fx[4],{}).get("art",fx[4])=="rifle"
-  if fx[3]=="arc":
-   var t=clampf(age/fx[5],0.,1.)
-   var rocket=fx[4]=="mlrs"
-   var height=clampf(zoom*(26. if rocket else 53. if fx[4]=="arty" else 68.)*fx[5],14.,212.)
-   var tip=flight_point(a,b,t,height)
-   if t<.19:burst(a,zoom*32.,0,1.-t*4.)
-   if rocket:
-    for j in range(1,6):
-     var tail=t-.029*j
-     if tail>0.:burst(flight_point(a,b,tail,height),zoom*(9.+j*2.),4,.68-j*.1)
-    burst(tip,zoom*12.,0)
-   else:
-    if age<.4:burst(a-Vector2(-5,13)*age,zoom*(19.+51.*age),5,.58-age)
-    var dir=(tip-flight_point(a,b,maxf(0.,t-.05),height)).normalized()
-    hud.draw_line(tip-dir*5.*zoom,tip,Color("2e251d"),3.*zoom,true)
-    hud.draw_line(tip-dir*2.*zoom,tip,Color("ffcc68"),1.6*zoom,true)
+  if fx[3] in ["arc","shell","missile","breach","torpedo"]:
+   if age<fx[5]:Rounds.draw_round(self,fx)
+   elif fx[3]!="arc":Rounds.impact(self,b,fx[3],age-fx[5])
   elif fx[3] in ["wreck","impact"]:
    var wreck=fx[3]=="wreck"
    var scale_fx=clampf(zoom*(73. if wreck else 44. if fx[4]=="mortar" else 61.),22.,240.)
@@ -1188,6 +1185,8 @@ func show_fx():
     burst(b+Vector2(0,scale_fx*.14),scale_fx*(.84+age),8+mini(3,int(age*9.)),.78*(1.-age/.48))
    if age<.6:
     burst(b-Vector2(0,scale_fx*age*.39),scale_fx*(.68+age),1 if age<.09 else 2 if age<.24 else 3,clampf(1.35-age*2.25,0.,1.))
+   if not wreck and fx[4]=="arty" and age<.3:
+    hud.draw_arc(b,scale_fx*(.12+age),0,TAU,24,Color(.94,.74,.46,.52*(1.-age/.3)),zoom*2.,true)
    if wreck and age>.19 and age<.6:burst(b+Vector2(-.21,.04)*scale_fx,scale_fx*.59,1 if age<.31 else 2,1.-(age-.19)*2.35)
    var smoke=age/(2.6 if wreck else .84)
    burst(b+Vector2(.42,-.84)*smoke*scale_fx,scale_fx*(.54+smoke),4+mini(3,int(smoke*4)),.84*(1.-smoke))
@@ -1239,7 +1238,11 @@ func qa():
    if rig.parts[rig.model.keys.find("missile")].visible or rig.parts[rig.model.keys.find("east")].position.x>.01:
     get_tree().quit(32)
     return
-   print("Verified launch confirmation, countdown, doors, missile and reset")
+   if not deck.launches.has(int(silo[0])) or deck.route_progress(state.strikes[0],motion.cursor)<=0.:
+    printerr("Missing missile route after liftoff")
+    get_tree().quit(33)
+    return
+   print("Verified launch confirmation, countdown, doors, missile route and reset")
    get_tree().quit()
   return
  if test=="orders":

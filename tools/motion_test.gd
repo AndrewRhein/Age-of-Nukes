@@ -1,6 +1,11 @@
 extends SceneTree
 
 func _init():
+ if not check_projectiles():
+  printerr("Projectile timing, path or class failed")
+  quit(4)
+  return
+ print("Pass: shell paths, mortar and artillery arcs, missiles and torpedoes")
  var clock=preload("res://motion.gd").new()
  for online in [false,true]:
   clock.reset(online)
@@ -37,3 +42,28 @@ func _init():
    return
  print("Pass: 60 Hz motion, angle wrap, repeated ticks and pause in both clock modes")
  quit(0)
+
+func check_projectiles():
+ var rounds=preload("res://projectiles.gd")
+ var a=Vector3(2.,.6,1.)
+ var b=Vector3(12.,.14,5.)
+ for k in ["lightTank","tank","heavyTank","destroyer","atGun"]:
+  if rounds.kind(k)!="shell":return false
+ for k in ["sam","samSite","rocket","manpad","apache","strikeDrone"]:
+  if rounds.kind(k)!="missile":return false
+ if rounds.kind("rifle")!="shot" or rounds.kind("sub")!="torpedo" or rounds.kind("missileSub")!="breach":return false
+ for k in ["tank","arty","mortar","mlrs","sub","missileSub","sam"]:
+  var indirect=k in ["arty","mortar","mlrs"]
+  var style="arc" if indirect else rounds.kind(k)
+  var flight=.9 if indirect else rounds.duration(style,a.distance_to(b))
+  if flight<=0.:return false
+  if not rounds.point(a,b,0.,style,k,flight).is_equal_approx(a):return false
+  if not rounds.point(a,b,1.,style,k,flight).is_equal_approx(b):return false
+  var mid=rounds.point(a,b,.5,style,k,flight)
+  if k in ["tank","sub"] and not mid.is_equal_approx(a.lerp(b,.5)):return false
+  if indirect and mid.y<=a.y:return false
+  if k=="missileSub":
+   var start=rounds.point(a,b,.06,style,k,flight)
+   var descent=rounds.point(a,b,.85,style,k,flight)
+   if start.x!=a.x or start.y<=a.y or mid.y<=start.y or descent.y>=mid.y or descent.y<=b.y:return false
+ return true

@@ -71,6 +71,7 @@ var producers=[]
 var structures=[]
 var chosen=[]
 var icon_cache={}
+var launches={}
 var last_tick=-1
 var local_notice=""
 var until=0
@@ -108,6 +109,7 @@ func _init(game):
  reset()
 
 func reset():
+ launches.clear()
  tree_open=false
  page=0
  engineering=false
@@ -868,6 +870,43 @@ func mini_click(p):
  var sx=d.x/(2.*scale_x)
  var sy=d.y/(2.*scale_y)
  return (Vector2(104,104)+Vector2(sy+sx,sy-sx)).clamp(Vector2.ZERO,Vector2(208,208))
+# Public warnings contain a destination, not permission to locate the silo.
+# Remember only launch sites observed in a visibility-filtered snapshot.
+func track_launches(strikes,visible,tick):
+ if not strikes:
+  launches.clear()
+  return
+ var active={}
+ for warning in strikes:
+  var id=int(warning.from)
+  var silo=visible.get(id)
+  if tick<=warning.lift and silo and silo[1]=="silo":
+   active[id]=[warning.end,Vector2(silo[3],silo[4])]
+  elif launches.has(id) and launches[id][0]==warning.end:
+   active[id]=launches[id]
+ launches=active
+
+func route_progress(warning,tick):
+ # The rising model clears its door at launch phase 68. The incoming
+ # model takes over for the last 24 ticks. Use the interpolated clock.
+ return clampf((tick-warning.lift-17.)/(warning.end-24.-warning.lift-17.),0.,1.)
+
+func draw_launch(warning):
+ var danger=map_point(Vector2(warning.x,warning.y))
+ var source=launches.get(int(warning.from))
+ var tick=g.motion.cursor
+ if source and tick>=warning.lift:
+  var origin=map_point(source[1])
+  var t=route_progress(warning,tick)
+  var pt=origin.lerp(danger,t)
+  if origin.distance_squared_to(danger)>1.:
+   h.draw_dashed_line(origin,danger,Color("ffbc78b0"),1.5,4.)
+   if t>0.:h.draw_line(origin,pt,Color("ff7448"),2.,true)
+  h.draw_circle(pt,4.,BLACK)
+  h.draw_circle(pt,2.6,GOLD)
+ # All players retain the impact warning, even when the source is hidden.
+ h.draw_arc(danger,float(warning.get("radius",16))*.89,0,TAU,24,Color("ff5238"),2.)
+
 func tactical_map():
  var y=top
  map_center=Vector2(x1+169,y+89)
@@ -891,9 +930,6 @@ func tactical_map():
    if n[5]==1 or g.vis.visibility and g.vis.visibility.get_pixel(int(n[1]),int(n[2])).r==0:continue
    var pt=map_point(Vector2(n[1],n[2]))
    rect(pt.x,pt.y,2.,2.,[Color("f6a557"),GREEN,Color("c6d2e0"),Color("0b0a12")][int(n[5])])
- for warning in g.state.get("strikes",[]):
-  var danger=map_point(Vector2(warning.x,warning.y))
-  h.draw_arc(danger,float(warning.get("radius",16))*.89,0,TAU,24,Color("ff5238"),2.)
  for ping in g.state.get("echoes",[]):
   var pp=map_point(Vector2(ping[0],ping[1]))
   border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
@@ -912,6 +948,7 @@ func tactical_map():
   var c=g.vis.palette[int(u[2])].lightened(.11)
   rect(p.x-rr,p.y-rr,rr*2,rr*2,c)
   if u[1]=="hq":border(Rect2(p-Vector2.ONE*4,Vector2.ONE*8),GOLD)
+ for warning in g.state.get("strikes",[]):draw_launch(warning)
  var c1=map_point(g.at(Vector2(0,32)))
  var c2=map_point(g.at(Vector2(g.size.x,top)))
  var view=Rect2(c1,c2-c1)
