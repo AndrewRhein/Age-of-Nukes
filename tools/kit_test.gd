@@ -455,6 +455,21 @@ func test():
     printerr("Kneeling recoil missing ",k)
     quit(7)
     return
+  if k in ["tank","lav","destroyer"]:
+   # Pulling away squats the hull, raises dust or a wake, and the hull settles when it stops.
+   var start=u[3]
+   for j in 8:
+    u[3]=start+.02*j*j
+    vis.update(u,1./30.,5.+j/30.,false)
+   if rig.body.rotation.z<=.002 or not rig.has("trail") or not rig.trail.emitting:
+    printerr("Missing hull squat or trail ",k," ",rig.body.rotation.z)
+    quit(68)
+    return
+   for j in 90:vis.update(u,1./30.,6.+j/30.,false)
+   if rig.trail.emitting or (k!="destroyer" and absf(rig.body.rotation.z)>.002):
+    printerr("Hull did not settle ",k)
+    quit(69)
+    return
   if m.get("marine",false) or k in vis.ARMOR:
    vis.retire({"from":id,"t":9,"seat":0,"k":k})
    vis.advance_remains(12)

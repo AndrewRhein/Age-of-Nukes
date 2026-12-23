@@ -537,6 +537,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   rig.parts[idx].material_override=damaged_material(team_mats[seat],tile,model.portrait,seat,level,d.size)
   rig.damage=level
  body.rotation.y=-rig.yaw
+ if not d.get("b",false) and not d.get("air",false):vehicle_motion(rig,d,u,time)
  for j in rig.parts.size():
   var part=rig.parts[j]
   if u[1]=="fpv":
@@ -583,6 +584,102 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.gear_time=time
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
+
+const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
+# Hulls answer to their own movement: they squat when they pull away, dip when
+# they stop, lean out of turns and rock back when the main gun fires. Ships
+# ride a slow swell. Land vehicles raise dust and ships push a wake.
+func vehicle_motion(rig,d,u,time):
+ var dt=clampf(time-rig.get("motion_time",time),0.,.1)
+ rig.motion_time=time
+ var pos=rig.root.position
+ var prev=rig.get("motion_pos",pos)
+ rig.motion_pos=pos
+ var heading=Vector3(cos(rig.yaw),0.,sin(rig.yaw))
+ var speed=rig.get("speed",0.)
+ var accel=0.
+ var turning=0.
+ if dt>0.:
+  var now=(pos-prev).dot(heading)/dt
+  var smooth=lerpf(speed,now,1.-exp(-dt*8.))
+  accel=clampf((smooth-speed)/dt,-6.,6.)
+  speed=smooth
+  turning=clampf(angle_difference(rig.get("motion_yaw",rig.yaw),rig.yaw)/dt,-3.,3.)
+ rig.speed=speed
+ rig.motion_yaw=rig.yaw
+ var sea=d.get("sea",false)
+ var lean=.05 if u[1] in WHEELED else .022
+ var pitch=clampf(.016*accel,-.06,.06)
+ var roll=clampf(-lean*turning*absf(speed)*.35,-.07,.07)
+ var heave=0.
+ if sea:
+  var phase=float(u[0])*1.7
+  pitch+=.018*sin(time*.8+phase)
+  roll+=.03*sin(time*.6+phase*1.3)
+  heave=.025*sin(time*1.1+phase)
+ var ease=1.-exp(-dt*7.)
+ rig.pitch=lerpf(rig.get("pitch",0.),pitch,ease)
+ rig.roll=lerpf(rig.get("roll",0.),roll,ease)
+ # A short rock against the shot, gone a quarter second after firing.
+ var rock=0.
+ if rig.model.turret and rig.fire<.25 and u[1] in ARMOR:rock=.045*sin(rig.fire*25.)*(1.-rig.fire/.25)
+ var rel=rig.gun-rig.yaw
+ rig.body.rotation.z=rig.pitch+rock*cos(rel)
+ rig.body.rotation.x=rig.roll-rock*sin(rel)
+ if sea and not d.get("sub",false):rig.body.position.y=heave
+ if throttle:return
+ var moving=absf(speed)>.35
+ if moving and not rig.has("trail"):
+  rig.trail=trail(rig,sea)
+ if rig.has("trail"):
+  var back=-heading*rig.model.footprint[0]*.5
+  rig.trail.position=back+Vector3(0.,.04 if sea else .08,0.)
+  rig.trail.emitting=moving
+
+func trail(rig,sea):
+ var p=CPUParticles3D.new()
+ p.amount=18 if sea else 14
+ p.lifetime=1.6 if sea else 1.1
+ p.local_coords=false
+ p.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+ var w=rig.model.footprint[1]*.4
+ p.emission_box_extents=Vector3(.08,.02,maxf(.08,w))
+ p.direction=Vector3(0.,1.,0.)
+ p.spread=60.
+ p.gravity=Vector3(0.,-.05 if sea else .12,0.)
+ p.initial_velocity_min=.05
+ p.initial_velocity_max=.25
+ p.scale_amount_min=.6
+ p.scale_amount_max=1.
+ var grow=Curve.new()
+ grow.add_point(Vector2(0.,.35))
+ grow.add_point(Vector2(1.,1.))
+ p.scale_amount_curve=grow
+ var fade=Gradient.new()
+ var tint=Color(.93,.96,.98) if sea else Color(.62,.55,.43)
+ fade.set_color(0,Color(tint,.55 if sea else .42))
+ fade.set_color(1,Color(tint,0.))
+ p.color_ramp=fade
+ var quad=QuadMesh.new()
+ quad.size=Vector2.ONE*(.5 if sea else .42)
+ var mat=StandardMaterial3D.new()
+ mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ mat.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
+ mat.vertex_color_use_as_albedo=true
+ var puff=GradientTexture2D.new()
+ puff.fill=GradientTexture2D.FILL_RADIAL
+ puff.fill_from=Vector2(.5,.5)
+ puff.fill_to=Vector2(.5,0.)
+ var soft=Gradient.new()
+ soft.set_color(0,Color(1,1,1,1))
+ soft.set_color(1,Color(1,1,1,0))
+ puff.gradient=soft
+ mat.albedo_texture=puff
+ quad.material=mat
+ p.mesh=quad
+ rig.root.add_child(p)
+ return p
 
 # Reuse the missile mesh from the public launch. Only the announced
 # impact point and timer are needed, even if the original silo is gone.
