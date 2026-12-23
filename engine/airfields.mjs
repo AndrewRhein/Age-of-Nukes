@@ -22,9 +22,11 @@ function assign(w,u,b){
 function free(w,b){
  return !(w.ids[b.strip]?.hp>0)
 }
+// b.stretch lengthens the strip for tools/airfield_paths.mjs only. Matches
+// never set it, so every placed airfield keeps the 11 by 3 runway.
 function dock(b,far){
  const offset=b.k==='airport'?(far?5:-2.7):b.k==='runway'?(far?1.25:-1.25):0
- return {x:b.x+offset,y:b.y}
+ return {x:b.x+offset*(b.stretch||1),y:b.y}
 }
 // Very small lists (at most six). Keep an arrival committed once it
 // starts final so that a newly recalled aircraft cannot steal its strip.
@@ -230,7 +232,7 @@ export function sortie(w,u){
   const out=u.flight==='takeoff'
   const end=dock(b,out)
   u.angle=out?0:Math.PI
-  const speed=.22+.27*Math.min(1,Math.abs(u.x-dock(b,false).x)/7)
+  const speed=.22+.27*Math.min(1,Math.abs(u.x-dock(b,false).x)/(7*(b.stretch||1)))
   u.x+=Math.sign(end.x-u.x)*Math.min(speed,Math.abs(end.x-u.x))
   u.y=end.y;u.move=true
   if(Math.abs(end.x-u.x)<.01){
@@ -302,7 +304,7 @@ export function runwayPose(w,u){
  const b=w.ids[u.home]
  if(!ready(b)||b.k==='carrier')return 0
  const far=dock(b,true),distance=Math.hypot(far.x-u.x,far.y-u.y)
- if(u.flight==='takeoff')return -Math.max(0,1-distance/(b.k==='airport'?2.4:1))
+ if(u.flight==='takeoff')return -Math.max(0,1-distance/(b.k==='airport'?2.4*(b.stretch||1):1))
  if(!free(w,b)||u.flight==='holding'||b.final&&b.final!==u.id)return 0
  return Math.max(0,1-distance/8)
 }

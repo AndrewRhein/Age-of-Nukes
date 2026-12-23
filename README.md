@@ -125,7 +125,18 @@ Open **Model viewer** and choose a role from the dropdown. For houses, apartment
 
 The airfield uses the open hangar and runway from model 123. Its mesh occupies the existing 11 by 3 tiles. Aircraft use a smaller display scale on the runway to fit the door, then return to flight scale as they climb. Model 124 supplies the seven-tile-square launch complex. It opens the two blast doors and raises the included Titan II. The same missile appears above the announced target during the last 2.4 seconds of flight. The public target is fixed at launch.
 
-Run `node tools/airfield_clearance.mjs` after baking to compare larger lots. With the current models, a 15×5 lot fits both fighters at flight scale. A 25×7 lot fits all six aircraft using the existing wing margin and a conservative check for parking in either direction. Across 36 Conquest starts (three maps, three seeds, four seats), 12 had no legal 25×7 site in the 41×41 search window centered on HQ. All 36 had room for 11×3 and 15×5. These measurements cover static clearance and initial placement. Keep the current size and taxi scaling until larger lots have been tested with actual takeoff and landing paths, city starts and bot access lanes.
+Run `node tools/airfield_clearance.mjs` after baking to compare larger lots. With the current models, a 15×5 lot fits both fighters at flight scale. A 25×7 lot fits all six aircraft using the existing wing margin and a conservative check for parking in either direction. Across 36 Conquest starts (three maps, three seeds, four seats), 12 had no legal 25×7 site in the 41×41 search window centered on HQ. All 36 had room for 11×3 and 15×5. These measurements cover static clearance and initial placement.
+
+Run `node tools/airfield_paths.mjs` to fly real departures and arrivals on longer strips. It needs no bake. It launches six aircraft, sends them 32 tiles out and recalls them together, using the same turn radii, holding rings and straight final as a match. Results on map 0:
+
+| Lot | Runway (tiles) | Launch 6 (s) | Recover 6 mixed (s) | Recover 6 heavy (s) | Go-arounds | Starts with no site |
+|---|---|---|---|---|---|---|
+| 11×3 | 7.7 | 14.5 | 31.1 | 42.5 | 0 | 0 of 36 |
+| 15×5 | 10.5 | 19.3 | 42.7 | 65.3 | 6 | 0 of 36 |
+| 19×5 | 13.3 | 24.1 | 51.9 | 67.3 | 8 | 1 of 36 |
+| 25×7 | 17.5 | 31.3 | 53.1 | 78.8 | 8 | 12 of 36 |
+
+A longer strip keeps each aircraft on the runway longer, so launches and recoveries slow down and later arrivals go around. The landing pattern stays on the map at every start for all four sizes. The 11×3 lot stays the default. A larger lot only pays off visually, and it would need a faster touchdown and rollout on the longer strip to keep the same sortie rate. Matches never stretch the runway: `b.stretch` is read only by this tool.
 
 Standalone military buildings 84–90 remain in use. City lots 91–122 are selected by the PC baker. The other ballistic missile designs and additional soldiers stay available for future roles and national variations. Keep all model library sources intact. The runtime loads only the selected meshes and sprites.
 
