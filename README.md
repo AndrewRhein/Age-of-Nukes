@@ -129,7 +129,7 @@ Click and drag concrete or reinforced walls to build up to 60 segments at once. 
 
 To block traffic, park a ground unit on a gate or bridge. Use **Stop** and **Stand ground** to keep defenders in place, including in one-tile gaps between structures. Other troops must use an open route or stop short. Move or destroy the blocker to reopen passage. Give a fresh order to groups that have already stopped. A four-tile gate has room for parallel lanes. Stalled builders and gatherers check nearby traffic for a detour around a parked line. The units holding it stay in place.
 
-Damaged buildings smoke below 65% health and burn below 42%. Repairs reverse the effect. Destroyed buildings, including gates, walls, gun emplacements and silos, collapse and leave cosmetic debris for 60 game seconds. Fields, pipelines and road, bridge and runway surfaces are exempt. The site can be rebuilt immediately.
+Damaged buildings smoke below 65% health and burn below 42%. Smoke and flames follow fixed surfaces on the selected building style, wall corner or gate position. Large buildings burn at a second point below 25%. Repairs reverse the effect. Destroyed buildings, including gates, walls, gun emplacements and silos, collapse and leave cosmetic debris for 60 game seconds. Fields, pipelines and road, bridge and runway surfaces are exempt. The site can be rebuilt immediately.
 
 ## Solo opponents
 

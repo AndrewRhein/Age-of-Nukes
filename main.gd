@@ -1074,7 +1074,7 @@ func paint():
   var p=pp[0]
   var b=d.get("b",false)
   if b and not u[9] and u[7]<u[8]*.65 and not d.get("surface",false) and u[1]!="field":
-   building_damage(u,p,pp[1],d.size)
+   building_damage(u,vis.objs[id],d.size)
   if sel and selected.size()==1 and own(u) and show_vision:
    var anchor=screen(Vector2(u[3],u[4]))
    hud.draw_set_transform(anchor,0,Vector2(1,.5))
@@ -1139,14 +1139,13 @@ func flight_point(a,b,t,height):
  return a.lerp(b,t)-Vector2(0.,height*4.*t*(1.-t))
 
 # Draw from the interpolated match clock so pausing freezes every plume.
-func building_damage(u,point:Vector2,height:float,tiles:float):
+func building_damage(u,rig,tiles:float):
  var hp=float(u[7])/u[8]
  var width=tiles*zoom*21.
- if u[1]=="airport":point+=Vector2(-80,-40)*zoom
  var count=2 if hp<.25 and tiles>=3 else 1
  for j in count:
   var phase=motion.cursor*.1+int(u[0])*.73+j*2.13
-  var seat=point+Vector2(width*(-.21 if j else .14),-height*(.28 if j else .52))
+  var seat=proj(vis.damage_point(rig,u[14],j))
   var scale_fx=clampf(width*.52,16*zoom,65*zoom)
   if hp<.42:
    for i in 3:

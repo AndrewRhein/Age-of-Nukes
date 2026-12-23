@@ -9,6 +9,36 @@ func test():
  var vis=preload("res://visuals.gd").new(scene)
  vis.roster=[{"civ":0}]
  var tested=0
+ # Project the damage sockets back onto each finished portrait. Catch
+ # smoke over empty pixels, including open gates and alternate city lots.
+ var image=vis.textures.shared.get_image()
+ var surfaces=0
+ for k in vis.db.types:
+  var d=vis.db.types[k]
+  if not d.get("b",false) or d.get("surface",false) or k=="field":continue
+  var model=vis.db.catalog[k]
+  for tile in model.get("skins",model.get("variants",[model])):
+   if tile.get("fire",[]).size()!=2:
+    printerr("Missing fire seats ",k)
+    quit(60)
+    return
+   var slot=int(tile.get("slot",model.portrait))
+   var points=[]
+   for xyz in tile.fire:
+    var p=Vector3(xyz[0],xyz[1],xyz[2])
+    var uv=Vector2(.5,tile.anchor)+Vector2(.707107*(p.x-p.z),.353553*(p.x+p.z)-.866025*p.y)/tile.span
+    var pixel=Vector2i(uv*256)+Vector2i(slot%16,int(slot/16))*256
+    if p.y<=0 or not Rect2(0,0,1,1).has_point(uv) or image.get_pixelv(pixel).a<.95:
+     printerr("Unsupported fire seat ",k," ",slot," ",p)
+     quit(61)
+     return
+    points.append(uv)
+   if points[0].distance_to(points[1])<.12:
+    printerr("Overlapping fire seats ",k," ",slot)
+    quit(62)
+    return
+   surfaces+=1
+ print("Checked visible damage surfaces on ",surfaces," building frames")
  var soldiers={"rifle":"us-marine","mg":"us-m250","rocket":"us-javelin","manpad":"ua-stinger",
   "sniper":"ru-svd","special":"us-seal","scout":"ph-scout","medic":"us-medic",
   "engineer":"de-breacher","mortar":"fi-mortar","operator":"us-drone-op"}
@@ -120,6 +150,19 @@ func test():
     printerr("Temporary art left on completed building ",k)
     quit(56)
     return
+   if not def.get("surface",false) and k!="field":
+    var frames=m.get("variants",[rig.model])
+    for frame in frames.size():
+     u[14]=frame
+     vis.update(u,.016,.35,true)
+     var point=frames[frame].fire[0]
+     var expected=Vector3(u[3]+point[0],point[1],u[4]+point[2])
+     if not vis.damage_point(rig,u[14],0).is_equal_approx(expected):
+      printerr("Damage point misplaced ",k," ",frame)
+      quit(63)
+      return
+    u[14]=0
+    vis.update(u,.016,.36,true)
    if m.turret:
     # A full turn sweeps a disk centered on the mount, not the lot center.
     for part in rig.parts:

@@ -418,6 +418,15 @@ func update(u,dt,time,instant=false):
  else:b.scale.y=1.
 
 
+func site_tile(model,frame):
+ if not model.has("variants"):return model
+ return model.variants[clampi(int(frame),0,model.variants.size()-1)]
+
+func damage_point(rig,frame,index):
+ var tile=site_tile(rig.model,frame)
+ var p=tile.fire[index]
+ return rig.root.position+rig.body.transform*Vector3(p[0],p[1],p[2])
+
 func update_kit(rig,u,d,seat,air,time,action):
  var model=rig.model
  var body=rig.body
@@ -440,8 +449,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   return
  # A full timer is still a walkable plan. Only actual builder work advances
  # the site, so pausing, leaving sight and returning never restart the art.
- var tile=model
- if model.has("variants"):tile=model.variants[clampi(int(u[14]),0,model.variants.size()-1)]
+ var tile=site_tile(model,u[14])
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
