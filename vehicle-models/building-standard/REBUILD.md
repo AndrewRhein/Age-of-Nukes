@@ -31,9 +31,9 @@ Write each building to `buildings/<id>.js` (city styles: `buildings/<style>.js`)
 
 | Done | ID | Building | Lot (tiles) | Replaces | What makes it itself |
 |---|---|---|---|---|---|
-| [ ] | `camp` | Barracks | 3 × 3 | B-078 | Dormitory block, watch tower, flag |
+| [ ] | `camp` | Barracks | 3 × 3 | B-078 | Dormitory block and watch tower |
 | [ ] | `academy` | Military academy | 4 × 4 | B-079 | Parade front, training tower, lecture hall |
-| [ ] | `garage` | Vehicle factory | 4 × 4 | B-080 | Row of vehicle bays, one armored vehicle driving out |
+| [ ] | `garage` | Vehicle factory | 4 × 4 | B-080 | Row of vehicle bays, an armored vehicle visible inside one |
 | [ ] | `works` | Artillery factory | 4 × 4 | B-082 | Vaulted boring hall, big gun barrel on a test mount |
 | [ ] | `airport` | Airfield | 11 × 3 | B-123 | Open hangar on the end of the runway. Moving aircraft pass through it, see Special cases |
 | [ ] | `heliport` | Helipad | 3 × 3 | B-084 | Raised round pad with lights, small hangar and control cab |
@@ -47,7 +47,7 @@ Write each building to `buildings/<id>.js` (city styles: `buildings/<style>.js`)
 
 | Done | ID | Building | Lot (tiles) | Replaces | What makes it itself |
 |---|---|---|---|---|---|
-| [ ] | `hq` | Headquarters | 5 × 5 | B-056 | The most important building in the base: command tower with antennas and flag |
+| [ ] | `hq` | Headquarters | 5 × 5 | B-056 | The most important building in the base: command tower with antennas |
 | [ ] | `farm` | Barn | 3 × 3 | B-059 | Modern barn with grain silos |
 | [ ] | `mine` | Mining camp | 2 × 2 | B-062 | Headframe with winding wheel, ore conveyor |
 | [ ] | `oil` | Oil pump | 3 × 3 | B-063 | Nodding pumpjack, wellhead, small tank |
