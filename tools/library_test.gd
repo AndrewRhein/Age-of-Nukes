@@ -1,0 +1,94 @@
+extends SceneTree
+
+class MockGame extends Node:
+ var page="home"
+ var size=Vector2(1280,720)
+ var vis={"textures":{}}
+ var db={}
+ var inspect_keys=["tank","home","flats","office","market","ship","cargo"]
+ var inspect_idx=0
+ var inspect_calls=0
+ func home():page="home"
+ func inspect():inspect_calls+=1
+
+func _init():
+ call_deferred("test")
+
+func fail(message,code):
+ printerr(message)
+ quit(code)
+
+func find_model(lib,id):
+ for model in lib.models:
+  if model.id==id:return model
+ return null
+
+func test():
+ var game=MockGame.new()
+ game.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ root.add_child(game)
+ var lib=preload("res://library.gd").new()
+ game.add_child(lib)
+ await process_frame
+
+ if lib.models.size()!=332 or int(lib.data.used)!=119 or int(lib.data.unused)!=213:
+  fail("Model library totals do not match the generated inventory",61)
+  return
+ if lib.ids_for("tank")!=["G-001"] or lib.ids_for("home",3)!=["B-094"]:
+  fail("Model role or city-style lookup failed",62)
+  return
+ if lib.ids_for("home").size()!=8 or lib.ids_for("market").size()!=10:
+  fail("Model style families are incomplete",63)
+  return
+
+ var tank=find_model(lib,"G-001")
+ var unused=find_model(lib,"G-003")
+ var wall=find_model(lib,"B-044")
+ if tank==null or unused==null or wall==null or not tank.used or unused.used:
+  fail("Stable model IDs or usage flags are missing",64)
+  return
+
+ lib.query="t-90m"
+ lib.show=0
+ lib.kind=0
+ if not lib.matches(tank) or lib.matches(unused):
+  fail("Model search failed",65)
+  return
+ lib.query=""
+ lib.show=1
+ if not lib.matches(tank) or lib.matches(unused):
+  fail("Used-model filter failed",66)
+  return
+ lib.show=2
+ if lib.matches(tank) or not lib.matches(unused):
+  fail("Unused-model filter failed",67)
+  return
+ lib.show=0
+ lib.kind=lib.CATEGORIES.find("Aircraft")
+ if lib.matches(tank) or not lib.matches(find_model(lib,"V-021")):
+  fail("Model category filter failed",68)
+  return
+
+ if lib.target(tank).get("key","")!="tank" or not lib.target(wall).is_empty():
+  fail("3D viewer target or surface exclusion failed",69)
+  return
+ lib.query=""
+ lib.show=0
+ lib.kind=0
+ lib.open()
+ if not lib.root.visible or lib.shown.size()!=332 or lib.list.item_count!=332:
+  fail("Model library did not build the full list",70)
+  return
+ lib.query="container vessel"
+ lib.fill()
+ if not lib.shown.any(func(model):return model.id=="P-008"):
+  fail("Search did not find the procedural freight model",71)
+  return
+ lib.chosen="G-001"
+ lib.view()
+ if game.inspect_calls!=1 or game.inspect_keys[game.inspect_idx]!="tank" or lib.root.visible:
+  fail("View in 3D did not open the selected gameplay model",72)
+  return
+
+ print("Pass: model library totals, search, usage, styles, filters and 3D handoff")
+ quit(0)
