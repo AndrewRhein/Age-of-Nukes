@@ -47,4 +47,5 @@ These requests supersede older rules in the play guide. Check items off when the
 - [ ] Extend the offscreen middle of strategic missile flight with a map trajectory.
 - [ ] Keep new planes inside the airport until dispatched and preserve mandatory return for service.
 - [x] Double initial and refueled endurance for fixed-wing aircraft.
-- [ ] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Normalize aircraft sizes, especially helicopters.
+- [x] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Give jets strafing passes and bombers straight release runs with falling bombs.
+- [ ] Normalize aircraft sizes, especially helicopters.

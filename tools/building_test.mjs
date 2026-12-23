@@ -113,6 +113,9 @@ console.log('Pass: site clearance, plan immunity, local projects, resource hando
  const friend=w.add(0,'tank',101,100),plan=w.add(0,'home',99,100,true)
  const high=w.add(0,'apache',100,100),hp=plan.hp
  w.recount();w.fire(b,target)
+ // The bomb falls for most of a second before it hits.
+ assert(target.hp===target.max&&friend.hp===friend.max)
+ for(let tick=0;tick<9;tick++)w.step()
  assert(target.hp<target.max&&friend.hp<friend.max)
  assert.equal(plan.hp,hp)
  assert.equal(high.hp,high.max)

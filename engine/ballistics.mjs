@@ -29,7 +29,7 @@ export function resolve(w){
    if(r>=radius)continue
    const p=w.players[v.i]
    let amount=s.power*(r<=.47?1:.38)
-   if(s.k==='arty'&&v.b)amount*=1.45
+   if((s.k==='arty'||s.k==='bomber')&&v.b)amount*=1.45
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
    v.hp-=amount;v.hit=w.tick;v.attacker=s.from
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){

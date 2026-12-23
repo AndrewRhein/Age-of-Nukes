@@ -4,6 +4,9 @@ import {types} from './roster.mjs'
 // its sortie. Production reserves the same resource as returning aircraft.
 export const MAX_FUEL=960
 const SERVICE=50
+// Aircraft this close to the threshold join the landing queue. The outer
+// holding rings sit east of the threshold, so keep this generous.
+const HOLD=18
 export const fixed=k=>types[k]?.air&&types[k].facility==='airport'
 export const capacity=k=>({airport:6,carrier:3,runway:1})[k]||0
 const ready=b=>b&&b.hp>0&&!b.build&&capacity(b.k)
@@ -32,7 +35,7 @@ function arrival(w,b){
  for(const id of b.berths){
   const a=w.ids[id]
   if(!a||a.hp<=0||a.landed||a.inside||a.job!=='fuel'||a.home!==b.id)continue
-  if(Math.hypot(a.x-end.x,a.y-end.y)>9)continue
+  if(Math.hypot(a.x-end.x,a.y-end.y)>HOLD)continue
   if(b.final===id)return a
   // Compare at the same tick boundary regardless of unit processing order.
   const fuel=a.fuel+Number(a.fuelTick===w.tick)
@@ -41,34 +44,53 @@ function arrival(w,b){
  return first
 }
 
-// Fly one tick along the nose. Throttle back in a tight turn so a nearby
-// waypoint inside the normal turning circle remains reachable. Without a
-// waypoint, fly a local orbit, or continue straight after a bomb release.
-const MAX_TURN=.24
-const turnToward=angle=>Math.max(-MAX_TURN,Math.min(MAX_TURN,Math.atan2(Math.sin(angle),Math.cos(angle))))
-export function fly(w,u,target){
- const speed=types[u.k].speed/10
- let turn=.18,step=.32
- if(u.k==='bomber'&&u.fired&&w.tick-u.fired<7&&u.job!=='fuel'){
-  turn=0;step=speed
+// Fixed wings never stop or pivot. Each type has a sustained turn rate
+// and only throttles back to 72% of cruise in its tightest turn, so a
+// heavy aircraft swings wide and a fighter turns inside it.
+const AGILITY={fighter:.24,jet:.22,cas:.2,bomber:.12,airlift:.11,awacs:.1}
+const MIN_THROTTLE=.72
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+export const cruise=k=>types[k].speed/10
+export const turnRate=k=>AGILITY[k]||.2
+// Tightest turning radius in tiles.
+export const radius=k=>cruise(k)*MIN_THROTTLE/turnRate(k)
+
+// Fly one tick along the nose. A waypoint inside the turning circle cannot
+// be reached by turning harder, so hold the heading until it falls outside
+// the circle and then come around. Without a waypoint, fly a wide loiter
+// orbit, or continue straight after a bomb release or an attack pass.
+export function fly(w,u,target,straight=false){
+ const full=cruise(u.k),rate=turnRate(u.k)
+ let turn=rate*.75,step=full*.8
+ if(straight||u.k==='bomber'&&u.fired&&w.tick-u.fired<7&&u.job!=='fuel'){
+  turn=0;step=full
  }else if(target){
-  const dx=target.x-u.x,dy=target.y-u.y,length=Math.hypot(dx,dy)
-  turn=turnToward(Math.atan2(dy,dx)-u.angle)
-  const turning=Math.abs(turn)===MAX_TURN
-  step=Math.min(speed,Math.max(.13,turning?length*.1:length))
- }
- // Leave turning room near the map boundary. Orders are clamped a tile
- // inside the map, so even corner waypoints are reachable.
- const edge=Math.sqrt(w.land.length)
- const margin=Math.min(u.x,u.y,edge-u.x,edge-u.y)
- if(margin<2&&(u.job!=='fuel'||Math.abs(turn)>.1)){
-  step=Math.min(step,.15)
-  if(margin<.9){
-   const inward=Math.atan2(edge/2-u.y,edge/2-u.x)-u.angle
-   turn=turnToward(inward)
+  const dx=target.x-u.x,dy=target.y-u.y
+  const error=wrap(Math.atan2(dy,dx)-u.angle)
+  const side=error<0?-1:1,r=radius(u.k)
+  const cx=u.x-side*r*Math.sin(u.angle),cy=u.y+side*r*Math.cos(u.angle)
+  const clear=Math.hypot(target.x-cx,target.y-cy)
+  // Once committed to extending, open the gap well past the circle so
+  // the turn back ends pointing at the waypoint instead of orbiting it.
+  if(Math.abs(error)>.05&&clear<r*(u.wide?1.5:.98)){u.wide=true;turn=0;step=full}
+  else{
+   u.wide=false
+   turn=Math.max(-rate,Math.min(rate,error))
+   step=Math.abs(turn)>=rate*.999?full*MIN_THROTTLE:full
   }
  }
- u.angle+=turn
+ // Start turning away from the map boundary just in time to run parallel
+ // to it. A shallow approach still reaches waypoints near the edge.
+ const edge=Math.sqrt(w.land.length),r=radius(u.k)
+ const cos=Math.cos(u.angle),sin=Math.sin(u.angle)
+ for(const [margin,out] of [[u.x,-cos],[u.y,-sin],[edge-u.x,cos],[edge-u.y,sin]]){
+  if(out<=0||margin>r*(1-Math.sqrt(1-Math.min(1,out*out)))+full+.2)continue
+  const inward=wrap(Math.atan2(edge/2-u.y,edge/2-u.x)-u.angle)
+  turn=Math.max(-rate,Math.min(rate,inward))
+  step=full*MIN_THROTTLE
+  break
+ }
+ u.angle=wrap(u.angle+turn)
  const bound=x=>Math.round(Math.max(0,Math.min(edge-.001,x))*10000)/10000
  u.x=bound(u.x+step*Math.cos(u.angle))
  u.y=bound(u.y+step*Math.sin(u.angle))
@@ -76,17 +98,58 @@ export function fly(w,u,target){
  return true
 }
 
-// Follow a moving point, using the ordinary speed limit even when the
-// home base moves, changes or loses another plane. Each berth has a
-// different phase. The inner circuit stays close to the runway threshold.
+// Fighters and attack jets make firing passes along the nose. Against a
+// ground target they cease fire as they pass over it, extend and turn back
+// for another run. Against aircraft they keep pursuing. Bombers line up
+// and release only once the target is just ahead of the nose. Returns
+// whether the weapon may fire this tick.
+export function attackRun(w,u,t,range){
+ const dx=t.x-u.x,dy=t.y-u.y,length=Math.hypot(dx,dy)
+ const error=wrap(Math.atan2(dy,dx)-u.angle)
+ if(u.extend>0){
+  u.extend--
+  if(!u.move)fly(w,u,null,true)
+  return false
+ }
+ if(!u.move)fly(w,u,t)
+ const air=!!(t.k&&types[t.k].air&&!t.landed)
+ if(u.k==='bomber'){
+  const along=dx*Math.cos(u.angle)+dy*Math.sin(u.angle)
+  const cross=Math.abs(-dx*Math.sin(u.angle)+dy*Math.cos(u.angle))
+  const half=t.b?(t.span||t.size)/2:0
+  return along>=-.3-half&&along<=cruise(u.k)*2.4+half&&cross<=.9+half
+ }
+ if(!air&&(length<1.5||Math.abs(error)>1.3)){
+  u.extend=Math.ceil((2.4+radius(u.k))/cruise(u.k))
+  return false
+ }
+ return length<=range+(t.b?(t.span||t.size)/2:0)&&Math.abs(error)<(air?.5:.32)
+}
+
+// Bombs fall for most of a second and hit where the target stood at
+// release. Splash, friendly fire and the bonus against buildings are
+// resolved with artillery rounds.
+export const FALL=8
+export function drop(w,u,t,power){
+ w.shells.push({x:t.x,y:t.y,from:u.id,i:u.i,k:u.k,power,due:w.tick+FALL})
+ w.fx.push({from:u.id,k:u.k,x:u.x,y:u.y,tx:t.x,ty:t.y,t:w.tick,angle:u.angle,seat:u.i,flight:FALL,bomb:true,sky:true})
+ u.fired=w.tick
+}
+
+// Circle a point by chasing a spot a little ahead on the same circle,
+// counterclockwise. Each berth keeps its own ring, standing in for the
+// altitude bands real aircraft use, so faster planes lap without merging.
+// The inner circuit stays close to the runway threshold.
 function circuit(w,u,b,waiting){
  let slot=0
  for(const id of b.berths){if(id===u.id)break;slot++}
- const theta=w.tick*(waiting ? .099 : .067)+slot*Math.PI*2/capacity(b.k)
- const r=waiting?4.4:6.6,center=waiting?dock(b,true):b
+ const r=Math.max(waiting?3.6:6.6,radius(u.k)*1.15)+slot*(waiting?.8:1.4)
+ const end=dock(b,true),center=waiting?{x:end.x+2*radius(u.k)+2,y:end.y}:b
  const edge=Math.sqrt(w.land.length)-1-r
  const bound=x=>Math.max(1+r,Math.min(edge,x))
- w.moveTo(u,{x:bound(center.x)+r*Math.cos(theta),y:bound(center.y)+r*Math.sin(theta)})
+ const x=bound(center.x),y=bound(center.y)
+ const theta=Math.atan2(u.y-y,u.x-x)+.6
+ fly(w,u,{x:x+r*Math.cos(theta),y:y+r*Math.sin(theta)})
 }
 export function coverBase(w,u){
  const b=w.ids[u.home]
@@ -194,13 +257,16 @@ export function sortie(w,u){
  }
  const approach=dock(b,true)
  const range=Math.hypot(approach.x-u.x,approach.y-u.y)
- const reserve=Math.ceil(10*range/types[u.k].speed)+30+capacity(b.k)*27
+ const reserve=Math.ceil(10*range/types[u.k].speed)+60+capacity(b.k)*45
  if(u.job!=='fuel'&&(u.bombs===0||u.fuel<=reserve))recall(w,u)
  if(u.job!=='fuel')return false
  // Recall may choose a nearer field. Never use the old strip or bearing.
  if(u.home!==b.id)return true
- if(range<=9){
-  if(!free(w,b)||arrival(w,b)!==u){
+ // The next aircraft may start its approach while the last one rolls out.
+ // It goes around if the strip is still busy at touchdown.
+ const departing=w.ids[b.strip]?.flight==='takeoff'
+ if(range<=HOLD){
+  if(departing||arrival(w,b)!==u){
    u.flight='holding'
    circuit(w,u,b,true)
    return true
@@ -208,12 +274,21 @@ export function sortie(w,u){
   b.final=u.id
  }
  u.flight='approach'
- // Once on final, head directly to the threshold. Extending this leg
- // with a turn can exhaust the last aircraft in a full holding pattern.
- if(range>9)fly(w,u,approach)
- else if(range>.18)w.moveTo(u,approach)
+ // Fly to a point on the extended centerline far enough out to turn,
+ // then chase a spot just ahead on the centerline down to the threshold.
+ const r=radius(u.k),far=approach.x+Math.max(4,2*r+3)
+ const west=Math.cos(u.angle)<-.3
+ if(u.x<approach.x-.3||!west)u.lined=false
+ // Join the centerline when east of the threshold and heading west.
+ if(!u.lined&&west&&(u.x>=far-1&&Math.abs(u.y-approach.y)<r+3||
+  u.x>approach.x+r&&Math.abs(u.y-approach.y)<(u.x-approach.x)*.6))u.lined=true
+ // Past the outer point but still heading east: turn back toward the field.
+ if(!u.lined&&u.x>=far-1)fly(w,u,{x:approach.x+r,y:approach.y})
+ else if(!u.lined)fly(w,u,{x:far,y:approach.y})
+ else if(range>.6)fly(w,u,{x:Math.max(approach.x,u.x-3),y:approach.y})
+ else if(!free(w,b)){u.lined=false;fly(w,u,null,true)}
  else{
-  b.final=0
+  b.final=0;u.lined=false
   Object.assign(u,approach);u.angle=Math.PI;u.landed=true
   b.strip=u.id;u.flight='landing'
  }
