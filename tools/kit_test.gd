@@ -266,6 +266,13 @@ func test():
      printerr("Standalone model or footprint missing ",k)
      quit(35)
      return
+  # Warships and boats from the naval model set ride on the waterline at RTS ship scale.
+  if vis.db.types[k].get("sea",false) and not k in ["cargo","sub"]:
+   var hull_box=rig.parts[0].get_aabb()
+   if m.get("source","")=="kit" or hull_box.end.y<=0 or (hull_box.position.y>.001 and not vis.db.types[k].get("sub",false)) or hull_box.size.x<2.5 or hull_box.size.x>8.:
+    printerr("Vessel off the waterline or outside ship scale ",k," ",hull_box)
+    quit(59)
+    return
   if k in ["trade","cargo"]:
    if m.turret or m.tip or m.keys!=["body","freight"] or rig.parts.size()!=2:
     printerr("Unexpected freight rig ",k)
@@ -489,4 +496,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==89 else 5)
+ quit(0 if tested==99 else 5)

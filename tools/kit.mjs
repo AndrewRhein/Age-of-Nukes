@@ -458,6 +458,42 @@ function freight(types,catalog,encode){
  }
 }
 
+// The Russian naval models from vehicle-models/ground-vehicles, sat at their real
+// draft so the waterline is y = 0. [file number in ground-vehicles, length in tiles]
+// Triangles wholly under water are dropped, except on a submarine, which shows its
+// whole hull when it dives. Hulls are drawn 1.3 times their true beam,
+// as RTS ships are, so a frigate still reads as a ship and not a needle from above.
+const navy={fishing:[31,2.8],boat:[24,3.0],corvette:[24,3.6],landing:[27,3.0],frigate:[25,4.6],ship:[25,5.2],
+ tender:[29,4.6],cruiser:[30,5.8],battleship:[30,6.6],carrier:[28,7.4],missileSub:[26,6.4]},BEAM=1.3
+function warships(types,catalog,encode){
+ for(const [k,[id,length]] of Object.entries(navy)){
+  const model=load(ground,id),{root,spec}=model,d=types[k]
+  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
+  const scale=length/size.x,dive=!!d.sub
+  const waterline=bounds.min.y+(spec.draft||0)*(dive?1.02:1)
+  const origin=new V((bounds.min.x+bounds.max.x)/2,waterline,(bounds.min.z+bounds.max.z)/2)
+  // Textured skins (anechoic tiles, deck plating) read as their base tone, not the tank camo fallback.
+  root.traverse(o=>{const m=o.isMesh&&(Array.isArray(o.material)?o.material[0]:o.material);if(m&&m.map&&!m.userData.preview&&m.color.getHex()>=0xfefefe)m.userData.preview=[dive?0x2b2f33:0x7d858a]})
+  const batches=collect(model,scale,origin,{},()=>'body',.02)
+  const b=batches.body,keep={vertices:[],indices:[],paint:[]},seen=new Map()
+  for(let i=0;i<b.indices.length;i+=3){
+   const t=[b.indices[i],b.indices[i+1],b.indices[i+2]]
+   if(!dive&&Math.max(...t.map(j=>b.vertices[j*3+2]))<-.012)continue
+   for(const j of t){
+    if(!seen.has(j)){seen.set(j,keep.vertices.length/3);keep.vertices.push(b.vertices[j*3],b.vertices[j*3+1]*BEAM,b.vertices[j*3+2])}
+    keep.indices.push(seen.get(j))
+   }
+   keep.paint.push(b.paint[i/3])
+  }
+  batches.body=keep.paint.length>16000?simplify(keep,.012):keep
+  const top=(bounds.max.y-waterline)*scale
+  const portrait=next++,frame=raster(atlas,portrait,side,batches,{},0,null,1.15)
+  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint:[+length.toFixed(4),+(size.z*scale*BEAM).toFixed(4)],s:1,keys:['body'],
+   frames:[[[encode(batches.body),0,0,0]]],tip:d.damage?[+(length*.3).toFixed(4),+(top*.35).toFixed(4),0]:null,tipPart:0,turret:false}
+  console.log(k,spec.id,batches.body.paint.length)
+ }
+}
+
 // Generic shared hulls in tile coordinates. The sail, dorsal hatch bank
 // and tail surfaces keep the two classes distinct at normal field zoom.
 function submarines(catalog,encode){
@@ -467,7 +503,7 @@ function submarines(catalog,encode){
  const team=new THREE.MeshStandardMaterial({color:0x2869ff})
  const brass=new THREE.MeshStandardMaterial({color:0xc59048})
  for(const m of [dark,deck,rim,brass])m.color.convertSRGBToLinear()
- for(const k of ['sub','missileSub']){
+ for(const k of ['sub']){
   const root=new THREE.Group(),long=k==='missileSub',r=long?.394:.335,L=long?3.06:2.47
   function part(g,m,x,y,z=0){
    const o=new THREE.Mesh(g,m)
@@ -624,6 +660,7 @@ export function bakeKit(types,catalog,encode){
  facilities(types,catalog,encode)
  droneModel(catalog,encode)
  submarines(catalog,encode)
+ warships(types,catalog,encode)
  freight(types,catalog,encode)
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  if(next>256)throw Error('Shared atlas overflow')
