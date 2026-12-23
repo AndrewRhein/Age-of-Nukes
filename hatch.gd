@@ -21,17 +21,24 @@ func disc(parent,radius,thickness,offset,color):
  part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(part)
  part.position=offset
+ return part
 
 func _init():
- disc(self,.095,.009,Vector3.ZERO,Color("617780"))
- disc(self,.081,.011,Vector3.UP*.004,Color("0c171e"))
+ disc(self,.097,.009,Vector3.ZERO,Color("91a6ac"))
+ disc(self,.083,.011,Vector3.UP*.004,Color("263840"))
+ disc(self,.071,.012,Vector3.UP*.006,Color("060e13"))
  add_child(hinge)
  # Mirror the hinge with the active bank, keeping the lid outside the bore.
  disc(hinge,.097,.022,Vector3(0,.013,-.101),Color("738890"))
  disc(hinge,.077,.029,Vector3(0,.013,-.101),Color("293943"))
  disc(hinge,.036,.034,Vector3(0,.013,-.101),Color("4e6369"))
- disc(hinge,.016,.21,Vector3.ZERO,Color("899b9f"))
- hinge.get_child(3).rotation.z=PI*.5
+ disc(hinge,.016,.19,Vector3.ZERO,Color("899b9f")).rotation.z=PI*.5
+ # Locking dogs at both ends of the pin and a raised inner seal.
+ for end in [-1.,1.]:
+  disc(hinge,.022,.035,Vector3(.074*end,0,0),Color("495961")).rotation.z=PI*.5
+ disc(hinge,.061,.005,Vector3(0,-.005,-.101),Color("819098"))
+ disc(hinge,.052,.006,Vector3(0,-.008,-.101),Color("38454e"))
+ disc(hinge,.016,.009,Vector3(0,-.011,-.101),Color("bcc8c8"))
 
 func open(tick,progress):
  if launch_tick!=tick:

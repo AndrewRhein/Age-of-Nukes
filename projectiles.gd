@@ -45,7 +45,12 @@ static func point(a:Vector3,b:Vector3,t:float,style,k,flight,heading=null):
    p=a.lerp(b,smoothstep(clear_tube,1.,t))
    p.y+=4.*arc*clampf(distance*.29,1.8,4.6)
   "missile":
-   p.y+=arc*minf(distance*.26,1.55)
+   if k=="samSite":
+    # The center canister in samSite.js points along +X at .84 radians.
+    # Leave it on axis, then steer smoothly toward the target.
+    var tube=Vector3(cos(.84),sin(.84),0.)
+    p=a.lerp(b,t*t*(2.-t))+tube*a.distance_to(b)*arc*(1.-t)
+   else:p.y+=arc*minf(distance*.26,1.55)
   "bomb":
    # Forward travel survives release. Vertical speed grows until impact.
    p.y=lerpf(a.y,b.y,t*t)
@@ -63,7 +68,9 @@ static func trail(g,fx):
  var width=1.42 if fx[3]=="breach" else .92 if fx[4]=="mlrs" else 1.
  var interval=.04 if g.vis.throttle or g.effects.size()>85 else .014
  var first=maxi(0,ceili((age-TRAIL_LIFE)/interval))
- var last=floori(minf(age,flight)/interval)
+ # Keep fresh exhaust behind the motor, especially on vertical launches.
+ var lag=.048 if fx[3]=="breach" else .025
+ var last=floori(minf(age-lag,flight)/interval)
  for i in range(first,last+1):
   var emitted=i*interval
   var life=(age-emitted)/TRAIL_LIFE
@@ -87,6 +94,11 @@ static func draw_round(g,fx):
   var wake=tip-dir*minf(start.distance_to(tip),25.*size)
   for side in [-1.,1.]:
    g.hud.draw_line(tip,wake+dir.orthogonal()*side*size*3.,Color("d4faffaa"),size,true)
+ elif style=="breach" and fx[2]<.32:
+  var steam=fx[2]/.32
+  for side in [-1.,1.]:
+   var vent=start+Vector2(side*10.,-7.)*sqrt(steam)*size
+   g.burst(vent,(6.+12.*steam)*size,12+mini(3,int(steam*4.)),.55*(1.-steam))
  elif not bomb and fx[2]<.11:
   g.burst(start,size*(18. if k=="mortar" else 32.),0,1.-fx[2]/.11)
  if style=="arc" and fx[2]<.4:

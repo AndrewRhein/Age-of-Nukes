@@ -81,9 +81,23 @@ func test():
    event.t+=1
    vis.aim_launch(event,1.)
    check(hatch.position.z<0. and hatch.slot==1,"Second bank")
+   var tubes={}
+   for tick in range(12,28):
+    hatch.open(tick,.5)
+    var socket=hatch.position
+    hatch.open(tick,1.)
+    check(hatch.position==socket,"Changed tube during windup")
+    tubes[socket]=true
+   check(tubes.size()==16,"Incomplete dorsal bank")
   if k=="sub":check(not rig.has("hatch") and fx[3]=="torpedo" and a.y==b.y,"Torpedo used deck launch")
   fx[2]=.18
  check(Rounds.duration("shell",8.)<Rounds.duration("shell",12.),"Fixed shell speed")
+ var battery=Rounds.point(Vector3.ZERO,Vector3(-4,3,1),.001,"missile","samSite",.35)
+ check(battery.normalized().dot(Vector3(cos(.84),sin(.84),0.))>.999,"Wrong SAM elevation")
+ var turret={"tile":game.db.catalog.guard,"frame":game.db.catalog.guard.anim.start}
+ var guard=vis.defense_tip(turret,"guard")
+ turret.frame+=4
+ check(guard.distance_to(vis.defense_tip(turret,"guard"))>.3,"Guard tip ignored scan")
  game.waiting_fx=[{"k":"silo","t":10,"x":100.,"y":100.,"nuclear":true,"radius":10.}]
  game.dispatch_effects()
  check(game.effects.back()[3]=="nuclear","Missing cloud")

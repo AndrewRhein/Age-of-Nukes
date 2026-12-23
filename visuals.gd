@@ -780,11 +780,30 @@ func launch_heading(f):
   return roundf(rig.yaw/step)*step
  return f.angle
 
+# The flat defenses have no live mesh socket. Approximate their local tips
+# from building-standard geometry scaled by data/building-sprites.json.
+# Match each scan to the actual animation slot on screen.
+func defense_tip(rig,k):
+ var scan=0.
+ if rig.tile.has("anim"):
+  var clip=rig.tile.anim
+  scan=sin(TAU*(rig.frame-clip.start)/clip.count)
+ match k:
+  "coastal":return Vector3(-.39,.85,0.)+Vector3.RIGHT.rotated(Vector3.UP,.22*scan)*1.88
+  "guard":return Vector3(.076,3.03,0.)+Vector3.RIGHT.rotated(Vector3.UP,-.18+.45*scan)*.967
+  "fort":return Vector3(-.39,1.86,-.287)+Vector3.RIGHT.rotated(Vector3.UP,-.5+.6*scan)*.605
+  "bunker":return Vector3(.98,.24,0.)
+  "samSite":return Vector3(.76,1.28,-.18)
+ return null
+
 func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
  if f.k=="missileSub" and rig and rig.has("hatch"):
   return rig.hatch.global_position
+ if rig and rig.get("model") and rig.model.get("flat",false) and rig.has("tile"):
+  var tip=defense_tip(rig,f.k)
+  if tip!=null:return rig.root.position+tip
  if rig and rig.get("model") and rig.model.tip:
   var m=rig.model
   var t=m.tip
