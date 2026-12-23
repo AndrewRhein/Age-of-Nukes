@@ -29,7 +29,7 @@ var nodes={}
 var survey=0
 var last_seen={}
 var focus=Vector2.ZERO
-const FIELD_ZOOM=1.36
+const FIELD_ZOOM=1.632
 var zoom=FIELD_ZOOM
 var selected=[]
 var groups={}
@@ -1546,7 +1546,7 @@ func qa():
     return
    print("Mouse selected ",unit_name(one()))
    var click=InputEventMouseButton.new()
-   click.position=screen(Vector2(tank[3]+5,tank[4]+4))
+   click.position=screen(Vector2(tank[3]+4,tank[4]+3))
    click.button_index=MOUSE_BUTTON_RIGHT
    click.pressed=true
    get_viewport().push_input(click,true)

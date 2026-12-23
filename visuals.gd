@@ -37,7 +37,6 @@ func _init(parent):
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
   textures[key]=load("res://art/"+key+".webp")
  textures.shared=load("res://art/shared.png")
- textures.construction=load("res://art/construction.png")
  for model in db.catalog.values():
   if model.get("marine",false):
    textures[model.texture]=load("res://art/"+model.texture+".png")
@@ -130,6 +129,8 @@ func battlefield(info):
 func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
  var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")
  if sheets.has(tag):return sheets[tag]
+ # Building-standard sheets load on first use: one per building or city style.
+ if not textures.has(key) and key.begins_with("b:"):textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
  var m=ShaderMaterial.new()
  m.shader=preload("res://sprite.gdshader")
  m.set_shader_parameter("sheet",textures[key])
@@ -433,6 +434,10 @@ func update(u,dt,time,instant=false):
  else:b.scale.y=1.
 
 
+# One frame of a building sheet: texture, slot, columns, rows, span and anchor.
+func frame_sheet(f,seat):
+ return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor)
+
 func site_tile(model,frame):
  if not model.has("variants"):return model
  return model.variants[clampi(int(frame),0,model.variants.size()-1)]
@@ -446,7 +451,7 @@ func damage_point(rig,frame,index):
 # alternate city lots, gate rotations and repairs do not inherit old marks.
 func damaged_material(base,tile,slot,seat,level,tiles):
  if not level:return base
- var tag="damage-%d-%d-%d"%[slot,seat,level]
+ var tag="damage-%s-%d-%d-%d"%[tile.get("texture","shared"),slot,seat,level]
  if sheets.has(tag):return sheets[tag]
  var mat=base.duplicate()
  mat.set_shader_parameter("damage_span",tile.span)
@@ -482,6 +487,7 @@ func update_kit(rig,u,d,seat,air,time,action):
  # A full timer is still a walkable plan. Only actual builder work advances
  # the site, so pausing, leaving sight and returning never restart the art.
  var tile=site_tile(model,u[14])
+ rig.tile=tile
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
@@ -494,7 +500,7 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.sprite=piece(body,quad,null)
     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
    rig.sprite.scale=Vector3.ONE*stage.span
-   rig.sprite.material_override=sheet("construction",slot,16,20,seat,stage.anchor)
+   rig.sprite.material_override=frame_sheet(stage,seat)
    rig.work=slot
   return
  if rig.has("work"):
@@ -523,11 +529,14 @@ func update_kit(rig,u,d,seat,air,time,action):
  if model.get("flat",false):
   var frame=int(tile.slot)
   if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
+  # Standing buildings with moving parts loop their baked frames, each from its own phase.
+  elif tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   var base=sheet("shared",frame,16,16,seat,tile.anchor,false,floor_tile,planned)
+   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned)
    rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
+   rig.tile=tile
    rig.damage=level
    rig.frame=frame
   return
@@ -538,6 +547,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   rig.parts[idx].material_override=damaged_material(team_mats[seat],tile,model.portrait,seat,level,d.size)
   rig.damage=level
  body.rotation.y=-rig.yaw
+ if not d.get("b",false) and not d.get("air",false):vehicle_motion(rig,d,u,time)
  for j in rig.parts.size():
   var part=rig.parts[j]
   if u[1]=="fpv":
@@ -584,6 +594,102 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.gear_time=time
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
+
+const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
+# Hulls answer to their own movement: they squat when they pull away, dip when
+# they stop, lean out of turns and rock back when the main gun fires. Ships
+# ride a slow swell. Land vehicles raise dust and ships push a wake.
+func vehicle_motion(rig,d,u,time):
+ var dt=clampf(time-rig.get("motion_time",time),0.,.1)
+ rig.motion_time=time
+ var pos=rig.root.position
+ var prev=rig.get("motion_pos",pos)
+ rig.motion_pos=pos
+ var heading=Vector3(cos(rig.yaw),0.,sin(rig.yaw))
+ var speed=rig.get("speed",0.)
+ var accel=0.
+ var turning=0.
+ if dt>0.:
+  var now=(pos-prev).dot(heading)/dt
+  var smooth=lerpf(speed,now,1.-exp(-dt*8.))
+  accel=clampf((smooth-speed)/dt,-6.,6.)
+  speed=smooth
+  turning=clampf(angle_difference(rig.get("motion_yaw",rig.yaw),rig.yaw)/dt,-3.,3.)
+ rig.speed=speed
+ rig.motion_yaw=rig.yaw
+ var sea=d.get("sea",false)
+ var lean=.05 if u[1] in WHEELED else .022
+ var pitch=clampf(.016*accel,-.06,.06)
+ var roll=clampf(-lean*turning*absf(speed)*.35,-.07,.07)
+ var heave=0.
+ if sea:
+  var phase=float(u[0])*1.7
+  pitch+=.018*sin(time*.8+phase)
+  roll+=.03*sin(time*.6+phase*1.3)
+  heave=.025*sin(time*1.1+phase)
+ var ease=1.-exp(-dt*7.)
+ rig.pitch=lerpf(rig.get("pitch",0.),pitch,ease)
+ rig.roll=lerpf(rig.get("roll",0.),roll,ease)
+ # A short rock against the shot, gone a quarter second after firing.
+ var rock=0.
+ if rig.model.turret and rig.fire<.25 and u[1] in ARMOR:rock=.045*sin(rig.fire*25.)*(1.-rig.fire/.25)
+ var rel=rig.gun-rig.yaw
+ rig.body.rotation.z=rig.pitch+rock*cos(rel)
+ rig.body.rotation.x=rig.roll-rock*sin(rel)
+ if sea and not d.get("sub",false):rig.body.position.y=heave
+ if throttle:return
+ var moving=absf(speed)>.35
+ if moving and not rig.has("trail"):
+  rig.trail=trail(rig,sea)
+ if rig.has("trail"):
+  var back=-heading*rig.model.footprint[0]*.5
+  rig.trail.position=back+Vector3(0.,.04 if sea else .08,0.)
+  rig.trail.emitting=moving
+
+func trail(rig,sea):
+ var p=CPUParticles3D.new()
+ p.amount=18 if sea else 14
+ p.lifetime=1.6 if sea else 1.1
+ p.local_coords=false
+ p.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+ var w=rig.model.footprint[1]*.4
+ p.emission_box_extents=Vector3(.08,.02,maxf(.08,w))
+ p.direction=Vector3(0.,1.,0.)
+ p.spread=60.
+ p.gravity=Vector3(0.,-.05 if sea else .12,0.)
+ p.initial_velocity_min=.05
+ p.initial_velocity_max=.25
+ p.scale_amount_min=.6
+ p.scale_amount_max=1.
+ var grow=Curve.new()
+ grow.add_point(Vector2(0.,.35))
+ grow.add_point(Vector2(1.,1.))
+ p.scale_amount_curve=grow
+ var fade=Gradient.new()
+ var tint=Color(.93,.96,.98) if sea else Color(.62,.55,.43)
+ fade.set_color(0,Color(tint,.55 if sea else .42))
+ fade.set_color(1,Color(tint,0.))
+ p.color_ramp=fade
+ var quad=QuadMesh.new()
+ quad.size=Vector2.ONE*(.5 if sea else .42)
+ var mat=StandardMaterial3D.new()
+ mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ mat.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
+ mat.vertex_color_use_as_albedo=true
+ var puff=GradientTexture2D.new()
+ puff.fill=GradientTexture2D.FILL_RADIAL
+ puff.fill_from=Vector2(.5,.5)
+ puff.fill_to=Vector2(.5,0.)
+ var soft=Gradient.new()
+ soft.set_color(0,Color(1,1,1,1))
+ soft.set_color(1,Color(1,1,1,0))
+ puff.gradient=soft
+ mat.albedo_texture=puff
+ quad.material=mat
+ p.mesh=quad
+ rig.root.add_child(p)
+ return p
 
 # Reuse the missile mesh from the public launch. Only the announced
 # impact point and timer are needed, even if the original silo is gone.
@@ -677,18 +783,25 @@ func advance_remains(tick):
   if rig.rubble:
    if t<.45:
     rig.body.scale.y=minf(rig.body.scale.y,maxf(.1,1.-pow(t/.45,2.)))
-   elif not rig.scorched:
-    var ruin=m.turnedRuin if rig.get("turned",false) else m.ruin
-    rig.body.scale.y=1.
-    for part in rig.parts:part.queue_free()
-    rig.parts.clear()
-    if not rig.has("sprite"):
-     rig.sprite=piece(rig.body,quad,null)
-     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
-    rig.sprite.scale=Vector3.ONE*ruin.span
-    rig.sprite.material_override=sheet("shared",int(ruin.slot),16,16,rig.seat,ruin.anchor)
-    rig.shadow.visible=false
-    rig.scorched=true
+   else:
+    # The fresh wreck burns for four seconds, then settles into low rubble.
+    var src=rig.get("tile",m)
+    var late=t>=4.45 and src.has("ruin2")
+    var stage=2 if late else 1
+    if rig.get("wreck",0)!=stage:
+     var ruin=src.ruin2 if late else src.get("ruin",m.ruin)
+     if not rig.scorched:
+      rig.body.scale.y=1.
+      for part in rig.parts:part.queue_free()
+      rig.parts.clear()
+      if not rig.has("sprite"):
+       rig.sprite=piece(rig.body,quad,null)
+       rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+      rig.shadow.visible=false
+      rig.scorched=true
+     rig.sprite.scale=Vector3.ONE*ruin.span
+     rig.sprite.material_override=frame_sheet(ruin,rig.seat)
+     rig.wreck=stage
   elif rig.infantry:
    var c=m.clips
    infantry_frame(rig,rig.seat,int(c.fall)+mini(int(c.fallFrames)-1,floori(t*15.)))

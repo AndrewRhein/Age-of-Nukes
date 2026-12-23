@@ -11,8 +11,33 @@ const html=read('index.html')
 const kit=html.match(/window\.VEHICLES = \[\];[\s\S]*?window\.KIT = \(\(\) => \{[\s\S]*?\n\}\)\(\);/)[0]
 const helpers=html.match(/function makeHelpers\(root\)\{[\s\S]*?\n\}\n/)[0]
 const stub=read('tools/render.js').match(/function fakeCtx\(\)[\s\S]*?\n\}/)[0]
-const ground='ground-vehicles', air='vehicles', sites='buildings-us/vehicles'
+const ground='ground-vehicles', air='vehicles', sites='buildings-us/vehicles', standard='building-standard'
+// Building-standard models (registerBuilding) share one kit per file. The terrain
+// patch under each model is for the viewer only.
+const standardKit=read(standard+'/building-kit.js'),standardFiles={}
+function loadStandard(id){
+ const file=fs.readdirSync('vehicle-models/'+standard+'/buildings').find(f=>read(standard+'/buildings/'+f).includes("id:'"+id+"'"))
+ const ctx=standardFiles[file]??=(()=>{
+  const ctx=vm.createContext({THREE,console})
+  ctx.window=ctx
+  vm.runInContext(stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
+  vm.runInContext(standardKit,ctx,{filename:'building-kit.js'})
+  vm.runInContext(read(standard+'/buildings/'+file),ctx,{filename:file})
+  return ctx
+ })()
+ const spec=ctx.VEHICLES.find(v=>v.id===id)
+ const root=new THREE.Group(),K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
+ spec.build(K)
+ const terrain=[]
+ root.traverse(o=>{if(o.isMesh&&o.name==='terrain')terrain.push(o)})
+ for(const o of terrain)o.parent.remove(o)
+ const groups={}
+ root.traverse(o=>{if(o.userData.part)groups[o.userData.part]??=o})
+ root.updateMatrixWorld(true)
+ return {root,groups,team:ctx.KIT.mats.team,spec,file:standard+'/'+file.slice(0,-3),standard:true}
+}
 function load(folder,id,aim=false){
+ if(folder===standard)return loadStandard(id)
  const filename=fs.readdirSync('vehicle-models/'+folder).find(f=>parseInt(f)===id)
  const ctx=vm.createContext({THREE,console})
  ctx.window=ctx
@@ -81,7 +106,7 @@ const vehicles={
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
  fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
-const guns={atGun:[39,null,'TG','BG',[7.23,0,0]],flak:[77,null,'TR','E',[2.955,.3,0]]}
+const guns={atGun:['atGun',null,'TG','BG',[9.65,0,0]],flak:['flak',null,'TR','E',[4.75,.55,0]]}
 const arr=v=>v.toArray().map(x=>+x.toFixed(6))
 const world=(o,xyz=[0,0,0])=>o.localToWorld(new V(...xyz))
 function color(m,team){
@@ -111,15 +136,25 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
   const b=batches[part]??={vertices:[],indices:[],paint:[]}
   const v=g.attributes.position,idx=g.index?.array
   const start=b.vertices.length/3
-  const c=color(Array.isArray(o.material)?o.material[0]:o.material,team)
+  const mat=Array.isArray(o.material)?o.material[0]:o.material
+  const c=model.standard?(mat===team||mat.color===team.color?-1:null):color(mat,team)
+  // The building kit stores linear material and vertex colours. Average each face.
+  const vc=model.standard&&mat.vertexColors?g.attributes.color:null,tint=new THREE.Color()
+  const paint=(a,b,d)=>{
+   if(c!==null)return c
+   if(!mat.color)return 0x808080
+   tint.copy(mat.color)
+   if(vc)tint.multiply(new THREE.Color((vc.getX(a)+vc.getX(b)+vc.getX(d))/3,(vc.getY(a)+vc.getY(b)+vc.getY(d))/3,(vc.getZ(a)+vc.getZ(b)+vc.getZ(d))/3))
+   return tint.convertLinearToSRGB().getHex()
+  }
   for(let i=0;i<v.count;i++){
    pt.fromBufferAttribute(v,i).applyMatrix4(o.matrixWorld).sub(base).multiplyScalar(scale)
    b.vertices.push(pt.x,pt.z,pt.y)
   }
   for(let i=0;i<(idx?.length??v.count);i+=3){
-   if(idx)b.indices.push(start+idx[i],start+idx[i+1],start+idx[i+2])
-   else b.indices.push(start+i,start+i+1,start+i+2)
-   b.paint.push(c)
+   const [x,y,z]=idx?[idx[i],idx[i+1],idx[i+2]]:[i,i+1,i+2]
+   b.indices.push(start+x,start+y,start+z)
+   b.paint.push(paint(x,y,z))
   }
  })
  return batches
@@ -129,8 +164,6 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
 // plus square crops for the HUD. Keep the world origin for ghost placement.
 const side=256,atlas=new PNG({width:side*16,height:side*16})
 let next=0
-const siteSide=192,construction=new PNG({width:siteSide*16,height:siteSide*20})
-let nextSite=0
 function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1,cut=Infinity,site=false){
  const fixed=site?new Uint8Array(n*n):null
  const depth=new Float32Array(n*n).fill(-Infinity),rgba=sheet.data
@@ -225,101 +258,6 @@ function fireSeats(depth,fixed,n,s,anchor){
   const right=(x+.5-n/2)/s,forward=2*((y+.5-anchor*n)/s+.866025*h)
   return [right+forward,h*Math.SQRT2,forward-right].map(v=>+(v*Math.SQRT1_2).toFixed(5))
  })
-}
-// Keep the original lot origin, projection and scale. Only the height of
-// installed masonry changes. Temporary steelwork and planks share its depth buffer.
-function stages(batches,width,depth,angle=0,parts={}){
- let top=0
- for(const [key,{vertices:v}] of Object.entries(batches)){
-  const [x,y,z]=parts[key]||[0,0,0]
-  for(let i=0;i<v.length;i+=3){
-   if(Math.abs(v[i]+x)>width/2+.0001||Math.abs(v[i+1]+z)>depth/2+.0001)
-    throw Error('Building extends past '+width+' x '+depth+' lot: '+key+' at '+[v[i]+x,v[i+1]+z])
-   top=Math.max(top,v[i+2]+y)
-  }
- }
- return [.12,.45,.82].map((fraction,phase)=>{
-  const root=new THREE.Group(),team=new THREE.MeshBasicMaterial()
-  const steel=new THREE.MeshBasicMaterial({color:0x68767b})
-  const wood=new THREE.MeshBasicMaterial({color:0xe6a657})
-  const concrete=new THREE.MeshBasicMaterial({color:0xb2aca0})
-  for(const mat of [steel,wood,concrete])mat.color.convertSRGBToLinear()
-  function box(mat,x,y,z,w,h,d){
-   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat)
-   mesh.position.set(x,y,z)
-   root.add(mesh)
-   return mesh
-  }
-  const w=width*.88,d=depth*.88,r=Math.min(.075,.051*Math.min(w,d))
-  const height=Math.max(.24,Math.min(top*fraction+.23,2.7))
-  if(!phase)box(concrete,0,.052,0,w,.10,d)
-  // Perimeter bays, diagonal bracing, walkboards and team-colored site boards.
-  for(const axis of [0,1]){
-   const along=axis?d:w,across=axis?w:d,bays=Math.ceil(along/1.3),step=along/bays
-   for(const side of [-1,1]){
-    const edge=side*across/2
-    const rail=(mat,x,y,l,h,t)=>axis?box(mat,edge,y,x,t,h,l):box(mat,x,y,edge,l,h,t)
-    for(let i=0;i<=bays;i++){
-     const x=-along/2+i*step
-     rail(steel,x,height/2,r,height,r)
-     if(i===bays)continue
-     if(phase){
-      const brace=rail(steel,x+step/2,height/2,Math.hypot(step,height*.76),r*.72,r*.72)
-      brace.rotation[axis?'x':'z']=(i%2?-1:1)*Math.atan2(height*.76,step)
-     }
-    }
-    rail(wood,0,height*.84,along+r,r,2*r)
-    if(phase)rail(steel,0,height,along+r,r*.55,r*.7)
-    rail(team,0,height*.62,Math.min(.58,along*.55),Math.min(.28,height*.5),2.2*r)
-   }
-  }
-  const temp=collect({root,team},1,new V(),{},()=> 'scaffold')
-  const slot=nextSite++
-  return {slot,...raster(construction,slot,siteSide,{...batches,...temp},parts,angle,null,1,top*fraction)}
- })
-}
-
-// Preserve the live mesh. Crumple a copy of the foundation and darken
-// exposed masonry. Small defenses have much less room for scattered debris.
-function debris(base,id,width,depth=width,angle=0){
- const vertices=base.vertices.slice(),half=width*.5
- const bound=x=>Math.max(-half,Math.min(half,x))
- for(let i=0;i<vertices.length;i+=3){
-  const x=vertices[i],z=vertices[i+1],h=vertices[i+2]
-  const noise=Math.sin(23*x+39*z+id)*Math.cos(31*z-9*x)
-  const amount=Math.min(.15,h*.32,.1*width)
-  vertices[i]=bound(x+amount*noise)
-  vertices[i+1]=Math.max(-depth/2,Math.min(depth/2,z+amount*Math.sin(h*27+x*31)))
-  vertices[i+2]=.015+Math.min(.44,h,width*.25)*(.22+.65*Math.abs(noise))
- }
- const paint=base.paint.map(c=>c<0?0x493e37:((c>>16&255)*.25+64|0)*0x10101)
- return {slot:next,...raster(atlas,next++,side,{body:{vertices,paint,indices:base.indices}},{},angle,null,.81)}
-}
-
-function siteSprite(id,types,catalog){
- const model=load(sites,id),{root,groups,spec}=model,k=id===75?'office':spec.id.replace(/-rts$/,'')
- const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
- const scale=types[k].size/Math.max(size.x,size.z),origin=bounds.getCenter(new V()).setY(0)
- const slot=next
- let frame,ruin,variants,work
- for(const growth of k==='field'?[.045,.32,.64,1]:[1]){
-  if(k==='field'){
-   groups.cornG.scale.y=growth
-   root.traverse(o=>{
-    if(o.isMesh&&[0x5f8a33,0x52792c].includes(color(o.material,model.team)))o.scale.y=growth
-   })
-  }
-  const batches=collect(model,scale,origin,{},()=> 'body')
-  frame=raster(atlas,next++,side,batches,{},k==='runway'?-Math.PI/2:0,frame,1,Infinity,!types[k].surface&&k!=='field')
-  if(k==='road'||k==='bridge'){
-   variants=[{slot,...frame},{slot:next,...raster(atlas,next++,side,batches,{},Math.PI/2)}]
-  }else if(!types[k].surface&&k!=='field'){
-   ruin=debris(batches.body,id,types[k].size)
-   work=stages(batches,size.x*scale,size.z*scale)
-  }
- }
- catalog[k]={kit:true,flat:true,name:spec.name,source:model.file,portrait:k==='field'?slot+3:slot,ruin,variants,work,slot,...frame,tip:null,turret:false,
-  footprint:k==='runway'?[size.z*scale,size.x*scale]:[size.x*scale,size.z*scale]}
 }
 // Collapse subpixel detail on the high-poly airframes and defense sites.
 // Retain the original positions of representative vertices to preserve sharp edges.
@@ -426,8 +364,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const exhaust=outlets[k]?.map(p=>arr(world(root,p).multiplyScalar(scale)))
  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,exhaust,
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
-  work:d.b?stages(batches,d.size,d.size,0,parts):undefined,
-  ruin:d.b?debris(batches.body,id,d.size):undefined,
+  ...d.b?siteStates(k,portrait):{},
   turret:!!yaw,recoil:['tank','heavyTank','lightTank','arty','atGun'].includes(k)?.113:.046}
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
 }
@@ -605,98 +542,99 @@ function pipeline(catalog,encode){
  catalog.pipe={kit:true,name:'Pipeline',source:'kit',portrait,...frame,footprint:[1,1],s:1,keys,
   frames:[keys.map(k=>[encode(batches[k]),0,0,0])],tip:null,tipPart:0,turret:false}
 }
+
+// Building-standard sprites, baked by vehicle-models/building-standard/bake/bake.cjs
+// with the standard's own WebGL light and committed, because CI has no GPU.
+// One sheet per building or city style in art/buildings/: a row per variant, a
+// column per state. Godot loads "b:<name>" sheets on first use.
+const sprites=JSON.parse(fs.readFileSync('data/building-sprites.json','utf8')),spriteSheets={}
+function spriteFrame(e,v,state){
+ const i=v.frames[state]
+ if(i===undefined)return undefined
+ return {texture:'b:'+e.texture,slot:i,cols:e.cols,rows:e.rows,span:v.span,anchor:v.anchor}
+}
+// The HUD and library read square portraits from the shared atlas.
+function spritePortrait(e,v,slot){
+ const png=spriteSheets[e.texture]??=PNG.sync.read(fs.readFileSync('art/buildings/'+e.texture+'.png'))
+ const i=v.frames.build,s=e.side,ox=(i%e.cols)*s,oy=Math.floor(i/e.cols)*s
+ const cols=atlas.width/side,dx=(slot%cols)*side,dy=Math.floor(slot/cols)*side,k=s/side
+ for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+  // Box filter over the source pixels under this one, weighted by alpha.
+  const x0=x*k,x1=(x+1)*k,y0=y*k,y1=(y+1)*k
+  let r=0,g=0,b=0,a=0,w=0
+  for(let sy=Math.floor(y0);sy<Math.ceil(y1);sy++)for(let sx=Math.floor(x0);sx<Math.ceil(x1);sx++){
+   const f=(Math.min(x1,sx+1)-Math.max(x0,sx))*(Math.min(y1,sy+1)-Math.max(y0,sy))
+   const p=((oy+Math.min(s-1,sy))*png.width+ox+Math.min(s-1,sx))*4,al=png.data[p+3]*f
+   r+=png.data[p]*al;g+=png.data[p+1]*al;b+=png.data[p+2]*al;a+=al;w+=f
+  }
+  const o=((dy+y)*atlas.width+dx+x)*4
+  if(a<=0){atlas.data[o+3]=0;continue}
+  atlas.data[o]=r/a;atlas.data[o+1]=g/a;atlas.data[o+2]=b/a;atlas.data[o+3]=Math.min(255,a/w)
+ }
+}
+function spriteTile(e,row){
+ const v=e.variants[row],tile={...spriteFrame(e,v,'build')}
+ if(v.fire)tile.fire=v.fire
+ // Looping frames of the standing building: start slot, frame count and speed.
+ if(v.anim)tile.anim=v.anim
+ const work=['build1','build2','build3'].map(st=>spriteFrame(e,v,st))
+ if(work.every(Boolean))tile.work=work
+ if(v.frames.destroyed1!==undefined)Object.assign(tile,{ruin:spriteFrame(e,v,'destroyed1'),ruin2:spriteFrame(e,v,'destroyed2')})
+ return tile
+}
+// Live-mesh buildings keep their mesh, fire seats and sockets. Their HUD
+// portrait, construction site and both wrecks come from the standard's sprites.
+// The flat-shaded raster of the mesh stays in `slot` for the fire-seat test.
+function siteStates(k,slot){
+ const e=sprites[k]
+ if(!e)throw Error('No standard sprites for '+k)
+ const portrait=next++,v=e.variants[0],{work,ruin,ruin2}=spriteTile(e,0)
+ spritePortrait(e,v,portrait)
+ return {slot,portrait,portraitSpan:v.span,portraitAnchor:v.anchor,work,ruin,ruin2}
+}
+function standardSites(types,catalog){
+ const skins={}
+ for(const [key,e] of Object.entries(sprites)){
+  const k=e.game
+  if(['atGun','flak','silo','airport'].includes(k))continue
+  if(!types[k])throw Error('Unknown building '+k)
+  const variants=e.variants.map((_,row)=>spriteTile(e,row))
+  // Open gates share the closed gate's site and wrecks on the same axis.
+  if(k==='gate')variants.forEach((t,i)=>{if(!t.work)Object.assign(t,{work:variants[i-2].work,ruin:variants[i-2].ruin,ruin2:variants[i-2].ruin2})})
+  if(k==='field')variants[0].slot=e.variants[0].frames.grow1
+  const portrait=next++
+  spritePortrait(e,e.variants[0],portrait)
+  const footprint=k==='gate'?[1,4]:['wall','reinforced'].includes(k)?[1,1]:e.footprint
+  const tile={kit:true,flat:true,name:e.name,source:standard+'/'+e.variants[0].id,...variants[0],portrait,footprint,tip:null,turret:false}
+  if(e.skin){(skins[k]??=[]).push(tile);continue}
+  if(variants.length>1)tile.variants=variants.map(v=>({...v,portrait}))
+  if(k==='gate')tile.turnedRuin=variants[1].ruin
+  catalog[k]=tile
+ }
+ for(const [k,list] of Object.entries(skins))catalog[k]={...list[0],skins:list}
+}
 export function bakeKit(types,catalog,encode){
  const mounts={}
- for(const [folder,list] of [[ground,vehicles],[air,planes],[sites,guns]]){
+ for(const [folder,list] of [[ground,vehicles],[air,planes],[standard,guns]]){
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,mounts)
  }
  infantry(catalog,"rifle")
- // Preserve the old gameplay IDs and choose one shared, standalone
- // model per role. Residential and commercial lots are handled below.
- for(let i=28;i<=82;i++){
-  if([28,57,58,66,75,39,40,44,45,46,53,54,55,71,72,73,74,76,77].includes(i))continue
-  // Standalone lots 84-90 replace the old scenes. Airport 123 has its own runway.
-  siteSprite(i<36?i+55:i,types,catalog)
- }
- for(const [key,ids] of [['wall',[44,53]],['reinforced',[45,55]],['gate',[54,46]]]){
-  const variants=[]
-  let ruin,turnedRuin
-  for(const id of ids){
-   const model=load(sites,id)
-   const corner=id===53||id===55
-   const bounds=new THREE.Box3().setFromObject(model.root)
-   const fit=1/(2*Math.max(...[bounds.min.x,bounds.max.x,bounds.min.z,bounds.max.z].map(Math.abs)))
-   for(const open of key==='gate'?[false,true]:[false]){
-    const batches=collect(model,fit,new V(),{},(_,names,c)=>open&&Math.abs(c.z)<4.6&&c.y<7.25&&c.y>.45?null:'body')
-    // Stretch the straight panels across their thickness only. Corner
-    // profiles taper back to the shared ends at the grid boundary.
-    const verts=batches.body.vertices
-    for(let i=0;i<verts.length;i+=3){
-     const x=verts[i],z=verts[i+1]
-     if(key==='gate'){
-      verts[i]=Math.max(-.5,Math.min(.5,x*2.2))
-      verts[i+1]=z*4
-     }else if(corner){
-      if(Math.abs(x)<Math.abs(z))verts[i]=x*1.85
-      else verts[i+1]=z*1.85
-      for(const j of [i,i+1])verts[j]=Math.max(-.5,Math.min(.5,verts[j]))
-     }else verts[i]=Math.max(-.5,Math.min(.5,x*1.85))
-     verts[i+2]*=2.15
-    }
-    const depth=key==='gate'?4:1
-    ruin??=debris(batches.body,id,1,depth)
-    if(key==='gate')turnedRuin??=debris(batches.body,id,1,depth,Math.PI/2)
-    for(let turn=0;turn<(corner?4:2);turn++){
-     const slot=next++
-     // Open and closed gates share the same construction site for each axis.
-     const work=open?variants.at(-2).work:stages(batches,1,depth,turn*Math.PI/2)
-     variants.push({slot,work,...raster(atlas,slot,side,batches,{},turn*Math.PI/2,null,1,Infinity,true)})
-    }
-   }
-  }
-  catalog[key]={kit:true,flat:true,variants,ruin,turnedRuin,...variants[0],portrait:variants[0].slot,source:key,footprint:key==='gate'?[1,4]:[1,1],tip:null,turret:false}
- }
+ standardSites(types,catalog)
  pipeline(catalog,encode)
- cityLots(types,catalog)
  facilities(types,catalog,encode)
  droneModel(catalog,encode)
  submarines(catalog,encode)
  freight(types,catalog,encode)
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  if(next>256)throw Error('Shared atlas overflow')
- if(nextSite>construction.width*construction.height/siteSide**2)throw Error('Construction atlas overflow')
- fs.writeFileSync('art/construction.png',PNG.sync.write(construction))
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('engine/mounts.mjs','// Generated by tools/kit.mjs. Hull-local pivot X/Z and lateral muzzle offset.\nexport const mounts='+JSON.stringify(mounts,null,1)+'\n')
 }
-// Fixed city lots have one gameplay ID. Keep each facade, foundation,
-// portrait and destruction frame together under that ID.
-function cityLots(types,catalog){
- for(const [k,start,end] of [['home',91,98],['flats',99,104],['office',105,112],['market',113,122]]){
-  const skins=[]
-  for(let id=start;id<=end;id++){
-   const m=load(sites,id),lot=types[k].size
-   const bounds=new THREE.Box3().setFromObject(m.root),size=bounds.getSize(new V())
-   const scale=lot/Math.max(size.x,size.z)
-   // Broaden narrow facades slightly while retaining the authored roofline.
-   m.root.scale.x=Math.min(1.24,lot/(size.x*scale))
-   m.root.scale.z=Math.min(1.24,lot/(size.z*scale))
-   const origin=bounds.setFromObject(m.root).getCenter(new V()).setY(0)
-   const batches=collect(m,scale,origin,{},()=> 'body')
-   const portrait=next++,frame=raster(atlas,portrait,side,batches,{},0,null,1,Infinity,true)
-   const footprint=[size.x*scale*m.root.scale.x,size.z*scale*m.root.scale.z]
-   skins.push({kit:true,flat:true,source:m.spec.id,name:m.spec.name,slot:portrait,portrait,
-    footprint,...frame,work:stages(batches,...footprint),ruin:debris(batches.body,id,lot),turret:false,tip:null})
-  }
-  catalog[k]={...skins[0],skins}
- }
-}
-
 // Bake the authored airfield and silo as true meshes so aircraft pass
 // through the mouth and the doors expose a recessed shaft.
 function facilities(types,catalog,encode){
  for(const [k,id] of [['airport',123],['silo',124]]){
-  const m=load(sites,id),root=m.root,d=types[k]
+  const m=load(standard,k),root=m.root,d=types[k]
   const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
   const scale=Math.min((d.span||d.size)/size.x,d.size/size.z)
   const origin=bounds.getCenter(new V()).setY(0)
@@ -727,9 +665,8 @@ function facilities(types,catalog,encode){
   const closed=k==='silo'?next++:portrait
   const preview=k==='silo'?raster(atlas,closed,side,{pad:batches.pad,east:batches.east,west:batches.west}):frame
   const footprint=[size.x*scale,size.z*scale]
-  catalog[k]={kit:true,source:m.spec.id,name:m.spec.name,portrait,...frame,footprint,...sockets,s:1,keys,
-   work:stages(k==='silo'?{pad:batches.pad,east:batches.east,west:batches.west}:batches,...footprint),
-   preview:{slot:closed,...preview},ruin:debris(batches.pad,id,footprint[0],footprint[1]),
+  catalog[k]={kit:true,source:standard+'/'+m.spec.id,name:m.spec.name,portrait,...frame,footprint,...sockets,s:1,keys,
+   ...siteStates(k,portrait),preview:{slot:closed,...preview},
    frames:[keys.map(key=>[encode(simplify(batches[key],.009)),0,0,0])],tip:null,tipPart:0,turret:false}
  }
 }
