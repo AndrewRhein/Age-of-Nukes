@@ -21,7 +21,7 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN23 '
+const protocol='AoN24 '
 const compatible=r=>typeof r?.name==='string'&&
  (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
 const mismatch='Different PC game version. Restart the launcher to update.'
@@ -51,8 +51,8 @@ function terrain(){
    terrain:b64(Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r])})
 }
-function start(r,id=0,large=false){
- survey=0;explored.fill(0);room=r;seat=id;w=new World(r);stress=large;online=!!room.code
+function start(r,id=0,large=false,solo=false){
+ survey=0;explored.fill(0);room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
  lastNet=Date.now();pause=stress;speed=1;queue=[];history=[];next=target=0;lastFx=-1
  if(stress)fixture()
  if(r.front)front(w)
@@ -78,7 +78,7 @@ function snapshot(){
  if(socket.writableLength>500000)return
  const contacts=new Set()
  const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
- if(stress)vis.fill(255)
+ if(stress||p.god)vis.fill(255)
  else observe(w,p,vis)
  for(const u of w.active){
   if(u.plan&&u.i!==seat)continue
@@ -96,7 +96,7 @@ function snapshot(){
  lastFx=w.tick
  const shade=Buffer.alloc(vis.length*2)
  for(let j=0;j<vis.length;j++){
-  if(vis[j])explored[j]=108
+  if(vis[j]){if(!p.god)explored[j]=108}
   else {vis[j]=explored[j];shade[2*j+1]=explored[j]?112:222}
  }
  const locks={}
@@ -110,7 +110,7 @@ function snapshot(){
  const inspection=node&&node.stock>0&&vis[cell(node.x,node.y)]===255&&
   (survey<0?!w.block[-survey]:node.i===-1)
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,
+ send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
@@ -154,7 +154,7 @@ async function handle(m){
    const c=m.stress?1:(m.civ+i)%4
    return {name:i?nations[c][0]:m.name,civ:c,bot:i>0&&!m.stress}
   })
-  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2},0,m.stress)
+  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2},0,m.stress,true)
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded;
+#include "res://damage.gdshaderinc"
 uniform sampler2D atlas:filter_linear_mipmap;
 uniform vec3 team;
 uniform bool blueprint=false;
@@ -7,9 +8,11 @@ uniform float scorch=0.;
 uniform float depth_mix=0.;
 varying vec3 n;
 varying float h;
+varying vec2 site_point;
 void vertex(){
  n=normalize(mat3(MODEL_MATRIX)*NORMAL);
  h=VERTEX.y;
+ site_point=vec2(.707107*(VERTEX.x-VERTEX.z),.353553*(VERTEX.x+VERTEX.z)-.866025*VERTEX.y);
 }
 void fragment(){
  vec3 a=normalize(n);
@@ -27,6 +30,7 @@ void fragment(){
  float grain=fract(sin(dot(floor(FRAGCOORD.xy),vec2(11.133,72.327)))*4182.28)-.5;
  if(id<0.)base*=1.18;
  base=mix(base,vec3(.15,.128,.105)+base*.46,scorch);
+ if(break_a.z>0.)base=fractured(base,site_point);
  if(depth_mix>0.){
   if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<depth_mix*.9)discard;
   base=mix(base,vec3(.045,.24,.31)+base*.18,depth_mix);

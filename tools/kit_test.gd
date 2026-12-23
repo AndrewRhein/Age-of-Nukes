@@ -9,6 +9,36 @@ func test():
  var vis=preload("res://visuals.gd").new(scene)
  vis.roster=[{"civ":0}]
  var tested=0
+ # Project the damage sockets back onto each finished portrait. Catch
+ # smoke over empty pixels, including open gates and alternate city lots.
+ var image=vis.textures.shared.get_image()
+ var surfaces=0
+ for k in vis.db.types:
+  var d=vis.db.types[k]
+  if not d.get("b",false) or d.get("surface",false) or k=="field":continue
+  var model=vis.db.catalog[k]
+  for tile in model.get("skins",model.get("variants",[model])):
+   if tile.get("fire",[]).size()!=2:
+    printerr("Missing fire seats ",k)
+    quit(60)
+    return
+   var slot=int(tile.get("slot",model.portrait))
+   var points=[]
+   for xyz in tile.fire:
+    var p=Vector3(xyz[0],xyz[1],xyz[2])
+    var uv=Vector2(.5,tile.anchor)+Vector2(.707107*(p.x-p.z),.353553*(p.x+p.z)-.866025*p.y)/tile.span
+    var pixel=Vector2i(uv*256)+Vector2i(slot%16,int(slot/16))*256
+    if p.y<=0 or not Rect2(0,0,1,1).has_point(uv) or image.get_pixelv(pixel).a<.95:
+     printerr("Unsupported fire seat ",k," ",slot," ",p)
+     quit(61)
+     return
+    points.append(uv)
+   if points[0].distance_to(points[1])<.12:
+    printerr("Overlapping fire seats ",k," ",slot)
+    quit(62)
+    return
+   surfaces+=1
+ print("Checked visible damage surfaces on ",surfaces," building frames")
  var soldiers={"rifle":"us-marine","mg":"us-m250","rocket":"us-javelin","manpad":"ua-stinger",
   "sniper":"ru-svd","special":"us-seal","scout":"ph-scout","medic":"us-medic",
   "engineer":"de-breacher","mortar":"fi-mortar","operator":"us-drone-op"}
@@ -35,6 +65,26 @@ func test():
    printerr("Unreachable variations ",role," ",seen.size())
    quit(45)
    return
+ # A site first seen halfway through work must survive destruction without
+ # showing the finished mesh. A horizontal gate leaves horizontal debris.
+ for k in ["airport","gate"]:
+  var site=[905,k,0,53.,55.,0.,0.,70,100,vis.db.types[k].time*5.,0,0,false,false,1,"",-100,[],[]]
+  vis.update(site,0.,1.,true)
+  var build=vis.objs[905]
+  var tile=build.model.variants[1] if k=="gate" else build.model
+  if build.get("work",-1)!=tile.work[1].slot:
+   printerr("Wrong site on first sight ",k)
+   quit(59)
+   return
+  vis.retire({"from":905,"t":10,"seat":0,"k":k})
+  vis.advance_remains(16)
+  var debris=build.model.turnedRuin if k=="gate" else build.model.ruin
+  var material=vis.sheet("shared",int(debris.slot),16,16,0,debris.anchor)
+  if not build.parts.is_empty() or build.sprite.material_override!=material:
+   printerr("Wrong debris after construction loss ",k)
+   quit(60)
+   return
+  vis.advance_remains(620)
  var incoming=[{"from":121,"i":0,"x":83.,"y":69.,"end":150.}]
  vis.update_strikes(incoming,125.)
  if not vis.incoming.is_empty():quit(46);return
@@ -49,6 +99,14 @@ func test():
   return
  vis.update_strikes([],150.)
  if not vis.incoming.is_empty():quit(48);return
+ for k in ["trade","cargo"]:
+  if not vis.db.catalog.has(k) or not vis.db.catalog[k].get("kit",false):
+   printerr("Missing dedicated freight role ",k)
+   quit(52)
+   return
+ if vis.db.catalog.trade.portrait==vis.db.catalog.cargo.portrait:
+  quit(53)
+  return
  for k in vis.db.catalog:
   var m=vis.db.catalog[k]
   if k=="operator" and (m.get("source","")!="us-drone-op" or m.get("texture","")!="operator" or not m.get("kit",false)):
@@ -61,6 +119,10 @@ func test():
   var u=[id,k,0,42.,41.,.42,-1.23,100,100,0,.3,1,false,false,0,"move",-100,[],[]]
   vis.update(u,.016,.3,true)
   var rig=vis.objs[id]
+  if k in ["apache","lift"] and (not is_equal_approx(rig.body.scale.x,.72) or m.s!=1.):
+   printerr("Incorrect rotor scale or modified source kit ",k)
+   quit(49)
+   return
   if vis.db.types[k].get("b",false):
    var completed=rig.body.scale
    u[9]=maxi(1,int(vis.db.types[k].time*10))
@@ -69,8 +131,83 @@ func test():
     printerr("Distorted or unmarked plan ",k)
     quit(40)
     return
+   var def=vis.db.types[k]
+   if not def.get("surface",false) and k!="field":
+    var total=u[9]
+    var seen_slots={}
+    var tile=rig.model.variants[0] if m.has("variants") else rig.model
+    for fraction in [.9,.5,.1]:
+     u[9]=roundi(total*fraction)
+     vis.update(u,.016,.33,true)
+     var stage=tile.work[seen_slots.size()]
+     var slot=int(stage.slot)
+     if rig.get("work",-1)!=slot or seen_slots.has(slot) or not is_equal_approx(rig.sprite.scale.x,stage.span) or rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures.construction:
+      printerr("Wrong construction stage ",k," ",fraction)
+      quit(53)
+      return
+     seen_slots[slot]=true
+     var mat=rig.sprite.material_override
+     vis.update(u,0.,30.,true)
+     if rig.sprite.material_override!=mat or rig.parts.any(func(part):return part.visible):
+      printerr("Unchanged construction site moved or exposed finished parts ",k)
+      quit(54)
+      return
+    if absf(rig.shadow.position.x)+rig.shadow.scale.x*.5>def.get("span",def.size)*.5+.001 or absf(rig.shadow.position.z)+rig.shadow.scale.z*.5>(4 if k=="gate" else def.size)*.5+.001:
+     printerr("Shadow outside lot ",k)
+     quit(55)
+     return
    u[9]=0
    vis.update(u,.016,.34,true)
+   if rig.has("work") or (m.get("flat",false) and rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures.shared) or (not m.get("flat",false) and (rig.has("sprite") or not rig.parts[0].visible)):
+    printerr("Temporary art left on completed building ",k)
+    quit(56)
+    return
+   if not def.get("surface",false) and k!="field":
+    var frames=m.get("variants",[rig.model])
+    for frame in frames.size():
+     u[14]=frame
+     vis.update(u,.016,.35,true)
+     var point=frames[frame].fire[0]
+     var expected=Vector3(u[3]+point[0],point[1],u[4]+point[2])
+     if not vis.damage_point(rig,u[14],0).is_equal_approx(expected):
+      printerr("Damage point misplaced ",k," ",frame)
+      quit(63)
+      return
+     var surface=rig.sprite if m.get("flat",false) else rig.parts[m.keys.find("pad" if m.keys.has("pad") else "body")]
+     var clean=surface.material_override
+     for hp in [65,64,42,41,25,24,100]:
+      u[7]=hp
+      vis.update(u,.016,.35,true)
+      var level=3 if hp<25 else 2 if hp<42 else 1 if hp<65 else 0
+      var material=surface.material_override
+      if rig.get("damage",0)!=level or (material==clean)!=(level==0):
+       printerr("Wrong building damage or repair ",k," ",hp)
+       quit(64)
+       return
+      if level:
+       var spot=material.get_shader_parameter("break_a")
+       var other=material.get_shader_parameter("break_b")
+       if not spot or spot.z<=0 or (other!=null and other.z>0)!=(hp<25 and def.size>=3):
+        printerr("Wrong damage sites ",k," ",hp)
+        quit(65)
+        return
+       vis.update(u,0.,1.,true)
+       if surface.material_override!=material:
+        printerr("Damage material changed at constant health ",k)
+        quit(66)
+        return
+    u[14]=0
+    vis.update(u,.016,.36,true)
+   if m.turret:
+    # A full turn sweeps a disk centered on the mount, not the lot center.
+    for part in rig.parts:
+     if part==rig.parts[0]:continue
+     var offset=maxf(absf(part.position.x),absf(part.position.z))
+     for v in part.mesh.get_faces():
+      if offset+Vector2(v.x,v.z).length()>def.size*.5+.001:
+       printerr("Mount extends past lot ",k)
+       quit(57)
+       return
    if k=="field" and not rig.sprite.material_override.get_shader_parameter("projected_ground"):
     quit(41)
     return
@@ -95,6 +232,10 @@ func test():
     for index in m.variants.size():
      u[14]=index
      vis.update(u,.016,.35,true)
+     if k=="gate" and not is_equal_approx(absf(rig.shadow.rotation.y),PI*.5 if index%2 else 0.):
+      printerr("Wrong gate shadow axis ",index)
+      quit(58)
+      return
      if rig.frame!=int(m.variants[index].slot):
       printerr("Missing tile frame ",k)
       quit(12)
@@ -107,6 +248,36 @@ func test():
     if not m.source.ends_with("-rts") or maxf(m.footprint[0],m.footprint[1])<limit-.01:
      printerr("Standalone model or footprint missing ",k)
      quit(35)
+     return
+  if k in ["trade","cargo"]:
+   if m.turret or m.tip or m.keys!=["body","freight"] or rig.parts.size()!=2:
+    printerr("Unexpected freight rig ",k)
+    quit(54)
+    return
+   var hull=rig.parts[0]
+   var load_mesh=rig.parts[1]
+   var bounds=hull.get_aabb().merge(load_mesh.get_aabb())
+   if k=="trade" and (absf(bounds.position.y)>.001 or bounds.position.z<-.21 or bounds.end.z>.21):
+    printerr("Truck outside its lane or off the road")
+    quit(55)
+    return
+   if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<4. or bounds.size.x>5.5):
+    printerr("Vessel misses waterline or exceeds ship scale")
+    quit(56)
+    return
+   # The model viewer uses a short snapshot. Only the owner receives
+   # the live load. Reuse the same rig across pickups and deliveries.
+   if not load_mesh.visible:
+    quit(57)
+    return
+   u.resize(35)
+   u[15]="trade"
+   for manifest in [{"load":0},{"load":15},{"load":0},null]:
+    u[34]=manifest
+    vis.update(u,.016,.32,true)
+    if not hull.visible or load_mesh.visible!=(manifest==null or manifest.load>0):
+     printerr("Incorrect freight visibility ",k," ",manifest)
+     quit(58)
      return
   if k=="fpv":
    u[14]=1.65
@@ -278,4 +449,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==88 else 5)
+ quit(0 if tested==89 else 5)

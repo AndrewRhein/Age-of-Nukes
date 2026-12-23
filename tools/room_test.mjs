@@ -7,12 +7,20 @@ import {once} from 'node:events'
 const mock=`
 let name
 globalThis.fetch=async(_,options)=>{
- const {op,title,code}=JSON.parse(options.body)
+ const {op,title,code,q,after}=JSON.parse(options.body)
  let data
- const old={name:'AoN22 C Old'}
+ const old={name:'AoN23 C Old'}
  if(op==='create'){name=title;data={room:{name},seat:0}}
  else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:name.slice(0,-6)+'X Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
+ else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
+ else if(op==='sync'){
+  const orders=after?[]:[
+   {seq:1,nonce:1,stamp:1000,seat:1,data:JSON.stringify({kind:'chat',what:'Ready',ids:[]})},
+   {seq:2,nonce:2,stamp:1000,seat:1,data:JSON.stringify({kind:'chat',what:'god mode',ids:[]})}]
+  for(const c of q)orders.push({seq:3,nonce:3,stamp:1100,seat:0,data:JSON.stringify(c)})
+  data={orders,clock:q.length?1300:1200}
+ }
  else if(op==='join')data={room:code==='race'?old:{name},seat:0}
  else throw Error('Unexpected request')
  return {ok:true,json:async()=>data}
@@ -41,6 +49,26 @@ try{
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
  console.log('Pass: current PC rooms, older versions and a room change between peek and join')
+ const match=await request('join',{code:'match'})
+ assert(match.online&&match.init)
+ const initial=await read()
+ assert.equal(initial.god,false)
+ const until=async test=>{
+  for(;;){
+   const state=await read()
+   assert(!state.error,state.error)
+   if(state.init)continue
+   assert(!state.god&&state.stock.every(n=>n<999999))
+   assert(Buffer.from(state.fog,'base64').includes(0))
+   if(test(state))return state
+  }
+ }
+ const remote=await until(s=>s.chat.length===1)
+ assert.deepEqual(remote.chat,[[1,'Ready',0]])
+ socket.write(JSON.stringify({op:'command',data:{kind:'chat',what:'Reply',ids:[]}})+'\n')
+ const replay=await until(s=>s.chat.length===2)
+ assert.deepEqual(replay.chat,[[1,'Ready',0],[0,'Reply',1]])
+ console.log('Pass: chat relay, duplicate names, late-order replay and multiplayer god mode rejection')
  socket.end()
 }finally{
  clearTimeout(timer);child.kill();server.close()

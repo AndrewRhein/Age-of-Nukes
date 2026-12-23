@@ -37,6 +37,7 @@ func _init(parent):
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
   textures[key]=load("res://art/"+key+".webp")
  textures.shared=load("res://art/shared.png")
+ textures.construction=load("res://art/construction.png")
  for model in db.catalog.values():
   if model.get("marine",false):
    textures[model.texture]=load("res://art/"+model.texture+".png")
@@ -147,7 +148,7 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
 func add_shadow(parent,sx,sz,box=false):
  var sh=piece(parent,shadow_plane,shades[int(box)])
  sh.scale=Vector3(sx,1.,sz)
- sh.position=Vector3(.065,.006,.038)
+ sh.position=Vector3(0.,.006,0.) if box else Vector3(.065,.006,.038)
  return sh
 
 func plant(o):
@@ -192,14 +193,20 @@ func make(u):
  root.add_child(body)
  var model=lot(db.catalog.get(k),u[3],u[4])
  if id==0 and db.catalog.get(k,{}).has("skins"):model=db.catalog[k].skins[study_skin]
+ # Keep rotor spans near a fighter's wingspan without changing the shared kit.
+ if model and k in ["apache","lift"]:
+  model=model.duplicate()
+  var scale_factor=.72
+  model.s*=scale_factor
+  model.footprint=[model.footprint[0]*scale_factor,model.footprint[1]*scale_factor]
  if model and u[1]!=k:
   model=model.duplicate()
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
- var dim=Vector2(size*1.34,size*1.34) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
+ var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
-  dim=Vector2(model.footprint[0],model.footprint[1])*(1.17 if b else 1.)
+  dim=Vector2(model.footprint[0],model.footprint[1])
  if not def.get("surface",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
  if def.get("surface",false) and k!="pipe" and not (model and model.get("flat",false)):
   var paving=PlaneMesh.new()
@@ -329,7 +336,11 @@ func update(u,dt,time,instant=false):
   b.position.y=-.24*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
   rig.shadow.visible=rig.prog<.5
- if rig.has("shadow"):rig.shadow.rotation.y=-rig.yaw
+ if rig.has("shadow"):
+  if k=="gate":
+   rig.turned=int(u[14])%2==1
+   rig.shadow.rotation.y=PI*.5 if rig.turned else 0.
+  else:rig.shadow.rotation.y=-rig.yaw
  if u[16]!=rig.last:
   rig.fire=0.
   rig.last=u[16]
@@ -413,6 +424,31 @@ func update(u,dt,time,instant=false):
  else:b.scale.y=1.
 
 
+func site_tile(model,frame):
+ if not model.has("variants"):return model
+ return model.variants[clampi(int(frame),0,model.variants.size()-1)]
+
+func damage_point(rig,frame,index):
+ var tile=site_tile(rig.model,frame)
+ var p=tile.fire[index]
+ return rig.root.position+rig.body.transform*Vector3(p[0],p[1],p[2])
+
+# Never mutate a shared healthy material. Cache by the actual frame so
+# alternate city lots, gate rotations and repairs do not inherit old marks.
+func damaged_material(base,tile,slot,seat,level,tiles):
+ if not level:return base
+ var tag="damage-%d-%d-%d"%[slot,seat,level]
+ if sheets.has(tag):return sheets[tag]
+ var mat=base.duplicate()
+ mat.set_shader_parameter("damage_span",tile.span)
+ var radius=clampf(tiles*.26,.32,1.05)*[0.,.52,.8,1.][level]
+ for j in (2 if level==3 and tiles>=3 else 1):
+  var p=tile.fire[j]
+  var spot=Vector3(.707107*(p[0]-p[2]),.353553*(p[0]+p[2])-.866025*p[1],radius)
+  mat.set_shader_parameter("break_b" if j else "break_a",spot)
+ sheets[tag]=mat
+ return mat
+
 func update_kit(rig,u,d,seat,air,time,action):
  var model=rig.model
  var body=rig.body
@@ -433,30 +469,64 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
   infantry_frame(rig,seat,int(pose))
   return
+ # A full timer is still a walkable plan. Only actual builder work advances
+ # the site, so pausing, leaving sight and returning never restart the art.
+ var tile=site_tile(model,u[14])
+ if u[9]>0 and tile.has("work") and u[9]<d.time*10:
+  var progress=1.-u[9]/(d.time*10.)
+  var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
+  var slot=int(stage.slot)
+  if rig.get("work",-1)!=slot:
+   if not rig.has("sprite"):
+    # Mesh buildings use the same projection until their moving parts go live.
+    for part in rig.parts:part.visible=false
+    body.rotation.y=0.
+    rig.sprite=piece(body,quad,null)
+    rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+   rig.sprite.scale=Vector3.ONE*stage.span
+   rig.sprite.material_override=sheet("construction",slot,16,20,seat,stage.anchor)
+   rig.work=slot
+  return
+ if rig.has("work"):
+  rig.erase("work")
+  rig.frame=-1
+  if not model.get("flat",false):
+   rig.sprite.queue_free()
+   rig.erase("sprite")
+   for part in rig.parts:part.visible=true
  # Never compress the vertical component of a pre-projected sprite.
  # Switch material once per construction state, not every frame.
  var planned=u[9]>0
  if d.get("b",false) and rig.get("planned",false)!=planned:
   rig.planned=planned
+  rig.damage=0
   rig.frame=-1
   for part in rig.parts:
    if planned:
     part.material_override=team_mats[seat].duplicate()
     part.material_override.set_shader_parameter("blueprint",true)
    else:part.material_override=team_mats[seat]
+ var level=0
+ if tile.has("fire") and not planned:
+  var hp=float(u[7])/u[8]
+  level=3 if hp<.25 else 2 if hp<.42 else 1 if hp<.65 else 0
  if model.get("flat",false):
-  var frame=int(model.slot)
+  var frame=int(tile.slot)
   if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
-  var tile=model
-  if model.has("variants"):
-   tile=model.variants[clampi(int(u[14]),0,model.variants.size()-1)]
-   frame=int(tile.slot)
-  if rig.frame!=frame:
+  if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   rig.sprite.material_override=sheet("shared",frame,16,16,seat,tile.anchor,false,floor_tile,planned)
+   var base=sheet("shared",frame,16,16,seat,tile.anchor,false,floor_tile,planned)
+   rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
+   rig.damage=level
    rig.frame=frame
   return
+ if tile.has("fire") and not planned and rig.get("damage",0)!=level:
+  # Only the stationary pad or gun chassis takes damage. Doors, missiles
+  # and swiveling barrels retain their original material and animation.
+  var idx=model.keys.find("pad" if model.keys.has("pad") else "body")
+  rig.parts[idx].material_override=damaged_material(team_mats[seat],tile,model.portrait,seat,level,d.size)
+  rig.damage=level
  body.rotation.y=-rig.yaw
  for j in rig.parts.size():
   var part=rig.parts[j]
@@ -483,6 +553,10 @@ func update_kit(rig,u,d,seat,air,time,action):
    body.rotation.y=0
    continue
   match model.keys[j]:
+   "freight":
+    # Only the owner receives a manifest. The viewer and other seats
+    # always see the complete model, regardless of the shipment.
+    part.visible=u.size()<=34 or not u[34] or u[34].load>0
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
     if model.keys[j]=="barrel":
@@ -594,11 +668,11 @@ func advance_remains(tick):
    if t<.45:
     rig.body.scale.y=minf(rig.body.scale.y,maxf(.1,1.-pow(t/.45,2.)))
    elif not rig.scorched:
-    var ruin=m.ruin
+    var ruin=m.turnedRuin if rig.get("turned",false) else m.ruin
     rig.body.scale.y=1.
+    for part in rig.parts:part.queue_free()
+    rig.parts.clear()
     if not rig.has("sprite"):
-     for part in rig.parts:part.queue_free()
-     rig.parts.clear()
      rig.sprite=piece(rig.body,quad,null)
      rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
     rig.sprite.scale=Vector3.ONE*ruin.span

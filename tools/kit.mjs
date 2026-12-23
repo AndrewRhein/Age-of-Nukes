@@ -1,4 +1,5 @@
 // Build-time adapter. Only the selected models ship, never the viewer or Three.js.
+import {freightModel} from './freight.mjs'
 import {poseInfantry,clips} from './infantry_motion.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -76,7 +77,7 @@ const vehicles={
  destroyer:[10,.30,'T','MG',[3.1,.02,.1]],arty:[11,.30,'T','G',[6,0,0]],
  mlrs:[13,.286,'cr','cr',[2.6,.62,.074]],aa:[15,.23,'T','P',[3.04,-.42,-.42]],
  sam:[15,.23,'T','P',[1.385,.2,-.13]],radar:[15,.23],humvee:[19,.283,'pintle',null,[.97,2.81,0]],
- recovery:[9,.28],trade:[19,.26],truck:[13,.235]
+ recovery:[9,.28],truck:[13,.235]
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
  fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
@@ -128,7 +129,10 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
 // plus square crops for the HUD. Keep the world origin for ghost placement.
 const side=256,atlas=new PNG({width:side*16,height:side*16})
 let next=0
-function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1){
+const siteSide=192,construction=new PNG({width:siteSide*16,height:siteSide*20})
+let nextSite=0
+function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1,cut=Infinity,site=false){
+ const fixed=site?new Uint8Array(n*n):null
  const depth=new Float32Array(n*n).fill(-Infinity),rgba=sheet.data
  const cols=sheet.width/n,start=(Math.floor(slot/cols)*sheet.width+slot%cols)*n
  let top=0,bottom=0,r=0
@@ -141,12 +145,12 @@ function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1)
    q[i]=.707107*(x-z);q[i+1]=.353553*(x+z)-.866025*h;q[i+2]=.612372*(x+z)+.5*h
    r=Math.max(r,Math.abs(q[i]));top=Math.min(top,q[i+1]);bottom=Math.max(bottom,q[i+1])
   }
-  projected.push([m,q])
+  projected.push([m,q,oy,part==="scaffold"?Infinity:cut,part==="body"||part==="pad"])
  }
  const span=framing?.span??Math.max(2*r,bottom-top)*1.065
  const anchor=framing?.anchor??.5-(top+bottom)/(2*span)
  const s=n/span
- for(const [{indices,paint},q] of projected){
+ for(const [{indices,paint,vertices},q,oy,ceiling,stable] of projected){
   for(let i=0;i<q.length;i+=3){q[i]=q[i]*s+n/2;q[i+1]=q[i+1]*s+anchor*n;q[i+2]*=s}
   for(let i=0;i<indices.length;i+=3){
    const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3
@@ -164,9 +168,12 @@ function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1)
    for(let j=t;j<=v;j++)for(let k=l;k<=u;k++){
     const m=((k+.5-x)*ey-(j+.5-y)*ex)/det,f=((j+.5-y)*dx-(k+.5-x)*dy)/det
     if(m<0||f<0||m+f>1)continue
+    // Slice at world height, even on a wall made of just two tall triangles.
+    if(ceiling!==Infinity&&oy+(1-m-f)*vertices[a+2]+m*vertices[b+2]+f*vertices[c+2]>ceiling)continue
     const d=z+m*dz+f*ez,at=j*n+k
     if(depth[at]>d)continue
     depth[at]=d
+    if(fixed)fixed[at]=stable
     const p=4*(start+j*sheet.width+k)
     rgba[p]=red;rgba[p+1]=green;rgba[p+2]=blue;rgba[p+3]=255
    }
@@ -181,11 +188,100 @@ function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1)
   const p=4*(start+y*sheet.width+x)
   for(let j=0;j<3;j++)rgba[p+j]*=ao
  }
- return {span,anchor}
+ const frame={span,anchor}
+ if(site)frame.fire=fireSeats(depth,fixed,n,s,anchor)
+ return frame
 }
+
+// Invert the camera projection at visible pixels on permanent geometry.
+// Favor broad elevated patches over antenna tips, paving or thin silhouettes.
+// Keep two separated seats so critical damage can spread without moving the first.
+function fireSeats(depth,fixed,n,s,anchor){
+ const candidates=[]
+ for(let y=4;y<n-4;y+=2)for(let x=4;x<n-4;x+=2){
+  const at=y*n+x
+  if(!fixed[at])continue
+  const d=depth[at]
+  const h=(.5*d-.866025*(y+.5-anchor*n))/s
+  if(h<=.01)continue
+  let support=0
+  for(const dy of [-4,0,4])for(const dx of [-4,0,4]){
+   const j=at+dy*n+dx
+   if(fixed[j]&&Math.abs(depth[j]-d)<12)support++
+  }
+  if(support<5)continue
+  candidates.push({x,y,h,score:Math.sqrt(h*s)*support})
+ }
+ if(!candidates.length)throw Error('No visible damage surface')
+ const first=candidates.reduce((a,b)=>a.score>=b.score?a:b)
+ let second=null,best=0
+ for(const p of candidates){
+  const distance=Math.hypot(p.x-first.x,p.y-first.y)
+  const score=p.score*Math.min(1,distance/(n*.36))
+  if(score>best){second=p;best=score}
+ }
+ if(!second)throw Error('No second damage surface')
+ return [first,second].map(({x,y,h})=>{
+  const right=(x+.5-n/2)/s,forward=2*((y+.5-anchor*n)/s+.866025*h)
+  return [right+forward,h*Math.SQRT2,forward-right].map(v=>+(v*Math.SQRT1_2).toFixed(5))
+ })
+}
+// Keep the original lot origin, projection and scale. Only the height of
+// installed masonry changes. Temporary steelwork and planks share its depth buffer.
+function stages(batches,width,depth,angle=0,parts={}){
+ let top=0
+ for(const [key,{vertices:v}] of Object.entries(batches)){
+  const [x,y,z]=parts[key]||[0,0,0]
+  for(let i=0;i<v.length;i+=3){
+   if(Math.abs(v[i]+x)>width/2+.0001||Math.abs(v[i+1]+z)>depth/2+.0001)
+    throw Error('Building extends past '+width+' x '+depth+' lot: '+key+' at '+[v[i]+x,v[i+1]+z])
+   top=Math.max(top,v[i+2]+y)
+  }
+ }
+ return [.12,.45,.82].map((fraction,phase)=>{
+  const root=new THREE.Group(),team=new THREE.MeshBasicMaterial()
+  const steel=new THREE.MeshBasicMaterial({color:0x68767b})
+  const wood=new THREE.MeshBasicMaterial({color:0xe6a657})
+  const concrete=new THREE.MeshBasicMaterial({color:0xb2aca0})
+  for(const mat of [steel,wood,concrete])mat.color.convertSRGBToLinear()
+  function box(mat,x,y,z,w,h,d){
+   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat)
+   mesh.position.set(x,y,z)
+   root.add(mesh)
+   return mesh
+  }
+  const w=width*.88,d=depth*.88,r=Math.min(.075,.051*Math.min(w,d))
+  const height=Math.max(.24,Math.min(top*fraction+.23,2.7))
+  if(!phase)box(concrete,0,.052,0,w,.10,d)
+  // Perimeter bays, diagonal bracing, walkboards and team-colored site boards.
+  for(const axis of [0,1]){
+   const along=axis?d:w,across=axis?w:d,bays=Math.ceil(along/1.3),step=along/bays
+   for(const side of [-1,1]){
+    const edge=side*across/2
+    const rail=(mat,x,y,l,h,t)=>axis?box(mat,edge,y,x,t,h,l):box(mat,x,y,edge,l,h,t)
+    for(let i=0;i<=bays;i++){
+     const x=-along/2+i*step
+     rail(steel,x,height/2,r,height,r)
+     if(i===bays)continue
+     if(phase){
+      const brace=rail(steel,x+step/2,height/2,Math.hypot(step,height*.76),r*.72,r*.72)
+      brace.rotation[axis?'x':'z']=(i%2?-1:1)*Math.atan2(height*.76,step)
+     }
+    }
+    rail(wood,0,height*.84,along+r,r,2*r)
+    if(phase)rail(steel,0,height,along+r,r*.55,r*.7)
+    rail(team,0,height*.62,Math.min(.58,along*.55),Math.min(.28,height*.5),2.2*r)
+   }
+  }
+  const temp=collect({root,team},1,new V(),{},()=> 'scaffold')
+  const slot=nextSite++
+  return {slot,...raster(construction,slot,siteSide,{...batches,...temp},parts,angle,null,1,top*fraction)}
+ })
+}
+
 // Preserve the live mesh. Crumple a copy of the foundation and darken
 // exposed masonry. Small defenses have much less room for scattered debris.
-function debris(base,id,width,depth=width){
+function debris(base,id,width,depth=width,angle=0){
  const vertices=base.vertices.slice(),half=width*.5
  const bound=x=>Math.max(-half,Math.min(half,x))
  for(let i=0;i<vertices.length;i+=3){
@@ -197,7 +293,7 @@ function debris(base,id,width,depth=width){
   vertices[i+2]=.015+Math.min(.44,h,width*.25)*(.22+.65*Math.abs(noise))
  }
  const paint=base.paint.map(c=>c<0?0x493e37:((c>>16&255)*.25+64|0)*0x10101)
- return {slot:next,...raster(atlas,next++,side,{body:{vertices,paint,indices:base.indices}},{},0,null,.81)}
+ return {slot:next,...raster(atlas,next++,side,{body:{vertices,paint,indices:base.indices}},{},angle,null,.81)}
 }
 
 function siteSprite(id,types,catalog){
@@ -205,7 +301,7 @@ function siteSprite(id,types,catalog){
  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
  const scale=types[k].size/Math.max(size.x,size.z),origin=bounds.getCenter(new V()).setY(0)
  const slot=next
- let frame,ruin,variants
+ let frame,ruin,variants,work
  for(const growth of k==='field'?[.045,.32,.64,1]:[1]){
   if(k==='field'){
    groups.cornG.scale.y=growth
@@ -214,14 +310,15 @@ function siteSprite(id,types,catalog){
    })
   }
   const batches=collect(model,scale,origin,{},()=> 'body')
-  frame=raster(atlas,next++,side,batches,{},k==='runway'?-Math.PI/2:0,frame)
+  frame=raster(atlas,next++,side,batches,{},k==='runway'?-Math.PI/2:0,frame,1,Infinity,!types[k].surface&&k!=='field')
   if(k==='road'||k==='bridge'){
    variants=[{slot,...frame},{slot:next,...raster(atlas,next++,side,batches,{},Math.PI/2)}]
   }else if(!types[k].surface&&k!=='field'){
    ruin=debris(batches.body,id,types[k].size)
+   work=stages(batches,size.x*scale,size.z*scale)
   }
  }
- catalog[k]={kit:true,flat:true,name:spec.name,source:model.file,portrait:k==='field'?slot+3:slot,ruin,variants,slot,...frame,tip:null,turret:false,
+ catalog[k]={kit:true,flat:true,name:spec.name,source:model.file,portrait:k==='field'?slot+3:slot,ruin,variants,work,slot,...frame,tip:null,turret:false,
   footprint:k==='runway'?[size.z*scale,size.x*scale]:[size.x*scale,size.z*scale]}
 }
 // Collapse subpixel detail on the high-poly airframes and defense sites.
@@ -273,7 +370,6 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
     Math.abs(center.y-1.98)<.14&&extent.y<.28&&(!o.name||o.name==='leStrip')
    if(o.name==='stab'||names.includes('stab')||detail)return center.z<0?'stabL':'stabR'
   }
-  if(k==='trade'&&names.includes('pintle'))return null
   if(k==='truck'&&center.x<-.34&&center.y>1.4)return null
   if(k==='mlrs'&&o.userData.launch)return 'turret'
   if(k==='aa'&&o.userData.tube||k==='sam'&&o.userData.cannon)return null
@@ -305,8 +401,19 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   if(!socket)throw Error('Missing launch socket for '+k)
   muzzle=new V(...socket)
  }
+ // Fit the full sweep around an off-center pivot, including the muzzle.
+ if(d.b&&batches.barrel){
+  const v=batches.barrel.vertices,limit=d.size/2-Math.max(Math.abs(parts.barrel[0]),Math.abs(parts.barrel[2]))
+  let radius=Math.hypot(muzzle.x,muzzle.z)*scale
+  for(let i=0;i<v.length;i+=3)radius=Math.max(radius,Math.hypot(v[i],v[i+1]))
+  if(radius>limit){
+   const fit=limit/radius
+   for(let i=0;i<v.length;i+=3){v[i]*=fit;v[i+1]*=fit}
+   muzzle.x*=fit;muzzle.z*=fit
+  }
+ }
  if(yaw)mounts[k]=[parts.turret[0],parts.turret[2],+(muzzle.z*scale).toFixed(6)]
- const portrait=next++,frame=raster(atlas,portrait,side,batches,parts,0,null,1.16)
+ const portrait=next++,frame=raster(atlas,portrait,side,batches,parts,0,null,1.16,Infinity,d.b)
  for(const key of keys){
   const b=batches[key]
   if(b.paint.length>16000)batches[key]=simplify(b,.014)
@@ -319,6 +426,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const exhaust=outlets[k]?.map(p=>arr(world(root,p).multiplyScalar(scale)))
  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,exhaust,
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
+  work:d.b?stages(batches,d.size,d.size,0,parts):undefined,
   ruin:d.b?debris(batches.body,id,d.size):undefined,
   turret:!!yaw,recoil:['tank','heavyTank','lightTank','arty','atGun'].includes(k)?.113:.046}
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
@@ -400,6 +508,19 @@ function infantry(catalog,k){
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
  console.log('Baked',k,spec.id,dirs*poses)
 }
+function freight(types,catalog,encode){
+ for(const k of ['trade','cargo']){
+  const model=freightModel(THREE,k)
+  const batches=collect(model,1,new V(),{},(_,names)=>names.includes('freight')?'freight':'body')
+  const portrait=next++,frame=raster(atlas,portrait,side,batches,{},0,null,1.15)
+  const size=new THREE.Box3().setFromObject(model.root).getSize(new V())
+  const keys=['body','freight']
+  catalog[k]={kit:true,name:types[k].name,source:k==='trade'?'container-truck':'container-vessel',
+   portrait,...frame,footprint:[size.x,size.z].map(x=>+x.toFixed(4)),s:1,keys,
+   frames:[keys.map(key=>[encode(batches[key]),0,0,0])],tip:null,tipPart:0,turret:false}
+ }
+}
+
 // Generic shared hulls in tile coordinates. The sail, dorsal hatch bank
 // and tail surfaces keep the two classes distinct at normal field zoom.
 function submarines(catalog,encode){
@@ -499,7 +620,7 @@ export function bakeKit(types,catalog,encode){
  }
  for(const [key,ids] of [['wall',[44,53]],['reinforced',[45,55]],['gate',[54,46]]]){
   const variants=[]
-  let ruin
+  let ruin,turnedRuin
   for(const id of ids){
    const model=load(sites,id)
    const corner=id===53||id===55
@@ -522,22 +643,29 @@ export function bakeKit(types,catalog,encode){
      }else verts[i]=Math.max(-.5,Math.min(.5,x*1.85))
      verts[i+2]*=2.15
     }
-    ruin??=debris(batches.body,id,key==='gate'?4:1)
+    const depth=key==='gate'?4:1
+    ruin??=debris(batches.body,id,1,depth)
+    if(key==='gate')turnedRuin??=debris(batches.body,id,1,depth,Math.PI/2)
     for(let turn=0;turn<(corner?4:2);turn++){
      const slot=next++
-     variants.push({slot,...raster(atlas,slot,side,batches,{},turn*Math.PI/2)})
+     // Open and closed gates share the same construction site for each axis.
+     const work=open?variants.at(-2).work:stages(batches,1,depth,turn*Math.PI/2)
+     variants.push({slot,work,...raster(atlas,slot,side,batches,{},turn*Math.PI/2,null,1,Infinity,true)})
     }
    }
   }
-  catalog[key]={kit:true,flat:true,variants,ruin,...variants[0],portrait:variants[0].slot,source:key,footprint:key==='gate'?[1,4]:[1,1],tip:null,turret:false}
+  catalog[key]={kit:true,flat:true,variants,ruin,turnedRuin,...variants[0],portrait:variants[0].slot,source:key,footprint:key==='gate'?[1,4]:[1,1],tip:null,turret:false}
  }
  pipeline(catalog,encode)
  cityLots(types,catalog)
  facilities(types,catalog,encode)
  droneModel(catalog,encode)
  submarines(catalog,encode)
+ freight(types,catalog,encode)
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  if(next>256)throw Error('Shared atlas overflow')
+ if(nextSite>construction.width*construction.height/siteSide**2)throw Error('Construction atlas overflow')
+ fs.writeFileSync('art/construction.png',PNG.sync.write(construction))
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('engine/mounts.mjs','// Generated by tools/kit.mjs. Hull-local pivot X/Z and lateral muzzle offset.\nexport const mounts='+JSON.stringify(mounts,null,1)+'\n')
 }
@@ -555,10 +683,10 @@ function cityLots(types,catalog){
    m.root.scale.z=Math.min(1.24,lot/(size.z*scale))
    const origin=bounds.setFromObject(m.root).getCenter(new V()).setY(0)
    const batches=collect(m,scale,origin,{},()=> 'body')
-   const portrait=next++,frame=raster(atlas,portrait,side,batches)
+   const portrait=next++,frame=raster(atlas,portrait,side,batches,{},0,null,1,Infinity,true)
    const footprint=[size.x*scale*m.root.scale.x,size.z*scale*m.root.scale.z]
    skins.push({kit:true,flat:true,source:m.spec.id,name:m.spec.name,slot:portrait,portrait,
-    footprint,...frame,ruin:debris(batches.body,id,lot),turret:false,tip:null})
+    footprint,...frame,work:stages(batches,...footprint),ruin:debris(batches.body,id,lot),turret:false,tip:null})
   }
   catalog[k]={...skins[0],skins}
  }
@@ -595,11 +723,12 @@ function facilities(types,catalog,encode){
   }
   const batches=collect(m,scale,origin,{},(_,names)=>names.find(n=>['west','east','missile','plume'].includes(n))||'pad',.008)
   const keys=Object.keys(batches)
-  const portrait=next++,frame=raster(atlas,portrait,side,Object.fromEntries(Object.entries(batches).filter(([name])=>name!=='plume')),offsets)
+  const portrait=next++,frame=raster(atlas,portrait,side,Object.fromEntries(Object.entries(batches).filter(([name])=>name!=='plume')),offsets,0,null,1,Infinity,true)
   const closed=k==='silo'?next++:portrait
   const preview=k==='silo'?raster(atlas,closed,side,{pad:batches.pad,east:batches.east,west:batches.west}):frame
   const footprint=[size.x*scale,size.z*scale]
   catalog[k]={kit:true,source:m.spec.id,name:m.spec.name,portrait,...frame,footprint,...sockets,s:1,keys,
+   work:stages(k==='silo'?{pad:batches.pad,east:batches.east,west:batches.west}:batches,...footprint),
    preview:{slot:closed,...preview},ruin:debris(batches.pad,id,footprint[0],footprint[1]),
    frames:[keys.map(key=>[encode(simplify(batches[key],.009)),0,0,0])],tip:null,tipPart:0,turret:false}
  }

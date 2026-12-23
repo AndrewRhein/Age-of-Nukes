@@ -41,6 +41,41 @@ function arrival(w,b){
  return first
 }
 
+// Fly one tick along the nose. Throttle back in a tight turn so a nearby
+// waypoint inside the normal turning circle remains reachable. Without a
+// waypoint, fly a local orbit, or continue straight after a bomb release.
+const MAX_TURN=.24
+const turnToward=angle=>Math.max(-MAX_TURN,Math.min(MAX_TURN,Math.atan2(Math.sin(angle),Math.cos(angle))))
+export function fly(w,u,target){
+ const speed=types[u.k].speed/10
+ let turn=.18,step=.32
+ if(u.k==='bomber'&&u.fired&&w.tick-u.fired<7&&u.job!=='fuel'){
+  turn=0;step=speed
+ }else if(target){
+  const dx=target.x-u.x,dy=target.y-u.y,length=Math.hypot(dx,dy)
+  turn=turnToward(Math.atan2(dy,dx)-u.angle)
+  const turning=Math.abs(turn)===MAX_TURN
+  step=Math.min(speed,Math.max(.13,turning?length*.1:length))
+ }
+ // Leave turning room near the map boundary. Orders are clamped a tile
+ // inside the map, so even corner waypoints are reachable.
+ const edge=Math.sqrt(w.land.length)
+ const margin=Math.min(u.x,u.y,edge-u.x,edge-u.y)
+ if(margin<2&&(u.job!=='fuel'||Math.abs(turn)>.1)){
+  step=Math.min(step,.15)
+  if(margin<.9){
+   const inward=Math.atan2(edge/2-u.y,edge/2-u.x)-u.angle
+   turn=turnToward(inward)
+  }
+ }
+ u.angle+=turn
+ const bound=x=>Math.round(Math.max(0,Math.min(edge-.001,x))*10000)/10000
+ u.x=bound(u.x+step*Math.cos(u.angle))
+ u.y=bound(u.y+step*Math.sin(u.angle))
+ u.walk+=step;u.move=true
+ return true
+}
+
 // Follow a moving point, using the ordinary speed limit even when the
 // home base moves, changes or loses another plane. Each berth has a
 // different phase. The inner circuit stays close to the runway threshold.
@@ -67,12 +102,19 @@ function taxi(w,b,u){
  Object.assign(u,dock(b,false))
 }
 export function commission(w,b,k){
- if(!free(w,b)||available(b)<0||arrival(w,b))return null
+ // The completing queue entry still holds its berth until spawn returns.
+ if(!ready(b)||b.k!=='airport'||available(b)<0||b.berths?.size>=capacity(b.k))return null
  const u=w.add(b.i,k,b.x,b.y)
  assign(w,u,b)
- taxi(w,b,u)
- if(b.rally)w.order(u,b.rally.x,b.rally.y,w.ids[b.rally.id],true)
+ u.inside=b.id;u.landed=true;u.flight='ready'
+ if(w.players[b.i].bot)dispatch(w,b,u.id)
  return u
+}
+export function dispatch(w,b,id){
+ if(!ready(b)||b.k!=='airport'||!b.berths?.has(id))return
+ const u=w.ids[id]
+ if(u?.hp>0&&u.i===b.i&&u.home===b.id&&u.inside===b.id&&fixed(u.k)&&u.flight==='ready')
+  u.flight='queued'
 }
 export function release(w,u){
  const b=w.ids[u.home]
@@ -85,12 +127,14 @@ export function service(w,b){
  for(const id of b.berths){
   const u=w.ids[id]
   if(!u||u.hp<=0){b.berths.delete(id);continue}
-  if(u.inside!==b.id)continue
+  if(u.inside!==b.id||u.flight==='ready')continue
+  const firstLaunch=u.flight==='queued'
   if(u.wait>0)u.wait--
   if(u.wait||!free(w,b)||arrival(w,b))continue
   const resume=u.resumeFlight;u.resumeFlight=null
   w.idle(u)
   taxi(w,b,u)
+  if(firstLaunch&&b.rally)w.order(u,b.rally.x,b.rally.y,w.ids[b.rally.id],true)
   if(resume){
    const target=w.ids[resume.target]
    if(resume.target&&!target)continue
@@ -139,7 +183,7 @@ export function sortie(w,u){
   u.hp=0;return true
  }
  if(!ready(b)){
-  if(w.tick<(u.searchAt||0))return u.job==='fuel'
+  if(w.tick<(u.searchAt||0))return u.job==='fuel'||u.bombs===0
   b=nearest(w,u)
   if(!b){
    u.searchAt=w.tick+10
@@ -164,7 +208,10 @@ export function sortie(w,u){
   b.final=u.id
  }
  u.flight='approach'
- if(range>.18)w.moveTo(u,approach)
+ // Once on final, head directly to the threshold. Extending this leg
+ // with a turn can exhaust the last aircraft in a full holding pattern.
+ if(range>9)fly(w,u,approach)
+ else if(range>.18)w.moveTo(u,approach)
  else{
   b.final=0
   Object.assign(u,approach);u.angle=Math.PI;u.landed=true
@@ -188,5 +235,5 @@ export function report(w,u){
  if(fixed(u.k))return {phase:u.flight||'airborne',bombs:u.bombs??0}
  const planes=Array.from(u.berths||[]).map(id=>w.ids[id]).filter(Boolean)
  return {limit:capacity(u.k),reserved:pending(u),strip:w.ids[u.strip]?.flight||(u.final?'final':'clear'),
-  planes:planes.map(v=>[v.k,v.flight||'airborne',v.wait||0,v.fuel])}
+  planes:planes.map(v=>[v.k,v.flight||'airborne',v.wait||0,v.fuel,v.flight==='ready'?v.id:0])}
 }

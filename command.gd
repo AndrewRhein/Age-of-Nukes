@@ -18,6 +18,34 @@ const SHAPES=["line","box","staggered","flank"]
 const ORDER_NAMES={"designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range"}
 const ORDER_INFO={"designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O."}
 const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
+# The illustrated atlas is ordered by stable command and roster IDs.
+# Keep placement ghosts on the actual model art, even for buildings with icons.
+const ILLUSTRATED=preload("res://art/illustrated.webp")
+const CELL=96
+const ICON_ROWS=[
+ "hq home flats office farm field lumber mine oil refinery depot market dock university power",
+ "hospital camp academy garage mill works airport heliport droneBase port shipyard armory research repair lookout",
+ "guard bunker atGun flak samSite coastal lab wall reinforced gate fort silo pipe road bridge",
+ "runway outpost fieldRepair construction demolition worker trade fishing cargo truck rifle mg rocket manpad sniper",
+ "mortar medic engineer scout operator special humvee lav apc bradley lightTank tank heavyTank destroyer arty",
+ "mlrs aa sam radar recovery drone fpv strikeDrone apache lift fighter jet cas bomber airlift",
+ "awacs boat landing corvette frigate ship cruiser battleship sub missileSub carrier tender food timber steel",
+ "petroleum money population clock fish guns armorTech tools sensors ind avi agricultureII agricultureIII forestryII forestryIII",
+ "miningII miningIII extractionII extractionIII tradeRoute attack stop rally patrol follow guardUnit unload bombard vision engineering",
+ "aggressive defensive stand passive orders designate confirmStrike disarm reloadSilo dive surface workers idle army center",
+ "map homebase production next inspect clear swap0 swap1 swap2 move gather build fix board garrison",
+ "heal refuel return cancel queue pause play speed settings chat line box staggered flank waypoint",
+ "warning victory defeat peace war supply powerGrid sightRange damageRate hitpoints armor speedStat range attackRate cargoLoad",
+ "blocked noPower lowFuel researchDone upgrade save load exit sound mute conquest skirmish multiplayer solo frontline",
+ "host join ready random nation foodDepot oilReserve cashIncome incomingMissile radiation rank1 rank2 rank3 veteran elite"
+]
+# Existing numbered HUD symbols. Empty slots keep their original artwork.
+const SYMBOLS=[
+ "food","timber","steel","petroleum","population","foodDepot","","","","damageRate",
+ "workers","speedStat","stop","rally","vision","homebase","production","airport","guns","cargoLoad",
+ "clock","heal","range","army","elite","money"
+]
+var illustrations={}
 var engineering=false
 const KEYS="QERTYFJKLZCVNMU"
 const MARK={"fish":0,"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
@@ -71,6 +99,7 @@ var producers=[]
 var structures=[]
 var chosen=[]
 var icon_cache={}
+var launches={}
 var last_tick=-1
 var local_notice=""
 var until=0
@@ -84,6 +113,10 @@ func _init(game):
  h=g.hud
  db=g.db
  tex=g.vis.textures
+ for y in ICON_ROWS.size():
+  var row=ICON_ROWS[y].split(" ")
+  for x in row.size():
+   illustrations[row[x]]=[ILLUSTRATED,Rect2(x*CELL,y*CELL,CELL,CELL)]
  var rng=RandomNumberGenerator.new()
  rng.seed=387
  var noise=FastNoiseLite.new()
@@ -108,6 +141,7 @@ func _init(game):
  reset()
 
 func reset():
+ launches.clear()
  tree_open=false
  page=0
  engineering=false
@@ -165,6 +199,11 @@ func frame(r,highlight=false,active=false):
  rect(r.position.x+3,r.position.y+3,r.size.x-6,1,Color("ffffff29"))
  rect(r.position.x+3,r.end.y-4,r.size.x-6,1,Color("00000056"))
 func symbol(idx,r,alpha=1.):
+ var key=idx if idx is String else SYMBOLS[idx]
+ if illustrations.has(key):
+  h.draw_texture_rect_region(ILLUSTRATED,r,illustrations[key][1],Color(1,1,1,alpha))
+  return
+ if idx is String:idx=MARK.get(idx,24)
  if idx==25:
   center("$",r.position.x,r.get_center().y+7,r.size.x,21,Color(GOLD,alpha))
   return
@@ -172,6 +211,11 @@ func symbol(idx,r,alpha=1.):
 func shared_tile(tile):
  return [tex.shared,Rect2(tile%16*256,floori(tile/16.)*256,256,256)]
 func art(k,civ):
+ var key=db.types.get(k,{}).get("line",k)
+ if illustrations.has(key):return illustrations[key]
+ return model_art(k,civ)
+
+func model_art(k,civ):
  if db.types.get(k,{}).has("program"):
   return [tex.icons,Rect2(db.types[k].resource*96,0,96,96)]
  if db.types.get(k,{}).has("line"):k=db.types[k].line
@@ -210,7 +254,7 @@ func art(k,civ):
  return icon_cache[key]
 
 func icon(k,r,civ=-1,dim=false):
- if k in SHAPES:
+ if k in SHAPES and not illustrations.has(k):
   var data={"line":[[0,1,2,3],[0,1,2,3]],"box":[[0,1,2],[0,2],[0,1,2]],"staggered":[[0,2],[1,3],[0,2]],"flank":[[0,3],[0,3],[1,2]]}[k]
   for row in data.size():
    for col in data[row]:
@@ -221,7 +265,7 @@ func icon(k,r,civ=-1,dim=false):
  var a=art(k,civ)
  var side=minf(r.size.x,r.size.y)
  var sz=Vector2(side,side)
- if k in ["ship","cruiser","boat","tank","aa","arty","bradley","humvee","apache","jet","bomber"]:
+ if a[0]!=ILLUSTRATED and k in ["ship","cruiser","boat","tank","aa","arty","bradley","humvee","apache","jet","bomber"]:
   sz=Vector2(r.size.x,side)
  var dest=Rect2((r.get_center()-sz*.5).round(),sz)
  h.draw_texture_rect_region(a[0],dest,a[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
@@ -233,7 +277,7 @@ func icon(k,r,civ=-1,dim=false):
   var width=tag.length()*6+5
   rect(r.end.x-width,r.position.y,width,12,Color("0c171bef"))
   center(tag,r.end.x-width,r.position.y+10,width,9,IVORY)
- if k=="medic":
+ if k=="medic" and a[0]!=ILLUSTRATED:
   rect(r.end.x-13,r.position.y+6,11,4,Color("eb6651"))
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
@@ -630,9 +674,22 @@ func queue_panel(u,x,y,w):
  var info="Rally point set" if u[19] else "No rally point"
  if u[1]=="airport" and u.size()>34 and u[34]:
   var t=u[34]
-  info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
-  var r=Rect2(x,y+141,w,21)
+  var ready=t.planes.filter(func(a):return a[1]=="ready")
+  var step=29.
+  var label_w=w-step*ready.size()
+  var r=Rect2(x,y+141,label_w,23)
   if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
+  if ready:info="%d/%d +%d   ·   %s   ·   Launch"%[t.planes.size(),t.limit,t.reserved,t.strip.capitalize()]
+  else:info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
+  txt(info,x,y+157,12,INK,label_w,TEXT)
+  for j in ready.size():
+   var plane=ready[j]
+   var slot=Rect2(x+label_w+j*step,y+141,step-2,23)
+   var hint="Fly to the rally point." if u[19] else "Circle the airfield."
+   var over=pressable(slot,["dispatch",int(u[0]),int(plane[4])],["info","Launch "+name_for(plane[0]),hint+" Arrivals have priority."])
+   frame(slot,over)
+   icon(plane[0],slot.grow(-1))
+  return
  elif q and q[0][1]<=0 and u[1]=="depot":info="Clear a finished road tile beside the warehouse."
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","research","farm","lumber","mine","refinery"]:info="Research applies across your nation."
@@ -647,7 +704,7 @@ func stats(u,x,y,w,civ,friendly):
   var dmg=(u[33] if u.size()>33 and u[33]>0 else d.damage)*(1.25 if friendly and g.state.tech.get("guns",false) else 1.)
   list.append([9,"Attack",str(snappedf(dmg,.01))])
   list.append([22,"Range",str(snappedf(d.range,.01))])
-  list.append([20,"Reload","%.1fs"%(d.delay*.1)])
+  list.append(["attackRate","Reload","%.1fs"%(d.delay*.1)])
  if not d.get("b",false):
   list.append([11,"Speed","%.2f"%(d.speed)])
   if k=="worker":
@@ -774,7 +831,7 @@ func ghost(s,ok):
  var d=db.types[k]
  var width=d.size*43*g.zoom
  var pt=g.screen(s)
- var a=art(k,faction)
+ var a=model_art(k,faction)
  var r=Rect2(pt-Vector2(.5,.72)*width,Vector2.ONE*width)
  if k=="field":r=Rect2(pt-Vector2(.5,.5)*width,Vector2.ONE*width)
  if db.catalog.has(k) and db.catalog[k].get("kit",false):
@@ -868,6 +925,43 @@ func mini_click(p):
  var sx=d.x/(2.*scale_x)
  var sy=d.y/(2.*scale_y)
  return (Vector2(104,104)+Vector2(sy+sx,sy-sx)).clamp(Vector2.ZERO,Vector2(208,208))
+# Public warnings contain a destination, not permission to locate the silo.
+# Remember only launch sites observed in a visibility-filtered snapshot.
+func track_launches(strikes,visible,tick):
+ if not strikes:
+  launches.clear()
+  return
+ var active={}
+ for warning in strikes:
+  var id=int(warning.from)
+  var silo=visible.get(id)
+  if tick<=warning.lift and silo and silo[1]=="silo":
+   active[id]=[warning.end,Vector2(silo[3],silo[4])]
+  elif launches.has(id) and launches[id][0]==warning.end:
+   active[id]=launches[id]
+ launches=active
+
+func route_progress(warning,tick):
+ # The rising model clears its door at launch phase 68. The incoming
+ # model takes over for the last 24 ticks. Use the interpolated clock.
+ return clampf((tick-warning.lift-17.)/(warning.end-24.-warning.lift-17.),0.,1.)
+
+func draw_launch(warning):
+ var danger=map_point(Vector2(warning.x,warning.y))
+ var source=launches.get(int(warning.from))
+ var tick=g.motion.cursor
+ if source and tick>=warning.lift:
+  var origin=map_point(source[1])
+  var t=route_progress(warning,tick)
+  var pt=origin.lerp(danger,t)
+  if origin.distance_squared_to(danger)>1.:
+   h.draw_dashed_line(origin,danger,Color("ffbc78b0"),1.5,4.)
+   if t>0.:h.draw_line(origin,pt,Color("ff7448"),2.,true)
+  h.draw_circle(pt,4.,BLACK)
+  h.draw_circle(pt,2.6,GOLD)
+ # All players retain the impact warning, even when the source is hidden.
+ h.draw_arc(danger,float(warning.get("radius",16))*.89,0,TAU,24,Color("ff5238"),2.)
+
 func tactical_map():
  var y=top
  map_center=Vector2(x1+169,y+89)
@@ -891,9 +985,6 @@ func tactical_map():
    if n[5]==1 or g.vis.visibility and g.vis.visibility.get_pixel(int(n[1]),int(n[2])).r==0:continue
    var pt=map_point(Vector2(n[1],n[2]))
    rect(pt.x,pt.y,2.,2.,[Color("f6a557"),GREEN,Color("c6d2e0"),Color("0b0a12")][int(n[5])])
- for warning in g.state.get("strikes",[]):
-  var danger=map_point(Vector2(warning.x,warning.y))
-  h.draw_arc(danger,float(warning.get("radius",16))*.89,0,TAU,24,Color("ff5238"),2.)
  for ping in g.state.get("echoes",[]):
   var pp=map_point(Vector2(ping[0],ping[1]))
   border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
@@ -912,6 +1003,7 @@ func tactical_map():
   var c=g.vis.palette[int(u[2])].lightened(.11)
   rect(p.x-rr,p.y-rr,rr*2,rr*2,c)
   if u[1]=="hq":border(Rect2(p-Vector2.ONE*4,Vector2.ONE*8),GOLD)
+ for warning in g.state.get("strikes",[]):draw_launch(warning)
  var c1=map_point(g.at(Vector2(0,32)))
  var c2=map_point(g.at(Vector2(g.size.x,top)))
  var view=Rect2(c1,c2-c1)
@@ -1050,6 +1142,7 @@ func press(e):
     else:g.selected=[cmd[1]]
     g.set_place("")
     g.refresh()
+   "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
  if map_area!=null and map_area.has_point(p):
@@ -1206,15 +1299,15 @@ func top_strip():
  var total=construction.size()
  for u in production:total+=u[18].size()
  var clock=int(s.tick/10)
- var list=[["idle",str(idle.size()),54,14,"I   ·   Next idle worker    Shift+I   ·   Select all idle workers"],["production",str(total),56,19,"Active and queued orders"],["timer","%02d:%02d"%[int(clock/60),clock%60],86,20,"Elapsed match time"]]
- if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,-1,"Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,-1,"Change speed"]])
- list.append(["menu","Menu",62,-1,"Game menu   ·   Esc"])
+ var list=[["idle",str(idle.size()),54,"idle","I   ·   Next idle worker    Shift+I   ·   Select all idle workers"],["production",str(total),56,"production","Active and queued orders"],["timer","%02d:%02d"%[int(clock/60),clock%60],86,"clock","Elapsed match time"]]
+ if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,"","Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,"","Change speed"]])
+ list.append(["menu","Menu",62,"","Game menu   ·   Esc"])
  # Keep the warning beside the idle count only while routes are blocked.
  if stalled:
   var spare=w-5-r.end.x
   for entry in list:spare-=entry[2]+3
   if spare>=56:
-   list.push_front(["stalled","! "+str(stalled.size()),52,-1,"Blocked routes    Ctrl+I   ·   Locate    Shift-click   ·   Select all"])
+   list.push_front(["stalled","! "+str(stalled.size()),52,"","Blocked routes    Ctrl+I   ·   Locate    Shift-click   ·   Select all"])
   else:
    list[0][4]+="    ·    %d blocked (Ctrl+I)"%stalled.size()
  var xx=w-5
@@ -1227,7 +1320,7 @@ func top_strip():
   box(rr,Color("44514b") if over else Color("732d21") if action=="stalled" else Color("182527"))
   border(rr,GOLD if over else Color("87734d"))
   var pad=0
-  if entry[3]>=0:
+  if entry[3]:
    symbol(entry[3],Rect2(xx+3,4,21,21))
    pad=23
   center(entry[1],xx+pad,20,rr.size.x-pad,14,GOLD if action=="menu" or action=="idle" and idle else IVORY)
