@@ -21,7 +21,8 @@ var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
 var host_mode=0
-var profile={"name":"Commander","civ":1,"map":0,"count":2,"level":1}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":2,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":7,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
+var profile=DEFAULTS.duplicate(true)
 var session={}
 var state={}
 var units={}
@@ -106,6 +107,8 @@ func _ready():
  get_viewport().size_changed.connect(resize)
  for a in OS.get_cmdline_user_args():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
+ if test=="":load_profile()
+ ensure_seats()
  if server.listen(0,"127.0.0.1")!=OK:
   status="Local match service unavailable."
   return
@@ -171,10 +174,16 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy"]:
+    if test=="setup":setup_ui()
+    if test=="options":options_ui()
+    if test=="models":menu_mode="models";home()
+    if test in ["desert","oasis","dunes"]:
+     profile.map=["desert","oasis","dunes"].find(test)+3
+     play(false,false)
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands"]:
      if test=="strategy":profile.civ=1
      if test=="foreign":profile.civ=2
-     play(test in ["strategy","city","panel","wide","runway","dive"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     play(test in ["strategy","city","panel","wide","runway","dive","commands"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -198,6 +207,8 @@ func receive(p):
     break
  elif p.has("check"):
   if p.check==place:check=p
+ elif p.has("preview"):
+  if page=="setup":show_preview(p)
  elif p.has("init"):
   session=p
   deck.reset()
@@ -351,6 +362,8 @@ func adjust_view():
 func resize():
  size=get_viewport().get_visible_rect().size
  if page=="home":home()
+ elif page=="setup":setup_ui()
+ elif page=="options":options_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
   move_camera()
@@ -379,6 +392,7 @@ func _process(dt):
    if delta!=Vector2.ZERO:
     focus=at(size*.5+delta.normalized()*580.*dt).clamp(Vector2.ZERO,Vector2(208,208))
     move_camera()
+  repeat_delete(dt)
   if not state.pause:visual_clock+=dt*state.speed
   if update_scene:
    if last_seen:draw_intel()
@@ -482,49 +496,368 @@ func edit(txt,x,y,w,limit):
  n.text=txt
  n.max_length=limit
  return n
+# Main menu, game setup and options, in the Age of Empires II HD manner:
+# a title over the cover art, a hanging banner of menu buttons and a
+# setup screen whose every toggle reaches the local match engine.
+const SERIF=preload("res://ui/LiberationSerif-Bold.ttf")
+const MODES=["Standard game","Conquest","City start","Frontline","Benchmark"]
+const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with current-day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the island. Pine forests.","An island ring around a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases."]
+const SIZES=["Small","Medium","Large"]
+const PLENTY=["Low","Standard","High","Very high"]
+const POPS=[75,100,150,200,250,300,400,500]
+const VICTORY=["Conquest","Headquarters","Time limit"]
+const VICTORY_KEYS=["conquest","hq","time"]
+const MINUTES=[15,30,45,60,90]
+const REVEAL=["Normal","Explored","All visible"]
+const SPEEDS=["Normal","Fast"]
+const LEVELS=["Peaceful","Standard","Veteran"]
+const COLOR_NAMES=["Blue","Red","Green","Yellow","Purple","Cyan","Orange","Grey"]
+var menu_mode="main"
+var from_setup=false
+var preview_tex
+var preview_bases=[]
+var preview_key=""
+var swatches=[]
+
+func stone(bg,edge,border=2,radius=3):
+ var st=StyleBoxFlat.new()
+ st.bg_color=bg
+ st.border_color=edge
+ st.set_border_width_all(border)
+ st.set_corner_radius_all(radius)
+ st.content_margin_left=14
+ st.content_margin_right=14
+ st.shadow_color=Color(0,0,0,.5)
+ st.shadow_size=5
+ return st
+func menu_button(txt,x,y,w,h,cb,info=""):
+ var b=mount(Button.new(),x,y,w,h)
+ b.text=txt
+ b.tooltip_text=info
+ b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+ b.add_theme_font_override("font",SERIF)
+ b.add_theme_font_size_override("font_size",24 if h>=50 else 19)
+ b.add_theme_color_override("font_color",Color("f1dcae"))
+ b.add_theme_color_override("font_hover_color",Color("fff4d6"))
+ b.add_theme_color_override("font_pressed_color",GOLD)
+ b.add_theme_color_override("font_disabled_color",Color("7d725f"))
+ b.add_theme_stylebox_override("normal",stone(Color("2a2419f2"),Color("9b7f4c")))
+ b.add_theme_stylebox_override("hover",stone(Color("4a3b22f6"),Color("f2cf86")))
+ b.add_theme_stylebox_override("pressed",stone(Color("1b160ef6"),GOLD))
+ b.add_theme_stylebox_override("disabled",stone(Color("1d1a15d8"),Color("4d4535")))
+ b.pressed.connect(cb)
+ return b
+func heading(txt,x,y,w,fs=22,align=HORIZONTAL_ALIGNMENT_LEFT):
+ var n=label(txt,x,y,w,fs+12,fs,GOLD)
+ n.add_theme_font_override("font",SERIF)
+ n.horizontal_alignment=align
+ return n
+
+func load_profile():
+ var cfg=ConfigFile.new()
+ if cfg.load("user://setup.cfg")!=OK:return
+ for k in profile:
+  if cfg.has_section_key("setup",k):
+   var v=cfg.get_value("setup",k)
+   if typeof(v)==typeof(profile[k]):profile[k]=v
+ sound=bool(cfg.get_value("options","sound",sound))
+func save_profile():
+ if test!="":return
+ var cfg=ConfigFile.new()
+ for k in profile:cfg.set_value("setup",k,profile[k])
+ cfg.set_value("options","sound",sound)
+ cfg.save("user://setup.cfg")
+func ensure_seats():
+ var seats=profile.seats if profile.seats is Array else []
+ while seats.size()<4:
+  var i=seats.size()
+  seats.append({"civ":(profile.civ+i)%db.nations.size(),"color":i})
+ profile.seats=seats
+ profile.seats[0].civ=profile.civ
+ profile.map=clampi(profile.map,0,db.maps.size()-1)
+
 func home():
  chatting=false
  match_msg=""
  page="home"
  status=""
  lobby={}
+ from_setup=false
  vis.reset()
  clear()
- var x=72
- var y=(size.y-620)*.5
- label("AGE OF NUKES",x,y,455,74,47,GOLD)
+ var cx=title_x()
+ var title=heading("AGE OF NUKES",cx-420,size.y*.045,840,76,HORIZONTAL_ALIGNMENT_CENTER)
+ title.add_theme_color_override("font_shadow_color",Color(0,0,0,.85))
+ title.add_theme_constant_override("shadow_offset_x",3)
+ title.add_theme_constant_override("shadow_offset_y",4)
  var build_path=OS.get_executable_path().get_base_dir().path_join("version.txt")
  var build_id=FileAccess.get_file_as_string(build_path).strip_edges().left(22) if FileAccess.file_exists(build_path) else "PC"
- label("F I E L D   C O M M A N D    /    "+build_id,x+2,y+70,430,22,14,FADE)
- label("Commander",x,y+119,190,27,15,FADE)
- label("Nation",x+208,y+119,205,27,15,FADE)
- var name_box=edit(profile.name,x,y+149,198,18)
+ var sub=label("F I E L D    C O M M A N D",cx-300,size.y*.045+92,600,24,16,Color("f3e4c0"))
+ sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ var x=banner_x()+34
+ var w=banner_w()-68
+ var y=size.y*.3
+ var items=[]
+ heading("Model Library" if menu_mode=="models" else "Main Menu",x,y-62,w,24,HORIZONTAL_ALIGNMENT_CENTER)
+ if menu_mode=="models":
+  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
+ else:
+  items=[["Single Player",setup_ui,"Set up a match against computer opponents."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
+ for item in items:
+  menu_button(item[0],x,y,w,56,item[1],item[2])
+  y+=70
+ label(build_id,18,size.y-34,300,24,13,FADE)
+ var keys=label("F11   Fullscreen",size.x-318,size.y-34,300,24,13,FADE)
+ keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+func title_x():
+ return (banner_x()+banner_w()+size.x)*.5
+func banner_x():
+ return maxf(70.,size.x*.09)
+func banner_w():
+ return 420.
+
+func options_ui():
+ page="options"
+ clear()
+ var w=560.
+ var x=size.x*.5-w*.5
+ var y=size.y*.5-200
+ heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
+ y+=80
+ label("Sound effects",x+40,y,220,38,17,LIGHT)
+ choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
+ y+=56
+ label("Display",x+40,y,220,38,17,LIGHT)
+ choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
+ y+=56
+ label("Commander name",x+40,y,220,38,17,LIGHT)
+ var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- choice(db.nations.map(func(n):return n[0]),profile.civ,x+208,y+149,204,func(i):profile.civ=i)
- label("Battlefield",x,y+206,200,26,15,FADE)
- label("Armies",x+208,y+206,86,26,15,FADE)
- label("Computer",x+302,y+206,115,26,15,FADE)
- choice(db.maps,profile.map,x,y+235,198,func(i):profile.map=i)
- choice(["2","3","4"],profile.count-2,x+208,y+235,84,func(i):profile.count=i+2)
- choice(["Peaceful","Standard","Veteran"],profile.level,x+302,y+235,110,func(i):profile.level=i)
- button("Conquest",x,y+299,412,49,play.bind(false,false,true),true).tooltip_text="Start in the 2000s with a city, troops and large stockpiles. Destroy every enemy unit producer."
- label("2000s    /    Established base    /    500 population",x+9,y+349,406,22,13,GOLD)
- button("Skirmish",x,y+380,201,44,play.bind(false,false)).tooltip_text="Start in the 1970s with a small base."
- button("City start",x+211,y+380,201,44,play.bind(true,false)).tooltip_text="Explore a developed base with current-day forces."
- button("Multiplayer",x,y+434,201,44,open_lobby)
- button("3D viewer",x+211,y+434,98,44,inspect)
- button("All models",x+314,y+434,98,44,library.open).tooltip_text="Every 3D model in the repository with its ID, and the units and buildings that use it."
- button("2,000-unit test",x,y+488,201,44,play.bind(false,true)).tooltip_text="Start a paused four-army combat benchmark."
- button("Frontline",x+211,y+488,201,44,play.bind(false,false,true,true)).tooltip_text="Two Conquest armies meet on Sapphire Coast. Press H for your base."
- button("Exit",x+331,y+550,81,38,func():get_tree().quit())
- label("F11   Fullscreen    /    Solo modes run offline",x,y+559,326,24,13,FADE)
+ y+=56
+ label("Match setup",x+40,y,220,38,17,LIGHT)
+ button("Restore defaults",x+280,y,220,38,func():
+  for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
+  profile.seats=[]
+  save_profile()
+  options_ui())
+ menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
+
+func setup_ui():
+ page="setup"
+ from_setup=true
+ ensure_seats()
+ clear()
+ var r=setup_rect()
+ var x=r.position.x
+ var y=r.position.y
+ var w=r.size.x
+ var mode=int(profile.mode)
+ var fixed_map=mode in [3,4]
+ heading("Single Player   ·   "+MODES[mode],x+26,y+12,w*.62,28)
+ label(MODE_INFO[mode],x+28,y+52,w*.62,22,14,FADE)
+ # Players: slot, nation, colour.
+ var lx=x+26
+ var lw=w*.5-40
+ heading("Players",lx,y+92,200,20)
+ var cols=[lx+34,lx+34+lw*.36,lx+34+lw*.7]
+ var cw=[lw*.34,lw*.32,lw*.3-34]
+ for c in 3:label(["Commander","Nation","Colour"][c],cols[c],y+128,cw[c],20,13,FADE)
+ var count=2 if mode==3 else 4 if mode==4 else int(profile.count)
+ for i in 4:
+  var yy=y+150+i*46
+  var open=i<count
+  if i==0:
+   var name_box=edit(profile.name,cols[0],yy,cw[0],18)
+   name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
+  else:
+   var slot=choice(["Computer","Closed"],0 if open else 1,cols[0],yy,cw[0],set_slot.bind(i))
+   slot.disabled=mode in [3,4] or i==1
+  var nation=choice(db.nations.map(func(n):return n[0]),int(profile.seats[i].civ),cols[1],yy,cw[1],set_civ.bind(i))
+  nation.disabled=not open or mode==4
+  var tint=choice(COLOR_NAMES,int(profile.seats[i].color),cols[2],yy,cw[2],set_color.bind(i))
+  for c in COLOR_NAMES.size():tint.set_item_icon(c,swatch(c))
+  tint.disabled=not open or mode==4
+ # Map preview below the players.
+ var py=y+150+4*46+8
+ heading(db.maps[profile.map],lx,py,lw,20)
+ label(MAP_INFO[profile.map] if profile.map<MAP_INFO.size() else "",lx,py+32,lw,22,13,FADE)
+ request_preview()
+ # Settings: two columns of labelled toggles.
+ var sx=x+w*.5+10
+ var sw=(w*.5-46)*.5
+ heading("Game Settings",sx,y+92,300,20)
+ var rows=[
+  ["Game mode",MODES,mode,func(i):profile.mode=i;setup_ui(),false],
+  ["Map",db.maps,int(profile.map),func(i):profile.map=i;setup_ui(),fixed_map],
+  ["Map size",SIZES,int(profile.size),func(i):profile.size=i;setup_ui(),fixed_map],
+  ["Difficulty",LEVELS,int(profile.level),func(i):profile.level=i,mode==4],
+  ["Resources",PLENTY,int(profile.resources),func(i):profile.resources=i,fixed_map],
+  ["Starting era",db.ages,int(profile.era),func(i):profile.era=i,fixed_map],
+  ["Population limit",POPS.map(func(n):return str(n)),int(profile.pop),func(i):profile.pop=i,fixed_map],
+  ["Victory",VICTORY,int(profile.victory),func(i):profile.victory=i;setup_ui(),fixed_map],
+  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or int(profile.victory)!=2],
+  ["Reveal map",REVEAL,int(profile.reveal),func(i):profile.reveal=i,fixed_map],
+  ["Game speed",SPEEDS,int(profile.speed),func(i):profile.speed=i,fixed_map],
+  ["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map],
+ ]
+ var tips=["Standard, Conquest, City start, Frontline or the 2,000-unit benchmark.","The battlefield. Desert maps are large, open and dry.","Small and Medium maps shrink the island and move the starts closer.","Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Starting stockpiles: half, normal, double or four times.","Begin in a later era with its upgrades already researched.","The most population any player can house.","Conquest: destroy every unit producer. Headquarters: lose your HQ and you lose. Time limit: the largest standing force and economy wins when time runs out.","Length of a Time limit match.","Explored shows the terrain. All visible removes the fog of war.","Fast runs the simulation at double speed.","Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."]
+ var per=6
+ for j in rows.size():
+  var row=rows[j]
+  var cx=sx+(sw+20)*int(j/per)
+  var cy=y+128+(j%per)*62
+  label(row[0],cx,cy,sw,20,13,FADE)
+  var opt=choice(row[1],row[2],cx,cy+20,sw,row[3])
+  opt.disabled=row[4]
+  opt.tooltip_text=tips[j]
+ # Bottom bar.
+ var by=y+r.size.y-70
+ menu_button("Start Game",x+w-300,by,270,52,start_setup,"Begin the match with these settings.")
+ menu_button("Back",x+w-470,by,150,52,func():save_profile();home())
+ label("Hover over a setting for details.   Esc   Back",x+28,by+12,w-520,28,13,FADE)
+
+func setup_rect():
+ var w=minf(size.x-60,1320.)
+ var h=minf(size.y-50,800.)
+ return Rect2(floor((size.x-w)*.5),floor((size.y-h)*.5),w,h)
+func set_slot(i,v):
+ # Slots fill from the top. Closing a slot closes those below it.
+ profile.count=clampi(i if v==1 else i+1,2,4)
+ setup_ui()
+func set_civ(i,v):
+ profile.seats[i].civ=v
+ if i==0:profile.civ=v
+func set_color(i,v):
+ # Keep colours unique: trade with the seat that had it.
+ for j in profile.seats.size():
+  if j!=i and int(profile.seats[j].color)==v:profile.seats[j].color=profile.seats[i].color
+ profile.seats[i].color=v
+ setup_ui()
+func swatch(c):
+ while swatches.size()<=c:
+  var img=Image.create_empty(18,18,false,Image.FORMAT_RGBA8)
+  img.fill(Color("111111"))
+  img.fill_rect(Rect2i(2,2,14,14),vis.base_palette[swatches.size()%vis.base_palette.size()])
+  swatches.append(ImageTexture.create_from_image(img))
+ return swatches[c]
+func start_setup():
+ save_profile()
+ match int(profile.mode):
+  0:play(false,false)
+  1:play(false,false,true)
+  2:play(true,false)
+  3:play(false,false,true,true)
+  4:play(false,true)
+func request_preview():
+ var mode=int(profile.mode)
+ var map=0 if mode==3 else int(profile.map)
+ var map_size=2 if mode in [3,4] else int(profile.size)
+ var count=2 if mode==3 else 4 if mode==4 else int(profile.count)
+ var key="%d/%d/%d"%[map,map_size,count]
+ if key==preview_key:return
+ preview_key=key
+ send({"op":"preview","map":map,"size":map_size,"count":count})
+func show_preview(p):
+ var raw=Marshalls.base64_to_raw(p.preview)
+ var dry=p.get("biome","")=="desert"
+ var img=Image.create_empty(208,208,false,Image.FORMAT_RGBA8)
+ for i in raw.size():
+  var t=raw[i]
+  var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else (Color("d2b77a") if dry else Color("b4a562")) if t<=150 else (Color("c9a866") if dry else Color("4a6a3a"))
+  img.set_pixel(i%208,i/208,c)
+ preview_tex=ImageTexture.create_from_image(img)
+ preview_bases=p.bases
+ hud.queue_redraw()
+func draw_setup():
+ var r=setup_rect()
+ box(0,0,size.x,size.y,Color("050b12b8"))
+ box(r.position.x,r.position.y,r.size.x,r.size.y,Color("101b22f4"))
+ for k in 2:
+  var e=r.grow(-2-k*5)
+  hud.draw_rect(e,GOLD if k==0 else Color("8a7249"),false,1.)
+ box(r.position.x+20,r.position.y+86,r.size.x-40,1,Color("8a7249"))
+ box(r.position.x+r.size.x*.5-6,r.position.y+100,1,r.size.y-190,Color("8a724988"))
+ box(r.position.x+20,r.end.y-86,r.size.x-40,1,Color("8a7249"))
+ # Seat numbers in player colours, AOE style.
+ var count=2 if int(profile.mode)==3 else 4 if int(profile.mode)==4 else int(profile.count)
+ for i in 4:
+  var yy=r.position.y+150+i*46
+  var c=vis.base_palette[int(profile.seats[i].color)%vis.base_palette.size()] if i<count else Color("3a4246")
+  box(r.position.x+26,yy+3,28,32,Color("0a0f12"))
+  box(r.position.x+28,yy+5,24,28,c)
+  hud.draw_string(SERIF,Vector2(r.position.x+33,yy+27),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("0c1014"))
+ # Map preview in the battlefield's 2:1 projection.
+ if preview_tex:
+  var py=r.position.y+150+4*46+64
+  var room=r.end.y-90-py
+  var half=minf(room-12,r.size.x*.25-40)
+  var c=Vector2(r.position.x+r.size.x*.25-4,py+room*.5)
+  var sx=half/208.
+  var sy=half*.5/208.
+  var top=c-Vector2(0,half*.5)
+  var pts=[]
+  for v in [Vector2(0,0),Vector2(208,0),Vector2(208,208),Vector2(0,208),Vector2.ZERO]:pts.append(top+Vector2((v.x-v.y)*sx,(v.x+v.y)*sy))
+  hud.draw_polyline(pts,Color("0a0f12"),7.,true)
+  hud.draw_polyline(pts,GOLD,3.,true)
+  hud.draw_set_transform_matrix(Transform2D(Vector2(sx,sy),Vector2(-sx,sy),top))
+  hud.draw_texture(preview_tex,Vector2.ZERO)
+  hud.draw_set_transform(Vector2.ZERO)
+  for i in preview_bases.size():
+   var b=preview_bases[i]
+   var pt=top+Vector2((b[0]-b[1])*sx,(b[0]+b[1])*sy)
+   var col=vis.base_palette[int(profile.seats[i].color)%vis.base_palette.size()] if i<profile.seats.size() else LIGHT
+   hud.draw_circle(pt,9.,Color("0a0f12"))
+   hud.draw_circle(pt,7.,col)
+   hud.draw_string(SERIF,pt+Vector2(-4,5),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("0c1014"))
+func draw_home():
+ # A hanging banner behind the menu column, AOE style.
+ var x=banner_x()
+ var w=banner_w()
+ var bottom=size.y*.3+5*70+40
+ var poly=PackedVector2Array([Vector2(x,0),Vector2(x+w,0),Vector2(x+w,bottom),Vector2(x+w*.5,bottom+56),Vector2(x,bottom)])
+ hud.draw_colored_polygon(poly,Color("150f09e8"))
+ var edge=poly.duplicate()
+ edge.append(poly[0])
+ hud.draw_polyline(edge,Color("0a0704"),7.)
+ hud.draw_polyline(edge,Color("b99653"),2.5)
+ var inner=PackedVector2Array([Vector2(x+10,0),Vector2(x+w-10,0),Vector2(x+w-10,bottom-6),Vector2(x+w*.5,bottom+42),Vector2(x+10,bottom-6),Vector2(x+10,0)])
+ hud.draw_polyline(inner,Color("7c6438"),1.)
+ hud.draw_circle(Vector2(x+w*.5,bottom+26),9.,Color("b99653"))
+ hud.draw_circle(Vector2(x+w*.5,bottom+26),6.,Color("3a2a14"))
+ # The nation's insignia heads the banner.
+ var crest=minf(size.y*.3-92,150.)
+ if crest>40:
+  # The game icon's three chevrons inside a ringed medallion.
+  var mid=Vector2(x+w*.5,(size.y*.3-62)*.5+4)
+  hud.draw_circle(mid,crest*.5,Color("0a0704"))
+  hud.draw_circle(mid,crest*.5-3,Color("b99653"))
+  hud.draw_circle(mid,crest*.5-7,Color("1d150c"))
+  hud.draw_arc(mid,crest*.5-12,0,TAU,64,Color("7c6438"),1.,true)
+  var k=crest*.62/44.
+  for shape in [[Vector2(5,7),Vector2(39,7),Vector2(33,13),Vector2(11,13)],[Vector2(10,17),Vector2(34,17),Vector2(28,23),Vector2(16,23)],[Vector2(17,27),Vector2(27,27),Vector2(22,38)]]:
+   var pts=PackedVector2Array()
+   for v in shape:pts.append(mid+(v-Vector2(22,22.5))*k)
+   hud.draw_colored_polygon(pts,Color("e3b865"))
+ # Title rules either side of the subtitle.
+ var cx=title_x()
+ var ty=size.y*.045+104
+ for s in [-1,1]:
+  hud.draw_line(Vector2(cx+s*170,ty),Vector2(cx+s*330,ty),GOLD,2.)
+  hud.draw_circle(Vector2(cx+s*336,ty),3.5,GOLD)
 
 func play(city,stress,conquest=false,front=false):
  clear()
  page="loading"
  started=Time.get_ticks_msec()
  status=""
- var options=profile.duplicate()
+ ensure_seats()
+ var options={"name":profile.name,"civ":profile.civ,"map":profile.map,"count":profile.count,"level":profile.level,
+  "size":profile.size,"resources":profile.resources,"era":profile.era,"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
+  "victory":VICTORY_KEYS[clampi(profile.victory,0,2)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
+  "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god)}
+ # Seat nations and colours come only from the setup screen.
+ if from_setup:options.seats=profile.seats.slice(0,profile.count)
  options.merge({"op":"solo","front":front,"conquest":conquest,"city":city,"stress":stress})
  send(options)
 
@@ -647,7 +980,7 @@ func lobby_ui():
   code.placeholder_text="Room code"
   button("Join by code",x+149,y+419,134,38,func():request("join",{"code":code.text.strip_edges().to_upper()}))
   choice(["Conquest","Skirmish"],host_mode,x+310,y+419,148,func(i):host_mode=i)
-  label(db.maps[profile.map]+"  /  "+str(profile.count),x+467,y+419,150,38,13)
+  choice(db.maps,profile.map,x+467,y+419,146,func(i):profile.map=i)
   button("Host game",x+621,y+419,169,38,func():request("create",{"conquest":host_mode==0,"map":profile.map,"cap":profile.count,"title":profile.name+"'s game"}),true)
  else:
   var r=lobby.room
@@ -688,6 +1021,34 @@ func one():
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
  send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
  tone(460,.08)
+
+# Delete removes one of your selected units or buildings per press, the
+# last one selected first. Holding it repeats, faster the longer it is held.
+var delete_held=-1.
+var delete_wait=0.
+func delete_one():
+ var mine=selected.filter(func(id):return units.has(id) and own(units[id]))
+ if mine.is_empty():
+  delete_held=-1.
+  return false
+ var id=mine.back()
+ send({"op":"command","data":{"kind":"delete","what":"","ids":[id],"x":0,"y":0,"target":0,"queue":false,"attack":false}})
+ selected.erase(id)
+ tone(150,.07,true)
+ refresh()
+ return true
+func repeat_delete(dt):
+ if delete_held<0.:return
+ if not Input.is_key_pressed(KEY_DELETE) or chatting or showing_menu or deck.tree_open:
+  delete_held=-1.
+  return
+ delete_held+=dt
+ delete_wait-=dt
+ var guard=0
+ while delete_wait<=0. and delete_held>=0. and guard<8:
+  if not delete_one():return
+  delete_wait+=maxf(.03,.14-delete_held*.05)
+  guard+=1
 
 func open_chat():
  if chatting or showing_menu or state.dead or state.win!=-1:return
@@ -927,6 +1288,8 @@ func _unhandled_input(e):
    elif e.keycode==KEY_RIGHT:cycle(1)
    return
   if page=="lobby" and e.keycode==KEY_ESCAPE:leave();return
+  if page in ["setup","options"] and e.keycode==KEY_ESCAPE:save_profile();home();return
+  if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
   if chatting:return
   if not showing_menu and not state.dead and state.win==-1:
@@ -951,7 +1314,10 @@ func _unhandled_input(e):
    KEY_O:show_vision=not show_vision
    KEY_B:select_all("workers")
    KEY_G:select_all("army")
-   KEY_DELETE:give("stop")
+   KEY_DELETE:
+    delete_one()
+    delete_held=0.
+    delete_wait=.42
   if e.keycode>=KEY_0 and e.keycode<=KEY_9:
    if e.ctrl_pressed:groups[e.keycode]=selected.duplicate()
    elif groups.has(e.keycode):
@@ -1083,15 +1449,21 @@ func draw_order_mark(mark):
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading"]:
+ if page in ["home","lobby","loading","setup","options"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
   box(0,0,size.x,size.y,Color("09162535"))
   if page=="home":
-   box(0,0,546,size.y,Color("091625ee"))
-   box(545,0,1,size.y,Color("b89b69aa"))
-   box(72,size.y/2+177,412,1,Color("50606c"))
+   for j in 24:box(0,j*6,size.x,6,Color(0,0,0,.42*(1.-j/24.)))
+   draw_home()
+  elif page=="setup":draw_setup()
+  elif page=="options":
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   var o=Rect2(size.x*.5-300,size.y*.5-230,600,460)
+   box(o.position.x,o.position.y,o.size.x,o.size.y,Color("101b22f4"))
+   hud.draw_rect(o.grow(-2),GOLD,false,1.)
+   hud.draw_rect(o.grow(-7),Color("8a7249"),false,1.)
   elif page=="lobby":
    box(0,0,size.x,size.y,Color("061321a0"))
    box(size.x/2-430,size.y/2-295,860,590,INK)
@@ -1452,6 +1824,77 @@ func qa():
    print("Tree branch checks complete")
    get_tree().quit()
   test_stage+=1
+  return
+ if test=="commands":
+  if not state or not deck.buttons or elapsed<.25:return
+  var panel_cmds=func():
+   var out=[]
+   for b in deck.buttons:
+    if b[1][0]=="do" and b[0].position.y>=size.y-panel_y and b[0].position.x<deck.x0:out.append(b[1][1])
+   return out
+  var rifles=func():return units.values().filter(func(u):return own(u) and u[1]=="rifle").map(func(u):return int(u[0]))
+  match test_stage:
+   0:
+    speed(1,true)
+    selected=[int(units.values().filter(func(u):return own(u) and u[1]=="home")[0][0])]
+    refresh()
+   1:
+    var got=panel_cmds.call()
+    print("House commands ",got)
+    if got!=["clear","demolition"]:
+     printerr("ERROR: a house should only offer Esc and Demolish")
+     get_tree().quit(41)
+     return
+    snap_qa("house")
+    selected=[]
+    refresh()
+   2:
+    var got=panel_cmds.call()
+    if not "idle" in got:
+     printerr("ERROR: global shortcuts missing with nothing selected")
+     get_tree().quit(42)
+     return
+    snap_qa("none")
+    origin=Vector2(rifles.call().size(),0)
+    selected=rifles.call()
+    speed(1,false)
+    var key=InputEventKey.new()
+    key.keycode=KEY_DELETE
+    key.pressed=true
+    _unhandled_input(key)
+    if selected.size()!=int(origin.x)-1:
+     printerr("ERROR: one Delete press should remove one unit from the selection")
+     get_tree().quit(43)
+     return
+   3:
+    if rifles.call().size()!=int(origin.x)-1:
+     if elapsed>3.:
+      printerr("ERROR: Delete did not remove exactly one unit")
+      get_tree().quit(44)
+     return
+    print("Delete removed one of ",int(origin.x))
+    origin=Vector2(rifles.call().size(),0)
+    selected=rifles.call()
+    var hold=InputEventKey.new()
+    hold.keycode=KEY_DELETE
+    hold.pressed=true
+    Input.parse_input_event(hold)
+   4:
+    if elapsed<1.4:return
+    var up=InputEventKey.new()
+    up.keycode=KEY_DELETE
+    up.pressed=false
+    Input.parse_input_event(up)
+    var removed=int(origin.x)-selected.size()
+    print("Holding Delete for 1.4 s removed ",removed)
+    if removed<5:
+     printerr("ERROR: holding Delete should keep deleting")
+     get_tree().quit(45)
+     return
+    print("Command panel and Delete verified")
+    get_tree().quit()
+  test_stage+=1
+  elapsed=0.
   return
  if test in ["panel","wide"]:
   if not state or not deck.buttons or elapsed<.23:return
