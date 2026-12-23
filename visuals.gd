@@ -477,6 +477,12 @@ func update_kit(rig,u,d,seat,air,time,action):
  if model.get("marine",false):
   var c=model.clips
   var pose=c.idle
+  # The worker walks, carries its load on the shoulder and swings its wrench at work.
+  if c.has("work"):
+   if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+   elif action==2:pose=c.work+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+   infantry_frame(rig,seat,int(pose))
+   return
   var still=action==0
   var brace=still and u.size()>28 and u[28]=="stand"
   var low=rig.get("kneel_time",0.)

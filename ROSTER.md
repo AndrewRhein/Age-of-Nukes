@@ -76,7 +76,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `worker` | Worker | Headquarters | 1970s | 10 | worker |
+| `worker` | Worker | Headquarters | 1970s | 10 | us-mechanic |
 | `trade` | Trade truck | Warehouse | 1970s | 10 | container-truck |
 | `fishing` | Fishing boat | Fishing dock | 1970s | 12 | trawler |
 | `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | container-vessel |

@@ -271,7 +271,7 @@ func test():
    var hull_box=rig.parts[0].get_aabb()
    if m.get("source","")=="kit" or hull_box.end.y<=0 or (hull_box.position.y>.001 and not vis.db.types[k].get("sub",false)) or hull_box.size.x<2.5 or hull_box.size.x>8.:
     printerr("Vessel off the waterline or outside ship scale ",k," ",hull_box)
-    quit(59)
+    quit(70)
     return
   if k in ["trade","cargo"]:
    if m.turret or m.tip or m.keys!=["body","freight"] or rig.parts.size()!=2:
@@ -434,7 +434,19 @@ func test():
      quit(14)
      return
     continue
-  if m.get("marine",false):
+  if m.get("marine",false) and m.clips.has("work"):
+   # The worker walks, walks loaded, swings at work and stands; it never aims.
+   var c=m.clips
+   var checks=[[1,false,c.run,c.carry],[1,true,c.carry,c.work],[2,false,c.work,c.fall],[0,false,c.idle,c.idle+1]]
+   for check in checks:
+    u[11]=check[0]
+    u[12]=check[1]
+    vis.update(u,.016,.4,true)
+    if rig.pose<int(check[2]) or rig.pose>=int(check[3]):
+     printerr("Worker pose out of its clip ",check," ",rig.pose)
+     quit(71)
+     return
+  elif m.get("marine",false):
    if k=="mortar" and (absf(m.tip[1]-.498)>.01 or absf(m.tip[0]-.142)>.01):
     printerr("Misaligned mortar tube")
     quit(51)
@@ -496,4 +508,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==99 else 5)
+ quit(0 if tested==100 else 5)
