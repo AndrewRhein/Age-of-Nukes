@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
-import {available,report,recall,runwayPose} from '../engine/airfields.mjs'
+import {types} from '../engine/roster.mjs'
+import {available,report,recall,runwayPose,DOOR,doors,space,STICK} from '../engine/airfields.mjs'
 const setup=()=>{
  const w=new World({players:[{civ:0},{civ:1}],map:0,seed:19,conquest:true})
  const base=w.add(0,'airport',81.5,88.5)
@@ -18,18 +19,19 @@ const launch=(w,b,k)=>{
 const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
 {
  const {w,base}=setup()
- for(let i=0;i<6;i++)train(w,base,'fighter')
+ w.players[0].cap=200
+ for(let i=0;i<12;i++)train(w,base,'fighter')
  assert.equal(available(base),0)
  const cash=w.players[0].stock.slice()
  train(w,base,'fighter')
- assert.equal(base.q.length,6);assert.deepEqual(w.players[0].stock,cash)
+ assert.equal(base.q.length,12);assert.deepEqual(w.players[0].stock,cash)
  w.command(0,{kind:'cancel',ids:[base.id]})
  assert.equal(available(base),1)
  train(w,base,'jet')
  for(const q of base.q)q.left=1
  run(w,60)
  const planes=report(w,base).planes
- assert.equal(planes.length,6);assert.equal(base.q.length,0)
+ assert.equal(planes.length,12);assert.equal(base.q.length,0)
  assert.equal(available(base),0);assert.equal(w.spawn(base,'jet'),null)
  assert.equal(report(w,base).strip,'clear')
  for(const [k,phase,wait,fuel,id] of planes){
@@ -37,13 +39,17 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
   assert.equal(a.k,k);assert.equal(phase,'ready');assert.equal(fuel,960)
   assert.equal(a.inside,base.id);assert(!w.active.includes(a))
  }
- const used=w.players[0].used,plane=w.ids[planes[2][4]],next=w.ids[planes[5][4]]
+ const used=w.players[0].used,plane=w.ids[planes[2][4]],next=w.ids[planes[11][4]]
  const wrong=w.add(0,'airport',110,90)
  dispatch(w,wrong,plane);dispatch(w,base,plane,1)
  w.command(0,{kind:'go',ids:[plane.id],x:12000,y:9000})
  assert.equal(plane.flight,'ready');assert.equal(plane.job,'idle')
  dispatch(w,base,plane);dispatch(w,base,plane);dispatch(w,base,next)
+ // The hangar doors slide open before the first plane rolls out.
+ assert.equal(doors(base),0)
+ for(let n=1;n<DOOR;n++){w.step();assert(plane.inside&&doors(base)>0)}
  w.step()
+ assert.equal(doors(base),1)
  const x=plane.x
  assert(plane.landed);assert.equal(plane.flight,'takeoff')
  assert.equal(next.flight,'queued');assert(!w.active.includes(next))
@@ -57,7 +63,7 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
  assert(!plane.landed)
  assert(!w.can(rifle,plane))
  assert.equal(next.flight,'takeoff')
- assert.equal(report(w,base).planes.filter(a=>a[1]==='ready').length,4)
+ assert.equal(report(w,base).planes.filter(a=>a[1]==='ready').length,10)
  plane.hp=0;run(w,1)
  assert.equal(available(base),1)
 }
@@ -79,7 +85,7 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
    assert(turned(bomber.angle,angle)<=.121)
   }
   phases.add(bomber.flight)
-  if(bomber.fired===w.tick)shots.push(w.fx.find(f=>f.from===bomber.id&&f.t===w.tick).tx)
+  for(const f of w.fx)if(f.from===bomber.id&&f.t===w.tick&&f.bomb)shots.push([w.tick,f.tx,f.ty])
   if(bomber.inside){
    serviceTicks++
    dispatch(w,base,bomber)
@@ -90,7 +96,20 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
   }
   if(serviceTicks&&!bomber.inside&&bomber.flight==='airborne')break
  }
- assert.deepEqual(shots,[90,91,92])
+ // Three runs, each a stick of six bombs released on successive ticks,
+ // walking along the run line and centred on its target.
+ const sticks=[]
+ for(const shot of shots){
+  if(!sticks.length||shot[0]-sticks.at(-1).at(-1)[0]>1)sticks.push([])
+  sticks.at(-1).push(shot)
+ }
+ assert.equal(sticks.length,3)
+ sticks.forEach((stick,i)=>{
+  assert.equal(stick.length,6)
+  const cx=stick.reduce((a,s)=>a+s[1],0)/6,cy=stick.reduce((a,s)=>a+s[2],0)/6
+  assert(Math.hypot(cx-90-i,cy-88)<.01,cx+' '+cy)
+  for(let j=1;j<6;j++)assert(Math.abs(Math.hypot(stick[j][1]-stick[j-1][1],stick[j][2]-stick[j-1][2])-.55)<.01)
+ })
  assert.equal(serviceTicks,50)
  assert(phases.has('approach')&&phases.has('landing')&&phases.has('takeoff'))
  assert.equal(bomber.bombs,3)
@@ -192,7 +211,9 @@ console.log('Pass: runway rotation, approach, occupied strip and diversion pose'
  w.step()
  assert.equal(base.final,group[5].id)
  const arrived=new Set()
- for(let tick=0;tick<400;tick++){
+ // Air separation spreads the holding stack, so the last arrival may have
+ // to go around once behind the plane still rolling out.
+ for(let tick=0;tick<520;tick++){
   w.step()
   assert(group.every(a=>a.hp>0))
   assert(group.filter(a=>a.landed&&!a.inside).length<=1)
@@ -220,7 +241,7 @@ console.log('Pass: runway rotation, approach, occupied strip and diversion pose'
  w.recount();w.step()
  assert.equal(a.job,'fuel');assert.equal(b.flight,'queued')
  base.rally={x:96,y:89}
- a.hp=0;run(w,2)
+ a.hp=0;run(w,DOOR)
  assert.equal(report(w,base).strip,'takeoff')
  assert.equal(b.dest.x,96)
  run(w,60)
@@ -251,9 +272,12 @@ console.log('Pass: base circuits, rally and manual overrides, six simultaneous r
    assert(a.move&&Math.hypot(a.x-x,a.y-y)>.12,a.k)
    assert(turned(a.angle,angle)<=.241,a.k)
   }
-  assert(hover.every(a=>!a.move&&a.x===91&&a.y===88))
+  // Rotors and drones hover. Sharing one post, they ease apart into their
+  // own airspace instead of stacking, and never drift far from it.
+  assert(hover.every(a=>!a.move&&Math.hypot(a.x-91,a.y-88)<3.5))
  }
  assert(planes.every(a=>a.job==='idle'))
+ for(const a of hover)for(const b of hover)if(a!==b)assert(Math.hypot(a.x-b.x,a.y-b.y)>=.9*(space(a.k)+space(b.k)),a.k+' '+b.k)
 }
 {
  const {w}=setup()
@@ -273,7 +297,7 @@ console.log('Pass: base circuits, rally and manual overrides, six simultaneous r
  w.players[0].bot=true
  const a=w.spawn(base,'jet')
  assert.equal(a.flight,'queued')
- w.recount();w.step()
+ w.recount();run(w,DOOR)
  assert.equal(a.flight,'takeoff')
 }
 {
@@ -355,3 +379,151 @@ console.log('Pass: moving turns, corner waypoints, rotor and drone hover, bot la
  assert(target.hp<hp)
 }
 console.log('Pass: strafing passes, forward-cone air combat, ground bombing and falling bombs')
+
+// Airborne units own their space. A wing sent to one point, or a flight of
+// helicopters ordered onto one spot, spreads out instead of stacking.
+{
+ const {w,base}=setup()
+ const wing=['fighter','fighter','jet','jet','cas','bomber','fighter','jet'].map((k,i)=>{
+  const a=w.add(0,k,60+i*.05,70)
+  a.home=base.id;a.angle=0
+  return a
+ })
+ const rotors=['apache','apache','lift','lift','drone','strikeDrone'].map(k=>w.add(0,k,100,60))
+ w.recount()
+ w.command(0,{kind:'go',ids:wing.map(a=>a.id),what:'line',x:9000,y:7000})
+ w.command(0,{kind:'go',ids:rotors.map(a=>a.id),what:'line',x:11000,y:6000})
+ for(const a of rotors){w.order(a,110,60)}
+ // Paths may cross for a tick or two, as they would at different heights,
+ // but no two aircraft fly stacked: overlaps are brief and never deep.
+ const runs=new Map()
+ let worst=0,stacked=0
+ for(let tick=0;tick<400;tick++){
+  w.step()
+  if(tick<20)continue
+  for(const [n,a] of wing.entries())for(const b of wing.slice(n+1)){
+   const r=Math.hypot(a.x-b.x,a.y-b.y)/(space(a.k)+space(b.k)),key=a.id*1e4+b.id
+   if(r<.25)stacked++
+   runs.set(key,r<.7?(runs.get(key)||0)+1:0)
+   worst=Math.max(worst,runs.get(key))
+  }
+ }
+ assert(worst<15&&stacked<=4,'wing overlap '+worst+' '+stacked)
+ assert(wing.every(a=>a.move&&!a.landed))
+ for(const [n,a] of rotors.entries()){
+  assert(Math.hypot(a.x-110,a.y-60)<3.5)
+  for(const b of rotors.slice(n+1))assert(Math.hypot(a.x-b.x,a.y-b.y)>=.95*(space(a.k)+space(b.k)),a.k+' '+b.k)
+ }
+}
+// Helicopters never need fuel. Fixed wings still burn it and go home.
+{
+ const {w,base}=setup()
+ const heli=w.add(0,'apache',90,70),lift=w.add(0,'lift',92,70),jet=w.add(0,'jet',95,70)
+ jet.home=base.id
+ w.recount()
+ const fuel=jet.fuel
+ for(let leg=0;leg<12;leg++){
+  const x=leg%2?60:120
+  w.order(heli,x,70);w.order(lift,x,74)
+  run(w,250)
+  for(const a of [heli,lift]){assert.notEqual(a.job,'fuel');assert(!a.landed)}
+ }
+ assert(Math.hypot(heli.x-60,heli.y-70)<1&&Math.hypot(lift.x-60,lift.y-74)<1)
+ assert(jet.fuel<fuel||jet.inside||jet.job==='fuel')
+ assert(/Twelve aircraft berths/.test(types.airport.desc))
+}
+// Strike fighters bomb surface targets with a stick of three bombs per pass.
+{
+ const {w,base}=setup()
+ const jet=w.add(0,'jet',70,88)
+ jet.home=base.id;jet.angle=0
+ const depot=w.add(1,'home',90,88)
+ depot.hp=depot.max=1e6
+ w.recount()
+ w.command(0,{kind:'go',ids:[jet.id],target:depot.id,x:9000,y:8800})
+ const shots=[]
+ for(let tick=0;tick<200;tick++){
+  w.step()
+  for(const f of w.fx)if(f.from===jet.id&&f.t===w.tick)shots.push([w.tick,f.bomb,f.tx,f.ty])
+ }
+ assert(shots.length>=6&&shots.every(s=>s[1]))
+ const first=shots.slice(0,3)
+ assert.deepEqual(first.map(s=>s[0]-first[0][0]),[0,1,2])
+ const cx=first.reduce((a,s)=>a+s[2],0)/3,cy=first.reduce((a,s)=>a+s[3],0)/3
+ assert(Math.hypot(cx-90,cy-88)<.01)
+ assert(depot.hp<depot.max)
+ assert.equal(STICK.jet.n,3);assert.equal(STICK.bomber.n,6)
+}
+console.log('Pass: air separation for wings and rotors, rotors without fuel, twelve berths and bomb sticks')
+
+// Hangar doors stay shut until a plane is about to roll out or one is
+// arriving, and close again once the runway is clear.
+{
+ const {w,base}=setup()
+ const a=launch(w,base,'fighter')
+ w.recount()
+ const seen=[]
+ for(let tick=0;tick<60;tick++){w.step();seen.push([doors(base),a.flight])}
+ assert(seen.some(([d,f])=>d===1&&f==='takeoff'))
+ assert.equal(doors(base),0)
+ assert(!a.landed)
+ run(w,10)
+ assert.equal(doors(base),0)
+ a.x=base.x+12;a.y=base.y;a.angle=Math.PI
+ recall(w,a)
+ let opened=false
+ for(let tick=0;tick<300&&!a.inside;tick++){
+  w.step()
+  if(a.flight==='landing')assert(doors(base)>0)
+  opened||=doors(base)===1
+ }
+ assert(opened&&a.inside)
+ run(w,DOOR)
+ assert.equal(doors(base),0)
+}
+// The airfield's launch buttons: all planes, fighters only, bombers only.
+// A plain right-click with the airfield selected sends every plane too.
+{
+ const {w,base}=setup()
+ const kinds=['fighter','jet','bomber','cas','awacs']
+ const planes=kinds.map(k=>w.spawn(base,k))
+ w.recount()
+ const ids=[base.id]
+ w.command(0,{kind:'go',ids,what:'line sortieBombers',x:12000,y:7000})
+ assert.deepEqual(planes.map(a=>a.flight),['ready','ready','queued','queued','ready'])
+ assert.equal(base.rally,undefined)
+ w.command(0,{kind:'go',ids,what:'line sortieFighters',x:12000,y:7000})
+ assert.deepEqual(planes.map(a=>a.flight),['queued','queued','queued','queued','ready'])
+ const out=new Set()
+ for(let tick=0;tick<400&&out.size<4;tick++){
+  w.step()
+  for(const a of planes.slice(0,4))if(!out.has(a.id)&&!a.inside&&!a.landed){
+   out.add(a.id)
+   assert.equal(a.job,'advance',a.k)
+   assert.deepEqual([a.dest.x,a.dest.y],[120,70])
+  }
+ }
+ assert.equal(out.size,4)
+ assert(planes[4].inside)
+ // Right-click elsewhere: the airborne planes turn at once and the last
+ // one in the hangar launches. The click also sets the rally point.
+ w.command(0,{kind:'go',ids,what:'line ',x:6000,y:11000})
+ assert.equal(base.rally.x,60)
+ assert.equal(planes[4].flight,'queued')
+ for(const a of planes.slice(0,4)){
+  assert.equal(a.job,'advance')
+  assert(Math.hypot(a.dest.x-60,a.dest.y-110)<4)
+ }
+ for(let tick=0;tick<120&&planes[4].inside;tick++)w.step()
+ run(w,40)
+ assert(Math.hypot(planes[4].dest.x-60,planes[4].dest.y-110)<4)
+ // An enemy target makes the sortie an attack on it.
+ const tank=w.add(1,'tank',70,100)
+ w.recount()
+ w.command(0,{kind:'go',ids,what:'line sortie',target:tank.id,x:7000,y:10000})
+ assert(planes.filter(a=>a.k!=='awacs'&&a.k!=='fighter').every(a=>a.job==='attack'&&a.target===tank.id))
+ // Another player's command never moves these planes.
+ w.command(1,{kind:'go',ids,what:'line sortie',x:2000,y:2000})
+ assert(planes.every(a=>!a.dest||a.dest.x!==20))
+}
+console.log('Pass: hangar doors for departures and arrivals, sortie buttons and right-click sorties')

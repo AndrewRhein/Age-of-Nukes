@@ -361,7 +361,14 @@ export class World{
    const fields=mode==='farm'?fieldPlan(this,units,tar):null
    if(fields&&!fields.size)return this.note(i,'No reachable finished fields nearby.')
    const patch=tar?.i===-1&&tar.r!==undefined?assignment(tar):null
+   // An airfield's launch buttons send only its aircraft. A plain order
+   // also moves its rally point.
+   if(air.sortieMode(mode)){
+    for(const u of units)if(u.berths)air.scramble(this,u,mode,x,y,tar)
+    return
+   }
    for(const u of units)if(!fields&&u.b)u.rally={x,y,id:tar?.id,patch,spread:true}
+   if(!mode)for(const u of units)if(u.b&&u.berths)air.scramble(this,u,'sortie',x,y,tar)
    const group=units.filter(u=>!u.b)
    if(mode==='bombard'){
     for(const u of group)if(indirect(u.k)||u.k==='bomber'){
@@ -846,6 +853,8 @@ export class World{
  let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
  if(u.k==='bomber')return air.drop(this,u,t,dmg)
+ // Strike fighters bomb surface targets, one stick per pass, and use the gun on aircraft.
+ if(u.k==='jet'&&!(types[t.k].air&&!t.landed)){u.cd=d.delay*2;return air.drop(this,u,t,dmg)}
  if(u.k==='rocket')dmg*=t.b||types[t.k].armor?2:.6;
  if(u.k==='aa'&&types[t.k].air)dmg*=2.5;
  if(u.k==='rifle'&&(types[t.k].armor||t.b))dmg*=.55;
@@ -904,6 +913,7 @@ export class World{
  if(air.fixed(u.k)){
   const x=u.x,y=u.y
   if(!air.sortie(this,u))this.stepOrders(u,p,d)
+  air.bombStep(this,u)
   // Orders, cooldowns and a lost target can all leave a plane without
   // a movement step. A release can also clear the movement flag.
   if(u.hp>0&&!u.landed&&u.fuelTick===this.tick){
@@ -914,17 +924,8 @@ export class World{
  }
  this.stepOrders(u,p,d)
  }
+ // Helicopters and drones fly without fuel. Only fixed wings refuel.
  stepOrders(u,p,d){
- if(d.facility==='heliport'&&d.air){
- if(u.job==='fuel'){
- const base=this.near(u,a=>a.i===u.i&&!a.build&&[d.facility,'airport','carrier','runway'].includes(a.k))||(p.hq.hp>0&&!p.hq.build?p.hq:null);
- if(!base)return
- const landing=base.k==='airport'?{x:base.x+2,y:base.y}:base;
- if(dist(u,landing)>.5)this.moveTo(u,landing);
- else{u.landed=true;u.angle=Math.PI/2;u.fuel+=10;if(u.fuel>=360){u.fuel=360;u.landed=false;this.idle(u);if(u.prev){let v=u.prev;u.prev=null;this.order(u,v.x,v.y,this.ids[v.target],true)}}}return
- }
- if(--u.fuel<=0){if(u.job!=='idle')u.prev={...u.dest,target:u.target};this.idle(u);u.job='fuel';return}
- }
  if(u.job==='blocked'){
   if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
   else if(this.tick>=u.retryAt||this.layout!==u.retryLayout)this.gather(u)
@@ -1087,6 +1088,7 @@ export class World{
  resolve(this)
  indexTraffic(this,N)
  for(let o of this.active)if(o.hp>0)this.stepUnit(o);
+ air.separate(this)
  // Limit displacement over the whole tick, regardless of crowd size.
  // Passing traffic yields to a stationary worker, guard or firing line.
  for(let a of this.army)a.yieldLeft=a.move?.045:a.job==='idle'?0:.012;
