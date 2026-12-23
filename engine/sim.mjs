@@ -55,8 +55,9 @@ export class World{
  }}
  sources.push(group);
  }
+ // The camera looks from +x,+y: start every worker on the two sides that face it.
  for(let h=0;h<8;h++){
- let r=h%3,n=sources[r][h<4?0:1]||sources[r][0],s=this.add(i,'worker',x+[.5,-2.5,1.5,3.5,-2.5,-2.5,-.5,3.5][h],y+[3.5,-1.5,3.5,.5,2.5,.5,3.5,-1.5][h]);if(this.block[cell(s.x,s.y)]){s.x=x+2.5;s.y=y+3.5}if(n&&p.bot)this.order(s,n.x,n.y,n)
+ let r=h%3,n=sources[r][h<4?0:1]||sources[r][0],s=this.add(i,'worker',x+[.5,3.5,1.5,3.5,-1.5,3.5,-.5,3.5][h],y+[3.5,1.5,3.5,.5,3.5,-.5,3.5,-1.5][h]);if(this.block[cell(s.x,s.y)]){s.x=x+2.5;s.y=y+3.5}if(n&&p.bot)this.order(s,n.x,n.y,n)
  }
  for(let h=0;h<3;h++)this.add(i,'rifle',x+2.6+h*.98,y+5.2-h*.83);
  let armor=this.add(i,'tank',x+6,y+3);armor.angle=-.37;
