@@ -71,6 +71,8 @@ var intent=""
 var formation="line"
 var show_vision=true
 var msg=""
+var match_msg=""
+var chatting=false
 var update_scene=true
 
 func _ready():
@@ -213,6 +215,9 @@ func receive(p):
   effects.clear()
   attack=false
   place=""
+  if not p.online or not chatting:
+   chatting=false
+   match_msg=""
   showing_menu=false
   vis.battlefield(p)
   for o in p.nodes:nodes[int(o[0])]=o
@@ -225,13 +230,14 @@ func receive(p):
   update_scene=true
  elif p.has("tick") and page=="game":
   if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
+  var ending_god=state.get("god",false) and not p.god
   state=p
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   vis.set_fog(state.fog,state.shade)
-  update_intel(fresh,vis.visibility)
+  update_intel(fresh,vis.visibility,ending_god)
   for id in p.lost:
    nodes.erase(int(id))
    vis.remove(int(id))
@@ -244,11 +250,11 @@ func receive(p):
 
 # Keep only the last visible building pose, separate from selectable
 # units and order targets. Scout the center tile to invalidate the record.
-func update_intel(fresh,light):
+func update_intel(fresh,light,ending_god=false):
  for id in units:
   if fresh.has(id):continue
   var u=units[id]
-  if not own(u) and db.types[u[1]].get("b",false):
+  if not ending_god and not own(u) and db.types[u[1]].get("b",false):
    last_seen[id]=u
   else:vis.remove(id)
  for id in last_seen.keys():
@@ -349,7 +355,7 @@ func _process(dt):
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
  if page=="game" and state:
   var delta=Vector2.ZERO
-  if not showing_menu and not deck.tree_open:
+  if not chatting and not showing_menu and not deck.tree_open:
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    delta+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
    if delta!=Vector2.ZERO:
@@ -459,6 +465,8 @@ func edit(txt,x,y,w,limit):
  n.max_length=limit
  return n
 func home():
+ chatting=false
+ match_msg=""
  page="home"
  status=""
  lobby={}
@@ -659,6 +667,29 @@ func one():
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
  send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
  tone(460,.08)
+
+func open_chat():
+ if chatting or showing_menu or state.dead or state.win!=-1:return
+ if deck.tree_open:deck.toggle_tree()
+ dragging=false
+ minimoving=false
+ pan=false
+ pipe_start=0
+ chatting=true
+ ui_tag=""
+ refresh()
+
+func close_chat():
+ chatting=false
+ match_msg=""
+ ui_tag=""
+ refresh()
+
+func submit_chat():
+ var text=match_msg.strip_edges()
+ if text!="":send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
+ close_chat()
+
 func speed(s,paused):
  if not session.online:send({"op":"speed","speed":s,"pause":paused})
 func flip():
@@ -721,7 +752,8 @@ func refresh():
  if selected:survey=0
  var u=one()
  var finished=state.win!=-1 or state.dead
- var tag=str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,u[17] if u else [],u[18].size() if u else 0,sound])
+ if finished:chatting=false
+ var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  if tag==ui_tag:return
  ui_tag=tag
@@ -735,6 +767,13 @@ func refresh():
    button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;refresh())
   button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
   return
+ if chatting:
+  var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),120)
+  chat.placeholder_text="Message the match   ·   Enter to send, Esc to cancel" if session.online else "Solo chat   ·   /god toggles resources and vision"
+  chat.caret_column=match_msg.length()
+  chat.text_changed.connect(func(text):match_msg=text)
+  chat.text_submitted.connect(func(_text):submit_chat())
+  chat.grab_focus()
 
 func mini_click(p):
  return deck.mini_click(p)
@@ -868,7 +907,9 @@ func _unhandled_input(e):
    return
   if page=="lobby" and e.keycode==KEY_ESCAPE:leave();return
   if page!="game" or not state:return
+  if chatting:return
   if not showing_menu and not state.dead and state.win==-1:
+   if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat();return
    if e.keycode==KEY_F2:deck.toggle_tree();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
@@ -896,7 +937,7 @@ func _unhandled_input(e):
     set_place("")
     selected=groups[e.keycode].filter(func(id):return units.has(id))
     refresh()
- if page not in ["game","inspect"] or showing_menu:return
+ if page not in ["game","inspect"] or showing_menu or chatting:return
  if e is InputEventMouseMotion:
   mouse=e.position
   if pan:
@@ -954,6 +995,10 @@ func _unhandled_input(e):
   elif e.double_click:choose(mouse,true)
   else:dragging=true;origin=mouse
 func _input(e):
+ if chatting and page=="game" and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+  close_chat()
+  get_viewport().set_input_as_handled()
+  return
  if e is InputEventMouseButton and not e.pressed:
   if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect":pan=false
   if e.button_index==MOUSE_BUTTON_LEFT:
@@ -1129,11 +1174,33 @@ func paint():
  if note:
   box(12,42,470,34,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
+ if state.get("god",false):
+  box(12,78,205,24,INK)
+  caption("GOD MODE   ·   Solo",Vector2(22,95),14,GOLD)
+ if state.get("chat",[]):draw_chat()
  draw_strategic()
  deck.draw_panel()
  if showing_menu or state.dead or state.win!=-1:
   box(0,0,size.x,size.y,Color("07151b90"))
   box(size.x/2-189,size.y/2-135,378,270,INK)
+
+func draw_chat():
+ # Newest messages stay closest to the editor. Reopen it to recall older lines.
+ var y=size.y-panel_y-55.
+ var font=ThemeDB.fallback_font
+ var wrap=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
+ for j in range(state.chat.size()-1,-1,-1):
+  var entry=state.chat[j]
+  if not chatting and state.tick-entry[2]>120:break
+  var sender=int(entry[0])
+  var text=session.players[sender].name+" · "+entry[1]
+  var height=ceilf(font.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,414,14,-1,wrap).y)+8
+  if y-height<105:break
+  y-=height
+  box(12,y,430,height,Color("08151dd9"))
+  box(12,y,3,height,vis.palette[sender])
+  hud.draw_multiline_string(font,Vector2(21,y+4+font.get_ascent(14)),text,HORIZONTAL_ALIGNMENT_LEFT,414,14,-1,LIGHT,wrap)
+  y-=2
 
 func flight_point(a,b,t,height):
  return a.lerp(b,t)-Vector2(0.,height*4.*t*(1.-t))
@@ -1478,11 +1545,47 @@ func qa():
    elapsed=0
   elif test_stage==3 and elapsed>.3:
    print("Placement preview ",check.has("valid"))
+   var enter=InputEventKey.new()
+   enter.pressed=true
+   enter.keycode=KEY_ENTER
+   _unhandled_input(enter)
+   if not chatting or not ui.get_children().any(func(child):return child is LineEdit):
+    printerr("Enter did not open match chat")
+    get_tree().quit(5)
+    return
+   var editor=ui.get_child(0)
+   editor.text="QA message"
+   editor.text_changed.emit(editor.text)
+   editor.text_submitted.emit(editor.text)
+   test_stage=4
+   elapsed=0
+  elif test_stage==4 and state.get("chat",[]).is_empty():
+   if elapsed>1.:get_tree().quit(6)
+   return
+  elif test_stage==4:
+   if state.chat[-1][0]!=session.seat or state.chat[-1][1]!="QA message" or session.players[int(session.seat)].name!=profile.name:
+    printerr("Named chat missing ",state.chat)
+    get_tree().quit(7)
+    return
+   match_msg="/god"
+   submit_chat()
+   test_stage=5
+   elapsed=0
+  elif test_stage==5 and not state.get("god",false):
+   if elapsed>1.:get_tree().quit(8)
+   return
+  elif test_stage==5:
+   var fog=Marshalls.base64_to_raw(state.fog)
+   if state.stock.any(func(value):return value!=999999) or Array(fog).any(func(value):return value!=255):
+    printerr("God mode resources or vision missing")
+    get_tree().quit(9)
+    return
+   print("Named chat and solo god mode verified")
    leave()
    inspect()
-   test_stage=4
-  elif test_stage>=4:
-   if test_stage<4+inspect_keys.size():
+   test_stage=6
+  elif test_stage>=6:
+   if test_stage<6+inspect_keys.size():
     cycle(1)
     test_stage+=1
    else:

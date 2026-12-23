@@ -42,6 +42,7 @@ The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Rep
 - Choose line, box, staggered or flank before the next move. Aggressive units close on visible targets. Defensive units return to their post. Stand ground fires in range. No attack waits for an explicit attack order. O toggles sight and weapon circles for a single selection.
 - Tab cycles worker building groups. Shift-click a production button to request five units. Each producer can hold 15 orders including the active one. Click a queued portrait to cancel that specific job and refund its cost. Select multiple matching factories to split orders.
 - WASD, arrows, middle drag or minimap pan the field. H finds headquarters. I cycles idle workers. Shift+I selects all idle workers. B selects workers and G the military. Ctrl+digit stores a group. Space pauses solo play. F11 toggles fullscreen.
+- Press Enter during a match to open chat. Messages show the commander's name on the left. In solo play, send `/god` or `god mode` to toggle infinite resources and full map vision. Turning it off restores the stockpile from before activation. Multiplayer rejects the command for every seat. Press Escape to cancel a draft.
 - Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
 
 ## Scouting and the minimap
@@ -163,6 +164,7 @@ node tools/naval_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
+node tools/chat_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd

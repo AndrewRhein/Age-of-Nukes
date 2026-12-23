@@ -24,6 +24,7 @@ node tools/naval_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
+node tools/chat_test.mjs
 node tools/check.mjs
 godot --headless --import
 godot --headless --script tools/motion_test.gd
