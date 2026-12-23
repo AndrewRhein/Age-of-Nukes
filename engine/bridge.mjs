@@ -92,7 +92,9 @@ function snapshot(){
    sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?{load:u.trade.load,value:u.trade.value,phase:u.trade.phase}:u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
  }
  for(const id of resources)if(!w.ids[id]){resources.delete(id);lost.push(id)}
- const fx=w.fx.filter(f=>f.t>lastFx&&vis[cell(f.x,f.y)])
+ // Everyone already saw the strike target and outcome. Individual casualties
+ // and conventional effects still require current sight.
+ const fx=w.fx.filter(f=>f.t>lastFx&&(f.nuclear===true||vis[cell(f.x,f.y)]))
  lastFx=w.tick
  const shade=Buffer.alloc(vis.length*2)
  for(let j=0;j<vis.length;j++){

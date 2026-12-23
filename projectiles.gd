@@ -1,8 +1,11 @@
 extends RefCounted
-# Visuals only. Direct hits stay immediate in the simulation. Indirect fire
-# uses the launch event's flight time and a separate, sight-filtered impact.
+# Flight times for indirect fire are supplied by the simulation. Direct rounds
+# interpolate the already resolved hit, with speed expressed in tiles/second.
 const CANNON=["lightTank","tank","heavyTank","destroyer","atGun","coastal","battleship"]
 const GUIDED=["rocket","manpad","sam","samSite","strikeDrone","apache"]
+const TRAIL_LIFE=.43
+# The mortar is baked at 55 degrees and the Tornado pack at .23 radians.
+const ELEVATION={"mortar":deg_to_rad(55.),"arty":deg_to_rad(32.),"mlrs":.23}
 
 static func kind(k,air=false):
  if k=="sub":return "torpedo"
@@ -13,87 +16,113 @@ static func kind(k,air=false):
 
 static func duration(style,distance):
  match style:
-  "shell":return clampf(distance*.024,.14,.32)
-  "torpedo":return clampf(distance*.082,.28,.88)
-  "breach":return clampf(.52+distance*.038,.6,1.24)
-  "missile":return clampf(distance*.043,.18,.62)
- return .17
+  "shell":return clampf(distance/36.,.075,.42)
+  "torpedo":return clampf(distance/8.,.18,1.4)
+  "breach":return .36+distance/16.
+  "missile":return clampf(distance/21.,.12,.92)
+ return clampf(distance/52.,.055,.19)
 
-static func point(a:Vector3,b:Vector3,t:float,style,k,flight):
+static func powered(style,k):
+ return style in ["missile","breach"] or (style=="arc" and k=="mlrs")
+
+static func point(a:Vector3,b:Vector3,t:float,style,k,flight,heading=null):
  t=clampf(t,0.,1.)
  var p=a.lerp(b,t)
- var arc=4.*t*(1.-t)
+ var arc=t*(1.-t)
+ var horizontal=Vector3(b.x-a.x,0.,b.z-a.z)
+ var distance=horizontal.length()
  match style:
   "arc":
-   var lift=1.06 if k=="mlrs" else 2.16 if k=="arty" else 2.78
-   p.y+=arc*lift*flight
+   # Choose the parabola from its starting slope and both endpoint heights.
+   # Keep the baked muzzle direction initially, even for an offset tube.
+   p.y+=arc*(distance*tan(ELEVATION.get(k,ELEVATION.arty))+a.y-b.y)
+   if heading!=null:
+    var forward=Vector3(cos(heading),0.,sin(heading))
+    p+=(forward*distance-horizontal)*arc*(1.-t)
   "breach":
-   # Clear the water vertically, pitch over, then descend on the target.
-   p=a.lerp(b,smoothstep(.08,1.,t))
-   p.y+=arc*clampf(a.distance_to(b)*.29,1.8,4.6)
-  "missile":p.y+=arc*.33
+   # Vertical emergence, then a smooth pitch-over into terminal descent.
+   var clear_tube=minf(.24,.125/flight)
+   p=a.lerp(b,smoothstep(clear_tube,1.,t))
+   p.y+=4.*arc*clampf(distance*.29,1.8,4.6)
+  "missile":
+   p.y+=arc*minf(distance*.26,1.55)
   "bomb":
-   # Bombs keep the aircraft's forward speed and accelerate downward.
-   p.y=a.y+(b.y-a.y)*t*t
+   # Forward travel survives release. Vertical speed grows until impact.
+   p.y=lerpf(a.y,b.y,t*t)
  return p
 
+static func projected(g,fx,t):
+ return g.proj(point(fx[0],fx[1],t,fx[3],fx[4],fx[5],fx[8] if fx.size()>8 else null))
+
+static func trail(g,fx):
+ # Fixed emission times pin each wisp to the path as the missile turns.
+ # Reconstruct from the launch event so pausing and camera movement are free.
+ var age=fx[2]
+ var flight=fx[5]
+ var size=clampf(g.zoom,.6,4.)
+ var width=1.42 if fx[3]=="breach" else .92 if fx[4]=="mlrs" else 1.
+ var interval=.04 if g.vis.throttle or g.effects.size()>85 else .014
+ var first=maxi(0,ceili((age-TRAIL_LIFE)/interval))
+ var last=floori(minf(age,flight)/interval)
+ for i in range(first,last+1):
+  var emitted=i*interval
+  var life=(age-emitted)/TRAIL_LIFE
+  var at=projected(g,fx,emitted/flight)
+  var drift=Vector2(6.+sin(i*7.)*3.,-9.+cos(i*5.)*3.)*life*size
+  g.burst(at+drift,(12.+24.*life)*width*size,4+mini(3,int(life*4)),.46*(1.-life))
+
 static func draw_round(g,fx):
- var a=fx[0]
- var b=fx[1]
  var style=fx[3]
  var k=fx[4]
- var flight=fx[5]
- var t=fx[2]/flight
- var tip=g.proj(point(a,b,t,style,k,flight))
- var ahead=g.proj(point(a,b,t+.012,style,k,flight))
- var behind=g.proj(point(a,b,t-.012,style,k,flight))
- var dir=(ahead-behind).normalized()
+ var t=fx[2]/fx[5]
+ var tip=projected(g,fx,t)
+ var dir=(projected(g,fx,t+.008)-projected(g,fx,t-.008)).normalized()
  if dir==Vector2.ZERO:dir=Vector2.UP
- var size=clampf(g.zoom,.75,4.)
- var start=g.proj(a)
+ var size=clampf(g.zoom,.6,4.)
+ var start=g.proj(fx[0])
  var torpedo=style=="torpedo"
- var missile=style in ["missile","breach"] or k=="mlrs"
+ var missile=powered(style,k)
+ var bomb=style=="bomb"
  if torpedo:
-  var wake=tip-dir*minf(start.distance_to(tip),21.*size)
+  var wake=tip-dir*minf(start.distance_to(tip),25.*size)
   for side in [-1.,1.]:
    g.hud.draw_line(tip,wake+dir.orthogonal()*side*size*3.,Color("d4faffaa"),size,true)
- elif missile:
-  for j in range(1,6):
-   var tail=t-.031*j
-   if tail<=0.:break
-   var at=g.proj(point(a,b,tail,style,k,flight))
-   g.burst(at,size*(6.+j*2.),4,.67-j*.1)
- elif fx[2]<.12 and style!="bomb":
-  g.burst(start,size*(19. if k=="mortar" else 32.),0,1.-fx[2]/.12)
- if style=="arc" and not missile and fx[2]<.4:
-  g.burst(start+Vector2(5,-13)*fx[2],size*(19.+51.*fx[2]),5,.58-fx[2])
- # Draw the shell body, pointed cap and base band along the path tangent.
- var bomb=style=="bomb"
- var length_px=(13. if missile or torpedo else 6. if k=="mortar" else 10. if bomb else 8.)*size
- var base=tip-dir*length_px
- var nose=tip-dir*size*2.
- var normal=dir.orthogonal()*size*1.8
- var metal=Color("d1dcdf") if missile else Color("335264") if torpedo else Color("4e5844") if bomb else Color("89714a")
- g.hud.draw_line(base,nose,Color("191e20"),4.4*size,true)
- g.hud.draw_line(base,nose,metal,2.6*size,true)
- g.hud.draw_colored_polygon(PackedVector2Array([tip,nose+normal,nose-normal]),Color("f67943") if missile else Color("3a4236") if bomb else Color("fff0b0"))
- if missile:g.burst(base,size*9.,0)
- elif bomb:g.hud.draw_line(base,base-dir*size*2.5,Color("2b3127"),4.*size,true)
- elif not torpedo:g.hud.draw_line(base,base+dir*size*2.,Color("ffdb7a"),2.6*size,true)
+ elif not bomb and fx[2]<.11:
+  g.burst(start,size*(18. if k=="mortar" else 32.),0,1.-fx[2]/.11)
+ if style=="arc" and fx[2]<.4:
+  g.burst(start+Vector2(5,-13)*size*fx[2],size*(19.+51.*fx[2]),5,.58-fx[2])
+ var length_px=(22. if style=="breach" else 15. if missile or torpedo else 7. if k=="mortar" else 11. if bomb else 8.)*size
+ # Reveal the round from the bore without drawing its tail through the gun.
+ var length_shown=minf(length_px,start.distance_to(tip))
+ if length_shown<.5:return
+ var base=tip-dir*length_shown
+ var nose=tip-dir*length_shown*.27
+ var normal=dir.orthogonal()*minf(length_shown*.22,size*(1.75 if missile or bomb else 1.25))
+ var metal=Color("cbd5d6") if missile else Color("375e71") if torpedo else Color("626846") if bomb else Color("d09d56")
+ var shape=PackedVector2Array([base-normal*.73,nose-normal,tip,nose+normal,base+normal*.73,base-normal*.73])
+ g.hud.draw_colored_polygon(shape,metal)
+ g.hud.draw_polyline(shape,Color("202326"),maxf(.7,size*.6),true)
+ g.hud.draw_line(base+normal*.38,nose+normal*.55,Color("fff5cbbb"),size*.54,true)
+ if missile or bomb:
+  for side in [-1.,1.]:
+   g.hud.draw_colored_polygon(PackedVector2Array([base,base+normal*side*1.85,base+dir*length_shown*.25]),Color("43484b"))
+ if missile:
+  var band=nose-dir*length_shown*.1
+  g.hud.draw_line(band-normal*.92,band+normal*.92,Color("a24a32"),size*1.3,true)
+  var flame=base-dir*size*(7.+1.6*sin(fx[2]*81.))
+  g.hud.draw_colored_polygon(PackedVector2Array([base-normal,base+normal,flame]),Color("ff832be0"))
+  g.hud.draw_line(base,base.lerp(flame,.66),Color("fff5bb"),size*1.4,true)
+  g.burst(base,size*14.,0,.83)
+ elif not torpedo and not bomb:
+  g.hud.draw_line(base,base+dir*length_shown*.24,Color("ffdd86"),size*1.75,true)
 
-static func impact(g,at,style,age):
- var t=clampf(age/.42,0.,1.)
- var size=clampf(g.zoom,.75,4.)
- if style=="torpedo":
-  g.hud.draw_arc(at,1.+t*21.*size,0,TAU,20,Color(.81,.96,1.,1.-t),2.*size,true)
-  for j in range(-2,3):
-   var drop=g.flight_point(at,at+Vector2.RIGHT*j*7.*size,t,(31.-abs(j)*5.)*size)
-   g.hud.draw_line(drop,drop+Vector2.DOWN*5.*size,Color(.75,.93,1.,1.-t),2.*size,true)
- else:
-  var radius=32. if style=="shell" else 52. if style=="breach" else 41.
-  g.burst(at+Vector2(7.,-12.)*size*t,radius*size*(.48+t),5,.64*(1.-t))
-  if t<.74:g.burst(at,radius*size,1 if t<.19 else 2 if t<.42 else 3,1.-t)
-  if style=="shell" and t<.5:
-   for j in 5:
-    var ray=Vector2.RIGHT.rotated(j*1.257+.5)*size*28.*t
-    g.hud.draw_line(at+ray*.45,at+ray,Color(1.,.78,.34,1.-2.*t),size,true)
+static func splash(g,at,age):
+ var t=clampf(age/.55,0.,1.)
+ var size=clampf(g.zoom,.6,4.)
+ g.hud.draw_set_transform(at,0.,Vector2(1.,.5))
+ g.hud.draw_arc(Vector2.ZERO,1.+t*30.*size,0,TAU,32,Color(.81,.96,1.,1.-t),2.*size,true)
+ g.hud.draw_set_transform(Vector2.ZERO)
+ g.burst(at+Vector2.UP*size*t*12.,size*(32.+46.*t),12+mini(3,int(t*4)),1.-t)
+ for j in range(-2,3):
+  var drop=g.flight_point(at,at+Vector2.RIGHT*j*7.*size,t,(31.-abs(j)*5.)*size)
+  g.hud.draw_line(drop,drop+Vector2.DOWN*5.*size,Color(.75,.93,1.,1.-t),2.*size,true)

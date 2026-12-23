@@ -71,10 +71,9 @@ function impact(w,s){
   v.hp-=Math.min(1,(blastRadius-r)/10)*4200
   v.hit=w.tick;v.attacker=s.from
  }
- for(let j=0;j<76;j++){
-  const r=Math.sqrt(j)*1.8
-  w.fx.push({k:'silo',impact:true,t:w.tick,x:s.x+r*Math.sin(j*2.4),y:s.y+r*Math.cos(j*2.4)})
- }
+ // The target was public throughout the countdown. Send only the confirmed
+ // detonation, independent of how many units were caught in it.
+ w.fx.push({k:'silo',nuclear:true,t:w.tick,x:s.x,y:s.y,radius:blastRadius})
 }
 export function tick(w){
  const d=w.deadline

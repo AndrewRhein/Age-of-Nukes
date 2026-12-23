@@ -1,5 +1,6 @@
 extends Node3D
 const Rounds=preload("res://projectiles.gd")
+const Blast=preload("res://blast.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
 const LIGHT=Color("e4edea")
@@ -61,6 +62,7 @@ var inspect_keys=["tank","bradley","arty","humvee","apache","jet","ship","worker
 var inspect_idx=0
 var spin=0.
 var inspect_firing=0
+var demo_windup=0.
 var sampled=-1
 var sound=true
 var panel_y=176
@@ -283,11 +285,23 @@ func direct_effect(start,target,k,tick,air=false):
   start.y=.04
   target.y=.04
  var flight=Rounds.duration(style,start.distance_to(target))
- effects.append([start,target,0.,style,k,flight,flight+(.35 if style=="shot" else .42),tick])
+ var linger=.35 if style=="shot" else .55 if style=="torpedo" else .78
+ effects.append([start,target,0.,style,k,flight,flight+linger,tick])
 
 func dispatch_effects():
+ # The presentation clock trails snapshots. Use the queued launch to raise
+ # the weapon before sampling the live socket on the firing frame.
+ for event in waiting_fx:
+  if event.t>motion.cursor+1.5:break
+  if (event.has("flight") and event.k in Rounds.ELEVATION) or (event.k=="missileSub" and event.has("tx")):
+   vis.aim_launch(event,1.-smoothstep(.03,1.5,event.t-motion.cursor))
  while waiting_fx and waiting_fx.front().t<=motion.cursor+.03:
   var f=waiting_fx.pop_front()
+  # Keep strategic clouds when the camera pans or the normal FX pool fills.
+  if f.get("nuclear",false):
+   var center=Vector3(f.x,0.,f.y)
+   effects.append([center,center,0.,"nuclear",f.k,0.,Blast.CLOUD_LIFE,f.t,f.radius])
+   continue
   if effects.size()>=(94 if session.stress else 256):continue
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
   if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):continue
@@ -298,10 +312,10 @@ func dispatch_effects():
   var ttl=.52
   if f.get("impact",false):
    kind="impact"
-   ttl=.84
+   ttl=1.18
   elif f.get("boom",false):
    kind="wreck" if f.k in vis.ARMOR else "blast"
-   ttl=2.6 if kind=="wreck" else .58
+   ttl=2.6 if kind=="wreck" else 1.12
    if f.get("sky",false):end.y=f.get("height",2.5)
   else:
    pt=vis.muzzle(f)
@@ -314,10 +328,10 @@ func dispatch_effects():
    elif f.has("flight"):
     kind="arc"
     flight=.1*f.flight
-    ttl=flight
+    ttl=flight+(Rounds.TRAIL_LIFE if f.k=="mlrs" else 0.)
     end.y=.14
   if kind=="shot":direct_effect(pt,end,f.k,f.t,f.get("toAir",false))
-  else:effects.append([pt,end,0.,kind,f.k,flight,ttl,f.t])
+  else:effects.append([pt,end,0.,kind,f.k,flight,ttl,f.t,vis.launch_heading(f) if kind=="arc" else null])
   if effects.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
 
 func move_camera():
@@ -418,6 +432,9 @@ func _process(dt):
   if db.types[k].get("b",false):u[5]=0;u[6]=0
   if k=="silo":u[14]=fposmod(visual_clock*10.,96.)
   vis.update(u,dt,visual_clock)
+  if demo_windup>0.:
+   demo_windup=maxf(0.,demo_windup-dt)
+   launch_demo(k,1.-smoothstep(0.,.36,demo_windup),demo_windup==0.)
   if db.types[k].get("b",false) and not db.catalog[k].get("flat",false):vis.objs[0].body.rotation.y=-spin
   hud.queue_redraw()
  if page in ["inspect","game"]:
@@ -529,6 +546,7 @@ func play(city,stress,conquest=false,front=false):
  send(options)
 
 func inspect():
+ demo_windup=0.
  page="inspect"
  clear()
  vis.reset()
@@ -572,16 +590,29 @@ func study(index):
 func cycle(j):
  study(posmod(inspect_idx+j,inspect_keys.size()))
 func fire_demo():
- if not vis.objs.has(0):return
+ if not vis.objs.has(0) or demo_windup>0.:return
  var k=inspect_keys[inspect_idx]
  if not db.catalog[k].tip or db.types[k].get("b",false):return
- var start=vis.muzzle({"x":0,"y":0,"k":k,"from":0})
+ if k=="missileSub" or k in Rounds.ELEVATION:
+  demo_windup=.36
+ else:launch_demo(k,1.)
+
+func launch_demo(k,amount,release=true):
  var rig=vis.objs[0]
  var a=rig.gun if rig.model.turret else rig.yaw
+ var shot={"x":0,"y":0,"k":k,"from":0,"angle":a,"seat":0,"t":inspect_firing}
+ if k in Rounds.ELEVATION or k=="missileSub":vis.aim_launch(shot,amount)
+ if not release:return
+ var start=vis.muzzle(shot)
  var target=start+Vector3(cos(a),0,sin(a))*4
- if k in ["arty","mlrs","mortar"]:
-  effects.append([start,target,0.,"arc",k,.7,.7,0])
-  effects.append([target,target,-.7,"impact",k,0.,.84,0])
+ if k in Rounds.ELEVATION:
+  target.y=.14
+  effects.append([start,target,0.,"arc",k,.7,.7+(Rounds.TRAIL_LIFE if k=="mlrs" else 0.),0,vis.launch_heading(shot)])
+  effects.append([target,target,-.7,"impact",k,0.,1.18,0])
+ elif k=="bomber":
+  target.y=.14
+  effects.append([start,target,0.,"bomb",k,.65,.65,0])
+  effects.append([target,target,-.65,"impact",k,0.,1.18,0])
  else:direct_effect(start,target,k,0)
  inspect_firing+=1
  tone(49,.33,true)
@@ -1252,30 +1283,23 @@ func show_fx():
   var a=proj(fx[0])
   var b=proj(fx[1])
   var small=db.types.get(fx[4],{}).get("art",fx[4])=="rifle"
-  if fx[3] in ["arc","bomb","shell","missile","breach","torpedo"]:
+  if fx[3]=="nuclear":
+   Blast.nuclear(self,b,age,fx[8])
+  elif fx[3] in ["arc","bomb","shell","missile","breach","torpedo"]:
+   if Rounds.powered(fx[3],fx[4]):Rounds.trail(self,fx)
    if age<fx[5]:Rounds.draw_round(self,fx)
-   elif not fx[3] in ["arc","bomb"]:Rounds.impact(self,b,fx[3],age-fx[5])
-  elif fx[3] in ["wreck","impact"]:
-   var wreck=fx[3]=="wreck"
-   var scale_fx=clampf(zoom*(73. if wreck else 44. if fx[4]=="mortar" else 61.),22.,240.)
-   if age<.48:
-    burst(b+Vector2(0,scale_fx*.14),scale_fx*(.84+age),8+mini(3,int(age*9.)),.78*(1.-age/.48))
-   if age<.6:
-    burst(b-Vector2(0,scale_fx*age*.39),scale_fx*(.68+age),1 if age<.09 else 2 if age<.24 else 3,clampf(1.35-age*2.25,0.,1.))
-   if not wreck and fx[4]=="arty" and age<.3:
-    hud.draw_arc(b,scale_fx*(.12+age),0,TAU,24,Color(.94,.74,.46,.52*(1.-age/.3)),zoom*2.,true)
-   if wreck and age>.19 and age<.6:burst(b+Vector2(-.21,.04)*scale_fx,scale_fx*.59,1 if age<.31 else 2,1.-(age-.19)*2.35)
-   var smoke=age/(2.6 if wreck else .84)
-   burst(b+Vector2(.42,-.84)*smoke*scale_fx,scale_fx*(.54+smoke),4+mini(3,int(smoke*4)),.84*(1.-smoke))
-  elif fx[3]=="shot" and age<.17:
-   var t=age/.17
+   elif fx[3]=="torpedo":Rounds.splash(self,b,age-fx[5])
+   elif not fx[3] in ["arc","bomb"]:Blast.explosion(self,fx,b,age-fx[5])
+  elif fx[3] in ["wreck","impact","blast"]:
+   Blast.explosion(self,fx,b,age)
+  elif fx[3]=="shot" and age<fx[5]:
+   var t=age/fx[5]
    var to=a.lerp(b,t)
    hud.draw_line(to,to-(b-a).normalized()*minf(to.distance_to(a),zoom*(4. if small else 8.)),Color("ffdf82"),1.5,true)
    if age<.095:burst(a,clampf(zoom*(9 if small else 23),9,165),0)
   else:
-   var blast=fx[3]=="blast"
-   var t=age if blast else age-.17
-   burst(b,clampf(zoom*(28 if blast and fx[4]=="fpv" else 59 if blast else 12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
+   var t=age-fx[5]
+   burst(b,clampf(zoom*(12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
 func burst(pt,s,i,opacity=1.):
  hud.draw_texture_rect_region(vis.textures.effects,Rect2(pt-Vector2.ONE*s/2,Vector2.ONE*s),Rect2(192*(i%4),192*int(i/4),192,192),Color(1,1,1,opacity))
 

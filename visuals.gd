@@ -1,4 +1,5 @@
 extends RefCounted
+const Rounds=preload("res://projectiles.gd")
 var db
 var meshes=[]
 var textures={}
@@ -330,8 +331,10 @@ func update(u,dt,time,instant=false):
   if rig.has("jets"):
    for jet in rig.jets:
     jet.visible=u[11]!=0
-    var pulse=1.+.085*sin(time*41.+id)+.055*cos(time*29.+jet.position.z*7.)
-    jet.scale=Vector3((.51 if air else .29)*pulse,.17 if u[1]=="fighter" else .24,1.)
+    var pulse=1.+.064*sin(time*41.+id)+.052*cos(time*29.+jet.position.z*7.)
+    var thrust=1.-.68*approach if air else .27+.91*rotate
+    var diameter=.27 if u[1]=="fighter" else .39
+    jet.scale=Vector3((.19+.88*thrust)*pulse,diameter*(.71+.29*thrust),1.)
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
@@ -341,6 +344,7 @@ func update(u,dt,time,instant=false):
   b.scale=Vector3.ONE*display_scale*rig.model.s
   rig.shadow.scale=rig.shadow_size*display_scale
  if d.get("sub",false):
+  if rig.has("hatch"):rig.hatch.advance(dt)
   var submerged=u.size()>34 and u[34] and u[34].submerged
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
   b.position.y=-.24*rig.prog
@@ -583,6 +587,8 @@ func update_kit(rig,u,d,seat,air,time,action):
      var rest=model.frames[0][j]
      var kick=model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.)
      part.position=Vector3(rest[1],rest[2],rest[3])-part.transform.basis.x*kick
+     if u[1]=="arty" and rig.has("elevation"):
+      elevate_barrel(rig,1.-smoothstep(.45,1.25,rig.fire))
    "rotor":part.rotation.y=time*18.
    "tail":part.rotation.z=time*31.
    "stabL","stabR":
@@ -723,9 +729,48 @@ func update_strikes(strikes,tick):
    incoming[id].queue_free()
    incoming.erase(id)
 
+func elevate_barrel(rig,amount):
+ # 2S19M2 group G rotates around the trunnion at (1.9,2.36), baked
+ # at 0.30 scale with a -0.045 radian rest inclination.
+ var hinge=Vector3(.57,.708,0.)
+ var barrel=rig.parts[int(rig.model.tipPart)]
+ var yaw=Basis(Vector3.UP,rig.yaw-rig.gun)
+ var pitch=(Rounds.ELEVATION.arty+.045)*amount
+ var basis=yaw*Basis(Vector3.BACK,pitch)
+ var kick=rig.model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.)
+ barrel.transform=Transform3D(basis,yaw*hinge-basis*(hinge+Vector3.RIGHT*kick))
+ if amount>0.:rig.elevation=amount
+ else:rig.erase("elevation")
+
+func aim_launch(f,amount):
+ var rig=objs.get(int(f.from))
+ if not rig or not rig.get("model"):return
+ if f.k=="missileSub":
+  if not rig.has("hatch"):
+   rig.hatch=preload("res://hatch.gd").new()
+   rig.body.add_child(rig.hatch)
+  rig.hatch.open(int(f.t),amount)
+ elif f.k=="mortar":
+  rig.yaw=lerp_angle(rig.yaw,f.angle,amount)
+  var pose=rig.model.clips.fire if amount>=1. else rig.model.clips.aim
+  infantry_frame(rig,int(f.seat),int(pose))
+ else:
+  rig.gun=lerp_angle(rig.gun,f.angle,amount)
+  rig.parts[rig.model.keys.find("turret")].rotation.y=rig.yaw-rig.gun
+  if f.k=="arty":elevate_barrel(rig,amount)
+
+func launch_heading(f):
+ var rig=objs.get(int(f.from))
+ if rig and f.k=="mortar":
+  var step=TAU/rig.model.dirs
+  return roundf(rig.yaw/step)*step
+ return f.angle
+
 func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
+ if f.k=="missileSub" and rig and rig.has("hatch"):
+  return rig.hatch.global_position
  if rig and rig.get("model") and rig.model.tip:
   var m=rig.model
   var t=m.tip
