@@ -12,8 +12,31 @@ uniform bool is_ground=false;
 uniform bool projected_ground=false;
 uniform bool blueprint=false;
 uniform bool steel=false;
+// Up to four solid boxes (in the sprite's own units, origin at its foot)
+// that stand in for the drawn structure. Each vertex is put where the
+// view ray through it first meets one of them, or on the ground. A gate
+// uses this so units in its opening are drawn in front of the far tower
+// and under nothing, while the towers still hide what is behind them.
+uniform int boxes=0;
+uniform vec3 box_lo[4];
+uniform vec3 box_hi[4];
 void vertex(){
- if(!is_ground){
+ if(!is_ground&&boxes>0){
+  float x=VERTEX.x;
+  float y=VERTEX.y+anchor-.5;
+  vec3 g=vec3(.707107*x-1.414214*y,0.,-.707107*x-1.414214*y);
+  // The view direction: moving along it keeps the screen position.
+  vec3 c=vec3(.612372,.5,.612372);
+  float best=0.;
+  for(int i=0;i<4;i++){
+   if(i>=boxes)break;
+   vec3 t0=(box_lo[i]-g)/c,t1=(box_hi[i]-g)/c;
+   vec3 lo=min(t0,t1),hi=max(t0,t1);
+   float a=max(max(lo.x,lo.y),lo.z),b=min(min(hi.x,hi.y),hi.z);
+   if(a<=b&&b>best)best=b;
+  }
+  VERTEX=g+c*best;
+ }else if(!is_ground){
   float x=VERTEX.x;
   float y=VERTEX.y+anchor-.5;
   // Preserve the baked screen projection but put the entire field on

@@ -4,6 +4,8 @@ var meshes=[]
 var textures={}
 var team_mats=[]
 var quad=QuadMesh.new()
+# Gates fold their sprite onto solid boxes, so they need vertices inside the quad.
+var fine_quad=QuadMesh.new()
 var shadow_plane=PlaneMesh.new()
 var shades=[]
 var sheets={}
@@ -63,6 +65,8 @@ func _init(parent):
  burnt=team_mats[0].duplicate()
  burnt.set_shader_parameter("scorch",1.)
  burnt.set_shader_parameter("team",Vector3(.15,.12,.08))
+ fine_quad.subdivide_width=47
+ fine_quad.subdivide_depth=47
  shadow_plane.size=Vector2.ONE
  for x in [0.,1.]:
   var mat=ShaderMaterial.new()
@@ -230,8 +234,8 @@ func make(u):
  if model and model.get("kit",false):
   rig.low=false
   if model.get("flat",false) or model.get("marine",false):
-   rig.sprite=piece(body,quad,null)
-   rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+   rig.sprite=piece(body,fine_quad if k=="gate" else quad,null)
+   rig.sprite.custom_aabb=AABB(Vector3(-1.6,-.2,-1.6),Vector3(3.2,1.6,3.2)) if k=="gate" else AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
    rig.sprite.scale=Vector3.ONE*model.span
    return rig
  rig.low=throttle and model!=null and not model.get("kit",false) and (k in layered or k in crew)
@@ -434,6 +438,40 @@ func update(u,dt,time,instant=false):
  else:b.scale.y=1.
 
 
+# The solid parts of a gate as boxes in metres, the model running along Z:
+# the two towers or jamb piers on the outer tiles, the leaves across the
+# opening while they are shut, and the portal truss of the heavy gate. The
+# frame is turn + 2*open + 4*heavy, as engine/barriers.mjs picks it. Boxes
+# run tall so towers and masts hide what stands behind them.
+const GATE_BOXES={
+ "heavy":[[Vector3(-2.25,0.,4.8),Vector3(2.25,16.,9.6)],[Vector3(-2.25,0.,-9.6),Vector3(2.25,16.,-4.8)],[Vector3(-.85,6.3,-4.8),Vector3(.85,16.,4.8)]],
+ "light":[[Vector3(-1.75,0.,4.8),Vector3(1.75,16.,9.6)],[Vector3(-1.75,0.,-9.6),Vector3(1.75,16.,-4.8)]],
+ "leaves":{"heavy":[Vector3(-.3,0.,-4.8),Vector3(.3,6.,4.8)],"light":[Vector3(-.35,0.,-4.8),Vector3(.35,5.1,4.8)]}}
+func gate_material(base,frame,span):
+ var tag="gate-%d-%d"%[base.get_instance_id(),frame]
+ if sheets.has(tag):return sheets[tag]
+ var kind="heavy" if (frame&4) else "light"
+ var list=GATE_BOXES[kind].duplicate()
+ if not (frame&2):list.append(GATE_BOXES.leaves[kind])
+ var lo=PackedVector3Array()
+ var hi=PackedVector3Array()
+ # One tile is 4.8 m and the sprite is span tiles wide. A turned gate runs along X.
+ var k=1./(4.8*float(span))
+ for b in list:
+  var a=b[0]*k
+  var c=b[1]*k
+  if frame&1:
+   a=Vector3(a.z,a.y,a.x)
+   c=Vector3(c.z,c.y,c.x)
+  lo.append(Vector3(minf(a.x,c.x),a.y,minf(a.z,c.z)))
+  hi.append(Vector3(maxf(a.x,c.x),c.y,maxf(a.z,c.z)))
+ var m=base.duplicate()
+ m.set_shader_parameter("boxes",list.size())
+ m.set_shader_parameter("box_lo",lo)
+ m.set_shader_parameter("box_hi",hi)
+ sheets[tag]=m
+ return m
+
 # One frame of a building sheet: texture, slot, columns, rows, span and anchor.
 func frame_sheet(f,seat):
  return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor)
@@ -535,6 +573,7 @@ func update_kit(rig,u,d,seat,air,time,action):
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
    var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned)
+   if u[1]=="gate":base=gate_material(base,int(u[14]),tile.span)
    rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
    rig.tile=tile
    rig.damage=level
