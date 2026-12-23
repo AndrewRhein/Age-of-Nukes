@@ -1,8 +1,8 @@
 extends SceneTree
 # Battlefield rounds: direct fire leaves the real muzzle and flies flat, only
-# indirect fire arcs and bombs fall.
+# indirect fire arcs, bombs fall, and the silo launch lifts off and descends.
 # Headless it checks the paths; under a display with IT_CAPTURE set it also
-# saves frames of each scene (tank, artillery, bomb, mixed fire).
+# saves frames of each scene (tank, artillery, bomb, mixed fire, silo launch).
 var vis
 var world
 var camera
@@ -37,10 +37,11 @@ func run():
  await artillery_scene()
  await bomb_scene()
  await mixed_scene()
+ await silo_scene()
  if failures:
   quit(1)
   return
- print("Pass: muzzle starts, flat direct fire, indirect arcs and falling bombs")
+ print("Pass: muzzle starts, flat direct fire, indirect arcs, falling bombs, silo launch and descent")
  quit(0)
 
 func look_at_field(x,y,zoom=1.632):
@@ -193,3 +194,53 @@ func mixed_scene():
  at_time(45.)
  for s in shooters:vis.remove(s[0])
 
+# Phase is in simulation ticks after the launch order (doors 0-16, slow rise,
+# ignition near 40, then the accelerating climb), as in visuals.gd.
+func silo_scene():
+ look_at_field(97.5,97.5,.8)
+ var heights=[]
+ var clock=50.
+ for phase in range(0,90):
+  var u=unit(11,"silo",100.,100.,0.,0.,float(phase))
+  clock+=.1
+  vis.fx.set_clock(clock)
+  vis.update(u,.1,clock)
+  vis.fx.advance(0.)
+  var rig=vis.objs[11]
+  var rocket=rig.parts[rig.model.keys.find("missile")]
+  heights.append(rocket.global_position.y if rocket.visible else -999.)
+  if phase in [8,24,36,43,48,54,60,66,74,86]:await snap("silo-%02d"%phase)
+ for p in [44,50,56,62]:
+  if heights[p]<=heights[p-4]:fail("missile does not climb at %d"%p)
+ if heights[60]-heights[56]<=heights[48]-heights[44]:fail("missile does not accelerate")
+ # Incoming warhead: the last seconds before the announced impact.
+ var strike={"from":11,"i":0,"x":100.,"y":100.,"end":300.,"radius":16}
+ var low=INF
+ for left in [30.,22.,14.,8.,3.]:
+  vis.fx.set_clock(clock)
+  vis.update_strikes([strike],300.-left)
+  vis.fx.advance(0.)
+  clock+=.1
+  var rv=vis.incoming.get(11)
+  if not rv:
+   fail("no incoming warhead at %d ticks"%left)
+   continue
+  if rv.global_position.y>=low:fail("warhead does not descend")
+  low=rv.global_position.y
+  if left in [22.,8.]:
+   look_at_field(100.,100.,.8)
+   await snap("strike-%02d"%int(left))
+ vis.update_strikes([],301.)
+ # The detonation: the strike's ring of impact events.
+ for j in 76:
+  var r=sqrt(j)*1.8
+  vis.fx.blast(Vector3(100.+r*sin(j*2.4),0.,100.+r*cos(j*2.4)),"silo",clock)
+ vis.fx.set_clock(clock+.3)
+ vis.fx.advance(0.)
+ await snap("nuke-03")
+ vis.fx.set_clock(clock+2.)
+ vis.fx.advance(0.)
+ await snap("nuke-20")
+ vis.fx.set_clock(clock+6.)
+ vis.fx.advance(0.)
+ await snap("nuke-60")

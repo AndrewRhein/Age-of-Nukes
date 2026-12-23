@@ -557,25 +557,13 @@ func update_kit(rig,u,d,seat,air,time,action):
   rig.damage=level
  body.rotation.y=-rig.yaw
  if not d.get("b",false) and not d.get("air",false):vehicle_motion(rig,d,u,time)
+ if u[1]=="silo":silo_launch(rig,float(u[14]))
  for j in rig.parts.size():
   var part=rig.parts[j]
   if u[1]=="fpv":
    if model.keys[j].begins_with("blade"):part.rotation.y=time*37.+j
    continue
-  if u[1]=="silo":
-   body.rotation.y=0.
-   var phase=float(u[14])
-   var travel=smoothstep(0.,16.,phase)*(1.-smoothstep(63.,82.,phase))
-   var rise=lerpf(-model.missileHeight,1.12,smoothstep(16.,44.,phase))+pow(maxf(0.,phase-50.)*.26,2.)
-   match model.keys[j]:
-    "west":part.position.x=-model.travel*travel
-    "east":part.position.x=model.travel*travel
-    "missile","plume":
-     var plume=model.keys[j]=="plume"
-     part.visible=phase>16. and phase<68. and (not plume or phase>45.)
-     part.position.y=rise
-     if plume:part.scale.y=.85+.14*sin(time*43.)
-   continue
+  if u[1]=="silo":continue
   if u[1]=="pipe":
    var mask=int(u[34].mask) if u.size()>34 and u[34] else 15
    part.visible=j==0 or bool(mask & (1<<(j-1)))
@@ -713,8 +701,85 @@ func trail(rig,sea):
  rig.root.add_child(p)
  return p
 
-# Reuse the missile mesh from the public launch. Only the announced
-# impact point and timer are needed, even if the original silo is gone.
+# The launch sequence, by simulation ticks since the order: the doors roll
+# back, steam vents from the shaft while the missile rises on its elevator,
+# ignition floods the pad with smoke near tick 42 and the missile hangs on
+# its flame until the point of no return (tick 50), then climbs ever faster
+# into a long smoke column that outlives it.
+static func silo_rise(phase,height):
+ if phase<42.:return lerpf(-height,.5,smoothstep(16.,42.,phase))
+ if phase<50.:return .5+(phase-42.)*.09
+ var s=phase-50.
+ return 1.22+.072*s+.11*s*s
+
+func silo_launch(rig,phase):
+ var model=rig.model
+ rig.body.rotation.y=0.
+ var travel=smoothstep(0.,16.,phase)*(1.-smoothstep(63.,82.,phase))
+ var rise=silo_rise(phase,model.missileHeight)
+ var rocket=rig.parts[model.keys.find("missile")]
+ rig.parts[model.keys.find("west")].position.x=-model.travel*travel
+ rig.parts[model.keys.find("east")].position.x=model.travel*travel
+ rocket.visible=phase>16. and phase<84.
+ rocket.position.y=rise
+ if not rig.has("shaft"):
+  var box=rocket.get_aabb()
+  rig.shaft=Vector3(box.get_center().x,0.,box.get_center().z)
+ var last=float(rig.get("launch_phase",-1.))
+ rig.launch_phase=phase
+ var step=phase-last
+ if last<0. or step<0. or step>30.:
+  # A new launch, a jump into the middle of one, or the study loop.
+  rig.column=1.
+  rig.vent=0.
+  return
+ var now=fx.clock
+ var shaft=rig.root.to_global(rig.shaft)
+ var nozzle=rocket.to_global(Vector3(rig.shaft.x,0.,rig.shaft.z))
+ # Steam vents from the shaft while the doors open and the missile rises.
+ if phase>2. and phase<42.:
+  rig.vent+=step
+  while rig.vent>=1.2:
+   rig.vent-=1.2
+   var dir=Vector3(randf_range(-1,1),0,randf_range(-1,1)).normalized()
+   fx.puff(shaft+dir*randf_range(.3,1.3)+Vector3(0,.3,0),dir*.5+Vector3(0,1.5,0),now,2.8,.8,2.6,Color(.96,.96,.95,.55),1.,.35)
+ # Ignition: a flash and a ground cloud bursting out of the shaft.
+ if last<42. and phase>=42.:
+  fx.flash(shaft+Vector3(0,1.,0),now,.5,7.,Color(1.,.82,.5),0)
+  fx.flash(shaft+Vector3(0,.8,0),now,.25,4.5,Color(1.,.9,.7),2)
+  for j in 26:
+   var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/26.+randf()*.2)
+   fx.puff(shaft+Vector3(0,.4,0),dir*randf_range(3.5,6.5)+Vector3(0,.7,0),now+randf()*.15,randf_range(6.,8.5),1.5,randf_range(4.5,6.5),Color(.87,.85,.81,.85),1.25,.2)
+ # The exhaust keeps billowing out of the shaft until the missile clears.
+ if phase>=42. and phase<62.:
+  rig.vent+=step
+  var strength=1.-smoothstep(50.,62.,phase)
+  while rig.vent>=.6:
+   rig.vent-=.6
+   var dir=Vector3(randf_range(-1,1),0,randf_range(-1,1)).normalized()
+   fx.puff(shaft+Vector3(0,.5,0),dir*randf_range(2.,4.)*strength+Vector3(0,1.2,0),now,randf_range(4.,6.),1.,3.2,Color(.83,.81,.77,.75*strength+.1),1.2,.25)
+ # Flame, glow and the smoke column while the missile is out.
+ if rocket.visible and phase>=42.:
+  var speed=0. if phase<50. else (.072+.22*(phase-50.))*10.
+  var long=lerpf(2.6,10.,clampf(speed/40.,0.,1.))
+  var flicker=.9+.1*sin(now*61.)+.05*sin(now*37.)
+  fx.light(nozzle,1.,Color(1.,.6,.24,.95),3,Vector3.UP*long*flicker,1.7)
+  fx.light(nozzle,1.,Color(1.,.92,.74,1.),3,Vector3.UP*long*.55*flicker,.8)
+  fx.light(nozzle-Vector3(0,.4,0),5.*flicker,Color(1.,.58,.22,.9),0)
+  fx.light(nozzle-Vector3(0,.2,0),2.4*flicker,Color(1.,.85,.6,.9),2)
+  var low=1.-smoothstep(2.,14.,nozzle.y)
+  if low>0.:fx.light(shaft+Vector3(0,.2,0),8.*low,Color(1.,.55,.2,.55*low),0)
+  if phase>=44.:
+   while rig.column<minf(nozzle.y-.4,48.):
+    var h=rig.column
+    rig.column+=.36
+    var jitter=Vector3(randf_range(-.25,.25),0,randf_range(-.25,.25))
+    fx.puff(Vector3(shaft.x,h,shaft.z)+jitter,jitter*.9+Vector3(.15,0,.05),now,randf_range(9.,12.),1.5+h*.02,4.4+h*.06,Color(.89,.88,.86,.8),.5,.08)
+
+# The incoming warhead needs only the announced impact point and timer, so it
+# descends even if the silo is gone. It falls steeply out of the sky with a
+# glowing plasma sheath and a long trail; the strike's impact events explode.
+const REENTRY=34.
 func update_strikes(strikes,tick):
  if not strikes and not incoming:return
  var active={}
@@ -724,21 +789,35 @@ func update_strikes(strikes,tick):
  for id in incoming:
   var prior=incoming[id].get_meta("strike")
   if prior.end>tick and not strikes.any(func(s):return int(s.from)==id):flying.append(prior)
+ var axis=Vector3(-.36,1.,-.22).normalized()
  for strike in flying:
   var left=strike.end-tick
-  if left>24. or left<=0.:continue
+  if left>REENTRY or left<=0.:continue
   var id=int(strike.from)
-  var model=db.catalog.silo
   if not incoming.has(id):
-   var index=model.keys.find("missile")
-   var mesh=meshes[int(model.frames[0][index][0])]
-   incoming[id]=piece(scene,mesh,team_mats[int(strike.i)])
-   incoming[id].rotation.z=PI-.32
+   fx.ensure()
+   incoming[id]=piece(scene,fx.bodies.rv,team_mats[int(strike.i)])
    incoming[id].set_meta("strike",strike)
-  var rocket=incoming[id]
-  var axis=rocket.transform.basis.y
-  var t=1.-left/24.
-  rocket.position=Vector3(strike.x,0.,strike.y)-axis*(model.missileHeight+27.*(1.-t*t))
+   incoming[id].set_meta("trail",-1.)
+  var rv=incoming[id]
+  var t=1.-left/REENTRY
+  var reach=74.*pow(1.-t,1.45)
+  var ground=Vector3(strike.x,0.,strike.y)
+  var nose=ground+axis*reach
+  rv.transform=Transform3D(fx.aim(-axis)*Basis().scaled(Vector3.ONE*1.25),nose)
+  var heat=smoothstep(.0,.35,t)
+  fx.light(nose,1.,Color(1.,.82,.55,1.),1,-axis*(5.+7.*heat),.75+.5*heat)
+  fx.light(nose,1.,Color(1.,.45,.18,.6),1,-axis*(12.+10.*heat),1.8)
+  fx.light(nose,2.4+1.4*heat,Color(1.,.85,.65,.95),0)
+  # Smoke trail, emitted by distance and left hanging in the sky.
+  var last=float(rv.get_meta("trail"))
+  if last<0.:last=reach
+  while last-.7>reach:
+   last-=.7
+   if last<60.:
+    var at=ground+axis*(last+1.)
+    fx.puff(at+Vector3(randf_range(-.15,.15),0,randf_range(-.15,.15)),Vector3(randf_range(-.2,.2),0,randf_range(-.2,.2)),fx.clock,randf_range(5.,7.),1.,3.2,Color(.66,.63,.6,.66),.8,.05)
+  rv.set_meta("trail",last)
   active[id]=true
  for id in incoming.keys():
   if not active.has(id):

@@ -94,13 +94,19 @@ func test():
    return
   vis.advance_remains(620)
  var incoming=[{"from":121,"i":0,"x":83.,"y":69.,"end":150.}]
- vis.update_strikes(incoming,125.)
+ # The warhead appears REENTRY ticks before impact, high in the sky, and
+ # its nose (the node origin) comes down on the announced point.
+ vis.update_strikes(incoming,150.-vis.REENTRY-1.)
  if not vis.incoming.is_empty():quit(46);return
- vis.update_strikes(incoming,130.)
+ vis.update_strikes(incoming,150.-vis.REENTRY+4.)
  var missile=vis.incoming[121]
  var first=missile.position.y
+ if first<20.:
+  printerr("Warhead starts too low")
+  quit(47)
+  return
  vis.update_strikes([],149.999)
- var tip=missile.position+missile.transform.basis.y*vis.db.catalog.silo.missileHeight
+ var tip=missile.position
  if first<=missile.position.y or tip.distance_to(Vector3(83.,0.,69.))>.01:
   printerr("Descent missed the impact point")
   quit(47)
