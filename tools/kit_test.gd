@@ -115,9 +115,9 @@ func test():
    quit(60)
    return
   vis.advance_remains(920)
- # Building frames carry the solid lot their pixels take depth from, a gate
- # only its arch line along the turned axis; troops stand on a point.
- for probe in [[906,"hq",0,Vector2(2.3,2.3)],[907,"gate",0,Vector2(0.,1.8)],[908,"gate",1,Vector2(1.8,0.)],[909,"rifle",0,Vector2.ZERO]]:
+ # Building frames carry the solid lot their pixels take depth from; troops
+ # stand on a point. Gates take their depth from stand-in tower boxes instead.
+ for probe in [[9906,"hq",0,Vector2(2.3,2.3)],[9907,"gate",0,Vector2.ZERO],[9908,"gate",1,Vector2.ZERO],[9909,"rifle",0,Vector2.ZERO]]:
   var built=[probe[0],probe[1],0,30.,30.,0.,0.,100,100,0,.3,0,false,false,probe[2],"",-100,[],[]]
   vis.update(built,0.,1.,true)
   var lot=vis.objs[probe[0]].sprite.material_override.get_shader_parameter("lot")
