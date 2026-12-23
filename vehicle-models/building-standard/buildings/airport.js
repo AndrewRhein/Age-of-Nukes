@@ -7,6 +7,7 @@
 // Sockets, same as the old model (B-123), all at deck height y = 2.2 on the centre line: empty groups named
 // `hangar_park` (x -110), `hangar_mouth` (x -70, the mouth) and `runway_end` (x 147). Footprint 308 × 84 m with
 // the bounds centred on x = 0, opening 70 m wide and 27 m high to the underside of the door header (deck at 2.2 m).
+// The mouth closes with sliding doors: twelve leaf groups `doorN0`..`doorS5` that the game slides open for planes.
 {
 const SEED=829;
 // ---------- small geometry writers ----------
@@ -145,9 +146,27 @@ function ops(H,{stage=3,burnt=0}={}){ const {face,skin,flat,trim,bx,m,glaze,pdoo
 function signs(H){ const {mesh,bb}=H, L=[]; for(let x=XF+40;x<XE-10;x+=36) for(const s of [-1,1]){ const z=s*(ZD-1.6); bb(L,x-.1,x+.1,G,G+.5,z-.6,z+.6,[60,62,64]); bb(L,x-.15,x+.15,G+.5,G+1.5,z-1.2,z+1.2,[24,24,24]); bb(L,x+.15,x+.2,G+.75,G+1.25,z-.5,z+.5,[236,236,232]); }
   for(const s of [-1,1]){ bb(L,XF+6,XF+6.3,G,G+1.6,s*24-1.4,s*24+1.4,[60,62,64]); bb(L,XF+6.3,XF+6.4,G+.5,G+1.5,s*24-1.3,s*24+1.3,[200,40,30]); } mesh(L); }
 function sockets(H){ for(const [name,x] of Object.entries(SOCK)){ const g=H.group(x,G,0); g.name=name; } }
+// sliding hangar doors: six telescoping leaves each side of the mouth, under the door header. Each leaf is its own
+// group (`doorN0`..`doorN5`, `doorS0`..`doorS5`, 0 at the centre line) built closed at group z = 0; the group is
+// moved to its stowed place inside the pylon pocket, so the finished model shows the mouth open. The game bakes
+// every leaf as a live part and slides it between the two.
+const LEAF=ZI/6, LEAFX=k=>XF-1.3-k*.8;
+const leafSpan=k=>[k?k*LEAF-.12:0,(k+1)*LEAF+.12];
+const leafStow=k=>ZI+.2-leafSpan(k)[0];
+function leaf(H,s,k,{stowed=1}={}){ const {group,add,merge,bb,m,GEO,at}=H, g=group(0,0,stowed?s*leafStow(k):0), [a0,b0]=leafSpan(k), a=Math.min(s*a0,s*b0), b=Math.max(s*a0,s*b0), x1=LEAFX(k), x0=x1-.5, top=WALL+.5, L=[];
+  g.name=(s>0?'doorN':'doorS')+k; g.userData.part=g.name;
+  bb(L,x0,x1,G+.05,top,a,b,k%2?[176,182,186]:[188,194,198]);
+  for(let z=a+LEAF/3;z<b-.5;z+=LEAF/3) bb(L,x1,x1+.05,G+1.2,top-.4,z-.05,z+.05,[150,156,160]);
+  for(let y=G+3.2;y<WALL-1;y+=3.4) bb(L,x1,x1+.1,y,y+.2,a+.2,b-.2,[128,134,138]);
+  for(const z of [a,b-.26]) bb(L,x1,x1+.12,G+.05,top,z,z+.26,[104,110,114]);
+  bb(L,x1,x1+.07,G+.05,G+1.3,a+.12,b-.12,[58,62,66]); bb(L,x1,x1+.07,15.2,16.8,a+.6,b-.6,[72,120,132]);
+  if(k===0){ const e=s>0?a:b-.5; for(let i=0;i<10;i++) bb(L,x1+.05,x1+.14,G+1.3+i*2.4,G+2.5+i*2.4,e,e+.5,i%2?[24,21,18]:[226,168,36]); }
+  for(const z of [a+.9,b-.9]) L.push([at(GEO(.3,.5,.5),x0+.25,G+.3,z),[60,62,64]]);
+  add(merge(L),m.any,0,0,0,g); add(GEO(.08,1.1,b-a-.6),m.team,x1+.08,WALL-2.4,(a+b)/2,g); }
+function doors(H){ for(const s of [-1,1]) for(let k=0;k<6;k++) leaf(H,s,k); }
 
 registerBuilding({ id:'airport', name:'Airfield', role:'Builds and launches aircraft · 11 × 3 tiles', dist:430, ty:10, span:420, seed:SEED,
-build(H){ deck(H); markings(H); walls(H); roof(H); gables(H); pylons(H); annex(H); interior(H); ops(H); tower(H); station(H); fuel(H); airside(H); signs(H); sockets(H); },
+build(H){ deck(H); markings(H); walls(H); roof(H); gables(H); pylons(H); doors(H); annex(H); interior(H); ops(H); tower(H); station(H); fuel(H); airside(H); signs(H); sockets(H); },
 // 1: piles and ground beams, hall floor and half the runway slab, first stubs of the hall columns, materials, fence posts
 build1(H){ const {mesh,bb,at,GEO,shade,pick,m,siteboard,PRIMER,CONC,YEL}=H; H.bx(XA,XF,0,G,-ZO,ZO,m.slab); loft(H,(u,v)=>[XA+(XF-XA)*u,G,-ZI+2*ZI*v],()=>[0,1,0],12,10,{cols:FLOOR,off:.05,var:.05,stagger:0,core:0}); H.bx(XF,40,0,1.0,-ZD,ZD,m.rub); loft(H,(u,v)=>[XF+(40-XF)*u,1.0,-ZD+2*ZD*v],()=>[0,1,0],14,8,{cols:[[124,120,112],[132,128,120],[116,112,106]],off:.05,var:.1,core:0}); H.bx(40,XE,0,.4,-ZD,ZD,m.rub);
   const L=[]; for(let x=46;x<XE;x+=12) for(const z of [-30,-15,0,15,30]) bb(L,x-.4,x+.4,.4,1.0,z-.4,z+.4,[150,148,142]);

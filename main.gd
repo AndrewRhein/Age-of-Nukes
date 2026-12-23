@@ -56,6 +56,7 @@ var poll=0.
 var test=""
 var test_stage=0
 var elapsed=0.
+var test_doors=0.
 var visual_clock=0.
 var inspect_keys=["tank","bradley","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
@@ -912,7 +913,7 @@ func order(pt,id):
  if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
  order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
-  "target":id if hostile else 0,"red":hostile or attack or intent=="bombard"})
+  "target":id if hostile else 0,"red":hostile or attack or intent=="bombard" or intent.begins_with("sortie")})
  give("go",formation+" "+intent,pt,id,order_serial if id<=0 else 0)
  intent=""
  attack=false
@@ -1000,7 +1001,9 @@ func _unhandled_input(e):
  if not e.pressed:return
  if mouse.y<32 or state.dead or state.win!=-1:return
  if e.button_index==MOUSE_BUTTON_RIGHT:
-  if place or attack or choosing_rally or intent:set_place("")
+  # An airfield launch button waits for a right-click on the destination.
+  if intent.begins_with("sortie"):order(at(mouse),pick(mouse))
+  elif place or attack or choosing_rally or intent:set_place("")
   else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
@@ -1182,7 +1185,7 @@ func paint():
    for j in check.get("route",[]):
     diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,Color("75ffa4") if ok else Color("ff6550"))
   else:deck.ghost(s,ok)
- var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
+ var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
   if pipe_start:
@@ -1391,19 +1394,59 @@ func qa():
     push_error("Aircraft exposed before launch")
     get_tree().quit(1)
     return
+   if airbase[14]>0 or vis.objs[int(airbase[0])].get("doors",0.)>0:
+    push_error("Hangar doors open before a launch")
+    get_tree().quit(1)
+    return
    var click=InputEventMouseButton.new()
    click.position=launches[0][0].get_center()
    click.button_index=MOUSE_BUTTON_LEFT
    click.pressed=true
    deck.press(click)
    test_stage=2
-  elif test_stage==2 and airbase[34].strip=="takeoff":
-   mouse=Vector2(size.x-463,size.y-25)
-   test_stage=3
-  elif test_stage==3 and airbase[34].strip=="clear":
+  elif test_stage in [2,3]:
+   # The doors must slide fully open around the departure, whatever the
+   # frame rate, and the leaves must follow them.
+   var rig=vis.objs[int(airbase[0])]
+   test_doors=maxf(test_doors,minf(airbase[14],rig.parts[rig.model.keys.find("doorN0")].position.z/rig.model.doors.doorN0))
+   if test_stage==2:
+    if airbase[34].strip=="takeoff":
+     mouse=Vector2(size.x-463,size.y-25)
+     test_stage=3
+    return
+   if airbase[34].strip!="clear":return
+   if test_doors<.99:
+    push_error("Hangar doors shut on departure")
+    get_tree().quit(1)
+    return
    snap_qa("roster")
-   print("Airfield launch and roster complete")
-   get_tree().quit()
+   # The launch buttons are on the airfield's command panel. Pick one,
+   # then right-click the map: the field's bombers attack-move there.
+   for k in ["sortie","sortieFighters","sortieBombers"]:
+    if not deck.buttons.any(func(item):return item[1]==["do",k]):
+     push_error("Missing airfield launch button "+k)
+     get_tree().quit(1)
+     return
+   deck.activate("sortieBombers",false)
+   var click=InputEventMouseButton.new()
+   click.position=size*.5+Vector2(-180,-120)
+   click.button_index=MOUSE_BUTTON_RIGHT
+   click.pressed=true
+   _unhandled_input(click)
+   if intent!="":
+    push_error("Sortie target not taken by right-click")
+    get_tree().quit(1)
+    return
+   test_stage=4
+   elapsed=0.
+  elif test_stage==4:
+   var bombers=units.values().filter(func(u):return own(u) and u[1]=="bomber")
+   if bombers and bombers[0][15]=="advance" and airbase[14]==0.:
+    print("Airfield launch, doors, roster and bomber sortie complete")
+    get_tree().quit()
+   elif elapsed>12.:
+    push_error("Bomber sortie not flown or doors left open")
+    get_tree().quit(1)
   return
  if test=="front":
   if not state:return

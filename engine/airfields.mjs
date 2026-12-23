@@ -8,7 +8,10 @@ const SERVICE=50
 // holding rings sit east of the threshold, so keep this generous.
 const HOLD=18
 export const fixed=k=>types[k]?.air&&types[k].facility==='airport'
-export const capacity=k=>({airport:6,carrier:3,runway:1})[k]||0
+export const capacity=k=>({airport:12,carrier:3,runway:1})[k]||0
+// Hangar doors take this many ticks to slide fully open or shut. A plane
+// only rolls out once they are open.
+export const DOOR=6
 const ready=b=>b&&b.hp>0&&!b.build&&capacity(b.k)
 const pending=b=>b.q.reduce((n,q)=>n+Number(!!fixed(q.k)),0)
 export function available(b){
@@ -28,7 +31,7 @@ function dock(b,far){
  const offset=b.k==='airport'?(far?5:-2.7):b.k==='runway'?(far?1.25:-1.25):0
  return {x:b.x+offset*(b.stretch||1),y:b.y}
 }
-// Very small lists (at most six). Keep an arrival committed once it
+// Very small lists (at most twelve). Keep an arrival committed once it
 // starts final so that a newly recalled aircraft cannot steal its strip.
 function arrival(w,b){
  if(!b.berths)return null
@@ -132,10 +135,28 @@ export function attackRun(w,u,t,range){
 // release. Splash, friendly fire and the bonus against buildings are
 // resolved with artillery rounds.
 export const FALL=8
+// Each release is a stick: several bombs, one per tick, walking along the
+// run line and centred on the aim point. A building takes most of them, a
+// single vehicle one or two direct hits plus splash. share is the part of
+// the weapon's damage each bomb carries.
+export const STICK={bomber:{n:6,share:.27,gap:.55,splash:2},jet:{n:3,share:.5,gap:.5,splash:1.3}}
+export const bombs=k=>!!STICK[k]
 export function drop(w,u,t,power){
- w.shells.push({x:t.x,y:t.y,from:u.id,i:u.i,k:u.k,power,due:w.tick+FALL})
- w.fx.push({from:u.id,k:u.k,x:u.x,y:u.y,tx:t.x,ty:t.y,t:w.tick,angle:u.angle,seat:u.i,flight:FALL,bomb:true,sky:true})
+ const s=STICK[u.k]||STICK.bomber
+ const cos=Math.cos(u.angle),sin=Math.sin(u.angle),lead=s.gap*(s.n-1)/2
+ u.stick={x:t.x-cos*lead,y:t.y-sin*lead,dx:cos*s.gap,dy:sin*s.gap,left:s.n,next:w.tick,power:power*s.share,splash:s.splash}
  u.fired=w.tick
+ bombStep(w,u)
+}
+// Release the next bomb of a stick in flight. Call once per tick.
+export function bombStep(w,u){
+ const s=u.stick
+ if(!s||w.tick<s.next)return
+ const edge=Math.sqrt(w.land.length)-1,x=Math.max(1,Math.min(edge,s.x)),y=Math.max(1,Math.min(edge,s.y))
+ w.shells.push({x,y,from:u.id,i:u.i,k:u.k,power:s.power,splash:s.splash,bomb:true,due:w.tick+FALL})
+ w.fx.push({from:u.id,k:u.k,x:u.x,y:u.y,tx:x,ty:y,t:w.tick,angle:u.angle,seat:u.i,flight:FALL,bomb:true,sky:true})
+ s.x+=s.dx;s.y+=s.dy;s.next=w.tick+1
+ if(--s.left<=0)u.stick=null
 }
 
 // Circle a point by chasing a spot a little ahead on the same circle,
@@ -145,6 +166,8 @@ export function drop(w,u,t,power){
 function circuit(w,u,b,waiting){
  let slot=0
  for(const id of b.berths){if(id===u.id)break;slot++}
+ // Twelve berths share six rings. Air separation spaces the pairs.
+ slot%=6
  const r=Math.max(waiting?3.6:6.6,radius(u.k)*1.15)+slot*(waiting?.8:1.4)
  const end=dock(b,true),center=waiting?{x:end.x+2*radius(u.k)+2,y:end.y}:b
  const edge=Math.sqrt(w.land.length)-1-r
@@ -187,8 +210,24 @@ export function release(w,u){
  if(b?.final===u.id)b.final=0
  b?.berths?.delete(u.id)
 }
+// The hangar doors open for a plane about to roll out, for an arrival on
+// final or rolling in, and stay open while a departure clears the mouth.
+function wantDoors(w,b){
+ if(b.final)return true
+ const a=w.ids[b.strip]
+ if(a?.flight==='landing')return true
+ if(a?.flight==='takeoff'&&Math.abs(a.x-dock(b,false).x)<1.6*(b.stretch||1))return true
+ for(const id of b.berths){
+  const u=w.ids[id]
+  if(u&&u.hp>0&&u.inside===b.id&&(u.flight==='queued'||u.flight==='servicing'&&u.wait<=DOOR+1))return true
+ }
+ return false
+}
+// 0 shut to 1 open, for the client's hangar doors.
+export const doors=b=>b.k==='airport'?Math.min(1,(b.door||0)/DOOR):0
 export function service(w,b){
  if(!b.berths)return
+ if(b.k==='airport')b.door=Math.max(0,Math.min(DOOR,(b.door||0)+(wantDoors(w,b)?1:-1)))
  for(const id of b.berths){
   const u=w.ids[id]
   if(!u||u.hp<=0){b.berths.delete(id);continue}
@@ -196,6 +235,7 @@ export function service(w,b){
   const firstLaunch=u.flight==='queued'
   if(u.wait>0)u.wait--
   if(u.wait||!free(w,b)||arrival(w,b))continue
+  if(b.k==='airport'&&b.door<DOOR)continue
   const resume=u.resumeFlight;u.resumeFlight=null
   w.idle(u)
   taxi(w,b,u)
@@ -259,7 +299,7 @@ export function sortie(w,u){
  }
  const approach=dock(b,true)
  const range=Math.hypot(approach.x-u.x,approach.y-u.y)
- const reserve=Math.ceil(10*range/types[u.k].speed)+60+capacity(b.k)*45
+ const reserve=Math.ceil(10*range/types[u.k].speed)+60+Math.min(6,capacity(b.k))*45
  if(u.job!=='fuel'&&(u.bombs===0||u.fuel<=reserve))recall(w,u)
  if(u.job!=='fuel')return false
  // Recall may choose a nearer field. Never use the old strip or bearing.
@@ -313,4 +353,84 @@ export function report(w,u){
  const planes=Array.from(u.berths||[]).map(id=>w.ids[id]).filter(Boolean)
  return {limit:capacity(u.k),reserved:pending(u),strip:w.ids[u.strip]?.flight||(u.final?'final':'clear'),
   planes:planes.map(v=>[v.k,v.flight||'airborne',v.wait||0,v.fuel,v.flight==='ready'?v.id:0])}
+}
+
+// The airfield's launch buttons, and a plain right-click with the field
+// selected, send its own aircraft: those in the hangar take off in turn,
+// those returning to refuel go once serviced, and those in the air turn
+// for the point straight away. Every plane attack-moves.
+const GROUPS={sortie:()=>true,sortieFighters:k=>k==='fighter'||k==='jet',sortieBombers:k=>k==='bomber'||k==='cas'}
+export const sortieMode=mode=>Object.hasOwn(GROUPS,mode)
+export function scramble(w,b,mode,x,y,target){
+ const pick=GROUPS[mode]
+ if(!pick||!ready(b)||!b.berths)return 0
+ const hostile=target&&target.hp>0&&target.i>=0&&target.i!==b.i?target:null
+ const plan={x:hostile?hostile.x:x,y:hostile?hostile.y:y,target:hostile?.id||0,attack:true}
+ const flying=[]
+ let sent=0
+ for(const id of b.berths){
+  const u=w.ids[id]
+  if(!u||u.hp<=0||u.i!==b.i||u.home!==b.id||!pick(u.k))continue
+  sent++
+  if(u.inside===b.id||u.job==='fuel'){
+   u.resumeFlight={...plan}
+   if(u.inside===b.id&&u.flight==='ready')u.flight='queued'
+   continue
+  }
+  flying.push(u)
+ }
+ if(flying.length)for(const slot of w.positions(flying,{what:'box'},x,y)){
+  const u=slot.unit
+  w.clearRoute(u)
+  w.order(u,hostile?hostile.x:slot.x,hostile?hostile.y:slot.y,hostile,true)
+ }
+ return sent
+}
+
+// Airborne aircraft own their space the way ground units do: any two whose
+// spaces overlap are eased apart every tick, so a wing sent to one point,
+// orbiting one field or holding for one runway never stacks up. Values are
+// the radius of each type's space in tiles. An aircraft lined up on final
+// keeps its line and the other one gives way.
+const SPACE={fighter:.65,jet:.65,cas:.7,bomber:1,airlift:1,awacs:1,apache:.6,lift:.7,drone:.4,strikeDrone:.45}
+export const space=k=>SPACE[k]??.6
+const pinned=(w,u)=>u.flight==='approach'&&(!!u.lined||w.ids[u.home]?.final===u.id)
+export function separate(w){
+ const list=w.airspace??=[]
+ list.length=0
+ for(const u of w.army)if(types[u.k].air&&!u.landed&&!u.inside&&u.hp>0)list.push(u)
+ if(list.length<2)return
+ const size=2.2,grid=w.airGrid??=new Map()
+ for(const bucket of grid.values())bucket.length=0
+ for(let n=0;n<list.length;n++){
+  const u=list[n],key=Math.floor(u.x/size)+Math.floor(u.y/size)*128
+  let bucket=grid.get(key)
+  if(!bucket)grid.set(key,bucket=[])
+  bucket.push(n)
+ }
+ const edge=Math.sqrt(w.land.length)-.001
+ const bound=x=>Math.round(Math.max(0,Math.min(edge,x))*10000)/10000
+ for(let n=0;n<list.length;n++){
+  const u=list[n],cx=Math.floor(u.x/size),cy=Math.floor(u.y/size)
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const bucket=grid.get(cx+dx+(cy+dy)*128)
+   if(!bucket)continue
+   for(const j of bucket){
+    if(j<=n)continue
+    const v=list[j],limit=space(u.k)+space(v.k)
+    let ox=u.x-v.x,oy=u.y-v.y
+    if(Math.abs(ox)>=limit||Math.abs(oy)>=limit)continue
+    let gap=Math.hypot(ox,oy)
+    if(gap>=limit)continue
+    // Exactly stacked: split along a direction fixed by the pair's IDs.
+    if(gap<1e-6){const a=(u.id*7+v.id*13)%16*Math.PI/8;ox=Math.cos(a);oy=Math.sin(a);gap=1}
+    const pu=pinned(w,u),pv=pinned(w,v)
+    if(pu&&pv)continue
+    const push=Math.min(.2,(limit-Math.min(gap,limit))*.4)
+    const su=pu?0:pv?push:push/2,sv=pv?0:pu?push:push/2
+    u.x=bound(u.x+ox/gap*su);u.y=bound(u.y+oy/gap*su)
+    v.x=bound(v.x-ox/gap*sv);v.y=bound(v.y-oy/gap*sv)
+   }
+  }
+ }
 }

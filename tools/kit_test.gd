@@ -271,6 +271,26 @@ func test():
      printerr("Misaligned airfield")
      quit(49)
      return
+    # Twelve live door leaves, shut at 0 and slid into the pylon pockets at 1.
+    var leaves=m.keys.filter(func(key):return key.begins_with("door"))
+    if leaves.size()!=12 or not m.has("doors"):
+     printerr("Airfield doors missing")
+     quit(70)
+     return
+    var probe=u.duplicate()
+    for state in [0.,1.,0.]:
+     probe[14]=state
+     vis.update(probe,.016,.4,true)
+     for key in leaves:
+      var z=rig.parts[m.keys.find(key)].position.z
+      if absf(z-float(m.doors[key])*state)>.001 or absf(float(m.doors[key]))>1.5:
+       printerr("Airfield door leaf misplaced ",key," ",state)
+       quit(71)
+       return
+    if absf(float(m.doors.doorN0))<1.1 or float(m.doors.doorN0)*float(m.doors.doorS0)>=0.:
+     printerr("Airfield doors do not part at the centre")
+     quit(71)
+     return
    if k=="silo" and (m.source!="building-standard/silo" or m.travel<1.2 or m.missileHeight<5.):
     quit(50)
     return
