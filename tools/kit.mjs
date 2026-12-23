@@ -519,26 +519,49 @@ function submarines(catalog,encode){
  }
 }
 
+// The pipeline is a live mesh: a joint plus four links that visuals.gd shows by mask.
+// Same look as the building standard: light steel pipe in short lapped sections with
+// dark flanges and bolts, a concrete sleeper under each link, a manifold on a panelled
+// pad with a thin team band and a yellow handwheel. Each piece gets its own shade.
 function pipeline(catalog,encode){
- const root=new THREE.Group(),metal=color=>new THREE.MeshStandardMaterial({color})
- const team=metal(0x306ae0),steel=metal(0xa3aaa2),black=metal(0x394147),brass=metal(0xd4923f)
- function cylinder(name,r,h,m,x,y,z,dx=0,dz=0){
-  const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,12),m)
-  o.position.set(x,y,z);o.name=name
-  if(dx||dz)o.quaternion.setFromUnitVectors(new V(0,1,0),new V(dx,0,dz))
-  root.add(o)
- }
- cylinder('joint',.21,.12,black,0,.06,0)
- cylinder('joint',.17,.20,steel,0,.19,0)
- cylinder('joint',.19,.045,team,0,.30,0)
- cylinder('joint',.095,.055,brass,0,.34,0)
+ const root=new THREE.Group(),mats={},team=new THREE.MeshStandardMaterial({color:0x306ae0})
+ let seed=9
+ const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647
+ const metal=rgb=>{ const k=1+(rnd()-.5)*.12,c=rgb.map(v=>Math.max(0,Math.min(255,Math.round(v*k)))),hex=(c[0]<<16)|(c[1]<<8)|c[2]
+  if(!mats[hex]){ mats[hex]=new THREE.MeshStandardMaterial({color:hex}); mats[hex].color.convertSRGBToLinear() }
+  return mats[hex] }
+ const STEEL=[176,182,186],LIGHT=[204,210,212],FLANGE=[96,100,102],DARK=[52,60,66],CONC=[186,182,172],YEL=[222,160,38]
+ function add(name,g,m,x,y,z,dir=null){
+  const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.name=name
+  if(dir)o.quaternion.setFromUnitVectors(new V(0,1,0),new V(dir[0],0,dir[1]))
+  root.add(o);return o }
+ const cyl=(name,r,h,m,x,y,z,dir)=>add(name,new THREE.CylinderGeometry(r,r,h,14),m,x,y,z,dir)
+ const box=(name,w,h,d,m,x,y,z)=>add(name,new THREE.BoxGeometry(w,h,d),m,x,y,z)
+ // joint: four-panel concrete pad, manifold with flanges and bolts, team band, handwheel valve
+ for(const [i,j] of [[-1,-1],[1,-1],[-1,1],[1,1]])box('joint',.265,.05,.265,metal(CONC),i*.138,.025,j*.138)
+ cyl('joint',.15,.03,metal(FLANGE),0,.065,0)
+ cyl('joint',.13,.15,metal(STEEL),0,.155,0)
+ cyl('joint',.135,.026,team,0,.175,0)
+ cyl('joint',.155,.028,metal(FLANGE),0,.243,0)
+ for(let k=0;k<8;k++){ const a=k/8*Math.PI*2; box('joint',.02,.018,.02,metal(DARK),Math.cos(a)*.138,.264,Math.sin(a)*.138) }
+ cyl('joint',.018,.07,metal(DARK),0,.29,0)
+ cyl('joint',.075,.014,metal(YEL),0,.325,0)
+ cyl('joint',.05,.016,metal(DARK),0,.325,0)
+ box('joint',.07,.05,.05,metal(LIGHT),.1,.12,-.12)
+ // links: pipe from the manifold to the tile edge on a sleeper
  for(const [n,[x,z]] of [[1,0],[0,1],[-1,0],[0,-1]].entries()){
-  for(const [r,l,m,d] of [[.122,.415,steel,.296],[.151,.066,black,.426],[.155,.032,brass,.48]])
-   cylinder('link'+n,r,l,m,d*x,.17,d*z,x,z)
+  const name='link'+n,y=.17,at=d=>[d*x,d*z]
+  for(const [d0,d1,q] of [[.125,.315,STEEL],[.315,.5,LIGHT]]){ const [px,pz]=at((d0+d1)/2); cyl(name,.082,d1-d0,metal(q),px,y,pz,[x,z]) }
+  for(const [d,r,l,q] of [[.14,.105,.03,FLANGE],[.315,.088,.016,STEEL],[.485,.105,.03,FLANGE]]){ const [px,pz]=at(d); cyl(name,r,l,metal(q),px,y,pz,[x,z]) }
+  for(let k=0;k<6;k++){ const a=k/6*Math.PI*2,[px,pz]=at(.47),u=Math.cos(a)*.092,v=Math.sin(a)*.092; box(name,.018,.018,.018,metal(DARK),px+(z?u:0),y+v,pz+(x?u:0)) }
+  const [sx,sz]=at(.36),w=x?[.085,.22]:[.22,.085]
+  box(name,w[0],.07,w[1],metal(CONC),sx,.035,sz)
+  box(name,x?.05:.16,.02,x?.16:.05,metal(DARK),sx,.08,sz)
  }
  const batches=collect({root,team},1,new V(),{},o=>o.name)
  const portrait=next++,frame=raster(atlas,portrait,side,batches,{},0,null,1.18)
  const keys=Object.keys(batches)
+ if(keys.join()!=='joint,link0,link1,link2,link3')throw Error('Pipeline parts out of order: '+keys)
  catalog.pipe={kit:true,name:'Pipeline',source:'kit',portrait,...frame,footprint:[1,1],s:1,keys,
   frames:[keys.map(k=>[encode(batches[k]),0,0,0])],tip:null,tipPart:0,turret:false}
 }
@@ -597,6 +620,8 @@ function standardSites(types,catalog){
  for(const [key,e] of Object.entries(sprites)){
   const k=e.game
   if(['atGun','flak','silo','airport'].includes(k))continue
+  // Ground art under every oil reserve: no portrait, no states, drawn by visuals.gd.
+  if(k==='oilfield'){catalog.oilfield={kit:true,flat:true,name:e.name,source:standard+'/oilfield',...spriteTile(e,0),footprint:e.footprint};continue}
   if(!types[k])throw Error('Unknown building '+k)
   const variants=e.variants.map((_,row)=>spriteTile(e,row))
   // Open gates share the closed gate's site and wrecks on the same axis.

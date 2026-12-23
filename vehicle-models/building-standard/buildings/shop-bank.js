@@ -1,4 +1,4 @@
-// Town Bank (city style `shop-bank`), 3 × 3 tiles. Replaces B-119.
+// Town Bank (city style `shop-bank`), 4 × 4 tiles. Replaces B-119.
 // Shape comes from the job: a small-town corner bank, not a temple. A two-storey-tall brick banking hall with
 // round-arched windows, limestone base, frieze and cornice turns the street corner with a cut-off entrance bay
 // facing the viewer. On the sunlit side a one-storey teller wing feeds a flat drive-up canopy with pneumatic-tube
@@ -154,7 +154,7 @@ const kiosk=H=>{ const {m,bb,mesh,shade,pick,flag}=H, K=kit(H), L=[], Q=[], x0=1
   bb(L,x1,x1+.12,1.0,2.2,8.7,9.7,DK); bb(Q,x1+.1,x1+.14,1.5,2.0,8.8,9.6,[150,200,210]); bb(L,x1,x1+.4,1.0,1.1,8.7,9.7,[160,164,166]); bb(L,x0-.2,x1+.9,3.0,3.3,z0-.2,z1+.2,shade(STONE[1],.04)); bb(Q,x1+.3,x1+.8,2.92,3.0,8.8,9.6,LT);
   mesh(L); mesh(Q,m.sign); flag(9.4,13.4,9.5,0,.85); };
 
-registerBuilding({ id:'shop-bank', name:'Town Bank', role:'Corner bank with clock tower and drive-up teller · 3 × 3 tiles', dist:86, ty:8, seed:1191,
+registerBuilding({ id:'shop-bank', name:'Town Bank', role:'Corner bank with clock tower and drive-up teller · 4 × 4 tiles', dist:86, ty:8, seed:1191,
 
 build(H){
   const {m,bb,mesh,shade,block}=H, K=kit(H);

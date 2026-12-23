@@ -1,4 +1,4 @@
-// Shopping Mall (city style `shop-mall`), 3 × 3 tiles. Storefronts.
+// Shopping Mall (city style `shop-mall`), 4 × 4 tiles. Storefronts.
 // Shape comes from the type: a dumbbell of big department stores joined by a glass-vaulted concourse. The sunny front
 // is the entrance rotunda, a tall glass drum under a ribbed glass dome and spire, the landmark. A row of small shop
 // units with their own fronts runs along the shaded side. The precast department store fills the back, a metal-clad
@@ -153,7 +153,7 @@ function pylon(H,K,M,{upto=1,cab=1,words=1,team=1}={}){
   K.stand([[A,m.any],[B,m.sign],[T,m.team]],PX,0,PZ,ry);
 }
 
-registerBuilding({ id:'shop-mall', name:'Shopping Mall', role:'Storefront · 3 × 3 tiles', dist:122, ty:12, seed:1161,
+registerBuilding({ id:'shop-mall', name:'Shopping Mall', role:'Storefront · 4 × 4 tiles', dist:122, ty:12, seed:1161,
 
 build(H){
   const K=shopKit(H), M=mallKit(H,K);

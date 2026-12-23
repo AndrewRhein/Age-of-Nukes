@@ -1,4 +1,4 @@
-// Roadside Hotel (city style `shop-hotel`), 3 × 3 tiles. Replaces B-120.
+// Roadside Hotel (city style `shop-hotel`), 4 × 4 tiles. Replaces B-120.
 // Shape comes from the job: a motor hotel, rooms opening straight onto open-air galleries. Two room wings meet in
 // an L round a pool court: a three-storey wing on the shaded left and a two-storey wing on the right, both of
 // painted block with stacked balcony galleries, white pipe rails, steel stairs at the ends and a shingled mansard
@@ -151,7 +151,7 @@ const pylon=(H,{part=2}={})=>{ const {m,mesh,shade,pick,GEO,at,bg,PI}=H, L=[], T
   put(L); put(T,m.sign); put(Q,m.sign); if(part>=2) put([[at(GEO(5.8,.16,.12),0,BY0-.15,.52),[1,1,1]]],m.team);
 };
 
-registerBuilding({ id:'shop-hotel', name:'Roadside Hotel', role:'Motor hotel with galleries, pool and lobby · 3 × 3 tiles', dist:88, ty:8, seed:1201,
+registerBuilding({ id:'shop-hotel', name:'Roadside Hotel', role:'Motor hotel with galleries, pool and lobby · 4 × 4 tiles', dist:88, ty:8, seed:1201,
 // the pylon's bulbs chase: along the top of the HOTEL board and down the arrow to the office, one in three dark at a time
 anim:{ frames:12, fps:6, run(root,t){ const f=Math.round(t*12)%3; root.traverse(o=>{ const r=/^chase(On|Off)(\d)$/.exec(o.name); if(r){ const off=+r[2]===f; o.visible=r[1]==='On'?!off:off; } }); } },
 

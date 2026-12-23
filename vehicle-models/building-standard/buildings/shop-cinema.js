@@ -1,4 +1,4 @@
-// Movie Palace (city style `shop-cinema`), 3 × 3 tiles. Storefront.
+// Movie Palace (city style `shop-cinema`), 4 × 4 tiles. Storefront.
 // Shape comes from the type: an art-deco picture palace. The cream stucco lobby faces the sunny street with a stepped
 // central tower, fluted pilasters, a zigzag frieze and glass-block strips. A wedge-shaped marquee with chaser bulbs
 // juts out over the doors and the chrome ticket booth, and a tall lit blade sign rises from it as the skyline feature.
@@ -160,7 +160,7 @@ function hall(H,K,D,{upto=1,doors=1,fly=1,flyUp=FH}={}){
     if(fh>=FH-1){ const W=[60,64,68]; for(let k=0;k<3;k++){ const y=4.6+k*5.2; FZ.bb(L,FX0+.2,FX1-.2,y-.14,y,.1,1.4,W); FZ.bb(L,FX0+.2,FX1-.2,y+1.0,y+1.08,1.32,1.4,W); for(let s=FX0+.3;s<FX1-.2;s+=.5) FZ.bb(L,s-.03,s+.03,y,y+1.05,1.33,1.38,W); FZ.bar(L,[FX0+.4,y-.1],[FX1-.4,y+5.0],.16,.2,W); } } }
 }
 
-registerBuilding({ id:'shop-cinema', name:'Movie Palace', role:'Storefront · 3 × 3 tiles', dist:86, ty:12.5, seed:1141,
+registerBuilding({ id:'shop-cinema', name:'Movie Palace', role:'Storefront · 4 × 4 tiles', dist:86, ty:12.5, seed:1141,
 // the marquee and blade-sign chaser bulbs run: one bulb in three goes dark, stepping along the row
 anim:{ frames:12, fps:6, run(root,t){ const f=Math.round(t*12)%3; root.traverse(o=>{ const r=/^chase(On|Off)(\d)$/.exec(o.name); if(r){ const off=+r[2]===f; o.visible=r[1]==='On'?!off:off; } }); } },
 
