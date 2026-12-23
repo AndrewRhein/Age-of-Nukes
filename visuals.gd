@@ -42,8 +42,9 @@ func _init(parent):
  plume.shader=preload("res://exhaust.gdshader")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  unit_defs=db.types
- for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
+ for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships"]:
   textures[key]=load("res://art/"+key+".webp")
+ textures.nature=load("res://art/nature.png")
  textures.shared=load("res://art/shared.png")
  for model in db.catalog.values():
   if model.get("marine",false):
@@ -162,7 +163,6 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=
  m.set_shader_parameter("is_ground",flat)
  m.set_shader_parameter("projected_ground",ground)
  m.set_shader_parameter("blueprint",plan)
- m.set_shader_parameter("steel",key=="wild" and i==8)
  m.set_shader_parameter("lot",solid)
  var c=palette[team]
  m.set_shader_parameter("team",Vector3(c.r,c.g,c.b))
@@ -175,6 +175,9 @@ func add_shadow(parent,sx,sz,box=false):
  sh.position=Vector3(0.,.006,0.) if box else Vector3(.065,.006,.038)
  return sh
 
+# Trees, berry bushes and ore heaps come from one baked sheet (vehicle-models/building-standard/
+# nature, baked by bake/nature.cjs). o: id, x, y, sprite number, scale, resource, stage.
+var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
 func plant(o):
  var id=int(o[0])
  if objs.has(id):return
@@ -182,10 +185,13 @@ func plant(o):
  var root=Node3D.new()
  root.position=Vector3(o[1],0,o[2])
  scene.add_child(root)
- var s=o[4]*(2.5 if tree else 1.45)
- add_shadow(root,s*.8,s*.63)
- var img=piece(root,quad,sheet("wild",int(o[3]),4,4,0,.924 if tree else .798))
- img.scale=Vector3.ONE*s
+ var frames=nature.kinds.get(str(int(o[3])),nature.kinds["0"])
+ var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
+ var s=o[4]*(1. if tree else .82)
+ var felled=tree and stage>0
+ add_shadow(root,s*(1.5 if tree and not felled else 1.1)*(.62 if felled else 1.),s*(1.15 if tree else .85)*(.62 if felled else 1.))
+ var img=piece(root,quad,sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor))
+ img.scale=Vector3.ONE*s*nature.span
  img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
  objs[id]={"root":root,"tree":true}
 
@@ -206,8 +212,9 @@ func lot(model,x,y):
 # Real overall length in meters, rotors included. Display size grows with
 # the 0.55 power of length so a bomber reads larger than a fighter without
 # covering a city block. A fighter keeps its current 2.56-tile footprint.
+# Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"airlift":44.,"awacs":46.,
- "apache":17.7,"lift":30.,"drone":8.,"strikeDrone":11.}
+ "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
 func air_size(k):
  return 2.556*pow(AIR_LENGTH[k]/19.,.55)
 
@@ -554,6 +561,12 @@ func update_kit(rig,u,d,seat,air,time,action):
  if model.get("marine",false):
   var c=model.clips
   var pose=c.idle
+  # The worker walks, carries its load on the shoulder and swings its wrench at work.
+  if c.has("work"):
+   if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+   elif action==2:pose=c.work+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+   infantry_frame(rig,seat,int(pose))
+   return
   var still=action==0
   var brace=still and u.size()>28 and u[28]=="stand"
   var low=rig.get("kneel_time",0.)

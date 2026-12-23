@@ -76,9 +76,9 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `worker` | Worker | Headquarters | 1970s | 10 | worker |
+| `worker` | Worker | Headquarters | 1970s | 10 | us-mechanic |
 | `trade` | Trade truck | Warehouse | 1970s | 10 | container-truck |
-| `fishing` | Fishing boat | Fishing dock | 1970s | 12 | boat |
+| `fishing` | Fishing boat | Fishing dock | 1970s | 12 | trawler |
 | `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | container-vessel |
 | `truck` | Transport truck | Vehicle factory | 2000s | 10 | tornado-g |
 
@@ -137,17 +137,17 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `boat` | Patrol boat | Naval yard | 1970s | 15 | boat |
-| `landing` | Landing craft | Naval yard | 1970s | 13 | boat |
-| `corvette` | Corvette | Naval yard | 2000s | 16 | boat |
-| `frigate` | Frigate | Naval yard | 2000s | 18 | ship |
-| `ship` | Destroyer | Naval yard | 2000s | 17 | ship |
-| `cruiser` | Cruiser | Advanced shipyard | Current day | 20 | cruiser |
-| `battleship` | Battleship | Advanced shipyard | Current day | 22 | ship |
+| `boat` | Patrol boat | Naval yard | 1970s | 15 | molniya |
+| `landing` | Landing craft | Naval yard | 1970s | 13 | zubr |
+| `corvette` | Corvette | Naval yard | 2000s | 16 | molniya |
+| `frigate` | Frigate | Naval yard | 2000s | 18 | admiral-gorshkov |
+| `ship` | Destroyer | Naval yard | 2000s | 17 | admiral-gorshkov |
+| `cruiser` | Cruiser | Advanced shipyard | Current day | 20 | kirov |
+| `battleship` | Battleship | Advanced shipyard | Current day | 22 | kirov |
 | `sub` | Attack submarine | Advanced shipyard | Current day | 14 | kit |
-| `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | kit |
-| `carrier` | Aircraft carrier | Advanced shipyard | Current day | 22 | ship |
-| `tender` | Repair ship | Naval yard | 2000s | 15 | boat |
+| `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | typhoon-sub |
+| `carrier` | Aircraft carrier | Advanced shipyard | Current day | 22 | admiral-kuznetsov |
+| `tender` | Repair ship | Naval yard | 2000s | 15 | ivan-rogov |
 
 ## Technology tree
 

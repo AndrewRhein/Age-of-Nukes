@@ -19,7 +19,7 @@ import {workTicks,capacity} from './gathering.mjs'
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b']
 const GOD_STOCK=999999
-import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT} from './roster.mjs'
+import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT,maps} from './roster.mjs'
 import {slots,formations} from './formations.mjs'
 export * from './roster.mjs'
 export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
@@ -176,7 +176,7 @@ export class World{
  }
  layoutChanged(){this.layout++;this.regions=null}
  free(x,y){let j=x+y*N;return !this.oilLand[j]&&this.land[j]&&!this.block[j]&&!this.fields[j]}
- node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
+ node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):/desert|dune|oasis|sahara|arid/i.test(maps[this.room.map]||'')?11+(this.random()*3|0):this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
  footprint(o,f){let d=o.size/2,dx=(o.span||o.size)/2;for(let y=Math.round(o.y-d);y<o.y+d-.01;y++)for(let x=Math.round(o.x-dx);x<o.x+dx-.01;x++)f(y*N+x)}
  add(i,k,x,y,unfinished=false,shape=null){
  let d=types[k]||{hp:1,size:1},p=this.players[i],max=d.hp;

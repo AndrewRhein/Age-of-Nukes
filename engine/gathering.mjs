@@ -28,3 +28,6 @@ export function level(p,r){
 export const workTicks=(p,r)=>[25,20,16][level(p,r)]
 export const oilRate=p=>4+level(p,3)
 export const capacity=p=>p.tech.tools?20:14
+
+// Depletion stage a resource node shows: a tree is felled once cut, a bush or ore heap shrinks in thirds.
+export const nodeStage=o=>o.r===1?Number(o.stock<o.initialStock):o.stock>o.initialStock*2/3?0:o.stock>o.initialStock/3?1:2

@@ -71,6 +71,8 @@ function load(folder,id,aim=false){
   }
  }
  // Widen the existing helmet tape and armbands for ~30 pixel infantry.
+ // The mechanic works as the worker: her t-shirt carries the owner's colour.
+ if(folder===air&&id===140)src=src.replace(/const shirt = cloth\([^\n]*\);/,'const shirt = mats.team;')
  if(folder===air&&id===71)src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
   .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
  if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
@@ -445,6 +447,55 @@ function infantry(catalog,k){
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
  console.log('Baked',k,spec.id,dirs*poses)
 }
+// The worker is the jointed US vehicle mechanic (vehicles/140) in a team-colour t-shirt,
+// wrench over the shoulder. Its own clips: stand, walk, walk carrying a load on the
+// left shoulder, swing the wrench at work, fall. Same 16-way sheet as the infantry.
+export const workerClips={idle:0,run:1,strides:12,strideLength:.97,carry:13,work:25,workFrames:8,fall:33,fallFrames:clips.fallFrames}
+function workerSprite(catalog){
+ const k='worker',c=workerClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_worker'
+ const base=load(air,140),scale=.49,sheet=new PNG({width:n*dirs,height:n*poses}),frames=[]
+ const sack=new THREE.MeshStandardMaterial({color:new THREE.Color(0x8c7048).convertSRGBToLinear()}),tie=new THREE.MeshStandardMaterial({color:new THREE.Color(0x5a4228).convertSRGBToLinear()})
+ let radius=.94,top=1.08,bottom=.77
+ for(let i=0;i<poses;i++){
+  const root=base.root.clone(true),node=name=>root.getObjectByName(name)
+  if(i>=c.run&&i<c.work)poseInfantry(THREE,root,clips.run+(i-c.run)%c.strides)
+  else if(i>=c.fall)poseInfantry(THREE,root,clips.fall+i-c.fall)
+  if(i>=c.carry&&i<c.work){
+   // a full sack over the left shoulder, tied at the neck
+   const load=new THREE.Group(),bag=new THREE.Mesh(new THREE.SphereGeometry(1,10,8).scale(.2,.13,.15),sack)
+   load.add(bag);const knot=new THREE.Mesh(new THREE.CylinderGeometry(.03,.05,.08,8),tie);knot.position.set(.2,.02,0);knot.rotation.z=Math.PI/2;load.add(knot)
+   load.position.set(-.04,.36,-.17);load.rotation.set(.2,0,.25);node('chest').add(load)
+  }
+  if(i>=c.work&&i<c.fall){
+   // strike down in front, then lift back over the shoulder
+   const t=(i-c.work)/c.workFrames,swing=Math.sin(t*Math.PI*2)
+   const arm=node('r_upperarm')
+   arm.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0,0,1),.35+.95*swing))
+   node('spine').rotation.z-=.22-.12*swing
+   node('chest').rotation.z-=.1-.08*swing
+   node('head').rotation.z+=.12
+  }
+  root.updateMatrixWorld(true)
+  const batches=collect({...base,root},scale,new V(),{},()=>'body',.009)
+  batches.body=simplify(batches.body,.009)
+  frames.push(batches)
+  const v=batches.body.vertices
+  for(let j=0;j<v.length;j+=3){
+   const r=Math.sqrt(v[j]**2+v[j+1]**2)
+   radius=Math.max(radius,r)
+   top=Math.max(top,r*.5+.866026*v[j+2])
+   bottom=Math.max(bottom,r*.5-.866026*v[j+2])
+  }
+ }
+ const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
+ const portrait=next++
+ raster(atlas,portrait,side,frames[c.idle],{},0,null,1.33)
+ catalog[k]={kit:true,marine:true,source:base.spec.id,name:'Worker',texture,tip:null,turret:false,tips:[],clips:c,
+  footprint:[.68,.51],portrait,...frame,dirs,poses}
+ for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,1.33)
+ fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
+ console.log('Baked',k,base.spec.id,dirs*poses)
+}
 function freight(types,catalog,encode){
  for(const k of ['trade','cargo']){
   const model=freightModel(THREE,k)
@@ -458,6 +509,42 @@ function freight(types,catalog,encode){
  }
 }
 
+// The Russian naval models from vehicle-models/ground-vehicles, sat at their real
+// draft so the waterline is y = 0. [file number in ground-vehicles, length in tiles]
+// Triangles wholly under water are dropped, except on a submarine, which shows its
+// whole hull when it dives. Hulls are drawn 1.3 times their true beam,
+// as RTS ships are, so a frigate still reads as a ship and not a needle from above.
+const navy={fishing:[31,2.8],boat:[24,3.0],corvette:[24,3.6],landing:[27,3.0],frigate:[25,4.6],ship:[25,5.2],
+ tender:[29,4.6],cruiser:[30,5.8],battleship:[30,6.6],carrier:[28,7.4],missileSub:[26,6.4]},BEAM=1.3
+function warships(types,catalog,encode){
+ for(const [k,[id,length]] of Object.entries(navy)){
+  const model=load(ground,id),{root,spec}=model,d=types[k]
+  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
+  const scale=length/size.x,dive=!!d.sub
+  const waterline=bounds.min.y+(spec.draft||0)*(dive?1.02:1)
+  const origin=new V((bounds.min.x+bounds.max.x)/2,waterline,(bounds.min.z+bounds.max.z)/2)
+  // Textured skins (anechoic tiles, deck plating) read as their base tone, not the tank camo fallback.
+  root.traverse(o=>{const m=o.isMesh&&(Array.isArray(o.material)?o.material[0]:o.material);if(m&&m.map&&!m.userData.preview&&m.color.getHex()>=0xfefefe)m.userData.preview=[dive?0x2b2f33:0x7d858a]})
+  const batches=collect(model,scale,origin,{},()=>'body',.02)
+  const b=batches.body,keep={vertices:[],indices:[],paint:[]},seen=new Map()
+  for(let i=0;i<b.indices.length;i+=3){
+   const t=[b.indices[i],b.indices[i+1],b.indices[i+2]]
+   if(!dive&&Math.max(...t.map(j=>b.vertices[j*3+2]))<-.012)continue
+   for(const j of t){
+    if(!seen.has(j)){seen.set(j,keep.vertices.length/3);keep.vertices.push(b.vertices[j*3],b.vertices[j*3+1]*BEAM,b.vertices[j*3+2])}
+    keep.indices.push(seen.get(j))
+   }
+   keep.paint.push(b.paint[i/3])
+  }
+  batches.body=keep.paint.length>16000?simplify(keep,.012):keep
+  const top=(bounds.max.y-waterline)*scale
+  const portrait=next++,frame=raster(atlas,portrait,side,batches,{},0,null,1.15)
+  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint:[+length.toFixed(4),+(size.z*scale*BEAM).toFixed(4)],s:1,keys:['body'],
+   frames:[[[encode(batches.body),0,0,0]]],tip:d.damage?[+(length*.3).toFixed(4),+(top*.35).toFixed(4),0]:null,tipPart:0,turret:false}
+  console.log(k,spec.id,batches.body.paint.length)
+ }
+}
+
 // Generic shared hulls in tile coordinates. The sail, dorsal hatch bank
 // and tail surfaces keep the two classes distinct at normal field zoom.
 function submarines(catalog,encode){
@@ -467,7 +554,7 @@ function submarines(catalog,encode){
  const team=new THREE.MeshStandardMaterial({color:0x2869ff})
  const brass=new THREE.MeshStandardMaterial({color:0xc59048})
  for(const m of [dark,deck,rim,brass])m.color.convertSRGBToLinear()
- for(const k of ['sub','missileSub']){
+ for(const k of ['sub']){
   const root=new THREE.Group(),long=k==='missileSub',r=long?.394:.335,L=long?3.06:2.47
   function part(g,m,x,y,z=0){
    const o=new THREE.Mesh(g,m)
@@ -649,8 +736,10 @@ export function bakeKit(types,catalog,encode){
  facilities(types,catalog,encode)
  droneModel(catalog,encode)
  submarines(catalog,encode)
+ warships(types,catalog,encode)
  freight(types,catalog,encode)
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
+ workerSprite(catalog)
  if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('engine/mounts.mjs','// Generated by tools/kit.mjs. Hull-local pivot X/Z and lateral muzzle offset.\nexport const mounts='+JSON.stringify(mounts,null,1)+'\n')
@@ -721,35 +810,47 @@ function facilities(types,catalog,encode){
  }
 }
 
+// A real FPV strike quad, about half a tile across: carbon X frame, four motors with
+// two-blade props, battery on top, camera up front and an RPG warhead strapped below.
 function droneModel(catalog,encode){
   const key='fpv'
-  const root=new THREE.Group(),mat=color=>new THREE.MeshStandardMaterial({color})
-  const team=mat(0x306ae0),steel=mat(0x77838b),ink=mat(0x161e25),light=mat(0xe7e7d8),
-   concrete=mat(0x99978c),gold=mat(0xffb72c),red=mat(0xdc3526),dark=mat(0x414a51)
+  const root=new THREE.Group(),mat=color=>new THREE.MeshStandardMaterial({color:new THREE.Color(color).convertSRGBToLinear()})
+  const team=mat(0x306ae0),carbon=mat(0x1e2124),stack=mat(0x2f3338),motor=mat(0x50565c),bell=mat(0x9aa0a6),
+   cell=mat(0x3e444b),prop=mat(0x3a3f44),olive=mat(0x5e6644),nose=mat(0x4b5136),lens=mat(0x0e1012),strap=mat(0x26292c)
   function mesh(name,g,m,x,y,z,angle=0){
    const o=new THREE.Mesh(g,m)
    o.name=name;o.position.set(x,y,z);o.rotation.y=angle;root.add(o);return o
   }
   const box=(n,m,x,y,z,w,h,l,a)=>mesh(n,new THREE.BoxGeometry(w,h,l),m,x,y,z,a)
-  const tube=(n,m,x,y,z,r,h,t=r)=>mesh(n,new THREE.CylinderGeometry(t,r,h,24),m,x,y,z)
-  const parts={}
-   box('body',ink,0,0,0,.51,.18,.31)
-   box('body',team,0,.1,0,.4,.065,.29)
-   box('body',gold,.22,.052,0,.11,.13,.23)
-   for(const i of [-1,1]){
-    box('body',dark,0,.01,0,1,.063,.072,i*Math.PI/4)
-    for(const j of [-1,1]){
-     const x=.335*i,z=.335*j,id='blade'+i+'_'+j
-     tube('body',ink,x,.07,z,.08,.14)
-     tube('body',light,x,.14,z,.057,.04)
-     parts[id]=new V(x,.17,z)
-     box(id,ink,x,.17,z,.52,.024,.073)
-     for(const s of [-1,1])box(id,light,x+.227*s,.17,z,.066,.027,.074)
-    }
-   }
+  const tube=(n,m,x,y,z,r,h,t=r,seg=10)=>mesh(n,new THREE.CylinderGeometry(t,r,h,seg),m,x,y,z)
+  const parts={},arm=.155
+  // frame and electronics stack
+  for(const i of [-1,1])box('body',carbon,0,0,0,arm*2.9,.012,.026,i*Math.PI/4)
+  box('body',carbon,0,.004,0,.1,.012,.08)
+  box('body',stack,0,.026,0,.082,.032,.06)
+  box('body',cell,-.008,.058,0,.104,.032,.046)
+  box('body',strap,-.008,.058,0,.022,.036,.05)
+  box('body',team,-.062,.058,0,.006,.026,.03)
+  box('body',lens,.058,.03,0,.018,.024,.026)
+  box('body',stack,.051,.03,0,.006,.03,.034)
+  tube('body',carbon,-.05,.09,.02,.003,.07)
+  // warhead under the belly, nose forward
+  const warhead=tube('body',olive,.01,-.034,0,.024,.1)
+  warhead.rotation.z=Math.PI/2
+  const cone=tube('body',nose,.085,-.034,0,.024,.05,.006)
+  cone.rotation.z=-Math.PI/2
+  for(const x of [-.02,.03])box('body',strap,x,-.012,0,.01,.04,.052)
+  for(const i of [-1,1])for(const j of [-1,1]){
+   const x=arm*i,z=arm*j,id='blade'+i+'_'+j
+   tube('body',motor,x,.016,z,.02,.02)
+   tube('body',bell,x,.03,z,.017,.008)
+   parts[id]=new V(x,.038,z)
+   box(id,prop,x,.038,z,.15,.004,.016)
+   tube(id,bell,x,.038,z,.006,.008)
+  }
   const batches=collect({root,team},1,new V(),parts,o=>o.name)
   const portrait=next++,frame=raster(atlas,portrait,side,batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()])),0,null,1.29)
-  const keys=Object.keys(batches),width=1.2
+  const keys=Object.keys(batches),width=.5
   catalog[key]={kit:true,name:key,source:'kit',portrait,...frame,footprint:[width,width],s:1,keys,
    frames:[keys.map(k=>[encode(batches[k]),...(parts[k]||new V()).toArray()])],tip:null,tipPart:0,turret:false}
  }

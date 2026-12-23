@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qxxsbmlgvm2c"
-path="res://.godot/imported/wild.webp-8272fa74b50ee836ae42212ddc08fc3e.ctex"
+uid="uid://co2ddhhyvaw3j"
+path="res://.godot/imported/infantry_worker.png-f7e9dc63e284a12639f50bc5040d4981.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/wild.webp"
-dest_files=["res://.godot/imported/wild.webp-8272fa74b50ee836ae42212ddc08fc3e.ctex"]
+source_file="res://art/infantry_worker.png"
+dest_files=["res://.godot/imported/infantry_worker.png-f7e9dc63e284a12639f50bc5040d4981.ctex"]
 
 [params]
 

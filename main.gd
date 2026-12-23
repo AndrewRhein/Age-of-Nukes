@@ -171,7 +171,7 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","lineup"]:
      if test=="strategy":profile.civ=1
      if test=="foreign":profile.civ=2
      play(test in ["strategy","city","panel","wide","runway","dive"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
@@ -245,6 +245,17 @@ func receive(p):
   for id in p.lost:
    nodes.erase(int(id))
    vis.remove(int(id))
+  # A cut tree, picked bush or mined heap changes its picture in place.
+  for d in p.get("drain",[]):
+   var nid=int(d[0])
+   if not nodes.has(nid):continue
+   var node=nodes[nid].duplicate()
+   node.resize(7)
+   node[6]=int(d[1])
+   nodes[nid]=node
+   if vis.objs.has(nid):
+    vis.remove(nid)
+    vis.plant(node)
   units=fresh
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()
@@ -1450,6 +1461,32 @@ func qa():
    print("Combat ",state.tick," / ",effects.size()," FX / ",vis.remains.size()," casualties")
    test_stage+=1
    if test_stage==10:get_tree().quit()
+  return
+ # Art review: IT_LINEUP="drone,fpv,boat" stands each unit kind in a row by the HQ, then captures.
+ # IT_ZOOM, IT_GAP set the view; IT_ACTION (1 walk, 2 work) and IT_CARRY=1 pose them.
+ if test=="lineup":
+  if not state or not deck.buttons:return
+  if not state.pause:
+   speed(1,true)
+   return
+  var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
+  if test_stage==0:
+   var kinds=OS.get_environment("IT_LINEUP").split(",",false)
+   for i in kinds.size():
+    var k=kinds[i]
+    var d=db.types[k]
+    var x=hq[3]+4.+(i%6)*(float(OS.get_environment("IT_GAP")) if OS.get_environment("IT_GAP") else 2.2)
+    var y=hq[4]+5.+int(i/6)*2.6
+    units[60000+i]=[60000+i,k,session.seat,x,y,.8+i*.7,.3,d.hp,d.hp,0,i*.37,int(OS.get_environment("IT_ACTION")) if OS.get_environment("IT_ACTION") else 0,OS.get_environment("IT_CARRY")=="1",true,0,"idle",-100,[],[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],"",-1,0,null]
+   var gap=float(OS.get_environment("IT_GAP")) if OS.get_environment("IT_GAP") else 2.2
+   focus=Vector2(hq[3]+4.+(mini(kinds.size(),6)-1)*gap*.5,hq[4]+5.+int((kinds.size()-1)/6)*1.3)
+   zoom=float(OS.get_environment("IT_ZOOM")) if OS.get_environment("IT_ZOOM") else zoom
+   move_camera()
+   update_scene=true
+  test_stage+=1
+  if test_stage==40:
+   snap_qa("units")
+   get_tree().quit()
   return
  if test=="roster":
   if not state or not deck.buttons:return
