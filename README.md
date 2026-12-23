@@ -26,7 +26,7 @@ godot --headless --import
 godot
 ```
 
-The bake generates the untracked mesh binary and image sheets (including art/construction.png), data/atlas.json and ROSTER.md. Repeat the bake after changes to definitions or models. Commit the updated catalog and roster alongside source changes.
+The bake generates the untracked mesh binary and image sheets (including art/construction.png), data/atlas.json, data/models.json and ROSTER.md. Repeat the bake after changes to definitions or models. Commit the updated catalog and roster alongside source changes.
 
 ## Play
 
@@ -121,7 +121,9 @@ One repair covers up to 60 adjacent missing tiles of your own line at 3 Timber a
 
 ## Building visuals and defenses
 
-Open **Model viewer** and choose a role from the dropdown. For houses, apartments, offices and markets, click **Style** to browse all 32 city models. In a match the snapped lot determines the style. Move the placement preview to see the choice. A completed building, its portrait, its last known appearance under fog and its debris all follow that choice. Variants share costs and gameplay. The 10 storefront designs represent markets.
+Click **All models** on the main menu to see every 3D model in the repository. Each model has a stable ID from its folder and file number: `G-` for `vehicle-models/ground-vehicles`, `V-` for `vehicle-models/vehicles` (aircraft and infantry), `B-` for `vehicle-models/buildings-us/vehicles` and `P-` for models built in code by `tools/models.js`, `tools/kit.mjs` and `tools/freight.mjs`. For example, `G-001` is `01-t90m.js`. The list shows whether the game uses each model and for which units, buildings or city styles. Filter by use or type, search by name, ID, nation or role, and click **View in 3D** to open a used model in the viewer. The viewer header shows the ID of the model on screen. `tools/model_index.mjs` writes the list to `data/models.json` during every bake. Run `node tools/model_index.mjs` alone after adding a model file without baking. Keep the numbers in its `PROCEDURAL` table when adding code-built models.
+
+Open **3D viewer** and choose a role from the dropdown. For houses, apartments, offices and markets, click **Style** to browse all 32 city models. In a match the snapped lot determines the style. Move the placement preview to see the choice. A completed building, its portrait, its last known appearance under fog and its debris all follow that choice. Variants share costs and gameplay. The 10 storefront designs represent markets.
 
 The airfield uses the open hangar and runway from model 123. Its mesh occupies the existing 11 by 3 tiles. Aircraft use a smaller display scale on the runway to fit the door, then return to flight scale as they climb. Model 124 supplies the seven-tile-square launch complex. It opens the two blast doors and raises the included Titan II. The same missile appears above the announced target during the last 2.4 seconds of flight. The public target is fixed at launch.
 

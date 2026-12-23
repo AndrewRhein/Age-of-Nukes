@@ -1,0 +1,151 @@
+// Lists every 3D model in the repository, gives each one a stable ID and
+// records which game roles use it. Writes data/models.json for the in-game
+// Model library. `node tools/bake.mjs` runs this after every bake; run it
+// alone with `node tools/model_index.mjs` from the repository root.
+//
+// IDs come from the folder and the file's number, so they never change when
+// other models are added:
+//   G-002  vehicle-models/ground-vehicles/02-*.js
+//   V-021  vehicle-models/vehicles/21-*.js (aircraft and infantry)
+//   B-091  vehicle-models/buildings-us/vehicles/91-*.js
+//   P-001  models built in code, with no model file (table below)
+import fs from 'node:fs'
+import {fileURLToPath} from 'node:url'
+
+const FOLDERS=[
+ {dir:'ground-vehicles',prefix:'G'},
+ {dir:'vehicles',prefix:'V'},
+ {dir:'buildings-us/vehicles',prefix:'B'},
+]
+
+// Models built in code. Keep these numbers when adding to the list.
+const PROCEDURAL=[
+ ['P-001','ship','Arleigh Burke-class destroyer','tools/models.js'],
+ ['P-002','worker','Civilian worker','tools/models.js'],
+ ['P-003','fpv','FPV one-way drone','tools/kit.mjs'],
+ ['P-004','sub','Attack submarine','tools/kit.mjs'],
+ ['P-005','missileSub','Missile submarine','tools/kit.mjs'],
+ ['P-006','pipe','Pipeline joint and links','tools/kit.mjs'],
+ ['P-007','container-truck','Container truck','tools/freight.mjs'],
+ ['P-008','container-vessel','Container vessel','tools/freight.mjs'],
+ ['P-009','tank','M1A2 Abrams (legacy)','tools/models.js'],
+ ['P-010','bradley','M2 Bradley (legacy)','tools/models.js'],
+ ['P-011','arty','M109A7 Paladin (legacy)','tools/models.js'],
+ ['P-012','humvee','M1151 Humvee (legacy)','tools/models.js'],
+ ['P-013','jet','F-16C Fighting Falcon (legacy)','tools/models.js'],
+ ['P-014','apache','AH-64D Apache (legacy)','tools/models.js'],
+ ['P-015','rifle','Rifleman, M4A1 (legacy)','tools/models.js'],
+ ['P-016','rocket','Javelin team (legacy)','tools/models.js'],
+ ['P-017','home','House (legacy)','tools/models.js'],
+ ['P-018','farm','Barn (legacy)','tools/models.js'],
+ ['P-019','hq','Headquarters (legacy)','tools/models.js'],
+ ['P-020','mill','Tank factory (legacy)','tools/models.js'],
+ ['P-021','airport','Aircraft hangar (legacy)','tools/models.js'],
+ ['P-022','port','Naval yard (legacy)','tools/models.js'],
+ ['P-023','lab','Radar station (legacy)','tools/models.js'],
+]
+
+// Wall pieces whose catalog entry names only the first file. Mirrors the
+// wall, reinforced and gate loop in tools/kit.mjs.
+const EXTRA_PIECES={
+ wall:[['wall-corner','corner piece']],
+ reinforced:[['reinforced-corner','corner piece']],
+ gate:[['wall-gate','gate in a wall']],
+}
+
+const field=(head,key)=>{
+ const m=head.match(new RegExp('\\b'+key+'\\s*:\\s*([\'"`])((?:\\\\.|(?!\\1).)*)\\1'))
+ return m?m[2].replace(/\\(.)/g,'$1'):''
+}
+
+function category(prefix,num,slug){
+ if(prefix==='G')return num>=32?'Artillery':num>=24?'Ship':'Ground vehicle'
+ if(prefix==='V')return num>=71?'Infantry':'Aircraft'
+ return slug.startsWith('icbm-')?'Missile':'Building'
+}
+
+function scan(root){
+ const out=[]
+ for(const {dir,prefix} of FOLDERS){
+  const path=root+'vehicle-models/'+dir
+  if(!fs.existsSync(path))continue
+  for(const file of fs.readdirSync(path).filter(f=>/^\d+-.*\.js$/.test(f))){
+   const num=parseInt(file)
+   const src=fs.readFileSync(path+'/'+file,'utf8')
+   const start=src.indexOf('registerVehicle(')
+   const head=start<0?'':src.slice(start,src.indexOf('build',start)>0?src.indexOf('build',start):start+600)
+   const slug=file.replace(/^\d+-/,'').slice(0,-3)
+   out.push({id:prefix+'-'+String(num).padStart(3,'0'),slug,
+    modelId:field(head,'id'),name:field(head,'name')||file.slice(0,-3),nation:field(head,'nation'),
+    role:field(head,'role'),category:category(prefix,num,slug),file:'vehicle-models/'+dir+'/'+file,procedural:false,uses:[]})
+  }
+ }
+ return out
+}
+
+export function buildModelIndex(atlas,root=''){
+ const {catalog,types}=atlas
+ const models=scan(root)
+ for(const [id,key,name,file] of PROCEDURAL)
+  models.push({id,slug:key,modelId:key,name,nation:'',role:'Built in code',category:'Procedural',file,procedural:true,uses:[]})
+ // A file is found by its file name or by the id inside it.
+ const byName=new Map()
+ for(const m of models)if(!m.procedural)for(const n of [m.slug,m.modelId])if(n&&!byName.has(n))byName.set(n,m)
+ const procedural=new Map(models.filter(m=>m.procedural).map(m=>[m.slug,m]))
+ const label=k=>types[k]?.name||k
+ const use=(m,k,as,skin=-1,portrait=-1)=>{
+  if(!m||m.uses.some(u=>u.key===k&&u.as===as))return
+  m.uses.push({key:k,name:label(k),as,skin,portrait})
+ }
+ const unmatched=[]
+ for(const [k,entry] of Object.entries(catalog)){
+  let found=false
+  if(entry.skins){
+   entry.skins.forEach((s,i)=>{
+    const m=byName.get(s.source)
+    if(m){use(m,k,'style '+(i+1)+' of '+entry.skins.length,i,s.portrait??-1);found=true}
+    else unmatched.push(k+': '+s.source)
+   })
+  }else if(entry.source==='kit'||!entry.kit){
+   const m=procedural.get(k)
+   if(m){use(m,k,'model',-1,entry.portrait??-1);found=true}
+  }else{
+   const m=byName.get(entry.source)||procedural.get(entry.source)
+   if(m){use(m,k,'model',-1,entry.portrait??-1);found=true}
+  }
+  for(const [slug,as] of EXTRA_PIECES[k]||[])use(byName.get(slug),k,as,-1,entry.portrait??-1)
+  if(!found&&!entry.skins)unmatched.push(k+': '+(entry.source||'no source'))
+ }
+ // Types without a model of their own borrow another type's model.
+ for(const [k,d] of Object.entries(types)){
+  if(d.tech||catalog[k]||!catalog[d.art])continue
+  for(const m of models)if(m.uses.some(u=>u.key===d.art&&u.skin<1))use(m,k,'shares the '+label(d.art)+' model')
+ }
+ const ids=new Set()
+ for(const m of models){
+  if(ids.has(m.id))throw Error('Duplicate model ID '+m.id+' ('+m.file+')')
+  ids.add(m.id)
+ }
+ const order={G:0,V:1,B:2,P:3}
+ models.sort((a,b)=>order[a.id[0]]-order[b.id[0]]||a.id.localeCompare(b.id))
+ const used=models.filter(m=>m.uses.length).length
+ return {note:'Generated by tools/model_index.mjs. Do not edit by hand.',
+  total:models.length,used,unused:models.length-used,unmatched,
+  models:models.map(({slug,modelId,procedural,...m})=>({...m,used:m.uses.length>0,
+   uses:m.uses.map(({category,...u})=>u)}))}
+}
+
+export function writeModelIndex(atlas,root=''){
+ const index=buildModelIndex(atlas,root)
+ // One model per line keeps diffs readable.
+ const {models,...head}=index
+ fs.writeFileSync(root+'data/models.json',JSON.stringify(head).slice(0,-1)+',"models":[\n'+
+  models.map(m=>JSON.stringify(m)).join(',\n')+'\n]}\n')
+ if(index.unmatched.length)console.warn('Model index: no file found for',index.unmatched.join(', '))
+ console.log('Model index:',index.total,'models,',index.used,'used,',index.unused,'unused')
+ return index
+}
+
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ writeModelIndex(JSON.parse(fs.readFileSync('data/atlas.json','utf8')))
+}
