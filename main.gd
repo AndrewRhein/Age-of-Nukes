@@ -339,6 +339,7 @@ func move_camera():
  camera.size=size.y/(28.28427*zoom)
  camera.position=center+Vector3(1.,.81649658,1.)*190
  camera.look_at(center)
+ if vis and vis.outlines:vis.outlines.sync(camera,size)
  update_scene=true
 
 func screen(pt,h=0.):

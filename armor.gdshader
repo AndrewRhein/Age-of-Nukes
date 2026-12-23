@@ -15,34 +15,39 @@ void vertex(){
  site_point=vec2(.707107*(VERTEX.x-VERTEX.z),.353553*(VERTEX.x+VERTEX.z)-.866025*VERTEX.y);
 }
 void fragment(){
- vec3 a=normalize(n);
- if(dot(a,vec3(.612,.5,.612))<0.)a=-a;
- float d=max(0.,dot(a,normalize(vec3(-.89,1.,-.29))));
- float shade=.585+.155*a.y+.458*d+.082*pow(d,9.);
- float id=round(COLOR.a*8.)-1.;
- vec3 base=id>3.5?team:COLOR.rgb;
- if(id>=0.&&id<3.5){
-  vec2 q=UV/6.;
-  vec2 cell=vec2(mod(id,2.),floor(id*.5));
-  float val=textureGrad(atlas,(cell+.024+.952*fract(q))*.5,dFdx(q)*.478,dFdy(q)*.478).g/(id<1.5?.287:.57);
-  base*=mix(1.,clamp(val,.32,1.94),id<1.5?.88:.61);
+ if(CAMERA_VISIBLE_LAYERS==2u){
+  float z=FRAGCOORD.z*255.;
+  ALBEDO=vec3(floor(z)/255.,fract(z),team.b);
+ }else{
+  vec3 a=normalize(n);
+  if(dot(a,vec3(.612,.5,.612))<0.)a=-a;
+  float d=max(0.,dot(a,normalize(vec3(-.89,1.,-.29))));
+  float shade=.585+.155*a.y+.458*d+.082*pow(d,9.);
+  float id=round(COLOR.a*8.)-1.;
+  vec3 base=id>3.5?team:COLOR.rgb;
+  if(id>=0.&&id<3.5){
+   vec2 q=UV/6.;
+   vec2 cell=vec2(mod(id,2.),floor(id*.5));
+   float val=textureGrad(atlas,(cell+.024+.952*fract(q))*.5,dFdx(q)*.478,dFdy(q)*.478).g/(id<1.5?.287:.57);
+   base*=mix(1.,clamp(val,.32,1.94),id<1.5?.88:.61);
+  }
+  float grain=fract(sin(dot(floor(FRAGCOORD.xy),vec2(11.133,72.327)))*4182.28)-.5;
+  if(id<0.)base*=1.18;
+  base=mix(base,vec3(.15,.128,.105)+base*.46,scorch);
+  // Open the outer wall only. The inside of the far wall stays and takes
+  // the dark cavity color, so a breach reads as a hollow, not a cutout.
+  if(break_a.z>0.){
+   if(FRONT_FACING&&breached(site_point,h>.15))discard;
+   base=fractured(base,site_point);
+  }
+  if(depth_mix>0.){
+   if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<depth_mix*.9)discard;
+   base=mix(base,vec3(.045,.24,.31)+base*.18,depth_mix);
+  }
+  if(blueprint){
+   if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
+   base=mix(base,vec3(.40,.67,.81),.51);
+  }
+  ALBEDO=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
  }
- float grain=fract(sin(dot(floor(FRAGCOORD.xy),vec2(11.133,72.327)))*4182.28)-.5;
- if(id<0.)base*=1.18;
- base=mix(base,vec3(.15,.128,.105)+base*.46,scorch);
- // Open the outer wall only. The inside of the far wall stays and takes
- // the dark cavity color, so a breach reads as a hollow, not a cutout.
- if(break_a.z>0.){
-  if(FRONT_FACING&&breached(site_point,h>.15))discard;
-  base=fractured(base,site_point);
- }
- if(depth_mix>0.){
-  if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<depth_mix*.9)discard;
-  base=mix(base,vec3(.045,.24,.31)+base*.18,depth_mix);
- }
- if(blueprint){
-  if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
-  base=mix(base,vec3(.40,.67,.81),.51);
- }
- ALBEDO=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
 }

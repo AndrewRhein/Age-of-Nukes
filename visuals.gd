@@ -5,6 +5,8 @@ var meshes=[]
 var textures={}
 var team_mats=[]
 var quad=QuadMesh.new()
+var canopy=QuadMesh.new()
+var outlines
 var shadow_plane=PlaneMesh.new()
 var shades=[]
 var sheets={}
@@ -32,6 +34,8 @@ const lengths={
 
 func _init(parent):
  scene=parent
+ canopy.subdivide_width=7
+ canopy.subdivide_depth=7
  plume.shader=preload("res://exhaust.gdshader")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  unit_defs=db.types
@@ -89,6 +93,7 @@ func set_fog(b64,mask):
  fog.update(img)
 
 func reset():
+ outlines=null
  for child in scene.get_children():child.queue_free()
  objs.clear()
  remains.clear()
@@ -106,6 +111,8 @@ func piece(parent,mesh,mat):
 
 func battlefield(info):
  reset()
+ outlines=preload("res://outlines.gd").new()
+ scene.add_child(outlines)
  throttle=info.stress
  roster=info.players
  var raw=Marshalls.base64_to_raw(info.terrain)
@@ -142,6 +149,7 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
  m.set_shader_parameter("projected_ground",ground)
  m.set_shader_parameter("blueprint",plan)
  m.set_shader_parameter("steel",key=="wild" and i==8)
+ m.set_shader_parameter("foliage",key=="wild" and i<7)
  var c=palette[team]
  m.set_shader_parameter("team",Vector3(c.r,c.g,c.b))
  sheets[tag]=m
@@ -161,8 +169,12 @@ func plant(o):
  root.position=Vector3(o[1],0,o[2])
  scene.add_child(root)
  var s=o[4]*(2.5 if tree else 1.45)
- add_shadow(root,s*.8,s*.63)
- var img=piece(root,quad,sheet("wild",int(o[3]),4,4,0,.924 if tree else .798))
+ var shade_node=add_shadow(root,s*.8,s*.63)
+ if tree:
+  shade_node.position+=Vector3(.12,0.,.042)*s
+  shade_node.scale.x=s*1.07
+  shade_node.rotation.y=-.32
+ var img=piece(root,canopy if tree else quad,sheet("wild",int(o[3]),4,4,0,.924 if tree else .798))
  img.scale=Vector3.ONE*s
  img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
  objs[id]={"root":root,"tree":true}
@@ -289,7 +301,9 @@ func update(u,dt,time,instant=false):
  if rig and rig.model and not rig.model.get("kit",false) and (k in layered or k in crew) and throttle!=rig.low:
   remove(id)
   rig=null
- if rig==null:rig=make(u)
+ if rig==null:
+  rig=make(u)
+  if not d.get("b",false):unit_layers(rig,3)
  var a=rig.root
  var b=rig.body
  var model=rig.model
@@ -795,6 +809,10 @@ func infantry_frame(rig,seat,pose):
   rig.sprite.material_override=sheet(m.get("texture","marine"),frame,int(m.dirs),int(m.poses),seat,m.anchor)
   rig.frame=frame
 
+func unit_layers(rig,mask):
+ for part in rig.parts:part.layers=mask
+ if rig.has("sprite"):rig.sprite.layers=mask
+
 # Death events transfer the visible rig out of the selection/render registry.
 # Vanishing into fog, embarking and leaving the camera never create casualties.
 func retire(f):
@@ -805,6 +823,7 @@ func retire(f):
  var rubble=rig.model.has("ruin")
  if not rubble and not infantry and (not f.k in ARMOR or not rig.model.get("kit",false)):return
  objs.erase(id)
+ unit_layers(rig,1)
  rig.rubble=rubble
  rig.infantry=infantry
  rig.death=f.t

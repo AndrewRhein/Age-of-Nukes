@@ -31,6 +31,7 @@ func test():
  terrain.fill(220)
  vis.battlefield({"players":[{"civ":0}],"stress":false,"terrain":Marshalls.raw_to_base64(terrain),"nodes":[]})
  game.hud.draw.connect(game.show_fx)
+ game.move_camera()
  for k in game.db.types:
   var d=game.db.types[k]
   if not d.get("b",false):continue
@@ -91,6 +92,40 @@ func test():
   game.hud.queue_redraw()
   await process_frame
   await process_frame
+ game.effects.clear()
+ game.hud.queue_redraw()
+ for key in vis.objs.keys():vis.remove(key)
+ await process_frame
+ await test_cover(vis)
  game.free()
  print("Battlefield checks finished, failures: ",failures)
  quit(1 if failures else 0)
+
+func test_cover(vis):
+ var soldier=actor(51,"rifle",99.5,99.5)
+ vis.update(soldier,.016,1.,true)
+ vis.plant([52,100.,100.,0,1.,1])
+ var rig=vis.objs[51]
+ check(rig.sprite.layers==3,"Unit missing from silhouette pass")
+ check(vis.objs[52].root.get_child(1).layers==1,"Tree in silhouette pass")
+ check(vis.outlines.eye.global_transform==game.camera.global_transform,"Outline camera mismatch")
+ if DisplayServer.get_name()!="headless":
+  # Compare the same covered pixels with and without the overlay.
+  game.zoom=3.
+  game.move_camera()
+  await process_frame
+  await RenderingServer.frame_post_draw
+  var covered=root.get_texture().get_image()
+  vis.outlines.overlay.visible=false
+  await process_frame
+  await RenderingServer.frame_post_draw
+  var plain=root.get_texture().get_image()
+  var count=0
+  var center=covered.get_size()/2
+  for y in range(center.y-135,center.y):
+   for x in range(center.x-45,center.x+45):
+    if covered.get_pixel(x,y).b>plain.get_pixel(x,y).b+.18:count+=1
+  check(count>20,"No silhouette behind foliage")
+  vis.outlines.overlay.visible=true
+ vis.retire({"k":"rifle","seat":0,"t":11,"from":51})
+ check(not vis.objs.has(51) and rig.sprite.layers==1,"Casualty still outlined")
