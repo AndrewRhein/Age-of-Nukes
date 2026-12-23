@@ -33,6 +33,7 @@ if grep -q "ERROR:" "$out/crew.log"; then exit 1; fi
 timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repair.log"
 if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd
+godot --headless --script tools/fx_test.gd
 timeout 35 godot --headless -- --test=strategy 2>&1 | tee "$out/strategy.log"
 if grep -q "ERROR:" "$out/strategy.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"

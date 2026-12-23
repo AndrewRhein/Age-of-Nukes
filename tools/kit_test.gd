@@ -393,7 +393,13 @@ func test():
     quit(2)
     return
    vis.update(u,.3,.601,true)
-   if before.distance_to(vis.muzzle(shot))>.0001:
+   # Indirect fire raises the gun or pod in action instead of returning flat.
+   if k in vis.ELEVATE:
+    if vis.muzzle(shot).y<before.y+.1:
+     printerr("Gun not raised in action ",k)
+     quit(3)
+     return
+   elif before.distance_to(vis.muzzle(shot))>.0001:
     printerr("Barrel did not return ",k)
     quit(3)
     return

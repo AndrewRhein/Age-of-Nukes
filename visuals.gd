@@ -14,6 +14,7 @@ var remains=[]
 var incoming={}
 var study_skin=0
 var plume=ShaderMaterial.new()
+var fx
 var burnt
 const ARMOR=["tank","lightTank","heavyTank","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
 var surface
@@ -74,6 +75,7 @@ func _init(parent):
  white.fill(Color.WHITE)
  white.generate_mipmaps()
  fog=ImageTexture.create_from_image(white)
+ fx=preload("res://projectiles.gd").new(scene,textures.effects,team_mats)
 
 var shade
 var visibility
@@ -89,6 +91,7 @@ func set_fog(b64,mask):
 
 func reset():
  for child in scene.get_children():child.queue_free()
+ fx.clear()
  objs.clear()
  remains.clear()
  incoming.clear()
@@ -354,8 +357,14 @@ func update(u,dt,time,instant=false):
  if u[16]!=rig.last:
   rig.fire=0.
   rig.last=u[16]
+  rig.shots=rig.get("shots",0)+1
  if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
  rig.fire+=dt
+ # Indirect fire raises the gun or the rocket pod while it is in action, so
+ # the round leaves at the angle it climbs; it lowers again for travel.
+ if u[1] in ELEVATE:
+  var want=float(ELEVATE[u[1]]) if rig.get("shots",0)>0 and rig.fire<4.5 else 0.
+  rig.elev=move_toward(rig.get("elev",0.),want,dt*1.6)
  rig.first=false
  if d.get("surface",false) and u[1]!="pipe" and not (model and model.get("flat",false)):return
  var step=int(u[10]*8.)
@@ -579,10 +588,22 @@ func update_kit(rig,u,d,seat,air,time,action):
     part.visible=u.size()<=34 or not u[34] or u[34].load>0
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
+    var lift=float(rig.get("elev",0.))
     if model.keys[j]=="barrel":
      var rest=model.frames[0][j]
      var kick=model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.)
-     part.position=Vector3(rest[1],rest[2],rest[3])-part.transform.basis.x*kick
+     # Pitch about the trunnion at the barrel's root, not the turret pivot.
+     var pivot=Vector3.ZERO
+     if lift>0.:
+      if not rig.has("trunnion"):
+       var box=part.get_aabb()
+       rig.trunnion=Vector3(box.position.x+box.size.x*.06,box.get_center().y,0.)
+      pivot=rig.trunnion
+     var yaw=Basis(Vector3.UP,rig.yaw-rig.gun)
+     var pitch=Basis(Vector3.BACK,lift)
+     part.transform=Transform3D(yaw*pitch,Vector3(rest[1],rest[2],rest[3])+yaw*(pivot-pitch*pivot))
+     part.position-=part.transform.basis.x*kick
+    elif not model.keys.has("barrel"):part.rotation.z=lift
    "rotor":part.rotation.y=time*18.
    "tail":part.rotation.z=time*31.
    "stabL","stabR":
@@ -595,6 +616,7 @@ func update_kit(rig,u,d,seat,air,time,action):
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
 
+const ELEVATE={"arty":.52,"mlrs":.36}
 const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
 # Hulls answer to their own movement: they squat when they pull away, dip when
 # they stop, lean out of turns and rock back when the main gun fires. Ships
