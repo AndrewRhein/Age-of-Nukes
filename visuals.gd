@@ -18,6 +18,10 @@ var burnt
 const ARMOR=["tank","lightTank","heavyTank","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
 var surface
 var palette=[]
+# Seat colours follow the setup screen. The base lists keep the catalog order.
+var base_palette=[]
+var base_mats=[]
+var desert=false
 var unit_defs
 var roster
 var mini
@@ -60,6 +64,8 @@ func _init(parent):
   palette.append(color)
   m.set_shader_parameter("team",Vector3(color.r,color.g,color.b))
   team_mats.append(m)
+ base_palette=palette.duplicate()
+ base_mats=team_mats.duplicate()
  burnt=team_mats[0].duplicate()
  burnt.set_shader_parameter("scorch",1.)
  burnt.set_shader_parameter("team",Vector3(.15,.12,.08))
@@ -89,6 +95,8 @@ func set_fog(b64,mask):
 
 func reset():
  for child in scene.get_children():child.queue_free()
+ palette=base_palette.duplicate()
+ team_mats=base_mats.duplicate()
  objs.clear()
  remains.clear()
  incoming.clear()
@@ -107,18 +115,25 @@ func battlefield(info):
  reset()
  throttle=info.stress
  roster=info.players
+ for i in roster.size():
+  var c=int(roster[i].get("color",i))%base_palette.size()
+  palette[i]=base_palette[c]
+  team_mats[i]=base_mats[c]
+ desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
  var height=Image.create_from_data(208,208,false,Image.FORMAT_L8,raw)
  var mi=Image.create_empty(208,208,false,Image.FORMAT_RGB8)
  for i in raw.size():
   var t=raw[i]
-  mi.set_pixel(i%208,i/208,Color("365632") if t>150 else (Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
+  var dry=Color("c9a866") if desert else Color("365632")
+  mi.set_pixel(i%208,i/208,dry if t>150 else (Color("d2b77a") if desert and t>=128 else Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
  for o in info.nodes:
-  if int(o[5])==1:mi.set_pixel(int(o[1]),int(o[2]),Color("203e2a"))
+  if int(o[5])==1:mi.set_pixel(int(o[1]),int(o[2]),Color("4d6b2c") if desert else Color("203e2a"))
  mini=ImageTexture.create_from_image(mi)
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
+ mat.set_shader_parameter("desert",1. if desert else 0.)
  mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
  mat.set_shader_parameter("visibility_map",fog)
  var plane=PlaneMesh.new()
