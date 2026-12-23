@@ -315,6 +315,7 @@ export class World{
  }
  this.schedule(builders,[o],c.queue)
  }else if(kind==='up'){
+   if(k==='dispatch')return air.dispatch(this,a,c.target)
    if(k==='patch')return repair(this,p,units,cell(x,y),c.target,c.queue)
    if(k==='fish'){
     for(const u of units)if(u.k==='fishing'&&!this.land[cell(u.x,u.y)]){
@@ -623,6 +624,7 @@ export class World{
  return path
  }
  moveTo(u,o,range=.47){
+ if(air.fixed(u.k)&&u.job!=='fuel')return air.fly(this,u,o)
  const d=types[u.k];let target=o;
  if(!d.air){
  const original=o
@@ -812,7 +814,7 @@ export class World{
  }else if(u.job==='return'){unloadCargo(p,u,this.tick);this.gather(u)}
  }
  fire(u,t){
- const d=types[u.k],p=this.players[u.i];if(!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
+ const d=types[u.k],p=this.players[u.i];if(!air.fixed(u.k)&&!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
  if(d.sub&&!naval.engage(u))return
  if(u.cd>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
@@ -876,7 +878,20 @@ export class World{
  let friend=this.near(u,t=>!t.inside&&t!==u&&t.i===u.i&&foot(t)&&t.hp<t.max&&dist(t,u)<5,this.nearby(u,5));
  if(friend)friend.hp=Math.min(friend.max,friend.hp+14)
  }
- if(air.fixed(u.k)&&air.sortie(this,u))return
+ if(air.fixed(u.k)){
+  const x=u.x,y=u.y
+  if(!air.sortie(this,u))this.stepOrders(u,p,d)
+  // Orders, cooldowns and a lost target can all leave a plane without
+  // a movement step. A release can also clear the movement flag.
+  if(u.hp>0&&!u.landed&&u.fuelTick===this.tick){
+   if(u.x===x&&u.y===y)air.fly(this,u)
+   u.move=true
+  }
+  return
+ }
+ this.stepOrders(u,p,d)
+ }
+ stepOrders(u,p,d){
  if(d.facility==='heliport'&&d.air){
  if(u.job==='fuel'){
  const base=this.near(u,a=>a.i===u.i&&!a.build&&[d.facility,'airport','carrier','runway'].includes(a.k))||(p.hq.hp>0&&!p.hq.build?p.hq:null);
@@ -992,6 +1007,11 @@ export class World{
   if(Math.abs(delta)>.23)return
  }
  if(target&&this.gap(u,target)<=range){
+  if(u.k==='bomber'){
+   if(!u.move)air.fly(this,u,target)
+   // Complete a pass before dropping on a target behind the aircraft.
+   if((target.x-u.x)*Math.cos(u.angle)+(target.y-u.y)*Math.sin(u.angle)<-1||this.gap(u,target)>range)return
+  }
   this.fire(u,target)
   if(u.k==='bomber'&&u.fired===this.tick){
    u.bombs--

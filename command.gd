@@ -630,9 +630,22 @@ func queue_panel(u,x,y,w):
  var info="Rally point set" if u[19] else "No rally point"
  if u[1]=="airport" and u.size()>34 and u[34]:
   var t=u[34]
-  info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
-  var r=Rect2(x,y+141,w,21)
+  var ready=t.planes.filter(func(a):return a[1]=="ready")
+  var step=29.
+  var label_w=w-step*ready.size()
+  var r=Rect2(x,y+141,label_w,23)
   if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
+  if ready:info="%d/%d +%d   ·   %s   ·   Launch"%[t.planes.size(),t.limit,t.reserved,t.strip.capitalize()]
+  else:info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
+  txt(info,x,y+157,12,INK,label_w,TEXT)
+  for j in ready.size():
+   var plane=ready[j]
+   var slot=Rect2(x+label_w+j*step,y+141,step-2,23)
+   var hint="Fly to the rally point." if u[19] else "Circle the airfield."
+   var over=pressable(slot,["dispatch",int(u[0]),int(plane[4])],["info","Launch "+name_for(plane[0]),hint+" Arrivals have priority."])
+   frame(slot,over)
+   icon(plane[0],slot.grow(-1))
+  return
  elif q and q[0][1]<=0 and u[1]=="depot":info="Clear a finished road tile beside the warehouse."
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","research","farm","lumber","mine","refinery"]:info="Research applies across your nation."
@@ -1050,6 +1063,7 @@ func press(e):
     else:g.selected=[cmd[1]]
     g.set_place("")
     g.refresh()
+   "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
  if map_area!=null and map_area.has_point(p):

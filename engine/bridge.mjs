@@ -21,7 +21,7 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN23 '
+const protocol='AoN24 '
 const compatible=r=>typeof r?.name==='string'&&
  (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
 const mismatch='Different PC game version. Restart the launcher to update.'

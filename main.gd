@@ -1304,10 +1304,23 @@ func qa():
    deck.order_for(selected.front(),"train","bomber",0)
    speed(2,false)
    test_stage=1
-  elif test_stage==1 and airbase[34].strip=="takeoff":
-   mouse=Vector2(size.x-463,size.y-25)
+  elif test_stage==1:
+   var launches=deck.buttons.filter(func(item):return item[1][0]=="dispatch")
+   if not launches:return
+   if airbase[34].strip!="clear" or units.has(launches[0][1][2]):
+    push_error("Aircraft exposed before launch")
+    get_tree().quit(1)
+    return
+   var click=InputEventMouseButton.new()
+   click.position=launches[0][0].get_center()
+   click.button_index=MOUSE_BUTTON_LEFT
+   click.pressed=true
+   deck.press(click)
    test_stage=2
-  elif test_stage==2 and airbase[34].strip=="clear":
+  elif test_stage==2 and airbase[34].strip=="takeoff":
+   mouse=Vector2(size.x-463,size.y-25)
+   test_stage=3
+  elif test_stage==3 and airbase[34].strip=="clear":
    snap_qa("roster")
    print("Airfield launch and roster complete")
    get_tree().quit()
