@@ -87,12 +87,13 @@ func test():
   vis.retire({"from":905,"t":10,"seat":0,"k":k})
   vis.advance_remains(16)
   var debris=tile.ruin
-  var material=vis.frame_sheet(debris,0)
+  # The burning shell stands on its lot; rubble with no later stage lies flat.
+  var material=vis.frame_sheet(debris,0,vis.depth_lot(k,build.model,1 if k=="gate" else 0)) if tile.has("ruin2") else vis.ruin_sheet(debris,0)
   if not build.parts.is_empty() or build.sprite.material_override!=material:
    printerr("Wrong debris after construction loss ",k)
    quit(60)
    return
-  vis.advance_remains(620)
+  vis.advance_remains(920)
  # Building frames carry the solid lot their pixels take depth from, a gate
  # only its arch line along the turned axis; troops stand on a point.
  for probe in [[906,"hq",0,Vector2(2.3,2.3)],[907,"gate",0,Vector2(0.,1.8)],[908,"gate",1,Vector2(1.8,0.)],[909,"rifle",0,Vector2.ZERO]]:
@@ -429,13 +430,29 @@ func test():
     if vis.remains.is_empty():
      quit(42)
      return
-    if rig.get("wreck",0)!=(2 if rig.tile.has("ruin2") else 1) or rig.sprite.material_override!=vis.frame_sheet(rig.tile.get("ruin2",rig.tile.get("ruin",m.get("ruin"))),0):
+    # Settled rubble lies flat in its baked projection so it never hides
+    # anything behind it, and it lays a scar of beaten ground on the lot.
+    var settled=vis.ruin_sheet(rig.tile.get("ruin2",rig.tile.get("ruin",m.get("ruin"))),0)
+    if rig.get("wreck",0)!=(2 if rig.tile.has("ruin2") else 1) or rig.sprite.material_override!=settled or not settled.get_shader_parameter("projected_ground"):
      printerr("Missing settled wreck ",k)
      quit(38)
      return
+    if vis.scars.is_empty() or vis.scars.back().at.distance_to(Vector2(rig.root.position.x,rig.root.position.z))>.01:
+     printerr("Missing ground scar ",k)
+     quit(70)
+     return
     vis.advance_remains(610)
+    if vis.remains.is_empty():
+     printerr("Rubble cleared too soon ",k)
+     quit(71)
+     return
+    vis.advance_remains(910)
     if not vis.remains.is_empty():
      quit(14)
+     return
+    if vis.scars.filter(func(s):return s.fade<0.).size()>vis.SCAR_CAP:
+     printerr("Ground scars past their cap")
+     quit(72)
      return
     continue
   if m.get("marine",false):

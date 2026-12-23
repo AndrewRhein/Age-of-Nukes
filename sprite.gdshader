@@ -11,6 +11,8 @@ uniform vec3 team;
 uniform bool is_ground=false;
 uniform bool projected_ground=false;
 uniform bool blueprint=false;
+// Screen-door fade for rubble being cleared away: 0 solid, 1 gone.
+uniform float fade=0.;
 uniform bool steel=false;
 // Half extents of the solid lot under a building frame, in world tiles
 // along x and z. Zero for troops, trees and other upright sprites.
@@ -52,6 +54,7 @@ void fragment(){
   if(breached(spot,!is_ground&&!projected_ground&&spot.y<-.12))discard;
   c=fractured(c,spot);
  }
+ if(fade>0.&&fract(sin(dot(floor(FRAGCOORD.xy),vec2(12.9898,78.233)))*43758.5453)<fade)discard;
  if(blueprint){
   if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
   c=mix(c,vec3(.40,.67,.81),.51);
