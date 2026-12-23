@@ -1937,8 +1937,8 @@
   "skin": false,
   "texture": "lab",
   "side": 224,
-  "cols": 6,
-  "rows": 1,
+  "cols": 24,
+  "rows": 2,
   "scale": 0.086922,
   "states": [
    "build1",
@@ -1978,7 +1978,12 @@
       1.05397,
       0.92516
      ]
-    ]
+    ],
+    "anim": {
+     "start": 24,
+     "count": 24,
+     "fps": 6
+    }
    }
   ]
  },

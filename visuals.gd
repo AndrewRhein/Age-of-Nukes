@@ -519,6 +519,8 @@ func update_kit(rig,u,d,seat,air,time,action):
  if model.get("flat",false):
   var frame=int(tile.slot)
   if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
+  # Standing buildings with moving parts loop their baked frames, each from its own phase.
+  elif tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]

@@ -575,6 +575,8 @@ function spritePortrait(e,v,slot){
 function spriteTile(e,row){
  const v=e.variants[row],tile={...spriteFrame(e,v,'build')}
  if(v.fire)tile.fire=v.fire
+ // Looping frames of the standing building: start slot, frame count and speed.
+ if(v.anim)tile.anim=v.anim
  const work=['build1','build2','build3'].map(st=>spriteFrame(e,v,st))
  if(work.every(Boolean))tile.work=work
  if(v.frames.destroyed1!==undefined)Object.assign(tile,{ruin:spriteFrame(e,v,'destroyed1'),ruin2:spriteFrame(e,v,'destroyed2')})

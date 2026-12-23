@@ -199,13 +199,21 @@ func test():
         printerr("Wrong damage sites ",k," ",hp)
         quit(65)
         return
-       vis.update(u,0.,1.,true)
+       # Animated buildings change frame over time; hold the clock for them.
+       vis.update(u,0.,.35 if frames[frame].has("anim") else 1.,true)
        if surface.material_override!=material:
         printerr("Damage material changed at constant health ",k)
         quit(66)
         return
     u[14]=0
     vis.update(u,.016,.36,true)
+    if rig.model.has("anim"):
+     var still=rig.frame
+     vis.update(u,.016,.36+1./float(rig.model.anim.fps),true)
+     if rig.frame==still or rig.frame<int(rig.model.anim.start) or rig.frame>=int(rig.model.anim.start)+int(rig.model.anim.count):
+      printerr("Building animation does not advance ",k)
+      quit(67)
+      return
    if m.turret:
     # A full turn sweeps a disk centered on the mount, not the lot center.
     for part in rig.parts:

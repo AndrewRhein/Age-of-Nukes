@@ -31,9 +31,11 @@ vm.runInThisContext(grab(/function makeHelpers\(root\)\{[\s\S]*?\n\}\n/) + '\ngl
 vm.runInThisContext(grab(/function bakeShading\(root\)\{[\s\S]*?\n\}\n/) + '\nglobal.bakeShading = bakeShading;');
 vm.runInThisContext(fs.readFileSync(path.join(KITDIR, 'building-kit.js'), 'utf8'), { filename: 'building-kit.js' });
 // The field grows instead of being built: register grow1..grow3 as states of their own.
-const register = global.registerBuilding;
+// Buildings may also carry `anim: { frames, fps, run(root, t) }`: run poses the finished
+// building at phase t in [0, 1); the frames loop in the game while it stands.
+const register = global.registerBuilding, RAW = {};
 global.registerBuilding = b => {
-  register(b);
+  register(b); RAW[b.id] = b;
   for (const g of ['grow1', 'grow2', 'grow3']) if (b[g]) register({ ...Object.fromEntries(Object.entries(b).filter(([k]) => !/^(build\d|destroyed\d|grow\d)$/.test(k))), id: b.id + '--' + g, build: b[g] });
 };
 for (const f of fs.readdirSync(path.join(KITDIR, 'buildings')).filter(f => f.endsWith('.js')).sort())
@@ -216,11 +218,13 @@ async function jobs() {
 }
 
 (async () => {
-  const outArt = path.join(ROOT, 'art/buildings'), dataFile = path.join(ROOT, 'data/building-sprites.json');
+  // BAKE_OUT bakes into another folder (art/buildings and data/ below it) for trials.
+  const OUT = process.env.BAKE_OUT || ROOT, outArt = path.join(OUT, 'art/buildings'), dataFile = path.join(OUT, 'data/building-sprites.json');
+  fs.mkdirSync(path.dirname(dataFile), { recursive: true });
   fs.mkdirSync(outArt, { recursive: true });
   const data = fs.existsSync(dataFile) ? JSON.parse(fs.readFileSync(dataFile, 'utf8')) : {};
   for (const job of await jobs()) {
-    const t0 = Date.now(), cols = (job.states || STATES).length;
+    const t0 = Date.now(), states = (job.states || STATES).length;
     // Origin and scale come from the finished building of the first variant.
     const first = make(job.variants[0].id, null, 0), B = bounds(first.root), size = B.getSize(new THREE.Vector3());
     const place = new THREE.Vector3(-(B.min.x + B.max.x) / 2, -B.min.y, -(B.min.z + B.max.z) / 2);
@@ -231,17 +235,22 @@ async function jobs() {
       if (vr.stages) ids.forEach((id, i) => { if ((job.states || STATES)[i] !== 'build') ids[i] = null; });
       // Frame on everything any state draws, so nothing is clipped and nothing shifts.
       let r = 0, top = 0, bottom = 0;
-      for (const id of ids.filter(Boolean)) {
+      const anim = RAW[vr.id] && RAW[vr.id].anim;
+      const poses = ids.filter(Boolean).map(id => [id, null]).concat(anim ? Array.from({ length: anim.frames }, (_, f) => [vr.id, f / anim.frames]) : []);
+      for (const [id, t] of poses) {
         const m = make(id, place, vr.turn);
+        if (t !== null) anim.run(m.root, t);
         triangles(m.pivot, (...T) => T.forEach(t => { const [x, y] = proj(t.x * scale, Math.max(0, t.y) * scale, t.z * scale); r = Math.max(r, Math.abs(x)); top = Math.min(top, y); bottom = Math.max(bottom, y); }));
         dispose(m.pivot);
       }
       const span = Math.max(2 * r, bottom - top) * 1.04, anchor = .5 - (top + bottom) / (2 * span);
-      return { ...vr, ids, span: +span.toFixed(5), anchor: +anchor.toFixed(5) };
+      return { ...vr, ids, anim, span: +span.toFixed(5), anchor: +anchor.toFixed(5) };
     });
+    const animated = variants.filter(v => v.anim);
+    const cols = Math.max(states, ...animated.map(v => v.anim.frames));
     const side = Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(Math.max(...variants.map(v => v.span)) * PX_PER_TILE / 16) * 16));
-    const sheet = new PNG({ width: side * cols, height: side * variants.length });
-    const entry = { texture: job.key, side, cols, rows: variants.length, scale: +scale.toFixed(6), states: job.states || STATES,
+    const sheet = new PNG({ width: side * cols, height: side * (variants.length + animated.length) });
+    const entry = { texture: job.key, side, cols, rows: variants.length + animated.length, scale: +scale.toFixed(6), states: job.states || STATES,
       footprint: [size.x * scale, size.z * scale].map(v => +v.toFixed(4)), name: spec(job.variants[0].id).name, variants: [] };
     variants.forEach((vr, row) => {
       const frames = {};
@@ -254,7 +263,19 @@ async function jobs() {
         if (st === 'build' && !['road', 'bridge', 'runway', 'field'].includes(job.game)) entry.fire = entry.fire || [], vr.fire = fireSeats(depthOf(m.pivot, side, vr.span, vr.anchor, scale), side, side / vr.span, vr.anchor, px);
         dispose(m.pivot);
       });
-      entry.variants.push({ id: vr.id, turn: vr.turn, span: vr.span, anchor: vr.anchor, frames, ...(vr.fire ? { fire: vr.fire } : {}) });
+      // Looping animation of the finished building, one row below the states.
+      let anim;
+      if (vr.anim) {
+        const animRow = variants.length + animated.indexOf(vr);
+        for (let f = 0; f < vr.anim.frames; f++) {
+          const m = make(vr.id, place, vr.turn); vr.anim.run(m.root, f / vr.anim.frames);
+          const px = shoot(m, side, vr.span, vr.anchor, scale);
+          for (let y = 0; y < side; y++) Buffer.from(px.buffer, y * side * 4, side * 4).copy(sheet.data, ((animRow * side + y) * sheet.width + f * side) * 4);
+          dispose(m.pivot);
+        }
+        anim = { start: animRow * cols, count: vr.anim.frames, fps: vr.anim.fps || 8 };
+      }
+      entry.variants.push({ id: vr.id, turn: vr.turn, span: vr.span, anchor: vr.anchor, frames, ...(vr.fire ? { fire: vr.fire } : {}), ...(anim ? { anim } : {}) });
     });
     delete entry.fire;
     fs.writeFileSync(path.join(outArt, job.key + '.png'), PNG.sync.write(sheet));

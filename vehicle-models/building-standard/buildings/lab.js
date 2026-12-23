@@ -18,6 +18,8 @@ const DK=[52,60,66], LT=[255,226,160], W=[214,220,222];
 const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar});
 
 registerBuilding({ id:'lab', name:'Radar station', role:'Long-range detection, reveals a wide area · 3 × 3 tiles', dist:90, ty:11, seed:343,
+// in the game the dish and its turntable sweep a full turn every four seconds
+anim:{ frames:24, fps:6, run(root,t){ for(const n of ['alidade','dish']){ const g=root.getObjectByName(n); if(g) g.rotation.y+=2*Math.PI*t; } } },
 
 build(H){
   const {m,mesh,bb,bx,shade,pick,drum,tufts,BLU,RED}=H;
@@ -108,7 +110,7 @@ function drumTower(H,{h=DH,bare=0,burnt=0}={}){ const {m,add,mesh,bb,shade,pick,
     [.82,.90].forEach(t=>{ const [x,z]=at2(t,DR+.4); add(new THREE.BoxGeometry(.5,.28,.5),m.lamp,x,3.6,z); }); } }
 
 // alidade: the turning box on the drum with its stairs, cabinets and yoke arms up to the elevation bearings
-function alidade(H,{burnt=0}={}){ const {group,add,merge,bb,shade,pick,m,THREE}=H, g=group(DX,DH,DZ); g.rotation.y=YAW; const L=[],Q=[],c=burnt?[70,68,64]:null;
+function alidade(H,{burnt=0}={}){ const {group,add,merge,bb,shade,pick,m,THREE}=H, g=group(DX,DH,DZ); g.name='alidade'; g.rotation.y=YAW; const L=[],Q=[],c=burnt?[70,68,64]:null;
   L.push([H.at(new THREE.CylinderGeometry(3.6,3.8,.6,24),0,.3,0),c||[90,96,100]]);
   bb(L,-3.4,3.0,.6,AH,-3.0,3.0,c||[196,202,204]); for(let i=0;i<5;i++) for(let j=0;j<2;j++) bb(L,-3.3+i*1.26+.05,-3.3+(i+1)*1.26-.05,.7+j*1.15,.7+(j+1)*1.15-.06,3.0,3.14,c||shade([204,210,212],.12));
   for(let i=0;i<5;i++) for(let j=0;j<2;j++) bb(L,-3.3+i*1.26+.05,-3.3+(i+1)*1.26-.05,.7+j*1.15,.7+(j+1)*1.15-.06,-3.14,-3.0,c||shade([204,210,212],.12));
@@ -122,7 +124,7 @@ function alidade(H,{burnt=0}={}){ const {group,add,merge,bb,shade,pick,m,THREE}=
 // the dish: paraboloid of lapped panels over a dark backing, pale back skin, radial ribs, hub and counterweight,
 // quadripod feed legs and subreflector. Built along local +X, then tipped up (el) and turned (yaw).
 function dish(H,{at=null,yaw=YAW,el=EL,roll=0,panels=1,feed=1,burnt=0,hole=0,flat=0,keep=null}={}){ const {group,add,merge,bb,bg,shade,pick,m,THREE}=H;
-  const pos=at||[DX,AXY,DZ], g=group(...pos); g.rotation.set(0,yaw,0); const e=group(0,0,0,g); e.rotation.set(roll,0,el); if(flat===2) e.scale.set(.45,1,1);
+  const pos=at||[DX,AXY,DZ], g=group(...pos); g.name='dish'; g.rotation.set(0,yaw,0); const e=group(0,0,0,g); e.rotation.set(roll,0,el); if(flat===2) e.scale.set(.45,1,1);
   const X=r=>VX+r*r/(4*FOC), P=(r,t)=>[X(r),Math.cos(t)*r,Math.sin(t)*r], rings=[1.2,2.6,4.0,5.4,6.8,8.1,R], F=[],B=[],K=[], cols=burnt?[[120,118,114],[96,94,90],[140,136,130],[80,78,74]]:DISH;
   for(let j=0;j<rings.length-1;j++){ const n=8+j*6, r0=rings[j], r1=rings[j+1]; for(let i=0;i<n;i++){ const t0=i/n*Math.PI*2+(j%2)*Math.PI/n, t1=(i+1)/n*Math.PI*2+(j%2)*Math.PI/n, C=[P(r0,t0),P(r1,t0),P(r1,t1),P(r0,t1)];
     plate4(THREE,B,C,[1,0,0],-.06,burnt?[30,28,26]:[64,70,74],0);
