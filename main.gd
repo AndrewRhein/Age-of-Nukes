@@ -1,4 +1,5 @@
 extends Node3D
+const Rounds=preload("res://projectiles.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
 const LIGHT=Color("e4edea")
@@ -71,6 +72,8 @@ var intent=""
 var formation="line"
 var show_vision=true
 var msg=""
+var match_msg=""
+var chatting=false
 var update_scene=true
 
 func _ready():
@@ -213,6 +216,9 @@ func receive(p):
   effects.clear()
   attack=false
   place=""
+  if not p.online or not chatting:
+   chatting=false
+   match_msg=""
   showing_menu=false
   vis.battlefield(p)
   for o in p.nodes:nodes[int(o[0])]=o
@@ -225,17 +231,19 @@ func receive(p):
   update_scene=true
  elif p.has("tick") and page=="game":
   if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
+  var ending_god=state.get("god",false) and not p.god
   state=p
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   vis.set_fog(state.fog,state.shade)
-  update_intel(fresh,vis.visibility)
+  update_intel(fresh,vis.visibility,ending_god)
   for id in p.lost:
    nodes.erase(int(id))
    vis.remove(int(id))
   units=fresh
+  deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
@@ -244,11 +252,11 @@ func receive(p):
 
 # Keep only the last visible building pose, separate from selectable
 # units and order targets. Scout the center tile to invalidate the record.
-func update_intel(fresh,light):
+func update_intel(fresh,light,ending_god=false):
  for id in units:
   if fresh.has(id):continue
   var u=units[id]
-  if not own(u) and db.types[u[1]].get("b",false):
+  if not ending_god and not own(u) and db.types[u[1]].get("b",false):
    last_seen[id]=u
   else:vis.remove(id)
  for id in last_seen.keys():
@@ -266,12 +274,20 @@ func draw_intel():
    if not vis.objs.has(id):vis.update(u,0.,visual_clock,true)
   else:vis.remove(id)
 
+func direct_effect(start,target,k,tick,air=false):
+ var style=Rounds.kind(k,air)
+ if style=="torpedo":
+  start.y=.04
+  target.y=.04
+ var flight=Rounds.duration(style,start.distance_to(target))
+ effects.append([start,target,0.,style,k,flight,flight+(.35 if style=="shot" else .42),tick])
+
 func dispatch_effects():
  while waiting_fx and waiting_fx.front().t<=motion.cursor+.03:
   var f=waiting_fx.pop_front()
   if effects.size()>=(94 if session.stress else 256):continue
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
-  if not on_screen(Vector2(f.x,f.y),90):continue
+  if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):continue
   var pt=Vector3(f.x,.4,f.y)
   var end=pt
   var kind="shot"
@@ -292,8 +308,8 @@ func dispatch_effects():
     flight=.1*f.flight
     ttl=flight
     end.y=.14
-  var elapsed_fx=maxf(0.,(motion.cursor-f.t)*.1)
-  effects.append([pt,end,elapsed_fx,kind,f.k,flight,ttl,f.t])
+  if kind=="shot":direct_effect(pt,end,f.k,f.t,f.get("toAir",false))
+  else:effects.append([pt,end,0.,kind,f.k,flight,ttl,f.t])
   if effects.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
 
 func move_camera():
@@ -349,7 +365,7 @@ func _process(dt):
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
  if page=="game" and state:
   var delta=Vector2.ZERO
-  if not showing_menu and not deck.tree_open:
+  if not chatting and not showing_menu and not deck.tree_open:
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    delta+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
    if delta!=Vector2.ZERO:
@@ -459,6 +475,8 @@ func edit(txt,x,y,w,limit):
  n.max_length=limit
  return n
 func home():
+ chatting=false
+ match_msg=""
  page="home"
  status=""
  lobby={}
@@ -553,7 +571,7 @@ func fire_demo():
  if k in ["arty","mlrs","mortar"]:
   effects.append([start,target,0.,"arc",k,.7,.7,0])
   effects.append([target,target,-.7,"impact",k,0.,.84,0])
- else:effects.append([start,target,0.,"shot",k,.17,.52,0])
+ else:direct_effect(start,target,k,0)
  inspect_firing+=1
  tone(49,.33,true)
 
@@ -659,6 +677,29 @@ func one():
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
  send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
  tone(460,.08)
+
+func open_chat():
+ if chatting or showing_menu or state.dead or state.win!=-1:return
+ if deck.tree_open:deck.toggle_tree()
+ dragging=false
+ minimoving=false
+ pan=false
+ pipe_start=0
+ chatting=true
+ ui_tag=""
+ refresh()
+
+func close_chat():
+ chatting=false
+ match_msg=""
+ ui_tag=""
+ refresh()
+
+func submit_chat():
+ var text=match_msg.strip_edges()
+ if text!="":send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
+ close_chat()
+
 func speed(s,paused):
  if not session.online:send({"op":"speed","speed":s,"pause":paused})
 func flip():
@@ -721,7 +762,8 @@ func refresh():
  if selected:survey=0
  var u=one()
  var finished=state.win!=-1 or state.dead
- var tag=str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,u[17] if u else [],u[18].size() if u else 0,sound])
+ if finished:chatting=false
+ var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  if tag==ui_tag:return
  ui_tag=tag
@@ -735,6 +777,13 @@ func refresh():
    button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;refresh())
   button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
   return
+ if chatting:
+  var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),120)
+  chat.placeholder_text="Message the match   ·   Enter to send, Esc to cancel" if session.online else "Solo chat   ·   /god toggles resources and vision"
+  chat.caret_column=match_msg.length()
+  chat.text_changed.connect(func(text):match_msg=text)
+  chat.text_submitted.connect(func(_text):submit_chat())
+  chat.grab_focus()
 
 func mini_click(p):
  return deck.mini_click(p)
@@ -868,7 +917,9 @@ func _unhandled_input(e):
    return
   if page=="lobby" and e.keycode==KEY_ESCAPE:leave();return
   if page!="game" or not state:return
+  if chatting:return
   if not showing_menu and not state.dead and state.win==-1:
+   if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat();return
    if e.keycode==KEY_F2:deck.toggle_tree();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
@@ -896,7 +947,7 @@ func _unhandled_input(e):
     set_place("")
     selected=groups[e.keycode].filter(func(id):return units.has(id))
     refresh()
- if page not in ["game","inspect"] or showing_menu:return
+ if page not in ["game","inspect"] or showing_menu or chatting:return
  if e is InputEventMouseMotion:
   mouse=e.position
   if pan:
@@ -954,6 +1005,10 @@ func _unhandled_input(e):
   elif e.double_click:choose(mouse,true)
   else:dragging=true;origin=mouse
 func _input(e):
+ if chatting and page=="game" and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+  close_chat()
+  get_viewport().set_input_as_handled()
+  return
  if e is InputEventMouseButton and not e.pressed:
   if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect":pan=false
   if e.button_index==MOUSE_BUTTON_LEFT:
@@ -1129,11 +1184,33 @@ func paint():
  if note:
   box(12,42,470,34,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
+ if state.get("god",false):
+  box(12,78,205,24,INK)
+  caption("GOD MODE   ·   Solo",Vector2(22,95),14,GOLD)
+ if state.get("chat",[]):draw_chat()
  draw_strategic()
  deck.draw_panel()
  if showing_menu or state.dead or state.win!=-1:
   box(0,0,size.x,size.y,Color("07151b90"))
   box(size.x/2-189,size.y/2-135,378,270,INK)
+
+func draw_chat():
+ # Newest messages stay closest to the editor. Reopen it to recall older lines.
+ var y=size.y-panel_y-55.
+ var font=ThemeDB.fallback_font
+ var wrap=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
+ for j in range(state.chat.size()-1,-1,-1):
+  var entry=state.chat[j]
+  if not chatting and state.tick-entry[2]>120:break
+  var sender=int(entry[0])
+  var text=session.players[sender].name+" · "+entry[1]
+  var height=ceilf(font.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,414,14,-1,wrap).y)+8
+  if y-height<105:break
+  y-=height
+  box(12,y,430,height,Color("08151dd9"))
+  box(12,y,3,height,vis.palette[sender])
+  hud.draw_multiline_string(font,Vector2(21,y+4+font.get_ascent(14)),text,HORIZONTAL_ALIGNMENT_LEFT,414,14,-1,LIGHT,wrap)
+  y-=2
 
 func flight_point(a,b,t,height):
  return a.lerp(b,t)-Vector2(0.,height*4.*t*(1.-t))
@@ -1164,22 +1241,9 @@ func show_fx():
   var a=proj(fx[0])
   var b=proj(fx[1])
   var small=db.types.get(fx[4],{}).get("art",fx[4])=="rifle"
-  if fx[3]=="arc":
-   var t=clampf(age/fx[5],0.,1.)
-   var rocket=fx[4]=="mlrs"
-   var height=clampf(zoom*(26. if rocket else 53. if fx[4]=="arty" else 68.)*fx[5],14.,212.)
-   var tip=flight_point(a,b,t,height)
-   if t<.19:burst(a,zoom*32.,0,1.-t*4.)
-   if rocket:
-    for j in range(1,6):
-     var tail=t-.029*j
-     if tail>0.:burst(flight_point(a,b,tail,height),zoom*(9.+j*2.),4,.68-j*.1)
-    burst(tip,zoom*12.,0)
-   else:
-    if age<.4:burst(a-Vector2(-5,13)*age,zoom*(19.+51.*age),5,.58-age)
-    var dir=(tip-flight_point(a,b,maxf(0.,t-.05),height)).normalized()
-    hud.draw_line(tip-dir*5.*zoom,tip,Color("2e251d"),3.*zoom,true)
-    hud.draw_line(tip-dir*2.*zoom,tip,Color("ffcc68"),1.6*zoom,true)
+  if fx[3] in ["arc","shell","missile","breach","torpedo"]:
+   if age<fx[5]:Rounds.draw_round(self,fx)
+   elif fx[3]!="arc":Rounds.impact(self,b,fx[3],age-fx[5])
   elif fx[3] in ["wreck","impact"]:
    var wreck=fx[3]=="wreck"
    var scale_fx=clampf(zoom*(73. if wreck else 44. if fx[4]=="mortar" else 61.),22.,240.)
@@ -1187,6 +1251,8 @@ func show_fx():
     burst(b+Vector2(0,scale_fx*.14),scale_fx*(.84+age),8+mini(3,int(age*9.)),.78*(1.-age/.48))
    if age<.6:
     burst(b-Vector2(0,scale_fx*age*.39),scale_fx*(.68+age),1 if age<.09 else 2 if age<.24 else 3,clampf(1.35-age*2.25,0.,1.))
+   if not wreck and fx[4]=="arty" and age<.3:
+    hud.draw_arc(b,scale_fx*(.12+age),0,TAU,24,Color(.94,.74,.46,.52*(1.-age/.3)),zoom*2.,true)
    if wreck and age>.19 and age<.6:burst(b+Vector2(-.21,.04)*scale_fx,scale_fx*.59,1 if age<.31 else 2,1.-(age-.19)*2.35)
    var smoke=age/(2.6 if wreck else .84)
    burst(b+Vector2(.42,-.84)*smoke*scale_fx,scale_fx*(.54+smoke),4+mini(3,int(smoke*4)),.84*(1.-smoke))
@@ -1238,7 +1304,11 @@ func qa():
    if rig.parts[rig.model.keys.find("missile")].visible or rig.parts[rig.model.keys.find("east")].position.x>.01:
     get_tree().quit(32)
     return
-   print("Verified launch confirmation, countdown, doors, missile and reset")
+   if not deck.launches.has(int(silo[0])) or deck.route_progress(state.strikes[0],motion.cursor)<=0.:
+    printerr("Missing missile route after liftoff")
+    get_tree().quit(33)
+    return
+   print("Verified launch confirmation, countdown, doors, missile route and reset")
    get_tree().quit()
   return
  if test=="orders":
@@ -1303,10 +1373,23 @@ func qa():
    deck.order_for(selected.front(),"train","bomber",0)
    speed(2,false)
    test_stage=1
-  elif test_stage==1 and airbase[34].strip=="takeoff":
-   mouse=Vector2(size.x-463,size.y-25)
+  elif test_stage==1:
+   var launches=deck.buttons.filter(func(item):return item[1][0]=="dispatch")
+   if not launches:return
+   if airbase[34].strip!="clear" or units.has(launches[0][1][2]):
+    push_error("Aircraft exposed before launch")
+    get_tree().quit(1)
+    return
+   var click=InputEventMouseButton.new()
+   click.position=launches[0][0].get_center()
+   click.button_index=MOUSE_BUTTON_LEFT
+   click.pressed=true
+   deck.press(click)
    test_stage=2
-  elif test_stage==2 and airbase[34].strip=="clear":
+  elif test_stage==2 and airbase[34].strip=="takeoff":
+   mouse=Vector2(size.x-463,size.y-25)
+   test_stage=3
+  elif test_stage==3 and airbase[34].strip=="clear":
    snap_qa("roster")
    print("Airfield launch and roster complete")
    get_tree().quit()
@@ -1477,11 +1560,47 @@ func qa():
    elapsed=0
   elif test_stage==3 and elapsed>.3:
    print("Placement preview ",check.has("valid"))
+   var enter=InputEventKey.new()
+   enter.pressed=true
+   enter.keycode=KEY_ENTER
+   _unhandled_input(enter)
+   if not chatting or not ui.get_children().any(func(child):return child is LineEdit):
+    printerr("Enter did not open match chat")
+    get_tree().quit(5)
+    return
+   var editor=ui.get_child(0)
+   editor.text="QA message"
+   editor.text_changed.emit(editor.text)
+   editor.text_submitted.emit(editor.text)
+   test_stage=4
+   elapsed=0
+  elif test_stage==4 and state.get("chat",[]).is_empty():
+   if elapsed>1.:get_tree().quit(6)
+   return
+  elif test_stage==4:
+   if state.chat[-1][0]!=session.seat or state.chat[-1][1]!="QA message" or session.players[int(session.seat)].name!=profile.name:
+    printerr("Named chat missing ",state.chat)
+    get_tree().quit(7)
+    return
+   match_msg="/god"
+   submit_chat()
+   test_stage=5
+   elapsed=0
+  elif test_stage==5 and not state.get("god",false):
+   if elapsed>1.:get_tree().quit(8)
+   return
+  elif test_stage==5:
+   var fog=Marshalls.base64_to_raw(state.fog)
+   if state.stock.any(func(value):return value!=999999) or Array(fog).any(func(value):return value!=255):
+    printerr("God mode resources or vision missing")
+    get_tree().quit(9)
+    return
+   print("Named chat and solo god mode verified")
    leave()
    inspect()
-   test_stage=4
-  elif test_stage>=4:
-   if test_stage<4+inspect_keys.size():
+   test_stage=6
+  elif test_stage>=6:
+   if test_stage<6+inspect_keys.size():
     cycle(1)
     test_stage+=1
    else:

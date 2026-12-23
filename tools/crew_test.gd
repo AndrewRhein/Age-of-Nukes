@@ -38,6 +38,11 @@ func _init():
  units[6][30]=[[90,90]]
  add_unit(7,"tank","attack","Route blocked")
  var deck=preload("res://command.gd").new(self)
+ if not check_routes(deck):
+  printerr("Strike route visibility or timing failed")
+  quit(42)
+  return
+ print("Pass: minimap liftoff, descent, hidden sources and interrupted launches")
  units[3][34]={"phase":"back","load":31,"value":31}
  if deck.job(units[3])!="Route blocked":
   quit(20)
@@ -96,3 +101,20 @@ func _init():
  print("Pass: resource selection, in-transit cargo and locating a blocked hauler")
  print("Pass: idle and blocked crew selection, cycling and resumed delivery")
  quit()
+
+func check_routes(deck):
+ var warning={"from":7,"lift":50,"end":150,"x":42,"y":91}
+ var source={7:[7,"silo",0,22.,18.]}
+ deck.track_launches([warning],{},40)
+ if deck.launches:return false
+ deck.track_launches([warning],source,50)
+ deck.track_launches([warning],{},80)
+ if deck.launches.get(7)!=[150,Vector2(22.,18.)]:return false
+ if deck.route_progress(warning,67.)!=0. or deck.route_progress(warning,126.)!=1.:return false
+ if absf(deck.route_progress(warning,96.5)-.5)>.0001:return false
+ deck.track_launches([],{},150)
+ deck.track_launches([warning],source,90)
+ if deck.launches:return false
+ deck.track_launches([warning],source,39)
+ deck.track_launches([],{},40)
+ return deck.launches.is_empty()

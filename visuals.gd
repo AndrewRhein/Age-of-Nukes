@@ -193,6 +193,12 @@ func make(u):
  root.add_child(body)
  var model=lot(db.catalog.get(k),u[3],u[4])
  if id==0 and db.catalog.get(k,{}).has("skins"):model=db.catalog[k].skins[study_skin]
+ # Keep rotor spans near a fighter's wingspan without changing the shared kit.
+ if model and k in ["apache","lift"]:
+  model=model.duplicate()
+  var scale_factor=.72
+  model.s*=scale_factor
+  model.footprint=[model.footprint[0]*scale_factor,model.footprint[1]*scale_factor]
  if model and u[1]!=k:
   model=model.duplicate()
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
@@ -547,6 +553,10 @@ func update_kit(rig,u,d,seat,air,time,action):
    body.rotation.y=0
    continue
   match model.keys[j]:
+   "freight":
+    # Only the owner receives a manifest. The viewer and other seats
+    # always see the complete model, regardless of the shipment.
+    part.visible=u.size()<=34 or not u[34] or u[34].load>0
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
     if model.keys[j]=="barrel":

@@ -18,6 +18,7 @@ import {workTicks,capacity} from './gathering.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b']
+const GOD_STOCK=999999
 import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT} from './roster.mjs'
 import {slots,formations} from './formations.mjs'
 export * from './roster.mjs'
@@ -25,8 +26,9 @@ export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)
 const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math.round(x*10000)/10000;
 export const basepoints=[[43,56],[165,152],[152,43],[56,165]];
 export class World{
- constructor(room){
- this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.strikes=[];this.shells=[];this.fx=[];this.notes=[];this.win=-1;this.random=rng(room.seed);
+ constructor(room,allowGod=false){
+ this.allowGod=allowGod&&!room.code
+ this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.strikes=[];this.shells=[];this.fx=[];this.notes=[];this.chat=[];this.win=-1;this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  for(let j=0;j<N*N;j++){
  let x=j%N+.5,y=(j/N|0)+.5,u=x-mid,v=y-mid;
@@ -38,7 +40,7 @@ export class World{
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  room.players.forEach((m,i)=>{
- const [x,y]=basepoints[i],p={...m,id:i,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ const [x,y]=basepoints[i],p={...m,id:i,god:false,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
  p.origin={x:x+.5,y:y+.5}
  p.hq=this.add(i,'hq',x+.5,y+.5);
  this.add(i,'home',x-5,y+1);this.add(i,'camp',x+1.5,y-5.5);this.add(i,'farm',x+6.5,y-.5);this.add(i,'field',x+10.5,y-.5);
@@ -258,7 +260,7 @@ export class World{
  return ok&&(types[k].shore?water>2&&water<o.size**2-1:k==='bridge'?water>0:water===0)
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
- pay(p,k){let priceList=price(p,k);if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>p.stock[j]-=v);return true}
+ pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>p.stock[j]-=v);return true}
  orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=types[a.k].train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k]&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  selection(i,c){return [...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.k!=='fpv'&&a.i===i&&a.hp>0)}
  positions(group,c,x,y){
@@ -281,7 +283,27 @@ export class World{
  const p=this.players[i];if(!p||p.dead||p.forfeit||this.win!==-1)return;
  const {kind,what:k}=c,d=Object.hasOwn(types,k)?types[k]:null,units=this.selection(i,c),a=units[0],tar=this.ids[c.target],x=clamp(c.x/100,1,N-1),y=clamp(c.y/100,1,N-1);
  if(kind==='giveup'){p.forfeit='resigned';return}
- if(kind==='chat'){this.note(-1,p.name+' · '+k);return}
+ if(kind==='chat'){
+  if(typeof k!=='string')return
+  const message=Array.from(k.replace(/\s+/g,' ').trim()).slice(0,120).join('')
+  if(!message)return
+  if(['/god','god mode'].includes(message.toLowerCase())){
+   if(!this.allowGod||i!==0)return this.note(i,'God mode is disabled in multiplayer.')
+   p.god=!p.god
+   if(p.god){
+    p.savedStock=p.stock
+    p.stock=p.stock.map(()=>GOD_STOCK)
+   }else{
+    p.stock=p.savedStock
+    delete p.savedStock
+   }
+   this.note(i,'God mode '+(p.god?'enabled: infinite resources and full vision.':'disabled.'))
+   return
+  }
+  this.chat.push({seat:i,text:message,t:this.tick})
+  if(this.chat.length>30)this.chat.shift()
+  return
+ }
  if(!a)return;
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
@@ -315,6 +337,7 @@ export class World{
  }
  this.schedule(builders,[o],c.queue)
  }else if(kind==='up'){
+   if(k==='dispatch')return air.dispatch(this,a,c.target)
    if(k==='patch')return repair(this,p,units,cell(x,y),c.target,c.queue)
    if(k==='fish'){
     for(const u of units)if(u.k==='fishing'&&!this.land[cell(u.x,u.y)]){
@@ -623,6 +646,7 @@ export class World{
  return path
  }
  moveTo(u,o,range=.47){
+ if(air.fixed(u.k)&&u.job!=='fuel')return air.fly(this,u,o)
  const d=types[u.k];let target=o;
  if(!d.air){
  const original=o
@@ -812,7 +836,7 @@ export class World{
  }else if(u.job==='return'){unloadCargo(p,u,this.tick);this.gather(u)}
  }
  fire(u,t){
- const d=types[u.k],p=this.players[u.i];if(!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
+ const d=types[u.k],p=this.players[u.i];if(!air.fixed(u.k)&&!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
  if(d.sub&&!naval.engage(u))return
  if(u.cd>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
@@ -876,7 +900,20 @@ export class World{
  let friend=this.near(u,t=>!t.inside&&t!==u&&t.i===u.i&&foot(t)&&t.hp<t.max&&dist(t,u)<5,this.nearby(u,5));
  if(friend)friend.hp=Math.min(friend.max,friend.hp+14)
  }
- if(air.fixed(u.k)&&air.sortie(this,u))return
+ if(air.fixed(u.k)){
+  const x=u.x,y=u.y
+  if(!air.sortie(this,u))this.stepOrders(u,p,d)
+  // Orders, cooldowns and a lost target can all leave a plane without
+  // a movement step. A release can also clear the movement flag.
+  if(u.hp>0&&!u.landed&&u.fuelTick===this.tick){
+   if(u.x===x&&u.y===y)air.fly(this,u)
+   u.move=true
+  }
+  return
+ }
+ this.stepOrders(u,p,d)
+ }
+ stepOrders(u,p,d){
  if(d.facility==='heliport'&&d.air){
  if(u.job==='fuel'){
  const base=this.near(u,a=>a.i===u.i&&!a.build&&[d.facility,'airport','carrier','runway'].includes(a.k))||(p.hq.hp>0&&!p.hq.build?p.hq:null);
@@ -992,6 +1029,11 @@ export class World{
   if(Math.abs(delta)>.23)return
  }
  if(target&&this.gap(u,target)<=range){
+  if(u.k==='bomber'){
+   if(!u.move)air.fly(this,u,target)
+   // Complete a pass before dropping on a target behind the aircraft.
+   if((target.x-u.x)*Math.cos(u.angle)+(target.y-u.y)*Math.sin(u.angle)<-1||this.gap(u,target)>range)return
+  }
   this.fire(u,target)
   if(u.k==='bomber'&&u.fired===this.tick){
    u.bombs--
@@ -1025,6 +1067,7 @@ export class World{
  step(){
  if(this.win!==-1)return;
  this.tick++;
+ for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  strategic.tick(this)
  if(this.tick%10===0)for(const [id,p] of this.contacts)if(this.tick>=p.until)this.contacts.delete(id)
  if(this.tick%T===0)pump(this)
