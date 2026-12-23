@@ -15,9 +15,11 @@ import {begin,afterBuild} from './construction.mjs'
 import {claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {startTrade,tradeStep,paved,truckExit} from './trade.mjs'
 import {workTicks,capacity} from './gathering.mjs'
+import {startPoints,desert,desertPlan,terrainAt,placeDesert,plenty} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
-export const colors=['#3687ff','#f2574c','#00c198','#edb12b']
+// Player colours. Seats use the first four unless the setup screen picks others.
+export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9']
 const GOD_STOCK=999999
 import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT} from './roster.mjs'
 import {slots,formations} from './formations.mjs'
@@ -30,17 +32,17 @@ export class World{
  this.allowGod=allowGod&&!room.code
  this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.strikes=[];this.shells=[];this.fx=[];this.notes=[];this.chat=[];this.win=-1;this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
+ // Match options. Defaults reproduce the original large maps and rules.
+ this.pop=clamp(Math.round(+room.pop||POP),25,POP)
+ const bases=this.bases=startPoints(room,basepoints,mid)
+ const plan=desert(room.map)?desertPlan(room,bases,mid):null
  for(let j=0;j<N*N;j++){
- let x=j%N+.5,y=(j/N|0)+.5,u=x-mid,v=y-mid;
- let d=83-Math.pow(Math.abs(u)**3.4+Math.abs(v)**3.4,1/3.4)+1.35*Math.cos(u*.38)*Math.cos(v*.38)+.7*Math.cos(u*.68)*Math.cos(v*.68);
- if(room.map===1)d-=Math.max(0,28-Math.abs(u)*1.3);
- if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23+1.7*Math.cos(u*.5));
- for(let [a,b] of basepoints)d=Math.max(d,17-Math.hypot(x-a,y-b));
+ const d=terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  room.players.forEach((m,i)=>{
- const [x,y]=basepoints[i],p={...m,id:i,god:false,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ const [x,y]=bases[i],p={...m,id:i,god:false,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
  p.origin={x:x+.5,y:y+.5}
  p.hq=this.add(i,'hq',x+.5,y+.5);
  this.add(i,'home',x-5,y+1);this.add(i,'camp',x+1.5,y-5.5);this.add(i,'farm',x+6.5,y-.5);this.add(i,'field',x+10.5,y-.5);
@@ -67,7 +69,8 @@ export class World{
  let score=(X-x)**2+(Y-y)**2+Math.abs(X-Y-x+y)*10;
  if(score<best){best=score;sx=X;sy=Y}
  }
- let boat=this.add(i,'boat',sx,sy);boat.angle=-.46;
+ // Inland maps can lack open water within reach of a start.
+ if(sx!==undefined){let boat=this.add(i,'boat',sx,sy);boat.angle=-.46}
  
  });
  if(room.conquest&&!room.stress){
@@ -75,12 +78,13 @@ export class World{
   for(const p of this.players){deploy(this,p);this.recount()}
   for(const u of this.army)applyTier(u,this.players[u.i],types[u.k])
  }
- for(let i=0;i<520;i++){
+ if(plan)placeDesert(this,plan,N,rand,reserve,bases)
+ else for(let i=0;i<520;i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
  if(r===3){
   // Use a smaller number of paired outlying deposits. Preserve the
   // starting well and avoid consuming random numbers used for terrain.
-  const away=(x,y)=>basepoints.every(([a,b])=>Math.hypot(x-a,y-b)>22)
+  const away=(x,y)=>bases.every(([a,b])=>Math.hypot(x-a,y-b)>22)
   if(i%12===4&&away(x,y)&&reserve(this,x,y)){
    for(const [dx,dy] of [[6,0],[0,-6],[-6,0],[0,6]]){
     if(away(x+dx,y+dy)&&reserve(this,x+dx,y+dy,5))break
@@ -91,14 +95,43 @@ export class World{
  let many=r===1?12+rand()*24:4;
  for(let j=0;j<many;j++){
  let X=Math.round(x+(rand()-.5)*Math.sqrt(many)),Y=Math.round(y+(rand()-.5)*Math.sqrt(many));
- if(this.free(X,Y)&&basepoints.every(([a,b])=>Math.hypot(X-a,Y-b)>20))this.node(X,Y,r)
+ if(this.free(X,Y)&&bases.every(([a,b])=>Math.hypot(X-a,Y-b)>20))this.node(X,Y,r)
  }}
  this.recount();
  if(room.city&&!room.code&&!room.conquest)this.city();
+ if(!room.code&&!room.stress)this.options(room)
+ }
+ // Solo setup screen options, applied after the opening is built.
+ options(room){
+  const more=plenty[room.resources]??1
+  const era=clamp(room.era|0,0,2)
+  for(const p of this.players){
+   if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
+   if(era>p.era){
+    setEpoch(p,era)
+    for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
+   }
+  }
+  if(['hq','time'].includes(room.victory))this.victory=room.victory
+  if(room.victory==='time')this.deadlineTick=clamp(room.minutes|0||30,5,240)*60*T
+  this.recount()
+  if(room.god&&this.allowGod)this.godMode(this.players[0],true)
+ }
+ godMode(p,on){
+  if(!!p.god===on)return
+  p.god=on
+  if(on){
+   p.savedStock=p.stock
+   p.stock=p.stock.map(()=>GOD_STOCK)
+  }else{
+   p.stock=p.savedStock
+   delete p.savedStock
+  }
+  this.recount()
  }
  // Optional solo scene, using the actual placement grid, economy and unit orders.
  city(){
-  const p=this.players[0],[X,Y]=basepoints[0];
+  const p=this.players[0],[X,Y]=this.bases[0];
   supplyBase(this,p)
   const plot=(k,x,y)=>{
    const s=this.snap(k,X+x,Y+y)
@@ -175,7 +208,7 @@ export class World{
  }
  layoutChanged(){this.layout++;this.regions=null}
  free(x,y){let j=x+y*N;return !this.oilLand[j]&&this.land[j]&&!this.block[j]&&!this.fields[j]}
- node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
+ node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):desert(this.room.map)?[15,15,15,6,7][this.random()*5|0]:this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
  footprint(o,f){let d=o.size/2,dx=(o.span||o.size)/2;for(let y=Math.round(o.y-d);y<o.y+d-.01;y++)for(let x=Math.round(o.x-dx);x<o.x+dx-.01;x++)f(y*N+x)}
  add(i,k,x,y,unfinished=false,shape=null){
  let d=types[k]||{hp:1,size:1},p=this.players[i],max=d.hp;
@@ -246,9 +279,10 @@ export class World{
  let p=this.players[o.i];if(o.inside){p.used+=types[o.k].pop||1;continue}this.active.push(o);
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
- if(o.b){if(!o.build){if(types[o.k].producer)p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(POP,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
+ if(o.b){if(!o.build){if(types[o.k].producer)p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(this.pop,p.cap+(types[o.k].capacity||0));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else if(!types[o.k].transient){p.used+=types[o.k].pop||1;this.army.push(o)}
  }
+ for(const p of this.players)if(p.god)p.cap=this.pop
  refresh(this)
  }
  snap(k,x,y){let {size,span}=types[k],width=span||size;return {span,x:Math.round(x-width/2)+width/2,y:Math.round(y-size/2)+size/2,size}}
@@ -289,15 +323,8 @@ export class World{
   if(!message)return
   if(['/god','god mode'].includes(message.toLowerCase())){
    if(!this.allowGod||i!==0)return this.note(i,'God mode is disabled in multiplayer.')
-   p.god=!p.god
-   if(p.god){
-    p.savedStock=p.stock
-    p.stock=p.stock.map(()=>GOD_STOCK)
-   }else{
-    p.stock=p.savedStock
-    delete p.savedStock
-   }
-   this.note(i,'God mode '+(p.god?'enabled: infinite resources and full vision.':'disabled.'))
+   this.godMode(p,!p.god)
+   this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision and maximum population.':'disabled.'))
    return
   }
   this.chat.push({seat:i,text:message,t:this.tick})
@@ -407,6 +434,12 @@ export class World{
      if(split&&u.job==='gather')u.task=assignment(tar)
     }
    }
+ }else if(kind==='delete'){
+   // One unit or building per command, like the Delete key in the client.
+   const o=units.at(-1)
+   if(o.passengers?.length)this.unload(o)
+   if(o.plan)price(p,o.k).forEach((v,j)=>p.stock[j]+=v)
+   o.hp=0
  }else if(kind==='stop')for(let u of units){
    u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;u.source=0;u.resource=undefined
    if(u.job!=='fuel'){this.idle(u);u.braced=true}
@@ -827,7 +860,7 @@ export class World{
    u.busy=ticks
  }
  if(u.job==='build'){
- if(o.build){o.build--;if(!o.build){this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
+ if(o.build){o.build=p.god?0:o.build-1;if(!o.build){this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(types[o.k].time*T))}
  else o.hp=Math.min(o.max,o.hp+2);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
@@ -881,7 +914,8 @@ export class World{
    for(const a of this.nearby(u,5+u.size))if(!a.inside&&a.i===u.i&&a.hp>0&&a.hp<a.max&&foot(a)&&this.gap(a,u)<=5&&a.treated!==this.tick){a.hp=Math.min(a.max,a.hp+5);a.treated=this.tick}
  }
 
- if(u.q.length&&(u.q[0].left-=p.power&&['mill','works','garage'].includes(u.k)?1.25:1)<=0){
+ // God mode finishes the current order on its first step.
+ if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-(p.power&&['mill','works','garage'].includes(u.k)?1.25:1))<=0){
  const k=u.q[0].k
  if(!types[k].tech&&!this.spawn(u,k)){u.q[0].left=0;return}
  u.q.shift()
@@ -1051,6 +1085,7 @@ export class World{
  settleDefeats(){
   for(const p of this.players){
    if(p.dead)continue
+   if(!p.forfeit&&this.victory==='hq'&&(p.hq.hp<=0||p.hq.plan))p.forfeit='lost the headquarters'
    if(!p.forfeit){
     if(p.hq.hp>0&&!p.hq.build)continue
     if(this.owned.some(a=>a.i===p.id&&a.b&&a.hp>0&&!a.build&&types[a.k].producer)){
@@ -1065,6 +1100,18 @@ export class World{
    for(const a of this.owned)if(a.i===p.id)a.hp=0
    this.note(-1,p.name+' '+(p.forfeit||'lost the last unit producer'))
   }
+ }
+ // Time limit: the highest standing investment wins, ties to the lower seat.
+ worth(p){
+  let value=0
+  for(const u of this.owned)if(u.i===p.id&&!u.build&&u.hp>0&&!types[u.k].transient)value+=(types[u.k].cost||[]).reduce((a,b)=>a+b,0)
+  return value
+ }
+ timeUp(){
+  const live=this.players.filter(p=>!p.dead&&!p.forfeit)
+  if(!live.length)return
+  const best=live.reduce((a,b)=>this.worth(b)>this.worth(a)?b:a)
+  for(const p of live)if(p!==best)p.forfeit='was outscored at the time limit'
  }
  ai(p){commandBase(this,p)}
  step(){
@@ -1123,6 +1170,7 @@ export class World{
  if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
  }}
+ if(this.deadlineTick&&this.tick===this.deadlineTick)this.timeUp()
  this.settleDefeats()
  for(const a of this.owned)if(a.inside){let t=this.ids[a.inside];if(!t||t.hp<=0)a.hp=0;else{a.x=t.x;a.y=t.y}}
  this.owned=this.owned.filter(o=>o.hp>0);

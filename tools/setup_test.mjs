@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import {World,types,maps,N,POP,cell} from '../engine/sim.mjs'
+import {desert,sizes,plenty} from '../engine/maps.mjs'
+import {regions} from '../engine/regions.mjs'
+// Setup screen options and the desert maps.
+const seats=n=>Array.from({length:n},(_,i)=>({name:'P'+i,civ:i%4,bot:i>0}))
+const run=(w,n)=>{while(n--)w.step()}
+
+// Defaults keep the original rules and the original large map shapes.
+for(const map of [0,1,2]){
+ const a=new World({players:seats(2),map,seed:77})
+ const b=new World({players:seats(2),map,seed:77,size:2,resources:1,era:0,pop:POP})
+ assert.deepEqual(Array.from(a.terrain),Array.from(b.terrain),'map '+map)
+ assert.deepEqual(a.players[0].stock,b.players[0].stock)
+}
+assert.equal(maps.length,6)
+assert.deepEqual(maps.slice(3),['Great Desert','Desert Oasis','Dune Sea'])
+
+// Every desert map and size: valid starts, open sand, and the same nearby
+// resources for every seat.
+for(const map of [3,4,5])for(let size=0;size<sizes.length;size++){
+ assert(desert(map))
+ const w=new World({players:seats(4),map,seed:9000+map*7+size,size})
+ const name=maps[map]+' / '+sizes[size]
+ let land=0
+ for(let j=0;j<N*N;j++)land+=w.land[j]
+ if(size===2)assert(land>N*N*.75,name+' should be mostly open land, got '+land)
+ const counts=[]
+ for(const p of w.players){
+  const hq=p.hq
+  assert(hq&&hq.hp>0,name)
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)assert(w.land[cell(hq.x+dx,hq.y+dy)],name+' start on land')
+  const near=[0,0,0]
+  for(const o of w.objs)if(o.i===-1&&Math.hypot(o.x-hq.x,o.y-hq.y)<34)near[o.r]++
+  let oil=0
+  for(const a of w.reserves.values())if(Math.hypot(a.x-hq.x,a.y-hq.y)<40)oil++
+  assert(near[0]>=4&&near[1]>=30&&near[2]>=4,name+' resources '+near)
+  assert(oil>=2,name+' oil '+oil)
+  counts.push(near)
+ }
+ // Quarter-turn symmetry: the same features, minus the odd blocked cell.
+ for(let r=0;r<3;r++){
+  const v=counts.map(c=>c[r])
+  assert(Math.max(...v)-Math.min(...v)<=Math.max(3,Math.max(...v)*.15),name+' unfair '+r+' '+v)
+ }
+ // Every start can walk to every other start.
+ const worker=w.owned.find(o=>o.k==='worker'&&o.i===0)
+ const {labels}=regions(w,worker,N,false)
+ const home=labels[cell(w.players[0].hq.x+3,w.players[0].hq.y+3)]
+ for(const p of w.players)assert.equal(labels[cell(p.hq.x+3,p.hq.y+3)],home,name+' starts connected')
+ // Palms in the desert.
+ assert(w.objs.some(o=>o.i===-1&&o.r===1&&o.sprite===15),name+' palms')
+ run(w,20)
+}
+
+// Smaller maps move the starts in.
+const small=new World({players:seats(2),map:0,seed:5,size:0}),large=new World({players:seats(2),map:0,seed:5,size:2})
+const gap=w=>Math.hypot(w.players[0].hq.x-w.players[1].hq.x,w.players[0].hq.y-w.players[1].hq.y)
+assert(gap(small)<gap(large)*.8)
+
+// Resources, starting era, population limit and god mode.
+const rich=new World({players:seats(2),map:3,seed:4,resources:3,era:2,pop:120},true)
+assert.deepEqual(rich.players[0].stock,[435,555,360,205,300].map(v=>v*plenty[3]))
+assert.equal(rich.players[0].era,2)
+assert(rich.players[0].tech.ind&&rich.players[0].tech.avi)
+for(const k of ['home','home','home','home','home','home','home','home','home','home','home','home','home','home','home','home'])rich.add(0,k,60+rich.owned.length%20,90+(rich.owned.length/20|0)*3)
+rich.recount()
+assert.equal(rich.players[0].cap,120)
+
+const god=new World({players:seats(2),map:0,seed:4,god:true,pop:300},true)
+const p=god.players[0]
+assert(p.god)
+assert.equal(p.cap,300)
+const before=god.owned.filter(o=>o.i===0&&o.k==='worker').length
+god.command(0,{ids:[p.hq.id],kind:'train',what:'worker',x:0,y:0})
+run(god,2)
+assert.equal(god.owned.filter(o=>o.i===0&&o.k==='worker').length,before+1,'god mode trains instantly')
+const builder=god.owned.find(o=>o.i===0&&o.k==='worker')
+god.command(0,{ids:[builder.id],kind:'build',what:'lookout',x:Math.round(builder.x+4)*100,y:Math.round(builder.y)*100})
+const site=god.owned.find(o=>o.k==='lookout')
+assert(site&&site.build>0)
+for(let n=0;n<200&&site.build;n++)god.step()
+assert.equal(site.build,0,'god mode builds on the first labor step')
+assert.equal(site.hp,site.max)
+// God mode is solo only.
+assert(!new World({players:seats(2),map:0,seed:4,god:true},false).players[0].god)
+
+// Delete removes one selected unit per command; an unstarted plan is refunded.
+const d=new World({players:seats(2),map:0,seed:3})
+const mine=d.owned.filter(o=>o.i===0&&o.k==='rifle').map(o=>o.id)
+d.command(0,{ids:mine,kind:'delete',x:0,y:0})
+run(d,1)
+assert.equal(d.owned.filter(o=>o.i===0&&o.k==='rifle').length,mine.length-1)
+const enemy=d.owned.find(o=>o.i===1&&o.k==='rifle')
+d.command(0,{ids:[enemy.id],kind:'delete',x:0,y:0})
+run(d,1)
+assert(d.ids[enemy.id],'cannot delete enemy units')
+const stock=d.players[0].stock.slice()
+const w0=d.owned.find(o=>o.i===0&&o.k==='worker')
+d.command(0,{ids:[w0.id],kind:'build',what:'home',x:Math.round(w0.x+8)*100,y:Math.round(w0.y+8)*100})
+const plan=d.owned.find(o=>o.i===0&&o.k==='home'&&o.plan)
+assert(plan)
+d.command(0,{ids:[plan.id],kind:'delete',x:0,y:0})
+run(d,1)
+assert(!d.ids[plan.id])
+assert.deepEqual(d.players[0].stock.slice(0,3),stock.slice(0,3),'plan refunded')
+
+// Victory conditions.
+const hq=new World({players:seats(2),map:0,seed:2,victory:'hq'})
+hq.players[1].hq.hp=0
+run(hq,1)
+assert.equal(hq.win,0)
+const timed=new World({players:seats(2),map:0,seed:2,victory:'time',minutes:5})
+timed.add(1,'tank',100,100)
+timed.recount()
+run(timed,5*60*10)
+assert.equal(timed.win,1)
+console.log('Setup options, desert maps, god mode, delete and victory conditions verified')

@@ -4,7 +4,8 @@ import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
-import {World,N,nations,types,cell,sight} from './sim.mjs'
+import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
+import {startPoints,desert,desertPlan,terrainAt,biomes} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
 const send=data=>socket.write(JSON.stringify(data)+'\n')
@@ -21,7 +22,7 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN24 '
+const protocol='AoN25 '
 const compatible=r=>typeof r?.name==='string'&&
  (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
 const mismatch='Different PC game version. Restart the launcher to update.'
@@ -47,13 +48,15 @@ function terrain(){
  resources=new Set(nodes.map(u=>u.id))
  const p=w.players[seat]
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
-   players:w.players.map(({name,civ})=>({name,civ})),
+   map:room.map|0,biome:biomes[room.map|0]||'temperate',
+   players:w.players.map(({name,civ,color},i)=>({name,civ,color:Number.isInteger(color)?color:i})),
    terrain:b64(Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r])})
 }
 function start(r,id=0,large=false,solo=false){
- survey=0;explored.fill(0);room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
- lastNet=Date.now();pause=stress;speed=1;queue=[];history=[];next=target=0;lastFx=-1
+ survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
+ explored.fill(!online&&r.reveal===1?108:0)
+ lastNet=Date.now();pause=stress;speed=!online&&r.speed===2?2:1;queue=[];history=[];next=target=0;lastFx=-1
  if(stress)fixture()
  if(r.front)front(w)
  terrain();snapshot()
@@ -78,7 +81,7 @@ function snapshot(){
  if(socket.writableLength>500000)return
  const contacts=new Set()
  const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
- if(stress||p.god)vis.fill(255)
+ if(stress||p.god||!online&&room.reveal===2)vis.fill(255)
  else observe(w,p,vis)
  for(const u of w.active){
   if(u.plan&&u.i!==seat)continue
@@ -151,10 +154,23 @@ async function handle(m){
  if(m.op==='solo'){
   generation++
   const players=Array.from({length:m.stress?4:m.front?2:m.count},(_,i)=>{
-   const c=m.stress?1:(m.civ+i)%4
-   return {name:i?nations[c][0]:m.name,civ:c,bot:i>0&&!m.stress}
+   const seat=Array.isArray(m.seats)?m.seats[i]:null
+   const c=m.stress?1:Number.isInteger(seat?.civ)?seat.civ%nations.length:(m.civ+i)%4
+   const color=Number.isInteger(seat?.color)?seat.color%colors.length:i
+   return {name:i?nations[c][0]:m.name,civ:c,color,bot:i>0&&!m.stress}
   })
-  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2},0,m.stress,true)
+  // Benchmarks and scripted scenarios keep their fixed maps and rules.
+  const custom=!m.stress&&!m.front
+  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
+   ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god}:{}},0,m.stress,true)
+ }else if(m.op==='preview'){
+  // Setup screen map preview: terrain only, no units or resources.
+  const room={map:m.map|0,size:m.size??2,seed:1}
+  const bases=startPoints(room,basepoints,N/2)
+  const plan=desert(room.map)?desertPlan(room,bases,N/2):null
+  const tiles=new Uint8Array(N*N)
+  for(let j=0;j<N*N;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%N+.5,(j/N|0)+.5,N/2,bases,plan)*15))
+  send({preview:b64(tiles),map:room.map,size:room.size,bases:bases.slice(0,Math.max(2,Math.min(4,m.count|0)))})
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ
