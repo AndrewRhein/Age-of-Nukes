@@ -1,4 +1,4 @@
-// Repair depot (game id `repair`), 3 × 3 tiles. Repairs vehicles in the field base.
+// Repair depot (game id `repair`), 4 × 4 tiles. Repairs vehicles in the field base.
 // Shape comes from the job: a tall open-sided steel service canopy with an overhead travelling crane lifting the turret off
 // a tank raised on a scissor lift; a two-storey workshop and stores block behind; an engine test cell with a tall silencer stack.
 {
@@ -12,7 +12,7 @@ const TX0=-15, TX1=-8.4, TZ0=3, TZ1=10.4, TE=6.4, SKX=-12.6, SKZ=7.4, SKH=24;  /
 const RF=13.4, TG=RF+2.8;                                     // service hall: flat roof deck hung under external lattice girders (top chord TG)
 const RH=x=>TG;                                              // column head height on the hall lines
 
-registerBuilding({ id:'repair', name:'Repair Depot', role:'Repairs vehicles · 3 × 3 tiles', dist:80, ty:9, seed:211,
+registerBuilding({ id:'repair', name:'Repair Depot', role:'Repairs vehicles · 4 × 4 tiles', dist:80, ty:9, seed:211,
 // the crane trolley runs slowly along the bridge with the turret on its hook, two metres each way over the hull and back
 anim:{ frames:16, fps:6, run(root,t){ const g=root.getObjectByName('trolley'); if(g) g.position.x+=2.0*Math.sin(2*Math.PI*t); } },
 

@@ -161,6 +161,13 @@ func test():
    quit(39)
    return
   if not m.get("kit",false):continue
+  # Map art such as the oil field has no game type: check its sheet instead of spawning it.
+  if not vis.db.types.has(k):
+   if k!="oilfield" or not m.get("flat",false) or not ResourceLoader.exists("res://art/buildings/"+str(m.texture).substr(2)+".png"):
+    printerr("Unexpected catalog entry without a type ",k)
+    quit(61)
+    return
+   continue
   tested+=1
   var id=1000+tested
   var u=[id,k,0,42.,41.,.42,-1.23,100,100,0,.3,1,false,false,0,"move",-100,[],[]]

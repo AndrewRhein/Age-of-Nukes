@@ -49,7 +49,9 @@ function terrain(){
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    players:w.players.map(({name,civ})=>({name,civ})),
    terrain:b64(Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
-   nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r])})
+   nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
+   // Every oil reserve gets its ground art from the start; fog hides what is unexplored.
+   oilFields:[...w.reserves.values()].map(a=>[a.x,a.y])})
 }
 function start(r,id=0,large=false,solo=false){
  survey=0;explored.fill(0);room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code

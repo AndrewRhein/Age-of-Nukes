@@ -1,4 +1,4 @@
-// Car Dealership (city style `shop-autodealer`), 3 × 3 tiles. Replaces B-122.
+// Car Dealership (city style `shop-autodealer`), 4 × 4 tiles. Replaces B-122.
 // Shape comes from the job: a double-height glass showroom on the sunlit +X front with cars on the floor and a tall
 // silver entry portal, a glass car tower at the front corner stacking one car per floor as the skyline feature,
 // a display ramp holding a car up to the street, and a lower panelled service shop behind with four bay doors.
@@ -55,7 +55,7 @@ const kit=H=>{ const {THREE,m,PI,R,J,cy,at,bg,shade,pick,mesh,GEO,bb,face,skin,a
   return {flip,clear,auto,word,carSign,clad,silver,conc,rampY,arch};
 };
 
-registerBuilding({ id:'shop-autodealer', name:'Car Dealership', role:'Glass showroom with a car tower and display ramp · 3 × 3 tiles', dist:96, ty:9.5, seed:122,
+registerBuilding({ id:'shop-autodealer', name:'Car Dealership', role:'Glass showroom with a car tower and display ramp · 4 × 4 tiles', dist:96, ty:9.5, seed:122,
 build(H){
   const {m,PI,THREE,add,cy,at,bg,shade,pick,mesh,GEO,bb,bx,face,skin,block,flat,glaze,trim,posts,unit,pipe,shutter,hazard,STEEL,CONC}=H, {flip,clear,auto,word,carSign,clad,silver,conc,rampY,arch}=kit(H);
   // ---------- service shop: grey panels, four bay doors on the street side ----------

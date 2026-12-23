@@ -1,170 +1,207 @@
-// Armory (game id `armory`), 3 × 3 tiles. Stores ammunition and missiles, researches weapon upgrades.
-// Shape comes from the job: three precast concrete igloo magazines half buried in earth berms, each closed by a
-// thick headwall with a heavy sliding blast door facing the sun; an open transfer shed with an overhead crane and a
-// loading dock; a missile on its trailer at the open door, shells on pallets; four lightning masts with catenary wires.
+// Armory (game id `armory`), 4 × 4 tiles. Stores munitions and researches weapon and armor upgrades.
+// Shape comes from the job: a massive windowless concrete arsenal hall braced by stepped buttresses, its sunny end
+// one huge blast-door portal with a ribbed steel leaf rolled half open and a missile on its trailer coming out; a
+// glazed weapons-research block on the roof; a tall concrete hoist tower with a yellow jib crane as the skyline
+// feature; and an armor test stand in the sun, a thick inclined plate pocked with hits between two low blast walls.
 {
 // Shared by every state, so nothing shifts between them. Units are metres.
-const IX0=-16.4, IX1=2.6, IW=4.2, IR=5.8;                       // igloo arch: from the back wall to the headwall, half width, rise
-const IZ=[-9.8,.2,10.2];                                         // igloo centre lines
-const HW=4.65, HH=7.4, HT=1.1;                                    // headwall half width, height, thickness
-const DW=2.1, DH=4.6;                                            // door opening half width and height
-const BH=3.2;                                                    // earth berm height along the arches
-const SX0=7.6, SX1=17, SZ0=-17, SZ1=-6.8, SE=8.8, SR=2.0;        // transfer shed
-const MAST=[[-17.6,-14.6],[-17.6,16.2],[5.4,-14.6],[-4.2,16.7]], MH=16.5;   // lightning masts: galvanised lattice towers
-const OX0=8.4, OX1=16.8, OZ0=-6.6, OZ1=-1.8, OE=7.4;             // two-storey munitions office annexed to the transfer shed
-const TURF=[[116,128,52],[100,114,44],[128,138,60],[92,106,40],[108,122,48],[84,98,38]];
-const SHELL=[[150,148,142],[140,138,133],[160,157,150],[132,131,127],[146,143,136]];
-const ex=(t)=>[-Math.cos(t)*IW,Math.sin(t)*IR];                  // arch profile (z offset, height) at angle t
+const HX0=-14, HX1=9, HZ0=-12, HZ1=10, HE=14;                // arsenal hall: walls and eaves
+const UX0=-13, UX1=-1, UZ0=-11, UZ1=2, UE=7.5;               // research block on the hall roof, its height above the roof
+const TX0=-19.5, TX1=-12.5, TZ0=-17.5, TZ1=-10.5, TH=34;     // hoist tower
+const DZ0=-1.5, DZ1=7.5, DH=10.5, PD=1.8, PJ=1.7, PL=3.0;    // blast door opening, its height, portal depth, jamb width, lintel height
+const LF=(DZ1-DZ0)/2;                                        // one door leaf: half the opening
+const RX0=11.5, RX1=19.5, RZ0=-15.5, RZ1=-5.5;              // armor test range
+const PX=16.2, PZ=(RZ0+RZ1)/2, PT=.42;                       // test plate centre, its tilt back
+const MZ=5.4, MX0=HX1-1.6, MX1=MX0+9.2;                       // missile trailer rolling out of the open half of the door
+const BUT=[-11,-6,-1,4];                                     // buttress positions along both long walls
+const JIB=13, CJ=5;                                          // tower jib reach toward +X, counter jib
 
-registerBuilding({ id:'armory', name:'Armory', role:'Stores munitions and researches weapon upgrades · 3 × 3 tiles', dist:90, ty:7, seed:88,
+const W=[214,220,222], DK=[52,60,66], LT=[255,226,160];
+const SOOT=[[84,78,72],[70,66,62],[96,90,84],[62,58,55]];
+const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar});
+
+// shared parts, drawn from the same dimensions in every state
+function kit(H){
+  const {m,bb,bg,at,cy,GEO,mesh,add,group,shade,pick,face,skin,hazard,block,CONC,YEL,THREE,PI}=H;
+  const panels={tw:2.3,th:1.5,cols:CONC,mt:m.any};
+  const FX=face('x',HX1), FZ=face('z',HZ1), BX=flip(face('x',HX0)), BZ=flip(face('z',HZ0));
+  // stepped concrete buttress against a long wall: three set-back lifts. sgn: +1 on the +Z wall, -1 on the -Z wall
+  const buttress=(x,sgn,{h=HE-1.5,cols=CONC}={})=>{ const L=[],z=sgn>0?HZ1:HZ0,lifts=[[2.6,0,h*.4],[1.8,h*.4,h*.72],[1.0,h*.72,h]];
+    lifts.forEach(([d,y0,y1])=>{ const z0=sgn>0?z:z-d,z1=sgn>0?z+d:z; bb(L,x-.8,x+.8,y0,y1,z0,z1,shade(pick(cols),.06)); for(let y=y0+1.5;y<y1-.2;y+=1.5) bb(L,x-.84,x+.84,y-.04,y,z0-.02,z1+.02,shade(pick(cols),.18).map(a=>a*.82));
+      bb(L,x-.9,x+.9,y1-.1,y1+.12,sgn>0?z0:z0-.1,sgn>0?z1+.1:z1,cols===CONC?shade([196,192,182],.06):shade(pick(cols),.1)); }); mesh(L,m.any); };
+  // the blast-door portal: projecting concrete frame, deep reveal, heavy lintel
+  const portal=(cols=CONC,{lintel=1,burnt=0}={})=>{ const x0=HX1,x1=HX1+PD,z0=DZ0-PJ,z1=DZ1+PJ, T={tw:2.3,th:1.5,cols,mt:m.any};
+    block(x0,x1,z0,DZ0,0,DH+PL,burnt?m.rub:m.slab); block(x0,x1,DZ1,z1,0,DH+PL,burnt?m.rub:m.slab); if(lintel) block(x0,x1,DZ0,DZ1,DH,DH+PL,m.slab);
+    const F=face('x',x1); skin(F,z0+.05,DZ0-.05,.05,DH+PL-.05,T); skin(F,DZ1+.05,z1-.05,.05,DH+PL-.05,T); if(lintel) skin(F,DZ0,DZ1,DH+.05,DH+PL-.05,T);
+    skin(face('z',z1),x0+.05,x1-.05,.05,DH+PL-.05,{...T,tw:1.8}); skin(flip(face('z',z0)),x0+.05,x1-.05,.05,DH+PL-.05,{...T,tw:1.8});
+    const L=[]; [DZ0,DZ1].forEach((z,k)=>bb(L,x0-.2,x1,0,DH,k?z-.12:z,k?z:z+.12,[70,74,76])); if(lintel) bb(L,x0-.2,x1,DH-.12,DH,DZ0,DZ1,[70,74,76]);
+    if(!burnt) [[z0,DZ0],[DZ1,z1]].forEach(([a,b])=>{ F.bb(L,a-.05,a+.25,0,DH+PL,0,.3,W); F.bb(L,b-.25,b+.05,0,DH+PL,0,.3,W); });
+    mesh(L); if(!burnt){ hazard(F,DZ0-.6,DZ0,0,DH,0,.36,1); hazard(F,DZ1,DZ1+.6,0,DH,0,.36,1); } return F; };
+  // one ribbed steel door leaf, about a metre thick
+  const leaf=(z0,z1,{x=HX1+.5,cols=[[118,124,126],[108,114,118],[128,132,134]],stripe=1}={})=>{ const L=[],h=DH-.1;
+    bb(L,-.5,.5,0,h,z0,z1,shade(pick(cols),.05)); for(let yy=.55;yy<h-.3;yy+=1.05) bb(L,.5,.78,yy,yy+.55,z0+.15,z1-.15,shade(pick(cols),.14));
+    [z0+.35,(z0+z1)/2,z1-.35].forEach(s=>bb(L,.5,.86,.2,h-.2,s-.18,s+.18,shade(pick(cols),.1).map(a=>a*.88)));
+    if(stripe){ const n=Math.round(h/.62); for(let i=0;i<n;i++) bb(L,.5,.9,i*h/n,(i+1)*h/n,z1-.5,z1-.05,i%2?[30,30,30]:[222,170,40]); }
+    const g=mesh(L); g.position.set(x,0,0); return g; };
+  // a ballistic missile: white body, olive bands, nose cone, four fins, along +X from x0
+  const missile=(L,x0,y,z,{len=8.6,r=.56,burnt=0}={})=>{ const Wt=burnt?[82,78,74]:[226,228,222], Ol=burnt?[60,58,56]:[96,108,74], k=q=>shade(q,.05);
+    L.push([at(cy(r,r,len-2.2,18),x0+(len-2.2)/2,y,z,0,0,PI/2),k(Wt)],[at(new THREE.ConeGeometry(r,2.2,18),x0+len-1.1,y,z,0,0,-PI/2),k(Wt)]);
+    [.8,len*.55].forEach(o=>L.push([at(cy(r+.02,r+.02,.5,18),x0+o,y,z,0,0,PI/2),k(Ol)])); L.push([at(cy(r*.8,r*.95,.4,16),x0-.2,y,z,0,0,PI/2),[50,50,50]]);
+    for(let i=0;i<4;i++){ const a=i*PI/2+PI/4; L.push([at(GEO(1.2,.08,.9),x0+.7,y+Math.sin(a)*(r+.4),z+Math.cos(a)*(r+.4),a,0,0),k(Ol)]); } };
+  // missile transport trailer: low frame, cradle saddles, six wheels, drawbar toward +X
+  const trailer=(L,{burnt=0}={})=>{ const F=burnt?[52,50,48]:[74,82,58], X0=MX0, X1=MX1, y=1.15;
+    bb(L,X0,X1,y-.35,y,MZ-1.1,MZ+1.1,F); [-1.05,1.05].forEach(o=>bb(L,X0,X1,y-.55,y,MZ+o-.12,MZ+o+.12,F.map(a=>a*.85)));
+    [X0+1.4,X0+4.6,X0+7.6].forEach(x=>{ bb(L,x-.3,x+.3,y,y+.85,MZ-.95,MZ+.95,F); bb(L,x-.32,x+.32,y+.85,y+.97,MZ-.6,MZ+.6,[40,40,40]); });
+    [X0+.9,X0+2.1,X0+7.0].forEach(x=>[-1,1].forEach(s=>{ L.push([at(cy(.62,.62,.5,14),x,.62,MZ+s*1.32,PI/2),[30,28,27]]); if(!burnt) L.push([at(cy(.3,.3,.56,10),x,.62,MZ+s*1.32,PI/2),[120,118,110]]); }));
+    L.push([bg([X1,y-.3,MZ],[X1+1.6,.7,MZ],.12,.12,4),F]); bb(L,X1+1.4,X1+1.9,0,.7,MZ-.2,MZ+.2,[60,60,58]); };
+  // the armor test plate on its yellow stand, facing +X, pocked with hits
+  const plate=({burnt=0,down=0}={})=>{ const L=[],Q=[],w=6.2,h=4.6,t=.55, P=burnt?[60,58,56]:[78,84,88], Y=burnt?[50,48,46]:[222,160,38];
+    for(let i=0;i<4;i++) for(let j=0;j<3;j++) bb(L,-t/2,t/2,j*h/3+.03,(j+1)*h/3-.03,-w/2+i*w/4+.03,-w/2+(i+1)*w/4-.03,shade(P,.12));
+    bb(L,-t/2-.1,t/2+.1,-.15,0,-w/2-.1,w/2+.1,Y); bb(L,-t/2-.1,t/2+.1,h,h+.15,-w/2-.1,w/2+.1,Y);
+    [[.9,-1.6],[1.6,.8],[2.7,-.4],[3.4,1.7],[2.2,2.2],[1.1,1.9],[3.6,-2.1],[.7,.2]].forEach(([y,z],i)=>{ const r=.16+(i%3)*.06; L.push([at(cy(r+.12,r+.12,.06,10),t/2+.02,y,z,0,0,PI/2),burnt?[44,42,40]:[176,170,160]]); Q.push([at(cy(r,r,.08,10),t/2+.04,y,z,0,0,PI/2),[24,22,20]]); });
+    const g=group(down?PX-1:PX,down?.3+t/2+.1:1.3,PZ); g.rotation.z=down?PI/2:PT; add(H.merge(L),m.any,0,0,0,g); add(H.merge(Q),m.any,0,0,0,g); return g; };
+  const stand=(burnt)=>{ const L=[],Y=burnt?[70,64,56]:YEL; [PZ-3.0,PZ+3.0].forEach(z=>{ L.push([bg([PX-2.4,.7,z],[PX-.5,4.6,z],.16,.16,6),Y],[bg([PX+1.0,.7,z],[PX+.2,1.5,z],.16,.16,6),Y]); bb(L,PX-2.8,PX+1.4,.3,.7,z-.3,z+.3,Y); }); bb(L,PX-.6,PX+.6,.3,1.3,PZ-3.3,PZ+3.3,burnt?[60,56,52]:[96,100,102]); mesh(L); };
+  // a low concrete blast wall along x at z, h high, with a coping; hf gives a ragged height
+  const blastwall=(z,h,{cols=CONC,x0=RX0,x1=RX1,hf=null}={})=>{ const L=[],n=Math.round((x1-x0)/2.3); for(let i=0;i<n;i++){ const a=x0+i*(x1-x0)/n,b=a+(x1-x0)/n,hh=hf?hf((a+b)/2):h; for(let y=0;y<hh-.05;y+=1.5) bb(L,a+.03,b-.03,y+.03,Math.min(hh,y+1.5),z-.6,z+.6,shade(pick(cols),.12)); if(!hf) bb(L,a,b,hh,hh+.2,z-.7,z+.7,shade([196,192,182],.06)); } mesh(L,m.any); };
+  // the hoist tower shaft up to y1, with a louvre slot and floor ledges
+  const shaft=(y1,{cols=CONC,slot=1}={})=>{ const T={tw:2.3,th:1.5,cols,mt:m.any}, F=face('x',TX1), Z=face('z',TZ1), s0=TZ0+2.2, s1=TZ1-2.2;
+    if(cols!==CONC){ block(TX0+.3,TX1-.3,TZ0+.3,TZ1-.3,0,y1-1.2,m.rub); const hf=s=>y1-3.2+Math.abs(Math.sin(s*.55+1))*3.6;
+      [face('x',TX1),face('z',TZ1),flip(face('x',TX0)),flip(face('z',TZ0))].forEach((F,k)=>H.broken(F,k%2?TX0:TZ0,k%2?TX1:TZ1,hf,{t:.5,cols})); return; }
+    block(TX0,TX1,TZ0,TZ1,0,y1,m.slab); const sl=slot&&y1>8?[[s0,s1,4,Math.min(y1-2,TH-3)]]:[]; skin(F,TZ0+.05,TZ1-.05,.05,y1-.05,{...T,holes:sl}); if(y1>HE) skin(Z,TX0+.05,TX1-.05,HE+.1,y1-.05,T); skin(flip(face('x',TX0)),TZ0+.05,TZ1-.05,.05,y1-.05,T); skin(flip(face('z',TZ0)),TX0+.05,TX1-.05,.05,y1-.05,T);
+    if(sl.length){ const L=[],top=sl[0][3]; F.bx(s0,s1,4,top,-.05,.05,m.black); for(let y=4.2;y<top-.2;y+=.45) F.bb(L,s0,s1,y,y+.22,.05,.3,[150,156,158]); [s0,s1].forEach(s=>F.bb(L,s-.15,s+.15,4,top,0,.4,W)); mesh(L); }
+    const L=[]; for(let y=6.4;y<y1-.5;y+=6.4){ F.bb(L,TZ0-.05,TZ1+.05,y-.12,y+.12,0,.45,cols===CONC?W:SOOT[0]); if(y>HE) Z.bb(L,TX0-.05,TX1+.05,y-.12,y+.12,0,.45,cols===CONC?W:SOOT[0]); } bb(L,TX1-.22,TX1+.28,0,y1,TZ1-.22,TZ1+.28,cols===CONC?W:SOOT[1]); mesh(L); };
+  return {panels,FX,FZ,BX,BZ,buttress,portal,leaf,missile,trailer,plate,stand,blastwall,shaft};
+}
+
+registerBuilding({ id:'armory', name:'Armory', role:'Stores munitions and researches weapons and armor · 4 × 4 tiles', dist:118, ty:18, seed:288,
 
 build(H){
-  const {skin,CONC,STEEL,GLASS,WARM,THREE,add,extrude,root,m,PI,R,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,unit,mesh,GEO,block,flat,gable,pipe,rounds,c8,drum,wheels,YEL,RED,GRN,tufts}=H;
-  const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar});
-  const panels={tw:2.3,th:1.5,cols:CONC,mt:m.any}, W=[214,220,222], DK=[52,60,66], LT=[255,226,160], OD=[[104,112,90],[96,104,84],[112,120,96]];
-  const lamp=(L,Q,F,s,y)=>{ F.bb(L,s-.35,s+.35,y,y+.28,0,.85,DK); F.bb(Q,s-.28,s+.28,y-.12,y,.12,.78,LT); };
-  IZ.forEach((cz,k)=>{ arch(H,cz); berm(H,cz,k); headwall(H,cz,k,k===1); });
+  const {skin,STEEL,add,m,PI,cy,at,bg,bb,bx,face,trim,glaze,unit,mesh,block,flat,pdoor,rounds,drum,forklift,lattice,YEL,RED,BLU,tufts,THREE}=H;
+  const K=kit(H), {panels,FX,FZ,BX,BZ}=K, lamp=(L,Q,F,s,y)=>{ F.bb(L,s-.35,s+.35,y,y+.28,0,.85,DK); F.bb(Q,s-.28,s+.28,y-.12,y,.12,.78,LT); };
 
-  // ---------- transfer shed: open portal frames, sheeted back wall, overhead crane over a loading dock ----------
-  { const FX=face('x',SX1); gable(SX0,SX1,SZ0,SZ1,SE,SR,'z',m.slab,{ov:.7,tw:1.4,th:1.7});
-    const PZ=[SZ0+.3,-13.6,-10.2,SZ1-.3]; { const L=[]; PZ.forEach(z=>[SX0+.3,SX1-.3].forEach(x=>bb(L,x-.25,x+.25,0,SE,z-.25,z+.25,STEEL[0]))); [SX0+.3,SX1-.3].forEach(x=>bb(L,x-.3,x+.3,SE-.5,SE,SZ0,SZ1,STEEL[1])); PZ.forEach(z=>bb(L,SX0,SX1,SE-.45,SE-.05,z-.2,z+.2,STEEL[1])); mesh(L,m.beam); }
-    block(SX0,SX1,SZ0,SZ0+.3,0,SE,m.slab); skin(face('z',SZ0+.3),SX0+.1,SX1-.1,.05,SE-.05,{tw:1.2}); skin(flip(face('z',SZ0)),SX0+.1,SX1-.1,.05,SE-.05,{tw:1.2});
-    { const F=face('z',SZ1); skin(F,SX0+.5,SX1-.5,SE+.05,SE+SR-.1,{top:x=>SE+SR*(1-Math.abs(x-(SX0+SX1)/2)/((SX1-SX0)/2))-.15,tw:1.2}); } trim(FX,SZ0,SZ1,SE-.25,.55); trim(face('z',SZ1),SX0,SX1,SE-.25,.55);
-    // dock: raised slab with a yellow edge, steps, shell pallets and crates on it
-    { const L=[]; bb(L,SX0+.8,SX1-.5,0,1.2,SZ0+.6,SZ1-.6,[176,174,168]); for(let i=0;i<14;i++) bb(L,SX1-.55,SX1-.45,.05,1.15,SZ0+.6+i*.66,SZ0+1.2+i*.66,i%2?[26,24,20]:YEL); for(let i=0;i<3;i++) bb(L,SX1-.5,SX1-.5+.35*(3-i),0,.4*(i+1),-8.8,-7.4,[166,164,158]); mesh(L); const P=[]; [[10.2,-14.6],[12.6,-14.6],[10.2,-12.2]].forEach(([x,z])=>{ rounds(P,x,z); }); P.forEach(e=>e[0].translate(0,1.2,0)); mesh(P);
-      const C=[]; for(let i=0;i<3;i++) for(let j=0;j<2;j++) for(let k=0;k<3;k++) bb(C,13.6+i*.9,14.4+i*.9,1.2+k*.5,1.66+k*.5,-15.8+j*1.3,-14.65+j*1.3,shade(pick(OD),.2)); mesh(C); }
-    // overhead crane: rails on brackets, yellow bridge girder, hoist lifting a crate of shells
-    { const L=[],Yq=[222,160,38],yr=SE-1.4; [SX0+.7,SX1-.7].forEach(x=>{ bb(L,x-.2,x+.2,yr-.4,yr,SZ0+.3,SZ1-.3,STEEL[1]); PZ.forEach(z=>bb(L,x-.2,x+.2,yr-1.0,yr-.4,z-.15,z+.15,STEEL[0])); }); const bz=-11.6; bb(L,SX0+.5,SX1-.5,yr,yr+.9,bz-.5,bz+.5,Yq); [SX0+.5,SX1-1.6].forEach(x=>bb(L,x,x+1.1,yr-.2,yr+.5,bz-.9,bz+.9,[60,64,66])); bb(L,11.4,12.6,yr-.7,yr,bz-.6,bz+.6,[60,64,66]); [-.25,.25].forEach(o=>L.push([bg([12+o,yr-.7,bz],[12+o,4.6,bz],.05,.05,4),[40,40,40]])); bb(L,11.6,12.4,4.1,4.6,bz-.3,bz+.3,YEL);
-      [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>L.push([bg([12+a*.9,3.2,bz+b*.7],[12,4.1,bz],.04,.04,3),[40,40,40]])); bb(L,11.0,13.0,2.6,2.8,bz-.9,bz+.9,[70,78,52]); for(let i=0;i<3;i++) for(let j=0;j<2;j++) L.push([at(cy(.22,.24,.5,9),11.5+i*.5,3.05,bz-.35+j*.7),[214,160,52]]); mesh(L); }
-    { const L=[],Q=[]; lamp(L,Q,FX,-15.2,6.4); lamp(L,Q,FX,-9.0,6.4); pipe(L,[[SX1+.3,SE-.2,SZ0+.4],[SX1+.3,.2,SZ0+.4]],.13,W); mesh(L); mesh(Q,m.sign); } }
+  // ---------- arsenal hall: concrete walls, high armored slit windows, stepped buttresses, flat roof with parapet ----------
+  { block(HX0,HX1,HZ0,HZ1,0,HE,m.slab);
+    const slits=BUT.slice(0,-1).map((x,i)=>[x+1.3,BUT[i+1]-1.3,HE-3.4,HE-2.2]).concat([[BUT[3]+1.3,HX1-1.2,HE-3.4,HE-2.2]]);
+    skin(FZ,HX0+.1,HX1-.1,.05,HE-.05,{...panels,holes:slits.concat([[HX1-6.2,HX1-4.6,0,2.7]])}); slits.forEach(([a,b,c,d])=>glaze(FZ,a+.1,b-.1,c+.1,d-.1,Math.round((b-a)/1.3),1,{warm:.18}));
+    skin(FX,HZ0+.1,HZ1-.1,.05,HE-.05,{...panels,holes:[[DZ0-PJ,DZ1+PJ,0,HE]]}); skin(BX,HZ0+.1,HZ1-.1,.05,HE-.05,panels); skin(BZ,HX0+.1,HX1-.1,.05,HE-.05,panels);
+    BUT.forEach(x=>{ K.buttress(x,1); K.buttress(x,-1); });
+    pdoor(FZ,HX1-5.4,[44,98,150],{w:1.4,h:2.5});
+    const ry=flat(HX0,HX1,HZ0,HZ1,HE,{p:1.1,o:.4}); trim(FZ,HX0,HX1,HE-1.3,.5); trim(FX,HZ0,DZ0-PJ,HE-1.3,.5); trim(FX,DZ1+PJ,HZ1,HE-1.3,.5);
+    // corner fins and lamps
+    const L=[],Q=[]; [[FX,HZ1-.35,HZ1+.05],[FX,HZ0-.05,HZ0+.35],[FZ,HX1-.35,HX1+.05],[FZ,HX0-.05,HX0+.35]].forEach(([F,a,b])=>F.bb(L,a,b,0,HE,0,.35,W));
+    [-8.5,-3.5,1.5,6.5].forEach(x=>lamp(L,Q,FZ,x,HE-4.6)); lamp(L,Q,FZ,HX1-5.4,3.0); [HZ0+3,HZ1-3].forEach(z=>lamp(L,Q,FX,z,HE-4.6)); mesh(L); mesh(Q,m.sign);
+    // roof: plant, vents, a hatch toward the door end
+    unit(3.2,ry,-6.4,3.0,1.2,3.0,2); unit(6.2,ry,-1.2,2.2,1.0,2.2,1); unit(3.4,ry,6.4,2.6,1.1,2.6,1);
+    const V=[]; [[0,7],[-4,7],[-8,7],[-12,7]].forEach(([x,z])=>{ V.push([at(cy(.32,.38,1.2,10),x,ry+.6,z),[176,182,186]],[at(cy(.52,.52,.16,10),x,ry+1.25,z),[120,126,130]]); }); bb(V,5.6,7.6,ry,ry+.6,3.6,5.2,[150,156,158]); mesh(V); }
 
-  // ---------- missile on its trailer, backing up to the open door; shells and crates along the apron ----------
-  { const L=[],z=IZ[1],y=2.35,TR=[48,50,48]; bb(L,6.2,14.2,.95,1.3,z-1.25,z+1.25,TR); bb(L,14.2,16.4,.7,.95,z-.25,z+.25,TR); bb(L,16.2,16.6,.4,1.0,z-.4,z+.4,TR); [13.4].forEach(x=>[-1,1].forEach(o=>bb(L,x-.1,x+.1,0,1.0,z+o*.9-.1,z+o*.9+.1,DK))); wheels(L,[[6.9,z-1.05],[6.9,z+1.05],[8.0,z-1.05],[8.0,z+1.05],[9.1,z-1.05],[9.1,z+1.05]],.5,.4);
-    [7.4,10.4,12.8].forEach(x=>{ bb(L,x-.3,x+.3,1.3,1.9,z-.9,z+.9,YEL); }); const BODY=[[118,128,100],[110,120,94],[124,134,106]]; for(let i=0;i<5;i++) L.push([at(cy(.72,.72,1.38,16),6.0+i*1.4+.7,y,z,0,0,PI/2),shade(pick(BODY),.1)]); [7.4,10.2].forEach(x=>L.push([at(cy(.74,.74,.12,16),x,y,z,0,0,PI/2),[30,30,28]]));
-    L.push([at(new THREE.ConeGeometry(.72,2.0,16),14.0,y,z,0,0,-PI/2),[226,226,218]]); for(let k=0;k<4;k++){ const a=k*PI/2+PI/4; L.push([at(GEO(1.3,.08,1.0),6.4,y+Math.sin(a)*1.05,z+Math.cos(a)*1.05,a,0,0),[96,104,84]]); } mesh(L);
-    const P=[]; [[5.2,-11.2],[5.2,-8.8],[7.4,-11.2]].forEach(([x,q])=>rounds(P,x,q)); [[5.4,9.6],[5.4,12.0]].forEach(([x,q])=>rounds(P,x,q,.8)); for(let i=0;i<3;i++) for(let j=0;j<2;j++) for(let k=0;k<2;k++) bb(P,6.4+i*.95,7.25+i*.95,.05+k*.5,.5+k*.5,13.2+j*1.25,14.3+j*1.25,shade(pick(OD),.2)); drum(P,5.0,-5.6,GRN); drum(P,6.2,-5.8,GRN); drum(P,5.6,-4.6,RED); rounds(P,9.6,12.6); rounds(P,9.6,15.0,.8); mesh(P); H.forklift(12.6,8.6,-.4); }
+  // ---------- research block on the roof: glazed on both lit faces, roof plant and an antenna ----------
+  { const y0=HE+.1, y1=HE+UE, F=face('x',UX1), Z=face('z',UZ1);
+    block(UX0,UX1,UZ0,UZ1,y0,y1,m.slab); const hx=[[UZ0+1,UZ1-1,y0+1.4,y0+3.0],[UZ0+1,UZ1-1,y0+4.2,y0+5.8]], hz=[[UX0+1,UX1-1,y0+1.4,y0+3.0],[UX0+1,UX1-1,y0+4.2,y0+5.8]];
+    skin(F,UZ0+.1,UZ1-.1,y0,y1-.05,{tw:1.2,holes:hx}); skin(Z,UX0+.1,UX1-.1,y0,y1-.05,{tw:1.2,holes:hz}); skin(flip(face('x',UX0)),UZ0+.1,UZ1-.1,y0,y1-.05,{tw:1.2}); skin(flip(face('z',UZ0)),UX0+.1,UX1-.1,y0,y1-.05,{tw:1.2});
+    hx.forEach(([a,b,c,d])=>glaze(F,a,b,c,d,9,1,{warm:.3})); hz.forEach(([a,b,c,d])=>glaze(Z,a,b,c,d,9,1,{warm:.3}));
+    const L=[]; [3.7,7.0].forEach(y=>{ F.bb(L,UZ0,UZ1,y0+y-.1,y0+y+.1,0,.7,W); Z.bb(L,UX0,UX1,y0+y-.1,y0+y+.1,0,.7,W); }); [[F,UZ1-.3,UZ1+.05],[Z,UX1-.3,UX1+.05]].forEach(([Fc,a,b])=>Fc.bb(L,a,b,y0,y1,0,.32,W)); mesh(L);
+    const ry=flat(UX0,UX1,UZ0,UZ1,y1,{p:.8,o:.3}); trim(F,UZ0,UZ1,y1-.6,.4); trim(Z,UX0,UX1,y1-.6,.4); unit(-9.5,ry,-6.5,2.8,1.2,2.8,2); unit(-5,ry,-7.5,2.0,1.0,2.0,1);
+    const A=[]; A.push([bg([-3.2,ry,-1.2],[-3.2,ry+7,-1.2],.09,.04,5),[60,66,70]]); bb(A,-3.6,-2.8,ry,ry+.4,-1.6,-.8,[150,156,158]); [2.2,4.4].forEach(h=>A.push([bg([-3.2,ry+h,-1.2],[-2.0,ry+h-.3,-1.2],.03,.03,4),[60,66,70]])); mesh(A); add(new THREE.SphereGeometry(.16,8,6),m.lamp,-3.2,ry+7.05,-1.2); }
 
-  // ---------- lightning masts: galvanised lattice towers with catenary wires over the magazines ----------
-  MAST.forEach(([x,z])=>mast(H,x,z));
-  { const L=[],sag=(a,b)=>{ const M=[(a[0]+b[0])/2,(a[1]+b[1])/2-1.4,(a[2]+b[2])/2]; L.push([bg(a,M,.045,.045,3),[44,44,44]],[bg(M,b,.045,.045,3),[44,44,44]]); }, T=MAST.map(([x,z])=>[x,MH-.3,z]); sag(T[0],T[2]); sag(T[1],T[3]); sag(T[0],T[1]); sag(T[2],T[3]); mesh(L); }
-  office(H,'full');
-  tufts([[4.2,16.6],[-8,16.4],[-12,15.6,.8],[-2,15.4,.8],[-14,-15.6,.8],[16.6,4.4],[2.8,-15.8],[-12,-16.4,1.2],[-4,-16.2],[-14,16.4,1.2]]);
+  // ---------- the blast door: portal, one leaf shut, the other rolled out along an outside track ----------
+  { const P=K.portal(); K.leaf(DZ0,DZ0+LF); K.leaf(DZ1+PJ+.1,DZ1+PJ+.1+LF,{x:HX1+PD+.55,stripe:0});
+    // dark interior behind the open half: racks of shells under warm light
+    bx(HX1-6,HX1+.05,0,DH,DZ0+LF,DZ1,m.black); const L=[],Q=[];
+    for(let k=1;k<3;k++){ const x=HX1-1.4-k*1.8; [0,1,2,3].forEach(j=>{ const y=.3+j*1.8; bb(L,x-.6,x+.6,y,y+.12,DZ0+LF+.2,DZ1-.4,[44,98,150]); for(let i=0;i<6;i++) L.push([at(cy(.22,.24,1.1,8),x,y+.68,DZ0+LF+.6+i*.62),H.shade([214,160,52],.25)]); }); }
+    bb(Q,HX1-5.8,HX1-5.6,DH-1.2,DH-1.0,DZ0+LF+.4,DZ1-.4,LT); mesh(L); mesh(Q,m.sign);
+    // outside track and header for the rolling leaf, warning lamps, a number board on the lintel
+    const T=[]; bb(T,HX1+PD+.05,HX1+PD+1.1,DH+.1,DH+.55,DZ0,DZ1+PJ+LF+.4,STEEL[1]); bb(T,HX1+PD+.2,HX1+PD+1.0,0,.12,DZ0,DZ1+PJ+LF+.4,[60,62,64]); bb(T,HX1+PD+.1,HX1+PD+1.1,0,DH+.55,DZ1+PJ+LF+.25,DZ1+PJ+LF+.55,STEEL[0]);
+    [DZ0-PJ*.5,DZ1+PJ*.5].forEach(z=>T.push([at(cy(.22,.22,.4,10),HX1+PD+.25,DH+PL-.8,z,0,0,PI/2),[60,60,58]])); P.bx(DZ0+2.0,DZ1-2.0,DH+.5,DH+PL-.5,.02,.2,m.black); mesh(T);
+    // picture sign on the lintel: two pale shell silhouettes on the black board
+    const S=[],c=(DZ0+DZ1)/2,Pq=[226,220,200]; [-1.0,1.0].forEach(o=>{ const s=c+o, y=DH+.75; P.bb(S,s-.32,s+.32,y,y+1.0,.22,.34,Pq); P.bb(S,s-.24,s+.24,y+1.0,y+1.3,.22,.34,Pq); P.bb(S,s-.14,s+.14,y+1.3,y+1.48,.22,.34,Pq); P.bb(S,s-.38,s+.38,y-.02,y+.14,.22,.36,[200,170,90]); }); mesh(S,m.sign);
+    [DZ0-PJ*.5,DZ1+PJ*.5].forEach(z=>add(new THREE.SphereGeometry(.24,8,6),m.flame,HX1+PD+.5,DH+PL-.8,z)); }
+
+  // ---------- missile on its trailer, rolled half out of the open door ----------
+  { const L=[]; K.trailer(L); K.missile(L,MX0-.8,2.8,MZ,{len:9.6,r:.64}); mesh(L); bx(MX0+2.7,MX0+3.3,2.12,3.48,MZ-.68,MZ+.68,m.team); }
+
+  // ---------- armor test range: two low blast walls, the pocked plate on its stand, a camera mast and hut ----------
+  { block(RX0,RX1,RZ0-.8,RZ1+.8,0,.3,m.slab); K.blastwall(RZ0,3.2); K.blastwall(RZ1,2.6,{x0:RX0+3.2}); K.stand(0); K.plate();
+    const L=[],Q=[]; L.push([bg([RX1-1.0,0,RZ1-1.4],[RX1-1.0,7.5,RZ1-1.4],.12,.08,6),[196,204,208]]); bb(L,RX1-1.6,RX1-.4,7.2,7.9,RZ1-1.8,RZ1-1.0,[222,160,38]); bb(L,RX1-1.65,RX1-1.55,7.35,7.75,RZ1-1.65,RZ1-1.15,[30,30,30]); bb(L,RX1-1.5,RX1-.5,0,.3,RZ1-1.9,RZ1-.9,[180,180,174]);
+    bb(L,RX0+.3,RX0+2.9,0,3.0,RZ1-3.2,RZ1-.9,[196,202,204]); bb(L,RX0+.2,RX0+3.0,3.0,3.25,RZ1-3.3,RZ1-.8,DK); bb(L,RX0+2.9,RX0+3.0,1.3,2.4,RZ1-2.7,RZ1-1.4,[96,160,178]); bb(Q,RX0+2.92,RX0+3.0,1.35,1.5,RZ1-2.6,RZ1-1.5,LT);
+    L.push([bg([RX0+3.0,.5,RZ1-2],[PX-.6,.5,PZ+3.3],.06,.06,4),[30,30,30]]); mesh(L); mesh(Q,m.sign); }
+
+  // ---------- hoist tower: concrete shaft, steel hoist house, yellow jib crane on top ----------
+  { K.shaft(TH); const y=TH, F=face('x',TX1+.8), Z=face('z',TZ1+.8);
+    block(TX0-.8,TX1+.8,TZ0-.8,TZ1+.8,y,y+5,m.slab); skin(F,TZ0-.7,TZ1+.7,y+.05,y+4.9,{holes:[[TZ0+.2,TZ1-.2,y+1.8,y+3.4]]}); skin(Z,TX0-.7,TX1+.7,y+.05,y+4.9,{holes:[[TX0+.2,TX1-.2,y+1.8,y+3.4]]});
+    glaze(F,TZ0+.3,TZ1-.3,y+1.9,y+3.3,6,1,{warm:.3}); glaze(Z,TX0+.3,TX1-.3,y+1.9,y+3.3,6,1,{warm:.3}); skin(flip(face('x',TX0-.8)),TZ0-.7,TZ1+.7,y+.05,y+4.9,{}); skin(flip(face('z',TZ0-.8)),TX0-.7,TX1+.7,y+.05,y+4.9,{});
+    const yt=flat(TX0-.8,TX1+.8,TZ0-.8,TZ1+.8,y+5,{p:.6}); trim(F,TZ0-.8,TZ1+.8,y+.8,.6); trim(Z,TX0-.8,TX1+.8,y+.8,.6);
+    // slewing jib crane: short lattice mast, jib out toward the sun, counter jib with ballast, hook
+    const cx=(TX0+TX1)/2, cz=(TZ0+TZ1)/2, L=[], jy=yt+4.2; bb(L,cx-1.2,cx+1.2,yt,yt+.6,cz-1.2,cz+1.2,[96,100,102]); lattice(L,[cx,yt+.6,cz],[cx,jy+2.4,cz],[1,0,0],[0,0,1],.7,[222,160,38],.12);
+    lattice(L,[cx-CJ,jy,cz],[cx+JIB,jy,cz],[0,1,0],[0,0,1],.5,[222,160,38],.1); bb(L,cx-CJ-.2,cx-CJ+1.8,jy-1.6,jy-.3,cz-.8,cz+.8,[160,158,150]); [cx+JIB-.5,cx-CJ+.5].forEach(x=>L.push([bg([cx,jy+2.4,cz],[x,jy+.5,cz],.05,.05,4),[50,48,44]]));
+    bb(L,cx+.9,cx+2.3,jy-1.8,jy-.4,cz+.6,cz+1.9,[214,154,42]); bb(L,cx+1.0,cx+2.4,jy-1.4,jy-.6,cz+.7,cz+2.0,[80,134,148]);
+    const hx=cx+JIB-1.6, hy=jy-3.2; bb(L,hx-.5,hx+.5,jy-.9,jy-.4,cz-.5,cz+.5,[52,56,60]); [-.2,.2].forEach(o=>L.push([bg([hx+o,jy-.9,cz],[hx+o,hy+.5,cz],.04,.04,4),[40,40,40]])); bb(L,hx-.4,hx+.4,hy,hy+.5,cz-.3,cz+.3,YEL); mesh(L);
+    add(cy(.9,.9,.5,14),m.team,cx,jy+2.0,cz); add(new THREE.SphereGeometry(.24,8,6),m.lamp,cx,jy+2.6,cz);
+    // ladder cage up the sunny face of the shaft
+    const Q=[], s=TZ1-1.4, FT=face('x',TX1); for(let yy=.6;yy<TH;yy+=.5) FT.bb(Q,s-.4,s+.4,yy,yy+.07,.35,.45,DK); [s-.42,s+.42].forEach(o=>FT.bb(Q,o-.05,o+.05,.5,TH,.3,.5,DK)); for(let yy=3;yy<TH;yy+=1.2) FT.bb(Q,s-.6,s+.6,yy,yy+.08,.4,1.3,YEL); mesh(Q); }
+
+  // ---------- finish: shells on pallets along the shaded wall, drums, forklift at the door ----------
+  { const P=[]; rounds(P,1.0,HZ1+3.6); rounds(P,3.6,HZ1+3.6,1.2); rounds(P,-1.6,HZ1+3.6); drum(P,HX1+PD+1.0,HZ1+1.2,BLU); drum(P,HX1+PD+2.3,HZ1+1.4,RED); drum(P,HX0+.6,HZ1+3.2,BLU); mesh(P);
+    forklift(HX1+PD+3.0,DZ0-PJ-1.8,PI*.5); tufts([[HX0-.6,HZ1+.6],[RX1+.4,RZ0-.6],[TX0-.8,TZ1+.8],[HX1+.4,HZ1+4.6]]); }
 },
 
-// 1: floor slabs and the first precast arch segments, headwall footings with starter bars, segments stacked on site
+// 1: hall slab with the first lift of wall panels on the shaded side, tower foundation and first lift, portal footings, panels on site
 build1(H){
-  const {m,block,face,skin,siteboard,mesh,bb,shade,pick,CONC,PRIMER,YEL,STEEL}=H;
-  IZ.forEach((cz,k)=>{ block(IX0,IX1+HT,cz-IW-.4,cz+IW+.4,0,.4,m.slab); arch(H,cz,{x0:IX0,x1:k===0?IX0+8:IX0+3.2,a0:0,a1:.22,y0:.4}); arch(H,cz,{x0:IX0,x1:k===0?IX0+8:IX0+3.2,a0:.78,a1:1,y0:.4}); const L=[]; for(let i=0;i<9;i++) bb(L,IX1+.2,IX1+.3,.4,2.6,cz-HW+.6+i*1.1,cz-HW+.7+i*1.1,[120,84,60]); bb(L,IX1,IX1+HT,0,.9,cz-HW,cz+HW,[176,174,168]); mesh(L); });
-  const L=[]; for(let i=0;i<4;i++) for(let k=0;k<2;k++) bb(L,6+i*2.6,8.2+i*2.6,.05+k*.45,.45+k*.45,4.4,6.4,shade(pick(CONC),.15)); block(SX0,SX1,SZ0,SZ1,0,.3,m.slab); [SZ0+.3,-13.6,-10.2,SZ1-.3].forEach(z=>[SX0+.3,SX1-.3].forEach(x=>bb(L,x-.25,x+.25,.3,2.2,z-.25,z+.25,PRIMER[0])));
-  MAST.forEach(([x,z])=>{ bb(L,x-.8,x+.8,0,.5,z-.8,z+.8,[176,174,168]); }); for(let i=0;i<6;i++) bb(L,8.6,15.6,.3+(i>>1)*.36,.62+(i>>1)*.36,2.4+(i%2)*.6,2.85+(i%2)*.6,shade(PRIMER[0],.3)); mesh(L); office(H,'b1'); siteboard(16.4,6,0);
+  const {m,block,face,skin,CONC,siteboard,mesh,bb,shade,pick,PRIMER,YEL}=H, panels={tw:2.3,th:1.5,cols:CONC,mt:m.any};
+  block(HX0,HX1,HZ0,HZ1,0,.5,m.slab); block(RX0,RX1,RZ0-.8,RZ1+.8,0,.3,m.slab); block(HX1,HX1+PD,DZ0-PJ,DZ1+PJ,0,1.2,m.slab);
+  skin(face('z',HZ1),HX0+.1,HX1-.1,.05,2.0,panels); block(HX0,HX1,HZ1-.6,HZ1,.5,2.0,m.slab);
+  block(TX0,TX1,TZ0,TZ1,0,4.6,m.slab); skin(face('x',TX1),TZ0+.05,TZ1-.05,.05,4.5,panels); skin(face('z',TZ1),TX0+.05,TX1-.05,.05,4.5,panels);
+  const L=[]; BUT.forEach(x=>[HZ0+.4,HZ1-.4].forEach(z=>{ bb(L,x-.3,x+.3,.5,3.0,z-.3,z+.3,shade(pick(PRIMER),.2)); bb(L,x-.55,x+.55,.5,.75,z-.55,z+.55,[150,148,142]); }));
+  for(let k=0;k<6;k++) bb(L,-6,1,.5+k*.3,.76+k*.3,-6,-3.8,shade(pick(CONC),.2)); for(let k=0;k<5;k++) bb(L,RX0+1,RX0+6,.3+k*.3,.56+k*.3,RZ1-3.6,RZ1-1.4,shade(pick(CONC),.2));
+  for(let i=0;i<8;i++) bb(L,-11,-3,.5+(i>>1)*.36,.82+(i>>1)*.36,3+(i%2)*.7,3.42+(i%2)*.7,shade(pick(PRIMER),.3)); [[HX1+.6,HZ1+.6],[HX0-.4,HZ1+.5]].forEach(([x,z])=>bb(L,x-.12,x+.12,0,1.6,z-.12,z+.12,YEL)); mesh(L);
+  siteboard(HX1+PD+1.4,HZ1+1.6,0);
 },
 
-// 2: arches assembled ring by ring (two complete, the third half way), headwall shuttering, shed frame up, masts standing
+// 2: full steel frame of the hall with the first wall panels, portal frame half poured, tower shaft half high in scaffold
 build2(H){
-  const {m,block,face,skin,siteboard,scaffold,steelframe,mesh,bb,bg,shade,pick,CONC,PRIMER,YEL,STEEL}=H;
-  IZ.forEach((cz,k)=>{ block(IX0-.4,IX1+HT,cz-IW-.4,cz+IW+.4,0,.4,m.slab); arch(H,cz,{x1:k===2?IX0+9.6:IX1,y0:.4}); const L=[]; bb(L,IX1,IX1+HT,0,k===2?2.0:HH*.6,cz-HW,cz+HW,[166,160,148]); for(let i=0;i<8;i++) bb(L,IX1+HT,IX1+HT+.12,0,(k===2?2.0:HH*.6)+.4,cz-HW+.3+i*1.3,cz-HW+1.2+i*1.3,shade([182,146,98],.2)); mesh(L); });
-  block(SX0,SX1,SZ0,SZ1,0,.3,m.slab); steelframe(SX0+.3,SX1-.3,SZ0+.3,SZ1-.3,SE,{nx:1,nz:3,floors:1,cols:PRIMER});
-  MAST.forEach(([x,z],i)=>mast(H,x,z,{top:i%2?MH*.55:MH*.8,bare:1})); office(H,'b2'); scaffold(face('x',IX1+HT),IZ[1]-HW,IZ[1]+HW,HH-1); siteboard(16.4,6,0);
+  const {m,block,face,skin,CONC,siteboard,steelframe,scaffold,mesh,bb,shade,pick}=H, panels={tw:2.3,th:1.5,cols:CONC,mt:m.any}, K=kit(H);
+  block(HX0,HX1,HZ0,HZ1,0,.5,m.slab); block(RX0,RX1,RZ0-.8,RZ1+.8,0,.3,m.slab);
+  steelframe(HX0+.3,HX1-.3,HZ0+.3,HZ1-.3,HE,{nx:5,nz:4,floors:2});
+  skin(face('z',HZ1),HX0+.1,HX1-.1,.05,6.0,panels); block(HX0,HX1,HZ1-.6,HZ1,.5,6.0,m.slab); BUT.forEach(x=>K.buttress(x,1,{h:5.6}));
+  skin(flip(face('x',HX0)),HZ0+.1,HZ1-.1,.05,HE-.05,panels); block(HX0,HX0+.6,HZ0,HZ1,.5,HE,m.slab);
+  block(HX1,HX1+PD,DZ0-PJ,DZ0,0,6.5,m.slab); block(HX1,HX1+PD,DZ1,DZ1+PJ,0,6.5,m.slab); skin(face('x',HX1+PD),DZ0-PJ+.05,DZ0-.05,.05,6.4,panels); skin(face('x',HX1+PD),DZ1+.05,DZ1+PJ-.05,.05,6.4,panels);
+  K.shaft(18,{slot:0}); scaffold(face('x',TX1),TZ0,TZ1,19.2);
+  const L=[]; for(let k=0;k<4;k++) bb(L,RX0+1,RX0+6,.3+k*.3,.56+k*.3,RZ1-3.6,RZ1-1.4,shade(pick(CONC),.2)); mesh(L); siteboard(HX1+PD+1.4,HZ1+1.6,0);
 },
 
-// 3: arches closed and partly earthed, headwalls cast, one door missing, shed roof half sheeted, crane not yet hung, no wires
+// 3: hall closed and roofed, portal finished without its doors, research block in frame with scaffold, tower at full height without its hoist house
 build3(H){
-  const {m,block,face,skin,siteboard,scaffold,gable,roof,mesh,bb,bg,shade,pick,CONC,PRIMER,YEL,STEEL}=H;
-  IZ.forEach((cz,k)=>{ arch(H,cz); berm(H,cz,k,k===2?.5:1); headwall(H,cz,k,0,k===1?'none':'closed'); });
-  { const L=[],PZ=[SZ0+.3,-13.6,-10.2,SZ1-.3]; PZ.forEach(z=>[SX0+.3,SX1-.3].forEach(x=>bb(L,x-.25,x+.25,0,SE,z-.25,z+.25,STEEL[0]))); [SX0+.3,SX1-.3].forEach(x=>bb(L,x-.3,x+.3,SE-.5,SE,SZ0,SZ1,STEEL[1])); PZ.forEach(z=>{ bb(L,SX0,SX1,SE-.45,SE-.05,z-.2,z+.2,STEEL[1]); L.push([bg([SX0+.3,SE,z],[(SX0+SX1)/2,SE+SR,z],.18,.18,4),PRIMER[0]],[bg([(SX0+SX1)/2,SE+SR,z],[SX1-.3,SE,z],.18,.18,4),PRIMER[1]]); }); bb(L,SX0+.8,SX1-.5,0,1.2,SZ0+.6,SZ1-.6,[176,174,168]); mesh(L,m.beam);
-    const k=SR/((SX1-SX0)/2),w=(SX1-SX0)/2+.7; roof([(SX0+SX1)/2,SE+SR,SZ0-.7],[0,0,SZ1-SZ0+1.4],[-w,-w*k,0],m.sheetZ,1.4,1.7); block(SX0,SX1,SZ0,SZ0+.3,0,SE,m.slab); skin(face('z',SZ0+.3),SX0+.1,SX1-.1,.05,SE-.05,{tw:1.2}); }
-  MAST.forEach(([x,z])=>mast(H,x,z,{bare:1})); office(H,'b3'); scaffold(face('x',IX1+HT),IZ[1]-HW,IZ[1]+HW,HH-1); siteboard(16.4,6,0);
+  const {m,block,face,skin,CONC,siteboard,steelframe,scaffold,flat,trim,mesh,bb,bx,shade,pick}=H, K=kit(H), {panels,FX,FZ,BX,BZ}=K;
+  block(HX0,HX1,HZ0,HZ1,0,HE,m.slab); skin(FZ,HX0+.1,HX1-.1,.05,HE-.05,panels); skin(FX,HZ0+.1,HZ1-.1,.05,HE-.05,{...panels,holes:[[DZ0-PJ,DZ1+PJ,0,HE]]}); skin(BX,HZ0+.1,HZ1-.1,.05,HE-.05,panels); skin(BZ,HX0+.1,HX1-.1,.05,HE-.05,panels);
+  BUT.forEach(x=>{ K.buttress(x,1); K.buttress(x,-1); }); flat(HX0,HX1,HZ0,HZ1,HE,{p:1.1,o:.4}); trim(FZ,HX0,HX1,HE-1.3,.5);
+  K.portal(CONC,{}); bx(HX1-1.2,HX1+.05,0,DH,DZ0,DZ1,m.black);
+  steelframe(UX0+.2,UX1-.2,UZ0+.2,UZ1-.2,UE,{nx:4,nz:3,floors:2}); bx(UX0,UX1,HE+.1,HE+.4,UZ0,UZ1,m.deck);
+  K.shaft(TH); flat(TX0,TX1,TZ0,TZ1,TH,{p:.5});
+  block(RX0,RX1,RZ0-.8,RZ1+.8,0,.3,m.slab); K.blastwall(RZ0,3.2); K.stand(0);
+  const L=[]; for(let k=0;k<3;k++) bb(L,RX0+1,RX0+6,.3+k*.3,.56+k*.3,RZ1-3.6,RZ1-1.4,shade(pick(CONC),.2)); mesh(L); siteboard(HX1+PD+1.4,HZ1+1.6,0);
 },
 
-// 1: a magazine has gone up: the middle arch is torn open, its blast door blown out onto the apron; shed frame bent, roof gone, a mast down
+// 1: hit hard: roof and research block gone, walls ragged and burnt, tower snapped, the open leaf blown flat, missile and trailer burnt out
 destroyed1(H){
-  const {m,block,face,broken,rubble,scorch,mesh,bb,bg,shade,pick,BURNT,trim}=H, BC=[[84,70,62],[70,60,54]];
-  scorch(IX0-1,SX1,-16,16.4); IZ.forEach((cz,k)=>{ if(k===1){ block(IX0,IX1+HT,cz-IW-.4,cz+IW+.4,0,.4,m.slab); arch(H,cz,{x1:IX0+5,cols:BURNT}); arch(H,cz,{x0:IX0+5,a0:0,a1:.28,cols:BURNT}); arch(H,cz,{x0:IX0+5,a0:.72,a1:1,cols:BURNT}); berm(H,cz,k,1,1);
-      broken(face('x',IX1+HT),cz-HW,cz+HW,s=>Math.abs(s-cz)<DW+.4?0:5.6-Math.abs(s-cz)*.35,{t:HT}); rubble(IX0+5,IX1,cz-IW,cz+IW,2.6,120,{ember:.14}); }
-    else { arch(H,cz,{cols:k?CONC_B:CONC_B2}); berm(H,cz,k,1,1); headwall(H,cz,k,0,'closed',1); } });
-  // the blast door lying flat on the apron, burnt shed frame, one mast toppled across the magazines
-  { const L=[],cz=IZ[1]; bb(L,4.6,9.4,0,.6,cz-2.0,cz+3.0,[70,74,64]); for(let i=0;i<7;i++) bb(L,4.8+i*.65,5.2+i*.65,.6,.8,cz-1.9,cz+2.9,[60,64,56]); mesh(L); }
-  { const L=[],PZ=[SZ0+.3,-13.6,-10.2,SZ1-.3]; PZ.forEach((z,i)=>[SX0+.3,SX1-.3].forEach((x,j)=>bb(L,x-.25,x+.25,0,[SE,SE*.7,SE*.5,SE*.8][i]-(j?1.4:0),z-.25,z+.25,BC[(i+j)%2]))); bb(L,SX0+.3,SX0+.6,SE-.5,SE,SZ0,-10,BC[0]); L.push([bg([SX1-.3,SE*.6,SZ0+.3],[SX1-1,1.2,-9],.25,.25,4),BC[1]]); bb(L,SX0+.8,SX1-.5,0,1.2,SZ0+.6,SZ1-.6,[120,116,108]); block(SX0,SX1,SZ0,SZ0+.3,0,.2,m.rub); mesh(L,m.beam);
-    broken(face('z',SZ0+.3),SX0,SX1,s=>5-Math.abs(s-12)*.5); L.length=0; const Yq=[160,116,36]; L.push([bg([SX0+.8,1.2,-12.4],[SX1-.6,4.8,-10.6],.5,.4,4),Yq]); mesh(L); rubble(SX0+.6,SX1-.6,SZ0+.6,SZ1-.6,2.2,60); trim(face('x',SX1-.3),-16,-13,5,.2); }
-  MAST.forEach(([x,z],i)=>{ if(i===2){ const L=[]; H.bb(L,x-.8,x+.8,0,.5,z-.8,z+.8,[140,136,130]); H.lattice(L,[x,.5,z],[x,3.4,z],[1,0,0],[0,0,1],.42,[120,120,116],.09); H.lattice(L,[x+.2,3.2,z+.4],[x-11.6,1.0,z+8.4],[0,1,0],[.586,0,.81],.42,[132,132,128],.09); mesh(L); } else mast(H,x,z,{bare:1,burnt:i===3}); }); office(H,'d1');
+  const {m,block,face,broken,rubble,scorch,trim,mesh,bb,steelframe}=H, K=kit(H);
+  scorch(HX0-2,RX1,TZ0,HZ1+4); block(HX0,HX1,HZ0,HZ1,0,.6,m.rub);
+  broken(face('z',HZ1),HX0,HX1,s=>s>-4&&s<1?4:HE-2-Math.abs(s+2)*.35); broken(flip(face('x',HX0+.5)),HZ0,HZ1,s=>HE-1.5); broken(flip(face('z',HZ0+.5)),HX0,HX1,s=>HE-1-Math.max(0,s)*.3); broken(face('x',HX1),HZ0,HZ1,s=>s>DZ0-PJ&&s<DZ1+PJ?0:9-Math.abs(s)*.2);
+  BUT.forEach(x=>K.buttress(x,1,{h:HE-3.5,cols:SOOT})); trim(face('z',HZ1),HX0+.2,-8,HE-4,.3);
+  K.portal(SOOT,{lintel:0,burnt:1}); K.leaf(DZ0,DZ0+LF,{cols:SOOT,stripe:0});
+  const L=[]; bb(L,HX1+PD+.1,HX1+PD+1.0,0,.9,DZ0+LF+.6,DZ1+PJ+LF,[70,72,74]); for(let z=DZ0+LF+.9;z<DZ1+PJ+LF-.3;z+=1.05) bb(L,HX1+PD+1.0,HX1+PD+1.4,0,.75,z,z+.5,[60,62,64]);
+  rubble(HX0+.5,HX1-.5,HZ0+.5,HZ1-.5,4.2,240,{ember:.12}); steelframe(UX0+.4,UX1-.4,UZ0+.4,UZ1-.4,HE-1,{nx:3,nz:2,floors:1,upto:.8,cols:[[84,70,62],[70,60,54]],brace:0});
+  // tower snapped with a ragged crown, the jib lying across the hall wreck
+  K.shaft(20,{cols:SOOT,slot:0});
+  const J=[]; H.lattice(J,[TX1+.4,20.5,(TZ0+TZ1)/2],[-1,1.8,-1.5],[0,1,0],[.6,0,.8],.5,[96,84,60],.1); mesh(J);
+  K.trailer(L,{burnt:1}); K.missile(L,MX0-1.0,2.0,MZ,{burnt:1}); mesh(L); rubble(MX0,MX1,MZ-2,MZ+2,1.2,30,{ember:.15});
+  block(RX0,RX1,RZ0-.8,RZ1+.8,0,.3,m.rub); K.blastwall(RZ0,3.2,{cols:SOOT,hf:x=>3.2-Math.abs(x-15)*.25}); K.stand(1); K.plate({burnt:1});
 },
 
-// 2: low heap; one arch stub and the headwall bases with a blast door lying flat
+// 2: low heap: tower stump, the shut blast-door leaf knocked down in the rubble, the plate down on its face
 destroyed2(H){
-  const {m,block,face,broken,rubble,scorch,mesh,bb,bg,shade,BURNT}=H;
-  scorch(IX0-1,SX1,-16,16.4); IZ.forEach((cz,k)=>{ block(IX0,IX1+HT,cz-IW-.4,cz+IW+.4,0,.3,m.rub); berm(H,cz,k,.55,1); broken(face('x',IX1+HT),cz-HW,cz+HW,s=>1.6+(Math.abs(s-cz)>DW?1.2:0),{t:HT}); rubble(IX0+.4,IX1,cz-IW,cz+IW,3.0,230,{ember:.03}); arch(H,cz,{x0:IX0+(k?6:0),x1:IX0+(k?13:5),a1:.16,cols:BURNT}); arch(H,cz,{x0:IX0+(k?2:6),x1:IX1-3,a0:.86,cols:BURNT}); });
-  arch(H,IZ[0],{x0:IX0,x1:IX0+4.8,a1:.22,cols:BURNT}); arch(H,IZ[0],{x0:IX0,x1:IX0+4.8,a0:.78,cols:BURNT});
-  block(SX0,SX1,SZ0,SZ1,0,.3,m.rub); rubble(SX0+.4,SX1-.4,SZ0+.4,SZ1-.4,2.0,130); { const L=[],BC=[[84,70,62],[70,60,54]]; [[SX0+.3,SZ0+.3],[SX1-.3,SZ0+.3],[SX1-.3,SZ1-.3]].forEach(([x,z],i)=>bb(L,x-.25,x+.25,0,[3.2,2.0,2.6][i],z-.25,z+.25,BC[i%2])); L.push([bg([SX0+.8,.6,-12.4],[SX1-.6,1.6,-10.6],.5,.4,4),[150,110,40]]); mesh(L); }
-  const L=[],cz=IZ[1]; bb(L,4.6,9.4,0,.6,cz-2.0,cz+3.0,[70,74,64]); for(let i=0;i<7;i++) bb(L,4.8+i*.65,5.2+i*.65,.6,.8,cz-1.9,cz+2.9,[60,64,56]); MAST.forEach(([x,z])=>bb(L,x-.8,x+.8,0,.5,z-.8,z+.8,[130,126,120])); H.lattice(L,[MAST[2][0],.6,MAST[2][1]],[MAST[2][0]-11.6,.6,MAST[2][1]+8.4],[0,1,0],[.586,0,.81],.42,[116,116,112],.09); mesh(L); office(H,'d2');
-}});
-
-const CONC_B=[[118,114,108],[104,100,96],[132,126,118],[96,92,88]], CONC_B2=[[126,122,116],[112,108,102],[140,134,126],[100,96,92]];
-
-// one igloo: precast arch segments over a dark core, back wall, crown vents. Options cut it for the stages
-function arch(H,cz,{x0=IX0,x1=IX1,a0=0,a1=1,cols=SHELL,y0=0}={}){ const {at,GEO,shade,pick,mesh,m,bb,extrude,root,PI,face,skin}=H; const n=14, len=x1-x0, rings=Math.max(1,Math.round(len/1.6)), w=len/rings, L=[];
-  for(let i=Math.round(n*a0);i<Math.round(n*a1);i++){ const [z0,y0a]=ex(PI*i/n),[z1,y1a]=ex(PI*(i+1)/n), dz=z1-z0, dy=y1a-y0a, l=Math.hypot(dz,dy), f=Math.atan2(dy,dz);
-    for(let j=0;j<rings;j++){ const x=x0+(j+.5)*w, y=(y0a+y1a)/2+.2*Math.cos(f), z=cz+(z0+z1)/2-.2*Math.sin(f); L.push([at(GEO(w-.1,.4,l+.05),x,y+y0,z,-f,0,0),shade(pick(cols),.22)]); } }
-  mesh(L); if(a0===0&&a1===1){ const P=[]; for(let i=0;i<=n;i++){ const [z,y]=ex(PI*i/n); P.push([cz+z*.97,y*.97+y0]); } const g=extrude(P,len-.1,m.dark,0,root,0); g.rotation.y=-PI/2; g.position.x=(x0+x1)/2;
-    if(x0===IX0){ const B={ax:'x',p:x0,bb:(L,a,b,c,d,e,f,q)=>face('x',x0).bb(L,a,b,c,d,-f,-e,q)}; skin(B,cz-IW+.1,cz+IW-.1,y0,IR+y0,{tw:2.3,th:1.5,cols,mt:m.any,top:z=>y0+IR*Math.sqrt(Math.max(0,1-((z-cz)/IW)**2))-.25}); }
-    if(x1===IX1){ const V=[]; [IX0+3,IX0+9.5].forEach(x=>{ V.push([at(H.cy(.32,.32,1.2,10),x,IR+.6+y0,cz),[176,180,182]],[at(H.cy(.7,.5,.45,12),x,IR+1.3+y0,cz),[150,154,156]]); }); mesh(V); } } }
-
-// earth berm filling between the arches and sloping off the outer sides, laid as small staggered turf pieces so no slope reads
-// as one flat plane; outer ends held by low concrete retaining walls. h scales it for the stages, burnt darkens the turf
-function berm(H,cz,k,h=1,burnt=0){ const {extrude,root,m,PI,face,skin,block,CONC,BURNT}=H, t=Math.asin(Math.min(1,BH*h/IR)), half=IW*Math.cos(t), top=BH*h, out=2.6*h, x0=IX0-.4, x1=IX1+.1;
-  const cols=burnt?[[72,70,52],[60,58,44],[84,80,58],[52,50,40]]:TURF;
-  const fill=(Q)=>{ const g=extrude(Q,x1-x0,m.rub,0,root,0); g.rotation.y=-PI/2; g.position.x=(x0+x1)/2; };
-  const sod=(za,ya,zb,yb)=>{ const {at,GEO,shade,pick,mesh}=H, dz=zb-za, dy=yb-ya, l=Math.hypot(dz,dy), f=Math.atan2(dy,dz), sg=dz>=0?1:-1, nz=-dy/l*sg, ny=Math.abs(dz)/l, rows=Math.max(1,Math.round(l/1.25)), e=l/rows, n=Math.round((x1-x0)/1.55), w=(x1-x0)/n, L=[];
-    for(let j=0;j<rows;j++) for(let i=-(j%2);i<n;i++){ const a=Math.max(x0,x0+(i+(j%2)/2)*w), b=Math.min(x1,x0+(i+1+(j%2)/2)*w); if(b-a<.3) continue; const u=(j+.5)/rows, z=za+dz*u+nz*.1, y=ya+dy*u+ny*.1;
-      L.push([at(GEO(b-a-.1,.2,e+.04),(a+b)/2,y,z,-f+(H.R()-.5)*.07,(H.R()-.5)*.03,0),shade(pick(cols),.34)]); } mesh(L); };
-  const wall=(zh,zl)=>{ const lo=Math.min(zh,zl), hi=Math.max(zh,zl), F=face('x',x1); skin(F,lo+.05,hi-.05,.05,top+.25,{tw:1.2,th:1.5,cols:burnt?BURNT:CONC,mt:m.any,top:z=>Math.min(top+.25,.6+top*(1-Math.abs(z-zh)/(hi-lo)))}); };
-  if(k===0){ fill([[cz-IW-out,0],[cz-IW+.1,0],[cz-half,top],[cz-IW-.2,top]]); sod(cz-IW-out,0,cz-IW-.2,top); sod(cz-IW-.2,top,cz-half,top); wall(cz-HW,cz-IW-out); }
-  if(k===2){ fill([[cz+IW-.1,0],[cz+IW+out,0],[cz+IW+.2,top],[cz+half,top]]); sod(cz+IW+out,0,cz+IW+.2,top); sod(cz+IW+.2,top,cz+half,top); wall(cz+HW,cz+IW+out); }
-  if(k<2){ const n=IZ[k+1]; fill([[cz+IW-.1,0],[n-IW+.1,0],[n-half,top],[cz+half,top]]); sod(cz+half,top,n-half,top); } }
-
-// lightning mast: square galvanised lattice on a concrete footing, white and team bands at the head, finial and warning lamp.
-// top stops it part way for the stages, bare leaves off the bands
-function mast(H,x,z,{top=MH,bare=0,burnt=0}={}){ const {bb,bg,lattice,mesh,bx,add,m,THREE}=H, L=[], q=burnt?[112,110,106]:[194,200,204];
-  bb(L,x-.8,x+.8,0,.5,z-.8,z+.8,[176,174,168]); lattice(L,[x,.5,z],[x,top,z],[1,0,0],[0,0,1],.42,q,.09);
-  if(top>=MH){ bb(L,x-.62,x+.62,MH-.1,MH+.12,z-.62,z+.62,[70,76,80]); L.push([bg([x,MH,z],[x,MH+2.6,z],.08,.03,5),[60,66,70]]); } mesh(L);
-  if(top>=MH&&!bare){ bx(x-.55,x+.55,MH-2.4,MH-1.5,z-.55,z+.55,m.team); bx(x-.54,x+.54,MH-3.4,MH-2.4,z-.54,z+.54,m.signW); add(new THREE.SphereGeometry(.24,8,6),m.lamp,x,MH+.35,z); } }
-
-// munitions office and inspection block: two floors of precast panels, ribbon windows, staff door with a lamp, roof plant.
-// st picks the state: b1 slab and starter columns, b2 frame, b3 mostly clad, full, d1 burnt shell, d2 low stumps
-function office(H,st){ const {block,face,skin,glaze,flat,trim,unit,pdoor,mesh,bb,bg,bx,m,CONC,BURNT,PRIMER,STEEL,shade,pick,steelframe,scaffold,broken,rubble,hazard}=H;
-  const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt)});
-  const FX=face('x',OX1), FZ=face('z',OZ1), BX=flip(face('x',OX0)), BZ=flip(face('z',OZ0)), pan={tw:2.3,th:1.3,cols:CONC,mt:m.any}, W1=[1.2,3.0], W2=[4.9,6.7], DS=OZ0+1.5;
-  if(st==='b1'){ const L=[]; block(OX0-.2,OX1+.2,OZ0-.2,OZ1+.2,0,.35,m.slab); [OX0+.2,(OX0+OX1)/2,OX1-.2].forEach(x=>[OZ0+.2,(OZ0+OZ1)/2,OZ1-.2].forEach(z=>bb(L,x-.2,x+.2,.35,1.4,z-.2,z+.2,shade(pick(PRIMER),.2)))); for(let i=0;i<3;i++) bb(L,10.4,15.6,.35+i*.4,.7+i*.4,OZ0+2.2+i*.1,OZ0+3.4-i*.1,shade(pick(CONC),.15)); mesh(L); return; }
-  if(st==='d2'){ block(OX0,OX1,OZ0,OZ1,0,.3,m.rub); broken(FX,OZ0,OZ1,s=>1.2+(s-OZ0)*.2,{t:.4}); broken(BZ,OX0,OX1,s=>2.2-Math.abs(s-12)*.2,{t:.4}); rubble(OX0+.2,OX1-.2,OZ0+.2,OZ1-.2,2.2,110,{ember:.02}); return; }
-  if(st==='d1'){ block(OX0,OX1,OZ0,OZ1,0,.3,m.rub); broken(FX,OZ0,OZ1,s=>s<-4.6?6.6:4.6-(s+4.6)*.9,{t:.4}); broken(FZ,OX0,OX1,s=>2.6+(OX1-s)*.45,{t:.4}); broken(BX,OZ0,OZ1,s=>6.8,{t:.4}); broken(BZ,OX0,OX1,s=>6.2-Math.abs(s-12)*.3,{t:.4});
-    const L=[]; bb(L,OX0+.4,OX0+4.6,3.5,3.75,OZ0+.4,OZ1-.6,[84,80,76]); bb(L,OX0+4.4,OX1-.6,.4,3.7,OZ0+.6,OZ0+.9,[70,66,62]); mesh(L); rubble(OX0+.3,OX1-.3,OZ0+.3,OZ1-.3,2.4,90,{ember:.12}); return; }
-  block(OX0,OX1,OZ0,OZ1,0,st==='b2'?.35:OE,m.slab);
-  if(st==='b2'){ steelframe(OX0+.2,OX1-.2,OZ0+.2,OZ1-.2,OE,{nx:2,nz:2,floors:2}); const L=[]; bb(L,OX0+.3,OX1-.3,OE/2-.2,OE/2+.05,OZ0+.3,OZ1-.3,[176,174,168]); mesh(L); skin(BZ,OX0+.1,OX1-.1,.05,3.0,pan); skin(BX,OZ0+.1,OZ1-.1,.05,4.4,pan); return; }
-  const full=st==='full', DZ=(OZ0+OZ1)/2;
-  skin(FX,OZ0+.1,OZ1-.1,.05,OE-.05,{...pan,holes:[[OZ0+.6,OZ1-.6,W2[0],W2[1]],[DZ-.95,DZ+.95,0,3.0]]});
-  skin(FZ,OX0+.1,OX1-.1,.05,full?OE-.05:W2[0]-.4,{...pan,holes:[[OX0+.6,OX1-.6,W1[0],W1[1]],[OX0+.6,OX1-.6,W2[0],W2[1]]]});
-  skin(BX,OZ0+.1,OZ1-.1,.05,OE-.05,pan); skin(BZ,OX0+.1,OX1-.1,.05,OE-.05,pan);
-  glaze(FX,OZ0+.6,OZ1-.6,W2[0],W2[1],3,1,{warm:.25}); glaze(FZ,OX0+.6,OX1-.6,W1[0],W1[1],6,1,{warm:.15}); if(full) glaze(FZ,OX0+.6,OX1-.6,W2[0],W2[1],6,1,{warm:.2});
-  pdoor(FX,DZ,[70,78,84],{w:1.5,h:2.6});
-  { const L=[],Wq=[214,220,222]; [[FX,OZ1-.3,OZ1+.05],[FX,OZ0-.05,OZ0+.3],[FZ,OX1-.3,OX1+.05],[FZ,OX0-.05,OX0+.3]].forEach(([F,a,b])=>F.bb(L,a,b,0,OE,0,.3,Wq)); FZ.bb(L,OX0+.7,OX0+.95,.1,OE,.25,.5,Wq); mesh(L); }
-  if(!full){ scaffold(FZ,OX0,OX1,OE-.5); return; }
-  const y=flat(OX0,OX1,OZ0,OZ1,OE,{p:.8,o:.3}); unit(11.6,y,-4.2,2.4,1.1,2.4,1); unit(9.7,y,-4.6,1.6,.8,1.6,1);
-  { const L=[]; bb(L,14.4,16.1,y,y+2.1,OZ0+.6,OZ0+2.4,[190,192,190]); bb(L,14.3,16.2,y+2.1,y+2.35,OZ0+.5,OZ0+2.5,[90,96,100]); L.push([bg([13.4,y,-2.6],[13.4,y+5.2,-2.6],.07,.04,5),[70,76,80]],[bg([13.4,y+3.6,-2.6],[14.6,y+3.6,-2.6],.04,.04,4),[70,76,80]]); mesh(L); }
-  trim(FX,OZ0,OZ1,OE-.55,.45); trim(FZ,OX0,OX1,OE-.55,.45);
-  { const L=[],Q=[]; FX.bb(L,DZ+1.1,DZ+1.8,2.6,2.88,0,.85,[52,60,66]); FX.bb(Q,DZ+1.17,DZ+1.73,2.48,2.6,.12,.78,[255,226,160]);
-    FZ.bb(L,OX1-5.0,OX1-.9,3.3,4.4,0,.12,[34,38,42]); FZ.bb(Q,OX1-4.6,OX1-4.3,3.45,4.25,.12,.2,[240,244,244]); FZ.bb(Q,OX1-4.3,OX1-2.0,3.6,4.1,.12,.2,[226,226,218]); FZ.bb(Q,OX1-2.0,OX1-1.4,3.67,4.03,.12,.2,[226,170,40]); mesh(L); mesh(Q,m.sign); }
-}
-
-// headwall: thick panelled wall, wing walls, heavy sliding blast door (open on the middle magazine), number board, lamp, team trim
-function headwall(H,cz,k,open,door='full',burnt=0){ const {block,face,skin,hazard,mesh,bb,shade,pick,m,trim,CONC,BURNT,extrude,root}=H, F=face('x',IX1+HT), cols=burnt?BURNT:CONC, DK=[52,60,66], LT=[255,226,160];
-  block(IX1,IX1+HT,cz-HW,cz+HW,0,HH,m.slab); skin(F,cz-HW+.1,cz+HW-.1,.05,HH-.05,{tw:2.3,th:1.5,cols,mt:m.any,holes:[[cz-DW-.5,cz+DW+.5,0,DH+.7]]}); skin(face('z',cz+HW),IX1,IX1+HT,.05,HH-.05,{tw:1.1,th:1.5,cols,mt:m.any}); { const fl=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q)}); skin(fl(face('z',cz-HW)),IX1,IX1+HT,.05,HH-.05,{tw:1.1,th:1.5,cols,mt:m.any}); skin(fl(face('x',IX1)),cz-HW+.1,cz+HW-.1,.05,HH-.05,{tw:2.3,th:1.5,cols,mt:m.any}); }
-  { const L=[],n=8; for(let i=0;i<n;i++) bb(L,IX1-.1,IX1+HT+.3,HH,HH+.5,cz-HW-.15+i*(2*HW+.3)/n+.04,cz-HW-.15+(i+1)*(2*HW+.3)/n-.04,shade(pick(cols),.12)); bb(L,IX1,IX1+HT+.2,HH-.05,HH+.02,cz-HW-.1,cz+HW+.1,[40,40,40]);
-    [[cz-HW,cz-HW+.6],[cz+HW-.6,cz+HW]].forEach(([a,b])=>{ for(let st=0;st<4;st++){ const x0=IX1+HT+st*.62,hh=HH-1.8-st*1.3; for(let y=0;y<hh;y+=1.5) bb(L,x0+.03,x0+.6,y+.03,Math.min(hh,y+1.5),a,b,shade(pick(cols),.2)); bb(L,x0,x0+.62,hh,hh+.25,a-.05,b+.05,burnt?[100,96,92]:[196,194,188]); } }); mesh(L); }
-  F.bx(cz-DW,cz+DW,0,DH,-.6,.02,m.black);
-  if(door!=='none'){ const s0=open?cz-DW+3.2:cz-DW-.25, s1=s0+2*DW+.5, L=[], OD=burnt?[[72,74,66],[64,66,60]]:[[104,112,90],[96,104,84],[112,120,96]]; F.bb(L,s0,s1,.05,DH+.25,.3,.6,OD[0]); const n=8; for(let i=0;i<n;i++) F.bb(L,s0+.1,s1-.1,.2+i*(DH-.2)/n,.2+i*(DH-.2)/n+.32,.6,.78,shade(pick(OD),.15)); [s0+.1,s1-.25].forEach(s=>F.bb(L,s,s+.15,.05,DH+.25,.6,.82,OD[1])); F.bb(L,s0+.6,s0+1.0,2.0,2.4,.78,.9,[40,40,38]); mesh(L); }
-  if(!burnt){ hazard(F,cz-DW-.5,cz-DW,0,DH+.2,0,.5,1); hazard(F,cz+DW,cz+DW+.5,0,DH+.2,0,.5,1); }
-  { const L=[],Q=[]; F.bb(L,cz-DW-.7,cz+DW+3.4,DH+.25,DH+.75,0,.95,burnt?[70,68,64]:[70,78,84]); for(let i=0;i<5;i++) F.bb(L,cz-DW-.5+i*1.4,cz-DW-.3+i*1.4,DH+.75,DH+1.0,.2,.6,[60,66,70]);
-    if(!burnt){ F.bb(L,cz-1.1,cz+1.1,DH+1.35,DH+2.35,0,.2,[34,38,42]); for(let i=0;i<=k;i++) F.bb(Q,cz-(k*.45)/2+i*.45-.12,cz-(k*.45)/2+i*.45+.12,DH+1.5,DH+2.2,.2,.28,[240,244,244]); F.bb(L,cz+DW+1.0,cz+DW+1.7,DH+1.5,DH+1.78,0,.85,DK); F.bb(Q,cz+DW+1.07,cz+DW+1.63,DH+1.38,DH+1.5,.12,.78,LT); }
-    mesh(L); if(Q.length) mesh(Q,m.sign); }
-  if(!burnt) trim(F,cz-HW,cz+HW,HH-.5,.4);
-  if(open){ const P=[]; H.rounds(P,IX1+HT+1.3,cz-.9); mesh(P); } }
-}
+  const {m,block,face,broken,rubble,scorch}=H, K=kit(H);
+  scorch(HX0-2,RX1,TZ0,HZ1+4); block(HX0,HX1,HZ0,HZ1,0,.5,m.rub);
+  broken(flip(face('z',HZ0+.5)),HX0,HX1,s=>2.6-Math.max(0,s+4)*.06); broken(flip(face('x',HX0+.5)),HZ0,HZ1,s=>2.4); broken(face('z',HZ1),HX0,HX1,s=>s<-6?1.8:.8);
+  rubble(HX0+.3,HX1-.3,HZ0+.3,HZ1-.3,2.6,300); K.leaf(DZ0,DZ0+LF,{cols:SOOT,stripe:0}).scale.y=.28;
+  K.shaft(6,{cols:SOOT,slot:0}); rubble(TX0-1,TX1+1,TZ0-1,TZ1+1,2.0,50);
+  K.blastwall(RZ0,1.4,{cols:SOOT,hf:x=>1.4+Math.sin(x*1.3)*.5}); K.plate({burnt:1,down:1}); rubble(RX0,RX1,RZ0+1,RZ1,1.0,40);
+}}); }

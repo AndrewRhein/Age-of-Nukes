@@ -24,7 +24,8 @@ function run(w,n,done=()=>false){
 }
 const road=(w,x,y)=>w.add(0,'road',x+.5,y+.5)
 function depots(w){
- const a=w.add(0,'depot',80,90),b=w.add(0,'depot',100,90)
+ // Warehouses are 3 x 3: a covers x 78-80, b covers x 99-101, both rows 88-90.
+ const a=w.add(0,'depot',79.5,89.5),b=w.add(0,'depot',100.5,89.5)
  w.recount()
  return [a,b]
 }

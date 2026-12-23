@@ -1,4 +1,4 @@
-// Main Street Block (city style `shop-mainstreet`), 3 × 3 tiles. Storefronts.
+// Main Street Block (city style `shop-mainstreet`), 4 × 4 tiles. Storefronts.
 // Shape comes from the type: a small-town corner block of side-by-side storefront buildings, each its own height,
 // brick and cornice. Every shop has a big display window, a letter board and a striped awning; the upper floors have
 // tall sash windows. The limestone corner building carries a square clock tower with a copper roof, the landmark of
@@ -141,7 +141,7 @@ function clock(H,K,S,{upto=1,faces=1,cap=1}={}){
     mesh(C); add(cy(.1,.16,2.2,6),m.dark,cx,TR+1.0,cz); add(new THREE.SphereGeometry(.3,8,6),m.yel,cx,TR+2.2,cz); }
 }
 
-registerBuilding({ id:'shop-mainstreet', name:'Main Street Block', role:'Storefronts · 3 × 3 tiles', dist:90, ty:13, seed:1151,
+registerBuilding({ id:'shop-mainstreet', name:'Main Street Block', role:'Storefronts · 4 × 4 tiles', dist:90, ty:13, seed:1151,
 
 build(H){
   const K=shopKit(H), S=street(H,K); block(H,K,S);

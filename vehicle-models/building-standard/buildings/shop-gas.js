@@ -1,4 +1,4 @@
-// Gas & Service Station (city style `shop-gas`), 3 × 3 tiles. Replaces B-117.
+// Gas & Service Station (city style `shop-gas`), 4 × 4 tiles. Replaces B-117.
 // Shape comes from the job: a wide flat fuel canopy on slim clad columns covers three pump islands on the shaded
 // left half of the lot. On the sunlit right stands the service building: a low enamel-panel wing with three
 // sectional bay doors (one open on a two-post lift) and a taller glass-fronted shop under a wrap-round eyebrow slab.
@@ -140,7 +140,7 @@ const props=H=>{ const {m,bb,mesh,shade,pick,at,cy,bg,c8}=H, L=[], Q=[];
   H.mesh(L); kit(H).tilesH(SX0,SX1+2.2,SZ1,SZ1+2.4,0,{h:.08,w:2.3,d:1.2}); kit(H).tilesH(SX1,SX1+2.2,SZ0,SZ1,0,{h:.08,w:1.2,d:2.3});
 };
 
-registerBuilding({ id:'shop-gas', name:'Gas & Service Station', role:'Fuel canopy, service bays and shop · 3 × 3 tiles', dist:86, ty:7, seed:1171,
+registerBuilding({ id:'shop-gas', name:'Gas & Service Station', role:'Fuel canopy, service bays and shop · 4 × 4 tiles', dist:86, ty:7, seed:1171,
 
 build(H){
   const {m,bb,mesh,shade,pick,block,at,cy,bg,GEO}=H, K=kit(H), F=faces(H);

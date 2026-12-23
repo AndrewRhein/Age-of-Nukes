@@ -1,4 +1,4 @@
-// Helipad (game id `heliport`), 3 × 3 tiles. Builds and services helicopters.
+// Helipad (game id `heliport`), 4 × 4 tiles. Builds and services helicopters.
 // Shape comes from the job: a raised round landing pad on steel legs in the sun, a small curved hangar
 // with a helicopter rolling out, a glazed control cab on a short tower, a windsock and a fuel farm.
 {
@@ -60,7 +60,7 @@ function kit(H){
   return {sector,ring,rail,htank,heli,deck};
 }
 
-registerBuilding({ id:'heliport', name:'Helipad', role:'Builds and services helicopters · 3 × 3 tiles', dist:92, ty:8, seed:84,
+registerBuilding({ id:'heliport', name:'Helipad', role:'Builds and services helicopters · 4 × 4 tiles', dist:92, ty:8, seed:84,
 // the helicopter at the hangar door idles: its five-blade main rotor turns, a fifth of a turn repeats the pose
 anim:{ frames:8, fps:8, run(root,t){ const r=root.getObjectByName('rotor'); if(r) r.rotation.y-=2*Math.PI/5*t; } },
 

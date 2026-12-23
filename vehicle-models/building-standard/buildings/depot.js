@@ -1,4 +1,4 @@
-// Warehouse (game id `depot`), 2 × 2 tiles. Takes in food, timber and steel, sends out trade trucks.
+// Warehouse (game id `depot`), 3 × 3 tiles. Takes in food, timber and steel, sends out trade trucks.
 // Shape comes from the job: a long low-slope storage hall with a row of truck docks on the sunlit +X side,
 // a tall rack-clad high-bay store at the back as the skyline feature, a glass office pod on the front corner,
 // a sprinkler tank, pallets and a forklift on the dock apron.
@@ -12,7 +12,7 @@ const DRIVE=[8.4,11.6], CAN=7.0, CD=2.1;                           // drive-in d
 const TX=-14, TZ=10, TR=2.8, TH=11;                                // sprinkler tank
 const MX0=WX0+1.4, MX1=WX1-2.2, MZ0=ZC-2.6, MZ1=ZC+2.6, MH=E+RISE+2.5, MR=1.0; // raised roof monitor along the ridge: clerestory glass, its own low roof
 
-registerBuilding({ id:'depot', name:'Warehouse', role:'Stores food, timber and steel · 2 × 2 tiles', dist:98, ty:11, seed:64,
+registerBuilding({ id:'depot', name:'Warehouse', role:'Stores food, timber and steel · 3 × 3 tiles', dist:98, ty:11, seed:64,
 
 build(H){
   const {skin,CONC,CLAD,STEEL,THREE,add,m,PI,cy,at,bg,bb,bx,shade,pick,face,trim,glaze,posts,hazard,shutter,unit,mesh,GEO,block,flat,roof,ridge,pipe,silo,bigdoor,YEL,BLU,RED,forklift,truck,tufts}=H;

@@ -1,4 +1,4 @@
-// Chrome Diner (city style `shop-diner`), 3 × 3 tiles. Storefront.
+// Chrome Diner (city style `shop-diner`), 4 × 4 tiles. Storefront.
 // Shape comes from the type: a long, low stainless-steel diner car with rounded ends, fluted chrome bands, a red enamel
 // stripe and a ribbon of big lit windows, under a raised clerestory monitor roof. A glass entry vestibule sits on the
 // sunlit front. Behind it a taller buff-brick kitchen with its stainless exhaust stack and a white walk-in cooler.
@@ -123,7 +123,7 @@ function poleSign(H,K,{upto=1,boards=1,words=1,lit=1,team=1}={}){
 }
 const PI2=Math.PI/2;
 
-registerBuilding({ id:'shop-diner', name:'Chrome Diner', role:'Storefront · 3 × 3 tiles', dist:62, ty:6.2, seed:1131,
+registerBuilding({ id:'shop-diner', name:'Chrome Diner', role:'Storefront · 4 × 4 tiles', dist:62, ty:6.2, seed:1131,
 // the neon EAT blinks off and on, and the bulbs under the arrow chase toward its tip, one in three dark at a time
 anim:{ frames:12, fps:6, run(root,t){ const i=Math.round(t*12)%12, f=i%3, dark=i>=8; root.traverse(o=>{ const r=/^chase(On|Off)(\d)$/.exec(o.name); if(r){ const off=+r[2]===f; o.visible=r[1]==='On'?!off:off; } if(o.name==='blinkOn') o.visible=!dark; if(o.name==='blinkOff') o.visible=dark; }); } },
 

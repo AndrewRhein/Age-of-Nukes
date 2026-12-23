@@ -268,8 +268,9 @@ for(const mode of ['wall','friendly','held','enemy']){
 // Only real deliveries count. A partial load counts once, for its exact
 // resource, even when a new job has already been assigned.
 {
- const w=arena(),p=w.players[0],d=w.add(0,'depot',100,100)
- const u=w.add(0,'worker',98.5,100.5),v=w.add(0,'worker',101.5,100.5)
+ // The warehouse is a 3 x 3 lot: both workers stand against its sides.
+ const w=arena(),p=w.players[0],d=w.add(0,'depot',100.5,100.5)
+ const u=w.add(0,'worker',98.5,100.5),v=w.add(0,'worker',102.5,100.5)
  u.carry=2;u.cargo=7;v.carry=2;v.cargo=14
  go(w,u,w.node(96,99,1));go(w,v,d)
  run(w,2)

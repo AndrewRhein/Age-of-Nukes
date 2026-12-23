@@ -1,4 +1,4 @@
-// Drive-In Burger Restaurant (city style `shop-burger`), 3 × 3 tiles. Replaces B-118.
+// Drive-In Burger Restaurant (city style `shop-burger`), 4 × 4 tiles. Replaces B-118.
 // Shape comes from the job: carhop service. A glass kitchen pavilion under one big upswept roof, its stripes
 // running up to a sharp front edge, faces the street. Two long gull-wing carport canopies reach forward on both
 // sides with a lit menu post at every stall. Between them, on the sunlit +X side, twin red legs lift a giant
@@ -112,7 +112,7 @@ const pylon=(H,{legs=1,board=1,burg=9}={})=>{ const {m,mesh,shade,pick,GEO,at,bg
   if(burg>0) K.burger(PX,BY,PZ,BR,{upto:burg});
 };
 
-registerBuilding({ id:'shop-burger', name:'Drive-In Burger Restaurant', role:'Carhop drive-in under a giant burger · 3 × 3 tiles', dist:82, ty:6.5, seed:1181,
+registerBuilding({ id:'shop-burger', name:'Drive-In Burger Restaurant', role:'Carhop drive-in under a giant burger · 4 × 4 tiles', dist:82, ty:6.5, seed:1181,
 
 build(H){
   const {m,bb,mesh,shade,pick,face}=H, K=kit(H), F=faces(H), L=[];

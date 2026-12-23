@@ -1,7 +1,7 @@
 // Barn (game id `farm`), 3 × 3 tiles. Stores, dries and ships grain, keeps the farm machines.
 // Shape comes from the job: a row of tall corrugated grain bins on the sunny side, a bucket elevator leg
 // as the skyline feature with spouts down to every bin, a tower dryer behind, and a steel monitor barn
-// (raised centre nave over two lean-to aisles) for the machines. A tractor and grain cart unload at the pit.
+// (raised centre nave over two lean-to aisles) for the machines.
 {
 // Shared by every state, so nothing shifts between them. Units are metres.
 const BX0=-19, BX1=4, BZ0=-3, BZ1=15;                 // machine barn
@@ -134,17 +134,8 @@ build(H){
     pipe(L,[[x1+1.4,2.6,DZ-.6],[8.6,1.0,DZ+1]],.26,[200,160,44]);
     mesh(L); trim(FX,z0,z1,DH-2.0,.36); trim(FZ,x0,x1,DH-2.0,.36); }
 
-  // ---------- props: tractor with grain cart at the pit, round hay bales, fuel tank ----------
-  { const L=[],RD=[176,44,34],R2=[150,36,28],GL=[92,148,162],BK=[34,34,34];
-    // tractor heading off to the right, cart behind it unloading into the pit
-    bb(L,-.2,2.6,1.1,2.1,-.62,.62,RD); bb(L,2.55,2.75,1.15,2.0,-.56,.56,[54,56,58]); bb(L,-2.1,-.2,1.0,1.6,-.9,.9,R2); bb(L,-2.0,-.3,1.6,3.3,-.85,.85,GL); [[-2.05,-.85],[-2.05,.75],[-.35,-.85],[-.35,.75]].forEach(([a,b])=>bb(L,a,a+.1,1.6,3.35,b,b+.1,BK)); bb(L,-2.25,-.1,3.3,3.55,-1.0,1.0,RD); bb(L,-1.5,-1.0,3.55,3.7,-.3,.3,[232,160,40]);
-    L.push([bg([1.4,2.0,-.42],[1.4,3.6,-.42],.09,.09,6),[60,62,64]]); [[-1.2,1.1,1.05,.6],[2.0,.6,.62,.42]].forEach(([x,o,r,w])=>[-1,1].forEach(s=>{ L.push([at(cy(r,r,w,16),x,r,s*(o+.42),PI/2),BK],[at(cy(r*.55,r*.55,w+.06,12),x,r,s*(o+.42),PI/2),[198,170,60]]); })); [-1,1].forEach(s=>bb(L,-2.0,-.4,2.1,2.25,s*1.1-.42,s*1.1+.42,R2)); bb(L,2.6,2.7,1.6,1.8,-.5,.5,[255,240,200]);
-    bb(L,-3.4,-2.0,.8,1.0,-.12,.12,[60,62,64]);
-    place(L,16.0,12.9,0,1.3);
-    const C=[],GN=[60,104,56],G2=[52,90,48]; bb(C,-2.4,2.4,1.5,2.0,-1.2,1.2,G2); bb(C,-2.7,2.7,2.0,3.2,-1.45,1.45,GN); bb(C,-2.85,2.85,3.2,3.45,-1.55,1.55,G2); for(let i=0;i<7;i++) bb(C,-2.6+i*.86,-2.42+i*.86,2.05,3.15,-1.5,1.5,G2);
-    [-1,1].forEach(s=>{ C.push([at(cy(1.0,1.0,.7,16),0,1.0,s*1.55,PI/2),BK],[at(cy(.52,.52,.76,12),0,1.0,s*1.55,PI/2),[198,170,60]]); }); bb(C,2.4,3.6,.9,1.1,-.1,.1,[60,62,64]);
-    C.push([bg([-1.8,2.6,-1.5],[-3.6,4.6,-3.4],.32,.32,8),[52,90,48]],[at(cy(.36,.2,.7,8),-3.6,4.2,-3.4),[60,62,64]]);
-    place(C,10.0,13.0,0,1.25);
+  // ---------- props: round hay bales, fuel tank ----------
+  { const L=[];
     // round hay bales: net-wrapped, stacked against the barn front
     const HB=[[206,176,104],[194,162,92],[214,186,116]]; const bale=(x,y,z)=>{ const q=shade(pick(HB),.2); L.length=0; L.push([at(cy(.88,.88,1.3,16),x,y+.88,z,0,0,PI/2),q],[at(cy(.8,.8,1.34,16),x,y+.88,z,0,0,PI/2),q.map(a=>a*.82)]); [-.4,0,.4].forEach(o=>L.push([at(cy(.9,.9,.06,16),x+o,y+.88,z,0,0,PI/2),q.map(a=>a*.72)])); mesh(L); };
     [[-17.6,16.8],[-17.6,18.6],[-14.6,16.8]].forEach(([x,z])=>bale(x,0,z)); [[-16.2,16.8],[-16.2,18.6],[-13.2,16.8],[-13.2,18.6],[-14.6,18.6]].forEach(([x,z])=>bale(x,0,z)); [[-16.9,17.7],[-14,17.7]].forEach(([x,z])=>bale(x,1.6,z));
