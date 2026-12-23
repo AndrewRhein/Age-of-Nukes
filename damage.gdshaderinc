@@ -3,17 +3,37 @@
 uniform vec3 break_a = vec3(0.);
 uniform vec3 break_b = vec3(0.);
 uniform float damage_span = 0.;
+// Below a quarter of its health a building is structurally breached: the
+// dark cavity opens through the wall and shows what stands behind it.
+uniform bool breach = false;
 
-vec3 fractured(vec3 base, vec2 point) {
+vec2 break_offset(vec2 point) {
  vec2 p=(point-break_a.xy)/break_a.z;
  if(break_b.z>0.){
   vec2 second=(point-break_b.xy)/break_b.z;
   if(dot(second,second)<dot(p,p))p=second;
  }
+ return p;
+}
+
+float break_chip(vec2 point) {
+ vec2 block=floor(point*17.);
+ return fract(sin(dot(block,vec2(12.9898,78.233)))*43758.5453);
+}
+
+// The caller says whether this fragment is above the lowest course of the
+// wall, so a breach never opens into the ground.
+bool breached(vec2 point, bool raised) {
+ if(!breach||!raised||break_a.z<=0.)return false;
+ vec2 p=break_offset(point);
+ return length(p)+.24*break_chip(point)<.3;
+}
+
+vec3 fractured(vec3 base, vec2 point) {
+ vec2 p=break_offset(point);
  float r=length(p);
  if(r>1.2)return base;
- vec2 block=floor(point*17.);
- float chip=fract(sin(dot(block,vec2(12.9898,78.233)))*43758.5453);
+ float chip=break_chip(point);
  float edge=r+.24*chip;
  // Jagged exposed material around a dark cavity, with radiating cracks.
  vec3 stone=vec3(.21,.17,.135)*(.65+chip);

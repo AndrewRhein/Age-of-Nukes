@@ -179,6 +179,14 @@ func lot(model,x,y):
  var variant=(ix*73856093)^(iy*19349663)^((ix+iy)*83492791>>5)
  return model.skins[posmod(variant,model.skins.size())]
 
+# Real overall length in meters, rotors included. Display size grows with
+# the 0.55 power of length so a bomber reads larger than a fighter without
+# covering a city block. A fighter keeps its current 2.56-tile footprint.
+const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"airlift":44.,"awacs":46.,
+ "apache":17.7,"lift":30.,"drone":8.,"strikeDrone":11.}
+func air_size(k):
+ return 2.556*pow(AIR_LENGTH[k]/19.,.55)
+
 func make(u):
  var id=int(u[0])
  var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
@@ -193,10 +201,11 @@ func make(u):
  root.add_child(body)
  var model=lot(db.catalog.get(k),u[3],u[4])
  if id==0 and db.catalog.get(k,{}).has("skins"):model=db.catalog[k].skins[study_skin]
- # Keep rotor spans near a fighter's wingspan without changing the shared kit.
- if model and k in ["apache","lift"]:
+ # One size ladder for every aircraft, whatever scale its source model
+ # was baked at. Rotor spans count, so helicopters sit beside fighters.
+ if model and k==u[1] and AIR_LENGTH.has(k):
   model=model.duplicate()
-  var scale_factor=.72
+  var scale_factor=air_size(k)/maxf(model.footprint[0],model.footprint[1])
   model.s*=scale_factor
   model.footprint=[model.footprint[0]*scale_factor,model.footprint[1]*scale_factor]
  if model and u[1]!=k:
@@ -258,7 +267,7 @@ func make(u):
    for part in rig.parts:
     var bounds=part.get_aabb()
     half_width=maxf(half_width,maxf(absf(part.position.z+bounds.position.z),absf(part.position.z+bounds.end.z)))
-   rig.taxi_scale=minf(1.,1.17/maxf(half_width,.01))
+   rig.taxi_scale=minf(1.,1.17/maxf(half_width*model.s,.01))
    rig.shadow_size=rig.shadow.scale
  else:
   var sprite=piece(body,quad,null)
@@ -328,7 +337,7 @@ func update(u,dt,time,instant=false):
  if rig.has("taxi_scale"):
   var lift=smoothstep(.18,2.48,b.position.y) if air else 0.
   var display_scale=lerpf(rig.taxi_scale,1.,lift)
-  b.scale=Vector3.ONE*display_scale
+  b.scale=Vector3.ONE*display_scale*rig.model.s
   rig.shadow.scale=rig.shadow_size*display_scale
  if d.get("sub",false):
   var submerged=u.size()>34 and u[34] and u[34].submerged
@@ -441,6 +450,7 @@ func damaged_material(base,tile,slot,seat,level,tiles):
  if sheets.has(tag):return sheets[tag]
  var mat=base.duplicate()
  mat.set_shader_parameter("damage_span",tile.span)
+ mat.set_shader_parameter("breach",level==3)
  var radius=clampf(tiles*.26,.32,1.05)*[0.,.52,.8,1.][level]
  for j in (2 if level==3 and tiles>=3 else 1):
   var p=tile.fire[j]

@@ -43,7 +43,12 @@ void fragment(){
   c=mix(vec3(.105,.14,.18),vec3(.83,.90,.95),smoothstep(.10,.82,l));
   c+=vec3(.20,.21,.22)*smoothstep(.66,.96,l);
  }
- if(break_a.z>0.)c=fractured(c,(UV-vec2(.5,anchor))*damage_span);
+ if(break_a.z>0.){
+  vec2 spot=(UV-vec2(.5,anchor))*damage_span;
+  // Projected height runs toward negative y.
+  if(breached(spot,!is_ground&&!projected_ground&&spot.y<-.12))discard;
+  c=fractured(c,spot);
+ }
  if(blueprint){
   if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
   c=mix(c,vec3(.40,.67,.81),.51);

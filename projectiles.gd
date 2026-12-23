@@ -32,6 +32,9 @@ static func point(a:Vector3,b:Vector3,t:float,style,k,flight):
    p=a.lerp(b,smoothstep(.08,1.,t))
    p.y+=arc*clampf(a.distance_to(b)*.29,1.8,4.6)
   "missile":p.y+=arc*.33
+  "bomb":
+   # Bombs keep the aircraft's forward speed and accelerate downward.
+   p.y=a.y+(b.y-a.y)*t*t
  return p
 
 static func draw_round(g,fx):
@@ -60,20 +63,22 @@ static func draw_round(g,fx):
    if tail<=0.:break
    var at=g.proj(point(a,b,tail,style,k,flight))
    g.burst(at,size*(6.+j*2.),4,.67-j*.1)
- elif fx[2]<.12:
+ elif fx[2]<.12 and style!="bomb":
   g.burst(start,size*(19. if k=="mortar" else 32.),0,1.-fx[2]/.12)
  if style=="arc" and not missile and fx[2]<.4:
   g.burst(start+Vector2(5,-13)*fx[2],size*(19.+51.*fx[2]),5,.58-fx[2])
  # Draw the shell body, pointed cap and base band along the path tangent.
- var length_px=(13. if missile or torpedo else 6. if k=="mortar" else 8.)*size
+ var bomb=style=="bomb"
+ var length_px=(13. if missile or torpedo else 6. if k=="mortar" else 10. if bomb else 8.)*size
  var base=tip-dir*length_px
  var nose=tip-dir*size*2.
  var normal=dir.orthogonal()*size*1.8
- var metal=Color("d1dcdf") if missile else Color("335264") if torpedo else Color("89714a")
+ var metal=Color("d1dcdf") if missile else Color("335264") if torpedo else Color("4e5844") if bomb else Color("89714a")
  g.hud.draw_line(base,nose,Color("191e20"),4.4*size,true)
  g.hud.draw_line(base,nose,metal,2.6*size,true)
- g.hud.draw_colored_polygon(PackedVector2Array([tip,nose+normal,nose-normal]),Color("f67943") if missile else Color("fff0b0"))
+ g.hud.draw_colored_polygon(PackedVector2Array([tip,nose+normal,nose-normal]),Color("f67943") if missile else Color("3a4236") if bomb else Color("fff0b0"))
  if missile:g.burst(base,size*9.,0)
+ elif bomb:g.hud.draw_line(base,base-dir*size*2.5,Color("2b3127"),4.*size,true)
  elif not torpedo:g.hud.draw_line(base,base+dir*size*2.,Color("ffdb7a"),2.6*size,true)
 
 static func impact(g,at,style,age):
