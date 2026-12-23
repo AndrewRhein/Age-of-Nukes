@@ -30,7 +30,12 @@ void fragment(){
  float grain=fract(sin(dot(floor(FRAGCOORD.xy),vec2(11.133,72.327)))*4182.28)-.5;
  if(id<0.)base*=1.18;
  base=mix(base,vec3(.15,.128,.105)+base*.46,scorch);
- if(break_a.z>0.)base=fractured(base,site_point);
+ // Open the outer wall only. The inside of the far wall stays and takes
+ // the dark cavity color, so a breach reads as a hollow, not a cutout.
+ if(break_a.z>0.){
+  if(FRONT_FACING&&breached(site_point,h>.15))discard;
+  base=fractured(base,site_point);
+ }
  if(depth_mix>0.){
   if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<depth_mix*.9)discard;
   base=mix(base,vec3(.045,.24,.31)+base*.18,depth_mix);

@@ -441,6 +441,7 @@ func damaged_material(base,tile,slot,seat,level,tiles):
  if sheets.has(tag):return sheets[tag]
  var mat=base.duplicate()
  mat.set_shader_parameter("damage_span",tile.span)
+ mat.set_shader_parameter("breach",level==3)
  var radius=clampf(tiles*.26,.32,1.05)*[0.,.52,.8,1.][level]
  for j in (2 if level==3 and tiles>=3 else 1):
   var p=tile.fire[j]

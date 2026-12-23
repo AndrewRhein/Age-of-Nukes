@@ -17,7 +17,7 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Make walls wider and taller. Strengthen walls, towers, anti-tank guns and other dedicated defenses.
 - [x] Integrate 32 city styles, broaden narrow apartment models and fit the open runway hangar and taxiing aircraft to the 11 by 3 lot.
 - [x] Evaluate larger airfield lots and full-size runway clearances. Keep 11 by 3; see the README airfield table.
-- [ ] Anchor fire to building surfaces, with eventual structural damage.
+- [x] Anchor fire to building surfaces, with eventual structural damage.
 - [x] Keep demolition rubble longer.
 
 ## Economy, match rules and interface
