@@ -13,6 +13,11 @@ var scene
 var fog
 var objs={}
 var remains=[]
+# Lasting ground scars where buildings fell, oldest first.
+var scars=[]
+const SCAR_CAP=64
+const RUBBLE_SECONDS=90.
+var scar_shader=preload("res://scar.gdshader")
 var incoming={}
 var study_skin=0
 var plume=ShaderMaterial.new()
@@ -95,6 +100,8 @@ func reset():
  for child in scene.get_children():child.queue_free()
  objs.clear()
  remains.clear()
+ scars.clear()
+ scar_tick=-1.
  incoming.clear()
  sheets.clear()
  throttle=false
@@ -130,8 +137,8 @@ func battlefield(info):
  surface=piece(scene,plane,mat)
  surface.position=Vector3(104,-.025,104)
 
-func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
- var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")
+func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=Vector2.ZERO):
+ var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")+("-lot%.2fx%.2f"%[solid.x,solid.y] if solid!=Vector2.ZERO else "")
  if sheets.has(tag):return sheets[tag]
  # Building-standard sheets load on first use: one per building or city style.
  if not textures.has(key) and key.begins_with("b:"):textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
@@ -145,6 +152,7 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
  m.set_shader_parameter("projected_ground",ground)
  m.set_shader_parameter("blueprint",plan)
  m.set_shader_parameter("steel",key=="wild" and i==8)
+ m.set_shader_parameter("lot",solid)
  var c=palette[team]
  m.set_shader_parameter("team",Vector3(c.r,c.g,c.b))
  sheets[tag]=m
@@ -218,6 +226,7 @@ func make(u):
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
+ if b and not def.get("surface",false) and k!="field":clear_scars(u[3],u[4],def.get("span",size))
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])
@@ -279,7 +288,7 @@ func make(u):
   rig.sprite=sprite
   sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
   if b and k!="field":
-   sprite.material_override=sheet("town",int(def.img),4,4,seat,.728)
+   sprite.material_override=sheet("town",int(def.img),4,4,seat,.728,false,false,false,Vector2.ONE*maxf(0.,size*.5-.2))
    sprite.scale=Vector3.ONE*size*1.55
  return rig
 
@@ -473,8 +482,23 @@ func gate_material(base,frame,span):
  return m
 
 # One frame of a building sheet: texture, slot, columns, rows, span and anchor.
-func frame_sheet(f,seat):
- return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor)
+func frame_sheet(f,seat,solid=Vector2.ZERO):
+ return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor,false,false,false,solid)
+
+# Half extents along world x and z of the solid a building frame stands on,
+# kept a little inside the art so troops hugging a wall still draw over it.
+# Friendly troops walk through a gate, so only its arch line counts.
+func depth_lot(k,model,variant=0):
+ var fp=model.get("footprint",[1,1])
+ var x=float(fp[0])
+ var z=float(fp[1])
+ if k=="gate":
+  x=0.
+  z=maxf(float(fp[0]),float(fp[1]))
+  if int(variant)%2==1:
+   x=z
+   z=0.
+ return Vector2(maxf(0.,x*.5-.2),maxf(0.,z*.5-.2))
 
 func site_tile(model,frame):
  if not model.has("variants"):return model
@@ -526,6 +550,7 @@ func update_kit(rig,u,d,seat,air,time,action):
  # the site, so pausing, leaving sight and returning never restart the art.
  var tile=site_tile(model,u[14])
  rig.tile=tile
+ rig.variant=u[14]
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
@@ -538,7 +563,7 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.sprite=piece(body,quad,null)
     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
    rig.sprite.scale=Vector3.ONE*stage.span
-   rig.sprite.material_override=frame_sheet(stage,seat)
+   rig.sprite.material_override=frame_sheet(stage,seat,depth_lot(u[1],model,u[14]))
    rig.work=slot
   return
  if rig.has("work"):
@@ -572,7 +597,8 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned)
+   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2.ZERO if floor_tile or u[1]=="gate" else depth_lot(u[1],model,u[14]))
+   # Gates get stand-in boxes for their towers and opening instead of a solid lot.
    if u[1]=="gate":base=gate_material(base,int(u[14]),tile.span)
    rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
    rig.tile=tile
@@ -799,6 +825,7 @@ func retire(f):
  var rubble=rig.model.has("ruin")
  if not rubble and not infantry and (not f.k in ARMOR or not rig.model.get("kit",false)):return
  objs.erase(id)
+ rig.kind=f.get("k","")
  rig.rubble=rubble
  rig.infantry=infantry
  rig.death=f.t
@@ -813,8 +840,9 @@ func advance_remains(tick):
   var rig=remains[idx]
   var t=(tick-rig.death)*.1
   if t<0:continue
-  var duration=60.0 if rig.rubble else 3.6 if rig.infantry else 5.0
+  var duration=RUBBLE_SECONDS if rig.rubble else 3.6 if rig.infantry else 5.0
   if t>=duration:
+   if rig.rubble and not rig.scorched:scar(rig)
    rig.root.queue_free()
    remains.remove_at(idx)
    continue
@@ -831,6 +859,7 @@ func advance_remains(tick):
      var ruin=src.ruin2 if late else src.get("ruin",m.ruin)
      if not rig.scorched:
       rig.body.scale.y=1.
+      rig.body.rotation.y=0.
       for part in rig.parts:part.queue_free()
       rig.parts.clear()
       if not rig.has("sprite"):
@@ -838,8 +867,11 @@ func advance_remains(tick):
        rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
       rig.shadow.visible=false
       rig.scorched=true
+      scar(rig)
      rig.sprite.scale=Vector3.ONE*ruin.span
-     rig.sprite.material_override=frame_sheet(ruin,rig.seat)
+     # The burning shell stands for its four seconds; the rubble that stays
+     # lies flat.
+     rig.sprite.material_override=ruin_sheet(ruin,rig.seat) if late or not src.has("ruin2") else frame_sheet(ruin,rig.seat,depth_lot(rig.get("kind",""),m,rig.get("variant",0)))
      rig.wreck=stage
   elif rig.infantry:
    var c=m.clips
@@ -859,5 +891,65 @@ func advance_remains(tick):
     var rest=m.frames[0][j]
     p.position=Vector3(rest[1]-.17*a,rest[2]+1.27*hop-.05*a,rest[3]+rig.spin*.44*a)
     p.rotation=Vector3(.43*a*rig.spin,rig.yaw-rig.gun+rig.spin*1.18*a,.21*hop-.18*a)
-  if t>duration-.68:rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
+  if rig.rubble:
+   # Cleared rubble thins away on the spot and leaves its scar behind.
+   if t>duration-2. and rig.has("sprite"):
+    if not rig.get("clearing",false):
+     rig.sprite.material_override=rig.sprite.material_override.duplicate()
+     rig.clearing=true
+    rig.sprite.material_override.set_shader_parameter("fade",clampf((t-duration+2.)/2.,0.,1.))
+  elif t>duration-.68:rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
+ advance_scars(tick)
 
+# A wreck lies flat on the ground in its baked projection, so it never hides
+# troops or vehicles behind it.
+func ruin_sheet(f,seat):
+ return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor,false,true)
+
+# Lay a patch of beaten ground under a fallen building, sized to its lot.
+func scar(rig):
+ var at=rig.root.position
+ var fp=rig.model.get("footprint",[1,1])
+ var x=float(fp[0])
+ var z=float(fp[1])
+ if rig.get("turned",false):
+  x=float(fp[1])
+  z=float(fp[0])
+ var side=maxf(x,z)
+ var node=MeshInstance3D.new()
+ node.mesh=shadow_plane
+ node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var mat=ShaderMaterial.new()
+ mat.shader=scar_shader
+ mat.render_priority=-6
+ mat.set_shader_parameter("ground",textures.grass)
+ mat.set_shader_parameter("sight",fog)
+ mat.set_shader_parameter("seed",fmod(absf(at.x*.37+at.z*.73),17.))
+ node.material_override=mat
+ # A little wider than the lot so the edge frays into the meadow; a gate
+ # or wall run keeps its long axis.
+ var size=Vector2(maxf(x,side*.45)*1.3+.6,maxf(z,side*.45)*1.3+.6)
+ node.scale=Vector3(size.x,1.,size.y)
+ node.position=Vector3(at.x,.003,at.z)
+ scene.add_child(node)
+ scars.append({"node":node,"at":Vector2(at.x,at.z),"size":size,"fade":-1.})
+ var live=scars.filter(func(s):return s.fade<0.)
+ if live.size()>SCAR_CAP:live[0].fade=1.
+
+# Fade scars past the cap, or under a new building, over a few seconds.
+var scar_tick=-1.
+func advance_scars(tick):
+ var dt=clampf((tick-scar_tick)*.1,0.,.5) if scar_tick>=0. else 0.
+ scar_tick=tick
+ for idx in range(scars.size()-1,-1,-1):
+  var s=scars[idx]
+  if s.fade<0.:continue
+  s.fade-=dt/3.
+  if s.fade<=0.:
+   s.node.queue_free()
+   scars.remove_at(idx)
+  else:s.node.material_override.set_shader_parameter("fade",s.fade)
+
+func clear_scars(x,y,size):
+ for s in scars:
+  if s.fade<0. and absf(s.at.x-x)<size*.5+.5 and absf(s.at.y-y)<size*.5+.5:s.fade=1.

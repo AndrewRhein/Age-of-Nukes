@@ -238,3 +238,14 @@ for(const [side,count] of [[5,5],[6,12]]){
  assert(crew.every(u=>u.job==='idle'&&!w.block[cell(u.x,u.y)]))
 }
 console.log('Pass: crowded builders make room for the last worker inside a panel')
+{
+ // The camera looks from +x,+y, so a new match starts every worker on the
+ // two headquarters sides that face it, never hidden behind the building.
+ const w=start()
+ for(const p of w.players){
+  const hq=p.hq,half=types.hq.size/2
+  const crew=w.owned.filter(u=>u.i===p.id&&u.k==='worker'&&Math.hypot(u.x-hq.x,u.y-hq.y)<6)
+  assert.equal(crew.length,8)
+  for(const u of crew)assert.ok(u.x>hq.x+half||u.y>hq.y+half,`worker behind headquarters at ${u.x-hq.x},${u.y-hq.y}`)
+ }
+}

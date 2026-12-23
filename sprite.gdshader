@@ -11,6 +11,8 @@ uniform vec3 team;
 uniform bool is_ground=false;
 uniform bool projected_ground=false;
 uniform bool blueprint=false;
+// Screen-door fade for rubble being cleared away: 0 solid, 1 gone.
+uniform float fade=0.;
 uniform bool steel=false;
 // Up to four solid boxes (in the sprite's own units, origin at its foot)
 // that stand in for the drawn structure. Each vertex is put where the
@@ -20,6 +22,9 @@ uniform bool steel=false;
 uniform int boxes=0;
 uniform vec3 box_lo[4];
 uniform vec3 box_hi[4];
+// Half extents of the solid lot under a building frame, in world tiles
+// along x and z. Zero for troops, trees and other upright sprites.
+uniform vec2 lot=vec2(0.);
 void vertex(){
  if(!is_ground&&boxes>0){
   float x=VERTEX.x;
@@ -72,10 +77,34 @@ void fragment(){
   if(breached(spot,!is_ground&&!projected_ground&&spot.y<-.12))discard;
   c=fractured(c,spot);
  }
+ if(fade>0.&&fract(sin(dot(floor(FRAGCOORD.xy),vec2(12.9898,78.233)))*43758.5453)<fade)discard;
  if(blueprint){
   if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
   c=mix(c,vec3(.40,.67,.81),.51);
  }
+ // The quad has only four corners, so its surface is one slanted plane:
+ // without this the lower half of every building floats out over the
+ // troops standing in front of it. Give each pixel the depth of the solid
+ // it shows instead: the footprint prism's front walls for anything above
+ // their base, the ground for everything below. Troops can never stand
+ // inside a lot, so whatever is in front of a wall draws over it and
+ // whatever is behind the building stays hidden.
+ // A gate's stand-in boxes already give its surface real depth.
+ if(!is_ground&&!projected_ground&&boxes==0){
+  float r=UV.x-.5,v=anchor-UV.y;
+  vec2 side=lot*1.414214/max(length(MODEL_MATRIX[0].xyz),.0001);
+  float edge=(side.x+side.y)*.5;
+  float face=min(side.x-clamp(r,-edge,edge),side.y+clamp(r,-edge,edge));
+  float up=(v+.5*face)*1.154701;
+  vec2 rf=up>=0.?vec2(r,face):vec2(r,-2.*v);
+  vec3 solid=vec3((rf.y+rf.x)*.707107,max(up,0.),(rf.y-rf.x)*.707107);
+  vec4 clip=PROJECTION_MATRIX*VIEW_MATRIX*MODEL_MATRIX*vec4(solid,1.);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+  DEPTH=clip.z/clip.w*.5+.5;
+#else
+  DEPTH=clip.z/clip.w;
+#endif
+ }else DEPTH=FRAGCOORD.z;
  vec2 pos=MODEL_MATRIX[3].xz/208.;
  float f=textureLod(sight,pos,1.).r;
  ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);
