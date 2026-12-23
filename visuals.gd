@@ -126,8 +126,8 @@ func battlefield(info):
  surface=piece(scene,plane,mat)
  surface.position=Vector3(104,-.025,104)
 
-func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
- var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")
+func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=Vector2.ZERO):
+ var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")+("-lot%.2fx%.2f"%[solid.x,solid.y] if solid!=Vector2.ZERO else "")
  if sheets.has(tag):return sheets[tag]
  # Building-standard sheets load on first use: one per building or city style.
  if not textures.has(key) and key.begins_with("b:"):textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
@@ -141,6 +141,7 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
  m.set_shader_parameter("projected_ground",ground)
  m.set_shader_parameter("blueprint",plan)
  m.set_shader_parameter("steel",key=="wild" and i==8)
+ m.set_shader_parameter("lot",solid)
  var c=palette[team]
  m.set_shader_parameter("team",Vector3(c.r,c.g,c.b))
  sheets[tag]=m
@@ -275,7 +276,7 @@ func make(u):
   rig.sprite=sprite
   sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
   if b and k!="field":
-   sprite.material_override=sheet("town",int(def.img),4,4,seat,.728)
+   sprite.material_override=sheet("town",int(def.img),4,4,seat,.728,false,false,false,Vector2.ONE*maxf(0.,size*.5-.2))
    sprite.scale=Vector3.ONE*size*1.55
  return rig
 
@@ -435,8 +436,23 @@ func update(u,dt,time,instant=false):
 
 
 # One frame of a building sheet: texture, slot, columns, rows, span and anchor.
-func frame_sheet(f,seat):
- return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor)
+func frame_sheet(f,seat,solid=Vector2.ZERO):
+ return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor,false,false,false,solid)
+
+# Half extents along world x and z of the solid a building frame stands on,
+# kept a little inside the art so troops hugging a wall still draw over it.
+# Friendly troops walk through a gate, so only its arch line counts.
+func depth_lot(k,model,variant=0):
+ var fp=model.get("footprint",[1,1])
+ var x=float(fp[0])
+ var z=float(fp[1])
+ if k=="gate":
+  x=0.
+  z=maxf(float(fp[0]),float(fp[1]))
+  if int(variant)%2==1:
+   x=z
+   z=0.
+ return Vector2(maxf(0.,x*.5-.2),maxf(0.,z*.5-.2))
 
 func site_tile(model,frame):
  if not model.has("variants"):return model
@@ -488,6 +504,7 @@ func update_kit(rig,u,d,seat,air,time,action):
  # the site, so pausing, leaving sight and returning never restart the art.
  var tile=site_tile(model,u[14])
  rig.tile=tile
+ rig.variant=u[14]
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
@@ -500,7 +517,7 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.sprite=piece(body,quad,null)
     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
    rig.sprite.scale=Vector3.ONE*stage.span
-   rig.sprite.material_override=frame_sheet(stage,seat)
+   rig.sprite.material_override=frame_sheet(stage,seat,depth_lot(u[1],model,u[14]))
    rig.work=slot
   return
  if rig.has("work"):
@@ -534,7 +551,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned)
+   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2.ZERO if floor_tile else depth_lot(u[1],model,u[14]))
    rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
    rig.tile=tile
    rig.damage=level

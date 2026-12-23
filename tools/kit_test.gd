@@ -93,6 +93,17 @@ func test():
    quit(60)
    return
   vis.advance_remains(620)
+ # Building frames carry the solid lot their pixels take depth from, a gate
+ # only its arch line along the turned axis; troops stand on a point.
+ for probe in [[906,"hq",0,Vector2(2.3,2.3)],[907,"gate",0,Vector2(0.,1.8)],[908,"gate",1,Vector2(1.8,0.)],[909,"rifle",0,Vector2.ZERO]]:
+  var built=[probe[0],probe[1],0,30.,30.,0.,0.,100,100,0,.3,0,false,false,probe[2],"",-100,[],[]]
+  vis.update(built,0.,1.,true)
+  var lot=vis.objs[probe[0]].sprite.material_override.get_shader_parameter("lot")
+  if lot.distance_to(probe[3])>.06:
+   printerr("Wrong depth lot ",probe[1]," ",lot)
+   quit(73)
+   return
+  vis.remove(probe[0])
  var incoming=[{"from":121,"i":0,"x":83.,"y":69.,"end":150.}]
  vis.update_strikes(incoming,125.)
  if not vis.incoming.is_empty():quit(46);return

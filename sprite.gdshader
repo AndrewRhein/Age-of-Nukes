@@ -12,6 +12,9 @@ uniform bool is_ground=false;
 uniform bool projected_ground=false;
 uniform bool blueprint=false;
 uniform bool steel=false;
+// Half extents of the solid lot under a building frame, in world tiles
+// along x and z. Zero for troops, trees and other upright sprites.
+uniform vec2 lot=vec2(0.);
 void vertex(){
  if(!is_ground){
   float x=VERTEX.x;
@@ -53,6 +56,28 @@ void fragment(){
   if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
   c=mix(c,vec3(.40,.67,.81),.51);
  }
+ // The quad has only four corners, so its surface is one slanted plane:
+ // without this the lower half of every building floats out over the
+ // troops standing in front of it. Give each pixel the depth of the solid
+ // it shows instead: the footprint prism's front walls for anything above
+ // their base, the ground for everything below. Troops can never stand
+ // inside a lot, so whatever is in front of a wall draws over it and
+ // whatever is behind the building stays hidden.
+ if(!is_ground&&!projected_ground){
+  float r=UV.x-.5,v=anchor-UV.y;
+  vec2 side=lot*1.414214/max(length(MODEL_MATRIX[0].xyz),.0001);
+  float edge=(side.x+side.y)*.5;
+  float face=min(side.x-clamp(r,-edge,edge),side.y+clamp(r,-edge,edge));
+  float up=(v+.5*face)*1.154701;
+  vec2 rf=up>=0.?vec2(r,face):vec2(r,-2.*v);
+  vec3 solid=vec3((rf.y+rf.x)*.707107,max(up,0.),(rf.y-rf.x)*.707107);
+  vec4 clip=PROJECTION_MATRIX*VIEW_MATRIX*MODEL_MATRIX*vec4(solid,1.);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+  DEPTH=clip.z/clip.w*.5+.5;
+#else
+  DEPTH=clip.z/clip.w;
+#endif
+ }else DEPTH=FRAGCOORD.z;
  vec2 pos=MODEL_MATRIX[3].xz/208.;
  float f=textureLod(sight,pos,1.).r;
  ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);
