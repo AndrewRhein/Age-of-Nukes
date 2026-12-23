@@ -356,6 +356,11 @@ func update(u,dt,time,instant=false):
   rig.last=u[16]
  if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
  rig.fire+=dt
+ if u[1]=="airport":
+  # The simulation opens the hangar doors ahead of a departure and for an
+  # arrival. Follow its 0..1 state so the leaves glide rather than step.
+  var opening=clampf(float(u[14]),0.,1.)
+  rig.doors=opening if instant or rig.first else move_toward(rig.get("doors",opening),opening,dt*1.9)
  rig.first=false
  if d.get("surface",false) and u[1]!="pipe" and not (model and model.get("flat",false)):return
  var step=int(u[10]*8.)
@@ -550,6 +555,11 @@ func update_kit(rig,u,d,seat,air,time,action):
  if not d.get("b",false) and not d.get("air",false):vehicle_motion(rig,d,u,time)
  for j in rig.parts.size():
   var part=rig.parts[j]
+  if u[1]=="airport":
+   var leaf=model.keys[j]
+   # Telescoping leaves: each slides its own distance into the pylon pocket.
+   if leaf.begins_with("door"):part.position.z=float(model.doors[leaf])*smoothstep(0.,1.,rig.doors)
+   continue
   if u[1]=="fpv":
    if model.keys[j].begins_with("blade"):part.rotation.y=time*37.+j
    continue

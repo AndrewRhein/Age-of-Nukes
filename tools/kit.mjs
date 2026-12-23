@@ -632,6 +632,7 @@ export function bakeKit(types,catalog,encode){
 }
 // Bake the authored airfield and silo as true meshes so aircraft pass
 // through the mouth and the doors expose a recessed shaft.
+const HANGAR_DOORS=['N','S'].flatMap(s=>[0,1,2,3,4,5].map(k=>'door'+s+k))
 function facilities(types,catalog,encode){
  for(const [k,id] of [['airport',123],['silo',124]]){
   const m=load(standard,k),root=m.root,d=types[k]
@@ -658,8 +659,20 @@ function facilities(types,catalog,encode){
    for(const name of ['hangar_park','hangar_mouth','runway_end']){
     sockets[name]=arr(world(root.getObjectByName(name)).sub(origin).multiplyScalar(scale))
    }
+   // Sliding hangar door leaves: bake each closed, keep its stowed offset
+   // along Z so the client can slide it open into the pylon pocket.
+   sockets.doors={}
+   for(const name of HANGAR_DOORS){
+    const node=root.getObjectByName(name)
+    if(!node)throw Error('Airfield door missing: '+name)
+    node.userData.part=name
+    offsets[name]=arr(node.position.clone().multiplyScalar(scale))
+    sockets.doors[name]=Math.round(node.position.z*scale*10000)/10000
+    node.position.set(0,0,0)
+   }
   }
-  const batches=collect(m,scale,origin,{},(_,names)=>names.find(n=>['west','east','missile','plume'].includes(n))||'pad',.008)
+  const live=['west','east','missile','plume',...HANGAR_DOORS]
+  const batches=collect(m,scale,origin,{},(_,names)=>names.find(n=>live.includes(n))||'pad',.008)
   const keys=Object.keys(batches)
   const portrait=next++,frame=raster(atlas,portrait,side,Object.fromEntries(Object.entries(batches).filter(([name])=>name!=='plume')),offsets,0,null,1,Infinity,true)
   const closed=k==='silo'?next++:portrait
