@@ -8,6 +8,8 @@
 - `ground-vehicles/`: 36 Russian and Soviet models. 01–20 are modern land vehicles, 21–23 heavy tanks, 24–31 ships and 32–36 artillery. Ships set `naval: true` and `draft`, and the viewer draws water at that height.
 - `index.html`: the viewer and helper kit. `BRIEF.md`, `BRIEF_NAVAL.md`, `BRIEF_SOLDIER.md` and `AIRCRAFT.md`: the build rules.
 
+- `building-standard/`: **the approved look for all buildings**, with rules, shared kit, two finished examples and the rebuild checklist. Start there for any building work. Its models are references and are not in the game yet.
+
 ## View the gallery
 
 `python3 build.py` copies every model listed in `done.txt` and `ground-vehicles/done.txt` into `dist/`. Add `--tags` to refresh the script tags in `index.html` after adding a model. Open `dist/index.html` through any local web server (for example `python3 -m http.server` inside `dist/`).
