@@ -25,6 +25,7 @@ node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
 node tools/chat_test.mjs
+node tools/setup_test.mjs
 node tools/check.mjs
 godot --headless --import
 godot --headless --script tools/motion_test.gd
@@ -45,6 +46,10 @@ if grep -q 'ERROR:' "$out/branches.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=runway 2>&1 | tee "$out/runway.log"
 grep -q 'bomber sortie complete' "$out/runway.log"
 if grep -q 'ERROR:' "$out/runway.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=commands 2>&1 | tee "$out/commands.log"
+if grep -q 'ERROR:' "$out/commands.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=launch 2>&1 | tee "$out/launch.log"
+if grep -q 'ERROR:' "$out/launch.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"
