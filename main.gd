@@ -1817,9 +1817,14 @@ func qa():
   if test_stage==0:
    deck.toggle_tree()
   elif test_stage<=deck.BRANCHES.size()*2:
+   if test_stage%2 and test_stage>1:snap_qa("tab%d"%int((test_stage-3)/2))
    deck.branch=int((test_stage-1)/2)
+   # Hover a node so the details footer is drawn for every tab.
+   var nodes=deck.buttons.filter(func(b):return b[1][0]=="site")
+   if nodes and test_stage%2==0:mouse=nodes[nodes.size()/2][0].get_center()
    deck.first_row=0 if test_stage%2 else deck.max_row
   else:
+   snap_qa("tab%d"%(deck.BRANCHES.size()-1))
    deck.toggle_tree()
    print("Tree branch checks complete")
    get_tree().quit()

@@ -1337,7 +1337,13 @@ func top_strip():
   center(entry[1],xx+pad,20,rr.size.x-pad,14,GOLD if action=="menu" or action=="idle" and idle else IVORY)
 
 
-const BRANCHES=["Research","Infantry","Vehicles","Air","Navy","Civil","Buildings","Gathering"]
+# Technology tree in the Age of Empires II manner: one column per
+# building, ages as horizontal bands, each unit line running down
+# through its upgrades, lines from producer to product, locked items dim.
+const BRANCHES=["Infantry","Vehicles","Air","Navy","Economy","Research","Gathering","Buildings"]
+const TREE_COLUMNS=[["camp","academy"],["mill","works","garage"],["airport","heliport","droneBase"],["port","shipyard"],["hq","depot","dock"],["armory","research","university"],["farm","lumber","mine","refinery"],[]]
+const BUILD_GROUPS=[["Economy",4],["Military",4],["Defense",4],["Infrastructure",2]]
+var tree_hover=""
 func toggle_tree():
  tree_open=not tree_open
  g.set_place("")
@@ -1346,114 +1352,233 @@ func toggle_tree():
  g.minimoving=false
  buttons.clear()
 
+# Products of a building as chains: a base unit or technology followed by
+# the upgrades that continue it in later ages.
+func tree_chains(site):
+ var chains=[]
+ var placed={}
+ var products=db.types[site].train.duplicate()
+ # Era advances are researched at headquarters but listed apart.
+ if site=="hq":products.append_array(["ind","avi"])
+ for k in products:
+  var d=db.types[k]
+  if d.has("line") or placed.has(k) or d.get("transient",false):continue
+  if d.has("program") and d.get("study","")!="":continue
+  var chain=[k]
+  placed[k]=true
+  if d.has("tiers"):
+   for n in range(int(d.age)+1,3):
+    var key=k+"Tier"+str(n+1)
+    if db.types.has(key):chain.append(key)
+  elif d.has("program"):
+   for step in d.steps.slice(1):chain.append(step)
+  elif k=="ind":
+   chain.append("avi")
+   placed["avi"]=true
+  chains.append(chain)
+ return chains
+func tree_state(k,sites):
+ var d=db.types[k]
+ var lock=g.state.locks.get(k,"")
+ if lock=="" and int(d.get("age",0))>int(g.state.era):lock="Advance to "+db.ages[int(d.age)]+" at headquarters"
+ if d.get("b",false):
+  if sites.has(k):return ["Built",""]
+  return ["Locked",lock] if lock else ["Available",""]
+ if d.get("tech",false) and g.state.tech.has(k):return ["Researched",""]
+ if lock:return ["Locked",lock]
+ if not sites.has(d.facility):return ["Needs building","Build a "+db.types[d.facility].name]
+ return ["Available",""]
+
 func draw_tree():
- var rows=[]
  var sites={}
  var queued={}
  for u in own:
   if not u[9] and db.types[u[1]].get("b",false):sites[u[1]]=int(u[0])
   for task in u[18]:queued[task[0]]=int(u[0])
- for k in db.types:
-  var d=db.types[k]
-  if d.has("line") or d.get("transient",false):continue
-  if d.has("program"):
-   if branch==7 and d.age==1:rows.append(k)
-   continue
-  if (branch==0 and d.get("tech",false)) or (branch==6 and d.get("b",false)) or (branch in range(1,6) and d.get("category","")==BRANCHES[branch]):rows.append(k)
- var count=mini(rows.size(),clampi(int((g.size.y-262)/47),5,14))
- max_row=maxi(0,rows.size()-count)
- first_row=clampi(first_row,0,max_row)
- var w=minf(1110,g.size.x-46)
- var height=231+count*47
- var x=floor((g.size.x-w)/2)
- var y=floor((g.size.y-height)/2)
- var label=minf(302,w*.31)
- var col=(w-label-44)/3
- rect(0,0,g.size.x,g.size.y,Color("061119ac"))
- var panel=Rect2(x,y,w,height)
+ var W=g.size.x
+ var H=g.size.y
+ rect(0,0,W,H,Color("050c11f2"))
+ var panel=Rect2(14,10,W-28,H-20)
  h.draw_texture_rect(plate,panel,false)
  border(panel,GOLD)
  border(panel.grow(-4),BRASS)
- txt("Technology tree",x+24,y+41,29,GOLD,283,TITLE)
- right(db.nations[faction][0]+"     /     "+db.ages[int(g.state.era)],x+300,y+39,w-458,16,IVORY)
- var close=Rect2(x+w-136,y+13,116,34)
+ txt("Technology Tree",panel.position.x+22,panel.position.y+40,30,GOLD,300,TITLE)
+ right(db.nations[faction][0]+"     /     "+db.ages[int(g.state.era)],panel.position.x+330,panel.position.y+38,W-520,16,IVORY)
+ var close=Rect2(panel.end.x-136,panel.position.y+12,116,34)
  frame(close,pressable(close,["close"],[]))
- center("Close    Esc",close.position.x,y+36,116,14,IVORY)
+ center("Close    Esc",close.position.x,close.position.y+23,116,14,IVORY)
+ var span=(panel.size.x-34)/BRANCHES.size()
  for i in BRANCHES.size():
-  var span=(w-34)/BRANCHES.size()
-  var r=Rect2(x+17+i*span,y+60,span-3,34)
+  var r=Rect2(panel.position.x+17+i*span,panel.position.y+58,span-3,32)
   frame(r,pressable(r,["branch",i],[]),branch==i)
-  center(BRANCHES[i],r.position.x,y+82,r.size.x,14,GOLD if branch==i else IVORY)
- txt("PROGRAM  /  PRODUCTION",x+25,y+122,12,IVORY,label-10)
- for i in 3:
-  center(db.ages[i],x+label+18+i*col,y+122,col,16,GOLD if i==g.state.era else IVORY)
- var hint="Select a program to visit its production building or find a worker to build it."
- var detail="Green marks available equipment. Hover over a tier to see requirements and costs."
- if branch==7:
-  hint="Choose a resource to find its research building. Upgrades apply to all crews."
-  detail="Travel time and oil reserves stay the same. Research Logistics at a university to carry more."
- for j in count:
-  var k=rows[first_row+j]
+  center(BRANCHES[i],r.position.x,r.position.y+22,r.size.x,14,GOLD if branch==i else IVORY)
+ # Build the grid: columns of sub-columns, ages as bands of rows.
+ var cols=[]
+ if branch<BRANCHES.size()-1:
+  for site in TREE_COLUMNS[branch]:
+   var chains=tree_chains(site)
+   if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
+ else:
+  for group in BUILD_GROUPS:
+   var list=[]
+   for k in db.types:
+    var d=db.types[k]
+    if d.get("b",false) and d.category==group[0]:list.append(k)
+   list.sort_custom(func(a,b):return int(db.types[a].age)<int(db.types[b].age))
+   cols.append({"title":group[0],"site":"","list":list,"width":group[1]})
+ # Rows per band: production tabs keep a building row above the unit row.
+ var band_rows=[1,1,1]
+ var cells=[]
+ var sub=0
+ for col in cols:
+  col.start=sub
+  if col.has("chains"):
+   var age=int(db.types[col.site].age)
+   col.age=age
+   for c in col.chains.size():
+    var chain=col.chains[c]
+    var first=maxi(int(db.types[chain[0]].get("age",0)),age)
+    for n in chain.size():
+     var a=maxi(int(db.types[chain[n]].get("age",0)),first+n) if n else first
+     cells.append({"k":chain[n],"sub":sub+c,"band":mini(a,2),"row":1,"prev":cells.size()-1 if n else -1,"col":col})
+   sub+=col.width
+  else:
+   var count=[0,0,0]
+   for k in col.list:
+    var a=clampi(int(db.types[k].age),0,2)
+    cells.append({"k":k,"sub":sub+count[a]%col.width,"band":a,"row":int(count[a]/col.width),"prev":-1,"col":col})
+    count[a]+=1
+   for a in 3:band_rows[a]=maxi(band_rows[a],ceili(count[a]/float(col.width)))
+   sub+=col.width
+ if cols and cols[0].has("chains"):
+  for a in 3:band_rows[a]=2 if cols.any(func(c):return c.age==a) else 1
+  for cell in cells:
+   if cell.band!=cell.col.age:cell.row=0 if band_rows[cell.band]==1 else 1
+ var total_rows=band_rows[0]+band_rows[1]+band_rows[2]
+ var gutter=104.
+ var gap=14.
+ var titled=cols.any(func(c):return not c.has("chains"))
+ var area=Rect2(panel.position.x+18,panel.position.y+(122 if titled else 100),panel.size.x-36,panel.size.y-(222 if titled else 200))
+ var cw=clampf((area.size.x-gutter-gap*maxf(cols.size()-1,0))/maxf(sub,1),60.,112.)
+ var rh=clampf(area.size.y/total_rows,56.,132.)
+ var band_top=[area.position.y,area.position.y+band_rows[0]*rh,area.position.y+(band_rows[0]+band_rows[1])*rh]
+ var used=cw*sub+gap*maxf(cols.size()-1,0)
+ var x0t=area.position.x+gutter+maxf(0.,(area.size.x-gutter-used)*.5)
+ # Age bands with labels in the gutter.
+ for a in 3:
+  var r=Rect2(area.position.x,band_top[a],area.size.x,band_rows[a]*rh-2)
+  box(r,[Color("1d2a2d"),Color("1a2629"),Color("172225")][a] if a!=int(g.state.era) else Color("2a3326"))
+  rect(r.position.x,r.position.y,3,r.size.y,GOLD if a==int(g.state.era) else BRASS)
+  txt(["I","II","III"][a],r.position.x+14,r.position.y+30,20,GOLD if a<=int(g.state.era) else FAINT,40,TITLE)
+  txt(db.ages[a],r.position.x+14,r.position.y+52,13,IVORY if a<=int(g.state.era) else Color("8d9a9c"),gutter-18)
+ var place=func(cell):
+  var col=cell.col
+  var x=x0t+cell.sub*cw+cols.find(col)*gap
+  return Rect2(x,band_top[cell.band]+cell.row*rh,cw,rh)
+ # Column titles and producer buildings.
+ var heads=[]
+ for col in cols:
+  var x=x0t+col.start*cw+cols.find(col)*gap
+  var w=col.width*cw
+  if col.has("chains"):
+   var r=Rect2(x+w*.5-cw*.5,band_top[col.age],cw,rh)
+   heads.append([col,r])
+  else:
+   center(col.title,x,area.position.y-6,w,13,GOLD)
+   rect(x+6,area.position.y-2,w-12,1,BRASS)
+ tree_hover=""
+ var info=[]
+ # Lines first so nodes sit on top.
+ var line_c=Color("c9a76a")
+ for head in heads:
+  var col=head[0]
+  var hr=head[1]
+  var bottom=node_box(hr).end.y+19
+  var bus=bottom+6
+  var reach=[]
+  for cell in cells:
+   if cell.col!=col or cell.prev!=-1:continue
+   var r=place.call(cell)
+   reach.append(r.get_center().x)
+   h.draw_line(Vector2(r.get_center().x,bus),Vector2(r.get_center().x,node_box(r).position.y-2),line_c,2.)
+  if reach:
+   h.draw_line(Vector2(hr.get_center().x,bottom),Vector2(hr.get_center().x,bus),line_c,2.)
+   h.draw_line(Vector2(minf(reach.min(),hr.get_center().x),bus),Vector2(maxf(reach.max(),hr.get_center().x),bus),line_c,2.)
+ for cell in cells:
+  if cell.prev<0:continue
+  var a=place.call(cells[cell.prev])
+  var b=place.call(cell)
+  h.draw_line(Vector2(a.get_center().x,node_box(a).end.y+19),Vector2(b.get_center().x,node_box(b).position.y-2),line_c,2.)
+ for head in heads:
+  var hr=head[1]
+  var k=head[0].site
+  if tree_node(k,hr,sites,queued,true):info=[k,hr]
+ for cell in cells:
+  var r=place.call(cell)
+  if tree_node(cell.k,r,sites,queued,cell.col.site==""):info=[cell.k,r]
+ # Legend and details.
+ var foot=panel.end.y-92
+ line(panel.position.x+20,foot,panel.end.x-20,foot,BRASS)
+ var lx=panel.end.x-430
+ for item in [["Building",Color("6a4a2b")],["Unit",Color("2c4c63")],["Technology",Color("3a5a2e")],["Locked",Color("2a2f31")]]:
+  box(Rect2(lx,foot+16,14,14),item[1])
+  border(Rect2(lx,foot+16,14,14),BRASS)
+  txt(item[0],lx+20,foot+28,12,IVORY,80,TEXT)
+  lx+=104
+ if info:
+  var k=info[0]
   var d=db.types[k]
-  var b=d.get("b",false)
-  var site=k if b else d.facility
-  var have=sites.has(site)
-  var gathering=d.has("program")
-  var base=int(d.get("age",0))
-  var yy=y+134+j*47
-  var rr=Rect2(x+18,yy,label,45)
-  var producer=sites.get(site,0)
-  var over=pressable(rr,["site",producer,site],[])
-  box(rr,Color("41514b") if over else Color("15252a"))
-  icon(k,Rect2(x+21,yy+1,44,44))
-  txt(d.get("program",d.name),x+73,yy+19,14,IVORY,label-61)
-  txt(("Built" if have else "Worker") if b else db.types[site].name,x+73,yy+36,12,GOLD if have else Color("afc0c5"),label-61,TEXT)
-  if over:
-   hint=d.name+"    /    "+("Select "+db.types[site].name if have else "Find a worker")
-   detail=d.desc
-  for i in 3:
-   var r=Rect2(x+label+21+i*col,yy,col-3,45)
-   if gathering and i==0:
-    box(r,Color("224537"))
-    center("Standard",r.position.x,yy+18,r.size.x,13,Color("a3edae"))
-    center("4 oil/s per pump" if d.resource==3 else "2.5 s base labor",r.position.x,yy+35,r.size.x,12,IVORY)
-    continue
-   if i<base or (i>base and not d.has("tiers") and not gathering):
-    box(r,Color("122126"))
-    center("—",r.position.x,yy+28,r.size.x,14,Color("617477"))
-    continue
-   var id=d.steps[i-1] if gathering else k if i==base else k+"Tier"+str(i+1)
-   var v=db.types[id]
-   var lock=g.state.locks.get(id,"")
-   if i>g.state.era:lock="Advance to "+db.ages[i]+" at headquarters"
-   if not b and not have and not lock:lock="Build "+db.types[site].name
-   var done=g.state.tech.has(id)
-   var pending=queued.has(id)
-   var active=done or (not v.get("tech",false) and not lock)
-   var hot=pressable(r,["site",queued.get(id,producer),site],[])
-   box(r,Color("224537") if active else Color("55472d") if pending else Color("24363c") if not lock else Color("19292e"))
-   var status="Complete" if done else "Queued" if pending else "Locked" if lock else "Research" if v.get("tech",false) else "Built" if b and have else "Available"
-   center(v.name+"  ·  "+status if gathering else status,r.position.x,yy+18,r.size.x,13,Color("a3edae") if active else Color("9fb1b6") if lock and not pending else GOLD)
-   var info=""
-   if gathering:info=v.effect
-   elif d.has("tiers"):info="%d HP   /   %d attack"%[d.tiers[i].hp,d.tiers[i].damage]
-   elif v.get("tech",false):info="%d seconds"%v.time
-   else:info="%d HP"%v.hp
-   center(info,r.position.x,yy+35,r.size.x,12,IVORY)
-   if hot:
-    border(r,GOLD)
-    hint=v.name+"    /    "+("Complete" if done else status if pending else lock if lock else v.desc)
-    var costs=[]
-    for n in prices(v).size():
-     if prices(v)[n]:costs.append("%d %s"%[prices(v)[n],db.res[n]])
-    detail="     ·     ".join(costs+["%d s"%v.time,db.types[site].name if not b else "Worker"])
- var foot=y+height-84
- line(x+20,foot,x+w-20,foot,BRASS)
- txt(hint,x+25,foot+30,15,GOLD,w-224)
- txt(detail,x+25,foot+55,14,IVORY,w-224,TEXT)
- if max_row:
-  for dir in [-1,1]:
-   var btn=Rect2(x+w-187+(123 if dir==1 else 0),foot+19,43,37)
-   frame(btn,pressable(btn,["scroll",dir*count],[]))
-   center("‹" if dir<0 else "›",btn.position.x,foot+44,43,22,GOLD)
-  center("%d–%d / %d"%[first_row+1,first_row+count,rows.size()],x+w-145,foot+43,81,12,IVORY)
+  var st=tree_state(k,sites)
+  var costs=[]
+  for n in prices(d).size():
+   if prices(d)[n]:costs.append("%d %s"%[prices(d)[n],db.res[n]])
+  var where="Built by workers" if d.get("b",false) else db.types[d.facility].name
+  var stats=""
+  if d.get("tiers",[]) is Array and d.has("tiers"):stats="%d HP   /   %d attack"%[d.tiers[int(d.age)].hp,d.tiers[int(d.age)].damage]
+  elif d.has("line"):
+   var base=db.types[d.line]
+   stats="%d HP   /   %d attack"%[base.tiers[int(d.tier)].hp,base.tiers[int(d.tier)].damage]
+  elif d.get("hp",0) and not d.get("tech",false):stats="%d HP"%d.hp
+  txt(tree_name(k)+"     ·     "+(st[1] if st[1] else st[0]),panel.position.x+24,foot+30,16,GOLD if st[0]!="Locked" else OUT,W-480)
+  txt("     ·     ".join(PackedStringArray(costs+["%d s"%int(d.get("time",0)),where]+([stats] if stats else []))),panel.position.x+24,foot+53,13,IVORY,W-480,BOLD)
+  txt(d.get("desc",""),panel.position.x+24,foot+75,13,Color("c0cdc8"),W-480,TEXT)
+ else:
+  txt("Hover over an item for costs and requirements. Click to visit its building or find a worker.",panel.position.x+24,foot+32,15,GOLD,W-500)
+  txt("Columns are production buildings. Lines run from each building to what it trains and down through later upgrades.",panel.position.x+24,foot+56,13,IVORY,W-500,TEXT)
+ max_row=0
+ first_row=0
+
+# The icon square inside a tree cell, centred with room for its name.
+func node_box(r):
+ var side=minf(minf(r.size.x-14,r.size.y-30),92.)
+ return Rect2(Vector2(r.get_center().x-side*.5,r.position.y+(r.size.y-side-22)*.5).round(),Vector2(side,side).round())
+func tree_name(k):
+ var d=db.types[k]
+ return d.names[faction] if d.has("names") else d.name
+# One tree node: icon box, name underneath, dimmed when locked.
+func tree_node(k,r,sites,queued,building):
+ var d=db.types[k]
+ var st=tree_state(k,sites)
+ var lit=st[0]!="Locked"
+ var ib=node_box(r)
+ var producer=sites.get(k if d.get("b",false) else d.get("facility",""),0)
+ var over=pressable(ib.grow(3),["site",queued.get(k,producer),k if d.get("b",false) else d.facility],[])
+ var base=Color("6a4a2b") if d.get("b",false) else Color("3a5a2e") if d.get("tech",false) else Color("2c4c63")
+ box(ib.grow(2),BLACK)
+ box(ib,base if lit else Color("2a2f31"))
+ icon(k,ib.grow(-3),faction,not lit)
+ if not lit:box(ib,Color(.03,.05,.06,.38))
+ border(ib.grow(1),GOLD if over else Color("e9d29a") if st[0] in ["Built","Researched"] else BRASS if lit else Color("4a4f50"))
+ if st[0] in ["Built","Researched"]:
+  rect(ib.position.x+2,ib.end.y-13,13,11,Color("0c1a10e8"))
+  center("✓",ib.position.x+2,ib.end.y-4,13,10,GREEN)
+ if queued.has(k):
+  rect(ib.end.x-15,ib.end.y-13,13,11,Color("4d3a17e8"))
+  center("…",ib.end.x-15,ib.end.y-4,13,10,GOLD)
+ if st[1].begins_with("Unavailable"):
+  h.draw_line(ib.position,ib.end,RED,3.)
+  h.draw_line(Vector2(ib.end.x,ib.position.y),Vector2(ib.position.x,ib.end.y),RED,3.)
+ var label=tree_name(k)
+ if d.has("line"):label=tree_name(d.line)+"  "+["","II","III"][int(d.tier)]
+ center(label,r.position.x,ib.end.y+14,r.size.x,11 if r.size.x<90 else 12,IVORY if lit else Color("8d9a9c"))
+ return over
