@@ -25,7 +25,7 @@ godot --headless --import
 godot
 ```
 
-The bake generates the untracked mesh binary, data/atlas.json and ROSTER.md. Repeat the bake after changes to definitions or models. Commit the updated catalog and roster alongside source changes.
+The bake generates the untracked mesh binary and image sheets (including art/construction.png), data/atlas.json and ROSTER.md. Repeat the bake after changes to definitions or models. Commit the updated catalog and roster alongside source changes.
 
 ## Play
 
@@ -57,6 +57,8 @@ The scores above the map measure your current investment. Economy counts complet
 Your starting workers and new recruits wait for orders. Right-click a resource with headquarters selected to send future workers directly to it. Select a crew and right-click one tree or deposit to spread them over the same resource within five tiles. After a node runs out, they stay within twelve tiles of the original click. HQ recruits and Shift-queued crews remember the same twelve-tile patch even if the clicked node disappears before they arrive. Workers favor less crowded replacements of the same resource. When the patch runs out they wait for you.
 
 Place a building over friendly soldiers or workers. A paid plan reserves its tiles but anyone can walk across it. Enemies cannot see or attack it. When the first builder arrives, move any troops off the site in response to the clearance message. Builders step out of their own way. Construction turns the plan into an attackable structure. Fields, roads and other ground surfaces remain passable.
+
+A blue plan stays walkable until builders start work. Solid buildings then show foundations, scaffolding at 30% and upper walls at 70%. Paused or abandoned sites keep their current appearance. Completion removes the scaffolding. Fields and ground surfaces keep their own visuals.
 
 After completing a mining camp, lumberyard, barn or field, builders look for matching local work within nine tiles. A barn prefers an available field to wild food. Each field supports one farmer, including while that worker delivers a load. Right-click a free field to work it continuously. **Ctrl-right-click** a finished friendly field to spread a crew across available fields within eight tiles. Add Shift to queue assignments.
 
@@ -118,6 +120,8 @@ One repair covers up to 60 adjacent missing tiles of your own line at 3 Timber a
 Open **Model viewer** and choose a role from the dropdown. For houses, apartments, offices and markets, click **Style** to browse all 32 city models. In a match the snapped lot determines the style. Move the placement preview to see the choice. A completed building, its portrait, its last known appearance under fog and its debris all follow that choice. Variants share costs and gameplay. The 10 storefront designs represent markets.
 
 The airfield uses the open hangar and runway from model 123. Its mesh occupies the existing 11 by 3 tiles. Aircraft use a smaller display scale on the runway to fit the door, then return to flight scale as they climb. Model 124 supplies the seven-tile-square launch complex. It opens the two blast doors and raises the included Titan II. The same missile appears above the announced target during the last 2.4 seconds of flight. The public target is fixed at launch.
+
+Run `node tools/airfield_clearance.mjs` after baking to compare larger lots. With the current models, a 15×5 lot fits both fighters at flight scale. A 25×7 lot fits all six aircraft using the existing wing margin and a conservative check for parking in either direction. Across 36 Conquest starts (three maps, three seeds, four seats), 12 had no legal 25×7 site in the 41×41 search window centered on HQ. All 36 had room for 11×3 and 15×5. These measurements cover static clearance and initial placement. Keep the current size and taxi scaling until larger lots have been tested with actual takeoff and landing paths, city starts and bot access lanes.
 
 Standalone military buildings 84–90 remain in use. City lots 91–122 are selected by the PC baker. The other ballistic missile designs and additional soldiers stay available for future roles and national variations. Keep all model library sources intact. The runtime loads only the selected meshes and sprites.
 

@@ -37,6 +37,7 @@ func _init(parent):
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
   textures[key]=load("res://art/"+key+".webp")
  textures.shared=load("res://art/shared.png")
+ textures.construction=load("res://art/construction.png")
  for model in db.catalog.values():
   if model.get("marine",false):
    textures[model.texture]=load("res://art/"+model.texture+".png")
@@ -147,7 +148,7 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
 func add_shadow(parent,sx,sz,box=false):
  var sh=piece(parent,shadow_plane,shades[int(box)])
  sh.scale=Vector3(sx,1.,sz)
- sh.position=Vector3(.065,.006,.038)
+ sh.position=Vector3(0.,.006,0.) if box else Vector3(.065,.006,.038)
  return sh
 
 func plant(o):
@@ -197,9 +198,9 @@ func make(u):
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
- var dim=Vector2(size*1.34,size*1.34) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
+ var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
-  dim=Vector2(model.footprint[0],model.footprint[1])*(1.17 if b else 1.)
+  dim=Vector2(model.footprint[0],model.footprint[1])
  if not def.get("surface",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
  if def.get("surface",false) and k!="pipe" and not (model and model.get("flat",false)):
   var paving=PlaneMesh.new()
@@ -329,7 +330,11 @@ func update(u,dt,time,instant=false):
   b.position.y=-.24*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
   rig.shadow.visible=rig.prog<.5
- if rig.has("shadow"):rig.shadow.rotation.y=-rig.yaw
+ if rig.has("shadow"):
+  if k=="gate":
+   rig.turned=int(u[14])%2==1
+   rig.shadow.rotation.y=PI*.5 if rig.turned else 0.
+  else:rig.shadow.rotation.y=-rig.yaw
  if u[16]!=rig.last:
   rig.fire=0.
   rig.last=u[16]
@@ -433,6 +438,32 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
   infantry_frame(rig,seat,int(pose))
   return
+ # A full timer is still a walkable plan. Only actual builder work advances
+ # the site, so pausing, leaving sight and returning never restart the art.
+ var tile=model
+ if model.has("variants"):tile=model.variants[clampi(int(u[14]),0,model.variants.size()-1)]
+ if u[9]>0 and tile.has("work") and u[9]<d.time*10:
+  var progress=1.-u[9]/(d.time*10.)
+  var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
+  var slot=int(stage.slot)
+  if rig.get("work",-1)!=slot:
+   if not rig.has("sprite"):
+    # Mesh buildings use the same projection until their moving parts go live.
+    for part in rig.parts:part.visible=false
+    body.rotation.y=0.
+    rig.sprite=piece(body,quad,null)
+    rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+   rig.sprite.scale=Vector3.ONE*stage.span
+   rig.sprite.material_override=sheet("construction",slot,16,20,seat,stage.anchor)
+   rig.work=slot
+  return
+ if rig.has("work"):
+  rig.erase("work")
+  rig.frame=-1
+  if not model.get("flat",false):
+   rig.sprite.queue_free()
+   rig.erase("sprite")
+   for part in rig.parts:part.visible=true
  # Never compress the vertical component of a pre-projected sprite.
  # Switch material once per construction state, not every frame.
  var planned=u[9]>0
@@ -445,12 +476,8 @@ func update_kit(rig,u,d,seat,air,time,action):
     part.material_override.set_shader_parameter("blueprint",true)
    else:part.material_override=team_mats[seat]
  if model.get("flat",false):
-  var frame=int(model.slot)
+  var frame=int(tile.slot)
   if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
-  var tile=model
-  if model.has("variants"):
-   tile=model.variants[clampi(int(u[14]),0,model.variants.size()-1)]
-   frame=int(tile.slot)
   if rig.frame!=frame:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
@@ -594,11 +621,11 @@ func advance_remains(tick):
    if t<.45:
     rig.body.scale.y=minf(rig.body.scale.y,maxf(.1,1.-pow(t/.45,2.)))
    elif not rig.scorched:
-    var ruin=m.ruin
+    var ruin=m.turnedRuin if rig.get("turned",false) else m.ruin
     rig.body.scale.y=1.
+    for part in rig.parts:part.queue_free()
+    rig.parts.clear()
     if not rig.has("sprite"):
-     for part in rig.parts:part.queue_free()
-     rig.parts.clear()
      rig.sprite=piece(rig.body,quad,null)
      rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
     rig.sprite.scale=Vector3.ONE*ruin.span

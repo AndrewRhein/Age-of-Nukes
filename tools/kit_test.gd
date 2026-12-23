@@ -35,6 +35,26 @@ func test():
    printerr("Unreachable variations ",role," ",seen.size())
    quit(45)
    return
+ # A site first seen halfway through work must survive destruction without
+ # showing the finished mesh. A horizontal gate leaves horizontal debris.
+ for k in ["airport","gate"]:
+  var site=[905,k,0,53.,55.,0.,0.,70,100,vis.db.types[k].time*5.,0,0,false,false,1,"",-100,[],[]]
+  vis.update(site,0.,1.,true)
+  var build=vis.objs[905]
+  var tile=build.model.variants[1] if k=="gate" else build.model
+  if build.get("work",-1)!=tile.work[1].slot:
+   printerr("Wrong site on first sight ",k)
+   quit(59)
+   return
+  vis.retire({"from":905,"t":10,"seat":0,"k":k})
+  vis.advance_remains(16)
+  var debris=build.model.turnedRuin if k=="gate" else build.model.ruin
+  var material=vis.sheet("shared",int(debris.slot),16,16,0,debris.anchor)
+  if not build.parts.is_empty() or build.sprite.material_override!=material:
+   printerr("Wrong debris after construction loss ",k)
+   quit(60)
+   return
+  vis.advance_remains(620)
  var incoming=[{"from":121,"i":0,"x":83.,"y":69.,"end":150.}]
  vis.update_strikes(incoming,125.)
  if not vis.incoming.is_empty():quit(46);return
@@ -69,8 +89,47 @@ func test():
     printerr("Distorted or unmarked plan ",k)
     quit(40)
     return
+   var def=vis.db.types[k]
+   if not def.get("surface",false) and k!="field":
+    var total=u[9]
+    var seen_slots={}
+    var tile=rig.model.variants[0] if m.has("variants") else rig.model
+    for fraction in [.9,.5,.1]:
+     u[9]=roundi(total*fraction)
+     vis.update(u,.016,.33,true)
+     var stage=tile.work[seen_slots.size()]
+     var slot=int(stage.slot)
+     if rig.get("work",-1)!=slot or seen_slots.has(slot) or not is_equal_approx(rig.sprite.scale.x,stage.span) or rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures.construction:
+      printerr("Wrong construction stage ",k," ",fraction)
+      quit(53)
+      return
+     seen_slots[slot]=true
+     var mat=rig.sprite.material_override
+     vis.update(u,0.,30.,true)
+     if rig.sprite.material_override!=mat or rig.parts.any(func(part):return part.visible):
+      printerr("Unchanged construction site moved or exposed finished parts ",k)
+      quit(54)
+      return
+    if absf(rig.shadow.position.x)+rig.shadow.scale.x*.5>def.get("span",def.size)*.5+.001 or absf(rig.shadow.position.z)+rig.shadow.scale.z*.5>(4 if k=="gate" else def.size)*.5+.001:
+     printerr("Shadow outside lot ",k)
+     quit(55)
+     return
    u[9]=0
    vis.update(u,.016,.34,true)
+   if rig.has("work") or (m.get("flat",false) and rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures.shared) or (not m.get("flat",false) and (rig.has("sprite") or not rig.parts[0].visible)):
+    printerr("Temporary art left on completed building ",k)
+    quit(56)
+    return
+   if m.turret:
+    # A full turn sweeps a disk centered on the mount, not the lot center.
+    for part in rig.parts:
+     if part==rig.parts[0]:continue
+     var offset=maxf(absf(part.position.x),absf(part.position.z))
+     for v in part.mesh.get_faces():
+      if offset+Vector2(v.x,v.z).length()>def.size*.5+.001:
+       printerr("Mount extends past lot ",k)
+       quit(57)
+       return
    if k=="field" and not rig.sprite.material_override.get_shader_parameter("projected_ground"):
     quit(41)
     return
@@ -95,6 +154,10 @@ func test():
     for index in m.variants.size():
      u[14]=index
      vis.update(u,.016,.35,true)
+     if k=="gate" and not is_equal_approx(absf(rig.shadow.rotation.y),PI*.5 if index%2 else 0.):
+      printerr("Wrong gate shadow axis ",index)
+      quit(58)
+      return
      if rig.frame!=int(m.variants[index].slot):
       printerr("Missing tile frame ",k)
       quit(12)
