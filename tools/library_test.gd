@@ -36,7 +36,9 @@ func test():
  if total==0 or total!=int(lib.data.total) or used!=int(lib.data.used) or total-used!=int(lib.data.unused):
   fail("Model library totals do not match the generated inventory",61)
   return
- if lib.ids_for("tank")!=["G-001"] or lib.ids_for("home",3)!=["B-094"]:
+ var home_source:String=game.db.catalog.home.skins[3].source
+ var home_id="S-"+home_source.get_file() if home_source.begins_with("building-standard/") else "B-094"
+ if lib.ids_for("tank")!=["G-001"] or lib.ids_for("home",3)!=[home_id]:
   fail("Model role or city-style lookup failed",62)
   return
  if lib.ids_for("home").size()!=8 or lib.ids_for("market").size()!=10:
@@ -45,8 +47,9 @@ func test():
 
  var tank=find_model(lib,"G-001")
  var unused=find_model(lib,"G-003")
- var wall=find_model(lib,"B-044")
- if tank==null or unused==null or wall==null or not tank.used or unused.used:
+ var wall_ids=lib.ids_for("wall")
+ var wall=find_model(lib,wall_ids[0]) if not wall_ids.is_empty() else null
+ if tank==null or unused==null or wall==null or not tank.used or unused.used or not wall.used:
   fail("Stable model IDs or usage flags are missing",64)
   return
 

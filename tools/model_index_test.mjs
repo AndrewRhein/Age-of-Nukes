@@ -22,15 +22,16 @@ assert.deepEqual(saved.unmatched,[])
 
 const ids=new Set(),paths=new Set(),covered=new Set()
 const prefixes={G:'vehicle-models/ground-vehicles/',V:'vehicle-models/vehicles/',
- B:'vehicle-models/buildings-us/vehicles/',P:'tools/'}
+ B:'vehicle-models/buildings-us/vehicles/',S:'vehicle-models/building-standard/buildings/',P:'tools/'}
 for(const model of saved.models){
- assert.match(model.id,/^[GVBP]-\d{3}$/)
+ assert.match(model.id,/^(?:[GVBP]-\d{3}|S-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)$/)
  assert(!ids.has(model.id),'Duplicate model ID '+model.id)
  ids.add(model.id)
  assert(model.file.startsWith(prefixes[model.id[0]]),model.id+' has an unexpected source path')
  assert(fs.existsSync(model.file),model.id+' source is missing: '+model.file)
  assert.equal(model.used,model.uses.length>0)
- if(model.id[0]!=='P'){
+ // Standard building sources may register several separate model IDs.
+ if('GVB'.includes(model.id[0])){
   assert(!paths.has(model.file),'Source file appears twice: '+model.file)
   paths.add(model.file)
  }
