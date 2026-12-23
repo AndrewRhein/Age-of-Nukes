@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {buildModelIndex} from './model_index.mjs'
+
+const atlas=JSON.parse(fs.readFileSync('data/atlas.json','utf8'))
+const saved=JSON.parse(fs.readFileSync('data/models.json','utf8'))
+const built=buildModelIndex(atlas)
+
+// The committed inventory is a shipped UI resource. Fail when a bake, model
+// addition or role assignment changes the source of truth without refreshing it.
+assert.deepEqual(saved,built)
+assert.equal(saved.total,saved.models.length)
+assert.equal(saved.used+saved.unused,saved.total)
+assert.equal(saved.used,saved.models.filter(m=>m.used).length)
+assert.deepEqual(saved.unmatched,[])
+
+const ids=new Set(),paths=new Set(),covered=new Set()
+const prefixes={G:'vehicle-models/ground-vehicles/',V:'vehicle-models/vehicles/',
+ B:'vehicle-models/buildings-us/vehicles/',P:'tools/'}
+for(const model of saved.models){
+ assert.match(model.id,/^[GVBP]-\d{3}$/)
+ assert(!ids.has(model.id),'Duplicate model ID '+model.id)
+ ids.add(model.id)
+ assert(model.file.startsWith(prefixes[model.id[0]]),model.id+' has an unexpected source path')
+ assert(fs.existsSync(model.file),model.id+' source is missing: '+model.file)
+ assert.equal(model.used,model.uses.length>0)
+ if(model.id[0]!=='P'){
+  assert(!paths.has(model.file),'Source file appears twice: '+model.file)
+  paths.add(model.file)
+ }
+ for(const use of model.uses){
+  assert(atlas.types[use.key],model.id+' uses an unknown role '+use.key)
+  assert(!atlas.types[use.key].tech,model.id+' points to technology instead of a model role')
+  covered.add(use.key)
+ }
+}
+
+// A gameplay role can be absent only when it deliberately uses the legacy
+// sprite families. Every catalog-backed 3D role must resolve to a model.
+const missing=Object.values(atlas.types).filter(d=>!d.tech&&!covered.has(d.k))
+assert(missing.length>0,'Expected the documented sprite-only naval families')
+for(const role of missing){
+ assert(!atlas.catalog[role.k],role.k+' has a catalog model but no inventory usage')
+ assert(!atlas.catalog[role.art],role.k+' borrows a catalog model but is missing from its usage')
+}
+
+assert.equal(saved.models.filter(m=>m.id[0]==='G').length,
+ fs.readdirSync('vehicle-models/ground-vehicles').filter(f=>/^\d+-.*\.js$/.test(f)).length)
+assert.equal(saved.models.filter(m=>m.id[0]==='V').length,
+ fs.readdirSync('vehicle-models/vehicles').filter(f=>/^\d+-.*\.js$/.test(f)).length)
+assert.equal(saved.models.filter(m=>m.id[0]==='B').length,
+ fs.readdirSync('vehicle-models/buildings-us/vehicles').filter(f=>/^\d+-.*\.js$/.test(f)).length)
+
+console.log('Pass: stable model IDs, complete source inventory, refreshed usage and explicit sprite fallbacks')

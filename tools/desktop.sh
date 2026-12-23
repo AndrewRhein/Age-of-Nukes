@@ -7,6 +7,7 @@ out=$(mktemp -d "$dest/pc-update.XXXXXXXX")
 mkdir -p "$out/engine"
 npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
 node tools/bake.mjs
+node tools/model_index_test.mjs
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
