@@ -1,0 +1,246 @@
+// Deco Apartments (city style `flats-deco`), 4 × 4 tiles. Streamline Moderne apartment block.
+// Shape comes from the job: a round nine-storey drum stands at the front corner like a ship's prow, wrapped in ribbon
+// windows under thin eyebrow slabs, stepping back in two smaller rings to a crown. A stepped pylon with a glass-block
+// strip rises from the entrance canopy to a mast (the skyline feature). Two lower wings with rounded ends sweep back
+// along the sunlit and shaded sides, one with wraparound pipe-rail balconies, one with a column of portholes, and a
+// four-storey back block with a roof garden fills the rest. White stucco leads, pastel mint and coral only as small accents.
+{
+// Shared by every state, so nothing shifts between them. Units are metres.
+const FL=3.3, P0=.6, fy=f=>P0+f*FL;                                    // storey height, ground floor level, floor f level
+const DX=8, DZ=8, DR=8.5, DN=9, DE=fy(DN), R2=6.6, R3=4.6, C2=DE+FL, C3=C2+FL;   // drum: centre, radius, floors, eave; crown rings
+const EX0=2, EX1=16, EZ0=-18, EZ1=6, EN=7, EE=fy(EN), ER=5;              // east wing (sunlit +X face), rounded corner at (EX1,EZ0)
+const WX0=-18, WX1=6, WZ0=2, WZ1=16, WN=6, WE=fy(WN), WR=5;              // west wing (shaded +Z face), rounded corner at (WX0,WZ1)
+const BX0=-18, BX1=2, BZ0=-18, BZ1=2, BN=4, BE=fy(BN);                   // back block with roof garden
+const PY0=7.4, PY1=10.6, PW=2.6, PH=DE+FL*2+6, PM=PH+9;                   // pylon on the drum's diagonal (local x out, z across)
+const SE=[-4.2,-1.4], SW=[-4.6,-1.8];                                    // glass-block stair on the east wing, porthole stair on the west wing
+const CREAM=[[242,238,228],[234,230,218],[248,245,236],[228,224,212],[238,233,220]], MINT=[150,204,188], CORAL=[226,150,128], W=[246,244,238], DK=[40,46,50], LT=[255,226,160];
+const GRAN=[[56,70,70],[46,58,60],[64,80,78],[50,62,64]];
+const inE=(x,z,o=0)=>x>EX0-o&&x<EX1+o&&z>EZ0-o&&z<EZ1+o, inW=(x,z,o=0)=>x>WX0-o&&x<WX1+o&&z>WZ0-o&&z<WZ1+o, inD=(x,z,o=0)=>Math.hypot(x-DX,z-DZ)<DR+o;
+
+const kit=H=>{
+  const {m,R,bb,shade,pick,mesh,face,at,GEO,THREE,add,PI,GLASS,WARM,bg,cy}=H;
+  const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar});
+  const paint=m.W(0xffffff,{vc:1,amt:.16,gain:1.28}), stuc=m.W(0xffffff,{vc:1,t:'stucco',amt:.22,gain:1.3});
+  // stucco panels: small lapped pieces in rows, each its own shade of cream
+  const courses=(F,s0,s1,y0,y1,{th=.82,lmin=1.1,lmax=1.6,cols=CREAM,holes=[],d0=.05,d1=.14,mt=stuc,gap=.06,v=.1}={})=>{ const L=[],rows=Math.max(1,Math.round((y1-y0)/th)),h=(y1-y0)/rows;
+    for(let j=0;j<rows;j++){ const c=y0+j*h,d=c+h; let iv=[[s0,s1]]; for(const [p,q,u,w] of holes){ if(w<=c+.03||u>=d-.03) continue; iv=iv.flatMap(([a,b])=>q<=a||p>=b?[[a,b]]:[[a,Math.max(a,p)],[Math.min(b,q),b]]).filter(([a,b])=>b-a>.1); }
+      for(const [a,b] of iv){ let x=a-R()*lmin; while(x<b){ const l=lmin+R()*(lmax-lmin),p=Math.max(a,x),q=Math.min(b,x+l); x+=l; if(q-p<.12) continue; F.bb(L,p+gap/2,q-gap/2,c+gap/2,d-gap/2,d0,d1+(R()-.5)*.03,shade(pick(cols),v)); } } }
+    mesh(L,mt); };
+  // ---- round work: t is the angle from +Z toward +X, so a point is (cx+sin t*r, cz+cos t*r) ----
+  const P=(cx,cz,r,t)=>[cx+Math.sin(t)*r,cz+Math.cos(t)*r];
+  // stucco pieces round an arc
+  const ring=(cx,cz,r,t0,t1,y0,y1,{th=.82,tw=1.25,cols=CREAM,d=.16,mt=stuc,v=.1,skip=null,gap=.06,fl=0}={})=>{ const L=[],rows=Math.max(1,Math.round((y1-y0)/th)),h=(y1-y0)/rows,n=Math.max(1,Math.round(Math.abs(t1-t0)*r/tw)),dt=(t1-t0)/n;
+    for(let j=0;j<rows;j++) for(let i=-1;i<n;i++){ const a=Math.max(Math.min(t0,t1),Math.min(t0+i*dt,t0+(i+1)*dt)+(j%2)*Math.abs(dt)/2),b=Math.min(Math.max(t0,t1),Math.max(t0+i*dt,t0+(i+1)*dt)+(j%2)*Math.abs(dt)/2); if(b-a<.02) continue; const t=(a+b)/2,[x,z]=P(cx,cz,r+d/2,t); if(skip&&skip(x,z)) continue; const w=2*r*Math.sin((b-a)/2)-gap,dd=d+(fl&&(i%2)?.18:0)+(R()-.5)*.03;
+      L.push([at(GEO(w,h-gap,dd),...[x,y0+(j+.5)*h,z].map((v,k)=>k===1?v:v),0,t,0),shade(pick(cols),v)]); L[L.length-1][0].translate(0,0,0); }
+    // the boxes were made at the arc point; GEO is centred, so nudge nothing more
+    mesh(L,mt); };
+  // ribbon glass round an arc: black backing, panes, slim white mullions
+  const ringGlass=(cx,cz,r,t0,t1,y0,y1,{pw=1.3,warm=.12,skip=null,rows=1}={})=>{ const B=[],Q=[],M=[],n=Math.max(1,Math.round(Math.abs(t1-t0)*r/pw)),dt=(t1-t0)/n,h=(y1-y0)/rows;
+    for(let i=0;i<n;i++){ const t=t0+(i+.5)*dt,[x,z]=P(cx,cz,r,t); if(skip&&skip(x,z)) continue; const w=2*r*Math.sin(Math.abs(dt)/2); B.push([at(GEO(w+.02,y1-y0,.12),x,(y0+y1)/2,z,0,t,0),[14,16,18]]);
+      for(let j=0;j<rows;j++){ const [px,pz]=P(cx,cz,r+.06,t); Q.push([at(GEO(w-.14,h-.14,.06),px,y0+(j+.5)*h,pz,0,t,0),shade(pick(R()<warm?WARM:GLASS),.4)]); }
+      const [mx,mz]=P(cx,cz,r+.1,t0+i*dt); M.push([at(GEO(.1,y1-y0,.12),mx,(y0+y1)/2,mz,0,t0+i*dt,0),W]); }
+    mesh(B); mesh(Q,m.pane); mesh(M,paint); };
+  // flat ring sector (eyebrow, balcony, parapet cap) made of short wedges
+  const ringSlab=(cx,cz,r0,r1,t0,t1,y,h,q=W,{skip=null,mt=paint,v=.06}={})=>{ const L=[],n=Math.max(2,Math.round(Math.abs(t1-t0)*r1/1.0)),dt=(t1-t0)/n; for(let i=0;i<n;i++){ const t=t0+(i+.5)*dt,[x,z]=P(cx,cz,(r0+r1)/2,t); if(skip&&skip(x,z)) continue; L.push([at(GEO(2*r1*Math.sin(Math.abs(dt)/2)+.04,h,r1-r0),x,y+h/2,z,0,t,0),shade(q,v)]); } mesh(L,mt); };
+  // tubular rail along an arc: posts and three pipes
+  const ringRail=(cx,cz,r,t0,t1,y,{skip=null,h=1.05,q=W}={})=>{ const L=[],n=Math.max(2,Math.round(Math.abs(t1-t0)*r/1.4)),dt=(t1-t0)/n; for(let i=0;i<=n;i++){ const [x,z]=P(cx,cz,r,t0+i*dt); if(skip&&skip(x,z)) continue; L.push([bg([x,y,z],[x,y+h,z],.04,.04,4),q]); if(i<n){ const [x2,z2]=P(cx,cz,r,t0+(i+1)*dt); if(skip&&skip(x2,z2)) continue; [.35,.7,h].forEach(k=>L.push([bg([x,y+k,z],[x2,y+k,z2],.045,.045,5),q])); } } mesh(L,paint); };
+  const ringTrim=(cx,cz,r,t0,t1,y,{skip=null}={})=>{ const L=[],D=[],n=Math.max(2,Math.round(Math.abs(t1-t0)*r/1.0)),dt=(t1-t0)/n; for(let i=0;i<n;i++){ const t=t0+(i+.5)*dt,[x,z]=P(cx,cz,r+.25,t),[x2,z2]=P(cx,cz,r+.12,t); if(skip&&skip(x,z)) continue; const w=2*r*Math.sin(Math.abs(dt)/2); L.push(at(GEO(w-.2,.48,.16),x,y,z,0,t,0)); D.push([at(GEO(w+.05,.6,.3),x2,y,z2,0,t,0),[12,10,8]]); } mesh(D,m.black); add(H.merge(L),m.team); };
+  // straight ribbon window: black backing, panes, mullions, white sill
+  const ribbon=(F,s0,s1,y0,y1,{pw=1.3,warm=.12,rows=1}={})=>{ const n=Math.max(1,Math.round((s1-s0)/pw)),w=(s1-s0)/n,h=(y1-y0)/rows,B=[],Q=[],M=[]; F.bb(B,s0,s1,y0,y1,-.05,.04,[14,16,18]); for(let i=0;i<n;i++) for(let j=0;j<rows;j++) F.bb(Q,s0+i*w+.07,s0+(i+1)*w-.07,y0+j*h+.07,y0+(j+1)*h-.07,.02,.08,shade(pick(R()<warm?WARM:GLASS),.4));
+    for(let i=0;i<=n;i++) F.bb(M,s0+i*w-.05,s0+i*w+.05,y0,y1,0,.12,W); F.bb(M,s0-.1,s1+.1,y0-.14,y0,0,.3,W); mesh(B); mesh(Q,m.pane); mesh(M,paint); return [s0-.1,s1+.1,y0-.14,y1]; };
+  // horizontal speed lines: three thin raised ribs
+  const speed=(F,s0,s1,y)=>{ const L=[]; for(let k=0;k<3;k++) F.bb(L,s0,s1,y+k*.24,y+k*.24+.1,0,.26,W); mesh(L,paint); };
+  const ringSpeed=(cx,cz,r,t0,t1,y,o={})=>{ for(let k=0;k<3;k++) ringSlab(cx,cz,r,r+.26,t0,t1,y+k*.24,.1,W,o); };
+  // glass block: small pale squares on a dark grid
+  const glassBlock=(F,s0,s1,y0,y1)=>{ const L=[],n=Math.round((s1-s0)/.42),k=Math.round((y1-y0)/.42),w=(s1-s0)/n,h=(y1-y0)/k; F.bb(L,s0,s1,y0,y1,-.04,.04,[60,70,74]); for(let i=0;i<n;i++) for(let j=0;j<k;j++) F.bb(L,s0+i*w+.04,s0+(i+1)*w-.04,y0+j*h+.04,y0+(j+1)*h-.04,.02,.1,shade(R()<.15?[232,218,170]:[196,222,220],.14)); mesh(L,m.pane); };
+  // porthole: round frame, glass, set into the wall
+  const porthole=(F,s,y,r=.62)=>{ const tor=new THREE.TorusGeometry(r,.11,6,14), gl=new THREE.CircleGeometry(r-.05,14); if(F.ax==='x'){ tor.rotateY(PI/2); gl.rotateY(PI/2); } const d=F.p+(F.ax==='x'?.14:.14); F.ax==='x'?(tor.translate(d,y,s),gl.translate(d-.06,y,s)):(tor.translate(s,y,d),gl.translate(s,y,d-.06)); add(H.merge([[tor,[96,108,114]]]),paint); add(H.merge([[gl,shade(pick(GLASS),.3)]]),m.pane); };
+  // plan prism (x,z outline) from y0 to y1
+  const prism=(pts,y0,y1,mt=m.black)=>{ const s=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],-p[1]))),g=new THREE.ExtrudeGeometry(s,{depth:y1-y0,bevelEnabled:false}); g.rotateX(-PI/2); g.translate(0,y0,0); return add(g,mt); };
+  const lamp=(F,s,y)=>{ const L=[],Q=[]; F.bb(L,s-.18,s+.18,y-.35,y+.35,0,.28,DK); F.bb(Q,s-.13,s+.13,y-.3,y+.25,.08,.32,LT); mesh(L); mesh(Q,m.sign); };
+  // roof pavers: small square slabs in shades of warm grey
+  const PAV=[[176,172,164],[166,162,154],[184,180,172],[160,156,150]];
+  const pave=(x0,x1,z0,z1,y,skip=null)=>{ const L=[],nx=Math.round((x1-x0)/1.5),nz=Math.round((z1-z0)/1.5); bb(L,x0,x1,y-.12,y,z0,z1,[30,30,30]); for(let i=0;i<nx;i++) for(let j=0;j<nz;j++){ const a=x0+i*(x1-x0)/nx,b=x0+(i+1)*(x1-x0)/nx,c=z0+j*(z1-z0)/nz,d=z0+(j+1)*(z1-z0)/nz; if(skip&&skip((a+b)/2,(c+d)/2)) continue; bb(L,a+.05,b-.05,y,y+.1,c+.05,d-.05,shade(pick(PAV),.1)); } mesh(L,paint); };
+  const ringPave=(cx,cz,r0,r1,y)=>{ const L=[]; for(let r=r0;r<r1-.2;r+=1.4){ const r2=Math.min(r1,r+1.4),n=Math.max(4,Math.round(2*PI*r2/1.4)); for(let i=0;i<n;i++){ const t=(i+.5+(Math.round(r/1.4)%2)*.5)/n*2*PI,[x,z]=P(cx,cz,(r+r2)/2,t); L.push([at(GEO(2*PI*((r+r2)/2)/n-.1,.1,r2-r-.1),x,y+.05,z,0,t,0),shade(pick(PAV),.1)]); } } mesh(L,paint); add(cy(r1,r1,.12,40),m.black,cx,y-.06,cz); };
+  const base=(F,s0,s1,holes=[])=>courses(F,s0,s1,.05,P0+.9,{th:.48,lmin:.9,lmax:1.4,cols:GRAN,d1:.2,v:.14,mt:paint,holes});
+  // a storey band on a straight face: spandrel stucco under a ribbon window, eyebrow above it. f0..n floors
+  const storeys=(F,s0,s1,n,{wins=[[s0+.8,s1-.8]],gaps=[],brow=1,f0=0}={})=>{ for(let f=f0;f<n;f++){ const y=fy(f),holes=[]; wins.forEach(([a,b])=>holes.push(ribbon(F,a,b,y+.95,y+2.65))); courses(F,s0,s1,f?y:P0+.9,y+FL,{holes:[...holes,...gaps.map(([a,b])=>[a,b,0,99])]});
+      if(brow&&f>0){ const L=[]; wins.forEach(([a,b])=>{ F.bb(L,a-.3,b+.3,y+2.75,y+2.9,0,.75,W); F.bb(L,a-.3,b+.3,y+2.72,y+2.78,.6,.8,MINT); }); mesh(L,paint); } } };
+  // ---- construction and ruin ----
+  const CON=[[176,174,168],[166,164,158],[186,184,178],[158,156,150]], BURNT=H.BURNT, SOOT=[[70,68,64],[58,56,54],[84,80,76],[50,48,46]];
+  // concrete floor plates in small pours, edge columns
+  const plates=(x0,x1,z0,z1,ys,{cols=CON,skip=null,colsp=4}={})=>{ const L=[],nx=Math.round((x1-x0)/2.4),nz=Math.round((z1-z0)/2.4); ys.forEach(y=>{ for(let i=0;i<nx;i++) for(let j=0;j<nz;j++){ const a=x0+i*(x1-x0)/nx,b=x0+(i+1)*(x1-x0)/nx,c=z0+j*(z1-z0)/nz,d=z0+(j+1)*(z1-z0)/nz; if(skip&&skip((a+b)/2,(c+d)/2,y)) continue; bb(L,a+.03,b-.03,y-.32,y,c+.03,d-.03,shade(pick(cols),.12)); } }); mesh(L,paint); };
+  const posts=(x0,x1,z0,z1,y0,y1,{sp=4,cols=CON,skip=null}={})=>{ const L=[],nx=Math.max(1,Math.round((x1-x0)/sp)),nz=Math.max(1,Math.round((z1-z0)/sp)); for(let i=0;i<=nx;i++) for(let j=0;j<=nz;j++){ const x=x0+(x1-x0)*i/nx,z=z0+(z1-z0)*j/nz; if(skip&&skip(x,z)) continue; const top=typeof y1==='function'?y1(x,z):y1; if(top<=y0+.3) continue; bb(L,x-.3,x+.3,y0,top,z-.3,z+.3,shade(pick(cols),.1)); } mesh(L,paint); };
+  const ringPlates=(cx,cz,r,ys,{cols=CON,skip=null}={})=>{ const L=[]; ys.forEach(y=>{ for(let rr=0;rr<r;rr+=2.2){ const r2=Math.min(r,rr+2.2),n=Math.max(3,Math.round(2*PI*r2/2.2)); for(let i=0;i<n;i++){ const t=(i+.5)/n*2*PI,[x,z]=P(cx,cz,(rr+r2)/2,t); if(skip&&skip(x,z,y,t)) continue; L.push([at(GEO(2*PI*((rr+r2)/2)/n+.05,.32,r2-rr-.06),x,y-.16,z,0,t,0),shade(pick(cols),.12)]); } } }); mesh(L,paint); };
+  const ringPosts=(cx,cz,r,n,y0,y1,{cols=CON,skip=null}={})=>{ const L=[]; for(let i=0;i<n;i++){ const t=i/n*2*PI,[x,z]=P(cx,cz,r,t); if(skip&&skip(x,z)) continue; const top=typeof y1==='function'?y1(t):y1; if(top<=y0+.3) continue; L.push([at(GEO(.6,top-y0,.6),x,(y0+top)/2,z,0,t,0),shade(pick(cols),.1)]); } mesh(L,paint); };
+  // ragged burnt wall round an arc: strips cut to hf(t)
+  const ringBroken=(cx,cz,r,t0,t1,hf,{cols=BURNT,skip=null,y0=0}={})=>{ const L=[],n=Math.max(2,Math.round(Math.abs(t1-t0)*r/1.15)),dt=(t1-t0)/n; for(let i=0;i<n;i++){ const t=t0+(i+.5)*dt,[x,z]=P(cx,cz,r,t); if(skip&&skip(x,z)) continue; const h=Math.max(0,hf(t)+(R()-.5)*1.2); for(let y=y0;y<y0+h;y+=1.7) L.push([at(GEO(2*r*Math.sin(Math.abs(dt)/2)-.06,Math.min(1.7,y0+h-y)-.04,.4),x,y+Math.min(1.7,y0+h-y)/2,z,0,t,0),shade(pick(cols),.3)]); } mesh(L); };
+  return {base,storeys,CON,SOOT,plates,posts,ringPlates,ringPosts,ringBroken,pave,ringPave,flip,paint,stuc,courses,P,ring,ringGlass,ringSlab,ringRail,ringTrim,ribbon,speed,ringSpeed,glassBlock,porthole,prism,lamp};
+};
+
+registerBuilding({ id:'flats-deco', name:'Deco Apartments', role:'Streamline apartment block with a round prow tower · 4 × 4 tiles', dist:112, ty:14, seed:103,
+
+build(H){
+  const {m,face,block,bb,shade,pick,mesh,trim,add,cy,at,GEO,PI,THREE,bg,unit,group}=H, K=kit(H), {pave,ringPave,flip,paint,courses,P,ring,ringGlass,ringSlab,ringRail,ringTrim,ribbon,speed,ringSpeed,glassBlock,porthole,prism,lamp}=K;
+  const {base,storeys}=K;
+
+  // ---------- back block: four storeys, roof garden ----------
+  block(BX0,BX1,BZ0,BZ1,0,BE,m.black);
+  { const B=flip(face('x',BX0)), N=flip(face('z',BZ0)); storeys(B,BZ0+.05,BZ1-.05,BN,{wins:[[-16.6,-9.6],[-7.6,.6]],brow:0}); storeys(N,BX0+.05,BX1-.05,BN,{wins:[[-16.6,-9.6],[-7.6,.6]],brow:0}); base(B,BZ0,BZ1); base(N,BX0,BX1);
+    const L=[]; [[BX0,BX1,BZ0,BZ0+.4],[BX0,BX0+.4,BZ0,BZ1]].forEach(([a,b,c,d])=>bb(L,a,b,BE,BE+1.0,c,d,W)); mesh(L,paint); pave(BX0+.4,BX1,BZ0+.4,BZ1,BE);
+    // roof garden: planters and a pergola
+    const G=[],Pp=[]; for(let i=0;i<4;i++){ const x=-15+i*4.2; bb(Pp,x-1.5,x+1.5,BE,BE+.6,-15.5,-14.2,[214,210,198]); for(let k=0;k<10;k++){ const s=.3+H.R()*.3; G.push([at(GEO(s,s,s),x-1.2+H.R()*2.4,BE+.8+H.R()*.4,-14.85+H.J(.8),H.R()*3,H.R()*3,0),shade([70,124,50],.5)]); } }
+    [-16,-11,-6].forEach(x=>[-11,-5].forEach(z=>bb(Pp,x-.12,x+.12,BE,BE+2.8,z-.12,z+.12,W))); for(let i=0;i<9;i++) bb(Pp,-16.3,-5.7,BE+2.8,BE+3.0,-11.2+i*.78,-11+i*.78,W); [-11,-5].forEach(z=>bb(Pp,-16.4,-5.6,BE+2.6,BE+2.8,z-.12,z+.12,W)); mesh(Pp,paint); mesh(G,m.leaf); unit(-3,BE,-14,2.4,1.2,2.4,1); }
+
+  // ---------- east wing: seven storeys, rounded sunlit end with wraparound pipe-rail balconies ----------
+  { const cx=EX1-ER, cz=EZ0+ER; block(EX0,cx,EZ0,EZ1,0,EE,m.black); block(cx,EX1,cz,EZ1,0,EE,m.black); add(cy(ER,ER,EE,24),m.black,cx,EE/2,cz);
+    const F=face('x',EX1), S=flip(face('z',EZ0)), B=flip(face('x',EX0));
+    storeys(F,cz,5.4,EN,{wins:[[cz+.4,SE[0]-.6],[SE[1]+.6,5.0]],gaps:[[SE[0]-.4,SE[1]+.4]]}); base(F,cz,5.4,[[SE[0]-.4,SE[1]+.4,0,9]]);
+    // glass-block stair strip between pilasters, rising above the parapet in three steps
+    glassBlock(F,SE[0]+.2,SE[1]-.2,P0+1,EE-1.4); { const L=[]; [SE[0]-.4,SE[1]-.2].forEach(s=>F.bb(L,s,s+.6,0,EE+2.2,0,.55,W)); F.bb(L,SE[0]-.4,SE[1]+.4,EE+2.2,EE+2.6,0,.6,W); F.bb(L,SE[0]-.1,SE[1]+.1,EE+2.6,EE+3.2,0,.45,W); F.bb(L,SE[0]+.2,SE[1]-.2,EE+3.2,EE+3.6,0,.35,MINT); F.bb(L,SE[0]-.4,SE[1]+.4,0,P0+.9,0,.62,GRAN[0]); mesh(L,paint); }
+    { const L=[]; bb(L,EX1-2.2,EX1+.05,EE,EE+2.6,SE[0]-.4,SE[1]+.4,[238,234,224]); mesh(L,paint); }
+    // rounded corner: ribbon glass wrapping, balconies with three pipe rails on every upper floor
+    const t0=PI/2,t1=PI; for(let f=0;f<EN;f++){ const y=fy(f); ringGlass(cx,cz,ER,t0,t1,y+.95,y+2.65,{pw:1.25}); ring(cx,cz,ER,t0,t1,f?y:P0+.9,y+.95); ring(cx,cz,ER,t0,t1,y+2.65,y+FL);
+      if(f>0){ ringSlab(cx,cz,ER,ER+1.6,t0-.02,t1+.02,y-.05,.25,W); ringSlab(cx,cz,ER+1.5,ER+1.65,t0,t1,y-.1,.32,MINT); ringRail(cx,cz,ER+1.5,t0+.04,t1-.04,y+.2); } }
+    ring(cx,cz,ER,t0,t1,.05,P0+.9,{cols:GRAN,th:.48,mt:paint,v:.14});
+    // the straight back end and the shared wall above the back block
+    storeys(S,EX0,cx,EN,{wins:[[EX0+.6,cx-.4]],brow:0}); base(S,EX0,cx); for(let f=BN;f<EN;f++){ const y=fy(f); courses(B,EZ0,EZ1,y,y+FL,{holes:[ribbon(B,-16.5,-2,y+.95,y+2.65)]}); }
+    // parapet: white coping, team band on the sunlit face and round the end, roof units and rails
+    const L=[]; bb(L,EX0,cx,EE,EE+1,EZ0,EZ0+.35,W); bb(L,EX1-.35,EX1,EE,EE+1,cz,EZ1,W); bb(L,EX0,EX0+.35,EE,EE+1,EZ0,EZ1,W); mesh(L,paint); pave(EX0+.35,EX1-.35,EZ0+.35,EZ1,EE,(x,z)=>Math.hypot(x-cx,z-cz)>ER-.4&&x>cx&&z<cz); ringSlab(cx,cz,ER-.35,ER,t0,t1,EE,1,W);
+    trim(F,cz,SE[0]-.4,EE+.5,.45); trim(F,SE[1]+.4,5.4,EE+.5,.45); ringTrim(cx,cz,ER,t0,t1,EE+.5);
+    unit(8,EE,-12,2.6,1.3,3,2); unit(6,EE,-4,2.2,1.1,2.2,1); ringRail(cx,cz,ER-.6,t0+.05,t1-.05,EE+1); }
+
+  // ---------- west wing: six storeys, rounded shaded end, porthole stair ----------
+  { const cx=WX0+WR, cz=WZ1-WR; block(cx,WX1,WZ0,WZ1,0,WE,m.black); block(WX0,cx,WZ0,cz,0,WE,m.black); add(cy(WR,WR,WE,24),m.black,cx,WE/2,cz);
+    const F=face('z',WZ1), B=flip(face('x',WX0)); storeys(F,cx,5.2,WN,{wins:[[cx+.4,SW[0]-.6],[SW[1]+.6,4.9]],gaps:[[SW[0]-.4,SW[1]+.4]]}); base(F,cx,5.2,[[SW[0]-.4,SW[1]+.4,0,9]]);
+    // porthole column between white pilasters
+    { const L=[]; [SW[0]-.4,SW[1]-.2].forEach(s=>F.bb(L,s,s+.6,0,WE+1.6,0,.5,W)); F.bb(L,SW[0]-.4,SW[1]+.4,WE+1.6,WE+2.0,0,.55,W); mesh(L,paint); courses(F,SW[0]+.2,SW[1]-.2,P0,WE,{th:.66,lmin:.6,lmax:1.0,cols:[[204,226,216],[196,220,210],[212,232,222]]}); for(let f=0;f<WN;f++) porthole(F,(SW[0]+SW[1])/2,fy(f)+1.8);
+      const D=[],c=(SW[0]+SW[1])/2; F.bb(D,c-.9,c+.9,0,2.6,-.02,.1,[14,16,18]); F.bb(D,c-.8,c+.8,.05,2.5,.05,.15,[96,140,150]); F.bb(D,c-1.6,c+1.6,2.8,3.0,0,1.4,W); F.bb(D,c-1.6,c+1.6,2.75,2.85,1.3,1.45,CORAL); mesh(D,paint); lamp(F,c-1.3,2.2); }
+    const t0=-PI/2,t1=0; for(let f=0;f<WN;f++){ const y=fy(f); ringGlass(cx,cz,WR,t0,t1,y+.95,y+2.65,{pw:1.25}); ring(cx,cz,WR,t0,t1,f?y:P0+.9,y+.95); ring(cx,cz,WR,t0,t1,y+2.65,y+FL); if(f>0){ ringSlab(cx,cz,WR,WR+.75,t0-.03,t1+.03,y+2.75,.15,W); ringSlab(cx,cz,WR+.6,WR+.8,t0,t1,y+2.72,.06,MINT); } if(f%2===0&&f>0) ringSpeed(cx,cz,WR,t0,t1,y+.2); }
+    ring(cx,cz,WR,t0,t1,.05,P0+.9,{cols:GRAN,th:.48,mt:paint,v:.14});
+    storeys(B,WZ0,cz,WN,{wins:[[WZ0+.6,cz-.5]],brow:0}); base(B,WZ0,cz); { const N=flip(face('z',WZ0)); for(let f=BN;f<WN;f++){ const y=fy(f); courses(N,WX0,EX0,y,y+FL,{holes:[ribbon(N,-16.5,-1,y+.95,y+2.65)]}); } }
+    const L=[]; bb(L,cx,WX1,WE,WE+1,WZ1-.35,WZ1,W); bb(L,WX0,WX0+.35,WE,WE+1,WZ0,cz,W); bb(L,WX0,WX1,WE,WE+1,WZ0,WZ0+.35,W); mesh(L,paint); pave(WX0+.35,WX1,WZ0+.35,WZ1-.35,WE,(x,z)=>(Math.hypot(x-cx,z-cz)>WR-.4&&x<cx&&z>cz)||inD(x,z)); ringSlab(cx,cz,WR-.35,WR,t0,t1,WE,1,W);
+    trim(F,cx,SW[0]-.4,WE+.5,.45); trim(F,SW[1]+.4,5.2,WE+.5,.45); ringTrim(cx,cz,WR,t0,t1,WE+.5); unit(-6,WE,9,2.6,1.3,3,2); unit(-12,WE,6,2.2,1.1,2.2,1); }
+
+  // ---------- drum: nine storeys of wrapping ribbon windows under eyebrows, two crown rings ----------
+  { const outY=(x,z,y)=>(y<EE&&inE(x,z,-.05))||(y<WE&&inW(x,z,-.05))||(y<BE&&x<BX1+.05&&z<BZ1+.05), out=(x,z)=>inE(x,z,-.05)||inW(x,z,-.05), T0=0, T1=2*PI, front=PI/4, door=.36, nearF=(x,z)=>Math.abs(Math.atan2(x-DX,z-DZ)-front)<.2;
+    add(cy(DR,DR,DE,40),m.black,DX,DE/2,DZ);
+    for(let f=0;f<DN;f++){ const y=fy(f), sk=(x,z)=>outY(x,z,y+.2)||nearF(x,z), sk2=(x,z)=>outY(x,z,y+2.8)||nearF(x,z); ringGlass(DX,DZ,DR,T0,T1,y+.95,y+2.65,{skip:sk}); ring(DX,DZ,DR,T0,T1,f?y:P0+.9,y+.95,{skip:sk}); ring(DX,DZ,DR,T0,T1,y+2.65,y+FL,{skip:sk2});
+      if(f>0) ringSlab(DX,DZ,DR,DR+.9,T0,T1,y+2.75,.16,W,{skip:sk2}); if(f>0) ringSlab(DX,DZ,DR+.75,DR+.95,T0,T1,y+2.71,.06,MINT,{skip:sk2}); }
+    const skipF=(x,z)=>outY(x,z,DE-1)||nearF(x,z);
+    ring(DX,DZ,DR,T0,T1,.05,P0+.9,{cols:GRAN,th:.48,mt:paint,v:.14,skip:(x,z)=>outY(x,z,.5)||Math.abs(Math.atan2(x-DX,z-DZ)-front)<door});
+    ringSlab(DX,DZ,DR-.4,DR+.05,T0,T1,DE,1.1,W); ringPave(DX,DZ,R2,DR-.4,DE); ringTrim(DX,DZ,DR,T0,T1,DE+.55,{skip:nearF}); ringRail(DX,DZ,DR-.2,T0,T1,DE+1.1,{skip:nearF});
+    // crown ring 2: one more storey of glass, flat deck with rails
+    add(cy(R2,R2,FL,32),m.black,DX,DE+FL/2,DZ); ringGlass(DX,DZ,R2,0,2*PI,DE+.5,DE+2.6,{pw:1.2,warm:.2}); ring(DX,DZ,R2,0,2*PI,DE,DE+.5); ring(DX,DZ,R2,0,2*PI,DE+2.6,C2); ringSlab(DX,DZ,R2,R2+.7,0,2*PI,DE+2.7,.15,W); ringSlab(DX,DZ,R2-.35,R2+.05,0,2*PI,C2,.8,W); ringRail(DX,DZ,R2-.2,0,2*PI,C2+.8,{h:.9}); ringPave(DX,DZ,R3,R2-.35,C2);
+    // crown ring 3: fluted drum with speed lines and a stepped cap
+    add(cy(R3,R3,FL,28),m.black,DX,C2+FL/2,DZ); ring(DX,DZ,R3,0,2*PI,C2,C3,{tw:.7,th:1.65,fl:1}); ringSpeed(DX,DZ,R3,0,2*PI,C3-1.3); ringSlab(DX,DZ,0,R3+.3,0,2*PI,C3,.35,W); ringSlab(DX,DZ,0,R3-.6,0,2*PI,C3+.35,.35,W); ringTrim(DX,DZ,R3,0,2*PI,C3-.35); }
+
+  // ---------- pylon: stepped tower on the drum's diagonal, glass-block strip, entrance canopy, mast ----------
+  { const g=group(DX,0,DZ); g.rotation.y=-PI/4; const L=[],G=[],Q=[],T=[],F=face('x',PY1),FL2=face('x',PY1-.5), Sd=[face('z',PW),flip(face('z',-PW))];
+    const put=(A,mt)=>{ const q=add(H.merge(A),mt,0,0,0,g); return q; };
+    bb(L,PY0,PY1,0,PH,-PW,PW,[20,20,20]);
+    // white stucco skin on the three outer faces in lapped rows
+    const rows=(Fc,s0,s1,y0,y1,holes=[])=>{ const n=Math.round((y1-y0)/.82),h=(y1-y0)/n; for(let j=0;j<n;j++){ const c=y0+j*h; let iv=[[s0,s1]]; for(const [p,q,u,w] of holes){ if(w<=c+.03||u>=c+h-.03) continue; iv=iv.flatMap(([a,b])=>q<=a||p>=b?[[a,b]]:[[a,Math.max(a,p)],[Math.min(b,q),b]]).filter(([a,b])=>b-a>.1); } for(const [a,b] of iv){ let x=a-H.R()*1.1; while(x<b){ const l=1.1+H.R()*.5,p=Math.max(a,x),q=Math.min(b,x+l); x+=l; if(q-p<.12) continue; Fc.bb(Q,p+.03,q-.03,c+.03,c+h-.03,.04,.14,shade(pick(CREAM),.1)); } } } };
+    rows(F,-PW,PW,0,PH,[[-.9,.9,4.6,PH-4.2],[-1.5,1.5,0,3.6]]); Sd.forEach(S=>rows(S,PY0,PY1,DE-2,PH)); Sd.forEach(S=>rows(S,PY0+.9,PY1,0,DE-2)); rows(flip(face('x',PY0)),-PW,PW,DE-1,PH);
+    // glass-block strip and the chevron relief at its head
+    { const n=Math.round((PH-4.2-4.6)/.42); for(let i=0;i<4;i++) for(let j=0;j<n;j++){ const s=-.9+i*.45,y=4.6+j*.42; F.bb(G,s+.04,s+.41,y+.04,y+.38,.02,.1,shade(H.R()<.15?[232,218,170]:[196,222,220],.14)); } F.bb(T,-.95,.95,4.55,PH-4.15,-.04,.04,[60,70,74]);
+      for(let k=0;k<4;k++){ const y=PH-3.9+k*.8; F.bar(T,[-1.6+k*.2,y],[0,y+.6],.22,.4,k%2?CORAL:MINT); F.bar(T,[0,y+.6],[1.6-k*.2,y],.22,.4,k%2?CORAL:MINT); } }
+    // fins on the front corners, stepped top in three setbacks
+    [-PW,PW].forEach(z=>{ bb(T,PY1-.2,PY1+.45,0,PH+.6,z-.22,z+.22,W); }); bb(T,PY0+.3,PY1+.2,PH,PH+1.2,-PW+.5,PW-.5,[240,236,226]); bb(T,PY0+.7,PY1-.1,PH+1.2,PH+2.3,-PW+1.0,PW-1.0,[240,236,226]); bb(T,PY0+1.0,PY1-.4,PH+2.3,PH+3.0,-.6,.6,MINT);
+    // entrance: doors, fluted surround, round-ended canopy with downlights
+    F.bb(T,-1.5,1.5,0,3.6,-.05,.05,[14,16,18]); [-.75,.75].forEach(s=>F.bb(T,s-.68,s+.68,.05,3.0,.02,.12,[120,168,170])); for(let i=0;i<6;i++){ const s=-1.95+i*.08; F.bb(T,s,s+.06,0,3.8,0,.3+(i%2)*.1,W); F.bb(T,-s-.06,-s,0,3.8,0,.3+(i%2)*.1,W); } F.bb(T,-1.6,1.6,3.6,3.85,0,.35,W);
+    bb(T,PY1,PY1+2.3,4.0,4.35,-3.1,3.1,W); bb(T,PY1+2.0,PY1+2.6,3.95,4.4,-2.6,2.6,W); bb(T,PY1,PY1+2.45,3.9,4.0,-3.15,3.15,MINT); for(let i=0;i<4;i++) bb(Q,PY1+.4+i*.5,PY1+.6+i*.5,3.86,3.92,-.3,.3,LT); for(let i=0;i<3;i++) bb(T,PY1,PY1+2.6-i*.4,0,.14+i*.14,-2.2,2.2,shade([196,192,182],.06));
+    put(L,m.black); put(Q,paint); put(G,m.pane); put(T,paint);
+    const Lt=[]; for(let i=0;i<4;i++) bb(Lt,PY1+.45+i*.5,PY1+.55+i*.5,3.86,3.9,-.25,.25,LT); put(Lt,m.sign);
+    // mast with team band and a warning light
+    const Mt=[]; Mt.push([bg([PY0+1.6,PH+3,0],[PY0+1.6,PM,0],.18,.08,8),[226,228,228]]); [PH+5,PH+6.5].forEach(y=>Mt.push([bg([PY0+.9,y,0],[PY0+2.3,y,0],.04,.04,4),[200,204,206]])); put(Mt,paint); add(cy(.26,.26,1.0,10),m.team,PY0+1.6,PH+4.2,0,g); add(new THREE.SphereGeometry(.2,8,6),m.lamp,PY0+1.6,PM+.1,0,g);
+    // team band across the pylon under the steps
+    const Tb=[]; F.bb(Tb,-PW,PW,PH-.35,PH+.15,.1,.5,[255,255,255]); add(H.merge(Tb.map(e=>e[0])),m.team,0,0,0,g); }
+
+  // ---------- planting strip along the base, small and tidy ----------
+  { const G=[]; [[EX1+.3,EX1+1.1,-12,SE[0]-.6],[EX1+.3,EX1+1.1,SE[1]+.6,4.5],[-12.5,SW[0]-.6,WZ1+.3,WZ1+1.1],[SW[1]+.6,4,WZ1+.3,WZ1+1.1]].forEach(([a,b,c,d])=>{ bb(G,a-.1,b+.1,0,.4,c,d,[214,210,198]); const n=Math.round((b-a)*(d-c)*2); for(let i=0;i<n;i++){ const s=.3+H.R()*.25; G.push([at(GEO(s,s,s),a+H.R()*(b-a),.55+H.R()*.25,c+H.R()*(d-c),H.R()*3,H.R()*3,0),shade([64,116,46],.5)]); } }); mesh(G.filter(e=>e[1][0]>200),paint); mesh(G.filter(e=>e[1][0]<=200),m.leaf); }
+},
+
+// 1: foundations, the drum's ground-floor columns and lift core, rebar and formwork stacked
+build1(H){
+  const {m,block,face,skin,CONC,siteboard,bb,mesh,shade,pick,add,cy,PI,YEL,at,GEO}=H, K=kit(H), {flip,CON,ringPosts,posts,ringPlates}=K, conc={tw:2.3,th:.6,cols:CONC,mt:m.any};
+  block(EX0,EX1,EZ0,EZ1,0,P0,m.slab); block(WX0,WX1,WZ0,WZ1,0,P0,m.slab); block(BX0,BX1,BZ0,BZ1,0,P0,m.slab); add(cy(DR+.3,DR+.3,P0,40),m.slab,DX,P0/2,DZ);
+  [[face('x',EX1),EZ0,EZ1],[face('z',WZ1),WX0,WX1],[flip(face('x',BX0)),BZ0,BZ1],[flip(face('z',BZ0)),BX0,EX1]].forEach(([F,a,b])=>skin(F,a+.05,b-.05,.02,P0,conc));
+  ringPosts(DX,DZ,DR-.5,16,P0,fy(1)); ringPlates(DX,DZ,DR-.2,[fy(1)],{skip:(x,z,y,t)=>Math.sin(t*1.0+.6)<-.1}); posts(EX0+.5,EX1-.5,EZ0+.5,EZ1-.5,P0,fy(1)*.9,{sp:4.6,skip:(x,z)=>z>-6});
+  // lift core of the pylon poured to the first floor
+  { const g=H.group(DX,0,DZ); g.rotation.y=-PI/4; const L=[]; bb(L,PY0,PY1,P0,fy(1)+1.2,-PW+.3,PW-.3,shade(CON[0],.06)); for(let i=0;i<5;i++) bb(L,PY0+.3+i*.6,PY0+.4+i*.6,fy(1)+1.2,fy(1)+2.2,-PW+.4,-PW+.5,[120,80,60]); add(H.merge(L),K.paint,0,0,0,g); }
+  { const L=[]; for(let k=0;k<5;k++) bb(L,-12,-4,P0+k*.18,P0+k*.18+.14,-14+k*.05,-12+k*.05,[120,78,58]); for(let k=0;k<4;k++) bb(L,-12,-7,P0+k*.12,P0+k*.12+.1,-8,-5.6,shade([206,176,124],.1)); [[EX1-.4,EZ0+.4],[WX0+.4,WZ1-.4]].forEach(([x,z])=>bb(L,x-.12,x+.12,P0,P0+1.6,z-.12,z+.12,YEL)); mesh(L,K.paint); }
+  siteboard(14.5,-6,P0);
+},
+
+// 2: concrete frame of every mass, floor by floor; the drum's slabs stacked to the crown, pylon core above it, scaffold on the east wing
+build2(H){
+  const {m,block,face,skin,CONC,siteboard,scaffold,bb,mesh,shade,pick,add,cy,PI,at,GEO}=H, K=kit(H), {flip,CON,ringPosts,posts,ringPlates,plates,courses,ribbon,storeys,base}=K, conc={tw:2.3,th:.6,cols:CONC,mt:m.any};
+  block(EX0,EX1,EZ0,EZ1,0,P0,m.slab); block(WX0,WX1,WZ0,WZ1,0,P0,m.slab); block(BX0,BX1,BZ0,BZ1,0,P0,m.slab); add(cy(DR+.3,DR+.3,P0,40),m.slab,DX,P0/2,DZ);
+  const ys=n=>Array.from({length:n},(_,i)=>fy(i+1));
+  ringPosts(DX,DZ,DR-.5,18,P0,DE); ringPosts(DX,DZ,3,6,P0,DE); ringPlates(DX,DZ,DR+.3,ys(DN)); ringPosts(DX,DZ,R2-.4,12,DE,C2); ringPlates(DX,DZ,R2,[C2]);
+  const inEc=(x,z)=>Math.hypot(x-(EX1-ER),z-(EZ0+ER))>ER&&x>EX1-ER&&z<EZ0+ER, inWc=(x,z)=>Math.hypot(x-(WX0+WR),z-(WZ1-WR))>WR&&x<WX0+WR&&z>WZ1-WR;
+  posts(EX0+.4,EX1-.4,EZ0+.4,EZ1-.4,P0,EE,{sp:4.6,skip:inEc}); plates(EX0,EX1,EZ0,EZ1,ys(EN),{skip:(x,z)=>inEc(x,z)||inD(x,z)});
+  posts(WX0+.4,WX1-.4,WZ0+.4,WZ1-.4,P0,WE,{sp:4.6,skip:inWc}); plates(WX0,WX1,WZ0,WZ1,ys(WN),{skip:(x,z)=>inWc(x,z)||inD(x,z)});
+  posts(BX0+.4,BX1-.4,BZ0+.4,BZ1-.4,P0,BE,{sp:5}); plates(BX0,BX1,BZ0,BZ1,ys(BN));
+  // pylon core rising past the crown in fresh concrete, rebar sticking out of its top
+  { const g=H.group(DX,0,DZ); g.rotation.y=-PI/4; const L=[]; bb(L,PY0,PY1,P0,PH-4,-PW+.3,PW-.3,shade(CON[0],.06)); for(let i=0;i<6;i++) bb(L,PY0+.3+i*.55,PY0+.38+i*.55,PH-4,PH-3,-PW+.4,-PW+.48,[120,80,60]); add(H.merge(L),K.paint,0,0,0,g); }
+  // first stucco and glass on the west wing's ground floors, scaffold up the sunlit face of the east wing
+  const F=face('z',WZ1); storeys(F,WX0+WR,5.2,2,{wins:[[WX0+WR+.4,SW[0]-.6],[SW[1]+.6,4.9]],brow:0}); base(F,WX0+WR,5.2);
+  scaffold(face('x',EX1),EZ0+ER,5,EE-1.5,.4);
+  { const L=[]; for(let k=0;k<5;k++) bb(L,-12,-4,BE+k*.18,BE+k*.18+.14,-14+k*.05,-12+k*.05,[120,78,58]); mesh(L,K.paint); }
+  siteboard(14.5,-6,P0);
+},
+
+// 3: wings closed and glazed, drum clad to the seventh floor with scaffold round the rest, crown rings still bare frame, pylon without its steps or mast
+build3(H){
+  const {m,face,block,bb,mesh,shade,pick,add,cy,PI,at,GEO,trim,scaffold,siteboard,group}=H, K=kit(H), {flip,paint,courses,ring,ringGlass,ringSlab,ringRail,ringTrim,ribbon,glassBlock,storeys,base,ringPosts,ringPlates,pave,CON}=K;
+  // east wing
+  { const cx=EX1-ER, cz=EZ0+ER; block(EX0,cx,EZ0,EZ1,0,EE,m.black); block(cx,EX1,cz,EZ1,0,EE,m.black); add(cy(ER,ER,EE,24),m.black,cx,EE/2,cz); const F=face('x',EX1);
+    storeys(F,cz,5.4,EN,{wins:[[cz+.4,SE[0]-.6],[SE[1]+.6,5.0]],gaps:[[SE[0]-.4,SE[1]+.4]]}); base(F,cz,5.4,[[SE[0]-.4,SE[1]+.4,0,9]]); glassBlock(F,SE[0]+.2,SE[1]-.2,P0+1,EE-1.4); { const L=[]; [SE[0]-.4,SE[1]-.2].forEach(s=>F.bb(L,s,s+.6,0,EE,0,.55,W)); mesh(L,paint); }
+    for(let f=0;f<EN;f++){ const y=fy(f); ringGlass(cx,cz,ER,PI/2,PI,y+.95,y+2.65,{pw:1.25}); ring(cx,cz,ER,PI/2,PI,f?y:P0+.9,y+.95); ring(cx,cz,ER,PI/2,PI,y+2.65,y+FL); if(f>0) ringSlab(cx,cz,ER,ER+1.6,PI/2-.02,PI+.02,y-.05,.25,CON[0]); }
+    storeys(flip(face('z',EZ0)),EX0,cx,EN,{wins:[[EX0+.6,cx-.4]],brow:0}); pave(EX0,EX1-.35,EZ0+.35,EZ1,EE,(x,z)=>Math.hypot(x-cx,z-cz)>ER-.4&&x>cx&&z<cz); trim(F,cz,SE[0]-.4,EE+.2,.45); }
+  // west wing, back block
+  { const cx=WX0+WR, cz=WZ1-WR; block(cx,WX1,WZ0,WZ1,0,WE,m.black); block(WX0,cx,WZ0,cz,0,WE,m.black); add(cy(WR,WR,WE,24),m.black,cx,WE/2,cz); const F=face('z',WZ1);
+    storeys(F,cx,5.2,WN,{wins:[[cx+.4,SW[0]-.6],[SW[1]+.6,4.9]],gaps:[[SW[0]-.4,SW[1]+.4]]}); base(F,cx,5.2); courses(F,SW[0]-.4,SW[1]+.4,P0,WE,{th:.66,lmin:.6,lmax:1.0});
+    for(let f=0;f<WN;f++){ const y=fy(f); ringGlass(cx,cz,WR,-PI/2,0,y+.95,y+2.65,{pw:1.25}); ring(cx,cz,WR,-PI/2,0,f?y:P0+.9,y+.95); ring(cx,cz,WR,-PI/2,0,y+2.65,y+FL); }
+    storeys(flip(face('x',WX0)),WZ0,cz,WN,{wins:[[WZ0+.6,cz-.5]],brow:0}); pave(WX0+.35,WX1,WZ0+.35,WZ1-.35,WE,(x,z)=>(Math.hypot(x-cx,z-cz)>WR-.4&&x<cx&&z>cz)||inD(x,z)); trim(F,cx,SW[0]-.4,WE+.2,.45); }
+  block(BX0,BX1,BZ0,BZ1,0,BE,m.black); storeys(flip(face('x',BX0)),BZ0+.05,BZ1-.05,BN,{wins:[[-16.6,-9.6],[-7.6,.6]],brow:0}); storeys(flip(face('z',BZ0)),BX0+.05,BX1-.05,BN,{wins:[[-16.6,-9.6],[-7.6,.6]],brow:0}); pave(BX0+.4,BX1,BZ0+.4,BZ1,BE);
+  // drum: clad and glazed to the seventh floor, bare slabs and columns above, scaffold round the sunlit side
+  { const out=(x,z)=>inE(x,z,-.05)||inW(x,z,-.05), T0=-PI*.45, T1=PI*1.2, front=PI/4, skipF=(x,z)=>out(x,z)||Math.abs(Math.atan2(x-DX,z-DZ)-front)<.2, CL=7;
+    add(cy(DR,DR,fy(CL),40),m.black,DX,fy(CL)/2,DZ); for(let f=0;f<CL;f++){ const y=fy(f); ringGlass(DX,DZ,DR,T0,T1,y+.95,y+2.65,{skip:skipF}); ring(DX,DZ,DR,T0,T1,f?y:P0+.9,y+.95,{skip:skipF}); ring(DX,DZ,DR,T0,T1,y+2.65,y+FL,{skip:skipF}); if(f>0) ringSlab(DX,DZ,DR,DR+.9,T0,T1,y+2.75,.16,W,{skip:skipF}); }
+    ringPlates(DX,DZ,DR+.3,[fy(8),fy(9)]); ringPosts(DX,DZ,DR-.5,18,fy(CL),DE); ringPosts(DX,DZ,R2-.4,12,DE,C2); ringPlates(DX,DZ,R2,[C2]);
+    // ring scaffold on the front quarter: standards, ledgers and plank decks
+    { const L=[],r0=DR+1.2,r1=DR+2.1; for(let i=0;i<=8;i++){ const t=-.1+i*.22; [r0,r1].forEach(r=>{ const [x,z]=K.P(DX,DZ,r,t); bb(L,x-.07,x+.07,0,DE+1,z-.07,z+.07,[176,182,186]); }); if(i<8) for(let y=fy(2);y<=DE;y+=FL){ const tm=t+.11,[x,z]=K.P(DX,DZ,(r0+r1)/2,tm); L.push([at(GEO(2*((r0+r1)/2)*Math.sin(.11)+.04,.1,r1-r0+.1),x,y,z,0,tm,0),shade([196,150,92],.2)]); } } mesh(L,paint); } }
+  // pylon clad to the top of the drum, core above it, no steps or mast yet
+  { const g=group(DX,0,DZ); g.rotation.y=-PI/4; const L=[],F=face('x',PY1); bb(L,PY0,PY1,0,DE,-PW,PW,[20,20,20]); bb(L,PY0+.3,PY1-.3,DE,PH-4,-PW+.3,PW-.3,shade(CON[0],.06)); for(let j=0;j<Math.round(DE/.82);j++) for(let k=0;k<4;k++){ const y=j*.82; if(y>4.4&&k>0&&k<3) continue; F.bb(L,-PW+k*1.3+.03,-PW+(k+1)*1.3-.03,y+.03,y+.79,.04,.14,shade(pick(CREAM),.1)); } add(H.merge(L),paint,0,0,0,g); }
+  siteboard(14.5,-6,0);
+},
+
+// destroyed 1: burnt-out concrete skeleton, slabs and eyebrows still stacked round the drum, upper floors fallen on the far side, pylon snapped
+destroyed1(H){
+  const {m,face,bb,mesh,shade,pick,add,cy,PI,at,GEO,scorch,rubble,broken,group,BURNT,trim}=H, K=kit(H), {flip,paint,ringPosts,ringPlates,plates,posts,ringBroken,SOOT}=K;
+  scorch(EX0,EX1,EZ0,EZ1); scorch(WX0,WX1,WZ0,WZ1); scorch(BX0,BX1,BZ0,BZ1); scorch(DX-DR,DX+DR,DZ-DR,DZ+DR);
+  const ht=t=>fy(6)+Math.cos(t-PI/4)*fy(3)+Math.sin(t*3)*2, inEc=(x,z)=>Math.hypot(x-(EX1-ER),z-(EZ0+ER))>ER&&x>EX1-ER&&z<EZ0+ER, inWc=(x,z)=>Math.hypot(x-(WX0+WR),z-(WZ1-WR))>WR&&x<WX0+WR&&z>WZ1-WR;
+  // drum: charred slabs with ragged edges, columns, a burnt shell low down
+  { const ys=Array.from({length:DN},(_,i)=>fy(i+1)); ringPlates(DX,DZ,DR+.7,ys,{cols:SOOT,skip:(x,z,y,t)=>y>ht(t)||inE(x,z,-.5)||inW(x,z,-.5)||H.R()<.12}); ringPosts(DX,DZ,DR-.5,18,P0,t=>ht(t)-1,{cols:SOOT}); const sk=(x,z)=>inE(x,z,-.05)||inW(x,z,-.05);
+    for(let f=1;f<DN;f++){ const y=fy(f); K.ringSlab(DX,DZ,DR+.2,DR+.9,-PI*.45,PI*1.2,y+2.75,.16,[104,100,94],{skip:(x,z)=>sk(x,z)||y+3>ht(Math.atan2(x-DX,z-DZ))||H.R()<.2,mt:m.any,v:.2}); if(f<5) K.ring(DX,DZ,DR,-PI*.45,PI*1.2,y,y+.9,{cols:[[150,144,134],[128,122,114],[164,158,148]],skip:(x,z)=>sk(x,z)||H.R()<.3,mt:m.any,v:.2}); } ringBroken(DX,DZ,DR,-PI*.45,PI*1.2,t=>2.5+Math.max(0,Math.sin(t*2.3))*4,{skip:(x,z)=>inE(x,z,-.05)||inW(x,z,-.05)}); }
+  plates(EX0,EX1,EZ0,EZ1,Array.from({length:EN},(_,i)=>fy(i+1)),{cols:SOOT,skip:(x,z,y)=>inEc(x,z)||inD(x,z)||y>fy(4)+(z+18)*.25+H.R()*3}); posts(EX0+.4,EX1-.4,EZ0+.4,EZ1-.4,P0,(x,z)=>fy(4)+(z+18)*.2,{sp:4.6,skip:inEc,cols:SOOT});
+  plates(WX0,WX1,WZ0,WZ1,Array.from({length:WN},(_,i)=>fy(i+1)),{cols:SOOT,skip:(x,z,y)=>inWc(x,z)||inD(x,z)||y>fy(3)+(x+18)*.2+H.R()*3}); posts(WX0+.4,WX1-.4,WZ0+.4,WZ1-.4,P0,(x,z)=>fy(3)+(x+18)*.18,{sp:4.6,skip:inWc,cols:SOOT});
+  broken(face('x',EX1),EZ0+ER,5,s=>5+Math.sin(s*.5)*2.5); broken(face('z',WZ1),WX0+WR,5,s=>4+Math.sin(s*.6)*2.2); broken(flip(face('x',BX0)),BZ0,BZ1,s=>7+Math.sin(s*.4)*3); broken(flip(face('z',BZ0)),BX0,EX1,s=>8+Math.sin(s*.3)*3);
+  ringBroken(EX1-ER,EZ0+ER,ER,PI/2,PI,t=>6); ringBroken(WX0+WR,WZ1-WR,WR,-PI/2,0,t=>5);
+  // pylon snapped at two thirds, glass blocks blown out
+  { const g=group(DX,0,DZ); g.rotation.y=-PI/4; const L=[],F=face('x',PY1); for(let k=0;k<4;k++){ const top=fy(7)+[2.5,-.8,1.4,-2.2][k]; for(let y=0;y<top;y+=1.7) bb(L,PY1-.5,PY1,y,Math.min(top,y+1.7)-.04,-PW+k*1.3+.03,-PW+(k+1)*1.3-.03,shade(pick(BURNT),.3)); } [-PW,PW].forEach(z=>{ for(let y=0;y<fy(6);y+=1.7) bb(L,PY0+.6,PY1,y,y+1.66,z-.25,z+.25,shade(pick(BURNT),.3)); }); add(H.merge(L),m.any,0,0,0,g); const T=[]; F.bb(T,-PW,-PW+1.2,fy(5)-.3,fy(5)+.2,.1,.5,[255,255,255]); add(H.merge(T.map(e=>e[0])),m.team,0,0,0,g); }
+  rubble(EX0+.5,EX1-.5,EZ0+.5,EZ1-.5,3,120,{ember:.08}); rubble(WX0+.5,WX1-.5,WZ0+.5,WZ1-.5,3,120,{ember:.08}); rubble(BX0+.5,BX1-.5,BZ0+.5,BZ1-.5,3,100); rubble(DX-DR+1,DX+DR-1,DZ-DR+1,DZ+DR-1,5,110,{ember:.1});
+},
+
+// destroyed 2: a low ring of drum wall in the heap, the pylon's stump, slabs pancaked over the wings
+destroyed2(H){
+  const {m,face,bb,mesh,shade,pick,add,PI,scorch,rubble,broken,group,BURNT}=H, K=kit(H), {flip,ringBroken,plates,SOOT}=K;
+  scorch(EX0,EX1,EZ0,EZ1); scorch(WX0,WX1,WZ0,WZ1); scorch(BX0,BX1,BZ0,BZ1); scorch(DX-DR,DX+DR,DZ-DR,DZ+DR);
+  ringBroken(DX,DZ,DR,-PI*.45,PI*1.2,t=>1.6+Math.max(0,Math.sin(t*2.1))*3,{skip:(x,z)=>inE(x,z,-.05)||inW(x,z,-.05)});
+  { const L=[]; for(let i=0;i<14;i++){ const x=EX0+1+H.R()*(EX1-EX0-2),z=EZ0+1+H.R()*(EZ1-EZ0-2); bb(L,x-1.6,x+1.6,.4+H.R()*2.2,.75+H.R()*2.2,z-1.4,z+1.4,shade(pick(SOOT),.2)); } for(let i=0;i<10;i++){ const x=WX0+1+H.R()*(WX1-WX0-2),z=WZ0+1+H.R()*(WZ1-WZ0-2); bb(L,x-1.6,x+1.6,.4+H.R()*2,.75+H.R()*2,z-1.4,z+1.4,shade(pick(SOOT),.2)); } mesh(L); }
+  { const g=group(DX,0,DZ); g.rotation.y=-PI/4; const L=[]; for(let k=0;k<4;k++){ const top=[7.5,5.2,8.4,4.6][k]; for(let y=0;y<top;y+=1.7) bb(L,PY0+.4,PY1,y,Math.min(top,y+1.7)-.04,-PW+k*1.3+.03,-PW+(k+1)*1.3-.03,shade(pick(BURNT),.3)); } add(H.merge(L),m.any,0,0,0,g); }
+  rubble(EX0,EX1,EZ0,EZ1,3.6,180); rubble(WX0,WX1,WZ0,WZ1,3.4,170); rubble(BX0,BX1,BZ0,BZ1,2.8,130); rubble(DX-DR,DX+DR,DZ-DR,DZ+DR,5.5,170);
+},
+}); }

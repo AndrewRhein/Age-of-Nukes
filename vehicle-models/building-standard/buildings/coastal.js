@@ -1,0 +1,232 @@
+// Coastal battery (game id `coastal`), 3 × 3 tiles. Bombards ships offshore.
+// Shape comes from the job: a hardened concrete casemate buried in earth on its flanks and back, a heavy naval gun
+// in a faceted armoured gun house on its roof with the long barrel run out toward +X (the sea, in the sun),
+// a magazine entrance cut through the near berm with blast doors and a shell davit over the roof hatch,
+// and a concrete fire-control tower carrying the optical rangefinder as the tall feature at the back.
+{
+// ---------- shared by every state, so nothing shifts between them (metres) ----------
+const CX0=-14.2, CX1=8.6, CZ0=-9.6, CZ1=9.6, CH=6.4;            // casemate box and roof height
+const BW=5.8, GX=1.9, GH=CH-1.9;                                  // berm width; front glacis run and height
+const SL=[[-7.2,-1.2],[1.2,7.2]], SY=[GH+.6,GH+1.35];              // observation slits in the strip above the glacis                                                     // earth berm width on the flanks and back
+const EX0=-4.6, EX1=2.4;                                          // magazine entrance cut in the +Z berm
+const TX=-4.6, TZ=0, TR=5.3;                                      // gun house centre and turret ring radius
+const GY0=CH+.9, GY1=GY0+3.9;                                     // gun house: underside, roof
+const TRN=[TX+5.3,GY0+1.6,TZ];                                   // trunnion / mantlet point
+const BL=15.4, BEL=.07;                                           // barrel length and elevation
+const FX0=-13.4, FX1=-8.6, FZ0=-9.0, FZ1=-4.2, FH=CH+11.4;        // fire-control tower on the back corner
+const BOT=[[4.9,-2.3],[4.9,2.3],[1.8,3.9],[-5.6,3.9],[-6.4,3.0],[-6.4,-3.0],[-5.6,-3.9],[1.8,-3.9]].map(([x,z])=>[x*1.18,z*1.12]);
+const TOP=[[3.4,-1.6],[3.4,1.6],[1.2,3.0],[-4.8,3.0],[-5.6,2.3],[-5.6,-2.3],[-4.8,-3.0],[1.2,-3.0]].map(([x,z])=>[x*1.18,z*1.12]);
+const ARM=[[120,128,126],[112,120,118],[128,136,134],[116,124,122],[124,130,128]];     // naval grey armour plates
+const PREC=[[176,174,166],[168,166,158],[184,182,174],[162,160,152]];
+const DK=[52,60,66], LT=[255,226,160], W=[214,220,222];
+const SC=[[132,128,120],[116,112,106],[146,140,132],[104,100,96]];
+const flip=F=>({ax:F.ax,p:F.p,bb:(L,a,b,c,d,e,f,q)=>F.bb(L,a,b,c,d,-f,-e,q),bx:(a,b,c,d,e,f,mt)=>F.bx(a,b,c,d,-f,-e,mt),bar:F.bar});
+
+registerBuilding({ id:'coastal', name:'Coastal battery', role:'Bombards naval targets · 3 × 3 tiles', dist:88, ty:9, seed:242,
+
+build(H){
+  const {m,mesh,bb,bx,bg,shade,pick,face,trim,pipe,rounds,drum,YEL,RED,GRN,tufts}=H;
+  casemate(H); berms(H); entrance(H); roofkit(H);
+  ring(H); gunhouse(H); barrel(H);
+  tower(H); davit(H);
+  { const P=[]; rounds(P,EX0+1.4,CZ1+3.6); rounds(P,EX0+3.6,CZ1+3.8); drum(P,EX1+.9,CZ1+4.2,GRN); drum(P,EX1+.9,CZ1+3.0,RED); mesh(P); }
+  tufts([[CX1+1.2,-10.6],[CX1+1.6,7.4],[-15.6,12.8],[12.6,11.4],[-6,14.6],[4,-13.6]]);
+},
+
+// 1: base slab, first lift of the casemate walls with starter bars, turret ring footing, shuttering and bars on site
+build1(H){
+  const {m,mesh,bb,bx,shade,pick,face,skin,siteboard,PRIMER,CONC,YEL}=H, L=[];
+  bx(CX0,CX1,0,.5,CZ0,CZ1,m.slab);
+  const lift=1.9; [[CX0,CX0+.9,CZ0,CZ1],[CX1-.9,CX1,CZ0,CZ1],[CX0,CX1,CZ0,CZ0+.9],[CX0,CX1,CZ1-.9,CZ1]].forEach(([a,b,c,d],k)=>{ const len=Math.max(b-a,d-c),n=Math.round(len/2.3); for(let i=0;i<n;i++){ if(k===1&&i>n*.7) continue; const u=i/n,v=(i+1)/n; b-a>d-c?bb(L,a+(b-a)*u+.04,a+(b-a)*v-.04,.5,lift,c,d,shade(pick(PREC),.15)):bb(L,a,b,.5,lift,c+(d-c)*u+.04,c+(d-c)*v-.04,shade(pick(PREC),.15)); } });
+  for(let i=0;i<20;i++){ const x=CX0+.45+i*(CX1-CX0-.9)/19; [CZ0+.45,CZ1-.45].forEach(z=>bb(L,x-.05,x+.05,lift,lift+1.2,z-.05,z+.05,[120,84,60])); }
+  for(let i=0;i<14;i++){ const z=CZ0+.45+i*(CZ1-CZ0-.9)/13; bb(L,CX0+.4,CX0+.5,lift,lift+1.2,z-.05,z+.05,[120,84,60]); }
+  for(let k=0;k<16;k++){ const t=k/16*Math.PI*2; bb(L,TX+Math.cos(t)*3.2-.3,TX+Math.cos(t)*3.2+.3,.5,1.6,TZ+Math.sin(t)*3.2-.3,TZ+Math.sin(t)*3.2+.3,[150,148,142]); }
+  for(let i=0;i<4;i++) for(let k=0;k<2;k++) bb(L,-1+i*2.5,1.2+i*2.5,.5+k*.4,.86+k*.4,CZ1+1.4,CZ1+3.0,shade([182,146,98],.2));
+  for(let i=0;i<6;i++) bb(L,-10,-3,.5+(i>>1)*.36,.82+(i>>1)*.36,-3+(i%2)*.6,-2.55+(i%2)*.6,shade(PRIMER[0],.3));
+  [[CX1+.4,CZ0+.2],[CX1+.4,CZ1-.2]].forEach(([x,z])=>bb(L,x-.12,x+.12,0,1.7,z-.12,z+.12,YEL)); mesh(L);
+  siteboard(CX1+1.4,3.4,0);
+},
+
+// 2: casemate walls cast, roof slab half poured on falsework, ring set, tower frame up, scaffold, no earth yet
+build2(H){
+  const {m,mesh,bb,bx,bg,shade,pick,face,skin,siteboard,scaffold,steelframe,PRIMER,CONC}=H;
+  bx(CX0,CX1,0,.5,CZ0,CZ1,m.slab); walls(H,{top:CH-.2,shell:1});
+  { const L=[]; for(let i=0;i<6;i++) for(let j=0;j<5;j++) bb(L,CX0+.6+i*(CX1-CX0-1.2)/6+.05,CX0+.6+(i+1)*(CX1-CX0-1.2)/6-.05,CH-.5,CH-.2,CZ0+.6+j*(CZ1-CZ0-1.2)/5+.05,CZ0+.6+(j+1)*(CZ1-CZ0-1.2)/5-.05,i<3?shade(pick(PREC),.12):shade([182,146,98],.2)); mesh(L); }
+  { const L=[]; for(let k=0;k<20;k++){ const t=k/20*Math.PI*2; bb(L,TX+Math.cos(t)*TR-.3,TX+Math.cos(t)*TR+.3,CH-.2,CH+.6,TZ+Math.sin(t)*TR-.3,TZ+Math.sin(t)*TR+.3,[120,128,126]); } mesh(L); }
+  steelframe(FX0,FX1,FZ0,FZ1,FH-3.2,{nx:1,nz:1,floors:6,cols:PRIMER}); { const L=[]; [[FX0,FZ0],[FX1,FZ0],[FX0,FZ1],[FX1,FZ1]].forEach(([x,z])=>bb(L,x-.2,x+.2,CH-.2,CH,z-.2,z+.2,[150,148,142])); mesh(L); }
+  // the tower frame stands on the roof: lift it
+  scaffold(face('x',CX1),CZ0+.4,CZ1-.4,CH-1.2); scaffold(face('z',CZ1),EX0-2,CX1-.6,CH-1.2);
+  siteboard(CX1+2.6,-6,0);
+},
+
+// 3: casemate finished, earth placed on the back and far flank, near berm half built; gun house half plated, barrel waiting on the roof
+build3(H){
+  const {m,mesh,bb,bx,bg,shade,pick,face,skin,siteboard,scaffold,PRIMER}=H;
+  casemate(H); berms(H,{near:.5}); entrance(H,{doors:0}); roofkit(H); ring(H);
+  gunhouse(H,{plated:(i,u,v)=>i>=3&&i<=6||v<.5});
+  { const L=[]; [[1.6,4.2],[5.4,4.2]].forEach(([x,z])=>{ bb(L,x-.5,x+.5,CH+.12,CH+.9,z-.9,z+.9,[200,160,44]); }); mesh(L); barrelGeo(H,[.6,CH+1.5,4.2],0,0,{len:BL-1.6}); }
+  tower(H,{cab:0}); scaffold(face('x',FX1),FZ0,FZ1,FH-CH-1.5,.35);
+  siteboard(CX1+1.4,-6,0);
+},
+
+// 1: hit: the gun house torn open and burnt, barrel dropped onto the glacis, tower top blown off, roof cracked and scorched
+destroyed1(H){
+  const {m,mesh,bb,bx,bg,shade,pick,face,broken,rubble,scorch,trim,BURNT}=H;
+  scorch(CX0-1,CX1+5,CZ0-2,CZ1+4); casemate(H,{burnt:1}); berms(H,{burnt:1}); entrance(H,{burnt:1}); ring(H,{burnt:1});
+  gunhouse(H,{burnt:1,plated:(i,u,v)=>i===9?(u+v)%.5<.22:v<.4||(i>=3&&i<=6&&v<.7)||(i===7&&u>.5)});
+  barrelGeo(H,[TRN[0]-.4,TRN[1]-.4,TRN[2]+.3],-.14,.16,{burnt:1,len:BL-1});
+  tower(H,{burnt:1});
+  rubble(CX1+GX-.2,CX1+GX+4.2,-8,8,1.3,90,{ember:.08});
+  // debris and soot on the roof: torn plates, slab pieces, scorch round the gun house, embers
+  { const {at,THREE,R,J}=H, L=[],S=[],E=[]; for(let i=0;i<34;i++){ const r=2+R()*22; S.push([at(new THREE.CylinderGeometry(r*.12+.6,r*.12+.6,.04,7),Math.max(CX0+1.5,Math.min(CX1-1.5,TX+J(16))),CH+.2+i*.0005,Math.max(CZ0+1.5,Math.min(CZ1-1.5,TZ+J(15)))),shade([42,38,32],.4)]); }
+    for(let i=0;i<70;i++){ const x=CX0+1+R()*(CX1-CX0-2),z=CZ0+1+R()*(CZ1-CZ0-2); if(Math.hypot(x-TX,z-TZ)<TR+.3) continue; const k=R(); L.push([at(k<.6?new THREE.BoxGeometry(.5+R()*1.3,.2+R()*.3,.4+R()*1.0):new THREE.BoxGeometry(1.4+R()*1.4,.12,.5),x,CH+.35+R()*.3,z,J(.5),R()*3,J(.5)),k<.6?shade(pick(SC),.3):shade([90,94,92],.3)]); if(R()<.12) E.push([at(new THREE.BoxGeometry(.4,.12,.3),x,CH+.6,z),[255,122,32]]); }
+    [[0,2.2,.7],[1.6,-1.4,-.6],[-2.4,2.8,.9]].forEach(([dx,dz,t])=>L.push([at(new THREE.BoxGeometry(1.6,.14,1.2),TX+dx,GY1+.5,TZ+dz,t,R()*3,.5),[80,82,80]]));
+    mesh(S); mesh(L); if(E.length) mesh(E,m.sign); }
+  trim(face('x',CX1),CZ0+.4,CZ0+6,CH-.9,.45);
+},
+
+// 2: low heap: the casemate caved in under its earth, the barrel lying across the rubble, the ring and a stub of the tower
+destroyed2(H){
+  const {m,mesh,bb,bx,bg,shade,pick,face,broken,rubble,scorch,BURNT}=H;
+  scorch(CX0-1,CX1+5,CZ0-2,CZ1+4); berms(H,{burnt:1,low:1});
+  bx(CX0,CX1,0,.8,CZ0,CZ1,m.rub); [[face('x',CX1),CZ0,CZ1],[face('z',CZ1),CX0,CX1],[flip(face('x',CX0)),CZ0,CZ1],[flip(face('z',CZ0)),CX0,CX1]].forEach(([F,a,b])=>broken(F,a,b,s=>1.6+Math.sin(s*.9)*.7,{t:.8,cols:SC}));
+  rubble(CX0+.5,CX1-.5,CZ0+.5,CZ1-.5,2.1,260,{ember:.03});
+  { const L=[]; for(let k=0;k<12;k++){ const t=k/12*Math.PI*2; bb(L,TX+Math.cos(t)*TR-.5,TX+Math.cos(t)*TR+.5,1.4,2.2+(k%3)*.4,TZ+Math.sin(t)*TR-.5,TZ+Math.sin(t)*TR+.5,[70,74,74]); } mesh(L); }
+  barrelGeo(H,[TX+1,2.2,TZ-1.2],-.04,.35,{burnt:1,len:BL-2});
+  { const L=[]; bb(L,FX0,FX1,0,3.2,FZ0,FZ1,[96,92,88]); mesh(L); broken(face("x",FX1),FZ0,FZ1,s=>3.0+(s-FZ0)*.22,{t:.4}); }
+}});
+
+// ---------- parts ----------
+// triangles and lapped plates on arbitrary quads (the faceted gun house)
+const tri=(p,a,b,c,r)=>{ const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]; if(n[0]*r[0]+n[1]*r[1]+n[2]*r[2]<0) p.push(...a,...c,...b); else p.push(...a,...b,...c); };
+const quad=(p,a,b,c,d,r)=>{ tri(p,a,b,c,r); tri(p,a,c,d,r); };
+const geo=(THREE,p)=>{ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); g.computeVertexNormals(); return g; };
+const lerp=(A,B,t)=>A.map((v,i)=>v+(B[i]-v)*t);
+function plate4(THREE,L,C,r,off,q,k=.05){ const a=[C[2][0]-C[0][0],C[2][1]-C[0][1],C[2][2]-C[0][2]],b=[C[3][0]-C[1][0],C[3][1]-C[1][1],C[3][2]-C[1][2]]; let n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]; const l=Math.hypot(...n)||1; n=n.map(v=>v/l); if(n[0]*r[0]+n[1]*r[1]+n[2]*r[2]<0) n=n.map(v=>-v);
+  const c=[0,1,2].map(i=>(C[0][i]+C[1][i]+C[2][i]+C[3][i])/4),I=C.map(P=>P.map((v,i)=>v+(c[i]-v)*k)),F=I.map(P=>P.map((v,i)=>v+n[i]*off)),B=I.map(P=>P.map((v,i)=>v-n[i]*.03)),p=[];
+  quad(p,F[0],F[1],F[2],F[3],n); for(let i=0;i<4;i++){ const j=(i+1)%4; quad(p,B[i],B[j],F[j],F[i],[0,1,2].map(a=>(F[i][a]+F[j][a])/2-c[a])); } L.push([geo(THREE,p),q]); }
+// cover the quad A-B-C-D (A,B along the bottom) with nu × nv plates, staggered every other row
+function plates(H,L,A,B,C,D,r,nu,nv,cols,{off=.1,keep=()=>1}={}){ for(let j=0;j<nv;j++){ const s=j%2?.5:0; for(let i=-1;i<nu;i++){ const u0=Math.max(0,(i+s)/nu),u1=Math.min(1,(i+1+s)/nu); if(u1-u0<.2/nu||!keep(u0,j/nv)) continue; const v0=j/nv,v1=(j+1)/nv,P=(u,v)=>lerp(lerp(A,B,u),lerp(D,C,u),v);
+  plate4(H.THREE,L,[P(u0,v0),P(u1,v0),P(u1,v1),P(u0,v1)],r,off+H.R()*.04,H.shade(H.pick(cols),.12)); } } }
+
+// the casemate walls: precast panels over a solid core; shell leaves the core out (build stage)
+// sloped front glacis: solid wedge clad in precast plates, sides closed with panels
+function glacis(H,cols){ const {m,extrude,root,skin,face}=H, L=[]; const g=extrude([[CX1-.2,0],[CX1+GX,0],[CX1+GX,.3],[CX1-.2,GH+.1]],CZ1-CZ0,m.slab,(CZ0+CZ1)/2,root,0);
+  plates(H,L,[CX1+GX,.3,CZ0],[CX1+GX,.3,CZ1],[CX1,GH,CZ1],[CX1,GH,CZ0],[1,.5,0],Math.round((CZ1-CZ0)/2.3),3,cols,{off:.12}); H.mesh(L);
+  skin(face('z',CZ1),CX1,CX1+GX-.05,.05,GH,{tw:.95,th:1.5,cols,mt:m.any,top:x=>.3+(GH-.3)*(1-(x-CX1)/GX)});
+  const K=[]; for(let i=0;i<Math.round((CZ1-CZ0)/2.3);i++){ const z0=CZ0+i*(CZ1-CZ0)/Math.round((CZ1-CZ0)/2.3); H.bb(K,CX1+GX-.05,CX1+GX+.3,0,.4,z0+.04,z0+(CZ1-CZ0)/Math.round((CZ1-CZ0)/2.3)-.04,[150,148,140]); } H.mesh(K); }
+function walls(H,{top=CH,shell=0,cols=PREC}={}){ const {m,bx,skin,face}=H, P={tw:2.3,th:1.5,cols,mt:m.any}; void 0;
+  if(!shell) bx(CX0,CX1,0,top,CZ0,CZ1,m.slab); else [[CX0,CX0+.9,CZ0,CZ1],[CX1-.9,CX1,CZ0,CZ1],[CX0,CX1,CZ0,CZ0+.9],[CX0,CX1,CZ1-.9,CZ1]].forEach(([a,b,c,d])=>bx(a,b,.5,top,c,d,m.slab));
+  skin(face('x',CX1),CZ0+.1,CZ1-.1,shell?.05:GH,top,{...P,holes:shell?[]:SL.map(([a,b])=>[a,b,SY[0],SY[1]])}); if(!shell) glacis(H,cols); skin(face('z',CZ1),CX0+.1,CX1-.1,.05,top,{...P,holes:shell?[]:[[EX0+.6,EX1-.6,0,4.4]]}); skin(flip(face('x',CX0)),CZ0+.1,CZ1-.1,.05,top,P); skin(flip(face('z',CZ0)),CX0+.1,CX1-.1,.05,top,P); }
+
+// casemate: walls, a heavy roof slab with a chamfered edge, observation slits with steel visors, front door, ladder, lamps
+function casemate(H,{burnt=0}={}){ const {m,bx,bb,mesh,shade,pick,face,skin,trim,glaze,pdoor,hazard,YEL,STEEL}=H, F=face('x',CX1), Z=face('z',CZ1);
+  walls(H,{cols:burnt?SC:PREC});
+  // roof slab: thick edge beam in precast lengths, chamfered top course
+  { const L=[],e=(F,a,b)=>{ const n=Math.round((b-a)/2.3); for(let i=0;i<n;i++){ const s0=a+i*(b-a)/n+.04,s1=a+(i+1)*(b-a)/n-.04,q=shade(pick(burnt?SC:PREC),.1); if(burnt&&H.R()<.3) continue; F.bb(L,s0,s1,CH,CH+.7,-.4,.45,q); F.bb(L,s0,s1,CH+.7,CH+1.0,-.6,.05,q); } };
+    e(F,CZ0-.45,CZ1+.45); e(Z,CX0-.45,CX1+.45); e(flip(face('x',CX0)),CZ0-.45,CZ1+.45); e(flip(face('z',CZ0)),CX0-.45,CX1+.45); F.bb(L,CZ0,CZ1,0,.35,0,.4,[150,148,140]); Z.bb(L,CX0,CX1,0,.35,0,.4,[150,148,140]); mesh(L); }
+  // roof deck: precast slabs
+  { const L=[],n=Math.round((CX1-CX0)/2.3),k=Math.round((CZ1-CZ0)/2.3),w=(CX1-CX0)/n,d=(CZ1-CZ0)/k; bx(CX0+.1,CX1-.1,CH-.05,CH+.05,CZ0+.1,CZ1-.1,m.black); for(let i=0;i<n;i++) for(let j=0;j<k;j++){ const x0=CX0+i*w,z0=CZ0+j*d; if(Math.hypot(x0+w/2-TX,z0+d/2-TZ)<TR-.6&&!burnt) continue; bb(L,x0+.06,x0+w-.06,CH,CH+.18+H.R()*.03,z0+.06,z0+d-.06,shade(pick(burnt?SC:PREC),.12)); } mesh(L); }
+  if(burnt){ SL.forEach(([a,b])=>F.bx(a,b,SY[0],SY[1],-.4,.02,m.black)); return; }
+  // observation slits: dark glass behind a projecting steel visor and sill
+  SL.forEach(([a,b])=>{ glaze(F,a,b,SY[0],SY[1],5,1,{warm:.2}); const L=[]; F.bb(L,a-.4,b+.4,SY[1],SY[1]+.3,0,1.1,[90,98,102]); for(let i=0;i<5;i++) F.bb(L,a+i*(b-a)/5+.05,a+i*(b-a)/5+.2,SY[1]+.05,SY[1]+.25,1.0,1.15,[60,66,70]); mesh(L); });
+  trim(F,CZ0+.4,CZ1-.4,GH+.28,.42); trim(Z,EX1+.4,CX1-.4,CH-.9,.45);
+  { const L=[],Q=[],lamp=(F,s,y)=>{ F.bb(L,s-.4,s+.4,y,y+.3,0,.95,DK); F.bb(Q,s-.32,s+.32,y-.12,y,.12,.88,LT); };
+    [-8.4,0,8.4].forEach(s=>lamp(F,s,SY[0]+.1)); lamp(Z,EX1+1.6,5.0); lamp(Z,EX0-1.6,5.0);
+    mesh(L); mesh(Q,m.sign); } }
+
+// earth: grass slopes against the back and both flanks, cut away at the magazine entrance; near scales the +Z bank for build3
+function berms(H,{near=1,burnt=0,low=0}={}){ const {m}=H, top=low?1.7:CH-1.4, W=low?BW*.8:BW;
+  // along X against the flank walls: hipped toward the sunny front, square where it meets the back bank
+  bank(H,CX0-.4,CX1-1.0,CZ0,-1,W,top,0,1);
+  if(near>0){ const t=top*near,w=W*Math.max(.5,near); bank(H,EX1+.3,CX1-1.0,CZ1,1,w,t,0,1); bank(H,CX0-.4,EX0-.3,CZ1,1,w,t,0,0); }
+  // the back bank, along Z against the back wall
+  bank(H,CZ0-W*.5,CZ1+W*.5,CX0,-1,W*.62,top,0,0,'z'); }
+// one earth bank: profile rows (distance from the wall, height), hipped ends where asked; ax 'x' runs along X with the wall at z=zw
+function bank(H,a0,a1,zw,s,W,top,hipA,hipB,ax='x'){ const {THREE,add,m}=H, R=[[0,top],[.9,top],[.9+(W-.9)*.45,top*.6],[W,0]], p=[], P=(a,d,y)=>ax==='x'?[a,y,zw+s*d]:[zw+s*d,y,a], out=(v)=>ax==='x'?[0,0,s]:[s,0,0];
+  const ea=k=>hipA&&k>0?a0-(R[k][0]-.9):a0, eb=k=>hipB&&k>0?a1+(R[k][0]-.9):a1;
+  for(let k=0;k<R.length-1;k++){ const [d0,y0]=R[k],[d1,y1]=R[k+1]; quad(p,P(ea(k),d0,y0),P(eb(k),d0,y0),P(eb(k+1),d1,y1),P(ea(k+1),d1,y1),k?ax==='x'?[0,1,s]:[s,1,0]:[0,1,0]); }
+  [[0,hipA,-1],[1,hipB,1]].forEach(([e,hip,dir])=>{ const E=e?eb:ea, ref=ax==='x'?[dir,.3,0]:[0,.3,dir];
+    if(hip){ for(let k=0;k<R.length-1;k++){ const [d0,y0]=R[k],[d1,y1]=R[k+1]; quad(p,P(E(k),0,y0),P(E(k),d0,y0),P(E(k+1),d1,y1),P(E(k+1),0,y1),ref); } }
+    else { const Q=[P(E(0),0,0),P(E(0),W,0),P(E(0),R[2][0],R[2][1]),P(E(0),.9,top),P(E(0),0,top)]; for(let i=1;i<Q.length-1;i++) tri(p,Q[0],Q[i],Q[i+1],ref); } });
+  add(geo(THREE,p),m.grass); }
+
+// magazine entrance: cut through the near berm, retaining wing walls, heavy sliding blast doors, rails, hazard edges
+function entrance(H,{doors=1,burnt=0}={}){ const {m,bx,bb,mesh,shade,pick,face,skin,hazard,THREE,at,GEO}=H, Z=face('z',CZ1), cols=burnt?SC:PREC;
+  // wing walls stepping down with the bank
+  [EX0-.3,EX1+.3].forEach((x,k)=>{ const L=[]; for(let s=0;s<4;s++){ const z0=CZ1+s*1.1,h=CH+.4-s*1.55; for(let y=0;y<h;y+=1.5) bb(L,x-.3,x+.3,y+.03,Math.min(h,y+1.5),z0+.03,z0+1.07,shade(pick(cols),.16)); bb(L,x-.36,x+.36,h,h+.22,z0,z0+1.1,burnt?[100,96,92]:[196,194,188]); } mesh(L); });
+  // portal frame round the door
+  { const L=[]; Z.bb(L,EX0-.2,EX1+.2,4.6,5.6,0,.8,shade(pick(cols),.1)); Z.bb(L,EX0-.2,EX0+.4,0,4.6,0,.8,shade(pick(cols),.1)); Z.bb(L,EX1-.4,EX1+.2,0,4.6,0,.8,shade(pick(cols),.1)); mesh(L); }
+  Z.bx(EX0+.4,EX1-.4,0,4.6,-.5,.02,m.black);
+  if(doors&&!burnt){ const L=[],OD=[[118,126,124],[110,118,116],[126,132,130]],s0=EX0+.4,s1=(EX0+EX1)/2+.6; Z.bb(L,s0,s1,.05,4.5,.1,.4,OD[0]); for(let i=0;i<8;i++) Z.bb(L,s0+.1,s1-.1,.2+i*.54,.2+i*.54+.36,.4,.56,shade(pick(OD),.15)); Z.bb(L,s1-.2,s1-.05,.05,4.5,.4,.6,[60,64,66]); Z.bb(L,EX0+.4,EX1-.4,4.5,4.75,.1,.9,[70,78,84]); mesh(L); hazard(Z,EX0-.2,EX0+.2,0,4.5,.8,1.0,1); hazard(Z,EX1-.2,EX1+.2,0,4.5,.8,1.0,1); }
+  if(burnt){ const L=[]; Z.bb(L,EX0+.2,EX0+3.6,0,.5,1.2,4.4,[70,74,72]); mesh(L); }
+  // apron slab and trolley rails out of the door
+  { const L=[]; bb(L,EX0,EX1,0,.14,CZ1,CZ1+BW+.6,[150,148,142]); [-.7,.7].forEach(o=>bb(L,(EX0+EX1)/2+o-.07,(EX0+EX1)/2+o+.07,.14,.24,CZ1-.2,CZ1+BW+.4,[90,94,96])); if(!burnt){ bb(L,(EX0+EX1)/2-.8,(EX0+EX1)/2+.8,.24,.9,CZ1+1.6,CZ1+3.0,[96,104,84]); [[-.6,1.8],[.6,1.8],[-.6,2.8],[.6,2.8]].forEach(([a,b])=>L.push([at(new THREE.CylinderGeometry(.16,.16,.1,8),(EX0+EX1)/2+a,.3,CZ1+b,Math.PI/2,0,0),[30,30,30]])); for(let i=0;i<3;i++) L.push([at(new THREE.CylinderGeometry(.24,.26,1.2,9),(EX0+EX1)/2-.5+i*.5,1.5,CZ1+2.3),[214,160,52]],[at(new THREE.ConeGeometry(.22,.7,9),(EX0+EX1)/2-.5+i*.5,2.45,CZ1+2.3),[60,66,70]]); } mesh(L); } }
+
+// roof: ventilator mushrooms, hatch over the hoist, guard rail along the front, cable tray to the tower
+function roofkit(H){ const {m,bb,mesh,bg,cy,at,THREE,YEL,shade}=H, L=[], y=CH+.18;
+  [[-10.6,4.8],[-10.6,7.4],[4.4,-7.4],[-6.4,-7.6]].forEach(([x,z])=>{ L.push([at(new THREE.CylinderGeometry(.35,.35,1.0,10),x,y+.5,z),[170,176,178]],[at(new THREE.CylinderGeometry(.8,.6,.4,12),x,y+1.2,z),[150,156,158]]); });
+  bb(L,EX0+.6,EX1-.6,y,y+.5,CZ1-3.6,CZ1-1.0,[110,118,116]); bb(L,EX0+.8,EX1-.8,y+.5,y+.62,CZ1-3.4,CZ1-1.2,[96,104,100]);
+  const rail=(a,b)=>{ const n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/1.8)); [.6,1.15].forEach(h=>L.push([bg([a[0],CH+1.0+h,a[1]],[b[0],CH+1.0+h,b[1]],.06,.06,4),YEL])); for(let k=0;k<=n;k++){ const x=a[0]+(b[0]-a[0])*k/n,z=a[1]+(b[1]-a[1])*k/n; L.push([bg([x,CH+1.0,z],[x,CH+2.15,z],.06,.06,4),YEL]); } };
+  rail([CX1-.2,CZ0+.3],[CX1-.2,-3.2]); rail([CX1-.2,3.2],[CX1-.2,CZ1-.3]); rail([CX0+.3,CZ1-.2],[EX0-.4,CZ1-.2]); rail([EX1+.4,CZ1-.2],[CX1-.2,CZ1-.2]);
+  bb(L,FX1,TX-TR+.2,y,y+.16,-4.6,-4.2,[40,44,46]); mesh(L); }
+
+// turret ring: armoured skirt plates on a raised collar
+function ring(H,{burnt=0}={}){ const {m,add,bb,mesh,shade,pick,THREE,at}=H, L=[], n=24, y0=CH+.1;
+  add(new THREE.CylinderGeometry(TR-.2,TR-.2,GY0-y0,24),m.dark,TX,(y0+GY0)/2,TZ);
+  for(let k=0;k<n;k++){ const t=(k+.5)/n*Math.PI*2; L.push([at(new THREE.BoxGeometry(.3,GY0-y0-.1,2*TR*Math.tan(Math.PI/n)-.08),TX+Math.cos(t)*TR,(y0+GY0)/2,TZ-Math.sin(t)*TR,0,t,0),shade(pick(burnt?SC:PREC),.14)]); }
+  mesh(L); }
+
+// gun house: faceted armour, every facet in lapped plates; plated(i,u,v) leaves plates off for the stages
+function gunhouse(H,{plated=()=>1,burnt=0}={}){ const {m,frustum,mesh,bb,shade,pick,THREE,trim,add}=H, P=a=>a.map(([x,z])=>[x+TX,z+TZ]), B=P(BOT), T=P(TOP), cols=burnt?[[74,74,72],[62,62,60],[88,86,82]]:ARM;
+  frustum(B,T,GY0,GY1-.05,burnt?m.rub:m.dark);
+  const L=[],c=[TX,0,TZ]; for(let i=0;i<B.length;i++){ const j=(i+1)%B.length,A=[B[i][0],GY0,B[i][1]],Bq=[B[j][0],GY0,B[j][1]],C=[T[j][0],GY1,T[j][1]],D=[T[i][0],GY1,T[i][1]],len=Math.hypot(Bq[0]-A[0],Bq[2]-A[2]),r=[(A[0]+Bq[0])/2-TX,0,(A[2]+Bq[2])/2-TZ];
+    plates(H,L,A,Bq,C,D,r,Math.max(1,Math.round(len/1.6)),3,cols,{keep:(u,v)=>plated(i,u,v)}); }
+  // roof plates
+  { const xs=[-5.3,-3.6,-1.9,-.2,1.5],zs=[-2.6,-1.3,0,1.3]; xs.forEach((x,i)=>zs.forEach((z,j)=>{ if(!plated(9,i/xs.length,j/zs.length)) return; if(burnt&&(i+j)%3===0) return; bb(L,TX+x+.05,TX+x+1.65,GY1-.05,GY1+.12,TZ+z+.05,TZ+z+1.25,shade(pick(cols),.12)); })); }
+  mesh(L); if(burnt) return;
+  // hatches, periscopes, sight hoods, lifting eyes, and the gunlayer's sight box on the near side
+  { const L=[],y=GY1+.12; bb(L,TX-4.2,TX-2.8,y,y+.35,TZ+.6,TZ+2.0,[96,104,104]); bb(L,TX-4.2,TX-2.8,y,y+.35,TZ-2.0,TZ-.6,[96,104,104]); [[-3.5,1.3],[-3.5,-1.3]].forEach(([x,z])=>bb(L,TX+x-.25,TX+x+.25,y+.35,y+.75,TZ+z-.25,TZ+z+.25,[60,66,70])); bb(L,TX+.2,TX+1.4,y,y+.7,TZ-2.6,TZ-1.8,[96,104,104]); bb(L,TX+1.4,TX+1.5,y+.25,y+.55,TZ-2.5,TZ-1.9,[40,60,70]);
+    [[-1,1.9],[-1,-1.9],[-5,1.9],[-5,-1.9]].forEach(([x,z])=>bb(L,TX+x-.12,TX+x+.12,y,y+.3,TZ+z-.04,TZ+z+.04,[60,66,70]));
+    // radome of the fire-control sensor on the gun house roof
+    L.push([H.at(new THREE.CylinderGeometry(.7,.8,.6,12),TX-1.0,y+.3,TZ),[170,176,178]]); L.push([H.at(new THREE.SphereGeometry(.75,12,8,0,Math.PI*2,0,Math.PI/2),TX-1.0,y+.6,TZ),[226,228,226]]); mesh(L); }
+  // thin team band round the gun house and the mantlet shroud
+  { const L=[]; for(let i=0;i<B.length;i++){ const j=(i+1)%B.length,t=.82,A=lerp([B[i][0],GY0,B[i][1]],[T[i][0],GY1,T[i][1]],t),Bq=lerp([B[j][0],GY0,B[j][1]],[T[j][0],GY1,T[j][1]],t),len=Math.hypot(Bq[0]-A[0],Bq[2]-A[2]),n=Math.max(1,Math.round(len/1.0)); for(let k=0;k<n;k++){ const p=lerp(A,Bq,(k+.5)/n),g=new THREE.BoxGeometry(len/n-.12,.4,.12),ang=Math.atan2(-(Bq[2]-A[2]),Bq[0]-A[0]),out=[p[0]-TX,0,p[2]-TZ],ol=Math.hypot(out[0],out[2]); g.rotateY(ang); g.translate(p[0]+out[0]/ol*.2,p[1],p[2]+out[2]/ol*.2); L.push(g); } } add(H.merge(L),m.team); }
+  // mantlet: armoured box with a sloped shroud the barrel passes through
+  { const L=[],[x,y,z]=TRN; bb(L,x-.6,x+.6,y-1.0,y+1.0,z-1.3,z+1.3,[104,112,110]); bb(L,x+.6,x+1.4,y-.7,y+.7,z-.9,z+.9,[112,120,118]); for(let i=0;i<3;i++) bb(L,x+.62,x+1.42,y-.7+i*.48,y-.7+i*.48+.4,z+.9,z+.98,[80,86,86]); mesh(L); } }
+
+function barrel(H){ barrelGeo(H,[TRN[0]+1.4,TRN[1],TRN[2]],BEL,0); }
+// barrel built in sections along local +X: sleeve, bore evacuator, thinner chase, muzzle brake
+function barrelGeo(H,p,el,yaw,{burnt=0,len=BL}={}){ const {group,add,merge,shade,pick,THREE,m,at}=H, g=group(...p); g.rotation.set(0,yaw,el); const L=[],cols=burnt?[[70,70,68],[60,60,58],[80,78,74]]:[[110,118,116],[104,112,110],[118,126,124]];
+  const sec=[[0,2.8,.8,.78],[2.8,5.4,.68,.64],[5.4,6.4,.86,.86],[6.4,len-1.6,.58,.5]]; sec.forEach(([a,b,r0,r1],k)=>{ const n=Math.max(1,Math.round((b-a)/1.5)); for(let i=0;i<n;i++){ const s0=a+(b-a)*i/n,s1=a+(b-a)*(i+1)/n,ra=r0+(r1-r0)*i/n,rb=r0+(r1-r0)*(i+1)/n; L.push([at(new THREE.CylinderGeometry(rb,ra,s1-s0-.06,16),(s0+s1)/2,0,0,0,0,-Math.PI/2),shade(pick(cols),.1)]); L.push([at(new THREE.CylinderGeometry(ra+.05,ra+.05,.1,16),s0+.04,0,0,0,0,-Math.PI/2),burnt?[50,50,48]:[80,86,86]]); } });
+  const mb=len-1.6; L.push([at(new THREE.BoxGeometry(1.6,1.1,1.5),mb+.8,0,0),burnt?[56,56,54]:[92,98,98]]); [0,1,2].forEach(k=>L.push([at(new THREE.BoxGeometry(.18,1.22,1.62),mb+.3+k*.5,0,0),burnt?[40,40,38]:[60,66,66]])); L.push([at(new THREE.CylinderGeometry(.36,.36,.1,12),len+.02,0,0,0,0,-Math.PI/2),[16,16,16]]);
+  if(!burnt) [-1,1].forEach(o=>{ L.push([at(new THREE.CylinderGeometry(.22,.22,2.8,10),1.4,.92,o*.5,0,0,-Math.PI/2),[150,156,156]]); L.push([at(new THREE.BoxGeometry(.4,.5,.4),.2,.75,o*.5),[96,104,104]]); });
+  add(merge(L),m.any,0,0,0,g); return g; }
+
+// fire-control tower: panelled concrete shaft, glazed director cab, rotating optical rangefinder, mast with team band
+function tower(H,{cab=1,burnt=0}={}){ const {m,bx,bb,mesh,shade,pick,face,skin,trim,glaze,bg,add,THREE,group,merge,broken,YEL}=H, F=face('x',FX1), Z=face('z',FZ1), P={tw:2.3,th:1.5,cols:burnt?SC:PREC,mt:m.any}, top=burnt?CH+6.2:FH;
+  if(burnt){ bx(FX0+.3,FX1-.3,CH,top-1,FZ0+.3,FZ1-.3,m.rub); const J=[]; [[F,FZ0,FZ1,s=>top+(s-FZ0)*.5-1],[Z,FX0,FX1,s=>top+1.8-(s-FX0)*.6],[flip(face('x',FX0)),FZ0,FZ1,s=>top+1],[flip(face('z',FZ0)),FX0,FX1,s=>top+.5]].forEach(([Fc,a,b,f])=>{ skin(Fc,a+.1,b-.1,CH+.1,top-2.2,P); const n=Math.round((b-a)/1.15),w=(b-a)/n; for(let i=0;i<n;i++){ const h=Math.max(top-2.2,f(a+(i+.5)*w)+H.J(1.4)); for(let y=top-2.2;y<h;y+=1.6) Fc.bb(J,a+i*w+.04,a+(i+1)*w-.04,y,Math.min(h,y+1.6),-.3,.12,shade(pick(SC),.2)); } }); mesh(J);
+    // the rangefinder arm lying on the roof behind the gun
+    const L=[]; L.push([bg([FX1+.6,CH+.5,FZ1+1],[FX1+6.4,CH+.9,FZ1+3.6],.45,.45,10),[80,80,78]]); bb(L,FX1+5.8,FX1+7.0,CH+.2,CH+1.4,FZ1+2.8,FZ1+4.2,[70,70,68]); mesh(L); return; }
+  bx(FX0,FX1,CH,cab?FH-3.2:FH-3.2,FZ0,FZ1,m.slab);
+  [[F,FZ0,FZ1],[Z,FX0,FX1],[flip(face('x',FX0)),FZ0,FZ1],[flip(face('z',FZ0)),FX0,FX1]].forEach(([Fc,a,b],k)=>skin(Fc,a+.1,b-.1,CH+.1,FH-3.3,{...P,holes:k<2?[[(a+b)/2-.6,(a+b)/2+.6,CH+5.2,CH+6.4],[(a+b)/2-.6,(a+b)/2+.6,CH+8.4,CH+9.6]]:[]}));
+  [[F,FZ0,FZ1],[Z,FX0,FX1]].forEach(([Fc,a,b])=>[CH+5.2,CH+8.4].forEach(y=>H.glaze(Fc,(a+b)/2-.6,(a+b)/2+.6,y,y+1.2,1,2,{warm:.3})));
+  trim(F,FZ0,FZ1,FH-3.6,.45); trim(Z,FX0,FX1,FH-3.6,.45);
+  if(!cab) return;
+  // director cab: slightly wider, glazed all round under a visor roof
+  const c0=FX0-.4,c1=FX1+.4,d0=FZ0-.4,d1=FZ1+.4; bx(c0,c1,FH-3.2,FH-3.0,d0,d1,m.slab); bx(c0+.2,c1-.2,FH-3.0,FH,d0+.2,d1-.2,m.black);
+  [[face('x',c1-.2),d0+.2,d1-.2],[face('z',d1-.2),c0+.2,c1-.2],[flip(face('x',c0+.2)),d0+.2,d1-.2],[flip(face('z',d0+.2)),c0+.2,c1-.2]].forEach(([Fc,a,b])=>glaze(Fc,a+.2,b-.2,FH-2.6,FH-.4,4,2,{warm:.25}));
+  { const L=[]; bb(L,c0-.4,c1+.4,FH,FH+.35,d0-.4,d1+.4,[150,154,156]); bb(L,c0-.2,c1+.2,FH+.35,FH+.5,d0-.2,d1+.2,[110,112,112]); mesh(L); }
+  // rangefinder: turntable, long horizontal tube with end prisms, sighting heads
+  add(new THREE.CylinderGeometry(1.2,1.3,.6,16),m.dark,(FX0+FX1)/2,FH+.8,(FZ0+FZ1)/2);
+  const g=group((FX0+FX1)/2,FH+1.1,(FZ0+FZ1)/2); g.rotation.y=-.85; const L=[]; L.push([H.at(new THREE.BoxGeometry(1.8,1.1,1.6),0,.55,0),[110,118,116]]); for(let i=0;i<6;i++) L.push([H.at(new THREE.CylinderGeometry(.42,.42,1.25,14),0,.9,-3.6+i*1.3+.65,Math.PI/2,0,0),shade(pick([[214,218,212],[204,208,202],[222,224,218]]),.08)]);
+  [-1,1].forEach(o=>{ L.push([H.at(new THREE.BoxGeometry(.9,1.0,.7),0,.9,o*4.0),[110,118,116]]); L.push([H.at(new THREE.BoxGeometry(.2,.5,.5),.55,.95,o*4.0),[30,40,48]]); }); bb(L,-.9,.9,1.1,1.8,-.6,.6,[96,104,104]);
+  add(merge(L),m.any,0,0,0,g);
+  // antenna mast with the team band, beacon on top
+  { const x=FX0+.8,z=FZ0+.8,L=[]; L.push([bg([x,FH+.5,z],[x,FH+6.2,z],.12,.08,6),[196,202,206]]); [2,4].forEach(h=>L.push([bg([x-.8,FH+h,z],[x+.8,FH+h,z],.05,.05,4),[60,66,70]])); mesh(L); add(new THREE.CylinderGeometry(.22,.22,1.0,8),m.team,x,FH+3.2,z); add(new THREE.SphereGeometry(.22,8,6),m.lamp,x,FH+6.3,z); }
+  // ladder up the sunny face to the cab
+  { const L=[]; for(let y=CH+.4;y<FH-3.2;y+=.55) F.bb(L,FZ0+.5,FZ0+1.2,y,y+.08,.22,.36,DK); [FZ0+.45,FZ0+1.2].forEach(s=>F.bb(L,s,s+.08,CH,FH-3.1,.2,.38,DK)); for(let y=CH+3;y<FH-4;y+=2.4) F.bb(L,FZ0+.3,FZ0+1.4,y,y+.1,.2,1.0,YEL); mesh(L); } }
+
+// shell davit over the roof hatch: yellow post and jib, hoist block, chain
+function davit(H){ const {bb,bg,mesh,YEL}=H, L=[], x=(EX0+EX1)/2, z=CZ1-1.0, y=CH+.18; bb(L,x-.3,x+.3,y,y+.4,z-.3,z+.3,[150,148,142]); L.push([bg([x,y,z],[x,y+4.2,z],.16,.14,8),YEL],[bg([x,y+4.1,z],[x,y+4.1,z+3.5],.12,.12,6),YEL],[bg([x,y+2.6,z],[x,y+4.0,z+1.8],.07,.07,4),YEL]); bb(L,x-.2,x+.2,y+3.4,y+3.9,z+3.05,z+3.55,[60,66,70]); L.push([bg([x,y+3.4,z+3.3],[x,3.3,z+3.3],.03,.03,4),[40,40,40]]); bb(L,x-.25,x+.25,2.8,3.3,z+3.05,z+3.55,[60,66,70]); mesh(L); }
+}
