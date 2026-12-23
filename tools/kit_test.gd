@@ -161,6 +161,29 @@ func test():
       printerr("Damage point misplaced ",k," ",frame)
       quit(63)
       return
+     var surface=rig.sprite if m.get("flat",false) else rig.parts[m.keys.find("pad" if m.keys.has("pad") else "body")]
+     var clean=surface.material_override
+     for hp in [65,64,42,41,25,24,100]:
+      u[7]=hp
+      vis.update(u,.016,.35,true)
+      var level=3 if hp<25 else 2 if hp<42 else 1 if hp<65 else 0
+      var material=surface.material_override
+      if rig.get("damage",0)!=level or (material==clean)!=(level==0):
+       printerr("Wrong building damage or repair ",k," ",hp)
+       quit(64)
+       return
+      if level:
+       var spot=material.get_shader_parameter("break_a")
+       var other=material.get_shader_parameter("break_b")
+       if not spot or spot.z<=0 or (other!=null and other.z>0)!=(hp<25 and def.size>=3):
+        printerr("Wrong damage sites ",k," ",hp)
+        quit(65)
+        return
+       vis.update(u,0.,1.,true)
+       if surface.material_override!=material:
+        printerr("Damage material changed at constant health ",k)
+        quit(66)
+        return
     u[14]=0
     vis.update(u,.016,.36,true)
    if m.turret:

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled,unshaded,depth_prepass_alpha;
+#include "res://damage.gdshaderinc"
 uniform sampler2D sheet:filter_linear_mipmap;
 uniform sampler2D sight:filter_linear_mipmap,repeat_disable;
 uniform vec4 rect;
@@ -42,6 +43,7 @@ void fragment(){
   c=mix(vec3(.105,.14,.18),vec3(.83,.90,.95),smoothstep(.10,.82,l));
   c+=vec3(.20,.21,.22)*smoothstep(.66,.96,l);
  }
+ if(break_a.z>0.)c=fractured(c,(UV-vec2(.5,anchor))*damage_span);
  if(blueprint){
   if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
   c=mix(c,vec3(.40,.67,.81),.51);

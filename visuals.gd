@@ -427,6 +427,22 @@ func damage_point(rig,frame,index):
  var p=tile.fire[index]
  return rig.root.position+rig.body.transform*Vector3(p[0],p[1],p[2])
 
+# Never mutate a shared healthy material. Cache by the actual frame so
+# alternate city lots, gate rotations and repairs do not inherit old marks.
+func damaged_material(base,tile,slot,seat,level,tiles):
+ if not level:return base
+ var tag="damage-%d-%d-%d"%[slot,seat,level]
+ if sheets.has(tag):return sheets[tag]
+ var mat=base.duplicate()
+ mat.set_shader_parameter("damage_span",tile.span)
+ var radius=clampf(tiles*.26,.32,1.05)*[0.,.52,.8,1.][level]
+ for j in (2 if level==3 and tiles>=3 else 1):
+  var p=tile.fire[j]
+  var spot=Vector3(.707107*(p[0]-p[2]),.353553*(p[0]+p[2])-.866025*p[1],radius)
+  mat.set_shader_parameter("break_b" if j else "break_a",spot)
+ sheets[tag]=mat
+ return mat
+
 func update_kit(rig,u,d,seat,air,time,action):
  var model=rig.model
  var body=rig.body
@@ -477,21 +493,34 @@ func update_kit(rig,u,d,seat,air,time,action):
  var planned=u[9]>0
  if d.get("b",false) and rig.get("planned",false)!=planned:
   rig.planned=planned
+  rig.damage=0
   rig.frame=-1
   for part in rig.parts:
    if planned:
     part.material_override=team_mats[seat].duplicate()
     part.material_override.set_shader_parameter("blueprint",true)
    else:part.material_override=team_mats[seat]
+ var level=0
+ if tile.has("fire") and not planned:
+  var hp=float(u[7])/u[8]
+  level=3 if hp<.25 else 2 if hp<.42 else 1 if hp<.65 else 0
  if model.get("flat",false):
   var frame=int(tile.slot)
   if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
-  if rig.frame!=frame:
+  if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   rig.sprite.material_override=sheet("shared",frame,16,16,seat,tile.anchor,false,floor_tile,planned)
+   var base=sheet("shared",frame,16,16,seat,tile.anchor,false,floor_tile,planned)
+   rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
+   rig.damage=level
    rig.frame=frame
   return
+ if tile.has("fire") and not planned and rig.get("damage",0)!=level:
+  # Only the stationary pad or gun chassis takes damage. Doors, missiles
+  # and swiveling barrels retain their original material and animation.
+  var idx=model.keys.find("pad" if model.keys.has("pad") else "body")
+  rig.parts[idx].material_override=damaged_material(team_mats[seat],tile,model.portrait,seat,level,d.size)
+  rig.damage=level
  body.rotation.y=-rig.yaw
  for j in rig.parts.size():
   var part=rig.parts[j]
