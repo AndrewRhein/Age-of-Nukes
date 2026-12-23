@@ -65,6 +65,7 @@ var sampled=-1
 var sound=true
 var panel_y=176
 var deck
+var library
 var motion=preload("res://motion.gd").new()
 var waiting_fx=[]
 var choosing_rally=false
@@ -100,6 +101,8 @@ func _ready():
   if model.get("kit",false) and not model.get("flat",false) and not k in inspect_keys:
    inspect_keys.append(k)
  deck=preload("res://command.gd").new(self)
+ library=preload("res://library.gd").new()
+ add_child(library)
  get_viewport().size_changed.connect(resize)
  for a in OS.get_cmdline_user_args():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
@@ -504,7 +507,8 @@ func home():
  button("Skirmish",x,y+380,201,44,play.bind(false,false)).tooltip_text="Start in the 1970s with a small base."
  button("City start",x+211,y+380,201,44,play.bind(true,false)).tooltip_text="Explore a developed base with current-day forces."
  button("Multiplayer",x,y+434,201,44,open_lobby)
- button("Model viewer",x+211,y+434,201,44,inspect)
+ button("3D viewer",x+211,y+434,98,44,inspect)
+ button("All models",x+314,y+434,98,44,library.open).tooltip_text="Every 3D model in the repository with its ID, and the units and buildings that use it."
  button("2,000-unit test",x,y+488,201,44,play.bind(false,true)).tooltip_text="Start a paused four-army combat benchmark."
  button("Frontline",x+211,y+488,201,44,play.bind(false,false,true,true)).tooltip_text="Two Conquest armies meet on Sapphire Coast. Press H for your base."
  button("Exit",x+331,y+550,81,38,func():get_tree().quit())
@@ -540,7 +544,8 @@ func inspect():
  if k=="airport":zoom=2.55
  spin=.1
  move_camera()
- label("UNIT STUDY     /     SHARED MODELS",36,25,650,25,14,GOLD)
+ var ids=library.ids_for(k,vis.study_skin if styles else -1)
+ label("UNIT STUDY     /     SHARED MODELS"+("     /     "+", ".join(PackedStringArray(ids)) if ids else ""),36,25,650,25,14,GOLD)
  label(model.name,34,48,size.x-510,48,30)
  choice(inspect_keys.map(func(key):return db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
@@ -550,6 +555,7 @@ func inspect():
  else:
   button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=b or not model.tip or not db.types[k].get("damage",0)
  button("Next",size.x/2+82,size.y-77,133,44,cycle.bind(1))
+ button("All models",size.x-201,size.y-77,170,44,library.open)
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
 func next_style():
  vis.study_skin=(vis.study_skin+1)%db.catalog[inspect_keys[inspect_idx]].skins.size()
