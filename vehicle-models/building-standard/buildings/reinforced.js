@@ -110,6 +110,28 @@ destroyed2(H){ const {shade,pick,at,GEO,bg}=H, K=kit(H), s=K.S(), BP=[[80,82,84]
 // a geometry tilted on a battered face
 function at2(H,g,x,y,z,rz){ return H.at(g,x,y,z,0,0,rz); }
 
+
+// ---------- corner stages (the finished corner keeps its own code below) ----------
+// one arm of the corner, written along -Z; turned=1 runs the same arm along +X
+const carm=(K,fn,turned)=>{ const a=K.S(); fn(a); if(turned) K.turn(a,-Math.PI/2); return a; };
+// the corner pier in parts. rows(f): plate rows on face f (0 +X, 1 -Z, 2 -X, 3 +Z), skip(f,j,i) leaves a plate off,
+// team: faces with the team band, ang: heights of the four corner angles, cap: the steel cap without rails
+const pier=(H,K,s,{toe=[150,148,142],core=PH,coreq=[64,68,70],rows=()=>[0,1,2,3,4],skip=()=>0,cols=K.PLT,team=[],ang=[PH,PH,PH,PH],angq=K.PILQ,cap=0}={})=>{ const {bb,shade,pick,R}=H,P=PIER,rh=(PH-.2-TOE-.08)/5;
+  bb(s.c,-P-.12,P+.12,0,TOE,-P-.12,P+.12,toe); if(core>TOE) bb(s.c,-P+.05,P-.05,TOE,core,-P+.05,P-.05,coreq);
+  for(let f=0;f<4;f++){ const L=[],T=[]; for(const j of rows(f)) for(let i=0;i<3;i++){ if(skip(f,j,i)) continue; const y0=TOE+.08+j*rh,a=-P+i*P*2/3,q=shade(pick(cols),.18),o=R()*.025;
+      bb(L,P,P+.09+o,y0+.035,y0+rh-.035,a+.04,a+P*2/3-.04,q); for(const t of [.3,.7]) bb(L,P+.09+o,P+.13+o,y0+rh-.22,y0+rh-.15,a+P*2/3*t-.035,a+P*2/3*t+.035,q.map(v=>v*.62)); }
+    if(team.includes(f)){ bb(L,P+.1,P+.14,PH-1.1,PH-.7,-P+.1,P-.1,[20,20,20]); bb(T,P+.13,P+.17,PH-1.04,PH-.76,-P+.15,P-.15); }
+    for(const e of [...L,...T]) e[0].rotateY(f*Math.PI/2); s.c.push(...L); s.t.push(...T); }
+  [[P,P],[-P,P],[P,-P],[-P,-P]].forEach(([x,z],i)=>{ if(ang[i]>TOE) bb(s.c,x-.12,x+.12,TOE,ang[i],z-.12,z+.12,angq); });
+  if(cap){ bb(s.c,-P-.16,P+.16,PH,PH+.28,-P-.16,P+.16,K.CAPQ); for(const sd of [1,-1]){ bb(s.c,-P-.16,P+.16,PH+.04,PH+.24,sd*(P+.16)-.015,sd*(P+.16)+.015,K.WT); bb(s.c,sd*(P+.16)-.015,sd*(P+.16)+.015,PH+.04,PH+.24,-P-.16,P+.16,K.WT); } } };
+// broken pier core: a 4 x 4 grid of columns cut to a ragged height hf(x,z), chunks on top
+const pierRag=(H,s,hf,q=[58,56,54])=>{ const {bb,shade,at,GEO,R,J}=H,P=PIER,n=4,w=(2*P-.1)/n;
+  for(let i=0;i<n;i++) for(let k=0;k<n;k++){ const x0=-P+.05+i*w,z0=-P+.05+k*w,top=Math.max(TOE+.3,hf(x0+w/2,z0+w/2)+J(.45)); bb(s.c,x0,x0+w,TOE,top,z0,z0+w,shade(q,.25));
+    if(R()<.55) s.c.push([at(GEO(.35+R()*.3,.22+R()*.2,.3+R()*.25),x0+w/2+J(.15),top+.06,z0+w/2+J(.15),J(.5),R()*3,J(.5)),shade([92,88,84],.3)]); } };
+// the site board turned to face the camera across the angle; narrower than the straight wall's, to fit between pier and tile edge
+const cboard=(H,x=1.966,z=-1.966,w=.48,po=.38)=>{ const {bb,mesh,m}=H, L=[],T=[]; [-po,po].forEach(o=>bb(L,-.06,.06,0,1.9,o-.06,o+.06,[222,226,226])); bb(T,-.06,.08,1.0,1.9,-w,w);
+  for(const e of [...L,...T]){ e[0].rotateY(-Math.PI/4); e[0].translate(x,0,z); } mesh(L); mesh(T,m.team); };
+
 registerBuilding({ id:'reinforced-corner', name:'Reinforced Wall Corner', role:'Armoured corner pier joining two runs · 1 × 1 tile', dist:21, ty:4.6, seed:55,
 build(H){ const {bb,shade,pick,bg}=H, K=kit(H), s=K.S(), P=PIER;
   // short arm along -Z from the tile edge to the pier, then the same arm turned to run along +X
@@ -125,7 +147,65 @@ build(H){ const {bb,shade,pick,bg}=H, K=kit(H), s=K.S(), P=PIER;
   const y=PH+.28; for(const sd of [1,-1]){ for(const h of [.55,RAIL]){ s.c.push([bg([sd*(P-.05),y+h,-P+.05],[sd*(P-.05),y+h,P-.05],.035,.035,5),K.GV],[bg([-P+.05,y+h,sd*(P-.05)],[P-.05,y+h,sd*(P-.05)],.035,.035,5),K.GV]); }
     for(const t of [-1,0,1]) s.c.push([bg([sd*(P-.05),y,t*(P-.05)],[sd*(P-.05),y+RAIL,t*(P-.05)],.035,.035,5),K.GV],[bg([t*(P-.05),y,sd*(P-.05)],[t*(P-.05),y+RAIL,sd*(P-.05)],.035,.035,5),K.GV]); }
   K.mast(s,0,y,2.8); const M=K.S(); K.mast(M,0,y,2.8); K.turn(M,Math.PI/2); s.g.push(...M.g);
-  K.flush(s); }
+  K.flush(s); },
+// Stages follow the straight wall. The angle between the arms (x > 0, z < 0) is the only free ground inside the tile,
+// so the board and the fallen plates go there; nothing passes the finished corner's box.
+
+// 1: toes cast, starter cages in the arms and round the pier, pilaster and angle stubs, plates on a pallet on the pier slab
+build1(H){ const {bb,bg,shade,pick}=H, K=kit(H), s=K.S(), P=PIER, RB=[118,82,62];
+  const A=a=>{ K.toe(a,-HL,-P+.2); for(const sd of [1,-1]) bb(a.c,sd>0?B0-.1:-B0-.1,sd>0?B0+.1:-B0+.1,TOE,TOE+.5,-HL,-HL+.17,K.PILQ);
+    for(const z of [-2.1,-1.6]) for(const x of [-1.0,-.5,0,.5,1.0]) a.c.push([bg([x,TOE,z],[x*.9,TOE+.85,z],.025,.025,4),RB]);
+    for(const x of [-1.05,1.05]) a.c.push([bg([x,TOE+.4,-2.3],[x,TOE+.4,-1.45],.02,.02,4),RB]); };
+  K.join(s,carm(K,A)); K.join(s,carm(K,A,1));
+  pier(H,K,s,{core:0,rows:()=>[],ang:[TOE+.5,TOE+.5,TOE+.5,TOE+.5]});
+  for(let i=0;i<6;i++){ const t=-1.25+i*.5; for(const [x,z] of [[t,-1.25],[t,1.25],[-1.25,t],[1.25,t]]) s.c.push([bg([x,TOE,z],[x*.92,TOE+.9,z*.92],.025,.025,4),RB]); }
+  for(const sd of [1,-1]){ s.c.push([bg([-1.25,TOE+.45,sd*1.25],[1.25,TOE+.45,sd*1.25],.02,.02,4),RB],[bg([sd*1.25,TOE+.45,-1.25],[sd*1.25,TOE+.45,1.25],.02,.02,4),RB]); }
+  bb(s.c,-.6,.6,TOE,TOE+.12,-.75,.75,[176,134,84]); for(let j=0;j<4;j++) bb(s.c,-.55+j*.02,.55-j*.02,TOE+.12+j*.1,TOE+.2+j*.1,-.68+j*.03,.68-j*.03,shade(pick(K.PLT),.2));
+  K.flush(s); cboard(H); },
+
+// 2: -Z arm cast full height with its first plates, +X arm and pier shuttered for the next lift, all steel up
+build2(H){ const {bb,shade,pick,GEO,at}=H, K=kit(H), s=K.S(), P=PIER, PLY=[[196,154,98],[184,142,88],[206,166,110]];
+  K.join(s,carm(K,a=>{ K.toe(a,-HL,-P+.2); K.core(a,-HL,-P+.1); K.pilaster(a,-HL,0,.17); K.plates(a,-HL+.17,-P,{rows:[0],team:0}); }));
+  K.join(s,carm(K,a=>{ K.toe(a,-HL,-P+.2); K.core(a,-HL,-P+.1,3.9); K.pilaster(a,-HL,0,.17);
+    for(let i=0;i<2;i++) for(const sd of [1,-1]) a.c.push([at(GEO(.06,1.25,.44),sd*(hw(4.6)+.05),4.6,-2.06+i*.46,0,0,sd*LEAN),shade(pick(PLY),.2)]);
+    for(const y of [4.15,5.0]) K.onFace(a.c,y,.12,-2.3,-1.42,.1,.1,[70,74,78]); },1));
+  pier(H,K,s,{core:4.6,rows:()=>[0,1]});
+  // plywood shutters lapping the cast lift on all four faces, two rings of walers
+  for(let f=0;f<4;f++){ const L=[]; for(let i=0;i<6;i++) bb(L,P-.05,P+.01,4.3,5.9,-P+.06+i*.48,-P+.06+i*.48+.46,shade(pick(PLY),.2)); for(const y of [4.6,5.55]) bb(L,P+.01,P+.11,y,y+.14,-P+.02,P-.02,[70,74,78]);
+    L.forEach(e=>e[0].rotateY(f*Math.PI/2)); s.c.push(...L); }
+  K.flush(s); cboard(H); },
+
+// 3: -Z arm plated with its team band and capped, +X arm short of its top plates, pier capped but its top row open
+//    on the +X and +Z faces, no rails or mast yet: a scaffold on the pier top where the mast goes
+build3(H){ const {bb,scaffold}=H, K=kit(H), s=K.S(), P=PIER;
+  K.join(s,carm(K,a=>{ K.toe(a,-HL,-P+.2); K.core(a,-HL,-P+.1); K.pilaster(a,-HL,0,.17); K.plates(a,-HL+.17,-P); K.cap(a,-HL,-P,{rails:0}); }));
+  K.join(s,carm(K,a=>{ K.toe(a,-HL,-P+.2); K.core(a,-HL,-P+.1); K.pilaster(a,-HL,0,.17); K.plates(a,-HL+.17,-P,{rows:[0,1,2],team:0}); },1));
+  pier(H,K,s,{rows:f=>f===0||f===3?[0,1,2,3]:[0,1,2,3,4],team:[1,2],cap:1});
+  const Y=PH+.28; bb(s.c,-.2,.2,Y,Y+.1,-.2,.2,K.DK); s.c.push([H.bg([0,Y,0],[0,Y+1.1,0],.09,.08,8),K.WT]);
+  K.flush(s); scaffold({bb:(L,s0,s1,y0,y1,d0,d1,q)=>bb(L,-.55+d0,-.55+d1,Y+y0,Y+y1,s0,s1,q)},-1.1,1.1,1.4,0); cboard(H); },
+
+// 1: just hit: the pier torn down to a ragged stump, the +X arm blown low, plates fallen into the angle, burnt
+destroyed1(H){ const {bb,shade,pick,at,GEO,bg}=H, K=kit(H), s=K.S(), P=PIER, BP=[[84,86,88],[72,74,76],[96,96,94]], BQ=[64,62,60], TQ=[110,106,100];
+  K.burn(s,-1.7,2.4,-2.4,1.7);
+  K.join(s,carm(K,a=>{ K.toe(a,-HL,-P+.2,TQ); K.rag(a,-HL,-P+.1,z=>4.3); K.pilaster(a,-HL,0,.17,4.1,BQ); K.plates(a,-HL+.17,-P,{rows:[0,1,2],cols:BP,team:0}); }));
+  K.join(s,carm(K,a=>{ K.toe(a,-HL,-P+.2,TQ); K.rag(a,-HL,-P+.1,z=>2.8); K.pilaster(a,-HL,0,.17,2.5,BQ); K.plates(a,-HL+.17,-P,{rows:[0],cols:BP,team:0}); },1));
+  pier(H,K,s,{toe:TQ,core:0,rows:f=>f===1||f===2?[0,1,2]:[0,1],skip:(f,j,i)=>(f===0&&j===1&&i===2)||(f===3&&j===1&&i===0)||(f===2&&j===2&&i===1),cols:BP,ang:[2.0,4.9,3.7,5.5],angq:BQ});
+  pierRag(H,s,(x,z)=>4.6-.8*(x+z)/P);
+  // the +X/+Z angle bent along its face, a scrap of team band on the +Z face, plates lying in the angle
+  s.c.push([bg([P,2.0,P],[P+.05,2.9,P-.55],.1,.1,4),BQ],[bg([P+.05,2.9,P-.55],[P-.1,3.4,P-1.05],.1,.1,4),BQ]);
+  bb(s.k,-.9,-.1,2.9,3.2,P+.12,P+.15); bb(s.t,-.85,-.15,2.94,3.16,P+.14,P+.17);
+  const g=GEO(.8,1.0,.09); g.rotateX(-.45); g.rotateY(3*Math.PI/4); g.translate(1.8,.47,-1.8); s.c.push([g,shade(pick(BP),.1)],[at(GEO(.8,.09,.7),1.86,.05,-1.86,0,Math.PI/4,0),shade(pick(BP),.1)]);
+  K.heap(s,-1.7,1.7,-2.4,-.85,1.4,26,undefined,.08); K.heap(s,.85,2.4,-1.7,1.7,1.4,26,undefined,.08);
+  K.flush(s); },
+
+// 2: down to the toes and the stumps of the cores, plates and a bent angle in the heap, no team colour
+destroyed2(H){ const {shade,pick,at,GEO,bg}=H, K=kit(H), s=K.S(), P=PIER, BP=[[80,82,84],[70,72,74]], TQ=[104,100,94];
+  K.burn(s,-1.7,2.4,-2.4,1.7);
+  K.join(s,carm(K,a=>{ K.toe(a,-HL,-P+.2,TQ); K.rag(a,-HL,-P+.1,z=>.8+.2*Math.sin(z*2.1)); }));
+  K.join(s,carm(K,a=>{ K.toe(a,-HL,-P+.2,TQ); K.rag(a,-HL,-P+.1,z=>.75+.2*Math.sin(z*1.7)); },1));
+  pier(H,K,s,{toe:TQ,core:0,rows:()=>[],ang:[0,0,0,0]}); pierRag(H,s,(x,z)=>1.05-.25*(x+z)/P);
+  s.c.push([bg([-1.2,1.4,-.4],[.2,1.75,.5],.12,.12,4),[64,62,60]],[bg([.2,1.75,.5],[.9,1.35,1.2],.12,.12,4),[64,62,60]],[at(GEO(.8,.09,.7),1.86,.05,-1.86,0,Math.PI/4,0),shade(pick(BP),.1)]);
+  K.heap(s,-1.7,1.7,-2.4,-.85,.8,22); K.heap(s,.85,2.4,-1.7,1.7,.8,22); K.heap(s,-1.4,1.4,-1.4,1.4,.45,24,undefined,0,1.0); K.flush(s); }
 });
 function R2(H){ return H.R(); }
 }

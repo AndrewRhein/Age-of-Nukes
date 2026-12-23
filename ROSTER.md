@@ -8,69 +8,69 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `hq` | Headquarters | Starting base or worker after loss | 1970s | 17 | hq-rts |
-| `home` | House | Worker | 1970s | 9 | home-colonial, home-victorian, home-spanish, home-modern, home-townhouses, home-farmhouse, home-craftsman, home-midcentury |
-| `flats` | Apartment complex | Worker | 2000s | 9 | flats-prewar, flats-loft, flats-terrace, flats-garden, flats-deco, flats-mission |
-| `office` | Office tower | Worker | 2000s | 9 | office-atrium, office-chicago, office-corporate, office-brutalist, office-tech, office-classical, office-drum, office-courtyard |
-| `farm` | Barn | Worker | 1970s | 9 | farm-rts |
-| `field` | Agricultural field | Worker | 1970s | 9 | field-rts |
-| `lumber` | Lumberyard | Worker | 1970s | 9 | lumber-rts |
-| `mine` | Mining camp | Worker | 1970s | 9 | mine-rts |
-| `oil` | Oil pump | Worker | 1970s | 9 | oil-rts |
-| `refinery` | Refinery | Worker | 1970s | 9 | refinery-rts |
-| `depot` | Warehouse | Worker | 1970s | 9 | depot-rts |
-| `market` | Market | Worker | 1970s | 9 | shop-diner, shop-cinema, shop-mainstreet, shop-mall, shop-gas, shop-burger, shop-bank, shop-hotel, shop-bowling, shop-autodealer |
-| `dock` | Fishing dock | Worker | 1970s | 9 | dock-rts |
-| `university` | University | Worker | 2000s | 9 | university-rts |
-| `power` | Power plant | Worker | 2000s | 9 | power-rts |
-| `hospital` | Hospital | Worker | 1970s | 9 | hospital-rts |
+| `hq` | Headquarters | Starting base or worker after loss | 1970s | 17 | building-standard/hq |
+| `home` | House | Worker | 1970s | 9 | building-standard/home-colonial, building-standard/home-craftsman, building-standard/home-farmhouse, building-standard/home-midcentury, building-standard/home-modern, building-standard/home-spanish, building-standard/home-townhouses, building-standard/home-victorian |
+| `flats` | Apartment complex | Worker | 2000s | 9 | building-standard/flats-deco, building-standard/flats-garden, building-standard/flats-loft, building-standard/flats-mission, building-standard/flats-prewar, building-standard/flats-terrace |
+| `office` | Office tower | Worker | 2000s | 9 | building-standard/office-atrium, building-standard/office-brutalist, building-standard/office-chicago, building-standard/office-classical, building-standard/office-corporate, building-standard/office-courtyard, building-standard/office-drum, building-standard/office-tech |
+| `farm` | Barn | Worker | 1970s | 9 | building-standard/farm |
+| `field` | Agricultural field | Worker | 1970s | 9 | building-standard/field |
+| `lumber` | Lumberyard | Worker | 1970s | 9 | building-standard/lumber |
+| `mine` | Mining camp | Worker | 1970s | 9 | building-standard/mine |
+| `oil` | Oil pump | Worker | 1970s | 9 | building-standard/oil |
+| `refinery` | Refinery | Worker | 1970s | 9 | building-standard/refinery |
+| `depot` | Warehouse | Worker | 1970s | 9 | building-standard/depot |
+| `market` | Market | Worker | 1970s | 9 | building-standard/shop-autodealer, building-standard/shop-bank, building-standard/shop-bowling, building-standard/shop-burger, building-standard/shop-cinema, building-standard/shop-diner, building-standard/shop-gas, building-standard/shop-hotel, building-standard/shop-mainstreet, building-standard/shop-mall |
+| `dock` | Fishing dock | Worker | 1970s | 9 | building-standard/dock |
+| `university` | University | Worker | 2000s | 9 | building-standard/university |
+| `power` | Power plant | Worker | 2000s | 9 | building-standard/power |
+| `hospital` | Hospital | Worker | 1970s | 9 | building-standard/hospital |
 
 ## Military (13)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `camp` | Barracks | Worker | 1970s | 9 | camp-rts |
-| `academy` | Military academy | Worker | 2000s | 9 | academy-rts |
-| `garage` | Vehicle factory | Worker | 2000s | 9 | garage-rts |
-| `mill` | Tank factory | Worker | 1970s | 9 | mill-rts |
-| `works` | Artillery factory | Worker | 1970s | 9 | works-rts |
-| `airport` | Airfield | Worker | 2000s | 9 | airport-runway |
-| `heliport` | Helipad | Worker | 2000s | 9 | heliport-rts |
-| `droneBase` | Drone facility | Worker | Current day | 9 | droneBase-rts |
-| `port` | Naval yard | Worker | 1970s | 9 | port-rts |
-| `shipyard` | Advanced shipyard | Worker | Current day | 9 | shipyard-rts |
-| `armory` | Armory | Worker | 2000s | 9 | armory-rts |
-| `research` | Military research center | Worker | 2000s | 9 | research-rts |
-| `repair` | Repair depot | Worker | 2000s | 9 | repair-rts |
+| `camp` | Barracks | Worker | 1970s | 9 | building-standard/camp |
+| `academy` | Military academy | Worker | 2000s | 9 | building-standard/academy |
+| `garage` | Vehicle factory | Worker | 2000s | 9 | building-standard/garage |
+| `mill` | Tank factory | Worker | 1970s | 9 | building-standard/mill |
+| `works` | Artillery factory | Worker | 1970s | 9 | building-standard/works |
+| `airport` | Airfield | Worker | 2000s | 9 | building-standard/airport |
+| `heliport` | Helipad | Worker | 2000s | 9 | building-standard/heliport |
+| `droneBase` | Drone facility | Worker | Current day | 9 | building-standard/droneBase |
+| `port` | Naval yard | Worker | 1970s | 9 | building-standard/port |
+| `shipyard` | Advanced shipyard | Worker | Current day | 9 | building-standard/shipyard |
+| `armory` | Armory | Worker | 2000s | 9 | building-standard/armory |
+| `research` | Military research center | Worker | 2000s | 9 | building-standard/research |
+| `repair` | Repair depot | Worker | 2000s | 9 | building-standard/repair |
 
 ## Defense (13)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `lookout` | Observation tower | Worker | 1970s | 18 | lookout |
-| `guard` | Guard tower | Worker | 1970s | 12 | guard |
-| `bunker` | Machine gun bunker | Worker | 1970s | 9 | bunker |
-| `atGun` | Anti-tank emplacement | Worker | 2000s | 11 | atGun |
-| `flak` | Anti-aircraft emplacement | Worker | 2000s | 12 | aa-phalanx-rts |
-| `samSite` | SAM battery | Worker | Current day | 20 | samSite |
-| `coastal` | Coastal battery | Worker | 2000s | 19 | coastal |
-| `lab` | Radar station | Worker | 2000s | 26 | lab |
-| `wall` | Concrete wall | Worker | 1970s | 9 | wall |
-| `reinforced` | Reinforced wall | Worker | 2000s | 9 | reinforced |
-| `gate` | Gate | Worker | 1970s | 9 | gate |
-| `fort` | Military base | Worker | 2000s | 16 | fort |
-| `silo` | Nuclear missile silo | Worker | Current day | 9 | silo-rts |
+| `lookout` | Observation tower | Worker | 1970s | 18 | building-standard/lookout |
+| `guard` | Guard tower | Worker | 1970s | 12 | building-standard/guard |
+| `bunker` | Machine gun bunker | Worker | 1970s | 9 | building-standard/bunker |
+| `atGun` | Anti-tank emplacement | Worker | 2000s | 11 | building-standard/atGun |
+| `flak` | Anti-aircraft emplacement | Worker | 2000s | 12 | building-standard/flak |
+| `samSite` | SAM battery | Worker | Current day | 20 | building-standard/samSite |
+| `coastal` | Coastal battery | Worker | 2000s | 19 | building-standard/coastal |
+| `lab` | Radar station | Worker | 2000s | 26 | building-standard/lab |
+| `wall` | Concrete wall | Worker | 1970s | 9 | building-standard/wall |
+| `reinforced` | Reinforced wall | Worker | 2000s | 9 | building-standard/reinforced |
+| `gate` | Gate | Worker | 1970s | 9 | building-standard/wall-gate |
+| `fort` | Military base | Worker | 2000s | 16 | building-standard/fort |
+| `silo` | Nuclear missile silo | Worker | Current day | 9 | building-standard/silo |
 
 ## Infrastructure (6)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `pipe` | Pipeline | Worker | 1970s | 2 | kit |
-| `road` | Road | Worker | 1970s | 9 | road |
-| `bridge` | Bridge | Worker | 1970s | 9 | bridge |
-| `runway` | Runway | Worker | Current day | 9 | runway |
-| `outpost` | Watch post | Worker | 1970s | 13 | outpost |
-| `fieldRepair` | Field repair station | Worker | 2000s | 9 | fieldRepair |
+| `road` | Road | Worker | 1970s | 9 | building-standard/road |
+| `bridge` | Bridge | Worker | 1970s | 9 | building-standard/bridge |
+| `runway` | Runway | Worker | Current day | 9 | building-standard/runway |
+| `outpost` | Watch post | Worker | 1970s | 13 | building-standard/outpost |
+| `fieldRepair` | Field repair station | Worker | 2000s | 9 | building-standard/fieldRepair |
 
 ## Civil (5)
 

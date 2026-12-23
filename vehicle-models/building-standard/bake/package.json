@@ -1,0 +1,11 @@
+{
+  "name": "building-sprite-baker",
+  "private": true,
+  "description": "Bakes building-standard models into game sprites. Needs headless WebGL (xvfb). Not part of CI.",
+  "dependencies": {
+    "canvas": "^3.2.5",
+    "gl": "^8.1.6",
+    "pngjs": "7.0.0",
+    "three": "0.128.0"
+  }
+}

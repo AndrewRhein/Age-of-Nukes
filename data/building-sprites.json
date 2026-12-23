@@ -1,0 +1,4110 @@
+{
+ "academy": {
+  "game": "academy",
+  "skin": false,
+  "texture": "academy",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091539,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.8675,
+   4
+  ],
+  "name": "Military Academy",
+  "variants": [
+   {
+    "id": "academy",
+    "turn": 0,
+    "span": 5.64838,
+    "anchor": 0.70867,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.26093,
+      3.53701,
+      -1.59728
+     ],
+     [
+      1.58802,
+      2.43849,
+      0.37734
+     ]
+    ]
+   }
+  ]
+ },
+ "airport": {
+  "game": "airport",
+  "skin": false,
+  "texture": "airport",
+  "side": 448,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.035665,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   11,
+   2.9951
+  ],
+  "name": "Airfield",
+  "variants": [
+   {
+    "id": "airport",
+    "turn": 0,
+    "span": 10.20902,
+    "anchor": 0.54931,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.61183,
+      1.92945,
+      -1.24122
+     ],
+     [
+      -5.0442,
+      1.60039,
+      0.48275
+     ]
+    ]
+   }
+  ]
+ },
+ "armory": {
+  "game": "armory",
+  "skin": false,
+  "texture": "armory",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.081744,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8774
+  ],
+  "name": "Armory",
+  "variants": [
+   {
+    "id": "armory",
+    "turn": 0,
+    "span": 4.26206,
+    "anchor": 0.6625,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.05593,
+      0.9083,
+      -0.76487
+     ],
+     [
+      0.33106,
+      0.62404,
+      0.67011
+     ]
+    ]
+   }
+  ]
+ },
+ "atGun": {
+  "game": "atGun",
+  "skin": false,
+  "texture": "atGun",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.077597,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9902,
+   2
+  ],
+  "name": "Anti-tank emplacement",
+  "variants": [
+   {
+    "id": "atGun",
+    "turn": 0,
+    "span": 2.50049,
+    "anchor": 0.7444,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.46737,
+      0.58973,
+      -0.6761
+     ],
+     [
+      0.76961,
+      0.29642,
+      0.02062
+     ]
+    ]
+   }
+  ]
+ },
+ "bridge": {
+  "game": "bridge",
+  "skin": false,
+  "texture": "bridge",
+  "side": 128,
+  "cols": 1,
+  "rows": 2,
+  "scale": 0.1,
+  "states": [
+   "build"
+  ],
+  "footprint": [
+   0.92,
+   1
+  ],
+  "name": "Bridge",
+  "variants": [
+   {
+    "id": "bridge",
+    "turn": 0,
+    "span": 1.40313,
+    "anchor": 0.69995,
+    "frames": {
+     "build": 0
+    }
+   },
+   {
+    "id": "bridge-x",
+    "turn": 0,
+    "span": 1.40313,
+    "anchor": 0.69995,
+    "frames": {
+     "build": 1
+    }
+   }
+  ]
+ },
+ "bunker": {
+  "game": "bunker",
+  "skin": false,
+  "texture": "bunker",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.11655,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9653,
+   2
+  ],
+  "name": "Machine gun bunker",
+  "variants": [
+   {
+    "id": "bunker",
+    "turn": 0,
+    "span": 2.81858,
+    "anchor": 0.56501,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.06204,
+      0.65381,
+      0.14923
+     ],
+     [
+      -0.6316,
+      0.39258,
+      0.70125
+     ]
+    ]
+   }
+  ]
+ },
+ "camp": {
+  "game": "camp",
+  "skin": false,
+  "texture": "camp",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.084708,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8653
+  ],
+  "name": "Barracks",
+  "variants": [
+   {
+    "id": "camp",
+    "turn": 0,
+    "span": 3.99362,
+    "anchor": 0.74421,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.31667,
+      2.24754,
+      -0.96515
+     ],
+     [
+      -0.49332,
+      1.79903,
+      0.55304
+     ]
+    ]
+   }
+  ]
+ },
+ "coastal": {
+  "game": "coastal",
+  "skin": false,
+  "texture": "coastal",
+  "side": 208,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.084765,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6616
+  ],
+  "name": "Coastal battery",
+  "variants": [
+   {
+    "id": "coastal",
+    "turn": 0,
+    "span": 3.72717,
+    "anchor": 0.71564,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.87151,
+      1.67004,
+      -0.5294
+     ],
+     [
+      0.23796,
+      0.81716,
+      0.02255
+     ]
+    ]
+   }
+  ]
+ },
+ "depot": {
+  "game": "depot",
+  "skin": false,
+  "texture": "depot",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.049072,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.737
+  ],
+  "name": "Warehouse",
+  "variants": [
+   {
+    "id": "depot",
+    "turn": 0,
+    "span": 2.53246,
+    "anchor": 0.7956,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.72576,
+      1.55625,
+      -0.53922
+     ],
+     [
+      0.13266,
+      1.01841,
+      -0.12848
+     ]
+    ]
+   }
+  ]
+ },
+ "dock": {
+  "game": "dock",
+  "skin": false,
+  "texture": "dock",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.107081,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9666
+  ],
+  "name": "Fishing Dock",
+  "variants": [
+   {
+    "id": "dock",
+    "turn": 0,
+    "span": 5.80844,
+    "anchor": 0.68083,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.4772,
+      3.2635,
+      -1.48655
+     ],
+     [
+      -1.17165,
+      1.70762,
+      0.25303
+     ]
+    ]
+   }
+  ]
+ },
+ "droneBase": {
+  "game": "droneBase",
+  "skin": false,
+  "texture": "droneBase",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08068,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8546
+  ],
+  "name": "Drone Facility",
+  "variants": [
+   {
+    "id": "droneBase",
+    "turn": 0,
+    "span": 4.21719,
+    "anchor": 0.65442,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.96732,
+      1.4454,
+      -1.2319
+     ],
+     [
+      -0.83055,
+      0.84991,
+      -0.39568
+     ]
+    ]
+   }
+  ]
+ },
+ "farm": {
+  "game": "farm",
+  "skin": false,
+  "texture": "farm",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.075448,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9263
+  ],
+  "name": "Barn",
+  "variants": [
+   {
+    "id": "farm",
+    "turn": 0,
+    "span": 4.14089,
+    "anchor": 0.64036,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.56264,
+      2.71546,
+      0.811
+     ],
+     [
+      1.07734,
+      1.42803,
+      -0.87034
+     ]
+    ]
+   }
+  ]
+ },
+ "field": {
+  "game": "field",
+  "skin": false,
+  "texture": "field",
+  "side": 240,
+  "cols": 4,
+  "rows": 1,
+  "scale": 0.083333,
+  "states": [
+   "grow1",
+   "grow2",
+   "grow3",
+   "build"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Agricultural field",
+  "variants": [
+   {
+    "id": "field",
+    "turn": 0,
+    "span": 4.41235,
+    "anchor": 0.50983,
+    "frames": {
+     "grow1": 0,
+     "grow2": 1,
+     "grow3": 2,
+     "build": 3
+    }
+   }
+  ]
+ },
+ "fieldRepair": {
+  "game": "fieldRepair",
+  "skin": false,
+  "texture": "fieldRepair",
+  "side": 128,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.060459,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.506
+  ],
+  "name": "Field Repair Station",
+  "variants": [
+   {
+    "id": "fieldRepair",
+    "turn": 0,
+    "span": 2.29465,
+    "anchor": 0.63819,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.12625,
+      0.61931,
+      -0.5963
+     ],
+     [
+      -0.43391,
+      0.61735,
+      0.56752
+     ]
+    ]
+   }
+  ]
+ },
+ "flak": {
+  "game": "flak",
+  "skin": false,
+  "texture": "flak",
+  "side": 192,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.084746,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.8136
+  ],
+  "name": "Anti-aircraft emplacement",
+  "variants": [
+   {
+    "id": "flak",
+    "turn": 0,
+    "span": 3.32595,
+    "anchor": 0.78257,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.04887,
+      2.47048,
+      0.13487
+     ],
+     [
+      0.22615,
+      1.31486,
+      0.45888
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-deco": {
+  "game": "flats",
+  "skin": true,
+  "texture": "flats-deco",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.101954,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9135,
+   4
+  ],
+  "name": "Deco Apartments",
+  "variants": [
+   {
+    "id": "flats-deco",
+    "turn": 0,
+    "span": 5.16893,
+    "anchor": 0.72724,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.49059,
+      4.63023,
+      1.57942
+     ],
+     [
+      1.64975,
+      2.5427,
+      -0.44425
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-garden": {
+  "game": "flats",
+  "skin": true,
+  "texture": "flats-garden",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093875,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   4
+  ],
+  "name": "Garden Apartments",
+  "variants": [
+   {
+    "id": "flats-garden",
+    "turn": 0,
+    "span": 5.73816,
+    "anchor": 0.70123,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.25045,
+      2.53303,
+      -1.26313
+     ],
+     [
+      0.93186,
+      1.64383,
+      -1.16028
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-loft": {
+  "game": "flats",
+  "skin": true,
+  "texture": "flats-loft",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093025,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.5303,
+   4
+  ],
+  "name": "Warehouse Lofts",
+  "variants": [
+   {
+    "id": "flats-loft",
+    "turn": 0,
+    "span": 5.47163,
+    "anchor": 0.78376,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.14953,
+      4.44083,
+      -1.05225
+     ],
+     [
+      -0.71289,
+      2.96173,
+      -0.26745
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-mission": {
+  "game": "flats",
+  "skin": true,
+  "texture": "flats-mission",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095801,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8467
+  ],
+  "name": "Mission Court Apartments",
+  "variants": [
+   {
+    "id": "flats-mission",
+    "turn": 0,
+    "span": 5.67241,
+    "anchor": 0.5952,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.54116,
+      2.48061,
+      -1.07852
+     ],
+     [
+      -1.5346,
+      1.27925,
+      -1.24631
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-prewar": {
+  "game": "flats",
+  "skin": true,
+  "texture": "flats-prewar",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.094295,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9981
+  ],
+  "name": "Pre-war Apartments",
+  "variants": [
+   {
+    "id": "flats-prewar",
+    "turn": 0,
+    "span": 6.03999,
+    "anchor": 0.7577,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.21984,
+      4.0446,
+      -1.1817
+     ],
+     [
+      -1.70401,
+      3.42095,
+      1.53732
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-terrace": {
+  "game": "flats",
+  "skin": true,
+  "texture": "flats-terrace",
+  "side": 384,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095387,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9728
+  ],
+  "name": "Terrace Apartments",
+  "variants": [
+   {
+    "id": "flats-terrace",
+    "turn": 0,
+    "span": 6.7987,
+    "anchor": 0.78098,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.55457,
+      4.19222,
+      0.13553
+     ],
+     [
+      -0.14345,
+      2.74801,
+      -1.50806
+     ]
+    ]
+   }
+  ]
+ },
+ "fort": {
+  "game": "fort",
+  "skin": false,
+  "texture": "fort",
+  "side": 400,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.102586,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.9294
+  ],
+  "name": "Military base",
+  "variants": [
+   {
+    "id": "fort",
+    "turn": 0,
+    "span": 7.25926,
+    "anchor": 0.60235,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.3746,
+      1.98229,
+      -0.23344
+     ],
+     [
+      2.22881,
+      1.46755,
+      -2.24979
+     ]
+    ]
+   }
+  ]
+ },
+ "garage": {
+  "game": "garage",
+  "skin": false,
+  "texture": "garage",
+  "side": 272,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.089465,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.7012,
+   4
+  ],
+  "name": "Vehicle Factory",
+  "variants": [
+   {
+    "id": "garage",
+    "turn": 0,
+    "span": 4.9244,
+    "anchor": 0.67982,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.91974,
+      2.82394,
+      -1.39738
+     ],
+     [
+      -1.16799,
+      2.45725,
+      -0.41268
+     ]
+    ]
+   }
+  ]
+ },
+ "gate": {
+  "game": "gate",
+  "skin": false,
+  "texture": "gate",
+  "side": 240,
+  "cols": 6,
+  "rows": 8,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.9208,
+   4
+  ],
+  "name": "Gate in a Concrete Wall",
+  "variants": [
+   {
+    "id": "wall-gate",
+    "turn": 0,
+    "span": 3.13154,
+    "anchor": 0.72586,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.02698,
+      1.59583,
+      -1.27395
+     ],
+     [
+      0.21735,
+      1.57047,
+      1.42601
+     ]
+    ]
+   },
+   {
+    "id": "wall-gate",
+    "turn": 1,
+    "span": 3.29281,
+    "anchor": 0.71721,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      -1.235,
+      1.59583,
+      0.0359
+     ],
+     [
+      1.43004,
+      1.58556,
+      0.21735
+     ]
+    ]
+   },
+   {
+    "id": "wall-gate-open",
+    "turn": 0,
+    "span": 3.13154,
+    "anchor": 0.7284,
+    "frames": {
+     "build": 15
+    },
+    "fire": [
+     [
+      0.03418,
+      1.59583,
+      -1.22984
+     ],
+     [
+      0.21735,
+      1.57966,
+      1.42601
+     ]
+    ]
+   },
+   {
+    "id": "wall-gate-open",
+    "turn": 1,
+    "span": 3.13154,
+    "anchor": 0.7284,
+    "frames": {
+     "build": 21
+    },
+    "fire": [
+     [
+      -1.22061,
+      1.59583,
+      0.02495
+     ],
+     [
+      1.43675,
+      1.58089,
+      0.20964
+     ]
+    ]
+   },
+   {
+    "id": "gate",
+    "turn": 0,
+    "span": 3.88838,
+    "anchor": 0.75117,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.02958,
+      2.22292,
+      1.30122
+     ],
+     [
+      0.05249,
+      2.22291,
+      -1.19624
+     ]
+    ]
+   },
+   {
+    "id": "gate",
+    "turn": 1,
+    "span": 4.26314,
+    "anchor": 0.76152,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      1.34049,
+      2.22292,
+      0.07189
+     ],
+     [
+      -1.19671,
+      2.22291,
+      0.09701
+     ]
+    ]
+   },
+   {
+    "id": "gate-open",
+    "turn": 0,
+    "span": 3.84075,
+    "anchor": 0.75428,
+    "frames": {
+     "build": 39
+    },
+    "fire": [
+     [
+      0.0683,
+      2.22292,
+      1.36964
+     ],
+     [
+      0.04567,
+      2.22291,
+      -1.23303
+     ]
+    ]
+   },
+   {
+    "id": "gate-open",
+    "turn": 1,
+    "span": 4.19573,
+    "anchor": 0.77344,
+    "frames": {
+     "build": 45
+    },
+    "fire": [
+     [
+      1.34106,
+      2.22292,
+      0.09252
+     ],
+     [
+      -1.20547,
+      2.22291,
+      0.06779
+     ]
+    ]
+   }
+  ]
+ },
+ "guard": {
+  "game": "guard",
+  "skin": false,
+  "texture": "guard",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.152915,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9931,
+   2
+  ],
+  "name": "Guard tower",
+  "variants": [
+   {
+    "id": "guard",
+    "turn": 0,
+    "span": 4.31949,
+    "anchor": 0.84596,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.03588,
+      3.17323,
+      -0.23138
+     ],
+     [
+      0.49985,
+      1.84792,
+      0.43622
+     ]
+    ]
+   }
+  ]
+ },
+ "heliport": {
+  "game": "heliport",
+  "skin": false,
+  "texture": "heliport",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.080381,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2.9651,
+   3
+  ],
+  "name": "Helipad",
+  "variants": [
+   {
+    "id": "heliport",
+    "turn": 0,
+    "span": 4.28268,
+    "anchor": 0.71974,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.93194,
+      1.81445,
+      -0.99503
+     ],
+     [
+      -0.89175,
+      0.92004,
+      0.81167
+     ]
+    ]
+   }
+  ]
+ },
+ "home-colonial": {
+  "game": "home",
+  "skin": true,
+  "texture": "home-colonial",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.09058,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.5784,
+   2
+  ],
+  "name": "Colonial House",
+  "variants": [
+   {
+    "id": "home-colonial",
+    "turn": 0,
+    "span": 2.65715,
+    "anchor": 0.79398,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.1641,
+      1.81738,
+      -0.80344
+     ],
+     [
+      -0.17144,
+      1.81139,
+      0.54619
+     ]
+    ]
+   }
+  ]
+ },
+ "home-craftsman": {
+  "game": "home",
+  "skin": true,
+  "texture": "home-craftsman",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093735,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.8428
+  ],
+  "name": "Craftsman Bungalow",
+  "variants": [
+   {
+    "id": "home-craftsman",
+    "turn": 0,
+    "span": 2.65026,
+    "anchor": 0.65641,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.29939,
+      1.04708,
+      0.88488
+     ],
+     [
+      0.50213,
+      0.91521,
+      0.07267
+     ]
+    ]
+   }
+  ]
+ },
+ "home-farmhouse": {
+  "game": "home",
+  "skin": true,
+  "texture": "home-farmhouse",
+  "side": 128,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.094609,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.4172,
+   2
+  ],
+  "name": "Farmhouse",
+  "variants": [
+   {
+    "id": "home-farmhouse",
+    "turn": 0,
+    "span": 2.40998,
+    "anchor": 0.76784,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.69916,
+      1.62602,
+      -0.752
+     ],
+     [
+      -0.12037,
+      1.2395,
+      0.07933
+     ]
+    ]
+   }
+  ]
+ },
+ "home-midcentury": {
+  "game": "home",
+  "skin": true,
+  "texture": "home-midcentury",
+  "side": 128,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095012,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.3813,
+   2
+  ],
+  "name": "Mid-Century Modern House",
+  "variants": [
+   {
+    "id": "home-midcentury",
+    "turn": 0,
+    "span": 2.37899,
+    "anchor": 0.65049,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.36504,
+      0.88851,
+      -0.64691
+     ],
+     [
+      0.10987,
+      0.68016,
+      0.25443
+     ]
+    ]
+   }
+  ]
+ },
+ "home-modern": {
+  "game": "home",
+  "skin": true,
+  "texture": "home-modern",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.109339,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7018
+  ],
+  "name": "Modern House",
+  "variants": [
+   {
+    "id": "home-modern",
+    "turn": 0,
+    "span": 2.66705,
+    "anchor": 0.71435,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.55576,
+      1.68735,
+      0.47886
+     ],
+     [
+      0.59395,
+      1.32152,
+      -0.10016
+     ]
+    ]
+   }
+  ]
+ },
+ "home-spanish": {
+  "game": "home",
+  "skin": true,
+  "texture": "home-spanish",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.103539,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9218,
+   2
+  ],
+  "name": "Spanish Revival House",
+  "variants": [
+   {
+    "id": "home-spanish",
+    "turn": 0,
+    "span": 2.80719,
+    "anchor": 0.74243,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.73395,
+      1.95741,
+      -0.61832
+     ],
+     [
+      -0.50861,
+      1.57091,
+      0.96773
+     ]
+    ]
+   }
+  ]
+ },
+ "home-townhouses": {
+  "game": "home",
+  "skin": true,
+  "texture": "home-townhouses",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093206,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.6922,
+   2
+  ],
+  "name": "Townhouses",
+  "variants": [
+   {
+    "id": "home-townhouses",
+    "turn": 0,
+    "span": 2.58906,
+    "anchor": 0.74883,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.0473,
+      1.97689,
+      0.95706
+     ],
+     [
+      0.39138,
+      1.69149,
+      -0.07901
+     ]
+    ]
+   }
+  ]
+ },
+ "home-victorian": {
+  "game": "home",
+  "skin": true,
+  "texture": "home-victorian",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.099606,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9702,
+   2
+  ],
+  "name": "Victorian House",
+  "variants": [
+   {
+    "id": "home-victorian",
+    "turn": 0,
+    "span": 2.70108,
+    "anchor": 0.77937,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.16339,
+      1.91295,
+      0.19473
+     ],
+     [
+      0.63001,
+      1.91098,
+      -0.6035
+     ]
+    ]
+   }
+  ]
+ },
+ "hospital": {
+  "game": "hospital",
+  "skin": false,
+  "texture": "hospital",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093643,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9749
+  ],
+  "name": "Hospital",
+  "variants": [
+   {
+    "id": "hospital",
+    "turn": 0,
+    "span": 5.30833,
+    "anchor": 0.79643,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.11591,
+      3.56221,
+      0.36563
+     ],
+     [
+      0.95475,
+      2.0975,
+      -1.23071
+     ]
+    ]
+   }
+  ]
+ },
+ "hq": {
+  "game": "hq",
+  "skin": false,
+  "texture": "hq",
+  "side": 432,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.102458,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.9747
+  ],
+  "name": "Headquarters",
+  "variants": [
+   {
+    "id": "hq",
+    "turn": 0,
+    "span": 7.6441,
+    "anchor": 0.76053,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.299,
+      4.50954,
+      -1.66635
+     ],
+     [
+      -1.7931,
+      2.49565,
+      0.09621
+     ]
+    ]
+   }
+  ]
+ },
+ "lab": {
+  "game": "lab",
+  "skin": false,
+  "texture": "lab",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.086922,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6588
+  ],
+  "name": "Radar station",
+  "variants": [
+   {
+    "id": "lab",
+    "turn": 0,
+    "span": 4.10831,
+    "anchor": 0.69352,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.00135,
+      2.23527,
+      -0.27369
+     ],
+     [
+      -0.67,
+      1.05397,
+      0.92516
+     ]
+    ]
+   }
+  ]
+ },
+ "lookout": {
+  "game": "lookout",
+  "skin": false,
+  "texture": "lookout",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.118504,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.9977,
+   1
+  ],
+  "name": "Observation tower",
+  "variants": [
+   {
+    "id": "lookout",
+    "turn": 0,
+    "span": 4.32903,
+    "anchor": 0.91571,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.17272,
+      3.50431,
+      0.22267
+     ],
+     [
+      0.20386,
+      1.83312,
+      0.14009
+     ]
+    ]
+   }
+  ]
+ },
+ "lumber": {
+  "game": "lumber",
+  "skin": false,
+  "texture": "lumber",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.05627,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9723
+  ],
+  "name": "Lumberyard",
+  "variants": [
+   {
+    "id": "lumber",
+    "turn": 0,
+    "span": 2.82352,
+    "anchor": 0.64117,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.40323,
+      1.09384,
+      -0.31588
+     ],
+     [
+      -0.66451,
+      0.77861,
+      0.67067
+     ]
+    ]
+   }
+  ]
+ },
+ "mill": {
+  "game": "mill",
+  "skin": false,
+  "texture": "mill",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.106951,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9999,
+   4
+  ],
+  "name": "Tank Factory",
+  "variants": [
+   {
+    "id": "mill",
+    "turn": 0,
+    "span": 5.88149,
+    "anchor": 0.78089,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.55396,
+      4.52771,
+      -1.73588
+     ],
+     [
+      0.30567,
+      3.41542,
+      0.54084
+     ]
+    ]
+   }
+  ]
+ },
+ "mine": {
+  "game": "mine",
+  "skin": false,
+  "texture": "mine",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.052943,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.74
+  ],
+  "name": "Mining Camp",
+  "variants": [
+   {
+    "id": "mine",
+    "turn": 0,
+    "span": 2.70553,
+    "anchor": 0.79515,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.18623,
+      2.07752,
+      0.1198
+     ],
+     [
+      0.48273,
+      1.10469,
+      0.09745
+     ]
+    ]
+   }
+  ]
+ },
+ "office-atrium": {
+  "game": "office",
+  "skin": true,
+  "texture": "office-atrium",
+  "side": 352,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.081279,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6188
+  ],
+  "name": "Atrium Office",
+  "variants": [
+   {
+    "id": "office-atrium",
+    "turn": 0,
+    "span": 6.41308,
+    "anchor": 0.83682,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.18918,
+      4.87347,
+      0.24081
+     ],
+     [
+      0.90422,
+      4.39483,
+      -0.86072
+     ]
+    ]
+   }
+  ]
+ },
+ "office-brutalist": {
+  "game": "office",
+  "skin": true,
+  "texture": "office-brutalist",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.080214,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Brutalist Office Block",
+  "variants": [
+   {
+    "id": "office-brutalist",
+    "turn": 0,
+    "span": 5.57714,
+    "anchor": 0.79621,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.07848,
+      4.32266,
+      -0.95496
+     ],
+     [
+      1.18193,
+      3.50151,
+      1.2682
+     ]
+    ]
+   }
+  ]
+ },
+ "office-chicago": {
+  "game": "office",
+  "skin": true,
+  "texture": "office-chicago",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.084602,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Chicago Block Office",
+  "variants": [
+   {
+    "id": "office-chicago",
+    "turn": 0,
+    "span": 6.07695,
+    "anchor": 0.81962,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.09692,
+      5.64974,
+      1.13529
+     ],
+     [
+      1.40189,
+      4.39509,
+      -1.32213
+     ]
+    ]
+   }
+  ]
+ },
+ "office-classical": {
+  "game": "office",
+  "skin": true,
+  "texture": "office-classical",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08058,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.3449
+  ],
+  "name": "Bank & Trust Headquarters",
+  "variants": [
+   {
+    "id": "office-classical",
+    "turn": 0,
+    "span": 5.53267,
+    "anchor": 0.8232,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.71387,
+      4.40827,
+      0.09688
+     ],
+     [
+      -0.20911,
+      2.67686,
+      0.9105
+     ]
+    ]
+   }
+  ]
+ },
+ "office-corporate": {
+  "game": "office",
+  "skin": true,
+  "texture": "office-corporate",
+  "side": 400,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.079197,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.5858
+  ],
+  "name": "Corporate Headquarters",
+  "variants": [
+   {
+    "id": "office-corporate",
+    "turn": 0,
+    "span": 7.01157,
+    "anchor": 0.86382,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.48429,
+      5.77349,
+      -0.29837
+     ],
+     [
+      0.24464,
+      3.43376,
+      0.38098
+     ]
+    ]
+   }
+  ]
+ },
+ "office-courtyard": {
+  "game": "office",
+  "skin": true,
+  "texture": "office-courtyard",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.082192,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Courtyard Office",
+  "variants": [
+   {
+    "id": "office-courtyard",
+    "turn": 0,
+    "span": 5.09854,
+    "anchor": 0.79417,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.21176,
+      3.85068,
+      -0.70351
+     ],
+     [
+      -0.96388,
+      2.50356,
+      0.37556
+     ]
+    ]
+   }
+  ]
+ },
+ "office-drum": {
+  "game": "office",
+  "skin": true,
+  "texture": "office-drum",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.079156,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Drum Office",
+  "variants": [
+   {
+    "id": "office-drum",
+    "turn": 0,
+    "span": 5.37205,
+    "anchor": 0.80135,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.32058,
+      4.04085,
+      -0.33308
+     ],
+     [
+      0.9995,
+      2.7109,
+      0.48719
+     ]
+    ]
+   }
+  ]
+ },
+ "office-tech": {
+  "game": "office",
+  "skin": true,
+  "texture": "office-tech",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078782,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.7904
+  ],
+  "name": "Tech Campus Offices",
+  "variants": [
+   {
+    "id": "office-tech",
+    "turn": 0,
+    "span": 5.30651,
+    "anchor": 0.81643,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.87764,
+      3.5453,
+      -0.69249
+     ],
+     [
+      0.06246,
+      2.43837,
+      0.88944
+     ]
+    ]
+   }
+  ]
+ },
+ "oil": {
+  "game": "oil",
+  "skin": false,
+  "texture": "oil",
+  "side": 208,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.088588,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.4612
+  ],
+  "name": "Oil Pump",
+  "variants": [
+   {
+    "id": "oil",
+    "turn": 0,
+    "span": 3.77882,
+    "anchor": 0.61733,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.01065,
+      1.25848,
+      0.12425
+     ],
+     [
+      -1.23914,
+      0.82706,
+      -0.8409
+     ]
+    ]
+   }
+  ]
+ },
+ "outpost": {
+  "game": "outpost",
+  "skin": false,
+  "texture": "outpost",
+  "side": 128,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.125007,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1,
+   0.9995
+  ],
+  "name": "Watch post",
+  "variants": [
+   {
+    "id": "outpost",
+    "turn": 0,
+    "span": 1.97055,
+    "anchor": 0.83249,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.03867,
+      1.20142,
+      -0.0593
+     ],
+     [
+      0.22348,
+      0.69459,
+      0.25614
+     ]
+    ]
+   }
+  ]
+ },
+ "port": {
+  "game": "port",
+  "skin": false,
+  "texture": "port",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.105878,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.659
+  ],
+  "name": "Naval Yard",
+  "variants": [
+   {
+    "id": "port",
+    "turn": 0,
+    "span": 5.56406,
+    "anchor": 0.6982,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.52469,
+      3.53433,
+      0.91188
+     ],
+     [
+      1.83366,
+      2.03616,
+      -0.66416
+     ]
+    ]
+   }
+  ]
+ },
+ "power": {
+  "game": "power",
+  "skin": false,
+  "texture": "power",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08984,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8421
+  ],
+  "name": "Power Plant",
+  "variants": [
+   {
+    "id": "power",
+    "turn": 0,
+    "span": 5.97991,
+    "anchor": 0.75397,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.03604,
+      4.52146,
+      -0.98332
+     ],
+     [
+      -1.76063,
+      3.07504,
+      1.70014
+     ]
+    ]
+   }
+  ]
+ },
+ "refinery": {
+  "game": "refinery",
+  "skin": false,
+  "texture": "refinery",
+  "side": 368,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.09827,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.907
+  ],
+  "name": "Refinery",
+  "variants": [
+   {
+    "id": "refinery",
+    "turn": 0,
+    "span": 6.55669,
+    "anchor": 0.77369,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.65447,
+      4.55304,
+      -0.40721
+     ],
+     [
+      1.27369,
+      3.67271,
+      -0.85547
+     ]
+    ]
+   }
+  ]
+ },
+ "reinforced": {
+  "game": "reinforced",
+  "skin": false,
+  "texture": "reinforced",
+  "side": 128,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.7042,
+   1
+  ],
+  "name": "Reinforced Wall",
+  "variants": [
+   {
+    "id": "reinforced",
+    "turn": 0,
+    "span": 2.08556,
+    "anchor": 0.80453,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.13489,
+      1.375,
+      0.35379
+     ],
+     [
+      0.18125,
+      1.31878,
+      -0.38329
+     ]
+    ]
+   },
+   {
+    "id": "reinforced",
+    "turn": 1,
+    "span": 2.0192,
+    "anchor": 0.83034,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      -0.1191,
+      1.38792,
+      0.13745
+     ],
+     [
+      0.49792,
+      1.07202,
+      -0.09328
+     ]
+    ]
+   },
+   {
+    "id": "reinforced-corner",
+    "turn": 0,
+    "span": 2.30468,
+    "anchor": 0.85772,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      0.00473,
+      1.60555,
+      0.29756
+     ],
+     [
+      0.49792,
+      1.07264,
+      -0.07501
+     ]
+    ]
+   },
+   {
+    "id": "reinforced-corner",
+    "turn": 1,
+    "span": 2.35862,
+    "anchor": 0.83855,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.0059,
+      1.59177,
+      0.30558
+     ],
+     [
+      0.4906,
+      0.9875,
+      -0.09573
+     ]
+    ]
+   },
+   {
+    "id": "reinforced-corner",
+    "turn": 2,
+    "span": 2.30221,
+    "anchor": 0.85759,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      -0.02497,
+      1.6,
+      0.01318
+     ],
+     [
+      0.23471,
+      0.93975,
+      0.47635
+     ]
+    ]
+   },
+   {
+    "id": "reinforced-corner",
+    "turn": 3,
+    "span": 2.25548,
+    "anchor": 0.87496,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.15867,
+      1.57917,
+      0.34557
+     ],
+     [
+      0.01421,
+      2.11232,
+      0.00175
+     ]
+    ]
+   }
+  ]
+ },
+ "repair": {
+  "game": "repair",
+  "skin": false,
+  "texture": "repair",
+  "side": 208,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.092697,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.4252
+  ],
+  "name": "Repair Depot",
+  "variants": [
+   {
+    "id": "repair",
+    "turn": 0,
+    "span": 3.81316,
+    "anchor": 0.65837,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.14528,
+      1.75733,
+      0.86399
+     ],
+     [
+      1.08456,
+      1.41879,
+      -0.53582
+     ]
+    ]
+   }
+  ]
+ },
+ "research": {
+  "game": "research",
+  "skin": false,
+  "texture": "research",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.088116,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8701
+  ],
+  "name": "Research Center",
+  "variants": [
+   {
+    "id": "research",
+    "turn": 0,
+    "span": 5.72151,
+    "anchor": 0.7189,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.32717,
+      2.81271,
+      -1.60719
+     ],
+     [
+      -1.77721,
+      2.06484,
+      -0.72785
+     ]
+    ]
+   }
+  ]
+ },
+ "road": {
+  "game": "road",
+  "skin": false,
+  "texture": "road",
+  "side": 128,
+  "cols": 1,
+  "rows": 2,
+  "scale": 0.1,
+  "states": [
+   "build"
+  ],
+  "footprint": [
+   1,
+   1
+  ],
+  "name": "Road",
+  "variants": [
+   {
+    "id": "road",
+    "turn": 0,
+    "span": 1.47078,
+    "anchor": 0.5103,
+    "frames": {
+     "build": 0
+    }
+   },
+   {
+    "id": "road-x",
+    "turn": 0,
+    "span": 1.47078,
+    "anchor": 0.51033,
+    "frames": {
+     "build": 1
+    }
+   }
+  ]
+ },
+ "runway": {
+  "game": "runway",
+  "skin": false,
+  "texture": "runway",
+  "side": 176,
+  "cols": 1,
+  "rows": 1,
+  "scale": 0.048387,
+  "states": [
+   "build"
+  ],
+  "footprint": [
+   1.4695,
+   3
+  ],
+  "name": "Runway",
+  "variants": [
+   {
+    "id": "runway",
+    "turn": 0,
+    "span": 3.15874,
+    "anchor": 0.51467,
+    "frames": {
+     "build": 0
+    }
+   }
+  ]
+ },
+ "samSite": {
+  "game": "samSite",
+  "skin": false,
+  "texture": "samSite",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.096984,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9837
+  ],
+  "name": "SAM battery",
+  "variants": [
+   {
+    "id": "samSite",
+    "turn": 0,
+    "span": 3.96709,
+    "anchor": 0.73105,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.07855,
+      2.39148,
+      -0.64024
+     ],
+     [
+      0.66809,
+      1.3227,
+      0.80585
+     ]
+    ]
+   }
+  ]
+ },
+ "shipyard": {
+  "game": "shipyard",
+  "skin": false,
+  "texture": "shipyard",
+  "side": 368,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.106708,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.0122
+  ],
+  "name": "Advanced Shipyard",
+  "variants": [
+   {
+    "id": "shipyard",
+    "turn": 0,
+    "span": 6.45488,
+    "anchor": 0.73009,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      2.13939,
+      4.86436,
+      -1.54429
+     ],
+     [
+      -0.89156,
+      3.1795,
+      0.03867
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-autodealer": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-autodealer",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.083682,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.3746
+  ],
+  "name": "Car Dealership",
+  "variants": [
+   {
+    "id": "shop-autodealer",
+    "turn": 0,
+    "span": 3.9143,
+    "anchor": 0.67392,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.15816,
+      2.20086,
+      -0.53466
+     ],
+     [
+      1.32958,
+      1.04944,
+      0.22986
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bank": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-bank",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093809,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9793
+  ],
+  "name": "Town Bank",
+  "variants": [
+   {
+    "id": "shop-bank",
+    "turn": 0,
+    "span": 4.33654,
+    "anchor": 0.70466,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.60529,
+      2.44227,
+      -1.09401
+     ],
+     [
+      -0.73037,
+      1.1848,
+      0.43231
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bowling": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-bowling",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.083355,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.589
+  ],
+  "name": "Bowling Alley",
+  "variants": [
+   {
+    "id": "shop-bowling",
+    "turn": 0,
+    "span": 3.97403,
+    "anchor": 0.68202,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.28922,
+      2.20031,
+      -1.03159
+     ],
+     [
+      -1.10701,
+      1.18614,
+      -0.11596
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-burger": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-burger",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091922,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9599
+  ],
+  "name": "Drive-In Burger Restaurant",
+  "variants": [
+   {
+    "id": "shop-burger",
+    "turn": 0,
+    "span": 4.35987,
+    "anchor": 0.53462,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.09399,
+      1.63913,
+      0.05351
+     ],
+     [
+      -0.3302,
+      0.81191,
+      0.78734
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-cinema": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-cinema",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.087745,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.3814
+  ],
+  "name": "Movie Palace",
+  "variants": [
+   {
+    "id": "shop-cinema",
+    "turn": 0,
+    "span": 3.86581,
+    "anchor": 0.72583,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.32807,
+      2.7949,
+      0.04672
+     ],
+     [
+      -1.30022,
+      2.02393,
+      -0.4826
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-diner": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-diner",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.120534,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2.9963,
+   3
+  ],
+  "name": "Chrome Diner",
+  "variants": [
+   {
+    "id": "shop-diner",
+    "turn": 0,
+    "span": 4.15893,
+    "anchor": 0.62754,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.05579,
+      1.97978,
+      -1.01502
+     ],
+     [
+      -0.59602,
+      1.11132,
+      0.07792
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-gas": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-gas",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08881,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9024
+  ],
+  "name": "Gas & Service Station",
+  "variants": [
+   {
+    "id": "shop-gas",
+    "turn": 0,
+    "span": 4.26481,
+    "anchor": 0.67517,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.30628,
+      1.72999,
+      -1.06754
+     ],
+     [
+      0.50983,
+      1.03781,
+      0.54752
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-hotel": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-hotel",
+  "side": 240,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.09056,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9569
+  ],
+  "name": "Roadside Hotel",
+  "variants": [
+   {
+    "id": "shop-hotel",
+    "turn": 0,
+    "span": 4.14647,
+    "anchor": 0.60594,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.12609,
+      1.57132,
+      -1.03625
+     ],
+     [
+      -1.03352,
+      1.12469,
+      -0.85027
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-mainstreet": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-mainstreet",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.083102,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8492
+  ],
+  "name": "Main Street Block",
+  "variants": [
+   {
+    "id": "shop-mainstreet",
+    "turn": 0,
+    "span": 4.10465,
+    "anchor": 0.64539,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.18525,
+      2.99516,
+      1.17229
+     ],
+     [
+      1.29335,
+      1.3907,
+      1.28039
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-mall": {
+  "game": "market",
+  "skin": true,
+  "texture": "shop-mall",
+  "side": 224,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.058974,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6479
+  ],
+  "name": "Shopping Mall",
+  "variants": [
+   {
+    "id": "shop-mall",
+    "turn": 0,
+    "span": 3.91491,
+    "anchor": 0.63047,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.04822,
+      1.53144,
+      0.29437
+     ],
+     [
+      -1.13804,
+      1.21958,
+      0.036
+     ]
+    ]
+   }
+  ]
+ },
+ "silo": {
+  "game": "silo",
+  "skin": false,
+  "texture": "silo",
+  "side": 448,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.110393,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   7,
+   6.9945
+  ],
+  "name": "Nuclear missile silo",
+  "variants": [
+   {
+    "id": "silo",
+    "turn": 0,
+    "span": 10.3109,
+    "anchor": 0.6268,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.10185,
+      5.18723,
+      0.08557
+     ],
+     [
+      1.90152,
+      1.63381,
+      -1.30453
+     ]
+    ]
+   }
+  ]
+ },
+ "university": {
+  "game": "university",
+  "skin": false,
+  "texture": "university",
+  "side": 352,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095362,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.976
+  ],
+  "name": "University",
+  "variants": [
+   {
+    "id": "university",
+    "turn": 0,
+    "span": 6.17869,
+    "anchor": 0.76666,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.641,
+      4.34194,
+      -1.39992
+     ],
+     [
+      1.92848,
+      2.00255,
+      -1.16209
+     ]
+    ]
+   }
+  ]
+ },
+ "wall": {
+  "game": "wall",
+  "skin": false,
+  "texture": "wall",
+  "side": 128,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.3083,
+   1
+  ],
+  "name": "Concrete Wall",
+  "variants": [
+   {
+    "id": "wall",
+    "turn": 0,
+    "span": 1.66528,
+    "anchor": 0.79544,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.06814,
+      1.18333,
+      0.05894
+     ],
+     [
+      -0.00597,
+      0.79232,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "wall",
+    "turn": 1,
+    "span": 1.62063,
+    "anchor": 0.81683,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      0.11188,
+      1.18498,
+      0.06711
+     ],
+     [
+      0.5,
+      0.75626,
+      -0.01031
+     ]
+    ]
+   },
+   {
+    "id": "wall-corner",
+    "turn": 0,
+    "span": 1.57443,
+    "anchor": 0.84042,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      0.08208,
+      1.22917,
+      0.10817
+     ],
+     [
+      0.5,
+      0.87445,
+      0.00424
+     ]
+    ]
+   },
+   {
+    "id": "wall-corner",
+    "turn": 1,
+    "span": 1.53681,
+    "anchor": 0.76365,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.01126,
+      1.22917,
+      0.10465
+     ],
+     [
+      0.5,
+      0.94889,
+      0.01608
+     ]
+    ]
+   },
+   {
+    "id": "wall-corner",
+    "turn": 2,
+    "span": 1.57443,
+    "anchor": 0.84042,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.08208,
+      1.22917,
+      0.10817
+     ],
+     [
+      0.02163,
+      0.82474,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "wall-corner",
+    "turn": 3,
+    "span": 1.43655,
+    "anchor": 0.91924,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.07834,
+      1.22917,
+      0.10215
+     ],
+     [
+      0.07208,
+      1.13334,
+      -0.44375
+     ]
+    ]
+   }
+  ]
+ },
+ "works": {
+  "game": "works",
+  "skin": false,
+  "texture": "works",
+  "side": 256,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.084605,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   2.7877
+  ],
+  "name": "Artillery Factory",
+  "variants": [
+   {
+    "id": "works",
+    "turn": 0,
+    "span": 4.70465,
+    "anchor": 0.80542,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.36546,
+      3.19106,
+      -0.84627
+     ],
+     [
+      -1.6549,
+      1.77749,
+      0.09941
+     ]
+    ]
+   }
+  ]
+ }
+}

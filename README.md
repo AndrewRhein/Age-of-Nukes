@@ -27,7 +27,7 @@ godot --headless --import
 godot
 ```
 
-The bake generates the untracked mesh binary and image sheets (including art/construction.png), data/atlas.json, data/models.json and ROSTER.md. Repeat the bake after changes to definitions or models. Commit the updated catalog and roster alongside source changes.
+The bake generates the untracked mesh binary and image sheets, data/atlas.json, data/models.json and ROSTER.md. Building sprites in art/buildings/ come from vehicle-models/building-standard/bake/bake.cjs and are committed; see vehicle-models/building-standard/REBUILD.md. Repeat the bake after changes to definitions or models. Commit the updated catalog and roster alongside source changes.
 
 ## Play
 

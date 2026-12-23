@@ -37,7 +37,6 @@ func _init(parent):
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
   textures[key]=load("res://art/"+key+".webp")
  textures.shared=load("res://art/shared.png")
- textures.construction=load("res://art/construction.png")
  for model in db.catalog.values():
   if model.get("marine",false):
    textures[model.texture]=load("res://art/"+model.texture+".png")
@@ -130,6 +129,8 @@ func battlefield(info):
 func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
  var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")
  if sheets.has(tag):return sheets[tag]
+ # Building-standard sheets load on first use: one per building or city style.
+ if not textures.has(key) and key.begins_with("b:"):textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
  var m=ShaderMaterial.new()
  m.shader=preload("res://sprite.gdshader")
  m.set_shader_parameter("sheet",textures[key])
@@ -424,6 +425,10 @@ func update(u,dt,time,instant=false):
  else:b.scale.y=1.
 
 
+# One frame of a building sheet: texture, slot, columns, rows, span and anchor.
+func frame_sheet(f,seat):
+ return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor)
+
 func site_tile(model,frame):
  if not model.has("variants"):return model
  return model.variants[clampi(int(frame),0,model.variants.size()-1)]
@@ -437,7 +442,7 @@ func damage_point(rig,frame,index):
 # alternate city lots, gate rotations and repairs do not inherit old marks.
 func damaged_material(base,tile,slot,seat,level,tiles):
  if not level:return base
- var tag="damage-%d-%d-%d"%[slot,seat,level]
+ var tag="damage-%s-%d-%d-%d"%[tile.get("texture","shared"),slot,seat,level]
  if sheets.has(tag):return sheets[tag]
  var mat=base.duplicate()
  mat.set_shader_parameter("damage_span",tile.span)
@@ -472,6 +477,7 @@ func update_kit(rig,u,d,seat,air,time,action):
  # A full timer is still a walkable plan. Only actual builder work advances
  # the site, so pausing, leaving sight and returning never restart the art.
  var tile=site_tile(model,u[14])
+ rig.tile=tile
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
@@ -484,7 +490,7 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.sprite=piece(body,quad,null)
     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
    rig.sprite.scale=Vector3.ONE*stage.span
-   rig.sprite.material_override=sheet("construction",slot,16,20,seat,stage.anchor)
+   rig.sprite.material_override=frame_sheet(stage,seat)
    rig.work=slot
   return
  if rig.has("work"):
@@ -516,8 +522,9 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   var base=sheet("shared",frame,16,16,seat,tile.anchor,false,floor_tile,planned)
+   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned)
    rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
+   rig.tile=tile
    rig.damage=level
    rig.frame=frame
   return
@@ -667,18 +674,25 @@ func advance_remains(tick):
   if rig.rubble:
    if t<.45:
     rig.body.scale.y=minf(rig.body.scale.y,maxf(.1,1.-pow(t/.45,2.)))
-   elif not rig.scorched:
-    var ruin=m.turnedRuin if rig.get("turned",false) else m.ruin
-    rig.body.scale.y=1.
-    for part in rig.parts:part.queue_free()
-    rig.parts.clear()
-    if not rig.has("sprite"):
-     rig.sprite=piece(rig.body,quad,null)
-     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
-    rig.sprite.scale=Vector3.ONE*ruin.span
-    rig.sprite.material_override=sheet("shared",int(ruin.slot),16,16,rig.seat,ruin.anchor)
-    rig.shadow.visible=false
-    rig.scorched=true
+   else:
+    # The fresh wreck burns for four seconds, then settles into low rubble.
+    var src=rig.get("tile",m)
+    var late=t>=4.45 and src.has("ruin2")
+    var stage=2 if late else 1
+    if rig.get("wreck",0)!=stage:
+     var ruin=src.ruin2 if late else src.get("ruin",m.ruin)
+     if not rig.scorched:
+      rig.body.scale.y=1.
+      for part in rig.parts:part.queue_free()
+      rig.parts.clear()
+      if not rig.has("sprite"):
+       rig.sprite=piece(rig.body,quad,null)
+       rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+      rig.shadow.visible=false
+      rig.scorched=true
+     rig.sprite.scale=Vector3.ONE*ruin.span
+     rig.sprite.material_override=frame_sheet(ruin,rig.seat)
+     rig.wreck=stage
   elif rig.infantry:
    var c=m.clips
    infantry_frame(rig,rig.seat,int(c.fall)+mini(int(c.fallFrames)-1,floori(t*15.)))

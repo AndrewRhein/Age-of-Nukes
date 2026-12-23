@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://lu31g5pxclha"
-path="res://.godot/imported/construction.png-10b76918e22b908ea22ee33532d828ad.ctex"
+uid="uid://bfjaw3r3g3627"
+path="res://.godot/imported/lab.png-f62a6791167960fcbf632d78daa4792b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/construction.png"
-dest_files=["res://.godot/imported/construction.png-10b76918e22b908ea22ee33532d828ad.ctex"]
+source_file="res://art/buildings/lab.png"
+dest_files=["res://.godot/imported/lab.png-f62a6791167960fcbf632d78daa4792b.ctex"]
 
 [params]
 

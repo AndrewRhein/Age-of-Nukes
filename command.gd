@@ -840,8 +840,8 @@ func ghost(s,ok):
    model=model.preview
    a=shared_tile(int(model.slot))
   elif model.has("portrait"):a=shared_tile(int(model.portrait))
-  width=model.span*28.28427*g.zoom
-  r=Rect2(pt-Vector2(.5,model.anchor)*width,Vector2.ONE*width)
+  width=model.get("portraitSpan",model.span)*28.28427*g.zoom
+  r=Rect2(pt-Vector2(.5,model.get("portraitAnchor",model.anchor))*width,Vector2.ONE*width)
  h.draw_texture_rect_region(a[0],r,a[1],Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
 func tax_preview(k):
  var f=g.state.finances

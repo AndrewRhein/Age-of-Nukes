@@ -11,7 +11,7 @@ func test():
  var tested=0
  # Project the damage sockets back onto each finished portrait. Catch
  # smoke over empty pixels, including open gates and alternate city lots.
- var image=vis.textures.shared.get_image()
+ var images={}
  var surfaces=0
  for k in vis.db.types:
   var d=vis.db.types[k]
@@ -23,11 +23,19 @@ func test():
     quit(60)
     return
    var slot=int(tile.get("slot",model.portrait))
+   # Building-standard frames live in their own sheets; live meshes keep a raster in the shared atlas.
+   var key=tile.get("texture","shared")
+   if not images.has(key):
+    vis.sheet(key,0,1,1,0,.5)
+    images[key]=vis.textures[key].get_image()
+   var image=images[key]
+   var cols=int(tile.get("cols",16))
+   var size=image.get_width()/cols
    var points=[]
    for xyz in tile.fire:
     var p=Vector3(xyz[0],xyz[1],xyz[2])
     var uv=Vector2(.5,tile.anchor)+Vector2(.707107*(p.x-p.z),.353553*(p.x+p.z)-.866025*p.y)/tile.span
-    var pixel=Vector2i(uv*256)+Vector2i(slot%16,int(slot/16))*256
+    var pixel=Vector2i(uv*size)+Vector2i(slot%cols,int(slot/cols))*size
     if p.y<=0 or not Rect2(0,0,1,1).has_point(uv) or image.get_pixelv(pixel).a<.95:
      printerr("Unsupported fire seat ",k," ",slot," ",p)
      quit(61)
@@ -78,8 +86,8 @@ func test():
    return
   vis.retire({"from":905,"t":10,"seat":0,"k":k})
   vis.advance_remains(16)
-  var debris=build.model.turnedRuin if k=="gate" else build.model.ruin
-  var material=vis.sheet("shared",int(debris.slot),16,16,0,debris.anchor)
+  var debris=tile.ruin
+  var material=vis.frame_sheet(debris,0)
   if not build.parts.is_empty() or build.sprite.material_override!=material:
    printerr("Wrong debris after construction loss ",k)
    quit(60)
@@ -141,7 +149,7 @@ func test():
      vis.update(u,.016,.33,true)
      var stage=tile.work[seen_slots.size()]
      var slot=int(stage.slot)
-     if rig.get("work",-1)!=slot or seen_slots.has(slot) or not is_equal_approx(rig.sprite.scale.x,stage.span) or rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures.construction:
+     if rig.get("work",-1)!=slot or seen_slots.has(slot) or not is_equal_approx(rig.sprite.scale.x,stage.span) or rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures[stage.texture]:
       printerr("Wrong construction stage ",k," ",fraction)
       quit(53)
       return
@@ -158,7 +166,7 @@ func test():
      return
    u[9]=0
    vis.update(u,.016,.34,true)
-   if rig.has("work") or (m.get("flat",false) and rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures.shared) or (not m.get("flat",false) and (rig.has("sprite") or not rig.parts[0].visible)):
+   if rig.has("work") or (m.get("flat",false) and rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures[rig.model.texture]) or (not m.get("flat",false) and (rig.has("sprite") or not rig.parts[0].visible)):
     printerr("Temporary art left on completed building ",k)
     quit(56)
     return
@@ -217,11 +225,11 @@ func test():
     return
    if k=="airport":
     limit=vis.db.types[k].span+.001
-    if m.source!="airport-runway" or m.footprint[0]<10.9 or m.footprint[1]>3.001 or rig.body.position.x!=0 or m.hangar_mouth[0]>-2.4 or m.runway_end[0]<5.:
+    if m.source!="building-standard/airport" or m.footprint[0]<10.9 or m.footprint[1]>3.001 or rig.body.position.x!=0 or m.hangar_mouth[0]>-2.4 or m.runway_end[0]<5.:
      printerr("Misaligned airfield")
      quit(49)
      return
-   if k=="silo" and (m.source!="silo-rts" or m.travel<1.2 or m.missileHeight<5.):
+   if k=="silo" and (m.source!="building-standard/silo" or m.travel<1.2 or m.missileHeight<5.):
     quit(50)
     return
    if maxf(m.footprint[0],m.footprint[1])>limit:
@@ -245,7 +253,7 @@ func test():
     quit(34)
     return
    if k in ["oil","refinery","depot","dock","university","power","hospital","camp","academy","garage","mill","works","flak"]:
-    if not m.source.ends_with("-rts") or maxf(m.footprint[0],m.footprint[1])<limit-.01:
+    if not m.source.begins_with("building-standard/") or maxf(m.footprint[0],m.footprint[1])<limit-.01:
      printerr("Standalone model or footprint missing ",k)
      quit(35)
      return
@@ -393,9 +401,17 @@ func test():
      printerr("Missing rubble ",k)
      quit(13)
      return
+    if rig.get("wreck",0)!=1:
+     printerr("Missing fresh wreck ",k)
+     quit(37)
+     return
     vis.advance_remains(230)
     if vis.remains.is_empty():
      quit(42)
+     return
+    if rig.get("wreck",0)!=(2 if rig.tile.has("ruin2") else 1) or rig.sprite.material_override!=vis.frame_sheet(rig.tile.get("ruin2",rig.tile.get("ruin",m.get("ruin"))),0):
+     printerr("Missing settled wreck ",k)
+     quit(38)
      return
     vis.advance_remains(610)
     if not vis.remains.is_empty():

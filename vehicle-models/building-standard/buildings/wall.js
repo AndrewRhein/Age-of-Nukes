@@ -100,6 +100,22 @@ destroyed2(H){ const {bb,shade,pick,BURNT,rubble,scorch,at,GEO}=H, K=kit(H), s=K
   K.heap(s,-1.5,.2,-2.35,2.35,.7,60); K.heap(s,-.3,1.5,-2.35,.6,.55,30); K.flush(s); }
 });
 
+
+// ---------- corner stages (the finished corner keeps its own code above the stages) ----------
+const CC=PX+.06;                                // corner post half size
+// one arm of the corner, written along -Z; turned=1 runs the same arm along +X
+const carm=(K,fn,turned)=>{ const a=K.S(); fn(a); if(turned) K.turn(a,-Math.PI/2); return a; };
+// corner plinth block, q: burnt colour
+const cbase=(H,s,q)=>{ H.bb(s.c,-PLX,PLX,0,PB-.07,-PLX,PLX,q||[154,152,146]); H.bb(s.c,-PLX-.02,PLX+.02,PB-.07,PB,-PLX-.02,PLX+.02,q?H.shade(q,.05):[184,182,176]); };
+// square corner post up to top, with cap, white edge strips and the team bands of the finished post
+const cpost=(H,K,s,top,{cap=1,team=0,q=[202,200,194],tq=K.WT}={})=>{ const {bb}=H,C=CC; bb(s.c,-C,C,PB-.08,top,-C,C,q);
+  if(cap) bb(s.c,-C-.06,C+.06,top,top+.14,-C-.06,C+.06,K.DK);
+  for(const [x,z] of [[C,C],[-C,C],[C,-C],[-C,-C]]) bb(s.c,x-.05,x+.05,PB,top-.1,z-.05,z+.05,tq);
+  if(team) for(const sd of [1,-1]){ bb(s.k,-C-.02,C+.02,PT-.64,PT-.32,sd*C-.02,sd*C+.02); bb(s.t,-C+.08,C-.08,PT-.59,PT-.37,sd*C-.035,sd*C+.035); bb(s.k,sd*C-.02,sd*C+.02,PT-.64,PT-.32,-C-.02,C+.02); bb(s.t,sd*C-.035,sd*C+.035,PT-.59,PT-.37,-C+.08,C-.08); } };
+// small broken pieces lying on the +Z plinth ledge of the +X arm (the side the camera sees), x from x0 to x1
+const ledge=(H,s,x0,x1,n,cols=[[112,108,102],[96,92,88],[128,124,118]])=>{ const {at,GEO,R,J,shade,pick}=H; for(let i=0;i<n;i++){ const w=.22+R()*.3,d=.1+R()*.14,l=.16+R()*.16,x=x0+(x1-x0)*(i+.5)/n+J(.08);
+  s.c.push([at(GEO(w,d,l),x,PB+d*.4,PN+.12+R()*.2,J(.3),R()*3,J(.3)),shade(pick(cols),.3)]); } };
+
 registerBuilding({ id:'wall-corner', name:'Concrete Wall Corner', role:'Joins two wall runs at a right angle · 1 × 1 tile', dist:15, ty:2.6, seed:53,
 build(H){ const {bb}=H, K=kit(H), s=K.S(), C=PX+.06;
   // arm along -Z from the tile edge to the corner post, then the same arm turned to run along +X
@@ -111,5 +127,55 @@ build(H){ const {bb}=H, K=kit(H), s=K.S(), C=PX+.06;
   for(const [x,z] of [[C,C],[-C,C],[C,-C],[-C,-C]]) bb(s.c,x-.05,x+.05,PB,POST+.1,z-.05,z+.05,K.WT);
   for(const sd of [1,-1]){ bb(s.k,-C-.02,C+.02,PT-.64,PT-.32,sd*C-.02,sd*C+.02); bb(s.t,-C+.08,C-.08,PT-.59,PT-.37,sd*C-.035,sd*C+.035); bb(s.k,sd*C-.02,sd*C+.02,PT-.64,PT-.32,-C-.02,C+.02); bb(s.t,sd*C-.035,sd*C+.035,PT-.59,PT-.37,-C+.08,C-.08); }
   const L=K.S(); K.lamp(L,0,3.9,C,[-1]); const L2=K.S(); K.lamp(L2,0,3.9,C,[-1]); K.turn(L2,Math.PI/2); K.join(L,L2); K.flush(s); K.flush(L);
-}});
+},
+// Stages follow the straight wall: the angle between the arms (x > 0, z < 0) is the work yard, so the board, the
+// delivered panels, the props and the scaffold all stand there and nothing passes the finished corner's box.
+
+// 1: plinths set, starter bars where the posts go, two panels delivered on bearers in the angle
+build1(H){ const {bb,shade,pick,CONC,bg}=H, K=kit(H), s=K.S(), C=CC, RB=[118,82,62];
+  const A=a=>{ K.plinth(a,-HL,-PLX); bb(a.c,-PX,PX,PB-.08,PB+.12,-HL,-HL+PZ,[150,148,142]); for(const x of [-.26,.26]) for(const z of [-HL+.1,-HL+PZ-.1]) a.c.push([bg([x,PB,z],[x,PB+.75,z],.025,.025,4),RB]); };
+  K.join(s,carm(K,A)); K.join(s,carm(K,A,1)); cbase(H,s);
+  bb(s.c,-C,C,PB-.08,PB+.12,-C,C,[150,148,142]); for(const x of [-C+.12,C-.12]) for(const z of [-C+.12,C-.12]) s.c.push([bg([x,PB,z],[x,PB+.75,z],.025,.025,4),RB]);
+  for(const x of [.95,1.85]) bb(s.c,x-.08,x+.08,0,.14,-2.3,-.8,[176,134,84]); for(let j=0;j<2;j++) bb(s.c,.75+j*.04,2.05-j*.04,.14+j*.3,.4+j*.3,-2.28+j*.04,-.82-j*.04,shade(pick(CONC),.16));
+  K.flush(s); K.board(2.26,-1.6); },
+
+// 2: all posts up and propped from the angle, bottom course in, second course on the +X arm
+build2(H){ const {bb,bg,YEL}=H, K=kit(H), s=K.S(), C=CC;
+  K.join(s,carm(K,a=>{ K.plinth(a,-HL,-PLX); K.post(a,-HL,-HL+PZ,POST,{cap:0}); K.panels(a,-HL+PZ,-C,[0],{team:0}); }));
+  K.join(s,carm(K,a=>{ K.plinth(a,-HL,-PLX); K.post(a,-HL,-HL+PZ,POST,{cap:0}); K.panels(a,-HL+PZ,-C,[0,1],{team:0}); },1));
+  cbase(H,s); cpost(H,K,s,POST+.2,{cap:0});
+  // a pair of raking props on the inside of the corner post, one foot pad, timber stacked by the -Z arm
+  for(const o of [-.07,.07]) s.c.push([bg([1.6+o,.12,-1.6+o],[C+.05+o,3.6,-C-.05+o],.05,.05,4),YEL]); bb(s.c,1.36,1.84,0,.12,-1.84,-1.36,[150,148,142]);
+  bb(s.c,.8,1.25,0,.14,-2.3,-1.95,[176,134,84]); bb(s.c,.83,1.22,.14,.26,-2.27,-1.98,[168,128,80]);
+  K.flush(s); K.board(2.26,-1.6); },
+
+// 3: +X arm finished with its team band, -Z arm two courses and no coping, scaffold on its inside face
+build3(H){ const {face,scaffold}=H, K=kit(H), s=K.S(), C=CC;
+  K.join(s,carm(K,a=>{ K.plinth(a,-HL,-PLX); K.post(a,-HL,-HL+PZ); K.panels(a,-HL+PZ,-C,[0,1],{team:0}); }));
+  K.join(s,carm(K,a=>{ K.plinth(a,-HL,-PLX); K.post(a,-HL,-HL+PZ); K.panels(a,-HL+PZ,-C); K.coping(a,-HL+PZ,-C); K.bracket(a,-1.35); },1));
+  cbase(H,s); cpost(H,K,s,POST+.2,{team:1});
+  K.flush(s); scaffold(face('x',PLX),-2.3,-.72,4.2,.1); K.board(2.26,-1.6); },
+
+// 1: just hit: corner post snapped, the -Z arm down to one course, panels fallen into the angle, burnt
+destroyed1(H){ const {bb,shade,pick,BURNT,at,GEO}=H, K=kit(H), s=K.S(), C=CC, BP=[[118,114,108],[100,96,92],[128,124,118]], BT=[150,146,140], PQ=[120,116,110];
+  K.burn(s,-.75,2.4,-2.4,.75);
+  K.join(s,carm(K,a=>{ K.plinth(a,-HL,-PLX,PB,PQ); K.post(a,-HL,-HL+PZ,1.6,{cap:0,cols:BP,trimq:BT}); K.panels(a,-HL+PZ,-C,[0],{cols:BP,team:0,anchors:0}); }));
+  K.join(s,carm(K,a=>{ K.plinth(a,-HL,-PLX,PB,PQ); K.post(a,-HL,-HL+PZ,3.1,{cap:0,cols:BP,trimq:BT}); K.panels(a,-HL+PZ,-C,[0,1],{cols:BP,team:0,anchors:0});
+    bb(a.c,-PN,PN,PB+2*CW,PB+2*CW+.7,-1.75,-.9,shade(BP[1],.1)); bb(a.t,PN,PN+.03,PB+2*CW+.35,PB+2*CW+.55,-1.65,-1.05); },1));
+  cbase(H,s,PQ); cpost(H,K,s,4.4,{cap:0,q:shade(BP[0],.08),tq:BT}); bb(s.c,-C,0,4.4,4.9,-C,C,shade(BP[0],.1));
+  // one panel leaning off the +X arm, one broken half flat in the angle
+  s.c.push([at(GEO(1.5,1.44,.3),1.45,.7,-.95,-.62,0,0),shade(pick(BURNT),.1)],[at(GEO(1.44,.3,.8),1.55,.15,-1.75,0,.3,.05),shade(pick(BURNT),.1)]);
+  // the blown-out panels slumped into the angle and over the -Z arm, broken pieces on the +X arm's plinth ledge
+  K.heap(s,.4,2.4,-2.4,-.4,1.2,40,undefined,.08); K.heap(s,-.8,.9,-2.35,-.45,1.0,18,undefined,.08); ledge(H,s,.62,2.2,10);
+  K.flush(s); },
+
+// 2: down to the plinths, stumps and a heap of broken panels, no team colour
+destroyed2(H){ const {shade,pick,BURNT,at,GEO}=H, K=kit(H), s=K.S(), BP=[[110,106,100],[96,92,88]], PQ=[112,108,102];
+  K.burn(s,-.75,2.4,-2.4,.75);
+  K.join(s,carm(K,a=>{ K.plinth(a,-HL,-PLX,PB,PQ); K.post(a,-HL,-HL+PZ,.95,{cap:0,cols:BP,trimq:BP[0]}); }));
+  K.join(s,carm(K,a=>{ K.plinth(a,-HL,-PLX,PB,PQ); K.post(a,-HL,-HL+PZ,.8,{cap:0,cols:BP,trimq:BP[0]}); },1));
+  cbase(H,s,PQ); cpost(H,K,s,1.1,{cap:0,q:shade(BP[0],.08),tq:BP[0]});
+  s.c.push([at(GEO(1.44,.3,1.4),1.45,.3,-1.5,.2,.3,.12),shade(pick(BURNT),.1)]);
+  K.heap(s,.4,2.4,-2.4,-.4,.75,34); K.heap(s,-.8,.9,-2.35,-.45,.6,16); ledge(H,s,.62,2.2,8); K.flush(s); }
+});
 }
