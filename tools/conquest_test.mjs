@@ -10,7 +10,7 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  const w=new World({...options,seed,map})
  for(const p of w.players){
   assert.equal(p.era,1)
-  assert.equal(p.used,30)
+  assert.equal(p.used,29) // 17 soldiers and workers, 4 tanks, a patrol boat and an artillery piece
   assert.equal(p.cap,102)
   assert.equal(p.sites.camp,2)
   assert.equal(p.sites.works,1)
@@ -200,3 +200,22 @@ for(const count of [120,250,500]){
  assert(troops.every(a=>a.x>105&&a.job==='idle'))
  console.log('Pass: '+count+' mixed units crossed a wall opening and settled')
 }
+{
+ // Population: soldiers and workers 1, heavy vehicles, aircraft and ships 2,
+ // drones and small soft vehicles 1. The UI reads the same pop field.
+ const small=new Set(['trade','truck','humvee','radar','fishing','drone','strikeDrone'])
+ for(const d of Object.values(types)){
+  if(d.b||d.tech||d.transient)continue
+  const want=d.k==='worker'||d.category==='Infantry'||small.has(d.k)?1:2
+  assert.equal(d.pop,want,d.k)
+ }
+ for(const k of ['tank','heavyTank','arty','mlrs','apache','fighter','bomber','carrier','battleship','sub','cargo'])assert.equal(types[k].pop,2,k)
+ // Big hulls keep their wide launch clearance independent of population.
+ for(const k of ['ship','cruiser','battleship','carrier'])assert(types[k].large,k)
+ const w=new World({...options,seed:1,map:0}),p=w.players[0]
+ const mill=w.owned.find(o=>o.i===0&&o.k==='mill'),camp=w.owned.find(o=>o.i===0&&o.k==='camp')
+ w.recount();const before=p.pending
+ command(w,mill,'tank');command(w,camp,'rifle');w.recount()
+ assert.equal(p.pending,before+3)
+}
+console.log('Pass: population costs by unit class')

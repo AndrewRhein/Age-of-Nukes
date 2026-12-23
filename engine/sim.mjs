@@ -217,7 +217,7 @@ export class World{
  if(k==='trade'&&(!paved(this,j)||exitsTo&&!exitsTo.has(j)))continue
  if(d.sea){
   // Leave room for both ends of a long hull and for a turn out of port.
-  const radius=d.sub?3.3:d.pop>=3?3:1.7
+  const radius=d.sub?3.3:d.large?3:1.7
   if(this.terrain[j]>-radius||dirs.some(([u,v])=>{
    const t=cell(x+u*radius,y+v*radius)
    return this.land[t]||this.block[t]
