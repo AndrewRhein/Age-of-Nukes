@@ -16,7 +16,7 @@ const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const ORDER_NAMES={"designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range"}
-const ORDER_INFO={"designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O."}
+const ORDER_INFO={"sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O."}
 const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
@@ -253,7 +253,17 @@ func model_art(k,civ):
  icon_cache[key]=[texture,region]
  return icon_cache[key]
 
+# Airfield launch buttons draw the aircraft they send, tagged with the group.
+# They reuse the aircraft illustrations, so they carry their own names.
+const SORTIES={"sortie":["jet","ALL","Send all aircraft"],"sortieFighters":["fighter","FTR","Send fighters"],"sortieBombers":["bomber","BMB","Send bombers"]}
 func icon(k,r,civ=-1,dim=false):
+ if k in SORTIES:
+  icon(SORTIES[k][0],r.grow(-3),civ,dim)
+  var tag=SORTIES[k][1]
+  var width=tag.length()*6+5
+  rect(r.end.x-width,r.position.y,width,12,Color("0c171bef"))
+  center(tag,r.end.x-width,r.position.y+10,width,9,GOLD)
+  return
  if k in SHAPES and not illustrations.has(k):
   var data={"line":[[0,1,2,3],[0,1,2,3]],"box":[[0,1,2],[0,2],[0,1,2]],"staggered":[[0,2],[1,3],[0,2]],"flank":[[0,3],[0,3],[1,2]]}[k]
   for row in data.size():
@@ -287,6 +297,7 @@ func name_for(k,civ=-1):
   var labels=["food","timber","steel","oil"]
   return "Trade 100 "+labels[ri]+" for 75 "+labels[(ri+1)%3]
  if k in ORDER_NAMES:return ORDER_NAMES[k]
+ if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 func update_data():
  own=[]
@@ -448,6 +459,7 @@ func actions():
   elif producers:
    slots=producers[0][17].duplicate()
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
+   if producers[0][1]=="airport":slots.append_array(SORTIES.keys())
    var research_only=slots.all(func(k):return db.types.get(k,{}).get("tech",false))
    title="Research" if research_only else "Production"
    suffix="" if research_only else "Shift  ×5"
@@ -473,6 +485,12 @@ func actions():
   var hot={"attack":"X","stop":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
   if k=="confirmStrike":hot=""
+  # Launch buttons come last; skip any key the rally point or a slot took.
+  if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
+   for c in KEYS:
+    if c!="L" and not shortcuts.has(c):
+     hot=c
+     break
   if hot.length()==1:shortcuts[hot]=k
   var over=pressable(r,["do",k],[k,disabled,hot],true)
   var active=g.place==k or g.attack and k=="attack" or g.choosing_rally and k=="rally" or g.formation==k or g.intent==k or g.intent=="guard" and k=="guardUnit" or unit and unit[28]==k or k=="vision" and g.show_vision
@@ -675,7 +693,7 @@ func queue_panel(u,x,y,w):
  if u[1]=="airport" and u.size()>34 and u[34]:
   var t=u[34]
   var ready=t.planes.filter(func(a):return a[1]=="ready")
-  var step=29.
+  var step=minf(29.,(w-150.)/maxf(1.,ready.size()))
   var label_w=w-step*ready.size()
   var r=Rect2(x,y+141,label_w,23)
   if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
@@ -710,7 +728,7 @@ func stats(u,x,y,w,civ,friendly):
   if k=="worker":
    list.append([19,"Capacity",int(g.state.gathering.load) if friendly else 14])
    list.append([maxi(int(u[22]),0) if u[21]>0 else 10,"Carrying",int(u[21])])
-  if d.get("air",false) and d.facility!="droneBase" and k!="fpv":list.append([3,"Fuel","%ds"%ceili(u[20]*.1)])
+  if d.get("air",false) and d.facility=="airport":list.append([3,"Fuel","%ds"%ceili(u[20]*.1)])
   if list.size()<5 and not d.get("carry",0):list.append([4,"Population",int(d.get("pop",1))])
  else:
   if friendly and k in ["farm","lumber","mine","field"]:
@@ -880,7 +898,8 @@ func tooltip(fields):
   return
  if fields[0]=="flight":
   var planes=fields[1]
-  var high=53+maxi(1,planes.size())*37
+  var row=37 if planes.size()<=6 else 30
+  var high=53+maxi(1,planes.size())*row
   var x=clampf(g.mouse.x-129,10,g.size.x-395)
   var y=top-high-9
   box(Rect2(x,y,380,high),Color("101c1df9"))
@@ -890,8 +909,8 @@ func tooltip(fields):
   if not planes:txt("No assigned aircraft",x+17,y+65,14,IVORY)
   for j in planes.size():
    var a=planes[j]
-   var yy=y+42+37*j
-   icon(a[0],Rect2(x+12,yy,34,34))
+   var yy=y+42+row*j
+   icon(a[0],Rect2(x+12,yy,row-3,row-3))
    txt(name_for(a[0]),x+52,yy+22,13,IVORY,149)
    txt(a[1].capitalize(),x+203,yy+22,12,GOLD,93)
    right("%ds"%ceili((a[2] if a[1]=="servicing" else a[3])*.1),x+298,yy+22,64,13,IVORY)
@@ -1173,6 +1192,10 @@ func activate(k,batch):
   g.set_place("")
   engineering=k=="engineering"
   page=2
+  return
+ if k in SORTIES:
+  g.set_place("")
+  g.intent=k
   return
  if k in ["patrol","follow","guardUnit","bombard","designate"]:
   g.set_place("")

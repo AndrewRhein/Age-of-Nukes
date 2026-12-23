@@ -41,6 +41,9 @@ timeout 35 godot --headless -- --test=orders 2>&1 | tee "$out/orders.log"
 if grep -q 'ERROR:' "$out/orders.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=branches 2>&1 | tee "$out/branches.log"
 if grep -q 'ERROR:' "$out/branches.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=runway 2>&1 | tee "$out/runway.log"
+grep -q 'bomber sortie complete' "$out/runway.log"
+if grep -q 'ERROR:' "$out/runway.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"
