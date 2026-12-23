@@ -21,6 +21,8 @@ var layer=CanvasLayer.new()
 var root=Control.new()
 var list
 var detail
+var detail_scroll
+var detail_actions
 var g
 
 func _ready():
@@ -65,6 +67,8 @@ func close():
   c.queue_free()
  list=null
  detail=null
+ detail_scroll=null
+ detail_actions=null
 
 func skin(bg,edge):
  var st=StyleBoxFlat.new()
@@ -146,8 +150,18 @@ func build():
  list.add_theme_color_override("font_color",LIGHT)
  list.item_selected.connect(func(i):pick(shown[i]))
  list.item_activated.connect(func(i):pick(shown[i]);view())
- detail=put(root,Control.new(),list_w+60,150,w-list_w-96,h-186)
- detail.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var panel=put(root,VBoxContainer.new(),list_w+60,150,w-list_w-96,h-186)
+ panel.add_theme_constant_override("separation",12)
+ detail_scroll=ScrollContainer.new()
+ detail_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ detail_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ panel.add_child(detail_scroll)
+ detail=VBoxContainer.new()
+ detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ detail_scroll.add_child(detail)
+ detail_actions=HBoxContainer.new()
+ detail_actions.add_theme_constant_override("separation",12)
+ panel.add_child(detail_actions)
  fill()
 
 func matches(m):
@@ -197,48 +211,49 @@ func pick(m):
  chosen=m.id
  describe(m)
 
+func detail_text(value,height,font_size,color):
+ var label=text(detail,value,0,0,0,height,font_size,color)
+ label.custom_minimum_size.y=height
+
 func describe(m):
- for c in detail.get_children():
-  detail.remove_child(c)
-  c.queue_free()
- var w=detail.size.x
+ for container in [detail,detail_actions]:
+  for child in container.get_children():
+   container.remove_child(child)
+   child.queue_free()
+ detail_scroll.set_deferred("scroll_vertical",0)
  if m==null:
-  text(detail,"No model matches the search.",0,0,w,26,17,FADE)
+  detail_text("No model matches the search.",26,17,FADE)
   return
  var art=thumb(m)
- var top=0
  if art:
   var frame=put(detail,Panel.new(),0,0,176,176)
+  frame.custom_minimum_size=Vector2(176,176)
+  frame.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
   frame.add_theme_stylebox_override("panel",skin(Color("0c1b27ee"),Color("415766")))
   var pic=put(frame,TextureRect.new(),8,8,160,160)
   pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
   pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
   pic.texture=art
-  top=192
- text(detail,m.id,0,top,w,44,34,GOLD)
- text(detail,m.name,0,top+44,w,32,22,LIGHT)
+ detail_text(m.id,44,34,GOLD)
+ detail_text(m.name,32,22,LIGHT)
  var about=[m.role,m.nation,m.category].filter(func(s):return s!="")
- text(detail,"  ·  ".join(PackedStringArray(about)),0,top+78,w,24,15,FADE)
- text(detail,m.file,0,top+102,w,22,14,FADE)
- var y=top+136
+ detail_text("  ·  ".join(PackedStringArray(about)),24,15,FADE)
+ detail_text(m.file,22,14,FADE)
  if m.used:
-  text(detail,"IN USE",0,y,w,24,15,GREEN)
-  y+=28
+  detail_text("IN USE",24,15,GREEN)
   for u in m.uses:
    var how="" if u["as"]=="model" else "   ("+u["as"]+")"
-   text(detail,"•  %s   %s%s"%[u.name,u.key,how],0,y,w,24,15,LIGHT)
-   y+=24
+   detail_text("•  %s   %s%s"%[u.name,u.key,how],24,15,LIGHT)
  else:
-  text(detail,"NOT USED IN THE GAME",0,y,w,24,15,FADE)
-  y+=28
-  text(detail,"No unit, building or style loads this model yet.",0,y,w,24,15,FADE)
-  y+=28
- y+=14
- var v=button(detail,"View in 3D",0,y,150,42,view,true)
+  detail_text("NOT USED IN THE GAME",24,15,FADE)
+  detail_text("No unit, building or style loads this model yet.",24,15,FADE)
+ var v=button(detail_actions,"View in 3D",0,0,150,42,view,true)
+ v.custom_minimum_size=Vector2(150,42)
  if target(m).is_empty():
   v.disabled=true
   v.tooltip_text="Only models the game uses can be shown in 3D." if not m.used else "This piece is shown in place on the map, not in the 3D viewer."
- button(detail,"Copy ID",162,y,120,42,func():DisplayServer.clipboard_set(m.id))
+ var copy=button(detail_actions,"Copy ID",0,0,120,42,func():DisplayServer.clipboard_set(m.id))
+ copy.custom_minimum_size=Vector2(120,42)
 
 func viewable(key):
  if key in g.inspect_keys:return true
@@ -263,3 +278,4 @@ func view():
  g.vis.study_skin=maxi(0,int(u.skin))
  close()
  g.inspect()
+
