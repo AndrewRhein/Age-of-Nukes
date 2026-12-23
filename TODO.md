@@ -5,10 +5,10 @@ These requests supersede older rules in the play guide. Check items off when the
 ## Construction and workers
 
 - [x] Keep the same angle and aspect ratio during placement, construction and completion.
-- [ ] Replace temporary previews with staged construction art later.
+- [x] Replace temporary previews with staged construction art later.
 - [x] Treat unstarted placements as walkable, untargetable plans. Allow placement over friendly troops. Prompt the player to clear occupants when construction starts. Never trap, teleport or push soldiers through deliberate blockades.
 - [x] Put fields and other ground surfaces under units.
-- [ ] Keep buildings within their actual footprints.
+- [x] Keep buildings within their actual footprints.
 - [x] After a construction order, finish nearby friendly projects. Respect explicit orders and Stop. Leave unassigned workers idle.
 - [x] Start local gathering after building a mining camp, lumberyard, barn or field. Limit each field to one farmer including during deliveries.
 - [x] Allow drag placement of both wall types with a route preview and total price like pipelines.
@@ -17,20 +17,20 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Make walls wider and taller. Strengthen walls, towers, anti-tank guns and other dedicated defenses.
 - [x] Integrate 32 city styles, broaden narrow apartment models and fit the open runway hangar and taxiing aircraft to the 11 by 3 lot.
 - [ ] Evaluate larger airfield lots and full-size runway clearances.
-- [ ] Anchor fire to building surfaces, with eventual structural damage.
+- [x] Anchor fire to building surfaces, with eventual structural damage.
 - [x] Keep demolition rubble longer.
 
 ## Economy, match rules and interface
 
 - [x] Bring Steel home via road-bound warehouse trucks or container vessels between docks and naval yards. Support road bends, rally orders, blockades and repairs.
-- [ ] Hook dedicated truck and container vessel art to the existing trade and cargo roles once available.
+- [x] Hook dedicated truck and container vessel art to the existing trade and cargo roles once available.
 - [x] Make steel deposits last much longer and look metallic.
 - [x] Select resource nodes to inspect type and remaining amount.
 - [x] Group oil wells closer together and raise refinery cost so a few refineries serve longer pipeline networks.
 - [x] Retain last-seen enemy buildings under fog until scouted again. Never leak unseen changes.
 - [x] Lose on destruction of the last unit producer instead of HQ. Preserve resignation and political defeat. Update AI objectives and recovery.
-- [ ] Enter opens chat and submits named messages on the left. Add the “god mode” command for infinite resources and full vision with fair multiplayer handling.
-- [ ] Give commands, research and action buttons their own illustrated icons.
+- [x] Enter opens chat and submits named messages on the left. Add the “god mode” command for infinite resources and full vision with fair multiplayer handling.
+- [x] Give commands, research and action buttons their own illustrated icons.
 - [x] Left-align and compact the middle selection panel.
 - [x] Place economy and army scores above the minimap and navigation shortcuts, including idle workers, at its four corners.
 - [x] Scale bot production with sustained surpluses, available population and safe exits.
@@ -39,12 +39,12 @@ These requests supersede older rules in the play guide. Check items off when the
 
 - [x] Make infantry a little faster than a regular tank.
 - [x] Replace legacy infantry art across all 11 shared roles. Keep the unarmed civilian separate.
-- [ ] Launch visible tank shells on flat paths from the barrel. Draw physical artillery rounds and vary explosion effects.
-- [ ] Use moving missiles and torpedoes for submarines and other launchers, including a climbing and descending submarine missile.
+- [x] Launch visible tank shells on flat paths from the barrel. Draw physical artillery rounds and vary explosion effects.
+- [x] Use moving missiles and torpedoes for submarines and other launchers, including a climbing and descending submarine missile.
 - [x] Apply friendly fire to heavy artillery, bombing and nuclear blast areas.
 - [x] Double strategic weapon costs, increase blast damage and radius substantially, and synchronize warnings and AI evacuation.
 - [x] Use the detailed launch complex, sliding doors, rising missile and terminal descent to the designated impact point.
-- [ ] Extend the offscreen middle of strategic missile flight with a map trajectory.
-- [ ] Keep new planes inside the airport until dispatched and preserve mandatory return for service.
+- [x] Extend the offscreen middle of strategic missile flight with a map trajectory.
+- [x] Keep new planes inside the airport until dispatched and preserve mandatory return for service.
 - [x] Double initial and refueled endurance for fixed-wing aircraft.
-- [ ] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Normalize aircraft sizes, especially helicopters.
+- [x] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Normalize aircraft sizes, especially helicopters.
