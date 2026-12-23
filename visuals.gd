@@ -189,8 +189,9 @@ func lot(model,x,y):
 # Real overall length in meters, rotors included. Display size grows with
 # the 0.55 power of length so a bomber reads larger than a fighter without
 # covering a city block. A fighter keeps its current 2.56-tile footprint.
+# Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"airlift":44.,"awacs":46.,
- "apache":17.7,"lift":30.,"drone":8.,"strikeDrone":11.}
+ "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
 func air_size(k):
  return 2.556*pow(AIR_LENGTH[k]/19.,.55)
 

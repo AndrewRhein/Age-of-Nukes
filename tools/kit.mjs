@@ -671,35 +671,47 @@ function facilities(types,catalog,encode){
  }
 }
 
+// A real FPV strike quad, about half a tile across: carbon X frame, four motors with
+// two-blade props, battery on top, camera up front and an RPG warhead strapped below.
 function droneModel(catalog,encode){
   const key='fpv'
-  const root=new THREE.Group(),mat=color=>new THREE.MeshStandardMaterial({color})
-  const team=mat(0x306ae0),steel=mat(0x77838b),ink=mat(0x161e25),light=mat(0xe7e7d8),
-   concrete=mat(0x99978c),gold=mat(0xffb72c),red=mat(0xdc3526),dark=mat(0x414a51)
+  const root=new THREE.Group(),mat=color=>new THREE.MeshStandardMaterial({color:new THREE.Color(color).convertSRGBToLinear()})
+  const team=mat(0x306ae0),carbon=mat(0x1e2124),stack=mat(0x2f3338),motor=mat(0x50565c),bell=mat(0x9aa0a6),
+   cell=mat(0x3e444b),prop=mat(0x3a3f44),olive=mat(0x5e6644),nose=mat(0x4b5136),lens=mat(0x0e1012),strap=mat(0x26292c)
   function mesh(name,g,m,x,y,z,angle=0){
    const o=new THREE.Mesh(g,m)
    o.name=name;o.position.set(x,y,z);o.rotation.y=angle;root.add(o);return o
   }
   const box=(n,m,x,y,z,w,h,l,a)=>mesh(n,new THREE.BoxGeometry(w,h,l),m,x,y,z,a)
-  const tube=(n,m,x,y,z,r,h,t=r)=>mesh(n,new THREE.CylinderGeometry(t,r,h,24),m,x,y,z)
-  const parts={}
-   box('body',ink,0,0,0,.51,.18,.31)
-   box('body',team,0,.1,0,.4,.065,.29)
-   box('body',gold,.22,.052,0,.11,.13,.23)
-   for(const i of [-1,1]){
-    box('body',dark,0,.01,0,1,.063,.072,i*Math.PI/4)
-    for(const j of [-1,1]){
-     const x=.335*i,z=.335*j,id='blade'+i+'_'+j
-     tube('body',ink,x,.07,z,.08,.14)
-     tube('body',light,x,.14,z,.057,.04)
-     parts[id]=new V(x,.17,z)
-     box(id,ink,x,.17,z,.52,.024,.073)
-     for(const s of [-1,1])box(id,light,x+.227*s,.17,z,.066,.027,.074)
-    }
-   }
+  const tube=(n,m,x,y,z,r,h,t=r,seg=10)=>mesh(n,new THREE.CylinderGeometry(t,r,h,seg),m,x,y,z)
+  const parts={},arm=.155
+  // frame and electronics stack
+  for(const i of [-1,1])box('body',carbon,0,0,0,arm*2.9,.012,.026,i*Math.PI/4)
+  box('body',carbon,0,.004,0,.1,.012,.08)
+  box('body',stack,0,.026,0,.082,.032,.06)
+  box('body',cell,-.008,.058,0,.104,.032,.046)
+  box('body',strap,-.008,.058,0,.022,.036,.05)
+  box('body',team,-.062,.058,0,.006,.026,.03)
+  box('body',lens,.058,.03,0,.018,.024,.026)
+  box('body',stack,.051,.03,0,.006,.03,.034)
+  tube('body',carbon,-.05,.09,.02,.003,.07)
+  // warhead under the belly, nose forward
+  const warhead=tube('body',olive,.01,-.034,0,.024,.1)
+  warhead.rotation.z=Math.PI/2
+  const cone=tube('body',nose,.085,-.034,0,.024,.05,.006)
+  cone.rotation.z=-Math.PI/2
+  for(const x of [-.02,.03])box('body',strap,x,-.012,0,.01,.04,.052)
+  for(const i of [-1,1])for(const j of [-1,1]){
+   const x=arm*i,z=arm*j,id='blade'+i+'_'+j
+   tube('body',motor,x,.016,z,.02,.02)
+   tube('body',bell,x,.03,z,.017,.008)
+   parts[id]=new V(x,.038,z)
+   box(id,prop,x,.038,z,.15,.004,.016)
+   tube(id,bell,x,.038,z,.006,.008)
+  }
   const batches=collect({root,team},1,new V(),parts,o=>o.name)
   const portrait=next++,frame=raster(atlas,portrait,side,batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()])),0,null,1.29)
-  const keys=Object.keys(batches),width=1.2
+  const keys=Object.keys(batches),width=.5
   catalog[key]={kit:true,name:key,source:'kit',portrait,...frame,footprint:[width,width],s:1,keys,
    frames:[keys.map(k=>[encode(batches[k]),...(parts[k]||new V()).toArray()])],tip:null,tipPart:0,turret:false}
  }
