@@ -364,7 +364,9 @@ func dispatch_effects():
    if effects.size()>=(94 if session.stress else 256):continue
    var pt=Vector3(f.x,.4,f.y)
    var end=pt
-   var kind="wreck" if f.k in vis.ARMOR else "blast"
+   var def=db.types[f.k]
+   # Every ground vehicle goes up in the same heavy blast as armour.
+   var kind="wreck" if not def.get("b",false) and not def.get("air",false) and not def.get("sea",false) else "blast"
    if f.get("sky",false):end.y=f.get("height",2.5)
    effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else 1.12,f.t])
    continue
@@ -372,7 +374,7 @@ func dispatch_effects():
   var start=vis.muzzle(f)
   var to_air=f.get("toAir",false)
   var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
-  var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t)}
+  var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t),"launcher":vis.launcher_length(f)}
   if f.get("bomb",false):
    opts.style="bomb"
    opts.flight=.1*f.flight
@@ -996,9 +998,9 @@ func launch_demo(k,amount,release=true):
  var now=vis.fx.clock
  if k in ["arty","mlrs","mortar","bomber"]:
   target.y=.14
-  vis.fx.fire(start,target,k,{"flight":.7,"born":now})
+  vis.fx.fire(start,target,k,{"flight":.7,"born":now,"launcher":vis.launcher_length(shot)})
   vis.fx.blast(target,k,now+.7)
- else:vis.fx.fire(start,target,k,{"born":now})
+ else:vis.fx.fire(start,target,k,{"born":now,"launcher":vis.launcher_length(shot)})
  inspect_firing+=1
  tone(49,.33,true)
 
@@ -1626,7 +1628,10 @@ func paint():
   var t=(p-Vector2(w*.5,pp[1]+4)).round()
   box(t.x-1,t.y-1,w+2,4,Color("131814"))
   box(t.x,t.y,w,2,Color("cb3b33"))
-  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d") if own(u) else Color("58cdd9") if friendly(u[2]) else Color("ee5542"))
+  # Every bar reads the same: green health over the red that is lost.
+  # Another seat's colour shows as a small tab at the bar's left end.
+  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d"))
+  if not own(u):box(t.x-4,t.y-1,3,4,vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)])
   if sel and u[19]:
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
@@ -1688,6 +1693,7 @@ func flight_point(a,b,t,height):
  return a.lerp(b,t)-Vector2(0.,height*4.*t*(1.-t))
 
 # Draw from the interpolated match clock so pausing freezes every plume.
+# Damaged buildings smoke, thicker as they weaken; they show no flames.
 func building_damage(u,rig,tiles:float):
  var hp=float(u[7])/u[8]
  var width=tiles*zoom*21.
@@ -1696,11 +1702,6 @@ func building_damage(u,rig,tiles:float):
   var phase=motion.cursor*.1+int(u[0])*.73+j*2.13
   var seat=proj(vis.damage_point(rig,u[14],j))
   var scale_fx=clampf(width*.52,16*zoom,65*zoom)
-  if hp<.42:
-   for i in 3:
-    var flicker=.82+.15*sin(phase*17.+i)+.1*cos(phase*28.+i*3.)
-    var pt=seat+Vector2((i-1)*.18+.04*sin(phase*11.),-.14 if i==1 else .0)*scale_fx
-    burst(pt,scale_fx*flicker*(.82 if i==1 else .57),1,.89)
   for i in 3:
    var life=fposmod(phase*.57+i/3.,1.)
    var pos=seat+Vector2(.54*life+.045*sin(phase*4.+i),-1.46*life)*scale_fx

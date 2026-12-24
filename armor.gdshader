@@ -38,7 +38,8 @@ void fragment(){
   }
   float grain=fract(sin(dot(floor(FRAGCOORD.xy),vec2(11.133,72.327)))*4182.28)-.5;
   if(id<0.)base*=1.18;
-  base=mix(base,vec3(.15,.128,.105)+base*.46,scorch);
+  // A burnt-out wreck: charred paint with only a trace of its camouflage.
+ base=mix(base,vec3(.085,.074,.064)+base*.26,scorch);
   // Open the outer wall only. The inside of the far wall stays and takes
   // the dark cavity color, so a breach reads as a hollow, not a cutout.
   if(break_a.z>0.){
