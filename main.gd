@@ -261,7 +261,7 @@ func update_intel(fresh,light,ending_god=false):
  for id in units:
   if fresh.has(id):continue
   var u=units[id]
-  if not ending_god and not own(u) and db.types[u[1]].get("b",false):
+  if not ending_god and not friendly(u[2]) and db.types[u[1]].get("b",false):
    last_seen[id]=u
   else:vis.remove(id)
  for id in last_seen.keys():
@@ -522,8 +522,15 @@ func home():
  label("Battlefield",x,y+206,200,26,15,FADE)
  label("Armies",x+208,y+206,86,26,15,FADE)
  label("Computer",x+302,y+206,115,26,15,FADE)
- choice(db.maps,profile.map,x,y+235,198,func(i):profile.map=i)
- choice(["2","3","4"],profile.count-2,x+208,y+235,84,func(i):profile.count=i+2)
+ var armies=choice(["2","3","4"],profile.count-2,x+208,y+235,84,func(i):profile.count=i+2)
+ var set_map=func(i):
+  profile.map=i
+  armies.disabled=db.maps[i]=="Team Islands"
+  if armies.disabled:
+   profile.count=4
+   armies.select(2)
+ set_map.call(profile.map)
+ choice(db.maps,profile.map,x,y+235,198,set_map).tooltip_text="Islands gives each army a separate shore. Team Islands pairs North against South in a 2v2 with shared sight."
  choice(["Peaceful","Standard","Veteran"],profile.level,x+302,y+235,110,func(i):profile.level=i)
  button("Conquest",x,y+299,412,49,play.bind(false,false,true),true).tooltip_text="Start in the 2000s with a city, troops and large stockpiles. Destroy every enemy unit producer."
  label("2000s    /    Established base    /    500 population",x+9,y+349,406,22,13,GOLD)
@@ -689,7 +696,8 @@ func lobby_ui():
   var i=0
   for member in r.players:
    var line=y+95+36*i
-   label(member.name,x,line,325,32,18,vis.palette[i])
+   var side=("North   " if i%2==0 else "South   ") if db.maps[int(r.map)]=="Team Islands" else ""
+   label(side+member.name,x,line,325,32,18,vis.palette[i])
    label(db.nations[int(member.civ)][0],x+339,line,233,32)
    label("Host" if i==0 else "Ready" if member.ready else "Waiting",x+660,line,128,32)
    i+=1
@@ -705,7 +713,8 @@ func lobby_ui():
   box.text_submitted.connect(func(_t):talk.call())
   button("Send",x+440,y+403,85,38,talk)
   if id==0:
-   button("Launch match",x+592,y+403,198,38,request.bind("start"),true).disabled=r.players.size()<2 or not r.players.all(func(m):return m.ready)
+   var required=4 if db.maps[int(r.map)]=="Team Islands" else 2
+   button("Launch match",x+592,y+403,198,38,request.bind("start"),true).disabled=r.players.size()<required or not r.players.all(func(m):return m.ready)
   else:
    var rdy=r.players[id].ready
    button("Cancel ready" if rdy else "Ready up",x+592,y+403,198,38,request.bind("ready",{"ready":not rdy}),true)
@@ -713,6 +722,8 @@ func lobby_ui():
 
 func own(u):
  return u[2]==session.seat
+func friendly(seat):
+ return seat==session.seat or (session.get("teams",false) and seat>=0 and int(seat)%2==int(session.seat)%2)
 func unit_name(u):
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
@@ -806,7 +817,7 @@ func refresh():
  var u=one()
  var finished=state.win!=-1 or state.dead
  if finished:chatting=false
- var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
+ var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  if tag==ui_tag:return
  ui_tag=tag
@@ -814,7 +825,11 @@ func refresh():
  if finished or showing_menu:
   var x=size.x/2-154
   var y=size.y/2-110
-  label(("Draw" if state.win==-2 else "Victory" if state.win==session.seat else "Defeat") if finished else "Command menu",x,y,318,46,27,GOLD)
+  var result="Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
+  if state.dead and state.win==-1 and session.get("teams",false):
+   result="Army eliminated"
+   label("Your teammate is still fighting.",x,y+60,318,40,17,FADE)
+  label(result if finished else "Command menu",x,y,318,46,27,GOLD)
   if not finished:
    button("Resume",x,y+62,308,43,menu,true)
    button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;refresh())
@@ -938,7 +953,7 @@ func order(pt,id):
   return
  if not one() or not own(one()):return
  var target=units.get(id)
- var hostile=target!=null and not own(target) and intent!="bombard"
+ var hostile=target!=null and not friendly(target[2]) and intent!="bombard"
  order_serial+=1
  if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
@@ -1193,7 +1208,7 @@ func paint():
   var t=(p-Vector2(w*.5,pp[1]+4)).round()
   box(t.x-1,t.y-1,w+2,4,Color("131814"))
   box(t.x,t.y,w,2,Color("cb3b33"))
-  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d") if own(u) else Color("ee5542"))
+  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d") if own(u) else Color("58cdd9") if friendly(u[2]) else Color("ee5542"))
   if sel and u[19]:
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)

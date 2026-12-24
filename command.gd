@@ -504,7 +504,7 @@ func actions():
    txt("F2   ·   View the technology tree",20,top+145,12,Color("c0cdc8"),258,TEXT)
    return
   elif producers:s="Click a queue slot to cancel."
-  elif not g.own(unit):s="Viewing an enemy position."
+  elif not g.own(unit):s="Viewing an allied position." if g.friendly(unit[2]) else "Viewing an enemy position."
   elif unit[9]>0:s="Assign workers to finish construction."
   elif db.types[unit[1]].get("b",false):s="Select workers to build or repair."
   elif group.size()>1:s="Ctrl + number saves a control group."
@@ -771,7 +771,7 @@ func stats(u,x,y,w,civ,friendly):
  if u[30] and k not in ["worker","engineer"]:tail="%d queued waypoints"%u[30].size()
  if k in ["worker","engineer"] and (u[30] or u[24]):
   tail="%s   ·   %d sites left   ·   %d queued orders"%[job(u),u[24].size()+int(u[15]=="build"),u[30].size()]
- if not friendly:tail="Enemy unit   ·   Base statistics"
+ if not friendly:tail="Allied unit   ·   Base statistics" if g.friendly(u[2]) else "Enemy unit   ·   Base statistics"
  txt(tail,x,y+146,13,INK,w,TEXT)
 
 func formation():

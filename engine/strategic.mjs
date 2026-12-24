@@ -58,7 +58,7 @@ export function control(w,p,a,c,x,y){
  announce(w,p.name+' initiated a nuclear launch! Disperse or destroy the silo now.')
 }
 function impact(w,s){
- const defenses=w.active.filter(u=>u.k==='samSite'&&u.i!==s.i&&!u.build&&u.hp>0&&Math.hypot(u.x-s.x,u.y-s.y)<=12)
+ const defenses=w.active.filter(u=>u.k==='samSite'&&!w.allied(u.i,s.i)&&!u.build&&u.hp>0&&Math.hypot(u.x-s.x,u.y-s.y)<=12)
  if(new Set(defenses.map(a=>a.i)).size<defenses.length){
   announce(w,'Nuclear missile intercepted by paired SAM batteries.')
   return

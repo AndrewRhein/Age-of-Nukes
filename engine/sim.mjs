@@ -1,4 +1,5 @@
 import * as strategic from './strategic.mjs'
+import {islandMap,islandStarts,islandHeight,TEAM_ISLANDS} from './islands.mjs'
 import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from './rules.mjs'
 import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
@@ -28,19 +29,22 @@ export const basepoints=[[43,56],[165,152],[152,43],[56,165]];
 export class World{
  constructor(room,allowGod=false){
  this.allowGod=allowGod&&!room.code
+ this.islands=islandMap(room.map)
+ this.teams=room.map===TEAM_ISLANDS&&room.players.length===4
+ const starts=this.islands?islandStarts:basepoints
  this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.strikes=[];this.shells=[];this.fx=[];this.notes=[];this.chat=[];this.win=-1;this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  for(let j=0;j<N*N;j++){
  let x=j%N+.5,y=(j/N|0)+.5,u=x-mid,v=y-mid;
- let d=83-Math.pow(Math.abs(u)**3.4+Math.abs(v)**3.4,1/3.4)+1.35*Math.cos(u*.38)*Math.cos(v*.38)+.7*Math.cos(u*.68)*Math.cos(v*.68);
+ let d=this.islands?islandHeight(room.map,u,v):83-Math.pow(Math.abs(u)**3.4+Math.abs(v)**3.4,1/3.4)+1.35*Math.cos(u*.38)*Math.cos(v*.38)+.7*Math.cos(u*.68)*Math.cos(v*.68);
  if(room.map===1)d-=Math.max(0,28-Math.abs(u)*1.3);
  if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23+1.7*Math.cos(u*.5));
- for(let [a,b] of basepoints)d=Math.max(d,17-Math.hypot(x-a,y-b));
+ for(let [a,b] of starts)d=Math.max(d,17-Math.hypot(x-a,y-b));
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  room.players.forEach((m,i)=>{
- const [x,y]=basepoints[i],p={...m,id:i,god:false,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ const [x,y]=starts[i],p={...m,id:i,god:false,stock:[435,555,360,205,300],taxCarry:0,limits:{...countryLimits[m.civ]},sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
  p.origin={x:x+.5,y:y+.5}
  p.hq=this.add(i,'hq',x+.5,y+.5);
  this.add(i,'home',x-5,y+1);this.add(i,'camp',x+1.5,y-5.5);this.add(i,'farm',x+6.5,y-.5);this.add(i,'field',x+10.5,y-.5);
@@ -80,7 +84,7 @@ export class World{
  if(r===3){
   // Use a smaller number of paired outlying deposits. Preserve the
   // starting well and avoid consuming random numbers used for terrain.
-  const away=(x,y)=>basepoints.every(([a,b])=>Math.hypot(x-a,y-b)>22)
+  const away=(x,y)=>starts.every(([a,b])=>Math.hypot(x-a,y-b)>22)
   if(i%12===4&&away(x,y)&&reserve(this,x,y)){
    for(const [dx,dy] of [[6,0],[0,-6],[-6,0],[0,6]]){
     if(away(x+dx,y+dy)&&reserve(this,x+dx,y+dy,5))break
@@ -91,14 +95,14 @@ export class World{
  let many=r===1?12+rand()*24:4;
  for(let j=0;j<many;j++){
  let X=Math.round(x+(rand()-.5)*Math.sqrt(many)),Y=Math.round(y+(rand()-.5)*Math.sqrt(many));
- if(this.free(X,Y)&&basepoints.every(([a,b])=>Math.hypot(X-a,Y-b)>20))this.node(X,Y,r)
+ if(this.free(X,Y)&&starts.every(([a,b])=>Math.hypot(X-a,Y-b)>20))this.node(X,Y,r)
  }}
  this.recount();
  if(room.city&&!room.code&&!room.conquest)this.city();
  }
  // Optional solo scene, using the actual placement grid, economy and unit orders.
  city(){
-  const p=this.players[0],[X,Y]=basepoints[0];
+  const p=this.players[0],X=Math.floor(p.origin.x),Y=Math.floor(p.origin.y);
   supplyBase(this,p)
   const plot=(k,x,y)=>{
    const s=this.snap(k,X+x,Y+y)
@@ -370,7 +374,7 @@ export class World{
     }
     return
    }
-   const assault=tar?.b&&tar.i!==i&&tar.i>=0
+   const assault=tar?.b&&tar.i>=0&&!this.allied(tar.i,i)
    const march=group.length>=12&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
@@ -558,9 +562,10 @@ export class World{
    }
    return best
  }
+ allied(a,b){return a===b||this.teams&&a>=0&&b>=0&&(a%2===b%2)}
  can(u,t){
    const d=types[u.k],v=types[t.k]
-   if(!v||t.plan||t.inside||t.hp<=0||t.i===u.i||t.i<0)return false
+   if(!v||t.plan||t.inside||t.hp<=0||this.allied(t.i,u.i)||t.i<0)return false
    if(v.sub&&t.depth==='submerged'&&!d.sonar)return false
    if(v.air&&t.landed)return !d.only
    if(d.only)return !!v[d.only]
@@ -1014,7 +1019,7 @@ export class World{
      !(threat&&target===threat&&this.gap(u,target)<=range)){
    let best=Infinity
    for(const v of this.nearby(u,range+(u.size||1))){
-    if(v.k!=='fpv'||v.i===u.i||v.hp<=0)continue
+    if(v.k!=='fpv'||this.allied(v.i,u.i)||v.hp<=0)continue
     const gap=this.gap(u,v)
     if(gap<=range&&gap<best){target=v;best=gap}
    }
@@ -1166,6 +1171,8 @@ export class World{
  delete this.ids[o.id];return false
  });
  this.fx=this.fx.filter(f=>this.tick-f.t<10);this.recount();
- let live=this.players.filter(p=>!p.dead);if(live.length<=1)this.win=live[0]?.id??-2
+ const live=this.players.filter(p=>!p.dead)
+ if(!live.length)this.win=-2
+ else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
  }
 }

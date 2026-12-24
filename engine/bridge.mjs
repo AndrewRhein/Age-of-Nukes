@@ -1,4 +1,5 @@
 import {observe} from './recon.mjs'
+import {ISLANDS,TEAM_ISLANDS,islandMap,islandShore} from './islands.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
 import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
@@ -21,9 +22,16 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN24 '
+const protocol='AoN26 '
 const compatible=r=>typeof r?.name==='string'&&
- (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
+ r.name.startsWith(protocol)&&/^[CS][IT]? /.test(r.name.slice(protocol.length))
+// Keep island identities in the versioned room prefix. Older relays only
+// understand the original three map indices, even when listing a room.
+function decode(r){
+ const title=r.name.slice(protocol.length)
+ const extra=title[1]==='I'?ISLANDS:title[1]==='T'?TEAM_ISLANDS:null
+ return {...r,...(extra?{map:extra}:{}),conquest:title[0]==='C',name:title.slice(extra?3:2)}
+}
 const mismatch='Different PC game version. Restart the launcher to update.'
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
@@ -47,8 +55,8 @@ function terrain(){
  resources=new Set(nodes.map(u=>u.id))
  const p=w.players[seat]
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
-   players:w.players.map(({name,civ})=>({name,civ})),
-   terrain:b64(Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
+   teams:w.teams,players:w.players.map(({name,civ})=>({name,civ})),
+   terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r])})
 }
 function start(r,id=0,large=false,solo=false){
@@ -152,18 +160,21 @@ async function handle(m){
  }
  if(m.op==='solo'){
   generation++
-  const players=Array.from({length:m.stress?4:m.front?2:m.count},(_,i)=>{
+  const players=Array.from({length:m.stress?4:m.front?2:m.map===TEAM_ISLANDS?4:m.count},(_,i)=>{
    const c=m.stress?1:(m.civ+i)%4
    return {name:i?nations[c][0]:m.name,civ:c,bot:i>0&&!m.stress}
   })
-  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2},0,m.stress,true)
+  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2},0,m.stress,true)
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ
   try{
    const opts={...m.args}
    if(m.action==='create'){
-    opts.title=protocol+(opts.conquest?'C ':'S ')+opts.title
+    const tag=opts.map===TEAM_ISLANDS?'T':opts.map===ISLANDS?'I':''
+    opts.title=protocol+(opts.conquest?'C':'S')+tag+' '+opts.title
+    if(opts.map===TEAM_ISLANDS)opts.cap=4
+    if(islandMap(opts.map))opts.map=0
     delete opts.conquest
    }
    if(m.action==='join'){
@@ -172,10 +183,10 @@ async function handle(m){
     if(!compatible(peek.room))throw Error(mismatch)
    }
    const v=await api(m.action,opts)
-   const decode=r=>({...r,conquest:r.name.startsWith(protocol+'C '),name:r.name.slice(protocol.length+2)})
    if(v.rooms)v.rooms=v.rooms.filter(compatible).map(decode)
    if(v.room&&!compatible(v.room))throw Error(mismatch)
    if(v.room)v.room=decode(v.room)
+   if(v.room?.start&&v.room.map===TEAM_ISLANDS&&v.room.players.length!==4)throw Error('Team Islands requires four players.')
    if(gen!==generation)return
    if(v.room){room=v.room;seat=v.seat;if(room.start){start(room,seat);return}}
    send({lobby:v})

@@ -97,6 +97,17 @@ Food, Timber and Steel take 2.5, 2.0 and 1.6 seconds of work per standard load a
 - **Income** — Traders visit home, collect Steel at the other end and bring it home repeatedly. Select one to see the load and payout. Greater straight-line separation pays more. At 20 tiles a truck carries 15 Steel and a vessel carries 30. A winding road takes longer for the same payout. Markets still exchange stockpiles.
 - **Raids** — Trucks use the shortest connected stretch of finished pavement, including bridges. A cut forces a detour or stops the trucks until repaired. Parked armor can block traffic. Ctrl+I cycles blocked crews and traders. Killing a loaded trader denies the delivery.
 
+## Island battlefields
+
+Choose a battlefield on the home screen before starting solo play or hosting a room.
+
+- **Islands** gives two to four rival commanders separate home islands. The large central island and four smaller outposts share one open sea.
+- **Team Islands** pairs the first and third commanders in the north against the second and fourth in the south. Three small islands divide the channel. Solo play fills the other seats with computers. Multiplayer requires four ready players.
+
+Teammates share vision and victory. Each commander keeps control of their own units and resources. Direct targeting excludes allies. Keep allies clear of area fire. If you lose your last producer, your teammate can still win for both of you.
+
+Build a port early. Ships and aircraft can attack across the channels, and transports can carry troops to another shore. **City start** gives you a shipyard and both submarine types to try right away.
+
 ## Victory and recovery
 
 In every match, destroy the last completed unit producer of every rival. HQ, warehouses, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
@@ -183,6 +194,7 @@ node tools/building_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
+node tools/islands_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
@@ -190,6 +202,7 @@ node tools/chat_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
+godot --headless --script tools/islands_test.gd
 godot --headless --script tools/crew_test.gd
 godot --headless --script tools/repair_test.gd
 godot --headless --script tools/kit_test.gd

@@ -7,11 +7,14 @@ import {once} from 'node:events'
 const mock=`
 let name
 globalThis.fetch=async(_,options)=>{
- const {op,title,code,q,after}=JSON.parse(options.body)
+ const {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
  const old={name:'AoN23 C Old'}
- if(op==='create'){name=title;data={room:{name},seat:0}}
- else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:name.slice(0,-6)+'X Game'}]}
+ if(op==='create'){
+  if(map>2||title.includes('CT ')&&cap!==4)throw Error('Invalid relay options')
+  name=title;data={room:{name},seat:0}
+ }
+ else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:name.split(' ')[0]+' X Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
  else if(op==='sync'){
@@ -48,6 +51,15 @@ try{
   for(const code of ['old','race'])assert.match((await request('join',{code})).error,/version/)
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
+ for(const map of [3,4]){
+  const room={name:'Harbor',conquest:true,map}
+  const created=await request('create',{title:'Harbor',map,conquest:true,cap:2})
+  assert.deepEqual(created.lobby.room,room)
+  assert.deepEqual((await request('list')).lobby.rooms,[room])
+  assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
+  if(map===4)assert.match((await request('join',{code:'match'})).error,/four players/)
+ }
+ await request('create',{title:'Game',conquest:false})
  console.log('Pass: current PC rooms, older versions and a room change between peek and join')
  const match=await request('join',{code:'match'})
  assert(match.online&&match.init)
