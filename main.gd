@@ -56,6 +56,7 @@ var busy=false
 var poll=0.
 var test=""
 var test_stage=0
+var crowd_seen={}
 var elapsed=0.
 var test_doors=0.
 var visual_clock=0.
@@ -73,7 +74,8 @@ var motion=preload("res://motion.gd").new()
 var waiting_fx=[]
 var choosing_rally=false
 var intent=""
-var formation="line"
+# "unit": each unit moves in its own stored formation (see engine reform).
+var formation="unit"
 var show_vision=true
 var msg=""
 var match_msg=""
@@ -189,10 +191,10 @@ func network():
     if test in ["desert","oasis","dunes"]:
      profile.map=["desert","oasis","dunes"].find(test)+3
      play(false,false)
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups"]:
      if test=="strategy":profile.civ=1
      if test=="foreign":profile.civ=2
-     play(test in ["strategy","city","panel","wide","runway","dive","commands"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -221,7 +223,7 @@ func receive(p):
  elif p.has("init"):
   session=p
   deck.reset()
-  formation="line"
+  formation="unit"
   intent=""
   motion.reset(p.online)
   waiting_fx.clear()
@@ -1189,6 +1191,39 @@ func set_place(k):
  attack=false
  checked=Vector2(-1,-1)
  check={}
+# Control groups, AOE2 style: Ctrl+number stores the selection (Ctrl+Shift
+# adds to the group), the number selects the group, Shift+number adds it to
+# the selection, and pressing the number twice quickly centres the camera.
+var last_group_key=-1
+var last_group_at=-1000
+func control_group(key,assign,add):
+ var n=key-KEY_0
+ if assign:
+  var list=groups.get(key,[]).duplicate() if add else []
+  for id in selected:
+   if not list.has(id) and units.has(id) and own(units[id]):list.append(id)
+  if list:groups[key]=list
+  else:groups.erase(key)
+  deck.flash("Group %d: %d selected"%[n,list.size()] if list else "Group %d cleared"%n)
+  last_group_key=-1
+  return
+ var members=groups.get(key,[]).filter(func(id):return units.has(id))
+ if not members:return
+ var now=Time.get_ticks_msec()
+ var again=key==last_group_key and now-last_group_at<450 and not add
+ last_group_key=-1 if add or again else key
+ last_group_at=now
+ set_place("")
+ survey=0
+ if add:
+  for id in members:
+   if not selected.has(id):selected.append(id)
+ else:selected=members.duplicate()
+ if again:
+  var sum=Vector2.ZERO
+  for id in members:sum+=Vector2(units[id][3],units[id][4])
+  center_at(sum/members.size())
+ refresh()
 func select_all(mode):
  selected=[]
  for u in units.values():
@@ -1408,12 +1443,14 @@ func _unhandled_input(e):
     delete_one()
     delete_held=0.
     delete_wait=.42
-  if e.keycode>=KEY_0 and e.keycode<=KEY_9:
-   if e.ctrl_pressed:groups[e.keycode]=selected.duplicate()
-   elif groups.has(e.keycode):
-    set_place("")
-    selected=groups[e.keycode].filter(func(id):return units.has(id))
-    refresh()
+  # The number row by position too, so layouts that need Shift for digits work.
+  var digit=-1
+  for code in [e.keycode,e.physical_keycode]:
+   if digit<0 and code>=KEY_0 and code<=KEY_9:digit=code
+   elif digit<0 and code>=KEY_KP_0 and code<=KEY_KP_9:digit=KEY_0+code-KEY_KP_0
+  if digit>=0:
+   control_group(digit,e.ctrl_pressed or e.meta_pressed,e.shift_pressed)
+   return
  if page not in ["game","inspect"] or showing_menu or chatting:return
  if e is InputEventMouseMotion:
   mouse=e.position
@@ -1762,6 +1799,121 @@ func qa():
     return
    print("Verified launch confirmation, countdown, doors, missile route and reset")
    get_tree().quit()
+  return
+ # Control groups and per-unit formations, driven through the real key
+ # handler and command buttons on the city start.
+ if test=="groups":
+  if not state or not deck.buttons:return
+  var army=units.values().filter(func(a):return own(a) and not db.types[a[1]].get("b",false) and db.types[a[1]].category!="Civil" and not db.types[a[1]].get("air",false) and not db.types[a[1]].get("sea",false)).map(func(a):return int(a[0]))
+  var crew=units.values().filter(func(a):return own(a) and a[1]=="worker").map(func(a):return int(a[0]))
+  var press=func(code,ctrl=false,shift=false):
+   var key=InputEventKey.new()
+   key.pressed=true
+   key.keycode=code
+   key.ctrl_pressed=ctrl
+   key.shift_pressed=shift
+   _unhandled_input(key)
+  if test_stage==0:
+   army.sort()
+   selected=army.duplicate()
+   press.call(KEY_1,true)
+   selected=crew.slice(0,3)
+   press.call(KEY_2,true)
+   selected=[]
+   press.call(KEY_1)
+   var picked=selected.duplicate()
+   picked.sort()
+   if picked!=army or place or attack or intent:
+    printerr("Group 1 did not select the stored army ",picked.size()," of ",army.size())
+    get_tree().quit(41)
+    return
+   press.call(KEY_KP_2,false,true)
+   if selected.size()!=army.size()+3 or not crew.slice(0,3).all(func(id):return selected.has(id)):
+    printerr("Shift+2 did not add group 2 to the selection")
+    get_tree().quit(42)
+    return
+   press.call(KEY_2)
+   var before=focus
+   press.call(KEY_2)
+   if selected.size()!=3 or focus.distance_to(before)<.5:
+    printerr("Double tap on 2 did not centre the camera on group 2 ",selected.size()," ",before," ",focus)
+    get_tree().quit(43)
+    return
+   press.call(KEY_7)
+   if selected.size()!=3:
+    printerr("An empty group changed the selection")
+    get_tree().quit(44)
+    return
+   print("Verified control groups: store, select, add with Shift, numpad, double-tap centring")
+   selected=army.duplicate()
+   crowd_seen={"start":army.map(func(id):return Vector2(units[id][3],units[id][4])),"tick":state.tick}
+   zoom=2.2
+   center_on(units[army[0]])
+   snap_qa("before")
+   deck.activate("box",false)
+   test_stage=1
+   elapsed=0.
+  elif test_stage==1:
+   if state.tick<crowd_seen.tick+30:return
+   snap_qa("after")
+   var shaped=army.filter(func(id):return units.has(id) and units[id][35]=="box").size()
+   var moved=0
+   for i in army.size():
+    if units.has(army[i]) and Vector2(units[army[i]][3],units[army[i]][4]).distance_to(crowd_seen.start[i])>.3:moved+=1
+   if shaped!=army.size() or moved<army.size()/3:
+    printerr("Box formation not stored or not formed on the spot: ",shaped," box, ",moved," moved of ",army.size())
+    get_tree().quit(45)
+    return
+   if deck.common_shape(army.map(func(id):return units[id]))!="box":
+    printerr("Active formation is not the selection's")
+    get_tree().quit(46)
+    return
+   var mixed=army.slice(0,2).map(func(id):return units[id])+crew.map(func(id):return units[id])
+   if deck.common_shape(mixed)!="line":
+    printerr("Most common formation should be Line for mostly untouched workers")
+    get_tree().quit(47)
+    return
+   print("Verified per-unit Box formation, re-forming on the spot and most-common display")
+   test_stage=2
+  elif state.tick>=crowd_seen.tick+110:
+   snap_qa("formed")
+   get_tree().quit()
+  return
+ # Crowd check: march the city army out through its gate and back, count
+ # touching hulls in every snapshot and capture the march (IT_CAPTURE).
+ if test=="crowd":
+  if not state or not deck.buttons:return
+  var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")
+  if not hq:return
+  var base=Vector2(hq[0][3],hq[0][4])
+  if test_stage==0:
+   selected=units.values().filter(func(a):return own(a) and not db.types[a[1]].get("b",false) and db.types[a[1]].category!="Civil" and not db.types[a[1]].get("air",false) and not db.types[a[1]].get("sea",false)).map(func(a):return int(a[0]))
+   zoom=float(OS.get_environment("IT_ZOOM")) if OS.get_environment("IT_ZOOM") else 2.4
+   center_at(base+Vector2(3,22))
+   order(base+Vector2(1,27),0)
+   crowd_seen={"touch":0,"frames":0,"tick":-1}
+   test_stage=1
+   elapsed=0.
+  else:
+   if state.tick!=crowd_seen.tick:
+    crowd_seen.tick=state.tick
+    crowd_seen.frames+=1
+    var group=selected.filter(func(id):return units.has(id)).map(func(id):return units[id])
+    for i in group.size():
+     for j in range(i+1,group.size()):
+      var a=group[i]
+      var b=group[j]
+      # Rough drawn widths: infantry .25, vehicles .62 (engine hull discs).
+      var r=(.62 if db.types[a[1]].get("armor",false) else .25)+(.62 if db.types[b[1]].get("armor",false) else .25)
+      if Vector2(a[3],a[4]).distance_to(Vector2(b[3],b[4]))<r*.8:crowd_seen.touch+=1
+   var shot=int(elapsed/1.5)
+   if shot>=test_stage and shot<=8:
+    snap_qa("%d"%shot)
+    test_stage=shot+1
+    if shot==4:order(base+Vector2(9,9),0)
+   if elapsed>14.:
+    print("Crowd march: ",crowd_seen.touch," touching pairs over ",crowd_seen.frames," snapshots")
+    get_tree().quit()
   return
  if test=="orders":
   if not state:return
