@@ -5,13 +5,17 @@ class Field:
  var visibility=Image.create_empty(16,16,false,Image.FORMAT_L8)
  var forest
  var pads=[]
+ var detailed_nature=true
+ var plant_calls=0
  func update_wells(deposits,_ending_god):pads=deposits
  var objs={}
  var removed=[]
  func remove(id):
   removed.append(id)
   objs.erase(id)
- func plant(node):objs[int(node[0])]=true
+ func plant(node):
+  plant_calls+=1
+  objs[int(node[0])]=true
  func set_fog(_fog,_shade):pass
 
 class Deck:
@@ -27,6 +31,8 @@ func check(game):
  game.vis=Field.new()
  game.deck=Deck.new()
  game.session={"seat":0,"online":true,"nodes":[[4,6.5,5.5,10,1.,0],[5,7.5,5.5,10,1.,0]]}
+ game.index_resources(game.session.nodes)
+ game.nodes.clear()
  game.vis.forest=preload("res://visuals.gd").Forest.new(Image.create_empty(16,16,false,Image.FORMAT_RGB8),game.session.nodes,false)
  game.state={"tick":120}
  game.focus=Vector2(79,84)
@@ -65,7 +71,7 @@ func check_forest(game):
  terrain.fill(sand)
  game.session.nodes=[tree]
  game.units={}
- game.nodes={6:tree}
+ game.index_resources(game.session.nodes)
  game.vis.plant(tree)
  var point=game.screen(Vector2(8.5,7.5),.78)
  game.vis.visibility.set_pixel(8,7,Color8(108,108,108))
@@ -173,14 +179,83 @@ func check_preview(game):
  game.preview_site(site+Vector2.RIGHT)
  return game.check.is_empty()
 
+func check_overlap(game):
+ var back=[41,6.5,6.5,0,1.,1]
+ var front=[42,7.5,7.5,0,1.,1]
+ game.vis=Field.new()
+ game.vis.visibility.fill(Color.WHITE)
+ game.units={}
+ game.focus=Vector2(7,7)
+ game.index_resources([back,front])
+ game.vis.plant(back)
+ game.vis.plant(front)
+ # Both stems project onto this column. The nearer crown covers the
+ # rear stem regardless of which side of the forest the camera entered.
+ var pixel=game.screen(Vector2(7.5,7.5),1.25)
+ if game.pick(pixel)!=42:
+  printerr("A rear tree intercepted the visible crown")
+  return false
+ game.vis.visibility.set_pixel(7,7,Color.BLACK)
+ return game.pick(pixel)==41
+
+func check_grid(game):
+ game.vis=Field.new()
+ game.vis.visibility=Image.create_empty(208,208,false,Image.FORMAT_L8)
+ game.vis.visibility.fill(Color.WHITE)
+ var source=[]
+ for y in range(0,208,4):
+  for x in range(0,208,4):
+   source.append([source.size()+1,x+.5,y+.5,6,1.22,1])
+ game.index_resources(source)
+ var grid=game.resource_grid
+ # Cross negative bucket coordinates, jump across the map, resize,
+ # and traverse the detail thresholds in both directions.
+ var center=Vector2(40.5,116.5)
+ for view in [[center,1.632,true],[center+Vector2(2,-3),1.25,true],
+  [Vector2(176,23),.45,false],[Vector2(176,23),1.2,false],
+  [center,1.4,true],[center,3.,true]]:
+  game.focus=view[0]
+  game.zoom=view[1]
+  game.size=Vector2(1920,1080) if game.zoom<1. else Vector2(1280,720)
+  grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+  if game.vis.detailed_nature!=view[2]:return false
+  for n in source:
+   var expected=game.on_screen(Vector2(n[1],n[2]),100*game.zoom)
+   if game.vis.objs.has(n[0])!=expected:
+    printerr("Wrong resource visibility at ",view," for ",n)
+    return false
+  var calls=game.vis.plant_calls
+  grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+  if game.vis.plant_calls!=calls:return false
+ # A tiny pan with no boundary crossings leaves existing rigs alone.
+ var before=game.vis.plant_calls
+ game.focus+=Vector2(.01,0)
+ grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+ if game.vis.plant_calls!=before:return false
+ # Only the tall pine is visible. Its crown reaches the previous bucket.
+ game.vis.visibility.fill(Color.BLACK)
+ game.vis.visibility.set_pixel(int(center.x),int(center.y),Color.WHITE)
+ var top=game.screen(center,1.94*1.22)+Vector2.UP*20*game.zoom
+ var id=game.pick(top)
+ if id<0 or Vector2(game.nodes[id][1],game.nodes[id][2])!=center:return false
+ game.nodes.erase(id)
+ game.vis.remove(id)
+ for pos in [Vector2(180,15),center]:
+  game.focus=pos
+  grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+ if game.vis.objs.has(id):return false
+ game.reconcile_replay({"restored":[id]})
+ grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+ return game.vis.objs.has(id)
+
 func _init():
  var game=preload("res://main.gd").new()
  for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
- var passed=check(game) and check_forest(game) and check_oil(game) and check_preview(game)
+ var passed=check(game) and check_forest(game) and check_oil(game) and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:
-  printerr("Unexpected replay state, restored resources or placement preview")
+  printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: replay controls, reassigned IDs, forest memory, oil inspection, pump snapping, placement and pipeline forecasts")
+ print("Pass: replay controls, reassigned IDs, forest memory, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

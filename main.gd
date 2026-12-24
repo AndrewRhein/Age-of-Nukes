@@ -27,6 +27,7 @@ var session={}
 var state={}
 var units={}
 var nodes={}
+var resource_grid
 var survey=0
 var last_seen={}
 var focus=Vector2.ZERO
@@ -232,7 +233,6 @@ func receive(p):
   clear()
   state={}
   units.clear()
-  nodes.clear()
   last_seen.clear()
   survey=0
   selected.clear()
@@ -245,7 +245,7 @@ func receive(p):
    match_msg=""
   showing_menu=false
   vis.battlefield(p)
-  for o in p.nodes:nodes[int(o[0])]=o
+  index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
   zoom=FIELD_ZOOM
   move_camera()
@@ -294,14 +294,19 @@ func receive(p):
   waiting_fx.append_array(p.fx)
   refresh()
 
+func index_resources(source):
+ resource_grid=preload("res://resource_grid.gd").new(source)
+ # Stage changes replace node arrays, leaving the starting records intact.
+ nodes=resource_grid.original.duplicate()
+
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
  if correction.restored:
-  var restored={}
-  for id in correction.restored:restored[int(id)]=true
-  for o in session.nodes:
-   if restored.has(int(o[0])):nodes[int(o[0])]=o
+  for id in correction.restored:
+   var node=resource_grid.original.get(int(id))
+   if node:nodes[int(id)]=node
+  resource_grid.refresh=true
   update_scene=true
  if not correction.has("stable"):return
  # Only entities allocated before the changed order are guaranteed to
@@ -462,13 +467,7 @@ func _process(dt):
   if not state.pause:visual_clock+=dt*state.speed
   if update_scene:
    if last_seen:draw_intel()
-   # Separate thresholds keep small zoom adjustments from flipping a forest twice.
-   if zoom>=1.4:vis.detailed_nature=true
-   elif zoom<=1.1:vis.detailed_nature=false
-   for o in nodes.values():
-    var id=int(o[0])
-    if on_screen(Vector2(o[1],o[2]),100*zoom):vis.plant(o)
-    elif vis.objs.has(id):vis.remove(id)
+   resource_grid.sync(vis,nodes,screen(Vector2.ZERO),size,zoom)
    update_scene=false
   motion.advance(dt,state.speed,state.pause or state.win!=-1)
   vis.fx.set_clock(motion.cursor*.1)
@@ -1303,9 +1302,10 @@ func pick(p):
   if u[1]=="fpv" and own(u):continue
   var f=hit(p,u)
   if f<score:best=int(u[0]);score=f
- if best==-1:
-  for id in vis.objs:
-   if not nodes.has(id):continue
+ if best==-1 and resource_grid:
+  var depth=-INF
+  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom):
+   if not nodes.has(id) or not vis.objs.has(id):continue
    var n=nodes[id]
    var ground=Vector2(n[1],n[2])
    var base=screen(ground)
@@ -1316,9 +1316,13 @@ func pick(p):
    if standing:height=1.94 if n[3] in [4,5,6] else 1.52
    var top=screen(ground,height*n[4])
    var dist=p.distance_to(Vector2(base.x,clampf(p.y,top.y,base.y)))
-   if dist>=score or dist>=radius:continue
+   if dist>score or dist>=radius:continue
+   # Two stems can overlap exactly. Prefer the nearer crown, independent
+   # of which tree entered the camera first.
+   if dist==score and base.y<=depth:continue
    if vis.visibility and vis.visibility.get_pixel(int(n[1]),int(n[2])).r<.9:continue
    score=dist
+   depth=base.y
    best=id
  return best
 func choose(p,double=false):
