@@ -97,7 +97,12 @@ func check_forest(game):
   game.vis.forest=forest
   var leaves=Color("4d6b2c") if desert else Color("203e2a")
   if forest.image.get_pixel(8,7)!=leaves:return false
+  var removals=game.vis.removed.count(6)
+  var calls=game.vis.plant_calls
   game.receive(packet)
+  if game.vis.removed.count(6)!=removals or game.vis.plant_calls!=calls+1:
+   printerr("A harvest update must change the visible tree in place")
+   return false
   if forest.image.get_pixel(8,7)!=sand or game.nodes[6][6]!=1:return false
   if game.pick(crown)!=-1:return false
   if game.pick(game.screen(Vector2(8.5,7.5),.1))!=6 or tree.size()!=6:return false

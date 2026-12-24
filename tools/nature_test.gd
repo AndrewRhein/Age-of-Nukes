@@ -92,6 +92,47 @@ func check(ok,message):
   failures+=1
   printerr(message)
 
+func check_reuse():
+ var field=Field.new()
+ var oak=[51,20.5,14.5,1,1.22,1]
+ var ore=[52,84.5,83.5,8,.91,2,2]
+ var grid=preload("res://resource_grid.gd").new([oak,ore])
+ var size=Vector2(1280,720)
+ var center=size*.5
+ grid.sync(field,grid.original,center-grid.positions[51]*1.632,size,1.632)
+ var tree=field.objs[51]
+ var canopy=tree.img.mesh
+ var pose=tree.img.transform
+ var shade=tree.shadow.transform
+ # Harvest and rollback must update an existing root even at fixed zoom.
+ field.plant(oak+[1])
+ check(field.objs[51].img==tree.img and tree.img.mesh==field.grove.model(1,1),"Felling replaced the tree instance or kept its canopy")
+ check(tree.shadow.scale.x<shade.basis.get_scale().x,"Stump kept full crown shadow")
+ field.plant(oak)
+ check(tree.img.mesh==canopy and tree.shadow.transform==shade,"Restored tree kept its stump")
+ # Reuse the same two children for a distant, partly mined deposit.
+ grid.sync(field,grid.original,center-grid.positions[52],size,1.)
+ var rock=field.objs[52]
+ check(not field.objs.has(51) and rock.root==tree.root and rock.root.visible,"Pan left a stale tree or allocated another root")
+ check(rock.root.position==Vector3(ore[1],0.,ore[2]) and rock.img.mesh==field.quad and rock.img.rotation.y==0.,"Distant ore retained tree pose")
+ var frame=rock.img.material_override
+ field.plant(ore.slice(0,6))
+ check(rock.img.material_override!=frame,"Restored ore kept depleted sprite")
+ grid.sync(field,grid.original,center-grid.positions[51]*1.632,size,1.632)
+ check(tree.img.mesh==canopy and tree.img.material_override==field.grove.material and tree.img.transform.is_equal_approx(pose),"Return pan retained sprite or wrong tree scale")
+ check(tree.shadow.transform==shade and field.scene.get_child_count()==1,"Pan changed the tree shadow or leaked roots")
+ field.remove(51)
+ check(not tree.root.visible and not field.objs.has(51),"Removed resource still visible or selectable")
+ # A large camera jump cannot leave a map's worth of hidden nodes.
+ for id in field.SPARE_PLANT_LIMIT+1:field.plant([id,1.5+id,3.5,1,1.,1])
+ var excess=field.objs[field.SPARE_PLANT_LIMIT].root
+ for id in field.SPARE_PLANT_LIMIT+1:field.remove(id)
+ check(field.spare_plants.size()==field.SPARE_PLANT_LIMIT and excess.is_queued_for_deletion(),"Resource cache did not release excess roots")
+ field.fx=[]
+ field.reset()
+ check(field.spare_plants.is_empty() and tree.root.is_queued_for_deletion(),"Old map retained cached resources")
+ field.scene.free()
+
 func check_wells(field):
  var tile=Vector2i(17,22)
  field.visibility=Image.create_empty(208,208,false,Image.FORMAT_L8)
@@ -237,6 +278,7 @@ func _init():
  check_harvest(grove)
  check_wells(field)
  check_clicks()
+ check_reuse()
  field.scene.free()
- if not failures:print("Pass: harvest continuity, rock veins, grain, shadows, oil gauges, dry caps, fog memory, replay, canopy picking and resource orders")
+ if not failures:print("Pass: resource reuse, harvest continuity, rock veins, grain, shadows, oil gauges, dry caps, fog memory, replay, canopy picking and resource orders")
  quit(1 if failures else 0)

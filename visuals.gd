@@ -171,6 +171,7 @@ func set_fog(b64,mask):
 func reset():
  outlines=null
  wells.clear()
+ spare_plants.clear()
  scouted_wells=null
  for child in scene.get_children():child.queue_free()
  fx.clear()
@@ -298,34 +299,42 @@ func add_shadow(parent,sx,sz,box=false):
 var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
 var grove
 var detailed_nature=true
+# A pan retires one strip before drawing the next. Keep a bounded set of
+# hidden roots attached to the scene so those strips can reuse their nodes.
+const SPARE_PLANT_LIMIT=128
+var spare_plants=[]
 func plant(o):
  var id=int(o[0])
  var rig=objs.get(id)
- if rig and rig.get("detailed")==detailed_nature:return
  var tree=int(o[5])==1
  var kind=int(o[3])
  if not nature.kinds.has(str(kind)):kind=0
  var frames=nature.kinds[str(kind)]
  var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
+ if rig and rig.detailed==detailed_nature and rig.stage==stage:return
  var s=o[4]*(1. if tree else .82)
  var felled=tree and stage>0
  if not rig:
-  var root=Node3D.new()
-  root.position=Vector3(o[1],0,o[2])
-  scene.add_child(root)
-  # Offset toward screen left, opposite the building kit's sun.
-  var spread=Vector2(1.8,1.48) if tree and not felled else Vector2(1.28,.96)
-  var offset=.36 if tree and not felled else .07
-  if kind==8:
-   spread=Vector2(1.98,1.67)*(1.-stage*.093)
-   offset=.18-stage*.05
-  elif kind==10:
-   spread=Vector2(1.7,1.44)
-   offset=.14
-  var shadow=add_shadow(root,s*spread.x,s*spread.y)
-  shadow.position=Vector3(-offset*s,.006,.42*offset*s)
-  rig={"root":root,"tree":true,"img":piece(root,quad,null)}
+  if spare_plants:
+   rig=spare_plants.pop_back()
+  else:
+   var root=Node3D.new()
+   scene.add_child(root)
+   rig={"root":root,"tree":true,"shadow":add_shadow(root,1.,1.),"img":piece(root,quad,null)}
+  rig.root.position=Vector3(o[1],0,o[2])
   objs[id]=rig
+ # Offset toward screen left, opposite the building kit's sun.
+ var spread=Vector2(1.8,1.48) if tree and not felled else Vector2(1.28,.96)
+ var offset=.36 if tree and not felled else .07
+ if kind==8:
+  spread=Vector2(1.98,1.67)*(1.-stage*.093)
+  offset=.18-stage*.05
+ elif kind==10:
+  spread=Vector2(1.7,1.44)
+  offset=.14
+ rig.shadow.scale=Vector3(s*spread.x,1.,s*spread.y)
+ rig.shadow.position=Vector3(-offset*s,.006,.42*offset*s)
+ rig.stage=stage
  var img=rig.img
  rig.detailed=detailed_nature
  if detailed_nature:
@@ -341,6 +350,7 @@ func plant(o):
   img.rotation.y=0.
   img.scale=Vector3.ONE*s*nature.span
   img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
+ rig.root.show()
 
 # Godot caches the triangle mesh on each shared nature model. Transform
 # the camera ray into its local space, including the plant's yaw and scale.
@@ -369,9 +379,13 @@ func deck_height(x,y):
 
 func remove(id):
  if objs.has(id):
-  if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:decks.erase(objs[id].deck)
-  objs[id].root.queue_free()
+  var rig=objs[id]
+  if rig.has("deck") and decks.get(rig.deck,-1)==rig.deck_frame:decks.erase(rig.deck)
   objs.erase(id)
+  if rig.has("tree") and spare_plants.size()<SPARE_PLANT_LIMIT:
+   rig.root.hide()
+   spare_plants.append(rig)
+  else:rig.root.queue_free()
 
 # Use only the snapped lot center so the ghost, completed site, fog
 # memory and a rebuilt house agree on every client without simulation RNG.

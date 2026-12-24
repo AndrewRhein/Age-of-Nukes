@@ -311,9 +311,7 @@ func receive(p):
    node.resize(7)
    node[6]=int(d[1])
    nodes[nid]=node
-   if vis.objs.has(nid):
-    vis.remove(nid)
-    vis.plant(node)
+   if vis.objs.has(nid):vis.plant(node)
   units=fresh
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()
