@@ -142,6 +142,21 @@ try{
  }
  assert(removed.includes(berry[0]))
  assert(harvest.stock[0]>opening.stock[0])
+ // A placement preview must not betray the harvest either. A single
+ // road tile still encounters the bush this seat remembers.
+ const road=async(x,y)=>{
+  socket.write(JSON.stringify({op:'check',k:'road',x,y})+'\n')
+  let reply=await read()
+  while(!reply.check){assert(!reply.error,reply.error);reply=await read()}
+  return reply
+ }
+ for(const a of hidden){
+  const preview=await road(a.x,a.y)
+  assert.equal(preview.valid,false,'Road preview leaked a hidden harvest')
+  assert(preview.uncertain)
+ }
+ const cleared=await road(berry[1],berry[2])
+ assert(cleared.valid&&!cleared.uncertain,'Visible harvest left a stale obstruction')
  // The relay now supplies a Stop stamped just after gathering began.
  // It must undo the harvest without a single intermediate snapshot.
  send({kind:'stop',ids})
@@ -153,6 +168,7 @@ try{
  assert(corrected.correction.stable>=Math.max(...ids))
  assert.deepEqual(corrected.units.filter(u=>u[1]==='hq').map(u=>u[2]),[0,2])
  assert(corrected.units.filter(u=>ids.includes(u[0])).every(u=>u[15]==='idle'))
+ assert.equal((await road(berry[1],berry[2])).valid,false,'Replay left a cleared preview over a restored bush')
  console.log('Pass: delayed Team Islands Stop restores resources, keeps shared sight and hides rewind frames')
  socket.end()
 }finally{

@@ -3,6 +3,8 @@ import {lineQuote} from '../engine/barriers.mjs'
 import {accepts,HELP_RADIUS,buildDistance} from '../engine/construction.mjs'
 import {N,cell} from '../engine/sim.mjs'
 import {World,types} from '../engine/sim.mjs'
+import {PlacementView} from '../engine/placement.mjs'
+import {quote,reserve} from '../engine/oil.mjs'
 
 const start=(options={})=>new World({players:[{civ:0},{civ:1}],seed:301,map:0,...options})
 const run=(w,n)=>{while(n--)w.step()}
@@ -20,6 +22,67 @@ function issue(w,actors,kind,what='',o={},queue=false){
  w.recount()
  w.command(0,{ids:[actors].flat().map(a=>a.id),kind,what,x:(o.x||0)*100,y:(o.y||0)*100,target:o.id,queue})
 }
+{
+ const w=arena(),vis=new Uint8Array(N*N),map=new PlacementView(w,0,[])
+ const publish=(contacts,stable)=>map.update(w,contacts.map(o=>[o.id,o.k,o.i]),vis,[],stable)
+ const x=100.5,y=100.5,j=cell(x,y)
+ const checks=[{k:'home',x:100,y:100},...['road','wall','reinforced','pipe'].map(k=>({k,x:x+3,y,start:j-3}))]
+ const preview=()=>checks.map(c=>map.check(c))
+ publish([])
+ const empty=preview()
+ assert(empty.every(a=>a.valid&&a.uncertain))
+ const enemy=w.add(1,'home',100,100)
+ const rifle=w.add(1,'rifle',103.5,y)
+ w.recount()
+ publish([])
+ assert.deepEqual(preview(),empty,'Hidden occupancy leaked into a quote')
+ assert(!w.site('home',w.snap('home',100,100),0))
+ vis.fill(255)
+ publish([enemy,rifle])
+ const known=preview()
+ assert(known.every(a=>!a.uncertain))
+ assert(!known[0].valid)
+ for(const a of known.slice(1)){
+  const live=a.check==='pipe'?quote(w,0,j-3,j+3):lineQuote(w,0,a.check,j-3,j+3,N)
+  assert.deepEqual([a.route,a.cost,a.valid],[live.route,live.cost,live.valid])
+ }
+ // Never retain live HP or position pointers. A new order may even
+ // allocate the old ID to a different building during replay.
+ vis.fill(108)
+ enemy.hp=0
+ enemy.x+=20
+ publish([])
+ assert(!preview()[0].valid)
+ assert.deepEqual(preview().at(-1).route,known.at(-1).route)
+ assert(map.check({k:'road',x:rifle.x,y}).valid,'A moving unit left a ghost obstruction')
+ publish([],enemy.id-1)
+ assert.deepEqual(preview(),empty)
+ vis.fill(255)
+ publish([])
+ assert(preview().every(a=>a.valid&&!a.uncertain))
+}
+{
+ const w=arena(),vis=new Uint8Array(N*N).fill(255)
+ assert(reserve(w,93,98))
+ const map=new PlacementView(w,0,[])
+ const pump=w.add(1,'oil',93.5,98.5,true)
+ const pad={k:'oil',x:pump.x,y:pump.y}
+ const walls=[0,1,2,3].map(t=>w.add(0,'wall',105.5,100.5+t))
+ const gate={k:'gate',x:105.5,y:101.5}
+ const contacts=walls.map(o=>[o.id,o.k,o.i])
+ map.update(w,contacts,vis,[[pad.x,pad.y,3500,4800]])
+ assert(map.check(pad).valid,'Preview disclosed an unstarted remote pump')
+ assert(!w.site('oil',w.snap('oil',pad.x,pad.y),0),'Preview changed authoritative placement')
+ const expected=lineQuote(w,0,'gate',0,cell(gate.x,gate.y),N)
+ assert(expected.valid)
+ assert.deepEqual(map.check(gate).route,expected.route)
+ pump.plan=false
+ map.update(w,[...contacts,[pump.id,pump.k,pump.i]],vis,[])
+ assert(!map.check(pad).valid)
+ map.update(w,contacts,vis,[[pad.x,pad.y,0,4800]])
+ assert(!map.check(pad).valid)
+}
+console.log('Pass: fog-safe site and line previews, pipeline costs, remembered buildings, gates and pump plans')
 const go=(w,a,o,queue=false)=>issue(w,a,'go','line',o,queue)
 const build=(w,u,k,x,y,start=0,queue=false)=>{
  w.recount()

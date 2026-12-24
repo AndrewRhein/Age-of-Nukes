@@ -47,6 +47,7 @@ var order_marks=[]
 var order_serial=0
 var check={}
 var checked=Vector2(-1,-1)
+var checked_tick=-1
 var effects=[]
 var timer=0.
 var ui_tag=""
@@ -215,7 +216,7 @@ func receive(p):
     for slot in p.slots:mark.points.append(Vector2(slot[0],slot[1]))
     break
  elif p.has("check"):
-  if p.check==place:check=p
+  if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:check=p
  elif p.has("preview"):
   if page=="setup":show_preview(p)
  elif p.has("init"):
@@ -256,6 +257,7 @@ func receive(p):
   if p.has("correction"):reconcile_replay(p.correction)
   if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
   var ending_god=state.get("god",false) and not p.god
+  if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
   state=p
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
@@ -485,10 +487,7 @@ func _process(dt):
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
   if place!="" and not showing_menu:
-   var s=snap_pos(at(mouse))
-   if s!=checked:
-    checked=s
-    send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y})
+   preview_site(snap_pos(at(mouse)))
   if timer>.058:
    hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
    timer=0.
@@ -1183,6 +1182,14 @@ func menu():
   speed(state.speed,showing_menu or sampled==1)
  ui_tag=""
  refresh()
+func preview_site(s):
+ # Recheck a stationary cursor as scouts move or a remembered site clears.
+ if s==checked and state.tick-checked_tick<4:return
+ if s!=checked:check={}
+ checked=s
+ checked_tick=state.tick
+ send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y})
+
 func snap_pos(v):
  if place=="oil":
   for a in state.deposits:
@@ -1660,16 +1667,20 @@ func paint():
   var d=db.types[place]
   var s=snap_pos(at(mouse))
   var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
-  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.get("span",d.size),d.size),Color("71f890") if ok else Color("ff6550"))
+  var estimate=ok and check.get("uncertain",false)
+  var tint=GOLD if estimate else (Color("71f890") if ok else Color("ff6550"))
+  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.get("span",d.size),d.size),tint)
   if place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
-    diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,Color("75ffa4") if ok else Color("ff6550"))
-  else:deck.ghost(s,ok)
+    diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,tint)
+  else:deck.ghost(s,ok,estimate)
  var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
   if pipe_start:
    note="No clear route" if not check.get("route",[]) else "%d sections   /   %d timber   /   %d steel"%[check.route.size(),check.cost[1],check.cost[2]]
+ if place and not state.reconnecting and check.get("valid",false) and check.get("uncertain",false):
+  note="Estimate in fog   ·   "+note if pipe_start else "Estimate in fog   ·   Scout to confirm placement"
  if repair_gap:
   var cost=db.types.pipe.prices[int(session.players[session.seat].civ)]
   var n=repair_gap.size()

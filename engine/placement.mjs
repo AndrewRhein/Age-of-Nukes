@@ -1,0 +1,83 @@
+import {N,cell,types} from './sim.mjs'
+import {barrier,lineQuote} from './barriers.mjs'
+import {quote} from './oil.mjs'
+
+// Read-only inputs for the normal site, road, gate, wall and pipe rules.
+// Use the last published frame, even while a late command is being replayed.
+// Never consult the live collision grids to answer a cursor query.
+export class PlacementView{
+ constructor(w,seat,resources){
+  this.seat=seat
+  this.resources=resources
+  this.land=w.land
+  this.oilLand=w.oilLand
+  this.site=w.site
+  this.snap=w.snap
+  this.footprint=w.footprint
+  this.buildings=new Map()
+  this.reserves=new Map()
+  this.block=new Int32Array(N*N)
+  this.fields=new Int32Array(N*N)
+ }
+ update(w,units,vis,deposits,stable=Infinity){
+  const player=w.players[this.seat]
+  const endingGod=this.god&&!player.god
+  this.god=!!player.god
+  this.players={[this.seat]:{stock:player.stock.slice()}}
+  this.vis=vis
+  this.ready=false
+  this.army=[]
+  // Match main.gd's last_seen rules. Moving contacts never persist.
+  for(const [id,o] of this.buildings){
+   if(endingGod||id>stable||w.allied(o.i,this.seat)||vis[cell(o.x,o.y)]===255)this.buildings.delete(id)
+  }
+  for(const [id,k,i] of units){
+   if(!types[k].b){
+    if(i!==this.seat&&!types[k].transient&&!types[k].air){
+     const {x,y}=w.ids[id]
+     this.army.push({k,i,x,y})
+    }
+    continue
+   }
+   // Only copy the geometry of an already visible building. In particular,
+   // preserve the orientation of a gate without keeping a live object.
+   const {x,y,size,span,hp,build,plan}=w.ids[id]
+   this.buildings.set(id,{id,k,i,x,y,size,span,hp,build,plan})
+  }
+  if(endingGod)this.reserves.clear()
+  for(const [x,y,stock] of deposits)this.reserves.set(cell(x,y),{stock})
+ }
+ // Rebuild once on the first hover after a snapshot. No grid work outside
+ // placement mode. Resource tiles survive deletion until scouted again.
+ prepare(){
+  if(this.ready)return
+  this.block.fill(0)
+  this.fields.fill(0)
+  this.ids={[-1]:{i:-1,k:'supply'}}
+  for(const {tile,stage} of this.resources)if(stage!==-1)this.block[tile]=-1
+  for(const o of this.buildings.values()){
+   this.ids[o.id]=o
+   this.footprint(o,j=>{
+    // A queued gate reserves the surface over its still-standing panels.
+    const overPanel=o.k==='gate'&&o.plan&&this.block[j]
+    const grid=types[o.k].surface||o.k==='field'||overPanel?this.fields:this.block
+    grid[j]=o.id
+   })
+  }
+  this.ready=true
+ }
+ check({k,x,y,start}){
+  this.prepare()
+  const pt=this.snap(k,x,y),end=cell(pt.x,pt.y)
+  const hidden=j=>this.vis[j]!==255
+  let result,uncertain=false
+  if(k==='pipe'||barrier(k)||k==='road'){
+   result=k==='pipe'?quote(this,this.seat,start,end):lineQuote(this,this.seat,k,start,end,N)
+   uncertain=hidden(start||end)||hidden(end)||result.route.some(hidden)
+  }else{
+   this.footprint(pt,j=>{if(hidden(j))uncertain=true})
+   result={valid:this.site(k,pt,this.seat)}
+  }
+  return {check:k,start:start||0,...pt,...result,uncertain}
+ }
+}

@@ -52,6 +52,8 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 
 ## Scouting and the minimap
 
+Construction previews use your team's sight and remembered obstacles. Green means the visible site looks clear. Amber marks an estimate through fog, including the route and price for a dragged line. Red means the preview found a problem. Scout again to confirm a route before spending supplies. The actual order still checks current conditions.
+
 At normal zoom, trees, bushes and ore have 3D silhouettes. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for cut logs, fewer red berries and smaller steel deposits as workers gather.
 
 On unoccupied oil fields, the amber gauge shows how much oil remains in thirds. A red cross on a sealed cap marks a dry field. You can still inspect it, but you need a different field for a new pump. Under fog, the gauge keeps its last observed reading until you or an ally return. Exact amounts require current sight.

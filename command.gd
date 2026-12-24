@@ -855,7 +855,7 @@ func blueprint():
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
  txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
-func ghost(s,ok):
+func ghost(s,ok,estimate=false):
  var k=g.place
  var d=db.types[k]
  var width=d.size*43*g.zoom
@@ -871,7 +871,8 @@ func ghost(s,ok):
   elif model.has("portrait"):a=shared_tile(int(model.portrait))
   width=model.get("portraitSpan",model.span)*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,model.get("portraitAnchor",model.anchor))*width,Vector2.ONE*width)
- h.draw_texture_rect_region(a[0],r,a[1],Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
+ var tint=Color(1,.78,.32,.7) if estimate else (Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
+ h.draw_texture_rect_region(a[0],r,a[1],tint)
 func tax_preview(k):
  var f=g.state.finances
  if f.gain[k]==0:return "Add housing to support more businesses."

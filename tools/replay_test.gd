@@ -126,14 +126,37 @@ func check_oil(game):
  game.place="oil"
  return game.snap_pos(edge)==center
 
+func check_preview(game):
+ game.place="road"
+ game.pipe_start=310
+ var site=Vector2(8.5,7.5)
+ game.preview_site(site)
+ var tick=game.checked_tick
+ var reply={"check":"road","start":310,"x":8.5,"y":7.5,"valid":true,"uncertain":true}
+ for changed in [{"x":9.5},{"start":311},{"check":"pipe"}]:
+  game.receive(reply.merged(changed,true))
+  if game.check:return false
+ game.receive(reply)
+ if game.check!=reply:return false
+ game.state.tick=tick+3
+ game.preview_site(site)
+ if game.checked_tick!=tick:return false
+ game.state.tick=tick+4
+ game.preview_site(site)
+ if game.checked_tick!=tick+4:return false
+ game.receive(reply.merged({"uncertain":false},true))
+ if game.check.uncertain:return false
+ game.preview_site(site+Vector2.RIGHT)
+ return game.check.is_empty()
+
 func _init():
  var game=preload("res://main.gd").new()
  for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
- var passed=check(game) and check_forest(game) and check_oil(game)
+ var passed=check(game) and check_forest(game) and check_oil(game) and check_preview(game)
  game.free()
  if not passed:
-  printerr("Replay changed player controls, stale IDs or restored resources")
+  printerr("Unexpected replay state, restored resources or placement preview")
   quit(1)
   return
- print("Pass: replay controls, reassigned IDs, forest memory, oil inspection and pump snapping")
+ print("Pass: replay controls, reassigned IDs, forest memory, oil inspection, pump snapping and placement previews")
  quit()

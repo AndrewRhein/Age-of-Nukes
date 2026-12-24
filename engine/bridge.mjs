@@ -17,9 +17,11 @@ let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=[],online
 let survey=0
 let replay=null
 let explored=new Uint8Array(N*N)
-import {tileFrame,barrier,lineQuote} from './barriers.mjs'
+import {tileFrame} from './barriers.mjs'
+import {PlacementView} from './placement.mjs'
+let placement
 import {front} from './conquest.mjs'
-import {quote,breaks} from './oil.mjs'
+import {breaks} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
@@ -56,6 +58,7 @@ function fixture(){
 function terrain(){
  const nodes=w.objs.filter(u=>u.i<0)
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
+ placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    map:room.map|0,biome:biomes[room.map|0]||'temperate',
@@ -128,6 +131,7 @@ function snapshot(){
   if(reason)locks[d.k]=reason
  }
  const deposits=observeOil(w,seat,vis)
+ placement.update(w,units,vis,deposits,correction?.stable)
  // Local UI selection only. Never return a live count through fog.
  const node=survey<0?w.reserves.get(-survey):w.ids[survey]
  const inspection=node&&(survey<0?deposits.some(([x,y])=>cell(x,y)===-survey):
@@ -230,7 +234,7 @@ async function handle(m){
   // Input feedback must refer to the same world the player can see.
   const view=replay?.view??w
   if(m.op==='inspect'&&Number.isInteger(m.id))survey=m.id
-  if(m.op==='check'){let pt=view.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(view,seat,m.start,cell(pt.x,pt.y)):(barrier(m.k)||m.k==='road')?lineQuote(view,seat,m.k,m.start,cell(pt.x,pt.y),N):{valid:view.site(m.k,pt,seat)})});return}
+  if(m.op==='check'){send(placement.check(m));return}
   if(m.op==='command'){
    if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
    if(online){queue.push(m.data);return}
