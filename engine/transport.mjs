@@ -211,7 +211,8 @@ function lane(w,x,y,angle,far){
  // The final approach starts over the map.
  const ax=x-c*(ROLL+far+2),ay=y-s*(ROLL+far+2)
  if(ax<2||ay<2||ax>n-2||ay>n-2)return false
- for(let a=-ROLL-1;a<=TAKE+.5;a+=.5)for(const o of [-.6,0,.6])
+ // Wide enough for the wings to clear buildings and trees.
+ for(let a=-ROLL-1;a<=TAKE+.5;a+=.5)for(const o of [-1.3,-.65,0,.65,1.3])
   if(!open(w,x+c*a-s*o,y+s*a+c*o))return false
  return true
 }
