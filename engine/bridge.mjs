@@ -155,7 +155,7 @@ function snapshot(){
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
 async function api(op,extra={}){
- const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(8000)})
+ const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(8000)}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
  if(!r.ok)throw Error('Lobby unavailable')
  const v=await r.json();if(v.error)throw Error(v.error);return v
 }

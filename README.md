@@ -2,7 +2,7 @@
 
 [Game vision and proposed balance rules](VISION.md) · [Current playable roster](ROSTER.md) · [PC playtest backlog and completed changes](TODO.md)
 
-PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with current-day equipment, **Frontline** or the 2,000-unit benchmark), then each seat's nation, colour and team, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
+PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with Modern Day equipment, **Frontline** or the 2,000-unit benchmark), then each seat's nation, colour and team, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
 
 ## Shared rules and art handoff
 
@@ -97,9 +97,9 @@ Workers are construction workers and carry the tool for the job: a sledgehammer 
 
 The barracks trains scout dogs (placeholder model): cheap, fast, wide sight, no attack, and able to run straight through forest that blocks every other unit.
 
-Open **F2 → Gathering** to find the collection building and see costs and prerequisites. Buy each upgrade once for all crews. The 2000s upgrade takes 14 seconds and the Current day upgrade takes 19 seconds and requires the first. Bots use the same queues and pay the same costs.
+Open **F2 → Gathering** to find the collection building and see costs and prerequisites. Buy each upgrade once for all crews. The 2000s upgrade takes 14 seconds and the Modern Day upgrade takes 19 seconds and requires the first. Bots use the same queues and pay the same costs.
 
-| Resource | Building | 2000s | Current day |
+| Resource | Building | 2000s | Modern Day |
 | --- | --- | --- | --- |
 | Food | Barn | Crop rotation | Precision farming |
 | Timber | Lumberyard | Power saws | Timber harvesters |
@@ -204,11 +204,11 @@ In Conquest and Skirmish, the computer reallocates workers as supplies change, e
 
 Computer opponents skip sealed construction sites until they become reachable. They can rebuild damaged oil routes to productive wells even while another pump is supplying the city.
 
-Computer opponents favor shorter hauls, build mining camps and lumberyards near distant work crews, and use completed markets like a player: they sell surplus goods for Money, mainly to afford the first refinery, and buy Steel or a starving stockpile with spare Money, two lots at a time at the shared prices, keeping a construction reserve. They reach Current day slightly earlier in Conquest, and try a local refinery if an exhausted oil field has left all existing refineries out of pipeline range.
+Computer opponents favor shorter hauls, build mining camps and lumberyards near distant work crews, and use completed markets like a player: they sell surplus goods for Money, mainly to afford the first refinery, and buy Steel or a starving stockpile with spare Money, two lots at a time at the shared prices, keeping a construction reserve. They reach Modern Day slightly earlier in Conquest, and try a local refinery if an exhausted oil field has left all existing refineries out of pipeline range.
 
 Watch for staggered attack waves. Larger waves can split off a flanking group. If a factory exit fills up, the computer moves nearby idle troops aside. A few troops stay near headquarters and nearby idle units respond when workers or buildings take damage. Try cutting a pipeline and intercepting the repair crew. Veteran sends its first wave earlier and regroups faster.
 
-In the Current day, the computer can move reserves out of the production district to clear paths for civilian crews. It can build a research center, research Optics and train FPV operators. Its operators require a friendly spotter or their own sight and favor armor and artillery. Peaceful opponents do not dispatch FPV attacks.
+In Modern Day, the computer can move reserves out of the production district to clear paths for civilian crews. It can build a research center, research Optics and train FPV operators. Its operators require a friendly spotter or their own sight and favor armor and artillery. Peaceful opponents do not dispatch FPV attacks.
 
 Starting a nuclear silo gives computer opponents a public warning. With enough resources they try to build two SAM batteries near HQ. A strike warning prompts ground and surface units to look for separate escape positions on reachable terrain, including when blast zones overlap. Dense crowds, a blocked route or a late warning can still cost them units.
 
@@ -262,7 +262,7 @@ Install Godot's matching 4.8 export templates. After baking and importing, creat
 
 ### FPV teams and strategic escalation
 
-Try **City start** as the United States, United Kingdom or France. A drone operator starts near HQ and a loaded silo stands beyond the housing and farms on the positive X/Y side of the base. Germany has the operator but no nuclear access under the current trial rules. In regular matches reach Current day and research Optics. Train the operator at a Military academy and place the silo through a worker’s Defense tab with a Military research center standing.
+Try **City start** as the United States, United Kingdom or France. A drone operator starts near HQ and a loaded silo stands beyond the housing and farms on the positive X/Y side of the base. Germany has the operator but no nuclear access under the current trial rules. In regular matches reach Modern Day and research Optics. Train the operator at a Military academy and place the silo through a worker’s Defense tab with a Military research center standing.
 
 - Right-click a surface target with the operator. One small drone pursues it up to six seconds. Rifle or AA fire can shoot it down. Dedicated anti-air units and mobile AA guns can interrupt an automatic engagement for an in-range drone. A specific attack order still takes priority. Enemy minimaps omit it, but it is visible in normal sight. The operator reloads for 30 seconds once the flight ends. A persistent attack order repeats until the target dies or you change orders. Use scouts to spot targets beyond the operator's own sight.
 - A silo occupies 7×7 tiles. Its foundation announces construction to everyone. Select the finished silo, designate a point and click FIRE to confirm or OFF to cancel. The first user must win within eight game minutes even if stopped. Further launches do not restart the clock.

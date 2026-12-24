@@ -22,7 +22,7 @@ Every country starts from the same commands, resources, unit roles, counters and
 |---|---|---|
 | 1970s | Field useful combined forces immediately | Light tank I |
 | 2000s | Improve capability and role specialization | Light tank II |
-| Current day | Gain access to the highest available equipment | Light tank III |
+| Modern Day | Gain access to the highest available equipment | Light tank III |
 
 Use a common stat line for each **role and epoch**. A country can field its own real tank model and name for each tier. Its model alone never grants better stats. Apply only explicit country bonuses, technologies and unique-unit exceptions, visible on the unit card. Placeholder art can repeat across countries until the national sets are ready.
 

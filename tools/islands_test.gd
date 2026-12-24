@@ -34,7 +34,7 @@ func test():
   maps.item_selected.emit(index)
   await process_frame
   if not check(game.seat_count()==(4 if team else 2),"Army count"):return
-  if not check(picker("Small").disabled,"Island size should be fixed"):return
+  if not check(not picker("Small").disabled,"Islands come in every size"):return
   if not check(slots()==(4 if team else 2),"Seats shown"):return
   game.play(true,false)
   while game.page!="game" or not game.state:await process_frame
@@ -49,7 +49,7 @@ func test():
   if team:
    game.state.dead=true
    game.refresh()
-   if not check(has_label("Army eliminated"),"Premature defeat"):return
+   if not check(has_label("Eliminated"),"Premature defeat"):return
    game.state.win=2
    game.refresh()
    if not check(has_label("Victory"),"Missing teammate victory"):return
@@ -67,9 +67,9 @@ func picker(first):
   if option is OptionButton and not option.is_queued_for_deletion() and option.get_item_text(0)==first:return option
  return null
 
-# The human plus every computer slot that is open.
+# Seats in play, counted by their team buttons.
 func slots():
- var n=1
- for option in game.ui.get_children():
-  if option is OptionButton and not option.is_queued_for_deletion() and option.get_item_text(0)=="Computer" and option.selected==0:n+=1
+ var n=0
+ for b in game.ui.get_children():
+  if b is Button and not b.is_queued_for_deletion() and b.text in ["N","S","–"]:n+=1
  return n

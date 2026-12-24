@@ -143,7 +143,7 @@ for(const [k,name,facility,cost,desc] of [
  ['tools','Logistics','university',[130,125,75],'Workers carry 50 per load instead of 35.'],
  ['sensors','Optics','research',[0,0,205,85],'+2 sight for every unit and building.'],
  ['ind','Advance to 2000s',null,[245,105,75],'Unlock aircraft, industry, specialists and second-tier research.'],
- ['avi','Advance to current day',null,[340,200,220,95],'Unlock drones, advanced ships and final upgrades.']
+ ['avi','Advance to Modern Day',null,[340,200,220,95],'Unlock drones, advanced ships and final upgrades.']
 ]){
  types[k]={k,name,cost,time:17,tech:true,desc,facility:facility||'hq',age:facility?types[facility].age:k==='avi'?1:0}
  if(facility)types[facility].train.push(k)
