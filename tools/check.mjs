@@ -145,7 +145,8 @@ try{
   console.log('nation',civ,'city, queue and refund OK')
  }
  send({op:'solo',count:4,civ:1,name:'Test',level:1,map:0,conquest:true})
- assert((await next(v=>v.init)).conquest)
+ const land=await next(v=>v.init)
+ assert(land.conquest)
  const game=await next(v=>v.stock)
  assert.equal(game.stock.length,5)
  assert.equal(game.finances.rate,450)
@@ -157,7 +158,7 @@ try{
  // must recover exactly the interrupted flow and spend nothing on hover.
  const pipe=game.units.find(u=>u[1]==='pipe'&&u[2]===0&&u[34]?.linked)
  assert(pipe&&game.flow>0)
- const j=Math.floor(pipe[3])+world.n*Math.floor(pipe[4])
+ const j=Math.floor(pipe[3])+land.n*Math.floor(pipe[4])
  command('delete','',[pipe[0]])
  await next(s=>s.breaks?.some(g=>g.includes(j)))
  send({op:'speed',speed:1,pause:true})

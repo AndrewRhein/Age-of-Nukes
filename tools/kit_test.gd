@@ -76,7 +76,7 @@ func test():
  # A site first seen halfway through work must survive destruction without
  # showing the finished mesh. A horizontal gate leaves horizontal debris.
  # Finished gates fold their sprite onto solid towers (and shut leaves, and the
- # heavy gate's portal) so units in the two-tile opening draw in front of the
+ # heavy gate's portal) so units in the four-tile opening draw in front of the
  # far tower and under no floor. Frame = turn + 2*open + 4*heavy.
  for frame in 8:
   var g=[906+frame,"gate",0,60.+frame*6.,60.,0.,0.,100,100,0,0,0,false,false,frame,"",-100,[],[]]
@@ -89,10 +89,10 @@ func test():
    printerr("Gate frame ",frame," lacks its solid boxes")
    quit(63)
    return
-  # The towers sit on the outer tiles only: their inner faces are one tile from the centre.
+  # The towers sit on the outer tiles only: their inner faces are two tiles from the centre.
   var span=float(vis.objs[906+frame].tile.span)
   var inner=minf(absf(lo[0].z if frame%2==0 else lo[0].x),absf(hi[0].z if frame%2==0 else hi[0].x))*span
-  if absf(inner-1.)>.001:
+  if absf(inner-2.)>.001:
    printerr("Gate frame ",frame," tower starts at ",inner," tiles")
    quit(64)
    return
@@ -207,7 +207,7 @@ func test():
       printerr("Unchanged construction site moved or exposed finished parts ",k)
       quit(54)
       return
-    if absf(rig.shadow.position.x)+rig.shadow.scale.x*.5>def.get("span",def.size)*.5+.001 or absf(rig.shadow.position.z)+rig.shadow.scale.z*.5>(4 if k=="gate" else def.size)*.5+.001:
+    if absf(rig.shadow.position.x)+rig.shadow.scale.x*.5>def.get("span",def.size)*.5+.001 or absf(rig.shadow.position.z)+rig.shadow.scale.z*.5>(6 if k=="gate" else def.size)*.5+.001:
      printerr("Shadow outside lot ",k)
      quit(55)
      return
@@ -219,6 +219,18 @@ func test():
     return
    if not def.get("surface",false) and k!="field":
     var frames=m.get("variants",[rig.model])
+    # Only an airfield turns with its heading; it is checked facing east here
+    # and in all four directions below.
+    if k=="airport":
+     for turn in 4:
+      u[5]=turn*PI*.5
+      vis.update(u,.016,.35,true)
+      var fire=Vector3(m.fire[0][0],m.fire[0][1],m.fire[0][2]).rotated(Vector3.UP,-turn*PI*.5)
+      if vis.damage_point(rig,turn,0).distance_to(Vector3(u[3],0.,u[4])+fire)>.01:
+       printerr("Airfield fire off its hangar, direction ",turn)
+       quit(63)
+       return
+     u[5]=0.
     for frame in frames.size():
      u[14]=frame
      vis.update(u,.016,.35,true)
@@ -274,8 +286,8 @@ func test():
    if k=="field" and not rig.sprite.material_override.get_shader_parameter("projected_ground"):
     quit(41)
     return
-   var limit=(4 if k=="gate" else vis.db.types[k].size)+.001
-   if k=="gate" and (m.footprint[0]!=1 or m.footprint[1]!=4):
+   var limit=(6 if k=="gate" else vis.db.types[k].size)+.001
+   if k=="gate" and (m.footprint[0]!=1 or m.footprint[1]!=6):
     quit(42)
     return
    if k=="airport":
@@ -479,9 +491,12 @@ func test():
   if vis.db.types[k].get("b",false):
    if m.has("ruin"):
     vis.retire({"from":id,"t":0,"seat":0,"k":k})
-    vis.advance_remains(3)
-    if rig.body.scale.y>=1. or rig.scorched:
-     printerr("Missing collapse phase ",k)
+    # The ruin stands at full height in the first frame: it never sinks away
+    # and never rises from the ground.
+    var lot_height=rig.root.position.y
+    vis.advance_remains(0)
+    if rig.body.scale.y!=1. or rig.root.position.y!=lot_height or not rig.scorched:
+     printerr("Building moved as it became a ruin ",k)
      quit(36)
      return
     vis.advance_remains(6)
