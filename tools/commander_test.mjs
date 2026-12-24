@@ -260,7 +260,7 @@ console.log('Pass: fog of war, last known positions, counters and quiet routes')
 {
  // More computer players share a smaller simulation budget between them.
  const w=n=>({pop:2000,players:Array.from({length:n},()=>({bot:true}))})
- assert.deepEqual([2,4,6,8,12].map(n=>ceiling(w(n))),[500,400,300,240,200])
+ assert.deepEqual([2,4,6,8,10,12].map(n=>ceiling(w(n))),[500,400,300,240,200,170])
  assert.equal(ceiling({...w(2),pop:75}),75)
  const field=expected({tick:0,players:[]},{known:new Map(),strength:20,keen:false},{era:1})
  assert(field.size>3,'expects something even before scouting')

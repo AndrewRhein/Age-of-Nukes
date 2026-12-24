@@ -21,7 +21,7 @@ const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 // of them stays inside the simulation's time budget.
 export function ceiling(w){
  const bots=w.players.filter(p=>p.bot).length
- return Math.min(w.pop??500,bots<=2?500:bots<=4?400:bots<=6?300:bots<=8?240:200)
+ return Math.min(w.pop??500,bots<=2?500:bots<=4?400:bots<=6?300:bots<=8?240:bots<=10?200:170)
 }
 
 // Public warnings are available to every commander. Keep evacuees
