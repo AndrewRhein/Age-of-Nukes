@@ -16,13 +16,20 @@ globalThis.fetch=async(_,options)=>{
  }
  else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:name.split(' ')[0]+' X Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
+ else if(op==='join'&&code==='teams')data={room:{name,code,start:1000,seed:42,map:0,
+  players:[0,1,2,3].map(civ=>({name:'Seat '+civ,civ}))},seat:0}
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
+ else if(op==='sync'&&code==='teams'){
+  const orders=q.map((c,i)=>({seq:after+i+1,nonce:after+i+1,stamp:after?1100:1000,seat:0,data:JSON.stringify(c)}))
+  data={orders,clock:after||q.length?51000:1000}
+ }
  else if(op==='sync'){
   const orders=after?[]:[
    {seq:1,nonce:1,stamp:1000,seat:1,data:JSON.stringify({kind:'chat',what:'Ready',ids:[]})},
    {seq:2,nonce:2,stamp:1000,seat:1,data:JSON.stringify({kind:'chat',what:'god mode',ids:[]})}]
   for(const c of q)orders.push({seq:3,nonce:3,stamp:1100,seat:0,data:JSON.stringify(c)})
-  data={orders,clock:q.length?1300:1200}
+  // More than one 50-step slice must be replayed before the reply.
+  data={orders,clock:q.length?13200:13000}
  }
  else if(op==='join')data={room:code==='race'?old:{name},seat:0}
  else throw Error('Unexpected request')
@@ -33,7 +40,7 @@ const server=createServer().listen(0,'127.0.0.1')
 await once(server,'listening')
 const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(mock),
  'engine/bridge.mjs',server.address().port,'rooms'],{stdio:'inherit'})
-const timer=setTimeout(()=>{child.kill();throw Error('Room test timed out')},8000)
+const timer=setTimeout(()=>{child.kill();throw Error('Room test timed out')},15000)
 try{
  const [socket]=await once(server,'connection')
  const it=createInterface({input:socket})[Symbol.asyncIterator]()
@@ -65,22 +72,58 @@ try{
  assert(match.online&&match.init)
  const initial=await read()
  assert.equal(initial.god,false)
+ let displayed=0
  const until=async test=>{
   for(;;){
    const state=await read()
    assert(!state.error,state.error)
-   if(state.init)continue
+   assert(!state.init,'A delayed order restarted the battlefield')
+   assert(state.tick>=displayed,'An intermediate rewind frame reached the player')
+   displayed=state.tick
    assert(!state.god&&state.stock.every(n=>n<999999))
    assert(Buffer.from(state.fog,'base64').includes(0))
    if(test(state))return state
   }
  }
- const remote=await until(s=>s.chat.length===1)
+ const remote=await until(s=>s.chat.length===1&&s.tick>=120)
  assert.deepEqual(remote.chat,[[1,'Ready',0]])
  socket.write(JSON.stringify({op:'command',data:{kind:'chat',what:'Reply',ids:[]}})+'\n')
  const replay=await until(s=>s.chat.length===2)
  assert.deepEqual(replay.chat,[[1,'Ready',0],[0,'Reply',1]])
+ assert.deepEqual(replay.correction.restored,[])
+ assert(!('stable' in replay.correction),'Chat cannot reassign unit IDs')
+ assert.deepEqual(replay.units,remote.units)
+ assert.equal(replay.fog,remote.fog)
  console.log('Pass: chat relay, duplicate names, late-order replay and multiplayer god mode rejection')
+
+ // Drain any final frames before the next lobby response.
+ socket.write(JSON.stringify({op:'reset'})+'\n')
+ let created=await request('create',{title:'Isles',map:4,conquest:false,cap:4})
+ while(!created.lobby){assert(!created.error,created.error);created=await read()}
+ const team=await request('join',{code:'teams'})
+ assert(team.init&&team.online&&team.teams)
+ displayed=0
+ const opening=await until(()=>true)
+ assert.deepEqual(opening.units.filter(u=>u[1]==='hq').map(u=>u[2]),[0,2])
+ const ids=opening.units.filter(u=>u[1]==='worker'&&u[2]===0).map(u=>u[0])
+ const berry=team.nodes.find(a=>a[5]===0&&Math.hypot(a[1]-team.center[0],a[2]-team.center[1])<10)
+ const send=data=>socket.write(JSON.stringify({op:'command',data})+'\n')
+ send({kind:'go',ids,target:berry[0],x:berry[1]*100,y:berry[2]*100})
+ const removed=[]
+ const harvest=await until(s=>{removed.push(...s.lost);return s.tick===500})
+ assert(removed.includes(berry[0]))
+ assert(harvest.stock[0]>opening.stock[0])
+ // The relay now supplies a Stop stamped just after gathering began.
+ // It must undo the harvest without a single intermediate snapshot.
+ send({kind:'stop',ids})
+ const corrected=await until(s=>s.correction)
+ assert.equal(corrected.tick,500)
+ assert.equal(corrected.stock[0],opening.stock[0])
+ assert.deepEqual(corrected.correction.restored.sort(),removed.sort())
+ assert(corrected.correction.stable>=Math.max(...ids))
+ assert.deepEqual(corrected.units.filter(u=>u[1]==='hq').map(u=>u[2]),[0,2])
+ assert(corrected.units.filter(u=>ids.includes(u[0])).every(u=>u[15]==='idle'))
+ console.log('Pass: delayed Team Islands Stop restores resources, keeps shared sight and hides rewind frames')
  socket.end()
 }finally{
  clearTimeout(timer);child.kill();server.close()
