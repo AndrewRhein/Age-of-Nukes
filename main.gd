@@ -355,6 +355,8 @@ func dispatch_effects():
    vis.fx.detonate(Vector3(f.x,0.,f.y),f.t*.1,float(f.radius))
    continue
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
+  # A worker's tool swing has no round to draw.
+  if f.get("melee",false):continue
   if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):continue
   var born=f.t*.1
   if f.get("impact",false):

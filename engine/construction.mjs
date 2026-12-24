@@ -1,7 +1,7 @@
 // Reservations occupy the placement grid only. Turn a reservation into
 // an obstacle atomically, after all ground units have cleared the site.
 import {N,cell} from './sim.mjs'
-import {types,canBuild} from './roster.mjs'
+import {types,canBuild,sight} from './roster.mjs'
 import {access,fieldOwner,patch,sourceFor} from './economy.mjs'
 
 const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
@@ -40,6 +40,13 @@ export function begin(w,u,o){
   if(buildDistance(o,u.x,u.y)>0)return false
   const blocker=w.owned.find(v=>!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&covers(o,v))
   if(blocker){
+   // Our own troops step off the plot. Only allies' or stuck units warn.
+   let own=false
+   for(const v of w.owned)if(v.i===u.i&&v!==u&&ground(v)&&covers(o,v)&&!(v.job==='build'&&v.target===o.id)){
+    own=true
+    if(!v.move)stepAside(w,v,(x,y)=>covers(o,{x,y}))
+   }
+   const silent=own&&!w.owned.some(v=>v.i!==u.i&&ground(v)&&covers(o,v))
    if(blocker.i===u.i&&blocker.job==='build'&&blocker.target===o.id&&blocker!==u){
     // Back away to let the builder inside exit. Only members of the
     // same active crew yield, using normal movement and collision rules.
@@ -51,7 +58,7 @@ export function begin(w,u,o){
     if(w.gap(u,o)>1.09){u.retryAt=w.tick+7;u.retryLayout=w.layout}
     return false
    }
-   if(!(o.warning>w.tick)){
+   if(!silent&&!(o.warning>w.tick)){
     w.note(o.i,'Clear the '+types[o.k].name+' site to start construction.')
     o.warning=w.tick+50
    }
@@ -70,12 +77,58 @@ export function begin(w,u,o){
  return true
 }
 
-// Only a completed construction order can start another job. Bound the
-// chain to the original site so it cannot walk across the map indefinitely.
-// A drop-off sends its builder to the resource it accepts. Any other
-// building sends them to a nearby unfinished friendly site, or nowhere:
-// the caller leaves them idle instead of resuming an unrelated job.
-export const HARVEST_RADIUS=9,HELP_RADIUS=10
+// Friendly troops always make way for a builder. A unit standing on a
+// site, or parked on the next few cells of a builder's route to one,
+// walks to the nearest open cell clear of both. Units on the move pass
+// by themselves, and other builders of the same site use their own rule.
+const ground=v=>!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&!types[v.k].sea
+const parked=v=>!v.move&&!v.path?.length&&['idle','attack','returnPost'].includes(v.job)
+export function stepAside(w,v,keep){
+ if(v.asideAt>w.tick)return false
+ const x0=Math.floor(v.x),y0=Math.floor(v.y)
+ const crowd=w.nearby(v,4).filter(a=>a!==v&&ground(a))
+ for(let r=1;r<=4;r++){
+  let best=null,score=Infinity
+  for(let y=y0-r;y<=y0+r;y++)for(let x=x0-r;x<=x0+r;x++){
+   if(Math.max(Math.abs(x-x0),Math.abs(y-y0))!==r||x<1||y<1||x>=N-1||y>=N-1)continue
+   const j=x+N*y,cx=x+.5,cy=y+.5
+   if(!w.walkable(v,j)||w.block[j]||keep(cx,cy))continue
+   if(crowd.some(a=>Math.hypot(a.x-cx,a.y-cy)<a.radius+v.radius+.1))continue
+   const d=(cx-v.x)**2+(cy-v.y)**2
+   if(d<score){score=d;best={x:cx,y:cy}}
+  }
+  if(best){
+   w.order(v,best.x,best.y,null)
+   v.anchor=null;v.asideAt=w.tick+15
+   return true
+  }
+ }
+ return false
+}
+// Called by a builder walking to its site. Cheap: only the next three
+// path cells and the site itself are checked, every fourth tick.
+export function clearWay(w,u,o){
+ if((w.tick+u.id)%4)return
+ const ahead=new Set((u.path||[]).slice(-3))
+ if(!ahead.size&&w.gap(u,o)>3)return
+ const onSite=(x,y)=>covers(o,{x,y})
+ const inWay=(x,y)=>ahead.has(Math.floor(x)+N*Math.floor(y))||onSite(x,y)
+ for(const v of w.nearby(u,3)){
+  if(v===u||v.i!==u.i||!ground(v)||!parked(v))continue
+  if(v.k==='worker'&&v.job==='build'&&v.target===o.id)continue
+  if(!inWay(v.x,v.y)&&!(o.plan&&covers(o,v)))continue
+  stepAside(w,v,(x,y)=>inWay(x,y)||(o.plan&&onSite(x,y)))
+ }
+}
+
+// Only a completed construction order can start another job. A drop-off
+// sends its builder to the resource it accepts. Any other building sends
+// them to the nearest unfinished friendly site they can see, and so on
+// from site to site, until nothing is left in sight or the player gives
+// another order. Otherwise the caller leaves them idle.
+export const HARVEST_RADIUS=9
+// Sites farther than the worker's own sight are left for other crews.
+export const helpRadius=(w,u)=>sight(u,w.players[u.i])
 export function accepts(k){
  if(k==='field')return [0]
  if(k==='hq')return [0,1,2]
@@ -95,24 +148,25 @@ function harvest(w,u,done){
 }
 export function afterBuild(w,u,done){
  if(u.k!=='worker'||u.route.length||w.players[u.i].bot)return false
- const anchor=u.project||done
  const source=harvest(w,u,done)
  if(source){
   w.order(u,source.x,source.y,source)
   return true
  }
- // Leave other crews' queued instructions alone, including pipe routes.
- const sites=w.owned.filter(o=>o.i===u.i&&o.b&&o.build&&o.hp>0&&o.k!=='pipe'&&
-  distance(o,anchor)<=HELP_RADIUS**2&&canBuild(u,types[o.k]))
+ // Any unfinished site in sight qualifies. Prefer one no other crew has
+ // queued, then ordinary buildings over pipeline sections, then the nearest.
+ const radius=helpRadius(w,u)
+ const sites=w.owned.filter(o=>o.i===u.i&&o.b&&o.build&&o.hp>0&&
+  w.gap(u,o)<=radius&&canBuild(u,types[o.k]))
  if(!sites.length)return false
  const reserved=new Set()
- for(const v of w.army)if(v.i===u.i&&v.hp>0){
+ for(const v of w.army)if(v.i===u.i&&v.hp>0&&v!==u){
   for(const order of v.route)for(const id of order.sites||[])reserved.add(id)
   for(const id of v.follow||[])reserved.add(id)
  }
- const next=sites.filter(o=>!reserved.has(o.id)&&access(w,u,o,buildDistance)).sort((a,b)=>distance(a,u)-distance(b,u))[0]
+ const rank=o=>distance(o,u)+(reserved.has(o.id)?4*radius**2:0)+(o.k==='pipe'?2*radius**2:0)
+ const next=sites.sort((a,b)=>rank(a)-rank(b)||a.id-b.id).find(o=>access(w,u,o,buildDistance))
  if(!next)return false
  w.order(u,next.x,next.y,next)
- u.project=anchor
  return true
 }

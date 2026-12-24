@@ -72,7 +72,7 @@ function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,d
  types[facility].train.push(k)
 }
 category=categories[0]
-unit('worker','Worker','worker','hq',52,2.05,10,0,0,0,[48],6,'Gathers resources, constructs buildings and repairs structures.')
+unit('worker','Worker','worker','hq',52,2.05,10,1.5,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
 unit('trade','Trade truck','humvee','depot',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another warehouse connected by road. Brings Steel home.',{pop:1})
 unit('fishing','Fishing boat','boat','dock',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})
 unit('cargo','Container vessel','ship','dock',325,2.5,14,0,0,0,[0,100,55],12,'Right-click another dock or naval yard. Brings Steel home.',{sea:true,pop:2})
@@ -87,6 +87,8 @@ unit('mortar','Mortar team','rocket','camp',75,2.55,12,9,37,25,[60,0,18,0,40],8,
 unit('medic','Combat medic','medic','academy',100,2.8,10,0,0,0,[65,0,0,0,42],7,'Heals nearby soldiers and workers.')
 unit('engineer','Combat engineer','worker','academy',85,2.7,11,3,9,9,[65,0,12,0,35],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
 unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[32,0,0,0,12],4,'Fast reconnaissance infantry.')
+// Placeholder scout dog: unarmed, quick and able to run straight through forest.
+unit('dog','Scout dog','dog','camp',45,4.4,16,0,0,0,[30,0,0,0,8],3,'Fast unarmed scout. Runs through forests that stop other units.',{woods:true})
 unit('operator','FPV drone operator','rifle','academy',74,2.7,12,21,165,300,[65,0,45,0,100],11,'Right-click a surface target. One fragile strike drone, then 30 seconds to reload.',{age:2,study:'sensors'})
 unit('special','Special forces','rifle','academy',145,3.05,15,5.5,19,8,[85,0,20,0,85],10,'Elite mobile infantry.',{age:2})
 category=categories[2]
