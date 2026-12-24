@@ -27,7 +27,8 @@ function beach(w,p,boat,goal,n,tile){
 
 // One round trip at a time. Use ordinary orders for every move, including
 // embarkation and unloading, so a blockade can strand or sink the force.
-export function ferry(w,p,boat,own){
+// hold can keep a loaded craft at the beach until the others are full too.
+export function ferry(w,p,boat,own,{hold}={}){
  if(boat.job!=='idle')return
  const n=Math.sqrt(w.land.length)
  const tile=a=>Math.floor(a.x)+n*Math.floor(a.y)
@@ -69,6 +70,7 @@ export function ferry(w,p,boat,own){
  if(boarding.length&&w.tick<boat.loadUntil)return
  if(boarding.length)go(boarding.map(a=>a.id),p.origin)
  if(!boat.passengers.length)return sail(boat.berth)
+ if(hold?.(boat))return
  boat.destination=objective(w,p,p.origin)
  sail()
 }
