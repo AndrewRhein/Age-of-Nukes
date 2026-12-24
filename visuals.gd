@@ -588,10 +588,20 @@ func update_kit(rig,u,d,seat,air,time,action):
  if model.get("marine",false):
   var c=model.clips
   var pose=c.idle
-  # The worker walks, carries its load on the shoulder and swings its wrench at work.
+  # The construction worker walks, carries its load on the shoulder and
+  # swings the tool for its job: sledgehammer to build or repair, axe for
+  # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
+  # blow is a sledgehammer swing timed to the hit.
   if c.has("work"):
    if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
-   elif action==2:pose=c.work+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+   elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+   elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
+   infantry_frame(rig,seat,int(pose))
+   return
+  # The scout dog gallops, stands, and now and then puts its nose down.
+  if c.has("sniff"):
+   if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+   elif posmod(int(time*.35)+int(u[0]),3)==0:pose=c.sniff+posmod(int(time*5.),int(c.sniffFrames))
    infantry_frame(rig,seat,int(pose))
    return
   var still=action==0
@@ -1012,6 +1022,17 @@ func muzzle(f):
  var long_gun=f.k in ["tank","arty","ship","cruiser"]
  return src+Vector3(cos(f.angle),0,sin(f.angle))*(1.84 if long_gun else .44)+Vector3.UP*(2.2 if f.get("b",false) else .62)
 
+
+# Which work clip a worker plays: the job (u[15]) and, while gathering,
+# the resource it is working (u[26]: 0 food, 1 timber, 2 steel).
+static func work_clip(c,u):
+ if not c.has("chop"):return "work"
+ if u[15]=="gather":
+  var r=int(u[26]) if u.size()>26 else -1
+  if r==1:return "chop"
+  if r==2:return "mine"
+  if r==0:return "farm"
+ return "work"
 
 func infantry_frame(rig,seat,pose):
  var m=rig.model

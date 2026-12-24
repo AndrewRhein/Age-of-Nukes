@@ -36,6 +36,64 @@ function loadStandard(id){
  root.updateMatrixWorld(true)
  return {root,groups,team:ctx.KIT.mats.team,spec,file:standard+'/'+file.slice(0,-3),standard:true}
 }
+// The worker is the jointed mechanic re-dressed as a construction worker:
+// team-colour hard hat and t-shirt under a hi-vis vest with reflective
+// bands, brown canvas work trousers, leather boots. The wrench becomes a
+// rack of tools on the 'rifle' joint, one shown per clip (+X from the fist
+// to the head): sledgehammer, felling axe, pickaxe and hoe.
+function replaceBetween(src,start,end,text){
+ const a=src.indexOf(start),b=src.indexOf(end,a)
+ if(a<0||b<a)throw Error('Worker model section missing: '+start)
+ return src.slice(0,a)+text+src.slice(b)
+}
+export const WORKER_TOOLS=['hammer','axe','pick','hoe']
+function constructionWorker(src){
+ const swap=(a,b)=>{if(!src.includes(a))throw Error('Worker model line missing: '+a);src=src.replace(a,b)}
+ swap("cloth(5, '#74806a', 'rgba(40,48,36,0.30)'","cloth(5, '#6b5538', 'rgba(40,30,18,0.30)'")
+ swap("[0.5,0.9,0.07,'#2c2c22',0.3]], '#6a7560');","[0.5,0.9,0.07,'#2c2c22',0.3]], '#634f36');")
+ swap("const uniD = paint(0x59634f,","const uniD = paint(0x4d3d28,")
+ swap("hemM = paint(0x838e77, sm());","hemM = paint(0x7d6a4d, sm());")
+ // hi-vis vest: the t-shirt surface pushed out a little, cut to the torso
+ swap("g.computeVertexNormals(); A(g, shirt, 0, 0, 0, CH); }",`g.computeVertexNormals(); A(g, shirt, 0, 0, 0, CH);
+    const shell = (lo, hi, k, mat) => { const vg = g.clone(), P = vg.attributes.position;
+      for(let i=0;i<P.count;i++){ P.setX(i, P.getX(i)*k + (P.getX(i) > 0 ? 0.004 : -0.002)); P.setZ(i, P.getZ(i)*(k - 0.01)); }
+      const ix = vg.index.array, keep = [];
+      for(let i=0;i<ix.length;i+=3){ const ys = [ix[i],ix[i+1],ix[i+2]].map(j => P.getY(j)); if(ys.every(y => y >= lo && y <= hi)) keep.push(ix[i],ix[i+1],ix[i+2]); }
+      vg.setIndex(keep); vg.computeVertexNormals(); A(vg, mat, 0, 0, 0, CH); };
+    shell(-0.215, 0.215, 1.07, vest);
+    shell(-0.13, -0.095, 1.095, band); shell(0.02, 0.055, 1.095, band);
+    shell(-0.225, -0.205, 1.085, trim); }`)
+ // hard hat in place of the cap and the glasses parked on it
+ src=replaceBetween(src,'  const cx = 0.004, cy = 0.116;','  // ARMS: short sleeves',`  const cx = 0.004, cy = 0.112;
+  { const dome = lathe([[0.0004,0.112],[0.03,0.11],[0.064,0.1],[0.092,0.078],[0.11,0.046],[0.118,0.014],[0.12,-0.002],[0.0004,-0.002]], 28).scale(1.06, 1, 0.9);
+    A(dome, team, cx, cy, 0, HD);
+    A(lathe([[0.112,-0.012],[0.15,-0.016],[0.152,-0.008],[0.118,0.0]], 28).scale(1.02, 1, 0.84), team, cx + 0.008, cy + 0.002, 0, HD);  // brim
+    A(rbox(0.21, 0.02, 0.03, 0.008), team, cx, cy + 0.108, 0, HD);                       // crown ridge
+    A(rbox(0.12, 0.026, 0.006, 0.003), band, cx + 0.05, cy + 0.05, 0.1, HD);              // reflective sticker
+    A(rbox(0.12, 0.026, 0.006, 0.003), band, cx + 0.05, cy + 0.05, -0.1, HD); }
+`)
+ swap("const team = mats.team;","const team = mats.team; const vest = M(0xd2e83a, sm({roughness:0.7})), band = M(0xe4e8e6, sm({roughness:0.25})), trim = M(0xf08a1c, sm());")
+ // tools in place of the wrench
+ src=replaceBetween(src,"  // ADJUSTABLE WRENCH on the 'rifle' joint","  // BULK: thicken",`  // TOOLS on the 'rifle' joint: +X runs from the fist to the head; the working edge faces +Y
+  const R = J.rifle, wood = paint(0x9c7446, sm()), woodD = paint(0x6e4f2e, sm()), steel = M(0x6f767b, sm({roughness:0.45})), edge = M(0xc4cacc, sm({roughness:0.3}));
+  // Exaggerated for a ~30 px figure: a little longer, much thicker than life.
+  const tool = name => { const g = new THREE.Group(); g.name = 'tool_' + name; g.scale.set(1.15, 1.8, 1.8); R.add(g); return g; };
+  const haft = (g, a, b, r) => { const m = A(C(r, b - a, 10), wood, (a + b)/2, 0, 0, g); m.rotation.z = Math.PI/2; return m; };
+  { const g = tool('hammer'); haft(g, -0.12, 0.66, 0.016);                               // sledgehammer
+    A(rbox(0.09, 0.2, 0.09, 0.01), steel, 0.68, 0, 0, g); A(rbox(0.095, 0.02, 0.095, 0.006), edge, 0.68, 0.1, 0, g); A(rbox(0.095, 0.02, 0.095, 0.006), edge, 0.68, -0.1, 0, g);
+    A(rbox(0.1, 0.03, 0.036, 0.008), redG, -0.07, 0, 0, g); }
+  { const g = tool('axe'); haft(g, -0.12, 0.7, 0.015);                                    // felling axe, bit toward +Y
+    extrude([[-0.03,0.0],[0.03,0.0],[0.055,0.13],[0.07,0.17],[-0.07,0.17],[-0.055,0.13]], 0.022, steel, 0, (() => { const h = new THREE.Group(); h.position.set(0.66, 0.01, 0); g.add(h); return h; })(), 0.004);
+    A(rbox(0.15, 0.016, 0.026, 0.004), edge, 0.66, 0.18, 0, g); A(rbox(0.06, 0.06, 0.04, 0.008), steel, 0.66, -0.02, 0, g); }
+  { const g = tool('pick'); haft(g, -0.12, 0.68, 0.016);                                  // pickaxe: curved spike and chisel
+    for(const s of [-1, 1]){ const pts = [V(0.68, 0, 0), V(0.66, 0.12*s, 0), V(0.6, 0.24*s, 0)]; A(tube(pts, 0.018, 12, 6), steel, 0, 0, 0, g); A(C(0.002, 0.04, 6, 0.018), edge, 0.585, 0.25*s, 0, g).rotation.z = s > 0 ? 0.6 : Math.PI - 0.6; }
+    A(rbox(0.06, 0.07, 0.05, 0.01), steel, 0.68, 0, 0, g); }
+  { const g = tool('hoe'); haft(g, -0.2, 0.92, 0.014);                                    // long hoe, blade bent toward +Y
+    A(rbox(0.05, 0.05, 0.03, 0.006), steel, 0.92, 0.02, 0, g); A(rbox(0.035, 0.16, 0.15, 0.004), steel, 0.95, 0.1, 0, g); A(rbox(0.036, 0.016, 0.152, 0.003), edge, 0.95, 0.18, 0, g); }
+
+`)
+ return src
+}
 function load(folder,id,aim=false){
  if(folder===standard)return loadStandard(id)
  const filename=fs.readdirSync('vehicle-models/'+folder).find(f=>parseInt(f)===id)
@@ -80,7 +138,7 @@ function load(folder,id,aim=false){
  }
  // Widen the existing helmet tape and armbands for ~30 pixel infantry.
  // The mechanic works as the worker: her t-shirt carries the owner's colour.
- if(folder===air&&id===140)src=src.replace(/const shirt = cloth\([^\n]*\);/,'const shirt = mats.team;')
+ if(folder===air&&id===140)src=constructionWorker(src.replace(/const shirt = cloth\([^\n]*\);/,'const shirt = mats.team;'))
  if(folder===air&&id===71)src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
   .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
  if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
@@ -455,17 +513,33 @@ function infantry(catalog,k){
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
  console.log('Baked',k,spec.id,dirs*poses)
 }
-// The worker is the jointed US vehicle mechanic (vehicles/140) in a team-colour t-shirt,
-// wrench over the shoulder. Its own clips: stand, walk, walk carrying a load on the
-// left shoulder, swing the wrench at work, fall. Same 16-way sheet as the infantry.
-export const workerClips={idle:0,run:1,strides:12,strideLength:.97,carry:13,work:25,workFrames:8,fall:33,fallFrames:clips.fallFrames}
+// The worker is the jointed US vehicle mechanic (vehicles/140) re-dressed as a
+// construction worker (see constructionWorker). Its own clips: stand, walk,
+// walk carrying a load on the left shoulder, then one 8-frame work swing per
+// job, each with its own tool (sledgehammer to build and repair, axe for
+// timber, pickaxe for steel, hoe for fields and berries), and fall. The
+// sledgehammer rides on the shoulder the rest of the time. Same 16-way sheet
+// as the infantry.
+export const workerClips={idle:0,run:1,strides:12,strideLength:.97,carry:13,work:25,workFrames:8,chop:33,mine:41,farm:49,fall:57,fallFrames:clips.fallFrames,
+ tools:{work:'hammer',chop:'axe',mine:'pick',farm:'hoe'}}
+// Swing shape per clip: arm sweep, torso lean, torso twist. Each clip
+// raises the tool overhead, holds, then brings it down hard in front.
+const SWINGS={work:[2.1,.3,0],chop:[2,.25,.3],mine:[2.3,.38,0],farm:[1.9,.45,0]}
+const STROKE=[.6,.25,.06,0,.08,.5,1,.9]
 function workerSprite(catalog){
  const k='worker',c=workerClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_worker'
  const base=load(air,140),scale=.49,sheet=new PNG({width:n*dirs,height:n*poses}),frames=[]
  const sack=new THREE.MeshStandardMaterial({color:new THREE.Color(0x8c7048).convertSRGBToLinear()}),tie=new THREE.MeshStandardMaterial({color:new THREE.Color(0x5a4228).convertSRGBToLinear()})
  let radius=.94,top=1.08,bottom=.77
+ const clipOf=i=>Object.keys(c.tools).find(key=>i>=c[key]&&i<c[key]+c.workFrames)
  for(let i=0;i<poses;i++){
   const root=base.root.clone(true),node=name=>root.getObjectByName(name)
+  const job=clipOf(i),held=c.tools[job]||'hammer'
+  for(const tool of WORKER_TOOLS){
+   const g=node('tool_'+tool)
+   if(!g)throw Error('Worker tool missing: '+tool)
+   g.visible=tool===held
+  }
   if(i>=c.run&&i<c.work)poseInfantry(THREE,root,clips.run+(i-c.run)%c.strides)
   else if(i>=c.fall)poseInfantry(THREE,root,clips.fall+i-c.fall)
   if(i>=c.carry&&i<c.work){
@@ -474,16 +548,22 @@ function workerSprite(catalog){
    load.add(bag);const knot=new THREE.Mesh(new THREE.CylinderGeometry(.03,.05,.08,8),tie);knot.position.set(.2,.02,0);knot.rotation.z=Math.PI/2;load.add(knot)
    load.position.set(-.04,.36,-.17);load.rotation.set(.2,0,.25);node('chest').add(load)
   }
-  if(i>=c.work&&i<c.fall){
+  if(job){
    // strike down in front, then lift back over the shoulder
-   const t=(i-c.work)/c.workFrames,swing=Math.sin(t*Math.PI*2)
-   const arm=node('r_upperarm')
-   arm.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0,0,1),.35+.95*swing))
-   node('spine').rotation.z-=.22-.12*swing
-   node('chest').rotation.z-=.1-.08*swing
-   node('head').rotation.z+=.12
+   const [sweep,lean,twist]=SWINGS[job]
+   const f=STROKE[i-c[job]]
+   // Swing the arm about the body's left-right axis, expressed in the
+   // shoulder's frame: from behind the head, over the top, down in front.
+   const arm=node('r_upperarm'),parent=new THREE.Quaternion()
+   root.updateMatrixWorld(true);arm.parent.getWorldQuaternion(parent)
+   const axis=new V(0,0,1).applyQuaternion(parent.invert())
+   arm.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis,.25-(sweep+.25)*f))
+   node('spine').rotation.z-=lean*f
+   node('spine').rotation.y+=twist*(f-.5)
+   node('chest').rotation.z-=.12*f
+   node('head').rotation.z+=.1+.1*f
   }
-  root.updateMatrixWorld(true)
+ root.updateMatrixWorld(true)
   const batches=collect({...base,root},scale,new V(),{},()=>'body',.009)
   batches.body=simplify(batches.body,.009)
   frames.push(batches)
@@ -503,6 +583,102 @@ function workerSprite(catalog){
  for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,1.33)
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
  console.log('Baked',k,base.spec.id,dirs*poses)
+}
+// Placeholder scout dog (a proper model and effects come later): a low-poly
+// shepherd-type dog in a team-colour harness, built here from boxes and
+// cylinders on a few pivots. Clips: stand, an 8-frame gallop, a 4-frame
+// sniff with the head down, and a roll onto its side to die. Same 16-way
+// sheet as the infantry.
+export const dogClips={idle:0,run:1,strides:8,strideLength:1.7,sniff:9,sniffFrames:4,fall:13,fallFrames:6}
+function dogModel(){
+ const root=new THREE.Group(),mat=c=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),flatShading:true})
+ const team=mat(0x306ae0),coat=mat(0xb58a52),saddle=mat(0x5a3e24),pale=mat(0xd8c39a),dark=mat(0x2a201a),nose=mat(0x111111)
+ const piv=(parent,name,x,y,z)=>{const g=new THREE.Group();g.name=name;g.position.set(x,y,z);parent.add(g);return g}
+ const box=(parent,m,x,y,z,w,h,d,rz=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.rotation.z=rz;parent.add(o);return o}
+ const leg=(parent,m,len,r)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r*.8,len,6),m);o.position.y=-len/2;parent.add(o);return o}
+ const body=piv(root,'body',0,.43,0)
+ box(body,coat,0,0,0,.62,.22,.2)
+ box(body,saddle,-.04,.09,0,.5,.07,.21)
+ box(body,coat,.2,-.02,0,.2,.26,.22)                      // deep chest
+ box(body,pale,.22,-.11,0,.16,.08,.16)
+ box(body,team,.08,.06,0,.24,.12,.235)                    // harness
+ box(body,team,.24,.03,0,.04,.2,.235)
+ const neck=piv(body,'neck',.3,.06,0)
+ box(neck,coat,.06,.06,0,.14,.16,.14,.6)
+ const head=piv(neck,'head',.12,.14,0)
+ box(head,coat,.03,0,0,.16,.13,.13)
+ box(head,saddle,.02,.06,0,.12,.03,.12)
+ box(head,pale,.14,-.03,0,.12,.07,.08)                    // muzzle
+ box(head,nose,.205,-.015,0,.025,.035,.04)
+ for(const z of [-.04,.04]){
+  const ear=new THREE.Mesh(new THREE.ConeGeometry(.032,.09,4),saddle);ear.position.set(-.01,.1,z);head.add(ear)
+  box(head,dark,.07,.02,z*.9,.015,.015,.015)               // eyes
+ }
+ const tail=piv(body,'tail',-.31,.06,0)
+ const t=new THREE.Mesh(new THREE.CylinderGeometry(.025,.04,.3,6),saddle);t.position.set(-.1,.08,0);t.rotation.z=1.0;tail.add(t)
+ for(const [name,x,z] of [['fl',.22,.07],['fr',.22,-.07],['bl',-.23,.07],['br',-.23,-.07]]){
+  const hip=piv(body,name,x,-.06,z)
+  leg(hip,coat,.2,.038)
+  const knee=piv(hip,name+'2',0,-.19,0)
+  leg(knee,name[0]==='b'?saddle:coat,.17,.03)
+  box(knee,dark,.025,-.17,0,.06,.025,.045)
+ }
+ return {root,team}
+}
+function poseDog(root,c,i){
+ const n=name=>root.getObjectByName(name)
+ if(i>=c.run&&i<c.run+c.strides){
+  // rotary gallop: fronts and backs half a cycle apart, back flexing
+  const a=(i-c.run)/c.strides*Math.PI*2
+  for(const [k,phase] of [['fl',0],['fr',.5],['bl',Math.PI],['br',Math.PI+.5]]){
+   const s=Math.sin(a+phase)
+   n(k).rotation.z=.65*s
+   n(k+'2').rotation.z=(k[0]==='f'?-1:1)*(.35+.35*Math.cos(a+phase))
+  }
+  n('body').position.y=.43+.04*Math.sin(a*2)
+  n('body').rotation.z=.08*Math.sin(a)
+  n('neck').rotation.z=-.15+.08*Math.sin(a)
+  n('tail').rotation.z=-.3+.15*Math.sin(a*2)
+ }else if(i>=c.sniff&&i<c.sniff+c.sniffFrames){
+  const a=(i-c.sniff)/c.sniffFrames*Math.PI*2
+  n('neck').rotation.z=-1.05+.08*Math.sin(a)
+  n('head').rotation.z=.35
+  n('fl').rotation.z=.12;n('fr').rotation.z=.12
+  n('tail').rotation.z=.15*Math.sin(a*2)
+ }else if(i>=c.fall){
+  const t=Math.min(1,(i-c.fall+1)/c.fallFrames)
+  n('body').rotation.x=t*Math.PI/2*.95
+  n('body').position.y=.43-.27*t
+  for(const k of ['fl','fr','bl','br'])n(k).rotation.z=(k[0]==='f'?.5:-.5)*t
+  n('neck').rotation.z=-.4*t
+ }
+}
+function dogSprite(types,catalog){
+ const k='dog',c=dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_dog',scale=.62
+ if(!types[k])throw Error('Dog missing from roster')
+ const sheet=new PNG({width:n*dirs,height:n*poses}),frames=[]
+ let radius=.5,top=.6,bottom=.4
+ for(let i=0;i<poses;i++){
+  const model=dogModel()
+  poseDog(model.root,c,i)
+  const batches=collect(model,scale,new V(),{},()=>'body',.006)
+  frames.push(batches)
+  const v=batches.body.vertices
+  for(let j=0;j<v.length;j+=3){
+   const r=Math.sqrt(v[j]**2+v[j+1]**2)
+   radius=Math.max(radius,r)
+   top=Math.max(top,r*.5+.866026*v[j+2])
+   bottom=Math.max(bottom,r*.5-.866026*v[j+2])
+  }
+ }
+ const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
+ const portrait=next++
+ raster(atlas,portrait,side,frames[c.idle],{},-.6,null,1.1)
+ catalog[k]={kit:true,marine:true,source:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
+  footprint:[.6,.25],portrait,...frame,dirs,poses}
+ for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,1.33)
+ fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
+ console.log('Baked',k,'placeholder',dirs*poses)
 }
 function freight(types,catalog,encode){
  for(const k of ['trade','cargo']){
@@ -728,6 +904,7 @@ export function bakeKit(types,catalog,encode){
  freight(types,catalog,encode)
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  workerSprite(catalog)
+ dogSprite(types,catalog)
  if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('engine/mounts.mjs','// Generated by tools/kit.mjs. Hull-local pivot X/Z and lateral muzzle offset.\nexport const mounts='+JSON.stringify(mounts,null,1)+'\n')
