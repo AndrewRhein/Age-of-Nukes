@@ -6,7 +6,10 @@ import vm from 'node:vm'
 import {createRequire} from 'node:module'
 const require=createRequire(new URL('../vehicle-models/tools/package.json',import.meta.url))
 const THREE=require('three'),{PNG}=require('pngjs'),{createCanvas}=require('@napi-rs/canvas')
-const V=THREE.Vector3, read=p=>fs.readFileSync('vehicle-models/'+p,'utf8')
+const V=THREE.Vector3
+// Set while a nation bakes its own art (tools/bake_nation.mjs). Null for the shared set.
+let own=null
+const read=p=>fs.readFileSync('vehicle-models/'+p,'utf8')
 const html=read('index.html')
 const kit=html.match(/window\.VEHICLES = \[\];[\s\S]*?window\.KIT = \(\(\) => \{[\s\S]*?\n\}\)\(\);/)[0]
 const helpers=html.match(/function makeHelpers\(root\)\{[\s\S]*?\n\}\n/)[0]
@@ -22,13 +25,18 @@ const ground='ground-vehicles', air='vehicles', sites='buildings-us/vehicles', s
 // patch under each model is for the viewer only.
 const standardKit=read(standard+'/building-kit.js'),standardFiles={}
 function loadStandard(id){
- const file=fs.readdirSync('vehicle-models/'+standard+'/buildings').find(f=>read(standard+'/buildings/'+f).includes("id:'"+id+"'"))
+ // A nation's versions are 'ru-hq' and so on, in a folder and part kit of their own.
+ const dir=standard+'/'+(own?.buildings||'buildings')
+ if(own)id=own.prefix+id
+ const file=fs.readdirSync('vehicle-models/'+dir).find(f=>new RegExp("id: ?'"+id+"'").test(read(dir+'/'+f)))
+ if(!file)throw Error('No building model '+id)
  const ctx=standardFiles[file]??=(()=>{
   const ctx=vm.createContext({THREE,console})
   ctx.window=ctx
   vm.runInContext(stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
   vm.runInContext(standardKit,ctx,{filename:'building-kit.js'})
-  vm.runInContext(read(standard+'/buildings/'+file),ctx,{filename:file})
+  if(own)vm.runInContext(read(standard+'/'+own.buildings+'-kit.js'),ctx,{filename:own.buildings+'-kit.js'})
+  vm.runInContext(read(dir+'/'+file),ctx,{filename:file})
   return ctx
  })()
  const spec=ctx.VEHICLES.find(v=>v.id===id)
@@ -40,12 +48,13 @@ function loadStandard(id){
  const groups={}
  root.traverse(o=>{if(o.userData.part)groups[o.userData.part]??=o})
  root.updateMatrixWorld(true)
- return {root,groups,team:ctx.KIT.mats.team,spec,file:standard+'/'+file.slice(0,-3),standard:true}
+ return {root,groups,team:ctx.KIT.mats.team,spec,file:standard+'/'+(own?id:file.slice(0,-3)),standard:true}
 }
-const realistic=folder=>[ground,navies,rounds,civil].includes(folder)
+const realistic=folder=>[ground,navies,rounds,civil].includes(folder)||own?.folder===folder
 function load(folder,id,aim=false){
  if(folder===standard)return loadStandard(id)
- const filename=fs.readdirSync('vehicle-models/'+folder).find(f=>parseInt(f)===id)
+ const filename=fs.readdirSync('vehicle-models/'+folder).find(f=>parseInt(f)===id),mine=own?.folder===folder
+ if(!filename)throw Error('No model '+folder+' '+id)
  const real=realistic(folder)
  const ctx=vm.createContext({THREE,console,...real&&{document:{createElement:()=>createCanvas(300,150)}}})
  ctx.window=ctx
@@ -86,13 +95,13 @@ function load(folder,id,aim=false){
   }
  }
  // Widen the existing helmet tape and armbands for ~30 pixel infantry.
- if(folder===air&&id===71)src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
+ if(folder===air&&id===71||mine&&own.tape?.includes(id))src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
   .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
  if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
   .replace('// antennas on bases','K.root.children.slice(K.root.userData.start).forEach(m=>m.userData.part="pintle"); // antennas on bases')
- if(folder===air&&id===91)src=src.replace('// tube: breech piece','const startTube=root.children.length; // tube: breech piece')
+ if(folder===air&&id===91||mine&&own.tube===id)src=src.replace('// tube: breech piece','const startTube=root.children.length; // tube: breech piece')
   .replace('// bipod collar','root.children.slice(startTube).forEach(o=>o.userData.tube=true); // bipod collar')
- if(aim&&[93,101,118,187].includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
+ if(aim&&(mine?own.level:[93,101,118,187]).includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
  vm.runInContext(src,ctx,{filename})
  const root=new THREE.Group(), K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
@@ -259,8 +268,9 @@ function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1,
    const t=Math.max(0,Math.floor(Math.min(y,q[b+1],q[c+1]))),v=Math.min(n-1,Math.ceil(Math.max(y,q[b+1],q[c+1])))
    const nx=(dy*ez-dz*ey)/det,ny=(dz*ex-dx*ez)/det
    const light=Math.max(0,(.27*nx-.87*ny+.4)/Math.sqrt(1+nx*nx+ny*ny))
-   const shade=(.62+.57*light)*brightness
    const col=paint[i/3],rgb=col<0?0x2869ff:col
+   // Team marks keep one brightness, or strong light would wash them to cyan.
+   const shade=(.62+.57*light)*(col<0?Math.min(brightness,1.33):brightness)
    const red=Math.min(255,(rgb>>16&255)*shade),green=Math.min(255,(rgb>>8&255)*shade)
    const blue=Math.min(255,(rgb&255)*shade,col<0?255:Math.max(1.28*red,1.12*green))
    for(let j=t;j<=v;j++)for(let k=l;k<=u;k++){
@@ -344,8 +354,10 @@ function simplify(m,cell){
 }
 // A top-down height map per realistic model. The shader reads it for sky
 // occlusion and cast shadows, so turrets and masts shade the decks below them.
+// Green holds the underside of what floats above open air (a T-tail, a radar
+// dome) on aircraft. It is zero wherever the column is solid to the ground.
 const TOP=256,tops=new PNG({width:TOP*8,height:TOP*8});let topNext=0
-function realize(batches,parts={},kind=0){
+function realize(batches,parts={},kind=0,flying=false){
  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity,h0=Infinity,h1=-Infinity
  const list=Object.entries(batches).map(([key,m])=>[m,parts[key]||[0,0,0]])
  for(const [m,[ox,oy,oz]] of list)for(const i of m.indices){
@@ -354,8 +366,10 @@ function realize(batches,parts={},kind=0){
  }
  const W=Math.max(x1-x0,z1-z0,(h1-h0)*.8)*1.08,cx=(x0+x1)/2,cz=(z0+z1)/2,floor=kind===2?0:h0,tile=topNext++
  if(tile>=64)throw Error('Height map atlas overflow')
- const map=new Float32Array(TOP*TOP)
- for(const [m,[ox,oy,oz]] of list){
+ const map=new Float32Array(TOP*TOP),facing=new Int8Array(TOP*TOP),under=new Float32Array(TOP*TOP)
+ // Turning blades sweep over everything, so they shade nothing.
+ const still=flying?Object.entries(batches).flatMap(([key],i)=>key==='rotor'||key==='tail'?[]:[list[i]]):list
+ const each=visit=>{for(const [m,[ox,oy,oz]] of still){
   const v=m.vertices
   for(let i=0;i<m.indices.length;i+=3){
    const p=[0,1,2].map(j=>{const q=3*m.indices[i+j];return [((v[q]+ox-cx)/W+.5)*TOP,((v[q+1]+oz-cz)/W+.5)*TOP,(v[q+2]+oy-floor)/W]})
@@ -366,36 +380,42 @@ function realize(batches,parts={},kind=0){
     const m1=((k+.5-x)*ey-(j+.5-y)*ex)/det,m2=((j+.5-y)*dx-(k+.5-x)*dy)/det
     if(m1<0||m2<0||m1+m2>1)continue
     const h=z+m1*(b[2]-z)+m2*(c[2]-z)
-    if(h>map[j*TOP+k])map[j*TOP+k]=h
+    visit(j*TOP+k,h,Math.sign(det))
    }
   }
- }
+ }}
+ each((at,h,way)=>{if(h>map[at]){map[at]=h;facing[at]=way}})
+ if(flying)each((at,h,way)=>{if(way===-facing[at]&&h<map[at]-.002&&h>under[at])under[at]=h})
  for(let j=0;j<TOP;j++)for(let k=0;k<TOP;k++){
   const p=4*(((tile>>3)*TOP+j)*tops.width+(tile&7)*TOP+k)
-  tops.data[p]=tops.data[p+1]=tops.data[p+2]=Math.min(255,Math.round(map[j*TOP+k]*510));tops.data[p+3]=255
+  tops.data[p]=Math.min(255,Math.round(map[j*TOP+k]*510));tops.data[p+1]=Math.min(255,Math.round(under[j*TOP+k]*510));tops.data[p+2]=0;tops.data[p+3]=255
  }
  return (m,key)=>{const [ox,oy,oz]=parts[key]||[0,0,0];return Object.assign(m,{real:{W,cx:cx-ox,cz:cz-oz,floor:floor-oy,tile,kind}})}
 }
 function mobile(k,config,folder,types,catalog,encode,mounts){
- const [id,ratio,yaw,socket,tip]=config
+ const [id,ratio,yaw,socket,tip,from]=config
+ folder=from||folder
  const model=load(folder,id),{root,spec,groups}=model,d=types[k]
  const rotor=k==='apache'||k==='lift'
  if(yaw&&yaw!=='pintle')groups[yaw].rotation.y=0
  if(k==='atGun')groups.BG.rotation.z=.08
  if(k==='mlrs')groups.B.rotation.z=.23
+ // A radar that keeps turning on its own, whatever the hull does.
+ const dome=own?.domes?.[k]
 
  const bbox=new THREE.Box3().setFromObject(root),size=bbox.getSize(new V())
  const scale=d.b?d.size/(2*Math.max(...[bbox.min.x,bbox.max.x,bbox.min.z,bbox.max.z].map(Math.abs))):d.air?ratio/Math.max(size.x,size.z):ratio
  const origin=new V()
  const pivot=yaw==='pintle'?new V(-.33,2.81,0):yaw?world(groups[yaw]):origin
  const points={turret:pivot,barrel:pivot}
+ if(dome)points.dome=world(groups[dome])
  if(rotor){
   points.rotor=world(groups.rotor)
   points.tail=world(groups.tail||groups.TR)
  }
  // Local spanwise axes through the boom fairings. All panel details
  // use the same hinge as the skin so they move as one rigid surface.
- const hinge=k==='fighter'?[-6.4,1.98,1.78]:k==='jet'?[-5.85,1.92,1.1]:null
+ const hinge=own?own.hinges[k]:k==='fighter'?[-6.4,1.98,1.78]:k==='jet'?[-5.85,1.92,1.1]:null
  if(hinge){
   points.stabR=world(root,hinge)
   points.stabL=world(root,[hinge[0],hinge[1],-hinge[2]])
@@ -404,17 +424,19 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const choose=(o,names,center,extent)=>{
   if(hinge){
    const z=Math.abs(center.z)
-   const detail=k==='fighter'&&center.x<-5.45&&z>1.88&&z<4.5&&
+   const detail=!own&&k==='fighter'&&center.x<-5.45&&z>1.88&&z<4.5&&
     Math.abs(center.y-1.98)<.14&&extent.y<.28&&(!o.name||o.name==='leStrip')
    if(o.name==='stab'||names.includes('stab')||detail)return center.z<0?'stabL':'stabR'
   }
-  if(k==='truck'&&(names.includes('T')||center.x<-.34&&center.y>1.45))return null
-  if(k==='aa'&&(o.userData.tube||o.userData.clamp)||k==='sam'&&o.userData.cannon)return null
-  if(k==='radar'&&names.includes('P'))return null
+  if(dome&&names.includes(dome))return 'dome'
+  if(own&&names.includes('gear'))return 'gear'
+  if(!own&&k==='truck'&&(names.includes('T')||center.x<-.34&&center.y>1.45))return null
+  if(!own&&(k==='aa'&&(o.userData.tube||o.userData.clamp)||k==='sam'&&o.userData.cannon))return null
+  if(!own&&k==='radar'&&names.includes('P'))return null
   if(rotor){
    if(names.includes('rotor'))return 'rotor'
    if(names.includes('tail')||names.includes('TR'))return 'tail'
-  }else if(d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
+  }else if(!own&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
   if(!yaw||!names.includes(yaw))return 'body'
   if(['mlrs','aa','sam','flameTank'].includes(k))return 'turret'
   if(yaw==='pintle')return /MG|ammo|brake/.test(o.name)?'barrel':'turret'
@@ -437,7 +459,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   let end=null
   const all=new THREE.Box3()
   groups[socket].traverse(o=>{
-   if(!o.isMesh||k==='aa'&&!o.userData.cannon||k==='sam'&&!o.userData.tube)return
+   if(!o.isMesh||!own&&(k==='aa'&&!o.userData.cannon||k==='sam'&&!o.userData.tube))return
    const b=new THREE.Box3().setFromObject(o),c=b.getCenter(new V()).setX(b.max.x)
    all.union(b)
    if(!end||c.x>end.x)end=c
@@ -450,7 +472,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   muzzle=end.sub(pivot)
  }else if(tip)muzzle=world(socket?groups[socket]:root,tip).sub(pivot)
  else if(d.damage){
-  const socket={apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],
+  const socket=own?own.sockets[k]:{apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],
    fighter:[1.5,1.5,0],jet:[1,1.4,0],strikeDrone:[.5,.82,-1.65]}[k]
   if(!socket)throw Error('Missing launch socket for '+k)
   muzzle=new V(...socket)
@@ -468,17 +490,17 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  }
  if(yaw)mounts[k]=[parts.turret[0],parts.turret[2],+(muzzle.z*scale).toFixed(6)]
  const portrait=next++,frame=model.real?photo(atlas,portrait,side,batches,parts,0,null,{meters:1/scale}):raster(atlas,portrait,side,batches,parts,0,null,1.16,Infinity,d.b)
- const real=model.real&&realize(batches,parts)
+ const real=model.real&&realize(batches,parts,0,!!d.air)
  for(const key of keys){
   const b=batches[key]
-  if(b.paint.length>(model.real?6000:16000))batches[key]=simplify(b,model.real?.02:.014)
+  if(b.paint.length>(model.real?6000:16000))batches[key]=simplify(b,model.real?d.air?.032:.02:.014)
   if(real)real(batches[key],key)
  }
  const frames=[keys.map(p=>[encode(batches[p]),...parts[p]||[0,0,0]])]
  const tipPart=keys.includes('barrel')?'barrel':yaw?'turret':'body'
  const footprint=d.b?[d.size,d.size]:d.air?[ratio*.72,ratio*.64]:[scale*size.z*2.25,scale*size.z*1.15]
  // Socket centers at the authored F-22 and F-35 nozzle exits.
- const outlets={fighter:[[-8.39,1.9,-.62],[-8.39,1.9,.62]],jet:[[-7.54,1.9,0]]}
+ const outlets=own?own.outlets:{fighter:[[-8.39,1.9,-.62],[-8.39,1.9,.62]],jet:[[-7.54,1.9,0]]}
  const exhaust=outlets[k]?.map(p=>arr(world(root,p).multiplyScalar(scale)))
  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,exhaust,
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
@@ -497,12 +519,13 @@ const soldiers={rifle:[71,'rifle',.792],mg:[93,'rifle',.85],engineer:[101,'rifle
  // The RPO-A Shmel gunner: Russia's infantry flamethrower.
  flamer:[108,'rifle',.78]}
 function infantry(catalog,k){
- const [id,joint,bore]=soldiers[k],mortar=k==='mortar'
- const texture=k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
- const legacy=id===71||id===75
- const n=legacy?(id===71?128:88):80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
+ const [id,joint,bore,folder=own?.folder||air]=(own?.soldiers||soldiers)[k],mortar=k==='mortar'
+ const texture=own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
+ // The rifleman and the drone operator have larger sheets with 24 directions.
+ const legacy=k==='rifle'||k==='operator'
+ const n=legacy?(k==='rifle'?128:88):80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
  const sheet=new PNG({width:n*dirs,height:n*poses})
- const scale=.49,models=[load(air,id),load(air,id,joint==='rifle')]
+ const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
  const tips={},frames=[]
  let radius=.94,top=1.08,bottom=.77
  for(let i=0;i<poses;i++){
@@ -535,7 +558,7 @@ function infantry(catalog,k){
   root.updateMatrixWorld(true)
   const batches=collect({...base,root},scale,new V(),{},()=> 'body',legacy?.006:.009)
   const tip=mortar&&!running?world(root,[.66,.075+1.15*Math.sin(55*Math.PI/180),-.5+1.15*Math.cos(55*Math.PI/180)]):
-   world(root.getObjectByName(joint),[bore,id===75?.015:0,0])
+   world(root.getObjectByName(joint),[bore,k==='operator'?.015:0,0])
   tips[i]=arr(tip.multiplyScalar(scale))
   if(!legacy)batches.body=simplify(batches.body,.009)
   frames.push(batches)
@@ -551,11 +574,13 @@ function infantry(catalog,k){
  }
  const span=Math.max(2*radius,top+bottom)*1.055
  const frame=legacy?{span:1.92,anchor:.576}:{span,anchor:.5+(top-bottom)/(2*span)}
+ // Paint graded for the realistic viewer is darker than the older flat colours.
+ const light=models[0].real?2.1:1.33
  const portrait=next++,spec=models[0].spec
- raster(atlas,portrait,side,frames[clips.aim],{},0,null,1.33)
+ raster(atlas,portrait,side,frames[clips.aim],{},0,null,light)
  catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:tips[clips.aim],turret:false,tips,clips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
- for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,1.33)
+ for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,light)
  let clipped=0
  for(let y=0;y<sheet.height;y++)for(let x=0;x<sheet.width;x++){
   if(x%n!==0&&y%n!==0&&x%n!==n-1&&y%n!==n-1)continue
@@ -580,8 +605,8 @@ function workerSprite(catalog){
  const k='worker',n=80,dirs=16,carry=13,work=25,fall=33,poses=fall+clips.fallFrames,scale=.49,people=[]
  const sack=new THREE.MeshStandardMaterial({color:new THREE.Color(0x6d5a3e).convertSRGBToLinear()}),tie=new THREE.MeshStandardMaterial({color:new THREE.Color(0x4a3826).convertSRGBToLinear()})
  let radius=.94,top=1.08,bottom=.77
- for(const [id,job] of trades){
-  const base=load(civil,id),frames=[]
+ for(const [id,job] of own?.trades||trades){
+  const base=load(own?.folder||civil,id),frames=[]
   if(!base.root.getObjectByName('tool'))throw Error('Worker tool missing: '+base.file)
   for(let i=0;i<poses;i++){
    const root=base.root.clone(true),node=name=>root.getObjectByName(name)
@@ -628,7 +653,7 @@ function workerSprite(catalog){
  const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
  const portrait=next++,looks=[]
  for(const [index,{base,frames}] of people.entries()){
-  const sheet=new PNG({width:n*dirs,height:n*poses}),texture='infantry_worker'+(index||'')
+  const sheet=new PNG({width:n*dirs,height:n*poses}),texture='infantry_worker'+(index||'')+(own?'_'+own.key:'')
   if(!index)photo(atlas,portrait,side,frames[0],{},0,null,{meters:1/scale,gain:1.2})
   for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)photo(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,{meters:1/scale,grime:.4,gain:1.2})
   fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
@@ -708,14 +733,15 @@ function poseDog(root,c,i){
  }
 }
 function dogSprite(types,catalog){
- const k='dog',c=dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_dog',scale=.62
+ const k='dog',c=dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_dog'+(own?'_'+own.key:''),scale=.62,authored=own&&load(own.folder,own.dog)
  if(!types[k])throw Error('Dog missing from roster')
  const sheet=new PNG({width:n*dirs,height:n*poses}),frames=[]
  let radius=.5,top=.6,bottom=.4
  for(let i=0;i<poses;i++){
-  const model=dogModel()
+  const model=authored?{...authored,root:authored.root.clone(true)}:dogModel()
   poseDog(model.root,c,i)
   const batches=collect(model,scale,new V(),{},()=>'body',.006)
+  if(authored)batches.body=simplify(batches.body,.009)
   frames.push(batches)
   const v=batches.body.vertices
   for(let j=0;j<v.length;j+=3){
@@ -728,7 +754,7 @@ function dogSprite(types,catalog){
  const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
  const portrait=next++
  raster(atlas,portrait,side,frames[c.idle],{},-.6,null,1.1)
- catalog[k]={kit:true,marine:true,source:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
+ catalog[k]={kit:true,marine:true,source:authored?authored.spec.id:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
   footprint:[.6,.25],portrait,...frame,dirs,poses}
  for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,1.33)
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
@@ -737,8 +763,8 @@ function dogSprite(types,catalog){
 // Trade runs on the semi and the container ship. The payload is a separate
 // mesh, so only it changes during a trip: the trailer box, or the deck cargo.
 function freight(types,catalog,encode){
- for(const [k,id,length] of [['trade',30,1.62],['cargo',48,5]]){
-  const model=load(civil,id),{root,spec}=model,ship=k==='cargo'
+ for(const [k,id,length] of own?.freight||[['trade',30,1.62],['cargo',48,5]]){
+  const model=load(own?.folder||civil,id),{root,spec}=model,ship=k==='cargo'
   const box=new THREE.Box3().setFromObject(root),size=box.getSize(new V())
   // The truck keeps its mirrors inside the lane.
   const scale=ship?length/size.x:Math.min(length/size.x,.41/size.z)
@@ -771,7 +797,7 @@ function freight(types,catalog,encode){
 const navy={fishing:[civil,47,2.8],boat:[navies,39,3.0],corvette:[navies,30,3.6],landing:[ground,27,3.0],frigate:[navies,11,4.6],
  ship:[navies,2,5.2],tender:[navies,40,5.0],cruiser:[navies,14,5.8],battleship:[navies,3,6.6],carrier:[navies,1,7.4]},BEAM=1.12
 function warships(types,catalog,encode){
- for(const [k,[folder,id,length]] of Object.entries(navy)){
+ for(const [k,[folder,id,length]] of Object.entries(own?.navy||navy)){
   const model=load(folder,id),{root,spec}=model,d=types[k]
   const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
   const scale=length/size.x,waterline=bounds.min.y+(spec.draft||0)
@@ -790,7 +816,7 @@ function warships(types,catalog,encode){
   const top=(bounds.max.y-waterline)*scale,portrait=next++,frame=photo(atlas,portrait,side,{body:keep},{},0,null,{meters:1/scale})
   const batches={body:simplify(keep,.011)}
   realize(batches,{},2)(batches.body,'body')
-  catalog[k]={kit:true,name:spec.name,source:k==='tender'?'navies/'+model.file:model.file,portrait,...frame,footprint:[+length.toFixed(4),+(size.z*scale*BEAM).toFixed(4)],s:1,keys:['body'],
+  catalog[k]={kit:true,name:spec.name,source:k==='tender'&&!own?'navies/'+model.file:model.file,portrait,...frame,footprint:[+length.toFixed(4),+(size.z*scale*BEAM).toFixed(4)],s:1,keys:['body'],
    frames:[[[encode(batches.body),0,0,0]]],tip:d.damage?[+(length*.3).toFixed(4),+(top*.35).toFixed(4),0]:null,tipPart:0,turret:false}
   console.log(k,spec.id,batches.body.paint.length)
  }
@@ -799,13 +825,13 @@ function warships(types,catalog,encode){
 // The attack boat is the Virginia class and the missile boat the Ohio class.
 // Ohio's authored covers are lifted off the hull and drawn as one hinged mesh.
 function submarines(catalog,encode){
- for(const [k,id,length,raise] of [['sub',38,4.94,1.2],['missileSub',4,6.12,1.4]]){
-  const model=load(navies,id),{root,spec,file}=model,lids=[]
+ for(const [k,id,length,raise,tubes=24] of own?.submarines||[['sub',38,4.94,1.2],['missileSub',4,6.12,1.4]]){
+  const model=load(own?.folder||navies,id),{root,spec,file}=model,lids=[]
   root.traverse(o=>{if(k==='missileSub'&&/^hatch_\d+$/.test(o.name))lids.push(o)})
   // Forward tubes first, starboard then port.
   const at=o=>world(o)
   lids.sort((a,b)=>Math.round(at(b).x)-Math.round(at(a).x)||at(b).z-at(a).z)
-  if(k==='missileSub'&&(lids.length!==24||lids.some((o,i)=>(at(o).z>0)===(i%2===1))))throw Error('Ohio launch deck changed')
+  if(k==='missileSub'&&(lids.length!==tubes||lids.some((o,i)=>(at(o).z>0)===(i%2===1))))throw Error('Launch deck changed: '+file)
   const mouths=lids.map(o=>{
    const cover=new THREE.Box3().setFromObject(o),c=cover.getCenter(new V()),s=Math.sign(at(o).z)
    const r=Math.min(cover.max.x-cover.min.x,cover.max.z-cover.min.z)*.42
@@ -918,7 +944,8 @@ function pipeline(catalog,encode){
 // with the standard's own WebGL light and committed, because CI has no GPU.
 // One sheet per building or city style in art/buildings/: a row per variant, a
 // column per state. Godot loads "b:<name>" sheets on first use.
-const sprites=JSON.parse(fs.readFileSync('data/building-sprites.json','utf8')),spriteSheets={}
+let sprites=JSON.parse(fs.readFileSync('data/building-sprites.json','utf8'))
+const spriteSheets={}
 function spriteFrame(e,v,state){
  const i=v.frames[state]
  if(i===undefined)return undefined
@@ -1013,6 +1040,29 @@ export function bakeKit(types,catalog,encode){
  fs.writeFileSync('engine/mounts.mjs','// Generated by tools/kit.mjs. Hull-local pivot X/Z and lateral muzzle offset.\nexport const mounts='+JSON.stringify(mounts,null,1)+'\n')
  return shots
 }
+// A nation with its own look. Same steps as bakeKit, for the models its table
+// names. Whatever it leaves out falls back to the shared set in the client.
+export function bakeNation(nation,types,catalog,encode){
+ own=nation
+ // Trial bake of a few soldiers: only their sheets are written.
+ if(own.only){for(const k of own.only)infantry(catalog,k);return}
+ sprites=JSON.parse(fs.readFileSync('data/building-sprites-'+own.key+'.json','utf8'))
+ const share='shared-'+own.key,top='tops-'+own.key
+ for(const [folder,list] of [[own.folder,own.vehicles],[own.folder,own.planes],[standard,guns]])
+  for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,{})
+ standardSites(types,catalog)
+ facilities(types,catalog,encode)
+ submarines(catalog,encode)
+ warships(types,catalog,encode)
+ freight(types,catalog,encode)
+ for(const k of Object.keys(own.soldiers))infantry(catalog,k)
+ workerSprite(catalog)
+ dogSprite(types,catalog)
+ if(next>256)throw Error('Portrait atlas overflow: '+own.name)
+ for(const entry of Object.values(catalog)){entry.shared=share;entry.tops=top;for(const s of entry.skins||[])s.shared=share}
+ fs.writeFileSync('art/'+share+'.png',PNG.sync.write(atlas))
+ fs.writeFileSync('art/'+top+'.png',PNG.sync.write(tops))
+}
 // Bake the authored airfield and silo as true meshes so aircraft pass
 // through the mouth and the doors expose a recessed shaft.
 const HANGAR_DOORS=['N','S'].flatMap(s=>[0,1,2,3,4,5].map(k=>'door'+s+k))
@@ -1026,7 +1076,8 @@ function facilities(types,catalog,encode){
   if(k==='silo'){
    // The silo launches the library's LGM-30G Minuteman III, fitted to the
    // shaft's missile envelope. Its exhaust and smoke are drawn in the game.
-   const slot=root.getObjectByName('missile'),icbm=load(sites,125),rocket=icbm.root.getObjectByName('missile')
+   // A nation's own silo keeps the missile it was drawn with.
+   if(!own){const slot=root.getObjectByName('missile'),icbm=load(sites,125),rocket=icbm.root.getObjectByName('missile')
    rocket.parent.remove(rocket)
    rocket.position.set(0,0,0)
    rocket.updateMatrixWorld(true)
@@ -1040,7 +1091,7 @@ function facilities(types,catalog,encode){
    while(slot.children.length)slot.remove(slot.children[0])
    rocket.scale.setScalar(fit)
    rocket.position.y=want.min.y-have.min.y*fit
-   slot.add(rocket)
+   slot.add(rocket)}
    root.updateMatrixWorld(true)
    for(const name of ['east','west','missile']){
     const node=root.getObjectByName(name)

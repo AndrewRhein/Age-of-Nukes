@@ -8,6 +8,7 @@ class MockGame extends Node:
  var inspect_keys=["tank","home","flats","office","market","ship","cargo"]
  var inspect_idx=0
  var inspect_calls=0
+ var study_civ=1
  func home():page="home"
  func inspect():inspect_calls+=1
 
@@ -97,6 +98,11 @@ func test():
  lib.view()
  if game.inspect_calls!=1 or game.inspect_keys[game.inspect_idx]!="tank" or lib.root.visible:
   fail("View in 3D did not open the selected gameplay model",72)
+  return
+ lib.chosen="RU-045"
+ lib.view()
+ if game.inspect_keys[game.inspect_idx]!="ship" or game.db.nations[game.study_civ][0]!="Russia":
+  fail("View in 3D did not open a national model with its nation",73)
   return
 
  print("Pass: model library totals, search, usage, styles, filters and 3D handoff")

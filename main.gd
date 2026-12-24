@@ -69,6 +69,8 @@ var test_doors=0.
 var visual_clock=0.
 var inspect_keys=["tank","bradley","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
+# Whose version the unit study shows. The United States uses the shared models.
+var study_civ=1
 var spin=0.
 var inspect_firing=0
 var demo_windup=0.
@@ -206,11 +208,12 @@ func network():
     if test in ["desert","oasis","dunes"]:
      profile.map=["desert","oasis","dunes"].find(test)+3
      play(false,false)
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups","board","market"]:
+    if test in ["city","russia","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups","board","market"]:
      if test=="strategy":profile.civ=1
      if test=="market":profile.god=true
      if test=="foreign":profile.civ=2
-     play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     if test=="russia":profile.civ=4
+     play(test in ["strategy","city","russia","panel","wide","runway","dive","commands","crowd","groups","board","market"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -553,7 +556,7 @@ func _process(dt):
   if demo_windup>0.:
    demo_windup=maxf(0.,demo_windup-dt)
    launch_demo(k,1.-smoothstep(0.,.36,demo_windup),demo_windup==0.)
-  if db.types[k].get("b",false) and not db.catalog[k].get("flat",false):vis.objs[0].body.rotation.y=-spin
+  if db.types[k].get("b",false) and not vis.model_for(k,study_civ).get("flat",false):vis.objs[0].body.rotation.y=-spin
   vis.fx.advance(dt)
   hud.queue_redraw()
  if page in ["inspect","game"]:
@@ -1146,23 +1149,29 @@ func inspect():
  page="inspect"
  clear()
  vis.reset()
- vis.roster=[{"civ":1}]
+ vis.roster=[{"civ":study_civ}]
  vis.fog.set_image(vis.clear_sky())
  effects.clear()
  var k=inspect_keys[inspect_idx]
  var b=db.types[k].get("b",false)
  zoom=clampf(10.5/(db.types[k].size if b else (2.85 if k=="ship" else 1.7 if k=="apache" else .53 if k in ["worker","rifle","rocket"] else 1.)),2.,25.)
  focus=Vector2.ONE*(-1.15 if b else -.61)
- var model=db.catalog[k]
+ var model=vis.model_for(k,study_civ)
  var styles=model.get("skins",[])
+ vis.study_skin=mini(vis.study_skin,maxi(0,styles.size()-1))
  if styles:model=styles[vis.study_skin]
  if model.get("kit",false):zoom=clampf(22./model.span,1.6,22.)
  if k=="airport":zoom=2.55
  spin=.1
  move_camera()
- var ids=library.ids_for(k,vis.study_skin if styles else -1)
- label("UNIT STUDY     /     SHARED MODELS"+("     /     "+", ".join(PackedStringArray(ids)) if ids else ""),36,25,650,25,14,GOLD)
- label(model.name,34,48,size.x-510,48,30)
+ var looks=[1]
+ for i in db.nations.size():
+  if vis.has_art(i):looks.append(i)
+ var national=vis.art_of(study_civ).has(k)
+ var ids=library.ids_for(k,vis.study_skin if styles else -1,db.nations[study_civ][0] if national else "")
+ label("UNIT STUDY     /     "+(str(db.nations[study_civ][0]).to_upper() if national else "SHARED MODELS")+("     /     "+", ".join(PackedStringArray(ids)) if ids else ""),36,25,650,25,14,GOLD)
+ label(model.name,34,48,size.x-690,48,30)
+ choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
  choice(inspect_keys.map(func(key):return db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
@@ -1174,7 +1183,7 @@ func inspect():
  button("All models",size.x-201,size.y-77,170,44,library.open)
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
 func next_style():
- vis.study_skin=(vis.study_skin+1)%db.catalog[inspect_keys[inspect_idx]].skins.size()
+ vis.study_skin=(vis.study_skin+1)%vis.model_for(inspect_keys[inspect_idx],study_civ).skins.size()
  inspect()
 func study(index):
  inspect_idx=index
@@ -1185,7 +1194,7 @@ func cycle(j):
 func fire_demo():
  if not vis.objs.has(0) or demo_windup>0.:return
  var k=inspect_keys[inspect_idx]
- if not db.catalog[k].tip or db.types[k].get("b",false):return
+ if not vis.model_for(k,study_civ).tip or db.types[k].get("b",false):return
  if k in vis.WINDUP:
   demo_windup=.36
  else:launch_demo(k,1.)
@@ -1610,8 +1619,8 @@ func band(u):
  var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),2.5 if d.get("air",false) and not u[13] else 0.)
  var h=1.05 if d.get("armor",false) or d.get("sea",false) else .86
  if d.get("b",false):
-  var model=vis.lot(db.catalog.get(u[1],{}),u[3],u[4])
-  if model.get("flat",false):
+  var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ),u[3],u[4])
+  if model and model.get("flat",false):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
  return [p,h*24.49*zoom]
@@ -2927,7 +2936,7 @@ func qa():
   test_stage=1
   if page=="game" and not session.stress:
    if test=="tree":deck.toggle_tree()
-   elif test=="city":select_all("workers")
+   elif test in ["city","russia"]:select_all("workers")
    else:headquarters()
   if page=="inspect":fire_demo()
   if page=="game" and session.stress:

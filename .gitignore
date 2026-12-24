@@ -1,6 +1,7 @@
 .godot/
 .import/
 data/meshes.bin
+data/meshes-*.bin
 release/
 engine/node.exe
 *.zip
@@ -12,6 +13,8 @@ node_modules/
 
 art/shared.png
 art/tops.png
+art/shared-*.png
+art/tops-*.png
 art/marine.png
 
 art/operator.png

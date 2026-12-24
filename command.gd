@@ -210,8 +210,8 @@ func symbol(idx,r,alpha=1.):
   center("$",r.position.x,r.get_center().y+7,r.size.x,21,Color(GOLD,alpha))
   return
  h.draw_texture_rect_region(tex.icons,r,Rect2(idx%5*96,int(idx/5)*96,96,96),Color(1,1,1,alpha))
-func shared_tile(tile):
- return [tex.shared,Rect2(tile%16*256,floori(tile/16.)*256,256,256)]
+func shared_tile(tile,sheet="shared"):
+ return [tex[sheet],Rect2(tile%16*256,floori(tile/16.)*256,256,256)]
 const GOODS=["food","timber","steel","petroleum"]
 func art(k,civ):
  if k.begins_with("buy") or k.begins_with("sell"):return illustrations[GOODS[int(k[-1])]]
@@ -223,9 +223,8 @@ func model_art(k,civ):
  if db.types.get(k,{}).has("program"):
   return [tex.icons,Rect2(db.types[k].resource*96,0,96,96)]
  if db.types.get(k,{}).has("line"):k=db.types[k].line
- if db.catalog.has(k) and db.catalog[k].get("kit",false):
-  var tile=int(db.catalog[k].portrait)
-  return shared_tile(tile)
+ var model=g.vis.model_for(k,faction if civ<0 else civ)
+ if model and model.get("kit",false):return shared_tile(int(model.portrait),model.get("shared","shared"))
  k=db.types.get(k,{}).get("art",k)
  civ=1
  var key=k+str(civ)
@@ -684,10 +683,10 @@ func single(u):
  var r=Rect2(x,y+50,86,82)
  var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),"Click to center the camera."])
  frame(r,focused)
- var model=db.catalog.get(u[1],{})
- if model.has("skins"):
+ var model=g.vis.model_for(u[1],civ)
+ if model and model.has("skins"):
   var tile=g.vis.lot(model,u[3],u[4])
-  var image=shared_tile(int(tile.portrait))
+  var image=shared_tile(int(tile.portrait),tile.get("shared","shared"))
   h.draw_texture_rect_region(image[0],r.grow(-4),image[1])
  else:icon(u[1],r.grow(-4),civ)
  bar(Rect2(x,y+135,86,7),u[7]/u[8],Color("943424"),GREEN)
@@ -949,18 +948,21 @@ func ghost(s,ok,estimate=false):
  var a=model_art(k,faction)
  var r=Rect2(pt-Vector2(.5,.72)*width,Vector2.ONE*width)
  if k=="field":r=Rect2(pt-Vector2(.5,.5)*width,Vector2.ONE*width)
- if db.catalog.has(k) and db.catalog[k].get("kit",false):
-  var model=g.vis.lot(db.catalog[k],s.x,s.y)
+ var kind=g.vis.model_for(k,faction)
+ if kind and kind.get("kit",false):
+  var model=g.vis.lot(kind,s.x,s.y)
+  var sheet=model.get("shared","shared")
   if model.has("preview"):
    model=model.preview
-   a=shared_tile(int(model.slot))
-  elif model.has("portrait"):a=shared_tile(int(model.portrait))
+   a=shared_tile(int(model.slot),sheet)
+  elif model.has("portrait"):a=shared_tile(int(model.portrait),sheet)
   width=model.get("portraitSpan",model.span)*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,model.get("portraitAnchor",model.anchor))*width,Vector2.ONE*width)
  if g.can_turn(k) and g.place_turn:
-  var face=db.catalog[k].turns[g.place_turn].face
-  var side=g.vis.textures[face.texture].get_width()/float(face.cols)
-  a=[g.vis.textures[face.texture],Rect2(Vector2(int(face.slot)%int(face.cols),int(face.slot)/int(face.cols))*side,Vector2.ONE*side)]
+  var face=kind.turns[g.place_turn].face
+  var art=g.vis.picture(face.texture)
+  var side=art.get_width()/float(face.cols)
+  a=[art,Rect2(Vector2(int(face.slot)%int(face.cols),int(face.slot)/int(face.cols))*side,Vector2.ONE*side)]
   width=face.span*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,face.anchor)*width,Vector2.ONE*width)
  var tint=Color(1,.78,.32,.7) if estimate else (Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
