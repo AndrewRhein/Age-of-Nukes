@@ -27,15 +27,21 @@ const LOOKS={
  "bomb":{"body":"bomb","indirect":true},
  "torpedo":{"speed":7.,"arc":0.,"body":"torpedo","trail":"wake","hit":"splash"},
  "breach":{"body":"slbm","flame":1.,"trail":"dense","muzzle":"breach"},
+ # Flame streams: a quick burst of short, wide, slow glowing jets that
+ # thicken and fade as they go, with soot where they land.
+ "flame":{"speed":8.,"arc":.05,"tracer":Color(1.,.55,.15),"tracer_len":.5,"tracer_w":.17,"stream":.2,"muzzle":"flame","hit":"fire","trail":"soot","gap":.028},
+ "flame_heavy":{"speed":9.,"arc":.04,"tracer":Color(1.,.52,.14),"tracer_len":.8,"tracer_w":.28,"stream":.34,"muzzle":"flame","hit":"fire","trail":"soot","gap":.024},
 }
 const BODY_LENGTH={"dart":.36,"shell":.55,"rocket":.82,"missile":.7,"rpg":.34,"bomb":.6,"mortar":.26,"torpedo":.7,"slbm":1.4}
 # Rounds per trigger pull for automatic weapons.
 const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3,"lav":2,"aa":4,"flak":4,
- "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"corvette":2}
+ "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"corvette":2,"flamer":7,"flameTank":9}
 
 # The weapon a unit fires decides the round. Aircraft and ships switch to
 # missiles against aircraft; attack helicopters alternate gun and Hellfire.
 static func look(k,to_air=false,tick=0):
+ if k=="flamer":return "flame"
+ if k=="flameTank":return "flame_heavy"
  if k=="sub":return "torpedo"
  if k=="missileSub":return "breach"
  if k=="arty":return "artillery"
@@ -289,6 +295,9 @@ func muzzle(r):
     puff(a+dir*.25,v*s,born,.8+.3*j,.3*s,1.05*s,Color(.74,.7,.62,.6),3.,.25)
   "small":
    flash(a+dir*.1,born,.05,.55,Color(1.,.75,.35),2)
+  "flame":
+   var s=float(p.stream)/.2
+   flash(a+dir*.12*s,born,.09,.45*s,Color(1.,.62,.22),2)
   "tiny":
    flash(a+dir*.06,born,.04,.3,Color(1.,.82,.45),2)
   "backblast":
@@ -338,6 +347,10 @@ func impact(r):
    cell(at,born,.45,.7,1.3,Color(1,1,1,1),1,3)
   "splash":
    cell(Vector3(at.x,.05,at.z),born,.9,.9,1.8,Color(1,1,1,.95),12,15)
+  "fire":
+   var s=float(p.stream)/.2
+   flash(at,born,.12,.42*s,Color(1.,.45,.12),2)
+   if rng.randf()<.45:puff(at,Vector3(rng.randf_range(-.2,.2),.7,rng.randf_range(-.2,.2)),born+.05,1.1,.12*s,.5*s,Color(.2,.18,.16,.5),1.4,.5)
 
 # --------------------------------------------------------------- bodies
 func release(r):
@@ -435,6 +448,17 @@ func draw_round(r,age,glows):
   var length=minf(float(p.tracer_len),r.a.distance_to(pos))
   if length>.02:glows.append([pos,length,Color(p.tracer.r,p.tracer.g,p.tracer.b,1.),1,dir*length,float(p.tracer_w),0.])
  var back=float(BODY_LENGTH.get(p.get("body",""),0.))
+ if p.has("stream"):
+  # A tongue of flame: overlapping glows trail each jet back toward the
+  # nozzle, widening with distance, yellow-hot near the gun, red at the tip.
+  var t=clampf(age/maxf(r.flight,.001),0.,1.)
+  var flicker=.85+.15*sin(clock*61.+r.born*11.)
+  for j in 4:
+   var tj=t-j*.07
+   if tj<0.:break
+   var q=point(r.a,r.b,tj,style,r.top)
+   var wide=float(p.stream)*(.5+tj*1.3)*flicker*(1.-j*.12)
+   glows.append([q,wide,Color(1.,.62-.38*tj,.16-.08*tj,(1.-tj*.5)*(1.-j*.18)),0,Vector3.ZERO,0.,0.])
  if p.has("flame"):
   var f=float(p.flame)*(.85+.15*sin(clock*53.+r.born*7.))
   var tail=pos-dir*back
@@ -443,7 +467,7 @@ func draw_round(r,age,glows):
  # Trails are emitted by distance so speed never thins the column.
  var kind=p.get("trail","")
  if kind!="":
-  var spacing={"thin":.13,"white":.13,"dense":.14,"wake":.24,"wisp":.2}[kind]
+  var spacing={"thin":.13,"white":.13,"dense":.14,"wake":.24,"wisp":.2,"soot":.5}[kind]
   var travelled=r.a.distance_to(pos)
   var t=clampf(age/r.flight,0.,1.)
   while r.trail+spacing<=travelled:
@@ -457,6 +481,7 @@ func draw_round(r,age,glows):
     "dense":puff(at,Vector3(rng.randf_range(-.2,.2),.2,rng.randf_range(-.2,.2)),born,1.5,.22,.85,Color(.7,.68,.66,.6),1.,.25)
     "wisp":puff(at,Vector3(0,.1,0),born,.9,.15,.45,Color(.72,.7,.66,.4),1.,.1)
     "wake":puff(Vector3(at.x,.04,at.z),Vector3.ZERO,born,1.2,.18,.55,Color(.88,.96,1.,.7),1.,0.)
+    "soot":puff(at,Vector3(0,.35,0),born,.7,float(p.stream)*.5,float(p.stream)*2.,Color(.3,.27,.24,.32),1.2,.4)
 
 func write_glow(list):
  var mm=glow.multimesh

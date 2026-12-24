@@ -38,6 +38,7 @@ func run():
  await bomb_scene()
  await mixed_scene()
  await air_sea_scene()
+ await flame_scene()
  await silo_scene()
  if failures:
   quit(1)
@@ -193,6 +194,31 @@ func mixed_scene():
  at_time(40.3)
  await snap("mixed-mid")
  at_time(45.)
+ for s in shooters:vis.remove(s[0])
+
+# Flame weapons fire a short burst of wide, slow jets from the nozzle.
+func flame_scene():
+ look_at_field(102.,101.,2.)
+ if vis.fx.look("flamer")!="flame" or vis.fx.look("flameTank")!="flame_heavy":fail("flame looks")
+ var shooters=[[20,"flameTank",99.,99.5],[21,"flamer",100.,102.5]]
+ for s in shooters:
+  var bearing=atan2(101.-s[3],103.5-s[2])
+  for j in 3:vis.update(unit(s[0],s[1],s[2],s[3],bearing,bearing),.1,j*.1)
+ await settle(2)
+ at_time(70.)
+ for s in shooters:
+  var bearing=atan2(101.-s[3],103.5-s[2])
+  var tip=vis.muzzle({"x":s[2],"y":s[3],"k":s[1],"from":s[0],"angle":bearing})
+  if Vector2(tip.x-s[2],tip.z-s[3]).length()<.2:fail(s[1]+" flame leaves the hull center")
+  var jets=vis.fx.fire(tip,Vector3(103.5,.52,101.),s[1],{"born":70.})
+  if jets.size()<6:fail(s[1]+" fires a single jet")
+  for r in jets:
+   if r.a.distance_to(tip)>.001:fail(s[1]+" jet does not start at the nozzle")
+ at_time(70.16)
+ await snap("flame-stream")
+ at_time(70.42)
+ await snap("flame-hit")
+ at_time(75.)
  for s in shooters:vis.remove(s[0])
 
 # Aircraft fire from their hardpoints, ships from their guns, submarines
