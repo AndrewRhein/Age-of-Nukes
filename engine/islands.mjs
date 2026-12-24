@@ -8,26 +8,28 @@ export const islandStarts=[[48,48],[160,160],[160,48],[48,160]]
 // starting port a sheltered beach and an uninterrupted route to open sea.
 // Islands with a ring of starts other than four give every seat its own
 // home island (homes are offsets from the centre), sized to the spacing.
-export function islandHeight(id,u,v,homes=null){
+// size scales the coasts with the map. The home islands never shrink below
+// what an opening city needs.
+export function islandHeight(id,u,v,homes=null,size=1){
  const x=Math.abs(u),y=Math.abs(v)
  const shore=1.7*Math.cos(x*.29)*Math.cos(y*.29)+.7*Math.cos(x*.61)*Math.cos(y*.61)
  if(id===TEAM_ISLANDS){
-  const bay=y-56-6*Math.cos(x*.061)
-  const coast=26-Math.hypot(Math.max(0,x-54),bay*(1+.16*Math.cos(x*.08)))
-  const cays=10-Math.hypot((x-43)*.74,y)
-  const point=8-Math.hypot(x,y)
+  const bay=y-56*size-6*Math.cos(x*.061)
+  const coast=26*Math.max(.85,size)-Math.hypot(Math.max(0,x-54*size),bay*(1+.16*Math.cos(x*.08)))
+  const cays=10*size-Math.hypot((x-43*size)*.74,y)
+  const point=8*size-Math.hypot(x,y)
   return Math.max(coast,cays,point)+shore
  }
- let home=29-Math.hypot(x-56,y-56)+2.8*Math.cos((x+y)*.21)
+ let home=29*Math.max(.8,size)-Math.hypot(x-56*size,y-56*size)+2.8*Math.cos((x+y)*.21)
  if(homes){
-  let gap=112
+  let gap=112*size
   for(let i=0;i<homes.length;i++)for(let j=0;j<i;j++)gap=Math.min(gap,Math.hypot(homes[i][0]-homes[j][0],homes[i][1]-homes[j][1]))
-  const r=Math.min(29,gap*.36)
+  const r=Math.min(29*Math.max(.8,size),gap*.36)
   home=-Infinity
   for(const [a,b] of homes)home=Math.max(home,r-Math.hypot(u-a,v-b)+2.8*Math.cos((x+y)*.21))
  }
- const reef=11-Math.hypot(Math.max(x,y)-72,Math.min(x,y))
- const hub=18-Math.hypot(x,y)+2.2*Math.cos(x*.32)*Math.cos(y*.32)
+ const reef=11*size-Math.hypot(Math.max(x,y)-72*size,Math.min(x,y))
+ const hub=18*size-Math.hypot(x,y)+2.2*Math.cos(x*.32)*Math.cos(y*.32)
  return Math.max(home,reef,hub)+shore
 }
 

@@ -87,7 +87,7 @@ unit('mg','Machine gunner','rifle','camp',98,2.6,11,5.3,8,4,[75,0,0,0,6],5,'Rapi
 unit('rocket','Anti-tank infantry','rocket','camp',73,2.6,11,6.3,38,22,[90,0,6,0,9],6,'Strong against armor and structures.',{age:1})
 unit('manpad','Anti-air infantry','rocket','camp',71,2.6,14,8,40,16,[100,0,7,0,10],7,'Shoulder-launched air defense.',{anti:true,only:'air',age:1})
 unit('sniper','Sniper','rifle','academy',62,2.7,16,10,53,34,[130,0,6,0,16],10,'Long-range anti-infantry specialist.',{against:'foot'})
-unit('mortar','Mortar team','rocket','camp',75,2.55,12,9,37,25,[105,0,7,0,10],8,'Indirect fire against infantry and structures.',{age:1,splash:1.4})
+unit('mortar','Mortar team','rocket','camp',75,2.55,13,12,37,25,[105,0,7,0,10],8,'Indirect fire against infantry and structures.',{age:1,splash:1.4})
 unit('medic','Combat medic','medic','academy',100,2.8,10,0,0,0,[95,0,0,0,11],7,'Heals nearby soldiers and workers.')
 unit('engineer','Combat engineer','worker','academy',85,2.7,11,3,9,9,[100,0,5,0,9],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
 unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[40,0,0,0,3],4,'Fast reconnaissance infantry.')

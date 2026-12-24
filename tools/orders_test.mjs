@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {arrive} from '../engine/ballistics.mjs'
 import {World,N} from '../engine/sim.mjs'
 import {formations} from '../engine/formations.mjs'
 
@@ -39,9 +40,11 @@ for(const manual of [false,true]){
  decoy.stance=shooter.stance='passive'
  if(manual)focus(w,u,decoy)
  run(w,1)
+ assert.equal(decoy.hp,decoy.max,'the shot has not arrived yet')
+ run(w,2)
  assert(decoy.hp<decoy.max)
  w.fire(shooter,u)
- run(w,9)
+ run(w,12)
  if(manual){
   assert.equal(u.target,decoy.id)
   assert.equal(shooter.hp,shooter.max)
@@ -73,7 +76,7 @@ for(const stance of ['stand','passive']){
  assert.equal(u.job,'attack');assert.equal(u.target,plane.id)
  assert.equal(r.hp,r.max)
  plane.landed=true
- for(let i=0;i<10;i++){w.tick++;w.stepUnit(u)}
+ for(let i=0;i<10;i++){w.tick++;arrive(w);w.stepUnit(u)}
  assert(plane.hp<plane.max)
  focus(w,u,r);assert.equal(u.target,r.id)
  w.command(0,{ids:[u.id],kind:'stop'})

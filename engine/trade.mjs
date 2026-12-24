@@ -2,7 +2,7 @@
 // Both classes use the existing model IDs so art can be swapped independently.
 import {N,cell,T} from './sim.mjs'
 import {types} from './roster.mjs'
-import {clearStep,steer} from './traffic.mjs'
+import {clearStep,makeWay,nearTraffic} from './traffic.mjs'
 
 const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='depot'||b.k==='market':b.k==='port'||b.k==='dock')
 // Trucks carry a small load. A container vessel still carries a large one,
@@ -34,6 +34,10 @@ export function paved(w,j){
  return a?.hp>0&&!a.build&&(a.k==='road'||a.k==='bridge')&&!w.closed?.has(j)
 }
 
+// A working truck keeps to finished pavement. One that has been told to go
+// somewhere, or is on its way back to its road, drives like any vehicle.
+export const onRoad=u=>u.k==='trade'&&u.job==='trade'&&!u.trade?.join
+
 // A warehouse with exits on disconnected roads should use the one serving
 // its rally partner. With no route yet, allow deployment on a waiting spur.
 export function truckExit(w,a){
@@ -64,6 +68,7 @@ export function startTrade(w,u,end){
  // Keep only the last known foreign endpoint. A destroyed rival facility
  // is discovered on arrival, not reported through fog by a remote callback.
  const {id,x,y,i,size,k}=end
+ u.braced=false
  u.trade={home:start.id,partner:{id,x,y,i,size,k,b:true},load:0,value:freight(u.k,dist)}
  u.job='trade';leg(u,'home')
  return true
@@ -74,9 +79,73 @@ function wait(w,u){
  u.trade.retryRoad=w.roadVersion;u.trade.stall=0;u.path=null
 }
 
+// What a truck may not drive into on its next step. Trucks at work queue
+// behind each other nose to tail and pass each other in the two lanes. For
+// anyone else on the road, or about to step onto it, they stop and wait.
+const GAP=.46,LOOK=1.5
+function obstacle(w,u,dx,dy){
+ const step=Math.hypot(dx,dy)
+ if(step<1e-6)return null
+ const fx=dx/step,fy=dy/step
+ let found=null
+ for(const b of nearTraffic(w,u,3.2)){
+  const x=b.x-u.x,y=b.y-u.y
+  if(b.job==='trade'&&b.k==='trade'){
+   if(u.trade.pass>w.tick||x*fx+y*fy<=0)continue
+   const t=Math.min(step,x*fx+y*fy)
+   if((x-fx*t)**2+(y-fy*t)**2<GAP*GAP)return b
+   continue
+  }
+  if(u.trade.squeeze>w.tick&&b.i===u.i)continue
+  const wide=b.radius+u.radius+.12
+  for(const t of [0,4,8]){
+   const px=x+(b.vx||0)*t,py=y+(b.vy||0)*t,ahead=px*fx+py*fy
+   if(ahead<=.05||ahead>=LOOK+b.radius||Math.abs(py*fx-px*fy)>=wide)continue
+   // Someone walking off the road ahead of us is already out of the way.
+   if(t&&x*fx+y*fy<=0)continue
+   found=b;break
+  }
+ }
+ return found
+}
+// Two trucks turning across each other can each wait for the other. Follow
+// who waits for whom; when the chain comes back around, one of them goes.
+function circle(w,u,b){
+ for(let n=0,a=b;n<12&&a?.trade;n++){
+  if(a===u)return true
+  a=a.trade.heldAt>=w.tick-1?w.ids[a.trade.held]:null
+ }
+ return false
+}
+// Decide what to do about whoever is in front. Returns true to drive on.
+function yields(w,u,b,dx,dy){
+ const t=u.trade
+ t.held=b.id;t.heldAt=w.tick
+ if(b.trade&&b.job==='trade'){
+  t.patience=0
+  if(!circle(w,u,b))return false
+  t.pass=w.tick+14
+  return true
+ }
+ // Ask a friend who is only standing there to step aside. One who cannot
+ // get off the road does not hold up the convoy for good. Units told to
+ // Stop or Stand ground are a road block, and so is anybody else's army.
+ if(t.lastHeld!==b.id){t.lastHeld=b.id;t.patience=0}
+ t.patience++
+ if(b.i!==u.i||b.k!=='trade'&&(b.braced||b.stance==='stand'))return false
+ if(b.job==='idle'){
+  if(b.k==='trade')b.braced=false
+  w.blocker=b;makeWay(w,u,dx,dy,N)
+ }
+ if(b.move||t.patience<30)return false
+ t.squeeze=w.tick+12;t.patience=0
+ return true
+}
+
 // Two lanes share a one-tile road. Join the entry and exit lanes *inside*
 // the corner, then cross the next edge squarely. Steering around a queue
 // would put a truck in the opposing lane. Brake behind the leader instead.
+// Crowds never shove a working truck off its line (see step in sim.mjs).
 function drive(w,u,next,j){
  const t=u.trade
  let budget=types.trade.speed/T*1.35
@@ -95,8 +164,13 @@ function drive(w,u,next,j){
   const len=Math.hypot(x-u.x,y-u.y)
   if(len>.001){
    let ds=Math.min(len,budget)
-   while(ds>.001&&steer(w,u,(x-u.x)*ds/len,(y-u.y)*ds/len,N)!==0)ds*=.5
-   if(ds<=.001)break
+   const other=obstacle(w,u,(x-u.x)*ds/len,(y-u.y)*ds/len)
+   if(other&&!yields(w,u,other,(x-u.x)/len,(y-u.y)/len)){
+    // Close up on the truck ahead rather than stopping a length short.
+    if(other.job!=='trade')break
+    while(ds>.004&&obstacle(w,u,(x-u.x)*ds/len,(y-u.y)*ds/len))ds*=.5
+    if(ds<=.004)break
+   }
    const a=round(u.x+(x-u.x)*ds/len),b=round(u.y+(y-u.y)*ds/len)
    if(!clearStep(w,u,a,b,N))break
    u.angle=Math.atan2(b-u.y,a-u.x);u.x=a;u.y=b;u.move=true;u.walk+=ds
@@ -112,6 +186,23 @@ function drive(w,u,next,j){
  return u.move
 }
 
+// Off the pavement: drive to the nearest stretch of road that leads to the
+// current stop, over open ground like any other vehicle.
+function rejoin(w,u,road){
+ const t=u.trade
+ if(!t.join||t.joinRoad!==w.roadVersion||!road.has(t.join)){
+  let best=0,score=Infinity
+  for(const j of road.keys()){
+   const d=(j%N+.5-u.x)**2+((j/N|0)+.5-u.y)**2
+   if(d<score){score=d;best=j}
+  }
+  if(!best){wait(w,u);return}
+  t.join=best;t.joinRoad=w.roadVersion;u.path=null
+ }
+ const j=t.join
+ if(!w.moveTo(u,{x:j%N+.5,y:(j/N|0)+.5,id:-j},.3))wait(w,u)
+}
+
 export function tradeStep(w,u){
  const t=u.trade,a=w.ids[t.home],b=t.partner
  if(!terminal(u.k,a)||a.i!==u.i){w.idle(u);return}
@@ -120,6 +211,10 @@ export function tradeStep(w,u){
  if(u.retryAt>w.tick&&u.retryLayout===w.layout&&t.retryRoad===w.roadVersion)return
  const dest=t.phase==='out'?b:a,j=cell(u.x,u.y)
  const road=u.k==='trade'?directions(w,dest):null
+ if(road&&(t.join||!paved(w,j))){
+  if(paved(w,j)&&road.has(j)){t.join=0;u.path=null}
+  else{rejoin(w,u,road);return}
+ }
  if(road ? !paved(w,j)||!road.has(j) : !w.walkable(u,j)){wait(w,u);return}
  if(road ? road.get(j)===0&&!t.entry : w.gap(u,dest)<=.95){
   if(dest===b){
@@ -134,7 +229,6 @@ export function tradeStep(w,u){
   return
  }
  if(road){
-  if(drive(w,u,road,j))t.stall=0
-  else if(++t.stall>=12)wait(w,u)
+  drive(w,u,road,j)
  }else if(!w.moveTo(u,dest,.8))wait(w,u)
 }

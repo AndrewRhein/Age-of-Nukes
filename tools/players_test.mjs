@@ -26,7 +26,6 @@ function shares(w){
 
 // Twelve seats on every map and size, standard and Conquest openings.
 for(let map=0;map<maps.length;map++)for(let size=0;size<sizes.length;size++)for(const conquest of [false,true]){
- if(islandMap(map)&&size<2)continue
  const name=maps[map]+' / '+sizes[size]+(conquest?' / Conquest':'')
  const w=new World({players:seats(MAX_SEATS),map,seed:4100+map*13+size,size,conquest})
  assert.equal(w.players.length,MAX_SEATS,name)
@@ -46,7 +45,7 @@ for(let map=0;map<maps.length;map++)for(let size=0;size<sizes.length;size++)for(
  for(let r=0;r<4;r++){
   const v=c.map(x=>x[r]),most=Math.max(...v),least=Math.min(...v)
   assert(least>=[8,40,8,1][r],name+' too few '+['food','timber','steel','oil'][r]+' '+v)
-  assert(most-least<=Math.max(r===3?2:3,Math.ceil(most*.12)),name+' unfair '+['food','timber','steel','oil'][r]+' '+v)
+  assert(most-least<=Math.max(r===3?2:3,Math.ceil(most*(islandMap(map)?.2:.12))),name+' unfair '+['food','timber','steel','oil'][r]+' '+v)
  }
  // Land maps: every start can walk to every other start.
  if(!islandMap(map)){

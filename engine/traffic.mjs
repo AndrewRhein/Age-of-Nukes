@@ -17,7 +17,16 @@ export function hullRadius(k){
 export function hullLength(k){return HULLS[k]?.44:0}
 // Vehicles turn their hull at a limited rate instead of snapping to each
 // sidestep; a short nudge or a small back-up leaves the hull as it is.
+// Ships come about slowly, the big ones slowest of all.
+const helm=k=>types[k].large||k==='cargo'?.07:types[k].sub?.075:.13
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 export function face(u,dx,dy){
+ // A ship is steered by its course (see sail). A long pass around another
+ // hull swings the bow gradually; a nudge or a single sidestep does not.
+ if(types[u.k].sea){
+  if(u.course!=null&&Math.hypot(dx,dy)>.004)u.lay=(u.lay||0)*.94+wrap(Math.atan2(dy,dx)-u.course)*.06
+  return
+ }
  if(!u.ext){u.angle=Math.atan2(dy,dx);return}
  const len=Math.hypot(dx,dy)
  if(len<.012)return
@@ -30,6 +39,33 @@ export function reach(u,dx,dy){
  const len=Math.hypot(dx,dy)
  if(len<1e-6)return u.radius
  return u.radius+u.ext*Math.abs(dx*Math.cos(u.angle)+dy*Math.sin(u.angle))/len
+}
+// A ship steers for the farthest point of its course it has open water to,
+// instead of tacking along the grid from cell to cell. Returns how much of
+// its speed it keeps: it slows down until the bow points where it is going.
+export function sail(w,u,n){
+ const path=u.path
+ if(path.length>1&&!(w.tick+u.id&3)){
+  const beam=types[u.k].large||u.k==='cargo'?1:.6
+  const open=(x,y)=>w.walkable(u,Math.floor(x)+n*Math.floor(y))
+  // Alongside a quay there is no clear beam. Follow the course cell by cell.
+  for(let i=Math.max(0,path.length-14);i<path.length-1;i++){
+   const dx=path[i]%n+.5-u.x,dy=(path[i]/n|0)+.5-u.y,len=Math.hypot(dx,dy)
+   const sx=-dy/len*beam,sy=dx/len*beam,steps=Math.ceil(len*2)
+   let clear=true
+   for(let s=1;s<=steps&&clear;s++){
+    const x=u.x+dx*s/steps,y=u.y+dy*s/steps
+    clear=open(x,y)&&open(x+sx,y+sy)&&open(x-sx,y-sy)
+   }
+   if(clear){path.length=i+1;break}
+  }
+ }
+ const j=path.at(-1),x=j%n+.5-u.x,y=(j/n|0)+.5-u.y
+ if(Math.hypot(x,y)<.3)return 1
+ u.course=Math.atan2(y,x)
+ const off=wrap(u.course+(u.lay||0)-u.angle),rate=helm(u.k)
+ u.angle+=Math.max(-rate,Math.min(rate,off))
+ return Math.max(.05,Math.cos(off))
 }
 // Both grids use a 128-cell row stride. Reuse populated arrays without
 // retaining old occupants or scanning every cell visited since match start.
@@ -48,6 +84,8 @@ export function indexTraffic(world,n){
  const buckets=resetBuckets(index)
  for(const a of world.army){
   if(a.hp<=0||a.inside||types[a.k].air)continue
+  // Last tick's movement, for traffic that has to look ahead.
+  a.vx=a.x-(a.px??a.x);a.vy=a.y-(a.py??a.y);a.px=a.x;a.py=a.y
   const key=Math.floor(a.x/2.5)+128*Math.floor(a.y/2.5)
   const group=buckets[key]??=[]
   if(!group.length)index.used.push(group)
@@ -116,7 +154,7 @@ const turns={fine:[fine.map(unit),swap(fine).map(unit)],coarse:[coarse.map(unit)
 // A turn changes heading, never step length. A body farther than the
 // step plus both radii on either axis cannot intercept any candidate.
 // Detours still inspect the whole two-tile neighborhood for safe landings.
-function neighbors(w,u,span){
+function neighbors(w,u,span,cap=2.4){
  const near=w.lane??=[]
  near.length=0
  const key=Math.floor(u.x/2.5)+128*Math.floor(u.y/2.5)
@@ -124,13 +162,14 @@ function neighbors(w,u,span){
   const group=w.traffic.cells[key+i+j]
   if(!group)continue
   for(const b of group){
-   const limit=Math.min(2.4,span+b.radius+(b.ext||0))
+   const limit=Math.min(cap,span+b.radius+(b.ext||0))
    if(b===u||b.hp<=0||b.inside||Math.abs(u.x-b.x)>limit||Math.abs(u.y-b.y)>limit)continue
    near.push(b)
   }
  }
  return near
 }
+export const nearTraffic=(w,u,span)=>w.traffic?neighbors(w,u,span,span):[]
 export function steer(w,u,dx,dy,n){
  w.blocker=null
  if(!w.traffic)return 0

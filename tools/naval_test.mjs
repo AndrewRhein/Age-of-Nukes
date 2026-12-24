@@ -33,6 +33,8 @@ for(const k of ['sub','missileSub']){
  assert(w.can(ship,boat))
  run(150);w.fire(boat,ship)
  assert.equal(boat.depth,'submerged')
+ assert.equal(ship.hp,ship.max,'the torpedo is still running')
+ run(20)
  assert(ship.hp<ship.max)
  assert(report(w,boat,1).track)
  assert.equal(echoes(w,0,new Set()).length,0)
@@ -73,6 +75,7 @@ for(let map=0;map<3;map++){
  assert.equal(boat.depth,'surface')
  w.fire(boat,ship)
  assert.equal(boat.depth,'surface')
+ for(let t=0;t<20;t++)w.step()
  assert(ship.hp<ship.max)
  w.terrain[j]=depth
  order('dive')

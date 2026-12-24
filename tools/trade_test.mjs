@@ -80,11 +80,15 @@ console.log('Pass: Shift-drag, junction costs, actual construction, blocked exit
  assert(run(w,150,()=>p.stock[2]>5000))
  assert.equal(p.stock[2],5000+amount)
  assert.equal(u.trade.load,0)
- order(w,u,'go',{x:52,y:64})
- run(w,60,()=>{assert(paved(w,cell(u.x,u.y)))})
+ // An order to go somewhere frees a truck from its road, whatever is in the way.
+ order(w,u,'go',{x:70.5,y:100.5})
+ assert(run(w,260,()=>Math.hypot(u.x-70.5,u.y-100.5)<1),'a truck told to go somewhere stayed on its road')
+ assert(!paved(w,cell(u.x,u.y)))
  assert.equal(p.stock[2],5000+amount)
+ // A new trade order drives it back to the pavement and on along the route.
  order(w,u,'go',b)
- assert(run(w,280,()=>u.trade.load))
+ assert(run(w,480,()=>u.trade.load))
+ assert(paved(w,cell(u.x,u.y)))
  order(w,u,'stop')
  run(w,140)
  assert.equal(p.stock[2],5000+amount)
