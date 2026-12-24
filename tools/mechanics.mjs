@@ -4,8 +4,8 @@ import {formations,slots} from '../engine/formations.mjs'
 
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
-assert.equal(units.length,52)
-assert.equal(buildings.length,48)
+assert.equal(units.length,54)
+assert.equal(buildings.length,49)
 const w=new World({players:nations.map(([name],civ)=>({name,civ})),map:0,seed:301})
 const p=w.players[0]
 function reset(){

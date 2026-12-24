@@ -124,7 +124,8 @@ for(const [k,site,r] of [['trade','depot',2],['cargo','dock',2]]){
  assert.equal(p.stock[r],5000)
  go(w,u,b);run(w,10)
  assert.equal(p.stock[r],5000)
- run(w,190)
+ // A container vessel is very slow: one round trip takes about a minute.
+ run(w,k==='cargo'?700:190)
  assert(p.stock[r]>5000)
  issue(w,u,'stop');const n=p.stock[r];run(w,100)
  assert.equal(p.stock[r],n)

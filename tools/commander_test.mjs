@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
+import {quote,BASE} from '../engine/market.mjs'
 
 const start=(options={})=>new World({
  players:[{civ:0},{civ:1,bot:true}],seed:921,map:0,conquest:true,...options
@@ -32,8 +33,17 @@ for(const map of [0,1,2]){
  const w=start({map,conquest:false}),p=w.players[1]
  run(w,2200)
  assert.equal(p.era,2)
- assert(p.next>0&&p.flow>0&&p.used>50)
+ assert(p.next>0&&p.used>45)
  assert(mine(w).filter(u=>u.k==='worker').length>17)
+ assert(p.stock.every(n=>n>=0))
+}
+// The refinery costs 5,000 Money. A bot raises it with taxes and by
+// selling surplus goods at its market, then pumps oil.
+for(const map of [0,1,2]){
+ const w=start({map,conquest:false,peace:true}),p=w.players[1]
+ run(w,3800)
+ assert(p.sites.market&&p.sites.refinery&&p.flow>0,'no refinery on map '+map)
+ assert(w.market.sold.some(n=>n>0),'never sold at the market')
  assert(p.stock.every(n=>n>=0))
 }
 
@@ -99,23 +109,34 @@ console.log('Pass: deterministic commanders, mixed forces, three Skirmish maps, 
 }
 console.log('Pass: late-game staging, expansion and specialist recruitment')
 
-// A starving economy can only trade through a completed market, using
-// precisely the player's exchange rates. Never create free oil or money.
+// A starving economy can only trade through a completed market, at the
+// shared market's prices like a player. Never create free oil or money.
 {
  const w=start({peace:true}),p=w.players[1]
  const market=w.add(1,'market',150.5,150.5)
  for(const u of mine(w))if(u!==p.hq&&u!==market)u.hp=0
  w.recount()
  p.hq.build=1 // isolate exchange from HQ worker production
+ // No Money for Steel: sell two lots of the largest surplus, food.
  p.stock=[2000,1400,0,0,0]
+ const first=quote(w.market,0).sell
  w.ai(p)
- assert.deepEqual(p.stock,[2000,1200,150,0,0])
- p.stock=[2000,600,0,0,0]
+ assert.equal(p.stock[0],1800)
+ assert.equal(p.stock[1],1400)
+ assert(p.stock[4]>first&&p.stock[4]<2*first)
+ assert(w.market.price[0]<BASE[0])
+ // Money buys Steel at the current price.
+ p.stock=[900,600,0,0,1000]
+ const cost=quote(w.market,2).buy
  w.ai(p)
- assert.deepEqual(p.stock,[1900,575,75,0,0])
+ assert.equal(p.stock[2],200)
+ assert(p.stock[4]<1000-2*cost+1&&p.stock[4]>0)
+ assert.deepEqual(p.stock.slice(0,2),[900,600])
+ // An unfinished market trades nothing.
  market.build=10
+ const before=p.stock.slice()
  w.ai(p)
- assert.deepEqual(p.stock,[1900,575,75,0,0])
+ assert.deepEqual(p.stock,before)
 }
 // Low steel with a cluster of miners far from HQ warrants a local camp.
 {

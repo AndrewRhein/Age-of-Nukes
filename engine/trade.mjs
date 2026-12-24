@@ -4,8 +4,10 @@ import {N,cell,T} from './sim.mjs'
 import {types} from './roster.mjs'
 import {clearStep,steer} from './traffic.mjs'
 
-const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='depot':b.k==='port'||b.k==='dock')
-const freight=(k,d)=>Math.round(d*(.56+d/105)*(k==='cargo'?2:1))
+const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='depot'||b.k==='market':b.k==='port'||b.k==='dock')
+// Trucks carry a small load. A container vessel still carries a large one,
+// but it crawls, so its Steel per minute is far below the old rate.
+const freight=(k,d)=>Math.max(1,Math.round(d*(.56+d/105)*(k==='cargo'?1.4:.35)))
 const round=x=>Math.round(x*10000)/10000
 
 // Seed the faces, never diagonal corners. One reverse flood per destination

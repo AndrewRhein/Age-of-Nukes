@@ -92,7 +92,7 @@ console.log('Pass: finite fields, routing, paid construction, no cross-faction l
  w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
  w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0);w.reserves.clear()
  w.layoutChanged()
- p.stock=[500,2000,2000,0,500]
+ p.stock=[500,2000,2000,0,6000]
  assert(reserve(w,62,58))
  const worker=w.add(0,'worker',58.5,58.5)
  const site=w.add(0,'oil',62.5,58.5)
