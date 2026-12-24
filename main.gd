@@ -1910,11 +1910,13 @@ func qa():
   if test_stage==0:
    var kinds=OS.get_environment("IT_LINEUP").split(",",false)
    for i in kinds.size():
-    var k=kinds[i]
+    # An entry may name a job and resource too: "worker:gather:1" chops timber.
+    var spec=kinds[i].split(":")
+    var k=spec[0]
     var d=db.types[k]
     var x=hq[3]+4.+(i%6)*(float(OS.get_environment("IT_GAP")) if OS.get_environment("IT_GAP") else 2.2)
     var y=hq[4]+5.+int(i/6)*2.6
-    units[60000+i]=[60000+i,k,session.seat,x,y,.8+i*.7,.3,d.hp,d.hp,0,i*.37,int(OS.get_environment("IT_ACTION")) if OS.get_environment("IT_ACTION") else 0,OS.get_environment("IT_CARRY")=="1",true,0,"idle",-100,[],[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],"",-1,0,null]
+    units[60000+i]=[60000+i,k,session.seat,x,y,.8+i*.7,.3,d.hp,d.hp,0,i*.37,int(OS.get_environment("IT_ACTION")) if OS.get_environment("IT_ACTION") else 0,OS.get_environment("IT_CARRY")=="1",true,0,spec[1] if spec.size()>1 else "idle",-100,[],[],[],350,0,-1,0,[],0,int(spec[2]) if spec.size()>2 else -1,d.vision,"aggressive",0,[],"",-1,0,null]
    var gap=float(OS.get_environment("IT_GAP")) if OS.get_environment("IT_GAP") else 2.2
    focus=Vector2(hq[3]+4.+(mini(kinds.size(),6)-1)*gap*.5,hq[4]+5.+int((kinds.size()-1)/6)*1.3)
    zoom=float(OS.get_environment("IT_ZOOM")) if OS.get_environment("IT_ZOOM") else zoom
@@ -1933,7 +1935,7 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   get_tree().quit(0 if test_stage==100 else 8)
+   get_tree().quit(0 if test_stage==101 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]

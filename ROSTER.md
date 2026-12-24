@@ -82,7 +82,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | container-vessel |
 | `truck` | Transport truck | Vehicle factory | 2000s | 10 | tornado-g |
 
-## Infantry (11)
+## Infantry (12)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -95,6 +95,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `medic` | Combat medic | Military academy | 2000s | 10 | us-medic |
 | `engineer` | Combat engineer | Military academy | 2000s | 11 | de-breacher |
 | `scout` | Scout | Barracks | 1970s | 18 | ph-scout |
+| `dog` | Scout dog | Barracks | 1970s | 16 | kit-dog |
 | `operator` | FPV drone operator | Military academy | Current day | 12 | us-drone-op |
 | `special` | Special forces | Military academy | Current day | 15 | us-seal |
 

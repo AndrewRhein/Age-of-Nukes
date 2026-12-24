@@ -37,7 +37,8 @@ const ICON_ROWS=[
  "heal refuel return cancel queue pause play speed settings chat line box staggered flank waypoint",
  "warning victory defeat peace war supply powerGrid sightRange damageRate hitpoints armor speedStat range attackRate cargoLoad",
  "blocked noPower lowFuel researchDone upgrade save load exit sound mute conquest skirmish multiplayer solo frontline",
- "host join ready random nation foodDepot oilReserve cashIncome incomingMissile radiation rank1 rank2 rank3 veteran elite"
+ "host join ready random nation foodDepot oilReserve cashIncome incomingMissile radiation rank1 rank2 rank3 veteran elite",
+ "dog"
 ]
 # Existing numbered HUD symbols. Empty slots keep their original artwork.
 const SYMBOLS=[
