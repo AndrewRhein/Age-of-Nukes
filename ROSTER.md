@@ -92,7 +92,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `rocket` | Anti-tank infantry | Barracks | 1970s | 11 | us-javelin |
 | `manpad` | Anti-air infantry | Barracks | 2000s | 14 | ua-stinger |
 | `sniper` | Sniper | Military academy | 2000s | 16 | ru-svd |
-| `mortar` | Mortar team | Barracks | 1970s | 12 | fi-mortar |
+| `mortar` | Mortar team | Barracks | 1970s | 13 | fi-mortar |
 | `medic` | Combat medic | Military academy | 2000s | 10 | us-medic |
 | `engineer` | Combat engineer | Military academy | 2000s | 11 | de-breacher |
 | `scout` | Scout | Barracks | 1970s | 18 | ph-scout |
@@ -173,18 +173,18 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Aircraft carrier | Advanced shipyard | Current day | Airfield | Three mobile refueling berths and air defense. |
 | Fire control | Armory | 2000s | — | +25% damage for all armed units. |
 | Composite armor | Armory | 2000s | — | Armored units take 20% less damage. |
-| Logistics | University | 2000s | — | Workers carry 20 per load instead of 14. |
+| Logistics | University | 2000s | — | Workers carry 50 per load instead of 35. |
 | Optics | Military research center | 2000s | — | +2 sight for every unit and building. |
 | Advance to 2000s | Headquarters | 1970s | — | Unlock aircraft, industry, specialists and second-tier research. |
 | Advance to current day | Headquarters | 2000s | — | Unlock drones, advanced ships and final upgrades. |
-| Crop rotation | Barn | 2000s | — | Food gathering takes 2.0 s per load. Includes field labor. |
-| Precision farming | Barn | Current day | Crop rotation | Food gathering takes 1.6 s per load. Includes field labor. |
-| Power saws | Lumberyard | 2000s | — | Timber gathering takes 2.0 s per load. Travel time stays the same. |
-| Timber harvesters | Lumberyard | Current day | Power saws | Timber gathering takes 1.6 s per load. Travel time stays the same. |
-| Power drills | Mining camp | 2000s | — | Steel gathering takes 2.0 s per load. Travel time stays the same. |
-| Automated mining | Mining camp | Current day | Power drills | Steel gathering takes 1.6 s per load. Travel time stays the same. |
-| Pump controls | Refinery | 2000s | — | Each connected pump draws 5 oil/s. Field reserves stay finite. |
-| Smart pumps | Refinery | Current day | Pump controls | Each connected pump draws 6 oil/s. Field reserves stay finite. |
+| Crop rotation | Barn | 2000s | — | Food gathering takes 9.6 s per load. Includes field labor. |
+| Precision farming | Barn | Current day | Crop rotation | Food gathering takes 7.7 s per load. Includes field labor. |
+| Power saws | Lumberyard | 2000s | — | Timber gathering takes 9.6 s per load. Travel time stays the same. |
+| Timber harvesters | Lumberyard | Current day | Power saws | Timber gathering takes 7.7 s per load. Travel time stays the same. |
+| Power drills | Mining camp | 2000s | — | Steel gathering takes 9.6 s per load. Travel time stays the same. |
+| Automated mining | Mining camp | Current day | Power drills | Steel gathering takes 7.7 s per load. Travel time stays the same. |
+| Pump controls | Refinery | 2000s | — | Each connected pump draws 5 oil/s. A spent field keeps giving a quarter of that. |
+| Smart pumps | Refinery | Current day | Pump controls | Each connected pump draws 6 oil/s. A spent field keeps giving a quarter of that. |
 | Rifleman · 2000s | Barracks | 2000s | — | All rifleman units gain 15 HP and 2 attack. |
 | Rifleman · Current day | Barracks | Current day | Armory, Rifleman · 2000s | All rifleman units gain 15 HP and 2 attack. |
 | Machine gunner · 2000s | Barracks | 2000s | — | All machine gunner units gain 18 HP and 1 attack. |

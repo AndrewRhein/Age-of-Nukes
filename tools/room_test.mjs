@@ -6,9 +6,10 @@ import {createInterface} from 'node:readline'
 import {once} from 'node:events'
 import {World,cell} from '../engine/sim.mjs'
 import {TEAM_ISLANDS} from '../engine/islands.mjs'
+import {encode,decode} from '../engine/lobby.mjs'
 
 // Two crews outside the local base. Only the ally shares our sight.
-const reference=new World({code:'teams',map:TEAM_ISLANDS,seed:42,players:[0,1,2,3].map(civ=>({civ}))})
+const reference=new World({code:'teams',map:TEAM_ISLANDS,size:2,seed:42,players:[0,1,2,3].map(civ=>({civ}))})
 const crews=[1,2].map(seat=>{
  const {hq}=reference.players[seat]
  const ids=reference.army.filter(u=>u.i===seat&&u.k==='worker').map(u=>u.id)
@@ -26,12 +27,12 @@ let name
 globalThis.fetch=async(_,options)=>{
  const {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
- const old={name:'AoN27 C Old'}
+ const old={name:'AoN28 C Old'}
  if(op==='create'){
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   name=title;data={room:{name},seat:0}
  }
- else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:name.split(' ')[0]+' X Game'}]}
+ else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN29 '+'X'.repeat(9)+' Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
  else if(op==='join'&&code==='teams')data={room:{name,code,start:1000,seed:42,map:0,
   players:[0,1,2,3].map(civ=>({name:'Seat '+civ,civ}))},seat:0}
@@ -71,22 +72,25 @@ try{
   return read()
  }
  assert.equal((await read()).token,'rooms')
- for(const conquest of [false,true]){
-  const room={name:'Game',conquest}
-  const created=await request('create',{title:'Game',conquest})
+ // What a room says about itself, whichever way it is read.
+ const people=n=>Array.from({length:n},(_,i)=>({civ:0,team:0,color:i,bot:false}))
+ const described=(name,o)=>({name,...decode(encode(o))})
+ for(const mode of [0,1]){
+  const o={mode,seats:people(2)},room=described('Game',o)
+  const created=await request('create',{title:'Game',...o})
   assert.deepEqual(created.lobby.room,room)
   assert.deepEqual((await request('list')).lobby.rooms,[room])
   for(const code of ['old','race'])assert.match((await request('join',{code})).error,/version/)
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
  for(const map of [3,4,5,6,7]){
-  const room={name:'Harbor',conquest:true,map}
-  const created=await request('create',{title:'Harbor',map,conquest:true,cap:2})
+  const o={map,mode:1,size:map%4,seats:people(2)},room=described('Harbor',o)
+  const created=await request('create',{title:'Harbor',...o})
   assert.deepEqual(created.lobby.room,room)
   assert.deepEqual((await request('list')).lobby.rooms,[room])
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
- await request('create',{title:'Game',conquest:false})
+ await request('create',{title:'Game',seats:people(2)})
  console.log('Pass: current PC rooms, older versions and a room change between peek and join')
  const match=await request('join',{code:'match'})
  assert(match.online&&match.init)
@@ -116,20 +120,22 @@ try{
  assert.equal(replay.fog,remote.fog)
  console.log('Pass: chat relay, duplicate names, late-order replay and multiplayer god mode rejection')
 
- // Teams ride in the versioned room title, one digit per seat.
+ // Teams ride in the versioned room title, with the nation and colour of every seat.
  socket.write(JSON.stringify({op:'reset'})+'\n')
- let squads=await request('create',{title:'Squads',map:0,conquest:false,cap:4,teams:[1,1,2,2]})
+ const o={mode:0,seats:people(4).map((v,n)=>({...v,team:n<2?1:2,color:11-n})).concat({civ:3,team:2,color:0,bot:true})}
+ let squads=await request('create',{title:'Squads',...o})
  while(!squads.lobby){assert(!squads.error,squads.error);squads=await read()}
- assert.deepEqual(squads.lobby.room,{name:'Squads',conquest:false,teams:[1,1,2,2]})
+ assert.deepEqual(squads.lobby.room,described('Squads',o))
  const squad=await request('join',{code:'teams'})
  assert(squad.init&&squad.online&&squad.teams)
- assert.deepEqual(squad.allies,[101,101,102,102])
- assert.deepEqual(squad.players.map(p=>p.team),[1,1,2,2])
- console.log('Pass: hosted team assignments reach every seat')
+ assert.deepEqual(squad.allies,[101,101,102,102,102])
+ assert.deepEqual(squad.players.map(p=>p.team),[1,1,2,2,2])
+ assert.deepEqual(squad.players.map(p=>p.color),[11,10,9,8,0])
+ console.log('Pass: hosted teams, colours and a computer player reach every seat')
 
  // Drain any final frames before the next lobby response.
  socket.write(JSON.stringify({op:'reset'})+'\n')
- let created=await request('create',{title:'Isles',map:7,conquest:false,cap:4})
+ let created=await request('create',{title:'Isles',map:7,size:2,seats:people(4)})
  while(!created.lobby){assert(!created.error,created.error);created=await read()}
  const team=await request('join',{code:'teams'})
  assert(team.init&&team.online&&team.teams)

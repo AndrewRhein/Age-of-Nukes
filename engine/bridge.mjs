@@ -7,7 +7,7 @@ import {finances,requirement} from './rules.mjs'
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
 import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
-import {startPoints,desert,desertPlan,terrainAt,biomes,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
+import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
 const send=data=>socket.write(JSON.stringify(data)+'\n')
@@ -26,28 +26,20 @@ import {breaks as pipeBreaks} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 import * as transport from './transport.mjs'
+import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN28 '
-// After the version: C or S (Conquest or Skirmish), an optional map tag and
-// an optional team list, one digit per seat (0 free for all, 1-6 a team).
-const layout=/^([CS])([GODIT]?)(?:\.([0-6]{2,12}))? /
-const compatible=r=>typeof r?.name==='string'&&
- r.name.startsWith(protocol)&&layout.test(r.name.slice(protocol.length))
-// Keep the identity of every newer map in the versioned room prefix. The relay
-// only understands the original three map indices, even when listing a room.
-const mapTags={3:'G',4:'O',5:'D',[ISLANDS]:'I',[TEAM_ISLANDS]:'T'}
+const protocol='AoN29 '
+// After the version comes the match setup (lobby.mjs), a space and the name.
+const setupOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?lobby.decode(r.name.slice(protocol.length).split(' ')[0]):null
+const compatible=r=>!!setupOf(r)
+// A room as the client and World read it. Members join in order, so the
+// host's list names each seat's team and colour.
 function decode(r){
- const title=r.name.slice(protocol.length),[head,mode,tag,teams]=title.match(layout)
- const extra=+Object.keys(mapTags).find(k=>mapTags[k]===tag)||null
- const out={...r,...(extra?{map:extra}:{}),conquest:mode==='C',name:title.slice(head.length)}
- // Seats join in order, so the host's list names each seat's team.
- if(teams){
-  out.teams=[...teams].map(Number)
-  if(Array.isArray(out.players))out.players=out.players.map((p,i)=>({...p,team:out.teams[i]|0}))
- }
- return out
+ const setup=setupOf(r)
+ return {...r,...setup,name:r.name.slice(protocol.length).split(' ').slice(1).join(' '),
+  ...(Array.isArray(r.players)?{players:r.players.map((p,i)=>({...p,color:setup.seats[i]?.color,team:setup.seats[i]?.team|0}))}:{})}
 }
 const mismatch='Different PC game version. Restart the launcher to update.'
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
@@ -72,7 +64,7 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,n:N,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team},i)=>({name,civ,team:team|0,color:Number.isInteger(color)?color:i})),
    terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
@@ -83,8 +75,9 @@ function terrain(){
 function start(r,id=0,large=false,solo=false){
  replay=null
  survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
- explored.fill(!online&&r.reveal===1?108:0)
- lastNet=Date.now();pause=stress;speed=!online&&r.speed===2?2:1;queue=[];history=[];next=target=0;lastFx=-1
+ explored=new Uint8Array(N*N)
+ explored.fill(r.reveal===1?108:0)
+ lastNet=Date.now();pause=stress;speed=r.speed===2?2:1;queue=[];history=[];next=target=0;lastFx=-1
  if(stress)fixture()
  if(r.front)front(w)
  terrain();snapshot()
@@ -117,7 +110,8 @@ function snapshot(){
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
  const contacts=new Set()
  const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
- if(stress||p.god||!online&&room.reveal===2)vis.fill(255)
+ // Once the match is decided there is nothing left to hide.
+ if(stress||p.god||w.win!==-1||room.reveal===2)vis.fill(255)
  else observe(w,p,vis)
  for(const u of w.active){
   if(u.plan&&u.i!==seat)continue
@@ -165,6 +159,8 @@ async function api(op,extra={}){
  if(!r.ok)throw Error('Lobby unavailable')
  const v=await r.json();if(v.error)throw Error(v.error);return v
 }
+// Milliseconds of real time per simulation step in an online match.
+const pace=()=>room.speed===2?50:100
 async function sync(gen){
  let q=[],batch='',seq=0,seen=new Set()
  while(gen===generation&&online&&w.win===-1){
@@ -176,7 +172,7 @@ async function sync(gen){
    let rewind=false
    for(const item of v.orders){
     seq=item.seq;let id=item.seat+'#'+item.nonce;if(seen.has(id))continue;seen.add(id)
-    const at=Math.max(0,Math.floor((item.stamp-room.start)/100))
+    const at=Math.max(0,Math.floor((item.stamp-room.start)/pace()))
     const c=JSON.parse(item.data)
     history.push({at,seat:item.seat,c})
     if(at<w.tick||replay&&at<replay.view.tick){
@@ -189,7 +185,7 @@ async function sync(gen){
    }
    if(rewind){w=new World(room);next=0;replay.stable=undefined}
    if(v.orders.length===256)continue
-   target=Math.max(target,Math.floor((v.clock-room.start)/100))
+   target=Math.max(target,Math.floor((v.clock-room.start)/pace()))
   }catch{await new Promise(r=>setTimeout(r,850))}
   await new Promise(r=>setTimeout(r,queue.length?5:135))
  }
@@ -222,26 +218,21 @@ async function handle(m){
   // Setup screen map preview: terrain only, no units or resources.
   const count=Math.max(2,Math.min(MAX_SEATS,m.count|0||2))
   const room={map:m.map|0,size:m.size??2,seed:1,players:Array.from({length:count},(_,i)=>({team:Array.isArray(m.teams)?m.teams[i]|0:0}))}
-  const bases=startPoints(room,basepoints,N/2)
-  const plan=desert(room.map)?desertPlan(room,bases,N/2):null
-  const tiles=new Uint8Array(N*N)
-  for(let j=0;j<N*N;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%N+.5,(j/N|0)+.5,N/2,bases,plan)*15))
-  send({preview:b64(tiles),biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases})
+  const n=mapEdge(room),mid=n/2
+  const bases=startPoints(room,basepoints,mid)
+  const plan=desert(room.map)?desertPlan(room,bases,mid):null
+  const tiles=new Uint8Array(n*n)
+  for(let j=0;j<n*n;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan)*15))
+  send({preview:b64(tiles),n,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases})
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ
   try{
-   const opts={...m.args}
+   let opts={...m.args}
    if(m.action==='create'){
-    const tag=mapTags[opts.map]||''
-    opts.cap=Math.max(2,Math.min(MAX_SEATS,opts.cap|0||2))
-    // Team Islands is always north against south.
-    const teams=opts.map===TEAM_ISLANDS?[]:Array.isArray(opts.teams)?opts.teams.slice(0,opts.cap).map(t=>Math.max(0,Math.min(MAX_TEAMS,t|0))):[]
-    while(teams.length&&teams.length<opts.cap)teams.push(0)
-    opts.title=protocol+(opts.conquest?'C':'S')+tag+(teams.some(t=>t)?'.'+teams.join(''):'')+' '+opts.title
-    delete opts.teams
-    if(tag)opts.map=0
-    delete opts.conquest
+    // The relay only knows its own three maps and a member limit.
+    const setup=lobby.normalize(opts)
+    opts={title:protocol+lobby.encode(opts)+' '+String(opts.title||'Game').trim().slice(0,18),map:0,cap:Math.max(2,setup.humans+1)}
    }
    if(m.action==='join'){
     const peek=await api('peek',{code:opts.code})
@@ -253,7 +244,11 @@ async function handle(m){
    if(v.room&&!compatible(v.room))throw Error(mismatch)
    if(v.room)v.room=decode(v.room)
    if(gen!==generation)return
-   if(v.room){room=v.room;seat=v.seat;if(room.start){start(room,seat);return}}
+   if(v.room){room=v.room;seat=v.seat;if(room.start){
+    // Computer players take their seats after the people who came.
+    room.players=lobby.roster(room,room.players,nations)
+    start(room,seat);return
+   }}
    send({lobby:v})
   }catch(e){if(gen===generation)send({error:e.message})}
  }else if(w){

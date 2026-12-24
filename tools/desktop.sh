@@ -31,6 +31,7 @@ node tools/naval_test.mjs
 node tools/transport_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
+node tools/lobby_test.mjs
 node tools/room_test.mjs
 node tools/chat_test.mjs
 node tools/islands_test.mjs

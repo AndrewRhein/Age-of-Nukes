@@ -136,11 +136,24 @@ func _init(parent):
   mat.set_shader_parameter("box",x)
   mat.render_priority=-5
   shades.append(mat)
- var white=Image.create_empty(208,208,false,Image.FORMAT_L8)
+ fog=ImageTexture.create_from_image(clear_sky())
+ fx=preload("res://projectiles.gd").new(scene,textures.effects,team_mats,meshes,db.get("rounds",{}))
+ fx.locate=func(id):
+  var rig=objs.get(id)
+  return rig.root.position if rig and is_instance_valid(rig.root) else null
+
+# Tiles along one side of the map. Each match sets its own.
+var mapn=208
+func resize_map(n):
+ mapn=n
+ RenderingServer.global_shader_parameter_set("map_edge",float(n))
+ shade=null
+ fog.set_image(clear_sky())
+func clear_sky():
+ var white=Image.create_empty(mapn,mapn,false,Image.FORMAT_L8)
  white.fill(Color.WHITE)
  white.generate_mipmaps()
- fog=ImageTexture.create_from_image(white)
- fx=preload("res://projectiles.gd").new(scene,textures.effects,team_mats,meshes,db.get("rounds",{}))
+ return white
 
 var shade
 var visibility
@@ -148,7 +161,7 @@ var visibility
 var terrain
 func water_at(x,z):
  if terrain==null:return false
- return terrain.get_pixel(clampi(int(x),0,207),clampi(int(z),0,207)).r*255.<125.
+ return terrain.get_pixel(clampi(int(x),0,mapn-1),clampi(int(z),0,mapn-1)).r*255.<125.
 
 # A weapon's round is drawn in proportion to what fires it: the length in
 # tiles of the firing unit, rotors and wings included; a soldier counts as
@@ -160,9 +173,9 @@ func launcher_length(f):
 
 func set_fog(b64,mask):
  if b64.is_empty():return
- var img=Image.create_from_data(208,208,false,Image.FORMAT_L8,Marshalls.base64_to_raw(b64))
+ var img=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,Marshalls.base64_to_raw(b64))
  visibility=img
- var overlay=Image.create_from_data(208,208,false,Image.FORMAT_LA8,Marshalls.base64_to_raw(mask))
+ var overlay=Image.create_from_data(mapn,mapn,false,Image.FORMAT_LA8,Marshalls.base64_to_raw(mask))
  if shade:shade.update(overlay)
  else:shade=ImageTexture.create_from_image(overlay)
  img.generate_mipmaps()
@@ -197,6 +210,7 @@ func battlefield(info):
  reset()
  outlines=preload("res://outlines.gd").new()
  scene.add_child(outlines)
+ if int(info.get("n",208))!=mapn:resize_map(int(info.get("n",208)))
  throttle=info.stress
  roster=info.players
  for i in roster.size():
@@ -205,13 +219,13 @@ func battlefield(info):
   team_mats[i]=base_mats[c]
  desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
- var height=Image.create_from_data(208,208,false,Image.FORMAT_L8,raw)
+ var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
  terrain=height
- var mi=Image.create_empty(208,208,false,Image.FORMAT_RGB8)
+ var mi=Image.create_empty(mapn,mapn,false,Image.FORMAT_RGB8)
  for i in raw.size():
   var t=raw[i]
   var dry=Color("c9a866") if desert else Color("365632")
-  mi.set_pixel(i%208,i/208,dry if t>150 else (Color("d2b77a") if desert and t>=128 else Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
+  mi.set_pixel(i%mapn,i/mapn,dry if t>150 else (Color("d2b77a") if desert and t>=128 else Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
  forest=Forest.new(mi,info.nodes,desert)
  mini=forest.texture
  var mat=ShaderMaterial.new()
@@ -221,9 +235,9 @@ func battlefield(info):
  mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
  mat.set_shader_parameter("visibility_map",fog)
  var plane=PlaneMesh.new()
- plane.size=Vector2(208,208)
+ plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
- surface.position=Vector3(104,-.025,104)
+ surface.position=Vector3(mapn*.5,-.025,mapn*.5)
  # Oil reserves read on the ground itself: stained earth, a capped wellhead, stakes and drums.
  var oilfield=db.catalog.get("oilfield")
  if oilfield:
@@ -514,7 +528,7 @@ func update(u,dt,time,instant=false):
    rig.deck=at
    rig.deck_frame=int(u[14])
  var q=1.0 if rig.first or instant else 1.-exp(-dt*20.)
- var angle=u[5] if not d.get("b",false) else 0.
+ var angle=u[5] if not d.get("b",false) or u[1]=="airport" else 0.
  var gun=u[6]
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
@@ -682,9 +696,9 @@ func update(u,dt,time,instant=false):
 # frame is turn + 2*open + 4*heavy, as engine/barriers.mjs picks it. Boxes
 # run tall so towers and masts hide what stands behind them.
 const GATE_BOXES={
- "heavy":[[Vector3(-2.25,0.,4.8),Vector3(2.25,16.,9.6)],[Vector3(-2.25,0.,-9.6),Vector3(2.25,16.,-4.8)],[Vector3(-.85,6.3,-4.8),Vector3(.85,16.,4.8)]],
- "light":[[Vector3(-1.75,0.,4.8),Vector3(1.75,16.,9.6)],[Vector3(-1.75,0.,-9.6),Vector3(1.75,16.,-4.8)]],
- "leaves":{"heavy":[Vector3(-.3,0.,-4.8),Vector3(.3,6.,4.8)],"light":[Vector3(-.35,0.,-4.8),Vector3(.35,5.1,4.8)]}}
+ "heavy":[[Vector3(-2.25,0.,9.6),Vector3(2.25,16.,14.4)],[Vector3(-2.25,0.,-14.4),Vector3(2.25,16.,-9.6)],[Vector3(-.85,6.3,-9.6),Vector3(.85,16.,9.6)]],
+ "light":[[Vector3(-1.75,0.,9.6),Vector3(1.75,16.,14.4)],[Vector3(-1.75,0.,-14.4),Vector3(1.75,16.,-9.6)]],
+ "leaves":{"heavy":[Vector3(-.3,0.,-9.6),Vector3(.3,6.,9.6)],"light":[Vector3(-.35,0.,-9.6),Vector3(.35,5.1,9.6)]}}
 func gate_material(base,frame,span):
  var tag="gate-%d-%d"%[base.get_instance_id(),frame]
  if sheets.has(tag):return sheets[tag]
@@ -727,9 +741,23 @@ func depth_lot(k,model,variant=0):
   if int(variant)%2==1:
    x=z
    z=0.
+ elif k=="airport" and int(variant)%2==1:
+  x=float(fp[1])
+  z=float(fp[0])
  return Vector2(maxf(0.,x*.5-.2),maxf(0.,z*.5-.2))
 
+# Quarter turns clockwise of a building that can face four ways.
+func facing(u):
+ return posmod(roundi(float(u[5])/(PI*.5)),4) if u[1]=="airport" else 0
 func site_tile(model,frame):
+ if model.has("turns"):
+  # The live mesh turns by itself. Only its sites and wrecks are per direction.
+  var t=model.turns[posmod(int(frame),4)]
+  if not t.has("kit"):
+   for key in model:
+    if key!="turns" and not t.has(key):t[key]=model[key]
+   t.turn=posmod(int(frame),4)
+  return t
  if not model.has("variants"):return model
  return model.variants[clampi(int(frame),0,model.variants.size()-1)]
 
@@ -742,7 +770,8 @@ func damage_point(rig,frame,index):
 # alternate city lots, gate rotations and repairs do not inherit old marks.
 func damaged_material(base,tile,slot,seat,level,tiles):
  if not level:return base
- var tag="damage-%s-%d-%d-%d"%[tile.get("texture","shared"),slot,seat,level]
+ var turn=int(tile.get("turn",0))
+ var tag="damage-%s-%d-%d-%d-%d"%[tile.get("texture","shared"),slot,seat,level,turn]
  if sheets.has(tag):return sheets[tag]
  var mat=base.duplicate()
  mat.set_shader_parameter("damage_span",tile.span)
@@ -750,6 +779,7 @@ func damaged_material(base,tile,slot,seat,level,tiles):
  var radius=clampf(tiles*.26,.32,1.05)*[0.,.52,.8,1.][level]
  for j in (2 if level==3 and tiles>=3 else 1):
   var p=tile.fire[j]
+  for r in turn:p=[-p[2],p[1],p[0]]
   var spot=Vector3(.707107*(p[0]-p[2]),.353553*(p[0]+p[2])-.866025*p[1],radius)
   mat.set_shader_parameter("break_b" if j else "break_a",spot)
  sheets[tag]=mat
@@ -793,9 +823,10 @@ func update_kit(rig,u,d,seat,air,time,action):
   return
  # A full timer is still a walkable plan. Only actual builder work advances
  # the site, so pausing, leaving sight and returning never restart the art.
- var tile=site_tile(model,u[14])
+ var variant=facing(u) if u[1]=="airport" else int(u[14])
+ var tile=site_tile(model,variant)
  rig.tile=tile
- rig.variant=u[14]
+ rig.variant=variant
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
@@ -808,7 +839,7 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.sprite=piece(body,quad,null)
     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
    rig.sprite.scale=Vector3.ONE*stage.span
-   rig.sprite.material_override=frame_sheet(stage,seat,depth_lot(u[1],model,u[14]))
+   rig.sprite.material_override=frame_sheet(stage,seat,depth_lot(u[1],model,variant))
    rig.work=slot
   return
  if rig.has("work"):
@@ -1410,31 +1441,30 @@ func advance_remains(tick):
   var m=rig.model
   var dies=rig.get("dies","")
   if rig.rubble:
-   if t<.45:
-    rig.body.scale.y=minf(rig.body.scale.y,maxf(.1,1.-pow(t/.45,2.)))
-   else:
-    # The fresh wreck burns for four seconds, then settles into low rubble.
-    var src=rig.get("tile",m)
-    var late=t>=4.45 and src.has("ruin2")
-    var stage=2 if late else 1
-    if rig.get("wreck",0)!=stage:
-     var ruin=src.ruin2 if late else src.get("ruin",m.ruin)
-     if not rig.scorched:
-      rig.body.scale.y=1.
-      rig.body.rotation.y=0.
-      for part in rig.parts:part.queue_free()
-      rig.parts.clear()
-      if not rig.has("sprite"):
-       rig.sprite=piece(rig.body,quad,null)
-       rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
-      rig.shadow.visible=false
-      rig.scorched=true
-      scar(rig)
-     rig.sprite.scale=Vector3.ONE*ruin.span
-     # The burning shell stands for its four seconds; the rubble that stays
-     # lies flat.
-     rig.sprite.material_override=ruin_sheet(ruin,rig.seat) if late or not src.has("ruin2") else frame_sheet(ruin,rig.seat,depth_lot(rig.get("kind",""),m,rig.get("variant",0)))
-     rig.wreck=stage
+   # The wreck takes the building's place in the frame it falls: nothing
+   # sinks and nothing pops back up. It burns for four seconds, then settles
+   # into low rubble.
+   var src=rig.get("tile",m)
+   var late=t>=4.45 and src.has("ruin2")
+   var stage=2 if late else 1
+   if rig.get("wreck",0)!=stage:
+    var ruin=src.ruin2 if late else src.get("ruin",m.ruin)
+    if not rig.scorched:
+     rig.body.scale.y=1.
+     rig.body.rotation.y=0.
+     for part in rig.parts:part.queue_free()
+     rig.parts.clear()
+     if not rig.has("sprite"):
+      rig.sprite=piece(rig.body,quad,null)
+      rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+     rig.shadow.visible=false
+     rig.scorched=true
+     scar(rig)
+    rig.sprite.scale=Vector3.ONE*ruin.span
+    # The burning shell stands for its four seconds; the rubble that stays
+    # lies flat.
+    rig.sprite.material_override=ruin_sheet(ruin,rig.seat) if late or not src.has("ruin2") else frame_sheet(ruin,rig.seat,depth_lot(rig.get("kind",""),m,rig.get("variant",0)))
+    rig.wreck=stage
   elif rig.infantry:
    var c=m.clips
    infantry_frame(rig,rig.seat,int(c.fall)+mini(int(c.fallFrames)-1,floori(t*15.)))

@@ -114,7 +114,7 @@ export class World{
  }}
  this.recount();
  if(room.city&&!room.code&&!room.conquest)this.city();
- if(!room.code&&!room.stress)this.options(room)
+ if((!room.code||room.seats)&&!room.stress)this.options(room)
  }
  // The same outlying resources for every seat on a ring: two woodlines,
  // berries, steel and an oil field, drawn once in each seat's own frame
@@ -173,7 +173,7 @@ export class World{
     if(X>11&&Y>11&&X<N-12&&Y<N-12&&this.free(X,Y)&&away(X,Y,32))this.node(X,Y,r)
   }
  }
- // Solo setup screen options, applied after the opening is built.
+ // Match setup screen options, applied after the opening is built.
  options(room){
   const more=plenty[room.resources]??1
   const era=clamp(room.era|0,0,2)

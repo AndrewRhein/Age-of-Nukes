@@ -55,7 +55,7 @@
   "texture": "airport",
   "side": 448,
   "cols": 6,
-  "rows": 1,
+  "rows": 4,
   "scale": 0.035665,
   "states": [
    "build1",
@@ -94,6 +94,84 @@
       -5.0442,
       1.60039,
       0.48275
+     ]
+    ]
+   },
+   {
+    "id": "airport",
+    "turn": 1,
+    "span": 10.21007,
+    "anchor": 0.54932,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      1.44473,
+      1.92555,
+      -1.60104
+     ],
+     [
+      1.23508,
+      1.33332,
+      -5.03373
+     ]
+    ]
+   },
+   {
+    "id": "airport",
+    "turn": 2,
+    "span": 10.20902,
+    "anchor": 0.50606,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      1.796,
+      1.91283,
+      1.45761
+     ],
+     [
+      5.22963,
+      1.63772,
+      -0.20063
+     ]
+    ]
+   },
+   {
+    "id": "airport",
+    "turn": 3,
+    "span": 10.21007,
+    "anchor": 0.50644,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      -1.25462,
+      1.92656,
+      1.82339
+     ],
+     [
+      -1.06891,
+      1.34134,
+      5.23213
      ]
     ]
    }

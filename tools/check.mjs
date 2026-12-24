@@ -29,7 +29,7 @@ try{
   send({op:'solo',count:4,civ,name:'Test',level:1,map:civ%3,city:true,stress:false})
   const world=await next(v=>v.init)
   assert.equal(world.players[0].civ,civ)
-  assert.equal(Buffer.from(world.terrain,'base64').length,208*208)
+  assert.equal(Buffer.from(world.terrain,'base64').length,start.n*208)
   send({op:'speed',speed:2,pause:true})
   let start=await next(v=>v.pause===true)
   const fog=Buffer.from(start.fog,'base64')
@@ -45,9 +45,9 @@ try{
   assert.deepEqual(restored.stock,start.stock)
   assert.deepEqual(restored.units,start.units)
   assert.deepEqual(restored.deposits,start.deposits)
-  const unseen=revealed.deposits.find(([x,y])=>fog[Math.floor(x)+208*Math.floor(y)]!==255)
+  const unseen=revealed.deposits.find(([x,y])=>fog[Math.floor(x)+start.n*Math.floor(y)]!==255)
   assert(unseen,'Need an out-of-sight oil field')
-  send({op:'inspect',id:-Math.floor(unseen[0])-208*Math.floor(unseen[1])})
+  send({op:'inspect',id:-Math.floor(unseen[0])-start.n*Math.floor(unseen[1])})
   assert.deepEqual((await next()).inspection,[])
   assert.deepEqual(restored.chat,[])
   const lit=a=>fog[Math.floor(a[1])+Math.floor(a[2])*208]===255
@@ -69,7 +69,7 @@ try{
   assert.deepEqual(hidden.inspection,[])
   assert.equal(hidden.surveyPatch,undefined)
   if(start.deposits.length){
-   const [x,y,amount,capacity]=start.deposits[0],id=-Math.floor(x)-208*Math.floor(y)
+   const [x,y,amount,capacity]=start.deposits[0],id=-Math.floor(x)-start.n*Math.floor(y)
    assert.equal(capacity,4800)
    send({op:'inspect',id})
    assert.deepEqual((await next()).inspection,[id,3,amount,4800,x,y])
@@ -104,7 +104,7 @@ try{
     if(info.valid)break
    }
    assert(x<80)
-   const first=x+208*y
+   const first=x+start.n*y
    send({op:'check',k:'road',start:first,x:x+1.5,y:y+.5})
    const road=await next(v=>v.check==='road')
    assert.deepEqual(road.route,[first,first+1])
@@ -128,7 +128,7 @@ try{
    send({op:'speed',speed:2,pause:true})
    const paused=await next(s=>s.pause)
    const light=Buffer.from(paused.fog,'base64')
-   const unknown=new Set(world.nodes.filter(([,x,y])=>!light[Math.floor(x)+208*Math.floor(y)]).map(a=>a[0]))
+   const unknown=new Set(world.nodes.filter(([,x,y])=>!light[Math.floor(x)+start.n*Math.floor(y)]).map(a=>a[0]))
    command('chat','/god',[])
    const full=await next(s=>s.god)
    const changed=full.drain.filter(([id])=>unknown.has(id))
@@ -157,7 +157,7 @@ try{
  // must recover exactly the interrupted flow and spend nothing on hover.
  const pipe=game.units.find(u=>u[1]==='pipe'&&u[2]===0&&u[34]?.linked)
  assert(pipe&&game.flow>0)
- const j=Math.floor(pipe[3])+208*Math.floor(pipe[4])
+ const j=Math.floor(pipe[3])+start.n*Math.floor(pipe[4])
  command('delete','',[pipe[0]])
  await next(s=>s.breaks?.some(g=>g.includes(j)))
  send({op:'speed',speed:1,pause:true})

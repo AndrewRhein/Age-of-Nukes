@@ -934,12 +934,12 @@ func blueprint():
  x+=134
  w-=134
  txt(d.name,x,y+40,24,INK,w-87,TITLE)
- right("4 × 1" if k=="gate" else "%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
+ right("6 × 1" if k=="gate" else "%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
  cost_row(k,x,y+54,INK)
  var desc=d.desc
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
- txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
+ txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    R to turn    ·    Shift to queue    ·    Right-click to cancel" if g.can_turn(k) else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
 func ghost(s,ok,estimate=false):
  var k=g.place
  var d=db.types[k]
@@ -956,6 +956,12 @@ func ghost(s,ok,estimate=false):
   elif model.has("portrait"):a=shared_tile(int(model.portrait))
   width=model.get("portraitSpan",model.span)*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,model.get("portraitAnchor",model.anchor))*width,Vector2.ONE*width)
+ if g.can_turn(k) and g.place_turn:
+  var face=db.catalog[k].turns[g.place_turn].face
+  var side=g.vis.textures[face.texture].get_width()/float(face.cols)
+  a=[g.vis.textures[face.texture],Rect2(Vector2(int(face.slot)%int(face.cols),int(face.slot)/int(face.cols))*side,Vector2.ONE*side)]
+  width=face.span*28.28427*g.zoom
+  r=Rect2(pt-Vector2(.5,face.anchor)*width,Vector2.ONE*width)
  var tint=Color(1,.78,.32,.7) if estimate else (Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
  h.draw_texture_rect_region(a[0],r,a[1],tint)
 func tax_preview(k):
@@ -1039,12 +1045,12 @@ func tooltip(fields):
  if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
 func map_point(p):
- return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-208)*scale_y)
+ return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-g.vis.mapn)*scale_y)
 func mini_click(p):
  var d=p-map_center
  var sx=d.x/(2.*scale_x)
  var sy=d.y/(2.*scale_y)
- return (Vector2(104,104)+Vector2(sy+sx,sy-sx)).clamp(Vector2.ZERO,Vector2(208,208))
+ return (Vector2.ONE*g.vis.mapn*.5+Vector2(sy+sx,sy-sx)).clamp(Vector2.ZERO,Vector2.ONE*g.vis.mapn)
 # Public warnings contain a destination, not permission to locate the silo.
 # Remember only launch sites observed in a visibility-filtered snapshot.
 func track_launches(strikes,visible,tick):
@@ -1085,11 +1091,12 @@ func draw_launch(warning):
 func tactical_map():
  var y=top
  map_center=Vector2(x1+169,y+89)
- scale_x=131./208.
- scale_y=69./208.
+ var n=float(g.vis.mapn)
+ scale_x=131./n
+ scale_y=69./n
  map_area=Rect2(x1+34,y+12,270,153)
  var vertices=[]
- for v in [Vector2(0,0),Vector2(208,0),Vector2(208,208),Vector2(0,208),Vector2.ZERO]:vertices.append(map_point(v))
+ for v in [Vector2(0,0),Vector2(n,0),Vector2(n,n),Vector2(0,n),Vector2.ZERO]:vertices.append(map_point(v))
  h.draw_polyline(vertices,BLACK,7.,true)
  h.draw_polyline(vertices,BRASS,3.5,true)
  h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),vertices[0]))

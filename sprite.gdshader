@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled,unshaded,depth_prepass_alpha;
 #include "res://damage.gdshaderinc"
+// Tiles along one side of the map (visuals.gd resize_map).
+global uniform float map_edge;
 uniform sampler2D sheet:filter_linear_mipmap;
 uniform sampler2D sight:filter_linear_mipmap,repeat_disable;
 uniform vec4 rect;
@@ -137,7 +139,7 @@ void fragment(){
   ALBEDO=vec3(floor(z)/255.,fract(z),owner_key(team));
   ALPHA=1.;
  }else{
- vec2 pos=MODEL_MATRIX[3].xz/208.;
+ vec2 pos=MODEL_MATRIX[3].xz/map_edge;
  float f=textureLod(sight,pos,1.).r;
  ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);
  ALPHA=texel.a;

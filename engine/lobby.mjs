@@ -1,0 +1,79 @@
+import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
+
+// The lobby service relays a room's title and its members, nothing else. The
+// rest of the match setup (map, options, and a team, nation and colour for
+// every seat) rides in the title as a short code right after the version.
+export const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
+export const MINUTES=[15,30,45,60,90]
+export const VICTORIES=['conquest','hq','time']
+const DIGITS='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+const BASE=BigInt(DIGITS.length)
+const NATIONS=8,COLORS=12,HEAD=6,PAINT=5
+// Each option and how many values it can take, in order.
+const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',2],['level',3],['resources',4],['era',3],
+ ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
+const write=(n,width)=>{
+ let s=''
+ for(let i=0;i<width;i++){s=DIGITS[Number(n%BASE)]+s;n/=BASE}
+ return s
+}
+const read=s=>[...s].reduce((n,c)=>n*BASE+BigInt(DIGITS.indexOf(c)),0n)
+const whole=(v,n,fallback=0)=>Number.isInteger(v)&&v>=0&&v<n?v:fallback
+
+// Tidy whatever the setup screen sent. Seats people join come first, then the
+// computer players, and no two seats share a colour.
+export function normalize(o){
+ const list=(Array.isArray(o.seats)?o.seats:[]).slice(0,MAX_SEATS)
+ while(list.length<2)list.push({})
+ list[0]={...list[0],bot:false}
+ const order=[...list.filter(s=>!s.bot),...list.filter(s=>s.bot)]
+ const free=Array.from({length:COLORS},(_,i)=>i)
+ const seats=order.map(s=>{
+  const wish=whole(s.color,COLORS,-1),i=free.includes(wish)?free.indexOf(wish):0
+  return {civ:whole(s.civ,NATIONS),team:whole(s.team,MAX_TEAMS+1),color:free.splice(i,1)[0],bot:!!s.bot}
+ })
+ const near=(list,v,fallback)=>{const i=list.indexOf(v);return i<0?fallback:i}
+ return {map:whole(o.map,biomes.length),size:whole(o.size,sizes.length,2),mode:whole(o.mode,2),level:whole(o.level,3,1),
+  resources:whole(o.resources,4,1),era:whole(o.era,3),pop:near(POPS,o.pop,POPS.length-1),victory:near(VICTORIES,o.victory,0),
+  minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,
+  humans:seats.filter(s=>!s.bot).length-1,seats}
+}
+export function encode(o){
+ const v=normalize(o)
+ const head=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),0n)
+ // The colours are a pick of distinct numbers: store each as its place
+ // among the ones still free.
+ const free=Array.from({length:COLORS},(_,i)=>i)
+ let paint=0n
+ for(let i=0;i<COLORS;i++){
+  const c=v.seats[i]?.color??free[0],at=free.indexOf(c)
+  paint=paint*BigInt(COLORS-i)+BigInt(at);free.splice(at,1)
+ }
+ return write(head,HEAD)+write(paint,PAINT)+v.seats.map(s=>DIGITS[s.team*NATIONS+s.civ]).join('')
+}
+export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+2)+','+(HEAD+PAINT+MAX_SEATS)+'}$')
+// The match options as World reads them, or null for a code from somewhere else.
+export function decode(code){
+ if(!CODE.test(code))return null
+ let n=read(code.slice(0,HEAD))
+ const v={}
+ for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
+ if(n)return null
+ const marks=[...code.slice(HEAD+PAINT)].map(c=>DIGITS.indexOf(c))
+ const humans=v.humans+1
+ if(humans>marks.length||marks.some(m=>m>=(MAX_TEAMS+1)*NATIONS))return null
+ let paint=read(code.slice(HEAD,HEAD+PAINT))
+ const picks=[]
+ for(let i=COLORS-1;i>=0;i--){picks[i]=Number(paint%BigInt(COLORS-i));paint/=BigInt(COLORS-i)}
+ const free=Array.from({length:COLORS},(_,i)=>i),colors=picks.map(at=>free.splice(at,1)[0])
+ return {map:v.map,size:v.size,conquest:v.mode===1,peace:v.level===0,hard:v.level===2,level:v.level,resources:v.resources,era:v.era,
+  pop:POPS[v.pop],victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,humans,
+  seats:marks.map((m,i)=>({civ:m%NATIONS,team:Math.floor(m/NATIONS),color:colors[i],bot:i>=humans}))}
+}
+// Everyone in the room when it starts, then the computer players. A seat
+// nobody took is left out.
+export function roster(setup,members,nations){
+ const people=members.slice(0,setup.humans).map((m,i)=>({...m,color:setup.seats[i].color,team:setup.seats[i].team}))
+ const bots=setup.seats.filter(s=>s.bot).map(s=>({name:nations[s.civ%nations.length][0],civ:s.civ%nations.length,color:s.color,team:s.team,bot:true}))
+ return [...people,...bots]
+}

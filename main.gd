@@ -48,6 +48,7 @@ var hover=-1
 var dragging=false
 var pan=false
 var minimoving=false
+var epilogue=0.
 var origin
 var pipe_start=0
 var place=""
@@ -432,7 +433,11 @@ func dispatch_effects():
   elif f.has("flight"):
    opts.flight=.1*f.flight
    end.y=.14
-  elif not to_air:
+  elif f.has("travel"):
+   # The simulation holds the damage back until this round arrives.
+   opts.flight=.1*f.travel
+   opts.to=int(f.get("to",0))
+  if not f.has("flight") and not to_air:
    # Direct fire strikes the face toward the gun, not the target's center.
    var flat=Vector3(end.x-start.x,0.,end.z-start.z)
    if flat.length()>1.:end-=flat.normalized()*.35
@@ -500,7 +505,7 @@ func _process(dt):
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    delta+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
    if delta!=Vector2.ZERO:
-    focus=at(size*.5+delta.normalized()*580.*dt).clamp(Vector2.ZERO,Vector2(208,208))
+    focus=at(size*.5+delta.normalized()*580.*dt).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn)
     move_camera()
   repeat_delete(dt)
   if not state.pause:visual_clock+=dt*state.speed
@@ -509,7 +514,9 @@ func _process(dt):
    resource_grid.sync(vis,nodes,screen(Vector2.ZERO),size,zoom)
    update_scene=false
   motion.advance(dt,state.speed,state.pause or state.win!=-1)
-  vis.fx.set_clock(motion.cursor*.1)
+  # Let the last explosions play out after the clock has stopped.
+  epilogue=epilogue+dt if state.win!=-1 else 0.
+  vis.fx.set_clock(motion.cursor*.1+epilogue)
   vis.throttle=zoom<.81 or (units.size()>155 and zoom<1.6)
   for u in units.values():
    var id=int(u[0])
@@ -521,7 +528,7 @@ func _process(dt):
     vis.update(pose,0. if state.pause else dt*state.speed,visual_clock)
    elif vis.objs.has(id):vis.remove(id)
   dispatch_effects()
-  vis.advance_remains(motion.cursor)
+  vis.advance_remains(motion.cursor+epilogue*10.)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
   if place!="" and not showing_menu:
@@ -631,6 +638,7 @@ const HOST_TEAMS=["Free for all","2 teams","3 teams","4 teams","6 teams","Setup 
 var menu_mode="main"
 var from_setup=false
 var preview_tex
+var preview_n=208
 var preview_bases=[]
 var preview_key=""
 var swatches=[]
@@ -923,11 +931,12 @@ func request_preview():
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
  var dry=p.get("biome","")=="desert"
- var img=Image.create_empty(208,208,false,Image.FORMAT_RGBA8)
+ preview_n=int(p.n)
+ var img=Image.create_empty(preview_n,preview_n,false,Image.FORMAT_RGBA8)
  for i in raw.size():
   var t=raw[i]
   var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else (Color("d2b77a") if dry else Color("b4a562")) if t<=150 else (Color("c9a866") if dry else Color("4a6a3a"))
-  img.set_pixel(i%208,i/208,c)
+  img.set_pixel(i%preview_n,i/preview_n,c)
  preview_tex=ImageTexture.create_from_image(img)
  preview_bases=p.bases
  hud.queue_redraw()
@@ -956,11 +965,11 @@ func draw_setup():
   var room=r.end.y-90-py
   var half=minf(room-12,r.size.x*.25-40)
   var c=Vector2(r.position.x+r.size.x*.25-4,py+room*.5)
-  var sx=half/208.
-  var sy=half*.5/208.
+  var sx=half/preview_n
+  var sy=half*.5/preview_n
   var top=c-Vector2(0,half*.5)
   var pts=[]
-  for v in [Vector2(0,0),Vector2(208,0),Vector2(208,208),Vector2(0,208),Vector2.ZERO]:pts.append(top+Vector2((v.x-v.y)*sx,(v.x+v.y)*sy))
+  for v in [Vector2(0,0),Vector2(preview_n,0),Vector2.ONE*preview_n,Vector2(0,preview_n),Vector2.ZERO]:pts.append(top+Vector2((v.x-v.y)*sx,(v.x+v.y)*sy))
   hud.draw_polyline(pts,Color("0a0f12"),7.,true)
   hud.draw_polyline(pts,GOLD,3.,true)
   hud.draw_set_transform_matrix(Transform2D(Vector2(sx,sy),Vector2(-sx,sy),top))
@@ -1030,10 +1039,7 @@ func inspect():
  clear()
  vis.reset()
  vis.roster=[{"civ":1}]
- var white=Image.create_empty(208,208,false,Image.FORMAT_L8)
- white.fill(Color.WHITE)
- white.generate_mipmaps()
- vis.fog.update(white)
+ vis.fog.set_image(vis.clear_sky())
  effects.clear()
  var k=inspect_keys[inspect_idx]
  var b=db.types[k].get("b",false)
@@ -1256,8 +1262,11 @@ func repeat_delete(dt):
   delete_wait+=maxf(.03,.14-delete_held*.05)
   guard+=1
 
+# The match is decided, or this player is out of it. The camera and the
+# minimap stay free so they can look around before leaving.
+func over():return state and (state.win!=-1 or state.dead)
 func open_chat():
- if chatting or showing_menu or state.dead or state.win!=-1:return
+ if chatting or showing_menu or over() or Time.get_ticks_msec()<chat_ready:return
  if deck.tree_open:deck.toggle_tree()
  dragging=false
  minimoving=false
@@ -1267,10 +1276,13 @@ func open_chat():
  ui_tag=""
  refresh()
 
+# The Enter that sends a line must not reach the map and open the next one.
+var chat_ready=0
 func close_chat():
  chatting=false
  match_msg=""
  ui_tag=""
+ chat_ready=Time.get_ticks_msec()+120
  refresh()
 
 func submit_chat():
@@ -1298,7 +1310,7 @@ func preview_site(s):
  if s!=checked:check={}
  checked=s
  checked_tick=state.tick
- send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y})
+ send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y,"turn":place_turn})
 
 func snap_pos(v):
  if place=="oil":
@@ -1308,7 +1320,15 @@ func snap_pos(v):
    if maxf(absf(v.x-s.x),absf(v.y-s.y))<1.5:return s
  var d=db.types[place]
  var h=Vector2(d.get("span",d.size),d.size)*.5
+ if can_turn(place) and place_turn%2:h=Vector2(h.y,h.x)
  return (v-h+Vector2.ONE*.5).floor()+h
+# Quarter turns clockwise for the next airfield. R turns it.
+var place_turn=0
+func can_turn(k):return k=="airport"
+func turn_place():
+ place_turn=(place_turn+1)%4
+ checked=Vector2(-1,-1)
+ check={}
 func set_place(k):
  intent=""
  choosing_rally=false
@@ -1377,36 +1397,51 @@ func headquarters():
  if fallback:
   deck.focus_id(deck.choose_next(fallback,selected.front() if selected else 0))
   deck.flash("Rebuild HQ with a worker under Military.")
+# A slim banner under the top bar, so the battlefield stays in view.
+func result_rect():
+ var w=minf(size.x-24.,660.)
+ return Rect2((size.x-w)*.5,44,w,86)
+func result_title():
+ if state.win==-1:return "Eliminated"
+ return "Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
+func result_note():
+ if state.win!=-1:return "The whole map is open. Look around as long as you like."
+ return "Your teammate is still fighting." if session.get("teams",false) else "The others are still fighting. You can keep watching."
 func refresh():
  if not state:return
  if selected:survey=0
  var u=one()
- var finished=state.win!=-1 or state.dead
+ var finished=over()
  if finished:chatting=false
  var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  if tag==ui_tag:return
  ui_tag=tag
  clear()
- if finished or showing_menu:
+ if showing_menu:
   var x=size.x/2-154
   var y=size.y/2-110
-  var result="Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
-  if state.dead and state.win==-1 and session.get("teams",false):
-   result="Army eliminated"
-   label("Your teammate is still fighting.",x,y+60,318,40,17,FADE)
-  label(result if finished else "Command menu",x,y,318,46,27,GOLD)
-  if not finished:
-   button("Resume",x,y+62,308,43,menu,true)
-   button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;refresh())
+  label("Command menu",x,y,318,46,27,GOLD)
+  button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
+  button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;refresh())
   button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
+  return
+ if finished:
+  set_place("")
+  var r=result_rect()
+  label(result_title(),r.position.x+22,r.position.y+8,220,40,27,GOLD)
+  label(result_note(),r.position.x+22,r.position.y+48,r.size.x-230,26,15,FADE)
+  button("Leave match",r.end.x-184,r.position.y+21,164,43,end_match,true)
   return
  if chatting:
   var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),120)
   chat.placeholder_text="Message the match   ·   Enter to send, Esc to cancel" if session.online else "Solo chat   ·   /god toggles resources and vision"
   chat.caret_column=match_msg.length()
   chat.text_changed.connect(func(text):match_msg=text)
-  chat.text_submitted.connect(func(_text):submit_chat())
+  chat.text_submitted.connect(func(_text):
+   # Leave the box after this key press has been dealt with.
+   chat.accept_event()
+   submit_chat.call_deferred())
   chat.grab_focus()
 
 func mini_click(p):
@@ -1423,8 +1458,9 @@ func band(u):
   else:h=d.size*.88
  return [p,h*24.49*zoom]
 func footprint(u):
- if u[1]=="gate":return Vector2(4,1) if int(u[14])%2 else Vector2(1,4)
+ if u[1]=="gate":return Vector2(6,1) if int(u[14])%2 else Vector2(1,6)
  var d=db.types[u[1]]
+ if u[1]=="airport" and vis.facing(u)%2:return Vector2(d.size,d.span)
  return Vector2(d.get("span",d.size),d.size)
 
 func hit(p,u):
@@ -1494,7 +1530,7 @@ func choose(p,double=false):
    for a in state.deposits:
     var delta=(at(p)-Vector2(a[0],a[1])).abs()
     if maxf(delta.x,delta.y)<1.5:
-     survey=-floori(a[0])-208*floori(a[1])
+     survey=-floori(a[0])-vis.mapn*floori(a[1])
      break
   if survey:send({"op":"inspect","id":survey})
  if units.has(id):
@@ -1508,14 +1544,14 @@ func choose(p,double=false):
    selected.append(id)
  refresh()
 func pipe_point(j):
- return Vector2(int(j)%208+.5,floori(j/208.)+.5)
+ return Vector2(int(j)%vis.mapn+.5,floori(j/float(vis.mapn))+.5)
 
 # Only an explicit click on a break with builders can spend supplies.
 # Minimap orders, attack orders and mixed army selections stay normal.
 func pipe_gap(pt):
  if not state.breaks or place or attack or intent or choosing_rally or dragging or not selected:return []
- var j=floori(pt.x)+208*floori(pt.y)
- if pt.x<0 or pt.x>=208 or pt.y<0 or pt.y>=208:return []
+ var j=floori(pt.x)+vis.mapn*floori(pt.y)
+ if pt.x<0 or pt.x>=vis.mapn or pt.y<0 or pt.y>=vis.mapn:return []
  for gap in state.breaks:
   if not gap.has(float(j)):continue
   if selected.all(func(id):return units.has(id) and own(units[id]) and units[id][1] in ["worker","engineer"]):return gap
@@ -1588,11 +1624,12 @@ func _unhandled_input(e):
     return
   if e.keycode==KEY_ESCAPE:
    if place or attack or choosing_rally or intent:set_place("")
-   elif state.win!=-1 or state.dead:leave()
    elif (selected or survey) and not showing_menu:selected=[];survey=0;refresh()
    else:menu()
    return
-  if showing_menu or state.dead or state.win!=-1:return
+  if e.keycode==KEY_H and over() and not showing_menu:headquarters();return
+  if showing_menu or over():return
+  if can_turn(place) and e.keycode==KEY_R:turn_place();return
   if deck.hotkey(e):return
   match e.keycode:
    KEY_SPACE,KEY_P:flip()
@@ -1619,7 +1656,7 @@ func _unhandled_input(e):
   mouse=e.position
   if pan:
    if page=="inspect":spin+=e.relative.x*.009
-   else:focus=at(size*.5-e.relative).clamp(Vector2.ZERO,Vector2(208,208));move_camera()
+   else:focus=at(size*.5-e.relative).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn);move_camera()
   if minimoving:focus=mini_click(mouse);move_camera()
  if not e is InputEventMouseButton:return
  mouse=e.position
@@ -1628,7 +1665,7 @@ func _unhandled_input(e):
   return
  if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect" and e.button_index==MOUSE_BUTTON_LEFT:pan=e.pressed
  if page=="game" and state and e.pressed and (mouse.y>=size.y-panel_y or mouse.y<32):
-  if not state.dead and state.win==-1:deck.press(e)
+  if not over() or deck.map_area.has_point(mouse) and e.button_index==MOUSE_BUTTON_LEFT:deck.press(e)
   return
  if e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
   if page=="inspect":
@@ -1664,10 +1701,10 @@ func _unhandled_input(e):
   if place:
    if place in ["wall","reinforced","gate","pipe","road"]:
     var v=at(mouse)
-    pipe_start=floori(v.x)+208*floori(v.y)
+    pipe_start=floori(v.x)+vis.mapn*floori(v.y)
     checked=Vector2(-1,-1)
     return
-   give("build",place,snap_pos(at(mouse)))
+   give("build",place,snap_pos(at(mouse)),place_turn if can_turn(place) else 0)
    checked=Vector2(-1,-1)
    if not e.shift_pressed:set_place("")
   elif choosing_rally or attack or intent:order(at(mouse),pick(mouse))
@@ -1872,14 +1909,14 @@ func paint():
   var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
   var estimate=ok and check.get("uncertain",false)
   var tint=GOLD if estimate else (Color("71f890") if ok else Color("ff6550"))
-  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.get("span",d.size),d.size),tint)
+  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
-    diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,tint)
+    diamond(Vector2(int(j)%vis.mapn+.5,floori(j/float(vis.mapn))+.5),Vector2.ONE,tint)
   else:deck.ghost(s,ok,estimate)
- var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
+ var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
-  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
+  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
  if place and not state.reconnecting:
   if pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"
@@ -1900,9 +1937,13 @@ func paint():
  if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic()
  deck.draw_panel()
- if showing_menu or state.dead or state.win!=-1:
+ if showing_menu:
   box(0,0,size.x,size.y,Color("07151b90"))
   box(size.x/2-189,size.y/2-135,378,270,INK)
+ elif over():
+  var r=result_rect()
+  box(r.position.x,r.position.y,r.size.x,r.size.y,INK)
+  hud.draw_rect(r,GOLD,false,1.5)
 
 func draw_chat(top=105):
  # Newest messages stay closest to the editor. Reopen it to recall older lines.
@@ -1933,7 +1974,7 @@ func building_damage(u,rig,tiles:float):
  var count=2 if hp<.25 and tiles>=3 else 1
  for j in count:
   var phase=motion.cursor*.1+int(u[0])*.73+j*2.13
-  var seat=proj(vis.damage_point(rig,u[14],j))
+  var seat=proj(vis.damage_point(rig,rig.get("variant",u[14]),j))
   var scale_fx=clampf(width*.52,16*zoom,65*zoom)
   for i in 3:
    var life=fposmod(phase*.57+i/3.,1.)

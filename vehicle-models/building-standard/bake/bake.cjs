@@ -203,7 +203,8 @@ async function jobs() {
     'heliport', 'droneBase', 'port', 'shipyard', 'armory', 'research', 'repair', 'lookout', 'guard', 'bunker', 'samSite', 'coastal', 'lab', 'fort', 'outpost', 'fieldRepair',
     'atGun', 'flak', 'silo']) single(k);
   // The airfield is fitted to its span along the runway (x) and its lot across it (z).
-  list.push({ key: 'airport', game: 'airport', fitXZ: [types.airport.span, lot('airport')], variants: [{ id: 'airport', turn: 0 }] });
+  // One row per quarter turn: the client turns the finished mesh, but sites and wrecks are sprites.
+  list.push({ key: 'airport', game: 'airport', fitXZ: [types.airport.span, lot('airport')], variants: [0, 1, 2, 3].map(turn => ({ id: 'airport', turn })) });
   const skins = { home: 'colonial victorian spanish modern townhouses farmhouse craftsman midcentury', flats: 'prewar loft terrace garden deco mission',
     office: 'atrium chicago corporate brutalist tech classical drum courtyard', market: 'diner cinema mainstreet mall gas burger bank hotel bowling autodealer' };
   for (const [k, names] of Object.entries(skins)) for (const s of names.split(' ')) single(k, (k === 'market' ? 'shop' : k) + '-' + s, { skin: true });
