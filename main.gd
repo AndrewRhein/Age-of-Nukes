@@ -1628,7 +1628,10 @@ func paint():
   var t=(p-Vector2(w*.5,pp[1]+4)).round()
   box(t.x-1,t.y-1,w+2,4,Color("131814"))
   box(t.x,t.y,w,2,Color("cb3b33"))
-  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d") if own(u) else Color("58cdd9") if friendly(u[2]) else Color("ee5542"))
+  # Every bar reads the same: green health over the red that is lost.
+  # Another seat's colour shows as a small tab at the bar's left end.
+  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d"))
+  if not own(u):box(t.x-4,t.y-1,3,4,vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)])
   if sel and u[19]:
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
