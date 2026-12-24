@@ -263,7 +263,9 @@ func receive(p):
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   vis.set_fog(state.fog,state.shade)
   update_intel(fresh,vis.visibility,ending_god)
+  vis.forest.update(p)
   for id in p.lost:
+   if survey==int(id):survey=0
    nodes.erase(int(id))
    vis.remove(int(id))
   # A cut tree, picked bush or mined heap changes its picture in place.
@@ -1290,7 +1292,10 @@ func pick(p):
    if not nodes.has(id):continue
    var n=nodes[id]
    var dist=(screen(Vector2(n[1],n[2]),.78 if n[5]==1 else .35)-p).length()
-   if dist<score and dist<zoom*21:score=dist;best=id
+   if dist>=score or dist>=zoom*21:continue
+   if vis.visibility and vis.visibility.get_pixel(int(n[1]),int(n[2])).r<.9:continue
+   score=dist
+   best=id
  return best
 func choose(p,double=false):
  var id=pick(p)

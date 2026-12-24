@@ -34,6 +34,44 @@ var desert=false
 var unit_defs
 var roster
 var mini
+var forest
+
+# Remember the terrain underneath each tree, including sand along the
+# coasts. Apply the same observed changes as the battlefield in one upload.
+class Forest:
+ var image: Image
+ var texture: ImageTexture
+ var trees={}
+ var canopy_color: Color
+
+ func _init(terrain,resources,desert):
+  image=terrain
+  canopy_color=Color("4d6b2c") if desert else Color("203e2a")
+  for o in resources:
+   if int(o[5])!=1:continue
+   var tile=Vector2i(int(o[1]),int(o[2]))
+   trees[int(o[0])]=[tile,image.get_pixelv(tile)]
+   image.set_pixelv(tile,canopy_color)
+  texture=ImageTexture.create_from_image(image)
+
+ func set_tree(id,standing):
+  var entry=trees.get(int(id))
+  if not entry:return false
+  var color=canopy_color if standing else entry[1]
+  if image.get_pixelv(entry[0])==color:return false
+  image.set_pixelv(entry[0],color)
+  return true
+
+ func update(packet):
+  var changed=false
+  if packet.has("correction"):
+   for id in packet.correction.restored:
+    if set_tree(id,true):changed=true
+  for id in packet.lost:
+   if set_tree(id,false):changed=true
+  for d in packet.get("drain",[]):
+   if set_tree(d[0],d[1]==0):changed=true
+  if changed:texture.update(image)
 var throttle=false
 const layered=["tank","bradley","humvee","arty","ship"]
 const crew=["rifle","rocket","worker"]
@@ -146,9 +184,8 @@ func battlefield(info):
   var t=raw[i]
   var dry=Color("c9a866") if desert else Color("365632")
   mi.set_pixel(i%208,i/208,dry if t>150 else (Color("d2b77a") if desert and t>=128 else Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
- for o in info.nodes:
-  if int(o[5])==1:mi.set_pixel(int(o[1]),int(o[2]),Color("4d6b2c") if desert else Color("203e2a"))
- mini=ImageTexture.create_from_image(mi)
+ forest=Forest.new(mi,info.nodes,desert)
+ mini=forest.texture
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)

@@ -1,6 +1,6 @@
-import {observe} from './recon.mjs'
+import {observe,observeResources} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
-import {workTicks,oilRate,capacity,nodeStage} from './gathering.mjs'
+import {workTicks,oilRate,capacity} from './gathering.mjs'
 import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
@@ -13,10 +13,8 @@ const send=data=>socket.write(JSON.stringify(data)+'\n')
 socket.on('connect',()=>send({token:process.argv[3]}))
 socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
-let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
+let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=[],online=false
 let survey=0
-// Depletion stage last sent per resource node: a tree is felled once cut, bushes and heaps shrink in thirds.
-let stages=new Map()
 let replay=null
 let explored=new Uint8Array(N*N)
 import {tileFrame,barrier,lineQuote} from './barriers.mjs'
@@ -57,8 +55,7 @@ function fixture(){
 }
 function terrain(){
  const nodes=w.objs.filter(u=>u.i<0)
- resources=new Set(nodes.map(u=>u.id))
- stages=new Map()
+ resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  const p=w.players[seat]
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    map:room.map|0,biome:biomes[room.map|0]||'temperate',
@@ -98,18 +95,8 @@ function snapshot(){
  // A late order may take several slices to reconstruct. Never publish
  // historical positions, contacts or effects as the current battlefield.
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
- let correction
- if(replay){
-  const restored=[]
-  for(const a of w.objs)if(a.i<0&&!resources.has(a.id)){
-   restored.push(a.id)
-   resources.add(a.id)
-  }
-  correction={restored,stable:replay.stable}
-  replay=null
- }
  const contacts=new Set()
- const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
+ const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
  if(stress||p.god||!online&&room.reveal===2)vis.fill(255)
  else observe(w,p,vis)
  for(const u of w.active){
@@ -123,15 +110,9 @@ function snapshot(){
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
    sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?{load:u.trade.load,value:u.trade.value,phase:u.trade.phase}:u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
  }
- const drain=[]
- for(const id of resources){
-  const o=w.ids[id]
-  if(!o){resources.delete(id);stages.delete(id);lost.push(id);continue}
-  // Only what the seat sees now: a cut tree behind fog keeps its last known look.
-  if(!vis[cell(o.x,o.y)])continue
-  const stage=nodeStage(o)
-  if(stage!==(stages.get(id)||0)){stages.set(id,stage);drain.push([id,stage])}
- }
+ const {lost,restored,drain}=observeResources(w,resources,vis)
+ const correction=replay||restored.length?{restored,stable:replay?.stable}:undefined
+ replay=null
  // Everyone already saw the strike target and outcome. Individual casualties
  // and conventional effects still require current sight.
  const fx=w.fx.filter(f=>f.t>lastFx&&(f.nuclear===true||vis[cell(f.x,f.y)]))

@@ -1,4 +1,5 @@
 import {types,sight} from './roster.mjs'
+import {nodeStage} from './gathering.mjs'
 
 // Same center-cell rule for commanders and the PC bridge. Memory can only
 // be updated by an observation. Never retain a pointer to a live building.
@@ -11,6 +12,26 @@ export function observe(w,p,vis){
    vis.fill(255,y*n+Math.max(0,Math.floor(a.x-dx)),y*n+Math.min(n,Math.ceil(a.x+dx)))
   }
  }
+}
+
+// Keep the original tile even after harvesting deletes the simulation
+// object. A replay can bring it back while the tile is still under fog.
+// Only the next observation should change what this seat remembers.
+export function observeResources(w,memory,vis){
+ const lost=[],restored=[],drain=[]
+ for(const entry of memory){
+  if(vis[entry.tile]!==255)continue
+  const {id,stage}=entry
+  const node=w.ids[id]
+  const current=node?nodeStage(node):-1
+  if(current===stage)continue
+  entry.stage=current
+  if(current===-1){lost.push(id);continue}
+  if(stage===-1)restored.push(id)
+  // Restored nodes start at full size on the client.
+  if(stage!==-1||current!==0)drain.push([id,current])
+ }
+ return {lost,restored,drain}
 }
 
 export function scout(w,p){

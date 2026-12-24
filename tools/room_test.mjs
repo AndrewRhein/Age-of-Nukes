@@ -4,6 +4,22 @@ import {spawn} from 'node:child_process'
 import {createServer} from 'node:net'
 import {createInterface} from 'node:readline'
 import {once} from 'node:events'
+import {World,cell} from '../engine/sim.mjs'
+import {TEAM_ISLANDS} from '../engine/islands.mjs'
+
+// Two crews outside the local base. Only the ally shares our sight.
+const reference=new World({code:'teams',map:TEAM_ISLANDS,seed:42,players:[0,1,2,3].map(civ=>({civ}))})
+const crews=[1,2].map(seat=>{
+ const {hq}=reference.players[seat]
+ const ids=reference.army.filter(u=>u.i===seat&&u.k==='worker').map(u=>u.id)
+ const berry=reference.objs.find(a=>a.r===0&&Math.hypot(a.x-hq.x,a.y-hq.y)<10)
+ const order={kind:'go',ids,target:berry.id,x:berry.x*100,y:berry.y*100}
+ reference.command(seat,order)
+ return {seat,order}
+})
+const bushes=reference.objs.filter(a=>a.r===0)
+for(let i=0;i<500;i++)reference.step()
+const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`
 let name
 globalThis.fetch=async(_,options)=>{
@@ -21,6 +37,10 @@ globalThis.fetch=async(_,options)=>{
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
  else if(op==='sync'&&code==='teams'){
   const orders=q.map((c,i)=>({seq:after+i+1,nonce:after+i+1,stamp:after?1100:1000,seat:0,data:JSON.stringify(c)}))
+  if(q.length)for(const {seat,order} of ${JSON.stringify(crews)}){
+   const data=JSON.stringify(after?{kind:'stop',ids:order.ids}:order)
+   orders.push({seq:after+orders.length+1,nonce:after+1,stamp:after?1100:1000,seat,data})
+  }
   data={orders,clock:after||q.length?51000:1000}
  }
  else if(op==='sync'){
@@ -109,8 +129,17 @@ try{
  const berry=team.nodes.find(a=>a[5]===0&&Math.hypot(a[1]-team.center[0],a[2]-team.center[1])<10)
  const send=data=>socket.write(JSON.stringify({op:'command',data})+'\n')
  send({kind:'go',ids,target:berry[0],x:berry[1]*100,y:berry[2]*100})
- const removed=[]
- const harvest=await until(s=>{removed.push(...s.lost);return s.tick===500})
+ const removed=[],stages=[]
+ const harvest=await until(s=>{removed.push(...s.lost);stages.push(...s.drain);return s.tick===500})
+ const fog=Buffer.from(harvest.fog,'base64')
+ const visible=a=>fog[cell(a.x,a.y)]===255
+ const hidden=depleted.filter(a=>!visible(a))
+ assert(hidden.length&&depleted.some(visible),'Both remote crews must finish harvesting')
+ assert(depleted.filter(visible).every(a=>removed.includes(a.id)),'Ally sight should update the map')
+ for(const a of hidden){
+  assert(!stages.some(([id])=>id===a.id),'Hidden harvest stage leaked')
+  assert(!removed.includes(a.id),'Hidden resource removal leaked')
+ }
  assert(removed.includes(berry[0]))
  assert(harvest.stock[0]>opening.stock[0])
  // The relay now supplies a Stop stamped just after gathering began.
@@ -120,6 +149,7 @@ try{
  assert.equal(corrected.tick,500)
  assert.equal(corrected.stock[0],opening.stock[0])
  assert.deepEqual(corrected.correction.restored.sort(),removed.sort())
+ assert(hidden.every(a=>!corrected.correction.restored.includes(a.id)),'Hidden restoration leaked')
  assert(corrected.correction.stable>=Math.max(...ids))
  assert.deepEqual(corrected.units.filter(u=>u[1]==='hq').map(u=>u[2]),[0,2])
  assert(corrected.units.filter(u=>ids.includes(u[0])).every(u=>u[15]==='idle'))

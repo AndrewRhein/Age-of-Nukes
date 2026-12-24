@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {deliver} from '../engine/economy.mjs'
-import {World,types} from '../engine/sim.mjs'
+import {World,types,cell,N} from '../engine/sim.mjs'
 import {gathering,workTicks,nodeStage} from '../engine/gathering.mjs'
+import {observeResources} from '../engine/recon.mjs'
 
 const start=(options={})=>new World({players:[{civ:0},{civ:1}],seed:301,map:0,...options})
 const run=(w,n)=>{while(n--)w.step()}
@@ -352,4 +353,31 @@ console.log('Pass: opt-in field crews, existing claims, terrain, ownership and l
  for(const o of w.objs.filter(o=>o.i<0))assert(art.kinds[o.sprite]?.length>=(o.r===1?2:3),'no nature art for sprite '+o.sprite)
  for(const k of [11,12,13])assert(art.kinds[k],'desert palms missing')
  console.log('Pass: resource depletion stages and nature art')
+}
+
+{
+ // A node may disappear and later return during a correction without
+ // the commander ever seeing either change. Remember the tile, not the object.
+ const w=start(),node=w.objs.find(o=>o.i<0&&o.r===2)
+ const id=node.id,tile=cell(node.x,node.y)
+ const memory=[{id,tile,stage:0}],vis=new Uint8Array(N*N)
+ const see=value=>{
+  vis[tile]=value
+  return observeResources(w,memory,vis)
+ }
+ const unchanged={lost:[],restored:[],drain:[]}
+ node.stock=2000
+ assert.deepEqual(see(255).drain,[[id,1]])
+ delete w.ids[id]
+ assert.deepEqual(see(108),unchanged)
+ assert.deepEqual(see(0),unchanged)
+ assert.deepEqual(see(255).lost,[id])
+ assert.deepEqual(see(255),unchanged)
+ w.ids[id]={...node,stock:100}
+ assert.deepEqual(see(108),unchanged)
+ assert.deepEqual(see(255),{lost:[],restored:[id],drain:[[id,2]]})
+ assert.deepEqual(see(255),unchanged)
+ w.ids[id].stock=node.initialStock
+ assert.deepEqual(see(255).drain,[[id,0]])
+ console.log('Pass: delayed resource loss, partial restoration and fresh sight')
 }
