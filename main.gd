@@ -1814,6 +1814,27 @@ func qa():
   elif test_stage==2 and elapsed>1. and sub[34].submerged:
    snap_qa("under")
    print("Dive cycle visible")
+   deck.activate("surface",false)
+   test_stage=3
+   elapsed=0.
+  elif test_stage==3 and elapsed>.6 and not sub[34].submerged:
+   # Straight after surfacing the boat recharges: Dive stays on the panel,
+   # greyed out with the reason, and pressing it does nothing.
+   var dive=deck.buttons.filter(func(b):return b[1]==["do","dive"])
+   if not dive or str(dive[0][2][1]).find("Recharging")<0:
+    printerr("ERROR: Dive should be disabled with a reason while recharging")
+    get_tree().quit(31)
+    return
+   deck.activate("dive",false)
+   test_stage=4
+   elapsed=0.
+  elif test_stage==4 and elapsed>.6:
+   if sub[34].submerged:
+    printerr("ERROR: a disabled Dive still submerged the boat")
+    get_tree().quit(32)
+    return
+   snap_qa("recharging")
+   print("Dive disabled while recharging: ",sub[34].dive)
    get_tree().quit()
   return
  if test=="runway":

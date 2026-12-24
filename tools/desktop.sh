@@ -41,6 +41,7 @@ timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repai
 if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
+timeout 60 godot --headless --script tools/transport_test.gd
 timeout 60 godot --headless --script tools/battlefield_test.gd 2>&1 | tee "$out/battlefield.log"
 if grep -q "ERROR:" "$out/battlefield.log"; then exit 1; fi
 timeout 60 godot --headless --script tools/islands_test.gd 2>&1 | tee "$out/islands.log"

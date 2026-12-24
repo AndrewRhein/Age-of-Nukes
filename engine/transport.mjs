@@ -304,16 +304,16 @@ function fieldStep(w,u){
  u.x+=c*step;u.y+=s*step;u.walk+=step;u.move=true
  if(done+step>=TAKE){u.landed=false;u.flight='airborne';u.field=null}
 }
-// Visual channel for the client, in the same slot as the runway pose.
-// 0..1 lowers the aircraft on final approach; 2..3 means it is on open
-// ground, with 3 - value the takeoff rotation.
+// Visual channel for the client, in the same slot as the runway pose
+// (-1..1). 4..5 lowers the aircraft on final to open ground; 2..3 means it
+// is on open ground, with 3 - value the takeoff rotation.
 export function pose(w,u){
  const f=u.field
  if(!f)return air.runwayPose(w,u)
  if(f.phase==='approach'){
   if(!f.lined)return 0
   const t=touchdown(f)
-  return Math.max(0,1-Math.hypot(u.x-t.x,u.y-t.y)/8)
+  return 4+Math.max(0,1-Math.hypot(u.x-t.x,u.y-t.y)/8)
  }
  if(f.phase==='takeoff')return 3-Math.min(1,Math.hypot(u.x-f.from.x,u.y-f.from.y)/(TAKE*.7))
  return 3
