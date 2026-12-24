@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {lineQuote} from '../engine/barriers.mjs'
-import {accepts,HELP_RADIUS,buildDistance} from '../engine/construction.mjs'
+import {accepts,helpRadius,buildDistance} from '../engine/construction.mjs'
 import {N,cell} from '../engine/sim.mjs'
 import {World,types} from '../engine/sim.mjs'
 
@@ -60,25 +60,80 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  assert(w.walkable(enemy,j)&&!w.can(enemy,site))
  assert(!w.site('home',site,0))
  w.shells.push({due:1,k:'arty',i:1,power:10,x:100,y:100})
- run(w,70)
+ run(w,3)
  assert(site.plan&&site.build===types.home.time*10&&site.hp>0)
- assert(w.notes.some(n=>n.text.includes('Clear the House')))
- assert.equal(tank.x,100.5)
- go(w,tank,{x:106,y:100})
- run(w,24)
- assert(!site.plan&&site.build&&!w.walkable(worker,j)&&w.can(enemy,site))
+ // Our own tank, even on stand ground, makes way for the builder: no
+ // warning, no second order needed.
+ run(w,70)
+ assert(!w.notes.some(n=>n.text.includes('Clear the House')))
+ assert(Math.abs(tank.x-100)>=1||Math.abs(tank.y-100)>=1,'tank stepped off the site')
+ assert(!site.plan&&!w.walkable(worker,j)&&w.can(enemy,site))
  run(w,80)
  assert.equal(site.build,0)
 }
 {
+ // An allied or enemy unit on the site still blocks it with a warning.
+ const w=arena(),worker=w.add(0,'worker',94.5,100.5)
+ build(w,worker,'home',100,100)
+ const site=w.owned.at(-1),enemy=w.add(1,'rifle',100.5,100.5)
+ enemy.stance='passive'
+ run(w,60)
+ assert(site.plan&&w.notes.some(n=>n.text.includes('Clear the House')))
+ assert.equal(enemy.x,100.5)
+}
+{
+ // Idle riflemen parked on a builder's route step aside instead of being
+ // walked around, and a soldier standing on the plot clears it.
+ const w=arena(),worker=w.add(0,'worker',90.5,100.5)
+ const squad=[0,1,2].map(i=>w.add(0,'rifle',94.5+i,100.5))
+ const sitter=w.add(0,'rifle',104.5,100.5)
+ build(w,worker,'home',104,100)
+ const site=w.owned.at(-1)
+ run(w,40)
+ assert(squad.some(r=>Math.abs(r.y-100.5)>=.5),'a rifleman stepped out of the lane')
+ run(w,60)
+ assert(!site.plan,'construction started')
+ assert(Math.abs(sitter.x-104)>=1||Math.abs(sitter.y-100)>=1,'sitter left the plot')
+ assert(!w.notes.some(n=>n.text.includes('Clear the')))
+ run(w,90)
+ assert.equal(site.build,0)
+ for(const r of squad)assert.equal(r.job,'idle')
+}
+{
  const w=arena(),u=w.add(0,'worker',100.5,100.5)
  build(w,u,'home',100,100)
- const home=w.owned.at(-1),near=w.add(0,'home',105,100,true),far=w.add(0,'home',111,100,true)
+ // Each finished site leads to the next unfinished one in sight: near,
+ // then seen (in sight from near), then next (17 tiles from the first
+ // site). Far stays out of sight of all of them.
+ const home=w.owned.at(-1),near=w.add(0,'home',105,100,true),seen=w.add(0,'home',111,100,true)
+ const next=w.add(0,'home',117,100,true),far=w.add(0,'home',140,100,true)
  const hostile=w.add(1,'home',100,105,true)
- run(w,220)
- assert(!home.build&&!near.build&&far.plan&&hostile.plan)
+ run(w,600)
+ assert(!home.build&&!near.build&&!seen.build&&!next.build,'chained through sites in sight')
+ assert(far.plan&&hostile.plan)
  assert(!w.block[cell(u.x,u.y)])
  assert.equal(u.job,'idle')
+}
+{
+ // An explicit order ends the chain: Stop, then the next site stays.
+ const w=arena(),u=w.add(0,'worker',100.5,100.5)
+ build(w,u,'home',100,100)
+ const first=w.owned.at(-1),second=w.add(0,'home',106,100,true)
+ for(let t=0;t<400&&first.build;t++)w.step()
+ assert(!first.build&&u.job==='build'&&u.target===second.id)
+ issue(w,u,'stop');run(w,120)
+ assert(second.plan&&u.job==='idle')
+}
+{
+ // A worker moved away after building does not wander back.
+ const w=arena(),u=w.add(0,'worker',100.5,100.5)
+ build(w,u,'home',100,100)
+ const first=w.owned.at(-1)
+ for(let t=0;t<400&&first.build;t++)w.step()
+ go(w,u,{x:80.5,y:100.5})
+ const later=w.add(0,'home',84,104,true)
+ run(w,200)
+ assert(later.plan&&u.job==='idle')
 }
 for(const [site,r] of [['lumber',1],['mine',2],['farm',0]]){
  const w=arena(),u=w.add(0,'worker',97.5,100.5),idle=w.add(0,'worker',98.5,104.5)
@@ -180,7 +235,7 @@ for(const k of ['guard','lookout','home','camp','dock','market','armory'])assert
  // A tower with an unfinished friendly site nearby: help build it.
  const w=arena(),u=w.add(0,'worker',97.5,96.5)
  build(w,u,'guard',96,96)
- const tower=w.owned.at(-1),site=w.add(0,'home',96+HELP_RADIUS-2,96,true)
+ const tower=w.owned.at(-1),site=w.add(0,"home",96+helpRadius(w,u)-2,96,true)
  const tree=w.node(99,99,1)
  run(w,240)
  assert(!tower.build)

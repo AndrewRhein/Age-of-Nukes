@@ -1,15 +1,19 @@
+import {types} from './roster.mjs'
 // The diagonal rule requires both adjacent cardinal moves to be legal,
 // so four-way flood fill gives exactly the same components as eight-way A*.
 // Reuse them across simultaneous orders. Land gates are owner-specific.
 export function regions(w,u,n,sea){
- const key=sea?'water':u.i
+ // Units that run through forest (scout dogs) see a different map.
+ const woods=!sea&&!!types[u.k]?.woods
+ const key=sea?'water':woods?'woods'+u.i:u.i
  const byTeam=w.regions??={}
  if(byTeam[key])return byTeam[key]
  // Only finished friendly gates grant a team private land access. Share
  // the base flood fill between teams without gates, including after each
  // tree falls. Retain the team key for the short-route probe in World.
  const shared=!sea&&!w.owned.some(o=>o.k==='gate'&&o.i===u.i&&!o.build)
- if(shared&&byTeam.land)return byTeam[key]=byTeam.land
+ const common=woods?'woodsLand':'land'
+ if(shared&&byTeam[common])return byTeam[key]=byTeam[common]
  const labels=new Int32Array(n*n),edges=[[]],queue=new Int32Array(n*n)
  for(let i=0;i<labels.length;i++)if(w.walkable(u,i))labels[i]=-1
  for(let seed=0;seed<labels.length;seed++){
@@ -30,7 +34,7 @@ export function regions(w,u,n,sea){
   }
  }
  const map={labels,edges}
- if(shared)byTeam.land=map
+ if(shared)byTeam[common]=map
  return byTeam[key]=map
 }
 

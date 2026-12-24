@@ -178,6 +178,9 @@ console.log('Pass: 160 mixed troops through one gate from opposite sides on both
 
 // A work order used to steer forever into the slot between two hulls.
 // Test both sides of the threshold where they can occupy the same tile.
+// Parked friendly armor now steps out of a builder's way (owner's rule:
+// friendly troops always make room for a villager), so the line may open;
+// the builder must still never cross a hull and must finish the site.
 for(const spacing of [1.2,1.3,1.46]){
  const w=arena(),builder=w.add(0,'worker',87.5,100.5),site=w.add(0,'home',105,100,true)
  const line=Array.from({length:9},(_,i)=>{
@@ -191,15 +194,12 @@ for(const spacing of [1.2,1.3,1.46]){
  for(let t=0;t<360&&site.build;t++){
   w.step()
   if(Math.abs(builder.y-100.5)>4*spacing)outside=true
-  for(const [i,tank] of line.entries()){
-   assert.equal(tank.x,96.5)
-   assert.equal(tank.y,100.5+spacing*(i-4))
-   assert(Math.hypot(builder.x-tank.x,builder.y-tank.y)>=.7999)
-  }
+  for(const tank of line)assert(Math.hypot(builder.x-tank.x,builder.y-tank.y)>=.7999)
  }
- assert(outside&&!site.build,'Work order failed to route around stationary armor')
+ const opened=line.some((tank,i)=>tank.x!==96.5||tank.y!==100.5+spacing*(i-4))
+ assert((outside||opened)&&!site.build,'Work order failed to get past stationary armor')
 }
-console.log('Pass: builders detour around parked armor without displacing or crossing the line')
+console.log('Pass: builders get past parked armor, which makes way, without crossing the line')
 
 // Exit searches must not project recruits or passengers across an
 // enclosure. A friendly gate can lead to a free slot beyond the gate.

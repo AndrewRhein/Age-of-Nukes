@@ -338,7 +338,7 @@ function relieve(w,p,own,troops){
 }
 
 function operations(w,p,own){
- const troops=own.filter(a=>!a.b&&types[a.k].damage&&!types[a.k].sea&&!a.landed&&a.job==='idle')
+ const troops=own.filter(a=>!a.b&&types[a.k].damage&&!types[a.k].civilian&&!types[a.k].sea&&!a.landed&&a.job==='idle')
  // Respond to recent damage in our own city without inspecting hidden enemies.
  const alarm=own.find(a=>(a.b||a.k==='worker')&&w.tick-(a.hit??-1000)<=30)
  if(alarm&&w.tick>=p.respond){
@@ -468,7 +468,7 @@ function muster(w,p,own){
  const ids=[]
  for(const u of own){
   const d=types[u.k]
-  if(u.b||d.air||d.sea||!d.damage||u.job!=='idle'||u.foe||u.escort||u.braced||u.stance!=='aggressive'||u.nextMuster>w.tick||sq(u,p.hq)>17**2)continue
+  if(u.b||d.air||d.sea||!d.damage||d.civilian||u.job!=='idle'||u.foe||u.escort||u.braced||u.stance!=='aggressive'||u.nextMuster>w.tick||sq(u,p.hq)>17**2)continue
   if(!u.home||!['camp','academy','mill','works'].includes(w.ids[u.home]?.k))continue
   ids.push(u.id)
   if(ids.length===10)break

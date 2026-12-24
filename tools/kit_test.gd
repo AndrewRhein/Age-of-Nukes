@@ -534,6 +534,52 @@ func test():
      printerr("Worker pose out of its clip ",check," ",rig.pose)
      quit(71)
      return
+   # Each job swings its own tool: build/repair hammer, timber axe, steel pick, food hoe.
+   u.resize(29)
+   u[11]=2
+   u[12]=false
+   for job in [["build",-1,"work"],["gather",1,"chop"],["gather",2,"mine"],["gather",0,"farm"],["return",1,"work"]]:
+    u[15]=job[0]
+    u[26]=job[1]
+    vis.update(u,.016,.5,true)
+    var clip_start=int(c[job[2]])
+    if rig.pose<clip_start or rig.pose>=clip_start+int(c.workFrames):
+     printerr("Worker tool clip wrong for ",job," ",rig.pose)
+     quit(73)
+     return
+   # A blow in a fight plays the hammer swing.
+   u[11]=0
+   u[15]="attack"
+   u[16]=50
+   vis.update(u,.016,.6,true)
+   if rig.pose<int(c.work) or rig.pose>=int(c.work)+int(c.workFrames):
+    printerr("Worker attack swing missing ",rig.pose)
+    quit(74)
+    return
+   u[16]=-100
+   u[15]="move"
+  elif m.get("marine",false) and m.clips.has("sniff"):
+   # The scout dog gallops and stands or sniffs; it has no weapon pose.
+   var c=m.clips
+   u[11]=1
+   vis.update(u,.016,.4,true)
+   if rig.pose<int(c.run) or rig.pose>=int(c.run)+int(c.strides):
+    printerr("Dog gallop out of its clip ",rig.pose)
+    quit(75)
+    return
+   u[11]=0
+   var seen={}
+   for j in 40:
+    vis.update(u,.1,1.+j*.3,true)
+    seen[rig.pose>=int(c.sniff)]=true
+    if rig.pose>=int(c.fall):
+     printerr("Dog idle pose wrong ",rig.pose)
+     quit(76)
+     return
+   if seen.size()<2:
+    printerr("Dog never stands and sniffs")
+    quit(77)
+    return
   elif m.get("marine",false):
    if k=="mortar" and (absf(m.tip[1]-.498)>.01 or absf(m.tip[0]-.142)>.01):
     printerr("Misaligned mortar tube")
@@ -642,4 +688,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==100 else 5)
+ quit(0 if tested==101 else 5)

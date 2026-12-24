@@ -33,6 +33,7 @@ node tools/room_test.mjs
 node tools/chat_test.mjs
 node tools/islands_test.mjs
 node tools/setup_test.mjs
+node tools/workers_test.mjs
 node tools/check.mjs
 godot --headless --import
 timeout 35 godot --headless --script tools/library_test.gd
