@@ -26,6 +26,7 @@ node tools/building_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
+node tools/transport_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
@@ -43,6 +44,7 @@ timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repai
 if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
+timeout 60 godot --headless --script tools/transport_test.gd
 timeout 60 godot --headless --script tools/battlefield_test.gd 2>&1 | tee "$out/battlefield.log"
 if grep -q "ERROR:" "$out/battlefield.log"; then exit 1; fi
 timeout 60 godot --headless --script tools/islands_test.gd 2>&1 | tee "$out/islands.log"
@@ -65,6 +67,9 @@ if grep -q 'ERROR:' "$out/launch.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=groups 2>&1 | tee "$out/groups.log"
 grep -q 'Verified per-unit Box formation' "$out/groups.log"
 if grep -q 'ERROR:' "$out/groups.log"; then exit 1; fi
+timeout 60 godot --headless -- --test=board 2>&1 | tee "$out/board.log"
+grep -q 'Transport loaded' "$out/board.log"
+if grep -q 'ERROR:' "$out/board.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"

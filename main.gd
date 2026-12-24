@@ -191,10 +191,10 @@ func network():
     if test in ["desert","oasis","dunes"]:
      profile.map=["desert","oasis","dunes"].find(test)+3
      play(false,false)
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups","board"]:
      if test=="strategy":profile.civ=1
      if test=="foreign":profile.civ=2
-     play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -1951,6 +1951,36 @@ func qa():
    print("Verified 500 formation markers, enemy focus flash and paused fade")
    get_tree().quit()
   return
+ # Riflemen told to board the infantry fighting vehicle: it drives to meet
+ # them, takes six, and lights its cabin windows. The rest stay out.
+ if test=="board":
+  if not state:return
+  var carrier=units.values().filter(func(u):return own(u) and u[1]=="bradley")
+  if not carrier:return
+  var ifv=carrier[0]
+  if test_stage==0:
+   selected=units.values().filter(func(u):return own(u) and u[1]=="rifle").map(func(u):return int(u[0]))
+   center_on(ifv)
+   origin=Vector2(ifv[3],ifv[4])
+   speed(2,false)
+   give("go","line",Vector2(ifv[3],ifv[4]),int(ifv[0]))
+   test_stage=1
+   elapsed=0.
+  elif test_stage==1:
+   if int(ifv[29])>=6:
+    var rig=vis.objs.get(int(ifv[0]))
+    if rig==null or not rig.has("lights") or rig.get("lit",0)<=0:
+     printerr("ERROR: a loaded transport shows no cabin lights")
+     get_tree().quit(34)
+     return
+    center_on(ifv)
+    snap_qa("loaded")
+    print("Transport loaded ",int(ifv[29]),"/6 after driving ",snappedf(origin.distance_to(Vector2(ifv[3],ifv[4])),.1)," tiles")
+    get_tree().quit()
+   elif elapsed>40.:
+    printerr("ERROR: riflemen never boarded, aboard ",ifv[29])
+    get_tree().quit(33)
+  return
  if test=="dive":
   if not state:return
   var sub=units.values().filter(func(u):return own(u) and u[1]=="sub")[0]
@@ -1967,6 +1997,27 @@ func qa():
   elif test_stage==2 and elapsed>1. and sub[34].submerged:
    snap_qa("under")
    print("Dive cycle visible")
+   deck.activate("surface",false)
+   test_stage=3
+   elapsed=0.
+  elif test_stage==3 and elapsed>.6 and not sub[34].submerged:
+   # Straight after surfacing the boat recharges: Dive stays on the panel,
+   # greyed out with the reason, and pressing it does nothing.
+   var dive=deck.buttons.filter(func(b):return b[1]==["do","dive"])
+   if not dive or str(dive[0][2][1]).find("Recharging")<0:
+    printerr("ERROR: Dive should be disabled with a reason while recharging")
+    get_tree().quit(31)
+    return
+   deck.activate("dive",false)
+   test_stage=4
+   elapsed=0.
+  elif test_stage==4 and elapsed>.6:
+   if sub[34].submerged:
+    printerr("ERROR: a disabled Dive still submerged the boat")
+    get_tree().quit(32)
+    return
+   snap_qa("recharging")
+   print("Dive disabled while recharging: ",sub[34].dive)
    get_tree().quit()
   return
  if test=="runway":

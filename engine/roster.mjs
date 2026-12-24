@@ -109,12 +109,12 @@ unit('drone','Reconnaissance drone','jet','droneBase',60,5.3,22,0,0,0,[0,0,57,32
 types.fpv={...types.drone,k:'fpv',name:'One-way drone',facility:'operator',pop:0,speed:7,hp:8,vision:1,transient:true,cost:[0],time:0,desc:'Guided by an operator. Vulnerable to rifle and anti-air fire.'}
 unit('strikeDrone','Attack drone','jet','droneBase',85,5.1,14,7,36,17,[0,0,77,49],10,'Light surface strikes.',{pop:1})
 unit('apache','Attack helicopter','apache','heliport',198,4.32,14,7.1,37,11,[0,0,115,83],13,'Mobile fire support. Can engage aircraft.',{anti:true})
-unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,70],12,'Lifts eight infantry or workers.',{carry:8})
+unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,70],12,'Lifts eight infantry or workers. Sets down on open ground to load and unload.',{carry:8})
 unit('fighter','Fighter','jet','airport',220,8,18,9,68,16,[0,0,135,100],15,'Fast air superiority interceptor.',{only:'air',anti:true})
 unit('jet','Strike fighter','jet','airport',218,6.8,16,7.5,53,13,[0,0,132,95],14,'Multirole fighter. Bombs surface targets and guns down aircraft.',{anti:true})
 unit('cas','Ground attack aircraft','jet','airport',270,5.9,14,6.3,65,15,[0,0,151,105],16,'Close air support against armor.',{against:'armor'})
 unit('bomber','Strategic bomber','bomber','airport',310,5.1,15,6,92,24,[0,0,165,140],17,'Three bombing runs per sortie, each a stick of six bombs. Shift-click successive targets.',{splash:2})
-unit('airlift','Transport aircraft','bomber','airport',345,5.8,13,0,0,0,[0,0,148,92],17,'Air transports carry 15 infantry.',{carry:15})
+unit('airlift','Transport aircraft','bomber','airport',345,5.8,13,0,0,0,[0,0,148,92],17,'Carries 32 infantry or vehicles: five main battle tanks or eight personnel carriers. Lands on open ground to load and unload.',{carry:32,vehicles:true})
 unit('awacs','Early warning aircraft','bomber','airport',250,5.3,32,0,0,0,[0,0,130,115],17,'Wide-area airborne surveillance.')
 category=categories[4]
 unit('boat','Patrol boat','boat','port',215,3.2,15,7.6,18,9,[0,65,58,18],10,'Fast coastal defense.',{anti:true})

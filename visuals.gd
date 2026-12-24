@@ -406,11 +406,16 @@ func update(u,dt,time,instant=false):
   b.rotation.z=lerpf(b.rotation.z,-.08-.5*diving if u[11] else 0.,q)
  if d.get("facility","")=="airport" and d.get("air",false):
   # Nose points along +X. A turn toward +Z lowers the starboard wing.
-  var approach=clampf(u[14],0.,1.) if air else 0.
+  # Poses of 1.5 and up belong to a landing on open ground: 4..5 on final,
+  # 2..3 on the ground with 3 - pose the takeoff rotation. That strip has
+  # no hangar to fit, so the aircraft keeps its full size.
+  var pose=float(u[14])
+  rig.field=pose>=1.5
+  var approach=(clampf(pose-4. if pose>=3.5 else pose,0.,1.)) if air else 0.
   if not air:
-   altitude=db.catalog.airport.hangar_mouth[1]
+   altitude=0. if rig.field else db.catalog.airport.hangar_mouth[1]
    rig.yaw=angle
-  var rotate=clampf(-u[14],0.,1.) if not air else 0.
+  var rotate=(clampf(3.-pose,0.,1.) if rig.field else clampf(-pose,0.,1.)) if not air else 0.
   var roll=clampf(turn*2.4,-.48,.48)*(1.-approach) if air and u[11]!=0 else 0.
   var ease=1.-exp(-dt*6.)
   b.rotation.x=lerpf(b.rotation.x,roll,ease)
@@ -438,7 +443,7 @@ func update(u,dt,time,instant=false):
  if not d.get("b",false) and not d.get("air",false) and not d.get("sea",false):a.position.y=deck_height(u[3],u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
  if rig.has("taxi_scale"):
-  var lift=smoothstep(.18,2.48,b.position.y) if air else 0.
+  var lift=1. if rig.get("field",false) else smoothstep(.18,2.48,b.position.y) if air else 0.
   var display_scale=lerpf(rig.taxi_scale,1.,lift)
   b.scale=Vector3.ONE*display_scale*rig.model.s
   rig.shadow.scale=rig.shadow_size*display_scale
@@ -760,6 +765,75 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.gear_time=time
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
+ if d.get("carry",0) and not d.get("b",false):load_lights(rig,u,d)
+
+# A loaded transport lights a row of cabin windows along its roof, one more
+# for each share of its capacity filled. An empty transport shows none.
+var light_on
+var light_off
+var light_spots={}
+func load_lights(rig,u,d):
+ # Short rows (tests, previews) carry no load.
+ var full=clampf(float(u[29])/float(d.carry),0.,1.) if u.size()>29 else 0.
+ if not rig.has("lights"):
+  if full<=0.:return
+  make_lights(rig,u,d)
+ var n=rig.lights.size()
+ var lit=ceili(full*n-.001)
+ if rig.get("lit",-1)==lit:return
+ rig.lit=lit
+ for j in n:
+  rig.lights[j].visible=lit>0
+  rig.lights[j].material_override=light_on if j<lit else light_off
+func make_lights(rig,u,d):
+ if light_on==null:
+  light_on=StandardMaterial3D.new()
+  light_on.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  light_on.albedo_color=Color("ffd877")
+  light_off=StandardMaterial3D.new()
+  light_off.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  light_off.albedo_color=Color("1f272a")
+ var n=clampi(int(d.carry/2),3,8)
+ if not light_spots.has(u[1]):light_spots[u[1]]=roof_line(rig,d,n)
+ var spots=light_spots[u[1]]
+ var s=maxf(rig.model.s,.001)
+ var size=clampf(rig.model.footprint[0]*.06,.13,.22)
+ var box=BoxMesh.new()
+ box.size=Vector3(size*.72,size*.3,size*.56)/s
+ rig.lights=[]
+ for p in spots:
+  var v=piece(rig.body,box,light_off)
+  v.position=p+Vector3(0.,size*.1/s,0.)
+  rig.lights.append(v)
+# The cabin or cargo hold along the hull: the rear deck of a ground vehicle,
+# the cabin of a helicopter ahead of its tail boom, the hold of an aircraft
+# or a boat. Each window sits on the highest point of the centerline there
+# over the hull, never on a turret, a spinning rotor or landing gear.
+const HOLD={"lift":[.5,.8],"airlift":[.3,.7]}
+static func roof_line(rig,d,n):
+ var verts=[]
+ for j in rig.parts.size():
+  if rig.model.keys[j] in ["rotor","tail","gear","turret","barrel"]:continue
+  var at=rig.parts[j].position
+  for v in rig.parts[j].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:verts.append(v+at)
+ var lo=INF
+ var hi=-INF
+ var wide=0.
+ for v in verts:
+  lo=minf(lo,v.x)
+  hi=maxf(hi,v.x)
+  wide=maxf(wide,absf(v.z))
+ var span=HOLD.get(str(d.get("k","")),[.25,.7] if d.get("sea",false) else [.06,.34])
+ var length=hi-lo
+ var out=[]
+ for j in n:
+  var x=lo+length*lerpf(span[0],span[1],j/maxf(1.,n-1.))
+  var top=-INF
+  for v in verts:
+   if absf(v.x-x)<length*.05 and absf(v.z)<wide*.18:top=maxf(top,v.y)
+  if top==-INF:top=0.
+  out.append(Vector3(x,top,0.))
+ return out
 
 const ELEVATE={"arty":.52,"mlrs":.36}
 const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]

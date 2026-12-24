@@ -332,6 +332,11 @@ func crew_resource(u):
  if u[15] in ["return","blocked"] and u[21]:return int(u[22])
  return int(u[26])
 
+# Orders that are not roster entries but can still be unavailable, with the
+# reason shown in the tooltip. A submarine reports why it cannot dive.
+func order_blocked(k):
+ if k=="dive" and unit and unit.size()>34 and unit[34] is Dictionary:return str(unit[34].get("dive",""))
+ return ""
 func flash(s):
  local_notice=s
  until=Time.get_ticks_msec()+1550
@@ -508,7 +513,7 @@ func actions():
  for j in slots.size():
   var k=slots[j]
   var r=Rect2(18+53*(j%5),top+36+int(j/5)*44,50,41)
-  var disabled=blocked(k) if db.types.has(k) else ""
+  var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
   if k=="confirmStrike":hot=""
@@ -528,7 +533,7 @@ func actions():
    rect(r.position.x+1,r.end.y-14,ww,13,Color("0a141ae6"))
    center(hot,r.position.x+1,r.end.y-3,ww,10,GOLD if active else IVORY)
   if disabled:
-   var needs=db.types[k].get("age",0)
+   var needs=db.types[k].get("age",0) if db.types.has(k) else 0
    var badge="!" if needs<=g.state.era else ["I","II","III"][int(needs)]
    rect(r.end.x-21,r.position.y+1,20,15,Color("4d2419ed"))
    center(badge,r.end.x-21,r.position.y+13,20,11,OUT)
@@ -812,7 +817,7 @@ func stats(u,x,y,w,civ,friendly):
    if u[34].has("aim"):tail="Confirm strike   ·   Friendly fire   ·   First user must win in 8 min or lose"
  if k=="bomber" and friendly and u.size()>34 and u[34]:tail="Bombs   %d / 3    ·    Shift-click to queue targets"%u[34].bombs
  if k in ["runway","carrier"] and friendly and u.size()>34 and u[34]:tail="Aircraft   %d / %d    ·    Runway %s"%[u[34].planes.size(),u[34].limit,u[34].strip]
- if d.get("carry",0):tail="Passengers   %d / %d   ·   Right-click this unit to board"%[u[29],d.carry]
+ if d.get("carry",0):tail=("Cargo   %d / %d slots   ·   Tank 6   ·   Soldier 1   ·   Lands on open ground" if d.get("vehicles",false) else "Passengers   %d / %d   ·   Right-click this unit to board")%[u[29],d.carry]
  if u[30] and k not in ["worker","engineer"]:tail="%d queued waypoints"%u[30].size()
  if k in ["worker","engineer"] and (u[30] or u[24]):
   tail="%s   ·   %d sites left   ·   %d queued orders"%[job(u),u[24].size()+int(u[15]=="build"),u[30].size()]
@@ -947,7 +952,9 @@ func tooltip(fields):
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
- var ht=126 if detailed else 73 if message!="" else 40
+ # An unavailable order gives its reason under the description.
+ var reason=str(fields[1]) if not detailed and k!="info" else ""
+ var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
@@ -963,6 +970,7 @@ func tooltip(fields):
   if note=="":note="Click to build   ·   Shift to place several" if db.types[k].get("b",false) else "Click to research" if db.types[k].get("tech",false) else "Click to train   ·   Shift for 5"
   txt(note,x+16,y+109,13,OUT,w-32)
  txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
+ if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
 func map_point(p):
  return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-208)*scale_y)
@@ -1205,6 +1213,10 @@ func activate(k,batch):
   flash(ORDER_NAMES[k]+" formation")
   return
  if k in STANCES or k in ["unload","surface","dive","fish"] or k.begins_with("swap"):
+  var why=order_blocked(k)
+  if why:
+   flash(why)
+   return
   g.give("up",k)
   return
  if k=="confirmStrike":
