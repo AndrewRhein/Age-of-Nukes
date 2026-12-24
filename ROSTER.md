@@ -83,7 +83,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | container-vessel |
 | `truck` | Transport truck | Vehicle factory | 2000s | 10 | tornado-g |
 
-## Infantry (12)
+## Infantry (13)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
