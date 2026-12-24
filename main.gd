@@ -189,10 +189,10 @@ func network():
     if test in ["desert","oasis","dunes"]:
      profile.map=["desert","oasis","dunes"].find(test)+3
      play(false,false)
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","board"]:
      if test=="strategy":profile.civ=1
      if test=="foreign":profile.civ=2
-     play(test in ["strategy","city","panel","wide","runway","dive","commands"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     play(test in ["strategy","city","panel","wide","runway","dive","commands","board"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -1797,6 +1797,36 @@ func qa():
     return
    print("Verified 500 formation markers, enemy focus flash and paused fade")
    get_tree().quit()
+  return
+ # Riflemen told to board the infantry fighting vehicle: it drives to meet
+ # them, takes six, and lights its cabin windows. The rest stay out.
+ if test=="board":
+  if not state:return
+  var carrier=units.values().filter(func(u):return own(u) and u[1]=="bradley")
+  if not carrier:return
+  var ifv=carrier[0]
+  if test_stage==0:
+   selected=units.values().filter(func(u):return own(u) and u[1]=="rifle").map(func(u):return int(u[0]))
+   center_on(ifv)
+   origin=Vector2(ifv[3],ifv[4])
+   speed(2,false)
+   give("go","line",Vector2(ifv[3],ifv[4]),int(ifv[0]))
+   test_stage=1
+   elapsed=0.
+  elif test_stage==1:
+   if int(ifv[29])>=6:
+    var rig=vis.objs.get(int(ifv[0]))
+    if rig==null or not rig.has("lights") or rig.get("lit",0)<=0:
+     printerr("ERROR: a loaded transport shows no cabin lights")
+     get_tree().quit(34)
+     return
+    center_on(ifv)
+    snap_qa("loaded")
+    print("Transport loaded ",int(ifv[29]),"/6 after driving ",snappedf(origin.distance_to(Vector2(ifv[3],ifv[4])),.1)," tiles")
+    get_tree().quit()
+   elif elapsed>40.:
+    printerr("ERROR: riflemen never boarded, aboard ",ifv[29])
+    get_tree().quit(33)
   return
  if test=="dive":
   if not state:return
