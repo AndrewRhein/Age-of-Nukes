@@ -189,7 +189,9 @@ function rest(w,p,m){
  p.next=w.tick+Math.floor(pause*(.8+w.random()*.5))
 }
 function launch(w,p,m,s,troops){
- if(w.tick<p.next||m.op||w.islands)return
+ // Full ranks and full stores: waiting longer gains nothing.
+ const idle=p.used>=m.limit*.92&&[0,1,2].every(r=>p.stock[r]>3500)
+ if(w.tick<p.next-(idle?900:0)||m.op||w.islands)return
  const land=troops.filter(u=>!flyer(u)&&!u.foe&&gap(u,m.stage)<34)
  const pop=land.reduce((n,u)=>n+(types[u.k].pop||1),0)
  const least=Math.max(m.keen?22:18,Math.min(m.limit*.24,(m.keen?22:18)+(s.age-(m.keen?5:7))*(m.keen?4.5:3.5)))
