@@ -1,5 +1,5 @@
 extends MultiMeshInstance3D
-# All twenty covers share the contributor's lid mesh. Change the transform
+# All covers share the contributor's lid mesh. Change the transform
 # of the active instance only, keeping one draw call for the whole bank.
 var tubes
 var slot=-1

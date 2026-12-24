@@ -1,5 +1,9 @@
 {
   "private": true,
   "description": "Node stand-in for render.py (same kit code and floating check, software-rendered views)",
-  "dependencies": { "three": "0.128.0", "pngjs": "7.0.0" }
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "pngjs": "7.0.0",
+    "three": "0.128.0"
+  }
 }

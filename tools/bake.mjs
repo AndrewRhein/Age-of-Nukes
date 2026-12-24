@@ -8,7 +8,8 @@ const blobs=[],seen=new Map(),catalog={}
 const encode=m=>{
  if(seen.has(m))return seen.get(m)
  const idx=seen.size;seen.set(m,idx)
- const {vertices:v,indices:t,paint:p}=m, a=[],n=[],col=[],uv=[]
+ const {vertices:v,indices:t,paint:p}=m, a=[],n=[],col=[],uv=[],top=[]
+ const real=m.real
  const V=i=>[v[i*3],v[i*3+2],v[i*3+1]],sub=(u,w)=>u.map((x,i)=>x-w[i])
  for(let j=0;j<t.length;j+=3){
   const A=V(t[j]),B=V(t[j+1]),C=V(t[j+2]),[x,y,z]=sub(B,A),[X,Y,Z]=sub(C,A)
@@ -16,16 +17,21 @@ const encode=m=>{
   if(l<1e-7)continue
   norm=norm.map(h=>h/l)
   const [i,b,k]=norm.map(Math.abs),c=p[j/3],id=c<0?5:c>>>24
-  for(let u of [A,B,C]){
+  if(real)for(const u of [A,B,C]){
+   // Position in the model's height map, height and surface kind for real.gdshaderinc.
+   a.push(...u);n.push(...norm);col.push(...c<0?[1,1,1,1]:[(c>>16&255)/255,(c>>8&255)/255,(c&255)/255,7/8])
+   uv.push(((real.tile&7)+(u[0]-real.cx)/real.W+.5)/8,((real.tile>>3)+(u[2]-real.cz)/real.W+.5)/8)
+   top.push((u[1]-real.floor)/real.W,real.kind)
+  }else for(let u of [A,B,C]){
     a.push(...u);n.push(...norm)
     col.push((c>>16&255)/255,(c>>8&255)/255,(c&255)/255,id/8)
     uv.push(...(b>=.94?[u[0],u[2]]:[i>k?u[2]:u[0],-u[1]*(id===2&&b>.4?1.7:1)]))
   }
  }
- blobs.push(Buffer.from(new Uint32Array([a.length/3]).buffer),...[a,n,col,uv].map(a=>Buffer.from(new Float32Array(a).buffer)))
+ blobs.push(Buffer.from(new Uint32Array([(a.length/3|(real?1<<31:0))>>>0]).buffer),...[a,n,col,uv,...real?[top]:[]].map(a=>Buffer.from(new Float32Array(a).buffer)))
  return idx
 }
-bakeKit(types,catalog,encode)
+const rounds=bakeKit(types,catalog,encode)
 for(let [k,m] of Object.entries(models)){
  if(catalog[k])continue
  let frames=[],count=m.person?(k==='worker'?37:13):({tank:6,mill:6,apache:12}[k]||1)
@@ -40,8 +46,8 @@ for(const d of Object.values(types)){
  d.names=nations.map((n,i)=>d.name)
 }
 fs.writeFileSync('data/meshes.bin',Buffer.concat(blobs))
-fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,maps,colors,ages,res,queueLimit:QUEUE_LIMIT}))
-writeModelIndex({catalog,types})
+fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,maps,colors,ages,res,queueLimit:QUEUE_LIMIT,rounds}))
+writeModelIndex({catalog,types,rounds})
 console.log(Object.keys(catalog).length,seen.size)
 
 

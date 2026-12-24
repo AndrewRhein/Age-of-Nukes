@@ -58,7 +58,7 @@ func test():
   game.motion.cursor=9.25
   game.dispatch_effects()
   check(vis.fx.rounds.is_empty(),"Fired early "+k)
-  if k in ["sub","missileSub"]:check(rig.model.source=="typhoon-sub","Stale submarine model")
+  if k in ["sub","missileSub"]:check(rig.model.source==("us-virginia" if k=="sub" else "us-ohio"),"Stale submarine model")
   if k=="missileSub":check(rig.hatch.angle>0. and rig.hatch.angle<1.85,"Hatch windup")
   if k=="arty":check(rig.parts[2].basis.x.y>.1,"Barrel did not elevate before firing")
   game.motion.cursor=10.
@@ -84,7 +84,7 @@ func test():
    vis.aim_launch(event,1.)
    check(rig.body.to_local(hatch.socket()).z<0. and hatch.slot==1,"Second bank")
    var tubes={}
-   for tick in range(12,32):
+   for tick in range(12,36):
     hatch.open(tick,.5)
     var socket=hatch.socket()
     hatch.open(tick,1.)
@@ -95,7 +95,7 @@ func test():
     var mouth=rig.body.to_local(socket)
     check(absf(pivot.origin.x-mouth.x)<.001 and absf(pivot.origin.z)>absf(mouth.z),"Hinge alignment")
     tubes[socket]=true
-   check(tubes.size()==20,"Incomplete dorsal bank")
+   check(tubes.size()==24,"Incomplete dorsal bank")
   if k=="sub":check(not rig.has("hatch") and shot.style=="torpedo" and shot.a.y==shot.b.y,"Torpedo used deck launch")
   vis.fx.clear()
  var turret={"tile":game.db.catalog.guard,"frame":game.db.catalog.guard.anim.start}

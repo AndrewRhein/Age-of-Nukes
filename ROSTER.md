@@ -76,10 +76,10 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `worker` | Worker | Headquarters | 1970s | 10 | us-mechanic |
-| `trade` | Trade truck | Warehouse | 1970s | 10 | container-truck |
-| `fishing` | Fishing boat | Fishing dock | 1970s | 12 | trawler |
-| `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | container-vessel |
+| `worker` | Worker | Headquarters | 1970s | 10 | builder |
+| `trade` | Trade truck | Warehouse | 1970s | 10 | semi |
+| `fishing` | Fishing boat | Fishing dock | 1970s | 12 | fishingboat |
+| `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | cargoship |
 | `truck` | Transport truck | Vehicle factory | 2000s | 10 | tornado-g |
 
 ## Infantry (11)
@@ -137,17 +137,17 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `boat` | Patrol boat | Naval yard | 1970s | 15 | molniya |
+| `boat` | Patrol boat | Naval yard | 1970s | 15 | us-pt |
 | `landing` | Landing craft | Naval yard | 1970s | 13 | zubr |
-| `corvette` | Corvette | Naval yard | 2000s | 16 | molniya |
-| `frigate` | Frigate | Naval yard | 2000s | 18 | admiral-gorshkov |
-| `ship` | Destroyer | Naval yard | 2000s | 17 | admiral-gorshkov |
-| `cruiser` | Cruiser | Advanced shipyard | Current day | 20 | kirov |
-| `battleship` | Battleship | Advanced shipyard | Current day | 22 | kirov |
-| `sub` | Attack submarine | Advanced shipyard | Current day | 14 | typhoon-sub |
-| `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | typhoon-sub |
-| `carrier` | Aircraft carrier | Advanced shipyard | Current day | 22 | admiral-kuznetsov |
-| `tender` | Repair ship | Naval yard | 2000s | 15 | ivan-rogov |
+| `corvette` | Corvette | Naval yard | 2000s | 16 | se-visby |
+| `frigate` | Frigate | Naval yard | 2000s | 18 | fr-fremm |
+| `ship` | Destroyer | Naval yard | 2000s | 17 | us-burke |
+| `cruiser` | Cruiser | Advanced shipyard | Current day | 20 | cn-type055 |
+| `battleship` | Battleship | Advanced shipyard | Current day | 22 | us-zumwalt |
+| `sub` | Attack submarine | Advanced shipyard | Current day | 14 | us-virginia |
+| `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | us-ohio |
+| `carrier` | Aircraft carrier | Advanced shipyard | Current day | 22 | us-ford |
+| `tender` | Repair ship | Naval yard | 2000s | 15 | hospital |
 
 ## Technology tree
 

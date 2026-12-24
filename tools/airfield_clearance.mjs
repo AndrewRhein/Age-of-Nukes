@@ -7,9 +7,9 @@ const airport=catalog.airport
 const data=fs.readFileSync('data/meshes.bin'),positions=[]
 // tools/bake.mjs writes positions, normals, colors and UVs in separate blocks.
 for(let offset=0;offset<data.length;){
- const count=data.readUInt32LE(offset)
+ const size=data.readUInt32LE(offset),count=size&0x7fffffff
  positions.push(new Float32Array(data.buffer,data.byteOffset+offset+4,3*count))
- offset+=4+count*(3+3+4+2)*4
+ offset+=4+count*(3+3+4+2+(size>>>31)*2)*4
 }
 const planes=[]
 for(const [k,d] of Object.entries(types)){

@@ -5,8 +5,9 @@ extends RefCounted
 # flight time and a separate, sight-filtered impact event.
 #
 # Three cheap layers carry everything:
-#  - pooled MeshInstance3D bodies (dart, shell, rocket, missile, bomb ...) that
-#    use the unit armor material, so a round is shaded like the gun it left;
+#  - pooled MeshInstance3D bodies baked from vehicle-models/projectiles, with the
+#    unit armor material, so a round is shaded like the gun it left. "slug" is the
+#    small body inside a tracer; "body" is one full-size round per trigger pull;
 #  - one alpha-blended MultiMesh of smoke puffs and painted explosion cells;
 #  - one additive MultiMesh of glows: muzzle stars, tracers and rocket flames.
 
@@ -14,13 +15,13 @@ extends RefCounted
 # height as a share of the range; only indirect fire and climbing SAMs arc.
 const LOOKS={
  "sabot":{"speed":42.,"arc":0.,"body":"dart","tracer":Color(1.,.55,.22),"tracer_len":1.5,"tracer_w":.11,"muzzle":"cannon","hit":"armor"},
- "naval":{"speed":40.,"arc":0.,"body":"shell","tracer":Color(1.,.7,.3),"tracer_len":1.3,"tracer_w":.12,"muzzle":"naval","hit":"shell"},
- "autocannon":{"speed":38.,"arc":0.,"tracer":Color(1.,.62,.24),"tracer_len":.85,"tracer_w":.075,"muzzle":"small","hit":"sparks","gap":.07},
- "bullet":{"speed":34.,"arc":0.,"tracer":Color(1.,.86,.48),"tracer_len":.6,"tracer_w":.05,"muzzle":"tiny","hit":"dust","gap":.06},
+ "naval":{"speed":40.,"arc":0.,"body":"naval","tracer":Color(1.,.7,.3),"tracer_len":1.3,"tracer_w":.12,"muzzle":"naval","hit":"shell"},
+ "autocannon":{"speed":38.,"arc":0.,"slug":"slug","tracer":Color(1.,.62,.24),"tracer_len":.85,"tracer_w":.075,"muzzle":"small","hit":"sparks","gap":.07},
+ "bullet":{"speed":34.,"arc":0.,"slug":"bullet","tracer":Color(1.,.86,.48),"tracer_len":.6,"tracer_w":.05,"muzzle":"tiny","hit":"dust","gap":.06},
  "rpg":{"speed":15.,"arc":0.,"body":"rpg","flame":.32,"trail":"thin","muzzle":"backblast","hit":"armor"},
  "agm":{"speed":21.,"arc":0.,"body":"missile","flame":.45,"trail":"thin","muzzle":"launch","hit":"armor"},
- "aam":{"speed":27.,"arc":0.,"body":"missile","flame":.5,"trail":"white","muzzle":"launch","hit":"air"},
- "sam":{"speed":20.,"arc":.1,"body":"missile","flame":.6,"trail":"white","muzzle":"launch","hit":"air"},
+ "aam":{"speed":27.,"arc":0.,"body":"aam","flame":.5,"trail":"white","muzzle":"launch","hit":"air"},
+ "sam":{"speed":20.,"arc":.1,"body":"sam","flame":.6,"trail":"white","muzzle":"launch","hit":"air"},
  "artillery":{"arc":.32,"body":"shell","trail":"wisp","muzzle":"howitzer","indirect":true},
  "mortar":{"arc":.62,"body":"mortar","muzzle":"mortar","indirect":true},
  "mlrs":{"arc":.2,"body":"rocket","flame":.7,"trail":"dense","muzzle":"salvo","indirect":true},
@@ -28,7 +29,6 @@ const LOOKS={
  "torpedo":{"speed":7.,"arc":0.,"body":"torpedo","trail":"wake","hit":"splash"},
  "breach":{"body":"slbm","flame":1.,"trail":"dense","muzzle":"breach"},
 }
-const BODY_LENGTH={"dart":.36,"shell":.55,"rocket":.82,"missile":.7,"rpg":.34,"bomb":.6,"mortar":.26,"torpedo":.7,"slbm":1.4}
 # Rounds per trigger pull for automatic weapons.
 const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3,"lav":2,"aa":4,"flak":4,
  "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"corvette":2}
@@ -98,6 +98,7 @@ var root
 var smoke
 var glow
 var bodies={}
+var lengths={}
 var pool={}
 var rounds=[]
 var puffs=[]
@@ -110,11 +111,14 @@ var cap_puffs=1800
 var cap_glow=700
 var rng=RandomNumberGenerator.new()
 
-func _init(parent,effects_texture,team_materials):
+func _init(parent,effects_texture,team_materials,meshes,rounds_baked):
  scene=parent
  atlas=effects_texture
  mats=team_materials
  rng.seed=77
+ for key in rounds_baked:
+  bodies[key]=meshes[int(rounds_baked[key].mesh)]
+  lengths[key]=float(rounds_baked[key].length)
  build_bodies()
 
 func ensure():
@@ -347,7 +351,7 @@ func release(r):
  r.node=null
 
 func body_for(r):
- var key=LOOKS[r.style].get("body","")
+ var key=LOOKS[r.style].get("body",LOOKS[r.style].get("slug",""))
  if key=="":return null
  if not pool.has(key):pool[key]=[]
  var node
@@ -424,7 +428,7 @@ func draw_round(r,age,glows):
  var w=where(r)
  var pos:Vector3=w[0]
  var dir:Vector3=w[1]
- if p.has("body"):
+ if p.has("body") or p.has("slug"):
   if not r.node:r.node=body_for(r)
   r.node.visible=true
   var at=pos
@@ -434,7 +438,7 @@ func draw_round(r,age,glows):
   # The visible streak never reaches back past the muzzle.
   var length=minf(float(p.tracer_len),r.a.distance_to(pos))
   if length>.02:glows.append([pos,length,Color(p.tracer.r,p.tracer.g,p.tracer.b,1.),1,dir*length,float(p.tracer_w),0.])
- var back=float(BODY_LENGTH.get(p.get("body",""),0.))
+ var back=float(lengths.get(p.get("body",""),0.))
  if p.has("flame"):
   var f=float(p.flame)*(.85+.15*sin(clock*53.+r.born*7.))
   var tail=pos-dir*back
@@ -527,23 +531,10 @@ func write_smoke():
 # Low-poly rounds built along +X with the nose at the origin, colored by
 # vertex like the unit models (alpha 0 = plain paint, 1 = team color).
 func build_bodies():
- var olive=Color(.36,.38,.27,0.)
- var steel=Color(.5,.52,.52,0.)
- var brass=Color(.71,.55,.27,0.)
- var white=Color(.86,.86,.82,0.)
  var dark=Color(.15,.16,.16,0.)
  var team=Color(1,1,1,1.)
- bodies.dart=solid([[0.,0.,steel],[-.06,.03,steel],[-.3,.03,steel]],[[-.25,-.36,.075,.012,dark]],8)
- bodies.shell=solid([[0.,0.,olive],[-.08,.05,olive],[-.2,.09,olive],[-.4,.092,olive],[-.41,.098,brass],[-.47,.098,brass],[-.48,.09,dark],[-.55,.08,dark]],[],10)
- bodies.mortar=solid([[0.,0.,olive],[-.05,.045,olive],[-.12,.052,olive],[-.19,.03,dark],[-.26,.016,dark]],[[-.18,-.26,.06,.008,dark]],8)
- bodies.rocket=solid([[0.,0.,dark],[-.1,.05,olive],[-.68,.05,olive],[-.7,.052,team],[-.75,.052,team],[-.82,.045,dark]],[[-.62,-.8,.13,.01,olive]],8)
- bodies.missile=solid([[0.,0.,white],[-.07,.036,white],[-.12,.04,dark],[-.16,.04,white],[-.5,.04,white],[-.52,.043,team],[-.57,.043,team],[-.7,.036,dark]],[[-.2,-.28,.08,.008,white],[-.56,-.7,.1,.008,white]],8)
- bodies.rpg=solid([[0.,0.,olive],[-.05,.05,olive],[-.13,.052,olive],[-.16,.022,dark],[-.34,.02,dark]],[[-.28,-.34,.05,.006,dark]],8)
- bodies.bomb=solid([[0.,.02,olive],[-.06,.07,olive],[-.16,.09,olive],[-.4,.09,olive],[-.43,.093,brass],[-.46,.09,olive],[-.6,.035,olive]],[[-.46,-.64,.12,.01,olive]],10)
- bodies.torpedo=solid([[0.,.02,dark],[-.08,.06,dark],[-.62,.06,dark],[-.7,.03,dark]],[[-.6,-.7,.08,.01,dark]],8)
  # Strategic re-entry vehicle: blunt nose, long cone, scorched heat shield.
  bodies.rv=solid([[0.,.06,Color(.2,.17,.14,0.)],[-.06,.13,Color(.22,.18,.15,0.)],[-.2,.2,dark],[-.95,.4,dark],[-1.,.4,team],[-1.04,.36,dark]],[],12)
- bodies.slbm=solid([[0.,0.,white],[-.18,.11,white],[-.35,.14,white],[-1.2,.14,white],[-1.22,.146,team],[-1.3,.146,team],[-1.4,.12,dark]],[],10)
 
 # profile: [x, radius, color] from nose to tail; fins: [x0, x1, span, thickness, color]
 static func solid(profile,fins,segments):

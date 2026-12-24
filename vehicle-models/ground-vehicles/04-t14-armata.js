@@ -1,390 +1,296 @@
-// T-14 Armata — next-generation MBT on the Armata universal chassis.
-// Built from scratch: long 7-wheel hull with rear sprocket, tall stepped ERA skirts,
-// flat faceted unmanned turret with Afganit APS, front crew capsule, rear slat armour.
+// T-14 Armata: seven-wheel hull, crew capsule in the nose, unmanned turret with Afganit tubes.
+// Axes: +X front, +Y up, +Z right. Units = metres.
 registerVehicle({ id:'t14-armata', nation:'Russia', name:'T-14 Armata', role:'Next-generation main battle tank', build(K){
-  const {THREE, add, box, cyl, extrude, plate, frustum, group, M, mats} = K;
-  const team = mats.team, steel = mats.steel, dark = mats.dark, glass = mats.glass;
-  const PI = Math.PI;
+  const {THREE, add, box, extrude, frustum, group, paint, M, mats} = K;
+  const PI = Math.PI, HP = PI/2, SIDES = [-1, 1];
+  const V = (x,y,z) => new THREE.Vector3(x,y,z);
 
-  // ---------- angular "digital" 3-tone camouflage ----------
-  function digiCamo(seed, rep){
-    const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n;
-    const g = cv.getContext('2d');
-    let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    g.fillStyle = '#57613a'; g.fillRect(0, 0, n, n);
-    const q = 12, snap = v => Math.round(v / q) * q;
-    const layer = (col, count, rmin, rmax) => {
-      g.fillStyle = col;
-      for(let k = 0; k < count; k++){
-        const cx = r()*n, cy = r()*n, rad = rmin + r()*(rmax-rmin), np = 5 + Math.floor(r()*3), a0 = r()*6.28, st = 1.3 + r()*0.9;
-        const pts = [];
-        for(let i = 0; i < np; i++){ const a = a0 + i/np*PI*2 + (r()-0.5)*0.5, rr = rad*(0.6 + r()*0.6); pts.push([snap(cx + Math.cos(a)*rr*st), snap(cy + Math.sin(a)*rr)]); }
-        const px = []; for(let i = 0; i < 12; i++){ const p = pts[Math.floor(r()*np)]; px.push([snap(p[0] + (r()-0.5)*rad*0.7), snap(p[1] + (r()-0.5)*rad*0.7), r() < 0.5 ? 2 : 1]); }
-        for(const ox of [-n, 0, n]) for(const oy of [-n, 0, n]){
-          g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0]+ox, p[1]+oy) : g.moveTo(p[0]+ox, p[1]+oy)); g.closePath(); g.fill();
-          px.forEach(p => g.fillRect(p[0]+ox, p[1]+oy, q*p[2], q));
-        }
-      }
-    };
-    layer('#9a8a5e', 7, 30, 58);
-    layer('#3b3327', 9, 26, 52);
-    layer('#57613a', 4, 16, 30);
-    const img = g.getImageData(0, 0, n, n);
-    for(let i = 0; i < img.data.length; i += 4){ const v = 0.93 + r()*0.07; img.data[i] *= v; img.data[i+1] *= v; img.data[i+2] *= v; }
-    g.putImageData(img, 0, 0);
-    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.repeat.set(rep, rep);
-    return t;
+  // ---------- modelling helpers: cached primitives, fused assemblies, rods, cables, lofts ----------
+  const cache = {};
+  const memo = (k, f) => cache[k] || (cache[k] = f());
+  const bx = (w,h,d,v=0) => memo('b'+[w,h,d,v], () => v ? box(w,h,d,v) : new THREE.BoxGeometry(w,h,d));
+  const cy = (a,b,h,s=18) => memo('c'+[a,b,h,s], () => new THREE.CylinderGeometry(a,b,h,s));
+  const tor = (r,t,a=6,s=16,arc=PI*2) => memo('t'+[r,t,a,s,arc], () => new THREE.TorusGeometry(r,t,a,s,arc));
+  const put = (g,mat,x,y,z,par,rx=0,ry=0,rz=0) => { const m = add(g,mat,x,y,z,par); m.rotation.set(rx,ry,rz); return m; };
+  const at = (g,x,y,z,rx=0,ry=0,rz=0) => ({g, m:new THREE.Matrix4().compose(V(x,y,z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)), V(1,1,1))});
+  const spanM = (p,q,axis) => new THREE.Matrix4().compose(p.clone().add(q).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(axis, q.clone().sub(p).normalize()), V(1,1,1));
+  const rodAt = (p,q,r,s=8) => ({g:cy(r,r,+p.distanceTo(q).toFixed(4),s), m:spanM(p,q,V(0,1,0))});
+  function fuse(list, mat, par){
+    const P=[], N=[], U=[];
+    list.forEach(({g,m}) => { const q = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(m);
+      const a=q.attributes; for(let i=0;i<a.position.array.length;i++){ P.push(a.position.array[i]); N.push(a.normal.array[i]); } for(let i=0;i<a.uv.array.length;i++) U.push(a.uv.array[i]); });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P,3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N,3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U,2));
+    return mat ? add(g, mat, 0,0,0, par) : g;
   }
-  const camoMat = (seed, rep) => { const m = M(0xffffff, {map: digiCamo(seed, rep), vertexColors: true}); m.userData.ao = true; return m; };
-  const C  = camoMat(4711, 0.17);       // main body
-  const CS = C;                         // world-projected below, so one material covers all parts
-  const green = K.paint(0x4f5934);      // plain green (wheels, fittings)
-  const seam = M(0x2b3021);             // engraved panel lines
-  const cable = M(0x4a4a44);
-  const rubber = mats.rubber, lamp = mats.lamp, red = mats.red;
-
-  const rotX = (m, a) => (m.rotation.x = a, m), rotY = (m, a) => (m.rotation.y = a, m), rotZ = (m, a) => (m.rotation.z = a, m);
-  const cylX = (r, l, mat, x, y, z, seg=10, p) => rotZ(add(cyl(r, r, l, seg), mat, x, y, z, p), PI/2);
-  const cylZ = (r, l, mat, x, y, z, seg=10, p) => rotX(add(cyl(r, r, l, seg), mat, x, y, z, p), PI/2);
-
-  // ======================= HULL =======================
-  const HF = 4.35, HR = -4.35, ROOF = 1.85;
-  const glacisY = x => ROOF - (x - 2.35) * 0.325;          // upper glacis surface
-  const GLA = Math.atan(0.325);
-  // lower hull tub between the tracks
-  extrude([[-4.25,0.5],[-4.25,1.2],[4.3,1.2],[3.9,0.44],[-4.0,0.42]], 1.9, C, 0);
-  // upper hull spanning over the tracks, long shallow glacis
-  extrude([[HR,1.15],[HR,ROOF],[2.35,ROOF],[HF,1.2],[HF,1.15]], 3.3, C, 0);
-  // belly plate
-  add(box(7.6, 0.06, 1.7), dark, 0.0, 0.44, 0);
-
-  // ---- crew capsule (front): raised armoured roof, three hatches, periscopes ----
-  add(box(0.95, 0.06, 2.5), C, 1.95, ROOF + 0.02, 0);
-  add(box(0.04, 0.02, 2.45), seam, 1.47, ROOF + 0.055, 0);
-  [-0.8, 0, 0.8].forEach((z, i) => {
-    add(cyl(0.31, 0.33, 0.07, 10), CS, 1.98, ROOF + 0.085, z);                 // hatch ring
-    add(cyl(0.26, 0.27, 0.06, 10), CS, 1.96, ROOF + 0.145, z);                 // lid
-    add(box(0.12, 0.06, 0.3), steel, 1.69, ROOF + 0.13, z);                    // hinge
-    add(box(0.05, 0.05, 0.22), steel, 2.11, ROOF + 0.19, z);                   // grab handle
-    // periscopes on the glacis break, ahead of each hatch (driver centre gets a wide block)
-    const zs = i === 1 ? [-0.22, 0, 0.22] : [-0.14, 0.14];
-    zs.forEach(dz => {
-      const x = 2.4;
-      add(box(0.2, 0.14, 0.16), CS, x, ROOF + 0.06, z + dz);
-      add(box(0.03, 0.08, 0.12), glass, x + 0.105, ROOF + 0.07, z + dz);
-    });
-  });
-  // periscope splash guard ridge across the glacis
-  { const g = add(box(0.1, 0.1, 2.6), C, 2.62, glacisY(2.62) + 0.04, 0); g.rotation.z = -GLA; }
-
-  // ---- glacis details: panel seams, lights in guards, tow hooks, mudguards ----
-  [[3.2,-0.55,1.0],[3.2,0.55,1.0],[3.8,0,2.2]].forEach(([x,z,l]) => { const s = add(box(0.03, 0.02, l), seam, x, glacisY(x) + 0.012, z); s.rotation.z = -GLA; });
-  [-1, 1].forEach(sd => {
-    const x = 3.95, y = glacisY(x);
-    add(box(0.3, 0.16, 0.42), C, x, y + 0.06, sd*1.38);                       // lamp housing
-    add(box(0.04, 0.1, 0.16), lamp, x + 0.16, y + 0.08, sd*1.3);
-    add(box(0.04, 0.08, 0.1), M(0xd9a53a), x + 0.16, y + 0.08, sd*1.5);         // indicator
-    // guard hoops
-    add(box(0.05, 0.24, 0.05), steel, x + 0.22, y + 0.12, sd*1.18);
-    add(box(0.05, 0.24, 0.05), steel, x + 0.22, y + 0.12, sd*1.6);
-    add(box(0.05, 0.05, 0.47), steel, x + 0.22, y + 0.25, sd*1.39);
-    // tow hooks on the nose
-    add(box(0.2, 0.16, 0.14), steel, 4.33, 1.02, sd*0.55);
-    add(new THREE.TorusGeometry(0.08, 0.025, 5, 8), steel, 4.43, 1.0, sd*0.55);
-    // front rubber mudflaps under the fender tip
-    add(box(0.04, 0.22, 0.56), rubber, 4.33, 1.06, sd*1.33);
-  });
-  // bolted add-on armour plates on the upper glacis, with bolt rows
-  [-0.62, 0.62].forEach(z => {
-    const x = 3.35, pl = add(box(1.2, 0.05, 1.05, 0.02), C, x, glacisY(x) + 0.03, z); pl.rotation.z = -GLA;
-    [-0.42, 0, 0.42].forEach(dz => [-0.5, 0.5].forEach(dx => {
-      const bx = x + dx*Math.cos(GLA), b = add(cyl(0.035, 0.035, 0.04, 6), steel, bx, glacisY(bx) + 0.065, z + dz); b.rotation.z = -GLA;
-    }));
-  });
-  // driver's forward thermal/day cameras on the glacis corners
-  [-1, 1].forEach(sd => {
-    const x = 2.75, y = glacisY(x);
-    add(box(0.2, 0.14, 0.16), C, x, y + 0.07, sd*1.15);
-    add(box(0.03, 0.08, 0.1), glass, x + 0.11, y + 0.08, sd*1.15);
-  });
-  // spare-tool / bracket bar under the nose
-  add(box(0.08, 0.06, 1.6), steel, 4.18, 0.82, 0).rotation.z = 0.0;
-
-  // ---- engine deck (behind the turret) ----
-  const deckX = -3.65;
-  [-0.62, 0.62].forEach(z => {
-    add(box(1.0, 0.04, 0.9), dark, deckX, ROOF + 0.01, z);
-    for(let i = 0; i < 7; i++) add(box(0.06, 0.05, 0.86), steel, deckX - 0.42 + i*0.14, ROOF + 0.04, z);
-  });
-  add(box(0.5, 0.05, 0.3), C, deckX, ROOF + 0.025, 0);                         // access plate
-  [[-3.0,-1.3],[-3.0,1.3]].forEach(([x,z]) => add(cyl(0.1, 0.1, 0.05, 8), mats.brass, x, ROOF + 0.025, z));
-  add(box(0.03, 0.02, 3.1), seam, -3.05, ROOF + 0.01, 0);
-  // stowage boxes on the rear fenders
-  [-1, 1].forEach(sd => {
-    add(box(0.75, 0.32, 0.36), CS, -3.35, ROOF + 0.16, sd*1.42);
-    add(box(0.05, 0.05, 0.3), steel, -2.97, ROOF + 0.18, sd*1.42);
-    add(box(0.78, 0.03, 0.04), steel, -3.35, ROOF + 0.33, sd*1.42);
-  });
-  // exhaust louvre on the left rear hull side
-  add(box(0.8, 0.22, 0.06), dark, -3.7, 1.72, -1.66);
-  for(let i = 0; i < 5; i++) add(box(0.05, 0.2, 0.05), steel, -4.0 + i*0.15, 1.72, -1.7);
-
-  // ---- rear: external fuel drums on brackets ----
-  [-0.78, 0.78].forEach(z => {
-    add(box(0.5, 0.12, 0.08), steel, -4.1, ROOF + 0.06, z - 0.42);
-    add(box(0.5, 0.12, 0.08), steel, -4.1, ROOF + 0.06, z + 0.42);
-    cylZ(0.27, 1.05, green, -4.12, ROOF + 0.36, z, 12);
-    cylZ(0.285, 0.05, steel, -4.12, ROOF + 0.36, z - 0.3, 12);                  // straps
-    cylZ(0.285, 0.05, steel, -4.12, ROOF + 0.36, z + 0.3, 12);
-    cylZ(0.08, 0.06, steel, -4.12, ROOF + 0.36, z + Math.sign(z)*0.55, 8);      // filler cap
-  });
-  // rear lights, tow hooks, mudflaps
-  [-1, 1].forEach(sd => {
-    add(box(0.06, 0.12, 0.22), red, HR - 0.03, 1.72, sd*1.42);
-    add(box(0.06, 0.12, 0.12), lamp, HR - 0.03, 1.72, sd*1.2);
-    add(box(0.22, 0.16, 0.14), steel, -4.32, 0.68, sd*0.6);
-    add(new THREE.TorusGeometry(0.08, 0.025, 5, 8), steel, -4.44, 0.66, sd*0.6);
-    add(box(0.05, 0.5, 0.56), rubber, -4.2, 0.92, sd*1.33);
-  });
-  // ---- slat (bar) armour across the hull rear ----
-  {
-    const sx = -4.62;
-    [-1.05, 0, 1.05].forEach(z => { add(box(0.36, 0.08, 0.08), steel, -4.45, 1.55, z); add(box(0.42, 0.08, 0.08), steel, -4.45, 0.75, z); });
-    add(box(0.06, 0.07, 3.2), steel, sx, 1.6, 0);     // top rail
-    add(box(0.06, 0.07, 3.2), steel, sx, 0.6, 0);     // bottom rail
-    [-1.58, 1.58].forEach(z => add(box(0.06, 1.07, 0.07), steel, sx, 1.1, z));
-    for(let i = 0; i < 13; i++) add(box(0.04, 0.95, 0.035), steel, sx, 1.1, -1.38 + i*0.23);
-    add(box(0.05, 0.05, 3.15), steel, sx, 1.1, 0);    // mid stiffener
+  const rod = (p,q,r,mat,par,s=8) => { const e = rodAt(V(...p),V(...q),r,s), m = add(e.g,mat,0,0,0,par); m.applyMatrix4(e.m); return m; };
+  const beam = (p,q,h,w,mat,par) => { const a=V(...p), b=V(...q), m = add(bx(+a.distanceTo(b).toFixed(4),h,w), mat, (p[0]+q[0])/2,(p[1]+q[1])/2,(p[2]+q[2])/2, par); m.rotation.order='YZX'; m.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x); m.rotation.z=Math.atan2(b.y-a.y, Math.hypot(b.x-a.x,b.z-a.z)); return m; };
+  const cable = (pts,r,mat,par,n=30) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>V(...p))), n, r, 6), mat, 0,0,0, par);
+  // bolt heads: one fused mesh per row. dir = axis they stand on
+  const bolts = (pts,dir,mat,par,r=.013) => fuse(pts.map(p => at(cy(r,r,.018,6), p[0],p[1],p[2], dir==='z'?HP:0, 0, dir==='x'?HP:0)), mat, par);
+  const row = (x0,x1,n,f) => Array.from({length:n}, (_,i) => f(x0+(x1-x0)*i/(n-1)));
+  const grab = (p,q,up,mat,par) => { const a=V(...p), b=V(...q), u=V(...up); return fuse([rodAt(a,a.clone().add(u),.009,6), rodAt(b,b.clone().add(u),.009,6), rodAt(a.clone().add(u),b.clone().add(u),.009,6)], mat, par); };
+  const lathe = (pts,s=24) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0],p[1])), s);
+  // cloth panel lying over something, gently rumpled
+  function cloth(w,d,mat,x,y,z,par,ry=0,amp=.004){
+    const g = new THREE.BoxGeometry(w,.014,d,14,1,10), p = g.attributes.position;
+    for(let i=0;i<p.count;i++){ const a=p.getX(i), b=p.getZ(i); p.setY(i, p.getY(i) + amp*(Math.sin(a*9+b*13)+Math.sin(b*11-a*6)) - .05*Math.pow(Math.max(0,Math.abs(b)/(d/2)-.82)/.18,2)); p.setX(i, a+.008*Math.sin(b*23)); }
+    g.computeVertexNormals(); return put(g,mat,x,y,z,par,0,ry,0);
   }
 
-  // ---- tow cables along the upper hull sides ----
-  [-1, 1].forEach(sd => {
-    const z = sd*1.68;
-    cylX(0.035, 4.5, cable, -1.0, 1.74, z, 6);
-    cylX(0.035, 4.5, cable, -1.0, 1.66, z, 6);
-    [-3.0, -1.0, 1.0].forEach(x => add(box(0.08, 0.16, 0.05), steel, x, 1.7, z + sd*0.02));
-    add(new THREE.TorusGeometry(0.07, 0.022, 5, 8), steel, 1.3, 1.7, z);
-    add(new THREE.TorusGeometry(0.07, 0.022, 5, 8), steel, -3.3, 1.7, z);
-    // grab rails on the hull roof edge
-    add(box(0.5, 0.05, 0.04), steel, 1.0, ROOF + 0.04, sd*1.55);
-  });
+  // ---------- materials shared by every part ----------
+  const STEEL = M(0x3d3f3b, {roughness:.62}), DARK = mats.dark, RUB = M(0x211f1d, {roughness:.92}), GLASS = mats.glass, TEAM = mats.team;
+  const LINK = M(0x47433b, {roughness:.68, metalness:.3}), GAP = M(0x15160f), ROPE = M(0x4b4841, {roughness:.7}), WOOD = M(0x574a38, {roughness:.95});
+  const LAMP = M(0x8f938f, {roughness:.25, metalness:.4}), TAIL = M(0x4a1712, {roughness:.4}), CANV = paint(0x4d4a36, {roughness:.95}), CANV2 = paint(0x55523f, {roughness:.95}), SOOT = M(0x1b1a18, {roughness:.95}), PALE = M(0xb9b6a8);
 
-  // ======================= RUNNING GEAR =======================
-  function trackLoop(P, off){
-    const ri = 0.42 - off, rs = 0.45 - off;
-    P.moveTo(-3.3, off); P.lineTo(3.25, off);
-    P.absarc(3.85, 0.62, ri, -PI*0.62, PI/2, false);
-    P.lineTo(-3.8, 0.62 + rs);
-    P.absarc(-3.8, 0.62, rs, PI/2, PI*1.38, false);
-    P.closePath();
-    return P;
+  // ---------- running gear ----------
+  // cfg: tz track centre, tw track width, pitch, wr wheel radius, wx wheel stations, id [x,y,r], sp [x,y,r], rr roller stations, ry roller top height, sag, bolts, ribs
+  function runningGear(c){
+    const OFF=.045, wy = c.wr+.082, tw = c.tyre||.185, WO = c.wo||.125, inz = WO+tw/2, gd = c.gd||.15, io = c.io||.12, rk = c.rk||1, FC = c.drive==='front'?c.sp:c.id, RC = c.drive==='front'?c.id:c.sp;
+    const C = (x,y,r) => ({x,y,r:r+OFF});
+    const rear = C(c.wx[c.wx.length-1],wy,c.wr), front = C(c.wx[0],wy,c.wr), idl = C(...FC), spr = C(...RC);
+    const tangent = (a,b) => { const L=Math.hypot(b.x-a.x,b.y-a.y), th=Math.atan2(b.y-a.y,b.x-a.x)+Math.asin((a.r-b.r)/L); return th-HP; };
+    const pts = [], on = (k,a) => pts.push([k.x+k.r*Math.cos(a), k.y+k.r*Math.sin(a)]);
+    const arc = (k,a0,a1) => { while(a1<a0) a1+=PI*2; for(let i=0;i<=16;i++) on(k,a0+(a1-a0)*i/16); };
+    const n0=tangent(rear,front), n1=tangent(front,idl), n3=tangent(spr,rear);
+    arc(front,n0,n1); arc(idl,n1,HP);
+    const top = [[idl.x,idl.y+idl.r], ...c.rr.map(x=>[x,c.ry+OFF]), [spr.x,spr.y+spr.r]];
+    for(let i=0;i<top.length-1;i++) for(let k=1;k<=12;k++){ const t=k/12, L=top[i][0]-top[i+1][0]; pts.push([top[i][0]+(top[i+1][0]-top[i][0])*t, top[i][1]+(top[i+1][1]-top[i][1])*t - c.sag*L*4*t*(1-t)]); }
+    arc(spr,HP,n3); arc(rear,n3,n0+PI*2); pts.push(pts[0]);
+    const len=[0]; for(let i=1;i<pts.length;i++) len.push(len[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    const total=len[len.length-1], n=Math.round(total/c.pitch), step=total/n;
+    const posAt = s => { s=((s%total)+total)%total; let i=1; while(i<len.length-1 && len[i]<s) i++; const t=(s-len[i-1])/Math.max(1e-6,len[i]-len[i-1]); return [pts[i-1][0]+(pts[i][0]-pts[i-1][0])*t, pts[i-1][1]+(pts[i][1]-pts[i-1][1])*t]; };
+    // one link: shoe body, twin ribs, end connectors, guide horn. -y is the ground side
+    const w=c.tw, p=step;
+    const linkG = fuse([ at(bx(p*.8,.03,w*.86),0,-.004,0), at(bx(p*.2,.03,w*.8),-p*.22,-.022,0), at(bx(p*.2,.03,w*.8),p*.2,-.022,0),
+      at(cy(.017,.017,w*.97,8),-p*.46,.0,0,HP), at(bx(p*.5,.04,.045),p*.46,0,w*.46), at(bx(p*.5,.04,.045),p*.46,0,-w*.46),
+      at(bx(p*.35,.075,.028),0,.045,.0), at(bx(p*.5,.022,.10),0,.018,w*.27), at(bx(p*.5,.022,.10),0,.018,-w*.27) ]);
+    const padG = c.pads && fuse([ at(bx(p*.62,.02,w*.34),0,-.036,w*.21), at(bx(p*.62,.02,w*.34),0,-.036,-w*.21) ]);
+    // wheel pieces (lathe axis +y = outboard)
+    const R=c.wr;
+    const tyreG = lathe([[R-.075,-tw/2],[R-.02,-tw/2],[R,-tw/2+.02],[R,tw/2-.02],[R-.02,tw/2],[R-.06,tw/2-.004]],28);
+    const discG = lathe([[R-.058,tw/2-.006],[R-.075,tw/2+.002],[R-.092,tw/2-.012],[R-.112,tw/2-.055],[R*.55,tw/2-.062],[.135,tw/2-.02],[.12,tw/2-.005],[0,tw/2-.005]],28);
+    const backG = lathe([[0,-tw/2+.02],[R-.08,-tw/2+.02],[R-.07,-tw/2+.02]],24);
+    const hubG = lathe([[.1,-.03],[.1,.022],[.088,.036],[.05,.043],[.045,.055],[0,.057]],16);
+    const ribG = fuse(Array.from({length:c.ribs},(_,i)=>{ const a=i/c.ribs*PI*2, r=(R-.1+.13)/2, m=new THREE.Matrix4().makeRotationY(a).multiply(new THREE.Matrix4().makeTranslation(r,tw/2-.045,0)); return {g:bx(+(R-.23).toFixed(3),.04,.022), m}; }));
+    const boltG = fuse(Array.from({length:c.bolts},(_,i)=>{ const a=i/c.bolts*PI*2; return at(cy(.011,.011,.02,6), Math.cos(a)*.105, tw/2+.0, Math.sin(a)*.105); }));
+    const rollG = lathe([[0,-.1],[.105,-.1],[.115,-.09],[.115,-.03],[.07,-.025],[.07,.025],[.115,.03],[.115,.09],[.105,.1],[.05,.1],[.045,.115],[0,.115]].map(([r,y])=>[r*rk,y*rk]),18);
+    const teeth=c.teeth||14, gs=new THREE.Shape(), r0=c.sp[2];
+    for(let i=0;i<teeth;i++){ const a=i/teeth*PI*2, s=PI/teeth; [[-.62,r0-.035],[-.3,r0+.05],[.3,r0+.05],[.62,r0-.035]].forEach(([k,r],j)=>{ const q=a+k*s; (i||j)?gs.lineTo(Math.cos(q)*r,Math.sin(q)*r):gs.moveTo(Math.cos(q)*r,Math.sin(q)*r); }); }
+    for(let i=0;i<7;i++){ const a=i/7*PI*2, h=new THREE.Path(); h.absarc(Math.cos(a)*r0*.66,Math.sin(a)*r0*.66,.036,0,PI*2,true); gs.holes.push(h); }
+    const gearG = new THREE.ExtrudeGeometry(gs,{depth:.035,bevelEnabled:false,curveSegments:8}); gearG.translate(0,0,-.0175);
+    const sHubG = lathe([[r0*.86,-.02],[r0*.8,.0],[.17,.03],[.15,.075],[.11,.095],[.105,.115],[0,.12]],20);
+    const ir=c.id[2], idG = lathe([[ir-.03,-.045],[ir,-.045],[ir,.045],[ir-.03,.045],[ir-.045,.012],[.12,.0],[.095,.045],[.08,.06],[0,.062]],24);
+    const idRib = fuse(Array.from({length:8},(_,i)=>({g:bx(+(ir-.15).toFixed(3),.03,.02), m:new THREE.Matrix4().makeRotationY(i/8*PI*2).multiply(new THREE.Matrix4().makeTranslation((ir+.08)/2,.015,0))})));
+    SIDES.forEach(sd => {
+      const z=sd*c.tz, face=sd*HP;
+      for(let i=0;i<n;i++){ const u=(i+.35)*step, a=posAt(u-step*.5), b=posAt(u+step*.5), th=Math.atan2(b[1]-a[1],b[0]-a[0]), q=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+        const m=put(linkG,LINK,q[0],q[1],z,undefined,0,0,th); m.name='track'; if(padG) put(padG,RUB,q[0],q[1],z,undefined,0,0,th).name='track'; }
+      c.wx.forEach((x,i) => {
+        put(tyreG,RUB,x,wy,z+sd*WO,undefined,face); put(tyreG,RUB,x,wy,z-sd*WO,undefined,face);
+        put(discG,c.wm,x,wy,z+sd*WO,undefined,face); put(backG,c.wm,x,wy,z-sd*WO,undefined,face); put(discG,c.wm,x,wy,z-sd*WO,undefined,face);
+        put(ribG,c.wm,x,wy,z+sd*WO,undefined,face); put(hubG,c.wm,x,wy,z+sd*(inz+.008),undefined,face); put(boltG,STEEL,x,wy,z+sd*WO,undefined,face,0,0);
+        put(cy(.06,.06,.3,12),STEEL,x,wy,z-sd*(inz-.02),undefined,HP);
+        beam([x,wy,z-sd*(inz+.09)],[x+.27,wy+.16,z-sd*(inz+.09)],.1,.07,c.wm);                                   // trailing arm
+        put(cy(.09,.09,.1,14),c.wm,x+.27,wy+.16,z-sd*(inz+.1),undefined,HP);
+        if(i<2||i===c.wx.length-1) rod([x+.03,wy+.05,z-sd*(inz+.05)],[x+.33,wy+.42,z-sd*(inz+.05)],.035,STEEL,undefined,10);  // damper
+      });
+      [-gd,gd].forEach(dz => put(gearG,STEEL,c.sp[0],c.sp[1],z+dz));
+      put(cy(r0-.07,r0-.07,+(gd*2-.02).toFixed(3),20),c.wm,c.sp[0],c.sp[1],z,undefined,HP); put(sHubG,c.wm,c.sp[0],c.sp[1],z+sd*(gd+.02),undefined,face);
+      put(cy(.2,.24,.16,18),c.wm,c.sp[0],c.sp[1],z-sd*(gd+.12),undefined,-face);
+      SIDES.forEach(k => { put(idG,c.wm,c.id[0],c.id[1],z+k*io,undefined,k*HP); put(idRib,c.wm,c.id[0],c.id[1],z+k*io,undefined,k*HP); });
+      put(cy(.055,.055,+(c.tw+.06).toFixed(3),12),STEEL,c.id[0],c.id[1],z-sd*.08,undefined,HP); { const ax=z-sd*(c.tw/2+.01), k=c.drive==='front'?.3:-.3; beam([c.id[0],c.id[1],ax],[c.id[0]+k,c.id[1]+.06,ax],.11,.07,c.wm); }
+      c.rr.forEach(x => { put(rollG,c.wm,x,c.ry-.115*rk,z-sd*c.rin,undefined,face); put(cy(.035*rk,.035*rk,.3,10),STEEL,x,c.ry-.115*rk,z-sd*(c.tw/2-.04),undefined,HP); });
+    });
   }
-  const wheelXs = [0,1,2,3,4,5,6].map(i => 2.95 - i*0.965);
-  function runningGear(sd){
-    const z0 = sd*1.3;
-    const sh = trackLoop(new THREE.Shape(), 0); sh.holes.push(trackLoop(new THREE.Path(), 0.08));
-    const tg = new THREE.ExtrudeGeometry(sh, {depth: 0.58, bevelEnabled: false, curveSegments: 8});
-    tg.translate(0, 0, -0.29);
-    add(tg, mats.track, 0, 0, z0).name = 'track';
-    for(let i = 0; i < 24; i++) add(box(0.12, 0.04, 0.6), mats.pad, -3.2 + i*0.278, 0.015, z0);       // grousers
-    for(let i = 0; i < 4; i++){ const a = -PI*0.58 + i*0.28; const p = add(box(0.12, 0.04, 0.6), mats.pad, 3.85 + Math.cos(a)*0.43, 0.62 + Math.sin(a)*0.43, z0); p.rotation.z = a + PI/2; }
-    for(let i = 0; i < 4; i++){ const a = PI*1.36 - i*0.28; const p = add(box(0.12, 0.04, 0.6), mats.pad, -3.8 + Math.cos(a)*0.46, 0.62 + Math.sin(a)*0.46, z0); p.rotation.z = a + PI/2; }
-    // road wheels: dual rubber-tyred discs, painted faces, hubs, trailing torsion arms
-    wheelXs.forEach(x => {
-      cylZ(0.36, 0.21, rubber, x, 0.44, z0 - sd*0.14, 12);
-      cylZ(0.36, 0.21, rubber, x, 0.44, z0 + sd*0.14, 12);
-      cylZ(0.29, 0.03, green, x, 0.44, z0 + sd*0.26, 10);
-      cylZ(0.12, 0.08, steel, x, 0.44, z0 + sd*0.29, 8);
-      const arm = add(box(0.55, 0.1, 0.14), dark, x + 0.22, 0.52, sd*1.0); arm.rotation.z = -0.3;
-    });
-    // front idler on a crank bracket
-    cylZ(0.33, 0.5, dark, 3.85, 0.62, z0, 12);
-    cylZ(0.27, 0.03, green, 3.85, 0.62, z0 + sd*0.26, 10);
-    cylZ(0.1, 0.62, steel, 3.85, 0.62, z0 - sd*0.06, 8);
-    add(box(0.32, 0.22, 0.2), dark, 3.75, 0.7, sd*0.98);
-    // rear drive sprocket: toothed rings + hub + final-drive housing
-    const gs = new THREE.Shape();
-    for(let i = 0; i < 26; i++){ const a = i/26*PI*2, rr = i % 2 ? 0.37 : 0.43; const px = Math.cos(a)*rr, py = Math.sin(a)*rr; i ? gs.lineTo(px, py) : gs.moveTo(px, py); }
-    const gg = new THREE.ExtrudeGeometry(gs, {depth: 0.09, bevelEnabled: false}); gg.translate(0, 0, -0.045);
-    add(gg, steel, -3.8, 0.62, z0 - sd*0.18);
-    add(gg, steel, -3.8, 0.62, z0 + sd*0.18);
-    cylZ(0.3, 0.32, green, -3.8, 0.62, z0, 12);
-    cylZ(0.16, 0.1, steel, -3.8, 0.62, z0 + sd*0.22, 8);
-    cylZ(0.24, 0.3, dark, -3.8, 0.66, sd*0.98, 10);
-    // return rollers on stub axles
-    [1.6, -0.35, -2.25].forEach(x => {
-      cylZ(0.1, 0.44, rubber, x, 0.89, z0, 8);
-      add(box(0.12, 0.12, 0.2), dark, x, 0.89, sd*1.0);
-    });
+
+  // ---------- fittings ----------
+  // round crew hatch with hinge, handle, locking bolts
+  function hatch(x,y,z,r,mat,par,hinge=PI){
+    put(cy(r+.045,r+.06,.05,28),mat,x,y+.02,z,par); put(lathe([[r,0],[r,.03],[r-.03,.05],[0,.062]],28),mat,x,y+.04,z,par);
+    const hx=Math.cos(hinge), hz=Math.sin(hinge); put(bx(.1,.05,.18,.012),mat,x+hx*(r+.03),y+.06,z+hz*(r+.03),par,0,-hinge,0); put(cy(.016,.016,.2,8),STEEL,x+hx*(r+.07),y+.075,z+hz*(r+.07),par,HP,0,-hinge);
+    grab([x-.06,y+.095,z-.07],[x-.06,y+.095,z+.07],[0,.03,0],STEEL,par);
+    bolts(Array.from({length:10},(_,i)=>[x+Math.cos(i*PI/5)*(r+.03),y+.047,z+Math.sin(i*PI/5)*(r+.03)]),'y',STEEL,par,.01);
   }
-  runningGear(-1); runningGear(1);
+  // vision block: hooded housing with a dark prism facing direction a
+  function scope(x,y,z,a,mat,par,w=.15){ const g=group(x,y,z,par); g.rotation.y=-a; add(bx(.1,.07,w,.012),mat,0,.035,0,g); add(bx(.012,.036,w*.8),GLASS,.052,.037,0,g); add(bx(.13,.01,w+.02),mat,.012,.075,0,g); }
+  // 12.7 mm machine gun: receiver, ribbed barrel, muzzle brake, feed, ammunition box. origin at the trunnion, muzzle +x
+  function kord(par,mat,ammoSide=1){
+    add(bx(.52,.105,.085,.012),STEEL,.02,0,0,par); add(bx(.3,.03,.09),STEEL,-.02,.062,0,par); put(cy(.03,.03,.2,12),STEEL,.36,.005,0,par,0,0,HP);
+    put(cy(.0165,.019,.92,12),STEEL,.9,.005,0,par,0,0,-HP); put(cy(.028,.028,.1,12),STEEL,1.38,.005,0,par,0,0,HP); fuse([0,1].map(i=>at(bx(.014,.04,.06),1.355+i*.04,.005,0)),DARK,par);
+    put(cy(.011,.011,.5,8),STEEL,.62,-.035,0,par,0,0,HP); add(bx(.012,.05,.012),STEEL,1.26,.04,0,par);
+    add(bx(.3,.2,.14,.012),mat,-.02,-.05,ammoSide*.17,par); add(bx(.31,.014,.15),mat,-.02,.055,ammoSide*.17,par); add(bx(.09,.03,.1),STEEL,.06,.03,ammoSide*.08,par);
+    fuse([at(cy(.013,.013,.14,8),-.28,.03,0,HP), at(bx(.06,.05,.03),-.26,0,0)],STEEL,par);
+  }
+  // whip aerial on a sprung base
+  function whip(x,y,z,h,par){ put(cy(.045,.055,.05,14),DARK,x,y+.02,z,par); put(cy(.022,.03,.13,10),RUB,x,y+.1,z,par); put(cy(.003,.007,h,6),DARK,x-.0,y+.16+h/2,z,par); }
+  // smoke grenade tubes in a row on a bracket. dir a (plan), elevated 45 degrees
+  function smoke(x,y,z,a,n,rows,mat,par){ const g=group(x,y,z,par); g.rotation.y=-a;
+    for(let r=0;r<rows;r++){ add(bx(.03,.05,n*.115,.01),mat,-.02-r*.1,-.03+r*.1,0,g);
+      for(let i=0;i<n;i++){ const q=(i-(n-1)/2)*.112; put(cy(.043,.043,.2,14),mat,.035-r*.1,.03+r*.1,q,g,0,0,-.85); put(cy(.046,.046,.022,14),RUB,.111-r*.1,.096+r*.1,q,g,0,0,-.85); } }
+    add(bx(.05,.12+rows*.05,n*.07),STEEL,-.09,-.01,0,g); }
+  // flat-bar cage: thin horizontal slats on posts between plan points
+  function slat(p,q,y0,y1,n,posts,mat,par){
+    const L=Math.hypot(q[0]-p[0],q[1]-p[1]), a=-Math.atan2(q[1]-p[1],q[0]-p[0]), cx=(p[0]+q[0])/2, cz=(p[1]+q[1])/2;
+    for(let i=0;i<n;i++) put(bx(+L.toFixed(3),.028,.007),mat,cx,y0+(y1-y0)*i/(n-1),cz,par,0,a,0);
+    for(let i=0;i<posts;i++){ const t=i/(posts-1); put(bx(.022,y1-y0+.03,.022),mat,p[0]+(q[0]-p[0])*t,(y0+y1)/2,p[1]+(q[1]-p[1])*t,par,0,a,0); }
+  }
+  // two-faced armour wedge (upper and lower plates meeting at a nose edge), plan quads i0,i1 inner / o0,o1 outer
+  function wedge(i0,i1,o0,o1,yb,ym,yt,kb,kt,mat,par){
+    const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t], mid=[i0,o0,o1,i1];
+    frustum([i0,mix(i0,o0,kb),mix(i1,o1,kb),i1],mid,yb,ym,mat,par); frustum(mid,[i0,mix(i0,o0,kt),mix(i1,o1,kt),i1],ym,yt,mat,par);
+    // cover bolts on the sloped upper plate and a lifting ring
+    const pt=(u,v)=>{ const m=mix(o0,o1,u), t=mix(mix(i0,o0,kt),mix(i1,o1,kt),u); return [m[0]+(t[0]-m[0])*v, ym+(yt-ym)*v+.004, m[1]+(t[1]-m[1])*v]; };
+    bolts([[.1,.1],[.5,.1],[.9,.1],[.1,.9],[.9,.9]].map(([u,v])=>pt(u,v)),'y',STEEL,par,.012);
+  }
+  function light(x,y,z,sd,mat,par,cover){ // headlamp in a wire guard
+    put(lathe([[0,-.08],[.05,-.075],[.078,-.03],[.082,.03],[.076,.034]],18),mat,x,y,z,par,0,0,-HP); put(cy(.074,.074,.012,18),cover?DARK:LAMP,x+.028,y,z,par,0,0,HP);
+    add(bx(.05,.1,.04),STEEL,x-.02,y-.1,z,par);
+    const pts=[]; [-.1,.1].forEach(k=>pts.push(rodAt(V(x+.05,y-.14,z+k),V(x+.09,y+.07,z+k),.008,6),rodAt(V(x+.09,y+.07,z+k),V(x-.06,y+.11,z+k),.008,6),rodAt(V(x-.06,y+.11,z+k),V(x-.09,y-.13,z+k),.008,6)));
+    pts.push(rodAt(V(x+.09,y+.07,z-.1),V(x+.09,y+.07,z+.1),.008,6),rodAt(V(x+.075,y-.03,z-.1),V(x+.075,y-.03,z+.1),.008,6),rodAt(V(x-.06,y+.11,z-.1),V(x-.06,y+.11,z+.1),.008,6));
+    fuse(pts,STEEL,par);
+  }
+  function hook(x,y,z,f,mat){ add(bx(.12,.16,.12,.015),mat,x,y,z); put(tor(.055,.02,8,14,PI*1.5),STEEL,x+f*.08,y,z,undefined,0,f>0?0:PI,-.8); put(cy(.014,.014,.13,8),STEEL,x+f*.06,y+.06,z,undefined,HP); }
+  function drum(x,y,z,mat,wall){
+    put(lathe([[0,-.43],[.255,-.43],[.262,-.44],[.283,-.44],[.283,-.16],[.292,-.15],[.292,-.13],[.283,-.12],[.283,.12],[.292,.13],[.292,.15],[.283,.16],[.283,.44],[.262,.44],[.255,.43],[0,.43]],28),mat,x,y,z,undefined,HP);
+    put(cy(.028,.028,.02,10),STEEL,x+.05,y+.17,z+.435,undefined,HP);
+    [-.27,.27].forEach(k=>{ put(tor(.292,.008,5,28),STEEL,x,y,z+k); beam([x+.02,y-.3,z+k],[wall,y-.32,z+k],.05,.03,STEEL); beam([x+.02,y-.3,z+k],[wall,y-.02,z+k],.03,.02,STEEL); add(bx(.03,.42,.05),STEEL,wall-.02,y-.17,z+k); });
+  }
+  // louvred grille: dark well, frame, thin angled blades. long axis z
+  function grille(x,y,z,lx,lz,n,mat,par){
+    add(bx(lx,.012,lz),GAP,x,y+.004,z,par);
+    add(bx(.035,.034,lz+.03),mat,x-lx/2,y+.014,z,par); add(bx(.035,.034,lz+.03),mat,x+lx/2,y+.014,z,par); add(bx(lx,.034,.035),mat,x,y+.014,z-lz/2,par); add(bx(lx,.034,.035),mat,x,y+.014,z+lz/2,par);
+    for(let i=0;i<n;i++) put(bx(+(lx/n*.5).toFixed(4),.007,lz-.03),mat,x-lx/2+lx*(i+.5)/n,y+.02,z,par,0,0,.32);
+    const m=Math.max(1,Math.round(lz/.6)); for(let i=1;i<m;i++) add(bx(lx,.03,.02),mat,x,y+.02,z-lz/2+lz*i/m,par);
+  }
+  // bolted deck plate
+  function panel(x,y,z,l,w,mat,par){ add(bx(l+.024,.006,w+.024),GAP,x,y+.002,z,par); add(bx(l,.018,w),mat,x,y+.01,z,par);
+    const p=[]; [-1,1].forEach(s=>{ row(-l/2+.05,l/2-.05,Math.max(3,Math.round(l/.22)),v=>p.push([x+v,y+.022,z+s*(w/2-.04)])); row(-w/2+.04,w/2-.04,Math.max(3,Math.round(w/.22)),v=>p.push([x+s*(l/2-.04),y+.022,z+v])); }); bolts(p,'y',STEEL,par,.011); }
+  function towCable(pts,mat=ROPE){ cable(pts,.017,mat,undefined,50); [pts[0],pts[pts.length-1]].forEach(p=>put(tor(.05,.015,6,14),STEEL,p[0],p[1],p[2],undefined,HP)); }
+  // gunner's sight in an armoured box: bolted roof, hinged door folded out, two windows
+  function sosna(x,y,z,G,T){ const g=group(x,y,z,T); add(bx(.5,.34,.4,.018),G,0,.17,0,g); add(bx(.012,.2,.28),GAP,.252,.19,0,g); add(bx(.012,.13,.12),GLASS,.258,.21,-.06,g); add(bx(.012,.09,.08),GLASS,.258,.2,.08,g); put(bx(.16,.012,.38),G,.31,.335,0,g,0,0,.12); put(bx(.2,.26,.014),G,.33,.18,-.21,g,0,.2); bolts(row(-.2,.2,5,v=>[v,.345,-.16]).concat(row(-.2,.2,5,v=>[v,.345,.16])),'y',STEEL,g,.01); add(bx(.54,.03,.44),G,0,.015,0,g); grab([-.08,.34,0],[.08,.34,0],[0,.03,0],STEEL,g); }
+  const G = paint(0x525c3b), G2 = paint(0x4b5536,{flatShading:false}), GS = paint(0x525c3b,{flatShading:false}), E = paint(0x4c5638), W = paint(0x474f35), RAD = M(0x3b4033,{roughness:.55});
+  // =====================================================================
+  // HULL: 8.7 m, sponsons over the tracks, long shallow glacis
+  // =====================================================================
+  const DECK=1.60, GX=2.42, SL=.262, GA=Math.atan(SL), glY = x => DECK-(x-GX)*SL;
+  extrude([[-4.3,.66],[-4.1,.48],[3.55,.48],[4.28,.98],[4.28,1.09],[-4.3,1.09]],2.14,G,0,undefined,.012);
+  extrude([[-4.34,1.07],[4.24,1.07],[4.35,1.095],[GX,DECK],[-4.2,DECK],[-4.34,1.54]],2.9,G,0,undefined,.01);
+  // sponson edges, chamfered down to the skirt line
+  SIDES.forEach(sd => {
+    frustum([[-4.34,sd*1.4],[-4.34,sd*1.715],[4.2,sd*1.715],[4.33,sd*1.4]],[[-4.34,sd*1.4],[-4.34,sd*1.715],[3.42,sd*1.715],[3.42,sd*1.4]],1.07,1.335,G);
+    frustum([[-4.34,sd*1.4],[-4.34,sd*1.715],[3.42,sd*1.715],[3.42,sd*1.4]],[[-4.25,sd*1.4],[-4.25,sd*1.5],[2.42,sd*1.5],[2.42,sd*1.4]],1.335,DECK-.004,G);
+    put(bx(.02,.3,.58),RUB,4.3,.93,sd*1.42,undefined,0,0,.14); put(bx(.02,.42,.58),RUB,-4.33,.92,sd*1.42);
+    bolts(row(1.18,1.66,6,z=>[4.315,1.05,sd*z]),'x',STEEL);
+  });
+  fuse([at(bx(.014,.012,2.86),GX,DECK+.002,0),at(bx(.014,.014,2.8),4.33,1.1,0),at(bx(6.5,.012,.014),-.85,DECK,1.45),at(bx(6.5,.012,.014),-.85,DECK,-1.45)],G);
+  // lower nose: bolted plate, dozer blade, towing eyes
+  put(bx(.03,.6,2.0,.01),G,3.93,.71,0,undefined,0,0,-.97); [-.7,0,.7].forEach(z=>put(bx(.05,.5,.05),G,3.955,.7,z,undefined,0,0,-.97)); bolts(row(-.95,.95,9,z=>[4.29,1.03,z]),'x',STEEL);
+  [-.8,.8].forEach(z=>hook(4.33,.98,z,1,G));
+  // glacis plates in their own frame: +x down the slope, +y plate normal
+  const GF=group(GX,DECK,0); GF.rotation.z=-GA;
+  [[.1,.62,3],[.65,1.17,3],[1.2,1.72,3]].forEach(([a,b,n],r)=>{ const w=2.76/n; for(let i=0;i<n;i++){ const z=(i-(n-1)/2)*w, l=b-a, cx=(a+b)/2;
+    add(bx(l,.035,w-.02,.01),(i+r)%3===1?E:G,cx,.014,z,GF);
+    bolts([...row(z-w/2+.07,z+w/2-.07,5,q=>[a+.045,.034,q]),...row(z-w/2+.07,z+w/2-.07,5,q=>[b-.045,.034,q])],'y',STEEL,GF,.011);
+    if(r===1) [-.2,.2].forEach(k=>grab([cx-.05,.032,z+k*w],[cx+.05,.032,z+k*w],[0,.025,0],STEEL,GF)); } });
+  put(bx(.03,.07,2.6),G,.075,.03,0,GF,0,0,-.35);                                                        // splash strip
+  // lamp clusters let into the glacis corners, side marker lights
+  SIDES.forEach(sd => { light(3.72,glY(3.72)+.16,sd*1.24,sd,G,undefined,sd<0); add(bx(.09,.05,.07,.01),G,3.42,glY(3.42)+.03,sd*1.55); add(bx(.012,.03,.05),LAMP,3.47,glY(3.42)+.035,sd*1.55);
+    put(bx(.12,.09,.1,.012),G,2.72,glY(2.72)+.05,sd*1.2,undefined); add(bx(.01,.05,.06),GLASS,2.783,glY(2.72)+.055,sd*1.2); });
+  // crew capsule: two large hatches side by side, vision blocks along the glacis break
+  add(bx(1.0,.03,2.5,.01),G,1.9,DECK+.01,0); bolts([...row(1.45,2.35,7,x=>[x,DECK+.026,1.2]),...row(1.45,2.35,7,x=>[x,DECK+.026,-1.2]),...row(-1.1,1.1,11,z=>[1.45,DECK+.026,z])],'y',STEEL);
+  SIDES.forEach(sd => { hatch(1.83,DECK+.02,sd*.62,.3,G,undefined,PI); [-.6,0,.6].forEach(a=>scope(1.83+Math.cos(a)*.44,DECK+.02,sd*.62+Math.sin(a)*.44,a,G,undefined,.15)); });
+  scope(2.3,DECK+.02,0,0,G,undefined,.24);
 
-  // ---- tall side skirts with Malachit-style ERA modules and stepped lower edge ----
-  [-1, 1].forEach(sd => {
-    const zb = sd*1.68;
-    extrude([[-4.15,1.6],[3.72,1.6],[4.12,1.0],[3.88,0.46],[-0.5,0.46],[-0.5,0.6],[-2.45,0.6],[-2.45,0.73],[-4.15,0.73]], 0.06, C, zb, undefined, 0.02).name = 'skirt';
-    // front 5 ERA modules: two angular blocks each, bolt heads, team stripe
-    for(let i = 0; i < 5; i++){
-      const x = 3.25 - i*0.86, w = 0.82;
-      const top = add(box(w, 0.56, 0.1, 0.04), C, x, 1.3, sd*1.755);
-      const bot = add(box(w, 0.48, 0.09, 0.04), C, x, 0.74, sd*1.75);
-      bot.rotation.x = sd*0.06;
-      add(box(w - 0.06, 0.15, 0.02), team, x, 1.27, sd*1.815).name = 'stripe';
-      add(box(0.06, 0.06, 0.03), seam, x - w/2 + 0.09, 1.52, sd*1.81);
-      add(box(0.06, 0.06, 0.03), seam, x + w/2 - 0.09, 1.52, sd*1.81);
-      add(box(w - 0.22, 0.03, 0.02), seam, x, 0.6, sd*1.8);
-    }
-    // dark joint lines between the ERA modules
-    for(let i = 0; i < 6; i++) add(box(0.035, 1.02, 0.02), seam, 3.25 + 0.43 - i*0.86, 1.05, sd*1.79);
-    // rear plain armour plates, lower edge stepping up toward the sprocket
-    [[-0.98, 0.6], [-1.96, 0.6], [-2.9, 0.73], [-3.7, 0.73]].forEach(([x, yb], i) => {
-      const w = i < 2 ? 0.92 : (i === 2 ? 0.88 : 0.86), h = 1.58 - yb;
-      add(box(w, h, 0.05, 0.02), C, x, yb + h/2 + 0.01, sd*1.735);
-      add(box(w - 0.06, 0.15, 0.02), team, x, 1.27, sd*1.77).name = 'stripe';
-      add(box(w - 0.24, 0.03, 0.02), seam, x, yb + 0.14, sd*1.765);
-      add(box(0.06, 0.06, 0.03), seam, x - w/2 + 0.1, 1.5, sd*1.765);
-      add(box(0.06, 0.06, 0.03), seam, x + w/2 - 0.1, 1.5, sd*1.765);
-    });
-    // angled nose piece of the skirt over the idler
-    const f = add(box(0.42, 0.42, 0.09, 0.03), C, 3.88, 1.08, sd*1.74); f.rotation.z = -0.95;
-    add(box(0.06, 0.5, 0.2), rubber, -4.18, 0.95, sd*1.68);              // rear skirt flap
+  // ---------- engine deck ----------
+  grille(-3.05,DECK,-.72,.86,1.2,13,G); grille(-3.05,DECK,.72,.86,1.2,13,G); grille(-3.86,DECK,0,.5,2.3,9,G);
+  panel(-3.54,DECK,-.7,.09,1.15,G); panel(-3.54,DECK,.7,.09,1.15,G); panel(1.1,DECK,-.95,.4,.62,G); panel(1.1,DECK,.95,.4,.62,G);
+  [[-4.14,-1.25],[-4.14,1.25],[-2.5,-1.3],[-2.5,1.3],[1.3,-1.3],[1.3,1.3]].forEach(([x,z])=>put(tor(.04,.012,6,14),STEEL,x,DECK+.03,z,undefined,0,HP));
+  [-1.25,1.25].forEach(z=>put(cy(.07,.075,.03,18),G,-4.16,DECK+.012,z*.4));
+  // tow cables along the roof edge, tools
+  SIDES.forEach(sd=>{ towCable([[1.05,DECK+.02,sd*1.41],[.3,DECK+.02,sd*1.44],[-1.2,DECK+.02,sd*1.44],[-2.6,DECK+.02,sd*1.44],[-3.7,DECK+.02,sd*1.42],[-4.1,DECK+.02,sd*1.36]]); [.6,-.6,-1.9,-3.2].forEach(x=>add(bx(.03,.04,.07),STEEL,x,DECK+.014,sd*1.44)); });
+  // ---------- sides: heavy reactive modules forward, bar armour over the engine bay ----------
+  SIDES.forEach(sd=>{ const z=sd*1.735;
+    const N=7, P=.735; for(let i=0;i<N;i++){ const x=3.38-i*P, m=(i+(sd>0))%4===2?E:G;
+      add(bx(P-.02,.64,.026,.008),G,x,.94,z);
+      add(bx(P-.035,.355,.095,.02),m,x,1.10,z+sd*.055); add(bx(P-.035,.27,.08,.016),G,x,.765,z+sd*.048);
+      add(bx(P-.12,.012,.006),GAP,x,1.0,z+sd*.104); add(bx(.012,.33,.006),GAP,x+.02,1.1,z+sd*.104);
+      bolts([[x-.31,1.235],[x+.31,1.235],[x-.31,.965],[x+.31,.965]].map(([a,b])=>[a,b,z+sd*.106]),'z',STEEL); bolts([[x-.31,.86],[x+.31,.86],[x-.31,.67],[x+.31,.67]].map(([a,b])=>[a,b,z+sd*.092]),'z',STEEL);
+      grab([x-.19,1.18,z+sd*.102],[x-.09,1.18,z+sd*.102],[0,0,sd*.022],STEEL); grab([x+.13,1.18,z+sd*.102],[x+.23,1.18,z+sd*.102],[0,0,sd*.022],STEEL);
+      add(bx(P-.03,.13,.014),RUB,x,.565,z-sd*.004); put(cy(.013,.013,.24,8),STEEL,x,1.29,z+sd*.012,undefined,0,0,HP); }
+    // tapered nose module over the idler
+    extrude([[3.77,.68],[3.98,.74],[4.22,1.0],[4.1,1.13],[3.77,1.26]],.09,G,z+sd*.035,undefined,.014); bolts([[3.83,1.18],[4.08,1.06],[3.85,.76],[4.05,.86]].map(([a,b])=>[a,b,z+sd*.084]),'z',STEEL);
+    // bars at the engine, on brackets, with the sooted exhaust behind them
+    slat([-1.44,z+sd*.07],[-4.3,z+sd*.07],.62,1.24,12,7,G); [-1.55,-2.45,-3.35,-4.2].forEach(x=>{ add(bx(.03,.03,.12),STEEL,x,1.24,z+sd*.02); add(bx(.03,.03,.12),STEEL,x,1.09,z+sd*.02); });
+    add(bx(2.84,.62,.02),G,-2.87,.96,z-sd*.012); add(bx(.62,.2,.03),SOOT,-3.1,1.2,z+sd*.0); for(let i=0;i<8;i++) put(bx(.014,.18,.04),SOOT,-3.36+i*.075,1.2,z+sd*.02,undefined,0,sd*.6);
+    add(bx(2.8,.1,.014),RUB,-2.87,.6,z-sd*.006);
+    add(bx(7.55,.05,.012),TEAM,-.4,1.318,sd*1.722);
+    // sheet-metal bins sunk in the sponson shoulder
+    [[.62,.9],[-.42,.9],[-1.46,.9]].forEach(([x,l])=>{ const m=add(bx(l,.012,.2),GAP,x,1.468,sd*1.608); m.rotation.x=sd*.89; const q=add(bx(l-.03,.018,.19),G,x,1.473,sd*1.612); q.rotation.x=sd*.89; [-.3,.3].forEach(k=>{ const h=add(bx(.05,.012,.04),STEEL,x+k*l,1.42,sd*1.665); h.rotation.x=sd*.89; }); });
   });
 
-  // ======================= TURRET (unmanned) =======================
-  const T = group(-0.75, ROOF, 0);
-  add(cyl(1.25, 1.28, 0.12, 16), dark, 0, 0.06, 0, T);                        // turret ring
-  // flat, wide faceted body
-  frustum(
-    [[2.2,-0.6],[2.2,0.6],[1.6,1.45],[-2.0,1.5],[-2.2,1.3],[-2.2,-1.3],[-2.0,-1.5],[1.6,-1.45]],
-    [[1.7,-0.5],[1.7,0.5],[1.2,1.35],[-1.9,1.42],[-2.1,1.22],[-2.1,-1.22],[-1.9,-1.42],[1.2,-1.35]],
-    0.1, 0.78, C, T).name = 'turret';
-  // roof plate with access panels
-  plate([[1.55,-0.45],[1.55,0.45],[1.1,1.25],[-1.8,1.32],[-2.0,1.15],[-2.0,-1.15],[-1.8,-1.32],[1.1,-1.25]], 0.77, 0.81, C, T, 0.02);
-  [[0.3,0],[-1.2,0]].forEach(([x]) => add(box(0.03, 0.02, 2.3), seam, x, 0.815, 0, T));
-  add(box(0.9, 0.02, 0.03), seam, -0.45, 0.815, -0.95, T);
-  // cheek armour boxes either side of the gun slot
-  [-1, 1].forEach(sd => {
-    frustum(
-      [[2.38,sd*0.3],[2.38,sd*0.98],[1.6,sd*1.43],[1.6,sd*0.3]],
-      [[1.98,sd*0.3],[1.98,sd*0.92],[1.35,sd*1.3],[1.35,sd*0.3]],
-      0.12, 0.72, C, T);
-    // armour plate seam lines on cheek faces
-    const s = add(box(0.03, 0.02, 0.6), seam, 2.2, 0.42, sd*0.62, T); s.rotation.z = 0.62;
+  // ---------- rear plate ----------
+  drum(-4.66,1.52,-.52,G2,-4.33); drum(-4.66,1.52,.52,G2,-4.33);
+  slat([-4.62,-1.62],[-4.62,1.62],.58,1.14,11,8,G); [-1.45,-.5,.5,1.45].forEach(z=>[.72,1.12].forEach(y=>rod([-4.28,y,z],[-4.62,y,z],.013,STEEL)));
+  put(cy(.1,.108,2.6,14),WOOD,-4.45,1.0,0,undefined,HP); [-.95,.95].forEach(z=>{ put(tor(.112,.008,5,18),STEEL,-4.45,1.0,z); add(bx(.12,.05,.05),STEEL,-4.35,.93,z); });
+  [-1.32,1.32].forEach(z=>{ add(bx(.05,.1,.14,.01),G,-4.36,1.4,z); add(bx(.012,.06,.1),TAIL,-4.39,1.4,z); }); [-.75,.75].forEach(z=>hook(-4.35,.74,z,-1,G));
+  bolts(row(-1.2,1.2,13,z=>[-4.345,1.46,z]),'x',STEEL);
+
+  runningGear({tz:1.4,tw:.54,pitch:.15,wr:.35,wx:[2.95,2.0,1.05,.1,-.85,-1.8,-2.75],id:[3.7,.68,.26],sp:[-3.62,.7,.29],rr:[2.4,.85,-.7,-2.2],ry:.94,rin:.08,sag:.025,wm:W,bolts:10,ribs:7,pads:true});
+
+  // =====================================================================
+  // TURRET (unmanned)
+  // =====================================================================
+  const T=group(-.75,DECK,0), RF=.93;
+  const mir=a=>[...a.map(([x,z])=>[x,-z]),...a.slice().reverse()];
+  put(cy(1.2,1.22,.05,44),G,0,.025,0,T); put(cy(1.14,1.14,.08,44),GAP,0,.05,0,T);
+  frustum(mir([[1.2,.36],[.85,.9],[-1.3,1.0],[-1.75,.8]]),mir([[1.35,.36],[1.0,1.08],[-1.5,1.16],[-2.0,.95]]),.07,.37,G,T);          // undercut
+  frustum(mir([[1.4,.34],[1.05,1.16],[-.1,1.36],[-1.78,1.36],[-2.22,1.06]]),mir([[1.4,.34],[1.08,1.18],[-.1,1.41],[-1.8,1.41],[-2.27,1.1]]),.36,.52,G,T);
+  frustum(mir([[1.4,.34],[1.08,1.18],[-.1,1.41],[-1.8,1.41],[-2.27,1.1]]),mir([[1.02,.34],[.72,.9],[-.2,1.1],[-1.74,1.12],[-2.12,.9]]),.52,RF,G,T);
+  const L2=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  const sideTilt=Math.atan(.3/.41);
+  SIDES.forEach(sd=>{ const f=([x,z])=>[x,z*sd], A=[2.2,.32],B=[1.02,1.46],a=[1.2,.32],b=[.55,1.12];
+    [[0,.49],[.51,1]].forEach(([s,t],i)=>wedge(f(L2(a,b,s)),f(L2(a,b,t)),f(L2(A,B,s)),f(L2(A,B,t)),.3,.46,.92,.8,.3,i?E:G,T));
+    // sloped side plates with seams and bolts
+    [[.42,.62],[-.24,.62],[-.9,.62],[-1.5,.5]].forEach(([x,l],i)=>{ if(!i) return; const m=add(bx(l,.018,.42),i===2?E:G,x,.725,sd*1.262,T); m.rotation.x=sd*(HP-sideTilt); bolts([[x-l/2+.05,.575,sd*1.375],[x+l/2-.05,.575,sd*1.375],[x-l/2+.05,.87,sd*1.16],[x+l/2-.05,.87,sd*1.16]],'y',STEEL,T,.012); });
+    // Afganit: five interceptor tubes low on each flank, fanned forward
+    add(bx(1.75,.05,.2),G,.05,.11,sd*1.1,T);
+    for(let i=0;i<5;i++){ const g=group(.78-i*.33,.24,sd*1.12,T); g.rotation.y=-sd*(1.0+i*.05); g.rotation.order='YXZ'; g.rotation.z=.04;
+      put(cy(.078,.078,.62,20),G2,.16,0,0,g,0,0,HP); put(cy(.084,.084,.03,20),STEEL,.45,0,0,g,0,0,HP); put(cy(.069,.069,.012,20),DARK,.472,0,0,g,0,0,HP); put(cy(.084,.084,.025,20),G2,.2,0,0,g,0,0,HP); add(bx(.12,.1,.1),G,.0,-.07,0,g); }
+    // flat radar panels: front corners and rear corners
+    const fr=group(.7,.69,sd*1.14,T); fr.rotation.y=-sd*1.25; add(bx(.42,.33,.4,.012),G,0,0,0,fr); add(bx(.012,.25,.31),RAD,.212,0,0,fr); bolts([[.214,.145,-.18],[.214,.145,.18],[.214,-.145,-.18],[.214,-.145,.18]],'x',STEEL,fr,.01);
+    const rr=group(-2.0,.7,sd*1.0,T); rr.rotation.y=-sd*2.45; add(bx(.2,.32,.36,.01),G,.11,0,0,rr); add(bx(.012,.25,.29),RAD,.16,0,0,rr);
+    // laser / missile warning heads
+    [[.6,.78],[-1.7,1.0]].forEach(([x,z])=>{ put(cy(.045,.055,.06,16),G,x,RF+.02,sd*z,T); put(lathe([[.04,0],[.038,.03],[.02,.05],[0,.055]],16),DARK,x,RF+.05,sd*z,T); });
+    // trainable smoke launcher on a turntable
+    put(cy(.17,.19,.05,28),G,-1.32,RF+.02,sd*.8,T); put(cy(.12,.12,.06,24),STEEL,-1.32,RF+.06,sd*.8,T); smoke(-1.3,RF+.17,sd*.8,sd*.75,4,2,G,T);
+    // flush cassette of upward-firing screening charges
+    add(bx(.34,.05,.24,.012),G,-.62,RF+.02,sd*.9,T); fuse(Array.from({length:12},(_,i)=>at(cy(.022,.022,.012,12),-.75+(i%6)*.052,RF+.05,sd*(.86+(i>5)*.075))),DARK,T);
+    put(tor(.04,.012,6,14),STEEL,.35,RF+.03,sd*.75,T); put(tor(.04,.012,6,14),STEEL,-1.95,RF+.03,sd*.72,T);
   });
-  // gun slot recess and mantlet
-  add(box(0.5, 0.36, 0.56), dark, 1.95, 0.42, 0, T);
-  add(box(0.22, 0.24, 0.36), steel, 2.25, 0.42, 0, T);
-  add(box(0.1, 0.06, 0.6), C, 2.1, 0.66, 0, T);                                // slot brow
-
-  // ---- 125 mm 2A82 gun with thermal sleeve ----
-  cylX(0.12, 0.5, steel, 2.5, 0.42, 0, 12, T);
-  cylX(0.105, 4.65, green, 4.9, 0.42, 0, 12, T);                               // sleeve
-  [3.2, 4.4, 5.6, 6.7].forEach(x => cylX(0.122, 0.07, steel, x, 0.42, 0, 12, T));   // clamps
-  cylX(0.08, 0.3, steel, 7.15, 0.42, 0, 10, T);                                // muzzle
-  cylX(0.095, 0.06, steel, 7.28, 0.42, 0, 10, T);
-  add(box(0.14, 0.08, 0.08), steel, 7.02, 0.535, 0, T);                        // muzzle reference sensor
-  add(box(0.14, 0.1, 0.06), dark, 2.42, 0.6, 0.2, T);                          // coax port
-
-  // ---- Afganit APS: hard-kill launcher rows along the turret base ----
-  [-1, 1].forEach(sd => {
-    add(box(1.7, 0.2, 0.18), C, 0.2, 0.22, sd*1.55, T);                        // cradle
-    add(box(1.7, 0.04, 0.22), steel, 0.2, 0.33, sd*1.57, T);
-    for(let i = 0; i < 5; i++){
-      const t = add(cyl(0.075, 0.075, 0.42, 10), dark, -0.45 + i*0.32, 0.42, sd*1.62, T);
-      t.rotation.order = 'YXZ'; t.rotation.y = sd*0.35; t.rotation.x = sd*(PI/2 - 0.25);
-      t.position.y = 0.43;
-    }
-    // second row: smaller tubes in a box behind
-    add(box(1.1, 0.24, 0.16), C, -1.25, 0.24, sd*1.57, T);
-    for(let i = 0; i < 6; i++){
-      const t = add(cyl(0.05, 0.05, 0.22, 8), dark, -1.68 + i*0.17, 0.25, sd*1.66, T);
-      t.rotation.x = sd*PI/2;
-    }
-    // AESA radar panels at the four turret corners
-    const fp = add(box(0.08, 0.42, 0.5, 0.02), C, 1.42, 0.48, sd*1.46, T); fp.rotation.y = -sd*PI/4;
-    const ff = add(box(0.03, 0.32, 0.4), dark, 1.47, 0.48, sd*1.51, T); ff.rotation.y = -sd*PI/4;
-    const rp = add(box(0.08, 0.42, 0.5, 0.02), C, -2.1, 0.48, sd*1.42, T); rp.rotation.y = -sd*3*PI/4;
-    const rf = add(box(0.03, 0.32, 0.4), dark, -2.15, 0.48, sd*1.47, T); rf.rotation.y = -sd*3*PI/4;
-    // UV/laser warning sensor domes beside the radars
-    add(cyl(0.06, 0.08, 0.08, 8), steel, 1.0, 0.85, sd*1.18, T);
-    add(cyl(0.06, 0.08, 0.08, 8), steel, -1.7, 0.85, sd*1.18, T);
-    // team stripe following the sloped turret side
-    const st = add(box(2.5, 0.16, 0.03), team, -0.45, 0.6, sd*1.455, T); st.rotation.x = -sd*0.117; st.name = 'stripe';
-    // soft-kill smoke launcher clusters on the roof rear corners
-    const gL = group(-1.45, 0.81, sd*0.95, T); gL.rotation.y = sd*0.35;
-    add(cyl(0.22, 0.24, 0.08, 10), dark, 0, 0.04, 0, gL);
-    add(box(0.36, 0.18, 0.4), C, 0, 0.16, 0, gL);
-    for(let i = 0; i < 6; i++){
-      const t = add(cyl(0.045, 0.045, 0.26, 8), dark, -0.1 + (i % 3)*0.1, 0.3, -0.1 + Math.floor(i/3)*0.2, gL);
-      t.rotation.z = 0.45; t.rotation.x = sd*0.4;
-    }
-    // lifting eyes
-    [1.0, -1.6].forEach(x => { const e = add(new THREE.TorusGeometry(0.05, 0.018, 4, 6), steel, x, 0.85, sd*0.7, T); e.rotation.y = PI/2; });
-    // side stowage bins on the turret rear sides
-    add(box(0.7, 0.3, 0.1), C, -1.3, 0.62, sd*1.4, T).rotation.x = -sd*0.117;
-  });
-
-  // ---- gunner's sight (right front roof) in an armoured box with doors ----
-  add(box(0.6, 0.38, 0.46), C, 1.0, 1.0, 0.62, T);
-  add(box(0.04, 0.22, 0.32), glass, 1.31, 1.0, 0.62, T);
-  add(box(0.3, 0.04, 0.5), C, 1.2, 1.21, 0.62, T);                             // hood
-  const d1 = add(box(0.05, 0.28, 0.12), C, 1.33, 1.0, 0.39, T); d1.rotation.y = 0.6;  // open doors
-  const d2 = add(box(0.05, 0.28, 0.12), C, 1.33, 1.0, 0.85, T); d2.rotation.y = -0.6;
-
-  // ---- commander's panoramic sight (left) on a pedestal ----
-  add(box(0.5, 0.22, 0.5), C, 0.45, 0.92, -0.6, T);
-  add(cyl(0.2, 0.22, 0.2, 10), dark, 0.45, 1.12, -0.6, T);
-  add(box(0.46, 0.36, 0.44), C, 0.45, 1.39, -0.6, T);
-  add(box(0.04, 0.2, 0.3), glass, 0.69, 1.4, -0.6, T);
-  add(box(0.04, 0.14, 0.2), glass, 0.21, 1.4, -0.6, T);
-  add(box(0.38, 0.05, 0.38), steel, 0.45, 1.59, -0.6, T);
-
-  // ---- remote weapon station with 12.7 mm Kord ----
-  add(cyl(0.3, 0.32, 0.1, 12), dark, -0.75, 0.86, 0.2, T);
-  add(box(0.55, 0.32, 0.44), C, -0.75, 1.07, 0.2, T);
-  add(box(0.3, 0.22, 0.12), C, -0.65, 1.12, 0.48, T);                          // gun cradle
-  cylX(0.03, 1.1, steel, -0.05, 1.14, 0.48, 6, T);                             // barrel
-  cylX(0.045, 0.12, steel, 0.52, 1.14, 0.48, 6, T);                            // flash hider
-  add(box(0.32, 0.2, 0.16), green, -0.82, 1.06, 0.6, T);                       // ammo box
-  add(box(0.2, 0.16, 0.18), C, -0.6, 1.31, 0.12, T);                           // sight head
-  add(box(0.03, 0.1, 0.14), glass, -0.49, 1.31, 0.12, T);
-
-  // ---- antennas, meteo mast, bustle ----
-  [[-1.85,-0.55],[-1.85,0.55]].forEach(([x,z]) => {
-    add(cyl(0.07, 0.08, 0.12, 8), steel, x, 0.87, z, T);
-    add(cyl(0.012, 0.016, 1.5, 4), M(0x111111), x, 1.68, z, T);
-  });
-  add(cyl(0.02, 0.025, 0.42, 5), steel, -1.65, 1.02, 0, T);
-  add(box(0.14, 0.07, 0.07), steel, -1.65, 1.24, 0, T);
-  // rear bustle stowage basket
-  add(box(0.42, 0.42, 2.1), C, -2.35, 0.42, 0, T);
-  [-0.6, 0.6].forEach(z => add(box(0.05, 0.36, 0.05), steel, -2.58, 0.42, z, T));
-  add(box(0.05, 0.05, 2.1), steel, -2.58, 0.62, 0, T);
-  add(box(0.34, 0.2, 0.7), K.mats.canvas, -2.36, 0.72, 0.42, T);
-  add(box(0.3, 0.17, 0.55), M(0x6b5a3c), -2.36, 0.7, -0.45, T);
-  [0.2, 0.62, -0.25, -0.65].forEach(z => add(box(0.36, 0.24, 0.03), rubber, -2.36, 0.72, z, T));
-  // tactical number plate on the bustle rear (team colour)
-  add(box(0.03, 0.2, 0.55), team, -2.575, 0.42, 0, T);
-
-  // ---- project the camo in world space so the pattern flows continuously across parts ----
-  K.root.updateMatrixWorld(true);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
-  K.root.traverse(o => {
-    if(!o.isMesh || o.material !== C) return;
-    if(o.geometry.index) o.geometry = o.geometry.toNonIndexed();
-    const g = o.geometry, p = g.attributes.position, uv = new Float32Array(p.count*2), W = [a, b, c];
-    for(let f = 0; f < p.count; f += 3){
-      for(let k = 0; k < 3; k++) W[k].fromBufferAttribute(p, f+k).applyMatrix4(o.matrixWorld);
-      e1.subVectors(b, a); e2.subVectors(c, a); e1.cross(e2);
-      const ax = Math.abs(e1.x), ay = Math.abs(e1.y), az = Math.abs(e1.z);
-      for(let k = 0; k < 3; k++){
-        const w = W[k]; let u, v;
-        if(ay >= ax && ay >= az){ u = w.x; v = w.z; }
-        else if(ax >= az){ u = w.z; v = w.y; }
-        else { u = w.x; v = w.y; }
-        uv[(f+k)*2] = u; uv[(f+k)*2+1] = v;
-      }
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  });
+  // gun in its slot: cradle box, canvas gaiter, plain sleeve without a bore evacuator
+  const GN=group(1.0,.55,0,T);
+  add(bx(.9,.5,.6),GAP,.35,.02,0,GN); add(bx(.36,.42,.5,.03),G,.95,0,0,GN); add(bx(.12,.36,.42,.05),CANV,1.17,0,0,GN); [0,1].forEach(i=>add(bx(.012,.375-i*.02,.435-i*.02),CANV2,1.14+i*.05,0,0,GN));
+  { const tube=(a,b,ra,rb,m,s=24)=>put(cy(rb,ra,+(b-a).toFixed(4),s),m,(a+b)/2,0,0,GN,0,0,-HP), x1=6.3;
+    tube(1.15,1.6,.13,.125,GS); tube(1.6,2.9,.115,.112,GS); tube(2.9,4.2,.11,.107,GS); tube(4.2,x1-.36,.105,.1,GS); tube(x1-.36,x1,.084,.084,STEEL); tube(x1-.06,x1+.002,.09,.09,STEEL); tube(x1-.02,x1+.005,.0625,.0625,GAP,20);
+    [1.62,2.28,2.9,3.56,4.2,4.85,5.45,x1-.37].forEach((x,i)=>{ const r=i<4?.119:.112; tube(x-.017,x+.017,r,r,STEEL); add(bx(.03,.03,.022),STEEL,x,r+.006,0,GN); });
+    fuse([at(bx(4.2,.006,.01),3.8,.112,0)],GAP,GN); add(bx(.09,.05,.07,.01),G,x1-.13,.112,0,GN); add(bx(.012,.03,.045),GLASS,x1-.18,.112,0,GN); }
+  put(cy(.018,.018,.3,10),STEEL,1.2,.12,.26,GN,0,0,HP);
+  put(bx(.98,.03,.67,.01),G,1.52,.845,0,T,0,0,-.13); bolts([1.12,1.5,1.9].flatMap(x=>[-.27,.27].map(z=>[x,.865-(x-1.52)*.13,z])),'y',STEEL,T,.012);
+  // roof: plates, sights, remote weapon station
+  [[.35,0,.6,.7],[-1.1,0,.62,1.0],[-1.85,0,.38,1.3]].forEach(([x,z,l,w])=>panel(x,RF-.004,z,l,w,G,T));
+  sosna(.42,RF,-.58,G,T);
+  const RW=group(-.28,RF,.38,T);
+  put(cy(.34,.37,.07,36),G,0,.03,0,RW); put(cy(.27,.29,.1,32),STEEL,0,.1,0,RW); add(bx(.52,.05,.56,.012),G,0,.17,0,RW);
+  add(bx(.4,.4,.34,.025),G,.02,.4,-.1,RW); add(bx(.012,.17,.2),GLASS,.226,.47,-.13,RW); add(bx(.012,.08,.08),GLASS,.226,.31,-.03,RW); add(bx(.43,.014,.37),G,.02,.607,-.1,RW); put(bx(.12,.012,.32),G,.27,.58,-.1,RW,0,0,.12); bolts(row(-.14,.18,4,x=>[x,.616,-.24]).concat(row(-.14,.18,4,x=>[x,.616,.04])),'y',STEEL,RW,.01); grab([-.05,.61,-.1],[.09,.61,-.1],[0,.03,0],STEEL,RW);
+  [.11,.25].forEach(z=>add(bx(.24,.24,.018),G,.02,.3,z,RW)); const MG=group(.05,.4,.18,RW); MG.rotation.z=.03; kord(MG,G,1);
+  // sensors, aerials, cables
+  put(cy(.022,.03,.05,12),DARK,-1.95,RF+.02,0,T); put(cy(.011,.011,.44,8),STEEL,-1.95,RF+.25,0,T); put(cy(.028,.028,.07,12),DARK,-1.95,RF+.48,0,T);
+  whip(-1.98,RF-.01,-.6,1.9,T); whip(-1.98,RF-.01,.6,1.5,T);
+  cable([[.15,RF+.01,-.55],[-.2,RF+.012,-.35],[-.8,RF+.012,-.3],[-1.6,RF+.012,-.45],[-1.93,RF+.012,-.55]],.009,RUB,T,20);
+  // bustle rack: open tube frame with bars round it, kit rolls and a recognition cloth
+  slat([-2.2,1.08],[-2.78,.95],.3,.8,7,3,G,T); slat([-2.2,-1.08],[-2.78,-.95],.3,.8,7,3,G,T); slat([-2.78,.95],[-2.78,-.95],.3,.8,7,6,G,T);
+  add(bx(.56,.02,1.9),G,-2.5,.31,0,T); fuse([-.7,0,.7].map(z=>at(bx(.56,.03,.03),-2.5,.29,z)),STEEL,T); SIDES.forEach(sd=>[.32,.78].forEach(y=>rod([-2.1,y,sd*1.0],[-2.24,y,sd*1.07],.013,STEEL,T)));
+  add(bx(.42,.34,.7,.03),CANV2,-2.48,.5,-.5,T); add(bx(.44,.24,.52,.02),G,-2.48,.44,.62,T); put(cy(.1,.1,.62,14),CANV,-2.5,.42,.06,T,HP); put(cy(.085,.085,.95,14),CANV,-2.4,.74,-.34,T,HP); [-.65,-.34,-.03].forEach(z=>put(tor(.088,.007,5,16),RUB,-2.4,.74,z,T));
+  cloth(.4,.62,TEAM,-2.48,.585,.6,T,.04); [.4,.8].forEach(z=>add(bx(.46,.008,.022),RUB,-2.48,.598,z,T));
 }});

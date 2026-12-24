@@ -53,6 +53,10 @@ func test():
   fail("Stable model IDs or usage flags are missing",64)
   return
 
+ if lib.picture(tank)==null or lib.picture(find_model(lib,"R-007"))==null:
+  fail("Library pictures are missing",73)
+  return
+
  lib.query="t-90m"
  lib.show=0
  lib.kind=0
@@ -84,10 +88,10 @@ func test():
  if not lib.root.visible or lib.shown.size()!=total or lib.list.item_count!=total:
   fail("Model library did not build the full list",70)
   return
- lib.query="container vessel"
+ lib.query="cargoship"
  lib.fill()
- if not lib.shown.any(func(model):return model.id=="P-008"):
-  fail("Search did not find the procedural freight model",71)
+ if not lib.shown.any(func(model):return model.id=="C-048"):
+  fail("Search did not find the freight ship",71)
   return
  lib.chosen="G-001"
  lib.view()

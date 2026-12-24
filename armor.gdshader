@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded;
 #include "res://damage.gdshaderinc"
+#include "res://real.gdshaderinc"
 uniform sampler2D atlas:filter_linear_mipmap;
 uniform vec3 team;
 uniform bool blueprint=false;
@@ -9,9 +10,13 @@ uniform float depth_mix=0.;
 varying vec3 n;
 varying float h;
 varying vec2 site_point;
+varying vec3 part_n;
+varying vec3 part_sun;
 void vertex(){
  n=normalize(mat3(MODEL_MATRIX)*NORMAL);
  h=VERTEX.y;
+ part_n=NORMAL;
+ part_sun=normalize(transpose(mat3(MODEL_MATRIX))*REAL_SUN);
  site_point=vec2(.707107*(VERTEX.x-VERTEX.z),.353553*(VERTEX.x+VERTEX.z)-.866025*VERTEX.y);
 }
 // Matches sprite.gdshader. outlines.gdshader reads it back.
@@ -26,6 +31,21 @@ void fragment(){
  }else{
   vec3 a=normalize(n);
   if(dot(a,vec3(.612,.5,.612))<0.)a=-a;
+  // Two marks above the material numbers select the realistic look.
+  float mark=round(COLOR.a*8.);
+  if(mark>6.5){
+   // The owner's color fades to service paint but keeps its hue.
+   float mid=.5*(max(team.r,max(team.g,team.b))+min(team.r,min(team.g,team.b)));
+   vec3 tone=mix(vec3(mid),team,.8)*.52;
+   vec3 face=dot(n,vec3(.612,.5,.612))<0.?-normalize(part_n):normalize(part_n);
+   vec3 look=real_color(mark>7.5?tone:COLOR.rgb,UV,UV2,face,a,part_sun,floor(FRAGCOORD.xy));
+   look=mix(look,vec3(.15,.128,.105)+look*.46,scorch);
+   if(depth_mix>0.){
+    if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<depth_mix*.9)discard;
+    look=mix(look,vec3(.045,.24,.31)+look*.18,depth_mix);
+   }
+   ALBEDO=look;
+  }else{
   float d=max(0.,dot(a,normalize(vec3(-.89,1.,-.29))));
   float shade=.585+.155*a.y+.458*d+.082*pow(d,9.);
   float id=round(COLOR.a*8.)-1.;
@@ -54,5 +74,6 @@ void fragment(){
    base=mix(base,vec3(.40,.67,.81),.51);
   }
   ALBEDO=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
+  }
  }
 }

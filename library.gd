@@ -6,7 +6,7 @@ const GOLD=Color("edc889")
 const LIGHT=Color("e4edea")
 const FADE=Color("a2b7bf")
 const GREEN=Color("8fd47a")
-const CATEGORIES=["All types","Ground vehicle","Artillery","Ship","Aircraft","Infantry","Building","Missile","Procedural"]
+const CATEGORIES=["All types","Ground vehicle","Artillery","Ship","Aircraft","Infantry","Building","Missile","Procedural","Civilian","Projectile"]
 const SHOWS=["Used and unused","Used in the game","Not used"]
 # Pieces that depend on their neighbours stay out of the 3D viewer.
 const SURFACES=["wall","reinforced","gate","road","bridge","runway","pipe","field"]
@@ -195,7 +195,20 @@ func fill():
   chosen=""
   describe(null)
 
+# Rendered in the model viewer and stored as data/library/<id>.pic (WebP).
+var pictures={}
+func picture(m):
+ if not pictures.has(m.id):
+  pictures[m.id]=null
+  var path="res://data/library/%s.pic"%m.id
+  if FileAccess.file_exists(path):
+   var image=Image.new()
+   if image.load_webp_from_buffer(FileAccess.get_file_as_bytes(path))==OK:pictures[m.id]=ImageTexture.create_from_image(image)
+ return pictures[m.id]
+
 func thumb(m):
+ var art=picture(m)
+ if art:return art
  var shared=g.vis.textures.get("shared")
  if not shared:return null
  for u in m.uses:
@@ -226,11 +239,12 @@ func describe(m):
   return
  var art=thumb(m)
  if art:
-  var frame=put(detail,Panel.new(),0,0,176,176)
-  frame.custom_minimum_size=Vector2(176,176)
+  var side=320 if picture(m) else 176
+  var frame=put(detail,Panel.new(),0,0,side,side)
+  frame.custom_minimum_size=Vector2(side,side)
   frame.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
   frame.add_theme_stylebox_override("panel",skin(Color("0c1b27ee"),Color("415766")))
-  var pic=put(frame,TextureRect.new(),8,8,160,160)
+  var pic=put(frame,TextureRect.new(),8,8,side-16,side-16)
   pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
   pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
   pic.texture=art

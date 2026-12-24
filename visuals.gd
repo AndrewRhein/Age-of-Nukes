@@ -51,18 +51,23 @@ func _init(parent):
   textures[key]=load("res://art/"+key+".webp")
  textures.nature=load("res://art/nature.png")
  textures.shared=load("res://art/shared.png")
+ textures.tops=load("res://art/tops.png")
  for model in db.catalog.values():
   if model.get("marine",false):
-   textures[model.texture]=load("res://art/"+model.texture+".png")
+   for look in model.get("looks",[model]):textures[look.texture]=load("res://art/"+look.texture+".png")
  var file=FileAccess.open("res://data/meshes.bin",FileAccess.READ)
  while file.get_position()<file.get_length():
   var size=file.get_32()
+  # The top bit marks a realistic model with height map coordinates in UV2.
+  var real=size>=2147483648
+  size&=2147483647
   var data=[]
   data.resize(Mesh.ARRAY_MAX)
   data[Mesh.ARRAY_VERTEX]=file.get_buffer(size*12).to_vector3_array()
   data[Mesh.ARRAY_NORMAL]=file.get_buffer(size*12).to_vector3_array()
   data[Mesh.ARRAY_COLOR]=file.get_buffer(size*16).to_color_array()
   data[Mesh.ARRAY_TEX_UV]=file.get_buffer(size*8).to_vector2_array()
+  if real:data[Mesh.ARRAY_TEX_UV2]=file.get_buffer(size*8).to_vector2_array()
   var mesh=ArrayMesh.new()
   mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
   meshes.append(mesh)
@@ -70,6 +75,7 @@ func _init(parent):
   var m=ShaderMaterial.new()
   m.shader=preload("res://armor.gdshader")
   m.set_shader_parameter("atlas",textures.materials)
+  m.set_shader_parameter("tops",textures.tops)
   var color=Color(c)
   palette.append(color)
   m.set_shader_parameter("team",Vector3(color.r,color.g,color.b))
@@ -92,7 +98,7 @@ func _init(parent):
  white.fill(Color.WHITE)
  white.generate_mipmaps()
  fog=ImageTexture.create_from_image(white)
- fx=preload("res://projectiles.gd").new(scene,textures.effects,team_mats)
+ fx=preload("res://projectiles.gd").new(scene,textures.effects,team_mats,meshes,db.get("rounds",{}))
 
 var shade
 var visibility
@@ -261,7 +267,7 @@ func make(u):
  if model and u[1]!=k:
   model=model.duplicate()
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
- var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
+ var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"look":id,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
  if b and not def.get("surface",false) and k!="field":clear_scars(u[3],u[4],def.get("span",size))
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
@@ -1019,7 +1025,9 @@ func infantry_frame(rig,seat,pose):
  var frame=pose*int(m.dirs)+direction
  rig.pose=pose
  if frame!=rig.frame:
-  rig.sprite.material_override=sheet(m.get("texture","marine"),frame,int(m.dirs),int(m.poses),seat,m.anchor)
+  # Workers come in several trades. The unit ID picks one for life.
+  var looks=m.get("looks",[m])
+  rig.sprite.material_override=sheet(looks[posmod(int(rig.get("look",0)),looks.size())].texture,frame,int(m.dirs),int(m.poses),seat,m.anchor)
   rig.frame=frame
 
 func unit_layers(rig,mask):
