@@ -205,6 +205,7 @@ node tools/chat_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
+godot --headless --script tools/replay_test.gd
 godot --headless --script tools/islands_test.gd
 godot --headless --script tools/crew_test.gd
 godot --headless --script tools/repair_test.gd

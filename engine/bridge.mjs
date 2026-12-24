@@ -17,6 +17,7 @@ let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set()
 let survey=0
 // Depletion stage last sent per resource node: a tree is felled once cut, bushes and heaps shrink in thirds.
 let stages=new Map()
+let replay=null
 let explored=new Uint8Array(N*N)
 import {tileFrame,barrier,lineQuote} from './barriers.mjs'
 import {front} from './conquest.mjs'
@@ -68,6 +69,7 @@ function terrain(){
    oilFields:[...w.reserves.values()].map(a=>[a.x,a.y])})
 }
 function start(r,id=0,large=false,solo=false){
+ replay=null
  survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
  explored.fill(!online&&r.reveal===1?108:0)
  lastNet=Date.now();pause=stress;speed=!online&&r.speed===2?2:1;queue=[];history=[];next=target=0;lastFx=-1
@@ -93,6 +95,19 @@ function scores(){
 }
 function snapshot(){
  if(socket.writableLength>500000)return
+ // A late order may take several slices to reconstruct. Never publish
+ // historical positions, contacts or effects as the current battlefield.
+ if(replay&&w.tick<replay.view.tick&&w.win===-1)return
+ let correction
+ if(replay){
+  const restored=[]
+  for(const a of w.objs)if(a.i<0&&!resources.has(a.id)){
+   restored.push(a.id)
+   resources.add(a.id)
+  }
+  correction={restored,stable:replay.stable}
+  replay=null
+ }
  const contacts=new Set()
  const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
  if(stress||p.god||!online&&room.reveal===2)vis.fill(255)
@@ -138,7 +153,7 @@ function snapshot(){
   (survey<0?!w.block[-survey]:node.i===-1)
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
  send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
-  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,
+  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,correction,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
 async function api(op,extra={}){
@@ -154,14 +169,23 @@ async function sync(gen){
    const v=await api('sync',{q,batch,after:seq})
    if(gen!==generation)return
    lastNet=Date.now();q=[]
+   let rewind=false
    for(const item of v.orders){
     seq=item.seq;let id=item.seat+'#'+item.nonce;if(seen.has(id))continue;seen.add(id)
     const at=Math.max(0,Math.floor((item.stamp-room.start)/100))
-    history.push({at,seat:item.seat,c:JSON.parse(item.data)})
-    if(at<w.tick){w=new World(room);next=0;lastFx=w.tick;terrain()}
+    const c=JSON.parse(item.data)
+    history.push({at,seat:item.seat,c})
+    if(at<w.tick||replay&&at<replay.view.tick){
+     replay??={view:w,changed:Infinity}
+     // Chat changes no entity IDs. Other orders can change the order
+     // in which new IDs are assigned, starting with this tick.
+     if(c.kind!=='chat')replay.changed=Math.min(replay.changed,at)
+     if(at<w.tick)rewind=true
+    }
    }
+   if(rewind){w=new World(room);next=0;replay.stable=undefined}
    if(v.orders.length===256)continue
-   target=Math.max(0,Math.floor((v.clock-room.start)/100))
+   target=Math.max(target,Math.floor((v.clock-room.start)/100))
   }catch{await new Promise(r=>setTimeout(r,850))}
   await new Promise(r=>setTimeout(r,queue.length?5:135))
  }
@@ -173,7 +197,7 @@ async function handle(m){
  }
  if(m.op==='reset'){
   if(room?.code&&!online)api('leave').catch(()=>{})
-  generation++;w=room=null;online=false;return
+  generation++;w=room=replay=null;online=false;return
  }
  if(m.op==='solo'){
   generation++
@@ -222,10 +246,12 @@ async function handle(m){
    send({lobby:v})
   }catch(e){if(gen===generation)send({error:e.message})}
  }else if(w){
+  // Input feedback must refer to the same world the player can see.
+  const view=replay?.view??w
   if(m.op==='inspect'&&Number.isInteger(m.id))survey=m.id
-  if(m.op==='check'){let pt=w.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(w,seat,m.start,cell(pt.x,pt.y)):(barrier(m.k)||m.k==='road')?lineQuote(w,seat,m.k,m.start,cell(pt.x,pt.y),N):{valid:w.site(m.k,pt,seat)})});return}
+  if(m.op==='check'){let pt=view.snap(m.k,m.x,m.y);send({check:m.k,...pt,...(m.k==='pipe'?quote(view,seat,m.start,cell(pt.x,pt.y)):(barrier(m.k)||m.k==='road')?lineQuote(view,seat,m.k,m.start,cell(pt.x,pt.y),N):{valid:view.site(m.k,pt,seat)})});return}
   if(m.op==='command'){
-   if(m.mark)send({mark:m.mark,slots:w.markers(seat,m.data)})
+   if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
    if(online){queue.push(m.data);return}
    w.command(seat,m.data);w.recount()
   }
@@ -249,6 +275,7 @@ setInterval(()=>{
  if(speed===1&&half)return
  let times=online?Math.min(50,Math.max(target-w.tick,0)):1
  for(let t=0;t<times&&w.win===-1;t++){
+  if(replay&&w.tick===replay.changed)replay.stable=w.last
   while(next<history.length&&history[next].at<=w.tick){
    const c=history[next++];w.command(c.seat,c.c)
   }

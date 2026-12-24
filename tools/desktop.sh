@@ -33,6 +33,7 @@ node tools/check.mjs
 godot --headless --import
 timeout 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
+timeout 35 godot --headless --script tools/replay_test.gd
 godot --headless --script tools/crew_test.gd 2>&1 | tee "$out/crew.log"
 if grep -q "ERROR:" "$out/crew.log"; then exit 1; fi
 timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repair.log"
