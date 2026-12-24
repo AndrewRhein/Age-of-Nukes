@@ -36,9 +36,9 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `works` | Artillery factory | Worker | 1970s | 9 | building-standard/works |
 | `airport` | Airfield | Worker | 2000s | 9 | building-standard/airport |
 | `heliport` | Helipad | Worker | 2000s | 9 | building-standard/heliport |
-| `droneBase` | Drone facility | Worker | Current day | 9 | building-standard/droneBase |
+| `droneBase` | Drone facility | Worker | Modern Day | 9 | building-standard/droneBase |
 | `port` | Naval yard | Worker | 1970s | 9 | building-standard/port |
-| `shipyard` | Advanced shipyard | Worker | Current day | 9 | building-standard/shipyard |
+| `shipyard` | Advanced shipyard | Worker | Modern Day | 9 | building-standard/shipyard |
 | `armory` | Armory | Worker | 2000s | 9 | building-standard/armory |
 | `research` | Military research center | Worker | 2000s | 9 | building-standard/research |
 | `repair` | Repair depot | Worker | 2000s | 9 | building-standard/repair |
@@ -53,14 +53,14 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `bunker` | Machine gun bunker | Worker | 1970s | 9 | building-standard/bunker |
 | `atGun` | Anti-tank emplacement | Worker | 2000s | 11 | building-standard/atGun |
 | `flak` | Anti-aircraft emplacement | Worker | 2000s | 12 | building-standard/flak |
-| `samSite` | SAM battery | Worker | Current day | 20 | building-standard/samSite |
+| `samSite` | SAM battery | Worker | Modern Day | 20 | building-standard/samSite |
 | `coastal` | Coastal battery | Worker | 2000s | 19 | building-standard/coastal |
 | `lab` | Radar station | Worker | 2000s | 26 | building-standard/lab |
 | `wall` | Concrete wall | Worker | 1970s | 9 | building-standard/wall |
 | `reinforced` | Reinforced wall | Worker | 2000s | 9 | building-standard/reinforced |
 | `gate` | Gate | Worker | 1970s | 9 | building-standard/wall-gate |
 | `fort` | Military base | Worker | 2000s | 16 | building-standard/fort |
-| `silo` | Nuclear missile silo | Worker | Current day | 9 | building-standard/silo |
+| `silo` | Nuclear missile silo | Worker | Modern Day | 9 | building-standard/silo |
 
 ## Infrastructure (6)
 
@@ -69,7 +69,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `pipe` | Pipeline | Worker | 1970s | 2 | kit |
 | `road` | Road | Worker | 1970s | 9 | building-standard/road |
 | `bridge` | Bridge | Worker | 1970s | 9 | building-standard/bridge |
-| `runway` | Runway | Worker | Current day | 9 | building-standard/runway |
+| `runway` | Runway | Worker | Modern Day | 9 | building-standard/runway |
 | `outpost` | Watch post | Worker | 1970s | 13 | building-standard/outpost |
 | `fieldRepair` | Field repair station | Worker | 2000s | 9 | building-standard/fieldRepair |
 
@@ -92,13 +92,13 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `rocket` | Anti-tank infantry | Barracks | 1970s | 11 | us-javelin |
 | `manpad` | Anti-air infantry | Barracks | 2000s | 14 | ua-stinger |
 | `sniper` | Sniper | Military academy | 2000s | 16 | ru-svd |
-| `mortar` | Mortar team | Barracks | 1970s | 12 | fi-mortar |
+| `mortar` | Mortar team | Barracks | 1970s | 13 | fi-mortar |
 | `medic` | Combat medic | Military academy | 2000s | 10 | us-medic |
 | `engineer` | Combat engineer | Military academy | 2000s | 11 | de-breacher |
 | `scout` | Scout | Barracks | 1970s | 18 | ph-scout |
 | `dog` | Scout dog | Barracks | 1970s | 16 | kit-dog |
-| `operator` | FPV drone operator | Military academy | Current day | 12 | us-drone-op |
-| `special` | Special forces | Military academy | Current day | 15 | us-seal |
+| `operator` | FPV drone operator | Military academy | Modern Day | 12 | us-drone-op |
+| `special` | Special forces | Military academy | Modern Day | 15 | us-seal |
 | `flamer` | Flamethrower | Barracks | 1970s | 10 | ru-rpo |
 
 ## Vehicles (15)
@@ -117,7 +117,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `arty` | Self-propelled artillery | Artillery factory | 1970s | 15 | 2s19m2 |
 | `mlrs` | Rocket artillery | Artillery factory | 2000s | 16 | tornado-g |
 | `aa` | Mobile anti-aircraft gun | Artillery factory | 1970s | 13 | pantsir-s1 |
-| `sam` | Mobile SAM launcher | Artillery factory | Current day | 18 | pantsir-s1 |
+| `sam` | Mobile SAM launcher | Artillery factory | Modern Day | 18 | pantsir-s1 |
 | `radar` | Mobile radar | Vehicle factory | 2000s | 26 | pantsir-s1 |
 | `recovery` | Recovery vehicle | Vehicle factory | 2000s | 10 | btr-mdm |
 
@@ -125,9 +125,9 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `drone` | Reconnaissance drone | Drone facility | Current day | 22 | tb2 |
-| `fpv` | One-way drone | FPV drone operator | Current day | 1 | kit |
-| `strikeDrone` | Attack drone | Drone facility | Current day | 14 | mq9-reaper |
+| `drone` | Reconnaissance drone | Drone facility | Modern Day | 22 | tb2 |
+| `fpv` | One-way drone | FPV drone operator | Modern Day | 1 | kit |
+| `strikeDrone` | Attack drone | Drone facility | Modern Day | 14 | mq9-reaper |
 | `apache` | Attack helicopter | Helipad | 2000s | 14 | ah64e |
 | `lift` | Transport helicopter | Helipad | 2000s | 13 | uh60m |
 | `fighter` | Fighter | Airfield | 2000s | 18 | f22-raptor |
@@ -135,7 +135,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `cas` | Ground attack aircraft | Airfield | 2000s | 14 | a10c |
 | `bomber` | Strategic bomber | Airfield | 2000s | 15 | b2-spirit |
 | `airlift` | Transport aircraft | Airfield | 2000s | 13 | c17 |
-| `awacs` | Early warning aircraft | Airfield | Current day | 32 | e3-sentry |
+| `awacs` | Early warning aircraft | Airfield | Modern Day | 32 | e3-sentry |
 
 ## Navy (11)
 
@@ -146,11 +146,11 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `corvette` | Corvette | Naval yard | 2000s | 16 | se-visby |
 | `frigate` | Frigate | Naval yard | 2000s | 18 | fr-fremm |
 | `ship` | Destroyer | Naval yard | 2000s | 17 | us-burke |
-| `cruiser` | Cruiser | Advanced shipyard | Current day | 20 | cn-type055 |
-| `battleship` | Battleship | Advanced shipyard | Current day | 22 | us-zumwalt |
-| `sub` | Attack submarine | Advanced shipyard | Current day | 14 | us-virginia |
-| `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | us-ohio |
-| `carrier` | Aircraft carrier | Advanced shipyard | Current day | 22 | us-ford |
+| `cruiser` | Cruiser | Advanced shipyard | Modern Day | 20 | cn-type055 |
+| `battleship` | Battleship | Advanced shipyard | Modern Day | 22 | us-zumwalt |
+| `sub` | Attack submarine | Advanced shipyard | Modern Day | 14 | us-virginia |
+| `missileSub` | Missile submarine | Advanced shipyard | Modern Day | 21 | us-ohio |
+| `carrier` | Aircraft carrier | Advanced shipyard | Modern Day | 22 | us-ford |
 | `tender` | Repair ship | Naval yard | 2000s | 15 | navies/hospital |
 
 ## Technology tree
@@ -158,67 +158,67 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Program | Producer | Epoch | Requirements | Effect |
 |---|---|---|---|---|
 | Military academy | Worker | 2000s | Barracks | Train specialist infantry. |
-| Drone facility | Worker | Current day | Military research center | Launch reconnaissance and strike drones. |
-| Advanced shipyard | Worker | Current day | Naval yard | Build heavy ships and submarines on the shoreline. |
-| Nuclear missile silo | Worker | Current day | Military research center, Optics | Includes one missile. Construction is public. First launch starts an eight-minute deadline to win. |
-| FPV drone operator | Military academy | Current day | Optics | Right-click a surface target. One fragile strike drone, then 30 seconds to reload. |
-| Special forces | Military academy | Current day | Armory, Fire control | Elite mobile infantry. |
+| Drone facility | Worker | Modern Day | Military research center | Launch reconnaissance and strike drones. |
+| Advanced shipyard | Worker | Modern Day | Naval yard | Build heavy ships and submarines on the shoreline. |
+| Nuclear missile silo | Worker | Modern Day | Military research center, Optics | Includes one missile. Construction is public. First launch starts an eight-minute deadline to win. |
+| FPV drone operator | Military academy | Modern Day | Optics | Right-click a surface target. One fragile strike drone, then 30 seconds to reload. |
+| Special forces | Military academy | Modern Day | Armory, Fire control | Elite mobile infantry. |
 | Heavy tank | Tank factory | 2000s | Armory | Slow breakthrough armor. |
 | Rocket artillery | Artillery factory | 2000s | Armory | Wide-area bombardment. |
-| Mobile SAM launcher | Artillery factory | Current day | Military research center, Optics | Long-range air defense. |
-| Attack drone | Drone facility | Current day | Military research center, Optics | Light surface strikes. Fragile and slow to reload. |
-| Early warning aircraft | Airfield | Current day | Military research center | Wide-area airborne surveillance. |
-| Battleship | Advanced shipyard | Current day | Composite armor | Heavy naval bombardment. |
-| Missile submarine | Advanced shipyard | Current day | Military research center, Optics | Dives to bombard surface targets. Firing reveals a contact for two minutes. |
-| Aircraft carrier | Advanced shipyard | Current day | Airfield | Three mobile refueling berths and air defense. |
+| Mobile SAM launcher | Artillery factory | Modern Day | Military research center, Optics | Long-range air defense. |
+| Attack drone | Drone facility | Modern Day | Military research center, Optics | Light surface strikes. Fragile and slow to reload. |
+| Early warning aircraft | Airfield | Modern Day | Military research center | Wide-area airborne surveillance. |
+| Battleship | Advanced shipyard | Modern Day | Composite armor | Heavy naval bombardment. |
+| Missile submarine | Advanced shipyard | Modern Day | Military research center, Optics | Dives to bombard surface targets. Firing reveals a contact for two minutes. |
+| Aircraft carrier | Advanced shipyard | Modern Day | Airfield | Three mobile refueling berths and air defense. |
 | Fire control | Armory | 2000s | — | +25% damage for all armed units. |
 | Composite armor | Armory | 2000s | — | Armored units take 20% less damage. |
-| Logistics | University | 2000s | — | Workers carry 20 per load instead of 14. |
+| Logistics | University | 2000s | — | Workers carry 50 per load instead of 35. |
 | Optics | Military research center | 2000s | — | +2 sight for every unit and building. |
 | Advance to 2000s | Headquarters | 1970s | — | Unlock aircraft, industry, specialists and second-tier research. |
-| Advance to current day | Headquarters | 2000s | — | Unlock drones, advanced ships and final upgrades. |
-| Crop rotation | Barn | 2000s | — | Food gathering takes 2.0 s per load. Includes field labor. |
-| Precision farming | Barn | Current day | Crop rotation | Food gathering takes 1.6 s per load. Includes field labor. |
-| Power saws | Lumberyard | 2000s | — | Timber gathering takes 2.0 s per load. Travel time stays the same. |
-| Timber harvesters | Lumberyard | Current day | Power saws | Timber gathering takes 1.6 s per load. Travel time stays the same. |
-| Power drills | Mining camp | 2000s | — | Steel gathering takes 2.0 s per load. Travel time stays the same. |
-| Automated mining | Mining camp | Current day | Power drills | Steel gathering takes 1.6 s per load. Travel time stays the same. |
-| Pump controls | Refinery | 2000s | — | Each connected pump draws 5 oil/s. Field reserves stay finite. |
-| Smart pumps | Refinery | Current day | Pump controls | Each connected pump draws 6 oil/s. Field reserves stay finite. |
+| Advance to Modern Day | Headquarters | 2000s | — | Unlock drones, advanced ships and final upgrades. |
+| Crop rotation | Barn | 2000s | — | Food gathering takes 9.6 s per load. Includes field labor. |
+| Precision farming | Barn | Modern Day | Crop rotation | Food gathering takes 7.7 s per load. Includes field labor. |
+| Power saws | Lumberyard | 2000s | — | Timber gathering takes 9.6 s per load. Travel time stays the same. |
+| Timber harvesters | Lumberyard | Modern Day | Power saws | Timber gathering takes 7.7 s per load. Travel time stays the same. |
+| Power drills | Mining camp | 2000s | — | Steel gathering takes 9.6 s per load. Travel time stays the same. |
+| Automated mining | Mining camp | Modern Day | Power drills | Steel gathering takes 7.7 s per load. Travel time stays the same. |
+| Pump controls | Refinery | 2000s | — | Each connected pump draws 5 oil/s. A spent field keeps giving a quarter of that. |
+| Smart pumps | Refinery | Modern Day | Pump controls | Each connected pump draws 6 oil/s. A spent field keeps giving a quarter of that. |
 | Rifleman · 2000s | Barracks | 2000s | — | All rifleman units gain 15 HP and 2 attack. |
-| Rifleman · Current day | Barracks | Current day | Armory, Rifleman · 2000s | All rifleman units gain 15 HP and 2 attack. |
+| Rifleman · Modern Day | Barracks | Modern Day | Armory, Rifleman · 2000s | All rifleman units gain 15 HP and 2 attack. |
 | Machine gunner · 2000s | Barracks | 2000s | — | All machine gunner units gain 18 HP and 1 attack. |
-| Machine gunner · Current day | Barracks | Current day | Armory, Machine gunner · 2000s | All machine gunner units gain 18 HP and 1 attack. |
+| Machine gunner · Modern Day | Barracks | Modern Day | Armory, Machine gunner · 2000s | All machine gunner units gain 18 HP and 1 attack. |
 | Scout · 2000s | Barracks | 2000s | — | All scout units gain 10 HP and 1 attack. |
-| Scout · Current day | Barracks | Current day | Armory, Scout · 2000s | All scout units gain 10 HP and 1 attack. |
+| Scout · Modern Day | Barracks | Modern Day | Armory, Scout · 2000s | All scout units gain 10 HP and 1 attack. |
 | Anti-tank infantry · 2000s | Barracks | 2000s | — | All anti-tank infantry units gain 13 HP and 7 attack. |
-| Anti-tank infantry · Current day | Barracks | Current day | Armory, Anti-tank infantry · 2000s | All anti-tank infantry units gain 13 HP and 7 attack. |
+| Anti-tank infantry · Modern Day | Barracks | Modern Day | Armory, Anti-tank infantry · 2000s | All anti-tank infantry units gain 13 HP and 7 attack. |
 | Mortar team · 2000s | Barracks | 2000s | — | All mortar team units gain 14 HP and 7 attack. |
-| Mortar team · Current day | Barracks | Current day | Armory, Mortar team · 2000s | All mortar team units gain 14 HP and 7 attack. |
-| Anti-air infantry · Current day | Barracks | Current day | Armory | All anti-air infantry units gain 13 HP and 7 attack. |
-| Sniper · Current day | Military academy | Current day | Armory | All sniper units gain 11 HP and 10 attack. |
+| Mortar team · Modern Day | Barracks | Modern Day | Armory, Mortar team · 2000s | All mortar team units gain 14 HP and 7 attack. |
+| Anti-air infantry · Modern Day | Barracks | Modern Day | Armory | All anti-air infantry units gain 13 HP and 7 attack. |
+| Sniper · Modern Day | Military academy | Modern Day | Armory | All sniper units gain 11 HP and 10 attack. |
 | Light tank · 2000s | Tank factory | 2000s | — | All light tank units gain 42 HP and 7 attack. |
-| Light tank · Current day | Tank factory | Current day | Armory, Light tank · 2000s | All light tank units gain 42 HP and 7 attack. |
+| Light tank · Modern Day | Tank factory | Modern Day | Armory, Light tank · 2000s | All light tank units gain 42 HP and 7 attack. |
 | Main battle tank · 2000s | Tank factory | 2000s | — | All main battle tank units gain 67 HP and 10 attack. |
-| Main battle tank · Current day | Tank factory | Current day | Armory, Main battle tank · 2000s | All main battle tank units gain 67 HP and 10 attack. |
-| Heavy tank · Current day | Tank factory | Current day | Armory | All heavy tank units gain 102 HP and 14 attack. |
-| Infantry fighting vehicle · Current day | Tank factory | Current day | Armory | All infantry fighting vehicle units gain 48 HP and 5 attack. |
-| Tank destroyer · Current day | Tank factory | Current day | Armory | All tank destroyer units gain 44 HP and 10 attack. |
+| Main battle tank · Modern Day | Tank factory | Modern Day | Armory, Main battle tank · 2000s | All main battle tank units gain 67 HP and 10 attack. |
+| Heavy tank · Modern Day | Tank factory | Modern Day | Armory | All heavy tank units gain 102 HP and 14 attack. |
+| Infantry fighting vehicle · Modern Day | Tank factory | Modern Day | Armory | All infantry fighting vehicle units gain 48 HP and 5 attack. |
+| Tank destroyer · Modern Day | Tank factory | Modern Day | Armory | All tank destroyer units gain 44 HP and 10 attack. |
 | Self-propelled artillery · 2000s | Artillery factory | 2000s | — | All self-propelled artillery units gain 44 HP and 15 attack. |
-| Self-propelled artillery · Current day | Artillery factory | Current day | Armory, Self-propelled artillery · 2000s | All self-propelled artillery units gain 44 HP and 15 attack. |
-| Rocket artillery · Current day | Artillery factory | Current day | Armory | All rocket artillery units gain 37 HP and 14 attack. |
+| Self-propelled artillery · Modern Day | Artillery factory | Modern Day | Armory, Self-propelled artillery · 2000s | All self-propelled artillery units gain 44 HP and 15 attack. |
+| Rocket artillery · Modern Day | Artillery factory | Modern Day | Armory | All rocket artillery units gain 37 HP and 14 attack. |
 | Mobile anti-aircraft gun · 2000s | Artillery factory | 2000s | — | All mobile anti-aircraft gun units gain 35 HP and 3 attack. |
-| Mobile anti-aircraft gun · Current day | Artillery factory | Current day | Armory, Mobile anti-aircraft gun · 2000s | All mobile anti-aircraft gun units gain 35 HP and 3 attack. |
-| Recon vehicle · Current day | Vehicle factory | Current day | Armory | All recon vehicle units gain 22 HP and 2 attack. |
-| Light armored vehicle · Current day | Vehicle factory | Current day | Armory | All light armored vehicle units gain 35 HP and 3 attack. |
-| Armored personnel carrier · Current day | Vehicle factory | Current day | Armory | All armored personnel carrier units gain 46 HP and 2 attack. |
+| Mobile anti-aircraft gun · Modern Day | Artillery factory | Modern Day | Armory, Mobile anti-aircraft gun · 2000s | All mobile anti-aircraft gun units gain 35 HP and 3 attack. |
+| Recon vehicle · Modern Day | Vehicle factory | Modern Day | Armory | All recon vehicle units gain 22 HP and 2 attack. |
+| Light armored vehicle · Modern Day | Vehicle factory | Modern Day | Armory | All light armored vehicle units gain 35 HP and 3 attack. |
+| Armored personnel carrier · Modern Day | Vehicle factory | Modern Day | Armory | All armored personnel carrier units gain 46 HP and 2 attack. |
 | Patrol boat · 2000s | Naval yard | 2000s | — | All patrol boat units gain 39 HP and 3 attack. |
-| Patrol boat · Current day | Naval yard | Current day | Armory, Patrol boat · 2000s | All patrol boat units gain 39 HP and 3 attack. |
-| Corvette · Current day | Naval yard | Current day | Armory | All corvette units gain 63 HP and 7 attack. |
-| Frigate · Current day | Naval yard | Current day | Armory | All frigate units gain 81 HP and 9 attack. |
-| Destroyer · Current day | Naval yard | Current day | Armory | All destroyer units gain 104 HP and 12 attack. |
-| Fighter · Current day | Airfield | Current day | Armory | All fighter units gain 40 HP and 12 attack. |
-| Strike fighter · Current day | Airfield | Current day | Armory | All strike fighter units gain 39 HP and 10 attack. |
-| Ground attack aircraft · Current day | Airfield | Current day | Armory | All ground attack aircraft units gain 49 HP and 12 attack. |
-| Strategic bomber · Current day | Airfield | Current day | Armory | All strategic bomber units gain 56 HP and 17 attack. |
-| Attack helicopter · Current day | Helipad | Current day | Armory | All attack helicopter units gain 36 HP and 7 attack. |
+| Patrol boat · Modern Day | Naval yard | Modern Day | Armory, Patrol boat · 2000s | All patrol boat units gain 39 HP and 3 attack. |
+| Corvette · Modern Day | Naval yard | Modern Day | Armory | All corvette units gain 63 HP and 7 attack. |
+| Frigate · Modern Day | Naval yard | Modern Day | Armory | All frigate units gain 81 HP and 9 attack. |
+| Destroyer · Modern Day | Naval yard | Modern Day | Armory | All destroyer units gain 104 HP and 12 attack. |
+| Fighter · Modern Day | Airfield | Modern Day | Armory | All fighter units gain 40 HP and 12 attack. |
+| Strike fighter · Modern Day | Airfield | Modern Day | Armory | All strike fighter units gain 39 HP and 10 attack. |
+| Ground attack aircraft · Modern Day | Airfield | Modern Day | Armory | All ground attack aircraft units gain 49 HP and 12 attack. |
+| Strategic bomber · Modern Day | Airfield | Modern Day | Armory | All strategic bomber units gain 56 HP and 17 attack. |
+| Attack helicopter · Modern Day | Helipad | Modern Day | Armory | All attack helicopter units gain 36 HP and 7 attack. |

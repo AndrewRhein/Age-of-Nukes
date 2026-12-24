@@ -264,7 +264,7 @@ console.log('Pass: recruits, garrison, transport and ship launches respect block
  w.recount()
  const stock=p.stock[2]
  w.order(worker,node.x,node.y,node)
- run(w,35)
+ run(w,135)
  assert(worker.cargo>0&&worker.job==='return'&&worker.target===far.id,'chose sealed depot')
  const load=worker.cargo
  far.hp=0

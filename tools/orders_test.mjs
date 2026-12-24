@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import {World,N} from '../engine/sim.mjs'
+import {arrive} from '../engine/ballistics.mjs'
+import {World,N,types} from '../engine/sim.mjs'
 import {formations} from '../engine/formations.mjs'
 
 function arena(){
@@ -39,9 +40,11 @@ for(const manual of [false,true]){
  decoy.stance=shooter.stance='passive'
  if(manual)focus(w,u,decoy)
  run(w,1)
+ assert.equal(decoy.hp,decoy.max,'the shot has not arrived yet')
+ run(w,2)
  assert(decoy.hp<decoy.max)
  w.fire(shooter,u)
- run(w,9)
+ run(w,12)
  if(manual){
   assert.equal(u.target,decoy.id)
   assert.equal(shooter.hp,shooter.max)
@@ -73,7 +76,7 @@ for(const stance of ['stand','passive']){
  assert.equal(u.job,'attack');assert.equal(u.target,plane.id)
  assert.equal(r.hp,r.max)
  plane.landed=true
- for(let i=0;i<10;i++){w.tick++;w.stepUnit(u)}
+ for(let i=0;i<10;i++){w.tick++;arrive(w);w.stepUnit(u)}
  assert(plane.hp<plane.max)
  focus(w,u,r);assert.equal(u.target,r.id)
  w.command(0,{ids:[u.id],kind:'stop'})
@@ -91,3 +94,37 @@ for(const stance of ['stand','passive']){
  assert(u.x>101&&t.hp<t.max)
 }
 console.log('Pass: retaliation, pursuit, passive and stand ground, focus through lost access, breach, death, stop and retarget')
+
+// Anything armed goes after an enemy it can see, even one out of range.
+// Stand ground, No attack and unarmed units do not.
+{
+ for(const [k,stance,goes] of [['rifle','aggressive',true],['tank','aggressive',true],['mortar','aggressive',true],['rifle','stand',false],['rifle','passive',false],['worker','aggressive',false],['medic','aggressive',false]]){
+  const w=arena(),u=w.add(0,k,80,91),far=Math.max(3,types[k].vision-1)
+  u.stance=stance
+  const foe=w.add(1,'depot',80+far,91)
+  foe.hp=foe.max=1e6
+  run(w,60)
+  const moved=Math.hypot(u.x-80,u.y-91)>.3
+  if(types[k].range&&types[k].range>=far-1)continue
+  assert.equal(moved,goes,`${k} on ${stance} ${goes?'ignored':'chased'} an enemy ${far} tiles off`)
+ }
+}
+console.log('Pass: units move to attack whatever they can see, by stance')
+// Damage waits for the round. A longer shot takes longer to hurt.
+{
+ const delay=far=>{
+  const w=arena(),u=w.add(0,'tank',80,91),foe=w.add(1,'tank',80+far,91)
+  u.stance='stand';foe.stance='passive';foe.hp=foe.max=1e6
+  w.recount()
+  let fired=0
+  for(let i=0;i<80;i++){
+   w.step()
+   if(!fired&&w.fx.some(f=>f.from===u.id))fired=w.tick
+   if(foe.hp<foe.max){assert(fired,'damage before the shot');return w.tick-fired}
+  }
+  assert.fail('no hit')
+ }
+ const near=delay(2),long=delay(types.tank.range-.5)
+ assert(near>=1&&long>=near,`${near} then ${long} ticks`)
+}
+console.log('Pass: damage lands when the round arrives')

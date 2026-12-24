@@ -80,11 +80,15 @@ console.log('Pass: Shift-drag, junction costs, actual construction, blocked exit
  assert(run(w,150,()=>p.stock[2]>5000))
  assert.equal(p.stock[2],5000+amount)
  assert.equal(u.trade.load,0)
- order(w,u,'go',{x:52,y:64})
- run(w,60,()=>{assert(paved(w,cell(u.x,u.y)))})
+ // An order to go somewhere frees a truck from its road, whatever is in the way.
+ order(w,u,'go',{x:70.5,y:100.5})
+ assert(run(w,260,()=>Math.hypot(u.x-70.5,u.y-100.5)<1),'a truck told to go somewhere stayed on its road')
+ assert(!paved(w,cell(u.x,u.y)))
  assert.equal(p.stock[2],5000+amount)
+ // A new trade order drives it back to the pavement and on along the route.
  order(w,u,'go',b)
- assert(run(w,280,()=>u.trade.load))
+ assert(run(w,480,()=>u.trade.load))
+ assert(paved(w,cell(u.x,u.y)))
  order(w,u,'stop')
  run(w,140)
  assert.equal(p.stock[2],5000+amount)
@@ -126,8 +130,12 @@ console.log('Pass: two-way convoy through bends, shared directions')
  w.recount()
  assert(w.orders(a).includes('cargo')&&types.dock.train.includes('cargo'))
  let maxY=0
+ let angle=u.angle
  // Container vessels crawl at under a third of their old speed.
  assert(run(w,820,()=>{
+  // They swing round gently instead of snapping from side to side.
+  const turn=Math.abs(Math.atan2(Math.sin(u.angle-angle),Math.cos(u.angle-angle)));angle=u.angle
+  assert(turn<.12,'the ship snapped round by '+turn.toFixed(2))
   assert(!w.land[cell(u.x,u.y)])
   maxY=Math.max(maxY,u.y)
   return u.trade.load
@@ -205,3 +213,31 @@ console.log('Pass: terminal trimming, equal pay for bypass, ambush, parked armor
  assert(p.stock[2]-start>=ships[0].trade.value*24,'maritime traffic locked behind a patrol boat')
 }
 console.log('Pass: opposing container services reroute around moored ships on Sunset Basin')
+{
+ // Trucks in both directions share a road that troops keep walking across.
+ // Everyone waits their turn: nobody stands still for long.
+ const w=arena(),[a,b]=depots(w)
+ bend(w)
+ order(w,a,'go',b)
+ const trucks=[]
+ for(let i=0;i<6;i++){
+  let u
+  assert(run(w,200,()=>u=w.spawn(a,'trade')))
+  trucks.push(u);w.recount()
+ }
+ const walkers=Array.from({length:12},(_,i)=>w.add(0,i%3?'rifle':'tank',84+i,94))
+ w.recount()
+ const still=new Map(trucks.map(u=>[u,{x:u.x,y:u.y,n:0}]))
+ let worst=0
+ for(let t=0;t<1500;t++){
+  if(t%150===0)walkers.forEach((u,i)=>order(w,u,'go',{x:84+i,y:t%300?94:102}))
+  w.step()
+  for(const [u,s] of still){
+   if(Math.hypot(u.x-s.x,u.y-s.y)>.5){s.x=u.x;s.y=u.y;s.n=0}
+   else worst=Math.max(worst,++s.n)
+  }
+ }
+ assert(worst<150,`a truck stood still for ${worst/10} seconds`)
+ assert(trucks.every(u=>w.ids[u.id]))
+}
+console.log('Pass: trucks give way to crossing traffic without jamming')

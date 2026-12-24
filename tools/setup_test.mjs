@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {World,types,maps,N,POP,cell} from '../engine/sim.mjs'
-import {desert,sizes,plenty} from '../engine/maps.mjs'
+import {desert,sizes,edges,plenty} from '../engine/maps.mjs'
 import {regions} from '../engine/regions.mjs'
 // Setup screen options and the desert maps.
 const seats=n=>Array.from({length:n},(_,i)=>({name:'P'+i,civ:i%4,bot:i>0}))
@@ -14,10 +14,24 @@ for(const map of [0,1,2]){
  assert.deepEqual(a.players[0].stock,b.players[0].stock)
 }
 assert.deepEqual(maps.slice(3),['Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands'])
-// Island maps ignore the size option.
-for(const map of [6,7]){
- const a=new World({players:seats(4),map,seed:5,size:0}),b=new World({players:seats(4),map,seed:5,size:2})
- assert.deepEqual(Array.from(a.terrain),Array.from(b.terrain),maps[map]+' has one size')
+// The size option sets the edge of the battlefield itself, on every map, and
+// the land keeps its share of it.
+for(let map=0;map<maps.length;map++){
+ const share=[]
+ for(let size=0;size<sizes.length;size++){
+  const w=new World({players:seats(2),map,seed:5,size})
+  assert.equal(N,edges[size],maps[map]+' '+sizes[size])
+  assert.equal(w.terrain.length,edges[size]**2)
+  share.push(w.land.reduce((a,b)=>a+b,0)/N**2)
+  run(w,5)
+ }
+ // Home islands stop shrinking once an opening city would no longer fit.
+ assert(Math.max(...share)-Math.min(...share)<(map>5?.15:.08),maps[map]+' land share '+share.map(v=>v.toFixed(2)))
+}
+// Worlds of different sizes can be stepped in turn.
+{
+ const a=new World({players:seats(2),map:0,seed:5,size:0}),b=new World({players:seats(2),map:0,seed:5,size:3})
+ run(a,3);assert.equal(N,144);run(b,3);assert.equal(N,248);run(a,3);assert.equal(N,144)
 }
 
 // Every desert map and size: valid starts, open sand, and the same nearby

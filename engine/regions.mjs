@@ -1,21 +1,25 @@
 import {types} from './roster.mjs'
+// Which map a unit travels on. Submarines keep to deep water.
+export const regionKey=u=>types[u.k]?.sub?'deep':types[u.k]?.sea?'water':types[u.k]?.woods?'woods'+u.i:u.i
 // The diagonal rule requires both adjacent cardinal moves to be legal,
 // so four-way flood fill gives exactly the same components as eight-way A*.
 // Reuse them across simultaneous orders. Land gates are owner-specific.
 export function regions(w,u,n,sea){
  // Units that run through forest (scout dogs) see a different map.
  const woods=!sea&&!!types[u.k]?.woods
- const key=sea?'water':woods?'woods'+u.i:u.i
+ const key=regionKey(u)
  const byTeam=w.regions??={}
  if(byTeam[key])return byTeam[key]
- // Only finished friendly gates grant a team private land access. Share
+ // Only finished, unlocked friendly gates grant a team private land access. Share
  // the base flood fill between teams without gates, including after each
  // tree falls. Retain the team key for the short-route probe in World.
- const shared=!sea&&!w.owned.some(o=>o.k==='gate'&&o.i===u.i&&!o.build)
+ const shared=!sea&&!w.owned.some(o=>o.k==='gate'&&!o.build&&!o.locked&&w.allied(o.i,u.i))
  const common=woods?'woodsLand':'land'
  if(shared&&byTeam[common])return byTeam[key]=byTeam[common]
+ // Not from where this unit stands: one inside a locked door may still leave.
+ const kind={k:u.k,i:u.i}
  const labels=new Int32Array(n*n),edges=[[]],queue=new Int32Array(n*n)
- for(let i=0;i<labels.length;i++)if(w.walkable(u,i))labels[i]=-1
+ for(let i=0;i<labels.length;i++)if(w.walkable(kind,i))labels[i]=-1
  for(let seed=0;seed<labels.length;seed++){
   if(labels[seed]!==-1)continue
   const id=edges.length,border=[]

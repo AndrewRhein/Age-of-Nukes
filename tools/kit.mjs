@@ -961,7 +961,9 @@ function siteStates(k,slot){
  if(!e)throw Error('No standard sprites for '+k)
  const portrait=next++,v=e.variants[0],{work,ruin,ruin2}=spriteTile(e,0)
  spritePortrait(e,v,portrait)
- return {slot,portrait,portraitSpan:v.span,portraitAnchor:v.anchor,work,ruin,ruin2}
+ // A building that can face four ways has a site and wrecks for each of them.
+ const turns=e.variants.length>1?e.variants.map((_,row)=>{const {work,ruin,ruin2}=spriteTile(e,row);return {work,ruin,ruin2,face:spriteFrame(e,e.variants[row],'build')}}):undefined
+ return {slot,portrait,portraitSpan:v.span,portraitAnchor:v.anchor,work,ruin,ruin2,...(turns?{turns}:{})}
 }
 function standardSites(types,catalog){
  const skins={}
@@ -977,7 +979,7 @@ function standardSites(types,catalog){
   if(k==='field')variants[0].slot=e.variants[0].frames.grow1
   const portrait=next++
   spritePortrait(e,e.variants[0],portrait)
-  const footprint=k==='gate'?[1,4]:['wall','reinforced'].includes(k)?[1,1]:e.footprint
+  const footprint=k==='gate'?[1,6]:['wall','reinforced'].includes(k)?[1,1]:e.footprint
   const tile={kit:true,flat:true,name:e.name,source:standard+'/'+e.variants[0].id,...variants[0],portrait,footprint,tip:null,turret:false}
   if(e.skin){(skins[k]??=[]).push(tile);continue}
   if(variants.length>1)tile.variants=variants.map(v=>({...v,portrait}))

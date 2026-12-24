@@ -5,8 +5,13 @@
 // best nearby land, with shared features copied to every gap of the ring.
 import {islandMap,islandStarts,islandHeight,TEAM_ISLANDS} from './islands.mjs'
 export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate']
-export const sizes=['Small','Medium','Large']
-export const scales=[.74,.87,1]
+// A map size is the edge of the square battlefield in tiles. The land, the
+// starts, the shared features and the sea around them all scale with it, so
+// a small map is a small battlefield and not a small island on a large sea.
+export const sizes=['Small','Medium','Large','Huge']
+export const edges=[144,176,208,248]
+const BASE=208
+export const scales=edges.map(n=>n/BASE)
 export const desert=map=>biomes[map]==='desert'
 // Starting stock multipliers for Low, Standard, High and Very high.
 export const plenty=[.5,1,2,4]
@@ -23,13 +28,19 @@ const random=seed=>()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/42949672
 const seatCount=room=>Math.max(2,Math.min(MAX_SEATS,room.players?.length??room.count??4))
 // The original two- and four-seat layouts. Everything else uses the ring.
 export const ringLayout=room=>![2,4].includes(seatCount(room))
-// Island maps are laid out for ports and landings, so they have one size.
-// A crowded ring on a small map widens the land until every start fits.
+// Home islands on a ring keep this distance, and the ring this radius.
+const ISLAND_SPACING=40,ISLAND_RING=Math.hypot(56,56)
+// A crowded ring on a small map grows the whole map until every start fits.
 const scaleOf=room=>{
- if(islandMap(room.map))return 1
  const s=scales[room.size]??1,n=seatCount(room)
- return ringLayout(room)?Math.max(s,Math.min(1,SPACING/2/Math.sin(Math.PI/n)/RING)):s
+ // Team Islands keeps two short rows per coast, so many seats need the room.
+ if(room.map===TEAM_ISLANDS)return Math.max(s,n>4?1:n>2?.8:0)
+ if(!ringLayout(room))return s
+ const need=islandMap(room.map)?ISLAND_SPACING/ISLAND_RING:SPACING/RING
+ return Math.max(s,Math.min(1,need/2/Math.sin(Math.PI/n)))
 }
+// Edge of this match's battlefield in tiles, always a multiple of eight.
+export const mapEdge=room=>Math.min(edges.at(-1),Math.ceil(BASE*scaleOf(room)/8-1e-9)*8)
 
 // Alliance key per seat. Seats on the same team share a key; a free-for-all
 // seat (team 0) keeps its own. Team Islands always plays north against south.
@@ -66,26 +77,26 @@ function dryness(height,x,y,r=11){
 // Team Islands: team 1 holds the northern coast, team 2 the southern one.
 // Up to three seats share one row; more use a second, staggered row.
 function coasts(room,mid){
- const n=seatCount(room),out=[]
+ const n=seatCount(room),s=scaleOf(room),out=[]
  for(const side of [0,1]){
   const seats=[...Array(n).keys()].filter(i=>i%2===side),m=seats.length
   const rows=m<=3?[seats]:[seats.slice(0,Math.ceil(m/2)),seats.slice(Math.ceil(m/2))]
   rows.forEach((row,r)=>{
-   const depth=rows.length===1?56:r?70:42,step=rows.length===1&&m===2?112:row.length===2?64:48
+   const depth=(rows.length===1?56:r?70:42)*s,step=(rows.length===1&&m===2?112:row.length===2?64:48)*s
    row.forEach((seat,k)=>{
-    const u=(k-(row.length-1)/2)*step+(rows.length>1?(r?12:-12):0)
+    const u=(k-(row.length-1)/2)*step+(rows.length>1?(r?12:-12)*s:0)
     out[seat]=[Math.round(mid+u),Math.round(mid+(side?depth:-depth))]
    })
   })
  }
  return out
 }
-// Start points. Smaller maps move them toward the centre.
-export function startPoints(room,points=classic,mid=104){
+// Start points, spread in proportion to the map.
+export function startPoints(room,points=classic,mid=mapEdge(room)/2){
  const n=seatCount(room),order=ringOrder(room)
  if(!ringLayout(room)){
   const s=scaleOf(room)
-  const base=islandMap(room.map)?islandStarts:points.map(([a,b])=>[Math.round(mid+(a-mid)*s),Math.round(mid+(b-mid)*s)])
+  const base=(islandMap(room.map)?islandStarts:points).map(([a,b])=>[Math.round(mid+(a-BASE/2)*s),Math.round(mid+(b-BASE/2)*s)])
   // Slots in angular order around the centre.
   const slots=n===2?[base[0],base[1]]:[base[0],base[2],base[1],base[3]]
   const out=[]
@@ -96,7 +107,7 @@ export function startPoints(room,points=classic,mid=104){
  const out=[]
  if(islandMap(room.map)){
   // Every seat gets its own home island on one ring.
-  const r=Math.hypot(56,56)
+  const r=ISLAND_RING*scaleOf(room)
   order.forEach((seat,k)=>{
    const a=-Math.PI*.75+k*Math.PI*2/n
    out[seat]=[Math.round(mid+Math.cos(a)*r),Math.round(mid+Math.sin(a)*r)]
@@ -104,7 +115,7 @@ export function startPoints(room,points=classic,mid=104){
   return out
  }
  const s=scaleOf(room),height=natural(room,mid)
- const radius=Math.min(82,Math.max(RING*s,SPACING/2/Math.sin(Math.PI/n)))
+ const radius=Math.min(82*Math.max(1,s),Math.max(RING*s,SPACING/2/Math.sin(Math.PI/n)))
  const gap=2*radius*Math.sin(Math.PI/n)
  const placed=[]
  order.forEach((seat,k)=>{
@@ -145,10 +156,12 @@ export function quarters(x,y,mid){
 // ground between seats is copied to every gap of the ring.
 export function desertPlan(room,bases,mid){
  const s=scaleOf(room)
+ // A seat's own supplies stay within reach on a Huge map.
+ const own=Math.min(1,s)
  const dunes=room.map===5
  const ring=ringLayout(room),n=ring?bases.length:4
- const plan={ponds:[],groves:[],rocks:[],food:[],oil:[],sym:ring?1:4,spin:ring?n:1,shared:{ponds:[],groves:[],rocks:[],food:[]}}
- if(ring)plan.per={groves:2,rocks:1,food:1}
+ const plan={ponds:[],groves:[],woods:[],rocks:[],food:[],oil:[],sym:ring?1:4,spin:ring?n:1,shared:{ponds:[],groves:[],woods:[],rocks:[],food:[]}}
+ if(ring)plan.per={groves:2,woods:1,rocks:1,food:1}
  // Each seat: a forward oasis, a side woodline, a steel outcrop and oil.
  for(const [bx,by] of ring?bases:[bases[0]]){
   let fx=mid-bx,fy=mid-by
@@ -165,17 +178,23 @@ export function desertPlan(room,bases,mid){
    }
   }
   // A crowded ring keeps each seat's features inside its own slice.
-  const k=ring?Math.min(1,len/(23*s+8)):1
-  const [ox,oy]=at(23*s*k,7)
+  const k=ring?Math.min(1,len/(23*own+8)):1
+  const [ox,oy]=at(23*own*k,7)
   plan.ponds.push([ox,oy,dunes?1.9:2.7])
   plan.groves.push([ox,oy,dunes?10:16,3.6,6.2])
   plan.food.push([ox,oy,5,4.2])
-  plan.groves.push([...at(-3,ring?15:16*s+2),22,0,3.4])
-  plan.rocks.push([...at(9*s,ring?-15:-18*s),6])
-  plan.oil.push(at(31*s*k,ring?-11:-9*s))
+  plan.groves.push([...at(-3,ring?15:16*own+2),22,0,3.4])
+  plan.rocks.push([...at(9*own,ring?-15:-18*own),6])
+  plan.oil.push(at(31*own*k,ring?-11:-9*own))
+  // A real wood: a solid stand of trees between the oasis and the oil.
+  plan.woods.push([...at(22*own*k,-5),3.8])
  }
- // A palm ring around the central lake.
- if(room.map===4)plan.groves.push([mid,mid,15,15*s+1.5,15*s+5])
+ // A palm belt around the central lake, with thick stands along it.
+ if(room.map===4){
+  plan.groves.push([mid,mid,Math.round(26*s),15*s+1.5,15*s+5])
+  const turn=ring?ANGLE+Math.PI/n:0
+  ;(ring?plan.shared:plan).woods.push([mid+Math.cos(turn)*(15*s+6),mid+Math.sin(turn)*(15*s+6),3.6])
+ }
  // Shared ground between seats, copied to all four quarters or every gap.
  const rand=random((room.seed|0)^0x5eed1)
  const extra=dunes?3:room.map===4?4:6
@@ -191,12 +210,17 @@ export function desertPlan(room,bases,mid){
    into.groves.push([x,y,8+(rand()*7|0),dunes?0:2.8,5])
   }else into.food.push([x,y,4,2.4])
  }
+ // Dense woods on the shared ground between seats.
+ for(let j=0;j<(dunes?2:3);j++){
+  const a=rand()*Math.PI*2/n,d=(j===0?22+rand()*12:44+rand()*34)*s
+  into.woods.push([mid+Math.cos(a+start)*d,mid+Math.sin(a+start)*d,3.6+rand()*1.6])
+ }
  return plan
 }
 
 // Height field in tiles above sea level. Negative values are water.
 // Oasis ponds stay shallow so no starting boat spawns in one.
-// Large maps use exactly the original island formulas.
+// Large maps use exactly the original formulas; other sizes scale them.
 export function terrainAt(room,x,y,mid,bases,plan){
  const s=scaleOf(room),u=x-mid,v=y-mid
  let d
@@ -211,7 +235,7 @@ export function terrainAt(room,x,y,mid,bases,plan){
    const [qx,qy]=spin(px,py,mid,k*Math.PI*2/plan.spin)
    d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
   }
- }else if(islandMap(room.map))d=islandHeight(room.map,u,v,ringLayout(room)&&room.map!==TEAM_ISLANDS?bases.map(([a,b])=>[a-mid,b-mid]):null)
+ }else if(islandMap(room.map))d=islandHeight(room.map,u,v,ringLayout(room)&&room.map!==TEAM_ISLANDS?bases.map(([a,b])=>[a-mid,b-mid]):null,s)
  else{
   d=83*s-Math.pow(Math.abs(u)**3.4+Math.abs(v)**3.4,1/3.4)+1.35*Math.cos(u*.38)*Math.cos(v*.38)+.7*Math.cos(u*.68)*Math.cos(v*.68)
   if(room.map===1)d-=Math.max(0,28*s-Math.abs(u)*1.3)
@@ -263,12 +287,27 @@ export function placeDesert(w,plan,N,rand,reserve,bases){
   }
   return offsets.map(([u,v])=>[Math.floor(x+u),Math.floor(y+v)])
  }
+ // Every cell of a disc but the odd clearing, for a stand too thick to cross.
+ const thicket=(x,y,r,key)=>{
+  let offsets=key&&shapes.get(key)
+  if(!offsets){
+   offsets=[]
+   for(let v=-Math.ceil(r);v<=r;v++)for(let u=-Math.ceil(r);u<=r;u++)
+    if(Math.hypot(u,v)<=r-.6+rand()*.9&&rand()<.88)offsets.push([u,v])
+   if(key)shapes.set(key,offsets)
+  }
+  return offsets.map(([u,v])=>[Math.floor(x+u),Math.floor(y+v)])
+ }
  const per=plan.per||{}
  const key=(type,j)=>per[type]&&j<per[type]*bases.length?type+(j%per[type]):null
  for(const [f,into] of [[put,plan],[around,plan.shared||{}]]){
   const own=into===plan
   const want=(type,j,count)=>own&&key(type,j)?count:0
   ;(into.groves||[]).forEach(([x,y,count,inner,outer],j)=>f(ring(x,y,count,inner,outer,own&&key('groves',j)),1,x,y,want('groves',j,count)))
+  ;(into.woods||[]).forEach(([x,y,r],j)=>{
+   const cells=thicket(x,y,r,own&&key('woods',j))
+   f(cells,1,x,y,want('woods',j,cells.length))
+  })
   ;(into.rocks||[]).forEach(([x,y,count],j)=>f(ring(x,y,count,0,1.7,own&&key('rocks',j)),2,x,y,want('rocks',j,count)))
   ;(into.food||[]).forEach(([x,y,count,radius],j)=>f(ring(x,y,count,radius*.6,radius,own&&key('food',j)),0,x,y,want('food',j,count)))
  }

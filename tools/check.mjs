@@ -29,7 +29,7 @@ try{
   send({op:'solo',count:4,civ,name:'Test',level:1,map:civ%3,city:true,stress:false})
   const world=await next(v=>v.init)
   assert.equal(world.players[0].civ,civ)
-  assert.equal(Buffer.from(world.terrain,'base64').length,208*208)
+  assert.equal(Buffer.from(world.terrain,'base64').length,world.n*208)
   send({op:'speed',speed:2,pause:true})
   let start=await next(v=>v.pause===true)
   const fog=Buffer.from(start.fog,'base64')
@@ -45,9 +45,9 @@ try{
   assert.deepEqual(restored.stock,start.stock)
   assert.deepEqual(restored.units,start.units)
   assert.deepEqual(restored.deposits,start.deposits)
-  const unseen=revealed.deposits.find(([x,y])=>fog[Math.floor(x)+208*Math.floor(y)]!==255)
+  const unseen=revealed.deposits.find(([x,y])=>fog[Math.floor(x)+world.n*Math.floor(y)]!==255)
   assert(unseen,'Need an out-of-sight oil field')
-  send({op:'inspect',id:-Math.floor(unseen[0])-208*Math.floor(unseen[1])})
+  send({op:'inspect',id:-Math.floor(unseen[0])-world.n*Math.floor(unseen[1])})
   assert.deepEqual((await next()).inspection,[])
   assert.deepEqual(restored.chat,[])
   const lit=a=>fog[Math.floor(a[1])+Math.floor(a[2])*208]===255
@@ -69,7 +69,7 @@ try{
   assert.deepEqual(hidden.inspection,[])
   assert.equal(hidden.surveyPatch,undefined)
   if(start.deposits.length){
-   const [x,y,amount,capacity]=start.deposits[0],id=-Math.floor(x)-208*Math.floor(y)
+   const [x,y,amount,capacity]=start.deposits[0],id=-Math.floor(x)-world.n*Math.floor(y)
    assert.equal(capacity,4800)
    send({op:'inspect',id})
    assert.deepEqual((await next()).inspection,[id,3,amount,4800,x,y])
@@ -82,7 +82,7 @@ try{
   for(const k of ['port','dock'])assert(own(k).some(a=>a[17].includes('cargo')))
   assert(own('worker').length>=8&&own('worker').every(u=>u[15]==='idle'))
   assert.deepEqual(start.delivered,[0,0,0])
-  assert.deepEqual(start.gathering,{ticks:[25,25,25],oil:4,load:20})
+  assert.deepEqual(start.gathering,{ticks:[120,120,120],oil:4,load:50})
   assert(own('farm').some(u=>u[17].includes('agricultureII')))
   assert.match(start.locks.agricultureIII,/Crop rotation/)
   assert(own('operator').some(u=>!u[34].active))
@@ -104,7 +104,7 @@ try{
     if(info.valid)break
    }
    assert(x<80)
-   const first=x+208*y
+   const first=x+world.n*y
    send({op:'check',k:'road',start:first,x:x+1.5,y:y+.5})
    const road=await next(v=>v.check==='road')
    assert.deepEqual(road.route,[first,first+1])
@@ -122,12 +122,13 @@ try{
    assert(st.units.filter(a=>a[1]==='worker'&&a[2]===0).length>own('worker').length)
    assert(st.scores[0]>start.scores[0])
    console.log('placement, construction, movement, recruitment OK')
+   await next(v=>v.tick>start.tick+240)
    // On this seeded map the other cities have begun harvesting beyond
    // our explored area. Toggling sight while paused must be reversible.
    send({op:'speed',speed:2,pause:true})
    const paused=await next(s=>s.pause)
    const light=Buffer.from(paused.fog,'base64')
-   const unknown=new Set(world.nodes.filter(([,x,y])=>!light[Math.floor(x)+208*Math.floor(y)]).map(a=>a[0]))
+   const unknown=new Set(world.nodes.filter(([,x,y])=>!light[Math.floor(x)+world.n*Math.floor(y)]).map(a=>a[0]))
    command('chat','/god',[])
    const full=await next(s=>s.god)
    const changed=full.drain.filter(([id])=>unknown.has(id))
@@ -144,7 +145,8 @@ try{
   console.log('nation',civ,'city, queue and refund OK')
  }
  send({op:'solo',count:4,civ:1,name:'Test',level:1,map:0,conquest:true})
- assert((await next(v=>v.init)).conquest)
+ const land=await next(v=>v.init)
+ assert(land.conquest)
  const game=await next(v=>v.stock)
  assert.equal(game.stock.length,5)
  assert.equal(game.finances.rate,450)
@@ -156,7 +158,7 @@ try{
  // must recover exactly the interrupted flow and spend nothing on hover.
  const pipe=game.units.find(u=>u[1]==='pipe'&&u[2]===0&&u[34]?.linked)
  assert(pipe&&game.flow>0)
- const j=Math.floor(pipe[3])+208*Math.floor(pipe[4])
+ const j=Math.floor(pipe[3])+land.n*Math.floor(pipe[4])
  command('delete','',[pipe[0]])
  await next(s=>s.breaks?.some(g=>g.includes(j)))
  send({op:'speed',speed:1,pause:true})

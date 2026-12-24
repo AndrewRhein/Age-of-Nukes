@@ -157,19 +157,41 @@ export function claimField(w,u,f){
  return true
 }
 
-// Explicit area farming only. Commit each worker to one existing plot.
+// How far around a chosen field the rest of a crew looks for its own plot.
+const FIELDS=12
+// The closest finished field near this one that nobody is farming.
+export function openField(w,u,near){
+ let best=null,score=FIELDS**2
+ for(const f of w.owned){
+  if(f.k!=='field'||!sourceFor(u,f,0))continue
+  const owner=fieldOwner(w,f)
+  if(owner&&owner!==u)continue
+  const d=(f.x-near.x)**2+(f.y-near.y)**2
+  if(d<=score&&(d<score||!best)&&access(w,u,f)){best=f;score=d}
+ }
+ return best
+}
+// Send a crew to farm around one plot. Commit each worker to one field.
 // A later field in the same district does not inherit an old order.
 export function fieldPlan(w,units,o){
  const plan=new Map(),crew=units.filter(u=>u.k==='worker')
  if(!crew.length||o?.k!=='field'||!sourceFor(crew[0],o,0))return plan
  const taken=new Set()
  const fields=w.owned.filter(f=>f.k==='field'&&sourceFor(crew[0],f,0)&&
-  (f.x-o.x)**2+(f.y-o.y)**2<=8**2)
+  (f.x-o.x)**2+(f.y-o.y)**2<=FIELDS**2)
+ // The field that was clicked always goes to the closest worker.
+ const holder=fieldOwner(w,o),free=!holder||crew.includes(holder)
+ if(free){
+  const near=u=>(o.x-u.x)**2+(o.y-u.y)**2
+  const u=[...crew].sort((a,b)=>near(a)-near(b)||a.id-b.id).find(u=>access(w,u,o))
+  if(u){taken.add(o.id);plan.set(u.id,o)}
+ }
  for(const u of crew){
+  if(plan.has(u.id))continue
   let best,score=Infinity
   for(const f of fields){
    const owner=fieldOwner(w,f)
-   if(taken.has(f.id)||owner&&owner!==u)continue
+   if(taken.has(f.id)||owner&&owner!==u&&!crew.includes(owner))continue
    const rank=(f.x-u.x)**2+(f.y-u.y)**2
    if(rank>=score||!access(w,u,f))continue
    best=f;score=rank
@@ -186,7 +208,13 @@ export function fieldPlan(w,units,o){
 // patch, even when the replacement is on its edge. Do not consume the
 // next queued order merely because this job has not started yet.
 export function startPatch(w,u,v){
- if(v.patch.field&&w.ids[v.id]&&!claimField(w,u,w.ids[v.id]))return
+ const plot=v.patch.field&&w.ids[v.id]
+ if(plot&&!claimField(w,u,plot)){
+  // Somebody is on it already. Take the nearest free field instead.
+  const f=openField(w,u,plot)
+  if(!f)return
+  v={patch:assignment(f),id:f.id};claimField(w,u,f)
+ }
  w.idle(u);u.braced=false;u.follow=[]
  u.task=v.patch;u.resource=v.patch.r;u.source=v.id
  const o=w.ids[v.id]
@@ -217,7 +245,12 @@ export function resumeGather(w,u,exclude){
  }
  if(u.cargo){deliver(w,u);return}
  if(!u.task)return
- if(u.task.field&&w.ids[u.task.field]&&!claimField(w,u,w.ids[u.task.field])){u.task=null;return}
+ if(u.task.field&&w.ids[u.task.field]&&!claimField(w,u,w.ids[u.task.field])){
+  const f=openField(w,u,w.ids[u.task.field])
+  u.task=null
+  if(f)startPatch(w,u,{patch:assignment(f),id:f.id})
+  return
+ }
  const o=w.ids[u.source]
  if(o===exclude||!sourceFor(u,o)||!access(w,u,o)){
   reassign(w,u,{x:u.x,y:u.y,r:u.resource},exclude)

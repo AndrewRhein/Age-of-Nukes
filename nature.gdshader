@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
+// Tiles along one side of the map (visuals.gd resize_map).
+global uniform float map_edge;
 uniform sampler2D sight : filter_linear_mipmap, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 varying vec3 tint;
@@ -45,7 +47,7 @@ void vertex(){
  tint=(COLOR.rgb*lit*(.94+.10*fract(sin(phase)*171.31))+vec3(glint*.47))*contact;
 }
 void fragment(){
- float f=textureLod(sight,MODEL_MATRIX[3].xz/208.,1.).r;
+ float f=textureLod(sight,MODEL_MATRIX[3].xz/map_edge,1.).r;
  float grain_light=1.+dot(texture(grain,detail_uv).rg-vec2(.435,.5),detail_weight);
  ALBEDO=tint*grain_light*mix(vec3(.088,.125,.165),vec3(1.),f);
 }

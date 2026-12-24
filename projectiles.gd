@@ -200,7 +200,12 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
   var flight=duration(style,a.distance_to(end),float(opts.get("flight",0.)))
   var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*float(p.get("gap",.07)),"flight":flight,
    "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","trail":0.,"scale":sc,
-   "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false)}
+   "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false),"to":int(opts.get("to",0)),"off":Vector3.ZERO}
+  # A direct round stays on its target, so it lands where the damage does.
+  if r.to and locate.is_valid():
+   var mark=locate.call(r.to)
+   if mark!=null:r.off=end-mark
+   else:r.to=0
   rounds.append(r)
   made.append(r)
  while rounds.size()>280:release(rounds.pop_front())
@@ -426,6 +431,8 @@ func where(r,now=-1.):
 func set_clock(now):
  clock=now
 
+# Ground position of a unit by id, or null once it is out of sight.
+var locate=Callable()
 func advance(dt=0.):
  clock+=dt
  if not (root and is_instance_valid(root) and root.is_inside_tree()):
@@ -442,6 +449,10 @@ func advance(dt=0.):
   if not r.muzzle:
    r.muzzle=true
    muzzle(r)
+  if r.get("to",0):
+   var mark=locate.call(r.to)
+   if mark==null:r.to=0
+   else:r.b=mark+r.off
   if age>=r.flight:
    if r.hit:impact(r)
    release(r)

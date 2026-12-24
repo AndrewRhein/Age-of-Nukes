@@ -15,8 +15,8 @@ const OUT=Color("ffc080")
 const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
-const ORDER_NAMES={"designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish"}
-const ORDER_INFO={"sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
+const ORDER_NAMES={"designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate"}
+const ORDER_INFO={"lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
 const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
@@ -38,7 +38,7 @@ const ICON_ROWS=[
  "warning victory defeat peace war supply powerGrid sightRange damageRate hitpoints armor speedStat range attackRate cargoLoad",
  "blocked noPower lowFuel researchDone upgrade save load exit sound mute conquest skirmish multiplayer solo frontline",
  "host join ready random nation foodDepot oilReserve cashIncome incomingMissile radiation rank1 rank2 rank3 veteran elite",
- "dog"
+ "dog lock unlock"
 ]
 # Existing numbered HUD symbols. Empty slots keep their original artwork.
 const SYMBOLS=[
@@ -49,7 +49,7 @@ const SYMBOLS=[
 var illustrations={}
 var engineering=false
 const KEYS="QERTYFJKLZCVNMU"
-const MARK={"fish":0,"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
+const MARK={"fish":0,"lock":21,"unlock":13,"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
 const NAMES={"fish":"Fish here","army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
 const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"Cycle through facilities with active production.","clear":"Deselect the current group."}
 var g
@@ -525,6 +525,7 @@ func actions():
    suffix="Shift  ·  Queue"
   else:
    slots=["clear"]
+   if unit[1]=="gate" and not unit[9] and unit.size()>34 and unit[34]:slots.append("unlock" if unit[34].locked else "lock")
    if db.types[unit[1]].get("carry",0):slots.append("unload")
    slots.append("demolition")
    title="Structure"
@@ -585,8 +586,8 @@ func actions():
 
 static func resource_summary(info,state):
  if info[1]==3:
-  if info[2]<=0:return ""
-  var rate=state.gathering.oil
+  var rate=int(state.gathering.oil)
+  if info[2]<=0:return "Spent. A pump here still gives %d Oil/s, for good"%ceili(rate*.25)
   var seconds=ceili(float(info[2])/rate)
   return "%d min %02d sec of pumping at %d Oil/s"%[floori(seconds/60.),seconds%60,rate]
  if not state.has("surveyPatch"):return ""
@@ -609,7 +610,7 @@ func resource_info(info):
  txt("%d / %d remaining"%[info[2],info[3]],x,y+74,17,INK,w)
  bar(Rect2(x,y+86,w,9),float(info[2])/info[3],Color("76603e"),Color("609151"))
  var tip=["Collect with workers. Build a barn nearby.","Assign workers and build a lumberyard nearby.","Assign workers and build a mining camp nearby.","Connect a pump to a refinery with a pipeline."][r]
- if r==3 and info[2]<=0:tip="Depleted. Find another oil field."
+ if r==3 and info[2]<=0:tip="Spent. It still seeps a quarter of the usual flow, for good."
  var summary=resource_summary(info,g.state)
  if summary:txt(summary,x,y+120,15,INK,w)
  txt(tip,x,y+146 if summary else y+124,14,FAINT,w,TEXT)
@@ -866,7 +867,7 @@ func stats(u,x,y,w,civ,friendly):
   elif u[15]=="build":tail="%d more sites   ·   %d queued orders"%[u[24].size(),u[30].size()]
  if friendly and u.size()>34 and u[34] and k in ["pipe","oil"]:
   tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
-  if k=="oil" and not u[34].remaining:tail="Depleted   ·   Find a new field."
+  if k=="oil" and not u[34].remaining:tail="Spent   ·   Still gives a quarter of the flow"
  if not d.get("b",false) and d.get("damage",0):
   tail=ORDER_NAMES[u[28]]+"   ·   "+("Air only" if d.get("only","")=="air" else "Ships only" if d.get("only","")=="sea" else "Air + surface" if d.get("anti",false) else "Surface targets")
  if d.get("sub",false) and friendly and u.size()>34 and u[34]:
@@ -934,12 +935,12 @@ func blueprint():
  x+=134
  w-=134
  txt(d.name,x,y+40,24,INK,w-87,TITLE)
- right("4 × 1" if k=="gate" else "%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
+ right("6 × 1" if k=="gate" else "%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
  cost_row(k,x,y+54,INK)
  var desc=d.desc
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
- txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
+ txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    R to turn    ·    Shift to queue    ·    Right-click to cancel" if g.can_turn(k) else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
 func ghost(s,ok,estimate=false):
  var k=g.place
  var d=db.types[k]
@@ -956,6 +957,12 @@ func ghost(s,ok,estimate=false):
   elif model.has("portrait"):a=shared_tile(int(model.portrait))
   width=model.get("portraitSpan",model.span)*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,model.get("portraitAnchor",model.anchor))*width,Vector2.ONE*width)
+ if g.can_turn(k) and g.place_turn:
+  var face=db.catalog[k].turns[g.place_turn].face
+  var side=g.vis.textures[face.texture].get_width()/float(face.cols)
+  a=[g.vis.textures[face.texture],Rect2(Vector2(int(face.slot)%int(face.cols),int(face.slot)/int(face.cols))*side,Vector2.ONE*side)]
+  width=face.span*28.28427*g.zoom
+  r=Rect2(pt-Vector2(.5,face.anchor)*width,Vector2.ONE*width)
  var tint=Color(1,.78,.32,.7) if estimate else (Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
  h.draw_texture_rect_region(a[0],r,a[1],tint)
 func tax_preview(k):
@@ -1039,12 +1046,12 @@ func tooltip(fields):
  if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
 func map_point(p):
- return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-208)*scale_y)
+ return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-g.vis.mapn)*scale_y)
 func mini_click(p):
  var d=p-map_center
  var sx=d.x/(2.*scale_x)
  var sy=d.y/(2.*scale_y)
- return (Vector2(104,104)+Vector2(sy+sx,sy-sx)).clamp(Vector2.ZERO,Vector2(208,208))
+ return (Vector2.ONE*g.vis.mapn*.5+Vector2(sy+sx,sy-sx)).clamp(Vector2.ZERO,Vector2.ONE*g.vis.mapn)
 # Public warnings contain a destination, not permission to locate the silo.
 # Remember only launch sites observed in a visibility-filtered snapshot.
 func track_launches(strikes,visible,tick):
@@ -1085,11 +1092,12 @@ func draw_launch(warning):
 func tactical_map():
  var y=top
  map_center=Vector2(x1+169,y+89)
- scale_x=131./208.
- scale_y=69./208.
+ var across=float(g.vis.mapn)
+ scale_x=131./across
+ scale_y=69./across
  map_area=Rect2(x1+34,y+12,270,153)
  var vertices=[]
- for v in [Vector2(0,0),Vector2(208,0),Vector2(208,208),Vector2(0,208),Vector2.ZERO]:vertices.append(map_point(v))
+ for v in [Vector2(0,0),Vector2(across,0),Vector2.ONE*across,Vector2(0,across),Vector2.ZERO]:vertices.append(map_point(v))
  h.draw_polyline(vertices,BLACK,7.,true)
  h.draw_polyline(vertices,BRASS,3.5,true)
  h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),vertices[0]))
@@ -1279,7 +1287,7 @@ func activate(k,batch):
   g.give("up",k)
   flash(ORDER_NAMES[k]+" formation")
   return
- if k in STANCES or k in ["unload","surface","dive","fish"]:
+ if k in STANCES or k in ["unload","surface","dive","fish","lock","unlock"]:
   var why=order_blocked(k)
   if why:
    flash(why)

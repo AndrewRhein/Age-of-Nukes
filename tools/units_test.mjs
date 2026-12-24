@@ -1,6 +1,7 @@
 // Town centers, flame weapons, guard towers against helicopters, the
 // weaker attack drone and the population ceiling.
 import assert from 'node:assert/strict'
+import {arrive} from '../engine/ballistics.mjs'
 import {World,types,POP,cell} from '../engine/sim.mjs'
 import {dropFor} from '../engine/economy.mjs'
 
@@ -111,6 +112,8 @@ console.log('Pass: guard towers engage attack and transport helicopters in range
   t.hp=t.max=1e6;t.stance='passive'
   w.recount()
   w.fire(u,t)
+  assert.equal(t.hp,1e6,'the flames have not reached it yet')
+  w.tick+=20;arrive(w)
   return 1e6-t.hp
  }
  for(const k of ['flamer','flameTank']){

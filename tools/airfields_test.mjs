@@ -527,3 +527,31 @@ console.log('Pass: air separation for wings and rotors, rotors without fuel, twe
  assert(planes.every(a=>!a.dest||a.dest.x!==20))
 }
 console.log('Pass: hangar doors for departures and arrivals, sortie buttons and right-click sorties')
+// A turned airfield launches and lands along its own runway. Every plane
+// touches down on the outer end, rolls straight in and is serviced again.
+for(const turn of [1,2,3]){
+ const w=new World({players:[{civ:0},{civ:1}],map:0,seed:19,conquest:true})
+ w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice();w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
+ w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.layoutChanged()
+ const spot=w.snap('airport',100,100,turn)
+ const base=w.add(0,'airport',spot.x,spot.y,false,spot)
+ const c=[1,0,-1,0][turn],s=[0,1,0,-1][turn]
+ const along=u=>(u.x-base.x)*c+(u.y-base.y)*s,across=u=>(u.y-base.y)*c-(u.x-base.x)*s
+ w.recount()
+ const planes=['fighter','bomber'].map(k=>launch(w,base,k)),seen=new Map(planes.map(u=>[u,new Set()]))
+ for(let t=0;t<1500;t++){
+  w.step()
+  for(const u of planes){
+   seen.get(u).add(u.flight)
+   if(!u.landed||u.inside)continue
+   assert(Math.abs(across(u))<.01,'left the centerline')
+   assert(along(u)>-2.8&&along(u)<5.1,'off the strip')
+   const facing=Math.cos(u.angle)*c+Math.sin(u.angle)*s
+   assert(Math.abs(facing-(u.flight==='takeoff'?1:-1))<1e-6)
+  }
+  if(t===200)for(const u of planes)recall(w,u)
+ }
+ for(const [u,phases] of seen)for(const p of ['takeoff','landing','servicing'])assert(phases.has(p),turn+' '+u.k+' '+p)
+ assert(planes.every(u=>u.hp>0))
+}
+console.log('Pass: airfields turned four ways launch, land and service along their own runway')

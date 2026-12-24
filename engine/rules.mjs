@@ -1,6 +1,6 @@
 // Pure match rules. Stats are shared by class and epoch, independent of model choice.
 // Later countries can lower a line's ceiling without copying a roster.
-export const epochs=['1970s','2000s','Current day']
+export const epochs=['1970s','2000s','Modern Day']
 export const resources=['Food','Timber','Steel','Oil','Money']
 export const MONEY=4
 // The first available epoch for each equipment family. Base roster values

@@ -17,6 +17,60 @@ export function launch(w,u,target,power,round=0){
  if(rocket&&round<2)u.volley={x:target.x,y:target.y,power,round:round+1,next:w.tick+2}
  else u.volley=null
 }
+// Direct fire. Speeds in tiles per second, one per kind of round. The client
+// draws the same rounds (LOOKS in projectiles.gd) and is told the travel time,
+// so the damage lands on the tick the round arrives.
+const SPEED={sabot:42,naval:40,autocannon:38,bullet:34,rpg:15,agm:21,aam:27,sam:20,torpedo:7,flame:8,flame_heavy:9}
+const GUNS={flamer:'flame',flameTank:'flame_heavy',sub:'torpedo',rocket:'rpg',strikeDrone:'agm'}
+for(const k of ['tank','lightTank','heavyTank','destroyer','atGun'])GUNS[k]='sabot'
+for(const k of ['sam','samSite','manpad'])GUNS[k]='sam'
+for(const k of ['bradley','lav','aa','flak','humvee','boat','fort'])GUNS[k]='autocannon'
+const SHIPS=new Set(['ship','frigate','cruiser','battleship','corvette','coastal'])
+export function round(k,air,tick){
+ if(SHIPS.has(k))return air?'aam':'naval'
+ if(k==='fighter'||k==='jet')return air?'aam':'agm'
+ if(k==='apache')return air?'aam':tick%2===0?'agm':'autocannon'
+ if(k==='cas')return tick%3?'autocannon':'agm'
+ if(k==='carrier')return air&&tick%2===0?'aam':'autocannon'
+ return GUNS[k]||'bullet'
+}
+// Ticks from the muzzle to the target, at least one.
+export function travelTicks(k,air,tick,distance){
+ if(k==='missileSub')return Math.round(Math.max(7,Math.min(14,6+distance*.4)))
+ return Math.max(1,Math.min(16,Math.ceil(distance/SPEED[round(k,air,tick)]*10)))
+}
+export function shoot(w,u,t,power){
+ const air=!!types[t.k].air&&!t.landed
+ const travel=travelTicks(u.k,air,w.tick,w.gap(u,t))
+ w.hits.push({due:w.tick+travel,u,i:u.i,k:u.k,target:t,power})
+ return travel
+}
+// One round arrives. It follows its target there, and is wasted if the target
+// fell, dived or climbed aboard a transport first. A blast still goes off at
+// the spot. A round already on its way survives the loss of its gun.
+export function land(w,h){
+ const {u,target:t,power}=h,d=types[h.k]
+ const hurt=(v,amount)=>{
+  if(w.players[v.i].tech.armorTech&&types[v.k].armor)amount*=.8
+  v.hp-=amount;v.hit=w.tick;v.attacker=u.id
+ }
+ if(d.splash)for(const v of w.nearby(t,d.splash)){
+  if(v!==t&&v.hp>0&&Math.hypot(t.x-v.x,t.y-v.y)<d.splash&&w.can(u,v))hurt(v,power*.38)
+ }
+ if(t.hp<=0||t.inside)return
+ hurt(t,power)
+ const p=w.players[h.i]
+ if(t.b&&(!p.lastNote||w.tick-p.lastNote>100)){w.note(t.i,types[t.k].name+' under attack!');p.lastNote=w.tick}
+}
+export function arrive(w){
+ if(!w.hits.length)return
+ let keep=0
+ for(const h of w.hits){
+  if(h.due>w.tick)w.hits[keep++]=h
+  else land(w,h)
+ }
+ w.hits.length=keep
+}
 // Shells and bombs still land on the firer's own troops, never on an ally's.
 export function resolve(w){
  if(!w.shells.length)return

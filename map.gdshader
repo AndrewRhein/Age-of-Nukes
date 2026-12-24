@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded;
+// Tiles along one side of the map (visuals.gd resize_map).
+global uniform float map_edge;
 uniform sampler2D land:filter_linear,repeat_disable;
 uniform sampler2D visibility_map:filter_linear_mipmap,repeat_disable;
 uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
@@ -37,7 +39,7 @@ vec3 ocean(vec2 p,float depth,float bed,float grain,float rough,float clock,floa
 }
 
 void fragment(){
- vec2 p=UV*208.;
+ vec2 p=UV*map_edge;
  vec3 grass=texture(ground,p/35.).rgb;
  float noise=texture(ground,p/5.).g-.48;
  float height=texture(land,UV).r;

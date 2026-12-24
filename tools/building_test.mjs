@@ -9,8 +9,8 @@ import {quote,reserve} from '../engine/oil.mjs'
 
 const start=(options={})=>new World({players:[{civ:0},{civ:1}],seed:301,map:0,...options})
 const run=(w,n)=>{while(n--)w.step()}
-function arena(){
- const w=start()
+function arena(options){
+ const w=start(options)
  w.objs=w.players.map(p=>p.hq)
  w.owned=w.objs.slice()
  w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
@@ -81,7 +81,7 @@ function issue(w,actors,kind,what='',o={},queue=false){
  map.update(w,[...contacts,[pump.id,pump.k,pump.i]],vis,[])
  assert(!map.check(pad).valid)
  map.update(w,contacts,vis,[[pad.x,pad.y,0,4800]])
- assert(!map.check(pad).valid)
+ assert(map.check(pad).valid,'a spent field still takes a pump')
 }
 {
  // Temporary full vision must not teach a later placement preview about
@@ -113,7 +113,7 @@ function issue(w,actors,kind,what='',o={},queue=false){
  ore.stock=50
  assert.deepEqual(publish(true,[newer],[[pad.x,pad.y,0,4800]]),
   {lost:[bush.id],restored:[],drain:[[tree.id,1],[ore.id,2]]})
- assert.deepEqual(preview().map(p=>p.valid),[false,true,false,true])
+ assert.deepEqual(preview().map(p=>p.valid),[true,true,false,true])
  publish(true,[newer],[])
  vis.fill(108)
  vis[cell(ore.x,ore.y)]=255
@@ -124,7 +124,7 @@ function issue(w,actors,kind,what='',o={},queue=false){
  vis.fill(255)
  assert.deepEqual(publish(false,[newer],[[pad.x,pad.y,0,4800]]),
   {lost:[bush.id],restored:[],drain:[[tree.id,1]]})
- assert.deepEqual(preview().map(p=>p.valid),[false,true,false,true])
+ assert.deepEqual(preview().map(p=>p.valid),[true,true,false,true])
 }
 console.log('Pass: fog-safe site and line previews, temporary full vision, pipeline costs, remembered buildings, gates and pump plans')
 const go=(w,a,o,queue=false)=>issue(w,a,'go','line',o,queue)
@@ -253,39 +253,40 @@ for(const [site,r] of [['lumber',1],['mine',2],['farm',0]]){
  const w=arena(),a=w.add(0,'worker',99.5,100.5),b=w.add(0,'worker',99.5,101.5)
  const f=w.add(0,'field',101.5,100.5,true)
  w.add(0,'farm',95.5,100.5)
- go(w,[a,b],f);run(w,128)
+ go(w,[a,b],f)
+ for(let t=0;t<400&&!w.ids[f.farmer]?.cargo;t++)w.step()
  const owner=w.ids[f.farmer],other=owner===a?b:a
  assert(owner?.cargo&&owner.job==='return')
- go(w,other,f);assert.equal(other.job,'idle')
+ go(w,other,f);assert(['idle','move'].includes(other.job)&&!other.task)
  issue(w,owner,'stop');go(w,other,f)
  assert.equal(f.farmer,other.id)
 }
 for(const vertical of [false,true]){
  const w=arena(),p=w.players[0],u=w.add(0,'worker',96.5,96.5)
  const x=100.5,y=100.5,step=vertical?N:1,j=cell(x,y)
- build(w,u,'wall',x+(vertical?0:5),y+(vertical?5:0),j)
+ build(w,u,'wall',x+(vertical?0:7),y+(vertical?7:0),j)
  const walls=w.owned.filter(a=>a.k==='wall')
- assert.equal(walls.length,6)
- assert.equal(p.stock[1],5000-6*12)
- run(w,280)
+ assert.equal(walls.length,8)
+ assert.equal(p.stock[1],5000-8*12)
+ run(w,380)
  assert(walls.every(a=>!a.build))
- const q=lineQuote(w,0,'gate',0,j+step*2,N)
- assert(q.valid&&q.route.length===4)
- build(w,u,'gate',x+(vertical?0:2),y+(vertical?2:0))
+ const q=lineQuote(w,0,'gate',0,j+step*3,N)
+ assert(q.valid&&q.route.length===6)
+ build(w,u,'gate',x+(vertical?0:3),y+(vertical?3:0))
  const gate=w.owned.at(-1)
  assert.equal(gate.k,'gate')
- assert.equal(gate.size*gate.span,4)
+ assert.equal(gate.size*gate.span,6)
  assert(q.route.every(t=>!w.walkable(u,t)&&w.ids[w.block[t]].k==='wall'))
  run(w,180)
  assert(!gate.build)
  assert.equal(w.owned.filter(a=>a.k==='wall').length,2)
- // Only the two middle tiles are the door. The outer two are solid gatehouse towers.
+ // Only the four middle tiles are the door. The outer two are solid gatehouse towers.
  q.route.forEach((t,i)=>{
   assert.equal(w.block[t],gate.id)
-  assert.equal(w.walkable(u,t),i===1||i===2)
+  assert.equal(w.walkable(u,t),i>0&&i<5)
   assert(!w.walkable({k:'rifle',i:1},t))
  })
- assert.equal(p.stock[1],5000-6*12-types.gate.cost[1])
+ assert.equal(p.stock[1],5000-8*12-types.gate.cost[1])
  gate.hp=0;run(w,1)
  assert(q.route.every(t=>!w.block[t]&&!w.fields[t]))
 }
@@ -362,20 +363,20 @@ for(const k of ['guard','lookout','home','camp','dock','market','armory'])assert
  assert(!post.build&&u.task?.r===1&&['gather','return'].includes(u.job),'queued return')
 }
 console.log('Pass: drop-offs start matching work, other buildings help nearby or idle, queued work resumes the patch')
-// A wall line with a four-tile gate: friendly units cross through the two
+// A wall line with a six-tile gate: friendly units cross through the four
 // door tiles only, never through the towers; enemies cannot cross at all.
 for(const vertical of [false,true]){
  const w=arena(),p=w.players[0],line=100
  for(let t=0;t<N;t++){
-  if(t>=98&&t<102)continue
+  if(t>=97&&t<103)continue
   w.add(0,'wall',...vertical?[t+.5,line+.5]:[line+.5,t+.5])
  }
- // Horizontal gates (span 4) run along x and block a wall along x; vertical ones run along y.
- const gate=w.add(0,'gate',...vertical?[100,line+.5]:[line+.5,100],false,vertical?{span:4,size:1}:{span:1,size:4})
- const tiles=[98,99,100,101].map(t=>vertical?cell(t,line):cell(line,t))
+ // Horizontal gates (span 6) run along x and block a wall along x; vertical ones run along y.
+ const gate=w.add(0,'gate',...vertical?[100,line+.5]:[line+.5,100],false,vertical?{span:6,size:1}:{span:1,size:6})
+ const tiles=[97,98,99,100,101,102].map(t=>vertical?cell(t,line):cell(line,t))
  tiles.forEach((t,i)=>assert.equal(w.block[t],gate.id))
- assert.deepEqual(tiles.map(t=>w.walkable({k:'tank',i:0},t)),[false,true,true,false])
- const near=vertical?[[98.5,line-6.5],[101.5,line-6.5]]:[[line-6.5,98.5],[line-6.5,101.5]]
+ assert.deepEqual(tiles.map(t=>w.walkable({k:'tank',i:0},t)),[false,true,true,true,true,false])
+ const near=vertical?[[97.5,line-6.5],[102.5,line-6.5]]:[[line-6.5,97.5],[line-6.5,102.5]]
  const units=near.map(([x,y],i)=>w.add(0,i?'tank':'rifle',x,y))
  const foe=w.add(1,'rifle',...vertical?[100.5,line-8.5]:[line-8.5,100.5])
  const goal=vertical?{x:100,y:line+8}:{x:line+8,y:100}
@@ -386,11 +387,57 @@ for(const vertical of [false,true]){
   for(const a of units)stepped.add(cell(a.x,a.y))
  }
  for(const a of units)assert((vertical?a.y:a.x)>line+1,a.k+' crossed through the door')
- assert(!stepped.has(tiles[0])&&!stepped.has(tiles[3]),'nobody walked through a gate tower')
- assert(stepped.has(tiles[1])||stepped.has(tiles[2]))
+ assert(!stepped.has(tiles[0])&&!stepped.has(tiles[5]),'nobody walked through a gate tower')
+ assert(tiles.slice(1,5).some(t=>stepped.has(t)))
  assert((vertical?foe.y:foe.x)<line,'the enemy stays outside')
 }
-console.log('Pass: site clearance, plan immunity, local projects, resource handoff, exclusive fields, paid walls and four-cell gates with a two-tile door')
+console.log('Pass: site clearance, plan immunity, local projects, resource handoff, exclusive fields, paid walls and six-cell gates with a four-tile door')
+// Allies share a gate until it is locked. A locked gate stops everyone,
+// owner included, but never traps a unit that is already in the doorway.
+{
+ const w=arena({players:[{civ:0,team:1},{civ:1,team:1},{civ:0,team:2}]}),line=100
+ for(let t=0;t<N;t++)if(t<97||t>=103)w.add(0,'wall',line+.5,t+.5)
+ const gate=w.add(0,'gate',line+.5,100,false,{span:1,size:6})
+ const door=cell(line,100),lock=k=>{w.command(0,{kind:'up',what:k,ids:[gate.id],x:0,y:0});w.step()}
+ const own={k:'rifle',i:0},ally={k:'tank',i:1},foe={k:'rifle',i:2}
+ const open=()=>[own,ally,foe].map(u=>w.walkable(u,door))
+ assert.deepEqual(open(),[true,true,false])
+ const crew=[0,1,2].map(i=>w.add(i,'rifle',92.5,98.5+i*1.5))
+ const cross=x=>{for(const u of crew){u.stance='passive';w.order(u,x,u.y,null)}for(let t=0;t<170;t++)w.step()}
+ // Someone else's order never works the lock.
+ w.command(1,{kind:'up',what:'lock',ids:[gate.id],x:0,y:0})
+ assert(!gate.locked)
+ lock('lock')
+ assert.deepEqual(open(),[false,false,false])
+ cross(108)
+ assert(crew.every(u=>u.x<line),'a locked gate lets nobody through')
+ assert(!(gate.openUntil>w.tick),'the door stays shut')
+ lock('unlock')
+ cross(108)
+ assert(crew[0].x>line+1&&crew[1].x>line+1,'an unlocked gate serves the owner and the ally')
+ assert(crew[2].x<line,'but not the enemy')
+ const inside=w.add(0,'rifle',line+.5,100.5)
+ w.recount();lock('lock')
+ w.order(inside,95,100,null)
+ for(let t=0;t<60;t++)w.step()
+ assert(inside.x<line,'a unit caught in the doorway steps out')
+ w.order(inside,108,100,null)
+ for(let t=0;t<120;t++)w.step()
+ assert(inside.x<line+1,'and cannot walk back through')
+}
+console.log('Pass: gate locks and allied passage')
+// An airfield can face any of the four ways. The lot turns with it.
+for(const turn of [0,1,2,3]){
+ const w=arena(),u=w.add(0,'worker',90.5,90.5)
+ w.players[0].stock.fill(9000);w.players[0].era=2;w.recount()
+ w.command(0,{kind:'build',what:'airport',ids:[u.id],x:10000,y:10000,target:turn})
+ const b=w.owned.at(-1)
+ assert.equal(b.k,'airport')
+ assert.deepEqual([b.span,b.size],turn%2?[3,11]:[11,3])
+ let tiles=0;w.footprint(b,j=>{assert.equal(w.block[j]||w.fields[j],b.id);tiles++})
+ assert.equal(tiles,33)
+}
+console.log('Pass: airfields placed in four directions')
 {
  const w=arena(),b=w.add(0,'bomber',96,100),target=w.add(1,'tank',100,100)
  const friend=w.add(0,'tank',101,100),plan=w.add(0,'home',99,100,true)

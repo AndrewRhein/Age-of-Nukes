@@ -137,8 +137,8 @@ export function accepts(k){
 function harvest(w,u,done){
  const list=accepts(done.k)
  if(!list.length)return null
- const options=done.k==='field'?[done]:list.flatMap(r=>patch(w,{x:done.x,y:done.y,r},HARVEST_RADIUS))
- if(done.k!=='field'&&list.includes(0))
+ const options=done.k==='field'?[]:list.flatMap(r=>patch(w,{x:done.x,y:done.y,r},HARVEST_RADIUS))
+ if(list.includes(0))
   for(const f of w.owned)if(f.k==='field'&&f.i===u.i&&distance(f,done)<=HARVEST_RADIUS**2)options.push(f)
  const free=options.filter(v=>sourceFor(u,v,v.r)&&(v.k!=='field'||!fieldOwner(w,v)||fieldOwner(w,v)===u))
  // Barns fill their own plots first. Mixed drop-offs take the nearest work.

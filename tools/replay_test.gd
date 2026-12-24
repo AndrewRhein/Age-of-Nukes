@@ -2,6 +2,7 @@ extends SceneTree
 
 # Exercise the regular packet receiver without a window, art bake or relay.
 class Field:
+ var mapn=208
  var visibility=Image.create_empty(16,16,false,Image.FORMAT_L8)
  var forest
  var pads=[]
@@ -172,12 +173,16 @@ func check_oil(game):
  if game.survey:return false
  game.place="oil"
  var edge=center+Vector2(1.,0.)
- if game.snap_pos(edge)==center:return false
+ # A spent field still seeps, so a pump may stand on it.
+ if game.snap_pos(edge)!=center:return false
  game.place=""
  game.choose(game.screen(center))
  packet.deposits=[]
  game.receive(packet)
  if game.survey or game.vis.pads:return false
+ game.place="oil"
+ if game.snap_pos(edge)==center:return false
+ game.place=""
  packet.deposits=[[4.5,11.5,1.,4800.]]
  game.receive(packet)
  game.place="oil"
@@ -197,7 +202,7 @@ func check_survey():
  if Panel.resource_summary([-5,3,4800],state)!="20 min 00 sec of pumping at 4 Oil/s":return false
  state.gathering.oil=6
  if Panel.resource_summary([-5,3,361],state)!="1 min 01 sec of pumping at 6 Oil/s":return false
- return Panel.resource_summary([-5,3,0],state)==""
+ return Panel.resource_summary([-5,3,0],state)=="Spent. A pump here still gives 2 Oil/s, for good"
 
 func check_preview(game):
  if game.line_price({})!="No clear route":return false

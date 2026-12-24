@@ -99,18 +99,41 @@ reset()
  run(400,()=>{grounded||=!!lift.landed&&lift.passengers.length<8;return men.every(u=>u.inside)})
  assert(grounded,'the helicopter loads on the ground')
  assert(men.every(u=>u.inside===lift.id))
- run(2)
- assert(!lift.landed,'lifts off once loaded')
+ run(3)
+ assert(!lift.landed&&lift.settled>20,'starts a slow climb once loaded')
+ run(30)
+ assert.equal(lift.settled,0)
  w.order(lift,150.5,120.5)
  run(200,()=>dist(lift,{x:150.5,y:120.5})<.5)
  unload(lift)
- assert(lift.landed&&lift.job==='drop')
+ assert(!lift.landed&&lift.job==='drop')
+ run(15)
+ assert(!lift.landed&&lift.settled===15,'comes down slowly')
  assert.equal(lift.passengers.length,8)
- run(10,()=>!lift.passengers.length)
+ run(20,()=>!lift.passengers.length)
  assert.equal(lift.passengers.length,0)
  assert(men.every(u=>!u.inside&&dist(u,lift)<5))
- run(2)
+ run(3)
  assert(!lift.landed)
+}
+
+// Troops scattered over a wide area walk to one landing. The helicopter
+// goes down once and up once, never up and down between them.
+reset()
+{
+ const lift=w.add(0,'lift',130.5,100.5)
+ const men=Array.from({length:8},(_,i)=>w.add(0,'rifle',100.5+Math.cos(i*2.4)*(3+2*i),100.5+Math.sin(i*2.4)*(3+2*i)))
+ board(men,lift)
+ let turns=0,last=0,way=0
+ run(700,()=>{
+  const step=Math.sign((lift.settled||0)-last)
+  assert(Math.abs((lift.settled||0)-last)<=1)
+  if(step&&step!==way){turns++;way=step}
+  last=lift.settled||0
+  return men.every(u=>u.inside)&&!lift.settled
+ })
+ assert(men.every(u=>u.inside===lift.id))
+ assert.equal(turns,2,'one descent and one climb')
 }
 
 // A transport aircraft lands on open ground near the tanks, takes five main

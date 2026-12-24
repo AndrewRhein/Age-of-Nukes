@@ -1,4 +1,4 @@
-import {oilRate} from './gathering.mjs'
+import {oilRate,seepRate} from './gathering.mjs'
 import {cell,N} from './sim.mjs'
 import {price,canBuild,types} from './roster.mjs'
 import {access} from './economy.mjs'
@@ -98,8 +98,12 @@ function install(w,p,units,route,cost,queue){
  const line=route.map(j=>{const {x,y}=point(j);return w.add(p.id,'pipe',x,y,true)})
  w.schedule(workers,line,queue)
 }
-// One flood from all refineries. A pump must touch at least one completed
-// pipe. Loops, parallel lines and multiple refineries never multiply output.
+// What a pump draws each second. A spent field still gives a quarter, for good.
+export const draw=(p,pad)=>pad?Math.max(Math.min(oilRate(p),pad.stock),seepRate(p)):0
+// One flood from all refineries. A pump must touch a completed pipe, or
+// another pump that is on the line: pumps pass the flow on, so a string of
+// them needs only one pipe back to the refinery. Loops, parallel lines and
+// multiple refineries never multiply output.
 export function refresh(w){
  if(!w.oilDirty)return
  w.oilDirty=false
@@ -115,25 +119,29 @@ export function refresh(w){
   const o=at(w,j)
   if(!o||o.i!==i||o.build||o.linked||o.hp<=0)return
   if(o.k==='pipe'){o.linked=true;q.push(j)}
-  if(pipe&&o.k==='oil')o.linked=true
+  if(pipe&&o.k==='oil'){o.linked=true;w.footprint(o,t=>q.push(t))}
  }
  for(const r of w.owned)if(r.k==='refinery'&&!r.build&&r.hp>0)
   w.footprint(r,j=>{for(const d of dirs)visit(j+d,r.i,false)})
  for(let h=0;h<q.length;h++)for(const d of dirs)visit(q[h]+d,at(w,q[h]).i,true)
- for(const p of w.players)p.flow=0
+ for(const p of w.players){p.flow=0;p.fresh=false}
  for(const o of w.owned)if(o.k==='oil'&&o.linked){
-  w.players[o.i].flow+=Math.min(oilRate(w.players[o.i]),w.reserves.get(cell(o.x,o.y))?.stock||0)
+  const p=w.players[o.i],pad=w.reserves.get(cell(o.x,o.y))
+  p.flow+=draw(p,pad)
+  if(pad?.stock)p.fresh=true
  }
 }
 export function pump(w){
  refresh(w)
  for(const o of w.owned)if(o.k==='oil'&&o.linked&&o.hp>0){
   const pad=w.reserves.get(cell(o.x,o.y))
-  if(!pad?.stock)continue
-  const rate=oilRate(w.players[o.i]),before=pad.stock,n=Math.min(rate,before)
-  pad.stock-=n;w.players[o.i].stock[3]+=n
+  if(!pad)continue
+  const p=w.players[o.i],rate=oilRate(p),before=pad.stock
+  p.stock[3]+=draw(p,pad)
+  if(!before)continue
+  pad.stock-=Math.min(rate,before)
   if(pad.stock<rate)w.oilDirty=true
-  if(before>480&&pad.stock<=480||!pad.stock)w.note(o.i,pad.stock?'Oil field below 10%':'Oil field depleted')
+  if(before>480&&pad.stock<=480||!pad.stock)w.note(o.i,pad.stock?'Oil field below 10%':'Oil field depleted. It still gives '+seepRate(p)+' oil/s')
  }
 }
 export function supplyBase(w,p){

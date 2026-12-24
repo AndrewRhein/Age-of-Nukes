@@ -65,8 +65,8 @@ for(const map of [0,1,2]){
  w.idle(worker)
  Object.assign(worker,{resource:1,carry:1,cargo:14})
  w.step()
- assert.equal(p.flow,0)
- assert.equal(p.stock[3],0)
+ assert.equal(p.flow,1,'only the seep of a spent field')
+ assert(p.stock[3]<=1)
  assert(mine(w).some(a=>a.k==='camp'&&a.q.some(q=>q.k==='rocket'||q.k==='rifle')))
  assert(!worker.cargo||worker.job==='return'&&worker.target===p.hq.id)
 }
