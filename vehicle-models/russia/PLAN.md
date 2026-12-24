@@ -6,6 +6,8 @@ Only these files are references. `buildings-us/` is superseded by `building-stan
 
 **Current standard for units:** the realistic generation (graded paint, true proportions, weathering). That is `ground-vehicles/01` to `17` and `21` to `23`, `navies/`, `projectiles/`, `civilians/`. Files `ground-vehicles/18` to `20` and `24` to `36`, and the aircraft in `vehicles/21` to `70`, are the older blocky generation. A Russian model from that generation is a source of facts, not a finished model.
 
+**Status, Dec 24, 2026:** every row below is built and in the game. `nation.mjs` lists which file plays which role; `node tools/bake_nation.mjs russia` bakes it.
+
 ## Units
 
 | Role | Drawn today | Russian version | Work |

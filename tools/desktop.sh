@@ -61,6 +61,8 @@ timeout 60 godot --headless --script tools/islands_test.gd 2>&1 | tee "$out/isla
 if grep -q "ERROR:" "$out/islands.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=strategy 2>&1 | tee "$out/strategy.log"
 if grep -q "ERROR:" "$out/strategy.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=strategy --civ=4 2>&1 | tee "$out/strategy-russia.log"
+if grep -q "ERROR:" "$out/strategy-russia.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"
 if grep -q 'ERROR:' "$out/roster.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=orders 2>&1 | tee "$out/orders.log"

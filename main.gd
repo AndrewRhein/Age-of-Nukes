@@ -62,6 +62,8 @@ var lobby={}
 var busy=false
 var poll=0.
 var test=""
+# --civ=4 plays a test as that nation.
+var test_civ=-1
 var test_stage=0
 var crowd_seen={}
 var elapsed=0.
@@ -120,6 +122,7 @@ func _ready():
  get_viewport().size_changed.connect(resize)
  for a in OS.get_cmdline_user_args():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
+  if a.begins_with("--civ="):test_civ=int(a.trim_prefix("--civ="))
  if test=="":load_profile()
  ensure_seats()
  if server.listen(0,"127.0.0.1")!=OK:
@@ -208,12 +211,12 @@ func network():
     if test in ["desert","oasis","dunes"]:
      profile.map=["desert","oasis","dunes"].find(test)+3
      play(false,false)
-    if test in ["city","russia","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups","board","market"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups","board","market"]:
      if test=="strategy":profile.civ=1
      if test=="market":profile.god=true
      if test=="foreign":profile.civ=2
-     if test=="russia":profile.civ=4
-     play(test in ["strategy","city","russia","panel","wide","runway","dive","commands","crowd","groups","board","market"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     if test_civ>=0:profile.civ=test_civ
+     play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -2203,6 +2206,7 @@ func qa():
     printerr("Launch animation or public countdown missing")
     get_tree().quit(31)
     return
+   snap_qa("doors")
    test_stage=4
   elif test_stage==4 and silo[14]>85:
    var rig=vis.objs[int(silo[0])]
@@ -2936,7 +2940,7 @@ func qa():
   test_stage=1
   if page=="game" and not session.stress:
    if test=="tree":deck.toggle_tree()
-   elif test in ["city","russia"]:select_all("workers")
+   elif test=="city":select_all("workers")
    else:headquarters()
   if page=="inspect":fire_demo()
   if page=="game" and session.stress:
