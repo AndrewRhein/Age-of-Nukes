@@ -18,6 +18,7 @@ node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/civilians_test.mjs
 node tools/trade_test.mjs
+node tools/roads_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
