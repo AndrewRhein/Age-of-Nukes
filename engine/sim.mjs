@@ -3,6 +3,7 @@ import {islandMap,TEAM_ISLANDS} from './islands.mjs'
 import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY} from './rules.mjs'
 import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
+import * as transport from './transport.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,detour,gateStep} from './traffic.mjs'
@@ -380,8 +381,8 @@ export class World{
      if(u.job==='returnPost')this.idle(u)
     }
    }else if(k==='dive'||k==='surface'){
-    for(const u of units)if(types[u.k].sub)naval.request(u,k==='dive')
-   }else if(k==='unload')for(const u of units)this.unload(u)
+    for(const u of units)if(types[u.k].sub)naval.request(u,k==='dive',this)
+   }else if(k==='unload')for(const u of units)transport.disembark(this,u)
    else if(a.k==='market'&&!a.build&&/^swap[0-2]$/.test(k)){
     const ri=Number(k[4]),other=(ri+1)%3
     if(p.stock[ri]<100)return this.note(i,'Need 100 resources to exchange')
@@ -413,6 +414,9 @@ export class World{
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
+   // Boarding: the nearest units fill the clicked transport and the rest
+   // take the next nearest ones with space. Each transport comes to meet them.
+   const seats=!c.queue&&!mode&&tar&&types[tar.k]?.carry&&tar.i===i?transport.assign(this,group,tar):null
    for(const slot of this.positions(group,c,x,y)){
     let u=slot.unit
     if(!fields&&!c.queue&&u.k==='worker'&&tar?.k==='field'&&tar.i===i&&!tar.build&&tar.hp===tar.max){
@@ -441,10 +445,15 @@ export class World{
     }else{
      this.clearRoute(u)
      if(split?.has(u.id))order.id=split.get(u.id).id
+     if(seats?.has(u.id))order.id=seats.get(u.id)?.id
      this.dispatch(u,order)
      if(split&&u.job==='gather')u.task=assignment(tar)
      this.dropTask(u)
     }
+   }
+   if(seats){
+    for(const t of new Set(seats.values()))if(t)transport.pickup(this,t)
+    if([...seats.values()].some(t=>!t))this.note(i,'Transports full')
    }
  }else if(kind==='delete'){
    // One unit or building per command, like the Delete key in the client.
@@ -521,7 +530,7 @@ export class World{
      if(this.block[j]||occupied.has(j))continue
      const x=j%N+.5,y=Math.floor(j/N)+.5
      if(near.some(v=>Math.hypot(v.x-x,v.y-y)<v.radius+a.radius))continue
-     a.inside=0;a.x=x;a.y=y;this.idle(a);found=true;break
+     a.inside=0;a.x=x;a.y=y;this.idle(a);near.push(a);found=true;break
     }
     if(!found)left.push(id)
    }
@@ -541,7 +550,7 @@ export class World{
  if(u.k==='worker'&&o?.k==='field'&&o.i===u.i&&!o.build&&o.hp===o.max&&!claimField(this,u,o))return
  this.idle(u);u.braced=false;u.follow=[];u.dest={x,y};u.job=attack?'advance':'move';
  if(o?.hp>0){
- if(o.i===u.i&&o!==u&&foot(u)&&types[o.k].carry&&!o.build&&o.passengers.length<types[o.k].carry&&!(u.k==='worker'&&o.hp<o.max)){u.job='board'}
+ if(transport.fits(this,o,u)){u.job='board';u.boardUntil=this.tick+600}
  else if(o.i>=0&&o.i!==u.i&&types[u.k].damage&&this.can(u,o))u.job='attack';
  else if(['trade','cargo'].includes(u.k)&&startTrade(this,u,o))return
  else if(u.k==='worker'&&u.cargo&&dropFor(u,o)&&o.hp>=o.max)u.job='return';
@@ -916,7 +925,7 @@ export class World{
  }
  fire(u,t){
  const d=types[u.k],p=this.players[u.i];if(!air.fixed(u.k)&&!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
- if(d.sub&&!naval.engage(u))return
+ if(d.sub&&!naval.engage(u,this))return
  if(u.cd>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
  // Fixed wings fire short bursts on each pass at a ground target.
@@ -944,7 +953,8 @@ export class World{
  let p=this.players[u.i],d=types[u.k];u.move=false;if(u.cd)u.cd--;
  if(u.inside)return
  if(u.k==='fpv')return strategic.fly(this,u)
- if(d.sub)naval.tick(u)
+ if(transport.preStep(this,u))return
+ if(d.sub)naval.tick(u,this)
  if(u.berths&&u.hp>0)air.service(this,u)
  if(d.repairs&&!u.build&&this.tick%10===0)for(const a of this.nearby(u,4+(u.size||1))){
   if(!a.b&&!a.inside&&a.i===u.i&&a!==u&&a.hp>0&&a.hp<a.max&&a.fixed!==this.tick&&(d.sea?types[a.k].sea:types[a.k].armor)&&this.gap(a,u)<=4){
@@ -1005,13 +1015,9 @@ export class World{
   return
  }
  if(['gather','build','return'].includes(u.job)){this.work(u);return}
- if(u.job==='board'){
-  const t=this.ids[u.target]
-  if(!t||t.hp<=0||t.passengers.length>=types[t.k].carry){this.idle(u);return}
-  if(this.gap(u,t)<1.7){this.idle(u);u.inside=t.id;t.passengers.push(u.id)}
-  else if(!this.moveTo(u,t,1.3))this.idle(u)
-  return
- }
+ if(u.job==='board'){transport.boardStep(this,u);return}
+ if(u.job==='pickup'){transport.pickupStep(this,u);return}
+ if(u.job==='drop'){transport.dropStep(this,u);return}
  if(u.job==='fish'){
   if(++u.busy===10){p.stock[0]+=2;u.busy=0}
   return

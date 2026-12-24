@@ -23,6 +23,7 @@ node tools/building_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
+node tools/transport_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
