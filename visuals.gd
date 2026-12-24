@@ -13,6 +13,8 @@ var sheets={}
 var scene
 var fog
 var objs={}
+# Finished bridge tiles by cell, with the frame engine/barriers.mjs picked: ground units ride on the deck.
+var decks={}
 var remains=[]
 # Lasting ground scars where buildings fell, oldest first.
 var scars=[]
@@ -113,6 +115,7 @@ func reset():
  palette=base_palette.duplicate()
  team_mats=base_mats.duplicate()
  objs.clear()
+ decks.clear()
  remains.clear()
  scars.clear()
  scar_tick=-1.
@@ -214,8 +217,23 @@ func plant(o):
  img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
  objs[id]={"root":root,"tree":true}
 
+# Height of the bridge deck under a ground point, in tiles, matching the baked
+# pieces (buildings/bridge.js at 10 m a tile): span 0.36, approaches ramp from
+# the road's 0.022 at their low end, a lone tile humps 0.14 above the road.
+func deck_height(x,y):
+ var at=Vector2i(floori(x),floori(y))
+ if decks.is_empty() or not decks.has(at):return 0.
+ var f=int(decks[at])
+ var lx=x-at.x-.5
+ var lz=y-at.y-.5
+ if f<2:return .36
+ if f>=6:return .022+.14*pow(cos(PI*(lz if f==6 else lx)),2.)
+ var t=[lz+.5,.5-lx,.5-lz,lx+.5][f-2]
+ return .022+.338*clampf(t,0.,1.)
+
 func remove(id):
  if objs.has(id):
+  if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:decks.erase(objs[id].deck)
   objs[id].root.queue_free()
   objs.erase(id)
 
@@ -348,6 +366,14 @@ func update(u,dt,time,instant=false):
  var b=rig.body
  var model=rig.model
  var air=d.get("air",false) and not u[13]
+ if u[1]=="bridge":
+  var at=Vector2i(floori(u[3]),floori(u[4]))
+  if u[9]>0 or u[7]<=0:
+   if decks.get(at,-1)==rig.get("deck_frame",-2):decks.erase(at)
+  else:
+   decks[at]=int(u[14])
+   rig.deck=at
+   rig.deck_frame=int(u[14])
  var q=1.0 if rig.first or instant else 1.-exp(-dt*20.)
  var angle=u[5] if not d.get("b",false) else 0.
  var gun=u[6]
@@ -391,6 +417,7 @@ func update(u,dt,time,instant=false):
     jet.scale=Vector3((.19+.88*thrust)*pulse,diameter*(.71+.29*thrust),1.)
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
+ if not d.get("b",false) and not d.get("air",false) and not d.get("sea",false):a.position.y=deck_height(u[3],u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
  if rig.has("taxi_scale"):
   var lift=smoothstep(.18,2.48,b.position.y) if air else 0.
@@ -659,7 +686,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2.ZERO if floor_tile or u[1]=="gate" else depth_lot(u[1],model,u[14]))
+   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2(.5,.5) if u[1]=="bridge" else Vector2.ZERO if floor_tile or u[1]=="gate" else depth_lot(u[1],model,u[14]))
    # Gates get stand-in boxes for their towers and opening instead of a solid lot.
    if u[1]=="gate":base=gate_material(base,int(u[14]),tile.span)
    rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)

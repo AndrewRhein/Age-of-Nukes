@@ -111,6 +111,24 @@ void fragment(){
   deep=clip.z/clip.w;
 #endif
  }
+ // A raised floor tile (a bridge deck) is drawn flat on the terrain, so its
+ // upper part lands on the tile behind it. Give those pixels the depth of the
+ // point where their view ray enters the tile's own footprint, so the nearer
+ // deck draws over the tile behind and over troops standing under it, while
+ // everything over its own footprint keeps the depth of the ground.
+ if(projected_ground&&lot.x>0.){
+  vec3 g=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+  vec2 back=MODEL_MATRIX[3].xz-lot-g.xz;
+  float t=max(max(back.x,back.y),0.)/.612372;
+  if(t>0.){
+   vec4 clip=PROJECTION_MATRIX*VIEW_MATRIX*vec4(g+vec3(.612372,.5,.612372)*t,1.);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+   deep=clip.z/clip.w*.5+.5;
+#else
+   deep=clip.z/clip.w;
+#endif
+  }
+ }
  DEPTH=deep;
  ALPHA_SCISSOR_THRESHOLD=.32;
  // Silhouette pass (outlines.gd): the same depth in two channels, plus the owner.
