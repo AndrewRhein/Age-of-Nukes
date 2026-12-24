@@ -42,6 +42,8 @@ export function ferry(w,p,boat,own){
   if(berth)go([boat.id],berth)
  }
  if(!boat.berth)return sail()
+ // The craft sails along the shore to meet its troops. Load there.
+ if(boat.loadUntil&&!boat.destination&&boat.passengers.length)boat.berth={x:boat.x,y:boat.y}
  if(tile(boat)!==tile(boat.berth))return sail(boat.berth)
  if(boat.destination){
   const ids=boat.passengers.slice()

@@ -9,7 +9,13 @@ func _init():
  var image=deck.ILLUSTRATED.get_image()
  var size=deck.CELL
  var count=deck.illustrations.size()
- if image.get_width()*image.get_height()!=count*size*size:
+ # The sheet is 15 cells wide. New icons start a new row, so the last row
+ # may be partly empty; every listed key still needs a unique cell.
+ var listed=0
+ for row in deck.ICON_ROWS:listed+=row.split(" ").size()
+ var cols=image.get_width()/size
+ var rows=image.get_height()/size
+ if image.get_width()%size or image.get_height()%size or rows!=deck.ICON_ROWS.size() or listed!=count or count>cols*rows or count<=cols*(rows-1):
   printerr("Atlas dimensions or duplicate icon keys")
   quit(1)
   return
@@ -26,7 +32,7 @@ func _init():
    quit(2)
    return
  var keys=db.types.keys()+deck.ORDER_NAMES.keys()+deck.NAMES.keys()+deck.MARK.keys()
- keys.append_array(["swap0","swap1","swap2","attackRate"])
+ keys.append_array(["attackRate"])
  for key in deck.SYMBOLS:
   if key!="":keys.append(key)
  for key in keys:

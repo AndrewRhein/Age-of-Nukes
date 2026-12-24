@@ -44,6 +44,7 @@ const PROCEDURAL=[
  ['P-021','airport','Aircraft hangar (legacy)','tools/models.js'],
  ['P-022','port','Naval yard (legacy)','tools/models.js'],
  ['P-023','lab','Radar station (legacy)','tools/models.js'],
+ ['P-024','kit-dog','Scout dog (placeholder)','tools/kit.mjs'],
 ]
 
 // Pieces whose catalog entry names only the first model. Mirrors the

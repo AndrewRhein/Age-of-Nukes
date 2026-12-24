@@ -10,6 +10,8 @@ import {regions} from './regions.mjs'
 import {available} from './airfields.mjs'
 import {buildDistance} from './construction.mjs'
 import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
+import {quote} from './market.mjs'
+const BOT_POP=500
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const affordable=(p,k)=>price(p,k).every((v,i)=>p.stock[i]>=v)
@@ -103,7 +105,9 @@ function develop(w,p,own,workers,sites,count){
  if(buildJobs.length>=Math.max(1,Math.min(3,Math.floor(workers.length/4))))return
  const has=k=>count[k]||0
  const headroom=p.cap-p.used-p.pending+sites.reduce((n,a)=>n+(a.build?types[a.k].capacity||0:0),0)
- const housing=headroom<(w.room.conquest?15:6)&&p.cap<(w.pop??500)
+ // Bots stop housing at 500 even when the match allows 2,000, so a
+ // crowded lobby of computer players cannot outgrow the simulation.
+ const housing=headroom<(w.room.conquest?15:6)&&p.cap<Math.min(w.pop??500,BOT_POP)
  const todo=[]
  if(housing||!has('home')&&!has('flats')){
   if(p.era&&p.stock[2]>=52&&p.stock[1]>=132)todo.push('flats')
@@ -116,7 +120,7 @@ function develop(w,p,own,workers,sites,count){
  // If mining has slowed, exchange surplus goods rather than endlessly
  // waiting for a specialist or refinery. Keep an operating reserve for
  // construction and food; oil and taxes cannot be created by exchange.
- if(p.stock[2]<325&&p.stock[1]>650&&!has('market'))todo.unshift('market')
+ if((p.stock[2]<325&&p.stock[1]>650||has('oil')&&!has('refinery')&&p.stock[4]<types.refinery.cost[4])&&!has('market'))todo.unshift('market')
  const supply=sites.some(o=>['oil','refinery','pipe'].includes(o.k)&&o.build)
  if(!supply&&!todo.length&&restoreSupply(w,p,sites,hands))return
  if(p.era&&!p.flow&&!supply&&!todo.length){
@@ -156,7 +160,7 @@ function develop(w,p,own,workers,sites,count){
  if(!has('hq'))todo.unshift('hq')
  for(const k of todo){
   if(advancing(w,p)&&!["home","flats","camp"].includes(k)&&eatsReserve(p,k))continue
-  if(saving&&!['hq','home','flats','camp','refinery','farm','field'].includes(k))continue
+  if(saving&&!['hq','home','flats','office','camp','refinery','farm','field','market'].includes(k))continue
   if(saving&&['camp','field'].includes(k)&&has(k))continue
   if(!affordable(p,k)||requirement(p,types[k],types))continue
   if(k==='refinery'&&!has('oil'))continue
@@ -211,16 +215,29 @@ function expandCollection(w,p,workers,sites){
  }
 }
 
-function recoverSteel(w,p,sites){
- if(p.stock[2]>=325)return
+// Use the shared market like a player: sell surplus goods for Money, buy
+// Steel with Money. At most two lots per planning pass, so a bot cannot
+// crash or corner a price on its own. Oil and taxes are never created.
+const KEEP=[1000,650,500,400],LEAN=[600,400,300,400]
+function exchange(w,p,sites){
  const market=sites.find(a=>a.k==='market'&&!a.build)
  if(!market)return
- // A maximum of two ordinary exchanges per planning pass. Only trade
- // timber above the construction reserve; food may replenish excess timber.
- if(p.stock[1]<650&&p.stock[0]>1000)
-  w.command(p.id,{kind:'up',ids:[market.id],what:'swap0'})
- for(let i=0;i<2&&p.stock[2]<325&&p.stock[1]>=650;i++)
-  w.command(p.id,{kind:'up',ids:[market.id],what:'swap1'})
+ const trade=what=>w.command(p.id,{kind:'up',ids:[market.id],what})
+ // The first refinery is bought mostly with Money. While saving for it,
+ // nothing else spends Steel, so keep a leaner reserve.
+ const saving=p.sites.oil&&!sites.some(a=>a.k==='refinery')
+ const keep=saving?LEAN:KEEP
+ const surplus=()=>[0,1,2].filter(r=>p.stock[r]>=keep[r]+100).sort((a,b)=>p.stock[b]-keep[b]-p.stock[a]+keep[a])[0]
+ for(let i=0;i<2;i++){
+  if(p.stock[2]<325&&p.stock[4]>=quote(w.market,2).buy+100&&!saving){trade('buy2');continue}
+  // Spare Money covers a starving stockpile, keeping a cushion for research.
+  const short=saving?undefined:[0,1,3].find(r=>p.stock[r]<150&&p.stock[4]>=quote(w.market,r).buy+600)
+  if(short!==undefined){trade('buy'+short);continue}
+  const r=surplus()
+  if(r===undefined||r===2&&p.stock[2]<325)return
+  if(p.stock[2]<325||saving||p.stock[r]>keep[r]*3)trade('sell'+r)
+  else return
+ }
 }
 
 function production(w,p,sites,count,workers){
@@ -338,7 +355,7 @@ function relieve(w,p,own,troops){
 }
 
 function operations(w,p,own){
- const troops=own.filter(a=>!a.b&&types[a.k].damage&&!types[a.k].sea&&!a.landed&&a.job==='idle')
+ const troops=own.filter(a=>!a.b&&types[a.k].damage&&!types[a.k].civilian&&!types[a.k].sea&&!a.landed&&a.job==='idle')
  // Respond to recent damage in our own city without inspecting hidden enemies.
  const alarm=own.find(a=>(a.b||a.k==='worker')&&w.tick-(a.hit??-1000)<=30)
  if(alarm&&w.tick>=p.respond){
@@ -448,7 +465,7 @@ function droneOrders(w,p,own){
   if(u.drone||u.cd||w.room.peace)continue
   let best=null,score=-Infinity
   for(const v of w.active){
-   if(v.i===u.i||claimed.has(v.id)||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
+   if(w.allied(v.i,u.i)||claimed.has(v.id)||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
    const rank=(['mlrs','arty','tank','heavyTank','sam'].includes(v.k)?5:types[v.k].armor?4:v.b?2:1)-distance(u,v)*.025
    if(rank<=score||!own.some(a=>!a.plan&&sq(a,v)<=sight(a,p)**2))continue
    best=v;score=rank
@@ -468,7 +485,7 @@ function muster(w,p,own){
  const ids=[]
  for(const u of own){
   const d=types[u.k]
-  if(u.b||d.air||d.sea||!d.damage||u.job!=='idle'||u.foe||u.escort||u.braced||u.stance!=='aggressive'||u.nextMuster>w.tick||sq(u,p.hq)>17**2)continue
+  if(u.b||d.air||d.sea||!d.damage||d.civilian||u.job!=='idle'||u.foe||u.escort||u.braced||u.stance!=='aggressive'||u.nextMuster>w.tick||sq(u,p.hq)>17**2)continue
   if(!u.home||!['camp','academy','mill','works'].includes(w.ids[u.home]?.k))continue
   ids.push(u.id)
   if(ids.length===10)break
@@ -496,7 +513,7 @@ export function commandBase(w,p){
   count[a.k]=(count[a.k]||0)+1
   for(const q of a.q)count[q.k]=(count[q.k]||0)+1
  }
- recoverSteel(w,p,sites)
+ exchange(w,p,sites)
  develop(w,p,own,workers,sites,count)
  balance(w,p,workers)
  expandCollection(w,p,workers,sites)

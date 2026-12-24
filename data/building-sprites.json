@@ -205,7 +205,7 @@
   "texture": "bridge",
   "side": 128,
   "cols": 1,
-  "rows": 2,
+  "rows": 8,
   "scale": 0.1,
   "states": [
    "build"
@@ -232,6 +232,60 @@
     "anchor": 0.69995,
     "frames": {
      "build": 1
+    }
+   },
+   {
+    "id": "bridge-end",
+    "turn": 0,
+    "span": 1.47372,
+    "anchor": 0.54119,
+    "frames": {
+     "build": 2
+    }
+   },
+   {
+    "id": "bridge-end",
+    "turn": 1,
+    "span": 1.47372,
+    "anchor": 0.63759,
+    "frames": {
+     "build": 3
+    }
+   },
+   {
+    "id": "bridge-end",
+    "turn": 2,
+    "span": 1.47372,
+    "anchor": 0.63759,
+    "frames": {
+     "build": 4
+    }
+   },
+   {
+    "id": "bridge-end",
+    "turn": 3,
+    "span": 1.47372,
+    "anchor": 0.54119,
+    "frames": {
+     "build": 5
+    }
+   },
+   {
+    "id": "bridge-short",
+    "turn": 0,
+    "span": 1.41931,
+    "anchor": 0.53795,
+    "frames": {
+     "build": 6
+    }
+   },
+   {
+    "id": "bridge-short",
+    "turn": 1,
+    "span": 1.41931,
+    "anchor": 0.53795,
+    "frames": {
+     "build": 7
     }
    }
   ]
@@ -3261,7 +3315,7 @@
   "texture": "road",
   "side": 128,
   "cols": 1,
-  "rows": 2,
+  "rows": 16,
   "scale": 0.1,
   "states": [
    "build"
@@ -3288,6 +3342,132 @@
     "anchor": 0.51033,
     "frames": {
      "build": 1
+    }
+   },
+   {
+    "id": "road-corner",
+    "turn": 0,
+    "span": 1.47078,
+    "anchor": 0.51023,
+    "frames": {
+     "build": 2
+    }
+   },
+   {
+    "id": "road-corner",
+    "turn": 1,
+    "span": 1.47078,
+    "anchor": 0.43982,
+    "frames": {
+     "build": 3
+    }
+   },
+   {
+    "id": "road-corner",
+    "turn": 2,
+    "span": 1.47078,
+    "anchor": 0.51042,
+    "frames": {
+     "build": 4
+    }
+   },
+   {
+    "id": "road-corner",
+    "turn": 3,
+    "span": 1.47078,
+    "anchor": 0.58071,
+    "frames": {
+     "build": 5
+    }
+   },
+   {
+    "id": "road-tee",
+    "turn": 0,
+    "span": 1.47078,
+    "anchor": 0.5103,
+    "frames": {
+     "build": 6
+    }
+   },
+   {
+    "id": "road-tee",
+    "turn": 1,
+    "span": 1.47078,
+    "anchor": 0.5103,
+    "frames": {
+     "build": 7
+    }
+   },
+   {
+    "id": "road-tee",
+    "turn": 2,
+    "span": 1.47078,
+    "anchor": 0.5103,
+    "frames": {
+     "build": 8
+    }
+   },
+   {
+    "id": "road-tee",
+    "turn": 3,
+    "span": 1.47078,
+    "anchor": 0.5103,
+    "frames": {
+     "build": 9
+    }
+   },
+   {
+    "id": "road-cross",
+    "turn": 0,
+    "span": 1.47078,
+    "anchor": 0.5103,
+    "frames": {
+     "build": 10
+    }
+   },
+   {
+    "id": "road-end",
+    "turn": 0,
+    "span": 1.47078,
+    "anchor": 0.54552,
+    "frames": {
+     "build": 11
+    }
+   },
+   {
+    "id": "road-end",
+    "turn": 1,
+    "span": 1.47078,
+    "anchor": 0.47523,
+    "frames": {
+     "build": 12
+    }
+   },
+   {
+    "id": "road-end",
+    "turn": 2,
+    "span": 1.47078,
+    "anchor": 0.475,
+    "frames": {
+     "build": 13
+    }
+   },
+   {
+    "id": "road-end",
+    "turn": 3,
+    "span": 1.47078,
+    "anchor": 0.54555,
+    "frames": {
+     "build": 14
+    }
+   },
+   {
+    "id": "road-stub",
+    "turn": 0,
+    "span": 1.03998,
+    "anchor": 0.51479,
+    "frames": {
+     "build": 15
     }
    }
   ]

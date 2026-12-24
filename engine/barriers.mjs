@@ -8,15 +8,61 @@ export function gateDoor(o,j,n){
  const along=o.span===4?j%n+.5-o.x:Math.floor(j/n)+.5-o.y
  return Math.abs(along)<1
 }
+// Road frames by neighbour mask (bit 0 -Z, 1 +X, 2 +Z, 3 -X), in the order
+// bake.cjs bakes the road pieces: 0 straight Z, 1 straight X, 2-5 bends
+// (-Z/+X turned clockwise), 6-9 T-junctions (missing -X, -Z, +X, +Z),
+// 10 crossroads, 11-14 dead ends (open to -Z, +X, +Z, -X), 15 a lone tile.
+export const ROAD_FRAMES=[15,11,12,2,13,0,3,6,14,5,1,9,4,8,7,10]
+const paved=k=>k==='road'||k==='bridge'
+function pavedAround(w,u,j,n){
+ return [-n,1,n,-1].map(d=>{
+  const v=w.ids[w.fields[j+d]]
+  return v&&v.i===u.i&&v.hp>0&&paved(v.k)?v:null
+ })
+}
+// Bridges are straight: the axis with the longer run of bridge tiles through
+// this one (looking up to four tiles each way), then the one with more road
+// neighbours, then Z. 0 along Z, 1 along X.
+export function bridgeAxis(w,u,j,n){
+ const own=t=>{const v=w.ids[w.fields[t]];return v&&v.i===u.i&&v.hp>0?v.k:null}
+ const reach=axis=>{
+  let c=0
+  for(const d of axis?[1,-1]:[n,-n])for(let s=1;s<=4&&own(j+s*d)==='bridge';s++)c++
+  return c
+ }
+ const z=reach(0),x=reach(1)
+ if(z!==x)return Number(x>z)
+ const roads=d=>d.filter(t=>own(j+t)==='road').length
+ return Number(roads([1,-1])>roads([n,-n]))
+}
+// Bridge frames: 0/1 span along Z/X, 2-5 approach ramping down toward -Z, +X,
+// +Z, -X (where the bridge meets road or bank), 6/7 a lone tile along Z/X.
+function bridgeFrame(w,u,j,n){
+ const axis=bridgeAxis(w,u,j,n),around=pavedAround(w,u,j,n)
+ const low=[axis,axis+2].filter(i=>around[i]?.k!=='bridge')
+ if(!low.length)return axis
+ return low.length===2?6+axis:2+low[0]
+}
+// A road joins a bridge only at the bridge's ends, not along its barriers.
+function roadFrame(w,u,j,n){
+ const around=pavedAround(w,u,j,n),N=[-n,1,n,-1]
+ let mask=0
+ around.forEach((v,i)=>{
+  if(v&&(v.k==='road'||bridgeAxis(w,v,j+N[i],n)===i%2))mask|=1<<i
+ })
+ return ROAD_FRAMES[mask]
+}
 export function tileFrame(w,u,j,n){
  const wall=barrier(u.k)
- if(!wall&&u.k!=='road'&&u.k!=='bridge')return u.crop||0
- const grid=wall?w.block:w.fields
+ if(u.k==='road')return roadFrame(w,u,j,n)
+ if(u.k==='bridge')return bridgeFrame(w,u,j,n)
+ if(!wall)return u.crop||0
+ const grid=w.block
  let mask=0,heavy=false
  for(let i=0;i<4;i++){
   const neighbor=w.ids[grid[j+[-n,1,n,-1][i]]]
   if(!neighbor||neighbor.i!==u.i||neighbor.hp<=0)continue
-  if(wall?!barrier(neighbor.k):!['road','bridge'].includes(neighbor.k))continue
+  if(!barrier(neighbor.k))continue
   mask|=1<<i
   if(neighbor.k==='reinforced')heavy=true
  }
@@ -76,9 +122,9 @@ export function lineQuote(w,i,k,start,end,n){
   const x=j%n,y=Math.floor(j/n),v=w.ids[w.block[j]]
   if(!valid(j)||x<3||y<3||x>=n-3||y>=n-3)return fail
   if(k==='road'){
-   // A drag can start and end inside a warehouse. Trim its footprint
+   // A drag can start and end inside a warehouse or market. Trim its footprint
    // only at those ends so unrelated sites still block construction.
-   if(v?.k==='depot'&&v.i===i&&(v.id===w.block[start]||v.id===w.block[end]))continue
+   if((v?.k==='depot'||v?.k==='market')&&v.i===i&&(v.id===w.block[start]||v.id===w.block[end]))continue
    const pavement=w.ids[w.fields[j]]
    if(pavement?.i===i&&['road','bridge'].includes(pavement.k))continue
   }else if(!gate&&v?.i===i&&barrier(v.k))continue

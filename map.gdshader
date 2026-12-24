@@ -21,12 +21,13 @@ vec3 ocean(vec2 p,float depth,float bed,float grain,float rough,float clock,floa
  vec3 lagoon=mix(vec3(.055,.55,.59),vec3(.34,.78,.70),smoothstep(.64,1.,depth));
  vec3 deep=mix(vec3(.025,.135,.224),vec3(.033,.30,.415),.57+bed*.54);
  vec3 water=mix(deep,lagoon,smoothstep(.04,.96,depth+bed*.10));
- water+=vec3(.032,.085,.103)*(lit-.46)+vec3(.03,.052,.044)*grain;
+ water+=vec3(.024,.064,.078)*(lit-.46)+vec3(.024,.042,.036)*grain;
  // Broken bands of light move over the bottom only in the shallows.
  float net=abs(sin(swell+rough*3.)+.72*sin(chop*.67+sin(small)*.25));
  water+=vec3(.15,.21,.16)*(1.-smoothstep(.0,.19,net))*depth*depth*detail*.53;
- float shine=smoothstep(.78,.99,lit+grain*.48)*smoothstep(-.12,.23,rough+.15);
- water+=vec3(.59,.76,.78)*shine*shine*(.32+.68*detail);
+ // A few soft glints, not a field of sparkles.
+ float shine=smoothstep(.86,1.04,lit+grain*.3)*smoothstep(-.12,.23,rough+.15);
+ water+=vec3(.36,.47,.48)*shine*shine*(.14+.3*detail);
  // Break on depth contours. Keep a thin wet margin when a crest recedes.
  float edge=1.-depth;
  float tide=sin(edge*37.+clock*1.75+bed*2.+rough*1.8);

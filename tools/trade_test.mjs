@@ -38,7 +38,7 @@ function bend(w){
  const u=w.add(0,'worker',81.5,91.5)
  w.recount()
  assert(w.orders(a).includes('trade'))
- assert(!types.market.train.includes('trade'))
+ assert(types.market.train.includes('trade'))
  order(w,a,'go',b)
  order(w,a,'train',{},'trade')
  run(w,90)
@@ -126,18 +126,19 @@ console.log('Pass: two-way convoy through bends, shared directions')
  w.recount()
  assert(w.orders(a).includes('cargo')&&types.dock.train.includes('cargo'))
  let maxY=0
- assert(run(w,260,()=>{
+ // Container vessels crawl at under a third of their old speed.
+ assert(run(w,820,()=>{
   assert(!w.land[cell(u.x,u.y)])
   maxY=Math.max(maxY,u.y)
   return u.trade.load
  }))
  assert(maxY>99&&p.stock[2]===5000)
  const load=u.trade.load
- assert(run(w,230,()=>p.stock[2]>5000))
+ assert(run(w,720,()=>p.stock[2]>5000))
  assert.equal(p.stock[2],5000+load)
  assert.equal(p.stock[4],5000)
  b.hp=0
- run(w,440)
+ run(w,1400)
  assert.equal(u.job,'idle')
  assert(w.gap(u,a)<1)
  assert.equal(p.stock[2],5000+load)
@@ -189,8 +190,8 @@ console.log('Pass: terminal trimming, equal pay for bypass, ambush, parked armor
  const w=new World({players:[{civ:0},{civ:1}],city:true,map:2,seed:301})
  const a=w.owned.find(u=>!u.i&&u.k==='dock'),b=w.owned.find(u=>!u.i&&u.k==='port')
  const p=w.players[0],start=p.stock[2],ships=[]
- for(let tick=0;tick<1300;tick++){
-  if(tick%120===0&&ships.length<6){
+ for(let tick=0;tick<4100;tick++){
+  if(tick%375===0&&ships.length<6){
    const home=ships.length%2?b:a
    order(w,home,'go',home===a?b:a)
    const u=w.spawn(home,'cargo')

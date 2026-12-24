@@ -16,8 +16,8 @@ const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const ORDER_NAMES={"designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish"}
-const ORDER_INFO={"sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Spread the group into broad ranks facing its destination.","box":"Form compact ranks facing the destination.","staggered":"Widen spacing between ranks to reduce area damage.","flank":"Split the formation into left and right wings.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
-const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
+const ORDER_INFO={"sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
+const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
 const ILLUSTRATED=preload("res://art/illustrated.webp")
@@ -33,11 +33,12 @@ const ICON_ROWS=[
  "petroleum money population clock fish guns armorTech tools sensors ind avi agricultureII agricultureIII forestryII forestryIII",
  "miningII miningIII extractionII extractionIII tradeRoute attack stop rally patrol follow guardUnit unload bombard vision engineering",
  "aggressive defensive stand passive orders designate confirmStrike disarm reloadSilo dive surface workers idle army center",
- "map homebase production next inspect clear swap0 swap1 swap2 move gather build fix board garrison",
+ "map homebase production next inspect clear townCenter flamer flameTank move gather build fix board garrison",
  "heal refuel return cancel queue pause play speed settings chat line box staggered flank waypoint",
  "warning victory defeat peace war supply powerGrid sightRange damageRate hitpoints armor speedStat range attackRate cargoLoad",
  "blocked noPower lowFuel researchDone upgrade save load exit sound mute conquest skirmish multiplayer solo frontline",
- "host join ready random nation foodDepot oilReserve cashIncome incomingMissile radiation rank1 rank2 rank3 veteran elite"
+ "host join ready random nation foodDepot oilReserve cashIncome incomingMissile radiation rank1 rank2 rank3 veteran elite",
+ "dog"
 ]
 # Existing numbered HUD symbols. Empty slots keep their original artwork.
 const SYMBOLS=[
@@ -85,6 +86,7 @@ var last_gap=-1
 var last_prod=0
 var unit
 var group=[]
+var shape="line"
 var owner=0
 var map_center
 var scale_x
@@ -210,7 +212,9 @@ func symbol(idx,r,alpha=1.):
  h.draw_texture_rect_region(tex.icons,r,Rect2(idx%5*96,int(idx/5)*96,96,96),Color(1,1,1,alpha))
 func shared_tile(tile):
  return [tex.shared,Rect2(tile%16*256,floori(tile/16.)*256,256,256)]
+const GOODS=["food","timber","steel","petroleum"]
 func art(k,civ):
+ if k.begins_with("buy") or k.begins_with("sell"):return illustrations[GOODS[int(k[-1])]]
  var key=db.types.get(k,{}).get("line",k)
  if illustrations.has(key):return illustrations[key]
  return model_art(k,civ)
@@ -222,8 +226,6 @@ func model_art(k,civ):
  if db.catalog.has(k) and db.catalog[k].get("kit",false):
   var tile=int(db.catalog[k].portrait)
   return shared_tile(tile)
- if k.begins_with("swap"):
-  return [tex.icons,Rect2(int(k[-1])*96,0,96,96)]
  k=db.types.get(k,{}).get("art",k)
  civ=1
  var key=k+str(civ)
@@ -264,6 +266,21 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-width,r.position.y,width,12,Color("0c171bef"))
   center(tag,r.end.x-width,r.position.y+10,width,9,GOLD)
   return
+ if k.begins_with("buy") or k.begins_with("sell"):
+  var ri=int(k[-1])
+  var buying=k.begins_with("buy")
+  h.draw_texture_rect_region(ILLUSTRATED,r.grow(-4),art(k,civ)[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
+  var tag="BUY" if buying else "SELL"
+  var width=tag.length()*6+5
+  rect(r.end.x-width,r.position.y,width,12,Color("1d3a1ef0") if buying else Color("4a2116f0"))
+  center(tag,r.end.x-width,r.position.y+10,width,9,IVORY)
+  var m=g.state.get("market",{})
+  if m:
+   var cost=str(int(m.buy[ri] if buying else m.sell[ri]))
+   var cw=cost.length()*6+6
+   rect(r.end.x-cw,r.end.y-13,cw,13,Color("0a141ae6"))
+   center(cost,r.end.x-cw,r.end.y-3,cw,10,GOLD)
+  return
  if k in SHAPES and not illustrations.has(k):
   var data={"line":[[0,1,2,3],[0,1,2,3]],"box":[[0,1,2],[0,2],[0,1,2]],"staggered":[[0,2],[1,3],[0,2]],"flank":[[0,3],[0,3],[1,2]]}[k]
   for row in data.size():
@@ -292,10 +309,13 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
 func name_for(k,civ=-1):
- if k.begins_with("swap"):
+ if k.begins_with("buy") or k.begins_with("sell"):
   var ri=int(k[-1])
-  var labels=["food","timber","steel","oil"]
-  return "Trade 100 "+labels[ri]+" for 75 "+labels[(ri+1)%3]
+  var m=g.state.get("market",{})
+  var label=["food","timber","steel","oil"][ri]
+  if not m:return ("Buy " if k.begins_with("buy") else "Sell ")+label
+  if k.begins_with("buy"):return "Buy %d %s for %d Money"%[int(m.lot),label,int(m.buy[ri])]
+  return "Sell %d %s for %d Money"%[int(m.lot),label,int(m.sell[ri])]
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
@@ -331,6 +351,11 @@ func crew_resource(u):
  if u[15] in ["return","blocked"] and u[21]:return int(u[22])
  return int(u[26])
 
+# Orders that are not roster entries but can still be unavailable, with the
+# reason shown in the tooltip. A submarine reports why it cannot dive.
+func order_blocked(k):
+ if k=="dive" and unit and unit.size()>34 and unit[34] is Dictionary:return str(unit[34].get("dive",""))
+ return ""
 func flash(s):
  local_notice=s
  until=Time.get_ticks_msec()+1550
@@ -354,6 +379,21 @@ func blocked(k):
  for i in cost.size():
   if cost[i]>g.state.stock[i]:return "Need %d more %s"%[cost[i]-g.state.stock[i],db.res[i].to_lower()]
  return ""
+# Formation shown as active: the most common one among the selected units
+# (Line for units never told otherwise; ties go to the earlier button).
+func common_shape(list):
+ var count={}
+ for u in list:
+  if not g.own(u) or db.types[u[1]].get("b",false):continue
+  var k=u[35] if u.size()>35 and u[35] in SHAPES else "line"
+  count[k]=int(count.get(k,0))+1
+ var best="line"
+ var most=0
+ for k in SHAPES:
+  if int(count.get(k,0))>most:
+   best=k
+   most=count[k]
+ return best
 func draw_panel():
  top=g.size.y-g.panel_y
  x0=298.
@@ -368,6 +408,7 @@ func draw_panel():
   if u==null:continue
   group.append(u)
   if u[17] and g.own(u):producers.append(u)
+ shape=common_shape(group)
  var marker=str([g.selected.size(),g.selected.front() if g.selected else 0])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
  buttons.clear()
@@ -462,8 +503,10 @@ func actions():
    slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
    title="Civilian orders"
   elif unit[1]=="market" and not unit[9] and g.own(unit):
-   slots=["swap0","swap1","swap2","clear","demolition"]
-   title="Exchange"
+   # Buy row, sell row, then the truck. Right-click a warehouse for its rally.
+   slots=["buy0","buy1","buy2","buy3","trade","sell0","sell1","sell2","sell3","clear","demolition"]
+   title="Market"
+   suffix="Shift  ×5"
   elif producers:
    slots=producers[0][17].duplicate()
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
@@ -491,7 +534,7 @@ func actions():
  for j in slots.size():
   var k=slots[j]
   var r=Rect2(18+53*(j%5),top+36+int(j/5)*44,50,41)
-  var disabled=blocked(k) if db.types.has(k) else ""
+  var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
   if k=="confirmStrike":hot=""
@@ -503,7 +546,7 @@ func actions():
      break
   if hot.length()==1:shortcuts[hot]=k
   var over=pressable(r,["do",k],[k,disabled,hot],true)
-  var active=g.place==k or g.attack and k=="attack" or g.choosing_rally and k=="rally" or g.formation==k or g.intent==k or g.intent=="guard" and k=="guardUnit" or unit and unit[28]==k or k=="vision" and g.show_vision
+  var active=g.place==k or g.attack and k=="attack" or g.choosing_rally and k=="rally" or k in SHAPES and k==shape or g.intent==k or g.intent=="guard" and k=="guardUnit" or unit and unit[28]==k or k=="vision" and g.show_vision
   frame(r,over,active)
   icon(k,r.grow(-2),faction,disabled!="")
   if hot:
@@ -511,7 +554,7 @@ func actions():
    rect(r.position.x+1,r.end.y-14,ww,13,Color("0a141ae6"))
    center(hot,r.position.x+1,r.end.y-3,ww,10,GOLD if active else IVORY)
   if disabled:
-   var needs=db.types[k].get("age",0)
+   var needs=db.types[k].get("age",0) if db.types.has(k) else 0
    var badge="!" if needs<=g.state.era else ["I","II","III"][int(needs)]
    rect(r.end.x-21,r.position.y+1,20,15,Color("4d2419ed"))
    center(badge,r.end.x-21,r.position.y+13,20,11,OUT)
@@ -655,10 +698,37 @@ func single(u):
   var count=staff.filter(func(a):return a[25]==u[0]).size()
   if count:txt("%d workers assigned   ·   ~%ds left"%[count,ceili(u[9]/(10.*count))],detail,y+120,14,FAINT,width)
   else:txt("Assign a worker to resume building.",detail,y+120,14,RED,width)
+ elif u[1]=="market" and friendly and g.state.has("market"):
+  market_panel(u,detail,y,width)
  elif b and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
   queue_panel(u,detail,y,width)
  else:
   stats(u,detail,y,width,civ,friendly)
+
+# Live prices for one lot, shared by every player in the match.
+func market_panel(u,x,y,w):
+ var m=g.state.market
+ txt("Market prices",x,y+27,20,INK,w*.6,TITLE)
+ right("per %d   ·   Money"%int(m.lot),x+w*.5,y+26,w*.5,12,FAINT)
+ var cols=[x+30,x+w*.42,x+w*.64,x+w*.86]
+ txt("Buy",cols[1],y+46,11,FAINT,w*.2)
+ txt("Sell",cols[2],y+46,11,FAINT,w*.2)
+ txt("Trend",cols[3]-8,y+46,11,FAINT,w*.2)
+ for r in 4:
+  var yy=y+52+r*21
+  symbol(r,Rect2(x,yy,19,19))
+  txt(["Food","Timber","Steel","Oil"][r],cols[0],yy+15,13,INK,cols[1]-cols[0]-4)
+  txt(str(int(m.buy[r])),cols[1],yy+15,14,INK,w*.2)
+  txt(str(int(m.sell[r])),cols[2],yy+15,14,INK,w*.2)
+  var t=int(m.trend[r])
+  var col=RED if t>=106 else Color("3f7a32") if t<=94 else FAINT
+  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,x+w-cols[3]+8)
+ line(x,y+139,x+w,y+139,Color("93764288"))
+ var q=u[18]
+ if q:
+  var v=clampf(1.-q[0][1]/(db.types[q[0][0]].time*10.),0.,1.)
+  txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road tile beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
+ else:txt("Trend compares with the base price. Trucks trade with warehouses.",x,y+157,12,FAINT,w,TEXT)
 
 func queue_panel(u,x,y,w):
  var q=u[18]
@@ -718,7 +788,7 @@ func queue_panel(u,x,y,w):
    frame(slot,over)
    icon(plane[0],slot.grow(-1))
   return
- elif q and q[0][1]<=0 and u[1]=="depot":info="Clear a finished road tile beside the warehouse."
+ elif q and q[0][1]<=0 and u[1] in ["depot","market"]:info="Clear a finished road tile beside the "+("warehouse." if u[1]=="depot" else "market.")
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","research","farm","lumber","mine","refinery"]:info="Research applies across your nation."
  elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
@@ -795,7 +865,7 @@ func stats(u,x,y,w,civ,friendly):
    if u[34].has("aim"):tail="Confirm strike   ·   Friendly fire   ·   First user must win in 8 min or lose"
  if k=="bomber" and friendly and u.size()>34 and u[34]:tail="Bombs   %d / 3    ·    Shift-click to queue targets"%u[34].bombs
  if k in ["runway","carrier"] and friendly and u.size()>34 and u[34]:tail="Aircraft   %d / %d    ·    Runway %s"%[u[34].planes.size(),u[34].limit,u[34].strip]
- if d.get("carry",0):tail="Passengers   %d / %d   ·   Right-click this unit to board"%[u[29],d.carry]
+ if d.get("carry",0):tail=("Cargo   %d / %d slots   ·   Tank 6   ·   Soldier 1   ·   Lands on open ground" if d.get("vehicles",false) else "Passengers   %d / %d   ·   Right-click this unit to board")%[u[29],d.carry]
  if u[30] and k not in ["worker","engineer"]:tail="%d queued waypoints"%u[30].size()
  if k in ["worker","engineer"] and (u[30] or u[24]):
   tail="%s   ·   %d sites left   ·   %d queued orders"%[job(u),u[24].size()+int(u[15]=="build"),u[30].size()]
@@ -930,7 +1000,10 @@ func tooltip(fields):
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
- var ht=126 if detailed else 73 if message!="" else 40
+ if k.begins_with("buy") or k.begins_with("sell"):message="One price for all players. Buying raises it, selling lowers it."
+ # An unavailable order gives its reason under the description.
+ var reason=str(fields[1]) if not detailed and k!="info" else ""
+ var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
@@ -946,6 +1019,7 @@ func tooltip(fields):
   if note=="":note="Click to build   ·   Shift to place several" if db.types[k].get("b",false) else "Click to research" if db.types[k].get("tech",false) else "Click to train   ·   Shift for 5"
   txt(note,x+16,y+109,13,OUT,w-32)
  txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
+ if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
 func map_point(p):
  return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-208)*scale_y)
@@ -1183,11 +1257,21 @@ func press(e):
 
 func activate(k,batch):
  if k in SHAPES:
-  g.formation=k
-  flash(ORDER_NAMES[k]+" formation   ·   Choose a destination")
-  return
- if k in STANCES or k in ["unload","surface","dive","fish"] or k.begins_with("swap"):
+  # Each unit keeps its formation; choosing one re-forms them on the spot.
   g.give("up",k)
+  flash(ORDER_NAMES[k]+" formation")
+  return
+ if k in STANCES or k in ["unload","surface","dive","fish"]:
+  var why=order_blocked(k)
+  if why:
+   flash(why)
+   return
+  g.give("up",k)
+  return
+ if k.begins_with("buy") or k.begins_with("sell"):
+  # Shift is sent with the order and trades five lots.
+  g.give("up",k)
+  g.tone(620 if k.begins_with("sell") else 520,.07)
   return
  if k=="confirmStrike":
   if unit and unit[1]=="silo" and unit[34] and unit[34].has("aim"):

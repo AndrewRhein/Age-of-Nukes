@@ -4,9 +4,22 @@ const DIVE=300, RECHARGE=150, REVEAL=1200
 export function init(u){
  u.depth='surface';u.airLeft=DIVE;u.charge=0;u.forced=false
 }
-export function request(u,dive){
+// Within this many tiles of the shoreline the water is too shallow to dive.
+export const SHALLOW=2.5
+export function shallow(w,u){
+ const n=Math.sqrt(w.terrain.length)
+ return w.terrain[Math.floor(u.x)+n*Math.floor(u.y)]>-SHALLOW
+}
+// Why Dive is unavailable right now, or an empty string.
+export function diveBlock(w,u){
+ if(u.depth==='submerged')return 'Already submerged'
+ if(u.charge>0)return 'Recharging air. Ready in '+Math.ceil(u.charge/10)+' s'
+ if(shallow(w,u))return 'Water too shallow to dive. Move away from the shore'
+ return ''
+}
+export function request(u,dive,w){
  if(dive){
-  if(u.charge>0||u.depth==='submerged')return
+  if(w?diveBlock(w,u):u.charge>0||u.depth==='submerged')return
   u.depth='submerged';u.forced=true
  }else if(u.depth==='submerged')surface(u)
 }
@@ -15,17 +28,19 @@ function surface(u){
  u.charge=Math.max(30,Math.ceil((DIVE-u.airLeft)*RECHARGE/DIVE))
  u.forced=false
 }
-export function tick(u){
+export function tick(u,w){
  if(u.depth==='submerged'){
-  if(--u.airLeft<=0||(!u.forced&&u.quiet>=30))surface(u)
+  if(--u.airLeft<=0||(!u.forced&&u.quiet>=30)||w&&shallow(w,u))surface(u)
   else u.quiet=(u.quiet||0)+1
  }else if(u.charge>0){
   u.charge--
   u.airLeft=u.charge?Math.min(DIVE,u.airLeft+2):DIVE
  }
 }
-export function engage(u){
+export function engage(u,w){
  if(u.charge)return false
+ // In shallow water the boat fires from the surface.
+ if(w&&u.depth!=='submerged'&&shallow(w,u))return true
  u.depth='submerged';u.quiet=0
  return true
 }
@@ -46,7 +61,7 @@ export function detected(w,u,seat){
 export function report(w,u,seat){
  const own=u.i===seat
  return {submerged:u.depth==='submerged',track:detected(w,u,seat),
-  ...(own?{air:u.airLeft,charge:u.charge,exposed:Math.max(0,(u.fired??-REVEAL)+REVEAL-w.tick)}:{})}
+  ...(own?{air:u.airLeft,charge:u.charge,exposed:Math.max(0,(u.fired??-REVEAL)+REVEAL-w.tick),dive:diveBlock(w,u)}:{})}
 }
 export function echoes(w,seat,visible){
  const result=[]

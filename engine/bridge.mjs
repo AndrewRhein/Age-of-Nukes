@@ -6,7 +6,7 @@ import {finances,requirement} from './rules.mjs'
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
 import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
-import {startPoints,desert,desertPlan,terrainAt,biomes} from './maps.mjs'
+import {startPoints,desert,desertPlan,terrainAt,biomes,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
 const send=data=>socket.write(JSON.stringify(data)+'\n')
@@ -24,18 +24,29 @@ import {front} from './conquest.mjs'
 import {quote,breaks} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
+import * as transport from './transport.mjs'
+import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN27 '
+const protocol='AoN28 '
+// After the version: C or S (Conquest or Skirmish), an optional map tag and
+// an optional team list, one digit per seat (0 free for all, 1-6 a team).
+const layout=/^([CS])([GODIT]?)(?:\.([0-6]{2,12}))? /
 const compatible=r=>typeof r?.name==='string'&&
- r.name.startsWith(protocol)&&/^[CS][GODIT]? /.test(r.name.slice(protocol.length))
+ r.name.startsWith(protocol)&&layout.test(r.name.slice(protocol.length))
 // Keep the identity of every newer map in the versioned room prefix. The relay
 // only understands the original three map indices, even when listing a room.
 const mapTags={3:'G',4:'O',5:'D',[ISLANDS]:'I',[TEAM_ISLANDS]:'T'}
 function decode(r){
- const title=r.name.slice(protocol.length)
- const extra=+Object.keys(mapTags).find(k=>mapTags[k]===title[1])||null
- return {...r,...(extra?{map:extra}:{}),conquest:title[0]==='C',name:title.slice(extra?3:2)}
+ const title=r.name.slice(protocol.length),[head,mode,tag,teams]=title.match(layout)
+ const extra=+Object.keys(mapTags).find(k=>mapTags[k]===tag)||null
+ const out={...r,...(extra?{map:extra}:{}),conquest:mode==='C',name:title.slice(head.length)}
+ // Seats join in order, so the host's list names each seat's team.
+ if(teams){
+  out.teams=[...teams].map(Number)
+  if(Array.isArray(out.players))out.players=out.players.map((p,i)=>({...p,team:out.teams[i]|0}))
+ }
+ return out
 }
 const mismatch='Different PC game version. Restart the launcher to update.'
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
@@ -62,7 +73,7 @@ function terrain(){
  const p=w.players[seat]
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    map:room.map|0,biome:biomes[room.map|0]||'temperate',
-   teams:w.teams,players:w.players.map(({name,civ,color},i)=>({name,civ,color:Number.isInteger(color)?color:i})),
+   teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team},i)=>({name,civ,team:team|0,color:Number.isInteger(color)?color:i})),
    terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
    // Every oil reserve gets its ground art from the start; fog hides what is unexplored.
@@ -119,9 +130,10 @@ function snapshot(){
    if(types[u.k].sub)contacts.add(u.id)
   }
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
-   Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(air.runwayPose(w,u)):0,u.job||'',u.fired??-100,
+   Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(transport.pose(w,u)):0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
-   sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?{load:u.trade.load,value:u.trade.value,phase:u.trade.phase}:u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
+   sight(u,w.players[u.i]),u.stance,transport.load(w,u),u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?{load:u.trade.load,value:u.trade.value,phase:u.trade.phase}:u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null,
+   u.i===seat&&!u.b?u.formation||'line':''])
  }
  const drain=[]
  for(const id of resources){
@@ -142,8 +154,8 @@ function snapshot(){
   else {vis[j]=explored[j];shade[2*j+1]=explored[j]?112:222}
  }
  const locks={}
- for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers){
-  const reason=requirement(p,d,types)
+ for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers||d.limit){
+  const reason=requirement(p,d,types)||w.limitReason(p,d.k)
   if(reason)locks[d.k]=reason
  }
  const deposits=[...w.reserves.values()].filter(a=>vis[cell(a.x,a.y)]===255&&!w.block[cell(a.x,a.y)]&&a.stock).map(a=>[a.x,a.y,a.stock])
@@ -152,7 +164,7 @@ function snapshot(){
  const inspection=node&&node.stock>0&&vis[cell(node.x,node.y)]===255&&
   (survey<0?!w.block[-survey]:node.i===-1)
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
+ send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),market:marketView(w.market),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,correction,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
@@ -201,11 +213,14 @@ async function handle(m){
  }
  if(m.op==='solo'){
   generation++
-  const players=Array.from({length:m.stress?4:m.front?2:m.map===TEAM_ISLANDS?4:m.count},(_,i)=>{
+  const count=m.stress?4:m.front?2:Math.max(2,Math.min(MAX_SEATS,m.count|0))
+  const players=Array.from({length:count},(_,i)=>{
    const seat=Array.isArray(m.seats)?m.seats[i]:null
-   const c=m.stress?1:Number.isInteger(seat?.civ)?seat.civ%nations.length:(m.civ+i)%4
-   const color=Number.isInteger(seat?.color)?seat.color%colors.length:i
-   return {name:i?nations[c][0]:m.name,civ:c,color,bot:i>0&&!m.stress}
+   const c=m.stress?1:Number.isInteger(seat?.civ)?seat.civ%nations.length:(m.civ+i)%nations.length
+   const color=Number.isInteger(seat?.color)?seat.color%colors.length:i%colors.length
+   // Team 0 is free for all. Benchmarks and Frontline stay free for all.
+   const team=m.stress||m.front?0:Math.max(0,Math.min(MAX_TEAMS,seat?.team|0))
+   return {name:i?nations[c][0]:m.name,civ:c,color,team,bot:i>0&&!m.stress}
   })
   // Benchmarks and scripted scenarios keep their fixed maps and rules.
   const custom=!m.stress&&!m.front
@@ -213,12 +228,13 @@ async function handle(m){
    ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god}:{}},0,m.stress,true)
  }else if(m.op==='preview'){
   // Setup screen map preview: terrain only, no units or resources.
-  const room={map:m.map|0,size:m.size??2,seed:1}
+  const count=Math.max(2,Math.min(MAX_SEATS,m.count|0||2))
+  const room={map:m.map|0,size:m.size??2,seed:1,players:Array.from({length:count},(_,i)=>({team:Array.isArray(m.teams)?m.teams[i]|0:0}))}
   const bases=startPoints(room,basepoints,N/2)
   const plan=desert(room.map)?desertPlan(room,bases,N/2):null
   const tiles=new Uint8Array(N*N)
   for(let j=0;j<N*N;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%N+.5,(j/N|0)+.5,N/2,bases,plan)*15))
-  send({preview:b64(tiles),biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases:bases.slice(0,Math.max(2,Math.min(4,m.count|0)))})
+  send({preview:b64(tiles),biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases})
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ
@@ -226,8 +242,12 @@ async function handle(m){
    const opts={...m.args}
    if(m.action==='create'){
     const tag=mapTags[opts.map]||''
-    opts.title=protocol+(opts.conquest?'C':'S')+tag+' '+opts.title
-    if(opts.map===TEAM_ISLANDS)opts.cap=4
+    opts.cap=Math.max(2,Math.min(MAX_SEATS,opts.cap|0||2))
+    // Team Islands is always north against south.
+    const teams=opts.map===TEAM_ISLANDS?[]:Array.isArray(opts.teams)?opts.teams.slice(0,opts.cap).map(t=>Math.max(0,Math.min(MAX_TEAMS,t|0))):[]
+    while(teams.length&&teams.length<opts.cap)teams.push(0)
+    opts.title=protocol+(opts.conquest?'C':'S')+tag+(teams.some(t=>t)?'.'+teams.join(''):'')+' '+opts.title
+    delete opts.teams
     if(tag)opts.map=0
     delete opts.conquest
    }
@@ -240,7 +260,6 @@ async function handle(m){
    if(v.rooms)v.rooms=v.rooms.filter(compatible).map(decode)
    if(v.room&&!compatible(v.room))throw Error(mismatch)
    if(v.room)v.room=decode(v.room)
-   if(v.room?.start&&v.room.map===TEAM_ISLANDS&&v.room.players.length!==4)throw Error('Team Islands requires four players.')
    if(gen!==generation)return
    if(v.room){room=v.room;seat=v.seat;if(room.start){start(room,seat);return}}
    send({lobby:v})
