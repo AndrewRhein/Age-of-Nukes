@@ -5,7 +5,7 @@ import {types} from './roster.mjs'
 export const MAX_FUEL=960
 const SERVICE=50
 // Aircraft this close to the threshold join the landing queue. The outer
-// holding rings sit east of the threshold, so keep this generous.
+// holding rings sit out in front of the threshold, so keep this generous.
 const HOLD=18
 export const fixed=k=>types[k]?.air&&types[k].facility==='airport'
 export const capacity=k=>({airport:12,carrier:3,runway:1})[k]||0
@@ -28,8 +28,20 @@ function free(w,b){
 // b.stretch lengthens the strip for tools/airfield_paths.mjs only. Matches
 // never set it, so every placed airfield keeps the 11 by 3 runway.
 function dock(b,far){
- const offset=b.k==='airport'?(far?5:-2.7):b.k==='runway'?(far?1.25:-1.25):0
- return {x:b.x+offset*(b.stretch||1),y:b.y}
+ const offset=(b.k==='airport'?(far?5:-2.7):b.k==='runway'?(far?1.25:-1.25):0)*(b.stretch||1)
+ const {c,s}=heading(b)
+ return {x:b.x+offset*c,y:b.y+offset*s}
+}
+// The way a departure rolls, in quarter turns clockwise from east.
+function heading(b){
+ const t=b.turn||0
+ return {c:[1,0,-1,0][t],s:[0,1,0,-1][t],angle:wrap(t*Math.PI/2)}
+}
+// Where an aircraft is relative to the threshold: along the extended
+// centerline (positive is out in front of the runway) and across it.
+function onLine(b,u,o){
+ const {c,s}=heading(b),dx=u.x-o.x,dy=u.y-o.y
+ return {along:dx*c+dy*s,across:dy*c-dx*s,at:a=>({x:o.x+a*c,y:o.y+a*s})}
 }
 // Very small lists (at most twelve). Keep an arrival committed once it
 // starts final so that a newly recalled aircraft cannot steal its strip.
@@ -169,7 +181,7 @@ function circuit(w,u,b,waiting){
  // Twelve berths share six rings. Air separation spaces the pairs.
  slot%=6
  const r=Math.max(waiting?3.6:6.6,radius(u.k)*1.15)+slot*(waiting?.8:1.4)
- const end=dock(b,true),center=waiting?{x:end.x+2*radius(u.k)+2,y:end.y}:b
+ const end=dock(b,true),center=waiting?onLine(b,u,end).at(2*radius(u.k)+2):b
  const edge=Math.sqrt(w.land.length)-1-r
  const bound=x=>Math.max(1+r,Math.min(edge,x))
  const x=bound(center.x),y=bound(center.y)
@@ -184,7 +196,7 @@ export function coverBase(w,u){
 function taxi(w,b,u){
  u.coverBase=true
  b.strip=u.id
- u.inside=0;u.landed=true;u.flight='takeoff';u.angle=0
+ u.inside=0;u.landed=true;u.flight='takeoff';u.angle=heading(b).angle
  u.fuel=MAX_FUEL
  if(u.k==='bomber')u.bombs=3
  Object.assign(u,dock(b,false))
@@ -216,7 +228,7 @@ function wantDoors(w,b){
  if(b.final)return true
  const a=w.ids[b.strip]
  if(a?.flight==='landing')return true
- if(a?.flight==='takeoff'&&Math.abs(a.x-dock(b,false).x)<1.6*(b.stretch||1))return true
+ if(a?.flight==='takeoff'&&Math.abs(onLine(b,a,dock(b,false)).along)<1.6*(b.stretch||1))return true
  for(const id of b.berths){
   const u=w.ids[id]
   if(u&&u.hp>0&&u.inside===b.id&&(u.flight==='queued'||u.flight==='servicing'&&u.wait<=DOOR+1))return true
@@ -271,11 +283,12 @@ export function sortie(w,u){
   if(!ready(b)){u.hp=0;return true}
   const out=u.flight==='takeoff'
   const end=dock(b,out)
-  u.angle=out?0:Math.PI
-  const speed=.22+.27*Math.min(1,Math.abs(u.x-dock(b,false).x)/(7*(b.stretch||1)))
-  u.x+=Math.sign(end.x-u.x)*Math.min(speed,Math.abs(end.x-u.x))
-  u.y=end.y;u.move=true
-  if(Math.abs(end.x-u.x)<.01){
+  u.angle=wrap(heading(b).angle+(out?0:Math.PI))
+  const speed=.22+.27*Math.min(1,Math.abs(onLine(b,u,dock(b,false)).along)/(7*(b.stretch||1)))
+  // Roll along the centerline toward this end of the strip.
+  const line=onLine(b,u,end),left=line.along-Math.sign(line.along)*Math.min(speed,Math.abs(line.along))
+  Object.assign(u,line.at(left));u.move=true
+  if(Math.abs(left)<.01){
    b.strip=0
    if(out){u.landed=false;u.flight='airborne'}
    else{u.inside=b.id;u.wait=SERVICE;u.flight='servicing';u.move=false}
@@ -318,20 +331,20 @@ export function sortie(w,u){
  u.flight='approach'
  // Fly to a point on the extended centerline far enough out to turn,
  // then chase a spot just ahead on the centerline down to the threshold.
- const r=radius(u.k),far=approach.x+Math.max(4,2*r+3)
- const west=Math.cos(u.angle)<-.3
- if(u.x<approach.x-.3||!west)u.lined=false
- // Join the centerline when east of the threshold and heading west.
- if(!u.lined&&west&&(u.x>=far-1&&Math.abs(u.y-approach.y)<r+3||
-  u.x>approach.x+r&&Math.abs(u.y-approach.y)<(u.x-approach.x)*.6))u.lined=true
- // Past the outer point but still heading east: turn back toward the field.
- if(!u.lined&&u.x>=far-1)fly(w,u,{x:approach.x+r,y:approach.y})
- else if(!u.lined)fly(w,u,{x:far,y:approach.y})
- else if(range>.6)fly(w,u,{x:Math.max(approach.x,u.x-3),y:approach.y})
+ const r=radius(u.k),far=Math.max(4,2*r+3),out=heading(b).angle
+ const {along,across,at}=onLine(b,u,approach),inbound=Math.cos(u.angle-out)<-.3
+ if(along<-.3||!inbound)u.lined=false
+ // Join the centerline when out in front of the threshold and heading in.
+ if(!u.lined&&inbound&&(along>=far-1&&Math.abs(across)<r+3||
+  along>r&&Math.abs(across)<along*.6))u.lined=true
+ // Past the outer point but still heading out: turn back toward the field.
+ if(!u.lined&&along>=far-1)fly(w,u,at(r))
+ else if(!u.lined)fly(w,u,at(far))
+ else if(range>.6)fly(w,u,at(Math.max(0,along-3)))
  else if(!free(w,b)){u.lined=false;fly(w,u,null,true)}
  else{
   b.final=0;u.lined=false
-  Object.assign(u,approach);u.angle=Math.PI;u.landed=true
+  Object.assign(u,approach);u.angle=wrap(out+Math.PI);u.landed=true
   b.strip=u.id;u.flight='landing'
  }
  return true

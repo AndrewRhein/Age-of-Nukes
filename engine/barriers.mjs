@@ -1,12 +1,14 @@
 // Cardinal bits in clockwise order starting at -Z. Corner meshes have
 // their unrotated arms on -Z and +X. Frames live in tools/kit.mjs.
 export const barrier=k=>k==='wall'||k==='reinforced'||k==='gate'
-// A four-tile gate is two solid gatehouse towers with a two-tile door
-// between them. Only the middle two tiles ever let units through.
+// A gate is as long as six wall sections: two solid gatehouse towers with a
+// four-tile door between them. Only the door ever lets units through.
+export const GATE=6
 export function gateDoor(o,j,n){
- if(o.k!=='gate'||!o.span||Math.max(o.span,o.size)<4)return true
- const along=o.span===4?j%n+.5-o.x:Math.floor(j/n)+.5-o.y
- return Math.abs(along)<1
+ const long=Math.max(o.span||1,o.size)
+ if(o.k!=='gate'||long<3)return true
+ const along=o.span===long?j%n+.5-o.x:Math.floor(j/n)+.5-o.y
+ return Math.abs(along)<long/2-1
 }
 // Road frames by neighbour mask (bit 0 -Z, 1 +X, 2 +Z, 3 -X), in the order
 // bake.cjs bakes the road pieces: 0 straight Z, 1 straight X, 2-5 bends
@@ -68,8 +70,8 @@ export function tileFrame(w,u,j,n){
  }
  const axis=Number((mask&10)!==0&&(mask&5)!==5)
  if(u.k==='gate'&&u.span){
-  const step=u.span===4?1:n
-  const ends=[u.span===4?j-3:j-3*n,u.span===4?j+2:j+2*n]
+  const long=Math.max(u.span,u.size),step=u.span===long?1:n
+  const ends=[j-step*(long/2+1),j+step*long/2]
   const strong=u.heavy||ends.some(t=>w.ids[grid[t]]?.k==='reinforced')
   return Number(step===1)+(strong?4:0)+(u.openUntil>w.tick?2:0)
  }
@@ -97,18 +99,18 @@ export function lineQuote(w,i,k,start,end,n){
  if(gate){
   let axis=Math.abs(dx)>=Math.abs(dy)?1:n
   if(start===end){
-   const score=s=>[-2,-1,1,2].filter(d=>wallAt(start+s*d)).length
+   const score=s=>[-3,-2,-1,1,2,3].filter(d=>wallAt(start+s*d)).length
    if(score(n)>score(1))axis=n
-   // Favor four existing panels, even when clicking near the end.
+   // Favor six existing panels, even when clicking near the end.
    let first=start-axis,best=-1
-   for(const offset of [1,2,0,3]){
+   for(const offset of [2,3,1,4,0,5]){
     const j=start-offset*axis
-    const count=[0,1,2,3].filter(t=>wallAt(j+t*axis)).length
+    const count=[0,1,2,3,4,5].filter(t=>wallAt(j+t*axis)).length
     if(count>best){first=j;best=count}
    }
    start=first
   }else axis*=Math.sign(axis===1?dx:dy)
-  for(let j=0;j<4;j++)route.push(start+j*axis)
+  for(let j=0;j<GATE;j++)route.push(start+j*axis)
  }else{
   if(Math.abs(dx)+Math.abs(dy)>=60)return fail
   let j=start
@@ -144,10 +146,10 @@ export function buildLine(w,p,workers,k,start,end,queue,n){
  cost.forEach((v,r)=>p.stock[r]-=v)
  let sites
  if(k==='gate'){
-  const a=route[0],b=route[3],horizontal=Math.abs(a-b)===3
+  const a=route[0],b=route.at(-1),horizontal=Math.abs(a-b)===GATE-1
   const x=(a%n+b%n+1)/2,y=(Math.floor(a/n)+Math.floor(b/n)+1)/2
   const over=route.map(j=>w.ids[w.block[j]]).filter(Boolean)
-  const gate=w.add(p.id,k,x,y,true,horizontal?{span:4,size:1}:{span:1,size:4})
+  const gate=w.add(p.id,k,x,y,true,horizontal?{span:GATE,size:1}:{span:1,size:GATE})
   gate.heavy=over.some(v=>v.k==='reinforced')
   // Existing wall panels remain real, attackable obstacles until work starts.
   for(const v of over)w.footprint(v,j=>{w.block[j]=v.id;w.fields[j]=gate.id})

@@ -15,6 +15,10 @@ const PATIENCE=600
 // rolls ROLL tiles to a stop, and needs TAKE tiles ahead to take off again.
 const ROLL=2.5,TAKE=3.5
 
+// A helicopter takes this many ticks to settle on the ground or climb away.
+export const SETTLE=26
+const copter=t=>!!types[t.k].air&&!air.fixed(t.k)&&!!types[t.k].carry
+
 export const slots=k=>WEIGHT[k]||1
 export const capacity=t=>types[t.k]?.carry||0
 export const vehicle=k=>Object.hasOwn(WEIGHT,k)
@@ -95,7 +99,7 @@ function closest(t,list){
 }
 function finish(w,t){
  w.idle(t)
- if(types[t.k].air&&!air.fixed(t.k))t.landed=false
+ t.down=false
 }
 
 // Unit side: walk or drive to the assigned transport and climb in. A full
@@ -116,7 +120,7 @@ export function boardStep(w,u){
  if(close)return
  // Head for the strip an airlifter is landing on. Otherwise wait for an
  // aircraft in the air to come down instead of chasing it.
- if(types[t.k].air&&!t.landed&&!t.field)return
+ if(types[t.k].air&&!t.landed&&!t.field&&!t.down)return
  const goal=t.field&&!t.landed?{x:t.field.x,y:t.field.y}:t
  if(goal!==t&&Math.hypot(u.x-goal.x,u.y-goal.y)<2.5)return
  if(!w.moveTo(u,goal,1.3)&&t.job!=='pickup')w.idle(u)
@@ -143,12 +147,22 @@ export function pickupStep(w,t){
   return
  }
  if(types[t.k].air){
-  // Fly to the nearest unit and set down. Once down, wait for the rest
-  // unless they are far off.
-  const gap=Math.hypot(near.x-t.x,near.y-t.y)
-  if(t.landed&&gap<=8)return
-  if(gap>1.1){t.landed=false;w.moveTo(t,{x:near.x,y:near.y},.5)}
-  else if(open(w,t.x,t.y))t.landed=true
+  // Pick open ground by the nearest unit, settle there and let the rest
+  // walk over. Leave again only when nobody left is able to come.
+  if(t.down){
+   const coming=list.some(a=>a.move||Math.hypot(a.x-t.x,a.y-t.y)<=4)
+   t.alone=coming?0:(t.alone||0)+1
+   if(t.alone>=40){t.down=false;t.alone=0;t.spot=null}
+   return
+  }
+  if(!t.spot||w.tick>=t.spot.until){
+   const pt=clearing(w,t,near)
+   if(!pt)return
+   t.spot={...pt,until:w.tick+50}
+  }
+  if(Math.hypot(t.spot.x-t.x,t.spot.y-t.y)>.3)w.moveTo(t,t.spot,.2)
+  else if(open(w,t.x,t.y)){t.down=true;t.alone=0;t.spot=null;t.path=null;t.move=false}
+  else t.spot=null
   return
  }
  if(w.gap(t,near)>1.4)w.moveTo(t,near,1.1)
@@ -175,12 +189,15 @@ export function disembark(w,t){
   return
  }
  if(types[t.k].air&&open(w,t.x,t.y)){
-  w.idle(t);w.clearRoute(t);t.job='drop';t.landed=true;t.dropAt=w.tick+6
+  w.idle(t);w.clearRoute(t);t.job='drop';t.down=true;t.dropAt=0
   return
  }
  w.unload(t)
 }
 export function dropStep(w,t){
+ // Doors open a moment after the wheels are down.
+ if(!t.landed)return
+ t.dropAt||=w.tick+5
  if(w.tick<t.dropAt)return
  if(t.passengers.length)w.unload(t)
  finish(w,t)
@@ -193,9 +210,14 @@ export function preStep(w,u){
   fieldStep(w,u)
   return true
  }
- // A helicopter lifts off again as soon as it has other orders.
- if(types[u.k].air&&u.landed&&types[u.k].carry&&!['pickup','drop'].includes(u.job))u.landed=false
- return false
+ if(!copter(u))return false
+ // A helicopter sinks and climbs steadily, one way at a time. Any other
+ // order takes it up again, and it clears the ground before flying off.
+ if(!['pickup','drop'].includes(u.job)){u.down=false;u.spot=null}
+ const was=u.settled||0
+ u.settled=Math.max(0,Math.min(SETTLE,was+(u.down?1:-1)))
+ u.landed=u.settled===SETTLE
+ return !u.down&&u.settled>SETTLE/2
 }
 
 // Open ground: land, inside the map, no building, wall or tree. A planned
@@ -205,6 +227,21 @@ function open(w,x,y){
  if(x<2||y<2||x>n-2||y>n-2)return false
  const j=tile(w,x,y),b=w.block[j]
  return !!w.land[j]&&(!b||!!w.ids[b]?.plan)
+}
+// Open ground close to a unit, with room for the rotor if there is any and
+// away from other helicopters on their way down.
+function clearing(w,t,near){
+ let best=null,score=Infinity
+ const taken=w.owned.filter(a=>a!==t&&a.hp>0&&copter(a)&&(a.down||a.spot)).map(a=>a.spot||a)
+ for(let dy=-7;dy<=7;dy++)for(let dx=-7;dx<=7;dx++){
+  const x=Math.floor(near.x)+dx+.5,y=Math.floor(near.y)+dy+.5
+  if(!open(w,x,y)||taken.some(a=>Math.hypot(a.x-x,a.y-y)<2.6))continue
+  let tight=0
+  for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]])if(!open(w,x+a,y+b))tight++
+  const s=Math.hypot(x-near.x,y-near.y)+tight*.8+Math.hypot(x-t.x,y-t.y)*.05
+  if(s<score){best={x,y};score=s}
+ }
+ return best
 }
 function lane(w,x,y,angle,far){
  const n=size(w),c=Math.cos(angle),s=Math.sin(angle)

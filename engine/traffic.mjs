@@ -236,7 +236,7 @@ export function gateStep(w,u,goal,n,speed){
  if(!lane){
   for(let i=u.path.length-1;i>=Math.max(0,u.path.length-9);i--){
    const j=u.path[i],b=w.ids[w.block[j]]
-   if(b?.k!=='gate'||b.span||b.build||b.i!==u.i)continue
+   if(b?.k!=='gate'||b.span||b.build||!w.allied(b.i,u.i)||b.locked)continue
    const step=w.block[j-n]&&w.block[j+n]?1:w.block[j-1]&&w.block[j+1]?n:0
    if(!step)return false
    const sign=Math.sign((step===1?b.x-u.x:b.y-u.y))

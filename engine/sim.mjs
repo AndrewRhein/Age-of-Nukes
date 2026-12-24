@@ -7,7 +7,7 @@ import * as transport from './transport.mjs'
 import {indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
-import {barrier,buildLine,gateDoor} from './barriers.mjs'
+import {barrier,buildLine,gateDoor,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest} from './regions.mjs'
@@ -224,8 +224,8 @@ export class World{
   plot('hospital',-5.5,-10.5)
   plot('camp',-.5,-11.5);plot('lab',1.5,-16.5);
   for(let [x,y] of [[-12,11],[6,12],[10,12],[17,-2],[0,-9],[-9,-9]])plot('guard',x,y)
-  for(let x=-6;x<5;x++)if(x< -2||x>1)plot(x<0?'wall':'reinforced',x+.5,16.5)
-  const entrance={x:X,y:Y+16.5,size:1,span:4}
+  for(let x=-6;x<5;x++)if(x< -3||x>2)plot(x<0?'wall':'reinforced',x+.5,16.5)
+  const entrance={x:X,y:Y+16.5,size:1,span:GATE}
   if(this.site('gate',entrance))this.add(0,'gate',X,Y+16.5,false,entrance)
   for(let y=17;y<=19;y++){plot('wall',-5.5,y+.5);plot('reinforced',4.5,y+.5)}
   this.recount()
@@ -287,7 +287,11 @@ export class World{
  let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:hullRadius(k),ext:d.b||i<0?0:hullLength(k),build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
  if(['pipe','oil','refinery'].includes(k))this.oilDirty=true
  if(p&&k==='pipe')p.cuts.delete(cell(x,y))
- if(shape){o.size=shape.size;o.span=shape.span;o.radius=Math.max(o.size,o.span)/2}
+ if(shape){
+  o.size=shape.size;o.span=shape.span;o.radius=Math.max(o.size,o.span)/2
+  if(shape.turn)o.turn=shape.turn
+ }
+ if(k==='airport')o.angle=(o.turn||0)*Math.PI/2
  if(unfinished)o.plan=true
  if(d.sub)naval.init(o)
  if(air.fixed(k)){o.flight='airborne';o.fuel=air.MAX_FUEL;if(k==='bomber')o.bombs=3}
@@ -304,7 +308,7 @@ export class World{
  let d=types[k],z=a.size/2;
  if(air.fixed(k))return air.commission(this,a,k)
  if(d.air){
-   const u=this.add(a.i,k,a.x-(a.k==='airport'?2:0),a.y);u.home=a.id;u.angle=0
+   const u=this.add(a.i,k,a.x,a.y);u.home=a.id;u.angle=0
    if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true)
    return u
  }
@@ -357,10 +361,16 @@ export class World{
  for(const p of this.players)if(p.god)p.cap=this.pop
  refresh(this)
  }
- snap(k,x,y){let {size,span}=types[k],width=span||size;return {span,x:Math.round(x-width/2)+width/2,y:Math.round(y-size/2)+size/2,size}}
+ // turn: quarter turns clockwise, for the airfield and its runway.
+ snap(k,x,y,turn=0){
+  let {size,span}=types[k]
+  if(turn%2&&span)[size,span]=[span,size]
+  const width=span||size
+  return {span,x:Math.round(x-width/2)+width/2,y:Math.round(y-size/2)+size/2,size,...(turn?{turn}:{})}
+ }
  site(k,o,owner=-1){
  if(k==='oil'&&!this.reserves.has(cell(o.x,o.y)))return false
- const half=(o.span||o.size)/2;let ok=o.x>Math.max(half,3)&&o.x<N-Math.max(half,3)&&o.y>3&&o.y<N-3,water=0;
+ const half=(o.span||o.size)/2,deep=Math.max(o.size/2,3);let ok=o.x>Math.max(half,3)&&o.x<N-Math.max(half,3)&&o.y>=deep&&o.y<=N-deep,water=0;
  this.footprint(o,j=>{if(this.block[j]||this.fields[j]||k!=='oil'&&this.oilLand[j])ok=false;if(!this.land[j])water++});
  if(this.army?.some(a=>a.i!==owner&&!types[a.k].air&&Math.abs(a.x-o.x)<half&&Math.abs(a.y-o.y)<o.size/2))return false;
  return ok&&(types[k].shore?water>2&&water<o.size**2-1:k==='bridge'?water>0:water===0)
@@ -451,11 +461,12 @@ export class World{
  const builders=units.filter(u=>canBuild(u,d))
  if(!this.canSchedule(builders,c.queue))return
  if(barrier(k)||k==='road')return buildLine(this,p,builders,k,c.target,cell(x,y),c.queue,N)
- let spot=this.snap(k,x,y);
+ const turn=k==='airport'&&Number.isInteger(c.target)?c.target&3:0
+ let spot=this.snap(k,x,y,turn);
  if(k==='oil'&&!this.reserves.has(cell(spot.x,spot.y)))return this.note(i,'Place the pump on a marked oil field')
  if(!this.site(k,spot,i))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
  if(!this.pay(p,k))return;
- let o=this.add(i,k,spot.x,spot.y,true);
+ let o=this.add(i,k,spot.x,spot.y,true,turn?spot:null);
  if(k==='hq')p.hq=o
  if(k==='silo'){
   strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
@@ -479,6 +490,13 @@ export class World{
     this.reform(units,k)
    }else if(k==='dive'||k==='surface'){
     for(const u of units)if(types[u.k].sub)naval.request(u,k==='dive',this)
+   }else if(k==='lock'||k==='unlock'){
+    let changed=false
+    for(const u of units)if(u.k==='gate'&&!!u.locked!==(k==='lock')){
+     u.locked=k==='lock';changed=true
+     if(u.locked)u.openUntil=0
+    }
+    if(changed)this.layoutChanged()
    }else if(k==='unload')for(const u of units)transport.disembark(this,u)
    else if(a.k==='market'&&!a.build&&/^(buy|sell)[0-3]$/.test(k)){
     // Shift trades five lots. Every lot moves the shared price.
@@ -705,7 +723,13 @@ export class World{
    if(onRoad(u))return paved(this,j)
    if(this.closed?.size&&this.closed.has(j))return false
    if(types[u.k].sub&&this.terrain[j]>-naval.SHALLOW)return false
-   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&b.i===u.i&&gateDoor(b,j,N)||b.r===1&&b.i<0&&types[u.k].woods)
+   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&this.admits(b,u)&&gateDoor(b,j,N)||b.r===1&&b.i<0&&types[u.k].woods)
+ }
+ // A gate lets its owner and their allies through until it is locked. A
+ // unit already in the doorway can still step out.
+ admits(gate,u){
+   if(!this.allied(gate.i,u.i))return false
+   return !gate.locked||u.x!==undefined&&this.block[cell(u.x,u.y)]===gate.id
  }
  // Units that reach their formation slot turn to face the formation.
  idle(u){u.stallAt=0;u.stalls=0;u.turnTo=(u.job==='move'||u.job==='advance')&&u.facing!=null&&u.dest&&Math.hypot(u.dest.x-u.x,u.dest.y-u.y)<2.5?u.facing:null;u.facing=null;if(u.trade)u.trade=null;u.piled=0;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.convoy=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
@@ -1149,7 +1173,7 @@ export class World{
  if(u.b){
  if(u.build)return;
  if(u.k==='gate'){
-  for(const a of this.nearby(u,3.6))if(a.i===u.i&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&this.gap(a,u)<1.15){
+  if(!u.locked)for(const a of this.nearby(u,1.5+GATE/2))if(this.allied(a.i,u.i)&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&this.gap(a,u)<1.15){
    u.openUntil=this.tick+6;break
   }
  }

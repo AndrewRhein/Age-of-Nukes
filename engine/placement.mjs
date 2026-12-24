@@ -105,9 +105,9 @@ export class PlacementView{
   refresh(draft)
   return {linked:sections.some(o=>o.linked),pumps:offline.filter(o=>o.linked).length,gain:player.flow-before}
  }
- check({k,x,y,start}){
+ check({k,x,y,start,turn}){
   this.prepare()
-  const pt=this.snap(k,x,y),end=cell(pt.x,pt.y)
+  const pt=this.snap(k,x,y,k==='airport'?turn&3:0),end=cell(pt.x,pt.y)
   const hidden=j=>this.vis[j]!==255
   let result,uncertain=false
   if(k==='pipe'||barrier(k)||k==='road'){

@@ -18,7 +18,8 @@ const crews=[1,2].map(seat=>{
  return {seat,order}
 })
 const bushes=reference.objs.filter(a=>a.r===0)
-for(let i=0;i<500;i++)reference.step()
+const late=1300
+for(let i=0;i<late;i++)reference.step()
 const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`
 let name
@@ -41,7 +42,7 @@ globalThis.fetch=async(_,options)=>{
    const data=JSON.stringify(after?{kind:'stop',ids:order.ids}:order)
    orders.push({seq:after+orders.length+1,nonce:after+1,stamp:after?1100:1000,seat,data})
   }
-  data={orders,clock:after||q.length?51000:1000}
+  data={orders,clock:after||q.length?${1000+late*100}:1000}
  }
  else if(op==='sync'){
   const orders=after?[]:[
@@ -140,7 +141,7 @@ try{
  const send=data=>socket.write(JSON.stringify({op:'command',data})+'\n')
  send({kind:'go',ids,target:berry[0],x:berry[1]*100,y:berry[2]*100})
  const removed=[],stages=[]
- const harvest=await until(s=>{removed.push(...s.lost);stages.push(...s.drain);return s.tick===500})
+ const harvest=await until(s=>{removed.push(...s.lost);stages.push(...s.drain);return s.tick===late})
  const fog=Buffer.from(harvest.fog,'base64')
  const visible=a=>fog[cell(a.x,a.y)]===255
  const hidden=depleted.filter(a=>!visible(a))
@@ -171,7 +172,7 @@ try{
  // It must undo the harvest without a single intermediate snapshot.
  send({kind:'stop',ids})
  const corrected=await until(s=>s.correction)
- assert.equal(corrected.tick,500)
+ assert.equal(corrected.tick,late)
  assert.equal(corrected.stock[0],opening.stock[0])
  assert.deepEqual(corrected.correction.restored.sort(),removed.sort())
  assert(hidden.every(a=>!corrected.correction.restored.includes(a.id)),'Hidden restoration leaked')

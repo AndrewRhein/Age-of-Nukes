@@ -519,6 +519,8 @@ func update(u,dt,time,instant=false):
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
  var altitude=2.5+sin(time*2.+id)*.048 if air else 0.0
+ # A transport helicopter settles and climbs at a steady pace.
+ if air and u[1]!="fpv" and d.get("facility","")!="airport":altitude*=1.-smoothstep(0.,1.,float(u[14]))
  if u[1]=="fpv":
   altitude=u[14]
   # Tilt into the turn, then pitch forward during the final descent.
