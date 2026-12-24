@@ -1,6 +1,6 @@
 import {N,cell,types} from './sim.mjs'
 import {barrier,lineQuote} from './barriers.mjs'
-import {quote} from './oil.mjs'
+import {quote,point,refresh} from './oil.mjs'
 
 // Read-only inputs for the normal site, road, gate, wall and pipe rules.
 // Use the last published frame, even while a late command is being replayed.
@@ -23,7 +23,7 @@ export class PlacementView{
   const player=w.players[this.seat]
   const endingGod=this.god&&!player.god
   this.god=!!player.god
-  this.players={[this.seat]:{stock:player.stock.slice()}}
+  this.players={[this.seat]:{stock:player.stock.slice(),tech:{...player.tech}}}
   this.vis=vis
   this.ready=false
   this.army=[]
@@ -42,13 +42,15 @@ export class PlacementView{
    // Only copy the geometry of an already visible building. In particular,
    // preserve the orientation of a gate without keeping a live object.
    const {x,y,size,span,hp,build,plan}=w.ids[id]
-   this.buildings.set(id,{id,k,i,x,y,size,span,hp,build,plan})
+   const building={id,k,i,x,y,size,span,hp,build,plan}
+   if(k==='oil'&&i===this.seat)building.remaining=w.reserves.get(cell(x,y))?.stock||0
+   this.buildings.set(id,building)
   }
   if(endingGod)this.reserves.clear()
   for(const [x,y,stock] of deposits)this.reserves.set(cell(x,y),{stock})
  }
- // Rebuild once on the first hover after a snapshot. No grid work outside
- // placement mode. Resource tiles survive deletion until scouted again.
+ // Rebuild at most once per snapshot for placement or damage markers.
+ // Resource tiles survive deletion until scouted again.
  prepare(){
   if(this.ready)return
   this.block.fill(0)
@@ -66,6 +68,34 @@ export class PlacementView{
   }
   this.ready=true
  }
+ // Compare the player's planned network with and without the drag. Both
+ // forecasts assume existing jobs finish, so an unrelated queued pump is
+ // never credited to this route. Run the real flood on detached records.
+ pipeline(route){
+  const player={tech:this.players[this.seat].tech}
+  const draft={owned:[],ids:{},block:{},fields:{},footprint:this.footprint,
+   players:[player],reserves:new Map(),oilDirty:true}
+  const add=o=>{
+   const id=draft.owned.length+1
+   const copy={...o,id,i:0,build:0,plan:false}
+   draft.owned.push(copy)
+   draft.ids[id]=copy
+   const grid=o.k==='pipe'?draft.fields:draft.block
+   draft.footprint(copy,j=>{grid[j]=id})
+   if(o.k==='oil')draft.reserves.set(cell(o.x,o.y),{stock:o.remaining})
+   return copy
+  }
+  for(const o of this.buildings.values()){
+   if(o.i===this.seat&&['pipe','oil','refinery'].includes(o.k))add(o)
+  }
+  refresh(draft)
+  const before=player.flow
+  const offline=draft.owned.filter(o=>o.k==='oil'&&!o.linked)
+  const sections=route.map(j=>add({...point(j),k:'pipe',hp:1,size:1}))
+  draft.oilDirty=true
+  refresh(draft)
+  return {linked:sections.some(o=>o.linked),pumps:offline.filter(o=>o.linked).length,gain:player.flow-before}
+ }
  check({k,x,y,start}){
   this.prepare()
   const pt=this.snap(k,x,y),end=cell(pt.x,pt.y)
@@ -73,6 +103,7 @@ export class PlacementView{
   let result,uncertain=false
   if(k==='pipe'||barrier(k)||k==='road'){
    result=k==='pipe'?quote(this,this.seat,start,end):lineQuote(this,this.seat,k,start,end,N)
+   if(k==='pipe'&&result.route.length)result.pipeline=this.pipeline(result.route)
    uncertain=hidden(start||end)||hidden(end)||result.route.some(hidden)
   }else{
    this.footprint(pt,j=>{if(hidden(j))uncertain=true})

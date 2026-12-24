@@ -1512,6 +1512,22 @@ func _input(e):
   if e.button_index==MOUSE_BUTTON_LEFT:
    minimoving=false
    if get_viewport().gui_get_hovered_control()!=null:dragging=false;pipe_start=0
+func line_price(preview):
+ var count=preview.get("route",[]).size()
+ if not count:return "No clear route"
+ var prefix="Estimate in fog   ·   " if preview.get("uncertain",false) else ""
+ return "%s%d section%s   /   %d timber   /   %d steel"%[prefix,count,"" if count==1 else "s",preview.cost[1],preview.cost[2]]
+
+func pipeline_caption(preview):
+ if not preview.has("pipeline"):return ""
+ var result=preview.pipeline
+ var status="No refinery link"
+ if result.gain>0:
+  status="%d new pump%s linked   ·   +%d Oil/s"%[result.pumps,"" if result.pumps==1 else "s",result.gain]
+ elif result.pumps>0:status="Refinery linked   ·   Field depleted"
+ elif result.linked:status="Refinery linked   ·   No extra oil"
+ return status if preview.valid else "Need supplies   ·   "+status
+
 func caption(txt,p,fs=16,c=LIGHT,width=-1):
  hud.draw_string(ThemeDB.fallback_font,p,txt,HORIZONTAL_ALIGNMENT_LEFT,width,fs,c)
 func box(x,y,w,h,c):
@@ -1675,31 +1691,33 @@ func paint():
     diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,tint)
   else:deck.ghost(s,ok,estimate)
  var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
- if place in ["wall","reinforced","gate","pipe","road"]:
+ if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
-  if pipe_start:
-   note="No clear route" if not check.get("route",[]) else "%d sections   /   %d timber   /   %d steel"%[check.route.size(),check.cost[1],check.cost[2]]
- if place and not state.reconnecting and check.get("valid",false) and check.get("uncertain",false):
-  note="Estimate in fog   ·   "+note if pipe_start else "Estimate in fog   ·   Scout to confirm placement"
+ if place and not state.reconnecting:
+  if pipe_start or check.has("pipeline"):note=line_price(check)
+  elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"
  if repair_gap:
   var cost=db.types.pipe.prices[int(session.players[session.seat].civ)]
   var n=repair_gap.size()
   var action="Right-click to repair" if state.stock[1]>=n*cost[1] and state.stock[2]>=n*cost[2] else "Need supplies"
   note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
+ var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
+ var extra=22 if forecast else 0
  if note:
-  box(12,42,470,34,INK)
+  box(12,42,470,34+extra,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
+  if forecast:caption(forecast,Vector2(23,86),14,LIGHT,450)
  if state.get("god",false):
-  box(12,78,205,24,INK)
-  caption("GOD MODE   ·   Solo",Vector2(22,95),14,GOLD)
- if state.get("chat",[]):draw_chat()
+  box(12,78+extra,205,24,INK)
+  caption("GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)
+ if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic()
  deck.draw_panel()
  if showing_menu or state.dead or state.win!=-1:
   box(0,0,size.x,size.y,Color("07151b90"))
   box(size.x/2-189,size.y/2-135,378,270,INK)
 
-func draw_chat():
+func draw_chat(top=105):
  # Newest messages stay closest to the editor. Reopen it to recall older lines.
  var y=size.y-panel_y-55.
  var font=ThemeDB.fallback_font
@@ -1710,7 +1728,7 @@ func draw_chat():
   var sender=int(entry[0])
   var text=session.players[sender].name+" · "+entry[1]
   var height=ceilf(font.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,414,14,-1,wrap).y)+8
-  if y-height<105:break
+  if y-height<top:break
   y-=height
   box(12,y,430,height,Color("08151dd9"))
   box(12,y,3,height,vis.palette[sender])

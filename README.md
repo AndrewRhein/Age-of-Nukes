@@ -137,6 +137,10 @@ The four countries share the same baseline. A Conquest start gives every player 
 
 ### Repair a pipeline
 
+While dragging a pipeline, check the second line under its price. It shows whether the route reaches a refinery and how much oil per second it would add. The estimate assumes your existing construction orders finish and uses current reserves and research. A backup route to an already connected pump adds no production. A dry field can connect but supplies no oil.
+
+Repair markers use the last obstacles your team observed. If another player builds over a gap outside your sight, the marker stays until you scout it. The game checks the actual gap again before charging for repairs.
+
 Shift-click **Oil** in the top bar to cycle through red breaks without losing your selection. Select workers or combat engineers and hover over a red ×. The highlighted group shows the connected missing sections and the total price. Right-click to repair, or Shift-right-click to queue. This works with builder-only selections. You can still use Roads → Pipeline to replace a single tile or lay a bypass.
 
 One repair covers up to 60 adjacent missing tiles of your own line at 3 Timber and 4 Steel each. Diagonal gaps, standing pipes and occupied building sites separate groups. No charge applies if the highlighted count changes before the command arrives. Crews divide the work, favor nearby reachable sections and can take over a teammate's unfinished work if that builder leaves. Keep the line protected while they work.

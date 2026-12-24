@@ -127,6 +127,30 @@ func check_oil(game):
  return game.snap_pos(edge)==center
 
 func check_preview(game):
+ if game.line_price({})!="No clear route":return false
+ var price={"route":[310],"cost":[0,3,4],"uncertain":false}
+ if game.line_price(price)!="1 section   /   3 timber   /   4 steel":return false
+ price.route.resize(60)
+ price.cost=[0,180,240]
+ price.uncertain=true
+ var estimate=game.line_price(price)
+ if not estimate.contains("Estimate in fog") or not estimate.contains("60 sections"):return false
+ if ThemeDB.fallback_font.get_string_size(estimate,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>450:return false
+ if game.pipeline_caption({})!="":return false
+ var quote={"valid":true,"pipeline":{"gain":0,"pumps":0,"linked":false}}
+ if game.pipeline_caption(quote)!="No refinery link":return false
+ quote.pipeline.linked=true
+ if not game.pipeline_caption(quote).contains("No extra oil"):return false
+ quote.pipeline.pumps=1
+ if not game.pipeline_caption(quote).contains("depleted"):return false
+ quote.pipeline.gain=4
+ if not game.pipeline_caption(quote).contains("1 new pump linked"):return false
+ quote.valid=false
+ quote.pipeline.pumps=2
+ quote.pipeline.gain=10
+ var summary=game.pipeline_caption(quote)
+ if not summary.contains("Need supplies") or not summary.contains("2 new pumps linked") or not summary.contains("+10 Oil/s"):return false
+ if ThemeDB.fallback_font.get_string_size(summary,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>450:return false
  game.place="road"
  game.pipe_start=310
  var site=Vector2(8.5,7.5)
@@ -158,5 +182,5 @@ func _init():
   printerr("Unexpected replay state, restored resources or placement preview")
   quit(1)
   return
- print("Pass: replay controls, reassigned IDs, forest memory, oil inspection, pump snapping and placement previews")
+ print("Pass: replay controls, reassigned IDs, forest memory, oil inspection, pump snapping, placement and pipeline forecasts")
  quit()

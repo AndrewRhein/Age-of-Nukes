@@ -54,10 +54,12 @@ export function quote(w,i,start,end){
 // A repair is one connected gap in the player's own former pipeline.
 // Existing pipes, other structures and diagonal neighbors split the order.
 // The UI and simulation use this same grouping, including the 60-tile cap.
-export function breaks(w,p){
+// The HUD can supply a remembered occupancy grid. Orders and bots always
+// use the authoritative map, including when a preview becomes outdated.
+export function breaks(w,p,occupancy=w){
  if(!p.cuts.size)return []
  const pending=new Set()
- for(const j of p.cuts)if(w.land[j]&&!w.oilLand[j]&&!at(w,j))pending.add(j)
+ for(const j of p.cuts)if(w.land[j]&&!w.oilLand[j]&&!at(occupancy,j))pending.add(j)
  const groups=[],dirs=steps()
  for(const j of pending){
   pending.delete(j)

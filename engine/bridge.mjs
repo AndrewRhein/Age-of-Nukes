@@ -21,7 +21,7 @@ import {tileFrame} from './barriers.mjs'
 import {PlacementView} from './placement.mjs'
 let placement
 import {front} from './conquest.mjs'
-import {breaks} from './oil.mjs'
+import {breaks as pipeBreaks} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
@@ -92,6 +92,11 @@ function scores(){
   value[weight.side]+=weight.value
  }
  return value.map(v=>Math.floor(v/10))
+}
+function breaks(world,player){
+ if(!player.cuts.size)return []
+ placement.prepare()
+ return pipeBreaks(world,player,placement)
 }
 function snapshot(){
  if(socket.writableLength>500000)return
