@@ -143,6 +143,38 @@ func check_wells(field):
  field.update_wells([])
  check(field.wells.is_empty(),"Restored an obsolete well in current sight")
 
+func check_harvest(grove):
+ var grain=grove.material.get_shader_parameter("grain")
+ check(grain is ImageTexture and grain.get_image().has_mipmaps(),"Missing filtered surface grain")
+ var shrub=PackedVector3Array()
+ var previous={}
+ var gravel=PackedVector3Array()
+ for stage in 3:
+  var data=grove.model(10,stage).surface_get_arrays(0)
+  var leaves=PackedVector3Array()
+  var fruit={}
+  for i in data[Mesh.ARRAY_VERTEX].size():
+   var v=data[Mesh.ARRAY_VERTEX][i]
+   if data[Mesh.ARRAY_TEX_UV][i].x==grove.LEAVES:leaves.append(v)
+   elif data[Mesh.ARRAY_COLOR][i].a>0.:fruit[v]=true
+  if stage==0:shrub=leaves
+  check(leaves==shrub and leaves.size()>0,"Picking moved the shrub")
+  check(not fruit.is_empty() and (stage==0 or previous.has_all(fruit.keys()) and previous.size()>fruit.size()),"Picking moved or added fruit")
+  previous=fruit
+  var ore=grove.model(8,stage).surface_get_arrays(0)
+  var chips=PackedVector3Array()
+  var veins=0
+  for i in ore[Mesh.ARRAY_VERTEX].size():
+   var uv=ore[Mesh.ARRAY_TEX_UV][i]
+   if uv.x!=grove.STONE or ore[Mesh.ARRAY_COLOR][i].a!=0.:
+    check(false,"Ore changed material or bends in the wind")
+    break
+   if uv.y>.4:veins+=1
+   var point=ore[Mesh.ARRAY_VERTEX][i]
+   if Vector2(point.x,point.z).length()>.84:chips.append(point)
+  if stage==0:gravel=chips
+  check(veins>0 and chips==gravel and not chips.is_empty(),"Missing seams or displaced outer gravel")
+
 func _init():
  var book=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
  var field=Field.new()
@@ -169,6 +201,8 @@ func _init():
    var rig=field.objs[count]
    var body=rig.img
    var original=body.transform
+   var shadow=rig.root.get_child(0)
+   check(shadow.position.x<0. and shadow.position.z>0.,label+" shadow falls toward the sun")
    check(verts==body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],label+" seed changed")
    check(body.layers==1 and body.material_override==field.grove.material,label+" silhouette or shader")
    field.detailed_nature=false
@@ -200,8 +234,9 @@ func _init():
  check(grove.models.size()==count,"Missing nature stages")
  check(grove.material.get_shader_parameter("sight")==fog,"Lost battlefield visibility")
  print("Built ",count," shared nature meshes twice in ",(Time.get_ticks_usec()-start)/1000," ms, peak ",peak," triangles")
+ check_harvest(grove)
  check_wells(field)
  check_clicks()
  field.scene.free()
- if not failures:print("Pass: oil gauges, dry caps, fog memory, replay, canopy picking and resource orders")
+ if not failures:print("Pass: harvest continuity, rock veins, grain, shadows, oil gauges, dry caps, fog memory, replay, canopy picking and resource orders")
  quit(1 if failures else 0)

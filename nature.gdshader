@@ -1,21 +1,51 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
-// Only the canopy and palm tips bend. Local phase keeps adjacent crowns
-// from moving in lockstep. The trunk, ore and timber stay rooted.
 uniform sampler2D sight : filter_linear_mipmap, repeat_disable;
+uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 varying vec3 tint;
+varying vec2 detail_uv;
+varying vec2 detail_weight;
+
 void vertex(){
  vec2 tile=MODEL_MATRIX[3].xz;
  float phase=dot(tile,vec2(.77,.43));
+ // Project the grain before wind displacement. Keep the weave locked
+ // to each local face as the camera moves and the branches sway.
+ vec3 axis=abs(NORMAL);
+ vec2 q=axis.y>max(axis.x,axis.z)?VERTEX.xz:vec2(axis.x>axis.z?VERTEX.z:VERTEX.x,VERTEX.y);
+ detail_uv=q;
+ detail_weight=vec2(0.,.22);
+ if(UV.x==1.){
+  detail_uv*=vec2(1.8,.21);
+  detail_weight=vec2(0.,.9);
+ }else if(UV.x==2.){
+  // Rounded foliage normals vary within a face. Use one continuous
+  // projection across the crown to avoid stretched bands at transitions.
+  vec3 p=mat3(MODEL_MATRIX)*VERTEX;
+  detail_uv=vec2(.707107*(p.x-p.z),.866025*p.y-.353553*(p.x+p.z))*1.44+phase;
+  detail_weight=vec2(1.04,.16);
+ }else if(UV.x==3.){
+  detail_uv*=vec2(.54,1.26);
+  detail_weight=vec2(.33,.68);
+ }
  float gust=sin(TIME*1.45+phase)+.3*sin(TIME*3.1+phase+VERTEX.y*4.);
  VERTEX.xz+=vec2(.028,.011)*gust*COLOR.a;
+ // Same high, screen-right sun as building-standard/building-kit.js.
  vec3 normal=normalize(mat3(MODEL_MATRIX)*NORMAL);
- float sun=max(0.,dot(normal,normalize(vec3(-.89,1.,-.29))));
- float light=.75+.15*normal.y+.47*sun;
- tint=COLOR.rgb*light*(.94+.10*fract(sin(phase)*171.31));
+ vec3 sun_dir=normalize(vec3(1.,1.55,-.42));
+ float sun=max(0.,dot(normal,sun_dir));
+ float sky=.44+.16*normal.y;
+ // Thin leaves transmit some light even on the shaded side.
+ if(UV.x==2.)sun=.16+.74*sun;
+ vec3 lit=sky*vec3(.87,.96,1.08)+sun*vec3(.83,.78,.67);
+ vec3 halfway=normalize(sun_dir+vec3(.612372,.5,.612372));
+ float glint=pow(max(0.,dot(normal,halfway)),16.)*UV.y;
+ float contact=mix(.58,1.,smoothstep(0.,.25,VERTEX.y));
+ tint=(COLOR.rgb*lit*(.94+.10*fract(sin(phase)*171.31))+vec3(glint*.47))*contact;
 }
 void fragment(){
  float f=textureLod(sight,MODEL_MATRIX[3].xz/208.,1.).r;
- ALBEDO=tint*mix(vec3(.088,.125,.165),vec3(1.),f);
+ float grain_light=1.+dot(texture(grain,detail_uv).rg-vec2(.435,.5),detail_weight);
+ ALBEDO=tint*grain_light*mix(vec3(.088,.125,.165),vec3(1.),f);
 }

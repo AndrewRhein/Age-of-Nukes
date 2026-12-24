@@ -256,7 +256,7 @@ func update_wells(deposits,god=false):
    var root=Node3D.new()
    root.position=Vector3(tile.x+.5,.009,tile.y+.5)
    scene.add_child(root)
-   add_shadow(root,1.34,1.16)
+   add_shadow(root,1.34,1.16).position=Vector3(-.13,.006,.055)
    rig={"root":root,"level":-1,"body":piece(root,null,grove.material)}
    wells[tile]=rig
   if rig.level!=level:
@@ -313,8 +313,17 @@ func plant(o):
   var root=Node3D.new()
   root.position=Vector3(o[1],0,o[2])
   scene.add_child(root)
-  var shadow=add_shadow(root,s*(1.8 if tree and not felled else 1.28),s*(1.34 if tree and not felled else .96))
-  if tree and not felled:shadow.position+=Vector3(.24,0,.09)*s
+  # Offset toward screen left, opposite the building kit's sun.
+  var spread=Vector2(1.8,1.48) if tree and not felled else Vector2(1.28,.96)
+  var offset=.36 if tree and not felled else .07
+  if kind==8:
+   spread=Vector2(1.98,1.67)*(1.-stage*.093)
+   offset=.18-stage*.05
+  elif kind==10:
+   spread=Vector2(1.7,1.44)
+   offset=.14
+  var shadow=add_shadow(root,s*spread.x,s*spread.y)
+  shadow.position=Vector3(-offset*s,.006,.42*offset*s)
   rig={"root":root,"tree":true,"img":piece(root,quad,null)}
   objs[id]=rig
  var img=rig.img

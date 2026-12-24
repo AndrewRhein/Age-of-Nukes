@@ -5,8 +5,11 @@ extends RefCounted
 const BARK=Color("805e3e")
 const CUT=Color("e2b476")
 const OAK=[Color("51822d"),Color("648c36"),Color("416e30"),Color("71953a"),Color("b48532")]
-const PINE=[Color("345f38"),Color("2c553c"),Color("426833")]
+const PINE=[Color("436b38"),Color("386240"),Color("4a7433")]
 const WELL=9
+# UV.x selects the surface grain. UV.y is the strength of the sun glint.
+enum { PLAIN, BARK_GRAIN, LEAVES, STONE }
+var surfaces=PackedVector2Array()
 var material=ShaderMaterial.new()
 var models={}
 var rng=RandomNumberGenerator.new()
@@ -17,6 +20,31 @@ var colors=PackedColorArray()
 func _init(fog):
  material.shader=preload("res://nature.gdshader")
  material.set_shader_parameter("sight",fog)
+ material.set_shader_parameter("grain",make_grain())
+
+# One small, tileable detail map shared by every kind. The red channel
+# has overlapping leaflets, green has mineral flecks and fine bark grain.
+func make_grain()->ImageTexture:
+ var pixels=PackedByteArray()
+ pixels.resize(128*128*2)
+ rng.seed=471
+ for i in 128*128:
+  pixels[2*i]=43
+  pixels[2*i+1]=rng.randi()%256
+ for i in 900:
+  var origin=Vector2i(128+rng.randi()%128,128+rng.randi()%128)
+  var angle=rng.randf()*TAU
+  var direction=Vector2(cos(angle),sin(angle))
+  var across=direction.orthogonal()
+  var value=rng.randi_range(92,240)
+  for j in 9:
+   var width=mini(2,mini(j,8-j))
+   for k in range(-width,width+1):
+    var p=(origin+Vector2i((direction*j+across*k).round()))%128
+    pixels[2*(p.x+p.y*128)]=int(value*.68) if k<0 else value
+ var img=Image.create_from_data(128,128,false,Image.FORMAT_RG8,pixels)
+ img.generate_mipmaps()
+ return ImageTexture.create_from_image(img)
 
 func model(kind:int,stage:int)->ArrayMesh:
  var key=Vector2i(kind,stage)
@@ -36,12 +64,14 @@ func model(kind:int,stage:int)->ArrayMesh:
  arrays[Mesh.ARRAY_VERTEX]=points
  arrays[Mesh.ARRAY_NORMAL]=normals
  arrays[Mesh.ARRAY_COLOR]=colors
+ arrays[Mesh.ARRAY_TEX_UV]=surfaces
  var result=ArrayMesh.new()
  result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
  models[key]=result
  points=PackedVector3Array()
  normals=PackedVector3Array()
  colors=PackedColorArray()
+ surfaces=PackedVector2Array()
  return result
 
 func radial(angle:float,r:float,y:float=0.)->Vector3:
@@ -73,7 +103,7 @@ func wellhead(level:int):
  var steel=Color("949ea1")
  var red=Color("d13922")
  var gold=Color("ffb832")
- plate(Vector3(0,.042,0),Vector3(.85,.08,.85),Color("a29c8b"))
+ plate(Vector3(0,.021,0),Vector3(.85,.122,.85),Color("a29c8b"))
  column(Vector3.UP*.082,.32,.08,iron)
  for i in 8:
   column(radial(i*TAU/8.,.268,.162),.032,.044,steel,4)
@@ -82,13 +112,23 @@ func wellhead(level:int):
   plate(Vector3.UP*.245,Vector3(.38,.02,.07),red)
   plate(Vector3.UP*.246,Vector3(.07,.02,.38),red)
   return
- column(Vector3.UP*.162,.143,.53,steel)
- for y in [.23,.47,.67]:column(Vector3.UP*y,.195,.058,iron)
+ column(Vector3.UP*.162,.143,.53,steel,10)
+ for y in [.23,.47,.67]:
+  column(Vector3.UP*y,.195,.058,iron,10)
+  column(Vector3.UP*(y+.058),.177,.012,steel,10)
  # Red handwheel with a hollow rim, four spokes and a steel hub.
- column(Vector3.UP*.728,.064,.13,steel)
+ column(Vector3.UP*.728,.064,.13,steel,8)
  for i in 12:
-  var angle=i*TAU/12.
-  plate(radial(angle,.225,.84),Vector3(.045,.048,.13),red,-angle)
+  var a=radial(i*TAU/12.,.25)
+  var b=radial((i+1)*TAU/12.,.25)
+  var top=Vector3.UP*.866
+  var low=Vector3.UP*.818
+  face(a+low,a+top,b+low,red)
+  face(b+low,a+top,b+top,red)
+  face(a+top,a*.8+top,b+top,red)
+  face(b+top,a*.8+top,b*.8+top,red)
+  face(a*.8+top,a*.8+low,b*.8+top,red*.72)
+  face(b*.8+top,a*.8+low,b*.8+low,red*.72)
  plate(Vector3.UP*.84,Vector3(.43,.028,.029),red)
  plate(Vector3.UP*.841,Vector3(.029,.028,.43),red)
  column(Vector3.UP*.855,.045,.03,iron,6)
@@ -99,13 +139,14 @@ func wellhead(level:int):
   var light=post+Vector3(.049,.43+i*.16,.049)
   plate(light,Vector3(.175,.103,.022),gold if i<level else Color("58595a"),PI/4.)
 
-func face(a:Vector3,b:Vector3,c:Vector3,color:Color,flex:float=0.):
+func face(a:Vector3,b:Vector3,c:Vector3,color:Color,flex:float=0.,surface:int=PLAIN,gloss:float=0.):
  var n=(b-a).cross(c-a).normalized()
  var pigment=Color(color,flex)
  for p in [a,b,c]:
   points.push_back(p)
   normals.push_back(n)
   colors.push_back(pigment)
+  surfaces.push_back(Vector2(surface,gloss))
 
 # Tapered branches and logs, with contrasting end grain on cut surfaces.
 func limb(a:Vector3,b:Vector3,r:float,tip:float,cut=false):
@@ -116,17 +157,18 @@ func limb(a:Vector3,b:Vector3,r:float,tip:float,cut=false):
   var t=i*TAU/6.
   var p=u*cos(t)+v*sin(t)
   var q=u*cos(t+TAU/6.)+v*sin(t+TAU/6.)
-  var wood=BARK*rng.randf_range(.8,1.15)
-  face(a+p*r,a+q*r,b+p*tip,wood)
-  face(b+p*tip,a+q*r,b+q*tip,wood)
+  var wood=BARK*rng.randf_range(.75,1.15)
+  face(a+p*r,a+q*r,b+p*tip,wood,0.,BARK_GRAIN)
+  face(b+p*tip,a+q*r,b+q*tip,wood,0.,BARK_GRAIN)
   if cut:
    face(b,b+p*tip,b+q*tip,CUT)
    face(a,a+q*r,a+p*r,CUT)
 
 # Offset rings give each leafy mass and stone a broken, faceted contour.
-func clump(at:Vector3,size:Vector3,color:Color,flex=0.,sides=6):
+func clump(at:Vector3,size:Vector3,color:Color,flex=0.,sides=6,surface=LEAVES):
  var low=[]
  var high=[]
+ var first=points.size()
  var phase=rng.randf()*TAU
  for i in sides:
   var a=phase+i*TAU/sides
@@ -134,10 +176,14 @@ func clump(at:Vector3,size:Vector3,color:Color,flex=0.,sides=6):
   high.append(at+size*radial(a+PI/sides,rng.randf_range(.68,1.),rng.randf_range(.24,.65)))
  for i in sides:
   var j=(i+1)%sides
-  face(at-Vector3.UP*size.y,low[i],low[j],color*.73,flex)
-  face(low[i],high[i],low[j],color*.91,flex)
-  face(high[i],high[j],low[j],color,flex)
-  face(high[i],at+Vector3.UP*size.y,high[j],color*1.08,flex)
+  face(at-Vector3.UP*size.y,low[i],low[j],color*.73,flex,surface)
+  face(low[i],high[i],low[j],color*.91,flex,surface)
+  face(high[i],high[j],low[j],color,flex,surface)
+  face(high[i],at+Vector3.UP*size.y,high[j],color*1.08,flex,surface)
+ if surface==LEAVES:
+  # Round the light across each crown, keeping chips and stone angular.
+  for v in range(first,points.size()):
+   normals[v]=(normals[v]+(points[v]-at).normalized()*1.8).normalized()
 
 func trunk(height:float,r:float):
  limb(Vector3.ZERO,Vector3.UP*height,r,r*.55)
@@ -158,6 +204,9 @@ func oak(k:int):
   for j in 3:
    var bud=p+radial(j*2.1+i,r*.74,r*.38)
    clump(bud,Vector3.ONE*r*.41,leaf*1.08,.42+t*.58,4)
+   for side in [-1,0,1]:
+    var a=j*2.1+i+side*.99
+    spray(bud+radial(a,r*.26,r*(.12 if side else -.15)),a,r*.4,leaf*1.22,.42+t*.58)
 
 func pine(k:int):
  var h=[2.55,2.25,2.76][k]
@@ -171,13 +220,20 @@ func pine(k:int):
   for j in 18:
    ring.append(radial(j*TAU/18.+i*.94,r*rng.randf_range(.91,1.08)*(1. if j%2 else .63),y+(.04 if j%2==0 else -.086)))
   for j in 18:
-   var col=PINE[k]*rng.randf_range(.86,1.16)
+   var col=PINE[k]*rng.randf_range(.82,1.13)*(.85+.22*t)
    var tip=Vector3.UP*minf(h,y+r*.83+.16)
-   face(ring[j],tip,ring[(j+1)%18],col,.2+.75*t)
-   face(ring[j],ring[(j+1)%18],Vector3.UP*(y-.045),col*.65,.2+.75*t)
+   face(ring[j],tip,ring[(j+1)%18],col,.2+.75*t,LEAVES)
+   face(ring[j],ring[(j+1)%18],Vector3.UP*(y-.045),col*.65,.2+.75*t,LEAVES)
    if j%2:
-    var bough=ring[j].lerp(tip,.23)
-    clump(bough,Vector3(.23,.28,.23)*r,col*1.11,.2+.75*t,4)
+    # Drooping sprays of needles along the ridges of each whorl.
+    var a=j*TAU/18.+i*.94
+    for step in 4:
+     var p=ring[j].lerp(tip,.13+.155*step)
+     for side in [-1,1]:
+      var end=p+radial(a+side*.56,r*(.36-.042*step),-r*.18)
+      var wing=radial(a+PI*.5,r*.17,-r*.055)
+      face(p,p+wing,end,col*1.08,.2+.75*t,LEAVES)
+      face(p,end,p+Vector3(-wing.x,wing.y,-wing.z),col,.2+.75*t,LEAVES)
 
 func palms(kind:int):
  for i in (2 if kind==13 else 1):
@@ -201,54 +257,127 @@ func palms(kind:int):
    for l in 6:
     var t=(l+1)/6.
     var p=crown+radial(a,reach*t,.25*sin(PI*t)+t*(j*.049-.39))
-    var width=side*sin(PI*t)
+    var width=side*sin(PI*t)*.62
     for sign_x in [-1,1]:
      var old=last+edge*sign_x-Vector3.UP*.54*edge.length()
      var end=p+width*sign_x-Vector3.UP*.54*width.length()
      var tone=green if sign_x==1 else green*.79
-     if l<5:face(last,p,end,tone,.68)
-     if l>0:face(last,end,old,tone*.91,.68)
+     var flip=sign_x<0
+     if l<5:face(last,p if flip else end,end if flip else p,tone,.68,LEAVES)
+     if l>0:face(last,end if flip else old,old if flip else end,tone*.91,.68,LEAVES)
+     if l<5:
+      var blade=end+width*sign_x*1.54+radial(a,.09,-.088)
+      face(last,end if flip else blade,blade if flip else end,tone*1.21,.68,LEAVES)
     last=p
     edge=width
 
 func timber():
+ # Root flare and splintered bark stay with the stump.
+ for i in 6:
+  limb(Vector3.UP*.15,radial(i*TAU/6.,.27),.067,.017)
  limb(Vector3.ZERO,Vector3.UP*.25,.128,.111,true)
+ column(Vector3.UP*.25,.079,.005,Color("bf8e52"),10)
+ column(Vector3.UP*.255,.047,.004,CUT,9)
  for i in 2:
   var z=.23 if i else -.24
-  limb(Vector3(-.4,.09,z),Vector3(.49,.09,z+.072),.09,.074,true)
- for i in 7:
-  clump(radial(i*2.4,.34,.018),Vector3(.049,.024,.03),CUT,0.,4)
+  var a=Vector3(-.4,.09,z)
+  var b=Vector3(.49,.09,z+(.135 if i else -.044))
+  limb(a,b,.09,.074,true)
+  limb(a.lerp(b,.36+i*.33),a.lerp(b,.43+i*.33)+Vector3(.04,.094,.075),.036,.02,true)
+ for i in 19:
+  clump(radial(i*2.4,rng.randf_range(.16,.53),.016),Vector3(.046,.018,.027),CUT*rng.randf_range(.66,1.),0.,4,PLAIN)
+
+# Folded leaflets break up the edges of bushes and oak crowns.
+func spray(p:Vector3,a:float,size:float,col:Color,flex:float):
+ for i in [-1,0,1]:
+  var t=a+i*.75
+  var tip=p+radial(t,size,size*(.54 if i==0 else .13))
+  var mid=p.lerp(tip,.48)
+  var wing=radial(t+PI*.5,size*.31,-size*.13)
+  face(p,mid+wing,tip,col,flex,LEAVES)
+  face(p,tip,mid+Vector3(-wing.x,wing.y,-wing.z),col*.79,flex,LEAVES)
 
 func berries(stage:int):
- # Generate the same branches for all three stages. Remove fruit in place.
- for i in 5:
-  var p=radial(i*TAU/4.,.35 if i<4 else 0.,.23 if i<4 else .38)
+ # Keep the shrub and remaining fruit fixed as clusters are picked.
+ var bunches=[]
+ for i in 7:
+  var angle=i*2.4
+  var height=.25+rng.randf_range(-.045,.045) if i<5 else .416
+  var p=radial(angle,.38 if i<5 else .13,height)
+  var green=Color("446829")*rng.randf_range(.88,1.09)
   limb(Vector3.ZERO,p,.042,.014)
-  clump(p,Vector3(.32,.255,.32),Color("52812e"))
-  for j in 4:
-   clump(p+radial(j*TAU/4.,.21,.105),Vector3(.15,.135,.15),Color("629133"),0.,5)
- for i in 5:
-  var p=radial(i*TAU/4.,.35 if i<4 else 0.,.23 if i<4 else .38)
-  for j in [6,3,1][stage]:
-   var a=i+j*2.4
-   var center=p+radial(a,.245,.17)
-   for k in 3:
-    var fruit=center+radial(k*TAU/3.,.046,.04 if k==1 else 0.)
-    for side in 4:
-     var left=fruit+radial(side*PI/2.,.058)
-     var right=fruit+radial((side+1)*PI/2.,.058)
-     face(left,fruit+Vector3.UP*.06,right,Color("ee3928"))
-     face(right,fruit-Vector3.UP*.06,left,Color("be2425"))
+  clump(p,Vector3(.32,.248,.32),green,.13)
+  for j in 5:
+   var a=angle+j*TAU/5.
+   var bud=p+radial(a,.207,rng.randf_range(.06,.145))
+   clump(bud,Vector3(.144,.127,.15),green*1.13,.18,4)
+   spray(bud+Vector3.UP*.063,a,.158,green*1.44,.18)
+   if j<3:bunches.append(bud+radial(a,.049,.099))
+  spray(p+Vector3.UP*.193,angle,.165,green*1.35,.18)
+ var stride=[1,2,6][stage]
+ for i in range(0,bunches.size(),stride):
+  for k in 3:
+   var fruit=bunches[i]+radial(k*TAU/3.+i,.046,.041 if k==1 else 0.)
+   var red=[Color("d72531"),Color("ed3735"),Color("b11d29")][k]
+   for side in 5:
+    var left=fruit+radial(side*TAU/5.,.057)
+    var right=fruit+radial((side+1)*TAU/5.,.057)
+    face(left,fruit+Vector3.UP*.054,right,red,.18,PLAIN,.64)
+    face(right,fruit-Vector3.UP*.054,left,red*.81,.18)
+    # Smooth each berry without rounding the surrounding foliage.
+    for v in range(-6,0):normals[v]=(points[v]-fruit).normalized()
+
+# Broken slabs share a tilted bedding plane. Trace the exposed vein
+# through adjoining faces instead of placing a white cap on each rock.
+func slab(base:Vector3,r:float,h:float,angle:float):
+ var foot=[]
+ var rim=[]
+ var top=[]
+ var vein=[]
+ var sides=rng.randi_range(5,7)
+ var peak=base+Vector3(.21*r,h,-.08*r)
+ var stone=Color("707884")*rng.randf_range(.82,1.19)
+ for i in sides:
+  var a=angle+i*TAU/sides
+  var dir=radial(a,r*rng.randf_range(.84,1.14))
+  dir.z*=.78
+  foot.append(base+dir-Vector3.UP*.05)
+  vein.append(rng.randf_range(.11,.51))
+  rim.append(base+dir*.91+Vector3.UP*h*rng.randf_range(.44,.68))
+  top.append(peak+dir*rng.randf_range(.45,.84)+Vector3.UP*(dir.x*.21-dir.z*.11))
+ for i in sides:
+  var j=(i+1)%sides
+  var c=stone*rng.randf_range(.79,1.14)
+  var a=rim[i]
+  var b=rim[j]
+  face(foot[i],a,foot[j],c*.54,0.,STONE)
+  face(foot[j],a,b,c*.75,0.,STONE)
+  var lo=a.lerp(top[i],vein[i])
+  var hi=a.lerp(top[i],vein[i]+.23)
+  var end=b.lerp(top[j],vein[j])
+  var edge=b.lerp(top[j],vein[j]+.23)
+  var metal=Color("c7ddec")*rng.randf_range(.77,1.12)
+  face(a,lo,b,c*.86,0.,STONE)
+  face(b,lo,end,c,0.,STONE)
+  face(lo,hi,end,metal*.8,0.,STONE,.5)
+  face(end,hi,edge,metal,0.,STONE,.85)
+  face(hi,top[i],edge,c,0.,STONE,.23)
+  face(edge,top[i],top[j],c*1.12,0.,STONE,.23)
+  face(top[i],peak,top[j],c*1.14,0.,STONE,.18)
 
 func ore(stage:int):
- var scale=[1.,.74,.48][stage]
- for i in 14:
-  var r=rng.randf_range(.068,.143)
-  clump(radial(i*2.4,rng.randf_range(.34,.78)*sqrt(scale),r*.28),Vector3(r,r*.51,r),Color("50545c"),0.,4)
- for i in [13,9,6][stage]:
-  var d=sqrt(i/13.)
-  var r=(.41-.19*d)*scale
-  var h=r*(1.18-.52*d)
-  var p=radial(i*2.4,d*.61*scale,h*.74)
-  clump(p,Vector3(r,h,r*.87),Color("7995ac")*rng.randf_range(.79,1.12))
-  clump(p+Vector3(0,h*.82,0),Vector3(r*.51,r*.18,r*.38),Color("c2d9e7"),0.,4)
+ # Gravel stays put. Mining lowers the outcrop, leaving the broken
+ # lower benches visible in the same positions through all three stages.
+ for i in 36:
+  var r=rng.randf_range(.035,.118)
+  var p=radial(i*2.4,rng.randf_range(.42,.84),r*.25)
+  var c=Color("796857") if i%3==0 else Color("505761")
+  clump(p,Vector3(r,r*.61,r),c*rng.randf_range(.78,1.24),0.,4,STONE)
+ var scale=[1.,.71,.41][stage]
+ for i in 15:
+  var d=sqrt(i/15.)
+  var a=i*2.4
+  var p=radial(a,d*.625)
+  var r=(.38-.184*d)*rng.randf_range(.85,1.12)
+  var h=(.84-.69*d)*scale*rng.randf_range(.84,1.13)
+  slab(p,r*(.43+.57*scale),h,a)
