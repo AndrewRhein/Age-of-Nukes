@@ -9,9 +9,9 @@ let name
 globalThis.fetch=async(_,options)=>{
  const {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
- const old={name:'AoN23 C Old'}
+ const old={name:'AoN27 C Old'}
  if(op==='create'){
-  if(map>2||title.includes('CT ')&&cap!==4)throw Error('Invalid relay options')
+  if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   name=title;data={room:{name},seat:0}
  }
  else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:name.split(' ')[0]+' X Game'}]}
@@ -64,7 +64,6 @@ try{
   assert.deepEqual(created.lobby.room,room)
   assert.deepEqual((await request('list')).lobby.rooms,[room])
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
-  if(map===7)assert.match((await request('join',{code:'match'})).error,/four players/)
  }
  await request('create',{title:'Game',conquest:false})
  console.log('Pass: current PC rooms, older versions and a room change between peek and join')
@@ -95,6 +94,17 @@ try{
  assert.deepEqual(replay.units,remote.units)
  assert.equal(replay.fog,remote.fog)
  console.log('Pass: chat relay, duplicate names, late-order replay and multiplayer god mode rejection')
+
+ // Teams ride in the versioned room title, one digit per seat.
+ socket.write(JSON.stringify({op:'reset'})+'\n')
+ let squads=await request('create',{title:'Squads',map:0,conquest:false,cap:4,teams:[1,1,2,2]})
+ while(!squads.lobby){assert(!squads.error,squads.error);squads=await read()}
+ assert.deepEqual(squads.lobby.room,{name:'Squads',conquest:false,teams:[1,1,2,2]})
+ const squad=await request('join',{code:'teams'})
+ assert(squad.init&&squad.online&&squad.teams)
+ assert.deepEqual(squad.allies,[101,101,102,102])
+ assert.deepEqual(squad.players.map(p=>p.team),[1,1,2,2])
+ console.log('Pass: hosted team assignments reach every seat')
 
  // Drain any final frames before the next lobby response.
  socket.write(JSON.stringify({op:'reset'})+'\n')

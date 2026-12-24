@@ -465,7 +465,7 @@ function droneOrders(w,p,own){
   if(u.drone||u.cd||w.room.peace)continue
   let best=null,score=-Infinity
   for(const v of w.active){
-   if(v.i===u.i||claimed.has(v.id)||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
+   if(w.allied(v.i,u.i)||claimed.has(v.id)||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
    const rank=(['mlrs','arty','tank','heavyTank','sam'].includes(v.k)?5:types[v.k].armor?4:v.b?2:1)-distance(u,v)*.025
    if(rank<=score||!own.some(a=>!a.plan&&sq(a,v)<=sight(a,p)**2))continue
    best=v;score=rank

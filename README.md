@@ -2,7 +2,7 @@
 
 [Game vision and proposed balance rules](VISION.md) · [Current playable roster](ROSTER.md) · [PC playtest backlog and completed changes](TODO.md)
 
-PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with current-day equipment, **Frontline** or the 2,000-unit benchmark), then each seat's nation and colour, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
+PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with current-day equipment, **Frontline** or the 2,000-unit benchmark), then each seat's nation, colour and team, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
 
 ## Shared rules and art handoff
 
@@ -110,10 +110,16 @@ Food, Timber and Steel take 2.5, 2.0 and 1.6 seconds of work per standard load a
 
 Choose a battlefield on the Single Player setup screen, or in the lobby before you host a room. Both island maps have one size.
 
-- **Islands** gives two to four rival commanders separate home islands. The large central island and four smaller outposts share one open sea.
-- **Team Islands** pairs the first and third commanders in the north against the second and fourth in the south. Three small islands divide the channel. Solo play fills the other seats with computers. Multiplayer requires four ready players.
+- **Islands** gives every commander a separate home island. The large central island and four smaller outposts share one open sea. With other than two or four seats the home islands form one ring, sized to fit.
+- **Team Islands** always plays north against south: the first, third, fifth and further odd seats hold the northern coast, the even seats the southern one. Three small islands divide the channel. More than three seats on one side use two staggered rows.
 
-Teammates share vision and victory. Each commander keeps control of their own units and resources. Direct targeting excludes allies. Keep allies clear of area fire. If you lose your last producer, your teammate can still win for both of you.
+## Seats and teams
+
+Every map takes two to twelve seats. On the setup screen open more seats from the Commander column (the list grows as you open seats) and pick a nation, a colour (twelve) and a team for each. **None** plays free for all; Team 1 to Team 6 form alliances. Teammates share vision and victory, cannot target each other, and their direct fire, shells and bombs never hurt each other. Each commander keeps control of their own units and resources. Your own area fire still lands on your own troops, and a nuclear blast hurts everyone in it. If you lose your last producer, your teammate can still win for both of you. Computer players respect alliances.
+
+Two and four seats keep the original start positions. Other seat counts place the starts on an even ring around the centre, each moved to the best nearby land, with teammates next to each other. Crowded rings on Small maps widen the land until every start fits. Every seat on a ring gets the same outlying woodlines, berries, steel and oil, nearer it than any other start, and the open ground between seats is copied to every gap. The preview shows the starts for the current seats and teams.
+
+In the multiplayer lobby choose the number of players and a team preset before you host: free for all, two, three, four or six teams (alternating as players join), or the teams from the single player setup screen. The room shows each member's team. The relay service decides whether it accepts rooms of more than four players.
 
 Build a port early. Ships and aircraft can attack across the channels, and transports can carry troops to another shore. **City start** gives you a shipyard and both submarine types to try right away.
 

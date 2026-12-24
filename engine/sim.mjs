@@ -18,23 +18,25 @@ import {claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,ass
 import {startTrade,tradeStep,paved,truckExit} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity} from './gathering.mjs'
-import {startPoints,desert,desertPlan,terrainAt,placeDesert,plenty} from './maps.mjs'
+import {startPoints,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 export const N=208, POP=2000, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
-// Player colours. Seats use the first four unless the setup screen picks others.
-export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9']
+// Player colours, one per seat. Seats use them in order unless the setup screen picks others.
+export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
 import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT,maps} from './roster.mjs'
 import {slots,formations,common} from './formations.mjs'
 export * from './roster.mjs'
 export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
 const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math.round(x*10000)/10000;
-export const basepoints=[[43,56],[165,152],[152,43],[56,165]];
+export const basepoints=classic;
 export class World{
  constructor(room,allowGod=false){
  this.allowGod=allowGod&&!room.code
  this.islands=islandMap(room.map)
- this.teams=room.map===TEAM_ISLANDS&&room.players.length===4
+ // Alliance key per seat: teammates share one, free-for-all seats keep their own.
+ this.alliance=alliances(room)
+ this.teams=new Set(this.alliance).size<this.alliance.length
  this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.strikes=[];this.shells=[];this.fx=[];this.notes=[];this.chat=[];this.win=-1;this.market=market.createMarket();this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  // Match options. Defaults reproduce the original large maps and rules.
@@ -85,6 +87,7 @@ export class World{
   for(const u of this.army)applyTier(u,this.players[u.i],types[u.k])
  }
  if(plan)placeDesert(this,plan,N,rand,reserve,bases)
+ else if(ringLayout(room)){this.kit(bases,rand);this.scatter(bases,rand)}
  else for(let i=0;i<520;i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
  if(r===3){
@@ -106,6 +109,63 @@ export class World{
  this.recount();
  if(room.city&&!room.code&&!room.conquest)this.city();
  if(!room.code&&!room.stress)this.options(room)
+ }
+ // The same outlying resources for every seat on a ring: two woodlines,
+ // berries, steel and an oil field, drawn once in each seat's own frame
+ // (facing the centre) at 22-28 tiles. A patch that would fall in water or
+ // off the map is mirrored across the seat's axis, then pulled closer.
+ kit(bases,rand){
+  const items=[[1,18],[1,14],[0,6],[2,5],[3,1]]
+  const plan=items.map(([r,count],j)=>({r,count,a:j/items.length*Math.PI*2+(rand()-.5)*.6,d:22+rand()*6,
+   cells:Array.from({length:count*3},()=>[(rand()-.5)*Math.sqrt(count)*1.7,(rand()-.5)*Math.sqrt(count)*1.7])}))
+  for(const [bx,by] of bases){
+   const facing=Math.atan2(mid-by,mid-bx)
+   // Crowded rings keep each seat's patches nearer its own start.
+   const near=Math.min(...bases.filter(o=>o[0]!==bx||o[1]!==by).map(([x,y])=>Math.hypot(x-bx,y-by)))
+   const reach=clamp(near/42,.6,1)
+   for(const it of plan){
+    let done=false
+    for(const k of [1,.8,.62,.48])for(const turn of [0,.45,-.45,.9,-.9,1.4,-1.4])for(const side of [1,-1]){
+     if(done)break
+     const a=facing+side*it.a+turn,cx=bx+.5+Math.cos(a)*it.d*k*reach,cy=by+.5+Math.sin(a)*it.d*k*reach
+     if(cx<12||cy<12||cx>N-12||cy>N-12)continue
+     // Each patch stays clearly nearer its own start than any other.
+     const own=Math.hypot(cx-bx-.5,cy-by-.5)
+     if(bases.some(([x,y])=>(x!==bx||y!==by)&&Math.hypot(cx-x-.5,cy-y-.5)<own+6))continue
+     if(it.r===3){done=reserve(this,Math.floor(cx),Math.floor(cy),9);continue}
+     const spots=it.cells.map(([dx,dy])=>[Math.floor(cx+dx),Math.floor(cy+dy)]).filter(([X,Y])=>this.free(X,Y))
+     if(spots.length<it.count*1.6)continue
+     let placed=0
+     for(const [X,Y] of spots)if(placed<it.count&&this.free(X,Y)){this.node(X,Y,it.r);placed++}
+     done=true
+    }
+   }
+  }
+ }
+ // Wild resources for a ring of starts: every cluster is drawn once in the
+ // slice between seat 0 and the next seat, then copied to every other slice
+ // by rotating it about the centre, so each seat finds the same ground.
+ scatter(bases,rand){
+  const n=bases.length,start=Math.atan2(bases[0][1]-mid,bases[0][0]-mid)
+  const away=(x,y,r)=>bases.every(([a,b])=>Math.hypot(x-a,y-b)>r)
+  const copies=(x,y)=>Array.from({length:n},(_,k)=>spin(x+.5,y+.5,mid,k*Math.PI*2/n).map(Math.floor))
+  for(let i=0;i<Math.ceil(520/n)*1.25;i++){
+   const a=start+rand()*Math.PI*2/n,d=Math.sqrt(rand())*96
+   const x=Math.floor(mid+Math.cos(a)*d),y=Math.floor(mid+Math.sin(a)*d)
+   const r=i%6<3?1:i%6===3?2:i%6===4?3:0
+   if(r===3){
+    // Paired outlying oil wells in every slice.
+    if(i%12===4)for(const [X,Y] of copies(x,y)){
+     if(!away(X,Y,32)||!reserve(this,X,Y))continue
+     for(const [dx,dy] of [[6,0],[0,-6],[-6,0],[0,6]])if(away(X+dx,Y+dy,32)&&reserve(this,X+dx,Y+dy,5))break
+    }
+    continue
+   }
+   const many=r===1?12+rand()*24:4,cells=[]
+   for(let j=0;j<many;j++)cells.push([Math.round(x+(rand()-.5)*Math.sqrt(many)),Math.round(y+(rand()-.5)*Math.sqrt(many))])
+   for(const [cx,cy] of cells)for(const [X,Y] of copies(cx,cy))
+    if(X>11&&Y>11&&X<N-12&&Y<N-12&&this.free(X,Y)&&away(X,Y,32))this.node(X,Y,r)
+  }
  }
  // Solo setup screen options, applied after the opening is built.
  options(room){
@@ -391,7 +451,7 @@ export class World{
  if(k==='hq')p.hq=o
  if(k==='silo'){
   strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
-  for(const defender of this.players)if(defender.bot&&defender!==p)defender.siloWarning=true
+  for(const defender of this.players)if(defender.bot&&!this.allied(defender.id,p.id))defender.siloWarning=true
  }
  if(k==='field')this.assignField(builders,o,c.queue)
  else this.schedule(builders,[o],c.queue)
@@ -645,7 +705,7 @@ export class World{
  this.idle(u);u.braced=false;u.follow=[];u.dest={x,y};u.job=attack?'advance':'move';
  if(o?.hp>0){
  if(transport.fits(this,o,u)){u.job='board';u.boardUntil=this.tick+600}
- else if(o.i>=0&&o.i!==u.i&&types[u.k].damage&&this.can(u,o))u.job='attack';
+ else if(this.hostile(o.i,u.i)&&types[u.k].damage&&this.can(u,o))u.job='attack';
  else if(['trade','cargo'].includes(u.k)&&startTrade(this,u,o))return
  else if(u.k==='worker'&&u.cargo&&dropFor(u,o)&&o.hp>=o.max)u.job='return';
  else if(['worker','engineer'].includes(u.k)&&o.i===u.i&&o.b&&(o.build||o.hp<o.max))u.job='build';
@@ -697,16 +757,16 @@ export class World{
   return found
  }
  enemy(u,range){
-   if(!this.bins)return this.near(u,a=>a.i!==u.i&&this.can(u,a)&&this.gap(u,a)<=range)
+   if(!this.bins)return this.near(u,a=>this.hostile(a.i,u.i)&&this.can(u,a)&&this.gap(u,a)<=range)
    // A structure's reach starts at its walls; widen the center prefilter.
    const reach=u.b?range+Math.hypot((u.span||u.size)/2,u.size/2):range
    const r=reach+1,l=Math.floor((u.x-r)/5),right=Math.floor((u.x+r)/5),end=Math.floor((u.y+r)/5)
    let best=null,d=Infinity
    for(let y=Math.floor((u.y-r)/5);y<=end;y++)for(let x=l;x<=right;x++){
      const bin=this.bins.get(y*64+x)
-     if(!bin||bin.team===u.i)continue
+     if(!bin||bin.team>=0&&this.allied(bin.team,u.i))continue
      for(const a of bin){
-       if(a.i===u.i||a.hp<=0)continue
+       if(this.allied(a.i,u.i)||a.hp<=0)continue
        const delta=(a.x-u.x)**2+(a.y-u.y)**2
        if(delta>d||delta===d&&a.id>best.id||(!a.b&&delta>reach*reach+.000001))continue
        if(this.can(u,a)&&this.gap(u,a)<=range){best=a;d=delta}
@@ -714,7 +774,9 @@ export class World{
    }
    return best
  }
- allied(a,b){return a===b||this.teams&&a>=0&&b>=0&&(a%2===b%2)}
+ // The one hostility test. Resources and other neutral objects (seat -1) are nobody's ally.
+ allied(a,b){return a===b||a>=0&&b>=0&&this.alliance[a]!==undefined&&this.alliance[a]===this.alliance[b]}
+ hostile(a,b){return a>=0&&b>=0&&!this.allied(a,b)}
  can(u,t){
    const d=types[u.k],v=types[t.k]
    if(!v||t.plan||t.inside||t.hp<=0||this.allied(t.i,u.i)||t.i<0)return false

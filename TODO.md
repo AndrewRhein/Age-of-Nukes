@@ -40,6 +40,8 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Left-align and compact the middle selection panel.
 - [x] Place economy and army scores above the minimap and navigation shortcuts, including idle workers, at its four corners.
 - [x] Scale bot production with sustained surpluses, available population and safe exits.
+- [x] Up to 12 seats on every map with teams 1-6 or free for all, dynamic fair starts and resources, shared vision and team victory.
+- [x] Nuclear detonations burn trees and berry bushes in the blast radius.
 
 ## Movement, weapons and effects
 
