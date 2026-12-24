@@ -28,7 +28,10 @@ var state={}
 var units={}
 var nodes={}
 var resource_grid
-var survey=0
+var survey=0:
+ set(value):
+  if survey and not value and state:send({"op":"inspect","id":0})
+  survey=value
 var last_seen={}
 var focus=Vector2.ZERO
 const FIELD_ZOOM=1.632
@@ -268,7 +271,12 @@ func receive(p):
   vis.forest.update(p)
   var deposits=p.get("deposits",[])
   vis.update_wells(deposits,ending_god)
-  # Do not leave a stale Resource panel when a pump covers the surveyed pad.
+  # Use current sight, not the inspection reply. A packet may still
+  # describe a different node just after the player switches targets.
+  if survey>0 and nodes.has(survey) and vis.visibility:
+   var source=nodes[survey]
+   if vis.visibility.get_pixel(int(source[1]),int(source[2])).r<.9:survey=0
+  # A newly placed pump also closes the survey of the bare pad.
   if survey<0 and not deposits.any(func(a):return Vector2(a[0],a[1])==pipe_point(-survey)):
    survey=0
   for id in p.lost:
@@ -1623,6 +1631,13 @@ func paint():
  var team=int(session.seat)
  if survey and state.inspection and state.inspection[0]==survey:
   var info=state.inspection
+  if state.has("surveyPatch"):
+   for id in state.surveyPatch.ids:
+    if int(id)==survey or not nodes.has(int(id)):continue
+    var source=nodes[int(id)]
+    var pt=screen(Vector2(source[1],source[2]))
+    hud.draw_circle(pt,3.5,INK)
+    hud.draw_circle(pt,2.,GOLD)
   diamond(Vector2(info[4],info[5]),Vector2.ONE*(3. if survey<0 else 1.),Color("ffe7a0"))
  for a in state.deposits:
   var v=Vector2(a[0],a[1])

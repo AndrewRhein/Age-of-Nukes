@@ -540,6 +540,19 @@ func actions():
   txt(s,20,top+121,13,IVORY,258,TEXT)
   txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
 
+static func resource_summary(info,state):
+ if info[1]==3:
+  if info[2]<=0:return ""
+  var rate=state.gathering.oil
+  var seconds=ceili(float(info[2])/rate)
+  return "%d min %02d sec of pumping at %d Oil/s"%[floori(seconds/60.),seconds%60,rate]
+ if not state.has("surveyPatch"):return ""
+ var patch=state.surveyPatch
+ var count=patch.ids.size()
+ var kind=["bush","tree","deposit"][int(info[1])]
+ if count!=1:kind+="es" if kind=="bush" else "s"
+ return "%d visible %s within %d tiles   ·   %d %s"%[count,kind,patch.radius,patch.stock,["food","timber","steel"][int(info[1])]]
+
 func resource_info(info):
  var x=x0+24
  var y=top
@@ -554,7 +567,9 @@ func resource_info(info):
  bar(Rect2(x,y+86,w,9),float(info[2])/info[3],Color("76603e"),Color("609151"))
  var tip=["Collect with workers. Build a barn nearby.","Assign workers and build a lumberyard nearby.","Assign workers and build a mining camp nearby.","Connect a pump to a refinery with a pipeline."][r]
  if r==3 and info[2]<=0:tip="Depleted. Find another oil field."
- txt(tip,x,y+124,14,FAINT,w,TEXT)
+ var summary=resource_summary(info,g.state)
+ if summary:txt(summary,x,y+120,15,INK,w)
+ txt(tip,x,y+146 if summary else y+124,14,FAINT,w,TEXT)
 
 func overview():
  var x=x0+21

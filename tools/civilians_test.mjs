@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {deliver} from '../engine/economy.mjs'
+import {deliver,visiblePatch} from '../engine/economy.mjs'
 import {World,types,cell,N} from '../engine/sim.mjs'
 import {gathering,workTicks,nodeStage} from '../engine/gathering.mjs'
 import {observeResources} from '../engine/recon.mjs'
@@ -200,6 +200,29 @@ for(const [tier,ticks] of [25,20,16].entries()){
  assert(gathering.some(([key])=>w.players[1].tech[key+'II']))
 }
 console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, yields, finite reserves and bot research')
+
+// Include the selected stump and the exact five-tile edge. Neither a
+// remembered tree nor unseen changes to it may affect the readout.
+{
+ const w=arena(),vis=new Uint8Array(N*N)
+ const stump=w.node(10,10,1),edge=w.node(13,14,1),hidden=w.node(9,10,1)
+ w.node(14,14,1)
+ w.node(10,11,2)
+ stump.stock=12
+ vis.fill(255)
+ const tile=cell(hidden.x,hidden.y)
+ vis[tile]=108
+ assert.equal(visiblePatch(w,hidden,vis),undefined)
+ const seen={radius:5,stock:162,ids:[stump.id,edge.id]}
+ assert.deepEqual(visiblePatch(w,stump,vis),seen)
+ hidden.stock=7
+ vis[tile]=0
+ assert.deepEqual(visiblePatch(w,stump,vis),seen)
+ vis[tile]=255
+ assert.deepEqual(visiblePatch(w,stump,vis),{radius:5,stock:169,ids:[hidden.id,...seen.ids]})
+ hidden.stock=0
+ assert.deepEqual(visiblePatch(w,stump,vis),seen)
+}
 
 // A finite resource order binds to the patch, not a vacant coordinate.
 // Successive HQ recruits share surviving sources. A different resource

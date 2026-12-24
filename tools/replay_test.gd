@@ -82,6 +82,15 @@ func check_forest(game):
  if game.pick(crown)!=6:return false
  var packet={"tick":121,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
   "units":[],"fx":[],"lost":[],"fog":"","shade":"","drain":[[6.,1.]]}
+ # Scouting ends without a loss packet. Release the resource commands,
+ # while preserving the remembered tree until it is seen again.
+ game.survey=6
+ game.vis.visibility.set_pixel(8,7,Color8(108,108,108))
+ game.receive(packet.merged({"drain":[]},true))
+ if game.survey or not game.nodes.has(6):
+  printerr("A resource in fog kept the command panel locked")
+  return false
+ game.vis.visibility.set_pixel(8,7,Color.WHITE)
  for desert in [false,true]:
   var forest=preload("res://visuals.gd").Forest.new(terrain.duplicate(),[tree],desert)
   game.vis.forest=forest
@@ -131,6 +140,22 @@ func check_oil(game):
  game.receive(packet)
  game.place="oil"
  return game.snap_pos(edge)==center
+
+func check_survey():
+ const Panel=preload("res://command.gd")
+ var state={"gathering":{"oil":4},"surveyPatch":{"radius":5,"stock":150,"ids":[6]}}
+ if Panel.resource_summary([6,1,150],state)!="1 visible tree within 5 tiles   ·   150 timber":return false
+ state.surveyPatch.ids.append(7)
+ if not Panel.resource_summary([6,0,12],state).contains("2 visible bushes"):return false
+ state.surveyPatch.ids.resize(81)
+ state.surveyPatch.stock=81*4400
+ var line=Panel.resource_summary([6,2,4400],state)
+ if not line.contains("81 visible deposits") or not line.contains("356400 steel"):return false
+ if Panel.BOLD.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>410:return false
+ if Panel.resource_summary([-5,3,4800],state)!="20 min 00 sec of pumping at 4 Oil/s":return false
+ state.gathering.oil=6
+ if Panel.resource_summary([-5,3,361],state)!="1 min 01 sec of pumping at 6 Oil/s":return false
+ return Panel.resource_summary([-5,3,0],state)==""
 
 func check_preview(game):
  if game.line_price({})!="No clear route":return false
@@ -251,11 +276,11 @@ func check_grid(game):
 func _init():
  var game=preload("res://main.gd").new()
  for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
- var passed=check(game) and check_forest(game) and check_oil(game) and check_preview(game) and check_overlap(game) and check_grid(game)
+ var passed=check(game) and check_forest(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:
   printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: replay controls, reassigned IDs, forest memory, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
+ print("Pass: replay controls, reassigned IDs, forest memory, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

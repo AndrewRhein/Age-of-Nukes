@@ -1,6 +1,7 @@
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
+import {visiblePatch} from './economy.mjs'
 import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
@@ -139,12 +140,13 @@ function snapshot(){
  placement.update(w,units,vis,deposits,correction?.stable)
  // Local UI selection only. Never return a live count through fog.
  const node=survey<0?w.reserves.get(-survey):w.ids[survey]
- const inspection=node&&(survey<0?deposits.some(([x,y])=>cell(x,y)===-survey):
-  node.i===-1&&node.stock>0&&vis[cell(node.x,node.y)]===255)
+ const surveyPatch=visiblePatch(w,node,vis)
+ const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
+ const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
  send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,correction,
-  shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
+  surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
 async function api(op,extra={}){
  const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(8000)})
@@ -238,7 +240,10 @@ async function handle(m){
  }else if(w){
   // Input feedback must refer to the same world the player can see.
   const view=replay?.view??w
-  if(m.op==='inspect'&&Number.isInteger(m.id))survey=m.id
+  if(m.op==='inspect'&&Number.isInteger(m.id)){
+   survey=m.id
+   if(!survey)return // Closing the panel needs no extra simulation snapshot.
+  }
   if(m.op==='check'){send(placement.check(m));return}
   if(m.op==='command'){
    if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
