@@ -253,6 +253,7 @@ func receive(p):
   elapsed=0.
   update_scene=true
  elif p.has("tick") and page=="game":
+  if p.has("correction"):reconcile_replay(p.correction)
   if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
   var ending_god=state.get("god",false) and not p.god
   state=p
@@ -283,6 +284,35 @@ func receive(p):
   selected=selected.filter(func(id):return units.has(id))
   waiting_fx.append_array(p.fx)
   refresh()
+
+# Replaying remote orders corrects the existing match. Never rebuild the
+# map or reset camera, chat and hotkeys as if the player had just joined.
+func reconcile_replay(correction):
+ if correction.restored:
+  var restored={}
+  for id in correction.restored:restored[int(id)]=true
+  for o in session.nodes:
+   if restored.has(int(o[0])):nodes[int(o[0])]=o
+  update_scene=true
+ if not correction.has("stable"):return
+ # Only entities allocated before the changed order are guaranteed to
+ # retain their IDs. Never attach an old selection or rig to a new unit.
+ var stable=int(correction.stable)
+ for registry in [units,last_seen]:
+  for id in registry.keys():
+   if id>stable:
+    vis.remove(id)
+    registry.erase(id)
+ selected=selected.filter(func(id):return id<=stable)
+ for key in groups:
+  groups[key]=groups[key].filter(func(id):return id<=stable)
+ for id in deck.launches.keys():
+  if id>stable:deck.launches.erase(id)
+ if hover>stable:hover=-1
+ waiting_fx.clear()
+ motion.reset(true)
+ checked=Vector2(-1,-1)
+ check={}
 
 # Keep only the last visible building pose, separate from selectable
 # units and order targets. Scout the center tile to invalidate the record.
