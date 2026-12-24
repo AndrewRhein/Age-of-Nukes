@@ -156,8 +156,10 @@ export function afterBuild(w,u,done){
  // Any unfinished site in sight qualifies. Prefer one no other crew has
  // queued, then ordinary buildings over pipeline sections, then the nearest.
  const radius=helpRadius(w,u)
+ // A field given to another worker stays theirs: one worker per field.
  const sites=w.owned.filter(o=>o.i===u.i&&o.b&&o.build&&o.hp>0&&
-  w.gap(u,o)<=radius&&canBuild(u,types[o.k]))
+  w.gap(u,o)<=radius&&canBuild(u,types[o.k])&&
+  !(o.k==='field'&&o.crew&&o.crew!==u.id&&w.ids[o.crew]?.hp>0))
  if(!sites.length)return false
  const reserved=new Set()
  for(const v of w.army)if(v.i===u.i&&v.hp>0&&v!==u){
