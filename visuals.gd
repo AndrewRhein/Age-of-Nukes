@@ -6,6 +6,7 @@ var team_mats=[]
 var quad=QuadMesh.new()
 # Gates fold their sprite onto solid boxes, so they need vertices inside the quad.
 var fine_quad=QuadMesh.new()
+var outlines
 var shadow_plane=PlaneMesh.new()
 var shades=[]
 var sheets={}
@@ -106,6 +107,7 @@ func set_fog(b64,mask):
  fog.update(img)
 
 func reset():
+ outlines=null
  for child in scene.get_children():child.queue_free()
  fx.clear()
  palette=base_palette.duplicate()
@@ -128,6 +130,8 @@ func piece(parent,mesh,mat):
 
 func battlefield(info):
  reset()
+ outlines=preload("res://outlines.gd").new()
+ scene.add_child(outlines)
  throttle=info.stress
  roster=info.players
  for i in roster.size():
@@ -307,6 +311,9 @@ func make(u):
    if def.get("sub",false):
     v.material_override=team_mats[seat].duplicate()
    rig.parts.append(v)
+  if model.has("tubes"):
+   rig.hatch=preload("res://hatch.gd").new(model,meshes[int(model.lidMesh)],rig.parts[0].material_override)
+   body.add_child(rig.hatch)
   if def.get("facility","")=="airport" and def.get("air",false):
    # The authored arch has a 70m opening on an 84m apron. Use the
    # actual moving parts, including wingtip controls, to size taxiing jets.
@@ -334,7 +341,9 @@ func update(u,dt,time,instant=false):
  if rig and rig.model and not rig.model.get("kit",false) and (k in layered or k in crew) and throttle!=rig.low:
   remove(id)
   rig=null
- if rig==null:rig=make(u)
+ if rig==null:
+  rig=make(u)
+  if not d.get("b",false):unit_layers(rig,3)
  var a=rig.root
  var b=rig.body
  var model=rig.model
@@ -376,8 +385,10 @@ func update(u,dt,time,instant=false):
   if rig.has("jets"):
    for jet in rig.jets:
     jet.visible=u[11]!=0
-    var pulse=1.+.085*sin(time*41.+id)+.055*cos(time*29.+jet.position.z*7.)
-    jet.scale=Vector3((.51 if air else .29)*pulse,.17 if u[1]=="fighter" else .24,1.)
+    var pulse=1.+.064*sin(time*41.+id)+.052*cos(time*29.+jet.position.z*7.)
+    var thrust=1.-.68*approach if air else .27+.91*rotate
+    var diameter=.27 if u[1]=="fighter" else .39
+    jet.scale=Vector3((.19+.88*thrust)*pulse,diameter*(.71+.29*thrust),1.)
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
@@ -387,9 +398,10 @@ func update(u,dt,time,instant=false):
   b.scale=Vector3.ONE*display_scale*rig.model.s
   rig.shadow.scale=rig.shadow_size*display_scale
  if d.get("sub",false):
+  if rig.has("hatch"):rig.hatch.advance(dt)
   var submerged=u.size()>34 and u[34] and u[34].submerged
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
-  b.position.y=-.24*rig.prog
+  b.position.y=-model.dive*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
   rig.shadow.visible=rig.prog<.5
  if rig.has("shadow"):
@@ -689,19 +701,8 @@ func update_kit(rig,u,d,seat,air,time,action):
     part.rotation.y=rig.yaw-rig.gun
     var lift=float(rig.get("elev",0.))
     if model.keys[j]=="barrel":
-     var rest=model.frames[0][j]
      var kick=model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.)
-     # Pitch about the trunnion at the barrel's root, not the turret pivot.
-     var pivot=Vector3.ZERO
-     if lift>0.:
-      if not rig.has("trunnion"):
-       var box=part.get_aabb()
-       rig.trunnion=Vector3(box.position.x+box.size.x*.06,box.get_center().y,0.)
-      pivot=rig.trunnion
-     var yaw=Basis(Vector3.UP,rig.yaw-rig.gun)
-     var pitch=Basis(Vector3.BACK,lift)
-     part.transform=Transform3D(yaw*pitch,Vector3(rest[1],rest[2],rest[3])+yaw*(pivot-pitch*pivot))
-     part.position-=part.transform.basis.x*kick
+     pose_barrel(rig,lift,kick)
     elif not model.keys.has("barrel"):part.rotation.z=lift
    "rotor":part.rotation.y=time*18.
    "tail":part.rotation.z=time*31.
@@ -935,9 +936,68 @@ func update_strikes(strikes,tick):
    incoming[id].queue_free()
    incoming.erase(id)
 
+# Pitch about the trunnion at the barrel's root, not the turret pivot.
+func pose_barrel(rig,lift,kick):
+ var j=int(rig.model.keys.find("barrel"))
+ var part=rig.parts[j]
+ var rest=rig.model.frames[0][j]
+ var pivot=Vector3.ZERO
+ if lift>0.:
+  if not rig.has("trunnion"):
+   var box=part.get_aabb()
+   rig.trunnion=Vector3(box.position.x+box.size.x*.06,box.get_center().y,0.)
+  pivot=rig.trunnion
+ var yaw=Basis(Vector3.UP,rig.yaw-rig.gun)
+ var pitch=Basis(Vector3.BACK,lift)
+ part.transform=Transform3D(yaw*pitch,Vector3(rest[1],rest[2],rest[3])+yaw*(pivot-pitch*pivot))
+ part.position-=part.transform.basis.x*kick
+
+# Weapons that lay on the target or open a hatch before the round leaves.
+const WINDUP=["mortar","arty","mlrs","missileSub"]
+# amount runs 0..1 over the last moments before a queued launch, so the first
+# round of an engagement already leaves a raised gun or an open tube.
+func aim_launch(f,amount):
+ var rig=objs.get(int(f.from))
+ if not rig or not rig.get("model"):return
+ var keys=rig.model.get("keys",[])
+ if f.k=="missileSub":
+  if rig.has("hatch"):rig.hatch.open(int(f.t),amount)
+ elif f.k=="mortar":
+  rig.yaw=lerp_angle(rig.yaw,f.angle,amount)
+  var pose=rig.model.clips.fire if amount>=1. else rig.model.clips.aim
+  infantry_frame(rig,int(f.seat),int(pose))
+ elif f.k in ELEVATE and keys.has("turret"):
+  rig.gun=lerp_angle(rig.gun,f.angle,amount)
+  rig.elev=maxf(rig.get("elev",0.),float(ELEVATE[f.k])*amount)
+  var turret=rig.parts[keys.find("turret")]
+  turret.rotation.y=rig.yaw-rig.gun
+  if keys.has("barrel"):pose_barrel(rig,rig.elev,rig.model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.))
+  else:turret.rotation.z=rig.elev
+
+# The flat defenses have no live mesh socket. Approximate their local tips
+# from building-standard geometry scaled by data/building-sprites.json.
+# Match each scan to the actual animation slot on screen.
+func defense_tip(rig,k):
+ var scan=0.
+ if rig.tile.has("anim"):
+  var clip=rig.tile.anim
+  scan=sin(TAU*(rig.frame-clip.start)/clip.count)
+ match k:
+  "coastal":return Vector3(-.39,.85,0.)+Vector3.RIGHT.rotated(Vector3.UP,.22*scan)*1.88
+  "guard":return Vector3(.076,3.03,0.)+Vector3.RIGHT.rotated(Vector3.UP,-.18+.45*scan)*.967
+  "fort":return Vector3(-.39,1.86,-.287)+Vector3.RIGHT.rotated(Vector3.UP,-.5+.6*scan)*.605
+  "bunker":return Vector3(.98,.24,0.)
+  "samSite":return Vector3(.76,1.28,-.18)
+ return null
+
 func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
+ if f.k=="missileSub" and rig and rig.has("hatch"):
+  return rig.hatch.socket()
+ if rig and rig.get("model") and rig.model.get("flat",false) and rig.has("tile"):
+  var tip=defense_tip(rig,f.k)
+  if tip!=null:return rig.root.position+tip
  if rig and rig.get("model") and rig.model.tip:
   var m=rig.model
   var t=m.tip
@@ -962,6 +1022,11 @@ func infantry_frame(rig,seat,pose):
   rig.sprite.material_override=sheet(m.get("texture","marine"),frame,int(m.dirs),int(m.poses),seat,m.anchor)
   rig.frame=frame
 
+func unit_layers(rig,mask):
+ for part in rig.parts:part.layers=mask
+ if rig.has("hatch"):rig.hatch.layers=mask
+ if rig.has("sprite"):rig.sprite.layers=mask
+
 # Death events transfer the visible rig out of the selection/render registry.
 # Vanishing into fog, embarking and leaving the camera never create casualties.
 func retire(f):
@@ -973,6 +1038,7 @@ func retire(f):
  if not rubble and not infantry and (not f.k in ARMOR or not rig.model.get("kit",false)):return
  objs.erase(id)
  rig.kind=f.get("k","")
+ unit_layers(rig,1)
  rig.rubble=rubble
  rig.infantry=infantry
  rig.death=f.t

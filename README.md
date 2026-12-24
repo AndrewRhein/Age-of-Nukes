@@ -35,6 +35,7 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 - A move sends out a green ripple with a fading dot for each assigned formation slot. Attack-move uses red. Right-click an enemy for a red flash that tracks its visible position. Obstacles can change where units actually settle.
 - Units choosing their own opponents prioritize a recent attacker within their engagement area. A direct attack stays on that enemy until it dies or you replace the order, even if the path temporarily closes or the enemy boards a transport. Passive and stand-ground settings still limit automatic reactions. Shift-queued bomber drops retain their one-drop-per-target behavior.
 - City start includes an advanced shipyard and two sample submarines. They dive to fire and resurface after disengaging. Select Dive to stay underwater for up to 30 seconds. A full recharge takes 15 seconds. Sonar escorts can attack submerged boats. Radar and sonar mark contacts on the minimap. Firing leaves a two-minute marker at the firing position when the target leaves sight.
+- Both submarine classes use the contributor’s G-026 Typhoon. The shorter attack boat has a clear foredeck and fires torpedoes. The missile boat opens its 20 forward covers in alternating banks. In the 3D viewer, select Missile submarine and press Fire to inspect a launch.
 - A full tank gives 96 seconds of fixed-wing fuel before accounting for the return reserve. Each airfield supports twelve fixed-wing aircraft including reservations in production. New planes wait inside the hangar behind sliding doors, which open only for a plane about to roll out or one arriving. Select the airfield and click a ready plane beside **Launch** to send it out, or use the panel's **Send all aircraft**, **Send fighters** (fighters and strike fighters) or **Send bombers** (bombers and ground attack aircraft) buttons and right-click a destination or target. A plain right-click with the airfield selected sends every plane based there and sets the rally point. Set a rally point before takeoff to direct its first flight. Hover over the aircraft count for a flight roster. One plane can use the runway at a time. Aircraft are vulnerable to ground fire until liftoff and after touchdown. A bomber carries three bombing runs, each a stick of six bombs walked along the run line. Strike fighters drop a stick of three bombs on each pass at a surface target and use the gun against aircraft. Shift-click to assign successive targets. Aircraft reserve fuel for a return, disappear into the hangar for five seconds, then launch again. A carrier provides three alternate berths and an emergency strip provides one. Loss of the last reachable runway can cost a plane. Drones require no runway. Helicopters and drones need no fuel.
 - Watch a Fighter or Strike fighter take off and turn. Each tailplane pivots separately in a bank. Fixed-wing aircraft lift their noses near the runway end, extend gear on a clear final approach and flare before touchdown. Airborne status still determines which weapons can engage them.
 - Aircraft launched without orders circle their base. A rally point or move command sends them elsewhere. Stop ends the current orders and starts a local orbit. Fixed-wing aircraft never stop in the air. Each type has a real turning radius, from tight fighter turns to wide bomber turns. Fighters and strike fighters attack in strafing passes: they fire only while the target is in the nose cone, overfly it, extend and come around for another pass. Bombers release on a straight run over the target and the bombs fall for almost a second before they hit. Select bombers and use **Attack ground** to carpet a point until stopped. Only helicopters and drones can hover. Every aircraft owns its airspace the way ground units own theirs: planes and helicopters sent to one point, circling one field or holding for one runway ease apart instead of stacking. Paths can still cross briefly. Covering fighters each fly their own ring around the base. Landing aircraft line up on a straight final before touchdown and go around if the runway is blocked. All aircraft share one size ladder in `visuals.gd` (`AIR_LENGTH`): each type's real overall length, rotors included, sets its on-screen size by the 0.55 power, so a Chinook-class transport helicopter sits between a fighter and a bomber and an attack helicopter matches a fighter. A fighter keeps its 2.56-tile footprint, and the runway taxi scale accounts for the new size. Returning aircraft fly a holding pattern while the runway is busy. The lowest-fuel aircraft nearby gets the next approach, and planes on final have priority over departures.
@@ -96,6 +97,19 @@ Food, Timber and Steel take 2.5, 2.0 and 1.6 seconds of work per standard load a
 - **Freight models** — Your trade truck runs empty on the way out and picks up a red container for the return trip. Your container vessel adds a second tier of containers when carrying Steel. Other players always see the full models. Both are available in the model viewer. Their meshes and portraits are baked from `tools/freight.mjs` under the existing `trade` and `cargo` IDs.
 - **Income** — Traders visit home, collect Steel at the other end and bring it home repeatedly. Select one to see the load and payout. Greater straight-line separation pays more. At 20 tiles a truck carries 15 Steel and a vessel carries 30. A winding road takes longer for the same payout. Markets still exchange stockpiles.
 - **Raids** — Trucks use the shortest connected stretch of finished pavement, including bridges. A cut forces a detour or stops the trucks until repaired. Parked armor can block traffic. Ctrl+I cycles blocked crews and traders. Killing a loaded trader denies the delivery.
+
+## Island battlefields
+
+Choose a battlefield on the Single Player setup screen, or in the lobby before you host a room. Both island maps have one size.
+
+- **Islands** gives two to four rival commanders separate home islands. The large central island and four smaller outposts share one open sea.
+- **Team Islands** pairs the first and third commanders in the north against the second and fourth in the south. Three small islands divide the channel. Solo play fills the other seats with computers. Multiplayer requires four ready players.
+
+Teammates share vision and victory. Each commander keeps control of their own units and resources. Direct targeting excludes allies. Keep allies clear of area fire. If you lose your last producer, your teammate can still win for both of you.
+
+Build a port early. Ships and aircraft can attack across the channels, and transports can carry troops to another shore. **City start** gives you a shipyard and both submarine types to try right away.
+
+On Standard and Veteran, computer commanders train a landing craft after establishing a naval escort. They keep a home guard, ferry up to 12 infantry at a time and try another beach when a landing is blocked. Watch for returning transports and guard the approaches to your production buildings.
 
 ## Victory and recovery
 
@@ -183,6 +197,7 @@ node tools/building_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
+node tools/islands_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
@@ -190,6 +205,7 @@ node tools/chat_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
+godot --headless --script tools/islands_test.gd
 godot --headless --script tools/crew_test.gd
 godot --headless --script tools/repair_test.gd
 godot --headless --script tools/kit_test.gd

@@ -144,7 +144,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `ship` | Destroyer | Naval yard | 2000s | 17 | admiral-gorshkov |
 | `cruiser` | Cruiser | Advanced shipyard | Current day | 20 | kirov |
 | `battleship` | Battleship | Advanced shipyard | Current day | 22 | kirov |
-| `sub` | Attack submarine | Advanced shipyard | Current day | 14 | kit |
+| `sub` | Attack submarine | Advanced shipyard | Current day | 14 | typhoon-sub |
 | `missileSub` | Missile submarine | Advanced shipyard | Current day | 21 | typhoon-sub |
 | `carrier` | Aircraft carrier | Advanced shipyard | Current day | 22 | admiral-kuznetsov |
 | `tender` | Repair ship | Naval yard | 2000s | 15 | ivan-rogov |

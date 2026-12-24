@@ -24,7 +24,7 @@ export function resolve(w){
   if(s.due>w.tick){w.shells[keep++]=s;continue}
   const radius=s.splash??types[s.k].splash
   for(const v of w.nearby(s,radius)){
-   if(v.hp<=0||v.plan||v.depth==='submerged'||v.inside||v.i===s.i&&s.k==='mortar'||v.i<0||types[v.k].air&&!v.landed)continue
+   if(v.hp<=0||v.plan||v.depth==='submerged'||v.inside||s.k==='mortar'&&w.allied(v.i,s.i)||v.i<0||types[v.k].air&&!v.landed)continue
    const r=w.gap(s,v)
    if(r>=radius)continue
    const p=w.players[v.i]

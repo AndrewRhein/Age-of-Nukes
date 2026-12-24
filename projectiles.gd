@@ -204,6 +204,13 @@ func blast(at:Vector3,k,born=-1.):
   "missileSub":boom(at,born,1.25)
   _:boom(at,born,1.15)
 
+# A confirmed strike arrives as one public event, visible to every seat. Throw
+# up dust across the lethal radius along with the blast at its centre.
+func detonate(at:Vector3,born,radius=16.):
+ for j in 76:
+  var r=sqrt(j/75.)*radius
+  blast(at+Vector3(r*sin(j*2.4),0.,r*cos(j*2.4)),"silo",born)
+
 # Ground zero: a white flash, a rising fireball, a stem and a spreading cap,
 # and a dust shockwave racing out across the field.
 func nuke(at,born):

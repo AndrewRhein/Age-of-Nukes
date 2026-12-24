@@ -1,4 +1,5 @@
 import {scout,objective} from './recon.mjs'
+import {ferry} from './landings.mjs'
 // Solo computer player. All spending and combat orders use the normal
 // command path. A planning pass happens every two seconds of match time.
 import {types,price,sight} from './roster.mjs'
@@ -7,6 +8,7 @@ import {maintain,restoreSupply} from './oil.mjs'
 import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {available} from './airfields.mjs'
+import {buildDistance} from './construction.mjs'
 import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -84,7 +86,12 @@ function develop(w,p,own,workers,sites,count){
  const covered=new Set(buildJobs.flatMap(u=>[u.target,...u.follow||[]]))
  // Sealed foundations must not consume every planning pass. Reconsider
  // them when a gate opens or another worker can reach the far side.
- const builderFor=site=>nearest(hands.filter(u=>access(w,u,site)),site)
+ // Long lots can have a nearby end even when their center is far away.
+ const builderFor=site=>{
+  const reach=u=>buildDistance(site,u.x,u.y)
+  return hands.filter(u=>access(w,u,site,buildDistance))
+   .sort((a,b)=>reach(a)-reach(b)||sq(a,site)-sq(b,site))[0]
+ }
  for(const unfinished of [true,false])for(const a of sites){
   if(covered.has(a.id)||Boolean(a.build)!==unfinished)continue
   if(!unfinished&&(a.hp>=a.max*.72||['pipe','field'].includes(a.k)))continue
@@ -105,6 +112,7 @@ function develop(w,p,own,workers,sites,count){
  if(!has('camp'))todo.push('camp')
  if(!has('field'))todo.push('field')
  if(!has('farm'))todo.push('farm')
+ if(w.islands&&!has('port'))todo.push('port')
  // If mining has slowed, exchange surplus goods rather than endlessly
  // waiting for a specialist or refinery. Keep an operating reserve for
  // construction and food; oil and taxes cannot be created by exchange.
@@ -137,7 +145,7 @@ function develop(w,p,own,workers,sites,count){
   if(!has('university'))todo.push('university')
   if(!has('airport')&&p.flow&&p.stock[3]>=types.airport.cost[3]+types.jet.cost[3])todo.push('airport')
   if(!has('power')&&p.stock[3]>220)todo.push('power')
-  if(!has('port')&&w.tick%100===0)todo.push('port')
+  if(!w.islands&&!has('port')&&w.tick%100===0)todo.push('port')
   if(p.era===2&&p.stock[4]>350){
    if(!has('research'))todo.push('research')
    if(!has('academy'))todo.push('academy')
@@ -290,7 +298,13 @@ function production(w,p,sites,count,workers){
     if(gear&&available(a)>0)train(a,n('jet')<=n('bomber')?'jet':'bomber')
     break
    case 'port':
-    if(gear&&rich&&n('frigate')<2)train(a,'frigate')
+    if(w.islands){
+     // Establish an escort before spending the next berth on a transport.
+     const escort=p.era?n('frigate')+n('ship')>0:n('boat')>=2
+     if(!w.room.peace&&escort&&!n('landing')&&train(a,'landing'))break
+     if(!p.era&&n('boat')<2&&gear)train(a,'boat')
+     else if(p.era&&gear&&rich&&n('frigate')+n('ship')<6)train(a,n('ship')<n('frigate')?'ship':'frigate')
+    }else if(gear&&rich&&n('frigate')<2)train(a,'frigate')
   }
  }
  // Buy at most one economic upgrade per decision after military spending.
@@ -335,9 +349,24 @@ function operations(w,p,own){
   }
  }
  if(!alarm)relieve(w,p,own,troops)
- if(w.room.peace||w.tick<p.next||w.tick<(w.room.conquest?w.room.hard?230:400:w.room.hard?700:1580))return
+ if(w.room.peace||w.tick<(w.room.conquest?w.room.hard?230:400:w.room.hard?700:1580))return
+ if(w.islands)for(const boat of own)if(boat.k==='landing')ferry(w,p,boat,own)
+ if(w.tick<p.next)return
  const base=p.hq.hp>0?p.hq:own.find(a=>a.b&&!a.build&&types[a.k].producer)
  if(!base)return
+ if(w.islands){
+  // Avoid sending land formations to unreachable bases. Air and naval
+  // forces patrol the nearest sea approach using the same fogged intel.
+  const target=objective(w,p,base)
+  if(!target)return
+  const fleet=own.filter(a=>types[a.k].sea&&types[a.k].damage&&a.job==='idle')
+  const air=troops.filter(a=>types[a.k].air)
+  if(!fleet.length&&!air.length)return
+  for(const group of [fleet,air])if(group.length)w.command(p.id,{kind:'go',what:'staggered',attack:true,
+   ids:group.map(a=>a.id),x:target.x*100,y:target.y*100})
+  p.next=w.tick+(w.room.hard?240:360)
+  return
+ }
  const reserve=new Set()
  for(const k of ['rocket','manpad','rifle','mg']){
   const defender=troops.find(a=>a.k===k&&a.job==='idle'&&distance(a,base)<18)

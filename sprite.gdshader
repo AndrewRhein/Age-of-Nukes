@@ -53,6 +53,11 @@ void vertex(){
   UV=vec2(.5+VERTEX.x*.5-VERTEX.z*.5,.5+VERTEX.x*.5+VERTEX.z*.5);
  }
 }
+// Owner color in one 8-bit channel, 3 bits red, 3 green, 2 blue. outlines.gdshader reads it back.
+float owner_key(vec3 c){
+ vec3 q=floor(clamp(c,0.,1.)*vec3(7.,7.,3.)+.5);
+ return (q.r*32.+q.g*4.+q.b)/255.;
+}
 void fragment(){
  vec4 texel=texture(sheet,rect.xy+UV*rect.zw);
  if(upper_rect.z>0.){
@@ -90,6 +95,7 @@ void fragment(){
  // inside a lot, so whatever is in front of a wall draws over it and
  // whatever is behind the building stays hidden.
  // A gate's stand-in boxes already give its surface real depth.
+ float deep=FRAGCOORD.z;
  if(!is_ground&&!projected_ground&&boxes==0){
   float r=UV.x-.5,v=anchor-UV.y;
   vec2 side=lot*1.414214/max(length(MODEL_MATRIX[0].xyz),.0001);
@@ -100,13 +106,22 @@ void fragment(){
   vec3 solid=vec3((rf.y+rf.x)*.707107,max(up,0.),(rf.y-rf.x)*.707107);
   vec4 clip=PROJECTION_MATRIX*VIEW_MATRIX*MODEL_MATRIX*vec4(solid,1.);
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-  DEPTH=clip.z/clip.w*.5+.5;
+  deep=clip.z/clip.w*.5+.5;
 #else
-  DEPTH=clip.z/clip.w;
+  deep=clip.z/clip.w;
 #endif
- }else DEPTH=FRAGCOORD.z;
+ }
+ DEPTH=deep;
+ ALPHA_SCISSOR_THRESHOLD=.32;
+ // Silhouette pass (outlines.gd): the same depth in two channels, plus the owner.
+ if(CAMERA_VISIBLE_LAYERS==2u){
+  float z=deep*255.;
+  ALBEDO=vec3(floor(z)/255.,fract(z),owner_key(team));
+  ALPHA=1.;
+ }else{
  vec2 pos=MODEL_MATRIX[3].xz/208.;
  float f=textureLod(sight,pos,1.).r;
  ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);
  ALPHA=texel.a;
+ }
 }

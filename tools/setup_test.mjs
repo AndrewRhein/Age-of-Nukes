@@ -13,8 +13,12 @@ for(const map of [0,1,2]){
  assert.deepEqual(Array.from(a.terrain),Array.from(b.terrain),'map '+map)
  assert.deepEqual(a.players[0].stock,b.players[0].stock)
 }
-assert.equal(maps.length,6)
-assert.deepEqual(maps.slice(3),['Great Desert','Desert Oasis','Dune Sea'])
+assert.deepEqual(maps.slice(3),['Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands'])
+// Island maps ignore the size option.
+for(const map of [6,7]){
+ const a=new World({players:seats(4),map,seed:5,size:0}),b=new World({players:seats(4),map,seed:5,size:2})
+ assert.deepEqual(Array.from(a.terrain),Array.from(b.terrain),maps[map]+' has one size')
+}
 
 // Every desert map and size: valid starts, open sand, and the same nearby
 // resources for every seat.
@@ -115,4 +119,12 @@ timed.add(1,'tank',100,100)
 timed.recount()
 run(timed,5*60*10)
 assert.equal(timed.win,1)
+// On Team Islands allies pool their score and survive the time limit together.
+const pair=new World({players:seats(4).map(p=>({...p,bot:false})),map:7,seed:2,victory:'time',minutes:5})
+const from=pair.players[2].hq
+for(let i=0;i<4;i++)pair.add(2,'tank',from.x+4+i,from.y+4)
+pair.recount()
+run(pair,5*60*10)
+assert(!pair.players[0].dead&&!pair.players[2].dead&&pair.players[1].dead&&pair.players[3].dead)
+assert(pair.allied(pair.win,2))
 console.log('Setup options, desert maps, god mode, delete and victory conditions verified')

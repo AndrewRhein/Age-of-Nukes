@@ -36,7 +36,11 @@ for(const model of saved.models){
   paths.add(model.file)
  }
  for(const use of model.uses){
-  assert(atlas.types[use.key],model.id+' uses an unknown role '+use.key)
+  // Map art such as the oil field ground has a catalog entry but no game type.
+  if(!atlas.types[use.key]){
+   assert(atlas.catalog[use.key],model.id+' uses an unknown role '+use.key)
+   continue
+  }
   assert(!atlas.types[use.key].tech,model.id+' points to technology instead of a model role')
   covered.add(use.key)
  }

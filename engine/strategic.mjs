@@ -58,7 +58,7 @@ export function control(w,p,a,c,x,y){
  announce(w,p.name+' initiated a nuclear launch! Disperse or destroy the silo now.')
 }
 function impact(w,s){
- const defenses=w.active.filter(u=>u.k==='samSite'&&u.i!==s.i&&!u.build&&u.hp>0&&Math.hypot(u.x-s.x,u.y-s.y)<=12)
+ const defenses=w.active.filter(u=>u.k==='samSite'&&!w.allied(u.i,s.i)&&!u.build&&u.hp>0&&Math.hypot(u.x-s.x,u.y-s.y)<=12)
  if(new Set(defenses.map(a=>a.i)).size<defenses.length){
   announce(w,'Nuclear missile intercepted by paired SAM batteries.')
   return
@@ -71,10 +71,9 @@ function impact(w,s){
   v.hp-=Math.min(1,(blastRadius-r)/10)*4200
   v.hit=w.tick;v.attacker=s.from
  }
- for(let j=0;j<76;j++){
-  const r=Math.sqrt(j)*1.8
-  w.fx.push({k:'silo',impact:true,t:w.tick,x:s.x+r*Math.sin(j*2.4),y:s.y+r*Math.cos(j*2.4)})
- }
+ // The target was public throughout the countdown. Send only the confirmed
+ // detonation, independent of how many units were caught in it.
+ w.fx.push({k:'silo',nuclear:true,t:w.tick,x:s.x,y:s.y,radius:blastRadius})
 }
 export function tick(w){
  const d=w.deadline

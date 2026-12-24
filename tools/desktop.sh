@@ -27,6 +27,7 @@ node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
 node tools/chat_test.mjs
+node tools/islands_test.mjs
 node tools/setup_test.mjs
 node tools/check.mjs
 godot --headless --import
@@ -38,6 +39,10 @@ timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repai
 if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
+timeout 60 godot --headless --script tools/battlefield_test.gd 2>&1 | tee "$out/battlefield.log"
+if grep -q "ERROR:" "$out/battlefield.log"; then exit 1; fi
+timeout 60 godot --headless --script tools/islands_test.gd 2>&1 | tee "$out/islands.log"
+if grep -q "ERROR:" "$out/islands.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=strategy 2>&1 | tee "$out/strategy.log"
 if grep -q "ERROR:" "$out/strategy.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"

@@ -86,6 +86,9 @@ for(const outcome of ['hit','intercept','destroy']){
  assert.equal(target.hp,target.max)
  run(w,1)
  assert.equal(w.strikes.length,0)
+ const detonations=w.fx.filter(f=>f.nuclear)
+ assert.deepEqual(detonations,outcome==='hit'
+  ?[{k:'silo',nuclear:true,t:150,x:100.5,y:100.5,radius:16}]:[])
  assert.equal(target.hp<=0,outcome==='hit')
  assert.equal(ally.hp<=0,outcome==='hit')
  assert.equal(distant.hp<distant.max,outcome==='hit')

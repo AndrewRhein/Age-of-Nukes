@@ -256,10 +256,8 @@ func silo_scene():
    look_at_field(100.,100.,.8)
    await snap("strike-%02d"%int(left))
  vis.update_strikes([],301.)
- # The detonation: the strike's ring of impact events.
- for j in 76:
-  var r=sqrt(j)*1.8
-  vis.fx.blast(Vector3(100.+r*sin(j*2.4),0.,100.+r*cos(j*2.4)),"silo",clock)
+ # The detonation: one public event for the whole strike.
+ vis.fx.detonate(Vector3(100.,0.,100.),clock)
  vis.fx.set_clock(clock+.3)
  vis.fx.advance(0.)
  await snap("nuke-03")

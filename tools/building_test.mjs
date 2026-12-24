@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {lineQuote} from '../engine/barriers.mjs'
-import {accepts,HELP_RADIUS} from '../engine/construction.mjs'
+import {accepts,HELP_RADIUS,buildDistance} from '../engine/construction.mjs'
 import {N,cell} from '../engine/sim.mjs'
 import {World,types} from '../engine/sim.mjs'
 
@@ -24,6 +24,32 @@ const go=(w,a,o,queue=false)=>issue(w,a,'go','line',o,queue)
 const build=(w,u,k,x,y,start=0,queue=false)=>{
  w.recount()
  w.command(0,{kind:'build',what:k,ids:[u.id],x:x*100,y:y*100,target:start,queue})
+}
+for(const [span,size] of [[11,3],[4,1],[1,4],[2,2],[1,1]]){
+ const o={x:100,y:100,span,size}
+ for(const s of [-1,1]){
+  assert.equal(buildDistance(o,100+s*(span/2+.5),100),0)
+  assert.equal(buildDistance(o,100,100+s*(size/2+.5)),0)
+  assert(buildDistance(o,100+s*(span/2+.5),100+size/2+.5)>0)
+  assert(buildDistance(o,100,100+s*(size/2+.51))>0)
+  assert(buildDistance(o,100,100)>0)
+ }
+}
+for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
+ const w=arena(),u=w.add(0,'worker',x,y),house=w.add(0,'home',100,100,true)
+ go(w,u,house)
+ const full=house.build
+ run(w,1)
+ assert(house.plan&&house.build===full)
+ for(let tick=0;tick<100&&house.build;tick++){
+  const before=house.build
+  w.step()
+  if(house.build<before){
+   const dx=Math.abs(u.x-house.x)-house.size/2,dy=Math.abs(u.y-house.y)-house.size/2
+   assert(dx>=0&&dx<=.5&&dy<=0||dy>=0&&dy<=.5&&dx<=0)
+  }
+ }
+ assert.equal(house.build,0)
 }
 {
  const w=arena(),worker=w.add(0,'worker',94.5,100.5),tank=w.add(0,'tank',100.5,100.5)

@@ -2,7 +2,8 @@
 // Every shape keeps the four start positions symmetric under a quarter
 // turn about the centre, so features placed for one quadrant are copied
 // to the other three and every seat gets the same distances.
-export const biomes=['temperate','temperate','temperate','desert','desert','desert']
+import {islandMap,islandStarts,islandHeight} from './islands.mjs'
+export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate']
 export const sizes=['Small','Medium','Large']
 export const scales=[.74,.87,1]
 export const desert=map=>biomes[map]==='desert'
@@ -10,10 +11,12 @@ export const desert=map=>biomes[map]==='desert'
 export const plenty=[.5,1,2,4]
 
 const random=seed=>()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
-const scaleOf=room=>scales[room.size]??1
+// Island maps are laid out for ports and landings, so they have one size.
+const scaleOf=room=>islandMap(room.map)?1:scales[room.size]??1
 
 // Start points move toward the centre on smaller maps.
 export function startPoints(room,points,mid){
+ if(islandMap(room.map))return islandStarts.map(p=>[...p])
  const s=scaleOf(room)
  return points.map(([a,b])=>[Math.round(mid+(a-mid)*s),Math.round(mid+(b-mid)*s)])
 }
@@ -76,7 +79,8 @@ export function terrainAt(room,x,y,mid,bases,plan){
   if(room.map===4)d=Math.min(d,Math.hypot(u,v)-15*s+1.1*Math.cos(u*.6)*Math.sin(v*.5))
   for(const [px,py,r] of plan.ponds)for(const [qx,qy] of quarters(px,py,mid))
    d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
- }else{
+ }else if(islandMap(room.map))d=islandHeight(room.map,u,v)
+ else{
   d=83*s-Math.pow(Math.abs(u)**3.4+Math.abs(v)**3.4,1/3.4)+1.35*Math.cos(u*.38)*Math.cos(v*.38)+.7*Math.cos(u*.68)*Math.cos(v*.68)
   if(room.map===1)d-=Math.max(0,28*s-Math.abs(u)*1.3)
   if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23*s+1.7*Math.cos(u*.5))
