@@ -578,18 +578,64 @@ func test():
     printerr("Hull did not settle ",k)
     quit(69)
     return
-  if m.get("marine",false) or k in vis.ARMOR:
-   vis.retire({"from":id,"t":9,"seat":0,"k":k})
+  # Every mobile unit dies its own way: infantry fall, vehicles blow up and
+  # leave a burnt, smoking wreck, aircraft fall to a crash, ships sink.
+  var def=vis.db.types[k]
+  if m.get("marine",false) or (m.get("kit",false) and not def.get("b",false)):
+   var sky=def.get("air",false)
+   if sky:
+    u[13]=false
+    u[14]=2. if k=="fpv" else 0
+    vis.update(u,.05,3.,true)
+   var start=rig.root.position
+   var high=rig.body.position.y
+   var smoke=vis.fx.puffs.size()
+   vis.retire({"from":id,"t":9,"seat":0,"k":k,"sky":sky})
    vis.advance_remains(12)
-   if vis.objs.has(id) or vis.remains.is_empty():
+   if vis.objs.has(id) or vis.remains.is_empty() or vis.remains.back()!=rig:
     printerr("Death lifecycle failed ",k)
     quit(8)
     return
-   if m.get("marine",false) and rig.pose<=int(m.clips.fall) or k in vis.ARMOR and not rig.scorched:
+   var dies=rig.get("dies","")
+   var want="infantry" if m.get("marine",false) else "sea" if def.get("sea",false) else ("heli" if m.keys.has("rotor") else "drone" if k in vis.DRONES else "air") if sky else "vehicle"
+   if dies!=want:
+    printerr("Wrong death for ",k,": ",dies)
+    quit(9)
+    return
+   if dies=="infantry" and rig.pose<=int(m.clips.fall) or dies=="vehicle" and not rig.scorched:
     printerr("Death animation failed ",k)
     quit(9)
     return
-   vis.advance_remains(65)
+   if dies in vis.FALL:
+    # Out of control it falls, keeps going and trails smoke.
+    if rig.body.position.y>=high-.01 or not rig.scorched or vis.fx.puffs.size()<=smoke or dies=="air" and rig.root.position.distance_to(start)<.3:
+     printerr("Aircraft does not fall ",k," ",rig.body.position.y," ",high)
+     quit(73)
+     return
+    if dies=="heli" and absf(angle_difference(rig.body.rotation.y,-rig.yaw))<.2:
+     printerr("Helicopter does not spin ",k)
+     quit(74)
+     return
+    var landed=vis.fx.puffs.size()
+    vis.advance_remains(9+int(ceil(rig.fall*10.))+3)
+    if not rig.get("crashed",false) or rig.body.position.y>.05 or vis.fx.puffs.size()<=landed:
+     printerr("Aircraft does not crash ",k)
+     quit(75)
+     return
+   if dies=="sea":
+    vis.advance_remains(9+int(rig.sink*5.))
+    if rig.body.position.y>=rig.afloat-.1 or absf(rig.body.rotation.x)<.1:
+     printerr("Ship does not list and sink ",k)
+     quit(76)
+     return
+   if dies=="vehicle":
+    # The burnt wreck stays and smokes well after the blast.
+    vis.advance_remains(9+80)
+    if vis.remains.is_empty() or vis.fx.puffs.size()<=smoke:
+     printerr("Wreck gone too soon ",k)
+     quit(77)
+     return
+   vis.advance_remains(9+int(ceil(vis.remains_seconds(rig)*10.))+1)
    if not vis.remains.is_empty():
     printerr("Wreck still active ",k)
     quit(10)

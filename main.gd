@@ -364,7 +364,9 @@ func dispatch_effects():
    if effects.size()>=(94 if session.stress else 256):continue
    var pt=Vector3(f.x,.4,f.y)
    var end=pt
-   var kind="wreck" if f.k in vis.ARMOR else "blast"
+   var def=db.types[f.k]
+   # Every ground vehicle goes up in the same heavy blast as armour.
+   var kind="wreck" if not def.get("b",false) and not def.get("air",false) and not def.get("sea",false) else "blast"
    if f.get("sky",false):end.y=f.get("height",2.5)
    effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else 1.12,f.t])
    continue
