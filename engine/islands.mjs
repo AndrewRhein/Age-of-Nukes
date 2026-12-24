@@ -6,7 +6,9 @@ export const islandStarts=[[48,48],[160,160],[160,48],[48,160]]
 
 // Signed height in tiles. Mirroring the same coast profile gives each
 // starting port a sheltered beach and an uninterrupted route to open sea.
-export function islandHeight(id,u,v){
+// Islands with a ring of starts other than four give every seat its own
+// home island (homes are offsets from the centre), sized to the spacing.
+export function islandHeight(id,u,v,homes=null){
  const x=Math.abs(u),y=Math.abs(v)
  const shore=1.7*Math.cos(x*.29)*Math.cos(y*.29)+.7*Math.cos(x*.61)*Math.cos(y*.61)
  if(id===TEAM_ISLANDS){
@@ -16,7 +18,14 @@ export function islandHeight(id,u,v){
   const point=8-Math.hypot(x,y)
   return Math.max(coast,cays,point)+shore
  }
- const home=29-Math.hypot(x-56,y-56)+2.8*Math.cos((x+y)*.21)
+ let home=29-Math.hypot(x-56,y-56)+2.8*Math.cos((x+y)*.21)
+ if(homes){
+  let gap=112
+  for(let i=0;i<homes.length;i++)for(let j=0;j<i;j++)gap=Math.min(gap,Math.hypot(homes[i][0]-homes[j][0],homes[i][1]-homes[j][1]))
+  const r=Math.min(29,gap*.36)
+  home=-Infinity
+  for(const [a,b] of homes)home=Math.max(home,r-Math.hypot(u-a,v-b)+2.8*Math.cos((x+y)*.21))
+ }
  const reef=11-Math.hypot(Math.max(x,y)-72,Math.min(x,y))
  const hub=18-Math.hypot(x,y)+2.2*Math.cos(x*.32)*Math.cos(y*.32)
  return Math.max(home,reef,hub)+shore

@@ -6,7 +6,7 @@ import {finances,requirement} from './rules.mjs'
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
 import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
-import {startPoints,desert,desertPlan,terrainAt,biomes} from './maps.mjs'
+import {startPoints,desert,desertPlan,terrainAt,biomes,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
 const send=data=>socket.write(JSON.stringify(data)+'\n')
@@ -26,16 +26,25 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN27 '
+const protocol='AoN28 '
+// After the version: C or S (Conquest or Skirmish), an optional map tag and
+// an optional team list, one digit per seat (0 free for all, 1-6 a team).
+const layout=/^([CS])([GODIT]?)(?:\.([0-6]{2,12}))? /
 const compatible=r=>typeof r?.name==='string'&&
- r.name.startsWith(protocol)&&/^[CS][GODIT]? /.test(r.name.slice(protocol.length))
+ r.name.startsWith(protocol)&&layout.test(r.name.slice(protocol.length))
 // Keep the identity of every newer map in the versioned room prefix. The relay
 // only understands the original three map indices, even when listing a room.
 const mapTags={3:'G',4:'O',5:'D',[ISLANDS]:'I',[TEAM_ISLANDS]:'T'}
 function decode(r){
- const title=r.name.slice(protocol.length)
- const extra=+Object.keys(mapTags).find(k=>mapTags[k]===title[1])||null
- return {...r,...(extra?{map:extra}:{}),conquest:title[0]==='C',name:title.slice(extra?3:2)}
+ const title=r.name.slice(protocol.length),[head,mode,tag,teams]=title.match(layout)
+ const extra=+Object.keys(mapTags).find(k=>mapTags[k]===tag)||null
+ const out={...r,...(extra?{map:extra}:{}),conquest:mode==='C',name:title.slice(head.length)}
+ // Seats join in order, so the host's list names each seat's team.
+ if(teams){
+  out.teams=[...teams].map(Number)
+  if(Array.isArray(out.players))out.players=out.players.map((p,i)=>({...p,team:out.teams[i]|0}))
+ }
+ return out
 }
 const mismatch='Different PC game version. Restart the launcher to update.'
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
@@ -62,7 +71,7 @@ function terrain(){
  const p=w.players[seat]
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    map:room.map|0,biome:biomes[room.map|0]||'temperate',
-   teams:w.teams,players:w.players.map(({name,civ,color},i)=>({name,civ,color:Number.isInteger(color)?color:i})),
+   teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team},i)=>({name,civ,team:team|0,color:Number.isInteger(color)?color:i})),
    terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
    // Every oil reserve gets its ground art from the start; fog hides what is unexplored.
@@ -201,11 +210,14 @@ async function handle(m){
  }
  if(m.op==='solo'){
   generation++
-  const players=Array.from({length:m.stress?4:m.front?2:m.map===TEAM_ISLANDS?4:m.count},(_,i)=>{
+  const count=m.stress?4:m.front?2:Math.max(2,Math.min(MAX_SEATS,m.count|0))
+  const players=Array.from({length:count},(_,i)=>{
    const seat=Array.isArray(m.seats)?m.seats[i]:null
-   const c=m.stress?1:Number.isInteger(seat?.civ)?seat.civ%nations.length:(m.civ+i)%4
-   const color=Number.isInteger(seat?.color)?seat.color%colors.length:i
-   return {name:i?nations[c][0]:m.name,civ:c,color,bot:i>0&&!m.stress}
+   const c=m.stress?1:Number.isInteger(seat?.civ)?seat.civ%nations.length:(m.civ+i)%nations.length
+   const color=Number.isInteger(seat?.color)?seat.color%colors.length:i%colors.length
+   // Team 0 is free for all. Benchmarks and Frontline stay free for all.
+   const team=m.stress||m.front?0:Math.max(0,Math.min(MAX_TEAMS,seat?.team|0))
+   return {name:i?nations[c][0]:m.name,civ:c,color,team,bot:i>0&&!m.stress}
   })
   // Benchmarks and scripted scenarios keep their fixed maps and rules.
   const custom=!m.stress&&!m.front
@@ -213,12 +225,13 @@ async function handle(m){
    ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god}:{}},0,m.stress,true)
  }else if(m.op==='preview'){
   // Setup screen map preview: terrain only, no units or resources.
-  const room={map:m.map|0,size:m.size??2,seed:1}
+  const count=Math.max(2,Math.min(MAX_SEATS,m.count|0||2))
+  const room={map:m.map|0,size:m.size??2,seed:1,players:Array.from({length:count},(_,i)=>({team:Array.isArray(m.teams)?m.teams[i]|0:0}))}
   const bases=startPoints(room,basepoints,N/2)
   const plan=desert(room.map)?desertPlan(room,bases,N/2):null
   const tiles=new Uint8Array(N*N)
   for(let j=0;j<N*N;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%N+.5,(j/N|0)+.5,N/2,bases,plan)*15))
-  send({preview:b64(tiles),biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases:bases.slice(0,Math.max(2,Math.min(4,m.count|0)))})
+  send({preview:b64(tiles),biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases})
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ
@@ -226,8 +239,12 @@ async function handle(m){
    const opts={...m.args}
    if(m.action==='create'){
     const tag=mapTags[opts.map]||''
-    opts.title=protocol+(opts.conquest?'C':'S')+tag+' '+opts.title
-    if(opts.map===TEAM_ISLANDS)opts.cap=4
+    opts.cap=Math.max(2,Math.min(MAX_SEATS,opts.cap|0||2))
+    // Team Islands is always north against south.
+    const teams=opts.map===TEAM_ISLANDS?[]:Array.isArray(opts.teams)?opts.teams.slice(0,opts.cap).map(t=>Math.max(0,Math.min(MAX_TEAMS,t|0))):[]
+    while(teams.length&&teams.length<opts.cap)teams.push(0)
+    opts.title=protocol+(opts.conquest?'C':'S')+tag+(teams.some(t=>t)?'.'+teams.join(''):'')+' '+opts.title
+    delete opts.teams
     if(tag)opts.map=0
     delete opts.conquest
    }
@@ -240,7 +257,6 @@ async function handle(m){
    if(v.rooms)v.rooms=v.rooms.filter(compatible).map(decode)
    if(v.room&&!compatible(v.room))throw Error(mismatch)
    if(v.room)v.room=decode(v.room)
-   if(v.room?.start&&v.room.map===TEAM_ISLANDS&&v.room.players.length!==4)throw Error('Team Islands requires four players.')
    if(gen!==generation)return
    if(v.room){room=v.room;seat=v.seat;if(room.start){start(room,seat);return}}
    send({lobby:v})

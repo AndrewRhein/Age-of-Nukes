@@ -71,6 +71,10 @@ function impact(w,s){
   v.hp-=Math.min(1,(blastRadius-r)/10)*4200
   v.hit=w.tick;v.attacker=s.from
  }
+ // The fireball burns forests and fruit bushes in the blast radius. Steel
+ // deposits and oil fields survive. Felled nodes leave the map this tick and
+ // every client drops them, as with an exhausted tree.
+ for(const o of w.objs)if(o.i<0&&o.hp>0&&(o.r===0||o.r===1)&&Math.hypot(o.x-s.x,o.y-s.y)<blastRadius)o.hp=0
  // The target was public throughout the countdown. Send only the confirmed
  // detonation, independent of how many units were caught in it.
  w.fx.push({k:'silo',nuclear:true,t:w.tick,x:s.x,y:s.y,radius:blastRadius})
