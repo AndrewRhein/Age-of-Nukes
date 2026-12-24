@@ -6,7 +6,9 @@ dest=${RUNNER_TEMP:-$(mktemp -d)}
 out=$(mktemp -d "$dest/pc-update.XXXXXXXX")
 mkdir -p "$out/engine"
 npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+cp data/models.json "$out/models-before-bake.json"
 node tools/bake.mjs
+node tools/model_index_test.mjs "$out/models-before-bake.json"
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
@@ -28,6 +30,7 @@ node tools/chat_test.mjs
 node tools/setup_test.mjs
 node tools/check.mjs
 godot --headless --import
+timeout 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/crew_test.gd 2>&1 | tee "$out/crew.log"
 if grep -q "ERROR:" "$out/crew.log"; then exit 1; fi
