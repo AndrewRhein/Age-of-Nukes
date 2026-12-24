@@ -69,13 +69,16 @@ func visit(area:Rect2,vis,nodes,entering:bool):
     if entering:vis.plant(nodes[id])
     else:vis.remove(id)
 
-# A crown can project above its root. Include the anchor of the tallest
-# pine at maximum variation, plus the click tolerance on both sides.
+# At maximum scale, rotated oak branches and palm fronds can project
+# 51 pixels sideways. Include the full crown and the ground tolerance.
 func nearby(point:Vector2)->Array:
- var rect=region(point-Vector2(22,22),point+Vector2(22,PAD))
+ var bounds=Rect2(point-Vector2(54,22),Vector2(108,PAD+22))
+ var rect=region(bounds.position,bounds.end)
  var candidates=[]
  for y in range(rect.position.y,rect.end.y):
   for x in range(rect.position.x,rect.end.x):
    var key=Vector2i(x,y)
-   if buckets.has(key):candidates.append_array(buckets[key])
+   if not buckets.has(key):continue
+   for id in buckets[key]:
+    if bounds.has_point(positions[id]):candidates.append(id)
  return candidates

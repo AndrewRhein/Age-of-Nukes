@@ -309,6 +309,17 @@ func plant(o):
   img.scale=Vector3.ONE*s*nature.span
   img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
 
+# Godot caches the triangle mesh on each shared nature model. Transform
+# the camera ray into its local space, including the plant's yaw and scale.
+func resource_height(id,origin:Vector3,direction:Vector3)->float:
+ var rig=objs[id]
+ if not rig.detailed:return -INF
+ var pose=rig.root.transform*rig.img.transform
+ var inverse=pose.affine_inverse()
+ var shape=rig.img.mesh.generate_triangle_mesh()
+ var hit=shape.intersect_ray(inverse*origin,(inverse.basis*direction).normalized())
+ return (pose*hit.position).y if hit else -INF
+
 func remove(id):
  if objs.has(id):
   objs[id].root.queue_free()

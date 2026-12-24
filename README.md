@@ -58,6 +58,8 @@ Construction previews use your team's sight and remembered obstacles. Green mean
 
 At normal zoom, trees, bushes and ore have 3D silhouettes. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for cut logs, fewer red berries and smaller steel deposits as workers gather.
 
+With workers, headquarters or nothing selected, hover over a branch to see a gold diamond at the tree’s base. Where crowns overlap, the nearer visible surface takes priority. Right-clicking a crown with workers or headquarters selected places the order marker at the trunk.
+
 On unoccupied oil fields, the amber gauge shows how much oil remains in thirds. A red cross on a sealed cap marks a dry field. You can still inspect it, but you need a different field for a new pump. Under fog, the gauge keeps its last observed reading until you or an ally return. Exact amounts require current sight.
 
 Enemy buildings remain where you last saw them under fog. A dim outline on the minimap marks an old sighting. The building is a frozen image. You cannot select it, target it or see new damage until you scout its center again. Use attack-ground to shell a suspected location. Enemy troops still disappear when you lose sight of them.

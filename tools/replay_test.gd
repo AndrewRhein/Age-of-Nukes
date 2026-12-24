@@ -7,6 +7,7 @@ class Field:
  var pads=[]
  var detailed_nature=true
  var plant_calls=0
+ func resource_height(_id,_origin,_direction):return -INF
  func update_wells(deposits,_god):pads=deposits
  var objs={}
  var removed=[]

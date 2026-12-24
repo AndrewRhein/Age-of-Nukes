@@ -422,10 +422,11 @@ func dispatch_effects():
   vis.fx.fire(start,end,f.k,opts)
   if vis.fx.rounds.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
 
+const VIEW_OFFSET=Vector3(1.,.81649658,1.)
 func move_camera():
  var center=Vector3(focus.x,0.,focus.y)
  camera.size=size.y/(28.28427*zoom)
- camera.position=center+Vector3(1.,.81649658,1.)*190
+ camera.position=center+VIEW_OFFSET*190
  camera.look_at(center)
  if vis and vis.outlines:vis.outlines.sync(camera,size)
  update_scene=true
@@ -1315,6 +1316,11 @@ func hit(p,u):
  var shape=band(u)
  var r=(p-shape[0]+Vector2(0,shape[1]*.4)).length()
  return r if r<maxf(11.,zoom*(21 if vis.lengths.has(u[1]) or d.get("armor",false) else 12)) else INF
+func visible_resource(id):
+ if not nodes.has(id) or not vis.objs.has(id):return false
+ var n=nodes[id]
+ return not vis.visibility or vis.visibility.get_pixel(int(n[1]),int(n[2])).r>=.9
+
 func pick(p):
  var best=-1
  var score=INF
@@ -1325,9 +1331,19 @@ func pick(p):
   if f<score:best=int(u[0]);score=f
  if best==-1 and resource_grid:
   var depth=-INF
+  var highest=-INF
+  var tile=at(p)
+  var ray_origin=Vector3(tile.x,0.,tile.y)+VIEW_OFFSET*6.
   for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom):
-   if not nodes.has(id) or not vis.objs.has(id):continue
+   if not visible_resource(id):continue
    var n=nodes[id]
+   # On this downward orthographic ray the highest intersection is
+   # nearest. Keep the forgiving stem test for sprites and gaps in leaves.
+   var surface=vis.resource_height(id,ray_origin,-VIEW_OFFSET)
+   if surface>highest:
+    highest=surface
+    best=id
+   if highest>-INF:continue
    var ground=Vector2(n[1],n[2])
    var base=screen(ground)
    var standing=n[5]==1 and (n.size()<7 or not n[6])
@@ -1341,7 +1357,6 @@ func pick(p):
    # Two stems can overlap exactly. Prefer the nearer crown, independent
    # of which tree entered the camera first.
    if dist==score and base.y<=depth:continue
-   if vis.visibility and vis.visibility.get_pixel(int(n[1]),int(n[2])).r<.9:continue
    score=dist
    depth=base.y
    best=id
@@ -1404,6 +1419,9 @@ func field_order(pt,id,spread=false):
   return
  order(pt,id)
 
+func gathering_selection():
+ return selected.all(func(i):return units.has(i) and own(units[i]) and units[i][1] in ["worker","hq"])
+
 func order(pt,id):
  if not selected:return
  choosing_rally=false
@@ -1411,6 +1429,10 @@ func order(pt,id):
   deck.flash("Select a friendly unit to "+intent+".")
   return
  if not one() or not own(one()):return
+ # A point on the canopy projects onto ground several tiles behind the
+ # trunk. Anchor gathering and HQ rallies, leaving movement orders alone.
+ if nodes.has(id) and not intent and not attack and gathering_selection():
+  pt=Vector2(nodes[id][1],nodes[id][2])
  var target=units.get(id)
  var hostile=target!=null and not friendly(target[2]) and intent!="bombard"
  order_serial+=1
@@ -1661,8 +1683,14 @@ func paint():
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])) if a[2]>0 else "Dry",pt+Vector2(-9,5),13,GOLD if a[2]>0 else Color("ff9675"))
  var repair_gap=[]
- if state.breaks and mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open:
+ var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open
+ if state.breaks and over_field:
   if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))
+ # Hover is sampled less often than drawing. Recheck sight before marking
+ # a target, and let an explicit pipeline repair take priority.
+ if over_field and not repair_gap and not dragging and not place and not intent and not attack:
+  if hover!=survey and visible_resource(hover) and (not selected or gathering_selection()):
+   diamond(Vector2(nodes[hover][1],nodes[hover][2]),Vector2.ONE,GOLD)
  for gap in state.breaks:
   var tint=GOLD if gap==repair_gap else Color("ff7850")
   for j in gap:

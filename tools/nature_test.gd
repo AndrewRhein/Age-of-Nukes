@@ -11,6 +11,82 @@ class Field extends "res://visuals.gd":
   textures.nature=fog
 
 var failures=0
+
+class Game extends "res://main.gd":
+ var command={}
+ func send(data):command=data.data
+
+func check_clicks():
+ var game=Game.new()
+ for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
+ var field=Field.new()
+ game.vis=field
+ field.visibility=Image.create_empty(208,208,false,Image.FORMAT_L8)
+ field.visibility.fill(Color.WHITE)
+ var oak=[51,20.5,14.5,1,1.22,1]
+ var pine=[52,20.5,13.5,6,.98,1]
+ game.index_resources([oak,pine])
+ field.plant(pine)
+ field.plant(oak)
+ var base=Vector2(oak[1],oak[2])
+ game.focus=base+Vector2(1.25,-.75)
+ # The oak extends left of its trunk. On the right the camera ray
+ # crosses an oak branch before reaching the neighboring pine.
+ for zoom in [1.4,2.5,6.]:
+  game.zoom=zoom
+  var left=game.screen(base)+Vector2(-30,-20)*zoom
+  var overlap=game.screen(base)+Vector2(20,-25)*zoom
+  check(game.pick(left)==51,"Wide oak branch missed")
+  check(game.pick(overlap)==51,"Selected the pine through the nearer oak")
+  field.visibility.set_pixel(20,14,Color8(108,108,108))
+  check(not game.visible_resource(51),"Stale hover can highlight a resource in fog")
+  check(game.pick(overlap)==52 and game.pick(left)==-1,"Hidden oak intercepted the click")
+  field.visibility.set_pixel(20,14,Color.WHITE)
+ game.session={"seat":0}
+ game.units={7:[7,"worker",0,base.x-1.,base.y-1.],8:[8,"hq",0],9:[9,"tank",0]}
+ # A unit under the canopy remains selectable through its outline.
+ game.db={"types":{"worker":{}}}
+ var person=Node3D.new()
+ field.scene.add_child(person)
+ person.position=Vector3(base.x-1.,0.,base.y-1.)
+ field.objs[7]={"root":person,"body":Node3D.new()}
+ person.add_child(field.objs[7].body)
+ check(game.pick(game.proj(person.position+Vector3.UP*.35))==7,"Tree intercepted a worker selection")
+ field.remove(7)
+ game.state={"breaks":[]}
+ game.sound=false
+ var point=game.at(game.screen(base,1.5))
+ for id in [7,8]:
+  game.selected=[id]
+  game.field_order(point,51)
+  check(game.command.target==51 and game.command.x==2050 and game.command.y==1450,"Resource order missed its root")
+  check(game.order_marks.back().point==base,"Resource feedback follows the cursor instead of the source")
+ game.selected=[9]
+ game.order(point,51)
+ check(game.order_marks.back().point==point,"Military movement snapped to a tree")
+ game.selected=[7,9]
+ game.order(point,51)
+ check(game.order_marks.back().point==point,"Mixed formation snapped to a tree")
+ game.selected=[7]
+ game.attack=true
+ game.order(point,51)
+ check(game.order_marks.back().point==point,"Attack-move snapped to a tree")
+ game.state.breaks=[[float(floori(point.x)+208*floori(point.y))]]
+ game.field_order(point,51)
+ check(game.command.what=="patch","Tree intercepted an explicit pipeline repair")
+ field.detailed_nature=false
+ field.plant(oak)
+ field.plant(pine)
+ check(game.pick(game.screen(base,.5))==51,"Distant sprite lost its click target")
+ field.detailed_nature=true
+ field.remove(51)
+ field.remove(52)
+ game.nodes[51]=oak+[1]
+ field.plant(game.nodes[51])
+ check(game.pick(game.screen(base,.1))==51 and game.pick(game.screen(base,1.5))==-1,"Felled tree kept its crown")
+ field.scene.free()
+ game.free()
+
 func check(ok,message):
  if not ok:
   failures+=1
@@ -125,6 +201,7 @@ func _init():
  check(grove.material.get_shader_parameter("sight")==fog,"Lost battlefield visibility")
  print("Built ",count," shared nature meshes twice in ",(Time.get_ticks_usec()-start)/1000," ms, peak ",peak," triangles")
  check_wells(field)
+ check_clicks()
  field.scene.free()
- if not failures:print("Pass: oil gauges, dry caps, fog memory and replay")
+ if not failures:print("Pass: oil gauges, dry caps, fog memory, replay, canopy picking and resource orders")
  quit(1 if failures else 0)
