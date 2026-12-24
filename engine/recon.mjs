@@ -34,6 +34,20 @@ export function observeResources(w,memory,vis){
  return {lost,restored,drain}
 }
 
+// Unstarted plans are private to their owner. Hiding the reserve beneath
+// another seat's blueprint would disclose that order before work begins.
+// A bare, drained field can still be inspected and distinguished from a pump.
+export function observeOil(w,seat,vis){
+ const deposits=[]
+ for(const [tile,a] of w.reserves){
+  if(vis[tile]!==255)continue
+  const pump=w.ids[w.block[tile]]
+  if(pump&&(!pump.plan||pump.i===seat))continue
+  deposits.push([a.x,a.y,a.stock,a.initialStock])
+ }
+ return deposits
+}
+
 export function scout(w,p){
  const n=Math.sqrt(w.land.length)
  const vis=p.survey??=new Uint8Array(w.land.length)

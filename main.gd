@@ -264,6 +264,11 @@ func receive(p):
   vis.set_fog(state.fog,state.shade)
   update_intel(fresh,vis.visibility,ending_god)
   vis.forest.update(p)
+  var deposits=p.get("deposits",[])
+  vis.update_wells(deposits,ending_god)
+  # Do not leave a stale Resource panel when a pump covers the surveyed pad.
+  if survey<0 and not deposits.any(func(a):return Vector2(a[0],a[1])==pipe_point(-survey)):
+   survey=0
   for id in p.lost:
    if survey==int(id):survey=0
    nodes.erase(int(id))
@@ -1181,6 +1186,7 @@ func menu():
 func snap_pos(v):
  if place=="oil":
   for a in state.deposits:
+   if a[2]<=0:continue
    var s=Vector2(a[0],a[1])
    if maxf(absf(v.x-s.x),absf(v.y-s.y))<1.5:return s
  var d=db.types[place]
@@ -1598,7 +1604,7 @@ func paint():
   # The field itself is drawn on the ground; this tag only carries the reserve.
   box(pt.x-34,pt.y-12,68,24,INK)
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
-  caption(str(int(a[2])),pt+Vector2(-9,5),13,GOLD)
+  caption(str(int(a[2])) if a[2]>0 else "Dry",pt+Vector2(-9,5),13,GOLD if a[2]>0 else Color("ff9675"))
  var repair_gap=[]
  if state.breaks and mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open:
   if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))

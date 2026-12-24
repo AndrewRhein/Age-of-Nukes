@@ -44,6 +44,11 @@ try{
   assert.equal(restored.fog,start.fog)
   assert.deepEqual(restored.stock,start.stock)
   assert.deepEqual(restored.units,start.units)
+  assert.deepEqual(restored.deposits,start.deposits)
+  const unseen=revealed.deposits.find(([x,y])=>fog[Math.floor(x)+208*Math.floor(y)]!==255)
+  assert(unseen,'Need an out-of-sight oil field')
+  send({op:'inspect',id:-Math.floor(unseen[0])-208*Math.floor(unseen[1])})
+  assert.deepEqual((await next()).inspection,[])
   assert.deepEqual(restored.chat,[])
   const lit=a=>fog[Math.floor(a[1])+Math.floor(a[2])*208]===255
   const steel=world.nodes.find(a=>a[5]===2&&lit(a))
@@ -53,7 +58,8 @@ try{
   send({op:'inspect',id:world.nodes.find(a=>!lit(a))[0]})
   assert.deepEqual((await next()).inspection,[])
   if(start.deposits.length){
-   const [x,y,amount]=start.deposits[0],id=-Math.floor(x)-208*Math.floor(y)
+   const [x,y,amount,capacity]=start.deposits[0],id=-Math.floor(x)-208*Math.floor(y)
+   assert.equal(capacity,4800)
    send({op:'inspect',id})
    assert.deepEqual((await next()).inspection,[id,3,amount,4800,x,y])
   }

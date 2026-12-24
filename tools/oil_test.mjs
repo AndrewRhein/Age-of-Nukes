@@ -1,11 +1,33 @@
 import assert from 'node:assert/strict'
 import {World,cell} from '../engine/sim.mjs'
 import {quote,plan,reserve,maintain} from '../engine/oil.mjs'
+import {observeOil} from '../engine/recon.mjs'
 const start=(conquest=true,map=0)=>new World({players:[{civ:0},{civ:1}],map,seed:77,conquest})
 const run=(w,n)=>{while(n--)w.step()}
 const at=(w,k)=>w.owned.filter(o=>o.i===0&&o.k===k)
 const link=(w,start,end)=>w.command(0,{ids:[at(w,'worker')[0].id],kind:'build',what:'pipe',target:start,x:end.x*100,y:end.y*100})
 const key=o=>cell(o.x,o.y)
+{
+ const w=start(false),pad=w.players[0].pad,j=key(pad),vis=new Uint8Array(w.land.length)
+ const visible=[[pad.x,pad.y,4800,4800]]
+ vis[j]=255
+ assert.deepEqual(observeOil(w,0,vis),visible)
+ const pump=w.add(1,'oil',pad.x,pad.y,true)
+ assert.deepEqual(observeOil(w,1,vis),[],'Own reservation should hide the marker')
+ assert.deepEqual(observeOil(w,0,vis),visible,'Private pump order leaked')
+ pump.plan=false
+ assert.deepEqual(observeOil(w,0,vis),[],'Construction covers the marker')
+ pump.hp=0
+ run(w,1)
+ pad.stock=0
+ assert.deepEqual(observeOil(w,0,vis),[[pad.x,pad.y,0,4800]])
+ assert(!w.site('oil',pad),'Dry fields remain unbuildable')
+ for(const light of [108,0]){
+  vis[j]=light
+  assert.deepEqual(observeOil(w,0,vis),[])
+ }
+ console.log('Pass: oil survey hides private orders, occupied pads and out-of-sight stock')
+}
 for(let map=0;map<3;map++){
  const w=start(true,map),p=w.players[0],pad=p.pad
  assert(w.reserves.size>6)

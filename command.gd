@@ -553,6 +553,7 @@ func resource_info(info):
  txt("%d / %d remaining"%[info[2],info[3]],x,y+74,17,INK,w)
  bar(Rect2(x,y+86,w,9),float(info[2])/info[3],Color("76603e"),Color("609151"))
  var tip=["Collect with workers. Build a barn nearby.","Assign workers and build a lumberyard nearby.","Assign workers and build a mining camp nearby.","Connect a pump to a refinery with a pipeline."][r]
+ if r==3 and info[2]<=0:tip="Depleted. Find another oil field."
  txt(tip,x,y+124,14,FAINT,w,TEXT)
 
 func overview():
@@ -1007,6 +1008,7 @@ func tactical_map():
  h.draw_set_transform(Vector2.ZERO)
  if mode==2:
   for a in g.state.deposits:
+   if a[2]<=0:continue
    var v=map_point(Vector2(a[0],a[1]))
    rect(v.x-2,v.y-2,5.,5.,GOLD)
    rect(v.x-1,v.y-1,3.,3.,BLACK)

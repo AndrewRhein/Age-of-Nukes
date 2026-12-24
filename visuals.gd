@@ -35,6 +35,7 @@ var unit_defs
 var roster
 var mini
 var forest
+var wells={}
 
 # Remember the terrain underneath each tree, including sand along the
 # coasts. Apply the same observed changes as the battlefield in one upload.
@@ -146,6 +147,7 @@ func set_fog(b64,mask):
 
 func reset():
  outlines=null
+ wells.clear()
  for child in scene.get_children():child.queue_free()
  fx.clear()
  palette=base_palette.duplicate()
@@ -204,6 +206,31 @@ func battlefield(info):
    spot.position=Vector3(a[0],.004,a[1])
    spot.scale=Vector3.ONE*oilfield.span
    spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+
+# A missing pad can mean fog or a pump. Only clear a remembered wellhead
+# when we see its tile occupied, including a pump restored by a replay.
+func update_wells(deposits,ending_god=false):
+ var seen={}
+ for a in deposits:
+  var tile=Vector2i(int(a[0]),int(a[1]))
+  seen[tile]=true
+  var level=clampi(ceili(3.*a[2]/a[3]),0,3)
+  var rig=wells.get(tile)
+  if not rig:
+   if not grove:grove=preload("res://nature.gd").new(fog)
+   var root=Node3D.new()
+   root.position=Vector3(a[0],.009,a[1])
+   scene.add_child(root)
+   add_shadow(root,1.34,1.16)
+   rig={"root":root,"level":-1,"body":piece(root,null,grove.material)}
+   wells[tile]=rig
+  if rig.level!=level:
+   rig.level=level
+   rig.body.mesh=grove.model(grove.WELL,level)
+ for tile in wells.keys():
+  if not seen.has(tile) and (ending_god or visibility.get_pixelv(tile).r>.9):
+   wells[tile].root.queue_free()
+   wells.erase(tile)
 
 func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=Vector2.ZERO):
  var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")+("-lot%.2fx%.2f"%[solid.x,solid.y] if solid!=Vector2.ZERO else "")

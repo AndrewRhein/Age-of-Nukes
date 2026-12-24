@@ -6,6 +6,7 @@ const BARK=Color("805e3e")
 const CUT=Color("e2b476")
 const OAK=[Color("51822d"),Color("648c36"),Color("416e30"),Color("71953a"),Color("b48532")]
 const PINE=[Color("345f38"),Color("2c553c"),Color("426833")]
+const WELL=9
 var material=ShaderMaterial.new()
 var models={}
 var rng=RandomNumberGenerator.new()
@@ -23,6 +24,7 @@ func model(kind:int,stage:int)->ArrayMesh:
  rng.seed=173+kind*31
  match kind:
   8:ore(stage)
+  WELL:wellhead(stage)
   10:berries(stage)
   _:
    if stage>0:timber()
@@ -44,6 +46,58 @@ func model(kind:int,stage:int)->ArrayMesh:
 
 func radial(angle:float,r:float,y:float=0.)->Vector3:
  return Vector3(cos(angle)*r,y,sin(angle)*r)
+
+# Oil pads keep the contributor's stained ground, survey stakes and drums.
+# Add a raised casing and a three-window reserve gauge facing the camera.
+func column(base:Vector3,r:float,h:float,color:Color,sides=12):
+ var rise=Vector3.UP*h
+ for i in sides:
+  var a=base+radial(i*TAU/sides,r)
+  var b=base+radial((i+1)*TAU/sides,r)
+  face(a,a+rise,b,color)
+  face(b,a+rise,b+rise,color)
+  face(base+rise,b+rise,a+rise,color)
+
+func plate(center:Vector3,size:Vector3,color:Color,yaw=0.):
+ var axes=[Vector3.RIGHT.rotated(Vector3.UP,yaw)*size.x*.5,Vector3.UP*size.y*.5,Vector3.BACK.rotated(Vector3.UP,yaw)*size.z*.5]
+ for i in 3:
+  var u=axes[(i+1)%3]
+  for side in [-1,1]:
+   var v=axes[(i+2)%3]*side
+   var p=center+axes[i]*side
+   face(p-u-v,p+u-v,p+u+v,color)
+   face(p-u-v,p+u+v,p-u+v,color)
+
+func wellhead(level:int):
+ var iron=Color("343c40")
+ var steel=Color("949ea1")
+ var red=Color("d13922")
+ var gold=Color("ffb832")
+ plate(Vector3(0,.042,0),Vector3(.85,.08,.85),Color("a29c8b"))
+ column(Vector3.UP*.082,.32,.08,iron)
+ for i in 8:
+  column(radial(i*TAU/8.,.268,.162),.032,.044,steel,4)
+ if level==0:
+  column(Vector3.UP*.162,.23,.075,steel)
+  plate(Vector3.UP*.245,Vector3(.38,.02,.07),red)
+  plate(Vector3.UP*.246,Vector3(.07,.02,.38),red)
+  return
+ column(Vector3.UP*.162,.143,.53,steel)
+ for y in [.23,.47,.67]:column(Vector3.UP*y,.195,.058,iron)
+ # Red handwheel with a hollow rim, four spokes and a steel hub.
+ column(Vector3.UP*.728,.064,.13,steel)
+ for i in 12:
+  var angle=i*TAU/12.
+  plate(radial(angle,.225,.84),Vector3(.045,.048,.13),red,-angle)
+ plate(Vector3.UP*.84,Vector3(.43,.028,.029),red)
+ plate(Vector3.UP*.841,Vector3(.029,.028,.43),red)
+ column(Vector3.UP*.855,.045,.03,iron,6)
+ var post=Vector3(.61,0.,-.43)
+ column(post,.049,.54,steel,8)
+ plate(post+Vector3.UP*.59,Vector3(.25,.58,.125),iron,PI/4.)
+ for i in 3:
+  var light=post+Vector3(.049,.43+i*.16,.049)
+  plate(light,Vector3(.175,.103,.022),gold if i<level else Color("58595a"),PI/4.)
 
 func face(a:Vector3,b:Vector3,c:Vector3,color:Color,flex:float=0.):
  var n=(b-a).cross(c-a).normalized()

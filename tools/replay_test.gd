@@ -4,6 +4,8 @@ extends SceneTree
 class Field:
  var visibility=Image.create_empty(16,16,false,Image.FORMAT_L8)
  var forest
+ var pads=[]
+ func update_wells(deposits,_ending_god):pads=deposits
  var objs={}
  var removed=[]
  func remove(id):
@@ -100,14 +102,38 @@ func check_forest(game):
   if forest.image.get_pixel(8,7)!=sand:return false
  return true
 
+func check_oil(game):
+ var center=Vector2(4.5,11.5)
+ game.db={"types":{"oil":{"size":3}}}
+ var packet={"tick":122,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
+  "units":[],"fx":[],"lost":[],"fog":"","shade":"","deposits":[[4.5,11.5,0.,4800.]]}
+ game.receive(packet)
+ if game.vis.pads!=packet.deposits:return false
+ game.choose(game.screen(center+Vector2(1.4,0.)))
+ if game.survey!=-4-208*11:return false
+ game.choose(game.screen(center+Vector2(1.6,0.)))
+ if game.survey:return false
+ game.place="oil"
+ var edge=center+Vector2(1.,0.)
+ if game.snap_pos(edge)==center:return false
+ game.place=""
+ game.choose(game.screen(center))
+ packet.deposits=[]
+ game.receive(packet)
+ if game.survey or game.vis.pads:return false
+ packet.deposits=[[4.5,11.5,1.,4800.]]
+ game.receive(packet)
+ game.place="oil"
+ return game.snap_pos(edge)==center
+
 func _init():
  var game=preload("res://main.gd").new()
  for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
- var passed=check(game) and check_forest(game)
+ var passed=check(game) and check_forest(game) and check_oil(game)
  game.free()
  if not passed:
   printerr("Replay changed player controls, stale IDs or restored resources")
   quit(1)
   return
- print("Pass: replay preserves controls, retires reassigned IDs and restores trees and minimap through fog")
+ print("Pass: replay controls, reassigned IDs, forest memory, oil inspection and pump snapping")
  quit()
