@@ -31,8 +31,13 @@ var session={}
 var state={}
 var units={}
 var nodes={}
-var survey=0
+var resource_grid
+var survey=0:
+ set(value):
+  if survey and not value and state:send({"op":"inspect","id":0})
+  survey=value
 var last_seen={}
+var scouted_buildings={}
 var focus=Vector2.ZERO
 const FIELD_ZOOM=1.632
 var zoom=FIELD_ZOOM
@@ -51,6 +56,7 @@ var order_marks=[]
 var order_serial=0
 var check={}
 var checked=Vector2(-1,-1)
+var checked_tick=-1
 var effects=[]
 var timer=0.
 var ui_tag=""
@@ -228,7 +234,7 @@ func receive(p):
     for slot in p.slots:mark.points.append(Vector2(slot[0],slot[1]))
     break
  elif p.has("check"):
-  if p.check==place:check=p
+  if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:check=p
  elif p.has("preview"):
   if page=="setup":show_preview(p)
  elif p.has("init"):
@@ -244,8 +250,8 @@ func receive(p):
   clear()
   state={}
   units.clear()
-  nodes.clear()
   last_seen.clear()
+  scouted_buildings.clear()
   survey=0
   selected.clear()
   groups.clear()
@@ -257,7 +263,7 @@ func receive(p):
    match_msg=""
   showing_menu=false
   vis.battlefield(p)
-  for o in p.nodes:nodes[int(o[0])]=o
+  index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
   zoom=FIELD_ZOOM
   move_camera()
@@ -269,6 +275,12 @@ func receive(p):
   if p.has("correction"):reconcile_replay(p.correction)
   if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
   var ending_god=state.get("god",false) and not p.god
+  if p.god and not state.get("god",false):
+   # Save both old sightings and buildings still visible on entry.
+   scouted_buildings=last_seen.duplicate()
+   for id in units:
+    if enemy_building(units[id]):scouted_buildings[id]=units[id]
+  if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
   state=p
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
@@ -276,7 +288,19 @@ func receive(p):
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   vis.set_fog(state.fog,state.shade)
   update_intel(fresh,vis.visibility,ending_god)
+  vis.forest.update(p)
+  var deposits=p.get("deposits",[])
+  vis.update_wells(deposits,p.god)
+  # Use current sight, not the inspection reply. A packet may still
+  # describe a different node just after the player switches targets.
+  if survey>0 and nodes.has(survey) and vis.visibility:
+   var source=nodes[survey]
+   if vis.visibility.get_pixel(int(source[1]),int(source[2])).r<.9:survey=0
+  # A newly placed pump also closes the survey of the bare pad.
+  if survey<0 and not deposits.any(func(a):return Vector2(a[0],a[1])==pipe_point(-survey)):
+   survey=0
   for id in p.lost:
+   if survey==int(id):survey=0
    nodes.erase(int(id))
    vis.remove(int(id))
   # A cut tree, picked bush or mined heap changes its picture in place.
@@ -298,14 +322,19 @@ func receive(p):
   waiting_fx.append_array(p.fx)
   refresh()
 
+func index_resources(source):
+ resource_grid=preload("res://resource_grid.gd").new(source)
+ # Stage changes replace node arrays, leaving the starting records intact.
+ nodes=resource_grid.original.duplicate()
+
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
  if correction.restored:
-  var restored={}
-  for id in correction.restored:restored[int(id)]=true
-  for o in session.nodes:
-   if restored.has(int(o[0])):nodes[int(o[0])]=o
+  for id in correction.restored:
+   var node=resource_grid.original.get(int(id))
+   if node:nodes[int(id)]=node
+  resource_grid.refresh=true
   update_scene=true
  if not correction.has("stable"):return
  # Only entities allocated before the changed order are guaranteed to
@@ -327,15 +356,21 @@ func reconcile_replay(correction):
  checked=Vector2(-1,-1)
  check={}
 
+func enemy_building(u):
+ return not friendly(u[2]) and db.types[u[1]].get("b",false)
+
 # Keep only the last visible building pose, separate from selectable
 # units and order targets. Scout the center tile to invalidate the record.
 func update_intel(fresh,light,ending_god=false):
  for id in units:
   if fresh.has(id):continue
   var u=units[id]
-  if not ending_god and not friendly(u[2]) and db.types[u[1]].get("b",false):
+  if not ending_god and enemy_building(u):
    last_seen[id]=u
   else:vis.remove(id)
+ if ending_god:
+  last_seen=scouted_buildings
+  scouted_buildings={}
  for id in last_seen.keys():
   var u=last_seen[id]
   if fresh.has(id) or light.get_pixel(int(u[3]),int(u[4])).r>.9:
@@ -404,10 +439,11 @@ func dispatch_effects():
   vis.fx.fire(start,end,f.k,opts)
   if vis.fx.rounds.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
 
+const VIEW_OFFSET=Vector3(1.,.81649658,1.)
 func move_camera():
  var center=Vector3(focus.x,0.,focus.y)
  camera.size=size.y/(28.28427*zoom)
- camera.position=center+Vector3(1.,.81649658,1.)*190
+ camera.position=center+VIEW_OFFSET*190
  camera.look_at(center)
  if vis and vis.outlines:vis.outlines.sync(camera,size)
  update_scene=true
@@ -470,10 +506,7 @@ func _process(dt):
   if not state.pause:visual_clock+=dt*state.speed
   if update_scene:
    if last_seen:draw_intel()
-   for o in nodes.values():
-    var id=int(o[0])
-    if on_screen(Vector2(o[1],o[2]),100*zoom):vis.plant(o)
-    elif vis.objs.has(id):vis.remove(id)
+   resource_grid.sync(vis,nodes,screen(Vector2.ZERO),size,zoom)
    update_scene=false
   motion.advance(dt,state.speed,state.pause or state.win!=-1)
   vis.fx.set_clock(motion.cursor*.1)
@@ -492,10 +525,7 @@ func _process(dt):
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
   if place!="" and not showing_menu:
-   var s=snap_pos(at(mouse))
-   if s!=checked:
-    checked=s
-    send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y})
+   preview_site(snap_pos(at(mouse)))
   if timer>.058:
    hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
    timer=0.
@@ -1262,9 +1292,18 @@ func menu():
   speed(state.speed,showing_menu or sampled==1)
  ui_tag=""
  refresh()
+func preview_site(s):
+ # Recheck a stationary cursor as scouts move or a remembered site clears.
+ if s==checked and state.tick-checked_tick<4:return
+ if s!=checked:check={}
+ checked=s
+ checked_tick=state.tick
+ send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y})
+
 func snap_pos(v):
  if place=="oil":
   for a in state.deposits:
+   if a[2]<=0:continue
    var s=Vector2(a[0],a[1])
    if maxf(absf(v.x-s.x),absf(v.y-s.y))<1.5:return s
  var d=db.types[place]
@@ -1399,6 +1438,11 @@ func hit(p,u):
  var shape=band(u)
  var r=(p-shape[0]+Vector2(0,shape[1]*.4)).length()
  return r if r<maxf(11.,zoom*(21 if vis.lengths.has(u[1]) or d.get("armor",false) else 12)) else INF
+func visible_resource(id):
+ if not nodes.has(id) or not vis.objs.has(id):return false
+ var n=nodes[id]
+ return not vis.visibility or vis.visibility.get_pixel(int(n[1]),int(n[2])).r>=.9
+
 func pick(p):
  var best=-1
  var score=INF
@@ -1407,12 +1451,37 @@ func pick(p):
   if u[1]=="fpv" and own(u):continue
   var f=hit(p,u)
   if f<score:best=int(u[0]);score=f
- if best==-1:
-  for id in vis.objs:
-   if not nodes.has(id):continue
+ if best==-1 and resource_grid:
+  var depth=-INF
+  var highest=-INF
+  var tile=at(p)
+  var ray_origin=Vector3(tile.x,0.,tile.y)+VIEW_OFFSET*6.
+  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom):
+   if not visible_resource(id):continue
    var n=nodes[id]
-   var dist=(screen(Vector2(n[1],n[2]),.78 if n[5]==1 else .35)-p).length()
-   if dist<score and dist<zoom*21:score=dist;best=id
+   # On this downward orthographic ray the highest intersection is
+   # nearest. Keep the forgiving stem test for sprites and gaps in leaves.
+   var surface=vis.resource_height(id,ray_origin,-VIEW_OFFSET)
+   if surface>highest:
+    highest=surface
+    best=id
+   if highest>-INF:continue
+   var ground=Vector2(n[1],n[2])
+   var base=screen(ground)
+   var standing=n[5]==1 and (n.size()<7 or not n[6])
+   var radius=zoom*(21 if standing else 14)
+   if absf(p.x-base.x)>=radius:continue
+   var height=.35 if n[5]!=1 else .16
+   if standing:height=1.94 if n[3] in [4,5,6] else 1.52
+   var top=screen(ground,height*n[4])
+   var dist=p.distance_to(Vector2(base.x,clampf(p.y,top.y,base.y)))
+   if dist>score or dist>=radius:continue
+   # Two stems can overlap exactly. Prefer the nearer crown, independent
+   # of which tree entered the camera first.
+   if dist==score and base.y<=depth:continue
+   score=dist
+   depth=base.y
+   best=id
  return best
 func choose(p,double=false):
  var id=pick(p)
@@ -1472,6 +1541,9 @@ func field_order(pt,id,spread=false):
   return
  order(pt,id)
 
+func gathering_selection():
+ return selected.all(func(i):return units.has(i) and own(units[i]) and units[i][1] in ["worker","hq"])
+
 func order(pt,id):
  if not selected:return
  choosing_rally=false
@@ -1479,6 +1551,10 @@ func order(pt,id):
   deck.flash("Select a friendly unit to "+intent+".")
   return
  if not one() or not own(one()):return
+ # A point on the canopy projects onto ground several tiles behind the
+ # trunk. Anchor gathering and HQ rallies, leaving movement orders alone.
+ if nodes.has(id) and not intent and not attack and gathering_selection():
+  pt=Vector2(nodes[id][1],nodes[id][2])
  var target=units.get(id)
  var hostile=target!=null and not friendly(target[2]) and intent!="bombard"
  order_serial+=1
@@ -1607,6 +1683,22 @@ func _input(e):
   if e.button_index==MOUSE_BUTTON_LEFT:
    minimoving=false
    if get_viewport().gui_get_hovered_control()!=null:dragging=false;pipe_start=0
+func line_price(preview):
+ var count=preview.get("route",[]).size()
+ if not count:return "No clear route"
+ var prefix="Estimate in fog   ·   " if preview.get("uncertain",false) else ""
+ return "%s%d section%s   /   %d timber   /   %d steel"%[prefix,count,"" if count==1 else "s",preview.cost[1],preview.cost[2]]
+
+func pipeline_caption(preview):
+ if not preview.has("pipeline"):return ""
+ var result=preview.pipeline
+ var status="No refinery link"
+ if result.gain>0:
+  status="%d new pump%s linked   ·   +%d Oil/s"%[result.pumps,"" if result.pumps==1 else "s",result.gain]
+ elif result.pumps>0:status="Refinery linked   ·   Field depleted"
+ elif result.linked:status="Refinery linked   ·   No extra oil"
+ return status if preview.valid else "Need supplies   ·   "+status
+
 func caption(txt,p,fs=16,c=LIGHT,width=-1):
  hud.draw_string(ThemeDB.fallback_font,p,txt,HORIZONTAL_ALIGNMENT_LEFT,width,fs,c)
 func box(x,y,w,h,c):
@@ -1698,6 +1790,13 @@ func paint():
  var team=int(session.seat)
  if survey and state.inspection and state.inspection[0]==survey:
   var info=state.inspection
+  if state.has("surveyPatch"):
+   for id in state.surveyPatch.ids:
+    if int(id)==survey or not nodes.has(int(id)):continue
+    var source=nodes[int(id)]
+    var pt=screen(Vector2(source[1],source[2]))
+    hud.draw_circle(pt,3.5,INK)
+    hud.draw_circle(pt,2.,GOLD)
   diamond(Vector2(info[4],info[5]),Vector2.ONE*(3. if survey<0 else 1.),Color("ffe7a0"))
  for a in state.deposits:
   var v=Vector2(a[0],a[1])
@@ -1706,10 +1805,16 @@ func paint():
   # The field itself is drawn on the ground; this tag only carries the reserve.
   box(pt.x-34,pt.y-12,68,24,INK)
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
-  caption(str(int(a[2])),pt+Vector2(-9,5),13,GOLD)
+  caption(str(int(a[2])) if a[2]>0 else "Dry",pt+Vector2(-9,5),13,GOLD if a[2]>0 else Color("ff9675"))
  var repair_gap=[]
- if state.breaks and mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open:
+ var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open
+ if state.breaks and over_field:
   if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))
+ # Hover is sampled less often than drawing. Recheck sight before marking
+ # a target, and let an explicit pipeline repair take priority.
+ if over_field and not repair_gap and not dragging and not place and not intent and not attack:
+  if hover!=survey and visible_resource(hover) and (not selected or gathering_selection()):
+   diamond(Vector2(nodes[hover][1],nodes[hover][2]),Vector2.ONE,GOLD)
  for gap in state.breaks:
   var tint=GOLD if gap==repair_gap else Color("ff7850")
   for j in gap:
@@ -1765,35 +1870,41 @@ func paint():
   var d=db.types[place]
   var s=snap_pos(at(mouse))
   var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
-  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.get("span",d.size),d.size),Color("71f890") if ok else Color("ff6550"))
+  var estimate=ok and check.get("uncertain",false)
+  var tint=GOLD if estimate else (Color("71f890") if ok else Color("ff6550"))
+  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.get("span",d.size),d.size),tint)
   if place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
-    diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,Color("75ffa4") if ok else Color("ff6550"))
-  else:deck.ghost(s,ok)
+    diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,tint)
+  else:deck.ghost(s,ok,estimate)
  var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
- if place in ["wall","reinforced","gate","pipe","road"]:
+ if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
-  if pipe_start:
-   note="No clear route" if not check.get("route",[]) else "%d sections   /   %d timber   /   %d steel"%[check.route.size(),check.cost[1],check.cost[2]]
+ if place and not state.reconnecting:
+  if pipe_start or check.has("pipeline"):note=line_price(check)
+  elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"
  if repair_gap:
   var cost=db.types.pipe.prices[int(session.players[session.seat].civ)]
   var n=repair_gap.size()
   var action="Right-click to repair" if state.stock[1]>=n*cost[1] and state.stock[2]>=n*cost[2] else "Need supplies"
   note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
+ var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
+ var extra=22 if forecast else 0
  if note:
-  box(12,42,470,34,INK)
+  box(12,42,470,34+extra,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
+  if forecast:caption(forecast,Vector2(23,86),14,LIGHT,450)
  if state.get("god",false):
-  box(12,78,205,24,INK)
-  caption("GOD MODE   ·   Solo",Vector2(22,95),14,GOLD)
- if state.get("chat",[]):draw_chat()
+  box(12,78+extra,205,24,INK)
+  caption("GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)
+ if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic()
  deck.draw_panel()
  if showing_menu or state.dead or state.win!=-1:
   box(0,0,size.x,size.y,Color("07151b90"))
   box(size.x/2-189,size.y/2-135,378,270,INK)
 
-func draw_chat():
+func draw_chat(top=105):
  # Newest messages stay closest to the editor. Reopen it to recall older lines.
  var y=size.y-panel_y-55.
  var font=ThemeDB.fallback_font
@@ -1804,7 +1915,7 @@ func draw_chat():
   var sender=int(entry[0])
   var text=session.players[sender].name+" · "+entry[1]
   var height=ceilf(font.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,414,14,-1,wrap).y)+8
-  if y-height<105:break
+  if y-height<top:break
   y-=height
   box(12,y,430,height,Color("08151dd9"))
   box(12,y,3,height,vis.palette[sender])

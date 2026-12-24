@@ -583,6 +583,19 @@ func actions():
   txt(s,20,top+121,13,IVORY,258,TEXT)
   txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
 
+static func resource_summary(info,state):
+ if info[1]==3:
+  if info[2]<=0:return ""
+  var rate=state.gathering.oil
+  var seconds=ceili(float(info[2])/rate)
+  return "%d min %02d sec of pumping at %d Oil/s"%[floori(seconds/60.),seconds%60,rate]
+ if not state.has("surveyPatch"):return ""
+ var patch=state.surveyPatch
+ var count=patch.ids.size()
+ var kind=["bush","tree","deposit"][int(info[1])]
+ if count!=1:kind+="es" if kind=="bush" else "s"
+ return "%d visible %s within %d tiles   ·   %d %s"%[count,kind,patch.radius,patch.stock,["food","timber","steel"][int(info[1])]]
+
 func resource_info(info):
  var x=x0+24
  var y=top
@@ -596,7 +609,10 @@ func resource_info(info):
  txt("%d / %d remaining"%[info[2],info[3]],x,y+74,17,INK,w)
  bar(Rect2(x,y+86,w,9),float(info[2])/info[3],Color("76603e"),Color("609151"))
  var tip=["Collect with workers. Build a barn nearby.","Assign workers and build a lumberyard nearby.","Assign workers and build a mining camp nearby.","Connect a pump to a refinery with a pipeline."][r]
- txt(tip,x,y+124,14,FAINT,w,TEXT)
+ if r==3 and info[2]<=0:tip="Depleted. Find another oil field."
+ var summary=resource_summary(info,g.state)
+ if summary:txt(summary,x,y+120,15,INK,w)
+ txt(tip,x,y+146 if summary else y+124,14,FAINT,w,TEXT)
 
 func overview():
  var x=x0+21
@@ -924,7 +940,7 @@ func blueprint():
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
  txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
-func ghost(s,ok):
+func ghost(s,ok,estimate=false):
  var k=g.place
  var d=db.types[k]
  var width=d.size*43*g.zoom
@@ -940,7 +956,8 @@ func ghost(s,ok):
   elif model.has("portrait"):a=shared_tile(int(model.portrait))
   width=model.get("portraitSpan",model.span)*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,model.get("portraitAnchor",model.anchor))*width,Vector2.ONE*width)
- h.draw_texture_rect_region(a[0],r,a[1],Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
+ var tint=Color(1,.78,.32,.7) if estimate else (Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
+ h.draw_texture_rect_region(a[0],r,a[1],tint)
 func tax_preview(k):
  var f=g.state.finances
  if f.gain[k]==0:return "Add housing to support more businesses."
@@ -1081,6 +1098,7 @@ func tactical_map():
  h.draw_set_transform(Vector2.ZERO)
  if mode==2:
   for a in g.state.deposits:
+   if a[2]<=0:continue
    var v=map_point(Vector2(a[0],a[1]))
    rect(v.x-2,v.y-2,5.,5.,GOLD)
    rect(v.x-1,v.y-1,3.,3.,BLACK)

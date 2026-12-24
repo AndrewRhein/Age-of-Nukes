@@ -3,8 +3,20 @@ extends SceneTree
 # Exercise the regular packet receiver without a window, art bake or relay.
 class Field:
  var visibility=Image.create_empty(16,16,false,Image.FORMAT_L8)
+ var forest
+ var pads=[]
+ var detailed_nature=true
+ var plant_calls=0
+ func resource_height(_id,_origin,_direction):return -INF
+ func update_wells(deposits,_god):pads=deposits
+ var objs={}
  var removed=[]
- func remove(id):removed.append(id)
+ func remove(id):
+  removed.append(id)
+  objs.erase(id)
+ func plant(node):
+  plant_calls+=1
+  objs[int(node[0])]=true
  func set_fog(_fog,_shade):pass
 
 class Deck:
@@ -20,6 +32,9 @@ func check(game):
  game.vis=Field.new()
  game.deck=Deck.new()
  game.session={"seat":0,"online":true,"nodes":[[4,6.5,5.5,10,1.,0],[5,7.5,5.5,10,1.,0]]}
+ game.index_resources(game.session.nodes)
+ game.nodes.clear()
+ game.vis.forest=preload("res://visuals.gd").Forest.new(Image.create_empty(16,16,false,Image.FORMAT_RGB8),game.session.nodes,false)
  game.state={"tick":120}
  game.focus=Vector2(79,84)
  game.zoom=2.5
@@ -50,14 +65,264 @@ func check(game):
  if game.motion.frames.size()!=1 or game.motion.cursor!=120:return false
  return game.focus==Vector2(79,84) and game.zoom==2.5 and game.formation=="box" and game.chatting
 
+func check_forest(game):
+ var tree=[6,8.5,7.5,11,1.,1]
+ var terrain=Image.create_empty(16,16,false,Image.FORMAT_RGB8)
+ var sand=Color("b4a562")
+ terrain.fill(sand)
+ game.session.nodes=[tree]
+ game.units={}
+ game.index_resources(game.session.nodes)
+ game.vis.plant(tree)
+ var point=game.screen(Vector2(8.5,7.5),.78)
+ game.vis.visibility.set_pixel(8,7,Color8(108,108,108))
+ if game.pick(point)!=-1:return false
+ game.vis.visibility.set_pixel(8,7,Color.WHITE)
+ if game.pick(point)!=6:return false
+ var crown=game.screen(Vector2(8.5,7.5),1.66)
+ if game.pick(crown)!=6:return false
+ var packet={"tick":121,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
+  "units":[],"fx":[],"lost":[],"fog":"","shade":"","drain":[[6.,1.]]}
+ # Scouting ends without a loss packet. Release the resource commands,
+ # while preserving the remembered tree until it is seen again.
+ game.survey=6
+ game.vis.visibility.set_pixel(8,7,Color8(108,108,108))
+ game.receive(packet.merged({"drain":[]},true))
+ if game.survey or not game.nodes.has(6):
+  printerr("A resource in fog kept the command panel locked")
+  return false
+ game.vis.visibility.set_pixel(8,7,Color.WHITE)
+ for desert in [false,true]:
+  var forest=preload("res://visuals.gd").Forest.new(terrain.duplicate(),[tree],desert)
+  game.vis.forest=forest
+  var leaves=Color("4d6b2c") if desert else Color("203e2a")
+  if forest.image.get_pixel(8,7)!=leaves:return false
+  game.receive(packet)
+  if forest.image.get_pixel(8,7)!=sand or game.nodes[6][6]!=1:return false
+  if game.pick(crown)!=-1:return false
+  if game.pick(game.screen(Vector2(8.5,7.5),.1))!=6 or tree.size()!=6:return false
+  game.survey=6
+  var loss=packet.duplicate()
+  loss.drain=[]
+  loss.lost=[6.]
+  game.receive(loss)
+  if game.survey or game.nodes.has(6) or game.pick(point)!=-1:return false
+  var restore=packet.duplicate()
+  restore.correction={"restored":[6.]}
+  restore.drain=[]
+  game.receive(restore)
+  if forest.image.get_pixel(8,7)!=leaves or game.nodes[6]!=tree:return false
+  game.vis.plant(tree)
+  restore.drain=[[6.,1.]]
+  game.receive(restore)
+  if forest.image.get_pixel(8,7)!=sand:return false
+ return true
+
+func check_intel(game):
+ game.session.online=false
+ game.db={"types":{"home":{"b":true},"tank":{}}}
+ game.vis.visibility.fill(Color.WHITE)
+ var old=unit(31)
+ old[1]="home"
+ old[2]=1
+ var recent=old.duplicate()
+ recent[0]=32
+ recent[3]=9.
+ var extra=old.duplicate()
+ extra[0]=33
+ extra[3]=12.
+ var tank=unit(34)
+ tank[2]=1
+ var packet={"tick":123,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
+  "units":[old,recent,tank],"fx":[],"lost":[],"fog":"","shade":""}
+ game.receive(packet.duplicate())
+ game.vis.visibility.set_pixel(5,5,Color.BLACK)
+ packet.units=[recent,tank]
+ game.receive(packet.duplicate())
+ if not game.last_seen.has(31):return false
+ game.vis.visibility.fill(Color.WHITE)
+ packet.god=true
+ var damaged=recent.duplicate()
+ damaged[7]=19
+ packet.units=[damaged,extra]
+ game.receive(packet.duplicate())
+ game.receive(packet.duplicate())
+ if game.last_seen:return false
+ game.vis.visibility.fill(Color.BLACK)
+ packet.god=false
+ packet.units=[]
+ game.receive(packet.duplicate())
+ if game.last_seen!={31:old,32:recent}:
+  printerr("Temporary full vision changed remembered enemy buildings")
+  return false
+ game.vis.visibility.fill(Color.WHITE)
+ game.receive(packet.duplicate())
+ return game.last_seen.is_empty()
+
+func check_oil(game):
+ var center=Vector2(4.5,11.5)
+ game.db={"types":{"oil":{"size":3}}}
+ var packet={"tick":122,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
+  "units":[],"fx":[],"lost":[],"fog":"","shade":"","deposits":[[4.5,11.5,0.,4800.]]}
+ game.receive(packet)
+ if game.vis.pads!=packet.deposits:return false
+ game.choose(game.screen(center+Vector2(1.4,0.)))
+ if game.survey!=-4-208*11:return false
+ game.choose(game.screen(center+Vector2(1.6,0.)))
+ if game.survey:return false
+ game.place="oil"
+ var edge=center+Vector2(1.,0.)
+ if game.snap_pos(edge)==center:return false
+ game.place=""
+ game.choose(game.screen(center))
+ packet.deposits=[]
+ game.receive(packet)
+ if game.survey or game.vis.pads:return false
+ packet.deposits=[[4.5,11.5,1.,4800.]]
+ game.receive(packet)
+ game.place="oil"
+ return game.snap_pos(edge)==center
+
+func check_survey():
+ const Panel=preload("res://command.gd")
+ var state={"gathering":{"oil":4},"surveyPatch":{"radius":5,"stock":150,"ids":[6]}}
+ if Panel.resource_summary([6,1,150],state)!="1 visible tree within 5 tiles   ·   150 timber":return false
+ state.surveyPatch.ids.append(7)
+ if not Panel.resource_summary([6,0,12],state).contains("2 visible bushes"):return false
+ state.surveyPatch.ids.resize(81)
+ state.surveyPatch.stock=81*4400
+ var line=Panel.resource_summary([6,2,4400],state)
+ if not line.contains("81 visible deposits") or not line.contains("356400 steel"):return false
+ if Panel.BOLD.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>410:return false
+ if Panel.resource_summary([-5,3,4800],state)!="20 min 00 sec of pumping at 4 Oil/s":return false
+ state.gathering.oil=6
+ if Panel.resource_summary([-5,3,361],state)!="1 min 01 sec of pumping at 6 Oil/s":return false
+ return Panel.resource_summary([-5,3,0],state)==""
+
+func check_preview(game):
+ if game.line_price({})!="No clear route":return false
+ var price={"route":[310],"cost":[0,3,4],"uncertain":false}
+ if game.line_price(price)!="1 section   /   3 timber   /   4 steel":return false
+ price.route.resize(60)
+ price.cost=[0,180,240]
+ price.uncertain=true
+ var estimate=game.line_price(price)
+ if not estimate.contains("Estimate in fog") or not estimate.contains("60 sections"):return false
+ if ThemeDB.fallback_font.get_string_size(estimate,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>450:return false
+ if game.pipeline_caption({})!="":return false
+ var quote={"valid":true,"pipeline":{"gain":0,"pumps":0,"linked":false}}
+ if game.pipeline_caption(quote)!="No refinery link":return false
+ quote.pipeline.linked=true
+ if not game.pipeline_caption(quote).contains("No extra oil"):return false
+ quote.pipeline.pumps=1
+ if not game.pipeline_caption(quote).contains("depleted"):return false
+ quote.pipeline.gain=4
+ if not game.pipeline_caption(quote).contains("1 new pump linked"):return false
+ quote.valid=false
+ quote.pipeline.pumps=2
+ quote.pipeline.gain=10
+ var summary=game.pipeline_caption(quote)
+ if not summary.contains("Need supplies") or not summary.contains("2 new pumps linked") or not summary.contains("+10 Oil/s"):return false
+ if ThemeDB.fallback_font.get_string_size(summary,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>450:return false
+ game.place="road"
+ game.pipe_start=310
+ var site=Vector2(8.5,7.5)
+ game.preview_site(site)
+ var tick=game.checked_tick
+ var reply={"check":"road","start":310,"x":8.5,"y":7.5,"valid":true,"uncertain":true}
+ for changed in [{"x":9.5},{"start":311},{"check":"pipe"}]:
+  game.receive(reply.merged(changed,true))
+  if game.check:return false
+ game.receive(reply)
+ if game.check!=reply:return false
+ game.state.tick=tick+3
+ game.preview_site(site)
+ if game.checked_tick!=tick:return false
+ game.state.tick=tick+4
+ game.preview_site(site)
+ if game.checked_tick!=tick+4:return false
+ game.receive(reply.merged({"uncertain":false},true))
+ if game.check.uncertain:return false
+ game.preview_site(site+Vector2.RIGHT)
+ return game.check.is_empty()
+
+func check_overlap(game):
+ var back=[41,6.5,6.5,0,1.,1]
+ var front=[42,7.5,7.5,0,1.,1]
+ game.vis=Field.new()
+ game.vis.visibility.fill(Color.WHITE)
+ game.units={}
+ game.focus=Vector2(7,7)
+ game.index_resources([back,front])
+ game.vis.plant(back)
+ game.vis.plant(front)
+ # Both stems project onto this column. The nearer crown covers the
+ # rear stem regardless of which side of the forest the camera entered.
+ var pixel=game.screen(Vector2(7.5,7.5),1.25)
+ if game.pick(pixel)!=42:
+  printerr("A rear tree intercepted the visible crown")
+  return false
+ game.vis.visibility.set_pixel(7,7,Color.BLACK)
+ return game.pick(pixel)==41
+
+func check_grid(game):
+ game.vis=Field.new()
+ game.vis.visibility=Image.create_empty(208,208,false,Image.FORMAT_L8)
+ game.vis.visibility.fill(Color.WHITE)
+ var source=[]
+ for y in range(0,208,4):
+  for x in range(0,208,4):
+   source.append([source.size()+1,x+.5,y+.5,6,1.22,1])
+ game.index_resources(source)
+ var grid=game.resource_grid
+ # Cross negative bucket coordinates, jump across the map, resize,
+ # and traverse the detail thresholds in both directions.
+ var center=Vector2(40.5,116.5)
+ for view in [[center,1.632,true],[center+Vector2(2,-3),1.25,true],
+  [Vector2(176,23),.45,false],[Vector2(176,23),1.2,false],
+  [center,1.4,true],[center,3.,true]]:
+  game.focus=view[0]
+  game.zoom=view[1]
+  game.size=Vector2(1920,1080) if game.zoom<1. else Vector2(1280,720)
+  grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+  if game.vis.detailed_nature!=view[2]:return false
+  for n in source:
+   var expected=game.on_screen(Vector2(n[1],n[2]),100*game.zoom)
+   if game.vis.objs.has(n[0])!=expected:
+    printerr("Wrong resource visibility at ",view," for ",n)
+    return false
+  var calls=game.vis.plant_calls
+  grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+  if game.vis.plant_calls!=calls:return false
+ # A tiny pan with no boundary crossings leaves existing rigs alone.
+ var before=game.vis.plant_calls
+ game.focus+=Vector2(.01,0)
+ grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+ if game.vis.plant_calls!=before:return false
+ # Only the tall pine is visible. Its crown reaches the previous bucket.
+ game.vis.visibility.fill(Color.BLACK)
+ game.vis.visibility.set_pixel(int(center.x),int(center.y),Color.WHITE)
+ var top=game.screen(center,1.94*1.22)+Vector2.UP*20*game.zoom
+ var id=game.pick(top)
+ if id<0 or Vector2(game.nodes[id][1],game.nodes[id][2])!=center:return false
+ game.nodes.erase(id)
+ game.vis.remove(id)
+ for pos in [Vector2(180,15),center]:
+  game.focus=pos
+  grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+ if game.vis.objs.has(id):return false
+ game.reconcile_replay({"restored":[id]})
+ grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
+ return game.vis.objs.has(id)
+
 func _init():
  var game=preload("res://main.gd").new()
  for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
- var passed=check(game)
+ var passed=check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:
-  printerr("Replay changed player controls, stale IDs or restored resources")
+  printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: replay preserves camera, chat and valid selections and retires reassigned IDs")
+ print("Pass: replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

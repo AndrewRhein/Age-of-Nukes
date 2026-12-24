@@ -53,6 +53,16 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 
 ## Scouting and the minimap
 
+In solo play, turning off God mode restores your earlier sightings of buildings, harvestable resources and oil gauges outside current vision. Sites you can still see show their current state. The match keeps any harvesting, construction and destruction that occurred while God mode was on.
+
+Construction previews use your team's sight and remembered obstacles. Green means the visible site looks clear. Amber marks an estimate through fog, including the route and price for a dragged line. Red means the preview found a problem. Scout again to confirm a route before spending supplies. The actual order still checks current conditions.
+
+At normal zoom, trees, bushes and ore have 3D silhouettes. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for cut logs, fewer red berries and smaller steel deposits as workers gather.
+
+With workers, headquarters or nothing selected, hover over a branch to see a gold diamond at the tree’s base. Where crowns overlap, the nearer visible surface takes priority. Right-clicking a crown with workers or headquarters selected places the order marker at the trunk.
+
+On unoccupied oil fields, the amber gauge shows how much oil remains in thirds. A red cross on a sealed cap marks a dry field. You can still inspect it, but you need a different field for a new pump. Under fog, the gauge keeps its last observed reading until you or an ally return. Exact amounts require current sight.
+
 Enemy buildings remain where you last saw them under fog. A dim outline on the minimap marks an old sighting. The building is a frozen image. You cannot select it, target it or see new damage until you scout its center again. Use attack-ground to shell a suspected location. Enemy troops still disappear when you lose sight of them.
 
 The bottom-left command panel only shows commands for the current selection: a house offers Esc and Demolish, an enemy or a resource only Esc. With nothing selected it offers headquarters, idle workers, workers, army and production. The minimap corners offer idle workers at top left, headquarters and production at top right, all workers at bottom left, and the army and map filter at bottom right. Shift-click idle to select all idle workers. The resource strip retains its keyboard and mouse shortcuts.
@@ -73,7 +83,9 @@ After completing a mining camp, lumberyard, barn or field, builders look for mat
 
 Hold Shift while placing foundations to give a specific construction sequence. Explicit follow-up orders take priority. After the last job, builders without a new harvesting assignment walk to the nearest unfinished friendly site within their own sight, and keep going from site to site until nothing unfinished is in sight. They prefer sites no other crew has queued and leave pipeline sections for last. Otherwise they stop and wait for orders. A direct build or repair order ends a worker's gathering job. Only Shift-queued construction returns them to their previous patch afterwards. Move or Stop cancels the assignment. Paid plans stay available for later.
 
-Click a visible tree, food source, metal deposit or unoccupied oil field to inspect its remaining stock. Steel deposits start with 4,400 steel. The readout disappears outside current sight.
+Click a visible tree, food source, metal deposit or unoccupied oil field to inspect its remaining stock. Steel deposits start with 4,400 steel. The readout disappears outside current sight. Trees, bushes and ore keep their last observed appearance under fog until you or an ally scout them again. A felled tree loses its canopy on the minimap, but workers can keep gathering from the stump until the timber runs out.
+
+For food, timber and steel, the second line of stock information totals visible supplies of that type within five tiles, including the selected source. Gold dots mark the other sources counted. This is the area a crew searches on a direct order. Walls or terrain can still prevent access. Oil fields show how long a connected pump could run at your current extraction rate.
 
 Workers compare walking routes to reachable collection points for food, timber and steel. A warehouse on the open side of a wall can beat a closer lumberyard on the far side. Right-click a specific undamaged collection building with a loaded worker to override that choice for one delivery. If a depot falls during a return trip, they keep their cargo and try another reachable depot. If all exits are blocked, they wait and retry until a route becomes available, unless given a new order. Blocking a corridor can therefore interrupt resource deliveries. The red **!** count beside idle workers tracks blocked routes. Click it or press Ctrl+I to visit each blocked crew. Shift-click it or use Ctrl+Shift+I to select them together. Only idle workers appear in Shift+I. A new gathering order delivers the previous load before collecting more.
 
@@ -146,6 +158,10 @@ The four countries share the same baseline. A Conquest start gives every player 
 - A blocked production exit holds the completed order at 100%. Deselect your units to see waiting orders first, outlined in red. Click one to jump to the producer. Clear a connected exit and the queue resumes automatically. Barracks, factories, shipyards and transports cannot deploy through a sealed wall. A friendly gate can provide an exit unless occupied by a blocker. Unload beside open ground and retry after clearing a blocked path.
 
 ### Repair a pipeline
+
+While dragging a pipeline, check the second line under its price. It shows whether the route reaches a refinery and how much oil per second it would add. The estimate assumes your existing construction orders finish and uses current reserves and research. A backup route to an already connected pump adds no production. A dry field can connect but supplies no oil.
+
+Repair markers use the last obstacles your team observed. If another player builds over a gap outside your sight, the marker stays until you scout it. The game checks the actual gap again before charging for repairs.
 
 Shift-click **Oil** in the top bar to cycle through red breaks without losing your selection. Select workers or combat engineers and hover over a red ×. The highlighted group shows the connected missing sections and the total price. Right-click to repair, or Shift-right-click to queue. This works with builder-only selections. You can still use Roads → Pipeline to replace a single tile or lay a bypass.
 
@@ -224,6 +240,7 @@ node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/replay_test.gd
+godot --headless --script tools/nature_test.gd
 godot --headless --script tools/islands_test.gd
 godot --headless --script tools/crew_test.gd
 godot --headless --script tools/repair_test.gd

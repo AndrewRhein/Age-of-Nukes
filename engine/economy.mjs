@@ -117,12 +117,26 @@ function pick(w,u,nodes,origin,claims,exclude){
  return best
 }
 
+// Survey the same initial area a crew searches, without implying every
+// source is reachable or including remembered stock behind fog.
+const crewRadius=5
+export function visiblePatch(w,o,vis){
+ if(o?.i!==-1||o.stock<=0||o.hp<=0||vis[cell(o.x,o.y)]!==255)return
+ const summary={radius:crewRadius,stock:0,ids:[]}
+ for(const node of patch(w,o,crewRadius)){
+  if(vis[cell(node.x,node.y)]!==255)continue
+  summary.stock+=node.stock
+  summary.ids.push(node.id)
+ }
+ return summary
+}
+
 // A single direct order still starts at the exact node.
 export function distribute(w,units,o){
  if(o?.i!==-1||o.r===undefined)return
  const crew=units.filter(u=>u.k==='worker')
  if(crew.length<2)return
- const task=assignment(o),nodes=patch(w,task,5)
+ const task=assignment(o),nodes=patch(w,task,crewRadius)
  const claims=claimsFor(w,crew[0].i,new Set(crew)),plan=new Map()
  for(const u of crew){
   const best=pick(w,u,nodes,task,claims)||o

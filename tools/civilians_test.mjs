@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import {deliver} from '../engine/economy.mjs'
-import {World,types} from '../engine/sim.mjs'
+import {deliver,visiblePatch} from '../engine/economy.mjs'
+import {World,types,cell,N} from '../engine/sim.mjs'
 import {gathering,workTicks,nodeStage} from '../engine/gathering.mjs'
+import {observeResources} from '../engine/recon.mjs'
 
 const start=(options={})=>new World({players:[{civ:0},{civ:1}],seed:301,map:0,...options})
 const run=(w,n)=>{while(n--)w.step()}
@@ -201,6 +202,29 @@ for(const [tier,ticks] of [25,20,16].entries()){
 }
 console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, yields, finite reserves and bot research')
 
+// Include the selected stump and the exact five-tile edge. Neither a
+// remembered tree nor unseen changes to it may affect the readout.
+{
+ const w=arena(),vis=new Uint8Array(N*N)
+ const stump=w.node(10,10,1),edge=w.node(13,14,1),hidden=w.node(9,10,1)
+ w.node(14,14,1)
+ w.node(10,11,2)
+ stump.stock=12
+ vis.fill(255)
+ const tile=cell(hidden.x,hidden.y)
+ vis[tile]=108
+ assert.equal(visiblePatch(w,hidden,vis),undefined)
+ const seen={radius:5,stock:162,ids:[stump.id,edge.id]}
+ assert.deepEqual(visiblePatch(w,stump,vis),seen)
+ hidden.stock=7
+ vis[tile]=0
+ assert.deepEqual(visiblePatch(w,stump,vis),seen)
+ vis[tile]=255
+ assert.deepEqual(visiblePatch(w,stump,vis),{radius:5,stock:169,ids:[hidden.id,...seen.ids]})
+ hidden.stock=0
+ assert.deepEqual(visiblePatch(w,stump,vis),seen)
+}
+
 // A finite resource order binds to the patch, not a vacant coordinate.
 // Successive HQ recruits share surviving sources. A different resource
 // or another forest beyond the original radius must never attract them.
@@ -353,4 +377,31 @@ console.log('Pass: opt-in field crews, existing claims, terrain, ownership and l
  for(const o of w.objs.filter(o=>o.i<0))assert(art.kinds[o.sprite]?.length>=(o.r===1?2:3),'no nature art for sprite '+o.sprite)
  for(const k of [11,12,13])assert(art.kinds[k],'desert palms missing')
  console.log('Pass: resource depletion stages and nature art')
+}
+
+{
+ // A node may disappear and later return during a correction without
+ // the commander ever seeing either change. Remember the tile, not the object.
+ const w=start(),node=w.objs.find(o=>o.i<0&&o.r===2)
+ const id=node.id,tile=cell(node.x,node.y)
+ const memory=[{id,tile,stage:0}],vis=new Uint8Array(N*N)
+ const see=value=>{
+  vis[tile]=value
+  return observeResources(w,memory,vis)
+ }
+ const unchanged={lost:[],restored:[],drain:[]}
+ node.stock=2000
+ assert.deepEqual(see(255).drain,[[id,1]])
+ delete w.ids[id]
+ assert.deepEqual(see(108),unchanged)
+ assert.deepEqual(see(0),unchanged)
+ assert.deepEqual(see(255).lost,[id])
+ assert.deepEqual(see(255),unchanged)
+ w.ids[id]={...node,stock:100}
+ assert.deepEqual(see(108),unchanged)
+ assert.deepEqual(see(255),{lost:[],restored:[id],drain:[[id,2]]})
+ assert.deepEqual(see(255),unchanged)
+ w.ids[id].stock=node.initialStock
+ assert.deepEqual(see(255).drain,[[id,0]])
+ console.log('Pass: delayed resource loss, partial restoration and fresh sight')
 }

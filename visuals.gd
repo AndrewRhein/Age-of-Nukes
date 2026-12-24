@@ -36,6 +36,46 @@ var desert=false
 var unit_defs
 var roster
 var mini
+var forest
+var wells={}
+var scouted_wells=null
+
+# Remember the terrain underneath each tree, including sand along the
+# coasts. Apply the same observed changes as the battlefield in one upload.
+class Forest:
+ var image: Image
+ var texture: ImageTexture
+ var trees={}
+ var canopy_color: Color
+
+ func _init(terrain,resources,desert):
+  image=terrain
+  canopy_color=Color("4d6b2c") if desert else Color("203e2a")
+  for o in resources:
+   if int(o[5])!=1:continue
+   var tile=Vector2i(int(o[1]),int(o[2]))
+   trees[int(o[0])]=[tile,image.get_pixelv(tile)]
+   image.set_pixelv(tile,canopy_color)
+  texture=ImageTexture.create_from_image(image)
+
+ func set_tree(id,standing):
+  var entry=trees.get(int(id))
+  if not entry:return false
+  var color=canopy_color if standing else entry[1]
+  if image.get_pixelv(entry[0])==color:return false
+  image.set_pixelv(entry[0],color)
+  return true
+
+ func update(packet):
+  var changed=false
+  if packet.has("correction"):
+   for id in packet.correction.restored:
+    if set_tree(id,true):changed=true
+  for id in packet.lost:
+   if set_tree(id,false):changed=true
+  for d in packet.get("drain",[]):
+   if set_tree(d[0],d[1]==0):changed=true
+  if changed:texture.update(image)
 var throttle=false
 const layered=["tank","bradley","humvee","arty","ship"]
 const crew=["rifle","rocket","worker"]
@@ -124,6 +164,8 @@ func set_fog(b64,mask):
 
 func reset():
  outlines=null
+ wells.clear()
+ scouted_wells=null
  for child in scene.get_children():child.queue_free()
  fx.clear()
  palette=base_palette.duplicate()
@@ -164,9 +206,8 @@ func battlefield(info):
   var t=raw[i]
   var dry=Color("c9a866") if desert else Color("365632")
   mi.set_pixel(i%208,i/208,dry if t>150 else (Color("d2b77a") if desert and t>=128 else Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
- for o in info.nodes:
-  if int(o[5])==1:mi.set_pixel(int(o[1]),int(o[2]),Color("4d6b2c") if desert else Color("203e2a"))
- mini=ImageTexture.create_from_image(mi)
+ forest=Forest.new(mi,info.nodes,desert)
+ mini=forest.texture
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
@@ -185,6 +226,40 @@ func battlefield(info):
    spot.position=Vector3(a[0],.004,a[1])
    spot.scale=Vector3.ONE*oilfield.span
    spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+
+# A missing pad can mean fog or a pump. Only clear a remembered wellhead
+# when we see its tile occupied, including a pump restored by a replay.
+func update_wells(deposits,god=false):
+ if god and scouted_wells==null:
+  scouted_wells={}
+  for tile in wells:scouted_wells[tile]=wells[tile].level
+ var ending_god=not god and scouted_wells!=null
+ var levels={}
+ if ending_god:
+  for tile in scouted_wells:
+   if visibility.get_pixelv(tile).r<.9:levels[tile]=scouted_wells[tile]
+  scouted_wells=null
+ for a in deposits:
+  var tile=Vector2i(int(a[0]),int(a[1]))
+  levels[tile]=clampi(ceili(3.*a[2]/a[3]),0,3)
+ for tile in levels:
+  var level=levels[tile]
+  var rig=wells.get(tile)
+  if not rig:
+   if not grove:grove=preload("res://nature.gd").new(fog)
+   var root=Node3D.new()
+   root.position=Vector3(tile.x+.5,.009,tile.y+.5)
+   scene.add_child(root)
+   add_shadow(root,1.34,1.16)
+   rig={"root":root,"level":-1,"body":piece(root,null,grove.material)}
+   wells[tile]=rig
+  if rig.level!=level:
+   rig.level=level
+   rig.body.mesh=grove.model(grove.WELL,level)
+ for tile in wells.keys():
+  if not levels.has(tile) and (ending_god or visibility.get_pixelv(tile).r>.9):
+   wells[tile].root.queue_free()
+   wells.erase(tile)
 
 func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=Vector2.ZERO):
  var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")+("-lot%.2fx%.2f"%[solid.x,solid.y] if solid!=Vector2.ZERO else "")
@@ -212,25 +287,56 @@ func add_shadow(parent,sx,sz,box=false):
  sh.position=Vector3(0.,.006,0.) if box else Vector3(.065,.006,.038)
  return sh
 
-# Trees, berry bushes and ore heaps come from one baked sheet (vehicle-models/building-standard/
-# nature, baked by bake/nature.cjs). o: id, x, y, sprite number, scale, resource, stage.
+# Keep the contributor's baked sheet at strategic zoom. The same kind and
+# depletion stage select a depth-writing mesh at normal and close zoom.
 var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
+var grove
+var detailed_nature=true
 func plant(o):
  var id=int(o[0])
- if objs.has(id):return
+ var rig=objs.get(id)
+ if rig and rig.get("detailed")==detailed_nature:return
  var tree=int(o[5])==1
- var root=Node3D.new()
- root.position=Vector3(o[1],0,o[2])
- scene.add_child(root)
- var frames=nature.kinds.get(str(int(o[3])),nature.kinds["0"])
+ var kind=int(o[3])
+ if not nature.kinds.has(str(kind)):kind=0
+ var frames=nature.kinds[str(kind)]
  var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
  var s=o[4]*(1. if tree else .82)
  var felled=tree and stage>0
- add_shadow(root,s*(1.5 if tree and not felled else 1.1)*(.62 if felled else 1.),s*(1.15 if tree else .85)*(.62 if felled else 1.))
- var img=piece(root,quad,sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor))
- img.scale=Vector3.ONE*s*nature.span
- img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
- objs[id]={"root":root,"tree":true}
+ if not rig:
+  var root=Node3D.new()
+  root.position=Vector3(o[1],0,o[2])
+  scene.add_child(root)
+  var shadow=add_shadow(root,s*(1.8 if tree and not felled else 1.28),s*(1.34 if tree and not felled else .96))
+  if tree and not felled:shadow.position+=Vector3(.24,0,.09)*s
+  rig={"root":root,"tree":true,"img":piece(root,quad,null)}
+  objs[id]=rig
+ var img=rig.img
+ rig.detailed=detailed_nature
+ if detailed_nature:
+  if not grove:grove=preload("res://nature.gd").new(fog)
+  img.mesh=grove.model(kind,stage)
+  img.material_override=grove.material
+  img.scale=Vector3.ONE*s
+  img.rotation.y=fposmod(o[1]*2.4+o[2]*1.37,TAU)
+  img.custom_aabb=img.mesh.get_aabb().grow(.06)
+ else:
+  img.mesh=quad
+  img.material_override=sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor)
+  img.rotation.y=0.
+  img.scale=Vector3.ONE*s*nature.span
+  img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
+
+# Godot caches the triangle mesh on each shared nature model. Transform
+# the camera ray into its local space, including the plant's yaw and scale.
+func resource_height(id,origin:Vector3,direction:Vector3)->float:
+ var rig=objs[id]
+ if not rig.detailed:return -INF
+ var pose=rig.root.transform*rig.img.transform
+ var inverse=pose.affine_inverse()
+ var shape=rig.img.mesh.generate_triangle_mesh()
+ var hit=shape.intersect_ray(inverse*origin,(inverse.basis*direction).normalized())
+ return (pose*hit.position).y if hit else -INF
 
 # Height of the bridge deck under a ground point, in tiles, matching the baked
 # pieces (buildings/bridge.js at 10 m a tile): span 0.36, approaches ramp from
