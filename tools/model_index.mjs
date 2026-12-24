@@ -25,8 +25,7 @@ const PROCEDURAL=[
  ['P-001','ship','Arleigh Burke-class destroyer','tools/models.js'],
  ['P-002','worker','Civilian worker','tools/models.js'],
  ['P-003','fpv','FPV one-way drone','tools/kit.mjs'],
- ['P-004','sub','Attack submarine','tools/kit.mjs'],
- ['P-005','missileSub','Missile submarine','tools/kit.mjs'],
+ // P-004 and P-005 retired. Both submarine roles now use G-026.
  ['P-006','pipe','Pipeline joint and links','tools/kit.mjs'],
  ['P-007','container-truck','Container truck','tools/freight.mjs'],
  ['P-008','container-vessel','Container vessel','tools/freight.mjs'],

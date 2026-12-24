@@ -58,7 +58,8 @@ func test():
   game.waiting_fx=[event]
   game.motion.cursor=9.25
   game.dispatch_effects()
-  if k=="missileSub":check(rig.hatch.hinge.rotation.x>0. and rig.hatch.hinge.rotation.x<1.9,"Hatch windup")
+  if k in ["sub","missileSub"]:check(rig.model.source=="typhoon-sub","Stale submarine model")
+  if k=="missileSub":check(rig.hatch.angle>0. and rig.hatch.angle<1.85,"Hatch windup")
   if k=="arty":check(rig.parts[2].basis.x.y>.1,"Barrel did not elevate before firing")
   game.motion.cursor=10.
   game.dispatch_effects()
@@ -74,21 +75,27 @@ func test():
    check(a.is_equal_approx(vis.muzzle(event)),"Wrong muzzle "+k)
   if k=="missileSub":
    var hatch=rig.hatch
-   check(hatch.hinge.rotation.x>PI*.5 and first.normalized().y>.999,"Vertical breach")
-   check(rig.body.to_local(a).distance_to(Vector3(-1.14,.598,.114))<.00003,"Wrong dorsal tube")
+   check(hatch.angle>PI*.5 and first.normalized().y>.999,"Vertical breach")
+   var local=rig.body.to_local(a)
+   check(a.is_equal_approx(hatch.socket()) and local.x>1. and local.z>0.,"Wrong forward tube")
    hatch.advance(.9)
-   check(not hatch.visible and is_zero_approx(hatch.hinge.rotation.x),"Lid did not close")
+   check(is_zero_approx(hatch.angle) and hatch.multimesh.get_instance_transform(0).basis.is_equal_approx(Basis.IDENTITY),"Lid did not close")
    event.t+=1
    vis.aim_launch(event,1.)
-   check(hatch.position.z<0. and hatch.slot==1,"Second bank")
+   check(rig.body.to_local(hatch.socket()).z<0. and hatch.slot==1,"Second bank")
    var tubes={}
-   for tick in range(12,28):
+   for tick in range(12,32):
     hatch.open(tick,.5)
-    var socket=hatch.position
+    var socket=hatch.socket()
     hatch.open(tick,1.)
-    check(hatch.position==socket,"Changed tube during windup")
+    check(hatch.socket()==socket,"Changed tube during windup")
+    var pivot=hatch.lid_transform(hatch.slot,hatch.angle)
+    if DisplayServer.get_name()!="headless":
+     check(hatch.multimesh.get_instance_transform(hatch.slot).is_equal_approx(pivot),"Lid pose not applied")
+    var mouth=rig.body.to_local(socket)
+    check(absf(pivot.origin.x-mouth.x)<.001 and absf(pivot.origin.z)>absf(mouth.z),"Hinge alignment")
     tubes[socket]=true
-   check(tubes.size()==16,"Incomplete dorsal bank")
+   check(tubes.size()==20,"Incomplete dorsal bank")
   if k=="sub":check(not rig.has("hatch") and fx[3]=="torpedo" and a.y==b.y,"Torpedo used deck launch")
   fx[2]=.18
  check(Rounds.duration("shell",8.)<Rounds.duration("shell",12.),"Fixed shell speed")

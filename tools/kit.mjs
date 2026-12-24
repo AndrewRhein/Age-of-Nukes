@@ -49,6 +49,14 @@ function load(folder,id,aim=false){
   .replace(/const g = group\(TRX, TRY, TRZ\+dz\);/g,'$& g.userData.part="tail";')
  // A shorter stack of the same floors keeps the tower inside the fixed camera.
  if(folder===sites&&id===75)src=src.replace('NF = 23','NF = 7')
+ if(folder===ground&&id===26){
+  // Tag the authored fittings for the two variants. Replace the viewer's
+  // two permanently open examples with closed lids over empty sockets.
+  src=src.replace('const siloX =', 'const startDeck=K.root.children.length; const siloX =')
+   .replace('const lid = group(0, 0, 0, piv);','$& lid.userData.cover=true;')
+   .replace(/if\(open\)\{[\s\S]*?(add\(new THREE.BoxGeometry[^\n]*'silo-mouth';)[\s\S]*?\n    \}/,'$1')
+   .replace('// ---------- sail (fin)', 'K.root.children.slice(startDeck).forEach(o=>o.traverse(m=>m.userData.silo=true)); $&')
+ }
  if(folder===ground&&id===13){
   src=src.replace('const TX = -2.3;', '$& K.root.userData.first=K.root.children.length;')
    .replace('const EL = 0.0;', 'const EL = .23;')
@@ -458,64 +466,44 @@ function freight(types,catalog,encode){
  }
 }
 
-// Generic shared hulls in tile coordinates. The sail, dorsal hatch bank
-// and tail surfaces keep the two classes distinct at normal field zoom.
+// Both boats use G-026. Keep the two gameplay lengths and bake the attack
+// version without the ballistic deck fittings. The source stays viewer-ready.
 function submarines(catalog,encode){
- const dark=new THREE.MeshStandardMaterial({color:0x333f45})
- const rim=new THREE.MeshStandardMaterial({color:0x65747a})
- const deck=new THREE.MeshStandardMaterial({color:0x202932})
- const team=new THREE.MeshStandardMaterial({color:0x2869ff})
- const brass=new THREE.MeshStandardMaterial({color:0xc59048})
- for(const m of [dark,deck,rim,brass])m.color.convertSRGBToLinear()
+ const model=load(ground,26),{root,spec,file}=model
+ const lids=[],mouths=[]
+ root.traverse(o=>{
+  if(o.name==='silo-lid')lids.push(o.parent)
+  if(o.name==='silo-mouth')mouths.push(o)
+  // The source uses a canvas texture on the hull. Use its tile color
+  // instead of the kit's generic green AO fallback during the offline bake.
+  if(o.material?.userData.ao)o.material.userData.preview=[0x39434b]
+ })
+ if(lids.length!==20||mouths.length!==lids.length)throw Error('G-026 launch deck changed')
+ const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new V())
+ const origin=bounds.getCenter(new V())
+ // Expose more of the casing than in the viewer so the team stripe reads
+ // at field zoom. The dive animation takes it down to the design waterline.
+ origin.y=spec.draft-4
  for(const k of ['sub','missileSub']){
-  const root=new THREE.Group(),long=k==='missileSub',r=long?.394:.335,L=long?3.06:2.47
-  function part(g,m,x,y,z=0){
-   const o=new THREE.Mesh(g,m)
-   o.position.set(x,y,z);root.add(o)
-   return o
+  const armed=k==='missileSub',length=armed?6.12:4.94,scale=length/size.x
+  const local=v=>arr(v.clone().sub(origin).multiplyScalar(scale))
+  const include=o=>armed||!o.userData.silo
+  const all=collect(model,scale,origin,{},o=>include(o)?'body':null)
+  const portrait=next++,frame=raster(atlas,portrait,side,all,{},0,null,1.4)
+  const batches=collect(model,scale,origin,{lid:world(lids[0])},o=>{
+   if(!include(o))return null
+   if(o.parent.userData.cover)return o.parent===lids[0]?'lid':null
+   return 'body'
+  })
+  const body=simplify(batches.body,.007)
+  const entry=catalog[k]={kit:true,name:armed?'Missile submarine':'Attack submarine',source:file,
+   portrait,...frame,footprint:[length,size.z*scale],s:1,keys:['body'],frames:[[[encode(body),0,0,0]]],
+   tip:local(new V(bounds.max.x,spec.draft,0)),tipPart:0,turret:false,dive:4*scale}
+  if(armed){
+   // The negative bank is the same rigid cover rotated 180° around Y.
+   entry.lidMesh=encode(batches.lid)
+   entry.tubes=lids.map((lid,i)=>({hinge:local(world(lid)),mouth:local(world(mouths[i]))}))
   }
-  const box=(x,y,z,w,h,d,m)=>part(new THREE.BoxGeometry(w,h,d),m,x,y,z)
-  const cyl=(x,y,z,r,h,m)=>part(new THREE.CylinderGeometry(r,r,h,16),m,x,y,z)
-  const profile=[[-1,.11],[-.94,.18],[-.83,.46],[-.73,.76],[-.58,.96],[-.38,1],[.69,1],[.81,.965],[.9,.82],[.966,.53],[.992,.28],[1,0]]
-  const shape=new THREE.LatheGeometry(profile.map(([x,f])=>new THREE.Vector2(f*r,L*x)),22)
-  shape.rotateZ(-Math.PI/2)
-  part(shape,dark,0,.09)
-  const top=r+.09,sail=long?1.25:.54
-  box(.22,top-.022,0,L*1.32,.071,.29,deck)
-  for(const s of [-1,1]){
-   box(.21,top-.051,s*.176,L*1.31,.022,.026,rim)
-   box(-L*.836,.10,s*.31,.31,.052,.54,dark).rotation.y=s*.26
-   box(sail,top+.208,s*.205,.23,.046,.4,dark)
-   box(sail,top+.32,s*.106,.31,.066,.013,team)
-  }
-  box(sail,top+.19,0,.43,.4,.21,dark)
-  for(const x of [sail-.21,sail+.21])cyl(x,top+.19,0,.104,.39,dark)
-  box(sail,top+.397,0,.42,.023,.18,rim)
-  for(const x of [sail-.1,sail+.08]){
-   cyl(x,top+.5,0,.022,.24,rim)
-   cyl(x,top+.637,0,.036,.061,deck)
-  }
-  box(-.835*L,.32,0,.266,.71,.075,dark).rotation.z=.25
-  box(-.86*L,.56,0,.27,.083,.08,team).rotation.z=.25
-  for(let j=0;j<7;j++){
-   const a=j*Math.PI*2/7
-   box(-L,.11+.107*Math.cos(a),.107*Math.sin(a),.052,.228,.04,brass).rotation.set(a,.34,0)
-  }
-  if(long){
-   box(-.21,top-.01,0,2.21,.156,.483,dark)
-   for(let i=0;i<8;i++)for(const z of [-.114,.114]){
-    const x=-1.14+i*.26
-    cyl(x,top+.079,z,.102,.034,rim)
-    cyl(x,top+.10,z,.08,.023,deck)
-   }
-  }else{
-   for(const x of [-.88,-.68,-.48,1.4])cyl(x,top+.014,0,.089,.032,rim)
-  }
-  box(1.69,top+.017,0,.124,.024,.29,team)
-  const batches=collect({root,team},1,new V(),{},()=> 'body')
-  const portrait=next++,frame=raster(atlas,portrait,side,batches,{},0,null,1.46)
-  catalog[k]={kit:true,name:long?'Missile submarine':'Attack submarine',source:'kit',portrait,...frame,footprint:[L*2,r*2],
-   s:1,keys:['body'],frames:[[[encode(batches.body),0,0,0]]],tip:[L,.12,0],tipPart:0,turret:false}
  }
 }
 

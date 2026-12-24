@@ -274,6 +274,9 @@ func make(u):
    if def.get("sub",false):
     v.material_override=team_mats[seat].duplicate()
    rig.parts.append(v)
+  if model.has("tubes"):
+   rig.hatch=preload("res://hatch.gd").new(model,meshes[int(model.lidMesh)],rig.parts[0].material_override)
+   body.add_child(rig.hatch)
   if def.get("facility","")=="airport" and def.get("air",false):
    # The authored arch has a 70m opening on an 84m apron. Use the
    # actual moving parts, including wingtip controls, to size taxiing jets.
@@ -361,7 +364,7 @@ func update(u,dt,time,instant=false):
   if rig.has("hatch"):rig.hatch.advance(dt)
   var submerged=u.size()>34 and u[34] and u[34].submerged
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
-  b.position.y=-.24*rig.prog
+  b.position.y=-model.dive*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
   rig.shadow.visible=rig.prog<.5
  if rig.has("shadow"):
@@ -760,9 +763,6 @@ func aim_launch(f,amount):
  var rig=objs.get(int(f.from))
  if not rig or not rig.get("model"):return
  if f.k=="missileSub":
-  if not rig.has("hatch"):
-   rig.hatch=preload("res://hatch.gd").new()
-   rig.body.add_child(rig.hatch)
   rig.hatch.open(int(f.t),amount)
  elif f.k=="mortar":
   rig.yaw=lerp_angle(rig.yaw,f.angle,amount)
@@ -800,7 +800,7 @@ func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
  if f.k=="missileSub" and rig and rig.has("hatch"):
-  return rig.hatch.global_position
+  return rig.hatch.socket()
  if rig and rig.get("model") and rig.model.get("flat",false) and rig.has("tile"):
   var tip=defense_tip(rig,f.k)
   if tip!=null:return rig.root.position+tip
@@ -830,6 +830,7 @@ func infantry_frame(rig,seat,pose):
 
 func unit_layers(rig,mask):
  for part in rig.parts:part.layers=mask
+ if rig.has("hatch"):rig.hatch.layers=mask
  if rig.has("sprite"):rig.sprite.layers=mask
 
 # Death events transfer the visible rig out of the selection/render registry.
