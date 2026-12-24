@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {World,cell,N} from '../engine/sim.mjs'
 import {regions} from '../engine/regions.mjs'
 import {steer,detour,indexTraffic} from '../engine/traffic.mjs'
+import {types} from '../engine/roster.mjs'
 
 function arena(){
  const w=new World({players:[{civ:0},{civ:1}],seed:301,map:0})
@@ -203,7 +204,7 @@ console.log('Pass: builders detour around parked armor without displacing or cro
 // Exit searches must not project recruits or passengers across an
 // enclosure. A friendly gate can lead to a free slot beyond the gate.
 for(const kind of ['camp','apc','bunker','fort']){
- const w=arena(),size={camp:3,apc:1,bunker:2,fort:5}[kind]
+ const w=arena(),size=kind==='apc'?1:types[kind].size
  const center=100+(size%2)*.5,base=w.add(0,kind,center,center)
  const low=100-Math.floor(size/2),high=low+size
  for(let i=low;i<high;i++){

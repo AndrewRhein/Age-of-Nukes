@@ -6,7 +6,9 @@ dest=${RUNNER_TEMP:-$(mktemp -d)}
 out=$(mktemp -d "$dest/pc-update.XXXXXXXX")
 mkdir -p "$out/engine"
 npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+cp data/models.json "$out/models-before-bake.json"
 node tools/bake.mjs
+node tools/model_index_test.mjs "$out/models-before-bake.json"
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
@@ -25,14 +27,22 @@ node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
 node tools/chat_test.mjs
+node tools/islands_test.mjs
+node tools/setup_test.mjs
 node tools/check.mjs
 godot --headless --import
+timeout 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/crew_test.gd 2>&1 | tee "$out/crew.log"
 if grep -q "ERROR:" "$out/crew.log"; then exit 1; fi
 timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repair.log"
 if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd
+godot --headless --script tools/fx_test.gd
+timeout 60 godot --headless --script tools/battlefield_test.gd 2>&1 | tee "$out/battlefield.log"
+if grep -q "ERROR:" "$out/battlefield.log"; then exit 1; fi
+timeout 60 godot --headless --script tools/islands_test.gd 2>&1 | tee "$out/islands.log"
+if grep -q "ERROR:" "$out/islands.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=strategy 2>&1 | tee "$out/strategy.log"
 if grep -q "ERROR:" "$out/strategy.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"
@@ -41,6 +51,13 @@ timeout 35 godot --headless -- --test=orders 2>&1 | tee "$out/orders.log"
 if grep -q 'ERROR:' "$out/orders.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=branches 2>&1 | tee "$out/branches.log"
 if grep -q 'ERROR:' "$out/branches.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=runway 2>&1 | tee "$out/runway.log"
+grep -q 'bomber sortie complete' "$out/runway.log"
+if grep -q 'ERROR:' "$out/runway.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=commands 2>&1 | tee "$out/commands.log"
+if grep -q 'ERROR:' "$out/commands.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=launch 2>&1 | tee "$out/launch.log"
+if grep -q 'ERROR:' "$out/launch.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"

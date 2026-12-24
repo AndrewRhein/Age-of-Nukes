@@ -4,6 +4,9 @@ var meshes=[]
 var textures={}
 var team_mats=[]
 var quad=QuadMesh.new()
+# Gates fold their sprite onto solid boxes, so they need vertices inside the quad.
+var fine_quad=QuadMesh.new()
+var outlines
 var shadow_plane=PlaneMesh.new()
 var shades=[]
 var sheets={}
@@ -11,13 +14,23 @@ var scene
 var fog
 var objs={}
 var remains=[]
+# Lasting ground scars where buildings fell, oldest first.
+var scars=[]
+const SCAR_CAP=64
+const RUBBLE_SECONDS=90.
+var scar_shader=preload("res://scar.gdshader")
 var incoming={}
 var study_skin=0
 var plume=ShaderMaterial.new()
+var fx
 var burnt
 const ARMOR=["tank","lightTank","heavyTank","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
 var surface
 var palette=[]
+# Seat colours follow the setup screen. The base lists keep the catalog order.
+var base_palette=[]
+var base_mats=[]
+var desert=false
 var unit_defs
 var roster
 var mini
@@ -34,8 +47,9 @@ func _init(parent):
  plume.shader=preload("res://exhaust.gdshader")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  unit_defs=db.types
- for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships","wild"]:
+ for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships"]:
   textures[key]=load("res://art/"+key+".webp")
+ textures.nature=load("res://art/nature.png")
  textures.shared=load("res://art/shared.png")
  for model in db.catalog.values():
   if model.get("marine",false):
@@ -60,9 +74,13 @@ func _init(parent):
   palette.append(color)
   m.set_shader_parameter("team",Vector3(color.r,color.g,color.b))
   team_mats.append(m)
+ base_palette=palette.duplicate()
+ base_mats=team_mats.duplicate()
  burnt=team_mats[0].duplicate()
  burnt.set_shader_parameter("scorch",1.)
  burnt.set_shader_parameter("team",Vector3(.15,.12,.08))
+ fine_quad.subdivide_width=47
+ fine_quad.subdivide_depth=47
  shadow_plane.size=Vector2.ONE
  for x in [0.,1.]:
   var mat=ShaderMaterial.new()
@@ -74,6 +92,7 @@ func _init(parent):
  white.fill(Color.WHITE)
  white.generate_mipmaps()
  fog=ImageTexture.create_from_image(white)
+ fx=preload("res://projectiles.gd").new(scene,textures.effects,team_mats)
 
 var shade
 var visibility
@@ -88,9 +107,15 @@ func set_fog(b64,mask):
  fog.update(img)
 
 func reset():
+ outlines=null
  for child in scene.get_children():child.queue_free()
+ fx.clear()
+ palette=base_palette.duplicate()
+ team_mats=base_mats.duplicate()
  objs.clear()
  remains.clear()
+ scars.clear()
+ scar_tick=-1.
  incoming.clear()
  sheets.clear()
  throttle=false
@@ -105,29 +130,46 @@ func piece(parent,mesh,mat):
 
 func battlefield(info):
  reset()
+ outlines=preload("res://outlines.gd").new()
+ scene.add_child(outlines)
  throttle=info.stress
  roster=info.players
+ for i in roster.size():
+  var c=int(roster[i].get("color",i))%base_palette.size()
+  palette[i]=base_palette[c]
+  team_mats[i]=base_mats[c]
+ desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
  var height=Image.create_from_data(208,208,false,Image.FORMAT_L8,raw)
  var mi=Image.create_empty(208,208,false,Image.FORMAT_RGB8)
  for i in raw.size():
   var t=raw[i]
-  mi.set_pixel(i%208,i/208,Color("365632") if t>150 else (Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
+  var dry=Color("c9a866") if desert else Color("365632")
+  mi.set_pixel(i%208,i/208,dry if t>150 else (Color("d2b77a") if desert and t>=128 else Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
  for o in info.nodes:
-  if int(o[5])==1:mi.set_pixel(int(o[1]),int(o[2]),Color("203e2a"))
+  if int(o[5])==1:mi.set_pixel(int(o[1]),int(o[2]),Color("4d6b2c") if desert else Color("203e2a"))
  mini=ImageTexture.create_from_image(mi)
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
+ mat.set_shader_parameter("desert",1. if desert else 0.)
  mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
  mat.set_shader_parameter("visibility_map",fog)
  var plane=PlaneMesh.new()
  plane.size=Vector2(208,208)
  surface=piece(scene,plane,mat)
  surface.position=Vector3(104,-.025,104)
+ # Oil reserves read on the ground itself: stained earth, a capped wellhead, stakes and drums.
+ var oilfield=db.catalog.get("oilfield")
+ if oilfield:
+  for a in info.get("oilFields",[]):
+   var spot=piece(scene,quad,sheet(oilfield.texture,int(oilfield.slot),int(oilfield.cols),int(oilfield.rows),0,oilfield.anchor,false,true))
+   spot.position=Vector3(a[0],.004,a[1])
+   spot.scale=Vector3.ONE*oilfield.span
+   spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
 
-func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
- var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")
+func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=Vector2.ZERO):
+ var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")+("-lot%.2fx%.2f"%[solid.x,solid.y] if solid!=Vector2.ZERO else "")
  if sheets.has(tag):return sheets[tag]
  # Building-standard sheets load on first use: one per building or city style.
  if not textures.has(key) and key.begins_with("b:"):textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
@@ -140,7 +182,7 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false):
  m.set_shader_parameter("is_ground",flat)
  m.set_shader_parameter("projected_ground",ground)
  m.set_shader_parameter("blueprint",plan)
- m.set_shader_parameter("steel",key=="wild" and i==8)
+ m.set_shader_parameter("lot",solid)
  var c=palette[team]
  m.set_shader_parameter("team",Vector3(c.r,c.g,c.b))
  sheets[tag]=m
@@ -152,6 +194,9 @@ func add_shadow(parent,sx,sz,box=false):
  sh.position=Vector3(0.,.006,0.) if box else Vector3(.065,.006,.038)
  return sh
 
+# Trees, berry bushes and ore heaps come from one baked sheet (vehicle-models/building-standard/
+# nature, baked by bake/nature.cjs). o: id, x, y, sprite number, scale, resource, stage.
+var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
 func plant(o):
  var id=int(o[0])
  if objs.has(id):return
@@ -159,10 +204,13 @@ func plant(o):
  var root=Node3D.new()
  root.position=Vector3(o[1],0,o[2])
  scene.add_child(root)
- var s=o[4]*(2.5 if tree else 1.45)
- add_shadow(root,s*.8,s*.63)
- var img=piece(root,quad,sheet("wild",int(o[3]),4,4,0,.924 if tree else .798))
- img.scale=Vector3.ONE*s
+ var frames=nature.kinds.get(str(int(o[3])),nature.kinds["0"])
+ var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
+ var s=o[4]*(1. if tree else .82)
+ var felled=tree and stage>0
+ add_shadow(root,s*(1.5 if tree and not felled else 1.1)*(.62 if felled else 1.),s*(1.15 if tree else .85)*(.62 if felled else 1.))
+ var img=piece(root,quad,sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor))
+ img.scale=Vector3.ONE*s*nature.span
  img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
  objs[id]={"root":root,"tree":true}
 
@@ -183,8 +231,9 @@ func lot(model,x,y):
 # Real overall length in meters, rotors included. Display size grows with
 # the 0.55 power of length so a bomber reads larger than a fighter without
 # covering a city block. A fighter keeps its current 2.56-tile footprint.
+# Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"airlift":44.,"awacs":46.,
- "apache":17.7,"lift":30.,"drone":8.,"strikeDrone":11.}
+ "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
 func air_size(k):
  return 2.556*pow(AIR_LENGTH[k]/19.,.55)
 
@@ -214,6 +263,7 @@ func make(u):
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
+ if b and not def.get("surface",false) and k!="field":clear_scars(u[3],u[4],def.get("span",size))
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])
@@ -230,8 +280,8 @@ func make(u):
  if model and model.get("kit",false):
   rig.low=false
   if model.get("flat",false) or model.get("marine",false):
-   rig.sprite=piece(body,quad,null)
-   rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+   rig.sprite=piece(body,fine_quad if k=="gate" else quad,null)
+   rig.sprite.custom_aabb=AABB(Vector3(-1.6,-.2,-1.6),Vector3(3.2,1.6,3.2)) if k=="gate" else AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
    rig.sprite.scale=Vector3.ONE*model.span
    return rig
  rig.low=throttle and model!=null and not model.get("kit",false) and (k in layered or k in crew)
@@ -261,6 +311,9 @@ func make(u):
    if def.get("sub",false):
     v.material_override=team_mats[seat].duplicate()
    rig.parts.append(v)
+  if model.has("tubes"):
+   rig.hatch=preload("res://hatch.gd").new(model,meshes[int(model.lidMesh)],rig.parts[0].material_override)
+   body.add_child(rig.hatch)
   if def.get("facility","")=="airport" and def.get("air",false):
    # The authored arch has a 70m opening on an 84m apron. Use the
    # actual moving parts, including wingtip controls, to size taxiing jets.
@@ -275,7 +328,7 @@ func make(u):
   rig.sprite=sprite
   sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
   if b and k!="field":
-   sprite.material_override=sheet("town",int(def.img),4,4,seat,.728)
+   sprite.material_override=sheet("town",int(def.img),4,4,seat,.728,false,false,false,Vector2.ONE*maxf(0.,size*.5-.2))
    sprite.scale=Vector3.ONE*size*1.55
  return rig
 
@@ -288,7 +341,9 @@ func update(u,dt,time,instant=false):
  if rig and rig.model and not rig.model.get("kit",false) and (k in layered or k in crew) and throttle!=rig.low:
   remove(id)
   rig=null
- if rig==null:rig=make(u)
+ if rig==null:
+  rig=make(u)
+  if not d.get("b",false):unit_layers(rig,3)
  var a=rig.root
  var b=rig.body
  var model=rig.model
@@ -330,8 +385,10 @@ func update(u,dt,time,instant=false):
   if rig.has("jets"):
    for jet in rig.jets:
     jet.visible=u[11]!=0
-    var pulse=1.+.085*sin(time*41.+id)+.055*cos(time*29.+jet.position.z*7.)
-    jet.scale=Vector3((.51 if air else .29)*pulse,.17 if u[1]=="fighter" else .24,1.)
+    var pulse=1.+.064*sin(time*41.+id)+.052*cos(time*29.+jet.position.z*7.)
+    var thrust=1.-.68*approach if air else .27+.91*rotate
+    var diameter=.27 if u[1]=="fighter" else .39
+    jet.scale=Vector3((.19+.88*thrust)*pulse,diameter*(.71+.29*thrust),1.)
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
@@ -341,9 +398,10 @@ func update(u,dt,time,instant=false):
   b.scale=Vector3.ONE*display_scale*rig.model.s
   rig.shadow.scale=rig.shadow_size*display_scale
  if d.get("sub",false):
+  if rig.has("hatch"):rig.hatch.advance(dt)
   var submerged=u.size()>34 and u[34] and u[34].submerged
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
-  b.position.y=-.24*rig.prog
+  b.position.y=-model.dive*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
   rig.shadow.visible=rig.prog<.5
  if rig.has("shadow"):
@@ -354,8 +412,19 @@ func update(u,dt,time,instant=false):
  if u[16]!=rig.last:
   rig.fire=0.
   rig.last=u[16]
+  rig.shots=rig.get("shots",0)+1
  if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
  rig.fire+=dt
+ if u[1]=="airport":
+  # The simulation opens the hangar doors ahead of a departure and for an
+  # arrival. Follow its 0..1 state so the leaves glide rather than step.
+  var opening=clampf(float(u[14]),0.,1.)
+  rig.doors=opening if instant or rig.first else move_toward(rig.get("doors",opening),opening,dt*1.9)
+ # Indirect fire raises the gun or the rocket pod while it is in action, so
+ # the round leaves at the angle it climbs; it lowers again for travel.
+ if u[1] in ELEVATE:
+  var want=float(ELEVATE[u[1]]) if rig.get("shots",0)>0 and rig.fire<4.5 else 0.
+  rig.elev=move_toward(rig.get("elev",0.),want,dt*1.6)
  rig.first=false
  if d.get("surface",false) and u[1]!="pipe" and not (model and model.get("flat",false)):return
  var step=int(u[10]*8.)
@@ -434,9 +503,58 @@ func update(u,dt,time,instant=false):
  else:b.scale.y=1.
 
 
+# The solid parts of a gate as boxes in metres, the model running along Z:
+# the two towers or jamb piers on the outer tiles, the leaves across the
+# opening while they are shut, and the portal truss of the heavy gate. The
+# frame is turn + 2*open + 4*heavy, as engine/barriers.mjs picks it. Boxes
+# run tall so towers and masts hide what stands behind them.
+const GATE_BOXES={
+ "heavy":[[Vector3(-2.25,0.,4.8),Vector3(2.25,16.,9.6)],[Vector3(-2.25,0.,-9.6),Vector3(2.25,16.,-4.8)],[Vector3(-.85,6.3,-4.8),Vector3(.85,16.,4.8)]],
+ "light":[[Vector3(-1.75,0.,4.8),Vector3(1.75,16.,9.6)],[Vector3(-1.75,0.,-9.6),Vector3(1.75,16.,-4.8)]],
+ "leaves":{"heavy":[Vector3(-.3,0.,-4.8),Vector3(.3,6.,4.8)],"light":[Vector3(-.35,0.,-4.8),Vector3(.35,5.1,4.8)]}}
+func gate_material(base,frame,span):
+ var tag="gate-%d-%d"%[base.get_instance_id(),frame]
+ if sheets.has(tag):return sheets[tag]
+ var kind="heavy" if (frame&4) else "light"
+ var list=GATE_BOXES[kind].duplicate()
+ if not (frame&2):list.append(GATE_BOXES.leaves[kind])
+ var lo=PackedVector3Array()
+ var hi=PackedVector3Array()
+ # One tile is 4.8 m and the sprite is span tiles wide. A turned gate runs along X.
+ var k=1./(4.8*float(span))
+ for b in list:
+  var a=b[0]*k
+  var c=b[1]*k
+  if frame&1:
+   a=Vector3(a.z,a.y,a.x)
+   c=Vector3(c.z,c.y,c.x)
+  lo.append(Vector3(minf(a.x,c.x),a.y,minf(a.z,c.z)))
+  hi.append(Vector3(maxf(a.x,c.x),c.y,maxf(a.z,c.z)))
+ var m=base.duplicate()
+ m.set_shader_parameter("boxes",list.size())
+ m.set_shader_parameter("box_lo",lo)
+ m.set_shader_parameter("box_hi",hi)
+ sheets[tag]=m
+ return m
+
 # One frame of a building sheet: texture, slot, columns, rows, span and anchor.
-func frame_sheet(f,seat):
- return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor)
+func frame_sheet(f,seat,solid=Vector2.ZERO):
+ return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor,false,false,false,solid)
+
+# Half extents along world x and z of the solid a building frame stands on,
+# kept a little inside the art so troops hugging a wall still draw over it.
+# Friendly troops walk through a gate, so only its arch line counts.
+func depth_lot(k,model,variant=0):
+ var fp=model.get("footprint",[1,1])
+ var x=float(fp[0])
+ var z=float(fp[1])
+ if k=="gate":
+  x=0.
+  z=maxf(float(fp[0]),float(fp[1]))
+  if int(variant)%2==1:
+   x=z
+   z=0.
+ return Vector2(maxf(0.,x*.5-.2),maxf(0.,z*.5-.2))
 
 func site_tile(model,frame):
  if not model.has("variants"):return model
@@ -470,6 +588,12 @@ func update_kit(rig,u,d,seat,air,time,action):
  if model.get("marine",false):
   var c=model.clips
   var pose=c.idle
+  # The worker walks, carries its load on the shoulder and swings its wrench at work.
+  if c.has("work"):
+   if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+   elif action==2:pose=c.work+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+   infantry_frame(rig,seat,int(pose))
+   return
   var still=action==0
   var brace=still and u.size()>28 and u[28]=="stand"
   var low=rig.get("kneel_time",0.)
@@ -488,6 +612,7 @@ func update_kit(rig,u,d,seat,air,time,action):
  # the site, so pausing, leaving sight and returning never restart the art.
  var tile=site_tile(model,u[14])
  rig.tile=tile
+ rig.variant=u[14]
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
@@ -500,7 +625,7 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.sprite=piece(body,quad,null)
     rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
    rig.sprite.scale=Vector3.ONE*stage.span
-   rig.sprite.material_override=frame_sheet(stage,seat)
+   rig.sprite.material_override=frame_sheet(stage,seat,depth_lot(u[1],model,u[14]))
    rig.work=slot
   return
  if rig.has("work"):
@@ -534,7 +659,9 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned)
+   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2.ZERO if floor_tile or u[1]=="gate" else depth_lot(u[1],model,u[14]))
+   # Gates get stand-in boxes for their towers and opening instead of a solid lot.
+   if u[1]=="gate":base=gate_material(base,int(u[14]),tile.span)
    rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
    rig.tile=tile
    rig.damage=level
@@ -548,25 +675,18 @@ func update_kit(rig,u,d,seat,air,time,action):
   rig.damage=level
  body.rotation.y=-rig.yaw
  if not d.get("b",false) and not d.get("air",false):vehicle_motion(rig,d,u,time)
+ if u[1]=="silo":silo_launch(rig,float(u[14]))
  for j in rig.parts.size():
   var part=rig.parts[j]
+  if u[1]=="airport":
+   var leaf=model.keys[j]
+   # Telescoping leaves: each slides its own distance into the pylon pocket.
+   if leaf.begins_with("door"):part.position.z=float(model.doors[leaf])*smoothstep(0.,1.,rig.doors)
+   continue
   if u[1]=="fpv":
    if model.keys[j].begins_with("blade"):part.rotation.y=time*37.+j
    continue
-  if u[1]=="silo":
-   body.rotation.y=0.
-   var phase=float(u[14])
-   var travel=smoothstep(0.,16.,phase)*(1.-smoothstep(63.,82.,phase))
-   var rise=lerpf(-model.missileHeight,1.12,smoothstep(16.,44.,phase))+pow(maxf(0.,phase-50.)*.26,2.)
-   match model.keys[j]:
-    "west":part.position.x=-model.travel*travel
-    "east":part.position.x=model.travel*travel
-    "missile","plume":
-     var plume=model.keys[j]=="plume"
-     part.visible=phase>16. and phase<68. and (not plume or phase>45.)
-     part.position.y=rise
-     if plume:part.scale.y=.85+.14*sin(time*43.)
-   continue
+  if u[1]=="silo":continue
   if u[1]=="pipe":
    var mask=int(u[34].mask) if u.size()>34 and u[34] else 15
    part.visible=j==0 or bool(mask & (1<<(j-1)))
@@ -579,10 +699,11 @@ func update_kit(rig,u,d,seat,air,time,action):
     part.visible=u.size()<=34 or not u[34] or u[34].load>0
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
+    var lift=float(rig.get("elev",0.))
     if model.keys[j]=="barrel":
-     var rest=model.frames[0][j]
      var kick=model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.)
-     part.position=Vector3(rest[1],rest[2],rest[3])-part.transform.basis.x*kick
+     pose_barrel(rig,lift,kick)
+    elif not model.keys.has("barrel"):part.rotation.z=lift
    "rotor":part.rotation.y=time*18.
    "tail":part.rotation.z=time*31.
    "stabL","stabR":
@@ -595,6 +716,7 @@ func update_kit(rig,u,d,seat,air,time,action):
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
 
+const ELEVATE={"arty":.52,"mlrs":.36}
 const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
 # Hulls answer to their own movement: they squat when they pull away, dip when
 # they stop, lean out of turns and rock back when the main gun fires. Ships
@@ -691,8 +813,85 @@ func trail(rig,sea):
  rig.root.add_child(p)
  return p
 
-# Reuse the missile mesh from the public launch. Only the announced
-# impact point and timer are needed, even if the original silo is gone.
+# The launch sequence, by simulation ticks since the order: the doors roll
+# back, steam vents from the shaft while the missile rises on its elevator,
+# ignition floods the pad with smoke near tick 42 and the missile hangs on
+# its flame until the point of no return (tick 50), then climbs ever faster
+# into a long smoke column that outlives it.
+static func silo_rise(phase,height):
+ if phase<42.:return lerpf(-height,.5,smoothstep(16.,42.,phase))
+ if phase<50.:return .5+(phase-42.)*.09
+ var s=phase-50.
+ return 1.22+.072*s+.11*s*s
+
+func silo_launch(rig,phase):
+ var model=rig.model
+ rig.body.rotation.y=0.
+ var travel=smoothstep(0.,16.,phase)*(1.-smoothstep(63.,82.,phase))
+ var rise=silo_rise(phase,model.missileHeight)
+ var rocket=rig.parts[model.keys.find("missile")]
+ rig.parts[model.keys.find("west")].position.x=-model.travel*travel
+ rig.parts[model.keys.find("east")].position.x=model.travel*travel
+ rocket.visible=phase>16. and phase<84.
+ rocket.position.y=rise
+ if not rig.has("shaft"):
+  var box=rocket.get_aabb()
+  rig.shaft=Vector3(box.get_center().x,0.,box.get_center().z)
+ var last=float(rig.get("launch_phase",-1.))
+ rig.launch_phase=phase
+ var step=phase-last
+ if last<0. or step<0. or step>30.:
+  # A new launch, a jump into the middle of one, or the study loop.
+  rig.column=1.
+  rig.vent=0.
+  return
+ var now=fx.clock
+ var shaft=rig.root.to_global(rig.shaft)
+ var nozzle=rocket.to_global(Vector3(rig.shaft.x,0.,rig.shaft.z))
+ # Steam vents from the shaft while the doors open and the missile rises.
+ if phase>2. and phase<42.:
+  rig.vent+=step
+  while rig.vent>=1.2:
+   rig.vent-=1.2
+   var dir=Vector3(randf_range(-1,1),0,randf_range(-1,1)).normalized()
+   fx.puff(shaft+dir*randf_range(.3,1.3)+Vector3(0,.3,0),dir*.5+Vector3(0,1.5,0),now,2.8,.8,2.6,Color(.96,.96,.95,.55),1.,.35)
+ # Ignition: a flash and a ground cloud bursting out of the shaft.
+ if last<42. and phase>=42.:
+  fx.flash(shaft+Vector3(0,1.,0),now,.5,7.,Color(1.,.82,.5),0)
+  fx.flash(shaft+Vector3(0,.8,0),now,.25,4.5,Color(1.,.9,.7),2)
+  for j in 26:
+   var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/26.+randf()*.2)
+   fx.puff(shaft+Vector3(0,.4,0),dir*randf_range(3.5,6.5)+Vector3(0,.7,0),now+randf()*.15,randf_range(6.,8.5),1.5,randf_range(4.5,6.5),Color(.87,.85,.81,.85),1.25,.2)
+ # The exhaust keeps billowing out of the shaft until the missile clears.
+ if phase>=42. and phase<62.:
+  rig.vent+=step
+  var strength=1.-smoothstep(50.,62.,phase)
+  while rig.vent>=.6:
+   rig.vent-=.6
+   var dir=Vector3(randf_range(-1,1),0,randf_range(-1,1)).normalized()
+   fx.puff(shaft+Vector3(0,.5,0),dir*randf_range(2.,4.)*strength+Vector3(0,1.2,0),now,randf_range(4.,6.),1.,3.2,Color(.83,.81,.77,.75*strength+.1),1.2,.25)
+ # Flame, glow and the smoke column while the missile is out.
+ if rocket.visible and phase>=42.:
+  var speed=0. if phase<50. else (.072+.22*(phase-50.))*10.
+  var long=lerpf(2.6,10.,clampf(speed/40.,0.,1.))
+  var flicker=.9+.1*sin(now*61.)+.05*sin(now*37.)
+  fx.light(nozzle,1.,Color(1.,.6,.24,.95),3,Vector3.UP*long*flicker,1.7)
+  fx.light(nozzle,1.,Color(1.,.92,.74,1.),3,Vector3.UP*long*.55*flicker,.8)
+  fx.light(nozzle-Vector3(0,.4,0),5.*flicker,Color(1.,.58,.22,.9),0)
+  fx.light(nozzle-Vector3(0,.2,0),2.4*flicker,Color(1.,.85,.6,.9),2)
+  var low=1.-smoothstep(2.,14.,nozzle.y)
+  if low>0.:fx.light(shaft+Vector3(0,.2,0),8.*low,Color(1.,.55,.2,.55*low),0)
+  if phase>=44.:
+   while rig.column<minf(nozzle.y-.4,48.):
+    var h=rig.column
+    rig.column+=.36
+    var jitter=Vector3(randf_range(-.25,.25),0,randf_range(-.25,.25))
+    fx.puff(Vector3(shaft.x,h,shaft.z)+jitter,jitter*.9+Vector3(.15,0,.05),now,randf_range(9.,12.),1.5+h*.02,4.4+h*.06,Color(.89,.88,.86,.8),.5,.08)
+
+# The incoming warhead needs only the announced impact point and timer, so it
+# descends even if the silo is gone. It falls steeply out of the sky with a
+# glowing plasma sheath and a long trail; the strike's impact events explode.
+const REENTRY=34.
 func update_strikes(strikes,tick):
  if not strikes and not incoming:return
  var active={}
@@ -702,30 +901,103 @@ func update_strikes(strikes,tick):
  for id in incoming:
   var prior=incoming[id].get_meta("strike")
   if prior.end>tick and not strikes.any(func(s):return int(s.from)==id):flying.append(prior)
+ var axis=Vector3(-.36,1.,-.22).normalized()
  for strike in flying:
   var left=strike.end-tick
-  if left>24. or left<=0.:continue
+  if left>REENTRY or left<=0.:continue
   var id=int(strike.from)
-  var model=db.catalog.silo
   if not incoming.has(id):
-   var index=model.keys.find("missile")
-   var mesh=meshes[int(model.frames[0][index][0])]
-   incoming[id]=piece(scene,mesh,team_mats[int(strike.i)])
-   incoming[id].rotation.z=PI-.32
+   fx.ensure()
+   incoming[id]=piece(scene,fx.bodies.rv,team_mats[int(strike.i)])
    incoming[id].set_meta("strike",strike)
-  var rocket=incoming[id]
-  var axis=rocket.transform.basis.y
-  var t=1.-left/24.
-  rocket.position=Vector3(strike.x,0.,strike.y)-axis*(model.missileHeight+27.*(1.-t*t))
+   incoming[id].set_meta("trail",-1.)
+  var rv=incoming[id]
+  var t=1.-left/REENTRY
+  var reach=74.*pow(1.-t,1.45)
+  var ground=Vector3(strike.x,0.,strike.y)
+  var nose=ground+axis*reach
+  rv.transform=Transform3D(fx.aim(-axis)*Basis().scaled(Vector3.ONE*1.25),nose)
+  var heat=smoothstep(.0,.35,t)
+  fx.light(nose,1.,Color(1.,.82,.55,1.),1,-axis*(5.+7.*heat),.75+.5*heat)
+  fx.light(nose,1.,Color(1.,.45,.18,.6),1,-axis*(12.+10.*heat),1.8)
+  fx.light(nose,2.4+1.4*heat,Color(1.,.85,.65,.95),0)
+  # Smoke trail, emitted by distance and left hanging in the sky.
+  var last=float(rv.get_meta("trail"))
+  if last<0.:last=reach
+  while last-.7>reach:
+   last-=.7
+   if last<60.:
+    var at=ground+axis*(last+1.)
+    fx.puff(at+Vector3(randf_range(-.15,.15),0,randf_range(-.15,.15)),Vector3(randf_range(-.2,.2),0,randf_range(-.2,.2)),fx.clock,randf_range(5.,7.),1.,3.2,Color(.66,.63,.6,.66),.8,.05)
+  rv.set_meta("trail",last)
   active[id]=true
  for id in incoming.keys():
   if not active.has(id):
    incoming[id].queue_free()
    incoming.erase(id)
 
+# Pitch about the trunnion at the barrel's root, not the turret pivot.
+func pose_barrel(rig,lift,kick):
+ var j=int(rig.model.keys.find("barrel"))
+ var part=rig.parts[j]
+ var rest=rig.model.frames[0][j]
+ var pivot=Vector3.ZERO
+ if lift>0.:
+  if not rig.has("trunnion"):
+   var box=part.get_aabb()
+   rig.trunnion=Vector3(box.position.x+box.size.x*.06,box.get_center().y,0.)
+  pivot=rig.trunnion
+ var yaw=Basis(Vector3.UP,rig.yaw-rig.gun)
+ var pitch=Basis(Vector3.BACK,lift)
+ part.transform=Transform3D(yaw*pitch,Vector3(rest[1],rest[2],rest[3])+yaw*(pivot-pitch*pivot))
+ part.position-=part.transform.basis.x*kick
+
+# Weapons that lay on the target or open a hatch before the round leaves.
+const WINDUP=["mortar","arty","mlrs","missileSub"]
+# amount runs 0..1 over the last moments before a queued launch, so the first
+# round of an engagement already leaves a raised gun or an open tube.
+func aim_launch(f,amount):
+ var rig=objs.get(int(f.from))
+ if not rig or not rig.get("model"):return
+ var keys=rig.model.get("keys",[])
+ if f.k=="missileSub":
+  if rig.has("hatch"):rig.hatch.open(int(f.t),amount)
+ elif f.k=="mortar":
+  rig.yaw=lerp_angle(rig.yaw,f.angle,amount)
+  var pose=rig.model.clips.fire if amount>=1. else rig.model.clips.aim
+  infantry_frame(rig,int(f.seat),int(pose))
+ elif f.k in ELEVATE and keys.has("turret"):
+  rig.gun=lerp_angle(rig.gun,f.angle,amount)
+  rig.elev=maxf(rig.get("elev",0.),float(ELEVATE[f.k])*amount)
+  var turret=rig.parts[keys.find("turret")]
+  turret.rotation.y=rig.yaw-rig.gun
+  if keys.has("barrel"):pose_barrel(rig,rig.elev,rig.model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.))
+  else:turret.rotation.z=rig.elev
+
+# The flat defenses have no live mesh socket. Approximate their local tips
+# from building-standard geometry scaled by data/building-sprites.json.
+# Match each scan to the actual animation slot on screen.
+func defense_tip(rig,k):
+ var scan=0.
+ if rig.tile.has("anim"):
+  var clip=rig.tile.anim
+  scan=sin(TAU*(rig.frame-clip.start)/clip.count)
+ match k:
+  "coastal":return Vector3(-.39,.85,0.)+Vector3.RIGHT.rotated(Vector3.UP,.22*scan)*1.88
+  "guard":return Vector3(.076,3.03,0.)+Vector3.RIGHT.rotated(Vector3.UP,-.18+.45*scan)*.967
+  "fort":return Vector3(-.39,1.86,-.287)+Vector3.RIGHT.rotated(Vector3.UP,-.5+.6*scan)*.605
+  "bunker":return Vector3(.98,.24,0.)
+  "samSite":return Vector3(.76,1.28,-.18)
+ return null
+
 func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
+ if f.k=="missileSub" and rig and rig.has("hatch"):
+  return rig.hatch.socket()
+ if rig and rig.get("model") and rig.model.get("flat",false) and rig.has("tile"):
+  var tip=defense_tip(rig,f.k)
+  if tip!=null:return rig.root.position+tip
  if rig and rig.get("model") and rig.model.tip:
   var m=rig.model
   var t=m.tip
@@ -750,6 +1022,11 @@ func infantry_frame(rig,seat,pose):
   rig.sprite.material_override=sheet(m.get("texture","marine"),frame,int(m.dirs),int(m.poses),seat,m.anchor)
   rig.frame=frame
 
+func unit_layers(rig,mask):
+ for part in rig.parts:part.layers=mask
+ if rig.has("hatch"):rig.hatch.layers=mask
+ if rig.has("sprite"):rig.sprite.layers=mask
+
 # Death events transfer the visible rig out of the selection/render registry.
 # Vanishing into fog, embarking and leaving the camera never create casualties.
 func retire(f):
@@ -760,6 +1037,8 @@ func retire(f):
  var rubble=rig.model.has("ruin")
  if not rubble and not infantry and (not f.k in ARMOR or not rig.model.get("kit",false)):return
  objs.erase(id)
+ rig.kind=f.get("k","")
+ unit_layers(rig,1)
  rig.rubble=rubble
  rig.infantry=infantry
  rig.death=f.t
@@ -774,8 +1053,9 @@ func advance_remains(tick):
   var rig=remains[idx]
   var t=(tick-rig.death)*.1
   if t<0:continue
-  var duration=60.0 if rig.rubble else 3.6 if rig.infantry else 5.0
+  var duration=RUBBLE_SECONDS if rig.rubble else 3.6 if rig.infantry else 5.0
   if t>=duration:
+   if rig.rubble and not rig.scorched:scar(rig)
    rig.root.queue_free()
    remains.remove_at(idx)
    continue
@@ -792,6 +1072,7 @@ func advance_remains(tick):
      var ruin=src.ruin2 if late else src.get("ruin",m.ruin)
      if not rig.scorched:
       rig.body.scale.y=1.
+      rig.body.rotation.y=0.
       for part in rig.parts:part.queue_free()
       rig.parts.clear()
       if not rig.has("sprite"):
@@ -799,8 +1080,11 @@ func advance_remains(tick):
        rig.sprite.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
       rig.shadow.visible=false
       rig.scorched=true
+      scar(rig)
      rig.sprite.scale=Vector3.ONE*ruin.span
-     rig.sprite.material_override=frame_sheet(ruin,rig.seat)
+     # The burning shell stands for its four seconds; the rubble that stays
+     # lies flat.
+     rig.sprite.material_override=ruin_sheet(ruin,rig.seat) if late or not src.has("ruin2") else frame_sheet(ruin,rig.seat,depth_lot(rig.get("kind",""),m,rig.get("variant",0)))
      rig.wreck=stage
   elif rig.infantry:
    var c=m.clips
@@ -820,5 +1104,65 @@ func advance_remains(tick):
     var rest=m.frames[0][j]
     p.position=Vector3(rest[1]-.17*a,rest[2]+1.27*hop-.05*a,rest[3]+rig.spin*.44*a)
     p.rotation=Vector3(.43*a*rig.spin,rig.yaw-rig.gun+rig.spin*1.18*a,.21*hop-.18*a)
-  if t>duration-.68:rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
+  if rig.rubble:
+   # Cleared rubble thins away on the spot and leaves its scar behind.
+   if t>duration-2. and rig.has("sprite"):
+    if not rig.get("clearing",false):
+     rig.sprite.material_override=rig.sprite.material_override.duplicate()
+     rig.clearing=true
+    rig.sprite.material_override.set_shader_parameter("fade",clampf((t-duration+2.)/2.,0.,1.))
+  elif t>duration-.68:rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
+ advance_scars(tick)
 
+# A wreck lies flat on the ground in its baked projection, so it never hides
+# troops or vehicles behind it.
+func ruin_sheet(f,seat):
+ return sheet(f.texture,int(f.slot),int(f.cols),int(f.rows),seat,f.anchor,false,true)
+
+# Lay a patch of beaten ground under a fallen building, sized to its lot.
+func scar(rig):
+ var at=rig.root.position
+ var fp=rig.model.get("footprint",[1,1])
+ var x=float(fp[0])
+ var z=float(fp[1])
+ if rig.get("turned",false):
+  x=float(fp[1])
+  z=float(fp[0])
+ var side=maxf(x,z)
+ var node=MeshInstance3D.new()
+ node.mesh=shadow_plane
+ node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var mat=ShaderMaterial.new()
+ mat.shader=scar_shader
+ mat.render_priority=-6
+ mat.set_shader_parameter("ground",textures.grass)
+ mat.set_shader_parameter("sight",fog)
+ mat.set_shader_parameter("seed",fmod(absf(at.x*.37+at.z*.73),17.))
+ node.material_override=mat
+ # A little wider than the lot so the edge frays into the meadow; a gate
+ # or wall run keeps its long axis.
+ var size=Vector2(maxf(x,side*.45)*1.3+.6,maxf(z,side*.45)*1.3+.6)
+ node.scale=Vector3(size.x,1.,size.y)
+ node.position=Vector3(at.x,.003,at.z)
+ scene.add_child(node)
+ scars.append({"node":node,"at":Vector2(at.x,at.z),"size":size,"fade":-1.})
+ var live=scars.filter(func(s):return s.fade<0.)
+ if live.size()>SCAR_CAP:live[0].fade=1.
+
+# Fade scars past the cap, or under a new building, over a few seconds.
+var scar_tick=-1.
+func advance_scars(tick):
+ var dt=clampf((tick-scar_tick)*.1,0.,.5) if scar_tick>=0. else 0.
+ scar_tick=tick
+ for idx in range(scars.size()-1,-1,-1):
+  var s=scars[idx]
+  if s.fade<0.:continue
+  s.fade-=dt/3.
+  if s.fade<=0.:
+   s.node.queue_free()
+   scars.remove_at(idx)
+  else:s.node.material_override.set_shader_parameter("fade",s.fade)
+
+func clear_scars(x,y,size):
+ for s in scars:
+  if s.fade<0. and absf(s.at.x-x)<size*.5+.5 and absf(s.at.y-y)<size*.5+.5:s.fade=1.

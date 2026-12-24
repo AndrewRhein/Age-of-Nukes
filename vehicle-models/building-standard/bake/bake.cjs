@@ -210,6 +210,8 @@ async function jobs() {
   list.push({ key: 'field', game: 'field', fit: lot('field'), states: ['grow1', 'grow2', 'grow3', 'build'], variants: [{ id: 'field', turn: 0 }] });
   for (const k of ['road', 'bridge']) list.push({ key: k, game: k, fit: lot(k), states: ['build'], variants: [{ id: k, turn: 0 }, { id: k + '-x', turn: 0 }] });
   list.push({ key: 'runway', game: 'runway', fit: lot('runway'), states: ['build'], variants: [{ id: 'runway', turn: 0 }] });
+  // The oil field is ground art under every oil reserve, the size of the pump's lot. It is not a game type.
+  list.push({ key: 'oilfield', game: 'oilfield', fit: lot('oil'), states: ['build'], variants: [{ id: 'oilfield', turn: 0 }] });
   // Walls are drawn at true size: one tile is 4.8 m.
   for (const k of ['wall', 'reinforced']) list.push({ key: k, game: k, metres: 4.8, variants: [0, 1].map(t => ({ id: k, turn: t })).concat([0, 1, 2, 3].map(t => ({ id: k + '-corner', turn: t }))) });
   list.push({ key: 'gate', game: 'gate', metres: 4.8, variants: [['wall-gate', 0], ['wall-gate', 1], ['wall-gate-open', 0, 'wall-gate'], ['wall-gate-open', 1, 'wall-gate'],
@@ -260,7 +262,7 @@ async function jobs() {
         for (let y = 0; y < side; y++) Buffer.from(px.buffer, y * side * 4, side * 4).copy(sheet.data, ((row * side + y) * sheet.width + col * side) * 4);
         const st = entry.states[col];
         frames[st] = row * cols + col;
-        if (st === 'build' && !['road', 'bridge', 'runway', 'field'].includes(job.game)) entry.fire = entry.fire || [], vr.fire = fireSeats(depthOf(m.pivot, side, vr.span, vr.anchor, scale), side, side / vr.span, vr.anchor, px);
+        if (st === 'build' && !['road', 'bridge', 'runway', 'field', 'oilfield'].includes(job.game)) entry.fire = entry.fire || [], vr.fire = fireSeats(depthOf(m.pivot, side, vr.span, vr.anchor, scale), side, side / vr.span, vr.anchor, px);
         dispose(m.pivot);
       });
       // Looping animation of the finished building, one row below the states.

@@ -1,10 +1,12 @@
 import {observe} from './recon.mjs'
-import {workTicks,oilRate,capacity} from './gathering.mjs'
+import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
+import {workTicks,oilRate,capacity,nodeStage} from './gathering.mjs'
 import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
-import {World,N,nations,types,cell,sight} from './sim.mjs'
+import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
+import {startPoints,desert,desertPlan,terrainAt,biomes} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
 const send=data=>socket.write(JSON.stringify(data)+'\n')
@@ -13,6 +15,8 @@ socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=new Set(),online=false
 let survey=0
+// Depletion stage last sent per resource node: a tree is felled once cut, bushes and heaps shrink in thirds.
+let stages=new Map()
 let explored=new Uint8Array(N*N)
 import {tileFrame,barrier,lineQuote} from './barriers.mjs'
 import {front} from './conquest.mjs'
@@ -21,9 +25,17 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN24 '
+const protocol='AoN27 '
 const compatible=r=>typeof r?.name==='string'&&
- (r.name.startsWith(protocol+'C ')||r.name.startsWith(protocol+'S '))
+ r.name.startsWith(protocol)&&/^[CS][GODIT]? /.test(r.name.slice(protocol.length))
+// Keep the identity of every newer map in the versioned room prefix. The relay
+// only understands the original three map indices, even when listing a room.
+const mapTags={3:'G',4:'O',5:'D',[ISLANDS]:'I',[TEAM_ISLANDS]:'T'}
+function decode(r){
+ const title=r.name.slice(protocol.length)
+ const extra=+Object.keys(mapTags).find(k=>mapTags[k]===title[1])||null
+ return {...r,...(extra?{map:extra}:{}),conquest:title[0]==='C',name:title.slice(extra?3:2)}
+}
 const mismatch='Different PC game version. Restart the launcher to update.'
 let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
 const b64=a=>Buffer.from(a).toString('base64')
@@ -45,15 +57,20 @@ function fixture(){
 function terrain(){
  const nodes=w.objs.filter(u=>u.i<0)
  resources=new Set(nodes.map(u=>u.id))
+ stages=new Map()
  const p=w.players[seat]
  send({init:true,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
-   players:w.players.map(({name,civ})=>({name,civ})),
-   terrain:b64(Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
-   nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r])})
+   map:room.map|0,biome:biomes[room.map|0]||'temperate',
+   teams:w.teams,players:w.players.map(({name,civ,color},i)=>({name,civ,color:Number.isInteger(color)?color:i})),
+   terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
+   nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
+   // Every oil reserve gets its ground art from the start; fog hides what is unexplored.
+   oilFields:[...w.reserves.values()].map(a=>[a.x,a.y])})
 }
 function start(r,id=0,large=false,solo=false){
- survey=0;explored.fill(0);room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
- lastNet=Date.now();pause=stress;speed=1;queue=[];history=[];next=target=0;lastFx=-1
+ survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
+ explored.fill(!online&&r.reveal===1?108:0)
+ lastNet=Date.now();pause=stress;speed=!online&&r.speed===2?2:1;queue=[];history=[];next=target=0;lastFx=-1
  if(stress)fixture()
  if(r.front)front(w)
  terrain();snapshot()
@@ -78,7 +95,7 @@ function snapshot(){
  if(socket.writableLength>500000)return
  const contacts=new Set()
  const p=w.players[seat],units=[],lost=[],vis=new Uint8Array(N*N)
- if(stress||p.god)vis.fill(255)
+ if(stress||p.god||!online&&room.reveal===2)vis.fill(255)
  else observe(w,p,vis)
  for(const u of w.active){
   if(u.plan&&u.i!==seat)continue
@@ -87,12 +104,22 @@ function snapshot(){
    if(types[u.k].sub)contacts.add(u.id)
   }
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
-   Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(air.runwayPose(w,u)):0,u.job||'',u.fired??-100,
+   Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(air.runwayPose(w,u)):0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
    sight(u,w.players[u.i]),u.stance,u.passengers.length,u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?{load:u.trade.load,value:u.trade.value,phase:u.trade.phase}:u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):null])
  }
- for(const id of resources)if(!w.ids[id]){resources.delete(id);lost.push(id)}
- const fx=w.fx.filter(f=>f.t>lastFx&&vis[cell(f.x,f.y)])
+ const drain=[]
+ for(const id of resources){
+  const o=w.ids[id]
+  if(!o){resources.delete(id);stages.delete(id);lost.push(id);continue}
+  // Only what the seat sees now: a cut tree behind fog keeps its last known look.
+  if(!vis[cell(o.x,o.y)])continue
+  const stage=nodeStage(o)
+  if(stage!==(stages.get(id)||0)){stages.set(id,stage);drain.push([id,stage])}
+ }
+ // Everyone already saw the strike target and outcome. Individual casualties
+ // and conventional effects still require current sight.
+ const fx=w.fx.filter(f=>f.t>lastFx&&(f.nuclear===true||vis[cell(f.x,f.y)]))
  lastFx=w.tick
  const shade=Buffer.alloc(vis.length*2)
  for(let j=0;j<vis.length;j++){
@@ -111,7 +138,7 @@ function snapshot(){
   (survey<0?!w.block[-survey]:node.i===-1)
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
  send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
-  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,units,fx,
+  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
 async function api(op,extra={}){
@@ -150,18 +177,34 @@ async function handle(m){
  }
  if(m.op==='solo'){
   generation++
-  const players=Array.from({length:m.stress?4:m.front?2:m.count},(_,i)=>{
-   const c=m.stress?1:(m.civ+i)%4
-   return {name:i?nations[c][0]:m.name,civ:c,bot:i>0&&!m.stress}
+  const players=Array.from({length:m.stress?4:m.front?2:m.map===TEAM_ISLANDS?4:m.count},(_,i)=>{
+   const seat=Array.isArray(m.seats)?m.seats[i]:null
+   const c=m.stress?1:Number.isInteger(seat?.civ)?seat.civ%nations.length:(m.civ+i)%4
+   const color=Number.isInteger(seat?.color)?seat.color%colors.length:i
+   return {name:i?nations[c][0]:m.name,civ:c,color,bot:i>0&&!m.stress}
   })
-  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2},0,m.stress,true)
+  // Benchmarks and scripted scenarios keep their fixed maps and rules.
+  const custom=!m.stress&&!m.front
+  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
+   ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god}:{}},0,m.stress,true)
+ }else if(m.op==='preview'){
+  // Setup screen map preview: terrain only, no units or resources.
+  const room={map:m.map|0,size:m.size??2,seed:1}
+  const bases=startPoints(room,basepoints,N/2)
+  const plan=desert(room.map)?desertPlan(room,bases,N/2):null
+  const tiles=new Uint8Array(N*N)
+  for(let j=0;j<N*N;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%N+.5,(j/N|0)+.5,N/2,bases,plan)*15))
+  send({preview:b64(tiles),biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases:bases.slice(0,Math.max(2,Math.min(4,m.count|0)))})
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ
   try{
    const opts={...m.args}
    if(m.action==='create'){
-    opts.title=protocol+(opts.conquest?'C ':'S ')+opts.title
+    const tag=mapTags[opts.map]||''
+    opts.title=protocol+(opts.conquest?'C':'S')+tag+' '+opts.title
+    if(opts.map===TEAM_ISLANDS)opts.cap=4
+    if(tag)opts.map=0
     delete opts.conquest
    }
    if(m.action==='join'){
@@ -170,10 +213,10 @@ async function handle(m){
     if(!compatible(peek.room))throw Error(mismatch)
    }
    const v=await api(m.action,opts)
-   const decode=r=>({...r,conquest:r.name.startsWith(protocol+'C '),name:r.name.slice(protocol.length+2)})
    if(v.rooms)v.rooms=v.rooms.filter(compatible).map(decode)
    if(v.room&&!compatible(v.room))throw Error(mismatch)
    if(v.room)v.room=decode(v.room)
+   if(v.room?.start&&v.room.map===TEAM_ISLANDS&&v.room.players.length!==4)throw Error('Team Islands requires four players.')
    if(gen!==generation)return
    if(v.room){room=v.room;seat=v.seat;if(room.start){start(room,seat);return}}
    send({lobby:v})

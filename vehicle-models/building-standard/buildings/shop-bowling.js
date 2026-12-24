@@ -1,4 +1,4 @@
-// Bowling Alley (city style `shop-bowling`), 3 × 3 tiles. Replaces B-121.
+// Bowling Alley (city style `shop-bowling`), 4 × 4 tiles. Replaces B-121.
 // Shape comes from the job: a long lane hall under a low barrel vault (the lanes run along X), a glass lobby on the
 // sunlit +X front under a Googie folded-plate roof whose zig-zag sweeps up toward the street on orange V-columns,
 // and a tall sign pylon at the front corner carrying BOWL letters, a giant pin and a ball as the skyline feature.
@@ -50,7 +50,7 @@ const kit=H=>{ const {THREE,m,PI,V,R,J,cy,at,bg,shade,pick,mesh,GEO,bb,face,skin
   return {flip,word,pin,flag,cream,conc,star,plates,fascia};
 };
 
-registerBuilding({ id:'shop-bowling', name:'Bowling Alley', role:'Googie bowling center with a giant pin sign · 3 × 3 tiles', dist:94, ty:10.5, seed:121,
+registerBuilding({ id:'shop-bowling', name:'Bowling Alley', role:'Googie bowling center with a giant pin sign · 4 × 4 tiles', dist:94, ty:10.5, seed:121,
 // the pylon's bulbs chase: down both edges of the BOWL board and along the arrow to the doors, one in three dark at a time
 anim:{ frames:12, fps:6, run(root,t){ const f=Math.round(t*12)%3; root.traverse(o=>{ const r=/^chase(On|Off)(\d)$/.exec(o.name); if(r){ const off=+r[2]===f; o.visible=r[1]==='On'?!off:off; } }); } },
 build(H){

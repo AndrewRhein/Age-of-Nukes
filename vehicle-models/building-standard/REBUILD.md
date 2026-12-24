@@ -31,17 +31,17 @@ Write each building to `buildings/<id>.js` (city styles: `buildings/<style>.js`)
 
 | Done | ID | Building | Lot (tiles) | Replaces | What makes it itself |
 |---|---|---|---|---|---|
-| [x] | `camp` | Barracks | 3 × 3 | B-078 | Dormitory block and watch tower |
+| [x] | `camp` | Barracks | 4 × 4 | B-078 | Dormitory block and watch tower |
 | [x] | `academy` | Military academy | 4 × 4 | B-079 | Parade front, training tower, lecture hall |
 | [x] | `garage` | Vehicle factory | 4 × 4 | B-080 | Row of vehicle bays, an armored vehicle visible inside one |
 | [x] | `works` | Artillery factory | 4 × 4 | B-082 | Vaulted boring hall, big gun barrel on a test mount |
 | [x] | `airport` | Airfield | 11 × 3 | B-123 | Open hangar on the end of the runway. Moving aircraft pass through it, see Special cases |
-| [x] | `heliport` | Helipad | 3 × 3 | B-084 | Raised round pad with lights, small hangar and control cab |
-| [x] | `droneBase` | Drone facility | 3 × 3 | B-085 | Launch rail, small arched hangar, drone on a stand |
+| [x] | `heliport` | Helipad | 4 × 4 | B-084 | Raised round pad with lights, small hangar and control cab |
+| [x] | `droneBase` | Drone facility | 4 × 4 | B-085 | Rebuilt Dec 23: gabled hangar with a drone on the apron, ground control station with radomes, comms mast with radar, rail launcher |
 | [x] | `shipyard` | Advanced shipyard | 5 × 5 | B-087 | Much larger than the naval yard: covered building hall and a submarine or large hull on a slipway |
-| [x] | `armory` | Armory | 3 × 3 | B-088 | Bunkered magazines with blast doors, shells and missiles |
+| [x] | `armory` | Armory | 4 × 4 | B-088 | Rebuilt Dec 23: buttressed concrete arsenal, huge blast-door portal with a missile coming out, hoist tower with jib crane, armor test plate |
 | [x] | `research` | Military research center | 4 × 4 | B-089 | Lab block, test dome, antenna |
-| [x] | `repair` | Repair depot | 3 × 3 | B-090 | Open service bay, overhead crane, tank on a lift |
+| [x] | `repair` | Repair depot | 4 × 4 | B-090 | Open service bay, overhead crane, tank on a lift |
 
 ### Economy (10)
 
@@ -52,7 +52,7 @@ Write each building to `buildings/<id>.js` (city styles: `buildings/<style>.js`)
 | [x] | `mine` | Mining camp | 2 × 2 | B-062 | Headframe with winding wheel, ore conveyor |
 | [x] | `oil` | Oil pump | 3 × 3 | B-063 | Nodding pumpjack, wellhead, small tank |
 | [x] | `refinery` | Refinery | 4 × 4 | B-064 | Distillation columns, spherical tanks, flare stack |
-| [x] | `depot` | Warehouse | 2 × 2 | B-065 | High-bay warehouse with loading docks |
+| [x] | `depot` | Warehouse | 3 × 3 | B-065 | High-bay warehouse with loading docks |
 | [x] | `dock` | Fishing dock | 4 × 4 | B-067 | Pier with cranes, ice house, moored boat |
 | [x] | `university` | University | 4 × 4 | B-068 | Library or clock tower and lecture halls |
 | [x] | `power` | Power plant | 4 × 4 | B-069 | Two cooling towers and a turbine hall |
@@ -116,16 +116,16 @@ These stay 32 separate designs. A match picks one per lot. Period styles such as
 | [x] | `office-classical` | Bank & Trust Headquarters | 3 × 3 | B-110 |
 | [x] | `office-drum` | Drum Office | 3 × 3 | B-111 |
 | [x] | `office-courtyard` | Courtyard Office | 3 × 3 | B-112 |
-| [x] | `shop-diner` | Chrome Diner | 3 × 3 | B-113 |
-| [x] | `shop-cinema` | Movie Palace | 3 × 3 | B-114 |
-| [x] | `shop-mainstreet` | Main Street Block | 3 × 3 | B-115 |
-| [x] | `shop-mall` | Shopping Mall | 3 × 3 | B-116 |
-| [x] | `shop-gas` | Gas & Service Station | 3 × 3 | B-117 |
-| [x] | `shop-burger` | Drive-In Burger Restaurant | 3 × 3 | B-118 |
-| [x] | `shop-bank` | Town Bank | 3 × 3 | B-119 |
-| [x] | `shop-hotel` | Roadside Hotel | 3 × 3 | B-120 |
-| [x] | `shop-bowling` | Bowling Alley | 3 × 3 | B-121 |
-| [x] | `shop-autodealer` | Car Dealership | 3 × 3 | B-122 |
+| [x] | `shop-diner` | Chrome Diner | 4 × 4 | B-113 |
+| [x] | `shop-cinema` | Movie Palace | 4 × 4 | B-114 |
+| [x] | `shop-mainstreet` | Main Street Block | 4 × 4 | B-115 |
+| [x] | `shop-mall` | Shopping Mall | 4 × 4 | B-116 |
+| [x] | `shop-gas` | Gas & Service Station | 4 × 4 | B-117 |
+| [x] | `shop-burger` | Drive-In Burger Restaurant | 4 × 4 | B-118 |
+| [x] | `shop-bank` | Town Bank | 4 × 4 | B-119 |
+| [x] | `shop-hotel` | Roadside Hotel | 4 × 4 | B-120 |
+| [x] | `shop-bowling` | Bowling Alley | 4 × 4 | B-121 |
+| [x] | `shop-autodealer` | Car Dealership | 4 × 4 | B-122 |
 
 ### Ground surfaces (5)
 
@@ -135,7 +135,8 @@ These stay 32 separate designs. A match picks one per lot. Period styles such as
 | [x] | `road` | Road | 1 × 1 | B-048 | No construction or destroyed art. Straight pieces in two directions |
 | [x] | `bridge` | Bridge | 1 × 1 | B-049 | As road |
 | [x] | `runway` | Runway | 3 × 3 | B-050 | As road |
-| [ ] | `pipe` | Pipeline | 1 × 1 | built in code | Joint and links, built in code |
+| [x] | `pipe` | Pipeline | 1 × 1 | built in code | Joint and links, built in code in `pipeline()` in tools/kit.mjs: lapped steel sections, flanges, sleepers, manifold with handwheel |
+| [x] | `oilfield` | Oil field (map art) | 3 × 3 | HUD square only | Not a game type: ground art under every oil reserve. Oil-soaked earth, capped wellhead, puddles, stakes, drums. `visuals.gd` draws it from the start message's `oilFields` |
 
 ## Getting them into the game
 
@@ -182,6 +183,6 @@ Special cases:
 - `silo` has moving `east` and `west` doors and a `missile`.
 - Walls and gates need pieces for each direction, and gates an open and a closed version. Both faces look the same.
 
-Do not change gameplay: IDs, lot sizes, costs, health and collision stay as they are in `engine/roster.mjs`.
+Do not change gameplay: IDs, costs, health and collision stay as they are in `engine/roster.mjs`. Lot sizes changed once on the owner's word (Dec 23): military production buildings are at least the tank factory's 4 × 4 (barracks, armory, repair depot, helipad and drone facility went from 3 to 4), the market went from 3 to 4 and the warehouse from 2 to 3. The bake fits each model to its lot, so a size change only needs a rebake.
 
 Before you open the pull request, run the bake and the checks listed under "Checks" in the main [README](../../README.md), above all `tools/building_test.mjs` and `tools/kit_test.gd`. Those two describe the old single wreck and sliced stages, so update them on purpose and say so.

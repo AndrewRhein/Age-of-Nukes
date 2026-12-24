@@ -75,6 +75,27 @@ func test():
    return
  # A site first seen halfway through work must survive destruction without
  # showing the finished mesh. A horizontal gate leaves horizontal debris.
+ # Finished gates fold their sprite onto solid towers (and shut leaves, and the
+ # heavy gate's portal) so units in the two-tile opening draw in front of the
+ # far tower and under no floor. Frame = turn + 2*open + 4*heavy.
+ for frame in 8:
+  var g=[906+frame,"gate",0,60.+frame*6.,60.,0.,0.,100,100,0,0,0,false,false,frame,"",-100,[],[]]
+  vis.update(g,0.,1.,true)
+  var mat=vis.objs[906+frame].sprite.material_override
+  var want=2+(1 if frame&4 else 0)+(0 if frame&2 else 1)
+  var lo=mat.get_shader_parameter("box_lo")
+  var hi=mat.get_shader_parameter("box_hi")
+  if vis.objs[906+frame].sprite.mesh!=vis.fine_quad or mat.get_shader_parameter("boxes")!=want or lo.size()!=want:
+   printerr("Gate frame ",frame," lacks its solid boxes")
+   quit(63)
+   return
+  # The towers sit on the outer tiles only: their inner faces are one tile from the centre.
+  var span=float(vis.objs[906+frame].tile.span)
+  var inner=minf(absf(lo[0].z if frame%2==0 else lo[0].x),absf(hi[0].z if frame%2==0 else hi[0].x))*span
+  if absf(inner-1.)>.001:
+   printerr("Gate frame ",frame," tower starts at ",inner," tiles")
+   quit(64)
+   return
  for k in ["airport","gate"]:
   var site=[905,k,0,53.,55.,0.,0.,70,100,vis.db.types[k].time*5.,0,0,false,false,1,"",-100,[],[]]
   vis.update(site,0.,1.,true)
@@ -87,20 +108,38 @@ func test():
   vis.retire({"from":905,"t":10,"seat":0,"k":k})
   vis.advance_remains(16)
   var debris=tile.ruin
-  var material=vis.frame_sheet(debris,0)
+  # The burning shell stands on its lot; rubble with no later stage lies flat.
+  var material=vis.frame_sheet(debris,0,vis.depth_lot(k,build.model,1 if k=="gate" else 0)) if tile.has("ruin2") else vis.ruin_sheet(debris,0)
   if not build.parts.is_empty() or build.sprite.material_override!=material:
    printerr("Wrong debris after construction loss ",k)
    quit(60)
    return
-  vis.advance_remains(620)
+  vis.advance_remains(920)
+ # Building frames carry the solid lot their pixels take depth from; troops
+ # stand on a point. Gates take their depth from stand-in tower boxes instead.
+ for probe in [[9906,"hq",0,Vector2(2.3,2.3)],[9907,"gate",0,Vector2.ZERO],[9908,"gate",1,Vector2.ZERO],[9909,"rifle",0,Vector2.ZERO]]:
+  var built=[probe[0],probe[1],0,30.,30.,0.,0.,100,100,0,.3,0,false,false,probe[2],"",-100,[],[]]
+  vis.update(built,0.,1.,true)
+  var lot=vis.objs[probe[0]].sprite.material_override.get_shader_parameter("lot")
+  if lot.distance_to(probe[3])>.06:
+   printerr("Wrong depth lot ",probe[1]," ",lot)
+   quit(73)
+   return
+  vis.remove(probe[0])
  var incoming=[{"from":121,"i":0,"x":83.,"y":69.,"end":150.}]
- vis.update_strikes(incoming,125.)
+ # The warhead appears REENTRY ticks before impact, high in the sky, and
+ # its nose (the node origin) comes down on the announced point.
+ vis.update_strikes(incoming,150.-vis.REENTRY-1.)
  if not vis.incoming.is_empty():quit(46);return
- vis.update_strikes(incoming,130.)
+ vis.update_strikes(incoming,150.-vis.REENTRY+4.)
  var missile=vis.incoming[121]
  var first=missile.position.y
+ if first<20.:
+  printerr("Warhead starts too low")
+  quit(47)
+  return
  vis.update_strikes([],149.999)
- var tip=missile.position+missile.transform.basis.y*vis.db.catalog.silo.missileHeight
+ var tip=missile.position
  if first<=missile.position.y or tip.distance_to(Vector3(83.,0.,69.))>.01:
   printerr("Descent missed the impact point")
   quit(47)
@@ -122,6 +161,13 @@ func test():
    quit(39)
    return
   if not m.get("kit",false):continue
+  # Map art such as the oil field has no game type: check its sheet instead of spawning it.
+  if not vis.db.types.has(k):
+   if k!="oilfield" or not m.get("flat",false) or not ResourceLoader.exists("res://art/buildings/"+str(m.texture).substr(2)+".png"):
+    printerr("Unexpected catalog entry without a type ",k)
+    quit(61)
+    return
+   continue
   tested+=1
   var id=1000+tested
   var u=[id,k,0,42.,41.,.42,-1.23,100,100,0,.3,1,false,false,0,"move",-100,[],[]]
@@ -238,6 +284,26 @@ func test():
      printerr("Misaligned airfield")
      quit(49)
      return
+    # Twelve live door leaves, shut at 0 and slid into the pylon pockets at 1.
+    var leaves=m.keys.filter(func(key):return key.begins_with("door"))
+    if leaves.size()!=12 or not m.has("doors"):
+     printerr("Airfield doors missing")
+     quit(70)
+     return
+    var probe=u.duplicate()
+    for state in [0.,1.,0.]:
+     probe[14]=state
+     vis.update(probe,.016,.4,true)
+     for key in leaves:
+      var z=rig.parts[m.keys.find(key)].position.z
+      if absf(z-float(m.doors[key])*state)>.001 or absf(float(m.doors[key]))>1.5:
+       printerr("Airfield door leaf misplaced ",key," ",state)
+       quit(71)
+       return
+    if absf(float(m.doors.doorN0))<1.1 or float(m.doors.doorN0)*float(m.doors.doorS0)>=0.:
+     printerr("Airfield doors do not part at the centre")
+     quit(71)
+     return
    if k=="silo" and (m.source!="building-standard/silo" or m.travel<1.2 or m.missileHeight<5.):
     quit(50)
     return
@@ -266,6 +332,13 @@ func test():
      printerr("Standalone model or footprint missing ",k)
      quit(35)
      return
+  # Warships and boats from the naval model set ride on the waterline at RTS ship scale.
+  if vis.db.types[k].get("sea",false) and not k in ["cargo","sub"]:
+   var hull_box=rig.parts[0].get_aabb()
+   if m.get("source","")=="kit" or hull_box.end.y<=0 or (hull_box.position.y>.001 and not vis.db.types[k].get("sub",false)) or hull_box.size.x<2.5 or hull_box.size.x>8.:
+    printerr("Vessel off the waterline or outside ship scale ",k," ",hull_box)
+    quit(70)
+    return
   if k in ["trade","cargo"]:
    if m.turret or m.tip or m.keys!=["body","freight"] or rig.parts.size()!=2:
     printerr("Unexpected freight rig ",k)
@@ -393,7 +466,13 @@ func test():
     quit(2)
     return
    vis.update(u,.3,.601,true)
-   if before.distance_to(vis.muzzle(shot))>.0001:
+   # Indirect fire raises the gun or pod in action instead of returning flat.
+   if k in vis.ELEVATE:
+    if vis.muzzle(shot).y<before.y+.1:
+     printerr("Gun not raised in action ",k)
+     quit(3)
+     return
+   elif before.distance_to(vis.muzzle(shot))>.0001:
     printerr("Barrel did not return ",k)
     quit(3)
     return
@@ -418,16 +497,44 @@ func test():
     if vis.remains.is_empty():
      quit(42)
      return
-    if rig.get("wreck",0)!=(2 if rig.tile.has("ruin2") else 1) or rig.sprite.material_override!=vis.frame_sheet(rig.tile.get("ruin2",rig.tile.get("ruin",m.get("ruin"))),0):
+    # Settled rubble lies flat in its baked projection so it never hides
+    # anything behind it, and it lays a scar of beaten ground on the lot.
+    var settled=vis.ruin_sheet(rig.tile.get("ruin2",rig.tile.get("ruin",m.get("ruin"))),0)
+    if rig.get("wreck",0)!=(2 if rig.tile.has("ruin2") else 1) or rig.sprite.material_override!=settled or not settled.get_shader_parameter("projected_ground"):
      printerr("Missing settled wreck ",k)
      quit(38)
      return
+    if vis.scars.is_empty() or vis.scars.back().at.distance_to(Vector2(rig.root.position.x,rig.root.position.z))>.01:
+     printerr("Missing ground scar ",k)
+     quit(70)
+     return
     vis.advance_remains(610)
+    if vis.remains.is_empty():
+     printerr("Rubble cleared too soon ",k)
+     quit(71)
+     return
+    vis.advance_remains(910)
     if not vis.remains.is_empty():
      quit(14)
      return
+    if vis.scars.filter(func(s):return s.fade<0.).size()>vis.SCAR_CAP:
+     printerr("Ground scars past their cap")
+     quit(72)
+     return
     continue
-  if m.get("marine",false):
+  if m.get("marine",false) and m.clips.has("work"):
+   # The worker walks, walks loaded, swings at work and stands; it never aims.
+   var c=m.clips
+   var checks=[[1,false,c.run,c.carry],[1,true,c.carry,c.work],[2,false,c.work,c.fall],[0,false,c.idle,c.idle+1]]
+   for check in checks:
+    u[11]=check[0]
+    u[12]=check[1]
+    vis.update(u,.016,.4,true)
+    if rig.pose<int(check[2]) or rig.pose>=int(check[3]):
+     printerr("Worker pose out of its clip ",check," ",rig.pose)
+     quit(71)
+     return
+  elif m.get("marine",false):
    if k=="mortar" and (absf(m.tip[1]-.498)>.01 or absf(m.tip[0]-.142)>.01):
     printerr("Misaligned mortar tube")
     quit(51)
@@ -489,4 +596,4 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==89 else 5)
+ quit(0 if tested==100 else 5)

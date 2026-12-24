@@ -22,14 +22,14 @@ export function resolve(w){
  let keep=0
  for(const s of w.shells){
   if(s.due>w.tick){w.shells[keep++]=s;continue}
-  const radius=types[s.k].splash
+  const radius=s.splash??types[s.k].splash
   for(const v of w.nearby(s,radius)){
-   if(v.hp<=0||v.plan||v.depth==='submerged'||v.inside||v.i===s.i&&s.k==='mortar'||v.i<0||types[v.k].air&&!v.landed)continue
+   if(v.hp<=0||v.plan||v.depth==='submerged'||v.inside||s.k==='mortar'&&w.allied(v.i,s.i)||v.i<0||types[v.k].air&&!v.landed)continue
    const r=w.gap(s,v)
    if(r>=radius)continue
    const p=w.players[v.i]
    let amount=s.power*(r<=.47?1:.38)
-   if((s.k==='arty'||s.k==='bomber')&&v.b)amount*=1.45
+   if((s.k==='arty'||s.bomb)&&v.b)amount*=1.45
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
    v.hp-=amount;v.hit=w.tick;v.attacker=s.from
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){

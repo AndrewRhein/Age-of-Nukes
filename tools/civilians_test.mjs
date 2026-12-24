@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {deliver} from '../engine/economy.mjs'
 import {World,types} from '../engine/sim.mjs'
-import {gathering,workTicks} from '../engine/gathering.mjs'
+import {gathering,workTicks,nodeStage} from '../engine/gathering.mjs'
 
 const start=(options={})=>new World({players:[{civ:0},{civ:1}],seed:301,map:0,...options})
 const run=(w,n)=>{while(n--)w.step()}
@@ -268,8 +268,9 @@ for(const mode of ['wall','friendly','held','enemy']){
 // Only real deliveries count. A partial load counts once, for its exact
 // resource, even when a new job has already been assigned.
 {
- const w=arena(),p=w.players[0],d=w.add(0,'depot',100,100)
- const u=w.add(0,'worker',98.5,100.5),v=w.add(0,'worker',101.5,100.5)
+ // The warehouse is a 3 x 3 lot: both workers stand against its sides.
+ const w=arena(),p=w.players[0],d=w.add(0,'depot',100.5,100.5)
+ const u=w.add(0,'worker',98.5,100.5),v=w.add(0,'worker',102.5,100.5)
  u.carry=2;u.cargo=7;v.carry=2;v.cargo=14
  go(w,u,w.node(96,99,1));go(w,v,d)
  run(w,2)
@@ -335,4 +336,20 @@ console.log('Pass: opt-in field crews, existing claims, terrain, ownership and l
  assert.equal(searches,100)
  assert(probes<250000,'excessive work comparing depot routes')
  console.log('Pass: 100 simultaneous hauls,',searches,'searches,',probes,'tile probes')
+}
+
+{
+ // Resource art stages: a tree shows felled once cut, bushes and ore heaps shrink in thirds.
+ const w=start(),tree=w.objs.find(o=>o.i<0&&o.r===1),bush=w.objs.find(o=>o.i<0&&o.r===0),ore=w.objs.find(o=>o.i<0&&o.r===2)
+ assert.equal(nodeStage(tree),0);tree.stock--;assert.equal(nodeStage(tree),1)
+ for(const o of [bush,ore]){
+  assert.equal(nodeStage(o),0)
+  o.stock=Math.floor(o.initialStock*.6);assert.equal(nodeStage(o),1)
+  o.stock=Math.floor(o.initialStock*.2);assert.equal(nodeStage(o),2)
+ }
+ // Every tree and resource sprite number the engine hands out has baked art.
+ const art=JSON.parse((await import('node:fs')).readFileSync('data/nature-sprites.json','utf8'))
+ for(const o of w.objs.filter(o=>o.i<0))assert(art.kinds[o.sprite]?.length>=(o.r===1?2:3),'no nature art for sprite '+o.sprite)
+ for(const k of [11,12,13])assert(art.kinds[k],'desert palms missing')
+ console.log('Pass: resource depletion stages and nature art')
 }

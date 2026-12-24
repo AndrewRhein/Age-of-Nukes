@@ -1,5 +1,5 @@
 extends Node3D
-const Rounds=preload("res://projectiles.gd")
+const Blast=preload("res://blast.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
 const LIGHT=Color("e4edea")
@@ -21,7 +21,8 @@ var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
 var host_mode=0
-var profile={"name":"Commander","civ":1,"map":0,"count":2,"level":1}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":2,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":7,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
+var profile=DEFAULTS.duplicate(true)
 var session={}
 var state={}
 var units={}
@@ -56,11 +57,13 @@ var poll=0.
 var test=""
 var test_stage=0
 var elapsed=0.
+var test_doors=0.
 var visual_clock=0.
 var inspect_keys=["tank","bradley","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
 var spin=0.
 var inspect_firing=0
+var demo_windup=0.
 var sampled=-1
 var sound=true
 var panel_y=176
@@ -106,6 +109,8 @@ func _ready():
  get_viewport().size_changed.connect(resize)
  for a in OS.get_cmdline_user_args():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
+ if test=="":load_profile()
+ ensure_seats()
  if server.listen(0,"127.0.0.1")!=OK:
   status="Local match service unavailable."
   return
@@ -171,10 +176,23 @@ func network():
         marker.store_string("ok")
         marker.close()
     if test=="lobby":open_lobby()
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy"]:
+    if test=="setup":setup_ui()
+    if test=="launch":
+     # Start from the setup screen with non-default seats and options.
+     setup_ui()
+     profile.map=5;profile.size=1;profile.count=3;profile.pop=2;profile.god=true;profile.reveal=2;profile.era=1;profile.resources=2
+     set_color(1,6)
+     set_civ(2,0)
+     start_setup()
+    if test=="options":options_ui()
+    if test=="models":menu_mode="models";home()
+    if test in ["desert","oasis","dunes"]:
+     profile.map=["desert","oasis","dunes"].find(test)+3
+     play(false,false)
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup"]:
      if test=="strategy":profile.civ=1
      if test=="foreign":profile.civ=2
-     play(test in ["strategy","city","panel","wide","runway","dive"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     play(test in ["strategy","city","panel","wide","runway","dive","commands"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -198,6 +216,8 @@ func receive(p):
     break
  elif p.has("check"):
   if p.check==place:check=p
+ elif p.has("preview"):
+  if page=="setup":show_preview(p)
  elif p.has("init"):
   session=p
   deck.reset()
@@ -245,6 +265,17 @@ func receive(p):
   for id in p.lost:
    nodes.erase(int(id))
    vis.remove(int(id))
+  # A cut tree, picked bush or mined heap changes its picture in place.
+  for d in p.get("drain",[]):
+   var nid=int(d[0])
+   if not nodes.has(nid):continue
+   var node=nodes[nid].duplicate()
+   node.resize(7)
+   node[6]=int(d[1])
+   nodes[nid]=node
+   if vis.objs.has(nid):
+    vis.remove(nid)
+    vis.plant(node)
   units=fresh
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()
@@ -259,7 +290,7 @@ func update_intel(fresh,light,ending_god=false):
  for id in units:
   if fresh.has(id):continue
   var u=units[id]
-  if not ending_god and not own(u) and db.types[u[1]].get("b",false):
+  if not ending_god and not friendly(u[2]) and db.types[u[1]].get("b",false):
    last_seen[id]=u
   else:vis.remove(id)
  for id in last_seen.keys():
@@ -277,54 +308,61 @@ func draw_intel():
    if not vis.objs.has(id):vis.update(u,0.,visual_clock,true)
   else:vis.remove(id)
 
-func direct_effect(start,target,k,tick,air=false):
- var style=Rounds.kind(k,air)
- if style=="torpedo":
-  start.y=.04
-  target.y=.04
- var flight=Rounds.duration(style,start.distance_to(target))
- effects.append([start,target,0.,style,k,flight,flight+(.35 if style=="shot" else .42),tick])
-
+# Rounds fly in the 3D field from the firing unit's real muzzle (see
+# projectiles.gd). Explosions of indirect fire, bombs and the strategic
+# strike arrive as their own sight-filtered impact events. Deaths stay here.
 func dispatch_effects():
+ # The presentation clock trails snapshots. Use the queued launch to raise
+ # the weapon before sampling the live socket on the firing frame.
+ for event in waiting_fx:
+  if event.t>motion.cursor+1.5:break
+  if event.k in vis.WINDUP and event.has("tx"):
+   vis.aim_launch(event,1.-smoothstep(.03,1.5,event.t-motion.cursor))
  while waiting_fx and waiting_fx.front().t<=motion.cursor+.03:
   var f=waiting_fx.pop_front()
-  if effects.size()>=(94 if session.stress else 256):continue
+  # Keep the strategic strike even when the camera is elsewhere.
+  if f.get("nuclear",false):
+   vis.fx.detonate(Vector3(f.x,0.,f.y),f.t*.1,float(f.radius))
+   continue
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
   if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):continue
-  var pt=Vector3(f.x,.4,f.y)
-  var end=pt
-  var kind="shot"
-  var flight=.17
-  var ttl=.52
+  var born=f.t*.1
   if f.get("impact",false):
-   kind="impact"
-   ttl=.84
-  elif f.get("boom",false):
-   kind="wreck" if f.k in vis.ARMOR else "blast"
-   ttl=2.6 if kind=="wreck" else .58
+   vis.fx.blast(Vector3(f.x,0.,f.y),f.k,born)
+   continue
+  if f.get("boom",false):
+   if effects.size()>=(94 if session.stress else 256):continue
+   var pt=Vector3(f.x,.4,f.y)
+   var end=pt
+   var kind="wreck" if f.k in vis.ARMOR else "blast"
    if f.get("sky",false):end.y=f.get("height",2.5)
-  else:
-   pt=vis.muzzle(f)
-   end=Vector3(f.tx,f.get("height",2.8) if f.get("toAir",false) else .52,f.ty)
-   if f.get("bomb",false):
-    kind="bomb"
-    flight=.1*f.flight
-    ttl=flight
-    end.y=.14
-   elif f.has("flight"):
-    kind="arc"
-    flight=.1*f.flight
-    ttl=flight
-    end.y=.14
-  if kind=="shot":direct_effect(pt,end,f.k,f.t,f.get("toAir",false))
-  else:effects.append([pt,end,0.,kind,f.k,flight,ttl,f.t])
-  if effects.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
+   effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else 1.12,f.t])
+   continue
+  if session.stress and vis.fx.rounds.size()>=120:continue
+  var start=vis.muzzle(f)
+  var to_air=f.get("toAir",false)
+  var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
+  var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t)}
+  if f.get("bomb",false):
+   opts.style="bomb"
+   opts.flight=.1*f.flight
+   end.y=.14
+  elif f.has("flight"):
+   opts.flight=.1*f.flight
+   end.y=.14
+  elif not to_air:
+   # Direct fire strikes the face toward the gun, not the target's center.
+   var flat=Vector3(end.x-start.x,0.,end.z-start.z)
+   if flat.length()>1.:end-=flat.normalized()*.35
+  vis.fx.fire(start,end,f.k,opts)
+  if vis.fx.rounds.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
 
 func move_camera():
  var center=Vector3(focus.x,0.,focus.y)
  camera.size=size.y/(28.28427*zoom)
  camera.position=center+Vector3(1.,.81649658,1.)*190
  camera.look_at(center)
+ if vis and vis.outlines:vis.outlines.sync(camera,size)
  update_scene=true
 
 func screen(pt,h=0.):
@@ -351,6 +389,8 @@ func adjust_view():
 func resize():
  size=get_viewport().get_visible_rect().size
  if page=="home":home()
+ elif page=="setup":setup_ui()
+ elif page=="options":options_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
   move_camera()
@@ -379,6 +419,7 @@ func _process(dt):
    if delta!=Vector2.ZERO:
     focus=at(size*.5+delta.normalized()*580.*dt).clamp(Vector2.ZERO,Vector2(208,208))
     move_camera()
+  repeat_delete(dt)
   if not state.pause:visual_clock+=dt*state.speed
   if update_scene:
    if last_seen:draw_intel()
@@ -388,6 +429,7 @@ func _process(dt):
     elif vis.objs.has(id):vis.remove(id)
    update_scene=false
   motion.advance(dt,state.speed,state.pause or state.win!=-1)
+  vis.fx.set_clock(motion.cursor*.1)
   vis.throttle=zoom<.81 or (units.size()>155 and zoom<1.6)
   for u in units.values():
    var id=int(u[0])
@@ -401,6 +443,7 @@ func _process(dt):
   dispatch_effects()
   vis.advance_remains(motion.cursor)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
+  vis.fx.advance()
   if place!="" and not showing_menu:
    var s=snap_pos(at(mouse))
    if s!=checked:
@@ -418,7 +461,11 @@ func _process(dt):
   if db.types[k].get("b",false):u[5]=0;u[6]=0
   if k=="silo":u[14]=fposmod(visual_clock*10.,96.)
   vis.update(u,dt,visual_clock)
+  if demo_windup>0.:
+   demo_windup=maxf(0.,demo_windup-dt)
+   launch_demo(k,1.-smoothstep(0.,.36,demo_windup),demo_windup==0.)
   if db.types[k].get("b",false) and not db.catalog[k].get("flat",false):vis.objs[0].body.rotation.y=-spin
+  vis.fx.advance(dt)
   hud.queue_redraw()
  if page in ["inspect","game"]:
   for j in range(effects.size()-1,-1,-1):
@@ -482,53 +529,382 @@ func edit(txt,x,y,w,limit):
  n.text=txt
  n.max_length=limit
  return n
+# Main menu, game setup and options, in the Age of Empires II HD manner:
+# a title over the cover art, a hanging banner of menu buttons and a
+# setup screen whose every toggle reaches the local match engine.
+const SERIF=preload("res://ui/LiberationSerif-Bold.ttf")
+const MODES=["Standard game","Conquest","City start","Frontline","Benchmark"]
+const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with current-day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the island. Pine forests.","An island ring around a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","2v2 with shared sight. Seats 1 and 3 hold the north, 2 and 4 the south."]
+const ONE_SIZE=["Islands","Team Islands"]
+const SIZES=["Small","Medium","Large"]
+const PLENTY=["Low","Standard","High","Very high"]
+const POPS=[75,100,150,200,250,300,400,500]
+const VICTORY=["Conquest","Headquarters","Time limit"]
+const VICTORY_KEYS=["conquest","hq","time"]
+const MINUTES=[15,30,45,60,90]
+const REVEAL=["Normal","Explored","All visible"]
+const SPEEDS=["Normal","Fast"]
+const LEVELS=["Peaceful","Standard","Veteran"]
+const COLOR_NAMES=["Blue","Red","Green","Yellow","Purple","Cyan","Orange","Grey"]
+var menu_mode="main"
+var from_setup=false
+var preview_tex
+var preview_bases=[]
+var preview_key=""
+var swatches=[]
+
+func stone(bg,edge,border=2,radius=3):
+ var st=StyleBoxFlat.new()
+ st.bg_color=bg
+ st.border_color=edge
+ st.set_border_width_all(border)
+ st.set_corner_radius_all(radius)
+ st.content_margin_left=14
+ st.content_margin_right=14
+ st.shadow_color=Color(0,0,0,.5)
+ st.shadow_size=5
+ return st
+func menu_button(txt,x,y,w,h,cb,info=""):
+ var b=mount(Button.new(),x,y,w,h)
+ b.text=txt
+ b.tooltip_text=info
+ b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+ b.add_theme_font_override("font",SERIF)
+ b.add_theme_font_size_override("font_size",24 if h>=50 else 19)
+ b.add_theme_color_override("font_color",Color("f1dcae"))
+ b.add_theme_color_override("font_hover_color",Color("fff4d6"))
+ b.add_theme_color_override("font_pressed_color",GOLD)
+ b.add_theme_color_override("font_disabled_color",Color("7d725f"))
+ b.add_theme_stylebox_override("normal",stone(Color("2a2419f2"),Color("9b7f4c")))
+ b.add_theme_stylebox_override("hover",stone(Color("4a3b22f6"),Color("f2cf86")))
+ b.add_theme_stylebox_override("pressed",stone(Color("1b160ef6"),GOLD))
+ b.add_theme_stylebox_override("disabled",stone(Color("1d1a15d8"),Color("4d4535")))
+ b.pressed.connect(cb)
+ return b
+func heading(txt,x,y,w,fs=22,align=HORIZONTAL_ALIGNMENT_LEFT):
+ var n=label(txt,x,y,w,fs+12,fs,GOLD)
+ n.add_theme_font_override("font",SERIF)
+ n.horizontal_alignment=align
+ return n
+
+func load_profile():
+ var cfg=ConfigFile.new()
+ if cfg.load("user://setup.cfg")!=OK:return
+ for k in profile:
+  if cfg.has_section_key("setup",k):
+   var v=cfg.get_value("setup",k)
+   if typeof(v)==typeof(profile[k]):profile[k]=v
+ sound=bool(cfg.get_value("options","sound",sound))
+func save_profile():
+ if test!="":return
+ var cfg=ConfigFile.new()
+ for k in profile:cfg.set_value("setup",k,profile[k])
+ cfg.set_value("options","sound",sound)
+ cfg.save("user://setup.cfg")
+func ensure_seats():
+ var seats=profile.seats if profile.seats is Array else []
+ while seats.size()<4:
+  var i=seats.size()
+  seats.append({"civ":(profile.civ+i)%db.nations.size(),"color":i})
+ profile.seats=seats
+ profile.seats[0].civ=profile.civ
+ profile.map=clampi(profile.map,0,db.maps.size()-1)
+
 func home():
  chatting=false
  match_msg=""
  page="home"
  status=""
  lobby={}
+ from_setup=false
  vis.reset()
  clear()
- var x=72
- var y=(size.y-620)*.5
- label("AGE OF NUKES",x,y,455,74,47,GOLD)
+ var cx=title_x()
+ var title=heading("AGE OF NUKES",cx-420,size.y*.045,840,76,HORIZONTAL_ALIGNMENT_CENTER)
+ title.add_theme_color_override("font_shadow_color",Color(0,0,0,.85))
+ title.add_theme_constant_override("shadow_offset_x",3)
+ title.add_theme_constant_override("shadow_offset_y",4)
  var build_path=OS.get_executable_path().get_base_dir().path_join("version.txt")
  var build_id=FileAccess.get_file_as_string(build_path).strip_edges().left(22) if FileAccess.file_exists(build_path) else "PC"
- label("F I E L D   C O M M A N D    /    "+build_id,x+2,y+70,430,22,14,FADE)
- label("Commander",x,y+119,190,27,15,FADE)
- label("Nation",x+208,y+119,205,27,15,FADE)
- var name_box=edit(profile.name,x,y+149,198,18)
+ var sub=label("F I E L D    C O M M A N D",cx-300,size.y*.045+92,600,24,16,Color("f3e4c0"))
+ sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ var x=banner_x()+34
+ var w=banner_w()-68
+ var y=size.y*.3
+ var items=[]
+ heading("Model Library" if menu_mode=="models" else "Main Menu",x,y-62,w,24,HORIZONTAL_ALIGNMENT_CENTER)
+ if menu_mode=="models":
+  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
+ else:
+  items=[["Single Player",setup_ui,"Set up a match against computer opponents."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
+ for item in items:
+  menu_button(item[0],x,y,w,56,item[1],item[2])
+  y+=70
+ label(build_id,18,size.y-34,300,24,13,FADE)
+ var keys=label("F11   Fullscreen",size.x-318,size.y-34,300,24,13,FADE)
+ keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+func title_x():
+ return (banner_x()+banner_w()+size.x)*.5
+func banner_x():
+ return maxf(70.,size.x*.09)
+func banner_w():
+ return 420.
+
+func options_ui():
+ page="options"
+ clear()
+ var w=560.
+ var x=size.x*.5-w*.5
+ var y=size.y*.5-200
+ heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
+ y+=80
+ label("Sound effects",x+40,y,220,38,17,LIGHT)
+ choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
+ y+=56
+ label("Display",x+40,y,220,38,17,LIGHT)
+ choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
+ y+=56
+ label("Commander name",x+40,y,220,38,17,LIGHT)
+ var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- choice(db.nations.map(func(n):return n[0]),profile.civ,x+208,y+149,204,func(i):profile.civ=i)
- label("Battlefield",x,y+206,200,26,15,FADE)
- label("Armies",x+208,y+206,86,26,15,FADE)
- label("Computer",x+302,y+206,115,26,15,FADE)
- choice(db.maps,profile.map,x,y+235,198,func(i):profile.map=i)
- choice(["2","3","4"],profile.count-2,x+208,y+235,84,func(i):profile.count=i+2)
- choice(["Peaceful","Standard","Veteran"],profile.level,x+302,y+235,110,func(i):profile.level=i)
- button("Conquest",x,y+299,412,49,play.bind(false,false,true),true).tooltip_text="Start in the 2000s with a city, troops and large stockpiles. Destroy every enemy unit producer."
- label("2000s    /    Established base    /    500 population",x+9,y+349,406,22,13,GOLD)
- button("Skirmish",x,y+380,201,44,play.bind(false,false)).tooltip_text="Start in the 1970s with a small base."
- button("City start",x+211,y+380,201,44,play.bind(true,false)).tooltip_text="Explore a developed base with current-day forces."
- button("Multiplayer",x,y+434,201,44,open_lobby)
- button("3D viewer",x+211,y+434,98,44,inspect)
- button("All models",x+314,y+434,98,44,library.open).tooltip_text="Every 3D model in the repository with its ID, and the units and buildings that use it."
- button("2,000-unit test",x,y+488,201,44,play.bind(false,true)).tooltip_text="Start a paused four-army combat benchmark."
- button("Frontline",x+211,y+488,201,44,play.bind(false,false,true,true)).tooltip_text="Two Conquest armies meet on Sapphire Coast. Press H for your base."
- button("Exit",x+331,y+550,81,38,func():get_tree().quit())
- label("F11   Fullscreen    /    Solo modes run offline",x,y+559,326,24,13,FADE)
+ y+=56
+ label("Match setup",x+40,y,220,38,17,LIGHT)
+ button("Restore defaults",x+280,y,220,38,func():
+  for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
+  profile.seats=[]
+  save_profile()
+  options_ui())
+ menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
+
+func setup_ui():
+ page="setup"
+ from_setup=true
+ ensure_seats()
+ clear()
+ var r=setup_rect()
+ var x=r.position.x
+ var y=r.position.y
+ var w=r.size.x
+ var mode=int(profile.mode)
+ var fixed_map=mode in [3,4]
+ # Conquest always opens in the 2000s; a later start is still possible.
+ var floor_era=1 if mode==1 else 0
+ heading("Single Player   ·   "+MODES[mode],x+26,y+12,w*.62,28)
+ label(MODE_INFO[mode],x+28,y+52,w*.62,22,14,FADE)
+ # Players: slot, nation, colour.
+ var lx=x+26
+ var lw=w*.5-40
+ heading("Players",lx,y+92,200,20)
+ var cols=[lx+34,lx+34+lw*.36,lx+34+lw*.7]
+ var cw=[lw*.34,lw*.32,lw*.3-34]
+ for c in 3:label(["Commander","Nation","Colour"][c],cols[c],y+128,cw[c],20,13,FADE)
+ var count=seat_count()
+ for i in 4:
+  var yy=y+150+i*46
+  var open=i<count
+  if i==0:
+   var name_box=edit(profile.name,cols[0],yy,cw[0],18)
+   name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
+  else:
+   var slot=choice(["Computer","Closed"],0 if open else 1,cols[0],yy,cw[0],set_slot.bind(i))
+   slot.disabled=mode in [3,4] or team_map() or i==1
+  var nation=choice(db.nations.map(func(n):return n[0]),int(profile.seats[i].civ),cols[1],yy,cw[1],set_civ.bind(i))
+  nation.disabled=not open or mode==4
+  var tint=choice(COLOR_NAMES,int(profile.seats[i].color),cols[2],yy,cw[2],set_color.bind(i))
+  for c in COLOR_NAMES.size():tint.set_item_icon(c,swatch(c))
+  tint.disabled=not open or mode==4
+ # Map preview below the players.
+ var py=y+150+4*46+8
+ heading(db.maps[profile.map],lx,py,lw,20)
+ label(MAP_INFO[profile.map] if profile.map<MAP_INFO.size() else "",lx,py+32,lw,22,13,FADE)
+ request_preview()
+ # Settings: two columns of labelled toggles.
+ var sx=x+w*.5+10
+ var sw=(w*.5-46)*.5
+ heading("Game Settings",sx,y+92,300,20)
+ var rows=[
+  ["Game mode",MODES,mode,func(i):profile.mode=i;setup_ui(),false],
+  ["Map",db.maps,int(profile.map),func(i):profile.map=i;setup_ui(),fixed_map],
+  ["Map size",SIZES,int(profile.size),func(i):profile.size=i;setup_ui(),fixed_map or db.maps[int(profile.map)] in ONE_SIZE],
+  ["Difficulty",LEVELS,int(profile.level),func(i):profile.level=i,mode==4],
+  ["Resources",PLENTY,int(profile.resources),func(i):profile.resources=i,fixed_map],
+  ["Starting era",db.ages.slice(floor_era),maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map],
+  ["Population limit",POPS.map(func(n):return str(n)),int(profile.pop),func(i):profile.pop=i,fixed_map],
+  ["Victory",VICTORY,int(profile.victory),func(i):profile.victory=i;setup_ui(),fixed_map],
+  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or int(profile.victory)!=2],
+  ["Reveal map",REVEAL,int(profile.reveal),func(i):profile.reveal=i,fixed_map],
+  ["Game speed",SPEEDS,int(profile.speed),func(i):profile.speed=i,fixed_map],
+  ["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map],
+ ]
+ var tips=["Standard, Conquest, City start, Frontline or the 2,000-unit benchmark.","The battlefield. Desert maps are large, open and dry.","Small and Medium maps shrink the island and move the starts closer. The two island maps have one size.","Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Starting stockpiles: half, normal, double or four times.","Begin in a later era with its upgrades already researched.","The most population any player can house.","Conquest: destroy every unit producer. Headquarters: lose your HQ and you lose. Time limit: the largest standing force and economy wins when time runs out.","Length of a Time limit match.","Explored shows the terrain. All visible removes the fog of war.","Fast runs the simulation at double speed.","Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."]
+ var per=6
+ for j in rows.size():
+  var row=rows[j]
+  var cx=sx+(sw+20)*int(j/per)
+  var cy=y+128+(j%per)*62
+  label(row[0],cx,cy,sw,20,13,FADE)
+  var opt=choice(row[1],row[2],cx,cy+20,sw,row[3])
+  opt.disabled=row[4]
+  opt.tooltip_text=tips[j]
+ # Bottom bar.
+ var by=y+r.size.y-70
+ menu_button("Start Game",x+w-300,by,270,52,start_setup,"Begin the match with these settings.")
+ menu_button("Back",x+w-470,by,150,52,func():save_profile();home())
+ label("Hover over a setting for details.   Esc   Back",x+28,by+12,w-520,28,13,FADE)
+
+# Frontline is a duel, the benchmark and Team Islands always fill four seats.
+func team_map():
+ return int(profile.mode)<3 and db.maps[int(profile.map)]=="Team Islands"
+func seat_count():
+ return 2 if int(profile.mode)==3 else 4 if int(profile.mode)==4 or team_map() else int(profile.count)
+
+func setup_rect():
+ var w=minf(size.x-60,1320.)
+ var h=minf(size.y-50,800.)
+ return Rect2(floor((size.x-w)*.5),floor((size.y-h)*.5),w,h)
+func set_slot(i,v):
+ # Slots fill from the top. Closing a slot closes those below it.
+ profile.count=clampi(i if v==1 else i+1,2,4)
+ setup_ui()
+func set_civ(i,v):
+ profile.seats[i].civ=v
+ if i==0:profile.civ=v
+func set_color(i,v):
+ # Keep colours unique: trade with the seat that had it.
+ for j in profile.seats.size():
+  if j!=i and int(profile.seats[j].color)==v:profile.seats[j].color=profile.seats[i].color
+ profile.seats[i].color=v
+ setup_ui()
+func swatch(c):
+ while swatches.size()<=c:
+  var img=Image.create_empty(18,18,false,Image.FORMAT_RGBA8)
+  img.fill(Color("111111"))
+  img.fill_rect(Rect2i(2,2,14,14),vis.base_palette[swatches.size()%vis.base_palette.size()])
+  swatches.append(ImageTexture.create_from_image(img))
+ return swatches[c]
+func start_setup():
+ save_profile()
+ match int(profile.mode):
+  0:play(false,false)
+  1:play(false,false,true)
+  2:play(true,false)
+  3:play(false,false,true,true)
+  4:play(false,true)
+func request_preview():
+ var mode=int(profile.mode)
+ var map=0 if mode==3 else int(profile.map)
+ var map_size=2 if mode in [3,4] else int(profile.size)
+ var count=seat_count()
+ var key="%d/%d/%d"%[map,map_size,count]
+ if key==preview_key:return
+ preview_key=key
+ send({"op":"preview","map":map,"size":map_size,"count":count})
+func show_preview(p):
+ var raw=Marshalls.base64_to_raw(p.preview)
+ var dry=p.get("biome","")=="desert"
+ var img=Image.create_empty(208,208,false,Image.FORMAT_RGBA8)
+ for i in raw.size():
+  var t=raw[i]
+  var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else (Color("d2b77a") if dry else Color("b4a562")) if t<=150 else (Color("c9a866") if dry else Color("4a6a3a"))
+  img.set_pixel(i%208,i/208,c)
+ preview_tex=ImageTexture.create_from_image(img)
+ preview_bases=p.bases
+ hud.queue_redraw()
+func draw_setup():
+ var r=setup_rect()
+ box(0,0,size.x,size.y,Color("050b12b8"))
+ box(r.position.x,r.position.y,r.size.x,r.size.y,Color("101b22f4"))
+ for k in 2:
+  var e=r.grow(-2-k*5)
+  hud.draw_rect(e,GOLD if k==0 else Color("8a7249"),false,1.)
+ box(r.position.x+20,r.position.y+86,r.size.x-40,1,Color("8a7249"))
+ box(r.position.x+r.size.x*.5-6,r.position.y+100,1,r.size.y-190,Color("8a724988"))
+ box(r.position.x+20,r.end.y-86,r.size.x-40,1,Color("8a7249"))
+ # Seat numbers in player colours, AOE style.
+ var count=seat_count()
+ for i in 4:
+  var yy=r.position.y+150+i*46
+  var c=vis.base_palette[int(profile.seats[i].color)%vis.base_palette.size()] if i<count else Color("3a4246")
+  box(r.position.x+26,yy+3,28,32,Color("0a0f12"))
+  box(r.position.x+28,yy+5,24,28,c)
+  hud.draw_string(SERIF,Vector2(r.position.x+33,yy+27),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("0c1014"))
+ # Map preview in the battlefield's 2:1 projection.
+ if preview_tex:
+  var py=r.position.y+150+4*46+64
+  var room=r.end.y-90-py
+  var half=minf(room-12,r.size.x*.25-40)
+  var c=Vector2(r.position.x+r.size.x*.25-4,py+room*.5)
+  var sx=half/208.
+  var sy=half*.5/208.
+  var top=c-Vector2(0,half*.5)
+  var pts=[]
+  for v in [Vector2(0,0),Vector2(208,0),Vector2(208,208),Vector2(0,208),Vector2.ZERO]:pts.append(top+Vector2((v.x-v.y)*sx,(v.x+v.y)*sy))
+  hud.draw_polyline(pts,Color("0a0f12"),7.,true)
+  hud.draw_polyline(pts,GOLD,3.,true)
+  hud.draw_set_transform_matrix(Transform2D(Vector2(sx,sy),Vector2(-sx,sy),top))
+  hud.draw_texture(preview_tex,Vector2.ZERO)
+  hud.draw_set_transform(Vector2.ZERO)
+  for i in preview_bases.size():
+   var b=preview_bases[i]
+   var pt=top+Vector2((b[0]-b[1])*sx,(b[0]+b[1])*sy)
+   var col=vis.base_palette[int(profile.seats[i].color)%vis.base_palette.size()] if i<profile.seats.size() else LIGHT
+   hud.draw_circle(pt,9.,Color("0a0f12"))
+   hud.draw_circle(pt,7.,col)
+   hud.draw_string(SERIF,pt+Vector2(-4,5),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("0c1014"))
+func draw_home():
+ # A hanging banner behind the menu column, AOE style.
+ var x=banner_x()
+ var w=banner_w()
+ var bottom=size.y*.3+5*70+40
+ var poly=PackedVector2Array([Vector2(x,0),Vector2(x+w,0),Vector2(x+w,bottom),Vector2(x+w*.5,bottom+56),Vector2(x,bottom)])
+ hud.draw_colored_polygon(poly,Color("150f09e8"))
+ var edge=poly.duplicate()
+ edge.append(poly[0])
+ hud.draw_polyline(edge,Color("0a0704"),7.)
+ hud.draw_polyline(edge,Color("b99653"),2.5)
+ var inner=PackedVector2Array([Vector2(x+10,0),Vector2(x+w-10,0),Vector2(x+w-10,bottom-6),Vector2(x+w*.5,bottom+42),Vector2(x+10,bottom-6),Vector2(x+10,0)])
+ hud.draw_polyline(inner,Color("7c6438"),1.)
+ hud.draw_circle(Vector2(x+w*.5,bottom+26),9.,Color("b99653"))
+ hud.draw_circle(Vector2(x+w*.5,bottom+26),6.,Color("3a2a14"))
+ # The nation's insignia heads the banner.
+ var crest=minf(size.y*.3-92,150.)
+ if crest>40:
+  # The game icon's three chevrons inside a ringed medallion.
+  var mid=Vector2(x+w*.5,(size.y*.3-62)*.5+4)
+  hud.draw_circle(mid,crest*.5,Color("0a0704"))
+  hud.draw_circle(mid,crest*.5-3,Color("b99653"))
+  hud.draw_circle(mid,crest*.5-7,Color("1d150c"))
+  hud.draw_arc(mid,crest*.5-12,0,TAU,64,Color("7c6438"),1.,true)
+  var k=crest*.62/44.
+  for shape in [[Vector2(5,7),Vector2(39,7),Vector2(33,13),Vector2(11,13)],[Vector2(10,17),Vector2(34,17),Vector2(28,23),Vector2(16,23)],[Vector2(17,27),Vector2(27,27),Vector2(22,38)]]:
+   var pts=PackedVector2Array()
+   for v in shape:pts.append(mid+(v-Vector2(22,22.5))*k)
+   hud.draw_colored_polygon(pts,Color("e3b865"))
+ # Title rules either side of the subtitle.
+ var cx=title_x()
+ var ty=size.y*.045+104
+ for s in [-1,1]:
+  hud.draw_line(Vector2(cx+s*170,ty),Vector2(cx+s*330,ty),GOLD,2.)
+  hud.draw_circle(Vector2(cx+s*336,ty),3.5,GOLD)
 
 func play(city,stress,conquest=false,front=false):
  clear()
  page="loading"
  started=Time.get_ticks_msec()
  status=""
- var options=profile.duplicate()
+ ensure_seats()
+ var options={"name":profile.name,"civ":profile.civ,"map":profile.map,"count":profile.count,"level":profile.level,
+  "size":profile.size,"resources":profile.resources,"era":profile.era,"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
+  "victory":VICTORY_KEYS[clampi(profile.victory,0,2)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
+  "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god)}
+ # Seat nations and colours come only from the setup screen.
+ if from_setup:options.seats=profile.seats.slice(0,seat_count())
  options.merge({"op":"solo","front":front,"conquest":conquest,"city":city,"stress":stress})
  send(options)
 
 func inspect():
+ demo_windup=0.
  page="inspect"
  clear()
  vis.reset()
@@ -572,17 +948,27 @@ func study(index):
 func cycle(j):
  study(posmod(inspect_idx+j,inspect_keys.size()))
 func fire_demo():
- if not vis.objs.has(0):return
+ if not vis.objs.has(0) or demo_windup>0.:return
  var k=inspect_keys[inspect_idx]
  if not db.catalog[k].tip or db.types[k].get("b",false):return
- var start=vis.muzzle({"x":0,"y":0,"k":k,"from":0})
+ if k in vis.WINDUP:
+  demo_windup=.36
+ else:launch_demo(k,1.)
+
+func launch_demo(k,amount,release=true):
  var rig=vis.objs[0]
  var a=rig.gun if rig.model.turret else rig.yaw
+ var shot={"x":0,"y":0,"k":k,"from":0,"angle":a,"seat":0,"t":inspect_firing}
+ if k in vis.WINDUP:vis.aim_launch(shot,amount)
+ if not release:return
+ var start=vis.muzzle(shot)
  var target=start+Vector3(cos(a),0,sin(a))*4
- if k in ["arty","mlrs","mortar"]:
-  effects.append([start,target,0.,"arc",k,.7,.7,0])
-  effects.append([target,target,-.7,"impact",k,0.,.84,0])
- else:direct_effect(start,target,k,0)
+ var now=vis.fx.clock
+ if k in ["arty","mlrs","mortar","bomber"]:
+  target.y=.14
+  vis.fx.fire(start,target,k,{"flight":.7,"born":now})
+  vis.fx.blast(target,k,now+.7)
+ else:vis.fx.fire(start,target,k,{"born":now})
  inspect_firing+=1
  tone(49,.33,true)
 
@@ -647,7 +1033,7 @@ func lobby_ui():
   code.placeholder_text="Room code"
   button("Join by code",x+149,y+419,134,38,func():request("join",{"code":code.text.strip_edges().to_upper()}))
   choice(["Conquest","Skirmish"],host_mode,x+310,y+419,148,func(i):host_mode=i)
-  label(db.maps[profile.map]+"  /  "+str(profile.count),x+467,y+419,150,38,13)
+  choice(db.maps,profile.map,x+467,y+419,146,func(i):profile.map=i)
   button("Host game",x+621,y+419,169,38,func():request("create",{"conquest":host_mode==0,"map":profile.map,"cap":profile.count,"title":profile.name+"'s game"}),true)
  else:
   var r=lobby.room
@@ -657,7 +1043,8 @@ func lobby_ui():
   var i=0
   for member in r.players:
    var line=y+95+36*i
-   label(member.name,x,line,325,32,18,vis.palette[i])
+   var side=("North   " if i%2==0 else "South   ") if db.maps[int(r.map)]=="Team Islands" else ""
+   label(side+member.name,x,line,325,32,18,vis.palette[i])
    label(db.nations[int(member.civ)][0],x+339,line,233,32)
    label("Host" if i==0 else "Ready" if member.ready else "Waiting",x+660,line,128,32)
    i+=1
@@ -673,7 +1060,8 @@ func lobby_ui():
   box.text_submitted.connect(func(_t):talk.call())
   button("Send",x+440,y+403,85,38,talk)
   if id==0:
-   button("Launch match",x+592,y+403,198,38,request.bind("start"),true).disabled=r.players.size()<2 or not r.players.all(func(m):return m.ready)
+   var required=4 if db.maps[int(r.map)]=="Team Islands" else 2
+   button("Launch match",x+592,y+403,198,38,request.bind("start"),true).disabled=r.players.size()<required or not r.players.all(func(m):return m.ready)
   else:
    var rdy=r.players[id].ready
    button("Cancel ready" if rdy else "Ready up",x+592,y+403,198,38,request.bind("ready",{"ready":not rdy}),true)
@@ -681,6 +1069,8 @@ func lobby_ui():
 
 func own(u):
  return u[2]==session.seat
+func friendly(seat):
+ return seat==session.seat or (session.get("teams",false) and seat>=0 and int(seat)%2==int(session.seat)%2)
 func unit_name(u):
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
@@ -688,6 +1078,34 @@ func one():
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
  send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
  tone(460,.08)
+
+# Delete removes one of your selected units or buildings per press, the
+# last one selected first. Holding it repeats, faster the longer it is held.
+var delete_held=-1.
+var delete_wait=0.
+func delete_one():
+ var mine=selected.filter(func(id):return units.has(id) and own(units[id]))
+ if mine.is_empty():
+  delete_held=-1.
+  return false
+ var id=mine.back()
+ send({"op":"command","data":{"kind":"delete","what":"","ids":[id],"x":0,"y":0,"target":0,"queue":false,"attack":false}})
+ selected.erase(id)
+ tone(150,.07,true)
+ refresh()
+ return true
+func repeat_delete(dt):
+ if delete_held<0.:return
+ if not Input.is_key_pressed(KEY_DELETE) or chatting or showing_menu or deck.tree_open:
+  delete_held=-1.
+  return
+ delete_held+=dt
+ delete_wait-=dt
+ var guard=0
+ while delete_wait<=0. and delete_held>=0. and guard<8:
+  if not delete_one():return
+  delete_wait+=maxf(.03,.14-delete_held*.05)
+  guard+=1
 
 func open_chat():
  if chatting or showing_menu or state.dead or state.win!=-1:return
@@ -774,7 +1192,7 @@ func refresh():
  var u=one()
  var finished=state.win!=-1 or state.dead
  if finished:chatting=false
- var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
+ var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  if tag==ui_tag:return
  ui_tag=tag
@@ -782,7 +1200,11 @@ func refresh():
  if finished or showing_menu:
   var x=size.x/2-154
   var y=size.y/2-110
-  label(("Draw" if state.win==-2 else "Victory" if state.win==session.seat else "Defeat") if finished else "Command menu",x,y,318,46,27,GOLD)
+  var result="Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
+  if state.dead and state.win==-1 and session.get("teams",false):
+   result="Army eliminated"
+   label("Your teammate is still fighting.",x,y+60,318,40,17,FADE)
+  label(result if finished else "Command menu",x,y,318,46,27,GOLD)
   if not finished:
    button("Resume",x,y+62,308,43,menu,true)
    button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;refresh())
@@ -809,20 +1231,19 @@ func band(u):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
  return [p,h*24.49*zoom]
+func footprint(u):
+ if u[1]=="gate":return Vector2(4,1) if int(u[14])%2 else Vector2(1,4)
+ var d=db.types[u[1]]
+ return Vector2(d.get("span",d.size),d.size)
+
 func hit(p,u):
  var pos=Vector2(u[3],u[4])
  var d=db.types[u[1]]
  if d.get("b",false):
   var rel=(at(p)-pos).abs()
-  if u[1]=="gate":
-   var extent=Vector2(2.,.5) if int(u[14])%2 else Vector2(.5,2.)
-   return 499.+rel.length() if rel.x<=extent.x and rel.y<=extent.y else INF
-  if rel.x<=d.get("span",d.size)/2. and rel.y<=d.size/2.:return 500.+pos.distance_to(at(p))
-  if u[1]=="office":
-   var from_base=p-screen(pos)
-   if absf(from_base.x)<26*zoom and from_base.y<0 and from_base.y>-band(u)[1]:return 525.
-  if u[1]!="field" and (p-screen(pos,d.size*.38)).length()<d.size*10*zoom:return 800.
-  return INF
+  var extent=footprint(u)*.5
+  if rel.x>extent.x or rel.y>extent.y:return INF
+  return (499. if u[1]=="gate" else 500.)+rel.length()
  var shape=band(u)
  var r=(p-shape[0]+Vector2(0,shape[1]*.4)).length()
  return r if r<maxf(11.,zoom*(21 if vis.lengths.has(u[1]) or d.get("armor",false) else 12)) else INF
@@ -907,12 +1328,12 @@ func order(pt,id):
   return
  if not one() or not own(one()):return
  var target=units.get(id)
- var hostile=target!=null and not own(target) and intent!="bombard"
+ var hostile=target!=null and not friendly(target[2]) and intent!="bombard"
  order_serial+=1
  if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
  order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
-  "target":id if hostile else 0,"red":hostile or attack or intent=="bombard"})
+  "target":id if hostile else 0,"red":hostile or attack or intent=="bombard" or intent.begins_with("sortie")})
  give("go",formation+" "+intent,pt,id,order_serial if id<=0 else 0)
  intent=""
  attack=false
@@ -927,6 +1348,8 @@ func _unhandled_input(e):
    elif e.keycode==KEY_RIGHT:cycle(1)
    return
   if page=="lobby" and e.keycode==KEY_ESCAPE:leave();return
+  if page in ["setup","options"] and e.keycode==KEY_ESCAPE:save_profile();home();return
+  if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
   if chatting:return
   if not showing_menu and not state.dead and state.win==-1:
@@ -951,7 +1374,10 @@ func _unhandled_input(e):
    KEY_O:show_vision=not show_vision
    KEY_B:select_all("workers")
    KEY_G:select_all("army")
-   KEY_DELETE:give("stop")
+   KEY_DELETE:
+    delete_one()
+    delete_held=0.
+    delete_wait=.42
   if e.keycode>=KEY_0 and e.keycode<=KEY_9:
    if e.ctrl_pressed:groups[e.keycode]=selected.duplicate()
    elif groups.has(e.keycode):
@@ -1000,7 +1426,9 @@ func _unhandled_input(e):
  if not e.pressed:return
  if mouse.y<32 or state.dead or state.win!=-1:return
  if e.button_index==MOUSE_BUTTON_RIGHT:
-  if place or attack or choosing_rally or intent:set_place("")
+  # An airfield launch button waits for a right-click on the destination.
+  if intent.begins_with("sortie"):order(at(mouse),pick(mouse))
+  elif place or attack or choosing_rally or intent:set_place("")
   else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
@@ -1051,8 +1479,7 @@ func draw_order_mark(mark):
   var d=db.types[target[1]]
   p=band(target)[0]
   if d.get("b",false):
-   var dim=Vector2(d.get("span",d.size),d.size)
-   if target[1]=="gate":dim=Vector2(4,1) if int(target[14])%2 else Vector2(1,4)
+   var dim=footprint(target)
    var corners=PackedVector2Array()
    for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]:
     corners.append(screen(Vector2(target[3],target[4])+v*(dim*.5+Vector2.ONE*(.05+.25*t))))
@@ -1083,15 +1510,21 @@ func draw_order_mark(mark):
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading"]:
+ if page in ["home","lobby","loading","setup","options"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
   box(0,0,size.x,size.y,Color("09162535"))
   if page=="home":
-   box(0,0,546,size.y,Color("091625ee"))
-   box(545,0,1,size.y,Color("b89b69aa"))
-   box(72,size.y/2+177,412,1,Color("50606c"))
+   for j in 24:box(0,j*6,size.x,6,Color(0,0,0,.42*(1.-j/24.)))
+   draw_home()
+  elif page=="setup":draw_setup()
+  elif page=="options":
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   var o=Rect2(size.x*.5-300,size.y*.5-230,600,460)
+   box(o.position.x,o.position.y,o.size.x,o.size.y,Color("101b22f4"))
+   hud.draw_rect(o.grow(-2),GOLD,false,1.)
+   hud.draw_rect(o.grow(-7),Color("8a7249"),false,1.)
   elif page=="lobby":
    box(0,0,size.x,size.y,Color("061321a0"))
    box(size.x/2-430,size.y/2-295,860,590,INK)
@@ -1115,8 +1548,8 @@ func paint():
  for a in state.deposits:
   var v=Vector2(a[0],a[1])
   if not on_screen(v,60):continue
-  var pt=screen(v)
-  diamond(v,Vector2(3,3),Color("211c13"))
+  var pt=screen(v)+Vector2(0,-30*zoom)
+  # The field itself is drawn on the ground; this tag only carries the reserve.
   box(pt.x-34,pt.y-12,68,24,INK)
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])),pt+Vector2(-9,5),13,GOLD)
@@ -1154,9 +1587,7 @@ func paint():
     anchor=to
   if sel or id==hover:
    if b:
-    var dim=Vector2(d.get("span",d.size),d.size)
-    if u[1]=="gate":dim=Vector2(4,1) if int(u[14])%2 else Vector2(1,4)
-    diamond(Vector2(u[3],u[4]),dim,Color("f5efd995"))
+    diamond(Vector2(u[3],u[4]),footprint(u),Color("f5efd995"))
    else:
     hud.draw_set_transform(p,0,Vector2(1,.5))
     hud.draw_arc(Vector2.ZERO,zoom*(23 if d.get("armor",false) or d.get("sea",false) else 10),0,TAU,32,Color("fffff3e0"),1.32,true)
@@ -1165,7 +1596,7 @@ func paint():
   var t=(p-Vector2(w*.5,pp[1]+4)).round()
   box(t.x-1,t.y-1,w+2,4,Color("131814"))
   box(t.x,t.y,w,2,Color("cb3b33"))
-  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d") if own(u) else Color("ee5542"))
+  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d") if own(u) else Color("58cdd9") if friendly(u[2]) else Color("ee5542"))
   if sel and u[19]:
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
@@ -1182,7 +1613,7 @@ func paint():
    for j in check.get("route",[]):
     diamond(Vector2(int(j)%208+.5,floori(j/208.)+.5),Vector2.ONE,Color("75ffa4") if ok else Color("ff6550"))
   else:deck.ghost(s,ok)
- var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
+ var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a four-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
   if pipe_start:
@@ -1252,30 +1683,10 @@ func show_fx():
   var a=proj(fx[0])
   var b=proj(fx[1])
   var small=db.types.get(fx[4],{}).get("art",fx[4])=="rifle"
-  if fx[3] in ["arc","bomb","shell","missile","breach","torpedo"]:
-   if age<fx[5]:Rounds.draw_round(self,fx)
-   elif not fx[3] in ["arc","bomb"]:Rounds.impact(self,b,fx[3],age-fx[5])
-  elif fx[3] in ["wreck","impact"]:
-   var wreck=fx[3]=="wreck"
-   var scale_fx=clampf(zoom*(73. if wreck else 44. if fx[4]=="mortar" else 61.),22.,240.)
-   if age<.48:
-    burst(b+Vector2(0,scale_fx*.14),scale_fx*(.84+age),8+mini(3,int(age*9.)),.78*(1.-age/.48))
-   if age<.6:
-    burst(b-Vector2(0,scale_fx*age*.39),scale_fx*(.68+age),1 if age<.09 else 2 if age<.24 else 3,clampf(1.35-age*2.25,0.,1.))
-   if not wreck and fx[4]=="arty" and age<.3:
-    hud.draw_arc(b,scale_fx*(.12+age),0,TAU,24,Color(.94,.74,.46,.52*(1.-age/.3)),zoom*2.,true)
-   if wreck and age>.19 and age<.6:burst(b+Vector2(-.21,.04)*scale_fx,scale_fx*.59,1 if age<.31 else 2,1.-(age-.19)*2.35)
-   var smoke=age/(2.6 if wreck else .84)
-   burst(b+Vector2(.42,-.84)*smoke*scale_fx,scale_fx*(.54+smoke),4+mini(3,int(smoke*4)),.84*(1.-smoke))
-  elif fx[3]=="shot" and age<.17:
-   var t=age/.17
-   var to=a.lerp(b,t)
-   hud.draw_line(to,to-(b-a).normalized()*minf(to.distance_to(a),zoom*(4. if small else 8.)),Color("ffdf82"),1.5,true)
-   if age<.095:burst(a,clampf(zoom*(9 if small else 23),9,165),0)
+  if fx[3] in ["wreck","blast"]:Blast.explosion(self,fx,b,age)
   else:
-   var blast=fx[3]=="blast"
-   var t=age if blast else age-.17
-   burst(b,clampf(zoom*(28 if blast and fx[4]=="fpv" else 59 if blast else 12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
+   var t=age-fx[5]
+   burst(b,clampf(zoom*(12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
 func burst(pt,s,i,opacity=1.):
  hud.draw_texture_rect_region(vis.textures.effects,Rect2(pt-Vector2.ONE*s/2,Vector2.ONE*s),Rect2(192*(i%4),192*int(i/4),192,192),Color(1,1,1,opacity))
 
@@ -1391,19 +1802,59 @@ func qa():
     push_error("Aircraft exposed before launch")
     get_tree().quit(1)
     return
+   if airbase[14]>0 or vis.objs[int(airbase[0])].get("doors",0.)>0:
+    push_error("Hangar doors open before a launch")
+    get_tree().quit(1)
+    return
    var click=InputEventMouseButton.new()
    click.position=launches[0][0].get_center()
    click.button_index=MOUSE_BUTTON_LEFT
    click.pressed=true
    deck.press(click)
    test_stage=2
-  elif test_stage==2 and airbase[34].strip=="takeoff":
-   mouse=Vector2(size.x-463,size.y-25)
-   test_stage=3
-  elif test_stage==3 and airbase[34].strip=="clear":
+  elif test_stage in [2,3]:
+   # The doors must slide fully open around the departure, whatever the
+   # frame rate, and the leaves must follow them.
+   var rig=vis.objs[int(airbase[0])]
+   test_doors=maxf(test_doors,minf(airbase[14],rig.parts[rig.model.keys.find("doorN0")].position.z/rig.model.doors.doorN0))
+   if test_stage==2:
+    if airbase[34].strip=="takeoff":
+     mouse=Vector2(size.x-463,size.y-25)
+     test_stage=3
+    return
+   if airbase[34].strip!="clear":return
+   if test_doors<.99:
+    push_error("Hangar doors shut on departure")
+    get_tree().quit(1)
+    return
    snap_qa("roster")
-   print("Airfield launch and roster complete")
-   get_tree().quit()
+   # The launch buttons are on the airfield's command panel. Pick one,
+   # then right-click the map: the field's bombers attack-move there.
+   for k in ["sortie","sortieFighters","sortieBombers"]:
+    if not deck.buttons.any(func(item):return item[1]==["do",k]):
+     push_error("Missing airfield launch button "+k)
+     get_tree().quit(1)
+     return
+   deck.activate("sortieBombers",false)
+   var click=InputEventMouseButton.new()
+   click.position=size*.5+Vector2(-180,-120)
+   click.button_index=MOUSE_BUTTON_RIGHT
+   click.pressed=true
+   _unhandled_input(click)
+   if intent!="":
+    push_error("Sortie target not taken by right-click")
+    get_tree().quit(1)
+    return
+   test_stage=4
+   elapsed=0.
+  elif test_stage==4:
+   var bombers=units.values().filter(func(u):return own(u) and u[1]=="bomber")
+   if bombers and bombers[0][15]=="advance" and airbase[14]==0.:
+    print("Airfield launch, doors, roster and bomber sortie complete")
+    get_tree().quit()
+   elif elapsed>12.:
+    push_error("Bomber sortie not flown or doors left open")
+    get_tree().quit(1)
   return
  if test=="front":
   if not state:return
@@ -1415,6 +1866,32 @@ func qa():
    print("Combat ",state.tick," / ",effects.size()," FX / ",vis.remains.size()," casualties")
    test_stage+=1
    if test_stage==10:get_tree().quit()
+  return
+ # Art review: IT_LINEUP="drone,fpv,boat" stands each unit kind in a row by the HQ, then captures.
+ # IT_ZOOM, IT_GAP set the view; IT_ACTION (1 walk, 2 work) and IT_CARRY=1 pose them.
+ if test=="lineup":
+  if not state or not deck.buttons:return
+  if not state.pause:
+   speed(1,true)
+   return
+  var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
+  if test_stage==0:
+   var kinds=OS.get_environment("IT_LINEUP").split(",",false)
+   for i in kinds.size():
+    var k=kinds[i]
+    var d=db.types[k]
+    var x=hq[3]+4.+(i%6)*(float(OS.get_environment("IT_GAP")) if OS.get_environment("IT_GAP") else 2.2)
+    var y=hq[4]+5.+int(i/6)*2.6
+    units[60000+i]=[60000+i,k,session.seat,x,y,.8+i*.7,.3,d.hp,d.hp,0,i*.37,int(OS.get_environment("IT_ACTION")) if OS.get_environment("IT_ACTION") else 0,OS.get_environment("IT_CARRY")=="1",true,0,"idle",-100,[],[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],"",-1,0,null]
+   var gap=float(OS.get_environment("IT_GAP")) if OS.get_environment("IT_GAP") else 2.2
+   focus=Vector2(hq[3]+4.+(mini(kinds.size(),6)-1)*gap*.5,hq[4]+5.+int((kinds.size()-1)/6)*1.3)
+   zoom=float(OS.get_environment("IT_ZOOM")) if OS.get_environment("IT_ZOOM") else zoom
+   move_camera()
+   update_scene=true
+  test_stage+=1
+  if test_stage==40:
+   snap_qa("units")
+   get_tree().quit()
   return
  if test=="roster":
   if not state or not deck.buttons:return
@@ -1445,13 +1922,105 @@ func qa():
   if test_stage==0:
    deck.toggle_tree()
   elif test_stage<=deck.BRANCHES.size()*2:
+   if test_stage%2 and test_stage>1:snap_qa("tab%d"%int((test_stage-3)/2))
    deck.branch=int((test_stage-1)/2)
+   # Hover a node so the details footer is drawn for every tab.
+   var nodes=deck.buttons.filter(func(b):return b[1][0]=="site")
+   if nodes and test_stage%2==0:mouse=nodes[nodes.size()/2][0].get_center()
    deck.first_row=0 if test_stage%2 else deck.max_row
   else:
+   snap_qa("tab%d"%(deck.BRANCHES.size()-1))
    deck.toggle_tree()
    print("Tree branch checks complete")
    get_tree().quit()
   test_stage+=1
+  return
+ if test=="launch":
+  if not state or elapsed<.3:return
+  var problems=[]
+  if session.players.size()!=3:problems.append("seats %d"%session.players.size())
+  if int(session.players[1].color)!=6 or vis.palette[1]!=vis.base_palette[6]:problems.append("seat colour")
+  if int(session.players[2].civ)!=0:problems.append("seat nation")
+  if not state.god or int(state.cap)!=150:problems.append("god mode population %d"%int(state.cap))
+  if int(state.era)!=1:problems.append("starting era")
+  if session.get("biome","")!="desert" or not vis.desert:problems.append("desert biome")
+  if problems:
+   printerr("ERROR: setup screen options did not reach the match: ",problems)
+   get_tree().quit(51)
+   return
+  print("Setup screen launch verified")
+  get_tree().quit()
+  return
+ if test=="commands":
+  if not state or not deck.buttons or elapsed<.25:return
+  var panel_cmds=func():
+   var out=[]
+   for b in deck.buttons:
+    if b[1][0]=="do" and b[0].position.y>=size.y-panel_y and b[0].position.x<deck.x0:out.append(b[1][1])
+   return out
+  var rifles=func():return units.values().filter(func(u):return own(u) and u[1]=="rifle").map(func(u):return int(u[0]))
+  match test_stage:
+   0:
+    speed(1,true)
+    selected=[int(units.values().filter(func(u):return own(u) and u[1]=="home")[0][0])]
+    refresh()
+   1:
+    var got=panel_cmds.call()
+    print("House commands ",got)
+    if got!=["clear","demolition"]:
+     printerr("ERROR: a house should only offer Esc and Demolish")
+     get_tree().quit(41)
+     return
+    snap_qa("house")
+    selected=[]
+    refresh()
+   2:
+    var got=panel_cmds.call()
+    if not "idle" in got:
+     printerr("ERROR: global shortcuts missing with nothing selected")
+     get_tree().quit(42)
+     return
+    snap_qa("none")
+    origin=Vector2(rifles.call().size(),0)
+    selected=rifles.call()
+    speed(1,false)
+    var key=InputEventKey.new()
+    key.keycode=KEY_DELETE
+    key.pressed=true
+    _unhandled_input(key)
+    if selected.size()!=int(origin.x)-1:
+     printerr("ERROR: one Delete press should remove one unit from the selection")
+     get_tree().quit(43)
+     return
+   3:
+    if rifles.call().size()!=int(origin.x)-1:
+     if elapsed>3.:
+      printerr("ERROR: Delete did not remove exactly one unit")
+      get_tree().quit(44)
+     return
+    print("Delete removed one of ",int(origin.x))
+    origin=Vector2(rifles.call().size(),0)
+    selected=rifles.call()
+    var hold=InputEventKey.new()
+    hold.keycode=KEY_DELETE
+    hold.pressed=true
+    Input.parse_input_event(hold)
+   4:
+    if elapsed<1.4:return
+    var up=InputEventKey.new()
+    up.keycode=KEY_DELETE
+    up.pressed=false
+    Input.parse_input_event(up)
+    var removed=int(origin.x)-selected.size()
+    print("Holding Delete for 1.4 s removed ",removed)
+    if removed<5:
+     printerr("ERROR: holding Delete should keep deleting")
+     get_tree().quit(45)
+     return
+    print("Command panel and Delete verified")
+    get_tree().quit()
+  test_stage+=1
+  elapsed=0.
   return
  if test in ["panel","wide"]:
   if not state or not deck.buttons or elapsed<.23:return

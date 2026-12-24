@@ -1,4 +1,4 @@
-// Barracks (game id `camp`), 3 × 3 tiles. Houses and trains infantry.
+// Barracks (game id `camp`), 4 × 4 tiles. Houses and trains infantry.
 // Shape comes from the job: a tall dormitory slab with long rows of room windows on the sunlit side,
 // a lower second dormitory wing, a glazed entrance lobby with a canopy, a mono-pitch mess hall,
 // a vehicle bay, and a steel watch tower with a glazed cab as the skyline feature. Obstacle course by the mess hall.
@@ -17,7 +17,7 @@ const wy=f=>P0+f*FL+1.75;                                                    // 
 const DAZ=[-5.5,-3,-.5,2,7,9.5,12], DAZT=[-15.5,-13,-10.5,-8.2];            // dorm A window columns (lower part, top floor over dorm B)
 const DBX=[-5.6,-3.2,-.6,1.8,4.4], DBZ=[-15,-12.5,-10,-8.2];                 // dorm B window columns (+Z face, +X face)
 
-registerBuilding({ id:'camp', name:'Barracks', role:'Trains standard infantry · 3 × 3 tiles', dist:92, ty:10, seed:78,
+registerBuilding({ id:'camp', name:'Barracks', role:'Trains standard infantry · 4 × 4 tiles', dist:92, ty:10, seed:78,
 // the courtyard flag flies: ripples run out along the cloth and swell in a gust, then settle back to the built pose.
 // The cloth is regenerated from the kit's own flag formula (flag(2.6,-4.4,13.5,0,.8)) with a travelling phase.
 anim:{ frames:12, fps:6, run(root,ph){ const g=root.getObjectByName('flag'), e=g&&g.children[0]; if(!e) return;

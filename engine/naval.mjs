@@ -35,10 +35,10 @@ export function ping(w,u){
 // Observation does not grant a weapon. Escorts need sonar to hit submerged
 // contacts. A radar station or mobile radar can report the contact.
 export function detected(w,u,seat){
- if(u.i===seat||u.depth!=='submerged'||w.tick-(u.fired??-Infinity)<REVEAL)return true
- for(const a of w.detectors[seat]){
+ if(w.allied(u.i,seat)||u.depth!=='submerged'||w.tick-(u.fired??-Infinity)<REVEAL)return true
+ for(const p of w.players)if(w.allied(p.id,seat))for(const a of w.detectors[p.id]){
   if(a.hp<=0||a.inside||a.build)continue
-  const range=sight(a,w.players[seat])
+  const range=sight(a,p)
   if((a.x-u.x)**2+(a.y-u.y)**2<=range*range)return true
  }
  return false
@@ -50,7 +50,7 @@ export function report(w,u,seat){
 }
 export function echoes(w,seat,visible){
  const result=[]
- for(const [id,p] of w.contacts)if(p.i!==seat&&p.until>w.tick&&!visible.has(id))
+ for(const [id,p] of w.contacts)if(!w.allied(p.i,seat)&&p.until>w.tick&&!visible.has(id))
   result.push([p.x,p.y,p.i,p.until-w.tick])
  return result
 }

@@ -7,6 +7,13 @@ import {access,fieldOwner,patch,sourceFor} from './economy.mjs'
 const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const covers=(o,v)=>Math.abs(o.x-v.x)<(o.span||o.size)/2&&Math.abs(o.y-v.y)<o.size/2
 
+// Distance to the four strips directly alongside the footprint. A tile
+// center is half a tile from its face. Diagonal cells never touch a face.
+export function buildDistance(o,x,y){
+ const dx=Math.abs(x-o.x)-(o.span||o.size)/2,dy=Math.abs(y-o.y)-o.size/2
+ return Math.min(Math.max(0,-dx,dx-.5,dy),Math.max(0,-dy,dy-.5,dx))
+}
+
 export function begin(w,u,o){
  const solid=o.k!=='field'&&!types[o.k].surface
  if(solid){
@@ -30,6 +37,7 @@ export function begin(w,u,o){
     if(w.moveTo(u,pt,.36))return false
    }
   }
+  if(buildDistance(o,u.x,u.y)>0)return false
   const blocker=w.owned.find(v=>!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&covers(o,v))
   if(blocker){
    if(blocker.i===u.i&&blocker.job==='build'&&blocker.target===o.id&&blocker!==u){
@@ -64,31 +72,45 @@ export function begin(w,u,o){
 
 // Only a completed construction order can start another job. Bound the
 // chain to the original site so it cannot walk across the map indefinitely.
+// A drop-off sends its builder to the resource it accepts. Any other
+// building sends them to a nearby unfinished friendly site, or nowhere:
+// the caller leaves them idle instead of resuming an unrelated job.
+export const HARVEST_RADIUS=9,HELP_RADIUS=10
+export function accepts(k){
+ if(k==='field')return [0]
+ if(k==='hq')return [0,1,2]
+ return types[k]?.drop||[]
+}
+function harvest(w,u,done){
+ const list=accepts(done.k)
+ if(!list.length)return null
+ const options=done.k==='field'?[done]:list.flatMap(r=>patch(w,{x:done.x,y:done.y,r},HARVEST_RADIUS))
+ if(done.k!=='field'&&list.includes(0))
+  for(const f of w.owned)if(f.k==='field'&&f.i===u.i&&distance(f,done)<=HARVEST_RADIUS**2)options.push(f)
+ const free=options.filter(v=>sourceFor(u,v,v.r)&&(v.k!=='field'||!fieldOwner(w,v)||fieldOwner(w,v)===u))
+ // Barns fill their own plots first. Mixed drop-offs take the nearest work.
+ const farm=done.k==='farm'||done.k==='field'
+ free.sort((a,b)=>farm&&Number(b.k==='field')-Number(a.k==='field')||distance(a,done)-distance(b,done))
+ return free.find(v=>access(w,u,v))||null
+}
 export function afterBuild(w,u,done){
  if(u.k!=='worker'||u.route.length||w.players[u.i].bot)return false
  const anchor=u.project||done
- const r={mine:2,lumber:1,farm:0,field:0}[done.k]
- if(r!==undefined){
-  const options=done.k==='field'?[done]:patch(w,{x:done.x,y:done.y,r},9)
-  if(done.k==='farm')for(const f of w.owned)if(f.k==='field'&&distance(f,done)<=81)options.push(f)
-  const free=options.filter(v=>sourceFor(u,v,r)&&(v.k!=='field'||!fieldOwner(w,v)||fieldOwner(w,v)===u))
-  free.sort((a,b)=>Number(b.k==='field')-Number(a.k==='field')||distance(a,done)-distance(b,done))
-  const source=free.find(v=>access(w,u,v))
-  if(source){
-   w.order(u,source.x,source.y,source)
-   return true
-  }
+ const source=harvest(w,u,done)
+ if(source){
+  w.order(u,source.x,source.y,source)
+  return true
  }
  // Leave other crews' queued instructions alone, including pipe routes.
  const sites=w.owned.filter(o=>o.i===u.i&&o.b&&o.build&&o.hp>0&&o.k!=='pipe'&&
-  distance(o,anchor)<=64&&canBuild(u,types[o.k]))
+  distance(o,anchor)<=HELP_RADIUS**2&&canBuild(u,types[o.k]))
  if(!sites.length)return false
  const reserved=new Set()
  for(const v of w.army)if(v.i===u.i&&v.hp>0){
   for(const order of v.route)for(const id of order.sites||[])reserved.add(id)
   for(const id of v.follow||[])reserved.add(id)
  }
- const next=sites.filter(o=>!reserved.has(o.id)&&access(w,u,o)).sort((a,b)=>distance(a,u)-distance(b,u))[0]
+ const next=sites.filter(o=>!reserved.has(o.id)&&access(w,u,o,buildDistance)).sort((a,b)=>distance(a,u)-distance(b,u))[0]
  if(!next)return false
  w.order(u,next.x,next.y,next)
  u.project=anchor

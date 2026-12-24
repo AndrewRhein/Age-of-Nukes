@@ -15,8 +15,13 @@ void vertex(){
 void fragment(){
  float t = 1.0-UV.x;
  float y = abs(2.0*UV.y-1.0);
- float jet = 1.0-smoothstep(.04,.88-.48*t,y);
- float heat = (1.-smoothstep(.0,.96,t))*jet;
- ALBEDO = mix(vec3(.28,.37,1.),vec3(1.,.64,.24),heat);
- ALPHA = heat*.9;
+ // Tapered, overlapping shock diamonds inside a cooler, soft-edged plume.
+ float cell = pow(abs(cos(t*15.0)), 3.0);
+ float radius = (0.54 + 0.16*cell)*(1.0 - 0.81*t);
+ float core = 1.0-smoothstep(0.02, radius, y);
+ float halo = 1.0-smoothstep(0.0, 0.98-0.38*t, y);
+ float heat = core*(0.62 + 0.38*cell);
+ vec3 rim = mix(vec3(0.19,0.39,1.0), vec3(1.0,0.32,0.055), smoothstep(0.12,0.73,t));
+ ALBEDO = mix(rim,vec3(1.0,0.94,0.73),heat);
+ ALPHA = (0.47*halo+0.83*heat)*(1.0-smoothstep(0.18,1.0,t));
 }

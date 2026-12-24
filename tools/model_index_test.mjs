@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {isDeepStrictEqual} from 'node:util'
+import {buildModelIndex} from './model_index.mjs'
+
+const atlas=JSON.parse(fs.readFileSync('data/atlas.json','utf8'))
+const saved=JSON.parse(fs.readFileSync('data/models.json','utf8'))
+const built=buildModelIndex(atlas)
+
+// The desktop script saves the checked-out copy before the bake overwrites it.
+const beforeBake=process.argv[2]
+if(beforeBake){
+ const committed=JSON.parse(fs.readFileSync(beforeBake,'utf8'))
+ assert(isDeepStrictEqual(committed,saved),
+  'The committed data/models.json is stale. Run node tools/bake.mjs and commit the refreshed inventory.')
+}
+assert.deepEqual(saved,built)
+assert.equal(saved.total,saved.models.length)
+assert.equal(saved.used+saved.unused,saved.total)
+assert.equal(saved.used,saved.models.filter(m=>m.used).length)
+assert.deepEqual(saved.unmatched,[])
+
+const ids=new Set(),paths=new Set(),covered=new Set()
+const prefixes={G:'vehicle-models/ground-vehicles/',V:'vehicle-models/vehicles/',
+ B:'vehicle-models/buildings-us/vehicles/',S:'vehicle-models/building-standard/buildings/',P:'tools/'}
+for(const model of saved.models){
+ assert.match(model.id,/^(?:[GVBP]-\d{3}|S-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)$/)
+ assert(!ids.has(model.id),'Duplicate model ID '+model.id)
+ ids.add(model.id)
+ assert(model.file.startsWith(prefixes[model.id[0]]),model.id+' has an unexpected source path')
+ assert(fs.existsSync(model.file),model.id+' source is missing: '+model.file)
+ assert.equal(model.used,model.uses.length>0)
+ // Standard building sources may register several separate model IDs.
+ if('GVB'.includes(model.id[0])){
+  assert(!paths.has(model.file),'Source file appears twice: '+model.file)
+  paths.add(model.file)
+ }
+ for(const use of model.uses){
+  // Map art such as the oil field ground has a catalog entry but no game type.
+  if(!atlas.types[use.key]){
+   assert(atlas.catalog[use.key],model.id+' uses an unknown role '+use.key)
+   continue
+  }
+  assert(!atlas.types[use.key].tech,model.id+' points to technology instead of a model role')
+  covered.add(use.key)
+ }
+}
+
+// A gameplay role can be absent only when it deliberately uses the legacy
+// sprite families. Every catalog-backed 3D role must resolve to a model.
+const missing=Object.values(atlas.types).filter(d=>!d.tech&&!covered.has(d.k))
+const spriteOnlyRoles=new Set(['fishing','boat','landing','corvette','cruiser','tender'])
+for(const role of missing){
+ assert(spriteOnlyRoles.has(role.k),role.k+' is missing from the model inventory')
+ assert(!atlas.catalog[role.k],role.k+' has a catalog model but no inventory usage')
+ assert(!atlas.catalog[role.art],role.k+' borrows a catalog model but is missing from its usage')
+}
+
+assert.equal(saved.models.filter(m=>m.id[0]==='G').length,
+ fs.readdirSync('vehicle-models/ground-vehicles').filter(f=>/^\d+-.*\.js$/.test(f)).length)
+assert.equal(saved.models.filter(m=>m.id[0]==='V').length,
+ fs.readdirSync('vehicle-models/vehicles').filter(f=>/^\d+-.*\.js$/.test(f)).length)
+assert.equal(saved.models.filter(m=>m.id[0]==='B').length,
+ fs.readdirSync('vehicle-models/buildings-us/vehicles').filter(f=>/^\d+-.*\.js$/.test(f)).length)
+
+console.log('Pass: stable model IDs, complete source inventory, refreshed usage and explicit sprite fallbacks')

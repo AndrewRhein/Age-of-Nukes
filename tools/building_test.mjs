@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {lineQuote} from '../engine/barriers.mjs'
+import {accepts,HELP_RADIUS,buildDistance} from '../engine/construction.mjs'
 import {N,cell} from '../engine/sim.mjs'
 import {World,types} from '../engine/sim.mjs'
 
@@ -23,6 +24,32 @@ const go=(w,a,o,queue=false)=>issue(w,a,'go','line',o,queue)
 const build=(w,u,k,x,y,start=0,queue=false)=>{
  w.recount()
  w.command(0,{kind:'build',what:k,ids:[u.id],x:x*100,y:y*100,target:start,queue})
+}
+for(const [span,size] of [[11,3],[4,1],[1,4],[2,2],[1,1]]){
+ const o={x:100,y:100,span,size}
+ for(const s of [-1,1]){
+  assert.equal(buildDistance(o,100+s*(span/2+.5),100),0)
+  assert.equal(buildDistance(o,100,100+s*(size/2+.5)),0)
+  assert(buildDistance(o,100+s*(span/2+.5),100+size/2+.5)>0)
+  assert(buildDistance(o,100,100+s*(size/2+.51))>0)
+  assert(buildDistance(o,100,100)>0)
+ }
+}
+for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
+ const w=arena(),u=w.add(0,'worker',x,y),house=w.add(0,'home',100,100,true)
+ go(w,u,house)
+ const full=house.build
+ run(w,1)
+ assert(house.plan&&house.build===full)
+ for(let tick=0;tick<100&&house.build;tick++){
+  const before=house.build
+  w.step()
+  if(house.build<before){
+   const dx=Math.abs(u.x-house.x)-house.size/2,dy=Math.abs(u.y-house.y)-house.size/2
+   assert(dx>=0&&dx<=.5&&dy<=0||dy>=0&&dy<=.5&&dx<=0)
+  }
+ }
+ assert.equal(house.build,0)
 }
 {
  const w=arena(),worker=w.add(0,'worker',94.5,100.5),tank=w.add(0,'tank',100.5,100.5)
@@ -90,10 +117,12 @@ for(const vertical of [false,true]){
  run(w,180)
  assert(!gate.build)
  assert.equal(w.owned.filter(a=>a.k==='wall').length,2)
- for(const t of q.route){
+ // Only the two middle tiles are the door. The outer two are solid gatehouse towers.
+ q.route.forEach((t,i)=>{
   assert.equal(w.block[t],gate.id)
-  assert(w.walkable(u,t)&&!w.walkable({k:'rifle',i:1},t))
- }
+  assert.equal(w.walkable(u,t),i===1||i===2)
+  assert(!w.walkable({k:'rifle',i:1},t))
+ })
  assert.equal(p.stock[1],5000-6*12-types.gate.cost[1])
  gate.hp=0;run(w,1)
  assert(q.route.every(t=>!w.block[t]&&!w.fields[t]))
@@ -107,7 +136,99 @@ for(const vertical of [false,true]){
  assert.deepEqual(p.stock,before)
  assert(!w.owned.some(o=>o.i===0&&o.plan))
 }
-console.log('Pass: site clearance, plan immunity, local projects, resource handoff, exclusive fields, paid walls and four-cell gates')
+// What builders do after finishing: drop-offs start matching work, other
+// buildings send them to a nearby unfinished site or leave them idle.
+assert.deepEqual([accepts('lumber'),accepts('mine'),accepts('farm'),accepts('field'),accepts('depot'),accepts('hq')],
+ [[1],[2],[0],[0],[0,1,2],[0,1,2]])
+for(const k of ['guard','lookout','home','camp','dock','market','armory'])assert.deepEqual(accepts(k),[],k)
+{
+ // Warehouse: the nearest resource it accepts, whichever kind it is.
+ const w=arena(),u=w.add(0,'worker',97.5,100.5)
+ const steel=w.node(103,100,2),tree=w.node(100,106,1)
+ const v=w.add(0,'depot',100,100,true)
+ go(w,u,v);run(w,260)
+ assert(!v.build&&u.task?.r===2&&u.source===steel.id&&w.players[0].stock[2]>5000,'warehouse')
+ assert.equal(w.players[0].stock[1],5000)
+}
+{
+ // Lumberyard with only steel nearby: never wander off to mine.
+ const w=arena(),u=w.add(0,'worker',97.5,100.5)
+ w.node(103,100,2)
+ const v=w.add(0,'lumber',100,100,true)
+ go(w,u,v);run(w,200)
+ assert(!v.build&&u.job==='idle'&&!u.task)
+ assert.equal(w.players[0].stock[2],5000)
+}
+{
+ // A gatherer ordered straight to build a tower stops there. It does not
+ // walk back to its trees, even with a lumberyard beside them.
+ const w=arena(),u=w.add(0,'worker',101.5,100.5),tree=w.node(104,100,1)
+ w.add(0,'lumber',101,103)
+ go(w,u,tree);run(w,40)
+ assert.equal(u.task?.r,1)
+ build(w,u,'guard',96,96)
+ const tower=w.owned.find(a=>a.k==='guard')
+ assert(!u.task)
+ run(w,240)
+ assert(!tower.build,'tower')
+ const timber=w.players[0].stock[1]
+ run(w,120)
+ assert(u.job==='idle'&&!u.task&&u.target===0)
+ assert.equal(w.players[0].stock[1],timber)
+}
+{
+ // A tower with an unfinished friendly site nearby: help build it.
+ const w=arena(),u=w.add(0,'worker',97.5,96.5)
+ build(w,u,'guard',96,96)
+ const tower=w.owned.at(-1),site=w.add(0,'home',96+HELP_RADIUS-2,96,true)
+ const tree=w.node(99,99,1)
+ run(w,240)
+ assert(!tower.build)
+ assert(u.job==='build'&&u.target===site.id||!site.build,'help nearby site')
+ run(w,200)
+ assert(!site.build&&u.job==='idle'&&!u.task)
+ assert(tree.stock===tree.initialStock)
+}
+{
+ // Shift-queued construction from a gathering job returns to the patch.
+ const w=arena(),u=w.add(0,'worker',101.5,100.5),tree=w.node(104,100,1)
+ w.add(0,'lumber',101,103)
+ go(w,u,tree);run(w,40)
+ build(w,u,'lookout',97.5,96.5,0,true)
+ const post=w.owned.find(a=>a.k==='lookout')
+ run(w,320)
+ assert(!post.build&&u.task?.r===1&&['gather','return'].includes(u.job),'queued return')
+}
+console.log('Pass: drop-offs start matching work, other buildings help nearby or idle, queued work resumes the patch')
+// A wall line with a four-tile gate: friendly units cross through the two
+// door tiles only, never through the towers; enemies cannot cross at all.
+for(const vertical of [false,true]){
+ const w=arena(),p=w.players[0],line=100
+ for(let t=0;t<N;t++){
+  if(t>=98&&t<102)continue
+  w.add(0,'wall',...vertical?[t+.5,line+.5]:[line+.5,t+.5])
+ }
+ // Horizontal gates (span 4) run along x and block a wall along x; vertical ones run along y.
+ const gate=w.add(0,'gate',...vertical?[100,line+.5]:[line+.5,100],false,vertical?{span:4,size:1}:{span:1,size:4})
+ const tiles=[98,99,100,101].map(t=>vertical?cell(t,line):cell(line,t))
+ tiles.forEach((t,i)=>assert.equal(w.block[t],gate.id))
+ assert.deepEqual(tiles.map(t=>w.walkable({k:'tank',i:0},t)),[false,true,true,false])
+ const near=vertical?[[98.5,line-6.5],[101.5,line-6.5]]:[[line-6.5,98.5],[line-6.5,101.5]]
+ const units=near.map(([x,y],i)=>w.add(0,i?'tank':'rifle',x,y))
+ const foe=w.add(1,'rifle',...vertical?[100.5,line-8.5]:[line-8.5,100.5])
+ const goal=vertical?{x:100,y:line+8}:{x:line+8,y:100}
+ const stepped=new Set()
+ for(const a of [...units,foe])w.order(a,goal.x,goal.y)
+ for(let t=0;t<400;t++){
+  w.step()
+  for(const a of units)stepped.add(cell(a.x,a.y))
+ }
+ for(const a of units)assert((vertical?a.y:a.x)>line+1,a.k+' crossed through the door')
+ assert(!stepped.has(tiles[0])&&!stepped.has(tiles[3]),'nobody walked through a gate tower')
+ assert(stepped.has(tiles[1])||stepped.has(tiles[2]))
+ assert((vertical?foe.y:foe.x)<line,'the enemy stays outside')
+}
+console.log('Pass: site clearance, plan immunity, local projects, resource handoff, exclusive fields, paid walls and four-cell gates with a two-tile door')
 {
  const w=arena(),b=w.add(0,'bomber',96,100),target=w.add(1,'tank',100,100)
  const friend=w.add(0,'tank',101,100),plan=w.add(0,'home',99,100,true)
@@ -143,3 +264,14 @@ for(const [side,count] of [[5,5],[6,12]]){
  assert(crew.every(u=>u.job==='idle'&&!w.block[cell(u.x,u.y)]))
 }
 console.log('Pass: crowded builders make room for the last worker inside a panel')
+{
+ // The camera looks from +x,+y, so a new match starts every worker on the
+ // two headquarters sides that face it, never hidden behind the building.
+ const w=start()
+ for(const p of w.players){
+  const hq=p.hq,half=types.hq.size/2
+  const crew=w.owned.filter(u=>u.i===p.id&&u.k==='worker'&&Math.hypot(u.x-hq.x,u.y-hq.y)<6)
+  assert.equal(crew.length,8)
+  for(const u of crew)assert.ok(u.x>hq.x+half||u.y>hq.y+half,`worker behind headquarters at ${u.x-hq.x},${u.y-hq.y}`)
+ }
+}
