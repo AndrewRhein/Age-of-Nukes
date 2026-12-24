@@ -799,7 +799,7 @@ function warships(types,catalog,encode){
 // The attack boat is the Virginia class and the missile boat the Ohio class.
 // Ohio's authored covers are lifted off the hull and drawn as one hinged mesh.
 function submarines(catalog,encode){
- for(const [k,id,length,raise] of [['sub',38,4.94,2.6],['missileSub',4,6.12,3]]){
+ for(const [k,id,length,raise] of [['sub',38,4.94,1.2],['missileSub',4,6.12,1.4]]){
   const model=load(navies,id),{root,spec,file}=model,lids=[]
   root.traverse(o=>{if(k==='missileSub'&&/^hatch_\d+$/.test(o.name))lids.push(o)})
   // Forward tubes first, starboard then port.
@@ -821,15 +821,20 @@ function submarines(catalog,encode){
   origin.y=bounds.min.y+spec.draft-raise
   const scale=length/size.x,local=v=>arr(v.clone().sub(origin).multiplyScalar(scale))
   const under=(o,list)=>{for(let p=o;p;p=p.parent)if(list.includes(p))return p;return null}
+  // The surface hides everything under the waterline, red paint included.
+  const afloat=b=>{const keep={vertices:b.vertices,indices:[],paint:[]}
+   for(let i=0;i<b.indices.length;i+=3){const t=b.indices.slice(i,i+3);if(Math.max(...t.map(j=>b.vertices[j*3+2]))>-.008){keep.indices.push(...t);keep.paint.push(b.paint[i/3])}}
+   return keep}
   const all=collect(model,scale,origin,{},o=>o.name==='silo-mouth'?null:'body')
+  all.body=afloat(all.body)
   const portrait=next++,frame=photo(atlas,portrait,side,all,{},0,null,{meters:1/scale,gain:1.15})
   const parts=lids.length?{lid:arr(world(lids[0]).multiplyScalar(scale))}:{}
   const batches=collect(model,scale,origin,lids.length?{lid:world(lids[0])}:{},o=>{const lid=under(o,lids);return lid?lid===lids[0]?'lid':null:'body'})
-  const body=simplify(batches.body,.008),hinge=lids.length?local(world(lids[0])):null
+  const body=simplify(afloat(batches.body),.008),hinge=lids.length?local(world(lids[0])):null
   const real=realize({body},{},2);real(body,'body')
   const entry=catalog[k]={kit:true,name:k==='missileSub'?'Missile submarine':'Attack submarine',source:file,
    portrait,...frame,footprint:[length,size.z*scale],s:1,keys:['body'],frames:[[[encode(body),0,0,0]]],
-   tip:local(new V(bounds.max.x,bounds.min.y+spec.draft,0)),tipPart:0,turret:false,dive:(raise+3)*scale}
+   tip:local(new V(bounds.max.x,bounds.min.y+spec.draft,0)),tipPart:0,turret:false,dive:.11}
   if(lids.length){
    // The port bank is the same rigid cover rotated 180 degrees around Y.
    const {real:hull}=body
