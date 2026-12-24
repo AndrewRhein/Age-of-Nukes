@@ -374,7 +374,7 @@ func dispatch_effects():
   var start=vis.muzzle(f)
   var to_air=f.get("toAir",false)
   var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
-  var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t)}
+  var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t),"launcher":vis.launcher_length(f)}
   if f.get("bomb",false):
    opts.style="bomb"
    opts.flight=.1*f.flight
@@ -998,9 +998,9 @@ func launch_demo(k,amount,release=true):
  var now=vis.fx.clock
  if k in ["arty","mlrs","mortar","bomber"]:
   target.y=.14
-  vis.fx.fire(start,target,k,{"flight":.7,"born":now})
+  vis.fx.fire(start,target,k,{"flight":.7,"born":now,"launcher":vis.launcher_length(shot)})
   vis.fx.blast(target,k,now+.7)
- else:vis.fx.fire(start,target,k,{"born":now})
+ else:vis.fx.fire(start,target,k,{"born":now,"launcher":vis.launcher_length(shot)})
  inspect_firing+=1
  tone(49,.33,true)
 
