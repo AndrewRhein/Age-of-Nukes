@@ -20,9 +20,10 @@ float real_noise(vec2 p){
 float real_fbm(vec2 p){
  return real_noise(p)*.5+real_noise(p*2.1+7.)*.27+real_noise(p*4.3+3.)*.15+real_noise(p*8.7)*.08;
 }
-// Height of the model above its lowest point, in shares of its map.
-float real_top(vec2 spot,vec2 cell){
- return textureLod(tops,(cell+clamp(spot,.004,.996))/8.,0.).r*.5;
+// Height of the model above its lowest point, in shares of its map, and the
+// underside of that surface where it hangs over open air.
+vec2 real_top(vec2 spot,vec2 cell){
+ return textureLod(tops,(cell+clamp(spot,.004,.996))/8.,0.).rg*.5;
 }
 vec3 real_fit(vec3 v){
  return (v*(v+.0245786)-.000090537)/(v*(.983729*v+.432951)+.238081);
@@ -70,7 +71,8 @@ vec3 real_color(vec3 paint,vec2 uv,vec2 lift,vec3 n,vec3 world,vec3 sun,vec2 pix
  float spin=real_hash(pixel)*6.283,ao=0.;
  for(int i=0;i<8;i++){
   float a=spin+float(i)*2.4,r=.03*sqrt((float(i)+.6)/8.);
-  ao+=clamp((real_top(base.xz+r*vec2(cos(a),sin(a)),cell)-p.y-.004)/r*.7,0.,1.);
+  vec2 top=real_top(base.xz+r*vec2(cos(a),sin(a)),cell);
+  ao+=clamp((top.x-p.y-.004)/r*.7,0.,1.)*(top.y>.004&&p.y<top.y-.004?.25:1.);
  }
  ao=1.-.78*pow(ao/8.,.75);
  // March toward the sun over the same map for cast shadows.
@@ -80,7 +82,8 @@ vec3 real_color(vec3 paint,vec2 uv,vec2 lift,vec3 n,vec3 world,vec3 sun,vec2 pix
   for(int i=0;i<10;i++){
    float t=.008+.32*pow((float(i)+jitter)/10.,1.6);
    vec3 at=base+sun*t;
-   shade=max(shade,smoothstep(.003,.011,real_top(at.xz,cell)-at.y));
+   vec2 top=real_top(at.xz,cell);
+   shade=max(shade,smoothstep(.003,.011,top.x-at.y)*(top.y>.004?smoothstep(-.006,0.,at.y-top.y):1.));
   }
   lit*=1.-shade;
  }

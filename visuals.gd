@@ -97,22 +97,7 @@ func _init(parent):
  for model in db.catalog.values():
   if model.get("marine",false):
    for look in model.get("looks",[model]):textures[look.texture]=load("res://art/"+look.texture+".png")
- var file=FileAccess.open("res://data/meshes.bin",FileAccess.READ)
- while file.get_position()<file.get_length():
-  var size=file.get_32()
-  # The top bit marks a realistic model with height map coordinates in UV2.
-  var real=size>=2147483648
-  size&=2147483647
-  var data=[]
-  data.resize(Mesh.ARRAY_MAX)
-  data[Mesh.ARRAY_VERTEX]=file.get_buffer(size*12).to_vector3_array()
-  data[Mesh.ARRAY_NORMAL]=file.get_buffer(size*12).to_vector3_array()
-  data[Mesh.ARRAY_COLOR]=file.get_buffer(size*16).to_color_array()
-  data[Mesh.ARRAY_TEX_UV]=file.get_buffer(size*8).to_vector2_array()
-  if real:data[Mesh.ARRAY_TEX_UV2]=file.get_buffer(size*8).to_vector2_array()
-  var mesh=ArrayMesh.new()
-  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
-  meshes.append(mesh)
+ load_meshes("res://data/meshes.bin")
  for c in db.colors:
   var m=ShaderMaterial.new()
   m.shader=preload("res://armor.gdshader")
@@ -141,6 +126,67 @@ func _init(parent):
  fx.locate=func(id):
   var rig=objs.get(id)
   return rig.root.position if rig and is_instance_valid(rig.root) else null
+
+# Every mesh of one baked file, added to the end of the list.
+func load_meshes(path):
+ var file=FileAccess.open(path,FileAccess.READ)
+ while file.get_position()<file.get_length():
+  var size=file.get_32()
+  # The top bit marks a realistic model with height map coordinates in UV2.
+  var real=size>=2147483648
+  size&=2147483647
+  var data=[]
+  data.resize(Mesh.ARRAY_MAX)
+  data[Mesh.ARRAY_VERTEX]=file.get_buffer(size*12).to_vector3_array()
+  data[Mesh.ARRAY_NORMAL]=file.get_buffer(size*12).to_vector3_array()
+  data[Mesh.ARRAY_COLOR]=file.get_buffer(size*16).to_color_array()
+  data[Mesh.ARRAY_TEX_UV]=file.get_buffer(size*8).to_vector2_array()
+  if real:data[Mesh.ARRAY_TEX_UV2]=file.get_buffer(size*8).to_vector2_array()
+  var mesh=ArrayMesh.new()
+  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+  meshes.append(mesh)
+
+# Nations with their own look, by nation number: role -> model, as in the
+# shared catalog. Loaded the first time that nation takes part, so a match
+# only pays for the art it shows. tools/bake_nation.mjs writes the files.
+var nation_art={}
+func art_of(civ):
+ if nation_art.has(civ):return nation_art[civ]
+ nation_art[civ]={}
+ if civ<0 or civ>=db.nations.size():return {}
+ var key=str(db.nations[civ][0]).to_lower().replace(" ","-")
+ var path="res://data/atlas-%s.json"%key
+ if not FileAccess.file_exists(path):return {}
+ var own=JSON.parse_string(FileAccess.get_file_as_string(path)).catalog
+ for name in ["shared-"+key,"tops-"+key]:textures[name]=load("res://art/"+name+".png")
+ # Its mesh numbers start at 0. Move them behind the ones already loaded.
+ var first=meshes.size()
+ load_meshes("res://data/meshes-%s.bin"%key)
+ for model in own.values():
+  for frame in model.get("frames",[]):
+   for part in frame:part[0]+=first
+  if model.has("lidMesh"):model.lidMesh+=first
+  if model.get("marine",false):
+   for look in model.get("looks",[model]):textures[look.texture]=load("res://art/"+look.texture+".png")
+ nation_art[civ]=own
+ return own
+func has_art(civ):
+ return FileAccess.file_exists("res://data/atlas-%s.json"%str(db.nations[civ][0]).to_lower().replace(" ","-"))
+# What a nation shows for a role: its own model, or the shared one.
+func model_for(k,civ):
+ return art_of(int(civ)).get(k,db.catalog.get(k))
+# Paint for a live mesh. Each nation's models read their own height maps.
+var nation_mats={}
+func armor(seat,model):
+ return nation_paint(team_mats[seat],model,str(seat))
+func nation_paint(base,model,tag):
+ var top=model.get("tops","tops")
+ if top=="tops":return base
+ if not nation_mats.has(top+tag):
+  var m=base.duplicate()
+  m.set_shader_parameter("tops",textures[top])
+  nation_mats[top+tag]=m
+ return nation_mats[top+tag]
 
 # Tiles along one side of the map. Each match sets its own.
 var mapn=208
@@ -189,6 +235,7 @@ func reset():
  fx.clear()
  palette=base_palette.duplicate()
  team_mats=base_mats.duplicate()
+ nation_mats.clear()
  objs.clear()
  decks.clear()
  remains.clear()
@@ -217,6 +264,7 @@ func battlefield(info):
   var c=int(roster[i].get("color",i))%base_palette.size()
   palette[i]=base_palette[c]
   team_mats[i]=base_mats[c]
+  art_of(int(roster[i].civ))
  desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
  var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
@@ -281,14 +329,17 @@ func update_wells(deposits,god=false):
    wells[tile].root.queue_free()
    wells.erase(tile)
 
+# Building-standard sheets load on first use: one per building or city style.
+func picture(key):
+ if not textures.has(key) and key.begins_with("b:"):textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
+ return textures[key]
+
 func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=Vector2.ZERO):
  var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")+("-lot%.2fx%.2f"%[solid.x,solid.y] if solid!=Vector2.ZERO else "")
  if sheets.has(tag):return sheets[tag]
- # Building-standard sheets load on first use: one per building or city style.
- if not textures.has(key) and key.begins_with("b:"):textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
  var m=ShaderMaterial.new()
  m.shader=preload("res://sprite.gdshader")
- m.set_shader_parameter("sheet",textures[key])
+ m.set_shader_parameter("sheet",picture(key))
  m.set_shader_parameter("sight",fog)
  m.set_shader_parameter("rect",Vector4(float(i%cols)/cols,float(int(i/cols))/rows,1./cols,1./rows))
  m.set_shader_parameter("anchor",anchor)
@@ -417,8 +468,9 @@ func make(u):
  scene.add_child(root)
  var body=Node3D.new()
  root.add_child(body)
- var model=lot(db.catalog.get(k),u[3],u[4])
- if id==0 and db.catalog.get(k,{}).has("skins"):model=db.catalog[k].skins[study_skin]
+ var kind=model_for(k,civ)
+ var model=lot(kind,u[3],u[4])
+ if id==0 and kind and kind.has("skins"):model=kind.skins[study_skin]
  # One size ladder for every aircraft, whatever scale its source model
  # was baked at. Rotor spans count, so helicopters sit beside fighters.
  if model and k==u[1] and AIR_LENGTH.has(k):
@@ -477,10 +529,10 @@ func make(u):
     jet.custom_aabb=AABB(Vector3(-1,-.5,-.5),Vector3(1.5,1,1))
     rig.jets.append(jet)
   for part in model.frames[0]:
-   var v=piece(body,meshes[int(part[0])],team_mats[seat])
+   var v=piece(body,meshes[int(part[0])],armor(seat,model))
    v.position=Vector3(part[1],part[2],part[3])
    if def.get("sub",false):
-    v.material_override=team_mats[seat].duplicate()
+    v.material_override=armor(seat,model).duplicate()
    rig.parts.append(v)
   if model.has("tubes"):
    rig.hatch=preload("res://hatch.gd").new(model,meshes[int(model.lidMesh)],rig.parts[0].material_override)
@@ -771,7 +823,7 @@ func damage_point(rig,frame,index):
 func damaged_material(base,tile,slot,seat,level,tiles):
  if not level:return base
  var turn=int(tile.get("turn",0))
- var tag="damage-%s-%d-%d-%d-%d"%[tile.get("texture","shared"),slot,seat,level,turn]
+ var tag="damage-%s-%d-%d-%d-%d"%[tile.get("texture",tile.get("shared","shared")),slot,seat,level,turn]
  if sheets.has(tag):return sheets[tag]
  var mat=base.duplicate()
  mat.set_shader_parameter("damage_span",tile.span)
@@ -858,9 +910,9 @@ func update_kit(rig,u,d,seat,air,time,action):
   rig.frame=-1
   for part in rig.parts:
    if planned:
-    part.material_override=team_mats[seat].duplicate()
+    part.material_override=armor(seat,model).duplicate()
     part.material_override.set_shader_parameter("blueprint",true)
-   else:part.material_override=team_mats[seat]
+   else:part.material_override=armor(seat,model)
  var level=0
  if tile.has("fire") and not planned:
   var hp=float(u[7])/u[8]
@@ -885,7 +937,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   # Only the stationary pad or gun chassis takes damage. Doors, missiles
   # and swiveling barrels retain their original material and animation.
   var idx=model.keys.find("pad" if model.keys.has("pad") else "body")
-  rig.parts[idx].material_override=damaged_material(team_mats[seat],tile,model.portrait,seat,level,d.size)
+  rig.parts[idx].material_override=damaged_material(armor(seat,model),tile,model.portrait,seat,level,d.size)
   rig.damage=level
  body.rotation.y=-rig.yaw
  if not d.get("b",false) and not d.get("air",false):vehicle_motion(rig,d,u,time)
@@ -918,6 +970,7 @@ func update_kit(rig,u,d,seat,air,time,action):
      var kick=model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.)
      pose_barrel(rig,lift,kick)
     elif not model.keys.has("barrel"):part.rotation.z=lift
+   "dome":part.rotation.y=time*.9
    "rotor":part.rotation.y=time*18.
    "tail":part.rotation.z=time*31.
    "stabL","stabR":
@@ -958,8 +1011,9 @@ func make_lights(rig,u,d):
   light_off.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
   light_off.albedo_color=Color("1f272a")
  var n=clampi(int(d.carry/2),3,8)
- if not light_spots.has(u[1]):light_spots[u[1]]=roof_line(rig,d,n)
- var spots=light_spots[u[1]]
+ var look=u[1]+rig.model.get("tops","")
+ if not light_spots.has(look):light_spots[look]=roof_line(rig,d,n)
+ var spots=light_spots[look]
  var s=maxf(rig.model.s,.001)
  var size=clampf(rig.model.footprint[0]*.06,.13,.22)
  var box=BoxMesh.new()
@@ -977,7 +1031,7 @@ const HOLD={"lift":[.5,.8],"airlift":[.3,.7]}
 static func roof_line(rig,d,n):
  var verts=[]
  for j in rig.parts.size():
-  if rig.model.keys[j] in ["rotor","tail","gear","turret","barrel"]:continue
+  if rig.model.keys[j] in ["rotor","tail","gear","turret","barrel","dome"]:continue
   var at=rig.parts[j].position
   for v in rig.parts[j].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:verts.append(v+at)
  var lo=INF
@@ -1424,7 +1478,7 @@ func emit_smoke(rig,t,until,every,emit):
 
 func scorch(rig):
  if rig.scorched:return
- for p in rig.parts:p.material_override=burnt
+ for p in rig.parts:p.material_override=nation_paint(burnt,rig.model,"burnt")
  rig.scorched=true
 
 func advance_remains(tick):

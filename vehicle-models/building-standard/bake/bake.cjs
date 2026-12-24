@@ -6,7 +6,10 @@
 //
 // Needs headless WebGL: run from the repo root with
 //   (cd vehicle-models/building-standard/bake && npm install)
-//   xvfb-run -a -s "-screen 0 1280x1024x24" node vehicle-models/building-standard/bake/bake.cjs [only=id,id]
+//   xvfb-run -a -s "-screen 0 1280x1024x24" node vehicle-models/building-standard/bake/bake.cjs [only=id,id] [nation=russia]
+// nation=<name> bakes that nation's own buildings from building-standard/<name>/ (parts in
+// <name>-kit.js, ids 'ru-hq' and so on) into art/buildings/<name>/ and
+// data/building-sprites-<name>.json. Paving, fields and oil stay shared.
 // Same kit, camera, light and materials as index.html and check.py.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { createCanvas } = require('canvas');
@@ -16,6 +19,9 @@ const createGL = require('gl');
 
 const ROOT = path.resolve(__dirname, '../../..'), KITDIR = path.resolve(__dirname, '..');
 const only = (process.argv.find(a => a.startsWith('only=')) || '').slice(5).split(',').filter(Boolean);
+const nation = (process.argv.find(a => a.startsWith('nation=')) || '').slice(7);
+const PREFIX = { russia: 'ru-', china: 'cn-' }[nation] || (nation ? nation + '-' : '');
+const SHARED = ['field', 'road', 'bridge', 'runway', 'oilfield'];
 const STATES = ['build1', 'build2', 'build3', 'build', 'destroyed1', 'destroyed2'];
 const PX_PER_TILE = 56, MIN_SIDE = 128, MAX_SIDE = 448, SUPER = 2;
 
@@ -38,8 +44,9 @@ global.registerBuilding = b => {
   register(b); RAW[b.id] = b;
   for (const g of ['grow1', 'grow2', 'grow3']) if (b[g]) register({ ...Object.fromEntries(Object.entries(b).filter(([k]) => !/^(build\d|destroyed\d|grow\d)$/.test(k))), id: b.id + '--' + g, build: b[g] });
 };
-for (const f of fs.readdirSync(path.join(KITDIR, 'buildings')).filter(f => f.endsWith('.js')).sort())
-  vm.runInThisContext(fs.readFileSync(path.join(KITDIR, 'buildings', f), 'utf8'), { filename: f });
+if (nation) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, nation + '-kit.js'), 'utf8'), { filename: nation + '-kit.js' });
+for (const f of fs.readdirSync(path.join(KITDIR, nation || 'buildings')).filter(f => f.endsWith('.js')).sort())
+  vm.runInThisContext(fs.readFileSync(path.join(KITDIR, nation || 'buildings', f), 'utf8'), { filename: f });
 const spec = id => { const v = VEHICLES.find(x => x.id === id); if (!v) throw Error('not registered: ' + id); return v; };
 const has = id => VEHICLES.some(x => x.id === id);
 
@@ -222,12 +229,16 @@ async function jobs() {
   for (const k of ['wall', 'reinforced']) list.push({ key: k, game: k, metres: 4.8, variants: [0, 1].map(t => ({ id: k, turn: t })).concat([0, 1, 2, 3].map(t => ({ id: k + '-corner', turn: t }))) });
   list.push({ key: 'gate', game: 'gate', metres: 4.8, variants: [['wall-gate', 0], ['wall-gate', 1], ['wall-gate-open', 0, 'wall-gate'], ['wall-gate-open', 1, 'wall-gate'],
     ['gate', 0], ['gate', 1], ['gate-open', 0, 'gate'], ['gate-open', 1, 'gate']].map(([id, turn, stages]) => ({ id, turn, stages })) });
+  if (nation) {
+    for (const j of list) for (const v of j.variants) { v.id = PREFIX + v.id; if (v.stages) v.stages = PREFIX + v.stages; }
+    list.splice(0, list.length, ...list.filter(j => !SHARED.includes(j.key)));
+  }
   return list.filter(j => !only.length || only.includes(j.key));
 }
 
 (async () => {
   // BAKE_OUT bakes into another folder (art/buildings and data/ below it) for trials.
-  const OUT = process.env.BAKE_OUT || ROOT, outArt = path.join(OUT, 'art/buildings'), dataFile = path.join(OUT, 'data/building-sprites.json');
+  const OUT = process.env.BAKE_OUT || ROOT, outArt = path.join(OUT, 'art/buildings', nation), dataFile = path.join(OUT, `data/building-sprites${nation && '-' + nation}.json`);
   fs.mkdirSync(path.dirname(dataFile), { recursive: true });
   fs.mkdirSync(outArt, { recursive: true });
   const data = fs.existsSync(dataFile) ? JSON.parse(fs.readFileSync(dataFile, 'utf8')) : {};
@@ -258,7 +269,7 @@ async function jobs() {
     const cols = Math.max(states, ...animated.map(v => v.anim.frames));
     const side = Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(Math.max(...variants.map(v => v.span)) * PX_PER_TILE / 16) * 16));
     const sheet = new PNG({ width: side * cols, height: side * (variants.length + animated.length) });
-    const entry = { texture: job.key, side, cols, rows: variants.length + animated.length, scale: +scale.toFixed(6), states: job.states || STATES,
+    const entry = { texture: (nation && nation + '/') + job.key, side, cols, rows: variants.length + animated.length, scale: +scale.toFixed(6), states: job.states || STATES,
       footprint: [size.x * scale, size.z * scale].map(v => +v.toFixed(4)), name: spec(job.variants[0].id).name, variants: [] };
     variants.forEach((vr, row) => {
       const frames = {};

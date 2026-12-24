@@ -48,11 +48,11 @@ func _unhandled_input(e):
   close()
   get_viewport().set_input_as_handled()
 
-func ids_for(key,skin=-1):
+func ids_for(key,skin=-1,nation=""):
  var out=[]
  for m in models:
   for u in m.uses:
-   if u.key==key and (skin<0 or int(u.skin)<0 or int(u.skin)==skin) and not m.id in out:out.append(m.id)
+   if u.key==key and u.get("nation","")==nation and (skin<0 or int(u.skin)<0 or int(u.skin)==skin) and not m.id in out:out.append(m.id)
  return out
 
 func open():
@@ -170,7 +170,7 @@ func matches(m):
  if kind>0 and m.category!=CATEGORIES[kind]:return false
  if query=="":return true
  var words=" ".join(PackedStringArray([m.id,m.name,m.nation,m.role,m.category,m.file])).to_lower()
- for u in m.uses:words+=" "+str(u.name).to_lower()+" "+str(u.key).to_lower()
+ for u in m.uses:words+=" "+str(u.name).to_lower()+" "+str(u.key).to_lower()+" "+str(u.get("nation","")).to_lower()
  return query in words or query.replace(" ","") in words.replace("-","").replace(" ","")
 
 func fill():
@@ -209,11 +209,13 @@ func picture(m):
 func thumb(m):
  var art=picture(m)
  if art:return art
- var shared=g.vis.textures.get("shared")
- if not shared:return null
  for u in m.uses:
   var tile=int(u.get("portrait",-1))
   if tile>=0:
+   var sheet=u.get("shared","shared")
+   # A nation's portraits may not be in memory yet.
+   if not g.vis.textures.has(sheet):g.vis.textures[sheet]=load("res://art/"+sheet+".png")
+   var shared=g.vis.textures[sheet]
    var a=AtlasTexture.new()
    a.atlas=shared
    a.region=Rect2(tile%16*256,floori(tile/16.)*256,256,256)
@@ -257,6 +259,7 @@ func describe(m):
   detail_text("IN USE",24,15,GREEN)
   for u in m.uses:
    var how="" if u["as"]=="model" else "   ("+u["as"]+")"
+   if u.has("nation"):how+="   ·   "+u.nation
    detail_text("•  %s   %s%s"%[u.name,u.key,how],24,15,LIGHT)
  else:
   detail_text("NOT USED IN THE GAME",24,15,FADE)
@@ -290,6 +293,9 @@ func view():
  if not u.key in g.inspect_keys:g.inspect_keys.append(u.key)
  g.inspect_idx=g.inspect_keys.find(u.key)
  g.vis.study_skin=maxi(0,int(u.skin))
+ g.study_civ=1
+ for i in g.db.nations.size():
+  if g.db.nations[i][0]==u.get("nation",""):g.study_civ=i
  close()
  g.inspect()
 

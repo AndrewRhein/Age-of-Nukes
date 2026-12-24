@@ -51,6 +51,8 @@ if grep -q "ERROR:" "$out/lobby.log"; then exit 1; fi
 timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repair.log"
 if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd
+timeout 60 godot --headless --script tools/nations_test.gd 2>&1 | tee "$out/nations.log"
+if grep -q "ERROR:" "$out/nations.log"; then exit 1; fi
 godot --headless --script tools/fx_test.gd
 timeout 60 godot --headless --script tools/transport_test.gd
 timeout 60 godot --headless --script tools/battlefield_test.gd 2>&1 | tee "$out/battlefield.log"
@@ -59,6 +61,8 @@ timeout 60 godot --headless --script tools/islands_test.gd 2>&1 | tee "$out/isla
 if grep -q "ERROR:" "$out/islands.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=strategy 2>&1 | tee "$out/strategy.log"
 if grep -q "ERROR:" "$out/strategy.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=strategy --civ=4 2>&1 | tee "$out/strategy-russia.log"
+if grep -q "ERROR:" "$out/strategy-russia.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"
 if grep -q 'ERROR:' "$out/roster.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=orders 2>&1 | tee "$out/orders.log"
