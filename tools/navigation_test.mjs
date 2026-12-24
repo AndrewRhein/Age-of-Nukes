@@ -351,14 +351,18 @@ console.log('Pass: cargo waits behind a tactical blockade and resumes when clear
    w.army.forEach((a,i)=>{if(i%2)a.hp=0})
    w.recount()
   }
-  const expected=w.army.map(a=>({x:a.x,y:a.y,r:a.radius,left:a.move?.045:0}))
+  // Parked units with no Stop or Stand ground give way to a blocked friend.
+  const expected=w.army.map(a=>({x:a.x,y:a.y,r:a.radius,ext:a.ext,angle:a.angle,i:a.i,move:a.move,blocked:a.blockedAt>=w.tick,left:a.move?.045:.03}))
+  // Vehicles reach farther along their own heading (hull length).
+  const along=(v,dx,dy)=>v.r+v.ext*Math.abs(dx*Math.cos(v.angle)+dy*Math.sin(v.angle))/Math.hypot(dx,dy)
   for(let i=0;i<expected.length;i++)for(let j=0;j<i;j++){
    const a=expected[i],b=expected[j]
    const dx=a.x-b.x,dy=a.y-b.y,gap=Math.hypot(dx,dy)
-   const push=((a.r+b.r)*.94-gap)*.13
+   const push=((along(a,-dx,-dy)+along(b,dx,dy))*.94-gap)*.13
    if(push<=0)continue
    for(const v of [a,b]){
-    if(!v.left)continue
+    const other=v===a?b:a
+    if(!v.left||!v.move&&!(other.move&&other.i===v.i&&other.blocked))continue
     const shift=Math.min(push,v.left),scale=(a===v?shift:-shift)/gap
     v.x=round(v.x+dx*scale);v.y=round(v.y+dy*scale);v.left-=shift
    }

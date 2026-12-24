@@ -5,7 +5,7 @@ import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import {indirect,launch,resolve} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
-import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,detour,gateStep} from './traffic.mjs'
+import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -23,7 +23,7 @@ export const N=208, POP=500, T=10, mid=N/2, clamp=(n,a,b)=>Math.max(a,Math.min(b
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9']
 const GOD_STOCK=999999
 import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT,maps} from './roster.mjs'
-import {slots,formations} from './formations.mjs'
+import {slots,formations,common} from './formations.mjs'
 export * from './roster.mjs'
 export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
 const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math.round(x*10000)/10000;
@@ -216,7 +216,7 @@ export class World{
  footprint(o,f){let d=o.size/2,dx=(o.span||o.size)/2;for(let y=Math.round(o.y-d);y<o.y+d-.01;y++)for(let x=Math.round(o.x-dx);x<o.x+dx-.01;x++)f(y*N+x)}
  add(i,k,x,y,unfinished=false,shape=null){
  let d=types[k]||{hp:1,size:1},p=this.players[i],max=d.hp;
- let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:d.armor||d.sea?.55:.25,build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
+ let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:hullRadius(k),ext:d.b||i<0?0:hullLength(k),build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
  if(['pipe','oil','refinery'].includes(k))this.oilDirty=true
  if(p&&k==='pipe')p.cuts.delete(cell(x,y))
  if(shape){o.size=shape.size;o.span=shape.span;o.radius=Math.max(o.size,o.span)/2}
@@ -301,10 +301,21 @@ export class World{
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>p.stock[j]-=v);return true}
  orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=types[a.k].train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k]&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  selection(i,c){return [...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.k!=='fpv'&&a.i===i&&a.hp>0)}
- positions(group,c,x,y){
-  const shape=String(c.what||'line').split(' ')[0]
-  const gap=group.some(u=>types[u.k].sea)?2.55:group.some(u=>types[u.k].armor)?1.7:1.04
-  const plan=slots(group,{x,y},formations.includes(shape)?shape:'line',gap,u=>c.queue&&u.route.at(-1)||u)
+ // Ranks leave room for the widest hull; vehicle ranks get extra depth
+ // for their length so a column does not drive nose to tail.
+ spacing(group){
+  if(group.some(u=>types[u.k].sea))return 2.55
+  const r=group.reduce((m,u)=>Math.max(m,u.radius),0)
+  if(r<=.3)return 1.04
+  const side=Math.max(1.7,2*r+.4),share=group.filter(u=>u.ext).length/group.length
+  return {side,front:side*(1+.45*Math.min(1,share*2))}
+ }
+ // An order may name a formation (the AI does). The player's orders say
+ // "unit": each unit keeps its own formation and the most common one wins.
+ positions(group,c,x,y,facing){
+  const asked=String(c.what||'').split(' ')[0]
+  const shape=formations.includes(asked)?asked:common(group)
+  const plan=slots(group,{x,y},shape,this.spacing(group),u=>c.queue&&u.route.at(-1)||u,facing)
   for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
   return plan
  }
@@ -379,6 +390,8 @@ export class World{
      u.stance=k;u.foe=0;u.anchor=null
      if(u.job==='returnPost')this.idle(u)
     }
+   }else if(formations.includes(k)){
+    this.reform(units,k)
    }else if(k==='dive'||k==='surface'){
     for(const u of units)if(types[u.k].sub)naval.request(u,k==='dive')
    }else if(k==='unload')for(const u of units)this.unload(u)
@@ -413,14 +426,18 @@ export class World{
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
-   for(const slot of this.positions(group,c,x,y)){
+   // Plain moves and attack-moves keep the group together on the way.
+   const together=!fields&&!patch&&!mode&&!(tar&&tar.i!==i)?{land:convoy(group.filter(u=>!types[u.k].air&&!types[u.k].sea)),sea:convoy(group.filter(u=>types[u.k].sea))}:null
+   const plan=this.positions(group,c,x,y)
+   for(const slot of plan){
     let u=slot.unit
     if(!fields&&!c.queue&&u.k==='worker'&&tar?.k==='field'&&tar.i===i&&!tar.build&&tar.hp===tar.max){
      const farmer=fieldOwner(this,tar)
      if(farmer&&farmer!==u)continue
     }
     if(u.job==='fuel')continue
-    const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode}
+    const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode,facing:!tar&&!fields&&!patch&&plan.length>1?plan.heading:undefined}
+    if(together&&!types[u.k].air)order.convoy=together[types[u.k].sea?'sea':'land']
     if(fields){
      const f=fields.get(u.id)
      if(!f)continue
@@ -456,6 +473,28 @@ export class World{
    u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;u.source=0;u.resource=undefined
    if(u.job!=='fuel'){this.idle(u);u.braced=true}
  }
+ }
+ // Choosing a formation stores it on each selected unit (they keep it for
+ // later group moves) and re-forms them where they stand: the slots centre
+ // on the group's current centre and face its average heading.
+ reform(units,shape){
+  const group=units.filter(u=>!u.b&&!u.inside)
+  for(const u of group)u.formation=shape
+  const mobile=group.filter(u=>u.job!=='fuel'&&!(air.fixed(u.k)&&!u.landed))
+  if(mobile.length<2)return
+  for(const part of [mobile.filter(u=>!types[u.k].sea),mobile.filter(u=>types[u.k].sea)]){
+   if(part.length<2)continue
+   const x=part.reduce((a,u)=>a+u.x,0)/part.length,y=part.reduce((a,u)=>a+u.y,0)/part.length
+   const c=part.reduce((a,u)=>a+Math.cos(u.angle||0),0),s=part.reduce((a,u)=>a+Math.sin(u.angle||0),0)
+   const facing=Math.hypot(c,s)>.2*part.length?Math.atan2(s,c):part[0].angle||0
+   const together=convoy(part.filter(u=>!types[u.k].air))
+   for(const slot of this.positions(part,{what:shape},x,y,facing)){
+    const u=slot.unit
+    this.clearRoute(u)
+    this.dispatch(u,{x:slot.x,y:slot.y,facing,convoy:types[u.k].air?null:together})
+    this.dropTask(u)
+   }
+  }
  }
  clearRoute(u){u.route=[];u.patrol=null;u.escort=null;u.anchor=null}
  // A Shift placement reserves its site immediately but takes its turn
@@ -503,6 +542,8 @@ export class World{
    }
    if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
    this.order(u,v.x,v.y,o,v.attack);u.march=v.march
+   if(v.convoy&&(u.job==='move'||u.job==='advance'))u.convoy=v.convoy
+   u.facing=v.facing
  }
  unload(t){
    if(!t.passengers?.length)return
@@ -535,7 +576,8 @@ export class World{
    if(this.closed?.size&&this.closed.has(j))return false
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&b.i===u.i&&gateDoor(b,j,N))
  }
- idle(u){if(u.trade)u.trade=null;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ // Units that reach their formation slot turn to face the formation.
+ idle(u){u.stallAt=0;u.stalls=0;u.turnTo=(u.job==='move'||u.job==='advance')&&u.facing!=null&&u.dest&&Math.hypot(u.dest.x-u.x,u.dest.y-u.y)<2.5?u.facing:null;u.facing=null;if(u.trade)u.trade=null;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.convoy=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  if(u.k==='worker'&&o?.k==='field'&&o.i===u.i&&!o.build&&o.hp===o.max&&!claimField(this,u,o))return
@@ -706,6 +748,14 @@ export class World{
  const d=types[u.k];let target=o;
  if(!d.air){
  const original=o
+ if((u.job==='move'||u.job==='advance')&&o===u.dest){
+  const stall=stalled(this,u,N)
+  if(stall==='stop'){this.idle(u);return false}
+  if(stall==='reroute'){
+   const path=this.route(u,o,Math.max(range,.72),false,crewTraffic(this,u,N))
+   if(path.length){u.march=null;u.approach=null;u.path=path;u.segment=false;u.routeId=o.id;u.repath=this.tick+1200}
+  }
+ }
  if(u.k==='trade'){
   u.march=null
   if(!paved(this,cell(u.x,u.y)))return false
@@ -748,7 +798,7 @@ export class World{
  }
  {
    const tile=this.ids[this.fields[cell(u.x,u.y)]]
-   let budget=d.speed/T*(tile?.k==='road'&&!tile.build?1.35:1)
+   let budget=pace(this,u,d.speed)/T*(tile?.k==='road'&&!tile.build?1.35:1)
    if(!d.sea&&o===u.dest&&gateStep(this,u,o,N,budget))return true
    const sx=u.x,sy=u.y
    while(u.path.length&&budget>1e-6){
@@ -774,6 +824,7 @@ export class World{
       }
      }
      const side=steer(this,u,vx,vy,N)
+     if(side<0){u.blockedAt=this.tick;makeWay(this,u,vx,vy,N)}
      if(side){
       if((o===u.dest||o===u.approach)&&(u.segment||u.path.length>1||this.gap(u,o)>1.75)){
        if(u.lastObstruction!==j){u.lastObstruction=j;u.holds=0}
@@ -798,7 +849,7 @@ export class World{
      u.walk+=ds;budget-=ds;u.move=true
      if(ds>=len-.0001)u.path.pop()
    }
-   if(u.move)u.angle=Math.atan2(u.y-sy,u.x-sx)
+   if(u.move)face(u,u.x-sx,u.y-sy)
    return u.move||u.segment||u.path.length>0
  }
  }
@@ -915,7 +966,7 @@ export class World{
  }else if(u.job==='return'){unloadCargo(p,u,this.tick);this.gather(u)}
  }
  fire(u,t){
- const d=types[u.k],p=this.players[u.i];if(!air.fixed(u.k)&&!swivels(u,p))u.angle=Math.atan2(t.y-u.y,t.x-u.x);
+ const d=types[u.k],p=this.players[u.i];if(!air.fixed(u.k)&&!swivels(u,p)){u.angle=Math.atan2(t.y-u.y,t.x-u.x);u.turnTo=null}
  if(d.sub&&!naval.engage(u))return
  if(u.cd>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
@@ -1017,6 +1068,10 @@ export class World{
   return
  }
  if(u.job==='trade'){tradeStep(this,u);return}
+ if(u.job==='idle'&&u.turnTo!=null&&!u.move){
+  const delta=Math.atan2(Math.sin(u.turnTo-u.angle),Math.cos(u.turnTo-u.angle))
+  if(Math.abs(delta)<.33||!u.ext){u.angle=u.turnTo;u.turnTo=null}else u.angle+=Math.sign(delta)*.32
+ }
  if(u.job==='idle'&&!u.b){
   if(u.route.length){u.patrol=null;this.dispatch(u,u.route.shift())}
   else if(u.patrol){
@@ -1179,7 +1234,12 @@ export class World{
  air.separate(this)
  // Limit displacement over the whole tick, regardless of crowd size.
  // Passing traffic yields to a stationary worker, guard or firing line.
- for(let a of this.army)a.yieldLeft=a.move?.045:a.job==='idle'?0:.012;
+ // Parked units told nothing in particular give way to a friend that has
+ // no way around them this tick; Stop and Stand ground hold their place.
+ for(let a of this.army){
+  a.giveWay=!a.move&&a.job==='idle'&&!a.braced&&a.stance!=='stand'&&!a.route.length
+  a.yieldLeft=a.move?.045:a.job==='idle'?(a.giveWay?.03:0):.012
+ }
  // Collision corrections total at most .045 per unit. Adjacent 2x2
  // buckets cover all possible contacts. Preserve original pair order.
  const index=this.contactIndex??=bucketIndex()
@@ -1194,8 +1254,8 @@ export class World{
    for(const j of bucket){
     // Only a can move before this pair is visited. Leave room for its
     // entire correction budget plus rounding, then recheck in ID order.
-    const b=this.army[j],reach=a.radius+b.radius+.06
-    if(Math.abs(a.x-b.x)<=reach&&Math.abs(a.y-b.y)<=reach)candidates.push(j)
+    const b=this.army[j],span=a.radius+b.radius+(a.ext||0)+(b.ext||0)+.06
+    if(Math.abs(a.x-b.x)<=span&&Math.abs(a.y-b.y)<=span)candidates.push(j)
    }
  }
  const bucket=cells[key]??=[]
@@ -1203,12 +1263,13 @@ export class World{
  bucket.push(n)
  if(candidates.length>1)candidates.sort((a,b)=>a-b)
  for(const j of candidates){
- let b=this.army[j];if(Math.abs(a.x-b.x)>1.4||Math.abs(a.y-b.y)>1.4||types[b.k].air)continue;
+ let b=this.army[j];if(Math.abs(a.x-b.x)>2||Math.abs(a.y-b.y)>2||types[b.k].air)continue;
  let dx=a.x-b.x,dy=a.y-b.y;if(!dx&&!dy)dx=.1;
- let gap=Math.hypot(dx,dy),limit=(a.radius+b.radius)*(a.move||b.move?.94:.72);
+ let gap=Math.hypot(dx,dy),limit=(reach(a,-dx,-dy)+reach(b,dx,dy))*(a.move||b.move?.94:.72);
  let push=(limit-gap)*.13;
  if(push>0)for(let o of [a,b]){
- if(!o.yieldLeft||!o.move&&(a.move||b.move))continue;
+ const other=o===a?b:a;
+ if(!o.yieldLeft||!o.move&&(o.giveWay?!other.move||other.i!==o.i||!(other.blockedAt>=this.tick-1):a.move||b.move))continue;
  let shift=Math.min(push,o.yieldLeft),s=(o===a?shift:-shift)/gap,x=round(o.x+dx*s),y=round(o.y+dy*s);
  if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }

@@ -1,6 +1,36 @@
 // The simulation processes movers in ID order. Buckets hold references so
 // later movers see the positions already claimed by earlier ones.
 import {types} from './roster.mjs'
+// Ground vehicles collide as a disc about as wide as the drawn hull (model
+// footprint), stretched along the heading by hullLength, so tanks no
+// longer drive through each other's hulls. The disc stays a little under
+// the full width so columns still squeeze through one-tile gates. Ships
+// and soft-skinned units keep their old discs.
+const HULLS={humvee:.56,lav:.5,apc:.56,bradley:.58,lightTank:.58,tank:.62,heavyTank:.62,destroyer:.6,
+ arty:.6,mlrs:.52,aa:.5,sam:.5,radar:.5,recovery:.56}
+export function hullRadius(k){
+ const d=types[k]
+ return HULLS[k]??(d.armor||d.sea?.55:.25)
+}
+// A hull is longer than it is wide. Along its own heading a vehicle
+// reaches this much past its disc, so columns keep nose-to-tail gaps.
+export function hullLength(k){return HULLS[k]?.44:0}
+// Vehicles turn their hull at a limited rate instead of snapping to each
+// sidestep; a short nudge or a small back-up leaves the hull as it is.
+export function face(u,dx,dy){
+ if(!u.ext){u.angle=Math.atan2(dy,dx);return}
+ const len=Math.hypot(dx,dy)
+ if(len<.012)return
+ const delta=Math.atan2(Math.sin(Math.atan2(dy,dx)-u.angle),Math.cos(Math.atan2(dy,dx)-u.angle))
+ if(Math.abs(delta)>2.5&&len<.12)return
+ u.angle+=Math.max(-.32,Math.min(.32,delta))
+}
+export function reach(u,dx,dy){
+ if(!u.ext)return u.radius
+ const len=Math.hypot(dx,dy)
+ if(len<1e-6)return u.radius
+ return u.radius+u.ext*Math.abs(dx*Math.cos(u.angle)+dy*Math.sin(u.angle))/len
+}
 // Both grids use a 128-cell row stride. Reuse populated arrays without
 // retaining old occupants or scanning every cell visited since match start.
 export function resetBuckets(index){
@@ -76,11 +106,17 @@ export function clearStep(w,u,x,y,n){
   w.walkable(u,a+n*d)&&w.walkable(u,c+n*b))
 }
 
-const turns=[0, .72,-.72, 1.34,-1.34, 1.72,-1.72].map(t=>[Math.cos(t),Math.sin(t)])
+// A unit on a move tries small turns first so it eases around a neighbour
+// instead of swerving. Work crews keep the coarser set that lets a crowd
+// of builders sort itself out. Either way a unit keeps to the side it chose
+// last time to avoid zig-zags.
+const fine=[0, .36,-.36, .72,-.72, 1.06,-1.06, 1.34,-1.34, 1.72,-1.72],coarse=[0, .72,-.72, 1.34,-1.34, 1.72,-1.72]
+const unit=t=>[Math.cos(t),Math.sin(t)],swap=list=>list.map((t,i)=>i?list[i%2?i+1:i-1]:0)
+const turns={fine:[fine.map(unit),swap(fine).map(unit)],coarse:[coarse.map(unit),swap(coarse).map(unit)]}
 // A turn changes heading, never step length. A body farther than the
 // step plus both radii on either axis cannot intercept any candidate.
 // Detours still inspect the whole two-tile neighborhood for safe landings.
-function neighbors(w,u,reach){
+function neighbors(w,u,span){
  const near=w.lane??=[]
  near.length=0
  const key=Math.floor(u.x/2.5)+128*Math.floor(u.y/2.5)
@@ -88,7 +124,7 @@ function neighbors(w,u,reach){
   const group=w.traffic.cells[key+i+j]
   if(!group)continue
   for(const b of group){
-   const limit=Math.min(2,reach+b.radius)
+   const limit=Math.min(2.4,span+b.radius+(b.ext||0))
    if(b===u||b.hp<=0||b.inside||Math.abs(u.x-b.x)>limit||Math.abs(u.y-b.y)>limit)continue
    near.push(b)
   }
@@ -96,26 +132,29 @@ function neighbors(w,u,reach){
  return near
 }
 export function steer(w,u,dx,dy,n){
+ w.blocker=null
  if(!w.traffic)return 0
  const length=dx*dx+dy*dy
- const near=neighbors(w,u,Math.sqrt(length)+u.radius+.00001)
+ const near=neighbors(w,u,Math.sqrt(length)+u.radius+(u.ext||0)+.00001)
  if(!near.length)return 0
  // Keep a solid core during a temporary squeeze past a blocked rank.
- const tight=u.segment||w.block[Math.floor(u.x)+n*Math.floor(u.y)]
+ const tight=u.segment&&!u.march||w.block[Math.floor(u.x)+n*Math.floor(u.y)]
  const clearance=u.lane ? .72 : u.bypass>w.tick ? .68 : tight ? .72 : .9
  // Test the swept segment, not just the endpoints. Let units already
  // touching move apart. Opposing traffic tries its own right side first.
- outer:for(let i=0;i<turns.length;i++){
-  const [c,s]=turns[i],vx=c*dx-s*dy,vy=c*dy+s*dx
+ const order=turns[u.job==='move'||u.job==='advance'?'fine':'coarse'][u.lean===-1&&u.leanAt>=w.tick-6?1:0]
+ outer:for(let i=0;i<order.length;i++){
+  const [c,s]=order[i],vx=c*dx-s*dy,vy=c*dy+s*dx
   if(i&&!clearStep(w,u,Math.round((u.x+vx)*10000)/10000,Math.round((u.y+vy)*10000)/10000,n))continue
   for(const b of near){
    const x=b.x-u.x,y=b.y-u.y,dot=x*vx+y*vy
    if(dot<=0)continue
-   const t=Math.min(1,dot/length),r=(b.radius+u.radius)*(b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
-   if((x-vx*t)**2+(y-vy*t)**2<r*r)continue outer
+   const t=Math.min(1,dot/length),r=(reach(b,-x,-y)+reach(u,x,y))*(b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
+   if((x-vx*t)**2+(y-vy*t)**2<r*r){if(!i)w.blocker=b;continue outer}
   }
   if(!i)return 0
   u.shiftX=vx;u.shiftY=vy
+  u.lean=Math.sign(dx*vy-dy*vx);u.leanAt=w.tick
   return 1
  }
  return -1
@@ -213,7 +252,7 @@ export function gateStep(w,u,goal,n,speed){
   if(!clearStep(w,u,round(u.x+vx),round(u.y+vy),n)||steer(w,u,vx,vy,n)!==0)return true
  }else if(shift<0)return true
  if(shift>0){vx=u.shiftX;vy=u.shiftY}
- u.angle=Math.atan2(vy,vx);u.move=true;u.walk+=Math.hypot(vx,vy)
+ face(u,vx,vy);u.move=true;u.walk+=Math.hypot(vx,vy)
  u.x=round(u.x+vx);u.y=round(u.y+vy)
  return true
 }
@@ -278,4 +317,85 @@ export function exits(w,source,k,n,depth,near){
   }
  }
  return {cells,seen}
+}
+
+// A group order moves as one body: everyone walks at the pace of its
+// slowest member, members that fell behind catch up at full speed, and
+// members well ahead ease off until the rest close up. A unit stuck far
+// behind (blocked, fighting, queued at a chokepoint) holds no one back.
+export function convoy(units){
+ if(units.length<2)return null
+ return {members:units,speed:units.reduce((m,u)=>Math.min(m,types[u.k].speed),Infinity),tick:-1,lag:0,count:0}
+}
+export function pace(w,u,speed){
+ const c=u.convoy
+ if(!c||u.job!=='move'&&u.job!=='advance'||!u.dest)return speed
+ if(c.tick!==w.tick){
+  c.tick=w.tick;c.lag=0;c.count=0
+  for(const m of c.members){
+   if(m.convoy!==c||m.hp<=0||m.inside||m.job!=='move'&&m.job!=='advance')continue
+   c.count++
+   c.lag=Math.max(c.lag,Math.hypot(m.dest.x-m.x,m.dest.y-m.y))
+  }
+ }
+ if(c.count<2)return speed
+ const ahead=c.lag-Math.hypot(u.dest.x-u.x,u.dest.y-u.y)
+ if(ahead<=1)return speed
+ // Wait only for a group that is still together; a long queue at a
+ // chokepoint should keep flowing out of the far side.
+ return Math.min(speed,c.speed*(ahead<3||ahead>8||c.count>60?1:.55))
+}
+
+// A friendly unit standing idle in the way steps aside, like a crowd
+// letting someone through. Units told to Stop, Stand ground or work keep
+// their place. Each unit is asked at most once a second.
+export function makeWay(w,u,dx,dy,n){
+ const b=w.blocker
+ if(!b||b.i!==u.i||b.job!=='idle'||b.b||b.braced||b.stance==='stand'||b.move||b.route.length||b.escort||b.patrol)return false
+ if(types[b.k].air||!!types[b.k].sea!==!!types[u.k].sea||b.shovedAt>w.tick-10)return false
+ const len=Math.hypot(dx,dy)
+ if(len<1e-6)return false
+ const fx=dx/len,fy=dy/len,rx=b.x-u.x,ry=b.y-u.y
+ const lateral=rx*-fy+ry*fx,need=u.radius+b.radius+(u.ext?.25:.15)
+ const first=lateral>=0?1:lateral<0?-1:(b.id%2?1:-1)
+ b.shovedAt=w.tick
+ for(const side of [first,-first])for(const forward of [0,.6,-.4]){
+  const shift=side*need-lateral
+  const x=Math.round((b.x-fy*shift+fx*forward)*10000)/10000,y=Math.round((b.y+fx*shift+fy*forward)*10000)/10000
+  if(x<1||y<1||x>n-1||y>n-1||!clearStep(w,b,x,y,n))continue
+  w.order(b,x,y,null,false)
+  b.shoved=true
+  return true
+ }
+ return false
+}
+
+// Every 2.5 seconds a unit on a move checks its progress. When it has not
+// got anywhere, the nearest idle friend between it and its goal is asked
+// to step aside; every 10 seconds it plans a route around occupied ground
+// instead. After 40 seconds without progress, with no moving queue around
+// it, the unit gives up and stops where it is instead of pushing into a
+// parked crowd forever.
+export function stalled(w,u,n){
+ if(u.stallAt&&w.tick<u.stallAt)return false
+ const still=u.stallAt&&Math.hypot(u.x-u.stallX,u.y-u.stallY)<.5
+ u.stallAt=w.tick+25;u.stallX=u.x;u.stallY=u.y
+ if(!still||!w.traffic){u.stalls=0;return false}
+ // Waiting in a moving queue is not a stall.
+ const near=neighbors(w,u,1.6)
+ if(near.some(b=>b.move&&b.i===u.i))return false
+ if(++u.stalls>=16)return 'stop'
+ if(u.stalls%4===0)return 'reroute'
+ const dx=u.dest.x-u.x,dy=u.dest.y-u.y,len=Math.hypot(dx,dy)
+ if(len<.5)return false
+ let best=Infinity
+ w.blocker=null
+ for(const b of near){
+  const ahead=((b.x-u.x)*dx+(b.y-u.y)*dy)/len
+  if(ahead<=0)continue
+  const d=(b.x-u.x)**2+(b.y-u.y)**2
+  if(d<best){best=d;w.blocker=b}
+ }
+ makeWay(w,u,dx/len*.2,dy/len*.2,n)
+ return false
 }
