@@ -455,6 +455,9 @@ func _process(dt):
   if not state.pause:visual_clock+=dt*state.speed
   if update_scene:
    if last_seen:draw_intel()
+   # Separate thresholds keep small zoom adjustments from flipping a forest twice.
+   if zoom>=1.4:vis.detailed_nature=true
+   elif zoom<=1.1:vis.detailed_nature=false
    for o in nodes.values():
     var id=int(o[0])
     if on_screen(Vector2(o[1],o[2]),100*zoom):vis.plant(o)
@@ -1291,8 +1294,16 @@ func pick(p):
   for id in vis.objs:
    if not nodes.has(id):continue
    var n=nodes[id]
-   var dist=(screen(Vector2(n[1],n[2]),.78 if n[5]==1 else .35)-p).length()
-   if dist>=score or dist>=zoom*21:continue
+   var ground=Vector2(n[1],n[2])
+   var base=screen(ground)
+   var standing=n[5]==1 and (n.size()<7 or not n[6])
+   var radius=zoom*(21 if standing else 14)
+   if absf(p.x-base.x)>=radius:continue
+   var height=.35 if n[5]!=1 else .16
+   if standing:height=1.94 if n[3] in [4,5,6] else 1.52
+   var top=screen(ground,height*n[4])
+   var dist=p.distance_to(Vector2(base.x,clampf(p.y,top.y,base.y)))
+   if dist>=score or dist>=radius:continue
    if vis.visibility and vis.visibility.get_pixel(int(n[1]),int(n[2])).r<.9:continue
    score=dist
    best=id

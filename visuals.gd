@@ -231,25 +231,45 @@ func add_shadow(parent,sx,sz,box=false):
  sh.position=Vector3(0.,.006,0.) if box else Vector3(.065,.006,.038)
  return sh
 
-# Trees, berry bushes and ore heaps come from one baked sheet (vehicle-models/building-standard/
-# nature, baked by bake/nature.cjs). o: id, x, y, sprite number, scale, resource, stage.
+# Keep the contributor's baked sheet at strategic zoom. The same kind and
+# depletion stage select a depth-writing mesh at normal and close zoom.
 var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
+var grove
+var detailed_nature=true
 func plant(o):
  var id=int(o[0])
- if objs.has(id):return
+ var rig=objs.get(id)
+ if rig and rig.get("detailed")==detailed_nature:return
  var tree=int(o[5])==1
- var root=Node3D.new()
- root.position=Vector3(o[1],0,o[2])
- scene.add_child(root)
- var frames=nature.kinds.get(str(int(o[3])),nature.kinds["0"])
+ var kind=int(o[3])
+ if not nature.kinds.has(str(kind)):kind=0
+ var frames=nature.kinds[str(kind)]
  var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
  var s=o[4]*(1. if tree else .82)
  var felled=tree and stage>0
- add_shadow(root,s*(1.5 if tree and not felled else 1.1)*(.62 if felled else 1.),s*(1.15 if tree else .85)*(.62 if felled else 1.))
- var img=piece(root,quad,sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor))
- img.scale=Vector3.ONE*s*nature.span
- img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
- objs[id]={"root":root,"tree":true}
+ if not rig:
+  var root=Node3D.new()
+  root.position=Vector3(o[1],0,o[2])
+  scene.add_child(root)
+  var shadow=add_shadow(root,s*(1.8 if tree and not felled else 1.28),s*(1.34 if tree and not felled else .96))
+  if tree and not felled:shadow.position+=Vector3(.24,0,.09)*s
+  rig={"root":root,"tree":true,"img":piece(root,quad,null)}
+  objs[id]=rig
+ var img=rig.img
+ rig.detailed=detailed_nature
+ if detailed_nature:
+  if not grove:grove=preload("res://nature.gd").new(fog)
+  img.mesh=grove.model(kind,stage)
+  img.material_override=grove.material
+  img.scale=Vector3.ONE*s
+  img.rotation.y=fposmod(o[1]*2.4+o[2]*1.37,TAU)
+  img.custom_aabb=img.mesh.get_aabb().grow(.06)
+ else:
+  img.mesh=quad
+  img.material_override=sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor)
+  img.rotation.y=0.
+  img.scale=Vector3.ONE*s*nature.span
+  img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
 
 func remove(id):
  if objs.has(id):

@@ -52,6 +52,8 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 
 ## Scouting and the minimap
 
+At normal zoom, trees, bushes and ore have 3D silhouettes. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for cut logs, fewer red berries and smaller steel deposits as workers gather.
+
 Enemy buildings remain where you last saw them under fog. A dim outline on the minimap marks an old sighting. The building is a frozen image. You cannot select it, target it or see new damage until you scout its center again. Use attack-ground to shell a suspected location. Enemy troops still disappear when you lose sight of them.
 
 The bottom-left command panel only shows commands for the current selection: a house offers Esc and Demolish, an enemy or a resource only Esc. With nothing selected it offers headquarters, idle workers, workers, army and production. The minimap corners offer idle workers at top left, headquarters and production at top right, all workers at bottom left, and the army and map filter at bottom right. Shift-click idle to select all idle workers. The resource strip retains its keyboard and mouse shortcuts.
@@ -206,6 +208,7 @@ node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/replay_test.gd
+godot --headless --script tools/nature_test.gd
 godot --headless --script tools/islands_test.gd
 godot --headless --script tools/crew_test.gd
 godot --headless --script tools/repair_test.gd

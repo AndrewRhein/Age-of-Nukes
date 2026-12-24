@@ -70,6 +70,8 @@ func check_forest(game):
  if game.pick(point)!=-1:return false
  game.vis.visibility.set_pixel(8,7,Color.WHITE)
  if game.pick(point)!=6:return false
+ var crown=game.screen(Vector2(8.5,7.5),1.66)
+ if game.pick(crown)!=6:return false
  var packet={"tick":121,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
   "units":[],"fx":[],"lost":[],"fog":"","shade":"","drain":[[6.,1.]]}
  for desert in [false,true]:
@@ -79,7 +81,8 @@ func check_forest(game):
   if forest.image.get_pixel(8,7)!=leaves:return false
   game.receive(packet)
   if forest.image.get_pixel(8,7)!=sand or game.nodes[6][6]!=1:return false
-  if game.pick(point)!=6 or tree.size()!=6:return false
+  if game.pick(crown)!=-1:return false
+  if game.pick(game.screen(Vector2(8.5,7.5),.1))!=6 or tree.size()!=6:return false
   game.survey=6
   var loss=packet.duplicate()
   loss.drain=[]
