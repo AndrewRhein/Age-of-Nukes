@@ -751,14 +751,14 @@ function freight(types,catalog,encode){
   },.012)
   const keys=['body','freight']
   if(Object.keys(batches).sort().join()!==keys.join())throw Error('Freight parts missing: '+k)
+  const portrait=next++,frame=photo(atlas,portrait,side,batches,{},0,null,{meters:1/scale})
+  for(const key of keys)batches[key]=simplify(batches[key],ship?.014:.01)
   if(!ship){
    // Tilted parts inflate their boxes, so seat the truck on its lowest vertex.
    let low=Infinity
    for(const key of keys)for(const i of batches[key].indices)low=Math.min(low,batches[key].vertices[3*i+2])
    for(const key of keys)for(let i=2;i<batches[key].vertices.length;i+=3)batches[key].vertices[i]-=low
   }
-  const portrait=next++,frame=photo(atlas,portrait,side,batches,{},0,null,{meters:1/scale})
-  for(const key of keys)batches[key]=simplify(batches[key],ship?.014:.01)
   const real=realize(batches,{},ship?2:0);for(const key of keys)real(batches[key],key)
   catalog[k]={kit:true,name:types[k].name,source:model.file,portrait,...frame,footprint:[size.x,size.z].map(x=>+(x*scale).toFixed(4)),s:1,keys,
    frames:[keys.map(key=>[encode(batches[key]),0,0,0])],tip:null,tipPart:0,turret:false}
