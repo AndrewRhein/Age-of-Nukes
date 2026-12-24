@@ -122,6 +122,23 @@ try{
    assert(st.units.filter(a=>a[1]==='worker'&&a[2]===0).length>own('worker').length)
    assert(st.scores[0]>start.scores[0])
    console.log('placement, construction, movement, recruitment OK')
+   // On this seeded map the other cities have begun harvesting beyond
+   // our explored area. Toggling sight while paused must be reversible.
+   send({op:'speed',speed:2,pause:true})
+   const paused=await next(s=>s.pause)
+   const light=Buffer.from(paused.fog,'base64')
+   const unknown=new Set(world.nodes.filter(([,x,y])=>!light[Math.floor(x)+208*Math.floor(y)]).map(a=>a[0]))
+   command('chat','/god',[])
+   const full=await next(s=>s.god)
+   const changed=full.drain.filter(([id])=>unknown.has(id))
+   const gone=full.lost.filter(id=>unknown.has(id))
+   assert(changed.length+gone.length>0,'Expected a remote harvest')
+   command('chat','/god',[])
+   const normal=await next(s=>!s.god)
+   assert.equal(normal.fog,paused.fog)
+   assert.deepEqual(normal.drain.filter(([id])=>unknown.has(id)),changed.map(([id])=>[id,0]))
+   assert.deepEqual((normal.correction?.restored||[]).filter(id=>unknown.has(id)),gone)
+   console.log('Temporary full vision leaves distant harvests hidden')
   }
   send({op:'reset'})
   console.log('nation',civ,'city, queue and refund OK')

@@ -17,14 +17,19 @@ export function observe(w,p,vis){
 // Keep the original tile even after harvesting deletes the simulation
 // object. A replay can bring it back while the tile is still under fog.
 // Only the next observation should change what this seat remembers.
-export function observeResources(w,memory,vis){
+export function observeResources(w,memory,vis,god=false){
  const lost=[],restored=[],drain=[]
  for(const entry of memory){
-  if(vis[entry.tile]!==255)continue
+  const visible=vis[entry.tile]===255
+  if(!visible&&entry.beforeGod===undefined)continue
   const {id,stage}=entry
-  const node=w.ids[id]
-  const current=node?nodeStage(node):-1
+  // Save only changed stages during temporary full vision. On exit emit
+  // normal stage deltas, using the old sighting for tiles still in fog.
+  const node=visible?w.ids[id]:null
+  const current=visible?(node?nodeStage(node):-1):entry.beforeGod
+  if(!god&&entry.beforeGod!==undefined)delete entry.beforeGod
   if(current===stage)continue
+  if(god)entry.beforeGod??=stage
   entry.stage=current
   if(current===-1){lost.push(id);continue}
   if(stage===-1)restored.push(id)

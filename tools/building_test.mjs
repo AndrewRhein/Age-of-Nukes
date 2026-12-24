@@ -4,6 +4,7 @@ import {accepts,HELP_RADIUS,buildDistance} from '../engine/construction.mjs'
 import {N,cell} from '../engine/sim.mjs'
 import {World,types} from '../engine/sim.mjs'
 import {PlacementView} from '../engine/placement.mjs'
+import {observeResources} from '../engine/recon.mjs'
 import {quote,reserve} from '../engine/oil.mjs'
 
 const start=(options={})=>new World({players:[{civ:0},{civ:1}],seed:301,map:0,...options})
@@ -82,7 +83,50 @@ function issue(w,actors,kind,what='',o={},queue=false){
  map.update(w,contacts,vis,[[pad.x,pad.y,0,4800]])
  assert(!map.check(pad).valid)
 }
-console.log('Pass: fog-safe site and line previews, pipeline costs, remembered buildings, gates and pump plans')
+{
+ // Temporary full vision must not teach a later placement preview about
+ // hidden harvesting, demolition, new construction or depleted reserves.
+ const w=arena(),vis=new Uint8Array(N*N).fill(255)
+ const bush=w.node(70,70,0),tree=w.node(72,70,1),ore=w.node(74,70,2)
+ const memory=[bush,tree,ore].map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
+ const map=new PlacementView(w,0,memory)
+ const old=w.add(1,'home',100,100),newer=w.add(1,'home',110,110)
+ const pad={k:'oil',x:93.5,y:98.5}
+ assert(reserve(w,93,98))
+ const publish=(god,contacts,pads)=>{
+  w.players[0].god=god
+  const changes=observeResources(w,memory,vis,god)
+  map.update(w,contacts.map(o=>[o.id,o.k,o.i]),vis,pads)
+  return changes
+ }
+ const preview=()=>[map.check(pad),...[old,newer].map(o=>map.check({k:'home',x:o.x,y:o.y})),
+  map.check({k:'road',x:bush.x,y:bush.y})]
+ bush.stock=120
+ publish(false,[old],[[pad.x,pad.y,3500,4800]])
+ vis.fill(108)
+ publish(false,[],[])
+ const before=preview()
+ assert.deepEqual(before.map(p=>p.valid),[true,false,true,false])
+ vis.fill(255)
+ delete w.ids[bush.id]
+ tree.stock=110
+ ore.stock=50
+ assert.deepEqual(publish(true,[newer],[[pad.x,pad.y,0,4800]]),
+  {lost:[bush.id],restored:[],drain:[[tree.id,1],[ore.id,2]]})
+ assert.deepEqual(preview().map(p=>p.valid),[false,true,false,true])
+ publish(true,[newer],[])
+ vis.fill(108)
+ vis[cell(ore.x,ore.y)]=255
+ assert.deepEqual(publish(false,[],[]),{lost:[],restored:[bush.id],drain:[[bush.id,1],[tree.id,0]]})
+ assert.deepEqual(preview(),before)
+ assert.deepEqual(memory.map(m=>m.stage),[1,0,2])
+ assert.deepEqual(publish(false,[],[]),{lost:[],restored:[],drain:[]})
+ vis.fill(255)
+ assert.deepEqual(publish(false,[newer],[[pad.x,pad.y,0,4800]]),
+  {lost:[bush.id],restored:[],drain:[[tree.id,1]]})
+ assert.deepEqual(preview().map(p=>p.valid),[false,true,false,true])
+}
+console.log('Pass: fog-safe site and line previews, temporary full vision, pipeline costs, remembered buildings, gates and pump plans')
 const go=(w,a,o,queue=false)=>issue(w,a,'go','line',o,queue)
 const build=(w,u,k,x,y,start=0,queue=false)=>{
  w.recount()

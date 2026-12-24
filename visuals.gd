@@ -36,6 +36,7 @@ var roster
 var mini
 var forest
 var wells={}
+var scouted_wells=null
 
 # Remember the terrain underneath each tree, including sand along the
 # coasts. Apply the same observed changes as the battlefield in one upload.
@@ -148,6 +149,7 @@ func set_fog(b64,mask):
 func reset():
  outlines=null
  wells.clear()
+ scouted_wells=null
  for child in scene.get_children():child.queue_free()
  fx.clear()
  palette=base_palette.duplicate()
@@ -209,17 +211,26 @@ func battlefield(info):
 
 # A missing pad can mean fog or a pump. Only clear a remembered wellhead
 # when we see its tile occupied, including a pump restored by a replay.
-func update_wells(deposits,ending_god=false):
- var seen={}
+func update_wells(deposits,god=false):
+ if god and scouted_wells==null:
+  scouted_wells={}
+  for tile in wells:scouted_wells[tile]=wells[tile].level
+ var ending_god=not god and scouted_wells!=null
+ var levels={}
+ if ending_god:
+  for tile in scouted_wells:
+   if visibility.get_pixelv(tile).r<.9:levels[tile]=scouted_wells[tile]
+  scouted_wells=null
  for a in deposits:
   var tile=Vector2i(int(a[0]),int(a[1]))
-  seen[tile]=true
-  var level=clampi(ceili(3.*a[2]/a[3]),0,3)
+  levels[tile]=clampi(ceili(3.*a[2]/a[3]),0,3)
+ for tile in levels:
+  var level=levels[tile]
   var rig=wells.get(tile)
   if not rig:
    if not grove:grove=preload("res://nature.gd").new(fog)
    var root=Node3D.new()
-   root.position=Vector3(a[0],.009,a[1])
+   root.position=Vector3(tile.x+.5,.009,tile.y+.5)
    scene.add_child(root)
    add_shadow(root,1.34,1.16)
    rig={"root":root,"level":-1,"body":piece(root,null,grove.material)}
@@ -228,7 +239,7 @@ func update_wells(deposits,ending_god=false):
    rig.level=level
    rig.body.mesh=grove.model(grove.WELL,level)
  for tile in wells.keys():
-  if not seen.has(tile) and (ending_god or visibility.get_pixelv(tile).r>.9):
+  if not levels.has(tile) and (ending_god or visibility.get_pixelv(tile).r>.9):
    wells[tile].root.queue_free()
    wells.erase(tile)
 

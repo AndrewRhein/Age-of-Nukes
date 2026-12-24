@@ -21,15 +21,24 @@ export class PlacementView{
  }
  update(w,units,vis,deposits,stable=Infinity){
   const player=w.players[this.seat]
-  const endingGod=this.god&&!player.god
-  this.god=!!player.god
+  // Give temporary full vision its own contacts. On exit, reconcile
+  // the original sightings against the first normal frame below.
+  if(player.god&&!this.scouted){
+   this.scouted={buildings:this.buildings,reserves:this.reserves}
+   this.buildings=new Map()
+   this.reserves=new Map()
+  }else if(!player.god&&this.scouted){
+   this.buildings=this.scouted.buildings
+   this.reserves=this.scouted.reserves
+   this.scouted=null
+  }
   this.players={[this.seat]:{stock:player.stock.slice(),tech:{...player.tech}}}
   this.vis=vis
   this.ready=false
   this.army=[]
   // Match main.gd's last_seen rules. Moving contacts never persist.
   for(const [id,o] of this.buildings){
-   if(endingGod||id>stable||w.allied(o.i,this.seat)||vis[cell(o.x,o.y)]===255)this.buildings.delete(id)
+   if(id>stable||w.allied(o.i,this.seat)||vis[cell(o.x,o.y)]===255)this.buildings.delete(id)
   }
   for(const [id,k,i] of units){
    if(!types[k].b){
@@ -46,7 +55,7 @@ export class PlacementView{
    if(k==='oil'&&i===this.seat)building.remaining=w.reserves.get(cell(x,y))?.stock||0
    this.buildings.set(id,building)
   }
-  if(endingGod)this.reserves.clear()
+  for(const tile of this.reserves.keys())if(vis[tile]===255)this.reserves.delete(tile)
   for(const [x,y,stock] of deposits)this.reserves.set(cell(x,y),{stock})
  }
  // Rebuild at most once per snapshot for placement or damage markers.

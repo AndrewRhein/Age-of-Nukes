@@ -7,7 +7,7 @@ class Field:
  var pads=[]
  var detailed_nature=true
  var plant_calls=0
- func update_wells(deposits,_ending_god):pads=deposits
+ func update_wells(deposits,_god):pads=deposits
  var objs={}
  var removed=[]
  func remove(id):
@@ -116,6 +116,47 @@ func check_forest(game):
   game.receive(restore)
   if forest.image.get_pixel(8,7)!=sand:return false
  return true
+
+func check_intel(game):
+ game.session.online=false
+ game.db={"types":{"home":{"b":true},"tank":{}}}
+ game.vis.visibility.fill(Color.WHITE)
+ var old=unit(31)
+ old[1]="home"
+ old[2]=1
+ var recent=old.duplicate()
+ recent[0]=32
+ recent[3]=9.
+ var extra=old.duplicate()
+ extra[0]=33
+ extra[3]=12.
+ var tank=unit(34)
+ tank[2]=1
+ var packet={"tick":123,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
+  "units":[old,recent,tank],"fx":[],"lost":[],"fog":"","shade":""}
+ game.receive(packet.duplicate())
+ game.vis.visibility.set_pixel(5,5,Color.BLACK)
+ packet.units=[recent,tank]
+ game.receive(packet.duplicate())
+ if not game.last_seen.has(31):return false
+ game.vis.visibility.fill(Color.WHITE)
+ packet.god=true
+ var damaged=recent.duplicate()
+ damaged[7]=19
+ packet.units=[damaged,extra]
+ game.receive(packet.duplicate())
+ game.receive(packet.duplicate())
+ if game.last_seen:return false
+ game.vis.visibility.fill(Color.BLACK)
+ packet.god=false
+ packet.units=[]
+ game.receive(packet.duplicate())
+ if game.last_seen!={31:old,32:recent}:
+  printerr("Temporary full vision changed remembered enemy buildings")
+  return false
+ game.vis.visibility.fill(Color.WHITE)
+ game.receive(packet.duplicate())
+ return game.last_seen.is_empty()
 
 func check_oil(game):
  var center=Vector2(4.5,11.5)
@@ -276,11 +317,11 @@ func check_grid(game):
 func _init():
  var game=preload("res://main.gd").new()
  for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
- var passed=check(game) and check_forest(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
+ var passed=check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:
   printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: replay controls, reassigned IDs, forest memory, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
+ print("Pass: replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

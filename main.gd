@@ -33,6 +33,7 @@ var survey=0:
   if survey and not value and state:send({"op":"inspect","id":0})
   survey=value
 var last_seen={}
+var scouted_buildings={}
 var focus=Vector2.ZERO
 const FIELD_ZOOM=1.632
 var zoom=FIELD_ZOOM
@@ -237,6 +238,7 @@ func receive(p):
   state={}
   units.clear()
   last_seen.clear()
+  scouted_buildings.clear()
   survey=0
   selected.clear()
   groups.clear()
@@ -260,6 +262,11 @@ func receive(p):
   if p.has("correction"):reconcile_replay(p.correction)
   if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
   var ending_god=state.get("god",false) and not p.god
+  if p.god and not state.get("god",false):
+   # Save both old sightings and buildings still visible on entry.
+   scouted_buildings=last_seen.duplicate()
+   for id in units:
+    if enemy_building(units[id]):scouted_buildings[id]=units[id]
   if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
   state=p
   var fresh={}
@@ -270,7 +277,7 @@ func receive(p):
   update_intel(fresh,vis.visibility,ending_god)
   vis.forest.update(p)
   var deposits=p.get("deposits",[])
-  vis.update_wells(deposits,ending_god)
+  vis.update_wells(deposits,p.god)
   # Use current sight, not the inspection reply. A packet may still
   # describe a different node just after the player switches targets.
   if survey>0 and nodes.has(survey) and vis.visibility:
@@ -336,15 +343,21 @@ func reconcile_replay(correction):
  checked=Vector2(-1,-1)
  check={}
 
+func enemy_building(u):
+ return not friendly(u[2]) and db.types[u[1]].get("b",false)
+
 # Keep only the last visible building pose, separate from selectable
 # units and order targets. Scout the center tile to invalidate the record.
 func update_intel(fresh,light,ending_god=false):
  for id in units:
   if fresh.has(id):continue
   var u=units[id]
-  if not ending_god and not friendly(u[2]) and db.types[u[1]].get("b",false):
+  if not ending_god and enemy_building(u):
    last_seen[id]=u
   else:vis.remove(id)
+ if ending_god:
+  last_seen=scouted_buildings
+  scouted_buildings={}
  for id in last_seen.keys():
   var u=last_seen[id]
   if fresh.has(id) or light.get_pixel(int(u[3]),int(u[4])).r>.9:

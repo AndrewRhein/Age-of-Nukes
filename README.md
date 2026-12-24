@@ -52,6 +52,8 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 
 ## Scouting and the minimap
 
+In solo play, turning off God mode restores your earlier sightings of buildings, harvestable resources and oil gauges outside current vision. Sites you can still see show their current state. The match keeps any harvesting, construction and destruction that occurred while God mode was on.
+
 Construction previews use your team's sight and remembered obstacles. Green means the visible site looks clear. Amber marks an estimate through fog, including the route and price for a dragged line. Red means the preview found a problem. Scout again to confirm a route before spending supplies. The actual order still checks current conditions.
 
 At normal zoom, trees, bushes and ore have 3D silhouettes. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for cut logs, fewer red berries and smaller steel deposits as workers gather.
