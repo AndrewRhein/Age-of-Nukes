@@ -98,11 +98,12 @@ Food, Timber and Steel take 2.5, 2.0 and 1.6 seconds of work per standard load a
 
 ## Steel trade
 
-- **Road freight** — Select a worker or engineer, open **Roads** and drag **Road** between two warehouses. Shift-drag successive stretches to bend the road around danger. Each drag covers up to 60 tiles. Existing friendly road or bridge sections are free to reuse. Join tiles edge to edge. Finish a road beside the warehouse to release a trained **Trade truck**.
-- **Sea freight** — Train a **Container vessel** at a fishing dock or naval yard. Pick a second dock or yard on connected water.
+- **Road freight** — Select a worker or engineer, open **Roads** and drag **Road** between two warehouses or markets. Shift-drag successive stretches to bend the road around danger. Each drag covers up to 60 tiles. Existing friendly road or bridge sections are free to reuse. Join tiles edge to edge. Finish a road beside the warehouse or market to release a trained **Trade truck**. Both train trucks, and a truck trades between any two of them.
+- **Sea freight** — Train a **Container vessel** at a fishing dock or naval yard. Pick a second dock or yard on connected water. Vessels are very slow.
 - **Orders** — Right-click the other terminal with a trader selected, or set the home building’s rally on the other terminal before training. Choose sites at least eight tiles apart. You can trade with your own sites or another player's. Trade grants no ceasefire. Move or Stop cancels the route and forfeits the current load.
 - **Freight models** — Your trade truck runs empty on the way out and picks up a red container for the return trip. Your container vessel adds a second tier of containers when carrying Steel. Other players always see the full models. Both are available in the model viewer. Their meshes and portraits are baked from `tools/freight.mjs` under the existing `trade` and `cargo` IDs.
-- **Income** — Traders visit home, collect Steel at the other end and bring it home repeatedly. Select one to see the load and payout. Greater straight-line separation pays more. At 20 tiles a truck carries 15 Steel and a vessel carries 30. A winding road takes longer for the same payout. Markets still exchange stockpiles.
+- **Income** — Traders visit home, collect Steel at the other end and bring it home repeatedly. Select one to see the load and payout. Greater straight-line separation pays more. At 20 tiles a truck carries 5 Steel and a vessel carries 21, but a vessel sails at under a third of a truck's speed. A winding road takes longer for the same payout.
+- **Market** — One price list serves every player in the match, rivals included. Select a finished market to buy 100 food, timber, steel or oil with Money, or sell 100 for Money; Shift trades five lots. Each lot anyone buys raises that good's price by 3%, and each lot sold lowers it by 3%. Buying pays 15% over the mid price and selling takes 15% under it, so a round trip always loses. Prices drift back toward base slowly, closing about half the gap in three minutes. The market card shows live buy and sell prices and the trend against base.
 - **Raids** — Trucks use the shortest connected stretch of finished pavement, including bridges. A cut forces a detour or stops the trucks until repaired. Parked armor can block traffic. Ctrl+I cycles blocked crews and traders. Killing a loaded trader denies the delivery.
 
 ## Island battlefields
@@ -120,17 +121,19 @@ On Standard and Veteran, computer commanders train a landing craft after establi
 
 ## Victory and recovery
 
-In every match, destroy the last completed unit producer of every rival. HQ, warehouses, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
+In every match, destroy the last completed unit producer of every rival. HQ, town centers, warehouses, markets, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
 
 Hover over the HQ button at the upper right of the minimap to check how many producers you have left. After losing HQ, press **H** to cycle through surviving producers. While another producer survives, select a worker and open **Military** to build one replacement headquarters. It costs 230 timber and 120 steel and takes 25 seconds with one worker. Epochs and completed research are preserved. After placement, H locates the new site.
+
+A **Town center** (Economy tab, up to four) is another headquarters: the same building, 400 timber, 250 steel and 300 Money, 40 seconds. It accepts food, timber and steel, trains workers and keeps a nation alive as a producer. Eras still advance only at the HQ. Under the Headquarters victory you lose only when the HQ and every finished town center are gone. Guard towers, the HQ and other defenses measure their range from their walls, so a guard tower outranges and shoots down attack and transport helicopters.
 
 ## Conquest rules
 
 The four countries share the same baseline. A Conquest start gives every player a 2000s city with two barracks, tank and artillery factories, an armory, housing, a power plant, an office and starting forces. The host selects Conquest or Skirmish when creating an online room. All players need the same build.
 
 - A house provides eight population and 30 Money/min. Apartments count as three houses. An office adds another 40 Money/min for each of up to three house equivalents. Multiple offices share the same pool of housing. Hover over Money for the breakdown. Click it to select tax buildings.
-- Outlying deposits usually occur in pairs six tiles apart. Each field contains 4,800 oil. A refinery costs 440 timber and 320 steel and can serve several fields. Select a worker, build an oil pump on the marker and place a refinery nearby. Under Roads, drag Pipeline between them. A completed link starts at 4 oil/s until depletion. Click Oil to cycle pumps. Replace broken sections at the red marks, or build a second route. Workers cannot gather oil by hand. Conquest begins with a connected field.
-- Riflemen need 36 Food and 16 Money. A barracks trains one every three seconds. Specialist infantry can require Steel. Every soldier and worker takes 1 population. Tanks, armored vehicles, artillery, aircraft, helicopters, warships, submarines and container vessels take 2. Drones, fishing boats, trucks and the recon vehicle and mobile radar take 1. All count toward the same 500 slots.
+- Outlying deposits usually occur in pairs six tiles apart. Each field contains 4,800 oil. A refinery costs 5,000 Money, 150 timber and 150 steel and can serve several fields. Pipelines still cost 3 timber and 4 steel a section. Select a worker, build an oil pump on the marker and place a refinery nearby. Under Roads, drag Pipeline between them. A completed link starts at 4 oil/s until depletion. Click Oil to cycle pumps. Replace broken sections at the red marks, or build a second route. Workers cannot gather oil by hand. Conquest begins with a connected field.
+- Infantry costs mostly Food: riflemen need 50 Food and 4 Money. A barracks trains one every three seconds. Specialist infantry can add a little Steel. Flamethrowers carry a short-range flame stream that burns infantry and buildings; the tank factory builds a flame tank with the same weapon. Every soldier and worker takes 1 population. Tanks, armored vehicles, artillery, aircraft, helicopters, warships, submarines and container vessels take 2. Drones, fishing boats, trucks and the recon vehicle and mobile radar take 1. All count toward the same population limit, up to 2,000 (500 for computer players).
 - Click the epoch strip or press F2 for the technology tree. As in Age of Empires II, each production building is a column, the eras are bands down the page and lines run from each building to what it trains and down through its upgrades. Locked items are dimmed and finished ones ticked; hover for costs, stats and requirements. Select an item to jump to its producer. Missing facilities take you to the worker building tab. Research, construction and training use the same requirements shown in the tree. Press H to find headquarters.
 - Advance at headquarters. Research individual lines at their production building. The last upgrade requires a completed armory. Existing units retain their health percentage and new units inherit completed upgrades. See `engine/rules.mjs` for the shared tiers and per-country limits.
 - Large formations share a distance map for each movement type. Units follow their own slots on approach and use individual paths nearby. On a move or building assault with 12 or more units, ranks cut off by water or a sealed wall form up on their own side. If a crossing opens while they are moving, they can continue toward the original order. Issue a fresh order to troops that have already stopped. Weapons with sufficient range can still fire across the gap.
@@ -179,7 +182,7 @@ In Conquest and Skirmish, the computer reallocates workers as supplies change, e
 
 Computer opponents skip sealed construction sites until they become reachable. They can rebuild damaged oil routes to productive wells even while another pump is supplying the city.
 
-Computer opponents favor shorter hauls, build mining camps and lumberyards near distant work crews, and use completed markets to exchange surplus timber for steel when mining falls behind. They can also exchange surplus food for timber. This uses the normal 100-for-75 market exchange and preserves a construction reserve. They reach Current day slightly earlier in Conquest, and try a local refinery if an exhausted oil field has left all existing refineries out of pipeline range.
+Computer opponents favor shorter hauls, build mining camps and lumberyards near distant work crews, and use completed markets like a player: they sell surplus goods for Money, mainly to afford the first refinery, and buy Steel or a starving stockpile with spare Money, two lots at a time at the shared prices, keeping a construction reserve. They reach Current day slightly earlier in Conquest, and try a local refinery if an exhausted oil field has left all existing refineries out of pipeline range.
 
 Watch for staggered attack waves. Larger waves can split off a flanking group. If a factory exit fills up, the computer moves nearby idle troops aside. A few troops stay near headquarters and nearby idle units respond when workers or buildings take damage. Try cutting a pipeline and intercepting the repair crew. Veteran sends its first wave earlier and regroups faster.
 
@@ -199,6 +202,8 @@ node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/civilians_test.mjs
 node tools/trade_test.mjs
+node tools/market_test.mjs
+node tools/units_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
@@ -221,11 +226,12 @@ godot --headless -- --test=strategy
 godot --headless -- --test=orders
 godot --headless -- --test=controls
 godot --headless -- --test=stress
+godot --headless -- --test=market
 ```
 
 The benchmark orders four armies of 500 through two crossings for 180 simulation steps. Compare mean, p95, maximum, steps over 100 ms, commands, heap use and combat activity on the same machine. It excludes rendering and networking. Pass another copy of `engine/sim.mjs` as the first argument for a baseline.
 
-For graphical checks, set IT_CAPTURE to an existing absolute directory and run `godot -- --test=panel`, `godot -- --test=wide` or `godot -- --test=roster` with a display. The 2,000-unit scenario starts with four armies of 500. It bypasses the normal 500 population cap and serves as a stress test. It does not establish a frame rate on any particular PC.
+For graphical checks, set IT_CAPTURE to an existing absolute directory and run `godot -- --test=panel`, `godot -- --test=wide` or `godot -- --test=roster` with a display. The 2,000-unit scenario starts with four armies of 500. It bypasses the normal population cap and serves as a stress test. It does not establish a frame rate on any particular PC.
 
 ## Windows packaging
 

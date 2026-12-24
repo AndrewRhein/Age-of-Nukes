@@ -25,6 +25,7 @@ import {quote,breaks} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 import * as transport from './transport.mjs'
+import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 const protocol='AoN28 '
@@ -144,8 +145,8 @@ function snapshot(){
   else {vis[j]=explored[j];shade[2*j+1]=explored[j]?112:222}
  }
  const locks={}
- for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers){
-  const reason=requirement(p,d,types)
+ for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers||d.limit){
+  const reason=requirement(p,d,types)||w.limitReason(p,d.k)
   if(reason)locks[d.k]=reason
  }
  const deposits=[...w.reserves.values()].filter(a=>vis[cell(a.x,a.y)]===255&&!w.block[cell(a.x,a.y)]&&a.stock).map(a=>[a.x,a.y,a.stock])
@@ -154,7 +155,7 @@ function snapshot(){
  const inspection=node&&node.stock>0&&vis[cell(node.x,node.y)]===255&&
   (survey<0?!w.block[-survey]:node.i===-1)
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
+ send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),market:marketView(w.market),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,correction,
   shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }

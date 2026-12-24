@@ -23,9 +23,9 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `dock` | Fishing dock | Worker | 1970s | 9 | building-standard/dock |
 | `university` | University | Worker | 2000s | 9 | building-standard/university |
 | `power` | Power plant | Worker | 2000s | 9 | building-standard/power |
-| `hospital` | Hospital | Worker | 1970s | 9 | building-standard/hospital |
+| `townCenter` | Town center | Worker | 1970s | 15 | building-standard/hq |
 
-## Military (13)
+## Military (14)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -42,6 +42,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `armory` | Armory | Worker | 2000s | 9 | building-standard/armory |
 | `research` | Military research center | Worker | 2000s | 9 | building-standard/research |
 | `repair` | Repair depot | Worker | 2000s | 9 | building-standard/repair |
+| `hospital` | Hospital | Worker | 1970s | 9 | building-standard/hospital |
 
 ## Defense (13)
 
@@ -76,8 +77,8 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
-| `worker` | Worker | Headquarters | 1970s | 10 | us-mechanic |
-| `trade` | Trade truck | Warehouse | 1970s | 10 | container-truck |
+| `worker` | Worker | Headquarters / Town center | 1970s | 10 | us-mechanic |
+| `trade` | Trade truck | Warehouse / Market | 1970s | 10 | container-truck |
 | `fishing` | Fishing boat | Fishing dock | 1970s | 12 | trawler |
 | `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | container-vessel |
 | `truck` | Transport truck | Vehicle factory | 2000s | 10 | tornado-g |
@@ -98,8 +99,9 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `dog` | Scout dog | Barracks | 1970s | 16 | kit-dog |
 | `operator` | FPV drone operator | Military academy | Current day | 12 | us-drone-op |
 | `special` | Special forces | Military academy | Current day | 15 | us-seal |
+| `flamer` | Flamethrower | Barracks | 1970s | 10 | ru-rpo |
 
-## Vehicles (14)
+## Vehicles (15)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -111,6 +113,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `tank` | Main battle tank | Tank factory | 1970s | 12 | t90m |
 | `heavyTank` | Heavy tank | Tank factory | 2000s | 11 | t14-armata |
 | `destroyer` | Tank destroyer | Tank factory | 2000s | 14 | bmpt |
+| `flameTank` | Flame tank | Tank factory | 2000s | 11 | tos1a |
 | `arty` | Self-propelled artillery | Artillery factory | 1970s | 15 | 2s19m2 |
 | `mlrs` | Rocket artillery | Artillery factory | 2000s | 16 | tornado-g |
 | `aa` | Mobile anti-aircraft gun | Artillery factory | 1970s | 13 | pantsir-s1 |
@@ -163,7 +166,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Heavy tank | Tank factory | 2000s | Armory | Slow breakthrough armor. |
 | Rocket artillery | Artillery factory | 2000s | Armory | Wide-area bombardment. |
 | Mobile SAM launcher | Artillery factory | Current day | Military research center, Optics | Long-range air defense. |
-| Attack drone | Drone facility | Current day | Military research center, Optics | Light surface strikes. |
+| Attack drone | Drone facility | Current day | Military research center, Optics | Light surface strikes. Fragile and slow to reload. |
 | Early warning aircraft | Airfield | Current day | Military research center | Wide-area airborne surveillance. |
 | Battleship | Advanced shipyard | Current day | Composite armor | Heavy naval bombardment. |
 | Missile submarine | Advanced shipyard | Current day | Military research center, Optics | Dives to bombard surface targets. Firing reveals a contact for two minutes. |

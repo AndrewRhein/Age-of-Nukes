@@ -21,7 +21,7 @@ var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
 var host_mode=0
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":2,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":7,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":2,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 var session={}
 var state={}
@@ -191,10 +191,11 @@ func network():
     if test in ["desert","oasis","dunes"]:
      profile.map=["desert","oasis","dunes"].find(test)+3
      play(false,false)
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups","board"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups","board","market"]:
      if test=="strategy":profile.civ=1
+     if test=="market":profile.god=true
      if test=="foreign":profile.civ=2
-     play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+     play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
@@ -575,7 +576,7 @@ const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits t
 const ONE_SIZE=["Islands","Team Islands"]
 const SIZES=["Small","Medium","Large"]
 const PLENTY=["Low","Standard","High","Very high"]
-const POPS=[75,100,150,200,250,300,400,500]
+const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
 const VICTORY=["Conquest","Headquarters","Time limit"]
 const VICTORY_KEYS=["conquest","hq","time"]
 const MINUTES=[15,30,45,60,90]
@@ -631,12 +632,15 @@ func load_profile():
   if cfg.has_section_key("setup",k):
    var v=cfg.get_value("setup",k)
    if typeof(v)==typeof(profile[k]):profile[k]=v
+ # The old ceiling was 500, the last of eight choices. Lift it once to 2,000.
+ if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  sound=bool(cfg.get_value("options","sound",sound))
 func save_profile():
  if test!="":return
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
+ cfg.set_value("options","pops",POPS.size())
  cfg.save("user://setup.cfg")
 func ensure_seats():
  var seats=profile.seats if profile.seats is Array else []
@@ -773,7 +777,7 @@ func setup_ui():
   ["Game speed",SPEEDS,int(profile.speed),func(i):profile.speed=i,fixed_map],
   ["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map],
  ]
- var tips=["Standard, Conquest, City start, Frontline or the 2,000-unit benchmark.","The battlefield. Desert maps are large, open and dry.","Small and Medium maps shrink the island and move the starts closer. The two island maps have one size.","Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Starting stockpiles: half, normal, double or four times.","Begin in a later era with its upgrades already researched.","The most population any player can house.","Conquest: destroy every unit producer. Headquarters: lose your HQ and you lose. Time limit: the largest standing force and economy wins when time runs out.","Length of a Time limit match.","Explored shows the terrain. All visible removes the fog of war.","Fast runs the simulation at double speed.","Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."]
+ var tips=["Standard, Conquest, City start, Frontline or the 2,000-unit benchmark.","The battlefield. Desert maps are large, open and dry.","Small and Medium maps shrink the island and move the starts closer. The two island maps have one size.","Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Starting stockpiles: half, normal, double or four times.","Begin in a later era with its upgrades already researched.","The most population any player can house.","Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Length of a Time limit match.","Explored shows the terrain. All visible removes the fog of war.","Fast runs the simulation at double speed.","Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."]
  var per=6
  for j in rows.size():
   var row=rows[j]
@@ -2131,6 +2135,86 @@ func qa():
    snap_qa("units")
    get_tree().quit()
   return
+ # Build a market, buy Steel and read the shared price list on the card.
+ if test=="market":
+  if not state or not deck.buttons or elapsed<.25:return
+  var markets=units.values().filter(func(u):return own(u) and u[1]=="market" and u[9]==0)
+  match test_stage:
+   0:
+    var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
+    selected=[int(units.values().filter(func(u):return own(u) and u[1]=="worker")[0][0])]
+    for off in [Vector2(-22,0),Vector2(0,24),Vector2(24,-20),Vector2(-9,-24),Vector2(-24,-14)]:
+     give("build","market",Vector2(hq[3],hq[4])+off)
+    selected=[int(units.values().filter(func(u):return own(u) and u[1]=="worker")[1][0])]
+    # The city start is crowded and its layout varies; the limit stops at four.
+    for j in 16:
+     give("build","townCenter",Vector2(hq[3],hq[4])+Vector2.RIGHT.rotated(j*TAU/16.)*(26.+j%3*5.))
+   1:
+    if not markets:
+     if elapsed>40.:
+      printerr("ERROR: market was not built")
+      get_tree().quit(61)
+     return
+    selected=[int(markets[0][0])]
+    refresh()
+   2:
+    var before=int(state.market.buy[2])
+    origin=Vector2(before,0)
+    for j in 3:deck.activate("buy2",false)
+   3:
+    if int(state.market.buy[2])<=int(origin.x):
+     if elapsed>3.:
+      printerr("ERROR: buying did not raise the shared price")
+      get_tree().quit(62)
+     return
+    print("Steel price ",int(origin.x)," -> ",int(state.market.buy[2]))
+    snap_qa("card")
+    var slot=deck.buttons.filter(func(a):return a[1]==["do","buy0"])
+    if not slot:
+     printerr("ERROR: market card has no buy buttons")
+     get_tree().quit(63)
+     return
+    mouse=slot[0][0].get_center()
+   4:
+    snap_qa("tooltip")
+    mouse=Vector2.ZERO
+    selected=[int(units.values().filter(func(u):return own(u) and u[1]=="worker")[0][0])]
+    refresh()
+   5:
+    if not deck.buttons.any(func(a):return a[1]==["do","townCenter"]):
+     printerr("ERROR: town center missing from the Economy build page")
+     get_tree().quit(64)
+     return
+    snap_qa("economy")
+    deck.page=1
+   6:
+    if not deck.buttons.any(func(a):return a[1]==["do","hospital"]):
+     printerr("ERROR: hospital missing from the Military build page")
+     get_tree().quit(65)
+     return
+    snap_qa("military")
+   7:
+    var towns=units.values().filter(func(u):return own(u) and u[1]=="townCenter" and u[9]==0)
+    if not towns:
+     if elapsed>60.:
+      print("Town centers ",units.values().filter(func(u):return u[1]=="townCenter").map(func(u):return [u[2],u[3],u[4],u[9]]))
+      printerr("ERROR: town center was not built")
+      get_tree().quit(66)
+     return
+    selected=[int(towns[0][0])]
+    center_on(towns[0])
+    refresh()
+   8:
+    if not deck.buttons.any(func(a):return a[1]==["do","worker"]):
+     printerr("ERROR: town center does not train workers")
+     get_tree().quit(67)
+     return
+    snap_qa("town")
+    print("Market card verified")
+    get_tree().quit()
+  test_stage+=1
+  elapsed=0.
+  return
  if test=="roster":
   if not state or not deck.buttons:return
   if not state.pause:
@@ -2139,7 +2223,7 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   get_tree().quit(0 if test_stage==101 else 8)
+   get_tree().quit(0 if test_stage==104 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]

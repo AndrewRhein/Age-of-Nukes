@@ -36,8 +36,9 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  assert.equal(finances(p).rate,330)
  site.build=0;w.recount()
  assert.equal(finances(p).rate,450)
- for(let j=0;j<19;j++)w.add(0,'flats',50+j*5,90)
- w.recount();assert.equal(p.cap,POP);assert.equal(POP,500)
+ // 84 apartment blocks house 2,016. The cap holds at the 2,000 maximum.
+ for(let j=0;j<84;j++)w.add(0,'flats',30+j%28*5,90+Math.floor(j/28)*5)
+ w.recount();assert.equal(p.cap,POP);assert.equal(POP,2000)
  const sample={sites:{home:1,office:1}}
  assert.equal(finances(sample).rate,70)
  assert.equal(finances(sample).gain.office,0)

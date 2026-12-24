@@ -141,6 +141,7 @@ function load(folder,id,aim=false){
  if(folder===air&&id===140)src=constructionWorker(src.replace(/const shirt = cloth\([^\n]*\);/,'const shirt = mats.team;'))
  if(folder===air&&id===71)src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
   .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
+ if(folder===ground&&id===14)src=src.replace('const B = group(PX, PY, 0);','$& B.userData.part="B";')
  if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
   .replace('// antennas on bases','K.root.children.slice(K.root.userData.start).forEach(m=>m.userData.part="pintle"); // antennas on bases')
  if(folder===air&&id===91)src=src.replace('// tube: breech piece','const startTube=root.children.length; // tube: breech piece')
@@ -170,7 +171,9 @@ const vehicles={
  destroyer:[10,.30,'T','MG',[3.1,.02,.1]],arty:[11,.30,'T','G',[6,0,0]],
  mlrs:[13,.286,'cr','cr',[2.6,.62,.074]],aa:[15,.23,'T','P',[3.04,-.42,-.42]],
  sam:[15,.23,'T','P',[1.385,.2,-.13]],radar:[15,.23],humvee:[19,.283,'pintle',null,[.97,2.81,0]],
- recovery:[9,.28],truck:[13,.235]
+ recovery:[9,.28],truck:[13,.235],
+ // The TOS-1A, a heavy flamethrower system on a T-72 hull. Its launcher box turns.
+ flameTank:[14,.30,'B','B',[5.05,.62,0]]
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
  fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
@@ -385,7 +388,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    if(names.includes('tail')||names.includes('TR'))return 'tail'
   }else if(d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
   if(!yaw||!names.includes(yaw))return 'body'
-  if(['mlrs','aa','sam'].includes(k))return 'turret'
+  if(['mlrs','aa','sam','flameTank'].includes(k))return 'turret'
   if(yaw==='pintle')return /MG|ammo|brake/.test(o.name)?'barrel':'turret'
   if(socket!==yaw)return names.includes(socket)?'barrel':'turret'
   return center.x-pivot.x>1.55&&Math.abs(center.z-pivot.z)<.23?'barrel':'turret'
@@ -443,7 +446,9 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
 const soldiers={rifle:[71,'rifle',.792],mg:[93,'rifle',.85],engineer:[101,'rifle',.66],
  sniper:[95,'rifle',.96],special:[118,'rifle',.61],scout:[187,'rifle',.86],
  rocket:[74,'rifle',.81],manpad:[83,'launcher',.92],medic:[92,'dressing',.02],
- mortar:[91,'bomb',0],operator:[75,'controller',0]}
+ mortar:[91,'bomb',0],operator:[75,'controller',0],
+ // The RPO-A Shmel gunner: Russia's infantry flamethrower.
+ flamer:[108,'rifle',.78]}
 function infantry(catalog,k){
  const [id,joint,bore]=soldiers[k],mortar=k==='mortar'
  const texture=k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
@@ -888,6 +893,8 @@ function standardSites(types,catalog){
   catalog[k]=tile
  }
  for(const [k,list] of Object.entries(skins))catalog[k]={...list[0],skins:list}
+ // A town center is another headquarters: the same building, its own name.
+ if(types.townCenter)catalog.townCenter={...catalog.hq,name:'Town center'}
 }
 export function bakeKit(types,catalog,encode){
  const mounts={}

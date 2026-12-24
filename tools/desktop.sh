@@ -21,6 +21,8 @@ node tools/tree_test.mjs
 node tools/civilians_test.mjs
 node tools/trade_test.mjs
 node tools/roads_test.mjs
+node tools/market_test.mjs
+node tools/units_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
@@ -71,6 +73,9 @@ if grep -q 'ERROR:' "$out/groups.log"; then exit 1; fi
 timeout 60 godot --headless -- --test=board 2>&1 | tee "$out/board.log"
 grep -q 'Transport loaded' "$out/board.log"
 if grep -q 'ERROR:' "$out/board.log"; then exit 1; fi
+timeout 150 godot --headless -- --test=market 2>&1 | tee "$out/market.log"
+grep -q 'Market card verified' "$out/market.log"
+if grep -q 'ERROR:' "$out/market.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"
