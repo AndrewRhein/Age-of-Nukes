@@ -1,11 +1,13 @@
 import {types} from './roster.mjs'
+// Which map a unit travels on. Submarines keep to deep water.
+export const regionKey=u=>types[u.k]?.sub?'deep':types[u.k]?.sea?'water':types[u.k]?.woods?'woods'+u.i:u.i
 // The diagonal rule requires both adjacent cardinal moves to be legal,
 // so four-way flood fill gives exactly the same components as eight-way A*.
 // Reuse them across simultaneous orders. Land gates are owner-specific.
 export function regions(w,u,n,sea){
  // Units that run through forest (scout dogs) see a different map.
  const woods=!sea&&!!types[u.k]?.woods
- const key=sea?'water':woods?'woods'+u.i:u.i
+ const key=regionKey(u)
  const byTeam=w.regions??={}
  if(byTeam[key])return byTeam[key]
  // Only finished friendly gates grant a team private land access. Share

@@ -82,7 +82,7 @@ try{
   for(const k of ['port','dock'])assert(own(k).some(a=>a[17].includes('cargo')))
   assert(own('worker').length>=8&&own('worker').every(u=>u[15]==='idle'))
   assert.deepEqual(start.delivered,[0,0,0])
-  assert.deepEqual(start.gathering,{ticks:[25,25,25],oil:4,load:20})
+  assert.deepEqual(start.gathering,{ticks:[120,120,120],oil:4,load:50})
   assert(own('farm').some(u=>u[17].includes('agricultureII')))
   assert.match(start.locks.agricultureIII,/Crop rotation/)
   assert(own('operator').some(u=>!u[34].active))
@@ -122,6 +122,7 @@ try{
    assert(st.units.filter(a=>a[1]==='worker'&&a[2]===0).length>own('worker').length)
    assert(st.scores[0]>start.scores[0])
    console.log('placement, construction, movement, recruitment OK')
+   await next(v=>v.tick>start.tick+240)
    // On this seeded map the other cities have begun harvesting beyond
    // our explored area. Toggling sight while paused must be reversible.
    send({op:'speed',speed:2,pause:true})

@@ -140,7 +140,7 @@ unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repa
 for(const [k,name,facility,cost,desc] of [
  ['guns','Fire control','armory',[0,0,190,70],'+25% damage for all armed units.'],
  ['armorTech','Composite armor','armory',[60,0,250,90],'Armored units take 20% less damage.'],
- ['tools','Logistics','university',[130,125,75],'Workers carry 20 per load instead of 14.'],
+ ['tools','Logistics','university',[130,125,75],'Workers carry 50 per load instead of 35.'],
  ['sensors','Optics','research',[0,0,205,85],'+2 sight for every unit and building.'],
  ['ind','Advance to 2000s',null,[245,105,75],'Unlock aircraft, industry, specialists and second-tier research.'],
  ['avi','Advance to current day',null,[340,200,220,95],'Unlock drones, advanced ships and final upgrades.']

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import {World,cell} from '../engine/sim.mjs'
-import {report,echoes} from '../engine/naval.mjs'
+import {World,cell,N} from '../engine/sim.mjs'
+import {report,echoes,SHALLOW} from '../engine/naval.mjs'
+const deepAt=(w,u)=>w.terrain[cell(u.x,u.y)]<=-SHALLOW
 
 for(const k of ['sub','missileSub']){
  const w=new World({players:[{civ:0},{civ:1}],map:0,seed:91})
@@ -88,3 +89,39 @@ for(let map=0;map<3;map++){
  assert.match(report(w,boat,0).dive,/Recharging/)
 }
 console.log('Pass: dive endurance, recharge, surfaced weapons lock, escort sonar, radar contacts, two-minute last firing positions, shallow water')
+// Submarines keep to deep water: they stop at the edge of the shallows on
+// any order, while a patrol boat carries on to the beach.
+{
+ let checked=0
+ for(const map of [0,1,2]){
+  const w=new World({players:[{civ:0},{civ:1}],map,seed:91})
+  const deep=j=>w.terrain[j]<=-SHALLOW
+  // A stretch of shore with open deep water about ten tiles out.
+  let spot=null
+  for(let y=20;y<N-20&&!spot;y++)for(let x=20;x<N-20&&!spot;x++){
+   if(w.terrain[cell(x,y)]>-1||w.terrain[cell(x,y)]<-2)continue
+   for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]])
+    if(Array.from({length:9},(_,i)=>w.terrain[cell(x+a*(i+5),y+b*(i+5))]).every(v=>v<-6))spot={x:x+.5,y:y+.5,a,b}
+  }
+  if(!spot)continue
+  checked++
+  for(const k of ['sub','missileSub','boat']){
+   const u=w.add(0,k,spot.x+spot.a*11,spot.y+spot.b*11)
+   u.stance='passive';w.recount()
+   w.command(0,{kind:'go',what:'line',ids:[u.id],x:spot.x*100,y:spot.y*100})
+   for(let t=0;t<220;t++){
+    w.step()
+    if(k!=='boat')assert(deep(cell(u.x,u.y)),k+' entered the shallows')
+   }
+   const gap=Math.hypot(u.x-spot.x,u.y-spot.y)
+   assert(k==='boat'?gap<1:gap>1&&gap<9,k+' '+gap)
+   u.hp=0;w.step()
+  }
+ }
+ assert(checked)
+ // A shipyard still launches them, past its own shallow berth.
+ const w=new World({players:[{civ:0},{civ:1}],map:0,seed:91,city:true})
+ const yard=w.owned.find(a=>a.i===0&&a.k==='shipyard'),u=w.spawn(yard,'sub')
+ assert(u&&deepAt(w,u))
+}
+console.log('Pass: submarines stay out of the shallows')

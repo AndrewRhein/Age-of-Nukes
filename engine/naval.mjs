@@ -4,8 +4,9 @@ const DIVE=300, RECHARGE=150, REVEAL=1200
 export function init(u){
  u.depth='surface';u.airLeft=DIVE;u.charge=0;u.forced=false
 }
-// Within this many tiles of the shoreline the water is too shallow to dive.
-export const SHALLOW=2.5
+// Within this many tiles of the shoreline the water is too shallow to dive,
+// so submarines never sail there. The lighter water on the map shows it.
+export const SHALLOW=3
 export function shallow(w,u){
  const n=Math.sqrt(w.terrain.length)
  return w.terrain[Math.floor(u.x)+n*Math.floor(u.y)]>-SHALLOW

@@ -1,4 +1,8 @@
 import {regions,nearest} from './regions.mjs'
+import {types} from './roster.mjs'
+
+// Boats, submarines and land units each keep their own map of an order.
+export const medium=u=>types[u.k].sub?'deep':types[u.k].sea?'sea':'land'
 
 // One breadth-first distance map per large move order and movement type.
 // All searches and tie breaks depend only on map state and command order.
@@ -37,7 +41,7 @@ export function approach(world,u,goal,n,sea,range){
  const order=u.march
  if(!order||goal!==u.dest&&(!order.target||goal.id!==order.target))return goal
  if(u.approach?.version===world.layout)return u.approach
- const key=sea?'sea':'land'
+ const key=medium(u)
  const map=regions(world,u,n,sea)
  const i=Math.floor(u.x)+n*Math.floor(u.y),id=map.labels[i]
  if(!id)return goal
@@ -66,7 +70,7 @@ export function approach(world,u,goal,n,sea,range){
 export function marchPath(world,u,goal,n,sea,range){
  const order=u.march
  if(!order||goal!==u.dest&&goal!==u.approach&&(!order.target||goal.id!==order.target))return null
- const key=sea?'sea':'land',group=order[key]
+ const key=medium(u),group=order[key]
  if(!group)return null
  const cost=group.cost,open=regions(world,u,n,sea).labels
  let i=Math.floor(u.x)+n*Math.floor(u.y)

@@ -10,8 +10,8 @@ import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,
 import {barrier,buildLine,gateDoor} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
-import {regions,nearest} from './regions.mjs'
-import {marchPath,approach} from './march.mjs'
+import {regions,regionKey,nearest} from './regions.mjs'
+import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay} from './construction.mjs'
 import {claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
@@ -334,7 +334,7 @@ export class World{
       Math.hypot(o.x-x,o.y-y)<(d.armor||d.sea?2.1:types[o.k].armor?1.4:.85))){
  // An immediate neighbor already shares a face with the building.
  if(l>0){
-  reachable??=exits(this,a,k,N,layers,blockers).seen
+  reachable??=exits(this,a,d.sub?'boat':k,N,layers,blockers).seen
   if(!reachable.has(j))continue
  }
  let u=this.add(a.i,k,x,y);u.home=a.id
@@ -359,7 +359,7 @@ export class World{
  }
  snap(k,x,y){let {size,span}=types[k],width=span||size;return {span,x:Math.round(x-width/2)+width/2,y:Math.round(y-size/2)+size/2,size}}
  site(k,o,owner=-1){
- if(k==='oil'&&!this.reserves.get(cell(o.x,o.y))?.stock)return false
+ if(k==='oil'&&!this.reserves.has(cell(o.x,o.y)))return false
  const half=(o.span||o.size)/2;let ok=o.x>Math.max(half,3)&&o.x<N-Math.max(half,3)&&o.y>3&&o.y<N-3,water=0;
  this.footprint(o,j=>{if(this.block[j]||this.fields[j]||k!=='oil'&&this.oilLand[j])ok=false;if(!this.land[j])water++});
  if(this.army?.some(a=>a.i!==owner&&!types[a.k].air&&Math.abs(a.x-o.x)<half&&Math.abs(a.y-o.y)<o.size/2))return false;
@@ -452,7 +452,7 @@ export class World{
  if(!this.canSchedule(builders,c.queue))return
  if(barrier(k)||k==='road')return buildLine(this,p,builders,k,c.target,cell(x,y),c.queue,N)
  let spot=this.snap(k,x,y);
- if(k==='oil'&&!this.reserves.get(cell(spot.x,spot.y))?.stock)return this.note(i,'Place the pump on a marked oil field')
+ if(k==='oil'&&!this.reserves.has(cell(spot.x,spot.y)))return this.note(i,'Place the pump on a marked oil field')
  if(!this.site(k,spot,i))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
  if(!this.pay(p,k))return;
  let o=this.add(i,k,spot.x,spot.y,true);
@@ -488,8 +488,11 @@ export class World{
    }
  }else if(kind==='go'){
    const [,mode]=String(k||'line').split(' ')
-   const fields=mode==='farm'?fieldPlan(this,units,tar):null
-   if(fields&&!fields.size)return this.note(i,'No reachable finished fields nearby.')
+   // Workers sent to one field spread out over the free fields around it.
+   const plot=!mode&&!c.attack&&tar?.k==='field'&&tar.i===i&&!tar.build&&tar.hp===tar.max&&units.some(u=>u.k==='worker')
+   const fields=mode==='farm'||plot?fieldPlan(this,units,tar):null
+   if(plot&&fields.size<units.filter(u=>u.k==='worker').length)this.note(i,'No more free fields nearby.')
+   if(mode==='farm'&&!fields.size)return this.note(i,'No reachable finished fields nearby.')
    const patch=tar?.i===-1&&tar.r!==undefined?assignment(tar):null
    // An airfield's launch buttons send only its aircraft. A plain order
    // also moves its rally point.
@@ -520,17 +523,15 @@ export class World{
    const plan=this.positions(group,c,x,y)
    for(const slot of plan){
     let u=slot.unit
-    if(!fields&&!c.queue&&u.k==='worker'&&tar?.k==='field'&&tar.i===i&&!tar.build&&tar.hp===tar.max){
-     const farmer=fieldOwner(this,tar)
-     if(farmer&&farmer!==u)continue
-    }
     if(u.job==='fuel')continue
     const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode,facing:!tar&&!fields&&!patch&&plan.length>1?plan.heading:undefined}
     if(together&&!types[u.k].air)order.convoy=together[types[u.k].sea?'sea':'land']
     if(fields){
      const f=fields.get(u.id)
-     if(!f)continue
-     order.patch=assignment(f);order.id=f.id;order.x=f.x;order.y=f.y
+     // The rest of the group waits beside the crops.
+     if(!f&&!plot)continue
+     if(f){order.patch=assignment(f);order.id=f.id;order.x=f.x;order.y=f.y}
+     else order.id=undefined
     }
     if(patch&&c.queue&&u.k==='worker'&&!mode){order.patch=patch;order.spread=spread}
     if(march){
@@ -703,6 +704,7 @@ export class World{
    const bridge=tile?.k==='bridge'&&!tile.build
    if(onRoad(u))return paved(this,j)
    if(this.closed?.size&&this.closed.has(j))return false
+   if(types[u.k].sub&&this.terrain[j]>-naval.SHALLOW)return false
    return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&b.i===u.i&&gateDoor(b,j,N)||b.r===1&&b.i<0&&types[u.k].woods)
  }
  // Units that reach their formation slot turn to face the formation.
@@ -843,7 +845,7 @@ export class World{
  // Short routes stay local. If this search gets expensive, share
  // connectivity with the rest of the army instead of proving the same
  // destination unreachable with a full-map search for every soldier.
- let probe=projected||onRoad(u)?-1:this.regions?.[types[u.k].sea?'water':types[u.k].woods?'woods'+u.i:u.i]?0:192
+ let probe=projected||onRoad(u)?-1:this.regions?.[regionKey(u)]?0:192
  while(end){
   if(probe--===0){
    const map=regions(this,u,N,types[u.k].sea),id=map.labels[start]
@@ -913,7 +915,7 @@ export class World{
   }
  }
  const blocked=u.path?.length&&(!this.walkable(u,u.path.at(-1))||!this.walkable(u,u.path[0]))
- if(blocked&&u.segment&&u.march)u.march[d.sea?'sea':'land']=null
+ if(blocked&&u.segment&&u.march)u.march[medium(u)]=null
  if(!u.path||!u.path.length&&u.segment||blocked||u.routeId!==o.id||this.tick>u.repath){
  u.fallback=undefined
  const leg=marchPath(this,u,o,N,d.sea,range)
@@ -1071,7 +1073,7 @@ export class World{
   if((inside||!outOfReach)&&!begin(this,u,o))return
  }
  if(o.k==='field'&&u.job==='gather'){
-   if(!claimField(this,u,o)){u.task=null;this.idle(u);return}
+   if(!claimField(this,u,o)){resumeGather(this,u);return}
    const spot={id:-o.id,x:o.x,y:o.y}
    if(dist(u,spot)>.86&&this.moveTo(u,spot,.72))return
  }
@@ -1084,10 +1086,11 @@ export class World{
  if(o.k==='field'&&u.job==='gather'){
    // Only labor advances a plot. Deliver three loads per harvest before replanting.
    // Fixed-point labor keeps existing growth and harvest markers intact.
+   // Two loads of labor ripen a plot, then each load takes one more.
    const ticks=workTicks(p,0)
-   o.labor=(o.labor||0)+400/ticks
+   o.labor=(o.labor||0)+(o.crop<100?800:400)/ticks
    const next=o.crop<100?100:o.crop<125?125:150
-   const work=Math.min(next-o.crop,Math.floor(o.labor/16))
+   const work=Math.min(next-o.crop,Math.floor(o.labor/16+1e-6))
    o.crop+=work;o.labor-=work*16
    if(o.crop<next)return
    if(o.crop===150)o.crop=0

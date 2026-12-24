@@ -16,7 +16,7 @@ const BOT_POP=500
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const affordable=(p,k)=>price(p,k).every((v,i)=>p.stock[i]>=v)
 // Preserve the next epoch's building materials once oil is flowing.
-const advancing=(w,p)=>p.sites.hq&&p.era===1&&p.flow&&w.tick>=(w.room.conquest?480:1220)&&!p.hq.q.some(q=>q.k==='avi')
+const advancing=(w,p)=>p.sites.hq&&p.era===1&&p.fresh&&w.tick>=(w.room.conquest?480:1220)&&!p.hq.q.some(q=>q.k==='avi')
 const eatsReserve=(p,k)=>types.avi.cost.some((cost,r)=>r>0&&(types[k].cost[r]||0)>0&&p.stock[r]-types[k].cost[r]<cost)
 const extracting=u=>u.job==='gather'||u.job==='return'
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
@@ -30,7 +30,7 @@ function balance(w,p,workers){
  if(p.stock[1]<260)weight[1]+=4
  if(p.sites.oil&&!p.sites.refinery&&p.stock[1]<types.refinery.cost[1]+30)weight[1]+=5
  if(p.stock[2]<350)weight[2]+=4
- if(p.stock[3]<90&&!p.flow)weight[0]+=2
+ if(p.stock[3]<90&&!p.fresh)weight[0]+=2
  const counts=[0,0,0],assigned=new Map()
  const idle=[]
  for(const u of workers){
@@ -123,7 +123,7 @@ function develop(w,p,own,workers,sites,count){
  if((p.stock[2]<325&&p.stock[1]>650||has('oil')&&!has('refinery')&&p.stock[4]<types.refinery.cost[4])&&!has('market'))todo.unshift('market')
  const supply=sites.some(o=>['oil','refinery','pipe'].includes(o.k)&&o.build)
  if(!supply&&!todo.length&&restoreSupply(w,p,sites,hands))return
- if(p.era&&!p.flow&&!supply&&!todo.length){
+ if(p.era&&!p.fresh&&!supply&&!todo.length){
   const builder=nearest(hands,p.pad)
   if(maintain(w,p,own,builder)&&builder.job==='build')return
   if(has('oil')&&!has('refinery'))todo.push('refinery')
@@ -147,7 +147,7 @@ function develop(w,p,own,workers,sites,count){
     p.stock[1]>400&&p.stock[2]>250&&sites.every(a=>a.k!=='camp'||!a.build&&a.q[0]?.left>0))
    todo.push('camp')
   if(!has('university'))todo.push('university')
-  if(!has('airport')&&p.flow&&p.stock[3]>=types.airport.cost[3]+types.jet.cost[3])todo.push('airport')
+  if(!has('airport')&&p.fresh&&p.stock[3]>=types.airport.cost[3]+types.jet.cost[3])todo.push('airport')
   if(!has('power')&&p.stock[3]>220)todo.push('power')
   if(!w.islands&&!has('port')&&w.tick%100===0)todo.push('port')
   if(p.era===2&&p.stock[4]>350){
@@ -263,9 +263,9 @@ function production(w,p,sites,count,workers){
  const n=k=>count[k]||0
  const canAdvance=p.sites.hq&&p.era<2&&w.tick>(p.era?1000:200)
  const foodReserve=workers.length<8?96:canAdvance?types[p.era?'avi':'ind'].cost[0]:50
- const oilReserve=p.era===1?types.avi.cost[3]:p.era===2&&p.flow&&!n('jet')&&!n('bomber')?
+ const oilReserve=p.era===1?types.avi.cost[3]:p.era===2&&p.fresh&&!n('jet')&&!n('bomber')?
   types.jet.cost[3]+(n('airport')?0:types.airport.cost[3]):0
- const steelReserve=!p.flow&&p.era?120:0
+ const steelReserve=!p.fresh&&p.era?120:0
  // Upgrade one tier at a time. A second barracks keeps producing during research.
  function upgrade(a,k){
   const next=tier(p,k)+1
@@ -327,7 +327,7 @@ function production(w,p,sites,count,workers){
  // Buy at most one economic upgrade per decision after military spending.
  if(p.era&&w.tick>=(w.room.conquest?1100:2200)&&p.stock[0]>500&&p.stock[1]>400&&p.stock[4]>300){
   for(const a of sites){
-   if(a.k==='refinery'&&!p.flow)continue
+   if(a.k==='refinery'&&!p.fresh)continue
    const k=types[a.k].train.find(key=>types[key].program&&!p.tech[key])
    if(k&&p.stock[2]>=types[k].cost[2]+110&&train(a,k))break
   }

@@ -73,7 +73,7 @@ console.log('Pass: repair markers follow observed occupation and clearance')
  vis[gap]=255
  pad.stock=0
  w.reserves.get(cell(80,86)).stock=0
- assert.deepEqual(forecast().pipeline,{linked:true,pumps:2,gain:0})
+ assert.deepEqual(forecast().pipeline,{linked:true,pumps:2,gain:4},'Spent fields still give a quarter each')
  pad.stock=2
  w.reserves.get(cell(80,86)).stock=4800
  assert.deepEqual(forecast(cell(83,81)).pipeline,{linked:false,pumps:0,gain:0})
@@ -101,7 +101,7 @@ console.log('Pass: future connections, shared lines, upgrades, finite reserves, 
  run(w,1)
  pad.stock=0
  assert.deepEqual(observeOil(w,0,vis),[[pad.x,pad.y,0,4800]])
- assert(!w.site('oil',pad),'Dry fields remain unbuildable')
+ assert(w.site('oil',pad),'A spent field can still take a pump')
  for(const light of [108,0]){
   vis[j]=light
   assert.deepEqual(observeOil(w,0,vis),[])
@@ -165,10 +165,36 @@ for(let map=0;map<3;map++){
 {
  const w=start(),p=w.players[0],before=p.stock[3]
  p.pad.stock=6
+ // 4, then the last 2, then a quarter of 4 for as long as the pump stands.
  run(w,50)
- assert.equal(p.stock[3],before+6)
- assert.equal(p.flow,0)
+ assert.equal(p.stock[3],before+6+3)
+ assert.equal(p.flow,1)
+ assert.equal(p.fresh,false)
  assert.equal(p.pad.stock,0)
+ p.tech.extractionII=true;w.oilDirty=true
+ run(w,10)
+ assert.equal(p.flow,2,'a quarter of 5, rounded up')
+}
+// Pumps pass the line on. A string of them needs one pipe to the refinery.
+{
+ const w=start(false),p=w.players[0]
+ w.objs=w.players.map(a=>a.hq);w.owned=w.objs.slice()
+ w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
+ w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0);w.reserves.clear()
+ w.layoutChanged()
+ for(const x of [80,86,92]){assert(reserve(w,x,80,5));w.add(0,'oil',x+.5,80.5)}
+ const line=(a,b)=>{for(let x=a;x<=b;x++)w.add(0,'pipe',x+.5,80.5)}
+ line(82,84);line(88,90)
+ w.recount();w.oilDirty=true;refresh(w)
+ assert.equal(p.flow,0,'no refinery yet')
+ w.add(0,'refinery',97,80)
+ line(94,94)
+ w.recount();w.oilDirty=true;refresh(w)
+ assert(at(w,'oil').every(o=>o.linked)&&at(w,'pipe').every(o=>o.linked))
+ assert.equal(p.flow,12)
+ // Losing the middle pump cuts off everything behind it.
+ at(w,'oil')[1].hp=0;run(w,1);refresh(w)
+ assert.equal(p.flow,4)
 }
 {
  const w=start(false),p=w.players[0]
