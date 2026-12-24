@@ -14,6 +14,8 @@ node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/objectives_test.mjs
 node tools/navigation_test.mjs
+node tools/formation_test.mjs
+node tools/crowd_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/civilians_test.mjs
@@ -59,6 +61,9 @@ timeout 35 godot --headless -- --test=commands 2>&1 | tee "$out/commands.log"
 if grep -q 'ERROR:' "$out/commands.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=launch 2>&1 | tee "$out/launch.log"
 if grep -q 'ERROR:' "$out/launch.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=groups 2>&1 | tee "$out/groups.log"
+grep -q 'Verified per-unit Box formation' "$out/groups.log"
+if grep -q 'ERROR:' "$out/groups.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"
