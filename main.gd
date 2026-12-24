@@ -176,6 +176,7 @@ func network():
      peer=null
      return
     ready_net=true
+    send({"op":"reuse-fog"})
     server.stop()
     home()
     # The launcher promotes a staged build only after both processes are ready.
@@ -281,12 +282,18 @@ func receive(p):
    for id in units:
     if enemy_building(units[id]):scouted_buildings[id]=units[id]
   if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
+  if p.fog.is_empty():
+   # The bridge omits unchanged frames. Preserve the last pair for
+   # inspection while leaving the textures and visibility image alone.
+   p.fog=state.get("fog","")
+   p.shade=state.get("shade","")
+  else:
+   vis.set_fog(p.fog,p.shade)
   state=p
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
-  vis.set_fog(state.fog,state.shade)
   update_intel(fresh,vis.visibility,ending_god)
   vis.forest.update(p)
   var deposits=p.get("deposits",[])

@@ -13,18 +13,32 @@ const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},25000)
 try{
  const [socket]=await once(server,'connection')
  const iter=createInterface({input:socket})[Symbol.asyncIterator]()
+ let lastFog='',lastShade='',receivedFog=false
  async function next(test=()=>true){
   while(true){
    const m=await iter.next()
    assert(!m.done)
    const obj=JSON.parse(m.value)
    assert(!obj.error,obj.error)
+   if(obj.init)lastFog=lastShade=''
+   if(obj.tick!==undefined){
+    receivedFog=!!obj.fog
+    assert.equal(receivedFog,!!obj.shade,'Fog and minimap shade must arrive together')
+    if(receivedFog){
+     lastFog=obj.fog
+     lastShade=obj.shade
+    }
+    assert(lastFog,'A match must start with a complete fog frame')
+    obj.fog=lastFog
+    obj.shade=lastShade
+   }
    if(test(obj))return obj
   }
  }
  function send(m){socket.write(JSON.stringify(m)+'\n')}
  function command(kind,what,ids,x=0,y=0,target=0){send({op:'command',data:{kind,what,ids,x:x*100,y:y*100,target}})}
  assert.equal((await next()).token,'test')
+ send({op:'reuse-fog'})
  for(let civ=0;civ<4;civ++){
   send({op:'solo',count:4,civ,name:'Test',level:1,map:civ%3,city:true,stress:false})
   const world=await next(v=>v.init)
@@ -34,14 +48,22 @@ try{
   let start=await next(v=>v.pause===true)
   const fog=Buffer.from(start.fog,'base64')
   assert.deepEqual(start.chat,[])
+  send({op:'speed',speed:2,pause:true})
+  const same=await next()
+  assert.equal(receivedFog,false,'Unchanged sight was transmitted a second time')
+  assert.equal(same.fog,start.fog)
+  assert.equal(same.shade,start.shade)
   command('chat','/god',[])
   const revealed=await next()
+  assert(receivedFog,'Full vision must replace the previous fog frame')
   assert(revealed.god&&revealed.stock.every(n=>n===999999))
   assert(Buffer.from(revealed.fog,'base64').every(v=>v===255))
   command('chat','god mode',[])
   const restored=await next()
+  assert(receivedFog,'Restoring normal vision must update the fog frame')
   assert(!restored.god)
   assert.equal(restored.fog,start.fog)
+  assert.equal(restored.shade,start.shade)
   assert.deepEqual(restored.stock,start.stock)
   assert.deepEqual(restored.units,start.units)
   assert.deepEqual(restored.deposits,start.deposits)

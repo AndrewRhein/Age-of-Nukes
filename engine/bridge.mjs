@@ -18,6 +18,7 @@ let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=[],online
 let survey=0
 let replay=null
 let explored=new Uint8Array(N*N)
+let reuseFog=false,lastFog=null
 import {tileFrame} from './barriers.mjs'
 import {PlacementView} from './placement.mjs'
 let placement
@@ -84,6 +85,7 @@ function start(r,id=0,large=false,solo=false){
  replay=null
  survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
  explored.fill(!online&&r.reveal===1?108:0)
+ lastFog=null
  lastNet=Date.now();pause=stress;speed=!online&&r.speed===2?2:1;queue=[];history=[];next=target=0;lastFx=-1
  if(stress)fixture()
  if(r.front)front(w)
@@ -138,10 +140,22 @@ function snapshot(){
  // and conventional effects still require current sight.
  const fx=w.fx.filter(f=>f.t>lastFx&&(f.nuclear===true||vis[cell(f.x,f.y)]))
  lastFx=w.tick
- const shade=Buffer.alloc(vis.length*2)
  for(let j=0;j<vis.length;j++){
   if(vis[j]){if(!p.god)explored[j]=108}
-  else {vis[j]=explored[j];shade[2*j+1]=explored[j]?112:222}
+  else vis[j]=explored[j]
+ }
+ // The ordered local connection retains the previous map. Send a full
+ // pair on match start and whenever either explored or visible tiles change.
+ let fog='',shade=''
+ if(!stress||w.tick===0){
+  const light=Buffer.from(vis.buffer)
+  if(!reuseFog||!lastFog||!light.equals(lastFog)){
+   const mask=Buffer.alloc(vis.length*2)
+   for(let j=0;j<vis.length;j++)mask[2*j+1]=vis[j]===255?0:vis[j]?112:222
+   fog=light.toString('base64')
+   shade=mask.toString('base64')
+   if(reuseFog)lastFog=light
+  }
  }
  const locks={}
  for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers||d.limit){
@@ -158,7 +172,7 @@ function snapshot(){
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
  send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),market:marketView(w.market),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,correction,
-  surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
+  surveyPatch,shade,fog,reconnecting:online&&Date.now()-lastNet>3500})
 }
 async function api(op,extra={}){
  const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(8000)})
@@ -195,6 +209,11 @@ async function sync(gen){
  }
 }
 async function handle(m){
+ if(m.op==='reuse-fog'){
+  reuseFog=true
+  lastFog=null
+  return
+ }
  if(m.op==='resign'&&online){
   api('sync',{q:[{kind:'giveup',ids:[],x:0,y:0,target:0,what:''}],batch:randomUUID(),after:0}).catch(()=>{})
   return

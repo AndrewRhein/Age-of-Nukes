@@ -7,6 +7,7 @@ class Field:
  var pads=[]
  var detailed_nature=true
  var plant_calls=0
+ var fog_uploads=[]
  func resource_height(_id,_origin,_direction):return -INF
  func update_wells(deposits,_god):pads=deposits
  var objs={}
@@ -17,7 +18,7 @@ class Field:
  func plant(node):
   plant_calls+=1
   objs[int(node[0])]=true
- func set_fog(_fog,_shade):pass
+ func set_fog(fog,shade):fog_uploads.append([fog,shade])
 
 class Deck:
  var launches={1:[],11:[]}
@@ -49,19 +50,21 @@ func check(game):
  game.match_msg="Defend the dock"
  game.ui_tag="chat"
  var packet={"tick":120,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
-  "units":[unit(1),unit(11)],"fx":[],"lost":[],"fog":"","shade":"","correction":{"restored":[]}}
+  "units":[unit(1),unit(11)],"fx":[],"lost":[],"fog":"initial fog","shade":"initial shade","correction":{"restored":[]}}
  game.receive(packet)
  if game.selected!=[1,11] or game.groups[KEY_1]!=[1,11]:return false
  if game.vis.removed or not game.chatting or game.match_msg!="Defend the dock":return false
  # The corrected timeline reuses ID 11. The old rig, selection and
  # control group must not transfer even if the ID is visible again.
  game.last_seen={12:unit(12)}
- packet.correction={"restored":[4.0],"stable":10.0}
+ packet=packet.merged({"fog":"","shade":"","correction":{"restored":[4.0],"stable":10.0}},true)
  packet.units[1][2]=1
  game.receive(packet)
  if game.selected!=[1] or game.groups[KEY_1]!=[1] or game.hover!=-1:return false
  if game.vis.removed!=[11,12] or game.last_seen or game.deck.launches.keys()!=[1]:return false
  if game.nodes.keys()!=[4] or game.nodes[4]!=game.session.nodes[0]:return false
+ if game.vis.fog_uploads!=[["initial fog","initial shade"]]:return false
+ if game.state.fog!="initial fog" or game.state.shade!="initial shade":return false
  if game.motion.frames.size()!=1 or game.motion.cursor!=120:return false
  return game.focus==Vector2(79,84) and game.zoom==2.5 and game.formation=="box" and game.chatting
 
