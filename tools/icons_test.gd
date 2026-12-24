@@ -26,7 +26,7 @@ func _init():
    quit(2)
    return
  var keys=db.types.keys()+deck.ORDER_NAMES.keys()+deck.NAMES.keys()+deck.MARK.keys()
- keys.append_array(["swap0","swap1","swap2","attackRate"])
+ keys.append_array(["attackRate"])
  for key in deck.SYMBOLS:
   if key!="":keys.append(key)
  for key in keys:
