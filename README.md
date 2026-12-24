@@ -108,6 +108,8 @@ Teammates share vision and victory. Each commander keeps control of their own un
 
 Build a port early. Ships and aircraft can attack across the channels, and transports can carry troops to another shore. **City start** gives you a shipyard and both submarine types to try right away.
 
+On Standard and Veteran, computer commanders train a landing craft after establishing a naval escort. They keep a home guard, ferry up to 12 infantry at a time and try another beach when a landing is blocked. Watch for returning transports and guard the approaches to your production buildings.
+
 ## Victory and recovery
 
 In every match, destroy the last completed unit producer of every rival. HQ, warehouses, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.

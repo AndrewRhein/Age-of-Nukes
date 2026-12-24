@@ -1,4 +1,5 @@
 import {scout,objective} from './recon.mjs'
+import {ferry} from './landings.mjs'
 // Solo computer player. All spending and combat orders use the normal
 // command path. A planning pass happens every two seconds of match time.
 import {types,price,sight} from './roster.mjs'
@@ -298,6 +299,9 @@ function production(w,p,sites,count,workers){
     break
    case 'port':
     if(w.islands){
+     // Establish an escort before spending the next berth on a transport.
+     const escort=p.era?n('frigate')+n('ship')>0:n('boat')>=2
+     if(!w.room.peace&&escort&&!n('landing')&&train(a,'landing'))break
      if(!p.era&&n('boat')<2&&gear)train(a,'boat')
      else if(p.era&&gear&&rich&&n('frigate')+n('ship')<6)train(a,n('ship')<n('frigate')?'ship':'frigate')
     }else if(gear&&rich&&n('frigate')<2)train(a,'frigate')
@@ -345,7 +349,9 @@ function operations(w,p,own){
   }
  }
  if(!alarm)relieve(w,p,own,troops)
- if(w.room.peace||w.tick<p.next||w.tick<(w.room.conquest?w.room.hard?230:400:w.room.hard?700:1580))return
+ if(w.room.peace||w.tick<(w.room.conquest?w.room.hard?230:400:w.room.hard?700:1580))return
+ if(w.islands)for(const boat of own)if(boat.k==='landing')ferry(w,p,boat,own)
+ if(w.tick<p.next)return
  const base=p.hq.hp>0?p.hq:own.find(a=>a.b&&!a.build&&types[a.k].producer)
  if(!base)return
  if(w.islands){
