@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import {lineQuote} from '../engine/barriers.mjs'
-import {accepts,HELP_RADIUS,buildDistance} from '../engine/construction.mjs'
+import {accepts,helpRadius,buildDistance} from '../engine/construction.mjs'
 import {N,cell} from '../engine/sim.mjs'
 import {World,types} from '../engine/sim.mjs'
+import {PlacementView} from '../engine/placement.mjs'
+import {observeResources} from '../engine/recon.mjs'
+import {quote,reserve} from '../engine/oil.mjs'
 
 const start=(options={})=>new World({players:[{civ:0},{civ:1}],seed:301,map:0,...options})
 const run=(w,n)=>{while(n--)w.step()}
@@ -20,6 +23,110 @@ function issue(w,actors,kind,what='',o={},queue=false){
  w.recount()
  w.command(0,{ids:[actors].flat().map(a=>a.id),kind,what,x:(o.x||0)*100,y:(o.y||0)*100,target:o.id,queue})
 }
+{
+ const w=arena(),vis=new Uint8Array(N*N),map=new PlacementView(w,0,[])
+ const publish=(contacts,stable)=>map.update(w,contacts.map(o=>[o.id,o.k,o.i]),vis,[],stable)
+ const x=100.5,y=100.5,j=cell(x,y)
+ const checks=[{k:'home',x:100,y:100},...['road','wall','reinforced','pipe'].map(k=>({k,x:x+3,y,start:j-3}))]
+ const preview=()=>checks.map(c=>map.check(c))
+ publish([])
+ const empty=preview()
+ assert(empty.every(a=>a.valid&&a.uncertain))
+ const enemy=w.add(1,'home',100,100)
+ const rifle=w.add(1,'rifle',103.5,y)
+ w.recount()
+ publish([])
+ assert.deepEqual(preview(),empty,'Hidden occupancy leaked into a quote')
+ assert(!w.site('home',w.snap('home',100,100),0))
+ vis.fill(255)
+ publish([enemy,rifle])
+ const known=preview()
+ assert(known.every(a=>!a.uncertain))
+ assert(!known[0].valid)
+ for(const a of known.slice(1)){
+  const live=a.check==='pipe'?quote(w,0,j-3,j+3):lineQuote(w,0,a.check,j-3,j+3,N)
+  assert.deepEqual([a.route,a.cost,a.valid],[live.route,live.cost,live.valid])
+ }
+ // Never retain live HP or position pointers. A new order may even
+ // allocate the old ID to a different building during replay.
+ vis.fill(108)
+ enemy.hp=0
+ enemy.x+=20
+ publish([])
+ assert(!preview()[0].valid)
+ assert.deepEqual(preview().at(-1).route,known.at(-1).route)
+ assert(map.check({k:'road',x:rifle.x,y}).valid,'A moving unit left a ghost obstruction')
+ publish([],enemy.id-1)
+ assert.deepEqual(preview(),empty)
+ vis.fill(255)
+ publish([])
+ assert(preview().every(a=>a.valid&&!a.uncertain))
+}
+{
+ const w=arena(),vis=new Uint8Array(N*N).fill(255)
+ assert(reserve(w,93,98))
+ const map=new PlacementView(w,0,[])
+ const pump=w.add(1,'oil',93.5,98.5,true)
+ const pad={k:'oil',x:pump.x,y:pump.y}
+ const walls=[0,1,2,3].map(t=>w.add(0,'wall',105.5,100.5+t))
+ const gate={k:'gate',x:105.5,y:101.5}
+ const contacts=walls.map(o=>[o.id,o.k,o.i])
+ map.update(w,contacts,vis,[[pad.x,pad.y,3500,4800]])
+ assert(map.check(pad).valid,'Preview disclosed an unstarted remote pump')
+ assert(!w.site('oil',w.snap('oil',pad.x,pad.y),0),'Preview changed authoritative placement')
+ const expected=lineQuote(w,0,'gate',0,cell(gate.x,gate.y),N)
+ assert(expected.valid)
+ assert.deepEqual(map.check(gate).route,expected.route)
+ pump.plan=false
+ map.update(w,[...contacts,[pump.id,pump.k,pump.i]],vis,[])
+ assert(!map.check(pad).valid)
+ map.update(w,contacts,vis,[[pad.x,pad.y,0,4800]])
+ assert(!map.check(pad).valid)
+}
+{
+ // Temporary full vision must not teach a later placement preview about
+ // hidden harvesting, demolition, new construction or depleted reserves.
+ const w=arena(),vis=new Uint8Array(N*N).fill(255)
+ const bush=w.node(70,70,0),tree=w.node(72,70,1),ore=w.node(74,70,2)
+ const memory=[bush,tree,ore].map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
+ const map=new PlacementView(w,0,memory)
+ const old=w.add(1,'home',100,100),newer=w.add(1,'home',110,110)
+ const pad={k:'oil',x:93.5,y:98.5}
+ assert(reserve(w,93,98))
+ const publish=(god,contacts,pads)=>{
+  w.players[0].god=god
+  const changes=observeResources(w,memory,vis,god)
+  map.update(w,contacts.map(o=>[o.id,o.k,o.i]),vis,pads)
+  return changes
+ }
+ const preview=()=>[map.check(pad),...[old,newer].map(o=>map.check({k:'home',x:o.x,y:o.y})),
+  map.check({k:'road',x:bush.x,y:bush.y})]
+ bush.stock=120
+ publish(false,[old],[[pad.x,pad.y,3500,4800]])
+ vis.fill(108)
+ publish(false,[],[])
+ const before=preview()
+ assert.deepEqual(before.map(p=>p.valid),[true,false,true,false])
+ vis.fill(255)
+ delete w.ids[bush.id]
+ tree.stock=110
+ ore.stock=50
+ assert.deepEqual(publish(true,[newer],[[pad.x,pad.y,0,4800]]),
+  {lost:[bush.id],restored:[],drain:[[tree.id,1],[ore.id,2]]})
+ assert.deepEqual(preview().map(p=>p.valid),[false,true,false,true])
+ publish(true,[newer],[])
+ vis.fill(108)
+ vis[cell(ore.x,ore.y)]=255
+ assert.deepEqual(publish(false,[],[]),{lost:[],restored:[bush.id],drain:[[bush.id,1],[tree.id,0]]})
+ assert.deepEqual(preview(),before)
+ assert.deepEqual(memory.map(m=>m.stage),[1,0,2])
+ assert.deepEqual(publish(false,[],[]),{lost:[],restored:[],drain:[]})
+ vis.fill(255)
+ assert.deepEqual(publish(false,[newer],[[pad.x,pad.y,0,4800]]),
+  {lost:[bush.id],restored:[],drain:[[tree.id,1]]})
+ assert.deepEqual(preview().map(p=>p.valid),[false,true,false,true])
+}
+console.log('Pass: fog-safe site and line previews, temporary full vision, pipeline costs, remembered buildings, gates and pump plans')
 const go=(w,a,o,queue=false)=>issue(w,a,'go','line',o,queue)
 const build=(w,u,k,x,y,start=0,queue=false)=>{
  w.recount()
@@ -60,25 +167,80 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  assert(w.walkable(enemy,j)&&!w.can(enemy,site))
  assert(!w.site('home',site,0))
  w.shells.push({due:1,k:'arty',i:1,power:10,x:100,y:100})
- run(w,70)
+ run(w,3)
  assert(site.plan&&site.build===types.home.time*10&&site.hp>0)
- assert(w.notes.some(n=>n.text.includes('Clear the House')))
- assert.equal(tank.x,100.5)
- go(w,tank,{x:106,y:100})
- run(w,24)
- assert(!site.plan&&site.build&&!w.walkable(worker,j)&&w.can(enemy,site))
+ // Our own tank, even on stand ground, makes way for the builder: no
+ // warning, no second order needed.
+ run(w,70)
+ assert(!w.notes.some(n=>n.text.includes('Clear the House')))
+ assert(Math.abs(tank.x-100)>=1||Math.abs(tank.y-100)>=1,'tank stepped off the site')
+ assert(!site.plan&&!w.walkable(worker,j)&&w.can(enemy,site))
  run(w,80)
  assert.equal(site.build,0)
 }
 {
+ // An allied or enemy unit on the site still blocks it with a warning.
+ const w=arena(),worker=w.add(0,'worker',94.5,100.5)
+ build(w,worker,'home',100,100)
+ const site=w.owned.at(-1),enemy=w.add(1,'rifle',100.5,100.5)
+ enemy.stance='passive'
+ run(w,60)
+ assert(site.plan&&w.notes.some(n=>n.text.includes('Clear the House')))
+ assert.equal(enemy.x,100.5)
+}
+{
+ // Idle riflemen parked on a builder's route step aside instead of being
+ // walked around, and a soldier standing on the plot clears it.
+ const w=arena(),worker=w.add(0,'worker',90.5,100.5)
+ const squad=[0,1,2].map(i=>w.add(0,'rifle',94.5+i,100.5))
+ const sitter=w.add(0,'rifle',104.5,100.5)
+ build(w,worker,'home',104,100)
+ const site=w.owned.at(-1)
+ run(w,40)
+ assert(squad.some(r=>Math.abs(r.y-100.5)>=.5),'a rifleman stepped out of the lane')
+ run(w,60)
+ assert(!site.plan,'construction started')
+ assert(Math.abs(sitter.x-104)>=1||Math.abs(sitter.y-100)>=1,'sitter left the plot')
+ assert(!w.notes.some(n=>n.text.includes('Clear the')))
+ run(w,90)
+ assert.equal(site.build,0)
+ for(const r of squad)assert.equal(r.job,'idle')
+}
+{
  const w=arena(),u=w.add(0,'worker',100.5,100.5)
  build(w,u,'home',100,100)
- const home=w.owned.at(-1),near=w.add(0,'home',105,100,true),far=w.add(0,'home',111,100,true)
+ // Each finished site leads to the next unfinished one in sight: near,
+ // then seen (in sight from near), then next (17 tiles from the first
+ // site). Far stays out of sight of all of them.
+ const home=w.owned.at(-1),near=w.add(0,'home',105,100,true),seen=w.add(0,'home',111,100,true)
+ const next=w.add(0,'home',117,100,true),far=w.add(0,'home',140,100,true)
  const hostile=w.add(1,'home',100,105,true)
- run(w,220)
- assert(!home.build&&!near.build&&far.plan&&hostile.plan)
+ run(w,600)
+ assert(!home.build&&!near.build&&!seen.build&&!next.build,'chained through sites in sight')
+ assert(far.plan&&hostile.plan)
  assert(!w.block[cell(u.x,u.y)])
  assert.equal(u.job,'idle')
+}
+{
+ // An explicit order ends the chain: Stop, then the next site stays.
+ const w=arena(),u=w.add(0,'worker',100.5,100.5)
+ build(w,u,'home',100,100)
+ const first=w.owned.at(-1),second=w.add(0,'home',106,100,true)
+ for(let t=0;t<400&&first.build;t++)w.step()
+ assert(!first.build&&u.job==='build'&&u.target===second.id)
+ issue(w,u,'stop');run(w,120)
+ assert(second.plan&&u.job==='idle')
+}
+{
+ // A worker moved away after building does not wander back.
+ const w=arena(),u=w.add(0,'worker',100.5,100.5)
+ build(w,u,'home',100,100)
+ const first=w.owned.at(-1)
+ for(let t=0;t<400&&first.build;t++)w.step()
+ go(w,u,{x:80.5,y:100.5})
+ const later=w.add(0,'home',84,104,true)
+ run(w,200)
+ assert(later.plan&&u.job==='idle')
 }
 for(const [site,r] of [['lumber',1],['mine',2],['farm',0]]){
  const w=arena(),u=w.add(0,'worker',97.5,100.5),idle=w.add(0,'worker',98.5,104.5)
@@ -180,7 +342,7 @@ for(const k of ['guard','lookout','home','camp','dock','market','armory'])assert
  // A tower with an unfinished friendly site nearby: help build it.
  const w=arena(),u=w.add(0,'worker',97.5,96.5)
  build(w,u,'guard',96,96)
- const tower=w.owned.at(-1),site=w.add(0,'home',96+HELP_RADIUS-2,96,true)
+ const tower=w.owned.at(-1),site=w.add(0,"home",96+helpRadius(w,u)-2,96,true)
  const tree=w.node(99,99,1)
  run(w,240)
  assert(!tower.build)

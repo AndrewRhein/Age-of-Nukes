@@ -53,7 +53,7 @@ function load(folder,id,aim=false){
  vm.runInContext(real?(folder===navies?navyKit:landKit):stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
  // Preserve the viewer's group origins while combining the small pieces into rigid parts.
  let src=read(folder+'/'+filename)
-  .replace(/const (T|G|MG|GN|TG|BG|TR|U|E|P|B|cr|cornG) *= *group\(([^()\n]*)\)/g,(all,name,args)=>name==='B'&&id!==13?all:'const '+name+'=tagPart("'+name+'",group('+args+'))')
+  .replace(/const (T|G|MG|GN|TG|BG|TR|U|E|P|B|cr|cornG) *= *group\(([^()\n]*)\)/g,(all,name,args)=>name==='B'&&id!==13&&id!==14?all:'const '+name+'=tagPart("'+name+'",group('+args+'))')
   .replace(/const (\w+) = group\(MX, (?:HY, 0, root|0, 0)\);/g,'$& $1.userData.part="rotor";')
   .replace(/const g = group\(TRX, TRY, TRZ\+dz\);/g,'$& g.userData.part="tail";')
  // A shorter stack of the same floors keeps the tower inside the fixed camera.
@@ -86,8 +86,6 @@ function load(folder,id,aim=false){
   }
  }
  // Widen the existing helmet tape and armbands for ~30 pixel infantry.
- // The mechanic works as the worker: her t-shirt carries the owner's colour.
- if(folder===air&&id===140)src=src.replace(/const shirt = cloth\([^\n]*\);/,'const shirt = mats.team;')
  if(folder===air&&id===71)src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
   .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
  if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
@@ -120,7 +118,9 @@ const vehicles={
  destroyer:[10,.30,'T','GN','muzzle'],arty:[11,.30,'T','GN','muzzle'],
  mlrs:[13,.286,'T','B','muzzle'],aa:[15,.23,'T','P','muzzle'],
  sam:[15,.23,'T','P','muzzle'],radar:[15,.23],humvee:[19,.283,'pintle',null,[.97,2.81,0]],
- recovery:[9,.28],truck:[13,.235]
+ recovery:[9,.28],truck:[13,.235],
+ // The TOS-1A, a heavy flamethrower system on a T-72 hull. Its launcher box turns.
+ flameTank:[14,.30,'T','B','muzzle']
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
  fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
@@ -416,7 +416,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    if(names.includes('tail')||names.includes('TR'))return 'tail'
   }else if(d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
   if(!yaw||!names.includes(yaw))return 'body'
-  if(['mlrs','aa','sam'].includes(k))return 'turret'
+  if(['mlrs','aa','sam','flameTank'].includes(k))return 'turret'
   if(yaw==='pintle')return /MG|ammo|brake/.test(o.name)?'barrel':'turret'
   if(socket!==yaw)return names.includes(socket)?'barrel':'turret'
   return center.x-pivot.x>1.55&&Math.abs(center.z-pivot.z)<.23?'barrel':'turret'
@@ -442,10 +442,10 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    all.union(b)
    if(!end||c.x>end.x)end=c
   })
-  if(k==='mlrs'){
+  if(k==='mlrs'||k==='flameTank'){
    // Center of the raised tube mouths.
    const half=(all.max.x-all.min.x)/2
-   all.getCenter(end).add(new V(half,half*Math.tan(.23),0))
+   all.getCenter(end).add(new V(half,half*Math.tan(k==='mlrs'?.23:0),0))
   }
   muzzle=end.sub(pivot)
  }else if(tip)muzzle=world(socket?groups[socket]:root,tip).sub(pivot)
@@ -493,7 +493,9 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
 const soldiers={rifle:[71,'rifle',.792],mg:[93,'rifle',.85],engineer:[101,'rifle',.66],
  sniper:[95,'rifle',.96],special:[118,'rifle',.61],scout:[187,'rifle',.86],
  rocket:[74,'rifle',.81],manpad:[83,'launcher',.92],medic:[92,'dressing',.02],
- mortar:[91,'bomb',0],operator:[75,'controller',0]}
+ mortar:[91,'bomb',0],operator:[75,'controller',0],
+ // The RPO-A Shmel gunner: Russia's infantry flamethrower.
+ flamer:[108,'rifle',.78]}
 function infantry(catalog,k){
  const [id,joint,bore]=soldiers[k],mortar=k==='mortar'
  const texture=k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
@@ -563,37 +565,51 @@ function infantry(catalog,k){
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
  console.log('Baked',k,spec.id,dirs*poses)
 }
-// Workers are the civilians: a builder, farmer, lumberjack, miner and oil worker
-// share one role, picked by unit ID. Each has a tool in the right hand and clips to
-// stand, walk, walk with a load, swing at work and fall, in a 16-way sheet.
-export const workerClips={idle:0,run:1,strides:12,strideLength:.97,carry:13,work:25,workFrames:8,fall:33,fallFrames:clips.fallFrames}
-const trades=[1,4,5,7,9]
+// Workers are the civilians. The last job picks the figure: the builder with his
+// hammer, the lumberjack with his axe, the miner with his pickaxe, or the farmer
+// with his pitchfork. Every figure has its own 16-way sheet: stand, walk, walk
+// with a load, one 8-frame work swing and fall. The clip numbers below run over
+// all four swings; visuals.gd folds them onto the rows of one sheet.
+export const workerClips={idle:0,run:1,strides:12,strideLength:.97,carry:13,work:25,workFrames:8,chop:33,mine:41,farm:49,fall:57,fallFrames:clips.fallFrames}
+const trades=[[1,'work'],[5,'chop'],[7,'mine'],[3,'farm']]
+// Swing shape per clip: arm sweep, torso lean, torso twist. Each clip
+// raises the tool overhead, holds, then brings it down hard in front.
+const SWINGS={work:[1.3,.3,0],chop:[1.3,.25,.3],mine:[1.7,.38,0],farm:[.9,.4,0]}
+const STROKE=[.6,.25,.06,0,.08,.5,1,.9]
 function workerSprite(catalog){
- const k='worker',c=workerClips,n=80,dirs=16,poses=c.fall+c.fallFrames,scale=.49,people=[]
+ const k='worker',n=80,dirs=16,carry=13,work=25,fall=33,poses=fall+clips.fallFrames,scale=.49,people=[]
  const sack=new THREE.MeshStandardMaterial({color:new THREE.Color(0x6d5a3e).convertSRGBToLinear()}),tie=new THREE.MeshStandardMaterial({color:new THREE.Color(0x4a3826).convertSRGBToLinear()})
  let radius=.94,top=1.08,bottom=.77
- for(const id of trades){
+ for(const [id,job] of trades){
   const base=load(civil,id),frames=[]
+  if(!base.root.getObjectByName('tool'))throw Error('Worker tool missing: '+base.file)
   for(let i=0;i<poses;i++){
    const root=base.root.clone(true),node=name=>root.getObjectByName(name)
-   if(i>=c.run&&i<c.work)poseInfantry(THREE,root,clips.run+(i-c.run)%c.strides)
-   else if(i>=c.fall)poseInfantry(THREE,root,clips.fall+i-c.fall)
-   const own=node('load'),carrying=i>=c.carry&&i<c.work
+   if(i>=1&&i<work)poseInfantry(THREE,root,clips.run+(i-1)%12)
+   else if(i>=fall)poseInfantry(THREE,root,clips.fall+i-fall)
+   const own=node('load'),carrying=i>=carry&&i<work
    if(own)own.visible=carrying
-   if(carrying&&node('tool'))node('tool').visible=false
+   if(carrying)node('tool').visible=false
    if(carrying&&!own){
     // a full sack over the left shoulder, tied at the neck
     const load=new THREE.Group(),bag=new THREE.Mesh(new THREE.SphereGeometry(1,10,8).scale(.2,.13,.15),sack)
     load.add(bag);const knot=new THREE.Mesh(new THREE.CylinderGeometry(.03,.05,.08,8),tie);knot.position.set(.2,.02,0);knot.rotation.z=Math.PI/2;load.add(knot)
     load.position.set(-.04,.36,-.17);load.rotation.set(.2,0,.25);node('chest').add(load)
    }
-   if(i>=c.work&&i<c.fall){
-    // strike down in front, then lift back over the shoulder
-    const t=(i-c.work)/c.workFrames,swing=Math.sin(t*Math.PI*2)
-    node('r_upperarm').quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0,0,1),.35+.95*swing))
-    node('spine').rotation.z-=.22-.12*swing
-    node('chest').rotation.z-=.1-.08*swing
-    node('head').rotation.z+=.12
+   if(i>=work&&i<fall){
+    // Swing both arms about the body's left-right axis, expressed in the
+    // shoulder's frame: over the top, down in front.
+    const [sweep,lean,twist]=SWINGS[job],f=STROKE[i-work]
+    root.updateMatrixWorld(true)
+    for(const name of job==='work'?['r_upperarm']:['r_upperarm','l_upperarm']){
+     const arm=node(name),parent=new THREE.Quaternion()
+     arm.parent.getWorldQuaternion(parent)
+     arm.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0,0,1).applyQuaternion(parent.invert()),.2-(sweep+.2)*f))
+    }
+    node('spine').rotation.z-=lean*f
+    node('spine').rotation.y+=twist*(f-.5)
+    node('chest').rotation.z-=.12*f
+    node('head').rotation.z+=.1+.1*f
    }
    root.updateMatrixWorld(true)
    const batches=collect({...base,root},scale,new V(),{},()=>'body',.009)
@@ -613,14 +629,110 @@ function workerSprite(catalog){
  const portrait=next++,looks=[]
  for(const [index,{base,frames}] of people.entries()){
   const sheet=new PNG({width:n*dirs,height:n*poses}),texture='infantry_worker'+(index||'')
-  if(!index)photo(atlas,portrait,side,frames[c.idle],{},0,null,{meters:1/scale,gain:1.2})
+  if(!index)photo(atlas,portrait,side,frames[0],{},0,null,{meters:1/scale,gain:1.2})
   for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)photo(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,{meters:1/scale,grime:.4,gain:1.2})
   fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
   looks.push({texture,source:base.spec.id})
   console.log('Baked',k,base.spec.id,dirs*poses)
  }
- catalog[k]={kit:true,marine:true,source:looks[0].source,name:'Worker',texture:looks[0].texture,looks,tip:null,turret:false,tips:[],clips:c,
+ catalog[k]={kit:true,marine:true,source:looks[0].source,name:'Worker',texture:looks[0].texture,looks,tip:null,turret:false,tips:[],clips:workerClips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
+}
+// Placeholder scout dog (a proper model and effects come later): a low-poly
+// shepherd-type dog in a team-colour harness, built here from boxes and
+// cylinders on a few pivots. Clips: stand, an 8-frame gallop, a 4-frame
+// sniff with the head down, and a roll onto its side to die. Same 16-way
+// sheet as the infantry.
+export const dogClips={idle:0,run:1,strides:8,strideLength:1.7,sniff:9,sniffFrames:4,fall:13,fallFrames:6}
+function dogModel(){
+ const root=new THREE.Group(),mat=c=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),flatShading:true})
+ const team=mat(0x306ae0),coat=mat(0xb58a52),saddle=mat(0x5a3e24),pale=mat(0xd8c39a),dark=mat(0x2a201a),nose=mat(0x111111)
+ const piv=(parent,name,x,y,z)=>{const g=new THREE.Group();g.name=name;g.position.set(x,y,z);parent.add(g);return g}
+ const box=(parent,m,x,y,z,w,h,d,rz=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.rotation.z=rz;parent.add(o);return o}
+ const leg=(parent,m,len,r)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r*.8,len,6),m);o.position.y=-len/2;parent.add(o);return o}
+ const body=piv(root,'body',0,.43,0)
+ box(body,coat,0,0,0,.62,.22,.2)
+ box(body,saddle,-.04,.09,0,.5,.07,.21)
+ box(body,coat,.2,-.02,0,.2,.26,.22)                      // deep chest
+ box(body,pale,.22,-.11,0,.16,.08,.16)
+ box(body,team,.08,.06,0,.24,.12,.235)                    // harness
+ box(body,team,.24,.03,0,.04,.2,.235)
+ const neck=piv(body,'neck',.3,.06,0)
+ box(neck,coat,.06,.06,0,.14,.16,.14,.6)
+ const head=piv(neck,'head',.12,.14,0)
+ box(head,coat,.03,0,0,.16,.13,.13)
+ box(head,saddle,.02,.06,0,.12,.03,.12)
+ box(head,pale,.14,-.03,0,.12,.07,.08)                    // muzzle
+ box(head,nose,.205,-.015,0,.025,.035,.04)
+ for(const z of [-.04,.04]){
+  const ear=new THREE.Mesh(new THREE.ConeGeometry(.032,.09,4),saddle);ear.position.set(-.01,.1,z);head.add(ear)
+  box(head,dark,.07,.02,z*.9,.015,.015,.015)               // eyes
+ }
+ const tail=piv(body,'tail',-.31,.06,0)
+ const t=new THREE.Mesh(new THREE.CylinderGeometry(.025,.04,.3,6),saddle);t.position.set(-.1,.08,0);t.rotation.z=1.0;tail.add(t)
+ for(const [name,x,z] of [['fl',.22,.07],['fr',.22,-.07],['bl',-.23,.07],['br',-.23,-.07]]){
+  const hip=piv(body,name,x,-.06,z)
+  leg(hip,coat,.2,.038)
+  const knee=piv(hip,name+'2',0,-.19,0)
+  leg(knee,name[0]==='b'?saddle:coat,.17,.03)
+  box(knee,dark,.025,-.17,0,.06,.025,.045)
+ }
+ return {root,team}
+}
+function poseDog(root,c,i){
+ const n=name=>root.getObjectByName(name)
+ if(i>=c.run&&i<c.run+c.strides){
+  // rotary gallop: fronts and backs half a cycle apart, back flexing
+  const a=(i-c.run)/c.strides*Math.PI*2
+  for(const [k,phase] of [['fl',0],['fr',.5],['bl',Math.PI],['br',Math.PI+.5]]){
+   const s=Math.sin(a+phase)
+   n(k).rotation.z=.65*s
+   n(k+'2').rotation.z=(k[0]==='f'?-1:1)*(.35+.35*Math.cos(a+phase))
+  }
+  n('body').position.y=.43+.04*Math.sin(a*2)
+  n('body').rotation.z=.08*Math.sin(a)
+  n('neck').rotation.z=-.15+.08*Math.sin(a)
+  n('tail').rotation.z=-.3+.15*Math.sin(a*2)
+ }else if(i>=c.sniff&&i<c.sniff+c.sniffFrames){
+  const a=(i-c.sniff)/c.sniffFrames*Math.PI*2
+  n('neck').rotation.z=-1.05+.08*Math.sin(a)
+  n('head').rotation.z=.35
+  n('fl').rotation.z=.12;n('fr').rotation.z=.12
+  n('tail').rotation.z=.15*Math.sin(a*2)
+ }else if(i>=c.fall){
+  const t=Math.min(1,(i-c.fall+1)/c.fallFrames)
+  n('body').rotation.x=t*Math.PI/2*.95
+  n('body').position.y=.43-.27*t
+  for(const k of ['fl','fr','bl','br'])n(k).rotation.z=(k[0]==='f'?.5:-.5)*t
+  n('neck').rotation.z=-.4*t
+ }
+}
+function dogSprite(types,catalog){
+ const k='dog',c=dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_dog',scale=.62
+ if(!types[k])throw Error('Dog missing from roster')
+ const sheet=new PNG({width:n*dirs,height:n*poses}),frames=[]
+ let radius=.5,top=.6,bottom=.4
+ for(let i=0;i<poses;i++){
+  const model=dogModel()
+  poseDog(model.root,c,i)
+  const batches=collect(model,scale,new V(),{},()=>'body',.006)
+  frames.push(batches)
+  const v=batches.body.vertices
+  for(let j=0;j<v.length;j+=3){
+   const r=Math.sqrt(v[j]**2+v[j+1]**2)
+   radius=Math.max(radius,r)
+   top=Math.max(top,r*.5+.866026*v[j+2])
+   bottom=Math.max(bottom,r*.5-.866026*v[j+2])
+  }
+ }
+ const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
+ const portrait=next++
+ raster(atlas,portrait,side,frames[c.idle],{},-.6,null,1.1)
+ catalog[k]={kit:true,marine:true,source:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
+  footprint:[.6,.25],portrait,...frame,dirs,poses}
+ for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,1.33)
+ fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
+ console.log('Baked',k,'placeholder',dirs*poses)
 }
 // Trade runs on the semi and the container ship. The payload is a separate
 // mesh, so only it changes during a trip: the trailer box, or the deck cargo.
@@ -678,7 +790,7 @@ function warships(types,catalog,encode){
   const top=(bounds.max.y-waterline)*scale,portrait=next++,frame=photo(atlas,portrait,side,{body:keep},{},0,null,{meters:1/scale})
   const batches={body:simplify(keep,.011)}
   realize(batches,{},2)(batches.body,'body')
-  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint:[+length.toFixed(4),+(size.z*scale*BEAM).toFixed(4)],s:1,keys:['body'],
+  catalog[k]={kit:true,name:spec.name,source:k==='tender'?'navies/'+model.file:model.file,portrait,...frame,footprint:[+length.toFixed(4),+(size.z*scale*BEAM).toFixed(4)],s:1,keys:['body'],
    frames:[[[encode(batches.body),0,0,0]]],tip:d.damage?[+(length*.3).toFixed(4),+(top*.35).toFixed(4),0]:null,tipPart:0,turret:false}
   console.log(k,spec.id,batches.body.paint.length)
  }
@@ -730,8 +842,8 @@ function submarines(catalog,encode){
 
 // Rounds in flight, nose at the origin and facing +X, as projectiles.gd aims
 // them. [file number, length in tiles]
-const flying={dart:[5,.36],shell:[7,.55],naval:[9,.55],slug:[4,.2],bullet:[3,.13],mortar:[10,.3],rocket:[19,.82],missile:[23,.7],aam:[25,.7],sam:[27,.8],
- rpg:[16,.4],bomb:[34,.66],torpedo:[41,.8],slbm:[31,1.4]}
+const flying={dart:[5,.36],shell:[7,.55],naval:[9,.55],slug:[4,.2],bullet:[3,.13],mortar:[10,.26],rocket:[19,.82],missile:[23,.7],aam:[25,.7],sam:[27,.7],
+ rpg:[16,.34],bomb:[34,.6],torpedo:[41,.7],slbm:[31,1.4]}
 function projectiles(encode){
  const out={}
  for(const [key,[id,length]] of Object.entries(flying)){
@@ -868,6 +980,8 @@ function standardSites(types,catalog){
   catalog[k]=tile
  }
  for(const [k,list] of Object.entries(skins))catalog[k]={...list[0],skins:list}
+ // A town center is another headquarters: the same building, its own name.
+ if(types.townCenter)catalog.townCenter={...catalog.hq,name:'Town center'}
 }
 export function bakeKit(types,catalog,encode){
  const mounts={}
@@ -885,6 +999,7 @@ export function bakeKit(types,catalog,encode){
  const shots=projectiles(encode)
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  workerSprite(catalog)
+ dogSprite(types,catalog)
  if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('art/tops.png',PNG.sync.write(tops))

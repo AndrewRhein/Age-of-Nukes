@@ -534,6 +534,52 @@ func test():
      printerr("Worker pose out of its clip ",check," ",rig.pose)
      quit(71)
      return
+   # Each job swings its own tool: build/repair hammer, timber axe, steel pick, food hoe.
+   u.resize(29)
+   u[11]=2
+   u[12]=false
+   for job in [["build",-1,"work"],["gather",1,"chop"],["gather",2,"mine"],["gather",0,"farm"],["return",1,"work"]]:
+    u[15]=job[0]
+    u[26]=job[1]
+    vis.update(u,.016,.5,true)
+    var clip_start=int(c[job[2]])
+    if rig.pose<clip_start or rig.pose>=clip_start+int(c.workFrames):
+     printerr("Worker tool clip wrong for ",job," ",rig.pose)
+     quit(73)
+     return
+   # A blow in a fight plays the hammer swing.
+   u[11]=0
+   u[15]="attack"
+   u[16]=50
+   vis.update(u,.016,.6,true)
+   if rig.pose<int(c.work) or rig.pose>=int(c.work)+int(c.workFrames):
+    printerr("Worker attack swing missing ",rig.pose)
+    quit(74)
+    return
+   u[16]=-100
+   u[15]="move"
+  elif m.get("marine",false) and m.clips.has("sniff"):
+   # The scout dog gallops and stands or sniffs; it has no weapon pose.
+   var c=m.clips
+   u[11]=1
+   vis.update(u,.016,.4,true)
+   if rig.pose<int(c.run) or rig.pose>=int(c.run)+int(c.strides):
+    printerr("Dog gallop out of its clip ",rig.pose)
+    quit(75)
+    return
+   u[11]=0
+   var seen={}
+   for j in 40:
+    vis.update(u,.1,1.+j*.3,true)
+    seen[rig.pose>=int(c.sniff)]=true
+    if rig.pose>=int(c.fall):
+     printerr("Dog idle pose wrong ",rig.pose)
+     quit(76)
+     return
+   if seen.size()<2:
+    printerr("Dog never stands and sniffs")
+    quit(77)
+    return
   elif m.get("marine",false):
    if k=="mortar" and (absf(m.tip[1]-.498)>.01 or absf(m.tip[0]-.142)>.01):
     printerr("Misaligned mortar tube")
@@ -578,22 +624,68 @@ func test():
     printerr("Hull did not settle ",k)
     quit(69)
     return
-  if m.get("marine",false) or k in vis.ARMOR:
-   vis.retire({"from":id,"t":9,"seat":0,"k":k})
+  # Every mobile unit dies its own way: infantry fall, vehicles blow up and
+  # leave a burnt, smoking wreck, aircraft fall to a crash, ships sink.
+  var def=vis.db.types[k]
+  if m.get("marine",false) or (m.get("kit",false) and not def.get("b",false)):
+   var sky=def.get("air",false)
+   if sky:
+    u[13]=false
+    u[14]=2. if k=="fpv" else 0
+    vis.update(u,.05,3.,true)
+   var start=rig.root.position
+   var high=rig.body.position.y
+   var smoke=vis.fx.puffs.size()
+   vis.retire({"from":id,"t":9,"seat":0,"k":k,"sky":sky})
    vis.advance_remains(12)
-   if vis.objs.has(id) or vis.remains.is_empty():
+   if vis.objs.has(id) or vis.remains.is_empty() or vis.remains.back()!=rig:
     printerr("Death lifecycle failed ",k)
     quit(8)
     return
-   if m.get("marine",false) and rig.pose<=int(m.clips.fall) or k in vis.ARMOR and not rig.scorched:
+   var dies=rig.get("dies","")
+   var want="infantry" if m.get("marine",false) else "sea" if def.get("sea",false) else ("heli" if m.keys.has("rotor") else "drone" if k in vis.DRONES else "air") if sky else "vehicle"
+   if dies!=want:
+    printerr("Wrong death for ",k,": ",dies)
+    quit(9)
+    return
+   if dies=="infantry" and rig.pose<=int(m.clips.fall) or dies=="vehicle" and not rig.scorched:
     printerr("Death animation failed ",k)
     quit(9)
     return
-   vis.advance_remains(65)
+   if dies in vis.FALL:
+    # Out of control it falls, keeps going and trails smoke.
+    if rig.body.position.y>=high-.01 or not rig.scorched or vis.fx.puffs.size()<=smoke or dies=="air" and rig.root.position.distance_to(start)<.3:
+     printerr("Aircraft does not fall ",k," ",rig.body.position.y," ",high)
+     quit(73)
+     return
+    if dies=="heli" and absf(angle_difference(rig.body.rotation.y,-rig.yaw))<.2:
+     printerr("Helicopter does not spin ",k)
+     quit(74)
+     return
+    var landed=vis.fx.puffs.size()
+    vis.advance_remains(9+int(ceil(rig.fall*10.))+3)
+    if not rig.get("crashed",false) or rig.body.position.y>.05 or vis.fx.puffs.size()<=landed:
+     printerr("Aircraft does not crash ",k)
+     quit(75)
+     return
+   if dies=="sea":
+    vis.advance_remains(9+int(rig.sink*5.))
+    if rig.body.position.y>=rig.afloat-.1 or absf(rig.body.rotation.x)<.1:
+     printerr("Ship does not list and sink ",k)
+     quit(76)
+     return
+   if dies=="vehicle":
+    # The burnt wreck stays and smokes well after the blast.
+    vis.advance_remains(9+80)
+    if vis.remains.is_empty() or vis.fx.puffs.size()<=smoke:
+     printerr("Wreck gone too soon ",k)
+     quit(77)
+     return
+   vis.advance_remains(9+int(ceil(vis.remains_seconds(rig)*10.))+1)
    if not vis.remains.is_empty():
     printerr("Wreck still active ",k)
     quit(10)
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==100 else 5)
+ quit(0 if tested==104 else 5)

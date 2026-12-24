@@ -364,7 +364,7 @@ export const sortieMode=mode=>Object.hasOwn(GROUPS,mode)
 export function scramble(w,b,mode,x,y,target){
  const pick=GROUPS[mode]
  if(!pick||!ready(b)||!b.berths)return 0
- const hostile=target&&target.hp>0&&target.i>=0&&target.i!==b.i?target:null
+ const hostile=target&&target.hp>0&&w.hostile(target.i,b.i)?target:null
  const plan={x:hostile?hostile.x:x,y:hostile?hostile.y:y,target:hostile?.id||0,attack:true}
  const flying=[]
  let sent=0

@@ -49,6 +49,7 @@ const PROCEDURAL=[
  ['P-021','airport','Aircraft hangar (legacy)','tools/models.js'],
  ['P-022','port','Naval yard (legacy)','tools/models.js'],
  ['P-023','lab','Radar station (legacy)','tools/models.js'],
+ ['P-024','kit-dog','Scout dog (placeholder)','tools/kit.mjs'],
 ]
 
 // Pieces whose catalog entry names only the first model. Mirrors the
@@ -106,8 +107,8 @@ function scan(root){
    const head=start<0?'':src.slice(start,src.indexOf('build',start)>0?src.indexOf('build',start):start+600)
    const slug=file.replace(/^\d+-/,'').slice(0,-3)
    out.push({id:prefix+'-'+String(num).padStart(3,'0'),slug,
-    modelId:field(head,'id'),name:field(head,'name')||file.slice(0,-3),nation:field(head,'nation'),
-    role:field(head,'role'),category:category(prefix,num,slug),file:'vehicle-models/'+dir+'/'+file,procedural:false,uses:[]})
+    modelId:field(head,'id'),name:field(head,'name')||field(src,'name')||file.slice(0,-3),nation:field(head,'nation'),
+    role:field(head,'role')||field(src,'role'),category:category(prefix,num,slug),file:'vehicle-models/'+dir+'/'+file,procedural:false,uses:[]})
   }
  }
  return out
@@ -120,7 +121,7 @@ export function buildModelIndex(atlas,root=''){
   models.push({id,slug:key,modelId:key,name,nation:'',role:'Built in code',category:'Procedural',file,procedural:true,uses:[]})
  // A file is found by its file name or by the id inside it.
  const byName=new Map()
- for(const m of models)if(!m.procedural)for(const n of [m.slug,m.modelId])if(n&&!byName.has(n))byName.set(n,m)
+ for(const m of models)if(!m.procedural)for(const n of [m.slug,m.modelId,m.file.split('/')[1]+'/'+m.slug])if(n&&!byName.has(n))byName.set(n,m)
  const procedural=new Map(models.filter(m=>m.procedural).map(m=>[m.slug,m]))
  const label=k=>types[k]?.name||k
  const use=(m,k,as,skin=-1,portrait=-1)=>{

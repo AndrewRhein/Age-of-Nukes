@@ -60,6 +60,11 @@ export const mounts={
   0,
   0
  ],
+ "flameTank": [
+  0.036,
+  0,
+  0
+ ],
  "atGun": [
   0,
   0,

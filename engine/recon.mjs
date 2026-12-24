@@ -1,4 +1,5 @@
 import {types,sight} from './roster.mjs'
+import {nodeStage} from './gathering.mjs'
 
 // Same center-cell rule for commanders and the PC bridge. Memory can only
 // be updated by an observation. Never retain a pointer to a live building.
@@ -11,6 +12,45 @@ export function observe(w,p,vis){
    vis.fill(255,y*n+Math.max(0,Math.floor(a.x-dx)),y*n+Math.min(n,Math.ceil(a.x+dx)))
   }
  }
+}
+
+// Keep the original tile even after harvesting deletes the simulation
+// object. A replay can bring it back while the tile is still under fog.
+// Only the next observation should change what this seat remembers.
+export function observeResources(w,memory,vis,god=false){
+ const lost=[],restored=[],drain=[]
+ for(const entry of memory){
+  const visible=vis[entry.tile]===255
+  if(!visible&&entry.beforeGod===undefined)continue
+  const {id,stage}=entry
+  // Save only changed stages during temporary full vision. On exit emit
+  // normal stage deltas, using the old sighting for tiles still in fog.
+  const node=visible?w.ids[id]:null
+  const current=visible?(node?nodeStage(node):-1):entry.beforeGod
+  if(!god&&entry.beforeGod!==undefined)delete entry.beforeGod
+  if(current===stage)continue
+  if(god)entry.beforeGod??=stage
+  entry.stage=current
+  if(current===-1){lost.push(id);continue}
+  if(stage===-1)restored.push(id)
+  // Restored nodes start at full size on the client.
+  if(stage!==-1||current!==0)drain.push([id,current])
+ }
+ return {lost,restored,drain}
+}
+
+// Unstarted plans are private to their owner. Hiding the reserve beneath
+// another seat's blueprint would disclose that order before work begins.
+// A bare, drained field can still be inspected and distinguished from a pump.
+export function observeOil(w,seat,vis){
+ const deposits=[]
+ for(const [tile,a] of w.reserves){
+  if(vis[tile]!==255)continue
+  const pump=w.ids[w.block[tile]]
+  if(pump&&(!pump.plan||pump.i===seat))continue
+  deposits.push([a.x,a.y,a.stock,a.initialStock])
+ }
+ return deposits
 }
 
 export function scout(w,p){

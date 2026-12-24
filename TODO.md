@@ -18,6 +18,12 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Integrate 32 city styles, broaden narrow apartment models and fit the open runway hangar and taxiing aircraft to the 11 by 3 lot.
 - [x] Evaluate larger airfield lots and full-size runway clearances. Keep 11 by 3; see the README airfield table.
 - [x] Anchor fire to building surfaces, with eventual structural damage.
+- [x] After finishing, go build any unfinished friendly site in sight, site after site, until given another order (Dec 24).
+- [x] A group told to build fields takes one field per worker; extra workers wait beside the plots (Dec 24).
+- [x] Friendly soldiers always move out of the way of a worker going to build (Dec 24).
+- [x] Workers can fight but are very ineffective: attack on order, hit back when attacked (Dec 24).
+- [x] Workers are construction workers with hard hat and hi-vis vest, using sledgehammer, axe, pickaxe or hoe for the job (Dec 24).
+- [x] Placeholder scout dogs at the barracks: fast, no attack, run through forest (Dec 24). Final model and effects still to come.
 - [x] Keep demolition rubble longer.
 
 ## Economy, match rules and interface
@@ -34,6 +40,8 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Left-align and compact the middle selection panel.
 - [x] Place economy and army scores above the minimap and navigation shortcuts, including idle workers, at its four corners.
 - [x] Scale bot production with sustained surpluses, available population and safe exits.
+- [x] Up to 12 seats on every map with teams 1-6 or free for all, dynamic fair starts and resources, shared vision and team victory.
+- [x] Nuclear detonations burn trees and berry bushes in the blast radius.
 
 ## Movement, weapons and effects
 
@@ -49,3 +57,7 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Double initial and refueled endurance for fixed-wing aircraft.
 - [x] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Give jets strafing passes and bombers straight release runs with falling bombs.
 - [x] Normalize aircraft sizes, especially helicopters.
+
+## For ChatGPT (not Claude)
+
+- [ ] Rebuild the resource nodes and trees.

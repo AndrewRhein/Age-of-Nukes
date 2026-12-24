@@ -4,14 +4,30 @@ import {spawn} from 'node:child_process'
 import {createServer} from 'node:net'
 import {createInterface} from 'node:readline'
 import {once} from 'node:events'
+import {World,cell} from '../engine/sim.mjs'
+import {TEAM_ISLANDS} from '../engine/islands.mjs'
+
+// Two crews outside the local base. Only the ally shares our sight.
+const reference=new World({code:'teams',map:TEAM_ISLANDS,seed:42,players:[0,1,2,3].map(civ=>({civ}))})
+const crews=[1,2].map(seat=>{
+ const {hq}=reference.players[seat]
+ const ids=reference.army.filter(u=>u.i===seat&&u.k==='worker').map(u=>u.id)
+ const berry=reference.objs.find(a=>a.r===0&&Math.hypot(a.x-hq.x,a.y-hq.y)<10)
+ const order={kind:'go',ids,target:berry.id,x:berry.x*100,y:berry.y*100}
+ reference.command(seat,order)
+ return {seat,order}
+})
+const bushes=reference.objs.filter(a=>a.r===0)
+for(let i=0;i<500;i++)reference.step()
+const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`
 let name
 globalThis.fetch=async(_,options)=>{
  const {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
- const old={name:'AoN23 C Old'}
+ const old={name:'AoN27 C Old'}
  if(op==='create'){
-  if(map>2||title.includes('CT ')&&cap!==4)throw Error('Invalid relay options')
+  if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   name=title;data={room:{name},seat:0}
  }
  else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:name.split(' ')[0]+' X Game'}]}
@@ -21,6 +37,10 @@ globalThis.fetch=async(_,options)=>{
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
  else if(op==='sync'&&code==='teams'){
   const orders=q.map((c,i)=>({seq:after+i+1,nonce:after+i+1,stamp:after?1100:1000,seat:0,data:JSON.stringify(c)}))
+  if(q.length)for(const {seat,order} of ${JSON.stringify(crews)}){
+   const data=JSON.stringify(after?{kind:'stop',ids:order.ids}:order)
+   orders.push({seq:after+orders.length+1,nonce:after+1,stamp:after?1100:1000,seat,data})
+  }
   data={orders,clock:after||q.length?51000:1000}
  }
  else if(op==='sync'){
@@ -64,7 +84,6 @@ try{
   assert.deepEqual(created.lobby.room,room)
   assert.deepEqual((await request('list')).lobby.rooms,[room])
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
-  if(map===7)assert.match((await request('join',{code:'match'})).error,/four players/)
  }
  await request('create',{title:'Game',conquest:false})
  console.log('Pass: current PC rooms, older versions and a room change between peek and join')
@@ -96,6 +115,17 @@ try{
  assert.equal(replay.fog,remote.fog)
  console.log('Pass: chat relay, duplicate names, late-order replay and multiplayer god mode rejection')
 
+ // Teams ride in the versioned room title, one digit per seat.
+ socket.write(JSON.stringify({op:'reset'})+'\n')
+ let squads=await request('create',{title:'Squads',map:0,conquest:false,cap:4,teams:[1,1,2,2]})
+ while(!squads.lobby){assert(!squads.error,squads.error);squads=await read()}
+ assert.deepEqual(squads.lobby.room,{name:'Squads',conquest:false,teams:[1,1,2,2]})
+ const squad=await request('join',{code:'teams'})
+ assert(squad.init&&squad.online&&squad.teams)
+ assert.deepEqual(squad.allies,[101,101,102,102])
+ assert.deepEqual(squad.players.map(p=>p.team),[1,1,2,2])
+ console.log('Pass: hosted team assignments reach every seat')
+
  // Drain any final frames before the next lobby response.
  socket.write(JSON.stringify({op:'reset'})+'\n')
  let created=await request('create',{title:'Isles',map:7,conquest:false,cap:4})
@@ -109,10 +139,34 @@ try{
  const berry=team.nodes.find(a=>a[5]===0&&Math.hypot(a[1]-team.center[0],a[2]-team.center[1])<10)
  const send=data=>socket.write(JSON.stringify({op:'command',data})+'\n')
  send({kind:'go',ids,target:berry[0],x:berry[1]*100,y:berry[2]*100})
- const removed=[]
- const harvest=await until(s=>{removed.push(...s.lost);return s.tick===500})
+ const removed=[],stages=[]
+ const harvest=await until(s=>{removed.push(...s.lost);stages.push(...s.drain);return s.tick===500})
+ const fog=Buffer.from(harvest.fog,'base64')
+ const visible=a=>fog[cell(a.x,a.y)]===255
+ const hidden=depleted.filter(a=>!visible(a))
+ assert(hidden.length&&depleted.some(visible),'Both remote crews must finish harvesting')
+ assert(depleted.filter(visible).every(a=>removed.includes(a.id)),'Ally sight should update the map')
+ for(const a of hidden){
+  assert(!stages.some(([id])=>id===a.id),'Hidden harvest stage leaked')
+  assert(!removed.includes(a.id),'Hidden resource removal leaked')
+ }
  assert(removed.includes(berry[0]))
  assert(harvest.stock[0]>opening.stock[0])
+ // A placement preview must not betray the harvest either. A single
+ // road tile still encounters the bush this seat remembers.
+ const road=async(x,y)=>{
+  socket.write(JSON.stringify({op:'check',k:'road',x,y})+'\n')
+  let reply=await read()
+  while(!reply.check){assert(!reply.error,reply.error);reply=await read()}
+  return reply
+ }
+ for(const a of hidden){
+  const preview=await road(a.x,a.y)
+  assert.equal(preview.valid,false,'Road preview leaked a hidden harvest')
+  assert(preview.uncertain)
+ }
+ const cleared=await road(berry[1],berry[2])
+ assert(cleared.valid&&!cleared.uncertain,'Visible harvest left a stale obstruction')
  // The relay now supplies a Stop stamped just after gathering began.
  // It must undo the harvest without a single intermediate snapshot.
  send({kind:'stop',ids})
@@ -120,9 +174,11 @@ try{
  assert.equal(corrected.tick,500)
  assert.equal(corrected.stock[0],opening.stock[0])
  assert.deepEqual(corrected.correction.restored.sort(),removed.sort())
+ assert(hidden.every(a=>!corrected.correction.restored.includes(a.id)),'Hidden restoration leaked')
  assert(corrected.correction.stable>=Math.max(...ids))
  assert.deepEqual(corrected.units.filter(u=>u[1]==='hq').map(u=>u[2]),[0,2])
  assert(corrected.units.filter(u=>ids.includes(u[0])).every(u=>u[15]==='idle'))
+ assert.equal((await road(berry[1],berry[2])).valid,false,'Replay left a cleared preview over a restored bush')
  console.log('Pass: delayed Team Islands Stop restores resources, keeps shared sight and hides rewind frames')
  socket.end()
 }finally{

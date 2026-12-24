@@ -208,7 +208,12 @@ async function jobs() {
     office: 'atrium chicago corporate brutalist tech classical drum courtyard', market: 'diner cinema mainstreet mall gas burger bank hotel bowling autodealer' };
   for (const [k, names] of Object.entries(skins)) for (const s of names.split(' ')) single(k, (k === 'market' ? 'shop' : k) + '-' + s, { skin: true });
   list.push({ key: 'field', game: 'field', fit: lot('field'), states: ['grow1', 'grow2', 'grow3', 'build'], variants: [{ id: 'field', turn: 0 }] });
-  for (const k of ['road', 'bridge']) list.push({ key: k, game: k, fit: lot(k), states: ['build'], variants: [{ id: k, turn: 0 }, { id: k + '-x', turn: 0 }] });
+  // Road and bridge rows follow engine/barriers.mjs tileFrame: a row per frame, turns clockwise from the piece's -Z arm.
+  const four = id => [0, 1, 2, 3].map(turn => ({ id, turn }));
+  list.push({ key: 'road', game: 'road', fit: lot('road'), states: ['build'], variants: [{ id: 'road', turn: 0 }, { id: 'road-x', turn: 0 },
+    ...four('road-corner'), ...four('road-tee'), { id: 'road-cross', turn: 0 }, ...four('road-end'), { id: 'road-stub', turn: 0 }] });
+  list.push({ key: 'bridge', game: 'bridge', fit: lot('bridge'), states: ['build'], variants: [{ id: 'bridge', turn: 0 }, { id: 'bridge-x', turn: 0 },
+    ...four('bridge-end'), { id: 'bridge-short', turn: 0 }, { id: 'bridge-short', turn: 1 }] });
   list.push({ key: 'runway', game: 'runway', fit: lot('runway'), states: ['build'], variants: [{ id: 'runway', turn: 0 }] });
   // The oil field is ground art under every oil reserve, the size of the pump's lot. It is not a game type.
   list.push({ key: 'oilfield', game: 'oilfield', fit: lot('oil'), states: ['build'], variants: [{ id: 'oilfield', turn: 0 }] });

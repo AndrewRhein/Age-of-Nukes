@@ -13,6 +13,8 @@ var sheets={}
 var scene
 var fog
 var objs={}
+# Finished bridge tiles by cell, with the frame engine/barriers.mjs picked: ground units ride on the deck.
+var decks={}
 var remains=[]
 # Lasting ground scars where buildings fell, oldest first.
 var scars=[]
@@ -34,6 +36,46 @@ var desert=false
 var unit_defs
 var roster
 var mini
+var forest
+var wells={}
+var scouted_wells=null
+
+# Remember the terrain underneath each tree, including sand along the
+# coasts. Apply the same observed changes as the battlefield in one upload.
+class Forest:
+ var image: Image
+ var texture: ImageTexture
+ var trees={}
+ var canopy_color: Color
+
+ func _init(terrain,resources,desert):
+  image=terrain
+  canopy_color=Color("4d6b2c") if desert else Color("203e2a")
+  for o in resources:
+   if int(o[5])!=1:continue
+   var tile=Vector2i(int(o[1]),int(o[2]))
+   trees[int(o[0])]=[tile,image.get_pixelv(tile)]
+   image.set_pixelv(tile,canopy_color)
+  texture=ImageTexture.create_from_image(image)
+
+ func set_tree(id,standing):
+  var entry=trees.get(int(id))
+  if not entry:return false
+  var color=canopy_color if standing else entry[1]
+  if image.get_pixelv(entry[0])==color:return false
+  image.set_pixelv(entry[0],color)
+  return true
+
+ func update(packet):
+  var changed=false
+  if packet.has("correction"):
+   for id in packet.correction.restored:
+    if set_tree(id,true):changed=true
+  for id in packet.lost:
+   if set_tree(id,false):changed=true
+  for d in packet.get("drain",[]):
+   if set_tree(d[0],d[1]==0):changed=true
+  if changed:texture.update(image)
 var throttle=false
 const layered=["tank","bradley","humvee","arty","ship"]
 const crew=["rifle","rocket","worker"]
@@ -102,6 +144,20 @@ func _init(parent):
 
 var shade
 var visibility
+# The height map the field is drawn from: below 125 is open water.
+var terrain
+func water_at(x,z):
+ if terrain==null:return false
+ return terrain.get_pixel(clampi(int(x),0,207),clampi(int(z),0,207)).r*255.<125.
+
+# A weapon's round is drawn in proportion to what fires it: the length in
+# tiles of the firing unit, rotors and wings included; a soldier counts as
+# 0.9 for his height. Unknown or unseen launchers count as one tile.
+func launcher_length(f):
+ var rig=objs.get(int(f.get("from",-1)))
+ if rig and rig.has("length"):return float(rig.length)
+ return 1.
+
 func set_fog(b64,mask):
  if b64.is_empty():return
  var img=Image.create_from_data(208,208,false,Image.FORMAT_L8,Marshalls.base64_to_raw(b64))
@@ -114,11 +170,14 @@ func set_fog(b64,mask):
 
 func reset():
  outlines=null
+ wells.clear()
+ scouted_wells=null
  for child in scene.get_children():child.queue_free()
  fx.clear()
  palette=base_palette.duplicate()
  team_mats=base_mats.duplicate()
  objs.clear()
+ decks.clear()
  remains.clear()
  scars.clear()
  scar_tick=-1.
@@ -147,14 +206,14 @@ func battlefield(info):
  desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
  var height=Image.create_from_data(208,208,false,Image.FORMAT_L8,raw)
+ terrain=height
  var mi=Image.create_empty(208,208,false,Image.FORMAT_RGB8)
  for i in raw.size():
   var t=raw[i]
   var dry=Color("c9a866") if desert else Color("365632")
   mi.set_pixel(i%208,i/208,dry if t>150 else (Color("d2b77a") if desert and t>=128 else Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
- for o in info.nodes:
-  if int(o[5])==1:mi.set_pixel(int(o[1]),int(o[2]),Color("4d6b2c") if desert else Color("203e2a"))
- mini=ImageTexture.create_from_image(mi)
+ forest=Forest.new(mi,info.nodes,desert)
+ mini=forest.texture
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
@@ -173,6 +232,40 @@ func battlefield(info):
    spot.position=Vector3(a[0],.004,a[1])
    spot.scale=Vector3.ONE*oilfield.span
    spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+
+# A missing pad can mean fog or a pump. Only clear a remembered wellhead
+# when we see its tile occupied, including a pump restored by a replay.
+func update_wells(deposits,god=false):
+ if god and scouted_wells==null:
+  scouted_wells={}
+  for tile in wells:scouted_wells[tile]=wells[tile].level
+ var ending_god=not god and scouted_wells!=null
+ var levels={}
+ if ending_god:
+  for tile in scouted_wells:
+   if visibility.get_pixelv(tile).r<.9:levels[tile]=scouted_wells[tile]
+  scouted_wells=null
+ for a in deposits:
+  var tile=Vector2i(int(a[0]),int(a[1]))
+  levels[tile]=clampi(ceili(3.*a[2]/a[3]),0,3)
+ for tile in levels:
+  var level=levels[tile]
+  var rig=wells.get(tile)
+  if not rig:
+   if not grove:grove=preload("res://nature.gd").new(fog)
+   var root=Node3D.new()
+   root.position=Vector3(tile.x+.5,.009,tile.y+.5)
+   scene.add_child(root)
+   add_shadow(root,1.34,1.16)
+   rig={"root":root,"level":-1,"body":piece(root,null,grove.material)}
+   wells[tile]=rig
+  if rig.level!=level:
+   rig.level=level
+   rig.body.mesh=grove.model(grove.WELL,level)
+ for tile in wells.keys():
+  if not levels.has(tile) and (ending_god or visibility.get_pixelv(tile).r>.9):
+   wells[tile].root.queue_free()
+   wells.erase(tile)
 
 func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=Vector2.ZERO):
  var tag=key+str(i)+"-"+str(team)+("-floor" if ground else "")+("-plan" if plan else "")+("-lot%.2fx%.2f"%[solid.x,solid.y] if solid!=Vector2.ZERO else "")
@@ -200,28 +293,74 @@ func add_shadow(parent,sx,sz,box=false):
  sh.position=Vector3(0.,.006,0.) if box else Vector3(.065,.006,.038)
  return sh
 
-# Trees, berry bushes and ore heaps come from one baked sheet (vehicle-models/building-standard/
-# nature, baked by bake/nature.cjs). o: id, x, y, sprite number, scale, resource, stage.
+# Keep the contributor's baked sheet at strategic zoom. The same kind and
+# depletion stage select a depth-writing mesh at normal and close zoom.
 var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
+var grove
+var detailed_nature=true
 func plant(o):
  var id=int(o[0])
- if objs.has(id):return
+ var rig=objs.get(id)
+ if rig and rig.get("detailed")==detailed_nature:return
  var tree=int(o[5])==1
- var root=Node3D.new()
- root.position=Vector3(o[1],0,o[2])
- scene.add_child(root)
- var frames=nature.kinds.get(str(int(o[3])),nature.kinds["0"])
+ var kind=int(o[3])
+ if not nature.kinds.has(str(kind)):kind=0
+ var frames=nature.kinds[str(kind)]
  var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
  var s=o[4]*(1. if tree else .82)
  var felled=tree and stage>0
- add_shadow(root,s*(1.5 if tree and not felled else 1.1)*(.62 if felled else 1.),s*(1.15 if tree else .85)*(.62 if felled else 1.))
- var img=piece(root,quad,sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor))
- img.scale=Vector3.ONE*s*nature.span
- img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
- objs[id]={"root":root,"tree":true}
+ if not rig:
+  var root=Node3D.new()
+  root.position=Vector3(o[1],0,o[2])
+  scene.add_child(root)
+  var shadow=add_shadow(root,s*(1.8 if tree and not felled else 1.28),s*(1.34 if tree and not felled else .96))
+  if tree and not felled:shadow.position+=Vector3(.24,0,.09)*s
+  rig={"root":root,"tree":true,"img":piece(root,quad,null)}
+  objs[id]=rig
+ var img=rig.img
+ rig.detailed=detailed_nature
+ if detailed_nature:
+  if not grove:grove=preload("res://nature.gd").new(fog)
+  img.mesh=grove.model(kind,stage)
+  img.material_override=grove.material
+  img.scale=Vector3.ONE*s
+  img.rotation.y=fposmod(o[1]*2.4+o[2]*1.37,TAU)
+  img.custom_aabb=img.mesh.get_aabb().grow(.06)
+ else:
+  img.mesh=quad
+  img.material_override=sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor)
+  img.rotation.y=0.
+  img.scale=Vector3.ONE*s*nature.span
+  img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
+
+# Godot caches the triangle mesh on each shared nature model. Transform
+# the camera ray into its local space, including the plant's yaw and scale.
+func resource_height(id,origin:Vector3,direction:Vector3)->float:
+ var rig=objs[id]
+ if not rig.detailed:return -INF
+ var pose=rig.root.transform*rig.img.transform
+ var inverse=pose.affine_inverse()
+ var shape=rig.img.mesh.generate_triangle_mesh()
+ var hit=shape.intersect_ray(inverse*origin,(inverse.basis*direction).normalized())
+ return (pose*hit.position).y if hit else -INF
+
+# Height of the bridge deck under a ground point, in tiles, matching the baked
+# pieces (buildings/bridge.js at 10 m a tile): span 0.36, approaches ramp from
+# the road's 0.022 at their low end, a lone tile humps 0.14 above the road.
+func deck_height(x,y):
+ var at=Vector2i(floori(x),floori(y))
+ if decks.is_empty() or not decks.has(at):return 0.
+ var f=int(decks[at])
+ var lx=x-at.x-.5
+ var lz=y-at.y-.5
+ if f<2:return .36
+ if f>=6:return .022+.14*pow(cos(PI*(lz if f==6 else lx)),2.)
+ var t=[lz+.5,.5-lx,.5-lz,lx+.5][f-2]
+ return .022+.338*clampf(t,0.,1.)
 
 func remove(id):
  if objs.has(id):
+  if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:decks.erase(objs[id].deck)
   objs[id].root.queue_free()
   objs.erase(id)
 
@@ -269,6 +408,9 @@ func make(u):
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"look":id,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
+ if model:
+  var fp=model.get("footprint",[size,size])
+  rig.length=.9 if model.get("marine",false) else maxf(float(fp[0]),float(fp[1]))*(1. if AIR_LENGTH.has(k) and k==u[1] else float(model.get("s",1.)))
  if b and not def.get("surface",false) and k!="field":clear_scars(u[3],u[4],def.get("span",size))
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
@@ -354,6 +496,14 @@ func update(u,dt,time,instant=false):
  var b=rig.body
  var model=rig.model
  var air=d.get("air",false) and not u[13]
+ if u[1]=="bridge":
+  var at=Vector2i(floori(u[3]),floori(u[4]))
+  if u[9]>0 or u[7]<=0:
+   if decks.get(at,-1)==rig.get("deck_frame",-2):decks.erase(at)
+  else:
+   decks[at]=int(u[14])
+   rig.deck=at
+   rig.deck_frame=int(u[14])
  var q=1.0 if rig.first or instant else 1.-exp(-dt*20.)
  var angle=u[5] if not d.get("b",false) else 0.
  var gun=u[6]
@@ -368,11 +518,16 @@ func update(u,dt,time,instant=false):
   b.rotation.z=lerpf(b.rotation.z,-.08-.5*diving if u[11] else 0.,q)
  if d.get("facility","")=="airport" and d.get("air",false):
   # Nose points along +X. A turn toward +Z lowers the starboard wing.
-  var approach=clampf(u[14],0.,1.) if air else 0.
+  # Poses of 1.5 and up belong to a landing on open ground: 4..5 on final,
+  # 2..3 on the ground with 3 - pose the takeoff rotation. That strip has
+  # no hangar to fit, so the aircraft keeps its full size.
+  var pose=float(u[14])
+  rig.field=pose>=1.5
+  var approach=(clampf(pose-4. if pose>=3.5 else pose,0.,1.)) if air else 0.
   if not air:
-   altitude=db.catalog.airport.hangar_mouth[1]
+   altitude=0. if rig.field else db.catalog.airport.hangar_mouth[1]
    rig.yaw=angle
-  var rotate=clampf(-u[14],0.,1.) if not air else 0.
+  var rotate=(clampf(3.-pose,0.,1.) if rig.field else clampf(-pose,0.,1.)) if not air else 0.
   var roll=clampf(turn*2.4,-.48,.48)*(1.-approach) if air and u[11]!=0 else 0.
   var ease=1.-exp(-dt*6.)
   b.rotation.x=lerpf(b.rotation.x,roll,ease)
@@ -397,9 +552,10 @@ func update(u,dt,time,instant=false):
     jet.scale=Vector3((.19+.88*thrust)*pulse,diameter*(.71+.29*thrust),1.)
  rig.gun=gun
  a.position=Vector3(u[3],0.,u[4])
+ if not d.get("b",false) and not d.get("air",false) and not d.get("sea",false):a.position.y=deck_height(u[3],u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
  if rig.has("taxi_scale"):
-  var lift=smoothstep(.18,2.48,b.position.y) if air else 0.
+  var lift=1. if rig.get("field",false) else smoothstep(.18,2.48,b.position.y) if air else 0.
   var display_scale=lerpf(rig.taxi_scale,1.,lift)
   b.scale=Vector3.ONE*display_scale*rig.model.s
   rig.shadow.scale=rig.shadow_size*display_scale
@@ -594,10 +750,20 @@ func update_kit(rig,u,d,seat,air,time,action):
  if model.get("marine",false):
   var c=model.clips
   var pose=c.idle
-  # The worker walks, carries its load on the shoulder and swings its wrench at work.
+  # The construction worker walks, carries its load on the shoulder and
+  # swings the tool for its job: sledgehammer to build or repair, axe for
+  # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
+  # blow is a sledgehammer swing timed to the hit.
   if c.has("work"):
    if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
-   elif action==2:pose=c.work+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+   elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+   elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
+   infantry_frame(rig,seat,int(pose))
+   return
+  # The scout dog gallops, stands, and now and then puts its nose down.
+  if c.has("sniff"):
+   if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+   elif posmod(int(time*.35)+int(u[0]),3)==0:pose=c.sniff+posmod(int(time*5.),int(c.sniffFrames))
    infantry_frame(rig,seat,int(pose))
    return
   var still=action==0
@@ -665,7 +831,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    var floor_tile=u[1] in ["field","road","bridge","runway"]
-   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2.ZERO if floor_tile or u[1]=="gate" else depth_lot(u[1],model,u[14]))
+   var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2(.5,.5) if u[1]=="bridge" else Vector2.ZERO if floor_tile or u[1]=="gate" else depth_lot(u[1],model,u[14]))
    # Gates get stand-in boxes for their towers and opening instead of a solid lot.
    if u[1]=="gate":base=gate_material(base,int(u[14]),tile.span)
    rig.sprite.material_override=damaged_material(base,tile,frame,seat,level,d.size)
@@ -721,6 +887,75 @@ func update_kit(rig,u,d,seat,air,time,action):
     rig.gear_time=time
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
+ if d.get("carry",0) and not d.get("b",false):load_lights(rig,u,d)
+
+# A loaded transport lights a row of cabin windows along its roof, one more
+# for each share of its capacity filled. An empty transport shows none.
+var light_on
+var light_off
+var light_spots={}
+func load_lights(rig,u,d):
+ # Short rows (tests, previews) carry no load.
+ var full=clampf(float(u[29])/float(d.carry),0.,1.) if u.size()>29 else 0.
+ if not rig.has("lights"):
+  if full<=0.:return
+  make_lights(rig,u,d)
+ var n=rig.lights.size()
+ var lit=ceili(full*n-.001)
+ if rig.get("lit",-1)==lit:return
+ rig.lit=lit
+ for j in n:
+  rig.lights[j].visible=lit>0
+  rig.lights[j].material_override=light_on if j<lit else light_off
+func make_lights(rig,u,d):
+ if light_on==null:
+  light_on=StandardMaterial3D.new()
+  light_on.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  light_on.albedo_color=Color("ffd877")
+  light_off=StandardMaterial3D.new()
+  light_off.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  light_off.albedo_color=Color("1f272a")
+ var n=clampi(int(d.carry/2),3,8)
+ if not light_spots.has(u[1]):light_spots[u[1]]=roof_line(rig,d,n)
+ var spots=light_spots[u[1]]
+ var s=maxf(rig.model.s,.001)
+ var size=clampf(rig.model.footprint[0]*.06,.13,.22)
+ var box=BoxMesh.new()
+ box.size=Vector3(size*.72,size*.3,size*.56)/s
+ rig.lights=[]
+ for p in spots:
+  var v=piece(rig.body,box,light_off)
+  v.position=p+Vector3(0.,size*.1/s,0.)
+  rig.lights.append(v)
+# The cabin or cargo hold along the hull: the rear deck of a ground vehicle,
+# the cabin of a helicopter ahead of its tail boom, the hold of an aircraft
+# or a boat. Each window sits on the highest point of the centerline there
+# over the hull, never on a turret, a spinning rotor or landing gear.
+const HOLD={"lift":[.5,.8],"airlift":[.3,.7]}
+static func roof_line(rig,d,n):
+ var verts=[]
+ for j in rig.parts.size():
+  if rig.model.keys[j] in ["rotor","tail","gear","turret","barrel"]:continue
+  var at=rig.parts[j].position
+  for v in rig.parts[j].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:verts.append(v+at)
+ var lo=INF
+ var hi=-INF
+ var wide=0.
+ for v in verts:
+  lo=minf(lo,v.x)
+  hi=maxf(hi,v.x)
+  wide=maxf(wide,absf(v.z))
+ var span=HOLD.get(str(d.get("k","")),[.25,.7] if d.get("sea",false) else [.06,.34])
+ var length=hi-lo
+ var out=[]
+ for j in n:
+  var x=lo+length*lerpf(span[0],span[1],j/maxf(1.,n-1.))
+  var top=-INF
+  for v in verts:
+   if absf(v.x-x)<length*.05 and absf(v.z)<wide*.18:top=maxf(top,v.y)
+  if top==-INF:top=0.
+  out.append(Vector3(x,top,0.))
+ return out
 
 const ELEVATE={"arty":.52,"mlrs":.36}
 const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
@@ -1019,16 +1254,39 @@ func muzzle(f):
  return src+Vector3(cos(f.angle),0,sin(f.angle))*(1.84 if long_gun else .44)+Vector3.UP*(2.2 if f.get("b",false) else .62)
 
 
+# Which work clip a worker plays: the job (u[15]) and, while gathering,
+# the resource it is working (u[26]: 0 food, 1 timber, 2 steel).
+static func work_clip(c,u):
+ if not c.has("chop"):return "work"
+ if u[15]=="gather":
+  var r=int(u[26]) if u.size()>26 else -1
+  if r==1:return "chop"
+  if r==2:return "mine"
+  if r==0:return "farm"
+ return "work"
+
 func infantry_frame(rig,seat,pose):
  var m=rig.model
  var direction=posmod(roundi(rig.yaw*m.dirs/TAU),int(m.dirs))
- var frame=pose*int(m.dirs)+direction
+ var texture=m.get("texture","marine")
+ var row=pose
+ var trade=0
+ if m.has("looks"):
+  # Workers dress for their last job, and new ones in any trade. Each figure
+  # has a sheet with one work clip, so fold the four numbered swings onto it.
+  var c=m.clips
+  var swing=int(c.workFrames)
+  if pose>=int(c.fall):row=pose-3*swing
+  elif pose>=int(c.work):
+   rig.trade=int((pose-int(c.work))/float(swing))
+   row=int(c.work)+(pose-int(c.work))%swing
+  trade=posmod(int(rig.get("trade",rig.get("look",0))),m.looks.size())
+  texture=m.looks[trade].texture
+ var frame=row*int(m.dirs)+direction
  rig.pose=pose
- if frame!=rig.frame:
-  # Workers come in several trades. The unit ID picks one for life.
-  var looks=m.get("looks",[m])
-  rig.sprite.material_override=sheet(looks[posmod(int(rig.get("look",0)),looks.size())].texture,frame,int(m.dirs),int(m.poses),seat,m.anchor)
-  rig.frame=frame
+ if frame+trade*100000!=rig.frame:
+  rig.sprite.material_override=sheet(texture,frame,int(m.dirs),int(m.poses),seat,m.anchor)
+  rig.frame=frame+trade*100000
 
 func unit_layers(rig,mask):
  for part in rig.parts:part.layers=mask
@@ -1037,37 +1295,109 @@ func unit_layers(rig,mask):
 
 # Death events transfer the visible rig out of the selection/render registry.
 # Vanishing into fog, embarking and leaving the camera never create casualties.
+# Each class dies its own way: infantry fall over, ground vehicles blow up and
+# leave a burnt, smoking wreck, aircraft lose control and fall in a smoking
+# dive to a fireball where they strike the ground (helicopters spin, drones
+# tumble), and ships list and sink. Buildings collapse into rubble.
+const DRONES=["drone","strikeDrone","fpv"]
+# Seconds from a hit at cruise height to the ground.
+const FALL={"air":2.1,"heli":2.4,"drone":1.3}
+const WRECK_SECONDS=14.
+const CRASH_SECONDS=9.
 func retire(f):
  var id=int(f.from)
  var rig=objs.get(id)
  if not rig or not rig.get("model"):return
- var infantry=rig.model.get("marine",false)
- var rubble=rig.model.has("ruin")
- if not rubble and not infantry and (not f.k in ARMOR or not rig.model.get("kit",false)):return
+ var m=rig.model
+ var k=str(f.get("k",""))
+ var def=unit_defs.get(k,{})
+ var infantry=m.get("marine",false)
+ var rubble=m.has("ruin")
+ var death="rubble" if rubble else "infantry" if infantry else ""
+ if death=="":
+  if not m.get("kit",false) or def.get("b",false):return
+  var sky=f.get("sky",rig.body.position.y>1.)
+  # A kamikaze drone that reached its target is gone in its own blast.
+  if k=="fpv" and not sky:return
+  if def.get("sea",false):death="sea"
+  elif def.get("air",false) and sky:death="heli" if m.get("keys",[]).has("rotor") else "drone" if k in DRONES else "air"
+  else:death="vehicle"
  objs.erase(id)
- rig.kind=f.get("k","")
+ rig.kind=k
  unit_layers(rig,1)
  rig.rubble=rubble
  rig.infantry=infantry
+ rig.dies=death
  rig.death=f.t
  rig.seat=int(f.seat)
  rig.spin=-1. if id%2 else 1.
  rig.scorched=false
+ rig.puffed=0.
+ if rig.has("trail"):rig.trail.emitting=false
+ if rig.has("jets"):
+  for jet in rig.jets:jet.visible=false
+ if death in FALL:
+  rig.origin=rig.root.position
+  rig.alt=maxf(rig.body.position.y,.4)
+  rig.heading=Vector3(cos(rig.yaw),0.,sin(rig.yaw))
+  rig.glide=minf(float(def.get("speed",4.)),6.)*{"air":.7,"heli":.22,"drone":.4}[death]
+  rig.fall=FALL[death]*sqrt(rig.alt/2.5)
+  rig.roll0=rig.body.rotation.x
+  rig.pitch0=rig.body.rotation.z
+ elif death=="sea":
+  rig.afloat=rig.body.position.y
+  rig.depth=float(rig.get("length",3.))*.2+.8
+  rig.sink=5.+minf(float(rig.get("length",3.)),7.)*.4
  if remains.size()>=96:remains.pop_front().root.queue_free()
  remains.append(rig)
+
+func remains_seconds(rig):
+ match rig.get("dies",""):
+  "rubble":return RUBBLE_SECONDS
+  "infantry":return 3.6
+  "vehicle":return WRECK_SECONDS
+  "sea":return float(rig.sink)
+  "air","heli","drone":return float(rig.fall)+CRASH_SECONDS
+ return 5.
+
+# Where a falling aircraft is over the ground, s seconds after the hit. It
+# keeps flying on its heading while it bleeds speed.
+func crash_ground(rig,s):
+ var T=float(rig.fall)
+ s=clampf(s,0.,T)
+ var run=float(rig.glide)*(s-.225*s*s/T)
+ return rig.origin+rig.heading*run
+
+func crash_height(rig,s):
+ var u=clampf(s/float(rig.fall),0.,1.)
+ return float(rig.alt)*(1.-(pow(u,1.6) if rig.dies=="heli" else u*u))
+
+# Puffs of smoke from a casualty, emitted by its own clock so pausing and
+# skipping frames never thin or thicken the column.
+func emit_smoke(rig,t,until,every,emit):
+ var gap=every*(2.2 if throttle else 1.)
+ while rig.puffed+gap<=minf(t,until):
+  rig.puffed+=gap
+  emit.call(rig.puffed,rig.death*.1+rig.puffed,1.-rig.puffed/until)
+
+func scorch(rig):
+ if rig.scorched:return
+ for p in rig.parts:p.material_override=burnt
+ rig.scorched=true
 
 func advance_remains(tick):
  for idx in range(remains.size()-1,-1,-1):
   var rig=remains[idx]
   var t=(tick-rig.death)*.1
   if t<0:continue
-  var duration=RUBBLE_SECONDS if rig.rubble else 3.6 if rig.infantry else 5.0
+  var duration=remains_seconds(rig)
   if t>=duration:
    if rig.rubble and not rig.scorched:scar(rig)
    rig.root.queue_free()
    remains.remove_at(idx)
    continue
   var m=rig.model
+  var dies=rig.get("dies","")
   if rig.rubble:
    if t<.45:
     rig.body.scale.y=minf(rig.body.scale.y,maxf(.1,1.-pow(t/.45,2.)))
@@ -1098,20 +1428,9 @@ func advance_remains(tick):
    var c=m.clips
    infantry_frame(rig,rig.seat,int(c.fall)+mini(int(c.fallFrames)-1,floori(t*15.)))
    rig.shadow.scale.z=lerpf(.54,1.03,clampf(t*1.8,0.,1.))
-  else:
-   if not rig.scorched and t>.085:
-    for p in rig.parts:p.material_override=burnt
-    rig.scorched=true
-   var a=clampf(t/.77,0.,1.)
-   var hop=4.*a*(1.-a)
-   rig.body.rotation.x=rig.spin*(.085*a+.1*hop)
-   rig.body.position.y=-.10*a
-   for j in rig.parts.size():
-    if not m.keys[j] in ["turret","barrel"]:continue
-    var p=rig.parts[j]
-    var rest=m.frames[0][j]
-    p.position=Vector3(rest[1]-.17*a,rest[2]+1.27*hop-.05*a,rest[3]+rig.spin*.44*a)
-    p.rotation=Vector3(.43*a*rig.spin,rig.yaw-rig.gun+rig.spin*1.18*a,.21*hop-.18*a)
+  elif dies=="sea":sink(rig,t)
+  elif dies in FALL:crash(rig,t,tick)
+  else:blow_up(rig,t)
   if rig.rubble:
    # Cleared rubble thins away on the spot and leaves its scar behind.
    if t>duration-2. and rig.has("sprite"):
@@ -1119,8 +1438,119 @@ func advance_remains(tick):
      rig.sprite.material_override=rig.sprite.material_override.duplicate()
      rig.clearing=true
     rig.sprite.material_override.set_shader_parameter("fade",clampf((t-duration+2.)/2.,0.,1.))
-  elif t>duration-.68:rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
+  elif dies!="sea" and not rig.get("wet",false) and t>duration-.68:rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
  advance_scars(tick)
+
+# A ground vehicle: the blast lifts the hull and throws the turret, the paint
+# burns off and the wreck smokes, thinning out, until it is cleared.
+func blow_up(rig,t):
+ var m=rig.model
+ if t>.085:scorch(rig)
+ var a=clampf(t/.77,0.,1.)
+ var hop=4.*a*(1.-a)
+ rig.body.rotation.x=rig.spin*(.085*a+.1*hop)
+ rig.body.position.y=-.10*a
+ for j in rig.parts.size():
+  if not m.keys[j] in ["turret","barrel"]:continue
+  var p=rig.parts[j]
+  var rest=m.frames[0][j]
+  p.position=Vector3(rest[1]-.17*a,rest[2]+1.27*hop-.05*a,rest[3]+rig.spin*.44*a)
+  p.rotation=Vector3(.43*a*rig.spin,rig.yaw-rig.gun+rig.spin*1.18*a,.21*hop-.18*a)
+ var at=rig.root.position+Vector3(0.,.35,0.)
+ var size=clampf(float(rig.get("length",2.))/2.4,.55,1.2)
+ emit_smoke(rig,t,WRECK_SECONDS-2.,.16,func(s,born,left):
+  var j=Vector3(sin(s*13.)*.15,0.,cos(s*17.)*.15)*size
+  fx.puff(at+j,Vector3(.12,.5,.06),born,2.8,.28*size,1.25*size,Color(.13,.12,.11,.2+.42*left),.7,.42))
+
+# An aircraft out of control: a fixed wing noses over and rolls into a
+# smoking dive, a helicopter spins down under a stalling rotor, a drone
+# tumbles. Where it strikes the ground it bursts into a fireball and the
+# burnt wreck smokes on the spot; over water it splashes and sinks.
+func crash(rig,t,tick):
+ var b=rig.body
+ var T=float(rig.fall)
+ var dies=rig.dies
+ var size=clampf(float(rig.get("length",2.5))/2.5,.4,1.6)
+ if t<T:
+  var u=t/T
+  var ground=crash_ground(rig,t)
+  rig.root.position=Vector3(ground.x,0.,ground.z)
+  b.position.y=crash_height(rig,t)
+  var sink_rate=float(rig.alt)*(1.6*pow(u,.6) if dies=="heli" else 2.*u)/T
+  var speed=float(rig.glide)*(1.-.45*u)
+  match dies:
+   "air":
+    b.rotation.z=lerpf(float(rig.pitch0),-minf(1.15,atan2(sink_rate,maxf(speed,.3))),smoothstep(0.,.35,u))
+    b.rotation.x=float(rig.roll0)+rig.spin*(.3+1.7*u*u)
+   "heli":
+    b.rotation.y=-rig.yaw-rig.spin*(1.6*t+2.1*t*t)
+    b.rotation.x=rig.spin*.24*smoothstep(0.,.5,u)
+    b.rotation.z=-.18*u
+   "drone":
+    b.rotation.z=-t*3.2
+    b.rotation.x=rig.spin*t*4.5
+  for j in rig.parts.size():
+   match rig.model.keys[j]:
+    "rotor":rig.parts[j].rotation.y+=.3*(1.-u)
+    "tail":rig.parts[j].rotation.z+=.4*(1.-u)
+  if t>.06:scorch(rig)
+  # The burning engine trails flame and a dark smoke column down the dive.
+  var pos=rig.root.position+Vector3.UP*b.position.y
+  var back=-(rig.heading*speed+Vector3.DOWN*sink_rate).normalized()
+  fx.light(pos,.42*size,Color(1.,.62,.28,.85),0)
+  fx.light(pos+back*.12*size,.3*size,Color(1.,.55,.2,.9),3,back*.55*size,.16*size)
+  emit_smoke(rig,t,T,.045,func(s,born,_left):
+   var g=crash_ground(rig,s)
+   fx.puff(Vector3(g.x,crash_height(rig,s),g.z),Vector3(0.,.25,0.),born,2.2,.18*size,.85*size,Color(.14,.13,.12,.62),1.,.3))
+  return
+ if not rig.get("crashed",false):
+  rig.crashed=true
+  var at=crash_ground(rig,T)
+  rig.root.position=Vector3(at.x,0.,at.z)
+  rig.puffed=T
+  var born=rig.death*.1+T
+  rig.wet=water_at(at.x,at.z)
+  if rig.wet:
+   fx.cell(Vector3(at.x,.05,at.z),born,.9,.9*size,2.*size,Color(1,1,1,.95),12,15)
+   for j in 4:fx.puff(Vector3(at.x,.1,at.z),Vector3(sin(j*1.6),1.6,cos(j*1.6))*.8,born,1.,.25*size,.9*size,Color(.9,.94,.97,.7),2.,.3)
+  else:
+   fx.boom(Vector3(at.x,0.,at.z),born,1.05*size)
+  # The wreck lies broken on the ground, nose down and rolled over.
+  b.position.y=-.06
+  b.rotation=Vector3(rig.spin*(.2 if dies=="air" else .42),b.rotation.y,-.12 if dies=="air" else .1)
+  scorch(rig)
+ if rig.wet:
+  var s=clampf((t-T)/1.4,0.,1.)
+  rig.root.position.y=-s*s*1.8
+  return
+ var at=rig.root.position+Vector3(0.,.25,0.)
+ if t<T+1.6:fx.light(at+Vector3.UP*.15,.55*size*(1.-(t-T)/1.6),Color(1.,.6,.28,.7),0)
+ emit_smoke(rig,t,T+CRASH_SECONDS-2.,.15,func(s,born,left):
+  var j=Vector3(sin(s*11.)*.2,0.,cos(s*7.)*.2)*size
+  fx.puff(at+j,Vector3(.12,.5,.06),born,2.8,.26*size,1.2*size,Color(.13,.12,.11,.2+.45*left),.7,.42))
+
+# A ship takes on water: it lists, settles by the bow, smokes and goes under,
+# leaving foam where it went down.
+func sink(rig,t):
+ var b=rig.body
+ var T=float(rig.sink)
+ var u=clampf(t/T,0.,1.)
+ # A boat already under the surface keeps its underwater look.
+ if t>.6 and float(rig.afloat)>-.05:scorch(rig)
+ b.rotation.x=rig.spin*.5*smoothstep(0.,.6,u)
+ b.rotation.z=-.13*smoothstep(.15,1.,u)
+ b.position.y=float(rig.afloat)-float(rig.depth)*pow(u,1.7)
+ if rig.has("shadow"):rig.shadow.visible=u<.3
+ var at=rig.root.position
+ var size=clampf(float(rig.get("length",3.))/4.,.5,1.6)
+ var axis=rig.heading if rig.has("heading") else Vector3(cos(rig.yaw),0.,sin(rig.yaw))
+ emit_smoke(rig,t,T*.85,.22,func(s,born,left):
+  var along=axis*sin(s*5.3)*float(rig.get("length",3.))*.3
+  if left>.35:fx.puff(at+along+Vector3(0.,.4,0.),Vector3(.1,.45,.05),born,2.6,.3*size,1.2*size,Color(.15,.14,.13,.3+.35*left),.7,.4)
+  if int(s/.22)%2==0:fx.cell(Vector3(at.x,.05,at.z)+along*1.3,born,.9,.5*size,1.1*size,Color(1,1,1,.8),12,15))
+ if not rig.get("swamped",false) and u>.82:
+  rig.swamped=true
+  fx.cell(Vector3(at.x,.05,at.z),rig.death*.1+t,1.2,1.2*size,2.6*size,Color(1,1,1,.9),12,15)
 
 # A wreck lies flat on the ground in its baked projection, so it never hides
 # troops or vehicles behind it.

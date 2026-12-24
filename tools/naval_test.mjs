@@ -54,4 +54,34 @@ for(let map=0;map<3;map++){
  assert.equal(subs.length,2)
  for(const u of subs)assert(w.terrain[cell(u.x,u.y)]<-3.3)
 }
-console.log('Pass: dive endurance, recharge, surfaced weapons lock, escort sonar, radar contacts, two-minute last firing positions')
+// Dive is refused, with a reason, in shallow water near the shore, while
+// recharging and when already under. A boat that drifts into the shallows
+// surfaces, and fires from the surface there.
+{
+ const w=new World({players:[{civ:0},{civ:1}],map:0,seed:91})
+ const boat=w.add(0,'sub',8.5,85.5),ship=w.add(1,'boat',8.5,88.5)
+ for(const u of [boat,ship])u.stance='passive'
+ w.recount()
+ const order=what=>w.command(0,{ids:[boat.id],kind:'up',what})
+ const j=cell(boat.x,boat.y),depth=w.terrain[j]
+ assert(depth<-2.5)
+ assert.equal(report(w,boat,0).dive,'')
+ assert.equal(report(w,boat,1).dive,undefined)
+ w.terrain[j]=-1.2
+ assert.match(report(w,boat,0).dive,/shallow/)
+ order('dive')
+ assert.equal(boat.depth,'surface')
+ w.fire(boat,ship)
+ assert.equal(boat.depth,'surface')
+ assert(ship.hp<ship.max)
+ w.terrain[j]=depth
+ order('dive')
+ assert.equal(boat.depth,'submerged')
+ assert.match(report(w,boat,0).dive,/submerged/)
+ w.terrain[j]=-1.2
+ w.step()
+ assert.equal(boat.depth,'surface')
+ w.terrain[j]=depth
+ assert.match(report(w,boat,0).dive,/Recharging/)
+}
+console.log('Pass: dive endurance, recharge, surfaced weapons lock, escort sonar, radar contacts, two-minute last firing positions, shallow water')

@@ -24,7 +24,8 @@ func test():
   var team=name=="Team Islands"
   # Use the setup screen the way a player would.
   game.profile.mode=2
-  game.profile.count=2
+  # Team Islands no longer forces four seats; play its 2v2 here.
+  game.profile.count=4 if team else 2
   game.setup_ui()
   await process_frame
   var maps=picker(game.db.maps[0])

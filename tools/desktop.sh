@@ -14,32 +14,42 @@ node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/objectives_test.mjs
 node tools/navigation_test.mjs
+node tools/formation_test.mjs
+node tools/crowd_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/civilians_test.mjs
 node tools/trade_test.mjs
+node tools/roads_test.mjs
+node tools/market_test.mjs
+node tools/units_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
+node tools/transport_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
 node tools/chat_test.mjs
 node tools/islands_test.mjs
 node tools/setup_test.mjs
+node tools/workers_test.mjs
+node tools/players_test.mjs
 node tools/check.mjs
 godot --headless --import
 timeout 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
 timeout 35 godot --headless --script tools/replay_test.gd
+timeout 35 godot --headless --script tools/nature_test.gd
 godot --headless --script tools/crew_test.gd 2>&1 | tee "$out/crew.log"
 if grep -q "ERROR:" "$out/crew.log"; then exit 1; fi
 timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repair.log"
 if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
+timeout 60 godot --headless --script tools/transport_test.gd
 timeout 60 godot --headless --script tools/battlefield_test.gd 2>&1 | tee "$out/battlefield.log"
 if grep -q "ERROR:" "$out/battlefield.log"; then exit 1; fi
 timeout 60 godot --headless --script tools/islands_test.gd 2>&1 | tee "$out/islands.log"
@@ -59,6 +69,15 @@ timeout 35 godot --headless -- --test=commands 2>&1 | tee "$out/commands.log"
 if grep -q 'ERROR:' "$out/commands.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=launch 2>&1 | tee "$out/launch.log"
 if grep -q 'ERROR:' "$out/launch.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=groups 2>&1 | tee "$out/groups.log"
+grep -q 'Verified per-unit Box formation' "$out/groups.log"
+if grep -q 'ERROR:' "$out/groups.log"; then exit 1; fi
+timeout 60 godot --headless -- --test=board 2>&1 | tee "$out/board.log"
+grep -q 'Transport loaded' "$out/board.log"
+if grep -q 'ERROR:' "$out/board.log"; then exit 1; fi
+timeout 150 godot --headless -- --test=market 2>&1 | tee "$out/market.log"
+grep -q 'Market card verified' "$out/market.log"
+if grep -q 'ERROR:' "$out/market.log"; then exit 1; fi
 godot --headless --export-pack Windows "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"

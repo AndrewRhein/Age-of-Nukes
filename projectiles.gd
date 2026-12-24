@@ -18,24 +18,45 @@ const LOOKS={
  "naval":{"speed":40.,"arc":0.,"body":"naval","tracer":Color(1.,.7,.3),"tracer_len":1.3,"tracer_w":.12,"muzzle":"naval","hit":"shell"},
  "autocannon":{"speed":38.,"arc":0.,"slug":"slug","tracer":Color(1.,.62,.24),"tracer_len":.85,"tracer_w":.075,"muzzle":"small","hit":"sparks","gap":.07},
  "bullet":{"speed":34.,"arc":0.,"slug":"bullet","tracer":Color(1.,.86,.48),"tracer_len":.6,"tracer_w":.05,"muzzle":"tiny","hit":"dust","gap":.06},
- "rpg":{"speed":15.,"arc":0.,"body":"rpg","flame":.32,"trail":"thin","muzzle":"backblast","hit":"armor"},
- "agm":{"speed":21.,"arc":0.,"body":"missile","flame":.45,"trail":"thin","muzzle":"launch","hit":"armor"},
- "aam":{"speed":27.,"arc":0.,"body":"aam","flame":.5,"trail":"white","muzzle":"launch","hit":"air"},
- "sam":{"speed":20.,"arc":.1,"body":"sam","flame":.6,"trail":"white","muzzle":"launch","hit":"air"},
+ "rpg":{"speed":15.,"arc":0.,"body":"rpg","flame":.26,"trail":"thin","muzzle":"backblast","hit":"missile"},
+ "agm":{"speed":21.,"arc":0.,"body":"missile","flame":.34,"trail":"thin","muzzle":"launch","hit":"missile"},
+ "aam":{"speed":27.,"arc":0.,"body":"aam","flame":.36,"trail":"white","muzzle":"launch","hit":"air"},
+ "sam":{"speed":20.,"arc":.1,"body":"sam","flame":.42,"trail":"white","muzzle":"launch","hit":"air"},
  "artillery":{"arc":.32,"body":"shell","trail":"wisp","muzzle":"howitzer","indirect":true},
  "mortar":{"arc":.62,"body":"mortar","muzzle":"mortar","indirect":true},
- "mlrs":{"arc":.2,"body":"rocket","flame":.7,"trail":"dense","muzzle":"salvo","indirect":true},
+ "mlrs":{"arc":.2,"body":"rocket","flame":.5,"trail":"dense","muzzle":"salvo","indirect":true},
  "bomb":{"body":"bomb","indirect":true},
  "torpedo":{"speed":7.,"arc":0.,"body":"torpedo","trail":"wake","hit":"splash"},
- "breach":{"body":"slbm","flame":1.,"trail":"dense","muzzle":"breach"},
+ "breach":{"body":"slbm","flame":.8,"trail":"dense","muzzle":"breach","hit":"missile"},
+ # Flame streams: a quick burst of short, wide, slow glowing jets that
+ # thicken and fade as they go, with soot where they land.
+ "flame":{"speed":8.,"arc":.05,"tracer":Color(1.,.55,.15),"tracer_len":.5,"tracer_w":.17,"stream":.2,"muzzle":"flame","hit":"fire","trail":"soot","gap":.028},
+ "flame_heavy":{"speed":9.,"arc":.04,"tracer":Color(1.,.52,.14),"tracer_len":.8,"tracer_w":.28,"stream":.34,"muzzle":"flame","hit":"fire","trail":"soot","gap":.024},
 }
+# Lengths the bodies are baked at. Keep them equal to `flying` in tools/kit.mjs.
+const BODY_LENGTH={"dart":.36,"shell":.55,"naval":.55,"rocket":.82,"missile":.7,"aam":.7,"sam":.7,"rpg":.34,"bomb":.6,"mortar":.26,"torpedo":.7,"slbm":1.4}
+# Every round is drawn in proportion to what fires it. Its length is this
+# share of the launcher's length in tiles (a soldier counts 0.9), kept between
+# a floor that stays readable at field zoom and a ceiling for big launchers:
+# [share, shortest, longest].
+const BODY_SIZE={"dart":[.1,.16,.3],"shell":[.1,.16,.32],"naval":[.1,.16,.32],"rocket":[.2,.24,.4],"missile":[.14,.2,.42],"aam":[.14,.2,.42],"sam":[.14,.2,.42],
+ "rpg":[.38,.28,.36],"bomb":[.1,.22,.4],"mortar":[.29,.22,.28],"torpedo":[.1,.3,.5],"slbm":[.09,.4,.6]}
+
+# Scale of a round's body, flame and trail for a launcher of this length.
+static func round_scale(style,launcher):
+ var key=LOOKS[style].get("body","")
+ if key=="":return clampf(sqrt(launcher/2.),.7,1.15)
+ var rule=BODY_SIZE[key]
+ return clampf(float(rule[0])*launcher,float(rule[1]),float(rule[2]))/float(BODY_LENGTH[key])
 # Rounds per trigger pull for automatic weapons.
 const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3,"lav":2,"aa":4,"flak":4,
- "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"corvette":2}
+ "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"corvette":2,"flamer":7,"flameTank":9}
 
 # The weapon a unit fires decides the round. Aircraft and ships switch to
 # missiles against aircraft; attack helicopters alternate gun and Hellfire.
 static func look(k,to_air=false,tick=0):
+ if k=="flamer":return "flame"
+ if k=="flameTank":return "flame_heavy"
  if k=="sub":return "torpedo"
  if k=="missileSub":return "breach"
  if k=="arty":return "artillery"
@@ -98,7 +119,6 @@ var root
 var smoke
 var glow
 var bodies={}
-var lengths={}
 var pool={}
 var rounds=[]
 var puffs=[]
@@ -118,7 +138,6 @@ func _init(parent,effects_texture,team_materials,meshes,rounds_baked):
  rng.seed=77
  for key in rounds_baked:
   bodies[key]=meshes[int(rounds_baked[key].mesh)]
-  lengths[key]=float(rounds_baked[key].length)
  build_bodies()
 
 func ensure():
@@ -172,6 +191,7 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
   a.y=.03
   b.y=.03
  var count=1 if p.has("body") else int(BURST.get(k,1))
+ var sc=round_scale(style,float(opts.get("launcher",1.)))
  var spread=clampf(a.distance_to(b)*.03,.05,.35)
  var made=[]
  for j in count:
@@ -179,7 +199,7 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
   if j:end+=Vector3(rng.randf_range(-spread,spread),rng.randf_range(-.08,.12),rng.randf_range(-spread,spread))
   var flight=duration(style,a.distance_to(end),float(opts.get("flight",0.)))
   var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*float(p.get("gap",.07)),"flight":flight,
-   "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","trail":0.,
+   "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","trail":0.,"scale":sc,
    "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false)}
   rounds.append(r)
   made.append(r)
@@ -293,14 +313,18 @@ func muzzle(r):
     puff(a+dir*.25,v*s,born,.8+.3*j,.3*s,1.05*s,Color(.74,.7,.62,.6),3.,.25)
   "small":
    flash(a+dir*.1,born,.05,.55,Color(1.,.75,.35),2)
+  "flame":
+   var s=float(p.stream)/.2
+   flash(a+dir*.12*s,born,.09,.45*s,Color(1.,.62,.22),2)
   "tiny":
    flash(a+dir*.06,born,.04,.3,Color(1.,.82,.45),2)
   "backblast":
    flash(a+dir*.15,born,.07,.6,Color(1.,.7,.35),2)
    for j in 3:puff(a-dir*.25,-dir*(1.8+j)+Vector3(0,.3,0),born,.8,.2,.7,Color(.8,.77,.72,.65),3.,.2)
   "launch":
-   flash(a,born,.08,.7,Color(1.,.75,.4),0)
-   for j in 3:puff(a-dir*.3,-dir*(.8+j*.6)+Vector3(rng.randf_range(-.4,.4),.2,rng.randf_range(-.4,.4)),born,1.1,.3,.9,Color(.86,.85,.83,.7),2.,.3)
+   var m=float(r.get("scale",1.))
+   flash(a,born,.08,.7*m,Color(1.,.75,.4),0)
+   for j in 3:puff(a-dir*.3*m,-dir*(.8+j*.6)*m+Vector3(rng.randf_range(-.4,.4),.2,rng.randf_range(-.4,.4))*m,born,1.1,.3*m,.9*m,Color(.86,.85,.83,.7),2.,.3)
   "howitzer":
    flash(a+dir*.35,born,.12,2.4,Color(1.,.78,.45),2)
    flash(a+dir*.6,born,.1,1.4,Color(1.,.6,.25),1,dir*1.8,.8)
@@ -311,11 +335,13 @@ func muzzle(r):
    flash(a,born,.07,.6,Color(1.,.75,.4),2)
    puff(a,Vector3(0,1.4,0),born,1.,.3,1.,Color(.76,.73,.67,.6),2.,.4)
   "salvo":
-   flash(a,born,.1,1.,Color(1.,.72,.35),0)
-   for j in 3:puff(a-dir*.5,-dir*rng.randf_range(1.,2.5)+Vector3(rng.randf_range(-.6,.6),.4,rng.randf_range(-.6,.6)),born,1.8,.45,1.5,Color(.75,.73,.7,.7),1.8,.3)
+   var m=float(r.get("scale",1.))
+   flash(a,born,.1,1.*m,Color(1.,.72,.35),0)
+   for j in 3:puff(a-dir*.5*m,-dir*rng.randf_range(1.,2.5)*m+Vector3(rng.randf_range(-.6,.6),.4,rng.randf_range(-.6,.6))*m,born,1.8,.45*m,1.5*m,Color(.75,.73,.7,.7),1.8,.3)
   "breach":
-   cell(Vector3(a.x,.1,a.z),born,.8,.8,1.6,Color(1,1,1,.9),12,15)
-   for j in 3:puff(Vector3(a.x,.2,a.z),Vector3(rng.randf_range(-1,1),.8,rng.randf_range(-1,1)),born,1.4,.5,1.5,Color(.9,.92,.95,.7),2.,.3)
+   var m=float(r.get("scale",1.))
+   cell(Vector3(a.x,.1,a.z),born,.8,.8*m,1.6*m,Color(1,1,1,.9),12,15)
+   for j in 3:puff(Vector3(a.x,.2,a.z),Vector3(rng.randf_range(-1,1),.8,rng.randf_range(-1,1))*m,born,1.4,.5*m,1.5*m,Color(.9,.92,.95,.7),2.,.3)
 
 func impact(r):
  var p=LOOKS[r.style]
@@ -337,11 +363,24 @@ func impact(r):
    if rng.randf()<.5:puff(at,Vector3(0,.6,0),born,.5,.15,.45,Color(.62,.56,.46,.55),2.,.2)
   "dust":
    if rng.randf()<.6:puff(Vector3(at.x,maxf(at.y-.3,.08),at.z),Vector3(0,.5,0),born,.45,.1,.32,Color(.66,.6,.5,.5),2.,.15)
+  "missile":
+   # Every missile and rocket bursts where it strikes: a flash, a small
+   # fireball, a puff of smoke and flying debris, sized to the round.
+   var m=clampf(float(r.get("scale",1.))*1.4,.6,1.3)
+   flash(at,born,.12,1.5*m,Color(1.,.82,.5),2)
+   cell(at+Vector3(0,.25*m,0),born,.45,.8*m,1.5*m,Color(1,1,1,1),1,3)
+   puff(at,Vector3(0,.9,0)-dir*.4,born+.1,1.6,.4*m,1.3*m,Color(.27,.25,.23,.62),1.4,.45)
+   for j in 5:puff(at,(-dir+Vector3(rng.randf_range(-1,1),rng.randf_range(.5,1.5),rng.randf_range(-1,1)))*2.2*m,born,.4,.07*m,.04*m,Color(1.,.75,.35,1.),.01,-2.)
   "air":
    flash(at,born,.12,1.4,Color(1.,.8,.45),0)
    cell(at,born,.45,.7,1.3,Color(1,1,1,1),1,3)
+   puff(at,Vector3(.1,.3,.05),born+.12,1.4,.3,.9,Color(.3,.28,.26,.5),1.2,.2)
   "splash":
    cell(Vector3(at.x,.05,at.z),born,.9,.9,1.8,Color(1,1,1,.95),12,15)
+  "fire":
+   var s=float(p.stream)/.2
+   flash(at,born,.12,.42*s,Color(1.,.45,.12),2)
+   if rng.randf()<.45:puff(at,Vector3(rng.randf_range(-.2,.2),.7,rng.randf_range(-.2,.2)),born+.05,1.1,.12*s,.5*s,Color(.2,.18,.16,.5),1.4,.5)
 
 # --------------------------------------------------------------- bodies
 func release(r):
@@ -425,6 +464,7 @@ func advance(dt=0.):
 func draw_round(r,age,glows):
  var style=r.style
  var p=LOOKS[style]
+ var sc=float(r.get("scale",1.))
  var w=where(r)
  var pos:Vector3=w[0]
  var dir:Vector3=w[1]
@@ -433,21 +473,33 @@ func draw_round(r,age,glows):
   r.node.visible=true
   var at=pos
   if style=="torpedo":at.y=-.02
-  r.node.transform=Transform3D(aim(dir),at)
+  r.node.transform=Transform3D(aim(dir).scaled(Vector3.ONE*float(r.get("scale",1.))),at)
  if p.has("tracer"):
   # The visible streak never reaches back past the muzzle.
   var length=minf(float(p.tracer_len),r.a.distance_to(pos))
-  if length>.02:glows.append([pos,length,Color(p.tracer.r,p.tracer.g,p.tracer.b,1.),1,dir*length,float(p.tracer_w),0.])
- var back=float(lengths.get(p.get("body",""),0.))
+  if length>.02:glows.append([pos,length,Color(p.tracer.r,p.tracer.g,p.tracer.b,1.),1,dir*length,float(p.tracer_w)*sc,0.])
+ var back=float(BODY_LENGTH.get(p.get("body",""),0.))*sc
+ if p.has("stream"):
+  # A tongue of flame: overlapping glows trail each jet back toward the
+  # nozzle, widening with distance, yellow-hot near the gun, red at the tip.
+  var t=clampf(age/maxf(r.flight,.001),0.,1.)
+  var flicker=.85+.15*sin(clock*61.+r.born*11.)
+  for j in 4:
+   var tj=t-j*.07
+   if tj<0.:break
+   var q=point(r.a,r.b,tj,style,r.top)
+   var wide=float(p.stream)*(.5+tj*1.3)*flicker*(1.-j*.12)
+   glows.append([q,wide,Color(1.,.62-.38*tj,.16-.08*tj,(1.-tj*.5)*(1.-j*.18)),0,Vector3.ZERO,0.,0.])
  if p.has("flame"):
-  var f=float(p.flame)*(.85+.15*sin(clock*53.+r.born*7.))
+  # A slim motor flame and a small halo, in proportion to the round.
+  var f=float(p.flame)*sc*(.85+.15*sin(clock*53.+r.born*7.))
   var tail=pos-dir*back
-  glows.append([tail,f,Color(1.,.72,.36,1.),3,dir*f*1.7,f*.5,0.])
-  glows.append([tail,f*1.4,Color(1.,.5,.18,.65),0,Vector3.ZERO,0.,0.])
+  glows.append([tail,f,Color(1.,.72,.36,1.),3,dir*f*1.6,f*.32,0.])
+  glows.append([tail,f*.9,Color(1.,.5,.18,.55),0,Vector3.ZERO,0.,0.])
  # Trails are emitted by distance so speed never thins the column.
  var kind=p.get("trail","")
  if kind!="":
-  var spacing={"thin":.13,"white":.13,"dense":.14,"wake":.24,"wisp":.2}[kind]
+  var spacing={"thin":.13,"white":.13,"dense":.14,"wake":.24,"wisp":.2,"soot":.5}[kind]*clampf(sc,.5,1.)
   var travelled=r.a.distance_to(pos)
   var t=clampf(age/r.flight,0.,1.)
   while r.trail+spacing<=travelled:
@@ -456,11 +508,13 @@ func draw_round(r,age,glows):
    var at=point(r.a,r.b,t*share,style,r.top)-dir*back
    var born=r.born+age*share
    match kind:
-    "thin":puff(at,Vector3(0,.15,0),born,1.,.17,.5,Color(.72,.7,.67,.5),1.,.2)
-    "white":puff(at,Vector3(0,.1,0),born,1.6,.17,.65,Color(.93,.93,.91,.6),1.,.15)
-    "dense":puff(at,Vector3(rng.randf_range(-.2,.2),.2,rng.randf_range(-.2,.2)),born,1.5,.22,.85,Color(.7,.68,.66,.6),1.,.25)
-    "wisp":puff(at,Vector3(0,.1,0),born,.9,.15,.45,Color(.72,.7,.66,.4),1.,.1)
-    "wake":puff(Vector3(at.x,.04,at.z),Vector3.ZERO,born,1.2,.18,.55,Color(.88,.96,1.,.7),1.,0.)
+    # Thin trails that widen slowly, never fatter than the round's scale.
+    "thin":puff(at,Vector3(0,.15,0),born,1.,.1*sc,.36*sc,Color(.72,.7,.67,.5),1.,.2)
+    "white":puff(at,Vector3(0,.1,0),born,1.6,.1*sc,.44*sc,Color(.93,.93,.91,.6),1.,.15)
+    "dense":puff(at,Vector3(rng.randf_range(-.2,.2),.2,rng.randf_range(-.2,.2))*sc,born,1.5,.16*sc,.62*sc,Color(.7,.68,.66,.6),1.,.25)
+    "wisp":puff(at,Vector3(0,.1,0),born,.9,.12*sc,.36*sc,Color(.72,.7,.66,.4),1.,.1)
+    "wake":puff(Vector3(at.x,.04,at.z),Vector3.ZERO,born,1.2,.18*sc,.55*sc,Color(.88,.96,1.,.7),1.,0.)
+    "soot":puff(at,Vector3(0,.35,0),born,.7,float(p.stream)*.5,float(p.stream)*2.,Color(.3,.27,.24,.32),1.2,.4)
 
 func write_glow(list):
  var mm=glow.multimesh

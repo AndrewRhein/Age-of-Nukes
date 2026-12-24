@@ -11,6 +11,7 @@ engine/node.exe
 node_modules/
 
 art/shared.png
+art/tops.png
 art/marine.png
 
 art/operator.png

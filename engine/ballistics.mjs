@@ -17,6 +17,7 @@ export function launch(w,u,target,power,round=0){
  if(rocket&&round<2)u.volley={x:target.x,y:target.y,power,round:round+1,next:w.tick+2}
  else u.volley=null
 }
+// Shells and bombs still land on the firer's own troops, never on an ally's.
 export function resolve(w){
  if(!w.shells.length)return
  let keep=0
@@ -24,7 +25,7 @@ export function resolve(w){
   if(s.due>w.tick){w.shells[keep++]=s;continue}
   const radius=s.splash??types[s.k].splash
   for(const v of w.nearby(s,radius)){
-   if(v.hp<=0||v.plan||v.depth==='submerged'||v.inside||s.k==='mortar'&&w.allied(v.i,s.i)||v.i<0||types[v.k].air&&!v.landed)continue
+   if(v.hp<=0||v.plan||v.depth==='submerged'||v.inside||w.allied(v.i,s.i)&&(s.k==='mortar'||v.i!==s.i)||v.i<0||types[v.k].air&&!v.landed)continue
    const r=w.gap(s,v)
    if(r>=radius)continue
    const p=w.players[v.i]
