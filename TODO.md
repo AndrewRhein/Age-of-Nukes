@@ -57,3 +57,7 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Double initial and refueled endurance for fixed-wing aircraft.
 - [x] Keep fixed-wing aircraft moving through turns and bombing runs. Only helicopters and drones can hover. Give jets strafing passes and bombers straight release runs with falling bombs.
 - [x] Normalize aircraft sizes, especially helicopters.
+
+## For ChatGPT (not Claude)
+
+- [ ] Rebuild the resource nodes and trees.
