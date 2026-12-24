@@ -262,7 +262,10 @@ async function handle(m){
   if(m.op==='command'){
    if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
    if(online){queue.push(m.data);return}
-   w.command(seat,m.data);w.recount()
+   w.command(seat,m.data)
+   // A demolished building stays on the field until the next step reports its
+   // death, so its ruins replace it instead of leaving a bare lot.
+   if(m.data.kind!=='delete')w.recount()
   }
   if(!online&&m.op==='speed'){speed=m.speed;pause=m.pause}
   snapshot()
