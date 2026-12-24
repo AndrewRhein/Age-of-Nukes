@@ -40,9 +40,11 @@ export function raiseForces(w,p,m,s){
  const halls=ready.filter(a=>a.k==='hq'||a.k==='townCenter')
  // ---- Workers and epochs
  const crew=m.crew=Math.min(m.keen?84:58,Math.floor(m.limit*(m.keen?.4:.36)))
+ // A full treasury needs soldiers more than another farmhand.
+ const glut=p.used>m.limit*.8&&[0,1,2].every(r=>p.stock[r]>m.want[r]*3)
  if(m.hold===types.ind.cost)train(p.hq,'ind',null,1)
  else if(m.hold===types.avi.cost)train(p.hq,'avi',null,1)
- for(const a of halls)if(n('worker')<crew&&!(under&&s.workers.length>16))
+ for(const a of halls)if(n('worker')<(glut?crew*.7:crew)&&!(under&&s.workers.length>16))
   train(a,'worker',n('worker')<(p.era?26:14)?null:m.hold,m.keen&&p.stock[0]>200?1:0)
  // ---- Research, one purchase at a time, once the basics are covered
  if(w.tick>=(m.studyAt||0)&&s.workers.length>=16&&!under)study(w,p,m,s,ready,train,n)
@@ -57,8 +59,8 @@ export function raiseForces(w,p,m,s){
  if(p.era===2&&p.tech.sensors&&n('operator')<(m.keen?5:3)&&p.stock[0]>450)train(academy,'operator')
  if(p.era&&n('medic')<Math.min(4,Math.floor(foot/18)))train(academy,'medic')
  if(p.era&&n('recovery')<Math.min(3,Math.floor(armor/10)))train(garage,'recovery')
- if(p.era&&!w.room.peace&&n('lift')<(m.style.raids>1.2?2:1)&&s.army.length>24)train(pad,'lift')
- if(w.islands){navy(w,p,m,s,ready,train,n)}
+ if(p.era&&!w.room.peace&&n('lift')<(w.islands?m.keen?4:3:m.style.raids>1.2?2:1)&&s.army.length>24)train(pad,'lift')
+ if(w.islands){navy(w,p,m,s,ready,train,n,foot)}
 
  // ---- Fighting troops
  const mix=expected(w,m,p)
@@ -75,7 +77,9 @@ export function raiseForces(w,p,m,s){
   // Scouts and carriers with a gun are not line units.
   if(d.carry>=8||d.vision>=18&&d.damage<20)continue
   if(k==='bomber'&&w.tick<(w.room.conquest?1200:4200))continue
-  options.set(k,rating(k,targets,price)*m.style.bias(d))
+  // Craft carry foot soldiers only, so an island army is mostly infantry
+  // and aircraft, with fewer places left for troops that cannot cross.
+  options.set(k,rating(k,targets,price)*m.style.bias(d)*(w.islands&&!d.air&&d.category!=='Infantry'?.72:1))
  }
  if(!options.size)return
  const top=Math.max(...options.values()),plan=new Map()
@@ -96,6 +100,7 @@ export function raiseForces(w,p,m,s){
  if(strength>quota&&p.stock[0]<900&&s.workers.length<crew*.9&&!under)return
  for(const a of ready){
   const list=types[a.k].train.filter(k=>plan.has(k)&&!types[k].sea)
+  if(w.islands&&!['airport','heliport'].includes(a.k)&&strength>m.limit*.45&&!under)continue
   if(!list.length||a.k==='airport'&&available(a)<1)continue
   const deep=s.age>8&&p.stock[a.k==='camp'||a.k==='academy'?0:2]>1500?2:0
   list.sort((x,y)=>owed(y)/worth(y)-owed(x)/worth(x))
@@ -133,16 +138,16 @@ function study(w,p,m,s,ready,train,n){
  for(const {a,k} of list.slice(0,4))if(spare(k)&&train(a,k,m.hold,1)){m.studyAt=w.tick+(m.keen?40:90);return}
 }
 
-function navy(w,p,m,s,ready,train,n){
+function navy(w,p,m,s,ready,train,n,foot){
  const known=foes(m,e=>types[e.k].sea&&armed(e)),mix=new Map([['boat',1],['frigate',1],['ship',1],['guard',1]])
  for(const e of known)mix.set(e.k,(mix.get(e.k)||0)+1)
  const fleet=s.own.filter(u=>types[u.k].sea&&types[u.k].damage).length
- const most=Math.min(m.keen?16:11,3+s.age*(m.keen?1.5:1)),yard=ready.filter(a=>['port','shipyard'].includes(a.k)&&!a.q.length)
+ const most=Math.min(m.keen?30:22,3+s.age*(m.keen?1.8:1.4)),yard=ready.filter(a=>['port','shipyard'].includes(a.k)&&a.q.length<(p.stock[2]>1500?2:1)),deep=p.stock[2]>1500?1:0
  for(const a of yard){
-  if(a.k==='port'&&!w.room.peace&&fleet>=2&&n('landing')<(m.keen?4:3)&&n('landing')*12<s.army.length+8){if(train(a,'landing'))continue}
+  if(a.k==='port'&&!w.room.peace&&fleet>=2&&n('landing')<Math.min(m.keen?11:8,2+s.age*.55)&&n('landing')*13<foot+8){if(train(a,'landing',m.hold,deep))continue}
   if(fleet>=most)continue
   const list=types[a.k].train.filter(k=>types[k].sea&&types[k].damage&&!requirement(p,types[k],types))
    .map(k=>[rating(k,mix)*(1-.09*n(k)),k]).sort((x,y)=>y[0]-x[0])
-  for(const [,k] of list.slice(0,3))if(train(a,k))break
+  for(const [,k] of list.slice(0,3))if(train(a,k,m.hold,deep))break
  }
 }

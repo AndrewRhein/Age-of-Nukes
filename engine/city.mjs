@@ -95,7 +95,7 @@ export function lot(w,p,m,s,k,at,lo,hi,{dir,spread=Math.PI,tries=46,rank}={}){
    return Math.abs(b.x-spot.x)<(b.span||b.size)/2+wide+lane-.01&&Math.abs(b.y-spot.y)<b.size/2+deep+lane-.01
   }))continue
   if(!['mine','lumber','farm'].includes(k)&&[0,2].some(r=>m.sources[r].some(({a})=>a.k!=='field'&&Math.abs(a.x-spot.x)<wide+2&&Math.abs(a.y-spot.y)<deep+2)))continue
-  if([...m.known.values()].some(e=>(e.b||w.tick-e.t<200)&&armed(e)&&gap(e,spot)<13))continue
+  if(m.guns.some(e=>gap(e,spot)<13))continue
   // The first refinery needs room beside its well.
   if(m.wellLot&&k!=='refinery'&&k!=='oil'&&gap(spot,m.wellLot)<7+wide&&Math.abs(spot.x-m.wellLot.x)<8.5&&Math.abs(spot.y-m.wellLot.y)<5+deep)continue
   found++
@@ -218,8 +218,8 @@ function agenda(w,p,m,s){
   flood('camp',m.keen?7:5,p.stock[0]>650+has('camp')*120&&p.stock[4]>250)
   flood('mill',m.keen?4:3,p.stock[2]>650&&p.stock[3]>350)
   flood('works',2,p.stock[2]>900&&p.stock[3]>450)
-  flood('airport',2,p.stock[2]>1100&&p.stock[3]>700)
-  flood('heliport',2,p.stock[2]>1000&&p.stock[3]>600)
+  flood('airport',w.islands?3:2,p.stock[2]>1100&&p.stock[3]>700)
+  flood('heliport',w.islands?3:2,p.stock[2]>1000&&p.stock[3]>600)
   // Answer what the enemy fields: guns against armor, flak against aircraft.
   const seen=foes(m,e=>!e.b&&armed(e)),air=seen.filter(e=>types[e.k].air).length,tanks=seen.filter(e=>types[e.k].armor).length
   const ships=seen.filter(e=>types[e.k].sea&&e.k!=='boat').length
@@ -227,15 +227,17 @@ function agenda(w,p,m,s){
    const at=k=>s.sites.filter(a=>a.k===k&&gap(a,t)<22).length,main=t===home
    const post=(k,most)=>{if(at(k)<most)add(k,{at:t,lo:main?10:4,hi:main?Math.max(16,span*.8):12,dir:Math.atan2(m.stage.y-t.y,m.stage.x-t.x),spread:main?1.5:2.4})}
    post('guard',Math.min(main?m.keen?4:3:1,1+Math.floor(p.used/90)))
+   if(p.stock[2]>1400&&p.stock[1]>1100&&s.age>9){post('fort',main?2:1);post('bunker',main?3:1)}
    if(p.stock[2]>350){
     if(air>1)post(era===2&&air>4&&p.stock[3]>250?'samSite':'flak',main?Math.min(4,1+Math.floor(air/3)):1)
     if(tanks>3&&p.used>60)post('atGun',main?Math.min(4,1+Math.floor(tanks/6)):1)
-    if(ships>1)add('coastal',{at:t,lo:4,hi:26})
+    if(ships>1&&at('coastal')<(main?3:1))add('coastal',{at:t,lo:4,hi:24})
    }
   }
  }
  if(w.islands&&n>18){
   if(has('dock')<2)add('dock',{lo:8,hi:34,rank:a=>-s.sites.filter(b=>['port','dock'].includes(b.k)).reduce((d,b)=>Math.min(d,gap(a,b)),40)})
+  if(has('port')===1&&era&&s.age>9&&p.stock[2]>900)add('port',{lo:4,hi:34})
   if(era===2&&has('port')&&!has('shipyard')&&p.fresh&&p.stock[2]>700)add('shipyard',{lo:4,hi:34})
  }
  // Spare timber and steel turn into more city, not a bigger pile.
@@ -560,6 +562,7 @@ function exchange(w,p,m,s){
 
 export function runCity(w,p,m,s){
  survey(w,p,m,s)
+ m.guns=foes(m,e=>(e.b||w.tick-e.t<200)&&armed(e))
  m.wellLot=!s.count.refinery&&p.pad.stock?p.pad:null
  m.hold=goal(w,p,m,s)
  const size=Math.min(1,p.used/220)

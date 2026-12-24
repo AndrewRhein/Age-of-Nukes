@@ -33,12 +33,16 @@ export function staging(w,p,m,s){
  m.stageAt=w.tick+(m.stage?500:0)
  const home=m.towns[0],n=edge(w)
  const reach=s.sites.filter(a=>gap(a,home)<40&&!types[a.k].surface&&a.k!=='field').map(a=>gap(a,home)).sort((a,b)=>a-b)
- const r=Math.max(16,(reach[Math.floor(reach.length*.8)]||12)+5)
+ const rivals=w.players.filter(q=>!q.dead&&!w.allied(q.id,p.id)).map(q=>q.origin)
+ // Never inside a neighbor's reach: two camps in sight of each other bleed
+ // both armies dry. Under pressure the camp moves in behind the towers.
+ const room=Math.min(99,...rivals.map(o=>gap(o,home)))*.4
+ const r=m.shy>w.tick?11:Math.max(13,Math.min(room,Math.max(16,(reach[Math.floor(reach.length*.8)]||12)+5)))
  const labels=regions(w,{k:'rifle',i:p.id},n,false).labels
  const own=s.workers.find(u=>labels[Math.floor(u.x)+n*Math.floor(u.y)])
  const id=own?labels[Math.floor(own.x)+n*Math.floor(own.y)]:0
  let best=null,score=-Infinity
- for(let i=0;i<26;i++){
+ for(let i=0;i<44;i++){
   const a=m.facing+(i%2?1:-1)*Math.ceil(i/2)*.14,d=r+(i%3)*2.5
   const x=home.x+Math.cos(a)*d,y=home.y+Math.sin(a)*d
   if(x<6||y<6||x>n-6||y>n-6)continue
@@ -47,7 +51,10 @@ export function staging(w,p,m,s){
    const j=Math.floor(x+dx)+n*Math.floor(y+dy)
    if(id?labels[j]===id:w.free(Math.floor(x+dx),Math.floor(y+dy)))open++
   }
-  const v=open-Math.abs(a-m.facing)*9-(d-r)
+  let near=99
+  for(const o of rivals)near=Math.min(near,Math.hypot(o.x-x,o.y-y))
+  for(const e of m.known.values())if(armed(e)&&(e.b||w.tick-e.t<400))near=Math.min(near,Math.hypot(e.x-x,e.y-y)+18)
+  const v=open-Math.abs(a-m.facing)*7-(d-r)-Math.max(0,46-near)*3
   if(v>score){score=v;best={x,y}}
  }
  if(best&&(!m.stage||gap(best,m.stage)>5))m.stage=best
@@ -89,13 +96,24 @@ function assemble(w,p,m,troops){
 // the whole army, and a real attack brings everyone home.
 function defend(w,p,m,s,troops){
  let list=m.threats,helping=false
+ const press=size(force(list))
+ m.siege=Math.max(m.siege||0,press)
+ if(!list.length&&m.siege>=9){
+  // They spent their army on our walls. Hit back before they rebuild it.
+  if(troops.length>=16&&!m.op&&p.next>w.tick+60){
+   p.next=w.tick+60;m.grudge=m.attacker??m.grudge
+   event(w,m,'counterattack',troops.length)
+  }
+  m.siege=0
+ }
+ if(list.length)m.attacker=list[0].i
  if(!list.length){
   // Lend a hand to a teammate in trouble.
   const ally=w.players.find(q=>q!==p&&!q.dead&&w.allied(q.id,p.id)&&q.mind?.threats?.length>3)
   if(!ally||m.op||troops.length<10)return false
   list=ally.mind.threats;helping=true
  }
- if(w.tick<p.respond)return true
+ if(w.tick<p.respond)return press>5
  const heart=helping?list[0]:list.reduce((a,b)=>gap(b,m.towns[0])<gap(a,m.towns[0])?b:a)
  const near=list.filter(e=>gap(e,heart)<16),foe=force(near.filter(armed))
  const pool=troops.filter(u=>(u.job==='idle'||u.job==='advance')&&(!helping||troops.indexOf(u)%2)).sort((a,b)=>gap(a,heart)-gap(b,heart)||a.id-b.id)
@@ -109,6 +127,7 @@ function defend(w,p,m,s,troops){
   const army=live(w,m.op.ids)
   if(army.length&&(m.op.stage==='march'&&gap(middle(army),m.stage)<70||size(foe)>14&&gap(middle(army),m.stage)<55))withdraw(w,p,m,'recalled')
  }
+ if(!helping&&chance<.7&&gap(heart,m.stage)<20&&!(m.shy>w.tick)){m.shy=w.tick+500;m.stageAt=0}
  // Outnumbered: hold by the towers instead of feeding troops in singly.
  const at=chance<.45&&sent.length>4&&!helping?fallback(m,s,heart):near.length>2?middle(near):heart
  go(w,p,sent.filter(u=>!flyer(u)||u.k==='apache'),at,{what:sent.length>12?'box':'line'})
@@ -120,7 +139,7 @@ function defend(w,p,m,s,troops){
   go(w,p,[u],{x:home.x+Math.cos(away)*9,y:home.y+Math.sin(away)*9},{attack:false})
  }
  p.respond=w.tick+30
- return true
+ return helping||press>5
 }
 function fallback(m,s,at){
  const posts=s.sites.filter(a=>types[a.k].damage&&!a.build)
@@ -313,7 +332,7 @@ function missions(w,p,m,s,troops){
  m.missions=m.missions.filter(t=>!t.over)
  const due=w.tick>=m.raidAt||m.divert&&w.tick>=m.raidAt-900
  m.divert=false
- if(!due||m.missions.length>=(m.keen?2:1)||m.threats.length>4||w.islands&&!s.own.some(u=>u.k==='lift'))return
+ if(!due||m.missions.length>=(m.keen?2:1)+(w.islands?1:0)||m.threats.length>4||w.islands&&!s.own.some(u=>u.k==='lift'))return
  const ok=plan(w,p,m,s,troops)
  m.raidAt=w.tick+(ok?(m.keen?1100:2100)*(.7+w.random()*.7)/m.style.raids:250)
 }
@@ -373,7 +392,9 @@ function raidStep(w,p,m,s,t){
   }else if(age>1800)homeward(w,p,m,t,team)
   return
  }
- const gone=!m.known.has(t.at.id),loose=team.filter(u=>u.job==='idle'&&!u.foe).length
+ const gone=!m.known.has(t.at.id)
+ if(gone&&!t.won){t.won=true;event(w,m,t.type+' succeeded',team.length)}
+ const loose=team.filter(u=>u.job==='idle'&&!u.foe).length
  if(age>(m.keen?900:650))return homeward(w,p,m,t,team)
  if(gone&&loose||loose>team.length*.6&&w.tick-(t.hitAt||0)>60){
   const next=[...m.known.values()].filter(e=>PRIZE[e.k]&&gap(e,at)<17&&(e.b||w.tick-e.t<60)).sort((a,b)=>gap(a,at)/PRIZE[a.k]-gap(b,at)/PRIZE[b.k])[0]
@@ -486,16 +507,20 @@ function seaborne(w,p,m,s,troops){
  const n=edge(w),coast=w.coasts??=regions({owned:[],walkable:(_,j)=>w.land[j]},{i:0},n,false)
  const island=u=>coast.labels[Math.floor(u.x)+n*Math.floor(u.y)],home=island(p.origin)
  const loaded=craft.filter(b=>b.passengers.length>=4&&!b.destination&&!(b.loadUntil>w.tick&&s.own.some(a=>a.job==='board'&&a.target===b.id)))
- const want=Math.min(craft.length,m.keen?3:2)
+ const want=Math.max(1,Math.ceil(craft.length*.75))
  if(loaded.length)m.loadedAt??=w.tick;else m.loadedAt=undefined
- const start=w.tick>=p.next&&loaded.length&&(loaded.length>=want||w.tick-m.loadedAt>450)
+ const screen=fleet.length>=Math.min(m.keen?12:9,2+s.age*.8)||w.tick-m.loadedAt>1500
+ const start=w.tick>=p.next&&loaded.length&&screen&&(loaded.length>=want||w.tick-m.loadedAt>700)
  if(start){
   event(w,m,'landing',loaded.length)
-  p.next=w.tick+(m.keen?500:900);m.sailUntil=w.tick+60;m.loadedAt=undefined
+  p.next=w.tick+(m.keen?1300:1800);m.sailFrom=w.tick+130;m.loadedAt=undefined
   const at=objective(w,p,p.origin)
   if(at)go(w,p,fleet.filter(u=>u.job==='idle'),at,{what:'staggered'})
  }
- for(const b of craft)ferry(w,p,b,m.home,{hold:()=>!(m.sailUntil>w.tick)})
+ // Land where the guns are not, even if the walk is longer.
+ const posts=foes(m,e=>armed(e)&&(e.b||w.tick-e.t<900)&&!types[e.k].sea)
+ const risk=v=>{let r=0;for(const e of posts)if(Math.abs(e.x-v.x)<14&&Math.abs(e.y-v.y)<14)r+=e.b?7:1.5;return Math.min(r,60)}
+ for(const b of craft)ferry(w,p,b,m.home,{risk,hold:()=>!(w.tick>=m.sailFrom&&w.tick<m.sailFrom+60)})
  // Troops already across press on to the nearest thing that matters.
  const ashore=troops.filter(u=>!flyer(u)&&island(u)&&island(u)!==home),idle=ashore.filter(u=>u.job==='idle'&&!u.foe)
  if(idle.length&&w.tick>=(m.beachAt||0)){
@@ -507,12 +532,14 @@ function seaborne(w,p,m,s,troops){
  const calm=fleet.filter(u=>u.job==='idle'&&!u.foe)
  const raiders=m.sighted.filter(e=>types[e.k].sea&&armed(e)&&s.sites.some(a=>gap(a,e)<22))
  if(raiders.length&&calm.length)go(w,p,calm,raiders[0])
- else if(w.tick>=(m.fleetAt||0)&&w.tick>=p.next-600&&calm.length>=(m.keen?5:4)){
+ else if(w.tick>=(m.fleetAt||0)&&w.tick>=p.next-600&&calm.length>=Math.min(m.keen?12:9,2+s.age*.8)){
   const at=objective(w,p,p.origin)
   if(at)go(w,p,calm,at,{what:'staggered'})
   m.fleetAt=w.tick+(m.keen?700:1100)
  }
- // Without a navy to meet, aircraft carry the fight.
+ // Clear the slipway: idle hulls ride at anchor off the yard.
+ const jam=s.sites.find(a=>a.q?.[0]?.left===0&&types[a.k].shore)
+ if(jam)go(w,p,s.own.filter(u=>types[u.k].sea&&u.job==='idle'&&!u.foe&&!u.passengers.length&&gap(u,jam)<9).slice(0,4),{x:n/2+(jam.x-n/2)*.72,y:n/2+(jam.y-n/2)*.72},{attack:true,what:'line'})
 }
 
 export function runWar(w,p,m,s){

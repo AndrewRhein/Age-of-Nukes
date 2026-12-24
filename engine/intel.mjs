@@ -48,11 +48,13 @@ export const foes=(m,test)=>{
 }
 // The mix a player expects before it has seen anything. Sightings replace it.
 const opening=[[['rifle',14],['mg',3],['rocket',2],['lightTank',2],['tank',2]],
- [['rifle',12],['mg',4],['rocket',4],['lightTank',3],['tank',4],['mortar',2],['arty',1],['guard',1]],
- [['rifle',12],['mg',4],['rocket',5],['lightTank',3],['tank',6],['arty',2],['jet',1],['apache',1],['guard',2]]]
+ [['rifle',12],['mg',4],['rocket',4],['lightTank',3],['tank',4],['mortar',2],['arty',1]],
+ [['rifle',12],['mg',4],['rocket',5],['lightTank',3],['tank',6],['arty',2],['jet',1],['apache',1]]]
 // Assume a rival has kept pace with us until scouts show otherwise.
 export function expected(w,m,p,seat=-1){
  const seen=force(foes(m,e=>armed(e)&&(seat<0||e.i===seat)&&!types[e.k].sea))
+ // An attack meets some of a city's towers, never all of them at once.
+ for(const [k,n] of seen)if(types[k].b)seen.set(k,n*.4)
  let count=0,total=0
  for(const v of seen.values())count+=v
  for(const [,v] of opening[p.era])total+=v

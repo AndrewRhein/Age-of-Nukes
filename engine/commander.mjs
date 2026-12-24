@@ -21,7 +21,7 @@ const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 // of them stays inside the simulation's time budget.
 export function ceiling(w){
  const bots=w.players.filter(p=>p.bot).length
- return Math.min(w.pop??500,bots<=2?500:bots<=4?400:bots<=6?300:bots<=8?240:180)
+ return Math.min(w.pop??500,bots<=2?500:bots<=4?400:bots<=6?300:bots<=8?240:200)
 }
 
 // Public warnings are available to every commander. Keep evacuees
@@ -88,7 +88,7 @@ function droneOrders(w,p,own){
 function mind(w,p){
  const keen=!!w.room.hard,hash=Math.abs(Math.imul((w.room.seed|0)+p.id*7919+13,2654435761))>>>8
  const style=styles[hash%styles.length],quick=!!w.room.conquest||(w.room.era|0)>0
- const early=quick?.5:1
+ const early=quick?.6:1
  const m={keen,style,limit:ceiling(w),known:new Map(),visited:{},scouted:{},taken:new Set(),missions:[],op:null,
   events:[],strength:0,threats:[],sighted:[],sources:[[],[],[]],deposits:[],want:[380,330,220],hold:null,busy:new Set(),home:[],
   towns:[{x:p.origin.x,y:p.origin.y,open:true}],stageAt:0,
@@ -98,7 +98,7 @@ function mind(w,p){
  // Face the closest rival. Behind that is where the quiet suburbs go.
  const near=rivals.reduce((a,b)=>!a||gap(b.origin,p.origin)<gap(a.origin,p.origin)?b:a,null)
  m.facing=near?Math.atan2(near.origin.y*.6+mean('y')*.4-p.origin.y,near.origin.x*.6+mean('x')*.4-p.origin.x):0
- m.radius=Math.max(20,Math.min(36,near?gap(near.origin,p.origin)*.46:36))
+ m.radius=Math.max(20,Math.min(36,near?gap(near.origin,p.origin)*.42:36))
  // Ground that belongs to a rival by its start or by what has been seen.
  m.rivalLand=a=>{
   const own=gap(a,p.origin)
@@ -124,7 +124,23 @@ export function commandBase(w,p){
  }
  // Anything armed that has come close to our people or our buildings.
  const homes=sites.filter(a=>!types[a.k].surface&&!a.plan)
- m.threats=m.sighted.filter(e=>armed(e)&&!e.b&&(homes.some(a=>gap(a,e)<(types[e.k].range>9?19:15))||workers.some(u=>gap(u,e)<8)))
+ // A neighbor's guards standing in their own town are not an attack on ours
+ // until they open fire.
+ const close=(list,e,r)=>{
+  let d=r
+  for(const a of list)d=Math.min(d,gap(a,e))
+  return d
+ }
+ const hurt=own.filter(a=>(a.b||a.k==='worker')&&w.tick-(a.hit??-100)<=30)
+ m.threats=m.sighted.filter(e=>{
+  if(!armed(e)||e.b)return false
+  const reach=types[e.k].range>9?19:15,near=close(homes,e,reach)
+  if(near>=reach&&close(workers,e,8)>=8)return false
+  if(hurt.length&&close(hurt,e,types[e.k].range+4)<types[e.k].range+4)return true
+  const theirs=[]
+  for(const v of m.known.values())if(v.b&&v.i===e.i)theirs.push(v)
+  return close(theirs,e,30)>near+3
+ })
  const s={own,sites,workers,count,done,hired:new Set(),
   army:own.filter(u=>!u.b&&types[u.k].damage&&!types[u.k].civilian&&!types[u.k].sea&&!types[u.k].transient),
   city:sites.filter(a=>!types[a.k].surface&&a.k!=='field').length,
