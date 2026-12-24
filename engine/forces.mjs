@@ -29,7 +29,9 @@ export function raiseForces(w,p,m,s){
   const d=types[k]
   if(!d||requirement(p,d,types)||!affordable(p,k,reserve))return false
   if(d.tech&&(p.tech[k]||queued.has(k)))return false
-  if(!d.tech&&(p.used+p.pending+(d.pop||1)>p.cap||p.used+p.pending+(d.pop||1)>m.limit))return false
+  // Soldiers leave room for the workers and trucks that pay for them.
+  const held=d.damage&&k!=='worker'&&!under?Math.min(10,Math.max(0,(m.crew||0)-n('worker')))*(s.age>6)+Math.max(0,(m.haul||0)-n('trade')):0
+  if(!d.tech&&(p.used+p.pending+(d.pop||1)+held>p.cap||p.used+p.pending+(d.pop||1)+held>m.limit))return false
   const before=a.q.length
   w.command(p.id,{kind:'train',ids:[a.id],what:k,x:0,y:0})
   if(a.q.length===before)return false

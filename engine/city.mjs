@@ -415,6 +415,7 @@ function freight(w,p,m,s){
  const home=m.towns[0]
  if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'depot',m.hold)))return
  if(!t.b){
+  m.haul=0
   if(s.age<5.5)return
   t.wait=w.tick+200
   // A long haul pays best. Prefer our other towns, then the side of the map
@@ -459,10 +460,10 @@ function freight(w,p,m,s){
   return
  }
  t.failed=0;t.open=true
+ const most=m.haul=Math.min(m.keen?16:10,Math.floor(s.workers.length/4),Math.floor(gap(a,b)/2.6))
  if(!(a.rally?.id===b.id))w.command(p.id,{kind:'go',ids:[a.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
  const trucks=s.own.filter(u=>u.k==='trade')
  for(const u of trucks)if(u.job==='idle')w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
- const most=Math.min(m.keen?16:10,Math.floor(s.workers.length/4),Math.floor(gap(a,b)/2.6))
  if((s.count.trade||0)<most&&!a.q.length&&affordable(p,'trade',m.hold)&&p.used+p.pending<p.cap)
   w.command(p.id,{kind:'train',ids:[a.id],what:'trade',x:0,y:0})
 }
