@@ -1,14 +1,18 @@
 import {bakeKit} from "./kit.mjs"
 import fs from 'node:fs'
 import {spawn} from 'node:child_process'
+import {availableParallelism} from 'node:os'
 import {mesher} from './mesher.mjs'
 import {models,pose} from './models.js'
 import {types,maps,nations,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
 import {writeModelIndex} from './model_index.mjs'
 fs.mkdirSync('data',{recursive:true})
 // Nations with their own look bake beside the shared set, each in its own process.
+// Each needs about 2.5 GB, so only as many run at once as there are spare processors:
+// starting every nation together can exhaust the memory of the build machine.
 const nationArt=fs.readdirSync('vehicle-models').filter(f=>fs.existsSync('vehicle-models/'+f+'/nation.mjs'))
-const side=nationArt.map(key=>new Promise((ok,fail)=>spawn(process.execPath,['tools/bake_nation.mjs',key],{stdio:'inherit'}).on('exit',code=>code?fail(Error('Nation bake failed: '+key)):ok())))
+const bakeOne=key=>new Promise((ok,fail)=>spawn(process.execPath,['tools/bake_nation.mjs',key],{stdio:'inherit'}).on('exit',code=>code?fail(Error('Nation bake failed: '+key)):ok()))
+const waiting=[...nationArt],side=Array.from({length:Math.max(1,availableParallelism()-1)},async()=>{while(waiting.length)await bakeOne(waiting.shift())})
 const {blobs,seen,encode}=mesher(),catalog={}
 const rounds=bakeKit(types,catalog,encode)
 for(let [k,m] of Object.entries(models)){
