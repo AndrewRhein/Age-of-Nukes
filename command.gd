@@ -426,6 +426,7 @@ func draw_panel():
  elif group.size()>1:formation()
  else:single(unit)
  tactical_map()
+ if g.watch.on():g.watch.draw()
  if hover and not g.dragging and not g.showing_menu:tooltip(hover[2])
  if until>Time.get_ticks_msec():
   rect(x0+14,top-43,356,33,Color("101a1bed"))
@@ -468,13 +469,16 @@ func actions():
  var slots=["homebase","idle","workers","army","production"]
  var suffix=""
  var building=false
- if unit and not g.own(unit):
+ if g.watch.on():
+  title="Watching"
+  if unit or g.survey:slots[1]="clear"
+ elif unit and not g.own(unit):
   slots=["clear"]
   title="Enemy" if int(unit[2])>=0 else "Resource"
  elif not group and g.survey:
   slots=["clear"]
   title="Resource"
- if unit and g.own(unit):
+ if unit and g.own(unit) and not g.watch.on():
   if group.any(func(u):return u[1]=="worker") or engineering:
    building=true
    slots=[]
@@ -560,6 +564,11 @@ func actions():
    center(badge,r.end.x-21,r.position.y+13,20,11,OUT)
  if slots.size()<=5 and not building:
   var s="Right-click to issue orders."
+  if g.watch.on():
+   line(21,top+99,277,top+99,Color("91866983"))
+   txt("Click a player, unit or building.",20,top+121,13,IVORY,258,TEXT)
+   txt("Drag to move   ·   Wheel to zoom   ·   N next",20,top+145,12,Color("c0cdc8"),262,TEXT)
+   return
   if unit and unit[1]=="silo" and g.own(unit) and not unit[9] and unit.size()>34 and unit[34]:
    var armed=unit[34].has("aim")
    txt("Clear target      Launch" if armed else "Please wait" if unit[23] else "Rearm silo" if unit[34].spent else "Designate target",20,top+111,14,GOLD,262)
@@ -650,7 +659,7 @@ func overview():
    if waiting:border(r,RED)
  else:
   txt("Workers gathering",x,y+116,17,INK,165,TITLE)
-  txt("Select a worker to build.",x,y+142,13,FAINT,192,TEXT)
+  txt("Nothing being built or trained." if g.watch.on() else "Select a worker to build.",x,y+142,13,FAINT,192,TEXT)
   for i in 4:
    var xx=x+203+(room-205)*i/4.
    symbol(i,Rect2(xx,y+106,30,30))
@@ -713,7 +722,7 @@ func single(u):
   txt("%d%% complete"%int(v*100),detail,y+90,15)
   var count=staff.filter(func(a):return a[25]==u[0]).size()
   if count:txt("%d workers assigned   ·   ~%ds left"%[count,ceili(u[9]/(10.*count))],detail,y+120,14,FAINT,width)
-  else:txt("Assign a worker to resume building.",detail,y+120,14,RED,width)
+  else:txt("Nobody is building right now." if g.watch.on() else "Assign a worker to resume building.",detail,y+120,14,RED,width)
  elif u[1]=="market" and friendly and g.state.has("market"):
   market_panel(u,detail,y,width)
  elif b and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
@@ -761,7 +770,7 @@ func queue_panel(u,x,y,w):
  else:
   txt("Production queue",x,y+27,20,INK,w,TITLE)
   bar(Rect2(x,y+34,w,8),0.,Color("796744"))
-  txt("Ready for orders",x,y+60,13,FAINT,w*.6)
+  txt("Nothing in production" if g.watch.on() else "Ready for orders",x,y+60,13,FAINT,w*.6)
  var limit=int(db.queueLimit)
  right("%d / %d slots"%[q.size(),limit],x+w*.6,y+60,w*.4,13)
  var cols=limit if w>=limit*40 else ceili(limit*.5)
@@ -776,12 +785,12 @@ func queue_panel(u,x,y,w):
   var slot=q[j]
   var k=slot[0]
   var enabled=true
-  var note="Click to cancel and refund the cost."
+  var note="" if g.watch.on() else "Click to cancel and refund the cost."
   var eta=job(u) if slot[1]<=0 else "%ds"%ceili(slot[1]/rate)
-  var over=pressable(r,["cancel",int(u[0]),int(slot[2])],["info",name_for(k)+"   ·   "+eta,note],enabled)
+  var over=pressable(r,["jump",int(u[0])] if g.watch.on() else ["cancel",int(u[0]),int(slot[2])],["info",name_for(k)+"   ·   "+eta,note],enabled)
   frame(r,over,j==0)
   icon(k,r.grow(-3))
-  if over and enabled:
+  if over and enabled and not g.watch.on():
    box(r.grow(-2),Color("9527179e"))
    center("×",r.position.x,r.get_center().y+8,r.size.x,27,IVORY)
   elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),1.-slot[1]/(db.types[k].time*10.),BLACK,GOLD)
@@ -793,14 +802,14 @@ func queue_panel(u,x,y,w):
   var label_w=w-step*ready.size()
   var r=Rect2(x,y+141,label_w,23)
   if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
-  if ready:info="%d/%d +%d   ·   %s   ·   Launch"%[t.planes.size(),t.limit,t.reserved,t.strip.capitalize()]
+  if ready:info="%d/%d +%d   ·   %s"%[t.planes.size(),t.limit,t.reserved,t.strip.capitalize()]+("" if g.watch.on() else "   ·   Launch")
   else:info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
   txt(info,x,y+157,12,INK,label_w,TEXT)
   for j in ready.size():
    var plane=ready[j]
    var slot=Rect2(x+label_w+j*step,y+141,step-2,23)
    var hint="Fly to the rally point." if u[19] else "Circle the airfield."
-   var over=pressable(slot,["dispatch",int(u[0]),int(plane[4])],["info","Launch "+name_for(plane[0]),hint+" Arrivals have priority."])
+   var over=pressable(slot,["jump",int(u[0])] if g.watch.on() else ["dispatch",int(u[0]),int(plane[4])],["info",name_for(plane[0]),"Ready in the hangar."] if g.watch.on() else ["info","Launch "+name_for(plane[0]),hint+" Arrivals have priority."])
    frame(slot,over)
    icon(plane[0],slot.grow(-1))
   return
@@ -857,10 +866,10 @@ func stats(u,x,y,w,civ,friendly):
  line(x,y+121,x+w,y+121,Color("93764288"))
  var tail=d.desc
  if friendly and k in ["trade","cargo"] and u[31]=="Route blocked":tail="Route blocked. Reconnect the road or clear traffic." if k=="trade" else "Route blocked. Check the waterway between ports."
- if friendly and k=="field":tail="One worker per field. Ctrl-right-click to staff nearby plots."
+ if friendly and k=="field" and not g.watch.on():tail="One worker per field. Ctrl-right-click to staff nearby plots."
  if friendly and k=="worker":
   if u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
-  elif u[15]=="idle":tail="Right-click to work. Ctrl-right-click a field to spread out."
+  elif u[15]=="idle":tail="Waiting for work." if g.watch.on() else "Right-click to work. Ctrl-right-click a field to spread out."
   elif u[15] in ["gather","return"] and u[26]>=0:
    tail="%s   ·   %.1fs base labor per load   ·   %d queued"%[db.res[int(u[26])],g.state.gathering.ticks[int(u[26])]*.1,u[30].size()]
   elif u[15]=="build":tail="%d more sites   ·   %d queued orders"%[u[24].size(),u[30].size()]
@@ -1231,6 +1240,7 @@ func press(e):
    return
   if e.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:return
   match cmd[0]:
+   "watch":g.watch.press(cmd)
    "tab":page=cmd[1];g.set_place("")
    "resource":
     g.set_place("")
@@ -1279,7 +1289,7 @@ func press(e):
  if map_area!=null and map_area.has_point(p):
   if e.button_index==MOUSE_BUTTON_LEFT:
    if g.attack or g.choosing_rally or g.intent:g.order(mini_click(p),0)
-   else:g.minimoving=true;g.focus=mini_click(p);g.move_camera()
+   else:g.watch.manual();g.minimoving=true;g.focus=mini_click(p);g.move_camera()
   elif e.button_index==MOUSE_BUTTON_RIGHT:g.order(mini_click(p),0)
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
@@ -1333,6 +1343,7 @@ func activate(k,batch):
  g.set_place("")
  match k:
   "pause":g.flip()
+  "fast" when g.watch.on():g.watch.next_speed()
   "fast":g.speed(1 if g.state.speed==2 else 2,g.state.pause)
   "tree":toggle_tree()
   "menu":g.menu()

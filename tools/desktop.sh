@@ -38,6 +38,7 @@ node tools/islands_test.mjs
 node tools/setup_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
+node tools/watch_test.mjs
 node tools/check.mjs
 godot --headless --import
 timeout 35 godot --headless --script tools/library_test.gd
@@ -74,6 +75,9 @@ grep -q 'bomber sortie complete' "$out/runway.log"
 if grep -q 'ERROR:' "$out/runway.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=commands 2>&1 | tee "$out/commands.log"
 if grep -q 'ERROR:' "$out/commands.log"; then exit 1; fi
+timeout 60 godot --headless -- --test=watch 2>&1 | tee "$out/watch.log"
+grep -q 'Watched match verified' "$out/watch.log"
+if grep -q 'ERROR:' "$out/watch.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=launch 2>&1 | tee "$out/launch.log"
 if grep -q 'ERROR:' "$out/launch.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=groups 2>&1 | tee "$out/groups.log"

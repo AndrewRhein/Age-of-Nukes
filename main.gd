@@ -65,6 +65,7 @@ var test=""
 # --civ=4 plays a test as that nation.
 var test_civ=-1
 var test_stage=0
+var test_wait=0
 var crowd_seen={}
 var elapsed=0.
 var test_doors=0.
@@ -80,6 +81,9 @@ var sampled=-1
 var sound=true
 var panel_y=176
 var deck
+var watch
+# The setup screen is arranging a match of computer players only.
+var watching=false
 var library
 var motion=preload("res://motion.gd").new()
 var waiting_fx=[]
@@ -117,6 +121,7 @@ func _ready():
   if model.get("kit",false) and not model.get("flat",false) and not k in inspect_keys:
    inspect_keys.append(k)
  deck=preload("res://command.gd").new(self)
+ watch=preload("res://watch.gd").new(self)
  library=preload("res://library.gd").new()
  add_child(library)
  get_viewport().size_changed.connect(resize)
@@ -143,6 +148,8 @@ func _exit_tree():
  server.stop()
 
 func send(data):
+ # Someone watching has no side to give orders to.
+ if data.get("op","")=="command" and watch.on():return
  if ready_net:peer.put_data((JSON.stringify(data)+"\n").to_utf8_buffer())
 
 func network():
@@ -206,6 +213,14 @@ func network():
      set_color(6,1)
      set_civ(0,2)
      start_setup()
+    if test=="watchsetup":watch_ui()
+    if test=="watch":
+     # Computer players only, set up on the screen the menu opens.
+     var seats=int(OS.get_environment("IT_SEATS")) if OS.get_environment("IT_SEATS") else 4
+     profile.mode=int(OS.get_environment("IT_MODE")) if OS.get_environment("IT_MODE") else 1
+     profile.map=0;profile.size=2;profile.count=seats;profile.level=0;profile.resources=2;profile.god=true
+     watch_ui()
+     start_setup()
     if test=="options":options_ui()
     if test=="models":menu_mode="models";home()
     if test in ["desert","oasis","dunes"]:
@@ -252,6 +267,7 @@ func receive(p):
  elif p.has("init"):
   session=p
   deck.reset()
+  watch.reset()
   formation="unit"
   intent=""
   motion.reset(p.online)
@@ -284,6 +300,12 @@ func receive(p):
   elapsed=0.
   update_scene=true
  elif p.has("tick") and page=="game":
+  if session.get("watch",false):
+   p.dead=false
+   watch.record(p.fx,p.tick)
+   # Several steps can share a snapshot at high speed. Trail far enough
+   # behind to move evenly between them.
+   motion.buffer=maxf(1.22,p.speed*.5*1.3)
   if p.has("correction"):reconcile_replay(p.correction)
   if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
   var ending_god=state.get("god",false) and not p.god
@@ -516,15 +538,19 @@ func _process(dt):
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    delta+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
    if delta!=Vector2.ZERO:
+    watch.manual()
     focus=at(size*.5+delta.normalized()*580.*dt).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn)
     move_camera()
   repeat_delete(dt)
-  if not state.pause:visual_clock+=dt*state.speed
+  if watch.on():watch.advance(dt)
+  # The engine reports the pace it really keeps when it cannot keep up.
+  var pace=float(state.get("rate",state.speed))
+  if not state.pause:visual_clock+=dt*pace
   if update_scene:
    if last_seen:draw_intel()
    resource_grid.sync(vis,nodes,screen(Vector2.ZERO),size,zoom)
    update_scene=false
-  motion.advance(dt,state.speed,state.pause or state.win!=-1)
+  motion.advance(dt,pace,state.pause or state.win!=-1)
   # Let the last explosions play out after the clock has stopped.
   epilogue=epilogue+dt if state.win!=-1 else 0.
   vis.fx.set_clock(motion.cursor*.1+epilogue)
@@ -536,7 +562,7 @@ func _process(dt):
     if u[1]=="silo" and u[14]>0:
      pose=u.duplicate()
      pose[14]=maxf(0.,u[14]+motion.cursor-state.tick)
-    vis.update(pose,0. if state.pause else dt*state.speed,visual_clock)
+    vis.update(pose,0. if state.pause else dt*pace,visual_clock)
    elif vis.objs.has(id):vis.remove(id)
   dispatch_effects()
   vis.advance_remains(motion.cursor+epilogue*10.)
@@ -750,10 +776,10 @@ func home():
  if menu_mode=="models":
   items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
  else:
-  items=[["Single Player",setup_ui,"Set up a match against computer opponents."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
+  items=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
  for item in items:
-  menu_button(item[0],x,y,w,56,item[1],item[2])
-  y+=70
+  menu_button(item[0],x,y,w,56 if items.size()<6 else 50,item[1],item[2])
+  y+=70 if items.size()<6 else 59
  label(build_id,18,size.y-34,300,24,13,FADE)
  var keys=label("F11   Fullscreen",size.x-318,size.y-34,300,24,13,FADE)
  keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -800,7 +826,15 @@ func hosting():return page=="host"
 func in_room():return page=="lobby" and lobby.has("room")
 func setup_ui():
  show_setup("setup")
+func solo_ui():
+ watching=false
+ setup_ui()
+func watch_ui():
+ watching=true
+ setup_ui()
+func viewer():return watching and page=="setup"
 func host_ui():
+ watching=false
  show_setup("host")
 func show_setup(which):
  page=which
@@ -809,15 +843,15 @@ func show_setup(which):
  clear()
  var mode=match_mode()
  var solo=which=="setup"
- heading(("Single Player   ·   "+MODES[mode]) if solo else "Host a Game",26,14,size.x*.6,28)
- var note=label(MODE_INFO[mode] if solo else "Set everything up, then open the room. Friends take the open seats and the computer plays the rest.",size.x*.40,20,size.x*.6-26,28,14,FADE)
+ heading((("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode]) if solo else "Host a Game",26,14,size.x*.6,28)
+ var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else MODE_INFO[mode] if solo else "Set everything up, then open the room. Friends take the open seats and the computer plays the rest.",size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  seat_table()
  settings_panel()
  request_preview()
  var by=size.y-LOBBY_BOTTOM+11
  var problem=setup_problem()
- var go=menu_button("Start Game" if solo else "Open Room",size.x-286,by,270,52,start_setup if solo else open_room,"Begin the match with these settings." if solo else "Lists the game so friends can join.")
+ var go=menu_button("Start Game" if solo else "Open Room",size.x-286,by,270,52,start_setup if solo else open_room,"Watch the match with these settings." if viewer() else "Begin the match with these settings." if solo else "Lists the game so friends can join.")
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  label(problem if problem!="" else status if status!="" else "Click a team number to change it, right-click to clear it.   Hover over a setting for details.",26,by+12,size.x-490,28,14,GOLD if problem!="" or status!="" else FADE)
@@ -828,6 +862,8 @@ func leave_setup():
 
 func match_mode():
  var mode=int(profile.mode)
+ # The city start only builds up seat one, and the benchmark has no players.
+ if viewer() and mode in [2,4]:return 0
  return mini(mode,1) if hosting() else mode
 # Frontline is a duel and the benchmark always fills four seats.
 func fixed_match():return match_mode() in [3,4]
@@ -900,7 +936,7 @@ func seat_table():
    add.tooltip_text="Click to open every seat up to this one."
    continue
   var seat=profile.seats[i]
-  if i==0:
+  if i==0 and not viewer():
    var name_box=edit(profile.name,cols[0][0],y,cols[0][1],18,h)
    name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
   elif hosting():
@@ -974,20 +1010,23 @@ func settings_panel():
  # Conquest always opens in the 2000s; a later start is still possible.
  var floor_era=1 if mode==1 else 0
  var again=func():show_setup(page)
+ var modes=[0,1,3] if viewer() else [0,1] if hosting() else [0,1,2,3,4]
+ # Peaceful computer players would never finish a match among themselves.
+ var floor_level=1 if viewer() else 0
  var rows=[
-  ["Game mode",MODES.slice(0,2) if hosting() else MODES,mode,func(i):profile.mode=i;again.call(),false],
+  ["Game mode",modes.map(func(m):return MODES[m]),modes.find(mode),func(i):profile.mode=modes[i];again.call(),false],
   ["Map",db.maps,int(profile.map),func(i):profile.map=i;again.call(),fixed_map],
   ["Map size",SIZES,int(profile.size),func(i):profile.size=i;again.call(),fixed_map],
-  ["Difficulty",LEVELS,int(profile.level),func(i):profile.level=i,mode==4],
+  ["Difficulty",LEVELS.slice(floor_level),maxi(int(profile.level),floor_level)-floor_level,func(i):profile.level=i+floor_level,mode==4],
   ["Resources",PLENTY,int(profile.resources),func(i):profile.resources=i,fixed_map],
   ["Starting era",db.ages.slice(floor_era),maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map],
   ["Population limit",POPS.map(func(n):return str(n)),int(profile.pop),func(i):profile.pop=i,fixed_map],
   ["Victory",VICTORY,int(profile.victory),func(i):profile.victory=i;again.call(),fixed_map],
   ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or int(profile.victory)!=2],
-  ["Reveal map",REVEAL,int(profile.reveal),func(i):profile.reveal=i,fixed_map],
+  ["Reveal map",REVEAL,2 if viewer() else int(profile.reveal),func(i):profile.reveal=i,fixed_map or viewer()],
   ["Game speed",SPEEDS,int(profile.speed),func(i):profile.speed=i,fixed_map],
  ]
- if not hosting():rows.append(["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map])
+ if not hosting() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map])
  var w=(r.size.x-28-24)/3.
  for j in rows.size():
   var row=rows[j]
@@ -1003,7 +1042,7 @@ func settings_panel():
 
 func start_setup():
  save_profile()
- match int(profile.mode):
+ match match_mode():
   0:play(false,false)
   1:play(false,false,true)
   2:play(true,false)
@@ -1133,6 +1172,7 @@ func draw_home():
   hud.draw_circle(Vector2(cx+s*336,ty),3.5,GOLD)
 
 func play(city,stress,conquest=false,front=false):
+ var viewing=viewer()
  clear()
  page="loading"
  started=Time.get_ticks_msec()
@@ -1144,6 +1184,9 @@ func play(city,stress,conquest=false,front=false):
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god)}
  # Seat nations and colours come only from the setup screen.
  if from_setup:options.seats=profile.seats.slice(0,seat_count())
+ if viewing:
+  options.level=maxi(1,int(profile.level))
+  options.watch=true
  options.merge({"op":"solo","front":front,"conquest":conquest,"city":city,"stress":stress})
  send(options)
 
@@ -1410,6 +1453,7 @@ func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
 var delete_held=-1.
 var delete_wait=0.
 func delete_one():
+ if watch.on():return false
  var mine=selected.filter(func(id):return units.has(id) and own(units[id]))
  if mine.is_empty():
   delete_held=-1.
@@ -1437,7 +1481,7 @@ func repeat_delete(dt):
 # minimap stay free so they can look around before leaving.
 func over():return state and (state.win!=-1 or state.dead)
 func open_chat():
- if chatting or showing_menu or over() or Time.get_ticks_msec()<chat_ready:return
+ if chatting or showing_menu or over() or watch.on() or Time.get_ticks_msec()<chat_ready:return
  if deck.tree_open:deck.toggle_tree()
  dragging=false
  minimoving=false
@@ -1500,6 +1544,7 @@ func turn_place():
  checked=Vector2(-1,-1)
  check={}
 func set_place(k):
+ if watch.on():k=""
  intent=""
  choosing_rally=false
  pipe_start=0
@@ -1554,6 +1599,7 @@ func select_all(mode):
 func center_on(u):
  center_at(Vector2(u[3],u[4]))
 func center_at(pt):
+ watch.manual()
  focus=pt+Vector2.ONE*(panel_y-32)/(40.*zoom)
  move_camera()
 func headquarters():
@@ -1572,6 +1618,7 @@ func result_rect():
  var w=minf(size.x-24.,660.)
  return Rect2((size.x-w)*.5,44,w,86)
 func result_title():
+ if watch.on():return watch.title()
  if state.win==-1:return "Eliminated"
  return "Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
 func result_note():
@@ -1694,6 +1741,8 @@ func choose(p,double=false):
  var add=Input.is_key_pressed(KEY_SHIFT)
  if not add:selected=[]
  survey=0
+ # Looking at a unit is looking in on its side.
+ if watch.on() and units.has(id) and int(units[id][2])>=0:watch.follow(units[id][2])
  if not selected and not units.has(id):
   if nodes.has(id):survey=id
   else:
@@ -1751,7 +1800,7 @@ func gathering_selection():
  return selected.all(func(i):return units.has(i) and own(units[i]) and units[i][1] in ["worker","hq"])
 
 func order(pt,id):
- if not selected:return
+ if not selected or watch.on():return
  choosing_rally=false
  if intent in ["follow","guard"] and (not units.has(id) or not own(units[id])):
   deck.flash("Select a friendly unit to "+intent+".")
@@ -1803,6 +1852,7 @@ func _unhandled_input(e):
    return
   if e.keycode==KEY_H and over() and not showing_menu:headquarters();return
   if showing_menu or over():return
+  if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
   if deck.hotkey(e):return
   match e.keycode:
@@ -1830,7 +1880,7 @@ func _unhandled_input(e):
   mouse=e.position
   if pan:
    if page=="inspect":spin+=e.relative.x*.009
-   else:focus=at(size*.5-e.relative).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn);move_camera()
+   else:watch.manual();focus=at(size*.5-e.relative).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn);move_camera()
   if minimoving:focus=mini_click(mouse);move_camera()
  if not e is InputEventMouseButton:return
  mouse=e.position
@@ -1840,6 +1890,9 @@ func _unhandled_input(e):
  if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect" and e.button_index==MOUSE_BUTTON_LEFT:pan=e.pressed
  if page=="game" and state and e.pressed and (mouse.y>=size.y-panel_y or mouse.y<32):
   if not over() or deck.map_area.has_point(mouse) and e.button_index==MOUSE_BUTTON_LEFT:deck.press(e)
+  return
+ if page=="game" and state and watch.on():
+  watch_click(e)
   return
  if e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
   if page=="inspect":
@@ -1884,6 +1937,23 @@ func _unhandled_input(e):
   elif choosing_rally or attack or intent:order(at(mouse),pick(mouse))
   elif e.double_click:choose(mouse,true)
   else:dragging=true;origin=mouse
+# Watching: drag the ground to move, click to look closer, wheel to zoom.
+func watch_click(e):
+ if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+  if e.pressed and not watch.area().has_point(mouse):watch.wheel(e.button_index==MOUSE_BUTTON_WHEEL_UP)
+ elif e.button_index==MOUSE_BUTTON_LEFT:
+  if not e.pressed:
+   minimoving=false
+   if pan and mouse.distance_to(origin)<5:choose(mouse)
+   pan=false
+  elif watch.area().has_point(mouse):deck.press(e)
+  else:
+   pan=true
+   origin=mouse
+ elif e.button_index==MOUSE_BUTTON_RIGHT and e.pressed:
+  selected=[]
+  survey=0
+  refresh()
 func _input(e):
  if chatting and page=="game" and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
   close_chat()
@@ -1893,7 +1963,10 @@ func _input(e):
   if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect":pan=false
   if e.button_index==MOUSE_BUTTON_LEFT:
    minimoving=false
-   if get_viewport().gui_get_hovered_control()!=null:dragging=false;pipe_start=0
+   if get_viewport().gui_get_hovered_control()!=null:
+    dragging=false
+    pipe_start=0
+    if watch.on():pan=false
 func line_price(preview):
  var count=preview.get("route",[]).size()
  if not count:return "No clear route"
@@ -2698,6 +2771,102 @@ func qa():
    return
   print("Setup screen launch verified")
   get_tree().quit()
+  return
+ if test=="watch":
+  if not state or not deck.buttons or elapsed<.25:return
+  var fail=func(why):
+   printerr("ERROR: watched match: ",why)
+   get_tree().quit(52)
+  var press=func(code):
+   var key=InputEventKey.new()
+   key.pressed=true
+   key.keycode=code
+   _unhandled_input(key)
+  var click=func(p,button=MOUSE_BUTTON_LEFT):
+   for down in [true,false]:
+    var e=InputEventMouseButton.new()
+    e.button_index=button
+    e.pressed=down
+    e.position=p
+    _unhandled_input(e)
+  var table=func(cmd):
+   for b in deck.buttons:
+    if b[1]==cmd:return b[0].get_center()
+   return Vector2.ZERO
+  match test_stage:
+   0:
+    if not watch.on() or session.players.any(func(p):return p.name==profile.name) or state.god:fail.call("setup");return
+    if watch.board().size()!=session.players.size() or session.players.size()!=seat_count():fail.call("table");return
+    if vis.visibility.get_pixel(3,3).r<.9 or vis.visibility.get_pixel(vis.mapn-3,vis.mapn-3).r<.9:fail.call("fog");return
+    if not watch.action:fail.call("camera should start with the action");return
+    snap_qa("start")
+    click.call(table.call(["watch","player",1]))
+    test_stage=1
+    elapsed=0.
+   1:
+    if int(session.seat)!=1 or watch.action:fail.call("follow from the table");return
+    var home_at=watch.home_of(1)
+    if test_wait==0 and focus.distance_to(home_at)>12.:fail.call("camera did not visit");return
+    # A click on someone else's building looks in on them.
+    var third=2 if session.players.size()>2 else 0
+    var other=units.values().filter(func(u):return int(u[2])==third and u[1]=="hq")[0]
+    if test_wait==0:
+     test_wait=int(other[0])
+     center_on(other)
+     elapsed=0.
+     return
+    click.call(screen(Vector2(other[3],other[4])))
+    if int(session.seat)!=third or selected!=[int(other[0])]:fail.call("follow from the field");return
+    test_stage=2
+    elapsed=0.
+   2:
+    if not own(one()) or deck.buttons.any(func(b):return b[1][0]=="cancel" or b[1][0]=="do" and b[1][1] in ["demolition","rally","worker","attack"]):fail.call("orders offered");return
+    var hp=units.size()
+    press.call(KEY_DELETE)
+    press.call(KEY_X)
+    press.call(KEY_ENTER)
+    click.call(size*.4,MOUSE_BUTTON_RIGHT)
+    if attack or place or chatting or order_marks or units.size()!=hp:fail.call("took an order");return
+    press.call(KEY_1)
+    if int(session.seat)!=0:fail.call("number key");return
+    # Drag, then zoom around the pointer.
+    var was=focus
+    for step in 3:
+     var e=InputEventMouseButton.new() if step!=1 else InputEventMouseMotion.new()
+     e.position=size*.4+Vector2(60*step,0)
+     if step==1:e.relative=Vector2(90,0)
+     else:
+      e.button_index=MOUSE_BUTTON_LEFT
+      e.pressed=step==0
+     _unhandled_input(e)
+    if focus.distance_to(was)<1. or pan or dragging:fail.call("drag");return
+    var under=at(size*.4)
+    mouse=size*.4
+    watch.wheel(false)
+    if at(size*.4).distance_to(under)>.1:fail.call("zoom");return
+    zoom=FIELD_ZOOM
+    move_camera()
+    for i in 3:watch.next_speed()
+    press.call(KEY_C)
+    test_stage=3
+    elapsed=0.
+   3:
+    if elapsed<1.:return
+    if int(state.speed)!=[1,2,4,8][3] or not watch.action:fail.call("speed");return
+    if state.tick<float(OS.get_environment("IT_TICKS") if OS.get_environment("IT_TICKS") else "300"):return
+    if watch.board().any(func(r):return not r[1] and (r[5]<1 or r[7]<3)):fail.call("someone is not playing");return
+    snap_qa("later")
+    # A player who drops out is left behind. The end names the winner.
+    var out=int(session.seat)
+    state.board[out][1]=true
+    watch.advance(.1)
+    if int(session.seat)==out:fail.call("stayed with a beaten player");return
+    state.win=int(session.seat)
+    ui_tag=""
+    refresh()
+    if result_title()!=session.players[int(session.seat)].name+" wins" or not over():fail.call("result "+result_title());return
+    print("Watched match verified at tick ",state.tick," pace ",state.rate," losses ",watch.board().map(func(r):return int(r[8]))," camera on ",watch.goal)
+    get_tree().quit()
   return
  if test=="commands":
   if not state or not deck.buttons or elapsed<.25:return

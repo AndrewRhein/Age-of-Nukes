@@ -53,6 +53,19 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 - Press Enter during a match to open chat, and Enter again to send and close it. Messages show the commander's name on the left. In solo play, send `/god` or `god mode` (or turn on God mode on the setup screen) for infinite resources, full map vision, instant construction and training, and the maximum population. Turning it off restores the stockpile from before activation. Multiplayer rejects the command for every seat. Press Escape to cancel a draft.
 - Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
 
+## Watching computer players
+
+Choose **Watch a Match** on the main menu to set up a match in which every seat is a computer player. Pick 2 to 12 seats, nations, colours, teams, map and rules as usual, in Standard, Conquest or Frontline mode, on Standard or Veteran difficulty. God mode, the city start and the benchmark are for matches you play yourself.
+
+- The whole map is in view from the start. What you see never reaches the computer players: they still know only what they have scouted, and the same match plays out the same way with or without a viewer (`node tools/watch_test.mjs` checks this).
+- The camera goes to the biggest fight by itself and looks in on each city in turn while it is quiet. Moving the map yourself switches this off. **C** or the button under the table switches it back on.
+- The table at the top right lists every player: population, army, buildings and units lost. Hover for era, workers and scores. Click a row, or press 1 to 9 (0 for the tenth), to visit that player. **N** goes to the next one.
+- Click any unit or building to look closer. The panels then show that player's supplies, production queues, research, workers and orders. **F2** opens their technology tree.
+- Drag the ground, or use WASD, the arrows or the minimap, to move. The mouse wheel zooms in and out. Space pauses, and the speed button steps through 1×, 2×, 4× and 8×. A large match runs as fast as the PC can manage.
+- Nobody watching can give orders. The match ends when one side is left, and the result banner names the winner.
+
+`engine/bridge.mjs` runs the match with `watch: true` and sends a `board` with one line per player. [watch.gd](watch.gd) holds the table, the camera and the keys.
+
 ## Scouting and the minimap
 
 In solo play, turning off God mode restores your earlier sightings of buildings, harvestable resources and oil gauges outside current vision. Sites you can still see show their current state. The match keeps any harvesting, construction and destruction that occurred while God mode was on.
