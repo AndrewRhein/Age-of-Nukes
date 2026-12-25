@@ -38,7 +38,37 @@ try{
  function send(m){socket.write(JSON.stringify(m)+'\n')}
  function command(kind,what,ids,x=0,y=0,target=0){send({op:'command',data:{kind,what,ids,x:x*100,y:y*100,target}})}
  assert.equal((await next()).token,'test')
+ // Clients that have not opted in still get complete repeated frames.
+ const fullMap={op:'solo',count:2,civ:0,name:'Viewer',map:0,level:0,reveal:2,size:0}
+ send(fullMap)
+ await next(v=>v.init)
+ send({op:'speed',speed:1,pause:true})
+ const original=await next(v=>v.pause)
+ send({op:'speed',speed:1,pause:true})
+ const legacy=await next()
+ assert(receivedFog&&legacy.fog===original.fog&&legacy.shade===original.shade)
  send({op:'reuse-fog'})
+ // Reopen an identical, fully visible map, then change its dimensions.
+ // Every match needs its own first pair even for identical visibility.
+ for(const size of [0,0,1,2,3]){
+  send({...fullMap,size,watch:size===3})
+  const init=await next(v=>v.init)
+  const cells=Buffer.from(init.terrain,'base64').length
+  const first=await next(v=>v.tick!==undefined)
+  assert(receivedFog)
+  assert.deepEqual(Buffer.from(first.fog,'base64'),Buffer.alloc(cells,255))
+  assert.deepEqual(Buffer.from(first.shade,'base64'),Buffer.alloc(2*cells))
+  send({op:'speed',speed:1,pause:true})
+  await next(v=>v.pause)
+  assert(!receivedFog,'An unchanged full map should be reused')
+  if(init.watch){
+   send({op:'follow',seat:1})
+   const followed=await next()
+   assert(!receivedFog&&followed.fog===first.fog&&followed.shade===first.shade)
+   assert(followed.units.some(u=>u[2]===1&&u[1]==='hq'&&u[17].length))
+  }
+ }
+ send({op:'reset'})
  for(let civ=0;civ<4;civ++){
   send({op:'solo',count:4,civ,name:'Test',level:1,map:civ%3,city:true,stress:false})
   const world=await next(v=>v.init)
@@ -157,6 +187,12 @@ try{
    assert(changed.length+gone.length>0,'Expected a remote harvest')
    command('chat','/god',[])
    const normal=await next(s=>!s.god)
+   const mask=Buffer.from(paused.shade,'base64')
+   assert.equal(mask.length,light.length*2)
+   for(let j=0;j<light.length;j++){
+    assert.equal(mask[2*j],0)
+    assert.equal(mask[2*j+1],light[j]===255?0:light[j]?112:222)
+   }
    assert.equal(normal.fog,paused.fog)
    assert.deepEqual(normal.drain.filter(([id])=>unknown.has(id)),changed.map(([id])=>[id,0]))
    assert.deepEqual((normal.correction?.restored||[]).filter(id=>unknown.has(id)),gone)
