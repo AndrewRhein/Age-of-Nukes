@@ -39,10 +39,21 @@ const risky=(m,a)=>m.threats.some(t=>gap(t,a)<12)
 // there is a vacancy, and never throw away a load.
 function employ(w,p,m,s){
  const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
+ const previous=m.blockedGatherers
+ const blocked=m.blockedGatherers=new Map()
  for(const u of crew){
   if(u.job==='idle'&&u.cargo)deliver(w,u)
-  if(extracting(u)){counts[u.resource]++;assigned.set(u.source,(assigned.get(u.source)||0)+1)}
-  else if(u.job==='idle'&&!u.cargo&&!(u.fled>w.tick))idle.push(u)
+  if(extracting(u)){counts[u.resource]++;assigned.set(u.source,(assigned.get(u.source)||0)+1);continue}
+  if(u.cargo||u.route.length||u.fled>w.tick||u.defending)continue
+  if(u.job==='idle'){idle.push(u);continue}
+  if(u.job!=='blocked'||!u.task)continue
+  // Give the normal patch retry time to use a reopened route. After six
+  // seconds, consider reachable work without dropping the original job
+  // unless we can actually send the worker somewhere.
+  const last=previous?.get(u.id)
+  const since=last?.task===u.task?last.since:w.tick
+  blocked.set(u.id,{task:u.task,since})
+  if(w.tick-since>=60)idle.push(u)
  }
  const base=crew.length<16?[6,3.6,1]:p.era?[5,2.4,2.8]:[5,3.2,2]
  const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/(p.stock[r]+150))))
@@ -63,6 +74,8 @@ function employ(w,p,m,s){
   if(r===0)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
   if(!best)return false
   w.order(u,best.x,best.y,best)
+  if(u.job!=='gather')return false
+  blocked.delete(u.id)
   assigned.set(best.id,(assigned.get(best.id)||0)+1);counts[r]++
   return true
  }

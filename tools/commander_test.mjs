@@ -266,3 +266,46 @@ console.log('Pass: fog of war, last known positions, counters and quiet routes')
  assert(field.size>3,'expects something even before scouting')
 }
 console.log('Pass: massed offensives, small raids, timely retreat and lobby population limits')
+
+// A sealed crossing leaves a bot on its own bank. After a short retry
+// window it can work a different patch with a reachable drop-off. A
+// loaded worker cut off from its depot keeps the cargo for recovery.
+{
+ const w=start({peace:true,conquest:false}),p=w.players[1]
+ const n=w.n
+ const cut=90
+ const others=w.players.map(a=>a.hq)
+ p.hq.x=73.5;p.hq.y=101.5
+ w.ids=Object.fromEntries(others.map(a=>[a.id,a]))
+ w.owned=others.slice();w.objs=others.slice()
+ w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0)
+ for(const a of others)w.footprint(a,j=>{w.block[j]=a.id})
+ for(let y=0;y<n;y++)w.land[cut+y*n]=0
+ w.layoutChanged()
+ const depot=w.add(1,'depot',83,101)
+ const stranded=w.add(1,'worker',85.5,101.5)
+ const loaded=w.add(1,'worker',96.5,101.5)
+ const remote=w.node(97,104,1)
+ p.stock.fill(0)
+ w.recount()
+ w.order(stranded,remote.x,remote.y,remote)
+ loaded.cargo=14;loaded.carry=1
+ run(w,120)
+ assert.equal(stranded.job,'blocked','keep retrying if there is no alternative')
+ assert.equal(loaded.job,'blocked')
+ assert.equal(loaded.cargo,14)
+ const local=w.node(83,97,1)
+ run(w,420)
+ assert.equal(stranded.task?.x,local.x)
+ assert.equal(stranded.source,local.id)
+ assert(p.delivered[1]>0,'cut-off crew did not resume delivering Timber')
+ assert.equal(loaded.job,'blocked')
+ assert.equal(loaded.cargo,14)
+ const deliveries=p.delivered[1]
+ w.land[cut+101*n]=1
+ w.layoutChanged()
+ run(w,110)
+ assert.equal(loaded.cargo,0)
+ assert(p.delivered[1]>=deliveries+14)
+}
+console.log('Pass: empty-handed bot crews find reachable work; isolated loads survive until delivery')

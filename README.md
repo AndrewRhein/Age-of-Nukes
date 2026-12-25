@@ -217,6 +217,8 @@ Computer players run the same economy, queues, market and rules as you. They get
 
 **Cities.** They grow outward in districts and found more towns with Town Centers, usually two or three. They add housing, crop farms, offices, camps next to distant crews, spare factories and defenses as they can afford them, and move workers to whatever is short. They research gathering, weapons and unit upgrades. Computer players train up to 58 workers on Standard and Peaceful and up to 84 on Veteran.
 
+Workers cut off from their assigned patch give it six seconds to reopen, then take reachable work if they are empty-handed. They keep loaded cargo for delivery and continue retrying the original job if no alternative is reachable.
+
 **Trade.** They sell surplus goods and buy what they lack at the shared market prices. Once the city stands they build two distant warehouses, join them with a road and run ten or more trade trucks for Steel. On island maps they use fishing boats and container ships. Cutting that road or sinking those ships hurts them.
 
 **Counters.** Dogs, scouts and drones look for your army, and the army they train answers what they have seen: anti-air for aircraft, rockets and armor for tanks, machine guns and splash for infantry. Choices come from each unit's own weapon, armor, range and price, so a new nation or unit needs no special list. Each computer player also has a style of its own (armor, infantry, artillery, airborne, raiding or balanced).
