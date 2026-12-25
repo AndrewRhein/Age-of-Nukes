@@ -975,7 +975,9 @@ func update_kit(rig,u,d,seat,air,time,action):
    "tail":part.rotation.z=time*31.
    "stabL","stabR":
     var side=1. if model.keys[j]=="stabL" else -1.
-    part.rotation.z=clampf(rig.tail_pitch+side*rig.tail_roll,-.32,.32)
+    # Canards sit ahead of the wing, so they pitch the other way.
+    var turn=-1. if model.get("canard",false) else 1.
+    part.rotation.z=clampf(rig.tail_pitch*turn+side*rig.tail_roll,-.32,.32)
    "gear":
     var lowered=1. if rig.get("lower_gear",not air) else 0.
     rig.gear=move_toward(rig.get("gear",lowered),lowered,minf(.12,maxf(0.,time-rig.get("gear_time",time)))*2.8)
