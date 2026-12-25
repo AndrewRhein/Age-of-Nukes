@@ -2,6 +2,8 @@
 
 France is nation 0 in `engine/roster.mjs` and has drawn the shared set until now. Same method as `russia/PLAN.md`. References are what the game draws today: `tools/kit.mjs` for units, `building-standard/buildings/` for buildings. Roles and files are in `roster.json`.
 
+**Status, Dec 25, 2026:** every row below is built. `nation.mjs` lists which file plays which role; `node tools/bake_nation.mjs france` bakes it.
+
 The shared ground vehicles are Russian machines, so France needs its own for every ground role.
 
 | Role | French version | Start from | Work |
@@ -47,7 +49,7 @@ The shared ground vehicles are Russian machines, so France needs its own for eve
 | `carrier` | Charles de Gaulle | navies/10-fr-cdg | reuse |
 | `tender` | Jacques Chevallier support ship as a repair ship | russia/51-ru-irtysh, navies/40 | new |
 | `rifle` | Rifleman, HK416F | russia/61-ru-rifle | new |
-| `mg` | Minimi gunner | vehicles/80-fr-minimi | reuse |
+| `mg` | Minimi gunner | vehicles/80-fr-minimi | reuse, copied so it keeps its camouflage |
 | `rocket` | Akeron MP gunner | vehicles/74-us-javelin | new |
 | `manpad` | Mistral gunner, from the shoulder (the real one uses a stand) | russia/65-ru-manpad | new |
 | `sniper` | FR F2 sniper (`vehicles/81-fr-hecate` lies prone and cannot walk) | vehicles/95-ru-svd | new |

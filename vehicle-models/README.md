@@ -10,6 +10,7 @@
 - Models in `ground-vehicles/`, `navies/`, `projectiles/` and `civilians/` keep the look of those viewers in the game: `tools/kit.mjs` bakes their graded paint, textures and height maps, and `real.gdshaderinc` repeats the weathering, shadows and sunlight. Pictures for the in-game library are in `data/library/`.
 - `index.html`: the viewer and helper kit. `BRIEF.md`, `BRIEF_NAVAL.md`, `BRIEF_SOLDIER.md` and `AIRCRAFT.md`: the build rules.
 
+- `russia/`, `france/`: the units of one nation, its role table (`nation.mjs`), plan and builder brief. The buildings are in `building-standard/<nation>/`.
 - `building-standard/`: **the approved look for all buildings**, with rules, shared kit, two finished examples and the rebuild checklist. Start there for any building work. Its models are references and are not in the game yet.
 
 ## View the gallery

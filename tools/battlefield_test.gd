@@ -28,7 +28,7 @@ func test():
  var terrain=PackedByteArray()
  terrain.resize(208*208)
  terrain.fill(220)
- vis.battlefield({"players":[{"civ":0}],"stress":false,"terrain":Marshalls.raw_to_base64(terrain),"nodes":[]})
+ vis.battlefield({"players":[{"civ":1}],"stress":false,"terrain":Marshalls.raw_to_base64(terrain),"nodes":[]})
  game.hud.draw.connect(game.show_fx)
  game.move_camera()
  for k in game.db.types:

@@ -35,7 +35,7 @@ function loadStandard(id){
   ctx.window=ctx
   vm.runInContext(stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
   vm.runInContext(standardKit,ctx,{filename:'building-kit.js'})
-  if(own)vm.runInContext(read(standard+'/'+own.buildings+'-kit.js'),ctx,{filename:own.buildings+'-kit.js'})
+  for(const k of own?.kits||(own?[own.buildings]:[]))vm.runInContext(read(standard+'/'+k+'-kit.js'),ctx,{filename:k+'-kit.js'})
   vm.runInContext(read(dir+'/'+file),ctx,{filename:file})
   return ctx
  })()
@@ -396,10 +396,12 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const [id,ratio,yaw,socket,tip,from]=config
  folder=from||folder
  const model=load(folder,id),{root,spec,groups}=model,d=types[k]
+ // How finely camouflage is cut into triangles, in tiles.
+ if(own?.patch&&!d.air)model.fine=own.patch
  const rotor=k==='apache'||k==='lift'
  if(yaw&&yaw!=='pintle')groups[yaw].rotation.y=0
  if(k==='atGun')groups.BG.rotation.z=.08
- if(k==='mlrs')groups.B.rotation.z=.23
+ if(k==='mlrs')(groups.B||groups.GN).rotation.z=.23
  // A radar that keeps turning on its own, whatever the hull does.
  const dome=own?.domes?.[k]
 
@@ -505,6 +507,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,exhaust,
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
   ...d.b?siteStates(k,portrait):{},
+  ...own?.canards?.includes(k)?{canard:true}:{},
   turret:!!yaw,recoil:['tank','heavyTank','lightTank','arty','atGun'].includes(k)?.113:.046}
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
 }
