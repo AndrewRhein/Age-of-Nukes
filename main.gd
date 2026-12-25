@@ -81,7 +81,7 @@ var sampled=-1
 var sound=true
 var panel_y=176
 var deck
-var watch
+var watch=preload("res://watch.gd").new(self)
 # The setup screen is arranging a match of computer players only.
 var watching=false
 var library
@@ -121,7 +121,6 @@ func _ready():
   if model.get("kit",false) and not model.get("flat",false) and not k in inspect_keys:
    inspect_keys.append(k)
  deck=preload("res://command.gd").new(self)
- watch=preload("res://watch.gd").new(self)
  library=preload("res://library.gd").new()
  add_child(library)
  get_viewport().size_changed.connect(resize)
