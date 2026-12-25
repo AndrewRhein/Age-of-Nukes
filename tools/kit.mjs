@@ -62,7 +62,7 @@ function load(folder,id,aim=false){
  vm.runInContext(real?(folder===navies?navyKit:landKit):stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
  // Preserve the viewer's group origins while combining the small pieces into rigid parts.
  let src=read(folder+'/'+filename)
-  .replace(/const (T|G|MG|GN|TG|BG|TR|U|E|P|B|cr|cornG) *= *group\(([^()\n]*)\)/g,(all,name,args)=>name==='B'&&id!==13&&id!==14?all:'const '+name+'=tagPart("'+name+'",group('+args+'))')
+  .replace(/const (T|G|MG|GN|TG|BG|TR|U|E|P|B|cr|cornG) *= *group\(([^()\n]*)\)/g,(all,name,args)=>name==='B'&&!mine&&id!==13&&id!==14?all:'const '+name+'=tagPart("'+name+'",group('+args+'))')
   .replace(/const (\w+) = group\(MX, (?:HY, 0, root|0, 0)\);/g,'$& $1.userData.part="rotor";')
   .replace(/const g = group\(TRX, TRY, TRZ\+dz\);/g,'$& g.userData.part="tail";')
  // A shorter stack of the same floors keeps the tower inside the fixed camera.
@@ -575,12 +575,13 @@ function infantry(catalog,k){
  const span=Math.max(2*radius,top+bottom)*1.055
  const frame=legacy?{span:1.92,anchor:.576}:{span,anchor:.5+(top-bottom)/(2*span)}
  // Paint graded for the realistic viewer is darker than the older flat colours.
- const light=models[0].real?2.1:1.33
+ // own.photo draws them with the artifact's light, grain and dirt instead.
+ const light=models[0].real?2.1:1.33,draw=(...a)=>own?.photo?photo(...a,{meters:1/scale,grime:.4,gain:1.2}):raster(...a,light)
  const portrait=next++,spec=models[0].spec
- raster(atlas,portrait,side,frames[clips.aim],{},0,null,light)
+ draw(atlas,portrait,side,frames[clips.aim],{},0,null)
  catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:tips[clips.aim],turret:false,tips,clips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
- for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,light)
+ for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)draw(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame)
  let clipped=0
  for(let y=0;y<sheet.height;y++)for(let x=0;x<sheet.width;x++){
   if(x%n!==0&&y%n!==0&&x%n!==n-1&&y%n!==n-1)continue
@@ -825,7 +826,7 @@ function warships(types,catalog,encode){
 // The attack boat is the Virginia class and the missile boat the Ohio class.
 // Ohio's authored covers are lifted off the hull and drawn as one hinged mesh.
 function submarines(catalog,encode){
- for(const [k,id,length,raise,tubes=24] of own?.submarines||[['sub',38,4.94,1.2],['missileSub',4,6.12,1.4]]){
+ for(const [k,id,length,raise,tubes=24,inboard=1.33] of own?.submarines||[['sub',38,4.94,1.2],['missileSub',4,6.12,1.4]]){
   const model=load(own?.folder||navies,id),{root,spec,file}=model,lids=[]
   root.traverse(o=>{if(k==='missileSub'&&/^hatch_\d+$/.test(o.name))lids.push(o)})
   // Forward tubes first, starboard then port.
@@ -837,7 +838,7 @@ function submarines(catalog,encode){
    const r=Math.min(cover.max.x-cover.min.x,cover.max.z-cover.min.z)*.42
    // The empty tube under the cover.
    const hole=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.12,20),new THREE.MeshStandardMaterial({color:0x040506}))
-   hole.position.set(at(o).x,at(o).y-.01,s*(Math.abs(at(o).z)-1.33));hole.name='silo-mouth';root.add(hole)
+   hole.position.set(at(o).x,at(o).y-.01,s*(Math.abs(at(o).z)-inboard));hole.name='silo-mouth';root.add(hole)
    return hole
   })
   root.updateMatrixWorld(true)
@@ -1046,18 +1047,21 @@ export function bakeNation(nation,types,catalog,encode){
  own=nation
  // Trial bake of a few soldiers: only their sheets are written.
  if(own.only){for(const k of own.only)infantry(catalog,k);return}
- sprites=JSON.parse(fs.readFileSync('data/building-sprites-'+own.key+'.json','utf8'))
+ // A nation of units only (no "buildings") keeps every shared building.
+ const builds=!!own.buildings
+ if(builds)sprites=JSON.parse(fs.readFileSync('data/building-sprites-'+own.key+'.json','utf8'))
  const share='shared-'+own.key,top='tops-'+own.key
- for(const [folder,list] of [[own.folder,own.vehicles],[own.folder,own.planes],[standard,guns]])
+ for(const [folder,list] of [[own.folder,own.vehicles],[own.folder,own.planes],...builds?[[standard,guns]]:[]])
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,{})
- standardSites(types,catalog)
- facilities(types,catalog,encode)
+ if(builds){standardSites(types,catalog);facilities(types,catalog,encode)}
  submarines(catalog,encode)
  warships(types,catalog,encode)
  freight(types,catalog,encode)
  for(const k of Object.keys(own.soldiers))infantry(catalog,k)
  workerSprite(catalog)
- dogSprite(types,catalog)
+ // Without a file of its own a nation shares the scout dog and the small drone.
+ if(own.dog)dogSprite(types,catalog)
+ if(own.fpv)fileDrone(catalog,encode,own.folder,own.fpv)
  if(next>256)throw Error('Portrait atlas overflow: '+own.name)
  for(const entry of Object.values(catalog)){entry.shared=share;entry.tops=top;for(const s of entry.skins||[])s.shared=share}
  fs.writeFileSync('art/'+share+'.png',PNG.sync.write(atlas))
@@ -1133,7 +1137,6 @@ function facilities(types,catalog,encode){
 // A real FPV strike quad, about half a tile across: carbon X frame, four motors with
 // two-blade props, battery on top, camera up front and an RPG warhead strapped below.
 function droneModel(catalog,encode){
-  const key='fpv'
   const root=new THREE.Group(),mat=color=>new THREE.MeshStandardMaterial({color:new THREE.Color(color).convertSRGBToLinear()})
   const team=mat(0x306ae0),carbon=mat(0x1e2124),stack=mat(0x2f3338),motor=mat(0x50565c),bell=mat(0x9aa0a6),
    cell=mat(0x3e444b),prop=mat(0x3a3f44),olive=mat(0x5e6644),nose=mat(0x4b5136),lens=mat(0x0e1012),strap=mat(0x26292c)
@@ -1168,9 +1171,25 @@ function droneModel(catalog,encode){
    box(id,prop,x,.038,z,.15,.004,.016)
    tube(id,bell,x,.038,z,.006,.008)
   }
-  const batches=collect({root,team},1,new V(),parts,o=>o.name)
-  const portrait=next++,frame=raster(atlas,portrait,side,batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()])),0,null,1.29)
+  droneTile(catalog,encode,collect({root,team},1,new V(),parts,o=>o.name),parts,'kit')
+}
+// A nation's own drone comes from a file, resting on the ground. The game flies
+// it by the middle of its frame, just under the four propellers.
+function fileDrone(catalog,encode,folder,id){
+ const base=load(folder,id),parts={}
+ base.root.updateMatrixWorld(true)
+ base.root.traverse(o=>{const p=o.userData.part;if(p?.startsWith('blade'))parts[p]=o.getWorldPosition(new V())})
+ const blades=Object.values(parts)
+ if(blades.length!==4)throw Error('A drone needs four propellers: '+base.file)
+ const lift=new V(0,.038-blades.reduce((t,p)=>t+p.y,0)/4,0)
+ base.root.position.add(lift);base.root.updateMatrixWorld(true)
+ for(const p of blades)p.add(lift)
+ const part=o=>{for(let q=o;q;q=q.parent)if(parts[q.userData.part])return q.userData.part;return 'body'}
+ droneTile(catalog,encode,collect(base,1,new V(),parts,part),parts,base.file)
+}
+function droneTile(catalog,encode,batches,parts,source){
+  const key='fpv',portrait=next++,frame=raster(atlas,portrait,side,batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()])),0,null,1.29)
   const keys=Object.keys(batches),width=.5
-  catalog[key]={kit:true,name:key,source:'kit',portrait,...frame,footprint:[width,width],s:1,keys,
+  catalog[key]={kit:true,name:key,source,portrait,...frame,footprint:[width,width],s:1,keys,
    frames:[keys.map(k=>[encode(batches[k]),...(parts[k]||new V()).toArray()])],tip:null,tipPart:0,turret:false}
  }
