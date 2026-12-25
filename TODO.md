@@ -28,6 +28,7 @@ These requests supersede older rules in the play guide. Check items off when the
 
 ## Economy, match rules and interface
 
+- [x] Watch a match of computer players only, with the whole map in view (Dec 24).
 - [x] Bring Steel home via road-bound warehouse trucks or container vessels between docks and naval yards. Support road bends, rally orders, blockades and repairs.
 - [x] Hook dedicated truck and container vessel art to the existing trade and cargo roles once available.
 - [x] Make steel deposits last much longer and look metallic.
