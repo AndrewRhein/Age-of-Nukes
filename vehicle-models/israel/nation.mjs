@@ -26,6 +26,8 @@ export default {
   recovery:[15,.28],
   truck:[16,.26],
  },
+ // The sandy army paint bakes greyer than it is, so warm it. Applies to land vehicles and helicopters.
+ light:[1.24,1.17,1],
  // [file, tiles]: every aircraft is drawn at about the size of its role
  planes:{drone:[21,2.3],strikeDrone:[22,2.75],apache:[24,4.7],lift:[25,5.3],fighter:[26,3.35],jet:[27,3.3],cas:[28,3.3],bomber:[29,4.6],airlift:[30,5.4],awacs:[31,5.2]},
  // where rounds leave, in the model's metres

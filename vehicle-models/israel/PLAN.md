@@ -2,6 +2,8 @@
 
 Israel is a new nation at the end of the list in `engine/roster.mjs`. Same method as `russia/PLAN.md` and `france/PLAN.md`. References are what the game draws today: `tools/kit.mjs` for units, `building-standard/buildings/` for buildings. Roles and files are in `roster.json`.
 
+**Status, Dec 25, 2026:** every row below is built. `nation.mjs` lists which file plays which role; `node tools/bake_nation.mjs israel` bakes it.
+
 | Role | Israeli version | Start from | Work |
 |---|---|---|---|
 | `humvee` | Plasan SandCat with a remote 12.7 mm gun | russia/01-ru-tigr, france/01-fr-vbl | new |

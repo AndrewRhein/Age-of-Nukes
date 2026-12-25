@@ -206,7 +206,7 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
     const k=(A[5]+B[5]+C[5])/3;let rgb=[base.r*k,base.g*k,base.b*k]
     if(map){texel(map,mat.map,(A[3]+B[3]+C[3])/3,(A[4]+B[4]+C[4])/3);rgb=rgb.map((x,i)=>x*TEXEL[i])}
     else if(mat.map)rgb=rgb.map(x=>x*.95)
-    if(model.light)rgb=rgb.map(x=>Math.min(1,x*model.light))
+    if(model.light)rgb=rgb.map((x,i)=>Math.min(1,x*(model.light[i]??model.light)))
     b.paint.push(code(rgb[0])<<16|code(rgb[1])<<8|code(rgb[2]))
    }
    for(let i=0;i<(idx?.length??v.count);i+=3){const [x,y,z]=idx?[idx[i],idx[i+1],idx[i+2]]:[i,i+1,i+2];face(at(x),at(y),at(z),0)}
@@ -400,7 +400,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const rotor=k==='apache'||k==='lift'
  // How finely camouflage is cut into triangles, in tiles.
  if(own?.patch&&!d.air)model.fine=own.patch
- // Lifts dark army paint to the brightness of the shared vehicles.
+ // Lifts dark army paint to the brightness of the shared vehicles. One number, or one each for red, green and blue.
  if(own?.light&&(!d.air||rotor)&&!d.b)model.light=own.light
  if(yaw&&yaw!=='pintle')groups[yaw].rotation.y=0
  if(k==='atGun')groups.BG.rotation.z=.08
