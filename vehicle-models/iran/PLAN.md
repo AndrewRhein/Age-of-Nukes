@@ -2,6 +2,8 @@
 
 Iran is a new nation at the end of the list in `engine/roster.mjs`. Same method as `israel/PLAN.md`. References are what the game draws today: `tools/kit.mjs` for units, `building-standard/buildings/` for buildings. Roles and files are in `roster.json`.
 
+**Status, Dec 25, 2026:** every row below is built. `nation.mjs` lists which file plays which role; `node tools/bake_nation.mjs iran` bakes it.
+
 The owner asked for Iran to be **especially stereotypical**: the national look is pushed hard in architecture, ornament, paint and hardware. The people are as serious as every other nation's soldiers and workers.
 
 | Role | File | Iranian version | Start from | Work |
@@ -55,7 +57,7 @@ The owner asked for Iran to be **especially stereotypical**: the national look i
 | `mortar` | 66-ir-mortar | 81 mm mortar crewman | israel/66-il-mortar | new |
 | `medic` | 67-ir-medic | Combat medic, plain white armband, no crescent | israel/67-il-medic | new |
 | `engineer` | 68-ir-sapper | Combat engineer | israel/68-il-sapper | new |
-| `scout` | 69-ir-scout | Mountain scout, field cap, scarf over the shoulders, folding rifle | israel/69-il-scout | new |
+| `scout` | 69-ir-scout | Mountain scout, field cap, scarf over the shoulders, long Dragunov-type rifle | israel/69-il-scout | new |
 | `operator` | 70-ir-operator | Drone operator | israel/70-il-operator | new |
 | `special` | 71-ir-takavar | Takavar naval commando, green beret | israel/71-il-commando | new |
 | `flamer` | 72-ir-flamer | Flamethrower soldier | israel/72-il-flamer | new |

@@ -68,6 +68,8 @@ timeout 35 godot --headless -- --test=strategy --civ=0 2>&1 | tee "$out/strategy
 if grep -q "ERROR:" "$out/strategy-france.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=strategy --civ=5 2>&1 | tee "$out/strategy-israel.log"
 if grep -q "ERROR:" "$out/strategy-israel.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=strategy --civ=6 2>&1 | tee "$out/strategy-iran.log"
+if grep -q "ERROR:" "$out/strategy-iran.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"
 if grep -q 'ERROR:' "$out/roster.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=orders 2>&1 | tee "$out/orders.log"

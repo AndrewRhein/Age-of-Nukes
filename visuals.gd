@@ -954,6 +954,7 @@ func update_kit(rig,u,d,seat,air,time,action):
    continue
   if u[1]=="fpv":
    if model.keys[j].begins_with("blade"):part.rotation.y=time*37.+j
+   elif model.keys[j]=="prop":part.rotation.x=time*37.
    continue
   if u[1]=="silo":continue
   if u[1]=="pipe":
@@ -975,6 +976,8 @@ func update_kit(rig,u,d,seat,air,time,action):
     elif not model.keys.has("barrel"):part.rotation.z=lift
    "dome":part.rotation.y=time*.9
    "rotor":part.rotation.y=time*18.
+   # The rear rotor of a tandem helicopter meshes with the front one.
+   "rotor2":part.rotation.y=-time*18.
    "tail":part.rotation.z=time*31.
    "stabL","stabR":
     var side=1. if model.keys[j]=="stabL" else -1.
@@ -1036,7 +1039,7 @@ const HOLD={"lift":[.5,.8],"airlift":[.3,.7]}
 static func roof_line(rig,d,n):
  var verts=[]
  for j in rig.parts.size():
-  if rig.model.keys[j] in ["rotor","tail","gear","turret","barrel","dome"]:continue
+  if rig.model.keys[j] in ["rotor","rotor2","tail","gear","turret","barrel","dome"]:continue
   var at=rig.parts[j].position
   for v in rig.parts[j].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:verts.append(v+at)
  var lo=INF
@@ -1592,6 +1595,7 @@ func crash(rig,t,tick):
   for j in rig.parts.size():
    match rig.model.keys[j]:
     "rotor":rig.parts[j].rotation.y+=.3*(1.-u)
+    "rotor2":rig.parts[j].rotation.y-=.3*(1.-u)
     "tail":rig.parts[j].rotation.z+=.4*(1.-u)
   if t>.06:scorch(rig)
   # The burning engine trails flame and a dark smoke column down the dive.

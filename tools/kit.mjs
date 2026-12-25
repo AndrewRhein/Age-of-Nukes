@@ -369,7 +369,7 @@ function realize(batches,parts={},kind=0,flying=false){
  if(tile>=64)throw Error('Height map atlas overflow')
  const map=new Float32Array(TOP*TOP),facing=new Int8Array(TOP*TOP),under=new Float32Array(TOP*TOP)
  // Turning blades sweep over everything, so they shade nothing.
- const still=flying?Object.entries(batches).flatMap(([key],i)=>key==='rotor'||key==='tail'?[]:[list[i]]):list
+ const still=flying?Object.entries(batches).flatMap(([key],i)=>/^(rotor2?|tail)$/.test(key)?[]:[list[i]]):list
  const each=visit=>{for(const [m,[ox,oy,oz]] of still){
   const v=m.vertices
   for(let i=0;i<m.indices.length;i+=3){
@@ -416,10 +416,15 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  if(dome)points.dome=world(groups[dome])
  if(rotor){
   points.rotor=world(groups.rotor)
-  points.tail=world(groups.tail||groups.TR)
+  // A tandem helicopter has a second main rotor in place of the tail rotor.
+  if(groups.rotor2)points.rotor2=world(groups.rotor2)
+  else points.tail=world(groups.tail||groups.TR)
  }
  // Local spanwise axes through the boom fairings. All panel details
  // use the same hinge as the skin so they move as one rigid surface.
+ // The propeller of a nation's own one-way drone.
+ const prop=k==='fpv'&&groups.prop
+ if(prop)points.prop=world(prop)
  const hinge=own?own.hinges[k]:k==='fighter'?[-6.4,1.98,1.78]:k==='jet'?[-5.85,1.92,1.1]:null
  if(hinge){
   points.stabR=world(root,hinge)
@@ -435,10 +440,12 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   }
   if(dome&&names.includes(dome))return 'dome'
   if(own&&names.includes('gear'))return 'gear'
+  if(prop&&names.includes('prop'))return 'prop'
   if(!own&&k==='truck'&&(names.includes('T')||center.x<-.34&&center.y>1.45))return null
   if(!own&&(k==='aa'&&(o.userData.tube||o.userData.clamp)||k==='sam'&&o.userData.cannon))return null
   if(!own&&k==='radar'&&names.includes('P'))return null
   if(rotor){
+   if(names.includes('rotor2'))return 'rotor2'
    if(names.includes('rotor'))return 'rotor'
    if(names.includes('tail')||names.includes('TR'))return 'tail'
   }else if(!own&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
@@ -454,7 +461,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   const counts=['stabL','stabR'].map(name=>batches[name]?.paint.length||0)
   if(counts[0]<60||counts[0]!==counts[1])throw Error(k+' mismatched stabilators '+counts)
  }
- for(const part of ['body',...(yaw?['turret']:[]),...(rotor?['rotor','tail']:[])]){
+ for(const part of ['body',...(yaw?['turret']:[]),...(rotor?['rotor',groups.rotor2?'rotor2':'tail']:[]),...(prop?['prop']:[])]){
   if(!keys.includes(part))throw Error(k+' missing '+part)
  }
  let muzzle=null

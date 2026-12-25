@@ -1,0 +1,4202 @@
+{
+ "academy": {
+  "game": "academy",
+  "skin": false,
+  "texture": "iran/academy",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091324,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.8858,
+   4
+  ],
+  "name": "Iranian Military Academy",
+  "variants": [
+   {
+    "id": "ir-academy",
+    "turn": 0,
+    "span": 5.58282,
+    "anchor": 0.71514,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.49194,
+      3.57707,
+      -1.43178
+     ],
+     [
+      1.18229,
+      2.69974,
+      0.47911
+     ]
+    ]
+   }
+  ]
+ },
+ "airport": {
+  "game": "airport",
+  "skin": false,
+  "texture": "iran/airport",
+  "side": 448,
+  "cols": 6,
+  "rows": 4,
+  "scale": 0.035516,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   10.9538,
+   3
+  ],
+  "name": "Iranian Airfield",
+  "variants": [
+   {
+    "id": "ir-airport",
+    "turn": 0,
+    "span": 10.14928,
+    "anchor": 0.54975,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.62749,
+      1.95515,
+      -1.25905
+     ],
+     [
+      -5.00112,
+      1.58109,
+      0.55756
+     ]
+    ]
+   },
+   {
+    "id": "ir-airport",
+    "turn": 1,
+    "span": 10.18423,
+    "anchor": 0.5504,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      1.40344,
+      1.95515,
+      -1.63463
+     ],
+     [
+      1.2207,
+      1.33345,
+      -5.03225
+     ]
+    ]
+   },
+   {
+    "id": "ir-airport",
+    "turn": 2,
+    "span": 10.14928,
+    "anchor": 0.50646,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      1.77904,
+      1.95338,
+      1.44264
+     ],
+     [
+      5.15964,
+      1.65298,
+      -0.23885
+     ]
+    ]
+   },
+   {
+    "id": "ir-airport",
+    "turn": 3,
+    "span": 10.18423,
+    "anchor": 0.50602,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      -1.24573,
+      1.92141,
+      1.82449
+     ],
+     [
+      -1.13892,
+      1.29988,
+      5.21047
+     ]
+    ]
+   }
+  ]
+ },
+ "armory": {
+  "game": "armory",
+  "skin": false,
+  "texture": "iran/armory",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.096026,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.2332
+  ],
+  "name": "Iranian Armory",
+  "variants": [
+   {
+    "id": "ir-armory",
+    "turn": 0,
+    "span": 6.02383,
+    "anchor": 0.81809,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.70192,
+      3.93334,
+      -0.95397
+     ],
+     [
+      -0.06066,
+      2.251,
+      0.38304
+     ]
+    ]
+   }
+  ]
+ },
+ "atGun": {
+  "game": "atGun",
+  "skin": false,
+  "texture": "iran/atGun",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078579,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9846
+  ],
+  "name": "Iranian anti-tank emplacement",
+  "variants": [
+   {
+    "id": "ir-atGun",
+    "turn": 0,
+    "span": 2.53278,
+    "anchor": 0.74576,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.68072,
+      0.98041,
+      -0.64341
+     ],
+     [
+      0.05618,
+      0.48536,
+      0.09349
+     ]
+    ]
+   }
+  ]
+ },
+ "bunker": {
+  "game": "bunker",
+  "skin": false,
+  "texture": "iran/bunker",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.117185,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9535
+  ],
+  "name": "Iranian machine gun bunker",
+  "variants": [
+   {
+    "id": "ir-bunker",
+    "turn": 0,
+    "span": 2.82967,
+    "anchor": 0.56343,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.21975,
+      0.84105,
+      0.05718
+     ],
+     [
+      -0.51361,
+      0.50775,
+      0.67442
+     ]
+    ]
+   }
+  ]
+ },
+ "camp": {
+  "game": "camp",
+  "skin": false,
+  "texture": "iran/camp",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.111576,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.6802
+  ],
+  "name": "Iranian Barracks",
+  "variants": [
+   {
+    "id": "ir-camp",
+    "turn": 0,
+    "span": 5.33799,
+    "anchor": 0.75138,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.61902,
+      3.52526,
+      -1.12496
+     ],
+     [
+      -0.80193,
+      2.56235,
+      0.62593
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "coastal": {
+  "game": "coastal",
+  "skin": false,
+  "texture": "iran/coastal",
+  "side": 240,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.087719,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8167
+  ],
+  "name": "Iranian Coastal Battery",
+  "variants": [
+   {
+    "id": "ir-coastal",
+    "turn": 0,
+    "span": 4.18725,
+    "anchor": 0.6816,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.65181,
+      1.74095,
+      -0.76284
+     ],
+     [
+      0.25717,
+      0.99233,
+      1.13309
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "depot": {
+  "game": "depot",
+  "skin": false,
+  "texture": "iran/depot",
+  "side": 208,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.073617,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6536
+  ],
+  "name": "Iranian Warehouse",
+  "variants": [
+   {
+    "id": "ir-depot",
+    "turn": 0,
+    "span": 3.82501,
+    "anchor": 0.78867,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.94862,
+      2.35314,
+      -0.75357
+     ],
+     [
+      -1.27,
+      1.55987,
+      0.32941
+     ]
+    ]
+   }
+  ]
+ },
+ "dock": {
+  "game": "dock",
+  "skin": false,
+  "texture": "iran/dock",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.106383,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9862
+  ],
+  "name": "Iranian Fishing Dock",
+  "variants": [
+   {
+    "id": "ir-dock",
+    "turn": 0,
+    "span": 5.80824,
+    "anchor": 0.68116,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.53857,
+      3.10613,
+      -1.32244
+     ],
+     [
+      -1.37616,
+      1.7733,
+      0.40784
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "droneBase": {
+  "game": "droneBase",
+  "skin": false,
+  "texture": "iran/droneBase",
+  "side": 304,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.102537,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.5314
+  ],
+  "name": "Iranian Drone Facility",
+  "variants": [
+   {
+    "id": "ir-droneBase",
+    "turn": 0,
+    "span": 5.48797,
+    "anchor": 0.68614,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.15525,
+      2.68732,
+      1.31687
+     ],
+     [
+      0.56224,
+      1.95652,
+      -1.59506
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "farm": {
+  "game": "farm",
+  "skin": false,
+  "texture": "iran/farm",
+  "side": 224,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.074902,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8613
+  ],
+  "name": "Iranian Barn",
+  "variants": [
+   {
+    "id": "ir-farm",
+    "turn": 0,
+    "span": 4.07676,
+    "anchor": 0.64265,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.65875,
+      2.70673,
+      0.74884
+     ],
+     [
+      1.12384,
+      1.44727,
+      -0.9481
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "fieldRepair": {
+  "game": "fieldRepair",
+  "skin": false,
+  "texture": "iran/fieldRepair",
+  "side": 128,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.05937,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.4721
+  ],
+  "name": "Iranian Field Repair Station",
+  "variants": [
+   {
+    "id": "ir-fieldRepair",
+    "turn": 0,
+    "span": 2.23184,
+    "anchor": 0.64685,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.78457,
+      0.87037,
+      0.04149
+     ],
+     [
+      0.32673,
+      0.63012,
+      -0.57331
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "flak": {
+  "game": "flak",
+  "skin": false,
+  "texture": "iran/flak",
+  "side": 176,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.086022,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7337
+  ],
+  "name": "Iranian anti-aircraft emplacement",
+  "variants": [
+   {
+    "id": "ir-flak",
+    "turn": 0,
+    "span": 3.27811,
+    "anchor": 0.78494,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.00338,
+      2.26959,
+      0.20094
+     ],
+     [
+      0.24549,
+      1.04781,
+      0.23232
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-deco": {
+  "game": "flats",
+  "skin": true,
+  "texture": "iran/flats-deco",
+  "side": 352,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.10271,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.845
+  ],
+  "name": "Tehran Corner Block",
+  "variants": [
+   {
+    "id": "ir-flats-deco",
+    "turn": 0,
+    "span": 6.2971,
+    "anchor": 0.77872,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.50866,
+      4.5237,
+      0.38283
+     ],
+     [
+      0.90368,
+      2.91426,
+      1.90301
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-garden": {
+  "game": "flats",
+  "skin": true,
+  "texture": "iran/flats-garden",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.09513,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9908,
+   4
+  ],
+  "name": "Hanging Garden Flats",
+  "variants": [
+   {
+    "id": "ir-flats-garden",
+    "turn": 0,
+    "span": 5.77692,
+    "anchor": 0.73381,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.22198,
+      3.31876,
+      -1.2858
+     ],
+     [
+      -0.97158,
+      1.85555,
+      1.7219
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-loft": {
+  "game": "flats",
+  "skin": true,
+  "texture": "iran/flats-loft",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.094563,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.427,
+   4
+  ],
+  "name": "Vaulted Mill Lofts",
+  "variants": [
+   {
+    "id": "ir-flats-loft",
+    "turn": 0,
+    "span": 5.36757,
+    "anchor": 0.77468,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.16306,
+      4.57365,
+      -1.09673
+     ],
+     [
+      -0.57292,
+      3.66592,
+      -0.08601
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-mission": {
+  "game": "flats",
+  "skin": true,
+  "texture": "iran/flats-mission",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.096313,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9327
+  ],
+  "name": "Yazd Courtyard Flats",
+  "variants": [
+   {
+    "id": "ir-flats-mission",
+    "turn": 0,
+    "span": 5.74976,
+    "anchor": 0.66469,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.75082,
+      2.86011,
+      -0.95541
+     ],
+     [
+      -1.33738,
+      2.33038,
+      -1.19762
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-prewar": {
+  "game": "flats",
+  "skin": true,
+  "texture": "iran/flats-prewar",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095534,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9956,
+   4
+  ],
+  "name": "Tehran Marble Apartments",
+  "variants": [
+   {
+    "id": "ir-flats-prewar",
+    "turn": 0,
+    "span": 6.06769,
+    "anchor": 0.75799,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.25187,
+      3.83507,
+      -1.11141
+     ],
+     [
+      -0.97723,
+      3.14182,
+      1.5128
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-terrace": {
+  "game": "flats",
+  "skin": true,
+  "texture": "iran/flats-terrace",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095356,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9782,
+   4
+  ],
+  "name": "Ziggurat Terraces",
+  "variants": [
+   {
+    "id": "ir-flats-terrace",
+    "turn": 0,
+    "span": 6.00042,
+    "anchor": 0.75265,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.99399,
+      4.22285,
+      0.30667
+     ],
+     [
+      -0.11802,
+      2.66976,
+      -1.747
+     ]
+    ]
+   }
+  ]
+ },
+ "fort": {
+  "game": "fort",
+  "skin": false,
+  "texture": "iran/fort",
+  "side": 400,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.103595,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4.9723,
+   5
+  ],
+  "name": "Iranian Military Base",
+  "variants": [
+   {
+    "id": "ir-fort",
+    "turn": 0,
+    "span": 7.14826,
+    "anchor": 0.60772,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.14254,
+      2.78844,
+      0.56338
+     ],
+     [
+      2.40188,
+      1.80302,
+      -0.44132
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "garage": {
+  "game": "garage",
+  "skin": false,
+  "texture": "iran/garage",
+  "side": 272,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.089146,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.6737,
+   4
+  ],
+  "name": "Iranian Vehicle Factory",
+  "variants": [
+   {
+    "id": "ir-garage",
+    "turn": 0,
+    "span": 4.88664,
+    "anchor": 0.69587,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.95101,
+      2.9034,
+      -1.39916
+     ],
+     [
+      -1.15827,
+      2.61257,
+      -0.40876
+     ]
+    ]
+   }
+  ]
+ },
+ "gate": {
+  "game": "gate",
+  "skin": false,
+  "texture": "iran/gate",
+  "side": 288,
+  "cols": 6,
+  "rows": 8,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.9583,
+   6.0078
+  ],
+  "name": "Iranian Gate in a Brick Wall",
+  "variants": [
+   {
+    "id": "ir-wall-gate",
+    "turn": 0,
+    "span": 4.76428,
+    "anchor": 0.64627,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.02785,
+      1.80638,
+      2.26205
+     ],
+     [
+      0.00174,
+      1.80416,
+      -2.20907
+     ]
+    ]
+   },
+   {
+    "id": "ir-wall-gate",
+    "turn": 1,
+    "span": 4.76484,
+    "anchor": 0.64618,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      2.24825,
+      1.80417,
+      0.03718
+     ],
+     [
+      -2.24408,
+      1.80416,
+      0.03718
+     ]
+    ]
+   },
+   {
+    "id": "ir-wall-gate-open",
+    "turn": 0,
+    "span": 4.75893,
+    "anchor": 0.64643,
+    "frames": {
+     "build": 15
+    },
+    "fire": [
+     [
+      0.0289,
+      1.80612,
+      2.2606
+     ],
+     [
+      0.02651,
+      1.80416,
+      -2.22856
+     ]
+    ]
+   },
+   {
+    "id": "ir-wall-gate-open",
+    "turn": 1,
+    "span": 4.75781,
+    "anchor": 0.6465,
+    "frames": {
+     "build": 21
+    },
+    "fire": [
+     [
+      2.24604,
+      1.80417,
+      0.03823
+     ],
+     [
+      -2.23967,
+      1.80416,
+      0.03823
+     ]
+    ]
+   },
+   {
+    "id": "ir-gate",
+    "turn": 0,
+    "span": 5.15538,
+    "anchor": 0.6847,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.07916,
+      2.86424,
+      0.01588
+     ],
+     [
+      0.42008,
+      2.27446,
+      -2.37726
+     ]
+    ]
+   },
+   {
+    "id": "ir-gate",
+    "turn": 1,
+    "span": 5.15685,
+    "anchor": 0.70153,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.57362,
+      2.85208,
+      0.05451
+     ],
+     [
+      2.93767,
+      2.25988,
+      -0.0124
+     ]
+    ]
+   },
+   {
+    "id": "ir-gate-open",
+    "turn": 0,
+    "span": 5.15538,
+    "anchor": 0.68496,
+    "frames": {
+     "build": 39
+    },
+    "fire": [
+     [
+      0.07916,
+      2.86579,
+      0.01588
+     ],
+     [
+      0.42008,
+      2.27601,
+      -2.37726
+     ]
+    ]
+   },
+   {
+    "id": "ir-gate-open",
+    "turn": 1,
+    "span": 5.15518,
+    "anchor": 0.70158,
+    "frames": {
+     "build": 45
+    },
+    "fire": [
+     [
+      0.5742,
+      2.85208,
+      0.05526
+     ],
+     [
+      2.93767,
+      2.26022,
+      -0.01145
+     ]
+    ]
+   }
+  ]
+ },
+ "guard": {
+  "game": "guard",
+  "skin": false,
+  "texture": "iran/guard",
+  "side": 224,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.147168,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9064
+  ],
+  "name": "Iranian guard tower",
+  "variants": [
+   {
+    "id": "ir-guard",
+    "turn": 0,
+    "span": 4.12261,
+    "anchor": 0.83626,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.02487,
+      3.28587,
+      0.11828
+     ],
+     [
+      0.52767,
+      1.86687,
+      0.15027
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "heliport": {
+  "game": "heliport",
+  "skin": false,
+  "texture": "iran/heliport",
+  "side": 320,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.108021,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9981,
+   4
+  ],
+  "name": "Iranian Heliport",
+  "variants": [
+   {
+    "id": "ir-heliport",
+    "turn": 0,
+    "span": 5.69085,
+    "anchor": 0.72699,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.27905,
+      2.56752,
+      -1.29162
+     ],
+     [
+      -0.32041,
+      1.7485,
+      1.27663
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 8
+    }
+   }
+  ]
+ },
+ "home-colonial": {
+  "game": "home",
+  "skin": true,
+  "texture": "iran/home-colonial",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.09311,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.5345,
+   2
+  ],
+  "name": "Qajar Mansion",
+  "variants": [
+   {
+    "id": "ir-home-colonial",
+    "turn": 0,
+    "span": 2.5657,
+    "anchor": 0.79417,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.23085,
+      1.73743,
+      0.56287
+     ],
+     [
+      -0.20565,
+      1.73743,
+      -0.7726
+     ]
+    ]
+   }
+  ]
+ },
+ "home-craftsman": {
+  "game": "home",
+  "skin": true,
+  "texture": "iran/home-craftsman",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.098377,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7453
+  ],
+  "name": "Gilan House",
+  "variants": [
+   {
+    "id": "ir-home-craftsman",
+    "turn": 0,
+    "span": 2.44889,
+    "anchor": 0.63571,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.1105,
+      1.20545,
+      -0.09393
+     ],
+     [
+      0.92147,
+      1.02322,
+      -0.48548
+     ]
+    ]
+   }
+  ]
+ },
+ "home-farmhouse": {
+  "game": "home",
+  "skin": true,
+  "texture": "iran/home-farmhouse",
+  "side": 144,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.098436,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.498,
+   2
+  ],
+  "name": "Yazd House",
+  "variants": [
+   {
+    "id": "ir-home-farmhouse",
+    "turn": 0,
+    "span": 2.43846,
+    "anchor": 0.7492,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.61679,
+      1.699,
+      -0.64048
+     ],
+     [
+      -0.23232,
+      1.12302,
+      0.04308
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "home-midcentury": {
+  "game": "home",
+  "skin": true,
+  "texture": "iran/home-midcentury",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.094967,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.4036,
+   2
+  ],
+  "name": "Tehran Villa",
+  "variants": [
+   {
+    "id": "ir-home-midcentury",
+    "turn": 0,
+    "span": 2.46737,
+    "anchor": 0.6867,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.48193,
+      1.12821,
+      -0.83871
+     ],
+     [
+      -0.15778,
+      0.78396,
+      0.02396
+     ]
+    ]
+   }
+  ]
+ },
+ "home-modern": {
+  "game": "home",
+  "skin": true,
+  "texture": "iran/home-modern",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.111794,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.6478
+  ],
+  "name": "Marble Villa",
+  "variants": [
+   {
+    "id": "ir-home-modern",
+    "turn": 0,
+    "span": 2.68424,
+    "anchor": 0.70181,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.52152,
+      1.69024,
+      0.51977
+     ],
+     [
+      0.62143,
+      1.46115,
+      -0.12988
+     ]
+    ]
+   }
+  ]
+ },
+ "home-spanish": {
+  "game": "home",
+  "skin": true,
+  "texture": "iran/home-spanish",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.107954,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.8849,
+   2
+  ],
+  "name": "Shiraz Courtyard House",
+  "variants": [
+   {
+    "id": "ir-home-spanish",
+    "turn": 0,
+    "span": 2.89557,
+    "anchor": 0.73994,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.76838,
+      2.18714,
+      -0.52409
+     ],
+     [
+      -0.45486,
+      1.41824,
+      0.55608
+     ]
+    ]
+   }
+  ]
+ },
+ "home-townhouses": {
+  "game": "home",
+  "skin": true,
+  "texture": "iran/home-townhouses",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.089566,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.3856,
+   2
+  ],
+  "name": "Masuleh Row",
+  "variants": [
+   {
+    "id": "ir-home-townhouses",
+    "turn": 0,
+    "span": 2.62608,
+    "anchor": 0.78099,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.09099,
+      1.70958,
+      -0.46495
+     ],
+     [
+      0.5262,
+      1.13955,
+      0.20382
+     ]
+    ]
+   }
+  ]
+ },
+ "home-victorian": {
+  "game": "home",
+  "skin": true,
+  "texture": "iran/home-victorian",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.102244,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9223
+  ],
+  "name": "Abyaneh House",
+  "variants": [
+   {
+    "id": "ir-home-victorian",
+    "turn": 0,
+    "span": 2.61729,
+    "anchor": 0.73369,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.6381,
+      1.96706,
+      -0.50574
+     ],
+     [
+      0.02664,
+      1.42584,
+      0.1166
+     ]
+    ]
+   }
+  ]
+ },
+ "hospital": {
+  "game": "hospital",
+  "skin": false,
+  "texture": "iran/hospital",
+  "side": 288,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.093299,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9862
+  ],
+  "name": "Iranian Hospital",
+  "variants": [
+   {
+    "id": "ir-hospital",
+    "turn": 0,
+    "span": 5.13864,
+    "anchor": 0.80299,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.20592,
+      3.63331,
+      0.38706
+     ],
+     [
+      0.93913,
+      2.17831,
+      -1.19307
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "hq": {
+  "game": "hq",
+  "skin": false,
+  "texture": "iran/hq",
+  "side": 432,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.103349,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.974
+  ],
+  "name": "Iranian Headquarters",
+  "variants": [
+   {
+    "id": "ir-hq",
+    "turn": 0,
+    "span": 7.696,
+    "anchor": 0.7621,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.36795,
+      4.58264,
+      -1.56714
+     ],
+     [
+      -1.38711,
+      3.42339,
+      0.06154
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "lab": {
+  "game": "lab",
+  "skin": false,
+  "texture": "iran/lab",
+  "side": 224,
+  "cols": 24,
+  "rows": 2,
+  "scale": 0.086488,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.614
+  ],
+  "name": "Iranian Radar Station",
+  "variants": [
+   {
+    "id": "ir-lab",
+    "turn": 0,
+    "span": 4.1019,
+    "anchor": 0.69096,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.13877,
+      2.22833,
+      -0.39212
+     ],
+     [
+      -0.88677,
+      1.32755,
+      0.70591
+     ]
+    ],
+    "anim": {
+     "start": 24,
+     "count": 24,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "lookout": {
+  "game": "lookout",
+  "skin": false,
+  "texture": "iran/lookout",
+  "side": 240,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.121965,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1,
+   0.992
+  ],
+  "name": "Iranian observation tower",
+  "variants": [
+   {
+    "id": "ir-lookout",
+    "turn": 0,
+    "span": 4.42506,
+    "anchor": 0.90934,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.04423,
+      4.17686,
+      0.18765
+     ],
+     [
+      0.23865,
+      2.44078,
+      0.22561
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 4
+    }
+   }
+  ]
+ },
+ "lumber": {
+  "game": "lumber",
+  "skin": false,
+  "texture": "iran/lumber",
+  "side": 160,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.056273,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9639,
+   2
+  ],
+  "name": "Iranian Lumberyard",
+  "variants": [
+   {
+    "id": "ir-lumber",
+    "turn": 0,
+    "span": 2.85996,
+    "anchor": 0.68261,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.66605,
+      1.28214,
+      -0.47646
+     ],
+     [
+      -0.50805,
+      0.95707,
+      0.69269
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "mill": {
+  "game": "mill",
+  "skin": false,
+  "texture": "iran/mill",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.10642,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.8915,
+   4
+  ],
+  "name": "Iranian Tank Factory",
+  "variants": [
+   {
+    "id": "ir-mill",
+    "turn": 0,
+    "span": 5.82094,
+    "anchor": 0.78052,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.57721,
+      4.5045,
+      -1.75092
+     ],
+     [
+      0.32919,
+      3.3988,
+      0.52213
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "mine": {
+  "game": "mine",
+  "skin": false,
+  "texture": "iran/mine",
+  "side": 144,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.052687,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7063
+  ],
+  "name": "Iranian Mining Camp",
+  "variants": [
+   {
+    "id": "ir-mine",
+    "turn": 0,
+    "span": 2.69241,
+    "anchor": 0.79285,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.09951,
+      2.09817,
+      0.08629
+     ],
+     [
+      0.46905,
+      1.19087,
+      0.13852
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "office-atrium": {
+  "game": "office",
+  "skin": true,
+  "texture": "iran/office-atrium",
+  "side": 352,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.082656,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6004
+  ],
+  "name": "Great Arch Tower",
+  "variants": [
+   {
+    "id": "ir-office-atrium",
+    "turn": 0,
+    "span": 6.22937,
+    "anchor": 0.82691,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.93461,
+      5.04697,
+      0.05397
+     ],
+     [
+      1.16141,
+      4.51054,
+      -0.75319
+     ]
+    ]
+   }
+  ]
+ },
+ "office-brutalist": {
+  "game": "office",
+  "skin": true,
+  "texture": "iran/office-brutalist",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.081477,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Vaulted Concrete Office Block",
+  "variants": [
+   {
+    "id": "ir-office-brutalist",
+    "turn": 0,
+    "span": 5.64081,
+    "anchor": 0.81991,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.05773,
+      4.43832,
+      -1.04878
+     ],
+     [
+      1.06347,
+      3.7306,
+      1.3003
+     ]
+    ]
+   }
+  ]
+ },
+ "office-chicago": {
+  "game": "office",
+  "skin": true,
+  "texture": "iran/office-chicago",
+  "side": 368,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.086034,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8737
+  ],
+  "name": "Tehran Brick Tower",
+  "variants": [
+   {
+    "id": "ir-office-chicago",
+    "turn": 0,
+    "span": 6.43616,
+    "anchor": 0.8419,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.1278,
+      5.51132,
+      -0.48644
+     ],
+     [
+      -1.07531,
+      4.19241,
+      1.18784
+     ]
+    ]
+   }
+  ]
+ },
+ "office-classical": {
+  "game": "office",
+  "skin": true,
+  "texture": "iran/office-classical",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.079629,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.4205
+  ],
+  "name": "Iranian Ministry",
+  "variants": [
+   {
+    "id": "ir-office-classical",
+    "turn": 0,
+    "span": 5.5548,
+    "anchor": 0.81808,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.63375,
+      4.43971,
+      -0.18153
+     ],
+     [
+      -1.26711,
+      2.82542,
+      0.9423
+     ]
+    ]
+   }
+  ]
+ },
+ "office-corporate": {
+  "game": "office",
+  "skin": true,
+  "texture": "iran/office-corporate",
+  "side": 400,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.082295,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6713
+  ],
+  "name": "Tehran Trade Centre",
+  "variants": [
+   {
+    "id": "ir-office-corporate",
+    "turn": 0,
+    "span": 7.18891,
+    "anchor": 0.85067,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.53685,
+      5.81895,
+      0.06044
+     ],
+     [
+      0.50916,
+      3.49786,
+      0.54728
+     ]
+    ]
+   }
+  ]
+ },
+ "office-courtyard": {
+  "game": "office",
+  "skin": true,
+  "texture": "iran/office-courtyard",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08253,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8823
+  ],
+  "name": "Iranian Courtyard Office",
+  "variants": [
+   {
+    "id": "ir-office-courtyard",
+    "turn": 0,
+    "span": 5.04732,
+    "anchor": 0.79177,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.96783,
+      4.15517,
+      -0.97777
+     ],
+     [
+      -0.52447,
+      2.77482,
+      -0.18987
+     ]
+    ]
+   }
+  ]
+ },
+ "office-drum": {
+  "game": "office",
+  "skin": true,
+  "texture": "iran/office-drum",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.079597,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9966
+  ],
+  "name": "Turquoise Dome Office",
+  "variants": [
+   {
+    "id": "ir-office-drum",
+    "turn": 0,
+    "span": 5.59169,
+    "anchor": 0.81003,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.02459,
+      4.2464,
+      0.06166
+     ],
+     [
+      1.02287,
+      2.4788,
+      0.07146
+     ]
+    ]
+   }
+  ]
+ },
+ "office-tech": {
+  "game": "office",
+  "skin": true,
+  "texture": "iran/office-tech",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08095,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.7766
+  ],
+  "name": "Star Lattice Offices",
+  "variants": [
+   {
+    "id": "ir-office-tech",
+    "turn": 0,
+    "span": 5.50372,
+    "anchor": 0.81224,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.0933,
+      3.81454,
+      -0.85007
+     ],
+     [
+      0.16352,
+      2.81294,
+      0.97002
+     ]
+    ]
+   }
+  ]
+ },
+ "oil": {
+  "game": "oil",
+  "skin": false,
+  "texture": "iran/oil",
+  "side": 208,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.087204,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.4443
+  ],
+  "name": "Iranian Oil Pump",
+  "variants": [
+   {
+    "id": "ir-oil",
+    "turn": 0,
+    "span": 3.77914,
+    "anchor": 0.62311,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.16617,
+      1.28965,
+      0.56823
+     ],
+     [
+      0.99599,
+      1.22981,
+      0.10952
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "outpost": {
+  "game": "outpost",
+  "skin": false,
+  "texture": "iran/outpost",
+  "side": 128,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.124143,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.995,
+   1
+  ],
+  "name": "Iranian watch post",
+  "variants": [
+   {
+    "id": "ir-outpost",
+    "turn": 0,
+    "span": 1.98734,
+    "anchor": 0.81288,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.06098,
+      1.25632,
+      0.05
+     ],
+     [
+      0.38964,
+      0.68206,
+      0.33475
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "port": {
+  "game": "port",
+  "skin": false,
+  "texture": "iran/port",
+  "side": 304,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.105208,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.7023
+  ],
+  "name": "Iranian Naval Yard",
+  "variants": [
+   {
+    "id": "ir-port",
+    "turn": 0,
+    "span": 5.55199,
+    "anchor": 0.71787,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.38668,
+      3.51146,
+      0.94346
+     ],
+     [
+      0.2882,
+      2.75502,
+      -1.3777
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "power": {
+  "game": "power",
+  "skin": false,
+  "texture": "iran/power",
+  "side": 336,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.0885,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8397
+  ],
+  "name": "Iranian Power Station",
+  "variants": [
+   {
+    "id": "ir-power",
+    "turn": 0,
+    "span": 5.90247,
+    "anchor": 0.75335,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.03462,
+      4.45791,
+      -1.07091
+     ],
+     [
+      -1.54463,
+      3.16845,
+      1.72227
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 4
+    }
+   }
+  ]
+ },
+ "refinery": {
+  "game": "refinery",
+  "skin": false,
+  "texture": "iran/refinery",
+  "side": 368,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.097677,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8984
+  ],
+  "name": "Iranian Refinery",
+  "variants": [
+   {
+    "id": "ir-refinery",
+    "turn": 0,
+    "span": 6.61718,
+    "anchor": 0.77543,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.61478,
+      4.67397,
+      -0.40687
+     ],
+     [
+      1.29859,
+      3.64757,
+      -0.85021
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "reinforced": {
+  "game": "reinforced",
+  "skin": false,
+  "texture": "iran/reinforced",
+  "side": 144,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.0115,
+   1
+  ],
+  "name": "Iranian Citadel Wall",
+  "variants": [
+   {
+    "id": "ir-reinforced",
+    "turn": 0,
+    "span": 2.24329,
+    "anchor": 0.83035,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.37475,
+      1.63389,
+      0.05529
+     ],
+     [
+      -0.32617,
+      1.31343,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "ir-reinforced",
+    "turn": 1,
+    "span": 2.24449,
+    "anchor": 0.82992,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      0.01487,
+      1.64561,
+      -0.26067
+     ],
+     [
+      -0.4222,
+      1.45073,
+      0.40441
+     ]
+    ]
+   },
+   {
+    "id": "ir-reinforced-corner",
+    "turn": 0,
+    "span": 2.47356,
+    "anchor": 0.84332,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      -0.05718,
+      2.02979,
+      0.41653
+     ],
+     [
+      0.43192,
+      1.59607,
+      -0.26042
+     ]
+    ]
+   },
+   {
+    "id": "ir-reinforced-corner",
+    "turn": 1,
+    "span": 2.47393,
+    "anchor": 0.84336,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.43333,
+      2.03396,
+      0.03244
+     ],
+     [
+      -0.26042,
+      1.52703,
+      0.45632
+     ]
+    ]
+   },
+   {
+    "id": "ir-reinforced-corner",
+    "turn": 2,
+    "span": 2.52013,
+    "anchor": 0.84706,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      -0.06889,
+      2.02979,
+      0.41374
+     ],
+     [
+      0.43629,
+      1.43185,
+      -0.07108
+     ]
+    ]
+   },
+   {
+    "id": "ir-reinforced-corner",
+    "turn": 3,
+    "span": 2.45901,
+    "anchor": 0.86764,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.43333,
+      2.05333,
+      0.03486
+     ],
+     [
+      -0.38438,
+      1.50398,
+      0.37634
+     ]
+    ]
+   }
+  ]
+ },
+ "repair": {
+  "game": "repair",
+  "skin": false,
+  "texture": "iran/repair",
+  "side": 288,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.122771,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.2566
+  ],
+  "name": "Iranian Repair Depot",
+  "variants": [
+   {
+    "id": "ir-repair",
+    "turn": 0,
+    "span": 5.27028,
+    "anchor": 0.65313,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.52221,
+      2.99066,
+      1.10456
+     ],
+     [
+      -0.27971,
+      2.12453,
+      -0.29265
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "research": {
+  "game": "research",
+  "skin": false,
+  "texture": "iran/research",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.088398,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9446
+  ],
+  "name": "Iranian Research Center",
+  "variants": [
+   {
+    "id": "ir-research",
+    "turn": 0,
+    "span": 5.70143,
+    "anchor": 0.73093,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.43869,
+      2.92243,
+      -1.35051
+     ],
+     [
+      1.0216,
+      1.88641,
+      -0.80518
+     ]
+    ]
+   }
+  ]
+ },
+ "samSite": {
+  "game": "samSite",
+  "skin": false,
+  "texture": "iran/samSite",
+  "side": 224,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.098438,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2.9885,
+   3
+  ],
+  "name": "Iranian SAM battery",
+  "variants": [
+   {
+    "id": "ir-samSite",
+    "turn": 0,
+    "span": 3.97649,
+    "anchor": 0.73198,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.11599,
+      2.41393,
+      -0.57622
+     ],
+     [
+      0.79755,
+      1.49601,
+      -0.01837
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shipyard": {
+  "game": "shipyard",
+  "skin": false,
+  "texture": "iran/shipyard",
+  "side": 352,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.10538,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.0222
+  ],
+  "name": "Iranian Advanced Shipyard",
+  "variants": [
+   {
+    "id": "ir-shipyard",
+    "turn": 0,
+    "span": 6.40764,
+    "anchor": 0.7293,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      2.14923,
+      4.7809,
+      -1.57073
+     ],
+     [
+      0.28098,
+      3.33956,
+      0.06216
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "shop-autodealer": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-autodealer",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.111328,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.1619
+  ],
+  "name": "Iranian Car Showroom",
+  "variants": [
+   {
+    "id": "ir-shop-autodealer",
+    "turn": 0,
+    "span": 5.22665,
+    "anchor": 0.65387,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.32308,
+      3.08291,
+      -0.94829
+     ],
+     [
+      1.8241,
+      1.79458,
+      0.42534
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bank": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-bank",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.124146,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9379,
+   4
+  ],
+  "name": "Persepolis Bank",
+  "variants": [
+   {
+    "id": "ir-shop-bank",
+    "turn": 0,
+    "span": 5.58733,
+    "anchor": 0.71386,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.08007,
+      3.27475,
+      -1.74725
+     ],
+     [
+      -0.17669,
+      1.98651,
+      1.78638
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bowling": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-bowling",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.111982,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.4277
+  ],
+  "name": "Iranian Bowling Hall",
+  "variants": [
+   {
+    "id": "ir-shop-bowling",
+    "turn": 0,
+    "span": 5.46061,
+    "anchor": 0.67107,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.70329,
+      3.4909,
+      -1.35776
+     ],
+     [
+      -0.61097,
+      2.22356,
+      0.08761
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-burger": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-burger",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.122009,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9624
+  ],
+  "name": "Iranian Kebab House",
+  "variants": [
+   {
+    "id": "ir-shop-burger",
+    "turn": 0,
+    "span": 5.70828,
+    "anchor": 0.57421,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.53609,
+      2.32525,
+      -0.24243
+     ],
+     [
+      -1.33107,
+      1.54967,
+      0.2204
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-cinema": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-cinema",
+  "side": 272,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.114548,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.1397
+  ],
+  "name": "Iranian Cinema",
+  "variants": [
+   {
+    "id": "ir-shop-cinema",
+    "turn": 0,
+    "span": 4.79984,
+    "anchor": 0.7519,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.76866,
+      3.47699,
+      -0.73941
+     ],
+     [
+      -1.55105,
+      2.8856,
+      0.53276
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-diner": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-diner",
+  "side": 320,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.167698,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8756
+  ],
+  "name": "Iranian Tea House",
+  "variants": [
+   {
+    "id": "ir-shop-diner",
+    "turn": 0,
+    "span": 5.71139,
+    "anchor": 0.6501,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.24788,
+      2.92862,
+      0.89152
+     ],
+     [
+      1.36181,
+      2.91073,
+      -1.27588
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-gas": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-gas",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.118766,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9978
+  ],
+  "name": "Iranian Petrol Station",
+  "variants": [
+   {
+    "id": "ir-shop-gas",
+    "turn": 0,
+    "span": 5.70874,
+    "anchor": 0.69136,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.80451,
+      2.42995,
+      -1.363
+     ],
+     [
+      0.90179,
+      1.79689,
+      0.53597
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-hotel": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-hotel",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.118974,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.6693
+  ],
+  "name": "Caravanserai Hotel",
+  "variants": [
+   {
+    "id": "ir-shop-hotel",
+    "turn": 0,
+    "span": 5.50341,
+    "anchor": 0.62237,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.60933,
+      2.49405,
+      -1.3733
+     ],
+     [
+      1.73458,
+      2.01101,
+      1.10733
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-mainstreet": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-mainstreet",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.115108,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8906
+  ],
+  "name": "Iranian Bazaar",
+  "variants": [
+   {
+    "id": "ir-shop-mainstreet",
+    "turn": 0,
+    "span": 5.67743,
+    "anchor": 0.62062,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.83831,
+      4.0587,
+      1.77558
+     ],
+     [
+      1.97928,
+      2.28903,
+      -0.49218
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-mall": {
+  "game": "market",
+  "skin": true,
+  "texture": "iran/shop-mall",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078247,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.4856
+  ],
+  "name": "Iranian Shopping Passage",
+  "variants": [
+   {
+    "id": "ir-shop-mall",
+    "turn": 0,
+    "span": 5.41841,
+    "anchor": 0.63973,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.30051,
+      2.06474,
+      0.43089
+     ],
+     [
+      -1.16062,
+      1.70172,
+      0.99454
+     ]
+    ]
+   }
+  ]
+ },
+ "silo": {
+  "game": "silo",
+  "skin": false,
+  "texture": "iran/silo",
+  "side": 448,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.11048,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   7,
+   6.9956
+  ],
+  "name": "Iranian Missile Silo",
+  "variants": [
+   {
+    "id": "ir-silo",
+    "turn": 0,
+    "span": 10.31173,
+    "anchor": 0.62688,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.13541,
+      5.10969,
+      -1.31312
+     ],
+     [
+      -1.65235,
+      1.89583,
+      1.84691
+     ]
+    ]
+   }
+  ]
+ },
+ "university": {
+  "game": "university",
+  "skin": false,
+  "texture": "iran/university",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093439,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9064,
+   4
+  ],
+  "name": "Iranian University",
+  "variants": [
+   {
+    "id": "ir-university",
+    "turn": 0,
+    "span": 6.0391,
+    "anchor": 0.76764,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.41933,
+      4.04736,
+      -1.44024
+     ],
+     [
+      -1.62629,
+      1.85118,
+      -0.01223
+     ]
+    ]
+   }
+  ]
+ },
+ "wall": {
+  "game": "wall",
+  "skin": false,
+  "texture": "iran/wall",
+  "side": 128,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.5333,
+   1.0078
+  ],
+  "name": "Iranian Brick Wall",
+  "variants": [
+   {
+    "id": "ir-wall",
+    "turn": 0,
+    "span": 1.67485,
+    "anchor": 0.7745,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.0564,
+      1.21527,
+      0.15817
+     ],
+     [
+      0.14063,
+      0.72501,
+      0.50147
+     ]
+    ]
+   },
+   {
+    "id": "ir-wall",
+    "turn": 1,
+    "span": 1.62276,
+    "anchor": 0.79877,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      -0.09192,
+      1.22039,
+      0.0784
+     ],
+     [
+      0.48537,
+      1.04763,
+      -0.06147
+     ]
+    ]
+   },
+   {
+    "id": "ir-wall-corner",
+    "turn": 0,
+    "span": 1.70039,
+    "anchor": 0.83184,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      0.21763,
+      1.41597,
+      0.09551
+     ],
+     [
+      0.50316,
+      0.8668,
+      -0.10741
+     ]
+    ]
+   },
+   {
+    "id": "ir-wall-corner",
+    "turn": 1,
+    "span": 1.79631,
+    "anchor": 0.78847,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.22965,
+      1.42189,
+      0.06095
+     ],
+     [
+      -0.08548,
+      1.01875,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "ir-wall-corner",
+    "turn": 2,
+    "span": 1.70161,
+    "anchor": 0.83128,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.12603,
+      1.41773,
+      -0.10897
+     ],
+     [
+      -0.00267,
+      1.15914,
+      0.43914
+     ]
+    ]
+   },
+   {
+    "id": "ir-wall-corner",
+    "turn": 3,
+    "span": 1.56566,
+    "anchor": 0.90012,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      -0.10811,
+      1.42957,
+      0.12542
+     ],
+     [
+      0.20488,
+      1.03542,
+      -0.25353
+     ]
+    ]
+   }
+  ]
+ },
+ "works": {
+  "game": "works",
+  "skin": false,
+  "texture": "iran/works",
+  "side": 288,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.094781,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.1745
+  ],
+  "name": "Iranian Artillery Factory",
+  "variants": [
+   {
+    "id": "ir-works",
+    "turn": 0,
+    "span": 5.27759,
+    "anchor": 0.79368,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.07306,
+      3.90715,
+      -0.87285
+     ],
+     [
+      -1.66108,
+      2.02571,
+      0.19187
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ }
+}
