@@ -20,7 +20,7 @@ const createGL = require('gl');
 const ROOT = path.resolve(__dirname, '../../..'), KITDIR = path.resolve(__dirname, '..');
 const only = (process.argv.find(a => a.startsWith('only=')) || '').slice(5).split(',').filter(Boolean);
 const nation = (process.argv.find(a => a.startsWith('nation=')) || '').slice(7);
-const PREFIX = { russia: 'ru-', china: 'cn-' }[nation] || (nation ? nation + '-' : '');
+const PREFIX = { russia: 'ru-', china: 'cn-', france: 'fr-', israel: 'il-', iran: 'ir-' }[nation] || (nation ? nation + '-' : '');
 const SHARED = ['field', 'road', 'bridge', 'runway', 'oilfield'];
 const STATES = ['build1', 'build2', 'build3', 'build', 'destroyed1', 'destroyed2'];
 const PX_PER_TILE = 56, MIN_SIDE = 128, MAX_SIDE = 448, SUPER = 2;
@@ -44,7 +44,9 @@ global.registerBuilding = b => {
   register(b); RAW[b.id] = b;
   for (const g of ['grow1', 'grow2', 'grow3']) if (b[g]) register({ ...Object.fromEntries(Object.entries(b).filter(([k]) => !/^(build\d|destroyed\d|grow\d)$/.test(k))), id: b.id + '--' + g, build: b[g] });
 };
-if (nation) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, nation + '-kit.js'), 'utf8'), { filename: nation + '-kit.js' });
+// The French parts build on the Russian kit's roofs, walls and trim. Same list as `kits` in france/nation.mjs.
+const KITS = { france: ['russia', 'france'], israel: ['russia', 'france', 'israel'], iran: ['russia', 'france', 'israel', 'iran'] }[nation] || (nation ? [nation] : []);
+for (const k of KITS) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, k + '-kit.js'), 'utf8'), { filename: k + '-kit.js' });
 for (const f of fs.readdirSync(path.join(KITDIR, nation || 'buildings')).filter(f => f.endsWith('.js')).sort())
   vm.runInThisContext(fs.readFileSync(path.join(KITDIR, nation || 'buildings', f), 'utf8'), { filename: f });
 const spec = id => { const v = VEHICLES.find(x => x.id === id); if (!v) throw Error('not registered: ' + id); return v; };

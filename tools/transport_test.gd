@@ -60,7 +60,7 @@ func run():
   var top=-INF
   var bottom=INF
   for j in rig.parts.size():
-   if rig.model.keys[j] in ["rotor","tail","gear","turret","barrel"]:continue
+   if rig.model.keys[j] in ["rotor","rotor2","tail","gear","turret","barrel"]:continue
    var box=rig.parts[j].get_aabb()
    top=maxf(top,rig.parts[j].position.y+box.end.y)
    bottom=minf(bottom,rig.parts[j].position.y+box.position.y)

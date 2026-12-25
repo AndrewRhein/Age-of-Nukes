@@ -7,7 +7,7 @@ func test():
  var scene=Node3D.new()
  root.add_child(scene)
  var vis=preload("res://visuals.gd").new(scene)
- vis.roster=[{"civ":0}]
+ vis.roster=[{"civ":1}] # a nation that draws the shared set
  var tested=0
  # Project the damage sockets back onto each finished portrait. Catch
  # smoke over empty pixels, including open gates and alternate city lots.

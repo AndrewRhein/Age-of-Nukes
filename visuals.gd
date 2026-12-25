@@ -128,6 +128,8 @@ func _init(parent):
   return rig.root.position if rig and is_instance_valid(rig.root) else null
 
 # Every mesh of one baked file, added to the end of the list.
+# tools/mesher.mjs writes these files: per mesh its vertex count, the packed
+# length and the vertex arrays, compressed.
 func load_meshes(path):
  var file=FileAccess.open(path,FileAccess.READ)
  while file.get_position()<file.get_length():
@@ -135,13 +137,14 @@ func load_meshes(path):
   # The top bit marks a realistic model with height map coordinates in UV2.
   var real=size>=2147483648
   size&=2147483647
+  var raw=file.get_buffer(file.get_32()).decompress(size*(56 if real else 48),FileAccess.COMPRESSION_ZSTD)
   var data=[]
   data.resize(Mesh.ARRAY_MAX)
-  data[Mesh.ARRAY_VERTEX]=file.get_buffer(size*12).to_vector3_array()
-  data[Mesh.ARRAY_NORMAL]=file.get_buffer(size*12).to_vector3_array()
-  data[Mesh.ARRAY_COLOR]=file.get_buffer(size*16).to_color_array()
-  data[Mesh.ARRAY_TEX_UV]=file.get_buffer(size*8).to_vector2_array()
-  if real:data[Mesh.ARRAY_TEX_UV2]=file.get_buffer(size*8).to_vector2_array()
+  data[Mesh.ARRAY_VERTEX]=raw.slice(0,size*12).to_vector3_array()
+  data[Mesh.ARRAY_NORMAL]=raw.slice(size*12,size*24).to_vector3_array()
+  data[Mesh.ARRAY_COLOR]=raw.slice(size*24,size*40).to_color_array()
+  data[Mesh.ARRAY_TEX_UV]=raw.slice(size*40,size*48).to_vector2_array()
+  if real:data[Mesh.ARRAY_TEX_UV2]=raw.slice(size*48,size*56).to_vector2_array()
   var mesh=ArrayMesh.new()
   mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
   meshes.append(mesh)
@@ -951,6 +954,7 @@ func update_kit(rig,u,d,seat,air,time,action):
    continue
   if u[1]=="fpv":
    if model.keys[j].begins_with("blade"):part.rotation.y=time*37.+j
+   elif model.keys[j]=="prop":part.rotation.x=time*37.
    continue
   if u[1]=="silo":continue
   if u[1]=="pipe":
@@ -972,10 +976,14 @@ func update_kit(rig,u,d,seat,air,time,action):
     elif not model.keys.has("barrel"):part.rotation.z=lift
    "dome":part.rotation.y=time*.9
    "rotor":part.rotation.y=time*18.
+   # The rear rotor of a tandem helicopter meshes with the front one.
+   "rotor2":part.rotation.y=-time*18.
    "tail":part.rotation.z=time*31.
    "stabL","stabR":
     var side=1. if model.keys[j]=="stabL" else -1.
-    part.rotation.z=clampf(rig.tail_pitch+side*rig.tail_roll,-.32,.32)
+    # Canards sit ahead of the wing, so they pitch the other way.
+    var turn=-1. if model.get("canard",false) else 1.
+    part.rotation.z=clampf(rig.tail_pitch*turn+side*rig.tail_roll,-.32,.32)
    "gear":
     var lowered=1. if rig.get("lower_gear",not air) else 0.
     rig.gear=move_toward(rig.get("gear",lowered),lowered,minf(.12,maxf(0.,time-rig.get("gear_time",time)))*2.8)
@@ -1031,7 +1039,7 @@ const HOLD={"lift":[.5,.8],"airlift":[.3,.7]}
 static func roof_line(rig,d,n):
  var verts=[]
  for j in rig.parts.size():
-  if rig.model.keys[j] in ["rotor","tail","gear","turret","barrel","dome"]:continue
+  if rig.model.keys[j] in ["rotor","rotor2","tail","gear","turret","barrel","dome"]:continue
   var at=rig.parts[j].position
   for v in rig.parts[j].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:verts.append(v+at)
  var lo=INF
@@ -1587,6 +1595,7 @@ func crash(rig,t,tick):
   for j in rig.parts.size():
    match rig.model.keys[j]:
     "rotor":rig.parts[j].rotation.y+=.3*(1.-u)
+    "rotor2":rig.parts[j].rotation.y-=.3*(1.-u)
     "tail":rig.parts[j].rotation.z+=.4*(1.-u)
   if t>.06:scorch(rig)
   # The burning engine trails flame and a dark smoke column down the dive.

@@ -2,7 +2,7 @@ import {addGathering} from './gathering.mjs'
 import {configureRoster,epochs,resources} from './rules.mjs'
 import {mounts} from './mounts.mjs'
 // Gameplay IDs are stable. "art" points at a replaceable visual family, never a nation.
-export const nations=['France','United States','Germany','United Kingdom','Russia','China'].map(name=>[name,'Standard forces','Shared technology tree','star'])
+export const nations=['France','United States','Germany','United Kingdom','Russia','Israel','Iran','China'].map(name=>[name,'Standard forces','Shared technology tree','star'])
 export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin','Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands'],ages=epochs,res=resources
 export const types={}
 const categories=['Civil','Infantry','Vehicles','Air','Navy','Economy','Military','Defense','Infrastructure']

@@ -1,0 +1,4202 @@
+{
+ "academy": {
+  "game": "academy",
+  "skin": false,
+  "texture": "france/academy",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091013,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.8699,
+   4
+  ],
+  "name": "French Military Academy",
+  "variants": [
+   {
+    "id": "fr-academy",
+    "turn": 0,
+    "span": 5.58529,
+    "anchor": 0.70332,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.39487,
+      3.64433,
+      -1.57952
+     ],
+     [
+      1.32007,
+      2.636,
+      0.46848
+     ]
+    ]
+   }
+  ]
+ },
+ "airport": {
+  "game": "airport",
+  "skin": false,
+  "texture": "france/airport",
+  "side": 448,
+  "cols": 6,
+  "rows": 4,
+  "scale": 0.035665,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   11,
+   2.9951
+  ],
+  "name": "French Airfield",
+  "variants": [
+   {
+    "id": "fr-airport",
+    "turn": 0,
+    "span": 10.20902,
+    "anchor": 0.55041,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.61072,
+      1.94332,
+      -1.24011
+     ],
+     [
+      -5.03727,
+      1.61901,
+      0.48967
+     ]
+    ]
+   },
+   {
+    "id": "fr-airport",
+    "turn": 1,
+    "span": 10.21007,
+    "anchor": 0.55043,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      1.44632,
+      1.93994,
+      -1.59945
+     ],
+     [
+      1.29684,
+      1.31788,
+      -5.03644
+     ]
+    ]
+   },
+   {
+    "id": "fr-airport",
+    "turn": 2,
+    "span": 10.20902,
+    "anchor": 0.50606,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      1.78459,
+      1.95614,
+      1.44621
+     ],
+     [
+      5.19445,
+      1.66163,
+      -0.23581
+     ]
+    ]
+   },
+   {
+    "id": "fr-airport",
+    "turn": 3,
+    "span": 10.21007,
+    "anchor": 0.50644,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      -1.27733,
+      1.96065,
+      1.80067
+     ],
+     [
+      -1.00942,
+      1.41623,
+      5.22717
+     ]
+    ]
+   }
+  ]
+ },
+ "armory": {
+  "game": "armory",
+  "skin": false,
+  "texture": "france/armory",
+  "side": 352,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095882,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.2542
+  ],
+  "name": "French Armory",
+  "variants": [
+   {
+    "id": "fr-armory",
+    "turn": 0,
+    "span": 6.25488,
+    "anchor": 0.81302,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.50882,
+      3.98864,
+      -1.06904
+     ],
+     [
+      -0.20756,
+      2.42474,
+      0.23221
+     ]
+    ]
+   }
+  ]
+ },
+ "atGun": {
+  "game": "atGun",
+  "skin": false,
+  "texture": "france/atGun",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.077597,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9902,
+   2
+  ],
+  "name": "French anti-tank emplacement",
+  "variants": [
+   {
+    "id": "fr-atGun",
+    "turn": 0,
+    "span": 2.50049,
+    "anchor": 0.7444,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.49177,
+      0.60991,
+      -0.70051
+     ],
+     [
+      0.08454,
+      0.31853,
+      0.95632
+     ]
+    ]
+   }
+  ]
+ },
+ "bunker": {
+  "game": "bunker",
+  "skin": false,
+  "texture": "france/bunker",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.11655,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9653,
+   2
+  ],
+  "name": "French machine gun bunker",
+  "variants": [
+   {
+    "id": "fr-bunker",
+    "turn": 0,
+    "span": 2.81858,
+    "anchor": 0.56501,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.33687,
+      0.69513,
+      0.17493
+     ],
+     [
+      -0.59752,
+      0.46108,
+      0.63567
+     ]
+    ]
+   }
+  ]
+ },
+ "camp": {
+  "game": "camp",
+  "skin": false,
+  "texture": "france/camp",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.110681,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.7543
+  ],
+  "name": "French Barracks",
+  "variants": [
+   {
+    "id": "fr-camp",
+    "turn": 0,
+    "span": 5.35244,
+    "anchor": 0.72655,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.53123,
+      3.06212,
+      -1.22018
+     ],
+     [
+      -1.3852,
+      2.5716,
+      0.89312
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "coastal": {
+  "game": "coastal",
+  "skin": false,
+  "texture": "france/coastal",
+  "side": 208,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.084757,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6614
+  ],
+  "name": "French Coastal Battery",
+  "variants": [
+   {
+    "id": "fr-coastal",
+    "turn": 0,
+    "span": 3.72702,
+    "anchor": 0.72074,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.84452,
+      1.65185,
+      -0.5531
+     ],
+     [
+      0.19861,
+      0.82765,
+      0.0339
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "depot": {
+  "game": "depot",
+  "skin": false,
+  "texture": "france/depot",
+  "side": 208,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.073968,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6304
+  ],
+  "name": "French Warehouse",
+  "variants": [
+   {
+    "id": "fr-depot",
+    "turn": 0,
+    "span": 3.72513,
+    "anchor": 0.78845,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.08443,
+      2.36643,
+      -0.79316
+     ],
+     [
+      0.49561,
+      1.65057,
+      -0.17557
+     ]
+    ]
+   }
+  ]
+ },
+ "dock": {
+  "game": "dock",
+  "skin": false,
+  "texture": "france/dock",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.10707,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9608
+  ],
+  "name": "French Fishing Dock",
+  "variants": [
+   {
+    "id": "fr-dock",
+    "turn": 0,
+    "span": 5.80363,
+    "anchor": 0.68889,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.50647,
+      3.2762,
+      -1.50695
+     ],
+     [
+      -1.26972,
+      2.16102,
+      0.92324
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "droneBase": {
+  "game": "droneBase",
+  "skin": false,
+  "texture": "france/droneBase",
+  "side": 304,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.102428,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.5307
+  ],
+  "name": "French Drone Facility",
+  "variants": [
+   {
+    "id": "fr-droneBase",
+    "turn": 0,
+    "span": 5.49261,
+    "anchor": 0.65204,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.15326,
+      2.68022,
+      1.31587
+     ],
+     [
+      0.43551,
+      1.36682,
+      -1.16147
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "farm": {
+  "game": "farm",
+  "skin": false,
+  "texture": "france/farm",
+  "side": 240,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.075894,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9583
+  ],
+  "name": "French Barn",
+  "variants": [
+   {
+    "id": "fr-farm",
+    "turn": 0,
+    "span": 4.15675,
+    "anchor": 0.65075,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.60144,
+      2.79958,
+      0.78514
+     ],
+     [
+      1.0965,
+      1.44386,
+      -0.87526
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "fieldRepair": {
+  "game": "fieldRepair",
+  "skin": false,
+  "texture": "france/fieldRepair",
+  "side": 128,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.060459,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.506
+  ],
+  "name": "Field Repair Station (France)",
+  "variants": [
+   {
+    "id": "fr-fieldRepair",
+    "turn": 0,
+    "span": 2.29465,
+    "anchor": 0.63819,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.12607,
+      0.61917,
+      -0.59648
+     ],
+     [
+      -0.28459,
+      0.51156,
+      0.15908
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "flak": {
+  "game": "flak",
+  "skin": false,
+  "texture": "france/flak",
+  "side": 192,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.084854,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.8065
+  ],
+  "name": "French anti-aircraft emplacement",
+  "variants": [
+   {
+    "id": "fr-flak",
+    "turn": 0,
+    "span": 3.33018,
+    "anchor": 0.78248,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.15349,
+      2.3879,
+      0.12859
+     ],
+     [
+      0.37269,
+      1.2954,
+      0.16419
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-deco": {
+  "game": "flats",
+  "skin": true,
+  "texture": "france/flats-deco",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.104757,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9664
+  ],
+  "name": "French Deco Apartments",
+  "variants": [
+   {
+    "id": "fr-flats-deco",
+    "turn": 0,
+    "span": 5.55737,
+    "anchor": 0.71785,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.57696,
+      4.54841,
+      1.61574
+     ],
+     [
+      1.63993,
+      2.76335,
+      -1.06171
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-garden": {
+  "game": "flats",
+  "skin": true,
+  "texture": "france/flats-garden",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093386,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9947,
+   4
+  ],
+  "name": "French Garden Apartments",
+  "variants": [
+   {
+    "id": "fr-flats-garden",
+    "turn": 0,
+    "span": 5.71355,
+    "anchor": 0.70158,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.26513,
+      2.46687,
+      -1.27776
+     ],
+     [
+      1.19878,
+      1.77783,
+      -1.2884
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-loft": {
+  "game": "flats",
+  "skin": true,
+  "texture": "france/flats-loft",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095625,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.4109,
+   4
+  ],
+  "name": "French Mill Lofts",
+  "variants": [
+   {
+    "id": "fr-flats-loft",
+    "turn": 0,
+    "span": 5.61105,
+    "anchor": 0.7815,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.26265,
+      4.60113,
+      -0.98153
+     ],
+     [
+      -1.05621,
+      2.91026,
+      0.76642
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-mission": {
+  "game": "flats",
+  "skin": true,
+  "texture": "france/flats-mission",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.096146,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8366
+  ],
+  "name": "French Bastide Apartments",
+  "variants": [
+   {
+    "id": "fr-flats-mission",
+    "turn": 0,
+    "span": 5.67872,
+    "anchor": 0.59723,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.47731,
+      2.38167,
+      -1.0951
+     ],
+     [
+      -1.33497,
+      1.29444,
+      0.25866
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-prewar": {
+  "game": "flats",
+  "skin": true,
+  "texture": "france/flats-prewar",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093499,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9774,
+   4
+  ],
+  "name": "French Pre-war Apartments",
+  "variants": [
+   {
+    "id": "fr-flats-prewar",
+    "turn": 0,
+    "span": 6.08886,
+    "anchor": 0.76838,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.21672,
+      3.89099,
+      -1.12703
+     ],
+     [
+      -1.32003,
+      3.74386,
+      1.79375
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-terrace": {
+  "game": "flats",
+  "skin": true,
+  "texture": "france/flats-terrace",
+  "side": 384,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095257,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9885
+  ],
+  "name": "French Terrace Apartments",
+  "variants": [
+   {
+    "id": "fr-flats-terrace",
+    "turn": 0,
+    "span": 6.78936,
+    "anchor": 0.78098,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.42638,
+      4.12605,
+      -0.13866
+     ],
+     [
+      -0.07226,
+      2.70013,
+      -1.78504
+     ]
+    ]
+   }
+  ]
+ },
+ "fort": {
+  "game": "fort",
+  "skin": false,
+  "texture": "france/fort",
+  "side": 400,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.102009,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.9505
+  ],
+  "name": "French Military Base",
+  "variants": [
+   {
+    "id": "fr-fort",
+    "turn": 0,
+    "span": 7.27718,
+    "anchor": 0.60474,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.12508,
+      2.50865,
+      0.50869
+     ],
+     [
+      2.07364,
+      1.7382,
+      2.11223
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "garage": {
+  "game": "garage",
+  "skin": false,
+  "texture": "france/garage",
+  "side": 272,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.090332,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.7389,
+   4
+  ],
+  "name": "French Vehicle Factory",
+  "variants": [
+   {
+    "id": "fr-garage",
+    "turn": 0,
+    "span": 4.92433,
+    "anchor": 0.68691,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.89243,
+      2.92555,
+      -1.42465
+     ],
+     [
+      -1.45669,
+      2.76351,
+      -0.39416
+     ]
+    ]
+   }
+  ]
+ },
+ "gate": {
+  "game": "gate",
+  "skin": false,
+  "texture": "france/gate",
+  "side": 304,
+  "cols": 6,
+  "rows": 8,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.9208,
+   6
+  ],
+  "name": "Gate in a Stone Wall",
+  "variants": [
+   {
+    "id": "fr-wall-gate",
+    "turn": 0,
+    "span": 4.78924,
+    "anchor": 0.64703,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.26042,
+      1.8125,
+      2.38812
+     ],
+     [
+      -0.0043,
+      1.79646,
+      -2.19885
+     ]
+    ]
+   },
+   {
+    "id": "fr-wall-gate",
+    "turn": 1,
+    "span": 4.78924,
+    "anchor": 0.64703,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      2.39926,
+      1.8125,
+      0.24928
+     ],
+     [
+      -2.19169,
+      1.7932,
+      -0.01943
+     ]
+    ]
+   },
+   {
+    "id": "fr-wall-gate-open",
+    "turn": 0,
+    "span": 4.78924,
+    "anchor": 0.64703,
+    "frames": {
+     "build": 15
+    },
+    "fire": [
+     [
+      0.26042,
+      1.8125,
+      2.38812
+     ],
+     [
+      -0.0043,
+      1.79646,
+      -2.19885
+     ]
+    ]
+   },
+   {
+    "id": "fr-wall-gate-open",
+    "turn": 1,
+    "span": 4.78924,
+    "anchor": 0.64703,
+    "frames": {
+     "build": 21
+    },
+    "fire": [
+     [
+      2.39926,
+      1.8125,
+      0.24928
+     ],
+     [
+      -2.19169,
+      1.7932,
+      -0.01943
+     ]
+    ]
+   },
+   {
+    "id": "fr-gate",
+    "turn": 0,
+    "span": 5.35916,
+    "anchor": 0.69423,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.0738,
+      2.48865,
+      -2.38189
+     ],
+     [
+      0.0738,
+      2.48865,
+      2.50456
+     ]
+    ]
+   },
+   {
+    "id": "fr-gate",
+    "turn": 1,
+    "span": 5.09258,
+    "anchor": 0.69804,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      -2.38321,
+      2.49255,
+      0.06879
+     ],
+     [
+      2.49482,
+      2.47135,
+      0.06651
+     ]
+    ]
+   },
+   {
+    "id": "fr-gate-open",
+    "turn": 0,
+    "span": 5.09258,
+    "anchor": 0.7044,
+    "frames": {
+     "build": 39
+    },
+    "fire": [
+     [
+      0.07566,
+      2.4872,
+      -2.40003
+     ],
+     [
+      0.07236,
+      2.48451,
+      2.52435
+     ]
+    ]
+   },
+   {
+    "id": "fr-gate-open",
+    "turn": 1,
+    "span": 5.09258,
+    "anchor": 0.7044,
+    "frames": {
+     "build": 45
+    },
+    "fire": [
+     [
+      -2.3824,
+      2.49192,
+      0.0696
+     ],
+     [
+      2.49562,
+      2.47072,
+      0.06732
+     ]
+    ]
+   }
+  ]
+ },
+ "guard": {
+  "game": "guard",
+  "skin": false,
+  "texture": "france/guard",
+  "side": 256,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.155024,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9662
+  ],
+  "name": "French guard tower",
+  "variants": [
+   {
+    "id": "fr-guard",
+    "turn": 0,
+    "span": 4.61072,
+    "anchor": 0.85331,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.43802,
+      3.71226,
+      -0.45075
+     ],
+     [
+      0.40073,
+      2.54617,
+      0.54082
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "heliport": {
+  "game": "heliport",
+  "skin": false,
+  "texture": "france/heliport",
+  "side": 320,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.107977,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9891
+  ],
+  "name": "French Heliport",
+  "variants": [
+   {
+    "id": "fr-heliport",
+    "turn": 0,
+    "span": 5.76415,
+    "anchor": 0.72091,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.27319,
+      2.57835,
+      -1.28593
+     ],
+     [
+      -1.21095,
+      1.2564,
+      1.11994
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 8
+    }
+   }
+  ]
+ },
+ "home-colonial": {
+  "game": "home",
+  "skin": true,
+  "texture": "france/home-colonial",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.09279,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.5987,
+   2
+  ],
+  "name": "French Manor",
+  "variants": [
+   {
+    "id": "fr-home-colonial",
+    "turn": 0,
+    "span": 2.63839,
+    "anchor": 0.81732,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.28643,
+      1.79599,
+      0.58161
+     ],
+     [
+      -0.28834,
+      1.77327,
+      -0.81952
+     ]
+    ]
+   }
+  ]
+ },
+ "home-craftsman": {
+  "game": "home",
+  "skin": true,
+  "texture": "france/home-craftsman",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095465,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.8682
+  ],
+  "name": "Norman Cottage",
+  "variants": [
+   {
+    "id": "fr-home-craftsman",
+    "turn": 0,
+    "span": 2.69302,
+    "anchor": 0.63643,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.40367,
+      1.09341,
+      0.90551
+     ],
+     [
+      0.12259,
+      1.0912,
+      0.05647
+     ]
+    ]
+   }
+  ]
+ },
+ "home-farmhouse": {
+  "game": "home",
+  "skin": true,
+  "texture": "france/home-farmhouse",
+  "side": 144,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.098078,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.4594,
+   2
+  ],
+  "name": "Breton Longhouse",
+  "variants": [
+   {
+    "id": "fr-home-farmhouse",
+    "turn": 0,
+    "span": 2.48273,
+    "anchor": 0.78372,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.7042,
+      1.73177,
+      -0.77096
+     ],
+     [
+      -0.17007,
+      1.47582,
+      0.35416
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "home-midcentury": {
+  "game": "home",
+  "skin": true,
+  "texture": "france/home-midcentury",
+  "side": 128,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093855,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.3471,
+   2
+  ],
+  "name": "French Sixties Villa",
+  "variants": [
+   {
+    "id": "fr-home-midcentury",
+    "turn": 0,
+    "span": 2.33934,
+    "anchor": 0.65064,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.06585,
+      0.90711,
+      -0.64739
+     ],
+     [
+      0.01731,
+      0.65846,
+      0.21116
+     ]
+    ]
+   }
+  ]
+ },
+ "home-modern": {
+  "game": "home",
+  "skin": true,
+  "texture": "france/home-modern",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.114751,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.778
+  ],
+  "name": "French White Villa",
+  "variants": [
+   {
+    "id": "fr-home-modern",
+    "turn": 0,
+    "span": 2.74945,
+    "anchor": 0.70133,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.57898,
+      1.71912,
+      0.52676
+     ],
+     [
+      -0.19345,
+      1.49816,
+      -0.59443
+     ]
+    ]
+   }
+  ]
+ },
+ "home-spanish": {
+  "game": "home",
+  "skin": true,
+  "texture": "france/home-spanish",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.105363,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9187,
+   2
+  ],
+  "name": "Provençal Mas",
+  "variants": [
+   {
+    "id": "fr-home-spanish",
+    "turn": 0,
+    "span": 2.80112,
+    "anchor": 0.73994,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.71434,
+      1.80913,
+      -0.635
+     ],
+     [
+      -0.45332,
+      1.62392,
+      0.9703
+     ]
+    ]
+   }
+  ]
+ },
+ "home-townhouses": {
+  "game": "home",
+  "skin": true,
+  "texture": "france/home-townhouses",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093392,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.7275,
+   2
+  ],
+  "name": "French Town Houses",
+  "variants": [
+   {
+    "id": "fr-home-townhouses",
+    "turn": 0,
+    "span": 2.64677,
+    "anchor": 0.72438,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.15059,
+      1.90521,
+      0.87616
+     ],
+     [
+      0.34322,
+      1.65047,
+      -0.03368
+     ]
+    ]
+   }
+  ]
+ },
+ "home-victorian": {
+  "game": "home",
+  "skin": true,
+  "texture": "france/home-victorian",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.100251,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9787
+  ],
+  "name": "Alsatian House",
+  "variants": [
+   {
+    "id": "fr-home-victorian",
+    "turn": 0,
+    "span": 2.81363,
+    "anchor": 0.78283,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.65766,
+      1.94828,
+      -0.59823
+     ],
+     [
+      -0.25811,
+      1.91125,
+      0.12736
+     ]
+    ]
+   }
+  ]
+ },
+ "hospital": {
+  "game": "hospital",
+  "skin": false,
+  "texture": "france/hospital",
+  "side": 288,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.093404,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9669
+  ],
+  "name": "French Hospital",
+  "variants": [
+   {
+    "id": "fr-hospital",
+    "turn": 0,
+    "span": 5.2742,
+    "anchor": 0.79323,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.22229,
+      3.55505,
+      0.54173
+     ],
+     [
+      -0.00886,
+      2.94691,
+      -1.26495
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "hq": {
+  "game": "hq",
+  "skin": false,
+  "texture": "france/hq",
+  "side": 432,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.102643,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.9348
+  ],
+  "name": "French Headquarters",
+  "variants": [
+   {
+    "id": "fr-hq",
+    "turn": 0,
+    "span": 7.65039,
+    "anchor": 0.76078,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.44974,
+      5.43517,
+      -1.56814
+     ],
+     [
+      1.84281,
+      2.56609,
+      -1.17507
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "lab": {
+  "game": "lab",
+  "skin": false,
+  "texture": "france/lab",
+  "side": 224,
+  "cols": 24,
+  "rows": 2,
+  "scale": 0.086618,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6503
+  ],
+  "name": "French Radar Station",
+  "variants": [
+   {
+    "id": "fr-lab",
+    "turn": 0,
+    "span": 4.09605,
+    "anchor": 0.6932,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.0256,
+      2.22797,
+      -0.29765
+     ],
+     [
+      -0.81873,
+      1.26408,
+      0.77168
+     ]
+    ],
+    "anim": {
+     "start": 24,
+     "count": 24,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "lookout": {
+  "game": "lookout",
+  "skin": false,
+  "texture": "france/lookout",
+  "side": 240,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.118395,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.9797,
+   1
+  ],
+  "name": "French observation tower",
+  "variants": [
+   {
+    "id": "fr-lookout",
+    "turn": 0,
+    "span": 4.27279,
+    "anchor": 0.91187,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.06938,
+      3.75903,
+      0.05679
+     ],
+     [
+      0.2208,
+      2.11471,
+      0.20821
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 4
+    }
+   }
+  ]
+ },
+ "lumber": {
+  "game": "lumber",
+  "skin": false,
+  "texture": "france/lumber",
+  "side": 160,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.056746,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9941
+  ],
+  "name": "French Sawmill",
+  "variants": [
+   {
+    "id": "fr-lumber",
+    "turn": 0,
+    "span": 2.85085,
+    "anchor": 0.66286,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.36586,
+      1.12723,
+      -0.07608
+     ],
+     [
+      0.4047,
+      0.95399,
+      -0.76702
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "mill": {
+  "game": "mill",
+  "skin": false,
+  "texture": "france/mill",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.105881,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.96,
+   4
+  ],
+  "name": "French Tank Factory",
+  "variants": [
+   {
+    "id": "fr-mill",
+    "turn": 0,
+    "span": 5.83684,
+    "anchor": 0.77837,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.52811,
+      4.482,
+      -1.75478
+     ],
+     [
+      0.26355,
+      3.38139,
+      0.5602
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "mine": {
+  "game": "mine",
+  "skin": false,
+  "texture": "france/mine",
+  "side": 160,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.052824,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7346
+  ],
+  "name": "French Mining Camp",
+  "variants": [
+   {
+    "id": "fr-mine",
+    "turn": 0,
+    "span": 2.74626,
+    "anchor": 0.79793,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.09716,
+      2.07948,
+      0.08502
+     ],
+     [
+      0.4792,
+      1.16261,
+      0.17578
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "office-atrium": {
+  "game": "office",
+  "skin": true,
+  "texture": "france/office-atrium",
+  "side": 352,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.081279,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6156
+  ],
+  "name": "Business Centre",
+  "variants": [
+   {
+    "id": "fr-office-atrium",
+    "turn": 0,
+    "span": 6.42234,
+    "anchor": 0.83712,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.05978,
+      5.28474,
+      0.37227
+     ],
+     [
+      1.15177,
+      4.73087,
+      -0.82214
+     ]
+    ]
+   }
+  ]
+ },
+ "office-brutalist": {
+  "game": "office",
+  "skin": true,
+  "texture": "france/office-brutalist",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.081433,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Prefecture",
+  "variants": [
+   {
+    "id": "fr-office-brutalist",
+    "turn": 0,
+    "span": 5.63796,
+    "anchor": 0.79948,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.09807,
+      4.35679,
+      -0.95754
+     ],
+     [
+      1.16203,
+      3.55456,
+      1.29907
+     ]
+    ]
+   }
+  ]
+ },
+ "office-chicago": {
+  "game": "office",
+  "skin": true,
+  "texture": "france/office-chicago",
+  "side": 352,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.086306,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Bank",
+  "variants": [
+   {
+    "id": "fr-office-chicago",
+    "turn": 0,
+    "span": 6.14521,
+    "anchor": 0.82168,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.10611,
+      5.50903,
+      1.09376
+     ],
+     [
+      -1.29794,
+      3.30423,
+      1.35616
+     ]
+    ]
+   }
+  ]
+ },
+ "office-classical": {
+  "game": "office",
+  "skin": true,
+  "texture": "france/office-classical",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08058,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.3449
+  ],
+  "name": "Town Hall",
+  "variants": [
+   {
+    "id": "fr-office-classical",
+    "turn": 0,
+    "span": 5.6606,
+    "anchor": 0.82676,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.71558,
+      4.64095,
+      0.07244
+     ],
+     [
+      -0.21803,
+      2.86163,
+      0.92022
+     ]
+    ]
+   }
+  ]
+ },
+ "office-corporate": {
+  "game": "office",
+  "skin": true,
+  "texture": "france/office-corporate",
+  "side": 400,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.079197,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.5875
+  ],
+  "name": "Corporate Headquarters",
+  "variants": [
+   {
+    "id": "fr-office-corporate",
+    "turn": 0,
+    "span": 7.01157,
+    "anchor": 0.86377,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.48379,
+      5.77349,
+      -0.29787
+     ],
+     [
+      0.28295,
+      3.46464,
+      0.41929
+     ]
+    ]
+   }
+  ]
+ },
+ "office-courtyard": {
+  "game": "office",
+  "skin": true,
+  "texture": "france/office-courtyard",
+  "side": 272,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.082128,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9116
+  ],
+  "name": "Courtyard Block",
+  "variants": [
+   {
+    "id": "fr-office-courtyard",
+    "turn": 0,
+    "span": 4.87885,
+    "anchor": 0.78556,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.97239,
+      3.89912,
+      -0.91742
+     ],
+     [
+      -1.11123,
+      2.6328,
+      0.19515
+     ]
+    ]
+   }
+  ]
+ },
+ "office-drum": {
+  "game": "office",
+  "skin": true,
+  "texture": "france/office-drum",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.079323,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Radio House",
+  "variants": [
+   {
+    "id": "fr-office-drum",
+    "turn": 0,
+    "span": 5.49854,
+    "anchor": 0.8047,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.57338,
+      3.6855,
+      -0.53501
+     ],
+     [
+      1.02905,
+      2.48764,
+      0.3512
+     ]
+    ]
+   }
+  ]
+ },
+ "office-tech": {
+  "game": "office",
+  "skin": true,
+  "texture": "france/office-tech",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078782,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.7841
+  ],
+  "name": "Science Centre",
+  "variants": [
+   {
+    "id": "fr-office-tech",
+    "turn": 0,
+    "span": 5.28428,
+    "anchor": 0.81594,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.78578,
+      3.53729,
+      -0.64307
+     ],
+     [
+      1.42298,
+      2.52291,
+      0.37208
+     ]
+    ]
+   }
+  ]
+ },
+ "oil": {
+  "game": "oil",
+  "skin": false,
+  "texture": "france/oil",
+  "side": 208,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.088465,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.4759
+  ],
+  "name": "French Oil Pump",
+  "variants": [
+   {
+    "id": "fr-oil",
+    "turn": 0,
+    "span": 3.76927,
+    "anchor": 0.63242,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.01432,
+      1.24237,
+      0.13017
+     ],
+     [
+      -1.09061,
+      1.00937,
+      -0.79589
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "outpost": {
+  "game": "outpost",
+  "skin": false,
+  "texture": "france/outpost",
+  "side": 128,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.125313,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1,
+   1
+  ],
+  "name": "French watch post",
+  "variants": [
+   {
+    "id": "fr-outpost",
+    "turn": 0,
+    "span": 2.01773,
+    "anchor": 0.81436,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.08,
+      1.33016,
+      0.06886
+     ],
+     [
+      0.17741,
+      0.6816,
+      0.34461
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "port": {
+  "game": "port",
+  "skin": false,
+  "texture": "france/port",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.105457,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.653
+  ],
+  "name": "French Naval Yard",
+  "variants": [
+   {
+    "id": "fr-port",
+    "turn": 0,
+    "span": 5.5861,
+    "anchor": 0.69592,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.3783,
+      3.51985,
+      0.89309
+     ],
+     [
+      1.61456,
+      2.30486,
+      -0.91589
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "power": {
+  "game": "power",
+  "skin": false,
+  "texture": "france/power",
+  "side": 336,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.089539,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8562
+  ],
+  "name": "French Power Station",
+  "variants": [
+   {
+    "id": "fr-power",
+    "turn": 0,
+    "span": 5.95135,
+    "anchor": 0.75392,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.0486,
+      4.50992,
+      -1.06609
+     ],
+     [
+      -1.0569,
+      3.13687,
+      0.48362
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 4
+    }
+   }
+  ]
+ },
+ "refinery": {
+  "game": "refinery",
+  "skin": false,
+  "texture": "france/refinery",
+  "side": 368,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.097864,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9233
+  ],
+  "name": "French Refinery",
+  "variants": [
+   {
+    "id": "fr-refinery",
+    "turn": 0,
+    "span": 6.52947,
+    "anchor": 0.77166,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.63427,
+      4.57069,
+      -0.39219
+     ],
+     [
+      1.28578,
+      3.65634,
+      -0.83454
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "reinforced": {
+  "game": "reinforced",
+  "skin": false,
+  "texture": "france/reinforced",
+  "side": 128,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.0156,
+   1
+  ],
+  "name": "Rampart Wall",
+  "variants": [
+   {
+    "id": "fr-reinforced",
+    "turn": 0,
+    "span": 2.06718,
+    "anchor": 0.81152,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.27411,
+      1.53151,
+      0.30836
+     ],
+     [
+      0.37438,
+      0.79286,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "fr-reinforced",
+    "turn": 1,
+    "span": 2.21035,
+    "anchor": 0.82248,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      0.19724,
+      1.52747,
+      0.28272
+     ],
+     [
+      0.49792,
+      0.8358,
+      -0.24693
+     ]
+    ]
+   },
+   {
+    "id": "fr-reinforced-corner",
+    "turn": 0,
+    "span": 2.37537,
+    "anchor": 0.83689,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      0.05693,
+      2.13301,
+      0.09629
+     ],
+     [
+      0.49167,
+      1.48084,
+      0.47854
+     ]
+    ]
+   },
+   {
+    "id": "fr-reinforced-corner",
+    "turn": 1,
+    "span": 2.37537,
+    "anchor": 0.83689,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.05693,
+      2.13301,
+      0.09629
+     ],
+     [
+      0.49167,
+      1.48084,
+      0.47854
+     ]
+    ]
+   },
+   {
+    "id": "fr-reinforced-corner",
+    "turn": 2,
+    "span": 2.38434,
+    "anchor": 0.83743,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.07128,
+      2.13259,
+      0.05811
+     ],
+     [
+      0.49167,
+      1.4864,
+      0.47849
+     ]
+    ]
+   },
+   {
+    "id": "fr-reinforced-corner",
+    "turn": 3,
+    "span": 2.38434,
+    "anchor": 0.83743,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.07128,
+      2.13259,
+      0.05811
+     ],
+     [
+      0.49167,
+      1.4864,
+      0.47849
+     ]
+    ]
+   }
+  ]
+ },
+ "repair": {
+  "game": "repair",
+  "skin": false,
+  "texture": "france/repair",
+  "side": 288,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.124153,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.1909
+  ],
+  "name": "French Repair Depot",
+  "variants": [
+   {
+    "id": "fr-repair",
+    "turn": 0,
+    "span": 5.19355,
+    "anchor": 0.65357,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.54653,
+      2.99509,
+      1.14401
+     ],
+     [
+      -0.06589,
+      1.95515,
+      -1.04775
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "research": {
+  "game": "research",
+  "skin": false,
+  "texture": "france/research",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.088203,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8887
+  ],
+  "name": "French Research Institute",
+  "variants": [
+   {
+    "id": "fr-research",
+    "turn": 0,
+    "span": 5.6752,
+    "anchor": 0.72149,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.31936,
+      2.84366,
+      -1.59935
+     ],
+     [
+      -1.84296,
+      2.08159,
+      -0.80209
+     ]
+    ]
+   }
+  ]
+ },
+ "samSite": {
+  "game": "samSite",
+  "skin": false,
+  "texture": "france/samSite",
+  "side": 224,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.095895,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9448
+  ],
+  "name": "French SAM battery",
+  "variants": [
+   {
+    "id": "fr-samSite",
+    "turn": 0,
+    "span": 3.92997,
+    "anchor": 0.72753,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.12186,
+      2.35004,
+      -0.48916
+     ],
+     [
+      0.59604,
+      1.28115,
+      -0.06147
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shipyard": {
+  "game": "shipyard",
+  "skin": false,
+  "texture": "france/shipyard",
+  "side": 368,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.106603,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.0083
+  ],
+  "name": "French Advanced Shipyard",
+  "variants": [
+   {
+    "id": "fr-shipyard",
+    "turn": 0,
+    "span": 6.43802,
+    "anchor": 0.7297,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      2.29712,
+      4.82049,
+      -1.4759
+     ],
+     [
+      -0.1197,
+      3.31179,
+      0.01637
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "shop-autodealer": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-autodealer",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.111576,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.1665
+  ],
+  "name": "French Car Showroom",
+  "variants": [
+   {
+    "id": "fr-shop-autodealer",
+    "turn": 0,
+    "span": 5.2193,
+    "anchor": 0.66919,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.28792,
+      3.12278,
+      -1.13404
+     ],
+     [
+      1.75467,
+      1.57868,
+      0.05033
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bank": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-bank",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.124499,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9815,
+   4
+  ],
+  "name": "French Bank",
+  "variants": [
+   {
+    "id": "fr-shop-bank",
+    "turn": 0,
+    "span": 5.78914,
+    "anchor": 0.71652,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.76087,
+      3.45257,
+      -1.4522
+     ],
+     [
+      -1.60918,
+      2.35302,
+      0.06661
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bowling": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-bowling",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.11114,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.452
+  ],
+  "name": "French Bowling Hall",
+  "variants": [
+   {
+    "id": "fr-shop-bowling",
+    "turn": 0,
+    "span": 5.29871,
+    "anchor": 0.68202,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.71269,
+      3.40268,
+      -1.4055
+     ],
+     [
+      -1.51886,
+      1.58931,
+      -0.1508
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-burger": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-burger",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.12307,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9592
+  ],
+  "name": "French Friterie",
+  "variants": [
+   {
+    "id": "fr-shop-burger",
+    "turn": 0,
+    "span": 5.79522,
+    "anchor": 0.55549,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.56131,
+      2.27871,
+      -0.03941
+     ],
+     [
+      -1.07645,
+      1.52607,
+      0.34499
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-cinema": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-cinema",
+  "side": 288,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.115674,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.1232
+  ],
+  "name": "French Cinema",
+  "variants": [
+   {
+    "id": "fr-shop-cinema",
+    "turn": 0,
+    "span": 5.0665,
+    "anchor": 0.73193,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.77131,
+      3.74263,
+      0.01735
+     ],
+     [
+      -1.70536,
+      2.91498,
+      -0.52361
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-diner": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-diner",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.156381,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.8874,
+   4
+  ],
+  "name": "Brasserie",
+  "variants": [
+   {
+    "id": "fr-shop-diner",
+    "turn": 0,
+    "span": 5.47507,
+    "anchor": 0.64121,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.38789,
+      2.67583,
+      -1.37562
+     ],
+     [
+      -1.3676,
+      1.86093,
+      -0.61623
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-gas": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-gas",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.118977,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8889
+  ],
+  "name": "Station-Service",
+  "variants": [
+   {
+    "id": "fr-shop-gas",
+    "turn": 0,
+    "span": 5.75942,
+    "anchor": 0.67341,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.74162,
+      2.08484,
+      -1.44891
+     ],
+     [
+      0.65956,
+      1.48915,
+      0.49411
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-hotel": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-hotel",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.119382,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9401
+  ],
+  "name": "Grand Hotel",
+  "variants": [
+   {
+    "id": "fr-shop-hotel",
+    "turn": 0,
+    "span": 5.40851,
+    "anchor": 0.64878,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.23358,
+      2.26904,
+      1.01828
+     ],
+     [
+      1.49539,
+      2.13473,
+      -1.33517
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-mainstreet": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-mainstreet",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.113455,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9732
+  ],
+  "name": "French Shopping Street",
+  "variants": [
+   {
+    "id": "fr-shop-mainstreet",
+    "turn": 0,
+    "span": 5.56871,
+    "anchor": 0.65265,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.54693,
+      4.23821,
+      1.58579
+     ],
+     [
+      1.6283,
+      2.18945,
+      -0.81979
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-mall": {
+  "game": "market",
+  "skin": true,
+  "texture": "france/shop-mall",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078167,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.5097
+  ],
+  "name": "French Covered Market",
+  "variants": [
+   {
+    "id": "fr-shop-mall",
+    "turn": 0,
+    "span": 5.39032,
+    "anchor": 0.6805,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.39196,
+      2.26512,
+      0.42654
+     ],
+     [
+      -0.87056,
+      2.19905,
+      1.52419
+     ]
+    ]
+   }
+  ]
+ },
+ "silo": {
+  "game": "silo",
+  "skin": false,
+  "texture": "france/silo",
+  "side": 448,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.110271,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   7,
+   7
+  ],
+  "name": "Nuclear missile silo (France)",
+  "variants": [
+   {
+    "id": "fr-silo",
+    "turn": 0,
+    "span": 10.28899,
+    "anchor": 0.62684,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.09512,
+      5.2244,
+      0.07888
+     ],
+     [
+      -1.59707,
+      1.7477,
+      1.6996
+     ]
+    ]
+   }
+  ]
+ },
+ "university": {
+  "game": "university",
+  "skin": false,
+  "texture": "france/university",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095369,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9664,
+   4
+  ],
+  "name": "French University",
+  "variants": [
+   {
+    "id": "fr-university",
+    "turn": 0,
+    "span": 6.08678,
+    "anchor": 0.76337,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.61027,
+      4.86543,
+      -1.47683
+     ],
+     [
+      1.87683,
+      2.55201,
+      -1.15903
+     ]
+    ]
+   }
+  ]
+ },
+ "wall": {
+  "game": "wall",
+  "skin": false,
+  "texture": "france/wall",
+  "side": 128,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.5167,
+   1
+  ],
+  "name": "Stone Wall",
+  "variants": [
+   {
+    "id": "fr-wall",
+    "turn": 0,
+    "span": 1.76071,
+    "anchor": 0.78248,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.04519,
+      1.21875,
+      0.07437
+     ],
+     [
+      -0.07387,
+      0.7721,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "fr-wall",
+    "turn": 1,
+    "span": 1.70808,
+    "anchor": 0.80599,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      0.18154,
+      1.24867,
+      0.05888
+     ],
+     [
+      -0.42354,
+      1.13984,
+      0.17092
+     ]
+    ]
+   },
+   {
+    "id": "fr-wall-corner",
+    "turn": 0,
+    "span": 1.67338,
+    "anchor": 0.82231,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      0.05888,
+      1.29356,
+      0.04964
+     ],
+     [
+      0.5,
+      0.91404,
+      -0.0639
+     ]
+    ]
+   },
+   {
+    "id": "fr-wall-corner",
+    "turn": 1,
+    "span": 1.62283,
+    "anchor": 0.7679,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.03789,
+      1.29788,
+      0.06479
+     ],
+     [
+      0.5,
+      0.95784,
+      -0.08272
+     ]
+    ]
+   },
+   {
+    "id": "fr-wall-corner",
+    "turn": 2,
+    "span": 1.67338,
+    "anchor": 0.82231,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.05888,
+      1.29356,
+      0.04964
+     ],
+     [
+      -0.08239,
+      0.90649,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "fr-wall-corner",
+    "turn": 3,
+    "span": 1.57962,
+    "anchor": 0.86998,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.02948,
+      1.30097,
+      0.05566
+     ],
+     [
+      0.19792,
+      0.76875,
+      0.18919
+     ]
+    ]
+   }
+  ]
+ },
+ "works": {
+  "game": "works",
+  "skin": false,
+  "texture": "france/works",
+  "side": 288,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.095683,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.1642
+  ],
+  "name": "French Artillery Factory",
+  "variants": [
+   {
+    "id": "fr-works",
+    "turn": 0,
+    "span": 5.14507,
+    "anchor": 0.78746,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.08443,
+      3.72751,
+      -1.00659
+     ],
+     [
+      -0.19314,
+      2.09161,
+      0.14794
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ }
+}

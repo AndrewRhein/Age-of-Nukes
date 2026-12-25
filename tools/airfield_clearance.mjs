@@ -2,15 +2,11 @@
 // changing any placement, movement or AI rules in a match.
 import fs from 'node:fs'
 import {World,nations} from '../engine/sim.mjs'
+import {readMeshes} from './mesher.mjs'
 const {catalog,types,maps}=JSON.parse(fs.readFileSync('data/atlas.json'))
 const airport=catalog.airport
-const data=fs.readFileSync('data/meshes.bin'),positions=[]
-// tools/bake.mjs writes positions, normals, colors and UVs in separate blocks.
-for(let offset=0;offset<data.length;){
- const size=data.readUInt32LE(offset),count=size&0x7fffffff
- positions.push(new Float32Array(data.buffer,data.byteOffset+offset+4,3*count))
- offset+=4+count*(3+3+4+2+(size>>>31)*2)*4
-}
+// Positions come first in each mesh, before normals, colors and UVs.
+const positions=readMeshes(fs.readFileSync('data/meshes.bin')).map(m=>m.data.subarray(0,3*m.count))
 const planes=[]
 for(const [k,d] of Object.entries(types)){
  if(!d.air||d.facility!=='airport')continue
