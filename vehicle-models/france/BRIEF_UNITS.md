@@ -10,8 +10,8 @@ You make French units for Age of Nukes, a real-time strategy game. The owner ask
 - Team colour (`mats.team`) only as slim markings: one thin stripe along each side, plus one or two small panels that show from above. Never a row of chunky blue dashes, never big blue blocks.
 - Small real detail instead of big simple parts: rails, hatches, handles, cables, tools, vents, straps, bolts in fused rows.
 - French look, the same on every unit so the army reads as one force:
-  - Army vehicles and helicopters: three-tone camouflage in large soft patches, `K.camo(['#525c3a','#5b4531','#2b2b25'],{scale:1.0,seed:<your file number>})` for big body panels, plain `K.paint('#525c3a')` for small parts. The green leads. At game distance it must read as camouflage, not noise: patches about 0.8 to 1.5 m across.
-  - Air force jets: two close blue-greys. Naval ships: light cool grey hull and superstructure, dark grey decks, black boot-topping.
+  - Army vehicles and helicopters: `K.camo(['#525c3a','#5b4531','#2b2b25','#525c3a'],{scale:.9,seed:32,color:new THREE.Color(1,1,1)})` for body panels, plain `K.paint('#525c3a')` for small parts. The green is listed twice so it leads, and the white colour keeps the texture as bright as the plain paint. Copy `drape()` from the end of `06-fr-leclerc.js` (or `wrapCamo()` from `01-fr-vbl.js`), which runs the pattern on from plate to plate.
+  - Air force jets: two close blue-greys. Naval ships (hull and deck helpers, French weapons, radars and an NH90 are ready in `/home/user/work/u-ships/src/`: `fr.js`, `mk.py`, `go.sh`): light cool grey hull and superstructure, dark grey decks, black boot-topping.
   - Soldiers: olive, tan and brown fatigues, helmet with cover, tan or olive vest.
   - Text, if any, in French with correct accents. No national flags or roundels.
 - Glass is `mats.glass` (dark). Tyres and tracks near-black brown with real tread.
