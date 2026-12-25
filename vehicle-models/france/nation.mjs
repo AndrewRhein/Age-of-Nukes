@@ -28,6 +28,8 @@ export default {
  },
  // Camouflage patches are large, so coarser cuts (in tiles) keep their shape.
  patch:.085,
+ // The three-tone paint bakes darker than plain green. Applies to land vehicles and helicopters.
+ light:1.45,
  // [file, tiles]: every aircraft is drawn at about the size of its role
  planes:{drone:[21,2.3],strikeDrone:[22,2.5],apache:[24,4.65],lift:[25,5.1],fighter:[26,3.45],jet:[27,3.3],cas:[28,3.6],bomber:[29,5],airlift:[30,5.4],awacs:[31,5.55]},
  // where rounds leave, in the model's metres
