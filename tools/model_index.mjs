@@ -16,6 +16,7 @@
 //   RU-001 vehicle-models/russia/vehicles/01-*.js (units of one nation)
 //   RU-mill vehicle-models/building-standard/russia/mill.js (its buildings)
 //   FR-001, FR-mill  the same for France
+//   IL-001, IL-mill  the same for Israel
 //   P-001  models built in code, with no model file (table below)
 import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -29,6 +30,7 @@ const FOLDERS=[
  {dir:'civilians/vehicles',prefix:'C'},
  {dir:'russia/vehicles',prefix:'RU'},
  {dir:'france/vehicles',prefix:'FR'},
+ {dir:'israel/vehicles',prefix:'IL'},
 ]
 
 // Models built in code. Keep these numbers when adding to the list.
@@ -75,10 +77,10 @@ const field=(head,key)=>{
 }
 
 // Buildings of one nation: folder in building-standard, id prefix.
-const NATIONS=[{dir:'russia',ids:'ru-',prefix:'RU'},{dir:'france',ids:'fr-',prefix:'FR'}]
+const NATIONS=[{dir:'russia',ids:'ru-',prefix:'RU'},{dir:'france',ids:'fr-',prefix:'FR'},{dir:'israel',ids:'il-',prefix:'IL'}]
 
 function category(prefix,num,slug){
- if(prefix==='RU'||prefix==='FR')return num<20?({18:'Ship',19:'Ship'}[num]||'Ground vehicle'):num<40?'Aircraft':num<60?'Ship':num<80?'Infantry':'Civilian'
+ if(['RU','FR','IL'].includes(prefix))return num<20?({18:'Ship',19:'Ship'}[num]||'Ground vehicle'):num<40?'Aircraft':num<60?'Ship':num<80?'Infantry':'Civilian'
  if(prefix==='G')return num>=32?'Artillery':num>=24?'Ship':'Ground vehicle'
  if(prefix==='V')return num>=71?'Infantry':'Aircraft'
  if(prefix==='N')return 'Ship'

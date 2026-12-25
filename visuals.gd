@@ -128,6 +128,8 @@ func _init(parent):
   return rig.root.position if rig and is_instance_valid(rig.root) else null
 
 # Every mesh of one baked file, added to the end of the list.
+# tools/mesher.mjs writes these files: per mesh its vertex count, the packed
+# length and the vertex arrays, compressed.
 func load_meshes(path):
  var file=FileAccess.open(path,FileAccess.READ)
  while file.get_position()<file.get_length():
@@ -135,13 +137,14 @@ func load_meshes(path):
   # The top bit marks a realistic model with height map coordinates in UV2.
   var real=size>=2147483648
   size&=2147483647
+  var raw=file.get_buffer(file.get_32()).decompress(size*(56 if real else 48),FileAccess.COMPRESSION_ZSTD)
   var data=[]
   data.resize(Mesh.ARRAY_MAX)
-  data[Mesh.ARRAY_VERTEX]=file.get_buffer(size*12).to_vector3_array()
-  data[Mesh.ARRAY_NORMAL]=file.get_buffer(size*12).to_vector3_array()
-  data[Mesh.ARRAY_COLOR]=file.get_buffer(size*16).to_color_array()
-  data[Mesh.ARRAY_TEX_UV]=file.get_buffer(size*8).to_vector2_array()
-  if real:data[Mesh.ARRAY_TEX_UV2]=file.get_buffer(size*8).to_vector2_array()
+  data[Mesh.ARRAY_VERTEX]=raw.slice(0,size*12).to_vector3_array()
+  data[Mesh.ARRAY_NORMAL]=raw.slice(size*12,size*24).to_vector3_array()
+  data[Mesh.ARRAY_COLOR]=raw.slice(size*24,size*40).to_color_array()
+  data[Mesh.ARRAY_TEX_UV]=raw.slice(size*40,size*48).to_vector2_array()
+  if real:data[Mesh.ARRAY_TEX_UV2]=raw.slice(size*48,size*56).to_vector2_array()
   var mesh=ArrayMesh.new()
   mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
   meshes.append(mesh)
