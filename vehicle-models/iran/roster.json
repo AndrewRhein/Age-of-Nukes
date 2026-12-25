@@ -45,7 +45,7 @@
  "mg": "iran/vehicles/62-ir-gunner.js",
  "sniper": "iran/vehicles/63-ir-sayyad.js",
  "rocket": "iran/vehicles/64-ir-rpg.js",
- "manpad": "vehicles/129-ir-manpads.js",
+ "manpad": "iran/vehicles/65-ir-manpads.js",
  "mortar": "iran/vehicles/66-ir-mortar.js",
  "medic": "iran/vehicles/67-ir-medic.js",
  "engineer": "iran/vehicles/68-ir-sapper.js",
