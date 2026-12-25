@@ -18,7 +18,7 @@ for k,f in json.load(open(D+'/roster.json')).items():
             n=p.replace('/vehicles/','/').replace('/','_'); shutil.copy(f'{V}/{p}', f'{u}/vehicles/{n}'); tags.append('vehicles/'+n)
 page(D+'/index.html', u+'/index.html', tags, [])
 b=out+'/buildings'; shutil.rmtree(b, ignore_errors=True); os.makedirs(f'{b}/{N}'); bt=[]
-KITS=['building-kit.js']+[k+'-kit.js' for k in {'france':['russia','france'],'israel':['russia','france','israel']}.get(N,[N])]  # later kits build on the earlier ones' roofs, walls and trim
+KITS=['building-kit.js']+[k+'-kit.js' for k in {'france':['russia','france'],'israel':['russia','france','israel'],'iran':['russia','france','israel','iran']}.get(N,[N])]  # later kits build on the earlier ones' roofs, walls and trim
 for f in KITS: shutil.copy(f'{S}/{f}', f'{b}/{f}')
 order=['hq','mill']; names=sorted(f[:-3] for f in os.listdir(f'{S}/{N}') if f.endswith('.js'))
 for n in [x for x in order if x in names]+[x for x in names if x not in order]:
