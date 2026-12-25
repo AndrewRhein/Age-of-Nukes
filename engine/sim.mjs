@@ -4,7 +4,7 @@ import {countryLimits,setEpoch,tier,applyTier,requirement,revenue,MONEY,resource
 import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import * as transport from './transport.mjs'
-import {indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
+import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,GATE} from './barriers.mjs'
@@ -1142,12 +1142,7 @@ export class World{
  if(u.k==='bomber')return air.drop(this,u,t,dmg)
  // Strike fighters bomb surface targets, one stick per pass, and use the gun on aircraft.
  if(u.k==='jet'&&!(types[t.k].air&&!t.landed)){u.cd=d.delay*2;return air.drop(this,u,t,dmg)}
- if(u.k==='rocket')dmg*=t.b||types[t.k].armor?2:.6;
- if(d.melee&&(t.b||types[t.k].armor||types[t.k].sea))dmg*=.3;
- if(u.k==='aa'&&types[t.k].air)dmg*=2.5;
- if(u.k==='rifle'&&(types[t.k].armor||t.b))dmg*=.55;
- if(d.against==='foot'&&foot(t)||d.against==='armor'&&types[t.k].armor)dmg*=1.8
- if(d.flame)dmg*=t.b?2:types[t.k].armor?.4:1
+ dmg*=advantage(u.k,t.k)
  // Contact weapons land at once. Every other round has to get there first.
  if(d.melee){
   land(this,{u,i:u.i,k:u.k,target:t,power:dmg})
@@ -1416,7 +1411,8 @@ export class World{
   p.stock[MONEY]+=earned
   p.taxCarry-=earned*60*T
  }
- if(this.tick%20===0)for(let p of this.players)if(p.bot&&!p.dead)this.ai(p);
+ // Computer players think once every two seconds, each on its own tick.
+ for(const p of this.players)if(p.bot&&!p.dead&&(this.tick+(p.id+19)*7)%20===0)this.ai(p)
  this.indexTargets()
  resolve(this)
  arrive(this)

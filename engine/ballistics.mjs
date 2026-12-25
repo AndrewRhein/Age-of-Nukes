@@ -1,4 +1,18 @@
-import {types} from './roster.mjs'
+import {types,foot} from './roster.mjs'
+
+// How much harder one kind of weapon hits one kind of target. Direct fire
+// uses this for every round. Computer players read the same numbers.
+export function advantage(k,against){
+ const d=types[k],v=types[against]
+ let f=1
+ if(k==='rocket')f*=v.b||v.armor?2:.6
+ if(d.melee&&(v.b||v.armor||v.sea))f*=.3
+ if(k==='aa'&&v.air)f*=2.5
+ if(k==='rifle'&&(v.armor||v.b))f*=.55
+ if(d.against==='foot'&&foot({k:against})||d.against==='armor'&&v.armor)f*=1.8
+ if(d.flame)f*=v.b?2:v.armor?.4:1
+ return f
+}
 
 // Indirect fire commits to a point. Movement after launch matters and a
 // round already in flight survives the loss of its firing unit.

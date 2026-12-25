@@ -1,0 +1,578 @@
+// How a computer player runs its cities: who gathers what, what gets built
+// where, new towns, oil fields, trade roads and the market. Every purchase
+// is an ordinary command with ordinary prices.
+import {types} from './roster.mjs'
+import {requirement,revenue} from './rules.mjs'
+import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
+import {buildDistance} from './construction.mjs'
+import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
+import {quote,BASE} from './market.mjs'
+import {linked} from './trade.mjs'
+import {foes,gap,armed} from './intel.mjs'
+
+const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
+const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
+const extracting=u=>u.job==='gather'||u.job==='return'
+const surface=o=>types[o.k].surface
+const edge=w=>Math.sqrt(w.land.length)
+export const affordable=(p,k,hold)=>types[k].cost.every((v,r)=>!v||p.stock[r]-v>=(hold?.[r]||0))
+
+// Remember where each resource lies and how far it is from a drop-off.
+function survey(w,p,m,s){
+ if(m.surveyed&&w.tick-m.surveyed<100&&m.surveyedLayout===s.drops)return
+ m.surveyed=w.tick;m.surveyedLayout=s.drops
+ const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
+ m.sources=[[],[],[]]
+ m.deposits=[]
+ for(const a of w.objs){
+  if(a.i!==-1||a.r===undefined||a.hp<=0)continue
+  let haul=Infinity
+  for(const d of drops[a.r])haul=Math.min(haul,(a.x-d.x)**2+(a.y-d.y)**2)
+  haul=Math.sqrt(haul)
+  if(haul<=45)m.sources[a.r].push({a,haul})
+  if(a.r===2)m.deposits.push(a)
+ }
+}
+const risky=(m,a)=>m.threats.some(t=>gap(t,a)<12)
+
+// Share the crews out by what the city is short of. Move people only when
+// there is a vacancy, and never throw away a load.
+function employ(w,p,m,s){
+ const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
+ for(const u of crew){
+  if(u.job==='idle'&&u.cargo)deliver(w,u)
+  if(extracting(u)){counts[u.resource]++;assigned.set(u.source,(assigned.get(u.source)||0)+1)}
+  else if(u.job==='idle'&&!u.cargo&&!(u.fled>w.tick))idle.push(u)
+ }
+ const base=crew.length<16?[6,3.6,1]:p.era?[5,2.4,2.8]:[5,3.2,2]
+ const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/(p.stock[r]+150))))
+ const total=need.reduce((a,b)=>a+b,0),hands=idle.length+counts.reduce((a,b)=>a+b,0)
+ const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
+ const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
+ const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
+ function send(u,r){
+  if(!drops[r].some(d=>access(w,u,d)))return false
+  let best=null,score=Infinity
+  const consider=(a,haul)=>{
+   const crowd=assigned.get(a.id)||0
+   if(a.k==='field'?crowd||fieldOwner(w,a)&&fieldOwner(w,a)!==u:crowd>=(a.r===2?6:a.r===0?3:1))return
+   const rank=haul*2.2+gap(a,u)*.4+crowd*4+(a.k==='field'?6:0)
+   if(rank<score&&sourceFor(u,a,r)&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
+  }
+  for(const {a,haul} of m.sources[r])if(haul*2.2<score)consider(a,haul)
+  if(r===0)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
+  if(!best)return false
+  w.order(u,best.x,best.y,best)
+  assigned.set(best.id,(assigned.get(best.id)||0)+1);counts[r]++
+  return true
+ }
+ for(const u of idle)for(const r of [0,1,2].sort((a,b)=>short(b)-short(a)))if(send(u,r))break
+ if(w.tick-(m.moved||0)<40)return
+ for(let n=0;n<(crew.length>40?3:1);n++){
+  const [to,,from]=[0,1,2].sort((a,b)=>short(b)-short(a))
+  if(short(to)<1.2||short(from)>-1.2||counts[from]<2)return
+  const u=crew.find(a=>a.resource===from&&a.job==='gather'&&!a.busy&&!a.cargo)
+  if(!u||!send(u,to))return
+  counts[from]--;m.moved=w.tick
+ }
+}
+
+const roomy=k=>types[k].producer?2:1
+// Find a building lot around a place. Leave lanes between buildings, wider
+// ones at factory doors, and keep ore, orchards and known enemies clear.
+export function lot(w,p,m,s,k,at,lo,hi,{dir,spread=Math.PI,tries=46,rank}={}){
+ let best=null,score=Infinity,found=0
+ const n=edge(w)
+ for(let t=0;t<tries&&found<9;t++){
+  const a=(dir??0)+(w.random()*2-1)*(dir===undefined?Math.PI:spread)
+  const r=Math.sqrt(lo*lo+w.random()*(hi*hi-lo*lo))
+  const spot=w.snap(k,at.x+Math.cos(a)*r,at.y+Math.sin(a)*r)
+  if(spot.x<4||spot.y<4||spot.x>n-4||spot.y>n-4||!w.site(k,spot))continue
+  const wide=(spot.span||spot.size)/2,deep=spot.size/2
+  if(k!=='port'&&k!=='dock'&&s.sites.some(b=>{
+   if(surface(b)||b.k==='field')return false
+   const lane=k==='field'?1:Math.max(roomy(k),roomy(b.k))
+   return Math.abs(b.x-spot.x)<(b.span||b.size)/2+wide+lane-.01&&Math.abs(b.y-spot.y)<b.size/2+deep+lane-.01
+  }))continue
+  if(!['mine','lumber','farm'].includes(k)&&[0,2].some(r=>m.sources[r].some(({a})=>a.k!=='field'&&Math.abs(a.x-spot.x)<wide+2&&Math.abs(a.y-spot.y)<deep+2)))continue
+  if(m.guns.some(e=>gap(e,spot)<13))continue
+  // The first refinery needs room beside its well.
+  if(m.wellLot&&k!=='refinery'&&k!=='oil'&&gap(spot,m.wellLot)<7+wide&&Math.abs(spot.x-m.wellLot.x)<8.5&&Math.abs(spot.y-m.wellLot.y)<5+deep)continue
+  found++
+  const v=rank?rank(spot):r
+  if(v<score){best=spot;score=v}
+ }
+ return best
+}
+
+export function builders(w,s,site,most=1){
+ const reach=u=>buildDistance(site,u.x,u.y)
+ return s.hands.filter(u=>!s.hired.has(u.id)&&access(w,u,site,buildDistance)).map(u=>[reach(u)+(u.job==='idle'?-4:0),u])
+  .sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id).slice(0,most).map(a=>a[1])
+}
+function raise(w,p,m,s,k,spot){
+ const crew=builders(w,s,spot,types[k].time>=16?3:types[k].time>=9?2:1)
+ if(!crew.length)return false
+ w.command(p.id,{kind:'build',ids:crew.map(u=>u.id),what:k,x:spot.x*100,y:spot.y*100})
+ if(!crew.some(u=>u.job==='build'))return false
+ for(const u of crew)s.hired.add(u.id)
+ s.count[k]=(s.count[k]||0)+1
+ s.sites.push({...spot,k,i:p.id,build:1,b:true,ghost:true})
+ return true
+}
+
+// Finish what was started and mend what was hit before anything new.
+function upkeep(w,p,m,s){
+ const covered=new Set(s.workers.flatMap(u=>u.job==='build'?[u.target,...u.follow||[],...u.route.flatMap(r=>r.id?[r.id]:r.sites||[])]:[]))
+ let jobs=0
+ for(const started of [true,false])for(const a of s.sites){
+  if(jobs>=3||covered.has(a.id)||a.ghost||Boolean(a.build)!==started||risky(m,a))continue
+  if(!started&&(a.hp>=a.max*.72||['pipe','field','road'].includes(a.k)))continue
+  const [u]=builders(w,s,a)
+  if(!u)continue
+  w.order(u,a.x,a.y,a);s.hired.add(u.id);jobs++;covered.add(a.id)
+  // One person finishes the rest of an abandoned stretch of road or pipe.
+  if(started&&surface(a))for(const b of s.sites){
+   if(u.route.length>=16)break
+   if(b.k!==a.k||!b.build||covered.has(b.id)||gap(a,b)>18)continue
+   w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:b.id,x:b.x*100,y:b.y*100,queue:true});covered.add(b.id)
+  }
+ }
+}
+
+const TAX=4
+// The next big step to save for. Smaller purchases leave this much alone.
+function goal(w,p,m,s){
+ const n=s.workers.length,c=s.count
+ if(p.sites.hq&&!p.era&&n>=(m.keen?17:20))return types.ind.cost
+ if(p.sites.hq&&p.era===1&&n>=(m.keen?30:34)&&(s.done.mill||s.done.camp>1))return types.avi.cost
+ if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
+ return null
+}
+
+function agenda(w,p,m,s){
+ const list=[],c=s.count,has=k=>c[k]||0,n=s.workers.length,era=p.era
+ const home=m.towns[0],front=m.facing,back=front+Math.PI
+ const span=Math.min(m.radius,13+Math.sqrt(s.city)*2.5)
+ const add=(k,options={})=>list.push({k,at:home,lo:7,hi:span,...options})
+ // Spread each district over every town, busiest sites last.
+ const town=()=>{
+  let best=home,least=Infinity
+  for(const t of m.towns){
+   if(!t.open)continue
+   const load=s.sites.filter(a=>gap(a,t)<17&&!surface(a)).length/(t===home?2.3:1)
+   if(load<least){least=load;best=t}
+  }
+  return best
+ }
+ const suburb=(k,options={})=>{const t=town();add(k,t===home?options:{...options,at:t,lo:4,hi:15,dir:undefined})}
+ if(!has('hq')&&!s.sites.some(a=>a.k==='hq'))list.push({k:'hq',at:s.sites.find(a=>types[a.k].producer&&!a.build)||p.origin,lo:0,hi:16,must:true})
+
+ // Homes come first: they feed the population limit and the treasury.
+ const homes=has('home')+3*has('flats')
+ const room=p.cap-p.used-p.pending+s.sites.reduce((t,a)=>t+(a.build?types[a.k].capacity||0:0),0)
+ const makers=s.sites.filter(a=>types[a.k].producer&&!a.build).length
+ const limit=m.limit,roof=p.cap+s.sites.reduce((t,a)=>t+(a.build?types[a.k].capacity||0:0),0)
+ const housing=()=>suburb(era&&p.stock[2]>=52&&(p.stock[1]>=132||has('home')>9)?'flats':'home',{dir:back,spread:1.7})
+ if(roof<limit&&room<Math.min(40,6+makers*2+n*.12)){housing();if(room<makers+4)housing()}
+ if(!has('camp'))add('camp',{dir:front,spread:1})
+ // A plot for every farmer the city wants, and a barn for every few plots.
+ const berries=m.sources[0].filter(o=>o.haul<14).length*2
+ const farmers=Math.min(m.keen?46:34,Math.ceil((m.jobs?.[0]??6)-berries+1))
+ if(has('field')<farmers){
+  const plots=farmers-has('field')
+  for(let j=0;j<Math.min(4,plots);j++)list.push({k:'field',crops:true,must:n<20})
+ }
+ for(const r of [1,2,0])outpost(w,p,m,s,r,list)
+ if(!has('guard')&&(w.tick>1500||m.threats.length||w.room.conquest))add('guard',{dir:front,spread:1.1})
+ if(w.islands&&!has('port')&&n>12)add('port',{lo:4,hi:32})
+ const saving=has('oil')&&!has('refinery')
+ if((saving||p.stock[4]<500&&n>18||p.stock.slice(0,4).some(v=>v>1500))&&!has('market'))add('market',{must:saving})
+ if(n>=12&&!has('oil')&&!m.spent&&p.pad.stock)list.push({k:'oil',exact:p.pad})
+ if(saving){
+  const pump=s.sites.find(a=>a.k==='oil')
+  add('refinery',{at:pump,lo:4,hi:(m.refineryMiss||0)>4?20:10,must:true})
+ }
+ if(m.siloWarning&&s.sites.filter(a=>a.k==='samSite'&&gap(a,p.hq)<=12).length<2&&era===2)add('samSite',{at:p.hq,lo:4,hi:11,must:true})
+ if(era){
+  if(has('office')<Math.floor(homes/3)&&has('office')<14)suburb('office',{hi:Math.min(span,16)})
+  if(!has('mill'))add('mill',{dir:front,spread:1.2})
+  if(!has('armory'))add('armory')
+  if(!has('university')&&n>22)add('university',{dir:back,spread:2})
+  if(has('camp')<2&&n>20)add('camp',{dir:front,spread:1.2})
+  if(!has('works')&&n>26)add('works',{dir:front,spread:1.3})
+  if(!has('research')&&n>30&&p.stock[4]>500)add('research',{dir:back,spread:2})
+  if(!has('academy')&&n>30&&p.stock[4]>400)add('academy',{dir:front,spread:1.6})
+  if(!has('power')&&p.fresh&&has('mill')&&n>30)add('power',{dir:back,spread:1.6})
+  if(!has('hospital')&&p.used>70)add('hospital',{dir:front,spread:.9})
+  if(!has('repair')&&p.used>90&&has('mill'))add('repair',{dir:front,spread:.9})
+  if(!has('heliport')&&p.fresh&&n>32&&p.stock[3]>250&&!w.room.peace)add('heliport')
+  if(!has('airport')&&p.fresh&&n>32&&p.stock[3]>(w.room.conquest?200:320))add('airport',{lo:9})
+  if(!has('garage')&&p.fresh&&n>36&&p.stock[2]>500)add('garage',{dir:front,spread:1.4})
+  if(!has('lab')&&p.fresh&&p.used>120)add('lab',{dir:front,spread:.8})
+  // More factories only while the ones we have cannot keep up.
+  const flood=(k,most,rich)=>{
+   const own=s.sites.filter(a=>a.k===k)
+   if(own.length&&own.length<most&&rich&&room>6&&own.every(a=>!a.build&&a.q.length))suburb(k,{dir:front,spread:1.5})
+  }
+  flood('camp',m.keen?7:5,p.stock[0]>650+has('camp')*120&&p.stock[4]>250)
+  flood('mill',m.keen?4:3,p.stock[2]>650&&p.stock[3]>350)
+  flood('works',2,p.stock[2]>900&&p.stock[3]>450)
+  flood('airport',w.islands?3:2,p.stock[2]>1100&&p.stock[3]>700)
+  flood('heliport',w.islands?3:2,p.stock[2]>1000&&p.stock[3]>600)
+  // Answer what the enemy fields: guns against armor, flak against aircraft.
+  const seen=foes(m,e=>!e.b&&armed(e)),air=seen.filter(e=>types[e.k].air).length,tanks=seen.filter(e=>types[e.k].armor).length
+  const ships=seen.filter(e=>types[e.k].sea&&e.k!=='boat').length
+  for(const t of m.towns)if(t.open){
+   const at=k=>s.sites.filter(a=>a.k===k&&gap(a,t)<22).length,main=t===home
+   const post=(k,most)=>{if(at(k)<most)add(k,{at:t,lo:main?10:4,hi:main?Math.max(16,span*.8):12,dir:Math.atan2(m.stage.y-t.y,m.stage.x-t.x),spread:main?1.5:2.4})}
+   post('guard',Math.min(main?m.keen?4:3:1,1+Math.floor(p.used/90)))
+   if(p.stock[2]>1400&&p.stock[1]>1100&&s.age>9){post('fort',main?2:1);post('bunker',main?3:1)}
+   if(p.stock[2]>350){
+    if(air>1)post(era===2&&air>4&&p.stock[3]>250?'samSite':'flak',main?Math.min(4,1+Math.floor(air/3)):1)
+    if(tanks>3&&p.used>60)post('atGun',main?Math.min(4,1+Math.floor(tanks/6)):1)
+    if(ships>1&&at('coastal')<(main?3:1))add('coastal',{at:t,lo:4,hi:24})
+   }
+  }
+ }
+ if(w.islands&&n>18){
+  if(has('dock')<2)add('dock',{lo:8,hi:34,rank:a=>-s.sites.filter(b=>['port','dock'].includes(b.k)).reduce((d,b)=>Math.min(d,gap(a,b)),40)})
+  if(has('port')===1&&era&&s.age>9&&p.stock[2]>900)add('port',{lo:4,hi:34})
+  if(era===2&&has('port')&&!has('shipyard')&&p.fresh&&p.stock[2]>700)add('shipyard',{lo:4,hi:34})
+ }
+ // Spare timber and steel turn into more city, not a bigger pile.
+ const target=Math.min(limit,Math.max(60,p.used*1.3+30))
+ if(roof<target||roof<limit&&p.stock[1]>900)housing()
+ return list
+}
+// A lumberyard, mining camp or barn beside a rich patch that is a long walk
+// from the last one.
+function outpost(w,p,m,s,r,list){
+ const k=['farm','lumber','mine'][r],here=m.sources[r]
+ if(r===0&&(s.count.farm||0)>=1+Math.floor((s.count.field||0)/9))return
+ if(r===0){
+  if((s.count.farm||0)<1||(s.count.field||0)>=(s.count.farm||0)*9)list.push({k,at:m.towns[0],lo:8,hi:Math.min(m.radius,24),rank:a=>-open(w,a)})
+  return
+ }
+ const crew=s.workers.filter(u=>extracting(u)&&u.resource===r).length
+ if(s.sites.some(a=>a.k===k&&a.build)||(s.count[k]||0)>=1+Math.floor(crew/7)||crew<3)return
+ let best=null,score=0
+ const close=here.filter(o=>o.haul<(r===1?6:5)).length
+ if(close>=(r===1?crew*1.5:Math.ceil(crew/5)))return
+ for(const o of here){
+  if(o.haul<(r===1?7:6)||o.haul>38||risky(m,o.a)||m.rivalLand(o.a))continue
+  let rich=0
+  for(const v of here)if(Math.abs(v.a.x-o.a.x)<5&&Math.abs(v.a.y-o.a.y)<5)rich++
+  const v=Math.min(rich,r===1?16:4)/(o.haul+gap(o.a,m.towns[0])*.6+14)
+  if(v>score){score=v;best=o.a}
+ }
+ if(best)list.unshift({k,at:best,lo:1.5,hi:6,must:true})
+}
+// Free ground around a spot, to put barns where the fields will fit.
+function open(w,a){
+ let n=0
+ for(let y=-7;y<=7;y+=2)for(let x=-7;x<=7;x+=2)if(w.free(Math.floor(a.x)+x,Math.floor(a.y)+y))n++
+ return n
+}
+function plot(w,p,m,s){
+ const barns=s.sites.filter(a=>!a.build&&dropFor({i:p.id,carry:0},a))
+ let best=null,score=Infinity
+ for(const b of barns){
+  if(gap(b,m.towns[0])>60||risky(m,b))continue
+  const spot=lot(w,p,m,s,'field',b,3,11,{tries:26,rank:a=>gap(a,b)})
+  if(!spot)continue
+  const v=gap(spot,b)+(b.k==='farm'?0:2.5)
+  if(v<score){score=v;best=spot}
+ }
+ return best
+}
+
+function develop(w,p,m,s){
+ if(!s.hands.length)return
+ upkeep(w,p,m,s)
+ const jobs=()=>s.workers.filter(u=>u.job==='build').length
+ const most=Math.max(1,Math.min(m.keen?12:9,Math.floor(s.workers.length/4)))
+ if(jobs()>=most)return
+ if(w.tick-(m.oilAt||0)>=40){m.oilAt=w.tick;if(oilworks(w,p,m,s))return}
+ let raised=0
+ const tried=new Set()
+ // Money for a later step is not touched by a cheap purchase now, except
+ // the few that everything else depends on.
+ const purse=m.hold?.slice()
+ for(const v of agenda(w,p,m,s)){
+  if(raised>=(s.workers.length>30?3:2)||jobs()>=most)break
+  const key=v.k+(v.at?.x??'')
+  if(tried.has(key))continue
+  if(requirement(p,types[v.k],types)||types[v.k].age>p.era)continue
+  const basic=v.must||['home','flats','field','farm','camp'].includes(v.k)
+  if(!affordable(p,v.k,basic?null:purse)){
+   // Wait for the thing that matters most instead of buying around it.
+   if(v.must&&v.k!=='refinery'){m.hold??=types[v.k].cost;break}
+   tried.add(key);continue
+  }
+  const spot=v.exact||(v.crops?plot(w,p,m,s):lot(w,p,m,s,v.k,v.at,v.lo,v.hi,v))
+  if(!spot||!raise(w,p,m,s,v.k,spot)){
+   if(v.k==='refinery')m.refineryMiss=(m.refineryMiss||0)+1
+   tried.add(key);continue
+  }
+  raised++
+ }
+}
+
+// Wells, pipes and repairs. The first field is by the headquarters; later
+// ones follow the towns out, and every pump joins the same network.
+function oilworks(w,p,m,s){
+ if(risky(m,p.pad))return false
+ const under=s.sites.some(o=>['oil','refinery','pipe'].includes(o.k)&&o.build)
+ if(under)return false
+ const hands=s.hands.filter(u=>!s.hired.has(u.id))
+ if(restoreSupply(w,p,s.sites,hands))return true
+ const refineries=s.sites.filter(a=>a.k==='refinery'&&!a.build),pumps=s.sites.filter(a=>a.k==='oil'&&!a.build)
+ m.spent=!p.pad.stock
+ if(!refineries.length){
+  if(!pumps.length&&m.spent&&s.workers.length>12){
+   const u=nearest(hands,p.pad);return !!u&&maintain(w,p,s.own,u)&&u.job==='build'
+  }
+  return false
+ }
+ const n=edge(w),cell=a=>Math.floor(a.x)+n*Math.floor(a.y)
+ for(const o of pumps){
+  if(o.linked||(o.tried||0)>w.tick)continue
+  let best=null
+  for(const r of [...refineries,...pumps.filter(a=>a.linked)].sort((a,b)=>sq(a,o)-sq(b,o)).slice(0,3)){
+   if(gap(o,r)>52)continue
+   const q=pipeQuote(w,p.id,cell(o),cell(r))
+   if(q.valid&&(!best||q.route.length<best.length))best={end:cell(r),r,length:q.route.length}
+  }
+  o.tried=w.tick+300
+  if(!best)continue
+  const crew=builders(w,s,o,2)
+  if(!crew.length)continue
+  w.command(p.id,{kind:'build',what:'pipe',ids:crew.map(u=>u.id),target:cell(o),x:best.r.x*100,y:best.r.y*100})
+  if(crew.some(u=>u.job==='build'))return true
+ }
+ const live=pumps.filter(o=>w.reserves.get(cell(o))?.stock).length
+ const want=Math.min(m.keen?6:4,2+Math.floor(s.age/5))
+ if(live>=want||s.workers.length<26||!affordable(p,'oil',m.hold))return false
+ let pad=null,score=Infinity
+ for(const a of w.reserves.values()){
+  if(!a.stock||m.rivalLand(a)||risky(m,a))continue
+  const d=Math.min(...m.towns.map(t=>gap(t,a))),line=Math.min(...refineries.map(r=>gap(r,a)),...pumps.filter(o=>o.linked).map(o=>gap(o,a)))
+  if(d>46||line>50||d+line>=score||!w.site('oil',{...a,size:3}))continue
+  score=d+line;pad=a
+ }
+ if(!pad)return false
+ return raise(w,p,m,s,'oil',{x:pad.x,y:pad.y,size:3})
+}
+
+// Found a town where steel, oil and timber lie together and no rival is
+// closer. It gets its own homes, fields, guards and town center.
+function expand(w,p,m,s){
+ for(const t of m.towns.slice(1)){
+  const hall=w.ids[t.id]
+  if(hall?.hp>0){t.open=!hall.build}
+  else if(t.id){t.lost=true}
+ }
+ m.towns=m.towns.filter(t=>!t.lost)
+ const halls=m.towns.length-1,most=m.keen?3:2
+ if(halls>=most||s.age<4.5+halls*4||s.workers.length<26+halls*12||w.tick<(m.surveyAt||0)||m.threats.length)return
+ const cost=types.townCenter.cost
+ if(!cost.every((v,r)=>p.stock[r]>=v+(m.hold?.[r]||0)*(r===4?0:1))||p.stock[4]<cost[4])return
+ m.surveyAt=w.tick+200
+ let best=null,score=0
+ const pads=[...w.reserves.values()].filter(a=>a.stock)
+ for(const a of [...m.deposits,...pads]){
+  const d=Math.min(...m.towns.map(t=>gap(t,a)))
+  if(d<25||gap(a,p.origin)>95||m.rivalLand(a)||m.taken.has(a.id))continue
+  let value=0
+  for(const b of m.deposits)if(Math.abs(b.x-a.x)<11&&Math.abs(b.y-a.y)<11)value+=b.stock
+  for(const b of pads)if(gap(a,b)<17)value+=4200
+  const v=Math.min(value,26000)/(gap(a,p.origin)+20)
+  if(v>score){score=v;best=a}
+ }
+ if(!best){m.surveyAt=w.tick+1200;return}
+ const spot=lot(w,p,m,s,'townCenter',best,4,10,{tries:70})
+ if(!spot||!raise(w,p,m,s,'townCenter',spot)){m.taken.add(best.id);return}
+ const hall=w.owned.at(-1)
+ m.towns.push({x:spot.x,y:spot.y,id:hall.id,open:false})
+}
+
+// ---- Trade ----------------------------------------------------------------
+// Two warehouses a good distance apart, a road between them and a column of
+// trucks. The far end sits in another town, or out behind the city.
+function freight(w,p,m,s){
+ if(w.islands)return seaFreight(w,p,m,s)
+ if(!p.era||s.workers.length<24||s.age<4||m.hold===types.ind.cost)return
+ const t=m.trade??={}
+ const live=id=>w.ids[id]?.hp>0&&w.ids[id]
+ let a=live(t.a),b=live(t.b)
+ if(t.a&&!a)t.a=0
+ if(t.b&&!b){t.b=0;t.road=0}
+ const place=(at,lo,hi,options)=>{
+  const spot=lot(w,p,m,s,'depot',at,lo,hi,options)
+  return spot&&raise(w,p,m,s,'depot',spot)?w.owned.at(-1).id:0
+ }
+ const home=m.towns[0]
+ if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'depot',m.hold)))return
+ if(!t.b){
+  m.haul=0
+  if(s.age<5.5)return
+  t.wait=w.tick+200
+  // A long haul pays best. Prefer our other towns, then the side of the map
+  // the enemy has to cross our city to reach.
+  const n=edge(w),rivals=w.players.filter(q=>!q.dead&&!w.allied(q.id,p.id)),spots=[]
+  for(let i=0;i<20;i++)for(const r of [50,42,34]){
+   const at={x:home.x+Math.cos(i*Math.PI/10)*r,y:home.y+Math.sin(i*Math.PI/10)*r}
+   if(at.x<9||at.y<9||at.x>n-9||at.y>n-9||m.rivalLand(at))continue
+   const town=m.towns.some((v,j)=>j&&v.open&&gap(v,at)<15)
+   spots.push({at,v:r*.5+Math.min(80,...rivals.map(q=>gap(q.origin,at)))*.5+(town?22:0)+w.random()*6})
+  }
+  for(const {at} of spots.sort((x,y)=>y.v-x.v).slice(0,5))if((t.b=place(at,0,9,{tries:24})))break
+  return
+ }
+ if(!b)return
+ if(!t.a){
+  const dir=Math.atan2(b.y-home.y,b.x-home.x)
+  t.wait=w.tick+100
+  t.a=place(home,9,Math.max(14,Math.min(30,gap(home,b)-23)),{dir,spread:1,tries:90,rank:v=>gap(v,b)*.35+gap(v,home)})
+  return
+ }
+ if(!a||a.build||b.build)return
+ if(!linked(w,a,b)){
+  if(w.tick<(t.wait||0)||m.threats.length)return
+  if(s.sites.some(o=>o.k==='road'&&o.build)){t.wait=w.tick+50;return}
+  t.wait=w.tick+400
+  const path=roadway(w,p,a,b)
+  // No way through, or it keeps getting cut: look for another partner site.
+  if(!path||(t.failed||0)>4){if((t.failed||0)>4){t.failed=0;t.b=0}else t.failed=(t.failed||0)+1;return}
+  const fresh=path.fresh
+  if(!types.road.cost.every((c,r)=>p.stock[r]>=c*fresh+(m.hold?.[r]||0))){t.wait=w.tick+60;return}
+  t.failed=(t.failed||0)+1
+  const crew=builders(w,s,a,Math.max(2,Math.min(5,Math.ceil(fresh/12))))
+  if(!crew.length)return
+  let first=true
+  for(const [from,to] of path.legs){
+   const n=edge(w)
+   w.command(p.id,{kind:'build',what:'road',ids:crew.map(u=>u.id),target:from,x:(to%n+.5)*100,y:(Math.floor(to/n)+.5)*100,queue:!first})
+   first=false
+  }
+  for(const u of crew)s.hired.add(u.id)
+  return
+ }
+ t.failed=0;t.open=true
+ const most=m.haul=Math.min(m.keen?16:10,Math.floor(s.workers.length/4),Math.floor(gap(a,b)/2.6))
+ if(!(a.rally?.id===b.id))w.command(p.id,{kind:'go',ids:[a.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
+ const trucks=s.own.filter(u=>u.k==='trade')
+ for(const u of trucks)if(u.job==='idle')w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
+ if((s.count.trade||0)<most&&!a.q.length&&affordable(p,'trade',m.hold)&&p.used+p.pending<p.cap)
+  w.command(p.id,{kind:'train',ids:[a.id],what:'trade',x:0,y:0})
+}
+// Cheapest route for a road: open ground, few bends, off the city's lanes.
+export function roadway(w,p,a,b){
+ const n=edge(w),dirs=[1,n,-1,-n]
+ const at=j=>w.ids[w.fields[j]]
+ const own=j=>{const v=at(j);return v&&v.i===p.id&&(v.k==='road'||v.k==='bridge')}
+ const open=j=>{
+  const x=j%n,y=Math.floor(j/n)
+  return x>3&&y>3&&x<n-4&&y<n-4&&w.land[j]&&!w.block[j]&&!w.oilLand[j]&&(!w.fields[j]||own(j))
+ }
+ const lo=[Math.min(a.x,b.x)-22,Math.min(a.y,b.y)-22],hi=[Math.max(a.x,b.x)+22,Math.max(a.y,b.y)+22]
+ const inside=j=>j%n>=lo[0]&&j%n<=hi[0]&&j/n>=lo[1]&&j/n<=hi[1]
+ const cost=new Map(),from=new Map(),queue=[]
+ const push=(key,c,prev)=>{
+  if(cost.has(key)&&cost.get(key)<=c)return
+  cost.set(key,c);from.set(key,prev);(queue[c]??=[]).push(key)
+ }
+ const ends=new Set()
+ w.footprint(b,j=>{for(const d of dirs)ends.add(j+d)})
+ w.footprint(a,j=>dirs.forEach((d,i)=>{if(open(j+d))push((j+d)*4+i,own(j+d)?1:4,-1)}))
+ for(let c=0;c<queue.length;c++)for(let q=0;q<(queue[c]?.length||0);q++){
+  const key=queue[c][q]
+  if(cost.get(key)!==c)continue
+  const j=Math.floor(key/4),i=key%4
+  if(ends.has(j)){
+   const cells=[]
+   for(let k=key;k!==-1;k=from.get(k)){const t=Math.floor(k/4);if(cells.at(-1)!==t)cells.push(t)}
+   cells.reverse()
+   const legs=[]
+   for(let h=0;h<cells.length;){
+    let e=h+1
+    const step=cells[h+1]-cells[h]
+    while(e<cells.length&&cells[e]-cells[e-1]===step&&e-h<50)e++
+    e--
+    legs.push([cells[h],cells[Math.max(e,h)]])
+    if(e<=h)break
+    if(e===cells.length-1)break
+    h=e
+   }
+   return {legs,cells,fresh:cells.filter(t=>!own(t)).length}
+  }
+  for(let d=0;d<4;d++){
+   if((d+2)%4===i)continue
+   const t=j+dirs[d]
+   if(!inside(t)||!open(t))continue
+   let near=0
+   for(const e of dirs)if(w.block[t+e])near=2
+   push(t*4+d,c+(own(t)?1:4)+(d===i?0:9)+near,key)
+  }
+ }
+ return null
+}
+function seaFreight(w,p,m,s){
+ if(s.workers.length<18)return
+ const ends=s.sites.filter(a=>['dock','port'].includes(a.k)&&!a.build)
+ const dock=ends.find(a=>a.k==='dock')
+ if(!dock)return
+ const other=ends.filter(a=>a!==dock&&gap(a,dock)>=8).sort((a,b)=>gap(b,dock)-gap(a,dock))[0]
+ // Boats that fish keep the city fed without any more land.
+ const boats=s.own.filter(u=>u.k==='fishing')
+ for(const u of boats)if(u.job==='idle')w.command(p.id,{kind:'up',ids:[u.id],what:'fish',x:0,y:0})
+ for(const u of s.own)if(u.k==='cargo'&&u.job==='idle'&&other)w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:other.id,x:other.x*100,y:other.y*100})
+ if(p.used+p.pending>=p.cap)return
+ for(const a of ends.filter(a=>a.k==='dock'&&!a.q.length)){
+  if((s.count.fishing||0)<(m.keen?12:8)&&affordable(p,'fishing',m.hold))w.command(p.id,{kind:'train',ids:[a.id],what:'fishing',x:0,y:0})
+  else if(other&&p.era&&(s.count.cargo||0)<(m.keen?6:4)&&affordable(p,'cargo',m.hold))w.command(p.id,{kind:'train',ids:[a.id],what:'cargo',x:0,y:0})
+  else continue
+  s.count.fishing=(s.count.fishing||0)+1
+ }
+}
+
+// The shared market: sell what piles up, buy what holds the plan back.
+function exchange(w,p,m,s){
+ const market=s.sites.find(a=>a.k==='market'&&!a.build)
+ if(!market)return
+ const trade=what=>{w.command(p.id,{kind:'up',ids:[market.id],what})}
+ const saving=m.hold&&m.hold[TAX]>p.stock[TAX]
+ const floor=[0,1,2,3].map(r=>Math.max(saving?m.want[r]*.6:m.want[r]*1.15,(m.hold?.[r]||0)+60))
+ for(let i=0;i<(m.keen?4:3);i++){
+  // Goods the next step needs, then an empty store that stops everything.
+  const cushion=saving&&m.hold[TAX]>2000?Infinity:Math.max(200,(m.hold?.[TAX]||0)+120)
+  const short=[0,1,2,3].map(r=>{
+   const line=Math.max(m.hold?.[r]||0,r===3?p.era&&s.done.mill?180:0:m.want[r]*.3)
+   return {r,gap:(line-p.stock[r])/(line||1)}
+  }).filter(v=>v.gap>0&&p.stock[TAX]-quote(w.market,v.r).buy>=cushion&&w.market.price[v.r]<BASE[v.r]*2.2).sort((a,b)=>b.gap-a.gap)[0]
+  if(short){trade('buy'+short.r);continue}
+  const spare=[0,1,2,3].filter(r=>p.stock[r]>=floor[r]+100&&(r!==3||p.stock[3]>1500))
+   .map(r=>({r,v:(p.stock[r]-floor[r])/floor[r]*w.market.price[r]/BASE[r]})).sort((a,b)=>b.v-a.v)[0]
+  if(!spare)return
+  const deep=p.stock[spare.r]>floor[spare.r]*2.2
+  if(saving||p.stock[TAX]<600||deep&&w.market.price[spare.r]>BASE[spare.r]*.55)trade('sell'+spare.r)
+  else return
+ }
+}
+
+export function runCity(w,p,m,s){
+ survey(w,p,m,s)
+ m.guns=foes(m,e=>(e.b||w.tick-e.t<200)&&armed(e))
+ m.wellLot=!s.count.refinery&&p.pad.stock?p.pad:null
+ m.hold=goal(w,p,m,s)
+ const size=Math.min(1,p.used/220)
+ m.want=p.era?[420+size*900,360+size*380,360+size*700]:[380,330,220]
+ if(m.hold)for(const r of [0,1,2])m.want[r]=Math.max(m.want[r],m.hold[r]*1.25)
+ exchange(w,p,m,s)
+ expand(w,p,m,s)
+ develop(w,p,m,s)
+ freight(w,p,m,s)
+ employ(w,p,m,s)
+ s.income=revenue(p.sites)
+}

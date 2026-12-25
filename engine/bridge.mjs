@@ -17,6 +17,9 @@ socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=[],online=false
 let survey=0
 let replay=null
+// Watching a match between computer players. No seat is the viewer's own: the
+// seat they follow only decides whose supplies and orders the snapshot details.
+let watch=false,lost=[],board=[],pulse=[]
 let explored=new Uint8Array(N*N)
 import {tileFrame} from './barriers.mjs'
 import {PlacementView} from './placement.mjs'
@@ -30,7 +33,7 @@ import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN29 '
+const protocol='AoN31 '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const setupOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?lobby.decode(r.name.slice(protocol.length).split(' ')[0]):null
 const compatible=r=>!!setupOf(r)
@@ -64,7 +67,7 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- send({init:true,n:N,seat,online,stress,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team},i)=>({name,civ,team:team|0,color:Number.isInteger(color)?color:i})),
    terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
@@ -74,6 +77,7 @@ function terrain(){
 }
 function start(r,id=0,large=false,solo=false){
  replay=null
+ watch=!!r.watch;lost=r.players.map(()=>0);board=[];pulse=[]
  survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
  explored=new Uint8Array(N*N)
  explored.fill(r.reveal===1?108:0)
@@ -89,14 +93,42 @@ const weights=new Map(Object.values(types).map(d=>[d.k,{
  side:['Economy','Civil'].includes(d.category)?0:1,
  value:(d.cost||[]).reduce((sum,v)=>sum+v,0)
 }]))
-function scores(){
+function scores(i=seat){
  const value=[0,0]
  for(const u of w.owned){
-  if(u.i!==seat||u.build||u.hp<=0||types[u.k].transient)continue
+  if(u.i!==i||u.build||u.hp<=0||types[u.k].transient)continue
   const weight=weights.get(u.k)
   value[weight.side]+=weight.value
  }
  return value.map(v=>Math.floor(v/10))
+}
+// One line per player for the viewer's table: seat, out of the match, era,
+// population, its limit, workers, fighting units, finished buildings, units
+// lost, and the two investment scores.
+const surface=new Set(Object.values(types).filter(d=>d.b&&(d.surface||['field','wall','reinforced','gate','pipe'].includes(d.k))).map(d=>d.k))
+function standings(){
+ const rows=w.players.map(p=>[p.id,!!p.dead,p.era,p.used,p.cap,0,0,0,lost[p.id],...scores(p.id)])
+ for(const u of w.owned){
+  if(u.build||u.hp<=0||types[u.k].transient)continue
+  const row=rows[u.i],d=types[u.k]
+  if(d.b){if(!surface.has(u.k))row[7]++}
+  else if(u.k==='worker')row[5]++
+  else if(d.category!=='Civil')row[6]++
+ }
+ return rows
+}
+// Count the units that fell in the step just taken.
+function tally(){
+ for(const f of w.fx)if(f.boom&&f.t===w.tick&&!f.b&&f.seat>=0&&types[f.k]&&!types[f.k].transient)lost[f.seat]++
+}
+// Steps per tenth of a second over the last second or so. A big match may not
+// keep up with the speed the viewer asked for, and motion should match it.
+function rate(){
+ const now=performance.now()
+ while(pulse.length>2&&now-pulse[0][0]>1200)pulse.shift()
+ if(pulse.length<2)return speed
+ const [t,tick]=pulse[0]
+ return now-t<250?speed:Math.min(speed,Math.max(.1,(w.tick-tick)*100/(now-t)))
 }
 function breaks(world,player){
  if(!player.cuts.size)return []
@@ -111,7 +143,7 @@ function snapshot(){
  const contacts=new Set()
  const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
  // Once the match is decided there is nothing left to hide.
- if(stress||p.god||w.win!==-1||room.reveal===2)vis.fill(255)
+ if(stress||watch||p.god||w.win!==-1||room.reveal===2)vis.fill(255)
  else observe(w,p,vis)
  for(const u of w.active){
   if(u.plan&&u.i!==seat)continue
@@ -145,13 +177,16 @@ function snapshot(){
  const deposits=observeOil(w,seat,vis)
  placement.update(w,units,vis,deposits,correction?.stable)
  // Local UI selection only. Never return a live count through fog.
+ if(watch&&(!board.length||w.tick%5===0||w.win!==-1))board=standings()
  const node=survey<0?w.reserves.get(-survey):w.ids[survey]
  const surveyPatch=visiblePatch(w,node,vis)
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),market:marketView(w.market),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
-  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat)).at(-1)?.text||'',lost,drain,units,fx,correction,
+ send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),market:marketView(w.market),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
+  ...watch?{board,rate:round(rate())}:{},
+  // A viewer only needs the news that concerns the whole match.
+  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,units,fx,correction,
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
 }
 async function api(op,extra={}){
@@ -202,18 +237,25 @@ async function handle(m){
  if(m.op==='solo'){
   generation++
   const count=m.stress?4:m.front?2:Math.max(2,Math.min(MAX_SEATS,m.count|0))
+  const viewer=!!m.watch&&!m.stress
   const players=Array.from({length:count},(_,i)=>{
    const seat=Array.isArray(m.seats)?m.seats[i]:null
    const c=m.stress?1:Number.isInteger(seat?.civ)?seat.civ%nations.length:(m.civ+i)%nations.length
    const color=Number.isInteger(seat?.color)?seat.color%colors.length:i%colors.length
    // Team 0 is free for all. Benchmarks and Frontline stay free for all.
    const team=m.stress||m.front?0:Math.max(0,Math.min(MAX_TEAMS,seat?.team|0))
-   return {name:i?nations[c][0]:m.name,civ:c,color,team,bot:i>0&&!m.stress}
+   return {name:i||viewer?nations[c][0]:m.name,civ:c,color,team,bot:(i>0||viewer)&&!m.stress}
   })
+  // Two Germanies need telling apart in the table.
+  if(viewer)for(const p of players){
+   const same=players.filter(o=>o.civ===p.civ)
+   if(same.length>1)p.title=p.name+' '+(same.indexOf(p)+1)
+  }
+  for(const p of players)if(p.title){p.name=p.title;delete p.title}
   // Benchmarks and scripted scenarios keep their fixed maps and rules.
   const custom=!m.stress&&!m.front
-  start({front:m.front,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
-   ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god}:{}},0,m.stress,true)
+  start({front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
+   ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='preview'){
   // Setup screen map preview: terrain only, no units or resources.
   const count=Math.max(2,Math.min(MAX_SEATS,m.count|0||2))
@@ -259,7 +301,13 @@ async function handle(m){
    if(!survey)return // Closing the panel needs no extra simulation snapshot.
   }
   if(m.op==='check'){send(placement.check(m));return}
+  if(m.op==='follow'){
+   if(!watch||!w.players[m.seat])return
+   seat=m.seat
+  }
   if(m.op==='command'){
+   // Nobody watching has a side to give orders to.
+   if(watch)return
    if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
    if(online){queue.push(m.data);return}
    w.command(seat,m.data)
@@ -267,7 +315,7 @@ async function handle(m){
    // death, so its ruins replace it instead of leaving a bare lot.
    if(m.data.kind!=='delete')w.recount()
   }
-  if(!online&&m.op==='speed'){speed=m.speed;pause=m.pause}
+  if(!online&&m.op==='speed'){speed=[1,2,...watch?[4,8]:[]].includes(m.speed)?m.speed:1;pause=!!m.pause;pulse=[]}
   snapshot()
  }
 }
@@ -280,18 +328,23 @@ socket.on('data',chunk=>{
  }
 })
 // Keep double speed on the same fixed-step timeline, one sample per step.
+// Above that several steps share a sample, as many as fit in the time.
 let half=0
 setInterval(()=>{
  if(!w||pause||w.win!==-1)return
  half^=1
  if(speed===1&&half)return
- let times=online?Math.min(50,Math.max(target-w.tick,0)):1
+ let times=online?Math.min(50,Math.max(target-w.tick,0)):Math.max(1,speed/2)
+ const began=performance.now()
  for(let t=0;t<times&&w.win===-1;t++){
+  if(t&&!online&&performance.now()-began>45)break
   if(replay&&w.tick===replay.changed)replay.stable=w.last
   while(next<history.length&&history[next].at<=w.tick){
    const c=history[next++];w.command(c.seat,c.c)
   }
   w.step()
+  if(watch)tally()
  }
+ if(watch)pulse.push([performance.now(),w.tick])
  snapshot()
 },50)

@@ -13,6 +13,8 @@
 //   N-001  vehicle-models/navies/vehicles/01-*.js (warships and boats of 19 countries)
 //   R-001  vehicle-models/projectiles/vehicles/01-*.js (rounds, rockets, missiles, bombs)
 //   C-001  vehicle-models/civilians/vehicles/01-*.js (workers, civil vehicles and boats)
+//   RU-001 vehicle-models/russia/vehicles/01-*.js (units of one nation)
+//   RU-mill vehicle-models/building-standard/russia/mill.js (its buildings)
 //   P-001  models built in code, with no model file (table below)
 import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -24,6 +26,7 @@ const FOLDERS=[
  {dir:'navies/vehicles',prefix:'N'},
  {dir:'projectiles/vehicles',prefix:'R'},
  {dir:'civilians/vehicles',prefix:'C'},
+ {dir:'russia/vehicles',prefix:'RU'},
 ]
 
 // Models built in code. Keep these numbers when adding to the list.
@@ -69,7 +72,11 @@ const field=(head,key)=>{
  return m?m[2].replace(/\\(.)/g,'$1'):''
 }
 
+// Buildings of one nation: folder in building-standard, id prefix.
+const NATIONS=[{dir:'russia',ids:'ru-',prefix:'RU'}]
+
 function category(prefix,num,slug){
+ if(prefix==='RU')return num<20?({18:'Ship',19:'Ship'}[num]||'Ground vehicle'):num<40?'Aircraft':num<60?'Ship':num<80?'Infantry':'Civilian'
  if(prefix==='G')return num>=32?'Artillery':num>=24?'Ship':'Ground vehicle'
  if(prefix==='V')return num>=71?'Infantry':'Aircraft'
  if(prefix==='N')return 'Ship'
@@ -80,15 +87,15 @@ function category(prefix,num,slug){
 
 // Building-standard files register one or more buildings by id, each with
 // optional `<id>--<stage>` states that are part of the same model.
-function scanStandard(root){
- const out=[],dir='vehicle-models/building-standard/buildings'
+function scanStandard(root,own){
+ const out=[],dir='vehicle-models/building-standard/'+(own?.dir||'buildings')
  if(!fs.existsSync(root+dir))return out
  for(const file of fs.readdirSync(root+dir).filter(f=>f.endsWith('.js')).sort()){
   const src=fs.readFileSync(root+dir+'/'+file,'utf8')
   for(const at of [...src.matchAll(/registerBuilding\(\{/g)].map(m=>m.index)){
    const head=src.slice(at,at+600),id=field(head,'id')
    if(!id)continue
-   out.push({id:'S-'+id,slug:S+id,modelId:S+id,name:field(head,'name')||id,nation:'',role:field(head,'role'),
+   out.push({id:own?own.prefix+'-'+id.slice(own.ids.length):'S-'+id,slug:S+id,modelId:S+id,name:field(head,'name')||id,nation:'',role:field(head,'role')||(own?'Building':''),
     category:'Building',file:dir+'/'+file,procedural:false,uses:[]})
   }
  }
@@ -116,7 +123,7 @@ function scan(root){
 
 export function buildModelIndex(atlas,root=''){
  const {catalog,types}=atlas
- const models=[...scan(root),...scanStandard(root)]
+ const models=[...scan(root),...scanStandard(root),...NATIONS.flatMap(n=>scanStandard(root,n))]
  for(const [id,key,name,file] of PROCEDURAL)
   models.push({id,slug:key,modelId:key,name,nation:'',role:'Built in code',category:'Procedural',file,procedural:true,uses:[]})
  // A file is found by its file name or by the id inside it.
@@ -124,11 +131,14 @@ export function buildModelIndex(atlas,root=''){
  for(const m of models)if(!m.procedural)for(const n of [m.slug,m.modelId,m.file.split('/')[1]+'/'+m.slug])if(n&&!byName.has(n))byName.set(n,m)
  const procedural=new Map(models.filter(m=>m.procedural).map(m=>[m.slug,m]))
  const label=k=>types[k]?.name||k
+ // Uses by one nation name it and the portrait sheet they read.
+ let own={}
  const use=(m,k,as,skin=-1,portrait=-1)=>{
-  if(!m||m.uses.some(u=>u.key===k&&u.as===as))return
-  m.uses.push({key:k,name:label(k),as,skin,portrait})
+  if(!m||m.uses.some(u=>u.key===k&&u.as===as&&u.nation===own.nation))return
+  m.uses.push({key:k,name:label(k),as,skin,portrait,...own})
  }
  const unmatched=[]
+ const roles=(catalog,prefix='')=>{
  for(const [k,entry] of Object.entries(catalog)){
   let found=false
   if(entry.skins){
@@ -144,11 +154,18 @@ export function buildModelIndex(atlas,root=''){
    const m=byName.get(entry.source)||procedural.get(entry.source)
    if(m){use(m,k,'model',-1,entry.portrait??-1);found=true}
   }
-  for(const [slug,as] of EXTRA_PIECES[k]||[])use(byName.get(slug),k,as,-1,entry.portrait??-1)
+  for(const [slug,as] of EXTRA_PIECES[k]||[])use(byName.get(slug.startsWith(S)?S+prefix+slug.slice(S.length):prefix?'':slug),k,as,-1,entry.portrait??-1)
   if(!found&&!entry.skins)unmatched.push(k+': '+(entry.source||'no source'))
  }
  // Workers show several civilian trades. Rounds in flight have no game type.
  for(const [i,look] of (catalog.worker?.looks||[]).entries())if(i)use(byName.get(look.source),'worker','trade '+(i+1)+' of '+catalog.worker.looks.length,-1,-1)
+ }
+ roles(catalog)
+ for(const n of atlas.nations||[]){
+  own={nation:n.nation,shared:'shared-'+n.key}
+  roles(n.catalog,NATIONS.find(x=>x.dir===n.key)?.ids||'')
+ }
+ own={}
  for(const [k,round] of Object.entries(atlas.rounds||{})){
   const m=models.find(x=>x.file===round.file)
   if(m)m.uses.push({key:'round:'+k,name:'Round in flight',as:'model',skin:-1,portrait:-1})
@@ -164,8 +181,8 @@ export function buildModelIndex(atlas,root=''){
   if(ids.has(m.id))throw Error('Duplicate model ID '+m.id+' ('+m.file+')')
   ids.add(m.id)
  }
- const order={G:0,V:1,N:2,C:3,R:4,B:5,S:6,P:7}
- models.sort((a,b)=>order[a.id[0]]-order[b.id[0]]||a.id.localeCompare(b.id))
+ const order={G:0,V:1,N:2,C:3,R:4,B:5,S:6,P:7,RU:8},rank=m=>order[m.id.split('-')[0]]
+ models.sort((a,b)=>rank(a)-rank(b)||a.id.localeCompare(b.id))
  const used=models.filter(m=>m.uses.length).length
  return {note:'Generated by tools/model_index.mjs. Do not edit by hand.',
   total:models.length,used,unused:models.length-used,unmatched,
@@ -185,5 +202,6 @@ export function writeModelIndex(atlas,root=''){
 }
 
 if(process.argv[1]===fileURLToPath(import.meta.url)){
- writeModelIndex(JSON.parse(fs.readFileSync('data/atlas.json','utf8')))
+ const nations=fs.readdirSync('data').filter(f=>/^atlas-.*\.json$/.test(f)).map(f=>JSON.parse(fs.readFileSync('data/'+f,'utf8')))
+ writeModelIndex({...JSON.parse(fs.readFileSync('data/atlas.json','utf8')),nations})
 }

@@ -6,7 +6,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 
 // The outline of every island is public. Keep these terrain components
 // separate from navigation, whose labels include unscouted obstructions.
-function beach(w,p,boat,goal,n,tile){
+function beach(w,p,boat,goal,n,tile,risk){
  const coast=w.coasts??=regions({owned:[],walkable:(_,j)=>w.land[j]},{i:0},n,false)
  const island=coast.labels[tile(goal)]
  // A scouted dock or naval yard can have its center in the water.
@@ -18,7 +18,8 @@ function beach(w,p,boat,goal,n,tile){
    if(w.land[k]||p.survey[k]&&w.block[k])continue
    const point={x:k%n+.5,y:Math.floor(k/n)+.5}
    if(boat.missed.some(a=>distance(point,a)<5))continue
-   const cost=distance(point,goal)+.65*distance(point,boat)
+   let cost=distance(point,goal)+.65*distance(point,boat)
+   if(risk&&cost<score)cost+=risk(point)
    if(cost<score){score=cost;best=point}
   }
  }
@@ -27,7 +28,9 @@ function beach(w,p,boat,goal,n,tile){
 
 // One round trip at a time. Use ordinary orders for every move, including
 // embarkation and unloading, so a blockade can strand or sink the force.
-export function ferry(w,p,boat,own){
+// hold can keep a loaded craft at the beach until the others are full too.
+// risk(point) steers it to a stretch of coast with fewer guns.
+export function ferry(w,p,boat,own,{hold,risk}={}){
  if(boat.job!=='idle')return
  const n=Math.sqrt(w.land.length)
  const tile=a=>Math.floor(a.x)+n*Math.floor(a.y)
@@ -36,7 +39,7 @@ export function ferry(w,p,boat,own){
   // Remember several failed approaches so two sealed coves can't
   // bounce a loaded ship back and forth forever.
   boat.missed=missed?[...boat.missed,missed].slice(-6):[]
-  const berth=beach(w,p,boat,boat.destination||p.origin,n,tile)
+  const berth=beach(w,p,boat,boat.destination||p.origin,n,tile,boat.destination&&risk)
   boat.berth=berth
   boat.loadUntil=0
   if(berth)go([boat.id],berth)
@@ -69,6 +72,7 @@ export function ferry(w,p,boat,own){
  if(boarding.length&&w.tick<boat.loadUntil)return
  if(boarding.length)go(boarding.map(a=>a.id),p.origin)
  if(!boat.passengers.length)return sail(boat.berth)
+ if(hold?.(boat))return
  boat.destination=objective(w,p,p.origin)
  sail()
 }

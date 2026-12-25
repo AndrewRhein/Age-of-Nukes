@@ -34,6 +34,13 @@ export function paved(w,j){
  return a?.hp>0&&!a.build&&(a.k==='road'||a.k==='bridge')&&!w.closed?.has(j)
 }
 
+// Whether finished road joins two terminals, as a truck would drive it.
+export function linked(w,a,b){
+ const next=directions(w,b)
+ for(const [j,to] of directions(w,a))if(!to&&next.has(j))return true
+ return false
+}
+
 // A working truck keeps to finished pavement. One that has been told to go
 // somewhere, or is on its way back to its road, drives like any vehicle.
 export const onRoad=u=>u.k==='trade'&&u.job==='trade'&&!u.trade?.join

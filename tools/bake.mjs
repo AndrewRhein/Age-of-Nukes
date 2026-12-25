@@ -1,36 +1,15 @@
 import {bakeKit} from "./kit.mjs"
 import fs from 'node:fs'
+import {spawn} from 'node:child_process'
+import {mesher} from './mesher.mjs'
 import {models,pose} from './models.js'
 import {types,maps,nations,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
 import {writeModelIndex} from './model_index.mjs'
 fs.mkdirSync('data',{recursive:true})
-const blobs=[],seen=new Map(),catalog={}
-const encode=m=>{
- if(seen.has(m))return seen.get(m)
- const idx=seen.size;seen.set(m,idx)
- const {vertices:v,indices:t,paint:p}=m, a=[],n=[],col=[],uv=[],top=[]
- const real=m.real
- const V=i=>[v[i*3],v[i*3+2],v[i*3+1]],sub=(u,w)=>u.map((x,i)=>x-w[i])
- for(let j=0;j<t.length;j+=3){
-  const A=V(t[j]),B=V(t[j+1]),C=V(t[j+2]),[x,y,z]=sub(B,A),[X,Y,Z]=sub(C,A)
-  let norm=[y*Z-z*Y,z*X-x*Z,x*Y-y*X],l=Math.hypot(...norm)
-  if(l<1e-7)continue
-  norm=norm.map(h=>h/l)
-  const [i,b,k]=norm.map(Math.abs),c=p[j/3],id=c<0?5:c>>>24
-  if(real)for(const u of [A,B,C]){
-   // Position in the model's height map, height and surface kind for real.gdshaderinc.
-   a.push(...u);n.push(...norm);col.push(...c<0?[1,1,1,1]:[(c>>16&255)/255,(c>>8&255)/255,(c&255)/255,7/8])
-   uv.push(((real.tile&7)+(u[0]-real.cx)/real.W+.5)/8,((real.tile>>3)+(u[2]-real.cz)/real.W+.5)/8)
-   top.push((u[1]-real.floor)/real.W,real.kind)
-  }else for(let u of [A,B,C]){
-    a.push(...u);n.push(...norm)
-    col.push((c>>16&255)/255,(c>>8&255)/255,(c&255)/255,id/8)
-    uv.push(...(b>=.94?[u[0],u[2]]:[i>k?u[2]:u[0],-u[1]*(id===2&&b>.4?1.7:1)]))
-  }
- }
- blobs.push(Buffer.from(new Uint32Array([(a.length/3|(real?1<<31:0))>>>0]).buffer),...[a,n,col,uv,...real?[top]:[]].map(a=>Buffer.from(new Float32Array(a).buffer)))
- return idx
-}
+// Nations with their own look bake beside the shared set, each in its own process.
+const nationArt=fs.readdirSync('vehicle-models').filter(f=>fs.existsSync('vehicle-models/'+f+'/nation.mjs'))
+const side=nationArt.map(key=>new Promise((ok,fail)=>spawn(process.execPath,['tools/bake_nation.mjs',key],{stdio:'inherit'}).on('exit',code=>code?fail(Error('Nation bake failed: '+key)):ok())))
+const {blobs,seen,encode}=mesher(),catalog={}
 const rounds=bakeKit(types,catalog,encode)
 for(let [k,m] of Object.entries(models)){
  if(catalog[k])continue
@@ -47,7 +26,8 @@ for(const d of Object.values(types)){
 }
 fs.writeFileSync('data/meshes.bin',Buffer.concat(blobs))
 fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,maps,colors,ages,res,queueLimit:QUEUE_LIMIT,rounds}))
-writeModelIndex({catalog,types,rounds})
+await Promise.all(side)
+writeModelIndex({catalog,types,rounds,nations:nationArt.map(key=>JSON.parse(fs.readFileSync('data/atlas-'+key+'.json','utf8')))})
 console.log(Object.keys(catalog).length,seen.size)
 
 

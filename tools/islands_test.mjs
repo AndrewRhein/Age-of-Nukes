@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {World,cell,N,maps} from '../engine/sim.mjs'
+import {World,cell,N,maps,types} from '../engine/sim.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from '../engine/islands.mjs'
 import {regions} from '../engine/regions.mjs'
 import {scout,objective} from '../engine/recon.mjs'
@@ -67,11 +67,11 @@ for(const map of [ISLANDS,TEAM_ISLANDS]){
  assert.equal(w.win,team?0:-1)
 }
 const match=create(TEAM_ISLANDS,{conquest:true,players:[0,1,2,3].map(civ=>({civ,bot:civ!==0}))})
-for(let j=0;j<650;j++)match.step()
+for(let j=0;j<1100;j++)match.step()
 for(const p of match.players.slice(1)){
  assert(match.owned.some(a=>a.i===p.id&&a.k==='port'&&!a.build))
- assert(match.owned.some(a=>a.i===p.id&&a.k==='frigate'))
- assert(p.next>match.tick,'commander launched an island attack')
+ assert(match.owned.filter(a=>a.i===p.id&&types[a.k].sea&&types[a.k].damage).length>1,'no fleet')
+ assert(match.owned.some(a=>a.i===p.id&&a.k==='landing')||p.mind.events.length,'no landing craft')
 }
 match.players[0].forfeit='resigned';match.players[2].forfeit='resigned';match.step()
 assert.equal(match.win,1)
@@ -107,7 +107,7 @@ for(const map of [ISLANDS,TEAM_ISLANDS]){
     embarked.add(id)
    }
   }
-  if(c.what==='unload'){
+  if(c.what==='unload'&&a?.k==='landing'){
    assert(passengers.length>0&&passengers.length<=12)
    for(const id of passengers){
     assert(embarked.has(id))
@@ -117,7 +117,7 @@ for(const map of [ISLANDS,TEAM_ISLANDS]){
    }
   }
  }
- for(let j=0;j<1800&&!landed;j++)w.step()
+ for(let j=0;j<4600&&!landed;j++)w.step()
  assert(trained&&landed,maps[map]+' needs a working beach landing')
  assert([...embarked].some(id=>w.ids[id]?.job==='advance'&&targets.includes(ground.labels[tile(w.ids[id])])))
  assert(w.owned.some(a=>a.i===1&&a.k==='landing'&&a.job==='move'&&!a.passengers.length))

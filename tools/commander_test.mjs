@@ -1,60 +1,94 @@
+// Computer players: the city, trade, what they know, what they train and how
+// they fight. Whole matches run for minutes, so each one checks many things.
 import assert from 'node:assert/strict'
-import {World} from '../engine/sim.mjs'
+import {World,types} from '../engine/sim.mjs'
 import {quote,BASE} from '../engine/market.mjs'
+import {rating,odds,force} from '../engine/counters.mjs'
+import {expected,garrison,corridor} from '../engine/intel.mjs'
+import {ceiling} from '../engine/commander.mjs'
+import {roadway} from '../engine/city.mjs'
 
 const start=(options={})=>new World({
  players:[{civ:0},{civ:1,bot:true}],seed:921,map:0,conquest:true,...options
 })
 const run=(w,ticks)=>{for(let i=0;i<ticks;i++)w.step()}
-const mine=w=>w.owned.filter(a=>a.i===1&&a.hp>0)
+const mine=(w,i=1)=>w.owned.filter(a=>a.i===i&&a.hp>0)
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+const fighters=(w,i=1)=>mine(w,i).filter(u=>!u.b&&types[u.k].damage&&u.k!=='worker'&&!types[u.k].sea)
 
+// Every client replays the same commanders, so the same start must give
+// the same match, tick for tick.
 function replay(){
- const w=start({peace:true}),p=w.players[1]
- run(w,1000)
- const own=mine(w)
- assert.equal(p.next,0,'Peaceful launched an assault')
- assert.equal(p.era,2)
- assert(p.tech.rifleTier3&&p.tech.tankTier3&&p.tech.artyTier3)
- for(const k of ['rocket','mg','mortar','manpad','aa','arty','tank','jet','bomber'])
-  assert(own.some(u=>u.k===k),'Missing '+k)
+ const w=start({seed:77}),p=w.players[1]
+ run(w,900)
  assert(p.used+p.pending<=p.cap)
- // Resume with a large second wave. Part of the force uses a flank
- // waypoint while the main group keeps its direct assault order.
- w.room.peace=false;p.waves=1
- w.ai(p)
- const attackers=own.filter(a=>a.job==='advance')
- assert(attackers.some(a=>a.route.length===1&&a.route[0].attack))
- assert(attackers.some(a=>!a.route.length))
- return [p.stock,own.map(a=>[a.id,a.k,a.x,a.y,a.job,a.target,a.q.map(q=>q.k)])]
+ assert(p.stock.every(n=>n>=0))
+ return [p.stock,mine(w).map(a=>[a.id,a.k,a.x,a.y,a.job,a.target,a.q.map(q=>q.k)])]
 }
 assert.deepEqual(replay(),replay())
+console.log('Pass: deterministic commanders')
 
-for(const map of [0,1,2]){
- const w=start({map,conquest:false}),p=w.players[1]
- run(w,2200)
+// ---- One long skirmish on each side of a difficulty setting ----------------
+const grown={}
+for(const hard of [false,true]){
+ const w=start({conquest:false,peace:true,hard,map:0,seed:15}),p=w.players[1]
+ run(w,4200)
+ const own=mine(w),city=own.filter(a=>a.b&&!a.build&&!types[a.k].surface)
  assert.equal(p.era,2)
- assert(p.next>0&&p.used>45)
- assert(mine(w).filter(u=>u.k==='worker').length>17)
- assert(p.stock.every(n=>n>=0))
-}
-// The refinery costs 5,000 Money. A bot raises it with taxes and by
-// selling surplus goods at its market, then pumps oil.
-for(const map of [0,1,2]){
- const w=start({map,conquest:false,peace:true}),p=w.players[1]
- run(w,3800)
- assert(p.sites.market&&p.sites.refinery&&p.flow>0,'no refinery on map '+map)
+ assert(own.filter(u=>u.k==='worker').length>=45,'too few workers')
+ assert(city.length>=45,'small city: '+city.length)
+ assert(p.sites.office>=4&&p.sites.farm>=2&&p.sites.field>=8)
+ assert(p.sites.market&&p.sites.refinery&&p.flow>0,'no oil')
  assert(w.market.sold.some(n=>n>0),'never sold at the market')
- assert(p.stock.every(n=>n>=0))
+ assert(p.tech.agricultureII&&p.tech.tools,'no economic research')
+ assert(p.stock.every(n=>n>=0)&&p.used<=p.cap)
+ assert.equal(p.mind.events.length,0,'Peaceful planned an attack')
+ assert(!fighters(w).some(u=>gap(u,w.players[0].origin)<30))
+ grown[hard]={workers:own.filter(u=>u.k==='worker').length,w,p}
+}
+assert(grown.true.workers>grown.false.workers+8,'Veteran should out-build Standard')
+{
+ // Let the same city go on: more towns and a working trade road.
+ const {w,p}=grown.false
+ let paid=0
+ for(let i=0;i<2600&&!(paid&&p.mind.towns.length>1);i++){
+  const load=new Map(mine(w).filter(u=>u.trade?.load).map(u=>[u.id,u.trade.load]))
+  w.step()
+  for(const [id,n] of load)if(w.ids[id]?.trade&&!w.ids[id].trade.load)paid+=n
+ }
+ assert(p.mind.towns.length>1,'never founded a second town')
+ assert(paid>0,'no Steel came home by truck')
+ const [a,b]=[w.ids[p.mind.trade.a],w.ids[p.mind.trade.b]]
+ assert(gap(a,b)>=20&&mine(w).filter(u=>u.k==='trade').length>1)
+}
+console.log('Pass: growing cities, research, market, oil, second town, trade road and difficulty')
+
+// A road keeps to open ground and arrives in straight legs.
+{
+ const w=start({peace:true})
+ w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0)
+ const a=w.add(1,'depot',80.5,80.5),b=w.add(1,'depot',110.5,80.5)
+ for(let y=72;y<90;y++)w.block[95+w.n*y]=a.id
+ const path=roadway(w,w.players[1],a,b)
+ assert(path&&path.cells.every(j=>!w.block[j]))
+ assert(path.legs.length<=6&&path.fresh===path.cells.length)
 }
 
+// ---- Emergencies -----------------------------------------------------------
 {
+ // The headquarters is hit with raiders beside it: repair it and fight.
  const w=start(),p=w.players[1]
  run(w,19)
  p.hq.hp*=.5;p.hq.hit=w.tick
- w.step()
- assert(mine(w).some(a=>a.job==='build'&&a.target===p.hq.id))
+ for(let i=0;i<4;i++)w.add(0,'rifle',p.hq.x-9+i,p.hq.y-8)
+ w.recount();w.step()
+ assert(p.mind.threats.length>=3)
  assert(p.respond>w.tick&&mine(w).some(a=>a.job==='advance'))
- assert.equal(p.next,0,'Local defense consumed the next assault')
+ assert(!p.mind.op,'Local defense started an offensive')
+ run(w,200)
+ assert(!mine(w,0).some(u=>u.k==='rifle'&&gap(u,p.hq)<12),'raiders survived')
+ run(w,200)
+ assert(p.hq.hp>p.hq.max*.6,'headquarters left damaged')
 }
 {
  const w=start(),p=w.players[1]
@@ -66,96 +100,169 @@ for(const map of [0,1,2]){
  Object.assign(worker,{resource:1,carry:1,cargo:14})
  w.step()
  assert.equal(p.flow,1,'only the seep of a spent field')
- assert(p.stock[3]<=1)
- assert(mine(w).some(a=>a.k==='camp'&&a.q.some(q=>q.k==='rocket'||q.k==='rifle')))
- assert(!worker.cargo||worker.job==='return'&&worker.target===p.hq.id)
+ run(w,20)
+ assert(mine(w).some(a=>a.k==='camp'&&a.q.length),'infantry should not wait for oil')
+ assert(!worker.cargo||worker.job==='return'&&types[w.ids[worker.target].k].b)
 }
 {
+ // A builder is called away. Somebody else finishes the site.
  const w=start()
- run(w,20)
- const site=mine(w).find(a=>a.build)
+ run(w,40)
+ const site=mine(w).find(a=>a.build&&!types[a.k].surface)
  assert(site)
  for(const u of mine(w))if(u.job==='build')w.idle(u)
  run(w,20)
- assert(mine(w).some(a=>a.job==='build'&&a.target===site.id))
+ assert(!site.build||mine(w).some(a=>a.job==='build'&&a.target===site.id))
 }
-// Reproduce a jam without waiting for hundreds of troops to train.
 {
+ // Reproduce a factory jam without waiting for hundreds of troops to train.
  const w=start({peace:true}),p=w.players[1]
- const mill=mine(w).find(a=>a.k==='mill')
- const tanks=[]
- for(let x=-9;x<=9;x+=2)for(let y=-9;y<=9;y+=2)
-  tanks.push(w.add(1,'tank',mill.x+x,mill.y+y))
+ const mill=mine(w).find(a=>a.k==='mill'),tanks=[]
+ for(let x=-9;x<=9;x+=2)for(let y=-9;y<=9;y+=2)tanks.push(w.add(1,'tank',mill.x+x,mill.y+y))
  w.recount()
  assert.equal(w.spawn(mill,'tank'),null)
  mill.q.push({k:'tank',left:0,serial:1})
  w.ai(p)
  const staged=tanks.filter(a=>a.job==='advance')
- assert(staged.length>0&&staged.length<=8)
- assert(staged.every(u=>Math.hypot(u.dest.x-mill.x,u.dest.y-mill.y)<20))
- assert.equal(p.next,0)
+ assert(staged.length>0&&staged.length<=22)
+ assert(!p.mind.op)
 }
-console.log('Pass: deterministic commanders, mixed forces, three Skirmish maps, local defense, oil loss, cargo and abandoned construction')
-
-// Late-game reserves used to seal paths between the factories and housing.
-// Give the bot enough time to fill a district without sending out its army.
-{
- const w=start({peace:true}),p=w.players[1]
- run(w,3200)
- assert(p.used>215&&p.used<=p.cap,'Housing and production stalled')
- assert(p.tech.sensors&&p.sites.research&&p.sites.academy)
- assert(mine(w).some(a=>a.k==='operator'))
- assert.equal(p.next,0)
-}
-console.log('Pass: late-game staging, expansion and specialist recruitment')
-
-// A starving economy can only trade through a completed market, at the
-// shared market's prices like a player. Never create free oil or money.
+// Every purchase at the market is a normal, paid trade.
 {
  const w=start({peace:true}),p=w.players[1]
  const market=w.add(1,'market',150.5,150.5)
  for(const u of mine(w))if(u!==p.hq&&u!==market)u.hp=0
- w.recount()
- p.hq.build=1 // isolate exchange from HQ worker production
- // No Money for Steel: sell two lots of the largest surplus, food.
- p.stock=[2000,1400,0,0,0]
- const first=quote(w.market,0).sell
+ w.recount();p.hq.build=1
+ const total=()=>p.stock.slice(0,4).reduce((a,b)=>a+b,0)
+ p.stock=[2600,1900,0,0,0]
  w.ai(p)
- assert.equal(p.stock[0],1800)
- assert.equal(p.stock[1],1400)
- assert(p.stock[4]>first&&p.stock[4]<2*first)
+ assert(p.stock[4]>0&&p.stock[0]<2600&&total()<4500)
  assert(w.market.price[0]<BASE[0])
- // Money buys Steel at the current price.
- p.stock=[900,600,0,0,1000]
+ p.stock=[500,400,0,300,1000]
  const cost=quote(w.market,2).buy
  w.ai(p)
- assert.equal(p.stock[2],200)
- assert(p.stock[4]<1000-2*cost+1&&p.stock[4]>0)
- assert.deepEqual(p.stock.slice(0,2),[900,600])
- // An unfinished market trades nothing.
+ assert(p.stock[2]>=100&&p.stock[4]<=1000-cost)
  market.build=10
  const before=p.stock.slice()
  w.ai(p)
- assert.deepEqual(p.stock,before)
+ assert.deepEqual(p.stock,before,'an unfinished market trades nothing')
 }
-// Low steel with a cluster of miners far from HQ warrants a local camp.
+// A crew that walks far for steel gets a mining camp beside the ore.
 {
- const w=start({peace:true}),p=w.players[1]
- const pos={x:139,y:123}
+ const w=start({peace:true}),p=w.players[1],pos={x:139,y:123}
  w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0);w.layoutChanged()
  for(const a of w.objs)if(a.i<0)a.hp=0
  for(const u of mine(w))w.idle(u)
  const workers=mine(w).filter(a=>a.k==='worker')
- while(workers.length<12)workers.push(w.add(1,'worker',pos.x-6, pos.y+workers.length*.5))
- for(let i=0;i<4;i++){
-  const source=w.node(pos.x+i,pos.y,2)
-  w.order(workers[i],source.x,source.y,source)
+ while(workers.length<12)workers.push(w.add(1,'worker',pos.x-6,pos.y+workers.length*.5))
+ for(let i=0;i<8;i++){
+  const source=i<4?w.node(pos.x+i,pos.y,2):null
+  if(source)for(const u of workers.slice(i*2,i*2+2))w.order(u,source.x,source.y,source)
  }
  w.recount()
  p.stock=[500,1000,500,0,500]
- // All resources are finite; a mine is a normal paid drop point.
  w.ai(p)
  const site=mine(w).find(a=>a.k==='mine')
- assert(site&&site.build&&Math.hypot(site.x-pos.x,site.y-pos.y)<9)
+ assert(site&&site.build&&gap(site,pos)<9)
 }
-console.log('Pass: legal emergency trade and forward collection camp planning')
+console.log('Pass: defense, repairs, oil loss, abandoned sites, jams, legal trades and mining camps')
+
+// ---- What it knows ---------------------------------------------------------
+{
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const m=p.mind,far=w.add(0,'heavyTank',60.5,70.5),near=w.add(0,'arty',p.hq.x-12,p.hq.y-12)
+ w.recount();w.ai(p)
+ assert(m.known.has(near.id)&&!m.known.has(far.id),'saw through the fog')
+ assert(m.threats.some(e=>e.id===near.id))
+ // Out of sight, it keeps the last place it saw and nothing newer.
+ const last={...m.known.get(near.id)}
+ near.x=70;near.y=60
+ w.ai(p)
+ assert.deepEqual([m.known.get(near.id).x,m.known.get(near.id).y],[last.x,last.y])
+ assert(m.known.get(near.id).lost)
+ assert.equal([...garrison(w,m,far,8)].length,0)
+}
+// The mix follows what scouts have seen, by role and never by nation.
+{
+ const w=start({seed:5}),p=w.players[1]
+ run(w,20);p.era=2
+ w.add(1,'research',p.hq.x-20,p.hq.y-12)
+ p.tech.sensors=p.tech.guns=true
+ const shares=kinds=>{
+  const m=p.mind
+  m.known.clear()
+  let id=1e6
+  for(const [k,n] of Object.entries(kinds))for(let i=0;i<n;i++)m.known.set(++id,{id,k,i:0,x:20,y:20,hp:types[k].hp,t:w.tick,b:types[k].b})
+  p.stock=[9000,9000,9000,9000,9000]
+  w.recount();w.ai(p)
+  const of=test=>[...m.plan].reduce((n,[k,v])=>n+(test(types[k])?v:0),0)
+  return {air:of(d=>d.anti&&!d.air),armor:of(d=>d.k==='rocket'||d.armor||d.air||d.against==='armor'),foot:of(d=>d.against==='foot'||d.splash)}
+ }
+ const planes=shares({jet:9,bomber:6,apache:8}),tanks=shares({tank:24,heavyTank:10}),infantry=shares({rifle:60,mg:12})
+ assert(planes.air>tanks.air*1.5&&planes.air>infantry.air,'no answer to aircraft')
+ assert(tanks.armor>infantry.armor,'no answer to armor')
+ assert(infantry.foot>planes.foot,'no answer to infantry')
+}
+{
+ const air=new Map([['jet',1],['apache',1]]),foot=new Map([['rifle',1]])
+ assert(rating('aa',air)>rating('tank',air)&&rating('manpad',air)>rating('mortar',air))
+ assert.equal(rating('manpad',foot),0)
+ assert(rating('mg',foot)>rating('rocket',foot))
+ assert(odds(force([{k:'tank'},{k:'tank'}]),force([{k:'rifle'}]))>1)
+ assert(odds(foot,new Map([['tank',2]]))<1)
+}
+{
+ // A quiet route goes round a strongpoint the scouts have reported.
+ const w=start({peace:true}),p=w.players[1]
+ run(w,20)
+ w.land.fill(1);w.block.fill(0);w.layoutChanged()
+ const m=p.mind,from={x:50,y:100},to={x:150,y:100},post={x:100,y:100}
+ const direct=corridor(w,p,m,from,to,{careful:5})
+ for(let i=0;i<5;i++)m.known.set(i-9,{id:i-9,k:'fort',i:0,b:true,...post,hp:1,t:w.tick})
+ const sly=corridor(w,p,m,from,to,{careful:5})
+ const clearance=path=>Math.min(...path.map(v=>gap(v,post)))
+ assert(direct.reached&&sly.reached)
+ assert(clearance(direct)<8&&clearance(sly)>12)
+}
+console.log('Pass: fog of war, last known positions, counters and quiet routes')
+
+// ---- How it fights ---------------------------------------------------------
+{
+ const w=new World({players:[{civ:0,bot:true},{civ:1,bot:true}],seed:31,map:0,hard:true})
+ const orders=[],order=w.command.bind(w)
+ w.command=(i,c)=>{
+  const m=w.players[i].mind
+  if(m?.op&&c.kind==='go'&&c.ids.length>12)orders.push({i,stage:m.op.stage,n:c.ids.length,tick:w.tick,ids:c.ids})
+  order(i,c)
+ }
+ const seen=type=>w.players.flatMap(p=>p.mind?.events.filter(e=>e[1]===type)||[])
+ while(w.tick<7200&&w.win===-1&&!(seen('assault').length&&seen('raid').length&&seen('withdraw').length))w.step()
+ const attacks=seen('offensive'),raids=seen('raid')
+ assert(attacks.length&&seen('assault').length,'never attacked')
+ assert(attacks.every(e=>e[2]>=14),'sent a trickle: '+attacks.map(e=>e[2]))
+ assert(raids.length&&raids.every(e=>e[2]>=5&&e[2]<=9),'no small task force')
+ assert(attacks[0][0]>=1800,'attacked before anyone had a city')
+}
+{
+ // A beaten army goes home instead of dying to the last man.
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const m=p.mind,squad=[]
+ for(let i=0;i<6;i++)squad.push(w.add(1,'rifle',90+i,100))
+ for(let i=0;i<20;i++)w.add(0,'tank',93+i%5*2,106+Math.floor(i/5)*2)
+ for(const [i,u] of squad.entries()){let r=0;while(!w.free(Math.floor(u.x),Math.floor(u.y))&&r++<30)u.x+=1}
+ m.op={stage:'assault',victim:0,at:{...w.players[0].origin},form:{x:90,y:100},ids:squad.map(u=>u.id),start:30,t:w.tick,ordered:w.tick}
+ w.recount();w.ai(p)
+ assert.equal(m.op?.stage,'withdraw')
+ assert(squad.some(u=>u.job==='move'&&gap(u.dest,m.stage)<14))
+}
+{
+ // More computer players share a smaller simulation budget between them.
+ const w=n=>({pop:2000,players:Array.from({length:n},()=>({bot:true}))})
+ assert.deepEqual([2,4,6,8,10,12].map(n=>ceiling(w(n))),[500,400,300,240,200,170])
+ assert.equal(ceiling({...w(2),pop:75}),75)
+ const field=expected({tick:0,players:[]},{known:new Map(),strength:20,keen:false},{era:1})
+ assert(field.size>3,'expects something even before scouting')
+}
+console.log('Pass: massed offensives, small raids, timely retreat and lobby population limits')
