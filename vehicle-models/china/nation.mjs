@@ -24,7 +24,7 @@ export default {
  // [file, joint, distance to the muzzle]
  soldiers:{rifle:[71,'rifle',.61],mg:[72,'rifle',.835],rocket:[73,'rifle',.79],manpad:[74,'launcher',.895],
   sniper:[75,'rifle',.94],mortar:[76,'bomb',0],medic:[77,'dressing',.02],engineer:[78,'rifle',.635],
-  scout:[79,'rifle',.86],operator:[80,'controller',0],special:[81,'rifle',.61],flamer:[82,'rifle',.78]},
+  scout:[79,'rifle',.749],operator:[80,'controller',0],special:[81,'rifle',.597],flamer:[82,'rifle',.676]},
  level:[72,78,79,81],tube:76,fpv:23,
  trades:[[61,'work'],[62,'chop'],[63,'mine'],[64,'farm']],
  freight:[['trade',65,1.62],['cargo',67,5]],
