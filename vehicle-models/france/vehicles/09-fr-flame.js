@@ -1,4 +1,4 @@
-// AMX-30 flame tank (invented): cast AMX-30 turret with a short thick flame projector, armoured fuel tanks on the rear deck and turret bustle.
+// AMX-30 flame tank (invented): cast AMX-30 turret with a short thick flame projector, armoured fuel tanks across the tail and on the turret bustle.
 // Axes: +X front, +Y up, +Z right. Units = metres.
 registerVehicle({ id:'fr-flame', nation:'France', name:'AMX-30 Salamandre', role:'Flame tank on the AMX-30 hull, armoured fuel tanks', build(K){
   const {THREE, root, add, box, extrude, frustum, group, paint, M, mats} = K, SEED = 32;
@@ -200,7 +200,7 @@ registerVehicle({ id:'fr-flame', nation:'France', name:'AMX-30 Salamandre', role
     [1.10,-3.0].forEach(x=>put(tor(.042,.014,6,14),STEEL,x,YD+.030,sd*.80,undefined,0,HP)); });
   // lamps in guards on the glacis, small marker lamps on the fenders
   SIDES.forEach(sd=>{ light(2.74,yG(2.74)+.19,sd*.76,sd,P1,undefined,sd<0); add(bx(.09,.07,.09,.01),P1,2.72,yG(2.72)+.035,sd*.55); add(bx(.012,.04,.06),GLASS,2.768,yG(2.72)+.045,sd*.55); add(bx(.08,.07,.11,.01),P1,2.62,YF+.05,sd*1.40); add(bx(.012,.035,.08),TAIL,2.664,YF+.055,sd*1.40);
-    rod([2.35,YF+.01,sd*1.46],[2.37,YF+.40,sd*1.50],.011,STEEL,undefined,8); put(bx(.045,.18,.14,.010),DARK,2.38,YF+.46,sd*1.50,undefined,0,sd*.2); put(bx(.008,.14,.11),GLASS,2.354,YF+.46,sd*1.497,undefined,0,sd*.2); });
+    rod([2.35,YF+.01,sd*1.46],[2.37,YF+.32,sd*1.50],.011,STEEL,undefined,8); put(bx(.045,.18,.14,.010),DARK,2.38,YF+.37,sd*1.50,undefined,0,sd*.2); put(bx(.008,.14,.11),GLASS,2.354,YF+.37,sd*1.497,undefined,0,sd*.2); });
   // driver on the left: hatch, three periscopes; bolted plate and splash rail beside him
   { const D=glac(1.80,-.46); put(cy(.33,.37,.08,28),G,0,.015,0,D); hatch(0,.045,0,.25,GP,D,-HP); [-.55,0,.55].forEach(a=>scope(Math.cos(a)*.41,-.01,Math.sin(a)*.41,a,P1,D,.17));
     const A=glac(1.86,.42); add(bx(.62,.010,.72),GAP,0,.004,0,A); add(bx(.60,.030,.70,.008),GP,0,.016,0,A); bolts([-.25,0,.25].flatMap(x=>[-.29,0,.29].filter(q=>x||q).map(q=>[x,.034,q])),'y',STEEL,A,.013); grab([-.06,.03,.12],[-.06,.03,-.12],[0,.04,0],STEEL,A);
@@ -231,17 +231,19 @@ registerVehicle({ id:'fr-flame', nation:'France', name:'AMX-30 Salamandre', role
       extrude(i===0?[[x-h,y0],[x+h-.30,y0],[x+h+.10,.86],[x+h+.10,y1-.08],[x+h-.04,y1],[x-h,y1]]:i===5?[[x-h+.22,y0],[x+h,y0],[x+h,y1],[x-h,y1],[x-h,.84]]:[[x-h,y0],[x+h,y0],[x+h,y1],[x-h,y1]],.045,i%2?GP:G,z,undefined,.008);
       if(i&&i<5) add(bx(w-.03,.11,.014),RUB,x,y0-.045,z-sd*.006); bolts([-.36,-.12,.12,.36].map(k=>[x+k*w,y1-.07,z+sd*.027]).concat([-.30,.30].map(k=>[x+k*w,y0+.10,z+sd*.027])),'z',STEEL,undefined,.014); fuse([-.25,.25].map(k=>at(bx(.05,.40,.014),x+k*w,.86,z+sd*.027)),P1); grab([x-.09,.98,z+sd*.022],[x+.09,.98,z+sd*.022],[0,0,sd*.035],STEEL); add(bx(.10,.05,.10),STEEL,x,y1-.03,z-sd*.05);
       if(i<5) add(bx(w-.03,.034,.010),TEAM,x-.01,y1-.022,z+sd*.026); }); });
-  // ---------- two armoured fuel tanks lying across the rear deck, on cradles, with hoses to the turret ----------
-  const deckY=YD+.04, tankG=(r,l)=>lathe([[0,-l/2-.055],[r*.55,-l/2-.045],[r*.86,-l/2-.018],[r,-l/2+.03],[r,l/2-.03],[r*.86,l/2+.018],[r*.55,l/2+.045],[0,l/2+.055]],26);
-  [-2.79,-2.06].forEach((x,i)=>{ const y=deckY+.34, r=.27, L=1.72;
-    put(tankG(r,L),i?GS:GS,x,y,0,undefined,HP); fuse([-.62,-.02,.62].map(z=>at(tor(r+.008,.012,6,26),x,y,z)),STEEL); fuse([-.62,.62].flatMap(z=>[at(bx(.46,.13,.05),x,deckY+.045,z),at(bx(.09,.20,.05),x-.21,deckY+.16,z,0,0,.35),at(bx(.09,.20,.05),x+.21,deckY+.16,z,0,0,-.35)]),P1);
+  // ---------- two armoured fuel tanks side by side across the tail, on brackets behind the deck so the projector swings past them ----------
+  const deckY=YD+.04, FTX=-3.27, FTY=deckY+.27, tankG=(r,l)=>lathe([[0,-l/2-.055],[r*.55,-l/2-.045],[r*.86,-l/2-.018],[r,-l/2+.03],[r,l/2-.03],[r*.86,l/2+.018],[r*.55,l/2+.045],[0,l/2+.055]],26);
+  SIDES.forEach((s,i)=>{ const x=FTX, y=FTY, r=.29, L=1.26, z0=s*.74;
+    put(tankG(r,L),GS,x,y,z0,undefined,HP); fuse([-.44,0,.44].map(z=>at(tor(r+.008,.012,6,26),x,y,z0+z)),STEEL);
+    // cradles: curved saddle, knee bracket down the tail plate, foot on the deck edge
+    fuse([-.44,.44].flatMap(z=>[at(bx(.40,.07,.05),x,y-r-.02,z0+z),at(bx(.09,.20,.05),x-.19,y-r+.07,z0+z,0,0,.45),at(bx(.09,.20,.05),x+.19,y-r+.07,z0+z,0,0,-.45)]),P1); [-.44,.44].forEach(z=>{ beam([x-.18,y-r-.03,z0+z],[XR-.02,1.20,z0+z],.07,.05,P1); add(bx(.05,.30,.12,.006),P1,XR-.025,1.30,z0+z); });
     // sheet armour over the top half, end caps with valve and gauge
-    { const q=[]; for(let k=0;k<=10;k++){ const a=.12+(PI-.24)*k/10; q.push([Math.cos(a)*(r+.075),Math.sin(a)*(r+.075)]); } const inn=q.slice().reverse().map(([a,b])=>[a*.93,b*.93]); const m=extrude([...q,...inn],1.16,i?G:GP,0,undefined,0); m.position.set(x,y,.0); bolts([-.52,-.26,0,.26,.52].flatMap(z=>[.45,PI-.45].map(a=>[x+Math.cos(a)*(r+.08),y+Math.sin(a)*(r+.08),z])),'y',STEEL,undefined,.014); }
-    [-.18,.18].forEach(z=>{ put(cy(.065,.075,.05,16),P1,x,y+r+.09,z); put(cy(.050,.050,.03,14),i?STEEL:RED,x,y+r+.125,z); });
-    SIDES.forEach(s=>{ put(cy(.052,.062,.07,14),STEEL,x,y,s*(L/2+.075),undefined,HP); put(tor(.055,.009,6,14),RED,x,y,s*(L/2+.125),undefined); fuse([at(bx(.10,.010,.010),x,y,s*(L/2+.125)),at(bx(.010,.10,.010),x,y,s*(L/2+.125))],RED); }); });
-  // link pipe between the tanks, feed hoses from the forward tank down to the turret coupling
-  cable([[-2.79,deckY+.34,-1.02],[-2.66,deckY+.26,-1.07],[-2.18,deckY+.26,-1.07],[-2.06,deckY+.34,-1.02]],.028,HOSE);
-  SIDES.forEach(s=>{ cable([[-1.92,deckY+.20,s*.44],[-1.74,deckY+.17,s*.44],[-1.62,deckY+.05,s*.56],[-1.30,deckY+.05,s*.74],[-.86,deckY+.06,s*.80]],.036,HOSE,undefined,24); put(cy(.055,.055,.10,14),STEEL,-1.86,deckY+.21,s*.44,undefined,0,0,HP); [-1.36,-.92].forEach(x=>add(bx(.05,.09,.11),STEEL,x,deckY+.05,s*(x<-1?.71:.79))); });
+    { const q=[]; for(let k=0;k<=10;k++){ const a=.12+(PI-.24)*k/10; q.push([Math.cos(a)*(r+.065),Math.sin(a)*(r+.065)]); } const inn=q.slice().reverse().map(([a,b])=>[a*.93,b*.93]); const m=extrude([...q,...inn],.82,i?G:GP,0,undefined,0); m.position.set(x,y,z0); bolts([-.36,-.12,.12,.36].flatMap(z=>[.45,PI-.45].map(a=>[x+Math.cos(a)*(r+.07),y+Math.sin(a)*(r+.07),z0+z])),'y',STEEL,undefined,.014); }
+    [-.18,.18].forEach(z=>{ put(cy(.065,.075,.05,16),P1,x,y+r+.08,z0+z); put(cy(.050,.050,.03,14),z>0?STEEL:RED,x,y+r+.115,z0+z); });
+    [-1,1].forEach(k=>{ const e=z0+k*(L/2+.06); put(cy(.052,.062,.05,14),STEEL,x,y,e,undefined,HP); if(k===s){ put(tor(.055,.009,6,14),RED,x,y,e+k*.03); fuse([at(bx(.10,.010,.010),x,y,e+k*.03),at(bx(.010,.10,.010),x,y,e+k*.03)],RED); } }); });
+  // link pipe between the tanks; feed hoses run forward low along the deck shoulders and through a gland into the hull
+  put(cy(.030,.030,.20,12),HOSE,FTX,FTY,0,undefined,HP); put(cy(.050,.050,.05,14),STEEL,FTX,FTY,0,undefined,HP);
+  SIDES.forEach(s=>{ cable([[FTX+.12,FTY-.24,s*1.02],[-3.06,YD+.06,s*1.06],[-2.86,YD-.02,s*1.075],[-2.0,YD-.02,s*1.075],[-1.2,YD-.02,s*1.075],[-.66,YD-.03,s*1.075],[-.50,YD-.10,s*1.06]],.034,HOSE,undefined,40); put(cy(.055,.055,.08,14),STEEL,-.52,YD-.09,s*1.065,undefined,0,0,.9); [-2.6,-1.9,-1.2].forEach(x=>add(bx(.05,.08,.09),STEEL,x,YD-.03,s*1.07)); });
 
   // =====================================================================
   // TURRET: cast AMX-30 shape, low and rounded with a long bustle
@@ -267,14 +269,14 @@ registerVehicle({ id:'fr-flame', nation:'France', name:'AMX-30 Salamandre', role
   tube(1.47,1.98,.118,.112,BURN,22);
   { const n=10; fuse(Array.from({length:n},(_,i)=>{ const a=i/n*PI*2; return at(bx(.46,.014,.058),1.72,Math.cos(a)*.176,Math.sin(a)*.176,a); }).concat([1.55,1.72,1.90].map(x=>at(tor(.176,.013,6,24),x,0,0,0,HP))),BURN,GN); }
   put(lathe([[.112,0],[.176,.02],[.186,.10],[.215,.24],[.228,.25],[.226,.262],[.205,.255],[.165,.11],[.10,.06],[.0,.05]],24),SOOT,1.92,0,0,GN,0,0,-HP); tube(1.94,2.10,.055,.045,STEEL,14); put(tor(.216,.012,6,26),BURN,2.172,0,0,GN,0,HP);
-  // igniter: gas bottle, line and burner tip under the lip; heat shield over the sleeve
-  tube(.62,1.18,.060,.060,P2,16,-.255); [.70,1.10].forEach(x=>add(bx(.035,.10,.10),STEEL,x,-.205,0,GN)); tube(1.18,1.26,.030,.024,RED,12,-.255); tube(1.24,2.10,.018,.018,STEEL,10,-.255); put(cy(.034,.026,.14,12),SOOT,2.15,-.245,0,GN,0,0,-HP+.22); fuse([1.50,1.90].map(x=>at(bx(.03,.09,.03),x,-.215,0)),STEEL,GN);
+  // igniter: gas bottle, line and burner tip low on the right of the lip; heat shield over the sleeve
+  tube(.62,1.18,.055,.055,P2,16,-.145,.200); [.70,1.10].forEach(x=>add(bx(.035,.08,.10),STEEL,x,-.115,.165,GN)); tube(1.18,1.26,.030,.024,RED,12,-.145,.200); tube(1.24,2.10,.018,.018,STEEL,10,-.145,.200); put(cy(.034,.026,.14,12),SOOT,2.15,-.137,.190,GN,0,0,-HP+.12); fuse([1.50,1.90].map(x=>at(bx(.03,.05,.05),x,-.125,.180)),STEEL,GN);
   put(bx(.92,.014,.20,.0),P1,.94,.196,0,GN); fuse([.58,.94,1.30].map(x=>at(bx(.03,.04,.16),x,.178,0)),STEEL,GN);
   // fuel hoses to the projector, on both sides of the sleeve
   SIDES.forEach(s=>{ cable([[-.02,.17,s*.42],[.24,.20,s*.43],[.42,.12,s*.36],[.62,.02,s*.27],[.86,.0,s*.215],[1.14,.0,s*.205],[1.36,.0,s*.20]],.036,HOSE,GN,30); [.72,1.14].forEach(x=>put(tor(.040,.010,6,12),STEEL,x,0.004,s*(x<1?.245:.205),GN,0,HP)); put(cy(.050,.050,.10,14),STEEL,1.38,0,s*.19,GN,0,0,HP); });
   // ---------- armoured tanks slung on the turret bustle, plus side tanks ----------
   [-.46,.46].forEach(z=>{ const g=group(-1.52,.41,z,T); put(tankG(.235,.74),GS,0,0,0,g,HP); fuse([-.24,.24].map(k=>at(tor(.242,.012,6,24),0,0,k)),STEEL,g); { const q=[]; for(let k=0;k<=10;k++){ const a=-.2+(PI+.1)*k/10; q.push([-Math.cos(a)*.295,Math.sin(a)*.295]); } extrude([...q,...q.slice().reverse().map(([a,b])=>[a*.92,b*.92])],.36,GP,0,g,0); } put(cy(.055,.065,.05,14),P1,0,.315,0,g); put(cy(.042,.042,.03,14),RED,0,.35,0,g); });
-  add(bx(.50,.06,1.80,.01),P1,-1.50,.135,0,T); fuse([-.80,-.05,.05,.80].map(z=>at(bx(.44,.24,.03),-1.50,.24,z)),P1,T); beam([-1.20,.10,-.6],[-1.72,.12,-.6],.05,.08,P1,T); beam([-1.20,.10,.6],[-1.72,.12,.6],.05,.08,P1,T);
+  add(bx(.50,.06,1.80,.01),P1,-1.50,.135,0,T); fuse([-.80,-.05,.05,.80].map(z=>at(bx(.44,.24,.03),-1.50,.24,z)),P1,T); beam([-1.20,.145,-.6],[-1.72,.150,-.6],.05,.08,P1,T); beam([-1.20,.145,.6],[-1.72,.150,.6],.05,.08,P1,T);
   // hoses from the bustle tanks along both flanks to the projector
   SIDES.forEach(s=>{ cable([[-1.52,.41,s*.90],[-1.36,.42,s*1.05],[-1.0,.40,s*1.10],[-.3,.39,s*1.165],[.35,.39,s*1.11],[.72,.42,s*.86],[.90,.49,s*.56],[.92,.50,s*.42]],.040,HOSE,T,46); put(cy(.055,.055,.10,14),STEEL,-1.52,.41,s*.885,T,HP); [-1.02,-.45,.12,.52].forEach(x=>{ const z=1.17*Math.pow(1-Math.pow(Math.abs(x)/(x>0?1.28:1.9),2.4),.42); add(bx(.05,.11,.09),STEEL,x,.39,s*z,T); }); put(cy(.075,.075,.07,16),STEEL,.90,.50,s*.42,T); });
   // ---------- commander's cupola on the right, loader's hatch on the left, sight, searchlight ----------
