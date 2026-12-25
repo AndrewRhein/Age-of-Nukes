@@ -401,7 +401,8 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  // How finely camouflage is cut into triangles, in tiles.
  if(own?.patch&&!d.air)model.fine=own.patch
  // Lifts dark army paint to the brightness of the shared vehicles. One number, or one each for red, green and blue.
- if(own?.light&&(!d.air||rotor)&&!d.b)model.light=own.light
+ // `lit` names planes that wear the same paint and need the same lift.
+ if(own?.light&&(!d.air||rotor||own.lit?.includes(k))&&!d.b)model.light=own.light
  if(yaw&&yaw!=='pintle')groups[yaw].rotation.y=0
  if(k==='atGun')groups.BG.rotation.z=.08
  if(k==='mlrs')(groups.B||groups.GN).rotation.z=.23

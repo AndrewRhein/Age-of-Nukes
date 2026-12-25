@@ -26,6 +26,8 @@ export default {
   recovery:[15,.29],
   truck:[16,.26],
  },
+ // The desert paint bakes greyer than it is, so warm it: land vehicles, helicopters and the camouflaged planes.
+ light:[1.3,1.19,.92],lit:['fighter','jet','cas','bomber','airlift','awacs'],
  // [file, tiles]: every aircraft is drawn at about the size of its role.
  // The one-way drone is a Shahed, larger than the shared quadcopter.
  planes:{drone:[21,2.05],strikeDrone:[22,2.75],fpv:[23,.8],apache:[24,4.5],lift:[25,5.1],fighter:[26,3.65],jet:[27,3.1],cas:[28,3.5],bomber:[29,4.8],airlift:[30,5.4],awacs:[31,5.3]},
