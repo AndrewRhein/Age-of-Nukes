@@ -1,0 +1,96 @@
+// Iranian military base (ir-fort), 5 × 5 tiles: the same plan as `fort`. Kept: the square compound of thick walls with a walk behind a parapet, four proud
+// corner towers with observation rooms, the gatehouse with its gate on the sunny +X wall, the stepped keep with its gun turret (`turret`, same swing, now on
+// a round gun tower at the front of the keep roof) and the comms mast, the barracks along the back wall, the yard with stores.
+// Iranian: a whole mud-brick citadel. Leaning ochre earth walls with half-round buttresses, stepped merlons all round and a band of tile, fat round corner
+// towers with pointed windows, a tall tiled portal as the gate with the board ارگ (citadel), a keep whose upper floors are travertine bays under a turquoise
+// dome, six small domes on the barracks beside a wind tower, a turquoise pool in the yard.
+{
+// ---------- shared by every state, so nothing shifts between them (metres) ----------
+const W0=-22, W1=22, WT=2.3, WH=7.4, WB=.05;                  // wall outer line, thickness, walk height, lean
+const CT=19.7, CR=3.75, CTP=.84, TH=13.6;                     // corner towers: middle, foot radius, taper, deck
+const GY=7.6, GTX=W1-.9, GTR=2.5, GTH=12.4;                   // gate towers: middle, radius, deck
+const PW=11.0, PHH=16.4, PD=1.5, AW=6.6, AH=8.0;              // gate portal: width, height, how far it stands out, arch
+const KX0=-13.0, KX1=3.4, KZ0=-9.4, KZ1=6.6, KE=6.4, KH=12.2; // keep: plan, top of its earth foot, roof
+const DX=-7.4, DZ=-3.8, DR=4.7, DD=2.4;                       // dome: middle, radius, drum
+const UX=.0, UZ=3.0, UR=2.6, UH=KH+3.4;                       // gun tower
+const MX=-11.4, MZ=4.8, MH=29;                                // comms mast foot on the keep roof, top
+const BX0=-17.2, BX1=6.4, BZ0=-20.1, BZ1=-14.0, BH=6.2;       // barracks along the back wall
+const VX=9.6, VZ=-17.0, VW=3.6, VH=17;                        // wind tower
+const PI2=Math.PI*2, DK=[56,52,44], LT=[255,226,160];
+const keepb={x0:KX0,x1:KX1,z0:KZ0,z1:KZ1}, kup={x0:KX0+.55,x1:KX1-.55,z0:KZ0+.55,z1:KZ1-.55}, bar={x0:BX0,x1:BX1,z0:BZ0,z1:BZ1};
+const CORN=[[CT,CT],[CT,-CT],[-CT,CT],[-CT,-CT]];
+const RF={ keep:{kind:'flat',...kup,y:KH,over:.5,p:.95,bh:.4}, bar:{kind:'flat',...bar,y:BH,over:.3,p:.6,bh:.32} };
+const trad=y=>CR*(1+(CTP-1)*y/TH);
+
+const kit=H=>{
+  const C=IR(H), {flip}=C, {m,bb,bg,shade,pick,face,mesh,block,at,cy,GEO,THREE,add,PI,R,J}=H, SM=C.soot(C.MUD); RF.keep.cols=C.TRAV; RF.bar.cols=C.MUD;
+  const RUNS=[{id:'E',o:face('x',W1),i:flip(face('x',W1-WT)),b:[W1-WT,W1,W0,W1],S:[[-CT+2.6,-GY-1.6],[GY+1.6,CT-2.6]]},{id:'S',o:face('z',W1),i:flip(face('z',W1-WT)),b:[W0,W1,W1-WT,W1],S:[[-CT+2.6,CT-2.6]]},{id:'W',o:flip(face('x',W0)),i:face('x',W0+WT),b:[W0,W0+WT,W0,W1],S:[[-CT+2.6,CT-2.6]]},{id:'N',o:flip(face('z',W0)),i:face('z',W0+WT),b:[W0,W1,W0,W0+WT],S:[[-CT+2.6,CT-2.6]]}];
+  const along=r=>r.id==='E'||r.id==='W', front=r=>r.id==='E'||r.id==='S';
+  // pointed lit windows round a tower of radius rad(y) at (x, z)
+  const ringwins=(x,z,rad,y,n,w,h,{burnt=0,a0=0,skip}={})=>{ const L=[],B=[],G=[]; for(let i=0;i<n;i++){ const a=a0+i/n*PI2; if(skip&&skip(a)) continue; const r=rad(y)+.03,p=(o,yy,d)=>[x+Math.cos(a)*(r+d)-Math.sin(a)*o,yy,z+Math.sin(a)*(r+d)+Math.cos(a)*o],q=()=>shade(burnt?[120,106,84]:pick(C.CREAM),.05),dia=s=>GEO(.16,s,s).applyMatrix4(new THREE.Matrix4().makeRotationX(PI/4)), k=w*.26;
+      L.push([at(dia((w+2*k)*.707),...p(0,y+h/2,.03),0,-a,0),q()],[at(GEO(.24,h,w+2*k),...p(0,y,.02),0,-a,0),q()],[at(GEO(.4,.2,w+3*k),...p(0,y-h/2-.08,.05),0,-a,0),q()]); B.push([at(dia(w*.707),...p(0,y+h/2,.07),0,-a,0),[14,12,10]],[at(GEO(.24,h,w),...p(0,y,.07),0,-a,0),[14,12,10]]); if(!burnt) for(const o of [-1,1]) for(let j=0;j<2;j++) G.push([at(GEO(.24,h/2-.08,w/2-.08),...p(o*w/4,y-h/4+j*h/2,.1),0,-a,0),shade(pick(j?C.ORO:[...H.WARM,H.GLASS[1]]),.1)]); } mesh(L); mesh(B); if(G.length) mesh(G,m.pane); };
+  const band=(x,z,r,y,h)=>{ C.tiles(C.cylmap(x,z,r),[0,PI2*r,y-h/2,y+h/2],{pat:'chain',size:h,ny:1}); const E=[]; [-1,1].forEach(o=>C.hoop(E,x,z,y+o*(h/2+.09),.18,r+.1,C.CREAM[0],.3)); mesh(E); };
+  const beams=(x,z,r,y,n,l=.8)=>{ const L=[]; for(let i=0;i<n;i++){ const a=(i+.5)/n*PI2; L.push([bg([x+Math.cos(a)*(r-.2),y,z+Math.sin(a)*(r-.2)],[x+Math.cos(a)*(r+l),y,z+Math.sin(a)*(r+l)],.13,.13,6),shade(pick(C.WALNUT),.16)]); } mesh(L); };
+
+  // ---- a wall run: leaning earth on sand blocks, half-round buttresses, tile, team strip, merlons, walk ----
+  const wall=(r,{h=WH,raw=0,gap=null,burnt=0,done=1}={})=>r.S.forEach(([a,b])=>{ const parts=gap&&gap[0]<b&&gap[1]>a?[[a,gap[0]],[gap[1],b]].filter(([p,q])=>q-p>.6):[[a,b]]; parts.forEach(([p,q])=>{ const [x0,x1,z0,z1]=r.b,ax=along(r),o=ax?{x0,x1,z0:p,z1:q}:{x0:p,x1:q,z0,z1}, pos=s=>{ const c=r.o.p-(r.o.sg||1)*.55; return ax?[c,s]:[s,c]; }, nb=Math.max(1,Math.round((q-p)/6.4)), BS=[...Array(nb)].map((_,i)=>p+(q-p)*(i+.5)/nb);
+    if(burnt){ const hf=s=>h*(burnt<1?.42:1)-Math.abs(Math.sin(s*.42+r.id.charCodeAt(0)))*2.6*(burnt<1?.6:1)-(gap&&Math.abs(s-(gap[0]+gap[1])/2)<(gap[1]-gap[0])/2+3?2.4:0); C.brokenwall(r.o,p,q,hf,{kind:'mud',t:.9,rough:.6}); C.brokenwall(r.i,p,q,hf,{kind:'mud',t:.7,rough:.6}); H.bx(ax?x0+.5:p,ax?x1-.5:q,0,Math.max(.4,h*(burnt<1?.1:.3)),ax?p:z0+.5,ax?q:z1-.5,m.dark); BS.forEach((s,i)=>{ const [x,z]=pos(s),hh=Math.min(hf(s)+.8,h+.5); if(hh>1.6) C.roundtower(x,z,1.45,hh,{part:'broken',k:.8}); }); return; }
+    if(raw){ C.batter(o,0,h,{b:WB,kind:'buff',cols:C.RAW,k:1.1}); const L=[]; C.paving(L,{x0:o.x0+.3,x1:o.x1-.3,z0:o.z0+.3,z1:o.z1-.3},h-.1,h+.06,{t:1.6,cols:C.RAW}); mesh(L,C.BM()); BS.forEach((s,i)=>{ const [x,z]=pos(s); C.roundtower(x,z,1.45,h+.4,{part:'frame',kind:'buff',cols:C.RAW,full:WH+1,taper:.8,slits:0,k:1.1}); }); return; }
+    const t=C.batter(o,.8,h,{b:WB}), i=WB*h, O=C.off(r.o,-i+.02); C.wall(r.o,p,q,0,.95,'base',{k:.85}); C.wall(r.i,p,q,0,.95,'base',{k:.85}); { const L=[]; C.paving(L,ax?{x0:t.x0,x1:t.x1,z0:p,z1:q}:{x0:p,x1:q,z0:t.z0,z1:t.z1},h-.1,h+.06,{t:1.8,cols:C.STRAW}); mesh(L); }
+    C.wall(O,p,q,h,h+.75,'mud',{k:.8}); H.bx(ax?Math.min(O.p,O.p-(r.o.sg||1)*.6):p+.05,ax?Math.max(O.p,O.p-(r.o.sg||1)*.6):q-.05,h,h+.72,ax?p+.05:Math.min(O.p,O.p-(r.o.sg||1)*.6),ax?q-.05:Math.max(O.p,O.p-(r.o.sg||1)*.6),m.slab); C.wall(flip(C.off(O,-.6)).sg?C.off(O,-.62):O,p,q,h,h+.05,'mud',{}); if(done){ C.merlons(C.off(O,.12),p,q,h+.75,{w:1.6,h:1.3,d:.62,cols:C.MUD}); if(front(r)){ C.frieze(C.off(r.o,-WB*(h-1)+.05),p,q,h-.75,{h:.95,d:.2}); C.teamline(C.off(r.o,-WB*(h-2)+.05),p,q,h-1.75,{h:.42,d:.2}); } }
+    BS.forEach(s=>{ const [x,z]=pos(s); C.roundtower(x,z,1.45,h+1.1,{taper:.8,slits:0,p:.25,merlons:done?1:0,k:.72}); }); { const L=[],Q=[]; if(front(r)) for(let k=0;k<nb;k++){ const s=p+(q-p)*(k+.0)/nb+.9; if(k===0) continue; r.o.bb(L,s-1.05,s-.75,3.0,3.3,-.2,.9,DK); r.o.bb(L,s-1.1,s-.7,2.7,3.05,.55,.95,[176,130,60]); r.o.bb(Q,s-1.05,s-.75,2.35,2.7,.6,.9,LT); } if(L.length) mesh(L); if(Q.length) mesh(Q,m.sign); } }); });
+
+  // ---- corner tower ----
+  const tower=(x,z,{raw=0,h=TH,burnt=0,crown=1}={})=>{ if(burnt){ C.roundtower(x,z,CR,h,{part:'broken',taper:CTP}); C.shell(C.conemap(x,z,CR,CR*CTP,0,TH),0,PI2*CR,.1,h*.62,{len:1.5,h:1,cols:SM,closed:1,back:0,k0:-.7}); return; } if(raw){ C.roundtower(x,z,CR,h,{part:'frame',kind:'buff',cols:C.RAW,full:TH,taper:CTP,slits:0,k:1.2}); return; }
+    C.shell(C.conemap(x,z,CR+.2,CR+.12,0,1),0,PI2*(CR+.2),0,1,{len:1.7,h:.5,cols:C.BASE,closed:1,k0:-.4}); C.roundtower(x,z,CR,TH,{taper:CTP,slits:0,p:.7,merlons:crown,tile:0,k:1.12}); band(x,z,trad(8.6)+.16,8.6,.95); beams(x,z,trad(7.5),7.5,14,.7); ringwins(x,z,trad,10.6,9,.95,1.7,{a0:.18}); ringwins(x,z,trad,4.4,7,.45,1.5,{a0:.1}); C.teamring(x,z,trad(12.75)+.04,12.75,{h:.45}); };
+  // ---- gate: tiled portal between two round towers ----
+  const F=face('x',W1-.2), gate=(o={},leaf=1)=>{ C.iwan(F,0,PW,PHH,{d:PD,bk:2.6,yb:WH,b:1.25,aw:AW,ah:AH,open:1,kind:'mud',...o}); if(!leaf) return; const L=[],T=[],G=face('x',W1-1.4),hd=C.headline('persian',AW,AH); G.bx(-AW/2,AW/2,0,AH-.4,-.6,-.02,m.black); const n=12,w=AW/n; for(let i=0;i<n;i++){ const s=-AW/2+(i+.5)*w; G.bb(L,s-w/2+.03,s+w/2-.03,.12,hd.yy(s)-.1,0,.22,shade(pick(C.WALNUT),.16)); } for(let j=0;j<5;j++){ const y=.9+j*1.2; G.bb(L,-AW/2+.1,AW/2-.1,y-.13,y+.13,.2,.32,[176,130,60]); for(let i=0;i<8;i++) G.bb(L,-AW/2+.42+i*.82-.14,-AW/2+.42+i*.82+.14,y-.16,y+.16,.3,.46,[214,166,84]); } G.bb(L,-.12,.12,.1,AH-.2,.2,.4,[176,130,60]); mesh(L); };
+  const gtowers=(o={})=>[-1,1].forEach(s=>{ const z=s*GY,h=o.h||GTH; if(o.raw){ C.roundtower(GTX,z,GTR,h+(s>0?0:-1.2),{part:'frame',kind:'buff',cols:C.RAW,full:GTH,taper:.86,slits:0}); return; } if(o.burnt){ C.roundtower(GTX,z,GTR,h-(s>0?3.4:0),{part:'broken',taper:.86}); return; } const rr=y=>GTR*(1-.14*y/GTH); C.shell(C.conemap(GTX,z,GTR+.2,GTR+.12,0,1),0,PI2*(GTR+.2),0,1,{len:1.5,h:.5,cols:C.BASE,closed:1,k0:-.4}); C.roundtower(GTX,z,GTR,GTH,{taper:.86,slits:0,p:.6}); band(GTX,z,rr(7.6)+.15,7.6,.85); ringwins(GTX,z,rr,9.9,7,.85,1.5,{a0:.0}); ringwins(GTX,z,rr,4.2,6,.4,1.4); C.teamring(GTX,z,rr(11.75)+.04,11.75,{h:.4}); });
+
+  // ---- keep ----
+  const KFS=[[face('x',KX1),KZ0,KZ1,face('x',kup.x1)],[face('z',KZ1),KX0,KX1,face('z',kup.z1)],[flip(face('x',KX0)),KZ0,KZ1,flip(face('x',kup.x0))],[flip(face('z',KZ0)),KX0,KX1,flip(face('z',kup.z0))]];
+  const keepfoot=()=>{ C.batter(keepb,.8,KE,{b:WB}); KFS.forEach(([Fc,a,b],j)=>{ C.wall(Fc,a,b,0,.95,'base',{}); const W=C.spread(a+.6,b-.6,5).filter((s,i)=>j||Math.abs(s+1.4)>3).map(s=>[s,2.0]); C.archwins(C.off(Fc,-.14),W,1.15,2.4,{warm:.25,nx:2}); C.frieze(C.off(Fc,-WB*(KE-.6)+.05),a,b,KE-.65,{h:.95,d:.24}); }); [[KX1,KZ1],[KX1,KZ0],[KX0,KZ1],[KX0,KZ0]].forEach(([x,z])=>C.roundtower(x-Math.sign(x+4)*.3,z-Math.sign(z+1)*.3,1.35,KE+.9,{taper:.86,slits:0,p:.3,k:.72})); };
+  const keepup=(ny=2,glass=1)=>{ block(kup.x0+.1,kup.x1-.1,kup.z0+.1,kup.z1-.1,0,KE+ny*2.7-.1,m.slab); KFS.forEach(([,a,b,Fu],j)=>{ const p=a+.55,q=b-.55; C.eggcrate(Fu,p,q,KE,KE+ny*2.7,{nx:6,ny,d:.55,cols:C.TRAV,glass,tile:glass,warm:.3}); if(ny>1) C.wall(Fu,p,q,KE+5.4,KH,'trav',{}); }); };
+  const door=(o={})=>C.iwan(face('x',KX1-.4),-1.4,5.0,9.4,{d:1.6,bk:.9,yb:KH-3,b:.62,aw:2.9,ah:5.6,kind:'mud',...o});
+  const dome=(y=KH+.15,o={})=>C.dome(DX,DZ,y,DR,{drum:DD,...o});
+  const guntower=(o={})=>{ C.roundtower(UX,UZ,UR,UH-(o.low||0),{y0:KH,taper:.92,slits:0,p:o.part?0:.3,merlons:0,k:.72,...o}); if(!o.part) band(UX,UZ,UR*.96+.13,KH+1.9,.8); };
+  const mast=y=>{ const L=[]; bb(L,MX-1.1,MX+1.1,y,y+.5,MZ-1.1,MZ+1.1,C.BASE[0]); H.lattice(L,[MX,y+.5,MZ],[MX,MH,MZ],[1,0,0],[0,0,1],.55,[222,214,192],.1); [[KX1-1.2,KZ1-1.2],[KX0+1.2,KZ0+1.2],[KX1-1.2,KZ0+1.4]].forEach(([x,z])=>L.push([bg([MX,MH*.68,MZ],[x,y+.3,z],.03,.03,3),[70,64,54]])); [MH-6,MH-10].forEach(h=>{ bb(L,MX-.15,MX+.15,h,h+2.4,MZ+.6,MZ+.95,C.CREAM[0]); bb(L,MX+.6,MX+.95,h+.4,h+2.2,MZ-.15,MZ+.15,C.CREAM[0]); bb(L,MX-.95,MX-.6,h+.4,h+2.2,MZ-.15,MZ+.15,C.CREAM[0]); }); L.push([bg([MX,MH,MZ],[MX,MH+3,MZ],.08,.04,4),DK]); mesh(L); add(new THREE.BoxGeometry(1.35,1.4,1.35),m.team,MX,MH-2.4,MZ); add(new THREE.SphereGeometry(.24,8,6),m.lamp,MX,MH+3.1,MZ); };
+  // ---- barracks: earth front with pointed windows and turquoise doors, six domes ----
+  const barracks=({part=0}={})=>{ const Fz=face('z',BZ1),Fx=face('x',BX1),S=C.spread(BX0+.6,BX1-.6,9),W=S.filter((s,i)=>i%3!==1).map(s=>[s,1.6]),D=S.filter((s,i)=>i%3===1),X=[[-17,1.6]]; block(BX0,BX1,BZ0,BZ1,0,BH,m.slab); C.archwins(Fz,W,1.35,2.5,{warm:.35,nx:2}); C.archwins(Fz,D.map(s=>[s,.1]),1.6,3.4,{fill:'lattice',q:C.TURQ,sill:0}); C.archwins(Fx,X,1.35,2.5,{nx:2}); C.box(bar,0,BH,'mud',{core:0,hz:[...C.archholes(W,1.35,2.5),...C.archholes(D.map(s=>[s,.1]),1.6,3.4)],hx:C.archholes(X,1.35,2.5)}); C.frieze(Fz,BX0,BX1,BH-.75,{h:.8,d:.18});
+    if(part){ C.roofframe({...RF.bar,part:.5,prop:2.6}); return; } const y=C.seamroof(RF.bar).top; [0,1,2,3,4,5].forEach(i=>C.skydome(BX0+2.1+i*3.9,(BZ0+BZ1)/2,y,1.72,{cols:i%2?'mud':'brick'})); };
+  const yard=()=>{ const L=[],P=[]; for(const [a,b,c,d] of [[KX1+1.6,W1-WT-.6,-11,W1-WT-.6],[-19,KX1+1.6,KZ1+1.6,W1-WT-.6]]) C.paving(L,{x0:a,x1:b,z0:c,z1:d},.0,.12,{t:2.2,cols:C.STRAW,on:(u,v)=>Math.sin(u*31+v*17)>-.93}); mesh(L); C.pool(7.6,14.6,-10.0,-5.2,{h:.55}); H.rounds(P,KX1+2.4,-7.2); H.rounds(P,KX1+2.4,-5.4); for(let i=0;i<4;i++) bb(P,-17+i*2.4,-15+i*2.4,.1,1.3+(i%2)*.6,11.4,14.6,shade([164,130,84],.2)); for(let i=0;i<3;i++) H.drum(P,-6+i*1.2,12.6,i%2?[150,58,44]:[176,146,100]); mesh(P); H.flag(12.6,1.6,11,0,1.1); C.planter(6.0,2.4,{kind:'cypress',w:1.3}); };
+  return {C,flip,RUNS,wall,tower,gate,gtowers,keepfoot,keepup,door,dome,guntower,mast,barracks,yard,KFS,F,SM,ringwins};
+};
+
+registerBuilding({ id:'ir-fort', name:'Iranian Military Base', role:'Fortified stronghold, holds 12 infantry · 5 × 5 tiles', dist:122, ty:12, seed:547,
+// the gun turret on the keep scans its arc: 35 degrees either way across the gate side and back
+anim:{ frames:16, fps:6, run(root,t){ const g=root.getObjectByName('turret'); if(g) g.rotation.y+=.6*Math.sin(2*Math.PI*t); } },
+
+build(H){ const K=kit(H), {C}=K; K.RUNS.forEach(r=>K.wall(r)); CORN.forEach(([x,z])=>K.tower(x,z)); K.gate({merlons:1,team:1}); K.gtowers(); C.hsign(C.off(K.F,PD+.1),0,12.1,'ارگ',{size:2.5,pad:.42});
+  K.keepfoot(); K.keepup(); K.door({merlons:{w:1.0,h:.85,d:.3}}); const y=C.seamroof({...RF.keep,merlons:{w:1.35,h:1.05}}).top; K.dome(y); K.guntower(); K.mast(y); C.evapcoolers(1.0,-6.9,y,{n:1,k:1.3}); C.evapcoolers(-5.6,4.4,y,{n:2,ax:'x',k:1.3});
+  { const g=H.group(UX,UH+.3,UZ); g.name='turret'; g.rotation.y=-.5; H.add(H.cy(1.95,2.1,.4,20),H.m.dark,0,.2,0,g); H.add(H.cy(2.12,2.12,.16,20),H.m.team,0,.44,0,g); const t=C.turret(); t.position.set(0,.5,0); t.scale.setScalar(1.3); g.add(t); }
+  K.barracks(); C.badgir(VX,VZ,VH,{w:VW}); K.yard(); H.tufts([[W1+1.6,-14],[W1+1.6,14],[-10,W1+1.4],[8,W1+1.4],[W0-1.2,4],[2,W0-1.3]]); },
+
+// 1: the line of the walls in raw brick courses, stumps of the round towers, the keep's first courses, bricks and tiles in the yard
+build1(H){ const K=kit(H), {C}=K, {m,mesh,bb,shade,pick}=H; K.RUNS.forEach((r,i)=>K.wall(r,{raw:1,h:1.7+(i%2)*.5})); CORN.forEach(([x,z],i)=>K.tower(x,z,{raw:1,h:3.2+(i%3)*.7})); K.gtowers({raw:1,h:3.4}); C.batter(keepb,0,1.8,{b:WB,kind:'buff',cols:C.RAW,k:1.1}); { const L=[]; C.paving(L,{x0:KX0+.4,x1:KX1-.4,z0:KZ0+.4,z1:KZ1-.4},1.7,1.86,{t:2,cols:C.CONCS}); C.paving(L,{x0:BX0,x1:BX1,z0:BZ0,z1:BZ1},0,.5,{t:2.4,cols:C.CONCS}); C.paving(L,{x0:-PW/2+W1-.2-4.6,x1:W1+1.2,z0:-5,z1:5},0,.3,{t:2.2,cols:C.CONCS}); mesh(L); }
+  { const L=[]; for(let q=0;q<4;q++) for(let i=0;i<4;i++) for(let k=0;k<4;k++) bb(L,7+i*.9+(q%2)*5.4,7.86+i*.9+(q%2)*5.4,.05+k*.46,.47+k*.46,(q>1?4:9.6),(q>1?5.9:11.5),shade(pick(C.RAW),.16)); mesh(L,C.BM()); const T=[]; for(let i=0;i<3;i++) for(let k=0;k<4;k++) bb(T,7+i*1.5,8.4+i*1.5,.05+k*.3,.32+k*.3,-9,-6.4,shade(pick(k%2?C.TURQ:i%2?C.CREAM:C.TEAL),.14)); mesh(T,C.TM()); } H.siteboard(W1+1.4,12.4,0); },
+
+// 2: walls raw to most of their height, towers rising, the portal's brick frame, the keep's floors in a concrete frame with the ribs of the dome over it
+build2(H){ const K=kit(H), {C}=K; K.RUNS.forEach(r=>K.wall(r,{raw:1,h:r.id==='E'||r.id==='S'?5.4:WH})); CORN.forEach(([x,z],i)=>K.tower(x,z,{raw:1,h:[9.6,11.6,8.2,TH][i]})); K.gate({part:'frame'},0); K.gtowers({raw:1,h:9.4}); C.batter(keepb,0,KE,{b:WB,kind:'buff',cols:C.RAW,k:1.1}); C.cframe(kup,[KE+2.7,KH],{y0:KE,nx:5,nz:5,w:.5,props:0}); K.dome(KH+.1,{part:'frame',share:.3}); K.guntower({part:'frame',kind:'buff',cols:C.RAW,low:1.2});
+  C.cframe(bar,[BH],{y0:0,nx:6,nz:1,w:.5}); C.badgir(VX,VZ,VH,{w:VW,part:'frame'}); H.scaffold(H.face('z',W1),-CT+4,-2,6.4); H.scaffold(H.face('x',W1),10.4,CT-3.6,6.4); H.siteboard(W1+1.4,-12.4,0); },
+
+// 3: walls and towers plastered but the near wall and one tower, the portal half tiled, the dome closing, no gun, mast or gate leaves
+build3(H){ const K=kit(H), {C}=K; K.RUNS.forEach(r=>K.wall(r,r.id==='S'?{done:0}:{})); CORN.forEach(([x,z],i)=>K.tower(x,z,{crown:i!==0})); K.gate({tiled:.5},0); K.gtowers(); K.keepfoot(); K.keepup(); K.door({tiled:.5}); const y=C.seamroof(RF.keep).top; K.dome(y,{part:'frame',share:.72}); K.guntower(); K.barracks({part:1}); C.badgir(VX,VZ,VH,{w:VW}); H.scaffold(H.face('z',W1),-2.4,8.4,WH-.4); H.scaffold(H.face('x',KX1),2.2,KZ1,KH-1,.9); H.siteboard(W1+1.4,-12.4,0); },
+
+// stormed: the near wall breached, towers shot down but one, the portal half fallen, the dome broken open over the gutted keep, the mast down
+destroyed1(H){ const K=kit(H), {C,SM}=K, HP={cols:C.HEAP}, {rubble,m}=H; H.scorch(W0,W1,W0,W1); K.RUNS.forEach(r=>K.wall(r,{burnt:1,gap:r.id==='S'?[-6,5]:null})); CORN.forEach(([x,z],i)=>K.tower(x,z,{burnt:1,h:[7.2,12.8,6.0,10.6][i]})); K.gate({part:'broken'},0); K.gtowers({burnt:1,h:11});
+  H.block(kup.x0+.6,kup.x1-.6,kup.z0+.6,kup.z1-.6,0,KH-3.4,m.dark); K.KFS.forEach(([Fc,a,b,Fu],j)=>{ C.brokenwall(Fc,a,b,s=>KE+Math.sin(s*.8+j)*.6-(j<2?1:0),{kind:'mud',t:.8}); C.eggcrate(Fu,a+.55,b-.55,KE,KH-.4,{nx:6,ny:2,d:.55,cols:C.soot(C.TRAV),glass:0,gone:[.55,.42,.2,.2][j]}); }); K.door({part:'broken'}); C.dome(DX,DZ,KH-1.6,DR,{drum:DD,part:'broken'}); C.roundtower(UX,UZ,UR,KH+1.6,{part:'broken',y0:KE}); { const t=C.turret(m.rub,m.dark,m.rub,0); t.position.set(1.2,KH+.6,4.2); t.rotation.set(.35,-.7,-.45); t.scale.setScalar(1.25); }
+  C.box({...bar,x0:BX0+.4,x1:BX1-.4,z0:BZ0+.4,z1:BZ1-.4},0,1.4,'mud',{cols:SM}); C.brokenwall(H.face('z',BZ1),BX0,BX1,s=>BH-1.6+Math.sin(s*.5)*1.6,{kind:'mud',holes:C.spread(BX0+.6,BX1-.6,9).map(s=>[s-.7,s+.7,1.6,3.9])}); C.brokenwall(H.face('x',BX1),BZ0,BZ1,s=>BH-1,{kind:'mud'}); [0,2,3,5].forEach(i=>C.dome(BX0+2.1+i*3.9,(BZ0+BZ1)/2,1.2,1.72,{cols:'mud',h:1.7,drum:3.4,part:'broken'})); C.badgir(VX,VZ,VH,{w:VW,part:'broken'});
+  { const L=[]; H.lattice(L,[KX0+2,KH-1,KZ1-2],[KX0-5.4,1.0,KZ1+9],[0,1,0],[1,0,0],.55,[120,112,98],.1); H.mesh(L); }
+  rubble(-5.6,6.4,W1-5,W1-.2,2.6,110,{ember:.08,...HP}); rubble(KX0+.6,KX1-.6,KZ0+.6,KZ1-.6,KH-1.6,60,{ember:.1,...HP}); rubble(KX1-1,KX1+6,-6,KZ1,2.2,110,{ember:.06,...HP}); rubble(W1-4,W1+1.4,-4,4,1.4,60,HP); C.sherds(W1-3,W1+1.6,-5,5,40,{h:1.2}); C.sherds(KX0,KX1+5,KZ0,KZ1+3,50,{h:1.6}); },
+
+// low heap: the line of the walls as melted stumps, tower stumps, a piece of the dome lying over the keep's heap, half the portal
+destroyed2(H){ const K=kit(H), {C}=K, HP={cols:C.HEAP}, {rubble}=H; H.scorch(W0,W1,W0,W1); K.RUNS.forEach(r=>{ K.wall(r,{burnt:.6}); const [x0,x1,z0,z1]=r.b; rubble(x0-.8,x1+.8,z0-.8,z1+.8,1.8,70,HP); }); CORN.forEach(([x,z],i)=>{ K.tower(x,z,{burnt:1,h:3.4+(i%2)*1.3}); rubble(x-3.1,x+3.1,z-3.1,z+3.1,2.6,50,HP); }); K.gtowers({burnt:1,h:5.6}); C.brokenwall(H.face('x',W1+.6),-5.4,-3.2,s=>6.6+Math.sin(s*3),{kind:'tile',t:.9}); C.brokenwall(H.face('x',W1+.6),3.3,5.4,s=>3.4+Math.sin(s*3)*.6,{kind:'tile',t:.9});
+  K.KFS.forEach(([Fc,a,b],j)=>C.brokenwall(Fc,a,b,s=>2.8+Math.sin(s*.9+j)*1.6,{kind:'mud',t:.9})); rubble(KX0+.2,KX1-.2,KZ0+.2,KZ1-.2,4.6,240,{ember:.04,...HP}); C.lay(()=>C.dome(0,0,0,DR*.92,{drum:.6,part:'broken'}),[-3.4,2.7,.4],[.5,.6,-.35]); C.sherds(KX0,KX1+2,KZ0,KZ1+2,90,{h:3.2}); C.sherds(W1-3,W1+1.6,-5,5,40,{h:1}); rubble(BX0,BX1,BZ0,BZ1,2.0,110,HP); C.badgir(VX,VZ,VH*.5,{w:VW,part:'broken'}); rubble(VX-3,VX+3,VZ-2.6,VZ+2.6,2.2,40,HP); rubble(W1-4,W1+1.4,-4,4,1.4,60,HP); }
+});
+}

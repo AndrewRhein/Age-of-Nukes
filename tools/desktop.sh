@@ -66,6 +66,10 @@ timeout 35 godot --headless -- --test=strategy --civ=4 2>&1 | tee "$out/strategy
 if grep -q "ERROR:" "$out/strategy-russia.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=strategy --civ=0 2>&1 | tee "$out/strategy-france.log"
 if grep -q "ERROR:" "$out/strategy-france.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=strategy --civ=5 2>&1 | tee "$out/strategy-israel.log"
+if grep -q "ERROR:" "$out/strategy-israel.log"; then exit 1; fi
+timeout 35 godot --headless -- --test=strategy --civ=6 2>&1 | tee "$out/strategy-iran.log"
+if grep -q "ERROR:" "$out/strategy-iran.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"
 if grep -q 'ERROR:' "$out/roster.log"; then exit 1; fi
 timeout 35 godot --headless -- --test=orders 2>&1 | tee "$out/orders.log"
@@ -108,5 +112,10 @@ target = pathlib.Path(sys.argv[1])/'Age-of-Nukes-Update.zip'
 with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     for f in ['Age of Nukes.pck','ROSTER.md',*sorted(pathlib.Path('engine').glob('*.mjs'))]:
         z.write(f)
-print(target)
+    unpacked = sum(i.file_size for i in z.infolist())
+packed = target.stat().st_size
+print(target, f'{packed/1e6:.0f} MB to download, {unpacked/1e6:.0f} MB unpacked')
+# Installed launchers (tools/launcher/Launcher.cs) refuse anything larger.
+if unpacked > 1024**3 or packed > 512*1024**2:
+    sys.exit('Too large for the installed launcher')
 PY

@@ -206,7 +206,7 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
     const k=(A[5]+B[5]+C[5])/3;let rgb=[base.r*k,base.g*k,base.b*k]
     if(map){texel(map,mat.map,(A[3]+B[3]+C[3])/3,(A[4]+B[4]+C[4])/3);rgb=rgb.map((x,i)=>x*TEXEL[i])}
     else if(mat.map)rgb=rgb.map(x=>x*.95)
-    if(model.light)rgb=rgb.map(x=>Math.min(1,x*model.light))
+    if(model.light)rgb=rgb.map((x,i)=>Math.min(1,x*(model.light[i]??model.light)))
     b.paint.push(code(rgb[0])<<16|code(rgb[1])<<8|code(rgb[2]))
    }
    for(let i=0;i<(idx?.length??v.count);i+=3){const [x,y,z]=idx?[idx[i],idx[i+1],idx[i+2]]:[i,i+1,i+2];face(at(x),at(y),at(z),0)}
@@ -369,7 +369,7 @@ function realize(batches,parts={},kind=0,flying=false){
  if(tile>=64)throw Error('Height map atlas overflow')
  const map=new Float32Array(TOP*TOP),facing=new Int8Array(TOP*TOP),under=new Float32Array(TOP*TOP)
  // Turning blades sweep over everything, so they shade nothing.
- const still=flying?Object.entries(batches).flatMap(([key],i)=>key==='rotor'||key==='tail'?[]:[list[i]]):list
+ const still=flying?Object.entries(batches).flatMap(([key],i)=>/^(rotor2?|tail)$/.test(key)?[]:[list[i]]):list
  const each=visit=>{for(const [m,[ox,oy,oz]] of still){
   const v=m.vertices
   for(let i=0;i<m.indices.length;i+=3){
@@ -400,8 +400,9 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const rotor=k==='apache'||k==='lift'
  // How finely camouflage is cut into triangles, in tiles.
  if(own?.patch&&!d.air)model.fine=own.patch
- // Lifts dark army paint to the brightness of the shared vehicles.
- if(own?.light&&(!d.air||rotor)&&!d.b)model.light=own.light
+ // Lifts dark army paint to the brightness of the shared vehicles. One number, or one each for red, green and blue.
+ // `lit` names planes that wear the same paint and need the same lift.
+ if(own?.light&&(!d.air||rotor||own.lit?.includes(k))&&!d.b)model.light=own.light
  if(yaw&&yaw!=='pintle')groups[yaw].rotation.y=0
  if(k==='atGun')groups.BG.rotation.z=.08
  if(k==='mlrs')(groups.B||groups.GN).rotation.z=.23
@@ -416,10 +417,15 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  if(dome)points.dome=world(groups[dome])
  if(rotor){
   points.rotor=world(groups.rotor)
-  points.tail=world(groups.tail||groups.TR)
+  // A tandem helicopter has a second main rotor in place of the tail rotor.
+  if(groups.rotor2)points.rotor2=world(groups.rotor2)
+  else points.tail=world(groups.tail||groups.TR)
  }
  // Local spanwise axes through the boom fairings. All panel details
  // use the same hinge as the skin so they move as one rigid surface.
+ // The propeller of a nation's own one-way drone.
+ const prop=k==='fpv'&&groups.prop
+ if(prop)points.prop=world(prop)
  const hinge=own?own.hinges[k]:k==='fighter'?[-6.4,1.98,1.78]:k==='jet'?[-5.85,1.92,1.1]:null
  if(hinge){
   points.stabR=world(root,hinge)
@@ -435,10 +441,12 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   }
   if(dome&&names.includes(dome))return 'dome'
   if(own&&names.includes('gear'))return 'gear'
+  if(prop&&names.includes('prop'))return 'prop'
   if(!own&&k==='truck'&&(names.includes('T')||center.x<-.34&&center.y>1.45))return null
   if(!own&&(k==='aa'&&(o.userData.tube||o.userData.clamp)||k==='sam'&&o.userData.cannon))return null
   if(!own&&k==='radar'&&names.includes('P'))return null
   if(rotor){
+   if(names.includes('rotor2'))return 'rotor2'
    if(names.includes('rotor'))return 'rotor'
    if(names.includes('tail')||names.includes('TR'))return 'tail'
   }else if(!own&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
@@ -454,7 +462,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   const counts=['stabL','stabR'].map(name=>batches[name]?.paint.length||0)
   if(counts[0]<60||counts[0]!==counts[1])throw Error(k+' mismatched stabilators '+counts)
  }
- for(const part of ['body',...(yaw?['turret']:[]),...(rotor?['rotor','tail']:[])]){
+ for(const part of ['body',...(yaw?['turret']:[]),...(rotor?['rotor',groups.rotor2?'rotor2':'tail']:[]),...(prop?['prop']:[])]){
   if(!keys.includes(part))throw Error(k+' missing '+part)
  }
  let muzzle=null

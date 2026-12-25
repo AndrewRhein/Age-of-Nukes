@@ -1,5 +1,11 @@
 // Packs baked meshes for the client: one entry per distinct mesh in blobs, and
 // encode(mesh) answers its number. Used by bake.mjs and bake_nation.mjs.
+// An entry is the vertex count (top bit: realistic model), the packed length and
+// the vertex arrays squeezed with zstd. Raw arrays are about nine times larger,
+// and the players' launcher refuses an update that unpacks to more than 1 GiB.
+import zlib from 'node:zlib'
+const head=(...n)=>Buffer.from(new Uint32Array(n).buffer)
+const squeeze=b=>zlib.zstdCompressSync(b,{params:{[zlib.constants.ZSTD_c_compressionLevel]:9}})
 export function mesher(){
 const blobs=[],seen=new Map()
 const encode=m=>{
@@ -25,8 +31,20 @@ const encode=m=>{
     uv.push(...(b>=.94?[u[0],u[2]]:[i>k?u[2]:u[0],-u[1]*(id===2&&b>.4?1.7:1)]))
   }
  }
- blobs.push(Buffer.from(new Uint32Array([(a.length/3|(real?1<<31:0))>>>0]).buffer),...[a,n,col,uv,...real?[top]:[]].map(a=>Buffer.from(new Float32Array(a).buffer)))
+ const raw=Buffer.concat([a,n,col,uv,...real?[top]:[]].map(a=>Buffer.from(new Float32Array(a).buffer))),packed=squeeze(raw)
+ blobs.push(head((a.length/3|(real?1<<31:0))>>>0,packed.length),packed)
  return idx
 }
 return {blobs,seen,encode}
+}
+// The entries of a written file: vertex count, realistic or not, and the raw arrays.
+export function readMeshes(file){
+ const out=[]
+ for(let at=0;at<file.length;){
+  const size=file.readUInt32LE(at),packed=file.readUInt32LE(at+4)
+  const raw=zlib.zstdDecompressSync(file.subarray(at+8,at+8+packed))
+  out.push({count:size&0x7fffffff,real:size>=2**31,data:new Float32Array(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length))})
+  at+=8+packed
+ }
+ return out
 }

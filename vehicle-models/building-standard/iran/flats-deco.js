@@ -1,0 +1,93 @@
+// Tehran corner block of the 1930s (ir-flats-deco), 4 × 4 tiles: the Iranian counterpart of the Deco Apartments on the same plan.
+// Kept: the round nine-storey drum at the front corner with a smaller ring on top, the tall stair tower with a mast as the skyline feature, two lower
+// wings with rounded far ends sweeping back along both streets, streamlined bands round the corner, the lower block behind.
+// Iranian: buff brick with diamonds of turquoise glazed brick, round balconies faced with bands of tile, deep pointed bays in travertine on the wings, stepped
+// merlons, a stair tower that ends in a huge wind tower and stands on a tiled portal with a turquoise star lattice over it.
+{
+// Shared by every state, so nothing shifts between them. Units are metres.
+const FL=3.3, P0=.6, fy=f=>P0+f*FL, RB=[.98,2.62];                       // storey, ground floor level, window ribbon above a floor
+const DC=8, DR=8.5, DN=9, DE=fy(DN), CR=5.7, C2=DE+4.4;                 // drum: centre, radius, floors, roof; ring on top
+const EN=7, EE=fy(EN), WN=6, WE=fy(WN), BE=fy(4), PH=43.5;              // wings, back block, top of the wind tower
+const drum={x0:DC-DR,x1:DC+DR,z0:DC-DR,z1:DC+DR,r:DR}, crown={x0:DC-CR,x1:DC+CR,z0:DC-CR,z1:DC+CR,r:CR};
+const east={x0:2,x1:16,z0:-18.9,z1:6,r:{pn:5}}, west={x0:-18.9,x1:6,z0:2,z1:16,r:{np:5}}, back={x0:-18.9,x1:2,z0:-18.9,z1:2}, TW={x:14,z:3.0,w:7,d:5.2};
+const BD=1.3, ML={w:1.6,h:1.2,d:.45}, A0=-.12, A1=Math.PI/2+.12;          // balcony depth, merlons, ends of the round balconies
+// ---------- helpers shared by the Iranian flats and shops (same text in each file). W: one wall
+// {f,a,b,c foot,d top,kind,k,glaze,ft rustic foot, g:[{P,w,h,...}] arched windows, e:[{s0,s1,y0,y1,nx,ny,...}] deep bays, x: more holes, fr:[[y,h]] friezes, cut:[[s0,s1]], far} ----------
+const works=H=>{
+  const C=IR(H), {THREE,m,mesh,bb,bg,at,cy,GEO,shade,pick,face,block,add,lattice,R,J,PI}=H, {flip}=C, DK=[52,60,66];
+  const X=p=>face('x',p), Z=p=>face('z',p), Xn=p=>flip(face('x',p)), Zn=p=>flip(face('z',p)), row=(a,b,n,y)=>[].concat(y).flatMap(q=>Array.from({length:n},(_,i)=>[a+(b-a)*(i+.5)/n,q]));
+  const holes=w=>[...(w.g||[]).flatMap(q=>C.archholes(q.P,q.w,q.h)),...(w.e||[]).map(q=>[q.s0,q.s1,q.y0,q.y1]),...(w.x||[])];
+  const skin=(w,{y0=w.c||0,y1=99,raw=0}={})=>{ const t=Math.min(y1,w.d),hs=holes(w); let c=y0; if(w.ft&&c<w.ft){ const u=Math.min(t,w.ft); C.wall(w.f,w.a,w.b,c+.02,u,raw?'buff':'base',raw?{cols:C.RAW,k:1.3,holes:hs}:{k:.9,holes:hs,cols:w.fc||C.BASE}); c=u; } if(t-c>.3) C.wall(w.f,w.a,w.b,c+.02,t,raw?'buff':w.kind||'buff',raw?{cols:C.RAW,k:1.3,holes:hs}:{k:w.k||1.15,glaze:w.far?0:w.glaze||0,holes:hs,...(w.o||{})}); };
+  const open=(w,{glass=1,raw=0,y0=-1,y1=99}={})=>{ (w.g||[]).forEach(q=>{ const P=q.P.filter(p=>p[1]>=y0&&p[1]+q.h<y1); if(!P.length) return; const {P:_,w:ww,h:hh,...o}=q; if(w.far) return C.windows(w.f,P.map(([s,y])=>[s,y+hh/2]),ww,hh,{style:'plain',nx:2,ny:2,warm:.1}); C.archwins(w.f,P,ww,hh,{warm:.18,...o,...(glass?{}:{fill:'dark'}),...(raw?{tile:0,ring:C.RAW,frame:0}:{})}); }); (w.e||[]).forEach(q=>{ const f=(q.y1-q.y0)/q.ny,n=Math.min(q.ny,Math.floor((Math.min(y1,w.d)-q.y0)/f+.05)); if(n<1) return; const {s0,s1,y0:_,y1:__,...o}=q; C.eggcrate(w.f,s0,s1,q.y0,q.y0+n*f,{cols:C.TRAV,t:.45,d:.7,warm:.18,...o,ny:n,...(glass?{}:{glass:0}),...(raw?{tile:0,cols:C.CONCS,ring:null}:{})}); }); };
+  const bands=(w,{upto=99,burnt=0}={})=>(w.fr||[]).forEach(([y,h,pat])=>{ if(y>upto) return; let a=w.a; [...(w.cut||[]).filter(c=>c[2]===undefined||y<c[2]),[w.b,w.b]].forEach(([p,q])=>{ if(p-a>.6) C.frieze(w.f,a,p,y,{h,pat:pat||'chain',burnt}); a=q; }); });
+  const wreck=(w,hf,{cols,kind=w.kind||'buff',win=1,...o}={})=>{ if(!hf) return; const hs=holes(w); C.brokenwall(w.f,w.a,w.b,hf,{kind,y0:w.c||0,t:.6,rough:.8,...(cols?{cols}:{}),holes:hs,...o}); if(win&&!w.far) (w.g||[]).forEach(q=>{ const P=q.P.filter(([s,y])=>y+q.h+.5<hf(s)); if(P.length) C.archwins(w.f,P,q.w,q.h,{fill:'dark',burnt:1,rw:q.rw,sill:0}); }); if(win) (w.e||[]).forEach(q=>{ const f=(q.y1-q.y0)/q.ny,n=Math.min(q.ny,Math.floor((hf((q.s0+q.s1)/2)-q.y0)/f)); if(n>0) C.eggcrate(w.f,q.s0,q.s1,q.y0,q.y0+n*f,{nx:q.nx,ny:n,d:q.d||.7,t:q.t||.45,cols:C.TRAV.map(z=>C.K(z,.72)),ring:null,tile:0,glass:0,gone:.16}); }); };
+  // everything fn draws, turned and moved as one piece
+  const tip=(fn,p,r,c=[0,0,0],s=1)=>{ const n=H.root.children.length; fn(); const K=H.root.children.slice(n),g=H.group(...p),g2=H.group(-c[0],-c[1],-c[2],g); K.forEach(k=>g2.add(k)); g.rotation.order='YXZ'; g.rotation.set(...r); g.scale.setScalar(s); return g; };
+  const rub=(x0,x1,z0,z1,h,n,{y=0,...o}={})=>{ const k=H.root.children.length; H.rubble(x0,x1,z0,z1,h,n,o); const b=new THREE.Box3(),K=H.root.children.slice(k); K.forEach(c=>b.expandByObject(c)); const d=Math.max(0,-b.min.y); K.forEach(c=>c.position.y+=d+y); };
+  const crane=(x,z,top,[ux,uz],len,load=.6)=>{ const A=[],Y=[222,160,38],b=(u0,u1,y0,y1,w,q)=>ux?bb(A,x+Math.min(u0*ux,u1*ux),x+Math.max(u0*ux,u1*ux),y0,y1,z-w,z+w,q):bb(A,x-w,x+w,y0,y1,z+Math.min(u0*uz,u1*uz),z+Math.max(u0*uz,u1*uz),q),p=(u,y)=>[x+u*ux,y,z+u*uz]; lattice(A,[x,0,z],[x,top,z],[1,0,0],[0,0,1],.8,Y,.13); lattice(A,p(-4.6,top+1),p(len,top+1),ux?[0,0,1]:[1,0,0],[0,1,0],.6,Y,.11); bb(A,x-1.4,x+1.4,0,.6,z-1.4,z+1.4,[140,138,130]); b(-4.8,-2.6,top,top+1.8,1,[200,200,196]); b(.2,1.3,top-.5,top+1.2,.6,Y); A.push([bg(p(-3.4,top+1.6),p(0,top+4.2),.06,.06,4),DK],[bg(p(len*.7,top+1.6),p(0,top+4.2),.06,.06,4),DK],[bg([x,top+1.4,z],[x,top+4.3,z],.16,.1,6),Y]); const l=len*load; A.push([bg(p(l,top+.5),p(l,top-5),.06,.06,4),[40,40,40]]); b(l-1,l+1,top-6.2,top-5,.8,shade(C.RAW[0],.1)); mesh(A); add(cy(.24,.24,.4,8),m.team,...p(-3.7,top+2)); };
+  const pallet=(x,z,y,cols)=>{ const L=[]; bb(L,x-1.1,x+1.1,y,y+.15,z-1.1,z+1.1,[176,140,90]); for(let k=0;k<3;k++) for(let i=0;i<3;i++) for(let j=0;j<2;j++) bb(L,x-1.05+i*.71,x-.38+i*.71,y+.17+k*.52,y+.66+k*.52,z-1.04+j*1.05,z-.02+j*1.05,shade(pick(cols),.14)); mesh(L); };
+  const bars=(x,z,y,l=6)=>{ const L=[]; for(let k=0;k<4;k++) for(let i=0;i<6;i++) bb(L,x+i*.24,x+.1+i*.24,y+.3+k*.2,y+.42+k*.2,z,z+l,shade(C.REBAR,.3)); [.2,.8].forEach(t=>bb(L,x-.3,x+1.7,y,y+.3,z+l*t-.15,z+l*t+.15,[150,116,74])); mesh(L); };
+  const plates=(o,lv,keep=.6,cols)=>{ const L=[],q=cols||C.soot(C.CONCS),nx=Math.max(2,Math.round((o.x1-o.x0)/3.4)),nz=Math.max(2,Math.round((o.z1-o.z0)/3.4)),w=(o.x1-o.x0)/nx,d=(o.z1-o.z0)/nz; lv.forEach((y,k)=>{ for(let i=0;i<nx;i++) for(let j=0;j<nz;j++) if(R()<keep-k*.03) L.push([at(GEO(w-.1,.34,d-.1),o.x0+(i+.5)*w,y-.2+J(.25),o.z0+(j+.5)*d,J(.09),0,J(.09)),shade(pick(q),.2)]); }); if(L.length) mesh(L); };
+  const inn=(o,g=.35)=>({x0:o.x0+g,x1:o.x1-g,z0:o.z0+g,z1:o.z1-g}), slab=(o,h=.45)=>{ const L=[]; C.solid(o,0,h,m.slab,-.02); C.paving(L,{...o,x0:o.x0+.05,x1:o.x1-.05,z0:o.z0+.05,z1:o.z1-.05},h-.02,h+.1,{t:2.4,cols:C.CONCS}); mesh(L); }, core=(o,y1,y0=0,mt=m.black,g=.04)=>C.solid(o,y0,y1-.05,mt,-g);
+  // hanging garden: green trailing down over the edge of F between s0 and s1 from y, drop = longest strand
+  const greens=(L,F,s0,s1,y,{drop=1.4,d=.5,bloom=.14,n}={})=>{ n=n||Math.max(2,Math.round((s1-s0)*2.1)); for(let i=0;i<n;i++){ const s=s0+(s1-s0)*(i+.5)/n+J(.2),l=drop*(.25+.75*R()); for(let k=0;k<l+.5;k+=.5){ const r=.5+R()*.35-k*.08; L.push([at(GEO(r,r,r),...C.P3(F,s+J(.2),y+.25-k,d+J(.14)),R()*3,R()*3,0),R()<bloom?shade(pick([[214,60,70],[232,112,120],[240,168,60]]),.12):shade(pick([[74,124,52],[92,142,60],[58,104,46],[110,156,72]]),.25)]); } } };
+  return {C,flip,X,Z,Xn,Zn,row,holes,skin,open,bands,wreck,tip,rub,crane,pallet,bars,plates,inn,slab,core,greens,DK};
+};
+const kit=H=>{
+  const O=works(H), {C,X,Z,Xn,Zn,row}=O, {m,mesh,bb,shade,pick,add,cy,PI,R}=H, rf=(o,y,k={})=>({kind:'flat',...o,y,over:.25,p:.9,...k}), RF={drum:rf(drum,DE),crown:rf(crown,C2,{p:.6}),east:rf(east,EE,{ax:'z'}),west:rf(west,WE,{ax:'x'}),back:rf(back,BE,{ax:'x'})};
+  const fl=(a,b)=>Array.from({length:b-a},(_,i)=>fy(a+i)+.85), gw={w:2.0,h:3.0}, up={w:1.35,h:2.0};
+  const W=[ {f:X(16),a:-13.9,b:.4,d:EE,glaze:3,k:1.05,g:[{P:row(-13.4,.2,4,.45),...gw}],e:[{s0:-13,s1:-.4,y0:fy(1)+.35,y1:fy(1)+.35+5.4*FL,nx:4,ny:5,d:.8}],fr:[[EE-.75,1.05]]}, {f:Z(16),a:-13.9,b:4.9,d:WE,glaze:3,k:1.05,g:[{P:row(-13.4,1.4,4,.45),...gw}],e:[{s0:-13,s1:.8,y0:fy(1)+.35,y1:fy(1)+.35+4.4*FL,nx:4,ny:4,d:.8}],fr:[[WE-.75,1.05]]},
+    {f:Zn(-18.9),a:2,b:11,d:EE,far:1,g:[{P:row(2.5,10.5,2,fl(0,EN)),...up}]}, {f:Xn(-18.9),a:2,b:11,d:WE,far:1,g:[{P:row(2.5,10.5,2,fl(0,WN)),...up}]}, {f:Xn(2),a:-18.9,b:2,c:BE,d:EE,far:1,g:[{P:row(-18,1,5,fl(4,EN)),...up}]}, {f:Zn(2),a:-18.9,b:2,c:BE,d:WE,far:1,g:[{P:row(-18,1,5,fl(4,WN)),...up}]},
+    {f:Xn(-18.9),a:-18.9,b:2,d:BE,far:1,g:[{P:row(-18,1,5,fl(0,4)),...up}]}, {f:Zn(-18.9),a:-18.9,b:2,d:BE,far:1,g:[{P:row(-18,1,5,fl(0,4)),...up}]} ];
+  // rounded far ends of the wings: brick with a tile band at every second floor
+  const ends=(y1=99,{raw=0}={})=>[[11,-13.9,-PI/2,0,EE],[-13.9,11,PI/2,PI,WE]].forEach(([x,z,a,b,d])=>{ const t=Math.min(d,y1); C.roundwall(x,z,5,a,b,.02,t,'buff',raw?{cols:C.RAW,k:1.4}:{glaze:3,k:1.1}); if(raw) return; const Q=C.cylmap(x,z,5.2),l=5.2*PI/2,u=a*5.2; [d-.75,fy(1)+.1,fy(3),fy(5)].forEach((y,i)=>{ if(y<t&&y<d) C.tiles(Q,[u,u+l,y-(i?.35:.55),y+(i?.35:.55)],{pat:'chain',size:i?.7:1.1,ny:1}); }); });
+  const cores=(k=1)=>{ O.core(back,BE*k); O.core(east,EE*k); O.core(west,WE*k); };
+  // the round corner: brick bands and ribbons of glass
+  const round=(n=DN,{glass=1,raw=0,f0=0}={})=>{ O.core(drum,fy(n)-.1,0); let a=.02; for(let f=f0;f<n;f++){ const b=f?fy(f)+RB[0]:.9; C.roundwall(DC,DC,DR,0,2*PI,f===f0&&f?fy(f)-.4:a,b,'buff',raw?{cols:C.RAW}:{k:.95}); a=f?fy(f)+RB[1]:fy(1)-.5; if(glass) C.glassband(drum,b,a,{w:1.3,core:0,warm:.2,post:3,...(f?{}:{warm:.45,post:2})}); } C.roundwall(DC,DC,DR,0,2*PI,a,fy(n),'buff',raw?{cols:C.RAW}:{k:.95}); };
+  const arcs=(L,r0,r1,y0,y1,cols,v=.06,a0=A0,a1=A1)=>{ const n=16; for(let i=0;i<n;i++){ const a=a0+(a1-a0)*(i+.5)/n,rm=(r0+r1)/2; L.push([H.at(H.GEO(r1-r0,y1-y0,(a1-a0)/n*r1+.02),DC+Math.cos(a)*rm,(y0+y1)/2,DC+Math.sin(a)*rm,0,-a,0),shade(pick(cols),v)]); } };
+  // round balcony of floor f: slab, tiled guard with cream edges
+  const balc=(f,{part='done',cols=C.TRAV}={})=>{ const L=[],y=fy(f)+.05,r=DR+BD; arcs(L,DR-.1,r+.1,y-.3,y,part==='frame'?C.CONCS:cols); if(part!=='frame'){ arcs(L,r-.2,r,y,y+1.1,cols); arcs(L,r-.28,r+.14,y+1.1,y+1.3,cols); C.tiles(C.cylmap(DC,DC,r+.03),[A0*r,A1*r,y+.06,y+1.06],{pat:'chain',size:1,ny:1,burnt:part==='broken'?1:0}); } mesh(L); };
+  // ring on the roof: twelve pointed windows, tile band, merlons
+  const head=({glass=1}={})=>{ const n=12,s=2*CR*Math.tan(PI/n); add(cy(CR-.05,CR-.05,C2-DE,24),m.black,DC,(DE+C2)/2,DC); for(let i=0;i<n;i++){ const n0=H.root.children.length,f=H.face('z',CR); C.archwins(f,[[0,DE+1.2]],1.9,2.6,{warm:.45,ny:1,rw:.24,fill:glass?'glass':'dark'}); C.wall(f,-s/2,s/2,DE,C2,'trav',{k:.7,holes:C.archholes([[0,DE+1.2]],1.9,2.6)}); const g=H.group(DC,0,DC); H.root.children.slice(n0).filter(k=>k!==g).forEach(k=>g.add(k)); g.rotation.y=(i+.5)*2*PI/n; } };
+  const tower=(o={})=>C.badgir(TW.x,TW.z,PH,{w:TW.w,d:TW.d,kind:'buff',slots:5,head:.27,band:1,...o});
+  const screen=(o={})=>{ const F=C.off(X(TW.x+TW.w/2),.12); C.lattice(F,TW.z,20.6,2.9,16.6,{q:C.TURQ,size:1.45,warm:1,fq:C.CREAM,...o}); };
+  const portal=(o={})=>C.iwan(X(TW.x+TW.w/2),TW.z,6.6,11.2,{d:1.0,bk:1,yb:10.6,b:.75,aw:3.7,ah:7.4,merlons:{w:1,h:.8},...o});
+  const mast=(y=PH+.4,h=7)=>{ const L=[]; L.push([H.bg([TW.x,y-.6,TW.z],[TW.x,y+h,TW.z],.18,.06,7),[214,218,218]]); [.45,.65,.8].forEach((t,k)=>bb(L,TW.x-1+k*.25,TW.x+1-k*.25,y+h*t,y+h*t+.12,TW.z-.06,TW.z+.06,[200,206,206])); mesh(L); };
+  return {...O,W,RF,ends,cores,round,balc,head,tower,screen,portal,mast,arcs}; };
+
+registerBuilding({ id:'ir-flats-deco', name:'Tehran Corner Block', role:'Brick corner flats with round tiled balconies and a wind tower · 4 × 4 tiles', dist:112, ty:14, seed:103,
+
+build(H){
+  const K=kit(H), {C,W,RF}=K, {tufts}=H; K.cores(); W.forEach(w=>{ K.skin(w); K.open(w); K.bands(w); }); K.ends(); K.round(); for(let f=1;f<DN;f++) K.balc(f);
+  const ye=C.seamroof({...RF.east,merlons:ML}).top, yw=C.seamroof({...RF.west,merlons:ML}).top, yb=C.seamroof(RF.back).top; C.seamroof({...RF.drum,merlons:ML}); K.head(); const yc=C.seamroof({...RF.crown,merlons:{w:1.3,h:1}}).top; C.friezering(crown,C2-.55,{h:.8,g:.05}); K.tower(); K.screen(); K.portal(); K.mast();
+  C.evapcoolers(12.4,-9,ye,{n:4,k:1.5}); C.evapcoolers(7.4,-9,ye,{n:4,k:1.5}); C.watertanks(8.6,-16.2,ye,{n:2,ax:'x',k:1.5}); C.evapcoolers(-9,12.2,yw,{n:4,ax:'x',k:1.5}); C.evapcoolers(-9,7.4,yw,{n:4,ax:'x',k:1.5}); C.watertanks(-16.2,7.6,yw,{n:2,k:1.5}); C.evapcoolers(-8,-8,yb,{n:5,k:1.4}); C.pomegranate(9.4,9.6,{y:yc,k:1.7}); C.evapcoolers(5.4,6.4,yc,{n:1,k:1.3});
+  tufts([[17.4,-12],[-12,17.4],[-19.4,1],[17.2,15.4]]);
+},
+// 1: slabs with the round corner, brick courses, stubs of the columns, turquoise tiles on site
+build1(H){
+  const K=kit(H), {C,W}=K, {m,PI}=H; [back,west,east,drum].forEach(o=>K.slab(o)); W.filter(w=>!w.c).forEach((w,i)=>{ const h=[2.6,1.7,1.4,1.4,1.6,1.6][i]; w.f.bx(w.a+.1,w.b-.1,.1,h-.1,-.6,-.02,m.slab); K.skin(w,{raw:1,y1:h}); }); C.roundwall(DC,DC,DR,-.3,PI/2+.3,.5,2.4,'buff',{cols:C.RAW,k:1.2}); C.roundwall(DC,DC,DR-.5,-.3,PI/2+.3,.5,2.3,'conc',{len:1.6}); K.ends(1.5,{raw:1}); C.cframe({x0:3,x1:13,z0:3,z1:13},[fy(1)],{y0:.5,nx:3,nz:3,w:.55,slabs:0,props:0}); C.box({x0:TW.x-3.2,x1:TW.x+3.2,z0:TW.z-2.4,z1:TW.z+2.4},.4,6,'conc',{core:m.slab}); K.pallet(-6,8,.5,C.RAW); K.pallet(-9,8,.5,C.TURQ); K.pallet(7,-8,.5,C.TRAV); K.bars(6,-15,.5); H.siteboard(16.6,-10,0);
+},
+// 2: concrete frame at full height, brick up to the third floor, bare round slabs on the corner, core of the tower, portal without tiles
+build2(H){
+  const K=kit(H), {C,W}=K, {m,face}=H; K.cores(.4); W.forEach(w=>{ if(!w.c){ K.skin(w,{raw:1,y1:fy(3)}); K.open(w,{glass:0,raw:1,y1:fy(3)+.6}); } }); K.ends(fy(3),{raw:1}); K.round(3,{glass:0,raw:1}); const lv=(a,b)=>Array.from({length:b-a},(_,i)=>fy(a+i+1)); C.cframe({x0:2.4,x1:15.6,z0:-18.4,z1:.4},lv(3,EN),{y0:fy(3),nx:3,nz:4,w:.5}); C.cframe({x0:-18.4,x1:1,z0:2.4,z1:15.6},lv(3,WN),{y0:fy(3),nx:4,nz:3,w:.5});
+  { const L=[],q=C.CONCS; for(let f=4;f<=DN;f++) C.paving(L,drum,fy(f)-.34,fy(f),{t:3,cols:q}); for(let i=0;i<12;i++){ const a=(i+.5)/12*2*H.PI,x=DC+Math.cos(a)*(DR-.6),z=DC+Math.sin(a)*(DR-.6); for(let f=3;f<DN;f++) H.bb(L,x-.27,x+.27,fy(f),fy(f+1)-.34,z-.27,z+.27,H.shade(H.pick(q),.12)); [-.1,.1].forEach(o=>H.bb(L,x+o-.035,x+o+.035,fy(DN),fy(DN)+1,z-.035,z+.035,C.REBAR)); } H.mesh(L); } for(let f=1;f<4;f++) K.balc(f,{part:'frame'});
+  C.box({x0:TW.x-3.3,x1:TW.x+3.3,z0:TW.z-2.4,z1:TW.z+2.4},0,31,'conc',{core:m.slab,k:.9}); K.portal({part:'frame',merlons:0}); K.crane(-4,-4,PH+3,[0,1],15,.8); H.scaffold(face('z',16),-13.5,-1.4,fy(5),.3); H.siteboard(17.2,-10,0);
+},
+// 3: glazed brick finished on the wings, corner brick with its balconies tiled up to the fifth floor, wind tower open in its frame
+build3(H){
+  const K=kit(H), {C,W,RF}=K, {face}=H; K.cores(); W.forEach(w=>{ K.skin(w); K.open(w,{glass:0}); K.bands(w,{upto:w.f.ax==='x'?99:3}); }); K.ends(); K.round(DN,{glass:0}); for(let f=1;f<DN;f++) K.balc(f,{part:f<6?'done':'frame'}); C.roofframe({...RF.east,part:.6,prop:.3}); C.roofframe({...RF.west,part:.3,prop:.3}); C.seamroof(RF.back); C.seamroof({...RF.drum,band:0}); K.head({glass:0}); C.roofframe({...RF.crown,part:.6,prop:.3}); K.tower({part:'frame'}); K.portal({part:'frame',tiled:.55,merlons:0});  H.scaffold(face('z',16),-13.5,-1.4,WE-1,1.0); H.siteboard(18.4,-10,0);
+},
+// hit: the drum split open with its tiled balconies hanging, wings ragged, the wind tower snapped and lying over the west wing
+destroyed1(H){
+  const K=kit(H), {C,W,RF}=K, {m,scorch,PI,add,cy}=H, S=C.soot(C.BUFF), HP={cols:[...S,...C.soot(C.TRAV),...C.HEAP.slice(-4)]}; scorch(-19,17,-19,17); [back,west,east,drum].forEach(o=>K.slab(o,.3)); K.core(back,fy(2),0,m.dark,.8); K.core(east,fy(2),0,m.dark,.8); K.core(west,fy(1),0,m.dark,.8);
+  const hf=[s=>19.5+Math.sin(s)*1.2+(s+7)*.25,s=>15.5-(s+7)*.35+Math.sin(s*1.3),s=>20-(s-2)*.3,s=>14+Math.sin(s),s=>s>-9?18+Math.sin(s):16,s=>15+Math.sin(s*.9),s=>11+Math.sin(s*.7)*1.6,s=>12-Math.abs(s+8)*.2]; W.forEach((w,i)=>K.wreck(w,hf[i])); C.roundwall(11,-13.9,5,-PI/2,0,.02,22,'buff',{cols:S.concat([C.TURQ[1]]),top:a=>17+2*Math.sin(a*4)}); C.roundwall(-13.9,11,5,PI/2,PI,.02,20,'buff',{cols:S,top:a=>12+2*Math.sin(a*4)});
+  const top=a=>19.5+6*Math.cos(a-2.6)+1.6*Math.sin(a*5); add(cy(DR-.8,DR-.8,9,24),m.dark,DC,4.6,DC); const hs=[]; for(let f=0;f<8;f++) for(let i=0;i<14;i++) if(f||i%2) hs.push([i*.449+.05,i*.449+.36,f?fy(f)+RB[0]:.9,f?fy(f)+RB[1]:3]); C.roundwall(DC,DC,DR,0,2*PI,.02,28,'buff',{cols:S.concat([C.K(C.BUFF[0],.8)]),holes:hs,top}); C.roundwall(DC,DC,DR-.6,0,2*PI,.02,28,'conc',{cols:C.soot(C.CONCS),holes:hs,top:a=>top(a)-1}); [1,2,3,4].forEach(f=>K.balc(f,{part:f===4?'broken':'done',cols:C.TRAV.map(q=>C.K(q,.72))}));
+  K.plates({x0:2.6,x1:15,z0:-18,z1:0},[2,3,4,5].map(fy),.6); K.plates({x0:-18,x1:1,z0:2.6,z1:15},[2,3,4].map(fy),.6); K.plates({x0:3,x1:13,z0:3,z1:13},[4,5,6].map(fy),.5); K.tower({part:'broken',head:.52}); K.portal({part:'broken',merlons:0}); K.tip(()=>C.badgir(0,0,15,{w:TW.w,d:TW.d,kind:'buff',slots:5,head:.62,band:1}),[-1,14.4,9.6],[.12,.25,1.32],[0,7,0]);
+  C.sherds(6,18,4,18,90,{h:.8,k:1.8}); K.rub(-18.4,1.6,-18.4,1.6,7,150,{ember:.08,...HP}); K.rub(2,15.6,-18.4,1,8,150,{ember:.08,...HP}); K.rub(-18.4,2,2,15.6,8,170,{ember:.08,...HP}); K.rub(1,15.4,1,15.4,10,110,HP);
+},
+// low heap: the ring of the round corner, one tiled balcony lying on it, stump of the tower
+destroyed2(H){
+  const K=kit(H), {C,W}=K, {m,scorch,PI,add,cy}=H, S=C.soot(C.BUFF), HP={cols:[...S,...C.BUFF.map(q=>C.K(q,.8)),...C.soot(C.TRAV),...C.TURQ.slice(0,2)]}; scorch(-19,17,-19,17); [back,west,east,drum].forEach(o=>K.slab(o,.3)); W.forEach((w,i)=>{ if(!w.c) K.wreck(w,s=>(w.far?3.4:2.2)+Math.sin(s*.9+i)*1.1,{win:0}); }); C.roundwall(DC,DC,DR,0,2*PI,.02,9,'buff',{cols:S,holes:[],top:a=>3.8+2.4*Math.sin(a*1.5+1)+Math.sin(a*6)}); C.roundwall(DC,DC,DR-.6,0,2*PI,.02,9,'conc',{cols:C.soot(C.CONCS),top:a=>3.2+2.4*Math.sin(a*1.5+1)}); add(cy(DR-1,DR-1,2.4,20),m.rub,DC,1.4,DC);
+  C.badgir(TW.x,TW.z,16,{w:TW.w,d:TW.d,kind:'buff',part:'broken',head:.6}); K.tip(()=>K.balc(1),[7,6.2,9],[.3,.2,-.35],[DC+4,fy(1),DC+4]); K.tip(()=>C.badgir(0,0,9,{w:5.4,d:4.4,kind:'buff',slots:4,head:.8}),[-8.6,3.2,8.4],[.2,.5,1.45],[0,5,0]); K.rub(-18.6,1,-18.6,1,4,230,HP); K.rub(2,15.8,-18.6,1,4.6,190,HP); K.rub(-18.6,2,2,15.8,4.6,200,HP); K.rub(1,15.6,1,15.6,5,160,HP); C.sherds(-16,17,-16,17,130,{h:3.4,k:1.8});
+}});
+}
