@@ -1,0 +1,4202 @@
+{
+ "academy": {
+  "game": "academy",
+  "skin": false,
+  "texture": "israel/academy",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091366,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9443,
+   4
+  ],
+  "name": "Israeli Military Academy",
+  "variants": [
+   {
+    "id": "il-academy",
+    "turn": 0,
+    "span": 5.65596,
+    "anchor": 0.71558,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.30082,
+      3.55684,
+      -1.71121
+     ],
+     [
+      1.00905,
+      2.1553,
+      0.44664
+     ]
+    ]
+   }
+  ]
+ },
+ "airport": {
+  "game": "airport",
+  "skin": false,
+  "texture": "israel/airport",
+  "side": 448,
+  "cols": 6,
+  "rows": 4,
+  "scale": 0.035666,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   11,
+   2.9952
+  ],
+  "name": "Israeli Airfield",
+  "variants": [
+   {
+    "id": "il-airport",
+    "turn": 0,
+    "span": 10.20909,
+    "anchor": 0.54969,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.64023,
+      1.96339,
+      -1.26962
+     ],
+     [
+      -5.03667,
+      1.58474,
+      0.55477
+     ]
+    ]
+   },
+   {
+    "id": "il-airport",
+    "turn": 1,
+    "span": 10.21014,
+    "anchor": 0.54971,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      1.42098,
+      1.9634,
+      -1.62482
+     ],
+     [
+      1.41102,
+      1.24473,
+      -5.05122
+     ]
+    ]
+   },
+   {
+    "id": "il-airport",
+    "turn": 2,
+    "span": 10.20909,
+    "anchor": 0.50605,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      1.79143,
+      1.96161,
+      1.45304
+     ],
+     [
+      5.19115,
+      1.6588,
+      -0.23915
+     ]
+    ]
+   },
+   {
+    "id": "il-airport",
+    "turn": 3,
+    "span": 10.21014,
+    "anchor": 0.50643,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      -1.27384,
+      1.9634,
+      1.80418
+     ],
+     [
+      -1.13311,
+      1.31513,
+      5.23244
+     ]
+    ]
+   }
+  ]
+ },
+ "armory": {
+  "game": "armory",
+  "skin": false,
+  "texture": "israel/armory",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.096241,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.2644
+  ],
+  "name": "Israeli Armory",
+  "variants": [
+   {
+    "id": "il-armory",
+    "turn": 0,
+    "span": 6.03732,
+    "anchor": 0.81728,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.67859,
+      3.89642,
+      -1.08143
+     ],
+     [
+      -0.31804,
+      2.26858,
+      -0.2291
+     ]
+    ]
+   }
+  ]
+ },
+ "atGun": {
+  "game": "atGun",
+  "skin": false,
+  "texture": "israel/atGun",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.077895,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9694,
+   2
+  ],
+  "name": "Israeli anti-tank emplacement",
+  "variants": [
+   {
+    "id": "il-atGun",
+    "turn": 0,
+    "span": 2.5101,
+    "anchor": 0.74825,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.49828,
+      0.57938,
+      -0.60921
+     ],
+     [
+      0.818,
+      0.30555,
+      -0.03248
+     ]
+    ]
+   }
+  ]
+ },
+ "bunker": {
+  "game": "bunker",
+  "skin": false,
+  "texture": "israel/bunker",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.11655,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9643,
+   2
+  ],
+  "name": "Israeli machine gun bunker",
+  "variants": [
+   {
+    "id": "il-bunker",
+    "turn": 0,
+    "span": 2.81932,
+    "anchor": 0.56393,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.31135,
+      0.73193,
+      -0.09982
+     ],
+     [
+      -0.46603,
+      0.54483,
+      0.51829
+     ]
+    ]
+   }
+  ]
+ },
+ "camp": {
+  "game": "camp",
+  "skin": false,
+  "texture": "israel/camp",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.112722,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.7559
+  ],
+  "name": "Israeli Barracks",
+  "variants": [
+   {
+    "id": "il-camp",
+    "turn": 0,
+    "span": 5.48138,
+    "anchor": 0.7393,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.5589,
+      3.00086,
+      -1.0548
+     ],
+     [
+      -0.66967,
+      2.40963,
+      0.74555
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "coastal": {
+  "game": "coastal",
+  "skin": false,
+  "texture": "israel/coastal",
+  "side": 208,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.084765,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6616
+  ],
+  "name": "Israeli Coastal Battery",
+  "variants": [
+   {
+    "id": "il-coastal",
+    "turn": 0,
+    "span": 3.72717,
+    "anchor": 0.72168,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.87151,
+      1.65465,
+      -0.5294
+     ],
+     [
+      0.16489,
+      0.82488,
+      0.05086
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "depot": {
+  "game": "depot",
+  "skin": false,
+  "texture": "israel/depot",
+  "side": 208,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.073608,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.59
+  ],
+  "name": "Israeli Warehouse",
+  "variants": [
+   {
+    "id": "il-depot",
+    "turn": 0,
+    "span": 3.73686,
+    "anchor": 0.79936,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.93509,
+      2.33822,
+      -0.74454
+     ],
+     [
+      -1.3231,
+      1.56503,
+      0.29026
+     ]
+    ]
+   }
+  ]
+ },
+ "dock": {
+  "game": "dock",
+  "skin": false,
+  "texture": "israel/dock",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.106219,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9542
+  ],
+  "name": "Israeli Fishing Dock",
+  "variants": [
+   {
+    "id": "il-dock",
+    "turn": 0,
+    "span": 5.78368,
+    "anchor": 0.67829,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.47321,
+      3.16841,
+      -1.53329
+     ],
+     [
+      -1.47718,
+      1.63853,
+      -0.3653
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "droneBase": {
+  "game": "droneBase",
+  "skin": false,
+  "texture": "israel/droneBase",
+  "side": 304,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.102634,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.5507
+  ],
+  "name": "Israeli Drone Facility",
+  "variants": [
+   {
+    "id": "il-droneBase",
+    "turn": 0,
+    "span": 5.52462,
+    "anchor": 0.65192,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.0954,
+      2.58415,
+      1.21338
+     ],
+     [
+      0.44939,
+      1.3623,
+      -1.2083
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "farm": {
+  "game": "farm",
+  "skin": false,
+  "texture": "israel/farm",
+  "side": 240,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.07614,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9189
+  ],
+  "name": "Israeli Barn",
+  "variants": [
+   {
+    "id": "il-farm",
+    "turn": 0,
+    "span": 4.18605,
+    "anchor": 0.64266,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.59062,
+      2.78805,
+      0.72628
+     ],
+     [
+      1.10591,
+      1.45659,
+      -0.87975
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "fieldRepair": {
+  "game": "fieldRepair",
+  "skin": false,
+  "texture": "israel/fieldRepair",
+  "side": 128,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.060459,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.4991
+  ],
+  "name": "Israeli Field Repair Station",
+  "variants": [
+   {
+    "id": "il-fieldRepair",
+    "turn": 0,
+    "span": 2.29977,
+    "anchor": 0.63766,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.50909,
+      0.68121,
+      -0.52179
+     ],
+     [
+      -0.37784,
+      0.6224,
+      0.52418
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "flak": {
+  "game": "flak",
+  "skin": false,
+  "texture": "israel/flak",
+  "side": 192,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08547,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.8188
+  ],
+  "name": "Israeli anti-aircraft emplacement",
+  "variants": [
+   {
+    "id": "il-flak",
+    "turn": 0,
+    "span": 3.35438,
+    "anchor": 0.78311,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.03188,
+      2.30617,
+      0.15343
+     ],
+     [
+      0.38188,
+      1.13099,
+      0.12245
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-deco": {
+  "game": "flats",
+  "skin": true,
+  "texture": "israel/flats-deco",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.103725,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8925
+  ],
+  "name": "Tel Aviv Bauhaus Block",
+  "variants": [
+   {
+    "id": "il-flats-deco",
+    "turn": 0,
+    "span": 5.76032,
+    "anchor": 0.76558,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.57699,
+      4.30644,
+      0.39323
+     ],
+     [
+      0.4369,
+      3.12613,
+      1.69703
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-garden": {
+  "game": "flats",
+  "skin": true,
+  "texture": "israel/flats-garden",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.092765,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9915,
+   4
+  ],
+  "name": "Garden Flats on Pilotis",
+  "variants": [
+   {
+    "id": "il-flats-garden",
+    "turn": 0,
+    "span": 5.71475,
+    "anchor": 0.72762,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.4019,
+      2.6515,
+      -1.3135
+     ],
+     [
+      -1.56751,
+      1.69143,
+      0.84442
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-loft": {
+  "game": "flats",
+  "skin": true,
+  "texture": "israel/flats-loft",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093677,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.4614,
+   4
+  ],
+  "name": "Florentin Workshop Lofts",
+  "variants": [
+   {
+    "id": "il-flats-loft",
+    "turn": 0,
+    "span": 5.40986,
+    "anchor": 0.75916,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.18691,
+      4.38089,
+      -1.04035
+     ],
+     [
+      -0.47105,
+      3.00661,
+      -0.23197
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-mission": {
+  "game": "flats",
+  "skin": true,
+  "texture": "israel/flats-mission",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.094406,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8836
+  ],
+  "name": "Jerusalem Courtyard Flats",
+  "variants": [
+   {
+    "id": "il-flats-mission",
+    "turn": 0,
+    "span": 5.62386,
+    "anchor": 0.59543,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.55432,
+      2.50268,
+      -1.09266
+     ],
+     [
+      -1.39963,
+      1.34898,
+      -1.16352
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-prewar": {
+  "game": "flats",
+  "skin": true,
+  "texture": "israel/flats-prewar",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.094209,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9764,
+   4
+  ],
+  "name": "Eclectic Tel Aviv House",
+  "variants": [
+   {
+    "id": "il-flats-prewar",
+    "turn": 0,
+    "span": 5.78708,
+    "anchor": 0.74786,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.21519,
+      3.65548,
+      -1.12567
+     ],
+     [
+      1.66515,
+      3.2508,
+      1.65236
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-terrace": {
+  "game": "flats",
+  "skin": true,
+  "texture": "israel/flats-terrace",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.094027,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.908,
+   4
+  ],
+  "name": "Haifa Hillside Terraces",
+  "variants": [
+   {
+    "id": "il-flats-terrace",
+    "turn": 0,
+    "span": 5.95466,
+    "anchor": 0.75471,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.21561,
+      4.09953,
+      0.07513
+     ],
+     [
+      -0.10918,
+      2.64959,
+      -1.67561
+     ]
+    ]
+   }
+  ]
+ },
+ "fort": {
+  "game": "fort",
+  "skin": false,
+  "texture": "israel/fort",
+  "side": 400,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.103156,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.9301
+  ],
+  "name": "Israeli Military Base",
+  "variants": [
+   {
+    "id": "il-fort",
+    "turn": 0,
+    "span": 7.26777,
+    "anchor": 0.60322,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.14647,
+      2.7887,
+      0.53658
+     ],
+     [
+      2.07036,
+      1.44997,
+      1.85195
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "garage": {
+  "game": "garage",
+  "skin": false,
+  "texture": "israel/garage",
+  "side": 272,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.089146,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.6474,
+   4
+  ],
+  "name": "Israeli Vehicle Factory",
+  "variants": [
+   {
+    "id": "il-garage",
+    "turn": 0,
+    "span": 4.8651,
+    "anchor": 0.68232,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.87934,
+      2.86265,
+      -1.40987
+     ],
+     [
+      -1.47064,
+      2.59618,
+      -0.42089
+     ]
+    ]
+   }
+  ]
+ },
+ "gate": {
+  "game": "gate",
+  "skin": false,
+  "texture": "israel/gate",
+  "side": 304,
+  "cols": 6,
+  "rows": 8,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.9208,
+   6
+  ],
+  "name": "Israeli Gate in a T-Wall",
+  "variants": [
+   {
+    "id": "il-wall-gate",
+    "turn": 0,
+    "span": 4.7733,
+    "anchor": 0.64769,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.27187,
+      1.62072,
+      2.4369
+     ],
+     [
+      0.01753,
+      1.6125,
+      -2.21412
+     ]
+    ]
+   },
+   {
+    "id": "il-wall-gate",
+    "turn": 1,
+    "span": 4.7733,
+    "anchor": 0.64769,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      2.42268,
+      1.61818,
+      0.27985
+     ],
+     [
+      -2.22522,
+      1.6125,
+      0.02864
+     ]
+    ]
+   },
+   {
+    "id": "il-wall-gate-open",
+    "turn": 0,
+    "span": 4.7733,
+    "anchor": 0.64769,
+    "frames": {
+     "build": 15
+    },
+    "fire": [
+     [
+      0.27187,
+      1.62072,
+      2.4369
+     ],
+     [
+      0.01753,
+      1.6125,
+      -2.21412
+     ]
+    ]
+   },
+   {
+    "id": "il-wall-gate-open",
+    "turn": 1,
+    "span": 4.7733,
+    "anchor": 0.64769,
+    "frames": {
+     "build": 21
+    },
+    "fire": [
+     [
+      2.42268,
+      1.61818,
+      0.27985
+     ],
+     [
+      -2.22522,
+      1.6125,
+      0.02864
+     ]
+    ]
+   },
+   {
+    "id": "il-gate",
+    "turn": 0,
+    "span": 5.35916,
+    "anchor": 0.70718,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      -0.01209,
+      2.25439,
+      2.31895
+     ],
+     [
+      -0.0137,
+      2.23272,
+      -2.61898
+     ]
+    ]
+   },
+   {
+    "id": "il-gate",
+    "turn": 1,
+    "span": 5.09258,
+    "anchor": 0.68078,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      2.69981,
+      2.32446,
+      0.0346
+     ],
+     [
+      -2.36802,
+      2.24871,
+      -0.01079
+     ]
+    ]
+   },
+   {
+    "id": "il-gate-open",
+    "turn": 0,
+    "span": 5.09258,
+    "anchor": 0.71802,
+    "frames": {
+     "build": 39
+    },
+    "fire": [
+     [
+      -0.01085,
+      2.2452,
+      -2.62868
+     ],
+     [
+      -0.01085,
+      2.2452,
+      2.299
+     ]
+    ]
+   },
+   {
+    "id": "il-gate-open",
+    "turn": 1,
+    "span": 5.09258,
+    "anchor": 0.68714,
+    "frames": {
+     "build": 45
+    },
+    "fire": [
+     [
+      2.70086,
+      2.32402,
+      0.03565
+     ],
+     [
+      -2.36777,
+      2.24762,
+      -0.01054
+     ]
+    ]
+   }
+  ]
+ },
+ "guard": {
+  "game": "guard",
+  "skin": false,
+  "texture": "israel/guard",
+  "side": 240,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.15405,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9802
+  ],
+  "name": "Israeli guard tower",
+  "variants": [
+   {
+    "id": "il-guard",
+    "turn": 0,
+    "span": 4.39365,
+    "anchor": 0.84949,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.16916,
+      3.20453,
+      -0.02677
+     ],
+     [
+      0.46343,
+      1.81854,
+      0.39871
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "heliport": {
+  "game": "heliport",
+  "skin": false,
+  "texture": "israel/heliport",
+  "side": 320,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.108194,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9756
+  ],
+  "name": "Israeli Heliport",
+  "variants": [
+   {
+    "id": "il-heliport",
+    "turn": 0,
+    "span": 5.77788,
+    "anchor": 0.71754,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.28819,
+      2.46884,
+      -1.30096
+     ],
+     [
+      -1.55546,
+      1.27071,
+      1.13847
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 8
+    }
+   }
+  ]
+ },
+ "home-colonial": {
+  "game": "home",
+  "skin": true,
+  "texture": "israel/home-colonial",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.089851,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.399,
+   2
+  ],
+  "name": "Old Stone House",
+  "variants": [
+   {
+    "id": "il-home-colonial",
+    "turn": 0,
+    "span": 2.48471,
+    "anchor": 0.81354,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.21152,
+      1.66829,
+      -0.80937
+     ],
+     [
+      -0.03847,
+      1.37126,
+      0.24216
+     ]
+    ]
+   }
+  ]
+ },
+ "home-craftsman": {
+  "game": "home",
+  "skin": true,
+  "texture": "israel/home-craftsman",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.095147,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.8572
+  ],
+  "name": "Moshav Cottage",
+  "variants": [
+   {
+    "id": "il-home-craftsman",
+    "turn": 0,
+    "span": 2.5262,
+    "anchor": 0.60886,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.37281,
+      1.05132,
+      0.90489
+     ],
+     [
+      0.11741,
+      0.90464,
+      0.05538
+     ]
+    ]
+   }
+  ]
+ },
+ "home-farmhouse": {
+  "game": "home",
+  "skin": true,
+  "texture": "israel/home-farmhouse",
+  "side": 128,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.096434,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.5024,
+   2
+  ],
+  "name": "Kibbutz House",
+  "variants": [
+   {
+    "id": "il-home-farmhouse",
+    "turn": 0,
+    "span": 2.40127,
+    "anchor": 0.78288,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.60404,
+      1.49959,
+      -0.73575
+     ],
+     [
+      -0.16302,
+      1.13323,
+      0.30126
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "home-midcentury": {
+  "game": "home",
+  "skin": true,
+  "texture": "israel/home-midcentury",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.098184,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.3265,
+   2
+  ],
+  "name": "Bauhaus Villa",
+  "variants": [
+   {
+    "id": "il-home-midcentury",
+    "turn": 0,
+    "span": 2.46936,
+    "anchor": 0.67105,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.6037,
+      1.0054,
+      -0.6695
+     ],
+     [
+      -0.02622,
+      0.76829,
+      0.25267
+     ]
+    ]
+   }
+  ]
+ },
+ "home-modern": {
+  "game": "home",
+  "skin": true,
+  "texture": "israel/home-modern",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.112296,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7092
+  ],
+  "name": "Stone and Glass Villa",
+  "variants": [
+   {
+    "id": "il-home-modern",
+    "turn": 0,
+    "span": 2.71943,
+    "anchor": 0.72244,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.7897,
+      1.78568,
+      0.59241
+     ],
+     [
+      0.61026,
+      1.39793,
+      -0.60359
+     ]
+    ]
+   }
+  ]
+ },
+ "home-spanish": {
+  "game": "home",
+  "skin": true,
+  "texture": "israel/home-spanish",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.106216,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.871,
+   2
+  ],
+  "name": "Old Jaffa House",
+  "variants": [
+   {
+    "id": "il-home-spanish",
+    "turn": 0,
+    "span": 2.74253,
+    "anchor": 0.72893,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.66345,
+      1.8852,
+      -0.70615
+     ],
+     [
+      -0.50914,
+      1.28404,
+      0.44837
+     ]
+    ]
+   }
+  ]
+ },
+ "home-townhouses": {
+  "game": "home",
+  "skin": true,
+  "texture": "israel/home-townhouses",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093985,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.5921,
+   2
+  ],
+  "name": "Jerusalem Stone Row",
+  "variants": [
+   {
+    "id": "il-home-townhouses",
+    "turn": 0,
+    "span": 2.79358,
+    "anchor": 0.76988,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.03885,
+      1.89225,
+      -0.49565
+     ],
+     [
+      -0.24192,
+      1.34339,
+      0.33834
+     ]
+    ]
+   }
+  ]
+ },
+ "home-victorian": {
+  "game": "home",
+  "skin": true,
+  "texture": "israel/home-victorian",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.102987,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9952
+  ],
+  "name": "Neve Tzedek House",
+  "variants": [
+   {
+    "id": "il-home-victorian",
+    "turn": 0,
+    "span": 2.62895,
+    "anchor": 0.74595,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.67329,
+      1.87081,
+      -0.57892
+     ],
+     [
+      -0.11708,
+      1.45736,
+      -0.07836
+     ]
+    ]
+   }
+  ]
+ },
+ "hospital": {
+  "game": "hospital",
+  "skin": false,
+  "texture": "israel/hospital",
+  "side": 288,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.090418,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2.918,
+   3
+  ],
+  "name": "Israeli Hospital",
+  "variants": [
+   {
+    "id": "il-hospital",
+    "turn": 0,
+    "span": 5.07436,
+    "anchor": 0.80923,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.33507,
+      3.47617,
+      0.35016
+     ],
+     [
+      0.95231,
+      2.00453,
+      -1.25288
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "hq": {
+  "game": "hq",
+  "skin": false,
+  "texture": "israel/hq",
+  "side": 432,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.102988,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.9841
+  ],
+  "name": "Israeli Headquarters",
+  "variants": [
+   {
+    "id": "il-hq",
+    "turn": 0,
+    "span": 7.71413,
+    "anchor": 0.76433,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.34958,
+      4.57505,
+      -1.64293
+     ],
+     [
+      -0.97356,
+      2.53387,
+      -0.48112
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "lab": {
+  "game": "lab",
+  "skin": false,
+  "texture": "israel/lab",
+  "side": 224,
+  "cols": 24,
+  "rows": 2,
+  "scale": 0.087053,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6712
+  ],
+  "name": "Israeli Radar Station",
+  "variants": [
+   {
+    "id": "il-lab",
+    "turn": 0,
+    "span": 4.10308,
+    "anchor": 0.69488,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.15101,
+      2.23636,
+      -0.43184
+     ],
+     [
+      -1.00159,
+      1.31641,
+      0.74697
+     ]
+    ],
+    "anim": {
+     "start": 24,
+     "count": 24,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "lookout": {
+  "game": "lookout",
+  "skin": false,
+  "texture": "israel/lookout",
+  "side": 240,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.11991,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1,
+   1
+  ],
+  "name": "Israeli observation tower",
+  "variants": [
+   {
+    "id": "il-lookout",
+    "turn": 0,
+    "span": 4.39065,
+    "anchor": 0.91106,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.13528,
+      3.52094,
+      0.26574
+     ],
+     [
+      0.20254,
+      1.87444,
+      0.24135
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 4
+    }
+   }
+  ]
+ },
+ "lumber": {
+  "game": "lumber",
+  "skin": false,
+  "texture": "israel/lumber",
+  "side": 160,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.056608,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9542,
+   2
+  ],
+  "name": "Israeli Lumberyard",
+  "variants": [
+   {
+    "id": "il-lumber",
+    "turn": 0,
+    "span": 2.86496,
+    "anchor": 0.64285,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.39645,
+      1.08446,
+      0.29993
+     ],
+     [
+      0.3568,
+      0.97583,
+      -0.71942
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "mill": {
+  "game": "mill",
+  "skin": false,
+  "texture": "israel/mill",
+  "side": 336,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.106581,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9861,
+   4
+  ],
+  "name": "Israeli Tank Factory",
+  "variants": [
+   {
+    "id": "il-mill",
+    "turn": 0,
+    "span": 5.87294,
+    "anchor": 0.78113,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.51631,
+      4.51286,
+      -1.72076
+     ],
+     [
+      0.35351,
+      3.43133,
+      0.53891
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "mine": {
+  "game": "mine",
+  "skin": false,
+  "texture": "israel/mine",
+  "side": 144,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.052972,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7498
+  ],
+  "name": "Israeli Mining Camp",
+  "variants": [
+   {
+    "id": "il-mine",
+    "turn": 0,
+    "span": 2.70701,
+    "anchor": 0.7958,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.0938,
+      2.11367,
+      0.0805
+     ],
+     [
+      0.45785,
+      1.17363,
+      0.07237
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "office-atrium": {
+  "game": "office",
+  "skin": true,
+  "texture": "israel/office-atrium",
+  "side": 368,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08157,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6891
+  ],
+  "name": "Israeli Atrium Office",
+  "variants": [
+   {
+    "id": "il-office-atrium",
+    "turn": 0,
+    "span": 6.52461,
+    "anchor": 0.83037,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.01936,
+      4.89651,
+      -0.27968
+     ],
+     [
+      1.4309,
+      4.2971,
+      -0.98873
+     ]
+    ]
+   }
+  ]
+ },
+ "office-brutalist": {
+  "game": "office",
+  "skin": true,
+  "texture": "israel/office-brutalist",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.081389,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Israeli Concrete Office Block",
+  "variants": [
+   {
+    "id": "il-office-brutalist",
+    "turn": 0,
+    "span": 5.60949,
+    "anchor": 0.81918,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.07187,
+      4.83012,
+      -1.12211
+     ],
+     [
+      1.06597,
+      3.61081,
+      1.15274
+     ]
+    ]
+   }
+  ]
+ },
+ "office-chicago": {
+  "game": "office",
+  "skin": true,
+  "texture": "israel/office-chicago",
+  "side": 352,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.084492,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9167
+  ],
+  "name": "Israeli Office Tower",
+  "variants": [
+   {
+    "id": "il-office-chicago",
+    "turn": 0,
+    "span": 6.2244,
+    "anchor": 0.8251,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.04593,
+      5.38049,
+      1.33352
+     ],
+     [
+      1.18315,
+      4.7983,
+      -1.03001
+     ]
+    ]
+   }
+  ]
+ },
+ "office-classical": {
+  "game": "office",
+  "skin": true,
+  "texture": "israel/office-classical",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08081,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.4468
+  ],
+  "name": "Israeli Bank Headquarters",
+  "variants": [
+   {
+    "id": "il-office-classical",
+    "turn": 0,
+    "span": 5.77049,
+    "anchor": 0.81948,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.14284,
+      4.55326,
+      0.37454
+     ],
+     [
+      -0.20646,
+      2.79829,
+      0.95389
+     ]
+    ]
+   }
+  ]
+ },
+ "office-corporate": {
+  "game": "office",
+  "skin": true,
+  "texture": "israel/office-corporate",
+  "side": 400,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08099,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6217
+  ],
+  "name": "Israeli Corporate Headquarters",
+  "variants": [
+   {
+    "id": "il-office-corporate",
+    "turn": 0,
+    "span": 7.15575,
+    "anchor": 0.85762,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.24158,
+      5.84071,
+      -0.05184
+     ],
+     [
+      0.294,
+      3.24145,
+      0.33195
+     ]
+    ]
+   }
+  ]
+ },
+ "office-courtyard": {
+  "game": "office",
+  "skin": true,
+  "texture": "israel/office-courtyard",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.0834,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9037
+  ],
+  "name": "Israeli Courtyard Office",
+  "variants": [
+   {
+    "id": "il-office-courtyard",
+    "turn": 0,
+    "span": 5.00338,
+    "anchor": 0.78734,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.09453,
+      3.98306,
+      -1.07982
+     ],
+     [
+      -0.81111,
+      2.62773,
+      0.65074
+     ]
+    ]
+   }
+  ]
+ },
+ "office-drum": {
+  "game": "office",
+  "skin": true,
+  "texture": "israel/office-drum",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.080881,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Israeli Drum Office",
+  "variants": [
+   {
+    "id": "il-office-drum",
+    "turn": 0,
+    "span": 5.53919,
+    "anchor": 0.80957,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.42274,
+      4.12283,
+      -0.38409
+     ],
+     [
+      1.04484,
+      2.77529,
+      0.20737
+     ]
+    ]
+   }
+  ]
+ },
+ "office-tech": {
+  "game": "office",
+  "skin": true,
+  "texture": "israel/office-tech",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.080672,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.7525
+  ],
+  "name": "Israeli Tech Campus Offices",
+  "variants": [
+   {
+    "id": "il-office-tech",
+    "turn": 0,
+    "span": 5.59442,
+    "anchor": 0.81257,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.05638,
+      3.70526,
+      -0.8215
+     ],
+     [
+      0.58917,
+      2.66676,
+      0.92294
+     ]
+    ]
+   }
+  ]
+ },
+ "oil": {
+  "game": "oil",
+  "skin": false,
+  "texture": "israel/oil",
+  "side": 224,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.08832,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6703
+  ],
+  "name": "Israeli Oil Pump",
+  "variants": [
+   {
+    "id": "il-oil",
+    "turn": 0,
+    "span": 3.90085,
+    "anchor": 0.6222,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.01483,
+      1.2433,
+      0.0174
+     ],
+     [
+      -0.47344,
+      1.23464,
+      0.0068
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "outpost": {
+  "game": "outpost",
+  "skin": false,
+  "texture": "israel/outpost",
+  "side": 128,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.126518,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1,
+   0.9999
+  ],
+  "name": "Israeli watch post",
+  "variants": [
+   {
+    "id": "il-outpost",
+    "turn": 0,
+    "span": 2.0224,
+    "anchor": 0.82186,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.08917,
+      1.30369,
+      0.03372
+     ],
+     [
+      0.34996,
+      0.76827,
+      0.33879
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "port": {
+  "game": "port",
+  "skin": false,
+  "texture": "israel/port",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.105882,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.6466
+  ],
+  "name": "Israeli Naval Yard",
+  "variants": [
+   {
+    "id": "il-port",
+    "turn": 0,
+    "span": 5.58741,
+    "anchor": 0.69744,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.47327,
+      3.53366,
+      0.89719
+     ],
+     [
+      0.3853,
+      1.73461,
+      -1.6025
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "power": {
+  "game": "power",
+  "skin": false,
+  "texture": "israel/power",
+  "side": 336,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.088911,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8431
+  ],
+  "name": "Israeli Power Station",
+  "variants": [
+   {
+    "id": "il-power",
+    "turn": 0,
+    "span": 5.92345,
+    "anchor": 0.75338,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.06138,
+      4.47535,
+      -0.99821
+     ],
+     [
+      -1.69042,
+      3.06536,
+      1.58809
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 4
+    }
+   }
+  ]
+ },
+ "refinery": {
+  "game": "refinery",
+  "skin": false,
+  "texture": "israel/refinery",
+  "side": 368,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.097677,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8891
+  ],
+  "name": "Israeli Refinery",
+  "variants": [
+   {
+    "id": "il-refinery",
+    "turn": 0,
+    "span": 6.51857,
+    "anchor": 0.7717,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.63095,
+      4.56384,
+      -0.39095
+     ],
+     [
+      1.28406,
+      3.65088,
+      -0.83273
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "reinforced": {
+  "game": "reinforced",
+  "skin": false,
+  "texture": "israel/reinforced",
+  "side": 128,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.0156,
+   1
+  ],
+  "name": "Israeli Reinforced Wall",
+  "variants": [
+   {
+    "id": "il-reinforced",
+    "turn": 0,
+    "span": 2.06718,
+    "anchor": 0.81152,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.29896,
+      1.5518,
+      0.33322
+     ],
+     [
+      0.29062,
+      1.5077,
+      -0.40598
+     ]
+    ]
+   },
+   {
+    "id": "il-reinforced",
+    "turn": 1,
+    "span": 2.21035,
+    "anchor": 0.82248,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      0.05771,
+      1.55312,
+      0.28971
+     ],
+     [
+      0.49792,
+      1.0352,
+      -0.24693
+     ]
+    ]
+   },
+   {
+    "id": "il-reinforced-corner",
+    "turn": 0,
+    "span": 2.32366,
+    "anchor": 0.83369,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      0.02083,
+      2.02857,
+      0.008
+     ],
+     [
+      0.48958,
+      1.44705,
+      0.47675
+     ]
+    ]
+   },
+   {
+    "id": "il-reinforced-corner",
+    "turn": 1,
+    "span": 2.32366,
+    "anchor": 0.83369,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.02083,
+      2.02857,
+      0.008
+     ],
+     [
+      0.48958,
+      1.44705,
+      0.47675
+     ]
+    ]
+   },
+   {
+    "id": "il-reinforced-corner",
+    "turn": 2,
+    "span": 2.38434,
+    "anchor": 0.83743,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.02083,
+      2.00536,
+      0.00766
+     ],
+     [
+      0.48958,
+      1.39866,
+      0.47641
+     ]
+    ]
+   },
+   {
+    "id": "il-reinforced-corner",
+    "turn": 3,
+    "span": 2.38434,
+    "anchor": 0.83743,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.12768,
+      1.96354,
+      0.21988
+     ],
+     [
+      0.48533,
+      1.26613,
+      -0.37083
+     ]
+    ]
+   }
+  ]
+ },
+ "repair": {
+  "game": "repair",
+  "skin": false,
+  "texture": "israel/repair",
+  "side": 288,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.121204,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.2106
+  ],
+  "name": "Israeli Repair Depot",
+  "variants": [
+   {
+    "id": "il-repair",
+    "turn": 0,
+    "span": 5.19781,
+    "anchor": 0.65559,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.52039,
+      2.94869,
+      1.07026
+     ],
+     [
+      1.6737,
+      1.95134,
+      -0.58514
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "research": {
+  "game": "research",
+  "skin": false,
+  "texture": "israel/research",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.087585,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8943
+  ],
+  "name": "Israeli Research Center",
+  "variants": [
+   {
+    "id": "il-research",
+    "turn": 0,
+    "span": 5.667,
+    "anchor": 0.71865,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.33726,
+      2.83596,
+      -1.57867
+     ],
+     [
+      -1.73054,
+      2.02691,
+      -0.69118
+     ]
+    ]
+   }
+  ]
+ },
+ "samSite": {
+  "game": "samSite",
+  "skin": false,
+  "texture": "israel/samSite",
+  "side": 224,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.097907,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2.9845,
+   3
+  ],
+  "name": "Israeli SAM battery",
+  "variants": [
+   {
+    "id": "il-samSite",
+    "turn": 0,
+    "span": 3.9963,
+    "anchor": 0.73471,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.09436,
+      2.41955,
+      -0.65283
+     ],
+     [
+      0.65322,
+      1.43617,
+      -0.87322
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shipyard": {
+  "game": "shipyard",
+  "skin": false,
+  "texture": "israel/shipyard",
+  "side": 368,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.105945,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   3.9777
+  ],
+  "name": "Israeli Advanced Shipyard",
+  "variants": [
+   {
+    "id": "il-shipyard",
+    "turn": 0,
+    "span": 6.5157,
+    "anchor": 0.72476,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      2.14326,
+      4.83635,
+      -1.52505
+     ],
+     [
+      0.19949,
+      3.0857,
+      -0.26375
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "shop-autodealer": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-autodealer",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.111161,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.177
+  ],
+  "name": "Car Agency",
+  "variants": [
+   {
+    "id": "il-shop-autodealer",
+    "turn": 0,
+    "span": 5.12583,
+    "anchor": 0.67724,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.9921,
+      3.11787,
+      -1.23546
+     ],
+     [
+      1.73962,
+      1.57032,
+      0.06581
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bank": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-bank",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.123367,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9258,
+   4
+  ],
+  "name": "Israeli Bank",
+  "variants": [
+   {
+    "id": "il-shop-bank",
+    "turn": 0,
+    "span": 5.55211,
+    "anchor": 0.70623,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.04093,
+      3.08416,
+      -1.76146
+     ],
+     [
+      -0.40168,
+      1.61103,
+      -0.00134
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bowling": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-bowling",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.110589,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.4192
+  ],
+  "name": "Bowling Hall",
+  "variants": [
+   {
+    "id": "il-shop-bowling",
+    "turn": 0,
+    "span": 5.2858,
+    "anchor": 0.68067,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.71662,
+      3.39276,
+      -1.39397
+     ],
+     [
+      -0.44934,
+      1.66442,
+      -0.60917
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-burger": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-burger",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.121979,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9241
+  ],
+  "name": "Falafel Stand",
+  "variants": [
+   {
+    "id": "il-shop-burger",
+    "turn": 0,
+    "span": 5.81327,
+    "anchor": 0.53557,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.35533,
+      2.3785,
+      0.00653
+     ],
+     [
+      -1.1755,
+      1.04627,
+      0.91834
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-cinema": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-cinema",
+  "side": 288,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.114761,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.2365
+  ],
+  "name": "Israeli Cinema",
+  "variants": [
+   {
+    "id": "il-shop-cinema",
+    "turn": 0,
+    "span": 5.14341,
+    "anchor": 0.72547,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.7312,
+      3.45891,
+      0.05164
+     ],
+     [
+      -1.61334,
+      2.83153,
+      -0.86828
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-diner": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-diner",
+  "side": 320,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.162108,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9805
+  ],
+  "name": "Tel Aviv Café",
+  "variants": [
+   {
+    "id": "il-shop-diner",
+    "turn": 0,
+    "span": 5.6038,
+    "anchor": 0.64573,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.42085,
+      2.735,
+      -1.36527
+     ],
+     [
+      -1.35566,
+      1.9239,
+      -0.67461
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-gas": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-gas",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.119686,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8946
+  ],
+  "name": "Israeli Petrol Station",
+  "variants": [
+   {
+    "id": "il-shop-gas",
+    "turn": 0,
+    "span": 5.63251,
+    "anchor": 0.67791,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.78835,
+      2.36452,
+      -1.40252
+     ],
+     [
+      1.21471,
+      1.50361,
+      0.35593
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-hotel": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-hotel",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.119784,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8479
+  ],
+  "name": "Seaside Hotel",
+  "variants": [
+   {
+    "id": "il-shop-hotel",
+    "turn": 0,
+    "span": 5.42369,
+    "anchor": 0.61015,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.45086,
+      2.14743,
+      -1.28671
+     ],
+     [
+      -1.53948,
+      1.60113,
+      1.57656
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-mainstreet": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-mainstreet",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.114778,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9943,
+   4
+  ],
+  "name": "Israeli Market Street",
+  "variants": [
+   {
+    "id": "il-shop-mainstreet",
+    "turn": 0,
+    "span": 5.67971,
+    "anchor": 0.62165,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.58059,
+      4.12249,
+      1.56804
+     ],
+     [
+      1.7586,
+      1.93141,
+      1.74605
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-mall": {
+  "game": "market",
+  "skin": true,
+  "texture": "israel/shop-mall",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078351,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.5297
+  ],
+  "name": "Israeli Mall",
+  "variants": [
+   {
+    "id": "il-shop-mall",
+    "turn": 0,
+    "span": 5.17812,
+    "anchor": 0.63084,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.39002,
+      2.04702,
+      0.41108
+     ],
+     [
+      -0.79497,
+      1.88235,
+      0.76879
+     ]
+    ]
+   }
+  ]
+ },
+ "silo": {
+  "game": "silo",
+  "skin": false,
+  "texture": "israel/silo",
+  "side": 448,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.110323,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   7,
+   7
+  ],
+  "name": "Israeli Nuclear Missile Silo",
+  "variants": [
+   {
+    "id": "il-silo",
+    "turn": 0,
+    "span": 10.29385,
+    "anchor": 0.62684,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.09473,
+      5.22652,
+      0.07849
+     ],
+     [
+      2.02982,
+      1.63278,
+      -1.30091
+     ]
+    ]
+   }
+  ]
+ },
+ "university": {
+  "game": "university",
+  "skin": false,
+  "texture": "israel/university",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.094802,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9316,
+   4
+  ],
+  "name": "Israeli University",
+  "variants": [
+   {
+    "id": "il-university",
+    "turn": 0,
+    "span": 6.12741,
+    "anchor": 0.76701,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.64027,
+      4.20237,
+      -1.41586
+     ],
+     [
+      -0.15754,
+      1.8711,
+      -0.99572
+     ]
+    ]
+   }
+  ]
+ },
+ "wall": {
+  "game": "wall",
+  "skin": false,
+  "texture": "israel/wall",
+  "side": 128,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.5063,
+   1
+  ],
+  "name": "Israeli T-Wall",
+  "variants": [
+   {
+    "id": "il-wall",
+    "turn": 0,
+    "span": 1.69168,
+    "anchor": 0.77439,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.06165,
+      1.09375,
+      0.12707
+     ],
+     [
+      0.09357,
+      0.6162,
+      0.49542
+     ]
+    ]
+   },
+   {
+    "id": "il-wall",
+    "turn": 1,
+    "span": 1.65567,
+    "anchor": 0.79081,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      -0.03589,
+      1.09796,
+      0.06472
+     ],
+     [
+      0.49542,
+      0.81485,
+      0.01066
+     ]
+    ]
+   },
+   {
+    "id": "il-wall-corner",
+    "turn": 0,
+    "span": 1.6022,
+    "anchor": 0.81628,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      -0.03696,
+      1.23789,
+      0.025
+     ],
+     [
+      0.49542,
+      0.93544,
+      0.02631
+     ]
+    ]
+   },
+   {
+    "id": "il-wall-corner",
+    "turn": 1,
+    "span": 1.60672,
+    "anchor": 0.76577,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.025,
+      1.24183,
+      -0.01938
+     ],
+     [
+      0.00724,
+      0.92295,
+      0.49542
+     ]
+    ]
+   },
+   {
+    "id": "il-wall-corner",
+    "turn": 2,
+    "span": 1.60345,
+    "anchor": 0.81641,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      -0.03701,
+      1.23909,
+      0.025
+     ],
+     [
+      0.00823,
+      0.87101,
+      0.49542
+     ]
+    ]
+   },
+   {
+    "id": "il-wall-corner",
+    "turn": 3,
+    "span": 1.51654,
+    "anchor": 0.86566,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.025,
+      1.23875,
+      -0.01689
+     ],
+     [
+      0.1875,
+      0.7558,
+      0.17912
+     ]
+    ]
+   }
+  ]
+ },
+ "works": {
+  "game": "works",
+  "skin": false,
+  "texture": "israel/works",
+  "side": 288,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.094299,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.1334
+  ],
+  "name": "Israeli Artillery Factory",
+  "variants": [
+   {
+    "id": "il-works",
+    "turn": 0,
+    "span": 5.11259,
+    "anchor": 0.79085,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.6271,
+      3.69044,
+      -1.14175
+     ],
+     [
+      0.20601,
+      2.11585,
+      -0.71033
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ }
+}
