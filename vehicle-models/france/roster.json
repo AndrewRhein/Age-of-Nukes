@@ -41,7 +41,7 @@
  "carrier": "navies/vehicles/10-fr-cdg.js",
  "tender": "france/vehicles/51-fr-tender.js",
  "rifle": "france/vehicles/61-fr-rifle.js",
- "mg": "vehicles/80-fr-minimi.js",
+ "mg": "france/vehicles/62-fr-gunner.js",
  "rocket": "france/vehicles/64-fr-akeron.js",
  "manpad": "france/vehicles/65-fr-mistral.js",
  "sniper": "france/vehicles/63-fr-sniper.js",
