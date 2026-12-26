@@ -587,9 +587,12 @@ func update(u,dt,time,instant=false):
  if rig==null:
   rig=make(u)
   if not d.get("b",false):unit_layers(rig,3)
+ var model=rig.model
+ if model and model.get("marine",false):
+  update_infantry(rig,u,seat,dt,time,instant)
+  return
  var a=rig.root
  var b=rig.body
- var model=rig.model
  var air=d.get("air",false) and not u[13]
  if u[1]=="bridge":
   var at=Vector2i(floori(u[3]),floori(u[4]))
@@ -667,12 +670,7 @@ func update(u,dt,time,instant=false):
    rig.turned=int(u[14])%2==1
    rig.shadow.rotation.y=PI*.5 if rig.turned else 0.
   else:rig.shadow.rotation.y=-rig.yaw
- if u[16]!=rig.last:
-  rig.fire=0.
-  rig.last=u[16]
-  rig.shots=rig.get("shots",0)+1
- if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
- rig.fire+=dt
+ advance_fire(rig,u,model,angle,dt)
  if u[1]=="airport":
   # The simulation opens the hangar doors ahead of a departure and for an
   # arrival. Follow its 0..1 state so the leaves glide rather than step.
@@ -856,42 +854,65 @@ func damaged_material(base,tile,slot,seat,level,tiles):
  sheets[tag]=mat
  return mat
 
+func advance_fire(rig,u,model,angle,dt):
+ if u[16]!=rig.last:
+  rig.fire=0.
+  rig.last=u[16]
+  rig.shots=rig.get("shots",0)+1
+ if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
+ rig.fire+=dt
+
+# Baked infantry only need a ground transform, a firing clock and their
+# atlas frame. Keep moving units interpolated without running the mesh
+# updates for pitch, doors, controls, road surfaces and vehicle parts.
+func update_infantry(rig,u,seat,dt,time,instant):
+ var model=rig.model
+ var angle=u[5]
+ var yaw=lerp_angle(rig.yaw,angle,1. if rig.first or instant else 1.-exp(-dt*20.))
+ rig.yaw=yaw
+ var ground=0. if decks.is_empty() else deck_height(u[3],u[4])
+ var point=Vector3(u[3],ground,u[4])
+ if rig.root.position!=point:rig.root.position=point
+ if rig.shadow.rotation.y!=-yaw:rig.shadow.rotation.y=-yaw
+ rig.gun=u[6]
+ advance_fire(rig,u,model,angle,dt)
+ rig.first=false
+ var action=int(u[11])
+ var c=model.clips
+ var pose=c.idle
+ # The construction worker walks, carries its load on the shoulder and
+ # swings the tool for its job: sledgehammer to build or repair, axe for
+ # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
+ # blow is a sledgehammer swing timed to the hit.
+ if c.has("work"):
+  if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+  elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+  elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
+  infantry_frame(rig,seat,int(pose))
+  return
+ # The scout dog gallops, stands, and now and then puts its nose down.
+ if c.has("sniff"):
+  if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+  elif posmod(int(time*.35)+int(u[0]),3)==0:pose=c.sniff+posmod(int(time*5.),int(c.sniffFrames))
+  infantry_frame(rig,seat,int(pose))
+  return
+ var still=action==0
+ var brace=still and u.size()>28 and u[28]=="stand"
+ var low=rig.get("kneel_time",0.)
+ if not brace:low=0.
+ elif rig.get("brace",false):low=minf(.26,low+maxf(0.,time-rig.get("clock",time)))
+ rig.clock=time
+ rig.brace=brace
+ rig.kneel_time=low
+ if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+ elif brace:pose=minf(c.low,c.kneel+floor(low/.065))
+ elif rig.fire<.64:pose=c.aim
+ if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
+ infantry_frame(rig,seat,int(pose))
+
 func update_kit(rig,u,d,seat,air,time,action):
  var model=rig.model
  var body=rig.body
- if model.get("marine",false):
-  var c=model.clips
-  var pose=c.idle
-  # The construction worker walks, carries its load on the shoulder and
-  # swings the tool for its job: sledgehammer to build or repair, axe for
-  # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
-  # blow is a sledgehammer swing timed to the hit.
-  if c.has("work"):
-   if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
-   elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
-   elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
-   infantry_frame(rig,seat,int(pose))
-   return
-  # The scout dog gallops, stands, and now and then puts its nose down.
-  if c.has("sniff"):
-   if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
-   elif posmod(int(time*.35)+int(u[0]),3)==0:pose=c.sniff+posmod(int(time*5.),int(c.sniffFrames))
-   infantry_frame(rig,seat,int(pose))
-   return
-  var still=action==0
-  var brace=still and u.size()>28 and u[28]=="stand"
-  var low=rig.get("kneel_time",0.)
-  if not brace:low=0.
-  elif rig.get("brace",false):low=minf(.26,low+maxf(0.,time-rig.get("clock",time)))
-  rig.clock=time
-  rig.brace=brace
-  rig.kneel_time=low
-  if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
-  elif brace:pose=minf(c.low,c.kneel+floor(low/.065))
-  elif rig.fire<.64:pose=c.aim
-  if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
-  infantry_frame(rig,seat,int(pose))
-  return
  # A full timer is still a walkable plan. Only actual builder work advances
  # the site, so pausing, leaving sight and returning never restart the art.
  var variant=facing(u) if u[1]=="airport" else int(u[14])
