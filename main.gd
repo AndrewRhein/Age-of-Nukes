@@ -35,6 +35,7 @@ const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 var session={}
+var wonder_index=0
 var state={}
 var units={}
 var units_in_view=[]
@@ -305,6 +306,7 @@ func receive(p):
   if page in ["setup","host"] or in_room():show_preview(p)
  elif p.has("init"):
   session=p
+  wonder_index=0
   deck.reset()
   watch.reset()
   formation="unit"
@@ -783,11 +785,16 @@ const SERIF=preload("res://ui/LiberationSerif-Bold.ttf")
 const REGICIDE=5
 const DEATH_MATCH=6
 const HILL=7
-const MODES=["Standard game","Conquest","City start","Frontline","Benchmark","Regicide","Death Match","King of the Hill"]
+const WONDER_RACE=8
+const DEFEND_WONDER=9
+const SPECIAL_MODES=[REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER]
+const MODES=["Standard game","Conquest","City start","Frontline","Benchmark","Regicide","Death Match","King of the Hill","Wonder Race","Defend the Wonder"]
 const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units.",
  "Keep your crowned command tank alive. Ctrl+H finds it. Lose it or your last producer and you are out.",
  "Start with a Conquest base, all available technology and 50,000 of each resource.",
- "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it."]
+ "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
+ "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
+ "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
 const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the island. Pine forests.","An island ring around a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south."]
 const SIZES=["Small","Medium","Large","Huge"]
 const PLENTY=["Low","Standard","High","Very high"]
@@ -1000,7 +1007,7 @@ func match_mode():
  var mode=int(profile.mode)
  # The city start only builds up seat one, and the benchmark has no players.
  if viewer() and mode in [2,4]:return 0
- if mode in [REGICIDE,DEATH_MATCH,HILL]:return mode
+ if mode in SPECIAL_MODES:return mode
  return mini(mode,1) if hosting() else mode
 # Frontline is a duel and the benchmark always fills four seats.
 func fixed_match():return match_mode() in [3,4]
@@ -1156,7 +1163,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose an opening or a special objective. Choose Regicide to protect your command tank, Death Match for a fast start or King of the Hill to fight for the center.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."}
 const SETTING_ROW=54.
 func settings_top():
  return side_panel().end.y-4*SETTING_ROW-8
@@ -1168,9 +1175,9 @@ func settings_panel():
  var floor_era=1 if mode==1 else 0
  var again=func():show_setup(page)
  var modes=[0,1,3] if viewer() else [0,1] if hosting() else [0,1,2,3,4]
- modes.append_array([REGICIDE,DEATH_MATCH,HILL])
+ modes.append_array(SPECIAL_MODES)
  var rich=mode==DEATH_MATCH
- var objective=mode in [REGICIDE,HILL]
+ var objective=mode in [REGICIDE,HILL,WONDER_RACE,DEFEND_WONDER]
  # Peaceful computer players would never finish a match among themselves.
  var floor_level=1 if viewer() else 0
  var rows=[
@@ -1209,7 +1216,7 @@ func start_setup():
   2:play(true,false)
   3:play(false,false,true,true)
   4:play(false,true)
-  REGICIDE,DEATH_MATCH,HILL:play(false,false,false,false,match_mode())
+  REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER:play(false,false,false,false,match_mode())
 # Everything a room needs, in the form the match engine keeps it.
 func room_options():
  var teams=seat_teams()
@@ -1493,7 +1500,10 @@ func lobby_ui():
  if in_room():room_ui()
  else:browser_ui()
 func room_mode(r):
- if r.get("victory","")=="hill":return MODES[HILL]
+ match r.get("victory",""):
+  "hill":return MODES[HILL]
+  "wonder":return MODES[WONDER_RACE]
+  "defend":return MODES[DEFEND_WONDER]
  if r.get("regicide",false):return "Regicide"
  if r.get("deathMatch",false):return "Death Match"
  return "Conquest" if r.conquest else "Standard"
@@ -1567,7 +1577,7 @@ func room_ui():
  ask_preview(int(r.map),int(r.size),seats.map(func(s):return int(s.team)))
  var y=side.position.y+56+room_map_height()+4
  var facts=[["Mode",room_mode(r)],["Map size",SIZES[int(r.size)]],["Resources","50,000 each" if r.get("deathMatch",false) else PLENTY[int(r.resources)]],
-  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",room_mode(r) if r.victory in ["regicide","hill"] else VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
+  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",room_mode(r) if r.victory in ["regicide","hill","wonder","defend"] else VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
   ["Reveal map",REVEAL[int(r.reveal)]],["Game speed",SPEEDS[int(r.speed)-1]],["Computer",LEVELS[int(r.level)]]]
  for j in facts.size():
   var fx=x+w/3.*(j%3)
@@ -1813,6 +1823,9 @@ func result_title():
  if state.win==-1:return "Eliminated"
  return "Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
 func result_note():
+ if state.get("wonder",{}).get("decided",false):
+  if state.win==-2:return "Opposing Wonders reached the finish together."
+  return "A Wonder survived for five minutes." if state.wonder.hold else "A Wonder was completed."
  if state.has("hill") and state.hill.held>=state.hill.goal:return "King of the Hill   ·   The center was held for three minutes."
  if state.win!=-1:return "The whole map is open. Look around as long as you like."
  return "Your teammate is still fighting." if session.get("teams",false) else "The others are still fighting. You can keep watching."
@@ -2047,6 +2060,9 @@ func _unhandled_input(e):
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
+  if e.keycode==KEY_H and e.ctrl_pressed and state.has("wonder"):
+   visit_wonder()
+   return
   if e.keycode==KEY_H and e.ctrl_pressed and state.has("hill"):
    center_at(Vector2(state.hill.x,state.hill.y))
    return
@@ -2388,6 +2404,7 @@ func paint():
   var objective=state.hill
   var radius=objective.radius*sqrt(2.)*20.*zoom
   draw_hill(hud,screen(Vector2(objective.x,objective.y)),radius,radius*.5,false)
+ if state.has("wonder"):draw_wonders()
  if state.has("commandTanks"):draw_command_tanks()
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
@@ -3503,6 +3520,43 @@ func snap_qa(kind):
   get_viewport().get_texture().get_image().save_png(OS.get_environment("IT_CAPTURE")+"/"+test+"-"+kind+".png")
 
 
+func draw_wonders():
+ var bounds=Rect2(Vector2.ZERO,size).grow(90.)
+ for site in state.wonder.sites:
+  var point=screen(Vector2(site.x,site.y),3.8)-Vector2(0,15)
+  if not bounds.has_point(point):continue
+  box(point.x-87,point.y-13,174,26,INK)
+  deck.wonder_star(hud,point-Vector2(70,0),10.,vis.palette[int(site.i)])
+  caption(wonder_clock(site),point+Vector2(-52,5),14,GOLD,136)
+
+func visit_wonder():
+ var sites=state.wonder.sites
+ if sites:
+  var site=sites[wonder_index%sites.size()]
+  wonder_index=(wonder_index+1)%sites.size()
+  center_at(Vector2(site.x,site.y))
+  return
+ for u in units.values():
+  if own(u) and u[1]=="university" and not u[9]:
+   deck.focus_id(int(u[0]))
+   return
+ deck.flash("Build a University in the 2000s or later.")
+
+func wonder_clock(site):
+ if state.tick>=site.end:return "Complete"
+ var building=state.tick<site.ready
+ var seconds=maxi(0,ceili(((site.ready if building else site.end)-state.tick)*.1))
+ return "%s   %d:%02d"%["Building" if building else "Defending",int(seconds/60),seconds%60]
+
+func wonder_status():
+ var plan=state.wonder
+ if not plan.sites:
+  return ("Defend" if plan.hold else "Race")+"   ·   Start a Wonder at a University   ·   Ctrl+H"
+ var first=plan.sites[0]
+ var name=session.players[int(first.i)].name.left(16)
+ if plan.sites.size()>1 and plan.sites[1].end==first.end:name="Joint lead"
+ return "Wonder   ·   %s   ·   %s   ·   Ctrl+H"%[name,wonder_clock(first)]
+
 func hill_status(h):
  var side=int(h.side)
  var owner="Neutral"
@@ -3528,10 +3582,10 @@ func draw_hill(canvas,point,rx,ry,mini):
  canvas.draw_set_transform(Vector2.ZERO)
 
 func draw_strategic():
- if state.has("hill") and state.win==-1 and not state.dead:
+ if (state.has("hill") or state.has("wonder")) and state.win==-1 and not state.dead:
   var x=size.x-470-(watch.W+8 if watch.on() else 0)
   box(x,42,458,30,INK)
-  caption(hill_status(state.hill),Vector2(x+12,63),15,GOLD,434)
+  caption(wonder_status() if state.has("wonder") else hill_status(state.hill),Vector2(x+12,63),15,GOLD,434)
  var banners=[]
  var deadline=state.get("deadline")
  if deadline and deadline.end>state.tick:

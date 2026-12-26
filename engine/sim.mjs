@@ -50,6 +50,9 @@ export class World{
  this.allowGod=allowGod&&!room.code
  useSize(this.n=mapEdge(room))
  this.islands=islandMap(room.map)
+ if(room.victory==='wonder'||room.victory==='defend'){
+  this.wonder={cost:[0,800,600,0,1000],duration:180*T,hold:room.victory==='defend'?300*T:0,sites:[]}
+ }
  if(room.victory==='hill'){
   // Keep the terrain intact. On the two lake maps include the banks,
   // so ground forces approaching from any direction can hold the zone.
@@ -468,6 +471,7 @@ export class World{
   return
  }
  if(!a)return;
+ if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
  if(a.q.length>=QUEUE_LIMIT)return this.note(i,'Production queue full');
@@ -1467,6 +1471,41 @@ export class World{
   const best=live.reduce((a,b)=>side(b)>side(a)?b:a)
   for(const p of live)if(!this.allied(p.id,best.id))p.forfeit='was outscored at the time limit'
  }
+ // Expand an existing university. Its ID stays private, even though
+ // every commander knows the project location and both deadlines.
+ startWonder(p,a){
+  const plan=this.wonder
+  if(!plan||a.k!=='university'||a.plan||a.build||a.i!==p.id||a.hp<=0)return
+  if(p.wonderId)return this.note(p.id,'A Wonder is already underway.')
+  if(!p.god){
+   if(plan.cost.some((v,j)=>p.stock[j]<v))return this.note(p.id,'Insufficient supplies for a Wonder.')
+   plan.cost.forEach((v,j)=>p.stock[j]-=v)
+  }
+  const ready=this.tick+plan.duration
+  p.wonderId=a.id
+  plan.sites.push({i:p.id,x:a.x,y:a.y,ready,end:ready+plan.hold})
+  plan.sites.sort((a,b)=>a.end-b.end||a.i-b.i)
+  strategic.announce(this,p.name+' has started a Wonder!')
+ }
+ // The first deadline can belong to multiple seats. Resolve them together
+ // after damage, resignations and producer losses, never by command order.
+ scoreWonders(){
+  const plan=this.wonder
+  plan.sites=plan.sites.filter(site=>{
+   const p=this.players[site.i]
+   if(p.dead||!this.ids[p.wonderId]){
+    delete p.wonderId
+    strategic.announce(this,p.name+' lost the Wonder.')
+    return false
+   }
+   if(this.win===-1&&plan.hold&&this.tick===site.ready)strategic.announce(this,p.name+' completed a Wonder. Five minutes to stop it!')
+   return true
+  })
+  const first=plan.sites[0]
+  if(this.win!==-1||!first||this.tick<first.end)return
+  this.win=plan.sites.some(s=>s.end===first.end&&!this.allied(first.i,s.i))?-2:first.i
+  plan.decided=true
+ }
  // Resolve after casualties, transport losses and producer defeat. Only
  // the public alliance and clock leave the simulation, never unit IDs.
  scoreHill(live){
@@ -1591,5 +1630,6 @@ export class World{
  if(!live.length)this.win=-2
  else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
  else if(this.hill)this.scoreHill(live)
+ if(this.wonder&&this.wonder.sites.length)this.scoreWonders()
  }
 }

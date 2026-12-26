@@ -8,9 +8,10 @@ export const MINUTES=[15,30,45,60,90]
 export const VICTORIES=['conquest','hq','time']
 // Keep the three local scenarios in their existing menu slots (2–4).
 // Only shared modes get a slot in the room code.
-const MODES=[0,1,5,6,7]
+const MODES=[0,1,5,6,7,8,9]
 export function modeRules(mode){
  if(mode===5)return {regicide:true,conquest:false,victory:'regicide'}
+ if(mode===8||mode===9)return {conquest:false,victory:mode===8?'wonder':'defend'}
  if(mode===7)return {conquest:false,victory:'hill'}
  if(mode===6)return {deathMatch:true,conquest:true,resources:1,era:3}
  return {}
@@ -25,7 +26,7 @@ const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],
 // Main also uses AoN44, with only two modes. Put a nonzero format
 // digit above the packed options. Earlier decoders reject the excess
 // digit, and we reject their zero digit, without lengthening the title.
-const FORMAT=1n
+const FORMAT=2n
 // Team and nation of one seat. All seats together fit in one digit more than
 // there are seats, so the length tells how many there are.
 const SEAT=BigInt((MAX_TEAMS+1)*NATIONS)

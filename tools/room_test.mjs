@@ -75,7 +75,7 @@ try{
  // What a room says about itself, whichever way it is read.
  const people=n=>Array.from({length:n},(_,i)=>({civ:0,team:0,color:i,bot:false}))
  const described=(name,o)=>({name,...decode(encode(o))})
- for(const mode of [0,1,5,6,7]){
+ for(const mode of [0,1,5,6,7,8,9]){
   const o={mode,seats:people(2)},room=described('Game',o)
   const created=await request('create',{title:'Game',...o})
   assert.deepEqual(created.lobby.room,room)
@@ -91,7 +91,7 @@ try{
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
  // Launch each special mode through the same room path as a remote peer.
- for(const mode of [5,6,7]){
+ for(const mode of [5,6,7,8,9]){
   let created=await request('create',{title:'Special',mode,seats:people(2)})
   while(!created.lobby){assert(!created.error,created.error);created=await read()}
   const init=await request('join',{code:'match'})
@@ -101,6 +101,9 @@ try{
   if(mode===5){
    assert.deepEqual(first.commandTanks,[first.commandFocus])
    assert(first.units.some(u=>u[0]===first.commandFocus&&u[1]==='tank'&&u[2]===0))
+  }else if(mode===8||mode===9){
+   assert(!init.conquest)
+   assert.deepEqual(first.wonder,{cost:[0,800,600,0,1000],duration:1800,hold:mode===8?0:3000,sites:[]})
   }else if(mode===7){
    assert(!init.conquest)
    assert.deepEqual(first.hill,{x:init.n/2,y:init.n/2,radius:9,side:-1,contested:false,held:0,goal:1800})

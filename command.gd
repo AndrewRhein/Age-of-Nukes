@@ -260,7 +260,19 @@ func model_art(k,civ):
 # They reuse the aircraft illustrations, so they carry their own names.
 const LAYERS=["boat","corvette","frigate","tender"]
 const SORTIES={"sortie":["jet","ALL","Send all aircraft"],"sortieFighters":["fighter","FTR","Send fighters"],"sortieBombers":["bomber","BMB","Send bombers"]}
+# Objective markers show only the location and seat from the public clock.
+static func wonder_star(canvas,point,radius,tint):
+ var points=PackedVector2Array()
+ for j in 10:
+  points.append(point+Vector2.UP.rotated(j*TAU/10.)*radius*(1. if j%2==0 else .46))
+ canvas.draw_circle(point,radius+2,BLACK)
+ canvas.draw_circle(point,radius,tint)
+ canvas.draw_colored_polygon(points,GOLD)
+
 func icon(k,r,civ=-1,dim=false):
+ if k=="wonder":
+  wonder_star(h,r.get_center(),15.,FAINT if dim else Color("175477"))
+  return
  if k in SORTIES:
   icon(SORTIES[k][0],r.grow(-3),civ,dim)
   var tag=SORTIES[k][1]
@@ -311,6 +323,7 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
 func name_for(k,civ=-1):
+ if k=="wonder":return "Start Wonder"
  if k.begins_with("buy") or k.begins_with("sell"):
   var ri=int(k[-1])
   var m=g.state.get("market",{})
@@ -355,7 +368,17 @@ func crew_resource(u):
 
 # Orders that are not roster entries but can still be unavailable, with the
 # reason shown in the tooltip. A submarine reports why it cannot dive.
+func wonder_price():
+ var plan=g.state.wonder
+ return "%d Timber, %d Steel, %d Money   ·   %d min"%[plan.cost[1],plan.cost[2],plan.cost[4],int(plan.duration/600)]
+
 func order_blocked(k):
+ if k=="wonder":
+  if g.watch.on() or g.selected.size()!=1 or not g.state.has("wonder") or not unit or unit[1]!="university" or unit[9] or not g.own(unit):return "Select your completed University."
+  var plan=g.state.wonder
+  if plan.sites.any(func(site):return site.i==g.session.seat):return "Your Wonder is already underway."
+  for i in plan.cost.size():
+   if g.state.stock[i]<plan.cost[i]:return "Need %d more %s"%[plan.cost[i]-g.state.stock[i],db.res[i].to_lower()]
  if k=="dive" and unit and unit.size()>34 and unit[34] is Dictionary:return str(unit[34].get("dive",""))
  return ""
 func flash(s):
@@ -535,6 +558,13 @@ func actions():
    # Append the replacement so familiar build hotkeys never shift.
    if page==1 and not own.any(func(u):return u[1]=="hq"):slots.append("hq")
    if engineering:slots.append("orders")
+  elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
+   # Keep the command available after the last technology is researched.
+   slots=unit[17].duplicate()
+   slots.append("wonder")
+   slots.append("demolition")
+   title="University"
+   suffix="Wonder"
   elif unit[1]=="silo" and not unit[9] and unit.size()>34 and unit[34]:
    title="Missile silo"
    slots=[]
@@ -582,7 +612,7 @@ func actions():
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k=="confirmStrike":hot=""
+  if k in ["confirmStrike","wonder"]:hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -609,6 +639,10 @@ func actions():
    line(21,top+99,277,top+99,Color("91866983"))
    txt("Click a player, unit or building.",20,top+121,13,IVORY,258,TEXT)
    txt("Drag to move   ·   Wheel to zoom   ·   N next",20,top+145,12,Color("c0cdc8"),262,TEXT)
+   return
+  if "wonder" in slots:
+   txt(wonder_price(),20,top+117,13,GOLD,266,TEXT)
+   txt("Keep it standing for five more minutes." if g.state.wonder.hold else "First to finish wins. The site is public.",20,top+143,13,IVORY,266,TEXT)
    return
   if unit and unit[1]=="silo" and g.own(unit) and not unit[9] and unit.size()>34 and unit[34]:
    var armed=unit[34].has("aim")
@@ -1075,6 +1109,7 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
+ if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
   if k=="army":message="Select the army except your command tank. Ctrl+H finds it."
   if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
@@ -1200,6 +1235,9 @@ func tactical_map():
   var at=map_point(Vector2(tank[3],tank[4])).round()
   rect(at.x-2,at.y-2,4,4,g.vis.palette[int(tank[2])])
   border(Rect2(at-Vector2.ONE*4,Vector2.ONE*8),GOLD)
+ if g.state.has("wonder"):
+  for site in g.state.wonder.sites:
+   wonder_star(h,map_point(Vector2(site.x,site.y)),6.,g.vis.palette[int(site.i)])
 func map_controls():
  var y=top
  # Reserve each corner outside the diamond for navigation.
@@ -1354,7 +1392,7 @@ func activate(k,batch):
   g.give("up",k)
   flash(ORDER_NAMES[k]+" formation")
   return
- if k in STANCES or k in ["unload","surface","dive","fish","lock","unlock"]:
+ if k in STANCES or k in ["wonder","unload","surface","dive","fish","lock","unlock"]:
   var why=order_blocked(k)
   if why:
    flash(why)

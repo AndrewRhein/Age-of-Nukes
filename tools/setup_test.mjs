@@ -248,6 +248,108 @@ assert.deepEqual(d.players[0].stock.slice(0,3),stock.slice(0,3),'plan refunded')
  assert.equal(w.hill.held,w.hill.goal)
  assert(!w.players[1].dead)
 }
+// The Wonder is tied to one finished University. Shared project prices
+// and deadlines are independent of the nation's ordinary technology tree.
+const project=(w,i,site)=>w.command(i,{kind:'up',what:'wonder',ids:[site.id],x:0,y:0})
+function contest(mode,teams=[0,0]){
+ const players=seats(teams.length).map((p,i)=>({...p,team:teams[i],bot:false}))
+ const setup=decode(encode({mode,seats:players,victory:'time',minutes:15,era:3}))
+ const w=new World({...setup,players,seed:224,code:'wonder'},true)
+ const labs=players.map((p,i)=>w.add(i,'university',80+10*i,80))
+ w.recount()
+ for(const p of w.players)p.stock=[0,1600,1200,0,2000]
+ return {w,labs}
+}
+{
+ const {w,labs}=contest(0)
+ project(w,0,labs[0])
+ assert(!w.wonder)
+ assert.equal(w.players[0].stock[1],1600)
+}
+{
+ const {w,labs}=contest(8)
+ assert(!w.deadlineTick)
+ const p=w.players[0],plan=w.wonder
+ assert(!p.god)
+ const extra=w.add(0,'university',100,80,true)
+ project(w,0,extra)
+ project(w,0,labs[1])
+ project(w,0,p.hq)
+ assert(!plan.sites.length)
+ assert.deepEqual(p.stock,[0,1600,1200,0,2000])
+ p.stock[2]=599
+ project(w,0,labs[0])
+ assert(!plan.sites.length)
+ assert.deepEqual(p.stock,[0,1600,599,0,2000])
+ p.stock[2]=1200
+ project(w,0,labs[0])
+ extra.plan=false;extra.build=0
+ project(w,0,extra)
+ project(w,0,labs[0])
+ assert.deepEqual(p.stock,plan.cost)
+ assert.deepEqual(plan.sites,[{i:0,x:80,y:80,ready:1800,end:1800}])
+ run(w,1799)
+ assert.equal(w.win,-1)
+ labs[0].hp=0
+ w.step()
+ assert.equal(w.win,-1,'last-tick destruction beats completion')
+ assert(!plan.sites.length&&!p.wonderId)
+ // The home earned taxes while the first project was underway.
+ const before=p.stock.slice()
+ project(w,0,extra)
+ assert.deepEqual(p.stock,before.map((v,i)=>v-plan.cost[i]))
+ assert.equal(plan.sites[0].ready,3600)
+ run(w,1800)
+ assert.equal(w.win,0)
+ assert(plan.decided)
+}
+for(const mode of [8,9])for(const allied of [false,true]){
+ const {w,labs}=contest(mode,allied?[2,2,1]:[0,0,0])
+ project(w,1,labs[1])
+ project(w,0,labs[0])
+ assert.equal(w.wonder.sites[0].i,0)
+ w.tick=w.wonder.sites[0].end-1
+ w.step()
+ assert.equal(w.win,allied?0:-2,'ties resolve by side and not order')
+}
+{
+ const {w,labs}=contest(9)
+ project(w,0,labs[0])
+ run(w,1800)
+ assert.equal(w.win,-1,'completion begins defense')
+ assert.equal(w.wonder.sites[0].end,4800)
+ project(w,1,labs[1])
+ w.tick=4799
+ w.command(0,{kind:'giveup'})
+ w.step()
+ assert.equal(w.win,1,'resignation cancels the defending bid')
+ assert(!w.wonder.decided)
+ assert.deepEqual(w.wonder.sites.map(s=>s.i),[1],'eliminated projects leave the final map')
+}
+{
+ const {w,labs}=contest(9)
+ project(w,0,labs[0])
+ w.step()
+ project(w,1,labs[1])
+ w.tick=4799
+ labs[0].hp=0
+ w.step()
+ assert.equal(w.win,-1)
+ assert.equal(w.wonder.sites[0].end,4801,'surviving projects keep their own clock')
+ w.step()
+ assert.equal(w.win,1)
+ assert(w.wonder.decided)
+}
+// No hand-placed buildings or resources. The computer has to advance,
+// fund a University and commission the project through a normal command.
+{
+ const w=new World({players:seats(2).map((p,i)=>({...p,bot:i===0})),size:0,map:0,seed:42,...modeRules(8)})
+ run(w,6500)
+ assert.equal(w.win,0)
+ assert(w.wonder.decided)
+ assert.equal(w.ids[w.players[0].wonderId].k,'university')
+}
+console.log('Pass: Wonder projects, prices, recovery, team ties, timed defense and computer race')
 console.log('Pass: hill control, mixed forces, handover, team victory and lake approach')
 console.log('Pass: Regicide teams, leader loss and Death Match starts')
 

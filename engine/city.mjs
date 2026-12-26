@@ -161,6 +161,7 @@ function goal(w,p,m,s){
  const n=s.workers.length,c=s.count
  if(p.sites.hq&&!p.era&&n>=(m.keen?17:20))return types.ind.cost
  if(p.sites.hq&&p.era===1&&n>=(m.keen?30:34)&&(s.done.mill||s.done.camp>1))return types.avi.cost
+ if(w.wonder&&!p.wonderId&&p.sites.university)return w.wonder.cost
  if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
  return null
 }
@@ -191,6 +192,7 @@ function agenda(w,p,m,s){
  const housing=()=>suburb(era&&p.stock[2]>=52&&(p.stock[1]>=132||has('home')>9)?'flats':'home',{dir:back,spread:1.7})
  if(roof<limit&&room<Math.min(40,6+makers*2+n*.12)){housing();if(room<makers+4)housing()}
  if(!has('camp'))add('camp',{dir:front,spread:1})
+ if(w.wonder&&era&&!has('university'))add('university',{dir:back,spread:1.6,must:true})
  // A plot for every farmer the city wants, and a barn for every few plots.
  const berries=m.sources[0].filter(o=>o.haul<14).length*2
  const farmers=Math.min(m.keen?46:34,Math.ceil((m.jobs?.[0]??6)-berries+1))
@@ -213,7 +215,7 @@ function agenda(w,p,m,s){
   if(has('office')<Math.floor(homes/3)&&has('office')<14)suburb('office',{hi:Math.min(span,16)})
   if(!has('mill'))add('mill',{dir:front,spread:1.2})
   if(!has('armory'))add('armory')
-  if(!has('university')&&n>22)add('university',{dir:back,spread:2})
+  if(!w.wonder&&!has('university')&&n>22)add('university',{dir:back,spread:2})
   if(has('camp')<2&&n>20)add('camp',{dir:front,spread:1.2})
   if(!has('works')&&n>26)add('works',{dir:front,spread:1.3})
   if(!has('research')&&n>30&&p.stock[4]>500)add('research',{dir:back,spread:2})
@@ -591,6 +593,10 @@ export function runCity(w,p,m,s){
  survey(w,p,m,s)
  m.guns=foes(m,e=>(e.b||w.tick-e.t<200)&&armed(e)&&groundDanger(e))
  m.wellLot=!s.count.refinery&&p.pad.stock?p.pad:null
+ if(w.wonder&&!p.wonderId&&w.wonder.cost.every((v,j)=>p.stock[j]>=v)){
+  const site=s.sites.find(a=>a.k==='university'&&!a.build&&!a.plan)
+  if(site)w.command(p.id,{kind:'up',what:'wonder',ids:[site.id],x:0,y:0})
+ }
  m.hold=goal(w,p,m,s)
  const size=Math.min(1,p.used/220)
  m.want=p.era?[420+size*900,360+size*380,360+size*700]:[380,330,220]

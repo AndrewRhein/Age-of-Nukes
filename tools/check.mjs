@@ -264,7 +264,15 @@ try{
  assert(hill.hill.radius>15*lake.n/208)
  assert.equal(hill.hill.held,0)
  assert(!hill.commandTanks)
- console.log('Regicide visibility, watched Death Match and hill objective OK')
+ for(const mode of [8,9]){
+  send({...opts,mode,watch:mode===9,era:3})
+  await next(v=>v.init)
+  const initial=await next(v=>v.full)
+  assert.equal(initial.wonder.hold,mode===8?0:3000)
+  assert.equal(initial.hill,undefined)
+  assert.deepEqual(initial.wonder.sites,[])
+ }
+ console.log('Regicide visibility, watched Death Match, hill and Wonder objectives OK')
  socket.end()
 }finally{
  child.kill()

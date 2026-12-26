@@ -159,6 +159,8 @@ function fallback(m,s,at){
 
 // ---- The main army ---------------------------------------------------------
 function pickTarget(w,p,m,from,victim){
+ const wonder=w.wonder?.sites.find(site=>site.i===victim)
+ if(wonder)return wonder
  const known=foes(m,e=>e.b&&e.i===victim&&!types[e.k].surface&&!['wall','reinforced','gate'].includes(e.k))
  const silo=known.find(e=>e.k==='silo')
  if(silo)return silo
@@ -170,6 +172,9 @@ function pickTarget(w,p,m,from,victim){
  return best||(overdue(w,m,victim)?w.players[victim].origin:null)
 }
 function chooseVictim(w,p,m,army){
+ // A public project can be approached without a hidden building ID.
+ const rival=w.wonder?.sites.find(site=>!w.allied(p.id,site.i))
+ if(rival)return {victim:rival.i,at:rival,chance:odds(army,merge(expected(w,m,p,rival.i)))}
  let best=null,score=-Infinity
  for(const q of w.players){
   if(q.dead||w.allied(q.id,p.id))continue
@@ -202,17 +207,18 @@ function rest(w,p,m){
 function launch(w,p,m,s,troops){
  // Full ranks and full stores: waiting longer gains nothing.
  const idle=p.used>=m.limit*.92&&[0,1,2].every(r=>p.stock[r]>3500)
- if(w.tick<p.next-(idle?900:0)||m.op||w.islands)return
+ const urgent=w.wonder?.sites.some(site=>!w.allied(p.id,site.i))
+ if(m.op||w.islands||(!urgent&&w.tick<p.next-(idle?900:0)))return
  const land=troops.filter(u=>!flyer(u)&&!u.foe&&gap(u,m.stage)<34)
  const pop=land.reduce((n,u)=>n+(types[u.k].pop||1),0)
  const least=Math.max(m.keen?22:18,Math.min(m.limit*.24,(m.keen?22:18)+(s.age-(m.keen?5:7))*(m.keen?4.5:3.5)))
  const full=p.used>=m.limit*.9||p.used+3>=p.cap&&p.used>90
- if(pop<least&&!(full&&pop>30))return
+ if(urgent?land.length<10:pop<least&&!(full&&pop>30))return
  const power=force(land),pick=chooseVictim(w,p,m,power)
  if(!pick)return
  const patience=Math.max(0,w.tick-p.next)/600
  const need=((m.keen?1.12:1.25)-patience*.07-(pick.joint?.2:0))/m.style.nerve
- if(pick.chance<Math.max(.72,need)&&!full)return
+ if(!urgent&&pick.chance<Math.max(.72,need)&&!full)return
  const path=corridor(w,p,m,m.stage,pick.at,{careful:.7})
  if(!path?.length){p.next=w.tick+400;return}
  // Form up out of range, then go in together.

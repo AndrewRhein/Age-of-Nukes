@@ -7,7 +7,7 @@ import {World,nations,rng} from '../engine/sim.mjs'
 const rand=rng(7),pick=n=>Math.floor(rand()*n)
 for(let t=0;t<400;t++){
  const count=2+pick(MAX_SEATS-1),colors=Array.from({length:12},(_,i)=>i).sort(()=>rand()-.5),humans=1+pick(count)
- const o={map:pick(biomes.length),size:pick(sizes.length),mode:[0,1,5,6,7][pick(5)],level:pick(3),resources:pick(4),era:pick(4),
+ const o={map:pick(biomes.length),size:pick(sizes.length),mode:[0,1,5,6,7,8,9][pick(7)],level:pick(3),resources:pick(4),era:pick(4),
   pop:POPS[pick(POPS.length)],victory:VICTORIES[pick(3)],minutes:MINUTES[pick(MINUTES.length)],reveal:pick(3),speed:1+pick(2),
   seats:Array.from({length:count},(_,i)=>({civ:pick(nations.length),team:pick(7),color:colors[i],bot:i>=humans}))}
  const code=encode(o),d=decode(code)
@@ -15,7 +15,7 @@ for(let t=0;t<400;t++){
  for(const k of ['map','size','level','pop','minutes','reveal','speed'])assert.equal(d[k],o[k],k)
  assert.equal(d.resources,o.mode===6?1:o.resources)
  assert.equal(d.era,o.mode===6?3:o.era)
- assert.equal(d.victory,o.mode===5?'regicide':o.mode===7?'hill':o.victory)
+ assert.equal(d.victory,o.mode===5?'regicide':o.mode===7?'hill':o.mode===8?'wonder':o.mode===9?'defend':o.victory)
  assert.equal(!!d.regicide,o.mode===5)
  assert.equal(!!d.deathMatch,o.mode===6)
  assert.equal(d.conquest,o.mode===1||o.mode===6);assert.equal(d.humans,humans)
@@ -30,6 +30,7 @@ for(let t=0;t<400;t++){
  assert.deepEqual([v.map,v.size,POPS[v.pop],v.seats[1].team],[0,2,2000,0])
  // A valid two-seat AoN44 code from before the new game modes.
  assert.equal(decode('00BZrd00000000'),null)
+ assert.equal(decode('07Arsf00000000'),null,'five-mode rooms cannot join seven-mode rooms')
  for(const bad of ['','C','zzzzzzzzzzzzzz','S.1122','0000000000000 '])assert.equal(decode(bad),null)
 }
 // Twelve seats in one room: two people and ten computer players, on every map.

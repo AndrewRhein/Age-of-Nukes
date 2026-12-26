@@ -346,7 +346,7 @@ func check_modes(game):
  game.size=Vector2(1280,720)
  game.ensure_seats()
  game.profile.victory=2
- for mode in [game.REGICIDE,game.DEATH_MATCH,game.HILL]:
+ for mode in game.SPECIAL_MODES:
   game.profile.mode=mode
   for kind in ["host","solo","watch"]:
    game.page="host" if kind=="host" else "setup"
@@ -396,7 +396,58 @@ func check_modes(game):
  if canvas.arcs[4][3]!=Color.BLUE.lightened(.25) or canvas.scale!=Vector2.ONE:return false
  game.state.hill.held=1800
  game.state.win=1
- return game.result_note().contains("King of the Hill")
+ if not game.result_note().contains("King of the Hill"):return false
+ return check_wonders(game,e)
+
+class WonderCanvas:
+ var labels=[]
+ var stars=0
+ func draw_rect(_rect,_color):pass
+ func draw_circle(_pt,_r,_tint):pass
+ func draw_colored_polygon(points,_tint):
+  if points.size()==10:stars+=1
+ func draw_string(_font,_point,label,_align,_width,_size,_color):labels.append(label)
+
+func check_wonders(game,key):
+ if game.room_mode({"victory":"wonder"})!="Wonder Race":return false
+ if game.room_mode({"victory":"defend"})!="Defend the Wonder":return false
+ game.vis.textures={}
+ game.db.res=["Food","Timber","Steel","Oil","Money"]
+ game.session.players=[{"name":"North"},{"name":"South"}]
+ var plan={"duration":1800,"hold":3000,"cost":[0,800,600,0,1000],"sites":[]}
+ game.state={"win":-1,"dead":false,"wonder":plan,"stock":[0,800,599,0,1000],"tick":0}
+ var u=unit(7)
+ u[1]="university"
+ game.units={7:u}
+ game.selected=[7]
+ game._unhandled_input(key)
+ if game.deck.found!=7:return false
+ game.deck=preload("res://command.gd").new(game)
+ game.deck.unit=u
+ if game.deck.order_blocked("wonder")!="Need 1 more steel":return false
+ game.state.stock[2]=600
+ game.deck.activate("wonder",false)
+ if game.packet.data.kind!="up" or game.packet.data.what!="wonder" or game.packet.data.ids!=[7]:return false
+ plan.sites=[{"i":1,"x":70,"y":70,"ready":1800,"end":4800},{"i":0,"x":196,"y":196,"ready":1900,"end":4900}]
+ if not game.deck.order_blocked("wonder") or not game.wonder_status().contains("South"):return false
+ for site in plan.sites:
+  game._unhandled_input(key)
+  if game.centered!=Vector2(site.x,site.y):return false
+ # Only the first marker is on screen. Its coordinates are projected once.
+ game.focus=Vector2(70,70)
+ game.zoom=1.
+ var original=game.hud
+ var canvas=WonderCanvas.new()
+ game.hud=canvas
+ game.draw_wonders()
+ game.hud=original
+ if canvas.stars!=1 or canvas.labels!=["Building   3:00"]:return false
+ game.state.tick=1800
+ if game.wonder_clock(plan.sites[0])!="Defending   5:00":return false
+ game.state.tick=4800
+ plan.decided=true
+ game.state.win=1
+ return game.wonder_clock(plan.sites[0])=="Complete" and game.result_note().contains("survived")
 
 func _init():
  var setup=ModeGame.new()
