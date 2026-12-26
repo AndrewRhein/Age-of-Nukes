@@ -144,7 +144,7 @@ try{
   send({op:'reset'})
   console.log('nation',civ,'city, queue and refund OK')
  }
- send({op:'solo',count:4,civ:1,name:'Test',level:1,map:0,conquest:true})
+ send({op:'solo',count:4,civ:3,name:'Test',level:1,map:0,conquest:true})
  const land=await next(v=>v.init)
  assert(land.conquest)
  const game=await next(v=>v.stock)

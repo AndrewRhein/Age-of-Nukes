@@ -360,6 +360,8 @@ func flash(s):
  local_notice=s
  until=Time.get_ticks_msec()+1550
 func prices(d):
+ # China copies upgrades that another country already has.
+ if g.state.get("cheap",[]).has(d.k):return d.prices[faction].map(func(n):return ceili(n*.5))
  return d.prices[faction]
 # A kind with this nation's own numbers (engine/doctrine.mjs).
 var specs={}
@@ -734,7 +736,7 @@ func single(u):
  width-=9
  if u[9]>0:
   txt("Construction",detail,y+39,21,INK,width,TITLE)
-  var v=clampf(1.-u[9]/(10.*spec(k,civ).time),0.,1.)
+  var v=clampf(1.-u[9]/(10.*spec(u[1],int(g.session.players[int(u[2])].civ)).time),0.,1.)
   bar(Rect2(detail,y+54,width,12),v,Color("76603e"),Color("609151"))
   txt("%d%% complete"%int(v*100),detail,y+90,15)
   var count=staff.filter(func(a):return a[25]==u[0]).size()

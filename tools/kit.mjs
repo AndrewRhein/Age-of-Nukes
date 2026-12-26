@@ -62,7 +62,7 @@ function load(folder,id,aim=false){
  vm.runInContext(real?(folder===navies?navyKit:landKit):stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
  // Preserve the viewer's group origins while combining the small pieces into rigid parts.
  let src=read(folder+'/'+filename)
-  .replace(/const (T|G|MG|GN|TG|BG|TR|U|E|P|B|cr|cornG) *= *group\(([^()\n]*)\)/g,(all,name,args)=>name==='B'&&!mine&&id!==13&&id!==14?all:'const '+name+'=tagPart("'+name+'",group('+args+'))')
+  .replace(/const (T|G|MG|GN|TG|BG|TR|U|E|P|B|cr|cornG|DISH) *= *group\(([^()\n]*)\)/g,(all,name,args)=>name==='B'&&!mine&&id!==13&&id!==14?all:'const '+name+'=tagPart("'+name+'",group('+args+'))')
   .replace(/const (\w+) = group\(MX, (?:HY, 0, root|0, 0)\);/g,'$& $1.userData.part="rotor";')
   .replace(/const g = group\(TRX, TRY, TRZ\+dz\);/g,'$& g.userData.part="tail";')
  // A shorter stack of the same floors keeps the tower inside the fixed camera.
@@ -412,6 +412,8 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  // Lifts dark army paint to the brightness of the shared vehicles. One number, or one each for red, green and blue.
  // `lit` names planes that wear the same paint and need the same lift.
  if(own?.light&&(!d.air||rotor||own.lit?.includes(k))&&!d.b)model.light=own.light
+ // Its dark coat washes out in the field's light.
+ if(k==='heavyBomber')model.light=[.6,.66,.74]
  if(yaw&&yaw!=='pintle')groups[yaw].rotation.y=0
  if(k==='atGun')groups.BG.rotation.z=.08
  if(k==='mlrs')(groups.B||groups.GN).rotation.z=.23

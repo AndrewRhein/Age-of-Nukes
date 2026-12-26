@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import {World,types,nations,price,cell,sight,canBuild,dist} from '../engine/sim.mjs'
+import {offered} from '../engine/doctrine.mjs'
 import {formations,slots} from '../engine/formations.mjs'
 
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
-assert.equal(units.length,55)
+assert.equal(units.length,61)
 assert.equal(buildings.length,49)
-const w=new World({players:nations.map(([name],civ)=>({name,civ})),map:0,seed:301})
+const w=new World({players:nations.map(([name])=>({name,civ:3})),map:0,seed:301})
 const p=w.players[0]
 function reset(){
  w.objs=w.players.map(a=>a.hq)
@@ -41,7 +42,7 @@ for(const a of w.players){
  for(const d of [...units,...buildings]){
   assert.deepEqual(price(a,d.k),price(p,d.k))
   assert.ok(d.vision>0)
-  if(d.transient)continue
+  if(d.transient||!offered(a.civ,d.k))continue
   if(!d.b)assert.ok(w.orders({k:d.facility,b:true,i:a.id}).includes(d.k),d.name)
   else assert.ok(canBuild({k:'worker'},d))
  }

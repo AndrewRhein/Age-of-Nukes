@@ -468,14 +468,14 @@ func lot(model,x,y):
 # the 0.55 power of length so a bomber reads larger than a fighter without
 # covering a city block. A fighter keeps its current 2.56-tile footprint.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
-const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":46.,"airlift":44.,"awacs":46.,
+const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
  "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
 func air_size(k):
  return 2.556*pow(AIR_LENGTH[k]/19.,.55)
 
 func make(u):
  var id=int(u[0])
- var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
+ var k=u[1] if db.catalog.has(u[1]) or unit_defs[u[1]].has("look") else unit_defs[u[1]].get("art",u[1])
  var seat=int(u[2])
  var civ=int(roster[seat].civ)
  var def=unit_defs[u[1]]
