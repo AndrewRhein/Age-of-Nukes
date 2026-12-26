@@ -1880,7 +1880,7 @@ func _unhandled_input(e):
   if pan:
    if page=="inspect":spin+=e.relative.x*.009
    else:watch.manual();focus=at(size*.5-e.relative).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn);move_camera()
-  if minimoving:focus=mini_click(mouse);move_camera()
+  if minimoving:center_at(mini_click(mouse))
  if not e is InputEventMouseButton:return
  mouse=e.position
  if page=="game" and deck.tree_open:
@@ -1888,7 +1888,7 @@ func _unhandled_input(e):
   return
  if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect" and e.button_index==MOUSE_BUTTON_LEFT:pan=e.pressed
  if page=="game" and state and e.pressed and (mouse.y>=size.y-panel_y or mouse.y<32):
-  if not over() or deck.map_area.has_point(mouse) and e.button_index==MOUSE_BUTTON_LEFT:deck.press(e)
+  if not over() or deck.on_map(mouse) and e.button_index==MOUSE_BUTTON_LEFT:deck.press(e)
   return
  if page=="game" and state and watch.on():
   watch_click(e)

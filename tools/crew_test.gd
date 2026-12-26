@@ -12,12 +12,25 @@ var motion={"cursor":80.}
 # A hidden launcher must draw only its public impact outline.
 class MapInk:
  var outline=PackedVector2Array()
+ var view=Rect2()
  var lines=PackedVector2Array()
  var colors=PackedColorArray()
+ func draw_rect(r,_color,_fill,_width):view=r
  func draw_polyline(points,_color,_width,_smooth):outline=points
  func draw_multiline_colors(points,tints,_width):
   lines=points
   colors=tints
+
+class MapGame extends "res://main.gd":
+ var destinations=[]
+ func move_camera():update_scene=true
+ func order(pt,_id):destinations.append(pt)
+ func click_map(pt,button=MOUSE_BUTTON_LEFT,down=true):
+  var e=InputEventMouseButton.new()
+  e.position=pt
+  e.pressed=down
+  e.button_index=button
+  _unhandled_input(e)
 
 func own(u):return u[2]==0
 func set_place(_k):pass
@@ -60,6 +73,15 @@ func _init():
   quit(43)
   return
  print("Pass: projected impact boundaries, explored resources, depletion, restoration and resize")
+ var game=MapGame.new()
+ for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
+ var navigated=check_navigation(game)
+ game.free()
+ if not navigated:
+  printerr("Minimap click, drag or order landed outside the intended area")
+  quit(44)
+  return
+ print("Pass: minimap camera centering, edge drags, orders and post-match navigation")
  units[3][34]={"phase":"back","load":31,"value":31}
  if deck.job(units[3])!="Route blocked":
   quit(20)
@@ -188,3 +210,58 @@ func check_map(deck):
  deck.reset()
  deck.h=hud
  return deck.supply_lines.is_empty() and deck.supply_colors.is_empty()
+
+func check_navigation(game):
+ game.page="game"
+ game.vis={"textures":{},"mapn":144}
+ game.state={"dead":false,"win":-1}
+ var deck=preload("res://command.gd").new(game)
+ game.deck=deck
+ var ink=MapInk.new()
+ deck.h=ink
+ for observer in [false,true]:
+  game.session={"watch":observer}
+  game.watch.action=true
+  game.zoom=.5 if observer else game.FIELD_ZOOM
+  game.size=Vector2(1920,1080) if observer else Vector2(1280,720)
+  game.vis.mapn=248 if observer else 144
+  deck.top=game.size.y-game.panel_y
+  deck.x1=game.size.x-338.
+  deck.map_layout()
+  var middle=Vector2(game.size.x*.5,(32.+deck.top)*.5)
+  var target=Vector2.ONE*game.vis.mapn*.5+Vector2(-12.5,4.5)
+  game.click_map(deck.map_point(target))
+  if not game.minimoving or game.watch.action or game.screen(target).distance_to(middle)>.01:return false
+  deck.draw_camera_view()
+  if ink.view.get_center().distance_to(deck.map_point(target))>.01:return false
+  var drag=InputEventMouseMotion.new()
+  drag.position=deck.map_point(target+Vector2(9,-8))
+  game._unhandled_input(drag)
+  if game.at(middle).distance_to(target+Vector2(9,-8))>.001:return false
+  drag.position=deck.map_center+Vector2(0,-100)
+  game._unhandled_input(drag)
+  game.click_map(drag.position,MOUSE_BUTTON_LEFT,false)
+  if game.minimoving or game.at(middle).length()>.001:return false
+  # At a corner, the view must end along the two sloping map edges.
+  ink.outline=PackedVector2Array()
+  deck.draw_camera_view()
+  if ink.outline.size()<4 or ink.outline[0]!=ink.outline[-1]:return false
+  if not ink.outline.has(deck.map_point(Vector2.ZERO)):return false
+  for pt in ink.outline:
+   if deck.map_point(deck.mini_click(pt)).distance_to(pt)>.01:return false
+ game.session.watch=false
+ var corner=deck.map_center+Vector2(-90,55)
+ game.click_map(corner)
+ game.click_map(corner,MOUSE_BUTTON_RIGHT)
+ if game.minimoving or game.destinations:return false
+ var rally=Vector2(132.5,110.5)
+ game.click_map(deck.map_point(rally),MOUSE_BUTTON_RIGHT)
+ game.attack=true
+ game.click_map(deck.map_point(rally))
+ if game.destinations.size()!=2 or game.minimoving:return false
+ for pt in game.destinations:
+  if pt.distance_to(rally)>.001:return false
+ # A pending attack must not consume a camera click after victory.
+ game.state.win=0
+ game.click_map(deck.map_center)
+ return game.minimoving and game.destinations.size()==2

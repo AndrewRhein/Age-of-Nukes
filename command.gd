@@ -91,7 +91,7 @@ var owner=0
 var map_center
 var scale_x
 var scale_y
-var map_area
+var map_shape=PackedVector2Array()
 var supply_center=null
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
@@ -147,6 +147,7 @@ func _init(game):
 
 func reset():
  launches.clear()
+ map_shape.clear()
  supply_center=null
  supply_lines.clear()
  supply_colors.clear()
@@ -1070,10 +1071,17 @@ func map_layout():
  var across=float(g.vis.mapn)
  scale_x=131./across
  scale_y=69./across
- map_area=Rect2(x1+34,top+12,270,153)
+ map_shape=PackedVector2Array([map_point(Vector2.ZERO),map_point(Vector2(across,0)),
+  map_point(Vector2.ONE*across),map_point(Vector2(0,across)),map_point(Vector2.ZERO)])
 
 func map_point(p):
  return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-g.vis.mapn)*scale_y)
+
+# Start a gesture only on the painted diamond. Once dragging, mini_click
+# still clamps to the nearest legal tile when the pointer leaves the map.
+func on_map(p):
+ return not map_shape.is_empty() and Geometry2D.is_point_in_polygon(p,map_shape)
+
 func mini_click(p):
  var d=p-map_center
  var sx=d.x/(2.*scale_x)
@@ -1145,15 +1153,26 @@ func draw_supplies():
    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
  if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,2.)
 
+func draw_camera_view():
+ var a=map_point(g.at(Vector2(0,32)))
+ var b=map_point(g.at(Vector2(g.size.x,top)))
+ var view=Rect2(a,b-a)
+ # If the farthest corner fits, the whole view is inside the diamond.
+ var far_corner=(view.get_center()-map_center).abs()+view.size*.5
+ if on_map(map_center+far_corner):
+  border(view,Color.WHITE)
+  return
+ var box_points=PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
+ for outline in Geometry2D.intersect_polygons(box_points,map_shape):
+  outline.append(outline[0])
+  h.draw_polyline(outline,Color.WHITE,1.,true)
+
 func tactical_map():
  var y=top
  map_layout()
- var across=float(g.vis.mapn)
- var vertices=[]
- for v in [Vector2(0,0),Vector2(across,0),Vector2.ONE*across,Vector2(0,across),Vector2.ZERO]:vertices.append(map_point(v))
- h.draw_polyline(vertices,BLACK,7.,true)
- h.draw_polyline(vertices,BRASS,3.5,true)
- h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),vertices[0]))
+ h.draw_polyline(map_shape,BLACK,7.,true)
+ h.draw_polyline(map_shape,BRASS,3.5,true)
+ h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),map_shape[0]))
  h.draw_texture(g.vis.mini,Vector2.ZERO)
  if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
  h.draw_set_transform(Vector2.ZERO)
@@ -1183,10 +1202,7 @@ func tactical_map():
   rect(p.x-rr,p.y-rr,rr*2,rr*2,c)
   if u[1]=="hq":border(Rect2(p-Vector2.ONE*4,Vector2.ONE*8),GOLD)
  for warning in g.state.get("strikes",[]):draw_launch(warning)
- var c1=map_point(g.at(Vector2(0,32)))
- var c2=map_point(g.at(Vector2(g.size.x,top)))
- var view=Rect2(c1,c2-c1)
- if map_area.intersects(view):border(view.intersection(map_area),Color.WHITE)
+ draw_camera_view()
  # Reserve each corner outside the diamond for navigation.
  var score=g.state.get("scores",[0,0])
  var ribbon=Rect2(x1+5,y-28,328,27)
@@ -1325,10 +1341,10 @@ func press(e):
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
- if map_area!=null and map_area.has_point(p):
+ if on_map(p):
   if e.button_index==MOUSE_BUTTON_LEFT:
-   if g.attack or g.choosing_rally or g.intent:g.order(mini_click(p),0)
-   else:g.watch.manual();g.minimoving=true;g.focus=mini_click(p);g.move_camera()
+   if not g.over() and (g.attack or g.choosing_rally or g.intent):g.order(mini_click(p),0)
+   else:g.minimoving=true;g.center_at(mini_click(p))
   elif e.button_index==MOUSE_BUTTON_RIGHT:g.order(mini_click(p),0)
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
