@@ -363,7 +363,7 @@ func test():
     printerr("Truck outside its lane or off the road")
     quit(55)
     return
-   if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<4. or bounds.size.x>5.5):
+   if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<4. or bounds.size.x>5.5 or not is_equal_approx(rig.body.scale.x,1.5*m.s)):
     printerr("Vessel misses waterline or exceeds ship scale")
     quit(56)
     return
@@ -624,18 +624,20 @@ func test():
     printerr("Kneeling recoil missing ",k)
     quit(7)
     return
-  if k in ["tank","lav","destroyer"]:
+  if k in ["tank","lav","ship","cargo"]:
    # Pulling away squats the hull, raises dust or a wake, and the hull settles when it stops.
    var start=u[3]
    for j in 8:
     u[3]=start+.02*j*j
     vis.update(u,1./30.,5.+j/30.,false)
-   if rig.body.rotation.z<=.002 or not rig.has("trail") or not rig.trail.emitting:
+   var sea=vis.db.types[k].get("sea",false)
+   var moving=rig.has("wake") and rig.wake.visible and not rig.has("shadow") if sea else rig.body.rotation.z>.002 and rig.has("trail") and rig.trail.emitting
+   if not moving:
     printerr("Missing hull squat or trail ",k," ",rig.body.rotation.z)
     quit(68)
     return
    for j in 90:vis.update(u,1./30.,6.+j/30.,false)
-   if rig.trail.emitting or (k!="destroyer" and absf(rig.body.rotation.z)>.002):
+   if (sea and rig.wake.visible) or (not sea and (rig.trail.emitting or absf(rig.body.rotation.z)>.002)):
     printerr("Hull did not settle ",k)
     quit(69)
     return

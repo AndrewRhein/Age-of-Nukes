@@ -473,6 +473,7 @@ const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":5
 func air_size(k):
  return 2.556*pow(AIR_LENGTH[k]/19.,.55)
 
+const CARGO_SCALE=1.5
 func make(u):
  var id=int(u[0])
  var k=u[1] if db.catalog.has(u[1]) or unit_defs[u[1]].has("look") else unit_defs[u[1]].get("art",u[1])
@@ -498,6 +499,9 @@ func make(u):
  if model and u[1]!=k:
   model=model.duplicate()
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
+ if model and u[1]=="cargo":
+  model=model.duplicate()
+  model.s*=CARGO_SCALE
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"look":id,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
  if model:
@@ -507,7 +511,7 @@ func make(u):
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])
- if not def.get("surface",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
+ if not def.get("surface",false) and not def.get("sea",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
  if def.get("surface",false) and k!="pipe" and not (model and model.get("flat",false)):
   var paving=PlaneMesh.new()
   paving.size=Vector2(size,size)
@@ -597,6 +601,19 @@ func update(u,dt,time,instant=false):
    rig.deck=at
    rig.deck_frame=int(u[14])
  var q=1.0 if rig.first or instant else 1.-exp(-dt*20.)
+ var sailing=d.get("sea",false) and not d.get("buoy",false)
+ var position=Vector3(u[3],0.,u[4])
+ if sailing and not rig.first:
+  # Ease small course corrections, but never turn a replay jump into
+  # a high speed crossing or leave the hull short of its paused position.
+  if instant or a.position.distance_squared_to(position)>=1.:
+   q=1.
+   rig.motion_time=time
+   rig.speed=0.
+  elif dt>0.:
+   position=a.position.lerp(position,1.-exp(-dt*14.))
+   q=1.-exp(-dt*5.)
+  else:q=1.
  var angle=u[5] if not d.get("b",false) or u[1]=="airport" else 0.
  var gun=u[6]
  var turn=angle_difference(rig.yaw,angle)
@@ -645,7 +662,7 @@ func update(u,dt,time,instant=false):
     var diameter=.27 if u[1]=="fighter" else .39
     jet.scale=Vector3((.19+.88*thrust)*pulse,diameter*(.71+.29*thrust),1.)
  rig.gun=gun
- a.position=Vector3(u[3],0.,u[4])
+ a.position=position
  if not d.get("b",false) and not d.get("air",false) and not d.get("sea",false):a.position.y=deck_height(u[3],u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
  if rig.has("taxi_scale"):
@@ -659,7 +676,6 @@ func update(u,dt,time,instant=false):
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
   b.position.y=-model.dive*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
-  rig.shadow.visible=rig.prog<.5
  if rig.has("shadow"):
   if k=="gate":
    rig.turned=int(u[14])%2==1
@@ -669,7 +685,7 @@ func update(u,dt,time,instant=false):
   rig.fire=0.
   rig.last=u[16]
   rig.shots=rig.get("shots",0)+1
- if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
+ if model and model.get("kit",false) and rig.fire==0. and not model.turret and not sailing:rig.yaw=angle
  rig.fire+=dt
  if u[1]=="airport":
   # The simulation opens the hangar doors ahead of a departure and for an
@@ -1105,8 +1121,9 @@ func vehicle_motion(rig,d,u,time):
  var heave=0.
  if sea:
   var phase=float(u[0])*1.7
-  pitch+=.018*sin(time*.8+phase)
-  roll+=.03*sin(time*.6+phase*1.3)
+  # Do not amplify small tick-to-tick speed changes at a long bow.
+  pitch=.003*accel+.014*sin(time*.8+phase)
+  roll=roll*.45+.025*sin(time*.6+phase*1.3)
   heave=.025*sin(time*1.1+phase)
  var ease=1.-exp(-dt*7.)
  rig.pitch=lerpf(rig.get("pitch",0.),pitch,ease)
@@ -1118,26 +1135,48 @@ func vehicle_motion(rig,d,u,time):
  rig.body.rotation.z=rig.pitch+rock*cos(rel)
  rig.body.rotation.x=rig.roll-rock*sin(rel)
  if sea and not d.get("sub",false):rig.body.position.y=heave
+ if sea:
+  update_wake(rig,heading,speed)
+  return
  if throttle:return
  var moving=absf(speed)>.35
  if moving and not rig.has("trail"):
-  rig.trail=trail(rig,sea)
+  rig.trail=trail(rig)
  if rig.has("trail"):
   var back=-heading*rig.model.footprint[0]*.5
-  rig.trail.position=back+Vector3(0.,.04 if sea else .08,0.)
+  rig.trail.position=back+Vector3(0.,.08,0.)
   rig.trail.emitting=moving
 
-func trail(rig,sea):
+# One shared waterline mesh instead of a particle emitter per ship.
+var wake_mesh
+func update_wake(rig,heading,speed):
+ if throttle or speed<.08 or rig.prog>=.5:
+  if rig.has("wake"):rig.wake.visible=false
+  return
+ if not wake_mesh:
+  wake_mesh=PlaneMesh.new()
+  var foam=ShaderMaterial.new()
+  foam.shader=preload("res://wake.gdshader")
+  wake_mesh.material=foam
+ if not rig.has("wake"):rig.wake=piece(rig.root,wake_mesh,null)
+ var length=minf(3.,speed*1.35)
+ var width=rig.model.footprint[1]*rig.model.s
+ rig.wake.visible=true
+ rig.wake.rotation.y=-rig.yaw
+ rig.wake.position=-heading*(rig.length*.43+length*.5)+Vector3.UP*.025
+ rig.wake.scale=Vector3(length*.5,1.,width*.52+length*.28)
+
+func trail(rig):
  var p=CPUParticles3D.new()
- p.amount=18 if sea else 14
- p.lifetime=1.6 if sea else 1.1
+ p.amount=14
+ p.lifetime=1.1
  p.local_coords=false
  p.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
  var w=rig.model.footprint[1]*.4
  p.emission_box_extents=Vector3(.08,.02,maxf(.08,w))
  p.direction=Vector3(0.,1.,0.)
  p.spread=60.
- p.gravity=Vector3(0.,-.05 if sea else .12,0.)
+ p.gravity=Vector3(0.,.12,0.)
  p.initial_velocity_min=.05
  p.initial_velocity_max=.25
  p.scale_amount_min=.6
@@ -1147,12 +1186,12 @@ func trail(rig,sea):
  grow.add_point(Vector2(1.,1.))
  p.scale_amount_curve=grow
  var fade=Gradient.new()
- var tint=Color(.93,.96,.98) if sea else Color(.62,.55,.43)
- fade.set_color(0,Color(tint,.55 if sea else .42))
+ var tint=Color(.62,.55,.43)
+ fade.set_color(0,Color(tint,.42))
  fade.set_color(1,Color(tint,0.))
  p.color_ramp=fade
  var quad=QuadMesh.new()
- quad.size=Vector2.ONE*(.5 if sea else .42)
+ quad.size=Vector2.ONE*.42
  var mat=StandardMaterial3D.new()
  mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1452,6 +1491,7 @@ func retire(f):
  rig.scorched=false
  rig.puffed=0.
  if rig.has("trail"):rig.trail.emitting=false
+ if rig.has("wake"):rig.wake.visible=false
  if rig.has("jets"):
   for jet in rig.jets:jet.visible=false
  if death in FALL:

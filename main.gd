@@ -96,6 +96,8 @@ var msg=""
 var match_msg=""
 var chatting=false
 var update_scene=true
+var unit_view_dirty=true
+var animated_units=[]
 
 func _ready():
  get_window().min_size=Vector2i(1024,600)
@@ -277,6 +279,7 @@ func receive(p):
   clear()
   state={}
   units.clear()
+  animated_units.clear()
   last_seen.clear()
   scouted_buildings.clear()
   survey=0
@@ -348,6 +351,7 @@ func receive(p):
     vis.remove(nid)
     vis.plant(node)
   units=fresh
+  unit_view_dirty=true
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()
   motion.push(p.tick,units)
@@ -386,6 +390,7 @@ func reconcile_replay(correction):
  if hover>stable:hover=-1
  waiting_fx.clear()
  motion.reset(true)
+ unit_view_dirty=true
  checked=Vector2(-1,-1)
  check={}
 
@@ -484,6 +489,7 @@ func move_camera():
  camera.look_at(center)
  if vis and vis.outlines:vis.outlines.sync(camera,size)
  update_scene=true
+ unit_view_dirty=true
 
 func screen(pt,h=0.):
  var d=pt-focus
@@ -499,6 +505,30 @@ func proj(p):
 func on_screen(p,pad):
  var v=screen(p)
  return v.x>=-pad and v.x<size.x+pad and v.y>=-pad and v.y<size.y+pad
+
+# Culling uses the latest sight-filtered snapshot, not interpolated positions.
+# Between packets and camera changes only the visible animations need work.
+func draw_units(dt):
+ var rebuild=unit_view_dirty
+ if rebuild:
+  animated_units.clear()
+  unit_view_dirty=false
+ for u in (units.values() if rebuild else animated_units):
+  if rebuild and not on_screen(Vector2(u[3],u[4]),170*zoom):
+   var id=int(u[0])
+   if vis.objs.has(id):vis.remove(id)
+   continue
+  var building=db.types[u[1]].get("b",false)
+  var pose=motion.sample(u) if not building or u[1] in ["atGun","flak"] else u
+  if u[1]=="silo" and u[14]>0:
+   pose=u.duplicate()
+   pose[14]=maxf(0.,u[14]+motion.cursor-state.tick)
+  vis.update(pose,dt,visual_clock)
+  if rebuild:
+   if building and u[1] not in ["atGun","flak","silo","airport"]:
+    var rig=vis.objs[int(u[0])]
+    if rig.has("tile") and rig.model.get("flat",false) and not rig.tile.has("anim"):continue
+   animated_units.append(u)
 
 func adjust_view():
  var win=get_window()
@@ -554,15 +584,7 @@ func _process(dt):
   epilogue=epilogue+dt if state.win!=-1 else 0.
   vis.fx.set_clock(motion.cursor*.1+epilogue)
   vis.throttle=zoom<.81 or (units.size()>155 and zoom<1.6)
-  for u in units.values():
-   var id=int(u[0])
-   if on_screen(Vector2(u[3],u[4]),170*zoom):
-    var pose=motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u
-    if u[1]=="silo" and u[14]>0:
-     pose=u.duplicate()
-     pose[14]=maxf(0.,u[14]+motion.cursor-state.tick)
-    vis.update(pose,0. if state.pause else dt*pace,visual_clock)
-   elif vis.objs.has(id):vis.remove(id)
+  draw_units(0. if state.pause else dt*pace)
   dispatch_effects()
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
@@ -1232,6 +1254,7 @@ func inspect():
  vis.study_skin=mini(vis.study_skin,maxi(0,styles.size()-1))
  if styles:model=styles[vis.study_skin]
  if model.get("kit",false):zoom=clampf(22./model.span,1.6,22.)
+ if k=="cargo":zoom/=vis.CARGO_SCALE
  if k=="airport":zoom=2.55
  spin=.1
  move_camera()
