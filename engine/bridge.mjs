@@ -16,6 +16,9 @@ socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
 let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=[],online=false
 let survey=0
+// Once the client asks for changes only, a snapshot leaves out every unit
+// whose row is the same as in the one before.
+let changes=false,told=new Map()
 let replay=null
 // Watching a match between computer players. No seat is the viewer's own: the
 // seat they follow only decides whose supplies and orders the snapshot details.
@@ -66,6 +69,7 @@ function fixture(){
  w.recount()
 }
 function terrain(){
+ told.clear()
  const nodes=w.objs.filter(u=>u.i<0)
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
@@ -138,6 +142,22 @@ function breaks(world,player){
  placement.prepare()
  return pipeBreaks(world,player,placement)
 }
+function report(news,units){
+ if(!changes){send(news);return}
+ // A corrected timeline may reuse ids, so the client starts over too.
+ if(news.correction)told.clear()
+ const now=new Map(),rows=[],gone=[]
+ news.full=!told.size
+ for(const u of units){
+  const row=JSON.stringify(u)
+  now.set(u[0],row)
+  if(told.get(u[0])!==row)rows.push(row)
+ }
+ for(const id of told.keys())if(!now.has(id))gone.push(id)
+ told=now
+ news.gone=gone
+ socket.write(JSON.stringify(news).slice(0,-1)+',"units":['+rows.join(',')+']}\n')
+}
 function snapshot(){
  if(socket.writableLength>500000)return
  // A late order may take several slices to reconstruct. Never publish
@@ -189,11 +209,12 @@ function snapshot(){
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),market:marketView(w.market,p),cheap:trait(p,'copies')?[...p.known].filter(k=>!p.tech[k]&&techPrice(p,k)<1):[],rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
+ const news={producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),market:marketView(w.market,p),cheap:trait(p,'copies')?[...p.known].filter(k=>!p.tech[k]&&techPrice(p,k)<1):[],rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
   ...watch?{board,rate:round(rate())}:{},
   // A viewer only needs the news that concerns the whole match.
-  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,units,fx,correction,
-  surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500})
+  note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
+  surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500}
+ report(news,units)
 }
 async function api(op,extra={}){
  const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(8000)}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
@@ -232,6 +253,7 @@ async function sync(gen){
  }
 }
 async function handle(m){
+ if(m.op==='changes'){changes=true;told.clear();return}
  if(m.op==='resign'&&online){
   api('sync',{q:[{kind:'giveup',ids:[],x:0,y:0,target:0,what:''}],batch:randomUUID(),after:0}).catch(()=>{})
   return

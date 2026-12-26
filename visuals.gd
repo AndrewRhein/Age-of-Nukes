@@ -248,6 +248,13 @@ func launcher_length(f):
  if rig and rig.has("length"):return float(rig.length)
  return 1.
 
+# The same maps, already unpacked by intake.gd.
+func show_fog(sight,light,overlay):
+ visibility=sight
+ if shade:shade.update(overlay)
+ else:shade=ImageTexture.create_from_image(overlay)
+ fog.update(light)
+
 func set_fog(b64,mask):
  if b64.is_empty():return
  var img=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,Marshalls.base64_to_raw(b64))

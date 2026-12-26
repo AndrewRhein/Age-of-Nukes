@@ -17,6 +17,8 @@ var token
 var pid=-1
 var ready_net=false
 var inbox=PackedByteArray()
+var intake=preload("res://intake.gd").new()
+var deck_due=false
 var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
@@ -146,6 +148,7 @@ func _ready():
  hud.queue_redraw()
 
 func _exit_tree():
+ intake.close()
  if peer:peer.disconnect_from_host()
  if pid>0 and OS.is_process_running(pid):OS.kill(pid)
  server.stop()
@@ -179,76 +182,79 @@ func network():
   while true:
    var i=inbox.find(10,pos)
    if i<0:break
-   lap("")
-   var packet=JSON.parse_string(inbox.slice(pos,i).get_string_from_utf8())
+   intake.give(inbox.slice(pos,i))
    pos=i+1
-   lap("  parse")
-   if not ready_net:
-    if not packet is Dictionary or packet.get("token","")!=token:
-     peer.disconnect_from_host()
-     inbox.clear()
-     peer=null
-     return
-    ready_net=true
-    server.stop()
-    home()
-    # The launcher promotes a staged build only after both processes are ready.
-    for arg in OS.get_cmdline_user_args():
-     if arg.begins_with("--ready="):
-      var nonce=arg.trim_prefix("--ready=")
-      if nonce.length()==32 and nonce.is_valid_hex_number(false):
-       var marker=FileAccess.open(OS.get_executable_path().get_base_dir().path_join("ready-"+nonce),FileAccess.WRITE)
-       if marker:
-        marker.store_string("ok")
-        marker.close()
-    if test=="lobby":open_lobby()
-    if test=="setup":setup_ui()
-    if test=="host":host_ui()
-    if test=="room":qa_room()
-    if test in ["seats","teams"]:
-     # Twelve seats in six teams of two on the setup screen, then a match.
-     profile.mode=0;profile.map=3;profile.size=3;profile.count=12
-     for s in MAX_SEATS:profile.seats[s].team=int(s/2)+1
-     setup_ui()
-     if test=="teams":start_setup()
-    if test=="launch":
-     # Start from the setup screen with non-default seats and options.
-     setup_ui()
-     profile.map=5;profile.size=1;profile.count=3;profile.pop=2;profile.god=true;profile.reveal=2;profile.era=1;profile.resources=2
-     set_color(6,1)
-     set_civ(0,2)
-     start_setup()
-    if test=="watchsetup":watch_ui()
-    if test=="perf":
-     # A long match of computer players, then ten seconds of measurements.
-     profile.mode=int(OS.get_environment("IT_MODE")) if OS.get_environment("IT_MODE") else 1
-     profile.map=0;profile.size=3;profile.count=int(OS.get_environment("IT_SEATS")) if OS.get_environment("IT_SEATS") else 6
-     profile.level=1;profile.resources=2;profile.pop=4;profile.god=true
-     if OS.get_environment("IT_STRESS"):play(false,true)
-     else:
-      watch_ui()
-      start_setup()
-    if test=="watch":
-     # Computer players only, set up on the screen the menu opens.
-     var seats=int(OS.get_environment("IT_SEATS")) if OS.get_environment("IT_SEATS") else 4
-     profile.mode=int(OS.get_environment("IT_MODE")) if OS.get_environment("IT_MODE") else 1
-     profile.map=0;profile.size=2;profile.count=seats;profile.level=0;profile.resources=2;profile.god=true
+  if pos:inbox=inbox.slice(pos)
+ # Read on another thread, applied here in the order they came.
+ for packet in intake.take():
+  if not peer:return
+  if not ready_net:
+   if not packet is Dictionary or packet.get("token","")!=token:
+    peer.disconnect_from_host()
+    inbox.clear()
+    peer=null
+    return
+   ready_net=true
+   server.stop()
+   # From now on a snapshot only carries the units that changed.
+   send({"op":"changes"})
+   home()
+   # The launcher promotes a staged build only after both processes are ready.
+   for arg in OS.get_cmdline_user_args():
+    if arg.begins_with("--ready="):
+     var nonce=arg.trim_prefix("--ready=")
+     if nonce.length()==32 and nonce.is_valid_hex_number(false):
+      var marker=FileAccess.open(OS.get_executable_path().get_base_dir().path_join("ready-"+nonce),FileAccess.WRITE)
+      if marker:
+       marker.store_string("ok")
+       marker.close()
+   if test=="lobby":open_lobby()
+   if test=="setup":setup_ui()
+   if test=="host":host_ui()
+   if test=="room":qa_room()
+   if test in ["seats","teams"]:
+    # Twelve seats in six teams of two on the setup screen, then a match.
+    profile.mode=0;profile.map=3;profile.size=3;profile.count=12
+    for s in MAX_SEATS:profile.seats[s].team=int(s/2)+1
+    setup_ui()
+    if test=="teams":start_setup()
+   if test=="launch":
+    # Start from the setup screen with non-default seats and options.
+    setup_ui()
+    profile.map=5;profile.size=1;profile.count=3;profile.pop=2;profile.god=true;profile.reveal=2;profile.era=1;profile.resources=2
+    set_color(6,1)
+    set_civ(0,2)
+    start_setup()
+   if test=="watchsetup":watch_ui()
+   if test=="perf":
+    # A long match of computer players, then ten seconds of measurements.
+    profile.mode=int(OS.get_environment("IT_MODE")) if OS.get_environment("IT_MODE") else 1
+    profile.map=0;profile.size=3;profile.count=int(OS.get_environment("IT_SEATS")) if OS.get_environment("IT_SEATS") else 6
+    profile.level=1;profile.resources=2;profile.pop=4;profile.god=true
+    if OS.get_environment("IT_STRESS"):play(false,true)
+    else:
      watch_ui()
      start_setup()
-    if test=="options":options_ui()
-    if test=="models":menu_mode="models";home()
-    if test in ["desert","oasis","dunes"]:
-     profile.map=["desert","oasis","dunes"].find(test)+3
-     play(false,false)
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market"]:
-     if test=="strategy":profile.civ=1
-     if test=="market":profile.god=true
-     if test=="foreign":profile.civ=2
-     if test_civ>=0:profile.civ=test_civ
-     play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
-    if test=="inspect":inspect()
-   elif packet is Dictionary:receive(packet)
-  if pos:inbox=inbox.slice(pos)
+   if test=="watch":
+    # Computer players only, set up on the screen the menu opens.
+    var seats=int(OS.get_environment("IT_SEATS")) if OS.get_environment("IT_SEATS") else 4
+    profile.mode=int(OS.get_environment("IT_MODE")) if OS.get_environment("IT_MODE") else 1
+    profile.map=0;profile.size=2;profile.count=seats;profile.level=0;profile.resources=2;profile.god=true
+    watch_ui()
+    start_setup()
+   if test=="options":options_ui()
+   if test=="models":menu_mode="models";home()
+   if test in ["desert","oasis","dunes"]:
+    profile.map=["desert","oasis","dunes"].find(test)+3
+    play(false,false)
+   if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market"]:
+    if test=="strategy":profile.civ=1
+    if test=="market":profile.god=true
+    if test=="foreign":profile.civ=2
+    if test_civ>=0:profile.civ=test_civ
+    play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+   if test=="inspect":inspect()
+  elif packet is Dictionary:receive(packet)
 
 func receive(p):
  if p.has("error"):
@@ -333,12 +339,15 @@ func receive(p):
   if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
   state=p
   lap("")
-  var fresh={}
-  for u in state.units:fresh[int(u[0])]=u
+  # Units that did not change keep the very same row.
+  var fresh={} if p.get("full",true) else units.duplicate()
+  fresh.merge(p.rows if p.has("rows") else preload("res://intake.gd").new_rows(p),true)
+  for id in p.get("gone",[]):fresh.erase(int(id))
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   lap("  rows")
-  vis.set_fog(state.fog,state.shade)
+  if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
+  else:vis.set_fog(state.fog,state.shade)
   lap("  fog")
   update_intel(fresh,vis.visibility,ending_god)
   lap("  intel")
@@ -372,8 +381,9 @@ func receive(p):
   view_dirty=true
   lap("  scenery")
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
-  deck.update_data()
-  lap("  deck")
+  # The panel's lists can wait for a frame that has no news to digest.
+  if deck_due or not deck.buttons:deck.update_data()
+  deck_due=true
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
   waiting_fx.append_array(p.fx)
@@ -572,7 +582,13 @@ func _process(dt):
  for i in range(order_marks.size()-1,-1,-1):
   order_marks[i].age+=dt
   if order_marks[i].age>=.66:order_marks.remove_at(i)
+ var before=int(state.get("tick",-1))
  network()
+ if deck_due and int(state.get("tick",-1))==before:
+  deck_due=false
+  lap("")
+  deck.update_data()
+  lap("  deck")
  lap("network")
  timer+=dt
  elapsed+=dt
