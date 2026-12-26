@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Use the real plant and sheet paths with a tiny stand-in texture. No full art bake.
+# Use the checked-in nature sheet and a small stand-in fog texture.
 class Field extends "res://visuals.gd":
  func _init():
   scene=Node3D.new()
@@ -8,7 +8,7 @@ class Field extends "res://visuals.gd":
   palette=[Color.WHITE]
   var img=Image.create_empty(208,208,false,Image.FORMAT_L8)
   fog=ImageTexture.create_from_image(img)
-  textures.nature=fog
+  load_nature()
 
 var failures=0
 
@@ -78,9 +78,48 @@ func check_clicks():
  field.plant(oak)
  field.plant(pine)
  check(game.pick(game.screen(base,.5))==51,"Distant sprite lost its click target")
- field.detailed_nature=true
- field.remove(51)
+ # Sample opaque and clear regions of the contributor's sheet. At this
+ # overlap the cursor is centered on the pine but the oak is in front.
+ for zoom in [.45,.8,1.1]:
+  game.zoom=zoom
+  var crown=game.screen(base)+Vector2(-38,-38)*zoom
+  var cross=game.screen(base)+Vector2(20,-43)*zoom
+  check(game.pick(crown)==51,"Distant oak crown missed")
+  check(game.pick(cross)==51,"Distant click went through the nearer oak")
+  check(game.pick(game.screen(base)+Vector2(-50,-65)*zoom)==-1,"Clear atlas pixel intercepted a click")
+  field.visibility.set_pixel(20,14,Color8(108,108,108))
+  check(game.pick(cross)==52 and game.pick(crown)==-1,"Hidden sprite intercepted a click")
+  field.visibility.set_pixel(20,14,Color.WHITE)
  field.remove(52)
+ var log_tip=game.screen(base)+Vector2(-68,12)*game.zoom
+ game.nodes[51]=oak+[1]
+ field.plant(game.nodes[51])
+ check(game.pick(log_tip)==51,"Fallen log beyond the crown missed")
+ check(game.pick(game.screen(base)+Vector2(-38,-38)*game.zoom)==-1,"Cut tree retained its sprite crown")
+ game.state.breaks=[]
+ game.field_order(game.at(log_tip),game.pick(log_tip))
+ check(game.command.target==51 and game.order_marks.back().point==base,"Gather order missed the log's original tile")
+ game.nodes[51]=oak
+ field.plant(oak)
+ check(game.pick(log_tip)==-1,"Restored tree retained a fallen log")
+ # Recycle the same sprite root for an ore deposit, then mine it.
+ field.remove(51)
+ var ore=[53,base.x,base.y,8,1.22,2]
+ game.index_resources([ore])
+ field.plant(ore)
+ var ridge=game.screen(base)+Vector2(-20,-6)*game.zoom
+ check(game.pick(ridge)==53,"Ore ridge missed after sprite reuse")
+ game.nodes[53]=ore+[2]
+ field.plant(game.nodes[53])
+ check(game.pick(ridge)==-1,"Depleted ore retained its full silhouette")
+ field.remove(53)
+ var bush=[54,base.x,base.y,10,1.22,0]
+ game.index_resources([bush])
+ field.plant(bush)
+ check(game.pick(game.screen(base)+Vector2(-15,-6)*game.zoom)==54,"Berry bush edge missed")
+ field.remove(54)
+ game.index_resources([oak])
+ field.detailed_nature=true
  game.nodes[51]=oak+[1]
  field.plant(game.nodes[51])
  check(game.pick(game.screen(base,.1))==51 and game.pick(game.screen(base,1.5))==-1,"Felled tree kept its crown")
@@ -280,5 +319,5 @@ func _init():
  check_clicks()
  check_reuse()
  field.scene.free()
- if not failures:print("Pass: resource reuse, harvest continuity, rock veins, grain, shadows, oil gauges, dry caps, fog memory, replay, canopy picking and resource orders")
+ if not failures:print("Pass: resource reuse, harvest continuity, rock veins, grain, shadows, oil gauges, dry caps, fog memory, replay, mesh and sprite picking and resource orders")
  quit(1 if failures else 0)

@@ -1454,7 +1454,7 @@ func pick(p):
   var highest=-INF
   var tile=at(p)
   var ray_origin=Vector3(tile.x,0.,tile.y)+VIEW_OFFSET*6.
-  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom):
+  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom,vis.detailed_nature):
    if not visible_resource(id):continue
    var n=nodes[id]
    # On this downward orthographic ray the highest intersection is

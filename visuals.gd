@@ -91,7 +91,7 @@ func _init(parent):
  unit_defs=db.types
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships"]:
   textures[key]=load("res://art/"+key+".webp")
- textures.nature=load("res://art/nature.png")
+ load_nature()
  textures.shared=load("res://art/shared.png")
  textures.tops=load("res://art/tops.png")
  for model in db.catalog.values():
@@ -303,6 +303,15 @@ var detailed_nature=true
 # hidden roots attached to the scene so those strips can reuse their nodes.
 const SPARE_PLANT_LIMIT=128
 var spare_plants=[]
+var nature_mask=BitMap.new()
+var nature_frame:Vector2i
+func load_nature():
+ textures.nature=load("res://art/nature.png")
+ # Match sprite.gdshader's alpha cutoff. Keep one bit per atlas pixel
+ # and avoid a texture readback during hover or on each zoom change.
+ nature_mask.create_from_image_alpha(textures.nature.get_image(),.32)
+ nature_frame=nature_mask.get_size()/Vector2i(nature.cols,nature.rows)
+
 func plant(o):
  var id=int(o[0])
  var rig=objs.get(id)
@@ -346,17 +355,31 @@ func plant(o):
   img.custom_aabb=img.mesh.get_aabb().grow(.06)
  else:
   img.mesh=quad
-  img.material_override=sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor)
+  var slot=int(frames[stage])
+  var cols=int(nature.cols)
+  rig.sprite_origin=Vector2i(slot%cols,int(slot/cols))*nature_frame
+  img.material_override=sheet("nature",slot,cols,int(nature.rows),0,nature.anchor)
   img.rotation.y=0.
   img.scale=Vector3.ONE*s*nature.span
   img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
  rig.root.show()
 
+# Undo sprite.gdshader's isometric projection at the ray's ground point.
+# Above the foot the sprite is upright. Below it the image lies flat.
+func sprite_height(rig,ground:Vector3)->float:
+ var delta=ground-rig.root.position
+ var span=rig.img.scale.x
+ var uv=Vector2(.5,nature.anchor)+Vector2((delta.x-delta.z)*.707107,(delta.x+delta.z)*.353553)/span
+ if not Rect2(0,0,1,1).has_point(uv):return -INF
+ var pixel=rig.sprite_origin+Vector2i(uv*Vector2(nature_frame))
+ if not nature_mask.get_bitv(pixel):return -INF
+ return maxf(0.,(nature.anchor-uv.y)*span*1.154701)
+
 # Godot caches the triangle mesh on each shared nature model. Transform
 # the camera ray into its local space, including the plant's yaw and scale.
 func resource_height(id,origin:Vector3,direction:Vector3)->float:
  var rig=objs[id]
- if not rig.detailed:return -INF
+ if not rig.detailed:return sprite_height(rig,origin-direction*(origin.y/direction.y))
  var pose=rig.root.transform*rig.img.transform
  var inverse=pose.affine_inverse()
  var shape=rig.img.mesh.generate_triangle_mesh()
