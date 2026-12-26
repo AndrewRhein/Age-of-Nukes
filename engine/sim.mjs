@@ -1489,7 +1489,12 @@ export class World{
  const yieldA=yieldsTo(a,b,this.tick),yieldB=yieldsTo(b,a,this.tick)
  if(!yieldA&&!yieldB)continue
  let dx=a.x-b.x,dy=a.y-b.y;if(!dx&&!dy)dx=.1;
- let gap=Math.hypot(dx,dy),limit=(reach(a,-dx,-dy)+reach(b,dx,dy))*(a.move||b.move?.94:.72);
+ // Most broad-phase pairs cannot touch even nose to nose. Test only
+ // after earlier corrections, then share the exact gap for both hulls.
+ const clearance=a.move||b.move?.94:.72
+ const max=(a.radius+b.radius+(a.ext||0)+(b.ext||0))*clearance+.00001
+ if(dx*dx+dy*dy>max*max)continue
+ const gap=Math.hypot(dx,dy),limit=(reach(a,-dx,-dy,gap)+reach(b,dx,dy,gap))*clearance
  let push=(limit-gap)*.13;
  if(push>0)for(let o of [a,b]){
  if(o===a?!yieldA:!yieldB)continue
