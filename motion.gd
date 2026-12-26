@@ -8,6 +8,10 @@ var following={}
 var weight=1.
 var playing=false
 var buffer=1.22
+# The step on screen: its ticks, and whether it changed since last asked.
+var from_tick=0.
+var to_tick=1.
+var stepped=true
 
 func reset(net):
  frames.clear()
@@ -16,6 +20,7 @@ func reset(net):
  prev={}
  following={}
  buffer=2.7 if net else 1.22
+ stepped=true
 
 func push(tick,units):
  if frames and tick==frames.back()[0]:
@@ -42,8 +47,13 @@ func advance(dt,speed,stopped):
    var adjust=clampf((delta-buffer+.5)*.07,-.08,.12)
    cursor=clampf(cursor+dt*10.*speed*(1.+adjust),maxf(latest-buffer-2.,frames[0][0]),latest)
  while frames.size()>2 and cursor>=frames[1][0]:frames.pop_front()
- prev=frames.front()[1]
- following=frames[1][1] if frames.size()>1 else prev
+ var start=frames.front()[1]
+ var end=frames[1][1] if frames.size()>1 else start
+ if not is_same(start,prev) or not is_same(end,following):stepped=true
+ prev=start
+ following=end
+ from_tick=frames.front()[0]
+ to_tick=frames[1][0] if frames.size()>1 else from_tick
  weight=clampf((cursor-frames[0][0])/maxf(.001,frames[1][0]-frames[0][0]),0.,1.) if frames.size()>1 else 1.
 
 func sample(u):

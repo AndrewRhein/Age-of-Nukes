@@ -37,7 +37,7 @@ const encode=m=>{
 }
 return {blobs,seen,encode}
 }
-// The entries of a written file: vertex count, realistic or not, and the raw arrays.
+// The entries of blobs: vertex count, realistic or not, and the raw arrays.
 export function readMeshes(file){
  const out=[]
  for(let at=0;at<file.length;){

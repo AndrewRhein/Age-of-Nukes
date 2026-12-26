@@ -77,6 +77,8 @@ class Forest:
    if set_tree(d[0],d[1]==0):changed=true
   if changed:texture.update(image)
 var throttle=false
+# Batched drawing of the units in a match. Null on the model screens and in tests.
+var crowd
 const layered=["tank","bradley","humvee","arty","ship"]
 const crew=["rifle","rocket","worker"]
 const lengths={
@@ -125,11 +127,15 @@ func _init(parent):
  fx=preload("res://projectiles.gd").new(scene,textures.effects,team_mats,meshes,db.get("rounds",{}))
  fx.locate=func(id):
   var rig=objs.get(id)
+  if rig and crowd:crowd.sync(rig)
   return rig.root.position if rig and is_instance_valid(rig.root) else null
 
 # Every mesh of one baked file, added to the end of the list.
-# tools/mesher.mjs writes these files: per mesh its vertex count, the packed
-# length and the vertex arrays, compressed.
+# tools/slim.mjs writes these files: per mesh its vertex count, how much of it
+# each lighter version needs, the packed length and the vertex arrays.
+# Pixels per tile the far, middle and near versions are made for.
+const DETAIL=[30.,48.,104.]
+var counting=PackedInt32Array()
 func load_meshes(path):
  var file=FileAccess.open(path,FileAccess.READ)
  while file.get_position()<file.get_length():
@@ -137,6 +143,7 @@ func load_meshes(path):
   # The top bit marks a realistic model with height map coordinates in UV2.
   var real=size>=2147483648
   size&=2147483647
+  var share=[file.get_32(),file.get_32(),file.get_32()]
   var raw=file.get_buffer(file.get_32()).decompress(size*(56 if real else 48),FileAccess.COMPRESSION_ZSTD)
   var data=[]
   data.resize(Mesh.ARRAY_MAX)
@@ -145,8 +152,15 @@ func load_meshes(path):
   data[Mesh.ARRAY_COLOR]=raw.slice(size*24,size*40).to_color_array()
   data[Mesh.ARRAY_TEX_UV]=raw.slice(size*40,size*48).to_vector2_array()
   if real:data[Mesh.ARRAY_TEX_UV2]=raw.slice(size*48,size*56).to_vector2_array()
+  # Lighter versions are the start of the same triangle list (tools/slim.mjs).
+  # Godot draws the lightest one that is off by less than a pixel.
+  while counting.size()<size:counting.append_array(range(counting.size(),counting.size()+65536))
+  data[Mesh.ARRAY_INDEX]=counting.slice(0,size)
+  var lods={}
+  for j in 3:
+   if share[j]<size and share[j]>0:lods[1./DETAIL[j]]=counting.slice(0,share[j])
   var mesh=ArrayMesh.new()
-  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data,[],lods)
   meshes.append(mesh)
 
 # Nations with their own look, by nation number: role -> model, as in the
@@ -246,6 +260,7 @@ func set_fog(b64,mask):
 
 func reset():
  outlines=null
+ crowd=null
  wells.clear()
  scouted_wells=null
  for child in scene.get_children():child.queue_free()
@@ -274,6 +289,8 @@ func battlefield(info):
  reset()
  outlines=preload("res://outlines.gd").new()
  scene.add_child(outlines)
+ crowd=preload("res://crowd.gd").new(self)
+ scene.add_child(crowd)
  if int(info.get("n",208))!=mapn:resize_map(int(info.get("n",208)))
  throttle=info.stress
  roster=info.players
@@ -452,6 +469,7 @@ func deck_height(x,y):
 func remove(id):
  if objs.has(id):
   if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:decks.erase(objs[id].deck)
+  if crowd:crowd.drop(objs[id])
   objs[id].root.queue_free()
   objs.erase(id)
 
@@ -586,7 +604,11 @@ func update(u,dt,time,instant=false):
   rig=null
  if rig==null:
   rig=make(u)
-  if not d.get("b",false):unit_layers(rig,3)
+  if not d.get("b",false):
+   unit_layers(rig,3)
+   if crowd:crowd.adopt(rig,u,d)
+ # A soldier or hull in a match moves with its batch from here on.
+ if rig.has("place") and rig.place.kind!=0:return
  var a=rig.root
  var b=rig.body
  var model=rig.model
@@ -856,41 +878,45 @@ func damaged_material(base,tile,slot,seat,level,tiles):
  sheets[tag]=mat
  return mat
 
+# A soldier's or worker's frame for what it is doing.
+func update_soldier(rig,u,seat,time,action):
+ var c=rig.model.clips
+ var pose=c.idle
+ # The construction worker walks, carries its load on the shoulder and
+ # swings the tool for its job: sledgehammer to build or repair, axe for
+ # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
+ # blow is a sledgehammer swing timed to the hit.
+ if c.has("work"):
+  if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+  elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
+  elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
+  infantry_frame(rig,seat,int(pose))
+  return
+ # The scout dog gallops, stands, and now and then puts its nose down.
+ if c.has("sniff"):
+  if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+  elif posmod(int(time*.35)+int(u[0]),3)==0:pose=c.sniff+posmod(int(time*5.),int(c.sniffFrames))
+  infantry_frame(rig,seat,int(pose))
+  return
+ var still=action==0
+ var brace=still and u.size()>28 and u[28]=="stand"
+ var low=rig.get("kneel_time",0.)
+ if not brace:low=0.
+ elif rig.get("brace",false):low=minf(.26,low+maxf(0.,time-rig.get("clock",time)))
+ rig.clock=time
+ rig.brace=brace
+ rig.kneel_time=low
+ if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+ elif brace:pose=minf(c.low,c.kneel+floor(low/.065))
+ elif rig.fire<.64:pose=c.aim
+ if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
+ infantry_frame(rig,seat,int(pose))
+
 func update_kit(rig,u,d,seat,air,time,action):
  var model=rig.model
  var body=rig.body
  if model.get("marine",false):
-  var c=model.clips
-  var pose=c.idle
-  # The construction worker walks, carries its load on the shoulder and
-  # swings the tool for its job: sledgehammer to build or repair, axe for
-  # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
-  # blow is a sledgehammer swing timed to the hit.
-  if c.has("work"):
-   if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
-   elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
-   elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
-   infantry_frame(rig,seat,int(pose))
-   return
-  # The scout dog gallops, stands, and now and then puts its nose down.
-  if c.has("sniff"):
-   if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
-   elif posmod(int(time*.35)+int(u[0]),3)==0:pose=c.sniff+posmod(int(time*5.),int(c.sniffFrames))
-   infantry_frame(rig,seat,int(pose))
-   return
-  var still=action==0
-  var brace=still and u.size()>28 and u[28]=="stand"
-  var low=rig.get("kneel_time",0.)
-  if not brace:low=0.
-  elif rig.get("brace",false):low=minf(.26,low+maxf(0.,time-rig.get("clock",time)))
-  rig.clock=time
-  rig.brace=brace
-  rig.kneel_time=low
-  if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
-  elif brace:pose=minf(c.low,c.kneel+floor(low/.065))
-  elif rig.fire<.64:pose=c.aim
-  if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
-  infantry_frame(rig,seat,int(pose))
+  update_soldier(rig,u,seat,time,action)
   return
  # A full timer is still a walkable plan. Only actual builder work advances
  # the site, so pausing, leaving sight and returning never restart the art.
@@ -1321,7 +1347,8 @@ const WINDUP=["mortar","arty","superArty","mlrs","missileSub"]
 # round of an engagement already leaves a raised gun or an open tube.
 func aim_launch(f,amount):
  var rig=objs.get(int(f.from))
- if not rig or not rig.get("model"):return
+ # Batched guns raise themselves (crowd.gd).
+ if not rig or not rig.get("model") or crowd and crowd.marks_unit(int(f.from)):return
  var keys=rig.model.get("keys",[])
  if f.k=="missileSub":
   if rig.has("hatch"):rig.hatch.open(int(f.t),amount)
@@ -1356,6 +1383,7 @@ func defense_tip(rig,k):
 func muzzle(f):
  var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
+ if rig and crowd:crowd.sync(rig)
  if f.k=="missileSub" and rig and rig.has("hatch"):
   return rig.hatch.socket()
  if rig and rig.get("model") and rig.model.get("flat",false) and rig.has("tile"):
@@ -1445,6 +1473,7 @@ func retire(f):
   elif def.get("air",false) and sky:death="heli" if m.get("keys",[]).has("rotor") else "drone" if k in DRONES else "air"
   else:death="vehicle"
  objs.erase(id)
+ if crowd:crowd.release(rig)
  rig.kind=k
  unit_layers(rig,1)
  rig.rubble=rubble

@@ -27,6 +27,8 @@ var session={}
 var state={}
 var units={}
 var units_in_view=[]
+# Those in view that need a pose every frame.
+var others=[]
 var view_dirty=true
 var nodes={}
 var resource_grid
@@ -177,8 +179,10 @@ func network():
   while true:
    var i=inbox.find(10,pos)
    if i<0:break
+   lap("")
    var packet=JSON.parse_string(inbox.slice(pos,i).get_string_from_utf8())
    pos=i+1
+   lap("  parse")
    if not ready_net:
     if not packet is Dictionary or packet.get("token","")!=token:
      peer.disconnect_from_host()
@@ -215,6 +219,15 @@ func network():
      set_civ(0,2)
      start_setup()
     if test=="watchsetup":watch_ui()
+    if test=="perf":
+     # A long match of computer players, then ten seconds of measurements.
+     profile.mode=int(OS.get_environment("IT_MODE")) if OS.get_environment("IT_MODE") else 1
+     profile.map=0;profile.size=3;profile.count=int(OS.get_environment("IT_SEATS")) if OS.get_environment("IT_SEATS") else 6
+     profile.level=1;profile.resources=2;profile.pop=4;profile.god=true
+     if OS.get_environment("IT_STRESS"):play(false,true)
+     else:
+      watch_ui()
+      start_setup()
     if test=="watch":
      # Computer players only, set up on the screen the menu opens.
      var seats=int(OS.get_environment("IT_SEATS")) if OS.get_environment("IT_SEATS") else 4
@@ -280,6 +293,7 @@ func receive(p):
   state={}
   units.clear()
   units_in_view.clear()
+  others.clear()
   last_seen.clear()
   scouted_buildings.clear()
   survey=0
@@ -318,12 +332,16 @@ func receive(p):
     if enemy_building(units[id]):scouted_buildings[id]=units[id]
   if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
   state=p
+  lap("")
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
+  lap("  rows")
   vis.set_fog(state.fog,state.shade)
+  lap("  fog")
   update_intel(fresh,vis.visibility,ending_god)
+  lap("  intel")
   vis.forest.update(p)
   var deposits=p.get("deposits",[])
   vis.update_wells(deposits,p.god)
@@ -352,12 +370,15 @@ func receive(p):
     vis.plant(node)
   units=fresh
   view_dirty=true
+  lap("  scenery")
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()
+  lap("  deck")
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
   waiting_fx.append_array(p.fx)
   refresh()
+  lap("  panel")
 
 func index_resources(source):
  resource_grid=preload("res://resource_grid.gd").new(source)
@@ -486,6 +507,7 @@ func move_camera():
  camera.size=size.y/(28.28427*zoom)
  camera.position=center+VIEW_OFFSET*190
  camera.look_at(center)
+ RenderingServer.global_shader_parameter_set("view_zoom",zoom)
  if vis and vis.outlines:vis.outlines.sync(camera,size)
  view_dirty=true
  update_scene=true
@@ -534,11 +556,24 @@ func resize():
   refresh()
  elif page=="inspect":inspect()
 
+# Milliseconds spent per part of a frame, for --test=perf only.
+var laps={}
+var lap_from=0
+func lap(name):
+ if test!="perf":return
+ var now=Time.get_ticks_usec()
+ if name!="":
+  var a=laps.get(name,[0,0,0])
+  laps[name]=[a[0]+now-lap_from,maxi(a[1],now-lap_from),a[2]+1]
+ lap_from=now
+
 func _process(dt):
+ lap("")
  for i in range(order_marks.size()-1,-1,-1):
   order_marks[i].age+=dt
   if order_marks[i].age>=.66:order_marks.remove_at(i)
  network()
+ lap("network")
  timer+=dt
  elapsed+=dt
  if page=="loading" and Time.get_ticks_msec()-started>12000 and status=="":
@@ -565,22 +600,36 @@ func _process(dt):
    if last_seen:draw_intel()
    resource_grid.sync(vis,nodes,screen(Vector2.ZERO),size,zoom)
    update_scene=false
+  lap("scenery")
   motion.advance(dt,pace,state.pause or state.win!=-1)
   # Let the last explosions play out after the clock has stopped.
   epilogue=epilogue+dt if state.win!=-1 else 0.
   vis.fx.set_clock(motion.cursor*.1+epilogue)
   vis.throttle=zoom<.81 or (units.size()>155 and zoom<1.6)
+  var view_changed=view_dirty
   if view_dirty:update_units_in_view()
-  for u in units_in_view:
+  # Soldiers and hulls move by the match clock between steps. Everything else
+  # is posed each frame.
+  if view_changed or motion.stepped:
+   others.clear()
+   for u in units_in_view:
+    var id=int(u[0])
+    if not vis.crowd.plot(u,motion.prev.get(id),motion.following.get(id),motion.from_tick,motion.to_tick,visual_clock):others.append(u)
+   motion.stepped=false
+  for u in others:
    var pose=motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u
    if u[1]=="silo" and u[14]>0:
     pose=u.duplicate()
     pose[14]=maxf(0.,u[14]+motion.cursor-state.tick)
-   vis.update(pose,0. if state.pause else dt*pace,visual_clock)
+   vis.crowd.present(pose,0. if state.pause else dt*pace,visual_clock)
+  vis.crowd.choose(selected,hover,int(session.seat))
+  vis.crowd.advance(motion.cursor)
+  lap("units")
   dispatch_effects()
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
+  lap("effects")
   if place!="" and not showing_menu:
    preview_site(snap_pos(at(mouse)))
   if timer>.058:
@@ -606,6 +655,7 @@ func _process(dt):
    var fx=effects[j]
    fx[2]=maxf(0.,(motion.cursor-fx[7])*.1) if page=="game" else fx[2]+dt
    if fx[2]>=fx[6]:effects.remove_at(j)
+ lap("rest")
  if test!="":qa()
 
 func clear():
@@ -1705,6 +1755,7 @@ func mini_click(p):
 func band(u):
  var d=db.types[u[1]]
  var rig=vis.objs.get(int(u[0]))
+ if rig!=null and vis.crowd:vis.crowd.sync(rig)
  var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),2.5 if d.get("air",false) and not u[13] else 0.)
  var h=1.05 if d.get("armor",false) or d.get("sea",false) else .86
  if d.get("b",false):
@@ -2158,6 +2209,9 @@ func paint():
   var sel=id in selected
   if not sel and id!=hover and u[7]>=u[8] and u[9]==0:continue
   var d=db.types[u[1]]
+  # The batches carry the bars and rings of soldiers and vehicles.
+  var batched=vis.crowd!=null and vis.crowd.marks_unit(id)
+  if batched and not (sel and (u[19] or selected.size()==1 and own(u) and show_vision)):continue
   var pp=band(u)
   var p=pp[0]
   var b=d.get("b",false)
@@ -2174,21 +2228,22 @@ func paint():
     hud.draw_dashed_line(anchor,to,GOLD,1.2,7.)
     hud.draw_circle(to,4,GOLD)
     anchor=to
-  if sel or id==hover:
+  if (sel or id==hover) and not batched:
    if b:
     diamond(Vector2(u[3],u[4]),footprint(u),Color("f5efd995"))
    else:
     hud.draw_set_transform(p,0,Vector2(1,.5))
     hud.draw_arc(Vector2.ZERO,zoom*(23 if d.get("armor",false) or d.get("sea",false) else 10),0,TAU,32,Color("fffff3e0"),1.32,true)
     hud.draw_set_transform(Vector2.ZERO)
-  var w=clampf((23 if not b else d.size*14)*zoom,19,97)
-  var t=(p-Vector2(w*.5,pp[1]+4)).round()
-  box(t.x-1,t.y-1,w+2,4,Color("131814"))
-  box(t.x,t.y,w,2,Color("cb3b33"))
-  # Every bar reads the same: green health over the red that is lost.
-  # Another seat's colour shows as a small tab at the bar's left end.
-  box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d"))
-  if not own(u):box(t.x-4,t.y-1,3,4,vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)])
+  if not batched:
+   var w=clampf((23 if not b else d.size*14)*zoom,19,97)
+   var t=(p-Vector2(w*.5,pp[1]+4)).round()
+   box(t.x-1,t.y-1,w+2,4,Color("131814"))
+   box(t.x,t.y,w,2,Color("cb3b33"))
+   # Every bar reads the same: green health over the red that is lost.
+   # Another seat's colour shows as a small tab at the bar's left end.
+   box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d"))
+   if not own(u):box(t.x-4,t.y-1,3,4,vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)])
   if sel and u[19]:
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
@@ -2413,6 +2468,55 @@ func qa():
   return
  # Crowd check: march the city army out through its gate and back, count
  # touching hulls in every snapshot and capture the march (IT_CAPTURE).
+ if test=="perf":
+  if not state:return
+  if test_stage==0:
+   RenderingServer.render_loop_enabled=false
+   if session.stress:
+    if state.pause:send({"op":"speed","speed":1,"pause":false})
+   elif state.speed!=8:send({"op":"speed","speed":8,"pause":false})
+   if state.tick>=(int(OS.get_environment("IT_TICKS")) if OS.get_environment("IT_TICKS") else 3000):
+    send({"op":"speed","speed":1,"pause":false})
+    if session.stress:center_at(Vector2(104,76))
+    # Look where the most vehicles are.
+    var best=null
+    var most=-1
+    var rolling=units.values().filter(func(u):return not db.types[u[1]].get("b",false))
+    for u in rolling:
+     var n=0
+     for v in rolling:
+      if absf(u[3]-v[3])<14. and absf(u[4]-v[4])<14.:n+=3 if db.types[v[1]].get("armor",false) else 1
+     if n>most:
+      most=n
+      best=u
+    zoom=float(OS.get_environment("IT_ZOOM")) if OS.get_environment("IT_ZOOM") else FIELD_ZOOM
+    if not session.stress:center_at(Vector2(best[3],best[4]))
+    test_stage=1
+    elapsed=0.
+  elif test_stage==1 and elapsed>(.8 if OS.get_environment("IT_HOLD") else 3.):
+   # Software rendering takes seconds per frame: hold the battle meanwhile.
+   if session.stress and OS.get_environment("IT_HOLD"):send({"op":"speed","speed":1,"pause":true})
+   laps={}
+   crowd_seen={"frames":0,"draws":0,"tris":0,"cpu":0.,"gpu":0.}
+   RenderingServer.render_loop_enabled=true
+   RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
+   test_stage=2
+   elapsed=0.
+  elif test_stage==2:
+   crowd_seen.frames+=1
+   crowd_seen.draws+=RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+   crowd_seen.tris+=RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+   crowd_seen.cpu+=RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
+   if crowd_seen.frames>4 and (elapsed>12. or crowd_seen.frames>300 or OS.get_environment("IT_HOLD")):
+    var n=float(crowd_seen.frames)
+    var on={}
+    for u in units_in_view:on[u[1]]=on.get(u[1],0)+1
+    print("PERF units ",units.size()," in view ",units_in_view.size()," objects ",vis.objs.size()," frames ",n," ms/frame ",elapsed*1000./n," draws ",crowd_seen.draws/n," triangles ",int(crowd_seen.tris/n)," render cpu ms ",crowd_seen.cpu/n)
+    for name in laps:print("PERF ",name," mean ",laps[name][0]/n/1000.," ms, worst ",laps[name][1]/1000.)
+    print("PERF view ",on)
+    snap_qa("view")
+    get_tree().quit()
+  return
  if test=="crowd":
   if not state or not deck.buttons:return
   var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")

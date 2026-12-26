@@ -1,0 +1,442 @@
+extends Node3D
+# Draws the units in view in batches. One draw call covers every hull of the
+# same kind and owner, one every soldier on the same sheet and one all the
+# shadows, instead of several calls for each unit. The rigs in visuals.gd still
+# own every unit; their own nodes stay hidden (layers 0) while a batch shows
+# them, and take over again when a unit dies.
+#
+# Soldiers and ordinary ground vehicles move by themselves: once per step of
+# the match they get a pose for its start and its end, and the shaders walk,
+# turn, aim and recoil in between by the match clock. A unit that stands still
+# gets nothing. Aircraft, ships and other machines with moving parts still go
+# through visuals.update() every frame.
+class Batch:
+ var mesh:=MultiMesh.new()
+ var node:=MultiMeshInstance3D.new()
+ var used=0
+ var free:Array[int]=[]
+ func _init(parent,shape,material,tinted,layers,painted=false):
+  mesh.transform_format=MultiMesh.TRANSFORM_3D
+  mesh.use_custom_data=tinted
+  # Without a color of its own an instance would turn the painted mesh black.
+  mesh.use_colors=painted
+  mesh.mesh=shape
+  mesh.instance_count=16
+  mesh.visible_instance_count=0
+  # Everything here is in view already. Skip measuring the crowd's bounds.
+  mesh.custom_aabb=AABB(Vector3(-50,-50,-50),Vector3(1000,200,1000))
+  node.multimesh=mesh
+  node.material_override=material
+  node.layers=layers
+  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  parent.add_child(node)
+ func take()->int:
+  if free:return free.pop_back()
+  if used==mesh.instance_count:
+   # Resizing clears every place, so carry the buffer over.
+   var old=mesh.buffer
+   mesh.instance_count=used*2
+   old.resize(mesh.instance_count*(12+(4 if mesh.use_custom_data else 0)+(4 if mesh.use_colors else 0)))
+   mesh.buffer=old
+  used+=1
+  mesh.visible_instance_count=used
+  if mesh.use_colors:mesh.set_instance_color(used-1,Color.WHITE)
+  return used-1
+ func give(i:int):
+  mesh.set_instance_transform(i,NOWHERE)
+  free.append(i)
+
+const NOWHERE=Transform3D(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO)
+enum {OTHER,SOLDIER,HULL}
+# A unit's places and what the next step needs to know about the last one.
+class Place:
+ var kind:int=OTHER
+ var root:Node3D
+ var body:Node3D
+ var shade:int=-1
+ var sheet:Batch=null
+ var spot:int=-1
+ var slots:Array[Batch]=[]
+ var spots:Array[int]=[]
+ var parts:Array=[]
+ var turret:int=-1
+ var barrel:int=-1
+ var lean:float=.022
+ var armor:bool=false
+ var carry:bool=false
+ var raise:float=0.
+ var recoil:float=0.
+ var half:float=0.
+ var clips:Dictionary
+ # The step in the batches now: rows at both ends, and its ticks.
+ var a=null
+ var b=null
+ var t0:float=0.
+ var t1:float=1.
+ var gun1:float=0.
+ var ground0:float=0.
+ var ground1:float=0.
+ var fired:float=-9999.
+ var knelt:float=-1.
+ var speed:float=0.
+ var pitch0:float=0.
+ var pitch1:float=0.
+ var roll0:float=0.
+ var roll1:float=0.
+ var lift0:float=0.
+ var lift1:float=0.
+ var busy:bool=false
+ var frame:Transform3D
+ var mark:int=-1
+
+var vis
+var hulls={}
+var sheets={}
+var shadows:Batch
+var marks:Batch
+var team_colors=PackedVector3Array()
+var soldier_shader=preload("res://crowd.gdshader")
+var hull_shader=preload("res://hull.gdshader")
+# Units whose nodes must follow each frame: dust trails and cabin lights.
+var followers={}
+var clock:float=0.
+
+func _init(owner_vis):
+ vis=owner_vis
+ for i in 12:
+  var c=vis.palette[i%vis.palette.size()]
+  team_colors.append(Vector3(c.r,c.g,c.b))
+ var shade_mat=ShaderMaterial.new()
+ shade_mat.shader=preload("res://crowd_shadow.gdshader")
+ shade_mat.render_priority=-5
+ shadows=Batch.new(self,vis.shadow_plane,shade_mat,true,1)
+ var mark_mat=ShaderMaterial.new()
+ mark_mat.shader=preload("res://marks.gdshader")
+ mark_mat.render_priority=9
+ mark_mat.set_shader_parameter("colors",team_colors)
+ marks=Batch.new(self,vis.quad,mark_mat,true,1)
+
+func _exit_tree():
+ followers.clear()
+
+# Take a new unit over from its own nodes, where a batch can show it.
+func adopt(rig,u,d):
+ if not rig.model or not rig.model.get("kit",false):return
+ var soldier=rig.model.get("marine",false)
+ # Submarines fade under water one by one.
+ if d.get("sub",false) or not soldier and rig.has("hatch"):return
+ var p=Place.new()
+ p.root=rig.root
+ p.body=rig.body
+ if soldier:
+  # Scout dogs trot their own way.
+  if rig.model.clips.has("sniff"):return
+  p.kind=SOLDIER
+  p.clips=rig.model.clips
+  rig.sprite.layers=0
+ else:
+  var keys=rig.model.keys
+  var fixed=not d.get("air",false) and not d.get("sea",false) and keys.all(func(k):return k in ["body","turret","barrel"]) and rig.body.scale.is_equal_approx(Vector3.ONE)
+  p.kind=HULL if fixed else OTHER
+  p.turret=keys.find("turret")
+  p.barrel=keys.find("barrel")
+  p.recoil=float(rig.model.get("recoil",0.))
+  p.lean=.05 if u[1] in vis.WHEELED else .022
+  p.armor=rig.model.turret and u[1] in vis.ARMOR
+  p.carry=d.get("carry",0)>0
+  p.raise=float(vis.ELEVATE.get(u[1],0.))
+  p.half=float(rig.model.footprint[0])*.5
+  for i in rig.parts.size():
+   var part=rig.parts[i]
+   var role=0 if not fixed else 1 if i==p.turret else 2 if i==p.barrel else 0
+   # Meshes and materials are shared by every unit of this kind and owner.
+   var key=[part.mesh,part.material_override,fixed]
+   if not hulls.has(key):
+    var mat=part.material_override
+    if fixed:mat=moving_paint(rig,p,i,role)
+    hulls[key]=Batch.new(self,part.mesh,mat,fixed,3,fixed)
+   p.slots.append(hulls[key])
+   p.spots.append(hulls[key].take())
+   p.parts.append(part)
+   part.layers=0
+ rig.place=p
+ if rig.has("shadow"):
+  rig.shadow.layers=0
+  p.shade=shadows.take()
+  var s=rig.shadow
+  shadows.mesh.set_instance_custom_data(p.shade,Color(s.scale.x,s.scale.z,s.position.x,s.position.z))
+
+func moving_paint(rig,p,i,role):
+ var part=rig.parts[i]
+ var from=part.material_override
+ var mat=ShaderMaterial.new()
+ mat.shader=hull_shader
+ for name in ["atlas","tops","team"]:mat.set_shader_parameter(name,from.get_shader_parameter(name))
+ mat.set_shader_parameter("role",role)
+ mat.set_shader_parameter("rest",part.position)
+ mat.set_shader_parameter("rocks",p.armor)
+ mat.set_shader_parameter("lifts",role==1 and p.barrel<0 and p.raise>0.)
+ if role==2:
+  var box=part.get_aabb()
+  mat.set_shader_parameter("trunnion",Vector3(box.position.x+box.size.x*.06,box.get_center().y,0.))
+  mat.set_shader_parameter("recoil",p.recoil)
+ return mat
+
+# Give the places back. The unit left the view, or its wreck takes over.
+func drop(rig):
+ var p=rig.get("place")
+ if p==null:return
+ rig.erase("place")
+ followers.erase(rig.look)
+ if p.shade>=0:shadows.give(p.shade)
+ if p.spot>=0:p.sheet.give(p.spot)
+ if p.mark>=0:marks.give(p.mark)
+ for i in p.slots.size():p.slots[i].give(p.spots[i])
+
+func release(rig):
+ if not rig.has("place"):return
+ sync(rig)
+ drop(rig)
+ if rig.has("shadow"):
+  rig.shadow.layers=1
+  rig.shadow.rotation.y=-rig.yaw
+ if rig.model.get("marine",false):rig.frame=-1
+
+func sheet_for(rig,name)->Batch:
+ if not sheets.has(name):
+  var m=rig.model
+  var c=m.clips
+  var mat=ShaderMaterial.new()
+  mat.shader=soldier_shader
+  mat.render_priority=1
+  mat.set_shader_parameter("sheet",vis.picture(name))
+  mat.set_shader_parameter("sight",vis.fog)
+  mat.set_shader_parameter("cells",Vector2(m.dirs,m.poses))
+  mat.set_shader_parameter("anchor",m.anchor)
+  mat.set_shader_parameter("size",float(m.span))
+  mat.set_shader_parameter("strides",float(c.strides))
+  mat.set_shader_parameter("stride_length",float(c.strideLength))
+  mat.set_shader_parameter("work_frames",float(c.get("workFrames",1)))
+  if not c.has("work"):mat.set_shader_parameter("shots",Vector4(c.aim,c.fire,c.get("lowFire",c.fire),c.get("low",c.idle)))
+  mat.set_shader_parameter("colors",team_colors)
+  sheets[name]=Batch.new(self,vis.quad,mat,true,3)
+ return sheets[name]
+
+# Copy the pose of a unit that visuals.update() just moved.
+func feed(rig):
+ var p:Place=rig.place
+ var at=p.root.transform
+ if p.shade>=0:
+  var where=at*rig.shadow.position
+  var s=rig.shadow
+  var yaw:float=rig.yaw
+  shadows.mesh.set_instance_transform(p.shade,Transform3D(Vector3(at.origin.x,at.origin.z,yaw),Vector3(at.origin.x,at.origin.z,yaw),Vector3(0.,1.,0.),Vector3.ZERO))
+  shadows.mesh.set_instance_custom_data(p.shade,Color(s.scale.x,s.scale.z,s.position.x,s.position.z))
+ at*=p.body.transform
+ for i in p.parts.size():
+  var part=p.parts[i]
+  p.slots[i].mesh.set_instance_transform(p.spots[i],at*part.transform if part.visible else NOWHERE)
+
+# Aircraft, ships and buildings: one unit, one frame.
+func present(u,dt:float,time:float):
+ var rig=vis.objs.get(int(u[0]))
+ # Finished buildings without moving parts wait for news.
+ if rig!=null and is_same(rig.get("row"),u):return
+ vis.update(u,dt,time)
+ rig=vis.objs.get(int(u[0]))
+ if rig==null:return
+ if rig.has("place"):feed(rig)
+ elif rig.model and rig.model.get("flat",false) and rig.has("tile") and not rig.tile.has("anim") and u[9]<=0:rig.row=u
+
+# Soldiers and hulls: one unit, one step of the match, from row a to row b.
+# Answers false for a unit that needs present() instead.
+func plot(u,a,b,t0:float,t1:float,time:float)->bool:
+ var id:=int(u[0])
+ var rig=vis.objs.get(id)
+ if rig==null:
+  vis.update(u,0.,time)
+  rig=vis.objs.get(id)
+  if rig==null:return false
+ var p=rig.get("place")
+ if p==null:return false
+ if p.kind==OTHER:return false
+ if b==null:b=u
+ if a==null:a=b
+ if is_same(p.a,a) and is_same(p.b,b) and not p.busy:return true
+ var fresh:bool=p.a==null
+ if fresh:
+  p.ground1=vis.deck_height(a[3],a[4])
+  p.gun1=a[6]
+ elif t0!=p.t0:
+  p.ground0=p.ground1
+  p.pitch0=p.pitch1
+  p.roll0=p.roll1
+  p.lift0=p.lift1
+ p.t0=t0
+ p.t1=t1
+ p.a=a
+ p.b=b
+ var x0:float=a[3]
+ var z0:float=a[4]
+ var x1:float=b[3]
+ var z1:float=b[4]
+ if not vis.decks.is_empty():p.ground1=vis.deck_height(x1,z1)
+ else:p.ground1=0.
+ if fresh:p.ground0=p.ground1
+ # A new shot leaves when the clock reaches the end of this step.
+ if b[16]!=a[16]:
+  p.fired=t1
+  rig.shots=rig.get("shots",0)+1
+ var first:=Vector3(x0,z0,a[5])
+ var last:=Vector3(x1,z1,b[5])
+ if p.kind==SOLDIER:
+  p.frame=Transform3D(first,last,Vector3(t0,t1,p.ground1),Vector3.ZERO)
+  dress(rig,p,a,b,id,t0)
+ else:
+  roll(rig,p,a,b,first,last,t0,t1)
+ if p.shade>=0:shadows.mesh.set_instance_transform(p.shade,p.frame)
+ if p.mark>=0 or b[7]<b[8]:mark(rig,b)
+ return true
+
+func dress(rig,p:Place,a,b,id:int,t0:float):
+ var c=p.clips
+ var walk:bool=a[10]!=b[10] or int(b[11])==1
+ var action:int=1 if walk else int(b[11])
+ var pose:float=c.idle
+ var mode:=0.
+ var third:=Vector3(a[10],b[10],p.fired)
+ var texture=rig.model.get("texture","marine")
+ if walk:
+  mode=1.
+  pose=c.run
+ if c.has("work"):
+  if walk and b[12]:pose=c.carry
+  elif not walk:
+   mode=3.
+   third.x=c.work
+   if action==2:
+    # Workers dress for their last job. Each figure has a sheet with one
+    # work clip, so the four numbered swings fold onto it.
+    rig.trade=int((int(c[vis.work_clip(c,b)])-int(c.work))/float(int(c.workFrames)))
+    mode=2.
+    pose=c.work
+    third.x=id%64
+  if rig.model.has("looks"):texture=rig.model.looks[posmod(int(rig.get("trade",rig.look)),rig.model.looks.size())].texture
+ elif not walk and action==0 and b.size()>28 and b[28]=="stand":
+  if p.knelt<0.:p.knelt=t0
+  mode=4.
+  pose=c.kneel
+  third.x=p.knelt
+ if mode!=4.:p.knelt=-1.
+ var sheet:=sheet_for(rig,texture)
+ if p.sheet!=sheet:
+  if p.sheet!=null:p.sheet.give(p.spot)
+  p.sheet=sheet
+  p.spot=sheet.take()
+ p.frame.origin=third
+ sheet.mesh.set_instance_transform(p.spot,p.frame)
+ sheet.mesh.set_instance_custom_data(p.spot,Color(pose,mode,int(b[2]),0.))
+
+func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float):
+ var seconds:=maxf((t1-t0)*.1,.02)
+ # The hull squats when it pulls away, dips when it stops and leans in turns.
+ var now:=((last.x-first.x)*cos(last.z)+(last.y-first.y)*sin(last.z))/seconds
+ var turning:=clampf(angle_difference(first.z,last.z)/seconds,-3.,3.)
+ var pitch:=clampf(.016*clampf((now-p.speed)/maxf(seconds,.1),-6.,6.),-.06,.06)
+ var side:=clampf(-p.lean*turning*absf(now)*.35,-.07,.07)
+ p.speed=now
+ p.pitch1=lerpf(p.pitch0,pitch,.5) if absf(p.pitch0)>.002 or pitch!=0. else 0.
+ p.roll1=lerpf(p.roll0,side,.5) if absf(p.roll0)>.002 or side!=0. else 0.
+ if p.raise>0.:
+  # Raise the gun as the shot comes up; lower it a while after the last.
+  var want:=p.raise if t1-p.fired<45. else 0.
+  p.lift1=p.raise if p.fired==t1 else move_toward(p.lift0,want,1.6*seconds)
+ p.busy=p.pitch1!=0. or p.roll1!=0. or p.lift1!=0. or p.lift0!=0. or p.speed!=0.
+ var ground:=floorf(p.lift1*64.)*64.+floorf(p.lift0*64.)+clampf((p.ground0+p.ground1)*.5,0.,.98)
+ p.frame=Transform3D(first,last,Vector3(t0,t1,ground),Vector3(a[6],b[6],p.fired))
+ var tilt:=Color(p.pitch0,p.pitch1,p.roll0,p.roll1)
+ for i in p.slots.size():
+  var m:=p.slots[i].mesh
+  m.set_instance_transform(p.spots[i],p.frame)
+  m.set_instance_custom_data(p.spots[i],tilt)
+ # Dust and cabin lights are nodes of their own.
+ var dusty:bool=absf(p.speed)>.35 and not vis.throttle
+ if dusty and not rig.has("trail"):rig.trail=vis.trail(rig,false)
+ if rig.has("trail") and rig.trail.emitting!=dusty:rig.trail.emitting=dusty
+ var lit:=false
+ if p.carry:
+  vis.load_lights(rig,b,vis.unit_defs[b[1]])
+  lit=rig.get("lit",0)>0
+ if dusty or lit:followers[rig.look]=rig
+ else:followers.erase(rig.look)
+
+# Where the unit is right now, for whatever is not drawn by a batch: muzzles,
+# health bars over the panel, dust, lights and the wreck it leaves.
+func sync(rig):
+ var p=rig.get("place")
+ if p==null or p.kind==OTHER or p.a==null:return
+ var a=p.a
+ var b=p.b
+ var t:=clampf((clock-p.t0)/maxf(p.t1-p.t0,.001),0.,1.)
+ rig.yaw=lerp_angle(a[5],b[5],t)
+ rig.gun=lerp_angle(a[6],b[6],t)
+ rig.fire=maxf(0.,(clock-p.fired)*.1)
+ p.root.position=Vector3(lerpf(a[3],b[3],t),(p.ground0+p.ground1)*.5,lerpf(a[4],b[4],t))
+ if p.kind==SOLDIER:
+  if not rig.has("pose"):rig.pose=int(p.clips.idle)
+  if not p.clips.has("work") and rig.fire<.64:rig.pose=int(p.clips.aim if rig.fire>=.105 else p.clips.fire)
+  return
+ var rel:float=rig.gun-rig.yaw
+ var lift:=lerpf(p.lift0,p.lift1,t)
+ rig.elev=lift
+ p.body.rotation=Vector3(lerpf(p.roll0,p.roll1,t),-rig.yaw,lerpf(p.pitch0,p.pitch1,t))
+ if p.turret>=0:
+  p.parts[p.turret].rotation.y=-rel
+  if p.barrel>=0:vis.pose_barrel(rig,lift,p.recoil*pow(maxf(0.,1.-rig.fire/.24),2.))
+  else:p.parts[p.turret].rotation.z=lift
+ if rig.has("trail"):rig.trail.position=Vector3(-cos(rig.yaw)*p.half,.08,-sin(rig.yaw)*p.half)
+
+func advance(now:float):
+ clock=now
+ RenderingServer.global_shader_parameter_set("battle_clock",now)
+ for rig in followers.values():sync(rig)
+
+# Health bars and selection rings. The bar shows on whatever is hurt, picked
+# or under the pointer, as for the other units in main.gd.
+var picked={}
+var pointed=-1
+var home_seat=0
+func mark(rig,u):
+ var p=rig.get("place")
+ if p==null or p.kind==OTHER:return
+ var id=int(u[0])
+ var chosen=picked.has(id) or id==pointed
+ if not chosen and u[7]>=u[8]:
+  if p.mark>=0:
+   marks.give(p.mark)
+   p.mark=-1
+  return
+ if p.mark<0:p.mark=marks.take()
+ marks.mesh.set_instance_transform(p.mark,Transform3D(p.frame.basis,Vector3.ZERO))
+ marks.mesh.set_instance_custom_data(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(chosen)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
+
+func choose(ids,hover,seat):
+ if hover==pointed and seat==home_seat and ids.size()==picked.size() and ids.all(func(id):return picked.has(id)):return
+ var stale=picked
+ stale[pointed]=true
+ picked={}
+ for id in ids:picked[id]=true
+ pointed=hover
+ home_seat=seat
+ for id in picked:stale[id]=true
+ stale[hover]=true
+ for id in stale:
+  var rig=vis.objs.get(id)
+  if rig!=null and rig.has("place") and rig.place.b!=null:mark(rig,rig.place.b)
+
+# Whether the marks batch already shows this unit's bar and ring.
+func marks_unit(id):
+ var rig=vis.objs.get(id)
+ if rig==null:return false
+ var p=rig.get("place")
+ return p!=null and p.kind!=OTHER

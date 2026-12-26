@@ -7,7 +7,8 @@
 import fs from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {bakeNation} from './kit.mjs'
-import {mesher} from './mesher.mjs'
+import {mesher,readMeshes} from './mesher.mjs'
+import {pack} from './slim.mjs'
 import {types,nations} from '../engine/sim.mjs'
 const key=process.argv[2],{default:nation}=await import(pathToFileURL('vehicle-models/'+key+'/nation.mjs'))
 if(!nations.some(n=>n[0]===nation.name))throw Error('Nation missing from engine/roster.mjs: '+nation.name)
@@ -17,6 +18,6 @@ const only=process.argv[3]?.split(',')
 bakeNation({...nation,key,only},types,catalog,encode)
 if(only)process.exit()
 for(const k of Object.keys(catalog))if(!types[k])throw Error('Unknown role '+k)
-fs.writeFileSync('data/meshes-'+key+'.bin',Buffer.concat(blobs))
+fs.writeFileSync('data/meshes-'+key+'.bin',pack(readMeshes(Buffer.concat(blobs))))
 fs.writeFileSync('data/atlas-'+key+'.json',JSON.stringify({key,nation:nation.name,catalog}))
 console.log(nation.name,Object.keys(catalog).length,seen.size)

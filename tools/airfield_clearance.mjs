@@ -2,11 +2,11 @@
 // changing any placement, movement or AI rules in a match.
 import fs from 'node:fs'
 import {World,nations} from '../engine/sim.mjs'
-import {readMeshes} from './mesher.mjs'
+import {readSlim} from './slim.mjs'
 const {catalog,types,maps}=JSON.parse(fs.readFileSync('data/atlas.json'))
 const airport=catalog.airport
 // Positions come first in each mesh, before normals, colors and UVs.
-const positions=readMeshes(fs.readFileSync('data/meshes.bin')).map(m=>m.data.subarray(0,3*m.count))
+const positions=readSlim(fs.readFileSync('data/meshes.bin')).map(m=>m.data.subarray(0,3*m.count))
 const planes=[]
 for(const [k,d] of Object.entries(types)){
  if(!d.air||d.facility!=='airport')continue

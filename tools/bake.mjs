@@ -2,7 +2,8 @@ import {bakeKit} from "./kit.mjs"
 import fs from 'node:fs'
 import os from 'node:os'
 import {spawn} from 'node:child_process'
-import {mesher} from './mesher.mjs'
+import {mesher,readMeshes} from './mesher.mjs'
+import {pack} from './slim.mjs'
 import {models,pose} from './models.js'
 import {types,maps,nations,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
 import {writeModelIndex} from './model_index.mjs'
@@ -37,7 +38,8 @@ for(const d of Object.values(types)){
  })
  if(nations.some((n,civ)=>!offered(civ,d.k)))d.only_for=nations.flatMap((n,civ)=>offered(civ,d.k)?[civ]:[])
 }
-fs.writeFileSync('data/meshes.bin',Buffer.concat(blobs))
+const flying=new Set(Object.values(rounds).map(r=>r.mesh))
+fs.writeFileSync('data/meshes.bin',pack(readMeshes(Buffer.concat(blobs)),n=>flying.has(n)))
 fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,doctrines:nations.map((n,civ)=>({title:doctrine(civ).title||'No national bonuses',text:doctrine(civ).text})),maps,colors,ages,res,queueLimit:QUEUE_LIMIT,rounds}))
 await Promise.all(side)
 writeModelIndex({catalog,types,rounds,nations:nationArt.filter(key=>fs.existsSync('data/atlas-'+key+'.json')).map(key=>JSON.parse(fs.readFileSync('data/atlas-'+key+'.json','utf8')))})

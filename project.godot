@@ -20,5 +20,13 @@ map_edge={
 "type": "float",
 "value": 208.0
 }
+battle_clock={
+"type": "float",
+"value": 0.0
+}
+view_zoom={
+"type": "float",
+"value": 1.0
+}
 [debug]
 gdscript/warnings/inference_on_variant=0
