@@ -1,0 +1,4197 @@
+{
+ "academy": {
+  "game": "academy",
+  "skin": false,
+  "texture": "china/academy",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.08753,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.879,
+   4
+  ],
+  "name": "Chinese Military Academy",
+  "variants": [
+   {
+    "id": "cn-academy",
+    "turn": 0,
+    "span": 5.47138,
+    "anchor": 0.70084,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.34467,
+      3.49423,
+      -1.46788
+     ],
+     [
+      1.27721,
+      2.06751,
+      0.80633
+     ]
+    ]
+   }
+  ]
+ },
+ "airport": {
+  "game": "airport",
+  "skin": false,
+  "texture": "china/airport",
+  "side": 448,
+  "cols": 6,
+  "rows": 4,
+  "scale": 0.035367,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   10.9058,
+   3
+  ],
+  "name": "Chinese Airfield",
+  "variants": [
+   {
+    "id": "cn-airport",
+    "turn": 0,
+    "span": 10.12256,
+    "anchor": 0.55437,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.54084,
+      1.86253,
+      -1.17337
+     ],
+     [
+      -4.74845,
+      1.53949,
+      0.73168
+     ]
+    ]
+   },
+   {
+    "id": "cn-airport",
+    "turn": 1,
+    "span": 10.12256,
+    "anchor": 0.55437,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      1.42886,
+      1.86087,
+      -1.59081
+     ],
+     [
+      1.40261,
+      1.23935,
+      -5.0042
+     ]
+    ]
+   },
+   {
+    "id": "cn-airport",
+    "turn": 2,
+    "span": 10.12256,
+    "anchor": 0.50612,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      1.84182,
+      1.86889,
+      1.4424
+     ],
+     [
+      4.95728,
+      1.62098,
+      -0.36308
+     ]
+    ]
+   },
+   {
+    "id": "cn-airport",
+    "turn": 3,
+    "span": 10.12256,
+    "anchor": 0.50608,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      -1.1902,
+      1.87138,
+      1.79751
+     ],
+     [
+      -1.26025,
+      1.2402,
+      5.17851
+     ]
+    ]
+   }
+  ]
+ },
+ "armory": {
+  "game": "armory",
+  "skin": false,
+  "texture": "china/armory",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093126,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.3233
+  ],
+  "name": "Chinese Armory",
+  "variants": [
+   {
+    "id": "cn-armory",
+    "turn": 0,
+    "span": 5.8526,
+    "anchor": 0.81613,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.33299,
+      3.7565,
+      -0.98382
+     ],
+     [
+      -0.42269,
+      2.24006,
+      0.2886
+     ]
+    ]
+   }
+  ]
+ },
+ "atGun": {
+  "game": "atGun",
+  "skin": false,
+  "texture": "china/atGun",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.077249,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9813,
+   2
+  ],
+  "name": "Chinese Anti-Tank Emplacement",
+  "variants": [
+   {
+    "id": "cn-atGun",
+    "turn": 0,
+    "span": 2.48929,
+    "anchor": 0.74503,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.51854,
+      0.58533,
+      -0.53076
+     ],
+     [
+      0.02033,
+      0.30672,
+      0.88821
+     ]
+    ]
+   }
+  ]
+ },
+ "bunker": {
+  "game": "bunker",
+  "skin": false,
+  "texture": "china/bunker",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.11655,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9653,
+   2
+  ],
+  "name": "Chinese Machine Gun Bunker",
+  "variants": [
+   {
+    "id": "cn-bunker",
+    "turn": 0,
+    "span": 2.81858,
+    "anchor": 0.56501,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.08751,
+      0.65427,
+      0.22453
+     ],
+     [
+      0.63098,
+      0.48776,
+      -0.32817
+     ]
+    ]
+   }
+  ]
+ },
+ "camp": {
+  "game": "camp",
+  "skin": false,
+  "texture": "china/camp",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.107728,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.7435
+  ],
+  "name": "Chinese Barracks",
+  "variants": [
+   {
+    "id": "cn-camp",
+    "turn": 0,
+    "span": 5.52041,
+    "anchor": 0.70749,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.53978,
+      2.94156,
+      -1.14389
+     ],
+     [
+      -1.21902,
+      2.51327,
+      1.28489
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "coastal": {
+  "game": "coastal",
+  "skin": false,
+  "texture": "china/coastal",
+  "side": 208,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.084917,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6664
+  ],
+  "name": "Chinese Coastal Battery",
+  "variants": [
+   {
+    "id": "cn-coastal",
+    "turn": 0,
+    "span": 3.72989,
+    "anchor": 0.7131,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.84462,
+      1.66209,
+      -0.55298
+     ],
+     [
+      0.30988,
+      0.8447,
+      0.04361
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "depot": {
+  "game": "depot",
+  "skin": false,
+  "texture": "china/depot",
+  "side": 208,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.072316,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.643
+  ],
+  "name": "Chinese Warehouse",
+  "variants": [
+   {
+    "id": "cn-depot",
+    "turn": 0,
+    "span": 3.80702,
+    "anchor": 0.79076,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.02481,
+      2.30654,
+      -0.67537
+     ],
+     [
+      0.45189,
+      1.63129,
+      -0.18228
+     ]
+    ]
+   }
+  ]
+ },
+ "dock": {
+  "game": "dock",
+  "skin": false,
+  "texture": "china/dock",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.103963,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9232
+  ],
+  "name": "Chinese Fishing Dock",
+  "variants": [
+   {
+    "id": "cn-dock",
+    "turn": 0,
+    "span": 5.79862,
+    "anchor": 0.67231,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.52259,
+      2.98756,
+      -1.43784
+     ],
+     [
+      -1.13484,
+      1.7389,
+      -0.27635
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "droneBase": {
+  "game": "droneBase",
+  "skin": false,
+  "texture": "china/droneBase",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.100271,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.6097
+  ],
+  "name": "Chinese Drone Facility",
+  "variants": [
+   {
+    "id": "cn-droneBase",
+    "turn": 0,
+    "span": 5.5809,
+    "anchor": 0.648,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.09874,
+      2.54978,
+      1.27029
+     ],
+     [
+      0.33289,
+      1.29101,
+      -1.45527
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "farm": {
+  "game": "farm",
+  "skin": false,
+  "texture": "china/farm",
+  "side": 224,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.074868,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9018
+  ],
+  "name": "Chinese Barn",
+  "variants": [
+   {
+    "id": "cn-farm",
+    "turn": 0,
+    "span": 4.06614,
+    "anchor": 0.6468,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.64135,
+      2.6854,
+      0.78254
+     ],
+     [
+      1.01542,
+      1.39782,
+      -0.79441
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "fieldRepair": {
+  "game": "fieldRepair",
+  "skin": false,
+  "texture": "china/fieldRepair",
+  "side": 128,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.060459,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.5133
+  ],
+  "name": "Chinese Field Repair Station",
+  "variants": [
+   {
+    "id": "cn-fieldRepair",
+    "turn": 0,
+    "span": 2.33947,
+    "anchor": 0.665,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.35958,
+      0.66018,
+      -0.63556
+     ],
+     [
+      -0.673,
+      0.61906,
+      -0.53084
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "flak": {
+  "game": "flak",
+  "skin": false,
+  "texture": "china/flak",
+  "side": 192,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.084316,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.8482
+  ],
+  "name": "Chinese Anti-Aircraft Emplacement",
+  "variants": [
+   {
+    "id": "cn-flak",
+    "turn": 0,
+    "span": 3.33501,
+    "anchor": 0.78698,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.07112,
+      2.41597,
+      0.06399
+     ],
+     [
+      0.35549,
+      1.26002,
+      0.14669
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-deco": {
+  "game": "flats",
+  "skin": true,
+  "texture": "china/flats-deco",
+  "side": 272,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.098749,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.949,
+   4
+  ],
+  "name": "Bund Deco Apartments",
+  "variants": [
+   {
+    "id": "cn-flats-deco",
+    "turn": 0,
+    "span": 4.9986,
+    "anchor": 0.73467,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.35279,
+      4.6288,
+      1.39177
+     ],
+     [
+      1.53053,
+      2.65191,
+      -0.40567
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-garden": {
+  "game": "flats",
+  "skin": true,
+  "texture": "china/flats-garden",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091491,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   4
+  ],
+  "name": "Hutong Courtyard Flats",
+  "variants": [
+   {
+    "id": "cn-flats-garden",
+    "turn": 0,
+    "span": 5.87914,
+    "anchor": 0.68052,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.19827,
+      2.41401,
+      -1.21065
+     ],
+     [
+      1.57245,
+      1.70627,
+      -1.26086
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-loft": {
+  "game": "flats",
+  "skin": true,
+  "texture": "china/flats-loft",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.090396,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.5252,
+   4
+  ],
+  "name": "Old Mill Lofts",
+  "variants": [
+   {
+    "id": "cn-flats-loft",
+    "turn": 0,
+    "span": 5.4773,
+    "anchor": 0.78221,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.18033,
+      4.31417,
+      -0.97277
+     ],
+     [
+      -0.53781,
+      3.3066,
+      0.31578
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-mission": {
+  "game": "flats",
+  "skin": true,
+  "texture": "china/flats-mission",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093566,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8725
+  ],
+  "name": "Lingnan Arcade Court",
+  "variants": [
+   {
+    "id": "cn-flats-mission",
+    "turn": 0,
+    "span": 5.646,
+    "anchor": 0.59661,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.5693,
+      2.4256,
+      -1.03818
+     ],
+     [
+      -1.2188,
+      1.43264,
+      1.81288
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-prewar": {
+  "game": "flats",
+  "skin": true,
+  "texture": "china/flats-prewar",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.090464,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9843
+  ],
+  "name": "Danwei Courtyard Block",
+  "variants": [
+   {
+    "id": "cn-flats-prewar",
+    "turn": 0,
+    "span": 5.85572,
+    "anchor": 0.75328,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.16454,
+      3.87313,
+      -1.07397
+     ],
+     [
+      -0.95822,
+      3.11187,
+      1.4097
+     ]
+    ]
+   }
+  ]
+ },
+ "flats-terrace": {
+  "game": "flats",
+  "skin": true,
+  "texture": "china/flats-terrace",
+  "side": 368,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.092423,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9998
+  ],
+  "name": "Mountain Terrace Flats",
+  "variants": [
+   {
+    "id": "cn-flats-terrace",
+    "turn": 0,
+    "span": 6.58745,
+    "anchor": 0.77407,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.95415,
+      4.22529,
+      0.0458
+     ],
+     [
+      0.22522,
+      2.35646,
+      -1.55952
+     ]
+    ]
+   }
+  ]
+ },
+ "fort": {
+  "game": "fort",
+  "skin": false,
+  "texture": "china/fort",
+  "side": 416,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.100976,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   5
+  ],
+  "name": "Chinese Military Base",
+  "variants": [
+   {
+    "id": "cn-fort",
+    "turn": 0,
+    "span": 7.34884,
+    "anchor": 0.5978,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.08297,
+      2.74534,
+      0.50344
+     ],
+     [
+      2.07631,
+      1.77557,
+      0.56485
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "garage": {
+  "game": "garage",
+  "skin": false,
+  "texture": "china/garage",
+  "side": 272,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.089465,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.7137,
+   4
+  ],
+  "name": "Chinese Vehicle Factory",
+  "variants": [
+   {
+    "id": "cn-garage",
+    "turn": 0,
+    "span": 4.93415,
+    "anchor": 0.67901,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.95988,
+      2.91905,
+      -1.41313
+     ],
+     [
+      -1.44618,
+      2.58834,
+      -0.43284
+     ]
+    ]
+   }
+  ]
+ },
+ "gate": {
+  "game": "gate",
+  "skin": false,
+  "texture": "china/gate",
+  "side": 304,
+  "cols": 6,
+  "rows": 8,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.9208,
+   6
+  ],
+  "name": "Chinese Gate in a Concrete Wall",
+  "variants": [
+   {
+    "id": "cn-wall-gate",
+    "turn": 0,
+    "span": 4.78617,
+    "anchor": 0.63744,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.02475,
+      1.72561,
+      -2.21789
+     ],
+     [
+      -0.02723,
+      1.72358,
+      2.32176
+     ]
+    ]
+   },
+   {
+    "id": "cn-wall-gate",
+    "turn": 1,
+    "span": 4.78617,
+    "anchor": 0.63744,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      -2.20695,
+      1.72545,
+      -0.03608
+     ],
+     [
+      2.30609,
+      1.71988,
+      -0.02064
+     ]
+    ]
+   },
+   {
+    "id": "cn-wall-gate-open",
+    "turn": 0,
+    "span": 4.78617,
+    "anchor": 0.63744,
+    "frames": {
+     "build": 15
+    },
+    "fire": [
+     [
+      -0.02475,
+      1.72561,
+      -2.21789
+     ],
+     [
+      -0.02723,
+      1.72358,
+      2.32176
+     ]
+    ]
+   },
+   {
+    "id": "cn-wall-gate-open",
+    "turn": 1,
+    "span": 4.78617,
+    "anchor": 0.63744,
+    "frames": {
+     "build": 21
+    },
+    "fire": [
+     [
+      -2.20695,
+      1.72545,
+      -0.03608
+     ],
+     [
+      2.30609,
+      1.71988,
+      -0.02064
+     ]
+    ]
+   },
+   {
+    "id": "cn-gate",
+    "turn": 0,
+    "span": 5.35916,
+    "anchor": 0.65626,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.06528,
+      2.1653,
+      -2.39042
+     ],
+     [
+      0.08604,
+      2.16189,
+      2.56666
+     ]
+    ]
+   },
+   {
+    "id": "cn-gate",
+    "turn": 1,
+    "span": 5.09258,
+    "anchor": 0.71892,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      2.5614,
+      2.16491,
+      0.08571
+     ],
+     [
+      -2.40153,
+      2.15548,
+      0.09785
+     ]
+    ]
+   },
+   {
+    "id": "cn-gate-open",
+    "turn": 0,
+    "span": 5.09258,
+    "anchor": 0.66444,
+    "frames": {
+     "build": 39
+    },
+    "fire": [
+     [
+      0.07199,
+      2.17185,
+      -2.4037
+     ],
+     [
+      0.03745,
+      2.163,
+      2.72636
+     ]
+    ]
+   },
+   {
+    "id": "cn-gate-open",
+    "turn": 1,
+    "span": 5.09258,
+    "anchor": 0.72529,
+    "frames": {
+     "build": 45
+    },
+    "fire": [
+     [
+      2.56221,
+      2.16434,
+      0.08652
+     ],
+     [
+      -2.40072,
+      2.15491,
+      0.09866
+     ]
+    ]
+   }
+  ]
+ },
+ "guard": {
+  "game": "guard",
+  "skin": false,
+  "texture": "china/guard",
+  "side": 240,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.148661,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9814
+  ],
+  "name": "Chinese Guard Tower",
+  "variants": [
+   {
+    "id": "cn-guard",
+    "turn": 0,
+    "span": 4.2529,
+    "anchor": 0.84116,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.08595,
+      3.183,
+      -0.17718
+     ],
+     [
+      0.44859,
+      1.82169,
+      0.53631
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "heliport": {
+  "game": "heliport",
+  "skin": false,
+  "texture": "china/heliport",
+  "side": 320,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.104877,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9604,
+   4
+  ],
+  "name": "Chinese Helipad",
+  "variants": [
+   {
+    "id": "cn-heliport",
+    "turn": 0,
+    "span": 5.81497,
+    "anchor": 0.71435,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.18155,
+      2.5571,
+      -1.19439
+     ],
+     [
+      -0.55281,
+      1.26592,
+      1.07907
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 8
+    }
+   }
+  ]
+ },
+ "home-colonial": {
+  "game": "home",
+  "skin": true,
+  "texture": "china/home-colonial",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.089159,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.6715,
+   2
+  ],
+  "name": "Chinese Courtyard House",
+  "variants": [
+   {
+    "id": "cn-home-colonial",
+    "turn": 0,
+    "span": 2.58029,
+    "anchor": 0.8016,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.05182,
+      1.64958,
+      -0.82244
+     ],
+     [
+      -0.20771,
+      1.64457,
+      0.64121
+     ]
+    ]
+   }
+  ]
+ },
+ "home-craftsman": {
+  "game": "home",
+  "skin": true,
+  "texture": "china/home-craftsman",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091472,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.8952
+  ],
+  "name": "Beijing Courtyard House",
+  "variants": [
+   {
+    "id": "cn-home-craftsman",
+    "turn": 0,
+    "span": 2.68668,
+    "anchor": 0.65032,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.53123,
+      0.98591,
+      0.45823
+     ],
+     [
+      -0.13232,
+      0.6653,
+      -0.51491
+     ]
+    ]
+   }
+  ]
+ },
+ "home-farmhouse": {
+  "game": "home",
+  "skin": true,
+  "texture": "china/home-farmhouse",
+  "side": 128,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091879,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.4472,
+   2
+  ],
+  "name": "Village Villa",
+  "variants": [
+   {
+    "id": "cn-home-farmhouse",
+    "turn": 0,
+    "span": 2.39813,
+    "anchor": 0.75626,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.62706,
+      1.68133,
+      -0.65799
+     ],
+     [
+      -0.06021,
+      1.31488,
+      0.08552
+     ]
+    ]
+   }
+  ]
+ },
+ "home-midcentury": {
+  "game": "home",
+  "skin": true,
+  "texture": "china/home-midcentury",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.097743,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.4471,
+   2
+  ],
+  "name": "Huizhou White-Wall House",
+  "variants": [
+   {
+    "id": "cn-home-midcentury",
+    "turn": 0,
+    "span": 2.52338,
+    "anchor": 0.67267,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.14231,
+      0.94812,
+      -0.8118
+     ],
+     [
+      0.09081,
+      0.82513,
+      0.32624
+     ]
+    ]
+   }
+  ]
+ },
+ "home-modern": {
+  "game": "home",
+  "skin": true,
+  "texture": "china/home-modern",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.111624,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7633
+  ],
+  "name": "Courtyard Villa",
+  "variants": [
+   {
+    "id": "cn-home-modern",
+    "turn": 0,
+    "span": 2.75584,
+    "anchor": 0.68026,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.61943,
+      1.56447,
+      0.63503
+     ],
+     [
+      0.13214,
+      1.40247,
+      -0.22105
+     ]
+    ]
+   }
+  ]
+ },
+ "home-spanish": {
+  "game": "home",
+  "skin": true,
+  "texture": "china/home-spanish",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.100777,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9005,
+   2
+  ],
+  "name": "Fujian Red-Brick House",
+  "variants": [
+   {
+    "id": "cn-home-spanish",
+    "turn": 0,
+    "span": 2.86558,
+    "anchor": 0.7261,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.65336,
+      1.78311,
+      -0.62572
+     ],
+     [
+      -0.49535,
+      1.25881,
+      0.75841
+     ]
+    ]
+   }
+  ]
+ },
+ "home-townhouses": {
+  "game": "home",
+  "skin": true,
+  "texture": "china/home-townhouses",
+  "side": 160,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.093592,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.667,
+   2
+  ],
+  "name": "Shikumen Lane Houses",
+  "variants": [
+   {
+    "id": "cn-home-townhouses",
+    "turn": 0,
+    "span": 2.87055,
+    "anchor": 0.77441,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.09723,
+      1.90566,
+      0.94721
+     ],
+     [
+      -0.00529,
+      1.8841,
+      -0.82989
+     ]
+    ]
+   }
+  ]
+ },
+ "home-victorian": {
+  "game": "home",
+  "skin": true,
+  "texture": "china/home-victorian",
+  "side": 144,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.100641,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.9492,
+   2
+  ],
+  "name": "Lingnan Wok-Ear House",
+  "variants": [
+   {
+    "id": "cn-home-victorian",
+    "turn": 0,
+    "span": 2.5547,
+    "anchor": 0.77165,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.62682,
+      1.80991,
+      -0.53984
+     ],
+     [
+      -0.53198,
+      1.62172,
+      -0.04274
+     ]
+    ]
+   }
+  ]
+ },
+ "hospital": {
+  "game": "hospital",
+  "skin": false,
+  "texture": "china/hospital",
+  "side": 288,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.090247,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2.9779,
+   3
+  ],
+  "name": "Chinese Hospital",
+  "variants": [
+   {
+    "id": "cn-hospital",
+    "turn": 0,
+    "span": 5.09261,
+    "anchor": 0.79734,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.23896,
+      3.60031,
+      0.49875
+     ],
+     [
+      -0.0551,
+      2.91328,
+      -1.26794
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "hq": {
+  "game": "hq",
+  "skin": false,
+  "texture": "china/hq",
+  "side": 416,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.099463,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   4.998
+  ],
+  "name": "Chinese Headquarters",
+  "variants": [
+   {
+    "id": "cn-hq",
+    "turn": 0,
+    "span": 7.42046,
+    "anchor": 0.75664,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.45894,
+      4.73418,
+      -1.47992
+     ],
+     [
+      -1.28899,
+      2.90245,
+      0.51469
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "lab": {
+  "game": "lab",
+  "skin": false,
+  "texture": "china/lab",
+  "side": 224,
+  "cols": 24,
+  "rows": 2,
+  "scale": 0.084924,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6138
+  ],
+  "name": "Chinese Radar Station",
+  "variants": [
+   {
+    "id": "cn-lab",
+    "turn": 0,
+    "span": 4.02787,
+    "anchor": 0.69059,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.16309,
+      2.18753,
+      -0.40908
+     ],
+     [
+      -0.61593,
+      1.07391,
+      0.89714
+     ]
+    ],
+    "anim": {
+     "start": 24,
+     "count": 24,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "lookout": {
+  "game": "lookout",
+  "skin": false,
+  "texture": "china/lookout",
+  "side": 240,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.113777,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.9903,
+   1
+  ],
+  "name": "Chinese Observation Tower",
+  "variants": [
+   {
+    "id": "cn-lookout",
+    "turn": 0,
+    "span": 4.15121,
+    "anchor": 0.91181,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.08293,
+      3.40919,
+      0.19837
+     ],
+     [
+      0.2607,
+      1.83232,
+      0.19954
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 4
+    }
+   }
+  ]
+ },
+ "lumber": {
+  "game": "lumber",
+  "skin": false,
+  "texture": "china/lumber",
+  "side": 160,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.056265,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.9798
+  ],
+  "name": "Chinese Lumberyard",
+  "variants": [
+   {
+    "id": "cn-lumber",
+    "turn": 0,
+    "span": 2.83204,
+    "anchor": 0.63154,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.42482,
+      1.00814,
+      0.46382
+     ],
+     [
+      0.35747,
+      0.9724,
+      -0.70639
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "mill": {
+  "game": "mill",
+  "skin": false,
+  "texture": "china/mill",
+  "side": 336,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.106952,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9979
+  ],
+  "name": "Chinese Tank Factory",
+  "variants": [
+   {
+    "id": "cn-mill",
+    "turn": 0,
+    "span": 5.88156,
+    "anchor": 0.78095,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.55454,
+      4.52864,
+      -1.73533
+     ],
+     [
+      0.30625,
+      3.41634,
+      0.54142
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "mine": {
+  "game": "mine",
+  "skin": false,
+  "texture": "china/mine",
+  "side": 160,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.052007,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   2,
+   1.7162
+  ],
+  "name": "Chinese Mining Camp",
+  "variants": [
+   {
+    "id": "cn-mine",
+    "turn": 0,
+    "span": 2.73437,
+    "anchor": 0.79851,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.11262,
+      2.04581,
+      0.10053
+     ],
+     [
+      0.53047,
+      1.12403,
+      0.03501
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "office-atrium": {
+  "game": "office",
+  "skin": true,
+  "texture": "china/office-atrium",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078034,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6279
+  ],
+  "name": "Twin Slab Tower Office",
+  "variants": [
+   {
+    "id": "cn-office-atrium",
+    "turn": 0,
+    "span": 6.09968,
+    "anchor": 0.83131,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.10627,
+      4.83137,
+      0.26725
+     ],
+     [
+      0.94865,
+      4.30817,
+      -0.80998
+     ]
+    ]
+   }
+  ]
+ },
+ "office-brutalist": {
+  "game": "office",
+  "skin": true,
+  "texture": "china/office-brutalist",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.076748,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Bracket Block Office",
+  "variants": [
+   {
+    "id": "cn-office-brutalist",
+    "turn": 0,
+    "span": 5.23245,
+    "anchor": 0.79259,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.07121,
+      4.15817,
+      -0.94575
+     ],
+     [
+      1.08658,
+      3.47841,
+      1.07373
+     ]
+    ]
+   }
+  ]
+ },
+ "office-chicago": {
+  "game": "office",
+  "skin": true,
+  "texture": "china/office-chicago",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.080751,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Bund Office Block",
+  "variants": [
+   {
+    "id": "cn-office-chicago",
+    "turn": 0,
+    "span": 5.85957,
+    "anchor": 0.82362,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.08516,
+      5.4166,
+      1.02351
+     ],
+     [
+      -1.32484,
+      4.17377,
+      1.37573
+     ]
+    ]
+   }
+  ]
+ },
+ "office-classical": {
+  "game": "office",
+  "skin": true,
+  "texture": "china/office-classical",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.079273,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.4172
+  ],
+  "name": "Bank Headquarters",
+  "variants": [
+   {
+    "id": "cn-office-classical",
+    "turn": 0,
+    "span": 5.45395,
+    "anchor": 0.82194,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.6627,
+      4.39181,
+      0.08577
+     ],
+     [
+      -0.20314,
+      2.67472,
+      0.90053
+     ]
+    ]
+   }
+  ]
+ },
+ "office-corporate": {
+  "game": "office",
+  "skin": true,
+  "texture": "china/office-corporate",
+  "side": 400,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.077491,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.6574
+  ],
+  "name": "Crowned Glass Tower",
+  "variants": [
+   {
+    "id": "cn-office-corporate",
+    "turn": 0,
+    "span": 7.00707,
+    "anchor": 0.86219,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.30967,
+      6.04051,
+      -0.27251
+     ],
+     [
+      0.30357,
+      3.64866,
+      0.39028
+     ]
+    ]
+   }
+  ]
+ },
+ "office-courtyard": {
+  "game": "office",
+  "skin": true,
+  "texture": "china/office-courtyard",
+  "side": 272,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.079652,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9831
+  ],
+  "name": "Courtyard Government Office",
+  "variants": [
+   {
+    "id": "cn-office-courtyard",
+    "turn": 0,
+    "span": 4.99673,
+    "anchor": 0.79243,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.0119,
+      3.98241,
+      -0.87161
+     ],
+     [
+      -0.93929,
+      2.66502,
+      1.07413
+     ]
+    ]
+   }
+  ]
+ },
+ "office-drum": {
+  "game": "office",
+  "skin": true,
+  "texture": "china/office-drum",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078407,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   3
+  ],
+  "name": "Round Tower Office",
+  "variants": [
+   {
+    "id": "cn-office-drum",
+    "turn": 0,
+    "span": 5.30322,
+    "anchor": 0.79855,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.38967,
+      4.07331,
+      -0.402
+     ],
+     [
+      0.13518,
+      2.91051,
+      1.15901
+     ]
+    ]
+   }
+  ]
+ },
+ "office-tech": {
+  "game": "office",
+  "skin": true,
+  "texture": "china/office-tech",
+  "side": 288,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.078782,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.8036
+  ],
+  "name": "Tech Park Offices",
+  "variants": [
+   {
+    "id": "cn-office-tech",
+    "turn": 0,
+    "span": 5.23119,
+    "anchor": 0.81457,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.90803,
+      3.6389,
+      -0.76675
+     ],
+     [
+      0.12881,
+      2.63977,
+      0.88659
+     ]
+    ]
+   }
+  ]
+ },
+ "oil": {
+  "game": "oil",
+  "skin": false,
+  "texture": "china/oil",
+  "side": 208,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.087482,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.4047
+  ],
+  "name": "Chinese Oil Pump",
+  "variants": [
+   {
+    "id": "cn-oil",
+    "turn": 0,
+    "span": 3.70949,
+    "anchor": 0.62286,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.01238,
+      1.23445,
+      0.14225
+     ],
+     [
+      -1.19116,
+      0.83559,
+      -0.85068
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "outpost": {
+  "game": "outpost",
+  "skin": false,
+  "texture": "china/outpost",
+  "side": 128,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.124918,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1,
+   0.9992
+  ],
+  "name": "Chinese Watch Post",
+  "variants": [
+   {
+    "id": "cn-outpost",
+    "turn": 0,
+    "span": 1.85624,
+    "anchor": 0.82385,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.06789,
+      1.30636,
+      0.05764
+     ],
+     [
+      0.22163,
+      0.69509,
+      0.29342
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "port": {
+  "game": "port",
+  "skin": false,
+  "texture": "china/port",
+  "side": 320,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.102553,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.6561
+  ],
+  "name": "Chinese Naval Yard",
+  "variants": [
+   {
+    "id": "cn-port",
+    "turn": 0,
+    "span": 5.58181,
+    "anchor": 0.68574,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.48557,
+      3.42413,
+      0.93286
+     ],
+     [
+      1.54358,
+      2.18053,
+      -0.88626
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "power": {
+  "game": "power",
+  "skin": false,
+  "texture": "china/power",
+  "side": 320,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.086775,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.7456
+  ],
+  "name": "Chinese Power Plant",
+  "variants": [
+   {
+    "id": "cn-power",
+    "turn": 0,
+    "span": 5.7816,
+    "anchor": 0.75025,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.12878,
+      4.36799,
+      -0.95715
+     ],
+     [
+      -1.56209,
+      3.09171,
+      1.59349
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 4
+    }
+   }
+  ]
+ },
+ "refinery": {
+  "game": "refinery",
+  "skin": false,
+  "texture": "china/refinery",
+  "side": 368,
+  "cols": 8,
+  "rows": 2,
+  "scale": 0.096426,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8921
+  ],
+  "name": "Chinese Refinery",
+  "variants": [
+   {
+    "id": "cn-refinery",
+    "turn": 0,
+    "span": 6.4323,
+    "anchor": 0.77147,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.58264,
+      4.50338,
+      -0.40848
+     ],
+     [
+      1.29414,
+      3.60278,
+      -0.84407
+     ]
+    ],
+    "anim": {
+     "start": 8,
+     "count": 8,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "reinforced": {
+  "game": "reinforced",
+  "skin": false,
+  "texture": "china/reinforced",
+  "side": 144,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   1.0156,
+   1
+  ],
+  "name": "Chinese Reinforced Wall",
+  "variants": [
+   {
+    "id": "cn-reinforced",
+    "turn": 0,
+    "span": 2.06718,
+    "anchor": 0.81152,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.30208,
+      1.5414,
+      -0.1141
+     ],
+     [
+      -0.22917,
+      1.50546,
+      0.41033
+     ]
+    ]
+   },
+   {
+    "id": "cn-reinforced",
+    "turn": 1,
+    "span": 2.21035,
+    "anchor": 0.82248,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      0.13927,
+      1.52611,
+      0.30208
+     ],
+     [
+      0.49792,
+      0.915,
+      -0.251
+     ]
+    ]
+   },
+   {
+    "id": "cn-reinforced-corner",
+    "turn": 0,
+    "span": 2.43167,
+    "anchor": 0.84022,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      -0.36237,
+      1.77573,
+      0.48542
+     ],
+     [
+      0.46973,
+      1.77268,
+      -0.35417
+     ]
+    ]
+   },
+   {
+    "id": "cn-reinforced-corner",
+    "turn": 1,
+    "span": 2.43167,
+    "anchor": 0.84022,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      -0.36237,
+      1.77573,
+      0.48542
+     ],
+     [
+      0.46973,
+      1.77268,
+      -0.35417
+     ]
+    ]
+   },
+   {
+    "id": "cn-reinforced-corner",
+    "turn": 2,
+    "span": 2.43167,
+    "anchor": 0.84022,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      -0.36237,
+      1.77573,
+      0.48542
+     ],
+     [
+      0.46973,
+      1.77268,
+      -0.35417
+     ]
+    ]
+   },
+   {
+    "id": "cn-reinforced-corner",
+    "turn": 3,
+    "span": 2.43167,
+    "anchor": 0.84022,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      -0.36237,
+      1.77573,
+      0.48542
+     ],
+     [
+      0.46973,
+      1.77268,
+      -0.35417
+     ]
+    ]
+   }
+  ]
+ },
+ "repair": {
+  "game": "repair",
+  "skin": false,
+  "texture": "china/repair",
+  "side": 304,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.120491,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.2503
+  ],
+  "name": "Chinese Repair Depot",
+  "variants": [
+   {
+    "id": "cn-repair",
+    "turn": 0,
+    "span": 5.31008,
+    "anchor": 0.64094,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.37745,
+      2.93133,
+      1.12986
+     ],
+     [
+      0.077,
+      1.92041,
+      -0.23178
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "research": {
+  "game": "research",
+  "skin": false,
+  "texture": "china/research",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.085198,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8975
+  ],
+  "name": "Chinese Research Center",
+  "variants": [
+   {
+    "id": "cn-research",
+    "turn": 0,
+    "span": 5.49988,
+    "anchor": 0.71216,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.36954,
+      2.88686,
+      -1.48541
+     ],
+     [
+      -1.6663,
+      2.03933,
+      -0.70684
+     ]
+    ]
+   }
+  ]
+ },
+ "samSite": {
+  "game": "samSite",
+  "skin": false,
+  "texture": "china/samSite",
+  "side": 224,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.097732,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3,
+   2.9841
+  ],
+  "name": "Chinese SAM Battery",
+  "variants": [
+   {
+    "id": "cn-samSite",
+    "turn": 0,
+    "span": 4.0437,
+    "anchor": 0.72703,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.10604,
+      2.41345,
+      -0.55715
+     ],
+     [
+      0.68956,
+      1.41985,
+      0.82997
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shipyard": {
+  "game": "shipyard",
+  "skin": false,
+  "texture": "china/shipyard",
+  "side": 368,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.103052,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   5,
+   3.9262
+  ],
+  "name": "Chinese Shipyard",
+  "variants": [
+   {
+    "id": "cn-shipyard",
+    "turn": 0,
+    "span": 6.55045,
+    "anchor": 0.71622,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      2.15549,
+      4.67488,
+      -1.53238
+     ],
+     [
+      -1.47723,
+      3.35308,
+      -0.02977
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ },
+ "shop-autodealer": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-autodealer",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.108926,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.3133
+  ],
+  "name": "Chinese Car Dealership",
+  "variants": [
+   {
+    "id": "cn-shop-autodealer",
+    "turn": 0,
+    "span": 5.37188,
+    "anchor": 0.67362,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.23187,
+      3.2101,
+      -0.97976
+     ],
+     [
+      0.80773,
+      1.4355,
+      0.99516
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bank": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-bank",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.119484,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.9279,
+   4
+  ],
+  "name": "Chinese Corner Bank",
+  "variants": [
+   {
+    "id": "cn-shop-bank",
+    "turn": 0,
+    "span": 5.74491,
+    "anchor": 0.685,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.79289,
+      2.95777,
+      -1.40327
+     ],
+     [
+      -0.93667,
+      1.66997,
+      0.42165
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-bowling": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-bowling",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.111656,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.531
+  ],
+  "name": "Chinese Bowling Hall",
+  "variants": [
+   {
+    "id": "cn-shop-bowling",
+    "turn": 0,
+    "span": 5.53303,
+    "anchor": 0.67068,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.72898,
+      2.99081,
+      -1.37266
+     ],
+     [
+      -1.49643,
+      1.59724,
+      -0.11935
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-burger": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-burger",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.120401,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8734
+  ],
+  "name": "Hotpot Restaurant",
+  "variants": [
+   {
+    "id": "cn-shop-burger",
+    "turn": 0,
+    "span": 5.75994,
+    "anchor": 0.55939,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.43739,
+      1.98951,
+      0.05006
+     ],
+     [
+      -1.34794,
+      1.33649,
+      0.01394
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-cinema": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-cinema",
+  "side": 272,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.111322,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.2083
+  ],
+  "name": "Chinese Picture Palace",
+  "variants": [
+   {
+    "id": "cn-shop-cinema",
+    "turn": 0,
+    "span": 4.89441,
+    "anchor": 0.73848,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.75788,
+      3.41163,
+      0.06562
+     ],
+     [
+      -1.44418,
+      2.6256,
+      0.93517
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-diner": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-diner",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.152724,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.7965,
+   4
+  ],
+  "name": "Dumpling and Noodle House",
+  "variants": [
+   {
+    "id": "cn-shop-diner",
+    "turn": 0,
+    "span": 5.36264,
+    "anchor": 0.6273,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.32264,
+      2.56585,
+      -1.33423
+     ],
+     [
+      -1.19918,
+      1.83079,
+      -0.61292
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-gas": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-gas",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.11479,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   3.977,
+   4
+  ],
+  "name": "Chinese Petrol Station",
+  "variants": [
+   {
+    "id": "cn-shop-gas",
+    "turn": 0,
+    "span": 5.82717,
+    "anchor": 0.68082,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.57189,
+      2.37762,
+      -1.43025
+     ],
+     [
+      1.47691,
+      1.60777,
+      0.53693
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-hotel": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-hotel",
+  "side": 304,
+  "cols": 12,
+  "rows": 2,
+  "scale": 0.115896,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.8897
+  ],
+  "name": "Chinese Garden Hotel",
+  "variants": [
+   {
+    "id": "cn-shop-hotel",
+    "turn": 0,
+    "span": 5.38051,
+    "anchor": 0.65022,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.49536,
+      2.24111,
+      -1.37061
+     ],
+     [
+      -1.22762,
+      1.95933,
+      -1.24014
+     ]
+    ],
+    "anim": {
+     "start": 12,
+     "count": 12,
+     "fps": 6
+    }
+   }
+  ]
+ },
+ "shop-mainstreet": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-mainstreet",
+  "side": 320,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.111303,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9759
+  ],
+  "name": "Old Shophouse Row",
+  "variants": [
+   {
+    "id": "cn-shop-mainstreet",
+    "turn": 0,
+    "span": 5.67934,
+    "anchor": 0.62099,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.57206,
+      3.94707,
+      1.55951
+     ],
+     [
+      1.68007,
+      1.80146,
+      -0.89261
+     ]
+    ]
+   }
+  ]
+ },
+ "shop-mall": {
+  "game": "market",
+  "skin": true,
+  "texture": "china/shop-mall",
+  "side": 304,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.077699,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.5932
+  ],
+  "name": "Chinese Shopping Centre",
+  "variants": [
+   {
+    "id": "cn-shop-mall",
+    "turn": 0,
+    "span": 5.45536,
+    "anchor": 0.63181,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.41231,
+      2.11297,
+      0.43524
+     ],
+     [
+      -1.48121,
+      1.69823,
+      0.18107
+     ]
+    ]
+   }
+  ]
+ },
+ "silo": {
+  "game": "silo",
+  "skin": false,
+  "texture": "china/silo",
+  "side": 448,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.110393,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   7,
+   6.9945
+  ],
+  "name": "Chinese Nuclear Missile Silo",
+  "variants": [
+   {
+    "id": "cn-silo",
+    "turn": 0,
+    "span": 10.3109,
+    "anchor": 0.62685,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.07359,
+      5.29763,
+      0.12241
+     ],
+     [
+      -1.62853,
+      1.72864,
+      1.67517
+     ]
+    ]
+   }
+  ]
+ },
+ "university": {
+  "game": "university",
+  "skin": false,
+  "texture": "china/university",
+  "side": 336,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.091263,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.9277
+  ],
+  "name": "Chinese University",
+  "variants": [
+   {
+    "id": "cn-university",
+    "turn": 0,
+    "span": 5.91347,
+    "anchor": 0.76306,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      1.53928,
+      4.21652,
+      -1.36036
+     ],
+     [
+      1.84204,
+      2.02505,
+      -1.0576
+     ]
+    ]
+   }
+  ]
+ },
+ "wall": {
+  "game": "wall",
+  "skin": false,
+  "texture": "china/wall",
+  "side": 128,
+  "cols": 6,
+  "rows": 6,
+  "scale": 0.208333,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   0.5083,
+   1
+  ],
+  "name": "Chinese Concrete Wall",
+  "variants": [
+   {
+    "id": "cn-wall",
+    "turn": 0,
+    "span": 1.69934,
+    "anchor": 0.77532,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      0.047,
+      1.18031,
+      0.11271
+     ],
+     [
+      -0.09142,
+      0.73004,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "cn-wall",
+    "turn": 1,
+    "span": 1.64671,
+    "anchor": 0.79948,
+    "frames": {
+     "build1": 6,
+     "build2": 7,
+     "build3": 8,
+     "build": 9,
+     "destroyed1": 10,
+     "destroyed2": 11
+    },
+    "fire": [
+     [
+      0.08434,
+      1.19167,
+      0.00247
+     ],
+     [
+      0.5,
+      0.77344,
+      0.16341
+     ]
+    ]
+   },
+   {
+    "id": "cn-wall-corner",
+    "turn": 0,
+    "span": 1.61256,
+    "anchor": 0.81633,
+    "frames": {
+     "build1": 12,
+     "build2": 13,
+     "build3": 14,
+     "build": 15,
+     "destroyed1": 16,
+     "destroyed2": 17
+    },
+    "fire": [
+     [
+      0.07153,
+      1.21839,
+      0.06262
+     ],
+     [
+      0.5,
+      0.84088,
+      -0.07903
+     ]
+    ]
+   },
+   {
+    "id": "cn-wall-corner",
+    "turn": 1,
+    "span": 1.57795,
+    "anchor": 0.76185,
+    "frames": {
+     "build1": 18,
+     "build2": 19,
+     "build3": 20,
+     "build": 21,
+     "destroyed1": 22,
+     "destroyed2": 23
+    },
+    "fire": [
+     [
+      0.07782,
+      1.21324,
+      0.06911
+     ],
+     [
+      -0.08404,
+      0.89603,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "cn-wall-corner",
+    "turn": 2,
+    "span": 1.61256,
+    "anchor": 0.81633,
+    "frames": {
+     "build1": 24,
+     "build2": 25,
+     "build3": 26,
+     "build": 27,
+     "destroyed1": 28,
+     "destroyed2": 29
+    },
+    "fire": [
+     [
+      0.07153,
+      1.21839,
+      0.06262
+     ],
+     [
+      -0.09685,
+      0.8918,
+      0.5
+     ]
+    ]
+   },
+   {
+    "id": "cn-wall-corner",
+    "turn": 3,
+    "span": 1.52064,
+    "anchor": 0.86452,
+    "frames": {
+     "build1": 30,
+     "build2": 31,
+     "build3": 32,
+     "build": 33,
+     "destroyed1": 34,
+     "destroyed2": 35
+    },
+    "fire": [
+     [
+      0.05603,
+      1.22423,
+      0.04763
+     ],
+     [
+      0.19792,
+      0.70906,
+      0.18952
+     ]
+    ]
+   }
+  ]
+ },
+ "works": {
+  "game": "works",
+  "skin": false,
+  "texture": "china/works",
+  "side": 304,
+  "cols": 16,
+  "rows": 2,
+  "scale": 0.095076,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   4,
+   3.3325
+  ],
+  "name": "Chinese Artillery Factory",
+  "variants": [
+   {
+    "id": "cn-works",
+    "turn": 0,
+    "span": 5.34188,
+    "anchor": 0.78339,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -0.75165,
+      3.73655,
+      -1.11199
+     ],
+     [
+      0.22456,
+      2.13936,
+      -0.63278
+     ]
+    ],
+    "anim": {
+     "start": 16,
+     "count": 16,
+     "fps": 5
+    }
+   }
+  ]
+ }
+}
