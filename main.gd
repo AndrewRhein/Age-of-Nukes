@@ -225,7 +225,7 @@ func network():
     if test in ["desert","oasis","dunes"]:
      profile.map=["desert","oasis","dunes"].find(test)+3
      play(false,false)
-    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","orders","strategy","commands","lineup","crowd","groups","board","market"]:
+    if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market"]:
      if test=="strategy":profile.civ=1
      if test=="market":profile.god=true
      if test=="foreign":profile.civ=2
@@ -853,7 +853,13 @@ func show_setup(which):
  var go=menu_button("Start Game" if solo else "Open Room",size.x-286,by,270,52,start_setup if solo else open_room,"Watch the match with these settings." if viewer() else "Begin the match with these settings." if solo else "Lists the game so friends can join.")
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
- label(problem if problem!="" else status if status!="" else "Click a team number to change it, right-click to clear it.   Hover over a setting for details.",26,by+12,size.x-490,28,14,GOLD if problem!="" or status!="" else FADE)
+ if problem!="" or status!="":label(problem if problem!="" else status,26,by+12,size.x-490,28,14,GOLD)
+ elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",26,by+12,size.x-490,28,14,FADE)
+ else:
+  own_bonuses=label("",26,by-2,size.x-490,56,13,FADE)
+  own_bonuses.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  own_bonuses.clip_text=true
+  show_bonuses()
 func leave_setup():
  save_profile()
  if hosting():open_lobby()
@@ -992,9 +998,18 @@ func tell_bonuses(pick,civ):
  pick.tooltip_text=bonuses(civ)
  for i in db.nations.size():pick.get_popup().set_item_tooltip(i,bonuses(i))
  pick.item_selected.connect(func(v):pick.tooltip_text=bonuses(v))
+# The host's own nation, spelled out below the players.
+var own_bonuses
+func show_bonuses():
+ if not is_instance_valid(own_bonuses):return
+ var civ=int(profile.seats[0].civ)
+ var d=db.doctrines[civ]
+ own_bonuses.text=str(db.nations[civ][0])+("  ·  "+str(d.title)+":  "+".  ".join(PackedStringArray(d.text))+"." if d.text else "  ·  No national bonuses yet.")
 func set_civ(v,i):
  profile.seats[i].civ=v
- if i==0:profile.civ=v
+ if i==0:
+  profile.civ=v
+  show_bonuses()
 func set_color(v,i):
  # Keep colours unique: trade with the seat that had it.
  for j in profile.seats.size():
@@ -1349,7 +1364,7 @@ func browser_ui():
  var name_box=edit(profile.name,x+92,y,220,18,36)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
  label("Your nation",x+340,y,96,36,14,FADE)
- choice(db.nations.map(func(n):return n[0]),int(profile.civ),x+438,y,200,set_civ.bind(0),36)
+ tell_bonuses(choice(db.nations.map(func(n):return n[0]),int(profile.civ),x+438,y,200,set_civ.bind(0),36),int(profile.civ))
  var code=edit("",r.end.x-300,y,130,6,36)
  code.placeholder_text="Room code"
  button("Join by code",r.end.x-160,y,140,36,func():save_profile();request("join",{"code":code.text.strip_edges().to_upper()}))
@@ -2482,6 +2497,45 @@ func qa():
    elif elapsed>40.:
     printerr("ERROR: riflemen never boarded, aboard ",ifv[29])
     get_tree().quit(33)
+  return
+ if test=="mines":
+  # Iran's small ships lay a mine; the button, the marker and the mine show.
+  if not state:return
+  var layers=units.values().filter(func(u):return own(u) and u[1] in deck.LAYERS)
+  if not layers:
+   printerr("ERROR: no minelayer")
+   get_tree().quit(35)
+   return
+  var ship=layers[0]
+  if test_stage==0:
+   selected=[int(ship[0])]
+   center_on(ship)
+   test_stage=1
+   elapsed=0.
+  elif test_stage==1 and elapsed>.8:
+   snap_qa("orders")
+   if not deck.buttons.any(func(b):return b[1]==["do","layMine"]):
+    printerr("ERROR: no Lay sea mine button")
+    get_tree().quit(36)
+    return
+   deck.activate("layMine",false)
+   if intent!="mine":
+    printerr("ERROR: Lay sea mine did not wait for a spot")
+    get_tree().quit(37)
+    return
+   order(Vector2(ship[3],ship[4]),0)
+   test_stage=2
+   elapsed=0.
+  elif test_stage==2 and units.values().any(func(u):return u[1]=="seaMine" and own(u)):
+   test_stage=3
+   elapsed=0.
+  elif test_stage==3 and elapsed>1.:
+   snap_qa("laid")
+   print("Sea mine laid and visible")
+   get_tree().quit()
+  elif elapsed>30.:
+   printerr("ERROR: the mine was never laid")
+   get_tree().quit(38)
   return
  if test=="dive":
   if not state:return

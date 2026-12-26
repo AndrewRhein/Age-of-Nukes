@@ -345,7 +345,7 @@ func test():
      quit(35)
      return
   # Warships and boats from the naval model set ride on the waterline at RTS ship scale.
-  if vis.db.types[k].get("sea",false) and not k in ["cargo","sub"]:
+  if vis.db.types[k].get("sea",false) and not k in ["cargo","sub","seaMine"]:
    var hull_box=rig.parts[0].get_aabb()
    if m.get("source","")=="kit" or hull_box.end.y<=0 or (hull_box.position.y>.001 and not vis.db.types[k].get("sub",false)) or hull_box.size.x<2.5 or hull_box.size.x>8.:
     printerr("Vessel off the waterline or outside ship scale ",k," ",hull_box)

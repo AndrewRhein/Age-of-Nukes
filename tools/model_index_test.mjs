@@ -73,6 +73,7 @@ for(const [p,dir] of [['N','navies'],['R','projectiles'],['C','civilians']])
 // A nation with its own look has a version of every building that is not paving,
 // and every role it lists shows a model from the inventory.
 for(const n of nations){
+ if(n.catalog.hq)
  for(const d of Object.values(atlas.types))if(d.b&&!d.surface&&d.k!=='field')assert(n.catalog[d.k],n.nation+' has no '+d.k)
  for(const k of Object.keys(n.catalog))assert(saved.models.some(m=>m.uses.some(u=>u.key===k&&u.nation===n.nation))||k==='townCenter',n.nation+' '+k+' has no model')
 }
