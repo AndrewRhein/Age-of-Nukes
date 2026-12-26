@@ -946,7 +946,13 @@ export class World{
    range=.47
   }
  }
- if(u.fallback!==undefined&&u.fallback!==this.layout)u.path=null
+ // A direct attack on a stationary contact across a closed frontier can
+ // reuse the reachable approach. Keep the order, and retry as soon as
+ // the target, weapon range or navigable layout changes.
+ const pursuit=u.job==='attack'&&u.target===o.id
+ const sealed=pursuit&&u.fallback===this.layout&&u.routeId===o.id&&
+  u.sealX===o.x&&u.sealY===o.y&&u.sealRange===range
+ if(u.fallback!==undefined&&(u.fallback!==this.layout||pursuit&&!sealed))u.path=null
  if(this.traffic&&u.path?.length&&u.routeId===o.id&&['build','return','gather','trade'].includes(u.job)){
   if(!u.checkAt||this.tick>=u.checkAt){
    if(u.checkAt&&Math.hypot(u.x-u.checkX,u.y-u.checkY)<1.25){
@@ -961,11 +967,13 @@ export class World{
  }
  const blocked=u.path?.length&&(!this.walkable(u,u.path.at(-1))||!this.walkable(u,u.path[0]))
  if(blocked&&u.segment&&u.march)u.march[medium(u)]=null
- if(!u.path||!u.path.length&&u.segment||blocked||u.routeId!==o.id||this.tick>u.repath){
+ if(!u.path||!u.path.length&&u.segment||blocked||u.routeId!==o.id||!sealed&&this.tick>u.repath){
  u.fallback=undefined
  const leg=marchPath(this,u,o,N,d.sea,range)
  u.segment=!!leg
- u.path=leg||this.route(u,o,Math.max(range,.72));u.routeId=o.id;u.repath=this.tick+(o.k&&!o.b&&o.i>=0?8:1200)}
+ u.path=leg||this.route(u,o,Math.max(range,.72));u.routeId=o.id;u.repath=this.tick+(o.k&&!o.b&&o.i>=0?8:1200)
+ if(pursuit&&u.fallback===this.layout){u.sealX=o.x;u.sealY=o.y;u.sealRange=range}
+ }
  if(!u.path.length){
  if(u.job==='build'&&o.b&&o.id===u.target){
   if(buildDistance(o,Math.floor(u.x)+.5,Math.floor(u.y)+.5)>0||!this.walkable(u,cell(u.x,u.y)))return false
@@ -1346,8 +1354,8 @@ export class World{
   if(u.extend)u.extend=0
   if(!this.moveTo(u,target,range)){
    if(manual){
-    u.retryAt=this.tick+8+u.id%5;u.retryLayout=this.layout
-    u.path=null
+    if(u.fallback===this.layout&&u.routeId===target.id)u.retryAt=0
+    else{u.retryAt=this.tick+8+u.id%5;u.retryLayout=this.layout;u.path=null}
    }else if(bombard)this.idle(u)
    u.foe=null
   }

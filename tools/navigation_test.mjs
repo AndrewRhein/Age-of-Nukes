@@ -423,3 +423,31 @@ for(const dogFirst of [false,true]){
  assert(infantry.every(u=>u.x<100),'Infantry crossed the forest')
 }
 console.log('Pass: scout dogs and infantry in one formation respect distinct forest access')
+
+// A direct order keeps its designated target across a blocked frontier.
+// Once A* has proved that a stationary target is out of reach, hundreds
+// of infantry should reuse that approach until the topology changes.
+for(const reopen of ['breach','target moves']){
+ const w=arena(),panels=[]
+ for(let y=0;y<N;y++)panels.push(w.add(1,'wall',100.5,y+.5))
+ const victim=w.add(1,'tank',120.5,97.5)
+ victim.stance='passive'
+ const group=troops(w,100,93.5,5)
+ const route=w.route.bind(w)
+ let searches=0
+ w.route=(u,o,...args)=>{
+  if(o===victim)searches++
+  return route(u,o,...args)
+ }
+ send(w,group,victim,12050,9750)
+ run(w,150)
+ assert(group.every(u=>u.job==='attack'&&u.target===victim.id&&u.x<100))
+ assert(searches<group.length*4,'stationary contact forced repeated searches across the wall')
+ if(reopen==='breach'){
+  for(let y=93;y<101;y++)panels[y].hp=0
+ }else victim.x=78.5
+ assert.equal(victim.hp,victim.max)
+ for(let i=0;i<250&&victim.hp===victim.max;i++)w.step()
+ assert(victim.hp<victim.max,'original attack did not resume after '+reopen)
+}
+console.log('Pass: explicit pursuit reuses sealed routes and resumes after a breach or target movement')
