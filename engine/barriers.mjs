@@ -83,6 +83,61 @@ export function tileFrame(w,u,j,n){
  return axis
 }
 
+// The longest wall, road or pipeline one drag can lay.
+export const REACH=240
+// Tiles for a drag that has to go around something: cardinal steps with as few
+// bends as possible, within a margin around the two ends. Empty if there is no
+// way through.
+const HEAP=(heap,node)=>{let i=heap.length;heap.push(node);while(i){const p=i-1>>1;if(heap[p][0]<=node[0])break;heap[i]=heap[p];i=p}heap[i]=node}
+const POP=heap=>{
+ const top=heap[0],last=heap.pop();if(!heap.length)return top
+ let i=0
+ for(;;){let c=2*i+1;if(c>=heap.length)break;if(c+1<heap.length&&heap[c+1][0]<heap[c][0])c++;if(heap[c][0]>=last[0])break;heap[i]=heap[c];i=c}
+ heap[i]=last;return top
+}
+export function detour(open,start,end,n,margin=26){
+ const ex=end%n,ey=Math.floor(end/n),sx=start%n,sy=Math.floor(start/n)
+ const x0=Math.max(3,Math.min(sx,ex)-margin),x1=Math.min(n-4,Math.max(sx,ex)+margin)
+ const y0=Math.max(3,Math.min(sy,ey)-margin),y1=Math.min(n-4,Math.max(sy,ey)+margin)
+ const steps=[1,n,-1,-n],far=j=>10*(Math.abs(j%n-ex)+Math.abs(Math.floor(j/n)-ey))
+ const cost=new Map(),from=new Map(),heap=[]
+ for(let d=0;d<4;d++){cost.set(start*4+d,0);HEAP(heap,[far(start),start*4+d,0])}
+ while(heap.length){
+  const [,key,paid]=POP(heap)
+  if(cost.get(key)<paid)continue
+  const j=key>>2,way=key&3
+  if(j===end){
+   const route=[]
+   for(let k=key;k!==undefined;k=from.get(k))if(route.at(-1)!==k>>2)route.push(k>>2)
+   return route.reverse()
+  }
+  for(let d=0;d<4;d++){
+   if((d+2&3)===way&&j!==start)continue
+   const k=j+steps[d],x=k%n,y=Math.floor(k/n)
+   if(x<x0||x>x1||y<y0||y>y1||k!==end&&!open(k))continue
+   const total=paid+10+(d===way||j===start?0:6),next=k*4+d
+   if(total>=(cost.get(next)??Infinity)||total>REACH*12)continue
+   cost.set(next,total);from.set(next,key);HEAP(heap,[total+far(k),next,total])
+  }
+ }
+ return []
+}
+
+// The free tile closest to one that is taken, so a drag that ends on a tree or
+// a rock still finds its way. Of equals, the one on the side of the other end
+// wins. The tile itself when nothing near it is free.
+export function nearest(open,j,n,other=j){
+ if(open(j))return j
+ const x=j%n,y=Math.floor(j/n)
+ let best=j,far=13
+ for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+  const k=j+dx+dy*n,side=dx*(other%n-x)+dy*(Math.floor(other/n)-y)
+  const d=dx*dx+dy*dy-side/(n*n)
+  if(d<far&&x+dx>=3&&x+dx<n-3&&y+dy>=3&&y+dy<n-3&&open(k)){best=k;far=d}
+ }
+ return best
+}
+
 // A cardinal dogleg has no diagonal leaks. Price only new segments. Gate
 // clicks infer the wall axis, while dragging fixes the first post and axis.
 export function lineQuote(w,i,k,start,end,n){
@@ -90,7 +145,7 @@ export function lineQuote(w,i,k,start,end,n){
  start=start||end
  const valid=j=>Number.isInteger(j)&&j>=0&&j<n*n
  if(!valid(start)||!valid(end))return fail
- const dx=end%n-start%n,dy=Math.floor(end/n)-Math.floor(start/n)
+ let dx=end%n-start%n,dy=Math.floor(end/n)-Math.floor(start/n)
  const gate=k==='gate',route=[]
  const wallAt=j=>{
   const a=w.ids[w.block[j]]
@@ -112,11 +167,37 @@ export function lineQuote(w,i,k,start,end,n){
   }else axis*=Math.sign(axis===1?dx:dy)
   for(let j=0;j<GATE;j++)route.push(start+j*axis)
  }else{
-  if(Math.abs(dx)+Math.abs(dy)>=60)return fail
-  let j=start
-  route.push(j)
-  for(let x=0;x<Math.abs(dx);x++)route.push(j+=Math.sign(dx))
-  for(let y=0;y<Math.abs(dy);y++)route.push(j+=n*Math.sign(dy))
+  const bend=first=>{
+   let j=start
+   const out=[j],legs=[[Math.abs(dx),Math.sign(dx)],[Math.abs(dy),n*Math.sign(dy)]]
+   for(const [count,step] of first?legs:legs.reverse())for(let t=0;t<count;t++)out.push(j+=step)
+   return out
+  }
+  const from=w.block[start],to=w.block[end]
+  const open=j=>{
+   const v=w.ids[w.block[j]]
+   if(k==='road'){
+    if((v?.k==='depot'||v?.k==='market')&&v.i===i&&(v.id===from||v.id===to))return true
+    const pavement=w.ids[w.fields[j]]
+    if(pavement?.i===i&&['road','bridge'].includes(pavement.k))return true
+   }else if(v?.i===i&&barrier(v.k))return true
+   return !!w.land[j]&&!v&&!w.fields[j]&&!w.oilLand[j]
+  }
+  const last=end
+  start=nearest(open,start,n,end);end=nearest(open,end,n,start)
+  if(start===end&&last!==end)end=last
+  dx=end%n-start%n;dy=Math.floor(end/n)-Math.floor(start/n)
+  if(Math.abs(dx)+Math.abs(dy)>=REACH)return fail
+  // One bend either way if that is free, then a way around, and otherwise the
+  // plain line so the preview shows what is in the way.
+  const straight=bend(true)
+  let way=straight
+  if(!straight.every(open)){
+   const other=bend(false)
+   way=other.every(open)?other:open(start)&&open(end)?detour(open,start,end,n):[]
+   if(!way.length||way.length>REACH)way=straight
+  }
+  route.push(...way)
  }
  const tiles=[]
  let ok=true
@@ -142,7 +223,7 @@ export function lineQuote(w,i,k,start,end,n){
 import {types} from './roster.mjs'
 export function buildLine(w,p,workers,k,start,end,queue,n){
  const {route,cost,valid}=lineQuote(w,p.id,k,start,end,n)
- if(!valid)return w.note(p.id,k==='road'?'Check supplies and drag a clear road, up to 60 tiles.':'Check your supplies and choose a clear wall line.')
+ if(!valid)return w.note(p.id,k==='road'?'Check supplies and drag a clear road, up to '+REACH+' tiles.':'Check your supplies and choose a clear wall line.')
  cost.forEach((v,r)=>p.stock[r]-=v)
  let sites
  if(k==='gate'){

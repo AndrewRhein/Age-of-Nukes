@@ -48,7 +48,7 @@ const SYMBOLS=[
 ]
 var illustrations={}
 var engineering=false
-const KEYS="QERTYFJKLZCVNMU"
+const KEYS="QWERTASDYJZCVKNMU"
 const MARK={"fish":0,"lock":21,"unlock":13,"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"layMine":3,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
 const NAMES={"fish":"Fish here","army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
 const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"Cycle through facilities with active production.","clear":"Deselect the current group."}

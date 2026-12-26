@@ -3,6 +3,7 @@ import {cell,N} from './sim.mjs'
 import {price,canBuild,types} from './roster.mjs'
 import {access} from './economy.mjs'
 import {trait} from './doctrine.mjs'
+import {REACH,nearest} from './barriers.mjs'
 
 const steps=()=>[1,N,-1,-N]
 export const point=j=>({x:j%N+.5,y:Math.floor(j/N)+.5})
@@ -20,24 +21,27 @@ export function reserve(w,x,y,separation=13){
 }
 // Routing is identical for previews, AI and authoritative commands. Start and
 // end buildings act as sockets on every edge. Never tunnel under a third site.
-export function plan(w,i,start,end){
+export function plan(w,i,start,end,limit=REACH){
  const valid=j=>Number.isInteger(j)&&j>0&&j<N*N&&w.land[j]
  if(!valid(start)||!valid(end))return []
  const a=at(w,start),b=at(w,end)
  for(const o of [a,b])if(o&&(!network(o)||o.i!==i))return []
  if(a&&a===b)return []
  const open=j=>valid(j)&&!w.oilLand[j]&&(!at(w,j)||at(w,j).k==='pipe'&&at(w,j).i===i)
+ // A drag that ends on a tree or a rock runs to the free tile beside it.
+ if(!a)start=nearest(open,start,N,end)
+ if(!b)end=nearest(open,end,N,start)
  if(!a&&!open(start)||!b&&!open(end))return []
  const parent=new Map(),q=[],seed=j=>{q.push(j);parent.set(j,0)}
  if(a)w.footprint(a,seed)
  else seed(start)
  const dirs=steps()
- for(let h=0,depth=0,edge=q.length;h<q.length&&depth<=61;h++){
+ for(let h=0,depth=0,edge=q.length;h<q.length&&depth<=limit+1;h++){
   const j=q[h]
   if(j===end||b&&at(w,j)===b){
    const route=[]
    for(let t=j;t;t=parent.get(t))if(!at(w,t))route.push(t)
-   return route.length<=60?route.reverse():[]
+   return route.length<=limit?route.reverse():[]
   }
   for(const d of dirs){
    const k=j+d
@@ -48,8 +52,8 @@ export function plan(w,i,start,end){
  }
  return []
 }
-export function quote(w,i,start,end){
- const route=plan(w,i,start||end,end),cost=price(w.players[i],'pipe').map(v=>v*route.length)
+export function quote(w,i,start,end,limit=REACH){
+ const route=plan(w,i,start||end,end,limit),cost=price(w.players[i],'pipe').map(v=>v*route.length)
  return {route,cost,valid:!!route.length&&cost.every((v,r)=>w.players[i].stock[r]>=v)}
 }
 // A repair is one connected gap in the player's own former pipeline.
@@ -88,7 +92,7 @@ export function repair(w,p,units,j,count,queue){
 }
 export function connect(w,p,units,start,end,queue){
  const {route,cost}=quote(w,p.id,start,end)
- if(!route.length)return w.note(p.id,'Choose a clear land route of up to 60 new sections')
+ if(!route.length)return w.note(p.id,'Choose a clear land route of up to '+REACH+' new sections')
  install(w,p,units,route,cost,queue)
 }
 function install(w,p,units,route,cost,queue){
@@ -159,7 +163,7 @@ export function supplyBase(w,p){
   const s=w.snap('refinery',x+6+dx,y+dy)
   if(!w.site('refinery',s))continue
   w.add(p.id,'refinery',s.x,s.y)
-  const line=plan(w,p.id,cell(x,y),cell(s.x,s.y))
+  const line=plan(w,p.id,cell(x,y),cell(s.x,s.y),60)
   if(!line.length)throw Error('Opening pipeline blocked')
   for(const j of line){const v=point(j);w.add(p.id,'pipe',v.x,v.y)}
   return
@@ -224,7 +228,7 @@ export function maintain(w,p,mine,builder){
    if(!access(w,builder,r))continue
    const start=cell(o.x,o.y),end=cell(r.x,r.y)
    if(Math.hypot(o.x-r.x,o.y-r.y)>64)continue
-   const q=quote(w,p.id,start,end)
+   const q=quote(w,p.id,start,end,60)
    if(q.route.length)hasRoute=true
    if(q.valid&&(!best||q.route.length<best.length))best={start,end,length:q.route.length}
   }
@@ -244,7 +248,7 @@ export function maintain(w,p,mine,builder){
    if(!w.site('refinery',s)||!access(w,builder,s))continue
    // Require a path to the proposed receiving footprint. Routing to its
    // empty center also guarantees an available end before construction.
-   if(!plan(w,p.id,cell(o.x,o.y),cell(s.x,s.y)).length)continue
+   if(!plan(w,p.id,cell(o.x,o.y),cell(s.x,s.y),60).length)continue
    w.command(p.id,{kind:'build',ids:[builder.id],what:'refinery',x:s.x*100,y:s.y*100})
    return builder.job==='build'
   }

@@ -62,6 +62,7 @@ var dragging=false
 var pan=false
 var minimoving=false
 var epilogue=0.
+var drag_from=Vector2.ZERO
 var origin
 var pipe_start=0
 var place=""
@@ -554,6 +555,10 @@ func on_screen(p,pad):
  var v=screen(p)
  return v.x>=-pad and v.x<size.x+pad and v.y>=-pad and v.y<size.y+pad
 
+# The nearest point of the battlefield to one that may lie on the panel.
+func on_field(p):
+ return Vector2(clampf(p.x,0.,size.x),clampf(p.y,32.,size.y-panel_y-1.))
+
 # Match visibility uses the snapshot position and the viewport. Neither
 # changes between packets while the camera is still.
 func update_units_in_view():
@@ -606,6 +611,7 @@ func _process(dt):
  for i in range(order_marks.size()-1,-1,-1):
   order_marks[i].age+=dt
   if order_marks[i].age>=.66:order_marks.remove_at(i)
+ hold_pointer()
  var before=int(state.get("tick",-1))
  network()
  if deck_due and page=="game" and int(state.get("tick",-1))==before:
@@ -626,10 +632,10 @@ func _process(dt):
   var delta=Vector2.ZERO
   if not chatting and not showing_menu and not deck.tree_open:
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
-   delta+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+   if delta==Vector2.ZERO:delta=edge_push()
    if delta!=Vector2.ZERO:
     watch.manual()
-    focus=at(size*.5+delta.normalized()*580.*dt).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn)
+    focus=at(size*.5+delta.limit_length()*EDGE_SPEED*dt).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn)
     move_camera()
   repeat_delete(dt)
   if watch.on():watch.advance(dt)
@@ -681,7 +687,7 @@ func _process(dt):
   vis.fx.advance()
   lap("effects")
   if place!="" and not showing_menu:
-   preview_site(snap_pos(at(mouse)))
+   preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
    hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
    timer=0.
@@ -1659,6 +1665,26 @@ func menu():
   speed(state.speed,showing_menu or sampled==1)
  ui_tag=""
  refresh()
+# The camera moves when the pointer pushes against a side of the screen. The
+# letters are free for commands.
+const EDGE=3.
+const EDGE_SPEED=1050.
+var pointer_inside=true
+func edge_push()->Vector2:
+ if pan or minimoving or not pointer_inside or not get_window().has_focus():return Vector2.ZERO
+ var p=get_viewport().get_mouse_position()
+ var push=Vector2(int(p.x>=size.x-1.-EDGE)-int(p.x<=EDGE),int(p.y>=size.y-1.-EDGE)-int(p.y<=EDGE))
+ return push
+func _notification(what):
+ if what==NOTIFICATION_WM_MOUSE_EXIT:pointer_inside=false
+ elif what==NOTIFICATION_WM_MOUSE_ENTER:pointer_inside=true
+# Hold the pointer inside the window during a match, or it would slip past the
+# side it should push. The menu, the end of a match and Alt+Tab let it go.
+func hold_pointer():
+ if test!="" or DisplayServer.get_name()=="headless":return
+ var held=page=="game" and state and not showing_menu and not over() and get_window().has_focus()
+ var want=Input.MOUSE_MODE_CONFINED if held else Input.MOUSE_MODE_VISIBLE
+ if Input.mouse_mode!=want:Input.mouse_mode=want
 func preview_site(s):
  # Recheck a stationary cursor as scouts move or a remembered site clears.
  if s==checked and state.tick-checked_tick<4:return
@@ -2043,20 +2069,7 @@ func _unhandled_input(e):
  if page!="game" or not state:return
  if not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
   minimoving=false
-  if pipe_start:
-   if mouse.y>=32 and mouse.y<size.y-panel_y:give("build",place,snap_pos(at(mouse)),pipe_start)
-   set_place(place if e.shift_pressed else "")
-   return
-  if dragging:
-   dragging=false
-   if mouse.distance_to(origin)<5:choose(mouse)
-   else:
-    var rect=Rect2(origin,mouse-origin).abs()
-    survey=0
-    if not e.shift_pressed:selected=[]
-    for u in units.values():
-     if own(u) and u[1]!="fpv" and not db.types[u[1]].get("b",false) and rect.has_point(band(u)[0]) and not selected.has(int(u[0])):selected.append(int(u[0]))
-    refresh()
+  finish_drag(e)
   return
  if not e.pressed:return
  if mouse.y<32 or state.dead or state.win!=-1:return
@@ -2077,7 +2090,11 @@ func _unhandled_input(e):
    if not e.shift_pressed:set_place("")
   elif choosing_rally or attack or intent:order(at(mouse),pick(mouse))
   elif e.double_click:choose(mouse,true)
-  else:dragging=true;origin=mouse
+  else:
+   dragging=true
+   origin=mouse
+   # The corner stays on the ground while the camera moves.
+   drag_from=at(mouse)
 # Watching: drag the ground to move, click to look closer, wheel to zoom.
 func watch_click(e):
  if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
@@ -2095,9 +2112,31 @@ func watch_click(e):
   selected=[]
   survey=0
   refresh()
+# The left button is up: lay the line or take the units in the box.
+func finish_drag(e):
+ if pipe_start:
+  # Over the panel at the edge of the screen the line ends at the last
+  # ground in view, so a drag can go on for as long as the camera moves.
+  give("build",place,snap_pos(at(on_field(mouse))),pipe_start)
+  set_place(place if e.shift_pressed else "")
+  return
+ if dragging:
+  dragging=false
+  var corner=screen(drag_from)
+  if mouse.distance_to(corner)<5:choose(mouse)
+  else:
+   var rect=Rect2(corner,mouse-corner).abs()
+   survey=0
+   if not e.shift_pressed:selected=[]
+   for u in units.values():
+    if own(u) and u[1]!="fpv" and not db.types[u[1]].get("b",false) and rect.has_point(band(u)[0]) and not selected.has(int(u[0])):selected.append(int(u[0]))
+   refresh()
+
 func _input(e):
  # Buttons light up under the pointer and answer keys at once.
  if not e is InputEventMouseMotion or deck and deck.tree_open or mouse.y<34. or mouse.y>=size.y-panel_y-40. or e.position.y>=size.y-panel_y-40.:dash_age=1.
+ # Buttons keep pointer movement to themselves, so a drag reads it here.
+ if page=="game" and e is InputEventMouse and (dragging or pipe_start):mouse=e.position
  if chatting and page=="game" and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
   close_chat()
   get_viewport().set_input_as_handled()
@@ -2107,6 +2146,8 @@ func _input(e):
   if e.button_index==MOUSE_BUTTON_LEFT:
    minimoving=false
    if get_viewport().gui_get_hovered_control()!=null:
+    # Let go over a button: the drag still counts.
+    if page=="game" and state:finish_drag(e)
     dragging=false
     pipe_start=0
     if watch.on():pan=false
@@ -2303,10 +2344,12 @@ func paint():
    hud.draw_circle(end,5,GOLD)
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
- if dragging:hud.draw_rect(Rect2(origin,mouse-origin).abs(),LIGHT,false,1.)
- if place and mouse.y>=32 and mouse.y<size.y-panel_y:
+ if dragging:
+  var corner=screen(drag_from)
+  hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)
+ if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
   var d=db.types[place]
-  var s=snap_pos(at(mouse))
+  var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
   var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
   var estimate=ok and check.get("uncertain",false)
   var tint=GOLD if estimate else (Color("71f890") if ok else Color("ff6550"))

@@ -294,8 +294,21 @@ for(const vertical of [false,true]){
  const w=arena(),u=w.add(0,'worker',90.5,98.5),p=w.players[0]
  w.add(1,'wall',100.5,100.5)
  const before=p.stock.slice()
- build(w,u,'wall',105.5,100.5,cell(95,100))
  build(w,u,'gate',100.5,100.5)
+ assert.deepEqual(p.stock,before)
+ assert(!w.owned.some(o=>o.i===0&&o.plan))
+ // A drag with something in the way goes around it with as few extra
+ // sections and bends as it can.
+ const j=cell(95,100),q=lineQuote(w,0,'wall',j,cell(105,100),N)
+ assert(q.valid&&q.route.length===13)
+ assert.equal(q.route[0],j);assert.equal(q.route.at(-1),cell(105,100))
+ assert(q.route.every((t,h)=>!h||[1,N].includes(Math.abs(t-q.route[h-1]))))
+ // A drag that ends on the obstacle stops beside it.
+ const by=lineQuote(w,0,'wall',j,cell(100,100),N)
+ assert(by.valid&&by.route.at(-1)===cell(99,100))
+ // No way through costs nothing.
+ for(let y=0;y<N;y++)w.block[y*N+100]=w.objs.at(-1).id
+ build(w,u,'wall',105.5,100.5,j)
  assert.deepEqual(p.stock,before)
  assert(!w.owned.some(o=>o.i===0&&o.plan))
 }
