@@ -70,6 +70,8 @@ var dragging=false
 var pan=false
 var minimoving=false
 var epilogue=0.
+var results_tab=-1
+const Results=preload("res://results.gd")
 var drag_from=Vector2.ZERO
 var origin
 var pipe_start=0
@@ -352,6 +354,7 @@ func receive(p):
    chatting=false
    match_msg=""
   showing_menu=false
+  results_tab=-1
   vis.battlefield(p)
   index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
@@ -656,7 +659,7 @@ func _process(dt):
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
  if page=="game" and state:
   var delta=Vector2.ZERO
-  if not chatting and not showing_menu and not deck.tree_open:
+  if results_tab<0 and not chatting and not showing_menu and not deck.tree_open:
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    if delta==Vector2.ZERO:delta=edge_push()
    if delta!=Vector2.ZERO:
@@ -1470,6 +1473,7 @@ func request(action,args={}):
  busy=true
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
+ results_tab=-1
  send({"op":"reset"})
  showing_menu=false
  state={}
@@ -1809,9 +1813,18 @@ func headquarters():
  if fallback:
   deck.focus_id(deck.choose_next(fallback,selected.front() if selected else 0))
   deck.flash("Rebuild HQ with a worker under Military.")
+func show_results(tab):
+ if not state or state.win==-1 or not state.has("results"):return
+ results_tab=tab
+ pan=false
+ minimoving=false
+ dragging=false
+ ui_tag=""
+ refresh()
+
 # A slim banner under the top bar, so the battlefield stays in view.
 func result_rect():
- var w=minf(size.x-24.,660.)
+ var w=minf(size.x-24.,852.)
  return Rect2((size.x-w)*.5,44,w,86)
 func result_title():
  if watch.on():return watch.title()
@@ -1841,9 +1854,15 @@ func refresh():
   return
  if finished:
   set_place("")
+  if results_tab>=0:
+   Results.new().build(self)
+   return
   var r=result_rect()
-  label(result_title(),r.position.x+22,r.position.y+8,220,40,27,GOLD)
-  label(result_note(),r.position.x+22,r.position.y+48,r.size.x-230,26,15,FADE)
+  var ready=state.win!=-1 and state.has("results")
+  var width=r.size.x-(382 if ready else 230)
+  label(result_title(),r.position.x+22,r.position.y+8,width,40,27,GOLD)
+  label(result_note(),r.position.x+22,r.position.y+48,width,26,15,FADE)
+  if ready:button("Results",r.end.x-342,r.position.y+21,146,43,show_results.bind(0)).tooltip_text="Match results   ·   Tab"
   button("Leave match",r.end.x-184,r.position.y+21,164,43,end_match,true)
   return
  if chatting:
@@ -2036,6 +2055,13 @@ func _unhandled_input(e):
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
   if chatting:return
+  if results_tab>=0:
+   match e.keycode:
+    KEY_TAB,KEY_ESCAPE:show_results(-1)
+    KEY_LEFT:show_results(posmod(results_tab-1,Results.TABS.size()))
+    KEY_RIGHT:show_results((results_tab+1)%Results.TABS.size())
+   return
+  if not showing_menu and state.win!=-1 and e.keycode==KEY_TAB:show_results(0);return
   if not showing_menu and not state.dead and state.win==-1:
    if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat();return
    if e.keycode==KEY_F2:deck.toggle_tree();return
@@ -2072,7 +2098,7 @@ func _unhandled_input(e):
   if digit>=0:
    control_group(digit,e.ctrl_pressed or e.meta_pressed,e.shift_pressed)
    return
- if page not in ["game","inspect"] or showing_menu or chatting:return
+ if page not in ["game","inspect"] or showing_menu or chatting or results_tab>=0:return
  if e is InputEventMouseMotion:
   mouse=e.position
   if pan:

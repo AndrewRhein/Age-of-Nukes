@@ -240,6 +240,7 @@ export function tradeStep(w,u){
    if(live)t.load=t.value
    leg(u,live?'back':'recall')
   }else{
+   w.results?.earn(u.i,2,t.load)
    w.players[u.i].stock[2]+=t.load
    t.load=0
    if(t.phase==='recall'){w.idle(u);return}

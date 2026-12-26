@@ -1,6 +1,7 @@
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
+import {Results,cityBuilding,scores as investment} from './results.mjs'
 import {visiblePatch} from './economy.mjs'
 import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
@@ -91,34 +92,20 @@ function start(r,id=0,large=false,solo=false){
  lastNet=Date.now();pause=stress;speed=r.speed===2?2:1;queue=[];history=[];next=target=0;lastFx=-1
  if(stress)fixture()
  if(r.front)front(w)
+ w.results=new Results(w)
  terrain();snapshot()
  if(online)sync(generation)
 }
-// Scores measure standing investments in tens of resources. Count
-// garrisons and hangars, never planned sites, FPVs, stocks or queues.
-const weights=new Map(Object.values(types).map(d=>[d.k,{
- side:['Economy','Civil'].includes(d.category)?0:1,
- value:(d.cost||[]).reduce((sum,v)=>sum+v,0)
-}]))
-function scores(i=seat){
- const value=[0,0]
- for(const u of w.owned){
-  if(u.i!==i||u.build||u.hp<=0||types[u.k].transient)continue
-  const weight=weights.get(u.k)
-  value[weight.side]+=weight.value
- }
- return value.map(v=>Math.floor(v/10))
-}
+function scores(i=seat){return investment(w,i)}
 // One line per player for the viewer's table: seat, out of the match, era,
 // population, its limit, workers, fighting units, finished buildings, units
 // lost, and the two investment scores.
-const surface=new Set(Object.values(types).filter(d=>d.b&&(d.surface||['field','wall','reinforced','gate','pipe'].includes(d.k))).map(d=>d.k))
 function standings(){
  const rows=w.players.map(p=>[p.id,!!p.dead,p.era,p.used,p.cap,0,0,0,lost[p.id],...scores(p.id)])
  for(const u of w.owned){
   if(u.build||u.hp<=0||types[u.k].transient)continue
   const row=rows[u.i],d=types[u.k]
-  if(d.b){if(!surface.has(u.k))row[7]++}
+  if(d.b){if(cityBuilding(d))row[7]++}
   else if(u.k==='worker')row[5]++
   else if(d.category!=='Civil')row[6]++
  }
@@ -143,6 +130,8 @@ function breaks(world,player){
  return pipeBreaks(world,player,placement)
 }
 function report(news,units){
+ // Even eliminated players must wait until every side has finished.
+ if(w.win!==-1)news.results={rows:w.results.rows,history:w.results.history}
  if(!changes){send(news);return}
  // A corrected timeline may reuse ids, so the client starts over too.
  if(news.correction)told.clear()
@@ -159,7 +148,7 @@ function report(news,units){
  socket.write(JSON.stringify(news).slice(0,-1)+',"units":['+rows.join(',')+']}\n')
 }
 function snapshot(){
- if(socket.writableLength>500000)return
+ if(socket.writableLength>500000&&w.win===-1)return
  // A late order may take several slices to reconstruct. Never publish
  // historical positions, contacts or effects as the current battlefield.
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
@@ -245,7 +234,7 @@ async function sync(gen){
      if(at<w.tick)rewind=true
     }
    }
-   if(rewind){w=new World(room);next=0;replay.stable=undefined}
+   if(rewind){w=new World(room);w.results=new Results(w);next=0;replay.stable=undefined}
    if(v.orders.length===256)continue
    target=Math.max(target,Math.floor((v.clock-room.start)/pace()))
   }catch{await new Promise(r=>setTimeout(r,850))}
@@ -371,6 +360,7 @@ setInterval(()=>{
    const c=history[next++];w.command(c.seat,c.c)
   }
   w.step()
+  w.results.record(w)
   if(watch)tally()
  }
  if(watch)pulse.push([performance.now(),w.tick])

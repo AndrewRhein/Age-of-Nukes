@@ -1,0 +1,93 @@
+extends SceneTree
+
+# Mount the real controls without a baked battlefield.
+const Results=preload("res://results.gd")
+var game=preload("res://main.gd").new()
+
+func press(key):
+ var event=InputEventKey.new()
+ event.keycode=key
+ event.pressed=true
+ game._unhandled_input(event)
+
+func button(text):
+ for n in game.ui.get_children():
+  if n is Button and n.text==text:return n
+ return null
+
+func check():
+ game.page="game"
+ game.db={"nations":[["United States"]],"maps":["Team Islands"]}
+ game.vis={"palette":[]}
+ game.session={"players":[],"allies":[],"seat":0,"online":true,"map":0}
+ var report={"rows":[],"history":[[0],[100],[205]]}
+ for i in 12:
+  game.vis.palette.append(Color.from_hsv(i/12.,.8,.95))
+  game.session.players.append({"name":"An exceptionally long commander name","team":i%2+1,"civ":0})
+  game.session.allies.append(i%2+101)
+  report.rows.append({"end":80 if i==0 else 205,"reason":"resigned" if i==0 else "",
+   "economy":88,"army":61,"total":149,"pop":15,"workers":8,"peak":19,"buildings":4,
+   "land":4,"air":0,"navy":1,"lost":2,"income":[35,10,0,60,123456],
+   "industrial":0,"modern":-1,"era":1,"known":7,"researched":2})
+  for sample in report.history:sample.append(15 if not sample[0] else 19)
+ game.state={"era":1,"tick":205,"dead":true,"win":-1,"pause":false,"speed":1}
+ game.refresh()
+ press(KEY_TAB)
+ if game.results_tab!=-1 or button("Results"):return false
+ game.state.win=2
+ game.state.results=JSON.parse_string(JSON.stringify(report))
+ game.refresh()
+ if not button("Results"):return false
+ button("Results").pressed.emit()
+ for resolution in [Vector2(1280,720),Vector2(1920,1080)]:
+  game.size=resolution
+  game.ui.size=resolution
+  for j in 6:
+   game.show_results(j)
+   await process_frame
+   var panel=game.ui.get_child(0)
+   if not panel is Results or panel.tab!=j or not button(Results.TABS[j]):return false
+   for n in game.ui.get_children():
+    if n!=panel and not panel.frame.encloses(n.get_rect()):
+     printerr(n.text," outside the frame at ",resolution," ",n.get_rect())
+     return false
+   if j==5:
+    if panel.paths.size()!=12 or panel.paths[0].size()!=2 or panel.paths[1].size()!=3:return false
+    if panel.paths[0][-1].x>=panel.graph.end.x:return false
+    panel.legend[1].pressed.emit()
+    if panel.highlight!=1:return false
+    await process_frame
+    panel.legend[1].pressed.emit()
+    if panel.highlight!=-1:return false
+   elif panel.stripes.size()!=12 or panel.values(0).size()!=5:return false
+   elif j==0 and (panel.values(0)[0]!="Won" or panel.values(1)[0]!="Lost"):return false
+   elif j==3 and panel.values(1)!=["2000s","0:00","—",2.0,7.0]:return false
+ press(KEY_RIGHT)
+ if game.results_tab!=0:return false
+ press(KEY_LEFT)
+ if game.results_tab!=5:return false
+ press(KEY_ESCAPE)
+ if game.results_tab!=-1 or not button("Results") or game.showing_menu:return false
+ game.session.watch=true
+ game.state.win=-2
+ press(KEY_TAB)
+ var score=game.ui.get_child(0)
+ if score.values(0)[0]!="Draw" or game.result_title()!="Draw":return false
+ button("Battlefield").pressed.emit()
+ return game.results_tab==-1 and button("Leave match")!=null
+
+func run():
+ root.add_child(game.ui)
+ var passed=await check()
+ game.ui.free()
+ for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens]:node.free()
+ game.free()
+ if not passed:
+  printerr("Unexpected results layout, navigation or standings")
+  quit(1)
+  return
+ print("Pass: six results tabs, 12 seats, early elimination, shared victory, timeline and spectator draw")
+ quit()
+
+func _init():
+ run.call_deferred()

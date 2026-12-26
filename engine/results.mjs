@@ -1,0 +1,88 @@
+// Local match statistics. No commands, changes to the roster or network orders.
+// The bridge attaches a fresh recorder to each World, including a rewind.
+import {types} from './roster.mjs'
+import {T} from './sim.mjs'
+
+// Same standing investment as the minimap. Count garrisons and hangars,
+// never planned sites, FPVs, stocks or queues. Round each category once.
+const weights=new Map(Object.values(types).map(d=>[d.k,{
+ side:['Economy','Civil'].includes(d.category)?0:1,
+ value:(d.cost||[]).reduce((sum,v)=>sum+v,0)
+}]))
+const stranded=(w,u)=>u.inside&&!(w.ids[u.inside]?.hp>0)
+export function scores(w,i){
+ const value=[0,0]
+ for(const u of w.owned){
+  if(u.i!==i||u.build||u.hp<=0||types[u.k].transient)continue
+  if(stranded(w,u))continue
+  const weight=weights.get(u.k)
+  value[weight.side]+=weight.value
+ }
+ return value.map(v=>Math.floor(v/10))
+}
+
+export const cityBuilding=d=>d.b&&!d.surface&&!['field','wall','reinforced','gate','pipe'].includes(d.k)
+const military=d=>!d.b&&!d.transient&&d.category!=='Civil'
+const upgrades=p=>Object.keys(p.tech).length
+export class Results{
+ constructor(w){
+  this.interval=10*T
+  this.history=[]
+  this.rows=w.players.map(p=>({
+   income:[0,0,0,0,0],lost:0,peak:p.used,granted:upgrades(p),
+   industrial:p.era>=1?0:-1,modern:p.era>=2?0:-1
+  }))
+  this.record(w)
+ }
+ earn(i,resource,amount){this.rows[i].income[resource]+=amount}
+ loss(u){
+  // Elimination clears all assets in one go. Those are not casualties.
+  if(u.i>=0&&military(types[u.k])&&this.rows[u.i].end===undefined)this.rows[u.i].lost++
+ }
+ close(w,p){
+  // Called immediately before the defeat sweep or for survivors at full time.
+  // Recount here because the regular population counters still describe the
+  // preceding tick when a producer is destroyed.
+  const row=this.rows[p.id]
+  let land=0,air=0,navy=0,workers=0,pop=0,buildings=0
+  for(const u of w.owned){
+   if(u.i!==p.id||u.build)continue
+   const d=types[u.k]
+   if(u.hp<=0||stranded(w,u)){this.loss(u);continue}
+   if(d.transient)continue
+   if(d.b){
+    if(cityBuilding(d))buildings++
+    continue
+   }
+   pop+=d.pop||1
+   if(u.k==='worker')workers++
+   if(military(d)){
+    if(d.air)air++
+    else if(d.sea)navy++
+    else land++
+   }
+  }
+  const [economy,army]=scores(w,p.id)
+  Object.assign(row,{end:w.tick,land,air,navy,workers,pop,buildings,economy,army,
+   total:economy+army,peak:Math.max(row.peak,pop),era:p.era,known:upgrades(p),
+   researched:upgrades(p)-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})
+ }
+ record(w){
+  for(const p of w.players){
+   const row=this.rows[p.id]
+   if(p.era>=1&&row.industrial<0)row.industrial=w.tick
+   if(p.era>=2&&row.modern<0)row.modern=w.tick
+   if(!p.dead){
+    row.peak=Math.max(row.peak,p.used)
+    if(w.win!==-1)this.close(w,p)
+   }
+  }
+  if(w.tick%this.interval&&w.win===-1)return
+  // Preserve both endpoints. Double the interval in very long matches.
+  if(this.history.length>=360){
+   this.history=this.history.filter((_,i)=>i%2===0)
+   this.interval*=2
+  }
+  this.history.push([w.tick,...w.players.map(p=>p.used)])
+ }
+}

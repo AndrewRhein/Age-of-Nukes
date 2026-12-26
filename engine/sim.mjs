@@ -1177,7 +1177,10 @@ export class World{
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
- }else if(u.job==='return'){unloadCargo(p,u,this.tick);this.gather(u)}
+ }else if(u.job==='return'){
+  this.results?.earn(p.id,u.carry,u.cargo)
+  unloadCargo(p,u,this.tick);this.gather(u)
+ }
  }
  fire(u,t){
   const p=this.players[u.i],d=spec(p,u.k);if(d.oneWay)return strategic.detonate(this,u,t)
@@ -1299,7 +1302,7 @@ export class World{
  if(u.job==='drop'){transport.dropStep(this,u);return}
  if(u.job==='mine'){mines.lay(this,u);return}
  if(u.job==='fish'){
-  if(++u.busy===10){p.stock[0]+=2;u.busy=0}
+  if(++u.busy===10){p.stock[0]+=2;this.results?.earn(p.id,0,2);u.busy=0}
   return
  }
  if(u.job==='trade'){tradeStep(this,u);return}
@@ -1434,6 +1437,7 @@ export class World{
     }
    }
    p.dead=true
+   this.results?.close(this,p)
    for(const a of this.owned)if(a.i===p.id)a.hp=0
    this.note(-1,p.name+' '+(p.forfeit||'lost the last unit producer'))
   }
@@ -1467,6 +1471,7 @@ export class World{
   p.taxCarry+=income(p)
   const earned=Math.floor(p.taxCarry/(60*T))
   p.stock[MONEY]+=earned
+  if(earned)this.results?.earn(p.id,MONEY,earned)
   p.taxCarry-=earned*60*T
  }
  // Computer players think once every two seconds, each on its own tick.
@@ -1539,6 +1544,7 @@ export class World{
  this.owned=this.owned.filter(o=>o.hp>0);
  this.objs=this.objs.filter(o=>{
  if(o.hp>0)return true;
+ if(o.i>=0&&!o.b)this.results?.loss(o)
  if(o.k==='fpv')strategic.reload(this,o)
  if(air.fixed(o.k))air.release(this,o);
  if(['pipe','oil','refinery'].includes(o.k))this.oilDirty=true

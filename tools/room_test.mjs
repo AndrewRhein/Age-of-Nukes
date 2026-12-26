@@ -23,7 +23,7 @@ const late=1300
 for(let i=0;i<late;i++)reference.step()
 const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`
-let name
+let name,exits=0
 globalThis.fetch=async(_,options)=>{
  const {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
@@ -39,11 +39,14 @@ globalThis.fetch=async(_,options)=>{
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
  else if(op==='sync'&&code==='teams'){
   const orders=q.map((c,i)=>({seq:after+i+1,nonce:after+i+1,stamp:after?1100:1000,seat:0,data:JSON.stringify(c)}))
-  if(q.length)for(const {seat,order} of ${JSON.stringify(crews)}){
+  if(q.some(c=>c.kind==='giveup')){
+   orders[0].seat=exits===0?0:2
+   orders[0].stamp=1000+100*(${late}+exits++)
+  }else if(q.length)for(const {seat,order} of ${JSON.stringify(crews)}){
    const data=JSON.stringify(after?{kind:'stop',ids:order.ids}:order)
    orders.push({seq:after+orders.length+1,nonce:after+1,stamp:after?1100:1000,seat,data})
   }
-  data={orders,clock:after||q.length?${1000+late*100}:1000}
+  data={orders,clock:after||q.length?1000+100*(${late}+exits):1000}
  }
  else if(op==='sync'){
   const orders=after?[]:[
@@ -105,6 +108,7 @@ try{
    assert(state.tick>=displayed,'An intermediate rewind frame reached the player')
    displayed=state.tick
    assert(!state.god&&state.stock.every(n=>n<999999))
+   assert(!('results' in state),'Match results leaked before the last side won')
    assert(Buffer.from(state.fog,'base64').includes(0))
    if(test(state))return state
   }
@@ -187,6 +191,24 @@ try{
  assert(corrected.units.filter(u=>ids.includes(u[0])).every(u=>u[15]==='idle'))
  assert.equal((await road(berry[1],berry[2])).valid,false,'Replay left a cleared preview over a restored bush')
  console.log('Pass: delayed Team Islands Stop restores resources, keeps shared sight and hides rewind frames')
+ // A local defeat must not reveal opponents, or the corrected deliveries.
+ send({kind:'giveup',ids:[]})
+ const out=await until(s=>s.dead)
+ assert.equal(out.win,-1)
+ send({kind:'giveup',ids:[]})
+ let end
+ do{end=await read();assert(!end.error,end.error)}while(end.win===-1)
+ assert.equal(end.win,1)
+ const {rows,history}=end.results
+ assert.equal(rows.length,4)
+ assert(rows.every(row=>row.income[0]===0),'Replayed deliveries counted twice')
+ assert.equal(rows[0].end,late+1)
+ assert.equal(rows[2].end,late+2)
+ assert(rows[0].workers>0&&rows[0].economy>0)
+ assert.equal(history[0][0],0)
+ assert.equal(history.at(-1)[0],end.tick)
+ assert(history.every(([t],i)=>!i||t>history[i-1][0]))
+ console.log('Pass: final statistics survive rewind and stay private through a teammate defeat')
  socket.end()
 }finally{
  clearTimeout(timer);child.kill();server.close()

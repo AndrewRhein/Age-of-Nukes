@@ -157,6 +157,17 @@ Build a port early. Ships and aircraft can attack across the channels, and trans
 
 On Standard and Veteran, computer players build a fleet, clear the crossing and then land infantry in waves from several landing craft at once, 12 to a craft. They keep a home guard and try another beach when a landing is blocked. Watch for returning transports and guard the approaches to your production buildings.
 
+## Match results
+
+After the whole match ends, click **Results** on the banner or press **Tab**. Switch tabs with the left and right arrows. Press **Esc** or **Tab** to return to the battlefield. This also works in Watch a Match. If you are eliminated early, the results stay hidden until the remaining players finish.
+
+- **Score** shows the team outcome and each player's economy and army scores at exit. The total is the sum of the two minimap scores. The match objective determines victory.
+- **Military** counts surviving ground, air and naval units and military losses, including units lost in transports. Forces cleared on elimination do not count as losses.
+- **Economy** totals deliveries, fishing, trade, pumped oil and tax income. Starting supplies, refunds and market purchases are excluded.
+- **Technology** separates starting upgrades from completed research and shows when each era began.
+- **Society** compares population at exit, peak population, workers and completed buildings.
+- **Timeline** plots population in game time up to each player's exit. Click a commander to highlight their line, then click again to compare everyone.
+
 ## Victory and recovery
 
 In every match, destroy the last completed unit producer of every rival. HQ, town centers, markets, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. When the match ends the whole map opens up. Look around as long as you like, then choose **Leave match**. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
@@ -269,11 +280,13 @@ node tools/islands_test.mjs
 node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/room_test.mjs
+node tools/results_test.mjs
 node tools/chat_test.mjs
 node tools/check.mjs
 node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/replay_test.gd
+godot --headless --script tools/results_test.gd
 godot --headless --script tools/nature_test.gd
 godot --headless --script tools/islands_test.gd
 godot --headless --script tools/crew_test.gd
