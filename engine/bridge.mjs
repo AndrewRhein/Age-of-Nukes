@@ -278,7 +278,7 @@ async function handle(m){
    if(m.action==='create'){
     // The relay only knows its own three maps and a member limit.
     const setup=lobby.normalize(opts)
-    opts={title:protocol+lobby.encode(opts)+' '+String(opts.title||'Game').trim().slice(0,18),map:0,cap:Math.max(2,setup.humans+1)}
+    opts={title:protocol+lobby.encode(opts)+' '+String(opts.title||'Game').trim().slice(0,17),map:0,cap:Math.max(2,setup.humans+1)}
    }
    if(m.action==='join'){
     const peek=await api('peek',{code:opts.code})

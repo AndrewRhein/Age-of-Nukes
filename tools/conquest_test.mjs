@@ -2,7 +2,8 @@ import {resolve} from '../engine/ballistics.mjs'
 import assert from 'node:assert/strict'
 import {World,types,nations,POP,cell,price} from '../engine/sim.mjs'
 import {finances,requirement} from '../engine/rules.mjs'
-const players=nations.map(([name],civ)=>({name,civ}))
+// The same nation throughout, one without bonuses. tools/doctrine_test.mjs covers the rest.
+const players=nations.map(([name])=>({name,civ:3}))
 const run=(w,n)=>{for(let i=0;i<n;i++)w.step()}
 const command=(w,u,what,kind='train',target=0)=>w.command(u.i,{ids:[u.id],kind,what,x:0,y:0,target})
 const options={players,conquest:true,seed:329,map:0}
@@ -204,10 +205,11 @@ for(const count of [120,250,500]){
 {
  // Population: soldiers and workers 1, heavy vehicles, aircraft and ships 2,
  // drones and small soft vehicles 1. The UI reads the same pop field.
- const small=new Set(['trade','truck','humvee','radar','fishing','drone','strikeDrone'])
+ const small=new Set(['trade','truck','humvee','radar','fishing','drone','strikeDrone','shahed','kamikaze'])
+ const vast=new Set(['heavyBomber','superTank','superArty'])
  for(const d of Object.values(types)){
   if(d.b||d.tech||d.transient)continue
-  const want=d.k==='worker'||d.category==='Infantry'||small.has(d.k)?1:2
+  const want=d.k==='worker'||d.category==='Infantry'||small.has(d.k)?1:vast.has(d.k)?4:2
   assert.equal(d.pop,want,d.k)
  }
  for(const k of ['tank','heavyTank','arty','mlrs','apache','fighter','bomber','carrier','battleship','sub','cargo'])assert.equal(types[k].pop,2,k)

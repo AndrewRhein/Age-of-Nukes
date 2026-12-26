@@ -39,7 +39,9 @@ for(let map=0;map<maps.length;map++)for(let size=0;size<sizes.length;size++)for(
  assert(gap>=30,name+' starts too close: '+gap.toFixed(1))
  // Every seat opens with the same buildings and units.
  const opening=p=>w.owned.filter(o=>o.i===p.id&&o.k!=='boat').map(o=>o.k).sort().join()
- for(const p of w.players)assert.equal(opening(p),opening(w.players[0]),name+' opening')
+ // Germany has no light tanks and opens with standard ones.
+ const plain=p=>opening(p).replaceAll('lightTank','tank').split(',').sort().join()
+ for(const p of w.players)assert.equal(plain(p),plain(w.players[0]),name+' opening')
  // Fair resources near every start.
  const c=shares(w)
  for(let r=0;r<4;r++){

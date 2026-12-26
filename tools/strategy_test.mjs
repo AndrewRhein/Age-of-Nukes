@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {World,types,nations} from '../engine/sim.mjs'
 import {requirement} from '../engine/rules.mjs'
-const players=nations.map(([name],civ)=>({name,civ}))
+const players=nations.slice(0,7).map(([name],civ)=>({name,civ:civ===2?2:3}))
 function field(){
  const w=new World({players,map:0,seed:301,peace:true})
  w.objs=w.players.map(p=>p.hq)

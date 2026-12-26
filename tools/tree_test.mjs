@@ -22,8 +22,8 @@ for(const nation of w.players){
   setEpoch(nation,i)
   for(const k of lines){
    if(i<starts[k])continue
-   assert.equal(tier(nation,k),i)
-   if(i>starts[k])assert(nation.tech[tierKey(k,i)])
+   assert.equal(tier(nation,k),Math.min(i,nation.limits[k]??2))
+   if(i>starts[k]&&i<=(nation.limits[k]??2))assert(nation.tech[tierKey(k,i)])
   }
  }
 }

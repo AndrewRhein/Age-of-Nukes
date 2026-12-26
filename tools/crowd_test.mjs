@@ -12,7 +12,7 @@ const HULL={tank:[2.3,1.38],heavyTank:[2.3,1.34],lightTank:[2.0,1.13],bradley:[2
 const foot=new Set(['rifle','rocket','mg','worker','medic','engineer','sniper','manpad','mortar'])
 
 function arena(seed=7){
- const w=new World({players:[{civ:0},{civ:1}],map:0,seed})
+ const w=new World({players:[{civ:3},{civ:3}],map:0,seed})
  w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice();w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
  w.land.fill(1);w.fields.fill(0);w.block.fill(0)
  for(const p of w.players){p.hq.x=5;p.hq.y=5}

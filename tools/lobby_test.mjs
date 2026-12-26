@@ -11,7 +11,7 @@ for(let t=0;t<400;t++){
   pop:POPS[pick(POPS.length)],victory:VICTORIES[pick(3)],minutes:MINUTES[pick(MINUTES.length)],reveal:pick(3),speed:1+pick(2),
   seats:Array.from({length:count},(_,i)=>({civ:pick(nations.length),team:pick(7),color:colors[i],bot:i>=humans}))}
  const code=encode(o),d=decode(code)
- assert(/^[0-9A-Za-z]+$/.test(code)&&code.length===11+count,'a title stays short')
+ assert(/^[0-9A-Za-z]+$/.test(code)&&code.length===12+count,'a title stays short')
  for(const k of ['map','size','level','resources','era','pop','victory','minutes','reveal','speed'])assert.equal(d[k],o[k],k)
  assert.equal(d.conquest,o.mode===1);assert.equal(d.humans,humans)
  assert.deepEqual(d.seats,o.seats)

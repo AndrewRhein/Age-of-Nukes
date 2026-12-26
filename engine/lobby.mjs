@@ -8,10 +8,14 @@ export const MINUTES=[15,30,45,60,90]
 export const VICTORIES=['conquest','hq','time']
 const DIGITS='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const BASE=BigInt(DIGITS.length)
-const NATIONS=8,COLORS=12,HEAD=6,PAINT=5
+// Room for more nations than there are. Raising it changes every code.
+const NATIONS=12,COLORS=12,HEAD=6,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',2],['level',3],['resources',4],['era',3],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
+// Team and nation of one seat. All seats together fit in one digit more than
+// there are seats, so the length tells how many there are.
+const SEAT=BigInt((MAX_TEAMS+1)*NATIONS)
 const write=(n,width)=>{
  let s=''
  for(let i=0;i<width;i++){s=DIGITS[Number(n%BASE)]+s;n/=BASE}
@@ -49,9 +53,9 @@ export function encode(o){
   const c=v.seats[i]?.color??free[0],at=free.indexOf(c)
   paint=paint*BigInt(COLORS-i)+BigInt(at);free.splice(at,1)
  }
- return write(head,HEAD)+write(paint,PAINT)+v.seats.map(s=>DIGITS[s.team*NATIONS+s.civ]).join('')
+ return write(head,HEAD)+write(paint,PAINT)+write(v.seats.reduce((n,s)=>n*SEAT+BigInt(s.team*NATIONS+s.civ),0n),v.seats.length+1)
 }
-export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+2)+','+(HEAD+PAINT+MAX_SEATS)+'}$')
+export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+3)+','+(HEAD+PAINT+MAX_SEATS+1)+'}$')
 // The match options as World reads them, or null for a code from somewhere else.
 export function decode(code){
  if(!CODE.test(code))return null
@@ -59,9 +63,12 @@ export function decode(code){
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
  if(n)return null
- const marks=[...code.slice(HEAD+PAINT)].map(c=>DIGITS.indexOf(c))
+ const tail=code.slice(HEAD+PAINT),marks=[]
+ let pack=read(tail)
+ for(let i=0;i<tail.length-1;i++){marks.unshift(Number(pack%SEAT));pack/=SEAT}
+ if(pack)return null
  const humans=v.humans+1
- if(humans>marks.length||marks.some(m=>m>=(MAX_TEAMS+1)*NATIONS))return null
+ if(humans>marks.length)return null
  let paint=read(code.slice(HEAD,HEAD+PAINT))
  const picks=[]
  for(let i=COLORS-1;i>=0;i--){picks[i]=Number(paint%BigInt(COLORS-i));paint/=BigInt(COLORS-i)}

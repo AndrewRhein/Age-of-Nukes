@@ -5,7 +5,7 @@ import {arrive} from '../engine/ballistics.mjs'
 import {World,types,POP,cell} from '../engine/sim.mjs'
 import {dropFor} from '../engine/economy.mjs'
 
-const seats=n=>Array.from({length:n},(_,i)=>({name:'P'+i,civ:i%4}))
+const seats=n=>Array.from({length:n},(_,i)=>({name:'P'+i,civ:3}))
 function arena(extra={}){
  const w=new World({players:seats(2),seed:17,map:0,...extra})
  w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice()

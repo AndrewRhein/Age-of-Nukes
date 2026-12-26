@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
 import {front} from '../engine/conquest.mjs'
-const setup=()=>new World({players:[{civ:0},{civ:1}],map:0,seed:24129,conquest:true})
+const setup=()=>new World({players:[{civ:3},{civ:3}],map:0,seed:24129,conquest:true})
 const run=(w,n)=>{while(n--)w.step()}
 const attack=(w,u,x,y)=>w.command(0,{kind:'go',ids:[u.id],what:'box bombard',x:x*100,y:y*100})
 {

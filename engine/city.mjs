@@ -1,7 +1,7 @@
 // How a computer player runs its cities: who gathers what, what gets built
 // where, new towns, oil fields, trade roads and the market. Every purchase
 // is an ordinary command with ordinary prices.
-import {types} from './roster.mjs'
+import {types,price} from './roster.mjs'
 import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
