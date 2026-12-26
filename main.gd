@@ -7,6 +7,13 @@ const FADE=Color("a2b7bf")
 var world=Node3D.new()
 var camera=Camera3D.new()
 var hud=Control.new()
+# The match panel's own canvases, over the field's: see draw_panel in command.gd.
+var chart=Control.new()
+var dash=Control.new()
+var lens=Control.new()
+var dash_age=1.
+var chart_age=1.
+var dash_view=[]
 var ui=Control.new()
 var vis
 var db
@@ -114,11 +121,15 @@ func _ready():
  var layer=CanvasLayer.new()
  add_child(layer)
  layer.add_child(hud)
+ for c in [chart,dash,lens]:layer.add_child(c)
  layer.add_child(ui)
- for c in [hud,ui]:
+ for c in [hud,chart,dash,lens,ui]:
   c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
   c.mouse_filter=Control.MOUSE_FILTER_IGNORE
  hud.draw.connect(paint)
+ chart.draw.connect(func():on_canvas(chart,deck.draw_chart))
+ dash.draw.connect(func():on_canvas(dash,deck.draw_panel))
+ lens.draw.connect(func():on_canvas(lens,draw_lens))
  size=get_viewport().get_visible_rect().size
  vis=preload("res://visuals.gd").new(world)
  db=vis.db
@@ -652,6 +663,7 @@ func _process(dt):
    hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
    timer=0.
   hud.queue_redraw()
+ refresh_canvases(dt)
  if page=="inspect":
   visual_clock+=dt
   if not pan:spin+=dt*.19
@@ -2061,6 +2073,8 @@ func watch_click(e):
   survey=0
   refresh()
 func _input(e):
+ # Buttons light up under the pointer and answer keys at once.
+ if not e is InputEventMouseMotion or deck and deck.tree_open or mouse.y<34. or mouse.y>=size.y-panel_y-40. or e.position.y>=size.y-panel_y-40.:dash_age=1.
  if chatting and page=="game" and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
   close_chat()
   get_viewport().set_input_as_handled()
@@ -2300,7 +2314,39 @@ func paint():
   caption("GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)
  if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic()
- deck.draw_panel()
+
+# Everything that draws writes to hud. Lend that name to another canvas.
+func on_canvas(canvas,draw):
+ if page!="game" or not state or not deck:return
+ var field=hud
+ hud=canvas
+ deck.h=canvas
+ watch.h=canvas
+ draw.call()
+ hud=field
+ deck.h=field
+ watch.h=field
+
+# Redraw only what can have changed: the map ten times a second, the buttons
+# then too or right after the mouse or a key was used on them.
+func refresh_canvases(dt):
+ dash_age+=dt
+ chart_age+=dt
+ var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey]
+ if now!=dash_view:
+  dash_view=now
+  dash_age=1.
+  chart_age=1.
+ if chart_age>=.1:
+  chart_age=0.
+  chart.queue_redraw()
+ if dash_age>=.1:
+  dash_age=0.
+  dash.queue_redraw()
+ lens.queue_redraw()
+
+func draw_lens():
+ deck.draw_lens()
  if showing_menu:
   box(0,0,size.x,size.y,Color("07151b90"))
   box(size.x/2-189,size.y/2-135,378,270,INK)

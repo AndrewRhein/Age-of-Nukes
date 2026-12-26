@@ -412,12 +412,33 @@ func common_shape(list):
    best=k
    most=count[k]
  return best
-func draw_panel():
+# The panel has three layers (see the canvases in main.gd): the plates and the
+# map with every dot, redrawn a few times a second; the readouts and buttons,
+# redrawn when something on them can have changed; and what moves with the
+# camera, every frame.
+func layout():
  top=g.size.y-g.panel_y
  x0=298.
  x1=g.size.x-338.
  owner=int(g.session.seat)
  faction=int(g.session.players[owner].civ)
+ if g.state.dead or g.state.win!=-1:tree_open=false
+func draw_chart():
+ layout()
+ if tree_open:return
+ chrome()
+ tactical_map()
+func draw_lens():
+ layout()
+ if tree_open:return
+ place_map()
+ for warning in g.state.get("strikes",[]):draw_launch(warning)
+ var c1=map_point(g.at(Vector2(0,32)))
+ var c2=map_point(g.at(Vector2(g.size.x,top)))
+ var view=Rect2(c1,c2-c1)
+ if map_area.intersects(view):border(view.intersection(map_area),Color.WHITE)
+func draw_panel():
+ layout()
  unit=g.one()
  group=[]
  producers=[]
@@ -432,11 +453,10 @@ func draw_panel():
  buttons.clear()
  shortcuts.clear()
  hover=[]
- if g.state.dead or g.state.win!=-1:tree_open=false
  if tree_open:
   draw_tree()
   return
- chrome()
+ place_map()
  top_strip()
  actions()
  if not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
@@ -444,7 +464,7 @@ func draw_panel():
  elif g.place:blueprint()
  elif group.size()>1:formation()
  else:single(unit)
- tactical_map()
+ map_controls()
  if g.watch.on():g.watch.draw()
  if hover and not g.dragging and not g.showing_menu:tooltip(hover[2])
  if until>Time.get_ticks_msec():
@@ -1121,13 +1141,15 @@ func draw_launch(warning):
  # All players retain the impact warning, even when the source is hidden.
  h.draw_arc(danger,float(warning.get("radius",16))*.89,0,TAU,24,Color("ff5238"),2.)
 
-func tactical_map():
- var y=top
- map_center=Vector2(x1+169,y+89)
+func place_map():
  var across=float(g.vis.mapn)
+ map_center=Vector2(x1+169,top+89)
  scale_x=131./across
  scale_y=69./across
- map_area=Rect2(x1+34,y+12,270,153)
+ map_area=Rect2(x1+34,top+12,270,153)
+func tactical_map():
+ place_map()
+ var across=float(g.vis.mapn)
  var vertices=[]
  for v in [Vector2(0,0),Vector2(across,0),Vector2.ONE*across,Vector2(0,across),Vector2.ZERO]:vertices.append(map_point(v))
  h.draw_polyline(vertices,BLACK,7.,true)
@@ -1164,11 +1186,8 @@ func tactical_map():
   var c=g.vis.palette[int(u[2])].lightened(.11)
   rect(p.x-rr,p.y-rr,rr*2,rr*2,c)
   if u[1]=="hq":border(Rect2(p-Vector2.ONE*4,Vector2.ONE*8),GOLD)
- for warning in g.state.get("strikes",[]):draw_launch(warning)
- var c1=map_point(g.at(Vector2(0,32)))
- var c2=map_point(g.at(Vector2(g.size.x,top)))
- var view=Rect2(c1,c2-c1)
- if map_area.intersects(view):border(view.intersection(map_area),Color.WHITE)
+func map_controls():
+ var y=top
  # Reserve each corner outside the diamond for navigation.
  var score=g.state.get("scores",[0,0])
  var ribbon=Rect2(x1+5,y-28,328,27)

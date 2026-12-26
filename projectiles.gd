@@ -150,6 +150,7 @@ func ensure():
  glow=layer(preload("res://glow.gdshader"),cap_glow,6,false)
  pool.clear()
  for r in rounds:r.node=null
+ puff_slot=0
 
 func layer(shader,count,priority,textured):
  var mm=MultiMesh.new()
@@ -277,16 +278,14 @@ func boom(at,born,s):
 # puff: [origin, velocity, born, life, size0, size1, color, cell, rotation, spin, drag, rise, seed]
 # A negative rise means a ballistic fleck (debris) falling under gravity.
 func puff(at:Vector3,vel:Vector3,born,life,s0,s1,color:Color,drag=1.2,rise=.35,cell_index=-1):
- if puffs.size()>=cap_puffs:puffs.pop_front()
- puffs.append([at,vel,float(born),float(life),s0,s1,color,cell_index,rng.randf()*TAU,rng.randf_range(-.6,.6),maxf(drag,.01),rise,rng.randf()*9.])
+ add_puff([at,vel,float(born),float(life),s0,s1,color,cell_index,rng.randf()*TAU,rng.randf_range(-.6,.6),maxf(drag,.01),rise,rng.randf()*9.])
 
 func cell(at,born,life,s0,s1,color,first,last):
  # Painted explosion frames from art/effects, played in place and crossfaded.
  var span=float(last-first+1)
  for j in range(first,last+1):
   var start=born+life*(j-first)/span
-  if puffs.size()>=cap_puffs:puffs.pop_front()
-  puffs.append([at,Vector3.ZERO,start,life/span*1.35,lerpf(s0,s1,(j-first)/span),lerpf(s0,s1,(j-first+1)/span),color,j,0.,0.,1.,.3,0.])
+  add_puff([at,Vector3.ZERO,start,life/span*1.35,lerpf(s0,s1,(j-first)/span),lerpf(s0,s1,(j-first+1)/span),color,j,0.,0.,1.,.3,0.])
 
 func dust(at,born,s0,s1,life,color):
  var dir=Vector3(rng.randf_range(-1,1),0,rng.randf_range(-1,1)).normalized()
@@ -532,6 +531,17 @@ func write_glow(list):
  var mm=glow.multimesh
  var n=mini(list.size(),cap_glow)
  if n==0 and mm.visible_instance_count==0:return
+ if n<220:
+  for i in n:
+   var g=list[i]
+   var at:Vector3=g[0]
+   var shape=Basis.from_scale(Vector3.ONE*float(g[1]))
+   if int(g[3]) in [1,3]:shape=Basis(g[4],Vector3(0.,float(g[5]),0.),Vector3.ZERO)
+   mm.set_instance_transform(i,Transform3D(shape,at))
+   mm.set_instance_color(i,g[2])
+   mm.set_instance_custom_data(i,Color(float(g[3]),float(g[6]),0.,0.))
+  mm.visible_instance_count=n
+  return
  var buf=PackedFloat32Array()
  buf.resize(cap_glow*20)
  for i in n:
@@ -555,43 +565,32 @@ func write_glow(list):
  mm.buffer=buf
  mm.visible_instance_count=n
 
+# A puff is written once. smoke.gdshader moves, swells and fades it by the
+# effects clock, so a field full of smoke costs no script.
+var puff_slot=0
+var swept=0.
+func add_puff(q):
+ if puffs.size()>=cap_puffs:puffs.pop_front()
+ puffs.append(q)
+ ensure()
+ var mm:MultiMesh=smoke.multimesh
+ var i:int=puff_slot
+ puff_slot=(puff_slot+1)%cap_puffs
+ mm.set_instance_transform(i,Transform3D(q[0],q[1],Vector3(q[2],q[3],q[4]),Vector3(q[5],q[10],q[11])))
+ mm.set_instance_color(i,q[6])
+ mm.set_instance_custom_data(i,Color(q[7],q[8],q[9],q[12]))
+ if mm.visible_instance_count<i+1:mm.visible_instance_count=i+1
+
 func write_smoke():
- var mm=smoke.multimesh
- if puffs.is_empty() and mm.visible_instance_count==0:return
- var buf=PackedFloat32Array()
- buf.resize(cap_puffs*20)
- var n=0
- var keep=[]
- for q in puffs:
-  var age=clock-q[2]
-  var life=q[3]
-  if age>life:continue
-  keep.append(q)
-  if age<0. or n>=cap_puffs:continue
-  var u=age/life
-  var at:Vector3
-  if q[11]<0.:
-   # Debris flecks fly ballistically and stop on the ground.
-   at=q[0]+q[1]*age
-   at.y=maxf(.02,q[0].y+q[1].y*age+q[11]*age*age*2.)
-  else:
-   var drag=q[10]
-   var travel=(1.-exp(-drag*age))/drag
-   at=q[0]+q[1]*travel+Vector3(.12*age,q[11]*age,.05*age)
-  var s=lerpf(q[4],q[5],1.-pow(1.-u,1.8))
-  var c:Color=q[6]
-  var alpha=c.a*minf(1.,age*14.+.25)*pow(1.-u,1.25)
-  if q[7]>=0 and q[7]<4:alpha=c.a*(1.-smoothstep(.6,1.,u))
-  var o=n*20
-  buf[o]=s;buf[o+3]=at.x
-  buf[o+5]=s;buf[o+7]=at.y
-  buf[o+10]=s;buf[o+11]=at.z
-  buf[o+12]=c.r;buf[o+13]=c.g;buf[o+14]=c.b;buf[o+15]=alpha
-  buf[o+16]=float(q[7]);buf[o+17]=q[8]+q[9]*age;buf[o+18]=q[12];buf[o+19]=u
-  n+=1
- puffs=keep
- mm.buffer=buf
- mm.visible_instance_count=n
+ RenderingServer.global_shader_parameter_set("smoke_clock",clock)
+ if puffs.is_empty() or absf(clock-swept)<.3:return
+ swept=clock
+ var now=clock
+ puffs=puffs.filter(func(q):return now-q[2]<=q[3])
+ if puffs.is_empty():
+  # Start over at the front so an empty sky draws nothing.
+  puff_slot=0
+  smoke.multimesh.visible_instance_count=0
 
 # ------------------------------------------------------------ meshes
 # Low-poly rounds built along +X with the nose at the origin, colored by

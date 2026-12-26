@@ -24,6 +24,10 @@ battle_clock={
 "type": "float",
 "value": 0.0
 }
+smoke_clock={
+"type": "float",
+"value": 0.0
+}
 view_zoom={
 "type": "float",
 "value": 1.0
