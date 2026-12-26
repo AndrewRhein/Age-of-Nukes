@@ -92,6 +92,19 @@ var map_center
 var scale_x
 var scale_y
 var map_shape=PackedVector2Array()
+# Consecutive markers of equal width can share a draw call. Keep the
+# original order when armies overlap, including each HQ's gold outline.
+class MarkerBatch:
+ var width:float
+ var lines=PackedVector2Array()
+ var colors=PackedColorArray()
+ var outline=Rect2()
+ func _init(w):width=w
+
+var marker_batches=[]
+var marker_center=null
+var marker_mode=-1
+var marker_edge=0
 var supply_center=null
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
@@ -148,6 +161,8 @@ func _init(game):
 func reset():
  launches.clear()
  map_shape.clear()
+ marker_batches.clear()
+ marker_center=null
  supply_center=null
  supply_lines.clear()
  supply_colors.clear()
@@ -327,7 +342,8 @@ func name_for(k,civ=-1):
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 func update_data():
  # A snapshot can change sight, remove a node or restore one during
- # replay, even at the same tick. Rebuild only if Economy is drawn.
+ # replay, even at the same tick. Rebuild each layer only when drawn.
+ marker_center=null
  supply_center=null
  own=[]
  staff=[]
@@ -1153,6 +1169,42 @@ func draw_supplies():
    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
  if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,2.)
 
+func rebuild_unit_markers():
+ marker_center=map_center
+ marker_mode=mode
+ marker_edge=g.vis.mapn
+ marker_batches.clear()
+ var batch=null
+ var palette=PackedColorArray()
+ for tint in g.vis.palette:palette.append(tint.lightened(.11))
+ for u in g.units.values():
+  var d=db.types[u[1]]
+  if u[1]=="fpv" and not g.own(u):continue
+  if d.get("sub",false) and u.size()>34 and u[34] and not u[34].track:continue
+  var economic=u[1]=="worker" or d.get("b",false)
+  if u[1]!="hq" and (mode==1 and economic or mode==2 and not economic):continue
+  var p=map_point(Vector2(u[3],u[4])).round()
+  var width=6. if u[1]=="hq" else 3.3 if d.get("b",false) else 2.
+  if not batch or batch.width!=width:
+   batch=MarkerBatch.new(width)
+   marker_batches.append(batch)
+  var half_line=Vector2(width*.5,0.)
+  batch.lines.append(p-half_line)
+  batch.lines.append(p+half_line)
+  batch.colors.append(palette[int(u[2])])
+  if u[1]=="hq":
+   batch.outline=Rect2(p-Vector2.ONE*4,Vector2.ONE*8)
+   batch=null
+
+func draw_unit_markers():
+ # Only the snapshot owns these positions. Camera, strike and ping
+ # overlays are drawn separately so they stay live between updates.
+ if marker_center!=map_center or marker_mode!=mode or marker_edge!=g.vis.mapn:
+  rebuild_unit_markers()
+ for batch in marker_batches:
+  h.draw_multiline_colors(batch.lines,batch.colors,batch.width)
+  if batch.outline.has_area():border(batch.outline,GOLD)
+
 func draw_camera_view():
  var a=map_point(g.at(Vector2(0,32)))
  var b=map_point(g.at(Vector2(g.size.x,top)))
@@ -1190,17 +1242,7 @@ func tactical_map():
   if mode==1 and u[1]!="hq":continue
   var last=map_point(Vector2(u[3],u[4])).round()
   border(Rect2(last-Vector2.ONE*2,Vector2.ONE*4),Color(g.vis.palette[int(u[2])],.68))
- for u in g.units.values():
-  var d=db.types[u[1]]
-  if u[1]=="fpv" and not g.own(u):continue
-  if d.get("sub",false) and u.size()>34 and u[34] and not u[34].track:continue
-  var economic=u[1]=="worker" or d.get("b",false)
-  if u[1]!="hq" and (mode==1 and economic or mode==2 and not economic):continue
-  var p=map_point(Vector2(u[3],u[4])).round()
-  var rr=3. if u[1]=="hq" else 1.65 if d.get("b",false) else 1.
-  var c=g.vis.palette[int(u[2])].lightened(.11)
-  rect(p.x-rr,p.y-rr,rr*2,rr*2,c)
-  if u[1]=="hq":border(Rect2(p-Vector2.ONE*4,Vector2.ONE*8),GOLD)
+ draw_unit_markers()
  for warning in g.state.get("strikes",[]):draw_launch(warning)
  draw_camera_view()
  # Reserve each corner outside the diamond for navigation.

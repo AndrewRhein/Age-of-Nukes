@@ -73,6 +73,16 @@ func _init():
   quit(43)
   return
  print("Pass: projected impact boundaries, explored resources, depletion, restoration and resize")
+ var saved=units
+ units={}
+ if not check_markers(deck):
+  printerr("Incorrect minimap unit visibility, stacking or refresh")
+  quit(45)
+  return
+ units=saved
+ deck.h=hud
+ deck.reset()
+ print("Pass: batched minimap units, mode changes, fog, seat switches, resize and replay")
  var game=MapGame.new()
  for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
  var navigated=check_navigation(game)
@@ -265,3 +275,67 @@ func check_navigation(game):
  game.state.win=0
  game.click_map(deck.map_center)
  return game.minimoving and game.destinations.size()==2
+
+class MarkerInk:
+ var calls=[]
+ func draw_multiline_colors(points,tints,width):
+  calls.append([points,tints,width])
+ func draw_rect(r,color,_fill,_width):
+  calls.append([r,color])
+
+func check_markers(deck):
+ var ink=MarkerInk.new()
+ deck.h=ink
+ db.types.merge({"hq":{"b":true},"worker":{},"fpv":{},"sub":{"sub":true},"mine":{"b":true}})
+ vis.palette=[Color.RED,Color.BLUE]
+ var own_color=Color.RED.lightened(.11)
+ var enemy_color=Color.BLUE.lightened(.11)
+ for k in ["tank","worker","hq","mine","sub","fpv","fpv","tank"]:
+  var id=units.size()+1
+  add_unit(id,k,"idle","",0 if id in [1,6] else 1)
+  units[id][3]=12.
+  units[id][4]=20.
+ units[5][34]={"track":false}
+ deck.map_layout()
+ deck.update_data()
+ deck.draw_unit_markers()
+ var pt=deck.map_point(Vector2(12,20)).round()
+ # Stacked dots keep their order, including the border between batches.
+ if ink.calls.size()!=5 or ink.calls[0][1]!=PackedColorArray([own_color,enemy_color]):return false
+ if ink.calls[1][2]!=6. or ink.calls[2]!=[Rect2(pt-Vector2.ONE*4,Vector2.ONE*8),deck.GOLD]:return false
+ if not is_equal_approx(ink.calls[3][2],3.3):return false
+ if ink.calls[4][1]!=PackedColorArray([own_color,enemy_color]):return false
+ if ink.calls[4][0].size()!=4 or ink.calls[4][0][0]!=pt-Vector2.RIGHT:return false
+ var first=deck.marker_batches[0]
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=5 or deck.marker_batches[0]!=first:return false
+ deck.mode=1
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=4 or ink.calls[0][1].size()!=1:return false
+ deck.mode=2
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=4 or ink.calls[0][1]!=PackedColorArray([enemy_color]) or ink.calls[3][2]!=3.3:return false
+ deck.mode=0
+ deck.x1+=100
+ deck.map_layout()
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls[0][0][0]!=pt+Vector2(99,0):return false
+ # Another snapshot can change sonar or ownership without advancing time.
+ units[5][34].track=true
+ units[6][2]=1
+ units.erase(8)
+ deck.update_data()
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=5 or ink.calls[4][1]!=PackedColorArray([enemy_color]):return false
+ units[5][34].track=false
+ deck.update_data()
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=4:return false
+ deck.reset()
+ return deck.marker_batches.is_empty()
