@@ -6,6 +6,18 @@ var focus=0
 var hud=null
 var db={"types":{"trade":{"category":"Civil"},"tank":{"category":"Vehicles"}}}
 var vis={"textures":{}}
+var nodes={}
+var motion={"cursor":80.}
+
+# A hidden launcher must draw only its public impact outline.
+class MapInk:
+ var outline=PackedVector2Array()
+ var lines=PackedVector2Array()
+ var colors=PackedColorArray()
+ func draw_polyline(points,_color,_width,_smooth):outline=points
+ func draw_multiline_colors(points,tints,_width):
+  lines=points
+  colors=tints
 
 func own(u):return u[2]==0
 func set_place(_k):pass
@@ -43,6 +55,11 @@ func _init():
   quit(42)
   return
  print("Pass: minimap liftoff, descent, hidden sources and interrupted launches")
+ if not check_map(deck):
+  printerr("Incorrect minimap warning or resource markers")
+  quit(43)
+  return
+ print("Pass: projected impact boundaries, explored resources, depletion, restoration and resize")
  units[3][34]={"phase":"back","load":31,"value":31}
  if deck.job(units[3])!="Route blocked":
   quit(20)
@@ -118,3 +135,56 @@ func check_routes(deck):
  deck.track_launches([warning],source,39)
  deck.track_launches([],{},40)
  return deck.launches.is_empty()
+
+func check_map(deck):
+ var ink=MapInk.new()
+ deck.h=ink
+ var target=Vector2(52.5,89.25)
+ # Include a non-preset edge for crowded starts. Invert the HUD's actual
+ # drawing commands so a fixed pixel radius cannot pass on any one map.
+ for edge in [144,176,200,208,248]:
+  vis.mapn=edge
+  deck.map_layout()
+  for radius in [16.,9.]:
+   deck.draw_launch({"from":7,"x":target.x,"y":target.y,"lift":50,"end":150,"radius":radius})
+   if ink.outline.size()<25 or ink.outline[0]!=ink.outline[-1]:return false
+   for pt in ink.outline:
+    if absf(deck.mini_click(pt).distance_to(target)-radius)>.001:return false
+ vis.visibility=Image.create_empty(vis.mapn,vis.mapn,false,Image.FORMAT_L8)
+ nodes={1:[1,5.5,6.5,10,1.,0],2:[2,7.5,8.5,8,1.,2],3:[3,9.5,8.5,1,1.,1]}
+ vis.visibility.set_pixel(5,6,Color8(108,108,108))
+ vis.visibility.set_pixel(9,8,Color.WHITE)
+ deck.draw_supplies()
+ var berry=deck.map_point(Vector2(5.5,6.5))
+ if ink.lines!=PackedVector2Array([berry+Vector2(0,1),berry+Vector2(2,1)]):return false
+ if ink.colors!=PackedColorArray([Color("f6a557")]):return false
+ # Godot clears the previous draw commands on every HUD redraw.
+ ink.lines=PackedVector2Array()
+ deck.draw_supplies()
+ if ink.lines.size()!=2:return false
+ vis.visibility.set_pixel(7,8,Color.WHITE)
+ deck.update_data()
+ deck.draw_supplies()
+ if ink.colors!=PackedColorArray([Color("f6a557"),Color("c6d2e0")]):return false
+ # Losing a node and restoring it can happen with the same fog and tick.
+ var bush=nodes[1]
+ nodes.erase(1)
+ deck.update_data()
+ deck.draw_supplies()
+ if ink.colors!=PackedColorArray([Color("c6d2e0")]):return false
+ nodes[1]=bush
+ deck.update_data()
+ deck.draw_supplies()
+ if ink.colors!=PackedColorArray([Color("c6d2e0"),Color("f6a557")]):return false
+ vis.visibility.set_pixel(7,8,Color.BLACK)
+ deck.update_data()
+ deck.draw_supplies()
+ if ink.colors!=PackedColorArray([Color("f6a557")]):return false
+ deck.x1+=120.
+ deck.top+=40.
+ deck.map_layout()
+ deck.draw_supplies()
+ if not ink.lines[0].is_equal_approx(berry+Vector2(120,41)):return false
+ deck.reset()
+ deck.h=hud
+ return deck.supply_lines.is_empty() and deck.supply_colors.is_empty()

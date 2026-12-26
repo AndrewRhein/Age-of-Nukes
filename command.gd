@@ -92,6 +92,9 @@ var map_center
 var scale_x
 var scale_y
 var map_area
+var supply_center=null
+var supply_lines=PackedVector2Array()
+var supply_colors=PackedColorArray()
 var round_trip=0
 var viewed=""
 var tip=[]
@@ -144,6 +147,9 @@ func _init(game):
 
 func reset():
  launches.clear()
+ supply_center=null
+ supply_lines.clear()
+ supply_colors.clear()
  tree_open=false
  page=0
  engineering=false
@@ -319,6 +325,9 @@ func name_for(k,civ=-1):
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 func update_data():
+ # A snapshot can change sight, remove a node or restore one during
+ # replay, even at the same tick. Rebuild only if Economy is drawn.
+ supply_center=null
  own=[]
  staff=[]
  troops=[]
@@ -1056,6 +1065,13 @@ func tooltip(fields):
  txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
  if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
+func map_layout():
+ map_center=Vector2(x1+169,top+89)
+ var across=float(g.vis.mapn)
+ scale_x=131./across
+ scale_y=69./across
+ map_area=Rect2(x1+34,top+12,270,153)
+
 func map_point(p):
  return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-g.vis.mapn)*scale_y)
 func mini_click(p):
@@ -1084,6 +1100,17 @@ func route_progress(warning,tick):
  # model takes over for the last 24 ticks. Use the interpolated clock.
  return clampf((tick-warning.lift-17.)/(warning.end-24.-warning.lift-17.),0.,1.)
 
+func impact_outline(warning):
+ # Project a circle in tile space through the same transform as units.
+ # Its width and height both depend on the actual battlefield size.
+ var center_tile=Vector2(warning.x,warning.y)
+ var radius=float(warning.get("radius",16))
+ var points=PackedVector2Array()
+ for i in 32:
+  points.append(map_point(center_tile+Vector2.from_angle(TAU*i/32.)*radius))
+ points.append(points[0])
+ return points
+
 func draw_launch(warning):
  var danger=map_point(Vector2(warning.x,warning.y))
  var source=launches.get(int(warning.from))
@@ -1098,15 +1125,30 @@ func draw_launch(warning):
   h.draw_circle(pt,4.,BLACK)
   h.draw_circle(pt,2.6,GOLD)
  # All players retain the impact warning, even when the source is hidden.
- h.draw_arc(danger,float(warning.get("radius",16))*.89,0,TAU,24,Color("ff5238"),2.)
+ h.draw_polyline(impact_outline(warning),Color("ff5238"),2.,true)
+
+func draw_supplies():
+ if supply_center!=map_center:
+  supply_center=map_center
+  supply_lines.clear()
+  supply_colors.clear()
+  var sight=g.vis.visibility
+  for n in g.nodes.values():
+   # Trees are part of the terrain texture. Keep remembered bushes and
+   # steel on explored tiles, but never mark an unexplored resource.
+   if n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
+   var pt=map_point(Vector2(n[1],n[2]))
+   # A two-pixel stroke through the middle of each 2 x 2 square lets
+   # the HUD submit all markers together in their original draw order.
+   supply_lines.append(pt+Vector2(0,1))
+   supply_lines.append(pt+Vector2(2,1))
+   supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
+ if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,2.)
 
 func tactical_map():
  var y=top
- map_center=Vector2(x1+169,y+89)
+ map_layout()
  var across=float(g.vis.mapn)
- scale_x=131./across
- scale_y=69./across
- map_area=Rect2(x1+34,y+12,270,153)
  var vertices=[]
  for v in [Vector2(0,0),Vector2(across,0),Vector2.ONE*across,Vector2(0,across),Vector2.ZERO]:vertices.append(map_point(v))
  h.draw_polyline(vertices,BLACK,7.,true)
@@ -1121,10 +1163,7 @@ func tactical_map():
    var v=map_point(Vector2(a[0],a[1]))
    rect(v.x-2,v.y-2,5.,5.,GOLD)
    rect(v.x-1,v.y-1,3.,3.,BLACK)
-  for n in g.nodes.values():
-   if n[5]==1 or g.vis.visibility and g.vis.visibility.get_pixel(int(n[1]),int(n[2])).r==0:continue
-   var pt=map_point(Vector2(n[1],n[2]))
-   rect(pt.x,pt.y,2.,2.,[Color("f6a557"),GREEN,Color("c6d2e0"),Color("0b0a12")][int(n[5])])
+  draw_supplies()
  for ping in g.state.get("echoes",[]):
   var pp=map_point(Vector2(ping[0],ping[1]))
   border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
