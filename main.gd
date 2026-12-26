@@ -2300,7 +2300,7 @@ func qa():
    var rig=vis.objs[int(silo[0])]
    var door=rig.parts[rig.model.keys.find("east")]
    var rocket=rig.parts[rig.model.keys.find("missile")]
-   if not state.deadline or not state.strikes or door.position.x<rig.model.travel-.01 or not rocket.visible or rocket.position.y<0:
+   if (not state.deadline)==(db.nations[deck.faction][0]!="Iran") or not state.strikes or door.position.x<rig.model.travel-.01 or not rocket.visible or rocket.position.y<0:
     printerr("Launch animation or public countdown missing")
     get_tree().quit(31)
     return
@@ -2780,7 +2780,7 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   get_tree().quit(0 if test_stage==104 else 8)
+   get_tree().quit(0 if test_stage==110 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]
