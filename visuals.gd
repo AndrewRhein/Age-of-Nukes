@@ -634,9 +634,12 @@ func update(u,dt,time,instant=false):
    if crowd:crowd.adopt(rig,u,d)
  # A soldier or hull in a match moves with its batch from here on.
  if rig.has("place") and rig.place.kind!=0:return
+ var model=rig.model
+ if model and model.get("marine",false):
+  update_infantry(rig,u,seat,dt,time,instant)
+  return
  var a=rig.root
  var b=rig.body
- var model=rig.model
  var air=d.get("air",false) and not u[13]
  if u[1]=="bridge":
   # By the upper left tile of its two-by-two plate.
@@ -715,12 +718,7 @@ func update(u,dt,time,instant=false):
    rig.turned=int(u[14])%2==1
    rig.shadow.rotation.y=PI*.5 if rig.turned else 0.
   else:rig.shadow.rotation.y=-rig.yaw
- if u[16]!=rig.last:
-  rig.fire=0.
-  rig.last=u[16]
-  rig.shots=rig.get("shots",0)+1
- if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
- rig.fire+=dt
+ advance_fire(rig,u,model,angle,dt)
  if u[1]=="airport":
   # The simulation opens the hangar doors ahead of a departure and for an
   # arrival. Follow its 0..1 state so the leaves glide rather than step.
@@ -903,6 +901,31 @@ func damaged_material(base,tile,slot,seat,level,tiles):
   mat.set_shader_parameter("break_b" if j else "break_a",spot)
  sheets[tag]=mat
  return mat
+
+func advance_fire(rig,u,model,angle,dt):
+ if u[16]!=rig.last:
+  rig.fire=0.
+  rig.last=u[16]
+  rig.shots=rig.get("shots",0)+1
+ if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
+ rig.fire+=dt
+
+# Baked infantry only need a ground transform, a firing clock and their
+# atlas frame. Keep moving units interpolated without running the mesh
+# updates for pitch, doors, controls, road surfaces and vehicle parts.
+func update_infantry(rig,u,seat,dt,time,instant):
+ var model=rig.model
+ var angle=u[5]
+ var yaw=lerp_angle(rig.yaw,angle,1. if rig.first or instant else 1.-exp(-dt*20.))
+ rig.yaw=yaw
+ var ground=0. if decks.is_empty() else deck_height(u[3],u[4])
+ var point=Vector3(u[3],ground,u[4])
+ if rig.root.position!=point:rig.root.position=point
+ if rig.shadow.rotation.y!=-yaw:rig.shadow.rotation.y=-yaw
+ rig.gun=u[6]
+ advance_fire(rig,u,model,angle,dt)
+ rig.first=false
+ update_soldier(rig,u,seat,time,int(u[11]))
 
 # A soldier's or worker's frame for what it is doing.
 func update_soldier(rig,u,seat,time,action):

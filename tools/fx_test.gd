@@ -33,6 +33,7 @@ func run():
  vis.battlefield({"stress":false,"players":[{"civ":1},{"civ":1}],"terrain":Marshalls.raw_to_base64(raw),"nodes":[]})
  root.size=Vector2i(1600,900)
  check_paths()
+ infantry_transition()
  await tank_scene()
  await artillery_scene()
  await bomb_scene()
@@ -46,6 +47,33 @@ func run():
   return
  print("Pass: muzzle starts, flat direct fire, indirect arcs, falling bombs, silo launch and descent")
  quit(0)
+
+func infantry_transition():
+ var troop=unit(81,"rifle",98.5,101.5,.2)
+ troop.resize(29)
+ troop[28]="stand"
+ var deck=Vector2i(98,100)
+ vis.decks[deck]=0
+ for frame in 31:vis.update(troop,.016,frame*.016)
+ var rig=vis.objs[81]
+ var c=rig.model.clips
+ if not is_equal_approx(rig.root.position.y,.72) or rig.pose!=int(c.low):
+  fail("Standing orders must kneel on the bridge deck")
+ var low_tip=vis.muzzle({"from":81,"k":"rifle","x":98.5,"y":101.5})
+ troop[16]=5
+ troop[5]=1.7
+ vis.update(troop,.016,.50)
+ var shot_tip=vis.muzzle({"from":81,"k":"rifle","x":98.5,"y":101.5})
+ if rig.pose!=int(c.lowFire) or not is_equal_approx(rig.yaw,1.7) or low_tip.is_equal_approx(shot_tip):
+  fail("A new shot must turn and use the firing pose socket")
+ vis.decks.erase(deck)
+ troop[3]=99.5
+ troop[10]=.7
+ troop[11]=1
+ vis.update(troop,.12,.62)
+ if not rig.root.position.is_equal_approx(Vector3(99.5,0.,101.5)) or rig.pose<int(c.run) or rig.pose>=int(c.run)+int(c.strides):
+  fail("Moving infantry must step off the deck and use the run cycle")
+ vis.remove(81)
 
 func look_at_field(x,y,zoom=1.632):
  var center=Vector3(x,0.,y)

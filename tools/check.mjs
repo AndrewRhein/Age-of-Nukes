@@ -104,11 +104,16 @@ try{
     if(info.valid)break
    }
    assert(x<80)
-   const first=x+world.n*y
-   send({op:'check',k:'road',start:first,x:x+1.5,y:y+.5})
-   const road=await next(v=>v.check==='road')
-   assert.deepEqual(road.route,[first,first+1])
-   assert.deepEqual(road.cost,[0,8,4])
+   // Two plates of road on the even grid, wherever there is room for them.
+   let road
+   for(let px=x&~1;px<96;px+=2){
+    send({op:'check',k:'road',start:px+world.n*(y&~1),x:px+3,y:(y&~1)+1})
+    road=await next(v=>v.check==='road')
+    if(road.valid&&road.route.length===2)break
+   }
+   assert.equal(road.route[1]-road.route[0],2)
+   assert(road.route.every(j=>j%world.n%2===1&&Math.floor(j/world.n)%2===1))
+   assert.deepEqual(road.cost,[0,14,8])
    command('build','home',own('worker').slice(0,3).map(a=>a[0]),x,y)
    st=await next()
    assert(st.units.some(u=>u[1]==='home'&&u[9]>0))
