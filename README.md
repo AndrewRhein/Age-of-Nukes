@@ -2,7 +2,7 @@
 
 [Game vision and proposed balance rules](VISION.md) · [Current playable roster](ROSTER.md) · [PC playtest backlog and completed changes](TODO.md)
 
-PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with Modern Day equipment, **Frontline**, **Regicide**, **Death Match** or the 2,000-unit benchmark), then each seat's nation, colour and team, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The setup fills the whole screen, with up to twelve seats. **+ Add player** opens the next seat, the × on a row removes it, and the numbered team button steps through teams 1 to 6 with each click (right-click clears it). The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
+PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with Modern Day equipment, **Frontline**, **Regicide**, **Death Match**, **King of the Hill** or the 2,000-unit benchmark), then each seat's nation, colour and team, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The setup fills the whole screen, with up to twelve seats. **+ Add player** opens the next seat, the × on a row removes it, and the numbered team button steps through teams 1 to 6 with each click (right-click clears it). The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
 
 ## Shared rules and art handoff
 
@@ -57,7 +57,7 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 
 ## Watching computer players
 
-Choose **Watch a Match** on the main menu to set up a match in which every seat is a computer player. Pick 2 to 12 seats, nations, colours, teams, map and rules as usual, in Standard, Conquest, Frontline, Regicide or Death Match mode, on Standard or Veteran difficulty. God mode, the city start and the benchmark are for matches you play yourself.
+Choose **Watch a Match** on the main menu to set up a match in which every seat is a computer player. Pick 2 to 12 seats, nations, colours, teams, map and rules as usual, in Standard, Conquest, Frontline, Regicide, Death Match or King of the Hill mode, on Standard or Veteran difficulty. God mode, the city start and the benchmark are for matches you play yourself.
 
 - The whole map is in view from the start. What you see never reaches the computer players: they still know only what they have scouted, and the same match plays out the same way with or without a viewer (`node tools/watch_test.mjs` checks this).
 - The camera goes to the biggest fight by itself and looks in on each city in turn while it is quiet. Moving the map yourself switches this off. **C** or the button under the table switches it back on.
@@ -162,6 +162,12 @@ On Standard and Veteran, computer players build a fleet, clear the crossing and 
 
 **Death Match** starts every player with a Conquest base, Post Modern Day research for their nation and 50,000 of each resource. Spending draws down these reserves as usual. Choose Conquest, Headquarters or Time limit for victory.
 
+**King of the Hill** awards victory for holding the center for three game minutes. Press **Ctrl+H** to jump to the ring. It covers the lake banks on Sunset Basin and Desert Oasis. On Islands and Team Islands, land troops on the central island.
+
+- Keep at least one armed ground unit inside. Workers, buildings, aircraft, ships and embarked troops do not count.
+- Teammates share one clock. Extra troops help defend the hill without speeding it up. A rival inside pauses the countdown. If your whole side leaves or falls, progress resets.
+- Everyone sees control, contests and time remaining. Fog still hides individual units. Losing your last producer still eliminates you.
+
 Under **Conquest** victory, destroy the last completed unit producer of every rival. HQ, town centers, markets, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. When the match ends the whole map opens up. Look around as long as you like, then choose **Leave match**. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
 
 Hover over the HQ button at the upper right of the minimap to check how many producers you have left. After losing HQ, press **H** to cycle through surviving producers. While another producer survives, select a worker and open **Military** to build one replacement headquarters. It costs 230 timber and 120 steel and takes 25 seconds with one worker. Epochs and completed research are preserved. After placement, H locates the new site.
@@ -170,7 +176,7 @@ A **Town center** (Economy tab, up to four) is another headquarters: the same bu
 
 ## Conquest rules
 
-The four countries share the same baseline. A Conquest start gives every player a 2000s city with two barracks, tank and artillery factories, an armory, housing, a power plant, an office and starting forces. Online hosts can choose Standard, Conquest, Regicide or Death Match. All players need the same build.
+The four countries share the same baseline. A Conquest start gives every player a 2000s city with two barracks, tank and artillery factories, an armory, housing, a power plant, an office and starting forces. Online hosts can choose Standard, Conquest, Regicide, Death Match or King of the Hill. All players need the same build.
 
 - A house provides eight population and 30 Money/min. Apartments count as three houses. An office adds another 40 Money/min for each of up to three house equivalents. Multiple offices share the same pool of housing. Hover over Money for the breakdown. Click it to select tax buildings.
 - Outlying deposits usually occur in pairs six tiles apart. Each field contains 4,800 oil. A refinery costs 5,000 Money, 150 timber and 150 steel and can serve several fields. Pipelines still cost 3 timber and 4 steel a section. Select a worker, build an oil pump on the marker and place a refinery nearby. Under Roads, drag Pipeline between them. Pumps pass oil along: link pumps to each other and run one pipe from any of them back to the refinery. A completed link starts at 4 oil/s, and a spent field still gives a quarter of that. Click Oil to cycle pumps. Replace broken sections at the red marks, or build a second route. Workers cannot gather oil by hand. Conquest begins with a connected field.

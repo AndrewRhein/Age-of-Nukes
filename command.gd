@@ -1162,6 +1162,9 @@ func tactical_map():
  h.draw_texture(g.vis.mini,Vector2.ZERO)
  if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
  h.draw_set_transform(Vector2.ZERO)
+ if g.state.has("hill"):
+  var radius=g.state.hill.radius*sqrt(2.)
+  g.draw_hill(h,map_center,radius*scale_x,radius*scale_y,true)
  if mode==2:
   for a in g.state.deposits:
    if a[2]<=0:continue

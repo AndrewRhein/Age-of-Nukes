@@ -8,9 +8,10 @@ export const MINUTES=[15,30,45,60,90]
 export const VICTORIES=['conquest','hq','time']
 // Keep the three local scenarios in their existing menu slots (2–4).
 // Only shared modes get a slot in the room code.
-const MODES=[0,1,5,6]
+const MODES=[0,1,5,6,7]
 export function modeRules(mode){
  if(mode===5)return {regicide:true,conquest:false,victory:'regicide'}
+ if(mode===7)return {conquest:false,victory:'hill'}
  if(mode===6)return {deathMatch:true,conquest:true,resources:1,era:3}
  return {}
 }
@@ -21,6 +22,10 @@ const NATIONS=12,COLORS=12,HEAD=6,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
+// Main also uses AoN44, with only two modes. Put a nonzero format
+// digit above the packed options. Earlier decoders reject the excess
+// digit, and we reject their zero digit, without lengthening the title.
+const FORMAT=1n
 // Team and nation of one seat. All seats together fit in one digit more than
 // there are seats, so the length tells how many there are.
 const SEAT=BigInt((MAX_TEAMS+1)*NATIONS)
@@ -52,7 +57,7 @@ export function normalize(o){
 }
 export function encode(o){
  const v=normalize(o)
- const head=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),0n)
+ const head=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
  // The colours are a pick of distinct numbers: store each as its place
  // among the ones still free.
  const free=Array.from({length:COLORS},(_,i)=>i)
@@ -70,7 +75,7 @@ export function decode(code){
  let n=read(code.slice(0,HEAD))
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
- if(n)return null
+ if(n!==FORMAT)return null
  const tail=code.slice(HEAD+PAINT),marks=[]
  let pack=read(tail)
  for(let i=0;i<tail.length-1;i++){marks.unshift(Number(pack%SEAT));pack/=SEAT}

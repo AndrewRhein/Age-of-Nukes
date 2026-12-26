@@ -27,7 +27,7 @@ let name
 globalThis.fetch=async(_,options)=>{
  const {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
- const old={name:'AoN43 '+'0'.repeat(14)+' Old'}
+ const old={name:'AoN44 00BZrd00000000 Old'},legacy={name:'AoN43 00BZrd00000000 Legacy'}
  if(op==='create'){
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   name=title;data={room:{name},seat:0}
@@ -53,7 +53,7 @@ globalThis.fetch=async(_,options)=>{
   // More than one 50-step slice must be replayed before the reply.
   data={orders,clock:q.length?13200:13000}
  }
- else if(op==='join')data={room:code==='race'?old:{name},seat:0}
+ else if(op==='join')data={room:code==='race'?legacy:{name},seat:0}
  else throw Error('Unexpected request')
  return {ok:true,json:async()=>data}
 }
@@ -75,7 +75,7 @@ try{
  // What a room says about itself, whichever way it is read.
  const people=n=>Array.from({length:n},(_,i)=>({civ:0,team:0,color:i,bot:false}))
  const described=(name,o)=>({name,...decode(encode(o))})
- for(const mode of [0,1,5,6]){
+ for(const mode of [0,1,5,6,7]){
   const o={mode,seats:people(2)},room=described('Game',o)
   const created=await request('create',{title:'Game',...o})
   assert.deepEqual(created.lobby.room,room)
@@ -91,7 +91,7 @@ try{
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
  // Launch each special mode through the same room path as a remote peer.
- for(const mode of [5,6]){
+ for(const mode of [5,6,7]){
   let created=await request('create',{title:'Special',mode,seats:people(2)})
   while(!created.lobby){assert(!created.error,created.error);created=await read()}
   const init=await request('join',{code:'match'})
@@ -101,6 +101,9 @@ try{
   if(mode===5){
    assert.deepEqual(first.commandTanks,[first.commandFocus])
    assert(first.units.some(u=>u[0]===first.commandFocus&&u[1]==='tank'&&u[2]===0))
+  }else if(mode===7){
+   assert(!init.conquest)
+   assert.deepEqual(first.hill,{x:init.n/2,y:init.n/2,radius:9,side:-1,contested:false,held:0,goal:1800})
   }else{
    assert(init.conquest)
    assert.deepEqual(first.stock,Array(5).fill(50000))

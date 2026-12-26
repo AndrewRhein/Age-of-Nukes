@@ -214,6 +214,7 @@ function snapshot(){
   // A viewer only needs the news that concerns the whole match.
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500}
+ if(w.hill)news.hill=w.hill
  if(room.regicide){
   // Start from visible rows, including unchanged ones on the delta connection.
   news.commandTanks=units.filter(u=>w.players[u[2]].commandTank===u[0]).map(u=>u[0])

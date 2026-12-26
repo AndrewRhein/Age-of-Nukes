@@ -181,6 +181,74 @@ assert.deepEqual(d.players[0].stock.slice(0,3),stock.slice(0,3),'plan refunded')
  hosted.command(0,{kind:'train',ids:[p.hq.id],what:'worker',x:0,y:0})
  assert(p.stock.some(n=>n<50000),'Death Match reserves must be finite')
 }
+// Control is shared, never accelerated by numbers. Contests freeze the
+// clock only while the incumbent is still present. Dead seats cannot win.
+{
+ const room=decode(encode({mode:7,victory:'time',map:7,seats:seats(4)}))
+ const w=new World({...room,players:seats(4).map(p=>({...p,bot:false})),seed:42,code:'hill'})
+ const h=w.hill
+ assert(!w.deadlineTick)
+ const put=(i,k,dx=0)=>w.add(i,k,h.x+dx,h.y)
+ const carried=put(1,'tank')
+ const boat=put(1,'landing')
+ carried.inside=boat.id
+ boat.passengers.push(carried.id)
+ for(const k of ['guard','worker','apache','frigate','radar'])put(1,k)
+ w.recount()
+ w.scoreHill(w.players)
+ assert.equal(h.side,-1)
+ const a=put(0,'rifle',h.radius),b=put(2,'tank',-1),c=put(3,'mg',h.radius+.01)
+ w.recount()
+ w.scoreHill(w.players)
+ assert.deepEqual([h.side,h.held,h.contested],[101,1,false])
+ c.x=h.x+3
+ w.scoreHill(w.players)
+ assert.deepEqual([h.side,h.held,h.contested],[101,1,true])
+ a.x=b.x=h.x+12
+ w.scoreHill(w.players)
+ assert.deepEqual([h.side,h.held,h.contested],[102,1,false])
+ c.x=h.x+13
+ w.scoreHill(w.players)
+ assert.deepEqual([h.side,h.held,h.contested],[-1,0,false])
+ b.x=c.x=h.x
+ w.scoreHill(w.players)
+ assert.deepEqual([h.side,h.held,h.contested],[-1,0,true])
+}
+{
+ const players=seats(4).map((p,i)=>({...p,bot:false,team:1+i%2}))
+ const w=new World({players,map:0,seed:12,...modeRules(7)})
+ const h=w.hill
+ w.add(0,'tank',h.x,h.y)
+ w.add(2,'rifle',h.x+2,h.y)
+ w.recount()
+ run(w,h.goal-1)
+ assert.equal(w.win,-1)
+ assert.equal(h.held,1799)
+ w.command(0,{kind:'giveup'})
+ w.step()
+ assert.equal(w.win,2,'surviving ally finishes the shared countdown')
+}
+{
+ const w=new World({players:seats(2).map(p=>({...p,bot:false})),map:0,seed:74,...modeRules(7)})
+ const h=w.hill
+ w.add(0,'rifle',h.x,h.y)
+ w.recount()
+ w.step()
+ h.held=h.goal-1
+ for(const u of w.owned)if(u.i===0&&types[u.k].producer)u.hp=0
+ w.step()
+ assert.equal(w.win,1,'producer defeat precedes a final capture tick')
+}
+// No human orders or revealed map. The bot must reach the bank of the
+// central lake using normal orders and stay there until the clock expires.
+{
+ const w=new World({players:seats(2).map((p,i)=>({...p,bot:i===0})),size:0,map:2,seed:42,...modeRules(7)})
+ run(w,2600)
+ assert.equal(w.win,0)
+ assert.equal(w.hill.held,w.hill.goal)
+ assert(!w.players[1].dead)
+}
+console.log('Pass: hill control, mixed forces, handover, team victory and lake approach')
 console.log('Pass: Regicide teams, leader loss and Death Match starts')
 
 // Victory conditions.

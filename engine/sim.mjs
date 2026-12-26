@@ -50,6 +50,12 @@ export class World{
  this.allowGod=allowGod&&!room.code
  useSize(this.n=mapEdge(room))
  this.islands=islandMap(room.map)
+ if(room.victory==='hill'){
+  // Keep the terrain intact. On the two lake maps include the banks,
+  // so ground forces approaching from any direction can hold the zone.
+  const lake=room.map===2?23:room.map===4?15:0
+  this.hill={x:mid,y:mid,radius:9+Math.ceil(lake*N/208),side:-1,contested:false,held:0,goal:180*T}
+ }
  // Alliance key per seat: teammates share one, free-for-all seats keep their own.
  this.alliance=alliances(room)
  this.teams=new Set(this.alliance).size<this.alliance.length
@@ -1461,6 +1467,28 @@ export class World{
   const best=live.reduce((a,b)=>side(b)>side(a)?b:a)
   for(const p of live)if(!this.allied(p.id,best.id))p.forfeit='was outscored at the time limit'
  }
+ // Resolve after casualties, transport losses and producer defeat. Only
+ // the public alliance and clock leave the simulation, never unit IDs.
+ scoreHill(live){
+  const h=this.hill
+  let side=-1,contested=false,present=false
+  for(const u of this.army){
+   if((u.x-h.x)**2+(u.y-h.y)**2>h.radius**2)continue
+   const d=types[u.k]
+   if(!d.damage||d.civilian||d.sea||d.air)continue
+   const key=this.alliance[u.i]
+   if(key===h.side)present=true
+   if(side<0)side=key
+   else if(side!==key)contested=true
+  }
+  h.contested=contested
+  if(!present){
+   h.side=contested?-1:side
+   h.held=0
+  }
+  if(!contested&&side>=0&&++h.held>=h.goal)
+   this.win=live.find(p=>this.alliance[p.id]===side).id
+ }
  ai(p){commandBase(this,p)}
  step(){
  if(this.win!==-1)return;
@@ -1562,5 +1590,6 @@ export class World{
  const live=this.players.filter(p=>!p.dead)
  if(!live.length)this.win=-2
  else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
+ else if(this.hill)this.scoreHill(live)
  }
 }

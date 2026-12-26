@@ -323,9 +323,18 @@ func check_grid(game):
 # Exercise setup and input without starting the engine or writing a profile.
 class ModeGame extends "res://main.gd":
  var packet={}
+ var centered
+ func center_at(pt):centered=pt
  func save_profile():pass
  func send(data):packet=data
  func refresh():pass
+
+class RingCanvas:
+ var arcs=[]
+ var scale=Vector2.ONE
+ func draw_set_transform(_pt,_angle=0.,stretch=Vector2.ONE):scale=stretch
+ func draw_arc(_center,radius,start,end,_points,tint,_width,_smooth):
+  arcs.append([radius,scale.y,end-start,tint])
 
 class ModeDeck:
  var tree_open=false
@@ -337,7 +346,7 @@ func check_modes(game):
  game.size=Vector2(1280,720)
  game.ensure_seats()
  game.profile.victory=2
- for mode in [game.REGICIDE,game.DEATH_MATCH]:
+ for mode in [game.REGICIDE,game.DEATH_MATCH,game.HILL]:
   game.profile.mode=mode
   for kind in ["host","solo","watch"]:
    game.page="host" if kind=="host" else "setup"
@@ -346,8 +355,8 @@ func check_modes(game):
    game.settings_panel()
    var opts=game.ui.get_children().filter(func(n):return n is OptionButton)
    if opts[0].text!=game.MODES[mode]:return false
-   if mode==game.REGICIDE:
-    if opts[7].text!="Regicide" or not opts[7].disabled or not opts[8].disabled:return false
+   if mode!=game.DEATH_MATCH:
+    if opts[7].text!=game.MODES[mode] or not opts[7].disabled or not opts[8].disabled:return false
    else:
     if opts[4].text!="50,000 each" or not opts[4].disabled:return false
     if opts[5].text!=game.ERAS[3] or not opts[5].disabled or opts[8].disabled:return false
@@ -370,7 +379,24 @@ func check_modes(game):
  e.ctrl_pressed=true
  e.keycode=KEY_H
  game._unhandled_input(e)
- return game.deck.found==1
+ if game.deck.found!=1:return false
+ game.state={"win":-1,"dead":false,"hill":{"x":72,"y":72,"side":102,"held":1201,"goal":1800,"contested":true}}
+ game._unhandled_input(e)
+ if game.centered!=Vector2(72,72) or game.room_mode({"victory":"hill"})!="King of the Hill":return false
+ if game.hill_status(game.state.hill)!="Hill   ·   Team 2   ·   Contested   ·   1:00   ·   Ctrl+H":return false
+ var canvas=RingCanvas.new()
+ game.draw_hill(canvas,Vector2.ZERO,36.,18.,false)
+ if canvas.scale!=Vector2.ONE or canvas.arcs.size()!=3 or canvas.arcs[0][1]!=.5:return false
+ if not is_equal_approx(canvas.arcs[2][2],TAU*1201/1800):return false
+ game.session.allies=[101.,102.]
+ game.vis={"palette":[Color.RED,Color.BLUE]}
+ game.state.hill.side=102.
+ game.state.hill.contested=false
+ game.draw_hill(canvas,Vector2.ZERO,12.,6.,true)
+ if canvas.arcs[4][3]!=Color.BLUE.lightened(.25) or canvas.scale!=Vector2.ONE:return false
+ game.state.hill.held=1800
+ game.state.win=1
+ return game.result_note().contains("King of the Hill")
 
 func _init():
  var setup=ModeGame.new()
