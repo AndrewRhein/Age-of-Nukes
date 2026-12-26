@@ -39,7 +39,7 @@ function haul(w,u,exclude){
  const sites=[]
  for(const o of w.owned){
   if(!o.b||o===exclude||!dropFor(u,o)||!access(w,u,o))continue
-  if(w.gap(u,o)<=1.09)return {o}
+  if(w.gap(u,o)<=REACH)return {o}
   sites.push({o,wide:(o.span||o.size)/2+.5,half:o.size/2+.5})
  }
  if(sites.length<2)return sites[0]
@@ -150,6 +150,9 @@ export function fieldOwner(w,f){
  const u=w.ids[f.farmer]
  return u?.hp>0&&!u.inside&&u.task?.field===f.id?u:null
 }
+// Hands on the job: a worker digs, chops, loads and unloads from the tile
+// next to it. Diagonal tile centers are .71 from a corner.
+export const REACH=.8
 export function claimField(w,u,f){
  const owner=fieldOwner(w,f)
  if(owner&&owner!==u)return false

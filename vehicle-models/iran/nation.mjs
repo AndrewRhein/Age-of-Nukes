@@ -43,7 +43,7 @@ export default {
   engineer:[68,'rifle',.622],scout:[69,'rifle',.957],operator:[70,'controller',0],special:[71,'rifle',.665],flamer:[72,'rifle',.8]},
  tape:[61],level:[62,63,68,69,72],tube:66,dog:73,
  trades:[[81,'work'],[82,'chop'],[83,'mine'],[84,'farm']],
- freight:[['trade',17,1.62],['cargo',19,5]],
+ freight:[['trade',17,3.2],['cargo',19,7.5]],
  // [folder, file, length in tiles]
  navy:{...Object.fromEntries(Object.entries({fishing:[18,2.6],corvette:[43,3.6],landing:[42,3.2],ship:[45,5.2],tender:[51,5.4],cruiser:[46,5.9],battleship:[47,6.7],carrier:[50,7.4]}).map(([k,[id,length]])=>[k,['iran/vehicles',id,length]])),frigate:[navies,28,4.4],boat:[navies,29,2.5]},
  // [role, file, length in tiles, metres raised out of the water, hatches]

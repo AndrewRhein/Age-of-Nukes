@@ -17,13 +17,12 @@ site('home','House',1,2,390,[0,55],6,'Adds 8 population and 30 Money per minute.
 site('flats','Apartment complex',14,4,980,[0,132,52],15,'Adds 24 population and 90 Money per minute.',1,{capacity:24})
 site('office','Office tower',14,3,960,[0,165,85],14,'Earns up to 120 Money/min with 3 houses or 1 apartment.',1)
 site('farm','Barn',8,3,420,[0,55],6,'Food drop-off for field workers.',0,{drop:[0]})
-site('field','Agricultural field',12,3,200,[0,40],4,'One farmer per plot. The builder begins farming and replants automatically.')
+site('field','Agricultural field',12,4,200,[0,40],4,'One farmer per plot. The builder begins farming and replants automatically.')
 site('lumber','Lumberyard',2,2,420,[0,45],6,'Timber collection point.',0,{drop:[1]})
 site('mine','Mining camp',2,2,430,[0,50],6,'Steel collection point.',0,{drop:[2]})
 site('oil','Oil pump',9,3,660,[0,125,95],12,'Build on an oil field. Connect to a refinery for 4–6 oil/s.',0)
 site('refinery','Refinery',15,4,900,[0,150,150,0,5000],16,'Receives oil through connected pipelines. One can serve multiple fields.',0)
-site('depot','Warehouse',2,3,480,[0,200,80],9,'Accepts food, timber and steel. Train trade trucks at a finished road exit.',0,{drop:[0,1,2]})
-site('market','Market',2,4,720,[0,125],9,'Buy and sell food, timber, steel and oil for Money at prices shared by every player. Trains trade trucks at a finished road exit.')
+site('market','Market',2,8,1100,[0,180,45],12,'Accepts food, timber and steel. Buy and sell goods for Money at prices shared by every player. Trains trade trucks at a finished road exit.',0,{drop:[0,1,2],peaceful:true,grid:2})
 site('dock','Fishing dock',6,4,790,[0,105,35],9,'Launch fishing boats and container vessels. Trade with docks or naval yards.',0,{shore:true})
 site('university','University',0,4,990,[0,185,65],16,'Research economic upgrades.',1)
 site('power','Power plant',15,4,860,[0,110,90,40],14,'Factories work 25% faster. Does not stack.',1)
@@ -61,8 +60,8 @@ site('fort','Military base',3,5,3800,[0,300,385,70],26,'Fortified stronghold. Ho
 site('silo','Nuclear missile silo',7,7,4200,[0,2800,4800,2700,9000],120,'Includes one missile. Construction is public. First launch starts an eight-minute deadline to win.',2,{requires:'research',study:'sensors'})
 category=categories[8]
 site('pipe','Pipeline',9,1,130,[0,3,4],1,'Drag from pump to refinery. Click to replace a lost section.',0,{surface:true,vision:2})
-site('road','Road',12,1,180,[0,4,2],1,'Drag connected stretches between warehouses. Trucks require roads. Ground speed +35%.',0,{surface:true})
-site('bridge','Bridge',11,1,550,[0,90,70,0,40],15,'Build continuous bridge sections over water.',0,{surface:true})
+site('road','Road',12,2,360,[0,7,4],2,'Two lanes. Drag connected stretches between markets. Trucks require roads. Ground speed +35%.',0,{surface:true,grid:2,peaceful:true})
+site('bridge','Bridge',11,2,1300,[0,180,140,0,80],24,'Build continuous bridge sections over water.',0,{surface:true,grid:2,peaceful:true})
 site('runway','Runway',12,3,430,[0,45,45],6,'Emergency refueling strip. Supports one aircraft.',2,{surface:true})
 site('outpost','Watch post',7,1,310,[0,22],3,'Inexpensive early warning post.',0,{vision:13})
 site('fieldRepair','Field repair station',2,2,390,[0,55,45],7,'Restores 6 HP per second to nearby vehicles.',1,{repairs:6})
@@ -76,9 +75,9 @@ function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,d
  types[facility].train.push(k)
 }
 category=categories[0]
-unit('worker','Worker','worker','hq',52,2.05,10,1.5,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
+unit('worker','Worker','worker','hq',52,2.05,10,.85,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
 types.townCenter.train.push('worker')
-unit('trade','Trade truck','humvee','depot',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another warehouse or market connected by road. Brings Steel home.',{pop:1})
+unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another market connected by road. Brings Steel home.',{pop:1})
 unit('fishing','Fishing boat','boat','dock',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})
 unit('cargo','Container vessel','ship','dock',325,.8,14,0,0,0,[0,100,55],12,'Right-click another dock or naval yard. Brings Steel home.',{sea:true,pop:2})
 unit('truck','Transport truck','humvee','garage',145,4.1,10,0,0,0,[0,30,55,18],8,'Carries eight infantry or workers.',{carry:8,pop:1})
@@ -165,7 +164,6 @@ configureRoster(types)
 // Keep existing naval hotkeys stable. Both shoreline producers ship freight.
 types.port.train.push('cargo')
 // Markets sell trade trucks too, after their exchange rows.
-types.market.train.push('trade')
 // A temporarily locked, full or blockaded producer still sustains a nation.
 // Research-only queues and the silo's rearm action do not qualify.
 for(const d of Object.values(types))if(d.b)

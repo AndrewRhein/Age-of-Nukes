@@ -22,16 +22,17 @@ function run(w,n,done=()=>false){
  }
  return false
 }
-const road=(w,x,y)=>w.add(0,'road',x+.5,y+.5)
+// Plates are named by their upper left tile, on the even grid.
+const road=(w,x,y)=>w.add(0,'road',x+1,y+1)
 function depots(w){
- // Warehouses are 3 x 3: a covers x 78-80, b covers x 99-101, both rows 88-90.
- const a=w.add(0,'depot',79.5,89.5),b=w.add(0,'depot',100.5,89.5)
+ // Markets are 8 x 8: a covers x 72-79, b covers x 112-119, both rows 82-89.
+ const a=w.add(0,'market',76,86),b=w.add(0,'market',116,86)
  w.recount()
  return [a,b]
 }
 function bend(w){
- for(let y=90;y<=98;y++){road(w,81,y);road(w,98,y)}
- for(let x=82;x<=97;x++)road(w,x,98)
+ for(let y=88;y<=98;y+=2){road(w,80,y);road(w,110,y)}
+ for(let x=82;x<=108;x+=2)road(w,x,98)
 }
 {
  const w=arena(),[a,b]=depots(w),p=w.players[0]
@@ -45,39 +46,39 @@ function bend(w){
  assert.equal(a.q[0].left,0)
  const drag=(x,y,X,Y,shift)=>order(w,u,'build',{x:X+.5,y:Y+.5,id:cell(x,y)},'road',shift)
  const start=p.stock[2]
- drag(81,90,81,94,false)
+ drag(80,88,80,94,false)
  assert(!w.spawn(a,'trade'),'unfinished road released truck')
- const q=lineQuote(w,0,'road',cell(81,94),cell(98,94),N)
- assert(q.valid&&q.route.length===17)
- drag(81,94,98,94,true)
- drag(98,94,98,90,true)
- assert.equal(start-p.stock[2],26*types.road.cost[2])
- assert(run(w,1000,()=>p.stock[2]>start-52),'worker-built route did not pay')
- assert.equal(w.owned.filter(o=>o.k==='road'&&!o.build).length,26)
+ const q=lineQuote(w,0,'road',cell(80,94),cell(110,94),N)
+ assert(q.valid&&q.route.length===15)
+ drag(80,94,110,94,true)
+ drag(110,94,110,88,true)
+ assert.equal(start-p.stock[2],22*types.road.cost[2])
+ assert(run(w,1800,()=>p.stock[2]>start-22*types.road.cost[2]),'worker-built route did not pay')
+ assert.equal(w.owned.filter(o=>o.k==='road'&&!o.build).length,22)
  assert.equal(w.owned.find(o=>o.k==='trade').job,'trade')
 }
 console.log('Pass: Shift-drag, junction costs, actual construction, blocked exit and automatic rally')
 {
  const w=arena(),[a,b]=depots(w),p=w.players[0]
  bend(w)
- road(w,79,91) // isolated spur on the first production exit
+ road(w,76,90) // isolated spur on the first production exit
  order(w,a,'go',b)
  const u=w.spawn(a,'trade')
- assert.equal(u.x,81.5)
+ assert.equal(Math.floor(u.x/2),40)
  w.recount()
  const amount=u.trade.value
  let maxY=0
- assert(run(w,200,()=>{
+ assert(run(w,300,()=>{
   assert(paved(w,cell(u.x,u.y)));maxY=Math.max(maxY,u.y)
   return u.trade.load>0
  }))
  assert(maxY>=98&&p.stock[2]===5000)
- const section=w.ids[w.fields[cell(90,98)]]
+ const section=w.ids[w.fields[cell(94,98)]]
  section.hp=0
- run(w,120)
+ run(w,200)
  assert(u.retryAt>w.tick&&u.trade.load===amount&&p.stock[2]===5000)
- road(w,90,98)
- assert(run(w,150,()=>p.stock[2]>5000))
+ road(w,94,98)
+ assert(run(w,300,()=>p.stock[2]>5000))
  assert.equal(p.stock[2],5000+amount)
  assert.equal(u.trade.load,0)
  // An order to go somewhere frees a truck from its road, whatever is in the way.
@@ -109,7 +110,7 @@ console.log('Pass: connected exits, detours, loaded road cuts and repairs, off-r
  }
  assert.equal(trucks.length,24)
  const paid=new Set(),before=p.stock[2]
- run(w,1200,()=>{
+ run(w,2400,()=>{
   for(const u of trucks){
    assert(paved(w,cell(u.x,u.y)))
    if(u.trade.phase==='back')paid.add(u.id)
@@ -155,37 +156,37 @@ console.log('Pass: foreign dock and naval yard, peninsula, Steel only on return,
 {
  const w=arena(),[a,b]=depots(w),p=w.players[0]
  const q=lineQuote(w,0,'road',cell(a.x,a.y),cell(b.x,b.y),N)
- assert(q.valid&&q.route.length===18)
- for(let x=81;x<=98;x++)road(w,x,90)
+ assert(q.valid&&q.route.length===16)
+ for(let x=80;x<=110;x+=2)road(w,x,86)
  const u=w.spawn(a,'trade')
  w.recount();order(w,u,'go',b)
  const value=u.trade.value
  run(w,8)
  // A cut should use a connected bypass immediately. No added detour bonus.
- for(let x=87;x<=93;x++)road(w,x,91)
- w.ids[w.fields[cell(90,90)]].hp=0
+ for(let x=88;x<=98;x+=2)road(w,x,88)
+ w.ids[w.fields[cell(92,86)]].hp=0
  let bypass=false
- assert(run(w,130,()=>{
-  if(u.y>=91)bypass=true
+ assert(run(w,260,()=>{
+  if(u.y>=88)bypass=true
   return p.stock[2]>5000
  }))
  assert(bypass&&p.stock[2]===5000+value)
- assert(run(w,140,()=>u.trade.load))
+ assert(run(w,260,()=>u.trade.load))
  u.hp=0
- run(w,150)
+ run(w,260)
  assert.equal(p.stock[2],5000+value)
 }
 {
  const w=arena(),[a,b]=depots(w),p=w.players[0]
- for(let x=81;x<=98;x++)road(w,x,90)
- const u=w.spawn(a,'trade'),tank=w.add(0,'tank',90.5,90.5)
+ for(let x=80;x<=110;x+=2)road(w,x,86)
+ const u=w.spawn(a,'trade'),tank=w.add(0,'tank',94,87)
  w.recount();order(w,u,'go',b);order(w,tank,'stop')
  run(w,170)
- assert(u.x<90.5&&p.stock[2]===5000)
- order(w,tank,'go',{x:90.5,y:98.5})
- assert(run(w,150,()=>p.stock[2]>5000))
+ assert(u.x<94&&p.stock[2]===5000)
+ order(w,tank,'go',{x:94,y:98.5})
+ assert(run(w,300,()=>p.stock[2]>5000))
  const stock=p.stock[2]
- assert(run(w,120,()=>u.trade.load))
+ assert(run(w,260,()=>u.trade.load))
  a.hp=0
  run(w,100)
  assert.equal(p.stock[2],stock)
@@ -225,12 +226,12 @@ console.log('Pass: opposing container services reroute around moored ships on Su
   assert(run(w,200,()=>u=w.spawn(a,'trade')))
   trucks.push(u);w.recount()
  }
- const walkers=Array.from({length:12},(_,i)=>w.add(0,i%3?'rifle':'tank',84+i,94))
+ const walkers=Array.from({length:12},(_,i)=>w.add(0,i%3?'rifle':'tank',88+i,94))
  w.recount()
  const still=new Map(trucks.map(u=>[u,{x:u.x,y:u.y,n:0}]))
  let worst=0
  for(let t=0;t<1500;t++){
-  if(t%150===0)walkers.forEach((u,i)=>order(w,u,'go',{x:84+i,y:t%300?94:102}))
+  if(t%150===0)walkers.forEach((u,i)=>order(w,u,'go',{x:88+i,y:t%300?94:104}))
   w.step()
   for(const [u,s] of still){
    if(Math.hypot(u.x-s.x,u.y-s.y)>.5){s.x=u.x;s.y=u.y;s.n=0}

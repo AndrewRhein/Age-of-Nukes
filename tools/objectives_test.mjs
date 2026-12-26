@@ -7,7 +7,7 @@ const run=(w,n)=>{while(n-->0)w.step()}
 function destroyIndustry(w,seat){
  for(const a of w.owned)if(a.i===seat&&types[a.k].producer)a.hp=0
 }
-const sites=['hq','townCenter','depot','market','dock','camp','academy','garage','mill','works','airport','heliport','droneBase','port','shipyard']
+const sites=['hq','townCenter','market','dock','camp','academy','garage','mill','works','airport','heliport','droneBase','port','shipyard']
 assert.deepEqual(Object.keys(types).filter(k=>types[k].producer).sort(),sites.sort())
 for(const k of sites.filter(k=>k!=='hq')){
  const w=start(),p=w.players[0]

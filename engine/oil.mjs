@@ -29,8 +29,8 @@ export function plan(w,i,start,end,limit=REACH){
  if(a&&a===b)return []
  const open=j=>valid(j)&&!w.oilLand[j]&&(!at(w,j)||at(w,j).k==='pipe'&&at(w,j).i===i)
  // A drag that ends on a tree or a rock runs to the free tile beside it.
- if(!a)start=nearest(open,start,N,end)
- if(!b)end=nearest(open,end,N,start)
+ if(!a&&start!==end)start=nearest(open,start,N,end)
+ if(!b&&start!==end)end=nearest(open,end,N,start)
  if(!a&&!open(start)||!b&&!open(end))return []
  const parent=new Map(),q=[],seed=j=>{q.push(j);parent.set(j,0)}
  if(a)w.footprint(a,seed)

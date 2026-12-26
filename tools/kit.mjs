@@ -789,16 +789,17 @@ function dogSprite(types,catalog){
 // Trade runs on the semi and the container ship. The payload is a separate
 // mesh, so only it changes during a trip: the trailer box, or the deck cargo.
 function freight(types,catalog,encode){
- for(const [k,id,length] of own?.freight||[['trade',30,1.62],['cargo',48,5]]){
+ for(const [k,id,length] of own?.freight||[['trade',30,3.2],['cargo',48,7.5]]){
   const model=load(own?.folder||civil,id),{root,spec}=model,ship=k==='cargo'
   const box=new THREE.Box3().setFromObject(root),size=box.getSize(new V())
   // The truck keeps its mirrors inside the lane.
-  const scale=ship?length/size.x:Math.min(length/size.x,.41/size.z)
+  const scale=ship?length/size.x:Math.min(length/size.x,.82/size.z)
   const origin=new V((box.min.x+box.max.x)/2,box.min.y+(ship?spec.draft:0),(box.min.z+box.max.z)/2)
   model.fine=.06
-  const batches=collect(model,scale,origin,{},(o,_,center)=>{
+  // Without a load the tractor drives alone: the whole trailer is freight.
+  const batches=collect(model,scale,origin,{},o=>{
    for(let p=o;p;p=p.parent)if(p.name==='cargo')return 'freight'
-   if(!ship){for(let p=o;p;p=p.parent)if(p.name==='trailer')return center.y>1.32?'freight':'body'}
+   if(!ship){for(let p=o;p;p=p.parent)if(p.name==='trailer')return 'freight'}
    return 'body'
   },.012)
   const keys=['body','freight']

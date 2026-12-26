@@ -15,9 +15,10 @@ export function gateDoor(o,j,n){
 // (-Z/+X turned clockwise), 6-9 T-junctions (missing -X, -Z, +X, +Z),
 // 10 crossroads, 11-14 dead ends (open to -Z, +X, +Z, -X), 15 a lone tile.
 export const ROAD_FRAMES=[15,11,12,2,13,0,3,6,14,5,1,9,4,8,7,10]
+// Roads and bridges are two tiles wide and lie on an even grid of plates.
 const paved=k=>k==='road'||k==='bridge'
 function pavedAround(w,u,j,n){
- return [-n,1,n,-1].map(d=>{
+ return [-2*n,2,2*n,-2].map(d=>{
   const v=w.ids[w.fields[j+d]]
   return v&&v.i===u.i&&v.hp>0&&paved(v.k)?v:null
  })
@@ -29,12 +30,12 @@ export function bridgeAxis(w,u,j,n){
  const own=t=>{const v=w.ids[w.fields[t]];return v&&v.i===u.i&&v.hp>0?v.k:null}
  const reach=axis=>{
   let c=0
-  for(const d of axis?[1,-1]:[n,-n])for(let s=1;s<=4&&own(j+s*d)==='bridge';s++)c++
+  for(const d of axis?[1,-1]:[n,-n])for(let s=1;s<=4&&own(j+2*s*d)==='bridge';s++)c++
   return c
  }
  const z=reach(0),x=reach(1)
  if(z!==x)return Number(x>z)
- const roads=d=>d.filter(t=>own(j+t)==='road').length
+ const roads=d=>d.filter(t=>own(j+2*t)==='road').length
  return Number(roads([1,-1])>roads([n,-n]))
 }
 // Bridge frames: 0/1 span along Z/X, 2-5 approach ramping down toward -Z, +X,
@@ -47,7 +48,7 @@ function bridgeFrame(w,u,j,n){
 }
 // A road joins a bridge only at the bridge's ends, not along its barriers.
 function roadFrame(w,u,j,n){
- const around=pavedAround(w,u,j,n),N=[-n,1,n,-1]
+ const around=pavedAround(w,u,j,n),N=[-2*n,2,2*n,-2]
  let mask=0
  around.forEach((v,i)=>{
   if(v&&(v.k==='road'||bridgeAxis(w,v,j+N[i],n)===i%2))mask|=1<<i
@@ -143,6 +144,7 @@ export function nearest(open,j,n,other=j){
 export function lineQuote(w,i,k,start,end,n){
  const fail={valid:false,route:[],cost:[]}
  start=start||end
+ if(k==='road')return roadQuote(w,i,start,end,n)
  const valid=j=>Number.isInteger(j)&&j>=0&&j<n*n
  if(!valid(start)||!valid(end))return fail
  let dx=end%n-start%n,dy=Math.floor(end/n)-Math.floor(start/n)
@@ -173,18 +175,14 @@ export function lineQuote(w,i,k,start,end,n){
    for(const [count,step] of first?legs:legs.reverse())for(let t=0;t<count;t++)out.push(j+=step)
    return out
   }
-  const from=w.block[start],to=w.block[end]
   const open=j=>{
    const v=w.ids[w.block[j]]
-   if(k==='road'){
-    if((v?.k==='depot'||v?.k==='market')&&v.i===i&&(v.id===from||v.id===to))return true
-    const pavement=w.ids[w.fields[j]]
-    if(pavement?.i===i&&['road','bridge'].includes(pavement.k))return true
-   }else if(v?.i===i&&barrier(v.k))return true
+   if(v?.i===i&&barrier(v.k))return true
    return !!w.land[j]&&!v&&!w.fields[j]&&!w.oilLand[j]
   }
   const last=end
-  start=nearest(open,start,n,end);end=nearest(open,end,n,start)
+  // A single click means exactly that tile.
+  if(start!==end){start=nearest(open,start,n,end);end=nearest(open,end,n,start)}
   if(start===end&&last!==end)end=last
   dx=end%n-start%n;dy=Math.floor(end/n)-Math.floor(start/n)
   if(Math.abs(dx)+Math.abs(dy)>=REACH)return fail
@@ -204,13 +202,7 @@ export function lineQuote(w,i,k,start,end,n){
  for(const j of route){
   const x=j%n,y=Math.floor(j/n),v=w.ids[w.block[j]]
   if(!valid(j)||x<3||y<3||x>=n-3||y>=n-3)return fail
-  if(k==='road'){
-   // A drag can start and end inside a warehouse or market. Trim its footprint
-   // only at those ends so unrelated sites still block construction.
-   if((v?.k==='depot'||v?.k==='market')&&v.i===i&&(v.id===w.block[start]||v.id===w.block[end]))continue
-   const pavement=w.ids[w.fields[j]]
-   if(pavement?.i===i&&['road','bridge'].includes(pavement.k))continue
-  }else if(!gate&&v?.i===i&&barrier(v.k))continue
+  if(!gate&&v?.i===i&&barrier(v.k))continue
   if(w.fields[j]||w.oilLand[j]||!w.land[j]||v&&!(gate&&wallAt(j)))ok=false
   tiles.push(j)
  }
@@ -221,6 +213,49 @@ export function lineQuote(w,i,k,start,end,n){
 }
 
 import {types} from './roster.mjs'
+// A road is laid plate by plate on the even grid. The route lists the middle
+// of every new plate. A drag can start and end inside a market: its footprint
+// is trimmed there, while unrelated sites still block construction.
+function roadQuote(w,i,start,end,n){
+ const fail={valid:false,route:[],cost:[]},g=n>>1
+ if(![start,end].every(j=>Number.isInteger(j)&&j>=0&&j<n*n))return fail
+ const down=j=>(j%n>>1)+(Math.floor(j/n)>>1)*g,corner=b=>b%g*2+Math.floor(b/g)*2*n
+ const from=w.block[start],to=w.block[end]
+ const four=b=>{const j=corner(b);return [j,j+1,j+n,j+n+1]}
+ // 0 blocked, 1 free, 2 already there
+ const state=b=>{
+  const x=b%g,y=Math.floor(b/g)
+  if(x<2||y<2||x>=g-2||y>=g-2)return 0
+  const cells=four(b)
+  if(cells.every(j=>{const v=w.ids[w.block[j]];return v?.k==='market'&&v.i===i&&(v.id===from||v.id===to)}))return 2
+  const v=w.ids[w.fields[cells[0]]]
+  if(v?.i===i&&paved(v.k))return 2
+  return Number(cells.every(j=>!w.block[j]&&!w.fields[j]&&!w.oilLand[j]&&w.land[j]))
+ }
+ const open=b=>state(b)>0
+ const aim=(b,other)=>b===other?b:nearest(open,b,g,other)
+ const a=aim(down(start),down(end)),z=aim(down(end),down(start))
+ const dx=z%g-a%g,dy=Math.floor(z/g)-Math.floor(a/g)
+ if(2*(Math.abs(dx)+Math.abs(dy))>=REACH)return fail
+ const bend=first=>{
+  let b=a
+  const out=[b],legs=[[Math.abs(dx),Math.sign(dx)],[Math.abs(dy),g*Math.sign(dy)]]
+  for(const [count,step] of first?legs:legs.reverse())for(let t=0;t<count;t++)out.push(b+=step)
+  return out
+ }
+ const straight=bend(true)
+ let way=straight
+ if(!straight.every(open)){
+  const other=bend(false)
+  way=other.every(open)?other:open(a)&&open(z)?detour(open,a,z,g,14):[]
+  if(!way.length||2*way.length>REACH)way=straight
+ }
+ const plates=way.filter(b=>state(b)!==2),covered=new Set(plates.flatMap(four))
+ let ok=plates.length>0&&plates.every(open)
+ if(w.army.some(u=>u.i!==i&&!types[u.k].air&&covered.has(Math.floor(u.x)+Math.floor(u.y)*n)))ok=false
+ const cost=types.road.cost.map(c=>c*plates.length)
+ return {route:plates.map(b=>corner(b)+n+1),cost,valid:ok&&cost.every((v,r)=>v<=w.players[i].stock[r])}
+}
 export function buildLine(w,p,workers,k,start,end,queue,n){
  const {route,cost,valid}=lineQuote(w,p.id,k,start,end,n)
  if(!valid)return w.note(p.id,k==='road'?'Check supplies and drag a clear road, up to '+REACH+' tiles.':'Check your supplies and choose a clear wall line.')
@@ -235,6 +270,10 @@ export function buildLine(w,p,workers,k,start,end,queue,n){
   // Existing wall panels remain real, attackable obstacles until work starts.
   for(const v of over)w.footprint(v,j=>{w.block[j]=v.id;w.fields[j]=gate.id})
   sites=[gate]
- }else sites=route.map(j=>w.add(p.id,k,j%n+.5,Math.floor(j/n)+.5,true))
+ }else {
+  // A road plate is centered on the corner its route cell starts at.
+  const h=k==='road'?0:.5
+  sites=route.map(j=>w.add(p.id,k,j%n+h,Math.floor(j/n)+h,true))
+ }
  w.schedule(workers,sites,queue)
 }

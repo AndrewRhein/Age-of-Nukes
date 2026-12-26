@@ -163,8 +163,8 @@ console.log('Pass: live price view')
 // Markets train trade trucks, and a market is a trade terminal.
 {
  const w=arena(),p=w.players[0]
- const depot=w.add(0,'depot',79.5,89.5),m=w.add(0,'market',101,89)
- for(let x=81;x<=98;x++)w.add(0,'road',x+.5,90.5)
+ const depot=w.add(0,'market',76,86),m=w.add(0,'market',116,86)
+ for(let x=80;x<=110;x+=2)w.add(0,'road',x+1,87)
  w.recount()
  assert(w.orders(m).includes('trade'))
  w.command(0,{kind:'go',ids:[m.id],target:depot.id,x:depot.x*100,y:depot.y*100})
@@ -179,7 +179,7 @@ console.log('Pass: live price view')
  assert(truck,'market released no truck')
  assert.equal(truck.job,'trade')
  assert(p.stock[2]>steel,'market route did not pay')
- // Short trips pay little: a 21 tile route brings about 5 Steel.
- assert(truck.trade.value<=6,'truck load '+truck.trade.value)
+ // Short trips pay little: a 40 tile route brings about 13 Steel.
+ assert(truck.trade.value<=14,'truck load '+truck.trade.value)
 }
 console.log('Pass: markets sell trade trucks and receive them, with small loads')

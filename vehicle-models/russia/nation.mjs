@@ -28,7 +28,7 @@ export default {
   rocket:[72,'weapon',.962,people],manpad:[65,'launcher',.98],medic:[67,'dressing',.02],mortar:[66,'bomb',0],operator:[70,'controller',0]},
  tape:[61],level:[68,69],tube:66,dog:73,
  trades:[[81,'work'],[82,'chop'],[83,'mine'],[84,'farm']],
- freight:[['trade',17,1.62],['cargo',19,5]],
+ freight:[['trade',17,3.2],['cargo',19,7.5]],
  // [folder, file, length in tiles]
  navy:Object.fromEntries(Object.entries({fishing:[18,2.8],boat:[41,3],corvette:[43,3.6],landing:[42,3],frigate:[44,4.6],ship:[45,5.2],tender:[51,5],cruiser:[46,5.8],battleship:[47,6.6],carrier:[50,7.4]}).map(([k,[id,length]])=>[k,['russia/vehicles',id,length]])),
  // [role, file, length in tiles, metres raised out of the water, hatches]

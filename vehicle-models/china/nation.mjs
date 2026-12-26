@@ -27,7 +27,7 @@ export default {
   scout:[79,'rifle',.749],operator:[80,'controller',0],special:[81,'rifle',.597],flamer:[82,'rifle',.676]},
  level:[72,78,79,81],tube:76,fpv:23,
  trades:[[61,'work'],[62,'chop'],[63,'mine'],[64,'farm']],
- freight:[['trade',65,1.62],['cargo',67,5]],
+ freight:[['trade',65,3.2],['cargo',67,7.5]],
  // [folder, file, length in tiles]
  navy:Object.fromEntries(Object.entries({fishing:[66,2.8],boat:[41,3],corvette:[43,3.6],landing:[42,3],frigate:[44,4.6],ship:[45,5.2],tender:[51,5],cruiser:[46,5.8],battleship:[47,6.6],carrier:[50,7.4]}).map(([k,[id,length]])=>[k,['china/vehicles',id,length]])),
  // [role, file, length in tiles, metres raised out of the water, hatches, hatch centre inboard of its hinge]

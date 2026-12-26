@@ -5,12 +5,14 @@ import {types} from './roster.mjs'
 import {spec,trait} from './doctrine.mjs'
 import {clearStep,makeWay,nearTraffic} from './traffic.mjs'
 
-const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='depot'||b.k==='market':b.k==='port'||b.k==='dock')
+const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='market':b.k==='port'||b.k==='dock')
 // Trucks carry a small load. A container vessel still carries a large one,
 // but it crawls, so its Steel per minute is far below the old rate.
 const freight=(k,d)=>Math.max(1,Math.round(d*(.56+d/105)*(k==='cargo'?1.4:.35)))
 const round=x=>Math.round(x*10000)/10000
 
+// The upper left tile of the two-by-two road plate a tile belongs to.
+export const plate=j=>j-(j%N&1)-((j/N|0)&1)*N
 // Seed the faces, never diagonal corners. One reverse flood per destination
 // serves all trucks on that network. No world-sized grid for every vehicle.
 function directions(w,b){
@@ -18,11 +20,11 @@ function directions(w,b){
  const ends=w.roadCache.ends
  if(ends.has(b.id))return ends.get(b.id)
  const next=new Map(),queue=[]
- const steps=[1,N,-1,-N]
+ const steps=[2,2*N,-2,-2*N],faces=[1,N,-1,-N]
  function visit(j,to){
   if(!next.has(j)&&paved(w,j)){next.set(j,to);queue.push(j)}
  }
- w.footprint(b,j=>{for(const d of steps)visit(j+d,0)})
+ w.footprint(b,j=>{for(const d of faces)visit(plate(j+d),0)})
  for(let h=0;h<queue.length;h++){
   const j=queue[h]
   for(const d of steps)visit(j+d,j)
@@ -30,9 +32,10 @@ function directions(w,b){
  ends.set(b.id,next)
  return next
 }
+const shut=(w,j)=>w.closed.has(j)||w.closed.has(j+1)||w.closed.has(j+N)||w.closed.has(j+N+1)
 export function paved(w,j){
  const a=w.ids[w.fields[j]]
- return a?.hp>0&&!a.build&&(a.k==='road'||a.k==='bridge')&&!w.closed?.has(j)
+ return a?.hp>0&&!a.build&&(a.k==='road'||a.k==='bridge')&&!(w.closed?.size&&shut(w,plate(j)))
 }
 
 // Whether finished road joins two terminals, as a truck would drive it.
@@ -46,7 +49,7 @@ export function linked(w,a,b){
 // somewhere, or is on its way back to its road, drives like any vehicle.
 export const onRoad=u=>u.k==='trade'&&u.job==='trade'&&!u.trade?.join
 
-// A warehouse with exits on disconnected roads should use the one serving
+// A market with exits on disconnected roads should use the one serving
 // its rally partner. With no route yet, allow deployment on a waiting spur.
 export function truckExit(w,a){
  const b=w.ids[a.rally?.id]
@@ -90,16 +93,22 @@ function wait(w,u){
 // What a truck may not drive into on its next step. Trucks at work queue
 // behind each other nose to tail and pass each other in the two lanes. For
 // anyone else on the road, or about to step onto it, they stop and wait.
-const GAP=.46,LOOK=1.5
+const GAP=.86,LOOK=2.2
 function obstacle(w,u,dx,dy){
  const step=Math.hypot(dx,dy)
  if(step<1e-6)return null
  const fx=dx/step,fy=dy/step
  let found=null
- for(const b of nearTraffic(w,u,3.2)){
+ for(const b of nearTraffic(w,u,3.6)){
   const x=b.x-u.x,y=b.y-u.y
   if(b.job==='trade'&&b.k==='trade'){
    if(u.trade.pass>w.tick||x*fx+y*fy<=0)continue
+   // A tractor and its trailer are more than three tiles long. In line, leave
+   // room for them. In the other lane, only keep clear of each other.
+   if(fx*Math.cos(b.angle)+fy*Math.sin(b.angle)>.6){
+    if(x*fx+y*fy<2.5&&Math.abs(y*fx-x*fy)<.6)return b
+    continue
+   }
    const t=Math.min(step,x*fx+y*fy)
    if((x-fx*t)**2+(y-fy*t)**2<GAP*GAP)return b
    continue
@@ -150,25 +159,26 @@ function yields(w,u,b,dx,dy){
  return true
 }
 
-// Two lanes share a one-tile road. Join the entry and exit lanes *inside*
+// Two lanes share a road two tiles wide. Join the entry and exit lanes *inside*
 // the corner, then cross the next edge squarely. Steering around a queue
 // would put a truck in the opposing lane. Brake behind the leader instead.
 // Crowds never shove a working truck off its line (see step in sim.mjs).
+const LANE=.56
 function drive(w,u,next,j){
  const t=u.trade
  let budget=spec(w.players[u.i],'trade').speed/T*1.35
  while(budget>.001){
-  const to=next.get(j),d=to?to-j:t.entry
+  const to=next.get(j),d=to?(to-j)/2:t.entry
   if(!d||to&&!paved(w,to))break
   const dx=d%N,dy=(d-dx)/N
   const bend=t.entry&&t.entry!==d&&t.entry!==-d?t.entry:0
   const leaving=t.aligned===to
   // Turn across the terminal before accelerating into the return lane.
   // Moving toward the queue during that turn can deadlock the front pair.
-  const along=(u.x-(j%N+.5))*dx+(u.y-((j/N|0)+.5))*dy
-  const forward=leaving ? .51 : !to ? .15 : t.entry ? 0 : Math.min(0,along)
-  const x=j%N+.5-.29*(dy+(leaving?0:Math.trunc(bend/N)))+dx*forward
-  const y=(j/N|0)+.5+.29*(dx+(leaving?0:bend%N))+dy*forward
+  const along=(u.x-(j%N+1))*dx+(u.y-((j/N|0)+1))*dy
+  const forward=leaving ? 1.01 : !to ? .3 : t.entry ? 0 : Math.min(0,along)
+  const x=j%N+1-LANE*(dy+(leaving?0:Math.trunc(bend/N)))+dx*forward
+  const y=(j/N|0)+1+LANE*(dx+(leaving?0:bend%N))+dy*forward
   const len=Math.hypot(x-u.x,y-u.y)
   if(len>.001){
    let ds=Math.min(len,budget)
@@ -184,7 +194,7 @@ function drive(w,u,next,j){
    u.angle=Math.atan2(b-u.y,a-u.x);u.x=a;u.y=b;u.move=true;u.walk+=ds
    budget-=ds
   }
-  if(cell(u.x,u.y)!==j){
+  if(plate(cell(u.x,u.y))!==j){
    j=to;t.entry=d;t.aligned=null
   }else if(Math.hypot(x-u.x,y-u.y)<=.001){
    if(!to){t.entry=0;break}
@@ -201,14 +211,14 @@ function rejoin(w,u,road){
  if(!t.join||t.joinRoad!==w.roadVersion||!road.has(t.join)){
   let best=0,score=Infinity
   for(const j of road.keys()){
-   const d=(j%N+.5-u.x)**2+((j/N|0)+.5-u.y)**2
+   const d=(j%N+1-u.x)**2+((j/N|0)+1-u.y)**2
    if(d<score){score=d;best=j}
   }
   if(!best){wait(w,u);return}
   t.join=best;t.joinRoad=w.roadVersion;u.path=null
  }
  const j=t.join
- if(!w.moveTo(u,{x:j%N+.5,y:(j/N|0)+.5,id:-j},.3))wait(w,u)
+ if(!w.moveTo(u,{x:j%N+.5,y:(j/N|0)+.5,id:-j},.47))wait(w,u)
 }
 
 export function tradeStep(w,u){
@@ -217,7 +227,8 @@ export function tradeStep(w,u){
  const live=terminal(u.k,w.ids[b.id])
  if(!live&&b.i===u.i&&t.phase!=='recall')leg(u,'recall')
  if(u.retryAt>w.tick&&u.retryLayout===w.layout&&t.retryRoad===w.roadVersion)return
- const dest=t.phase==='out'?b:a,j=cell(u.x,u.y)
+ const dest=t.phase==='out'?b:a,here=cell(u.x,u.y)
+ const j=u.k==='trade'?plate(here):here
  const road=u.k==='trade'?directions(w,dest):null
  if(road&&(t.join||!paved(w,j))){
   if(paved(w,j)&&road.has(j)){t.join=0;u.path=null}

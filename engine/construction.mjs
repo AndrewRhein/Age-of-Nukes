@@ -2,7 +2,7 @@
 // an obstacle atomically, after all ground units have cleared the site.
 import {N,cell} from './sim.mjs'
 import {types,canBuild,sight} from './roster.mjs'
-import {access,fieldOwner,patch,sourceFor} from './economy.mjs'
+import {REACH,access,fieldOwner,patch,sourceFor} from './economy.mjs'
 
 const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const covers=(o,v)=>Math.abs(o.x-v.x)<(o.span||o.size)/2&&Math.abs(o.y-v.y)<o.size/2
@@ -55,7 +55,7 @@ export function begin(w,u,o){
     const y=Math.floor(u.y)+.5+(Math.abs(dx)<=Math.abs(dy)?Math.sign(dy):0)
     const j=cell(x,y)
     if(w.walkable(u,j)&&!w.block[j])w.moveTo(u,{x,y,id:-j},.36)
-    if(w.gap(u,o)>1.09){u.retryAt=w.tick+7;u.retryLayout=w.layout}
+    if(w.gap(u,o)>REACH){u.retryAt=w.tick+7;u.retryLayout=w.layout}
     return false
    }
    if(!silent&&!(o.warning>w.tick)){
@@ -137,9 +137,11 @@ export function accepts(k){
 function harvest(w,u,done){
  const list=accepts(done.k)
  if(!list.length)return null
- const options=done.k==='field'?[]:list.flatMap(r=>patch(w,{x:done.x,y:done.y,r},HARVEST_RADIUS))
+ // Measured from the walls of a large building, not from its middle.
+ const near=HARVEST_RADIUS+Math.max(0,done.size-3)/2
+ const options=done.k==='field'?[]:list.flatMap(r=>patch(w,{x:done.x,y:done.y,r},near))
  if(list.includes(0))
-  for(const f of w.owned)if(f.k==='field'&&f.i===u.i&&distance(f,done)<=HARVEST_RADIUS**2)options.push(f)
+  for(const f of w.owned)if(f.k==='field'&&f.i===u.i&&distance(f,done)<=near**2)options.push(f)
  const free=options.filter(v=>sourceFor(u,v,v.r)&&(v.k!=='field'||!fieldOwner(w,v)||fieldOwner(w,v)===u))
  // Barns fill their own plots first. Mixed drop-offs take the nearest work.
  const farm=done.k==='farm'||done.k==='field'

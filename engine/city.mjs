@@ -411,7 +411,7 @@ function expand(w,p,m,s){
 }
 
 // ---- Trade ----------------------------------------------------------------
-// Two warehouses a good distance apart, a road between them and a column of
+// Two markets a good distance apart, a road between them and a column of
 // trucks. The far end sits in another town, or out behind the city.
 function freight(w,p,m,s){
  if(w.islands)return seaFreight(w,p,m,s)
@@ -422,11 +422,16 @@ function freight(w,p,m,s){
  if(t.a&&!a)t.a=0
  if(t.b&&!b){t.b=0;t.road=0}
  const place=(at,lo,hi,options)=>{
-  const spot=lot(w,p,m,s,'depot',at,lo,hi,options)
-  return spot&&raise(w,p,m,s,'depot',spot)?w.owned.at(-1).id:0
+  const spot=lot(w,p,m,s,'market',at,lo,hi,options)
+  return spot&&raise(w,p,m,s,'market',spot)?w.owned.at(-1).id:0
  }
  const home=m.towns[0]
- if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'depot',m.hold)))return
+ // The market the city already has is as good an end as any.
+ if(b&&!t.a){
+  a=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b))[0]
+  if(a)t.a=a.id
+ }
+ if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'market',m.hold)))return
  if(!t.b){
   m.haul=0
   if(s.age<5.5)return
@@ -447,7 +452,7 @@ function freight(w,p,m,s){
  if(!t.a){
   const dir=Math.atan2(b.y-home.y,b.x-home.x)
   t.wait=w.tick+100
-  t.a=place(home,9,Math.max(14,Math.min(30,gap(home,b)-23)),{dir,spread:1,tries:90,rank:v=>gap(v,b)*.35+gap(v,home)})
+  t.a=place(home,9,Math.max(14,Math.min(34,gap(home,b)-23)),{dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home)})
   return
  }
  if(!a||a.build||b.build)return
@@ -482,14 +487,20 @@ function freight(w,p,m,s){
 }
 // Cheapest route for a road: open ground, few bends, off the city's lanes.
 export function roadway(w,p,a,b){
- const n=edge(w),dirs=[1,n,-1,-n]
+ // One step is a whole plate: two tiles on the even grid. Each plate is
+ // named by its upper left tile.
+ const n=edge(w),dirs=[2,2*n,-2,-2*n],faces=[1,n,-1,-n]
  const at=j=>w.ids[w.fields[j]]
  const own=j=>{const v=at(j);return v&&v.i===p.id&&(v.k==='road'||v.k==='bridge')}
+ const plate=j=>j-(j%n&1)-(Math.floor(j/n)&1)*n
  const open=j=>{
   const x=j%n,y=Math.floor(j/n)
-  return x>3&&y>3&&x<n-4&&y<n-4&&w.land[j]&&!w.block[j]&&!w.oilLand[j]&&(!w.fields[j]||own(j))
+  if(!(x>4&&y>4&&x<n-6&&y<n-6))return false
+  if(own(j))return true
+  for(const t of [j,j+1,j+n,j+n+1])if(!w.land[t]||w.block[t]||w.oilLand[t]||w.fields[t])return false
+  return true
  }
- const lo=[Math.min(a.x,b.x)-22,Math.min(a.y,b.y)-22],hi=[Math.max(a.x,b.x)+22,Math.max(a.y,b.y)+22]
+ const lo=[Math.min(a.x,b.x)-24,Math.min(a.y,b.y)-24],hi=[Math.max(a.x,b.x)+24,Math.max(a.y,b.y)+24]
  const inside=j=>j%n>=lo[0]&&j%n<=hi[0]&&j/n>=lo[1]&&j/n<=hi[1]
  const cost=new Map(),from=new Map(),queue=[]
  const push=(key,c,prev)=>{
@@ -497,8 +508,8 @@ export function roadway(w,p,a,b){
   cost.set(key,c);from.set(key,prev);(queue[c]??=[]).push(key)
  }
  const ends=new Set()
- w.footprint(b,j=>{for(const d of dirs)ends.add(j+d)})
- w.footprint(a,j=>dirs.forEach((d,i)=>{if(open(j+d))push((j+d)*4+i,own(j+d)?1:4,-1)}))
+ w.footprint(b,j=>{for(const d of faces)ends.add(plate(j+d))})
+ w.footprint(a,j=>faces.forEach((d,i)=>{const t=plate(j+d);if(open(t))push(t*4+i,own(t)?1:4,-1)}))
  for(let c=0;c<queue.length;c++)for(let q=0;q<(queue[c]?.length||0);q++){
   const key=queue[c][q]
   if(cost.get(key)!==c)continue
@@ -525,7 +536,7 @@ export function roadway(w,p,a,b){
    const t=j+dirs[d]
    if(!inside(t)||!open(t))continue
    let near=0
-   for(const e of dirs)if(w.block[t+e])near=2
+   for(const e of dirs)if(w.block[t+e]||w.block[t+e+1+n])near=2
    push(t*4+d,c+(own(t)?1:4)+(d===i?0:9)+near,key)
   }
  }

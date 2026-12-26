@@ -11,7 +11,7 @@ const BASE=BigInt(DIGITS.length)
 // Room for more nations than there are. Raising it changes every code.
 const NATIONS=12,COLORS=12,HEAD=6,PAINT=5
 // Each option and how many values it can take, in order.
-const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',2],['level',3],['resources',4],['era',3],
+const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',2],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
 // Team and nation of one seat. All seats together fit in one digit more than
 // there are seats, so the length tells how many there are.
@@ -38,7 +38,7 @@ export function normalize(o){
  })
  const near=(list,v,fallback)=>{const i=list.indexOf(v);return i<0?fallback:i}
  return {map:whole(o.map,biomes.length),size:whole(o.size,sizes.length,2),mode:whole(o.mode,2),level:whole(o.level,3,1),
-  resources:whole(o.resources,4,1),era:whole(o.era,3),pop:near(POPS,o.pop,POPS.length-1),victory:near(VICTORIES,o.victory,0),
+  resources:whole(o.resources,4,1),era:whole(o.era,4),pop:near(POPS,o.pop,POPS.length-1),victory:near(VICTORIES,o.victory,0),
   minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,
   humans:seats.filter(s=>!s.bot).length-1,seats}
 }

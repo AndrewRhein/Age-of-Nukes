@@ -314,16 +314,16 @@ for(const vertical of [false,true]){
 }
 // What builders do after finishing: drop-offs start matching work, other
 // buildings send them to a nearby unfinished site or leave them idle.
-assert.deepEqual([accepts('lumber'),accepts('mine'),accepts('farm'),accepts('field'),accepts('depot'),accepts('hq')],
+assert.deepEqual([accepts('lumber'),accepts('mine'),accepts('farm'),accepts('field'),accepts('market'),accepts('hq')],
  [[1],[2],[0],[0],[0,1,2],[0,1,2]])
-for(const k of ['guard','lookout','home','camp','dock','market','armory'])assert.deepEqual(accepts(k),[],k)
+for(const k of ['guard','lookout','home','camp','dock','armory'])assert.deepEqual(accepts(k),[],k)
 {
- // Warehouse: the nearest resource it accepts, whichever kind it is.
+ // Market: the nearest resource it accepts, whichever kind it is.
  const w=arena(),u=w.add(0,'worker',97.5,100.5)
- const steel=w.node(103,100,2),tree=w.node(100,106,1)
- const v=w.add(0,'depot',100,100,true)
- go(w,u,v);run(w,260)
- assert(!v.build&&u.task?.r===2&&u.source===steel.id&&w.players[0].stock[2]>5000,'warehouse')
+ const steel=w.node(110,100,2),tree=w.node(104,107,1)
+ const v=w.add(0,'market',104,100,true)
+ go(w,u,v);run(w,400)
+ assert(!v.build&&u.task?.r===2&&u.source===steel.id&&w.players[0].stock[2]>5000,'market')
  assert.equal(w.players[0].stock[1],5000)
 }
 {
@@ -481,7 +481,7 @@ for(const [side,count] of [[5,5],[6,12]]){
  const w=arena(),crew=Array.from({length:side*side},(_,i)=>w.add(0,'worker',98.5+i%side,98.5+Math.floor(i/side)))
  w.recount()
  w.command(0,{kind:'build',what:'wall',ids:crew.map(u=>u.id),x:(97.5+count)*100,y:10050,target:cell(98,100)})
- run(w,225)
+ run(w,260)
  assert.equal(w.owned.filter(u=>u.k==='wall'&&!u.build).length,count)
  assert(crew.every(u=>u.job==='idle'&&!w.block[cell(u.x,u.y)]))
 }

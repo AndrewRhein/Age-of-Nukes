@@ -17,13 +17,13 @@ const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const ORDER_NAMES={"designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate"}
 const ORDER_INFO={"lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
-const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","layMine":"MINE","superTank":"SHT","superArty":"SHA","heavyBomber":"HB","shahed":"HD","kamikaze":"KMZ","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","depot":"W","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
+const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","layMine":"MINE","superTank":"SHT","superArty":"SHA","heavyBomber":"HB","shahed":"HD","kamikaze":"KMZ","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
 const ILLUSTRATED=preload("res://art/illustrated.webp")
 const CELL=96
 const ICON_ROWS=[
- "hq home flats office farm field lumber mine oil refinery depot market dock university power",
+ "hq home flats office farm field lumber mine oil refinery market dock university power",
  "hospital camp academy garage mill works airport heliport droneBase port shipyard armory research repair lookout",
  "guard bunker atGun flak samSite coastal lab wall reinforced gate fort silo pipe road bridge",
  "runway outpost fieldRepair construction demolition worker trade fishing cargo truck rifle mg rocket manpad sniper",
@@ -545,7 +545,7 @@ func actions():
    slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
    title="Civilian orders"
   elif unit[1]=="market" and not unit[9] and g.own(unit):
-   # Buy row, sell row, then the truck. Right-click a warehouse for its rally.
+   # Buy row, sell row, then the truck. Right-click a market for its rally.
    slots=["buy0","buy1","buy2","buy3","trade","sell0","sell1","sell2","sell3","clear","demolition"]
    title="Market"
    suffix="Shift  ×5"
@@ -616,7 +616,7 @@ func actions():
    return
   if not unit:s="Jump to a facility or select a group."
   elif g.own(unit) and unit[1] in ["fishing","trade","cargo"]:
-   txt({"fishing":"Fish here   ·   2 Food per second","trade":"Right-click another warehouse.","cargo":"Right-click a dock or naval yard."}[unit[1]],20,top+120,13,IVORY,260,TEXT)
+   txt({"fishing":"Fish here   ·   2 Food per second","trade":"Right-click another market.","cargo":"Right-click a dock or naval yard."}[unit[1]],20,top+120,13,IVORY,260,TEXT)
    txt("Move or stop to cancel.",20,top+145,12,Color("c0cdc8"),258,TEXT)
    return
   elif producers and title=="Research":
@@ -792,8 +792,8 @@ func market_panel(u,x,y,w):
  var q=u[18]
  if q:
   var v=done_share(q[0][1],q[0][0])
-  txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road tile beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
- else:txt("Trend compares with the base price. Trucks trade with warehouses.",x,y+157,12,FAINT,w,TEXT)
+  txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
+ else:txt("Trend compares with the base price. Trucks run between markets.",x,y+157,12,FAINT,w,TEXT)
 
 func queue_panel(u,x,y,w):
  var q=u[18]
@@ -853,7 +853,7 @@ func queue_panel(u,x,y,w):
    frame(slot,over)
    icon(plane[0],slot.grow(-1))
   return
- elif q and q[0][1]<=0 and u[1] in ["depot","market"]:info="Clear a finished road tile beside the "+("warehouse." if u[1]=="depot" else "market.")
+ elif q and q[0][1]<=0 and u[1]=="market":info="Clear a finished road beside the market."
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","research","farm","lumber","mine","refinery"]:info="Research applies across your nation."
  elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
@@ -1527,7 +1527,7 @@ func top_strip():
 # building, ages as horizontal bands, each unit line running down
 # through its upgrades, lines from producer to product, locked items dim.
 const BRANCHES=["Infantry","Vehicles","Air","Navy","Economy","Research","Gathering","Buildings"]
-const TREE_COLUMNS=[["camp","academy"],["mill","works","garage"],["airport","heliport","droneBase"],["port","shipyard"],["hq","depot","dock"],["armory","research","university"],["farm","lumber","mine","refinery"],[]]
+const TREE_COLUMNS=[["camp","academy"],["mill","works","garage"],["airport","heliport","droneBase"],["port","shipyard"],["hq","market","dock"],["armory","research","university"],["farm","lumber","mine","refinery"],[]]
 const BUILD_GROUPS=[["Economy",4],["Military",4],["Defense",4],["Infrastructure",2]]
 var tree_hover=""
 func toggle_tree():

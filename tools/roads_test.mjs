@@ -13,7 +13,8 @@ function reset(){
  w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0)
  w.reserves.clear();w.layoutChanged()
 }
-const put=(k,x,y,i=0)=>w.add(i,k,x+.5,y+.5)
+// Coordinates here count two-tile plates, so everything doubles.
+const put=(k,x,y,i=0)=>w.add(i,k,2*x+1,2*y+1)
 const frame=a=>tileFrame(w,a,cell(a.x,a.y),N)
 // Arms of a piece as a mask (bit 0 -Z, 1 +X, 2 +Z, 3 -X), turned clockwise
 // by the bake's quarter turns, which carry -Z to +X.
@@ -26,10 +27,10 @@ assert.deepEqual([...ROAD_FRAMES].sort((a,b)=>a-b),[...Array(16).keys()])
 const steps=[[0,-1],[1,0],[0,1],[-1,0]]
 for(let mask=0;mask<16;mask++){
  reset()
- const centre=put('road',100,100)
- steps.forEach(([dx,dy],i)=>{if(mask&1<<i)put('road',100+dx,100+dy)})
+ const centre=put('road',50,50)
+ steps.forEach(([dx,dy],i)=>{if(mask&1<<i)put('road',50+dx,50+dy)})
  // Diagonals and other players' roads never count.
- put('road',101,101);put('road',99,99,1)
+ put('road',51,51);put('road',49,49,1)
  const f=frame(centre)
  assert.equal(rows[f],mask,`mask ${mask} shows ${sprites.road.variants[f].id} turned ${sprites.road.variants[f].turn}`)
 }
@@ -38,10 +39,10 @@ console.log('Pass: a road piece for all 16 neighbour masks, matching the baked r
 // Bridge rows: span, approach low toward one side, or a lone tile.
 const B=sprites.bridge.variants.map(v=>v.id==='bridge'?'span-z':v.id==='bridge-x'?'span-x':v.id==='bridge-end'?'low'+v.turn:'lone'+v.turn)
 assert.deepEqual(B,['span-z','span-x','low0','low1','low2','low3','lone0','lone1'])
-const water=(x,y)=>{w.land[cell(x+.5,y+.5)]=0}
+const water=(x,y)=>{for(const d of [0,1,N,N+1])w.land[cell(2*x,2*y)+d]=0}
 for(const along of [[1,0],[0,1]]){
  reset()
- const at=t=>[90+along[0]*t,100+along[1]*t]
+ const at=t=>[40+along[0]*t,50+along[1]*t]
  const near=put('road',...at(0)),far=put('road',...at(5))
  put('road',...at(-1))
  const deck=[1,2,3,4].map(t=>{water(...at(t));return put('bridge',...at(t))})
@@ -52,18 +53,18 @@ for(const along of [[1,0],[0,1]]){
  assert.equal(frame(near),x?1:0)
  assert.equal(rows[frame(far)],x?8:1,'the far road is a dead end facing the bridge')
  // A road beside the barrier does not join the bridge.
- const side=put('road',...(x?[92,101]:[91,92]))
+ const side=put('road',...(x?[42,51]:[41,42]))
  assert.equal(rows[frame(side)],0)
 }
 // A one-tile bridge is a lone hump between two roads, on either axis.
 reset()
-put('road',100,99);put('road',100,101);water(100,100)
-assert.equal(frame(put('bridge',100,100)),6)
+put('road',50,49);put('road',50,51);water(50,50)
+assert.equal(frame(put('bridge',50,50)),6)
 reset()
-put('road',99,100);put('road',101,100);water(100,100)
-assert.equal(frame(put('bridge',100,100)),7)
+put('road',49,50);put('road',51,50);water(50,50)
+assert.equal(frame(put('bridge',50,50)),7)
 // A bridge two tiles wide stays straight along its length.
 reset()
-for(let x=90;x<95;x++)for(const y of [100,101]){water(x,y);put('bridge',x,y)}
-for(const y of [100,101])assert.deepEqual([90,91,92,93,94].map(x=>frame(w.ids[w.fields[cell(x+.5,y+.5)]])),[5,1,1,1,3])
+for(let x=40;x<45;x++)for(const y of [50,51]){water(x,y);put('bridge',x,y)}
+for(const y of [50,51])assert.deepEqual([40,41,42,43,44].map(x=>frame(w.ids[w.fields[cell(2*x,2*y)]])),[5,1,1,1,3])
 console.log('Pass: bridges stay straight, ramp down at both ends to meet the road, and lone tiles hump')

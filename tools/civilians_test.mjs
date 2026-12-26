@@ -80,7 +80,7 @@ for(const opts of [{},{city:true},{conquest:true}]){
  const d=w.add(0,'lumber',97,101)
  go(w,u,a);run(w,10);d.hp-=20;go(w,u,d);run(w,20)
  assert(d.hp===d.max&&u.task?.r===1)
- go(w,u,b,true);run(w,125)
+ go(w,u,b,true);run(w,150)
  assert.equal(w.players[0].stock[1],5035)
  assert.equal(u.task?.r,2)
  go(w,u,{x:100,y:95});run(w,60)
@@ -115,18 +115,19 @@ for(const kind of ['gather','build']){
 }
 console.log('Pass: idle starts, rallies, local jobs, field orders, repairs, shift, stop and blockades')
 
-for(const [k,site,r] of [['trade','depot',2],['cargo','dock',2]]){
+for(const [k,site,r] of [['trade','market',2],['cargo','dock',2]]){
  const w=arena(),p=w.players[0]
  if(k==='cargo')w.land.fill(0)
- const a=w.add(0,site,91,100),b=w.add(0,site,111,100)
- if(k==='trade')for(let x=92;x<110;x++)w.add(0,'road',x+.5,100.5)
+ const far=k==='trade'?118:111
+ const a=w.add(0,site,k==='trade'?88:91,100),b=w.add(0,site,far,100)
+ if(k==='trade')for(let x=92;x<114;x+=2)w.add(0,'road',x+1,101)
  const u=w.add(0,k,94.5,100.5)
  u.home=a.id;w.recount();run(w,80)
  assert.equal(p.stock[r],5000)
  go(w,u,b);run(w,10)
  assert.equal(p.stock[r],5000)
  // A container vessel is very slow: one round trip takes about a minute.
- run(w,k==='cargo'?700:190)
+ run(w,k==='cargo'?700:400)
  assert(p.stock[r]>5000)
  issue(w,u,'stop');const n=p.stock[r];run(w,100)
  assert.equal(p.stock[r],n)
@@ -169,7 +170,7 @@ for(const [civ,[key,,site]] of gathering.entries()){
 }
 for(const [tier,ticks] of [120,96,77].entries()){
  for(const r of [0,1,2,'field']){
-  const w=arena(),p=w.players[0],u=w.add(0,'worker',100.5,100.5)
+  const w=arena(),p=w.players[0],u=w.add(0,'worker',100.75,100.5)
   const o=r==='field'?w.add(0,'field',100.5,100.5):w.node(101,100,r)
   go(w,u,o)
   if(tier)p.tech[gathering[o.r][0]+(tier===1?'II':'III')]=true
@@ -245,7 +246,7 @@ console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, y
 {
  const w=arena(),u=w.add(0,'worker',98.5,100.5),a=w.node(100,100,2),b=w.node(101,101,2)
  const c=w.node(98,98,1)
- w.add(0,'depot',95,100)
+ w.add(0,'townCenter',94.5,100.5)
  go(w,u,{x:99.5,y:100.5})
  go(w,u,a,true);go(w,u,c,true)
  a.hp=0;run(w,20)
@@ -271,7 +272,7 @@ console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, y
 // The closest roof is on the wrong side of a long wall. A friendly
 // gate changes the best route, unless a unit is holding the opening.
 for(const mode of ['wall','friendly','held','enemy']){
- const w=arena(),u=w.add(0,'worker',100.5,100.5),a=w.node(100,101,1)
+ const w=arena(),u=w.add(0,'worker',100.5,100.76),a=w.node(100,101,1)
  const near=w.add(0,'lumber',104,100),far=w.add(0,'lumber',93,100)
  for(let y=80;y<=120;y++)w.add(mode==='enemy'?1:0,y===100&&mode!=='wall'?'gate':'wall',102.5,y+.5)
  if(mode==='held')w.add(0,'rifle',102.5,100.5)
@@ -294,11 +295,11 @@ for(const mode of ['wall','friendly','held','enemy']){
 // Only real deliveries count. A partial load counts once, for its exact
 // resource, even when a new job has already been assigned.
 {
- // The warehouse is a 3 x 3 lot: both workers stand against its sides.
- const w=arena(),p=w.players[0],d=w.add(0,'depot',100.5,100.5)
- const u=w.add(0,'worker',98.5,100.5),v=w.add(0,'worker',102.5,100.5)
+ // The market is an 8 x 8 lot: both workers stand against its sides.
+ const w=arena(),p=w.players[0],d=w.add(0,'market',100,100)
+ const u=w.add(0,'worker',95.5,100.5),v=w.add(0,'worker',104.5,100.5)
  u.carry=2;u.cargo=7;v.carry=2;v.cargo=14
- go(w,u,w.node(96,99,1));go(w,v,d)
+ go(w,u,w.node(92,99,1));go(w,v,d)
  run(w,2)
  assert.deepEqual(p.delivered,[0,0,21])
  assert.equal(p.stock[2],5021)
@@ -346,7 +347,7 @@ console.log('Pass: opt-in field crews, existing claims, terrain, ownership and l
 // A mass return must not trace the entire far side of this wall for
 // every worker. Count searches and tile probes instead of using a timer.
 {
- const w=arena(),open=w.add(0,'depot',85,100)
+ const w=arena(),open=w.add(0,'lumber',85,100)
  w.add(0,'lumber',104,100)
  for(let y=10;y<=190;y++)w.add(0,'wall',102.5,y+.5)
  const crew=Array.from({length:100},(_,i)=>w.add(0,'worker',100.5-i%10,95.5+Math.floor(i/10)))

@@ -1,101 +1,96 @@
-// Agricultural field (game id `field`), 3 × 3 tiles. Replaces B-060. Ground surface with four growth stages instead
-// of the six states: `grow1` tilled and planted, `grow2` sprouting, `grow3` half grown, `build` (the finished model)
-// fully grown and ready to harvest.
-// A modern irrigated row-crop plot, 36 × 36 m: 30 ridged rows of maize running along Z (so the sun from +X picks out
-// every row) inside a gravel headland. Along the +Z headland runs the irrigation main on low saddles, feeding a drip
-// line down every row, with sprinkler risers standing above the crop;
-// at the +X / +Z corner a small pump and filter station (two filter tanks, pump, valve manifold) on a concrete pad, and
-// the white field marker post with its number plate and a thin team-colour band. Same base, rows, main and station in
-// every stage, so nothing moves when the crop grows; only the soil and the plants change.
+// Agricultural field (game id `field`), 4 × 4 tiles, worked soil about 3.7 tiles across. Ground surface with four growth
+// stages instead of the six states: `grow1` freshly hoed and planted, `grow2` sprouting, `grow3` half grown, `build` (the
+// finished model) ripe and ready to harvest.
+// Worked straight into the ground: there is no slab, kerb or platform. The soil lies level with the grass, its outline is
+// uneven and breaks up into clods and tufts, and the furrows between the rows are trodden by whoever farms it. Rows are
+// wide enough for a farmer to stand between. What lies about is what a farmer carries: a wheelbarrow, crates, a hoe
+// leaning on the marker post, a coil of hose. The outline, the rows and the tools are the same in every stage, so
+// nothing moves when the crop grows.
 {
-// ---------- shared dimensions (metres) ----------
-const HL=18, HW=1.4, IN=HL-HW;                       // half lot, headland width, inner edge of the headland
-const YB=.08, YF=.12;                                 // soil base top, furrow floor
-const NR=30, RS=2*IN/NR, ROW=i=>-IN+RS*(i+.5);         // rows along Z at these x, spacing 1.1 m
-const PZ=17.0;                                        // irrigation main along the +Z headland
-const ST={x0:13.4,x1:17.8,z0:13.0,z1:17.8};           // pump and filter station pad in the +X / +Z corner
-const rowEnd=x=>x>ST.x0-.5?ST.z0-.6:IN-.2;            // rows stop short of the station
-const SOIL=[[88,70,55],[80,64,50],[95,76,60],[74,59,47]], DRY=[[120,101,80],[128,108,86],[112,95,75]], GRAVEL=[[150,144,128],[160,154,138],[142,136,120],[166,158,140]];
-const GREEN=[[78,132,46],[88,144,52],[70,120,40],[96,150,58]], RIPE=[[186,152,76],[196,162,84],[174,142,68],[204,172,94]], CONC=[[172,170,164],[182,180,174],[164,162,157]];
+const HL=21, NR=15, RS=2.55, ROW=i=>(i-(NR-1)/2)*RS;   // half width of the soil, rows along Z this far apart
+const LOAM=[92,70,50], WET=[70,51,35], DUST=[112,92,66];
+const GREEN=[[78,122,44],[90,136,50],[70,110,38],[100,144,58]], RIPE=[[196,160,78],[208,172,90],[182,146,66],[214,182,104]];
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+// smooth value noise, the same in every stage
+const hash=(x,z)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s)};
+const noise=(x,z)=>{const X=Math.floor(x),Z=Math.floor(z),f=x-X,g=z-Z,u=f*f*(3-2*f),v=g*g*(3-2*g);
+  return (hash(X,Z)*(1-u)+hash(X+1,Z)*u)*(1-v)+(hash(X,Z+1)*(1-u)+hash(X+1,Z+1)*u)*v};
+// how far inside the uneven outline a point lies: 1 well inside, 0 at the rim, negative in the grass
+const inside=(x,z)=>{const c=6.5, ax=Math.abs(x), az=Math.abs(z), qx=Math.max(0,ax-(HL-c)), qz=Math.max(0,az-(HL-c));
+  return (c-Math.hypot(qx,qz)-2.7*noise(x*.33+9,z*.33+4)-.7*noise(x*1.1+3,z*1.1))/1.6};
+const rowEnd=i=>[-17.6+1.6*noise(i*1.7,2),17.6-1.8*noise(i*1.3,8)];
+const nearRow=x=>{const t=x/RS+(NR-1)/2, i=Math.round(t); return i<0||i>=NR?1:Math.min(1,Math.abs(t-i)*2)};
 
-// base: soil slab, gravel headland in short laid pieces, edge strip
-function ground(H){
-  const {bb,mesh,shade,pick}=H, L=[];
-  bb(L,-HL,HL,0,YB,-HL,HL,[64,48,34]);
-  for(const s of [-1,1]) for(let k=0;k<24;k++){ const a=-HL+k*1.5; bb(L,a+.02,a+1.48,YB-.04,YB+.05,s>0?IN:-HL,s>0?HL:-IN,shade(pick(GRAVEL),.12)); bb(L,s>0?IN:-HL,s>0?HL:-IN,YB-.04,YB+.05,a+.02,a+1.48,shade(pick(GRAVEL),.12)); }
-  for(const s of [-1,1]){ bb(L,-IN,IN,YB,YB+.07,s*IN-.08,s*IN+.08,[120,116,104]); bb(L,s*IN-.08,s*IN+.08,YB,YB+.07,-IN,IN,[120,116,104]); }
-  mesh(L);
-}
-// ridged rows; fresh = dark moist tilled soil with seed drill marks, otherwise settled soil. Each ridge is laid as clods
-// of uneven length, height and tilt, drawn without the sheet grain so it reads as earth, not boards
-function soil(H,fresh){
-  const {bb,mesh,shade,pick,J,R,at,GEO,m}=H, L=[], k=1.06, S=(fresh?SOIL:DRY).map(q=>q.map(c=>c*k));
-  bb(L,-IN,IN,YB,YF,-IN,IN,(fresh?[70,52,36]:[88,68,48]).map(c=>c*k*.8));
-  for(let i=0;i<NR;i++){ const x=ROW(i), z1=rowEnd(x);
-    for(let z=-IN;z<z1-.05;){ const l=Math.min(z1-z,.5+R()*.9), q=shade(pick(S),.16), h=.17+J(.05);
-      L.push([at(GEO(.62+J(.06),h,l+.02),x+J(.04),YF+h/2,z+l/2,J(.05),J(.12),J(.05)),q]);
-      L.push([at(GEO(.34+J(.05),.07,l-.04),x+J(.05),YF+h+.01,z+l/2,J(.04),J(.15),J(.04)),q.map(c=>c*1.04)]);
-      if(R()<.5) L.push([at(GEO(.12+R()*.1,.07,.12+R()*.1),x+(R()<.5?-.36:.36),YF+.03,z+R()*l,0,R()*3,0),shade(q,.2)]); z+=l; }
-    if(fresh) bb(L,x-.03,x+.03,YF+.24,YF+.255,-IN+.2,z1-.2,[136,114,86]); }
+// level soil laid in small flat pieces: moist where it was hoed, trodden pale in the furrows and round the rim
+function ground(H,wet){
+  const {mesh,at,GEO,J,R,m}=H, L=[], s=.62;
+  for(let x=-HL-1;x<=HL+1;x+=s) for(let z=-HL-1;z<=HL+1;z+=s){
+    const d=inside(x,z); if(d<=0||d<.55&&hash(x*3.1,z*2.7)>.3+d*1.2) continue;
+    const furrow=nearRow(x), worn=noise(x*.22+40,z*.22), path=Math.abs(x)<HL&&Math.abs(z)<17?0:.55;
+    let q=mix(wet?WET:mix(LOAM,WET,.25),DUST,Math.min(.9,.16*worn+(furrow>.55?.2:0)*worn+path*.75+Math.max(0,.6-d)*.5));
+    q=q.map(c=>c*(.9+.2*hash(x*7.3,z*5.9)));
+    L.push([at(GEO(s*1.06,.05,s*1.06),x,.03+.02*hash(x,z),z,0,(hash(z,x)-.5)*.5,0),q]); }
   mesh(L,m.leaf);
 }
-// plants along every row. stage 2 sprouting, 3 half grown, 4 ripe
+// low hoed ridges: rounded clods of uneven length, no straight edge anywhere
+function ridges(H,wet){
+  const {mesh,at,R,J,shade,m,THREE}=H, L=[], clod=(a,b,c)=>new THREE.IcosahedronGeometry(1,1).scale(a,b,c);
+  for(let i=0;i<NR;i++){ const [z0,z1]=rowEnd(i);
+    for(let z=z0;z<z1;){ const l=.55+R()*.5, x=ROW(i)+J(.1);
+      const q=shade(mix(wet?WET:LOAM,wet?LOAM:DUST,.12+R()*.22),.14);
+      L.push([at(clod(.62+R()*.14,.26+R()*.1,l*.85),x,.06,z+l/2,0,J(.35),0),q]);
+      if(R()<.75) L.push([at(clod(.1+R()*.14,.08+R()*.08,.1+R()*.14),x+(R()<.5?-1:1)*(.6+R()*.5),.07,z+R()*l,0,R()*3,0),shade(q,.2)]);
+      z+=l; } }
+  // loose clods that spill into the grass
+  for(let k=0;k<260;k++){ const a=R()*Math.PI*2, r=HL*(.86+R()*.3)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))), x=Math.cos(a)*r, z=Math.sin(a)*r, d=inside(x,z);
+    if(d<-1.1||d>1) continue; const w=.1+R()*.2; L.push([at(clod(w,w*.6,w),x,.05,z,0,R()*3,0),shade(mix(LOAM,DUST,.4),.2)]); }
+  mesh(L,m.leaf);
+}
+// grass creeping back over the rim, and a few weeds in the furrows
+function tufts(H){
+  const {mesh,at,GEO,R,J,shade}=H, L=[];
+  for(let k=0;k<620;k++){ const x=(R()*2-1)*(HL+1), z=(R()*2-1)*(HL+1), d=inside(x,z); if(!(d>-.5&&d<.75||d>1&&k%40===0)) continue;
+    const q=shade([92,108,48],.2); for(let j=0;j<4;j++){ const h=.35+R()*.45, a=R()*Math.PI*2; L.push([at(GEO(.07,h,.07),x+Math.cos(a)*.14,h/2,z+Math.sin(a)*.14,Math.sin(a)*.4,0,-Math.cos(a)*.4),shade(q,.12)]); } }
+  mesh(L);
+}
+// plants, one at a time along every ridge. 2 sprouting, 3 half grown, 4 ripe
 function crop(H,stage){
-  const {mesh,shade,pick,R,J,at,GEO,THREE}=H, L=[], E=[], y0=YF+.24;
-  const put=(w,h,d,x,y,z,rx,ry,rz,q)=>L.push([at(GEO(w,h,d),x,y,z,rx,ry,rz),q]);
-  for(let i=0;i<NR;i++){ const xr=ROW(i), z1=rowEnd(xr), step=stage===2?.26:stage===3?.45:.55;
-    for(let zr=-IN+.3+R()*.1;zr<z1-.2;zr+=step*(.85+R()*.3)){ const x=xr+J(.08), zz=zr, t=(R()<.5?1:-1)*Math.PI/2+J(.9);
-      if(stage===2){ const h=.22+R()*.14, q=shade(pick(GREEN).map(c=>c*1.08),.2), a=R()*Math.PI; put(.06,h,.06,x,y0+h/2,zz,0,0,0,q); for(const s of [-1,1]) put(.32,.04,.11,x+s*.13*Math.cos(a),y0+h-.02,zz-s*.13*Math.sin(a),0,a,s*.3,shade(q,.15)); put(.12,.1,.12,x,y0+h,zz,0,a,0,shade(q,.1)); continue; }
-      // stage 3 green and leafy, stage 4 ripe and dry: a stalk, a canopy clump made of a few leaf masses, blades sticking
-      // out across the row, and on ripe plants a tassel and one or two ears. The clumps join into a row, the gaps stay dark.
-      const ripe=stage===4, h=ripe?1.75+R()*.3:.7+R()*.2, q=shade(pick(ripe?RIPE:GREEN),ripe?.14:.16), lean=J(.08);
-      put(.12,h*.6,.12,x,y0+h*.3,zz,lean,0,J(.08),shade(q.map(c=>c*.8),.1));
-      for(let k=0;k<3;k++){ const w=.42+R()*.2, hh=h*(.22+R()*.1), y=y0+h*(.42+k*.16); put((ripe?1:.72)*w*(1-k*.18),hh,.5+R()*.2,x+J(.08),y,zz+J(.12),J(.15),J(.5),J(.15),shade(q,.14)); }
-      for(let k=0;k<3;k++){ const a=t+J(.6)+(k-1)*.9, l=.4+R()*.18; put(l,.035,.13,x+Math.cos(a)*l*.42,y0+h*(.5+k*.12),zz+Math.sin(a)*l*.42,0,-a,-.5,shade(q.map(c=>c*1.06),.16)); }
-      if(!ripe) continue;
-      put(.16,.3,.16,x,y0+h+.1,zz,lean,t,0,shade([232,212,150],.12)); for(let k=0;k<3;k++) put(.04,.24,.04,x+Math.cos(t+k*2.1)*.1,y0+h+.02,zz+Math.sin(t+k*2.1)*.1,0,0,(k-1)*.5,shade([236,218,160],.1));
-      const ex=R()<.5?1:-1; E.push([at(GEO(.17,.44,.17),x+ex*.3,y0+h*.6,zz+J(.1),0,0,ex*.45),shade([230,190,72],.1)]);
-      if(R()<.45) E.push([at(GEO(.16,.4,.16),x-ex*.3,y0+h*.52,zz+J(.1),0,0,-ex*.45),shade([224,182,66],.1)]); } }
-  if(L.length) mesh(L); if(E.length) mesh(E);
+  const {mesh,shade,pick,R,J,at,GEO}=H, L=[], put=(w,h,d,x,y,z,rx,ry,rz,q)=>L.push([at(GEO(w,h,d),x,y,z,rx,ry,rz),q]);
+  const ripe=stage===4, step=[0,0,.95,.92,.8][stage];
+  for(let i=0;i<NR;i++){ const [z0,z1]=rowEnd(i);
+    for(let z=z0+.3;z<z1-.2;z+=step*(.8+R()*.4)){ if(R()<.05) continue; const x=ROW(i)+J(.16), y=.28;
+      if(stage===2){ const q=shade(pick(GREEN),.16), a=R()*3; for(let k=0;k<4;k++){ const b=a+k*Math.PI/2; put(.5,.05,.2,x+Math.cos(b)*.24,y+.2,z+Math.sin(b)*.24,0,-b,.45,shade(q,.12)); } continue; }
+      const h=ripe?2.3+R()*.5:1.15+R()*.35, q=shade(pick(ripe?RIPE:GREEN),.13), lean=J(.1);
+      put(.13,h,.13,x,y+h/2,z,lean,0,J(.1),shade(q.map(c=>c*.82),.1));
+      // long leaves that arch out and droop, thinner towards the top
+      const n=ripe?8:7; for(let k=0;k<n;k++){ const a=k*2.4+R()*.7, t=.18+.72*k/n, l=(ripe?.95:.85)*(1.15-t*.55), c=Math.cos(a), s=Math.sin(a), g=shade(q.map(v=>v*(.84+t*.28)),.12);
+        put(l*.6,.05,.2,x+c*l*.28,y+h*t+.1,z+s*l*.28,0,-a,.6,g); put(l*.6,.045,.16,x+c*l*.72,y+h*t+.14,z+s*l*.72,0,-a,-.45,g); }
+      if(ripe){ for(let k=0;k<4;k++) put(.07,.5,.07,x+J(.12),y+h+.14,z+J(.12),J(.4),0,J(.4),shade([226,204,140],.1));
+        const a=R()*6.3; put(.24,.62,.24,x+Math.cos(a)*.24,y+h*.52,z+Math.sin(a)*.24,Math.sin(a)*.4,0,-Math.cos(a)*.4,shade([232,190,78],.1)); } } }
+  if(L.length) mesh(L);
 }
-// irrigation main with sprinkler risers, pump and filter station, field marker post
-function kit(H,{risers=1}={}){
-  const {bb,mesh,m,at,cy,bg,GEO,shade,pick,add,merge,THREE,YEL}=H, G=[], C=[], T=[], W=[];
-  const pipe=(a,b,r,q=[196,204,208])=>G.push([bg(a,b,r,r,10),q]);
-  const yP=.62;                                                                         // main centre height
-  pipe([-IN,yP,PZ],[ST.x0+.6,yP,PZ],.16); G.push([at(cy(.2,.2,.1,12),-IN,yP,PZ,0,0,Math.PI/2),[150,156,160]]);
-  for(let k=0;k<10;k++){ const x=-IN+.6+k*3; bb(G,x-.08,x+.08,YB,yP-.12,PZ-.25,PZ+.25,[120,126,130]); bb(G,x-.16,x+.16,YB,YB+.06,PZ-.32,PZ+.32,[150,148,142]); G.push([at(cy(.19,.19,.12,12),x+.3,yP,PZ,0,0,Math.PI/2),[150,156,160]]); }
-  // drip feed from the main to every row: small valve and a lay-flat line along the ridge top (black)
-  for(let i=0;i<NR;i++){ const x=ROW(i); if(x>ST.x0-.5) continue; pipe([x,yP-.05,PZ-.12],[x,YF+.3,IN-.1],.035,[40,42,44]); pipe([x,YF+.3,IN-.1],[x,YF+.27,-IN+.3],.03,[34,36,38]); bb(G,x-.06,x+.06,yP-.1,yP+.06,PZ-.24,PZ-.1,[60,110,150]); }
-  // sprinkler risers standing above the crop, impact heads, stays
-  if(risers) for(const x of [-13.6,-6.8,0,6.8]){ const top=3.1; pipe([x,yP,PZ],[x,top,PZ],.06,[176,184,188]); G.push([at(cy(.1,.1,.18,10),x,top+.05,PZ),[60,62,64]]);
-    G.push([bg([x,top+.12,PZ],[x+.1,top+.3,PZ-.42],.035,.035,6),[200,170,60]],[bg([x,top+.15,PZ],[x-.05,top+.22,PZ+.22],.03,.03,6),[60,62,64]]);
-    for(const s of [-1,1]) G.push([bg([x,1.8,PZ],[x+.4,YB,PZ+s*.55],.015,.015,4),[150,156,160]]); }
-  // station pad, two filter tanks with domed lids, pump on a skid, manifold, hydrant, small control box
-  { const {x0,x1,z0,z1}=ST; for(let i=0;i<2;i++) for(let j=0;j<2;j++){ const xa=x0+i*(x1-x0)/2, za=z0+j*(z1-z0)/2; bb(C,xa+.03,xa+(x1-x0)/2-.03,0,.2,za+.03,za+(z1-z0)/2-.03,shade(pick(CONC),.06)); }
-    for(const [x,z] of [[15.0,16.4],[16.3,16.4]]){ for(let k=0;k<3;k++) W.push([at(cy(.48,.48,.42,16),x,.42+k*.44,z),shade([214,218,216],.05)]); W.push([at(new THREE.SphereGeometry(.48,16,6,0,Math.PI*2,0,Math.PI/2).scale(1,.5,1),x,1.5,z),[200,206,206]]);
-      for(let k=0;k<3;k++){ const a=k*2.1+.4; G.push([bg([x+Math.cos(a)*.42,.2,z+Math.sin(a)*.42],[x+Math.cos(a)*.42,.46,z+Math.sin(a)*.42],.04,.04,4),[100,106,110]]); } G.push([at(cy(.5,.5,.06,16),x,1.36,z),[60,62,64]]); }
-    T.push([at(cy(.5,.5,.08,16),15.0,1.2,16.4),[255,255,255]],[at(cy(.5,.5,.08,16),16.3,1.2,16.4),[255,255,255]]);
-    pipe([15.0,.75,15.6],[16.3,.75,15.6],.1); for(const x of [15.0,16.3]) pipe([x,.75,15.6],[x,.75,15.9],.1); pipe([ST.x0+.6,yP,PZ],[14.4,yP,PZ],.16); pipe([14.4,yP,PZ],[15.0,.75,15.6],.12);
-    bb(G,13.8,15.2,.2,.34,13.6,14.6,[80,84,88]); W.push([at(cy(.3,.3,.8,14),14.5,.7,14.1,0,0,Math.PI/2),[60,112,160]],[at(GEO(.42,.5,.42),14.0,.62,14.1),[54,100,146]]);
-    G.push([at(cy(.18,.18,.1,12),14.9,.7,14.1,0,0,Math.PI/2),[60,62,64]]); pipe([14.9,.7,14.1],[15.0,.7,15.6],.1);
-    for(const x of [13.8,14.2]){ G.push([at(cy(.13,.13,.08,10),x,.9,PZ+.2,Math.PI/2),[200,40,30]]); pipe([x,.62,PZ],[x,.9,PZ],.05); }
-    bb(G,17.2,17.6,.2,1.4,13.4,14.1,[206,208,204]); bb(G,17.18,17.22,.6,1.1,13.55,13.95,[40,44,46]); bb(G,17.15,17.65,1.4,1.46,13.35,14.15,[150,156,160]);
-    G.push([at(cy(.11,.11,.9,10),13.8,.65,17.2),YEL],[at(cy(.16,.16,.1,10),13.8,1.1,17.2),[24,24,24]]); }
-  // field marker post at the front corner: white post, number plate, thin team band
-  { const x=17.4, z=17.4, top=2.5; bb(G,x-.08,x+.08,YB,top,z-.08,z+.08,[232,234,232]); bb(G,x-.11,x+.11,YB,YB+.12,z-.11,z+.11,[110,114,116]);
-    const P=[], o=(d,y,w,h,q)=>P.push([at(GEO(.03,h,w),x+d,y,z+d,0,-Math.PI/4,0),q]);
-    o(.09,1.9,.72,.5,[226,230,228]); o(.105,1.98,.44,.07,[30,34,36]); o(.105,1.84,.3,.07,[30,34,36]); mesh(P);
-    T.push([at(GEO(.2,.18,.2),x,top-.22,z),[255,255,255]]); G.push([at(GEO(.22,.05,.22),x,top+.02,z),[90,96,100]]); }
-  mesh(G); mesh(C); mesh(W); add(merge(T),m.team);
+// what the farmer leaves at the edge
+function tools(H,stage){
+  const {bb,mesh,m,at,cy,bg,GEO,shade,add,merge}=H, W=[], G=[], T=[], C=[], WOOD=[138,104,66], IRON=[112,116,118];
+  const rod=(a,b,r,q,L=W)=>L.push([bg(a,b,r,r,8),q]);
+  // marker post with a thin cloth band in the owner's colour, hoe and rake leaning on it
+  { const x=19.2,z=19.2; rod([x,0,z],[x,3.1,z],.16,shade(WOOD,.05)); T.push([at(GEO(.46,.42,.46),x,2.55,z),[255,255,255]]);
+    rod([x-1.5,0,z+.3],[x-.1,3.3,z+.1],.07,[166,130,84]); G.push([at(GEO(.75,.1,.3),x-.02,3.36,z+.1,0,.3,.4),IRON]);
+    rod([x+.4,0,z-1.5],[x+.05,3.2,z-.1],.07,[160,124,80]); G.push([at(GEO(.12,.1,1),x+.05,3.25,z-.1),IRON]); }
+  // wheelbarrow
+  { const x=19,z=11.6; for(const s of [-1,1]){ rod([x+s*.45,.85,z-1.1],[x+s*.6,1.05,z+1.9],.07,WOOD); rod([x+s*.45,.85,z+.6],[x+s*.5,0,z+.9],.06,IRON,G); }
+    W.push([at(GEO(1.35,.62,1.7),x,1.15,z,0,0,0),[92,112,82]]); W.push([at(GEO(1.1,.1,1.45),x,1.48,z),stage===4?[226,186,84]:[74,55,38]]);
+    G.push([at(cy(.45,.45,.18,14),x,.45,z-1.35,0,0,Math.PI/2),[44,44,46]]); }
+  // slatted crates: empty while the crop grows, filled at the harvest
+  for(const [x,z,r] of [[11.5,19.6,.1],[13.6,19.4,-.18],[12.4,19.5,.06]]){ const y=x===12.4?1.02:0; if(y&&stage<4) continue;
+    for(let k=0;k<3;k++) for(const s of [-1,1]){ C.push([at(GEO(1.8,.26,.08),x,y+.2+k*.32,z+s*.6,0,r,0),shade(WOOD,.08)]); C.push([at(GEO(.08,.26,1.2),x+s*.86,y+.2+k*.32,z,0,r,0),shade(WOOD,.08)]); }
+    C.push([at(GEO(1.65,.1,1.1),x,y+(stage===4?.86:.12),z,0,r,0),stage===4?[230,188,76]:[104,78,50]]); }
+  // hose laid along the headland with a coil at the end
+  for(let k=0;k<16;k++){ const p=t=>[-17+t*1.6,.12,18.9+.5*Math.sin(t*.9)]; rod(p(k),p(k+1),.09,[58,84,62],G); }
+  for(let k=0;k<3;k++) G.push([at(new H.THREE.TorusGeometry(.75-k*.12,.1,6,20),-18.2,.12+k*.14,18.6,Math.PI/2),[58,84,62]]);
+  mesh(W); mesh(G); mesh(C); add(merge(T),m.team);
 }
-
-registerBuilding({ id:'field', name:'Agricultural field', role:'Grows food for the barn, ready to harvest · 3 × 3 tiles', dist:84, ty:1, seed:60,
-build(H){ ground(H); soil(H,0); crop(H,4); kit(H); },
-// growth 1: freshly tilled and planted, dark moist ridges, seed drill line on each ridge
-grow1(H){ ground(H); soil(H,1); kit(H); },
-// growth 2: sprouting, two-leaf seedlings along the ridges
-grow2(H){ ground(H); soil(H,0); crop(H,2); kit(H); },
-// growth 3: half grown, leafy green rows, soil still showing between them
-grow3(H){ ground(H); soil(H,0); crop(H,3); kit(H); } });
+const all=(H,stage)=>{ ground(H,stage===1); ridges(H,stage===1); tufts(H); if(stage>1) crop(H,stage); tools(H,stage); };
+registerBuilding({ id:'field', name:'Agricultural field', role:'Grows food for the barn, ready to harvest · 4 × 4 tiles', dist:96, ty:1, seed:60,
+build(H){ all(H,4); }, grow1(H){ all(H,1); }, grow2(H){ all(H,2); }, grow3(H){ all(H,3); } });
 }

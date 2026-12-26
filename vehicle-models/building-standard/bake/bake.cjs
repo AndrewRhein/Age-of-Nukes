@@ -23,7 +23,9 @@ const nation = (process.argv.find(a => a.startsWith('nation=')) || '').slice(7);
 const PREFIX = { russia: 'ru-', china: 'cn-', france: 'fr-', israel: 'il-', iran: 'ir-' }[nation] || (nation ? nation + '-' : '');
 const SHARED = ['field', 'road', 'bridge', 'runway', 'oilfield'];
 const STATES = ['build1', 'build2', 'build3', 'build', 'destroyed1', 'destroyed2'];
-const PX_PER_TILE = 56, MIN_SIDE = 128, MAX_SIDE = 448, SUPER = 2;
+const PX_PER_TILE = 56, MIN_SIDE = 128, MAX_SIDE = 544, SUPER = 2;
+// Markets stand on 8 × 8 tiles. A little less detail per tile keeps their sheets below 8192 pixels.
+const DETAIL = { market: 46 };
 
 // ---- browser stand-ins, as in check.cjs ----
 global.window = global; global.THREE = THREE; global.devicePixelRatio = 1;
@@ -208,7 +210,7 @@ async function jobs() {
   const { types } = await import(path.join(ROOT, 'engine/roster.mjs'));
   const lot = k => types[k].size, list = [];
   const single = (k, id = k, extra = {}) => list.push({ key: id, game: k, fit: lot(k), variants: [{ id, turn: 0 }], ...extra });
-  for (const k of ['hq', 'farm', 'lumber', 'mine', 'oil', 'refinery', 'depot', 'dock', 'university', 'power', 'hospital', 'camp', 'academy', 'garage', 'mill', 'works',
+  for (const k of ['hq', 'farm', 'lumber', 'mine', 'oil', 'refinery', 'dock', 'university', 'power', 'hospital', 'camp', 'academy', 'garage', 'mill', 'works',
     'heliport', 'droneBase', 'port', 'shipyard', 'armory', 'research', 'repair', 'lookout', 'guard', 'bunker', 'samSite', 'coastal', 'lab', 'fort', 'outpost', 'fieldRepair',
     'atGun', 'flak', 'silo']) single(k);
   // The airfield is fitted to its span along the runway (x) and its lot across it (z).
@@ -217,7 +219,7 @@ async function jobs() {
   const skins = { home: 'colonial victorian spanish modern townhouses farmhouse craftsman midcentury', flats: 'prewar loft terrace garden deco mission',
     office: 'atrium chicago corporate brutalist tech classical drum courtyard', market: 'diner cinema mainstreet mall gas burger bank hotel bowling autodealer' };
   for (const [k, names] of Object.entries(skins)) for (const s of names.split(' ')) single(k, (k === 'market' ? 'shop' : k) + '-' + s, { skin: true });
-  list.push({ key: 'field', game: 'field', fit: lot('field'), states: ['grow1', 'grow2', 'grow3', 'build'], variants: [{ id: 'field', turn: 0 }] });
+  list.push({ key: 'field', game: 'field', fit: lot('field') * .95, states: ['grow1', 'grow2', 'grow3', 'build'], variants: [{ id: 'field', turn: 0 }] });
   // Road and bridge rows follow engine/barriers.mjs tileFrame: a row per frame, turns clockwise from the piece's -Z arm.
   const four = id => [0, 1, 2, 3].map(turn => ({ id, turn }));
   list.push({ key: 'road', game: 'road', fit: lot('road'), states: ['build'], variants: [{ id: 'road', turn: 0 }, { id: 'road-x', turn: 0 },
@@ -269,7 +271,7 @@ async function jobs() {
     });
     const animated = variants.filter(v => v.anim);
     const cols = Math.max(states, ...animated.map(v => v.anim.frames));
-    const side = Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(Math.max(...variants.map(v => v.span)) * PX_PER_TILE / 16) * 16));
+    const side = Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(Math.max(...variants.map(v => v.span)) * (DETAIL[job.game] || PX_PER_TILE) / 16) * 16));
     const sheet = new PNG({ width: side * cols, height: side * (variants.length + animated.length) });
     const entry = { texture: (nation && nation + '/') + job.key, side, cols, rows: variants.length + animated.length, scale: +scale.toFixed(6), states: job.states || STATES,
       footprint: [size.x * scale, size.z * scale].map(v => +v.toFixed(4)), name: spec(job.variants[0].id).name, variants: [] };

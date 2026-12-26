@@ -101,7 +101,7 @@ console.log('Pass: retaliation, pursuit, passive and stand ground, focus through
  for(const [k,stance,goes] of [['rifle','aggressive',true],['tank','aggressive',true],['mortar','aggressive',true],['rifle','stand',false],['rifle','passive',false],['worker','aggressive',false],['medic','aggressive',false]]){
   const w=arena(),u=w.add(0,k,80,91),far=Math.max(3,types[k].vision-1)
   u.stance=stance
-  const foe=w.add(1,'depot',80+far,91)
+  const foe=w.add(1,'home',80+far,91)
   foe.hp=foe.max=1e6
   run(w,60)
   const moved=Math.hypot(u.x-80,u.y-91)>.3

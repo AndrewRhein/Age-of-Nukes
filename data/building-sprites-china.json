@@ -437,56 +437,6 @@
    }
   ]
  },
- "depot": {
-  "game": "depot",
-  "skin": false,
-  "texture": "china/depot",
-  "side": 208,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.072316,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   3,
-   2.643
-  ],
-  "name": "Chinese Warehouse",
-  "variants": [
-   {
-    "id": "cn-depot",
-    "turn": 0,
-    "span": 3.80702,
-    "anchor": 0.79076,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      -1.02481,
-      2.30654,
-      -0.67537
-     ],
-     [
-      0.45189,
-      1.63129,
-      -0.18228
-     ]
-    ]
-   }
-  ]
- },
  "dock": {
   "game": "dock",
   "skin": false,
@@ -3343,10 +3293,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-autodealer",
-  "side": 304,
+  "side": 496,
   "cols": 6,
   "rows": 1,
-  "scale": 0.108926,
+  "scale": 0.217852,
   "states": [
    "build1",
    "build2",
@@ -3356,15 +3306,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.3133
+   8,
+   6.6265
   ],
   "name": "Chinese Car Dealership",
   "variants": [
    {
     "id": "cn-shop-autodealer",
     "turn": 0,
-    "span": 5.37188,
+    "span": 10.74376,
     "anchor": 0.67362,
     "frames": {
      "build1": 0,
@@ -3376,14 +3326,14 @@
     },
     "fire": [
      [
-      1.23187,
-      3.2101,
-      -0.97976
+      2.65552,
+      6.52941,
+      -1.95475
      ],
      [
-      0.80773,
-      1.4355,
-      0.99516
+      1.61547,
+      2.97894,
+      2.02901
      ]
     ]
    }
@@ -3393,10 +3343,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-bank",
-  "side": 320,
+  "side": 528,
   "cols": 6,
   "rows": 1,
-  "scale": 0.119484,
+  "scale": 0.238968,
   "states": [
    "build1",
    "build2",
@@ -3406,15 +3356,15 @@
    "destroyed2"
   ],
   "footprint": [
-   3.9279,
-   4
+   7.8558,
+   8
   ],
   "name": "Chinese Corner Bank",
   "variants": [
    {
     "id": "cn-shop-bank",
     "turn": 0,
-    "span": 5.74491,
+    "span": 11.48981,
     "anchor": 0.685,
     "frames": {
      "build1": 0,
@@ -3426,14 +3376,14 @@
     },
     "fire": [
      [
-      0.79289,
-      2.95777,
-      -1.40327
+      1.49157,
+      5.99032,
+      -2.89382
      ],
      [
-      -0.93667,
-      1.66997,
-      0.42165
+      0.15051,
+      3.48821,
+      1.42766
      ]
     ]
    }
@@ -3443,10 +3393,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-bowling",
-  "side": 304,
+  "side": 512,
   "cols": 12,
   "rows": 2,
-  "scale": 0.111656,
+  "scale": 0.223313,
   "states": [
    "build1",
    "build2",
@@ -3456,15 +3406,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.531
+   8,
+   7.0621
   ],
   "name": "Chinese Bowling Hall",
   "variants": [
    {
     "id": "cn-shop-bowling",
     "turn": 0,
-    "span": 5.53303,
+    "span": 11.06605,
     "anchor": 0.67068,
     "frames": {
      "build1": 0,
@@ -3476,14 +3426,14 @@
     },
     "fire": [
      [
-      1.72898,
-      2.99081,
-      -1.37266
+      3.36286,
+      7.00438,
+      -2.76561
      ],
      [
-      -1.49643,
-      1.59724,
-      -0.11935
+      3.42515,
+      3.28674,
+      -1.17502
      ]
     ],
     "anim": {
@@ -3498,10 +3448,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-burger",
-  "side": 320,
+  "side": 528,
   "cols": 6,
   "rows": 1,
-  "scale": 0.120401,
+  "scale": 0.240802,
   "states": [
    "build1",
    "build2",
@@ -3511,15 +3461,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.8734
+   8,
+   7.7468
   ],
   "name": "Hotpot Restaurant",
   "variants": [
    {
     "id": "cn-shop-burger",
     "turn": 0,
-    "span": 5.75994,
+    "span": 11.51988,
     "anchor": 0.55939,
     "frames": {
      "build1": 0,
@@ -3531,14 +3481,14 @@
     },
     "fire": [
      [
-      1.43739,
-      1.98951,
-      0.05006
+      2.82315,
+      4.33587,
+      0.09246
      ],
      [
-      -1.34794,
-      1.33649,
-      0.01394
+      -2.83127,
+      2.79262,
+      1.10277
      ]
     ]
    }
@@ -3548,10 +3498,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-cinema",
-  "side": 272,
+  "side": 448,
   "cols": 12,
   "rows": 2,
-  "scale": 0.111322,
+  "scale": 0.222645,
   "states": [
    "build1",
    "build2",
@@ -3561,15 +3511,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.2083
+   8,
+   6.4166
   ],
   "name": "Chinese Picture Palace",
   "variants": [
    {
     "id": "cn-shop-cinema",
     "turn": 0,
-    "span": 4.89441,
+    "span": 9.78882,
     "anchor": 0.73848,
     "frames": {
      "build1": 0,
@@ -3581,14 +3531,14 @@
     },
     "fire": [
      [
-      1.75788,
-      3.41163,
-      0.06562
+      3.64584,
+      7.06636,
+      0.04591
      ],
      [
-      -1.44418,
-      2.6256,
-      0.93517
+      -3.24387,
+      5.37686,
+      1.31397
      ]
     ],
     "anim": {
@@ -3603,10 +3553,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-diner",
-  "side": 304,
+  "side": 496,
   "cols": 12,
   "rows": 2,
-  "scale": 0.152724,
+  "scale": 0.305447,
   "states": [
    "build1",
    "build2",
@@ -3616,15 +3566,15 @@
    "destroyed2"
   ],
   "footprint": [
-   3.7965,
-   4
+   7.593,
+   8
   ],
   "name": "Dumpling and Noodle House",
   "variants": [
    {
     "id": "cn-shop-diner",
     "turn": 0,
-    "span": 5.36264,
+    "span": 10.72528,
     "anchor": 0.6273,
     "frames": {
      "build1": 0,
@@ -3636,14 +3586,14 @@
     },
     "fire": [
      [
-      1.32264,
-      2.56585,
-      -1.33423
+      2.77887,
+      5.24998,
+      -2.80204
      ],
      [
-      -1.19918,
-      1.83079,
-      -0.61292
+      -2.45572,
+      3.72251,
+      -1.30896
      ]
     ],
     "anim": {
@@ -3658,10 +3608,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-gas",
-  "side": 320,
+  "side": 544,
   "cols": 6,
   "rows": 1,
-  "scale": 0.11479,
+  "scale": 0.229579,
   "states": [
    "build1",
    "build2",
@@ -3671,15 +3621,15 @@
    "destroyed2"
   ],
   "footprint": [
-   3.977,
-   4
+   7.954,
+   8
   ],
   "name": "Chinese Petrol Station",
   "variants": [
    {
     "id": "cn-shop-gas",
     "turn": 0,
-    "span": 5.82717,
+    "span": 11.65434,
     "anchor": 0.68082,
     "frames": {
      "build1": 0,
@@ -3691,14 +3641,14 @@
     },
     "fire": [
      [
-      -1.57189,
-      2.37762,
-      -1.43025
+      -2.69027,
+      4.89361,
+      -3.37196
      ],
      [
-      1.47691,
-      1.60777,
-      0.53693
+      3.09394,
+      3.38252,
+      1.07917
      ]
     ]
    }
@@ -3708,10 +3658,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-hotel",
-  "side": 304,
+  "side": 496,
   "cols": 12,
   "rows": 2,
-  "scale": 0.115896,
+  "scale": 0.231792,
   "states": [
    "build1",
    "build2",
@@ -3721,15 +3671,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.8897
+   8,
+   7.7793
   ],
   "name": "Chinese Garden Hotel",
   "variants": [
    {
     "id": "cn-shop-hotel",
     "turn": 0,
-    "span": 5.38051,
+    "span": 10.76102,
     "anchor": 0.65022,
     "frames": {
      "build1": 0,
@@ -3741,14 +3691,14 @@
     },
     "fire": [
      [
-      1.49536,
-      2.24111,
-      -1.37061
+      2.86631,
+      4.56392,
+      -2.61046
      ],
      [
-      -1.22762,
-      1.95933,
-      -1.24014
+      -2.21441,
+      4.04806,
+      -2.47521
      ]
     ],
     "anim": {
@@ -3763,10 +3713,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-mainstreet",
-  "side": 320,
+  "side": 528,
   "cols": 6,
   "rows": 1,
-  "scale": 0.111303,
+  "scale": 0.222606,
   "states": [
    "build1",
    "build2",
@@ -3776,15 +3726,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.9759
+   8,
+   7.9518
   ],
   "name": "Old Shophouse Row",
   "variants": [
    {
     "id": "cn-shop-mainstreet",
     "turn": 0,
-    "span": 5.67934,
+    "span": 11.35868,
     "anchor": 0.62099,
     "frames": {
      "build1": 0,
@@ -3796,14 +3746,14 @@
     },
     "fire": [
      [
-      1.57206,
-      3.94707,
-      1.55951
+      3.05084,
+      7.98409,
+      3.03563
      ],
      [
-      1.68007,
-      1.80146,
-      -0.89261
+      3.23967,
+      3.66695,
+      -1.76499
      ]
     ]
    }
@@ -3813,10 +3763,10 @@
   "game": "market",
   "skin": true,
   "texture": "china/shop-mall",
-  "side": 304,
+  "side": 496,
   "cols": 6,
   "rows": 1,
-  "scale": 0.077699,
+  "scale": 0.155399,
   "states": [
    "build1",
    "build2",
@@ -3826,15 +3776,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.5932
+   8,
+   7.1864
   ],
   "name": "Chinese Shopping Centre",
   "variants": [
    {
     "id": "cn-shop-mall",
     "turn": 0,
-    "span": 5.45536,
+    "span": 10.91072,
     "anchor": 0.63181,
     "frames": {
      "build1": 0,
@@ -3846,14 +3796,14 @@
     },
     "fire": [
      [
-      1.41231,
-      2.11297,
-      0.43524
+      2.78091,
+      4.57259,
+      0.77438
      ],
      [
-      -1.48121,
-      1.69823,
-      0.18107
+      -3.07455,
+      3.44929,
+      0.26967
      ]
     ]
    }

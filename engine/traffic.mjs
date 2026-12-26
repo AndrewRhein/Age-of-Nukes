@@ -65,8 +65,37 @@ export function sail(w,u,n){
  if(Math.hypot(x,y)<.3)return 1
  u.course=Math.atan2(y,x)
  const off=wrap(u.course+(u.lay||0)-u.angle),rate=helm(u.k)
- u.angle+=Math.max(-rate,Math.min(rate,off))
+ u.angle+=Math.max(-rate,Math.min(rate,off*.22))
  return Math.max(.05,Math.cos(off))
+}
+// Ships are heavy. Whatever the helm, the traffic or a new order asks for,
+// a hull gathers way, turns and comes to rest over several steps, so it never
+// twitches sideways, stops dead or starts with a jolt.
+export function carryWay(w,u,x,y,angle,n){
+ const jump=Math.hypot(u.x-x,u.y-y)
+ if(u.hp<=0||u.inside||jump>.8){u.vx1=u.vy1=u.turning=0;return}
+ let vx=u.vx1||0,vy=u.vy1||0
+ const top=types[u.k].speed/10,ax=u.x-x-vx,ay=u.y-y-vy,a=Math.hypot(ax,ay),most=top*(u.move?.07:.14)
+ const k=a>most?most/a:1
+ vx+=ax*k;vy+=ay*k
+ if(Math.hypot(vx,vy)<.004)vx=vy=0
+ const wx=u.x-x,wy=u.y-y,at=v=>Math.round(v*10000)/10000
+ u.x=x;u.y=y
+ // Where the way it carries would run aground, slide along the shore, and
+ // failing that follow the helm at a crawl.
+ let free=false
+ for(const [ex,ey] of [[vx,vy],[vx,0],[0,vy],[wx*.35,wy*.35],[wx,wy]]){
+  if(!ex&&!ey||!clearStep(w,u,at(x+ex),at(y+ey),n))continue
+  u.x=at(x+ex);u.y=at(y+ey);vx=ex;vy=ey;free=true
+  break
+ }
+ if(!free)vx=vy=0
+ else if(!u.move){u.move=true;u.walk+=Math.hypot(vx,vy)}
+ u.vx1=vx;u.vy1=vy
+ const turn=u.turning||0,want=wrap(u.angle-angle),step=.012
+ u.turning=turn+Math.max(-step,Math.min(step,want-turn))
+ if(Math.abs(u.turning)<.0005&&Math.abs(want)<.0005)u.turning=0
+ u.angle=angle+u.turning
 }
 // Both grids use a 128-cell row stride. Reuse populated arrays without
 // retaining old occupants or scanning every cell visited since match start.

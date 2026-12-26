@@ -307,7 +307,7 @@ function campaign(w,p,m,s,troops){
 }
 
 // ---- Missions --------------------------------------------------------------
-const PRIZE={refinery:9,oil:8,silo:20,power:6,depot:5,market:4,office:4,flats:3,farm:5,mine:5,lumber:4,university:4,research:6,home:2,townCenter:5,field:4,worker:4,trade:6,arty:4,mlrs:5,superArty:7,superTank:4}
+const PRIZE={refinery:9,oil:8,silo:20,power:6,market:5,office:4,flats:3,farm:5,mine:5,lumber:4,university:4,research:6,home:2,townCenter:5,field:4,worker:4,trade:6,arty:4,mlrs:5,superArty:7,superTank:4}
 // The richest thing the enemy has left badly guarded.
 function softSpot(w,p,m,from,team,far=1){
  let best=null,score=0

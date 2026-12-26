@@ -468,18 +468,20 @@ func resource_height(id,origin:Vector3,direction:Vector3)->float:
  return (pose*hit.position).y if hit else -INF
 
 # Height of the bridge deck under a ground point, in tiles, matching the baked
-# pieces (buildings/bridge.js at 10 m a tile): span 0.36, approaches ramp from
-# the road's 0.022 at their low end, a lone tile humps 0.14 above the road.
+# pieces (buildings/bridge.js at 5 m a tile, two tiles wide): span 0.72,
+# approaches ramp from the road's 0.044 at their low end, a lone piece humps
+# 0.28 above the road.
 func deck_height(x,y):
- var at=Vector2i(floori(x),floori(y))
- if decks.is_empty() or not decks.has(at):return 0.
+ if decks.is_empty():return 0.
+ var at=Vector2i(floori(x*.5)*2,floori(y*.5)*2)
+ if not decks.has(at):return 0.
  var f=int(decks[at])
- var lx=x-at.x-.5
- var lz=y-at.y-.5
- if f<2:return .36
- if f>=6:return .022+.14*pow(cos(PI*(lz if f==6 else lx)),2.)
+ var lx=(x-at.x)*.5-.5
+ var lz=(y-at.y)*.5-.5
+ if f<2:return .72
+ if f>=6:return .044+.28*pow(cos(PI*(lz if f==6 else lx)),2.)
  var t=[lz+.5,.5-lx,.5-lz,lx+.5][f-2]
- return .022+.338*clampf(t,0.,1.)
+ return .044+.676*clampf(t,0.,1.)
 
 func remove(id):
  if objs.has(id):
@@ -503,12 +505,12 @@ func lot(model,x,y):
 
 # Real overall length in meters, rotors included. Display size grows with
 # the 0.55 power of length so a bomber reads larger than a fighter without
-# covering a city block. A fighter keeps its current 2.56-tile footprint.
+# covering a city block. A fighter is two tiles long.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
  "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
 func air_size(k):
- return 2.556*pow(AIR_LENGTH[k]/19.,.55)
+ return 2.05*pow(AIR_LENGTH[k]/19.,.55)
 
 func make(u):
  var id=int(u[0])
@@ -540,7 +542,11 @@ func make(u):
  if model:
   var fp=model.get("footprint",[size,size])
   rig.length=.9 if model.get("marine",false) else maxf(float(fp[0]),float(fp[1]))*(1. if AIR_LENGTH.has(k) and k==u[1] else float(model.get("s",1.)))
- if b and not def.get("surface",false) and k!="field":clear_scars(u[3],u[4],def.get("span",size))
+ if b and id:
+  var plot=Vector2(def.get("span",size),size)
+  if k=="gate":plot=Vector2(6.,1.) if int(u[14])%2 else Vector2(1.,6.)
+  elif facing(u)%2:plot=Vector2(plot.y,plot.x)
+  clear_ground(u[3],u[4],plot.x,plot.y)
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])
@@ -633,7 +639,8 @@ func update(u,dt,time,instant=false):
  var model=rig.model
  var air=d.get("air",false) and not u[13]
  if u[1]=="bridge":
-  var at=Vector2i(floori(u[3]),floori(u[4]))
+  # By the upper left tile of its two-by-two plate.
+  var at=Vector2i(floori(u[3]-.5),floori(u[4]-.5))
   if u[9]>0 or u[7]<=0:
    if decks.get(at,-1)==rig.get("deck_frame",-2):decks.erase(at)
   else:
@@ -1514,6 +1521,9 @@ func retire(f):
   rig.fall=FALL[death]*sqrt(rig.alt/2.5)
   rig.roll0=rig.body.rotation.x
   rig.pitch0=rig.body.rotation.z
+  # Roll about the plane's own axis, then drop the nose, then the heading.
+  # In the usual order a rolling plane swings its nose back up.
+  if death=="air":rig.body.rotation_order=EULER_ORDER_YZX
  elif death=="sea":
   rig.afloat=rig.body.position.y
   rig.depth=float(rig.get("length",3.))*.2+.8
@@ -1535,12 +1545,14 @@ func remains_seconds(rig):
 func crash_ground(rig,s):
  var T=float(rig.fall)
  s=clampf(s,0.,T)
+ # A plane noses over and drops: most of its way is down, not on.
+ if rig.dies=="air":return rig.origin+rig.heading*float(rig.glide)*T/3.*(1.-pow(1.-s/T,3.))
  var run=float(rig.glide)*(s-.225*s*s/T)
  return rig.origin+rig.heading*run
 
 func crash_height(rig,s):
  var u=clampf(s/float(rig.fall),0.,1.)
- return float(rig.alt)*(1.-(pow(u,1.6) if rig.dies=="heli" else u*u))
+ return float(rig.alt)*(1.-(pow(u,1.6) if rig.dies=="heli" else pow(u,2.2) if rig.dies=="air" else u*u))
 
 # Puffs of smoke from a casualty, emitted by its own clock so pausing and
 # skipping frames never thin or thicken the column.
@@ -1646,10 +1658,10 @@ func crash(rig,t,tick):
   rig.root.position=Vector3(ground.x,0.,ground.z)
   b.position.y=crash_height(rig,t)
   var sink_rate=float(rig.alt)*(1.6*pow(u,.6) if dies=="heli" else 2.*u)/T
-  var speed=float(rig.glide)*(1.-.45*u)
+  var speed=float(rig.glide)*((1.-u)*(1.-u) if dies=="air" else 1.-.45*u)
   match dies:
    "air":
-    b.rotation.z=lerpf(float(rig.pitch0),-minf(1.15,atan2(sink_rate,maxf(speed,.3))),smoothstep(0.,.35,u))
+    b.rotation.z=lerpf(float(rig.pitch0),-1.38,smoothstep(0.,.55,u))
     b.rotation.x=float(rig.roll0)+rig.spin*(.3+1.7*u*u)
    "heli":
     b.rotation.y=-rig.yaw-rig.spin*(1.6*t+2.1*t*t)
@@ -1685,9 +1697,14 @@ func crash(rig,t,tick):
    for j in 4:fx.puff(Vector3(at.x,.1,at.z),Vector3(sin(j*1.6),1.6,cos(j*1.6))*.8,born,1.,.25*size,.9*size,Color(.9,.94,.97,.7),2.,.3)
   else:
    fx.boom(Vector3(at.x,0.,at.z),born,1.05*size)
-  # The wreck lies broken on the ground, nose down and rolled over.
-  b.position.y=-.06
-  b.rotation=Vector3(rig.spin*(.2 if dies=="air" else .42),b.rotation.y,-.12 if dies=="air" else .1)
+  if dies=="air":
+   # It digs its nose into the ground and burns there, tail in the air.
+   b.position.y=.2*float(rig.get("length",2.5))
+   b.rotation=Vector3(rig.spin*.7,b.rotation.y,-1.05)
+  else:
+   # The wreck lies broken on the ground, rolled over.
+   b.position.y=-.06
+   b.rotation=Vector3(rig.spin*.42,b.rotation.y,.1)
   scorch(rig)
  if rig.wet:
   var s=clampf((t-T)/1.4,0.,1.)
@@ -1757,7 +1774,7 @@ func scar(rig):
  var live=scars.filter(func(s):return s.fade<0.)
  if live.size()>SCAR_CAP:live[0].fade=1.
 
-# Fade scars past the cap, or under a new building, over a few seconds.
+# Fade scars past the cap over a few seconds.
 var scar_tick=-1.
 func advance_scars(tick):
  var dt=clampf((tick-scar_tick)*.1,0.,.5) if scar_tick>=0. else 0.
@@ -1771,6 +1788,23 @@ func advance_scars(tick):
    scars.remove_at(idx)
   else:s.node.material_override.set_shader_parameter("fade",s.fade)
 
-func clear_scars(x,y,size):
- for s in scars:
-  if s.fade<0. and absf(s.at.x-x)<size*.5+.5 and absf(s.at.y-y)<size*.5+.5:s.fade=1.
+# A new building takes the ground at once: the rubble, wrecks and scorched
+# earth under it are gone the moment it is placed.
+func clear_ground(x,y,wide,deep):
+ for idx in range(remains.size()-1,-1,-1):
+  var rig=remains[idx]
+  var dies=rig.get("dies","")
+  if rig.infantry or dies=="sea" or dies in FALL and not rig.get("crashed",false):continue
+  var fp=rig.model.get("footprint",[1,1]) if rig.rubble else [1,1]
+  var at=rig.root.position
+  var half=Vector2(fp[1],fp[0])*.5 if rig.get("turned",false) else Vector2(fp[0],fp[1])*.5
+  if absf(at.x-x)<wide*.5+half.x-.1 and absf(at.z-y)<deep*.5+half.y-.1:
+   rig.root.queue_free()
+   remains.remove_at(idx)
+ for idx in range(scars.size()-1,-1,-1):
+  var s=scars[idx]
+  # The frayed edge of a scar reaches past the lot of the building it marks.
+  var half=(s.size-Vector2(.6,.6))/2.6
+  if absf(s.at.x-x)<wide*.5+half.x-.1 and absf(s.at.y-y)<deep*.5+half.y-.1:
+   s.node.queue_free()
+   scars.remove_at(idx)

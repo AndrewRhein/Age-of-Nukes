@@ -68,7 +68,7 @@ console.log('Pass: growing cities, research, market, oil, second town, trade roa
 {
  const w=start({peace:true})
  w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0)
- const a=w.add(1,'depot',80.5,80.5),b=w.add(1,'depot',110.5,80.5)
+ const a=w.add(1,'market',80,80),b=w.add(1,'market',112,80)
  for(let y=72;y<90;y++)w.block[95+w.n*y]=a.id
  const path=roadway(w,w.players[1],a,b)
  assert(path&&path.cells.every(j=>!w.block[j]))
@@ -283,7 +283,7 @@ console.log('Pass: massed offensives, small raids, timely retreat and lobby popu
  for(const a of others)w.footprint(a,j=>{w.block[j]=a.id})
  for(let y=0;y<n;y++)w.land[cut+y*n]=0
  w.layoutChanged()
- const depot=w.add(1,'depot',83,101)
+ const depot=w.add(1,'lumber',83,101)
  const stranded=w.add(1,'worker',85.5,101.5)
  const loaded=w.add(1,'worker',96.5,101.5)
  const remote=w.node(97,104,1)

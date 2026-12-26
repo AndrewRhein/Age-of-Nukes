@@ -30,6 +30,8 @@ var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
 var teams_checked=false
+# The last one is Modern Day with every technology researched.
+const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 var session={}
@@ -1165,7 +1167,7 @@ func settings_panel():
   ["Map size",SIZES,int(profile.size),func(i):profile.size=i;again.call(),fixed_map],
   ["Difficulty",LEVELS.slice(floor_level),maxi(int(profile.level),floor_level)-floor_level,func(i):profile.level=i+floor_level,mode==4],
   ["Resources",PLENTY,int(profile.resources),func(i):profile.resources=i,fixed_map],
-  ["Starting era",db.ages.slice(floor_era),maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map],
+  ["Starting era",ERAS.slice(floor_era),maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map],
   ["Population limit",POPS.map(func(n):return str(n)),int(profile.pop),func(i):profile.pop=i,fixed_map],
   ["Victory",VICTORY,int(profile.victory),func(i):profile.victory=i;again.call(),fixed_map],
   ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or int(profile.victory)!=2],
@@ -1546,7 +1548,7 @@ func room_ui():
  ask_preview(int(r.map),int(r.size),seats.map(func(s):return int(s.team)))
  var y=side.position.y+56+room_map_height()+4
  var facts=[["Mode",MODES[1] if r.conquest else MODES[0]],["Map size",SIZES[int(r.size)]],["Resources",PLENTY[int(r.resources)]],
-  ["Starting era",db.ages[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
+  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
   ["Reveal map",REVEAL[int(r.reveal)]],["Game speed",SPEEDS[int(r.speed)-1]],["Computer",LEVELS[int(r.level)]]]
  for j in facts.size():
   var fx=x+w/3.*(j%3)
@@ -1701,6 +1703,8 @@ func snap_pos(v):
  var d=db.types[place]
  var h=Vector2(d.get("span",d.size),d.size)*.5
  if can_turn(place) and place_turn%2:h=Vector2(h.y,h.x)
+ # Roads, bridges and markets share one even grid, so that they always meet.
+ if d.has("grid"):return ((v-h)/float(d.grid)+Vector2.ONE*.5).floor()*float(d.grid)+h
  return (v-h+Vector2.ONE*.5).floor()+h
 # Quarter turns clockwise for the next airfield. R turns it.
 var place_turn=0
@@ -2356,11 +2360,14 @@ func paint():
   if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
-    diamond(Vector2(int(j)%vis.mapn+.5,floori(j/float(vis.mapn))+.5),Vector2.ONE,tint)
+    # A road plate is two tiles wide and lies around the corner of its cell.
+    var wide=int(d.size)
+    var lift=.5 if wide==1 else 0.
+    diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
   else:deck.ghost(s,ok,estimate)
  var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
-  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect warehouse edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
+  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
  if place and not state.reconnecting:
   if pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"

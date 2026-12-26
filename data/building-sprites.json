@@ -281,23 +281,23 @@
   "game": "bridge",
   "skin": false,
   "texture": "bridge",
-  "side": 128,
+  "side": 160,
   "cols": 1,
   "rows": 8,
-  "scale": 0.1,
+  "scale": 0.2,
   "states": [
    "build"
   ],
   "footprint": [
-   0.92,
-   1
+   1.84,
+   2
   ],
   "name": "Bridge",
   "variants": [
    {
     "id": "bridge",
     "turn": 0,
-    "span": 1.40313,
+    "span": 2.80625,
     "anchor": 0.69995,
     "frames": {
      "build": 0
@@ -306,7 +306,7 @@
    {
     "id": "bridge-x",
     "turn": 0,
-    "span": 1.40313,
+    "span": 2.80625,
     "anchor": 0.69995,
     "frames": {
      "build": 1
@@ -315,7 +315,7 @@
    {
     "id": "bridge-end",
     "turn": 0,
-    "span": 1.47372,
+    "span": 2.94745,
     "anchor": 0.54119,
     "frames": {
      "build": 2
@@ -324,7 +324,7 @@
    {
     "id": "bridge-end",
     "turn": 1,
-    "span": 1.47372,
+    "span": 2.94745,
     "anchor": 0.63759,
     "frames": {
      "build": 3
@@ -333,7 +333,7 @@
    {
     "id": "bridge-end",
     "turn": 2,
-    "span": 1.47372,
+    "span": 2.94745,
     "anchor": 0.63759,
     "frames": {
      "build": 4
@@ -342,7 +342,7 @@
    {
     "id": "bridge-end",
     "turn": 3,
-    "span": 1.47372,
+    "span": 2.94745,
     "anchor": 0.54119,
     "frames": {
      "build": 5
@@ -351,7 +351,7 @@
    {
     "id": "bridge-short",
     "turn": 0,
-    "span": 1.41931,
+    "span": 2.83861,
     "anchor": 0.53795,
     "frames": {
      "build": 6
@@ -360,7 +360,7 @@
    {
     "id": "bridge-short",
     "turn": 1,
-    "span": 1.41931,
+    "span": 2.83861,
     "anchor": 0.53795,
     "frames": {
      "build": 7
@@ -525,56 +525,6 @@
      "count": 16,
      "fps": 6
     }
-   }
-  ]
- },
- "depot": {
-  "game": "depot",
-  "skin": false,
-  "texture": "depot",
-  "side": 208,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.073607,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   3,
-   2.6054
-  ],
-  "name": "Warehouse",
-  "variants": [
-   {
-    "id": "depot",
-    "turn": 0,
-    "span": 3.7987,
-    "anchor": 0.7956,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      -1.08578,
-      2.33438,
-      -0.78876
-     ],
-     [
-      0.52076,
-      1.53728,
-      -0.21534
-     ]
-    ]
    }
   ]
  },
@@ -747,10 +697,10 @@
   "game": "field",
   "skin": false,
   "texture": "field",
-  "side": 240,
+  "side": 288,
   "cols": 4,
   "rows": 1,
-  "scale": 0.083333,
+  "scale": 0.088351,
   "states": [
    "grow1",
    "grow2",
@@ -758,16 +708,16 @@
    "build"
   ],
   "footprint": [
-   3,
-   3
+   3.8,
+   3.7958
   ],
   "name": "Agricultural field",
   "variants": [
    {
     "id": "field",
     "turn": 0,
-    "span": 4.41235,
-    "anchor": 0.50983,
+    "span": 5.02208,
+    "anchor": 0.52104,
     "frames": {
      "grow1": 0,
      "grow2": 1,
@@ -3391,23 +3341,23 @@
   "game": "road",
   "skin": false,
   "texture": "road",
-  "side": 128,
+  "side": 160,
   "cols": 1,
   "rows": 16,
-  "scale": 0.1,
+  "scale": 0.2,
   "states": [
    "build"
   ],
   "footprint": [
-   1,
-   1
+   2,
+   2
   ],
   "name": "Road",
   "variants": [
    {
     "id": "road",
     "turn": 0,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.5103,
     "frames": {
      "build": 0
@@ -3416,7 +3366,7 @@
    {
     "id": "road-x",
     "turn": 0,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.51033,
     "frames": {
      "build": 1
@@ -3425,7 +3375,7 @@
    {
     "id": "road-corner",
     "turn": 0,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.51023,
     "frames": {
      "build": 2
@@ -3434,7 +3384,7 @@
    {
     "id": "road-corner",
     "turn": 1,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.43982,
     "frames": {
      "build": 3
@@ -3443,7 +3393,7 @@
    {
     "id": "road-corner",
     "turn": 2,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.51042,
     "frames": {
      "build": 4
@@ -3452,7 +3402,7 @@
    {
     "id": "road-corner",
     "turn": 3,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.58071,
     "frames": {
      "build": 5
@@ -3461,7 +3411,7 @@
    {
     "id": "road-tee",
     "turn": 0,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.5103,
     "frames": {
      "build": 6
@@ -3470,7 +3420,7 @@
    {
     "id": "road-tee",
     "turn": 1,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.5103,
     "frames": {
      "build": 7
@@ -3479,7 +3429,7 @@
    {
     "id": "road-tee",
     "turn": 2,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.5103,
     "frames": {
      "build": 8
@@ -3488,7 +3438,7 @@
    {
     "id": "road-tee",
     "turn": 3,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.5103,
     "frames": {
      "build": 9
@@ -3497,7 +3447,7 @@
    {
     "id": "road-cross",
     "turn": 0,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.5103,
     "frames": {
      "build": 10
@@ -3506,7 +3456,7 @@
    {
     "id": "road-end",
     "turn": 0,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.54552,
     "frames": {
      "build": 11
@@ -3515,7 +3465,7 @@
    {
     "id": "road-end",
     "turn": 1,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.47523,
     "frames": {
      "build": 12
@@ -3524,7 +3474,7 @@
    {
     "id": "road-end",
     "turn": 2,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.475,
     "frames": {
      "build": 13
@@ -3533,7 +3483,7 @@
    {
     "id": "road-end",
     "turn": 3,
-    "span": 1.47078,
+    "span": 2.94157,
     "anchor": 0.54555,
     "frames": {
      "build": 14
@@ -3542,7 +3492,7 @@
    {
     "id": "road-stub",
     "turn": 0,
-    "span": 1.03998,
+    "span": 2.07997,
     "anchor": 0.51479,
     "frames": {
      "build": 15
@@ -3692,10 +3642,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-autodealer",
-  "side": 288,
+  "side": 480,
   "cols": 6,
   "rows": 1,
-  "scale": 0.111576,
+  "scale": 0.223152,
   "states": [
    "build1",
    "build2",
@@ -3705,15 +3655,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.1662
+   8,
+   6.3324
   ],
   "name": "Car Dealership",
   "variants": [
    {
     "id": "shop-autodealer",
     "turn": 0,
-    "span": 5.21907,
+    "span": 10.43814,
     "anchor": 0.67392,
     "frames": {
      "build1": 0,
@@ -3725,14 +3675,14 @@
     },
     "fire": [
      [
-      0.90659,
-      2.92355,
-      -0.59265
+      3.4198,
+      5.84897,
+      -2.93083
      ],
      [
-      1.77059,
-      1.45277,
-      0.27135
+      3.58645,
+      3.17269,
+      0.06516
      ]
     ]
    }
@@ -3742,10 +3692,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-bank",
-  "side": 320,
+  "side": 528,
   "cols": 6,
   "rows": 1,
-  "scale": 0.125078,
+  "scale": 0.250156,
   "states": [
    "build1",
    "build2",
@@ -3755,15 +3705,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.9723
+   8,
+   7.9447
   ],
   "name": "Town Bank",
   "variants": [
    {
     "id": "shop-bank",
     "turn": 0,
-    "span": 5.78206,
+    "span": 11.56411,
     "anchor": 0.70466,
     "frames": {
      "build1": 0,
@@ -3775,14 +3725,14 @@
     },
     "fire": [
      [
-      0.70573,
-      3.34577,
-      -1.55574
+      1.50822,
+      6.90426,
+      -3.02943
      ],
      [
-      -1.03763,
-      1.58849,
-      0.58501
+      -2.0346,
+      3.17698,
+      1.17118
      ]
     ]
    }
@@ -3792,10 +3742,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-bowling",
-  "side": 304,
+  "side": 480,
   "cols": 12,
   "rows": 2,
-  "scale": 0.11114,
+  "scale": 0.222281,
   "states": [
    "build1",
    "build2",
@@ -3805,15 +3755,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.452
+   8,
+   6.904
   ],
   "name": "Bowling Alley",
   "variants": [
    {
     "id": "shop-bowling",
     "turn": 0,
-    "span": 5.29871,
+    "span": 10.59741,
     "anchor": 0.68202,
     "frames": {
      "build1": 0,
@@ -3825,14 +3775,14 @@
     },
     "fire": [
      [
-      1.71737,
-      2.96372,
-      -1.40082
+      3.36317,
+      6.96823,
+      -2.83458
      ],
      [
-      -1.51886,
-      1.58931,
-      -0.1508
+      3.39083,
+      3.34525,
+      -1.37066
      ]
     ],
     "anim": {
@@ -3847,10 +3797,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-burger",
-  "side": 320,
+  "side": 528,
   "cols": 6,
   "rows": 1,
-  "scale": 0.122563,
+  "scale": 0.245126,
   "states": [
    "build1",
    "build2",
@@ -3860,15 +3810,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.9465
+   8,
+   7.8931
   ],
   "name": "Drive-In Burger Restaurant",
   "variants": [
    {
     "id": "shop-burger",
     "turn": 0,
-    "span": 5.81316,
+    "span": 11.62632,
     "anchor": 0.53462,
     "frames": {
      "build1": 0,
@@ -3880,14 +3830,14 @@
     },
     "fire": [
      [
-      1.37787,
-      2.20171,
-      0.08048
+      2.75567,
+      4.39924,
+      -0.06253
      ],
      [
-      -0.37505,
-      1.10608,
-      1.10217
+      -2.74761,
+      2.55013,
+      1.1605
      ]
     ]
    }
@@ -3897,10 +3847,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-cinema",
-  "side": 288,
+  "side": 480,
   "cols": 12,
   "rows": 2,
-  "scale": 0.116993,
+  "scale": 0.233987,
   "states": [
    "build1",
    "build2",
@@ -3910,15 +3860,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.1752
+   8,
+   6.3504
   ],
   "name": "Movie Palace",
   "variants": [
    {
     "id": "shop-cinema",
     "turn": 0,
-    "span": 5.15441,
+    "span": 10.30881,
     "anchor": 0.72583,
     "frames": {
      "build1": 0,
@@ -3930,14 +3880,14 @@
     },
     "fire": [
      [
-      1.83855,
-      3.80106,
-      0.05415
+      3.51457,
+      7.72155,
+      0.09765
      ],
      [
-      -1.7834,
-      2.74503,
-      -0.63177
+      -3.43999,
+      5.51506,
+      1.52594
      ]
     ],
     "anim": {
@@ -3952,10 +3902,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-diner",
-  "side": 304,
+  "side": 512,
   "cols": 12,
   "rows": 2,
-  "scale": 0.160711,
+  "scale": 0.321423,
   "states": [
    "build1",
    "build2",
@@ -3965,15 +3915,15 @@
    "destroyed2"
   ],
   "footprint": [
-   3.9951,
-   4
+   7.9902,
+   8
   ],
   "name": "Chrome Diner",
   "variants": [
    {
     "id": "shop-diner",
     "turn": 0,
-    "span": 5.54524,
+    "span": 11.09048,
     "anchor": 0.62754,
     "frames": {
      "build1": 0,
@@ -3985,14 +3935,14 @@
     },
     "fire": [
      [
-      1.47824,
-      2.72396,
-      -1.42388
+      2.91092,
+      5.51704,
+      -2.80221
      ],
      [
-      -1.23847,
-      1.91699,
-      -0.58066
+      -2.57755,
+      3.91211,
+      -1.24499
      ]
     ],
     "anim": {
@@ -4007,10 +3957,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-gas",
-  "side": 320,
+  "side": 528,
   "cols": 6,
   "rows": 1,
-  "scale": 0.118413,
+  "scale": 0.236827,
   "states": [
    "build1",
    "build2",
@@ -4020,15 +3970,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.8699
+   8,
+   7.7397
   ],
   "name": "Gas & Service Station",
   "variants": [
    {
     "id": "shop-gas",
     "turn": 0,
-    "span": 5.68641,
+    "span": 11.37282,
     "anchor": 0.67517,
     "frames": {
      "build1": 0,
@@ -4040,14 +3990,14 @@
     },
     "fire": [
      [
-      -1.75888,
-      2.34563,
-      -1.41962
+      -3.56688,
+      4.7665,
+      -2.79012
      ],
      [
-      0.65204,
-      1.42096,
-      0.63948
+      1.29533,
+      2.84192,
+      1.40195
      ]
     ]
    }
@@ -4057,10 +4007,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-hotel",
-  "side": 304,
+  "side": 512,
   "cols": 12,
   "rows": 2,
-  "scale": 0.120747,
+  "scale": 0.241494,
   "states": [
    "build1",
    "build2",
@@ -4070,15 +4020,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.9425
+   8,
+   7.8851
   ],
   "name": "Roadside Hotel",
   "variants": [
    {
     "id": "shop-hotel",
     "turn": 0,
-    "span": 5.52862,
+    "span": 11.05725,
     "anchor": 0.60594,
     "frames": {
      "build1": 0,
@@ -4090,14 +4040,14 @@
     },
     "fire": [
      [
-      1.47832,
-      2.1406,
-      -1.36366
+      3.27302,
+      5.00381,
+      -3.09491
      ],
      [
-      -1.42752,
-      1.51096,
-      -1.13175
+      -2.8702,
+      3.03023,
+      -2.15247
      ]
     ],
     "anim": {
@@ -4112,10 +4062,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-mainstreet",
-  "side": 304,
+  "side": 496,
   "cols": 6,
   "rows": 1,
-  "scale": 0.110803,
+  "scale": 0.221607,
   "states": [
    "build1",
    "build2",
@@ -4125,15 +4075,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.7989
+   8,
+   7.5978
   ],
   "name": "Main Street Block",
   "variants": [
    {
     "id": "shop-mainstreet",
     "turn": 0,
-    "span": 5.47287,
+    "span": 10.94575,
     "anchor": 0.64539,
     "frames": {
      "build1": 0,
@@ -4145,14 +4095,14 @@
     },
     "fire": [
      [
-      1.54208,
-      4.0748,
-      1.52935
+      3.00442,
+      8.24678,
+      2.98882
      ],
      [
-      1.6967,
-      1.93516,
-      1.73489
+      3.4903,
+      4.08222,
+      3.41228
      ]
     ]
    }
@@ -4162,10 +4112,10 @@
   "game": "market",
   "skin": true,
   "texture": "shop-mall",
-  "side": 288,
+  "side": 480,
   "cols": 6,
   "rows": 1,
-  "scale": 0.078632,
+  "scale": 0.157264,
   "states": [
    "build1",
    "build2",
@@ -4175,15 +4125,15 @@
    "destroyed2"
   ],
   "footprint": [
-   4,
-   3.5306
+   8,
+   7.0611
   ],
   "name": "Shopping Mall",
   "variants": [
    {
     "id": "shop-mall",
     "turn": 0,
-    "span": 5.21988,
+    "span": 10.43975,
     "anchor": 0.63047,
     "frames": {
      "build1": 0,
@@ -4195,14 +4145,14 @@
     },
     "fire": [
      [
-      1.41318,
-      2.05012,
-      0.37508
+      2.74356,
+      4.24612,
+      0.75964
      ],
      [
-      -1.55558,
-      1.63528,
-      0.07206
+      -3.20655,
+      3.30568,
+      0.22301
      ]
     ]
    }

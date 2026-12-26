@@ -9,7 +9,7 @@ import * as air from './airfields.mjs'
 import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
-import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
+import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -17,8 +17,9 @@ import {regions,regionKey,nearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay} from './construction.mjs'
-import {claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
-import {startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
+import {walkTo,closeIn,stand} from './labor.mjs'
+import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
+import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin} from './maps.mjs'
@@ -186,12 +187,17 @@ export class World{
  // Match setup screen options, applied after the opening is built.
  options(room){
   const more=plenty[room.resources]??1
-  const era=clamp(room.era|0,0,2)
+  // The fourth choice is Modern Day with every technology already known.
+  const start=clamp(room.era|0,0,3),era=Math.min(2,start)
   for(const p of this.players){
    if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
    if(era>p.era){
     setEpoch(p,era)
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
+   }
+   if(start===3){
+    for(const d of Object.values(types))if(d.tech&&!d.line&&offered(p.civ,d.k))p.tech[d.k]=true
+    this.oilDirty=true
    }
   }
   if(['hq','time'].includes(room.victory))this.victory=room.victory
@@ -224,7 +230,7 @@ export class World{
   for(let x=4;x<=14;x+=2)plot('home',x,-10)
   for(let y of [10.5,13.5])for(let x of [-5.5,-2.5,.5,3.5])plot(x===-2.5&&y===10.5?'farm':'field',x,y)
   plot('field',13.5,-.5)
-  plot('depot',-6,5);plot('depot',-7,13);plot('depot',9,3);
+  plot('market',-19,16);plot('market',22,14);
   for(const [kind,dx,dy] of [['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6],['airport',18.5,5.5],['research',-12,12],['academy',-16,4],...(p.civ===2?[]:[['silo',12,20]])]){
    let done=false
    for(let r=0;r<15&&!done;r++)for(let y=-r;y<=r&&!done;y++)for(let x=-r;x<=r;x++){
@@ -333,7 +339,7 @@ export class World{
  let reachable
  for(let l=0;l<layers;l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
  let x=a.x+dx*(z+.5+l)+dy*off,y=a.y+dy*(z+.5+l)+dx*off,j=cell(x,y);
- if(k==='trade'&&(!paved(this,j)||exitsTo&&!exitsTo.has(j)))continue
+ if(k==='trade'&&(!paved(this,j)||exitsTo&&!exitsTo.has(plate(j))))continue
  if(d.sea){
   // Leave room for both ends of a long hull and for a turn out of port.
   const radius=d.sub?3.3:d.large?3:1.7
@@ -375,7 +381,9 @@ export class World{
  snap(k,x,y,turn=0){
   let {size,span}=types[k]
   if(turn%2&&span)[size,span]=[span,size]
-  const width=span||size
+  const width=span||size,grid=types[k].grid
+  // Roads, bridges and markets share one even grid, so that they always meet.
+  if(grid)return {span,x:Math.round((x-size/2)/grid)*grid+size/2,y:Math.round((y-size/2)/grid)*grid+size/2,size}
   return {span,x:Math.round(x-width/2)+width/2,y:Math.round(y-size/2)+size/2,size,...(turn?{turn}:{})}
  }
  site(k,o,owner=-1){
@@ -814,7 +822,7 @@ export class World{
   return found
  }
  enemy(u,range){
-   if(!this.bins)return this.near(u,a=>this.hostile(a.i,u.i)&&this.can(u,a)&&this.gap(u,a)<=range)
+   if(!this.bins)return this.near(u,a=>this.hostile(a.i,u.i)&&!types[a.k].peaceful&&this.can(u,a)&&this.gap(u,a)<=range)
    // A structure's reach starts at its walls; widen the center prefilter.
    const reach=u.b?range+Math.hypot((u.span||u.size)/2,u.size/2):range
    const r=reach+1,l=Math.floor((u.x-r)/5),right=Math.floor((u.x+r)/5),end=Math.floor((u.y+r)/5)
@@ -824,7 +832,7 @@ export class World{
      const bin=this.bins.get(y*64+x)
      if(!bin||bin.alliance===alliance)continue
      for(const a of bin){
-       if(this.alliance[a.i]===alliance||a.hp<=0)continue
+       if(this.alliance[a.i]===alliance||a.hp<=0||types[a.k].peaceful)continue
        const delta=(a.x-u.x)**2+(a.y-u.y)**2
        if(delta>d||delta===d&&a.id>best.id||(!a.b&&delta>reachSq))continue
        if(this.can(u,a)&&this.gap(u,a)<=range){best=a;d=delta}
@@ -983,7 +991,7 @@ export class World{
   if(buildDistance(o,Math.floor(u.x)+.5,Math.floor(u.y)+.5)>0||!this.walkable(u,cell(u.x,u.y)))return false
   u.path=[cell(u.x,u.y)]
  }
- else if(range<1&&this.gap({x:Math.floor(u.x)+.5,y:Math.floor(u.y)+.5},o)<.81&&this.gap(u,o)>1.09)u.path=[cell(u.x,u.y)];
+ else if(range<1&&this.gap({x:Math.floor(u.x)+.5,y:Math.floor(u.y)+.5},o)<.81&&this.gap(u,o)>REACH)u.path=[cell(u.x,u.y)];
  // The search measures range from cell centers. A gun standing off-center can
  // be a hair short of its reach in a cell that qualifies. Close that gap
  // instead of giving up on a target in plain sight.
@@ -1114,7 +1122,7 @@ export class World{
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
  const building=u.job==='build'&&o.b
- const outOfReach=building?buildDistance(o,u.x,u.y)>0:this.gap(u,o)>1.09
+ const outOfReach=building?buildDistance(o,u.x,u.y)>0:this.gap(u,o)>REACH
  // A soldier may approach the near side of a wall. A civilian needs
  // actual access to the job. Recheck an existing route after a breach,
  // new construction or a traffic blockade, even midway through a haul.
@@ -1131,15 +1139,25 @@ export class World{
  }
  if(o.k==='field'&&u.job==='gather'){
    if(!claimField(this,u,o)){resumeGather(this,u);return}
-   const spot={id:-o.id,x:o.x,y:o.y}
-   if(dist(u,spot)>.86&&this.moveTo(u,spot,.72))return
+   if(this.gap(u,o)>0){if(this.moveTo(u,{id:-o.id,x:o.x,y:o.y},.72))return}
+   else{
+    // The farmer works along the rows, a few strokes at each stand. A short
+    // walk to the next stand inside the plot is part of the job.
+    const spot=stand(o)
+    u.path=null
+    if(dist(u,spot)>.12&&walkTo(this,u,spot.x,spot.y))face(u,spot.x-u.x,spot.y-u.y)
+   }
  }
  if(outOfReach||this.block[cell(u.x,u.y)]===o.id){
   if(building&&!this.players[u.i].bot)clearWay(this,u,o)
   if(!this.moveTo(u,o,.8))this.blockedWork(u,o)
   return
  }
- u.angle=Math.atan2(o.y-u.y,o.x-u.x);u.busy++;
+ // Step right up to a tree, a rock face or a wall before swinging at it.
+ if(!(o.k==='field'&&u.job==='gather')&&u.job!=='return'&&closeIn(this,u,o))return
+ if(!(o.k==='field'&&u.job==='gather'))u.angle=Math.atan2(o.y-u.y,o.x-u.x)
+ else if(!u.move)u.angle=stand(o).angle
+ u.busy++;
  if(o.k==='field'&&u.job==='gather'){
    // Only labor advances a plot. Deliver three loads per harvest before replanting.
    // Fixed-point labor keeps existing growth and harvest markers intact.
@@ -1459,7 +1477,12 @@ export class World{
  arrive(this)
  scorpion.warn(this)
  indexTraffic(this,N)
- for(let o of this.active)if(o.hp>0)this.stepUnit(o);
+ for(let o of this.active)if(o.hp>0){
+  if(!types[o.k].sea||types[o.k].buoy){this.stepUnit(o);continue}
+  const x=o.x,y=o.y,angle=o.angle
+  this.stepUnit(o)
+  carryWay(this,o,x,y,angle,N)
+ }
  air.separate(this)
  // Limit displacement over the whole tick, regardless of crowd size.
  // Passing traffic yields to a stationary worker, guard or firing line.

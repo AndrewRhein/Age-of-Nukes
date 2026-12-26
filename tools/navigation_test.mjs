@@ -94,20 +94,22 @@ console.log('Pass: shared land connectivity and private gate access')
 for(const kind of ['gate','bridge']){
  const w=arena(),j=cell(100,90)
  for(let y=0;y<N;y++){
-  if(kind==='bridge')w.land[cell(100,y)]=0
+  if(kind==='bridge')w.land[cell(100,y)]=w.land[cell(101,y)]=0
   else if(y!==90)w.add(0,'wall',100.5,y+.5)
  }
- const site=w.add(0,kind,100.5,90.5,true),worker=w.add(0,'worker',99.5,90.5)
+ // A bridge plate is two tiles wide.
+ const far=kind==='bridge'?2:1,site=kind==='bridge'?w.add(0,kind,101,91,true):w.add(0,kind,100.5,90.5,true),worker=w.add(0,'worker',99.5,90.5)
  const enemy=w.add(1,'worker',110.5,90.5),boat=w.add(0,'boat',100.5,99.5)
  const joins=(u,sea=false)=>{
   const {labels}=regions(w,u,N,sea)
-  return sea?labels[j-N]===labels[j+N]:labels[j-1]===labels[j+1]
+  return sea?labels[j-N]===labels[j+far*N]:labels[j-1]===labels[j+far]
  }
  assert.equal(joins(worker),kind==='gate')
  assert.equal(joins(enemy),kind==='gate')
  if(kind==='bridge')assert.ok(joins(boat,true))
  site.build=1
- w.order(worker,site.x,site.y,site);w.recount();w.step()
+ // It steps up to the site first.
+ w.order(worker,site.x,site.y,site);w.recount();for(let t=0;t<5;t++)w.step()
  assert.ok(joins(worker))
  assert.equal(joins(enemy),kind==='bridge')
  if(kind==='bridge')assert.ok(!joins(boat,true))
@@ -136,9 +138,13 @@ for(const mode of ['gate','gap','bridge','alternate']){
   if(mode==='bridge')w.land[cell(100,y)]=0
   else if(y!==90)w.add(0,mode==='alternate'&&y===101?'gate':'wall',100.5,y+.5)
  }
- if(mode!=='gap')w.add(0,mode==='bridge'?'bridge':'gate',100.5,90.5)
+ if(mode==='bridge')w.add(0,'bridge',101,91)
+ else if(mode!=='gap')w.add(0,'gate',100.5,90.5)
  const blocker=w.add(0,'tank',100.5,90.5)
  w.command(0,{kind:'stop',ids:[blocker.id]})
+ // Two tanks side by side close both lanes of a bridge.
+ const second=mode==='bridge'?w.add(0,'tank',100.5,91.5):null
+ if(second){w.command(0,{kind:'stop',ids:[second.id]});w.command(0,{kind:'up',what:'stand',ids:[second.id]})}
  w.command(0,{kind:'up',what:'stand',ids:[blocker.id]})
  const column=troops(w,24,78.5,6)
  send(w,column,null,12250,9050)
@@ -258,7 +264,7 @@ console.log('Pass: recruits, garrison, transport and ship launches respect block
 // en route preserves the load and redirects to another reachable depot.
 {
  const w=arena(),p=w.players[0]
- const near=w.add(0,'depot',100,100),far=w.add(0,'depot',90,103),backup=w.add(0,'mine',86,103)
+ const near=w.add(0,'mine',100,100),far=w.add(0,'mine',90,103),backup=w.add(0,'mine',86,103)
  for(let y=98;y<=101;y++)for(let x=98;x<=101;x++)
   if(x===98||x===101||y===98||y===101)w.add(1,'wall',x+.5,y+.5)
  const worker=w.add(0,'worker',96.5,100.5),node=w.node(95,101,2)
