@@ -55,6 +55,17 @@ globalThis.fetch=async(_,options)=>{
  }
  else if(op==='join')data={room:code==='race'?old:{name},seat:0}
  else throw Error('Unexpected request')
+ // Use otherwise valid rooms to exercise each compatibility check alone.
+ if(op==='list'||op==='peek'||op==='join'){
+  const [version,setup]=name.split(' ')
+  const previous={name:version+' 008hAv0000001 Previous'}
+  const foreign={name:'AoN0 '+setup+' Foreign'}
+  if(op==='list')data.rooms.push(previous,foreign)
+  if(op==='peek'&&code==='previous')data.room=previous
+  if(op==='peek'&&code==='foreign')data.room=foreign
+  if(op==='join'&&code==='swapped')data.room=previous
+  if(op==='join'&&(code==='previous'||code==='foreign'))throw Error('Joined incompatible room')
+ }
  return {ok:true,json:async()=>data}
 }
 `
@@ -80,7 +91,7 @@ try{
   const created=await request('create',{title:'Game',...o})
   assert.deepEqual(created.lobby.room,room)
   assert.deepEqual((await request('list')).lobby.rooms,[room])
-  for(const code of ['old','race'])assert.match((await request('join',{code})).error,/version/)
+  for(const code of ['old','race','previous','foreign','swapped'])assert.match((await request('join',{code})).error,/version/)
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
  for(const map of [3,4,5,6,7]){

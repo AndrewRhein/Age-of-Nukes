@@ -8,13 +8,19 @@ export const MINUTES=[15,30,45,60,90]
 export const VICTORIES=['conquest','hq','time']
 const DIGITS='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const BASE=BigInt(DIGITS.length)
-const NATIONS=8,COLORS=12,HEAD=6,PAINT=5
+// The worker queue rules change local replay. Use the spare leading
+// digit of the six-character header so the room title stays the same
+// length. Older clients reject this header as out of range, and their
+// rooms start with 0. The bridge still checks the PC protocol separately.
+const RULES='1',OPTIONS=5,HEAD=RULES.length+OPTIONS
+const NATIONS=8,COLORS=12,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',2],['level',3],['resources',4],['era',3],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
 const write=(n,width)=>{
  let s=''
  for(let i=0;i<width;i++){s=DIGITS[Number(n%BASE)]+s;n/=BASE}
+ if(n)throw RangeError('Room setup exceeds its allotted digits')
  return s
 }
 const read=s=>[...s].reduce((n,c)=>n*BASE+BigInt(DIGITS.indexOf(c)),0n)
@@ -49,13 +55,13 @@ export function encode(o){
   const c=v.seats[i]?.color??free[0],at=free.indexOf(c)
   paint=paint*BigInt(COLORS-i)+BigInt(at);free.splice(at,1)
  }
- return write(head,HEAD)+write(paint,PAINT)+v.seats.map(s=>DIGITS[s.team*NATIONS+s.civ]).join('')
+ return RULES+write(head,OPTIONS)+write(paint,PAINT)+v.seats.map(s=>DIGITS[s.team*NATIONS+s.civ]).join('')
 }
-export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+2)+','+(HEAD+PAINT+MAX_SEATS)+'}$')
+export const CODE=new RegExp('^'+RULES+'[0-9A-Za-z]{'+(OPTIONS+PAINT+2)+','+(OPTIONS+PAINT+MAX_SEATS)+'}$')
 // The match options as World reads them, or null for a code from somewhere else.
 export function decode(code){
- if(!CODE.test(code))return null
- let n=read(code.slice(0,HEAD))
+ if(typeof code!=='string'||!CODE.test(code))return null
+ let n=read(code.slice(RULES.length,HEAD))
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
  if(n)return null
@@ -65,6 +71,7 @@ export function decode(code){
  let paint=read(code.slice(HEAD,HEAD+PAINT))
  const picks=[]
  for(let i=COLORS-1;i>=0;i--){picks[i]=Number(paint%BigInt(COLORS-i));paint/=BigInt(COLORS-i)}
+ if(paint)return null
  const free=Array.from({length:COLORS},(_,i)=>i),colors=picks.map(at=>free.splice(at,1)[0])
  return {map:v.map,size:v.size,conquest:v.mode===1,peace:v.level===0,hard:v.level===2,level:v.level,resources:v.resources,era:v.era,
   pop:POPS[v.pop],victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,humans,
