@@ -10,6 +10,7 @@ export function advantage(k,against){
  if(d.melee&&(v.b||v.armor||v.sea))f*=.3
  if(k==='aa'&&v.air)f*=2.5
  if(k==='rifle'&&(v.armor||v.b))f*=.55
+ if(k==='sniper'&&v.armor)f*=.5
  if(d.against==='foot'&&foot({k:against})||d.against==='armor'&&v.armor)f*=1.8
  if(d.flame)f*=v.b?2:v.armor?.4:1
  return f

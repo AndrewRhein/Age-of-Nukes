@@ -248,7 +248,12 @@ export function service(w,b){
  for(const id of b.berths){
   const u=w.ids[id]
   if(!u||u.hp<=0){b.berths.delete(id);continue}
-  if(u.inside!==b.id||u.flight==='ready')continue
+  if(u.inside!==b.id)continue
+  // Repair for the time actually spent in a working hangar. A berth
+  // alone also belongs to planes on the runway or out on a mission.
+  if(b.k==='airport'&&ready(b)&&u.home===b.id&&u.i===b.i&&fixed(u.k)&&u.hp<u.max)
+   u.hp=Math.min(u.max,u.hp+.5)
+  if(u.flight==='ready')continue
   const firstLaunch=u.flight==='queued'
   if(u.wait>0)u.wait--
   if(u.wait||!free(w,b)||arrival(w,b))continue
@@ -372,7 +377,7 @@ export function report(w,u){
  if(fixed(u.k))return {phase:u.flight||'airborne',bombs:u.bombs??0}
  const planes=Array.from(u.berths||[]).map(id=>w.ids[id]).filter(Boolean)
  return {limit:capacity(u.k),reserved:pending(u),strip:w.ids[u.strip]?.flight||(u.final?'final':'clear'),
-  planes:planes.map(v=>[v.k,v.flight||'airborne',v.wait||0,v.fuel,v.flight==='ready'?v.id:0])}
+  planes:planes.map(v=>[v.k,v.flight||'airborne',v.wait||0,v.fuel,v.flight==='ready'?v.id:0,Math.ceil(v.hp),v.max])}
 }
 
 // The airfield's launch buttons, and a plain right-click with the field

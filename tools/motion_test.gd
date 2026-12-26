@@ -7,6 +7,14 @@ func _init():
   return
  print("Pass: shell paths, mortar and artillery arcs, missiles and torpedoes")
  var clock=preload("res://motion.gd").new()
+ var models=preload("res://visuals.gd")
+ for k in models.AIR_LENGTH:
+  var old_size=2.556*pow(models.AIR_LENGTH[k]/19.,.55)
+  var plane=k in ["fighter","jet","cas","bomber","heavyBomber","kamikaze","airlift","awacs"]
+  if not is_equal_approx(models.air_size(k),old_size*(.85 if plane else 1.)):
+   printerr("Unexpected aircraft size ",k)
+   quit(5)
+   return
  for online in [false,true]:
   clock.reset(online)
   var last=0.

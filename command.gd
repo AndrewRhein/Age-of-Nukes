@@ -829,6 +829,7 @@ func queue_panel(u,x,y,w):
    var plane=ready[j]
    var slot=Rect2(x+label_w+j*step,y+141,step-2,23)
    var hint="Fly to the rally point." if u[19] else "Circle the airfield."
+   if plane.size()>=7:hint="%d/%d HP. "%[plane[5],plane[6]]+hint
    var over=pressable(slot,["jump",int(u[0])] if g.watch.on() else ["dispatch",int(u[0]),int(plane[4])],["info",name_for(plane[0]),"Ready in the hangar."] if g.watch.on() else ["info","Launch "+name_for(plane[0]),hint+" Arrivals have priority."])
    frame(slot,over)
    icon(plane[0],slot.grow(-1))
@@ -1048,6 +1049,7 @@ func tooltip(fields):
    var yy=y+42+row*j
    icon(a[0],Rect2(x+12,yy,row-3,row-3))
    txt(name_for(a[0]),x+52,yy+22,13,IVORY,149)
+   if a.size()>=7:bar(Rect2(x+52,yy+25,140,3),float(a[5])/maxf(1.,a[6]),BLACK,GOLD)
    txt(a[1].capitalize(),x+203,yy+22,12,GOLD,93)
    right("%ds"%ceili((a[2] if a[1]=="servicing" else a[3])*.1),x+298,yy+22,64,13,IVORY)
   return
