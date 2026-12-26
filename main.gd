@@ -1673,7 +1673,7 @@ const EDGE=3.
 const EDGE_SPEED=1050.
 var pointer_inside=true
 func edge_push()->Vector2:
- if pan or minimoving or not pointer_inside or not get_window().has_focus():return Vector2.ZERO
+ if test!="" or pan or minimoving or not pointer_inside or not get_window().has_focus():return Vector2.ZERO
  var p=get_viewport().get_mouse_position()
  var push=Vector2(int(p.x>=size.x-1.-EDGE)-int(p.x<=EDGE),int(p.y>=size.y-1.-EDGE)-int(p.y<=EDGE))
  return push
@@ -3033,7 +3033,7 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   get_tree().quit(0 if test_stage==110 else 8)
+   get_tree().quit(0 if test_stage==109 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]

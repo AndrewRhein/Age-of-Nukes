@@ -23,7 +23,8 @@ const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm"
 const ILLUSTRATED=preload("res://art/illustrated.webp")
 const CELL=96
 const ICON_ROWS=[
- "hq home flats office farm field lumber mine oil refinery market dock university power",
+ # "depot" keeps the slot of the warehouse, which is now part of the market.
+ "hq home flats office farm field lumber mine oil refinery depot market dock university power",
  "hospital camp academy garage mill works airport heliport droneBase port shipyard armory research repair lookout",
  "guard bunker atGun flak samSite coastal lab wall reinforced gate fort silo pipe road bridge",
  "runway outpost fieldRepair construction demolition worker trade fishing cargo truck rifle mg rocket manpad sniper",

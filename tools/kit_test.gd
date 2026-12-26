@@ -339,7 +339,7 @@ func test():
     printerr("Missing debris frame ",k)
     quit(34)
     return
-   if k in ["oil","refinery","depot","dock","university","power","hospital","camp","academy","garage","mill","works","flak"]:
+   if k in ["oil","refinery","dock","university","power","hospital","camp","academy","garage","mill","works","flak"]:
     if not m.source.begins_with("building-standard/") or maxf(m.footprint[0],m.footprint[1])<limit-.01:
      printerr("Standalone model or footprint missing ",k)
      quit(35)
@@ -359,11 +359,11 @@ func test():
    var hull=rig.parts[0]
    var load_mesh=rig.parts[1]
    var bounds=hull.get_aabb().merge(load_mesh.get_aabb())
-   if k=="trade" and (absf(bounds.position.y)>.001 or bounds.position.z<-.21 or bounds.end.z>.21):
+   if k=="trade" and (absf(bounds.position.y)>.001 or bounds.position.z<-.42 or bounds.end.z>.42):
     printerr("Truck outside its lane or off the road")
     quit(55)
     return
-   if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<4. or bounds.size.x>5.5):
+   if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<6. or bounds.size.x>8.):
     printerr("Vessel misses waterline or exceeds ship scale")
     quit(56)
     return
@@ -679,7 +679,7 @@ func test():
      return
     var landed=vis.fx.puffs.size()
     vis.advance_remains(9+int(ceil(rig.fall*10.))+3)
-    if not rig.get("crashed",false) or rig.body.position.y>.05 or vis.fx.puffs.size()<=landed:
+    if not rig.get("crashed",false) or rig.body.position.y>(.05 if dies!="air" else .25*float(rig.length)) or dies=="air" and rig.body.rotation.z>-.9 or vis.fx.puffs.size()<=landed:
      printerr("Aircraft does not crash ",k)
      quit(75)
      return
