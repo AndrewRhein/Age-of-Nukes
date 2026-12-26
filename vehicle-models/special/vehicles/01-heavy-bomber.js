@@ -1,9 +1,9 @@
 // Heavy stealth bomber: tailless flying wing, 21 m long, 52.4 m span, 5.0 m high on its wheels. Nose +X, up +Y, right +Z, metres, ground y = 0. s = metres aft of the nose.
-// BOMB BAY (two closed doors side by side on the belly): centre (x, y, z) = (-0.10, 1.95, 0); each bay 6.0 m long (x 2.90 to -3.10) and 1.58 m wide (|z| 0.10 to 1.68). Drop point (-0.10, 1.80, 0)
+// BOMB BAY (two closed doors side by side on the belly): centre (x, y, z) = (-0.10, 2.00, 0); each bay 6.0 m long (x 2.90 to -3.10) and 1.58 m wide (|z| 0.10 to 1.68). Drop point (-0.10, 1.80, 0)
 // EXHAUST SLOTS: (-4.0, 3.75, +-3.75). LANDING GEAR: everything incl. wells and doors is in one group GEAR, userData.part 'gear'; the belly behind it is closed.
 registerVehicle({ id:'heavy-bomber', name:'Heavy stealth bomber', nation:'United States', role:'Extra heavy bomber — stealth flying wing, single fast bomb run', build(K){
 const X = s => 10.5 - s, SW = 0.042;
-const SKIN = 0x4a4f54, SKINL = 0x51575c, SKIND = 0x43484c, RAM = 0x3d4246, SEAM = 0x2c3034, FAST = 0x3f4448, GLASS = 0x191f25;
+const SKIN = 0x373b3f, SKINL = 0x3d4246, SKIND = 0x313539, RAM = 0x2b2f32, SEAM = 0x1c1f22, FAST = 0x2c3033, GLASS = 0x191f25;
 const {THREE, add, box, cyl, group, paint, M, mats, root} = K;
 const PI = Math.PI, V3 = (x,y,z) => new THREE.Vector3(x,y,z), lerp = (a,b,t) => a + (b-a)*t;
 const team = mats.team, lamp = mats.lamp;
@@ -170,7 +170,7 @@ function pack(f, name, part){
     const m = add(g, mat); m.name = name||''; if(part) m.userData.part = part; out.push(m); });
   return out;
 }
-const under = paint(0x474c50, {flatShading:false, roughness:0.66}), ramM = paint(RAM, {flatShading:false, roughness:0.75}), diel = paint(0x33383c, {flatShading:false, roughness:0.6}), hotM = paint(0x54504a, {flatShading:false, roughness:0.6, metalness:0.3}), hotD = paint(0x4a4743, {flatShading:false, roughness:0.62, metalness:0.3});
+const under = paint(0x34383c, {flatShading:false, roughness:0.66}), ramM = paint(RAM, {flatShading:false, roughness:0.75}), diel = paint(0x24282b, {flatShading:false, roughness:0.6}), hotM = paint(0x413d38, {flatShading:false, roughness:0.6, metalness:0.3}), hotD = paint(0x383532, {flatShading:false, roughness:0.62, metalness:0.3});
 // ================= PLAN VIEW: every edge runs parallel to one of the two leading edges =================
 const SL = 0.65, HS = 26.2, CH = 4.5, TIP = 17.03, RND = 0.5, ab = b => b-RND*(1-Math.exp(-b/RND));
 const N1 = 4.6, P1 = 6.52, N2 = 14.6, C1 = 22.7; // notch, tooth, outer notch, tip corner
@@ -250,9 +250,9 @@ SIDE.forEach(({sd,top:T,bot:U}, i) => { const H = HU[i], EB = 0.6, TB = 0.42, fr
     line(U, [[s0,(b0+b1)/2],[s1,(b0+b1)/2]], gapM, 0.05); [8.6,9.6,10.6,11.6,12.6].forEach(s => line(U, [[s,b0+0.05],[s,b1-0.05]], seamM, 0.03)); [b0+0.09,b1-0.09,(b0+b1)/2-0.09,(b0+b1)/2+0.09].forEach(b => rivets(U, [s0+0.15,b],[s1-0.15,b], 34, 0.018)); [7.9,9.1,10.1,11.1,12.1,13.3].forEach(s => stick(box(0.26,0.03,0.09,0.008), skinL, U, s, b1+0.02, 0.012, V3(1,0,0))); }
   // engine humps: joints, removable covers, blow-in doors, stripe in the team colour along the outer shoulder
   [7.7,9.0,10.4,11.8,13.2].forEach(s => { line(H, stations(-0.92,0.92,0.115).map((q,k) => [s+(k%2?0.13:0),q])); rivets(H, [s+0.28,-0.8],[s+0.28,0.8], 30, 0.018); }); [-0.34,0.34].forEach(q => line(H, [[7.1,q],[14.1,q]])); patch(H, rectQ(9.2,-0.3,10.25,0.3), skinL, 0.007, 8, 8); patch(H, rectQ(11.95,-0.3,13.05,0.3), skinD, 0.007, 8, 8);
-  [-0.17,0.17].forEach(q => { loop(H, rectQ(7.95,q-0.13,8.8,q+0.13), gapM, 0.04); vent(H, 8.38, q, 0.7, 0.32, 9); }); line(H, stations(7.0,14.2,0.4).map(s => [s,0.66]), team, 0.17, 0.02, 0.2);
+  [-0.17,0.17].forEach(q => { loop(H, rectQ(7.95,q-0.13,8.8,q+0.13), gapM, 0.04); vent(H, 8.38, q, 0.7, 0.32, 9); }); line(H, stations(7.0,14.2,0.4).map(s => [s,0.66]), team, 0.17, 0.035, 0.2);
   // team band across the outer wing, both sides of the aircraft
-  patch(T, [[le(17.3)+EB+0.05,17.3],[te(17.3)-1.18,17.3],[te(18.1)-1.18,18.1],[le(18.1)+EB+0.05,18.1]], team, 0.02, 14, 4);
+  patch(T, [[le(17.3)+EB+0.05,17.3],[te(17.3)-1.18,17.3],[te(18.1)-1.18,18.1],[le(18.1)+EB+0.05,18.1]], team, 0.035, 14, 4);
   // air-data ports, sensors, aerial patches, lights, dischargers
   [[1.5,0.35],[1.5,0.7],[2.2,1.15],[2.2,1.45]].forEach(([s,b]) => [T,U].forEach(S => { stick(cyl(0.07,0.07,0.012,16), ramM, S, s, b, 0.008); stick(cyl(0.022,0.022,0.014,10), gapM, S, s, b, 0.013); }));
   [[T,7.2,1.75,0.16],[T,15.2,8.2,0.14],[U,6.2,2.1,0.18],[U,17.2,2.3,0.14]].forEach(([S,s,b,r]) => { stick(cyl(r,r*1.06,0.03,24), diel, S, s, b, 0.01); }); patch(U, rectQ(6.6,3.0,7.0,3.9), diel, 0.008, 5, 5); loop(U, rectQ(6.6,3.0,7.0,3.9), seamM, 0.035); patch(T, [[le(8)+0.75,8],[le(8)+1.2,8],[le(9.2)+1.2,9.2],[le(9.2)+0.75,9.2]], diel, 0.009, 5, 5);

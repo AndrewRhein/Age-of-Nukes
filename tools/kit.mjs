@@ -401,6 +401,12 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  folder=from||folder
  const model=load(folder,id),{root,spec,groups}=model,d=types[k]
  const rotor=k==='apache'||k==='lift'
+ // The anchor and most of its chain lie too deep to see.
+ if(k==='seaMine'){
+  const deep=[]
+  root.traverse(o=>{if(o.isMesh&&new THREE.Box3().setFromObject(o).max.y<-1)deep.push(o)})
+  for(const o of deep)o.parent.remove(o)
+ }
  // How finely camouflage is cut into triangles, in tiles.
  if(own?.patch&&!d.air)model.fine=own.patch
  // Lifts dark army paint to the brightness of the shared vehicles. One number, or one each for red, green and blue.
@@ -487,7 +493,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   }
   muzzle=end.sub(pivot)
  }else if(tip)muzzle=world(socket?groups[socket]:root,tip).sub(pivot)
- else if(d.damage){
+ else if(d.damage&&!d.buoy){
   const socket=own?own.sockets[k]:{apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],heavyBomber:[-.1,1.8,0],
    fighter:[1.5,1.5,0],jet:[1,1.4,0],strikeDrone:[.5,.82,-1.65]}[k]
   if(!socket)throw Error('Missing launch socket for '+k)

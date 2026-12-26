@@ -101,7 +101,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `special` | Special forces | Military academy | Modern Day | 15 | us-seal |
 | `flamer` | Flamethrower | Barracks | 1970s | 10 | ru-rpo |
 
-## Vehicles (15)
+## Vehicles (17)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -120,8 +120,10 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `sam` | Mobile SAM launcher | Artillery factory | Modern Day | 18 | pantsir-s1 |
 | `radar` | Mobile radar | Vehicle factory | 2000s | 26 | pantsir-s1 |
 | `recovery` | Recovery vehicle | Vehicle factory | 2000s | 10 | btr-mdm |
+| `superTank` | Super heavy tank | Tank factory | Modern Day | 11 | super-tank |
+| `superArty` | Super heavy artillery | Artillery factory | Modern Day | 15 | super-arty |
 
-## Air (11)
+## Air (14)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -136,11 +138,15 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `bomber` | Strategic bomber | Airfield | 2000s | 15 | b2-spirit |
 | `airlift` | Transport aircraft | Airfield | 2000s | 13 | c17 |
 | `awacs` | Early warning aircraft | Airfield | Modern Day | 32 | e3-sentry |
+| `heavyBomber` | Heavy bomber | Airfield | Modern Day | 16 | heavy-bomber |
+| `shahed` | Heavy one-way drone | Drone facility | Modern Day | 10 | jet |
+| `kamikaze` | One-way attack plane | Airfield | Modern Day | 12 | jet |
 
-## Navy (11)
+## Navy (12)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
+| `seaMine` | Sea mine | Patrol boat | 1970s | 2 | sea-mine |
 | `boat` | Patrol boat | Naval yard | 1970s | 15 | us-pt |
 | `landing` | Landing craft | Naval yard | 1970s | 13 | zubr |
 | `corvette` | Corvette | Naval yard | 2000s | 16 | se-visby |

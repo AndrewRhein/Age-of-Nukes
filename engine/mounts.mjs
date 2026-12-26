@@ -65,6 +65,16 @@ export const mounts={
   0,
   0
  ],
+ "superTank": [
+  0.099,
+  0,
+  0
+ ],
+ "superArty": [
+  -0.55125,
+  0,
+  0
+ ],
  "atGun": [
   0,
   0,
