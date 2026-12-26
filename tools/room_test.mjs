@@ -32,7 +32,7 @@ globalThis.fetch=async(_,options)=>{
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   name=title;data={room:{name},seat:0}
  }
- else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN44 '+'X'.repeat(9)+' Game'}]}
+ else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN45 '+'X'.repeat(9)+' Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
  else if(op==='join'&&code==='teams')data={room:{name,code,start:1000,seed:42,map:0,
   players:[0,1,2,3].map(civ=>({name:'Seat '+civ,civ}))},seat:0}

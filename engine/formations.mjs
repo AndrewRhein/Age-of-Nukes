@@ -29,6 +29,28 @@ export function slots(members,goal,shape,spacing,origin=u=>u,facing){
  return result
 }
 function pick({x,y}){return {x,y}}
+
+// Shift the entire shape away from the edge. If it is wider than the
+// whole battlefield, scale both axes together before choosing its center.
+export function fit(plan,x,y,edge){
+ const lo=1,hi=edge-1
+ let left=x,right=x,top=y,bottom=y
+ for(const slot of plan){
+  left=Math.min(left,slot.x);right=Math.max(right,slot.x)
+  top=Math.min(top,slot.y);bottom=Math.max(bottom,slot.y)
+ }
+ const scale=Math.min(1,(hi-lo)/(right-left),(hi-lo)/(bottom-top))
+ const bound=(v,a,b)=>Math.min(b,Math.max(a,v))
+ const cx=bound(x,lo+(x-left)*scale,hi-(right-x)*scale)
+ const cy=bound(y,lo+(y-top)*scale,hi-(bottom-y)*scale)
+ plan.center={x:cx,y:cy}
+ if(cx===x&&cy===y&&scale===1)return
+ for(const slot of plan){
+  slot.x=bound(cx+(slot.x-x)*scale,lo,hi)
+  slot.y=bound(cy+(slot.y-y)*scale,lo,hi)
+ }
+}
+
 // The most common formation among the units wins; ties go to the earlier
 // entry of the list, so Line beats the others. Units never told otherwise
 // stand in Line.

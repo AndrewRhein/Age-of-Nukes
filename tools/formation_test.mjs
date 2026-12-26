@@ -76,6 +76,62 @@ console.log('Pass: Box re-forms on the spot, faces the heading and is kept for l
 }
 console.log('Pass: mixed selections use the most common formation; named formations and single units')
 
+// A destination at the boundary should move the whole formation inward.
+// Preview, immediate and Shift-queued orders must share the same ranks.
+for(const [x,y,queue] of [[1,1,false],[207,1,true],[207,207,false],[1,207,true]]){
+ const w=arena()
+ const g=Array.from({length:25},(_,i)=>w.add(0,'rifle',28+i%5*1.04,28+Math.floor(i/5)*1.04))
+ const ids=g.map(u=>u.id)
+ w.recount()
+ if(queue){
+  w.command(0,{kind:'go',what:'box',ids,x:3800,y:3800})
+  w.command(0,{kind:'go',what:'box',ids,x:4800,y:4300,queue:true})
+ }
+ const c={kind:'go',what:'box',ids,x:x*100,y:y*100,queue}
+ const origin=u=>queue?u.route.at(-1):u
+ const raw=slots(g,{x,y},'box',1.04,origin)
+ const preview=w.markers(0,c)
+ assert.equal(new Set(preview.map(String)).size,g.length,'destination slots pile up in a corner')
+ const heading=raw.heading
+ w.command(0,c)
+ const orders=g.map(u=>queue?u.route.at(-1):u.dest)
+ assert.deepEqual(orders.map(key).sort(),preview.map(String).sort())
+ const rawById=new Map(raw.map(p=>[p.unit.id,p]))
+ const shift={x:orders[0].x-rawById.get(g[0].id).x,y:orders[0].y-rawById.get(g[0].id).y}
+ for(const [i,order] of orders.entries()){
+  const want=rawById.get(g[i].id)
+  assert(order.x>=1&&order.x<=207&&order.y>=1&&order.y<=207)
+  assert(Math.abs(order.x-want.x-shift.x)<1e-9&&Math.abs(order.y-want.y-shift.y)<1e-9,'corner changed formation spacing')
+  const march=queue?order.march:g[i].march
+  const face=queue?order.facing:g[i].facing
+  assert(Math.abs(march.x-x-shift.x)<1e-9&&Math.abs(march.y-y-shift.y)<1e-9)
+  assert(Math.abs(face-heading)<1e-9)
+ }
+ if(x===1&&y===1){
+  run(w,340)
+  assert(g.every(u=>u.job==='idle'&&Math.hypot(u.x-u.dest.x,u.y-u.dest.y)<2),'troops failed to settle near their corner slots')
+  const gap=Math.min(...g.flatMap((u,i)=>g.slice(i+1).map(a=>Math.hypot(a.x-u.x,a.y-u.y))))
+  assert(gap>.34,'troops overlapped at the map corner')
+ }
+}
+console.log('Pass: corner moves and queued previews preserve facing, spacing and the shared route goal')
+
+// A wide 2,000-unit formation can exceed the playable square. Fit it
+// uniformly so rows and columns still have distinct destination slots.
+{
+ const w=arena()
+ const g=Array.from({length:2000},(_,i)=>w.add(0,'tank',60+i%40*2,40+Math.floor(i/40)*2))
+ const raw=slots(g,{x:144,y:198},'staggered',w.spacing(g),u=>u,Math.PI/2)
+ const plan=w.positions(g,{what:'staggered'},144,198,Math.PI/2)
+ assert.equal(new Set(plan.map(key)).size,g.length)
+ assert(plan.every(s=>s.x>=1&&s.x<=207&&s.y>=1&&s.y<=207))
+ const width=list=>Math.max(...list.map(p=>p.x))-Math.min(...list.map(p=>p.x))
+ const depth=list=>Math.max(...list.map(p=>p.y))-Math.min(...list.map(p=>p.y))
+ assert(width(raw)>206&&Math.abs(width(plan)-206)<1e-9)
+ assert(Math.abs(width(plan)/width(raw)-depth(plan)/depth(raw))<1e-9)
+}
+console.log('Pass: 2,000-unit formations fit the map without repeated slots')
+
 // A group marches at its slowest member's pace. Without it the humvees
 // arrived long before the artillery; now the group arrives together.
 {

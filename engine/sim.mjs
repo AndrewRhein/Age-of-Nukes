@@ -34,7 +34,7 @@ export const POP=2000, T=10, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
 import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT,maps} from './roster.mjs'
-import {slots,formations,common} from './formations.mjs'
+import {slots,fit,formations,common} from './formations.mjs'
 export * from './roster.mjs'
 export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
 const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math.round(x*10000)/10000;
@@ -427,7 +427,8 @@ export class World{
   const asked=String(c.what||'').split(' ')[0]
   const shape=formations.includes(asked)?asked:common(group)
   const plan=slots(group,{x,y},shape,this.spacing(group),u=>c.queue&&u.route.at(-1)||u,facing)
-  for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
+  if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
+  else fit(plan,x,y,N)
   return plan
  }
  // Local feedback uses the same facing, spacing, queued origins and bounds
@@ -562,6 +563,7 @@ export class World{
    // Plain moves and attack-moves keep the group together on the way.
    const together=!seats&&!fields&&!patch&&!mode&&!(tar&&tar.i!==i)?{land:convoy(group.filter(u=>!types[u.k].air&&!types[u.k].sea),this),sea:convoy(group.filter(u=>types[u.k].sea),this)}:null
    const plan=this.positions(group,c,x,y)
+   if(march&&!assault&&plan.center){march.x=plan.center.x;march.y=plan.center.y}
    for(const slot of plan){
     let u=slot.unit
     if(u.job==='fuel')continue
@@ -576,8 +578,8 @@ export class World{
     }
     if(patch&&c.queue&&u.k==='worker'&&!mode){order.patch=patch;order.spread=spread}
     if(march){
-     march.rx=Math.max(march.rx,Math.abs(order.x-x))
-     march.ry=Math.max(march.ry,Math.abs(order.y-y))
+     march.rx=Math.max(march.rx,Math.abs(order.x-(assault?x:march.x)))
+     march.ry=Math.max(march.ry,Math.abs(order.y-(assault?y:march.y)))
      if(assault){order.x+=tar.x-x;order.y+=tar.y-y}
     }
     if(c.queue&&(u.route.length||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
