@@ -38,6 +38,10 @@ var units={}
 var units_in_view=[]
 # Those in view that need a pose every frame.
 var others=[]
+var others_next=[]
+var steps=[]
+var step_at=0
+var step_share=300
 var view_dirty=true
 var nodes={}
 var resource_grid
@@ -310,7 +314,9 @@ func receive(p):
   state={}
   units.clear()
   units_in_view.clear()
-  others.clear()
+  others=[]
+  steps=[]
+  step_at=0
   last_seen.clear()
   scouted_buildings.clear()
   survey=0
@@ -393,7 +399,7 @@ func receive(p):
   lap("  scenery")
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   # The panel's lists can wait for a frame that has no news to digest.
-  if deck_due or not deck.buttons:deck.update_data()
+  if deck_due or motion.frames.is_empty():deck.update_data()
   deck_due=true
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
@@ -552,11 +558,18 @@ func on_screen(p,pad):
 # changes between packets while the camera is still.
 func update_units_in_view():
  units_in_view.clear()
+ # The view is a box in these two screen directions (see screen()).
+ var wide:float=(size.x*.5+170*zoom)/(20.*zoom)
+ var tall:float=(size.y*.5+170*zoom)/(10.*zoom)
+ var across:float=focus.x-focus.y
+ var down:float=focus.x+focus.y
+ var known=vis.objs
  for id in units:
   var u=units[id]
-  if on_screen(Vector2(u[3],u[4]),170*zoom):
-   units_in_view.append(u)
-  elif vis.objs.has(id):vis.remove(id)
+  var x:float=u[3]
+  var y:float=u[4]
+  if absf(x-y-across)<=wide and absf(x+y-down)<=tall:units_in_view.append(u)
+  elif known.has(id):vis.remove(id)
  view_dirty=false
 
 func adjust_view():
@@ -585,7 +598,7 @@ func lap(name):
  var now=Time.get_ticks_usec()
  if name!="":
   var a=laps.get(name,[0,0,0])
-  laps[name]=[a[0]+now-lap_from,maxi(a[1],now-lap_from),a[2]+1]
+  laps[name]=[a[0]+now-lap_from,maxi(a[1],now-lap_from),a[2]+int(now-lap_from>6000)]
  lap_from=now
 
 func _process(dt):
@@ -595,7 +608,7 @@ func _process(dt):
   if order_marks[i].age>=.66:order_marks.remove_at(i)
  var before=int(state.get("tick",-1))
  network()
- if deck_due and int(state.get("tick",-1))==before:
+ if deck_due and page=="game" and int(state.get("tick",-1))==before:
   deck_due=false
   lap("")
   deck.update_data()
@@ -638,11 +651,21 @@ func _process(dt):
   # Soldiers and hulls move by the match clock between steps. Everything else
   # is posed each frame.
   if view_changed or motion.stepped:
-   others.clear()
-   for u in units_in_view:
-    var id=int(u[0])
-    if not vis.crowd.plot(u,motion.prev.get(id),motion.following.get(id),motion.from_tick,motion.to_tick,visual_clock):others.append(u)
+   # A big army takes its next step over two or three frames. The shaders
+   # carry the rest on in a straight line until their turn comes.
+   steps=units_in_view
+   step_at=0
+   others_next=[]
+   step_share=maxi(300,ceili(steps.size()/(1. if view_changed else 3.)))
    motion.stepped=false
+  if step_at<steps.size():
+   var last=mini(steps.size(),step_at+step_share)
+   for i in range(step_at,last):
+    var u=steps[i]
+    var id=int(u[0])
+    if not vis.crowd.plot(u,motion.prev.get(id),motion.following.get(id),motion.from_tick,motion.to_tick,visual_clock):others_next.append(u)
+   step_at=last
+   if step_at>=steps.size():others=others_next
   for u in others:
    var pose=motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u
    if u[1]=="silo" and u[14]>0:
@@ -2574,7 +2597,7 @@ func qa():
     var on={}
     for u in units_in_view:on[u[1]]=on.get(u[1],0)+1
     print("PERF units ",units.size()," in view ",units_in_view.size()," objects ",vis.objs.size()," frames ",n," ms/frame ",elapsed*1000./n," draws ",crowd_seen.draws/n," triangles ",int(crowd_seen.tris/n)," render cpu ms ",crowd_seen.cpu/n)
-    for name in laps:print("PERF ",name," mean ",laps[name][0]/n/1000.," ms, worst ",laps[name][1]/1000.)
+    for name in laps:print("PERF ",name," mean ",laps[name][0]/n/1000.," ms, worst ",laps[name][1]/1000.,"  over 6 ms: ",laps[name][2])
     print("PERF view ",on)
     snap_qa("view")
     get_tree().quit()

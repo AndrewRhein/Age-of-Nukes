@@ -19,10 +19,12 @@ void vertex(){
  // Bar width, bar height over the feet, ring radius.
  look=vec3(clamp(23.*view_zoom,19.,97.),(armor?1.05:.86)*24.49*view_zoom+4.,view_zoom*(armor?23.:10.));
  vec4 clip=PROJECTION_MATRIX*VIEW_MATRIX*vec4(step_place(MODEL_MATRIX,t),1.);
- vec2 foot=floor((clip.xy/clip.w*vec2(.5,-.5)+.5)*VIEWPORT_SIZE+.5);
+ // Which way is up differs between drawing to the window and to a texture.
+ vec2 way=vec2(1.,-sign(PROJECTION_MATRIX[1].y));
+ vec2 foot=floor((clip.xy/clip.w*way*.5+.5)*VIEWPORT_SIZE+.5);
  vec2 lo=vec2(-max(look.x*.5+6.,look.z+3.),-look.y-3.),hi=vec2(-lo.x,look.z*.5+3.);
  px=mix(lo,hi,VERTEX.xy+.5);
- POSITION=vec4(((foot+px)/VIEWPORT_SIZE*2.-1.)*vec2(1.,-1.),clip.z/clip.w,1.);
+ POSITION=vec4(((foot+px)/VIEWPORT_SIZE*2.-1.)*way,clip.z/clip.w,1.);
 }
 void fragment(){
  vec4 c=vec4(0.);

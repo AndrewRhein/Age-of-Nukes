@@ -23,7 +23,7 @@ func run():
   root.size=Vector2i(width,750)
   for i in 4:
    game.mouse=game.screen(pt)
-   game.hud.queue_redraw()
+   game.dash_age=1.
    await process_frame
   if game.pipe_gap(game.at(game.screen(pt))).size()!=2 or game.pipe_gap(pt+Vector2.DOWN):
    quit(2)
@@ -51,7 +51,7 @@ func run():
   for r in 3:
    var supply=game.deck.buttons.filter(func(b):return b[1]==["resource",r])
    game.mouse=supply[0][0].get_center()
-   game.hud.queue_redraw()
+   game.dash_age=1.
    await process_frame
    await process_frame
    if not game.deck.hover or game.deck.hover[2]!=["crew",r]:
@@ -90,7 +90,7 @@ func run():
   if game.pick(p)!=node[0]:continue
   game.choose(p)
   while not game.state.inspection:await process_frame
-  game.hud.queue_redraw()
+  game.dash_age=1.
   await process_frame
   if game.state.inspection[0]!=node[0] or game.state.inspection[2]!=4400 or game.selected:
    quit(9)
@@ -148,7 +148,7 @@ func run():
  if game.last_seen or game.vis.objs.has(78000):
   quit(15)
   return
- game.hud.queue_redraw()
+ game.dash_age=1.
  await process_frame
  await process_frame
  for k in ["homebase","production","workers","army","idle","map"]:
@@ -177,7 +177,7 @@ func run():
  await process_frame
  await process_frame
  game.deck.page=1
- game.hud.queue_redraw()
+ game.dash_age=1.
  await process_frame
  await process_frame
  if not game.deck.buttons.any(func(b):return b[1]==["do","hq"]):

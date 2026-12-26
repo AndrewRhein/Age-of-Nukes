@@ -9,10 +9,9 @@ var waiting:Array[PackedByteArray]=[]
 var ready:Array=[]
 var closing:=false
 
-func _init():
- thread.start(work)
-
+# Started with the first message, so a scene without an engine has no thread.
 func give(line:PackedByteArray):
+ if not thread.is_started():thread.start(work)
  lock.lock()
  waiting.append(line)
  lock.unlock()

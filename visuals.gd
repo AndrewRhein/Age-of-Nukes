@@ -296,8 +296,10 @@ func battlefield(info):
  reset()
  outlines=preload("res://outlines.gd").new()
  scene.add_child(outlines)
- crowd=preload("res://crowd.gd").new(self)
- scene.add_child(crowd)
+ # Matches draw in batches. Scenes that pose single units themselves do not.
+ if info.get("init",false):
+  crowd=preload("res://crowd.gd").new(self)
+  scene.add_child(crowd)
  if int(info.get("n",208))!=mapn:resize_map(int(info.get("n",208)))
  throttle=info.stress
  roster=info.players

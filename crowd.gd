@@ -262,7 +262,7 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  if p.kind==OTHER:return false
  if b==null:b=u
  if a==null:a=b
- if is_same(p.a,a) and is_same(p.b,b) and not p.busy:return true
+ if is_same(p.a,a) and is_same(p.b,b) and (not p.busy or t0==p.t0 and t1==p.t1):return true
  var fresh:bool=p.a==null
  if fresh:
   p.ground1=vis.deck_height(a[3],a[4])
@@ -377,7 +377,7 @@ func sync(rig):
  if p==null or p.kind==OTHER or p.a==null:return
  var a=p.a
  var b=p.b
- var t:=clampf((clock-p.t0)/maxf(p.t1-p.t0,.001),0.,1.)
+ var t:=clampf((clock-p.t0)/maxf(p.t1-p.t0,.001),0.,1.4)
  rig.yaw=lerp_angle(a[5],b[5],t)
  rig.gun=lerp_angle(a[6],b[6],t)
  rig.fire=maxf(0.,(clock-p.fired)*.1)
