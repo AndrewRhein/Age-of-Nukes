@@ -1727,17 +1727,19 @@ func footprint(u):
  if u[1]=="airport" and vis.facing(u)%2:return Vector2(d.size,d.span)
  return Vector2(d.get("span",d.size),d.size)
 
-func hit(p,u):
- var pos=Vector2(u[3],u[4])
+const PICK_MIN=11.
+const PICK_WIDE=21.
+
+func hit(p,u,ground=null):
  var d=db.types[u[1]]
  if d.get("b",false):
-  var rel=(at(p)-pos).abs()
+  var rel=((at(p) if ground==null else ground)-Vector2(u[3],u[4])).abs()
   var extent=footprint(u)*.5
   if rel.x>extent.x or rel.y>extent.y:return INF
   return (499. if u[1]=="gate" else 500.)+rel.length()
  var shape=band(u)
  var r=(p-shape[0]+Vector2(0,shape[1]*.4)).length()
- return r if r<maxf(11.,zoom*(21 if vis.lengths.has(u[1]) or d.get("armor",false) else 12)) else INF
+ return r if r<maxf(PICK_MIN,zoom*(PICK_WIDE if vis.lengths.has(u[1]) or d.get("armor",false) else 12.)) else INF
 func visible_resource(id):
  if not nodes.has(id) or not vis.objs.has(id):return false
  var n=nodes[id]
@@ -1746,15 +1748,25 @@ func visible_resource(id):
 func pick(p):
  var best=-1
  var score=INF
- for u in units.values():
-  if not vis.objs.has(int(u[0])):continue
+ # Screen X depends only on world X minus Z. Test that strip first
+ # against the displayed rig, including interpolated ships and aircraft.
+ # Leave a small margin for projection rounding at the map edges.
+ var tile=at(p)
+ var column=tile.x-tile.y
+ var reach=maxf(PICK_MIN/zoom,PICK_WIDE)/20.+.001
+ for id in units:
+  var rig=vis.objs.get(id)
+  if rig==null:continue
+  var u=units[id]
   if u[1]=="fpv" and own(u):continue
-  var f=hit(p,u)
-  if f<score:best=int(u[0]);score=f
+  if not db.types[u[1]].get("b",false):
+   var pos:Vector3=rig.root.position
+   if absf(pos.x-pos.z-column)>reach:continue
+  var f=hit(p,u,tile)
+  if f<score:best=id;score=f
  if best==-1 and resource_grid:
   var depth=-INF
   var highest=-INF
-  var tile=at(p)
   var ray_origin=Vector3(tile.x,0.,tile.y)+VIEW_OFFSET*6.
   for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom):
    if not visible_resource(id):continue

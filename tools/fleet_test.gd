@@ -18,6 +18,12 @@ class Selection extends "res://main.gd":
  func band(u):return [Vector2(u[3],u[4]),0.]
  func flash(_text):pass
 
+class Picker extends "res://main.gd":
+ var projections=0
+ func band(u):
+  projections+=1
+  return super.band(u)
+
 class Tiles extends "res://visuals.gd":
  var updates=0
  func _init(parent):
@@ -74,6 +80,47 @@ func check_selection():
  check(game.selected==[2,1]+expected,"Recall moved existing members or retained a dead unit")
  game.select_box(Rect2(1,0,1,20),false)
  check(game.selected==[1],"Replacement drag kept a stale selection")
+ for child in [game.camera,game.world,game.hud,game.ui]:child.free()
+ game.free()
+
+func check_picking():
+ var game=Picker.new()
+ game.session={"seat":0}
+ game.vis={"objs":{},"lengths":{"ship":true}}
+ game.db={"types":{"ship":{"sea":true},"jet":{"air":true},"fpv":{},"gate":{"b":true}}}
+ game.focus=Vector2(230.25,220.75)
+ # A ship has already moved in the snapshot, but its displayed hull has
+ # not caught up. A second ship behind it must not win an exact tie.
+ for id in range(1,101):
+  game.units[id]=row(id,"ship")
+  var pos=Vector3(230.,0.,220.) if id<=2 else Vector3(210.,0.,230.)
+  game.vis.objs[id]={"root":{"position":pos},"body":{"position":Vector3.ZERO}}
+ for z in [.45,1.632,6.,32.]:
+  game.zoom=z
+  var center=game.screen(Vector2(230.,220.))-Vector2(0,1.05*24.49*z*.4)
+  var edge=Vector2.RIGHT*maxf(11.,21.*z)
+  game.projections=0
+  check(game.pick(center+edge*.999)==1,"Missed the visible hull or changed tie order")
+  check(game.projections==2,"Projected units in distant screen columns")
+  check(game.pick(center-edge*1.001)==-1,"Expanded the hit radius")
+ game.zoom=1.
+ game.vis.objs.clear()
+ game.units.clear()
+ var gate=row(7,"gate")
+ gate[14]=1
+ game.units[7]=gate
+ game.vis.objs[7]={}
+ check(game.pick(game.screen(Vector2(12.99,10.)))==7,"Missed a gate end")
+ check(game.pick(game.screen(Vector2(13.01,10.)))==-1,"Picked beyond a gate")
+ game.units[8]=row(8,"jet")
+ game.units[9]=row(9,"fpv")
+ for id in [8,9]:game.vis.objs[id]={"root":{"position":Vector3(10.,0.,10.)},"body":{"position":Vector3.UP*2.5}}
+ var air=game.screen(Vector2(10.,10.),2.5)-Vector2(0,.86*24.49*.4)
+ check(game.pick(air)==8,"Missed an airborne target")
+ game.vis.objs.erase(8)
+ check(game.pick(air)==-1,"Picked a hidden plane or own FPV")
+ game.units[9][2]=1
+ check(game.pick(air)==9,"Enemy FPV is not targetable")
  for child in [game.camera,game.world,game.hud,game.ui]:child.free()
  game.free()
 
@@ -145,7 +192,8 @@ func _init():
 
 func run():
  check_selection()
+ check_picking()
  check_tiles()
  check_ships()
- if not failures:print("Pass: ordered selections, static and animated tiles, ship motion, cargo scale and shared wakes")
+ if not failures:print("Pass: pointer hits, ordered selections, static and animated tiles, ship motion, cargo scale and shared wakes")
  quit(1 if failures else 0)
