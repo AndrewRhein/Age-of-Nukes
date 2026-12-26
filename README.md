@@ -223,6 +223,8 @@ Computer players run the same economy, queues, market and rules as you. They get
 
 Workers cut off from their assigned patch give it six seconds to reopen, then take reachable work if they are empty-handed. They keep loaded cargo for delivery and continue retrying the original job if no alternative is reachable.
 
+Computer players wait to repair pipes near spotted raiders and can keep restoring oil elsewhere while they defend the attacked district.
+
 **Trade.** They sell surplus goods and buy what they lack at the shared market prices. Once the city stands they join their market to a distant one with a road and run ten or more trade trucks for Steel. On island maps they use fishing boats and container ships. Cutting that road or sinking those ships hurts them.
 
 **Counters.** Dogs, scouts and drones look for your army, and the army they train answers what they have seen: anti-air for aircraft, rockets and armor for tanks, machine guns and splash for infantry. Choices come from each unit's own weapon, armor, range and price, so a new nation or unit needs no special list. Each computer player also has a style of its own (armor, infantry, artillery, airborne, raiding or balanced).
@@ -230,6 +232,8 @@ Workers cut off from their assigned patch give it six seconds to reopen, then ta
 **War.** They gather an army at a camp, compare it with what they know of yours, and march when the odds are good. It forms up out of range and goes in together, often with a second group from another side, sends reinforcements while it is winning and pulls back when it is losing. The first offensive usually comes after seven to nine minutes in a Standard Skirmish and sooner on Veteran, in Conquest and in later eras. Between offensives, small groups of five to nine slip around known defenses to burn a refinery, an oil well, a market or trade trucks, helicopters land squads behind the lines, and aircraft strike guarded targets. When you attack and lose, expect a counterattack. Computer teammates help each other. Peaceful computer players only defend themselves.
 
 Computer-controlled strike wings use the planes that have enough fuel to reach the target and get home. They can send aircraft from the hangar, runway or air, and avoid heavy concentrations of reported air defenses. They check moving targets against current sightings and fly toward the last known position of hidden buildings. Fighters can peel off to intercept aircraft spotted near their own city. Air transports and early warning planes keep their assignments.
+
+Computer-controlled FPV operators use shared team vision and favor targets that an allied drone is not already tracking.
 
 **Defense.** Nearby troops answer an attack in proportion to it and use weapons that can engage the raiders. A purely airborne attack brings out anti-air weapons while armor can continue its assignment. Workers move away from weapons that can hit them, then return. Damaged buildings are repaired. They can rebuild a lost HQ and try another oil field when one runs dry. Lone raids will not beat them, but a feint can pull their army out of place.
 

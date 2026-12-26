@@ -1,13 +1,14 @@
 // Computer players: the city, trade, what they know, what they train and how
 // they fight. Whole matches run for minutes, so each one checks many things.
 import assert from 'node:assert/strict'
-import {World,types} from '../engine/sim.mjs'
+import {World,cell,types} from '../engine/sim.mjs'
 import {quote,BASE} from '../engine/market.mjs'
 import {rating,odds,force} from '../engine/counters.mjs'
 import {expected,garrison,corridor} from '../engine/intel.mjs'
 import {ceiling} from '../engine/commander.mjs'
 import {roadway} from '../engine/city.mjs'
 import {MAX_FUEL,recall} from '../engine/airfields.mjs'
+import {plan,point,refresh,reserve} from '../engine/oil.mjs'
 
 const start=(options={})=>new World({
  players:[{civ:0},{civ:1,bot:true}],seed:921,map:0,conquest:true,...options
@@ -456,3 +457,68 @@ for(const k of ['fighter','apache']){
  assert.equal(repair,k==='fighter','city repair responded incorrectly to '+k)
 }
 console.log('Pass: bot defense and repairs distinguish air weapons, ground threats and dense contacts')
+
+// A raid at the opening well must not shut down repairs across the map.
+// Leave the cut within reach of the raiders alone while fixing the other.
+{
+ const w=start(),p=w.players[1],seat=p.id
+ const halls=w.players.map(a=>a.hq)
+ w.owned=halls.slice();w.objs=halls.slice();w.ids=Object.fromEntries(halls.map(a=>[a.id,a]))
+ w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0);w.reserves.clear()
+ for(const hall of halls)w.footprint(hall,j=>w.block[j]=hall.id)
+ w.layoutChanged()
+ p.stock.fill(5000)
+ const split=(x,y)=>{
+  assert(reserve(w,x,y))
+  const pad=w.reserves.get(cell(x,y)),pump=w.add(seat,'oil',pad.x,pad.y)
+  const refinery=w.add(seat,'refinery',x+10.5,y+.5)
+  const route=plan(w,seat,cell(pump.x,pump.y),cell(refinery.x,refinery.y))
+  assert(route.length>=3)
+  const pipes=route.map(j=>{const a=point(j);return w.add(seat,'pipe',a.x,a.y)})
+  const cut=pipes[1]
+  return {pad,pump,cut}
+ }
+ const near=split(171,146),far=split(171,176)
+ p.pad=near.pad
+ const tank=w.add(0,'tank',near.cut.x,near.cut.y+4)
+ tank.stance='passive'
+ const worker=w.add(seat,'worker',far.cut.x,far.cut.y+4)
+ refresh(w)
+ assert(near.pump.linked&&far.pump.linked)
+ near.cut.hp=far.cut.hp=0
+ w.tick=40;w.recount();w.step();refresh(w);w.ai(p)
+ assert(p.mind.threats.some(a=>a.id===tank.id),'the raid must be in sight')
+ assert(w.fields[cell(far.cut.x,far.cut.y)],'safe remote repair was skipped during a local raid')
+ assert.equal(w.fields[cell(near.cut.x,near.cut.y)],0,'the bot sent a worker under fire')
+ assert.equal(worker.job,'build')
+ tank.hp=0
+ for(let t=0;t<650&&!near.pump.linked;t++)w.step()
+ assert(near.pump.linked&&far.pump.linked,'both networks should deliver oil once the raid is over')
+}
+console.log('Pass: bot oil repairs continue in safe districts during a raid')
+
+// An allied scout can supply the last stretch of vision. The operator
+// shares target reservations with allies and should leave the market alone.
+for(const expected of ['tank','arty',null]){
+ const w=start({players:[{civ:0},{civ:1,bot:true,team:1},{civ:2,team:1}]}),p=w.players[1]
+ const operator=w.add(1,'operator',105.5,105.5)
+ const tank=w.add(0,'tank',121.5,105.5),arty=w.add(0,'arty',124.5,108.5)
+ const market=w.add(0,'market',122.5,102.5)
+ if(expected){
+  w.add(2,'scout',126.5,105.5)
+  if(expected==='arty'){
+   const drone=w.add(2,'fpv',117.5,105.5)
+   drone.lock=tank.id
+  }
+ }
+ w.recount();w.ai(p)
+ assert.equal(p.mind.sighted.some(a=>a.id===tank.id),Boolean(expected),'fixture must distinguish team sight from fog')
+ assert.equal(w.ids[operator.target]?.k??null,expected)
+ if(expected){
+  w.idle(operator);tank.hp=arty.hp=0
+  w.recount();w.ai(p)
+  assert(p.mind.sighted.some(a=>a.id===market.id))
+  assert.notEqual(operator.target,market.id,'opportunistic drone order targeted a market')
+ }
+}
+console.log('Pass: drone operators use team sightings and split live strikes')

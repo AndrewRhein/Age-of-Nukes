@@ -485,8 +485,10 @@ func dispatch_effects():
   if event.t>motion.cursor+1.5:break
   if event.k in vis.WINDUP and event.has("tx"):
    vis.aim_launch(event,1.-smoothstep(.03,1.5,event.t-motion.cursor))
- while waiting_fx and waiting_fx.front().t<=motion.cursor+.03:
-  var f=waiting_fx.pop_front()
+ var due=0
+ for f in waiting_fx:
+  if f.t>motion.cursor+.03:break
+  due+=1
   # Keep the strategic strike even when the camera is elsewhere.
   if f.get("nuclear",false):
    vis.fx.detonate(Vector3(f.x,0.,f.y),f.t*.1,float(f.radius))
@@ -531,6 +533,8 @@ func dispatch_effects():
    if flat.length()>1.:end-=flat.normalized()*.35
   vis.fx.fire(start,end,f.k,opts)
   if vis.fx.rounds.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
+ # Drop the consumed prefix once, even when hundreds of weapons fire together.
+ if due:waiting_fx=waiting_fx.slice(due)
 
 const VIEW_OFFSET=Vector3(1.,.81649658,1.)
 func move_camera():

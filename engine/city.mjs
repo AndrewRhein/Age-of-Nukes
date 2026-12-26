@@ -337,11 +337,12 @@ function develop(w,p,m,s){
 // Wells, pipes and repairs. The first field is by the headquarters; later
 // ones follow the towns out, and every pump joins the same network.
 function oilworks(w,p,m,s){
+ const hands=s.hands.filter(u=>!s.hired.has(u.id))
+ // A raid on the opening well must not interrupt repairs in another town.
+ if(restoreSupply(w,p,s.sites,hands,a=>!risky(m,a)))return true
  if(risky(m,p.pad))return false
  const under=s.sites.some(o=>['oil','refinery','pipe'].includes(o.k)&&o.build)
  if(under)return false
- const hands=s.hands.filter(u=>!s.hired.has(u.id))
- if(restoreSupply(w,p,s.sites,hands))return true
  const refineries=s.sites.filter(a=>a.k==='refinery'&&!a.build),pumps=s.sites.filter(a=>a.k==='oil'&&!a.build)
  m.spent=!p.pad.stock
  if(!refineries.length){

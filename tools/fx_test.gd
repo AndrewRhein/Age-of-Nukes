@@ -9,6 +9,18 @@ var camera
 var out=OS.get_environment("IT_CAPTURE")
 var failures=0
 
+class ImpactRecorder:
+ var positions=[]
+ func blast(at:Vector3,_kind,_born):
+  positions.append(at.x)
+
+class DispatchView:
+ const WINDUP=["arty"]
+ var fx=ImpactRecorder.new()
+ var windups=[]
+ func aim_launch(event,amount):
+  windups.append([event.t,amount])
+
 func _initialize():
  call_deferred("run")
 
@@ -33,6 +45,7 @@ func run():
  vis.battlefield({"stress":false,"players":[{"civ":1},{"civ":1}],"terrain":Marshalls.raw_to_base64(raw),"nodes":[]})
  root.size=Vector2i(1600,900)
  check_paths()
+ dispatch_burst()
  infantry_transition()
  batched_infantry_transition()
  await tank_scene()
@@ -46,8 +59,30 @@ func run():
  if failures:
   quit(1)
   return
- print("Pass: infantry bridge poses and muzzle timing, direct fire, indirect arcs, bombs and silo flight")
+ print("Pass: ordered combat bursts, infantry bridge poses and muzzle timing, direct fire, indirect arcs, bombs and silo flight")
  quit(0)
+
+func dispatch_burst():
+ var scene=preload("res://main.gd").new()
+ var view=DispatchView.new()
+ scene.vis=view
+ scene.focus=Vector2(100.,100.)
+ var expected=[]
+ for i in 512:
+  var x=100.+float(i)/1024.
+  expected.append(x)
+  scene.waiting_fx.append({"t":10 if i<480 else 11,"x":x,"y":100.,"k":"arty","impact":true})
+ scene.waiting_fx[480].tx=101.
+ scene.motion.cursor=10.
+ scene.dispatch_effects()
+ if view.fx.positions!=expected.slice(0,480) or scene.waiting_fx.size()!=32 or view.windups.size()!=1 or view.windups[0][1]<=0.:
+  fail("A firing burst must dispatch in order and retain the upcoming windup")
+ scene.motion.cursor=11.
+ scene.dispatch_effects()
+ if view.fx.positions!=expected or not scene.waiting_fx.is_empty():
+  fail("Deferred effects must play once when the presentation clock reaches them")
+ for node in [scene.world,scene.camera,scene.hud,scene.chart,scene.dash,scene.lens,scene.ui]:node.free()
+ scene.free()
 
 func infantry_transition():
  var troop=unit(81,"rifle",98.5,101.5,.2)

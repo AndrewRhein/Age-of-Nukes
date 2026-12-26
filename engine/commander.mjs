@@ -6,7 +6,7 @@
 //  forces.mjs    training and research, picked to counter what it has seen
 //  counters.mjs  what beats what, from the shared unit stats
 //  warfare.mjs   the main army, defense, raids, landings and air strikes
-import {types,sight} from './roster.mjs'
+import {types} from './roster.mjs'
 import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {observe,armed,gap} from './intel.mjs'
@@ -14,7 +14,6 @@ import {runCity} from './city.mjs'
 import {raiseForces,styles} from './forces.mjs'
 import {runWar,staging} from './warfare.mjs'
 
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 
 // Computer players stop growing well under the match limit, so a lobby full
@@ -62,17 +61,22 @@ function disperse(w,p,own){
 
 // Only commit the long reload to a contact actually spotted by our team.
 // Let the operator move with the wave again while reloading.
-function droneOrders(w,p,own){
- const claimed=new Set(own.filter(u=>u.k==='fpv').map(u=>u.lock))
+function droneOrders(w,p,m,own){
+ let claimed
  for(const u of own){
   if(u.k!=='operator')continue
   if(u.job==='attack'&&(u.drone||u.cd))w.idle(u)
   if(u.drone||u.cd||w.room.peace)continue
+  if(!claimed){
+   claimed=new Set()
+   for(const v of w.active)if(v.k==='fpv'&&v.hp>0&&w.allied(v.i,p.id))claimed.add(v.lock)
+  }
   let best=null,score=-Infinity
-  for(const v of w.active){
-   if(w.allied(v.i,u.i)||claimed.has(v.id)||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
-   const rank=(['mlrs','arty','tank','heavyTank','sam'].includes(v.k)?5:types[v.k].armor?4:v.b?2:1)-distance(u,v)*.025
-   if(rank<=score||!own.some(a=>!a.plan&&sq(a,v)<=sight(a,p)**2))continue
+  for(const e of m.sighted){
+   const v=w.ids[e.id],d=types[e.k]
+   if(!v||claimed.has(e.id)||d.peaceful||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
+   const rank=(['mlrs','arty','tank','heavyTank','sam'].includes(v.k)?5:d.armor?4:v.b?2:1)-gap(u,v)*.025
+   if(rank<=score)continue
    best=v;score=rank
   }
   if(best){
@@ -166,6 +170,6 @@ export function commandBase(w,p){
  staging(w,p,m,s)
  runCity(w,p,m,s)
  raiseForces(w,p,m,s)
- droneOrders(w,p,ready)
+ droneOrders(w,p,m,ready)
  runWar(w,p,m,s)
 }

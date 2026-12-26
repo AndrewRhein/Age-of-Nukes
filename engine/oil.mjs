@@ -173,15 +173,18 @@ export function supplyBase(w,p){
 // Trace only the player's pre-existing network. Repair a gap on a
 // path from a disconnected live pump to a working refinery. A bypass
 // or a spent well needs no work. Multiple breaks take separate orders.
-export function restoreSupply(w,p,sites,hands){
- if(!p.cuts.size)return false
+export function restoreSupply(w,p,sites,hands,safe){
+ if(!p.cuts.size||!hands.length)return false
  const queue=[],parent=new Map(),groups=new Map(),dirs=steps()
  for(const pump of sites){
   if(pump.k!=='oil'||pump.linked||pump.build||!w.reserves.get(cell(pump.x,pump.y))?.stock)continue
   w.footprint(pump,j=>{parent.set(j,0);queue.push(j)})
  }
  if(!queue.length)return false
- for(const group of breaks(w,p))for(const j of group)groups.set(j,group)
+ for(const group of breaks(w,p))if(!safe||group.every(j=>safe(point(j)))){
+  for(const j of group)groups.set(j,group)
+ }
+ if(!groups.size)return false
  for(let h=0;h<queue.length;h++)for(const d of dirs){
   const j=queue[h]+d
   if(parent.has(j)||Math.abs(j%N-queue[h]%N)>1)continue
