@@ -10,7 +10,10 @@ import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
-const send=data=>socket.write(JSON.stringify(data)+'\n')
+function send(data){
+ if(reuseUnits&&data.units?.length)packUnits(data)
+ socket.write(JSON.stringify(data)+'\n')
+}
 socket.on('connect',()=>send({token:process.argv[3]}))
 socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
@@ -18,7 +21,7 @@ let w,room,seat=0,speed=1,pause=false,stress=false,lastFx=-1,resources=[],online
 let survey=0
 let replay=null
 let explored=new Uint8Array(N*N)
-let reuseFog=false,lastFog=null
+let reuseFog=false,lastFog=null,reuseUnits=false
 import {tileFrame} from './barriers.mjs'
 import {PlacementView} from './placement.mjs'
 let placement
@@ -129,6 +132,29 @@ function fogFrame(vis,god){
  for(let j=0;j<vis.length;j++)shade[2*j+1]=vis[j]===255?0:vis[j]?112:222
  return {shade,b64}
 }
+// Compress only filtered rows in this one local packet. Group by kind,
+// owner and cooldown (slot 23) for longer matches in combat. Send the
+// first row in full. A short row ends with its template index. Never infer
+// orders, contacts or inventory from a different seat or an earlier tick.
+function packUnits(packet){
+ const rows=packet.units,width=rows[0].length,templates=new Map()
+ for(let i=0;i<rows.length;i++){
+  const row=rows[i],key=row[1]+':'+row[2]+':'+row[23],index=templates.get(key)
+  if(index===undefined){templates.set(key,i);continue}
+  const base=rows[index]
+  let end=width
+  while(end>3){
+   const a=row[end-1],b=base[end-1]
+   if(a!==b&&!(Array.isArray(a)&&!a.length&&Array.isArray(b)&&!b.length))break
+   end--
+  }
+  // Avoid an extra slice on the client for a handful of fields.
+  if(width-end<16)continue
+  row.length=end
+  row.push(index)
+  packet.unitWidth=width
+ }
+}
 function snapshot(){
  if(socket.writableLength>500000)return
  // A late order may take several slices to reconstruct. Never publish
@@ -212,6 +238,7 @@ async function sync(gen){
 async function handle(m){
  if(m.op==='reuse-fog'){
   reuseFog=true
+  reuseUnits=m.unitTails===true
   lastFog=null
   return
  }

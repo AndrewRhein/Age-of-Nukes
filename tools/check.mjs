@@ -13,7 +13,7 @@ const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},25000)
 try{
  const [socket]=await once(server,'connection')
  const iter=createInterface({input:socket})[Symbol.asyncIterator]()
- let lastFog='',lastShade='',receivedFog=false
+ let lastFog='',lastShade='',receivedFog=false,compact=0
  async function next(test=()=>true){
   while(true){
    const m=await iter.next()
@@ -22,6 +22,20 @@ try{
    assert(!obj.error,obj.error)
    if(obj.init)lastFog=lastShade=''
    if(obj.tick!==undefined){
+    compact=0
+    if(obj.unitWidth){
+     for(const [i,row] of obj.units.entries()){
+      if(row.length===obj.unitWidth)continue
+      const index=row.pop()
+      assert(Number.isInteger(index)&&index>=0&&index<i)
+      const source=obj.units[index]
+      assert.equal(source[1],row[1])
+      assert.equal(source[2],row[2])
+      row.push(...source.slice(row.length))
+      assert.equal(row.length,obj.unitWidth)
+      compact++
+     }
+    }
     receivedFog=!!obj.fog
     assert.equal(receivedFog,!!obj.shade,'Fog and minimap shade must arrive together')
     if(receivedFog){
@@ -47,7 +61,8 @@ try{
  send({op:'speed',speed:1,pause:true})
  const legacy=await next()
  assert(receivedFog&&legacy.fog===original.fog&&legacy.shade===original.shade)
- send({op:'reuse-fog'})
+ assert.equal(legacy.unitWidth,undefined)
+ send({op:'reuse-fog',unitTails:true})
  // Reopen an identical, fully visible map, then change its dimensions.
  // Every match needs its own first pair even for identical visibility.
  for(const size of [0,0,1,2,3]){
@@ -229,9 +244,18 @@ try{
  assert.equal(after.flow,cut.flow)
  console.log('Conquest repair preview matched interrupted flow without spending supplies')
  send({op:'reset'})
+ send({op:'reuse-fog'})
  send({op:'solo',count:4,civ:1,name:'Test',level:1,map:0,city:false,stress:true})
  let st=await next(m=>m.pause&&m.army===2000)
  assert.equal(st.units.filter(u=>u[1]==='tank').length,248)
+ // Fog-only clients still get full rows. Repack the very same paused
+ // frame and compare every public and seat-specific field in ID order.
+ assert.equal(st.unitWidth,undefined)
+ send({op:'reuse-fog',unitTails:true})
+ send({op:'speed',pause:true,speed:1})
+ const packed=await next()
+ assert(compact>1800,'Expected shared unit tails in the four-army fixture')
+ assert.deepEqual(packed.units,st.units)
  send({op:'speed',pause:false,speed:1})
  let shots=0,moving=0
  while(st.tick<15){

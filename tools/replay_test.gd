@@ -28,6 +28,14 @@ class Deck:
 func unit(id):
  return [id,"tank",0,5.,5.,0.,0.,100,100,0,0.,0,false,false,0,"idle",-100,[],[]]
 
+func check_rows(game):
+ # JSON numbers, two owners, a nonzero reference, and a private queue.
+ var rows=JSON.parse_string('[[7,"tank",0,8,5,100,[],[]],[9,"tank",1,3,4,80,[],[]],[10,"tank",1,6,1],[13,"tank",0,1,2,75,0],[18,"tank",0,4,5,100,[],[["ammo",3]]]]')
+ game.expand_units(rows,8)
+ if rows[2]!=[10.,"tank",1.,6.,4.,80.,[],[]] or rows[3]!=[13.,"tank",0.,1.,2.,75.,[],[]]:return false
+ rows[3][6].append("guard")
+ return rows[0][6].is_empty() and rows[4][7]==[["ammo",3.]]
+
 func check(game):
  game.page="game"
  game.vis=Field.new()
@@ -321,7 +329,7 @@ func check_grid(game):
 func _init():
  var game=preload("res://main.gd").new()
  for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
- var passed=check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
+ var passed=check_rows(game) and check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:
   printerr("Unexpected replay state, resource visibility, picking or placement preview")

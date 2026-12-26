@@ -176,7 +176,7 @@ func network():
      peer=null
      return
     ready_net=true
-    send({"op":"reuse-fog"})
+    send({"op":"reuse-fog","unitTails":true})
     server.stop()
     home()
     # The launcher promotes a staged build only after both processes are ready.
@@ -216,6 +216,14 @@ func network():
     if test=="inspect":inspect()
    elif packet is Dictionary:receive(packet)
   if pos:inbox=inbox.slice(pos)
+
+# The last item of a short row refers to a full row in this packet.
+# Restore independent arrays before handing the snapshot to motion or UI.
+func expand_units(rows,width):
+ for row in rows:
+  if row.size()<width:
+   var source=rows[int(row.pop_back())]
+   row.append_array(source.slice(row.size(),width,1,true))
 
 func receive(p):
  if p.has("error"):
@@ -289,6 +297,7 @@ func receive(p):
    p.shade=state.get("shade","")
   else:
    vis.set_fog(p.fog,p.shade)
+  if p.has("unitWidth"):expand_units(p.units,int(p.unitWidth))
   state=p
   var fresh={}
   for u in state.units:fresh[int(u[0])]=u
