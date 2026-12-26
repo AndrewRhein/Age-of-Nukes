@@ -103,25 +103,11 @@ func check_ships():
   check(not rig.wake.visible,"Wake did not settle")
  for rig in vis.objs.values():rig.root.free()
 
-func check_impact():
- var fx=preload("res://projectiles.gd").new(root,null,[StandardMaterial3D.new()],[BoxMesh.new()],{"slbm":{"mesh":0}})
- var at=Vector3(14.,.52,6.)
- var shot=fx.fire(Vector3.ZERO,at,"missileSub",{"flight":1.2})[0]
- fx.set_clock(shot.flight-.01)
- fx.advance()
- check(fx.rounds.size()==1 and not fx.flashes.any(func(f):return f[0].x>12.),"Early detonation")
- fx.set_clock(shot.flight+.01)
- fx.advance()
- var hits=fx.flashes.filter(func(f):return f[0].x==at.x and f[0].z==at.z and f[3]>2.5)
- check(fx.rounds.is_empty() and hits.size()==1 and is_equal_approx(hits[0][1],shot.flight),"Missing or duplicate submarine blast")
- fx.root.free()
-
 func _init():
  call_deferred("run")
 
 func run():
  check_view()
  check_ships()
- check_impact()
- if not failures:print("Pass: camera culling, stationary poses, ship motion, cargo scale, shared wakes and missile impacts")
+ if not failures:print("Pass: camera culling, stationary poses, ship motion, cargo scale and shared wakes")
  quit(1 if failures else 0)

@@ -511,7 +511,10 @@ func make(u):
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])
- if not def.get("surface",false) and not def.get("sea",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
+ # Water already shades the hull. The flat ground shadow appears as a
+ # dark floating patch beside a turning ship or above a submerged boat.
+ if not def.get("sea",false) and not def.get("surface",false) and k!="field":
+  rig.shadow=add_shadow(root,dim.x,dim.y,b)
  if def.get("surface",false) and k!="pipe" and not (model and model.get("flat",false)):
   var paving=PlaneMesh.new()
   paving.size=Vector2(size,size)
@@ -1125,6 +1128,7 @@ func vehicle_motion(rig,d,u,time):
   pitch=.003*accel+.014*sin(time*.8+phase)
   roll=roll*.45+.025*sin(time*.6+phase*1.3)
   heave=.025*sin(time*1.1+phase)
+  update_wake(rig,heading,speed)
  var ease=1.-exp(-dt*7.)
  rig.pitch=lerpf(rig.get("pitch",0.),pitch,ease)
  rig.roll=lerpf(rig.get("roll",0.),roll,ease)
@@ -1135,11 +1139,9 @@ func vehicle_motion(rig,d,u,time):
  rig.body.rotation.z=rig.pitch+rock*cos(rel)
  rig.body.rotation.x=rig.roll-rock*sin(rel)
  if sea and not d.get("sub",false):rig.body.position.y=heave
- if sea:
-  update_wake(rig,heading,speed)
-  return
  if throttle:return
  var moving=absf(speed)>.35
+ if sea:return # Ships already have waterline foam.
  if moving and not rig.has("trail"):
   rig.trail=trail(rig)
  if rig.has("trail"):

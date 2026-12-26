@@ -27,7 +27,7 @@ const LOOKS={
  "mlrs":{"arc":.2,"body":"rocket","flame":.5,"trail":"dense","muzzle":"salvo","indirect":true},
  "bomb":{"body":"bomb","indirect":true},
  "torpedo":{"speed":7.,"arc":0.,"body":"torpedo","trail":"wake","hit":"splash"},
- "breach":{"body":"slbm","flame":.8,"trail":"dense","muzzle":"breach","hit":"warhead"},
+ "breach":{"body":"slbm","flame":.8,"trail":"dense","muzzle":"breach","hit":"missile"},
  # Flame streams: a quick burst of short, wide, slow glowing jets that
  # thicken and fade as they go, with soot where they land.
  "flame":{"speed":8.,"arc":.05,"tracer":Color(1.,.55,.15),"tracer_len":.5,"tracer_w":.17,"stream":.2,"muzzle":"flame","hit":"fire","trail":"soot","gap":.028},
@@ -354,9 +354,6 @@ func impact(r):
  var born=r.born+r.flight
  var dir=(r.b-point(r.a,r.b,.97,r.style,r.top)).normalized()
  match p.get("hit",""):
-  "warhead":
-   # Submarine missiles use direct travel. No separate impact event follows.
-   blast(at,r.k,born)
   "armor":
    flash(at,born,.1,1.3,Color(1.,.85,.5),2)
    cell(at+Vector3(0,.25,0),born,.35,.7,1.1,Color(1,1,1,1),1,2)
