@@ -8,12 +8,7 @@ export const MINUTES=[15,30,45,60,90]
 export const VICTORIES=['conquest','hq','time']
 const DIGITS='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const BASE=BigInt(DIGITS.length)
-// The worker queue rules change local replay. Use the spare leading
-// digit of the six-character header so the room title stays the same
-// length. Older clients reject this header as out of range, and their
-// rooms start with 0. The bridge still checks the PC protocol separately.
-const RULES='1',OPTIONS=5,HEAD=RULES.length+OPTIONS
-const NATIONS=8,COLORS=12,PAINT=5
+const NATIONS=8,COLORS=12,HEAD=6,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',2],['level',3],['resources',4],['era',3],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
@@ -44,9 +39,15 @@ export function normalize(o){
   minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,
   humans:seats.filter(s=>!s.bot).length-1,seats}
 }
+// Shift builds change local replay. Reserve the leading header digit
+// for these rules independently of how the seats and colours are packed.
+// Old clients reject this header as out of range. Their rooms start with 0.
+const WORKER_RULES=BASE**BigInt(HEAD-1)
 export function encode(o){
  const v=normalize(o)
- const head=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),0n)
+ const options=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),0n)
+ if(options>=WORKER_RULES)throw RangeError('Room options exceed the header')
+ const head=WORKER_RULES+options
  // The colours are a pick of distinct numbers: store each as its place
  // among the ones still free.
  const free=Array.from({length:COLORS},(_,i)=>i)
@@ -55,13 +56,15 @@ export function encode(o){
   const c=v.seats[i]?.color??free[0],at=free.indexOf(c)
   paint=paint*BigInt(COLORS-i)+BigInt(at);free.splice(at,1)
  }
- return RULES+write(head,OPTIONS)+write(paint,PAINT)+v.seats.map(s=>DIGITS[s.team*NATIONS+s.civ]).join('')
+ return write(head,HEAD)+write(paint,PAINT)+v.seats.map(s=>DIGITS[s.team*NATIONS+s.civ]).join('')
 }
-export const CODE=new RegExp('^'+RULES+'[0-9A-Za-z]{'+(OPTIONS+PAINT+2)+','+(OPTIONS+PAINT+MAX_SEATS)+'}$')
+export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+2)+','+(HEAD+PAINT+MAX_SEATS)+'}$')
 // The match options as World reads them, or null for a code from somewhere else.
 export function decode(code){
  if(typeof code!=='string'||!CODE.test(code))return null
- let n=read(code.slice(RULES.length,HEAD))
+ let n=read(code.slice(0,HEAD))
+ if(n<WORKER_RULES)return null
+ n-=WORKER_RULES
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
  if(n)return null

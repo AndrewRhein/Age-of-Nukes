@@ -58,7 +58,7 @@ globalThis.fetch=async(_,options)=>{
  // Use otherwise valid rooms to exercise each compatibility check alone.
  if(op==='list'||op==='peek'||op==='join'){
   const [version,setup]=name.split(' ')
-  const previous={name:version+' 008hAv0000001 Previous'}
+  const previous={name:version+' 0'+setup.slice(1)+' Previous'}
   const foreign={name:'AoN0 '+setup+' Foreign'}
   if(op==='list')data.rooms.push(previous,foreign)
   if(op==='peek'&&code==='previous')data.room=previous
