@@ -2,6 +2,31 @@
 
 These requests supersede older rules in the play guide. Check items off when the behavior ships through the private launcher. Keep shared rules across countries and leave contributor model sources intact.
 
+## Playtest, Dec 26
+
+### Performance
+
+- [ ] The game is very choppy now. Optimize it seriously without losing any of the experience.
+
+### Boats
+
+- [ ] All boats are jittery, container vessels included. Make them move smoothly.
+- [ ] Scale container vessels up 50%.
+- [ ] Many boats get a black, smoke-like circle behind them. Remove it.
+- [ ] Give submarine missiles an explosion on impact.
+
+### Trucks and roads
+
+- [ ] Scale trucks and roads up 2x.
+- [ ] Empty trucks bobtail: show the cab with no trailer at all, not an empty trailer.
+
+### Aircraft, drones and infantry
+
+- [ ] Drone operators need to use their drones more. Find out why they aren't now.
+- [ ] Make planes smaller.
+- [ ] Airports heal the units inside them.
+- [ ] Snipers do less damage to armor.
+
 ## Construction and workers
 
 - [x] Keep the same angle and aspect ratio during placement, construction and completion.
