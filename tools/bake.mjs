@@ -13,8 +13,9 @@ const nationArt=fs.readdirSync('vehicle-models').filter(f=>fs.existsSync('vehicl
 // NATIONS=none leaves the nations' own art as it was last baked.
 const queue=process.env.NATIONS==='none'?[]:nationArt.slice()
 const bakeOne=key=>new Promise((ok,fail)=>spawn(process.execPath,['tools/bake_nation.mjs',key],{stdio:'inherit'}).on('exit',code=>code?fail(Error('Nation bake failed: '+key)):ok()))
-// Each bake takes up to 3 GB, so only as many run beside this one as fit.
-const side=Array.from({length:Math.max(1,Math.floor(os.totalmem()/3.5e9)-1)},async()=>{while(queue.length)await bakeOne(queue.shift())})
+// Two run beside this one, which keeps both cores of the release machine busy
+// to the end; more where there is memory for it (up to 3 GB each).
+const side=Array.from({length:Math.max(2,Math.floor(os.totalmem()/3.5e9)-1)},async()=>{while(queue.length)await bakeOne(queue.shift())})
 const {blobs,seen,encode}=mesher(),catalog={}
 const rounds=bakeKit(types,catalog,encode)
 for(let [k,m] of Object.entries(models)){
