@@ -1,3 +1,4 @@
+import {banned} from './doctrine.mjs'
 import {supplyBase} from './oil.mjs'
 import {setEpoch} from './rules.mjs'
 
@@ -29,9 +30,12 @@ export function deploy(w,p){
  for(const [site,units] of [['camp',['rifle','rifle','rifle','rifle','rocket','mg']],
   ['mill',['lightTank','lightTank','tank']],['works',['arty']]]){
   const producers=facilities.filter(a=>a.k===site)
-  units.forEach((k,i)=>w.spawn(producers[i%producers.length],k))
+  units.forEach((k,i)=>w.spawn(producers[i%producers.length],issue(p.civ,k)))
  }
 }
+
+// A nation without the light tank opens with the standard one, and so on.
+const issue=(civ,k)=>banned(civ,k)?({lightTank:'tank',mortar:'mg',lav:'humvee'}[k]||'rifle'):k
 
 // Optional solo opening. The normal economy, reinforcements, targeting,
 // fog of war and headquarters victory rules continue behind the front.
@@ -47,6 +51,7 @@ export function front(w){
  for(const i of [0,1]){
   const dir=i?-1:1
   function unit(k,z,offset,move=false){
+   k=issue(w.players[i].civ,k)
    offset+=Math.sin(3.2*z+offset*1.85+i)*.21
    z+=Math.cos(1.32*offset+z+.79*i)*.39
    const x=104+dir*(-z+offset)*Math.SQRT1_2,y=104+dir*(-z-offset)*Math.SQRT1_2

@@ -1,3 +1,4 @@
+import {spec,banned,doctrine,trait,structures} from './doctrine.mjs'
 // Pure match rules. Stats are shared by class and epoch, independent of model choice.
 // Later countries can lower a line's ceiling without copying a roster.
 export const epochs=['1970s','2000s','Modern Day']
@@ -16,7 +17,6 @@ const requires={heavyTank:'armory',special:'armory',mlrs:'armory',sam:'research'
  strikeDrone:'research',awacs:'research',missileSub:'research',carrier:'airport',
  shipyard:'port',droneBase:'research',academy:'camp'}
 const studies={missileSub:'sensors',strikeDrone:'sensors',sam:'sensors',special:'guns',battleship:'armorTech'}
-export const countryLimits={}
 export const tierKey=(k,i)=>k+'Tier'+(i+1)
 export function tier(p,k){
  return p.tech[tierKey(k,2)]?2:p.tech[tierKey(k,1)]?1:starts[k]??0
@@ -47,7 +47,7 @@ export function configureRoster(types){
  }
 }
 export function requirement(p,d,types){
- if(d.k==='silo'&&p.civ===2)return 'Unavailable to this nation'
+ if(d.k==='silo'&&p.civ===2||banned(p.civ,d.k))return 'Unavailable to this nation'
  if(d.tiers&&(p.limits[d.k]??2)<d.age)return 'Unavailable to this nation'
  if(d.line){
   if(d.tier>(p.limits[d.line]??2))return 'Unavailable to this nation'
@@ -59,6 +59,7 @@ export function requirement(p,d,types){
  return ''
 }
 export function applyTier(u,p,d){
+ d=d&&spec(p,d.k)
  if(!d?.tiers)return
  const n=tier(p,d.k),v=d.tiers[n]
  if(u.tier===n)return
@@ -75,9 +76,15 @@ export function revenue(sites,extra=''){
  const business=Math.min(homes,3*count('office'))
  return homes*30+business*40
 }
+// The same with the nation's bonuses: a share for every building, foreign aid.
+export function income(p,extra=''){
+ const built=trait(p,'building')
+ return Math.round((revenue(p.sites,extra)+(built?built*(structures(p.sites)+Number(!!extra)):0))*(trait(p,'income')||1))
+}
+export const nationLimits=civ=>({...doctrine(civ).caps})
 export function finances(p){
- const rate=revenue(p.sites)
+ const rate=income(p)
  return {rate,housing:(p.sites.home||0)*30+(p.sites.flats||0)*90,
-  gain:Object.fromEntries(['home','flats','office'].map(k=>[k,revenue(p.sites,k)-rate]))}
+  gain:Object.fromEntries(['home','flats','office'].map(k=>[k,income(p,k)-rate]))}
 }
 

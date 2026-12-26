@@ -2,6 +2,7 @@ import {oilRate,seepRate} from './gathering.mjs'
 import {cell,N} from './sim.mjs'
 import {price,canBuild,types} from './roster.mjs'
 import {access} from './economy.mjs'
+import {trait} from './doctrine.mjs'
 
 const steps=()=>[1,N,-1,-N]
 export const point=j=>({x:j%N+.5,y:Math.floor(j/N)+.5})
@@ -127,7 +128,7 @@ export function refresh(w){
  for(const p of w.players){p.flow=0;p.fresh=false}
  for(const o of w.owned)if(o.k==='oil'&&o.linked){
   const p=w.players[o.i],pad=w.reserves.get(cell(o.x,o.y))
-  p.flow+=draw(p,pad)
+  p.flow=Math.round((p.flow+draw(p,pad)*(trait(p,'oil')||1))*10)/10
   if(pad?.stock)p.fresh=true
  }
 }
@@ -137,9 +138,14 @@ export function pump(w){
   const pad=w.reserves.get(cell(o.x,o.y))
   if(!pad)continue
   const p=w.players[o.i],rate=oilRate(p),before=pad.stock
-  p.stock[3]+=draw(p,pad)
+  // Bonus oil and a slower drain come in fractions. Stock and field stay whole.
+  p.oilCarry=(p.oilCarry||0)+Math.round(draw(p,pad)*(trait(p,'oil')||1)*10)
+  const got=Math.floor(p.oilCarry/10)
+  p.stock[3]+=got;p.oilCarry-=got*10
   if(!before)continue
-  pad.stock-=Math.min(rate,before)
+  pad.wear=(pad.wear||0)+Math.round(rate*(trait(p,'drain')||1)*10)
+  const lost=Math.min(Math.floor(pad.wear/10),before)
+  pad.stock-=lost;pad.wear-=lost*10
   if(pad.stock<rate)w.oilDirty=true
   if(before>480&&pad.stock<=480||!pad.stock)w.note(o.i,pad.stock?'Oil field below 10%':'Oil field depleted. It still gives '+seepRate(p)+' oil/s')
  }

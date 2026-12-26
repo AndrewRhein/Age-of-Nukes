@@ -1,4 +1,5 @@
 import {sight,types} from './roster.mjs'
+import {trait} from './doctrine.mjs'
 
 const DIVE=300, RECHARGE=150, REVEAL=1200
 export function init(u){
@@ -31,6 +32,11 @@ function surface(u){
 }
 export function tick(u,w){
  if(u.depth==='submerged'){
+  // A nuclear boat makes its own air and stays down until it is told to surface.
+  if(w&&trait(w.players[u.i],'nuclear')){
+   if(shallow(w,u))surface(u)
+   return
+  }
   if(--u.airLeft<=0||(!u.forced&&u.quiet>=30)||w&&shallow(w,u))surface(u)
   else u.quiet=(u.quiet||0)+1
  }else if(u.charge>0){

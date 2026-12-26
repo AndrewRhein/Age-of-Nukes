@@ -28,12 +28,14 @@ import {front} from './conquest.mjs'
 import {breaks as pipeBreaks} from './oil.mjs'
 import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
+import * as mines from './mines.mjs'
+import {warhead} from './strategic.mjs'
 import * as transport from './transport.mjs'
 import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN35 '
+const protocol='AoN36 '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const setupOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?lobby.decode(r.name.slice(protocol.length).split(' ')[0]):null
 const compatible=r=>!!setupOf(r)
@@ -147,6 +149,8 @@ function snapshot(){
  else observe(w,p,vis)
  for(const u of w.active){
   if(u.plan&&u.i!==seat)continue
+  // A mine is only on the map of those who laid it or have a ship close by.
+  if(u.k==='seaMine'&&!stress&&!watch&&!p.god&&!mines.known(w,u,seat))continue
   if(u.i!==seat&&!stress){
    if(!vis[cell(u.x,u.y)])continue
    if(types[u.k].sub)contacts.add(u.id)
@@ -183,7 +187,7 @@ function snapshot(){
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),market:marketView(w.market),locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
+ send({producers:p.producers,scores:scores(),inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:oilRate(p),load:capacity(p)},finances:finances(p),market:marketView(w.market,p),rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,chat:w.chat.slice(-6).map(({seat,text,t})=>[seat,text,t]),
   ...watch?{board,rate:round(rate())}:{},
   // A viewer only needs the news that concerns the whole match.
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,units,fx,correction,

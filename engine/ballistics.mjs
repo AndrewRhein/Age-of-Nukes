@@ -1,4 +1,5 @@
 import {types,foot} from './roster.mjs'
+import {spec} from './doctrine.mjs'
 
 // How much harder one kind of weapon hits one kind of target. Direct fire
 // uses this for every round. Computer players read the same numbers.
@@ -16,7 +17,7 @@ export function advantage(k,against){
 
 // Indirect fire commits to a point. Movement after launch matters and a
 // round already in flight survives the loss of its firing unit.
-export const indirect=k=>k==='arty'||k==='mlrs'||k==='mortar'
+export const indirect=k=>k==='arty'||k==='mlrs'||k==='mortar'||k==='superArty'
 export function launch(w,u,target,power,round=0){
  const rocket=u.k==='mlrs'
  const cross=round===0?0:round===1?-.76:.76
@@ -25,7 +26,7 @@ export function launch(w,u,target,power,round=0){
  const range=Math.hypot(x-u.x,y-u.y)
  const flight=Math.min(13,Math.round((rocket?3:4)+range*(rocket?.44:.62)))
  const k=u.k
- w.shells.push({x,y,from:u.id,i:u.i,k,power:rocket?power/3:power,due:w.tick+flight})
+ w.shells.push({x,y,from:u.id,i:u.i,k,power:rocket?power/3:power,splash:spec(w.players[u.i],k).splash,due:w.tick+flight})
  w.fx.push({from:u.id,k,x:u.x,y:u.y,tx:x,ty:y,t:w.tick,angle,seat:u.i,flight,round})
  u.fired=w.tick
  if(rocket&&round<2)u.volley={x:target.x,y:target.y,power,round:round+1,next:w.tick+2}
@@ -36,7 +37,7 @@ export function launch(w,u,target,power,round=0){
 // so the damage lands on the tick the round arrives.
 const SPEED={sabot:42,naval:40,autocannon:38,bullet:34,rpg:15,agm:21,aam:27,sam:20,torpedo:7,flame:8,flame_heavy:9}
 const GUNS={flamer:'flame',flameTank:'flame_heavy',sub:'torpedo',rocket:'rpg',strikeDrone:'agm'}
-for(const k of ['tank','lightTank','heavyTank','destroyer','atGun'])GUNS[k]='sabot'
+for(const k of ['tank','lightTank','heavyTank','superTank','destroyer','atGun'])GUNS[k]='sabot'
 for(const k of ['sam','samSite','manpad'])GUNS[k]='sam'
 for(const k of ['bradley','lav','aa','flak','humvee','boat','fort'])GUNS[k]='autocannon'
 const SHIPS=new Set(['ship','frigate','cruiser','battleship','corvette','coastal'])
@@ -49,13 +50,13 @@ export function round(k,air,tick){
  return GUNS[k]||'bullet'
 }
 // Ticks from the muzzle to the target, at least one.
-export function travelTicks(k,air,tick,distance){
+export function travelTicks(k,air,tick,distance,rush=1){
  if(k==='missileSub')return Math.round(Math.max(7,Math.min(14,6+distance*.4)))
- return Math.max(1,Math.min(16,Math.ceil(distance/SPEED[round(k,air,tick)]*10)))
+ return Math.max(1,Math.min(16,Math.ceil(distance/(SPEED[round(k,air,tick)]*rush)*10)))
 }
 export function shoot(w,u,t,power){
  const air=!!types[t.k].air&&!t.landed
- const travel=travelTicks(u.k,air,w.tick,w.gap(u,t))
+ const travel=travelTicks(u.k,air,w.tick,w.gap(u,t),spec(w.players[u.i],u.k).rush)
  w.hits.push({due:w.tick+travel,u,i:u.i,k:u.k,target:t,power})
  return travel
 }
@@ -63,7 +64,7 @@ export function shoot(w,u,t,power){
 // fell, dived or climbed aboard a transport first. A blast still goes off at
 // the spot. A round already on its way survives the loss of its gun.
 export function land(w,h){
- const {u,target:t,power}=h,d=types[h.k]
+ const {u,target:t,power}=h,d=spec(w.players[h.i],h.k)
  const hurt=(v,amount)=>{
   if(w.players[v.i].tech.armorTech&&types[v.k].armor)amount*=.8
   v.hp-=amount;v.hit=w.tick;v.attacker=u.id
@@ -98,14 +99,14 @@ export function resolve(w){
    if(r>=radius)continue
    const p=w.players[v.i]
    let amount=s.power*(r<=.47?1:.38)
-   if((s.k==='arty'||s.bomb)&&v.b)amount*=1.45
+   if((s.k==='arty'||s.k==='superArty'||s.bomb)&&v.b)amount*=1.45
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
    v.hp-=amount;v.hit=w.tick;v.attacker=s.from
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){
     p.lastNote=w.tick;w.note(v.i,types[v.k].name+' under bombardment')
    }
   }
-  w.fx.push({k:s.k,t:w.tick,x:s.x,y:s.y,impact:true})
+  w.fx.push({k:s.look||s.k,t:w.tick,x:s.x,y:s.y,impact:true})
  }
  w.shells.length=keep
 }

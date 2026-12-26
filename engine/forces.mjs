@@ -2,14 +2,15 @@
 // answer to what its scouts have seen: every unit it could train is rated
 // against that mix with the game's own damage rules, and the best value for
 // the goods in store gets the biggest share.
-import {types} from './roster.mjs'
+import {types,price as paid} from './roster.mjs'
+import {offered,spec} from './doctrine.mjs'
 import {requirement,tier,tierKey} from './rules.mjs'
 import {available} from './airfields.mjs'
 import {rating,worth,merge} from './counters.mjs'
 import {expected,foes,armed} from './intel.mjs'
 import {affordable} from './city.mjs'
 
-const guns=['arty','mlrs','mortar']
+const guns=['arty','mlrs','mortar','superArty']
 // Every commander has a taste. It leans the mix, it never replaces a counter.
 export const styles=[
  {name:'balanced',nerve:1,raids:1,bias:()=>1},
@@ -58,6 +59,8 @@ export function raiseForces(w,p,m,s){
  if(!w.room.peace){
   if(n('dog')<(m.keen?2:1)&&w.tick>=(m.dogAt||900)&&s.workers.length>=11){if(train(camp,'dog'))m.dogAt=w.tick+(m.keen?500:900)}
  }
+ // One-way drones are saved up for a strike of their own (warfare.mjs).
+ if(offered(p.civ,'shahed')&&p.era===2&&!w.room.peace&&n('shahed')<(m.keen?8:5)&&p.stock[2]>350)train(ready.find(a=>a.k==='droneBase'&&!a.q.length),'shahed')
  if(p.era===2&&p.tech.sensors&&n('operator')<(m.keen?5:3)&&p.stock[0]>450)train(academy,'operator')
  if(p.era&&n('medic')<Math.min(4,Math.floor(foot/18)))train(academy,'medic')
  if(p.era&&n('recovery')<Math.min(3,Math.floor(armor/10)))train(garage,'recovery')
@@ -71,14 +74,14 @@ export function raiseForces(w,p,m,s){
  const scarce=[0,1,2,3,4].map(r=>Math.max(.12,Math.min(2,Math.sqrt(((m.want[r]??(r===3?350:400))+200)/(p.stock[r]+200))*(p.stock[r]>(m.want[r]??400)*4?.4:1))))
  // Near the population limit every place has to go to a better unit.
  const crowd=p.used/m.limit,seat=crowd>.85?80:crowd>.6?45:22
- const price=k=>types[k].cost.reduce((t,v,r)=>t+v*[1,1,1.4,2,1][r]*scarce[r],0)+(types[k].pop||1)*seat
+ const price=k=>paid(p,k).reduce((t,v,r)=>t+v*[1,1,1.4,2,1][r]*scarce[r],0)+(types[k].pop||1)*seat
  const options=new Map()
  for(const a of ready)for(const k of types[a.k].train){
   const d=types[k]
-  if(options.has(k)||d.tech||!d.damage||d.civilian||d.sea||d.sub||['scout','engineer','operator','strikeDrone'].includes(k)||requirement(p,d,types))continue
+  if(options.has(k)||d.tech||!d.damage||d.civilian||d.sea||d.sub||['scout','engineer','operator','strikeDrone'].includes(k)||d.oneWay||!offered(p.civ,k)||requirement(p,d,types)||w.limitReason(p,k))continue
   // Scouts and carriers with a gun are not line units.
   if(d.carry>=8||d.vision>=18&&d.damage<20)continue
-  if(k==='bomber'&&w.tick<(w.room.conquest?1200:4200))continue
+  if((k==='bomber'||k==='heavyBomber')&&w.tick<(w.room.conquest?1200:4200))continue
   // Craft carry foot soldiers only, so an island army is mostly infantry
   // and aircraft, with fewer places left for troops that cannot cross.
   options.set(k,rating(k,targets,price)*m.style.bias(d)*(w.islands&&!d.air&&d.category!=='Infantry'?.72:1))
@@ -109,7 +112,7 @@ export function raiseForces(w,p,m,s){
   for(const k of list.slice(0,3)){
    if(owed(k)<=0&&p.stock[0]<700)break
    // Pocket change for a rifleman never holds up a refinery.
-   const reserve=hold&&(types[k].cost[4]||0)<=12?[...hold.slice(0,4),0]:hold
+   const reserve=hold&&(paid(p,k)[4]||0)<=12?[...hold.slice(0,4),0]:hold
    if(train(a,k,reserve,deep))break
   }
   // A barracks with spare food keeps the ranks full.
@@ -118,7 +121,7 @@ export function raiseForces(w,p,m,s){
 }
 
 function study(w,p,m,s,ready,train,n){
- const spare=k=>types[k].cost.every((v,r)=>!v||p.stock[r]-v>=(m.hold?.[r]||0)+(m.want[r]??250)*.2)
+ const spare=k=>paid(p,k).every((v,r)=>!v||p.stock[r]-v>=(m.hold?.[r]||0)+(m.want[r]??250)*.2)
  const list=[]
  for(const a of ready){
   if(a.q.length&&!['camp','mill'].includes(a.k))continue

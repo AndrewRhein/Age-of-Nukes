@@ -4,6 +4,8 @@
 // their own missions on the side: scouting, raids on the economy, landings
 // behind the lines and air strikes.
 import {types} from './roster.mjs'
+import {offered} from './doctrine.mjs'
+import {layer} from './mines.mjs'
 import {objective} from './recon.mjs'
 import {ferry} from './landings.mjs'
 import {regions} from './regions.mjs'
@@ -24,7 +26,7 @@ const live=(w,ids)=>ids.map(id=>w.ids[id]).filter(u=>u&&u.hp>0)
 const event=(w,m,type,n,extra)=>{m.events.push([w.tick,type,n,extra]);if(m.events.length>400)m.events.shift()}
 const edge=w=>Math.sqrt(w.land.length)
 const flyer=u=>types[u.k].air
-const strike=['jet','cas','bomber']
+const strike=['jet','cas','bomber','heavyBomber']
 
 // ---- Home ------------------------------------------------------------------
 // Open ground on the enemy's side of town where new troops assemble.
@@ -293,7 +295,7 @@ function campaign(w,p,m,s,troops){
  }
  // Guns pick the strongpoints that are in sight.
  const post=close.filter(e=>e.b).sort((a,b)=>gap(a,at)-gap(b,at))[0]
- if(post)for(const u of army)if(['arty','mlrs'].includes(u.k)&&u.job==='idle'&&w.can(u,w.ids[post.id]||post))go(w,p,[u],post,{target:post.id})
+ if(post)for(const u of army)if(['arty','mlrs','superArty'].includes(u.k)&&u.job==='idle'&&w.can(u,w.ids[post.id]||post))go(w,p,[u],post,{target:post.id})
  // Feed a fight that is being won with one more body of troops.
  const extra=troops.filter(u=>!flyer(u)&&!u.foe&&u.job==='idle'&&gap(u,m.stage)<34)
  if(chance>.85&&extra.length>=(m.keen?14:16)&&w.tick-(op.fed||op.t)>300){
@@ -305,7 +307,7 @@ function campaign(w,p,m,s,troops){
 }
 
 // ---- Missions --------------------------------------------------------------
-const PRIZE={refinery:9,oil:8,silo:20,power:6,depot:5,market:4,office:4,flats:3,farm:5,mine:5,lumber:4,university:4,research:6,home:2,townCenter:5,field:4,worker:4,trade:6,arty:4,mlrs:5}
+const PRIZE={refinery:9,oil:8,silo:20,power:6,depot:5,market:4,office:4,flats:3,farm:5,mine:5,lumber:4,university:4,research:6,home:2,townCenter:5,field:4,worker:4,trade:6,arty:4,mlrs:5,superArty:7,superTank:4}
 // The richest thing the enemy has left badly guarded.
 function softSpot(w,p,m,from,team,far=1){
  let best=null,score=0
@@ -323,7 +325,35 @@ function travel(w,p,units,path,{attack=false}={}){
  const legs=corners(path,14)
  legs.forEach((v,i)=>go(w,p,units,v,{attack:attack&&i===legs.length-1,queue:i>0}))
 }
+// One-way drones and planes go out together, at something that cannot dodge.
+function oneWay(w,p,m,s){
+ const swarm=s.own.filter(u=>types[u.k].oneWay&&u.job==='idle')
+ if(swarm.length<(m.keen?4:3)||w.tick<(m.swarmAt||0))return
+ const at=middle(swarm)
+ const prey=foes(m,e=>e.b?!types[e.k].surface&&e.k!=='field'&&!['wall','reinforced','gate'].includes(e.k):['arty','mlrs','superArty','superTank','sam'].includes(e.k)&&w.tick-e.t<100)
+  .map(e=>({e,v:((PRIZE[e.k]||2)+(e.b&&armed(e)?4:0))/(gap(e,at)+50)})).sort((a,b)=>b.v-a.v)[0]?.e
+ if(!prey)return
+ m.swarmAt=w.tick+(m.keen?300:600)
+ // Nobody knows the target by sight: fly there and hit what is found.
+ go(w,p,swarm,prey,{target:w.ids[prey.id]&&w.tick-prey.t<30?prey.id:undefined})
+ event(w,m,'one-way strike',swarm.length,prey.k)
+}
+// Ships that can lay mines close the water off their own yard.
+function minefield(w,p,m,s){
+ if(!offered(p.civ,'seaMine')||w.tick<(m.minesAt||0)||p.stock[2]<500||p.stock[4]<200)return
+ m.minesAt=w.tick+400
+ if(w.owned.reduce((n,a)=>n+Number(a.k==='seaMine'&&a.i===p.id),0)>=(m.keen?18:10))return
+ const ship=s.own.find(u=>layer(p,u.k)&&u.job==='idle'&&!u.foe),yard=s.sites.find(a=>a.k==='port'||a.k==='shipyard')
+ if(!ship||!yard)return
+ const n=edge(w),out=Math.atan2(n/2-yard.y,n/2-yard.x)
+ for(let i=0;i<14;i++){
+  const a=out+(w.random()-.5)*2.2,r=11+w.random()*8,x=yard.x+Math.cos(a)*r,y=yard.y+Math.sin(a)*r
+  if(x<3||y<3||x>n-3||y>n-3||w.terrain[Math.floor(x)+n*Math.floor(y)]>-1.5)continue
+  w.command(p.id,{kind:'go',ids:[ship.id],what:'line mine',x:x*100,y:y*100});return
+ }
+}
 function missions(w,p,m,s,troops){
+ oneWay(w,p,m,s)
  scouts(w,p,m,s)
  airWing(w,p,m,s)
  for(const t of m.missions){
@@ -547,12 +577,13 @@ function seaborne(w,p,m,s,troops){
 export function runWar(w,p,m,s){
  if(!m.stage)return
  m.busy=new Set([...m.op?.ids||[],...m.missions.flatMap(t=>t.lift?[...t.ids,t.lift]:t.ids)])
- const troops=s.army.filter(u=>!m.busy.has(u.id)&&!types[u.k].sea&&!u.inside&&!u.landed&&!u.evading&&!fixed(u.k)&&!['dog','scout'].includes(u.k))
+ const troops=s.army.filter(u=>!m.busy.has(u.id)&&!types[u.k].sea&&!types[u.k].oneWay&&!u.inside&&!u.landed&&!u.evading&&!fixed(u.k)&&!['dog','scout'].includes(u.k))
  m.home=[...troops,...s.own.filter(u=>u.job==='board'&&!m.busy.has(u.id)),...s.own.filter(u=>u.k==='landing')]
  const busy=!w.strikes.length&&defend(w,p,m,s,troops)
  if(!busy){relieve(w,p,m,s,troops);assemble(w,p,m,w.islands?troops.filter(u=>gap(u,p.origin)<60):troops)}
  rally(w,p,m,s)
  if(w.room.peace)return
+ minefield(w,p,m,s)
  if(w.islands)seaborne(w,p,m,s,troops)
  if(m.op)campaign(w,p,m,s,troops)
  else if(!busy)launch(w,p,m,s,troops)

@@ -1,5 +1,6 @@
 // The simulation processes movers in ID order. Buckets hold references so
 // later movers see the positions already claimed by earlier ones.
+import {spec} from './doctrine.mjs'
 import {types} from './roster.mjs'
 // Ground vehicles collide as a disc about as wide as the drawn hull (model
 // footprint), stretched along the heading by hullLength, so tanks no
@@ -83,7 +84,7 @@ export function indexTraffic(world,n){
  const index=world.traffic??=bucketIndex()
  const buckets=resetBuckets(index)
  for(const a of world.army){
-  if(a.hp<=0||a.inside||types[a.k].air)continue
+  if(a.hp<=0||a.inside||types[a.k].air||types[a.k].buoy)continue
   // Last tick's movement, for traffic that has to look ahead.
   a.vx=a.x-(a.px??a.x);a.vy=a.y-(a.py??a.y);a.px=a.x;a.py=a.y
   const key=Math.floor(a.x/2.5)+128*Math.floor(a.y/2.5)
@@ -331,7 +332,7 @@ export function exits(w,source,k,n,depth,near){
  const sea=!!types[k].sea,unit={k,i:source.i}
  const cells=[],seen=new Set(),sealed=new Set()
  for(const a of near){
-  if(a===source||!!types[a.k].sea!==sea)continue
+  if(a===source||!!types[a.k].sea!==sea||types[a.k].buoy)continue
   if(a.i!==source.i||a.braced||a.stance==='stand')
    sealed.add(Math.floor(a.x)+Math.floor(a.y)*n)
  }
@@ -362,9 +363,9 @@ export function exits(w,source,k,n,depth,near){
 // slowest member, members that fell behind catch up at full speed, and
 // members well ahead ease off until the rest close up. A unit stuck far
 // behind (blocked, fighting, queued at a chokepoint) holds no one back.
-export function convoy(units){
+export function convoy(units,w){
  if(units.length<2)return null
- return {members:units,speed:units.reduce((m,u)=>Math.min(m,types[u.k].speed),Infinity),tick:-1,lag:0,count:0}
+ return {members:units,speed:units.reduce((m,u)=>Math.min(m,spec(w?.players[u.i],u.k).speed),Infinity),tick:-1,lag:0,count:0}
 }
 export function pace(w,u,speed){
  const c=u.convoy
@@ -391,7 +392,7 @@ export function pace(w,u,speed){
 export function makeWay(w,u,dx,dy,n){
  const b=w.blocker
  if(!b||b.i!==u.i||b.job!=='idle'||b.b||b.braced||b.stance==='stand'||b.move||b.route.length||b.escort||b.patrol)return false
- if(types[b.k].air||!!types[b.k].sea!==!!types[u.k].sea||b.shovedAt>w.tick-10)return false
+ if(types[b.k].air||types[b.k].buoy||!!types[b.k].sea!==!!types[u.k].sea||b.shovedAt>w.tick-10)return false
  const len=Math.hypot(dx,dy)
  if(len<1e-6)return false
  const fx=dx/len,fy=dy/len,rx=b.x-u.x,ry=b.y-u.y

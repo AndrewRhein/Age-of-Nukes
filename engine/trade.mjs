@@ -2,6 +2,7 @@
 // Both classes use the existing model IDs so art can be swapped independently.
 import {N,cell,T} from './sim.mjs'
 import {types} from './roster.mjs'
+import {spec,trait} from './doctrine.mjs'
 import {clearStep,makeWay,nearTraffic} from './traffic.mjs'
 
 const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='depot'||b.k==='market':b.k==='port'||b.k==='dock')
@@ -76,7 +77,7 @@ export function startTrade(w,u,end){
  // is discovered on arrival, not reported through fog by a remote callback.
  const {id,x,y,i,size,k}=end
  u.braced=false
- u.trade={home:start.id,partner:{id,x,y,i,size,k,b:true},load:0,value:freight(u.k,dist)}
+ u.trade={home:start.id,partner:{id,x,y,i,size,k,b:true},load:0,value:Math.round(freight(u.k,dist)*(trait(w.players[u.i],'trade')||1))}
  u.job='trade';leg(u,'home')
  return true
 }
@@ -155,7 +156,7 @@ function yields(w,u,b,dx,dy){
 // Crowds never shove a working truck off its line (see step in sim.mjs).
 function drive(w,u,next,j){
  const t=u.trade
- let budget=types.trade.speed/T*1.35
+ let budget=spec(w.players[u.i],'trade').speed/T*1.35
  while(budget>.001){
   const to=next.get(j),d=to?to-j:t.entry
   if(!d||to&&!paved(w,to))break

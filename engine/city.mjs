@@ -2,7 +2,7 @@
 // where, new towns, oil fields, trade roads and the market. Every purchase
 // is an ordinary command with ordinary prices.
 import {types} from './roster.mjs'
-import {requirement,revenue} from './rules.mjs'
+import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
 import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
@@ -15,7 +15,7 @@ const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,n
 const extracting=u=>u.job==='gather'||u.job==='return'
 const surface=o=>types[o.k].surface
 const edge=w=>Math.sqrt(w.land.length)
-export const affordable=(p,k,hold)=>types[k].cost.every((v,r)=>!v||p.stock[r]-v>=(hold?.[r]||0))
+export const affordable=(p,k,hold)=>price(p,k).every((v,r)=>!v||p.stock[r]-v>=(hold?.[r]||0))
 
 // Remember where each resource lies and how far it is from a drop-off.
 function survey(w,p,m,s){
@@ -587,5 +587,5 @@ export function runCity(w,p,m,s){
  develop(w,p,m,s)
  freight(w,p,m,s)
  employ(w,p,m,s)
- s.income=revenue(p.sites)
+ s.income=income(p)
 }

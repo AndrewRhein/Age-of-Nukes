@@ -1,4 +1,5 @@
 import {types} from './roster.mjs'
+import {spec} from './doctrine.mjs'
 
 // All times in simulation ticks. A berth belongs to an aircraft throughout
 // its sortie. Production reserves the same resource as returning aircraft.
@@ -7,7 +8,10 @@ const SERVICE=50
 // Aircraft this close to the threshold join the landing queue. The outer
 // holding rings sit out in front of the threshold, so keep this generous.
 const HOLD=18
-export const fixed=k=>types[k]?.air&&types[k].facility==='airport'
+// A one-way plane leaves the field for good: no berth, no fuel, no landing.
+export const fixed=k=>types[k]?.air&&types[k].facility==='airport'&&!types[k].oneWay
+// Bombing runs in one sortie.
+export const LOAD={bomber:3,heavyBomber:2}
 export const capacity=k=>({airport:12,carrier:3,runway:1})[k]||0
 // Hangar doors take this many ticks to slide fully open or shut. A plane
 // only rolls out once they are open.
@@ -64,27 +68,28 @@ function arrival(w,b){
 // Fixed wings never stop or pivot. Each type has a sustained turn rate
 // and only throttles back to 72% of cruise in its tightest turn, so a
 // heavy aircraft swings wide and a fighter turns inside it.
-const AGILITY={fighter:.24,jet:.22,cas:.2,bomber:.12,airlift:.11,awacs:.1}
+const AGILITY={fighter:.24,jet:.22,cas:.2,bomber:.12,heavyBomber:.13,airlift:.11,awacs:.1}
 const MIN_THROTTLE=.72
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
-export const cruise=k=>types[k].speed/10
+// Speed in tiles per tick. Give the owner for that nation's own figure.
+export const cruise=(k,p)=>(p?spec(p,k):types[k]).speed/10
 export const turnRate=k=>AGILITY[k]||.2
 // Tightest turning radius in tiles.
-export const radius=k=>cruise(k)*MIN_THROTTLE/turnRate(k)
+export const radius=(k,p)=>cruise(k,p)*MIN_THROTTLE/turnRate(k)
 
 // Fly one tick along the nose. A waypoint inside the turning circle cannot
 // be reached by turning harder, so hold the heading until it falls outside
 // the circle and then come around. Without a waypoint, fly a wide loiter
 // orbit, or continue straight after a bomb release or an attack pass.
 export function fly(w,u,target,straight=false){
- const full=cruise(u.k),rate=turnRate(u.k)
+ const p=w.players?.[u.i],full=cruise(u.k,p),rate=turnRate(u.k)
  let turn=rate*.75,step=full*.8
- if(straight||u.k==='bomber'&&u.fired&&w.tick-u.fired<7&&u.job!=='fuel'){
+ if(straight||LOAD[u.k]&&u.fired&&w.tick-u.fired<7&&u.job!=='fuel'){
   turn=0;step=full
  }else if(target){
   const dx=target.x-u.x,dy=target.y-u.y
   const error=wrap(Math.atan2(dy,dx)-u.angle)
-  const side=error<0?-1:1,r=radius(u.k)
+  const side=error<0?-1:1,r=radius(u.k,p)
   const cx=u.x-side*r*Math.sin(u.angle),cy=u.y+side*r*Math.cos(u.angle)
   const clear=Math.hypot(target.x-cx,target.y-cy)
   // Once committed to extending, open the gap well past the circle so
@@ -98,7 +103,7 @@ export function fly(w,u,target,straight=false){
  }
  // Start turning away from the map boundary just in time to run parallel
  // to it. A shallow approach still reaches waypoints near the edge.
- const edge=Math.sqrt(w.land.length),r=radius(u.k)
+ const edge=Math.sqrt(w.land.length),r=radius(u.k,p)
  const cos=Math.cos(u.angle),sin=Math.sin(u.angle)
  for(const [margin,out] of [[u.x,-cos],[u.y,-sin],[edge-u.x,cos],[edge-u.y,sin]]){
   if(out<=0||margin>r*(1-Math.sqrt(1-Math.min(1,out*out)))+full+.2)continue
@@ -130,11 +135,11 @@ export function attackRun(w,u,t,range){
  }
  if(!u.move)fly(w,u,t)
  const air=!!(t.k&&types[t.k].air&&!t.landed)
- if(u.k==='bomber'){
+ if(LOAD[u.k]){
   const along=dx*Math.cos(u.angle)+dy*Math.sin(u.angle)
   const cross=Math.abs(-dx*Math.sin(u.angle)+dy*Math.cos(u.angle))
   const half=t.b?(t.span||t.size)/2:0
-  return along>=-.3-half&&along<=cruise(u.k)*2.4+half&&cross<=.9+half
+  return along>=-.3-half&&along<=cruise(u.k,w.players[u.i])*2.4+half&&cross<=.9+half
  }
  if(!air&&(length<1.5||Math.abs(error)>1.3)){
   u.extend=Math.ceil((2.4+radius(u.k))/cruise(u.k))
@@ -151,12 +156,12 @@ export const FALL=8
 // run line and centred on the aim point. A building takes most of them, a
 // single vehicle one or two direct hits plus splash. share is the part of
 // the weapon's damage each bomb carries.
-export const STICK={bomber:{n:6,share:.27,gap:.55,splash:2},jet:{n:3,share:.5,gap:.5,splash:1.3}}
+export const STICK={bomber:{n:6,share:.27,gap:.55,splash:2},heavyBomber:{n:4,share:.42,gap:.16,splash:1.6},jet:{n:3,share:.5,gap:.5,splash:1.3}}
 export const bombs=k=>!!STICK[k]
 export function drop(w,u,t,power){
- const s=STICK[u.k]||STICK.bomber
+ const s=STICK[u.k]||STICK.bomber,own=spec(w.players[u.i],u.k).splash,wide=own?own/types[u.k].splash:1
  const cos=Math.cos(u.angle),sin=Math.sin(u.angle),lead=s.gap*(s.n-1)/2
- u.stick={x:t.x-cos*lead,y:t.y-sin*lead,dx:cos*s.gap,dy:sin*s.gap,left:s.n,next:w.tick,power:power*s.share,splash:s.splash}
+ u.stick={x:t.x-cos*lead,y:t.y-sin*lead,dx:cos*s.gap,dy:sin*s.gap,left:s.n,next:w.tick,power:power*s.share,splash:s.splash*wide}
  u.fired=w.tick
  bombStep(w,u)
 }
@@ -198,7 +203,7 @@ function taxi(w,b,u){
  b.strip=u.id
  u.inside=0;u.landed=true;u.flight='takeoff';u.angle=heading(b).angle
  u.fuel=MAX_FUEL
- if(u.k==='bomber')u.bombs=3
+ if(LOAD[u.k])u.bombs=LOAD[u.k]
  Object.assign(u,dock(b,false))
 }
 export function commission(w,b,k){
@@ -372,7 +377,7 @@ export function report(w,u){
 // selected, send its own aircraft: those in the hangar take off in turn,
 // those returning to refuel go once serviced, and those in the air turn
 // for the point straight away. Every plane attack-moves.
-const GROUPS={sortie:()=>true,sortieFighters:k=>k==='fighter'||k==='jet',sortieBombers:k=>k==='bomber'||k==='cas'}
+const GROUPS={sortie:()=>true,sortieFighters:k=>k==='fighter'||k==='jet',sortieBombers:k=>!!LOAD[k]||k==='cas'}
 export const sortieMode=mode=>Object.hasOwn(GROUPS,mode)
 export function scramble(w,b,mode,x,y,target){
  const pick=GROUPS[mode]
@@ -405,7 +410,7 @@ export function scramble(w,b,mode,x,y,target){
 // orbiting one field or holding for one runway never stacks up. Values are
 // the radius of each type's space in tiles. An aircraft lined up on final
 // keeps its line and the other one gives way.
-const SPACE={fighter:.65,jet:.65,cas:.7,bomber:1,airlift:1,awacs:1,apache:.6,lift:.7,drone:.4,strikeDrone:.45}
+const SPACE={fighter:.65,jet:.65,cas:.7,bomber:1,heavyBomber:1.1,kamikaze:.6,shahed:.5,airlift:1,awacs:1,apache:.6,lift:.7,drone:.4,strikeDrone:.45}
 export const space=k=>SPACE[k]??.6
 const pinned=(w,u)=>u.flight==='approach'&&(!!u.lined||w.ids[u.home]?.final===u.id)
 export function separate(w){

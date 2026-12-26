@@ -1,8 +1,9 @@
 import {addGathering} from './gathering.mjs'
 import {configureRoster,epochs,resources} from './rules.mjs'
 import {mounts} from './mounts.mjs'
+import {spec,techPrice} from './doctrine.mjs'
 // Gameplay IDs are stable. "art" points at a replaceable visual family, never a nation.
-export const nations=['France','United States','Germany','United Kingdom','Russia','Israel','Iran'].map(name=>[name,'Standard forces','Shared technology tree','star'])
+export const nations=['France','United States','Germany','United Kingdom','Russia','Israel','Iran','China','Japan'].map(name=>[name,'Standard forces','Shared technology tree','star'])
 export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin','Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands'],ages=epochs,res=resources
 export const types={}
 const categories=['Civil','Infantry','Vehicles','Air','Navy','Economy','Military','Defense','Infrastructure']
@@ -125,7 +126,18 @@ unit('cas','Ground attack aircraft','jet','airport',270,5.9,14,6.3,65,15,[0,0,15
 unit('bomber','Strategic bomber','bomber','airport',310,5.1,15,6,92,24,[0,0,165,140],17,'Three bombing runs per sortie, each a stick of six bombs. Shift-click successive targets.',{splash:2})
 unit('airlift','Transport aircraft','bomber','airport',345,5.8,13,0,0,0,[0,0,148,92],17,'Carries 32 infantry or vehicles: five main battle tanks or eight personnel carriers. Lands on open ground to load and unload.',{carry:32,vehicles:true})
 unit('awacs','Early warning aircraft','bomber','airport',250,5.3,32,0,0,0,[0,0,130,115],17,'Wide-area airborne surveillance.')
+// Units of one doctrine only (doctrine.mjs). `look` names the model they borrow
+// until they have their own, `grow` how much larger it is drawn.
+unit('heavyBomber','Heavy bomber','bomber','airport',420,6.3,16,6,300,30,[0,0,420,340,500],34,'Fast. Drops everything on one spot in a single run, twice per sortie. Lethal to a single target.',{splash:1.6,pop:4,look:'bomber',grow:1.18})
+// Flown into their target. An order to attack, or an attack-move, spends them.
+unit('shahed','Heavy one-way drone','jet','droneBase',60,4.8,10,.7,430,300,[0,0,90,60,30],12,'Flies into a surface target and explodes. Slow, cheap and easy to shoot down.',{pop:1,splash:2,oneWay:true,look:'fpv',grow:1.9})
+unit('kamikaze','One-way attack plane','jet','airport',130,7.4,12,.8,950,300,[0,0,190,170,90],18,'An old jet packed with explosives. One flight, one enormous blast.',{pop:1,splash:3,oneWay:true,look:'jet'})
+category=categories[2]
+unit('superTank','Super heavy tank','tank','mill',1250,1.2,11,8.2,150,30,[0,0,430,210,220],36,'The heaviest armor in the war. Slow, expensive and very hard to stop.',{age:2,pop:4,look:'heavyTank',grow:1.32})
+unit('superArty','Super heavy artillery','arty','works',430,1.05,15,17,230,60,[0,0,410,250,220],36,'Outranges every other gun on land. Needs an escort.',{age:2,pop:4,splash:2.4,look:'arty',grow:1.35})
 category=categories[4]
+// Laid by ships, never trained. Goes off when a hostile hull touches it.
+types.seaMine={k:'seaMine',name:'Sea mine',art:'boat',facility:'boat',category,age:0,size:1,sea:true,buoy:true,transient:true,pop:0,hp:30,speed:0,vision:2,range:0,damage:260,delay:0,splash:2.6,cost:[0,0,35,0,15],time:0,desc:'Floats where a ship drops it and explodes against a hostile hull. Ships can shoot it once they are close enough to see it.'}
 unit('boat','Patrol boat','boat','port',215,3.2,15,7.6,18,9,[0,65,58,18],10,'Fast coastal defense.',{anti:true})
 unit('landing','Landing craft','boat','port',340,2.6,13,0,0,0,[0,85,62,20],11,'Carries 12 infantry to another shore.',{carry:12})
 unit('corvette','Corvette','boat','port',350,3.6,16,9,37,13,[0,80,82,45],12,'Fast escort vessel.',{age:1})
@@ -158,8 +170,11 @@ types.market.train.push('trade')
 // Research-only queues and the silo's rearm action do not qualify.
 for(const d of Object.values(types))if(d.b)
  d.producer=d.train.some(k=>!types[k].tech&&!types[k].transient)
-export const price=(_,k)=>types[k].cost.slice()
-export const sight=(o,p)=>o.build?3:types[o.k].vision+(p.tech.sensors?2:0)
+export const price=(p,k)=>{
+ const cost=spec(p,k).cost.slice(),f=p&&types[k].tech?techPrice(p,k):1
+ return f===1?cost:cost.map(v=>Math.ceil(v*f))
+}
+export const sight=(o,p)=>o.build?3:spec(p,o.k).vision+(p.tech.sensors?2:0)
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
 export const QUEUE_LIMIT=15
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage

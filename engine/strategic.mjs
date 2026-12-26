@@ -1,4 +1,5 @@
 import {types} from './roster.mjs'
+import {spec,trait} from './doctrine.mjs'
 
 // An operator controls one sortie. Only an explicit attack can spend it.
 export function deploy(w,u,t){
@@ -23,6 +24,13 @@ export function fly(w,v){
  const step=types.fpv.speed/10
  v.x+=Math.cos(v.angle)*step;v.y+=Math.sin(v.angle)*step
 }
+// A one-way drone or plane reaches its target. The blast lands on the spot,
+// whatever is standing there by now.
+export function detonate(w,u,t){
+ const p=w.players[u.i],d=spec(p,u.k)
+ w.shells.push({x:t.x,y:t.y,from:u.id,i:u.i,k:u.k,look:'bomber',power:d.damage*(p.tech.guns?1.25:1),splash:d.splash,bomb:true,due:w.tick+1})
+ u.fired=w.tick;u.hp=0
+}
 export function reload(w,v){
  const u=w.ids[v.owner]
  if(u?.drone===v.id){u.drone=0;u.cd=types.operator.delay}
@@ -35,14 +43,20 @@ export function announce(w,text){
  w.note(-1,text)
 }
 export const blastRadius=16
-const payload=[0,0,1800,1300,4000]
+const payload=[0,0,1800,1300,4000],REARM=600
+// What another warhead costs this nation, and the ticks until it is ready.
+export const warhead=p=>{
+ const f=trait(p,'warhead')
+ return {cost:payload.map(v=>v*(f?.cost||1)),wait:REARM*(f?.time||1)}
+}
 export function control(w,p,a,c,x,y){
  if(a.build||p.civ===2||a.cd)return
  if(a.spent){
   if(c.kind!=='up'||c.what!=='reloadSilo')return
-  if(payload.some((cost,i)=>p.stock[i]<cost))return w.note(p.id,'Insufficient supplies')
-  payload.forEach((cost,i)=>p.stock[i]-=cost)
-  a.spent=false;a.cd=600
+  const {cost,wait}=warhead(p)
+  if(!p.god&&cost.some((v,i)=>p.stock[i]<v))return w.note(p.id,'Insufficient supplies')
+  if(!p.god)cost.forEach((v,i)=>p.stock[i]-=v)
+  a.spent=false;a.cd=wait
   return
  }
  if(c.kind==='go'&&String(c.what).endsWith(' designate')&&Number.isFinite(x+y)){
@@ -54,7 +68,8 @@ export function control(w,p,a,c,x,y){
  delete a.aim
  a.spent=true;a.started=w.tick;a.cd=150
  w.strikes.push({i:p.id,from:a.id,x,y,radius:blastRadius,lift:w.tick+50,end:w.tick+150})
- w.deadline??={i:p.id,end:w.tick+4800}
+ // Some governments answer to nobody.
+ if(!trait(p,'defiant'))w.deadline??={i:p.id,end:w.tick+4800}
  announce(w,p.name+' initiated a nuclear launch! Disperse or destroy the silo now.')
 }
 function impact(w,s){
