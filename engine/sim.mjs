@@ -35,6 +35,12 @@ export * from './roster.mjs'
 export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
 const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math.round(x*10000)/10000;
 export const basepoints=classic;
+function yieldsTo(unit,other,tick){
+ if(!unit.yieldLeft)return false
+ if(unit.move)return true
+ if(unit.giveWay)return other.move&&other.i===unit.i&&other.blockedAt>=tick-1
+ return !other.move
+}
 export class World{
  constructor(room,allowGod=false){
  this.allowGod=allowGod&&!room.code
@@ -754,17 +760,19 @@ export class World{
  // tick. Include this margin, then test exact positions and rectangular footprints.
  indexTargets(){
    this.hasFPV=false
+   // Enemy scans can skip bins occupied entirely by the same alliance.
    const bins=this.bins??=new Map()
-   for(const a of bins.values()){a.length=0;a.team=-1}
+   for(const a of bins.values()){a.length=0;a.alliance=-1}
    for(const o of this.active){
      if(o.k==='fpv')this.hasFPV=true
+     const alliance=this.alliance[o.i]
      const dx=o.b?(o.span||o.size)/2:0,dy=o.b?o.size/2:0
      for(let y=Math.floor((o.y-dy)/5);y<=Math.floor((o.y+dy)/5);y++)
        for(let x=Math.floor((o.x-dx)/5);x<=Math.floor((o.x+dx)/5);x++){
          const key=y*64+x
          if(!bins.has(key))bins.set(key,[])
          const group=bins.get(key)
-         group.team=!group.length||group.team===o.i?o.i:-1
+         group.alliance=!group.length||group.alliance===alliance?alliance:-1
          group.push(o)
        }
    }
@@ -795,14 +803,15 @@ export class World{
    // A structure's reach starts at its walls; widen the center prefilter.
    const reach=u.b?range+Math.hypot((u.span||u.size)/2,u.size/2):range
    const r=reach+1,l=Math.floor((u.x-r)/5),right=Math.floor((u.x+r)/5),end=Math.floor((u.y+r)/5)
+   const alliance=this.alliance[u.i],reachSq=reach*reach+.000001
    let best=null,d=Infinity
    for(let y=Math.floor((u.y-r)/5);y<=end;y++)for(let x=l;x<=right;x++){
      const bin=this.bins.get(y*64+x)
-     if(!bin||bin.team>=0&&this.allied(bin.team,u.i))continue
+     if(!bin||bin.alliance===alliance)continue
      for(const a of bin){
-       if(this.allied(a.i,u.i)||a.hp<=0)continue
+       if(this.alliance[a.i]===alliance||a.hp<=0)continue
        const delta=(a.x-u.x)**2+(a.y-u.y)**2
-       if(delta>d||delta===d&&a.id>best.id||(!a.b&&delta>reach*reach+.000001))continue
+       if(delta>d||delta===d&&a.id>best.id||(!a.b&&delta>reachSq))continue
        if(this.can(u,a)&&this.gap(u,a)<=range){best=a;d=delta}
      }
    }
@@ -1439,9 +1448,13 @@ export class World{
    const bucket=cells[key+dx+dy]
    if(!bucket)continue
    for(const j of bucket){
+    // Units with no displacement budget cannot push one another.
+    // Their budget can only shrink during this pass.
+    const b=this.army[j]
+    if(!a.yieldLeft&&!b.yieldLeft)continue
     // Only a can move before this pair is visited. Leave room for its
     // entire correction budget plus rounding, then recheck in ID order.
-    const b=this.army[j],span=a.radius+b.radius+(a.ext||0)+(b.ext||0)+.06
+    const span=a.radius+b.radius+(a.ext||0)+(b.ext||0)+.06
     if(Math.abs(a.x-b.x)<=span&&Math.abs(a.y-b.y)<=span)candidates.push(j)
    }
  }
@@ -1450,13 +1463,17 @@ export class World{
  bucket.push(n)
  if(candidates.length>1)candidates.sort((a,b)=>a-b)
  for(const j of candidates){
- let b=this.army[j];if(Math.abs(a.x-b.x)>2||Math.abs(a.y-b.y)>2||types[b.k].air)continue;
+ const b=this.army[j]
+ if(Math.abs(a.x-b.x)>2||Math.abs(a.y-b.y)>2)continue
+ // A parked unit can yield to a blocked friend with a move order.
+ // Evaluate that per pair before measuring a separation we may never use.
+ const yieldA=yieldsTo(a,b,this.tick),yieldB=yieldsTo(b,a,this.tick)
+ if(!yieldA&&!yieldB)continue
  let dx=a.x-b.x,dy=a.y-b.y;if(!dx&&!dy)dx=.1;
  let gap=Math.hypot(dx,dy),limit=(reach(a,-dx,-dy)+reach(b,dx,dy))*(a.move||b.move?.94:.72);
  let push=(limit-gap)*.13;
  if(push>0)for(let o of [a,b]){
- const other=o===a?b:a;
- if(!o.yieldLeft||!o.move&&(o.giveWay?!other.move||other.i!==o.i||!(other.blockedAt>=this.tick-1):a.move||b.move))continue;
+ if(o===a?!yieldA:!yieldB)continue
  let shift=Math.min(push,o.yieldLeft),s=(o===a?shift:-shift)/gap,x=round(o.x+dx*s),y=round(o.y+dy*s);
  if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
