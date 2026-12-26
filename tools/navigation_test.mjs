@@ -341,6 +341,24 @@ console.log('Pass: cargo waits behind a tactical blockade and resumes when clear
  assert.equal(u.path.at(-1),cell(101,100))
 }
 
+// The same traffic index is used for several movers during a tick. The
+// contact size must follow the hull's latest heading and the current stance.
+{
+ const w=arena(),u=w.add(0,'rifle',100.5,100.5),tank=w.add(0,'tank',101.65,100.5)
+ tank.stance='stand';tank.angle=Math.PI/2
+ w.recount();indexTraffic(w,N)
+ assert.equal(steer(w,u,.2,0,N),0)
+ tank.angle=0
+ assert.notEqual(steer(w,u,.2,0,N),0)
+ assert.equal(w.blocker,tank)
+ tank.angle=Math.PI/2
+ tank.x=101.53
+ assert.notEqual(steer(w,u,.2,0,N),0,'Standing tank holds its full width')
+ tank.stance='passive'
+ assert.equal(steer(w,u,.2,0,N),0,'Later movers must use the current contact clearance')
+ assert.equal(w.blocker,null)
+}
+
 // Compare the sorted local pairs with a full pair scan across grid seams.
 // Hold intended movement constant so the comparison isolates contact
 // resolution. Remove half the force midway to catch stale bucket indices.

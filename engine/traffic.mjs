@@ -225,6 +225,11 @@ export function steer(w,u,dx,dy,n){
  const length=dx*dx+dy*dy
  const near=neighbors(w,u,Math.sqrt(length)+u.radius+(u.ext||0)+.00001)
  if(!near.length)return 0
+ // Alternate steering directions see the same neighbors and headings.
+ // Reuse their contact radii during this swept step.
+ let limits=w.steerLimits
+ if(!limits||limits.length<near.length)limits=w.steerLimits=new Float64Array(Math.max(32,near.length*2))
+ limits.fill(0,0,near.length)
  // Keep a solid core during a temporary squeeze past a blocked rank.
  const tight=u.segment&&!u.march||w.block[Math.floor(u.x)+n*Math.floor(u.y)]
  const clearance=u.lane ? .72 : u.bypass>w.tick ? .68 : tight ? .72 : .9
@@ -234,11 +239,17 @@ export function steer(w,u,dx,dy,n){
  outer:for(let i=0;i<order.length;i++){
   const [c,s]=order[i],vx=c*dx-s*dy,vy=c*dy+s*dx
   if(i&&!clearStep(w,u,Math.round((u.x+vx)*10000)/10000,Math.round((u.y+vy)*10000)/10000,n))continue
-  for(const b of near){
+  for(let j=0;j<near.length;j++){
+   const b=near[j]
    const x=b.x-u.x,y=b.y-u.y,dot=x*vx+y*vy
    if(dot<=0)continue
-   const t=Math.min(1,dot/length),r=(reach(b,-x,-y)+reach(u,x,y))*(b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
-   if((x-vx*t)**2+(y-vy*t)**2<r*r){if(!i)w.blocker=b;continue outer}
+   let limit=limits[j]
+   if(!limit){
+    const r=(reach(b,-x,-y)+reach(u,x,y))*(b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
+    limit=limits[j]=r*r
+   }
+   const t=Math.min(1,dot/length)
+   if((x-vx*t)**2+(y-vy*t)**2<limit){if(!i)w.blocker=b;continue outer}
   }
   if(!i)return 0
   u.shiftX=vx;u.shiftY=vy
