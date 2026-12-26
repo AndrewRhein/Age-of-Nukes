@@ -124,7 +124,6 @@ var rounds=[]
 var puffs=[]
 var flashes=[]
 var lights=[]
-var nuke_born=-99.
 var nuke_center=Vector3.ZERO
 var clock=0.
 var cap_puffs=1800
@@ -173,6 +172,7 @@ func layer(shader,count,priority,textured):
 # The scene owner frees every child on a new match; drop our handles too.
 func clear():
  rounds.clear()
+ nuke_center=Vector3.ZERO
  puffs.clear()
  flashes.clear()
  lights.clear()
@@ -199,7 +199,7 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
   if j:end+=Vector3(rng.randf_range(-spread,spread),rng.randf_range(-.08,.12),rng.randf_range(-spread,spread))
   var flight=duration(style,a.distance_to(end),float(opts.get("flight",0.)))
   var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*float(p.get("gap",.07)),"flight":flight,
-   "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","trail":0.,"scale":sc,
+   "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","scale":sc,
    "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false),"to":int(opts.get("to",0)),"off":Vector3.ZERO}
   # A direct round stays on its target, so it lands where the damage does.
   if r.to and locate.is_valid():
@@ -217,16 +217,7 @@ func blast(at:Vector3,k,born=-1.):
  if born<0.:born=clock
  at.y=maxf(at.y,0.)
  match k:
-  "silo":
-   # The strike's impact events arrive together, the first at ground zero.
-   if absf(born-nuke_born)>.05:
-    nuke_born=born
-    nuke_center=at
-    nuke(at,born)
-   else:
-    var delay=at.distance_to(nuke_center)*.045
-    dust(at,born+delay,rng.randf_range(1.6,2.6),rng.randf_range(3.,4.6),rng.randf_range(3.,5.),Color(.5,.43,.35,.72))
-    if rng.randf()<.35:cell(at+Vector3(0,.6,0),born+delay,rng.randf_range(.7,1.2),1.2,rng.randf_range(2.,3.2),Color(1,1,1,.9),1,3)
+  "silo":detonate(at,born)
   "mortar":boom(at,born,.75)
   "mlrs":boom(at,born,1.)
   "bomber":boom(at,born,1.55)
@@ -236,9 +227,17 @@ func blast(at:Vector3,k,born=-1.):
 # A confirmed strike arrives as one public event, visible to every seat. Throw
 # up dust across the lethal radius along with the blast at its centre.
 func detonate(at:Vector3,born,radius=16.):
- for j in 76:
+ ensure()
+ at.y=maxf(at.y,0.)
+ nuke_center=at
+ nuke(at,born)
+ # Several strikes can land on one tick. Each has its own shockwave.
+ for j in range(1,76):
   var r=sqrt(j/75.)*radius
-  blast(at+Vector3(r*sin(j*2.4),0.,r*cos(j*2.4)),"silo",born)
+  var spot=at+Vector3(r*sin(j*2.4),0.,r*cos(j*2.4))
+  var delay=r*.045
+  dust(spot,born+delay,rng.randf_range(1.6,2.6),rng.randf_range(3.,4.6),rng.randf_range(3.,5.),Color(.5,.43,.35,.72))
+  if rng.randf()<.35:cell(spot+Vector3(0,.6,0),born+delay,rng.randf_range(.7,1.2),1.2,rng.randf_range(2.,3.2),Color(1,1,1,.9),1,3)
 
 # Ground zero: a white flash, a rising fireball, a stem and a spreading cap,
 # and a dust shockwave racing out across the field.
@@ -419,7 +418,9 @@ static func aim(dir:Vector3):
 # Nose position and travel direction of a live round, for tests and tools.
 func where(r,now=-1.):
  if now<0.:now=clock
- var t=clampf((now-r.born)/r.flight,0.,1.)
+ return pose_at(r,clampf((now-r.born)/r.flight,0.,1.))
+
+func pose_at(r,t):
  var pos=point(r.a,r.b,t,r.style,r.top)
  var ahead=point(r.a,r.b,minf(1.,t+.02),r.style,r.top)
  var behind=point(r.a,r.b,maxf(0.,t-.02),r.style,r.top)
@@ -454,6 +455,7 @@ func advance(dt=0.):
    if mark==null:r.to=0
    else:r.b=mark+r.off
   if age>=r.flight:
+   if LOOKS[r.style].has("trail"):emit_trail(r,1.,pose_at(r,1.))
    if r.hit:impact(r)
    release(r)
    rounds.remove_at(j)
@@ -507,17 +509,37 @@ func draw_round(r,age,glows):
   var tail=pos-dir*back
   glows.append([tail,f,Color(1.,.72,.36,1.),3,dir*f*1.6,f*.32,0.])
   glows.append([tail,f*.9,Color(1.,.5,.18,.55),0,Vector3.ZERO,0.,0.])
- # Trails are emitted by distance so speed never thins the column.
- var kind=p.get("trail","")
- if kind!="":
-  var spacing={"thin":.13,"white":.13,"dense":.14,"wake":.24,"wisp":.2,"soot":.5}[kind]*clampf(sc,.5,1.)
-  var travelled=r.a.distance_to(pos)
-  var t=clampf(age/r.flight,0.,1.)
-  while r.trail+spacing<=travelled:
-   r.trail+=spacing
-   var share=r.trail/maxf(travelled,.001)
-   var at=point(r.a,r.b,t*share,style,r.top)-dir*back
-   var born=r.born+age*share
+ if p.has("trail"):emit_trail(r,age/r.flight,w)
+
+const TRAIL_SPACING={"thin":.13,"white":.13,"dense":.14,"wake":.24,"wisp":.2,"soot":.5}
+
+# Follow the tail through the turn and descent, even across skipped frames.
+# Carry unused distance into the next frame to keep the spacing uniform.
+func emit_trail(r,t,pose):
+ var from_t=r.get("trail_t",0.)
+ if t<=from_t:return
+ var p=LOOKS[r.style]
+ var kind=p.trail
+ var sc=r.scale
+ var spacing=TRAIL_SPACING[kind]*clampf(sc,.5,1.)
+ var back=float(BODY_LENGTH.get(p.get("body",""),0.))*sc
+ if not r.has("tail"):
+  var start=pose_at(r,0.)
+  r.tail=start[0]-start[1]*back
+ var steps=1
+ if r.top>0. or r.style=="breach":steps=ceili((t-from_t)*32.)
+ var prev_t=from_t
+ var offset=r.get("trail_left",spacing)
+ for i in range(1,steps+1):
+  var next_t=lerpf(from_t,t,float(i)/steps)
+  var next=pose if i==steps else pose_at(r,next_t)
+  var tail=next[0]-next[1]*back
+  var distance=r.tail.distance_to(tail)
+  while offset<=distance:
+   var share=offset/distance
+   var at=r.tail.lerp(tail,share)
+   var born=r.born+r.flight*lerpf(prev_t,next_t,share)
+   offset+=spacing
    match kind:
     # Thin trails that widen slowly, never fatter than the round's scale.
     "thin":puff(at,Vector3(0,.15,0),born,1.,.1*sc,.36*sc,Color(.72,.7,.67,.5),1.,.2)
@@ -526,6 +548,11 @@ func draw_round(r,age,glows):
     "wisp":puff(at,Vector3(0,.1,0),born,.9,.12*sc,.36*sc,Color(.72,.7,.66,.4),1.,.1)
     "wake":puff(Vector3(at.x,.04,at.z),Vector3.ZERO,born,1.2,.18*sc,.55*sc,Color(.88,.96,1.,.7),1.,0.)
     "soot":puff(at,Vector3(0,.35,0),born,.7,float(p.stream)*.5,float(p.stream)*2.,Color(.3,.27,.24,.32),1.2,.4)
+  offset-=distance
+  r.tail=tail
+  prev_t=next_t
+ r.trail_left=offset
+ r.trail_t=t
 
 func write_glow(list):
  var mm=glow.multimesh

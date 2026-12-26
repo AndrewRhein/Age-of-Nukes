@@ -198,6 +198,10 @@ console.log('Pass: drone interception priority, manual focus, paired SAM constru
  }
  assert.equal(slots.size,squad.length)
  run(w,130)
+ const hits=w.fx.filter(f=>f.nuclear)
+ assert.equal(hits.length,2)
+ assert(hits.every(f=>f.t===150))
+ assert.deepEqual(new Set(hits.map(f=>f.x)),new Set([100.5,94]))
  assert(squad.every(u=>u.hp===u.max&&u.x<105))
 }
 console.log('Pass: evacuation respects wall connectivity and overlapping warnings')
