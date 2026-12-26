@@ -3,7 +3,7 @@ extends RefCounted
 # sheet so fire, dust and smoke have the same grain as burning buildings.
 const DIAMETERS={
  "fpv":29., "mortar":43., "rocket":36., "manpad":34., "lightTank":38.,
- "heavyTank":55., "battleship":76., "missileSub":89., "mlrs":65.,
+ "heavyTank":55., "superTank":80., "superArty":120., "heavyBomber":150., "seaMine":40., "battleship":76., "missileSub":89., "mlrs":65.,
  "arty":82., "bomber":112., "samSite":62., "sam":57.
 }
 

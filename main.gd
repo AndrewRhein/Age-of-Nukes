@@ -943,7 +943,10 @@ func seat_table():
    kind.tooltip_text="Click to switch between a seat for a friend and a computer player."
   else:label("Computer",cols[0][0]+10,y,cols[0][1]-10,h,15)
   if hosting() and i and not seat.get("bot",false):label("Their choice",cols[1][0]+10,y,cols[1][1]-10,h,14,FADE)
-  else:choice(db.nations.map(func(n):return n[0]),int(seat.civ),cols[1][0],y,cols[1][1],set_civ.bind(i),h).disabled=match_mode()==4
+  else:
+   var pick=choice(db.nations.map(func(n):return n[0]),int(seat.civ),cols[1][0],y,cols[1][1],set_civ.bind(i),h)
+   pick.disabled=match_mode()==4
+   tell_bonuses(pick,int(seat.civ))
   var tint=choice(COLOR_NAMES,int(seat.color),cols[2][0],y,cols[2][1],set_color.bind(i),h)
   for c in COLOR_NAMES.size():tint.set_item_icon(c,swatch(c))
   tint.disabled=match_mode()==4
@@ -981,6 +984,14 @@ func split_teams(n):
 func set_team(i,v):
  profile.seats[i].team=v
  show_setup(page)
+# What the chosen nation does differently, on the nation button and in its list.
+func bonuses(civ):
+ var d=db.doctrines[civ]
+ return str(db.nations[civ][0])+"  ·  "+str(d.title)+("\n\n• "+"\n• ".join(PackedStringArray(d.text)) if d.text else "")
+func tell_bonuses(pick,civ):
+ pick.tooltip_text=bonuses(civ)
+ for i in db.nations.size():pick.get_popup().set_item_tooltip(i,bonuses(i))
+ pick.item_selected.connect(func(v):pick.tooltip_text=bonuses(v))
 func set_civ(v,i):
  profile.seats[i].civ=v
  if i==0:profile.civ=v
@@ -1253,7 +1264,7 @@ func launch_demo(k,amount,release=true):
  var start=vis.muzzle(shot)
  var target=start+Vector3(cos(a),0,sin(a))*4
  var now=vis.fx.clock
- if k in ["arty","mlrs","mortar","bomber"]:
+ if k in ["arty","superArty","mlrs","mortar","bomber","heavyBomber"]:
   target.y=.14
   vis.fx.fire(start,target,k,{"flight":.7,"born":now,"launcher":vis.launcher_length(shot)})
   vis.fx.blast(target,k,now+.7)
@@ -1810,12 +1821,12 @@ func order(pt,id):
  if nodes.has(id) and not intent and not attack and gathering_selection():
   pt=Vector2(nodes[id][1],nodes[id][2])
  var target=units.get(id)
- var hostile=target!=null and not friendly(target[2]) and intent!="bombard"
+ var hostile=target!=null and not friendly(target[2]) and not intent in ["bombard","mine"]
  order_serial+=1
  if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
  order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
-  "target":id if hostile else 0,"red":hostile or attack or intent=="bombard" or intent.begins_with("sortie")})
+  "target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
  give("go",formation+" "+intent,pt,id,order_serial if id<=0 else 0)
  intent=""
  attack=false
@@ -2127,7 +2138,7 @@ func paint():
    var anchor=screen(Vector2(u[3],u[4]))
    hud.draw_set_transform(anchor,0,Vector2(1,.5))
    hud.draw_arc(Vector2.ZERO,28.284*zoom*u[27],0,TAU,128,Color("ecf4e696"),1.35,true)
-   if d.get("range",0)>0:hud.draw_arc(Vector2.ZERO,28.284*zoom*d.range,0,TAU,100,Color("ffcf7396"),1.45,true)
+   if d.get("range",0)>0:hud.draw_arc(Vector2.ZERO,28.284*zoom*deck.spec(u[1],int(session.players[int(u[2])].civ)).range,0,TAU,100,Color("ffcf7396"),1.45,true)
    hud.draw_set_transform(Vector2.ZERO)
    for v in u[30]:
     var to=screen(Vector2(v[0],v[1]))

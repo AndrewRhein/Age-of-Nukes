@@ -20,7 +20,7 @@ const landHtml=read('projectiles/index.html'),navyHtml=read('navies/index.html')
 const extract=h=>[/window\.VEHICLES = \[\];[\s\S]*?window\.KIT = \(\(\) => \{[\s\S]*?\n\}\)\(\);/,/function makeHelpers\(root\)\{[\s\S]*?\n\}\n/,/function bakeShading\(root\)\{[\s\S]*?\n\}\n/].map(x=>h.match(x)[0]).join('\n')
 const landKit=extract(landHtml),navyKit=extract(navyHtml)
 const navies='navies/vehicles',rounds='projectiles/vehicles',civil='civilians/vehicles'
-const ground='ground-vehicles', air='vehicles', sites='buildings-us/vehicles', standard='building-standard'
+const ground='ground-vehicles', air='vehicles', sites='buildings-us/vehicles', standard='building-standard', special='special/vehicles'
 // Building-standard models (registerBuilding) share one kit per file. The terrain
 // patch under each model is for the viewer only.
 const standardKit=read(standard+'/building-kit.js'),standardFiles={}
@@ -50,7 +50,7 @@ function loadStandard(id){
  root.updateMatrixWorld(true)
  return {root,groups,team:ctx.KIT.mats.team,spec,file:standard+'/'+(own?id:file.slice(0,-3)),standard:true}
 }
-const realistic=folder=>[ground,navies,rounds,civil].includes(folder)||own?.folder===folder
+const realistic=folder=>[ground,navies,rounds,civil,special].includes(folder)||own?.folder===folder
 function load(folder,id,aim=false){
  if(folder===standard)return loadStandard(id)
  const filename=fs.readdirSync('vehicle-models/'+folder).find(f=>parseInt(f)===id),mine=own?.folder===folder
@@ -129,10 +129,13 @@ const vehicles={
  sam:[15,.23,'T','P','muzzle'],radar:[15,.23],humvee:[19,.283,'pintle',null,[.97,2.81,0]],
  recovery:[9,.28],truck:[13,.235],
  // The TOS-1A, a heavy flamethrower system on a T-72 hull. Its launcher box turns.
- flameTank:[14,.30,'T','B','muzzle']
+ flameTank:[14,.30,'T','B','muzzle'],
+ // Units of single doctrines (engine/doctrine.mjs) and the sea mine.
+ superTank:[2,.33,'T','GN','muzzle',special],superArty:[3,.315,'T','GN','muzzle',special],
+ seaMine:[45,.42,null,null,null,rounds]
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
- fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55]}
+ fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55],heavyBomber:[1,6.1,,,,special]}
 const guns={atGun:['atGun',null,'TG','BG',[9.65,0,0]],flak:['flak',null,'TR','E',[4.75,.55,0]]}
 const arr=v=>v.toArray().map(x=>+x.toFixed(6))
 const world=(o,xyz=[0,0,0])=>o.localToWorld(new V(...xyz))
@@ -440,7 +443,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    if(o.name==='stab'||names.includes('stab')||detail)return center.z<0?'stabL':'stabR'
   }
   if(dome&&names.includes(dome))return 'dome'
-  if(own&&names.includes('gear'))return 'gear'
+  if((own||k==='heavyBomber')&&names.includes('gear'))return 'gear'
   if(prop&&names.includes('prop'))return 'prop'
   if(!own&&k==='truck'&&(names.includes('T')||center.x<-.34&&center.y>1.45))return null
   if(!own&&(k==='aa'&&(o.userData.tube||o.userData.clamp)||k==='sam'&&o.userData.cannon))return null
@@ -449,7 +452,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    if(names.includes('rotor2'))return 'rotor2'
    if(names.includes('rotor'))return 'rotor'
    if(names.includes('tail')||names.includes('TR'))return 'tail'
-  }else if(!own&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
+  }else if(!own&&k!=='heavyBomber'&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
   if(!yaw||!names.includes(yaw))return 'body'
   if(['mlrs','aa','sam','flameTank'].includes(k))return 'turret'
   if(yaw==='pintle')return /MG|ammo|brake/.test(o.name)?'barrel':'turret'
@@ -485,7 +488,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   muzzle=end.sub(pivot)
  }else if(tip)muzzle=world(socket?groups[socket]:root,tip).sub(pivot)
  else if(d.damage){
-  const socket=own?own.sockets[k]:{apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],
+  const socket=own?own.sockets[k]:{apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],heavyBomber:[-.1,1.8,0],
    fighter:[1.5,1.5,0],jet:[1,1.4,0],strikeDrone:[.5,.82,-1.65]}[k]
   if(!socket)throw Error('Missing launch socket for '+k)
   muzzle=new V(...socket)
@@ -513,13 +516,13 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const tipPart=keys.includes('barrel')?'barrel':yaw?'turret':'body'
  const footprint=d.b?[d.size,d.size]:d.air?[ratio*.72,ratio*.64]:[scale*size.z*2.25,scale*size.z*1.15]
  // Socket centers at the authored F-22 and F-35 nozzle exits.
- const outlets=own?own.outlets:{fighter:[[-8.39,1.9,-.62],[-8.39,1.9,.62]],jet:[[-7.54,1.9,0]]}
+ const outlets=own?own.outlets:{fighter:[[-8.39,1.9,-.62],[-8.39,1.9,.62]],jet:[[-7.54,1.9,0]],heavyBomber:[[-4,3.75,-3.75],[-4,3.75,3.75]]}
  const exhaust=outlets[k]?.map(p=>arr(world(root,p).multiplyScalar(scale)))
  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,exhaust,
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
   ...d.b?siteStates(k,portrait):{},
   ...own?.canards?.includes(k)?{canard:true}:{},
-  turret:!!yaw,recoil:['tank','heavyTank','lightTank','arty','atGun'].includes(k)?.113:.046}
+  turret:!!yaw,recoil:['tank','heavyTank','superTank','superArty','lightTank','arty','atGun'].includes(k)?.113:.046}
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
 }
 

@@ -68,7 +68,7 @@ export function detected(w,u,seat){
 export function report(w,u,seat){
  const own=u.i===seat
  return {submerged:u.depth==='submerged',track:detected(w,u,seat),
-  ...(own?{air:u.airLeft,charge:u.charge,exposed:Math.max(0,(u.fired??-REVEAL)+REVEAL-w.tick),dive:diveBlock(w,u)}:{})}
+  ...(own?{air:u.airLeft,charge:u.charge,exposed:Math.max(0,(u.fired??-REVEAL)+REVEAL-w.tick),dive:diveBlock(w,u),nuclear:!!trait(w.players[u.i],'nuclear')}:{})}
 }
 export function echoes(w,seat,visible){
  const result=[]

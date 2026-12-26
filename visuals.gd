@@ -26,7 +26,7 @@ var study_skin=0
 var plume=ShaderMaterial.new()
 var fx
 var burnt
-const ARMOR=["tank","lightTank","heavyTank","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
+const ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
 var surface
 var palette=[]
 # Seat colours follow the setup screen. The base lists keep the catalog order.
@@ -177,7 +177,21 @@ func has_art(civ):
  return FileAccess.file_exists("res://data/atlas-%s.json"%str(db.nations[civ][0]).to_lower().replace(" ","-"))
 # What a nation shows for a role: its own model, or the shared one.
 func model_for(k,civ):
- return art_of(int(civ)).get(k,db.catalog.get(k))
+ var own=art_of(int(civ))
+ if own.has(k):return own[k]
+ if db.catalog.has(k):return db.catalog[k]
+ # Some units borrow another's model, larger.
+ var d=db.types.get(k,{})
+ if not d.has("look"):return null
+ var key=k+str(civ)
+ if not borrowed.has(key):
+  borrowed[key]=null
+  var model=model_for(d.look,civ)
+  if model!=null:
+   borrowed[key]=model.duplicate()
+   borrowed[key].s=model.get("s",1.)*d.get("grow",1.)
+ return borrowed[key]
+var borrowed={}
 # Paint for a live mesh. Each nation's models read their own height maps.
 var nation_mats={}
 func armor(seat,model):
@@ -454,7 +468,7 @@ func lot(model,x,y):
 # the 0.55 power of length so a bomber reads larger than a fighter without
 # covering a city block. A fighter keeps its current 2.56-tile footprint.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
-const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"airlift":44.,"awacs":46.,
+const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":46.,"airlift":44.,"awacs":46.,
  "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
 func air_size(k):
  return 2.556*pow(AIR_LENGTH[k]/19.,.55)
@@ -1061,7 +1075,7 @@ static func roof_line(rig,d,n):
   out.append(Vector3(x,top,0.))
  return out
 
-const ELEVATE={"arty":.52,"mlrs":.36}
+const ELEVATE={"arty":.52,"superArty":.52,"mlrs":.36}
 const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
 # Hulls answer to their own movement: they squat when they pull away, dip when
 # they stop, lean out of turns and rock back when the main gun fires. Ships
@@ -1298,7 +1312,7 @@ func pose_barrel(rig,lift,kick):
  part.position-=part.transform.basis.x*kick
 
 # Weapons that lay on the target or open a hatch before the round leaves.
-const WINDUP=["mortar","arty","mlrs","missileSub"]
+const WINDUP=["mortar","arty","superArty","mlrs","missileSub"]
 # amount runs 0..1 over the last moments before a queued launch, so the first
 # round of an engagement already leaves a raised gun or an open tube.
 func aim_launch(f,amount):
@@ -1354,7 +1368,7 @@ func muzzle(f):
   var p=m.pivot
   var pos=Vector3(p[0],p[2],p[1]).rotated(Vector3.UP,-rig.yaw)
   return rig.root.position+Vector3.UP*rig.body.position.y+(pos+Vector3(t[0],t[2],t[1]).rotated(Vector3.UP,-(rig.gun if m.turret else rig.yaw)))*m.s
- var long_gun=f.k in ["tank","arty","ship","cruiser"]
+ var long_gun=f.k in ["tank","arty","superTank","superArty","ship","cruiser"]
  return src+Vector3(cos(f.angle),0,sin(f.angle))*(1.84 if long_gun else .44)+Vector3.UP*(2.2 if f.get("b",false) else .62)
 
 

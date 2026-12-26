@@ -5,6 +5,7 @@ import {mesher} from './mesher.mjs'
 import {models,pose} from './models.js'
 import {types,maps,nations,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
 import {writeModelIndex} from './model_index.mjs'
+import {spec,offered,doctrine} from '../engine/doctrine.mjs'
 fs.mkdirSync('data',{recursive:true})
 // Nations with their own look bake beside the shared set, each in its own process.
 const nationArt=fs.readdirSync('vehicle-models').filter(f=>fs.existsSync('vehicle-models/'+f+'/nation.mjs'))
@@ -23,9 +24,15 @@ for(let [k,m] of Object.entries(models)){
 for(const d of Object.values(types)){
  d.prices=nations.map((n,civ)=>price({civ},d.k))
  d.names=nations.map((n,i)=>d.name)
+ // Only what differs from the shared numbers, by nation (engine/doctrine.mjs).
+ nations.forEach((n,civ)=>{
+  const own=spec({civ},d.k),diff=Object.fromEntries(Object.entries(own).filter(([key,v])=>v!==d[key]&&!['prices','names','national'].includes(key)))
+  if(Object.keys(diff).length)(d.national??={})[civ]=diff
+ })
+ if(nations.some((n,civ)=>!offered(civ,d.k)))d.only_for=nations.flatMap((n,civ)=>offered(civ,d.k)?[civ]:[])
 }
 fs.writeFileSync('data/meshes.bin',Buffer.concat(blobs))
-fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,maps,colors,ages,res,queueLimit:QUEUE_LIMIT,rounds}))
+fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,doctrines:nations.map((n,civ)=>({title:doctrine(civ).title||'No national bonuses',text:doctrine(civ).text})),maps,colors,ages,res,queueLimit:QUEUE_LIMIT,rounds}))
 await Promise.all(side)
 writeModelIndex({catalog,types,rounds,nations:nationArt.map(key=>JSON.parse(fs.readFileSync('data/atlas-'+key+'.json','utf8')))})
 console.log(Object.keys(catalog).length,seen.size)
