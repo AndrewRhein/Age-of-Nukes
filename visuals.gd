@@ -97,15 +97,17 @@ func _init(parent):
  textures.nature=load("res://art/nature.png")
  textures.shared=load("res://art/shared.png")
  textures.tops=load("res://art/tops.png")
+ textures.grain=load("res://art/grain.png")
  for model in db.catalog.values():
   if model.get("marine",false):
    for look in model.get("looks",[model]):textures[look.texture]=load("res://art/"+look.texture+".png")
  load_meshes("res://data/meshes.bin")
  for c in db.colors:
   var m=ShaderMaterial.new()
-  m.shader=preload("res://armor.gdshader")
+  m.shader=HULL_PAINT
   m.set_shader_parameter("atlas",textures.materials)
   m.set_shader_parameter("tops",textures.tops)
+  m.set_shader_parameter("grain_map",textures.grain)
   var color=Color(c)
   palette.append(color)
   m.set_shader_parameter("team",Vector3(color.r,color.g,color.b))
@@ -113,6 +115,7 @@ func _init(parent):
  base_palette=palette.duplicate()
  base_mats=team_mats.duplicate()
  burnt=team_mats[0].duplicate()
+ burnt.shader=preload("res://armor_burnt.gdshader")
  burnt.set_shader_parameter("scorch",1.)
  burnt.set_shader_parameter("team",Vector3(.15,.12,.08))
  fine_quad.subdivide_width=47
@@ -211,6 +214,12 @@ var borrowed={}
 var nation_mats={}
 func armor(seat,model):
  return nation_paint(team_mats[seat],model,str(seat))
+# The paint that can have holes: damage, construction ghosts, diving boats.
+const HULL_PAINT=preload("res://armor.gdshader")
+const CUT_PAINT=preload("res://armor_cut.gdshader")
+func cut(mat):
+ if mat.shader==HULL_PAINT:mat.shader=CUT_PAINT
+ return mat
 func nation_paint(base,model,tag):
  var top=model.get("tops","tops")
  if top=="tops":return base
@@ -603,7 +612,7 @@ func make(u):
    var v=piece(body,meshes[int(part[0])],armor(seat,model))
    v.position=Vector3(part[1],part[2],part[3])
    if def.get("sub",false):
-    v.material_override=armor(seat,model).duplicate()
+    v.material_override=cut(armor(seat,model).duplicate())
    rig.parts.append(v)
   if model.has("tubes"):
    rig.hatch=preload("res://hatch.gd").new(model,meshes[int(model.lidMesh)],rig.parts[0].material_override)
@@ -898,7 +907,7 @@ func damaged_material(base,tile,slot,seat,level,tiles):
  var turn=int(tile.get("turn",0))
  var tag="damage-%s-%d-%d-%d-%d"%[tile.get("texture",tile.get("shared","shared")),slot,seat,level,turn]
  if sheets.has(tag):return sheets[tag]
- var mat=base.duplicate()
+ var mat=cut(base.duplicate())
  mat.set_shader_parameter("damage_span",tile.span)
  mat.set_shader_parameter("breach",level==3)
  var radius=clampf(tiles*.26,.32,1.05)*[0.,.52,.8,1.][level]
@@ -1012,7 +1021,7 @@ func update_kit(rig,u,d,seat,air,time,action):
   rig.frame=-1
   for part in rig.parts:
    if planned:
-    part.material_override=armor(seat,model).duplicate()
+    part.material_override=cut(armor(seat,model).duplicate())
     part.material_override.set_shader_parameter("blueprint",true)
    else:part.material_override=armor(seat,model)
  var level=0
@@ -1207,57 +1216,27 @@ func vehicle_motion(rig,d,u,time):
   if rig.has("trail") and rig.trail.emitting:rig.trail.emitting=false
   return
  var moving=absf(speed)>.35
- if moving and not rig.has("trail"):
-  rig.trail=trail(rig,sea)
- if rig.has("trail"):
-  var back=-heading*rig.model.footprint[0]*.5
-  rig.trail.position=back+Vector3(0.,.04 if sea else .08,0.)
-  rig.trail.emitting=moving
+ if moving or rig.has("trail"):
+  leave_trail(rig,moving,sea,rig.root.position-heading*rig.model.footprint[0]*.5,-heading)
 
-func trail(rig,sea):
- var p=CPUParticles3D.new()
- p.amount=18 if sea else 14
- p.lifetime=1.6 if sea else 1.1
- p.local_coords=false
- p.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
- var w=rig.model.footprint[1]*.4
- p.emission_box_extents=Vector3(.08,.02,maxf(.08,w))
- p.direction=Vector3(0.,1.,0.)
- p.spread=60.
- p.gravity=Vector3(0.,-.05 if sea else .12,0.)
- p.initial_velocity_min=.05
- p.initial_velocity_max=.25
- p.scale_amount_min=.6
- p.scale_amount_max=1.
- var grow=Curve.new()
- grow.add_point(Vector2(0.,.35))
- grow.add_point(Vector2(1.,1.))
- p.scale_amount_curve=grow
- var fade=Gradient.new()
- var tint=Color(.93,.96,.98) if sea else Color(.62,.55,.43)
- fade.set_color(0,Color(tint,.55 if sea else .42))
- fade.set_color(1,Color(tint,0.))
- p.color_ramp=fade
- var quad=QuadMesh.new()
- quad.size=Vector2.ONE*(.5 if sea else .42)
- var mat=StandardMaterial3D.new()
- mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
- mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
- mat.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
- mat.vertex_color_use_as_albedo=true
- var puff=GradientTexture2D.new()
- puff.fill=GradientTexture2D.FILL_RADIAL
- puff.fill_from=Vector2(.5,.5)
- puff.fill_to=Vector2(.5,0.)
- var soft=Gradient.new()
- soft.set_color(0,Color(1,1,1,1))
- soft.set_color(1,Color(1,1,1,0))
- puff.gradient=soft
- mat.albedo_texture=puff
- quad.material=mat
- p.mesh=quad
- rig.root.add_child(p)
- return p
+# Dust behind wheels and tracks, foam behind a ship: a puff every fifth of a
+# second in the same batch as all other smoke.
+func leave_trail(rig,moving,sea,at,back):
+ if not rig.has("trail"):rig.trail={"emitting":false,"next":0.}
+ rig.trail.emitting=moving
+ if not moving:return
+ var now=fx.clock
+ if now<rig.trail.next and rig.trail.next-now<1.:return
+ rig.trail.next=now+(.16 if sea else .2)
+ var wide=rig.model.footprint[1]*float(rig.model.get("s",1.) if not sea else 1.)*.35
+ var aside=Vector3(-back.z,0.,back.x)*wide*sin(now*37.+rig.look)
+ if sea:
+  # Two sides of foam that spread and flatten out behind the stern.
+  var beam=float(rig.model.footprint[1])
+  for side in [-1.,1.]:
+   var out=Vector3(-back.z,0.,back.x)*side
+   fx.puff(at-back*.25+out*beam*.22,back*.1+out*.22,now,2.1,.28+beam*.22,.75+beam*.5,Color(.86,.95,.97,.34),1.1,0.)
+ else:fx.puff(at+aside+Vector3(0.,.07,0.),back*.2+Vector3(0.,.1,0.),now,1.15,.16,.52,Color(.62,.55,.43,.38),1.2,.12)
 
 # The launch sequence, by simulation ticks since the order: the doors roll
 # back, steam vents from the shaft while the missile rises on its elevator,
@@ -1559,7 +1538,7 @@ func retire(f):
   rig.afloat=rig.body.position.y
   rig.depth=float(rig.get("length",3.))*.2+.8
   rig.sink=5.+minf(float(rig.get("length",3.)),7.)*.4
- if remains.size()>=96:remains.pop_front().root.queue_free()
+ if remains.size()>=96:bury(remains.pop_front())
  remains.append(rig)
 
 func remains_seconds(rig):
@@ -1593,6 +1572,10 @@ func emit_smoke(rig,t,until,every,emit):
   rig.puffed+=gap
   emit.call(rig.puffed,rig.death*.1+rig.puffed,1.-rig.puffed/until)
 
+func bury(rig):
+ if crowd:crowd.clear_wreck(rig)
+ rig.root.queue_free()
+
 func scorch(rig):
  if rig.scorched:return
  for p in rig.parts:p.material_override=nation_paint(burnt,rig.model,"burnt")
@@ -1606,7 +1589,7 @@ func advance_remains(tick):
   var duration=remains_seconds(rig)
   if t>=duration:
    if rig.rubble and not rig.scorched:scar(rig)
-   rig.root.queue_free()
+   bury(rig)
    remains.remove_at(idx)
    continue
   var m=rig.model
@@ -1650,7 +1633,13 @@ func advance_remains(tick):
      rig.sprite.material_override=rig.sprite.material_override.duplicate()
      rig.clearing=true
     rig.sprite.material_override.set_shader_parameter("fade",clampf((t-duration+2.)/2.,0.,1.))
-  elif dies!="sea" and not rig.get("wet",false) and t>duration-.68:rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
+  elif dies!="sea" and not rig.get("wet",false) and t>duration-.68:
+   rig.root.position.y=-pow((t-duration+.68)/.68,2.)*1.7
+   rig.rests=false
+  if crowd and rig.scorched and not rig.rubble and not rig.infantry and not rig.get("rests",false):
+   crowd.lay(rig)
+   # A wreck lies still between the blast and the day it is cleared.
+   rig.rests=dies=="vehicle" and t>.8 or dies in FALL and t>float(rig.fall)+.2 and not rig.get("wet",false)
  advance_scars(tick)
 
 # A ground vehicle: the blast lifts the hull and throws the turret, the paint
@@ -1660,9 +1649,10 @@ func blow_up(rig,t):
  if t>.085:scorch(rig)
  var a=clampf(t/.77,0.,1.)
  var hop=4.*a*(1.-a)
- rig.body.rotation.x=rig.spin*(.085*a+.1*hop)
- rig.body.position.y=-.10*a
- for j in rig.parts.size():
+ if not rig.get("rests",false):
+  rig.body.rotation.x=rig.spin*(.085*a+.1*hop)
+  rig.body.position.y=-.10*a
+ for j in (0 if rig.get("rests",false) else rig.parts.size()):
   if not m.keys[j] in ["turret","barrel"]:continue
   var p=rig.parts[j]
   var rest=m.frames[0][j]
@@ -1830,7 +1820,7 @@ func clear_ground(x,y,wide,deep):
   var at=rig.root.position
   var half=Vector2(fp[1],fp[0])*.5 if rig.get("turned",false) else Vector2(fp[0],fp[1])*.5
   if absf(at.x-x)<wide*.5+half.x-.1 and absf(at.z-y)<deep*.5+half.y-.1:
-   rig.root.queue_free()
+   bury(rig)
    remains.remove_at(idx)
  for idx in range(scars.size()-1,-1,-1):
   var s=scars[idx]

@@ -11,6 +11,11 @@ var hud=Control.new()
 var chart=Control.new()
 var dash=Control.new()
 var lens=Control.new()
+# The map and the panel are some 240 little drawings. They are drawn into a
+# picture of their own when they change, ten times a second at most, and the
+# frames in between show that picture.
+var glass:SubViewport
+var pane:TextureRect
 var dash_age=1.
 var chart_age=1.
 var dash_view=[]
@@ -129,7 +134,21 @@ func _ready():
  var layer=CanvasLayer.new()
  add_child(layer)
  layer.add_child(hud)
- for c in [chart,dash,lens]:layer.add_child(c)
+ glass=SubViewport.new()
+ pane=TextureRect.new()
+ glass.transparent_bg=true
+ glass.disable_3d=true
+ glass.gui_disable_input=true
+ glass.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ add_child(glass)
+ glass.add_child(chart)
+ glass.add_child(dash)
+ pane.texture=glass.get_texture()
+ pane.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ pane.material=CanvasItemMaterial.new()
+ pane.material.blend_mode=CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+ layer.add_child(pane)
+ layer.add_child(lens)
  layer.add_child(ui)
  for c in [hud,chart,dash,lens,ui]:
   c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -688,6 +707,7 @@ func _process(dt):
    vis.crowd.present(pose,0. if state.pause else dt*pace,visual_clock)
   vis.crowd.choose(selected,hover,int(session.seat))
   vis.crowd.advance(motion.cursor)
+  vis.crowd.develop(zoom)
   lap("units")
   dispatch_effects()
   vis.advance_remains(motion.cursor+epilogue*10.)
@@ -2409,6 +2429,12 @@ func on_canvas(canvas,draw):
 # Redraw only what can have changed: the map ten times a second, the buttons
 # then too or right after the mouse or a key was used on them.
 func refresh_canvases(dt):
+ if not glass:return
+ var fit=Vector2i(size.ceil())
+ if glass.size!=fit:
+  glass.size=fit
+  dash_age=1.
+  chart_age=1.
  dash_age+=dt
  chart_age+=dt
  var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey]
@@ -2419,9 +2445,11 @@ func refresh_canvases(dt):
  if chart_age>=.1:
   chart_age=0.
   chart.queue_redraw()
+  glass.render_target_update_mode=SubViewport.UPDATE_ONCE
  if dash_age>=.1:
   dash_age=0.
   dash.queue_redraw()
+  glass.render_target_update_mode=SubViewport.UPDATE_ONCE
  lens.queue_redraw()
 
 func draw_lens():
@@ -2642,6 +2670,9 @@ func qa():
    RenderingServer.render_loop_enabled=true
    RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
    test_stage=2
+   elapsed=0.
+  elif test_stage==2 and vis.crowd.pictures.busy():
+   # Vehicles are still being photographed: measure what a match looks like.
    elapsed=0.
   elif test_stage==2:
    crowd_seen.frames+=1

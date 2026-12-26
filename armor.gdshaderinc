@@ -1,5 +1,8 @@
 // Paint and light of every hull. armor.gdshader draws single models with it,
 // hull.gdshader whole batches that move by themselves.
+// CUT adds holes: breaches, construction ghosts and boats under water. The
+// plain version must never discard. The graphics card then draws only the
+// nearest surface of a crowd of vehicles, not every one hidden behind it.
 #include "res://damage.gdshaderinc"
 #include "res://real.gdshaderinc"
 uniform sampler2D atlas:filter_linear_mipmap;
@@ -12,6 +15,15 @@ varying float h;
 varying vec2 site_point;
 varying vec3 part_n;
 varying vec3 part_sun;
+#ifdef PORTRAIT
+// pictures.gd photographs a part from every side. First the paint, with the
+// owner's color left gray, then how far each spot lies in front of the middle
+// of the part and how much of the owner's color it wears.
+uniform bool sizes=false;
+uniform float reach=1.;
+uniform vec3 middle=vec3(0.);
+varying float ahead;
+#endif
 #ifdef CROWD
 #include "res://crowd.gdshaderinc"
 // Which piece this is: 0 the hull, 1 the turret, 2 the barrel.
@@ -62,6 +74,9 @@ void vertex(){
  h=VERTEX.y;
  part_n=NORMAL;
  part_sun=normalize(transpose(mat3(MODEL_MATRIX))*REAL_SUN);
+#ifdef PORTRAIT
+ ahead=dot(vec3(.612372,.5,.612372),mat3(MODEL_MATRIX)*(VERTEX-middle));
+#endif
  site_point=vec2(.707107*(VERTEX.x-VERTEX.z),.353553*(VERTEX.x+VERTEX.z)-.866025*VERTEX.y);
 }
 #endif
@@ -71,6 +86,12 @@ float owner_key(vec3 c){
  return (q.r*32.+q.g*4.+q.b)/255.;
 }
 void fragment(){
+#ifdef PORTRAIT
+ if(sizes){
+  float mark=round(COLOR.a*8.);
+  ALBEDO=vec3(clamp(.5+ahead/(2.*reach),0.,1.),mark>7.5||mark>4.5&&mark<6.5?1.:0.,0.);
+ }else
+#endif
  if(CAMERA_VISIBLE_LAYERS==2u){
   float z=FRAGCOORD.z*255.;
   ALBEDO=vec3(floor(z)/255.,fract(z),owner_key(team));
@@ -86,10 +107,12 @@ void fragment(){
    vec3 face=dot(n,vec3(.612,.5,.612))<0.?-normalize(part_n):normalize(part_n);
    vec3 look=real_color(mark>7.5?tone:COLOR.rgb,UV,UV2,face,a,part_sun,floor(FRAGCOORD.xy));
    look=mix(look,vec3(.15,.128,.105)+look*.46,scorch);
+#ifdef CUT
    if(depth_mix>0.){
     if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<depth_mix*.9)discard;
     look=mix(look,vec3(.045,.24,.31)+look*.18,depth_mix);
    }
+#endif
    ALBEDO=look;
   }else{
   float d=max(0.,dot(a,normalize(vec3(-.89,1.,-.29))));
@@ -106,6 +129,7 @@ void fragment(){
   if(id<0.)base*=1.18;
   // A burnt-out wreck: charred paint with only a trace of its camouflage.
  base=mix(base,vec3(.085,.074,.064)+base*.26,scorch);
+#ifdef CUT
   // Open the outer wall only. The inside of the far wall stays and takes
   // the dark cavity color, so a breach reads as a hollow, not a cutout.
   if(break_a.z>0.){
@@ -120,6 +144,7 @@ void fragment(){
    if(mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.)<1.)discard;
    base=mix(base,vec3(.40,.67,.81),.51);
   }
+#endif
   ALBEDO=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
   }
  }

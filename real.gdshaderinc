@@ -7,19 +7,20 @@
 uniform sampler2D tops:filter_linear,repeat_disable,hint_default_black;
 const vec3 REAL_SUN=vec3(-.2140,.8559,.4708);
 
+#ifdef SOOT
+const int REAL_AO=3,REAL_SUN_STEPS=3;
+#else
+const int REAL_AO=8,REAL_SUN_STEPS=10;
+#endif
 float real_hash(vec2 p){
  p=fract(p*vec2(123.34,456.21));
  p+=dot(p,p+45.32);
  return fract(p.x*p.y);
 }
-float real_noise(vec2 p){
- vec2 i=floor(p),f=fract(p);
- f=f*f*(3.-2.*f);
- return mix(mix(real_hash(i),real_hash(i+vec2(1.,0.)),f.x),mix(real_hash(i+vec2(0.,1.)),real_hash(i+vec2(1.,1.)),f.x),f.y);
-}
-float real_fbm(vec2 p){
- return real_noise(p)*.5+real_noise(p*2.1+7.)*.27+real_noise(p*4.3+3.)*.15+real_noise(p*8.7)*.08;
-}
+// Value noise and four octaves of it, from art/grain.png (tools/grain.mjs).
+uniform sampler2D grain_map:filter_linear_mipmap,repeat_enable;
+float real_noise(vec2 p){return texture(grain_map,p/64.).r;}
+float real_fbm(vec2 p){return texture(grain_map,p/32.).g;}
 // Height of the model above its lowest point, in shares of its map, and the
 // underside of that surface where it hangs over open air.
 vec2 real_top(vec2 spot,vec2 cell){
@@ -69,18 +70,18 @@ vec3 real_color(vec3 paint,vec2 uv,vec2 lift,vec3 n,vec3 world,vec3 sun,vec2 pix
  // Sky occlusion from whatever stands taller nearby.
  vec3 base=p+n*mix(.004,.012,wall);
  float spin=real_hash(pixel)*6.283,ao=0.;
- for(int i=0;i<8;i++){
-  float a=spin+float(i)*2.4,r=.03*sqrt((float(i)+.6)/8.);
+ for(int i=0;i<REAL_AO;i++){
+  float a=spin+float(i)*2.4,r=.03*sqrt((float(i)+.6)/float(REAL_AO));
   vec2 top=real_top(base.xz+r*vec2(cos(a),sin(a)),cell);
   ao+=clamp((top.x-p.y-.004)/r*.7,0.,1.)*(top.y>.004&&p.y<top.y-.004?.25:1.);
  }
- ao=1.-.78*pow(ao/8.,.75);
+ ao=1.-.78*pow(ao/float(REAL_AO),.75);
  // March toward the sun over the same map for cast shadows.
  float lit=max(0.,dot(world,REAL_SUN));
  if(lit>0.){
   float shade=0.,jitter=real_hash(pixel+3.);
-  for(int i=0;i<10;i++){
-   float t=.008+.32*pow((float(i)+jitter)/10.,1.6);
+  for(int i=0;i<REAL_SUN_STEPS;i++){
+   float t=.008+.32*pow((float(i)+jitter)/float(REAL_SUN_STEPS),1.6);
    vec3 at=base+sun*t;
    vec2 top=real_top(at.xz,cell);
    shade=max(shade,smoothstep(.003,.011,top.x-at.y)*(top.y>.004?smoothstep(-.006,0.,at.y-top.y):1.));

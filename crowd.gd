@@ -15,11 +15,17 @@ class Batch:
  var node:=MultiMeshInstance3D.new()
  var used=0
  var free:Array[int]=[]
+ # The real part and what it is, for batches that can show pictures instead.
+ var shape:Mesh
+ var paint:Material
+ var picture:ShaderMaterial
  func _init(parent,shape,material,tinted,layers,painted=false):
   mesh.transform_format=MultiMesh.TRANSFORM_3D
   mesh.use_custom_data=tinted
   # Without a color of its own an instance would turn the painted mesh black.
   mesh.use_colors=painted
+  self.shape=shape
+  paint=material
   mesh.mesh=shape
   mesh.instance_count=16
   mesh.visible_instance_count=0
@@ -45,6 +51,40 @@ class Batch:
  func give(i:int):
   mesh.set_instance_transform(i,NOWHERE)
   free.append(i)
+
+const Pictures=preload("res://pictures.gd")
+var pictures=Pictures.new()
+var card=QuadMesh.new()
+# Batches that wait for their pictures, and whether pictures are in use.
+var posing:Array[Batch]=[]
+var flat_batches:Array[Batch]=[]
+var close_up=false
+
+# Show pictures where they are ready and sharp enough for this view.
+func develop(zoom:float):
+ var near=zoom*28.28427>Pictures.SHARP*1.12
+ if near!=close_up:
+  close_up=near
+  for batch in flat_batches:wear(batch)
+ for i in range(posing.size()-1,-1,-1):
+  var batch=posing[i]
+  var album=pictures.of(batch.shape,batch.paint)
+  if album==null:continue
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://picture.gdshader")
+  mat.set_shader_parameter("paint",album.paint)
+  mat.set_shader_parameter("solid",album.solid)
+  mat.set_shader_parameter("middle",album.middle)
+  mat.set_shader_parameter("half_size",album.half)
+  mat.set_shader_parameter("cells",Vector2(Pictures.ACROSS,Pictures.DOWN))
+  for name in ["team","role","rest","rocks"]:mat.set_shader_parameter(name,batch.paint.get_shader_parameter(name))
+  batch.picture=mat
+  posing.remove_at(i)
+  flat_batches.append(batch)
+  wear(batch)
+func wear(batch:Batch):
+ batch.mesh.mesh=batch.shape if close_up else card
+ batch.node.material_override=batch.paint if close_up else batch.picture
 
 const NOWHERE=Transform3D(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO)
 enum {OTHER,SOLDIER,HULL}
@@ -100,12 +140,14 @@ var marks:Batch
 var team_colors=PackedVector3Array()
 var soldier_shader=preload("res://crowd.gdshader")
 var hull_shader=preload("res://hull.gdshader")
-# Units whose nodes must follow each frame: dust trails and cabin lights.
+# Units whose nodes must follow each frame: those with cabin lights.
 var followers={}
 var clock:float=0.
 
 func _init(owner_vis):
  vis=owner_vis
+ card.size=Vector2(2.,2.)
+ add_child(pictures)
  for i in 12:
   var c=vis.palette[i%vis.palette.size()]
   team_colors.append(Vector3(c.r,c.g,c.b))
@@ -172,6 +214,8 @@ func adopt(rig,u,d):
     var mat=part.material_override
     if fixed:mat=moving_paint(rig,p,i,role)
     hulls[key]=Batch.new(self,part.mesh,mat,fixed,3,true)
+    # Barrels are slim and lift and recoil: they stay models.
+    if fixed and (role==0 or role==1 and not mat.get_shader_parameter("lifts")):posing.append(hulls[key])
    p.slots.append(hulls[key])
    p.spots.append(hulls[key].take())
    p.parts.append(part)
@@ -188,7 +232,7 @@ func moving_paint(rig,p,i,role):
  var from=part.material_override
  var mat=ShaderMaterial.new()
  mat.shader=hull_shader
- for name in ["atlas","tops","team"]:mat.set_shader_parameter(name,from.get_shader_parameter(name))
+ for name in ["atlas","tops","grain_map","team"]:mat.set_shader_parameter(name,from.get_shader_parameter(name))
  mat.set_shader_parameter("role",role)
  mat.set_shader_parameter("rest",part.position)
  mat.set_shader_parameter("rocks",p.armor)
@@ -198,6 +242,25 @@ func moving_paint(rig,p,i,role):
   mat.set_shader_parameter("trunnion",Vector3(box.position.x+box.size.x*.06,box.get_center().y,0.))
   mat.set_shader_parameter("recoil",p.recoil)
  return mat
+
+# Burnt-out vehicles, planes and ships: one draw for all wrecks of a kind.
+func lay(rig):
+ if not rig.has("grave"):
+  var slots:Array[Batch]=[]
+  var spots:Array[int]=[]
+  for part in rig.parts:
+   var key=[part.mesh,part.material_override,false]
+   if not hulls.has(key):hulls[key]=Batch.new(self,part.mesh,part.material_override,false,1,true)
+   slots.append(hulls[key])
+   spots.append(hulls[key].take())
+   part.layers=0
+  rig.grave=[slots,spots]
+ for i in rig.parts.size():
+  rig.grave[0][i].mesh.set_instance_transform(rig.grave[1][i],rig.parts[i].global_transform)
+func clear_wreck(rig):
+ if not rig.has("grave"):return
+ for i in rig.grave[0].size():rig.grave[0][i].give(rig.grave[1][i])
+ rig.erase("grave")
 
 # Give the places back. The unit left the view, or its wreck takes over.
 func drop(rig):
@@ -388,13 +451,14 @@ func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float):
   m.set_instance_custom_data(p.spots[i],tilt)
  # Dust and cabin lights are nodes of their own.
  var dusty:bool=absf(p.speed)>.35 and not vis.throttle
- if dusty and not rig.has("trail"):rig.trail=vis.trail(rig,false)
- if rig.has("trail") and rig.trail.emitting!=dusty:rig.trail.emitting=dusty
+ if dusty or rig.has("trail"):
+  var back:=Vector3(-cos(last.z),0.,-sin(last.z))
+  vis.leave_trail(rig,dusty,false,Vector3(first.x,p.ground0,first.y)+back*p.half,back)
  var lit:=false
  if p.carry:
   vis.load_lights(rig,b,vis.unit_defs[b[1]])
   lit=rig.get("lit",0)>0
- if dusty or lit:followers[rig.look]=rig
+ if lit:followers[rig.look]=rig
  else:followers.erase(rig.look)
 
 # Where the unit is right now, for whatever is not drawn by a batch: muzzles,
@@ -422,7 +486,6 @@ func sync(rig):
   p.parts[p.turret].rotation.y=-rel
   if p.barrel>=0:vis.pose_barrel(rig,lift,p.recoil*pow(maxf(0.,1.-rig.fire/.24),2.))
   else:p.parts[p.turret].rotation.z=lift
- if rig.has("trail"):rig.trail.position=Vector3(-cos(rig.yaw)*p.half,.08,-sin(rig.yaw)*p.half)
 
 # Mirror the sprite shader when a projectile or a death needs the pose on
 # the CPU. This runs for effects, while the GPU animates the full crowd.
