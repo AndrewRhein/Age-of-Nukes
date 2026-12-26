@@ -143,6 +143,31 @@ func check_wells(field):
  field.update_wells([])
  check(field.wells.is_empty(),"Restored an obsolete well in current sight")
 
+# The cut should leave each trunk where it grew, including both date palms.
+func check_timber(grove,kind):
+ var feet={}
+ for stage in 2:
+  var data=grove.model(kind,stage).surface_get_arrays(0)
+  var foliage=0
+  var bark={}
+  for i in data[Mesh.ARRAY_VERTEX].size():
+   var p=data[Mesh.ARRAY_VERTEX][i]
+   var surface=data[Mesh.ARRAY_TEX_UV][i].x
+   if surface==grove.BARK_GRAIN and absf(p.y)<.01:
+    # Shortening the leaning palm can change the last bit of its axis.
+    bark[p.snapped(Vector3.ONE*.0001)]=true
+   if stage and surface==grove.LEAVES:
+    foliage+=1
+    if p.y<-.02 or p.y>.32:
+     check(false,"Floating or buried cut branches "+str(kind))
+     break
+  if not stage:
+   feet=bark
+   check(feet.size()>=(12 if kind==13 else 6),"Missing trunk base "+str(kind))
+  else:
+   check(bark.has_all(feet.keys()),"Moved trunk or roots after felling "+str(kind))
+   check(foliage>0,"No fallen foliage "+str(kind))
+
 func check_harvest(grove):
  var grain=grove.material.get_shader_parameter("grain")
  check(grain is ImageTexture and grain.get_image().has_mipmaps(),"Missing filtered surface grain")
@@ -185,6 +210,7 @@ func _init():
  var count=0
  for key in book.kinds:
   var kind=int(key)
+  if kind!=8 and kind!=10:check_timber(grove,kind)
   var previous=INF
   for stage in book.kinds[key].size():
    var label=book.names[key]+" "+str(kind)+" stage "+str(stage)
