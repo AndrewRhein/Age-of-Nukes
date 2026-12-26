@@ -35,6 +35,7 @@ var base_mats=[]
 var desert=false
 var unit_defs
 var roster
+var local_seat=-1
 var mini
 var forest
 var wells={}
@@ -277,6 +278,7 @@ func battlefield(info):
  if int(info.get("n",208))!=mapn:resize_map(int(info.get("n",208)))
  throttle=info.stress
  roster=info.players
+ local_seat=int(info.get("seat",-1))
  for i in roster.size():
   var c=int(roster[i].get("color",i))%base_palette.size()
   palette[i]=base_palette[c]
@@ -830,6 +832,15 @@ func site_tile(model,frame):
  if not model.has("variants"):return model
  return model.variants[clampi(int(frame),0,model.variants.size()-1)]
 
+# The floor shader projects the baked road onto local X/Z. Widen across
+# traffic, retaining one tile of run per straight and dead end so a cut
+# stays visible. Turns and junctions meet both axes at full width.
+# Variants follow ROAD_FRAMES in engine/barriers.mjs.
+static func road_scale(variant):
+ if variant in [0,11,13]:return Vector3(2.,1.,1.)
+ if variant in [1,12,14]:return Vector3(1.,1.,2.)
+ return Vector3(2.,1.,2.)
+
 func damage_point(rig,frame,index):
  var tile=site_tile(rig.model,frame)
  var p=tile.fire[index]
@@ -941,6 +952,13 @@ func update_kit(rig,u,d,seat,air,time,action):
   elif tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
+   if u[1]=="road":
+    rig.sprite.scale=road_scale(variant)*tile.span
+    # Junctions cover the ends of straight pieces. Stagger adjacent
+    # shoulders below other surfaces to avoid coplanar flicker.
+    var layer=(floori(u[3])&1)+2*(floori(u[4])&1)
+    if variant>=2 and variant<=10:layer+=4
+    rig.sprite.position.y=-.018+.002*layer
    var floor_tile=u[1] in ["field","road","bridge","runway"]
    var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2(.5,.5) if u[1]=="bridge" else Vector2.ZERO if floor_tile or u[1]=="gate" else depth_lot(u[1],model,u[14]))
    # Gates get stand-in boxes for their towers and opening instead of a solid lot.
@@ -978,9 +996,15 @@ func update_kit(rig,u,d,seat,air,time,action):
    continue
   match model.keys[j]:
    "freight":
-    # Only the owner receives a manifest. The viewer and other seats
-    # always see the complete model, regardless of the shipment.
-    part.visible=u.size()<=34 or not u[34] or u[34].load>0
+    # A missing manifest is private on another seat. A newly trained
+    # or stopped local truck has no trade order and carries nothing.
+    var loaded=true
+    if u.size()>34:
+     if u[34]:loaded=u[34].load>0
+     elif u[1]=="trade" and seat==local_seat:loaded=false
+    if part.visible!=loaded:
+     part.visible=loaded
+     if u[1]=="trade":fit_tractor(rig,loaded)
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
     var lift=float(rig.get("elev",0.))
@@ -1005,6 +1029,22 @@ func update_kit(rig,u,d,seat,air,time,action):
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
  if d.get("carry",0) and not d.get("b",false):load_lights(rig,u,d)
+
+# The shared meshes are centered on the complete semi. Keep a detached
+# tractor, its shadow and wheel dust centered on the same road position.
+func fit_tractor(rig,loaded):
+ var cab=rig.parts[0]
+ if not rig.has("coupled"):
+  rig.coupled=rig.model
+  var bounds=cab.get_aabb()
+  rig.cab_offset=-bounds.get_center().x
+  rig.tractor=rig.model.duplicate()
+  rig.tractor.footprint=[bounds.size.x,bounds.size.z]
+ rig.model=rig.coupled if loaded else rig.tractor
+ cab.position.x=0. if loaded else rig.cab_offset
+ rig.length=rig.model.footprint[0]
+ rig.shadow.scale.x=rig.length
+ rig.shadow.scale.z=rig.model.footprint[1]
 
 # A loaded transport lights a row of cabin windows along its roof, one more
 # for each share of its capacity filled. An empty transport shows none.

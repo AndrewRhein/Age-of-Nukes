@@ -68,6 +68,7 @@ func test():
    if (model.tip==null)!=(base.tip==null) and not k in ["sam"]:return fail(80,"%s %s fires from nowhere"%[nation,k])
   # Both nations on one field: each seat keeps its own look and height maps.
   vis.roster=[{"civ":civ},{"civ":1}]
+  vis.local_seat=0
   var id=900
   for k in vis.db.types:
    var d=vis.db.types[k]
@@ -81,6 +82,22 @@ func test():
     if not rig or not rig.get("model"):continue
     var want=own.get(k,vis.db.catalog.get(k)) if seat==0 else vis.db.catalog.get(k)
     if want and rig.model.get("source","")!=vis.lot(want,u[3],u[4]).get("source",""):return fail(81,"%s seat %d shows %s"%[k,seat,rig.model.get("source","")])
+    if k=="trade":
+     var cab=rig.parts[0].get_aabb()
+     var trailer=rig.parts[1].get_aabb()
+     var full=cab.merge(trailer).size.x
+     if full<3.1 or full>3.25 or cab.size.x>=full*.6 or trailer.position.y>.005:
+      return fail(85,nation+" trailer must include its axles and wheels")
+     u.resize(36)
+     u[15]="idle"
+     vis.update(u,.1,1.5)
+     if rig.parts[1].visible!=(seat!=0):return fail(85,nation+" exposed a private freight state")
+     if seat==0:
+      u[15]="trade"
+      for load_amount in [15,0]:
+       u[34]={"load":load_amount}
+       vis.update(u,.1,1.6)
+       if rig.parts[1].visible!=(load_amount>0):return fail(85,nation+" trailer did not follow its load")
     if rig.parts and rig.parts[0].material_override is ShaderMaterial and rig.model.has("s") and rig.model.get("kit",false):
      var tops=rig.parts[0].material_override.get_shader_parameter("tops")
      if tops!=vis.textures[rig.model.get("tops","tops")]:return fail(82,k+" reads another nation's height maps")

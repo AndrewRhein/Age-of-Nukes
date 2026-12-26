@@ -396,6 +396,9 @@ function realize(batches,parts={},kind=0,flying=false){
  }
  return (m,key)=>{const [ox,oy,oz]=parts[key]||[0,0,0];return Object.assign(m,{real:{W,cx:cx-ox,cz:cz-oz,floor:floor-oy,tile,kind}})}
 }
+// Enlarge the two truck roles across all nations. Scale the mesh tolerances
+// with them so a convoy keeps the same triangle budget.
+const TRUCK_SCALE=2
 function mobile(k,config,folder,types,catalog,encode,mounts){
  const [id,ratio,yaw,socket,tip,from]=config
  folder=from||folder
@@ -421,7 +424,9 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const dome=own?.domes?.[k]
 
  const bbox=new THREE.Box3().setFromObject(root),size=bbox.getSize(new V())
- const scale=d.b?d.size/(2*Math.max(...[bbox.min.x,bbox.max.x,bbox.min.z,bbox.max.z].map(Math.abs))):d.air?ratio/Math.max(size.x,size.z):ratio
+ const growth=k==='truck'?TRUCK_SCALE:1
+ const scale=d.b?d.size/(2*Math.max(...[bbox.min.x,bbox.max.x,bbox.min.z,bbox.max.z].map(Math.abs))):d.air?ratio/Math.max(size.x,size.z):ratio*growth
+ if(k==='truck')model.fine=(model.fine??.05)*growth
  const origin=new V()
  const pivot=yaw==='pintle'?new V(-.33,2.81,0):yaw?world(groups[yaw]):origin
  const points={turret:pivot,barrel:pivot}
@@ -467,7 +472,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   if(socket!==yaw)return names.includes(socket)?'barrel':'turret'
   return center.x-pivot.x>1.55&&Math.abs(center.z-pivot.z)<.23?'barrel':'turret'
  }
- const batches=collect(model,scale,origin,points,choose,d.air?.055:d.b?.021:.031)
+ const batches=collect(model,scale,origin,points,choose,d.air?.055:d.b?.021:.031*growth)
  const keys=Object.keys(batches)
  if(hinge){
   const counts=['stabL','stabR'].map(name=>batches[name]?.paint.length||0)
@@ -517,7 +522,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const real=model.real&&realize(batches,parts,0,!!d.air)
  for(const key of keys){
   const b=batches[key]
-  if(b.paint.length>(model.real?6000:16000))batches[key]=simplify(b,model.real?d.air?.032:.02:.014)
+  if(b.paint.length>(model.real?6000:16000))batches[key]=simplify(b,model.real?d.air?.032:.02*growth:.014)
   if(real)real(batches[key],key)
  }
  const frames=[keys.map(p=>[encode(batches[p]),...parts[p]||[0,0,0]])]
@@ -786,25 +791,25 @@ function dogSprite(types,catalog){
  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
  console.log('Baked',k,'placeholder',dirs*poses)
 }
-// Trade runs on the semi and the container ship. The payload is a separate
-// mesh, so only it changes during a trip: the trailer box, or the deck cargo.
+// A truck drops the entire trailer, including the frame and rear axles.
+// Some national models put the container beside the trailer in the tree.
+// Ships keep the hull and drop only their deck cargo.
 function freight(types,catalog,encode){
  for(const [k,id,length] of own?.freight||[['trade',30,1.62],['cargo',48,5]]){
   const model=load(own?.folder||civil,id),{root,spec}=model,ship=k==='cargo'
   const box=new THREE.Box3().setFromObject(root),size=box.getSize(new V())
-  // The truck keeps its mirrors inside the lane.
-  const scale=ship?length/size.x:Math.min(length/size.x,.41/size.z)
+  const growth=ship?1:TRUCK_SCALE
+  const scale=ship?length/size.x:Math.min(length/size.x,.41/size.z)*growth
   const origin=new V((box.min.x+box.max.x)/2,box.min.y+(ship?spec.draft:0),(box.min.z+box.max.z)/2)
-  model.fine=.06
-  const batches=collect(model,scale,origin,{},(o,_,center)=>{
-   for(let p=o;p;p=p.parent)if(p.name==='cargo')return 'freight'
-   if(!ship){for(let p=o;p;p=p.parent)if(p.name==='trailer')return center.y>1.32?'freight':'body'}
+  model.fine=.06*growth
+  const batches=collect(model,scale,origin,{},o=>{
+   for(let p=o;p;p=p.parent)if(p.name==='cargo'||!ship&&p.name==='trailer')return 'freight'
    return 'body'
-  },.012)
+  },.012*growth)
   const keys=['body','freight']
   if(Object.keys(batches).sort().join()!==keys.join())throw Error('Freight parts missing: '+k)
   const portrait=next++,frame=photo(atlas,portrait,side,batches,{},0,null,{meters:1/scale})
-  for(const key of keys)batches[key]=simplify(batches[key],ship?.014:.01)
+  for(const key of keys)batches[key]=simplify(batches[key],ship?.014:.01*growth)
   if(!ship){
    // Tilted parts inflate their boxes, so seat the truck on its lowest vertex.
    let low=Infinity

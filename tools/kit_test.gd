@@ -335,6 +335,14 @@ func test():
       printerr("Missing tile frame ",k)
       quit(12)
       return
+     if k=="road":
+      var stretch=rig.sprite.scale/m.variants[index].span
+      var across_x=index in [0,11,13]
+      var across_z=index in [1,12,14]
+      if not stretch.is_equal_approx(Vector3(1. if across_z else 2.,1.,1. if across_x else 2.)):
+       printerr("Road width or repeat distance changed ",index)
+       quit(12)
+       return
    if not k in ["field","pipe","bridge","road","runway"] and not m.has("ruin"):
     printerr("Missing debris frame ",k)
     quit(34)
@@ -359,8 +367,8 @@ func test():
    var hull=rig.parts[0]
    var load_mesh=rig.parts[1]
    var bounds=hull.get_aabb().merge(load_mesh.get_aabb())
-   if k=="trade" and (absf(bounds.position.y)>.001 or bounds.position.z<-.21 or bounds.end.z>.21):
-    printerr("Truck outside its lane or off the road")
+   if k=="trade" and (absf(bounds.position.y)>.002 or bounds.position.z<-.42 or bounds.end.z>.42 or bounds.size.x<3.1 or bounds.size.x>3.25):
+    printerr("Truck outside its lane, off the road or at the wrong scale")
     quit(55)
     return
    if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<4. or bounds.size.x>5.5):
@@ -381,6 +389,15 @@ func test():
      printerr("Incorrect freight visibility ",k," ",manifest)
      quit(58)
      return
+    if k=="trade":
+     var cab=hull.get_aabb()
+     var empty=not load_mesh.visible
+     var center=cab.get_center().x+hull.position.x if empty else hull.position.x
+     var length=cab.size.x if empty else m.footprint[0]
+     if cab.size.x>=bounds.size.x*.6 or load_mesh.get_aabb().position.y>.005 or absf(center)>.001 or not is_equal_approx(rig.shadow.scale.x,length):
+      printerr("Detached trailer, cab centering or shadow failed ",manifest)
+      quit(58)
+      return
   if k=="fpv":
    u[14]=1.65
    vis.update(u,.1,.4,true)
