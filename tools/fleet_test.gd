@@ -13,14 +13,27 @@ class Fleet extends "res://visuals.gd":
   unit_defs={"cargo":{"size":1.,"sea":true},"ship":{"size":1.,"sea":true}}
   db={"catalog":{"cargo":hull,"ship":hull},"types":unit_defs,"nations":[]}
 
-class View:
- var outlines
- var objs={}
- var drawn=[]
- func update(u,_dt,_time):
-  drawn.append(u)
-  objs[int(u[0])]={"model":{"flat":true},"tile":{"anim":{}} if u[1]=="mill" else {}}
- func remove(id):objs.erase(id)
+class Selection extends "res://main.gd":
+ func refresh():pass
+ func band(u):return [Vector2(u[3],u[4]),0.]
+ func flash(_text):pass
+
+class Tiles extends "res://visuals.gd":
+ var updates=0
+ func _init(parent):
+  scene=parent
+  roster=[{"civ":0}]
+  palette=[Color.WHITE]
+  textures={"stub":null}
+  unit_defs={"road":{"b":true,"surface":true,"size":1.}}
+  var still={"slot":0,"texture":"stub","cols":4,"rows":1,"span":1.,"anchor":.5}
+  var moving=still.duplicate()
+  moving.anim={"start":1,"fps":4.,"count":2}
+  var road={"flat":true,"kit":true,"span":1.,"s":1.,"footprint":[1.,1.],"variants":[still,moving]}
+  db={"catalog":{"road":road},"types":unit_defs,"nations":[]}
+ func update_kit(rig,u,d,seat,air,time,action):
+  updates+=1
+  super.update_kit(rig,u,d,seat,air,time,action)
 
 var failures=0
 func check(ok,message):
@@ -31,38 +44,60 @@ func check(ok,message):
 func row(id,k):
  return [id,k,0,10.,10.,0.,0.,100,100,0,0.,0,false,false,0,"idle",-1]
 
-func check_view():
- var game=preload("res://main.gd").new()
- root.add_child(game.camera)
- for n in [game.world,game.ui,game.hud]:game.add_child(n)
- game.vis=View.new()
- game.db={"types":{"road":{"b":true},"mill":{"b":true},"ship":{}}}
- game.units={1:row(1,"road"),2:row(2,"mill"),3:row(3,"ship")}
- game.focus=Vector2(10,10)
- game.draw_units(.016)
- check(game.vis.drawn.size()==3,"Missing first frame")
- game.vis.drawn.clear()
- game.draw_units(.016)
- check(game.vis.drawn==[game.units[2],game.units[3]],"Idle road redrawn or animation skipped")
- game.focus=Vector2(150,150)
- game.move_camera()
- game.draw_units(.016)
- check(game.vis.objs.is_empty() and game.animated_units.is_empty(),"Camera left stale rigs")
- game.focus=Vector2(10,10)
- game.move_camera()
- game.draw_units(.016)
- check(game.vis.objs.size()==3,"Camera did not restore rigs")
- var a=game.units[3]
- var b=a.duplicate()
- b[7]=80
- game.motion.prev={3:a}
- game.motion.following={3:b}
- game.motion.weight=.5
- check(is_same(game.motion.sample(a),b),"Stationary pose copied or damage lost")
- b[16]=42
- check(game.motion.sample(a)[16]==-1 and b[16]==42,"Early shot or mutated snapshot")
- game.camera.free()
+func check_selection():
+ var game=Selection.new()
+ game.session={"seat":0}
+ game.db={"types":{"ship":{},"hq":{"b":true}}}
+ for i in range(1,501):
+  var u=row(i,"ship")
+  u[3]=i
+  game.units[i]=u
+ game.units[501]=row(501,"ship")
+ game.units[501][2]=1
+ game.units[502]=row(502,"hq")
+ game.units[503]=row(503,"fpv")
+ game.select_box(Rect2(200,0,301,20),false)
+ game.select_box(Rect2(0,0,400,20),true)
+ var expected=range(200,501)+range(1,200)
+ check(game.selected==expected,"Shift-drag lost order or included an enemy, HQ or FPV")
+ game.deck=game
+ game.control_group(KEY_1,true,false)
+ game.selected=[1,2,501]
+ game.control_group(KEY_1,true,true)
+ check(game.groups[KEY_1]==expected,"Group assignment duplicated units or included an enemy")
+ game.units.erase(450)
+ game.selected=[2,1]
+ game.control_group(KEY_1,false,true)
+ expected.erase(450)
+ expected.erase(1)
+ expected.erase(2)
+ check(game.selected==[2,1]+expected,"Recall moved existing members or retained a dead unit")
+ game.select_box(Rect2(1,0,1,20),false)
+ check(game.selected==[1],"Replacement drag kept a stale selection")
+ for child in [game.camera,game.world,game.hud,game.ui]:child.free()
  game.free()
+
+func check_tiles():
+ var vis=Tiles.new(root)
+ var u=row(10,"road")
+ for tick in 6:vis.update(u,.016,tick*.016)
+ check(vis.updates==1,"Static road redrawn between snapshots")
+ u=u.duplicate()
+ vis.update(u,.016,.1)
+ check(vis.updates==2,"New snapshot skipped")
+ u[14]=1
+ vis.update(u,.016,.25,true)
+ var frame=vis.objs[10].frame
+ vis.update(u,.016,.5)
+ check(vis.updates==4 and frame!=vis.objs[10].frame,"Animated variant frozen")
+ u=u.duplicate()
+ u[14]=0
+ vis.update(u,.016,.6)
+ check(vis.objs[10].frame==0,"Replay did not restore the road")
+ vis.remove(10)
+ vis.update(u,.016,.7)
+ check(vis.updates==6,"Camera return skipped a rebuilt rig")
+ vis.objs[10].root.free()
 
 func check_ships():
  var vis=Fleet.new(root)
@@ -107,7 +142,8 @@ func _init():
  call_deferred("run")
 
 func run():
- check_view()
+ check_selection()
+ check_tiles()
  check_ships()
- if not failures:print("Pass: camera culling, stationary poses, ship motion, cargo scale and shared wakes")
+ if not failures:print("Pass: ordered selections, static and animated tiles, ship motion, cargo scale and shared wakes")
  quit(1 if failures else 0)

@@ -581,10 +581,14 @@ func make(u):
 
 func update(u,dt,time,instant=false):
  var id=int(u[0])
+ var rig=objs.get(id)
+ # Static tiles use immutable match rows. A fresh snapshot (including
+ # replay at the same tick) always supplies a new row. Editors and
+ # explicit refreshes can redraw the same row with instant=true.
+ if not instant and rig and is_same(rig.get("static_row"),u):return
  var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
  var seat=int(u[2])
  var d=unit_defs[u[1]]
- var rig=objs.get(id)
  if rig and rig.model and not rig.model.get("kit",false) and (k in layered or k in crew) and throttle!=rig.low:
   remove(id)
   rig=null
@@ -915,6 +919,8 @@ func update_kit(rig,u,d,seat,air,time,action):
  var tile=site_tile(model,variant)
  rig.tile=tile
  rig.variant=variant
+ if model.get("flat",false) and d.get("b",false):
+  rig.static_row=u if u[0]>0 and not tile.has("anim") and not d.get("damage",0) else null
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
