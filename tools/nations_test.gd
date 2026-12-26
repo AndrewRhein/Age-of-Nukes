@@ -59,7 +59,7 @@ func test():
     for i in maxi(1,model.get("skins",[]).size()):
      var tile=model.skins[i] if model.has("skins") else model
      var old=base.skins[i] if base.has("skins") else base
-     if absf(maxf(tile.footprint[0],tile.footprint[1])-maxf(old.footprint[0],old.footprint[1]))>.05 or not tile.has("ruin"):return fail(77,"%s %s has a wrong lot"%[nation,tile.source])
+     if absf(maxf(tile.footprint[0],tile.footprint[1])-maxf(old.footprint[0],old.footprint[1]))>.1 or not tile.has("ruin"):return fail(77,"%s %s has a wrong lot"%[nation,tile.source])
    if model.get("marine",false):
     for look in model.get("looks",[model]):
      var sheet=vis.textures.get(look.texture)

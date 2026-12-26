@@ -214,6 +214,7 @@ func shared_tile(tile,sheet="shared"):
  return [tex[sheet],Rect2(tile%16*256,floori(tile/16.)*256,256,256)]
 const GOODS=["food","timber","steel","petroleum"]
 func art(k,civ):
+ if k=="layMine":return model_art("seaMine",civ)
  if k.begins_with("buy") or k.begins_with("sell"):return illustrations[GOODS[int(k[-1])]]
  var key=db.types.get(k,{}).get("line",k)
  if illustrations.has(key):return illustrations[key]

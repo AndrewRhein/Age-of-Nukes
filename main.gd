@@ -2523,7 +2523,14 @@ func qa():
     printerr("ERROR: Lay sea mine did not wait for a spot")
     get_tree().quit(37)
     return
-   order(Vector2(ship[3],ship[4]),0)
+   # A little way out to sea, past the bow or the stern.
+   var spot=Vector2(ship[3],ship[4])
+   for turn in 16:
+    var next=spot+Vector2.from_angle(turn*TAU/16.)*3.
+    if vis.water_at(next.x,next.y) and vis.water_at(spot.x+(next.x-spot.x)*1.5,spot.y+(next.y-spot.y)*1.5):
+     spot=next
+     break
+   order(spot,0)
    test_stage=2
    elapsed=0.
   elif test_stage==2 and units.values().any(func(u):return u[1]=="seaMine" and own(u)):
