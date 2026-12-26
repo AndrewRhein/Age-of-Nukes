@@ -13,7 +13,7 @@ import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {begin,afterBuild,buildDistance,clearWay} from './construction.mjs'
+import {begin,afterBuild,buildDistance,clearWay,reservedSites} from './construction.mjs'
 import {claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
@@ -637,7 +637,10 @@ export class World{
  // leaves busy workers and their queues alone.
  fieldLoad(u){
   let n=0
-  for(const o of this.owned)if(o.k==='field'&&o.build&&o.hp>0&&o.crew===u.id)n++
+  for(const id of reservedSites(this,u)){
+   const o=this.ids[id]
+   if(o?.k==='field'&&o.build&&o.hp>0&&o.i===u.i)n++
+  }
   return n
  }
  assignField(builders,o,queue){

@@ -78,7 +78,49 @@ const go=(w,units,o,queue=false)=>command(w,units,{kind:'go',what:'line',x:o.x*1
  run(w,600)
  assert(fields.every(f=>!f.build),'all fields finished')
 }
-console.log('Pass: one worker per field, extras pile up, extra fields queue on the lightest crew')
+// A plot remains reserved while its builder is on the way or has it
+// queued. Stopping or retasking the builder releases that unfinished job.
+for(const order of ['stop','move','queued','active','retaken']){
+ const w=arena(),first=w.add(0,'worker',83.5,101.5),helper=w.add(0,'worker',99.5,100.5)
+ if(order==='queued')go(w,[first],{x:50.5,y:100.5})
+ build(w,[first],'field',99.5,104.5,true)
+ const plot=w.owned.at(-1)
+ assert.equal(plot.k,'field')
+ assert.equal(w.fieldLoad(first),1)
+ if(order==='stop')command(w,[first],{kind:'stop'})
+ if(order==='move'||order==='retaken')go(w,[first],{x:50.5,y:100.5})
+ if(order==='retaken')go(w,[first],plot,true)
+ const released=order==='stop'||order==='move'
+ assert.equal(w.fieldLoad(first),released?0:1,order)
+ build(w,[helper],'home',101,100)
+ run(w,70)
+ assert.equal(helper.target===plot.id,released,order+' field handoff')
+ if(released){
+  assert.equal(w.fieldLoad(helper),1)
+  assert.equal(plot.crew,helper.id)
+  run(w,100)
+  assert.equal(plot.build,0)
+  assert.equal(plot.farmer,helper.id)
+  assert.notEqual(first.target,plot.id)
+ }
+}
+{
+ // Two builders finish on the same tick. A soldier's queued move to the
+ // plot neither reserves it nor causes both builders to work it.
+ const w=arena(),a=w.add(0,'worker',94.5,100.5),b=w.add(0,'worker',106.5,100.5)
+ const plot=w.add(0,'field',100.5,100.5,true),soldier=w.add(0,'rifle',83.5,104.5)
+ go(w,[soldier],{x:40.5,y:104.5})
+ go(w,[soldier],plot,true)
+ build(w,[a],'home',93,100)
+ build(w,[b],'home',108,100)
+ run(w,65)
+ assert.equal([a,b].filter(u=>u.job==='build'&&u.target===plot.id).length,1)
+ assert.equal(w.fieldLoad(a)+w.fieldLoad(b),1)
+ run(w,150)
+ assert.equal(plot.build,0)
+ assert.equal(plot.farmer,plot.crew)
+}
+console.log('Pass: one worker per field, handoffs after cancellation and queued field reservations')
 
 // --- Workers fight back, badly --------------------------------------------
 {

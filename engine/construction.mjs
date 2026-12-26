@@ -146,8 +146,24 @@ function harvest(w,u,done){
  free.sort((a,b)=>farm&&Number(b.k==='field')-Number(a.k==='field')||distance(a,done)-distance(b,done))
  return free.find(v=>access(w,u,v))||null
 }
+// A plot's original builder may have stopped or received a new order.
+// Count live assignments, including Shift-clicks on existing foundations.
+// Other buildings can accept helpers while their builders are active.
+export function reservedSites(w,u,ids=new Set()){
+ if(u.hp<=0||u.inside||u.k!=='worker'&&u.k!=='engineer')return ids
+ for(const id of u.follow||[])ids.add(id)
+ for(const order of u.route){
+  for(const id of order.sites||[])ids.add(id)
+  if(order.id&&!order.mode&&u.k==='worker'&&w.ids[order.id]?.k==='field')ids.add(order.id)
+ }
+ if(u.job==='build'&&w.ids[u.target]?.k==='field')ids.add(u.target)
+ return ids
+}
+
 export function afterBuild(w,u,done){
- if(u.k!=='worker'||u.route.length||w.players[u.i].bot)return false
+ // A gathering job retained through Shift construction takes priority
+ // over automatic harvesting and nearby sites, just like queued orders.
+ if(u.k!=='worker'||u.route.length||u.task||w.players[u.i].bot)return false
  const source=harvest(w,u,done)
  if(source){
   w.order(u,source.x,source.y,source)
@@ -156,19 +172,16 @@ export function afterBuild(w,u,done){
  // Any unfinished site in sight qualifies. Prefer one no other crew has
  // queued, then ordinary buildings over pipeline sections, then the nearest.
  const radius=helpRadius(w,u)
- // A field given to another worker stays theirs: one worker per field.
  const sites=w.owned.filter(o=>o.i===u.i&&o.b&&o.build&&o.hp>0&&
-  w.gap(u,o)<=radius&&canBuild(u,types[o.k])&&
-  !(o.k==='field'&&o.crew&&o.crew!==u.id&&w.ids[o.crew]?.hp>0))
+  w.gap(u,o)<=radius&&canBuild(u,types[o.k]))
  if(!sites.length)return false
  const reserved=new Set()
- for(const v of w.army)if(v.i===u.i&&v.hp>0&&v!==u){
-  for(const order of v.route)for(const id of order.sites||[])reserved.add(id)
-  for(const id of v.follow||[])reserved.add(id)
- }
+ for(const v of w.army)if(v.i===u.i&&v!==u)reservedSites(w,v,reserved)
  const rank=o=>distance(o,u)+(reserved.has(o.id)?4*radius**2:0)+(o.k==='pipe'?2*radius**2:0)
- const next=sites.sort((a,b)=>rank(a)-rank(b)||a.id-b.id).find(o=>access(w,u,o,buildDistance))
+ const next=sites.sort((a,b)=>rank(a)-rank(b)||a.id-b.id).find(o=>
+  !(o.k==='field'&&reserved.has(o.id))&&access(w,u,o,buildDistance))
  if(!next)return false
+ if(next.k==='field')next.crew=u.id
  w.order(u,next.x,next.y,next)
  return true
 }
