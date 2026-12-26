@@ -1,36 +1,11 @@
 import {types} from './roster.mjs'
 import {spec,trait} from './doctrine.mjs'
 
-// Auto-launch only at a contact inside the operator's own sight. A
-// building's near wall can be in range while its center is still hidden.
-// Direct orders can use spotters and intentionally concentrate fire.
-export function droneTarget(w,u,radius){
- if(u.drone||u.cd)return null
- const claimed=w.players[u.i].droneLocks
- let best=null,priority=-1,nearest=Infinity
- for(const v of w.nearby(u,radius)){
-  if(claimed?.has(v.id)||!w.can(u,v))continue
-  const d=types[v.k]
-  if(d.surface||d.buoy)continue
-  const dx=v.x-u.x,distance=dx*dx+(v.y-u.y)**2
-  if(distance>radius**2)continue
-  // Also require the cell to be visible under recon's row scan.
-  if(dx*dx+(Math.floor(v.y)+.5-u.y)**2>=radius**2)continue
-  const rank=d.armor?3:d.damage?2:v.b?0:1
-  if(rank>priority||rank===priority&&(distance<nearest||distance===nearest&&v.id<best.id)){
-   best=v;priority=rank;nearest=distance
-  }
- }
- return best
-}
-
-// One sortie per operator. Reserve the target immediately, including
-// for another operator making a decision later in this same tick.
+// An operator controls one sortie. Only an explicit attack can spend it.
 export function deploy(w,u,t){
  if(u.drone||u.cd||!w.can(u,t))return
  const v=w.add(u.i,'fpv',u.x,u.y)
  v.owner=u.id;v.lock=t.id;v.angle=u.angle;v.height=.8;v.life=60
- ;(w.players[u.i].droneLocks??=new Set()).add(t.id)
  v.power=types.operator.damage*(w.players[u.i].tech.guns?1.25:1)
  u.drone=v.id;u.fired=w.tick
 }

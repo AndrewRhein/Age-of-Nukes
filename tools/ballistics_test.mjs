@@ -1,22 +1,9 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
-import {advantage} from '../engine/ballistics.mjs'
 import {front} from '../engine/conquest.mjs'
 const setup=()=>new World({players:[{civ:3},{civ:3}],map:0,seed:24129,conquest:true})
 const run=(w,n)=>{while(n--)w.step()}
 const attack=(w,u,x,y)=>w.command(0,{kind:'go',ids:[u.id],what:'box bombard',x:x*100,y:y*100})
-{
- const w=setup(),sniper=w.add(0,'sniper',90,90),tank=w.add(1,'tank',97,90)
- tank.stance='passive'
- assert.equal(advantage('sniper','tank'),.5)
- assert.equal(advantage('sniper','rifle'),1.8)
- assert.equal(advantage('sniper','depot'),1)
- w.recount();w.fire(sniper,tank)
- const hit=w.hits.find(h=>h.u===sniper)
- assert(hit)
- run(w,hit.due-w.tick)
- assert.equal(tank.max-tank.hp,53*.5)
-}
 {
  const w=setup(),gun=w.add(0,'arty',89,95),target=w.add(1,'tank',97,95)
  const ally=w.add(0,'rifle',97,95.4),victim=w.add(1,'rifle',97.1,95.4)

@@ -771,15 +771,11 @@ export class World{
  // tick. Include this margin, then test exact positions and rectangular footprints.
  indexTargets(){
    this.hasFPV=false
-   for(const p of this.players)p.droneLocks?.clear()
    // Enemy scans can skip bins occupied entirely by the same alliance.
    const bins=this.bins??=new Map()
    for(const a of bins.values()){a.length=0;a.alliance=-1}
    for(const o of this.active){
-     if(o.k==='fpv'){
-       this.hasFPV=true
-       ;(this.players[o.i].droneLocks??=new Set()).add(o.lock)
-     }
+     if(o.k==='fpv')this.hasFPV=true
      const alliance=this.alliance[o.i]
      const dx=o.b?(o.span||o.size)/2:0,dy=o.b?o.size/2:0
      for(let y=Math.floor((o.y-dy)/5);y<=Math.floor((o.y+dy)/5);y++)
@@ -1304,7 +1300,7 @@ export class World{
  // attack-move keep rolling while a target is already in range.
  const hold=u.b||(!manual&&!bombard&&u.stance==='stand')||(u.job==='move'&&swivel)
  const scan=hold?range:view
- const acquire=!manual&&!bombard&&(!d.oneWay||u.job==='advance')&&d.damage&&u.stance!=='passive'&&(!u.escort||u.escort.guard)&&(!moving||swivel||u.job==='advance')
+ const acquire=u.k!=='operator'&&(!d.oneWay||u.job==='advance')&&d.damage&&u.stance!=='passive'&&(!u.escort||u.escort.guard)&&(!moving||swivel||u.job==='advance')
  let target=bombard?u.dest:manual?this.ids[u.target]:acquire?this.ids[u.foe]:null
  // A direct order owns the weapon. Transport, diving, a grounded jet
  // or a closed route may pause it but cannot hand it to auto-acquisition.
@@ -1312,10 +1308,7 @@ export class World{
   if(!target||target.hp<=0){this.idle(u);return}
   if(!this.can(u,target))return
  }
- if(acquire&&u.k==='operator'){
-  // Don't chase a contact or interrupt an advance during flight or reload.
-  target=strategic.droneTarget(this,u,Math.min(view,range))
- }else if(acquire){
+ if(!manual&&!bombard&&acquire){
   // A recent attacker takes priority over an incidental auto-lock.
   // Respect passive, stand ground, defensive leash and plain move orders.
   // Civilians never go looking for a fight: they only hit back at close range.

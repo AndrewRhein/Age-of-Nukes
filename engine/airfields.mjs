@@ -248,12 +248,7 @@ export function service(w,b){
  for(const id of b.berths){
   const u=w.ids[id]
   if(!u||u.hp<=0){b.berths.delete(id);continue}
-  if(u.inside!==b.id)continue
-  // Repair for the time actually spent in a working hangar. A berth
-  // alone also belongs to planes on the runway or out on a mission.
-  if(b.k==='airport'&&ready(b)&&u.home===b.id&&u.i===b.i&&fixed(u.k)&&u.hp<u.max)
-   u.hp=Math.min(u.max,u.hp+.5)
-  if(u.flight==='ready')continue
+  if(u.inside!==b.id||u.flight==='ready')continue
   const firstLaunch=u.flight==='queued'
   if(u.wait>0)u.wait--
   if(u.wait||!free(w,b)||arrival(w,b))continue

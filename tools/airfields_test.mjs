@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
 import {types} from '../engine/roster.mjs'
-import {available,report,service,recall,runwayPose,DOOR,doors,space,STICK} from '../engine/airfields.mjs'
+import {available,report,recall,runwayPose,DOOR,doors,space,STICK} from '../engine/airfields.mjs'
 const setup=()=>{
  const w=new World({players:[{civ:0},{civ:1}],map:0,seed:19,conquest:true})
  const base=w.add(0,'airport',81.5,88.5)
@@ -19,37 +19,12 @@ const launch=(w,b,k)=>{
 const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
 {
  const {w,base}=setup()
- const plane=w.spawn(base,'fighter')
- plane.hp-=10
- const before=plane.hp
- base.build=1
- service(w,base)
- assert.equal(plane.hp,before,'unfinished airfield')
- for(const k of ['carrier','runway']){
-  const alternate=w.add(0,k,111,90)
-  alternate.berths=new Set([plane.id])
-  plane.inside=plane.home=alternate.id
-  plane.flight='servicing';plane.wait=50
-  service(w,alternate)
-  assert.equal(plane.wait,49)
-  assert.equal(plane.hp,before,k+' refuels without repairing')
- }
-}
-{
- const {w,base}=setup()
- const plane=w.spawn(base,'fighter'),other=w.spawn(base,'jet')
- plane.hp-=20;other.hp-=1
- w.recount();run(w,10)
- assert.equal(plane.hp,plane.max-15)
- assert.equal(other.hp,other.max)
- assert.deepEqual(report(w,base).planes[0].slice(5),[plane.hp,plane.max])
- dispatch(w,base,plane)
- run(w,DOOR)
- assert.equal(plane.flight,'takeoff')
- const hp=plane.hp
- assert.equal(hp,plane.max-15+DOOR*.5)
- run(w,10)
- assert.equal(plane.hp,hp,'the runway is not a hangar')
+ const jet=w.spawn(base,'jet')
+ jet.hp=41.25
+ assert.deepEqual(report(w,base).planes[0].slice(4),[jet.id,42,jet.max])
+ dispatch(w,base,jet)
+ assert.deepEqual(report(w,base).planes[0].slice(4),[0,42,jet.max])
+ assert.equal(jet.hp,41.25,'roster rounding must not heal the plane')
 }
 {
  const {w,base}=setup()
@@ -105,7 +80,6 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
  const {w,base}=setup()
  const bomber=launch(w,base,'bomber')
  w.recount();run(w,32)
- bomber.hp-=50
  assert.equal(bomber.bombs,3)
  const targets=[0,1,2].map(n=>w.add(1,'home',90+n,88))
  w.recount()
@@ -146,7 +120,6 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
   for(let j=1;j<6;j++)assert(Math.abs(Math.hypot(stick[j][1]-stick[j-1][1],stick[j][2]-stick[j-1][2])-.55)<.01)
  })
  assert.equal(serviceTicks,50)
- assert.equal(bomber.hp,bomber.max-25,'five seconds of repair during refueling')
  assert(phases.has('approach')&&phases.has('landing')&&phases.has('takeoff'))
  assert.equal(bomber.bombs,3)
  assert.equal(bomber.fuel,960)
