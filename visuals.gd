@@ -15,6 +15,7 @@ var fog
 var objs={}
 # Finished bridge tiles by cell, with the frame engine/barriers.mjs picked: ground units ride on the deck.
 var decks={}
+var deck_version=0
 var remains=[]
 # Lasting ground scars where buildings fell, oldest first.
 var scars=[]
@@ -483,9 +484,16 @@ func deck_height(x,y):
  var t=[lz+.5,.5-lx,.5-lz,lx+.5][f-2]
  return .044+.676*clampf(t,0.,1.)
 
+# Invalidate batched ground poses even when the unit's own row never moves.
+func change_deck(at,frame):
+ if decks.get(at,-1)==frame:return
+ if frame<0:decks.erase(at)
+ else:decks[at]=frame
+ deck_version+=1
+
 func remove(id):
  if objs.has(id):
-  if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:decks.erase(objs[id].deck)
+  if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:change_deck(objs[id].deck,-1)
   if objs[id].has("spots"):
    crowd.uproot(objs[id])
    objs.erase(id)
@@ -645,9 +653,9 @@ func update(u,dt,time,instant=false):
   # By the upper left tile of its two-by-two plate.
   var at=Vector2i(floori(u[3]-.5),floori(u[4]-.5))
   if u[9]>0 or u[7]<=0:
-   if decks.get(at,-1)==rig.get("deck_frame",-2):decks.erase(at)
+   if decks.get(at,-1)==rig.get("deck_frame",-2):change_deck(at,-1)
   else:
-   decks[at]=int(u[14])
+   change_deck(at,int(u[14]))
    rig.deck=at
    rig.deck_frame=int(u[14])
  var q=1.0 if rig.first or instant else 1.-exp(-dt*20.)

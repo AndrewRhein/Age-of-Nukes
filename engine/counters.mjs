@@ -31,9 +31,13 @@ const WORTH=[1,1,1.4,2,1]
 export const worth=k=>(types[k].cost||[]).reduce((n,v,r)=>n+v*WORTH[r],0)+(types[k].b?0:22*(types[k].pop||1))
 
 // A force is a Map of kind to total hit points (as a number of full units).
+export function addStrength(m,u){
+ const d=types[u.k]
+ if(d.damage&&!d.civilian)m.set(u.k,(m.get(u.k)||0)+(u.hp??d.hp)/d.hp)
+}
 export function force(units){
  const m=new Map()
- for(const u of units)if(types[u.k].damage&&!types[u.k].civilian)m.set(u.k,(m.get(u.k)||0)+(u.hp??types[u.k].hp)/types[u.k].hp)
+ for(const u of units)addStrength(m,u)
  return m
 }
 export function merge(...maps){

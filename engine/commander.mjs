@@ -137,13 +137,20 @@ export function commandBase(w,p){
   return d
  }
  const hurt=own.filter(a=>(a.b||a.k==='worker')&&w.tick-(a.hit??-100)<=30)
+ const knownSites=new Map()
  m.threats=m.sighted.filter(e=>{
   if(!armed(e)||e.b)return false
   const reach=types[e.k].range>9?19:15,near=close(homes,e,reach)
   if(near>=reach&&close(workers,e,8)>=8)return false
   if(hurt.length&&close(hurt,e,types[e.k].range+4)<types[e.k].range+4)return true
-  const theirs=[]
-  for(const v of m.known.values())if(v.b&&v.i===e.i)theirs.push(v)
+  // The same army can contribute hundreds of contacts. Get its known
+  // buildings once per decision, only when the comparison is needed.
+  let theirs=knownSites.get(e.i)
+  if(!theirs){
+   theirs=[]
+   for(const v of m.known.values())if(v.b&&v.i===e.i)theirs.push(v)
+   knownSites.set(e.i,theirs)
+  }
   return close(theirs,e,30)>near+3
  })
  const s={own,hangared,sites,workers,count,done,hired:new Set(),

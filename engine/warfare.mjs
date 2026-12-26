@@ -10,7 +10,7 @@ import {objective} from './recon.mjs'
 import {ferry} from './landings.mjs'
 import {regions} from './regions.mjs'
 import {directSortie,fixed,MAX_FUEL} from './airfields.mjs'
-import {odds,force,merge,size,worth} from './counters.mjs'
+import {addStrength,odds,force,merge,size,worth} from './counters.mjs'
 import {gap,armed,soldier,foes,garrison,expected,corridor,corners,overdue} from './intel.mjs'
 
 const go=(w,p,units,at,{attack=true,queue=false,what,target}={})=>{
@@ -118,24 +118,33 @@ function defend(w,p,m,s,troops){
  if(w.tick<p.respond)return press>5
  const heart=helping?list[0]:list.reduce((a,b)=>gap(b,m.towns[0])<gap(a,m.towns[0])?b:a)
  const near=list.filter(e=>gap(e,heart)<16),foe=force(near.filter(armed))
- const pool=troops.filter(u=>(u.job==='idle'||u.job==='advance')&&(!helping||troops.indexOf(u)%2)).sort((a,b)=>gap(a,heart)-gap(b,heart)||a.id-b.id)
- const sent=[]
+ const targets=live(w,near.map(e=>e.id)),canReply=new Map()
+ // A ground column cannot intercept an airborne raid. Choose defenders
+ // with a weapon that can engage at least one of the spotted attackers.
+ const pool=troops.filter((u,i)=>{
+  if(u.job!=='idle'&&u.job!=='advance'||helping&&i%2===0||flyer(u)&&u.k!=='apache')return false
+  if(!canReply.has(u.k))canReply.set(u.k,targets.some(v=>w.can(u,v)))
+  return canReply.get(u.k)
+ }).sort((a,b)=>gap(a,heart)-gap(b,heart)||a.id-b.id)
+ const sent=[],power=new Map()
  for(const u of pool){
-  if(sent.length>=3&&sent.length%3===0&&odds(force(sent),foe)>=1.7)break
-  sent.push(u)
+  if(sent.length>=3&&sent.length%3===0&&odds(power,foe)>=1.7)break
+  sent.push(u);addStrength(power,u)
  }
- const chance=odds(force(sent),foe)
- if(!helping&&chance<.95&&m.op&&m.op.stage!=='withdraw'){
+ const chance=odds(power,foe)
+ const surface=targets.some(e=>!types[e.k].air||e.landed)
+ if(!helping&&surface&&chance<.95&&m.op&&m.op.stage!=='withdraw'){
   const army=live(w,m.op.ids)
   if(army.length&&(m.op.stage==='march'&&gap(middle(army),m.stage)<70||size(foe)>14&&gap(middle(army),m.stage)<55))withdraw(w,p,m,'recalled')
  }
  if(!helping&&chance<.7&&gap(heart,m.stage)<20&&!(m.shy>w.tick)){m.shy=w.tick+500;m.stageAt=0}
  // Outnumbered: hold by the towers instead of feeding troops in singly.
  const at=chance<.45&&sent.length>4&&!helping?fallback(m,s,heart):near.length>2?middle(near):heart
- go(w,p,sent.filter(u=>!flyer(u)||u.k==='apache'),at,{what:sent.length>12?'box':'line'})
- // Workers under the guns step back until it is over.
- if(!helping&&near.some(soldier))for(const u of s.workers){
-  if(u.fled>w.tick||!near.some(e=>soldier(e)&&gap(e,u)<9)||w.tick-(u.hit??-100)>30&&gap(u,heart)>6)continue
+ go(w,p,sent,at,{what:sent.length>12?'box':'line'})
+ // Workers step back from weapons that can actually hit them.
+ const attackers=targets.filter(soldier)
+ if(!helping&&attackers.length)for(const u of s.workers){
+  if(u.fled>w.tick||!attackers.some(e=>gap(e,u)<9&&w.can(e,u))||w.tick-(u.hit??-100)>30&&gap(u,heart)>6)continue
   const home=m.towns[0],away=Math.atan2(home.y-heart.y,home.x-heart.x)
   u.fled=w.tick+80
   go(w,p,[u],{x:home.x+Math.cos(away)*9,y:home.y+Math.sin(away)*9},{attack:false})

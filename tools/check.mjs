@@ -190,6 +190,48 @@ try{
  }
  console.log('stress at tick',st.tick,'army',st.army,'effects',shots,'tank shots on move',moving)
  assert(shots>0&&moving>0)
+ // The desktop requests changed rows after its handshake. Exercise the
+ // same stream contract without relying on a full map for every tick.
+ send({op:'reset'})
+ send({op:'changes'})
+ send({op:'solo',count:4,civ:1,name:'Delta test',level:0,map:0,conquest:true})
+ await next(v=>v.init)
+ const initial=await next(v=>v.tick!==undefined)
+ assert.equal(initial.full,true)
+ assert(initial.units.some(a=>a[1]==='hq'))
+ const tracked=new Map()
+ function apply(state){
+  if(state.full)tracked.clear()
+  for(const u of state.units)tracked.set(u[0],u)
+  for(const id of state.gone)tracked.delete(id)
+ }
+ apply(initial)
+ send({op:'speed',pause:true,speed:1})
+ while(true){
+  const state=await next(v=>v.tick!==undefined)
+  apply(state)
+  if(state.pause)break
+ }
+ const steady=new Map(tracked)
+ send({op:'speed',pause:true,speed:1})
+ const unchanged=await next(v=>v.pause)
+ assert(!unchanged.full&&unchanged.units.length===0&&unchanged.gone.length===0)
+ command('chat','/god',[])
+ const god=await next(v=>v.god)
+ apply(god)
+ const revealed=[...tracked.keys()].filter(id=>!steady.has(id))
+ assert(revealed.length>0,'temporary full vision should reveal distant units')
+ command('chat','/god',[])
+ const hidden=await next(v=>v.god===false)
+ if(!hidden.full)assert(revealed.every(id=>hidden.gone.includes(id)))
+ apply(hidden)
+ assert.deepEqual(tracked,steady,'leaving full vision must remove rows now out of sight')
+ send({op:'reset'})
+ send({op:'solo',count:4,civ:0,name:'New match',level:0,map:1,stress:true})
+ await next(v=>v.init)
+ const fresh=await next(v=>v.pause)
+ assert(fresh.full&&fresh.army===2000&&fresh.units.length>=2000,'new match begins with a full frame')
+ console.log('Desktop delta snapshots preserve rows, remove hidden contacts and reset across matches')
  socket.end()
 }finally{
  child.kill()

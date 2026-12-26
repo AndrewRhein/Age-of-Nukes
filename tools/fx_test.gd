@@ -34,6 +34,7 @@ func run():
  root.size=Vector2i(1600,900)
  check_paths()
  infantry_transition()
+ batched_infantry_transition()
  await tank_scene()
  await artillery_scene()
  await bomb_scene()
@@ -45,7 +46,7 @@ func run():
  if failures:
   quit(1)
   return
- print("Pass: muzzle starts, flat direct fire, indirect arcs, falling bombs, silo launch and descent")
+ print("Pass: infantry bridge poses and muzzle timing, direct fire, indirect arcs, bombs and silo flight")
  quit(0)
 
 func infantry_transition():
@@ -74,6 +75,43 @@ func infantry_transition():
  if not rig.root.position.is_equal_approx(Vector3(99.5,0.,101.5)) or rig.pose<int(c.run) or rig.pose>=int(c.run)+int(c.strides):
   fail("Moving infantry must step off the deck and use the run cycle")
  vis.remove(81)
+
+func batched_infantry_transition():
+ var batch=preload("res://crowd.gd").new(vis)
+ world.add_child(batch)
+ vis.crowd=batch
+ var stand=unit(82,"rifle",98.5,101.5,.2,-.1,0.,-1)
+ stand.resize(29)
+ stand[28]="stand"
+ var deck=Vector2i(98,100)
+ vis.change_deck(deck,0)
+ if not batch.plot(stand,stand,stand,0.,1.,0.):
+  fail("Infantry did not enter the batch")
+  return
+ var rig=vis.objs[82]
+ var c=rig.model.clips
+ var f={"from":82,"k":"rifle","x":98.5,"y":101.5,"angle":.2}
+ batch.advance(3.)
+ vis.muzzle(f)
+ if rig.pose!=int(c.low) or not is_equal_approx(rig.root.position.y,.72):
+  fail("A batched soldier must kneel at deck height")
+ var shot=stand.duplicate()
+ shot[16]=4
+ batch.plot(shot,stand,shot,3.,4.,.4)
+ batch.advance(3.5)
+ vis.muzzle(f)
+ if rig.pose!=int(c.low):fail("A future shot must not change the muzzle before its frame")
+ batch.advance(4.)
+ var raised=vis.muzzle(f)
+ if rig.pose!=int(c.lowFire):fail("A batched kneeling shot must use its low firing socket")
+ vis.change_deck(deck,-1)
+ batch.plot(shot,stand,shot,3.,4.,.4)
+ var ground=vis.muzzle(f)
+ if not is_equal_approx(raised.y-ground.y,.72) or rig.shots!=1:
+  fail("An unchanged batched row must follow demolition without counting the shot again")
+ vis.remove(82)
+ vis.crowd=null
+ batch.queue_free()
 
 func look_at_field(x,y,zoom=1.632):
  var center=Vector3(x,0.,y)

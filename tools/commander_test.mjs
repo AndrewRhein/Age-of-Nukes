@@ -367,3 +367,92 @@ console.log('Pass: empty-handed bot crews find reachable work; isolated loads su
  for(const u of wing)assert.deepEqual(u.resumeFlight,{...past,target:0,attack:true})
 }
 console.log('Pass: selective air strikes, fuel reserves, fog-safe targets and fighter interception')
+
+// Separate an air raid from a surface threat, including aircraft on the
+// ground. An interceptor with only an air weapon leaves local workers alone.
+for(const kind of ['apache','fighter','landing jet','tank and helicopter']){
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const m=p.mind,{x,y}=p.hq
+ const armor=w.add(1,'tank',x+3,y+2),sam=w.add(1,'manpad',x+4,y+2)
+ const worker=w.add(1,'worker',x+4,y+3)
+ const k=kind==='fighter'?'fighter':kind==='landing jet'?'jet':'apache'
+ const threat=w.add(0,k,x+5,y+3)
+ if(kind==='landing jet')threat.landed=true
+ if(kind==='tank and helicopter')w.add(0,'tank',x+6,y+3)
+ // Preserve a current advance through the response, and isolate the local
+ // response from regular muster orders and the next planned campaign.
+ for(const u of mine(w))if(!u.b&&u.k!=='worker'&&u!==armor&&u!==sam)u.hp=0
+ w.order(armor,x-12,y,null,true)
+ p.next=Infinity;p.respond=0
+ const calls=[],command=w.command.bind(w)
+ w.command=(i,c)=>{if(i===1&&c.kind==='go')calls.push(c);return command(i,c)}
+ w.recount();w.ai(p)
+ assert(m.threats.some(e=>e.id===threat.id),kind)
+ const sent=u=>calls.some(c=>c.ids.includes(u.id))
+ assert.equal(sent(armor),kind==='landing jet'||kind==='tank and helicopter',kind)
+ assert.equal(sent(sam),kind!=='landing jet',kind)
+ assert.equal(worker.fled>w.tick,kind!=='fighter',kind)
+ if(!sent(armor))assert.deepEqual(armor.dest,{x:x-12,y})
+}
+
+{
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const m=p.mind,{x,y}=p.hq
+ const tank=w.add(1,'tank',x-38,y-4),base=w.add(1,'airport',x+12,y),interceptor=w.spawn(base,'fighter')
+ m.stage={x:x-40,y:y-4}
+ m.op={stage:'march',victim:0,at:{x:x-62,y:y-22},form:{x:x-62,y:y-22},ids:[tank.id],start:1,t:w.tick,due:w.tick+500}
+ for(const mob of mine(w))if(mob!==tank&&mob!==interceptor&&!mob.b&&mob.k!=='worker')mob.hp=0
+ const raid=w.add(0,'apache',x+4,y+4)
+ p.respond=0
+ w.recount();w.ai(p)
+ assert(m.threats.some(e=>e.id===raid.id))
+ assert.equal(interceptor.resumeFlight?.target,raid.id)
+ assert.equal(m.op.stage,'march','an air raid recalled a ground offensive that could not fight it')
+}
+
+{
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const m=p.mind,{x,y}=p.hq,garrison=w.add(0,'camp',x+11,y+4)
+ const guard=w.add(0,'rifle',x+10,y+4)
+ w.recount();w.ai(p)
+ assert(m.sighted.some(e=>e.id===garrison.id))
+ assert(m.sighted.some(e=>e.id===guard.id)&&!m.threats.some(e=>e.id===guard.id))
+ p.hq.hit=w.tick
+ guard.x=x+5
+ w.recount();w.ai(p)
+ assert(m.threats.some(e=>e.id===guard.id),'a known garrison should not mask an active attack')
+}
+
+
+{
+ class KnownContacts extends Map{
+  scans=0
+  values(){this.scans++;return super.values()}
+ }
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const m=p.mind,{x,y}=p.hq
+ m.known=new KnownContacts(m.known)
+ for(let i=0;i<240;i++)w.add(0,'rifle',x+3+(i%24)*.2,y+3+Math.floor(i/24)*.2)
+ for(let i=0;i<30;i++)w.add(0,'home',x+21+(i%6)*.5,y+16+Math.floor(i/6)*.5)
+ w.recount();w.ai(p)
+ assert.equal(m.threats.length,240)
+ assert(m.known.scans<120,'every attacker rescanned the known city')
+}
+// Fliers with only air-to-air weapons should not stall the builders.
+for(const k of ['fighter','apache']){
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const {x,y}=p.hq
+ p.hq.hp*=.5;p.hq.hit=w.tick
+ const threat=w.add(0,k,x+5,y+3)
+ for(const u of mine(w))if(u.k==='worker')w.idle(u)
+ w.recount();w.ai(p)
+ assert(p.mind.threats.some(e=>e.id===threat.id))
+ const repair=mine(w).some(u=>u.k==='worker'&&u.job==='build'&&u.target===p.hq.id)
+ assert.equal(repair,k==='fighter','city repair responded incorrectly to '+k)
+}
+console.log('Pass: bot defense and repairs distinguish air weapons, ground threats and dense contacts')

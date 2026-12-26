@@ -88,6 +88,9 @@ class Place:
  var busy:bool=false
  var frame:Transform3D
  var mark:int=-1
+ var deck_version:int=-1
+ var base_pose:float=0.
+ var pose_mode:int=0
 
 var vis
 var hulls={}
@@ -279,7 +282,10 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  if p.kind==OTHER:return false
  if b==null:b=u
  if a==null:a=b
- if is_same(p.a,a) and is_same(p.b,b) and (not p.busy or t0==p.t0 and t1==p.t1):return true
+ var same_rows:bool=is_same(p.a,a) and is_same(p.b,b)
+ var deck_changed:bool=p.deck_version!=vis.deck_version
+ if same_rows and not deck_changed and (not p.busy or t0==p.t0 and t1==p.t1):return true
+ p.deck_version=vis.deck_version
  var fresh:bool=p.a==null
  if fresh:
   p.ground1=vis.deck_height(a[3],a[4])
@@ -300,8 +306,9 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  if not vis.decks.is_empty():p.ground1=vis.deck_height(x1,z1)
  else:p.ground1=0.
  if fresh:p.ground0=p.ground1
- # A new shot leaves when the clock reaches the end of this step.
- if b[16]!=a[16]:
+ elif deck_changed:p.ground0=vis.deck_height(x0,z0)
+ # A deck change may regenerate the same step. Count a shot once for it.
+ if b[16]!=a[16] and (not same_rows or p.fired!=t1):
   p.fired=t1
   rig.shots=rig.get("shots",0)+1
  var first:=Vector3(x0,z0,a[5])
@@ -350,6 +357,9 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   if p.sheet!=null:p.sheet.give(p.spot)
   p.sheet=sheet
   p.spot=sheet.take()
+ # Cache the sheet's inputs for effects that need the live muzzle.
+ p.base_pose=pose
+ p.pose_mode=int(mode)
  p.frame.origin=third
  sheet.mesh.set_instance_transform(p.spot,p.frame)
  sheet.mesh.set_instance_custom_data(p.spot,Color(pose,mode,int(b[2]),0.))
@@ -397,11 +407,12 @@ func sync(rig):
  var t:=clampf((clock-p.t0)/maxf(p.t1-p.t0,.001),0.,1.4)
  rig.yaw=lerp_angle(a[5],b[5],t)
  rig.gun=lerp_angle(a[6],b[6],t)
- rig.fire=maxf(0.,(clock-p.fired)*.1)
- p.root.position=Vector3(lerpf(a[3],b[3],t),(p.ground0+p.ground1)*.5,lerpf(a[4],b[4],t))
+ var since:float=(clock-p.fired)*.1
+ rig.fire=maxf(0.,since)
+ var height:float=p.ground1 if p.kind==SOLDIER else (p.ground0+p.ground1)*.5
+ p.root.position=Vector3(lerpf(a[3],b[3],t),height,lerpf(a[4],b[4],t))
  if p.kind==SOLDIER:
-  if not rig.has("pose"):rig.pose=int(p.clips.idle)
-  if not p.clips.has("work") and rig.fire<.64:rig.pose=int(p.clips.aim if rig.fire>=.105 else p.clips.fire)
+  rig.pose=soldier_pose(p,t,since)
   return
  var rel:float=rig.gun-rig.yaw
  var lift:=lerpf(p.lift0,p.lift1,t)
@@ -412,6 +423,26 @@ func sync(rig):
   if p.barrel>=0:vis.pose_barrel(rig,lift,p.recoil*pow(maxf(0.,1.-rig.fire/.24),2.))
   else:p.parts[p.turret].rotation.z=lift
  if rig.has("trail"):rig.trail.position=Vector3(-cos(rig.yaw)*p.half,.08,-sin(rig.yaw)*p.half)
+
+# Mirror the sprite shader when a projectile or a death needs the pose on
+# the CPU. This runs for effects, while the GPU animates the full crowd.
+func soldier_pose(p:Place,t:float,since:float)->int:
+ var c=p.clips
+ var pose=int(p.base_pose)
+ var data=p.frame.origin
+ var low=0.
+ match p.pose_mode:
+  1:pose+=posmod(floori(lerpf(data.x,data.y,t)*c.strides/c.strideLength),int(c.strides))
+  2:pose+=posmod(floori(clock*.9)+int(data.x),int(c.workFrames))
+  3:
+   if since>=0. and since<.6:pose=int(data.x)+mini(int(c.workFrames)-1,floori(since/.6*c.workFrames))
+  4:
+   low=maxf(0.,(clock-data.x)*.1)
+   pose=mini(int(c.low),pose+floori(minf(low,.26)/.065))
+ if not c.has("work") and since>=0.:
+  if since<.105:pose=int(c.lowFire if low>.16 else c.fire)
+  elif p.pose_mode==0 and since<.64:pose=int(c.aim)
+ return pose
 
 func advance(now:float):
  clock=now

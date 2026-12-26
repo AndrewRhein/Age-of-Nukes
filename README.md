@@ -231,7 +231,7 @@ Workers cut off from their assigned patch give it six seconds to reopen, then ta
 
 Computer-controlled strike wings use the planes that have enough fuel to reach the target and get home. They can send aircraft from the hangar, runway or air, and avoid heavy concentrations of reported air defenses. They check moving targets against current sightings and fly toward the last known position of hidden buildings. Fighters can peel off to intercept aircraft spotted near their own city. Air transports and early warning planes keep their assignments.
 
-**Defense.** Nearby troops answer an attack in proportion to it, workers leave the area and return, and damaged buildings are repaired. They can rebuild a lost HQ and try another oil field when one runs dry. Lone raids will not beat them, but a feint can pull their army out of place.
+**Defense.** Nearby troops answer an attack in proportion to it and use weapons that can engage the raiders. A purely airborne attack brings out anti-air weapons while armor can continue its assignment. Workers move away from weapons that can hit them, then return. Damaged buildings are repaired. They can rebuild a lost HQ and try another oil field when one runs dry. Lone raids will not beat them, but a feint can pull their army out of place.
 
 Starting a nuclear silo gives computer players a public warning. With enough resources they try to build two SAM batteries near HQ. A strike warning prompts ground and surface units to look for separate escape positions on reachable terrain, including when blast zones overlap. Dense crowds, a blocked route or a late warning can still cost them units. They do not build walls, gates or nuclear silos of their own.
 

@@ -44,6 +44,7 @@ var others_next=[]
 var steps=[]
 var step_at=0
 var step_share=300
+var rendered_decks=-1
 var view_dirty=true
 var nodes={}
 var resource_grid
@@ -658,7 +659,8 @@ func _process(dt):
   if view_dirty:update_units_in_view()
   # Soldiers and hulls move by the match clock between steps. Everything else
   # is posed each frame.
-  if view_changed or motion.stepped:
+  if view_changed or motion.stepped or rendered_decks!=vis.deck_version:
+   rendered_decks=vis.deck_version
    # A big army takes its next step over two or three frames. The shaders
    # carry the rest on in a straight line until their turn comes.
    steps=units_in_view

@@ -78,15 +78,20 @@ export function carryWay(w,u,x,y,angle,n){
  const top=types[u.k].speed/10,ax=u.x-x-vx,ay=u.y-y-vy,a=Math.hypot(ax,ay),most=top*(u.move?.07:.14)
  const k=a>most?most/a:1
  vx+=ax*k;vy+=ay*k
- if(Math.hypot(vx,vy)<.004)vx=vy=0
+ const momentum=Math.hypot(vx,vy)
+ if(momentum<.004)vx=vy=0
  const wx=u.x-x,wy=u.y-y,at=v=>Math.round(v*10000)/10000
  u.x=x;u.y=y
+ const span=Math.max(momentum,jump)
+ const near=w.traffic&&span>=.0001?neighbors(w,u,span+u.radius+u.ext+.0001):[]
  // Where the way it carries would run aground, slide along the shore, and
- // failing that follow the helm at a crawl.
+ // failing that follow the helm at a crawl. Coasting cannot push past a
+ // ship deliberately holding position, even after an order to stop.
  let free=false
  for(const [ex,ey] of [[vx,vy],[vx,0],[0,vy],[wx*.35,wy*.35],[wx,wy]]){
-  if(!ex&&!ey||!clearStep(w,u,at(x+ex),at(y+ey),n))continue
-  u.x=at(x+ex);u.y=at(y+ey);vx=ex;vy=ey;free=true
+  const nextX=at(x+ex),nextY=at(y+ey)
+  if(nextX===x&&nextY===y||!clearStep(w,u,nextX,nextY,n)||!coastClear(u,near,nextX-x,nextY-y))continue
+  u.x=nextX;u.y=nextY;vx=ex;vy=ey;free=true
   break
  }
  if(!free)vx=vy=0
@@ -200,6 +205,20 @@ function neighbors(w,u,span,cap=2.4){
  return near
 }
 export const nearTraffic=(w,u,span)=>w.traffic?neighbors(w,u,span,span):[]
+
+function coastClear(u,near,dx,dy){
+ const length=dx*dx+dy*dy
+ for(const b of near){
+  if(b.job!=='idle'||!b.braced&&b.stance!=='stand')continue
+  const x=b.x-u.x,y=b.y-u.y,dot=x*dx+y*dy
+  if(dot<=0)continue
+  const t=Math.min(1,dot/length)
+  const r=reach(b,-x,-y)+reach(u,x,y)
+  if((x-dx*t)**2+(y-dy*t)**2<r*r)return false
+ }
+ return true
+}
+
 export function steer(w,u,dx,dy,n){
  w.blocker=null
  if(!w.traffic)return 0

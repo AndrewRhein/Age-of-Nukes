@@ -33,7 +33,9 @@ function survey(w,p,m,s){
   if(a.r===2)m.deposits.push(a)
  }
 }
-const risky=(m,a)=>m.threats.some(t=>gap(t,a)<12)
+// Interceptors threaten the air wing, not workers or trade convoys.
+const groundDanger=t=>types[t.k].only!=='air'
+const risky=(m,a)=>m.threats.some(t=>groundDanger(t)&&gap(t,a)<12)
 
 // Share the crews out by what the city is short of. Move people only when
 // there is a vacancy, and never throw away a load.
@@ -197,7 +199,7 @@ function agenda(w,p,m,s){
   for(let j=0;j<Math.min(4,plots);j++)list.push({k:'field',crops:true,must:n<20})
  }
  for(const r of [1,2,0])outpost(w,p,m,s,r,list)
- if(!has('guard')&&(w.tick>1500||m.threats.length||w.room.conquest))add('guard',{dir:front,spread:1.1})
+ if(!has('guard')&&(w.tick>1500||m.threats.some(groundDanger)||w.room.conquest))add('guard',{dir:front,spread:1.1})
  if(w.islands&&!has('port')&&n>12)add('port',{lo:4,hi:32})
  const saving=has('oil')&&!has('refinery')
  if((saving||p.stock[4]<500&&n>18||p.stock.slice(0,4).some(v=>v>1500))&&!has('market'))add('market',{must:saving})
@@ -388,7 +390,7 @@ function expand(w,p,m,s){
  }
  m.towns=m.towns.filter(t=>!t.lost)
  const halls=m.towns.length-1,most=m.keen?3:2
- if(halls>=most||s.age<4.5+halls*4||s.workers.length<26+halls*12||w.tick<(m.surveyAt||0)||m.threats.length)return
+ if(halls>=most||s.age<4.5+halls*4||s.workers.length<26+halls*12||w.tick<(m.surveyAt||0)||m.threats.some(groundDanger))return
  const cost=types.townCenter.cost
  if(!cost.every((v,r)=>p.stock[r]>=v+(m.hold?.[r]||0)*(r===4?0:1))||p.stock[4]<cost[4])return
  m.surveyAt=w.tick+200
@@ -457,7 +459,7 @@ function freight(w,p,m,s){
  }
  if(!a||a.build||b.build)return
  if(!linked(w,a,b)){
-  if(w.tick<(t.wait||0)||m.threats.length)return
+  if(w.tick<(t.wait||0)||m.threats.some(groundDanger))return
   if(s.sites.some(o=>o.k==='road'&&o.build)){t.wait=w.tick+50;return}
   t.wait=w.tick+400
   const path=roadway(w,p,a,b)
@@ -587,7 +589,7 @@ function exchange(w,p,m,s){
 
 export function runCity(w,p,m,s){
  survey(w,p,m,s)
- m.guns=foes(m,e=>(e.b||w.tick-e.t<200)&&armed(e))
+ m.guns=foes(m,e=>(e.b||w.tick-e.t<200)&&armed(e)&&groundDanger(e))
  m.wellLot=!s.count.refinery&&p.pad.stock?p.pad:null
  m.hold=goal(w,p,m,s)
  const size=Math.min(1,p.used/220)

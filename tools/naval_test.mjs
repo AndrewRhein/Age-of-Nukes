@@ -133,3 +133,21 @@ console.log('Pass: dive endurance, recharge, surfaced weapons lock, escort sonar
  assert(u&&deepAt(w,u))
 }
 console.log('Pass: submarines stay out of the shallows')
+
+// The momentum pass runs after normal steering, including on a stop order.
+// A moving ship keeps its way in clear water, but cannot coast through a ship
+// holding a channel. Once the channel is clear, coasting works normally.
+{
+ const w=new World({players:[{civ:0},{civ:1}],map:0,seed:91})
+ const cargo=w.add(0,'cargo',8.5,85.5),guard=w.add(1,'boat',9.7,85.5)
+ cargo.stance='passive';guard.stance='stand';guard.braced=true
+ cargo.vx1=.18
+ w.recount();w.command(0,{ids:[cargo.id],kind:'stop'});w.step()
+ assert(guard.x-cargo.x>=cargo.radius+guard.radius,'momentum penetrated a ship holding position')
+ assert.equal(guard.x,9.7)
+ guard.hp=0
+ cargo.vx1=.18
+ w.step()
+ assert(cargo.x>8.6,'open water incorrectly stopped coasting')
+}
+console.log('Pass: ship momentum respects a held channel')
