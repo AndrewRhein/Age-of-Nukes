@@ -6,26 +6,49 @@ These requests supersede older rules in the play guide. Check items off when the
 
 ### Performance
 
-- [ ] The game is very choppy now. Optimize it seriously without losing any of the experience.
+- [x] The game is very choppy now. Optimize it seriously without losing any of the experience.
 
 ### Boats
 
-- [ ] All boats are jittery, container vessels included. Make them move smoothly.
-- [ ] Scale container vessels up 50%.
-- [ ] Many boats get a black, smoke-like circle behind them. Remove it.
+- [x] All boats are jittery, container vessels included. Make them move smoothly.
+- [x] Scale container vessels up 50%.
+- [x] Many boats get a black, smoke-like circle behind them. Remove it.
 - [x] Give submarine missiles an explosion on impact.
 
 ### Trucks and roads
 
-- [ ] Scale trucks and roads up 2x.
-- [ ] Empty trucks bobtail: show the cab with no trailer at all, not an empty trailer.
+- [x] Scale trucks and roads up 2x.
+- [x] Empty trucks bobtail: show the cab with no trailer at all, not an empty trailer.
 
 ### Aircraft, drones and infantry
 
 - [x] Drone operators need to use their drones more. Find out why they aren't now.
-- [ ] Make planes smaller.
+- [x] Make planes smaller.
 - [x] Airports heal the units inside them.
 - [x] Snipers do less damage to armor.
+
+### Controls and match setup
+
+- [x] Move the camera by pushing the pointer against a side of the screen. Use W, A, S and D as shortcuts.
+- [x] Keep dragging walls, roads and pipelines (and selections) while the camera moves.
+- [x] Find a way around obstacles for walls, roads and pipelines.
+- [x] Post Modern Day: start in Modern Day with everything researched.
+
+### Economy and orders
+
+- [x] Markets twice the size, with everything warehouses did. Remove warehouses.
+- [x] Farms 20% bigger and worked straight into the ground, not a raised plot.
+- [x] Nobody attacks roads, markets or bridges unless told to.
+- [x] Workers fight hand to hand and stand right next to what they gather or build.
+- [x] Planes dive nose first into the ground when they are shot down.
+- [x] Silos take four times as long to build: 8 minutes, 24 for Iran.
+- [x] Build over rubble at any time. It disappears at once.
+
+### Ideas from Age of Empires II
+
+- [ ] More game modes: Regicide, Death Match, King of the Hill, Wonder Race and Defend the Wonder.
+- [ ] A match results screen with score, military, economy, technology, society and timeline tabs.
+- [ ] A nation panel in the match with bonuses, unique units and a key for what is researched.
 
 ## Construction and workers
 

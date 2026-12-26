@@ -141,7 +141,7 @@ near(sight({k:'rifle'},{civ:FR,tech:{}}),11)
 near(s(IL,'sam').range,types.sam.range*1.2);near(s(IL,'samSite').damage,types.samSite.damage*1.2);near(s(IL,'samSite').cost[2],144);assert.equal(s(IL,'sam').rush,1.2);assert.equal(s(IL,'aa'),types.aa)
 // ---- Iran
 near(s(IR,'strikeDrone').cost[2],28);near(s(IR,'tank').hp,types.tank.hp*.8);near(s(IR,'tank').damage,types.tank.damage*.8);assert.equal(s(IR,'rifle'),types.rifle)
-assert.equal(s(IR,'silo').cost[4],18000);assert.equal(s(IR,'silo').time,360);assert.deepEqual(warhead({civ:IR}),{cost:[0,0,3600,2600,8000],wait:1800});assert.equal(warhead({civ:UK}).wait,600)
+assert.equal(s(IR,'silo').cost[4],18000);assert.equal(s(IR,'silo').time,1440);assert.deepEqual(warhead({civ:IR}),{cost:[0,0,3600,2600,8000],wait:1800});assert.equal(warhead({civ:UK}).wait,600)
 for(const k of ['sub','missileSub'])assert(banned(IR,k))
 for(const [civ,due] of [[IR,false],[RU,true]]){
  const w=match(civ),p=w.players[0];setEpoch(p,2);const a=w.add(0,'silo',100.5,100.5);w.recount();w.ids[a.id].build=0

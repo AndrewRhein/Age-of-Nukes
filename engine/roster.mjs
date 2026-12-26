@@ -57,7 +57,7 @@ site('wall','Concrete wall',11,1,900,[0,12,8],2,'Blocks land movement. Drag to b
 site('reinforced','Reinforced wall',11,1,1900,[0,18,22],4,'Heavily reinforced defensive barrier.',1)
 site('gate','Gate',11,1,2800,[0,36,32],6,'Six walls wide, door four wide. Opens for allies until you lock it.')
 site('fort','Military base',3,5,3800,[0,300,385,70],26,'Fortified stronghold. Holds 12 infantry.',1,{vision:16,damage:48,delay:10,range:10,anti:true,carry:12})
-site('silo','Nuclear missile silo',7,7,4200,[0,2800,4800,2700,9000],120,'Includes one missile. Construction is public. First launch starts an eight-minute deadline to win.',2,{requires:'research',study:'sensors'})
+site('silo','Nuclear missile silo',7,7,4200,[0,2800,4800,2700,9000],480,'Includes one missile. Construction is public. First launch starts an eight-minute deadline to win.',2,{requires:'research',study:'sensors'})
 category=categories[8]
 site('pipe','Pipeline',9,1,130,[0,3,4],1,'Drag from pump to refinery. Click to replace a lost section.',0,{surface:true,vision:2})
 site('road','Road',12,2,360,[0,7,4],2,'Two lanes. Drag connected stretches between markets. Trucks require roads. Ground speed +35%.',0,{surface:true,grid:2,peaceful:true})

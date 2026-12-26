@@ -230,8 +230,7 @@ export class World{
   for(let x=4;x<=14;x+=2)plot('home',x,-10)
   for(let y of [10.5,13.5])for(let x of [-5.5,-2.5,.5,3.5])plot(x===-2.5&&y===10.5?'farm':'field',x,y)
   plot('field',13.5,-.5)
-  plot('market',-19,16);plot('market',22,14);
-  for(const [kind,dx,dy] of [['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6],['airport',18.5,5.5],['research',-12,12],['academy',-16,4],...(p.civ===2?[]:[['silo',12,20]])]){
+  for(const [kind,dx,dy] of [['market',-9,6],['market',22,14],['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6],['airport',18.5,5.5],['research',-12,12],['academy',-16,4],...(p.civ===2?[]:[['silo',12,20]])]){
    let done=false
    for(let r=0;r<15&&!done;r++)for(let y=-r;y<=r&&!done;y++)for(let x=-r;x<=r;x++){
     if(Math.max(Math.abs(x),Math.abs(y))===r&&plot(kind,dx+x,dy+y)){done=true;break}
