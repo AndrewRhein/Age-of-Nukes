@@ -9,7 +9,8 @@ import {spec,offered,doctrine} from '../engine/doctrine.mjs'
 fs.mkdirSync('data',{recursive:true})
 // Nations with their own look bake beside the shared set, each in its own process.
 const nationArt=fs.readdirSync('vehicle-models').filter(f=>fs.existsSync('vehicle-models/'+f+'/nation.mjs'))
-const side=nationArt.map(key=>new Promise((ok,fail)=>spawn(process.execPath,['tools/bake_nation.mjs',key],{stdio:'inherit'}).on('exit',code=>code?fail(Error('Nation bake failed: '+key)):ok())))
+// NATIONS=none leaves the nations' own art as it was last baked.
+const side=(process.env.NATIONS==='none'?[]:nationArt).map(key=>new Promise((ok,fail)=>spawn(process.execPath,['tools/bake_nation.mjs',key],{stdio:'inherit'}).on('exit',code=>code?fail(Error('Nation bake failed: '+key)):ok())))
 const {blobs,seen,encode}=mesher(),catalog={}
 const rounds=bakeKit(types,catalog,encode)
 for(let [k,m] of Object.entries(models)){
@@ -34,7 +35,7 @@ for(const d of Object.values(types)){
 fs.writeFileSync('data/meshes.bin',Buffer.concat(blobs))
 fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,doctrines:nations.map((n,civ)=>({title:doctrine(civ).title||'No national bonuses',text:doctrine(civ).text})),maps,colors,ages,res,queueLimit:QUEUE_LIMIT,rounds}))
 await Promise.all(side)
-writeModelIndex({catalog,types,rounds,nations:nationArt.map(key=>JSON.parse(fs.readFileSync('data/atlas-'+key+'.json','utf8')))})
+writeModelIndex({catalog,types,rounds,nations:nationArt.filter(key=>fs.existsSync('data/atlas-'+key+'.json')).map(key=>JSON.parse(fs.readFileSync('data/atlas-'+key+'.json','utf8')))})
 console.log(Object.keys(catalog).length,seen.size)
 
 

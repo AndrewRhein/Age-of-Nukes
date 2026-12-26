@@ -24,16 +24,16 @@ assert.deepEqual(saved.unmatched,[])
 const ids=new Set(),paths=new Set(),covered=new Set()
 const prefixes={G:'vehicle-models/ground-vehicles/',V:'vehicle-models/vehicles/',
  B:'vehicle-models/buildings-us/vehicles/',S:'vehicle-models/building-standard/buildings/',
- N:'vehicle-models/navies/vehicles/',R:'vehicle-models/projectiles/vehicles/',C:'vehicle-models/civilians/vehicles/',P:'tools/',RU:'vehicle-models/',FR:'vehicle-models/',IL:'vehicle-models/',IR:'vehicle-models/'}
+ N:'vehicle-models/navies/vehicles/',R:'vehicle-models/projectiles/vehicles/',C:'vehicle-models/civilians/vehicles/',P:'tools/',RU:'vehicle-models/',FR:'vehicle-models/',IL:'vehicle-models/',IR:'vehicle-models/',CN:'vehicle-models/'}
 for(const model of saved.models){
- assert.match(model.id,/^(?:(?:[GVBNRCP]|RU|FR|IL|IR)-\d{3}|(?:S|RU|FR|IL|IR)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)$/)
+ assert.match(model.id,/^(?:(?:[GVBNRCP]|RU|FR|IL|IR|CN)-\d{3}|(?:S|RU|FR|IL|IR|CN)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)$/)
  assert(!ids.has(model.id),'Duplicate model ID '+model.id)
  ids.add(model.id)
  assert(model.file.startsWith(prefixes[model.id.split('-')[0]]),model.id+' has an unexpected source path')
  assert(fs.existsSync(model.file),model.id+' source is missing: '+model.file)
  assert.equal(model.used,model.uses.length>0)
  // Standard building sources may register several separate model IDs.
- if(/^(?:[GVBNRC]|RU|FR|IL|IR)-\d{3}$/.test(model.id)){
+ if(/^(?:[GVBNRC]|RU|FR|IL|IR|CN)-\d{3}$/.test(model.id)){
   assert(!paths.has(model.file),'Source file appears twice: '+model.file)
   paths.add(model.file)
  }

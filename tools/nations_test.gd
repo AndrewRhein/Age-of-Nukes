@@ -39,10 +39,12 @@ func test():
   var nation=vis.db.nations[civ][0]
   var own=vis.art_of(civ)
   if vis.meshes.size()<=shared:return fail(71,nation+" loaded no meshes")
-  if not vis.textures[own.hq.shared]:return fail(72,nation+" has no portraits")
+  # A nation may bring units only and keep the shared buildings.
+  var builds=own.has("hq")
+  if not vis.textures[own.tank.shared if own.has("tank") else own.rifle.shared]:return fail(72,nation+" has no portraits")
   for k in vis.db.types:
    var d=vis.db.types[k]
-   if d.get("b",false) and not d.get("surface",false) and k!="field" and not own.has(k):return fail(73,nation+" has no "+k)
+   if builds and d.get("b",false) and not d.get("surface",false) and k!="field" and not own.has(k):return fail(73,nation+" has no "+k)
   for k in own:
    var model=own[k]
    var base=vis.db.catalog[k]
