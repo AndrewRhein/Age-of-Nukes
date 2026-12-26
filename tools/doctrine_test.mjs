@@ -113,7 +113,7 @@ near(s(DE,'arty').range,11);near(s(DE,'arty').cost[2],150*1.15);near(s(DE,'aa').
  for(const k of ['lightTank','lav','mortar'])assert(banned(DE,k)&&requirement(p,types[k],types))
  const field=w.add(0,'airport',60.5,90.5);w.recount();p.cap=500
  for(let n=0;n<6;n++)w.command(0,{kind:'train',ids:[field.id],what:'bomber'})
- assert.equal(field.q.length,4)
+ assert.equal(field.q.length,6)
  for(const extra of [{conquest:true}]){const c=match(DE,UK,extra);assert(!c.owned.some(u=>u.i===0&&u.k==='lightTank'))}
 }
 // ---- France

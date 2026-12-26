@@ -44,9 +44,9 @@ const DOCTRINES={
  },
  'Germany':{
   title:'Blitzkrieg',
-  text:['All factories, airfields and shipyards produce 20% faster','Infantry moves 10% faster, tanks 15% faster','Artillery: fires 30% sooner, +10% range, costs 15% more','Anti-aircraft guns: +25% damage, +10% range','Super heavy tank and super heavy artillery','No light tank, light armored vehicle or mortar','Weak air force: planes 15% weaker, at most 4 bombers, no modern bomber'],
+  text:['All factories, airfields and shipyards produce 20% faster','Infantry moves 10% faster, tanks 15% faster','Artillery: fires 30% sooner, +10% range, costs 15% more','Anti-aircraft guns: +25% damage, +10% range','Super heavy tank and super heavy artillery','No light tank, light armored vehicle or mortar','Weak air force: planes 15% weaker, no modern bomber'],
   units:['superTank','superArty'],banned:['lightTank','lav','mortar'],
-  factory:1.2,caps:{bomber:1},limits:{bomber:4},
+  factory:1.2,caps:{bomber:1},
   change:d=>({speed:foot(d)?1.1:tanks.has(d.k)?1.15:1,cost:guns.has(d.k)?1.15:1,delay:guns.has(d.k)?.7:1,
    range:guns.has(d.k)||d.k==='aa'||d.k==='flak'?1.1:1,
    damage:d.k==='aa'||d.k==='flak'?1.25:plane(d)?.85:1,hp:plane(d)?.85:1})
