@@ -250,7 +250,14 @@ export function service(w,b){
   if(!u||u.hp<=0){b.berths.delete(id);continue}
   if(u.inside!==b.id||u.flight==='ready')continue
   const firstLaunch=u.flight==='queued'
-  if(u.wait>0)u.wait--
+  if(u.wait>0){
+   if(b.k==='airport'&&u.flight==='servicing'&&u.hp<u.max){
+    // Service bays replace damaged parts during the normal turnaround.
+    // Even a nearly destroyed aircraft is restored before its next taxi.
+    u.hp=Math.min(u.max,u.hp+u.max/SERVICE)
+   }
+   u.wait--
+  }
   if(u.wait||!free(w,b)||arrival(w,b))continue
   if(b.k==='airport'&&b.door<DOOR)continue
   const resume=u.resumeFlight;u.resumeFlight=null

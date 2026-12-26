@@ -507,7 +507,10 @@ func make(u):
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])
- if not def.get("surface",false) and k!="field":rig.shadow=add_shadow(root,dim.x,dim.y,b)
+ # Water already shades the hull. The flat ground shadow appears as a
+ # dark floating patch beside a turning ship or above a submerged boat.
+ if not def.get("sea",false) and not def.get("surface",false) and k!="field":
+  rig.shadow=add_shadow(root,dim.x,dim.y,b)
  if def.get("surface",false) and k!="pipe" and not (model and model.get("flat",false)):
   var paving=PlaneMesh.new()
   paving.size=Vector2(size,size)
@@ -659,7 +662,6 @@ func update(u,dt,time,instant=false):
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
   b.position.y=-model.dive*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
-  rig.shadow.visible=rig.prog<.5
  if rig.has("shadow"):
   if k=="gate":
    rig.turned=int(u[14])%2==1
@@ -1118,7 +1120,9 @@ func vehicle_motion(rig,d,u,time):
  rig.body.rotation.z=rig.pitch+rock*cos(rel)
  rig.body.rotation.x=rig.roll-rock*sin(rel)
  if sea and not d.get("sub",false):rig.body.position.y=heave
- if throttle:return
+ if throttle:
+  if rig.has("trail") and rig.trail.emitting:rig.trail.emitting=false
+  return
  var moving=absf(speed)>.35
  if moving and not rig.has("trail"):
   rig.trail=trail(rig,sea)

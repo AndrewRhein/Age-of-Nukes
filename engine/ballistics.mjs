@@ -10,6 +10,7 @@ export function advantage(k,against){
  if(d.melee&&(v.b||v.armor||v.sea))f*=.3
  if(k==='aa'&&v.air)f*=2.5
  if(k==='rifle'&&(v.armor||v.b))f*=.55
+ if(k==='sniper'&&v.armor)f*=.3
  if(d.against==='foot'&&foot({k:against})||d.against==='armor'&&v.armor)f*=1.8
  if(d.flame)f*=v.b?2:v.armor?.4:1
  return f
@@ -74,6 +75,7 @@ export function land(w,h){
  }
  if(t.hp<=0||t.inside)return
  hurt(t,power)
+ if(h.k==='missileSub')w.fx.push({k:h.k,t:w.tick,x:t.x,y:t.y,impact:true})
  const p=w.players[h.i]
  if(t.b&&(!p.lastNote||w.tick-p.lastNote>100)){w.note(t.i,types[t.k].name+' under attack!');p.lastNote=w.tick}
 }

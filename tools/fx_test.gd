@@ -38,6 +38,7 @@ func run():
  await bomb_scene()
  await mixed_scene()
  await air_sea_scene()
+ check_submarine_impact()
  await flame_scene()
  await silo_scene()
  if failures:
@@ -231,6 +232,17 @@ func air_sea_scene():
   var u=unit(s[0],s[1],s[2],s[3],bearing,bearing)
   if s[4]:u[11]=1
   for j in 4:vis.update(u,.1,j*.1)
+  if not s[4] and vis.objs[s[0]].has("shadow"):fail(s[1]+" draws a ground shadow over water")
+  if s[1]=="ship":
+   u[3]+=.4
+   vis.update(u,.1,.4)
+   var rig=vis.objs[s[0]]
+   if not rig.has("trail") or not rig.trail.emitting:fail("A moving ship has no wake")
+   vis.throttle=true
+   u[3]+=.4
+   vis.update(u,.1,.5)
+   if rig.has("trail") and rig.trail.emitting:fail("Wake keeps emitting after the effects budget changes")
+   vis.throttle=false
  await settle(2)
  at_time(60.)
  for s in shooters:
@@ -244,6 +256,15 @@ func air_sea_scene():
  await snap("airsea-mid")
  at_time(65.)
  for s in shooters:vis.remove(s[0])
+
+func check_submarine_impact():
+ var aim=Vector3(107.,0.,101.)
+ var shot=vis.fx.fire(Vector3(101.,.2,106.),aim,"missileSub",{"born":65.,"flight":1.})[0]
+ if shot.style!="breach" or shot.hit:fail("A submarine missile must wait for its confirmed impact")
+ var before=vis.fx.flashes.size()
+ vis.fx.blast(aim,"missileSub",66.)
+ if vis.fx.flashes.size()<=before:fail("The confirmed submarine missile impact has no explosion")
+ at_time(69.)
 
 # Phase is in simulation ticks after the launch order (doors 0-16, slow rise,
 # ignition near 40, then the accelerating climb), as in visuals.gd.

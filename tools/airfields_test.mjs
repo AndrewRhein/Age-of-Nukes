@@ -555,3 +555,25 @@ for(const turn of [1,2,3]){
  assert(planes.every(u=>u.hp>0))
 }
 console.log('Pass: airfields turned four ways launch, land and service along their own runway')
+
+{
+ const {w,base}=setup()
+ const fighter=w.spawn(base,'fighter')
+ w.recount()
+ dispatch(w,base,fighter)
+ for(let tick=0;tick<100&&fighter.flight!=='airborne';tick++)w.step()
+ assert.equal(fighter.flight,'airborne')
+ fighter.hp=1
+ recall(w,fighter)
+ for(let tick=0;tick<360&&!fighter.inside;tick++){
+  w.step()
+  assert.equal(fighter.hp,1,'repair started before entering the hangar')
+ }
+ assert.equal(fighter.inside,base.id)
+ run(w,20)
+ assert(fighter.hp>1&&fighter.hp<fighter.max)
+ for(let tick=0;tick<120&&fighter.inside;tick++)w.step()
+ assert.equal(fighter.flight,'takeoff')
+ assert.equal(fighter.hp,fighter.max)
+}
+console.log('Pass: damaged aircraft repair inside the airport during service')

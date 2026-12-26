@@ -1,13 +1,38 @@
 import {types} from './roster.mjs'
 import {spec,trait} from './doctrine.mjs'
 
-// An operator controls one sortie. Only an explicit attack can spend it.
+// Operators on the same side spread their automatic launches. A direct
+// attack can still assign several operators to the same target.
+export function claim(w,v){
+ const side=w.alliance[v.i]
+ let targets=w.droneTargets.get(side)
+ if(!targets)w.droneTargets.set(side,targets=new Set())
+ targets.add(v.lock)
+}
+export function opportunity(w,u,vision){
+ const claimed=w.droneTargets.get(w.alliance[u.i])
+ let target=null,rank=0
+ for(const v of w.nearby(u,vision)){
+  const d=types[v.k]
+  if(d.transient||d.civilian||!d.damage||claimed?.has(v.id)||!w.can(u,v))continue
+  const distance=Math.hypot(v.x-u.x,v.y-u.y)
+  if(distance>vision||w.gap(u,v)>types.operator.range)continue
+  const worth=(d.armor||d.sea?4:d.b?3:2)-distance/32
+  if(worth>rank){target=v;rank=worth}
+ }
+ if(target){
+  u.angle=Math.atan2(target.y-u.y,target.x-u.x)
+  deploy(w,u,target)
+ }
+}
+// An operator controls one sortie at a time.
 export function deploy(w,u,t){
  if(u.drone||u.cd||!w.can(u,t))return
  const v=w.add(u.i,'fpv',u.x,u.y)
  v.owner=u.id;v.lock=t.id;v.angle=u.angle;v.height=.8;v.life=60
  v.power=types.operator.damage*(w.players[u.i].tech.guns?1.25:1)
  u.drone=v.id;u.fired=w.tick
+ claim(w,v)
 }
 export function fly(w,v){
  const owner=w.ids[v.owner],t=w.ids[v.lock]

@@ -201,3 +201,25 @@ console.log('Pass: drone interception priority, manual focus, paired SAM constru
  assert(squad.every(u=>u.hp===u.max&&u.x<105))
 }
 console.log('Pass: evacuation respects wall connectivity and overlapping warnings')
+
+// Operators with an attack-move spend their drones on spotted combatants
+// without cancelling the advance or duplicating another automatic sortie.
+{
+ const w=field()
+ const squad=[w.add(0,'operator',88,100),w.add(0,'operator',88,102)]
+ const tank=w.add(1,'tank',99,100),truck=w.add(1,'trade',96,101)
+ const contact=w.add(1,'heavyTank',107,102)
+ for(const a of [tank,truck,contact])a.stance='passive'
+ run(w,5)
+ assert(squad.every(u=>!u.drone))
+ w.command(0,{kind:'go',ids:squad.map(u=>u.id),what:'line',attack:true,x:11700,y:10100})
+ run(w,16)
+ assert.deepEqual(w.active.filter(u=>u.k==='fpv').map(u=>u.lock),[tank.id])
+ assert(squad.every(u=>u.job==='advance'&&u.x>89))
+ for(const u of squad)send(w,u,'up','passive')
+ run(w,60)
+ assert(squad.every(u=>!u.drone))
+ assert.equal(contact.hp,contact.max)
+ assert.equal(truck.hp,truck.max)
+}
+console.log('Pass: advance orders release one opportunistic drone per spotted combat target')

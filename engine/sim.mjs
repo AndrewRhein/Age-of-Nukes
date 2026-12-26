@@ -52,7 +52,7 @@ export class World{
  // Alliance key per seat: teammates share one, free-for-all seats keep their own.
  this.alliance=alliances(room)
  this.teams=new Set(this.alliance).size<this.alliance.length
- this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.strikes=[];this.shells=[];this.hits=[];this.fx=[];this.notes=[];this.chat=[];this.win=-1;this.market=market.createMarket();this.random=rng(room.seed);
+ this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.droneTargets=new Map();this.strikes=[];this.shells=[];this.hits=[];this.fx=[];this.notes=[];this.chat=[];this.win=-1;this.market=market.createMarket();this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  // Match options. Defaults reproduce the original large maps and rules.
  this.pop=clamp(Math.round(+room.pop||POP),25,POP)
@@ -771,11 +771,15 @@ export class World{
  // tick. Include this margin, then test exact positions and rectangular footprints.
  indexTargets(){
    this.hasFPV=false
+   for(const targets of this.droneTargets.values())targets.clear()
    // Enemy scans can skip bins occupied entirely by the same alliance.
    const bins=this.bins??=new Map()
    for(const a of bins.values()){a.length=0;a.alliance=-1}
    for(const o of this.active){
-     if(o.k==='fpv')this.hasFPV=true
+     if(o.k==='fpv'){
+      this.hasFPV=true
+      strategic.claim(this,o)
+     }
      const alliance=this.alliance[o.i]
      const dx=o.b?(o.span||o.size)/2:0,dy=o.b?o.size/2:0
      for(let y=Math.floor((o.y-dy)/5);y<=Math.floor((o.y+dy)/5);y++)
@@ -1298,6 +1302,8 @@ export class World{
  }
  const manual=u.job==='attack',bombard=u.job==='bombard'
  const range=d.range||0,view=sight(u,p)
+ if(u.k==='operator'&&u.job==='advance'&&u.stance!=='passive'&&!u.drone&&!u.cd&&(this.tick+u.id)%4===0)
+  strategic.opportunity(this,u,view)
  const moving=['move','advance'].includes(u.job)
  const swivel=swivels(u)
  const escort=u.escort&&this.ids[u.escort.id]

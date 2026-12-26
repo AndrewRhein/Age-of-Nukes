@@ -179,7 +179,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Drone facility | Worker | Modern Day | Military research center | Launch reconnaissance and strike drones. |
 | Advanced shipyard | Worker | Modern Day | Naval yard | Build heavy ships and submarines on the shoreline. |
 | Nuclear missile silo | Worker | Modern Day | Military research center, Optics | Includes one missile. Construction is public. First launch starts an eight-minute deadline to win. |
-| FPV drone operator | Military academy | Modern Day | Optics | Right-click a surface target. One fragile strike drone, then 30 seconds to reload. |
+| FPV drone operator | Military academy | Modern Day | Optics | Right-click a surface target or attack-move to seek nearby combatants. One strike drone, then 30 seconds to reload. |
 | Special forces | Military academy | Modern Day | Armory, Fire control | Elite mobile infantry. |
 | Heavy tank | Tank factory | 2000s | Armory | Slow breakthrough armor. |
 | Rocket artillery | Artillery factory | 2000s | Armory | Wide-area bombardment. |

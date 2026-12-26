@@ -27,7 +27,8 @@ const LOOKS={
  "mlrs":{"arc":.2,"body":"rocket","flame":.5,"trail":"dense","muzzle":"salvo","indirect":true},
  "bomb":{"body":"bomb","indirect":true},
  "torpedo":{"speed":7.,"arc":0.,"body":"torpedo","trail":"wake","hit":"splash"},
- "breach":{"body":"slbm","flame":.8,"trail":"dense","muzzle":"breach","hit":"missile"},
+ # The simulation sends a separate impact when the submarine missile hits.
+ "breach":{"body":"slbm","flame":.8,"trail":"dense","muzzle":"breach"},
  # Flame streams: a quick burst of short, wide, slow glowing jets that
  # thicken and fade as they go, with soot where they land.
  "flame":{"speed":8.,"arc":.05,"tracer":Color(1.,.55,.15),"tracer_len":.5,"tracer_w":.17,"stream":.2,"muzzle":"flame","hit":"fire","trail":"soot","gap":.028},
