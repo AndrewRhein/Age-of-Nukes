@@ -7,6 +7,7 @@ import {rating,odds,force} from '../engine/counters.mjs'
 import {expected,garrison,corridor} from '../engine/intel.mjs'
 import {ceiling} from '../engine/commander.mjs'
 import {roadway} from '../engine/city.mjs'
+import {MAX_FUEL,recall} from '../engine/airfields.mjs'
 
 const start=(options={})=>new World({
  players:[{civ:0},{civ:1,bot:true}],seed:921,map:0,conquest:true,...options
@@ -309,3 +310,60 @@ console.log('Pass: massed offensives, small raids, timely retreat and lobby popu
  assert(p.delivered[1]>=deliveries+14)
 }
 console.log('Pass: empty-handed bot crews find reachable work; isolated loads survive until delivery')
+
+// Strike orders can start during takeoff, in the hangar or in flight.
+// Fuel, fog and competing jobs still limit which aircraft can be sent.
+{
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const m=p.mind,{x,y}=p.hq,base=w.add(1,'airport',x+13,y)
+ const bomber=w.spawn(base,'bomber'),jet=w.spawn(base,'jet'),heavy=w.spawn(base,'heavyBomber')
+ const transport=w.spawn(base,'airlift'),radar=w.spawn(base,'awacs'),low=w.spawn(base,'cas')
+ const fighter=w.spawn(base,'fighter'),second=w.spawn(base,'fighter'),third=w.spawn(base,'fighter')
+ Object.assign(bomber,{inside:0,landed:false,flight:'airborne',fuel:MAX_FUEL-50,x:x+11,y:y+7})
+ Object.assign(jet,{inside:0,landed:true,flight:'takeoff',fuel:MAX_FUEL,x:x+13,y:y+2})
+ base.strip=jet.id
+ Object.assign(low,{inside:0,landed:false,flight:'airborne',fuel:140,x:x+9,y:y-3})
+ transport.resumeFlight={x:x+40,y:y+5,attack:false}
+ const refinery=w.add(0,'refinery',x+16,y+12)
+ const guard=w.add(0,'sam',x+16,y+17),extra=w.add(0,'sam',x+19,y+15)
+ const raid=w.add(0,'apache',x+2,y+5)
+ m.raidAt=w.tick+300
+ w.recount();w.ai(p)
+ assert(m.sighted.some(e=>e.id===refinery.id),'fixture must scout the refinery')
+ assert(m.threats.some(e=>e.id===raid.id),'fixture must report the home raid')
+ assert.equal(fighter.resumeFlight?.target,raid.id)
+ assert.equal(second.resumeFlight?.target,raid.id)
+ assert.equal(third.resumeFlight,undefined)
+ assert(!m.events.some(e=>e[1]==='air strike'),'two SAMs should deter three available strike aircraft')
+
+ guard.hp=extra.hp=0
+ w.recount();w.ai(p)
+ assert.equal(bomber.target,refinery.id,'airborne bomber was left behind')
+ assert.equal(jet.target,refinery.id,'departing strike fighter was left behind')
+ assert.equal(heavy.resumeFlight?.target,refinery.id,'hangared heavy bomber never got a target')
+ assert.equal(radar.resumeFlight,undefined)
+ assert.deepEqual(transport.resumeFlight,{x:x+40,y:y+5,attack:false})
+ assert.equal(low.job,'idle','low-fuel aircraft was sent to strike')
+ assert.equal(third.resumeFlight,undefined,'too many fighters assigned to one attacker')
+ assert(m.events.some(e=>e[1]==='air strike'&&e[2]===3&&e[3]==='refinery'))
+ recall(w,bomber)
+ assert.equal(bomber.job,'fuel')
+ assert(!bomber.resumeFlight,'the next bot mission needs a fresh decision')
+}
+{
+ const w=start(),p=w.players[1]
+ run(w,20)
+ const m=p.mind,{x,y}=p.hq,base=w.add(1,'airport',x+12,y)
+ const wing=['bomber','cas','jet'].map(k=>w.spawn(base,k))
+ const post=w.add(0,'refinery',x-42,y-22)
+ const past={x:post.x,y:post.y}
+ const ghost=w.add(0,'worker',x-21,y-30)
+ m.known.set(ghost.id,{id:ghost.id,k:ghost.k,i:0,x:ghost.x,y:ghost.y,t:w.tick-1,lost:true})
+ m.known.set(post.id,{id:post.id,k:post.k,i:0,b:true,...past,t:w.tick-10})
+ m.raidAt=w.tick+300
+ w.recount();w.ai(p)
+ assert(!m.sighted.some(e=>e.id===post.id||e.id===ghost.id))
+ for(const u of wing)assert.deepEqual(u.resumeFlight,{...past,target:0,attack:true})
+}
+console.log('Pass: selective air strikes, fuel reserves, fog-safe targets and fighter interception')

@@ -117,6 +117,11 @@ export function commandBase(w,p){
  m.siloWarning=p.siloWarning
  const ready=disperse(w,p,own)
  const sites=own.filter(u=>u.b),workers=ready.filter(u=>u.k==='worker'),count={},done={}
+ const hangared=[]
+ for(const b of w.airfields)if(b.i===p.id&&b.hp>0)for(const id of b.berths||[]){
+  const u=w.ids[id]
+  if(u?.inside===b.id&&u.hp>0){hangared.push(u);count[u.k]=(count[u.k]||0)+1}
+ }
  for(const a of own){
   count[a.k]=(count[a.k]||0)+1
   if(a.b&&!a.build)done[a.k]=(done[a.k]||0)+1
@@ -141,7 +146,7 @@ export function commandBase(w,p){
   for(const v of m.known.values())if(v.b&&v.i===e.i)theirs.push(v)
   return close(theirs,e,30)>near+3
  })
- const s={own,sites,workers,count,done,hired:new Set(),
+ const s={own,hangared,sites,workers,count,done,hired:new Set(),
   army:own.filter(u=>!u.b&&types[u.k].damage&&!types[u.k].civilian&&!types[u.k].sea&&!types[u.k].transient),
   city:sites.filter(a=>!types[a.k].surface&&a.k!=='field').length,
   drops:sites.filter(a=>!a.build&&(a.k==='hq'||types[a.k].drop)).length,

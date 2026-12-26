@@ -9,7 +9,7 @@ import {layer,reachable as mineReachable} from './mines.mjs'
 import {objective} from './recon.mjs'
 import {ferry} from './landings.mjs'
 import {regions} from './regions.mjs'
-import {fixed} from './airfields.mjs'
+import {directSortie,fixed,MAX_FUEL} from './airfields.mjs'
 import {odds,force,merge,size,worth} from './counters.mjs'
 import {gap,armed,soldier,foes,garrison,expected,corridor,corners,overdue} from './intel.mjs'
 
@@ -504,32 +504,64 @@ function scouts(w,p,m,s){
   u.scoutAt=w.tick+(m.keen?500:900)
  }
 }
-// Strike aircraft wait in the hangar until a flight is ready, then go for
-// something worth the trip that is not ringed with flak.
+const availablePlane=u=>!u.resumeFlight&&!u.foe&&u.job==='idle'&&
+ (u.inside?u.flight==='ready'||u.flight==='queued':u.flight==='takeoff'||!u.landed&&u.fuel>400)
+function sortieReach(w,u,e){
+ const base=w.ids[u.home]
+ if(!base||base.hp<=0||base.build)return false
+ const way=gap(u,e)+gap(e,base)
+ // Allow time for a firing pass, the turn home and runway traffic.
+ const reserve=330+10*way/types[u.k].speed
+ return (u.inside||u.flight==='takeoff'?MAX_FUEL:u.fuel)>reserve
+}
+function intercept(w,m,planes){
+ const fighters=planes.filter(u=>u.k==='fighter')
+ if(!fighters.length)return
+ const threats=m.threats.filter(e=>types[e.k].air).sort((a,b)=>gap(a,m.towns[0])-gap(b,m.towns[0])||a.id-b.id)
+ let sent=0
+ for(const e of threats){
+  const target=w.ids[e.id]
+  if(!target||target.landed||target.inside||target.hp<=0)continue
+  const assigned=fighters.filter(u=>u.resumeFlight?.target===e.id||u.target===e.id||u.foe===e.id).length
+  if(assigned>=2)continue
+  const ready=fighters.filter(u=>availablePlane(u)&&sortieReach(w,u,e)).sort((a,b)=>gap(a,e)-gap(b,e)||a.id-b.id)
+  for(const u of ready.slice(0,2-assigned)){directSortie(w,u,e.x,e.y,target);sent++}
+ }
+ if(sent)event(w,m,'intercept',sent)
+}
+// Send only the planes counted in the wing. Use current sightings for
+// moving targets and the last known ground position for hidden buildings.
 function airWing(w,p,m,s){
- const planes=s.own.filter(u=>strike.includes(u.k)),choppers=s.own.filter(u=>u.k==='apache'&&!u.foe&&u.job==='idle')
- const flight=planes.filter(u=>u.flight==='ready'||!u.landed&&!u.inside&&u.job==='idle'&&u.fuel>400)
+ const planes=[...s.own.filter(u=>strike.includes(u.k)||u.k==='fighter'),...s.hangared]
+ intercept(w,m,planes)
  if(w.tick<(m.strikeAt||0)||w.tick<m.raidAt-1500&&!m.op)return
- const wing=[...flight,...choppers]
- if(wing.length<(m.op?.stage==='assault'?2:3))return
+ const flight=planes.filter(u=>strike.includes(u.k)&&availablePlane(u))
+ const choppers=s.own.filter(u=>u.k==='apache'&&!u.foe&&u.job==='idle')
+ const minimum=m.op?.stage==='assault'?2:3
+ if(flight.length+choppers.length<minimum)return
  const focus=m.op?.stage==='assault'?m.op.at:null
- let best=null,score=0
+ const defense=foes(m,e=>(types[e.k].anti||types[e.k].only==='air')&&armed(e)&&e.k!=='rifle'&&(e.b||w.tick-e.t<900))
+ let best=null,wing,helos,score=0
  for(const e of m.known.values()){
-  if(!e.b&&w.tick-e.t>120)continue
+  if(types[e.k].air||!e.b&&(e.t!==w.tick||e.lost))continue
   if(focus&&gap(e,focus)>20)continue
-  const prize=(PRIZE[e.k]||0)+(armed(e)&&!types[e.k].air?e.b?4:5:0)
+  const prize=(PRIZE[e.k]||0)+(armed(e)?e.b?4:5:0)
   if(!prize)continue
-  const flak=foes(m,a=>(types[a.k].anti||types[a.k].only==='air')&&armed(a)&&a.k!=='rifle'&&(a.b||w.tick-a.t<900)&&gap(a,e)<12).length
-  if(flak*2>wing.length)continue
+  const sorties=flight.filter(u=>sortieReach(w,u,e))
+  const support=choppers.filter(u=>gap(u,e)<65)
+  const count=sorties.length+support.length
+  if(count<minimum)continue
+  const flak=defense.filter(a=>gap(a,e)<12).length
+  if(flak*2>count)continue
   const v=prize/(1+flak)/(gap(e,m.stage)+70)
-  if(v>score){score=v;best=e}
+  if(v>score){score=v;best=e;wing=sorties;helos=support}
  }
  if(!best)return
  m.strikeAt=w.tick+(m.keen?450:800)
- for(const a of s.sites)if(a.k==='airport'&&!a.build&&[...a.berths||[]].some(id=>flight.some(u=>u.id===id)))
-  w.command(p.id,{kind:'go',ids:[a.id],what:'line sortie',target:best.id,x:best.x*100,y:best.y*100})
- go(w,p,choppers,best)
- event(w,m,'air strike',wing.length,best.k)
+ const target=best.t===w.tick&&!best.lost?w.ids[best.id]:null
+ for(const u of wing)directSortie(w,u,best.x,best.y,target)
+ go(w,p,helos,best,{target:target?.id})
+ event(w,m,'air strike',wing.length+helos.length,best.k)
 }
 
 // ---- Islands ---------------------------------------------------------------

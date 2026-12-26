@@ -278,7 +278,9 @@ export function recall(w,u){
  if(u.job==='fuel')return
  const b=nearest(w,u)
  if(!b)return
- if(['move','advance','attack'].includes(u.job)&&u.dest)
+ // A computer wing reassesses targets after servicing, using fresh
+ // scouting and supporting forces. Player aircraft keep their orders.
+ if(!w.players[u.i].bot&&['move','advance','attack'].includes(u.job)&&u.dest)
   u.resumeFlight={...u.dest,target:u.target,attack:u.job==='advance'}
  w.idle(u);assign(w,u,b);u.job='fuel';u.flight='approach'
 }
@@ -379,6 +381,19 @@ export function report(w,u){
 // for the point straight away. Every plane attack-moves.
 const GROUPS={sortie:()=>true,sortieFighters:k=>k==='fighter'||k==='jet',sortieBombers:k=>!!LOAD[k]||k==='cas'}
 export const sortieMode=mode=>Object.hasOwn(GROUPS,mode)
+function stageDeparture(u,plan){
+ u.resumeFlight={...plan}
+ if(u.flight==='ready')u.flight='queued'
+}
+// Assign only this plane. An AI strike should never retask the rest of
+// its hangar, including airlift crews or aircraft returning to service.
+export function directSortie(w,u,x,y,target){
+ if(u.inside){
+  stageDeparture(u,{x,y,target:target?.id||0,attack:true})
+  return
+ }
+ w.command(u.i,{kind:'go',ids:[u.id],what:'line',x:x*100,y:y*100,attack:true,target:target?.id})
+}
 export function scramble(w,b,mode,x,y,target){
  const pick=GROUPS[mode]
  if(!pick||!ready(b)||!b.berths)return 0
@@ -391,8 +406,7 @@ export function scramble(w,b,mode,x,y,target){
   if(!u||u.hp<=0||u.i!==b.i||u.home!==b.id||!pick(u.k))continue
   sent++
   if(u.inside===b.id||u.job==='fuel'){
-   u.resumeFlight={...plan}
-   if(u.inside===b.id&&u.flight==='ready')u.flight='queued'
+   stageDeparture(u,plan)
    continue
   }
   flying.push(u)
