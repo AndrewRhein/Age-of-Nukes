@@ -122,6 +122,20 @@ func _exit_tree():
 # Take a new unit over from its own nodes, where a batch can show it.
 func adopt(rig,u,d):
  if not rig.model or not rig.model.get("kit",false):return
+ if d.get("b",false):
+  # A finished pipeline never moves. Its node shadow stays.
+  var pipe=Place.new()
+  pipe.root=rig.root
+  pipe.body=rig.body
+  for part in rig.parts:
+   var key=[part.mesh,part.material_override,false]
+   if not hulls.has(key):hulls[key]=Batch.new(self,part.mesh,part.material_override,false,1,true)
+   pipe.slots.append(hulls[key])
+   pipe.spots.append(hulls[key].take())
+   pipe.parts.append(part)
+   part.layers=0
+  rig.place=pipe
+  return
  var soldier=rig.model.get("marine",false)
  # Submarines fade under water one by one.
  if d.get("sub",false) or not soldier and rig.has("hatch"):return
@@ -154,7 +168,7 @@ func adopt(rig,u,d):
    if not hulls.has(key):
     var mat=part.material_override
     if fixed:mat=moving_paint(rig,p,i,role)
-    hulls[key]=Batch.new(self,part.mesh,mat,fixed,3,fixed)
+    hulls[key]=Batch.new(self,part.mesh,mat,fixed,3,true)
    p.slots.append(hulls[key])
    p.spots.append(hulls[key].take())
    p.parts.append(part)
@@ -245,6 +259,9 @@ func present(u,dt:float,time:float):
  vis.update(u,dt,time)
  rig=vis.objs.get(int(u[0]))
  if rig==null:return
+ if u[1]=="pipe" and u[9]<=0:
+  if not rig.has("place"):adopt(rig,u,vis.unit_defs.pipe)
+  rig.row=u
  if rig.has("place"):feed(rig)
  elif rig.model and rig.model.get("flat",false) and rig.has("tile") and not rig.tile.has("anim") and u[9]<=0:rig.row=u
 
@@ -440,3 +457,53 @@ func marks_unit(id):
  if rig==null:return false
  var p=rig.get("place")
  return p!=null and p.kind!=OTHER
+
+# ---- Trees, bushes and ore ---------------------------------------------------
+# They only change when somebody works them, so each is written once. Answers
+# the record visuals.gd keeps in place of nodes.
+var scenery={}
+var leaves:Batch
+func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float)->Dictionary:
+ var at:=Vector3(o[1],0.,o[2])
+ var plot_at:=Vector3(o[1],o[2],0.)
+ var row:=Transform3D(plot_at,plot_at,Vector3(0.,1.,0.),Vector3(0.,0.,-9999.))
+ var rig={"tree":true,"detailed":vis.detailed_nature,"at":at,"spots":[]}
+ var i:=shadows.take()
+ shadows.mesh.set_instance_transform(i,row)
+ shadows.mesh.set_instance_custom_data(i,Color(s*spread.x,s*spread.y,-offset*s,.42*offset*s))
+ rig.spots.append([shadows,i])
+ if vis.detailed_nature:
+  if not vis.grove:vis.grove=preload("res://nature.gd").new(vis.fog)
+  var shape=vis.grove.model(kind,stage)
+  if not scenery.has(shape):scenery[shape]=Batch.new(self,shape,vis.grove.material,false,1,true)
+  var b:Batch=scenery[shape]
+  var j:=b.take()
+  rig.mesh=shape
+  rig.pose=Transform3D(Basis(Vector3.UP,fposmod(o[1]*2.4+o[2]*1.37,TAU)).scaled(Vector3.ONE*s),at)
+  b.mesh.set_instance_transform(j,rig.pose)
+  rig.spots.append([b,j])
+  return rig
+ var n=vis.nature
+ if leaves==null:
+  var mat=ShaderMaterial.new()
+  mat.shader=soldier_shader
+  mat.set_shader_parameter("sheet",vis.picture("nature"))
+  mat.set_shader_parameter("sight",vis.fog)
+  mat.set_shader_parameter("cells",Vector2(n.cols,n.rows))
+  mat.set_shader_parameter("anchor",n.anchor)
+  mat.set_shader_parameter("size",float(n.span))
+  mat.set_shader_parameter("colors",team_colors)
+  leaves=Batch.new(self,vis.quad,mat,true,1)
+ var cell:=int(n.kinds[str(kind)][stage])
+ var cols:=int(n.cols)
+ # The sheet's column takes the place of a soldier's heading.
+ row.basis.x.z=float(cell%cols)*TAU/cols
+ row.basis.y.z=row.basis.x.z
+ var j:=leaves.take()
+ leaves.mesh.set_instance_transform(j,row)
+ leaves.mesh.set_instance_custom_data(j,Color(floorf(cell/float(cols)),0.,0.,s))
+ rig.spots.append([leaves,j])
+ return rig
+
+func uproot(rig):
+ for spot in rig.spots:spot[0].give(spot[1])

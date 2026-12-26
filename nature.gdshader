@@ -8,9 +8,11 @@ uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 varying vec3 tint;
 varying vec2 detail_uv;
 varying vec2 detail_weight;
+varying flat vec2 stand;
 
 void vertex(){
  vec2 tile=MODEL_MATRIX[3].xz;
+ stand=tile;
  float phase=dot(tile,vec2(.77,.43));
  // Project the grain before wind displacement. Keep the weave locked
  // to each local face as the camera moves and the branches sway.
@@ -47,7 +49,7 @@ void vertex(){
  tint=(COLOR.rgb*lit*(.94+.10*fract(sin(phase)*171.31))+vec3(glint*.47))*contact;
 }
 void fragment(){
- float f=textureLod(sight,MODEL_MATRIX[3].xz/map_edge,1.).r;
+ float f=textureLod(sight,stand/map_edge,1.).r;
  float grain_light=1.+dot(texture(grain,detail_uv).rg-vec2(.435,.5),detail_weight);
  ALBEDO=tint*grain_light*mix(vec3(.088,.125,.165),vec3(1.),f);
 }

@@ -17,11 +17,14 @@ uniform float work_frames=1.;
 uniform vec4 shots=vec4(-1.);
 uniform vec3 colors[12];
 varying flat vec3 root;
+varying flat float wide;
 varying flat vec2 cell;
 varying flat vec3 team;
 void vertex(){
  float t=step_share(MODEL_MATRIX),yaw=step_yaw(MODEL_MATRIX,t);
  root=step_place(MODEL_MATRIX,t);
+ // Trees come in many sizes. Soldiers leave this at zero.
+ wide=INSTANCE_CUSTOM.a>0.?size*INSTANCE_CUSTOM.a:size;
  team=colors[int(INSTANCE_CUSTOM.b+.5)];
  float pose=floor(INSTANCE_CUSTOM.r+.5),mode=floor(INSTANCE_CUSTOM.g+.5);
  float fire=(battle_clock-MODEL_MATRIX[3].z)*.1,low=0.;
@@ -37,7 +40,7 @@ void vertex(){
  float turn=mod(floor(yaw*cells.x/6.2831853+.5),cells.x);
  cell=vec2(turn,pose);
  float x=VERTEX.x,y=VERTEX.y+anchor-.5,foot=max(0.,-y)*1.414214;
- vec3 world=root+size*vec3(x*.707107+foot,max(0.,y)*1.1547,-x*.707107+foot);
+ vec3 world=root+wide*vec3(x*.707107+foot,max(0.,y)*1.1547,-x*.707107+foot);
  VERTEX=(VIEW_MATRIX*vec4(world,1.)).xyz;
 }
 // Matches sprite.gdshader. outlines.gdshader reads it back.
@@ -54,7 +57,7 @@ void fragment(){
  float r=UV.x-.5,v=anchor-UV.y;
  float foot=v<0.?-2.*v:0.;
  vec3 solid=vec3((foot+r)*.707107,max(v,0.)*1.154701,(foot-r)*.707107);
- vec4 clip=PROJECTION_MATRIX*VIEW_MATRIX*vec4(root+size*solid,1.);
+ vec4 clip=PROJECTION_MATRIX*VIEW_MATRIX*vec4(root+wide*solid,1.);
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
  float deep=clip.z/clip.w*.5+.5;
 #else

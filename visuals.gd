@@ -417,10 +417,10 @@ func plant(o):
  var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
  var s=o[4]*(1. if tree else .82)
  var felled=tree and stage>0
+ if crowd and rig:
+  crowd.uproot(rig)
+  rig=null
  if not rig:
-  var root=Node3D.new()
-  root.position=Vector3(o[1],0,o[2])
-  scene.add_child(root)
   # Offset toward screen left, opposite the building kit's sun.
   var spread=Vector2(1.8,1.48) if tree and not felled else Vector2(1.28,.96)
   var offset=.36 if tree and not felled else .07
@@ -430,6 +430,12 @@ func plant(o):
   elif kind==10:
    spread=Vector2(1.7,1.44)
    offset=.14
+  if crowd:
+   objs[id]=crowd.plant(o,kind,stage,s,spread,offset)
+   return
+  var root=Node3D.new()
+  root.position=Vector3(o[1],0,o[2])
+  scene.add_child(root)
   var shadow=add_shadow(root,s*spread.x,s*spread.y)
   shadow.position=Vector3(-offset*s,.006,.42*offset*s)
   rig={"root":root,"tree":true,"img":piece(root,quad,null)}
@@ -455,9 +461,9 @@ func plant(o):
 func resource_height(id,origin:Vector3,direction:Vector3)->float:
  var rig=objs[id]
  if not rig.detailed:return -INF
- var pose=rig.root.transform*rig.img.transform
+ var pose=rig.pose if rig.has("pose") else rig.root.transform*rig.img.transform
  var inverse=pose.affine_inverse()
- var shape=rig.img.mesh.generate_triangle_mesh()
+ var shape=(rig.mesh if rig.has("mesh") else rig.img.mesh).generate_triangle_mesh()
  var hit=shape.intersect_ray(inverse*origin,(inverse.basis*direction).normalized())
  return (pose*hit.position).y if hit else -INF
 
@@ -478,6 +484,10 @@ func deck_height(x,y):
 func remove(id):
  if objs.has(id):
   if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:decks.erase(objs[id].deck)
+  if objs[id].has("spots"):
+   crowd.uproot(objs[id])
+   objs.erase(id)
+   return
   if crowd:crowd.drop(objs[id])
   objs[id].root.queue_free()
   objs.erase(id)
