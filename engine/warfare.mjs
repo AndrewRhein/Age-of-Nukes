@@ -5,7 +5,7 @@
 // behind the lines and air strikes.
 import {types} from './roster.mjs'
 import {offered} from './doctrine.mjs'
-import {layer} from './mines.mjs'
+import {layer,reachable as mineReachable} from './mines.mjs'
 import {objective} from './recon.mjs'
 import {ferry} from './landings.mjs'
 import {regions} from './regions.mjs'
@@ -348,7 +348,7 @@ function minefield(w,p,m,s){
  const n=edge(w),out=Math.atan2(n/2-yard.y,n/2-yard.x)
  for(let i=0;i<14;i++){
   const a=out+(w.random()-.5)*2.2,r=11+w.random()*8,x=yard.x+Math.cos(a)*r,y=yard.y+Math.sin(a)*r
-  if(x<3||y<3||x>n-3||y>n-3||w.terrain[Math.floor(x)+n*Math.floor(y)]>-1.5)continue
+  if(x<3||y<3||x>n-3||y>n-3||w.terrain[Math.floor(x)+n*Math.floor(y)]>-1.5||!mineReachable(w,ship,{x,y}))continue
   w.command(p.id,{kind:'go',ids:[ship.id],what:'line mine',x:x*100,y:y*100});return
  }
 }

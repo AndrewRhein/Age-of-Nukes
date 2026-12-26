@@ -2,52 +2,124 @@
 // The mine drifts in place until a hostile hull touches it.
 import {types,price} from './roster.mjs'
 import {spec,offered,minelayers} from './doctrine.mjs'
+import {regions} from './regions.mjs'
 
 // A mine sits low in the water. Lookouts see it late, sonar sooner.
 const EYES=4,SONAR=7.5
 export const LIMIT=60,SPACING=1.6
 const ARMED=30,LAYING=12
 export const layer=(p,k)=>minelayers.has(k)&&offered(p.civ,'seaMine')
+const lookout=u=>{
+ const d=types[u.k]
+ return d.sea&&!d.sub&&!d.buoy?d.sonar?SONAR:EYES:0
+}
 // Only surface ships shoot at mines, and only once they are close.
 export function spotted(u,m){
- const d=types[u.k]
- return !!d.sea&&!d.sub&&!d.buoy&&Math.hypot(u.x-m.x,u.y-m.y)<=(d.sonar?SONAR:EYES)
+ const range=lookout(u)
+ return range>0&&Math.hypot(u.x-m.x,u.y-m.y)<=range
 }
-// Whether a seat may see this mine at all.
-export const known=(w,m,seat)=>w.allied(m.i,seat)||w.active.some(u=>w.allied(u.i,seat)&&u.hp>0&&spotted(u,m))
+
+// Build a fresh, read-only survey for each outgoing view that contains
+// enemy mines. Most units are not lookouts. A mine checks only the nine
+// nearby buckets, even when the rest of the map holds thousands of units.
+export function visibility(w,seat){
+ let buckets
+ const width=8,stride=Math.ceil(w.n/width)+2
+ return mine=>{
+  if(w.allied(mine.i,seat))return true
+  if(!buckets){
+   buckets=new Map()
+   for(const u of w.active){
+    const range=lookout(u)
+    if(!range||u.hp<=0||!w.allied(u.i,seat))continue
+    const key=Math.floor(u.x/width)+stride*Math.floor(u.y/width)
+    if(!buckets.has(key))buckets.set(key,[])
+    buckets.get(key).push({x:u.x,y:u.y,range})
+   }
+  }
+  const key=Math.floor(mine.x/width)+stride*Math.floor(mine.y/width)
+  for(let dy=-stride;dy<=stride;dy+=stride)for(let dx=-1;dx<=1;dx++){
+   const near=buckets.get(key+dx+dy)
+   if(!near)continue
+   for(const u of near)if(Math.hypot(u.x-mine.x,u.y-mine.y)<=u.range)return true
+  }
+  return false
+ }
+}
+
+// Check the ship's connected water component, including occupied tiles.
+export function reachable(w,u,at){
+ const n=w.n
+ const x=Math.floor(at.x),y=Math.floor(at.y)
+ if(x<1||x>=n-1||y<1||y>=n-1)return false
+ const j=x+y*n
+ if(!w.walkable(u,j))return false
+ const {labels}=regions(w,u,n,true)
+ return labels[j]!==0&&labels[j]===labels[Math.floor(u.x)+Math.floor(u.y)*n]
+}
 
 export function order(w,p,units,x,y,queue){
  const crew=units.filter(u=>layer(p,u.k))
  if(!crew.length)return w.note(p.id,'Choose a patrol boat, corvette, frigate or repair ship to lay mines')
  crew.forEach((u,n)=>{
   // A group lays a short line instead of a heap.
-  const at={x:x+(n%2?1:-1)*Math.ceil(n/2)*2,y}
-  if(queue&&u.job==='mine'){
-   if((u.mines??=[]).length<20)u.mines.push(at)
+  const at={mode:'mine',x:x+(n%2?1:-1)*Math.ceil(n/2)*2,y}
+  if(queue&&(u.job!=='idle'||u.route.length)){
+   if(u.route.length<20)u.route.push(at)
    return
   }
-  w.clearRoute(u);w.idle(u);u.braced=false;u.follow=[]
-  u.job='mine';u.dest=at;u.busy=0
+  if(!reachable(w,u,at)){
+   w.note(p.id,'Choose reachable open water to lay a mine')
+   return
+  }
+  w.clearRoute(u)
+  begin(w,u,at)
  })
 }
+
+export function start(w,u,at){
+ if(!reachable(w,u,at)){
+  // A queued spot can be blocked after the player chose it.
+  w.idle(u)
+  w.note(u.i,'Mine position is no longer reachable')
+  return
+ }
+ begin(w,u,at)
+}
+
+function begin(w,u,at){
+ w.idle(u);u.braced=false;u.follow=[]
+ u.job='mine';u.dest=at
+ u.mineLayout=w.layout
+}
+
 export function lay(w,u){
  const p=w.players[u.i]
- if(Math.hypot(u.x-u.dest.x,u.y-u.dest.y)>.8&&w.moveTo(u,u.dest,.6))return
+ if(u.mineLayout!==w.layout){
+  if(!reachable(w,u,u.dest)){
+   w.note(u.i,'Mine position is no longer reachable')
+   w.idle(u)
+   return
+  }
+  u.mineLayout=w.layout
+ }
+ if(Math.hypot(u.x-u.dest.x,u.y-u.dest.y)>.8){
+  u.busy=0
+  if(w.moveTo(u,u.dest,.6))return
+  w.note(u.i,'Ship could not reach the mine position')
+  w.idle(u)
+  return
+ }
  if(++u.busy<LAYING)return
- u.busy=0
  const near=w.owned.some(m=>m.k==='seaMine'&&m.hp>0&&m.i===u.i&&Math.hypot(m.x-u.x,m.y-u.y)<SPACING)
  const count=w.owned.reduce((n,m)=>n+Number(m.k==='seaMine'&&m.i===u.i&&m.hp>0),0)
- let left=true
- if(count>=LIMIT){w.note(u.i,'Limit of '+LIMIT+' sea mines reached');left=false}
+ if(count>=LIMIT)w.note(u.i,'Limit of '+LIMIT+' sea mines reached')
  else if(near)w.note(u.i,'Another mine is too close')
- else if(!p.god&&price(p,'seaMine').some((v,r)=>v>p.stock[r])){w.note(u.i,'Insufficient supplies');left=false}
  else if(w.pay(p,'seaMine')){
   const m=w.add(u.i,'seaMine',u.x,u.y)
   m.armed=w.tick+ARMED;m.job='mine-afloat'
  }
- const next=left&&u.mines?.shift()
- if(next){u.dest=next;u.path=null}
- else w.idle(u)
+ w.idle(u)
 }
 export function tick(w,m){
  if(w.tick<m.armed)return

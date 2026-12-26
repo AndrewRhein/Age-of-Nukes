@@ -161,7 +161,7 @@ for(const [civ,due] of [[IR,false],[RU,true]]){
  const steel=p.stock[2];w.command(0,{kind:'go',ids:[boat.id],what:'line mine',x:10000,y:10000});w.command(0,{kind:'go',ids:[boat.id],what:'line mine',x:10000,y:10400,queue:true});run(w,170)
  const laid=w.owned.filter(u=>u.k==='seaMine');assert.equal(laid.length,2);assert(p.stock[2]<=steel-70);assert.equal(p.used,types.boat.pop)
  boat.hp=0;run(w,40)
- const far=place(w,1,'tender',115,100);assert(!mines.known(w,laid[0],1));assert(mines.known(w,laid[0],0))
+ const far=place(w,1,'tender',115,100);assert(!mines.visibility(w,1)(laid[0]));assert(mines.visibility(w,0)(laid[0]))
  w.command(1,{kind:'go',ids:[far.id],what:'line',x:9000,y:10000});run(w,130)
  assert(far.hp<=0||far.hp<=far.max-150,'the mine did '+(far.max-far.hp))
  // An armed ship that stops to look clears them from a distance.
@@ -170,5 +170,73 @@ for(const [civ,due] of [[IR,false],[RU,true]]){
  // Nobody else can lay them.
  const v=sea(match(UK)),b=place(v,0,'boat',90,100);v.command(0,{kind:'go',ids:[b.id],what:'line mine',x:10000,y:10000});run(v,150);assert(!v.owned.some(u=>u.k==='seaMine'))
 }
+// The destination is a placement order, even when navigation could
+// find a legal fallback near shore. Nothing is bought until arrival.
+{
+ const w=sea(match(IR)),boat=place(w,0,'boat',90.5,100.5),p=w.players[0]
+ const go=(x,y,mode='',queue=false)=>w.command(0,{kind:'go',ids:[boat.id],
+  what:'line '+mode,x:x*100,y:y*100,queue})
+ const laid=()=>w.owned.filter(u=>u.k==='seaMine')
+ const steel=p.stock[2]
+ for(let y=0;y<N;y++)w.land[cell(100,y)]=1
+ w.layoutChanged()
+ go(112.5,100.5,'mine') // Enclosed water on the other side.
+ go(20.5,100.5,'mine') // Land.
+ run(w,100)
+ assert.equal(laid().length,0)
+ assert.equal(p.stock[2],steel)
+ // The same queue contains ordinary movements and placement.
+ go(94.5,104.5)
+ go(93.5,108.5,'mine',true)
+ go(90.5,112.5,'',true)
+ assert.equal(boat.job,'move')
+ assert.deepEqual(boat.route.map(o=>o.mode),['mine',''])
+ run(w,180)
+ assert.equal(laid().length,1)
+ assert(Math.hypot(laid()[0].x-93.5,laid()[0].y-108.5)<=.8)
+ assert(Math.hypot(boat.x-90.5,boat.y-112.5)<.8)
+ assert.equal(p.stock[2],steel-price(p,'seaMine')[2])
+ // A new blockage during the approach cancels just that placement.
+ go(97.5,112.5,'mine')
+ go(91.5,116.5,'',true)
+ run(w,7)
+ w.land[cell(97,112)]=1;w.layoutChanged()
+ run(w,140)
+ assert.equal(laid().length,1)
+ assert(Math.hypot(boat.x-91.5,boat.y-116.5)<.8)
+ go(93.5,121.5,'mine')
+ go(97.5,124.5,'mine',true)
+ w.command(0,{kind:'stop',ids:[boat.id]})
+ run(w,120)
+ assert.equal(laid().length,1)
+ assert.equal(boat.route.length,0)
+}
+console.log('Pass: mine orders reject land and disconnected water, share the movement queue, and cancel on new blockages or Stop')
+// The snapshot survey must agree with exact ranges on either side of
+// bucket boundaries, share allied lookouts and ignore dead ships or subs.
+{
+ const w=sea(match(IR,UK,{players:[{civ:IR,team:1},{civ:UK,team:2},{civ:UK,team:2}]}))
+ const at=w.add(0,'seaMine',104,96)
+ const eye=w.add(1,'boat',100,96)
+ const sonar=w.add(2,'frigate',104,103.5)
+ w.add(1,'sub',104,96)
+ const wasted=w.add(2,'frigate',104,96);wasted.hp=0
+ for(let k=0;k<192;k++)w.add(k%3,'rifle',37+k%18,60+(k/18|0))
+ w.recount()
+ const clear=()=>mines.visibility(w,1)(at)
+ assert(clear(),'ordinary lookout sees four tiles exactly')
+ eye.x-=.001
+ assert(clear(),'allied sonar sees seven and a half tiles exactly')
+ sonar.y+=.001
+ assert(!clear(),'submarines and destroyed ships do not reveal mines')
+ const visible=mines.visibility(w,1)
+ for(let i=0;i<1107;i++){
+  const mark={i:0,x:87+(i%27)*.83,y:85+(i/27|0)*.74}
+  const byScan=w.active.some(u=>w.allied(u.i,1)&&u.hp>0&&mines.spotted(u,mark))
+  assert.equal(visible(mark),byScan)
+ }
+ assert(mines.visibility(w,0)(at),'owner can see the mine')
+}
+console.log('Pass: mine visibility matches exact lookout and sonar ranges, including allies and bucket boundaries')
 for(const [i,n] of nations.entries())if(n[0]!=='United Kingdom')assert(doctrine(i).text.length&&doctrine(i).title,n[0]+' has no description')
 console.log('National doctrines verified: '+nations.length+' nations')

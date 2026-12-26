@@ -573,7 +573,7 @@ export class World{
      march.ry=Math.max(march.ry,Math.abs(order.y-y))
      if(assault){order.x+=tar.x-x;order.y+=tar.y-y}
     }
-    if(c.queue&&(u.route.length||['advance','move','attack','attackTo','build'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
+    if(c.queue&&(u.route.length||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
      if(u.job==='blocked'&&!u.cargo){this.clearRoute(u);this.dispatch(u,order);continue}
      // A queued repair stays a repair. A teammate finishing it must not
      // turn it into a move or a boarding order for a restored bunker.
@@ -625,7 +625,7 @@ export class World{
    }
   }
  }
- clearRoute(u){u.mines=null;u.route=[];u.patrol=null;u.escort=null;u.anchor=null}
+ clearRoute(u){u.route=[];u.patrol=null;u.escort=null;u.anchor=null}
  // A Shift placement reserves its site immediately but takes its turn
  // with moves and deliveries. Check capacity before buying any foundations.
  canSchedule(workers,queue){
@@ -692,6 +692,7 @@ export class World{
   this.finishSite(u)
  }
  dispatch(u,v){
+   if(v.mode==='mine')return mines.start(this,u,v)
    if(v.patch)return startPatch(this,u,v)
    if(v.sites)return this.startSites(u,v.sites)
    const o=this.ids[v.id]
@@ -929,7 +930,7 @@ export class World{
  const d=spec(this.players[u.i],u.k);let target=o;
  if(!d.air){
  const original=o
- if((u.job==='move'||u.job==='advance')&&o===u.dest){
+ if((u.job==='move'||u.job==='advance'||u.job==='mine')&&o===u.dest){
   const stall=stalled(this,u,N)
   if(stall==='stop'){this.idle(u);return false}
   if(stall==='reroute'){

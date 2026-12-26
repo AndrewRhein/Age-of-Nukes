@@ -141,6 +141,8 @@ Choose a battlefield on the Single Player setup screen, or on the same screen wh
 - **Islands** gives every commander a separate home island. The large central island and four smaller outposts share one open sea. With other than two or four seats the home islands form one ring, sized to fit.
 - **Team Islands** always plays north against south: the first, third, fifth and further odd seats hold the northern coast, the even seats the southern one. Three small islands divide the channel. More than three seats on one side use two staggered rows.
 
+Iran’s patrol boats, corvettes, frigates and repair ships can **Lay sea mine**. Click reachable water and hold Shift to queue mine placements alongside movement orders. The ship must arrive before spending resources. A position that becomes blocked is skipped, and the next queued order can proceed. Surface ships can detect and shoot mines at close range.
+
 ## Seats and teams
 
 Every map takes two to twelve seats. On the setup screen open more seats from the Commander column (the list grows as you open seats) and pick a nation, a colour (twelve) and a team for each. **None** plays free for all; Team 1 to Team 6 form alliances. Teammates share vision and victory, cannot target each other, and their direct fire, shells and bombs never hurt each other. Each commander keeps control of their own units and resources. Your own area fire still lands on your own troops, and a nuclear blast hurts everyone in it. If you lose your last producer, your teammate can still win for both of you. Computer players respect alliances.

@@ -36,7 +36,7 @@ import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN37 '
+const protocol='AoN38 '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const setupOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?lobby.decode(r.name.slice(protocol.length).split(' ')[0]):null
 const compatible=r=>!!setupOf(r)
@@ -145,13 +145,14 @@ function snapshot(){
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
  const contacts=new Set()
  const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
+ const seeMine=mines.visibility(w,seat)
  // Once the match is decided there is nothing left to hide.
  if(stress||watch||p.god||w.win!==-1||room.reveal===2)vis.fill(255)
  else observe(w,p,vis)
  for(const u of w.active){
   if(u.plan&&u.i!==seat)continue
   // A mine is only on the map of those who laid it or have a ship close by.
-  if(u.k==='seaMine'&&!stress&&!watch&&!p.god&&!mines.known(w,u,seat))continue
+  if(u.k==='seaMine'&&!stress&&!watch&&!p.god&&!seeMine(u))continue
   if(u.i!==seat&&!stress){
    if(!vis[cell(u.x,u.y)])continue
    if(types[u.k].sub)contacts.add(u.id)
