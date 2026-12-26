@@ -128,3 +128,29 @@ console.log('Pass: units move to attack whatever they can see, by stance')
  assert(near>=1&&long>=near,`${near} then ${long} ticks`)
 }
 console.log('Pass: damage lands when the round arrives')
+
+// Same-team units from multiple seats occupy one bin. A hostile contact
+// entering that bin must make it eligible immediately, including a tie.
+{
+ const w=new World({players:[{civ:0,team:1},{civ:1,team:1},{civ:2,team:2}],seed:301,map:0})
+ const rifle=w.add(0,'rifle',90.5,91.5)
+ const friend=w.add(1,'tank',91.5,91.5)
+ const first=w.add(2,'rifle',105.5,91.5)
+ const second=w.add(2,'rifle',105.5,92.5)
+ w.active=[rifle,friend,first,second];w.indexTargets()
+ const key=18*64+18
+ assert(w.bins.get(key).includes(friend))
+ assert.equal(w.bins.get(key).alliance,w.alliance[0])
+ assert.equal(w.enemy(rifle,5),null)
+ first.x=92.5;first.y=92.5
+ second.x=92.5;second.y=90.5
+ w.indexTargets()
+ assert.equal(w.bins.get(key).alliance,-1)
+ assert.equal(w.enemy(rifle,5),first)
+ first.hp=0
+ assert.equal(w.enemy(rifle,5),second)
+ second.x=110;w.active=[rifle,friend,second];w.indexTargets()
+ assert.equal(w.bins.get(key).alliance,w.alliance[0])
+ assert.equal(w.enemy(rifle,5),null)
+}
+console.log('Pass: allied combat bins skip together and acquire a hostile entrant in stable order')

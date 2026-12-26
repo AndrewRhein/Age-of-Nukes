@@ -343,27 +343,34 @@ console.log('Pass: cargo waits behind a tactical blockade and resumes when clear
  for(let i=0;i<128;i++){
   const u=w.add(i%2,i%3?'rifle':'tank',94+(i*37%128)*.058,93+(i*79%127)*.057)
   u.move=i%4!==0
-  u.job=u.move?'move':'idle'
+  u.job=u.move?'move':i%12===0?'idle':i%12===4?'attack':'idle'
+  u.braced=i%12===0
+  if(i%12===8)u.stance='stand'
  }
  w.recount()
- w.stepUnit=()=>{}
+ w.stepUnit=u=>{if(u.move&&u.id%3===0)u.blockedAt=w.tick}
  for(let tick=0;tick<8;tick++){
   if(tick===4){
    w.army.forEach((a,i)=>{if(i%2)a.hp=0})
    w.recount()
   }
   // Parked units with no Stop or Stand ground give way to a blocked friend.
-  const expected=w.army.map(a=>({x:a.x,y:a.y,r:a.radius,ext:a.ext,angle:a.angle,i:a.i,move:a.move,blocked:a.blockedAt>=w.tick,left:a.move?.045:.03}))
+  const expected=w.army.map(a=>{
+   const giveWay=!a.move&&a.job==='idle'&&!a.braced&&a.stance!=='stand'
+   const left=a.move?.045:a.job==='idle'?(giveWay?.03:0):.012
+   return {x:a.x,y:a.y,r:a.radius,ext:a.ext,angle:a.angle,i:a.i,move:a.move,
+    blocked:a.id%3===0||a.blockedAt>=w.tick,giveWay,left}
+  })
   // Vehicles reach farther along their own heading (hull length).
   const along=(v,dx,dy)=>v.r+v.ext*Math.abs(dx*Math.cos(v.angle)+dy*Math.sin(v.angle))/Math.hypot(dx,dy)
   for(let i=0;i<expected.length;i++)for(let j=0;j<i;j++){
    const a=expected[i],b=expected[j]
    const dx=a.x-b.x,dy=a.y-b.y,gap=Math.hypot(dx,dy)
-   const push=((along(a,-dx,-dy)+along(b,dx,dy))*.94-gap)*.13
+   const push=((along(a,-dx,-dy)+along(b,dx,dy))*(a.move||b.move?.94:.72)-gap)*.13
    if(push<=0)continue
    for(const v of [a,b]){
     const other=v===a?b:a
-    if(!v.left||!v.move&&!(other.move&&other.i===v.i&&other.blocked))continue
+    if(!v.left||!v.move&&(v.giveWay?!(other.move&&other.i===v.i&&other.blocked):other.move))continue
     const shift=Math.min(push,v.left),scale=(a===v?shift:-shift)/gap
     v.x=round(v.x+dx*scale);v.y=round(v.y+dy*scale);v.left-=shift
    }
