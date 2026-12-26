@@ -94,7 +94,7 @@ func check_culling():
  field.view_dirty=true
  field.update_units_in_view()
  var latest=is_same(field.units_in_view[0],arrived) if field.units_in_view.size()==1 else false
- for child in [field.world,field.camera,field.hud,field.ui]:child.free()
+ for child in [field.world,field.camera,field.hud,field.chart,field.dash,field.lens,field.ui]:child.free()
  field.free()
  return initial and panned and latest
 

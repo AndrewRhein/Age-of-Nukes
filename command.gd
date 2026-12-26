@@ -1075,6 +1075,9 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
+ if g.state.has("commandFocus"):
+  if k=="army":message="Select the army except your command tank. Ctrl+H finds it."
+  if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
  if k.begins_with("buy") or k.begins_with("sell"):message="One price for all players. Buying raises it, selling lowers it."
@@ -1187,6 +1190,13 @@ func tactical_map():
   var c=g.vis.palette[int(u[2])].lightened(.11)
   rect(p.x-rr,p.y-rr,rr*2,rr*2,c)
   if u[1]=="hq":border(Rect2(p-Vector2.ONE*4,Vector2.ONE*8),GOLD)
+ # Draw spotted commanders last so ordinary dots cannot cover them.
+ for number in g.state.get("commandTanks",[]):
+  var tank=g.units.get(int(number))
+  if tank==null:continue
+  var at=map_point(Vector2(tank[3],tank[4])).round()
+  rect(at.x-2,at.y-2,4,4,g.vis.palette[int(tank[2])])
+  border(Rect2(at-Vector2.ONE*4,Vector2.ONE*8),GOLD)
 func map_controls():
  var y=top
  # Reserve each corner outside the diamond for navigation.
@@ -1209,6 +1219,7 @@ func map_controls():
   if k=="homebase":
    tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
    help="Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls."
+   if g.state.has("commandFocus"):help="Protect your last producer and your command tank. Ctrl+H finds the tank."
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
   icon(k,r.grow(-4))

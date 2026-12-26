@@ -87,6 +87,7 @@ export class World{
  }
  for(let h=0;h<3;h++)this.add(i,'rifle',x+2.6+h*.98,y+5.2-h*.83);
  let armor=this.add(i,'tank',x+6,y+3);armor.angle=-.37;
+ if(room.regicide){p.commandTank=armor.id;armor.stance='stand'}
  let best=1e6,sx,sy;
  for(let j=0;j<N*N;j++){
  let X=j%N+.5,Y=Math.floor(j/N)+.5;
@@ -190,7 +191,8 @@ export class World{
   // The fourth choice is Modern Day with every technology already known.
   const start=clamp(room.era|0,0,3),era=Math.min(2,start)
   for(const p of this.players){
-   if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
+   if(room.deathMatch)p.stock.fill(50000)
+   else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
    if(era>p.era){
     setEpoch(p,era)
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
@@ -602,6 +604,7 @@ export class World{
  }else if(kind==='delete'){
    // One unit or building per command, like the Delete key in the client.
    const o=units.at(-1)
+   if(o.id===p.commandTank)return this.note(i,'Protect your command tank. Resign to leave the match.')
    if(o.passengers?.length)this.unload(o)
    if(o.plan)price(p,o.k).forEach((v,j)=>p.stock[j]+=v)
    o.hp=0
@@ -1422,6 +1425,12 @@ export class World{
  settleDefeats(){
   for(const p of this.players){
    if(p.dead)continue
+   if(!p.forfeit&&this.room.regicide){
+    const tank=this.ids[p.commandTank]
+    // Passenger casualties normally resolve just after victory. Count a
+    // sunken carrier now so simultaneous command losses still draw.
+    if(!tank||tank.hp<=0||tank.inside&&!(this.ids[tank.inside]?.hp>0))p.forfeit='lost the command tank'
+   }
    if(!p.forfeit&&this.victory==='hq'&&!this.seated(p))p.forfeit='lost the headquarters'
    if(!p.forfeit){
     if(p.hq.hp>0&&!p.hq.build)continue

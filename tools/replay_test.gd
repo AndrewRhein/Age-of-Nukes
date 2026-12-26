@@ -320,14 +320,74 @@ func check_grid(game):
  grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
  return game.vis.objs.has(id)
 
+# Exercise setup and input without starting the engine or writing a profile.
+class ModeGame extends "res://main.gd":
+ var packet={}
+ func save_profile():pass
+ func send(data):packet=data
+ func refresh():pass
+
+class ModeDeck:
+ var tree_open=false
+ var found=0
+ func focus_id(id):found=id
+
+func check_modes(game):
+ game.db={"maps":["Test"],"nations":[["A"],["B"]],"types":{"tank":{"category":"Military"}}}
+ game.size=Vector2(1280,720)
+ game.ensure_seats()
+ game.profile.victory=2
+ for mode in [game.REGICIDE,game.DEATH_MATCH]:
+  game.profile.mode=mode
+  for kind in ["host","solo","watch"]:
+   game.page="host" if kind=="host" else "setup"
+   game.watching=kind=="watch"
+   game.clear()
+   game.settings_panel()
+   var opts=game.ui.get_children().filter(func(n):return n is OptionButton)
+   if opts[0].text!=game.MODES[mode]:return false
+   if mode==game.REGICIDE:
+    if opts[7].text!="Regicide" or not opts[7].disabled or not opts[8].disabled:return false
+   else:
+    if opts[4].text!="50,000 each" or not opts[4].disabled:return false
+    if opts[5].text!=game.ERAS[3] or not opts[5].disabled or opts[8].disabled:return false
+   if kind=="host":
+    if game.room_options().mode!=mode:return false
+   else:
+    game.start_setup()
+    if game.packet.mode!=mode or game.packet.get("watch",false)!=game.watching:return false
+ game.deck=ModeDeck.new()
+ game.page="game"
+ game.session={"seat":0}
+ game.state={"commandTanks":[1.0],"commandFocus":1.0,"win":-1,"dead":false}
+ game.units={1:unit(1.0),2:unit(2.0)}
+ game.select_all("army")
+ if game.selected!=[2] or game.unit_name(game.units[1])!="Command tank":return false
+ game.selected=[1]
+ if game.delete_one():return false
+ var e=InputEventKey.new()
+ e.pressed=true
+ e.ctrl_pressed=true
+ e.keycode=KEY_H
+ game._unhandled_input(e)
+ return game.deck.found==1
+
 func _init():
+ var setup=ModeGame.new()
+ for node in [setup.camera,setup.world,setup.hud,setup.chart,setup.dash,setup.lens,setup.ui]:setup.add_child(node)
+ var modes_ok=check_modes(setup)
+ setup.free()
+ if not modes_ok:
+  printerr("Unexpected special mode setup or command tank controls")
+  quit(1)
+  return
  var game=preload("res://main.gd").new()
- for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
+ for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
  var passed=check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:
   printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
+ print("Pass: special game modes, replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

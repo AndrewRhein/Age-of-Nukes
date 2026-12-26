@@ -7,13 +7,18 @@ import {World,nations,rng} from '../engine/sim.mjs'
 const rand=rng(7),pick=n=>Math.floor(rand()*n)
 for(let t=0;t<400;t++){
  const count=2+pick(MAX_SEATS-1),colors=Array.from({length:12},(_,i)=>i).sort(()=>rand()-.5),humans=1+pick(count)
- const o={map:pick(biomes.length),size:pick(sizes.length),mode:pick(2),level:pick(3),resources:pick(4),era:pick(4),
+ const o={map:pick(biomes.length),size:pick(sizes.length),mode:[0,1,5,6][pick(4)],level:pick(3),resources:pick(4),era:pick(4),
   pop:POPS[pick(POPS.length)],victory:VICTORIES[pick(3)],minutes:MINUTES[pick(MINUTES.length)],reveal:pick(3),speed:1+pick(2),
   seats:Array.from({length:count},(_,i)=>({civ:pick(nations.length),team:pick(7),color:colors[i],bot:i>=humans}))}
  const code=encode(o),d=decode(code)
  assert(/^[0-9A-Za-z]+$/.test(code)&&code.length===12+count,'a title stays short')
- for(const k of ['map','size','level','resources','era','pop','victory','minutes','reveal','speed'])assert.equal(d[k],o[k],k)
- assert.equal(d.conquest,o.mode===1);assert.equal(d.humans,humans)
+ for(const k of ['map','size','level','pop','minutes','reveal','speed'])assert.equal(d[k],o[k],k)
+ assert.equal(d.resources,o.mode===6?1:o.resources)
+ assert.equal(d.era,o.mode===6?3:o.era)
+ assert.equal(d.victory,o.mode===5?'regicide':o.victory)
+ assert.equal(!!d.regicide,o.mode===5)
+ assert.equal(!!d.deathMatch,o.mode===6)
+ assert.equal(d.conquest,o.mode===1||o.mode===6);assert.equal(d.humans,humans)
  assert.deepEqual(d.seats,o.seats)
 }
 // People take the first seats whatever order the host chose, and a repeated

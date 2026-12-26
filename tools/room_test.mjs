@@ -27,12 +27,12 @@ let name
 globalThis.fetch=async(_,options)=>{
  const {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
- const old={name:'AoN42 C Old'}
+ const old={name:'AoN43 '+'0'.repeat(14)+' Old'}
  if(op==='create'){
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   name=title;data={room:{name},seat:0}
  }
- else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN43 '+'X'.repeat(9)+' Game'}]}
+ else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN44 '+'X'.repeat(9)+' Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
  else if(op==='join'&&code==='teams')data={room:{name,code,start:1000,seed:42,map:0,
   players:[0,1,2,3].map(civ=>({name:'Seat '+civ,civ}))},seat:0}
@@ -75,7 +75,7 @@ try{
  // What a room says about itself, whichever way it is read.
  const people=n=>Array.from({length:n},(_,i)=>({civ:0,team:0,color:i,bot:false}))
  const described=(name,o)=>({name,...decode(encode(o))})
- for(const mode of [0,1]){
+ for(const mode of [0,1,5,6]){
   const o={mode,seats:people(2)},room=described('Game',o)
   const created=await request('create',{title:'Game',...o})
   assert.deepEqual(created.lobby.room,room)
@@ -90,7 +90,27 @@ try{
   assert.deepEqual((await request('list')).lobby.rooms,[room])
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
- await request('create',{title:'Game',seats:people(2)})
+ // Launch each special mode through the same room path as a remote peer.
+ for(const mode of [5,6]){
+  let created=await request('create',{title:'Special',mode,seats:people(2)})
+  while(!created.lobby){assert(!created.error,created.error);created=await read()}
+  const init=await request('join',{code:'match'})
+  assert(init.online&&init.init)
+  const first=await read()
+  assert(!first.god)
+  if(mode===5){
+   assert.deepEqual(first.commandTanks,[first.commandFocus])
+   assert(first.units.some(u=>u[0]===first.commandFocus&&u[1]==='tank'&&u[2]===0))
+  }else{
+   assert(init.conquest)
+   assert.deepEqual(first.stock,Array(5).fill(50000))
+   assert.equal(first.era,2)
+   assert.equal(first.commandFocus,undefined)
+  }
+  socket.write(JSON.stringify({op:'reset'})+'\n')
+ }
+ let standard=await request('create',{title:'Game',seats:people(2)})
+ while(!standard.lobby){assert(!standard.error,standard.error);standard=await read()}
  console.log('Pass: current PC rooms, older versions and a room change between peek and join')
  const match=await request('join',{code:'match'})
  assert(match.online&&match.init)

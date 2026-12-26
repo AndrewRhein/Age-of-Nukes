@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {World,types,maps,N,POP,cell} from '../engine/sim.mjs'
 import {desert,sizes,edges,plenty} from '../engine/maps.mjs'
+import {modeRules,decode,encode} from '../engine/lobby.mjs'
 import {regions} from '../engine/regions.mjs'
 // Setup screen options and the desert maps.
 const seats=n=>Array.from({length:n},(_,i)=>({name:'P'+i,civ:i%4,bot:i>0}))
@@ -122,6 +123,65 @@ d.command(0,{ids:[plan.id],kind:'delete',x:0,y:0})
 run(d,1)
 assert(!d.ids[plan.id])
 assert.deepEqual(d.players[0].stock.slice(0,3),stock.slice(0,3),'plan refunded')
+
+// Regicide uses the original tank, including in a replayed hosted game.
+{
+ const options={mode:5,victory:'time',minutes:15,seats:seats(4)}
+ const setup=decode(encode(options))
+ const room={...setup,players:seats(4),map:7,seed:71,code:'teams'}
+ const w=new World(room),copy=new World(room)
+ assert(!w.deadlineTick)
+ for(const p of w.players){
+  const tank=w.ids[p.commandTank]
+  assert.equal(p.commandTank,copy.players[p.id].commandTank)
+  assert.equal(tank.k,'tank')
+  assert.equal(tank.stance,'stand')
+  w.command(p.id,{kind:'delete',ids:[tank.id],x:0,y:0})
+  assert(tank.hp>0)
+ }
+ run(w,50)
+ assert(w.players.every(p=>w.ids[p.commandTank].job==='idle'))
+ const spare=w.add(1,'tank',99,99)
+ spare.hp=0
+ w.step()
+ assert(!w.players[1].dead)
+ w.ids[w.players[1].commandTank].hp=0
+ w.step()
+ assert(w.players[1].dead&&!w.players[3].dead&&w.win===-1)
+ w.ids[w.players[3].commandTank].hp=0
+ w.step()
+ assert(w.allied(w.win,0))
+}
+{
+ const w=new World({players:seats(2),map:0,seed:42,...modeRules(5)})
+ const tank=w.ids[w.players[1].commandTank],ship=w.add(1,'landing',100,100)
+ tank.inside=ship.id
+ ship.passengers.push(tank.id)
+ w.recount()
+ w.step()
+ assert.equal(w.win,-1)
+ ship.hp=w.ids[w.players[0].commandTank].hp=0
+ w.step()
+ assert.equal(w.win,-2,'simultaneous command losses, including cargo')
+}
+// Match the host's setup with a solo game, even with stale profile values.
+{
+ const setup=decode(encode({mode:6,era:0,resources:0,seats:seats(2)}))
+ const match={players:seats(2),map:0,seed:91}
+ const solo=new World({...match,...modeRules(6)})
+ const hosted=new World({...setup,...match,code:'stock'})
+ for(const w of [solo,hosted])for(const p of w.players){
+  assert.deepEqual(p.stock,Array(5).fill(50000))
+  assert.equal(p.era,2)
+  assert(p.tech.avi&&p.tech.ind&&!p.god)
+  assert(w.owned.some(u=>u.i===p.id&&u.k==='mill'))
+ }
+ for(const p of hosted.players)assert.deepEqual(p.tech,solo.players[p.id].tech)
+ const p=hosted.players[0]
+ hosted.command(0,{kind:'train',ids:[p.hq.id],what:'worker',x:0,y:0})
+ assert(p.stock.some(n=>n<50000),'Death Match reserves must be finite')
+}
+console.log('Pass: Regicide teams, leader loss and Death Match starts')
 
 // Victory conditions.
 const hq=new World({players:seats(2),map:0,seed:2,victory:'hq'})

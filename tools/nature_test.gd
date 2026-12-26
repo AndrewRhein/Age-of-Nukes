@@ -18,7 +18,7 @@ class Game extends "res://main.gd":
 
 func check_clicks():
  var game=Game.new()
- for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
+ for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
  var field=Field.new()
  game.vis=field
  field.visibility=Image.create_empty(208,208,false,Image.FORMAT_L8)

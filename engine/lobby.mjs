@@ -6,12 +6,20 @@ import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
 export const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
 export const MINUTES=[15,30,45,60,90]
 export const VICTORIES=['conquest','hq','time']
+// Keep the three local scenarios in their existing menu slots (2–4).
+// Only shared modes get a slot in the room code.
+const MODES=[0,1,5,6]
+export function modeRules(mode){
+ if(mode===5)return {regicide:true,conquest:false,victory:'regicide'}
+ if(mode===6)return {deathMatch:true,conquest:true,resources:1,era:3}
+ return {}
+}
 const DIGITS='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const BASE=BigInt(DIGITS.length)
 // Room for more nations than there are. Raising it changes every code.
 const NATIONS=12,COLORS=12,HEAD=6,PAINT=5
 // Each option and how many values it can take, in order.
-const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',2],['level',3],['resources',4],['era',4],
+const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
 // Team and nation of one seat. All seats together fit in one digit more than
 // there are seats, so the length tells how many there are.
@@ -37,7 +45,7 @@ export function normalize(o){
   return {civ:whole(s.civ,NATIONS),team:whole(s.team,MAX_TEAMS+1),color:free.splice(i,1)[0],bot:!!s.bot}
  })
  const near=(list,v,fallback)=>{const i=list.indexOf(v);return i<0?fallback:i}
- return {map:whole(o.map,biomes.length),size:whole(o.size,sizes.length,2),mode:whole(o.mode,2),level:whole(o.level,3,1),
+ return {map:whole(o.map,biomes.length),size:whole(o.size,sizes.length,2),mode:near(MODES,o.mode,0),level:whole(o.level,3,1),
   resources:whole(o.resources,4,1),era:whole(o.era,4),pop:near(POPS,o.pop,POPS.length-1),victory:near(VICTORIES,o.victory,0),
   minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,
   humans:seats.filter(s=>!s.bot).length-1,seats}
@@ -74,7 +82,7 @@ export function decode(code){
  for(let i=COLORS-1;i>=0;i--){picks[i]=Number(paint%BigInt(COLORS-i));paint/=BigInt(COLORS-i)}
  const free=Array.from({length:COLORS},(_,i)=>i),colors=picks.map(at=>free.splice(at,1)[0])
  return {map:v.map,size:v.size,conquest:v.mode===1,peace:v.level===0,hard:v.level===2,level:v.level,resources:v.resources,era:v.era,
-  pop:POPS[v.pop],victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,humans,
+  pop:POPS[v.pop],victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,humans,...modeRules(MODES[v.mode]),
   seats:marks.map((m,i)=>({civ:m%NATIONS,team:Math.floor(m/NATIONS),color:colors[i],bot:i>=humans}))}
 }
 // Everyone in the room when it starts, then the computer players. A seat

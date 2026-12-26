@@ -780,8 +780,12 @@ func edit(txt,x,y,w,limit,h=38):
 # a title over the cover art, a hanging banner of menu buttons and a
 # setup screen whose every toggle reaches the local match engine.
 const SERIF=preload("res://ui/LiberationSerif-Bold.ttf")
-const MODES=["Standard game","Conquest","City start","Frontline","Benchmark"]
-const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units."]
+const REGICIDE=5
+const DEATH_MATCH=6
+const MODES=["Standard game","Conquest","City start","Frontline","Benchmark","Regicide","Death Match"]
+const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units.",
+ "Keep your crowned command tank alive. Ctrl+H finds it. Lose it or your last producer and you are out.",
+ "Start with a Conquest base, all available technology and 50,000 of each resource."]
 const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the island. Pine forests.","An island ring around a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south."]
 const SIZES=["Small","Medium","Large","Huge"]
 const PLENTY=["Low","Standard","High","Very high"]
@@ -994,6 +998,7 @@ func match_mode():
  var mode=int(profile.mode)
  # The city start only builds up seat one, and the benchmark has no players.
  if viewer() and mode in [2,4]:return 0
+ if mode in [REGICIDE,DEATH_MATCH]:return mode
  return mini(mode,1) if hosting() else mode
 # Frontline is a duel and the benchmark always fills four seats.
 func fixed_match():return match_mode() in [3,4]
@@ -1149,7 +1154,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Standard, Conquest, City start, Frontline or the 2,000-unit benchmark.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."}
+const SETTING_TIPS={"Game mode":"Choose an opening or a special objective. Regicide puts your command tank at risk. Death Match starts with full research and large reserves.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."}
 const SETTING_ROW=54.
 func settings_top():
  return side_panel().end.y-4*SETTING_ROW-8
@@ -1161,6 +1166,9 @@ func settings_panel():
  var floor_era=1 if mode==1 else 0
  var again=func():show_setup(page)
  var modes=[0,1,3] if viewer() else [0,1] if hosting() else [0,1,2,3,4]
+ modes.append_array([REGICIDE,DEATH_MATCH])
+ var rich=mode==DEATH_MATCH
+ var protect=mode==REGICIDE
  # Peaceful computer players would never finish a match among themselves.
  var floor_level=1 if viewer() else 0
  var rows=[
@@ -1168,11 +1176,11 @@ func settings_panel():
   ["Map",db.maps,int(profile.map),func(i):profile.map=i;again.call(),fixed_map],
   ["Map size",SIZES,int(profile.size),func(i):profile.size=i;again.call(),fixed_map],
   ["Difficulty",LEVELS.slice(floor_level),maxi(int(profile.level),floor_level)-floor_level,func(i):profile.level=i+floor_level,mode==4],
-  ["Resources",PLENTY,int(profile.resources),func(i):profile.resources=i,fixed_map],
-  ["Starting era",ERAS.slice(floor_era),maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map],
+  ["Resources",["50,000 each"] if rich else PLENTY,0 if rich else int(profile.resources),func(i):profile.resources=i,fixed_map or rich],
+  ["Starting era",ERAS.slice(floor_era),3 if rich else maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map or rich],
   ["Population limit",POPS.map(func(n):return str(n)),int(profile.pop),func(i):profile.pop=i,fixed_map],
-  ["Victory",VICTORY,int(profile.victory),func(i):profile.victory=i;again.call(),fixed_map],
-  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or int(profile.victory)!=2],
+  ["Victory",["Regicide"] if protect else VICTORY,0 if protect else int(profile.victory),func(i):profile.victory=i;again.call(),fixed_map or protect],
+  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or protect or int(profile.victory)!=2],
   ["Reveal map",REVEAL,2 if viewer() else int(profile.reveal),func(i):profile.reveal=i,fixed_map or viewer()],
   ["Game speed",SPEEDS,int(profile.speed),func(i):profile.speed=i,fixed_map],
  ]
@@ -1185,7 +1193,8 @@ func settings_panel():
   label(row[0],x,y,w,18,12,FADE)
   var opt=choice(row[1],row[2],x,y+18,w,row[3],32)
   opt.disabled=row[4]
-  opt.tooltip_text=SETTING_TIPS[row[0]]
+  var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or protect and row[0] in ["Game mode","Victory"]
+  opt.tooltip_text=MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
  heading(db.maps[int(profile.map)] if mode!=3 else db.maps[0],r.position.x+16,r.position.y+5,r.size.x-32,20)
  var about=label(MAP_INFO[int(profile.map)] if int(profile.map)<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
@@ -1198,6 +1207,7 @@ func start_setup():
   2:play(true,false)
   3:play(false,false,true,true)
   4:play(false,true)
+  REGICIDE,DEATH_MATCH:play(false,false,false,false,match_mode())
 # Everything a room needs, in the form the match engine keeps it.
 func room_options():
  var teams=seat_teams()
@@ -1321,7 +1331,7 @@ func draw_home():
   hud.draw_line(Vector2(cx+s*170,ty),Vector2(cx+s*330,ty),GOLD,2.)
   hud.draw_circle(Vector2(cx+s*336,ty),3.5,GOLD)
 
-func play(city,stress,conquest=false,front=false):
+func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
  clear()
  page="loading"
@@ -1337,7 +1347,7 @@ func play(city,stress,conquest=false,front=false):
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true
- options.merge({"op":"solo","front":front,"conquest":conquest,"city":city,"stress":stress})
+ options.merge({"op":"solo","mode":mode,"front":front,"conquest":conquest,"city":city,"stress":stress})
  send(options)
 
 func inspect():
@@ -1480,6 +1490,10 @@ func lobby_ui():
  clear()
  if in_room():room_ui()
  else:browser_ui()
+func room_mode(r):
+ if r.get("regicide",false):return "Regicide"
+ if r.get("deathMatch",false):return "Death Match"
+ return "Conquest" if r.conquest else "Standard"
 func browser_ui():
  heading("Multiplayer",26,14,size.x*.5,28)
  var r=Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM)
@@ -1502,7 +1516,7 @@ func browser_ui():
  if list.is_empty():label("No games listed. Host a game to invite friends." if status=="" else "",x,y+40,w,32,17,FADE)
  for room in list.slice(0,int((r.end.y-y-10)/44)):
   label(room.name,x+at[0],y,w*.28,36,17)
-  label("Conquest" if room.conquest else "Standard",x+at[1],y,w*.13,36,15,FADE)
+  label(room_mode(room),x+at[1],y,w*.13,36,15,FADE)
   label(db.maps[int(room.map)]+"   ·   "+SIZES[int(room.size)],x+at[2],y,w*.21,36,15,FADE)
   var seats=room.get("seats",[])
   var bots=seats.filter(func(s):return s.bot).size()
@@ -1549,8 +1563,8 @@ func room_ui():
  label(MAP_INFO[int(r.map)],x,side.position.y+34,w,20,13,FADE)
  ask_preview(int(r.map),int(r.size),seats.map(func(s):return int(s.team)))
  var y=side.position.y+56+room_map_height()+4
- var facts=[["Mode",MODES[1] if r.conquest else MODES[0]],["Map size",SIZES[int(r.size)]],["Resources",PLENTY[int(r.resources)]],
-  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
+ var facts=[["Mode",room_mode(r)],["Map size",SIZES[int(r.size)]],["Resources","50,000 each" if r.get("deathMatch",false) else PLENTY[int(r.resources)]],
+  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory","Regicide" if r.get("regicide",false) else VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
   ["Reveal map",REVEAL[int(r.reveal)]],["Game speed",SPEEDS[int(r.speed)-1]],["Computer",LEVELS[int(r.level)]]]
  for j in facts.size():
   var fx=x+w/3.*(j%3)
@@ -1591,6 +1605,7 @@ func friendly(seat):
  var allies=session.get("allies",[])
  return seat>=0 and int(seat)<allies.size() and int(session.seat)<allies.size() and allies[int(seat)]==allies[int(session.seat)]
 func unit_name(u):
+ if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
  return units.get(selected[0]) if selected else null
@@ -1604,7 +1619,7 @@ var delete_held=-1.
 var delete_wait=0.
 func delete_one():
  if watch.on():return false
- var mine=selected.filter(func(id):return units.has(id) and own(units[id]))
+ var mine=selected.filter(func(id):return units.has(id) and own(units[id]) and not units[id][0] in state.get("commandTanks",[]))
  if mine.is_empty():
   delete_held=-1.
   return false
@@ -1761,6 +1776,7 @@ func select_all(mode):
  selected=[]
  for u in units.values():
   if u[1]=="fpv" or not own(u) or db.types[u[1]].get("b",false):continue
+  if mode=="army" and u[0] in state.get("commandTanks",[]):continue
   if mode=="army" and db.types[u[1]].category!="Civil" or mode=="workers" and u[1]=="worker":selected.append(int(u[0]))
   if mode=="idle" and u[1]=="worker" and u[15]=="idle":
    selected=[int(u[0])]
@@ -2027,6 +2043,9 @@ func _unhandled_input(e):
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
+  if e.keycode==KEY_H and e.ctrl_pressed and state.has("commandFocus"):
+   deck.focus_id(int(state.commandFocus))
+   return
   if deck.hotkey(e):return
   match e.keycode:
    KEY_SPACE,KEY_P:flip()
@@ -2183,6 +2202,16 @@ func padlock(p):
  hud.draw_arc(p,13.,0.,TAU,28,GOLD,1.5,true)
  hud.draw_arc(p+Vector2(0,-2),4.,PI,TAU,14,GOLD,2.,true)
  box(p.x-6,p.y-2,12,9,GOLD)
+# Use the displayed pose so the crown follows motion between snapshots.
+func draw_command_tanks():
+ for number in state.commandTanks:
+  var id=int(number)
+  if not units.has(id) or not vis.objs.has(id):continue
+  var shape=band(units[id])
+  var p=shape[0]-Vector2(0,shape[1]+20.)
+  hud.draw_circle(p,12.,Color("0a141ae8"))
+  hud.draw_colored_polygon([p+Vector2(-8,-4),p+Vector2(-4,0),p+Vector2(0,-7),p+Vector2(4,0),p+Vector2(8,-4),p+Vector2(6,5),p+Vector2(-6,5)],GOLD)
+
 func diamond(a,dim,color):
  var corners=[]
  for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:corners.append(screen(a+dim*v*.5))
@@ -2348,6 +2377,7 @@ func paint():
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
    hud.draw_circle(end,5,GOLD)
+ if state.has("commandTanks"):draw_command_tanks()
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
  if dragging:
@@ -2380,6 +2410,7 @@ func paint():
   note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
  var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
  var extra=22 if forecast else 0
+ if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   Ctrl+H finds your command tank"
  if note:
   box(12,42,470,34+extra,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
