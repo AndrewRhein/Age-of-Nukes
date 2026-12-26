@@ -58,6 +58,32 @@ func run_checks():
  print("Pass: 60 Hz motion, angle wrap, repeated ticks and pause in both clock modes")
  quit(0)
 
+func check_projectiles():
+ # Direct fire flies straight from the muzzle; only indirect fire arcs.
+ # tools/fx_test.gd covers muzzles, bursts, bombs and the silo launch.
+ var rounds=preload("res://projectiles.gd")
+ var a=Vector3(2.,.6,1.)
+ var b=Vector3(12.,.14,5.)
+ for k in ["lightTank","tank","heavyTank","destroyer","atGun"]:
+  if rounds.look(k)!="sabot":return false
+ for k in ["sam","samSite","manpad"]:
+  if rounds.look(k)!="sam":return false
+ if rounds.look("rocket")!="rpg" or rounds.look("rifle")!="bullet" or rounds.look("sub")!="torpedo" or rounds.look("missileSub")!="breach":return false
+ for k in ["tank","arty","mortar","mlrs","sub","missileSub","sam","rifle","bradley"]:
+  var style=rounds.look(k)
+  var flight=rounds.duration(style,a.distance_to(b),.9 if rounds.indirect(style) else 0.)
+  if flight<=0.:return false
+  if not rounds.point(a,b,0.,style).is_equal_approx(a):return false
+  if not rounds.point(a,b,1.,style).is_equal_approx(b):return false
+  var mid=rounds.point(a,b,.5,style)
+  if k in ["tank","sub","rifle","bradley"] and not mid.is_equal_approx(a.lerp(b,.5)):return false
+  if rounds.indirect(style) and mid.y<=a.y:return false
+  if k=="missileSub":
+   var start=rounds.point(a,b,.06,style)
+   var descent=rounds.point(a,b,.85,style)
+   if start.x!=a.x or start.y<=a.y or mid.y<=start.y or descent.y>=mid.y or descent.y<=b.y:return false
+ return true
+
 func check_strikes(fx):
  var a=Vector3(20,0,20)
  var b=Vector3(120,0,20)
@@ -113,29 +139,3 @@ func check_tracking(fx):
  target[0]=Vector3(6,1,2)
  fx.advance(.2)
  return fx.puffs.size()>before and fx.puffs[before][0].distance_to(last)<.08 and fx.puffs.back()[0].z>1.
-
-func check_projectiles():
- # Direct fire flies straight from the muzzle; only indirect fire arcs.
- # tools/fx_test.gd covers muzzles, bursts, bombs and the silo launch.
- var rounds=preload("res://projectiles.gd")
- var a=Vector3(2.,.6,1.)
- var b=Vector3(12.,.14,5.)
- for k in ["lightTank","tank","heavyTank","destroyer","atGun"]:
-  if rounds.look(k)!="sabot":return false
- for k in ["sam","samSite","manpad"]:
-  if rounds.look(k)!="sam":return false
- if rounds.look("rocket")!="rpg" or rounds.look("rifle")!="bullet" or rounds.look("sub")!="torpedo" or rounds.look("missileSub")!="breach":return false
- for k in ["tank","arty","mortar","mlrs","sub","missileSub","sam","rifle","bradley"]:
-  var style=rounds.look(k)
-  var flight=rounds.duration(style,a.distance_to(b),.9 if rounds.indirect(style) else 0.)
-  if flight<=0.:return false
-  if not rounds.point(a,b,0.,style).is_equal_approx(a):return false
-  if not rounds.point(a,b,1.,style).is_equal_approx(b):return false
-  var mid=rounds.point(a,b,.5,style)
-  if k in ["tank","sub","rifle","bradley"] and not mid.is_equal_approx(a.lerp(b,.5)):return false
-  if rounds.indirect(style) and mid.y<=a.y:return false
-  if k=="missileSub":
-   var start=rounds.point(a,b,.06,style)
-   var descent=rounds.point(a,b,.85,style)
-   if start.x!=a.x or start.y<=a.y or mid.y<=start.y or descent.y>=mid.y or descent.y<=b.y:return false
- return true
