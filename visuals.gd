@@ -625,6 +625,9 @@ func update(u,dt,time,instant=false):
  var gun=u[6]
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
+ # A hull without a rotating turret uses this heading on the firing
+ # frame too. Keep its course smooth while the gun tracks the target.
+ if sailing:angle=rig.yaw
  var altitude=2.5+sin(time*2.+id)*.048 if air else 0.0
  # A transport helicopter settles and climbs at a steady pace.
  if air and u[1]!="fpv" and d.get("facility","")!="airport":altitude*=1.-smoothstep(0.,1.,float(u[14]))
@@ -692,7 +695,7 @@ func update(u,dt,time,instant=false):
   rig.fire=0.
   rig.last=u[16]
   rig.shots=rig.get("shots",0)+1
- if model and model.get("kit",false) and rig.fire==0. and not model.turret and not sailing:rig.yaw=angle
+ if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
  rig.fire+=dt
  if u[1]=="airport":
   # The simulation opens the hangar doors ahead of a departure and for an
@@ -1155,24 +1158,37 @@ func vehicle_motion(rig,d,u,time):
   rig.trail.position=back+Vector3(0.,.08,0.)
   rig.trail.emitting=moving
 
+# Use the same start/stop control for dust and water trails, including
+# when a hull sinks. The foam has no lingering particles to drain.
+class Wake extends MeshInstance3D:
+ var emitting:bool:
+  get:return visible
+  set(value):visible=value
+
+ func _init(shared):
+  mesh=shared
+  cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 # One shared waterline mesh instead of a particle emitter per ship.
 var wake_mesh
 func update_wake(rig,heading,speed):
  if throttle or speed<.08 or rig.prog>=.5:
-  if rig.has("wake"):rig.wake.visible=false
+  if rig.has("trail"):rig.trail.emitting=false
   return
  if not wake_mesh:
   wake_mesh=PlaneMesh.new()
   var foam=ShaderMaterial.new()
   foam.shader=preload("res://wake.gdshader")
   wake_mesh.material=foam
- if not rig.has("wake"):rig.wake=piece(rig.root,wake_mesh,null)
+ if not rig.has("trail"):
+  rig.trail=Wake.new(wake_mesh)
+  rig.root.add_child(rig.trail)
  var length=minf(3.,speed*1.35)
  var width=rig.model.footprint[1]*rig.model.s
- rig.wake.visible=true
- rig.wake.rotation.y=-rig.yaw
- rig.wake.position=-heading*(rig.length*.43+length*.5)+Vector3.UP*.025
- rig.wake.scale=Vector3(length*.5,1.,width*.52+length*.28)
+ rig.trail.emitting=true
+ rig.trail.rotation.y=-rig.yaw
+ rig.trail.position=-heading*(rig.length*.43+length*.5)+Vector3.UP*.025
+ rig.trail.scale=Vector3(length*.5,1.,width*.52+length*.28)
 
 func trail(rig):
  var p=CPUParticles3D.new()
@@ -1499,7 +1515,6 @@ func retire(f):
  rig.scorched=false
  rig.puffed=0.
  if rig.has("trail"):rig.trail.emitting=false
- if rig.has("wake"):rig.wake.visible=false
  if rig.has("jets"):
   for jet in rig.jets:jet.visible=false
  if death in FALL:

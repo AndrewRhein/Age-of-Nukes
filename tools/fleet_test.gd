@@ -111,31 +111,33 @@ func check_ships():
    var before=rig.root.position.x
    u[3]=10.+.8*j/60.
    u[5]=.25 if (j/6)%2 else -.25
+   if id==2 and j==6:u[16]=1
    vis.update(u,1./60.,j/60.)
    check(rig.root.position.x>before and rig.root.position.x<=u[3]+.00001,"Reverse or overshoot")
    check(absf(rig.yaw)<.2,"Abrupt heading change")
+  if id==2:check(rig.last==1 and rig.fire<1.,"Ship lost its firing frame while turning")
   check(u[3]-rig.root.position.x<.07,"Too far behind at cruise")
-  check(rig.has("wake") and rig.wake.visible and rig.wake.position.x<0. and not rig.has("trail"),"Missing stern foam")
-  check(rig.wake.mesh==vis.objs[1].wake.mesh,"Duplicate wake mesh")
+  check(rig.has("trail") and rig.trail.visible and rig.trail.position.x<0. and rig.trail is MeshInstance3D and rig.trail.emitting,"Missing stern foam")
+  check(rig.trail.mesh==vis.objs[1].trail.mesh,"Duplicate wake mesh")
   rig.prog=1.
   vis.update(u,.016,1.016)
-  check(not rig.wake.visible,"Underwater wake")
+  check(not rig.trail.visible,"Underwater wake")
   rig.prog=0.
   vis.throttle=true
   vis.update(u,.016,1.032)
-  check(not rig.wake.visible,"Distant wake left active")
+  check(not rig.trail.visible and not rig.trail.emitting,"Distant wake left active")
   vis.throttle=false
   vis.update(u,0.,1.032)
   check(is_equal_approx(rig.root.position.x,u[3]),"Paused short of destination")
   u[3]=42.
   vis.update(u,.016,1.048)
-  check(rig.root.position.x==42. and not rig.wake.visible,"Motion trail across replay correction")
+  check(rig.root.position.x==42. and not rig.trail.visible,"Motion trail across replay correction")
   for j in 24:
    u[3]+=.02
    vis.update(u,1./60.,1.05+j/60.)
-  check(rig.wake.visible,"Wake did not resume")
+  check(rig.trail.visible,"Wake did not resume")
   for j in 120:vis.update(u,1./60.,1.45+j/60.)
-  check(not rig.wake.visible,"Wake did not settle")
+  check(not rig.trail.visible,"Wake did not settle")
  for rig in vis.objs.values():rig.root.free()
 
 func _init():
