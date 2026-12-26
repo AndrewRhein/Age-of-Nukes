@@ -1,5 +1,9 @@
 extends SceneTree
 
+class WorldRigs:
+ var objs={1:true,2:true}
+ func remove(id):objs.erase(id)
+
 func _init():
  if not check_projectiles():
   printerr("Projectile timing, path or class failed")
@@ -40,8 +44,59 @@ func _init():
    printerr("Visual channel interpolation failed ",k)
    quit(3)
    return
- print("Pass: 60 Hz motion, angle wrap, repeated ticks and pause in both clock modes")
+ # An otherwise static snapshot can share the authoritative row even
+ # when status changes. Firing and landing transitions still ease on time.
+ var still=[1,"tank",0,13.,10.,.3,.7,100,100,0,12.3,0,false,false,0.,"idle",-1]
+ var newer=still.duplicate()
+ newer[7]=92
+ clock.prev={1:still}
+ clock.following={1:newer}
+ clock.weight=.5
+ if not is_same(clock.sample(still),newer):
+  printerr("A stationary unit did not reuse its newest pose")
+  quit(5)
+  return
+ newer[16]=20
+ var shot=clock.sample(still)
+ if shot[16]!=-1 or shot[7]!=92 or newer[16]!=20:
+  printerr("Reused pose changed the firing frame")
+  quit(6)
+  return
+ clock.weight=1.
+ if not is_same(clock.sample(still),newer):
+  printerr("Interpolation did not reach its exact endpoint")
+  quit(7)
+  return
+ if not check_culling():
+  printerr("The visible unit cache retained the wrong snapshot or camera region")
+  quit(8)
+  return
+ print("Pass: motion, firing frames, pause and viewport culling")
  quit(0)
+
+func check_culling():
+ var field=preload("res://main.gd").new()
+ field.vis=WorldRigs.new()
+ field.size=Vector2(1280.,720.)
+ field.zoom=1.
+ var near=[1,"tank",0,20.,20.]
+ var far=[2,"boat",1,120.,120.]
+ field.focus=Vector2(20.,20.)
+ field.units={1:near,2:far}
+ field.update_units_in_view()
+ var initial=field.units_in_view==[near] and not field.view_dirty and not field.vis.objs.has(2)
+ field.focus=Vector2(120.,120.)
+ field.view_dirty=true
+ field.update_units_in_view()
+ var panned=field.units_in_view==[far] and not field.vis.objs.has(1)
+ var arrived=[2,"boat",1,121.,122.]
+ field.units={2:arrived}
+ field.view_dirty=true
+ field.update_units_in_view()
+ var latest=is_same(field.units_in_view[0],arrived) if field.units_in_view.size()==1 else false
+ for child in [field.world,field.camera,field.hud,field.ui]:child.free()
+ field.free()
+ return initial and panned and latest
 
 func check_projectiles():
  # Direct fire flies straight from the muzzle; only indirect fire arcs.

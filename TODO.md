@@ -13,7 +13,7 @@ These requests supersede older rules in the play guide. Check items off when the
 - [ ] All boats are jittery, container vessels included. Make them move smoothly.
 - [ ] Scale container vessels up 50%.
 - [ ] Many boats get a black, smoke-like circle behind them. Remove it.
-- [ ] Give submarine missiles an explosion on impact.
+- [x] Give submarine missiles an explosion on impact.
 
 ### Trucks and roads
 
@@ -22,10 +22,10 @@ These requests supersede older rules in the play guide. Check items off when the
 
 ### Aircraft, drones and infantry
 
-- [ ] Drone operators need to use their drones more. Find out why they aren't now.
+- [x] Drone operators need to use their drones more. Find out why they aren't now.
 - [ ] Make planes smaller.
-- [ ] Airports heal the units inside them.
-- [ ] Snipers do less damage to armor.
+- [x] Airports heal the units inside them.
+- [x] Snipers do less damage to armor.
 
 ## Construction and workers
 

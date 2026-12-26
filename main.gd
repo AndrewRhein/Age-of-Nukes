@@ -26,6 +26,8 @@ var profile=DEFAULTS.duplicate(true)
 var session={}
 var state={}
 var units={}
+var units_in_view=[]
+var view_dirty=true
 var nodes={}
 var resource_grid
 var survey=0:
@@ -277,6 +279,7 @@ func receive(p):
   clear()
   state={}
   units.clear()
+  units_in_view.clear()
   last_seen.clear()
   scouted_buildings.clear()
   survey=0
@@ -348,6 +351,7 @@ func receive(p):
     vis.remove(nid)
     vis.plant(node)
   units=fresh
+  view_dirty=true
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
   deck.update_data()
   motion.push(p.tick,units)
@@ -483,6 +487,7 @@ func move_camera():
  camera.position=center+VIEW_OFFSET*190
  camera.look_at(center)
  if vis and vis.outlines:vis.outlines.sync(camera,size)
+ view_dirty=true
  update_scene=true
 
 func screen(pt,h=0.):
@@ -499,6 +504,17 @@ func proj(p):
 func on_screen(p,pad):
  var v=screen(p)
  return v.x>=-pad and v.x<size.x+pad and v.y>=-pad and v.y<size.y+pad
+
+# Match visibility uses the snapshot position and the viewport. Neither
+# changes between packets while the camera is still.
+func update_units_in_view():
+ units_in_view.clear()
+ for id in units:
+  var u=units[id]
+  if on_screen(Vector2(u[3],u[4]),170*zoom):
+   units_in_view.append(u)
+  elif vis.objs.has(id):vis.remove(id)
+ view_dirty=false
 
 func adjust_view():
  var win=get_window()
@@ -554,15 +570,13 @@ func _process(dt):
   epilogue=epilogue+dt if state.win!=-1 else 0.
   vis.fx.set_clock(motion.cursor*.1+epilogue)
   vis.throttle=zoom<.81 or (units.size()>155 and zoom<1.6)
-  for u in units.values():
-   var id=int(u[0])
-   if on_screen(Vector2(u[3],u[4]),170*zoom):
-    var pose=motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u
-    if u[1]=="silo" and u[14]>0:
-     pose=u.duplicate()
-     pose[14]=maxf(0.,u[14]+motion.cursor-state.tick)
-    vis.update(pose,0. if state.pause else dt*pace,visual_clock)
-   elif vis.objs.has(id):vis.remove(id)
+  if view_dirty:update_units_in_view()
+  for u in units_in_view:
+   var pose=motion.sample(u) if not db.types[u[1]].get("b",false) or u[1] in ["atGun","flak"] else u
+   if u[1]=="silo" and u[14]>0:
+    pose=u.duplicate()
+    pose[14]=maxf(0.,u[14]+motion.cursor-state.tick)
+   vis.update(pose,0. if state.pause else dt*pace,visual_clock)
   dispatch_effects()
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)

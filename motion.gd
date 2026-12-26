@@ -52,8 +52,15 @@ func sample(u):
  var b=following.get(id)
  if a==null or b==null or is_same(a,b):return b if b!=null else u
  var t=weight
+ # At rest most snapshots differ only in status information we already
+ # read from the newest row. No need for an interpolated copy there.
+ if t>=1.:return b
+ if a[10]==b[10] and a[3]==b[3] and a[4]==b[4] and a[5]==b[5] and a[6]==b[6] and a[14]==b[14] and (a[16]==b[16] or t>=.99):
+  return b
  var pose=b.duplicate()
- for i in [3,4,10]:pose[i]=lerpf(a[i],b[i],t)
+ pose[3]=lerpf(a[3],b[3],t)
+ pose[4]=lerpf(a[4],b[4],t)
+ pose[10]=lerpf(a[10],b[10],t)
  # Slot 14 is a discrete tile frame for structures. Only planes use
  # fractional values, and a touchdown should settle from the last sample.
  if a[14]!=b[14] and a[13]==b[13] and a[1] in ["fighter","jet","cas","bomber","heavyBomber","airlift","awacs","lift"]:
