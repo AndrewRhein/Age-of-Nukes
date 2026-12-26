@@ -1,8 +1,13 @@
 import {regions,nearest} from './regions.mjs'
 import {types} from './roster.mjs'
 
-// Boats, submarines and land units each keep their own map of an order.
-export const medium=u=>types[u.k].sub?'deep':types[u.k].sea?'sea':'land'
+// Forest scouts, infantry, ships and submarines have different blockages.
+export function medium(u){
+ const unit=types[u.k]
+ if(unit.sub)return 'deep'
+ if(unit.sea)return 'sea'
+ return unit.woods?'woods':'land'
+}
 
 // One breadth-first distance map per large move order and movement type.
 // All searches and tie breaks depend only on map state and command order.
@@ -11,30 +16,47 @@ function canStep(open,n,i,dx,dy){
  const j=i+dx+n*dy
  return open[j]===open[i]&&Math.abs(j%n-i%n)<=1&&(!dx||!dy||open[i+dx]&&open[i+n*dy])
 }
-// Each disconnected group gets its own reachable rally point. Costs
-// for different components cannot overlap, so share one array per order.
-function field(map,order,id,n,cost){
- const open=map.labels,queue=new Int32Array(n*n)
+// Give each disconnected group its own rally point. Defer distance
+// calculations until a unit actually asks for a long leg.
+function rally(map,order,id,n){
  const goal=nearest(map,id,n,order)
- let end=1
- cost[goal]=1;queue[0]=goal
- for(let head=0;head<end;head++){
-  const i=queue[head]
-  for(let k=0;k<8;k++){
-   const dx=dirs[k][0],dy=dirs[k][1],j=i+dx+n*dy
-   if(!cost[j]&&canStep(open,n,i,dx,dy)){
-    cost[j]=cost[i]+1
-    queue[end++]=j
-   }
-  }
- }
  const dx=goal%n+.5-order.x,dy=(goal/n|0)+.5-order.y
  const len=Math.hypot(dx,dy)
  // Set the front rank just inside the shore or wall and keep the rear
  // ranks behind it. Don't shift for ordinary clicks on a structure.
- if(len<2||order.target&&len<=(order.width||0)+1)return {x:order.x,y:order.y}
+ if(len<2||order.target&&len<=(order.width||0)+1)return {goal,x:order.x,y:order.y}
  const depth=(Math.abs(dx)*order.rx+Math.abs(dy)*order.ry)/len
- return {x:order.x+dx*(1+depth/len),y:order.y+dy*(1+depth/len),blocked:true}
+ return {goal,x:order.x+dx*(1+depth/len),y:order.y+dy*(1+depth/len),blocked:true}
+}
+
+// Extend the reverse breadth-first search until the requested tile has
+// a distance. All its downhill neighbors have already been discovered.
+// Retain the frontier for the next unit. Disconnected components share the
+// same distance array since no cell can belong to more than one of them.
+function extendField(open,n,id,center,cost,start){
+ if(cost[start])return
+ const queue=center.queue??=[center.goal]
+ let head=center.head??0
+ cost[center.goal]=1
+ while(head<queue.length&&!cost[start]){
+  const i=queue[head++],x=i%n,next=cost[i]+1
+  const east=x+1<n&&open[i+1]===id
+  const west=x>0&&open[i-1]===id
+  const south=open[i+n]===id
+  const north=open[i-n]===id
+  if(east&&!cost[i+1]){cost[i+1]=next;queue.push(i+1)}
+  if(west&&!cost[i-1]){cost[i-1]=next;queue.push(i-1)}
+  if(south&&!cost[i+n]){cost[i+n]=next;queue.push(i+n)}
+  if(north&&!cost[i-n]){cost[i-n]=next;queue.push(i-n)}
+  if(east&&south&&open[i+n+1]===id&&!cost[i+n+1]){cost[i+n+1]=next;queue.push(i+n+1)}
+  if(west&&south&&open[i+n-1]===id&&!cost[i+n-1]){cost[i+n-1]=next;queue.push(i+n-1)}
+  if(east&&north&&open[i-n+1]===id&&!cost[i-n+1]){cost[i-n+1]=next;queue.push(i-n+1)}
+  if(west&&north&&open[i-n-1]===id&&!cost[i-n-1]){cost[i-n-1]=next;queue.push(i-n-1)}
+ }
+ // Drop processed cells in batches. The unprocessed wave is all we
+ // need once distances have been written into the typed array.
+ if(head>=4096||head===queue.length){queue.splice(0,head);head=0}
+ center.head=head
 }
 
 export function approach(world,u,goal,n,sea,range){
@@ -47,9 +69,9 @@ export function approach(world,u,goal,n,sea,range){
  if(!id)return goal
  let group=order[key]
  if(!group||group.version!==world.layout){
-  group=order[key]={cost:new Uint16Array(n*n),centers:[],version:world.layout}
+  group=order[key]={centers:[],version:world.layout}
  }
- const center=group.centers[id]??=field(map,order,id,n,group.cost)
+ const center=group.centers[id]??=rally(map,order,id,n)
  if(!center.blocked)return goal
  if(goal.id===order.target&&order.target){
   // A gun that can already reach the target from this side should
@@ -72,9 +94,14 @@ export function marchPath(world,u,goal,n,sea,range){
  if(!order||goal!==u.dest&&goal!==u.approach&&(!order.target||goal.id!==order.target))return null
  const key=medium(u),group=order[key]
  if(!group)return null
- const cost=group.cost,open=regions(world,u,n,sea).labels
- let i=Math.floor(u.x)+n*Math.floor(u.y)
- if(!cost[i])return null
+ const open=regions(world,u,n,sea).labels
+ const startX=Math.floor(u.x),startY=Math.floor(u.y)
+ let i=startX+n*startY
+ const id=open[i],center=group.centers[id]
+ const distanceSq=(goal.x-startX-.5)**2+(goal.y-startY-.5)**2
+ if(!center||distanceSq<12**2)return null
+ const cost=group.cost??=new Uint16Array(n*n)
+ extendField(open,n,id,center,cost,i)
  const path=[]
  // Pick downhill steps toward each soldier's own slot. Take short legs so
  // changes in walkability can be caught without caching a path per soldier.

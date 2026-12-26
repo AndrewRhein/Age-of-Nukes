@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {World,cell,N} from '../engine/sim.mjs'
 import {regions} from '../engine/regions.mjs'
+import {approach,marchPath} from '../engine/march.mjs'
 import {steer,detour,indexTraffic} from '../engine/traffic.mjs'
 import {types} from '../engine/roster.mjs'
 
@@ -372,3 +373,46 @@ console.log('Pass: cargo waits behind a tactical blockade and resumes when clear
  }
 }
 console.log('Pass: swept contact bounds, wider detours and dense movement match exhaustive pair ordering')
+
+// Keep the reverse search local for battlefield adjustments. A later
+// group member can extend it without changing distances already found.
+{
+ const w=arena(),order={x:120.5,y:90.5,rx:0,ry:0}
+ const u=w.add(0,'rifle',110.5,90.5)
+ u.march=order;u.dest={x:order.x,y:order.y}
+ approach(w,u,u.dest,N,false,.8)
+ assert.equal(marchPath(w,u,u.dest,N,false,.8),null)
+ assert.equal(order.land.cost,undefined,'short move built a distance field')
+ u.x=100.5
+ const leg=marchPath(w,u,u.dest,N,false,.8)
+ assert.equal(leg.at(-1),cell(101,90))
+ const costs=order.land.cost
+ const nearby=costs.reduce((sum,cost)=>sum+Number(cost>0),0)
+ assert(nearby>0&&nearby<N*N/8,'short leg searched distant cells')
+ u.x=55.5
+ assert.equal(marchPath(w,u,u.dest,N,false,.8).at(-1),cell(56,90))
+ assert.equal(order.land.cost,costs,'farther unit discarded existing distances')
+ assert.equal(costs[cell(55,90)],66)
+ assert.equal(costs[cell(100,90)],21)
+ console.log('Pass: short moves skip the distance field and longer legs extend it on demand')
+}
+
+// One shared order can contain a dog and regular infantry. The dog sees
+// through a continuous line of trees while the riflemen remain on this bank.
+for(const dogFirst of [false,true]){
+ const w=arena()
+ for(let y=0;y<N;y++)w.node(100,y,1)
+ const dog=w.add(0,'dog',68.5,98.5)
+ const infantry=troops(w,16,72.5,4)
+ const group=dogFirst?[dog,...infantry]:[...infantry,dog]
+ // The group creation order controls which unit initializes routing first.
+ if(!dogFirst){
+  w.owned.splice(w.owned.indexOf(dog),1)
+  w.owned.push(dog)
+ }
+ send(w,group)
+ run(w,350)
+ assert(dog.x>106.5,'Scout dog inherited the blocked infantry route')
+ assert(infantry.every(u=>u.x<100),'Infantry crossed the forest')
+}
+console.log('Pass: scout dogs and infantry in one formation respect distinct forest access')
