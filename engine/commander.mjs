@@ -103,14 +103,19 @@ function mind(w,p){
  const near=rivals.reduce((a,b)=>!a||gap(b.origin,p.origin)<gap(a.origin,p.origin)?b:a,null)
  m.facing=near?Math.atan2(near.origin.y*.6+mean('y')*.4-p.origin.y,near.origin.x*.6+mean('x')*.4-p.origin.x):0
  m.radius=Math.max(20,Math.min(36,near?gap(near.origin,p.origin)*.42:36))
- // Ground that belongs to a rival by its start or by what has been seen.
- m.rivalLand=a=>{
+ m.rivalLand=landTest(w,p,m)
+ return m
+}
+// Ground that belongs to a rival by its start or by what has been seen.
+// A saved match builds it again (engine/save.mjs).
+export function landTest(w,p,m){
+ const rivals=w.players.filter(q=>!w.allied(q.id,p.id))
+ return a=>{
   const own=gap(a,p.origin)
   for(const q of rivals)if(!q.dead&&gap(a,q.origin)<Math.min(own*.95,60))return true
   for(const e of m.known.values())if(e.b&&gap(a,e)<20)return true
   return false
  }
- return m
 }
 
 export function commandBase(w,p){
