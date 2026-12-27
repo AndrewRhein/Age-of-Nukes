@@ -22,7 +22,7 @@ export function available(b){
  return capacity(b.k)-(b.berths?.size||0)-pending(b)
 }
 function assign(w,u,b){
- if(u.home!==b.id)w.ids[u.home]?.berths?.delete(u.id)
+ if(u.home!==b.id){w.ids[u.home]?.berths?.delete(u.id);u.parkAt=0}
  u.home=b.id
  ;(b.berths??=new Set()).add(u.id)
 }
@@ -221,6 +221,18 @@ export function dispatch(w,b,id){
  if(u?.hp>0&&u.i===b.i&&u.home===b.id&&u.inside===b.id&&fixed(u.k)&&u.flight==='ready')
   u.flight='queued'
 }
+// Never reverse an aircraft on the runway. A flight already under way
+// finishes normally, then parks at this airport instead of relaunching.
+export function cancelLaunch(w,b){
+ if(b.k!=='airport'||!ready(b)||!b.berths)return
+ for(const id of b.berths){
+  const u=w.ids[id]
+  if(!u||u.hp<=0||u.i!==b.i||u.home!==b.id)continue
+  u.resumeFlight=null
+  if(u.flight==='queued')u.flight='ready'
+  if(u.flight!=='ready')u.parkAt=b.id
+ }
+}
 export function release(w,u){
  const b=w.ids[u.home]
  if(b?.strip===u.id)b.strip=0
@@ -236,7 +248,7 @@ function wantDoors(w,b){
  if(a?.flight==='takeoff'&&Math.abs(onLine(b,a,dock(b,false)).along)<1.6*(b.stretch||1))return true
  for(const id of b.berths){
   const u=w.ids[id]
-  if(u&&u.hp>0&&u.inside===b.id&&(u.flight==='queued'||u.flight==='servicing'&&u.wait<=DOOR+1))return true
+  if(u&&u.hp>0&&u.inside===b.id&&(u.flight==='queued'||u.flight==='servicing'&&u.parkAt!==b.id&&u.wait<=DOOR+1))return true
  }
  return false
 }
@@ -248,15 +260,16 @@ export function service(w,b){
  for(const id of b.berths){
   const u=w.ids[id]
   if(!u||u.hp<=0){b.berths.delete(id);continue}
-  if(u.inside!==b.id||u.flight==='ready')continue
+  if(u.inside!==b.id)continue
+  if(b.k==='airport'&&u.hp<u.max)u.hp=Math.min(u.max,u.hp+u.max/SERVICE)
+  if(u.flight==='ready')continue
   const firstLaunch=u.flight==='queued'
-  if(u.wait>0){
-   if(b.k==='airport'&&u.flight==='servicing'&&u.hp<u.max){
-    // Service bays replace damaged parts during the normal turnaround.
-    // Even a nearly destroyed aircraft is restored before its next taxi.
-    u.hp=Math.min(u.max,u.hp+u.max/SERVICE)
-   }
-   u.wait--
+  if(u.wait>0)u.wait--
+  if(!u.wait&&u.parkAt===b.id){
+   w.clearRoute(u);w.idle(u)
+   u.resumeFlight=null;u.parkAt=0;u.flight='ready';u.fuel=MAX_FUEL
+   if(LOAD[u.k])u.bombs=LOAD[u.k]
+   continue
   }
   if(u.wait||!free(w,b)||arrival(w,b))continue
   if(b.k==='airport'&&b.door<DOOR)continue
@@ -389,6 +402,7 @@ export function report(w,u){
 const GROUPS={sortie:()=>true,sortieFighters:k=>k==='fighter'||k==='jet',sortieBombers:k=>!!LOAD[k]||k==='cas'}
 export const sortieMode=mode=>Object.hasOwn(GROUPS,mode)
 function stageDeparture(u,plan){
+ u.parkAt=0
  u.resumeFlight={...plan}
  if(u.flight==='ready')u.flight='queued'
 }
@@ -416,6 +430,7 @@ export function scramble(w,b,mode,x,y,target){
    stageDeparture(u,plan)
    continue
   }
+  u.parkAt=0
   flying.push(u)
  }
  if(flying.length)for(const slot of w.positions(flying,{what:'box'},x,y)){

@@ -23,6 +23,8 @@ class MapInk:
 
 class MapGame extends "res://main.gd":
  var destinations=[]
+ var packet={}
+ func send(data):packet=data
  func move_camera():update_scene=true
  func order(pt,_id):destinations.append(pt)
  func click_map(pt,button=MOUSE_BUTTON_LEFT,down=true):
@@ -88,10 +90,10 @@ func _init():
  var navigated=check_navigation(game)
  game.free()
  if not navigated:
-  printerr("Minimap click, drag or order landed outside the intended area")
+  printerr("Minimap navigation or airport command failed")
   quit(44)
   return
- print("Pass: minimap camera centering, edge drags, orders and post-match navigation")
+ print("Pass: minimap camera centering, edge drags, post-match navigation and canceling airport launches")
  units[3][34]={"phase":"back","load":31,"value":31}
  if deck.job(units[3])!="Route blocked":
   quit(20)
@@ -274,7 +276,7 @@ func check_navigation(game):
  # A pending attack must not consume a camera click after victory.
  game.state.win=0
  game.click_map(deck.map_center)
- return game.minimoving and game.destinations.size()==2
+ return game.minimoving and game.destinations.size()==2 and check_airport(game)
 
 class MarkerInk:
  var calls=[]
@@ -339,3 +341,53 @@ func check_markers(deck):
  if ink.calls.size()!=4:return false
  deck.reset()
  return deck.marker_batches.is_empty()
+
+# Exercise the real action layout and click handler without a model bake.
+class AirportDeck extends "res://command.gd":
+ func icon(_key,_rect,_civ=-1,_dim=false):pass
+ func blocked(_key):return ""
+
+class AirportInk:
+ var labels=[]
+ func draw_rect(_r,_c,_fill=true,_width=1.):pass
+ func draw_line(_from,_to,_c,_width):pass
+ func draw_string(_font,_point,label,_align,_width,_size,_color):labels.append(label)
+
+func check_airport(game):
+ game.sound=false
+ game.state={"win":-1,"dead":false}
+ game.session={"seat":0}
+ game.db={"types":{"airport":{"b":true},"jet":{}}}
+ var deck=AirportDeck.new(game)
+ deck.h=AirportInk.new()
+ var field=[]
+ field.resize(35)
+ field[0]=42
+ field[1]="airport"
+ field[2]=0
+ field[9]=0
+ field[17]=["jet"]
+ game.units={42:field}
+ game.selected=[42]
+ deck.unit=field
+ deck.group=[field]
+ deck.producers=[field]
+ deck.actions()
+ var hits=deck.buttons.filter(func(item):return item[1]==["do","cancelLaunch"])
+ if hits.size()!=1 or "Cancel launches" not in deck.h.labels:return false
+ var r=hits[0][0]
+ for b in deck.buttons:
+  if b[0]!=r and b[0].intersects(r):return false
+ game.intent="sortie"
+ var click=InputEventMouseButton.new()
+ click.button_index=MOUSE_BUTTON_LEFT
+ click.pressed=true
+ click.position=r.get_center()
+ deck.press(click)
+ if game.intent or game.packet.get("op")!="command":return false
+ var order=game.packet.data
+ if order.kind!="up" or order.what!="cancelLaunch" or order.ids!=[42]:return false
+ game.session.watch=true
+ deck.buttons.clear()
+ deck.actions()
+ return not deck.buttons.any(func(item):return item[1]==["do","cancelLaunch"])

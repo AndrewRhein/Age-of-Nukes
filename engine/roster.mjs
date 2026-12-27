@@ -123,18 +123,18 @@ types.fpv={...types.drone,k:'fpv',name:'One-way drone',facility:'operator',pop:0
 unit('strikeDrone','Attack drone','jet','heliport',45,5.1,14,7,16,34,[0,0,40,25],8,'Light surface strikes. Fragile and slow to reload.',{pop:1,age:2})
 unit('apache','Attack helicopter','apache','heliport',180,4.32,14,7.1,33,11,[0,0,125,90],13,'Mobile fire support. Can engage helicopters and drones, not planes. Planes do double damage to it.',{anti:true,rotor:true})
 unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,70],12,'Lifts eight infantry or workers. Sets down on open ground to load and unload.',{carry:8,rotor:true})
-unit('fighter','Fighter','jet','airport',220,8,18,9,68,16,[0,0,135,100],15,'Fast air superiority interceptor.',{only:'air',anti:true})
-unit('jet','Strike fighter','jet','airport',218,6.8,16,7.5,53,13,[0,0,132,95],14,'Multirole fighter. Bombs surface targets and guns down aircraft.',{anti:true})
-unit('cas','Ground attack aircraft','jet','airport',270,5.9,14,6.3,65,15,[0,0,151,105],16,'Close air support against armor.',{against:'armor'})
-unit('bomber','Strategic bomber','bomber','airport',310,5.1,15,6,92,24,[0,0,165,140],17,'Three bombing runs per sortie, each a stick of six bombs. Shift-click successive targets.',{splash:2})
-unit('airlift','Transport aircraft','bomber','airport',345,5.8,13,0,0,0,[0,0,148,92],17,'Carries 32 infantry or vehicles: five main battle tanks or eight personnel carriers. Lands on open ground to load and unload.',{carry:32,vehicles:true})
-unit('awacs','Early warning aircraft','bomber','airport',250,5.3,32,0,0,0,[0,0,130,115],17,'Wide-area airborne surveillance.')
+unit('fighter','Fighter','jet','airport',440,8,18,9,68,16,[0,0,135,100],15,'Fast air superiority interceptor.',{only:'air',anti:true})
+unit('jet','Strike fighter','jet','airport',436,6.8,16,7.5,53,13,[0,0,132,95],14,'Multirole fighter. Bombs surface targets and guns down aircraft.',{anti:true})
+unit('cas','Ground attack aircraft','jet','airport',540,5.9,14,6.3,65,15,[0,0,151,105],16,'Close air support against armor.',{against:'armor'})
+unit('bomber','Strategic bomber','bomber','airport',620,5.1,15,6,92,24,[0,0,165,140],17,'Three bombing runs per sortie, each a stick of six bombs. Shift-click successive targets.',{splash:2})
+unit('airlift','Transport aircraft','bomber','airport',690,5.8,13,0,0,0,[0,0,148,92],17,'Carries 32 infantry or vehicles: five main battle tanks or eight personnel carriers. Lands on open ground to load and unload.',{carry:32,vehicles:true})
+unit('awacs','Early warning aircraft','bomber','airport',500,5.3,32,0,0,0,[0,0,130,115],17,'Wide-area airborne surveillance.')
 // Units of one doctrine only (doctrine.mjs). `look` names the model they borrow
 // until they have their own, `grow` how much larger it is drawn.
-unit('heavyBomber','Heavy bomber','bomber','airport',420,6.3,16,6,300,30,[0,0,420,340,500],34,'Fast. Drops everything on one spot in a single run, twice per sortie. Lethal to a single target.',{splash:1.6,pop:4,look:'bomber',grow:1.18})
+unit('heavyBomber','Heavy bomber','bomber','airport',840,6.3,16,6,300,30,[0,0,420,340,500],34,'Fast. Drops everything on one spot in a single run, twice per sortie. Lethal to a single target.',{splash:1.6,pop:4,look:'bomber',grow:1.18})
 // Flown into their target. An order to attack, or an attack-move, spends them.
 unit('shahed','Heavy one-way drone','jet','heliport',60,4.8,10,.7,430,300,[0,0,90,60,30],12,'Flies into a surface target and explodes. Slow, cheap and easy to shoot down.',{pop:1,age:2,splash:2,oneWay:true,look:'fpv',grow:1.9})
-unit('kamikaze','One-way attack plane','jet','airport',130,7.4,12,.8,950,300,[0,0,190,170,90],18,'An old jet packed with explosives. One flight, one enormous blast.',{pop:1,splash:3,oneWay:true,look:'jet'})
+unit('kamikaze','One-way attack plane','jet','airport',260,7.4,12,.8,950,300,[0,0,190,170,90],18,'An old jet packed with explosives. One flight, one enormous blast.',{pop:1,splash:3,oneWay:true,look:'jet'})
 category=categories[2]
 unit('superTank','Super heavy tank','tank','mill',1250,1.2,11,8.2,150,30,[0,0,430,210,220],36,'The heaviest armor in the war. Slow, expensive and very hard to stop.',{age:2,pop:4,look:'heavyTank',grow:1.32})
 unit('superArty','Super heavy artillery','arty','works',430,1.05,15,17,230,60,[0,0,410,250,220],36,'Outranges every other gun on land. Needs an escort.',{age:2,pop:4,splash:2.4,look:'arty',grow:1.35})

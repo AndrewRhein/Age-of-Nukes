@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {encode,decode} from '../engine/save.mjs'
+import {clone} from '../engine/clone.mjs'
 import {World} from '../engine/sim.mjs'
 import {types} from '../engine/roster.mjs'
 import {available,report,recall,runwayPose,DOOR,doors,space,STICK} from '../engine/airfields.mjs'
@@ -586,3 +588,104 @@ console.log('Pass: airfields turned four ways launch, land and service along the
  assert.equal(fighter.hp,fighter.max)
 }
 console.log('Pass: damaged aircraft repair inside the airport during service')
+
+const cancel=(w,base,i=0)=>w.command(i,{kind:'up',what:'cancelLaunch',ids:[base.id]})
+{
+ const {w,base}=setup()
+ const other=w.add(0,'airport',100.5,88.5)
+ const a=launch(w,base,'fighter'),b=w.spawn(base,'bomber'),c=launch(w,other,'jet')
+ w.command(0,{kind:'go',what:'line sortieBombers',ids:[base.id],x:11500,y:8800})
+ w.recount()
+ run(w,DOOR-1)
+ cancel(w,base,1)
+ assert.equal(b.flight,'queued','rival cannot cancel departures')
+ cancel(w,base);cancel(w,base)
+ assert.equal(a.flight,'ready')
+ assert.equal(b.flight,'ready')
+ assert(!b.resumeFlight)
+ assert.equal(c.flight,'queued')
+ run(w,DOOR)
+ assert.equal(doors(base),0)
+ assert.equal(c.flight,'takeoff')
+ b.hp=b.max/4
+ run(w,50)
+ assert.equal(b.hp,b.max,'parked aircraft should repair too')
+ dispatch(w,base,b)
+ run(w,DOOR)
+ assert.equal(b.flight,'takeoff')
+ assert.equal(b.job,'idle','canceled destination must not survive dispatch')
+ cancel(w,base)
+ run(w,60)
+ assert.equal(b.flight,'airborne','never interrupt runway traffic')
+ b.hp=1
+ recall(w,b)
+ for(let n=0;n<360&&!b.inside;n++)w.step()
+ assert.equal(b.inside,base.id)
+ run(w,12)
+ assert(b.hp>1&&b.hp<b.max)
+ // A rewind or rejoin during repairs must not restart a canceled flight.
+ const rewind=clone(w),back=decode(encode(rewind))
+ run(w,65)
+ for(const copy of [rewind,back]){
+  run(copy,65)
+  assert.deepEqual(report(copy,copy.ids[base.id]),report(w,base))
+ }
+ assert.equal(b.flight,'ready')
+ assert.equal(b.hp,b.max)
+ assert.equal(b.fuel,960)
+ assert.equal(b.bombs,3)
+ assert.equal(report(w,base).planes.find(p=>p[0]==='bomber')[4],b.id)
+}
+{
+ const {w,base}=setup()
+ const jet=launch(w,base,'jet')
+ w.recount()
+ run(w,65)
+ recall(w,jet)
+ for(let n=0;n<360&&!jet.inside;n++)w.step()
+ assert.equal(jet.flight,'servicing')
+ cancel(w,base)
+ w.command(0,{kind:'go',what:'line sortieFighters',ids:[base.id],x:11500,y:8800})
+ run(w,50)
+ assert.equal(jet.flight,'takeoff','fresh orders override parking after service')
+ assert.equal(jet.dest.x,115)
+}
+console.log('Pass: cancel queued and repeat launches, finish runway rolls, park after repairs and resume on new orders')
+
+// Airfield aircraft only. Helicopters and drone classes retain their own stats.
+for(const [k,hp] of Object.entries({fighter:440,jet:436,cas:540,bomber:620,airlift:690,awacs:500,
+ heavyBomber:840,kamikaze:260,apache:180,shahed:60}))assert.equal(types[k].hp,hp,k)
+for(const k of ['kamikaze','shahed']){
+ const {w}=setup()
+ const u=w.add(0,k,90,90)
+ w.recount()
+ for(let tick=0;tick<120;tick++){
+  if(tick===40)w.command(0,{kind:'go',ids:[u.id],x:11000,y:9000})
+  if(tick===60)w.command(0,{kind:'stop',ids:[u.id]})
+  const {x,y,angle}=u
+  w.step()
+  assert(u.move&&Math.hypot(u.x-x,u.y-y)>.2,k+' hovered on tick '+tick)
+  assert(turned(angle,u.angle)<=.201,k+' pivoted in place')
+  assert(u.hp>0&&!u.landed&&!u.inside)
+ }
+}
+console.log('Pass: plane durability and continuous one-way flight before, during and after orders')
+
+// A staggered four-plane crossing through the center of one defender’s arc.
+// Count kills after projectile travel, before the wing can circle for another pass.
+for(const era of [1,2])for(const [k,expected] of Object.entries({sam:2,samSite:2,aa:1,flak:1})){
+ const w=new World({players:[{civ:3},{civ:3}],map:0,seed:19,era})
+ const gun=w.add(0,k,100,100)
+ gun.stance='stand'
+ const wing=[0,1,2,3].map(n=>{
+  const u=w.add(1,'bomber',72-n*2,96+n*2)
+  u.angle=0;u.stance='passive'
+  w.order(u,152,u.y,null,false)
+  return u
+ })
+ w.recount()
+ run(w,122)
+ assert.equal(wing.filter(u=>u.hp<=0).length,expected,k+' versus era '+era)
+ assert(wing.every(u=>u.hp<=0||u.x>125),'survivors completed the pass')
+}
+console.log('Pass: single SAM and AA defenses against bomber flyovers in two eras')

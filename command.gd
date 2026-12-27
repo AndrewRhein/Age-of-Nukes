@@ -636,7 +636,12 @@ func actions():
  var corner=not building and not "demolition" in slots and not g.watch.on() and g.selected.any(func(id):return g.units.has(id) and g.own(g.units[id]) and not g.units[id][0] in g.state.get("commandTanks",[]))
  if not building:
   txt(title,21,top+29,19,GOLD,166 if not corner else 140,TITLE)
-  right(suffix,172 if not corner else 146,top+28,104,11,IVORY)
+  if "sortie" in slots:
+   var cancel=Rect2(138,top+9,111,24)
+   var tip="Stop queued launches. Flights already rolling or airborne finish and park here after service. Production and rally points stay set."
+   frame(cancel,pressable(cancel,["do","cancelLaunch"],["info","Cancel launches",tip]),false)
+   center("Cancel launches",cancel.position.x,top+25,cancel.size.x,12,IVORY)
+  else:right(suffix,172 if not corner else 146,top+28,104,11,IVORY)
  if corner:
   var dr=Rect2(254,top+9,24,24)
   frame(dr,pressable(dr,["do","demolition"],["demolition","","Del"],true),false)
@@ -1529,6 +1534,10 @@ func activate(k,batch):
   g.set_place("")
   engineering=k=="engineering"
   page=2
+  return
+ if k=="cancelLaunch":
+  g.set_place("")
+  g.give("up",k)
   return
  if k in SORTIES:
   g.set_place("")

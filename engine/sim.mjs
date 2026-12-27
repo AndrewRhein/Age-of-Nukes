@@ -8,7 +8,7 @@ import * as scorpion from './scorpion.mjs'
 import * as naval from './naval.mjs'
 import * as air from './airfields.mjs'
 import * as transport from './transport.mjs'
-import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
+import {advantage,reload,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,GATE} from './barriers.mjs'
@@ -538,6 +538,10 @@ export class World{
   return
  }
  if(!a)return;
+ if(kind==='up'&&k==='cancelLaunch'){
+  for(const field of units)air.cancelLaunch(this,field)
+  return
+ }
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
@@ -1031,7 +1035,7 @@ export class World{
  return path
  }
  moveTo(u,o,range=.47){
- if(air.fixed(u.k)&&!u.landed)return air.fly(this,u,o)
+ if((air.fixed(u.k)||types[u.k].oneWay)&&!u.landed)return air.fly(this,u,o)
  const d=spec(this.players[u.i],u.k);let target=o;
  if(!d.air){
  const original=o
@@ -1283,7 +1287,7 @@ export class World{
  if(u.cd>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
  // Fixed wings fire short bursts on each pass at a ground target.
- u.cd=air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay;
+ u.cd=air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):reload(d,t.k);
  if(d.sub)naval.ping(this,u)
  let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
@@ -1358,6 +1362,14 @@ export class World{
    if(u.x===x&&u.y===y)air.fly(this,u)
    u.move=true
   }
+  return
+ }
+ // One-way aircraft have no runway or fuel cycle. Keep flying while
+ // awaiting orders and when a waypoint or target disappears.
+ if(d.oneWay){
+  const x=u.x,y=u.y
+  this.stepOrders(u,p,d)
+  if(u.hp>0&&u.x===x&&u.y===y)air.fly(this,u)
   return
  }
  this.stepOrders(u,p,d)

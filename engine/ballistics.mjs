@@ -6,12 +6,28 @@ import {spec} from './doctrine.mjs'
 // uses this for every round. Computer players read the same numbers.
 // Share of a tank round's power that reaches each soldier in its blast.
 const BLAST=.6
+// Bombers present a large target. Mobile crews track them with short
+// salvos, while fixed flak fires a heavier round at a slower cadence.
+const bomber=k=>k==='bomber'||k==='heavyBomber'
+export function reload(d,against){
+ if(bomber(against)){
+  if(d.k==='sam')return Math.ceil(d.delay*3/8)
+  if(d.k==='aa')return Math.ceil(d.delay*.6)
+  if(d.k==='flak')return d.delay+1
+ }
+ return d.delay
+}
 export function advantage(k,against){
  const d=types[k],v=types[against]
  let f=1
  if(k==='rocket')f*=v.b||v.armor?2:.6
  if(d.melee&&(v.b||v.armor||v.sea))f*=.3
  if(k==='aa'&&v.air)f*=2.5
+ if(bomber(against)){
+  if(k==='sam'||k==='samSite')f*=4.1
+  if(k==='aa')f*=7
+  if(k==='flak')f*=11.25
+ }
  // Planes tear helicopters apart.
  if(v.rotor&&d.air&&d.facility==='airport')f*=2
  if(k==='rifle'&&(v.armor||v.b))f*=.55
