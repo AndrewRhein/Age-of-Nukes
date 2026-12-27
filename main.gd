@@ -47,6 +47,7 @@ const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,
 var profile=DEFAULTS.duplicate(true)
 var session={}
 var wonder_index=0
+var objective_names={}
 var state={}
 var units={}
 var units_in_view=[]
@@ -383,6 +384,7 @@ func receive(p):
   deck.reset()
   watch.reset()
   wonder_index=0
+  objective_names.clear()
   formation="unit"
   intent=""
   motion.reset(p.online)
@@ -2225,15 +2227,7 @@ func _unhandled_input(e):
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
-  if e.keycode==KEY_H and e.ctrl_pressed and state.has("wonder"):
-   visit_wonder()
-   return
-  if e.keycode==KEY_H and e.ctrl_pressed and state.has("hill"):
-   center_at(Vector2(state.hill.x,state.hill.y))
-   return
-  if e.keycode==KEY_H and e.ctrl_pressed and state.has("commandFocus"):
-   deck.focus_id(int(state.commandFocus))
-   return
+  if e.keycode==KEY_H and e.ctrl_pressed and visit_objective():return
   if deck.hotkey(e):return
   match e.keycode:
    KEY_SPACE,KEY_P:flip()
@@ -3711,6 +3705,16 @@ func draw_wonders():
   deck.wonder_star(hud,point-Vector2(70,0),10.,vis.palette[int(site.i)])
   caption(wonder_clock(site),point+Vector2(-52,5),14,GOLD,136)
 
+# Both HUD buttons and Ctrl+H use the current snapshot. A Wonder may
+# have fallen or the command tank may have boarded a transport since draw.
+func visit_objective():
+ if over():return false
+ if state.has("wonder"):visit_wonder()
+ elif state.has("hill"):center_at(Vector2(state.hill.x,state.hill.y))
+ elif state.has("commandFocus"):deck.focus_id(int(state.commandFocus))
+ else:return false
+ return true
+
 func visit_wonder():
  var sites=state.wonder.sites
  if sites:
@@ -3722,7 +3726,7 @@ func visit_wonder():
   if own(u) and u[1]=="university" and not u[9]:
    deck.focus_id(int(u[0]))
    return
- deck.flash("Build a University in the 2000s or later.")
+ deck.flash("No completed University for this player." if watch.on() else "Build a University in the 2000s or later.")
 
 func wonder_clock(site):
  if state.tick>=site.end:return "Complete"
@@ -3730,12 +3734,24 @@ func wonder_clock(site):
  var seconds=maxi(0,ceili(((site.ready if building else site.end)-state.tick)*.1))
  return "%s   %d:%02d"%["Building" if building else "Defending",int(seconds/60),seconds%60]
 
+# Leave room for "Defending", the clock and Ctrl+H even with wide names.
+# Measure each commander once, outside the steady-state draw path.
+func objective_name(seat):
+ var name=session.players[int(seat)].name
+ if not objective_names.has(name):
+  var short=name.left(18)
+  while short and ThemeDB.fallback_font.get_string_size(short+("…" if short!=name else ""),HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>136:
+   short=short.left(-1)
+  objective_names[name]=short+("…" if short!=name else "")
+ return objective_names[name]
+
 func wonder_status():
  var plan=state.wonder
  if not plan.sites:
+  if watch.on():return "No active Wonder   ·   Find University   ·   Ctrl+H"
   return ("Defend" if plan.hold else "Race")+"   ·   Start a Wonder at a University   ·   Ctrl+H"
  var first=plan.sites[0]
- var name=session.players[int(first.i)].name.left(16)
+ var name=objective_name(first.i)
  if plan.sites.size()>1 and plan.sites[1].end==first.end:name="Joint lead"
  return "Wonder   ·   %s   ·   %s   ·   Ctrl+H"%[name,wonder_clock(first)]
 
@@ -3743,7 +3759,7 @@ func hill_status(h):
  var side=int(h.side)
  var owner="Neutral"
  if side>=100:owner="Team %d"%(side-100)
- elif side>=0:owner=session.players[side].name.left(18)
+ elif side>=0:owner=objective_name(side)
  var remaining=ceili((h.goal-h.held)/10.)
  var status="   ·   Contested" if h.contested else ""
  return "Hill   ·   %s%s   ·   %d:%02d   ·   Ctrl+H"%[owner,status,int(remaining/60),remaining%60]
@@ -3774,7 +3790,9 @@ func objective_rect(has_note):
 func draw_strategic(has_note=false):
  if (state.has("hill") or state.has("wonder")) and state.win==-1 and not state.dead:
   var r=objective_rect(has_note)
+  desk.objective_area=r
   box(r.position.x,r.position.y,r.size.x,r.size.y,INK)
+  hud.draw_rect(r,GOLD if r.has_point(mouse) else desk.LINE,false,1.)
   caption(wonder_status() if state.has("wonder") else hill_status(state.hill),r.position+Vector2(12,21),15,GOLD,434)
  var banners=[]
  var deadline=state.get("deadline")

@@ -14,6 +14,7 @@ var page=""
 var channel=false
 var chart=1
 var regions=[]
+var objective_area=Rect2()
 var g
 var cue=preload("res://field_sound.gd").new()
 var latest=-1
@@ -25,6 +26,7 @@ func reset():
  channel=false
  latest=-1
  regions.clear()
+ objective_area=Rect2()
  cue.reset()
 
 func receive(packet,previous):
@@ -113,6 +115,7 @@ func mouse(e):
     "details":g.show_results(0)
     "chart":chart=action[1]
     "jump":jump(action[1])
+    "objective":g.visit_objective()
     "give":
      send("/give %d %d %d"%[action[1],action[2],500 if e.shift_pressed else 100])
      cue.play(g,"order")
@@ -122,12 +125,12 @@ func mouse(e):
 func label(text,x,y,w,color=TEXT,font_size=14,font=FACE):
  g.hud.draw_string(font,Vector2(x,y),str(text),HORIZONTAL_ALIGNMENT_LEFT,w,font_size,color)
 
-func button(r,text,action,active=false):
+func button(r,text,action,active=false,font_size=13):
  regions.append([r,action])
  var hot=r.has_point(g.mouse)
  g.hud.draw_rect(r,Color("314d56") if hot or active else Color("172d38fa"))
  g.hud.draw_rect(r,GOLD if hot or active else LINE,false,1.)
- g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,13,GOLD if hot or active else TEXT)
+ g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,GOLD if hot or active else TEXT)
 
 func objective():
  match g.session.get("victory","conquest"):
@@ -163,10 +166,14 @@ func draw():
   if g.state.has("report"):button(Rect2(g.size.x-146,44,132,29),"F3   Statistics",["page","results"])
   elif not g.watch.on():button(Rect2(g.size.x-146,44,132,29),"F3   Players",["page","teams"])
   return
+ # The public countdown moves below placement hints on narrow screens.
+ if g.state.has("hill") or g.state.has("wonder"):regions.append([objective_area,["objective"]])
  if g.watch.on():return
  var x=g.size.x-299
  g.box(x,40,287,31,INK)
- label(objective(),x+10,61,198,GOLD,12)
+ if g.state.has("commandFocus") or g.state.has("hill") or g.state.has("wonder"):
+  button(Rect2(x+4,43,199,25),objective(),["objective"],false,12)
+ else:label(objective(),x+10,61,198,GOLD,12)
  button(Rect2(x+207,43,36,25),"F1",["page","help"])
  button(Rect2(x+247,43,36,25),"F3",["page","teams"])
  var y=79
