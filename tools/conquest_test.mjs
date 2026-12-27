@@ -190,7 +190,7 @@ for(const count of [120,250,500]){
  const columns=count>=250?20:10
  const w=new World({map:0,seed:921,players:[{civ:1},{civ:0}]})
  w.land.fill(1);w.fields.fill(0);w.block.fill(0)
- for(let y=40;y<166;y++)if(y<100||y>108)w.add(0,'wall',104.5,y+.5)
+ for(let y=40;y<166;y++)if(y<100||y>108)w.add(0,'reinforced',104.5,y+.5)
  const troops=Array.from({length:count},(_,i)=>w.add(0,i%6===0?'tank':'rifle',70+(i%columns)*1.4,92+Math.floor(i/columns)*1.4))
  w.recount()
  w.command(0,{kind:'go',ids:troops.map(a=>a.id),what:'box',x:13100,y:10400})

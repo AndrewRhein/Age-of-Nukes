@@ -5,7 +5,7 @@
 import {nations,types} from './roster.mjs'
 
 // Everything that builds machines. Barracks and headquarters train people.
-export const factories=new Set(['mill','works','garage','airport','heliport','droneBase','port','shipyard'])
+export const factories=new Set(['mill','works','garage','airport','heliport','port','shipyard'])
 // Cheap or walkable pieces are not "buildings" for the per-building bonuses.
 const pieces=new Set(['wall','reinforced','gate','pipe','road','bridge','field','runway'])
 const guns=new Set(['arty','mlrs','superArty'])

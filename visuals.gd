@@ -577,7 +577,8 @@ static func air_size(k):
  var scale=1. if k in ["apache","lift","drone","strikeDrone"] else .85
  return 2.05*scale*pow(AIR_LENGTH[k]/19.,.55)
 
-const CARGO_SCALE=1.5
+# 30% smaller than before (was 1.5).
+const CARGO_SCALE=1.05
 func make(u):
  var id=int(u[0])
  var k=u[1] if db.catalog.has(u[1]) or unit_defs[u[1]].has("look") else unit_defs[u[1]].get("art",u[1])
@@ -971,10 +972,13 @@ func site_tile(model,frame):
 # traffic, retaining one tile of run per straight and dead end so a cut
 # stays visible. Turns and junctions meet both axes at full width.
 # Variants follow ROAD_FRAMES in engine/barriers.mjs.
+# Roads draw 30% narrower than their two-tile lane; pieces still overlap
+# along their length so a line of them reads as one road.
+const ROAD_WIDTH=.7
 static func road_scale(variant):
- if variant in [0,11,13]:return Vector3(2.,1.,1.)
- if variant in [1,12,14]:return Vector3(1.,1.,2.)
- return Vector3(2.,1.,2.)
+ if variant in [0,11,13]:return Vector3(2.,1.,ROAD_WIDTH)
+ if variant in [1,12,14]:return Vector3(ROAD_WIDTH,1.,2.)
+ return Vector3(2.,1.,2.)*ROAD_WIDTH
 
 func damage_point(rig,frame,index):
  var tile=site_tile(rig.model,frame)

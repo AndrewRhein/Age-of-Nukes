@@ -80,7 +80,7 @@ func test():
   await press(find(Button,"Start Game"))
   while game.page!="game" or not game.state:await process_frame
   if not check(game.session.players.size()==12,"Twelve players in the match"):return
-  if not check(game.vis.mapn==int(game.session.n) and game.vis.mapn==(248 if size else 176 if game.vis.mapn==176 else game.vis.mapn),"Map size"):return
+  if not check(game.vis.mapn==int(game.session.n) and game.vis.mapn==(312 if size else 224 if game.vis.mapn==224 else game.vis.mapn),"Map size"):return
   if not check(game.vis.surface.mesh.size.x==game.vis.mapn,"Ground does not match the map"):return
   game.leave()
   game.setup_ui()

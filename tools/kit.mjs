@@ -400,6 +400,8 @@ function realize(batches,parts={},kind=0,flying=false){
 // with them so a convoy keeps the same triangle budget.
 const TRUCK_SCALE=2
 function mobile(k,config,folder,types,catalog,encode,mounts){
+ // A unit taken out of the game keeps its model files but is not baked.
+ if(!types[k])return
  const [id,ratio,yaw,socket,tip,from]=config
  folder=from||folder
  const model=load(folder,id),{root,spec,groups}=model,d=types[k]
@@ -1024,6 +1026,8 @@ function siteStates(k,slot){
  const turns=e.variants.length>1?e.variants.map((_,row)=>{const {work,ruin,ruin2}=spriteTile(e,row);return {work,ruin,ruin2,face:spriteFrame(e,e.variants[row],'build')}}):undefined
  return {slot,portrait,portraitSpan:v.span,portraitAnchor:v.anchor,work,ruin,ruin2,...(turns?{turns}:{})}
 }
+// Taken out of the game on Dec 27; their art stays in the repository.
+const REMOVED=new Set(['dock','power','lookout','outpost','wall','research','droneBase'])
 function standardSites(types,catalog){
  const skins={}
  for(const [key,e] of Object.entries(sprites)){
@@ -1031,6 +1035,8 @@ function standardSites(types,catalog){
   if(['atGun','flak','silo','airport'].includes(k))continue
   // Ground art under every oil reserve: no portrait, no states, drawn by visuals.gd.
   if(k==='oilfield'){catalog.oilfield={kit:true,flat:true,name:e.name,source:standard+'/oilfield',...spriteTile(e,0),footprint:e.footprint};continue}
+  // Buildings taken out of the game keep their sprite sheets but are not baked.
+  if(!types[k]&&REMOVED.has(k))continue
   if(!types[k])throw Error('Unknown building '+k)
   const variants=e.variants.map((_,row)=>spriteTile(e,row))
   // Open gates share the closed gate's site and wrecks on the same axis.
@@ -1038,7 +1044,14 @@ function standardSites(types,catalog){
   if(k==='field')variants[0].slot=e.variants[0].frames.grow1
   const portrait=next++
   spritePortrait(e,e.variants[0],portrait)
-  const footprint=k==='gate'?[1,6]:['wall','reinforced'].includes(k)?[1,1]:e.footprint
+  // The market's art was drawn for a 6 x 6 lot; the lot is smaller now, so
+  // the picture, its building stages and its wrecks shrink to fit.
+  const fit=k==='market'?types[k].size/Math.max(...e.footprint):1
+  if(fit!==1)for(const t of variants){
+   for(const f of [t,...(t.work||[]),t.ruin,t.ruin2])if(f)f.span*=fit
+   if(t.fire)t.fire=t.fire.map(p=>p.map(c=>+(c*fit).toFixed(4)))
+  }
+  const footprint=k==='gate'?[1,6]:['wall','reinforced'].includes(k)?[1,1]:e.footprint.map(x=>+(x*fit).toFixed(4))
   const tile={kit:true,flat:true,name:e.name,source:standard+'/'+e.variants[0].id,...variants[0],portrait,footprint,tip:null,turret:false}
   if(e.skin){(skins[k]??=[]).push(tile);continue}
   if(variants.length>1)tile.variants=variants.map(v=>({...v,portrait}))

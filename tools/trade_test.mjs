@@ -25,8 +25,9 @@ function run(w,n,done=()=>false){
 // Plates are named by their upper left tile, on the even grid.
 const road=(w,x,y)=>w.add(0,'road',x+1,y+1)
 function depots(w){
- // Markets are 6 x 6: a covers x 74-79, b covers x 112-117, both rows 83-88.
- const a=w.add(0,'market',77,86),b=w.add(0,'market',115,86)
+ // Markets are 4 x 4: a covers x 76-79, b covers x 112-115, both rows 85-88,
+ // so the roads beside them at x 80 and 110 touch their sides.
+ const a=w.add(0,'market',78,87),b=w.add(0,'market',114,87)
  w.recount()
  return [a,b]
 }
@@ -124,12 +125,12 @@ console.log('Pass: two-way convoy through bends, shared directions')
 {
  const w=arena(),p=w.players[0]
  w.land.fill(0);w.terrain.fill(-9)
- const a=w.add(0,'port',80,90),b=w.add(1,'dock',108,90)
+ const a=w.add(0,'port',80,90),b=w.add(1,'port',108,90)
  for(let y=0;y<99;y++)w.land[cell(95,y)]=1
  order(w,a,'go',b)
  const u=w.spawn(a,'cargo')
  w.recount()
- assert(w.orders(a).includes('cargo')&&types.dock.train.includes('cargo'))
+ assert(w.orders(a).includes('cargo')&&types.port.train.includes('cargo'))
  let maxY=0
  let angle=u.angle
  // Container vessels crawl at under a third of their old speed.
@@ -197,7 +198,7 @@ console.log('Pass: terminal trimming, equal pay for bypass, ambush, parked armor
 // lane used to trap both directions on the same waypoint for over a minute.
 {
  const w=new World({players:[{civ:0},{civ:1}],city:true,map:2,seed:301})
- const a=w.owned.find(u=>!u.i&&u.k==='dock'),b=w.owned.find(u=>!u.i&&u.k==='port')
+ const [a,b]=w.owned.filter(u=>!u.i&&u.k==='port')
  const p=w.players[0],start=p.stock[2],ships=[]
  for(let tick=0;tick<4100;tick++){
   if(tick%375===0&&ships.length<6){

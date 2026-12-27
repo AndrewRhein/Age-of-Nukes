@@ -81,7 +81,7 @@ func run():
  var fog=Marshalls.base64_to_raw(game.state.fog)
  var inspected=false
  for node in game.nodes.values():
-  if node[5]!=2 or fog[floori(node[1])+208*floori(node[2])]!=255:continue
+  if node[5]!=2 or fog[floori(node[1])+int(game.vis.mapn)*floori(node[2])]!=255:continue
   var metal=Vector2(node[1],node[2])
   game.center_at(metal)
   await process_frame
@@ -102,9 +102,11 @@ func run():
   return
  game.selected=[worker]
  game.refresh()
- # Drag across the guaranteed clear area southeast of the starting barn.
- var strip=Vector2(49.5,61.5)
- game.set_place("wall")
+ # Drag across the guaranteed clear area southeast of the starting barn,
+ # placed from the headquarters so it holds on every map size.
+ var hq=game.units.values().filter(func(u):return u[1]=="hq" and game.own(u))[0]
+ var strip=Vector2(hq[3],hq[4])+Vector2(6.,5.)
+ game.set_place("reinforced")
  game.center_at(strip)
  var drag=InputEventMouseButton.new()
  drag.button_index=MOUSE_BUTTON_LEFT
@@ -115,7 +117,7 @@ func run():
  drag.position=game.screen(strip+Vector2(3,0))
  game._unhandled_input(drag)
  while game.state.stock==before:await process_frame
- if game.units.values().filter(func(u):return u[1]=="wall" and u[9]>0).size()!=4 or game.state.stock[1]!=before[1]-48:
+ if game.units.values().filter(func(u):return u[1]=="reinforced" and u[9]>0).size()!=4 or game.state.stock[1]!=before[1]-4*int(game.db.types.reinforced.cost[1]):
   quit(12)
   return
  print("Pass: steel inspection and wall drag through the paused game UI")

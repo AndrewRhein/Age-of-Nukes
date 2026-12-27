@@ -8,14 +8,15 @@ export const MONEY=4
 // correspond to the 2000s. Branches can be capped individually by country.
 export const starts={
  rifle:0,mg:0,scout:0,rocket:0,mortar:0,manpad:1,sniper:1,
- lightTank:0,tank:0,heavyTank:1,bradley:1,destroyer:1,arty:0,mlrs:1,aa:0,
+ lightTank:0,tank:0,heavyTank:1,destroyer:1,arty:0,mlrs:1,aa:0,
  humvee:1,lav:1,apc:1,boat:0,corvette:1,frigate:1,ship:1,
  fighter:1,jet:1,cas:1,bomber:1,apache:1
 }
 export const lines=Object.keys(starts)
-const requires={heavyTank:'armory',special:'armory',mlrs:'armory',sam:'research',
- strikeDrone:'research',awacs:'research',missileSub:'research',carrier:'airport',
- shipyard:'port',droneBase:'research',academy:'camp'}
+// The armory took in the military research center and its requirements.
+const requires={heavyTank:'armory',special:'armory',mlrs:'armory',sam:'armory',
+ strikeDrone:'armory',awacs:'armory',missileSub:'armory',carrier:'airport',
+ shipyard:'port',academy:'camp'}
 const studies={missileSub:'sensors',strikeDrone:'sensors',sam:'sensors',special:'guns',battleship:'armorTech'}
 export const tierKey=(k,i)=>k+'Tier'+(i+1)
 export function tier(p,k){

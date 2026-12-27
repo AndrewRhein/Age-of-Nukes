@@ -117,7 +117,7 @@ near(s(DE,'arty').range,types.arty.range*1.1);near(s(DE,'arty').cost[2],types.ar
  for(const extra of [{conquest:true}]){const c=match(DE,UK,extra);assert(!c.owned.some(u=>u.i===0&&u.k==='lightTank'))}
 }
 // ---- France
-near(s(FR,'rifle').hp,95);near(s(FR,'rifle').range,4.73);near(s(FR,'truck').speed,types.truck.speed*1.2);assert.equal(s(FR,'tank'),types.tank)
+near(s(FR,'rifle').hp,95);near(s(FR,'rifle').range,4.73);near(s(FR,'humvee').speed,types.humvee.speed*1.2);assert.equal(s(FR,'tank'),types.tank)
 near(sight({k:'rifle'},{civ:FR,tech:{}}),11)
 { // Idle units answer a neighbor's fight beyond their own sight.
  for(const [civ,joins] of [[FR,true],[UK,false]]){

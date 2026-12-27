@@ -5,7 +5,8 @@ const w=new World({players:nations.map(([name],civ)=>({name,civ})),map:0,seed:81
 const p=w.players[0],run=n=>{while(n--)w.step()}
 const train=(a,k)=>w.command(0,{ids:[a.id],kind:'train',what:k,x:0,y:0})
 const add=k=>{const a=w.add(0,k,73+w.owned.length%12,80);w.recount();return a}
-assert.equal(lines.length,27)
+// Dec 27: the infantry fighting vehicle line is gone (was 27).
+assert.equal(lines.length,26)
 for(const d of Object.values(types)){
  if(d.requires)assert(types[d.requires]?.b&&types[d.requires].age<=d.age,d.k)
  if(d.study)assert(types[d.study]?.tech&&types[d.study].age<=d.age,d.k)
@@ -28,7 +29,7 @@ for(const nation of w.players){
  }
 }
 p.tech={};p.era=2;p.stock.fill(50000)
-const works=add('works'),research=add('research')
+const works=add('works'),research=add('armory')
 train(works,'sam')
 assert.equal(works.q.length,0)
 assert.match(requirement(p,types.sam,types),/Optics/)

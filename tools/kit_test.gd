@@ -339,7 +339,10 @@ func test():
       var stretch=rig.sprite.scale/m.variants[index].span
       var across_x=index in [0,11,13]
       var across_z=index in [1,12,14]
-      if not stretch.is_equal_approx(Vector3(1. if across_z else 2.,1.,1. if across_x else 2.)):
+      # Roads are drawn 30% narrower: straight pieces across, junctions all round.
+      var w=vis.ROAD_WIDTH
+      var want=Vector3(w if across_z else 2. if across_x else 2.*w,1. if across_x or across_z else w,w if across_x else 2. if across_z else 2.*w)
+      if not is_equal_approx(w,.7) or not stretch.is_equal_approx(want):
        printerr("Road width or repeat distance changed ",index)
        quit(12)
        return
@@ -347,7 +350,7 @@ func test():
     printerr("Missing debris frame ",k)
     quit(34)
     return
-   if k in ["oil","refinery","dock","university","power","hospital","camp","academy","garage","mill","works","flak"]:
+   if k in ["oil","refinery","university","hospital","camp","academy","garage","mill","works","flak"]:
     if not m.source.begins_with("building-standard/") or maxf(m.footprint[0],m.footprint[1])<limit-.01:
      printerr("Standalone model or footprint missing ",k)
      quit(35)
@@ -371,7 +374,7 @@ func test():
     printerr("Truck outside its lane, off the road or at the wrong scale")
     quit(55)
     return
-   if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<4. or bounds.size.x>5.5 or not is_equal_approx(rig.body.scale.x,1.5*m.s)):
+   if k=="cargo" and (bounds.position.y>=0 or bounds.end.y<=0 or bounds.size.x<4. or bounds.size.x>5.5 or not is_equal_approx(rig.body.scale.x,vis.CARGO_SCALE*m.s)):
     printerr("Vessel misses waterline or exceeds ship scale")
     quit(56)
     return
@@ -722,4 +725,5 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- quit(0 if tested==107 else 5)
+ # 107 before the two removed vehicles and seven removed buildings.
+ quit(0 if tested==98 else 5)

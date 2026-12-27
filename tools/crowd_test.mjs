@@ -75,7 +75,7 @@ function measure(w,units,ticks,goal){
  }
  return {overlap,wobble:+(turn/Math.max(1,moving)).toFixed(3),settled:done,spread:+(spread/Math.max(1,samples)).toFixed(2)}
 }
-const mix=['rifle','rifle','tank','rifle','humvee','rifle','bradley','rocket','rifle','arty']
+const mix=['rifle','rifle','tank','rifle','humvee','rifle','lav','rocket','rifle','arty']
 function scenarios(){
  const out={}
  {// Open field march, mixed speeds.
@@ -101,7 +101,7 @@ function scenarios(){
   out.crossing=measure(w,[...a,...b],1200,false)
  }
  {// A tank column turns a corner.
-  const w=arena(),g=Array.from({length:16},(_,i)=>w.add(0,i%2?'tank':'bradley',60+(i%4)*2.4,80+(i/4|0)*2.6));w.recount()
+  const w=arena(),g=Array.from({length:16},(_,i)=>w.add(0,i%2?'tank':'lav',60+(i%4)*2.4,80+(i/4|0)*2.6));w.recount()
   w.command(0,{kind:'go',what:'line',ids:g.map(a=>a.id),x:6600,y:11400})
   out.tanks=measure(w,g,900,true)
  }

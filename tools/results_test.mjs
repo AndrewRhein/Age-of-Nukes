@@ -82,7 +82,7 @@ const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
 {
  const w=game()
  const soldier=w.army.find(a=>a.i===0&&a.k==='rifle')
- const carrier=w.add(0,'truck',soldier.x,soldier.y)
+ const carrier=w.add(0,'apc',soldier.x,soldier.y)
  soldier.inside=carrier.id
  w.recount()
  const before=scores(w,0)
@@ -90,7 +90,9 @@ const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
  resign(w,0)
  advance(w)
  const row=w.results.rows[0]
- assert.equal(row.lost,1)
+ // The soldier and the armored carrier (the unarmed truck it replaced was
+ // not counted as a fighting unit).
+ assert.equal(row.lost,2)
  assert(row.army<before[1])
 }
 // Fixed-step samples stay bounded without losing the opening or a draw.

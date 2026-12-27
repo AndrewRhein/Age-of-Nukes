@@ -27,7 +27,7 @@ function issue(w,actors,kind,what='',o={},queue=false){
  const w=arena(),vis=new Uint8Array(N*N),map=new PlacementView(w,0,[])
  const publish=(contacts,stable)=>map.update(w,contacts.map(o=>[o.id,o.k,o.i]),vis,[],stable)
  const x=100.5,y=100.5,j=cell(x,y)
- const checks=[{k:'home',x:100,y:100},...['road','wall','reinforced','pipe'].map(k=>({k,x:x+3,y,start:j-3}))]
+ const checks=[{k:'home',x:100,y:100},...['road','reinforced','pipe'].map(k=>({k,x:x+3,y,start:j-3}))]
  const preview=()=>checks.map(c=>map.check(c))
  publish([])
  const empty=preview()
@@ -68,7 +68,7 @@ function issue(w,actors,kind,what='',o={},queue=false){
  const map=new PlacementView(w,0,[])
  const pump=w.add(1,'oil',93.5,98.5,true)
  const pad={k:'oil',x:pump.x,y:pump.y}
- const walls=[0,1,2,3].map(t=>w.add(0,'wall',105.5,100.5+t))
+ const walls=[0,1,2,3].map(t=>w.add(0,'reinforced',105.5,100.5+t))
  const gate={k:'gate',x:105.5,y:101.5}
  const contacts=walls.map(o=>[o.id,o.k,o.i])
  map.update(w,contacts,vis,[[pad.x,pad.y,3500,4800]])
@@ -264,11 +264,11 @@ for(const [site,r] of [['lumber',1],['mine',2],['farm',0]]){
 for(const vertical of [false,true]){
  const w=arena(),p=w.players[0],u=w.add(0,'worker',96.5,96.5)
  const x=100.5,y=100.5,step=vertical?N:1,j=cell(x,y)
- build(w,u,'wall',x+(vertical?0:7),y+(vertical?7:0),j)
- const walls=w.owned.filter(a=>a.k==='wall')
+ build(w,u,'reinforced',x+(vertical?0:7),y+(vertical?7:0),j)
+ const walls=w.owned.filter(a=>a.k==='reinforced')
  assert.equal(walls.length,8)
- assert.equal(p.stock[1],5000-8*12)
- run(w,1520)
+ assert.equal(p.stock[1],5000-8*types.reinforced.cost[1])
+ run(w,2600)
  assert(walls.every(a=>!a.build))
  const q=lineQuote(w,0,'gate',0,j+step*3,N)
  assert(q.valid&&q.route.length===6)
@@ -276,39 +276,39 @@ for(const vertical of [false,true]){
  const gate=w.owned.at(-1)
  assert.equal(gate.k,'gate')
  assert.equal(gate.size*gate.span,6)
- assert(q.route.every(t=>!w.walkable(u,t)&&w.ids[w.block[t]].k==='wall'))
+ assert(q.route.every(t=>!w.walkable(u,t)&&w.ids[w.block[t]].k==='reinforced'))
  run(w,720)
  assert(!gate.build)
- assert.equal(w.owned.filter(a=>a.k==='wall').length,2)
+ assert.equal(w.owned.filter(a=>a.k==='reinforced').length,2)
  // Only the four middle tiles are the door. The outer two are solid gatehouse towers.
  q.route.forEach((t,i)=>{
   assert.equal(w.block[t],gate.id)
   assert.equal(w.walkable(u,t),i>0&&i<5)
   assert(!w.walkable({k:'rifle',i:1},t))
  })
- assert.equal(p.stock[1],5000-8*12-types.gate.cost[1])
+ assert.equal(p.stock[1],5000-8*types.reinforced.cost[1]-types.gate.cost[1])
  gate.hp=0;run(w,1)
  assert(q.route.every(t=>!w.block[t]&&!w.fields[t]))
 }
 {
  const w=arena(),u=w.add(0,'worker',90.5,98.5),p=w.players[0]
- w.add(1,'wall',100.5,100.5)
+ w.add(1,'reinforced',100.5,100.5)
  const before=p.stock.slice()
  build(w,u,'gate',100.5,100.5)
  assert.deepEqual(p.stock,before)
  assert(!w.owned.some(o=>o.i===0&&o.plan))
  // A drag with something in the way goes around it with as few extra
  // sections and bends as it can.
- const j=cell(95,100),q=lineQuote(w,0,'wall',j,cell(105,100),N)
+ const j=cell(95,100),q=lineQuote(w,0,'reinforced',j,cell(105,100),N)
  assert(q.valid&&q.route.length===13)
  assert.equal(q.route[0],j);assert.equal(q.route.at(-1),cell(105,100))
  assert(q.route.every((t,h)=>!h||[1,N].includes(Math.abs(t-q.route[h-1]))))
  // A drag that ends on the obstacle stops beside it.
- const by=lineQuote(w,0,'wall',j,cell(100,100),N)
+ const by=lineQuote(w,0,'reinforced',j,cell(100,100),N)
  assert(by.valid&&by.route.at(-1)===cell(99,100))
  // No way through costs nothing.
  for(let y=0;y<N;y++)w.block[y*N+100]=w.objs.at(-1).id
- build(w,u,'wall',105.5,100.5,j)
+ build(w,u,'reinforced',105.5,100.5,j)
  assert.deepEqual(p.stock,before)
  assert(!w.owned.some(o=>o.i===0&&o.plan))
 }
@@ -316,7 +316,7 @@ for(const vertical of [false,true]){
 // buildings send them to a nearby unfinished site or leave them idle.
 assert.deepEqual([accepts('lumber'),accepts('mine'),accepts('farm'),accepts('field'),accepts('market'),accepts('hq')],
  [[1],[2],[0],[0],[0,1,2],[0,1,2]])
-for(const k of ['guard','lookout','home','camp','dock','armory'])assert.deepEqual(accepts(k),[],k)
+for(const k of ['guard','home','camp','armory'])assert.deepEqual(accepts(k),[],k)
 {
  // Market: the nearest resource it accepts, whichever kind it is.
  const w=arena(),u=w.add(0,'worker',97.5,100.5)
@@ -370,8 +370,8 @@ for(const k of ['guard','lookout','home','camp','dock','armory'])assert.deepEqua
  const w=arena(),u=w.add(0,'worker',101.5,100.5),tree=w.node(104,100,1)
  w.add(0,'lumber',101,103)
  go(w,u,tree);run(w,160)
- build(w,u,'lookout',97.5,96.5,0,true)
- const post=w.owned.find(a=>a.k==='lookout')
+ build(w,u,'guard',97.5,96.5,0,true)
+ const post=w.owned.find(a=>a.k==='guard')
  run(w,1280)
  assert(!post.build&&u.task?.r===1&&['gather','return'].includes(u.job),'queued return')
 }
@@ -382,7 +382,7 @@ for(const vertical of [false,true]){
  const w=arena(),p=w.players[0],line=100
  for(let t=0;t<N;t++){
   if(t>=97&&t<103)continue
-  w.add(0,'wall',...vertical?[t+.5,line+.5]:[line+.5,t+.5])
+  w.add(0,'reinforced',...vertical?[t+.5,line+.5]:[line+.5,t+.5])
  }
  // Horizontal gates (span 6) run along x and block a wall along x; vertical ones run along y.
  const gate=w.add(0,'gate',...vertical?[100,line+.5]:[line+.5,100],false,vertical?{span:6,size:1}:{span:1,size:6})
@@ -409,7 +409,7 @@ console.log('Pass: site clearance, plan immunity, local projects, resource hando
 // owner included, but never traps a unit that is already in the doorway.
 {
  const w=arena({players:[{civ:0,team:1},{civ:1,team:1},{civ:0,team:2}]}),line=100
- for(let t=0;t<N;t++)if(t<97||t>=103)w.add(0,'wall',line+.5,t+.5)
+ for(let t=0;t<N;t++)if(t<97||t>=103)w.add(0,'reinforced',line+.5,t+.5)
  const gate=w.add(0,'gate',line+.5,100,false,{span:1,size:6})
  const door=cell(line,100),lock=k=>{w.command(0,{kind:'up',what:k,ids:[gate.id],x:0,y:0});w.step()}
  const own={k:'rifle',i:0},ally={k:'tank',i:1},foe={k:'rifle',i:2}
@@ -469,7 +469,7 @@ for(const reverse of [false,true]){
  const p=w.players[0]
  p.era=1
  w.recount()
- const k=reverse?'reinforced':'wall'
+ const k='reinforced'
  w.command(0,{kind:'build',what:k,ids:crew.map(u=>u.id),x:reverse?9850:10950,y:10050,target:cell(reverse?109:98,100)})
  assert.equal(new Set(crew.map(u=>u.target)).size,12)
  run(w,840)
@@ -480,9 +480,9 @@ console.log('Pass: 16 workers clear and complete both directions of a 12-panel w
 for(const [side,count] of [[5,5],[6,12]]){
  const w=arena(),crew=Array.from({length:side*side},(_,i)=>w.add(0,'worker',98.5+i%side,98.5+Math.floor(i/side)))
  w.recount()
- w.command(0,{kind:'build',what:'wall',ids:crew.map(u=>u.id),x:(97.5+count)*100,y:10050,target:cell(98,100)})
+ w.command(0,{kind:'build',what:'reinforced',ids:crew.map(u=>u.id),x:(97.5+count)*100,y:10050,target:cell(98,100)})
  run(w,1040)
- assert.equal(w.owned.filter(u=>u.k==='wall'&&!u.build).length,count)
+ assert.equal(w.owned.filter(u=>u.k==='reinforced'&&!u.build).length,count)
  assert(crew.every(u=>u.job==='idle'&&!w.block[cell(u.x,u.y)]))
 }
 console.log('Pass: crowded builders make room for the last worker inside a panel')

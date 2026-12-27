@@ -132,14 +132,14 @@ func check_projectiles():
  for k in ["sam","samSite","manpad"]:
   if rounds.look(k)!="sam":return false
  if rounds.look("rocket")!="rpg" or rounds.look("rifle")!="bullet" or rounds.look("sub")!="torpedo" or rounds.look("missileSub")!="breach":return false
- for k in ["tank","arty","mortar","mlrs","sub","missileSub","sam","rifle","bradley"]:
+ for k in ["tank","arty","mortar","mlrs","sub","missileSub","sam","rifle","lav"]:
   var style=rounds.look(k)
   var flight=rounds.duration(style,a.distance_to(b),.9 if rounds.indirect(style) else 0.)
   if flight<=0.:return false
   if not rounds.point(a,b,0.,style).is_equal_approx(a):return false
   if not rounds.point(a,b,1.,style).is_equal_approx(b):return false
   var mid=rounds.point(a,b,.5,style)
-  if k in ["tank","sub","rifle","bradley"] and not mid.is_equal_approx(a.lerp(b,.5)):return false
+  if k in ["tank","sub","rifle","lav"] and not mid.is_equal_approx(a.lerp(b,.5)):return false
   if rounds.indirect(style) and mid.y<=a.y:return false
   if k=="missileSub":
    var start=rounds.point(a,b,.06,style)

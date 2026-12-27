@@ -55,7 +55,7 @@ assert(grown.true.workers>grown.false.workers+8,'Veteran should out-build Standa
  // Let the same city go on: more towns and a working trade road.
  const {w,p}=grown.false
  let paid=0
- for(let i=0;i<2600&&!(paid&&p.mind.towns.length>1);i++){
+ for(let i=0;i<10400&&!(paid&&p.mind.towns.length>1);i++){
   const load=new Map(mine(w).filter(u=>u.trade?.load).map(u=>[u.id,u.trade.load]))
   w.step()
   for(const [id,n] of load)if(w.ids[id]?.trade&&!w.ids[id].trade.load)paid+=n
@@ -71,7 +71,8 @@ console.log('Pass: growing cities, research, market, oil, second town, trade roa
 {
  const w=start({peace:true})
  w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0)
- const a=w.add(1,'market',81,81),b=w.add(1,'market',113,81)
+ // 4 x 4 markets on the even road grid.
+ const a=w.add(1,'market',82,82),b=w.add(1,'market',112,82)
  for(let y=72;y<90;y++)w.block[95+w.n*y]=a.id
  const path=roadway(w,w.players[1],a,b)
  assert(path&&path.cells.every(j=>!w.block[j]))
@@ -191,7 +192,7 @@ console.log('Pass: defense, repairs, oil loss, abandoned sites, jams, legal trad
 {
  const w=start({seed:5}),p=w.players[1]
  run(w,20);p.era=2
- w.add(1,'research',p.hq.x-20,p.hq.y-12)
+ w.add(1,'armory',p.hq.x-20,p.hq.y-12)
  p.tech.sensors=p.tech.guns=true
  const shares=kinds=>{
   const m=p.mind

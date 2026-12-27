@@ -59,7 +59,7 @@ function cut(w,x,y,length){
 {
  const w=arena(),p=w.players[0],u=crew(w,95,103)
  cut(w,95,100,7)
- w.add(1,'wall',98.5,100.5)
+ w.add(1,'reinforced',98.5,100.5)
  patch(w,u,95,100,7)
  assert.equal(p.stock[2],5000)
  patch(w,u,95,100,3)
@@ -69,7 +69,7 @@ function cut(w,x,y,length){
 }
 {
  const w=arena(),a=crew(w,97,99),b=crew(w,104,101)
- for(let y=0;y<N;y++)w.add(1,'wall',100.5,y+.5)
+ for(let y=0;y<N;y++)w.add(1,'reinforced',100.5,y+.5)
  cut(w,95,100,4);cut(w,101,100,4)
  patch(w,[a,b],96,100,4)
  run(w,520)
@@ -135,7 +135,7 @@ console.log('Pass: exact repair cost, separate breaks, occupied tiles, engineer 
 }
 // A temporary project must not trade the original timber order for a
 // different resource or an unrequested second project in sight.
-for(const [site,switchToOre] of [['mine',false],['lookout',false],['mine',true]]){
+for(const [site,switchToOre] of [['mine',false],['guard',false],['mine',true]]){
  const w=arena(),u=crew(w,99,100),tree=w.node(100,100,1)
  w.add(0,'lumber',97,100)
  const ore=w.node(102,96,2)
@@ -205,7 +205,7 @@ console.log('Pass: deliveries before Shift projects, ordered construction, autom
  const w=arena(),p=w.players[0],u=crew(w,95,100)
  w.add(0,'home',110,100,true)
  const reachable=w.add(0,'home',92,100,true)
- for(let y=0;y<N;y++)w.add(1,'wall',100.5,y+.5)
+ for(let y=0;y<N;y++)w.add(1,'reinforced',100.5,y+.5)
  w.recount()
  w.ai(p)
  assert.equal(u.target,reachable.id)

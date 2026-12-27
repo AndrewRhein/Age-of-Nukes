@@ -146,7 +146,7 @@ try{
   assert(hq&&factory&&tank)
   assert(start.scores.length===2&&start.scores.every(v=>Number.isInteger(v)&&v>0))
   assert(own('market').some(a=>a[17].includes('trade')))
-  for(const k of ['port','dock'])assert(own(k).some(a=>a[17].includes('cargo')))
+  assert(own('port').some(a=>a[17].includes('cargo')&&a[17].includes('fishing')))
   assert(own('worker').length>=8&&own('worker').every(u=>u[15]==='idle'))
   assert.deepEqual(start.delivered,[0,0,0])
   assert.deepEqual(start.gathering,{ticks:[480,480,480],oil:4,load:50})

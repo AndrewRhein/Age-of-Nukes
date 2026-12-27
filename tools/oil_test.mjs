@@ -15,7 +15,7 @@ const key=o=>cell(o.x,o.y)
  const cut=at(w,'pipe')[1],j=key(cut)
  cut.hp=0
  run(w,1)
- const wall=w.add(1,'wall',cut.x,cut.y)
+ const wall=w.add(1,'reinforced',cut.x,cut.y)
  const vis=new Uint8Array(w.land.length)
  const gaps=contacts=>{
   view.update(w,contacts,vis,[])

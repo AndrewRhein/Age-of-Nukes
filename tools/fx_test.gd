@@ -180,7 +180,7 @@ func check_paths():
  var fx=vis.fx
  var a=Vector3(2.,.9,1.)
  var b=Vector3(9.,.52,4.)
- for k in ["tank","lightTank","heavyTank","destroyer","atGun","bradley","lav","aa","humvee","rifle","mg","sniper","rocket","jet","strikeDrone","ship","coastal","guard","bunker"]:
+ for k in ["tank","lightTank","heavyTank","destroyer","atGun","lav","aa","humvee","rifle","mg","sniper","rocket","jet","strikeDrone","ship","coastal","guard","bunker"]:
   var style=fx.look(k)
   if fx.indirect(style) or fx.apex(style,a,b)!=0.:fail(k+" direct fire arcs ("+style+")")
   for t in [.25,.5,.75]:
@@ -286,7 +286,7 @@ func bomb_scene():
 
 func mixed_scene():
  look_at_field(103.,101.,1.3)
- var shooters=[[5,"bradley",98.,99.],[6,"rifle",99.,103.],[7,"rocket",100.,104.],[8,"mlrs",97.,101.],[9,"sam",98.,97.],[10,"mg",100.,102.]]
+ var shooters=[[5,"lav",98.,99.],[6,"rifle",99.,103.],[7,"rocket",100.,104.],[8,"mlrs",97.,101.],[9,"sam",98.,97.],[10,"mg",100.,102.]]
  for s in shooters:
   var bearing=atan2(101.-s[3],107.-s[2])
   for j in 3:vis.update(unit(s[0],s[1],s[2],s[3],bearing,bearing),.1,j*.1)

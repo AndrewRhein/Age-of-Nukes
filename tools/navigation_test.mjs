@@ -29,11 +29,11 @@ function run(w,ticks){for(let i=0;i<ticks;i++)w.step()}
 
 // A shared map that only covers the destination side used to trigger
 // 500 exhaustive A* searches. Count probes instead of testing CPU speed.
-for(const mode of ['water','wall','assault']){
+for(const mode of ['water','reinforced','assault']){
  const w=arena()
  for(let y=0;y<N;y++){
   if(mode==='water')w.land[cell(100,y)]=0
-  else w.add(1,'wall',100.5,y+.5)
+  else w.add(1,'reinforced',100.5,y+.5)
  }
  const group=troops(w,500)
  const target=mode==='assault'?w.add(1,'hq',130.5,97.5):null
@@ -55,7 +55,7 @@ for(const mode of ['water','wall','assault']){
 // must survive a temporary fallback while the wall is intact.
 {
  const w=arena(),wall=[]
- for(let y=0;y<N;y++)wall.push(w.add(1,'wall',100.5,y+.5))
+ for(let y=0;y<N;y++)wall.push(w.add(1,'reinforced',100.5,y+.5))
  const left=troops(w,24,60.5,6),right=troops(w,12,110.5,4)
  send(w,[...left,...right])
  run(w,10)
@@ -95,7 +95,7 @@ for(const kind of ['gate','bridge']){
  const w=arena(),j=cell(100,90)
  for(let y=0;y<N;y++){
   if(kind==='bridge')w.land[cell(100,y)]=w.land[cell(101,y)]=0
-  else if(y!==90)w.add(0,'wall',100.5,y+.5)
+  else if(y!==90)w.add(0,'reinforced',100.5,y+.5)
  }
  // A bridge plate is two tiles wide.
  const far=kind==='bridge'?2:1,site=kind==='bridge'?w.add(0,kind,101,91,true):w.add(0,kind,100.5,90.5,true),worker=w.add(0,'worker',99.5,90.5)
@@ -136,7 +136,7 @@ for(const mode of ['gate','gap','bridge','alternate']){
  const w=arena()
  for(let y=0;y<N;y++){
   if(mode==='bridge')w.land[cell(100,y)]=0
-  else if(y!==90)w.add(0,mode==='alternate'&&y===101?'gate':'wall',100.5,y+.5)
+  else if(y!==90)w.add(0,mode==='alternate'&&y===101?'gate':'reinforced',100.5,y+.5)
  }
  if(mode==='bridge')w.add(0,'bridge',101,91)
  else if(mode!=='gap')w.add(0,'gate',100.5,90.5)
@@ -166,7 +166,7 @@ for(const mode of ['gate','gap','bridge','alternate']){
 console.log('Pass: tactical gate, bridge and wall-gap blocks, alternate route, release on movement or death')
 for(const vertical of [false,true]){
  const w=arena(),column=[]
- for(let y=0;y<N;y++)w.add(0,y===104?'gate':'wall',...vertical?[y+.5,104.5]:[104.5,y+.5])
+ for(let y=0;y<N;y++)w.add(0,y===104?'gate':'reinforced',...vertical?[y+.5,104.5]:[104.5,y+.5])
  for(const side of [1,-1]){
   const group=Array.from({length:80},(_,i)=>{
    const x=104.5-side*(12+i%8*1.5),y=99+Math.floor(i/8)*1.5
@@ -215,10 +215,10 @@ for(const kind of ['camp','apc','bunker','fort']){
  const center=100+(size%2)*.5,base=w.add(0,kind,center,center)
  const low=100-Math.floor(size/2),high=low+size
  for(let i=low;i<high;i++){
-  w.add(0,'wall',i+.5,low-.5)
-  if(i!==100)w.add(0,'wall',i+.5,high+.5)
-  w.add(0,'wall',low-.5,i+.5)
-  w.add(0,'wall',high+.5,i+.5)
+  w.add(0,'reinforced',i+.5,low-.5)
+  if(i!==100)w.add(0,'reinforced',i+.5,high+.5)
+  w.add(0,'reinforced',low-.5,i+.5)
+  w.add(0,'reinforced',high+.5,i+.5)
  }
  const gate=w.add(1,'gate',100.5,high+.5)
  const recruit=kind==='camp'
@@ -266,7 +266,7 @@ console.log('Pass: recruits, garrison, transport and ship launches respect block
  const w=arena(),p=w.players[0]
  const near=w.add(0,'mine',100,100),far=w.add(0,'mine',90,103),backup=w.add(0,'mine',86,103)
  for(let y=98;y<=101;y++)for(let x=98;x<=101;x++)
-  if(x===98||x===101||y===98||y===101)w.add(1,'wall',x+.5,y+.5)
+  if(x===98||x===101||y===98||y===101)w.add(1,'reinforced',x+.5,y+.5)
  const worker=w.add(0,'worker',96.5,100.5),node=w.node(95,101,2)
  w.recount()
  const stock=p.stock[2]
@@ -297,7 +297,7 @@ console.log('Pass: reachable drop-offs, rerouting destroyed storage and cargo pr
  let gate
  for(let y=98;y<=102;y++)for(let x=98;x<=102;x++){
   if(x!==98&&x!==102&&y!==98&&y!==102)continue
-  const a=w.add(0,x===98&&y===100?'gate':'wall',x+.5,y+.5)
+  const a=w.add(0,x===98&&y===100?'gate':'reinforced',x+.5,y+.5)
   if(a.k==='gate')gate=a
  }
  const depot=w.add(0,'mine',94,101),blocker=w.add(0,'rifle',gate.x,gate.y)
@@ -482,7 +482,7 @@ console.log('Pass: scout dogs and infantry in one formation respect distinct for
 // of infantry should reuse that approach until the topology changes.
 for(const reopen of ['breach','target moves']){
  const w=arena(),panels=[]
- for(let y=0;y<N;y++)panels.push(w.add(1,'wall',100.5,y+.5))
+ for(let y=0;y<N;y++)panels.push(w.add(1,'reinforced',100.5,y+.5))
  const victim=w.add(1,'tank',120.5,97.5)
  victim.stance='passive'
  const group=troops(w,100,93.5,5)
