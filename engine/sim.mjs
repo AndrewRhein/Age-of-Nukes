@@ -1741,6 +1741,8 @@ export class World{
  }
  }}
  if(this.deadlineTick&&this.tick===this.deadlineTick)this.timeUp()
+ // God mode holds every stock at its fixed amount, after the step's income.
+ for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  this.settleDefeats()
  for(const a of this.owned)if(a.inside){let t=this.ids[a.inside];if(!t||t.hp<=0)a.hp=0;else{a.x=t.x;a.y=t.y}}
  // Most ticks lose nothing: keep the lists as they are then.

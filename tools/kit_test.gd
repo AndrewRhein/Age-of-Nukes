@@ -336,14 +336,10 @@ func test():
       quit(12)
       return
      if k=="road":
+      # Every road piece fills exactly its plate, so neighbours meet edge to edge.
       var stretch=rig.sprite.scale/m.variants[index].span
-      var across_x=index in [0,11,13]
-      var across_z=index in [1,12,14]
-      # Roads are drawn 30% narrower: straight pieces across, junctions all round.
-      var w=vis.ROAD_WIDTH
-      var want=Vector3(w if across_z else 2. if across_x else 2.*w,1. if across_x or across_z else w,w if across_x else 2. if across_z else 2.*w)
-      if not is_equal_approx(w,.7) or not stretch.is_equal_approx(want):
-       printerr("Road width or repeat distance changed ",index)
+      if not stretch.is_equal_approx(Vector3.ONE):
+       printerr("Road piece no longer fills its plate ",index)
        quit(12)
        return
    if not k in ["field","pipe","bridge","road","runway"] and not m.has("ruin"):
