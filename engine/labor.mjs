@@ -19,7 +19,7 @@ export function walkTo(w,u,x,y){
 const TOUCH=.24
 export function closeIn(w,u,o){
  // Crews on a line of walls or pipes need the room to get past each other.
- if(o.b&&o.size===1&&!o.span)return false
+ if(o.diagonal||o.b&&o.size===1&&!o.span)return false
  const gap=w.gap(u,o)
  if(gap<=TOUCH+.02)return false
  const clamp=(v,c,h)=>Math.max(c-h,Math.min(c+h,v))

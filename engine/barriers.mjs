@@ -4,9 +4,21 @@ export const barrier=k=>k==='wall'||k==='reinforced'||k==='gate'
 // A gate is as long as six wall sections: two solid gatehouse towers with a
 // four-tile door between them. Only the door ever lets units through.
 export const GATE=6
+// A diagonal gate stores the sign of its X step as Z increases.
+// Its bounding box is for broad-phase queries only. Project onto the
+// nearest of the six cell centers before testing distance to a panel.
+export function gatePanel(o,x,y){
+ const end=(GATE-1)/2
+ return Math.max(0,Math.min(GATE-1,Math.round(((x-o.x)*o.diagonal+y-o.y)/2+end)))-end
+}
+export function gateGap(o,x,y){
+ const t=gatePanel(o,x,y)
+ return Math.hypot(Math.max(0,Math.abs(x-o.x-t*o.diagonal)-.5),Math.max(0,Math.abs(y-o.y-t)-.5))
+}
 export function gateDoor(o,j,n){
  const long=Math.max(o.span||1,o.size)
  if(o.k!=='gate'||long<3)return true
+ if(o.diagonal)return Math.abs(Math.floor(j/n)+.5-o.y)<GATE/2-1
  const along=o.span===long?j%n+.5-o.x:Math.floor(j/n)+.5-o.y
  return Math.abs(along)<long/2-1
 }
@@ -68,6 +80,25 @@ export function tileFrame(w,u,j,n){
   if(!barrier(neighbor.k))continue
   mask|=1<<i
   if(neighbor.k==='reinforced')heavy=true
+ }
+ // Frames 8..15 retain the gate's open/heavy flags. Bit 0 now
+ // distinguishes the two diagonals. The center may not be a gate cell.
+ if(u.diagonal){
+  const step=n+u.diagonal,half=(GATE-1)/2
+  const first=Math.floor(u.x-half*u.diagonal)+Math.floor(u.y-half)*n
+  const strong=u.heavy||[first-step,first+GATE*step].some(t=>w.ids[grid[t]]?.k==='reinforced')
+  return 8+Number(u.diagonal<0)+(strong?4:0)+(u.openUntil>w.tick?2:0)
+ }
+ // Keep ordinary corner art at right-angle bends. Only connect across a
+ // corner when neither cardinal arm already joins those two panels.
+ if(u.k!=='gate'){
+  let diagonal=0
+  for(let i=0;i<4;i++){
+   if(mask&((1<<i)|(1<<((i+1)%4))))continue
+   const v=w.ids[grid[j+[1-n,1+n,n-1,-1-n][i]]]
+   if(v?.i===u.i&&v.hp>0&&barrier(v.k))diagonal|=1<<i
+  }
+  if(diagonal)return (diagonal<<4)+mask
  }
  const axis=Number((mask&10)!==0&&(mask&5)!==5)
  if(u.k==='gate'&&u.span){
@@ -139,7 +170,7 @@ export function nearest(open,j,n,other=j){
  return best
 }
 
-// A cardinal dogleg has no diagonal leaks. Price only new segments. Gate
+// Blocked corners cannot be crossed by movement. Price only new segments. Gate
 // clicks infer the wall axis, while dragging fixes the first post and axis.
 export function lineQuote(w,i,k,start,end,n){
  const fail={valid:false,route:[],cost:[]}
@@ -154,10 +185,12 @@ export function lineQuote(w,i,k,start,end,n){
   return a&&a.i===i&&a.hp>0&&!a.build&&(a.k==='wall'||a.k==='reinforced')
  }
  if(gate){
-  let axis=Math.abs(dx)>=Math.abs(dy)?1:n
+  const x=Math.abs(dx),y=Math.abs(dy)
+  let axis=Math.min(x,y)*2>=Math.max(x,y)?Math.sign(dx)+Math.sign(dy)*n:x>y?Math.sign(dx):Math.sign(dy)*n
   if(start===end){
    const score=s=>[-3,-2,-1,1,2,3].filter(d=>wallAt(start+s*d)).length
-   if(score(n)>score(1))axis=n
+   axis=1
+   for(const s of [n,n+1,n-1])if(score(s)>score(axis))axis=s
    // Favor six existing panels, even when clicking near the end.
    let first=start-axis,best=-1
    for(const offset of [2,3,1,4,0,5]){
@@ -166,12 +199,14 @@ export function lineQuote(w,i,k,start,end,n){
     if(count>best){first=j;best=count}
    }
    start=first
-  }else axis*=Math.sign(axis===1?dx:dy)
+  }
   for(let j=0;j<GATE;j++)route.push(start+j*axis)
  }else{
-  const bend=first=>{
+  const bend=(first,diagonal=true)=>{
    let j=start
-   const out=[j],legs=[[Math.abs(dx),Math.sign(dx)],[Math.abs(dy),n*Math.sign(dy)]]
+   const count=diagonal?Math.min(Math.abs(dx),Math.abs(dy)):0
+   const sx=Math.sign(dx),sy=n*Math.sign(dy)
+   const out=[j],legs=[[count,sx+sy],[Math.abs(dx)-count,sx],[Math.abs(dy)-count,sy]]
    for(const [count,step] of first?legs:legs.reverse())for(let t=0;t<count;t++)out.push(j+=step)
    return out
   }
@@ -185,14 +220,14 @@ export function lineQuote(w,i,k,start,end,n){
   if(start!==end){start=nearest(open,start,n,end);end=nearest(open,end,n,start)}
   if(start===end&&last!==end)end=last
   dx=end%n-start%n;dy=Math.floor(end/n)-Math.floor(start/n)
-  if(Math.abs(dx)+Math.abs(dy)>=REACH)return fail
+  if(Math.max(Math.abs(dx),Math.abs(dy))>=REACH)return fail
   // One bend either way if that is free, then a way around, and otherwise the
   // plain line so the preview shows what is in the way.
   const straight=bend(true)
   let way=straight
   if(!straight.every(open)){
-   const other=bend(false)
-   way=other.every(open)?other:open(start)&&open(end)?detour(open,start,end,n):[]
+   way=[bend(false),bend(true,false),bend(false,false)].find(path=>path.length<=REACH&&path.every(open))
+   if(!way)way=open(start)&&open(end)?detour(open,start,end,n):[]
    if(!way.length||way.length>REACH)way=straight
   }
   route.push(...way)
@@ -265,7 +300,8 @@ export function buildLine(w,p,workers,k,start,end,queue,n){
   const a=route[0],b=route.at(-1),horizontal=Math.abs(a-b)===GATE-1
   const x=(a%n+b%n+1)/2,y=(Math.floor(a/n)+Math.floor(b/n)+1)/2
   const over=route.map(j=>w.ids[w.block[j]]).filter(Boolean)
-  const gate=w.add(p.id,k,x,y,true,horizontal?{span:GATE,size:1}:{span:1,size:GATE})
+  const diagonal=horizontal?0:Math.sign((b%n-a%n)*(b-a))
+  const gate=w.add(p.id,k,x,y,true,{span:a%n===b%n?1:GATE,size:horizontal?1:GATE,diagonal})
   gate.heavy=over.some(v=>v.k==='reinforced')
   // Existing wall panels remain real, attackable obstacles until work starts.
   for(const v of over)w.footprint(v,j=>{w.block[j]=v.id;w.fields[j]=gate.id})

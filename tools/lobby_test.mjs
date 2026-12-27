@@ -12,10 +12,11 @@ import {World,nations,rng} from '../engine/sim.mjs'
  const rooms=[{seats:[{civ:0},{civ:1}]},full]
  for(const [i,o] of rooms.entries()){
   const code=encode(o)
-  assert.equal(code[0],'1')
+  assert.equal(code[0],'2')
   assert.equal(code.slice(1,11),optionsAndColors[i])
   assert.equal(decode('0'+code.slice(1)),null,'old worker rules accepted')
-  assert.equal(decode('2'+code.slice(1)),null,'unknown worker rules accepted')
+  assert.equal(decode('1'+code.slice(1)),null,'cardinal-only wall rules accepted')
+  assert.equal(decode('3'+code.slice(1)),null,'unknown build rules accepted')
   assert.equal(decode(code.slice(0,6)+'zzzzz'+code.slice(11)),null,'invalid colour order accepted')
   assert.equal(decode(code).humans,o.seats.length)
  }

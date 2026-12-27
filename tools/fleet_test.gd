@@ -118,6 +118,13 @@ func check_picking():
  game.vis.objs[7]={}
  check(game.pick(game.screen(Vector2(12.99,10.)))==7,"Missed a gate end")
  check(game.pick(game.screen(Vector2(13.01,10.)))==-1,"Picked beyond a gate")
+ for slope in [-1,1]:
+  gate[14]=13 if slope<0 else 12
+  for i in 6:
+   var pt=Vector2(10.,10.)+Vector2(slope,1)*(i-2.5)
+   check(game.pick(game.screen(pt))==7,"Missed a diagonal gate cell")
+   check(game.pick(game.screen(pt+Vector2.RIGHT))==-1,"Gate stole a neighboring cell")
+ gate[14]=1
  game.units[8]=row(8,"jet")
  game.units[9]=row(9,"fpv")
  for id in [8,9]:game.vis.objs[id]={"root":{"position":Vector3(10.,0.,10.)},"body":{"position":Vector3.UP*2.5}}
@@ -151,6 +158,60 @@ func check_tiles():
  vis.update(u,.016,.7)
  check(vis.updates==6,"Camera return skipped a rebuilt rig")
  vis.objs[10].root.free()
+
+func check_diagonals():
+ var vis=Tiles.new(root)
+ vis.shades=[null,null]
+ var paint=ShaderMaterial.new()
+ paint.shader=vis.HULL_PAINT
+ vis.team_mats=[paint]
+ vis.burnt=paint
+ for k in ["gate","reinforced"]:
+  vis.unit_defs[k]={"b":true,"size":1.,"time":6}
+  vis.db.catalog[k]=vis.db.catalog.road.duplicate()
+  vis.db.catalog[k].ruin={}
+ var g=row(21,"gate")
+ for frame in range(8,16):
+  g[14]=frame
+  vis.update(g,.016,0.,true)
+  var rig=vis.objs[21]
+  var mesh=rig.sprite.mesh
+  vis.update(g.duplicate(),.016,.1)
+  check(is_equal_approx(absf(rig.shadow.rotation.y),PI*.25),"Diagonal shadow drifted on next snapshot")
+  check(mesh==vis.diagonals.mesh(frame),"Uncached diagonal geometry")
+  var v=mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+  var slope=-1 if frame&1 else 1
+  var middle=false
+  for p in v:
+   check(absf(p.x-slope*p.z)<.69,"Wrong diagonal gate rotation")
+   if absf(p.z)<1.5 and p.y<1.2:middle=true
+  check(middle==not bool(frame&2),"Diagonal gate door disagrees with frame")
+  check(vis.damage_point(rig,frame,0).x==10.+slope*2.5,"Damage missed tower")
+ var w=row(22,"reinforced")
+ w[14]=160 # Opposite diagonal arms
+ w[9]=60
+ vis.update(w,.016,0.,true)
+ var wall=vis.objs[22]
+ check(wall.sprite.material_override.get_shader_parameter("blueprint")==true,"Missing diagonal plan")
+ w[9]=30
+ vis.update(w,.016,0.,true)
+ check(wall.sprite.scale.y<1.,"Missing diagonal construction")
+ w[9]=0
+ w[7]=24
+ vis.update(w,.016,0.,true)
+ check(wall.damage==3 and wall.sprite.scale.y==1.,"Missing diagonal damage")
+ w[14]=0
+ w[7]=100
+ vis.update(w,.016,0.,true)
+ check(wall.sprite.mesh==vis.quad and not wall.angled,"Lost cardinal art after demolition")
+ vis.retire({"from":21,"k":"gate","t":0,"seat":0})
+ vis.advance_remains(50)
+ check(vis.remains.size()==1 and vis.remains[0].sprite.scale.y<.2,"Missing angled rubble")
+ vis.clear_ground(12.5,12.5,1.,1.)
+ check(vis.remains.size()==1,"Unrelated construction erased gate rubble")
+ vis.clear_ground(7.5,12.5,1.,1.)
+ check(vis.remains.is_empty(),"Rebuild did not erase gate rubble")
+ wall.root.free()
 
 func check_ships():
  var vis=Fleet.new(root)
@@ -200,6 +261,7 @@ func run():
  check_selection()
  check_picking()
  check_tiles()
+ check_diagonals()
  check_ships()
- if not failures:print("Pass: pointer hits, ordered selections, static and animated tiles, ship motion, cargo scale and shared wakes")
+ if not failures:print("Pass: pointer hits, diagonal gates and walls, ordered selections, static and animated tiles, ship motion, cargo scale and shared wakes")
  quit(1 if failures else 0)

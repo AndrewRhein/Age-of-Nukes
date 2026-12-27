@@ -62,6 +62,30 @@ try{
  const legacy=await next()
  assert(receivedFog&&legacy.fog===original.fog&&legacy.shade===original.shade)
  assert.equal(legacy.unitWidth,undefined)
+ // Send the same diagonal drag through the desktop preview and command
+ // paths. Require actual oriented rows for both wall joints and gate posts.
+ const worker=original.units.find(u=>u[2]===0&&u[1]==='worker')
+ const n=Math.sqrt(Buffer.from(original.fog,'base64').length)
+ for(const [k,slope] of [['reinforced',1],['gate',-1]]){
+  let placed=false
+  for(let x=30;x<95;x+=4){
+   const y=k==='gate'?66:45,start=x+n*y
+   const endX=x+slope*5+.5,endY=y+5.5
+   send({op:'check',k,start,x:endX,y:endY})
+   const preview=await next(v=>v.check===k)
+   if(!preview.valid||preview.route.length!==6||preview.route[0]!==start)continue
+   assert.deepEqual(preview.route,Array.from({length:6},(_,t)=>start+(n+slope)*t))
+   command('build',k,[worker[0]],endX,endY,start)
+   const state=await next(v=>v.pause)
+   const rows=state.units.filter(u=>u[1]===k&&u[9]>0&&u[2]===0)
+   if(k==='gate')assert.equal(rows[0][14],9)
+   else assert.equal(rows.filter(u=>u[14]>=16).length,6)
+   placed=true
+   break
+  }
+  assert(placed,'No valid diagonal '+k+' preview')
+ }
+ console.log('Diagonal wall and gate previews match the desktop command stream')
  send({op:'reuse-fog',unitTails:true})
  // Reopen an identical, fully visible map, then change its dimensions.
  // Every match needs its own first pair even for identical visibility.
