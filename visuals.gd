@@ -1663,6 +1663,12 @@ func retire(f):
  rig.dies=death
  rig.death=f.t
  rig.seat=int(f.seat)
+ # A soldier the crowd drew has no picture of its own yet. Give it the first
+ # frame of its fall now: until the death tick is on screen it would be a
+ # bare card, a black square in the middle of a fight.
+ if infantry:
+  rig.frame=-1
+  infantry_frame(rig,rig.seat,int(m.clips.fall))
  rig.spin=-1. if id%2 else 1.
  rig.scorched=false
  rig.puffed=0.

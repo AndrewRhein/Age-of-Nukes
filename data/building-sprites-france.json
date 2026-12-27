@@ -437,6 +437,56 @@
    }
   ]
  },
+ "depot": {
+  "game": "market",
+  "skin": false,
+  "texture": "france/depot",
+  "side": 416,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.147936,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   6,
+   5.2608
+  ],
+  "name": "French Warehouse",
+  "variants": [
+   {
+    "id": "fr-depot",
+    "turn": 0,
+    "span": 7.45026,
+    "anchor": 0.78845,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -2.43381,
+      4.78019,
+      0.08629
+     ],
+     [
+      0.79861,
+      3.34551,
+      -0.37913
+     ]
+    ]
+   }
+  ]
+ },
  "dock": {
   "game": "dock",
   "skin": false,
@@ -3291,526 +3341,6 @@
      "count": 16,
      "fps": 5
     }
-   }
-  ]
- },
- "shop-autodealer": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-autodealer",
-  "side": 480,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.223152,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.333
-  ],
-  "name": "French Car Showroom",
-  "variants": [
-   {
-    "id": "fr-shop-autodealer",
-    "turn": 0,
-    "span": 10.4386,
-    "anchor": 0.66919,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.41337,
-      6.77836,
-      -2.09224
-     ],
-     [
-      3.59378,
-      3.17189,
-      0.07233
-     ]
-    ]
-   }
-  ]
- },
- "shop-bank": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-bank",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.248997,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   7.9629,
-   8
-  ],
-  "name": "French Bank",
-  "variants": [
-   {
-    "id": "fr-shop-bank",
-    "turn": 0,
-    "span": 11.57828,
-    "anchor": 0.71652,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      1.46927,
-      7.03797,
-      -2.94989
-     ],
-     [
-      -3.3143,
-      4.75274,
-      0.08148
-     ]
-    ]
-   }
-  ]
- },
- "shop-bowling": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-bowling",
-  "side": 480,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.222281,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.904
-  ],
-  "name": "French Bowling Hall",
-  "variants": [
-   {
-    "id": "fr-shop-bowling",
-    "turn": 0,
-    "span": 10.59741,
-    "anchor": 0.68202,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.35354,
-      6.96036,
-      -2.84421
-     ],
-     [
-      3.39083,
-      3.34525,
-      -1.37066
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-burger": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-burger",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.246141,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.9183
-  ],
-  "name": "French Friterie",
-  "variants": [
-   {
-    "id": "fr-shop-burger",
-    "turn": 0,
-    "span": 11.59044,
-    "anchor": 0.55549,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.93994,
-      4.6196,
-      0.00626
-     ],
-     [
-      -2.2607,
-      3.11082,
-      0.64194
-     ]
-    ]
-   }
-  ]
- },
- "shop-cinema": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-cinema",
-  "side": 464,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.231348,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.2464
-  ],
-  "name": "French Cinema",
-  "variants": [
-   {
-    "id": "fr-shop-cinema",
-    "turn": 0,
-    "span": 10.133,
-    "anchor": 0.73193,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.32385,
-      7.75388,
-      0.03469
-     ],
-     [
-      -3.45727,
-      5.89876,
-      -1.18729
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-diner": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-diner",
-  "side": 496,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.312761,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   7.7749,
-   8
-  ],
-  "name": "Brasserie",
-  "variants": [
-   {
-    "id": "fr-shop-diner",
-    "turn": 0,
-    "span": 10.95014,
-    "anchor": 0.64121,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.80984,
-      5.46266,
-      -2.76319
-     ],
-     [
-      -2.81065,
-      3.83064,
-      -1.63985
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-gas": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-gas",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.237954,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.7778
-  ],
-  "name": "Station-Service",
-  "variants": [
-   {
-    "id": "fr-shop-gas",
-    "turn": 0,
-    "span": 11.51884,
-    "anchor": 0.67341,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      -3.34382,
-      4.77191,
-      -3.05072
-     ],
-     [
-      1.26456,
-      3.0934,
-      0.94061
-     ]
-    ]
-   }
-  ]
- },
- "shop-hotel": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-hotel",
-  "side": 496,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.238763,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.8801
-  ],
-  "name": "Grand Hotel",
-  "variants": [
-   {
-    "id": "fr-shop-hotel",
-    "turn": 0,
-    "span": 10.81703,
-    "anchor": 0.64878,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      -2.5355,
-      4.60422,
-      2.01369
-     ],
-     [
-      2.9437,
-      4.34369,
-      -2.62326
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-mainstreet": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-mainstreet",
-  "side": 512,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.226911,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.9464
-  ],
-  "name": "French Shopping Street",
-  "variants": [
-   {
-    "id": "fr-shop-mainstreet",
-    "turn": 0,
-    "span": 11.13743,
-    "anchor": 0.65265,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.02954,
-      8.61261,
-      3.07569
-     ],
-     [
-      3.16502,
-      4.42806,
-      -1.77246
-     ]
-    ]
-   }
-  ]
- },
- "shop-mall": {
-  "game": "market",
-  "skin": true,
-  "texture": "france/shop-mall",
-  "side": 496,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.156334,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.0194
-  ],
-  "name": "French Covered Market",
-  "variants": [
-   {
-    "id": "fr-shop-mall",
-    "turn": 0,
-    "span": 10.78064,
-    "anchor": 0.6805,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.7328,
-      4.68532,
-      0.81167
-     ],
-     [
-      -1.74097,
-      4.44577,
-      2.97733
-     ]
-    ]
    }
   ]
  },

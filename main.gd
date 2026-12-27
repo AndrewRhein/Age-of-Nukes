@@ -3206,8 +3206,10 @@ func qa():
       get_tree().quit(61)
      return
     selected=[int(markets[0][0])]
+    center_at(Vector2(markets[0][3],markets[0][4]))
     refresh()
    2:
+    snap_qa("lot")
     var before=int(state.market.buy[2])
     origin=Vector2(before,0)
     for j in 3:deck.activate("buy2",false)

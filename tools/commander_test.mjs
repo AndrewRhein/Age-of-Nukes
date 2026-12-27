@@ -69,7 +69,7 @@ console.log('Pass: growing cities, research, market, oil, second town, trade roa
 {
  const w=start({peace:true})
  w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0)
- const a=w.add(1,'market',80,80),b=w.add(1,'market',112,80)
+ const a=w.add(1,'market',81,81),b=w.add(1,'market',113,81)
  for(let y=72;y<90;y++)w.block[95+w.n*y]=a.id
  const path=roadway(w,w.players[1],a,b)
  assert(path&&path.cells.every(j=>!w.block[j]))

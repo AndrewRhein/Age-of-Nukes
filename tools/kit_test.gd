@@ -57,7 +57,7 @@ func test():
    printerr("Bad infantry atlas ",role)
    quit(43)
    return
- var counts={"home":8,"flats":6,"office":8,"market":10}
+ var counts={"home":8,"flats":6,"office":8,"market":1}
  for role in counts:
   var data=vis.db.catalog[role]
   var lot_size=vis.db.types[role].size

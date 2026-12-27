@@ -95,7 +95,7 @@ function employ(w,p,m,s){
 const roomy=k=>types[k].producer?2:1
 // Find a building lot around a place. Leave lanes between buildings, wider
 // ones at factory doors, and keep ore, orchards and known enemies clear.
-export function lot(w,p,m,s,k,at,lo,hi,{dir,spread=Math.PI,tries=46,rank}={}){
+export function lot(w,p,m,s,k,at,lo,hi,{dir,spread=Math.PI,tries=46,rank,ok}={}){
  let best=null,score=Infinity,found=0
  const n=edge(w)
  for(let t=0;t<tries&&found<9;t++){
@@ -111,6 +111,7 @@ export function lot(w,p,m,s,k,at,lo,hi,{dir,spread=Math.PI,tries=46,rank}={}){
   }))continue
   if(!['mine','lumber','farm'].includes(k)&&[0,2].some(r=>m.sources[r].some(({a})=>a.k!=='field'&&Math.abs(a.x-spot.x)<wide+2&&Math.abs(a.y-spot.y)<deep+2)))continue
   if(m.guns.some(e=>gap(e,spot)<13))continue
+  if(ok&&!ok(spot))continue
   // The first refinery needs room beside its well.
   if(m.wellLot&&k!=='refinery'&&k!=='oil'&&gap(spot,m.wellLot)<7+wide&&Math.abs(spot.x-m.wellLot.x)<8.5&&Math.abs(spot.y-m.wellLot.y)<5+deep)continue
   found++
@@ -433,7 +434,7 @@ function freight(w,p,m,s){
  const home=m.towns[0]
  // The market the city already has is as good an end as any.
  if(b&&!t.a){
-  a=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b))[0]
+  a=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b)).find(v=>roadway(w,p,v,b))
   if(a)t.a=a.id
  }
  if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'market',m.hold)))return
@@ -450,14 +451,22 @@ function freight(w,p,m,s){
    const town=m.towns.some((v,j)=>j&&v.open&&gap(v,at)<15)
    spots.push({at,v:r*.5+Math.min(80,...rivals.map(q=>gap(q.origin,at)))*.5+(town?22:0)+w.random()*6})
   }
-  for(const {at} of spots.sort((x,y)=>y.v-x.v).slice(0,5))if((t.b=place(at,0,9,{tries:24})))break
+  // Only where a road can reach: a pipeline or a river can wall a lot off.
+  const from=a?[a]:s.sites.filter(v=>v.k==='market'&&!v.ghost&&!v.build)
+  const ok=from.length?spot=>from.some(v=>roadway(w,p,v,spot)):undefined
+  for(const {at} of spots.sort((x,y)=>y.v-x.v).slice(0,5))if((t.b=place(at,0,9,{tries:24,ok})))break
+  // Walled in: next time start from a market somewhere else.
+  if(!t.b&&a)t.a=0
   return
  }
  if(!b)return
  if(!t.a){
   const dir=Math.atan2(b.y-home.y,b.x-home.x)
   t.wait=w.tick+100
-  t.a=place(home,9,Math.max(14,Math.min(34,gap(home,b)-23)),{dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home)})
+  t.a=place(home,9,Math.max(14,Math.min(34,gap(home,b)-23)),{dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home),ok:v=>!!roadway(w,p,v,b)})
+  // No reachable lot at home for this partner: give it up and look again.
+  if(t.a)t.miss=0
+  else if((t.miss=(t.miss||0)+1)>3){t.miss=0;t.b=0}
   return
  }
  if(!a||a.build||b.build)return
@@ -466,8 +475,9 @@ function freight(w,p,m,s){
   if(s.sites.some(o=>o.k==='road'&&o.build)){t.wait=w.tick+50;return}
   t.wait=w.tick+400
   const path=roadway(w,p,a,b)
-  // No way through, or it keeps getting cut: look for another partner site.
-  if(!path||(t.failed||0)>4){if((t.failed||0)>4){t.failed=0;t.b=0}else t.failed=(t.failed||0)+1;return}
+  // No way through, or it keeps getting cut: look for another pair of sites.
+  // With no way at all, a pipeline or the city has walled one end in.
+  if(!path||(t.failed||0)>4){t.failed=0;t.b=0;t.a=0;return}
   const fresh=path.fresh
   if(!types.road.cost.every((c,r)=>p.stock[r]>=c*fresh+(m.hold?.[r]||0))){t.wait=w.tick+60;return}
   t.failed=(t.failed||0)+1

@@ -118,8 +118,8 @@ console.log('Pass: idle starts, rallies, local jobs, field orders, repairs, shif
 for(const [k,site,r] of [['trade','market',2],['cargo','dock',2]]){
  const w=arena(),p=w.players[0]
  if(k==='cargo')w.land.fill(0)
- const far=k==='trade'?118:111
- const a=w.add(0,site,k==='trade'?88:91,100),b=w.add(0,site,far,100)
+ const far=k==='trade'?117:111
+ const a=w.add(0,site,k==='trade'?89:91,100),b=w.add(0,site,far,100)
  if(k==='trade')for(let x=92;x<114;x+=2)w.add(0,'road',x+1,101)
  const u=w.add(0,k,94.5,100.5)
  u.home=a.id;w.recount();run(w,80)
@@ -295,9 +295,9 @@ for(const mode of ['wall','friendly','held','enemy']){
 // Only real deliveries count. A partial load counts once, for its exact
 // resource, even when a new job has already been assigned.
 {
- // The market is an 8 x 8 lot: both workers stand against its sides.
+ // The market is a 6 x 6 lot: both workers stand against its sides.
  const w=arena(),p=w.players[0],d=w.add(0,'market',100,100)
- const u=w.add(0,'worker',95.5,100.5),v=w.add(0,'worker',104.5,100.5)
+ const u=w.add(0,'worker',96.5,100.5),v=w.add(0,'worker',103.5,100.5)
  u.carry=2;u.cargo=7;v.carry=2;v.cargo=14
  go(w,u,w.node(92,99,1));go(w,v,d)
  run(w,2)

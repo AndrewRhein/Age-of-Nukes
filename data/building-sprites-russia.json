@@ -437,6 +437,56 @@
    }
   ]
  },
+ "depot": {
+  "game": "market",
+  "skin": false,
+  "texture": "russia/depot",
+  "side": 416,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.147315,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   6,
+   5.1818
+  ],
+  "name": "Russian Warehouse",
+  "variants": [
+   {
+    "id": "ru-depot",
+    "turn": 0,
+    "span": 7.54808,
+    "anchor": 0.79252,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -2.35848,
+      4.81936,
+      0.14337
+     ],
+     [
+      -1.4799,
+      4.4682,
+      -2.31385
+     ]
+    ]
+   }
+  ]
+ },
  "dock": {
   "game": "dock",
   "skin": false,
@@ -3291,526 +3341,6 @@
      "count": 16,
      "fps": 5
     }
-   }
-  ]
- },
- "shop-autodealer": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-autodealer",
-  "side": 480,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.223152,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.333
-  ],
-  "name": "Car Store",
-  "variants": [
-   {
-    "id": "ru-shop-autodealer",
-    "turn": 0,
-    "span": 10.4386,
-    "anchor": 0.66161,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.36447,
-      6.47129,
-      -1.95661
-     ],
-     [
-      3.58405,
-      3.17303,
-      0.0626
-     ]
-    ]
-   }
-  ]
- },
- "shop-bank": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-bank",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.250156,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.9922
-  ],
-  "name": "Merchant Bank",
-  "variants": [
-   {
-    "id": "ru-shop-bank",
-    "turn": 0,
-    "span": 11.59906,
-    "anchor": 0.714,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      1.45779,
-      7.03069,
-      -3.03144
-     ],
-     [
-      -2.79496,
-      4.77592,
-      0.42051
-     ]
-    ]
-   }
-  ]
- },
- "shop-bowling": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-bowling",
-  "side": 480,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.222281,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.904
-  ],
-  "name": "Skittles Hall",
-  "variants": [
-   {
-    "id": "ru-shop-bowling",
-    "turn": 0,
-    "span": 10.59741,
-    "anchor": 0.68202,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.35354,
-      6.96036,
-      -2.84421
-     ],
-     [
-      3.39083,
-      3.34525,
-      -1.37066
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-burger": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-burger",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.246457,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.9285
-  ],
-  "name": "Blini House",
-  "variants": [
-   {
-    "id": "ru-shop-burger",
-    "turn": 0,
-    "span": 11.63805,
-    "anchor": 0.54936,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.71366,
-      4.53974,
-      0.07965
-     ],
-     [
-      -2.27039,
-      3.16815,
-      0.95589
-     ]
-    ]
-   }
-  ]
- },
- "shop-cinema": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-cinema",
-  "side": 464,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.232829,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.2864
-  ],
-  "name": "Russian Cinema",
-  "variants": [
-   {
-    "id": "ru-shop-cinema",
-    "turn": 0,
-    "span": 10.12597,
-    "anchor": 0.72797,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.51977,
-      7.66246,
-      0.10945
-     ],
-     [
-      -3.21032,
-      5.56926,
-      1.58883
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-diner": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-diner",
-  "side": 480,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.313308,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   7.9546,
-   8
-  ],
-  "name": "Pelmeni House",
-  "variants": [
-   {
-    "id": "ru-shop-diner",
-    "turn": 0,
-    "span": 10.59243,
-    "anchor": 0.66023,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.81738,
-      5.36224,
-      -2.69087
-     ],
-     [
-      -2.5818,
-      4.0116,
-      -1.09941
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-gas": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-gas",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.236827,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.7648
-  ],
-  "name": "Filling Station",
-  "variants": [
-   {
-    "id": "ru-shop-gas",
-    "turn": 0,
-    "span": 11.39129,
-    "anchor": 0.6745,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      -3.56123,
-      4.77477,
-      -2.78321
-     ],
-     [
-      2.30809,
-      2.99029,
-      1.13342
-     ]
-    ]
-   }
-  ]
- },
- "shop-hotel": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-hotel",
-  "side": 496,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.240367,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.8768
-  ],
-  "name": "Resort Hotel",
-  "variants": [
-   {
-    "id": "ru-shop-hotel",
-    "turn": 0,
-    "span": 10.89422,
-    "anchor": 0.63149,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.3086,
-      5.07203,
-      -3.1057
-     ],
-     [
-      -1.66464,
-      4.15628,
-      -0.49982
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-mainstreet": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-mainstreet",
-  "side": 512,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.22695,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.8323
-  ],
-  "name": "Russian Shopping Street",
-  "variants": [
-   {
-    "id": "ru-shop-mainstreet",
-    "turn": 0,
-    "span": 11.21199,
-    "anchor": 0.65005,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.0085,
-      8.52701,
-      3.11689
-     ],
-     [
-      3.18286,
-      4.39603,
-      -1.72573
-     ]
-    ]
-   }
-  ]
- },
- "shop-mall": {
-  "game": "market",
-  "skin": true,
-  "texture": "russia/shop-mall",
-  "side": 496,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.156184,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.0198
-  ],
-  "name": "Russian Department Store",
-  "variants": [
-   {
-    "id": "ru-shop-mall",
-    "turn": 0,
-    "span": 10.78451,
-    "anchor": 0.67415,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.76872,
-      4.66156,
-      0.78539
-     ],
-     [
-      -3.51182,
-      4.17825,
-      3.05314
-     ]
-    ]
    }
   ]
  },

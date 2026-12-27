@@ -18,7 +18,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `mine` | Mining camp | Worker | 1970s | 9 | building-standard/mine |
 | `oil` | Oil pump | Worker | 1970s | 9 | building-standard/oil |
 | `refinery` | Refinery | Worker | 1970s | 9 | building-standard/refinery |
-| `market` | Market | Worker | 1970s | 9 | building-standard/shop-autodealer, building-standard/shop-bank, building-standard/shop-bowling, building-standard/shop-burger, building-standard/shop-cinema, building-standard/shop-diner, building-standard/shop-gas, building-standard/shop-hotel, building-standard/shop-mainstreet, building-standard/shop-mall |
+| `market` | Market | Worker | 1970s | 9 | building-standard/depot |
 | `dock` | Fishing dock | Worker | 1970s | 9 | building-standard/dock |
 | `university` | University | Worker | 2000s | 9 | building-standard/university |
 | `power` | Power plant | Worker | 2000s | 9 | building-standard/power |
