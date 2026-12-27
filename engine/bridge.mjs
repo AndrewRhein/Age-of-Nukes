@@ -1,4 +1,4 @@
-import {brief} from './dispatch.mjs'
+import {brief,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
@@ -175,12 +175,7 @@ function report(news,units){
  if(w.win!==-1)news.results={rows:w.results.rows,history:w.results.history}
  if(w.hill)news.hill=w.hill
  if(w.wonder)news.wonder=w.wonder
- if(room.regicide){
-  // Start from visible rows, including unchanged ones on the delta connection.
-  news.commandTanks=units.filter(u=>w.players[u[2]].commandTank===u[0]).map(u=>u[0])
-  const tank=w.ids[w.players[seat].commandTank]
-  if(tank&&tank.hp>0)news.commandFocus=tank.inside||tank.id
- }
+ if(room.regicide)Object.assign(news,regicideReport(w,seat,units))
  if(!changes){send(news);return}
  // A corrected timeline may reuse ids, so the client starts over too.
  if(news.correction)told.clear()

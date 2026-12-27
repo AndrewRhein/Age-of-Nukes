@@ -402,6 +402,7 @@ func wonder_price():
  return "%d Timber, %d Steel, %d Money   ·   %d min"%[plan.cost[1],plan.cost[2],plan.cost[4],int(plan.duration/600)]
 
 func order_blocked(k):
+ if k=="demolition" and g.carries_command_tank(unit):return "Move the command tank out first."
  if k=="wonder":
   if g.watch.on() or g.selected.size()!=1 or not g.state.has("wonder") or not unit or unit[1]!="university" or unit[9] or not g.own(unit):return "Select your completed University."
   var plan=g.state.wonder
@@ -793,7 +794,10 @@ func single(u):
  var detail=x+minf(246.,room*.385)
  var width=x+room-detail
  var r=Rect2(x,y+50,86,82)
- var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),"Click to center the camera."])
+ var command_cargo=g.carries_command_tank(u)
+ var hint="Click to center the camera."
+ if command_cargo:hint="Your command tank is inside. "+hint
+ var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),hint])
  frame(r,focused)
  var model=g.vis.model_for(u[1],civ)
  if model and model.has("skins"):
@@ -816,6 +820,7 @@ func single(u):
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  if not friendly and not g.watch.on():
   role=("Ally" if g.friendly(int(u[2])) else "Enemy")+("  ·  T%d"%player.team if player.get("team",0) else "")
+ if command_cargo:role="Tank inside" if b else "Tank aboard"
  txt(role,col,y+147,13,FAINT,cw)
  line(detail-6,y+20,detail-6,y+155,Color("94764787"))
  detail+=9
@@ -1143,7 +1148,7 @@ func tooltip(fields):
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
  if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
-  if k=="army":message="Select the army except your command tank. Ctrl+H finds it."
+  if k=="army":message="Select all except the crowned tank or its transport."
   if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""

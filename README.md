@@ -203,7 +203,7 @@ After the whole match ends, click **Full results** on the F3 summary or press **
 
 ## Victory and recovery
 
-**Regicide** puts a gold crown over each player's original tank. Press **Ctrl+H** to select and center on yours or its transport. The tank starts on Stand Ground with normal combat stats. The **G** army shortcut skips it and Delete cannot scrap it. You can still select and move it yourself. Enemy crowns appear only when you can see the tank. Losing your command tank, even aboard a destroyed transport, or losing your last producer eliminates you. Building another tank cannot replace it. Surviving teammates can still win.
+**Regicide** puts a gold crown over each player's original tank. Press **Ctrl+H** to select and center on yours or its transport. The tank starts on Stand Ground with normal combat stats. The **G** army shortcut skips it and Delete cannot scrap it. You can still select and move it yourself. When you load your command tank, its crown and **Ctrl+H** follow the transport, including the airfield while it is in the hangar. **G** and **Delete** skip the marked transport. Move the tank out before demolishing its airfield. Other players see the crown only when the tank itself is visible. Losing your command tank, even aboard a destroyed transport, or losing your last producer eliminates you. Building another tank cannot replace it. Surviving teammates can still win.
 
 **Death Match** starts every player with a Conquest base, Post Modern Day research for their nation and 50,000 of each resource. Spending draws down these reserves as usual. Choose Conquest, Headquarters or Time limit for victory.
 

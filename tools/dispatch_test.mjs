@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
-import {brief,damage} from '../engine/dispatch.mjs'
+import {recall} from '../engine/airfields.mjs'
+import {brief,damage,regicideReport} from '../engine/dispatch.mjs'
 const setup={seed:612,map:0,code:'FIELD',players:[1,1,2].map((team,civ)=>({name:'P'+civ,team,civ}))}
 const w=new World(setup),[p,q,r]=w.players
 const say=(what,seat=0)=>w.command(seat,{kind:'chat',what,x:0,y:0,target:0,ids:[]})
@@ -82,3 +83,43 @@ assert(brief(rejoined,1).report)
 assert.deepEqual(brief(rejoined,1).chat,[[0,'Delivered',113,true]])
 assert.deepEqual(brief(rejoined,2).chat,[])
 console.log('Pass: duplicate and late gift applied once, checkpoint and rejoin reports agree')
+
+// A Regicide tank boards an airlift, returns for service and disembarks.
+// Give both seats the same visible rows. Only the owner can identify the cargo.
+{
+ const players=[0,1].map(civ=>({name:'Player '+civ,civ}))
+ const game=new World({players,map:0,seed:301,regicide:true,victory:'regicide'})
+ const tank=game.ids[game.players[0].commandTank],rival=game.players[1].commandTank
+ const base=game.add(0,'airport',81.5,88.5)
+ const plane=game.spawn(base,'airlift')
+ game.recount()
+ function until(done){
+  for(let i=0;i<1400&&!done()&&game.win===-1;i++){
+   game.step()
+   const visible=game.active.map(u=>[u.id,u.k,u.i])
+   const owner=regicideReport(game,0,visible)
+   const id=tank.inside?(plane.inside||plane.id):tank.id
+   assert.equal(owner.commandFocus,id)
+   assert.deepEqual(owner.commandTanks.slice().sort(),[id,rival].sort())
+   const enemy=regicideReport(game,1,visible)
+   assert.equal(enemy.commandFocus,rival)
+   assert.deepEqual(enemy.commandTanks.slice().sort(),tank.inside?[rival]:[tank.id,rival].sort())
+  }
+  assert(done(),'Expected transport phase at tick '+game.tick)
+ }
+ game.command(0,{kind:'up',ids:[base.id],what:'dispatch',target:plane.id})
+ until(()=>!plane.inside&&!plane.landed)
+ game.command(0,{kind:'go',ids:[tank.id],what:'line',target:plane.id,x:plane.x*100,y:plane.y*100})
+ until(()=>tank.inside===plane.id&&!plane.landed&&!plane.field)
+ recall(game,plane)
+ until(()=>plane.inside===base.id)
+ assert.equal(tank.inside,plane.id)
+ assert.deepEqual(regicideReport(game,0,[]),{commandTanks:[]})
+ const lost=clone(game)
+ lost.ids[plane.id].hp=0
+ assert.deepEqual(regicideReport(lost,0,[[base.id,base.k,0]]),{commandTanks:[]})
+ until(()=>!plane.inside&&!plane.landed)
+ game.command(0,{kind:'up',ids:[plane.id],what:'unload'})
+ until(()=>!tank.inside)
+}
+console.log('Pass: Regicide crowns follow owned cargo through hangars without identifying other players’ transports')

@@ -1709,6 +1709,9 @@ func friendly(seat):
  if seat==session.seat:return true
  var allies=session.get("allies",[])
  return seat>=0 and int(seat)<allies.size() and int(session.seat)<allies.size() and allies[int(seat)]==allies[int(session.seat)]
+func carries_command_tank(u):
+ return u and u[1]!="tank" and u[0]==state.get("commandFocus",0) and own(u)
+
 func unit_name(u):
  if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
@@ -1726,6 +1729,7 @@ func delete_one():
  if watch.on():return false
  var mine=selected.filter(func(id):return units.has(id) and own(units[id]) and not units[id][0] in state.get("commandTanks",[]))
  if mine.is_empty():
+  if carries_command_tank(one()):deck.flash("Move the command tank out first.")
   delete_held=-1.
   return false
  var id=mine.back()

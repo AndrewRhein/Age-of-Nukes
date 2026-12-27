@@ -356,6 +356,8 @@ class RingCanvas:
 class ModeDeck:
  var tree_open=false
  var found=0
+ var warning=""
+ func flash(s):warning=s
  func focus_id(id):found=id
 
 func check_modes(game):
@@ -397,6 +399,44 @@ func check_modes(game):
  e.keycode=KEY_H
  game._unhandled_input(e)
  if game.deck.found!=1:return false
+ # Only the current container carries the local crown. Other transports
+ # remain available and unloading returns the marker to the tank.
+ var plane=unit(12.)
+ plane[1]="airlift"
+ var hangar=unit(13.)
+ hangar[1]="airport"
+ game.db.types.airlift={"category":"Military"}
+ game.db.types.airport={"b":true}
+ game.units[12]=plane
+ game.units[13]=hangar
+ var tank=game.units[1]
+ game.units.erase(1)
+ for id in [12,13]:
+  if id==13:game.units.erase(12)
+  game.state.commandTanks=[float(id)]
+  game.state.commandFocus=float(id)
+  game.select_all("army")
+  if game.selected!=[2]:return false
+  game._unhandled_input(e)
+  if game.deck.found!=id:return false
+  game.selected=[id]
+  game.packet={}
+  game.deck.warning=""
+  if game.delete_one() or game.packet or not game.deck.warning or not game.carries_command_tank(game.one()):return false
+ var mode_deck=game.deck
+ game.vis={"textures":{}}
+ game.deck=preload("res://command.gd").new(game)
+ game.deck.unit=hangar
+ if not game.deck.order_blocked("demolition"):return false
+ game.state.commandFocus=1.
+ if game.deck.order_blocked("demolition"):return false
+ game.deck=mode_deck
+ game.units[1]=tank
+ game.units[12]=plane
+ game.state.commandTanks=[1.]
+ game.state.commandFocus=1.
+ game.select_all("army")
+ if game.selected!=[2,12] or game.carries_command_tank(plane):return false
  game.state={"win":-1,"dead":false,"hill":{"x":72,"y":72,"side":102,"held":1201,"goal":1800,"contested":true}}
  game._unhandled_input(e)
  if game.centered!=Vector2(72,72) or game.room_mode({"victory":"hill"})!="King of the Hill":return false
