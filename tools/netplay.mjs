@@ -4,7 +4,7 @@
 //
 //   node tools/netplay.mjs [players] [seconds] [profile]
 //
-// Profiles: clean, wan, rough, outage, crash. Prints one JSON line of results.
+// Profiles: clean, wan, rough, outage, crash, cheats and the others below. Prints one JSON line of results.
 import {createServer as http} from 'node:http'
 import {createServer as tcp} from 'node:net'
 import {spawn} from 'node:child_process'
@@ -30,6 +30,15 @@ export const PROFILES={
  forgetful:{lat:60,jitter:40,loss:.01,forgetful:true},
  // One player demolishes a building and a unit: every PC must see both go.
  demolish:{lat:60,jitter:40,loss:.01,demolish:true},
+ // People change the settings at the same moment right before the start, the
+ // host ticks Allow Cheats, one player turns god mode on and another's game
+ // closes and comes back. The relay keeps a short conversation, lets eight
+ // people in and tells guests about the start before the last changes.
+ cheats:{lat:60,jitter:40,loss:.01,crash:[14,17],settings:true,cheats:true,relay:{lines:6,cap:8,stale:true}},
+ // The same with a save on disk to come back from.
+ cheatslate:{lat:60,jitter:40,loss:.01,crash:[42,45],settings:true,cheats:true,relay:{lines:6,cap:8,stale:true}},
+ // Asking for god mode where nobody allowed cheats does nothing.
+ fair:{lat:60,jitter:40,loss:.01,settings:true,relay:{}},
  // A relay whose stamps run out of order, as several relay servers would.
  skew:{lat:60,jitter:40,loss:.01,skew:900},
 }
@@ -38,10 +47,11 @@ export const PROFILES={
 // The real service's behaviour as the bridge relies on it: rooms keyed by a
 // code, members by their key, orders numbered in the order they arrive and
 // stamped with the relay's clock, at most 256 orders per reply.
-export function relay(skew=0,forgetful=false){
+export function relay(skew=0,forgetful=false,{lines=30,cap=12,stale=false}={}){
  const rooms=new Map(),log={requests:0,orders:0}
  const code=()=>Math.random().toString(36).slice(2,8).toUpperCase()
- const view=r=>({name:r.name,code:r.code,cap:r.cap,map:r.map,players:r.members.map(m=>({name:m.name,civ:m.civ})),
+ const view=(r,seat=0)=>({name:r.name,code:r.code,cap:r.cap,map:r.map,players:r.members.map((m,i)=>({name:m.name,civ:m.civ,ready:!i||!!m.ready})),
+  chat:r.start&&stale&&seat!==0?r.chat.slice(0,-3):r.chat.slice(-lines),
   ...r.start?{start:r.start,seed:r.seed}:{}})
  const server=http(async(req,res)=>{
   let body='';for await(const c of req)body+=c
@@ -50,19 +60,30 @@ export function relay(skew=0,forgetful=false){
   const r=rooms.get(b.code),seat=r?r.members.findIndex(m=>m.key===b.key):-1
   if(b.op==='list')return reply({rooms:[...rooms.values()].filter(r=>!r.start).map(view)})
   if(b.op==='create'){
-   const r={name:b.title,code:code(),cap:b.cap,map:b.map,members:[{key:b.key,name:forgetful?'Commander':b.name,civ:forgetful?1:b.civ}],orders:[],batches:new Set()}
+   if(b.cap>cap)return reply({error:'Too many players.'})
+   const r={name:b.title,code:code(),cap:b.cap,map:b.map,members:[{key:b.key,name:forgetful?'Commander':b.name,civ:forgetful?1:b.civ}],orders:[],batches:new Set(),chat:[]}
    rooms.set(r.code,r);return reply({room:view(r),seat:0})
   }
   if(!r)return reply({error:'Room unavailable.'})
   if(b.op==='peek')return reply({room:view(r)})
   if(b.op==='join'||b.op==='poll'){
-   if(seat>=0)return reply({room:view(r),seat})
+   if(seat>=0)return reply({room:view(r,seat),seat})
    if(b.op==='poll')return reply({error:'Not in this room.'})
    if(r.start)return reply({error:'The match has already started.'})
    if(r.members.length>=r.cap)return reply({error:'Room is full.'})
    r.members.push({key:b.key,name:forgetful?'Commander':b.name,civ:forgetful?1:b.civ})
-   if(r.members.length===r.cap){r.start=Date.now()+1500;r.seed=Math.floor(Math.random()*0x7fffffff)}
    return reply({room:view(r),seat:r.members.length-1})
+  }
+  if(['chat','ready','start'].includes(b.op)){
+   if(seat<0)return reply({error:'Not in this room.'})
+   if(b.op==='chat')r.chat.push(r.members[seat].name+': '+String(b.msg).slice(0,90))
+   if(b.op==='ready')r.members[seat].ready=!!b.ready
+   if(b.op==='start'){
+    if(seat)return reply({error:'Only the host can start.'})
+    if(r.members.length<2||!r.members.every((m,i)=>!i||m.ready))return reply({error:'Not everyone is ready.'})
+    r.start=Date.now()+1500;r.seed=Math.floor(Math.random()*0x7fffffff)
+   }
+   return reply({room:view(r,seat),seat})
   }
   if(b.op==='leave')return reply({ok:true})
   if(b.op==='sync'){
@@ -139,6 +160,7 @@ class Player{
   const now=performance.now()
   this.frames.push([now,p.tick,!!p.reconnecting])
   if(p.correction)this.corrections++
+  this.god=p.god;this.stock=p.stock
   this.catchup=0
   for(const u of p.units||[])if(u[2]===this.init?.seat&&!['hq'].includes(u[1])){this.mine.add(u[0]);(this.kinds??=new Map()).set(u[0],u[1])}
   for(const id of p.gone||[]){this.mine.delete(id);(this.removed??=new Set()).add(id)}
@@ -146,22 +168,56 @@ class Player{
  }
  next(){return new Promise(r=>this.waiters.push(r))}
  get civ(){return this.net.forgetful?(this.n+2)%7:this.n%4}
- room(action,args){this.send({op:'room',name:'P'+this.n,civ:this.civ,action,args});return this.next()}
+ async room(action,args={}){
+  this.send({op:'room',name:'P'+this.n,civ:this.civ,action,args})
+  let r=await this.next()
+  while(!r.lobby&&!r.error&&!r.init&&!r.starting)r=await this.next()
+  return r
+ }
+ // The same until the lobby service took it, as a person presses again.
+ async insist(action,args={}){
+  for(;;){const r=await this.room(action,args);if(!r.error)return r;if(!/reach/.test(r.error))throw Error(action+': '+r.error)}
+ }
+}
+
+// Everyone changes something in the room at the same moment, talks enough to
+// push it out of the conversation, and has to agree on what came of it.
+async function arrange(players,net){
+ const seen=async p=>(await p.insist('poll')).lobby.room
+ const alter=async(p,f)=>{
+  const {options}=await seen(p),mine=structuredClone(options);f(mine)
+  return ()=>p.insist('set',{base:options,options:mine})
+ }
+ const first=await Promise.all([alter(players[1],o=>{o.map=2;o.size=1}),alter(players[2],o=>{o.speed=2}),alter(players[0],o=>{o.pop=300})])
+ await Promise.all(first.map(f=>f()))
+ for(let i=0;i<10;i++)await players[i%players.length].insist('chat',{msg:'talk '+i})
+ // One more round at once: a computer, a team, and the checkbox.
+ const second=await Promise.all([
+  alter(players[1],o=>{o.seats=[...o.seats.slice(0,11),{...o.seats[11],civ:3,bot:true}]}),
+  alter(players[2],o=>{o.seats[2].team=2;o.map=4}),
+  alter(players[0],o=>{o.cheats=!!net.cheats;o.reveal=1})])
+ await Promise.all(second.map(f=>f()))
+ await new Promise(r=>setTimeout(r,600))
+ const all=await Promise.all(players.map(seen))
+ return {agreed:new Set(all.map(r=>r.setup)).size===1,options:all[0].options}
 }
 
 export async function run(count=12,seconds=60,profile='wan'){
  const net=PROFILES[profile]
- const {server,log,rooms}=relay(net.skew||0,!!net.forgetful);await once(server,'listening')
+ const {server,log,rooms}=relay(net.skew||0,!!net.forgetful,net.relay);await once(server,'listening')
  const port=server.address().port
  const env={vars:{AON_DIGEST_AT:String(Math.max(50,seconds*10-120))}}
  const players=Array.from({length:count},(_,n)=>new Player(n,port,{...net,...n%3===1?{}:{outage:[]}},env))
  await Promise.all(players.map(p=>p.launch()))
- const seats=Array.from({length:count},(_,i)=>({civ:i%4,team:0,color:i,bot:false}))
- let host=await players[0].room('create',{title:'Net',map:0,mode:0,size:3,seats})
- while(!host.lobby)host=await players[0].next()
+ const seats=Array.from({length:12},(_,i)=>({civ:i%4,team:0,color:i,bot:false}))
+ const host=await players[0].insist('create',{title:'Net',map:0,mode:0,size:3,seats})
  const code=host.lobby.room.code
- for(const p of players.slice(1)){let r=await p.room('join',{code});while(!r.lobby&&!r.init&&!r.starting)r=await p.next()}
- // The host polls until the room fills and the match starts.
+ // The room is open from the first moment: everyone walks in.
+ for(const p of players.slice(1))await p.insist('join',{code})
+ const settings=net.settings&&await arrange(players,net)
+ await Promise.all(players.slice(1).map(p=>p.insist('ready',{ready:true})))
+ await players[0].insist('start')
+ // Everyone polls until the match starts.
  let started
  const begin=async p=>{while(!p.init){p.send({op:'room',name:'P'+p.n,civ:p.civ,action:'poll',args:{}});await p.next();if(!p.init)await new Promise(r=>setTimeout(r,300))}}
  await Promise.all(players.map(begin))
@@ -176,6 +232,11 @@ export async function run(count=12,seconds=60,profile='wan'){
  }
  // Scripted play: everyone moves units every second or two and chats now and then.
  const sent=[],end=Date.now()+seconds*1000
+ // The second player, whose game closes in some profiles, asks for god mode.
+ if(net.settings){
+  await new Promise(r=>setTimeout(r,3000))
+  players[1].send({op:'command',data:{kind:'chat',what:'/god',ids:[]}})
+ }
  const crash=net.crash&&players[1]
  let crashed=null
  const script=players.map(async p=>{
@@ -192,7 +253,7 @@ export async function run(count=12,seconds=60,profile='wan'){
      const f=join(p.home,'match.json'),meta=JSON.parse(readFileSync(f,'utf8'))
      writeFileSync(f,JSON.stringify({...meta,orders:'0:0'}))
     }
-    p.init=null;p.resume=null
+    p.init=null;p.resume=null;p.god=undefined
     await p.launch()
     while(!p.resume)await p.next()
     crashed.back=performance.now()
@@ -214,6 +275,8 @@ export async function run(count=12,seconds=60,profile='wan'){
  const result={players:count,seconds,profile,relayRequests:log.requests,orders:log.orders,clients:[],
   // What each PC shows as every seat's nation and name.
   demolished:demolished&&{ids:demolished,seenGone:players.map(p=>demolished.every(id=>p.removed?.has(id)))},
+  settings,inits:players.map(p=>p.init&&{map:p.init.map,n:p.init.n,cheats:p.init.cheats,popLimit:p.init.popLimit,seats:p.init.players.length,teams:p.init.players.map(q=>q.team).join()}),
+  god:players.map(p=>!!p.god),stock:players.map(p=>p.stock?.[0]),
   rosters:players.map(p=>(p.init?.players||[]).map(q=>q.civ+' '+q.name).join(', ')),chosen:players.map(p=>p.civ+' P'+p.n).join(', ')}
  const digests=new Set()
  for(const p of players){

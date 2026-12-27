@@ -55,12 +55,20 @@ export class Timeline{
    if(Number.isFinite(ms))this.report(item.seat,item.stamp,Math.max(0,Math.min(5000,ms)))
    return -2
   }
-  const o={at:this.tickOf(item.stamp),seq:item.seq,seat:item.seat,c}
+  const o={at:this.tickOf(item.stamp),seq:item.seq,seat:item.seat,c,stamp:item.stamp,lead:this.leadAt(item.stamp)}
   let i=this.orders.length
   while(i>0&&(this.orders[i-1].at>o.at||this.orders[i-1].at===o.at&&this.orders[i-1].seq>o.seq))i--
   this.orders.splice(i,0,o)
   if(i<this.next||o.at<this.base)this.next++
   return o.at
+ }
+ // The match turns out to run at another speed: place every order again,
+ // each with the lead it had. Only for a match about to start over.
+ repace(pace){
+  if(pace===this.pace)return
+  this.pace=pace
+  for(const o of this.orders)o.at=Math.max(0,Math.floor((o.stamp-this.start)/pace))+Math.ceil(o.lead/pace)
+  this.orders.sort((a,b)=>a.at-b.at||a.seq-b.seq)
  }
  // Orders due before the step from this tick, in timeline order.
  *due(tick){while(this.next<this.orders.length&&this.orders[this.next].at<=tick)yield this.orders[this.next++]}

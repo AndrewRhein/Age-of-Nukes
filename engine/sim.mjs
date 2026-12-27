@@ -57,7 +57,8 @@ function yieldsTo(unit,other,tick){
 const TRAMPLERS=new Set(['heavyTank','superTank'])
 export class World{
  constructor(room,allowGod=false){
- this.allowGod=allowGod&&!room.code
+ // Online only a room that allows cheats has god mode, for everyone in it.
+ this.allowGod=room.code?!!room.cheats:allowGod
  useSize(this.n=mapEdge(room))
  this.islands=islandMap(room.map)
  if(room.victory==='wonder'||room.victory==='defend'){
@@ -473,7 +474,7 @@ export class World{
   const message=Array.from(k.replace(/\s+/g,' ').trim()).slice(0,120).join('')
   if(!message)return
   if(['/god','god mode'].includes(message.toLowerCase())){
-   if(!this.allowGod||i!==0)return this.note(i,'God mode is disabled in multiplayer.')
+   if(!this.allowGod||!this.room.code&&i!==0)return this.note(i,'God mode is off. The lobby has to allow cheats before the match starts.')
    this.godMode(p,!p.god)
    this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision and maximum population.':'disabled.'))
    return

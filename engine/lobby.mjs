@@ -1,8 +1,10 @@
 import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
 
-// The lobby service relays a room's title and its members, nothing else. The
-// rest of the match setup (map, options, and a team, nation and colour for
-// every seat) rides in the title as a short code right after the version.
+// The lobby service relays a room's title, its members and its chat, nothing
+// else. The rest of the match setup (map, options, and a team, nation and
+// colour for every seat) rides in the title as a short code right after the
+// version. The title cannot change once the room is up, so every later change
+// is a chat line that carries the setup before and after it (fold, below).
 export const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
 export const MINUTES=[15,30,45,60,90]
 export const VICTORIES=['conquest','hq','time']
@@ -22,7 +24,7 @@ const BASE=BigInt(DIGITS.length)
 const NATIONS=12,COLORS=12,HEAD=6,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
- ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
+ ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS]]
 // The bridge version tracks the movement rules of the underlying build.
 // Keep the separate mode format in the packed options. Earlier decoders
 // reject the excess digit and we reject their codes at the same version.
@@ -54,7 +56,7 @@ export function normalize(o){
  const near=(list,v,fallback)=>{const i=list.indexOf(v);return i<0?fallback:i}
  return {map:whole(o.map,biomes.length),size:whole(o.size,sizes.length,2),mode:near(MODES,o.mode,0),level:whole(o.level,3,1),
   resources:whole(o.resources,4,1),era:whole(o.era,4),pop:near(POPS,o.pop,POPS.length-1),victory:near(VICTORIES,o.victory,0),
-  minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,
+  minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,cheats:o.cheats?1:0,
   humans:seats.filter(s=>!s.bot).length-1,seats}
 }
 // Shift builds change local replay. Reserve the leading header digit
@@ -77,8 +79,9 @@ export function encode(o){
  return write(head,HEAD)+write(paint,PAINT)+write(v.seats.reduce((n,s)=>n*SEAT+BigInt(s.team*NATIONS+s.civ),0n),v.seats.length+1)
 }
 export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+3)+','+(HEAD+PAINT+MAX_SEATS+1)+'}$')
-// The match options as World reads them, or null for a code from somewhere else.
-export function decode(code){
+// The setup behind a code, as encode takes it, or null for a code from
+// somewhere else.
+export function parse(code){
  if(typeof code!=='string'||!CODE.test(code))return null
  let n=read(code.slice(0,HEAD))
  if(n<WORKER_RULES)return null
@@ -97,14 +100,99 @@ export function decode(code){
  for(let i=COLORS-1;i>=0;i--){picks[i]=Number(paint%BigInt(COLORS-i));paint/=BigInt(COLORS-i)}
  if(paint)return null
  const free=Array.from({length:COLORS},(_,i)=>i),colors=picks.map(at=>free.splice(at,1)[0])
- return {map:v.map,size:v.size,conquest:v.mode===1,peace:v.level===0,hard:v.level===2,level:v.level,resources:v.resources,era:v.era,
-  pop:POPS[v.pop],victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,humans,...modeRules(MODES[v.mode]),
+ return {map:v.map,size:v.size,mode:MODES[v.mode],level:v.level,resources:v.resources,era:v.era,pop:POPS[v.pop],
+  victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,cheats:!!v.cheats,
   seats:marks.map((m,i)=>({civ:m%NATIONS,team:Math.floor(m/NATIONS),color:colors[i],bot:i>=humans}))}
 }
+// The match options as World reads them, or null.
+export function decode(code){
+ const o=parse(code)
+ if(!o)return null
+ const {mode,...rest}=o
+ return {...rest,conquest:mode===1,peace:o.level===0,hard:o.level===2,regicide:false,deathMatch:false,
+  humans:o.seats.filter(s=>!s.bot).length,...modeRules(mode)}
+}
+// One change to a setup, made by someone who saw it as `from` and wanted `to`,
+// applied to the setup as it is by now. Only what they changed moves, so two
+// people changing different things at once both get their way.
+const SCALARS=['map','size','mode','level','resources','era','pop','victory','minutes','reveal','speed','cheats']
+const MARKS=['civ','team','color']
+const alike=(a,b)=>MARKS.every(k=>a[k]===b[k])
+export function merge(now,from,to){
+ const out={...now},total=now.seats.length
+ for(const k of SCALARS)if(from[k]!==to[k])out[k]=to[k]
+ const split=o=>[o.seats.filter(s=>!s.bot).map(s=>({...s})),o.seats.filter(s=>s.bot).map(s=>({...s}))]
+ const [people,bots]=split(now),[oldPeople,oldBots]=split(from),[newPeople,newBots]=split(to)
+ const touch=(list,was,is)=>{for(let i=0;i<list.length&&i<was.length&&i<is.length;i++)for(const k of MARKS)if(was[i][k]!==is[i][k])list[i][k]=is[i][k]}
+ touch(people,oldPeople,newPeople)
+ const more=newBots.length-oldBots.length
+ if(more<0){
+  // Computers were removed: the first one that differs is where they sat.
+  let at=newBots.findIndex((s,i)=>!alike(s,oldBots[i]))
+  if(at<0)at=newBots.length
+  bots.splice(Math.min(at,Math.max(0,bots.length+more)),-more)
+ }else{
+  touch(bots,oldBots,newBots)
+  bots.push(...newBots.slice(oldBots.length))
+ }
+ // Seats without a computer are for people. Seat one always is.
+ bots.splice(Math.max(1,total-1))
+ while(people.length+bots.length>total)people.pop()
+ while(people.length+bots.length<total)people.push({civ:0,team:0,color:-1,bot:false})
+ out.seats=[...people,...bots]
+ return parse(encode(out))
+}
+export const change=(from,to)=>'set '+from+' '+to
+const CHANGE=/^(.*): (set|sync) ([0-9A-Za-z]+) ([0-9A-Za-z]+)$/
+// How many other lines may follow the last change before the host repeats it:
+// the service keeps only the end of a long conversation.
+const REPEAT=6
+const reads=line=>{
+ const hit=typeof line==='string'&&line.match(CHANGE),from=hit&&parse(hit[3]),to=hit&&parse(hit[4])
+ return from&&to&&from.seats.length===to.seats.length?{who:hit[1],sync:hit[2]==='sync',a:hit[3],b:hit[4],from,to}:null
+}
+// The setup of a room as everyone in it sees it now: the one it opened with
+// and every change since, in the order the service relayed them. `seen` is
+// what this returned last time, so a change counts even after the service
+// drops it from the list. Returns the setup's code, the conversation with
+// each change named, and the line the host should add, if any, so that
+// people who come later or missed something see the same.
+export function fold(code,chat,seen=null){
+ const lines=Array.isArray(chat)?chat:[],marks=lines.map(reads),first=marks.find(Boolean)
+ let now,at=0
+ if(seen){
+  // The new lines are those after the longest stretch both lists share.
+  at=Math.min(seen.lines.length,lines.length)
+  while(at&&!seen.lines.slice(-at).every((l,i)=>l===lines[i]))at--
+ }
+ if(seen&&(at||!seen.lines.length||!first))now=parse(seen.setup)
+ // The oldest change still listed says what the setup was before it.
+ else{now=first?first.from:parse(code);at=0}
+ for(let i=at;i<lines.length;i++){
+  const m=marks[i]
+  if(!m)continue
+  if(!m.sync){now=merge(now,m.from,m.to);continue}
+  // The host says how things stand, as of the change it names. Anything
+  // that got in between was made without the host knowing: it still counts.
+  let j=i-1
+  while(j>=0&&marks[j]?.b!==m.a)j--
+  now=m.to
+  for(j++;j<i;j++)if(marks[j]&&!marks[j].sync)now=merge(now,marks[j].from,marks[j].to)
+ }
+ const setup=encode(now),last=marks.findLastIndex(Boolean),b=last<0?code:marks[last].b
+ const log=lines.flatMap((line,i)=>{
+  const m=marks[i]
+  if(!m)return [line]
+  return m.sync?[]:[{who:m.who,set:Object.fromEntries(SCALARS.filter(k=>m.from[k]!==m.to[k]).map(k=>[k,m.to[k]])),seats:m.to.seats.some((s,i)=>s.bot!==m.from.seats[i].bot||!alike(s,m.from.seats[i]))}]
+ })
+ const repeat=setup!==b||last>=0&&lines.length-1-last>=REPEAT
+ return {setup,lines,log,sync:repeat?'sync '+b+' '+setup:''}
+}
 // Everyone in the room when it starts, then the computer players. A seat
-// nobody took is left out.
+// nobody took is left out, and when more people came than there were free
+// seats, the first computers make room.
 export function roster(setup,members,nations){
- const people=members.slice(0,setup.humans).map((m,i)=>({...m,color:setup.seats[i].color,team:setup.seats[i].team}))
- const bots=setup.seats.filter(s=>s.bot).map(s=>({name:nations[s.civ%nations.length][0],civ:s.civ%nations.length,color:s.color,team:s.team,bot:true}))
+ const people=members.slice(0,setup.seats.length).map((m,i)=>({...m,color:setup.seats[i].color,team:setup.seats[i].team}))
+ const bots=setup.seats.slice(people.length).filter(s=>s.bot).map(s=>({name:nations[s.civ%nations.length][0],civ:s.civ%nations.length,color:s.color,team:s.team,bot:true}))
  return [...people,...bots]
 }
