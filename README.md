@@ -153,6 +153,14 @@ Two and four seats keep the original start positions. Other seat counts place th
 
 Hosting uses the same full-screen setup. Leave a seat **Open** for a friend or set it to **Computer**, up to twelve in all. Teams, difficulty, starting resources, era, population, victory condition, reveal map and speed all apply online too. The relay service decides how many people it lets into one room; computer players take no place there.
 
+Online matches keep going whatever happens to one connection:
+
+- Every order takes effect a short moment after the relay receives it, the same tick on every PC. The moment follows the slowest connection in the room (0.2 to 0.8 s), so the battle moves at an even pace and no PC ever has to undo what it showed.
+- A lost request is sent again at once, then with growing pauses. While a connection is down the match goes on for everyone else and a banner says how long it has been; the player's own units simply wait for orders.
+- If the game closes, crashes or the engine stops, the match can be rejoined: the engine starts again by itself, or the main menu offers **Rejoin Match** at the next launch. The match replays out of sight and opens where it is now.
+- If the relay ever delivers an order late, the PC returns to a copy of the match from a few seconds earlier, kept every ten seconds, instead of replaying from the start.
+- `node tools/netplay.mjs 12 60 wan` runs twelve real engines against a local stand-in for the relay with added latency, jitter, loss, outages, crashes or out-of-order stamps (`clean`, `wan`, `rough`, `outage`, `crash`, `skew`) and checks that every PC ends with the same battlefield.
+
 Build a port early. Ships and aircraft can attack across the channels, and transports can carry troops to another shore. **City start** gives you a shipyard and both submarine types to try right away.
 
 On Standard and Veteran, computer players build a fleet, clear the crossing and then land infantry in waves from several landing craft at once, 12 to a craft. They keep a home guard and try another beach when a landing is blocked. Watch for returning transports and guard the approaches to your production buildings.

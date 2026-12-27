@@ -28,6 +28,12 @@ var peer
 var token
 var pid=-1
 var ready_net=false
+# An online match this installation can rejoin, as the engine reports it.
+var resume_code=""
+# Set when the engine stopped mid-match: start it again and rejoin.
+var auto_rejoin=false
+var rejoining=false
+var rejoin_since=0
 var inbox=PackedByteArray()
 var intake=preload("res://intake.gd").new()
 var deck_due=false
@@ -173,6 +179,12 @@ func _ready():
   if a.begins_with("--civ="):test_civ=int(a.trim_prefix("--civ="))
  if test=="":load_profile()
  ensure_seats()
+ launch_engine()
+ hud.queue_redraw()
+
+# Start the local match engine. It keeps the online identity and any match in
+# progress in the user folder, so a restart can rejoin.
+func launch_engine():
  if server.listen(0,"127.0.0.1")!=OK:
   status="Local match service unavailable."
   return
@@ -181,9 +193,9 @@ func _ready():
  if OS.has_feature("editor"):folder=ProjectSettings.globalize_path("res://engine")
  var app=folder.path_join("node.exe") if OS.get_name()=="Windows" else "node"
  if OS.has_feature("editor") and not FileAccess.file_exists(app):app="node"
- pid=OS.create_process(app,[folder.path_join("bridge.mjs"),str(server.get_local_port()),token],false)
+ var keep=OS.get_user_data_dir().path_join("online") if test=="" else ""
+ pid=OS.create_process(app,[folder.path_join("bridge.mjs"),str(server.get_local_port()),token,keep],false)
  if pid<0:status="Could not launch the local engine. Extract the whole folder first."
- hud.queue_redraw()
 
 func _exit_tree():
  intake.close()
@@ -207,7 +219,16 @@ func network():
    ready_net=false
    page="loading"
    clear()
-   status="Local match engine stopped. Restart Age of Nukes."
+   peer=null
+   inbox.clear()
+   # An online match goes on without us: start the engine again and rejoin.
+   if session.get("online",false) and int(state.get("win",-1))==-1 and test=="":
+    auto_rejoin=true
+    rejoin_since=Time.get_ticks_msec()
+    status="Reconnecting to your match…"
+    launch_engine()
+   else:
+    status="Local match engine stopped. Restart Age of Nukes."
    hud.queue_redraw()
   peer=null
   return
@@ -236,6 +257,7 @@ func network():
    server.stop()
    # From now on a snapshot only carries the units that changed.
    send({"op":"changes"})
+   if auto_rejoin:continue
    home()
    # The launcher promotes a staged build only after both processes are ready.
    for arg in OS.get_cmdline_user_args():
@@ -295,6 +317,25 @@ func network():
   elif packet is Dictionary:receive(packet)
 
 func receive(p):
+ if p.has("error") and rejoining:
+  # The match could not be rejoined. Back to the menu, saying why.
+  rejoining=false
+  resume_code=str(p.resume.code) if p.has("resume") else ""
+  home()
+  status=p.error
+  hud.queue_redraw()
+  return
+ if p.has("catchup"):
+  # Replaying the match so far before showing it.
+  status="Rejoining your match   ·   catching up %d%%"%int(p.catchup)
+  rejoin_since=Time.get_ticks_msec()
+  hud.queue_redraw()
+  return
+ if p.has("resume"):
+  resume_code=str(p.resume.code)
+  if auto_rejoin:rejoin()
+  elif page=="home":home()
+  return
  if p.has("error"):
   busy=false
   status=p.error
@@ -324,6 +365,7 @@ func receive(p):
   if page in ["setup","host"] or in_room():show_preview(p)
  elif p.has("init"):
   session=p
+  rejoining=false
   deck.reset()
   watch.reset()
   formation="unit"
@@ -648,6 +690,13 @@ func _process(dt):
  lap("network")
  timer+=dt
  elapsed+=dt
+ # A rejoin that gets no answer goes back to the menu, where it can be tried again.
+ if (auto_rejoin or rejoining) and page=="loading" and Time.get_ticks_msec()-rejoin_since>20000:
+  auto_rejoin=false
+  rejoining=false
+  home()
+  status="The match could not be rejoined just now. Choose Rejoin Match to try again."
+  hud.queue_redraw()
  if page=="loading" and Time.get_ticks_msec()-started>12000 and status=="":
   status="The local engine did not respond. Check the engine folder and restart."
   hud.queue_redraw()
@@ -924,7 +973,8 @@ func home():
  if menu_mode=="models":
   items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
  else:
-  items=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
+  items=[["Rejoin Match",rejoin,"Your online match is still on. Jump back in where you left off."]] if resume_code else []
+  items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
  for item in items:
   menu_button(item[0],x,y,w,56 if items.size()<6 else 50,item[1],item[2])
   y+=70 if items.size()<6 else 59
@@ -1685,7 +1735,18 @@ func flip():
  speed(state.speed,not state.pause)
 func end_match():
  if session.online and not state.dead and state.win==-1:send({"op":"resign"})
+ resume_code=""
  leave()
+# Back into the online match in progress.
+func rejoin():
+ auto_rejoin=false
+ rejoining=true
+ rejoin_since=Time.get_ticks_msec()
+ page="loading"
+ clear()
+ status="Rejoining your match…"
+ hud.queue_redraw()
+ send({"op":"rejoin","name":profile.name,"civ":profile.civ})
 func menu():
  showing_menu=not showing_menu
  if not session.online:
@@ -3518,6 +3579,9 @@ func draw_strategic():
    var seconds=ceili((strike.end-state.tick)*.1)
    banners.append("Nuclear impact in %ds   ·   Sector %d, %d   ·   Disperse!"%[seconds,strike.x,strike.y])
  banners.append_array(state.get("alerts",[]))
+ # The connection, first: the match keeps going while it reconnects.
+ if session.get("online",false):
+  if int(state.get("reconnecting",0))>0:banners.push_front("Connection lost %ds   ·   Reconnecting automatically, the match goes on"%int(state.reconnecting))
  for j in mini(8,banners.size()):
   box(size.x*.5-307,77+29*j,614,28,Color("381714eb"))
   caption(banners[j],Vector2(size.x*.5-296,97+29*j),15,Color("ffdda3"),594)
