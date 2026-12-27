@@ -43,9 +43,13 @@ export function warn(w){
 export function dodge(w,u,d){
  if(w.tick>=u.dodge.until){u.dodge=null;return false}
  const n=Math.sqrt(w.land.length),step=d.speed/10*1.25
- for(const turn of [0,.7,-.7,1.4,-1.4]){
-  const c=Math.cos(turn),s=Math.sin(turn)
-  const x=Math.round((u.x+(u.dodge.x*c-u.dodge.y*s)*step)*10000)/10000,y=Math.round((u.y+(u.dodge.x*s+u.dodge.y*c)*step)*10000)/10000
+ // A tank or truck can't sidestep: it lurches forward or backs up along its hull.
+ const hull=u.ext&&!d.sea
+ const ahead=Math.cos(u.angle)*u.dodge.x+Math.sin(u.angle)*u.dodge.y>=0?1:-1
+ const ways=hull?[[Math.cos(u.angle)*ahead,Math.sin(u.angle)*ahead],[-Math.cos(u.angle)*ahead,-Math.sin(u.angle)*ahead]]
+  :[0,.7,-.7,1.4,-1.4].map(t=>[u.dodge.x*Math.cos(t)-u.dodge.y*Math.sin(t),u.dodge.x*Math.sin(t)+u.dodge.y*Math.cos(t)])
+ for(const [ex,ey] of ways){
+  const x=Math.round((u.x+ex*step)*10000)/10000,y=Math.round((u.y+ey*step)*10000)/10000
   if(x<1||y<1||x>=n-1||y>=n-1||!w.walkable(u,Math.floor(x)+Math.floor(y)*n)||!clearStep(w,u,x,y,n))continue
   u.x=x;u.y=y;u.walk+=step;u.move=true;u.path=null
   return true

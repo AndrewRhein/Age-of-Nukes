@@ -50,7 +50,7 @@ function fight(){
  assert(w.players.every(p=>p.used<=p.cap))
  for(let n=0;n<190;n++){
   w.step()
-  for(const f of w.fx)if(f.boom||f.flight)seen.add(f.k)
+  for(const f of w.fx)if(f.boom||f.flight||f.travel)seen.add(f.k)
  }
  for(const k of ['rifle','tank','arty','mlrs','mortar'])assert(seen.has(k),k)
  return w.army.map(a=>[a.id,a.hp,a.x,a.y])

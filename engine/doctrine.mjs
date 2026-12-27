@@ -108,7 +108,7 @@ export function spec(p,k){
    if(stat==='cost')v.cost=v.cost.map(n=>Math.round(n*f))
    else if(stat==='hp'||stat==='delay'||stat==='capacity')v[stat]=Math.round(d[stat]*f)
    else v[stat]=tidy(d[stat]*f)
-   if(d.tiers&&(stat==='hp'||stat==='damage'))v.tiers=v.tiers.map(t=>({...t,[stat]:Math.round(t[stat]*f)}))
+   if(d.tiers&&(stat==='hp'||stat==='damage'))v.tiers=v.tiers.map(t=>({...t,[stat]:stat==='damage'?Math.round(t[stat]*f*10)/10:Math.round(t[stat]*f)}))
   }
  }
  own.set(k,v)

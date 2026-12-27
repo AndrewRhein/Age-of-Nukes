@@ -47,6 +47,7 @@ node tools/setup_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/squads_test.mjs
+node tools/airdefense_test.mjs
 node tools/watch_test.mjs
 node tools/manners_test.mjs
 node tools/check.mjs

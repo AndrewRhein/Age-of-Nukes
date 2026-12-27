@@ -852,6 +852,9 @@ func update(u,dt,time,instant=false):
   b.rotation.x=lerpf(b.rotation.x,clampf(turn*1.8,-.42,.42),q)
   var diving=1.-smoothstep(.45,1.65,altitude)
   b.rotation.z=lerpf(b.rotation.z,-.08-.5*diving if u[11] else 0.,q)
+ if air and d.get("oneWay",false) and d.get("facility","")!="airport":
+  # The Shahed is a winged drone: it banks into its turns like a plane.
+  b.rotation.x=lerpf(b.rotation.x,clampf(turn*2.4,-.48,.48) if u[11] else 0.,1.-exp(-dt*6.))
  if d.get("facility","")=="airport" and d.get("air",false):
   # Nose points along +X. A turn toward +Z lowers the starboard wing.
   # Poses of 1.5 and up belong to a landing on open ground: 4..5 on final,
@@ -1068,17 +1071,12 @@ func site_tile(model,frame):
  if not model.has("variants"):return model
  return model.variants[clampi(int(frame),0,model.variants.size()-1)]
 
-# The floor shader projects the baked road onto local X/Z. Widen across
-# traffic, retaining one tile of run per straight and dead end so a cut
-# stays visible. Turns and junctions meet both axes at full width.
+# The floor shader projects the baked road onto local X/Z. Every piece
+# (straight, bend, junction or dead end) fills exactly its two-tile plate,
+# so neighbouring pieces meet edge to edge with no gap and no overlap.
 # Variants follow ROAD_FRAMES in engine/barriers.mjs.
-# Roads draw 30% narrower than their two-tile lane; pieces still overlap
-# along their length so a line of them reads as one road.
-const ROAD_WIDTH=.7
-static func road_scale(variant):
- if variant in [0,11,13]:return Vector3(2.,1.,ROAD_WIDTH)
- if variant in [1,12,14]:return Vector3(ROAD_WIDTH,1.,2.)
- return Vector3(2.,1.,2.)*ROAD_WIDTH
+static func road_scale(_variant):
+ return Vector3.ONE
 
 func damage_point(rig,frame,index):
  var tile=site_tile(rig.model,frame)

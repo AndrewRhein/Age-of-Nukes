@@ -6,12 +6,18 @@ import {spec} from './doctrine.mjs'
 // uses this for every round. Computer players read the same numbers.
 // Share of a tank round's power that reaches each soldier in its blast.
 const BLAST=.6
+export const PLANE_DEFENSE={sam:5,samSite:3.5,aa:3,flak:4}
 export function advantage(k,against){
  const d=types[k],v=types[against]
  let f=1
  if(k==='rocket')f*=v.b||v.armor?2:.6
  if(d.melee&&(v.b||v.armor||v.sea))f*=.3
- if(k==='aa'&&v.air)f*=2.5
+ // Raised from 2.5 when vehicles got slower guns and dearer (Dec 27), so
+ // anti-aircraft guns still beat helicopters for their price.
+ if(k==='aa'&&v.air)f*=4.2
+ // Against planes: a SAM brings down about two bombers that fly through its
+ // reach, an anti-aircraft gun about one (tools/airdefense_test.mjs).
+ if(v.air&&v.facility==='airport')f*=PLANE_DEFENSE[k]||1
  // Planes tear helicopters apart.
  if(v.rotor&&d.air&&d.facility==='airport')f*=2
  if(k==='rifle'&&(v.armor||v.b))f*=.55
@@ -114,6 +120,8 @@ export function resolve(w){
    const p=w.players[v.i]
    let amount=s.power*(r<=.47?1:.38)
    if((s.k==='arty'||s.k==='superArty'||s.bomb)&&v.b)amount*=1.45
+   // Artillery does 20% less to buildings than it did.
+   if((s.k==='arty'||s.k==='mlrs'||s.k==='superArty')&&v.b)amount*=.8
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
    damage(w,v,amount,s.i,s.from)
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){

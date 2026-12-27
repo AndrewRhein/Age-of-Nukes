@@ -115,29 +115,29 @@ These requests supersede older rules in the play guide. Check items off when the
 
 ### Squads (in progress)
 
-- [ ] Rifle squads, for testing: a squad of 15 riflemen for 10 population. Each shoots, runs and moves independently, but stays together as a unit (the shape of the formation can stretch a bit as they move or fight). Hordes of infantry that tanks can rip to shreds (run over, blasted apart) but that pack a punch by numbers. The BFME2 concept, not its exact system.
+- [x] Rifle squads, for testing: a squad of 15 riflemen for 10 population. Each shoots, runs and moves independently, but stays together as a unit (the shape of the formation can stretch a bit as they move or fight). Hordes of infantry that tanks can rip to shreds (run over, blasted apart) but that pack a punch by numbers. The BFME2 concept, not its exact system.
 
 ### Airports (next, after squads)
 
-- [ ] Airports - have a cancel button so they can stop sending out the planes.
-- [ ] Planes should heal while in the airports.
-- [ ] Planes should have double the health.
-- [ ] A single SAM missile should be able to shoot down ~2 bombers if they're flying through its area of detection, an AA gun should be able to shoot down ~1. But not crazy amounts.
-- [ ] Make sure all planes, including the Iran kamikaze planes, are flying, not just floating.
+- [x] Airports - have a cancel button so they can stop sending out the planes.
+- [x] Planes should heal while in the airports.
+- [x] Planes should have double the health.
+- [x] A single SAM missile should be able to shoot down ~2 bombers if they're flying through its area of detection, an AA gun should be able to shoot down ~1. But not crazy amounts.
+- [x] Make sure all planes, including the Iran kamikaze planes, are flying, not just floating.
 
 ### Later list (after airports, in this order)
 
-- [ ] Reduce artillery range by 20%.
-- [ ] Make oil pumps last 1.5x as long.
-- [ ] Make all vehicles 20% more expensive.
-- [ ] All infantry 30% cheaper but 15% less health and damage.
+- [x] Reduce artillery range by 20%.
+- [x] Make oil pumps last 1.5x as long.
+- [x] Make all vehicles 20% more expensive.
+- [x] All infantry 30% cheaper but 15% less health and damage.
 - [ ] Add diagonal walls and gates. They don't happen currently.
 
 ### To do (after airports)
 
-- [ ] Tanks are spazing out, jittering all over while fighting. In general, they should only move when they actually move. They shouldn't just zip around while fighting. If they're pursuing or were told to go somewhere, they should be moving. They should never slide.
-- [ ] Reduce rate of fire of all vehicles by 20%, and movement speed by 15%.
-- [ ] Reduce artillery damage to buildings by 20%.
-- [ ] Make all buildings double their health or damage resistance.
-- [ ] Roads look absolutely awful now. There are spaces between each road segment now. Make it fit into the building's footprint. Make the footprint ~20% bigger though.
-- [ ] Make scout dogs be produced at the town center, not from barracks.
+- [x] Tanks are spazing out, jittering all over while fighting. In general, they should only move when they actually move. They shouldn't just zip around while fighting. If they're pursuing or were told to go somewhere, they should be moving. They should never slide.
+- [x] Reduce rate of fire of all vehicles by 20%, and movement speed by 15%.
+- [x] Reduce artillery damage to buildings by 20%.
+- [x] Make all buildings double their health or damage resistance.
+- [x] Roads look absolutely awful now. There are spaces between each road segment now. Make it fit into the building's footprint. Make the footprint ~20% bigger though. (Each piece now fills its 2 x 2 plate exactly, 43% wider than the cut-down road; a 3-tile road is the next size up on the grid.)
+- [x] Make scout dogs be produced at the town center, not from barracks.

@@ -327,12 +327,12 @@ func network():
    if test in ["desert","oasis","dunes"]:
     profile.map=["desert","oasis","dunes"].find(test)+3
     play(false,false)
-   if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market"]:
+   if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market","roads"]:
     if test=="strategy":profile.civ=1
-    if test=="market":profile.god=true
+    if test=="market" or test=="roads":profile.god=true
     if test=="foreign":profile.civ=2
     if test_civ>=0:profile.civ=test_civ
-    play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+    play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market","roads"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
    if test=="inspect":inspect()
   elif packet is Dictionary:receive(packet)
 
@@ -3408,6 +3408,31 @@ func qa():
   if test_stage==40:
    snap_qa("units")
    get_tree().quit()
+  return
+ # Lay a straight road, a corner and a junction, and picture them.
+ if test=="roads":
+  if not state or elapsed<.25:return
+  var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
+  var base=Vector2(floorf(hq[3]/2.)*2.,floorf(hq[4]/2.)*2.)+Vector2(float(OS.get_environment("ROAD_DX")) if OS.has_environment("ROAD_DX") else -18.,float(OS.get_environment("ROAD_DY")) if OS.has_environment("ROAD_DY") else 12.)
+  var roads=units.values().filter(func(u):return own(u) and u[1]=="road" and u[9]==0)
+  match test_stage:
+   0:
+    selected=units.values().filter(func(u):return own(u) and u[1]=="worker").map(func(u):return int(u[0]))
+    var cell=func(v):return floori(v.x)+vis.mapn*floori(v.y)
+    # Three drags, as a player lays them: a straight, a bend and a branch.
+    give("build","road",base+Vector2(12,0),cell.call(base))
+    give("build","road",base+Vector2(12,8),cell.call(base+Vector2(12,2)))
+    give("build","road",base+Vector2(4,6),cell.call(base+Vector2(4,2)))
+    test_stage=1
+   1:
+    if roads.size()>=20 or elapsed>90.:
+     center_at(base+Vector2(6,4))
+     test_stage=2;elapsed=0.
+   2:
+    if elapsed>1.5:
+     print("Roads built ",roads.size())
+     snap_qa("roads")
+     get_tree().quit()
   return
  # Build a market, buy Steel and read the shared price list on the card.
  if test=="market":

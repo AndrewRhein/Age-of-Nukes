@@ -51,7 +51,7 @@ import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN52 '
+const protocol='AoN54 '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const codeOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?r.name.slice(protocol.length).split(' ')[0]:''
 const compatible=r=>!!lobby.decode(codeOf(r))
@@ -161,7 +161,8 @@ function fixture(){
  for(let i=0;i<4;i++)for(let j=0;j<500;j++){
   const dir=i%2?-1:1,x=104-dir*(1.35+j%25*1.15),y=65+Math.floor(i/2)*60+Math.floor(j/25)*1.17
   const u=w.add(i,['rifle','rifle','rocket','apc','humvee','tank','arty','rifle'][j%8],x,y)
-  u.angle=dir<0?Math.PI:0;w.order(u,x+dir*12,y,null,true)
+  // Tanks take a plain move so the fixture keeps shots fired on the move.
+  u.angle=dir<0?Math.PI:0;w.order(u,x+dir*12,y,null,u.k!=='tank')
  }
  w.recount()
 }

@@ -56,6 +56,9 @@ function yieldsTo(unit,other,tick){
 // Heavy tanks run over enemy infantry.
 // How far a squad's soldier may stray from the middle of its squad, in tiles.
 const SQUAD_LEASH=6
+// Hulls turn on the spot when the way ahead is more than this far off
+// their nose (radians), at this rate per tick.
+const PIVOT=1.3,PIVOT_RATE=.26
 const TRAMPLERS=new Set(['heavyTank','superTank'])
 export class World{
  constructor(room,allowGod=false){
@@ -598,6 +601,10 @@ export class World{
      if(u.locked)u.openUntil=0
     }
     if(changed)this.layoutChanged()
+   }else if(k==='standDown'){
+    // Stop the airfield sending planes out: those in the hangar stay, those
+    // flying come home and stay.
+    for(const u of units)if(u.berths)air.standDown(this,u)
    }else if(k==='unload')for(const u of units)transport.disembark(this,u)
    else if(a.k==='market'&&!a.build&&/^(buy|sell)[0-3]$/.test(k)){
     // Shift trades five lots. Every lot moves the shared price.
@@ -1031,7 +1038,7 @@ export class World{
  return path
  }
  moveTo(u,o,range=.47){
- if(air.fixed(u.k)&&!u.landed)return air.fly(this,u,o)
+ if((air.fixed(u.k)||air.flies(u.k))&&!u.landed&&!u.inside)return air.fly(this,u,o)
  const d=spec(this.players[u.i],u.k);let target=o;
  if(!d.air){
  const original=o
@@ -1066,6 +1073,7 @@ export class World{
      const path=this.route(u,o,Math.max(range,.72),false,busy)
      if(path.length){u.path=path;u.segment=false}
     }
+
    }
    u.checkAt=this.tick+18+u.id%9;u.checkX=u.x;u.checkY=u.y
   }
@@ -1096,6 +1104,15 @@ export class World{
    let budget=pace(this,u,d.speed)/T*(tile?.k==='road'&&!tile.build?1.35:1)
    if(!d.sea&&o===u.dest&&gateStep(this,u,o,N,budget))return true
    if(d.sea&&u.path.length)budget*=sail(this,u,N)
+   // A tank or truck turns its hull toward where it is going before it
+   // drives, and only drives forward: it never slides sideways.
+   if(u.ext&&!d.sea&&u.path.length){
+    const j=u.path.at(-1),hx=j%N+.5-u.x,hy=(j/N|0)+.5-u.y
+    if(hx*hx+hy*hy>.0225){
+     const delta=Math.atan2(Math.sin(Math.atan2(hy,hx)-u.angle),Math.cos(Math.atan2(hy,hx)-u.angle))
+     if(Math.abs(delta)>PIVOT){u.angle+=Math.max(-PIVOT_RATE,Math.min(PIVOT_RATE,delta));u.move=true;return true}
+    }
+   }
    const sx=u.x,sy=u.y
    while(u.path.length&&budget>1e-6){
      const j=u.path.at(-1)
@@ -1107,6 +1124,8 @@ export class World{
       if(clearStep(this,u,next%N+.5,(next/N|0)+.5,N)){u.path.pop();continue}
      }
      if(len<.0001){u.path.pop();continue}
+     // A hull doesn't carry on to a later waypoint that lies off its nose.
+     if(u.ext&&!d.sea&&u.move&&len>.15&&Math.cos(Math.atan2(dy,dx)-u.angle)<Math.cos(PIVOT))break
      const ds=Math.min(len,budget)
      const vx=dx*ds/len,vy=dy*ds/len
      if(!clearStep(this,u,round(u.x+vx),round(u.y+vy),N)){u.path=null;return true}
@@ -1130,8 +1149,14 @@ export class World{
         break
        }
       }
-      if(side>0){
+      // In a fight a hull only edges round a neighbour in the direction it
+      // faces; on the road it steers round as before.
+      if(side>0&&(!u.ext||d.sea||!(u.foe||u.job==='attack')||(u.shiftX*Math.cos(u.angle)+u.shiftY*Math.sin(u.angle))>=.7*Math.hypot(u.shiftX,u.shiftY))){
        u.x=round(u.x+u.shiftX);u.y=round(u.y+u.shiftY);u.walk+=ds;u.move=true
+      }else if(side>0){
+       // Swing the nose toward the way round instead.
+       const delta=Math.atan2(Math.sin(Math.atan2(u.shiftY,u.shiftX)-u.angle),Math.cos(Math.atan2(u.shiftY,u.shiftX)-u.angle))
+       u.angle+=Math.max(-PIVOT_RATE,Math.min(PIVOT_RATE,delta));u.move=true
       }
       // A stationary unit can occupy an intermediate waypoint forever.
       // Skip just that point when the next point is directly accessible.
@@ -1266,7 +1291,9 @@ export class World{
  }
  if(u.job==='build'){
  if(o.build){o.build=p.god?0:o.build-1;if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(spec(p,o.k).time*T))}
- else o.hp=Math.min(o.max,o.hp+2);
+ // Buildings have twice the health since Dec 27; repairs mend twice as fast
+ // so a repair takes as long as it did.
+ else o.hp=Math.min(o.max,o.hp+4);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
@@ -1360,6 +1387,12 @@ export class World{
   }
   return
  }
+ if(air.flies(u.k)&&!u.inside){
+  const x=u.x,y=u.y
+  this.stepOrders(u,p,d)
+  if(u.hp>0&&u.x===x&&u.y===y){air.fly(this,u);u.move=true}
+  return
+ }
  this.stepOrders(u,p,d)
  }
  // A worker at work drops its job to hit back at a close attacker, then
@@ -1424,8 +1457,8 @@ export class World{
  if(u.escort&&(!escort||escort.hp<=0||escort.inside))u.escort=null
  // A plain move keeps ownership of the tracks and only fires on the way.
  // Everything else closes on whatever it can see: idle troops, troops at the
- // end of a move and every unit on an attack-move. Vehicles on an
- // attack-move keep rolling while a target is already in range.
+ // end of a move and every unit on an attack-move. On an attack-move a
+ // unit with a target in range stops and fights, then rolls on.
  const hold=u.b||(!manual&&!bombard&&u.stance==='stand')||(u.job==='move'&&swivel)
  const scan=hold?range:view
  const acquire=u.k!=='operator'&&(!d.oneWay||u.job==='advance')&&d.damage&&u.stance!=='passive'&&(!u.escort||u.escort.guard)&&(!moving||swivel||u.job==='advance')
@@ -1469,17 +1502,21 @@ export class World{
   if(dist(u,u.anchor)>.83&&this.moveTo(u,u.anchor,.72))return
   u.anchor=null
  }
- if(target&&this.gap(u,target)>range&&!hold){
+ const rolls=!u.b&&!d.air&&!d.sea&&!foot(u)&&range>=1
+ let reach=rolls&&target&&u.closing===target.id?Math.max(.6,range*.85-.3):range
+ if(reach<range&&this.gap(u,target)<=reach){u.closing=0;reach=range}
+ if(target&&this.gap(u,target)>reach&&!hold){
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(u.extend)u.extend=0
-  if(!this.moveTo(u,target,range)){
+  if(rolls)u.closing=target.id
+  if(!this.moveTo(u,target,reach)){
    if(manual){
     if(u.fallback===this.layout&&u.routeId===target.id)u.retryAt=0
     else{u.retryAt=this.tick+8+u.id%5;u.retryLayout=this.layout;u.path=null}
    }else if(bombard)this.idle(u)
    u.foe=null
   }
- }else if(moving&&(!target||swivel&&(u.job==='move'||!indirect(u.k)))){
+ }else if(moving&&(!target||swivel&&u.job==='move')){
   // A fixed wing overflies a waypoint rather than stopping on it.
   if(dist(u,u.dest)<(air.fixed(u.k)?1.2:d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
  }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
@@ -1698,10 +1735,14 @@ export class World{
  if(push>0)for(let o of [a,b]){
  if(o===a?!yieldA:!yieldB)continue
  let shift=Math.min(push,o.yieldLeft),s=(o===a?shift:-shift)/gap,x=round(o.x+dx*s),y=round(o.y+dy*s);
+ // A hull is eased forward or back along its length, never shoved sideways.
+ if(o.ext&&(!o.move||o.foe||o.job==='attack')&&!types[o.k].sea){const c=Math.cos(o.angle),n=Math.sin(o.angle),along=(dx*c+dy*n)*s;x=round(o.x+c*along);y=round(o.y+n*along)}
  if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
  }}
  if(this.deadlineTick&&this.tick===this.deadlineTick)this.timeUp()
+ // God mode holds every stock at its fixed amount, after the step's income.
+ for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  this.settleDefeats()
  for(const a of this.owned)if(a.inside){let t=this.ids[a.inside];if(!t||t.hp<=0)a.hp=0;else{a.x=t.x;a.y=t.y}}
  // Most ticks lose nothing: keep the lists as they are then.

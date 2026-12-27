@@ -10,6 +10,9 @@ const SERVICE=50
 const HOLD=18
 // A one-way plane leaves the field for good: no berth, no fuel, no landing.
 export const fixed=k=>types[k]?.air&&types[k].facility==='airport'&&!types[k].oneWay
+// One-way planes (the kamikaze jet and the Shahed) have wings too: they
+// fly forward and turn, and circle when they have nowhere to go.
+export const flies=k=>!!(types[k]?.air&&types[k].oneWay)
 // Bombing runs in one sortie.
 export const LOAD={bomber:3,heavyBomber:2}
 export const capacity=k=>({airport:12,carrier:3,runway:1})[k]||0
@@ -217,6 +220,7 @@ export function commission(w,b,k){
 }
 export function dispatch(w,b,id){
  if(!ready(b)||b.k!=='airport'||!b.berths?.has(id))return
+ b.standing=false
  const u=w.ids[id]
  if(u?.hp>0&&u.i===b.i&&u.home===b.id&&u.inside===b.id&&fixed(u.k)&&u.flight==='ready')
   u.flight='queued'
@@ -248,6 +252,8 @@ export function service(w,b){
  for(const id of b.berths){
   const u=w.ids[id]
   if(!u||u.hp<=0){b.berths.delete(id);continue}
+  // Every plane in the hangar is repaired, waiting to fly or not.
+  if(b.k==='airport'&&u.inside===b.id&&u.hp<u.max&&!(u.flight==='servicing'&&u.wait>0))u.hp=Math.min(u.max,u.hp+u.max/SERVICE)
   if(u.inside!==b.id||u.flight==='ready')continue
   const firstLaunch=u.flight==='queued'
   if(u.wait>0){
@@ -258,7 +264,11 @@ export function service(w,b){
    }
    u.wait--
   }
-  if(u.wait||!free(w,b)||arrival(w,b))continue
+  if(u.wait)continue
+  // A field told to stand down parks its serviced planes until the next
+  // sortie order.
+  if(b.standing&&!firstLaunch){w.idle(u);u.flight='ready';u.resumeFlight=null;continue}
+  if(!free(w,b)||arrival(w,b))continue
   if(b.k==='airport'&&b.door<DOOR)continue
   const resume=u.resumeFlight;u.resumeFlight=null
   w.idle(u)
@@ -290,6 +300,18 @@ export function recall(w,u){
  if(!w.players[u.i].bot&&['move','advance','attack'].includes(u.job)&&u.dest)
   u.resumeFlight={...u.dest,target:u.target,attack:u.job==='advance'}
  w.idle(u);assign(w,u,b);u.job='fuel';u.flight='approach'
+}
+// Stand down: nothing more leaves this field. Planes waiting in the hangar
+// stay put, planes in the air come home and stay, and new planes stay in.
+export function standDown(w,b){
+ b.rally=null;b.standing=true
+ for(const id of b.berths||[]){
+  const u=w.ids[id]
+  if(!u||u.hp<=0||u.i!==b.i)continue
+  u.resumeFlight=null
+  if(u.inside===b.id){if(u.flight==='queued')u.flight='ready';continue}
+  if(u.job!=='fuel'&&!u.landed){recall(w,u);u.resumeFlight=null}
+ }
 }
 export function sortie(w,u){
  let b=w.ids[u.home]
@@ -404,6 +426,7 @@ export function directSortie(w,u,x,y,target){
 export function scramble(w,b,mode,x,y,target){
  const pick=GROUPS[mode]
  if(!pick||!ready(b)||!b.berths)return 0
+ b.standing=false
  const hostile=target&&target.hp>0&&w.hostile(target.i,b.i)?target:null
  const plan={x:hostile?hostile.x:x,y:hostile?hostile.y:y,target:hostile?.id||0,attack:true}
  const flying=[]
