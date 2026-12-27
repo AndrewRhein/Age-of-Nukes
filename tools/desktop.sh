@@ -9,6 +9,10 @@ npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
 cp data/models.json "$out/models-before-bake.json"
 node tools/bake.mjs
 node tools/model_index_test.mjs "$out/models-before-bake.json"
+# Everything below runs side by side; tools/checks.mjs explains the lines. It also
+# imports the art and packs the game into game.pck, which the last check starts.
+node tools/checks.mjs "$out" <<'CHECKS'
+node tools/bake_cache_test.mjs
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
@@ -51,82 +55,49 @@ node tools/airdefense_test.mjs
 node tools/watch_test.mjs
 node tools/manners_test.mjs
 node tools/check.mjs
-godot --headless --import
-for test in sound fleet results nation_panel sunshine; do
- timeout 45 godot --headless --audio-driver Dummy --script "tools/${test}_test.gd" 2>&1 | tee "$out/$test.log"
- grep -q '^Pass:' "$out/$test.log"
- if grep -q 'ERROR:' "$out/$test.log"; then exit 1; fi
-done
-timeout 60 godot --headless --script tools/dispatch_test.gd 2>&1 | tee "$out/dispatch.log"
-grep -q "Field desk verified" "$out/dispatch.log"
-if grep -q "ERROR:" "$out/dispatch.log"; then exit 1; fi
-timeout 35 godot --headless --script tools/library_test.gd
+45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
+60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors
+35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
-timeout 35 godot --headless --script tools/replay_test.gd
-timeout 35 godot --headless --script tools/nature_test.gd
-godot --headless --script tools/crew_test.gd 2>&1 | tee "$out/crew.log"
-if grep -q "ERROR:" "$out/crew.log"; then exit 1; fi
-timeout 60 godot --headless --script tools/lobby_test.gd 2>&1 | tee "$out/lobby.log"
-if grep -q "ERROR:" "$out/lobby.log"; then exit 1; fi
-timeout 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
-timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repair.log"
-if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
+35 godot --headless --script tools/replay_test.gd
+35 godot --headless --script tools/nature_test.gd
+godot --headless --script tools/crew_test.gd | no errors
+60 godot --headless --script tools/lobby_test.gd | no errors
+60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
+35 godot --headless --script tools/repair_test.gd | no errors
 godot --headless --script tools/kit_test.gd
-timeout 60 godot --headless --script tools/nations_test.gd 2>&1 | tee "$out/nations.log"
-if grep -q "ERROR:" "$out/nations.log"; then exit 1; fi
+60 godot --headless --script tools/nations_test.gd | no errors
 godot --headless --script tools/fx_test.gd
-timeout 60 godot --headless --audio-driver Dummy --script tools/crowd_slots_test.gd 2>&1 | tee "$out/crowd_slots.log"
-grep -q "^Pass:" "$out/crowd_slots.log"
-timeout 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd 2>&1 | tee "$out/hills.log"
-grep -q "^Pass:" "$out/hills.log"
-timeout 60 godot --headless --script tools/transport_test.gd
-timeout 60 godot --headless --script tools/battlefield_test.gd 2>&1 | tee "$out/battlefield.log"
-if grep -q "ERROR:" "$out/battlefield.log"; then exit 1; fi
-timeout 60 godot --headless --script tools/islands_test.gd 2>&1 | tee "$out/islands.log"
-if grep -q "ERROR:" "$out/islands.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=strategy 2>&1 | tee "$out/strategy.log"
-if grep -q "ERROR:" "$out/strategy.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=strategy --civ=4 2>&1 | tee "$out/strategy-russia.log"
-if grep -q "ERROR:" "$out/strategy-russia.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=strategy --civ=0 2>&1 | tee "$out/strategy-france.log"
-if grep -q "ERROR:" "$out/strategy-france.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=strategy --civ=5 2>&1 | tee "$out/strategy-israel.log"
-if grep -q "ERROR:" "$out/strategy-israel.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=strategy --civ=6 2>&1 | tee "$out/strategy-iran.log"
-if grep -q "ERROR:" "$out/strategy-iran.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=strategy --civ=7 2>&1 | tee "$out/strategy-china.log"
-if grep -q "ERROR:" "$out/strategy-china.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=strategy --civ=8 2>&1 | tee "$out/strategy-japan.log"
-if grep -q "ERROR:" "$out/strategy-japan.log"; then exit 1; fi
-timeout 60 godot --headless -- --test=mines --civ=6 2>&1 | tee "$out/mines.log"
-grep -q "Sea mine laid" "$out/mines.log"
-if grep -q "ERROR:" "$out/mines.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=roster 2>&1 | tee "$out/roster.log"
-if grep -q 'ERROR:' "$out/roster.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=orders 2>&1 | tee "$out/orders.log"
-if grep -q 'ERROR:' "$out/orders.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=branches 2>&1 | tee "$out/branches.log"
-if grep -q 'ERROR:' "$out/branches.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=runway 2>&1 | tee "$out/runway.log"
-grep -q 'bomber sortie complete' "$out/runway.log"
-if grep -q 'ERROR:' "$out/runway.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=commands 2>&1 | tee "$out/commands.log"
-if grep -q 'ERROR:' "$out/commands.log"; then exit 1; fi
-timeout 60 godot --headless -- --test=watch 2>&1 | tee "$out/watch.log"
-grep -q 'Watched match verified' "$out/watch.log"
-if grep -q 'ERROR:' "$out/watch.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=launch 2>&1 | tee "$out/launch.log"
-if grep -q 'ERROR:' "$out/launch.log"; then exit 1; fi
-timeout 35 godot --headless -- --test=groups 2>&1 | tee "$out/groups.log"
-grep -q 'Verified per-unit Box formation' "$out/groups.log"
-if grep -q 'ERROR:' "$out/groups.log"; then exit 1; fi
-timeout 60 godot --headless -- --test=board 2>&1 | tee "$out/board.log"
-grep -q 'Transport loaded' "$out/board.log"
-if grep -q 'ERROR:' "$out/board.log"; then exit 1; fi
-timeout 150 godot --headless -- --test=market 2>&1 | tee "$out/market.log"
-grep -q 'Market card verified' "$out/market.log"
-if grep -q 'ERROR:' "$out/market.log"; then exit 1; fi
-godot --headless --export-pack Windows "$out/Age of Nukes.pck"
+60 godot --headless --audio-driver Dummy --script tools/crowd_slots_test.gd | ^Pass:
+60 godot --headless --audio-driver Dummy --script tools/hills_test.gd | ^Pass:
+60 godot --headless --script tools/transport_test.gd
+60 godot --headless --script tools/battlefield_test.gd | no errors
+60 godot --headless --script tools/islands_test.gd | no errors
+35 godot --headless -- --test=strategy | no errors
+35 godot --headless -- --test=strategy --civ=4 | no errors
+35 godot --headless -- --test=strategy --civ=0 | no errors
+35 godot --headless -- --test=strategy --civ=5 | no errors
+35 godot --headless -- --test=strategy --civ=6 | no errors
+35 godot --headless -- --test=strategy --civ=7 | no errors
+35 godot --headless -- --test=strategy --civ=8 | no errors
+60 godot --headless -- --test=mines --civ=6 | Sea mine laid | no errors
+35 godot --headless -- --test=roster | no errors
+35 godot --headless -- --test=orders | no errors
+35 godot --headless -- --test=branches | no errors
+35 godot --headless -- --test=runway | bomber sortie complete | no errors
+35 godot --headless -- --test=commands | no errors
+60 godot --headless -- --test=watch | Watched match verified | no errors
+35 godot --headless -- --test=launch | no errors
+35 godot --headless -- --test=groups | Verified per-unit Box formation | no errors
+60 godot --headless -- --test=board | Transport loaded | no errors
+150 godot --headless -- --test=market | Market card verified | no errors
+CHECKS
+mv "$out/game.pck" "$out/Age of Nukes.pck"
+node tools/pack_list.mjs "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
 cp ROSTER.md "$out/"
 cd "$out"

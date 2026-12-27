@@ -6,18 +6,24 @@
 //   node tools/bake_nation.mjs russia
 import fs from 'node:fs'
 import {pathToFileURL} from 'node:url'
-import {bakeNation} from './kit.mjs'
-import {mesher,readMeshes} from './mesher.mjs'
-import {pack} from './slim.mjs'
-import {types,nations} from '../engine/sim.mjs'
-const key=process.argv[2],{default:nation}=await import(pathToFileURL('vehicle-models/'+key+'/nation.mjs'))
-if(!nations.some(n=>n[0]===nation.name))throw Error('Nation missing from engine/roster.mjs: '+nation.name)
-const {blobs,seen,encode}=mesher(),catalog={}
+import {types as all,nations} from '../engine/sim.mjs'
+import {cached} from './bake_cache.mjs'
 // A second argument names soldiers to try out: only their sheets are written.
-const only=process.argv[3]?.split(',')
+const key=process.argv[2],only=process.argv[3]?.split(',')
+const bake=async types=>{
+const {default:nation}=await import(pathToFileURL('vehicle-models/'+key+'/nation.mjs'))
+const [{bakeNation},{mesher,readMeshes},{pack}]=[await import('./kit.mjs'),await import('./mesher.mjs'),await import('./slim.mjs')]
+const {blobs,seen,encode}=mesher(),catalog={}
 bakeNation({...nation,key,only},types,catalog,encode)
-if(only)process.exit()
+if(only)return
 for(const k of Object.keys(catalog))if(!types[k])throw Error('Unknown role '+k)
 fs.writeFileSync('data/meshes-'+key+'.bin',pack(readMeshes(Buffer.concat(blobs))))
 fs.writeFileSync('data/atlas-'+key+'.json',JSON.stringify({key,nation:nation.name,catalog}))
 console.log(nation.name,Object.keys(catalog).length,seen.size)
+}
+if(only)await bake(all)
+else{
+ await cached(key,all,bake)
+ const {nation}=JSON.parse(fs.readFileSync('data/atlas-'+key+'.json','utf8'))
+ if(!nations.some(n=>n[0]===nation))throw Error('Nation missing from engine/roster.mjs: '+nation)
+}

@@ -3,9 +3,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      fresh:
+        description: Rebuild everything, reusing no finished art
+        type: boolean
+        default: false
 
+# A newer push replaces the build of the same branch. Trying a branch leaves the
+# release build alone.
 concurrency:
-  group: age-of-nukes-pc
+  group: age-of-nukes-pc-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -35,8 +42,47 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      # Finished art from the last build. tools/bake_cache.mjs and
+      # tools/import_art.mjs check each piece against what it was made from
+      # before using it, so an old cache costs time but never ships old art.
+      # The repository's 10 GB of cache is free and apart from the artifact
+      # storage below; GitHub drops the oldest entries when it is full.
+      - name: Fetch the finished art of the last build
+        id: kept
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: art-none
+          restore-keys: art-
       - name: Bake, test and export the Windows game content
+        env:
+          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
         run: bash tools/desktop.sh
+      # Also after a failed test or a build that a newer push replaced: the art is
+      # finished either way.
+      - name: Is there new finished art to keep
+        id: art
+        if: always()
+        shell: bash
+        run: |
+          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+          du -sh .bake .godot/imported || true
+        env:
+          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
+      - name: Keep the finished art for the next build
+        if: always() && steps.art.outputs.new == 'yes'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: ${{ steps.art.outputs.key }}
       # Straight to the release from this machine. Handing the 500 MB file to a
       # second job used up the account's whole Actions storage quota.
       - name: Publish a private PC update
