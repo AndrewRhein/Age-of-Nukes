@@ -3,8 +3,9 @@ extends RefCounted
 # directions in world space so the opening writes real depth at either angle.
 # Meshes are shared across seats. The armor shader supplies paint and damage.
 const STONE=Color(.55,.54,.48,.375)
-const CAP=Color(.72,.7,.61,.375)
+const CAP=Color(.66,.67,.64,.375)
 const STEEL=Color(.24,.27,.26,0.)
+const PANEL=Color(.33,.35,.37,0.)
 const SLOT=Color(.075,.105,.115,0.)
 const TEAM=Color(1.,1.,1.,.625)
 const AMBER=Color(.97,.62,.16,0.)
@@ -38,13 +39,17 @@ func panel(st,mask):
   var basis=Basis(Vector3.UP,PI-angle)
   var half=sqrt(2.)*.5 if i>=4 else .5
   var z=half*.5
-  box(st,basis,Vector3(0,.43,z),Vector3(.39,.82,half),STONE)
-  box(st,basis,Vector3(0,.12,z),Vector3(.53,.24,half),STEEL)
-  box(st,basis,Vector3(0,.85,z),Vector3(.46,.09,half),CAP)
-  box(st,basis,Vector3(0,.67,z),Vector3(.41,.06,half),STEEL)
- box(st,up,Vector3(0,.51,0),Vector3(.56,1.02,.56),STONE)
- box(st,up,Vector3(0,.88,0),Vector3(.59,.1,.59),TEAM)
- box(st,up,Vector3(0,1.03,0),Vector3(.63,.09,.63),CAP)
+  # Matches the reinforced wall art: a tall run of dark steel panels on a
+  # concrete toe, a team band under a pale walkway, and a thin rail.
+  box(st,basis,Vector3(0,.12,z),Vector3(.58,.24,half),STONE)
+  box(st,basis,Vector3(0,.68,z),Vector3(.44,1.12,half),PANEL)
+  box(st,basis,Vector3(0,1.17,z),Vector3(.46,.07,half),TEAM)
+  box(st,basis,Vector3(0,1.25,z),Vector3(.5,.08,half),CAP)
+  box(st,basis,Vector3(.22,1.33,z),Vector3(.03,.1,half),AMBER)
+ box(st,up,Vector3(0,.12,0),Vector3(.66,.24,.66),STONE)
+ box(st,up,Vector3(0,.76,0),Vector3(.56,1.28,.56),PANEL)
+ box(st,up,Vector3(0,1.3,0),Vector3(.58,.08,.58),TEAM)
+ box(st,up,Vector3(0,1.4,0),Vector3(.62,.1,.62),CAP)
 
 func gate(st,frame):
  var basis=Basis(Vector3.UP,-PI*.25 if frame&1 else PI*.25)
