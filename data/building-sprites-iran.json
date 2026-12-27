@@ -437,6 +437,56 @@
    }
   ]
  },
+ "depot": {
+  "game": "market",
+  "skin": false,
+  "texture": "iran/depot",
+  "side": 432,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.147234,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   6,
+   5.3071
+  ],
+  "name": "Iranian Warehouse",
+  "variants": [
+   {
+    "id": "ir-depot",
+    "turn": 0,
+    "span": 7.65002,
+    "anchor": 0.78867,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.97934,
+      4.76271,
+      -1.39082
+     ],
+     [
+      -2.7095,
+      3.04189,
+      0.63379
+     ]
+    ]
+   }
+  ]
+ },
  "dock": {
   "game": "dock",
   "skin": false,
@@ -3291,526 +3341,6 @@
      "count": 16,
      "fps": 5
     }
-   }
-  ]
- },
- "shop-autodealer": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-autodealer",
-  "side": 480,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.222655,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.3237
-  ],
-  "name": "Iranian Car Showroom",
-  "variants": [
-   {
-    "id": "ir-shop-autodealer",
-    "turn": 0,
-    "span": 10.4533,
-    "anchor": 0.65387,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.6205,
-      6.16582,
-      -1.89145
-     ],
-     [
-      3.74842,
-      3.61651,
-      0.96117
-     ]
-    ]
-   }
-  ]
- },
- "shop-bank": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-bank",
-  "side": 512,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.248293,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   7.8759,
-   8
-  ],
-  "name": "Persepolis Bank",
-  "variants": [
-   {
-    "id": "ir-shop-bank",
-    "turn": 0,
-    "span": 11.17466,
-    "anchor": 0.71386,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.16014,
-      6.57093,
-      -3.53462
-     ],
-     [
-      -0.37624,
-      4.12195,
-      3.6209
-     ]
-    ]
-   }
-  ]
- },
- "shop-bowling": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-bowling",
-  "side": 496,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.223964,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.8554
-  ],
-  "name": "Iranian Bowling Hall",
-  "variants": [
-   {
-    "id": "ir-shop-bowling",
-    "turn": 0,
-    "span": 10.92123,
-    "anchor": 0.67107,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.38578,
-      7.06385,
-      -2.79531
-     ],
-     [
-      -1.30165,
-      4.45697,
-      0.11517
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-burger": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-burger",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.244017,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.9247
-  ],
-  "name": "Iranian Kebab House",
-  "variants": [
-   {
-    "id": "ir-shop-burger",
-    "turn": 0,
-    "span": 11.41657,
-    "anchor": 0.57421,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.01969,
-      4.72343,
-      -0.54271
-     ],
-     [
-      -2.83579,
-      3.1882,
-      0.4514
-     ]
-    ]
-   }
-  ]
- },
- "shop-cinema": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-cinema",
-  "side": 448,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.229095,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.2795
-  ],
-  "name": "Iranian Cinema",
-  "variants": [
-   {
-    "id": "ir-shop-cinema",
-    "turn": 0,
-    "span": 9.59968,
-    "anchor": 0.7519,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.45922,
-      7.03321,
-      -1.52572
-     ],
-     [
-      -3.18314,
-      5.84077,
-      0.37753
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-diner": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-diner",
-  "side": 528,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.335397,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.7511
-  ],
-  "name": "Iranian Tea House",
-  "variants": [
-   {
-    "id": "ir-shop-diner",
-    "turn": 0,
-    "span": 11.42278,
-    "anchor": 0.6501,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.9213,
-      5.97006,
-      -2.7847
-     ],
-     [
-      0.43919,
-      5.94189,
-      1.70889
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-gas": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-gas",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.237532,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.9956
-  ],
-  "name": "Iranian Petrol Station",
-  "variants": [
-   {
-    "id": "ir-shop-gas",
-    "turn": 0,
-    "span": 11.41747,
-    "anchor": 0.69136,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      -3.64041,
-      4.95006,
-      -2.73827
-     ],
-     [
-      1.76931,
-      3.64913,
-      1.02008
-     ]
-    ]
-   }
-  ]
- },
- "shop-hotel": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-hotel",
-  "side": 512,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.237947,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.3385
-  ],
-  "name": "Caravanserai Hotel",
-  "variants": [
-   {
-    "id": "ir-shop-hotel",
-    "turn": 0,
-    "span": 11.00683,
-    "anchor": 0.62237,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.15049,
-      5.05231,
-      -2.70197
-     ],
-     [
-      3.29132,
-      4.02542,
-      3.51934
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-mainstreet": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-mainstreet",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.230216,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.7813
-  ],
-  "name": "Iranian Bazaar",
-  "variants": [
-   {
-    "id": "ir-shop-mainstreet",
-    "turn": 0,
-    "span": 11.35486,
-    "anchor": 0.62062,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.46563,
-      8.11741,
-      3.57208
-     ],
-     [
-      3.95395,
-      4.51812,
-      -1.10985
-     ]
-    ]
-   }
-  ]
- },
- "shop-mall": {
-  "game": "market",
-  "skin": true,
-  "texture": "iran/shop-mall",
-  "side": 496,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.156495,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.9712
-  ],
-  "name": "Iranian Shopping Passage",
-  "variants": [
-   {
-    "id": "ir-shop-mall",
-    "turn": 0,
-    "span": 10.83682,
-    "anchor": 0.63973,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.51284,
-      4.21017,
-      0.82888
-     ],
-     [
-      -2.33941,
-      3.4271,
-      2.03271
-     ]
-    ]
    }
   ]
  },

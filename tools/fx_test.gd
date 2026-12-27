@@ -144,7 +144,15 @@ func batched_infantry_transition():
  var ground=vis.muzzle(f)
  if not is_equal_approx(raised.y-ground.y,.72) or rig.shots!=1:
   fail("An unchanged batched row must follow demolition without counting the shot again")
- vis.remove(82)
+ # A batched soldier that dies shows its fall at once, never a bare card,
+ # even while the death tick is still ahead of the screen.
+ vis.retire({"from":82,"k":"rifle","t":1e9,"seat":0})
+ if rig.sprite.layers==0 or rig.sprite.material_override==null or rig.pose!=int(c.fall):
+  fail("A batched soldier that dies must show its first fall frame at once")
+ vis.advance_remains(0)
+ if rig.sprite.material_override==null:fail("A death still ahead must keep the fall frame")
+ vis.remains.erase(rig)
+ vis.bury(rig)
  vis.crowd=null
  batch.queue_free()
 

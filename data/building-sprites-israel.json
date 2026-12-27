@@ -437,6 +437,56 @@
    }
   ]
  },
+ "depot": {
+  "game": "market",
+  "skin": false,
+  "texture": "israel/depot",
+  "side": 416,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.147217,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   6,
+   5.1801
+  ],
+  "name": "Israeli Warehouse",
+  "variants": [
+   {
+    "id": "il-depot",
+    "turn": 0,
+    "span": 7.47372,
+    "anchor": 0.79936,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -1.89996,
+      4.79217,
+      -1.40451
+     ],
+     [
+      -2.72373,
+      3.24828,
+      0.61733
+     ]
+    ]
+   }
+  ]
+ },
  "dock": {
   "game": "dock",
   "skin": false,
@@ -3291,526 +3341,6 @@
      "count": 16,
      "fps": 5
     }
-   }
-  ]
- },
- "shop-autodealer": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-autodealer",
-  "side": 464,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.222321,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.3539
-  ],
-  "name": "Car Agency",
-  "variants": [
-   {
-    "id": "il-shop-autodealer",
-    "turn": 0,
-    "span": 10.25166,
-    "anchor": 0.67724,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.00542,
-      6.36964,
-      -2.50959
-     ],
-     [
-      3.57408,
-      3.16032,
-      0.05893
-     ]
-    ]
-   }
-  ]
- },
- "shop-bank": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-bank",
-  "side": 512,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.246733,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   7.8516,
-   8
-  ],
-  "name": "Israeli Bank",
-  "variants": [
-   {
-    "id": "il-shop-bank",
-    "turn": 0,
-    "span": 11.10421,
-    "anchor": 0.70623,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.16138,
-      6.16832,
-      -2.70003
-     ],
-     [
-      -0.84471,
-      3.31317,
-      -0.18528
-     ]
-    ]
-   }
-  ]
- },
- "shop-bowling": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-bowling",
-  "side": 480,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.221178,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.8384
-  ],
-  "name": "Bowling Hall",
-  "variants": [
-   {
-    "id": "il-shop-bowling",
-    "turn": 0,
-    "span": 10.57161,
-    "anchor": 0.68067,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.38362,
-      6.9073,
-      -2.79904
-     ],
-     [
-      -0.9234,
-      3.41607,
-      -1.31273
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-burger": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-burger",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.243958,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.8481
-  ],
-  "name": "Falafel Stand",
-  "variants": [
-   {
-    "id": "il-shop-burger",
-    "turn": 0,
-    "span": 11.62655,
-    "anchor": 0.53557,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.73049,
-      4.77287,
-      -0.02549
-     ],
-     [
-      -2.37511,
-      2.18061,
-      1.09711
-     ]
-    ]
-   }
-  ]
- },
- "shop-cinema": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-cinema",
-  "side": 480,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.229522,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.473
-  ],
-  "name": "Israeli Cinema",
-  "variants": [
-   {
-    "id": "il-shop-cinema",
-    "turn": 0,
-    "span": 10.28683,
-    "anchor": 0.72547,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.40478,
-      7.02338,
-      0.11638
-     ],
-     [
-      -3.2395,
-      5.75572,
-      -1.79987
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-diner": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-diner",
-  "side": 512,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.324216,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.9611
-  ],
-  "name": "Tel Aviv Café",
-  "variants": [
-   {
-    "id": "il-shop-diner",
-    "turn": 0,
-    "span": 11.20759,
-    "anchor": 0.64573,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.99848,
-      5.68016,
-      -2.8369
-     ],
-     [
-      -2.76897,
-      3.90309,
-      -1.42235
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-gas": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-gas",
-  "side": 512,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.239372,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.7891
-  ],
-  "name": "Israeli Petrol Station",
-  "variants": [
-   {
-    "id": "il-shop-gas",
-    "turn": 0,
-    "span": 11.26502,
-    "anchor": 0.67791,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      -3.65829,
-      4.82121,
-      -2.74038
-     ],
-     [
-      2.40498,
-      3.09015,
-      0.02465
-     ]
-    ]
-   }
-  ]
- },
- "shop-hotel": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-hotel",
-  "side": 496,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.239568,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.6957
-  ],
-  "name": "Seaside Hotel",
-  "variants": [
-   {
-    "id": "il-shop-hotel",
-    "turn": 0,
-    "span": 10.84738,
-    "anchor": 0.61015,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.23254,
-      4.95971,
-      -2.96862
-     ],
-     [
-      -3.60256,
-      3.29309,
-      3.12438
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-mainstreet": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-mainstreet",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.229555,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   7.9885,
-   8
-  ],
-  "name": "Israeli Market Street",
-  "variants": [
-   {
-    "id": "il-shop-mainstreet",
-    "turn": 0,
-    "span": 11.35942,
-    "anchor": 0.62165,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.10801,
-      8.33789,
-      3.09279
-     ],
-     [
-      3.55565,
-      3.95851,
-      3.47958
-     ]
-    ]
-   }
-  ]
- },
- "shop-mall": {
-  "game": "market",
-  "skin": true,
-  "texture": "israel/shop-mall",
-  "side": 480,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.156702,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.0594
-  ],
-  "name": "Israeli Mall",
-  "variants": [
-   {
-    "id": "il-shop-mall",
-    "turn": 0,
-    "span": 10.35623,
-    "anchor": 0.63084,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.68484,
-      4.18655,
-      0.7168
-     ],
-     [
-      -1.5929,
-      3.88267,
-      2.41947
-     ]
-    ]
    }
   ]
  },

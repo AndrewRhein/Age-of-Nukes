@@ -22,7 +22,7 @@ site('lumber','Lumberyard',2,2,420,[0,45],6,'Timber collection point.',0,{drop:[
 site('mine','Mining camp',2,2,430,[0,50],6,'Steel collection point.',0,{drop:[2]})
 site('oil','Oil pump',9,3,660,[0,125,95],12,'Build on an oil field. Connect to a refinery for 4–6 oil/s.',0)
 site('refinery','Refinery',15,4,900,[0,150,150,0,5000],16,'Receives oil through connected pipelines. One can serve multiple fields.',0)
-site('market','Market',2,8,1100,[0,180,45],12,'Accepts food, timber and steel. Buy and sell goods for Money at prices shared by every player. Trains trade trucks at a finished road exit.',0,{drop:[0,1,2],peaceful:true,grid:2})
+site('market','Market',2,6,1100,[0,180,45],12,'Accepts food, timber and steel. Buy and sell goods for Money at prices shared by every player. Trains trade trucks at a finished road exit.',0,{drop:[0,1,2],peaceful:true,grid:2})
 site('dock','Fishing dock',6,4,790,[0,105,35],9,'Launch fishing boats and container vessels. Trade with docks or naval yards.',0,{shore:true})
 site('university','University',0,4,990,[0,185,65],16,'Research economic upgrades.',1)
 site('power','Power plant',15,4,860,[0,110,90,40],14,'Factories work 25% faster. Does not stack.',1)

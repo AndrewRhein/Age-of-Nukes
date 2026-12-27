@@ -163,7 +163,7 @@ console.log('Pass: live price view')
 // Markets train trade trucks, and a market is a trade terminal.
 {
  const w=arena(),p=w.players[0]
- const depot=w.add(0,'market',76,86),m=w.add(0,'market',116,86)
+ const depot=w.add(0,'market',77,86),m=w.add(0,'market',115,86)
  for(let x=80;x<=110;x+=2)w.add(0,'road',x+1,87)
  w.recount()
  assert(w.orders(m).includes('trade'))

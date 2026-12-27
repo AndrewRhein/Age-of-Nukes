@@ -42,7 +42,7 @@ func test():
  if lib.ids_for("tank")!=["G-001"] or lib.ids_for("home",3)!=[home_id]:
   fail("Model role or city-style lookup failed",62)
   return
- if lib.ids_for("home").size()!=8 or lib.ids_for("market").size()!=10:
+ if lib.ids_for("home").size()!=8 or lib.ids_for("market").size()!=1:
   fail("Model style families are incomplete",63)
   return
 

@@ -25,8 +25,8 @@ function run(w,n,done=()=>false){
 // Plates are named by their upper left tile, on the even grid.
 const road=(w,x,y)=>w.add(0,'road',x+1,y+1)
 function depots(w){
- // Markets are 8 x 8: a covers x 72-79, b covers x 112-119, both rows 82-89.
- const a=w.add(0,'market',76,86),b=w.add(0,'market',116,86)
+ // Markets are 6 x 6: a covers x 74-79, b covers x 112-117, both rows 83-88.
+ const a=w.add(0,'market',77,86),b=w.add(0,'market',115,86)
  w.recount()
  return [a,b]
 }

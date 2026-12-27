@@ -85,8 +85,9 @@ func _process(_dt):
   picture.generate_mipmaps())
 
 func keep(image:Image):
- # A card that cannot take pictures keeps drawing the models.
- if pass_no==0 and image.is_invisible():
+ # A card that cannot take pictures keeps drawing the models. So does one
+ # that loses the clear background: its cards would draw as solid squares.
+ if pass_no==0 and (image.is_invisible() or not clear_corners(image)):
   finish(false)
   return
  var sheet=ImageTexture.create_from_image(image)
@@ -99,6 +100,15 @@ func keep(image:Image):
   return
  job.album.solid=sheet
  finish(true)
+
+# Every cell has a pixel of air around its part, so each cell's corner must
+# be see-through.
+func clear_corners(image:Image)->bool:
+ var cell=image.get_size()/Vector2i(ACROSS,DOWN)
+ for j in DOWN:
+  for i in ACROSS:
+   if image.get_pixel(i*cell.x,j*cell.y).a>.05:return false
+ return true
 
 func finish(good):
  if good:albums[job.key]=job.album

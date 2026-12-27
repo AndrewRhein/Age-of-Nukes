@@ -528,6 +528,56 @@
    }
   ]
  },
+ "depot": {
+  "game": "market",
+  "skin": false,
+  "texture": "depot",
+  "side": 432,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.147215,
+  "states": [
+   "build1",
+   "build2",
+   "build3",
+   "build",
+   "destroyed1",
+   "destroyed2"
+  ],
+  "footprint": [
+   6,
+   5.2109
+  ],
+  "name": "Warehouse",
+  "variants": [
+   {
+    "id": "depot",
+    "turn": 0,
+    "span": 7.59739,
+    "anchor": 0.7956,
+    "frames": {
+     "build1": 0,
+     "build2": 1,
+     "build3": 2,
+     "build": 3,
+     "destroyed1": 4,
+     "destroyed2": 5
+    },
+    "fire": [
+     [
+      -2.31514,
+      4.70851,
+      -1.63118
+     ],
+     [
+      1.12987,
+      3.09438,
+      -0.47432
+     ]
+    ]
+   }
+  ]
+ },
  "dock": {
   "game": "dock",
   "skin": false,
@@ -3635,526 +3685,6 @@
      "count": 16,
      "fps": 5
     }
-   }
-  ]
- },
- "shop-autodealer": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-autodealer",
-  "side": 480,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.223152,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.3324
-  ],
-  "name": "Car Dealership",
-  "variants": [
-   {
-    "id": "shop-autodealer",
-    "turn": 0,
-    "span": 10.43814,
-    "anchor": 0.67392,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.4198,
-      5.84897,
-      -2.93083
-     ],
-     [
-      3.58645,
-      3.17269,
-      0.06516
-     ]
-    ]
-   }
-  ]
- },
- "shop-bank": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-bank",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.250156,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.9447
-  ],
-  "name": "Town Bank",
-  "variants": [
-   {
-    "id": "shop-bank",
-    "turn": 0,
-    "span": 11.56411,
-    "anchor": 0.70466,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      1.50822,
-      6.90426,
-      -3.02943
-     ],
-     [
-      -2.0346,
-      3.17698,
-      1.17118
-     ]
-    ]
-   }
-  ]
- },
- "shop-bowling": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-bowling",
-  "side": 480,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.222281,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.904
-  ],
-  "name": "Bowling Alley",
-  "variants": [
-   {
-    "id": "shop-bowling",
-    "turn": 0,
-    "span": 10.59741,
-    "anchor": 0.68202,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.36317,
-      6.96823,
-      -2.83458
-     ],
-     [
-      3.39083,
-      3.34525,
-      -1.37066
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-burger": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-burger",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.245126,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.8931
-  ],
-  "name": "Drive-In Burger Restaurant",
-  "variants": [
-   {
-    "id": "shop-burger",
-    "turn": 0,
-    "span": 11.62632,
-    "anchor": 0.53462,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.75567,
-      4.39924,
-      -0.06253
-     ],
-     [
-      -2.74761,
-      2.55013,
-      1.1605
-     ]
-    ]
-   }
-  ]
- },
- "shop-cinema": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-cinema",
-  "side": 480,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.233987,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   6.3504
-  ],
-  "name": "Movie Palace",
-  "variants": [
-   {
-    "id": "shop-cinema",
-    "turn": 0,
-    "span": 10.30881,
-    "anchor": 0.72583,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.51457,
-      7.72155,
-      0.09765
-     ],
-     [
-      -3.43999,
-      5.51506,
-      1.52594
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-diner": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-diner",
-  "side": 512,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.321423,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   7.9902,
-   8
-  ],
-  "name": "Chrome Diner",
-  "variants": [
-   {
-    "id": "shop-diner",
-    "turn": 0,
-    "span": 11.09048,
-    "anchor": 0.62754,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.91092,
-      5.51704,
-      -2.80221
-     ],
-     [
-      -2.57755,
-      3.91211,
-      -1.24499
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-gas": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-gas",
-  "side": 528,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.236827,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.7397
-  ],
-  "name": "Gas & Service Station",
-  "variants": [
-   {
-    "id": "shop-gas",
-    "turn": 0,
-    "span": 11.37282,
-    "anchor": 0.67517,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      -3.56688,
-      4.7665,
-      -2.79012
-     ],
-     [
-      1.29533,
-      2.84192,
-      1.40195
-     ]
-    ]
-   }
-  ]
- },
- "shop-hotel": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-hotel",
-  "side": 512,
-  "cols": 12,
-  "rows": 2,
-  "scale": 0.241494,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.8851
-  ],
-  "name": "Roadside Hotel",
-  "variants": [
-   {
-    "id": "shop-hotel",
-    "turn": 0,
-    "span": 11.05725,
-    "anchor": 0.60594,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.27302,
-      5.00381,
-      -3.09491
-     ],
-     [
-      -2.8702,
-      3.03023,
-      -2.15247
-     ]
-    ],
-    "anim": {
-     "start": 12,
-     "count": 12,
-     "fps": 6
-    }
-   }
-  ]
- },
- "shop-mainstreet": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-mainstreet",
-  "side": 496,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.221607,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.5978
-  ],
-  "name": "Main Street Block",
-  "variants": [
-   {
-    "id": "shop-mainstreet",
-    "turn": 0,
-    "span": 10.94575,
-    "anchor": 0.64539,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      3.00442,
-      8.24678,
-      2.98882
-     ],
-     [
-      3.4903,
-      4.08222,
-      3.41228
-     ]
-    ]
-   }
-  ]
- },
- "shop-mall": {
-  "game": "market",
-  "skin": true,
-  "texture": "shop-mall",
-  "side": 480,
-  "cols": 6,
-  "rows": 1,
-  "scale": 0.157264,
-  "states": [
-   "build1",
-   "build2",
-   "build3",
-   "build",
-   "destroyed1",
-   "destroyed2"
-  ],
-  "footprint": [
-   8,
-   7.0611
-  ],
-  "name": "Shopping Mall",
-  "variants": [
-   {
-    "id": "shop-mall",
-    "turn": 0,
-    "span": 10.43975,
-    "anchor": 0.63047,
-    "frames": {
-     "build1": 0,
-     "build2": 1,
-     "build3": 2,
-     "build": 3,
-     "destroyed1": 4,
-     "destroyed2": 5
-    },
-    "fire": [
-     [
-      2.74356,
-      4.24612,
-      0.75964
-     ],
-     [
-      -3.20655,
-      3.30568,
-      0.22301
-     ]
-    ]
    }
   ]
  },
