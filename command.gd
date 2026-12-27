@@ -16,7 +16,7 @@ const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const ORDER_NAMES={"designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
-const ORDER_INFO={"standDown":"Stop sending planes out: planes in the hangar stay there and planes in the air come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
+const ORDER_INFO={"standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
 const BADGES={"operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","layMine":"MINE","superTank":"SHT","superArty":"SHA","heavyBomber":"HB","shahed":"HD","kamikaze":"KMZ","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
@@ -402,6 +402,7 @@ func wonder_price():
  return "%d Timber, %d Steel, %d Money   ·   %d min"%[plan.cost[1],plan.cost[2],plan.cost[4],int(plan.duration/600)]
 
 func order_blocked(k):
+ if k=="demolition" and g.carries_command_tank(unit):return "Move the command tank out first."
  if k=="wonder":
   if g.watch.on() or g.selected.size()!=1 or not g.state.has("wonder") or not unit or unit[1]!="university" or unit[9] or not g.own(unit):return "Select your completed University."
   var plan=g.state.wonder
@@ -802,7 +803,10 @@ func single(u):
  var detail=x+minf(246.,room*.385)
  var width=x+room-detail
  var r=Rect2(x,y+50,86,82)
- var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),"Click to center the camera."])
+ var command_cargo=g.carries_command_tank(u)
+ var hint="Click to center the camera."
+ if command_cargo:hint="Your command tank is inside. "+hint
+ var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),hint])
  frame(r,focused)
  var model=g.vis.model_for(u[1],civ)
  if model and model.has("skins"):
@@ -825,6 +829,7 @@ func single(u):
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  if not friendly and not g.watch.on():
   role=("Ally" if g.friendly(int(u[2])) else "Enemy")+("  ·  T%d"%player.team if player.get("team",0) else "")
+ if command_cargo:role="Tank inside" if b else "Tank aboard"
  txt(role,col,y+147,13,FAINT,cw)
  line(detail-6,y+20,detail-6,y+155,Color("94764787"))
  detail+=9
@@ -1152,7 +1157,7 @@ func tooltip(fields):
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
  if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
-  if k=="army":message="Select the army except your command tank. Ctrl+H finds it."
+  if k=="army":message="Select all except the crowned tank or its transport."
   if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
@@ -1161,6 +1166,8 @@ func tooltip(fields):
  var reason=str(fields[1]) if not detailed and k!="info" else ""
  var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
+ var wrap=k=="info" and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
+ if wrap:ht+=21
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
  var r=Rect2(x,y,w,ht)
@@ -1174,7 +1181,8 @@ func tooltip(fields):
   if note=="" and g.state.finances.gain.has(k):note=tax_preview(k)
   if note=="":note="Click to build   ·   Shift to place several" if db.types[k].get("b",false) else "Click to research" if db.types[k].get("tech",false) else "Click to train   ·   Shift for 5"
   txt(note,x+16,y+109,13,OUT,w-32)
- txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
+ if wrap:h.draw_multiline_string(TEXT,Vector2(x+16,y+51),message,HORIZONTAL_ALIGNMENT_LEFT,w-32,14,2,IVORY)
+ else:txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
  if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
 func map_layout():
@@ -1370,12 +1378,9 @@ func map_controls():
   var r=Rect2(x1+entry[1],y+entry[2],35,35)
   var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else NAMES[k]
   var help=HINTS[k]
-  if k=="homebase" and g.state.has("commandFocus"):
+  if k=="homebase":
    tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
-   help="Protect your last producer and your command tank. Ctrl+H finds the tank."
-  elif k=="homebase":
-   tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
-   help={"time":"Highest combined value of surviving units and buildings wins.","hq":"Protect your HQ or a completed town center."}.get(g.session.get("victory","conquest"),"Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls.")
+   help=g.desk.victory_help()
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
   icon(k,r.grow(-4))
@@ -1630,6 +1635,11 @@ func train(k,count):
   accepted+=1
  if accepted<count:flash("%d of %d queued   ·   "%[accepted,count]+why)
 
+func era_label(age):
+ if g.session.get("deathMatch",false):return g.MODES[g.DEATH_MATCH]+" / "+age
+ if g.session.get("conquest",false):return ("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+age
+ return age
+
 func top_strip():
  var w=g.size.x
  var s=g.state
@@ -1660,8 +1670,7 @@ func top_strip():
    center(totals[j] if j<3 else "+%d"%s.flow if j==3 else "+%d/min"%s.finances.rate,x+71,19,width-74,11,GOLD)
   else:center(pop,x+25,20,76,14,OUT if s.used+s.pending>=s.cap else IVORY)
   x+=width
- var era=db.ages[int(s.era)]
- if g.session.get("conquest",false):era=("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+era
+ var era=era_label(db.ages[int(s.era)])
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
  var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
  var flag=Rect2(r.position,Vector2(33,r.size.y))
@@ -1777,6 +1786,31 @@ func tree_state(k,sites,queued={}):
 # The atlas fixes the roster and age bands for each nation. Keep only
 # this structure between draws. Screen geometry and live state can change
 # even at the same tick, including on a replay or spectator seat change.
+# Keep the preferred order and pick up other facilities from the loaded
+# roster. Use each product's primary site so a second place to train
+# workers does not repeat the headquarters column.
+var production_columns=[]
+func tree_sites(tab):
+ if not production_columns:
+  var assigned={}
+  for column in TREE_COLUMNS:
+   var sites=[]
+   for site in column:
+    if db.types.has(site):
+     sites.append(site)
+     assigned[site]=true
+   production_columns.append(sites)
+  for k in db.types:
+   var d=db.types[k]
+   var site=d.get("facility","")
+   if not site or assigned.has(site) or not db.types.get(site,{}).get("b",false):continue
+   var group="Research" if d.get("tech",false) else d.get("category","")
+   var index=BRANCHES.find("Economy" if group=="Civil" else group)
+   if index<0 or index>=TREE_COLUMNS.size()-1:continue
+   production_columns[index].append(site)
+   assigned[site]=true
+ return production_columns[tab]
+
 var tree_grids={}
 var nation_rosters={}
 func tree_grid(tab):
@@ -1785,7 +1819,7 @@ func tree_grid(tab):
  # Build the grid: columns of sub-columns, ages as bands of rows.
  var cols=[]
  if tab<TREE_COLUMNS.size()-1:
-  for site in TREE_COLUMNS[tab]:
+  for site in tree_sites(tab):
    var chains=tree_chains(site)
    if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
  else:
@@ -1868,7 +1902,7 @@ func draw_tree():
  var gap=14.
  var titled=cols.any(func(c):return not c.has("chains"))
  var area=Rect2(panel.position.x+18,panel.position.y+(122 if titled else 100),panel.size.x-36,panel.size.y-(222 if titled else 200))
- var cw=clampf((area.size.x-gutter-gap*maxf(cols.size()-1,0))/maxf(sub,1),60.,112.)
+ var cw=clampf((area.size.x-gutter-gap*maxf(cols.size()-1,0))/maxf(sub,1),44.,112.)
  var rh=clampf(area.size.y/total_rows,56.,132.)
  var band_top=[area.position.y,area.position.y+band_rows[0]*rh,area.position.y+(band_rows[0]+band_rows[1])*rh]
  var used=cw*sub+gap*maxf(cols.size()-1,0)

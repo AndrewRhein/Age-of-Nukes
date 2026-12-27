@@ -7,15 +7,18 @@ const COLUMNS=[
  ["Result","Economy","Army","Total","Last active"],
  ["Ground","Aircraft","Navy","In service","Lost"],
  ["Food","Timber","Steel","Oil","Taxes"],
- ["Era","2000s","Modern Day","Researched","Known"],
+ ["Era","2000s","Modern Day","Researched","Known / total"],
  ["Population","Peak","Workers","Buildings","Last active"]]
 const NOTES=[
  "Score uses standing assets at exit. The match objective decides the winner.",
  "Military units at exit include transported and hangared units. Losses exclude forces cleared on defeat.",
  "Gross income includes worker deliveries, fishing, trade, pumps and taxes. Starting supplies and market exchanges are excluded.",
- "Era times show when each era was reached. Known includes starting upgrades. Researched counts only new ones.",
+ "Known includes starting upgrades. The total excludes national restrictions. Researched counts only upgrades completed during play.",
  "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
- "Population over game time. Select a commander to highlight their line. Select again to compare everyone."]
+ "Hover for population. Click or press Space to pin or release. Scroll or use Up and Down to step. Select a commander to highlight their line."]
+const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt"}
+var victory
+var score_column=""
 var g
 var frame:Rect2
 var rows:Array
@@ -25,6 +28,12 @@ var graph:Rect2
 var paths=[]
 var bars=[]
 var legend=[]
+var counts=[]
+var ticks=PackedInt32Array()
+var sample_index=-1
+var pinned=false
+var stamp:Label
+var objective_label:Label
 var stripes=[]
 
 static func clock(t):
@@ -36,13 +45,67 @@ func won(i):
  var winner=int(g.state.win)
  return winner>=0 and g.session.allies[i]==g.session.allies[winner]
 
+func objective_value(r):
+ match victory:
+  "time":return str(int(r.timeValue)) if r.has("timeValue") else "—"
+  "regicide":
+   return {"lost the command tank":"Tank lost","lost the last unit producer":"Base lost",
+    "removed from power":"Deposed","resigned":"Resigned","":"Standing"}.get(r.reason,"Out")
+  "hill":return clock(r.hillBest) if r.get("hillBest",0)>0 else "—"
+  "wonder","defend":
+   if not r.has("wonderTicks"):return "—"
+   var plan=g.state.wonder
+   var elapsed=int(r.wonderTicks)
+   if elapsed<plan.duration:return "Build "+clock(elapsed)
+   if not plan.hold:return "Built"
+   if elapsed>=plan.duration+plan.hold:return "Defended"
+   return "Held "+clock(elapsed-plan.duration)
+ return "—"
+
+static func deadline_note(game):
+ if game.session.get("victory","")!="time" or not game.state.has("results"):return ""
+ # Count allied rows once. A seat may lose its last producer on the
+ # deadline, so use the first eligible seat instead of the final survivor.
+ var sides={}
+ var best=-1
+ var seat=0
+ var report=game.state.results.rows
+ for i in report.size():
+  if not report[i].has("timeValue"):continue
+  var value=int(report[i].timeValue)
+  sides[game.session.allies[i]]=value
+  if value>best:
+   best=value
+   seat=i+1
+ if sides.size()<2:return ""
+ if game.state.win==-2:return "No side survived the deadline."
+ var totals=sides.values()
+ totals.sort()
+ if best==totals[-2]:return "Tied at %d. Seat %d won the tiebreak."%[best,seat]
+ return "Time limit reached. Winning margin of %d over the next side."%(best-totals[-2])
+
+func score_note():
+ if victory=="time" and score_column:
+  return deadline_note(g)+" Side value combines allies' unit and building costs. The lowest active seat breaks ties."
+ if victory=="regicide":return "Status shows how each commander left the battle. A surviving ally can still win for the team."
+ if victory not in ["hill","wonder","defend"]:return NOTES[0]
+ var finish="No side survived." if g.state.win==-2 else "The last surviving side won."
+ if victory=="hill":
+  if g.state.hill.held>=g.state.hill.goal:finish=g.result_note()
+  return finish+" Best hold is the longest run by a side. Contested time is excluded."
+ if g.state.wonder.get("decided",false):finish=g.result_note()
+ return finish+" Each row shows the furthest stage of one attempt. Held time starts after construction."
+
 func values(i):
  var r=rows[i]
  match tab:
-  0:return ["Draw" if g.state.win==-2 else "Won" if won(i) else "Lost",r.economy,r.army,r.total,clock(r.end)]
+  0:
+   var scores=["Draw" if g.state.win==-2 else "Won" if won(i) else "Lost",r.economy,r.army,r.total,clock(r.end)]
+   if score_column:scores.append(objective_value(r))
+   return scores
   1:return [r.land,r.air,r.navy,r.land+r.air+r.navy,r.lost]
   2:return r.income
-  3:return [g.ERAS[int(r.era)],clock(r.industrial),clock(r.modern),r.researched,r.known]
+  3:return [g.ERAS[int(r.era)],clock(r.industrial),clock(r.modern),r.researched,"%d / %d"%[r.known,r.possible] if r.has("possible") else r.known]
   _:return [r.pop,r.peak,r.workers,r.buildings,clock(r.end)]
 
 func commander(i):
@@ -67,7 +130,11 @@ func build(game):
  var width=extent.x-52
  var title=cell(g.result_title(),x,y+8,width-470,46,g.GOLD,HORIZONTAL_ALIGNMENT_LEFT,31)
  title.add_theme_font_override("font",g.SERIF)
- cell("MATCH RESULTS    /    %s    /    %s"%[g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
+ victory=g.session.get("victory","conquest")
+ score_column=OBJECTIVE_COLUMNS.get(victory,"")
+ if victory=="time" and deadline_note(g):score_column="Side value"
+ var objective=g.result_objective()
+ cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
  var span=(width+6)/TABS.size()
  for j in TABS.size():
   g.button(TABS[j],x+j*span,y+64,span-6,39,g.show_results.bind(j),j==tab)
@@ -75,7 +142,7 @@ func build(game):
  if tab==5:timeline(area)
  else:table(area)
  var bottom=frame.end.y-66
- var note=cell(NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
+ var note=cell(score_note() if tab==0 else NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  g.button("Battlefield",x+width-310,bottom,146,40,g.show_results.bind(-1)).tooltip_text="Return to the map   ·   Esc"
  g.button("Leave match",x+width-154,bottom,154,40,g.end_match,true)
@@ -84,11 +151,13 @@ func table(area):
  var x=area.position.x
  var y=area.position.y
  var step=minf(48.,floor((area.size.y-34.)/rows.size()))
- var span=(area.size.x-392.)/5.
+ var columns=COLUMNS[tab]
+ if tab==0 and score_column:columns=columns+[score_column]
+ var span=(area.size.x-392.)/columns.size()
  cell("Commander",x+18,y,218,28,g.FADE)
  cell("Nation",x+244,y,142,28,g.FADE)
- for j in 5:
-  cell(COLUMNS[tab][j],x+384+j*span,y,span-8,28,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,14)
+ for j in columns.size():
+  cell(columns[j],x+384+j*span,y,span-8,28,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,14)
  var top=1.
  for r in rows:top=maxf(top,r.total)
  for i in rows.size():
@@ -105,15 +174,91 @@ func table(area):
    var entry=entries[j]
    var left=x+384+j*span
    var value=entry if entry is String else str(int(entry))
-   var key=tab==0 and j in [0,3]
-   cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
+   var timed=tab==0 and j==5 and victory=="time"
+   var key=timed or (tab==0 and j in [0,3])
+   var label=cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
+   if timed:
+    label.mouse_filter=Control.MOUSE_FILTER_STOP
+    label.tooltip_text="Out before scoring at the time limit."
+    if rows[i].has("investment"):
+     label.tooltip_text="This commander contributed %d of %s at the deadline. Unspent resources are excluded."%[rows[i].investment,value]
    if tab==0 and j==3:
     bars.append(Rect2(left+6,pos+step-6,(span-14)*rows[i].total/top,2))
 
 func select_line(i):
  highlight=-1 if highlight==i else i
+ g.timeline_highlight=highlight
  for j in legend.size():legend[j].button_pressed=j==highlight
  queue_redraw()
+
+# Use only facts known at the sampled tick, including after a project
+# changes hands or disappears. Older reports contain only populations.
+func sample_objective(sample):
+ var tick=int(sample[0])
+ if victory=="regicide":
+  var lost=0
+  for r in rows:
+   if r.end<=tick and r.reason=="lost the command tank":lost+=1
+  return "Command tanks lost   %d"%lost
+ if victory=="time" and g.session.get("limit",0)>0:
+  var left=ceili(maxf(0,g.session.limit-tick)/10.)
+  return "Time limit   ·   %d:%02d left"%[int(left/60),left%60]
+ if sample.size()<=rows.size()+1:return ""
+ var status=sample.back()
+ if victory=="hill":
+  var side=int(status.side)
+  var owner="Neutral" if side<0 else "Team %d"%(side-100) if side>=100 else "Seat %d"%(side+1)
+  return "Hill   ·   %s   ·   %s held"%[owner,clock(status.held)]+("   ·   Contested" if status.contested else "")
+ if victory in ["wonder","defend"]:
+  if status.leader<0:return "No active Wonder"
+  var lead="Joint lead" if status.tied else "Seat %d"%(int(status.leader)+1)
+  return "Wonder   ·   %s   ·   %s"%[lead,g.wonder_clock(status,tick)]
+ return ""
+
+func inspect_sample(index):
+ sample_index=index
+ g.timeline_pin=index if pinned else -1
+ var sample=g.state.results.history[index]
+ var tick=ticks[index]
+ stamp.text="Population   ·   %s.%d"%[clock(tick),tick%10]+("   ·   Pinned" if pinned else "")
+ objective_label.text=sample_objective(sample)
+ for i in rows.size():
+  var row=rows[i]
+  counts[i].text="Out" if tick>row.end else str(int(row.pop if tick==row.end else sample[i+1]))
+ queue_redraw()
+
+func pin_sample(index):
+ pinned=true
+ inspect_sample(clampi(index,0,ticks.size()-1))
+
+func _unhandled_key_input(event):
+ if tab!=5 or ticks.is_empty() or not event.pressed:return
+ match event.keycode:
+  KEY_UP:pin_sample(sample_index-1)
+  KEY_DOWN:pin_sample(sample_index+1)
+  KEY_HOME:pin_sample(0)
+  KEY_END:pin_sample(ticks.size()-1)
+  KEY_SPACE:
+   if not event.echo:
+    pinned=not pinned
+    inspect_sample(sample_index)
+  _:return
+ get_viewport().set_input_as_handled()
+
+func _gui_input(event):
+ if tab!=5 or ticks.is_empty() or not event is InputEventMouse or not graph.has_point(event.position):return
+ var click=event is InputEventMouseButton and event.pressed
+ if click and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  pin_sample(sample_index+(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1))
+  accept_event()
+  return
+ if click and event.button_index==MOUSE_BUTTON_LEFT:pinned=not pinned
+ elif pinned or not event is InputEventMouseMotion:return
+ # The last interval can be shorter and long matches thin old samples.
+ var at=(event.position.x-graph.position.x)/graph.size.x*g.state.tick
+ var index=mini(ticks.bsearch(ceili(at)),ticks.size()-1)
+ if index>0 and at-ticks[index-1]<=ticks[index]-at:index-=1
+ if click or index!=sample_index:inspect_sample(index)
 
 func timeline(area):
  var step=minf(46.,floor(area.size.y/rows.size()))
@@ -121,13 +266,17 @@ func timeline(area):
  for i in rows.size():
   peak=maxi(peak,int(rows[i].peak))
   var pos=area.position+Vector2(16,step*i)
-  var b=g.button(commander(i),pos.x,pos.y,236,step-4,select_line.bind(i))
+  var b=g.button(commander(i),pos.x,pos.y,188,step-4,select_line.bind(i))
   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
   b.toggle_mode=true
   b.tooltip_text="%s   ·   Peak %d   ·   Last active %s"%[commander(i),rows[i].peak,clock(rows[i].end)]
+  if rows[i].reason:b.tooltip_text+="   ·   "+rows[i].reason
   legend.append(b)
+  counts.append(cell("",pos.x+190,pos.y,46,step-4,g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT,14))
  graph=Rect2(area.position+Vector2(316,40),area.size-Vector2(352,82))
- cell("Population",graph.position.x,area.position.y,200,26,g.GOLD)
+ stamp=cell("",graph.position.x,area.position.y,232,26,g.GOLD,HORIZONTAL_ALIGNMENT_LEFT,14)
+ objective_label=cell("",graph.position.x+236,area.position.y,graph.size.x-236,26,g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT,14)
+ for sample in g.state.results.history:ticks.append(int(sample[0]))
  var ceiling=maxi(4,ceili(peak/4.)*4)
  var duration=maxf(1.,g.state.tick)
  for k in 5:
@@ -144,6 +293,10 @@ func timeline(area):
   # defeated player's line all the way to zero at the end of the game.
   points.append(Vector2(graph.position.x+rows[i].end/duration*graph.size.x,graph.end.y-float(rows[i].pop)/ceiling*graph.size.y))
   paths.append(points)
+ if g.timeline_highlight>=0 and g.timeline_highlight<legend.size():select_line(g.timeline_highlight)
+ if not ticks.is_empty():
+  if g.timeline_pin>=0:pin_sample(g.timeline_pin)
+  else:inspect_sample(ticks.size()-1)
 
 func plot(i,colour):
  var points=paths[i]
@@ -170,3 +323,12 @@ func _draw():
   draw_rect(Rect2(legend[i].position-Vector2(14,0),Vector2(7,legend[i].size.y)),colour)
   if i!=highlight:plot(i,Color(colour,.2 if highlight>=0 else 1.))
  if highlight>=0:plot(highlight,g.vis.palette[highlight].lightened(.25))
+ if sample_index<0:return
+ var tick=ticks[sample_index]
+ var x=graph.position.x+graph.size.x*tick/maxf(1.,g.state.tick)
+ draw_line(Vector2(x,graph.position.y),Vector2(x,graph.end.y),g.GOLD if pinned else g.FADE,1.5)
+ for i in rows.size():
+  if tick>rows[i].end or (highlight>=0 and highlight!=i):continue
+  var point=paths[i][sample_index]
+  draw_circle(point,5.,Color("091621"))
+  draw_circle(point,3.5,g.vis.palette[i].lightened(.25))

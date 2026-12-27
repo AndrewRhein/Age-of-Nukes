@@ -62,6 +62,30 @@ try{
  const legacy=await next()
  assert(receivedFog&&legacy.fog===original.fog&&legacy.shade===original.shade)
  assert.equal(legacy.unitWidth,undefined)
+ // Send the same diagonal drag through the desktop preview and command
+ // paths. Require actual oriented rows for both wall joints and gate posts.
+ const worker=original.units.find(u=>u[2]===0&&u[1]==='worker')
+ const n=Math.sqrt(Buffer.from(original.fog,'base64').length)
+ for(const [k,slope] of [['reinforced',1],['gate',-1]]){
+  let placed=false
+  for(let x=30;x<95;x+=4){
+   const y=k==='gate'?66:45,start=x+n*y
+   const endX=x+slope*5+.5,endY=y+5.5
+   send({op:'check',k,start,x:endX,y:endY})
+   const preview=await next(v=>v.check===k)
+   if(!preview.valid||preview.route.length!==6||preview.route[0]!==start)continue
+   assert.deepEqual(preview.route,Array.from({length:6},(_,t)=>start+(n+slope)*t))
+   command('build',k,[worker[0]],endX,endY,start)
+   const state=await next(v=>v.pause)
+   const rows=state.units.filter(u=>u[1]===k&&u[9]>0&&u[2]===0)
+   if(k==='gate')assert.equal(rows[0][14],9)
+   else assert.equal(rows.filter(u=>u[14]>=16).length,6)
+   placed=true
+   break
+  }
+  assert(placed,'No valid diagonal '+k+' preview')
+ }
+ console.log('Diagonal wall and gate previews match the desktop command stream')
  send({op:'reuse-fog',unitTails:true})
  // Reopen an identical, fully visible map, then change its dimensions.
  // Every match needs its own first pair even for identical visibility.
@@ -319,7 +343,7 @@ try{
  // tank itself is unchanged and omitted from a delta packet.
  const opts={op:'solo',count:2,civ:0,name:'Player',level:0,map:0}
  send({...opts,mode:5})
- await next(v=>v.init)
+ assert.equal((await next(v=>v.init)).victory,'regicide')
  const open=await next(v=>v.full)
  assert.deepEqual(open.commandTanks,[open.commandFocus])
  assert(open.units.some(u=>u[0]===open.commandFocus&&u[1]==='tank'&&u[2]===0))
@@ -334,14 +358,17 @@ try{
  assert.equal(both.commandTanks.length,2)
  command('chat','/god',[])
  assert.deepEqual((await next(v=>!v.god)).commandTanks,open.commandTanks)
- send({...opts,mode:6,watch:true,era:0,resources:0})
- assert((await next(v=>v.init)).conquest)
+ send({...opts,mode:6,watch:true,era:0,resources:0,victory:'hq'})
+ const deathMatch=await next(v=>v.init)
+ assert(deathMatch.conquest)
+ assert.equal(deathMatch.victory,'hq')
  const battle=await next(v=>v.full)
  assert.equal(battle.commandTanks,undefined)
  assert.deepEqual(battle.stock,Array(5).fill(50000))
  assert.equal(battle.era,2)
  send({...opts,mode:7,watch:true,map:4,size:0})
  const lake=await next(v=>v.init)
+ assert.equal(lake.victory,'hill')
  const hill=await next(v=>v.full)
  assert.equal(hill.hill.x,lake.n/2)
  assert(hill.hill.radius>15*lake.n/208)
@@ -349,7 +376,7 @@ try{
  assert(!hill.commandTanks)
  for(const mode of [8,9]){
   send({...opts,mode,watch:mode===9,era:3})
-  await next(v=>v.init)
+  assert.equal((await next(v=>v.init)).victory,mode===8?'wonder':'defend')
   const initial=await next(v=>v.full)
   assert.equal(initial.wonder.hold,mode===8?0:3000)
   assert.equal(initial.hill,undefined)

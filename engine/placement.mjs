@@ -50,8 +50,8 @@ export class PlacementView{
    }
    // Only copy the geometry of an already visible building. In particular,
    // preserve the orientation of a gate without keeping a live object.
-   const {x,y,size,span,hp,build,plan}=w.ids[id]
-   const building={id,k,i,x,y,size,span,hp,build,plan}
+   const {x,y,size,span,hp,build,plan,diagonal}=w.ids[id]
+   const building={id,k,i,x,y,size,span,hp,build,plan,diagonal}
    if(k==='oil'&&i===this.seat)building.remaining=w.reserves.get(cell(x,y))?.stock||0
    this.buildings.set(id,building)
   }

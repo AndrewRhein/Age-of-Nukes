@@ -1,5 +1,7 @@
 extends RefCounted
 var db
+const Diagonal=preload("res://diagonal.gd")
+var diagonals=Diagonal.new()
 var meshes=[]
 var textures={}
 var team_mats=[]
@@ -710,7 +712,9 @@ func make(u):
   var plot=Vector2(def.get("span",size),size)
   if k=="gate":plot=Vector2(6.,1.) if int(u[14])%2 else Vector2(1.,6.)
   elif facing(u)%2:plot=Vector2(plot.y,plot.x)
-  clear_ground(u[3],u[4],plot.x,plot.y)
+  if Diagonal.slope(u):
+   for pt in Diagonal.cells(u):clear_ground(pt.x,pt.y,1.,1.)
+  else:clear_ground(u[3],u[4],plot.x,plot.y)
  var dim=Vector2(def.get("span",size),size) if b else (Vector2(2.96,1.62) if def.get("armor",false) else (Vector2(5.5,1.3) if def.get("sea",false) else Vector2(2.7,2.0) if def.get("air",false) else Vector2(.72,.54)))
  if model and model.get("kit",false):
   dim=Vector2(model.footprint[0],model.footprint[1])
@@ -905,7 +909,8 @@ func update(u,dt,time,instant=false):
   b.position.y=-model.dive*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
  if rig.has("shadow"):
-  if k=="gate":
+  if Diagonal.slope(u):rig.shadow.rotation.y=Diagonal.slope(u)*PI*.25
+  elif k=="gate":
    rig.turned=int(u[14])%2==1
    rig.shadow.rotation.y=PI*.5 if rig.turned else 0.
   else:rig.shadow.rotation.y=-rig.yaw
@@ -1079,7 +1084,7 @@ static func road_scale(_variant):
  return Vector3.ONE
 
 func damage_point(rig,frame,index):
- var tile=site_tile(rig.model,frame)
+ var tile=rig.tile if rig.get("angled",false) else site_tile(rig.model,frame)
  var p=tile.fire[index]
  return rig.root.position+rig.body.transform*Vector3(p[0],p[1],p[2])
 
@@ -1161,6 +1166,41 @@ func update_soldier(rig,u,seat,time,action):
  if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
  infantry_frame(rig,seat,int(pose))
 
+# Extra directions share the hull shader and keep the original sheet for
+# cardinal runs. A destroyed neighbor can turn a joint back into a straight.
+func update_diagonal(rig,u,d,seat,frame):
+ var slope=Diagonal.slope(u)
+ var gate=slope!=0
+ var stage=0
+ if u[9]>0:
+  var progress=1.-float(u[9])/(d.time*10.)
+  stage=1 if progress<=0. else 2 if progress<.3 else 3 if progress<.7 else 4
+ var hp=float(u[7])/u[8]
+ var level=0 if stage else 3 if hp<.25 else 2 if hp<.42 else 1 if hp<.65 else 0
+ rig.static_row=u
+ if rig.frame==frame and rig.get("stage")==stage and rig.get("damage")==level:return
+ rig.angled=true
+ rig.stage=stage
+ rig.frame=frame
+ rig.variant=frame
+ rig.damage=level
+ rig.erase("work")
+ rig.lit_site=""
+ rig.shadow.material_override=shades[1]
+ rig.shadow.scale=Vector3(.96,1.,6.*sqrt(2.)) if gate else Vector3.ONE
+ rig.sprite.mesh=diagonals.mesh(frame)
+ rig.sprite.scale=Vector3(1.,[1.,1.,.18,.52,.84][stage],1.)
+ var fire=[[2.5*slope,1.3,2.5],[-2.5*slope,1.3,-2.5]] if gate else [[0.,.74,0.]]
+ rig.tile={"texture":"diagonal","span":9. if gate else 2.,"fire":fire}
+ var base=armor(seat,rig.model)
+ if stage==1:
+  var tag="diagonal-plan-%d"%seat
+  if not sheets.has(tag):
+   sheets[tag]=cut(base.duplicate())
+   sheets[tag].set_shader_parameter("blueprint",true)
+  base=sheets[tag]
+ rig.sprite.material_override=damaged_material(base,rig.tile,frame,seat,level,d.size)
+
 func update_kit(rig,u,d,seat,air,time,action):
  var model=rig.model
  var body=rig.body
@@ -1170,6 +1210,14 @@ func update_kit(rig,u,d,seat,air,time,action):
  # A full timer is still a walkable plan. Only actual builder work advances
  # the site, so pausing, leaving sight and returning never restart the art.
  var variant=facing(u) if u[1]=="airport" else int(u[14])
+ if (u[1]=="gate" and variant>=8) or (u[1] in ["wall","reinforced"] and variant>=16):
+  update_diagonal(rig,u,d,seat,variant)
+  return
+ if rig.get("angled",false):
+  rig.angled=false
+  rig.frame=-1
+  rig.sprite.mesh=fine_quad if u[1]=="gate" else quad
+  rig.shadow.scale=Vector3.ONE
  var tile=site_tile(model,variant)
  rig.tile=tile
  rig.variant=variant
@@ -1849,6 +1897,16 @@ func advance_remains(tick):
    continue
   var m=rig.model
   var dies=rig.get("dies","")
+  if rig.rubble and rig.get("angled",false):
+   # A cardinal wreck would stretch across unrelated cells. Collapse the
+   # same geometry in place, keeping the opening and the two end posts.
+   if not rig.scorched:
+    rig.scorched=true
+    rig.shadow.visible=false
+    rig.sprite.material_override=burnt
+   rig.sprite.scale.y=.12+.22*(1.-smoothstep(0.,4.45,t))
+   rig.sprite.position.y=-.24*smoothstep(duration-2.,duration,t)
+   continue
   if rig.rubble:
    # The wreck takes the building's place in the frame it falls: nothing
    # sinks and nothing pops back up. It burns for four seconds, then settles
@@ -2074,9 +2132,16 @@ func clear_ground(x,y,wide,deep):
   var fp=rig.model.get("footprint",[1,1]) if rig.rubble else [1,1]
   var at=rig.root.position
   var half=Vector2(fp[1],fp[0])*.5 if rig.get("turned",false) else Vector2(fp[0],fp[1])*.5
-  if absf(at.x-x)<wide*.5+half.x-.1 and absf(at.z-y)<deep*.5+half.y-.1:
-   bury(rig)
-   remains.remove_at(idx)
+  if rig.get("angled",false) and rig.get("kind")=="gate":
+   var slope=-1 if int(rig.variant)&1 else 1
+   var overlaps=false
+   for i in 6:
+    var off=i-2.5
+    if absf(at.x+slope*off-x)<wide*.5+.4 and absf(at.z+off-y)<deep*.5+.4:overlaps=true
+   if not overlaps:continue
+  elif absf(at.x-x)>=wide*.5+half.x-.1 or absf(at.z-y)>=deep*.5+half.y-.1:continue
+  bury(rig)
+  remains.remove_at(idx)
  for idx in range(scars.size()-1,-1,-1):
   var s=scars[idx]
   # The frayed edge of a scar reaches past the lot of the building it marks.
