@@ -267,7 +267,7 @@ export function service(w,b){
   if(u.wait)continue
   // A field told to stand down parks its serviced planes until the next
   // sortie order.
-  if(b.standing&&!firstLaunch){w.idle(u);u.flight='ready';u.resumeFlight=null;continue}
+  if(b.standing&&!firstLaunch){w.clearRoute(u);w.idle(u);u.flight='ready';u.resumeFlight=null;u.fuel=MAX_FUEL;if(LOAD[u.k])u.bombs=LOAD[u.k];continue}
   if(!free(w,b)||arrival(w,b))continue
   if(b.k==='airport'&&b.door<DOOR)continue
   const resume=u.resumeFlight;u.resumeFlight=null
@@ -302,15 +302,15 @@ export function recall(w,u){
  w.idle(u);assign(w,u,b);u.job='fuel';u.flight='approach'
 }
 // Stand down: nothing more leaves this field. Planes waiting in the hangar
-// stay put, planes in the air come home and stay, and new planes stay in.
+// stay put; a plane already rolling or in the air finishes its flight, and
+// once it is home and serviced it stays in. A new send lifts this.
 export function standDown(w,b){
  b.rally=null;b.standing=true
  for(const id of b.berths||[]){
   const u=w.ids[id]
   if(!u||u.hp<=0||u.i!==b.i)continue
   u.resumeFlight=null
-  if(u.inside===b.id){if(u.flight==='queued')u.flight='ready';continue}
-  if(u.job!=='fuel'&&!u.landed){recall(w,u);u.resumeFlight=null}
+  if(u.inside===b.id&&u.flight==='queued')u.flight='ready'
  }
 }
 export function sortie(w,u){
