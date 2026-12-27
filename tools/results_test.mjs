@@ -245,7 +245,10 @@ console.log('Pass: frozen standings, military losses, income, technology, draws 
  w.recount()
  const base=w.players.map(p=>w.worth(p))
  assert.deepEqual(scores(w,0),scores(w,1))
- assert.equal(base[1]-base[0],1)
+ // Balance changes can round the two infantry prices differently.
+ const price=k=>types[k].cost.reduce((sum,v)=>sum+v,0)
+ assert(price('medic')>price('rocket'))
+ assert.equal(base[1]-base[0],price('medic')-price('rocket'))
  const replay=clone(w)
  advance(w)
  const {rows}=w.results
