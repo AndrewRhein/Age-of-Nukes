@@ -56,6 +56,9 @@ function yieldsTo(unit,other,tick){
 // Heavy tanks run over enemy infantry.
 // How far a squad's soldier may stray from the middle of its squad, in tiles.
 const SQUAD_LEASH=6
+// Hulls turn on the spot when the way ahead is more than this far off
+// their nose (radians), at this rate per tick.
+const PIVOT=.7,PIVOT_RATE=.22
 const TRAMPLERS=new Set(['heavyTank','superTank'])
 export class World{
  constructor(room,allowGod=false){
@@ -1100,6 +1103,16 @@ export class World{
    let budget=pace(this,u,d.speed)/T*(tile?.k==='road'&&!tile.build?1.35:1)
    if(!d.sea&&o===u.dest&&gateStep(this,u,o,N,budget))return true
    if(d.sea&&u.path.length)budget*=sail(this,u,N)
+   // A tank or truck turns its hull toward where it is going before it
+   // drives, and only drives forward: it never slides sideways.
+   if(u.ext&&!d.sea&&u.path.length){
+    const j=u.path.at(-1),hx=j%N+.5-u.x,hy=(j/N|0)+.5-u.y
+    if(hx*hx+hy*hy>.0225){
+     const delta=Math.atan2(Math.sin(Math.atan2(hy,hx)-u.angle),Math.cos(Math.atan2(hy,hx)-u.angle))
+     if(Math.abs(delta)>PIVOT){u.angle+=Math.max(-PIVOT_RATE,Math.min(PIVOT_RATE,delta));u.move=true;return true}
+     budget*=Math.max(.35,Math.cos(delta))
+    }
+   }
    const sx=u.x,sy=u.y
    while(u.path.length&&budget>1e-6){
      const j=u.path.at(-1)
@@ -1134,7 +1147,8 @@ export class World{
         break
        }
       }
-      if(side>0){
+      // A hull only edges round a neighbour in the direction it faces.
+      if(side>0&&(!u.ext||d.sea||(u.shiftX*Math.cos(u.angle)+u.shiftY*Math.sin(u.angle))>=.7*Math.hypot(u.shiftX,u.shiftY))){
        u.x=round(u.x+u.shiftX);u.y=round(u.y+u.shiftY);u.walk+=ds;u.move=true
       }
       // A stationary unit can occupy an intermediate waypoint forever.
@@ -1434,8 +1448,8 @@ export class World{
  if(u.escort&&(!escort||escort.hp<=0||escort.inside))u.escort=null
  // A plain move keeps ownership of the tracks and only fires on the way.
  // Everything else closes on whatever it can see: idle troops, troops at the
- // end of a move and every unit on an attack-move. Vehicles on an
- // attack-move keep rolling while a target is already in range.
+ // end of a move and every unit on an attack-move. On an attack-move a
+ // unit with a target in range stops and fights, then rolls on.
  const hold=u.b||(!manual&&!bombard&&u.stance==='stand')||(u.job==='move'&&swivel)
  const scan=hold?range:view
  const acquire=u.k!=='operator'&&(!d.oneWay||u.job==='advance')&&d.damage&&u.stance!=='passive'&&(!u.escort||u.escort.guard)&&(!moving||swivel||u.job==='advance')
@@ -1479,17 +1493,21 @@ export class World{
   if(dist(u,u.anchor)>.83&&this.moveTo(u,u.anchor,.72))return
   u.anchor=null
  }
- if(target&&this.gap(u,target)>range&&!hold){
+ const rolls=!u.b&&!d.air&&!d.sea&&!foot(u)&&range>=1
+ let reach=rolls&&target&&u.closing===target.id?Math.max(.6,range*.85-.3):range
+ if(reach<range&&this.gap(u,target)<=reach){u.closing=0;reach=range}
+ if(target&&this.gap(u,target)>reach&&!hold){
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(u.extend)u.extend=0
-  if(!this.moveTo(u,target,range)){
+  if(rolls)u.closing=target.id
+  if(!this.moveTo(u,target,reach)){
    if(manual){
     if(u.fallback===this.layout&&u.routeId===target.id)u.retryAt=0
     else{u.retryAt=this.tick+8+u.id%5;u.retryLayout=this.layout;u.path=null}
    }else if(bombard)this.idle(u)
    u.foe=null
   }
- }else if(moving&&(!target||swivel&&(u.job==='move'||!indirect(u.k)))){
+ }else if(moving&&(!target||swivel&&u.job==='move')){
   // A fixed wing overflies a waypoint rather than stopping on it.
   if(dist(u,u.dest)<(air.fixed(u.k)?1.2:d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
  }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
