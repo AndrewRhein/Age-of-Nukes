@@ -23,9 +23,9 @@ const NATIONS=12,COLORS=12,HEAD=6,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['humans',MAX_SEATS]]
-// Main also uses AoN44, with only two modes. Put a nonzero format
-// digit above the packed options. Earlier decoders reject the excess
-// digit, and we reject their zero digit, without lengthening the title.
+// The bridge version tracks the movement rules of the underlying build.
+// Keep the separate mode format in the packed options. Earlier decoders
+// reject the excess digit and we reject their codes at the same version.
 const FORMAT=2n
 // Team and nation of one seat. All seats together fit in one digit more than
 // there are seats, so the length tells how many there are.
