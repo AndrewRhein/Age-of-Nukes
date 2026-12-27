@@ -48,6 +48,7 @@ const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,
 var profile=DEFAULTS.duplicate(true)
 var session={}
 var wonder_index=0
+var objective_names={}
 var state={}
 var units={}
 var units_in_view=[]
@@ -78,7 +79,16 @@ var dragging=false
 var pan=false
 var minimoving=false
 var epilogue=0.
-var results_tab=-1
+# The report controls are rebuilt on resize and tab changes. Keep the
+# comparison until the report closes, independent of the game snapshot.
+var timeline_pin=-1
+var timeline_highlight=-1
+var results_tab=-1:
+ set(value):
+  results_tab=value
+  if value<0:
+   timeline_pin=-1
+   timeline_highlight=-1
 const Results=preload("res://results.gd")
 var drag_from=Vector2.ZERO
 var origin
@@ -411,6 +421,7 @@ func receive(p):
   deck.reset()
   watch.reset()
   wonder_index=0
+  objective_names.clear()
   formation="unit"
   intent=""
   motion.reset(p.online)
@@ -995,6 +1006,7 @@ const DEATH_MATCH=6
 const HILL=7
 const WONDER_RACE=8
 const DEFEND_WONDER=9
+const OBJECTIVE_MODES={"regicide":REGICIDE,"hill":HILL,"wonder":WONDER_RACE,"defend":DEFEND_WONDER}
 const SPECIAL_MODES=[REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER]
 const MODES=["Standard game","Conquest","City start","Frontline","Benchmark","Regicide","Death Match","King of the Hill","Wonder Race","Defend the Wonder"]
 const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units.",
@@ -1900,6 +1912,9 @@ func friendly(seat):
  if seat==session.seat:return true
  var allies=session.get("allies",[])
  return seat>=0 and int(seat)<allies.size() and int(session.seat)<allies.size() and allies[int(seat)]==allies[int(session.seat)]
+func carries_command_tank(u):
+ return u and u[1]!="tank" and u[0]==state.get("commandFocus",0) and own(u)
+
 func unit_name(u):
  if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
@@ -1917,6 +1932,7 @@ func delete_one():
  if watch.on():return false
  var mine=selected.filter(func(id):return units.has(id) and own(units[id]) and not units[id][0] in state.get("commandTanks",[]))
  if mine.is_empty():
+  if carries_command_tank(one()):deck.flash("Move the command tank out first.")
   delete_held=-1.
   return false
  var id=mine.back()
@@ -2162,6 +2178,16 @@ func show_results(tab):
 func result_rect():
  var w=minf(size.x-24.,852.)
  return Rect2((size.x-w)*.5,44,w,86)
+func victory_name(key):
+ if key in OBJECTIVE_MODES:return MODES[OBJECTIVE_MODES[key]]
+ var index=VICTORY_KEYS.find(key)
+ return VICTORY[maxi(index,0)]
+
+# Death Match changes the opening, independent of the chosen victory rule.
+func result_objective():
+ var label_text=victory_name(session.get("victory","conquest"))
+ return MODES[DEATH_MATCH]+" · "+label_text if session.get("deathMatch",false) else label_text
+
 func result_title():
  if watch.on():return watch.title()
  if state.win==-1:return "Eliminated"
@@ -2171,8 +2197,15 @@ func result_note():
   if state.win==-2:return "Opposing Wonders reached the finish together."
   return "A Wonder survived for five minutes." if state.wonder.hold else "A Wonder was completed."
  if state.has("hill") and state.hill.held>=state.hill.goal:return "King of the Hill   ·   The center was held for three minutes."
- if state.win!=-1:return "The whole map is open. Look around as long as you like."
- return "Your teammate is still fighting." if session.get("teams",false) else "The others are still fighting. You can keep watching."
+ if state.win!=-1:
+  var decision=Results.deadline_note(self)
+  return decision if decision else "The whole map is open. Look around as long as you like."
+ var rows=state.get("statusRows",[])
+ var allies=0
+ for i in rows.size():
+  if i!=session.seat and friendly(i) and not rows[i][0]:allies+=1
+ if not allies:return "You can keep watching."
+ return "1 ally is still fighting." if allies==1 else "%d allies are still fighting."%allies
 func refresh():
  if not state:return
  if selected:survey=0
@@ -2181,6 +2214,8 @@ func refresh():
  if finished:chatting=false
  var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
+ # Update the banner when an ally falls, without rebuilding it for clock ticks.
+ if finished and state.win==-1:tag+=result_note()
  if tag==ui_tag:return
  ui_tag=tag
  clear()
@@ -2442,19 +2477,14 @@ func _unhandled_input(e):
    elif (selected or survey) and not showing_menu:selected=[];survey=0;refresh()
    else:menu()
    return
-  if e.keycode==KEY_H and over() and not showing_menu:headquarters();return
+  if e.keycode==KEY_H and over() and not showing_menu:
+   if e.ctrl_pressed and state.win==-1:visit_objective()
+   else:headquarters()
+   return
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
-  if e.keycode==KEY_H and e.ctrl_pressed and state.has("wonder"):
-   visit_wonder()
-   return
-  if e.keycode==KEY_H and e.ctrl_pressed and state.has("hill"):
-   center_at(Vector2(state.hill.x,state.hill.y))
-   return
-  if e.keycode==KEY_H and e.ctrl_pressed and state.has("commandFocus"):
-   deck.focus_id(int(state.commandFocus))
-   return
+  if e.keycode==KEY_H and e.ctrl_pressed and visit_objective():return
   if deck.hotkey(e):return
   match e.keycode:
    KEY_SPACE,KEY_P:flip()
@@ -3992,6 +4022,18 @@ func draw_wonders():
   deck.wonder_star(hud,point-Vector2(70,0),10.,vis.palette[int(site.i)])
   caption(wonder_clock(site),point+Vector2(-52,5),14,GOLD,136)
 
+# Both HUD buttons and Ctrl+H use the current snapshot. A Wonder may
+# have fallen or the command tank may have boarded a transport since draw.
+func visit_objective():
+ if state.win!=-1:return false
+ if state.has("wonder"):
+  if state.dead and not state.wonder.sites:return false
+  visit_wonder()
+ elif state.has("hill"):center_at(Vector2(state.hill.x,state.hill.y))
+ elif not state.dead and state.has("commandFocus"):deck.focus_id(int(state.commandFocus))
+ else:return false
+ return true
+
 func visit_wonder():
  var sites=state.wonder.sites
  if sites:
@@ -4003,20 +4045,32 @@ func visit_wonder():
   if own(u) and u[1]=="university" and not u[9]:
    deck.focus_id(int(u[0]))
    return
- deck.flash("Build a University in the 2000s or later.")
+ deck.flash("No completed University for this player." if watch.on() else "Build a University in the 2000s or later.")
 
-func wonder_clock(site):
- if state.tick>=site.end:return "Complete"
- var building=state.tick<site.ready
- var seconds=maxi(0,ceili(((site.ready if building else site.end)-state.tick)*.1))
+func wonder_clock(site,tick=state.tick):
+ if tick>=site.end:return "Complete"
+ var building=tick<site.ready
+ var seconds=maxi(0,ceili(((site.ready if building else site.end)-tick)*.1))
  return "%s   %d:%02d"%["Building" if building else "Defending",int(seconds/60),seconds%60]
+
+# Leave room for "Defending", the clock and Ctrl+H even with wide names.
+# Measure each commander once, outside the steady-state draw path.
+func objective_name(seat):
+ var name=session.players[int(seat)].name
+ if not objective_names.has(name):
+  var short=name.left(18)
+  while short and ThemeDB.fallback_font.get_string_size(short+("…" if short!=name else ""),HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>136:
+   short=short.left(-1)
+  objective_names[name]=short+("…" if short!=name else "")
+ return objective_names[name]
 
 func wonder_status():
  var plan=state.wonder
  if not plan.sites:
+  if watch.on():return "No active Wonder   ·   Find University   ·   Ctrl+H"
   return ("Defend" if plan.hold else "Race")+"   ·   Start a Wonder at a University   ·   Ctrl+H"
  var first=plan.sites[0]
- var name=session.players[int(first.i)].name.left(16)
+ var name=objective_name(first.i)
  if plan.sites.size()>1 and plan.sites[1].end==first.end:name="Joint lead"
  return "Wonder   ·   %s   ·   %s   ·   Ctrl+H"%[name,wonder_clock(first)]
 
@@ -4024,7 +4078,7 @@ func hill_status(h):
  var side=int(h.side)
  var owner="Neutral"
  if side>=100:owner="Team %d"%(side-100)
- elif side>=0:owner=session.players[side].name.left(18)
+ elif side>=0:owner=objective_name(side)
  var remaining=ceili((h.goal-h.held)/10.)
  var status="   ·   Contested" if h.contested else ""
  return "Hill   ·   %s%s   ·   %d:%02d   ·   Ctrl+H"%[owner,status,int(remaining/60),remaining%60]
@@ -4055,7 +4109,9 @@ func objective_rect(has_note):
 func draw_strategic(has_note=false):
  if (state.has("hill") or state.has("wonder")) and state.win==-1 and not state.dead:
   var r=objective_rect(has_note)
+  desk.objective_area=r
   box(r.position.x,r.position.y,r.size.x,r.size.y,INK)
+  hud.draw_rect(r,GOLD if r.has_point(mouse) else desk.LINE,false,1.)
   caption(wonder_status() if state.has("wonder") else hill_status(state.hill),r.position+Vector2(12,21),15,GOLD,434)
  var banners=[]
  var deadline=state.get("deadline")

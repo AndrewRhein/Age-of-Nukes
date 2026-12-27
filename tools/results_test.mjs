@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import {World,types,T} from '../engine/sim.mjs'
+import {World,types,T,nations} from '../engine/sim.mjs'
+import {clone} from '../engine/clone.mjs'
+import {brief} from '../engine/dispatch.mjs'
+import {modeRules} from '../engine/lobby.mjs'
 import {Results,scores} from '../engine/results.mjs'
 
 function game(count=2,options={}){
@@ -13,6 +16,38 @@ function advance(w,n=1){
 }
 const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
 
+// Death Match and later starts can set internal tier flags even on lines
+// a nation cannot field. Results must count the same upgrades as F5.
+{
+ const players=nations.map(([name],civ)=>({name,civ}))
+ const w=game(players.length,{players,...modeRules(6)})
+ const german=players.findIndex(p=>p.name==='Germany')
+ const all=Object.values(types).filter(d=>d.tech).length
+ assert(w.players[german].tech.mortarTier2)
+ assert.equal(w.results.rows[german].granted,all-6)
+ for(const p of w.players)if(p.id!==0)resign(w,p.id)
+ advance(w)
+ for(const [i,r] of w.results.rows.entries()){
+  const possible=i===german?all-6:all
+  assert.equal(r.known,possible,players[i].name)
+  assert.equal(r.possible,possible)
+  assert.equal(r.granted,possible)
+  assert.equal(r.researched,0)
+ }
+ const partial=game(2,{players:[players[german],players[0]],era:2})
+ const row=partial.results.rows[0]
+ const commander=partial.players[0]
+ const start=Object.keys(commander.tech).length-5
+ const armory=partial.add(0,'armory',80,80)
+ armory.q.push({k:'guns',left:1})
+ partial.recount()
+ resign(partial,1)
+ advance(partial)
+ assert.equal(row.granted,start)
+ assert.equal(row.known,start+1)
+ assert.equal(row.researched,1)
+ assert.equal(row.possible,all-6)
+}
 // The values at elimination survive the sweep, even with twelve seats.
 {
  const w=game(12,{era:3}),p=w.players[0],{rows}=w.results
@@ -95,6 +130,90 @@ const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
  assert.equal(row.lost,2)
  assert(row.army<before[1])
 }
+// Every funded attempt costs the full price, even if it later falls.
+// Keep the furthest stage of a single project across retries and rewinds.
+for(const mode of [8,9]){
+ const w=game(2,{...modeRules(mode),era:3})
+ const p=w.players[0],start=site=>w.command(0,{kind:'up',what:'wonder',ids:[site.id]})
+ const a=w.add(0,'university',80,80),b=w.add(0,'university',90,80)
+ w.recount()
+ p.stock=[0,1600,1200,0,2000]
+ start(a)
+ start(b)
+ assert.equal(p.record.spent,2400)
+ assert.equal(brief(w,1).report,undefined)
+ const saved=clone(w)
+ const deadline=w.wonder.duration+w.wonder.hold
+ w.tick=deadline-2
+ advance(w)
+ a.hp=0
+ advance(w)
+ assert.equal(w.win,-1)
+ start(b)
+ resign(w,1)
+ advance(w)
+ assert.equal(brief(w,1).report[0].spent,4800)
+ assert.equal(w.results.rows[0].wonderTicks,deadline-1)
+ assert.equal(w.results.rows[1].wonderTicks,undefined)
+ // Replaying without the destruction must be independent of the retry.
+ saved.tick=deadline-1
+ advance(saved)
+ assert.equal(saved.win,0)
+ assert.equal(saved.results.rows[0].wonderTicks,deadline)
+ assert.equal(brief(saved,0).report[0].spent,2400)
+}
+// A free project and a rejected order must not inflate reported spending.
+{
+ const w=game(2,modeRules(8)),p=w.players[0],lab=w.add(0,'university',80,80)
+ w.recount()
+ const order={kind:'up',what:'wonder',ids:[lab.id]}
+ w.command(0,order)
+ assert.equal(w.wonder.sites.length,0)
+ w.godMode(p,true)
+ w.command(0,order)
+ assert.equal(w.wonder.sites.length,1)
+ assert.equal(p.record.spent,0)
+}
+// Losing a command tank and losing the last producer have distinct causes.
+{
+ const w=game(3,modeRules(5))
+ w.ids[w.players[0].commandTank].hp=0
+ for(const u of w.owned)if(u.i===1&&types[u.k].producer)u.hp=0
+ advance(w)
+ assert.equal(w.win,2)
+ assert.deepEqual(w.results.rows.map(r=>r.reason),['lost the command tank','lost the last unit producer',''])
+}
+// A contested hill pauses. Recaptures start fresh, and even an eliminated
+// ally shares the final side's best hold, independent of population samples.
+{
+ const players=[1,1,2].map((team,civ)=>({team,civ,name:'P'+civ}))
+ const w=game(3,{players,...modeRules(7)})
+ const {x,y}=w.hill
+ const a=w.add(0,'rifle',x,y)
+ w.recount()
+ advance(w,12)
+ const enemy=w.add(2,'rifle',x+2,y)
+ w.recount()
+ advance(w,4)
+ assert.equal(w.hill.held,12)
+ resign(w,0)
+ advance(w,5)
+ assert(!w.ids[a.id])
+ enemy.hp=0
+ w.add(1,'rifle',x,y)
+ w.recount()
+ advance(w,8)
+ const saved=clone(w)
+ resign(w,2)
+ advance(w)
+ assert.deepEqual(w.results.rows.map(r=>r.hillBest),[12,12,5])
+ saved.hill.held=saved.hill.goal-1
+ advance(saved)
+ assert.equal(saved.win,1)
+ assert.deepEqual(saved.results.rows.map(r=>r.hillBest),[1800,1800,5])
+}
+console.log('Pass: Wonder spending, retries, hill teams, contested holds and rewound objectives')
+
 // Fixed-step samples stay bounded without losing the opening or a draw.
 {
  const w=game()
@@ -109,3 +228,104 @@ const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
  assert.equal(history.at(-1)[0],w.tick)
 }
 console.log('Pass: frozen standings, military losses, income, technology, draws and long histories')
+
+// Two equal displayed scores can differ at full precision. Team Islands
+// pools active allies, even when the room has no explicit team settings.
+{
+ const players=Array.from({length:6},(_,i)=>({name:'P'+i,civ:0}))
+ const w=game(6,{players,map:7,...modeRules(6),victory:'time',minutes:5})
+ resign(w,4)
+ advance(w)
+ w.tick=w.deadlineTick-1
+ resign(w,5)
+ w.players[0].stock.fill(999999)
+ const tie=clone(w)
+ for(const [i,k] of ['rocket','medic'].entries()){
+  const {x,y}=w.players[i].hq
+  w.add(i,k,x+4,y)
+ }
+ w.recount()
+ const base=w.players.map(p=>w.worth(p))
+ assert.deepEqual(scores(w,0),scores(w,1))
+ // A small gap only: the Dec 27 infantry prices made it 2 points.
+ assert(base[1]-base[0]>0&&base[1]-base[0]<=2)
+ const replay=clone(w)
+ advance(w)
+ const {rows}=w.results
+ assert.equal(w.win,1)
+ assert.equal(rows[0].total,rows[1].total)
+ assert.equal(rows[0].reason,'was outscored at the time limit')
+ assert.deepEqual(rows.map(r=>r.investment),[...base.slice(0,4),undefined,undefined])
+ const a=base[0]+base[2],b=base[1]+base[3]
+ assert.deepEqual(rows.map(r=>r.timeValue),[a,b,a,b,undefined,undefined])
+ assert(replay.results.rows.every(r=>!('timeValue' in r)))
+ advance(replay)
+ assert.deepEqual(replay.results.rows,rows)
+ advance(tie)
+ assert.equal(tie.win,0)
+ assert.equal(tie.results.rows[1].reason,'lost the time-limit tiebreak')
+ assert.deepEqual(tie.results.rows.slice(0,4).map(r=>r.timeValue),Array(4).fill(base[2]+base[3]))
+}
+// A concession on the last tick leaves no opposing side to score.
+{
+ const w=game(2,{victory:'time',minutes:5})
+ w.tick=w.deadlineTick-1
+ resign(w,0)
+ advance(w)
+ assert.equal(w.win,1)
+ assert(w.results.rows.every(r=>!('timeValue' in r)))
+}
+console.log('Pass: exact time-limit investments, pooled ties, concessions and replay')
+
+// Timeline inspection uses the public objective at the population sample.
+// No coordinates, unit IDs, live references or per-tick history.
+{
+ const w=game(2,modeRules(7))
+ const {x,y}=w.hill
+ const interval=w.results.interval
+ const unit=w.add(0,'rifle',x,y)
+ w.recount()
+ advance(w,interval)
+ const captured=w.results.history.at(-1)
+ assert.deepEqual(captured[3],{side:0,held:interval,contested:false})
+ w.tick=2*interval-1
+ w.add(1,'rifle',x+2,y)
+ w.recount()
+ advance(w)
+ assert.deepEqual(w.results.history.at(-1)[3],{side:0,held:interval,contested:true})
+ assert.equal(captured[3].contested,false)
+ unit.hp=0
+ advance(w,interval)
+ assert.equal(w.results.history.at(-1)[3].side,1)
+ // Repeated compression keeps the public clock attached to its tick.
+ for(let n=4;n<=800;n++){
+  w.tick=n*interval
+  w.hill.held=n
+  w.results.record(w)
+ }
+ assert(w.results.history.length<=360)
+ for(const [tick,,,hill] of w.results.history)if(tick>=4*interval)assert.equal(hill.held,tick/interval)
+}
+for(const mode of [8,9]){
+ const w=game(2,{...modeRules(mode),era:3})
+ const labs=w.players.map(p=>w.add(p.id,'university',80+10*p.id,80))
+ w.recount()
+ assert.deepEqual(w.results.history[0][3],{leader:-1})
+ for(const p of w.players){
+  p.stock.fill(5000)
+  w.command(p.id,{kind:'up',what:'wonder',ids:[labs[p.id].id]})
+ }
+ advance(w,w.results.interval)
+ const tied={leader:0,ready:1800,end:1800+w.wonder.hold,tied:true}
+ assert.deepEqual(w.results.history.at(-1)[3],tied)
+ const replay=clone(w)
+ labs[0].hp=0
+ advance(w,w.results.interval)
+ assert.deepEqual(w.results.history.at(-1)[3],{...tied,leader:1,tied:false})
+ assert.deepEqual(w.results.history[1][3],tied)
+ replay.tick=tied.end-1
+ advance(replay)
+ assert.equal(replay.win,-2)
+ assert.deepEqual(replay.results.history.at(-1)[3],tied)
+}
+console.log('Pass: timeline samples keep public hill and Wonder clocks through ties, destruction, rewinds and compression')

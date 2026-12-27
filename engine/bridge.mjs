@@ -1,10 +1,10 @@
-import {brief} from './dispatch.mjs'
+import {brief,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
 import {Results,cityBuilding,scores as investment} from './results.mjs'
 import {visiblePatch} from './economy.mjs'
-import {finances,requirement} from './rules.mjs'
+import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
@@ -45,13 +45,13 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 import * as mines from './mines.mjs'
 import {warhead} from './strategic.mjs'
-import {trait,techPrice} from './doctrine.mjs'
+import {trait,techPrice,offered} from './doctrine.mjs'
 import * as transport from './transport.mjs'
 import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN55 '
+const protocol='AoN56 '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const codeOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?r.name.slice(protocol.length).split(' ')[0]:''
 const compatible=r=>!!lobby.decode(codeOf(r))
@@ -176,6 +176,7 @@ function terrain(){
  send({init:true,...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team},i)=>({name,civ,team:team|0,color:Number.isInteger(color)?color:i})),
+   deathMatch:!!room.deathMatch,
    terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
    // Every oil reserve gets its ground art from the start; fog hides what is unexplored.
@@ -256,17 +257,18 @@ function breaks(world,player){
  placement.prepare()
  return pipeBreaks(world,player,placement)
 }
+// Some nationally restricted units have no prerequisites or upgrades.
+// Preselect the relevant entries once, then use the current seat's rules.
+const nationalRules=nations.map((_,civ)=>({civ,limits:nationLimits(civ)}))
+const lockTypes=Object.values(types).filter(d=>d.line||d.requires||d.study||d.tiers||d.limit||
+ nationalRules.some(p=>offered(p.civ,d.k)&&unavailable(p,d)))
+
 function report(news,units){
  // Even eliminated players must wait until every side has finished.
  if(w.win!==-1)news.results={rows:w.results.rows,history:w.results.history}
  if(w.hill)news.hill=w.hill
  if(w.wonder)news.wonder=w.wonder
- if(room.regicide){
-  // Start from visible rows, including unchanged ones on the delta connection.
-  news.commandTanks=units.filter(u=>w.players[u[2]].commandTank===u[0]).map(u=>u[0])
-  const tank=w.ids[w.players[seat].commandTank]
-  if(tank&&tank.hp>0)news.commandFocus=tank.inside||tank.id
- }
+ if(room.regicide)Object.assign(news,regicideReport(w,seat,units))
  if(!changes){send(news);return}
  // A corrected timeline may reuse ids, so the client starts over too.
  if(news.correction)told.clear()
@@ -356,7 +358,7 @@ function snapshot(){
  lastFx=w.tick
  const {shade,b64}=fogFrame(vis,p.god)
  const locks={}
- for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers||d.limit){
+ for(const d of lockTypes){
   const reason=requirement(p,d,types)||w.limitReason(p,d.k)
   if(reason)locks[d.k]=reason
  }

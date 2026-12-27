@@ -2,6 +2,7 @@
 // The bridge attaches a fresh recorder to each World, including a rewind.
 import {types} from './roster.mjs'
 import {T} from './sim.mjs'
+import {unavailable} from './rules.mjs'
 
 // Same standing investment as the minimap. Count garrisons and hangars,
 // never planned sites, FPVs, stocks or queues. Round each category once.
@@ -23,18 +24,31 @@ export function scores(w,i){
 
 export const cityBuilding=d=>d.b&&!d.surface&&!['field','wall','reinforced','gate','pipe'].includes(d.k)
 const military=d=>!d.b&&!d.transient&&d.category!=='Civil'
-const upgrades=p=>Object.keys(p.tech).length
+const technologies=Object.values(types).filter(d=>d.tech)
+function research(p){
+ let known=0,possible=0
+ for(const d of technologies){
+  if(unavailable(p,d))continue
+  possible++
+  if(p.tech[d.k])known++
+ }
+ return {known,possible}
+}
 export class Results{
  constructor(w){
   this.interval=10*T
   this.history=[]
   this.rows=w.players.map(p=>({
-   income:[0,0,0,0,0],lost:0,peak:p.used,granted:upgrades(p),
+   income:[0,0,0,0,0],lost:0,peak:p.used,granted:research(p).known,
    industrial:p.era>=1?0:-1,modern:p.era>=2?0:-1
   }))
   this.record(w)
  }
  earn(i,resource,amount){this.rows[i].income[resource]+=amount}
+ deadline(i,investment,timeValue){
+  // Preserve the unrounded values used to decide the match.
+  Object.assign(this.rows[i],{investment,timeValue})
+ }
  loss(u){
   // Elimination clears all assets in one go. Those are not casualties.
   if(u.i>=0&&military(types[u.k])&&this.rows[u.i].end===undefined)this.rows[u.i].lost++
@@ -62,16 +76,26 @@ export class Results{
     else land++
    }
   }
+  const {known,possible}=research(p)
   const [economy,army]=scores(w,p.id)
   // Squad soldiers each hold a share of their order's population.
   pop=Math.ceil(pop-1e-6)
   Object.assign(row,{end:w.tick,land,air,navy,workers,pop,buildings,economy,army,
-   total:economy+army,peak:Math.max(row.peak,pop),era:p.era,known:upgrades(p),
-   researched:upgrades(p)-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})
+   total:economy+army,peak:Math.max(row.peak,pop),era:p.era,known,possible,
+   researched:known-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})
  }
  record(w){
+  // Read resolved sites after damage. A rebuild starts its own clock.
+  if(w.wonder)for(const site of w.wonder.sites){
+   const row=this.rows[site.i]
+   const elapsed=w.tick-(site.ready-w.wonder.duration)
+   row.wonderTicks=Math.max(row.wonderTicks||0,elapsed)
+  }
   for(const p of w.players){
    const row=this.rows[p.id]
+   // Team progress can outlive an individual commander. Keep the longest
+   // hold, never a sum of separate captures or time spent contested.
+   if(w.hill&&w.hill.side===w.alliance[p.id])row.hillBest=Math.max(row.hillBest||0,w.hill.held)
    if(p.era>=1&&row.industrial<0)row.industrial=w.tick
    if(p.era>=2&&row.modern<0)row.modern=w.tick
    if(!p.dead){
@@ -85,6 +109,16 @@ export class Results{
    this.history=this.history.filter((_,i)=>i%2===0)
    this.interval*=2
   }
-  this.history.push([w.tick,...w.players.map(p=>p.used)])
+  // Keep the population columns stable. Only the optional final column
+  // holds public objective data, so it follows the same sampling and thinning.
+  const sample=[w.tick,...w.players.map(p=>p.used)]
+  if(w.hill){
+   const {side,held,contested}=w.hill
+   sample.push({side,held,contested})
+  }else if(w.wonder){
+   const [first,next]=w.wonder.sites
+   sample.push(first?{leader:first.i,ready:first.ready,end:first.end,tied:next?.end===first.end}:{leader:-1})
+  }
+  this.history.push(sample)
  }
 }

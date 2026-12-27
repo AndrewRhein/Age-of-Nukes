@@ -228,7 +228,7 @@ export class World{
     this.oilDirty=true
    }
   }
-  if(['hq','time'].includes(room.victory))this.victory=room.victory
+  if(['hq','time','regicide','hill','wonder','defend'].includes(room.victory))this.victory=room.victory
   if(room.victory==='time')this.deadlineTick=clamp(room.minutes|0||30,5,240)*60*T
   this.recount()
   if(room.god&&this.allowGod)this.godMode(this.players[0],true)
@@ -1588,10 +1588,20 @@ export class World{
  timeUp(){
   const live=this.players.filter(p=>!p.dead&&!p.forfeit)
   if(!live.length)return
-  // Allies pool their investment and share the result.
-  const side=p=>live.reduce((n,a)=>n+(this.allied(a.id,p.id)?this.worth(a):0),0)
+  // Price each active seat once, before elimination clears any assets.
+  const totals=new Map(),investment=[]
+  for(const p of live){
+   const key=this.alliance[p.id]
+   investment[p.id]=this.worth(p)
+   totals.set(key,(totals.get(key)||0)+investment[p.id])
+  }
+  if(totals.size<2)return
+  const side=p=>totals.get(this.alliance[p.id])
+  for(const p of live)this.results?.deadline(p.id,investment[p.id],side(p))
   const best=live.reduce((a,b)=>side(b)>side(a)?b:a)
-  for(const p of live)if(!this.allied(p.id,best.id))p.forfeit='was outscored at the time limit'
+  for(const p of live)if(!this.allied(p.id,best.id)){
+   p.forfeit=side(p)===side(best)?'lost the time-limit tiebreak':'was outscored at the time limit'
+  }
  }
  // Expand an existing university. Its ID stays private, even though
  // every commander knows the project location and both deadlines.
@@ -1601,7 +1611,7 @@ export class World{
   if(p.wonderId)return this.note(p.id,'A Wonder is already underway.')
   if(!p.god){
    if(plan.cost.some((v,j)=>p.stock[j]<v))return this.note(p.id,'Insufficient supplies for a Wonder.')
-   plan.cost.forEach((v,j)=>p.stock[j]-=v)
+   plan.cost.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v})
   }
   const ready=this.tick+plan.duration
   p.wonderId=a.id

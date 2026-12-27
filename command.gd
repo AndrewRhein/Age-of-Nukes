@@ -402,6 +402,7 @@ func wonder_price():
  return "%d Timber, %d Steel, %d Money   ·   %d min"%[plan.cost[1],plan.cost[2],plan.cost[4],int(plan.duration/600)]
 
 func order_blocked(k):
+ if k=="demolition" and g.carries_command_tank(unit):return "Move the command tank out first."
  if k=="wonder":
   if g.watch.on() or g.selected.size()!=1 or not g.state.has("wonder") or not unit or unit[1]!="university" or unit[9] or not g.own(unit):return "Select your completed University."
   var plan=g.state.wonder
@@ -802,7 +803,10 @@ func single(u):
  var detail=x+minf(246.,room*.385)
  var width=x+room-detail
  var r=Rect2(x,y+50,86,82)
- var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),"Click to center the camera."])
+ var command_cargo=g.carries_command_tank(u)
+ var hint="Click to center the camera."
+ if command_cargo:hint="Your command tank is inside. "+hint
+ var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),hint])
  frame(r,focused)
  var model=g.vis.model_for(u[1],civ)
  if model and model.has("skins"):
@@ -825,6 +829,7 @@ func single(u):
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  if not friendly and not g.watch.on():
   role=("Ally" if g.friendly(int(u[2])) else "Enemy")+("  ·  T%d"%player.team if player.get("team",0) else "")
+ if command_cargo:role="Tank inside" if b else "Tank aboard"
  txt(role,col,y+147,13,FAINT,cw)
  line(detail-6,y+20,detail-6,y+155,Color("94764787"))
  detail+=9
@@ -1152,7 +1157,7 @@ func tooltip(fields):
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
  if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
-  if k=="army":message="Select the army except your command tank. Ctrl+H finds it."
+  if k=="army":message="Select all except the crowned tank or its transport."
   if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
@@ -1161,6 +1166,8 @@ func tooltip(fields):
  var reason=str(fields[1]) if not detailed and k!="info" else ""
  var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
+ var wrap=k=="info" and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
+ if wrap:ht+=21
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
  var r=Rect2(x,y,w,ht)
@@ -1174,7 +1181,8 @@ func tooltip(fields):
   if note=="" and g.state.finances.gain.has(k):note=tax_preview(k)
   if note=="":note="Click to build   ·   Shift to place several" if db.types[k].get("b",false) else "Click to research" if db.types[k].get("tech",false) else "Click to train   ·   Shift for 5"
   txt(note,x+16,y+109,13,OUT,w-32)
- txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
+ if wrap:h.draw_multiline_string(TEXT,Vector2(x+16,y+51),message,HORIZONTAL_ALIGNMENT_LEFT,w-32,14,2,IVORY)
+ else:txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
  if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
 func map_layout():
@@ -1370,12 +1378,9 @@ func map_controls():
   var r=Rect2(x1+entry[1],y+entry[2],35,35)
   var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else NAMES[k]
   var help=HINTS[k]
-  if k=="homebase" and g.state.has("commandFocus"):
+  if k=="homebase":
    tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
-   help="Protect your last producer and your command tank. Ctrl+H finds the tank."
-  elif k=="homebase":
-   tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
-   help={"time":"Highest combined value of surviving units and buildings wins.","hq":"Protect your HQ or a completed town center."}.get(g.session.get("victory","conquest"),"Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls.")
+   help=g.desk.victory_help()
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
   icon(k,r.grow(-4))
@@ -1630,6 +1635,11 @@ func train(k,count):
   accepted+=1
  if accepted<count:flash("%d of %d queued   ·   "%[accepted,count]+why)
 
+func era_label(age):
+ if g.session.get("deathMatch",false):return g.MODES[g.DEATH_MATCH]+" / "+age
+ if g.session.get("conquest",false):return ("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+age
+ return age
+
 func top_strip():
  var w=g.size.x
  var s=g.state
@@ -1660,8 +1670,7 @@ func top_strip():
    center(totals[j] if j<3 else "+%d"%s.flow if j==3 else "+%d/min"%s.finances.rate,x+71,19,width-74,11,GOLD)
   else:center(pop,x+25,20,76,14,OUT if s.used+s.pending>=s.cap else IVORY)
   x+=width
- var era=db.ages[int(s.era)]
- if g.session.get("conquest",false):era=("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+era
+ var era=era_label(db.ages[int(s.era)])
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
  var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
  var flag=Rect2(r.position,Vector2(33,r.size.y))
@@ -1777,6 +1786,31 @@ func tree_state(k,sites,queued={}):
 # The atlas fixes the roster and age bands for each nation. Keep only
 # this structure between draws. Screen geometry and live state can change
 # even at the same tick, including on a replay or spectator seat change.
+# Keep the preferred order and pick up other facilities from the loaded
+# roster. Use each product's primary site so a second place to train
+# workers does not repeat the headquarters column.
+var production_columns=[]
+func tree_sites(tab):
+ if not production_columns:
+  var assigned={}
+  for column in TREE_COLUMNS:
+   var sites=[]
+   for site in column:
+    if db.types.has(site):
+     sites.append(site)
+     assigned[site]=true
+   production_columns.append(sites)
+  for k in db.types:
+   var d=db.types[k]
+   var site=d.get("facility","")
+   if not site or assigned.has(site) or not db.types.get(site,{}).get("b",false):continue
+   var group="Research" if d.get("tech",false) else d.get("category","")
+   var index=BRANCHES.find("Economy" if group=="Civil" else group)
+   if index<0 or index>=TREE_COLUMNS.size()-1:continue
+   production_columns[index].append(site)
+   assigned[site]=true
+ return production_columns[tab]
+
 var tree_grids={}
 var nation_rosters={}
 func tree_grid(tab):
@@ -1785,7 +1819,7 @@ func tree_grid(tab):
  # Build the grid: columns of sub-columns, ages as bands of rows.
  var cols=[]
  if tab<TREE_COLUMNS.size()-1:
-  for site in TREE_COLUMNS[tab]:
+  for site in tree_sites(tab):
    var chains=tree_chains(site)
    if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
  else:
@@ -1868,7 +1902,7 @@ func draw_tree():
  var gap=14.
  var titled=cols.any(func(c):return not c.has("chains"))
  var area=Rect2(panel.position.x+18,panel.position.y+(122 if titled else 100),panel.size.x-36,panel.size.y-(222 if titled else 200))
- var cw=clampf((area.size.x-gutter-gap*maxf(cols.size()-1,0))/maxf(sub,1),60.,112.)
+ var cw=clampf((area.size.x-gutter-gap*maxf(cols.size()-1,0))/maxf(sub,1),44.,112.)
  var rh=clampf(area.size.y/total_rows,56.,132.)
  var band_top=[area.position.y,area.position.y+band_rows[0]*rh,area.position.y+(band_rows[0]+band_rows[1])*rh]
  var used=cw*sub+gap*maxf(cols.size()-1,0)
