@@ -101,7 +101,7 @@ The scores above the map measure your current investment. Economy counts complet
 
 Click the flag beside the era, press **F5** or open **F2 → Nation** during a match. The panel shows your nation's bonuses, limitations and special units with their local prices. In Watch a Match it follows the player you are watching.
 
-Each row tracks research for one branch. A green check means complete, three dots mean queued, a lock marks a prerequisite and a construction icon means you need the production building. A red cross marks a permanent national restriction. Those upgrades are excluded from the totals, including when starting in a later era.
+The Research header counts completed and queued upgrades and lists any national exclusions separately. Each row tracks research for one branch. A green check means complete, three dots mean queued, a lock marks a prerequisite and a construction icon means you need the production building. A red cross marks a permanent national restriction. Those upgrades are excluded from the totals, including when starting in a later era.
 
 Hover for requirements and costs. Select an upgrade to find its producer, or a worker if the building is missing. Iran's sea mine is a naval order. Its card locates a minelayer if you have one. Press **Esc** or **F5** to return to the battlefield.
 
@@ -193,7 +193,7 @@ After the whole match ends, click **Full results** on the F3 summary or press **
   - In Wonder matches, compare each commander's best attempt, including projects later destroyed. **Build** shows construction time and **Held** shows time defended after completion. F3 counts the cost of every paid attempt under **Spent**.
 - **Military** counts surviving ground, air and naval units and military losses, including units lost in transports. Forces cleared on elimination do not count as losses.
 - **Economy** totals deliveries, fishing, trade, pumped oil and tax income. Starting supplies, refunds and market purchases are excluded.
-- **Technology** separates starting upgrades from completed research and shows when each era began.
+- **Technology** shows when each era began. **Known / total** uses the same national limits as F5 and includes starting upgrades. **Researched** counts only upgrades completed during the match.
 - **Society** compares population at exit, peak population, workers and completed buildings.
 - **Timeline** plots population in game time up to each player's exit. Click a commander to highlight their line, then click again to compare everyone.
 

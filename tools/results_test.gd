@@ -36,6 +36,7 @@ func check():
  if game.results_tab!=-1 or button("Results"):return false
  game.session.victory="defend"
  game.state.wonder={"duration":1800,"hold":3000,"decided":false}
+ report.rows[1].possible=51
  report.rows[1].wonderTicks=135
  report.rows[2].wonderTicks=1920
  game.state.win=2
@@ -55,7 +56,7 @@ func check():
    for n in game.ui.get_children():
     if n is Label and n.text=="Defend the Wonder    /    Team Islands    /    0:20":
      caption=n.get_theme_font("font").get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,n.get_theme_font_size("font_size")).x<=n.size.x
-    if n is Label and n.text in ["Best attempt","Build 0:13","Held 0:12"]:
+    if n is Label and n.text in ["Best attempt","Build 0:13","Held 0:12","Known / total","7 / 51"]:
      var fs=n.get_theme_font_size("font_size")
      if n.get_theme_font("font").get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>n.size.x:return false
     if n!=panel and not panel.frame.encloses(n.get_rect()):
@@ -75,7 +76,9 @@ func check():
    elif j==0:
     if panel.values(0)[5]!="—" or panel.values(1)[5]!="Build 0:13" or panel.values(2)[5]!="Held 0:12":return false
     if not panel.score_note().contains("last surviving side"):return false
-   elif j==3 and panel.values(1)!=["2000s","0:00","—",2.0,7.0]:return false
+   elif j==3:
+    if panel.values(1)!=["2000s","0:00","—",2.0,"7 / 51"]:return false
+    if panel.values(0)[4]!=7:return false
  press(KEY_RIGHT)
  if game.results_tab!=0:return false
  press(KEY_LEFT)

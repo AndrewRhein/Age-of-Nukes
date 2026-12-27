@@ -7,13 +7,13 @@ const COLUMNS=[
  ["Result","Economy","Army","Total","Last active"],
  ["Ground","Aircraft","Navy","In service","Lost"],
  ["Food","Timber","Steel","Oil","Taxes"],
- ["Era","2000s","Modern Day","Researched","Known"],
+ ["Era","2000s","Modern Day","Researched","Known / total"],
  ["Population","Peak","Workers","Buildings","Last active"]]
 const NOTES=[
  "Score uses standing assets at exit. The match objective decides the winner.",
  "Military units at exit include transported and hangared units. Losses exclude forces cleared on defeat.",
  "Gross income includes worker deliveries, fishing, trade, pumps and taxes. Starting supplies and market exchanges are excluded.",
- "Era times show when each era was reached. Known includes starting upgrades. Researched counts only new ones.",
+ "Known includes starting upgrades. The total excludes national restrictions. Researched counts only upgrades completed during play.",
  "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
  "Population over game time. Select a commander to highlight their line. Select again to compare everyone."]
 const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt"}
@@ -73,7 +73,7 @@ func values(i):
    return scores
   1:return [r.land,r.air,r.navy,r.land+r.air+r.navy,r.lost]
   2:return r.income
-  3:return [g.ERAS[int(r.era)],clock(r.industrial),clock(r.modern),r.researched,r.known]
+  3:return [g.ERAS[int(r.era)],clock(r.industrial),clock(r.modern),r.researched,"%d / %d"%[r.known,r.possible] if r.has("possible") else r.known]
   _:return [r.pop,r.peak,r.workers,r.buildings,clock(r.end)]
 
 func commander(i):

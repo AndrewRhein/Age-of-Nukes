@@ -2,6 +2,7 @@
 // The bridge attaches a fresh recorder to each World, including a rewind.
 import {types} from './roster.mjs'
 import {T} from './sim.mjs'
+import {unavailable} from './rules.mjs'
 
 // Same standing investment as the minimap. Count garrisons and hangars,
 // never planned sites, FPVs, stocks or queues. Round each category once.
@@ -23,13 +24,22 @@ export function scores(w,i){
 
 export const cityBuilding=d=>d.b&&!d.surface&&!['field','wall','reinforced','gate','pipe'].includes(d.k)
 const military=d=>!d.b&&!d.transient&&d.category!=='Civil'
-const upgrades=p=>Object.keys(p.tech).length
+const technologies=Object.values(types).filter(d=>d.tech)
+function research(p){
+ let known=0,possible=0
+ for(const d of technologies){
+  if(unavailable(p,d))continue
+  possible++
+  if(p.tech[d.k])known++
+ }
+ return {known,possible}
+}
 export class Results{
  constructor(w){
   this.interval=10*T
   this.history=[]
   this.rows=w.players.map(p=>({
-   income:[0,0,0,0,0],lost:0,peak:p.used,granted:upgrades(p),
+   income:[0,0,0,0,0],lost:0,peak:p.used,granted:research(p).known,
    industrial:p.era>=1?0:-1,modern:p.era>=2?0:-1
   }))
   this.record(w)
@@ -63,9 +73,10 @@ export class Results{
    }
   }
   const [economy,army]=scores(w,p.id)
+  const {known,possible}=research(p)
   Object.assign(row,{end:w.tick,land,air,navy,workers,pop,buildings,economy,army,
-   total:economy+army,peak:Math.max(row.peak,pop),era:p.era,known:upgrades(p),
-   researched:upgrades(p)-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})
+   total:economy+army,peak:Math.max(row.peak,pop),era:p.era,known,possible,
+   researched:known-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})
  }
  record(w){
   // Read resolved sites after damage. A rebuild starts its own clock.

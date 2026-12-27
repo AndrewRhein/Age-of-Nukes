@@ -4,7 +4,7 @@ import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
 import {Results,cityBuilding,scores as investment} from './results.mjs'
 import {visiblePatch} from './economy.mjs'
-import {finances,requirement} from './rules.mjs'
+import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
@@ -43,7 +43,7 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 import * as mines from './mines.mjs'
 import {warhead} from './strategic.mjs'
-import {trait,techPrice} from './doctrine.mjs'
+import {trait,techPrice,offered} from './doctrine.mjs'
 import * as transport from './transport.mjs'
 import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
@@ -164,6 +164,12 @@ function breaks(world,player){
  placement.prepare()
  return pipeBreaks(world,player,placement)
 }
+// Some nationally restricted units have no prerequisites or upgrades.
+// Preselect the relevant entries once, then use the current seat's rules.
+const nationalRules=nations.map((_,civ)=>({civ,limits:nationLimits(civ)}))
+const lockTypes=Object.values(types).filter(d=>d.line||d.requires||d.study||d.tiers||d.limit||
+ nationalRules.some(p=>offered(p.civ,d.k)&&unavailable(p,d)))
+
 function report(news,units){
  // Even eliminated players must wait until every side has finished.
  if(w.win!==-1)news.results={rows:w.results.rows,history:w.results.history}
@@ -264,7 +270,7 @@ function snapshot(){
  lastFx=w.tick
  const {shade,b64}=fogFrame(vis,p.god)
  const locks={}
- for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers||d.limit){
+ for(const d of lockTypes){
   const reason=requirement(p,d,types)||w.limitReason(p,d.k)
   if(reason)locks[d.k]=reason
  }

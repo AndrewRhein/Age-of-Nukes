@@ -82,9 +82,11 @@ func check():
      if seen.has(item[0]):return false
      seen[item[0]]=item[1]
    if seen.size()!=all.size() or summary.done!=1 or summary.total!=all.size():return false
+   if summary.pending!=1 or summary.excluded or not deck.Nation.progress(summary).contains("1 queued"):return false
    if seen.ind!="Researched" or seen.guns!="Queued" or seen.avi!="Locked" or seen.tools!="Needs building":return false
    # A site finishes and a queue clears without changing the tick.
    var refreshed=deck.Nation.research(deck,{"university":10},{})
+   if refreshed.pending or refreshed.excluded:return false
    var live={}
    for group in refreshed.groups:
     for item in group.items:live[item[0]]=item[1]
@@ -108,6 +110,9 @@ func check():
      game.state.locks[k]="Unavailable to this nation"
     summary=deck.Nation.research(deck,{},{})
     if summary.total!=all.size()-6 or summary.done!=summary.total:return false
+    if summary.excluded!=6 or summary.pending:return false
+    var status=deck.Nation.progress(summary)
+    if not status.contains("6 unavailable") or deck.BOLD.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>350:return false
     if deck.tree_state("mortarTier2",{})[0]!="Unavailable":return false
     if not await frame():return false
  # Every original branch remains accessible, including Buildings.

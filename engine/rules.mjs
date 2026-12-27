@@ -46,13 +46,16 @@ export function configureRoster(types){
   }
  }
 }
+// Permanent restrictions apply even when a starting era supplied the
+// underlying tier flag. Temporary prerequisites do not reduce the roster.
+export function unavailable(p,d){
+ if(d.k==='silo'&&p.civ===2||banned(p.civ,d.k))return true
+ if(d.tiers&&(p.limits[d.k]??2)<d.age)return true
+ return !!d.line&&d.tier>(p.limits[d.line]??2)
+}
 export function requirement(p,d,types){
- if(d.k==='silo'&&p.civ===2||banned(p.civ,d.k))return 'Unavailable to this nation'
- if(d.tiers&&(p.limits[d.k]??2)<d.age)return 'Unavailable to this nation'
- if(d.line){
-  if(d.tier>(p.limits[d.line]??2))return 'Unavailable to this nation'
-  if(d.tier!==tier(p,d.line)+1)return 'Research the preceding upgrade first'
- }
+ if(unavailable(p,d))return 'Unavailable to this nation'
+ if(d.line&&d.tier!==tier(p,d.line)+1)return 'Research the preceding upgrade first'
  if((d.age||0)>p.era)return 'Advance to '+epochs[d.age]+' at headquarters'
  if(d.study&&!p.tech[d.study])return 'Research '+types[d.study].name+' at '+types[types[d.study].facility].name
  if(d.requires&&!p.sites[d.requires])return 'Requires a completed '+types[d.requires].name

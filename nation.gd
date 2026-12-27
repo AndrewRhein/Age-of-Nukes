@@ -28,6 +28,8 @@ static func research(deck,sites,queued):
  var groups=[]
  var done=0
  var total=0
+ var pending=0
+ var excluded=0
  for branch in roster(deck).branches:
   var entries=[]
   var completed=0
@@ -35,12 +37,19 @@ static func research(deck,sites,queued):
   for k in branch.tech:
    var state=deck.tree_state(k,sites,queued)[0]
    entries.append([k,state])
-   if state!="Unavailable":possible+=1
+   if state=="Unavailable":excluded+=1
+   else:possible+=1
+   if state=="Queued":pending+=1
    if state=="Researched":completed+=1
   groups.append({"title":branch.title,"items":entries,"done":completed,"total":possible})
   done+=completed
   total+=possible
- return {"groups":groups,"done":done,"total":total}
+ return {"groups":groups,"done":done,"total":total,"pending":pending,"excluded":excluded}
+
+static func progress(summary):
+ var text="%d / %d complete   ·   %d queued"%[summary.done,summary.total,summary.pending]
+ if summary.excluded:text+="   ·   %d unavailable"%summary.excluded
+ return text
 
 static func draw(deck,area,sites,queued):
  var width=floor(area.size.x*.40)
@@ -50,8 +59,8 @@ static func draw(deck,area,sites,queued):
  var summary=research(deck,sites,queued)
  deck.box(right,Color("142126"))
  deck.txt("Research",right.position.x+14,right.position.y+29,22,deck.GOLD,153,deck.TITLE)
- deck.right("%d / %d complete"%[summary.done,summary.total],right.end.x-186,right.position.y+27,170,14,deck.IVORY)
- deck.bar(Rect2(right.position.x+162,right.position.y+17,right.size.x-352,8),float(summary.done)/maxi(1,summary.total),deck.BLACK)
+ deck.right(progress(summary),right.end.x-366,right.position.y+27,350,14,deck.IVORY)
+ deck.bar(Rect2(right.position.x+162,right.position.y+17,right.size.x-534,8),float(summary.done)/maxi(1,summary.total),deck.BLACK)
  var row_h=floor((right.size.y-50.)/maxi(1,summary.groups.size()))
  var longest=1
  for group in summary.groups:longest=maxi(longest,group.items.size())
