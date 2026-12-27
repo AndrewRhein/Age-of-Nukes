@@ -6,7 +6,7 @@ import {createInterface} from 'node:readline'
 import {once} from 'node:events'
 import {World,cell} from '../engine/sim.mjs'
 import {TEAM_ISLANDS} from '../engine/islands.mjs'
-import {encode,decode} from '../engine/lobby.mjs'
+import {encode,decode,parse} from '../engine/lobby.mjs'
 import {LEAD_MS} from '../engine/timeline.mjs'
 // Relayed orders take effect a short lead after the relay stamps them.
 const LEAD=Math.ceil(LEAD_MS/100)
@@ -45,8 +45,8 @@ globalThis.fetch=async(_,options)=>{
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
  else if(op==='sync'&&code==='teams'){
   // Lag reports only steer the order lead; this relay keeps it fixed.
-  const picks=q.some(c=>c.kind==='pick')
-  q=q.filter(c=>c.kind!=='lag'&&c.kind!=='pick')
+  const picks=q.some(c=>c.kind==='pick'),setup=q.find(c=>c.kind==='setup')
+  q=q.filter(c=>!['lag','pick','setup'].includes(c.kind))
   const orders=q.map((c,i)=>({seq:after+i+1,nonce:after+i+1,stamp:after?1100:1000,seat:0,data:JSON.stringify(c)}))
   if(q.some(c=>c.kind==='giveup')){
    orders[0].seat=exits===0?0:2
@@ -60,6 +60,8 @@ globalThis.fetch=async(_,options)=>{
   // Every seat's opening nation pick, matching the room record.
   if(picks)for(const seat of [0,1,2,3])orders.unshift({seq:0,nonce:0,stamp:1000,seat,
    data:JSON.stringify({kind:'pick',what:String(seat),name:'Seat '+seat,ids:[]})})
+  // The host's settings come with them.
+  if(picks)orders.unshift({seq:0,nonce:'s',stamp:1000,seat:0,data:JSON.stringify(setup)})
   if(picks)orders.forEach((o,i)=>o.seq=after+i+1)
   data={orders,clock:after||q.length?1000+100*(${late}+exits):1000}
  }
@@ -72,7 +74,7 @@ globalThis.fetch=async(_,options)=>{
    {seq:4,nonce:4,stamp:1000,seat:0,data:JSON.stringify({kind:'pick',what:'0',name:'Same',ids:[]})}]
   // This stand-in answers with a clock far ahead of the start, so it hands
   // over both picks at once, as the real relay would long before that clock.
-  for(const c of q.filter(c=>c.kind!=='pick'))orders.push({seq:5,nonce:5,stamp:1100,seat:0,data:JSON.stringify(c)})
+  for(const c of q.filter(c=>c.kind!=='pick'&&c.kind!=='setup'))orders.push({seq:5,nonce:5,stamp:1100,seat:0,data:JSON.stringify(c)})
   // More than one 50-step slice must be replayed before the reply.
   data={orders,clock:q.length?13200:13000}
  }
@@ -109,7 +111,7 @@ try{
  assert.equal((await read()).token,'rooms')
  // What a room says about itself, whichever way it is read.
  const people=n=>Array.from({length:n},(_,i)=>({civ:0,team:0,color:i,bot:false}))
- const described=(name,o)=>({name,...decode(encode(o))})
+ const described=(name,o)=>({name,...decode(encode(o)),setup:encode(o),options:parse(encode(o))})
  for(const mode of [0,1,5,6,7,8,9]){
   const o={mode,seats:people(2)},room=described('Game',o)
   const created=await request('create',{title:'Game',...o})

@@ -4,6 +4,7 @@ extends SceneTree
 class Field extends "res://visuals.gd":
  func _init():
   scene=Node3D.new()
+  shadow_plane.size=Vector2.ONE
   shades=[null,null]
   palette=[Color.WHITE]
   var img=Image.create_empty(208,208,false,Image.FORMAT_L8)
@@ -131,6 +132,53 @@ func check(ok,message):
   failures+=1
   printerr(message)
 
+func check_canopies():
+ var field=Field.new()
+ var grove=preload("res://nature.gd").new(field.fog)
+ field.grove=grove
+ field.crowd=preload("res://crowd.gd").new(field)
+ field.scene.add_child(field.crowd)
+ var masks=[]
+ for kind in [1,5,11]:
+  var mat=grove.canopy(kind)
+  var img=mat.albedo_texture.get_image()
+  check(img.has_mipmaps() and not img.get_data() in masks,"Missing or duplicate canopy mask")
+  masks.append(img.get_data())
+  var edge=0.
+  var center=Vector2.ZERO
+  var weight=0.
+  for y in img.get_height():
+   for x in img.get_width():
+    var alpha=img.get_pixel(x,y).a
+    if x==0 or y==0 or x==img.get_width()-1 or y==img.get_height()-1:edge=maxf(edge,alpha)
+    weight+=alpha
+    center+=Vector2(x+.5,y+.5)*alpha
+  check(edge==0. and weight>0.,"Empty or clipped canopy shadow")
+  var origin=grove.AWAY*grove.SHADOW_OFFSET
+  var uv=Vector2(.5,.5)-origin/grove.SHADOW_SPAN
+  check(img.get_pixelv(Vector2i(uv*Vector2(img.get_size()))).a>.4,"Shadow detached from trunk")
+  var ground=origin+(center/maxf(weight,.001)/Vector2(img.get_size())-Vector2(.5,.5))*grove.SHADOW_SPAN
+  check(ground.x<-.4 and ground.y>.1,"Shadow mass toward sun")
+  var tree=[kind,11.5,14.5,kind,1.2,1]
+  field.plant(tree)
+  var spot=field.objs[kind].spots[0]
+  var batch=spot[0]
+  check(batch.paint==mat and batch.shape==field.shadow_plane,"Wrong canopy batch")
+  field.plant(tree+[1])
+  check(spot[1] in batch.free and field.objs[kind].spots[0][0]==field.crowd.shadows,"Stump leaked canopy")
+  field.plant(tree)
+  check(field.objs[kind].spots[0]==spot and batch.free.is_empty(),"Rollback lost canopy slot")
+  field.detailed_nature=false
+  field.plant(tree)
+  check(spot[1] in batch.free and field.objs[kind].spots[0][0]==field.crowd.shadows,"Strategic tree retained canopy")
+  field.detailed_nature=true
+  field.plant(tree)
+  field.remove(kind)
+  check(batch.free.size()==1 and batch.used==1,"Pan leaked a shadow slot")
+ for kind in [0,2,3,4,6,7,12,13]:grove.canopy(kind)
+ check(grove.canopies.size()==3,"A tree variant allocated another shadow mask")
+ field.scene.free()
+
 func check_reuse():
  var field=Field.new()
  var oak=[51,20.5,14.5,1,1.22,1]
@@ -143,10 +191,11 @@ func check_reuse():
  var canopy=tree.img.mesh
  var pose=tree.img.transform
  var shade=tree.shadow.transform
+ check(tree.shadow.material_override==field.grove.canopy(1),"Standing oak missing shade")
  # Harvest and rollback must update an existing root even at fixed zoom.
  field.plant(oak+[1])
  check(field.objs[51].img==tree.img and tree.img.mesh==field.grove.model(1,1),"Felling replaced the tree instance or kept its canopy")
- check(tree.shadow.scale.x<shade.basis.get_scale().x,"Stump kept full crown shadow")
+ check(tree.shadow.material_override==field.shades[0] and tree.shadow.scale.x<shade.basis.get_scale().x,"Stump kept full crown shadow")
  field.plant(oak)
  check(tree.img.mesh==canopy and tree.shadow.transform==shade,"Restored tree kept its stump")
  # Reuse the same two children for a distant, partly mined deposit.
@@ -154,6 +203,7 @@ func check_reuse():
  var rock=field.objs[52]
  check(not field.objs.has(51) and rock.root==tree.root and rock.root.visible,"Pan left a stale tree or allocated another root")
  check(rock.root.position==Vector3(ore[1],0.,ore[2]) and rock.img.mesh==field.quad and rock.img.rotation.y==0.,"Distant ore retained tree pose")
+ check(rock.shadow.material_override==field.shades[0],"Ore inherited tree shade")
  var frame=rock.img.material_override
  field.plant(ore.slice(0,6))
  check(rock.img.material_override!=frame,"Restored ore kept depleted sprite")
@@ -344,6 +394,7 @@ func _init():
  check_wells(field)
  check_clicks()
  check_reuse()
+ check_canopies()
  field.scene.free()
- if not failures:print("Pass: resource reuse, harvest continuity, rock veins, grain, shadows, oil gauges, dry caps, fog memory, replay, mesh and sprite picking and resource orders")
+ if not failures:print("Pass: resource reuse, harvest continuity, rock veins, grain, canopy masks and batches, oil gauges, dry caps, fog memory, replay, mesh and sprite picking and resource orders")
  quit(1 if failures else 0)

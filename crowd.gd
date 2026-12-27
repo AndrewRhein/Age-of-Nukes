@@ -1,7 +1,7 @@
 extends Node3D
 # Draws the units in view in batches. One draw call covers every hull of the
-# same kind and owner, one every soldier on the same sheet and one all the
-# shadows, instead of several calls for each unit. The rigs in visuals.gd still
+# same kind and owner, one every soldier on the same sheet and one per
+# shadow sheet, instead of several calls for each unit. The rigs in visuals.gd still
 # own every unit; their own nodes stay hidden (layers 0) while a batch shows
 # them, and take over again when a unit dies.
 #
@@ -103,6 +103,7 @@ class Place:
  var root:Node3D
  var body:Node3D
  var shade:int=-1
+ var caster:Batch
  var sheet:Batch=null
  var spot:int=-1
  var slots:Array[Batch]=[]
@@ -145,6 +146,7 @@ var vis
 var hulls={}
 var sheets={}
 var shadows:Batch
+var casters={}
 var marks:Batch
 var team_colors=PackedVector3Array()
 var soldier_shader=preload("res://crowd.gdshader")
@@ -232,9 +234,14 @@ func adopt(rig,u,d):
  rig.place=p
  if rig.has("shadow"):
   rig.shadow.layers=0
-  p.shade=shadows.take()
   var s=rig.shadow
-  shadows.mesh.set_instance_custom_data(p.shade,Color(s.scale.x,s.scale.z,s.position.x,s.position.z))
+  p.caster=shadows
+  var data=rig.model.get("cast")
+  if data:
+   if not casters.has(data.path):casters[data.path]=Batch.new(self,vis.shadow_plane,vis.sunlight(data,true),true,1)
+   p.caster=casters[data.path]
+  p.shade=p.caster.take()
+  p.caster.mesh.set_instance_custom_data(p.shade,Color(rig.body.scale.x,0.,0.,0.) if data else Color(s.scale.x,s.scale.z,s.position.x,s.position.z))
 
 func moving_paint(rig,p,i,role):
  var part=rig.parts[i]
@@ -277,7 +284,7 @@ func drop(rig):
  if p==null:return
  rig.erase("place")
  followers.erase(rig.look)
- if p.shade>=0:shadows.give(p.shade)
+ if p.shade>=0:p.caster.give(p.shade)
  if p.spot>=0:p.sheet.give(p.spot)
  if p.mark>=0:marks.give(p.mark)
  for i in p.slots.size():p.slots[i].give(p.spots[i])
@@ -290,6 +297,22 @@ func release(rig):
   rig.shadow.layers=1
   rig.shadow.rotation.y=-rig.yaw
  if rig.model.get("marine",false):rig.frame=-1
+
+# Share instance data, including pose and turn interpolation, without a
+# second per-soldier upload. The cast never enters the owner-outline pass.
+func cast_figures(batch:Batch,source:ShaderMaterial):
+ var shade=ShaderMaterial.new()
+ shade.shader=preload("res://march_shadow.gdshader")
+ for key in ["sheet","cells","anchor","size","strides","stride_length","work_frames","shots","colors"]:
+  var value=source.get_shader_parameter(key)
+  if value!=null:shade.set_shader_parameter(key,value)
+ shade.render_priority=-5
+ var node=MultiMeshInstance3D.new()
+ node.multimesh=batch.mesh
+ node.material_override=shade
+ node.layers=1
+ node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ add_child(node)
 
 func sheet_for(rig,name)->Batch:
  if not sheets.has(name):
@@ -309,18 +332,24 @@ func sheet_for(rig,name)->Batch:
   if not c.has("work"):mat.set_shader_parameter("shots",Vector4(c.aim,c.fire,c.get("lowFire",c.fire),c.get("low",c.idle)))
   mat.set_shader_parameter("colors",team_colors)
   sheets[name]=Batch.new(self,vis.quad,mat,true,3)
+  cast_figures(sheets[name],mat)
  return sheets[name]
+
+func flight_shadow(body):
+ return Color(body.scale.x,maxf(0.,body.position.y),0.,0.)
 
 # Copy the pose of a unit that visuals.update() just moved.
 func feed(rig):
  var p:Place=rig.place
  var at=p.root.transform
  if p.shade>=0:
-  var where=at*rig.shadow.position
   var s=rig.shadow
   var yaw:float=rig.yaw
-  shadows.mesh.set_instance_transform(p.shade,Transform3D(Vector3(at.origin.x,at.origin.z,yaw),Vector3(at.origin.x,at.origin.z,yaw),Vector3(0.,1.,0.),Vector3.ZERO))
-  shadows.mesh.set_instance_custom_data(p.shade,Color(s.scale.x,s.scale.z,s.position.x,s.position.z))
+  var xy=Vector3(at.origin.x,at.origin.z,yaw)
+  p.caster.mesh.set_instance_transform(p.shade,Transform3D(xy,xy,Vector3(0.,1.,at.origin.y),Vector3(rig.gun,rig.gun,0.)))
+  var values=Color(s.scale.x,s.scale.z,s.position.x,s.position.z)
+  if p.caster!=shadows:values=flight_shadow(p.body)
+  p.caster.mesh.set_instance_custom_data(p.shade,values)
  at*=p.body.transform
  for i in p.parts.size():
   var part=p.parts[i]
@@ -390,7 +419,7 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
   dress(rig,p,a,b,id,t0)
  else:
   roll(rig,p,a,b,first,last,t0,t1)
- if p.shade>=0:shadows.mesh.set_instance_transform(p.shade,p.frame)
+ if p.shade>=0:p.caster.mesh.set_instance_transform(p.shade,p.frame)
  if p.mark>=0 or b[7]<b[8]:mark(rig,b)
  return true
 
@@ -566,17 +595,25 @@ func marks_unit(id):
 # the record visuals.gd keeps in place of nodes.
 var scenery={}
 var leaves:Batch
-func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float)->Dictionary:
+func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float,canopy:Material)->Dictionary:
  var at:=Vector3(o[1],0.,o[2])
  var plot_at:=Vector3(o[1],o[2],0.)
  var row:=Transform3D(plot_at,plot_at,Vector3(0.,1.,0.),Vector3(0.,0.,-9999.))
  var rig={"tree":true,"detailed":vis.detailed_nature,"at":at,"spots":[]}
- var i:=shadows.take()
- shadows.mesh.set_instance_transform(i,row)
- shadows.mesh.set_instance_custom_data(i,Color(s*spread.x,s*spread.y,-offset*s,.42*offset*s))
- rig.spots.append([shadows,i])
+ var shade:=shadows
+ if canopy:
+  if not scenery.has(canopy):scenery[canopy]=Batch.new(self,vis.shadow_plane,canopy,false,1)
+  shade=scenery[canopy]
+ var i:=shade.take()
+ if canopy:
+  # A fixed world transform keeps the shadow independent of trunk yaw.
+  var pos=at+Vector3(-offset*s,.006,.42*offset*s)
+  shade.mesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(s*spread.x,1.,s*spread.y)),pos))
+ else:
+  shade.mesh.set_instance_transform(i,row)
+  shade.mesh.set_instance_custom_data(i,Color(s*spread.x,s*spread.y,-offset*s,.42*offset*s))
+ rig.spots.append([shade,i])
  if vis.detailed_nature:
-  if not vis.grove:vis.grove=preload("res://nature.gd").new(vis.fog)
   var shape=vis.grove.model(kind,stage)
   if not scenery.has(shape):scenery[shape]=Batch.new(self,shape,vis.grove.material,false,1,true)
   var b:Batch=scenery[shape]
@@ -597,6 +634,7 @@ func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float)->Dictionary
   mat.set_shader_parameter("size",float(n.span))
   mat.set_shader_parameter("colors",team_colors)
   leaves=Batch.new(self,vis.quad,mat,true,1)
+  cast_figures(leaves,mat)
  var cell:=int(n.kinds[str(kind)][stage])
  var cols:=int(n.cols)
  # The sheet's column takes the place of a soldier's heading.

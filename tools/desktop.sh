@@ -51,7 +51,7 @@ node tools/watch_test.mjs
 node tools/manners_test.mjs
 node tools/check.mjs
 godot --headless --import
-for test in sound fleet results nation_panel; do
+for test in sound fleet results nation_panel sunshine; do
  timeout 45 godot --headless --audio-driver Dummy --script "tools/${test}_test.gd" 2>&1 | tee "$out/$test.log"
  grep -q '^Pass:' "$out/$test.log"
  if grep -q 'ERROR:' "$out/$test.log"; then exit 1; fi

@@ -5,8 +5,52 @@ global uniform float map_edge;
 uniform sampler2D land:filter_linear,repeat_disable;
 uniform sampler2D visibility_map:filter_linear_mipmap,repeat_disable;
 uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
-// 1 on desert maps: dunes and dry scrub replace the grass.
-uniform float desert=0.;
+// Each quadrant has its own mip guard. Reflect the sampling coordinates
+// before the guard, with pre-fold gradients to avoid bright seams at turns.
+uniform sampler2D materials:filter_linear_mipmap,repeat_disable;
+uniform int climate=0;
+vec3 swatch(vec2 q,vec2 quadrant){
+ vec2 folded=1.-abs(fract(q*.5)*2.-1.);
+ return textureGrad(materials,.5*quadrant+.018+.464*folded,dFdx(q)*.464,dFdy(q)*.464).rgb;
+}
+vec3 soil(vec2 p,vec2 relief,float grain,out vec3 beach){
+ // World locked. Long folds, broken margins and grit use unrelated scales.
+ vec2 drift=texture(ground,p/57.).rg-vec2(.46,.48);
+ float patchiness=texture(ground,p/19.+.07*drift).g-.48;
+ vec2 q=p+vec2(sin(.26*p.y+.08*p.x),sin(.31*p.x-.13*p.y))*.47;
+ vec2 crosscut=mat2(vec2(.8,.6),vec2(-.6,.8))*q;
+ vec3 sand=swatch(q/14.,vec2(0.,1.));
+ float fleck=(sand.g-.74)*.95+grain*.34;
+ beach=vec3(.836,.729,.501)+fleck*.79;
+ float wear=patchiness*.88+drift.y*.84+relief.y*.66+grain*.27;
+ vec3 col;
+ if(climate==2){
+  float dune=.5+.5*sin(dot(p,vec2(.157,.11))+1.8*drift.y+patchiness);
+  float gravel=smoothstep(.085,.32,wear+.4*fleck);
+  vec3 grit=swatch(crosscut/8.,vec2(0.,1.));
+  vec3 base=mix(vec3(.71,.537,.342),vec3(.89,.755,.536),dune);
+  col=base+.76*fleck+.66*(grit.g-.74)+.12*(sand-sand.g);
+  col=mix(col,col*vec3(.79,.79,.73)+grain*.24,gravel*.82);
+ }else if(climate==3){
+  vec3 snow=swatch(q/19.,vec2(1.));
+  float drifted=swatch(crosscut/10.,vec2(1.)).g-.89;
+  col=vec3(.773,.823,.874)+(snow.g-.89)*.94+drifted*.68+grain*.25;
+  float melt=smoothstep(.103,.37,-wear+fleck*.5);
+  col=mix(col,vec3(.45,.421,.347)+fleck,col.r*pow(melt,1.65)*.87);
+  beach=vec3(.50,.511,.502)+fleck;
+ }else{
+  vec3 turf=swatch(q/13.,vec2(0.));
+  vec3 straw=swatch(crosscut/12.,vec2(1.,0.));
+  float dry=climate==1?smoothstep(-.39,.03,wear):smoothstep(.121,.416,wear);
+  vec3 lawn=vec3(.372,.474,.166)+.63*(turf.g-.39)+.35*(turf-turf.g)*vec3(1.,1.,.45);
+  vec3 fall=vec3(.665,.527,.293)+.72*(straw.g-.48)+.16*(straw-straw.g);
+  col=mix(lawn,fall,dry)+.29*grain+.18*drift.y;
+  float trail=smoothstep(.24,.45,wear+fleck*.55);
+  col=mix(col,vec3(.565,.426,.267)+fleck,trail*.88);
+ }
+ return clamp(col,vec3(.045),vec3(.99));
+}
+
 // Rolling ground (visuals.gd hills): light on each slope in red (0.5 is
 // level), height in green. Both already fade to flat at the shore.
 uniform sampler2D hills:filter_linear,repeat_disable;
@@ -43,25 +87,17 @@ vec3 ocean(vec2 p,float depth,float bed,float grain,float rough,float clock,floa
 
 void fragment(){
  vec2 p=UV*map_edge;
- vec3 grass=texture(ground,p/35.).rgb;
+
  float noise=texture(ground,p/5.).g-.48;
  float height=texture(land,UV).r;
  float h=height+noise*.066;
- vec3 sand=vec3(.865,.763,.509)+noise*.29;
- if(desert>.5){
-  float dune=sin(p.x*.21+p.y*.13+noise*3.5)*.5+.5;
-  float crest=pow(max(0.,sin(p.x*.21+p.y*.13+noise*3.5+.9)),9.);
-  float fine=sin(p.x*2.3+p.y*1.4+noise*11.);
-  vec3 dry=mix(vec3(.74,.56,.33),vec3(.92,.78,.54),dune)+noise*.16+fine*.012-crest*.1;
-  float scrub=smoothstep(.13,.3,texture(ground,p/13.).g-texture(ground,p/13.).r+noise*.3);
-  grass=mix(dry,vec3(.55,.50,.31)+noise*.2,scrub*.35);
-  sand=mix(sand,vec3(.86,.74,.50)+noise*.2,.5);
- }
+ vec2 relief=texture(hills,UV).rg-.5;
+ vec3 sand;
+ vec3 grass=soil(p,relief,noise,sand);
  vec3 color=mix(sand,grass,smoothstep(.51,.63,h));
  // Hills: slopes that face the sun brighten, the far sides fall into
  // soft shade, crests dry out a little and hollows stay greener.
- vec2 relief=texture(hills,UV).rg-.5;
- color*=1.+.62*relief.x;
+ color*=1.+(climate==3?.24:climate==2?.39:.47)*relief.x;
  color=mix(color,color*vec3(1.05,1.03,.9),clamp(relief.y*2.,0.,1.)*.5);
  color*=1.-clamp(-relief.y*2.,0.,1.)*.1;
  float pixel=length(dFdx(p));
@@ -72,5 +108,5 @@ void fragment(){
   color=mix(sea,color,smoothstep(.487,.51,h));
  }
  float f=textureLod(visibility_map,UV,1.).r;
- ALBEDO=color*mix(vec3(.088,.125,.165),vec3(1.),f);
+ ALBEDO=(min(color,vec3(.89))+.10*(1.-exp(-max(color-.89,vec3(0.))*10.)))*mix(vec3(.088,.125,.165),vec3(1.),f);
 }

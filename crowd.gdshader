@@ -3,46 +3,7 @@ render_mode cull_disabled,unshaded,depth_prepass_alpha,skip_vertex_transform;
 // Soldiers and workers of one sheet, drawn together by crowd.gd: the same
 // upright sprite as sprite.gdshader. The step and the frame of the walk come
 // from the match clock, so a marching army needs no script.
-#include "res://crowd.gdshaderinc"
-global uniform float map_edge;
-uniform sampler2D sheet:filter_linear_mipmap;
-uniform sampler2D sight:filter_linear_mipmap,repeat_disable;
-uniform vec2 cells;
-uniform float anchor;
-uniform float size=1.;
-uniform float strides=8.;
-uniform float stride_length=1.;
-uniform float work_frames=1.;
-// aim, fire, low fire, lowest kneeling frame
-uniform vec4 shots=vec4(-1.);
-uniform vec3 colors[12];
-varying flat vec3 root;
-varying flat float wide;
-varying flat vec2 cell;
-varying flat vec3 team;
-void vertex(){
- float t=step_share(MODEL_MATRIX),yaw=step_yaw(MODEL_MATRIX,t);
- root=step_place(MODEL_MATRIX,t);
- // Trees come in many sizes. Soldiers leave this at zero.
- wide=INSTANCE_CUSTOM.a>0.?size*INSTANCE_CUSTOM.a:size;
- team=colors[int(INSTANCE_CUSTOM.b+.5)];
- float pose=floor(INSTANCE_CUSTOM.r+.5),mode=floor(INSTANCE_CUSTOM.g+.5);
- float fire=(battle_clock-MODEL_MATRIX[3].z)*.1,low=0.;
- // 0 stand, 1 walk, 2 work, 3 stand but strike back, 4 kneel
- if(mode==1.)pose+=mod(floor(mix(MODEL_MATRIX[3].x,MODEL_MATRIX[3].y,t)*strides/stride_length),strides);
- else if(mode==2.)pose+=mod(floor(battle_clock*.9)+MODEL_MATRIX[3].x,work_frames);
- else if(mode==3.){if(fire>=0.&&fire<.6)pose=MODEL_MATRIX[3].x+min(work_frames-1.,floor(fire/.6*work_frames));}
- else if(mode==4.){low=max(0.,(battle_clock-MODEL_MATRIX[3].x)*.1);pose=min(shots.w,pose+floor(min(low,.26)/.065));}
- if(shots.x>=0.&&mode!=2.&&mode!=3.&&fire>=0.){
-  if(fire<.105)pose=low>.16?shots.z:shots.y;
-  else if(mode==0.&&fire<.64)pose=shots.x;
- }
- float turn=mod(floor(yaw*cells.x/6.2831853+.5),cells.x);
- cell=vec2(turn,pose);
- float x=VERTEX.x,y=VERTEX.y+anchor-.5,foot=max(0.,-y)*1.414214;
- vec3 world=root+wide*vec3(x*.707107+foot,max(0.,y)*1.1547,-x*.707107+foot);
- VERTEX=(VIEW_MATRIX*vec4(world,1.)).xyz;
-}
+#include "res://march.gdshaderinc"
 // Matches sprite.gdshader. outlines.gdshader reads it back.
 float owner_key(vec3 c){
  vec3 q=floor(clamp(c,0.,1.)*vec3(7.,7.,3.)+.5);

@@ -53,7 +53,7 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 - Formations belong to each unit. Every unit starts in Line and keeps the last formation you chose for it. Choosing Line, Box, Staggered or Flank re-forms the selected units where they stand, around their centre and facing their current heading. A group move uses the most common formation among the selected units (Line wins a tie), and the command panel highlights that one. A group marches at the pace of its slowest member: stragglers catch up and the leaders ease off. Vehicles turn to face the formation when they reach their slot. Aggressive units close on visible targets. Defensive units return to their post. Stand ground fires in range. No attack waits for an explicit attack order. O toggles sight and weapon circles for a single selection.
 - Tab cycles worker building groups. Shift-click a production button to request five units. Each producer can hold 15 orders including the active one. Click a queued portrait to cancel that specific job and refund its cost. Select multiple matching factories to split orders.
 - Push the pointer against a side of the screen to move the camera. The arrows, a middle drag and the minimap move it too. H finds headquarters. I cycles idle workers. Shift+I selects all idle workers. B selects workers and G the military. Control groups 0–9 (number row or numpad): Ctrl+number stores the selection, Ctrl+Shift+number adds it to the group, the number selects the group, Shift+number adds the group to the selection and pressing the number twice quickly centres the camera on it. Space pauses solo play. F11 toggles fullscreen.
-- Press Enter during a match to open chat, and Enter again to send and close it. Messages show the commander's name on the left. In solo play, send `/god` or `god mode` (or turn on God mode on the setup screen) for infinite resources, full map vision, instant construction and training, and the maximum population. Turning it off restores the stockpile from before activation. Multiplayer rejects the command for every seat. Press Escape to cancel a draft.
+- Press Enter during a match to open chat, and Enter again to send and close it. Messages show the commander's name on the left. In solo play, send `/god` or `god mode` (or turn on God mode on the setup screen) for infinite resources, full map vision, instant construction and training, and the maximum population. Turning it off restores the stockpile from before activation. Online it works only when **Allow Cheats** was ticked in the lobby, which starts off for every room. Then each player turns it on or off for themselves. Press Escape to cancel a draft.
 - Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
 
 ## Battlefield communication and results
@@ -85,7 +85,7 @@ In solo play, turning off God mode restores your earlier sightings of buildings,
 
 Construction previews use your team's sight and remembered obstacles. Green means the visible site looks clear. Amber marks an estimate through fog, including the route and price for a dragged line. Red means the preview found a problem. Scout again to confirm a route before spending supplies. The actual order still checks current conditions.
 
-At normal zoom, trees, bushes and ore have 3D silhouettes. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for a freshly cut stump and logs, fewer red berry clusters and lower ridges of steel ore as workers gather. The gravel stays in place as the veins wear down. An open oil field shows a red handwheel and three reserve lights. A red cross on a low cap marks a dry field.
+At normal zoom, trees, bushes and ore have 3D silhouettes. Oaks cast broad patches of shade, pines cast tapered shadows and palms leave gaps between fronds. Felling a tree removes its crown shadow. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for a freshly cut stump and logs, fewer red berry clusters and lower ridges of steel ore as workers gather. The gravel stays in place as the veins wear down. An open oil field shows a red handwheel and three reserve lights. A red cross on a low cap marks a dry field.
 
 With workers, headquarters or nothing selected, hover over a branch to see a gold diamond at the tree’s base. Where crowns overlap, the nearer visible surface takes priority. Right-clicking a crown with workers or headquarters selected places the order marker at the trunk.
 
@@ -156,7 +156,7 @@ Food, Timber and Steel take 12, 9.6 and 7.7 seconds of work per load across the 
 
 ## Island battlefields
 
-Choose a battlefield on the Single Player setup screen, or on the same screen when you host a room. Map size sets the size of the whole battlefield, sea included: Small is 144 tiles a side, Medium 176, Large 208 and Huge 248. This applies to every map. The desert maps carry dense palm and pine groves between the open sand.
+Choose a battlefield on the Single Player setup screen, or in the lobby of an online room. Map size sets the size of the whole battlefield, sea included: Small is 144 tiles a side, Medium 176, Large 208 and Huge 248. This applies to every map. The desert maps carry dense palm and pine groves between the open sand.
 
 - **Islands** gives every commander a separate home island. The large central island and four smaller outposts share one open sea. With other than two or four seats the home islands form one ring, sized to fit.
 - **Team Islands** always plays north against south: the first, third, fifth and further odd seats hold the northern coast, the even seats the southern one. Three small islands divide the channel. More than three seats on one side use two staggered rows.
@@ -169,7 +169,9 @@ Every map takes two to twelve seats. On the setup screen open more seats from th
 
 Two and four seats keep the original start positions. Other seat counts place the starts on an even ring around the centre, each moved to the best nearby land, with teammates next to each other. Crowded rings on Small maps widen the land until every start fits. Every seat on a ring gets the same outlying woodlines, berries, steel and oil, nearer it than any other start, and the open ground between seats is copied to every gap. The preview shows the starts for the current seats and teams.
 
-Hosting uses the same full-screen setup. Leave a seat **Open** for a friend or set it to **Computer**, up to twelve in all. Teams, difficulty, starting resources, era, population, victory condition, reveal map and speed all apply online too. The relay service decides how many people it lets into one room; computer players take no place there.
+**Host a Game** opens a room at once, with the settings of your last match, and friends can join it from the list or with the room code. Everyone in the room sees the same setup screen and can change all of it until the host starts: map, rules, teams, colours, computer players and **Allow Cheats**. Each person picks their own nation. The conversation shows who changed what. A free seat goes to the next person who joins, and when every seat is taken by a computer player, the first one makes room. Guests press **Ready Up**; the host starts once everyone is ready. The relay service decides how many people it lets into one room.
+
+The relay cannot change a room after it opened, so a change travels as a line of the room's conversation that holds the setup before and after it (`fold` in `engine/lobby.mjs`). Changes made at the same moment are combined, and the host's PC repeats the current setup now and then so that it never scrolls out of reach. When the match starts, every PC sends the settings it saw and the host's count, before the first tick.
 
 Online matches keep going whatever happens to one connection:
 
@@ -177,7 +179,7 @@ Online matches keep going whatever happens to one connection:
 - A lost request is sent again at once, then with growing pauses. While a connection is down the match goes on for everyone else and a banner says how long it has been; the player's own units simply wait for orders.
 - If the game closes, crashes or the engine stops, the match can be rejoined: the engine starts again by itself, or the main menu offers **Rejoin Match** at the next launch. The match replays out of sight and opens where it is now.
 - If the relay ever delivers an order late, the PC returns to a copy of the match from a few seconds earlier, kept every ten seconds, instead of replaying from the start.
-- `node tools/netplay.mjs 12 60 wan` runs twelve real engines against a local stand-in for the relay with added latency, jitter, loss, outages, crashes or out-of-order stamps (`clean`, `wan`, `rough`, `outage`, `crash`, `skew`) and checks that every PC ends with the same battlefield.
+- `node tools/netplay.mjs 12 60 wan` runs twelve real engines against a local stand-in for the relay with added latency, jitter, loss, outages, crashes or out-of-order stamps (`clean`, `wan`, `rough`, `outage`, `crash`, `skew`, and `cheats` for settings changed by several people at once) and checks that every PC ends with the same battlefield.
 
 Build a port early. Ships and aircraft can attack across the channels, and transports can carry troops to another shore. **City start** gives you a shipyard and both submarine types to try right away.
 
@@ -240,6 +242,12 @@ Repair markers use the last obstacles your team observed. If another player buil
 Shift-click **Oil** in the top bar to cycle through red breaks without losing your selection. Select workers or combat engineers and hover over a red ×. The highlighted group shows the connected missing sections and the total price. Right-click to repair, or Shift-right-click to queue. This works with builder-only selections. You can still use Roads → Pipeline to replace a single tile or lay a bypass.
 
 One repair covers up to 60 adjacent missing tiles of your own line at 3 Timber and 4 Steel each. Diagonal gaps, standing pipes and occupied building sites separate groups. No charge applies if the highlighted count changes before the command arrives. Crews divide the work, favor nearby reachable sections and can take over a teammate's unfinished work if that builder leaves. Keep the line protected while they work.
+
+## Terrain and sunlight
+
+Pine Inlet uses snow, Sunset Basin uses dead grass, and the desert maps use sand. Other maps use green grass. The setup preview and minimap use the same palette as the battlefield. Change `MAP_PAINT` in [terrain.gd](terrain.gd) to assign a visual surface by map index, or give both preview and match packets a `surface` value of `grass`, `dead_grass`, `desert` or `snow`. This leaves the gameplay biome, vegetation placement, resources, shoreline and pathfinding unchanged.
+
+The mipmapped WebP atlas in `data/ground.bin` has grass and straw on top, sand and snow below. [map.gdshader](map.gdshader) mixes the quadrants in world space. [tools/sun.mjs](tools/sun.mjs) projects kit geometry along the light in [sun.gdshaderinc](sun.gdshaderinc). The normal bake writes compressed ground masks under `data/sun-*.bin`. Tanks turn the hull and gun channels independently. Infantry shadows reuse the walking and firing poses. Run `godot --headless --script tools/sunshine_test.gd` after baking and importing to test the surfaces and shadow batches.
 
 ## Building visuals and defenses
 

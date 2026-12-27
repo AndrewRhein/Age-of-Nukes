@@ -95,6 +95,15 @@ var timer=0.
 var ui_tag=""
 var showing_menu=false
 var lobby={}
+# The settings of the room this player is in, in the setup screen's own terms
+# and with everything they just changed, and the settings that change was made
+# from. Everyone in a room can change them (share_table).
+var table={}
+var table_base={}
+# The request now on its way.
+var asked=""
+# Host was pressed and the room is on its way.
+var opening=false
 var busy=false
 # Lobby requests made while one is on its way wait for its answer, so one
 # press of Enter or a button is never lost.
@@ -282,7 +291,6 @@ func network():
        marker.close()
    if test=="lobby":open_lobby()
    if test=="setup":setup_ui()
-   if test=="host":host_ui()
    if test=="room":qa_room()
    if test in ["seats","teams"]:
     # Twelve seats in six teams of two on the setup screen, then a match.
@@ -366,21 +374,25 @@ func receive(p):
  if p.has("error"):
   busy=false
   status=p.error
+  opening=false
+  # A change that did not get through is not shown as if it had.
+  # Nor does a match start without it.
+  if asked=="set":pending=pending.filter(func(q):return not q[0] in ["set","start"])
+  if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
   if page=="lobby":refresh_lobby()
-  elif page=="host":host_ui()
   hud.queue_redraw()
   send_pending()
  elif p.has("lobby"):
   busy=false
-  if page not in ["lobby","host"]:return
-  if page=="host":
-   # The room is open: everyone gathers in it from here on.
-   if not p.lobby.has("room"):return
-   page="lobby"
-   status=""
+  if page!="lobby":return
+  if opening and p.lobby.has("room"):
+   # Everyone gathers here from now on.
+   opening=false
    preview_key=""
   var old=JSON.stringify(lobby)
   lobby=p.lobby
+  # While a change of this player's own waits its turn, it stays on screen.
+  if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
   if old!=JSON.stringify(lobby) or not status.is_empty():status="";refresh_lobby()
   send_pending()
  elif p.has("mark"):
@@ -391,7 +403,7 @@ func receive(p):
  elif p.has("check"):
   if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:check=p
  elif p.has("preview"):
-  if page in ["setup","host"] or in_room():show_preview(p)
+  if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
   session=p
   desk.reset()
@@ -697,7 +709,7 @@ func adjust_view():
 func resize():
  size=get_viewport().get_visible_rect().size
  if page=="home":home()
- elif page in ["setup","host"]:show_setup(page)
+ elif page=="setup":setup_ui()
  elif page=="options":options_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
@@ -991,7 +1003,7 @@ const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a sm
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
  "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
  "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
-const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the island. Pine forests.","An island ring around a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south."]
 const SIZES=["Small","Medium","Large","Huge"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
@@ -1090,6 +1102,7 @@ func home():
  page="home"
  status=""
  lobby={}
+ opening=false
  from_setup=false
  vis.reset()
  clear()
@@ -1152,15 +1165,14 @@ func options_ui():
  menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
 
 # ---------------------------------------------------------------- match lobby
-# One full-screen lobby for a solo match, a room you are about to host and a
-# room people are gathering in. Players fill the left half, all twelve seats
-# in view; the map and every match setting fill the right half.
+# One full-screen lobby for a solo match and for a room people are gathering
+# in. Players fill the left half, all twelve seats in view; the map and every
+# match setting fill the right half. A solo match edits the saved profile. In
+# a room everyone edits its table, and a change goes to everyone at once.
 const LOBBY_TOP=66.
 const LOBBY_BOTTOM=74.
-func hosting():return page=="host"
 func in_room():return page=="lobby" and lobby.has("room")
-func setup_ui():
- show_setup("setup")
+func rules():return table if in_room() else profile
 func solo_ui():
  watching=false
  setup_ui()
@@ -1168,25 +1180,21 @@ func watch_ui():
  watching=true
  setup_ui()
 func viewer():return watching and page=="setup"
-func host_ui():
- watching=false
- show_setup("host")
-func show_setup(which):
- page=which
- from_setup=which=="setup"
+func setup_ui():
+ page="setup"
+ from_setup=true
  ensure_seats()
  clear()
  var mode=match_mode()
- var solo=which=="setup"
- heading((("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode]) if solo else "Host a Game",26,14,size.x*.6,28)
- var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else MODE_INFO[mode] if solo else "Set everything up, then open the room. Friends take the open seats and the computer plays the rest.",size.x*.40,20,size.x*.6-26,28,14,FADE)
+ heading(("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode],26,14,size.x*.6,28)
+ var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else MODE_INFO[mode],size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  seat_table()
  settings_panel()
  request_preview()
  var by=size.y-LOBBY_BOTTOM+11
  var problem=setup_problem()
- var go=menu_button("Start Game" if solo else "Open Room",size.x-286,by,270,52,start_setup if solo else open_room,"Watch the match with these settings." if viewer() else "Begin the match with these settings." if solo else "Lists the game so friends can join.")
+ var go=menu_button("Start Game",size.x-286,by,270,52,start_setup,"Watch the match with these settings." if viewer() else "Begin the match with these settings.")
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  if problem!="" or status!="":label(problem if problem!="" else status,26,by+12,size.x-490,28,14,GOLD)
@@ -1198,38 +1206,48 @@ func show_setup(which):
   show_bonuses()
 func leave_setup():
  save_profile()
- if hosting():open_lobby()
- else:home()
+ home()
+# A setting changed: show it, and in a room tell everyone.
+func changed():
+ if in_room():
+  share_table()
+  lobby_ui()
+ else:setup_ui()
+func set_rule(key,value):
+ rules()[key]=value
+ changed()
 
 func match_mode():
- var mode=int(profile.mode)
+ var mode=int(rules().mode)
  # The city start only builds up seat one, and the benchmark has no players.
  if viewer() and mode in [2,4]:return 0
  if mode in SPECIAL_MODES:return mode
- return mini(mode,1) if hosting() else mode
+ return mini(mode,1) if in_room() else mode
 # Frontline is a duel and the benchmark always fills four seats.
 func fixed_match():return match_mode() in [3,4]
 func team_map():
- return not fixed_match() and db.maps[int(profile.map)]=="Team Islands"
+ return not fixed_match() and db.maps[int(rules().map)]=="Team Islands"
+# The seat behind each row. In a room the people come first, in the order they
+# joined, then the computers. A person who finds no free seat takes the first
+# computer's.
+func rows():
+ if not in_room():return range(seat_count())
+ var people=lobby.room.players.size()
+ return range(people)+range(people,table.seats.size()).filter(func(i):return table.seats[i].bot)
 func seat_count():
+ if in_room():return rows().size()
  var mode=match_mode()
  return 2 if mode==3 else 4 if mode==4 else clampi(int(profile.count),2,MAX_SEATS)
-# Team per seat as the match engine reads it: 0 free for all, 1-6 a team.
+# Team per player as the match engine reads it: 0 free for all, 1-6 a team.
 func seat_teams():
  var out=[]
- for i in seat_count():
-  out.append(i%2+1 if team_map() else 0 if fixed_match() else int(profile.seats[i].get("team",0)))
+ for i in rows():
+  out.append(out.size()%2+1 if team_map() else 0 if fixed_match() else int(rules().seats[i].get("team",0)))
  return out
 func setup_problem():
  var teams=seat_teams()
- if teams[0]!=0 and teams.all(func(t):return t==teams[0]):return "Everyone is on team %d. Put someone on another team."%teams[0]
- if hosting() and open_seats()<1:return "Leave at least one seat open for a friend, or play single player."
+ if teams.size()>1 and teams[0]!=0 and teams.all(func(t):return t==teams[0]):return "Everyone is on team %d. Put someone on another team."%teams[0]
  return ""
-func open_seats():
- var n=0
- for i in range(1,seat_count()):
-  if not profile.seats[i].get("bot",false):n+=1
- return n
 
 func seat_panel():
  return Rect2(16,LOBBY_TOP,floorf((size.x-48)*.53),size.y-LOBBY_TOP-LOBBY_BOTTOM)
@@ -1250,13 +1268,16 @@ func seat_columns():
 
 func seat_table():
  var r=seat_panel()
- var count=seat_count()
+ var online=in_room()
+ var rows=rows()
+ var count=rows.size()
+ var people=lobby.room.players.size() if online else 0
  var fixed=fixed_match()
  var cols=seat_columns()
  heading("Players   %d of %d"%[count,MAX_SEATS],r.position.x+14,r.position.y+5,220,20)
  if not fixed:
   var bx=r.end.x-12
-  for item in [["Fill all 12",func():set_count(MAX_SEATS),104.,"Open every seat at once."],["2 teams",split_teams.bind(2),78.,"Share the players out between two teams."],["No teams",split_teams.bind(0),88.,"Everyone for themselves."]]:
+  for item in [["Fill all 12",add_computers.bind(MAX_SEATS) if online else set_count.bind(MAX_SEATS),104.,"Put a computer player in every free seat. Friends who join later take their place." if online else "Open every seat at once."],["2 teams",split_teams.bind(2),78.,"Share the players out between two teams."],["No teams",split_teams.bind(0),88.,"Everyone for themselves."]]:
    bx-=item[2]
    var b=button(item[0],bx,r.position.y+8,item[2],28,item[1])
    b.add_theme_font_size_override("font_size",13)
@@ -1267,42 +1288,48 @@ func seat_table():
   var head=label(["Commander","Nation","Colour","Team"][c],cols[c][0],r.position.y+40,cols[c][1],18,12,FADE)
   if c==3:head.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  var rh=row_height()
- for i in MAX_SEATS:
-  var y=r.position.y+SEAT_HEAD+i*rh
+ for n in MAX_SEATS:
+  var y=r.position.y+SEAT_HEAD+n*rh
   var h=rh-5.
-  if i>=count:
+  if n>=count:
    if fixed:continue
-   var add=button("+   Add player %d"%(i+1),cols[0][0],y,r.end.x-12-cols[0][0],h,set_count.bind(i+1))
+   var add=button("Open   ·   + Add computer" if online else "+   Add player %d"%(n+1),cols[0][0],y,r.end.x-12-cols[0][0],h,add_computers.bind(count+1) if online else set_count.bind(n+1))
    add.add_theme_color_override("font_color",FADE)
    add.add_theme_stylebox_override("normal",skin(Color("16242d99"),Color("33444f")))
-   add.tooltip_text="Click to open every seat up to this one."
+   add.tooltip_text="This seat is open: the next friend to join takes it. Click to put a computer player in it." if online else "Click to open every seat up to this one."
    continue
-  var seat=profile.seats[i]
-  if i==0 and not viewer():
+  var i=rows[n]
+  var seat=rules().seats[i]
+  var member=lobby.room.players[i] if i<people else null
+  if member:
+   # Who is here, and whether they are ready for the host to start.
+   label(member.name,cols[0][0]+6,y,cols[0][1]-76,h,16).text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+   var state_of=label("Host" if i==0 else "Ready" if member.ready else "Not ready",cols[0][0]+cols[0][1]-68,y,64,h,12,Color("a3edae") if i==0 or member.ready else FADE)
+   state_of.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+  elif i==0 and not online and not viewer():
    var name_box=edit(profile.name,cols[0][0],y,cols[0][1],18,h)
    name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
-  elif hosting():
-   var kind=button("Computer" if seat.get("bot",false) else "Open to join",cols[0][0],y,cols[0][1],h,func():seat.bot=not seat.get("bot",false);show_setup(page))
-   kind.tooltip_text="Click to switch between a seat for a friend and a computer player."
-  else:label("Computer",cols[0][0]+10,y,cols[0][1]-10,h,15)
-  if hosting() and i and not seat.get("bot",false):label("Their choice",cols[1][0]+10,y,cols[1][1]-10,h,14,FADE)
+  else:label("Computer",cols[0][0]+(6 if online else 10),y,cols[0][1]-10,h,15,FADE if online else LIGHT)
+  if member and i!=int(lobby.seat):
+   # Each person picks their own nation; it is sent when the match starts.
+   label(db.nations[room_civ(lobby.room,member)][0],cols[1][0]+10,y,cols[1][1]-10,h,15)
   else:
-   var pick=choice(db.nations.map(func(n):return n[0]),int(seat.civ),cols[1][0],y,cols[1][1],set_civ.bind(i),h)
+   var civ=int(profile.civ)%db.nations.size() if member else int(seat.civ)%db.nations.size()
+   var pick=choice(db.nations.map(func(v):return v[0]),civ,cols[1][0],y,cols[1][1],set_room_civ if member else set_civ.bind(i),h)
    pick.disabled=match_mode()==4
-   tell_bonuses(pick,int(seat.civ))
+   tell_bonuses(pick,civ)
   var tint=choice(COLOR_NAMES,int(seat.color),cols[2][0],y,cols[2][1],set_color.bind(i),h)
   for c in COLOR_NAMES.size():tint.set_item_icon(c,swatch(c))
   tint.disabled=match_mode()==4
-  team_button(i,cols[3][0],y,cols[3][1],h)
-  if i and count>2 and not fixed:
-   button("×",cols[4][0],y,cols[4][1],h,close_seat.bind(i)).tooltip_text="Remove this player."
+  team_button(i,n,cols[3][0],y,cols[3][1],h)
+  if not member and not fixed and (online or i and count>2):
+   button("×",cols[4][0],y,cols[4][1],h,drop_computer.bind(i) if online else close_seat.bind(i)).tooltip_text="Remove this player."
 
 # The team is one button: each click moves on, 1 to 6 and round again.
-func team_button(i,x,y,w,h):
- var teams=seat_teams()
- var t=int(teams[i])
- var text=("N" if i%2==0 else "S") if team_map() else str(t) if t else "–"
- var b=button(text,x,y,w,h,func():set_team(i,int(profile.seats[i].get("team",0))%MAX_TEAMS+1))
+func team_button(i,n,x,y,w,h):
+ var t=int(seat_teams()[n])
+ var text=("N" if n%2==0 else "S") if team_map() else str(t) if t else "–"
+ var b=button(text,x,y,w,h,func():set_team(i,int(rules().seats[i].get("team",0))%MAX_TEAMS+1))
  b.add_theme_font_override("font",SERIF)
  b.add_theme_font_size_override("font_size",20)
  if t and not team_map():
@@ -1316,17 +1343,42 @@ func team_button(i,x,y,w,h):
 
 func set_count(n):
  profile.count=clampi(n,2,MAX_SEATS)
- show_setup(page)
+ setup_ui()
 # Closing a seat keeps everyone else as they are and moves them up one.
 func close_seat(i):
  profile.seats.append(profile.seats.pop_at(i))
  set_count(seat_count()-1)
+# Computers sit behind the seats left for people. The last free seat becomes
+# the new computer's, until the room holds this many players.
+func add_computers(total):
+ var seats=table.seats
+ var people=lobby.room.players.size()
+ while seat_count()<total:
+  var free=seats.filter(func(s):return not s.bot).size()-1
+  if free<people:break
+  var seat=seats.pop_at(free)
+  seat.bot=true
+  seat.civ=(int(profile.civ)+seat_count())%db.nations.size()
+  seat.team=0
+  seats.append(seat)
+ changed()
+func drop_computer(i):
+ var seats=table.seats
+ var seat=seats.pop_at(i)
+ seat.bot=false
+ seat.team=0
+ seats.insert(seats.filter(func(s):return not s.bot).size(),seat)
+ changed()
 func split_teams(n):
- for i in MAX_SEATS:profile.seats[i].team=i%n+1 if n else 0
- show_setup(page)
+ var seats=rules().seats
+ var order=rows()
+ for i in seats.size():
+  if not i in order:order.append(i)
+ for k in order.size():seats[order[k]].team=k%n+1 if n else 0
+ changed()
 func set_team(i,v):
- profile.seats[i].team=v
- show_setup(page)
+ rules().seats[i].team=v
+ changed()
 # What the chosen nation does differently, on the nation button and in its list.
 func bonuses(civ):
  var d=db.doctrines[civ]
@@ -1343,16 +1395,18 @@ func show_bonuses():
  var d=db.doctrines[civ]
  own_bonuses.text=str(db.nations[civ][0])+("  ·  "+str(d.title)+":  "+".  ".join(PackedStringArray(d.text))+"." if d.text else "  ·  No national bonuses yet.")
 func set_civ(v,i):
- profile.seats[i].civ=v
- if i==0:
+ rules().seats[i].civ=v
+ if in_room():changed()
+ elif i==0:
   profile.civ=v
   show_bonuses()
 func set_color(v,i):
  # Keep colours unique: trade with the seat that had it.
- for j in profile.seats.size():
-  if j!=i and int(profile.seats[j].color)==v:profile.seats[j].color=profile.seats[i].color
- profile.seats[i].color=v
- show_setup(page)
+ var seats=rules().seats
+ for j in seats.size():
+  if j!=i and int(seats[j].color)==v:seats[j].color=seats[i].color
+ seats[i].color=v
+ changed()
 func swatch(c):
  while swatches.size()<=c:
   var img=Image.create_empty(18,18,false,Image.FORMAT_RGBA8)
@@ -1361,37 +1415,53 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
 const SETTING_ROW=54.
+# The room's conversation sits below its settings.
+func talk_height():return clampf(side_panel().size.y*.25,128.,240.) if in_room() else 0.
 func settings_top():
- return side_panel().end.y-4*SETTING_ROW-8
+ return side_panel().end.y-talk_height()-4*SETTING_ROW-(2 if in_room() else 8)
+# A box that shows on the dark panel whether or not it is ticked.
+var tick_boxes={}
+func tick_box(on):
+ if not tick_boxes.has(on):
+  var img=Image.create_empty(22,22,false,Image.FORMAT_RGBA8)
+  img.fill(GOLD if on else Color("8fa3b0"))
+  img.fill_rect(Rect2i(2,2,18,18),Color("192e3d"))
+  if on:
+   for k in 12:
+    # Down to the foot of the tick, then up to its far end.
+    var at=Vector2i(5+k,10+k) if k<4 else Vector2i(5+k,16-k)
+    img.fill_rect(Rect2i(at.x-1,at.y-1,3,3),GOLD)
+  tick_boxes[on]=ImageTexture.create_from_image(img)
+ return tick_boxes[on]
 func settings_panel():
  var r=side_panel()
  var mode=match_mode()
  var fixed_map=fixed_match()
  # Conquest always opens in the 2000s; a later start is still possible.
  var floor_era=1 if mode==1 else 0
- var again=func():show_setup(page)
- var modes=[0,1,3] if viewer() else [0,1] if hosting() else [0,1,2,3,4]
+ var now=rules()
+ var modes=[0,1,3] if viewer() else [0,1] if in_room() else [0,1,2,3,4]
  modes.append_array(SPECIAL_MODES)
  var rich=mode==DEATH_MATCH
  var objective=mode in [REGICIDE,HILL,WONDER_RACE,DEFEND_WONDER]
  # Peaceful computer players would never finish a match among themselves.
  var floor_level=1 if viewer() else 0
  var rows=[
-  ["Game mode",modes.map(func(m):return MODES[m]),modes.find(mode),func(i):profile.mode=modes[i];again.call(),false],
-  ["Map",db.maps,int(profile.map),func(i):profile.map=i;again.call(),fixed_map],
-  ["Map size",SIZES,int(profile.size),func(i):profile.size=i;again.call(),fixed_map],
-  ["Difficulty",LEVELS.slice(floor_level),maxi(int(profile.level),floor_level)-floor_level,func(i):profile.level=i+floor_level,mode==4],
-  ["Resources",["50,000 each"] if rich else PLENTY,0 if rich else int(profile.resources),func(i):profile.resources=i,fixed_map or rich],
-  ["Starting era",ERAS.slice(floor_era),3 if rich else maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map or rich],
-  ["Population limit",POPS.map(func(n):return str(n)),int(profile.pop),func(i):profile.pop=i,fixed_map],
-  ["Victory",[MODES[mode]] if objective else VICTORY,0 if objective else int(profile.victory),func(i):profile.victory=i;again.call(),fixed_map or objective],
-  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or objective or int(profile.victory)!=2],
-  ["Reveal map",REVEAL,2 if viewer() else int(profile.reveal),func(i):profile.reveal=i,fixed_map or viewer()],
-  ["Game speed",SPEEDS,int(profile.speed),func(i):profile.speed=i,fixed_map],
+  ["Game mode",modes.map(func(m):return MODES[m]),modes.find(mode),func(i):set_rule("mode",modes[i]),false],
+  ["Map",db.maps,int(now.map),func(i):set_rule("map",i),fixed_map],
+  ["Map size",SIZES,int(now.size),func(i):set_rule("size",i),fixed_map],
+  ["Difficulty",LEVELS.slice(floor_level),maxi(int(now.level),floor_level)-floor_level,func(i):set_rule("level",i+floor_level),mode==4],
+  ["Resources",["50,000 each"] if rich else PLENTY,0 if rich else int(now.resources),func(i):set_rule("resources",i),fixed_map or rich],
+  ["Starting era",ERAS.slice(floor_era),3 if rich else maxi(int(now.era),floor_era)-floor_era,func(i):set_rule("era",i+floor_era),fixed_map or rich],
+  ["Population limit",POPS.map(func(n):return str(n)),int(now.pop),func(i):set_rule("pop",i),fixed_map],
+  ["Victory",[MODES[mode]] if objective else VICTORY,0 if objective else int(now.victory),func(i):set_rule("victory",i),fixed_map or objective],
+  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(now.minutes),func(i):set_rule("minutes",i),fixed_map or objective or int(now.victory)!=2],
+  ["Reveal map",REVEAL,2 if viewer() else int(now.reveal),func(i):set_rule("reveal",i),fixed_map or viewer()],
+  ["Game speed",SPEEDS,int(now.speed),func(i):set_rule("speed",i),fixed_map],
  ]
- if not hosting() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map])
+ if not in_room() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map])
  var w=(r.size.x-28-24)/3.
  for j in rows.size():
   var row=rows[j]
@@ -1402,8 +1472,17 @@ func settings_panel():
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
   opt.tooltip_text=MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
- heading(db.maps[int(profile.map)] if mode!=3 else db.maps[0],r.position.x+16,r.position.y+5,r.size.x-32,20)
- var about=label(MAP_INFO[int(profile.map)] if int(profile.map)<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
+ if in_room():
+  var x=r.position.x+14+(w+12)*(rows.size()%3)
+  var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
+  tick.text="Allow Cheats"
+  for on in [false,true]:tick.add_theme_icon_override("checked" if on else "unchecked",tick_box(on))
+  tick.button_pressed=bool(now.cheats)
+  tick.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+  tick.tooltip_text=SETTING_TIPS["Allow Cheats"]
+  tick.toggled.connect(func(on):set_rule("cheats",on))
+ heading(db.maps[int(now.map)] if mode!=3 else db.maps[0],r.position.x+16,r.position.y+5,r.size.x-32,20)
+ var about=label(MAP_INFO[int(now.map)] if int(now.map)<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
 
 func start_setup():
@@ -1415,26 +1494,48 @@ func start_setup():
   3:play(false,false,true,true)
   4:play(false,true)
   REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER:play(false,false,false,false,match_mode())
-# Everything a room needs, in the form the match engine keeps it.
-func room_options():
- var teams=seat_teams()
- var seats=[]
- for i in seat_count():
-  var s=profile.seats[i]
-  seats.append({"civ":int(s.civ),"color":int(s.color),"team":teams[i] if not team_map() else 0,"bot":i>0 and bool(s.get("bot",false))})
- return {"title":profile.name,"map":int(profile.map),"size":int(profile.size),"mode":match_mode(),"level":int(profile.level),
-  "resources":int(profile.resources),"era":int(profile.era),"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
-  "victory":VICTORY_KEYS[clampi(profile.victory,0,2)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
-  "reveal":int(profile.reveal),"speed":int(profile.speed)+1,"seats":seats}
-func open_room():
+# A setup in the form the match engine keeps it.
+func room_options(t):
+ return {"map":int(t.map),"size":int(t.size),"mode":int(t.mode),"level":int(t.level),
+  "resources":int(t.resources),"era":int(t.era),"pop":POPS[clampi(int(t.pop),0,POPS.size()-1)],
+  "victory":VICTORY_KEYS[clampi(int(t.victory),0,2)],"minutes":MINUTES[clampi(int(t.minutes),0,MINUTES.size()-1)],
+  "reveal":int(t.reveal),"speed":int(t.speed)+1,"cheats":bool(t.cheats),
+  "seats":t.seats.map(func(s):return {"civ":int(s.civ),"color":int(s.color),"team":int(s.team),"bot":bool(s.bot)})}
+# And back: the room's settings as its lobby service last had them.
+func read_table():
+ var o=lobby.room.options
+ table_base=o
+ table={"map":int(o.map),"size":int(o.size),"mode":int(o.mode),"level":int(o.level),"resources":int(o.resources),"era":int(o.era),
+  "pop":maxi(0,POPS.find(int(o.pop))),"victory":maxi(0,VICTORY_KEYS.find(str(o.victory))),"minutes":maxi(0,MINUTES.find(int(o.minutes))),
+  "reveal":int(o.reveal),"speed":int(o.speed)-1,"cheats":bool(o.cheats),"seats":o.seats.map(func(s):return s.duplicate())}
+const TABLE_KEYS=["map","size","mode","level","resources","era","pop","victory","minutes","reveal","speed"]
+# Tell everyone what this player just changed. The host's next room opens with
+# the settings this one ended up with, cheats and seats aside.
+func share_table():
+ if int(lobby.seat)==0:
+  for k in TABLE_KEYS:profile[k]=table[k]
+  save_profile()
+ request("set",{"base":table_base,"options":room_options(table)})
+# Host: the room is open to friends right away, with the settings of the last
+# match. All of it can still change there.
+func host_room():
+ if opening:return
+ opening=true
  save_profile()
- status="Opening the room…"
- show_setup(page)
- request("create",room_options())
+ var t={"cheats":false,"seats":profile.seats.map(func(s):return {"civ":int(s.civ),"color":int(s.color),"team":0,"bot":false})}
+ for k in TABLE_KEYS:t[k]=int(profile[k])
+ if not t.mode in SPECIAL_MODES:t.mode=clampi(t.mode,0,1)
+ var o=room_options(t)
+ o.title=profile.name
+ request("create",o)
+ lobby_ui()
 
 func request_preview():
- var map=0 if match_mode()==3 else int(profile.map)
- ask_preview(map,2 if fixed_match() else int(profile.size),seat_teams())
+ var map=0 if match_mode()==3 else int(rules().map)
+ # A room of one still shows where a second player would start.
+ var teams=seat_teams()
+ while teams.size()<2:teams.append(0)
+ ask_preview(map,2 if fixed_match() else int(rules().size),teams)
 func ask_preview(map,map_size,teams):
  var key="%d/%d/%d/%s"%[map,map_size,teams.size(),str(teams)]
  if key==preview_key:return
@@ -1442,12 +1543,12 @@ func ask_preview(map,map_size,teams):
  send({"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams})
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
- var dry=p.get("biome","")=="desert"
+ var terrain_style=preload("res://terrain.gd").style(p)
  preview_n=int(p.n)
  var img=Image.create_empty(preview_n,preview_n,false,Image.FORMAT_RGBA8)
  for i in raw.size():
   var t=raw[i]
-  var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else (Color("d2b77a") if dry else Color("b4a562")) if t<=150 else (Color("c9a866") if dry else Color("4a6a3a"))
+  var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else terrain_style[2] if t<=150 else terrain_style[1]
   img.set_pixel(i%preview_n,i/preview_n,c)
  preview_tex=ImageTexture.create_from_image(img)
  preview_bases=p.bases
@@ -1493,12 +1594,7 @@ func draw_match_lobby():
  lobby_panel(seat_panel())
  lobby_panel(side_panel())
  var r=side_panel()
- if in_room():
-  var colors=room_seats().map(func(s):return s.color)
-  draw_seats(colors)
-  draw_preview(Rect2(r.position.x,r.position.y+56,r.size.x,room_map_height()),colors)
-  return
- var colors=profile.seats.slice(0,seat_count()).map(func(s):return s.color)
+ var colors=rows().map(func(i):return rules().seats[i].color)
  draw_seats(colors)
  draw_preview(Rect2(r.position.x,r.position.y+56,r.size.x,settings_top()-r.position.y-62),colors)
 
@@ -1633,6 +1729,7 @@ func launch_demo(k,amount,release=true):
 func open_lobby():
  page="lobby"
  lobby={}
+ opening=false
  busy=false
  pending=[]
  lobby_stale=false
@@ -1651,6 +1748,9 @@ func request(action,args={}):
   return
  poll=1.6
  busy=true
+ asked=action
+ # The next change starts from what this one leaves behind.
+ if action=="set":table_base=args.options
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
  results_tab=-1
@@ -1665,24 +1765,9 @@ func leave():
 func leave_room():
  send({"op":"reset"})
  open_lobby()
-# Every seat of the room: who sits there, or who may.
-func room_seats():
- var r=lobby.room
- var out=[]
- var seats=r.get("seats",[])
- # The lobby service may allow fewer people than the host opened seats for.
- var people=mini(int(r.humans),int(r.get("cap",r.humans)))
- for i in seats.size():
-  var s=seats[i].duplicate()
-  s.member=r.players[i] if i<r.players.size() and not s.bot else null
-  if not s.bot and i>=people and s.member==null:continue
-  if db.maps[int(r.map)]=="Team Islands":s.team=i%2+1
-  out.append(s)
- return out
 func room_ready():
  var r=lobby.room
  return r.players.size()>=2 and r.players.all(func(m):return m.ready)
-func room_map_height():return floorf(side_panel().size.y*.40)
 
 func send_pending():
  if busy or pending.is_empty() or page!="lobby":return
@@ -1708,14 +1793,6 @@ func lobby_ui():
  clear()
  if in_room():room_ui()
  else:browser_ui()
-func room_mode(r):
- match r.get("victory",""):
-  "hill":return MODES[HILL]
-  "wonder":return MODES[WONDER_RACE]
-  "defend":return MODES[DEFEND_WONDER]
- if r.get("regicide",false):return "Regicide"
- if r.get("deathMatch",false):return "Death Match"
- return "Conquest" if r.conquest else "Standard"
 func browser_ui():
  heading("Multiplayer",26,14,size.x*.5,28)
  var r=Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM)
@@ -1731,25 +1808,22 @@ func browser_ui():
  button("Join by code",r.end.x-160,y,140,36,func():save_profile();request("join",{"code":code.text.strip_edges().to_upper()}))
  y+=54
  var w=r.size.x-40
- var at=[0.,w*.30,w*.44,w*.66,w*.80]
- for c in 4:label(["Host","Game","Map","Players"][c],x+at[c],y,200,20,13,FADE)
+ var at=[0.,w*.40,w*.62]
+ for c in 3:label(["Host","Room code","Players"][c],x+at[c],y,200,20,13,FADE)
  y+=26
  var list=lobby.get("rooms",[])
  if list.is_empty():label("No games listed. Host a game to invite friends." if status=="" else "",x,y+40,w,32,17,FADE)
  for room in list.slice(0,int((r.end.y-y-10)/44)):
-  label(room.name,x+at[0],y,w*.28,36,17)
-  label(room_mode(room),x+at[1],y,w*.13,36,15,FADE)
-  label(db.maps[int(room.map)]+"   ·   "+SIZES[int(room.size)],x+at[2],y,w*.21,36,15,FADE)
-  var seats=room.get("seats",[])
-  var bots=seats.filter(func(s):return s.bot).size()
-  var people=mini(int(room.humans),int(room.get("cap",room.humans)))
-  label("%d / %d"%[room.players.size(),people]+("   +%d computer"%bots if bots else ""),x+at[3],y,w*.16,36,15)
-  button("Join",r.end.x-140,y,120,36,func():save_profile();request("join",{"code":room.code})).disabled=room.players.size()>=people
+  var people=mini(MAX_SEATS,int(room.get("cap",MAX_SEATS)))
+  label(room.name,x+at[0],y,w*.38,36,17)
+  label(str(room.get("code","")),x+at[1],y,w*.20,36,15,FADE)
+  label("%d of %d"%[room.players.size(),people],x+at[2],y,w*.18,36,15)
+  button("Join",r.end.x-140,y,120,36,func():save_profile();request("join",{"code":room.code})).disabled=room.players.size()>=people or opening
   y+=44
  var by=size.y-LOBBY_BOTTOM+11
- menu_button("Host a Game",size.x-286,by,270,52,func():status="";host_ui(),"Set up the match, then open it to friends.")
+ menu_button("Host a Game",size.x-286,by,270,52,host_room,"Open a room that friends can join right away. Everyone in it can change the settings.").disabled=opening
  menu_button("Back",size.x-446,by,150,52,leave)
- label(status,26,by+12,size.x-490,28,15,GOLD)
+ label("Opening your room…" if opening else status,26,by+12,size.x-490,28,15,GOLD)
 
 func room_ui():
  var r=lobby.room
@@ -1757,48 +1831,16 @@ func room_ui():
  heading(r.name+"'s game",26,14,size.x*.5,28)
  var code=heading("Room   "+str(r.code),size.x*.5,14,size.x*.5-26,28,HORIZONTAL_ALIGNMENT_RIGHT)
  code.tooltip_text="Friends can type this code to join."
- var left=seat_panel()
- var cols=seat_columns()
- var seats=room_seats()
- var rh=row_height()
- heading("Players   %d of %d"%[seats.size(),MAX_SEATS],left.position.x+14,left.position.y+5,300,20)
- for c in 4:
-  var head=label(["Commander","Nation","Status","Team"][c],cols[c][0],left.position.y+40,cols[c][1],18,12,FADE)
-  if c==3:head.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- for i in seats.size():
-  var s=seats[i]
-  var y=left.position.y+SEAT_HEAD+i*rh
-  var h=rh-5.
-  var m=s.member
-  label(m.name if m else "Computer" if s.bot else "Open",cols[0][0]+6,y,cols[0][1],h,17,LIGHT if m else FADE)
-  if m and i==id:
-   # Each person picks their own nation here; it is sent when the match starts.
-   tell_bonuses(choice(db.nations.map(func(n):return n[0]),int(profile.civ)%db.nations.size(),cols[1][0],y+(h-34)*.5,cols[1][1]-8,set_room_civ,34),int(profile.civ))
-  else:label(db.nations[room_civ(r,m) if m else int(s.civ)%db.nations.size()][0] if m or s.bot else "",cols[1][0],y,cols[1][1],h,15,LIGHT if m else FADE)
-  label("Host" if i==0 else ("Ready" if m.ready else "Not ready") if m else LEVELS[int(r.level)] if s.bot else "Waiting for a player",cols[2][0],y,cols[2][1],h,14,Color("a3edae") if m and (i==0 or m.ready) else FADE)
-  var t=int(s.team)
-  var chip=label(("N" if i%2==0 else "S") if db.maps[int(r.map)]=="Team Islands" else str(t) if t else "–",cols[3][0],y,cols[3][1],h,19,TEAM_TINTS[t-1] if t else FADE)
-  chip.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  chip.add_theme_font_override("font",SERIF)
- # The map, the match settings and the conversation.
+ seat_table()
+ settings_panel()
+ request_preview()
+ # The conversation, with every change of settings in it.
  var side=side_panel()
  var x=side.position.x+16
  var w=side.size.x-32
- heading(db.maps[int(r.map)],x,side.position.y+5,w,20)
- label(MAP_INFO[int(r.map)],x,side.position.y+34,w,20,13,FADE)
- ask_preview(int(r.map),int(r.size),seats.map(func(s):return int(s.team)))
- var y=side.position.y+56+room_map_height()+4
- var facts=[["Mode",room_mode(r)],["Map size",SIZES[int(r.size)]],["Resources","50,000 each" if r.get("deathMatch",false) else PLENTY[int(r.resources)]],
-  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",room_mode(r) if r.victory in ["regicide","hill","wonder","defend"] else VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
-  ["Reveal map",REVEAL[int(r.reveal)]],["Game speed",SPEEDS[int(r.speed)-1]],["Computer",LEVELS[int(r.level)]]]
- for j in facts.size():
-  var fx=x+w/3.*(j%3)
-  var fy=y+int(j/3)*24
-  label(facts[j][0],fx,fy,86,22,12,FADE)
-  label(facts[j][1],fx+84,fy,w/3.-88,22,14)
- y+=80
+ var y=side.end.y-talk_height()
  var talk_y=side.end.y-46
- var log=label("\n".join(r.get("chat",[]).slice(-9)),x,y,w,talk_y-y-6,14,LIGHT)
+ var log=label("\n".join(r.get("chat",[]).slice(-12).map(talk_line)),x,y+4,w,talk_y-y-10,14,LIGHT)
  log.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM
  log.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  var line=edit(msg,x,talk_y,w-96,90,36)
@@ -1812,15 +1854,27 @@ func room_ui():
  line.text_submitted.connect(func(_t):talk.call())
  button("Send",side.end.x-96,talk_y,80,36,talk)
  var by=size.y-LOBBY_BOTTOM+11
+ var problem=setup_problem()
  if id==0:
-  menu_button("Launch Match",size.x-286,by,270,52,request.bind("start"),"Starts for everyone. Open seats nobody took are left out.").disabled=not room_ready()
+  menu_button("Start Game",size.x-286,by,270,52,request.bind("start"),"Starts for everyone, with the settings shown here.").disabled=not room_ready() or problem!=""
  else:
   var rdy=r.players[id].ready
   menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,request.bind("ready",{"ready":not rdy}))
  menu_button("Leave",size.x-446,by,150,52,leave_room)
- var people=r.players.size()
- var hint=status if status!="" else "Waiting for a second player. Share the room code." if people<2 else "Waiting for everyone to be ready." if not room_ready() else "Everyone is ready." if id==0 else "Waiting for the host to launch."
+ var hint=status if status!="" else "Your room is open. Friends can join from the list or with the room code." if r.players.size()<2 else problem if problem!="" else "Waiting for everyone to be ready." if not room_ready() else "Everyone is ready." if id==0 else "Waiting for the host to start."
  label(hint,26,by+12,size.x-490,28,15,GOLD)
+# One line of the room's conversation. A change of settings says who made it.
+func talk_line(entry):
+ if not entry is Dictionary:return str(entry)
+ var names={"map":func(v):return "Map to "+db.maps[int(v)],"size":func(v):return "Map size to "+SIZES[int(v)],"mode":func(v):return "Game mode to "+MODES[int(v)],
+  "level":func(v):return "Difficulty to "+LEVELS[int(v)],"resources":func(v):return "Resources to "+PLENTY[int(v)],"era":func(v):return "Starting era to "+ERAS[int(v)],
+  "pop":func(v):return "Population limit to %d"%int(v),"victory":func(v):return "Victory to "+VICTORY[maxi(0,VICTORY_KEYS.find(str(v)))],"minutes":func(v):return "Time limit to %d minutes"%int(v),
+  "reveal":func(v):return "Reveal map to "+REVEAL[int(v)],"speed":func(v):return "Game speed to "+SPEEDS[int(v)-1],"cheats":func(v):return "Allow Cheats to "+("on" if v else "off")}
+ var said=[]
+ for k in names:
+  if entry.set.has(k):said.append(names[k].call(entry.set[k]))
+ if entry.seats:said.append("the players")
+ return str(entry.who)+" changed "+", ".join(PackedStringArray(said))
 
 # A person's nation in the room: the last one they announced, or the one
 # they joined with.
@@ -2153,7 +2207,7 @@ func refresh():
   return
  if chatting:
   var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),114 if desk.channel else 120)
-  chat.placeholder_text="Team only   ·   Enter to send" if desk.channel else "All players   ·   Shift+Enter opens team chat" if session.online else "Solo chat   ·   /god toggles resources and vision"
+  chat.placeholder_text="Team only   ·   Enter to send" if desk.channel else "All players   ·   /god toggles God mode for you   ·   Shift+Enter opens team chat" if session.online and session.get("cheats",false) else "All players   ·   Shift+Enter opens team chat" if session.online else "Solo chat   ·   /god toggles resources and vision"
   if desk.channel:chat.add_theme_color_override("font_color",Color("88e2b9"))
   chat.caret_column=match_msg.length()
   chat.text_changed.connect(func(text):match_msg=text)
@@ -2364,7 +2418,6 @@ func _unhandled_input(e):
    if in_room():leave_room()
    else:leave()
    return
-  if page=="host" and e.keycode==KEY_ESCAPE:leave_setup();return
   if page in ["setup","options"] and e.keycode==KEY_ESCAPE:save_profile();home();return
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
@@ -2618,7 +2671,7 @@ func draw_order_mark(mark):
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading","setup","host","options"]:
+ if page in ["home","lobby","loading","setup","options"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
@@ -2626,7 +2679,7 @@ func paint():
   if page=="home":
    for j in 24:box(0,j*6,size.x,6,Color(0,0,0,.42*(1.-j/24.)))
    draw_home()
-  elif page in ["setup","host"] or in_room():draw_match_lobby()
+  elif page=="setup" or in_room():draw_match_lobby()
   elif page=="lobby":
    box(0,0,size.x,size.y,Color("050b12c0"))
    lobby_panel(Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM))
@@ -2780,7 +2833,7 @@ func paint():
   if forecast:caption(forecast,Vector2(23,86),14,LIGHT,450)
  if state.get("god",false):
   box(12,78+extra,205,24,INK)
-  caption("GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)
+  caption("GOD MODE" if session.online else "GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)
  if chatting and desk.channel:
   box(12,size.y-panel_y-72,180,22,INK)
   caption("TEAM ONLY",Vector2(21,size.y-panel_y-56),13,Color("88e2b9"))
@@ -3893,9 +3946,12 @@ func qa():
 func qa_room():
  page="lobby"
  var seats=[]
- for i in 9:seats.append({"civ":i%4,"color":i,"team":i%3+1,"bot":i>4})
- lobby={"seat":0,"room":{"name":"Commander","code":"K7QX2P","cap":5,"humans":5,"map":4,"size":3,"conquest":true,"level":2,"resources":2,"era":1,"pop":500,"victory":"time","minutes":45,"reveal":1,"speed":1,"seats":seats,
-  "players":[{"name":"Commander","civ":1,"ready":true},{"name":"Marta","civ":0,"ready":true},{"name":"Iron Badger","civ":3,"ready":false}],"chat":["Marta: ready when you are","Iron Badger: one minute"]}}
+ for i in MAX_SEATS:seats.append({"civ":i%4,"color":i,"team":i%3+1,"bot":i>7})
+ lobby={"seat":0,"room":{"name":"Commander","code":"K7QX2P","cap":12,
+  "options":{"map":4,"size":3,"mode":1,"level":2,"resources":2,"era":1,"pop":500,"victory":"time","minutes":45,"reveal":1,"speed":1,"cheats":false,"seats":seats},
+  "players":[{"name":"Commander","civ":1,"ready":true},{"name":"Marta","civ":0,"ready":true},{"name":"Iron Badger","civ":3,"ready":false}],
+  "chat":["Marta: ready when you are",{"who":"Marta","set":{"map":4,"size":3},"seats":false},{"who":"Commander","set":{},"seats":true},"Iron Badger: one minute"]}}
+ read_table()
  lobby_ui()
 func snap_qa(kind):
  if DisplayServer.get_name()!="headless":
