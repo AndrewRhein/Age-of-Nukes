@@ -1,5 +1,8 @@
 // Build-time adapter. Only the selected models ship, never the viewer or Three.js.
+// An edit here bakes every unit again, but not the sheets and meshes that stay the same.
 import {photo} from './photo.mjs'
+import {raster} from './raster.mjs'
+import {drawSheet} from './sheets.mjs'
 import {poseInfantry,clips} from './infantry_motion.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -25,7 +28,9 @@ const navies='navies/vehicles',rounds='projectiles/vehicles',civil='civilians/ve
 const ground='ground-vehicles', air='vehicles', sites='buildings-us/vehicles', standard='building-standard', special='special/vehicles'
 // Building-standard models (registerBuilding) share one kit per file. The terrain
 // patch under each model is for the viewer only.
-const standardKit=read(standard+'/building-kit.js'),standardFiles={}
+// Its brick and concrete pictures are only for the viewer. Drawing them for every
+// file took a quarter of the bake, so all files share the first set.
+const standardKit=read(standard+'/building-kit.js').replace('const T=textures(THREE)','const T=window.viewerOnly.textures??=textures(THREE)'),standardFiles={},viewerOnly={}
 function loadStandard(id){
  // A nation's versions are 'ru-hq' and so on, in a folder and part kit of their own.
  const dir=standard+'/'+(own?.buildings||'buildings')
@@ -35,6 +40,7 @@ function loadStandard(id){
  const ctx=standardFiles[file]??=(()=>{
   const ctx=vm.createContext({THREE,console})
   ctx.window=ctx
+  ctx.viewerOnly=viewerOnly
   vm.runInContext(stub+'\nvar document={createElement:()=>({getContext:()=>fakeCtx()})};\n'+kit+'\n'+helpers,ctx)
   vm.runInContext(standardKit,ctx,{filename:'building-kit.js'})
   for(const k of own?.kits||(own?[own.buildings]:[]))vm.runInContext(read(standard+'/'+k+'-kit.js'),ctx,{filename:k+'-kit.js'})
@@ -244,102 +250,6 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
 // plus square crops for the HUD. Keep the world origin for ghost placement.
 const side=256,atlas=new PNG({width:side*16,height:side*16})
 let next=0
-function raster(sheet,slot,n,batches,parts={},angle=0,framing=null,brightness=1,cut=Infinity,site=false){
- const fixed=site?new Uint8Array(n*n):null
- const depth=new Float32Array(n*n).fill(-Infinity),rgba=sheet.data
- const cols=sheet.width/n,start=(Math.floor(slot/cols)*sheet.width+slot%cols)*n
- let top=0,bottom=0,r=0
- const cos=Math.cos(angle),sin=Math.sin(angle)
- const projected=[]
- for(const [part,m] of Object.entries(batches)){
-  const [ox,oy,oz]=parts[part]||[0,0,0],v=m.vertices,q=new Float32Array(v.length)
-  for(let i=0;i<v.length;i+=3){
-   const a=v[i]+ox,b=v[i+1]+oz,h=v[i+2]+oy,x=a*cos-b*sin,z=b*cos+a*sin
-   q[i]=.707107*(x-z);q[i+1]=.353553*(x+z)-.866025*h;q[i+2]=.612372*(x+z)+.5*h
-   r=Math.max(r,Math.abs(q[i]));top=Math.min(top,q[i+1]);bottom=Math.max(bottom,q[i+1])
-  }
-  projected.push([m,q,oy,part==="scaffold"?Infinity:cut,part==="body"||part==="pad"])
- }
- const span=framing?.span??Math.max(2*r,bottom-top)*1.065
- const anchor=framing?.anchor??.5-(top+bottom)/(2*span)
- const s=n/span
- for(const [{indices,paint,vertices},q,oy,ceiling,stable] of projected){
-  for(let i=0;i<q.length;i+=3){q[i]=q[i]*s+n/2;q[i+1]=q[i+1]*s+anchor*n;q[i+2]*=s}
-  for(let i=0;i<indices.length;i+=3){
-   const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3
-   const x=q[a],y=q[a+1],z=q[a+2],dx=q[b]-x,dy=q[b+1]-y,dz=q[b+2]-z
-   const ex=q[c]-x,ey=q[c+1]-y,ez=q[c+2]-z,det=dx*ey-dy*ex
-   if(Math.abs(det)<.0001)continue
-   const l=Math.max(0,Math.floor(Math.min(x,q[b],q[c]))),u=Math.min(n-1,Math.ceil(Math.max(x,q[b],q[c])))
-   const t=Math.max(0,Math.floor(Math.min(y,q[b+1],q[c+1]))),v=Math.min(n-1,Math.ceil(Math.max(y,q[b+1],q[c+1])))
-   const nx=(dy*ez-dz*ey)/det,ny=(dz*ex-dx*ez)/det
-   const light=Math.max(0,(.27*nx-.87*ny+.4)/Math.sqrt(1+nx*nx+ny*ny))
-   const col=paint[i/3],rgb=col<0?0x2869ff:col
-   // Team marks keep one brightness, or strong light would wash them to cyan.
-   const shade=(.62+.57*light)*(col<0?Math.min(brightness,1.33):brightness)
-   const red=Math.min(255,(rgb>>16&255)*shade),green=Math.min(255,(rgb>>8&255)*shade)
-   const blue=Math.min(255,(rgb&255)*shade,col<0?255:Math.max(1.28*red,1.12*green))
-   for(let j=t;j<=v;j++)for(let k=l;k<=u;k++){
-    const m=((k+.5-x)*ey-(j+.5-y)*ex)/det,f=((j+.5-y)*dx-(k+.5-x)*dy)/det
-    if(m<0||f<0||m+f>1)continue
-    // Slice at world height, even on a wall made of just two tall triangles.
-    if(ceiling!==Infinity&&oy+(1-m-f)*vertices[a+2]+m*vertices[b+2]+f*vertices[c+2]>ceiling)continue
-    const d=z+m*dz+f*ez,at=j*n+k
-    if(depth[at]>d)continue
-    depth[at]=d
-    if(fixed)fixed[at]=stable
-    const p=4*(start+j*sheet.width+k)
-    rgba[p]=red;rgba[p+1]=green;rgba[p+2]=blue;rgba[p+3]=255
-   }
-  }
- }
- // A short ambient shadow at intersections and recessed edges.
- for(let y=2;y<n-2;y++)for(let x=2;x<n-2;x++){
-  const i=y*n+x,d=depth[i]
-  if(!Number.isFinite(d))continue
-  let ao=1
-  for(const offset of [-2,2,-2*n,2*n,-n-1,n-1,-n+1,n+1])if(depth[i+offset]>d+2.5)ao-=.055
-  const p=4*(start+y*sheet.width+x)
-  for(let j=0;j<3;j++)rgba[p+j]*=ao
- }
- const frame={span,anchor}
- if(site)frame.fire=fireSeats(depth,fixed,n,s,anchor)
- return frame
-}
-
-// Invert the camera projection at visible pixels on permanent geometry.
-// Favor broad elevated patches over antenna tips, paving or thin silhouettes.
-// Keep two separated seats so critical damage can spread without moving the first.
-function fireSeats(depth,fixed,n,s,anchor){
- const candidates=[]
- for(let y=4;y<n-4;y+=2)for(let x=4;x<n-4;x+=2){
-  const at=y*n+x
-  if(!fixed[at])continue
-  const d=depth[at]
-  const h=(.5*d-.866025*(y+.5-anchor*n))/s
-  if(h<=.01)continue
-  let support=0
-  for(const dy of [-4,0,4])for(const dx of [-4,0,4]){
-   const j=at+dy*n+dx
-   if(fixed[j]&&Math.abs(depth[j]-d)<12)support++
-  }
-  if(support<5)continue
-  candidates.push({x,y,h,score:Math.sqrt(h*s)*support})
- }
- if(!candidates.length)throw Error('No visible damage surface')
- const first=candidates.reduce((a,b)=>a.score>=b.score?a:b)
- let second=null,best=0
- for(const p of candidates){
-  const distance=Math.hypot(p.x-first.x,p.y-first.y)
-  const score=p.score*Math.min(1,distance/(n*.36))
-  if(score>best){second=p;best=score}
- }
- if(!second)throw Error('No second damage surface')
- return [first,second].map(({x,y,h})=>{
-  const right=(x+.5-n/2)/s,forward=2*((y+.5-anchor*n)/s+.866025*h)
-  return [right+forward,h*Math.SQRT2,forward-right].map(v=>+(v*Math.SQRT1_2).toFixed(5))
- })
-}
 // Collapse subpixel detail on the high-poly airframes and defense sites.
 // Retain the original positions of representative vertices to preserve sharp edges.
 function simplify(m,cell){
@@ -559,7 +469,6 @@ function infantry(catalog,k){
  // The rifleman and the drone operator have larger sheets with 24 directions.
  const legacy=k==='rifle'||k==='operator'
  const n=legacy?(k==='rifle'?128:88):80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
- const sheet=new PNG({width:n*dirs,height:n*poses})
  const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
  const tips={},frames=[]
  let radius=.94,top=1.08,bottom=.77
@@ -616,14 +525,8 @@ function infantry(catalog,k){
  draw(atlas,portrait,side,frames[clips.aim],{},0,null)
  catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:tips[clips.aim],turret:false,tips,clips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
- for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)draw(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame)
- let clipped=0
- for(let y=0;y<sheet.height;y++)for(let x=0;x<sheet.width;x++){
-  if(x%n!==0&&y%n!==0&&x%n!==n-1&&y%n!==n-1)continue
-  if(sheet.data[(x+y*sheet.width)*4+3])clipped++
- }
- if(clipped)throw Error('Infantry frames touch atlas edges: '+k+' '+clipped)
- fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
+ const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2},border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
+ fs.writeFileSync('art/'+texture+'.png',pictures)
  console.log('Baked',k,spec.id,dirs*poses)
 }
 // Workers are the civilians. The last job picks the figure: the builder with his
@@ -689,10 +592,9 @@ function workerSprite(catalog){
  const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
  const portrait=next++,looks=[]
  for(const [index,{base,frames}] of people.entries()){
-  const sheet=new PNG({width:n*dirs,height:n*poses}),texture='infantry_worker'+(index||'')+(own?'_'+own.key:'')
+  const texture='infantry_worker'+(index||'')+(own?'_'+own.key:'')
   if(!index)photo(atlas,portrait,side,frames[0],{},0,null,{meters:1/scale,gain:1.2})
-  for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)photo(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,{meters:1/scale,grime:.4,gain:1.2})
-  fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
+  fs.writeFileSync('art/'+texture+'.png',drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2}}))
   looks.push({texture,source:base.spec.id})
   console.log('Baked',k,base.spec.id,dirs*poses)
  }
@@ -771,7 +673,7 @@ function poseDog(root,c,i){
 function dogSprite(types,catalog){
  const k='dog',c=dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_dog'+(own?'_'+own.key:''),scale=.62,authored=own&&load(own.folder,own.dog)
  if(!types[k])throw Error('Dog missing from roster')
- const sheet=new PNG({width:n*dirs,height:n*poses}),frames=[]
+ const frames=[]
  let radius=.5,top=.6,bottom=.4
  for(let i=0;i<poses;i++){
   const model=authored?{...authored,root:authored.root.clone(true)}:dogModel()
@@ -792,8 +694,7 @@ function dogSprite(types,catalog){
  raster(atlas,portrait,side,frames[c.idle],{},-.6,null,1.1)
  catalog[k]={kit:true,marine:true,source:authored?authored.spec.id:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
   footprint:[.6,.25],portrait,...frame,dirs,poses}
- for(let i=0;i<poses;i++)for(let j=0;j<dirs;j++)raster(sheet,i*dirs+j,n,frames[i],{},j*Math.PI*2/dirs,frame,1.33)
- fs.writeFileSync('art/'+texture+'.png',PNG.sync.write(sheet))
+ fs.writeFileSync('art/'+texture+'.png',drawSheet('raster',frames,{n,dirs,frame,look:1.33}))
  console.log('Baked',k,'placeholder',dirs*poses)
 }
 // A truck drops the entire trailer, including the frame and rear axles.

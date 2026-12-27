@@ -31,6 +31,12 @@ godot
 
 The bake generates the untracked mesh binary and image sheets, data/atlas.json, data/models.json and ROSTER.md. Building sprites in art/buildings/ come from vehicle-models/building-standard/bake/bake.cjs and are committed; see vehicle-models/building-standard/REBUILD.md. Repeat the bake after changes to definitions or models. Commit the updated catalog and roster alongside source changes.
 
+Finished art is kept in `.bake/` and reused while everything behind it is the same: a unit (the shared set or one nation) bakes again only when a model, picture, script or unit number that it used has changed. `tools/bake_cache.mjs` records what that is, so there is no list to keep up to date. `BAKE_FRESH=1 node tools/bake.mjs` bakes everything.
+
+## PC updates
+
+Every push to main runs [desktop.yml](.github/workflows/desktop.yml), which publishes the update when all checks pass. It carries finished art and imported pictures over from the last build. The checks are listed in `tools/desktop.sh`, one line each, and `tools/checks.mjs` runs them side by side; add a new test there. To rebuild everything, run the workflow by hand on main with **Rebuild everything** ticked. A run on another branch tries the build without publishing. The log ends with a fingerprint of the pack's contents: the same fingerprint means the same files.
+
 ## Play
 
 - Right-click to move, gather, repair, board, attack or set a rally point. Shift queues waypoints or construction. X then click sends an attack-move. Delete removes one of your selected units or buildings; hold it to keep deleting, faster the longer it is held. An unstarted building plan is refunded. Stop has its own button.

@@ -17,6 +17,7 @@
 import zlib from 'node:zlib'
 import fs from 'node:fs'
 import {readMeshes} from './mesher.mjs'
+import {remember} from './bake_cache.mjs'
 // Pixels per tile of the far, middle and near versions. Zoom 1 draws 28.3.
 export const DETAIL=[30,48,104]
 const SUN=[-.2140,.8559,.4708],EL=Math.PI/6,VIEWS=20
@@ -123,7 +124,7 @@ export function pack(meshes,every=()=>false){
  const out=[],total=[0,0,0,0,0]
  meshes.forEach((m,number)=>{
   const {data,count,real}=m,n=count/3
-  const tier=n>=150?tiers(data,count,every(number)):new Uint8Array(n)
+  const tier=n>=150?remember('thin',['tools/slim.mjs'],[count+' '+every(number),data],()=>tiers(data,count,every(number))):new Uint8Array(n)
   const order=[],ends=[]
   for(let level=0;level<4;level++){
    for(let t=0;t<n;t++)if(tier[t]===level)order.push(t)

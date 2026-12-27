@@ -1,33 +1,21 @@
-import {bakeKit} from "./kit.mjs"
 import fs from 'node:fs'
 import os from 'node:os'
 import {spawn} from 'node:child_process'
-import {mesher,readMeshes} from './mesher.mjs'
-import {pack} from './slim.mjs'
-import {models,pose} from './models.js'
 import {types,maps,nations,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
 import {writeModelIndex} from './model_index.mjs'
 import {spec,offered,doctrine} from '../engine/doctrine.mjs'
 fs.mkdirSync('data',{recursive:true})
-// Nations with their own look bake beside the shared set, each in its own process.
+// The shared set and every nation with its own look bake in processes of their
+// own. A unit whose inputs are the same as last time is copied back instead
+// (tools/bake_cache.mjs; BAKE_FRESH=1 bakes everything).
 const nationArt=fs.readdirSync('vehicle-models').filter(f=>fs.existsSync('vehicle-models/'+f+'/nation.mjs'))
 // NATIONS=none leaves the nations' own art as it was last baked.
-const queue=process.env.NATIONS==='none'?[]:nationArt.slice()
-const bakeOne=key=>new Promise((ok,fail)=>spawn(process.execPath,['tools/bake_nation.mjs',key],{stdio:'inherit'}).on('exit',code=>code?fail(Error('Nation bake failed: '+key)):ok()))
-// Two run beside this one, which keeps both cores of the release machine busy
-// to the end; more where there is memory for it (up to 3 GB each).
-const side=Array.from({length:Math.max(1,Math.min(os.availableParallelism(),Math.max(2,Math.floor(os.totalmem()/3.5e9)-1)))},async()=>{while(queue.length)await bakeOne(queue.shift())})
-const {blobs,seen,encode}=mesher(),catalog={}
-const rounds=bakeKit(types,catalog,encode)
-for(let [k,m] of Object.entries(models)){
- if(catalog[k])continue
- let frames=[],count=m.person?(k==='worker'?37:13):({tank:6,mill:6,apache:12}[k]||1)
- for(let i=0;i<count;i++){
-  const p=pose(k,0,0,Infinity,m.person?Math.max(0,i-1)%12:i,i===0?0:i>12&&i<=24?2:1,i>24,k==='mill'?i:0)
-  frames.push(m.compose(p).map(([mesh,yaw,offset,x,y,z])=>[encode(mesh),x,z,y]))
- }
- catalog[k]={name:m.name,center:m.center,span:m.span,s:m.scale*(m.building?1:1.15)/Math.sqrt(800),tip:m.tip||null,pivot:m.pivot||[0,0,0],turret:!!m.turret,frames}
-}
+const queue=[['tools/bake_shared.mjs'],...process.env.NATIONS==='none'?[]:nationArt.map(key=>['tools/bake_nation.mjs',key])]
+const bakeOne=args=>new Promise((ok,fail)=>spawn(process.execPath,args,{stdio:'inherit'}).on('exit',code=>code?fail(Error('Bake failed: '+args.join(' '))):ok()))
+// One more than the cores keeps the release machine busy to the end; more
+// where there is memory for it (up to 3 GB each).
+await Promise.all(Array.from({length:Math.max(2,Math.min(os.availableParallelism()+1,Math.max(3,Math.floor(os.totalmem()/3.5e9))))},async()=>{while(queue.length)await bakeOne(queue.shift())}))
+const {catalog,rounds,meshes}=JSON.parse(fs.readFileSync('.bake-shared.json','utf8'))
 for(const d of Object.values(types)){
  d.prices=nations.map((n,civ)=>price({civ},d.k))
  d.names=nations.map((n,i)=>d.name)
@@ -38,12 +26,9 @@ for(const d of Object.values(types)){
  })
  if(nations.some((n,civ)=>!offered(civ,d.k)))d.only_for=nations.flatMap((n,civ)=>offered(civ,d.k)?[civ]:[])
 }
-const flying=new Set(Object.values(rounds).map(r=>r.mesh))
-fs.writeFileSync('data/meshes.bin',pack(readMeshes(Buffer.concat(blobs)),n=>flying.has(n)))
 fs.writeFileSync('data/atlas.json',JSON.stringify({catalog,types,nations,doctrines:nations.map((n,civ)=>({title:doctrine(civ).title||'No national bonuses',text:doctrine(civ).text})),maps,colors,ages,res,queueLimit:QUEUE_LIMIT,rounds}))
-await Promise.all(side)
 writeModelIndex({catalog,types,rounds,nations:nationArt.filter(key=>fs.existsSync('data/atlas-'+key+'.json')).map(key=>JSON.parse(fs.readFileSync('data/atlas-'+key+'.json','utf8')))})
-console.log(Object.keys(catalog).length,seen.size)
+console.log(Object.keys(catalog).length,meshes)
 
 
 const lines=['# Shared roster','',
