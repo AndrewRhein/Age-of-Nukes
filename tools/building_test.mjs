@@ -1,5 +1,6 @@
+import {encode,decode} from '../engine/save.mjs'
 import assert from 'node:assert/strict'
-import {lineQuote} from '../engine/barriers.mjs'
+import {lineQuote,tileFrame} from '../engine/barriers.mjs'
 import {accepts,helpRadius,buildDistance} from '../engine/construction.mjs'
 import {N,cell} from '../engine/sim.mjs'
 import {World,types} from '../engine/sim.mjs'
@@ -497,3 +498,94 @@ console.log('Pass: crowded builders make room for the last worker inside a panel
   for(const u of crew)assert.ok(u.x>hq.x+half||u.y>hq.y+half,`worker behind headquarters at ${u.x-hq.x},${u.y-hq.y}`)
  }
 }
+
+// A diagonal is six individual cells, including the two towers. The other
+// 30 cells of its bounding square are still available to both players.
+for(const slope of [-1,1])for(const reverse of [false,true]){
+ const w=arena(),u=w.add(0,'worker',96.5,99.5),p=w.players[0]
+ const step=N+slope,first=cell(100,100),line=Array.from({length:8},(_,i)=>first+i*step)
+ const [a,b]=reverse?[line.at(-1),first]:[first,line.at(-1)]
+ const wall=lineQuote(w,0,'reinforced',a,b,N)
+ assert.deepEqual(wall.route,reverse?line.slice().reverse():line)
+ assert.equal(wall.cost[1],8*types.reinforced.cost[1])
+ build(w,u,'reinforced',b%N+.5,Math.floor(b/N)+.5,a)
+ run(w,1600)
+ assert(line.every(j=>w.ids[w.block[j]]?.k==='reinforced'&&!w.ids[w.block[j]].build))
+ assert.equal(lineQuote(w,0,'reinforced',a,b,N).route.length,0)
+ const middle=line.slice(1,7)
+ const drag=reverse?middle.slice().reverse():middle
+ const q=lineQuote(w,0,'gate',drag[0],drag.at(-1),N)
+ assert(q.valid)
+ assert.deepEqual(q.route,drag)
+ assert.deepEqual(lineQuote(w,0,'gate',0,line[3],N).route,middle)
+ const spare=line[2]+3*slope
+ const other=w.add(1,'reinforced',spare%N+.5,Math.floor(spare/N)+.5)
+ const funds=p.stock[1]
+ build(w,u,'gate',drag.at(-1)%N+.5,Math.floor(drag.at(-1)/N)+.5,drag[0])
+ const gate=w.owned.at(-1)
+ assert.equal(gate.k,'gate')
+ assert.equal(p.stock[1],funds-types.gate.cost[1])
+ assert(middle.every(j=>w.fields[j]===gate.id&&w.ids[w.block[j]].k==='reinforced'))
+ assert.equal(w.block[spare],other.id)
+ assert(w.gap(other,gate)>1)
+ assert(buildDistance(gate,other.x,other.y)>0)
+ assert.equal(buildDistance(gate,gate.x+.5*slope+1,gate.y+.5),0)
+ run(w,900)
+ assert(!gate.build)
+ assert(!other.replaced)
+ assert.equal(w.block[spare],other.id)
+ const view=new PlacementView(w,0,[])
+ view.update(w,[[gate.id,'gate',0]],new Uint8Array(N*N).fill(255),[])
+ view.prepare()
+ assert.equal(view.block[spare],0)
+ for(const copy of [w,decode(encode(w))]){
+  const g=copy.ids[gate.id]
+  const cells=[]
+  copy.footprint(g,j=>cells.push(j))
+  assert.deepEqual(cells,middle)
+  middle.forEach((t,i)=>{
+   assert.equal(view.block[t],g.id)
+   assert.equal(copy.block[t],g.id)
+   assert.equal(copy.walkable(u,t),i>0&&i<5)
+   assert(!copy.walkable({i:1,k:'worker'},t))
+  })
+  copy.command(0,{kind:'up',what:'lock',ids:[g.id]})
+  assert(!copy.walkable({i:0,k:'worker'},middle[2]))
+ }
+ gate.hp=0;run(w,1)
+ assert(middle.every(j=>!w.block[j]&&!w.fields[j]))
+ assert.equal(w.block[spare],other.id)
+}
+console.log('Pass: diagonal drag, click inference, oriented gate replacement, placement memory, save and locks')
+
+// Seal the whole map so an accidental shortcut across touching corners
+// cannot be mistaken for routing around the end of a short wall.
+for(const slope of [-1,1]){
+ const w=arena({players:[{civ:0,team:1},{civ:1,team:1},{civ:0,team:2}]})
+ const mid=N/2
+ const side=(x,y)=>x-mid-slope*(y-mid)
+ for(let y=0;y<N;y++)if(y<mid-3||y>=mid+3){
+  const panel=w.add(0,'reinforced',mid+slope*(y+.5-mid),y+.5)
+  if(y===mid-6)assert(tileFrame(w,panel,cell(panel.x,panel.y),N)>=16)
+ }
+ const gate=w.add(0,'gate',mid,mid,false,{span:6,size:6,diagonal:slope})
+ const frame=()=>tileFrame(w,gate,cell(mid,mid),N)
+ const closed=slope===1?12:13
+ assert.equal(frame(),closed)
+ const crew=[0,1,2].map(i=>w.add(i,'rifle',mid-7.5,mid-1.5+i))
+ const cross=()=>{
+  for(const u of crew){u.stance='passive';w.order(u,mid+8,u.y,null)}
+  let opened=false
+  for(let t=0;t<200;t++){w.step();if(frame()===(closed|2))opened=true}
+  return opened
+ }
+ const lock=what=>w.command(0,{kind:'up',what,ids:[gate.id]})
+ w.recount()
+ lock('lock')
+ assert(!cross())
+ assert(crew.every(u=>side(u.x,u.y)<0))
+ lock('unlock')
+ assert(cross())
+ assert.deepEqual(crew.map(u=>side(u.x,u.y)>0),[true,true,false])
+}
+console.log('Pass: neither diagonal leaks, allied passage opens the gate without admitting enemies')

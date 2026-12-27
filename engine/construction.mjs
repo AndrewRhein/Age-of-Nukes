@@ -1,16 +1,19 @@
 // Reservations occupy the placement grid only. Turn a reservation into
 // an obstacle atomically, after all ground units have cleared the site.
+import {gateGap,gatePanel} from './barriers.mjs'
 import {N,cell} from './sim.mjs'
 import {types,canBuild,sight} from './roster.mjs'
 import {REACH,access,fieldOwner,patch,sourceFor} from './economy.mjs'
 
 const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
-const covers=(o,v)=>Math.abs(o.x-v.x)<(o.span||o.size)/2&&Math.abs(o.y-v.y)<o.size/2
+const covers=(o,v)=>o.diagonal?gateGap(o,v.x,v.y)===0:Math.abs(o.x-v.x)<(o.span||o.size)/2&&Math.abs(o.y-v.y)<o.size/2
 
 // Distance to the four strips directly alongside the footprint. A tile
 // center is half a tile from its face. Diagonal cells never touch a face.
 export function buildDistance(o,x,y){
- const dx=Math.abs(x-o.x)-(o.span||o.size)/2,dy=Math.abs(y-o.y)-o.size/2
+ const t=o.diagonal?gatePanel(o,x,y):0
+ const dx=t?Math.abs(x-o.x-t*o.diagonal)-.5:Math.abs(x-o.x)-(o.span||o.size)/2
+ const dy=t?Math.abs(y-o.y-t)-.5:Math.abs(y-o.y)-o.size/2
  return Math.min(Math.max(0,-dx,dx-.5,dy),Math.max(0,-dy,dy-.5,dx))
 }
 
@@ -29,7 +32,7 @@ export function begin(w,u,o){
    const dx=(site.span||site.size)/2+.5,dy=site.size/2+.5
    const ring=[]
    for(let y=site.y-dy;y<=site.y+dy;y++)for(let x=site.x-dx;x<=site.x+dx;x++){
-    if(Math.abs(site.x-x)<dx&&Math.abs(site.y-y)<dy)continue
+    if(site.diagonal?buildDistance(site,x,y)>0:Math.abs(site.x-x)<dx&&Math.abs(site.y-y)<dy)continue
     const j=cell(x,y)
     if(w.walkable(u,j))ring.push({x,y,id:-j,score:distance({x,y},u)+(w.block[j]?1000:0)})
    }

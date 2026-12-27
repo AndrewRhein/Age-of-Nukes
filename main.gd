@@ -1,4 +1,5 @@
 extends Node3D
+const Diagonal=preload("res://diagonal.gd")
 const Blast=preload("res://blast.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
@@ -2243,7 +2244,13 @@ const PICK_WIDE=21.
 func hit(p,u,ground=null):
  var d=db.types[u[1]]
  if d.get("b",false):
-  var rel=((at(p) if ground==null else ground)-Vector2(u[3],u[4])).abs()
+  var point=at(p) if ground==null else ground
+  if Diagonal.slope(u):
+   for center in Diagonal.cells(u):
+    var offset=(point-center).abs()
+    if offset.x<=.5 and offset.y<=.5:return 499.+offset.length()
+   return INF
+  var rel=(point-Vector2(u[3],u[4])).abs()
   var extent=footprint(u)*.5
   if rel.x>extent.x or rel.y>extent.y:return INF
   return (499. if u[1]=="gate" else 500.)+rel.length()
@@ -2640,6 +2647,9 @@ func draw_order_mark(mark):
   var d=db.types[target[1]]
   p=band(target)[0]
   if d.get("b",false):
+   if Diagonal.slope(target):
+    for center in Diagonal.cells(target):diamond(center,Vector2.ONE,tint)
+    return
    var dim=footprint(target)
    var corners=PackedVector2Array()
    for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]:
@@ -2768,7 +2778,9 @@ func paint():
     anchor=to
   if (sel or id==hover) and not batched:
    if b:
-    diamond(Vector2(u[3],u[4]),footprint(u),Color("f5efd995"))
+    if Diagonal.slope(u):
+     for center in Diagonal.cells(u):diamond(center,Vector2.ONE,Color("f5efd995"))
+    else:diamond(Vector2(u[3],u[4]),footprint(u),Color("f5efd995"))
    else:
     hud.draw_set_transform(p,0,Vector2(1,.5))
     hud.draw_arc(Vector2.ZERO,zoom*(23 if d.get("armor",false) or d.get("sea",false) else 10),0,TAU,32,Color("fffff3e0"),1.32,true)
@@ -2813,7 +2825,7 @@ func paint():
   else:deck.ghost(s,ok,estimate)
  var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
-  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
+  note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:
   if pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
