@@ -631,9 +631,16 @@ func actions():
    if db.types[unit[1]].get("carry",0):slots.append("unload")
    slots.append("demolition")
    title="Structure"
+ # Every building and unit of yours can be demolished, even when its own
+ # orders fill the panel: a small Demolish button sits beside the title.
+ var corner=not building and not "demolition" in slots and not g.watch.on() and g.selected.any(func(id):return g.units.has(id) and g.own(g.units[id]) and not g.units[id][0] in g.state.get("commandTanks",[]))
  if not building:
-  txt(title,21,top+29,19,GOLD,166,TITLE)
-  right(suffix,172,top+28,104,11,IVORY)
+  txt(title,21,top+29,19,GOLD,166 if not corner else 140,TITLE)
+  right(suffix,172 if not corner else 146,top+28,104,11,IVORY)
+ if corner:
+  var dr=Rect2(254,top+9,24,24)
+  frame(dr,pressable(dr,["do","demolition"],["demolition","","Del"],true),false)
+  icon("demolition",dr.grow(-2),faction,false)
  for j in slots.size():
   var k=slots[j]
   var r=Rect2(18+53*(j%5),top+36+int(j/5)*44,50,41)

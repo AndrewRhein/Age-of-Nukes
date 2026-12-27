@@ -24,6 +24,10 @@ func run():
  quit(0 if passed else 1)
 
 func verify(a,g):
+ # Clicks to select and give orders sit well under the battle (playtest, Dec 27).
+ for key in ["select","order"]:
+  if a.MIX[key][1]>-22:return false
+  if a.MIX[key][1]>a.MIX["rifle"][1]-6:return false
  for key in a.MIX:
   for id in a.TAKES.get(key,[key]):
    if not a.bank.has(id) or a.bank[id].get_length()<.08:return false

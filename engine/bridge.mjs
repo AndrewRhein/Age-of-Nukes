@@ -51,7 +51,7 @@ import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN47 '
+const protocol='AoN48 '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const setupOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?lobby.decode(r.name.slice(protocol.length).split(' ')[0]):null
 const compatible=r=>!!setupOf(r)
@@ -103,6 +103,21 @@ function reload(r,id){
 }
 // Copies of the online match every ten seconds, the last ten of them.
 let tl=null,catchup=0,marks=[]
+// Each person's own nation and name. The lobby service may keep only what a
+// player had when they joined, so every player also sends their choice as
+// the match's first order. All PCs build the match again from tick 0 with
+// it, and show the battlefield once every person's choice is in.
+const PICK_TICKS=60
+let picking=false,picked=new Set()
+function pick(seat,c){
+ const p=room.players[seat],n=Math.floor(Number(c.what))
+ if(!p||p.bot||!(n>=0&&n<nations.length))return false
+ picked.add(seat)
+ const name=typeof c.name==='string'&&c.name.trim()?c.name.trim().slice(0,24):p.name
+ if(p.civ===n&&p.name===name)return false
+ p.civ=n;p.name=name
+ return true
+}
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
 function fixture(){
@@ -160,9 +175,17 @@ function start(r,id=0,large=false,solo=false,resume=false){
  if(r.front)front(w)
  if(!restored)w.results=new Results(w)
  // A returning player first replays the match out of sight; the battlefield
- // appears once it is back to the present.
- if(!catchup){terrain();snapshot()}
+ // appears once it is back to the present, or once everyone's nation is in.
+ picking=false;picked=new Set()
+ if(online&&!resume&&!watch){
+  picking=true
+  queue.push({kind:'pick',what:String(civ),name:nick,ids:[],x:0,y:0,target:0})
+ }
+ if(!catchup&&!picking){terrain();snapshot()}
+ // The lobby says the match is starting while the nations come in.
+ if(picking)send({starting:true})
  if(online)sync(generation)
+ if(picking)push(generation)
 }
 function scores(i=seat){return investment(w,i)}
 // One line per player for the viewer's table: seat, out of the match, era,
@@ -329,7 +352,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 // What one relay reply says: new orders and the relay's clock.
 function absorb(v,asked){
  lastNet=Date.now()
- let rewind=false,earliest=Infinity
+ let rewind=false,earliest=Infinity,repick=false
  for(const item of v.orders){
   link.seq=Math.max(link.seq,item.seq)
   let c
@@ -340,6 +363,7 @@ function absorb(v,asked){
   // deliver an order for a tick already played.
   // Already inside a match read back from disk: counted, not replayed.
   if(at<tl.base)continue
+  if(c.kind==='pick'){if(at<=PICK_TICKS&&pick(item.seat,c))repick=true;continue}
   if(at<w.tick||replay&&at<replay.view.tick){
    replay??={view:w,changed:Infinity}
    // A gift can change later spending and entity IDs. Ordinary
@@ -347,6 +371,11 @@ function absorb(v,asked){
    if(c.kind!=='chat'||/^\s*\/give\s/.test(c.what))replay.changed=Math.min(replay.changed,at)
    if(at<w.tick){rewind=true;earliest=Math.min(earliest,at)}
   }
+ }
+ if(repick){
+  // A nation or name changed: build the match again from its first tick.
+  w=new World(room);w.results=new Results(w);tl.rewind(0);marks=[];replay=null;rewind=false
+  if(!catchup&&!picking)terrain()
  }
  if(rewind){
   // Back to the newest copy from before the late order, not the first tick.
@@ -574,6 +603,12 @@ setInterval(()=>{
   // time, as real time passes.
   const goal=tl.goal(Date.now())
   const behind=goal-w.tick
+  // Hold the first tick until every person's nation is in, or a few seconds pass.
+  if(picking){
+   if(goal<=PICK_TICKS&&!room.players.every((p,i)=>p.bot||picked.has(i)))return
+   picking=false;terrain();snapshot()
+   return
+  }
   if(catchup&&tl.heardAt&&behind<=2){
    // A match read back must have had exactly the orders the relay holds
    // for its past. If not, replay the whole match after all.
@@ -592,7 +627,7 @@ setInterval(()=>{
     // Save a copy from twenty seconds back: no late order can still change it.
     if(!catchup&&w.tick%300===0&&marks.length>=3)keep(marks.at(-3))
    }
-   for(const o of tl.due(w.tick))w.command(o.seat,o.c)
+   for(const o of tl.due(w.tick))if(o.c.kind!=='pick')w.command(o.seat,o.c)
    w.step()
    w.results.record(w)
    if(digestAt&&w.tick===digestAt)send({digest:digest(w),at:w.tick,rewinds})

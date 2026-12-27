@@ -37,6 +37,7 @@ node tools/room_test.mjs
 node tools/timeline_test.mjs
 node tools/clone_test.mjs
 node tools/save_test.mjs
+node tools/balance_test.mjs
 node tools/netplay_test.mjs
 node tools/chat_test.mjs
 node tools/dispatch_test.mjs
@@ -65,6 +66,7 @@ godot --headless --script tools/crew_test.gd 2>&1 | tee "$out/crew.log"
 if grep -q "ERROR:" "$out/crew.log"; then exit 1; fi
 timeout 60 godot --headless --script tools/lobby_test.gd 2>&1 | tee "$out/lobby.log"
 if grep -q "ERROR:" "$out/lobby.log"; then exit 1; fi
+timeout 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
 timeout 35 godot --headless --script tools/repair_test.gd 2>&1 | tee "$out/repair.log"
 if grep -q "ERROR:" "$out/repair.log"; then exit 1; fi
 godot --headless --script tools/kit_test.gd

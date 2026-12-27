@@ -3,7 +3,7 @@ extends RefCounted
 # One camera mix per local player. Never use the simulation's random stream.
 # Each entry is a minimum interval in milliseconds and a level in dB.
 const MIX={
- "select":[85,-15],"order":[90,-14],"build":[900,-16],"ready":[720,-17],
+ "select":[85,-24],"order":[90,-23],"build":[900,-16],"ready":[720,-17],
  "danger":[2200,-21],"alarm":[5500,-19],"ping":[400,-15],"nuclear":[3500,-7],
  "rifle":[132,-15],"mg":[300,-18],"sniper":[350,-14],"chain":[435,-17],
  "tank":[235,-13],"howitzer":[480,-12],"mortar":[340,-15],"torpedo":[600,-14],
