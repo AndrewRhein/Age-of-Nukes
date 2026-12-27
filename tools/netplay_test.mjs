@@ -94,9 +94,9 @@ if(name){
  assert(cases[name],'Unknown case '+name)
  await cases[name]()
 }else{
- // Three at a time, in an order that keeps the rejoins apart: catching up is
- // the one moment a case needs the processor. Every case runs even when one fails.
- const queue=['badsave','crash','cheats','cheatslate','crashlate','wan','forgetful','fair','demolish'],failed=[]
+ // Two at a time, in an order that keeps the rejoins apart: catching up is the
+ // one moment a case needs the processor. Every case runs even when one fails.
+ const queue=['badsave','crash','crashlate','cheats','cheatslate','wan','forgetful','fair','demolish'],failed=[]
  assert.deepEqual(queue.slice().sort(),Object.keys(cases).sort(),'A case is missing from the queue')
  const one=name=>new Promise(done=>{
   let text=''
@@ -104,6 +104,6 @@ if(name){
   for(const out of [child.stdout,child.stderr])out.on('data',d=>text+=d)
   child.on('close',code=>{process.stdout.write(text);if(code){failed.push(name);console.log('Failed: '+name)}done()})
  })
- await Promise.all([1,2,3].map(async()=>{while(queue.length)await one(queue.shift())}))
+ await Promise.all([1,2].map(async()=>{while(queue.length)await one(queue.shift())}))
  if(failed.length){console.error('Online cases that failed: '+failed.join(', '));process.exit(1)}
 }

@@ -26,8 +26,11 @@ for(let i=0;i<count;i++){
 }
 files.sort((a,b)=>a[0]<b[0]?-1:1)
 const print=list=>createHash('sha256').update(JSON.stringify(list)).digest('hex').slice(0,16)
+// Godot writes the packed main scene with a new random id on every export, even of
+// an untouched project. It holds one node and the name of main.gd.
+const steady=files.filter(f=>!/^\.godot\/exported\/.*-main\.scn$/.test(f[0]))
 const parts={}
-for(const f of files)(parts[f[0].includes('/')?f[0].split('/').slice(0,2).join('/').replace(/^(?!\.godot).*?\/.*/,m=>m.split('/')[0]):'scripts and scenes']??=[]).push(f)
+for(const f of steady)(parts[f[0].includes('/')?f[0].split('/').slice(0,2).join('/').replace(/^(?!\.godot).*?\/.*/,m=>m.split('/')[0]):'scripts and scenes']??=[]).push(f)
 for(const [name,list] of Object.entries(parts))console.log('Contents of '+name+': '+print(list)+' ('+list.length+' files, '+(list.reduce((n,f)=>n+f[1],0)/1e6).toFixed(1)+' MB)')
-console.log('Contents of the whole pack: '+print(files)+' ('+files.length+' files)')
+console.log('Contents of the whole pack: '+print(steady)+' ('+steady.length+' files)')
 if(all)for(const f of files)console.log(f[2]+' '+f[1]+' '+f[0])

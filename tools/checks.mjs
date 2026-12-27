@@ -49,24 +49,29 @@ function run(c,{calm=true}={}){
  })
 }
 const node=checks.filter(c=>!c.godot),godot=checks.filter(c=>c.godot)
-// The online cases mostly wait, so they run beside the rest, not in their place.
+// The online matches keep real time and must catch up after a dropped player as
+// fast as a PC would. They run first and beside the rest, with a core to spare:
+// the other checks get every core only when the matches are over.
 const online=node.filter(c=>c.name.includes('netplay')),queue=node.filter(c=>!online.includes(c))
 const step=(name,command)=>run({name,command,seconds:0,texts:[],clean:false,godot:false})
-const ready=step('import',['node','tools/import_art.mjs']).then(ok=>{
- if(ok)queue.unshift({...check('godot --headless --export-pack Windows '+path.join(out,'game.pck')),name:'export'},...godot)
+let ready=null
+const importing=async()=>{
+ if(await step('import',['node','tools/import_art.mjs']))queue.unshift({...check('godot --headless --export-pack Windows '+path.join(out,'game.pck')),name:'export'},...godot)
  else failed.push('Godot checks: nothing to run them on')
-})
-let importing=true
-ready.then(()=>importing=false)
+}
 const worker=async()=>{
  for(;;){
-  if(queue.length)await run(queue.shift())
-  else if(importing)await ready
-  else return
+  if(!ready)await(ready=importing())
+  else if(queue.length)await run(queue.shift())
+  else{
+   // The list can still grow while the import runs.
+   await ready
+   if(!queue.length)return
+  }
  }
 }
-// The import has one place until it is done.
-await Promise.all([...online.map(c=>run(c,{calm:false})),...Array.from({length:Math.max(1,cores-1)},worker),ready.then(worker)])
+const matches=Promise.all(online.map(c=>run(c,{calm:false})))
+await Promise.all([...Array.from({length:Math.max(1,cores-1)},worker),matches.then(worker)])
 console.log('Longest: '+took.sort((a,b)=>b[0]-a[0]).slice(0,8).map(([s,n])=>n+' '+s.toFixed(0)+' s').join(', '))
 if(failed.length){console.log('\n'+failed.length+' of '+checks.length+' checks failed:\n  '+failed.join('\n  '));process.exit(1)}
 console.log('All '+checks.length+' checks passed')
