@@ -225,11 +225,9 @@ export function steer(w,u,dx,dy,n){
  const length=dx*dx+dy*dy
  const near=neighbors(w,u,Math.sqrt(length)+u.radius+(u.ext||0)+.00001)
  if(!near.length)return 0
- // Alternate steering directions see the same neighbors and headings.
- // Reuse their contact radii during this swept step.
- let limits=w.steerLimits
- if(!limits||limits.length<near.length)limits=w.steerLimits=new Float64Array(Math.max(32,near.length*2))
- limits.fill(0,0,near.length)
+ // Alternate directions see the same nearby hulls. Cache the expensive
+ // directional clearances only if an elongated hull comes into play.
+ let limits=null
  // Keep a solid core during a temporary squeeze past a blocked rank.
  const tight=u.segment&&!u.march||w.block[Math.floor(u.x)+n*Math.floor(u.y)]
  const clearance=u.lane ? .72 : u.bypass>w.tick ? .68 : tight ? .72 : .9
@@ -243,10 +241,22 @@ export function steer(w,u,dx,dy,n){
    const b=near[j]
    const x=b.x-u.x,y=b.y-u.y,dot=x*vx+y*vy
    if(dot<=0)continue
-   let limit=limits[j]
-   if(!limit){
-    const r=(reach(b,-x,-y)+reach(u,x,y))*(b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
-    limit=limits[j]=r*r
+   const padding=b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance
+   let limit
+   if(u.ext||b.ext){
+    if(!limits){
+     limits=w.steerLimits
+     if(!limits||limits.length<near.length)limits=w.steerLimits=new Float64Array(Math.max(32,near.length*2))
+     limits.fill(0,0,near.length)
+    }
+    limit=limits[j]
+    if(!limit){
+     const r=(reach(b,-x,-y)+reach(u,x,y))*padding
+     limit=limits[j]=r*r
+    }
+   }else{
+    const r=(b.radius+u.radius)*padding
+    limit=r*r
    }
    const t=Math.min(1,dot/length)
    if((x-vx*t)**2+(y-vy*t)**2<limit){if(!i)w.blocker=b;continue outer}
