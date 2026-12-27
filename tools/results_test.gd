@@ -15,6 +15,11 @@ func button(text):
   if n is Button and n.text==text:return n
  return null
 
+func banner_has(text):
+ for n in game.ui.get_children():
+  if n is Label and n.text==text and fits(n):return true
+ return false
+
 func timeline_key(key,repeat=false):
  var event=InputEventKey.new()
  event.keycode=key
@@ -55,8 +60,28 @@ func check():
   for sample in report.history:sample.append(15 if not sample[0] else 19)
  report.history[1][2]=22
  report.history[2][2]=0 # Final cleanup must not replace the exit population.
- game.state={"era":1,"tick":205,"dead":true,"win":-1,"pause":false,"speed":1}
+ game.state={"era":1,"tick":195,"dead":true,"win":-1,"pause":false,"speed":1}
+ # A team match can outlast the local alliance. Refresh only as allies fall.
+ game.session.teams=true
+ game.state.statusRows=[]
+ for i in 12:game.state.statusRows.append([i==0 or i>4])
+ # Opposing players can be teamed while the local commander plays solo.
+ game.session.allies[0]=0
  game.refresh()
+ if not banner_has("You can keep watching."):return false
+ game.session.allies[0]=101
+ game.refresh()
+ if not banner_has("Eliminated") or not banner_has("2 allies are still fighting."):return false
+ var leave=button("Leave match")
+ game.state.tick+=10
+ game.refresh()
+ if button("Leave match")!=leave:return false
+ game.state.statusRows[2][0]=true
+ game.refresh()
+ if not banner_has("1 ally is still fighting."):return false
+ game.state.statusRows[4][0]=true
+ game.refresh()
+ if not banner_has("You can keep watching."):return false
  press(KEY_TAB)
  if game.results_tab!=-1 or button("Results"):return false
  game.session.victory="defend"

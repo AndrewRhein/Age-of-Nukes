@@ -12,7 +12,7 @@ import {LEAD_MS} from '../engine/timeline.mjs'
 const LEAD=Math.ceil(LEAD_MS/100)
 
 // Two crews outside the local base. Only the ally shares our sight.
-const reference=new World({code:'teams',map:TEAM_ISLANDS,size:2,seed:42,players:[0,1,2,3].map(civ=>({civ}))})
+const reference=new World({code:'teams',victory:'hill',map:TEAM_ISLANDS,size:2,seed:42,players:[0,1,2,3].map(civ=>({civ}))})
 const crews=[1,2].map(seat=>{
  const {hq}=reference.players[seat]
  const ids=reference.army.filter(u=>u.i===seat&&u.k==='worker').map(u=>u.id)
@@ -185,7 +185,7 @@ try{
 
  // Drain any final frames before the next lobby response.
  socket.write(JSON.stringify({op:'reset'})+'\n')
- let created=await request('create',{title:'Isles',map:7,size:2,seats:people(4)})
+ let created=await request('create',{title:'Isles',mode:7,map:7,size:2,seats:people(4)})
  while(!created.lobby){assert(!created.error,created.error);created=await read()}
  const team=await request('join',{code:'teams'})
  assert(team.init&&team.online&&team.teams)
@@ -241,6 +241,12 @@ try{
  send({kind:'giveup',ids:[]})
  const out=await until(s=>s.dead)
  assert.equal(out.win,-1)
+ assert.equal(team.victory,'hill')
+ assert.deepEqual(out.hill,opening.hill)
+ assert.equal(out.hill.goal,1800)
+ assert.deepEqual(out.statusRows.map(row=>row[0]),[true,false,false,false])
+ assert.deepEqual(out.statusRows.map(row=>row.length),[4,1,4,1])
+ assert(!('report' in out || 'timeline' in out),'Early exit exposed live opponent records')
  send({kind:'giveup',ids:[]})
  let end
  do{end=await read();assert(!end.error,end.error)}while(end.win===-1)

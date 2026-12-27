@@ -41,6 +41,7 @@ func receive(packet,previous):
   g.pan=false
   cue.play(g,"ready")
  elif packet.get("dead",false) and not previous.get("dead",false):
+  regions.clear()
   page=""
   g.ui.visible=true
  if packet.get("strikes",[]).size()>previous.get("strikes",[]).size():cue.play(g,"alarm")
@@ -156,6 +157,17 @@ func relation(i):
  if i==int(g.session.seat):return "You"
  return "Ally" if g.friendly(i) else "Enemy"
 
+# Between elimination and the final result only public objectives can be visited.
+func draw_remaining_objective(banner):
+ var r=Rect2(banner.position+Vector2(200,13),Vector2(banner.size.x-402,31))
+ if g.state.has("hill"):
+  button(r,g.hill_status(g.state.hill),["objective"],false,14)
+ elif g.state.has("wonder"):
+  if g.state.wonder.sites:button(r,g.wonder_status(),["objective"],false,14)
+  else:label("No active Wonder",r.position.x,r.position.y+21,r.size.x,DIM)
+ elif g.session.get("victory")=="time":
+  label(objective(),r.position.x,r.position.y+21,r.size.x,GOLD)
+
 func draw():
  regions.clear()
  if g.showing_menu or g.deck.tree_open:return
@@ -163,8 +175,13 @@ func draw():
   panel()
   return
  if g.over():
-  if g.state.has("report"):button(Rect2(g.size.x-146,44,132,29),"F3   Statistics",["page","results"])
-  elif not g.watch.on():button(Rect2(g.size.x-146,44,132,29),"F3   Players",["page","teams"])
+  var banner=g.result_rect()
+  var shortcut=Rect2(g.size.x-146,44,132,29)
+  if shortcut.intersects(banner):shortcut.position.y=banner.end.y+6
+  if g.state.has("report"):button(shortcut,"F3   Statistics",["page","results"])
+  elif not g.watch.on():
+   if g.state.win==-1:draw_remaining_objective(banner)
+   button(shortcut,"F3   Players",["page","teams"])
   return
  # The public countdown moves below placement hints on narrow screens.
  if g.state.has("hill") or g.state.has("wonder"):regions.append([objective_area,["objective"]])

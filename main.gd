@@ -1973,7 +1973,12 @@ func result_note():
  if state.win!=-1:
   var decision=Results.deadline_note(self)
   return decision if decision else "The whole map is open. Look around as long as you like."
- return "Your teammate is still fighting." if session.get("teams",false) else "The others are still fighting. You can keep watching."
+ var rows=state.get("statusRows",[])
+ var allies=0
+ for i in rows.size():
+  if i!=session.seat and friendly(i) and not rows[i][0]:allies+=1
+ if not allies:return "You can keep watching."
+ return "1 ally is still fighting." if allies==1 else "%d allies are still fighting."%allies
 func refresh():
  if not state:return
  if selected:survey=0
@@ -1982,6 +1987,8 @@ func refresh():
  if finished:chatting=false
  var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
+ # Update the banner when an ally falls, without rebuilding it for clock ticks.
+ if finished and state.win==-1:tag+=result_note()
  if tag==ui_tag:return
  ui_tag=tag
  clear()
@@ -2238,7 +2245,10 @@ func _unhandled_input(e):
    elif (selected or survey) and not showing_menu:selected=[];survey=0;refresh()
    else:menu()
    return
-  if e.keycode==KEY_H and over() and not showing_menu:headquarters();return
+  if e.keycode==KEY_H and over() and not showing_menu:
+   if e.ctrl_pressed and state.win==-1:visit_objective()
+   else:headquarters()
+   return
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
@@ -3723,10 +3733,12 @@ func draw_wonders():
 # Both HUD buttons and Ctrl+H use the current snapshot. A Wonder may
 # have fallen or the command tank may have boarded a transport since draw.
 func visit_objective():
- if over():return false
- if state.has("wonder"):visit_wonder()
+ if state.win!=-1:return false
+ if state.has("wonder"):
+  if state.dead and not state.wonder.sites:return false
+  visit_wonder()
  elif state.has("hill"):center_at(Vector2(state.hill.x,state.hill.y))
- elif state.has("commandFocus"):deck.focus_id(int(state.commandFocus))
+ elif not state.dead and state.has("commandFocus"):deck.focus_id(int(state.commandFocus))
  else:return false
  return true
 

@@ -477,6 +477,54 @@ class ObjectiveCanvas:
   var size=font.get_multiline_string_size(label,align,width,fs)
   labels.append(label if size.y<=font.get_height(fs)*limit else "clipped")
 
+func check_elimination(game,click):
+ # A transfer under the mouse must expire before the next draw.
+ game.desk.regions.append([Rect2(0,0,1024,600),["give",1,0]])
+ game.state.dead=true
+ game.desk.receive({"dead":true,"tick":1},{"dead":false})
+ if game.desk.regions:return false
+ game.centered=null
+ game.hud.labels.clear()
+ game.desk.draw()
+ if game.hill_status(game.state.hill) not in game.hud.labels or game.desk.regions.size()!=2:return false
+ var banner=game.result_rect()
+ for item in game.desk.regions:
+  if item[1][0]=="objective":
+   if not banner.encloses(item[0]) or item[0].end.x>banner.end.x-184:return false
+   click.position=item[0].get_center()
+  elif item[0].intersects(banner):return false
+ game._unhandled_input(click)
+ if game.centered!=Vector2(77,79):return false
+ var key=InputEventKey.new()
+ key.keycode=KEY_H
+ key.pressed=true
+ key.ctrl_pressed=true
+ game.session.victory="defend"
+ game.state={"win":-1,"dead":true,"tick":1800,"wonder":{"sites":[{"i":0,"x":41,"y":57,"ready":1800,"end":4800}],"hold":3000}}
+ game._unhandled_input(key)
+ if game.centered!=Vector2(41,57):return false
+ game.state.tick+=10
+ game.desk.draw()
+ if game.wonder_status() not in game.hud.labels:return false
+ # Destroy the last site between draw and click. Never select a University.
+ game.state.wonder.sites.clear()
+ game._unhandled_input(click)
+ game._unhandled_input(key)
+ game.desk.draw()
+ if game.deck.warning or game.desk.regions.size()!=1 or "No active Wonder" not in game.hud.labels:return false
+ game.state.erase("wonder")
+ game.session.victory="time"
+ game.session.limit=2410
+ game.desk.draw()
+ if "Investment  ·  01:00 left" not in game.hud.labels:return false
+ game.session.victory="regicide"
+ game.state.commandFocus=88
+ game._unhandled_input(key)
+ key.keycode=KEY_X
+ key.ctrl_pressed=false
+ game._unhandled_input(key)
+ return game.over() and not game.attack and not game.packet and game.deck.found==12
+
 func check_objective_clicks(game):
  game.page="game"
  game.size=Vector2(1024,600)
@@ -505,6 +553,7 @@ func check_objective_clicks(game):
  game.place=""
  game._unhandled_input(click)
  if game.centered!=Vector2(77,79) or game.dragging:return false
+ if not check_elimination(game,click):return false
  game.session.watch=true
  game.session.victory="defend"
  var a={"i":0,"x":40,"y":42,"ready":1800,"end":4800}

@@ -185,7 +185,7 @@ On Standard and Veteran, computer players build a fleet, clear the crossing and 
 
 ## Match results
 
-After the whole match ends, click **Full results** on the F3 summary or press **Tab**. Switch tabs with the left and right arrows. Press **Esc** or **Tab** to return to the battlefield. This also works in Watch a Match. If you are eliminated early, the results stay hidden until the remaining players finish.
+After the whole match ends, click **Full results** on the F3 summary or press **Tab**. Switch tabs with the left and right arrows. Press **Esc** or **Tab** to return to the battlefield. This also works in Watch a Match. If you are eliminated early, the results stay hidden until the remaining players finish. The banner tracks surviving allies and shows the countdown in timed, hill and Wonder matches. Click the hill or Wonder countdown or press **Ctrl+H** to center the hill or cycle through active Wonders. Your usual visibility rules still apply.
 
 - **Score** shows the team outcome and each player's economy and army scores at exit. The total is the sum of the two minimap scores. The match objective determines victory.
   - In Regicide, **Status** shows who kept their command tank or how they were eliminated. An eliminated commander can still share a team win.
