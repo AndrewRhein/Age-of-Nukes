@@ -54,6 +54,8 @@ function yieldsTo(unit,other,tick){
  return !other.move
 }
 // Heavy tanks run over enemy infantry.
+// How far a squad's soldier may stray from the middle of its squad, in tiles.
+const SQUAD_LEASH=6
 const TRAMPLERS=new Set(['heavyTank','superTank'])
 export class World{
  constructor(room,allowGod=false){
@@ -389,13 +391,18 @@ export class World{
  recount(){
  for(let p of this.players){p.sites={};p.producers=0;p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
  this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);
+ // Squad soldiers hold a share of their order's population each, added up
+ // by kind and rounded up once: 15 riflemen are 10, and the fallen free theirs.
+ const heads=new Map()
+ const head=(p,k)=>{let n=heads.get(k);if(!n)heads.set(k,n=new Array(this.players.length).fill(0));n[p.id]++}
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
- let p=this.players[o.i];if(o.inside){p.used+=types[o.k].pop||1;continue}this.active.push(o);
+ let p=this.players[o.i];if(o.inside){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;continue}this.active.push(o);
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
  if(o.b){if(!o.build){if(types[o.k].producer)p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0)));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
- else if(!types[o.k].transient){p.used+=types[o.k].pop||1;this.army.push(o)}
+ else if(!types[o.k].transient){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;this.army.push(o)}
  }
+ for(const [k,n] of heads){const d=types[k];n.forEach((count,i)=>{if(count)this.players[i].used+=Math.ceil(count*d.pop/d.squad-1e-9)})}
  for(const p of this.players){if(p.god)p.cap=this.pop;if(p.used>p.record.peak)p.record.peak=p.used}
  refresh(this)
  }
@@ -434,7 +441,55 @@ export class World{
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
  orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=types[a.k].train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k]&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
- selection(i,c){return [...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.k!=='fpv'&&a.i===i&&a.hp>0)}
+ selection(i,c){
+  const list=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.k!=='fpv'&&a.i===i&&a.hp>0)
+  // A player's order to one soldier of a squad goes to the whole squad.
+  // Computer players already order their soldiers one by one.
+  if(this.players[i]?.bot||!list.some(a=>a.sq))return list
+  const squads=new Set(list.filter(a=>a.sq).map(a=>a.sq)),seen=new Set(list)
+  for(const a of this.army)if(a.sq&&squads.has(a.sq)&&a.i===i&&a.hp>0&&!a.inside&&!seen.has(a)){seen.add(a);list.push(a)}
+  return list
+ }
+ // A squad leaves its barracks a soldier at a time, as fast as the exit
+ // allows, then takes the rally order together. True once all are out.
+ muster(a,k){
+  const q=a.q[0],d=types[k],rally=a.rally
+  q.sq??=this.squads=(this.squads||0)+1
+  q.made??=0
+  a.rally=null
+  while(q.made<d.squad){
+   const u=this.spawn(a,k)
+   if(!u)break
+   u.sq=q.sq;q.made++
+  }
+  a.rally=rally
+  if(q.made<d.squad)return false
+  if(rally){
+   const ids=this.owned.filter(u=>u.sq===q.sq&&u.hp>0).map(u=>u.id)
+   this.command(a.i,{kind:'go',ids,x:Math.round(rally.x*100),y:Math.round(rally.y*100),target:rally.id})
+  }
+  return true
+ }
+ // Soldiers of a squad fight on their own but keep together: one that has
+ // drifted or chased too far from the rest comes back to its place beside
+ // them. Soldiers on an order of the player's keep to it.
+ keepSquads(){
+  const squads=new Map()
+  for(const a of this.army)if(a.sq&&a.hp>0&&!a.inside){let m=squads.get(a.sq);if(!m)squads.set(a.sq,m=[]);m.push(a)}
+  for(const [sq,m] of squads){
+   if((this.tick+sq)%10||m.length<2)continue
+   let cx=0,cy=0
+   for(const a of m){cx+=a.x;cy+=a.y}
+   cx/=m.length;cy/=m.length
+   m.forEach((a,n)=>{
+    if(a.job!=='idle'&&a.job!=='attack'&&a.job!=='advance')return
+    if(Math.hypot(a.x-cx,a.y-cy)<=SQUAD_LEASH)return
+    // On an attack-move it comes back fighting; otherwise it just comes back.
+    const x=clamp(cx+(n%5-2)*1.04,1,N-1),y=clamp(cy+(Math.floor(n/5)-1)*1.04,1,N-1)
+    this.order(a,round(x),round(y),null,a.job==='advance')
+   })
+  }
+ }
  // Ranks leave room for the widest hull; vehicle ranks get extra depth
  // for their length so a column does not drive nose to tail.
  spacing(group){
@@ -1274,7 +1329,7 @@ export class World{
  // God mode finishes the current order on its first step.
  if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k))<=0){
  const k=u.q[0].k
- if(!types[k].tech&&!this.spawn(u,k)){u.q[0].left=0;return}
+ if(!types[k].tech&&!(types[k].squad?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
  u.q.shift()
  if(types[k].tech){
   p.tech[k]=true;complete(this,u,'study',k)
@@ -1590,6 +1645,7 @@ export class World{
   carryWay(this,o,x,y,angle,N)
  }
  air.separate(this)
+ this.keepSquads()
  // Limit displacement over the whole tick, regardless of crowd size.
  // Passing traffic yields to a stationary worker, guard or firing line.
  // Parked units told nothing in particular give way to a friend that has

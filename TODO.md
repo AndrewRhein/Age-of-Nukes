@@ -110,3 +110,34 @@ These requests supersede older rules in the play guide. Check items off when the
 ## For ChatGPT (not Claude)
 
 - [ ] Rebuild the resource nodes and trees.
+
+## Playtest, Dec 27 (afternoon)
+
+### Squads (in progress)
+
+- [ ] Rifle squads, for testing: a squad of 15 riflemen for 10 population. Each shoots, runs and moves independently, but stays together as a unit (the shape of the formation can stretch a bit as they move or fight). Hordes of infantry that tanks can rip to shreds (run over, blasted apart) but that pack a punch by numbers. The BFME2 concept, not its exact system.
+
+### Airports (next, after squads)
+
+- [ ] Airports - have a cancel button so they can stop sending out the planes.
+- [ ] Planes should heal while in the airports.
+- [ ] Planes should have double the health.
+- [ ] A single SAM missile should be able to shoot down ~2 bombers if they're flying through its area of detection, an AA gun should be able to shoot down ~1. But not crazy amounts.
+- [ ] Make sure all planes, including the Iran kamikaze planes, are flying, not just floating.
+
+### Later list (after airports, in this order)
+
+- [ ] Reduce artillery range by 20%.
+- [ ] Make oil pumps last 1.5x as long.
+- [ ] Make all vehicles 20% more expensive.
+- [ ] All infantry 30% cheaper but 15% less health and damage.
+- [ ] Add diagonal walls and gates. They don't happen currently.
+
+### To do (after airports)
+
+- [ ] Tanks are spazing out, jittering all over while fighting. In general, they should only move when they actually move. They shouldn't just zip around while fighting. If they're pursuing or were told to go somewhere, they should be moving. They should never slide.
+- [ ] Reduce rate of fire of all vehicles by 20%, and movement speed by 15%.
+- [ ] Reduce artillery damage to buildings by 20%.
+- [ ] Make all buildings double their health or damage resistance.
+- [ ] Roads look absolutely awful now. There are spaces between each road segment now. Make it fit into the building's footprint. Make the footprint ~20% bigger though.
+- [ ] Make scout dogs be produced at the town center, not from barracks.

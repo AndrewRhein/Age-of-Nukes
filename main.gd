@@ -2054,6 +2054,19 @@ func id_set(ids):
  for id in ids:found[id]=true
  return found
 
+# A squad is picked as one: every soldier of a picked soldier's squad
+# joins the selection (row 36 holds the squad, 0 for none).
+func squad_of(u)->int:
+ return int(u[36]) if u.size()>36 else 0
+func whole_squads():
+ var squads={}
+ for id in selected:
+  if units.has(id) and squad_of(units[id]):squads[squad_of(units[id])]=true
+ if squads.is_empty():return
+ var have=id_set(selected)
+ for id in units:
+  var u=units[id]
+  if not have.has(id) and own(u) and squads.has(squad_of(u)):selected.append(id)
 func select_box(rect,add):
  survey=0
  if not add:selected=[]
@@ -2064,6 +2077,7 @@ func select_box(rect,add):
   var u=units[id]
   if existing.has(id) or not own(u) or u[1]=="fpv" or db.types[u[1]].get("b",false):continue
   if rect.has_point(band(u)[0]):selected.append(id)
+ whole_squads()
 
 # Control groups, AOE2 style: Ctrl+number stores the selection (Ctrl+Shift
 # adds to the group), the number selects the group, Shift+number adds it to
@@ -2320,10 +2334,13 @@ func choose(p,double=false):
   if double and own(u):
    for o in units.values():
     if own(o) and o[1]==u[1] and on_screen(Vector2(o[3],o[4]),0):selected.append(int(o[0]))
-  elif selected.has(id):selected.erase(id)
+  elif selected.has(id):
+   var squad=squad_of(u)
+   selected=selected.filter(func(s):return s!=id and not (squad and units.has(s) and squad_of(units[s])==squad))
   elif not add or own(u):
    if add and selected and (not own(one()) or db.types[one()[1]].get("b",false)!=db.types[u[1]].get("b",false) or db.types[u[1]].get("b",false) and u[1]!=one()[1]):selected=[]
    selected.append(id)
+   whole_squads()
   if own(u):desk.cue.play(self,"select")
  refresh()
 func pipe_point(j):

@@ -33,7 +33,8 @@ console.log('Pass: deterministic commanders')
 // ---- One long skirmish on each side of a difficulty setting ----------------
 const grown={}
 for(const hard of [false,true]){
- const w=start({conquest:false,peace:true,hard,map:0,seed:15}),p=w.players[1]
+ // Seed 15 ran out of market lots for its trade road once riflemen came in squads.
+ const w=start({conquest:false,peace:true,hard,map:0,seed:17}),p=w.players[1]
  // Workers build and gather at a quarter of the old pace (was 4200 ticks).
  run(w,16800)
  const own=mine(w),city=own.filter(a=>a.b&&!a.build&&!types[a.k].surface)

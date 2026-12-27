@@ -7,7 +7,7 @@ import {T} from './sim.mjs'
 // never planned sites, FPVs, stocks or queues. Round each category once.
 const weights=new Map(Object.values(types).map(d=>[d.k,{
  side:['Economy','Civil'].includes(d.category)?0:1,
- value:(d.cost||[]).reduce((sum,v)=>sum+v,0)
+ value:(d.cost||[]).reduce((sum,v)=>sum+v,0)/(d.squad||1)
 }]))
 const stranded=(w,u)=>u.inside&&!(w.ids[u.inside]?.hp>0)
 export function scores(w,i){
@@ -54,7 +54,7 @@ export class Results{
     if(cityBuilding(d))buildings++
     continue
    }
-   pop+=d.pop||1
+   pop+=(d.pop||1)/(d.squad||1)
    if(u.k==='worker')workers++
    if(military(d)){
     if(d.air)air++
@@ -63,6 +63,8 @@ export class Results{
    }
   }
   const [economy,army]=scores(w,p.id)
+  // Squad soldiers each hold a share of their order's population.
+  pop=Math.ceil(pop-1e-6)
   Object.assign(row,{end:w.tick,land,air,navy,workers,pop,buildings,economy,army,
    total:economy+army,peak:Math.max(row.peak,pop),era:p.era,known:upgrades(p),
    researched:upgrades(p)-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})

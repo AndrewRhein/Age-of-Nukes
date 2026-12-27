@@ -82,7 +82,7 @@ assert.equal(s(RU,'refinery').cost[4],3500);assert.equal(s(RU,'humvee'),types.hu
  else assert.fail('No opening for the oil check')
 }
 // ---- China
-assert.equal(price({civ:CN},'rifle')[0],40);near(s(CN,'rifle').time,2.4);assert.equal(s(CN,'home').capacity,10);assert.equal(s(CN,'flats').capacity,30)
+assert.equal(price({civ:CN},'rifle')[0],360);near(s(CN,'rifle').time,14.4);assert.equal(s(CN,'home').capacity,10);assert.equal(s(CN,'flats').capacity,30)
 {
  const w=match(CN),u=match(UK);assert(w.players[0].cap>=u.players[0].cap+6)
  const p=w.players[0],q=w.players[1],full=price(p,'guns')
@@ -99,6 +99,7 @@ for(const [civ,rate] of [[JP,1.25],[DE,1.2],[UK,1]]){
  const w=match(civ);setEpoch(w.players[0],2)
  const a=w.add(0,'mill',60.5,60.5);w.recount();w.command(0,{kind:'train',ids:[a.id],what:'tank'})
  const left=a.q[0].left;run(w,20);near(left-a.q[0].left,20*rate)
+ w.add(0,'flats',66.5,60.5);w.recount() // room for a rifle squad's 10 population
  const c=w.owned.find(o=>o.i===0&&o.k==='camp');w.command(0,{kind:'train',ids:[c.id],what:'rifle'});const l=c.q[0].left;run(w,5);assert.equal(l-c.q[0].left,5)
 }
 // ---- Germany

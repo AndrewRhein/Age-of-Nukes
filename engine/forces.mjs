@@ -31,7 +31,8 @@ export function raiseForces(w,p,m,s){
   if(!d||requirement(p,d,types)||!affordable(p,k,reserve))return false
   if(d.tech&&(p.tech[k]||queued.has(k)))return false
   // Soldiers leave room for the workers and trucks that pay for them.
-  const held=d.damage&&k!=='worker'&&!under?Math.min(10,Math.max(0,(m.crew||0)-n('worker')))*(s.age>6)+Math.max(0,(m.haul||0)-n('trade')):0
+  // With a trade road planned, a few places wait for its trucks.
+  const held=d.damage&&k!=='worker'&&!under?Math.min(10,Math.max(0,(m.crew||0)-n('worker')))*(s.age>6)+Math.max(m.trade&&!n('trade')?4:0,(m.haul||0)-n('trade')):0
   if(!d.tech&&(p.used+p.pending+(d.pop||1)+held>p.cap||p.used+p.pending+(d.pop||1)+held>m.limit))return false
   const before=a.q.length
   w.command(p.id,{kind:'train',ids:[a.id],what:k,x:0,y:0})
@@ -74,7 +75,8 @@ export function raiseForces(w,p,m,s){
  const scarce=[0,1,2,3,4].map(r=>Math.max(.12,Math.min(2,Math.sqrt(((m.want[r]??(r===3?350:400))+200)/(p.stock[r]+200))*(p.stock[r]>(m.want[r]??400)*4?.4:1))))
  // Near the population limit every place has to go to a better unit.
  const crowd=p.used/m.limit,seat=crowd>.85?80:crowd>.6?45:22
- const price=k=>paid(p,k).reduce((t,v,r)=>t+v*[1,1,1.4,2,1][r]*scarce[r],0)+(types[k].pop||1)*seat
+ // Per soldier: one order of a squad brings several.
+ const price=k=>(paid(p,k).reduce((t,v,r)=>t+v*[1,1,1.4,2,1][r]*scarce[r],0)+(types[k].pop||1)*seat)/(types[k].squad||1)
  const options=new Map()
  for(const a of ready)for(const k of types[a.k].train){
   const d=types[k]
@@ -99,7 +101,7 @@ export function raiseForces(w,p,m,s){
  let value=500
  for(const u of s.army)value+=worth(u.k)
  const owed=k=>(plan.get(k)||0)*value-n(k)*worth(k)
- const strength=s.army.reduce((t,u)=>t+(types[u.k].pop||1),0),enemy=foes(m,e=>armed(e)&&!e.b).length
+ const strength=s.army.reduce((t,u)=>t+(types[u.k].pop||1)/(types[u.k].squad||1),0),enemy=foes(m,e=>armed(e)&&!e.b).length
  // Early on an army only has to be big enough. Growth comes first.
  const quota=w.room.conquest?Infinity:Math.max(6+(s.age-1.5)*(m.keen?9:7),enemy*1.15+6)
  if(strength>quota&&p.stock[0]<900&&s.workers.length<crew*.9&&!under)return
@@ -116,7 +118,9 @@ export function raiseForces(w,p,m,s){
    if(train(a,k,reserve,deep))break
   }
   // A barracks with spare food keeps the ranks full.
-  if(a.k==='camp'&&!a.q.length&&p.stock[0]>Math.max(420,(hold?.[0]||0)+200)&&!m.plan.get('rifle'))train(a,options.get('mg')>options.get('rifle')?'mg':'rifle')
+  // A rifle squad takes 10 population at once, so it waits for room to spare.
+  const spare=p.cap-p.used-p.pending
+  if(a.k==='camp'&&!a.q.length&&p.stock[0]>Math.max(420,(hold?.[0]||0)+200)&&!m.plan.get('rifle'))train(a,options.get('mg')>options.get('rifle')&&spare>2||spare<types.rifle.pop+12?'mg':'rifle')
  }
 }
 

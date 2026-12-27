@@ -4,6 +4,8 @@ import {spec} from './doctrine.mjs'
 
 // How much harder one kind of weapon hits one kind of target. Direct fire
 // uses this for every round. Computer players read the same numbers.
+// Share of a tank round's power that reaches each soldier in its blast.
+const BLAST=.6
 export function advantage(k,against){
  const d=types[k],v=types[against]
  let f=1
@@ -75,6 +77,13 @@ export function land(w,h){
  }
  if(d.splash)for(const v of w.nearby(t,d.splash)){
   if(v!==t&&v.hp>0&&Math.hypot(t.x-v.x,t.y-v.y)<d.splash&&w.can(u,v))hurt(v,power*.38)
+ }
+ // A tank's high-explosive round throws soldiers around it off their feet:
+ // full blast at the burst, half at the edge. Vehicles and buildings shrug it off.
+ if(d.blast)for(const v of w.nearby(t,d.blast)){
+  if(v===t||v.hp<=0||v.inside||!foot(v))continue
+  const r=Math.hypot(t.x-v.x,t.y-v.y)
+  if(r<d.blast&&w.can(u,v))hurt(v,power*BLAST*(1-.5*r/d.blast))
  }
  if(t.hp<=0||t.inside)return
  hurt(t,power)

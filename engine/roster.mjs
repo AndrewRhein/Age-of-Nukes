@@ -84,7 +84,10 @@ unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Righ
 unit('fishing','Fishing boat','boat','port',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})
 unit('cargo','Container vessel','ship','port',325,.8,14,0,0,0,[0,100,55],12,'Right-click another naval yard. Brings Steel home.',{sea:true,pop:2})
 category=categories[1]
-unit('rifle','Rifleman','rifle','camp',86,2.7,10,4.3,10,8,[50,0,0,0,4],3,'General infantry. Can engage aircraft.',{anti:true})
+// Riflemen train as a squad: one order brings 15 soldiers for 10 population,
+// at a little over half the price of 15 trained one by one. Each soldier
+// fights on its own; the squad takes orders and keeps together as one.
+unit('rifle','Rifleman','rifle','camp',86,2.7,10,4.3,10,8,[450,0,0,0,36],18,'Squad of 15 riflemen that train, move and take orders together. General infantry. Can engage aircraft.',{anti:true,squad:15,pop:10})
 unit('mg','Machine gunner','rifle','camp',98,2.6,11,5.3,8,4,[75,0,0,0,6],5,'Rapid fire against groups of infantry.',{against:'foot'})
 unit('rocket','Anti-tank infantry','rocket','camp',73,2.6,11,6.3,38,22,[90,0,6,0,9],6,'Strong against armor and structures.',{age:1})
 unit('manpad','Anti-air infantry','rocket','camp',71,2.6,14,8,40,16,[100,0,7,0,10],7,'Shoulder-launched air defense.',{anti:true,only:'air',age:1})
@@ -185,6 +188,13 @@ export const price=(p,k)=>{
 }
 export const sight=(o,p)=>o.build?3:spec(p,o.k).vision+(p.tech.sensors?2:0)
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
+// Tanks fire high-explosive rounds that hurt every soldier near the burst
+// (engine/ballistics.mjs land): blast radius in tiles.
+for(const [k,r] of [['lightTank',1.1],['tank',1.4],['heavyTank',1.7],['superTank',2.2],['destroyer',1.2]])if(types[k])types[k].blast=r
 export const QUEUE_LIMIT=25
+// Soldiers that one order trains (a squad), and each one's share of the
+// order's population and price.
+export const members=k=>types[k]?.squad||1
+export const share=k=>(types[k]?.pop||1)/members(k)
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 export const canBuild=(u,d)=>u.k==='worker'||u.k==='engineer'&&['Defense','Infrastructure'].includes(d.category)

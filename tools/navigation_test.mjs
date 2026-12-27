@@ -243,8 +243,10 @@ for(const kind of ['camp','apc','bunker','fort']){
  attempt()
  assert(!base.q.length&&!base.passengers.length)
  const out=w.owned.filter(u=>u.k==='rifle')
- assert.equal(out.length,recruit?1:3)
- assert(out.every(a=>!a.inside&&!w.block[cell(a.x,a.y)]&&a.y>=high))
+ assert.equal(out.length,recruit?15:3) // a barracks trains a squad of 15
+ // Past the gate, or around the outside of the walls for a squad that fills it.
+ const beyond=a=>a.y>=high||recruit&&(a.x<low-1||a.x>high+1||a.y<low-1)
+ assert(out.every(a=>!a.inside&&!w.block[cell(a.x,a.y)]&&beyond(a)))
  assert.equal(new Set(out.map(a=>cell(a.x,a.y))).size,out.length)
 }
 {

@@ -46,6 +46,11 @@ export function begin(w,u,o){
     own=true
     if(!v.move)stepAside(w,v,(x,y)=>covers(o,{x,y}))
    }
+   // Our own boats moored on a shore plot sail off it to open water.
+   for(const v of w.owned)if(v.i===u.i&&!v.b&&!v.inside&&v.hp>0&&types[v.k].sea&&!v.move&&covers(o,v)){
+    own=true
+    sailOff(w,v,o)
+   }
    const silent=own&&!w.owned.some(v=>v.i!==u.i&&ground(v)&&covers(o,v))
    if(blocker.i===u.i&&blocker.job==='build'&&blocker.target===o.id&&blocker!==u){
     // Back away to let the builder inside exit. Only members of the
@@ -81,6 +86,17 @@ export function begin(w,u,o){
 // site, or parked on the next few cells of a builder's route to one,
 // walks to the nearest open cell clear of both. Units on the move pass
 // by themselves, and other builders of the same site use their own rule.
+function sailOff(w,v,o){
+ const x0=Math.floor(v.x),y0=Math.floor(v.y)
+ for(let r=1;r<=8;r++)for(let y=y0-r;y<=y0+r;y++)for(let x=x0-r;x<=x0+r;x++){
+  if(Math.max(Math.abs(x-x0),Math.abs(y-y0))!==r||x<1||y<1||x>=N-1||y>=N-1)continue
+  const j=x+N*y
+  if(!w.walkable(v,j)||w.block[j]||covers(o,{x:x+.5,y:y+.5}))continue
+  w.order(v,x+.5,y+.5,null,false)
+  return true
+ }
+ return false
+}
 const ground=v=>!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&!types[v.k].sea
 const parked=v=>!v.move&&!v.path?.length&&['idle','attack','returnPost'].includes(v.job)
 export function stepAside(w,v,keep){
