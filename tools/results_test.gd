@@ -15,6 +15,15 @@ func button(text):
   if n is Button and n.text==text:return n
  return null
 
+func timeline_key(key,repeat=false):
+ var event=InputEventKey.new()
+ event.keycode=key
+ event.pressed=true
+ event.echo=repeat
+ root.push_input(event,true)
+ event.pressed=false
+ root.push_input(event,true)
+
 func point_at(panel,fraction,button_index=0):
  var event=InputEventMouseButton.new() if button_index else InputEventMouseMotion.new()
  event.position=panel.graph.position+panel.graph.size*Vector2(fraction,.5)
@@ -61,6 +70,8 @@ func check():
  if not button("Results"):return false
  button("Results").pressed.emit()
  for resolution in [Vector2(1280,720),Vector2(1920,1080)]:
+  root.size=Vector2i(resolution)
+  root.content_scale_size=Vector2i(resolution)
   game.size=resolution
   game.ui.size=resolution
   for j in 6:
@@ -92,6 +103,14 @@ func check():
     if panel.sample_index!=1:return false
     panel.legend[1].pressed.emit()
     if panel.highlight!=1 or panel.sample_index!=1:return false
+    press(KEY_RIGHT)
+    if game.results_tab!=0:return false
+    press(KEY_LEFT)
+    await process_frame
+    panel=game.ui.get_child(0)
+    if not panel.pinned or panel.sample_index!=1 or panel.highlight!=1 or not panel.legend[1].button_pressed:
+     printerr("Lost the pinned comparison when returning from Score")
+     return false
     point_at(panel,.98,MOUSE_BUTTON_LEFT)
     if panel.pinned or panel.sample_index!=2 or not panel.stamp.text.contains("0:20.5"):return false
     point_at(panel,.98,MOUSE_BUTTON_WHEEL_UP)
@@ -102,6 +121,19 @@ func check():
     await process_frame
     panel.legend[1].pressed.emit()
     if panel.highlight!=-1:return false
+    timeline_key(KEY_HOME)
+    timeline_key(KEY_UP)
+    if not panel.pinned or panel.sample_index!=0:return false
+    timeline_key(KEY_DOWN)
+    if panel.sample_index!=1:return false
+    timeline_key(KEY_END)
+    if panel.sample_index!=2:return false
+    timeline_key(KEY_UP)
+    timeline_key(KEY_SPACE)
+    timeline_key(KEY_SPACE,true)
+    if panel.pinned or panel.sample_index!=1:return false
+    point_at(panel,.98)
+    if panel.sample_index!=2:return false
    elif panel.stripes.size()!=12 or panel.values(0).size()!=(6 if j==0 else 5):return false
    elif j==0 and (panel.values(0)[0]!="Won" or panel.values(1)[0]!="Lost"):return false
    elif j==0:
@@ -114,7 +146,17 @@ func check():
  if game.results_tab!=0:return false
  press(KEY_LEFT)
  if game.results_tab!=5:return false
+ timeline_key(KEY_HOME)
+ game.ui.get_child(0).legend[0].pressed.emit()
+ game.size=Vector2(1280,720)
+ game.ui.size=game.size
+ game.ui_tag=""
+ game.refresh()
+ await process_frame
+ var resized=game.ui.get_child(0)
+ if not resized.pinned or resized.sample_index!=0 or resized.highlight!=0:return false
  press(KEY_ESCAPE)
+ if game.timeline_pin!=-1 or game.timeline_highlight!=-1:return false
  if game.results_tab!=-1 or not button("Results") or game.showing_menu:return false
  game.session.watch=true
  game.state.win=-2
@@ -157,6 +199,8 @@ func check():
  game.state.results.rows[2].timeValue=20149
  game.state.results.rows[2].investment=20149
  for resolution in [Vector2(1280,720),Vector2(1920,1080)]:
+  root.size=Vector2i(resolution)
+  root.content_scale_size=Vector2i(resolution)
   game.size=resolution
   game.ui.size=resolution
   game.show_results(0)

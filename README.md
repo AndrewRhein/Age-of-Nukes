@@ -196,7 +196,8 @@ After the whole match ends, click **Full results** on the F3 summary or press **
 - **Economy** totals deliveries, fishing, trade, pumped oil and tax income. Starting supplies, refunds and market purchases are excluded.
 - **Technology** shows when each era began. **Known / total** uses the same national limits as F5 and includes starting upgrades. **Researched** counts only upgrades completed during the match.
 - **Society** compares population at exit, peak population, workers and completed buildings.
-- **Timeline** plots population in game time up to each player's exit. Move over the graph to compare exact counts at the nearest recorded time. Click to pin or release the cursor, or use the mouse wheel to step between samples. Click a commander to highlight their line, then click again to compare everyone.
+- **Timeline** plots population in game time up to each player's exit. Move over the graph to compare exact counts at the nearest recorded time. Click or press **Space** to pin or release the cursor. Use the mouse wheel or **Up** and **Down** to step between samples. **Home** and **End** jump to the first and last samples. Click a commander to highlight their line, then click again to compare everyone.
+  - A pinned time and highlighted commander stay selected when you resize or visit another results tab. Returning to the battlefield clears both.
   - The heading shows command tank losses, hill control and hold time, the leading Wonder countdown or the time remaining in a timed match. Samples start ten game seconds apart and spread out in long matches. A brief contest or change of lead between samples may not appear.
   - **Out** means the commander had already left at that time. Hover over their name to see their peak population, exit time and reason.
 

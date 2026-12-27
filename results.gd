@@ -15,7 +15,7 @@ const NOTES=[
  "Gross income includes worker deliveries, fishing, trade, pumps and taxes. Starting supplies and market exchanges are excluded.",
  "Known includes starting upgrades. The total excludes national restrictions. Researched counts only upgrades completed during play.",
  "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
- "Hover for population. Click to pin or release. Scroll one sample at a time. Select a commander to highlight their line."]
+ "Hover for population. Click or press Space to pin or release. Scroll or use Up and Down to step. Select a commander to highlight their line."]
 const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt"}
 var victory
 var score_column=""
@@ -187,6 +187,7 @@ func table(area):
 
 func select_line(i):
  highlight=-1 if highlight==i else i
+ g.timeline_highlight=highlight
  for j in legend.size():legend[j].button_pressed=j==highlight
  queue_redraw()
 
@@ -216,6 +217,7 @@ func sample_objective(sample):
 
 func inspect_sample(index):
  sample_index=index
+ g.timeline_pin=index if pinned else -1
  var sample=g.state.results.history[index]
  var tick=ticks[index]
  stamp.text="Population   ·   %s.%d"%[clock(tick),tick%10]+("   ·   Pinned" if pinned else "")
@@ -225,12 +227,29 @@ func inspect_sample(index):
   counts[i].text="Out" if tick>row.end else str(int(row.pop if tick==row.end else sample[i+1]))
  queue_redraw()
 
+func pin_sample(index):
+ pinned=true
+ inspect_sample(clampi(index,0,ticks.size()-1))
+
+func _unhandled_key_input(event):
+ if tab!=5 or ticks.is_empty() or not event.pressed:return
+ match event.keycode:
+  KEY_UP:pin_sample(sample_index-1)
+  KEY_DOWN:pin_sample(sample_index+1)
+  KEY_HOME:pin_sample(0)
+  KEY_END:pin_sample(ticks.size()-1)
+  KEY_SPACE:
+   if not event.echo:
+    pinned=not pinned
+    inspect_sample(sample_index)
+  _:return
+ get_viewport().set_input_as_handled()
+
 func _gui_input(event):
  if tab!=5 or ticks.is_empty() or not event is InputEventMouse or not graph.has_point(event.position):return
  var click=event is InputEventMouseButton and event.pressed
  if click and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-  pinned=true
-  inspect_sample(clampi(sample_index+(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1),0,ticks.size()-1))
+  pin_sample(sample_index+(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1))
   accept_event()
   return
  if click and event.button_index==MOUSE_BUTTON_LEFT:pinned=not pinned
@@ -274,7 +293,10 @@ func timeline(area):
   # defeated player's line all the way to zero at the end of the game.
   points.append(Vector2(graph.position.x+rows[i].end/duration*graph.size.x,graph.end.y-float(rows[i].pop)/ceiling*graph.size.y))
   paths.append(points)
- if not ticks.is_empty():inspect_sample(ticks.size()-1)
+ if g.timeline_highlight>=0 and g.timeline_highlight<legend.size():select_line(g.timeline_highlight)
+ if not ticks.is_empty():
+  if g.timeline_pin>=0:pin_sample(g.timeline_pin)
+  else:inspect_sample(ticks.size()-1)
 
 func plot(i,colour):
  var points=paths[i]

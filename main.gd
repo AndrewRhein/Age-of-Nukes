@@ -78,7 +78,16 @@ var dragging=false
 var pan=false
 var minimoving=false
 var epilogue=0.
-var results_tab=-1
+# The report controls are rebuilt on resize and tab changes. Keep the
+# comparison until the report closes, independent of the game snapshot.
+var timeline_pin=-1
+var timeline_highlight=-1
+var results_tab=-1:
+ set(value):
+  results_tab=value
+  if value<0:
+   timeline_pin=-1
+   timeline_highlight=-1
 const Results=preload("res://results.gd")
 var drag_from=Vector2.ZERO
 var origin
