@@ -384,6 +384,14 @@ func check_modes(game):
  game._unhandled_input(e)
  if game.centered!=Vector2(72,72) or game.room_mode({"victory":"hill"})!="King of the Hill":return false
  if game.hill_status(game.state.hill)!="Hill   ·   Team 2   ·   Contested   ·   1:00   ·   Ctrl+H":return false
+ var saved_size=game.size
+ for size in [Vector2(1024,600),Vector2(1280,720),Vector2(1920,1080)]:
+  game.size=size
+  for hint in [true,false]:
+   var strip=game.objective_rect(hint)
+   if strip.end.x>size.x-299 or strip.end.y>size.y-game.panel_y:return false
+   if hint and strip.intersects(Rect2(12,42,470,56)):return false
+ game.size=saved_size
  var canvas=RingCanvas.new()
  game.draw_hill(canvas,Vector2.ZERO,36.,18.,false)
  if canvas.scale!=Vector2.ONE or canvas.arcs.size()!=3 or canvas.arcs[0][1]!=.5:return false

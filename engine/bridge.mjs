@@ -85,6 +85,7 @@ function terrain(){
 function start(r,id=0,large=false,solo=false){
  replay=null
  watch=!!r.watch;lost=r.players.map(()=>0);board=[];pulse=[]
+ if(solo&&r.mode)Object.assign(r,lobby.modeRules(r.mode))
  survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
  explored=new Uint8Array(N*N)
  explored.fill(r.reveal===1?108:0)
@@ -143,6 +144,14 @@ function breaks(world,player){
  return pipeBreaks(world,player,placement)
 }
 function report(news,units){
+ if(w.hill)news.hill=w.hill
+ if(w.wonder)news.wonder=w.wonder
+ if(room.regicide){
+  // Start from visible rows, including unchanged ones on the delta connection.
+  news.commandTanks=units.filter(u=>w.players[u[2]].commandTank===u[0]).map(u=>u[0])
+  const tank=w.ids[w.players[seat].commandTank]
+  if(tank&&tank.hp>0)news.commandFocus=tank.inside||tank.id
+ }
  if(!changes){send(news);return}
  // A corrected timeline may reuse ids, so the client starts over too.
  if(news.correction)told.clear()
@@ -214,14 +223,6 @@ function snapshot(){
   // A viewer only needs the news that concerns the whole match.
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500}
- if(w.hill)news.hill=w.hill
- if(w.wonder)news.wonder=w.wonder
- if(room.regicide){
-  // Start from visible rows, including unchanged ones on the delta connection.
-  news.commandTanks=units.filter(u=>w.players[u[2]].commandTank===u[0]).map(u=>u[0])
-  const tank=w.ids[p.commandTank]
-  if(tank&&tank.hp>0)news.commandFocus=tank.inside||tank.id
- }
  report(news,units)
 }
 async function api(op,extra={}){
@@ -290,9 +291,9 @@ async function handle(m){
   for(const p of players)if(p.title){p.name=p.title;delete p.title}
   // Benchmarks and scripted scenarios keep their fixed maps and rules.
   const custom=!m.stress&&!m.front
-  const mode=custom&&!m.city?lobby.modeRules(m.mode):{}
-  start({front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
-   ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{},...mode},0,m.stress,true)
+  const mode=custom&&!m.city?m.mode:0
+  start({mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
+   ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='preview'){
   // Setup screen map preview: terrain only, no units or resources.
   const count=Math.max(2,Math.min(MAX_SEATS,m.count|0||2))

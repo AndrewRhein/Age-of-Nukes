@@ -303,6 +303,17 @@ function contest(mode,teams=[0,0]){
  assert.equal(w.win,0)
  assert(plan.decided)
 }
+// Winning by elimination on the very last tick must not mark an
+// unrelated Wonder as the deciding objective in the final report.
+for(const mode of [8,9]){
+ const {w,labs}=contest(mode)
+ project(w,0,labs[0])
+ w.tick=w.wonder.sites[0].end-1
+ w.command(1,{kind:'giveup'})
+ w.step()
+ assert.equal(w.win,0)
+ assert(!w.wonder.decided)
+}
 for(const mode of [8,9])for(const allied of [false,true]){
  const {w,labs}=contest(mode,allied?[2,2,1]:[0,0,0])
  project(w,1,labs[1])

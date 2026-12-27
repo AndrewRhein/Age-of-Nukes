@@ -1257,10 +1257,12 @@ func map_controls():
   var r=Rect2(x1+entry[1],y+entry[2],35,35)
   var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else NAMES[k]
   var help=HINTS[k]
-  if k=="homebase":
+  if k=="homebase" and g.state.has("commandFocus"):
+   tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
+   help="Protect your last producer and your command tank. Ctrl+H finds the tank."
+  elif k=="homebase":
    tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
    help="Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls."
-   if g.state.has("commandFocus"):help="Protect your last producer and your command tank. Ctrl+H finds the tank."
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
   icon(k,r.grow(-4))

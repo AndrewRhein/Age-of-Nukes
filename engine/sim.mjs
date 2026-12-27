@@ -1489,7 +1489,7 @@ export class World{
  }
  // The first deadline can belong to multiple seats. Resolve them together
  // after damage, resignations and producer losses, never by command order.
- scoreWonders(){
+ scoreWonders(live){
   const plan=this.wonder
   plan.sites=plan.sites.filter(site=>{
    const p=this.players[site.i]
@@ -1502,7 +1502,7 @@ export class World{
    return true
   })
   const first=plan.sites[0]
-  if(this.win!==-1||!first||this.tick<first.end)return
+  if(this.win!==-1||!first||this.tick<first.end||live.every(p=>this.allied(p.id,live[0].id)))return
   this.win=plan.sites.some(s=>s.end===first.end&&!this.allied(first.i,s.i))?-2:first.i
   plan.decided=true
  }
@@ -1627,9 +1627,11 @@ export class World{
  });
  this.fx=this.fx.filter(f=>this.tick-f.t<10);this.recount();
  const live=this.players.filter(p=>!p.dead)
+ // Score special objectives after casualties and before the final report.
+ // A sole surviving alliance wins outright, even on an objective deadline.
+ if(this.hill&&live.some(p=>!this.allied(p.id,live[0].id)))this.scoreHill(live)
+ if(this.wonder&&this.wonder.sites.length)this.scoreWonders(live)
  if(!live.length)this.win=-2
  else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
- else if(this.hill)this.scoreHill(live)
- if(this.wonder&&this.wonder.sites.length)this.scoreWonders()
  }
 }

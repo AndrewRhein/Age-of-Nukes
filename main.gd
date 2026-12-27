@@ -306,9 +306,9 @@ func receive(p):
   if page in ["setup","host"] or in_room():show_preview(p)
  elif p.has("init"):
   session=p
-  wonder_index=0
   deck.reset()
   watch.reset()
+  wonder_index=0
   formation="unit"
   intent=""
   motion.reset(p.online)
@@ -2447,7 +2447,7 @@ func paint():
   box(12,78+extra,205,24,INK)
   caption("GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)
  if state.get("chat",[]):draw_chat(105+extra)
- draw_strategic()
+ draw_strategic(not note.is_empty())
 
 # Everything that draws writes to hud. Lend that name to another canvas.
 func on_canvas(canvas,draw):
@@ -3581,11 +3581,19 @@ func draw_hill(canvas,point,rx,ry,mini):
   canvas.draw_arc(Vector2.ZERO,rx+3. if mini else rx+7.,-PI*.5,-PI*.5+TAU*h.held/h.goal,96,Color.WHITE,2.,true)
  canvas.draw_set_transform(Vector2.ZERO)
 
-func draw_strategic():
+# Leave the right edge for player controls or the spectator table.
+# On narrow screens move below field messages while a build hint is up.
+func objective_rect(has_note):
+ var x=size.x-470-(watch.W+8 if watch.on() else 304)
+ var y=42.
+ if has_note and x<490:y=size.y-panel_y-(114 if chatting else 40)
+ return Rect2(x,y,458,30)
+
+func draw_strategic(has_note=false):
  if (state.has("hill") or state.has("wonder")) and state.win==-1 and not state.dead:
-  var x=size.x-470-(watch.W+8 if watch.on() else 0)
-  box(x,42,458,30,INK)
-  caption(wonder_status() if state.has("wonder") else hill_status(state.hill),Vector2(x+12,63),15,GOLD,434)
+  var r=objective_rect(has_note)
+  box(r.position.x,r.position.y,r.size.x,r.size.y,INK)
+  caption(wonder_status() if state.has("wonder") else hill_status(state.hill),r.position+Vector2(12,21),15,GOLD,434)
  var banners=[]
  var deadline=state.get("deadline")
  if deadline and deadline.end>state.tick:
