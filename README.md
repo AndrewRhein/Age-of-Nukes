@@ -89,11 +89,11 @@ The scores above the map measure your current investment. Economy counts complet
 
 ## Nation panel
 
-Click the flag beside the era, press **F3** or open **F2 → Nation** during a match. The panel shows your nation's bonuses, limitations and special units with their local prices. In Watch a Match it follows the player you are watching.
+Click the flag beside the era, press **F5** or open **F2 → Nation** during a match. The panel shows your nation's bonuses, limitations and special units with their local prices. In Watch a Match it follows the player you are watching.
 
 Each row tracks research for one branch. A green check means complete, three dots mean queued, a lock marks a prerequisite and a construction icon means you need the production building. A red cross marks a permanent national restriction. Those upgrades are excluded from the totals, including when starting in a later era.
 
-Hover for requirements and costs. Select an upgrade to find its producer, or a worker if the building is missing. Iran's sea mine is a naval order. Its card locates a minelayer if you have one. Press **Esc** or **F3** to return to the battlefield.
+Hover for requirements and costs. Select an upgrade to find its producer, or a worker if the building is missing. Iran's sea mine is a naval order. Its card locates a minelayer if you have one. Press **Esc** or **F5** to return to the battlefield.
 
 ## Civilian orders and gathering
 

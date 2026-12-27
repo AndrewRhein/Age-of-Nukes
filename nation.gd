@@ -2,13 +2,25 @@ extends RefCounted
 
 # Read the same baked doctrine, national prices and roster used by the
 # production buttons. No separate nation list or knowledge of opposing seats.
-static func special_units(deck):
+static func roster(deck):
+ if deck.nation_rosters.has(deck.faction):return deck.nation_rosters[deck.faction]
  var keys=[]
  for k in deck.db.types:
   var d=deck.db.types[k]
   if d.has("only_for") and not d.get("tech",false) and not d.get("b",false) and deck.offered(k):
    keys.append(k)
- return keys
+ var branches=[]
+ for tab in deck.TREE_COLUMNS.size()-1:
+  var tech=[]
+  for cell in deck.tree_grid(tab).cells:
+   if deck.db.types[cell.k].get("tech",false):tech.append(cell.k)
+  if tech:branches.append({"title":deck.BRANCHES[tab],"tech":tech})
+ var result={"special":keys,"branches":branches}
+ deck.nation_rosters[deck.faction]=result
+ return result
+
+static func special_units(deck):
+ return roster(deck).special
 
 # Group upgrades by the branch where their producer is found. Do not count
 # unit icons or count a technology twice if a producer has several orders.
@@ -16,22 +28,18 @@ static func research(deck,sites,queued):
  var groups=[]
  var done=0
  var total=0
- for i in deck.TREE_COLUMNS.size():
+ for branch in roster(deck).branches:
   var entries=[]
   var completed=0
   var possible=0
-  for site in deck.TREE_COLUMNS[i]:
-   for chain in deck.tree_chains(site):
-    for k in chain:
-     if not deck.db.types[k].get("tech",false):continue
-     var state=deck.tree_state(k,sites,queued)[0]
-     entries.append([k,state])
-     if state!="Unavailable":possible+=1
-     if state=="Researched":completed+=1
-  if entries:
-   groups.append({"title":deck.BRANCHES[i],"items":entries,"done":completed,"total":possible})
-   done+=completed
-   total+=possible
+  for k in branch.tech:
+   var state=deck.tree_state(k,sites,queued)[0]
+   entries.append([k,state])
+   if state!="Unavailable":possible+=1
+   if state=="Researched":completed+=1
+  groups.append({"title":branch.title,"items":entries,"done":completed,"total":possible})
+  done+=completed
+  total+=possible
  return {"groups":groups,"done":done,"total":total}
 
 static func draw(deck,area,sites,queued):

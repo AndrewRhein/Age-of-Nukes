@@ -1493,7 +1493,7 @@ func top_strip():
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
  var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
  var flag=Rect2(r.position,Vector2(33,r.size.y))
- var nation_hot=pressable(flag,["do","nation"],["info","Nation   ·   F3","Bonuses, unique units and research progress."])
+ var nation_hot=pressable(flag,["do","nation"],["info","Nation   ·   F5","Bonuses, unique units and research progress."])
  var hot=pressable(Rect2(r.position.x+33,r.position.y,r.size.x-33,r.size.y),["do","tree"],["info","Technology tree   ·   F2","Explore production and upgrades. Click the flag for your nation."])
  box(r,Color("435855") if hot else Color("263337"))
  border(r,GOLD if hot else BRASS)
@@ -1602,6 +1602,62 @@ func tree_state(k,sites,queued={}):
  if not sites.has(d.facility):return ["Needs building","Build a "+db.types[d.facility].name]
  return ["Available",""]
 
+# The atlas fixes the roster and age bands for each nation. Keep only
+# this structure between draws. Screen geometry and live state can change
+# even at the same tick, including on a replay or spectator seat change.
+var tree_grids={}
+var nation_rosters={}
+func tree_grid(tab):
+ var key=Vector2i(faction,tab)
+ if tree_grids.has(key):return tree_grids[key]
+ # Build the grid: columns of sub-columns, ages as bands of rows.
+ var cols=[]
+ if tab<TREE_COLUMNS.size()-1:
+  for site in TREE_COLUMNS[tab]:
+   var chains=tree_chains(site)
+   if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
+ else:
+  for group in BUILD_GROUPS:
+   var list=[]
+   for k in db.types:
+    var d=db.types[k]
+    if d.get("b",false) and d.category==group[0] and offered(k):list.append(k)
+   list.sort_custom(func(a,b):return int(db.types[a].age)<int(db.types[b].age))
+   cols.append({"title":group[0],"site":"","list":list,"width":group[1]})
+ # Rows per band: production tabs keep a building row above the unit row.
+ var band_rows=[1,1,1]
+ var cells=[]
+ var sub=0
+ for index in cols.size():
+  var col=cols[index]
+  col.start=sub
+  col.index=index
+  if col.has("chains"):
+   var age=int(db.types[col.site].age)
+   col.age=age
+   for c in col.chains.size():
+    var chain=col.chains[c]
+    var first=maxi(int(db.types[chain[0]].get("age",0)),age)
+    for n in chain.size():
+     var a=maxi(int(db.types[chain[n]].get("age",0)),first+n) if n else first
+     cells.append({"k":chain[n],"sub":sub+c,"band":mini(a,2),"row":1,"prev":cells.size()-1 if n else -1,"col":col})
+   sub+=col.width
+  else:
+   var count=[0,0,0]
+   for k in col.list:
+    var a=clampi(int(db.types[k].age),0,2)
+    cells.append({"k":k,"sub":sub+count[a]%col.width,"band":a,"row":int(count[a]/col.width),"prev":-1,"col":col})
+    count[a]+=1
+   for a in 3:band_rows[a]=maxi(band_rows[a],ceili(count[a]/float(col.width)))
+   sub+=col.width
+ if cols and cols[0].has("chains"):
+  for a in 3:band_rows[a]=2 if cols.any(func(c):return c.age==a) else 1
+  for cell in cells:
+   if cell.band!=cell.col.age:cell.row=0 if band_rows[cell.band]==1 else 1
+ var grid={"cols":cols,"cells":cells,"band_rows":band_rows,"width":sub}
+ tree_grids[key]=grid
+ return grid
+
 func draw_tree():
  var sites={}
  var queued={}
@@ -1630,48 +1686,11 @@ func draw_tree():
   var key=Nation.draw(self,area,sites,queued)
   tree_footer(panel,sites,queued,key)
   return
- # Build the grid: columns of sub-columns, ages as bands of rows.
- var cols=[]
- if branch<TREE_COLUMNS.size()-1:
-  for site in TREE_COLUMNS[branch]:
-   var chains=tree_chains(site)
-   if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
- else:
-  for group in BUILD_GROUPS:
-   var list=[]
-   for k in db.types:
-    var d=db.types[k]
-    if d.get("b",false) and d.category==group[0] and offered(k):list.append(k)
-   list.sort_custom(func(a,b):return int(db.types[a].age)<int(db.types[b].age))
-   cols.append({"title":group[0],"site":"","list":list,"width":group[1]})
- # Rows per band: production tabs keep a building row above the unit row.
- var band_rows=[1,1,1]
- var cells=[]
- var sub=0
- for col in cols:
-  col.start=sub
-  if col.has("chains"):
-   var age=int(db.types[col.site].age)
-   col.age=age
-   for c in col.chains.size():
-    var chain=col.chains[c]
-    var first=maxi(int(db.types[chain[0]].get("age",0)),age)
-    for n in chain.size():
-     var a=maxi(int(db.types[chain[n]].get("age",0)),first+n) if n else first
-     cells.append({"k":chain[n],"sub":sub+c,"band":mini(a,2),"row":1,"prev":cells.size()-1 if n else -1,"col":col})
-   sub+=col.width
-  else:
-   var count=[0,0,0]
-   for k in col.list:
-    var a=clampi(int(db.types[k].age),0,2)
-    cells.append({"k":k,"sub":sub+count[a]%col.width,"band":a,"row":int(count[a]/col.width),"prev":-1,"col":col})
-    count[a]+=1
-   for a in 3:band_rows[a]=maxi(band_rows[a],ceili(count[a]/float(col.width)))
-   sub+=col.width
- if cols and cols[0].has("chains"):
-  for a in 3:band_rows[a]=2 if cols.any(func(c):return c.age==a) else 1
-  for cell in cells:
-   if cell.band!=cell.col.age:cell.row=0 if band_rows[cell.band]==1 else 1
+ var grid=tree_grid(branch)
+ var cols=grid.cols
+ var cells=grid.cells
+ var band_rows=grid.band_rows
+ var sub=grid.width
  var total_rows=band_rows[0]+band_rows[1]+band_rows[2]
  var gutter=104.
  var gap=14.
@@ -1691,12 +1710,12 @@ func draw_tree():
   txt(db.ages[a],r.position.x+14,r.position.y+52,13,IVORY if a<=int(g.state.era) else Color("8d9a9c"),gutter-18)
  var place=func(cell):
   var col=cell.col
-  var x=x0t+cell.sub*cw+cols.find(col)*gap
+  var x=x0t+cell.sub*cw+col.index*gap
   return Rect2(x,band_top[cell.band]+cell.row*rh,cw,rh)
  # Column titles and producer buildings.
  var heads=[]
  for col in cols:
-  var x=x0t+col.start*cw+cols.find(col)*gap
+  var x=x0t+col.start*cw+col.index*gap
   var w=col.width*cw
   if col.has("chains"):
    var r=Rect2(x+w*.5-cw*.5,band_top[col.age],cw,rh)

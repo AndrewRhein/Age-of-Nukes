@@ -47,11 +47,20 @@ func check():
  root.add_child(game.hud)
  root.add_child(game.camera)
  game.hud.draw.connect(draw)
+ # The field desk owns F3, even when opening it from the tree.
+ if "desk" in game:
+  key(KEY_F5)
+  if not deck.tree_open:return false
+  key(KEY_F3)
+  if game.get("desk").page!="teams" or deck.tree_open:return false
+  key(KEY_ESCAPE)
+  if game.get("desk").page:return false
  game.dragging=true
- key(KEY_F3)
+ key(KEY_F5)
  if not deck.tree_open or deck.branch!=deck.NATION or game.dragging:return false
  var expected={"United States":["heavyBomber"],"Israel":["heavyBomber"],"Germany":["superTank","superArty"],"Iran":["shahed","kamikaze","seaMine"]}
  var all=game.db.types.keys().filter(func(k):return game.db.types[k].get("tech",false))
+ var rosters={}
  for size in [Vector2(1280,720),Vector2(1920,1080)]:
   game.size=size
   for civ in game.db.nations.size():
@@ -61,6 +70,9 @@ func check():
    game.state.locks={"avi":"Example requirement"}
    game.mouse=Vector2.ZERO
    if not await frame():return false
+   var roster=deck.Nation.roster(deck)
+   if rosters.has(civ) and not is_same(rosters[civ],roster):return false
+   rosters[civ]=roster
    var special=deck.Nation.special_units(deck)
    if special!=expected.get(name,[]):return false
    var summary=deck.Nation.research(deck,{},{"guns":23})
@@ -71,7 +83,12 @@ func check():
      seen[item[0]]=item[1]
    if seen.size()!=all.size() or summary.done!=1 or summary.total!=all.size():return false
    if seen.ind!="Researched" or seen.guns!="Queued" or seen.avi!="Locked" or seen.tools!="Needs building":return false
-   if deck.tree_state("tools",{"university":10})[0]!="Available":return false
+   # A site finishes and a queue clears without changing the tick.
+   var refreshed=deck.Nation.research(deck,{"university":10},{})
+   var live={}
+   for group in refreshed.groups:
+    for item in group.items:live[item[0]]=item[1]
+   if live.tools!="Available" or live.guns=="Queued" or seen.tools!="Needs building":return false
    var hits=deck.buttons.filter(func(b):return b[1][0] in ["site","info"])
    if hits.size()!=special.size()+all.size():return false
    for i in hits.size():
@@ -108,7 +125,7 @@ func check():
  if deck.tree_open:return false
  key(KEY_F2)
  if not deck.tree_open or deck.branch!=deck.NATION-1:return false
- key(KEY_F3)
+ key(KEY_F5)
  # Clicking the flag opens the panel without changing the active seat.
  key(KEY_ESCAPE)
  if not await frame():return false
@@ -134,13 +151,13 @@ func check():
  game.selected=[]
  game.units={}
  deck.own=[]
- key(KEY_F3)
+ key(KEY_F5)
  game.session.watch=true
  game.session.seat=1
  if not await frame() or deck.Nation.special_units(deck)!=["heavyBomber"]:return false
- key(KEY_F3)
+ key(KEY_F5)
  game.state.dead=true
- key(KEY_F3)
+ key(KEY_F5)
  return not deck.tree_open
 
 func run():
