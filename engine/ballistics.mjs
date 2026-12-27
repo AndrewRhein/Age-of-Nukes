@@ -6,12 +6,16 @@ import {spec} from './doctrine.mjs'
 // uses this for every round. Computer players read the same numbers.
 // Share of a tank round's power that reaches each soldier in its blast.
 const BLAST=.6
+export const PLANE_DEFENSE={sam:5,samSite:3.5,aa:4,flak:4}
 export function advantage(k,against){
  const d=types[k],v=types[against]
  let f=1
  if(k==='rocket')f*=v.b||v.armor?2:.6
  if(d.melee&&(v.b||v.armor||v.sea))f*=.3
  if(k==='aa'&&v.air)f*=2.5
+ // Against planes: a SAM brings down about two bombers that fly through its
+ // reach, an anti-aircraft gun about one (tools/airdefense_test.mjs).
+ if(v.air&&v.facility==='airport')f*=PLANE_DEFENSE[k]||1
  // Planes tear helicopters apart.
  if(v.rotor&&d.air&&d.facility==='airport')f*=2
  if(k==='rifle'&&(v.armor||v.b))f*=.55

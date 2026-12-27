@@ -54,7 +54,7 @@ site('guard','Guard tower',7,2,1300,[0,70,95],10,'Attacks land, sea and air unit
 site('bunker','Machine gun bunker',7,2,1850,[0,100,75],11,'Fast suppression of infantry. Holds four soldiers.',0,{damage:10,delay:4,range:6,carry:4})
 site('atGun','Anti-tank emplacement',7,2,1200,[0,80,115],10,'Strong against armor.',1,{damage:41,delay:18,range:8,against:'armor',vision:11})
 site('flak','Anti-aircraft emplacement',7,2,1150,[0,75,90],11,'Short-range defense against aircraft.',1,{damage:22,delay:5,range:8,anti:true,only:'air',vision:12})
-site('samSite','SAM battery',7,3,1300,[0,100,180,45],16,'Long-range air defense.',2,{damage:90,delay:22,range:16,anti:true,only:'air',vision:20})
+site('samSite','SAM battery',7,3,1300,[0,100,180,45],16,'Long-range air defense.',2,{damage:90,delay:44,range:16,anti:true,only:'air',vision:20})
 site('coastal','Coastal battery',7,3,1600,[0,110,155],16,'Bombards naval targets.',1,{damage:75,delay:19,range:15,only:'sea',vision:19})
 site('lab','Radar station',10,3,620,[0,90,135,60],13,'Reveals a wide area. Detects targets well beyond the front.',1,{vision:26})
 // The only wall since the light concrete wall went: available from the start.
@@ -191,6 +191,9 @@ export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
 // Tanks fire high-explosive rounds that hurt every soldier near the burst
 // (engine/ballistics.mjs land): blast radius in tiles.
 for(const [k,r] of [['lightTank',1.1],['tank',1.4],['heavyTank',1.7],['superTank',2.2],['destroyer',1.2]])if(types[k])types[k].blast=r
+// Planes (everything flown from an airport, Iran's kamikaze planes too)
+// have twice the health they had.
+for(const d of Object.values(types))if(d.air&&d.facility==='airport')d.hp*=2
 export const QUEUE_LIMIT=25
 // Soldiers that one order trains (a squad), and each one's share of the
 // order's population and price.

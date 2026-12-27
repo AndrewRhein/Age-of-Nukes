@@ -852,6 +852,9 @@ func update(u,dt,time,instant=false):
   b.rotation.x=lerpf(b.rotation.x,clampf(turn*1.8,-.42,.42),q)
   var diving=1.-smoothstep(.45,1.65,altitude)
   b.rotation.z=lerpf(b.rotation.z,-.08-.5*diving if u[11] else 0.,q)
+ if air and d.get("oneWay",false) and d.get("facility","")!="airport":
+  # The Shahed is a winged drone: it banks into its turns like a plane.
+  b.rotation.x=lerpf(b.rotation.x,clampf(turn*2.4,-.48,.48) if u[11] else 0.,1.-exp(-dt*6.))
  if d.get("facility","")=="airport" and d.get("air",false):
   # Nose points along +X. A turn toward +Z lowers the starboard wing.
   # Poses of 1.5 and up belong to a landing on open ground: 4..5 on final,

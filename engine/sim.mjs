@@ -598,6 +598,10 @@ export class World{
      if(u.locked)u.openUntil=0
     }
     if(changed)this.layoutChanged()
+   }else if(k==='standDown'){
+    // Stop the airfield sending planes out: those in the hangar stay, those
+    // flying come home and stay.
+    for(const u of units)if(u.berths)air.standDown(this,u)
    }else if(k==='unload')for(const u of units)transport.disembark(this,u)
    else if(a.k==='market'&&!a.build&&/^(buy|sell)[0-3]$/.test(k)){
     // Shift trades five lots. Every lot moves the shared price.
@@ -1031,7 +1035,7 @@ export class World{
  return path
  }
  moveTo(u,o,range=.47){
- if(air.fixed(u.k)&&!u.landed)return air.fly(this,u,o)
+ if((air.fixed(u.k)||air.flies(u.k))&&!u.landed&&!u.inside)return air.fly(this,u,o)
  const d=spec(this.players[u.i],u.k);let target=o;
  if(!d.air){
  const original=o
@@ -1358,6 +1362,12 @@ export class World{
    if(u.x===x&&u.y===y)air.fly(this,u)
    u.move=true
   }
+  return
+ }
+ if(air.flies(u.k)&&!u.inside){
+  const x=u.x,y=u.y
+  this.stepOrders(u,p,d)
+  if(u.hp>0&&u.x===x&&u.y===y){air.fly(this,u);u.move=true}
   return
  }
  this.stepOrders(u,p,d)
