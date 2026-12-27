@@ -10,6 +10,8 @@ const W=330.
 const ROW=22.
 # Tiles per side of a square of the map that counts as one place to look at.
 const PATCH=12.
+const FINAL_TICKS=300 # Last 30 game seconds of a winning hold or project.
+const CITY_VISIT=12.
 var g
 var h
 var action=true
@@ -148,7 +150,28 @@ func advance(dt):
  g.focus=to if left>46. else g.focus.lerp(to,1.-exp(-dt*2.4))
  g.move_camera()
 func offset():return Vector2.ONE*(g.panel_y-32)/(40.*g.zoom)
+
+# Follow public clocks. In Defend the Wonder, the win comes after the hold.
+func finish_target():
+ var hill=g.state.get("hill")
+ if hill and hill.side>=0 and not hill.contested and hill.goal-hill.held<=FINAL_TICKS:
+  return Vector2(hill.x,hill.y)
+ var wonder=g.state.get("wonder")
+ if wonder and wonder.sites:
+  var first=wonder.sites[0]
+  if first.end-g.state.tick<=FINAL_TICKS:return Vector2(first.x,first.y)
+ return null
+
 func decide():
+ var finish=finish_target()
+ if finish!=null:
+  goal=finish
+  # Treat this visit as complete so a reset or a destroyed site immediately
+  # yields to the next fight or city instead of lingering over empty terrain.
+  dwell=CITY_VISIT
+  calm=0.
+  fighting=false
+  return
  var here=[0.,Vector2.ZERO]
  var best=[0.,Vector2.ZERO]
  for key in heat:
@@ -168,7 +191,7 @@ func decide():
   fighting=true
   return
  # Nothing to see: look in on the next city.
- if goal!=null and (calm<2. if fighting else dwell<12.):return
+ if goal!=null and (calm<2. if fighting else dwell<CITY_VISIT):return
  var i=next_player() if goal!=null else int(g.session.seat)
  if i<0:return
  follow(i)

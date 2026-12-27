@@ -28,6 +28,8 @@ static func research(deck,sites,queued):
  var groups=[]
  var done=0
  var total=0
+ var pending=0
+ var excluded=0
  for branch in roster(deck).branches:
   var entries=[]
   var completed=0
@@ -35,12 +37,19 @@ static func research(deck,sites,queued):
   for k in branch.tech:
    var state=deck.tree_state(k,sites,queued)[0]
    entries.append([k,state])
-   if state!="Unavailable":possible+=1
+   if state=="Unavailable":excluded+=1
+   else:possible+=1
+   if state=="Queued":pending+=1
    if state=="Researched":completed+=1
   groups.append({"title":branch.title,"items":entries,"done":completed,"total":possible})
   done+=completed
   total+=possible
- return {"groups":groups,"done":done,"total":total}
+ return {"groups":groups,"done":done,"total":total,"pending":pending,"excluded":excluded}
+
+static func progress(summary):
+ var text="%d / %d complete   ·   %d queued"%[summary.done,summary.total,summary.pending]
+ if summary.excluded:text+="   ·   %d unavailable"%summary.excluded
+ return text
 
 static func draw(deck,area,sites,queued):
  var width=floor(area.size.x*.40)
@@ -50,8 +59,8 @@ static func draw(deck,area,sites,queued):
  var summary=research(deck,sites,queued)
  deck.box(right,Color("142126"))
  deck.txt("Research",right.position.x+14,right.position.y+29,22,deck.GOLD,153,deck.TITLE)
- deck.right("%d / %d complete"%[summary.done,summary.total],right.end.x-186,right.position.y+27,170,14,deck.IVORY)
- deck.bar(Rect2(right.position.x+162,right.position.y+17,right.size.x-352,8),float(summary.done)/maxi(1,summary.total),deck.BLACK)
+ deck.right(progress(summary),right.end.x-366,right.position.y+27,350,14,deck.IVORY)
+ deck.bar(Rect2(right.position.x+162,right.position.y+17,right.size.x-534,8),float(summary.done)/maxi(1,summary.total),deck.BLACK)
  var row_h=floor((right.size.y-50.)/maxi(1,summary.groups.size()))
  var longest=1
  for group in summary.groups:longest=maxi(longest,group.items.size())
@@ -74,28 +83,31 @@ static func profile(deck,r,sites,queued):
  var x=r.position.x+16
  var y=r.position.y
  var width=r.size.x-32
+ var compact=r.size.y<480 or width<400
+ var flag=44 if compact else 58
+ var head=52 if compact else 66
  deck.box(r,Color("19272b"))
- deck.h.draw_texture_rect_region(deck.tex.flags,Rect2(x,y+5,58,58),Rect2(0,deck.faction*160,160,160))
- deck.txt(deck.db.nations[deck.faction][0],x+70,y+31,24,deck.GOLD,width-70,deck.TITLE)
- deck.txt(doctrine.title,x+70,y+52,14,deck.IVORY,width-70)
- deck.line(x,y+66,r.end.x-16,y+66,deck.BRASS)
+ deck.h.draw_texture_rect_region(deck.tex.flags,Rect2(x,y+5,flag,flag),Rect2(0,deck.faction*160,160,160))
+ deck.txt(deck.db.nations[deck.faction][0],x+flag+12,y+head-(30 if compact else 35),20 if compact else 24,deck.GOLD,width-flag-12,deck.TITLE)
+ deck.txt(doctrine.title,x+flag+12,y+head-(12 if compact else 14),14,deck.IVORY,width-flag-12)
+ deck.line(x,y+head,r.end.x-16,y+head,deck.BRASS)
  var bonuses=doctrine.text if doctrine.text else ["Standard costs, equipment and research apply."]
- y+=80
- var fs=14 if r.size.y>=550 else 13
+ y+=head+(7 if compact else 14)
+ var fs=12 if compact else (14 if r.size.y>=550 else 13)
  var wrap=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND
  for bonus in bonuses:
   var lines=deck.TEXT.get_multiline_string_size(bonus,HORIZONTAL_ALIGNMENT_LEFT,width-18,fs,-1,wrap)
   deck.rect(x,y+6,5,5,deck.GOLD)
   deck.h.draw_multiline_string(deck.TEXT,Vector2(x+16,y+fs),bonus,HORIZONTAL_ALIGNMENT_LEFT,width-18,fs,-1,deck.IVORY,wrap)
-  y+=ceil(lines.y)+5
- var height=minf(78.,floor((r.end.y-y-44.)/maxi(1,special.size())))
- y+=25
- deck.txt("Unique units and equipment",x,y,19,deck.GOLD,width,deck.TITLE)
+  y+=ceil(lines.y)+(2 if compact else 5)
+ y+=19 if compact else 25
+ deck.txt("Unique units and equipment",x,y,16 if compact else 19,deck.GOLD,width,deck.TITLE)
  if not special:
   deck.txt("This nation uses the shared roster.",x,y+27,14,deck.IVORY,width,deck.TEXT)
   return ""
  var selected=""
- y+=12
+ y+=9 if compact else 12
+ var height=minf(78.,floor((r.end.y-y-(3 if compact else 7))/special.size()))
  for k in special:
   var d=deck.spec(k)
   var card=Rect2(x,y,width,height-5)
@@ -116,13 +128,13 @@ static func profile(deck,r,sites,queued):
   var mid=card.get_center().y
   deck.txt(deck.tree_name(k),tx,mid-4,16,deck.IVORY,w-106)
   deck.right(deck.db.ages[int(d.age)],card.end.x-112,mid-4,102,12,deck.GOLD)
-  deck.txt(source,tx,mid+16,13,Color("c4d3cd"),w*.44)
   var costs=deck.prices(d)
   var cursor=card.end.x-10
   for j in range(costs.size()-1,-1,-1):
    if not costs[j]:continue
-   cursor-=61
+   cursor-=53 if width<400 else 61
    deck.symbol(j if j<4 else 25,Rect2(cursor,mid+2,17,17))
    deck.txt(int(costs[j]),cursor+19,mid+16,12,deck.IVORY,42)
+  deck.txt(source,tx,mid+16,13,Color("c4d3cd"),cursor-tx-4)
   y+=height
  return selected

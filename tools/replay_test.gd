@@ -340,7 +340,8 @@ func check_grid(game):
 class ModeGame extends "res://main.gd":
  var packet={}
  var centered
- func center_at(pt):centered=pt
+ func center_at(pt):centered=pt;watch.manual()
+ func move_camera():pass
  func save_profile():pass
  func send(data):packet=data
  func refresh():pass
@@ -355,6 +356,8 @@ class RingCanvas:
 class ModeDeck:
  var tree_open=false
  var found=0
+ var warning=""
+ func flash(s):warning=s
  func focus_id(id):found=id
 
 func check_modes(game):
@@ -399,6 +402,44 @@ func check_modes(game):
  e.keycode=KEY_H
  game._unhandled_input(e)
  if game.deck.found!=1:return false
+ # Only the current container carries the local crown. Other transports
+ # remain available and unloading returns the marker to the tank.
+ var plane=unit(12.)
+ plane[1]="airlift"
+ var hangar=unit(13.)
+ hangar[1]="airport"
+ game.db.types.airlift={"category":"Military"}
+ game.db.types.airport={"b":true}
+ game.units[12]=plane
+ game.units[13]=hangar
+ var tank=game.units[1]
+ game.units.erase(1)
+ for id in [12,13]:
+  if id==13:game.units.erase(12)
+  game.state.commandTanks=[float(id)]
+  game.state.commandFocus=float(id)
+  game.select_all("army")
+  if game.selected!=[2]:return false
+  game._unhandled_input(e)
+  if game.deck.found!=id:return false
+  game.selected=[id]
+  game.packet={}
+  game.deck.warning=""
+  if game.delete_one() or game.packet or not game.deck.warning or not game.carries_command_tank(game.one()):return false
+ var mode_deck=game.deck
+ game.vis={"textures":{}}
+ game.deck=preload("res://command.gd").new(game)
+ game.deck.unit=hangar
+ if not game.deck.order_blocked("demolition"):return false
+ game.state.commandFocus=1.
+ if game.deck.order_blocked("demolition"):return false
+ game.deck=mode_deck
+ game.units[1]=tank
+ game.units[12]=plane
+ game.state.commandTanks=[1.]
+ game.state.commandFocus=1.
+ game.select_all("army")
+ if game.selected!=[2,12] or game.carries_command_tank(plane):return false
  game.state={"win":-1,"dead":false,"hill":{"x":72,"y":72,"side":102,"held":1201,"goal":1800,"contested":true}}
  game._unhandled_input(e)
  if game.centered!=Vector2(72,72):return false
@@ -424,16 +465,218 @@ func check_modes(game):
  game.state.hill.held=1800
  game.state.win=1
  if not game.result_note().contains("King of the Hill"):return false
- return check_wonders(game,e)
+ return check_wonders(game,e) and check_guidance(game)
 
-class WonderCanvas:
+class ObjectiveCanvas:
  var labels=[]
  var stars=0
- func draw_rect(_rect,_color):pass
+ func draw_rect(_rect,_color,_fill=true,_width=1.):pass
  func draw_circle(_pt,_r,_tint):pass
  func draw_colored_polygon(points,_tint):
   if points.size()==10:stars+=1
- func draw_string(_font,_point,label,_align,_width,_size,_color):labels.append(label)
+ func draw_string(font,_point,label,align,width,fs,_color):
+  if width==510 and font.get_string_size(label,align,-1,fs).x>width:label="clipped"
+  labels.append(label)
+ func draw_multiline_string(font,_point,label,align,width,fs,limit,_color):
+  # The HQ tooltip reserves two lines. A clipped rule must fail the check.
+  var size=font.get_multiline_string_size(label,align,width,fs)
+  labels.append(label if size.y<=font.get_height(fs)*limit else "clipped")
+
+func check_elimination(game,click):
+ # A transfer under the mouse must expire before the next draw.
+ game.desk.regions.append([Rect2(0,0,1024,600),["give",1,0]])
+ game.state.dead=true
+ game.desk.receive({"dead":true,"tick":1},{"dead":false})
+ if game.desk.regions:return false
+ game.centered=null
+ game.hud.labels.clear()
+ game.desk.draw()
+ if game.hill_status(game.state.hill) not in game.hud.labels or game.desk.regions.size()!=2:return false
+ var banner=game.result_rect()
+ for item in game.desk.regions:
+  if item[1][0]=="objective":
+   if not banner.encloses(item[0]) or item[0].end.x>banner.end.x-184:return false
+   click.position=item[0].get_center()
+  elif item[0].intersects(banner):return false
+ game._unhandled_input(click)
+ if game.centered!=Vector2(77,79):return false
+ var key=InputEventKey.new()
+ key.keycode=KEY_H
+ key.pressed=true
+ key.ctrl_pressed=true
+ game.session.victory="defend"
+ game.state={"win":-1,"dead":true,"tick":1800,"wonder":{"sites":[{"i":0,"x":41,"y":57,"ready":1800,"end":4800}],"hold":3000}}
+ game._unhandled_input(key)
+ if game.centered!=Vector2(41,57):return false
+ game.state.tick+=10
+ game.desk.draw()
+ if game.wonder_status() not in game.hud.labels:return false
+ # Destroy the last site between draw and click. Never select a University.
+ game.state.wonder.sites.clear()
+ game._unhandled_input(click)
+ game._unhandled_input(key)
+ game.desk.draw()
+ if game.deck.warning or game.desk.regions.size()!=1 or "No active Wonder" not in game.hud.labels:return false
+ game.state.erase("wonder")
+ game.session.victory="time"
+ game.session.limit=2410
+ game.desk.draw()
+ if "Investment  ·  01:00 left" not in game.hud.labels:return false
+ game.session.victory="regicide"
+ game.state.commandFocus=88
+ game._unhandled_input(key)
+ key.keycode=KEY_X
+ key.ctrl_pressed=false
+ game._unhandled_input(key)
+ return game.over() and not game.attack and not game.packet and game.deck.found==12
+
+func check_objective_clicks(game):
+ game.page="game"
+ game.size=Vector2(1024,600)
+ game.session={"seat":0,"victory":"regicide","players":[{"name":"W".repeat(18)},{"name":"East"}]}
+ game.state={"win":-1,"dead":false,"commandFocus":1}
+ game.deck=ModeDeck.new()
+ game.desk.draw()
+ var click=InputEventMouseButton.new()
+ click.button_index=MOUSE_BUTTON_LEFT
+ click.pressed=true
+ click.position=Vector2(game.size.x-200,55)
+ # A tank embarked after draw. Pick the current transport on click.
+ game.state.commandFocus=12
+ game._unhandled_input(click)
+ if game.deck.found!=12 or game.dragging:return false
+ game.session.victory="hill"
+ game.state={"win":-1,"dead":false,"hill":{"x":77,"y":79,"goal":1800,"held":0,"side":0,"contested":true}}
+ var title=game.hill_status(game.state.hill)
+ if not title.contains("…") or not title.ends_with("Ctrl+H"):return false
+ if ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>434:return false
+ game.draw_strategic(true)
+ game.desk.draw()
+ click.position=game.objective_rect(true).get_center()
+ game.place="camp"
+ if game.desk.mouse(click):return false
+ game.place=""
+ game._unhandled_input(click)
+ if game.centered!=Vector2(77,79) or game.dragging:return false
+ if not check_elimination(game,click):return false
+ game.session.watch=true
+ game.session.victory="defend"
+ var a={"i":0,"x":40,"y":42,"ready":1800,"end":4800}
+ var b={"i":1,"x":77,"y":86,"ready":2000,"end":5000}
+ game.state={"win":-1,"dead":false,"tick":0,"wonder":{"sites":[a,b],"hold":3000}}
+ game.state.tick=1800
+ title=game.wonder_status()
+ if not title.contains("Defending   5:00"):return false
+ if ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>434:return false
+ game.draw_strategic()
+ game.desk.draw()
+ click.position=game.objective_rect(false).get_center()
+ for site in [a,b,a]:
+  game._unhandled_input(click)
+  if game.centered!=Vector2(site.x,site.y) or game.pan or game.watch.action:return false
+ game.state.win=1
+ game._unhandled_input(click)
+ return game.centered==Vector2(a.x,a.y) and not game.packet
+
+func check_finish_camera(game):
+ var camera=game.watch
+ camera.reset()
+ var hill={"x":76,"y":80,"side":1,"held":1499,"goal":1800,"contested":false}
+ game.state={"hill":hill,"tick":1500,"win":-1,"pause":false,"speed":8}
+ var fight=Vector2(14,22)
+ camera.record([{"x":14,"y":22,"boom":true}],1500)
+ camera.dwell=15.
+ camera.decide()
+ if camera.goal!=fight:return false
+ hill.held=1500
+ camera.decide()
+ if camera.goal!=Vector2(76,80):return false
+ hill.contested=true
+ camera.decide()
+ if camera.goal!=fight:return false
+ hill.contested=false
+ hill.held=0
+ if camera.finish_target()!=null:return false
+ game.state.erase("hill")
+ var sites=[{"x":20,"y":30,"ready":1800,"end":4800},{"x":85,"y":94,"ready":1900,"end":4900}]
+ game.state.wonder={"sites":sites}
+ # The construction clock alone cannot win Defend the Wonder.
+ if camera.finish_target()!=null:return false
+ game.state.tick=4600
+ camera.decide()
+ if camera.goal!=Vector2(20,30):return false
+ sites.pop_front()
+ camera.decide()
+ if camera.goal!=Vector2(85,94):return false
+ sites.clear()
+ camera.decide()
+ if camera.goal!=fight:return false
+ sites.append({"x":40,"y":60,"ready":4800,"end":4800})
+ camera.manual()
+ camera.advance(.5)
+ if camera.goal!=null:return false
+ camera.toggle_action()
+ game.state.pause=true
+ camera.advance(.5)
+ if camera.goal!=null:return false
+ game.state.pause=false
+ camera.advance(.5)
+ return camera.goal==Vector2(40,60) and game.session.seat==0 and not game.packet
+
+func check_guidance(game):
+ var canvas=ObjectiveCanvas.new()
+ var original=game.hud
+ game.hud=canvas
+ game.deck.h=canvas
+ game.state={"producers":2,"tick":0,"win":-1}
+ game.session.limit=9000
+ var expected={
+  "regicide":["Protect command tank","crowned command tank"],
+  "hill":["King of the Hill","armed ground units"],
+  "wonder":["Wonder Race","First to finish"],
+  "defend":["Defend the Wonder","five minutes"],
+  "hq":["Protect HQ","town center"],
+  "time":["Investment  ·  15:00","Unspent reserves"],
+  "conquest":["Conquest  ·  2 producers","last finished unit producer"],
+  "unknown":["Conquest","last finished unit producer"]}
+ for key in expected:
+  game.session.victory=key
+  var strip=game.desk.objective()
+  if not strip.begins_with(expected[key][0]) or game.desk.FACE.get_string_size(strip,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>198:return false
+  game.desk.help(0,0)
+  var rule=canvas.labels[-1]
+  if key=="time" and not rule.contains("Lowest active seat"):return false
+  if canvas.labels[-2]!="VICTORY" or not rule.contains(expected[key][1]):return false
+  if game.desk.FACE.get_string_size(rule,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>752:return false
+  canvas.labels.clear()
+  game.deck.tooltip(["info","Headquarters",rule])
+  if canvas.labels.is_empty() or canvas.labels[-1]!=rule:return false
+ game.session.victory="regicide"
+ var row={"reason":"lost the command tank","kills":0,"lost":1,"buildings":0,"damage":0,"peak":5,"income":0,"spent":0,"launches":0,"intercepts":0}
+ game.state={"tick":20,"win":1,"report":[row,row],"timeline":[]}
+ game.desk.page="results"
+ canvas.labels.clear()
+ game.desk.panel()
+ var ok="00:02   /   Regicide   /   South wins" in canvas.labels and canvas.labels.count("Tank lost")==1 and "Won" in canvas.labels
+ game.session.victory="time"
+ game.session.deathMatch=true
+ game.session.conquest=true
+ var era=game.deck.era_label("Modern Day")
+ if era!="Death Match / Modern Day" or game.deck.TITLE.get_string_size(era,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x>136:return false
+ game.state.win=0
+ row.reason="lost the time-limit tiebreak"
+ canvas.labels.clear()
+ game.desk.panel()
+ ok=ok and "00:02   /   Death Match · Time limit   /   North wins" in canvas.labels and canvas.labels.count("Lost tie")==1 and "Won" in canvas.labels
+ game.session.victory="hq"
+ game.session.players[0].name="W".repeat(18)
+ game.session.allies=[101,101]
+ game.state.tick=63000
+ canvas.labels.clear()
+ game.desk.panel()
+ game.hud=original
+ game.deck.h=original
+ return ok and canvas.labels.any(func(t):return t.begins_with("105:00   /   Death Match · Headquarters") and t.ends_with("… and allies win"))
 
 func check_wonders(game,key):
  game.vis.textures={}
@@ -462,7 +705,7 @@ func check_wonders(game,key):
  game.focus=Vector2(70,70)
  game.zoom=1.
  var original=game.hud
- var canvas=WonderCanvas.new()
+ var canvas=ObjectiveCanvas.new()
  game.hud=canvas
  game.draw_wonders()
  game.hud=original
@@ -477,10 +720,22 @@ func check_wonders(game,key):
 func _init():
  var setup=ModeGame.new()
  for node in [setup.camera,setup.world,setup.hud,setup.chart,setup.dash,setup.lens,setup.ui]:setup.add_child(node)
+ var canvas=setup.hud
+ setup.hud=ObjectiveCanvas.new()
+ var jumps_ok=check_objective_clicks(setup)
+ var camera_ok=check_finish_camera(setup)
+ setup.hud=canvas
+ setup.desk.reset()
+ setup.session={}
+ setup.watch.reset()
+ setup.wonder_index=0
  var modes_ok=check_modes(setup)
+ if not jumps_ok or not camera_ok:
+  printerr("Objective navigation failed. Clicks ",jumps_ok,", camera ",camera_ok)
+  modes_ok=false
  setup.free()
  if not modes_ok:
-  printerr("Unexpected special mode setup or command tank controls")
+  printerr("Unexpected special mode setup, controls or victory guidance")
   quit(1)
   return
  var game=preload("res://main.gd").new()
@@ -491,5 +746,5 @@ func _init():
   printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: special game modes, replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
+ print("Pass: special game modes, objective clicks, spectator countdowns, replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

@@ -98,3 +98,24 @@ export function brief(w,seat){
   ...(w.win===-1?{}:{report:w.players.map(q=>({...q.record,damage:Math.round(q.record.damage),reason:q.forfeit|| (q.dead?'Lost production':'Survived')})),timeline:w.timeline})
  }
 }
+
+// The crown follows the owner's tank into an airlift and, during service,
+// its hangar. Other seats can only mark an actual tank in their sight.
+// Resolve against all visible rows before the bridge drops unchanged ones.
+export function regicideReport(w,seat,units){
+ let focus=w.ids[w.players[seat].commandTank]
+ // At most two containers. Do not follow a destroyed or foreign link.
+ for(let depth=0;depth<2&&focus?.inside;depth++){
+  focus=focus.hp>0&&focus.i===seat?w.ids[focus.inside]:null
+ }
+ const report={commandTanks:[]}
+ for(const row of units){
+  const id=row[0],owner=row[2]
+  if(owner===seat){
+   if(focus?.id!==id||focus.i!==seat||focus.hp<=0||focus.inside)continue
+   report.commandFocus=id
+  }else if(w.players[owner].commandTank!==id)continue
+  report.commandTanks.push(id)
+ }
+ return report
+}

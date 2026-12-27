@@ -14,6 +14,7 @@ var page=""
 var channel=false
 var chart=1
 var regions=[]
+var objective_area=Rect2()
 var g
 var cue=preload("res://field_sound.gd").new()
 var latest=-1
@@ -25,6 +26,7 @@ func reset():
  channel=false
  latest=-1
  regions.clear()
+ objective_area=Rect2()
  cue.reset()
 
 func receive(packet,previous):
@@ -39,6 +41,7 @@ func receive(packet,previous):
   g.pan=false
   cue.play(g,"ready")
  elif packet.get("dead",false) and not previous.get("dead",false):
+  regions.clear()
   page=""
   g.ui.visible=true
  if packet.get("strikes",[]).size()>previous.get("strikes",[]).size():cue.play(g,"alarm")
@@ -113,6 +116,7 @@ func mouse(e):
     "details":g.show_results(0)
     "chart":chart=action[1]
     "jump":jump(action[1])
+    "objective":g.visit_objective()
     "give":
      send("/give %d %d %d"%[action[1],action[2],500 if e.shift_pressed else 100])
      cue.play(g,"order")
@@ -122,12 +126,12 @@ func mouse(e):
 func label(text,x,y,w,color=TEXT,font_size=14,font=FACE):
  g.hud.draw_string(font,Vector2(x,y),str(text),HORIZONTAL_ALIGNMENT_LEFT,w,font_size,color)
 
-func button(r,text,action,active=false):
+func button(r,text,action,active=false,font_size=13):
  regions.append([r,action])
  var hot=r.has_point(g.mouse)
  g.hud.draw_rect(r,Color("314d56") if hot or active else Color("172d38fa"))
  g.hud.draw_rect(r,GOLD if hot or active else LINE,false,1.)
- g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,13,GOLD if hot or active else TEXT)
+ g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,GOLD if hot or active else TEXT)
 
 func objective():
  match g.session.get("victory","conquest"):
@@ -141,9 +145,28 @@ func objective():
    return "Investment  ·  %02d:%02d left"%[left/60,left%60]
  return "Conquest  ·  %d producer%s"%[int(g.state.producers),"" if g.state.producers==1 else "s"]
 
+func victory_help():
+ var key=g.session.get("victory","conquest")
+ if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
+ match key:
+  "time":return "Allies pool unit and building costs. Unspent reserves don’t count. Lowest active seat breaks ties."
+  "hq":return "Keep a headquarters or a finished town center standing."
+ return "Protect your last finished unit producer. If HQ falls, press H to find a surviving producer."
+
 func relation(i):
  if i==int(g.session.seat):return "You"
  return "Ally" if g.friendly(i) else "Enemy"
+
+# Between elimination and the final result only public objectives can be visited.
+func draw_remaining_objective(banner):
+ var r=Rect2(banner.position+Vector2(200,13),Vector2(banner.size.x-402,31))
+ if g.state.has("hill"):
+  button(r,g.hill_status(g.state.hill),["objective"],false,14)
+ elif g.state.has("wonder"):
+  if g.state.wonder.sites:button(r,g.wonder_status(),["objective"],false,14)
+  else:label("No active Wonder",r.position.x,r.position.y+21,r.size.x,DIM)
+ elif g.session.get("victory")=="time":
+  label(objective(),r.position.x,r.position.y+21,r.size.x,GOLD)
 
 func draw():
  regions.clear()
@@ -152,13 +175,22 @@ func draw():
   panel()
   return
  if g.over():
-  if g.state.has("report"):button(Rect2(g.size.x-146,44,132,29),"F3   Statistics",["page","results"])
-  elif not g.watch.on():button(Rect2(g.size.x-146,44,132,29),"F3   Players",["page","teams"])
+  var banner=g.result_rect()
+  var shortcut=Rect2(g.size.x-146,44,132,29)
+  if shortcut.intersects(banner):shortcut.position.y=banner.end.y+6
+  if g.state.has("report"):button(shortcut,"F3   Statistics",["page","results"])
+  elif not g.watch.on():
+   if g.state.win==-1:draw_remaining_objective(banner)
+   button(shortcut,"F3   Players",["page","teams"])
   return
+ # The public countdown moves below placement hints on narrow screens.
+ if g.state.has("hill") or g.state.has("wonder"):regions.append([objective_area,["objective"]])
  if g.watch.on():return
  var x=g.size.x-299
  g.box(x,40,287,31,INK)
- label(objective(),x+10,61,198,GOLD,12)
+ if g.state.has("commandFocus") or g.state.has("hill") or g.state.has("wonder"):
+  button(Rect2(x+4,43,199,25),objective(),["objective"],false,12)
+ else:label(objective(),x+10,61,198,GOLD,12)
  button(Rect2(x+207,43,36,25),"F1",["page","help"])
  button(Rect2(x+247,43,36,25),"F3",["page","teams"])
  var y=79
@@ -213,13 +245,21 @@ func panel():
  label({"teams":"Commanders","help":"Field manual","results":g.result_title() if not g.watch.on() else "After action"}[page],x,y+36,215,GOLD,26,TITLE)
  var sec=int(g.state.tick/10)
  var title="%02d:%02d   /   "%[sec/60,sec%60]
+ var title_size=15
  if report:
+  title+=g.result_objective()+"   /   "
   var winner=int(g.state.win)
   if winner<0:title+="Draw"
-  elif g.session.allies.count(g.session.allies[winner])>1:title+=g.session.players[winner].name+" and allies win"
-  else:title+=g.session.players[winner].name+" wins"
+  else:
+   var team=g.session.allies.count(g.session.allies[winner])>1
+   var ending=" and allies win" if team else " wins"
+   var name=g.session.players[winner].name
+   if FACE.get_string_size(title+name+ending,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x>510:
+    name=g.objective_name(winner)
+    title_size=13
+   title+=name+ending
  else:title+=objective()
- label(title,x+223,y+33,510,TEXT,15)
+ label(title,x+223,y+33,510,TEXT,title_size)
  button(Rect2(x+771,y+12,125,29),"Close   Esc",["page",page])
  if page=="help":
   help(x,y+61)
@@ -239,7 +279,7 @@ func panel():
   if p.get("team",0):label("T%d"%p.team,x+168,sy+17,32,DIM,12)
   if report:
    var r=g.state.report[i]
-   var result={"lost the headquarters":"HQ lost","was outscored at the time limit":"Outscored","removed from power":"Deposed","Lost production":"Base lost","resigned":"Resigned"}
+   var result={"lost the command tank":"Tank lost","lost the headquarters":"HQ lost","was outscored at the time limit":"Outscored","lost the time-limit tiebreak":"Lost tie","removed from power":"Deposed","Lost production":"Base lost","resigned":"Resigned"}
    var outcome="Won" if g.state.win>=0 and g.session.allies[i]==g.session.allies[int(g.state.win)] else "Draw" if g.state.win==-2 else result.get(r.reason,"Defeated")
    var fields=[outcome,r.kills,r.lost,r.buildings,r.damage,r.peak,r.income,r.spent,"%d / %d"%[r.launches,r.intercepts]]
    for j in cols.size():label(fields[j],x+cols[j],sy+17,cols[j+1]-cols[j]-4 if j+1<cols.size() else 72,TEXT,12)
@@ -264,7 +304,7 @@ func graph(x,y):
  if g.state.has("results"):button(Rect2(x+730,y+12,166,25),"Full results   Tab",["details"])
  button(Rect2(x,y+12,106,25),"Economy",["chart",1],chart==1)
  button(Rect2(x+112,y+12,95,25),"Army",["chart",2],chart==2)
- label("Standing value   /   Sites = enemy structures destroyed   /   ICBM launches and interceptions",x+222,y+30,675,DIM,13)
+ label("Standing value   /   Sites destroyed   /   ICBM launches and interceptions",x+222,y+30,500,DIM,13)
  var data=g.state.timeline
  var peak=1.
  for a in data:
@@ -290,7 +330,7 @@ func help(x,y):
   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows players and resource gifts."],
   ["ALLIES","Shift+Enter for team chat. Alt-click to attack, Alt-right-click to defend, Alt-Shift-click for help."],
-  ["VICTORY",{"time":"Highest combined value of surviving units and buildings wins. Unspent reserves do not count.","hq":"Keep a headquarters or a finished town center standing.","conquest":"Protect your last finished unit producer. Losing your headquarters alone does not eliminate you."}[g.session.get("victory","conquest")]]]
+  ["VICTORY",victory_help()]]
  for j in lines.size():
   var ly=y+j*33
   g.box(x,ly,896,1,LINE)

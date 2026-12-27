@@ -36,6 +36,23 @@ func frame():
  await process_frame
  return draws>before
 
+# Optics can be part of the armory or have a dedicated research building.
+# Exercise a site outside the preferred list without changing the real atlas.
+func check_facilities():
+ var sample=preload("res://command.gd").new(game)
+ sample.db={"types":game.db.types.duplicate(true)}
+ var types=sample.db.types
+ var source=types.sensors.facility
+ types[source].train.erase("sensors")
+ types.annex=types[source].duplicate(true)
+ types.annex.train=["sensors"]
+ types.sensors.facility="annex"
+ var producers=[]
+ for tab in sample.TREE_COLUMNS.size()-1:
+  for cell in sample.tree_grid(tab).cells:
+   if cell.k in ["sensors","worker"]:producers.append(cell.col.site)
+ return producers.count("annex")==1 and producers.count("hq")==1 and producers.size()==2
+
 func check():
  game.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  game.page="game"
@@ -44,6 +61,7 @@ func check():
  game.state={"stock":[10,10,10,10,10],"used":1,"pending":0,"cap":10,"tick":1,"flow":0,"breaks":[],"finances":{"rate":10,"housing":5},"pause":false,"speed":1,"tech":{},"locks":{},"era":1,"dead":false,"win":-1}
  deck=preload("res://command.gd").new(game)
  game.deck=deck
+ if not check_facilities():return false
  root.add_child(game.hud)
  root.add_child(game.camera)
  game.hud.draw.connect(draw)
@@ -61,7 +79,7 @@ func check():
  var expected={"United States":["heavyBomber"],"Israel":["heavyBomber"],"Germany":["superTank","superArty"],"Iran":["shahed","kamikaze","seaMine"]}
  var all=game.db.types.keys().filter(func(k):return game.db.types[k].get("tech",false))
  var rosters={}
- for size in [Vector2(1280,720),Vector2(1920,1080)]:
+ for size in [Vector2(1024,600),Vector2(1280,720),Vector2(1920,1080)]:
   game.size=size
   for civ in game.db.nations.size():
    var name=game.db.nations[civ][0]
@@ -82,9 +100,11 @@ func check():
      if seen.has(item[0]):return false
      seen[item[0]]=item[1]
    if seen.size()!=all.size() or summary.done!=1 or summary.total!=all.size():return false
+   if summary.pending!=1 or summary.excluded or not deck.Nation.progress(summary).contains("1 queued"):return false
    if seen.ind!="Researched" or seen.guns!="Queued" or seen.avi!="Locked" or seen.tools!="Needs building":return false
    # A site finishes and a queue clears without changing the tick.
    var refreshed=deck.Nation.research(deck,{"university":10},{})
+   if refreshed.pending or refreshed.excluded:return false
    var live={}
    for group in refreshed.groups:
     for item in group.items:live[item[0]]=item[1]
@@ -93,7 +113,9 @@ func check():
    if hits.size()!=special.size()+all.size():return false
    for i in hits.size():
     var r=hits[i][0]
-    if r.size.y<26 or r.end.y>size.y-102 or not Rect2(Vector2.ZERO,size).encloses(r):return false
+    if r.size.y<(40 if i<special.size() else 26) or r.end.y>size.y-102 or not Rect2(Vector2.ZERO,size).encloses(r):
+     printerr("Nation card clipped or too small ",name," ",size," ",r)
+     return false
     for j in i:
      if r.intersects(hits[j][0]):return false
    if special:
@@ -108,8 +130,27 @@ func check():
      game.state.locks[k]="Unavailable to this nation"
     summary=deck.Nation.research(deck,{},{})
     if summary.total!=all.size()-6 or summary.done!=summary.total:return false
+    if summary.excluded!=6 or summary.pending:return false
+    var status=deck.Nation.progress(summary)
+    if not status.contains("6 unavailable") or deck.BOLD.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>350:return false
     if deck.tree_state("mortarTier2",{})[0]!="Unavailable":return false
     if not await frame():return false
+   # The longest vehicle row must fit with every national roster. Check
+   # actual hit boxes, including the larger producer icons.
+   if size.x==1024:
+    for tab in deck.NATION:
+     deck.open_branch(tab)
+     if not await frame():return false
+     var tiles=deck.buttons.filter(func(b):return b[1][0] in ["site","info"])
+     var bounds=Rect2(14,100,size.x-28,size.y-202)
+     for j in tiles.size():
+      var tile=tiles[j][0]
+      if tile.size.x<26 or not bounds.encloses(tile):
+       printerr("Clipped tree tile ",name," ",deck.BRANCHES[tab]," ",tile)
+       return false
+      for prev in j:
+       if tile.intersects(tiles[prev][0]):return false
+    deck.open_branch(deck.NATION)
  # Every original branch remains accessible, including Buildings.
  game.size=Vector2(1280,720)
  for i in deck.NATION:

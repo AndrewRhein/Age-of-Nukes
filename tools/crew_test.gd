@@ -84,7 +84,7 @@ func _init():
  deck.reset()
  print("Pass: batched minimap units, mode changes, fog, seat switches, resize and replay")
  var game=MapGame.new()
- for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
+ for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
  var navigated=check_navigation(game)
  game.free()
  if not navigated:
