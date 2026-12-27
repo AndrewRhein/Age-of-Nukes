@@ -37,6 +37,7 @@ var rejoin_since=0
 var inbox=PackedByteArray()
 var intake=preload("res://intake.gd").new()
 var deck_due=false
+var deck_frame=-1
 var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
@@ -202,6 +203,7 @@ func launch_engine():
  if pid<0:status="Could not launch the local engine. Extract the whole folder first."
 
 func _exit_tree():
+ flush_frames()
  intake.close()
  if peer:peer.disconnect_from_host()
  if pid>0 and OS.is_process_running(pid):OS.kill(pid)
@@ -330,6 +332,7 @@ func expand_units(rows,width):
    row.append_array(source.slice(row.size(),width,1,true))
 
 func receive(p):
+ frame_packets+=1
  if p.has("error") and rejoining:
   # The match could not be rejoined. Back to the menu, saying why.
   rejoining=false
@@ -484,9 +487,15 @@ func receive(p):
   view_dirty=true
   lap("  scenery")
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
-  # The panel's lists can wait for a frame that has no news to digest.
-  if deck_due or motion.frames.is_empty():deck.update_data()
-  deck_due=true
+  # The panel's lists can wait for a frame that has no news to digest, and
+  # never rebuild twice in one frame: after a stall several updates arrive
+  # together, and a rebuild for each would only make the next frame later.
+  var frame=Engine.get_process_frames()
+  if motion.frames.is_empty() or deck_due and deck_frame!=frame:
+   deck.update_data()
+   deck_frame=frame
+   deck_due=false
+  else:deck_due=true
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
   waiting_fx.append_array(p.fx)
@@ -684,18 +693,97 @@ func resize():
   refresh()
  elif page=="inspect":inspect()
 
-# Milliseconds spent per part of a frame, for --test=perf only.
+# Milliseconds spent per part of a frame, for --test=perf and the frame
+# monitor (F9).
 var laps={}
 var lap_from=0
 func lap(name):
- if test!="perf":return
+ if test!="perf" and monitor==null:return
  var now=Time.get_ticks_usec()
  if name!="":
   var a=laps.get(name,[0,0,0])
   laps[name]=[a[0]+now-lap_from,maxi(a[1],now-lap_from),a[2]+int(now-lap_from>6000)]
+  frame_laps[name]=frame_laps.get(name,0)+now-lap_from
  lap_from=now
 
+# The frame monitor shows the frame rate on screen and writes every slow
+# frame to frame-log.txt in the game's user folder, with the parts of the
+# game that took the time, so a stutter on a player's own PC can be traced.
+const SLOW_FRAME_MS=25.
+var monitor:Label=null
+var frame_laps={}
+var frame_times:PackedFloat32Array=[]
+var frame_lines:PackedStringArray=[]
+var frame_packets=0
+var frame_slow=0
+var frame_shown=0
+func toggle_monitor():
+ if monitor:
+  flush_frames()
+  monitor.get_parent().queue_free()
+  monitor=null
+  return
+ var layer=CanvasLayer.new()
+ layer.layer=120
+ add_child(layer)
+ monitor=Label.new()
+ monitor.position=Vector2(14,40)
+ monitor.add_theme_font_size_override("font_size",15)
+ monitor.add_theme_color_override("font_outline_color",Color.BLACK)
+ monitor.add_theme_constant_override("outline_size",5)
+ monitor.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ layer.add_child(monitor)
+ RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
+ frame_times.clear()
+ frame_slow=0
+ frame_laps.clear()
+ frame_packets=0
+ var build_path=OS.get_executable_path().get_base_dir().path_join("version.txt")
+ frame_lines.append("\n== %s  %s  %s  %s  %dx%d" % [Time.get_datetime_string_from_system(),FileAccess.get_file_as_string(build_path).strip_edges() if FileAccess.file_exists(build_path) else "PC",RenderingServer.get_video_adapter_name(),RenderingServer.get_current_rendering_driver_name(),get_viewport().size.x,get_viewport().size.y])
+ frame_lines.append("A slow frame is over %d ms. Each line lists the parts of the game that took the time, largest first." % SLOW_FRAME_MS)
+
+func watch_frame(dt:float):
+ var ms=dt*1000.
+ frame_times.append(ms)
+ if frame_times.size()>240:frame_times.remove_at(0)
+ if ms>SLOW_FRAME_MS and page=="game":
+  frame_slow+=1
+  var parts=frame_laps.keys()
+  parts.sort_custom(func(a,b):return frame_laps[a]>frame_laps[b])
+  var said=parts.slice(0,6).map(func(k):return "%s %.1f"%[k.strip_edges(),frame_laps[k]/1000.])
+  var rid=get_viewport().get_viewport_rid()
+  frame_lines.append("tick %d  frame %.1f ms  draw cpu %.1f gpu %.1f  updates %d  units %d  photos %s  zoom %.2f  |  %s" % [int(state.get("tick",0)),ms,RenderingServer.viewport_get_measured_render_time_cpu(rid),RenderingServer.viewport_get_measured_render_time_gpu(rid),frame_packets,units.size(),"yes" if vis and vis.crowd and vis.crowd.pictures.busy() else "no",zoom,", ".join(said)])
+ frame_laps.clear()
+ frame_packets=0
+ var now=Time.get_ticks_msec()
+ if now-frame_shown<500:return
+ frame_shown=now
+ var total=0.
+ var worst=0.
+ for t in frame_times:
+  total+=t
+  worst=maxf(worst,t)
+ var mean=total/maxf(1.,frame_times.size())
+ monitor.text="Frame monitor (F9)   %d fps   %.1f ms average   %.0f ms worst   %d slow frames\nLog: %s" % [roundi(1000./maxf(mean,.01)),mean,worst,frame_slow,ProjectSettings.globalize_path("user://frame-log.txt")]
+ if frame_lines.size()>40:flush_frames()
+
+func flush_frames():
+ if frame_lines.is_empty():return
+ var path="user://frame-log.txt"
+ var f=FileAccess.open(path,FileAccess.READ_WRITE) if FileAccess.file_exists(path) else null
+ # Keep the log small: start over past a megabyte.
+ if f and f.get_length()>1<<20:
+  f.close()
+  f=null
+ if f==null:f=FileAccess.open(path,FileAccess.WRITE)
+ if f==null:return
+ f.seek_end()
+ f.store_string("\n".join(frame_lines)+"\n")
+ f.close()
+ frame_lines.clear()
+
 func _process(dt):
+ if monitor:watch_frame(dt)
  lap("")
  for i in range(order_marks.size()-1,-1,-1):
   order_marks[i].age+=dt
@@ -705,6 +793,7 @@ func _process(dt):
  network()
  if deck_due and page=="game" and int(state.get("tick",-1))==before:
   deck_due=false
+  deck_frame=Engine.get_process_frames()
   lap("")
   deck.update_data()
   lap("  deck")
@@ -1013,7 +1102,7 @@ func home():
   menu_button(item[0],x,y,w,56 if items.size()<6 else 50,item[1],item[2])
   y+=70 if items.size()<6 else 59
  label(build_id,18,size.y-34,300,24,13,FADE)
- var keys=label("F11   Fullscreen",size.x-318,size.y-34,300,24,13,FADE)
+ var keys=label("F9   Frame monitor      F11   Fullscreen",size.x-418,size.y-34,400,24,13,FADE)
  keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 func title_x():
  return (banner_x()+banner_w()+size.x)*.5
@@ -2183,6 +2272,9 @@ func _unhandled_input(e):
  if e is InputEventKey and e.pressed and not e.echo:
   if e.keycode==KEY_F11:
    get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+  if e.keycode==KEY_F9:
+   toggle_monitor()
+   return
   if page=="inspect":
    if e.keycode==KEY_ESCAPE:home()
    elif e.keycode==KEY_SPACE:fire_demo()
