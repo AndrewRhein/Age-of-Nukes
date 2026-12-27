@@ -33,7 +33,7 @@ assert.equal(alive(w,sq).filter(u=>u.job==='move').length,15)
 run(w,400)
 let m=alive(w,sq),cx=m.reduce((t,u)=>t+u.x,0)/15,cy=m.reduce((t,u)=>t+u.y,0)/15
 assert(Math.hypot(cx-goal.x,cy-goal.y)<2.5,'the squad reached its place')
-assert(Math.max(...m.map(u=>Math.hypot(u.x-cx,u.y-cy)))<6,'the squad keeps together')
+assert(Math.max(...m.map(u=>Math.hypot(u.x-cx,u.y-cy)))<4,'the squad stands as one tight block')
 
 // A soldier that strays far from the rest comes back.
 const stray=m[7]
@@ -42,7 +42,7 @@ run(w,160)
 w.idle(stray)
 run(w,120)
 cx=m.reduce((t,u)=>t+u.x,0)/15;cy=m.reduce((t,u)=>t+u.y,0)/15
-assert(Math.hypot(stray.x-cx,stray.y-cy)<6.5,'the stray rejoined its squad')
+assert(Math.hypot(stray.x-cx,stray.y-cy)<3.5,'the stray rejoined its squad')
 
 // The fallen free their share of the squad's population.
 for(const u of m.slice(0,6))u.hp=0
@@ -68,4 +68,22 @@ assert.equal(kept.filter(u=>u.job==='move').length,9)
  for(let t=0;t<80&&!crowd.some(u=>u!==crowd[4]&&u.hp<u.max);t++)f.step()
  assert(crowd.filter(u=>u.hp<u.max).length>=3,'one round hurt several soldiers')
 }
-console.log('Pass: squads of 15 for 10 population, one order for the squad, keeping together, losses, saves and tank blasts')
+// Three squads sent together stand as three blocks: no soldier of one
+// stands among another, and each stays tight on the march.
+{
+ const f=new World({players:[{name:'A',civ:1},{name:'B',civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields?.fill(0);f.block?.fill(0);for(const o of f.objs)if(o.i<0)o.hp=0
+ const squads=[90,100,110].map((y,k)=>{const m=[];for(let n=0;n<15;n++){const u=f.add(0,'rifle',40+(n%5)*1.04,y+Math.floor(n/5)*1.04);u.sq=900+k;m.push(u)}return m})
+ f.recount()
+ f.command(0,{kind:'go',ids:squads.map(m=>m[0].id),x:11000,y:10000})
+ let worst=0
+ const mid=m=>({x:m.reduce((t,u)=>t+u.x,0)/m.length,y:m.reduce((t,u)=>t+u.y,0)/m.length})
+ for(let t=0;t<600;t++){f.step();for(const m of squads){const c=mid(m);worst=Math.max(worst,...m.map(u=>Math.hypot(u.x-c.x,u.y-c.y)))}}
+ assert(worst<4,'each squad keeps within 4 tiles of its middle on the march: '+worst.toFixed(1))
+ const centers=squads.map(mid)
+ for(const [k,m] of squads.entries())for(const u of m){
+  const own=Math.hypot(u.x-centers[k].x,u.y-centers[k].y)
+  assert(centers.every((c,j)=>j===k||Math.hypot(u.x-c.x,u.y-c.y)>own),'a soldier stands nearest its own squad')
+ }
+}
+console.log('Pass: squads of 15 for 10 population, one order for the squad, tight blocks that never mix, losses, saves and tank blasts')

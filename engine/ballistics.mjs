@@ -6,6 +6,10 @@ import {spec} from './doctrine.mjs'
 // uses this for every round. Computer players read the same numbers.
 // Share of a tank round's power that reaches each soldier in its blast.
 const BLAST=.6
+// A squad stands tighter than loose soldiers, so more of it is in each
+// blast. Each squad soldier takes less, which keeps a tank's toll on a
+// whole squad where it was when squads stood wider.
+const SQUAD_BLAST=.75
 export const PLANE_DEFENSE={sam:5,samSite:3.5,aa:3,flak:4}
 export function advantage(k,against){
  const d=types[k],v=types[against]
@@ -89,7 +93,7 @@ export function land(w,h){
  if(d.blast)for(const v of w.nearby(t,d.blast)){
   if(v===t||v.hp<=0||v.inside||!foot(v))continue
   const r=Math.hypot(t.x-v.x,t.y-v.y)
-  if(r<d.blast&&w.can(u,v))hurt(v,power*BLAST*(1-.5*r/d.blast))
+  if(r<d.blast&&w.can(u,v))hurt(v,power*BLAST*(v.sq?SQUAD_BLAST:1)*(1-.5*r/d.blast))
  }
  if(t.hp<=0||t.inside)return
  hurt(t,power)
