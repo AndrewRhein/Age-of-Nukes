@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+#include "res://sun.gdshaderinc"
 
 // Tiles along one side of the map (visuals.gd resize_map).
 global uniform float map_edge;
@@ -37,7 +38,7 @@ void vertex(){
  VERTEX.xz+=vec2(.028,.011)*gust*COLOR.a;
  // Same high, screen-right sun as building-standard/building-kit.js.
  vec3 normal=normalize(mat3(MODEL_MATRIX)*NORMAL);
- vec3 sun_dir=normalize(vec3(1.,1.55,-.42));
+ vec3 sun_dir=normalize(DAYLIGHT);
  float sun=max(0.,dot(normal,sun_dir));
  float sky=.44+.16*normal.y;
  // Thin leaves transmit some light even on the shaded side.

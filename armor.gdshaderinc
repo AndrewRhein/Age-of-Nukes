@@ -115,7 +115,7 @@ void fragment(){
 #endif
    ALBEDO=look;
   }else{
-  float d=max(0.,dot(a,normalize(vec3(-.89,1.,-.29))));
+  float d=max(0.,dot(a,REAL_SUN));
   float shade=.585+.155*a.y+.458*d+.082*pow(d,9.);
   float id=round(COLOR.a*8.)-1.;
   vec3 base=id>3.5?team:COLOR.rgb;

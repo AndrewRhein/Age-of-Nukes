@@ -5,7 +5,8 @@
 // coordinates: UV is the spot in the height map, UV2 is height and kind
 // (0 vehicle, 1 small object, 2 ship).
 uniform sampler2D tops:filter_linear,repeat_disable,hint_default_black;
-const vec3 REAL_SUN=vec3(-.2140,.8559,.4708);
+#include "res://sun.gdshaderinc"
+const vec3 REAL_SUN=DAYLIGHT/1.891798;
 
 #ifdef SOOT
 const int REAL_AO=3,REAL_SUN_STEPS=3;
@@ -88,10 +89,10 @@ vec3 real_color(vec3 paint,vec2 uv,vec2 lift,vec3 n,vec3 world,vec3 sun,vec2 pix
   }
   lit*=1.-shade;
  }
- c*=mix(1.,ao,.45)*.9;
+ c*=mix(1.,ao,.42)*.97;
  vec3 sky=mix(vec3(.29,.267,.22),vec3(.769,.824,.886),.5+.5*world.y)*ao;
  float glint=pow(max(0.,dot(world,normalize(REAL_SUN+vec3(.612,.5,.612)))),14.);
  vec3 warm=vec3(2.8,2.59,2.33)*lit;
- vec3 fill=vec3(.254,.281,.329)*max(0.,dot(world,vec3(.816,.408,-.408)));
+ vec3 fill=vec3(.254,.281,.329)*max(0.,dot(world,vec3(-.408,.408,.816)));
  return real_film(c*(sky+warm+fill)+warm*glint*.035+sky*.02);
 }

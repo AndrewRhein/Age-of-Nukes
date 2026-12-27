@@ -36,6 +36,7 @@ var palette=[]
 var base_palette=[]
 var base_mats=[]
 var desert=false
+const Terrain=preload("res://terrain.gd")
 var unit_defs
 var roster
 var local_seat=-1
@@ -328,16 +329,18 @@ func battlefield(info):
  var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
  terrain=height
  var mi=Image.create_empty(mapn,mapn,false,Image.FORMAT_RGB8)
+ var paint=Terrain.style(info)
  for i in raw.size():
   var t=raw[i]
-  var dry=Color("c9a866") if desert else Color("365632")
-  mi.set_pixel(i%mapn,i/mapn,dry if t>150 else (Color("d2b77a") if desert and t>=128 else Color("b4a562") if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
+  mi.set_pixel(i%mapn,i/mapn,paint[1] if t>150 else (paint[2] if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
  forest=Forest.new(mi,info.nodes,desert)
  mini=forest.texture
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
- mat.set_shader_parameter("desert",1. if desert else 0.)
+ if not textures.has("ground_atlas"):textures.ground_atlas=Terrain.load_ground()
+ mat.set_shader_parameter("materials",textures.ground_atlas)
+ mat.set_shader_parameter("climate",paint[0])
  mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
  mat.set_shader_parameter("visibility_map",fog)
  var t0=Time.get_ticks_usec()
@@ -382,8 +385,8 @@ func hills(raw):
    h[i]=noise.get_noise_2d(x,y)
  var out=PackedByteArray()
  out.resize(mapn*mapn*2)
- # Sunlight from the upper left of the screen, which is the map's -x side.
- var sun=Vector2(-.86,-.5).normalized()
+ # Height increases against the light on a sun-facing slope.
+ var sun=Vector2(-1.,.42).normalized()
  for y in mapn:
   for x in mapn:
    var i=y*mapn+x
@@ -454,6 +457,45 @@ func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=
  sheets[tag]=m
  return m
 
+# Projected masks are shared by every seat using that model. Only decode
+# roles actually seen on screen. Keep lighting separate from collision size.
+var cast_maps={}
+var cast_materials={}
+func sunlight(data,moving=false):
+ var path="res://"+data.path
+ var key=path+str(moving)
+ if cast_materials.has(key):return cast_materials[key]
+ if not cast_maps.has(path):
+  var cols=mini(int(data.turns),8)
+  var width=int(data.side)*cols
+  var height=int(data.side)*int(data.turns)/cols
+  var bytes=FileAccess.get_file_as_bytes(path).decompress(width*height*2,FileAccess.COMPRESSION_DEFLATE)
+  if bytes.size()!=width*height*2:
+   push_error("Invalid sunlight mask "+path)
+   return shades[0]
+  var image=Image.create_from_data(width,height,false,Image.FORMAT_RG8,bytes)
+  image.generate_mipmaps()
+  cast_maps[path]=ImageTexture.create_from_image(image)
+ var mat=ShaderMaterial.new()
+ mat.shader=preload("res://sun_moving.gdshader") if moving else preload("res://sun_shadow.gdshader")
+ mat.set_shader_parameter("cast_sheet",cast_maps[path])
+ mat.set_shader_parameter("span",float(data.span))
+ mat.set_shader_parameter("turns",float(data.turns))
+ mat.set_shader_parameter("pivot",Vector2(data.pivot[0],data.pivot[1]))
+ mat.render_priority=-5
+ cast_materials[key]=mat
+ return mat
+
+func light_site(rig,tile,ready):
+ if not rig.has("shadow"):return
+ var cast_data=tile.get("cast") if ready else null
+ var path=cast_data.path if cast_data else ""
+ if rig.get("lit_site","")==path:return
+ rig.lit_site=path
+ rig.shadow.material_override=sunlight(cast_data) if cast_data else shades[1]
+ # Shader extends the contact plane past the building's own bounds.
+ rig.shadow.custom_aabb=AABB(Vector3(-1.,-.1,-1.),Vector3(2.,.2,2.)).grow(float(cast_data.span) if cast_data else 0.)
+
 func add_shadow(parent,sx,sz,box=false):
  var sh=piece(parent,shadow_plane,shades[int(box)])
  sh.scale=Vector3(sx,1.,sz)
@@ -492,7 +534,13 @@ func plant(o):
  # Offset toward screen left, opposite the building kit's sun.
  var spread=Vector2(1.8,1.48) if tree and not felled else Vector2(1.28,.96)
  var offset=.36 if tree and not felled else .07
- if kind==8:
+ if detailed_nature and not grove:grove=preload("res://nature.gd").new(fog)
+ var canopy=null
+ if detailed_nature and tree and not felled:
+  canopy=grove.canopy(kind)
+  spread=grove.SHADOW_SPAN
+  offset=grove.SHADOW_OFFSET
+ elif kind==8:
   spread=Vector2(1.98,1.67)*(1.-stage*.093)
   offset=.18-stage*.05
  elif kind==10:
@@ -502,7 +550,7 @@ func plant(o):
   crowd.uproot(rig)
   rig=null
  if crowd:
-  var plant_rig=crowd.plant(o,kind,stage,s,spread,offset)
+  var plant_rig=crowd.plant(o,kind,stage,s,spread,offset,canopy)
   plant_rig.stage=stage
   if not detailed_nature:
    var slot=int(frames[stage])
@@ -520,13 +568,13 @@ func plant(o):
    rig={"root":root,"tree":true,"shadow":add_shadow(root,1.,1.),"img":piece(root,quad,null)}
   rig.root.position=Vector3(o[1],0,o[2])
   objs[id]=rig
+ rig.shadow.material_override=canopy if canopy else shades[0]
  rig.shadow.scale=Vector3(s*spread.x,1.,s*spread.y)
  rig.shadow.position=Vector3(-offset*s,.006,.42*offset*s)
  rig.stage=stage
  var img=rig.img
  rig.detailed=detailed_nature
  if detailed_nature:
-  if not grove:grove=preload("res://nature.gd").new(fog)
   img.mesh=grove.model(kind,stage)
   img.material_override=grove.material
   img.scale=Vector3.ONE*s
@@ -670,6 +718,10 @@ func make(u):
  # dark floating patch beside a turning ship or above a submerged boat.
  if not def.get("sea",false) and not def.get("surface",false) and k!="field":
   rig.shadow=add_shadow(root,dim.x,dim.y,b)
+  if not b and model and model.has("cast") and not crowd:
+   rig.shadow.material_override=sunlight(model.cast).duplicate()
+   rig.individual_cast=true
+   rig.shadow.custom_aabb=AABB(Vector3(-10.,-1.,-10.),Vector3(20.,2.,20.))
  if def.get("surface",false) and k!="pipe" and not (model and model.get("flat",false)):
   var paving=PlaneMesh.new()
   paving.size=Vector2(size,size)
@@ -854,6 +906,8 @@ func update(u,dt,time,instant=false):
    rig.turned=int(u[14])%2==1
    rig.shadow.rotation.y=PI*.5 if rig.turned else 0.
   else:rig.shadow.rotation.y=-rig.yaw
+  if rig.get("individual_cast",false):
+   rig.shadow.material_override.set_shader_parameter("pose",Vector3(rig.gun,b.position.y,b.scale.x))
  advance_fire(rig,u,model,angle,dt)
  if u[1]=="airport":
   # The simulation opens the hangar doors ahead of a departure and for an
@@ -1121,6 +1175,7 @@ func update_kit(rig,u,d,seat,air,time,action):
  var tile=site_tile(model,variant)
  rig.tile=tile
  rig.variant=variant
+ if d.get("b",false):light_site(rig,tile,u[9]<=0)
  if model.get("flat",false) and d.get("b",false):
   rig.static_row=u if u[0]>0 and not tile.has("anim") and not d.get("damage",0) else null
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:

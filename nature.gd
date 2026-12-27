@@ -46,6 +46,76 @@ func make_grain()->ImageTexture:
  img.generate_mipmaps()
  return ImageTexture.create_from_image(img)
 
+# A fixed sun lets the whole forest share three small, soft silhouettes.
+# Project foliage onto the ground along the same light as nature.gdshader.
+# Use maximum coverage so overlapping fronds don't turn the ground black.
+const SHADOW_SIZE=64
+const SHADOW_SPAN=Vector2(3.6,2.8)
+const SHADOW_OFFSET=.76
+const AWAY=Vector2(-1.,.42)
+var canopies={}
+
+func shade_patch(img:Image,center:Vector2,axis:Vector2,width:float,opacity:float):
+ var scale=Vector2.ONE*SHADOW_SIZE/SHADOW_SPAN
+ var middle=(center-AWAY*SHADOW_OFFSET)*scale+Vector2.ONE*(SHADOW_SIZE-1)*.5
+ var wing=axis.normalized().orthogonal()*width
+ var extent=(axis.abs()+wing.abs())*scale
+ var along=axis/axis.length_squared()
+ var across=wing/wing.length_squared()
+ var lo=Vector2i((middle-extent).ceil()).max(Vector2i.ZERO)
+ var hi=Vector2i((middle+extent).floor()).min(Vector2i.ONE*(SHADOW_SIZE-1))
+ for y in range(lo.y,hi.y+1):
+  for x in range(lo.x,hi.x+1):
+   var d=(Vector2(x,y)-middle)/scale
+   var r=Vector2(d.dot(along),d.dot(across)).length_squared()
+   var alpha=opacity*(1.-smoothstep(.13,1.,r))
+   if alpha>img.get_pixel(x,y).a:img.set_pixel(x,y,Color(1.,1.,1.,alpha))
+
+func canopy(kind:int)->StandardMaterial3D:
+ var family="palm" if kind>=11 else ("pine" if kind in [4,5,6] else "oak")
+ if canopies.has(family):return canopies[family]
+ var img=Image.create_empty(SHADOW_SIZE,SHADOW_SIZE,false,Image.FORMAT_RGBA8)
+ img.fill(Color(1.,1.,1.,0.))
+ var ray=AWAY/1.55
+ shade_patch(img,Vector2.ZERO,Vector2(.41,0.),.34,.54)
+ shade_patch(img,ray,ray*1.13,.126,.38)
+ match family:
+  "pine":
+   for i in 7:
+    var radius=.77-.091*i
+    var center=ray*(.59+.3*i)
+    shade_patch(img,center,AWAY*radius,radius*.86,.49-.024*i)
+    for side in [-1,1]:
+     var branch=(AWAY.orthogonal()*side-AWAY*(.25+.04*i))*radius
+     shade_patch(img,center+branch*.53,branch*.46,radius*.25,.36)
+  "palm":
+   shade_patch(img,ray*1.94,Vector2(.28,0.),.27,.48)
+   for i in 14:
+    var blade=Vector2.from_angle(i*2.4)*(.55-.014*i)
+    var tip=ray*(1.94+.022*i)+blade
+    shade_patch(img,tip,blade*1.12,.135,.4)
+    var side=blade.orthogonal()
+    for sign_x in [-1,1]:
+     shade_patch(img,tip+side*sign_x*.21,blade*.51+side*sign_x*.17,.072,.31)
+  "oak":
+   shade_patch(img,ray*1.29,Vector2(.91,0.),.8,.47)
+   for i in 9:
+    var bough=Vector2.from_angle(i*2.4)*(.63-.027*i)
+    var center=ray*(.91+.09*i)+bough
+    shade_patch(img,center,bough*.86,.43,.42)
+    shade_patch(img,center+bough.orthogonal()*.56,bough*.52,.19,.32)
+ img.generate_mipmaps()
+ var mat=StandardMaterial3D.new()
+ mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ mat.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
+ mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ mat.albedo_color=Color(.055,.039,.014)
+ mat.albedo_texture=ImageTexture.create_from_image(img)
+ mat.texture_repeat=false
+ mat.render_priority=-5
+ canopies[family]=mat
+ return mat
+
 func model(kind:int,stage:int)->ArrayMesh:
  var key=Vector2i(kind,stage)
  if models.has(key):return models[key]

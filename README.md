@@ -85,7 +85,7 @@ In solo play, turning off God mode restores your earlier sightings of buildings,
 
 Construction previews use your team's sight and remembered obstacles. Green means the visible site looks clear. Amber marks an estimate through fog, including the route and price for a dragged line. Red means the preview found a problem. Scout again to confirm a route before spending supplies. The actual order still checks current conditions.
 
-At normal zoom, trees, bushes and ore have 3D silhouettes. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for a freshly cut stump and logs, fewer red berry clusters and lower ridges of steel ore as workers gather. The gravel stays in place as the veins wear down. An open oil field shows a red handwheel and three reserve lights. A red cross on a low cap marks a dry field.
+At normal zoom, trees, bushes and ore have 3D silhouettes. Oaks cast broad patches of shade, pines cast tapered shadows and palms leave gaps between fronds. Felling a tree removes its crown shadow. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for a freshly cut stump and logs, fewer red berry clusters and lower ridges of steel ore as workers gather. The gravel stays in place as the veins wear down. An open oil field shows a red handwheel and three reserve lights. A red cross on a low cap marks a dry field.
 
 With workers, headquarters or nothing selected, hover over a branch to see a gold diamond at the tree’s base. Where crowns overlap, the nearer visible surface takes priority. Right-clicking a crown with workers or headquarters selected places the order marker at the trunk.
 
@@ -242,6 +242,12 @@ Repair markers use the last obstacles your team observed. If another player buil
 Shift-click **Oil** in the top bar to cycle through red breaks without losing your selection. Select workers or combat engineers and hover over a red ×. The highlighted group shows the connected missing sections and the total price. Right-click to repair, or Shift-right-click to queue. This works with builder-only selections. You can still use Roads → Pipeline to replace a single tile or lay a bypass.
 
 One repair covers up to 60 adjacent missing tiles of your own line at 3 Timber and 4 Steel each. Diagonal gaps, standing pipes and occupied building sites separate groups. No charge applies if the highlighted count changes before the command arrives. Crews divide the work, favor nearby reachable sections and can take over a teammate's unfinished work if that builder leaves. Keep the line protected while they work.
+
+## Terrain and sunlight
+
+Pine Inlet uses snow, Sunset Basin uses dead grass, and the desert maps use sand. Other maps use green grass. The setup preview and minimap use the same palette as the battlefield. Change `MAP_PAINT` in [terrain.gd](terrain.gd) to assign a visual surface by map index, or give both preview and match packets a `surface` value of `grass`, `dead_grass`, `desert` or `snow`. This leaves the gameplay biome, vegetation placement, resources, shoreline and pathfinding unchanged.
+
+The mipmapped WebP atlas in `data/ground.bin` has grass and straw on top, sand and snow below. [map.gdshader](map.gdshader) mixes the quadrants in world space. [tools/sun.mjs](tools/sun.mjs) projects kit geometry along the light in [sun.gdshaderinc](sun.gdshaderinc). The normal bake writes compressed ground masks under `data/sun-*.bin`. Tanks turn the hull and gun channels independently. Infantry shadows reuse the walking and firing poses. Run `godot --headless --script tools/sunshine_test.gd` after baking and importing to test the surfaces and shadow batches.
 
 ## Building visuals and defenses
 
