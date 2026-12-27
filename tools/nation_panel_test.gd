@@ -50,8 +50,10 @@ func check_facilities():
  var producers=[]
  for tab in sample.TREE_COLUMNS.size()-1:
   for cell in sample.tree_grid(tab).cells:
-   if cell.k in ["sensors","worker"]:producers.append(cell.col.site)
- return producers.count("annex")==1 and producers.count("hq")==1 and producers.size()==2
+   if cell.k in ["sensors","worker"]:producers.append(cell.k+"@"+cell.col.site)
+ # Workers also train at the town center, which has its own column now that
+ # scout dogs train there. Optics must still appear once, at its new site.
+ return producers.count("sensors@annex")==1 and producers.count("worker@hq")==1 and producers.filter(func(x):return x.begins_with("sensors@")).size()==1
 
 func check():
  game.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
