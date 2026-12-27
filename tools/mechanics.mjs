@@ -5,8 +5,10 @@ import {formations,slots} from '../engine/formations.mjs'
 
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
-assert.equal(units.length,61)
-assert.equal(buildings.length,48)
+// Dec 27: transport truck and infantry fighting vehicle removed (was 61).
+assert.equal(units.length,59)
+// Dec 27: seven buildings removed or merged (was 48).
+assert.equal(buildings.length,41)
 const w=new World({players:nations.map(([name])=>({name,civ:3})),map:0,seed:301})
 const p=w.players[0]
 function reset(){
@@ -22,17 +24,18 @@ const cmd=(u,kind,what,options={})=>w.command(0,{ids:[u.id],kind,what,x:10050,y:
 reset()
 {
  const camp=w.add(0,'camp',80,80)
- w.add(0,'flats',76,76)
+ w.add(0,'flats',76,76);w.add(0,'flats',70,76)
  w.recount()
- for(let i=0;i<15;i++)cmd(camp,'train','rifle')
- assert.equal(camp.q.length,15)
+ // A producer queues 25 orders, no more.
+ for(let i=0;i<25;i++)cmd(camp,'train','rifle')
+ assert.equal(camp.q.length,25)
  const stock=p.stock.slice()
  cmd(camp,'train','rifle')
- assert.equal(camp.q.length,15)
+ assert.equal(camp.q.length,25)
  assert.deepEqual(p.stock,stock)
  const serial=camp.q[12].serial
  cmd(camp,'cancel','',{target:serial})
- assert.equal(camp.q.length,14)
+ assert.equal(camp.q.length,24)
  assert(!camp.q.some(v=>v.serial===serial))
  cmd(camp,'train','rifle')
  assert.deepEqual(p.stock,stock)
@@ -142,7 +145,7 @@ console.log('Pass: shared roster, menus, four formations, sight, four stances, m
 import {tileFrame} from '../engine/barriers.mjs'
 import {N} from '../engine/sim.mjs'
 const variant=a=>tileFrame(w,a,cell(a.x,a.y),N)
-for(const k of ['wall','reinforced'])for(let turn=0;turn<4;turn++){
+for(const k of ['reinforced'])for(let turn=0;turn<4;turn++){
  reset()
  const tile=w.add(0,k,100.5,100.5)
  const arms=[[0,-1],[1,0],[0,1],[-1,0]]
@@ -152,11 +155,11 @@ for(const k of ['wall','reinforced'])for(let turn=0;turn<4;turn++){
  }
  assert.equal(variant(tile),2+turn)
 }
-for(const k of ['wall','reinforced']){
+for(const k of ['reinforced']){
  reset()
  const g=w.add(0,'gate',100.5,100.5)
  for(let x=96;x<105;x++)if(x!==100)w.add(0,k,x+.5,100.5)
- const closed=k==='wall'?1:5
+ const closed=5
  assert.equal(variant(g),closed)
  const visitor=w.add(1,'worker',100.5,99.5)
  run(1)
@@ -177,7 +180,7 @@ console.log('Pass: wall corners, gate families, friendly passage and hostile exc
 for(const k of ['tank','rifle'])for(const mode of ['parked','head-on','gate']){
  reset()
  const a=w.add(0,k,80.5,85.5),b=w.add(0,k,90.5,85.5)
- if(mode==='gate')for(let z=70;z<100;z++)w.add(0,z===85?'gate':'wall',85.5,z+.5)
+ if(mode==='gate')for(let z=70;z<100;z++)w.add(0,z===85?'gate':'reinforced',85.5,z+.5)
  w.order(a,100.5,85.5)
  if(mode!=='parked')w.order(b,76.5,85.5)
  w.recount()

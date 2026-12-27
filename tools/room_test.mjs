@@ -22,7 +22,8 @@ const crews=[1,2].map(seat=>{
  return {seat,order}
 })
 const bushes=reference.objs.filter(a=>a.r===0)
-const late=1300
+// Workers gather at a quarter of the old pace: the crews need four times as long.
+const late=5200
 for(let i=0;i<late;i++)reference.step()
 const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`

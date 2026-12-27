@@ -63,7 +63,7 @@ assert(price({civ:IL},'heavyBomber')[4]>=price({civ:US},'heavyBomber')[4]+3000)
  }
 }
 // ---- Russia
-near(s(RU,'arty').range,11.5);near(s(RU,'mlrs').splash,2.75);near(s(RU,'tank').hp,types.tank.hp*1.15);near(s(RU,'tank').tiers[2].hp,types.tank.tiers[2].hp*1.15)
+near(s(RU,'arty').range,types.arty.range*1.15);near(s(RU,'mlrs').splash,types.mlrs.splash*1.1);near(s(RU,'tank').hp,types.tank.hp*1.15);near(s(RU,'tank').tiers[2].hp,types.tank.tiers[2].hp*1.15)
 assert.equal(s(RU,'refinery').cost[4],3500);assert.equal(s(RU,'humvee'),types.humvee)
 {
  const flow={}
@@ -103,7 +103,7 @@ for(const [civ,rate] of [[JP,1.25],[DE,1.2],[UK,1]]){
 }
 // ---- Germany
 near(s(DE,'rifle').speed,types.rifle.speed*1.1);near(s(DE,'tank').speed,types.tank.speed*1.15);near(s(DE,'arty').delay,types.arty.delay*.7,.03)
-near(s(DE,'arty').range,11);near(s(DE,'arty').cost[2],150*1.15);near(s(DE,'aa').damage,types.aa.damage*1.25);near(s(DE,'fighter').hp,types.fighter.hp*.85)
+near(s(DE,'arty').range,types.arty.range*1.1);near(s(DE,'arty').cost[2],types.arty.cost[2]*1.15);near(s(DE,'aa').damage,types.aa.damage*1.25);near(s(DE,'fighter').hp,types.fighter.hp*.85)
 {
  const w=match(DE),p=w.players[0];setEpoch(p,2);assert.equal(tier(p,'bomber'),1);assert.equal(tier(p,'tank'),2)
  const mill=w.add(0,'mill',60.5,60.5),works=w.add(0,'works',70.5,60.5);w.add(0,'armory',80.5,60.5);w.recount()
@@ -117,7 +117,7 @@ near(s(DE,'arty').range,11);near(s(DE,'arty').cost[2],150*1.15);near(s(DE,'aa').
  for(const extra of [{conquest:true}]){const c=match(DE,UK,extra);assert(!c.owned.some(u=>u.i===0&&u.k==='lightTank'))}
 }
 // ---- France
-near(s(FR,'rifle').hp,95);near(s(FR,'rifle').range,4.73);near(s(FR,'truck').speed,types.truck.speed*1.2);assert.equal(s(FR,'tank'),types.tank)
+near(s(FR,'rifle').hp,95);near(s(FR,'rifle').range,4.73);near(s(FR,'humvee').speed,types.humvee.speed*1.2);assert.equal(s(FR,'tank'),types.tank)
 near(sight({k:'rifle'},{civ:FR,tech:{}}),11)
 { // Idle units answer a neighbor's fight beyond their own sight.
  for(const [civ,joins] of [[FR,true],[UK,false]]){
@@ -126,7 +126,7 @@ near(sight({k:'rifle'},{civ:FR,tech:{}}),11)
   assert.equal(far.x>52.5||!!far.foe,joins,nations[civ][0]+' '+far.x)
  }
 }
-{ // Fewer shells find a French rifleman.
+{ // A French rifleman takes shellfire like anyone else: nothing dodges by itself.
  const hurt=civ=>{
   const w=flat(match(civ,UK));let lost=0
   const gun=place(w,1,'arty',80,60);gun.stance='passive'
@@ -135,13 +135,13 @@ near(sight({k:'rifle'},{civ:FR,tech:{}}),11)
   for(const u of men)lost+=900-u.hp
   return lost
  }
- const fr=hurt(FR),uk=hurt(UK);assert(uk>0&&fr<uk*.7,'French '+fr+' against '+uk)
+ const fr=hurt(FR),uk=hurt(UK);assert(uk>0&&fr===uk,'French '+fr+' against '+uk)
 }
 // ---- Israel
 near(s(IL,'sam').range,types.sam.range*1.2);near(s(IL,'samSite').damage,types.samSite.damage*1.2);near(s(IL,'samSite').cost[2],144);assert.equal(s(IL,'sam').rush,1.2);assert.equal(s(IL,'aa'),types.aa)
 // ---- Iran
 near(s(IR,'strikeDrone').cost[2],28);near(s(IR,'tank').hp,types.tank.hp*.8);near(s(IR,'tank').damage,types.tank.damage*.8);assert.equal(s(IR,'rifle'),types.rifle)
-assert.equal(s(IR,'silo').cost[4],18000);assert.equal(s(IR,'silo').time,1440);assert.deepEqual(warhead({civ:IR}),{cost:[0,0,3600,2600,8000],wait:1800});assert.equal(warhead({civ:UK}).wait,600)
+assert.equal(s(IR,'silo').cost[4],18000);assert.equal(s(IR,'silo').time,types.silo.time*3);assert.deepEqual(warhead({civ:IR}),{cost:[0,0,3600,2600,8000],wait:1800});assert.equal(warhead({civ:UK}).wait,600)
 for(const k of ['sub','missileSub'])assert(banned(IR,k))
 for(const [civ,due] of [[IR,false],[RU,true]]){
  const w=match(civ),p=w.players[0];setEpoch(p,2);const a=w.add(0,'silo',100.5,100.5);w.recount();w.ids[a.id].build=0
@@ -150,7 +150,7 @@ for(const [civ,due] of [[IR,false],[RU,true]]){
 }
 { // One flight, one blast.
  for(const k of ['shahed','kamikaze']){
-  const w=flat(match(IR)),t=place(w,1,'guard',80,60),u=place(w,0,k,60,60)
+  const w=flat(match(IR)),t=place(w,1,'camp',80,60),u=place(w,0,k,60,60)
   run(w,20);assert(u.hp>0&&t.hp===t.max,k+' waits for an order')
   w.command(0,{kind:'go',ids:[u.id],what:'line',target:t.id,x:8000,y:6000});run(w,60)
   assert(!w.ids[u.id],k+' is spent');assert(t.hp<t.max-400,k+' did '+(t.max-t.hp))
@@ -240,3 +240,9 @@ console.log('Pass: mine orders reject land and disconnected water, share the mov
 console.log('Pass: mine visibility matches exact lookout and sonar ranges, including allies and bucket boundaries')
 for(const [i,n] of nations.entries())if(n[0]!=='United Kingdom')assert(doctrine(i).text.length&&doctrine(i).title,n[0]+' has no description')
 console.log('National doctrines verified: '+nations.length+' nations')
+// Nothing dodges by itself: units hold their course under fire.
+for(const [i,n] of nations.entries()){
+ assert(!doctrine(i).dodge,n[0]+' still dodges automatically')
+ assert(!doctrine(i).text.some(t=>/dodge/i.test(t)),n[0]+' still describes dodging')
+}
+console.log('Pass: no nation dodges automatically')

@@ -869,7 +869,7 @@ func market_panel(u,x,y,w):
 
 func queue_panel(u,x,y,w):
  var q=u[18]
- var rate=12.5 if g.state.power and u[1] in ["garage","works","mill"] else 10.
+ var rate=10.
  if q:
   var k=q[0][0]
   var d=db.types[k]
@@ -928,7 +928,7 @@ func queue_panel(u,x,y,w):
   return
  elif q and q[0][1]<=0 and u[1]=="market":info="Clear a finished road beside the market."
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
- elif u[1] in ["armory","university","research","farm","lumber","mine","refinery"]:info="Research applies across your nation."
+ elif u[1] in ["armory","university","farm","lumber","mine","refinery"]:info="Research applies across your nation."
  elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
  txt(info,x,y+156,12,FAINT,w,TEXT)
 
@@ -1707,7 +1707,7 @@ func top_strip():
 const Nation=preload("res://nation.gd")
 const BRANCHES=["Infantry","Vehicles","Air","Navy","Economy","Research","Gathering","Buildings","Nation"]
 const NATION=8
-const TREE_COLUMNS=[["camp","academy"],["mill","works","garage"],["airport","heliport","droneBase"],["port","shipyard"],["hq","market","dock"],["armory","research","university"],["farm","lumber","mine","refinery"],[]]
+const TREE_COLUMNS=[["camp","academy"],["mill","works","garage"],["airport","heliport"],["port","shipyard"],["hq","market"],["armory","university"],["farm","lumber","mine","refinery"],[]]
 const BUILD_GROUPS=[["Economy",4],["Military",4],["Defense",4],["Infrastructure",2]]
 func open_branch(index):
  branch=index

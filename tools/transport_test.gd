@@ -32,8 +32,8 @@ func run():
  raw.fill(200)
  vis.battlefield({"stress":false,"players":[{"civ":0}],"terrain":Marshalls.raw_to_base64(raw),"nodes":[]})
  root.size=Vector2i(1600,900)
- var rows=[unit(1,"truck",96.,98.,.3,0),unit(2,"truck",98.,97.,.3,4),unit(3,"truck",100.,96.,.3,8),
-  unit(4,"apc",95.,101.,.3,8),unit(5,"bradley",97.,100.5,.3,3),
+ var rows=[unit(1,"apc",96.,98.,.3,0),unit(2,"apc",98.,97.,.3,4),unit(3,"apc",100.,96.,.3,8),
+  unit(4,"apc",95.,101.,.3,8),unit(5,"lav",97.,100.5,.3,3),
   unit(6,"lift",101.,100.,.3,8,true),unit(7,"lift",104.,97.,.3,2,false),
   unit(8,"airlift",101.,105.,.3,18,true,3.),unit(9,"airlift",108.,101.,.3,0,true,0.),
   unit(11,"landing",93.,96.,.3,9)]

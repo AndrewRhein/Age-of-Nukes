@@ -203,7 +203,8 @@ function agenda(w,p,m,s){
  }
  for(const r of [1,2,0])outpost(w,p,m,s,r,list)
  if(!has('guard')&&(w.tick>1500||m.threats.some(groundDanger)||w.room.conquest))add('guard',{dir:front,spread:1.1})
- if(w.islands&&!has('port')&&n>12)add('port',{lo:4,hi:32})
+ // On islands the first naval yard is the way off the home island: urgent.
+ if(w.islands&&!has('port')&&n>12)add('port',{lo:4,hi:32,must:true})
  const saving=has('oil')&&!has('refinery')
  if((saving||p.stock[4]<500&&n>18||p.stock.slice(0,4).some(v=>v>1500))&&!has('market'))add('market',{must:saving})
  if(n>=12&&!has('oil')&&!m.spent&&p.pad.stock)list.push({k:'oil',exact:p.pad})
@@ -219,9 +220,7 @@ function agenda(w,p,m,s){
   if(!w.wonder&&!has('university')&&n>22)add('university',{dir:back,spread:2})
   if(has('camp')<2&&n>20)add('camp',{dir:front,spread:1.2})
   if(!has('works')&&n>26)add('works',{dir:front,spread:1.3})
-  if(!has('research')&&n>30&&p.stock[4]>500)add('research',{dir:back,spread:2})
   if(!has('academy')&&n>30&&p.stock[4]>400)add('academy',{dir:front,spread:1.6})
-  if(!has('power')&&p.fresh&&has('mill')&&n>30)add('power',{dir:back,spread:1.6})
   if(!has('hospital')&&p.used>70)add('hospital',{dir:front,spread:.9})
   if(!has('repair')&&p.used>90&&has('mill'))add('repair',{dir:front,spread:.9})
   if(!has('heliport')&&p.fresh&&n>32&&p.stock[3]>250&&!w.room.peace)add('heliport')
@@ -254,8 +253,8 @@ function agenda(w,p,m,s){
   }
  }
  if(w.islands&&n>18){
-  if(has('dock')<2)add('dock',{lo:8,hi:34,rank:a=>-s.sites.filter(b=>['port','dock'].includes(b.k)).reduce((d,b)=>Math.min(d,gap(a,b)),40)})
-  if(has('port')===1&&era&&s.age>9&&p.stock[2]>900)add('port',{lo:4,hi:34})
+  // Naval yards now fish too: two of them, far apart, for boats and freight.
+  if(has('port')<2)add('port',{lo:8,hi:34,rank:a=>-s.sites.filter(b=>b.k==='port').reduce((d,b)=>Math.min(d,gap(a,b)),40)})
   if(era===2&&has('port')&&!has('shipyard')&&p.fresh&&p.stock[2]>700)add('shipyard',{lo:4,hi:34})
  }
  // Spare timber and steel turn into more city, not a bigger pile.
@@ -310,15 +309,19 @@ function develop(w,p,m,s){
  upkeep(w,p,m,s)
  const jobs=()=>s.workers.filter(u=>u.job==='build').length
  const most=Math.max(1,Math.min(m.keen?12:9,Math.floor(s.workers.length/4)))
- if(jobs()>=most)return
- if(w.tick-(m.oilAt||0)>=40){m.oilAt=w.tick;if(oilworks(w,p,m,s))return}
+ // Building takes four times as long as it used to, so the builders are often
+ // all busy. Urgent sites (a missing headquarters, air defense for a silo
+ // under threat) still start then; everything else waits its turn.
+ const urgent=jobs()>=most
+ if(!urgent&&w.tick-(m.oilAt||0)>=40){m.oilAt=w.tick;if(oilworks(w,p,m,s))return}
  let raised=0
  const tried=new Set()
  // Money for a later step is not touched by a cheap purchase now, except
  // the few that everything else depends on.
  const purse=m.hold?.slice()
  for(const v of agenda(w,p,m,s)){
-  if(raised>=(s.workers.length>30?3:2)||jobs()>=most)break
+  if(raised>=(s.workers.length>30?3:2)||jobs()>=most+(urgent?2:0))break
+  if(urgent&&!v.must)continue
   const key=v.k+(v.at?.x??'')
   if(tried.has(key))continue
   if(requirement(p,types[v.k],types)||types[v.k].age>p.era)continue
@@ -559,16 +562,18 @@ export function roadway(w,p,a,b){
 }
 function seaFreight(w,p,m,s){
  if(s.workers.length<18)return
- const ends=s.sites.filter(a=>['dock','port'].includes(a.k)&&!a.build)
- const dock=ends.find(a=>a.k==='dock')
- if(!dock)return
+ const ends=s.sites.filter(a=>a.k==='port'&&!a.build)
+ // With the fishing dock folded into the naval yard, the warship yard nearest
+ // home keeps building the navy; the farthest one fishes and ships freight.
+ if(ends.length<2)return
+ const dock=ends.slice().sort((a,b)=>gap(b,p.hq||b)-gap(a,p.hq||a))[0]
  const other=ends.filter(a=>a!==dock&&gap(a,dock)>=8).sort((a,b)=>gap(b,dock)-gap(a,dock))[0]
  // Boats that fish keep the city fed without any more land.
  const boats=s.own.filter(u=>u.k==='fishing')
  for(const u of boats)if(u.job==='idle')w.command(p.id,{kind:'up',ids:[u.id],what:'fish',x:0,y:0})
  for(const u of s.own)if(u.k==='cargo'&&u.job==='idle'&&other)w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:other.id,x:other.x*100,y:other.y*100})
  if(p.used+p.pending>=p.cap)return
- for(const a of ends.filter(a=>a.k==='dock'&&!a.q.length)){
+ for(const a of [dock].filter(a=>!a.q.length)){
   if((s.count.fishing||0)<(m.keen?12:8)&&affordable(p,'fishing',m.hold))w.command(p.id,{kind:'train',ids:[a.id],what:'fishing',x:0,y:0})
   else if(other&&p.era&&(s.count.cargo||0)<(m.keen?6:4)&&affordable(p,'cargo',m.hold))w.command(p.id,{kind:'train',ids:[a.id],what:'cargo',x:0,y:0})
   else continue

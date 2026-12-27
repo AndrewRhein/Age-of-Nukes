@@ -7,10 +7,12 @@ import {regions} from '../engine/regions.mjs'
 const seats=n=>Array.from({length:n},(_,i)=>({name:'P'+i,civ:i%4,bot:i>0}))
 const run=(w,n)=>{while(n--)w.step()}
 
-// Defaults keep the original rules and the original large map shapes.
+// Defaults keep the original rules and the original 208-tile map shapes.
+// (The Large option itself is now a quarter larger, 264 tiles.)
 for(const map of [0,1,2]){
  const a=new World({players:seats(2),map,seed:77})
- const b=new World({players:seats(2),map,seed:77,size:2,resources:1,era:0,pop:POP})
+ const b=new World({players:seats(2),map,seed:77,resources:1,era:0,pop:POP})
+ assert.equal(a.n,208)
  assert.deepEqual(Array.from(a.terrain),Array.from(b.terrain),'map '+map)
  assert.deepEqual(a.players[0].stock,b.players[0].stock)
 }
@@ -32,7 +34,7 @@ for(let map=0;map<maps.length;map++){
 // Worlds of different sizes can be stepped in turn.
 {
  const a=new World({players:seats(2),map:0,seed:5,size:0}),b=new World({players:seats(2),map:0,seed:5,size:3})
- run(a,3);assert.equal(N,144);run(b,3);assert.equal(N,248);run(a,3);assert.equal(N,144)
+ run(a,3);assert.equal(N,edges[0]);run(b,3);assert.equal(N,edges[3]);run(a,3);assert.equal(N,edges[0])
 }
 
 // Every desert map and size: valid starts, open sand, and the same nearby
@@ -95,8 +97,8 @@ god.command(0,{ids:[p.hq.id],kind:'train',what:'worker',x:0,y:0})
 run(god,2)
 assert.equal(god.owned.filter(o=>o.i===0&&o.k==='worker').length,before+1,'god mode trains instantly')
 const builder=god.owned.find(o=>o.i===0&&o.k==='worker')
-god.command(0,{ids:[builder.id],kind:'build',what:'lookout',x:Math.round(builder.x+4)*100,y:Math.round(builder.y)*100})
-const site=god.owned.find(o=>o.k==='lookout')
+god.command(0,{ids:[builder.id],kind:'build',what:'guard',x:Math.round(builder.x+4)*100,y:Math.round(builder.y)*100})
+const site=god.owned.find(o=>o.k==='guard')
 assert(site&&site.build>0)
 for(let n=0;n<200&&site.build;n++)god.step()
 assert.equal(site.build,0,'god mode builds on the first labor step')
@@ -354,8 +356,10 @@ for(const mode of [8,9])for(const allied of [false,true]){
 // No hand-placed buildings or resources. The computer has to advance,
 // fund a University and commission the project through a normal command.
 {
- const w=new World({players:seats(2).map((p,i)=>({...p,bot:i===0})),size:0,map:0,seed:42,...modeRules(8)})
- run(w,6500)
+ // In peace the computer cannot simply overrun the idle player first:
+ // with workers at a quarter of the old pace, conquest now comes sooner.
+ const w=new World({players:seats(2).map((p,i)=>({...p,bot:i===0})),size:0,map:0,seed:42,...modeRules(8),peace:true})
+ for(let t=0;t<30000&&w.win===-1;t+=500)run(w,500)
  assert.equal(w.win,0)
  assert(w.wonder.decided)
  assert.equal(w.ids[w.players[0].wonderId].k,'university')

@@ -45,7 +45,7 @@ for(const defend of [false,true]){
 }
 {
  const w=field(),u=w.add(0,'worker',92,100),p=w.players[0]
- w.add(0,'research',60,60);w.recount()
+ w.add(0,'armory',60,60);w.recount()
  assert(requirement(w.players[2],types.silo,types).includes('nation'))
  assert.equal(requirement(p,types.silo,types),'')
  delete p.tech.sensors
@@ -161,7 +161,7 @@ for(const direct of [false,true]){
 }
 {
  const w=field(),p=w.players[1],builder=w.add(0,'worker',92,100)
- w.add(0,'research',70,70)
+ w.add(0,'armory',70,70)
  p.bot=true
  const h=p.hq
  // Give this isolated base its standard prerequisites and construction crew.
@@ -172,7 +172,7 @@ for(const direct of [false,true]){
  assert(!p.siloWarning)
  send(w,builder,'build','silo')
  assert(p.siloWarning)
- run(w,800)
+ run(w,5000)
  const defenses=w.active.filter(u=>u.k==='samSite'&&u.i===1&&!u.build&&Math.hypot(u.x-h.x,u.y-h.y)<=12)
  assert.equal(defenses.length,2)
 }
@@ -182,7 +182,7 @@ console.log('Pass: drone interception priority, manual focus, paired SAM constru
 // Pick the reachable side, even when a second strike overlaps the first.
 {
  const w=field(),p=w.players[1]
- for(let y=0;y<208;y++)w.add(1,'wall',105.5,y+.5)
+ for(let y=0;y<208;y++)w.add(1,'reinforced',105.5,y+.5)
  const squad=Array.from({length:8},(_,j)=>w.add(1,'rifle',104.5,97+j))
  const s=w.add(0,'silo',70.5,75.5),other=w.add(0,'silo',80.5,75.5)
  fire(w,s)

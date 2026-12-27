@@ -52,7 +52,7 @@ for(const opts of [{},{city:true},{conquest:true}]){
  const a=w.node(100,100,1),b=w.node(108,100,1),far=w.node(113,100,1),steel=w.node(102,100,2)
  w.add(0,'lumber',97,101)
  a.stock=14;b.stock=9
- go(w,u,a);run(w,450)
+ go(w,u,a);run(w,1800)
  assert.equal(p.stock[1],5023)
  assert.equal(u.job,'idle')
  assert(!u.task&&far.stock===150&&steel.stock===4400)
@@ -60,12 +60,12 @@ for(const opts of [{},{city:true},{conquest:true}]){
 {
  const w=arena(),u=w.add(0,'worker',99.5,100.5),f=w.add(0,'field',101.5,100.5,true)
  w.add(0,'farm',96.5,100.5)
- go(w,u,f);run(w,80)
+ go(w,u,f);run(w,320)
  assert(!f.build&&f.crop>0&&u.job==='gather')
  const firstCrop=f.crop
  const other=w.add(0,'field',102.5,105.5,true)
  go(w,u,other);go(w,u,other,true)
- run(w,1100)
+ run(w,4400)
  assert.equal(f.crop,firstCrop)
  assert.equal(u.task.field,other.id)
  assert(w.players[0].stock[0]>=5070)
@@ -80,7 +80,7 @@ for(const opts of [{},{city:true},{conquest:true}]){
  const d=w.add(0,'lumber',97,101)
  go(w,u,a);run(w,10);d.hp-=20;go(w,u,d);run(w,20)
  assert(d.hp===d.max&&u.task?.r===1)
- go(w,u,b,true);run(w,150)
+ go(w,u,b,true);run(w,600)
  assert.equal(w.players[0].stock[1],5035)
  assert.equal(u.task?.r,2)
  go(w,u,{x:100,y:95});run(w,60)
@@ -91,12 +91,12 @@ for(const opts of [{},{city:true},{conquest:true}]){
 for(const kind of ['gather','build']){
  const w=arena(),u=w.add(0,'worker',99.5,100.5)
  const dest=kind==='gather'?w.node(106,100,1):w.add(0,'home',106,100,true)
- const wall=Array.from({length:208},(_,y)=>w.add(0,'wall',102.5,y+.5))
+ const wall=Array.from({length:208},(_,y)=>w.add(0,'reinforced',102.5,y+.5))
  go(w,u,dest);run(w,90)
  assert.equal(u.x,99.5,'an inaccessible job led the worker into a wall')
  assert.equal(u.job,kind==='build'?'build':'blocked')
  assert(dest.build||dest.stock===150)
- wall[100].hp=0;run(w,230)
+ wall[100].hp=0;run(w,920)
  assert(kind==='build'?!dest.build:dest.stock<150)
 }
 // A new wall during a haul must redirect the load immediately, even
@@ -107,7 +107,7 @@ for(const kind of ['gather','build']){
  u.carry=2;u.cargo=9
  go(w,u,near);run(w,5)
  assert(u.path.length&&u.target===near.id)
- for(let y=0;y<208;y++)w.add(0,'wall',107.5,y+.5)
+ for(let y=0;y<208;y++)w.add(0,'reinforced',107.5,y+.5)
  w.step()
  assert(u.target===far.id&&u.cargo===9)
  run(w,130)
@@ -115,11 +115,11 @@ for(const kind of ['gather','build']){
 }
 console.log('Pass: idle starts, rallies, local jobs, field orders, repairs, shift, stop and blockades')
 
-for(const [k,site,r] of [['trade','market',2],['cargo','dock',2]]){
+for(const [k,site,r] of [['trade','market',2],['cargo','port',2]]){
  const w=arena(),p=w.players[0]
  if(k==='cargo')w.land.fill(0)
- const far=k==='trade'?117:111
- const a=w.add(0,site,k==='trade'?89:91,100),b=w.add(0,site,far,100)
+ const far=k==='trade'?116:111
+ const a=w.add(0,site,k==='trade'?90:91,100),b=w.add(0,site,far,100)
  if(k==='trade')for(let x=92;x<114;x+=2)w.add(0,'road',x+1,101)
  const u=w.add(0,k,94.5,100.5)
  u.home=a.id;w.recount();run(w,80)
@@ -166,9 +166,9 @@ for(const [civ,[key,,site]] of gathering.entries()){
  p.era=2
  train(b,second);run(w,190)
  assert(p.tech[second]&&!w.orders(a).includes(second))
- if(civ<3)for(const r of [0,1,2])assert.equal(workTicks(p,r),civ===r?77:120)
+ if(civ<3)for(const r of [0,1,2])assert.equal(workTicks(p,r),civ===r?308:480)
 }
-for(const [tier,ticks] of [120,96,77].entries()){
+for(const [tier,ticks] of [480,384,308].entries()){
  for(const r of [0,1,2,'field']){
   const w=arena(),p=w.players[0],u=w.add(0,'worker',100.75,100.5)
   const o=r==='field'?w.add(0,'field',100.5,100.5):w.node(101,100,r)
@@ -199,7 +199,7 @@ for(const [tier,ticks] of [120,96,77].entries()){
 }
 {
  const w=start({players:[{civ:0},{civ:1,bot:true}],conquest:true,peace:true})
- run(w,1500)
+ run(w,6000)
  assert(gathering.some(([key])=>w.players[1].tech[key+'II']))
 }
 console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, yields, finite reserves and bot research')
@@ -253,7 +253,7 @@ console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, y
  assert.equal(u.source,b.id)
  assert.equal(u.task.x,a.x)
  assert.equal(u.route.length,1)
- run(w,220)
+ run(w,880)
  assert.equal(w.players[0].stock[2],5035)
  assert.equal(u.source,c.id)
 }
@@ -271,20 +271,20 @@ console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, y
 
 // The closest roof is on the wrong side of a long wall. A friendly
 // gate changes the best route, unless a unit is holding the opening.
-for(const mode of ['wall','friendly','held','enemy']){
+for(const mode of ['reinforced','friendly','held','enemy']){
  const w=arena(),u=w.add(0,'worker',100.5,100.76),a=w.node(100,101,1)
  const near=w.add(0,'lumber',104,100),far=w.add(0,'lumber',93,100)
- for(let y=80;y<=120;y++)w.add(mode==='enemy'?1:0,y===100&&mode!=='wall'?'gate':'wall',102.5,y+.5)
+ for(let y=80;y<=120;y++)w.add(mode==='enemy'?1:0,y===100&&mode!=='reinforced'?'gate':'reinforced',102.5,y+.5)
  if(mode==='held')w.add(0,'rifle',102.5,100.5)
- go(w,u,a);run(w,120)
+ go(w,u,a);run(w,480)
  assert.equal(u.target,mode==='friendly'?near.id:far.id,mode)
  assert.equal(u.cargo,35)
  assert.equal(w.players[0].stock[1],5000)
- if(mode==='wall'){
+ if(mode==='reinforced'){
   assert.equal(u.path.length,6)
-  run(w,575)
-  assert(w.players[0].delivered[1]>=100)
-  assert.equal(w.players[0].stock[1],5000+w.players[0].delivered[1])
+  run(w,2300)
+  // The long way round still brings the whole tree home.
+  assert.equal(w.players[0].stock[1],5150)
   // A manual unloading order is still binding.
   u.cargo=4;u.carry=1
   go(w,u,near);w.step()
@@ -295,9 +295,9 @@ for(const mode of ['wall','friendly','held','enemy']){
 // Only real deliveries count. A partial load counts once, for its exact
 // resource, even when a new job has already been assigned.
 {
- // The market is a 6 x 6 lot: both workers stand against its sides.
+ // The market is a 4 x 4 lot: both workers stand against its sides.
  const w=arena(),p=w.players[0],d=w.add(0,'market',100,100)
- const u=w.add(0,'worker',96.5,100.5),v=w.add(0,'worker',103.5,100.5)
+ const u=w.add(0,'worker',97.5,100.5),v=w.add(0,'worker',102.5,100.5)
  u.carry=2;u.cargo=7;v.carry=2;v.cargo=14
  go(w,u,w.node(92,99,1));go(w,v,d)
  run(w,2)
@@ -318,7 +318,7 @@ console.log('Pass: depleted rallies, queued patch orders, crew distribution, wal
  const w=arena(),a=w.add(0,'field',100.5,100.5),b=w.add(0,'field',104.5,100.5)
  const untouched=[w.add(0,'field',114.5,100.5),w.add(0,'field',100.5,104.5,true),
   w.add(1,'field',100.5,96.5),w.add(0,'field',94.5,100.5)]
- for(let y=0;y<208;y++)w.add(0,'wall',97.5,y+.5)
+ for(let y=0;y<208;y++)w.add(0,'reinforced',97.5,y+.5)
  const crew=[99,100,101,102].map(x=>w.add(0,'worker',x+.5,98.5))
  const idle=w.add(0,'worker',101.5,97.5)
  go(w,crew,a)
@@ -349,7 +349,7 @@ console.log('Pass: opt-in field crews, existing claims, terrain, ownership and l
 {
  const w=arena(),open=w.add(0,'lumber',85,100)
  w.add(0,'lumber',104,100)
- for(let y=10;y<=190;y++)w.add(0,'wall',102.5,y+.5)
+ for(let y=10;y<=190;y++)w.add(0,'reinforced',102.5,y+.5)
  const crew=Array.from({length:100},(_,i)=>w.add(0,'worker',100.5-i%10,95.5+Math.floor(i/10)))
  w.recount()
  let probes=0,searches=0

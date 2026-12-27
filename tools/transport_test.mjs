@@ -21,7 +21,7 @@ const squad=(k,n,x,y)=>Array.from({length:n},(_,j)=>w.add(0,k,x+j%4*1.2,y+Math.f
 // vehicles, counted in slots: a main battle tank takes six of 32.
 reset()
 {
- const lift=w.add(0,'lift',100,100),plane=w.add(0,'airlift',100,100),truck=w.add(0,'truck',104,100)
+ const lift=w.add(0,'lift',100,100),plane=w.add(0,'airlift',100,100),truck=w.add(0,'apc',104,100)
  const tank=w.add(0,'tank',90,90),rifle=w.add(0,'rifle',91,91),worker=w.add(0,'worker',92,92),apc=w.add(0,'apc',93,93)
  assert(accepts(lift,rifle)&&accepts(lift,worker)&&!accepts(lift,tank)&&!accepts(lift,apc))
  assert(accepts(truck,rifle)&&!accepts(truck,tank))
@@ -36,7 +36,7 @@ reset()
 // A truck drives to meet its passengers instead of waiting for them.
 reset()
 {
- const truck=w.add(0,'truck',120.5,100.5),men=squad('rifle',6,100.5,100.5)
+ const truck=w.add(0,'apc',120.5,100.5),men=squad('rifle',6,100.5,100.5)
  const start=dist(truck,men[0])
  board(men,truck)
  assert(men.every(u=>u.job==='board'&&u.target===truck.id))
@@ -54,7 +54,7 @@ reset()
 // A full transport sends the rest to the next nearest one with seats.
 reset()
 {
- const a=w.add(0,'truck',104.5,100.5),near=w.add(0,'truck',110.5,108.5),far=w.add(0,'truck',150.5,150.5)
+ const a=w.add(0,'apc',104.5,100.5),near=w.add(0,'apc',110.5,108.5),far=w.add(0,'apc',150.5,150.5)
  const men=squad('rifle',12,100.5,100.5)
  board(men,a)
  const toA=men.filter(u=>u.target===a.id),toNear=men.filter(u=>u.target===near.id)
@@ -67,7 +67,7 @@ reset()
  run(400,()=>men.every(u=>u.inside))
  assert.equal(a.passengers.length,8);assert.equal(near.passengers.length,4)
  // A truck that fills up mid-walk sends a late arrival on as well.
- const c=w.add(0,'truck',130.5,100.5),d=w.add(0,'truck',134.5,104.5)
+ const c=w.add(0,'apc',130.5,100.5),d=w.add(0,'apc',134.5,104.5)
  const more=squad('rifle',8,124.5,100.5)
  for(const u of more.slice(0,6))w.command(0,{ids:[u.id],kind:'go',what:'line',x:c.x*100,y:c.y*100,target:c.id})
  const extra=squad('rifle',3,126.5,96.5)
@@ -79,7 +79,7 @@ reset()
 // Units with no seat anywhere nearby stay off the transport.
 reset()
 {
- const t=w.add(0,'truck',104.5,100.5),men=squad('rifle',10,100.5,100.5)
+ const t=w.add(0,'apc',104.5,100.5),men=squad('rifle',10,100.5,100.5)
  board(men,t)
  assert.equal(men.filter(u=>u.job==='board').length,8)
  assert(w.notes.some(n=>n.text==='Transports full'))

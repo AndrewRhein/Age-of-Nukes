@@ -34,8 +34,10 @@ console.log('Pass: deterministic commanders')
 const grown={}
 for(const hard of [false,true]){
  const w=start({conquest:false,peace:true,hard,map:0,seed:15}),p=w.players[1]
- run(w,4200)
+ // Workers build and gather at a quarter of the old pace (was 4200 ticks).
+ run(w,16800)
  const own=mine(w),city=own.filter(a=>a.b&&!a.build&&!types[a.k].surface)
+ if(process.env.SHOW)console.log('DBG',hard,'era',p.era,'workers',own.filter(u=>u.k==='worker').length,'city',city.length,JSON.stringify(p.sites),'flow',p.flow,'sold',w.market.sold,'tech',!!p.tech.agricultureII,!!p.tech.tools)
  assert.equal(p.era,2)
  assert(own.filter(u=>u.k==='worker').length>=45,'too few workers')
  assert(city.length>=45,'small city: '+city.length)
@@ -53,7 +55,7 @@ assert(grown.true.workers>grown.false.workers+8,'Veteran should out-build Standa
  // Let the same city go on: more towns and a working trade road.
  const {w,p}=grown.false
  let paid=0
- for(let i=0;i<2600&&!(paid&&p.mind.towns.length>1);i++){
+ for(let i=0;i<10400&&!(paid&&p.mind.towns.length>1);i++){
   const load=new Map(mine(w).filter(u=>u.trade?.load).map(u=>[u.id,u.trade.load]))
   w.step()
   for(const [id,n] of load)if(w.ids[id]?.trade&&!w.ids[id].trade.load)paid+=n
@@ -69,7 +71,8 @@ console.log('Pass: growing cities, research, market, oil, second town, trade roa
 {
  const w=start({peace:true})
  w.land.fill(1);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0)
- const a=w.add(1,'market',81,81),b=w.add(1,'market',113,81)
+ // 4 x 4 markets on the even road grid.
+ const a=w.add(1,'market',82,82),b=w.add(1,'market',112,82)
  for(let y=72;y<90;y++)w.block[95+w.n*y]=a.id
  const path=roadway(w,w.players[1],a,b)
  assert(path&&path.cells.every(j=>!w.block[j]))
@@ -189,7 +192,7 @@ console.log('Pass: defense, repairs, oil loss, abandoned sites, jams, legal trad
 {
  const w=start({seed:5}),p=w.players[1]
  run(w,20);p.era=2
- w.add(1,'research',p.hq.x-20,p.hq.y-12)
+ w.add(1,'armory',p.hq.x-20,p.hq.y-12)
  p.tech.sensors=p.tech.guns=true
  const shares=kinds=>{
   const m=p.mind
@@ -199,7 +202,8 @@ console.log('Pass: defense, repairs, oil loss, abandoned sites, jams, legal trad
   p.stock=[9000,9000,9000,9000,9000]
   w.recount();w.ai(p)
   const of=test=>[...m.plan].reduce((n,[k,v])=>n+(test(types[k])?v:0),0)
-  return {air:of(d=>d.anti&&!d.air),armor:of(d=>d.k==='rocket'||d.armor||d.air||d.against==='armor'),foot:of(d=>d.against==='foot'||d.splash)}
+  // Artillery is armored but no answer to tanks: it shells from afar.
+  return {air:of(d=>d.anti&&!d.air),armor:of(d=>d.k==='rocket'||d.armor&&!d.splash||d.air||d.against==='armor'),foot:of(d=>d.against==='foot'||d.splash)}
  }
  const planes=shares({jet:9,bomber:6,apache:8}),tanks=shares({tank:24,heavyTank:10}),infantry=shares({rifle:60,mg:12})
  assert(planes.air>tanks.air*1.5&&planes.air>infantry.air,'no answer to aircraft')
@@ -239,7 +243,7 @@ console.log('Pass: fog of war, last known positions, counters and quiet routes')
   order(i,c)
  }
  const seen=type=>w.players.flatMap(p=>p.mind?.events.filter(e=>e[1]===type)||[])
- while(w.tick<7200&&w.win===-1&&!(seen('assault').length&&seen('raid').length&&seen('withdraw').length))w.step()
+ while(w.tick<28800&&w.win===-1&&!(seen('assault').length&&seen('raid').length&&seen('withdraw').length))w.step()
  const attacks=seen('offensive'),raids=seen('raid')
  assert(attacks.length&&seen('assault').length,'never attacked')
  assert(attacks.every(e=>e[2]>=14),'sent a trickle: '+attacks.map(e=>e[2]))
@@ -297,18 +301,19 @@ console.log('Pass: massed offensives, small raids, timely retreat and lobby popu
  assert.equal(loaded.job,'blocked')
  assert.equal(loaded.cargo,14)
  const local=w.node(83,97,1)
- run(w,420)
+ run(w,1680)
  assert.equal(stranded.task?.x,local.x)
  assert.equal(stranded.source,local.id)
  assert(p.delivered[1]>0,'cut-off crew did not resume delivering Timber')
  assert.equal(loaded.job,'blocked')
  assert.equal(loaded.cargo,14)
- const deliveries=p.delivered[1]
+ // The computer spends as it earns: count what came in, not what is left.
+ const income=p.record.income
  w.land[cut+101*n]=1
  w.layoutChanged()
  run(w,110)
  assert.equal(loaded.cargo,0)
- assert(p.delivered[1]>=deliveries+14)
+ assert(p.record.income>=income+14)
 }
 console.log('Pass: empty-handed bot crews find reachable work; isolated loads survive until delivery')
 

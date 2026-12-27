@@ -25,8 +25,9 @@ function run(w,n,done=()=>false){
 // Plates are named by their upper left tile, on the even grid.
 const road=(w,x,y)=>w.add(0,'road',x+1,y+1)
 function depots(w){
- // Markets are 6 x 6: a covers x 74-79, b covers x 112-117, both rows 83-88.
- const a=w.add(0,'market',77,86),b=w.add(0,'market',115,86)
+ // Markets are 4 x 4: a covers x 76-79, b covers x 112-115, both rows 85-88,
+ // so the roads beside them at x 80 and 110 touch their sides.
+ const a=w.add(0,'market',78,87),b=w.add(0,'market',114,87)
  w.recount()
  return [a,b]
 }
@@ -53,7 +54,7 @@ function bend(w){
  drag(80,94,110,94,true)
  drag(110,94,110,88,true)
  assert.equal(start-p.stock[2],22*types.road.cost[2])
- assert(run(w,1800,()=>p.stock[2]>start-22*types.road.cost[2]),'worker-built route did not pay')
+ assert(run(w,7200,()=>p.stock[2]>start-22*types.road.cost[2]),'worker-built route did not pay')
  assert.equal(w.owned.filter(o=>o.k==='road'&&!o.build).length,22)
  assert.equal(w.owned.find(o=>o.k==='trade').job,'trade')
 }
@@ -68,30 +69,30 @@ console.log('Pass: Shift-drag, junction costs, actual construction, blocked exit
  w.recount()
  const amount=u.trade.value
  let maxY=0
- assert(run(w,300,()=>{
+ assert(run(w,1200,()=>{
   assert(paved(w,cell(u.x,u.y)));maxY=Math.max(maxY,u.y)
   return u.trade.load>0
  }))
  assert(maxY>=98&&p.stock[2]===5000)
  const section=w.ids[w.fields[cell(94,98)]]
  section.hp=0
- run(w,200)
+ run(w,800)
  assert(u.retryAt>w.tick&&u.trade.load===amount&&p.stock[2]===5000)
  road(w,94,98)
- assert(run(w,300,()=>p.stock[2]>5000))
+ assert(run(w,1200,()=>p.stock[2]>5000))
  assert.equal(p.stock[2],5000+amount)
  assert.equal(u.trade.load,0)
  // An order to go somewhere frees a truck from its road, whatever is in the way.
  order(w,u,'go',{x:70.5,y:100.5})
- assert(run(w,260,()=>Math.hypot(u.x-70.5,u.y-100.5)<1),'a truck told to go somewhere stayed on its road')
+ assert(run(w,1040,()=>Math.hypot(u.x-70.5,u.y-100.5)<1),'a truck told to go somewhere stayed on its road')
  assert(!paved(w,cell(u.x,u.y)))
  assert.equal(p.stock[2],5000+amount)
  // A new trade order drives it back to the pavement and on along the route.
  order(w,u,'go',b)
- assert(run(w,480,()=>u.trade.load))
+ assert(run(w,1920,()=>u.trade.load))
  assert(paved(w,cell(u.x,u.y)))
  order(w,u,'stop')
- run(w,140)
+ run(w,560)
  assert.equal(p.stock[2],5000+amount)
 }
 console.log('Pass: connected exits, detours, loaded road cuts and repairs, off-road commands, cancellation')
@@ -110,7 +111,7 @@ console.log('Pass: connected exits, detours, loaded road cuts and repairs, off-r
  }
  assert.equal(trucks.length,24)
  const paid=new Set(),before=p.stock[2]
- run(w,2400,()=>{
+ run(w,9600,()=>{
   for(const u of trucks){
    assert(paved(w,cell(u.x,u.y)))
    if(u.trade.phase==='back')paid.add(u.id)
@@ -124,16 +125,16 @@ console.log('Pass: two-way convoy through bends, shared directions')
 {
  const w=arena(),p=w.players[0]
  w.land.fill(0);w.terrain.fill(-9)
- const a=w.add(0,'port',80,90),b=w.add(1,'dock',108,90)
+ const a=w.add(0,'port',80,90),b=w.add(1,'port',108,90)
  for(let y=0;y<99;y++)w.land[cell(95,y)]=1
  order(w,a,'go',b)
  const u=w.spawn(a,'cargo')
  w.recount()
- assert(w.orders(a).includes('cargo')&&types.dock.train.includes('cargo'))
+ assert(w.orders(a).includes('cargo')&&types.port.train.includes('cargo'))
  let maxY=0
  let angle=u.angle
  // Container vessels crawl at under a third of their old speed.
- assert(run(w,820,()=>{
+ assert(run(w,3280,()=>{
   // They swing round gently instead of snapping from side to side.
   const turn=Math.abs(Math.atan2(Math.sin(u.angle-angle),Math.cos(u.angle-angle)));angle=u.angle
   assert(turn<.12,'the ship snapped round by '+turn.toFixed(2))
@@ -143,11 +144,11 @@ console.log('Pass: two-way convoy through bends, shared directions')
  }))
  assert(maxY>99&&p.stock[2]===5000)
  const load=u.trade.load
- assert(run(w,720,()=>p.stock[2]>5000))
+ assert(run(w,2880,()=>p.stock[2]>5000))
  assert.equal(p.stock[2],5000+load)
  assert.equal(p.stock[4],5000)
  b.hp=0
- run(w,1400)
+ run(w,5600)
  assert.equal(u.job,'idle')
  assert(w.gap(u,a)<1)
  assert.equal(p.stock[2],5000+load)
@@ -166,14 +167,14 @@ console.log('Pass: foreign dock and naval yard, peninsula, Steel only on return,
  for(let x=88;x<=98;x+=2)road(w,x,88)
  w.ids[w.fields[cell(92,86)]].hp=0
  let bypass=false
- assert(run(w,260,()=>{
+ assert(run(w,1040,()=>{
   if(u.y>=88)bypass=true
   return p.stock[2]>5000
  }))
  assert(bypass&&p.stock[2]===5000+value)
- assert(run(w,260,()=>u.trade.load))
+ assert(run(w,1040,()=>u.trade.load))
  u.hp=0
- run(w,260)
+ run(w,1040)
  assert.equal(p.stock[2],5000+value)
 }
 {
@@ -181,14 +182,14 @@ console.log('Pass: foreign dock and naval yard, peninsula, Steel only on return,
  for(let x=80;x<=110;x+=2)road(w,x,86)
  const u=w.spawn(a,'trade'),tank=w.add(0,'tank',94,87)
  w.recount();order(w,u,'go',b);order(w,tank,'stop')
- run(w,170)
+ run(w,680)
  assert(u.x<94&&p.stock[2]===5000)
  order(w,tank,'go',{x:94,y:98.5})
- assert(run(w,300,()=>p.stock[2]>5000))
+ assert(run(w,1200,()=>p.stock[2]>5000))
  const stock=p.stock[2]
- assert(run(w,260,()=>u.trade.load))
+ assert(run(w,1040,()=>u.trade.load))
  a.hp=0
- run(w,100)
+ run(w,400)
  assert.equal(p.stock[2],stock)
  assert.equal(u.job,'idle')
 }
@@ -197,7 +198,7 @@ console.log('Pass: terminal trimming, equal pay for bypass, ambush, parked armor
 // lane used to trap both directions on the same waypoint for over a minute.
 {
  const w=new World({players:[{civ:0},{civ:1}],city:true,map:2,seed:301})
- const a=w.owned.find(u=>!u.i&&u.k==='dock'),b=w.owned.find(u=>!u.i&&u.k==='port')
+ const [a,b]=w.owned.filter(u=>!u.i&&u.k==='port')
  const p=w.players[0],start=p.stock[2],ships=[]
  for(let tick=0;tick<4100;tick++){
   if(tick%375===0&&ships.length<6){
@@ -223,7 +224,7 @@ console.log('Pass: opposing container services reroute around moored ships on Su
  const trucks=[]
  for(let i=0;i<6;i++){
   let u
-  assert(run(w,200,()=>u=w.spawn(a,'trade')))
+  assert(run(w,800,()=>u=w.spawn(a,'trade')))
   trucks.push(u);w.recount()
  }
  const walkers=Array.from({length:12},(_,i)=>w.add(0,i%3?'rifle':'tank',88+i,94))

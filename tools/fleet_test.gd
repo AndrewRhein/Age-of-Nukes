@@ -158,7 +158,7 @@ func check_ships():
   var u=row(id,"cargo" if id==1 else "ship")
   vis.update(u,.016,0.)
   var rig=vis.objs[id]
-  check(rig.body.scale.x==(1.5 if id==1 else 1.) and vis.db.catalog.cargo.s==1.,"Hull scale leaked")
+  check(is_equal_approx(rig.body.scale.x,vis.CARGO_SCALE if id==1 else 1.) and vis.db.catalog.cargo.s==1.,"Hull scale leaked")
   check(not rig.has("shadow"),"Dark waterline shadow")
   for j in range(1,61):
    var before=rig.root.position.x

@@ -1,4 +1,4 @@
-import {startRecord,sample,message as dispatchMessage,complete} from './dispatch.mjs'
+import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
 import {nationLimits,setEpoch,tier,applyTier,requirement,income,MONEY,resources} from './rules.mjs'
@@ -53,6 +53,8 @@ function yieldsTo(unit,other,tick){
  if(unit.giveWay)return other.move&&other.i===unit.i&&other.blockedAt>=tick-1
  return !other.move
 }
+// Heavy tanks run over enemy infantry.
+const TRAMPLERS=new Set(['heavyTank','superTank'])
 export class World{
  constructor(room,allowGod=false){
  this.allowGod=allowGod&&!room.code
@@ -250,7 +252,7 @@ export class World{
   for(let x=4;x<=14;x+=2)plot('home',x,-10)
   for(let y of [10.5,13.5])for(let x of [-5.5,-2.5,.5,3.5])plot(x===-2.5&&y===10.5?'farm':'field',x,y)
   plot('field',13.5,-.5)
-  for(const [kind,dx,dy] of [['market',-9,6],['market',22,14],['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6],['airport',18.5,5.5],['research',-12,12],['academy',-16,4],...(p.civ===2?[]:[['silo',12,20]])]){
+  for(const [kind,dx,dy] of [['market',-9,6],['market',22,14],['mill',11,-15],['armory',-6.5,-15.5],['works',16,-6],['airport',18.5,5.5],['heliport',-12,12],['academy',-16,4],...(p.civ===2?[]:[['silo',12,20]])]){
    let done=false
    for(let r=0;r<15&&!done;r++)for(let y=-r;y<=r&&!done;y++)for(let x=-r;x<=r;x++){
     if(Math.max(Math.abs(x),Math.abs(y))===r&&plot(kind,dx+x,dy+y)){done=true;break}
@@ -259,12 +261,12 @@ export class World{
   plot('hospital',-5.5,-10.5)
   plot('camp',-.5,-11.5);plot('lab',1.5,-16.5);
   for(let [x,y] of [[-12,11],[6,12],[10,12],[17,-2],[0,-9],[-9,-9]])plot('guard',x,y)
-  for(let x=-6;x<5;x++)if(x< -3||x>2)plot(x<0?'wall':'reinforced',x+.5,16.5)
+  for(let x=-6;x<5;x++)if(x< -3||x>2)plot('reinforced',x+.5,16.5)
   const entrance={x:X,y:Y+16.5,size:1,span:GATE}
   if(this.site('gate',entrance))this.add(0,'gate',X,Y+16.5,false,entrance)
-  for(let y=17;y<=19;y++){plot('wall',-5.5,y+.5);plot('reinforced',4.5,y+.5)}
+  for(let y=17;y<=19;y++){plot('reinforced',-5.5,y+.5);plot('reinforced',4.5,y+.5)}
   this.recount()
-  for(const [kind,tx,ty] of [['dock',-15,-7],['port',-6,-19],['shipyard',5,-20]]){
+  for(const [kind,tx,ty] of [['port',-15,-7],['port',-6,-19],['shipyard',5,-20]]){
    let best=Infinity,site
    for(let dx=-29;dx<7;dx++)for(let dy=-29;dy<7;dy++){
     const pos=this.snap(kind,X+dx,Y+dy),score=(dx-tx)**2+(dy-ty)**2
@@ -285,7 +287,7 @@ export class World{
   }
   for(let x of ([10.65,14.5,18.35]))if(this.free(Math.floor(X+x),Y+8))this.add(0,'tank',X+x,Y+8.6).angle=.03;
   {
-    for(const [k,dx,dy] of [['operator',5.3,5.6],['bradley',13.6,13.15],['humvee',17.35,13.15],['arty',21.1,13.15],['apache',15.9,2.3],['jet',20.1,1.8]]){
+    for(const [k,dx,dy] of [['operator',5.3,5.6],['apc',13.6,13.15],['humvee',17.35,13.15],['arty',21.1,13.15],['apache',15.9,2.3],['jet',20.1,1.8]]){
       for(let j=0;j<15;j++){
         const x=X+dx+j%4,y=Y+dy+Math.floor(j/4)
         if(!this.free(x|0,y|0))continue
@@ -507,7 +509,7 @@ export class World{
  const turn=k==='airport'&&Number.isInteger(c.target)?c.target&3:0
  let spot=this.snap(k,x,y,turn);
  if(k==='oil'&&!this.reserves.has(cell(spot.x,spot.y)))return this.note(i,'Place the pump on a marked oil field')
- if(!this.site(k,spot,i))return this.note(i,k==='port'||k==='dock'?'Place the structure across the shoreline':'Building site obstructed');
+ if(!this.site(k,spot,i))return this.note(i,k==='port'?'Place the structure across the shoreline':'Building site obstructed');
  if(!this.pay(p,k))return;
  let o=this.add(i,k,spot.x,spot.y,true,turn?spot:null);
  if(k==='hq')p.hq=o
@@ -868,6 +870,14 @@ export class World{
  // The one hostility test. Resources and other neutral objects (seat -1) are nobody's ally.
  allied(a,b){return a===b||a>=0&&b>=0&&this.alliance[a]!==undefined&&this.alliance[a]===this.alliance[b]}
  hostile(a,b){return a>=0&&b>=0&&!this.allied(a,b)}
+ // A heavy tank on the move runs down enemy infantry in its path.
+ trample(u){
+  const reach=(u.radius||.5)+.25
+  for(const v of this.nearby(u,reach+.5)){
+   if(v.b||v.hp<=0||v.inside||v.i<0||!foot(v)||!this.hostile(u.i,v.i)||types[v.k].air)continue
+   if(Math.hypot(v.x-u.x,v.y-u.y)<reach)damage(this,v,v.hp+1,u.i,u.id)
+  }
+ }
  can(u,t){
    const d=types[u.k],v=types[t.k]
    if(!v||t.plan||t.inside||t.hp<=0||this.allied(t.i,u.i)||t.i<0)return false
@@ -875,6 +885,8 @@ export class World{
    if(v.buoy)return mines.spotted(u,t)
    if(v.air&&t.landed)return !d.only
    if(d.only)return !!v[d.only]
+   // Helicopters cannot fire at planes.
+   if(d.rotor&&v.air&&v.facility==='airport')return false
    return !v.air||!!d.anti
  }
  // Measure from a structure's walls in both directions, so a tower's range
@@ -1259,7 +1271,7 @@ export class World{
  }
 
  // God mode finishes the current order on its first step.
- if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-(p.power&&['mill','works','garage'].includes(u.k)?1.25:1)*factoryRate(p,u.k))<=0){
+ if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k))<=0){
  const k=u.q[0].k
  if(!types[k].tech&&!this.spawn(u,k)){u.q[0].left=0;return}
  u.q.shift()
@@ -1571,7 +1583,7 @@ export class World{
  scorpion.warn(this)
  indexTraffic(this,N)
  for(let o of this.active)if(o.hp>0){
-  if(!types[o.k].sea||types[o.k].buoy){this.stepUnit(o);continue}
+  if(!types[o.k].sea||types[o.k].buoy){this.stepUnit(o);if(o.move&&TRAMPLERS.has(o.k))this.trample(o);continue}
   const x=o.x,y=o.y,angle=o.angle
   this.stepUnit(o)
   carryWay(this,o,x,y,angle,N)

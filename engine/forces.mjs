@@ -60,7 +60,7 @@ export function raiseForces(w,p,m,s){
   if(n('dog')<(m.keen?2:1)&&w.tick>=(m.dogAt||900)&&s.workers.length>=11){if(train(camp,'dog'))m.dogAt=w.tick+(m.keen?500:900)}
  }
  // One-way drones are saved up for a strike of their own (warfare.mjs).
- if(offered(p.civ,'shahed')&&p.era===2&&!w.room.peace&&n('shahed')<(m.keen?8:5)&&p.stock[2]>350)train(ready.find(a=>a.k==='droneBase'&&!a.q.length),'shahed')
+ if(offered(p.civ,'shahed')&&p.era===2&&!w.room.peace&&n('shahed')<(m.keen?8:5)&&p.stock[2]>350)train(ready.find(a=>a.k==='heliport'&&!a.q.length),'shahed')
  if(p.era===2&&p.tech.sensors&&n('operator')<(m.keen?5:3)&&p.stock[0]>450)train(academy,'operator')
  if(p.era&&n('medic')<Math.min(4,Math.floor(foot/18)))train(academy,'medic')
  if(p.era&&n('recovery')<Math.min(3,Math.floor(armor/10)))train(garage,'recovery')

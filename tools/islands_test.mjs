@@ -39,7 +39,7 @@ for(const map of [ISLANDS,TEAM_ISLANDS]){
   const boat=w.owned.find(a=>a.i===p.id&&a.k==='boat')
   assert.equal(ocean.labels[tile(boat)],1)
   assert(w.terrain[tile(boat)]<=-1.75)
-  for(const k of ['dock','port','shipyard'])assert(coast(w,p,k),maps[map]+' '+p.id+' '+k)
+  for(const k of ['port','shipyard'])assert(coast(w,p,k),maps[map]+' '+p.id+' '+k)
  }
  const city=create(map,{city:true,seed:24129})
  for(const k of ['shipyard','sub','missileSub']){
@@ -67,7 +67,8 @@ for(const map of [ISLANDS,TEAM_ISLANDS]){
  assert.equal(w.win,team?0:-1)
 }
 const match=create(TEAM_ISLANDS,{conquest:true,players:[0,1,2,3].map(civ=>({civ,bot:civ!==0}))})
-for(let j=0;j<1100;j++)match.step()
+// Workers build and gather at a quarter of the old pace (was 1100 ticks).
+for(let j=0;j<4400;j++)match.step()
 for(const p of match.players.slice(1)){
  assert(match.owned.some(a=>a.i===p.id&&a.k==='port'&&!a.build))
  assert(match.owned.filter(a=>a.i===p.id&&types[a.k].sea&&types[a.k].damage).length>1,'no fleet')
@@ -140,7 +141,7 @@ console.log('Pass: island commanders transport infantry to enemy shores and send
  assert.equal(p.survey[j],0)
  for(const k of [j-1,j+1,j-N,j+N])if(w.land[k]){
   assert.equal(p.survey[k],0)
-  if(!w.block[k])w.add(1,'wall',k%N+.5,Math.floor(k/N)+.5)
+  if(!w.block[k])w.add(1,'reinforced',k%N+.5,Math.floor(k/N)+.5)
  }
  w.idle(boat)
  boat.berth=null

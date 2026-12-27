@@ -111,7 +111,7 @@ var crowd_seen={}
 var elapsed=0.
 var test_doors=0.
 var visual_clock=0.
-var inspect_keys=["tank","bradley","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
+var inspect_keys=["tank","apc","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
 # Whose version the unit study shows. The United States uses the shared models.
 var study_civ=1
@@ -3115,11 +3115,11 @@ func qa():
    print("Verified 500 formation markers, enemy focus flash and paused fade")
    get_tree().quit()
   return
- # Riflemen told to board the infantry fighting vehicle: it drives to meet
- # them, takes six, and lights its cabin windows. The rest stay out.
+ # Riflemen told to board the armored personnel carrier: it drives to meet
+ # them, takes six or more, and lights its cabin windows.
  if test=="board":
   if not state:return
-  var carrier=units.values().filter(func(u):return own(u) and u[1]=="bradley")
+  var carrier=units.values().filter(func(u):return own(u) and u[1]=="apc")
   if not carrier:return
   var ifv=carrier[0]
   if test_stage==0:
@@ -3429,7 +3429,8 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   get_tree().quit(0 if test_stage==109 else 8)
+   # 109 before the two removed vehicles and seven removed buildings.
+   get_tree().quit(0 if test_stage==100 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]
@@ -3711,7 +3712,7 @@ func qa():
     selected=[int(units.values().filter(func(u):return own(u) and u[1]=="mill")[0][0])]
    3:
     if not deck.producers:return
-    for k in ["tank","lightTank","bradley","heavyTank"]:
+    for k in ["tank","lightTank","destroyer","heavyTank"]:
      deck.activate(k,false)
    4:
     if one()[18].size()!=4:return
@@ -3731,7 +3732,7 @@ func qa():
    7:
     if one()[18].size()!=3:return
     print("Queue ",one()[18])
-    if one()[18][1][0]!="bradley":get_tree().quit(5);return
+    if one()[18][1][0]!="destroyer":get_tree().quit(5);return
     selected=[int(deck.staff[0][0])]
    8:
     mouse=Vector2(38,size.y-panel_y+58)

@@ -13,7 +13,7 @@ export function deploy(w,p){
   ['camp',-4,-10],['mill',3,-11],['works',10,-9],['armory',-10,-8],
   ['flats',-10,0],['flats',-11,-5],['office',-9,6],
   ['home',-6,10],['home',-2,11],['home',2,11],['home',6,10],
-  ['power',11,6]
+  ['hospital',11,6]
  ]){
   let placed=false
   for(let r=0;r<12&&!placed;r++)for(let y=-r;y<=r&&!placed;y++)for(let x=-r;x<=r;x++){

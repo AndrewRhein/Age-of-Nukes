@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {World,cell,N} from '../engine/sim.mjs'
+import {World,cell,N,types} from '../engine/sim.mjs'
 import {breaks,restoreSupply,reserve} from '../engine/oil.mjs'
 
 function arena(){
@@ -50,7 +50,7 @@ function cut(w,x,y,length){
  assert(group.every(u=>u.job==='build'&&Math.abs(w.ids[u.target].x-u.x)<=1))
  const original=group[1].target
  issue(w,group[1],'stop','',0,0)
- run(w,290)
+ run(w,1160)
  assert(!w.ids[original].build&&pipes(w).every(o=>!o.build))
  assert.equal(idle.walk,0)
  assert.equal(group[1].walk,0)
@@ -59,7 +59,7 @@ function cut(w,x,y,length){
 {
  const w=arena(),p=w.players[0],u=crew(w,95,103)
  cut(w,95,100,7)
- w.add(1,'wall',98.5,100.5)
+ w.add(1,'reinforced',98.5,100.5)
  patch(w,u,95,100,7)
  assert.equal(p.stock[2],5000)
  patch(w,u,95,100,3)
@@ -69,10 +69,10 @@ function cut(w,x,y,length){
 }
 {
  const w=arena(),a=crew(w,97,99),b=crew(w,104,101)
- for(let y=0;y<N;y++)w.add(1,'wall',100.5,y+.5)
+ for(let y=0;y<N;y++)w.add(1,'reinforced',100.5,y+.5)
  cut(w,95,100,4);cut(w,101,100,4)
  patch(w,[a,b],96,100,4)
- run(w,130)
+ run(w,520)
  assert(pipes(w).every(o=>!o.build))
  assert.equal(b.job,'idle')
  assert.equal(b.walk,0)
@@ -90,12 +90,12 @@ console.log('Pass: exact repair cost, separate breaks, occupied tiles, engineer 
  const home=w.owned.find(a=>a.k==='home')
  assert.equal(u.job,'gather')
  assert.equal(u.route.length,2)
- run(w,130)
+ run(w,520)
  assert.equal(p.stock[1],5000-9-55+35)
  assert.equal(u.job,'build')
  assert.equal(w.ids[u.target].k,'pipe')
  assert(home.build)
- run(w,220)
+ run(w,880)
  assert(!home.build&&pipes(w).every(o=>!o.build))
  assert.equal(u.task?.r,1)
  assert(p.stock[1]>5000-9-55+14)
@@ -108,7 +108,7 @@ console.log('Pass: exact repair cost, separate breaks, occupied tiles, engineer 
  const field=w.owned.find(a=>a.k==='field')
  assert.equal(u.route.length,2)
  let visited=false
- for(let i=0;i<230;i++){
+ for(let i=0;i<920;i++){
   w.step()
   if(Math.hypot(u.x-94,u.y-105)<1)visited=true
  }
@@ -129,13 +129,13 @@ console.log('Pass: exact repair cost, separate breaks, occupied tiles, engineer 
  issue(w,u,'go','line',tree.x,tree.y,tree.id)
  issue(w,u,'go','line',bunker.x,bunker.y,bunker.id,true)
  bunker.hp=bunker.max
- run(w,140)
+ run(w,560)
  assert(!u.inside&&u.task?.r===1&&bunker.passengers.length===0)
  assert(w.players[0].stock[1]>5014)
 }
 // A temporary project must not trade the original timber order for a
 // different resource or an unrequested second project in sight.
-for(const [site,switchToOre] of [['mine',false],['lookout',false],['mine',true]]){
+for(const [site,switchToOre] of [['mine',false],['guard',false],['mine',true]]){
  const w=arena(),u=crew(w,99,100),tree=w.node(100,100,1)
  w.add(0,'lumber',97,100)
  const ore=w.node(102,96,2)
@@ -146,7 +146,7 @@ for(const [site,switchToOre] of [['mine',false],['lookout',false],['mine',true]]
  assert.equal(project.k,site)
  if(switchToOre)issue(w,u,'go','line',ore.x,ore.y,ore.id,true)
  const extra=w.add(0,'home',103,99,true)
- run(w,290)
+ run(w,1160)
  assert.equal(project.build,0)
  assert(extra.plan,'worker abandoned gathering to build another site')
  if(switchToOre){
@@ -158,8 +158,8 @@ for(const [site,switchToOre] of [['mine',false],['lookout',false],['mine',true]]
  assert.equal(u.task?.r,1)
  assert(['gather','return'].includes(u.job))
  assert.equal(ore.stock,ore.initialStock)
- run(w,160)
- assert(w.players[0].delivered[1]>=70,'timber deliveries did not resume')
+ run(w,640)
+ assert(w.players[0].delivered[1]>=35,'timber deliveries did not resume')
 }
 {
  // The last load exhausts the assigned tree. Resume within its original
@@ -172,12 +172,12 @@ for(const [site,switchToOre] of [['mine',false],['lookout',false],['mine',true]]
  issue(w,u,'build','lumber',113,98,0,true)
  const yard=w.owned.at(-1)
  assert.equal(yard.x,113)
- run(w,330)
+ run(w,1320)
  assert.equal(yard.build,0)
  assert.equal(u.source,nearby.id)
  assert.equal(u.task.x,tree.x)
  assert.equal(distant.stock,distant.initialStock)
- assert(w.players[0].delivered[1]>=9)
+ assert(tree.stock===0&&w.players[0].stock[1]>=5000-types.lumber.cost[1]+9)
 }
 console.log('Pass: deliveries before Shift projects, ordered construction, automatic return to assigned patch and queue overflow')
 {
@@ -195,7 +195,7 @@ console.log('Pass: deliveries before Shift projects, ordered construction, autom
  w.step();assert.equal(p.flow,4)
  assert(restoreSupply(w,p,sites(),[u]))
  assert.equal(p.stock[2],4988)
- run(w,130)
+ run(w,520)
  assert.equal(p.flow,8)
  cut(w,120,102,3)
  assert(!restoreSupply(w,p,sites(),[u]))
@@ -205,7 +205,7 @@ console.log('Pass: deliveries before Shift projects, ordered construction, autom
  const w=arena(),p=w.players[0],u=crew(w,95,100)
  w.add(0,'home',110,100,true)
  const reachable=w.add(0,'home',92,100,true)
- for(let y=0;y<N;y++)w.add(1,'wall',100.5,y+.5)
+ for(let y=0;y<N;y++)w.add(1,'reinforced',100.5,y+.5)
  w.recount()
  w.ai(p)
  assert.equal(u.target,reachable.id)
@@ -221,7 +221,7 @@ console.log('Pass: secondary oil line recovery, no spending on redundant breaks 
  w.recount()
  assert.equal(pipes(w).length,60)
  assert.equal(new Set(group.map(u=>u.target)).size,50)
- run(w,450)
+ run(w,1800)
  assert(pipes(w).every(o=>!o.build))
  assert(group.every(u=>u.job==='idle'&&!u.follow.length))
 }

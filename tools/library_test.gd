@@ -48,7 +48,7 @@ func test():
 
  var tank=find_model(lib,"G-001")
  var unused=find_model(lib,"G-003")
- var wall_ids=lib.ids_for("wall")
+ var wall_ids=lib.ids_for("reinforced")
  var wall=find_model(lib,wall_ids[0]) if not wall_ids.is_empty() else null
  if tank==null or unused==null or wall==null or not tank.used or unused.used or not wall.used:
   fail("Stable model IDs or usage flags are missing",64)

@@ -5,7 +5,7 @@ import {types} from './roster.mjs'
 import {spec,trait} from './doctrine.mjs'
 import {clearStep,makeWay,nearTraffic} from './traffic.mjs'
 
-const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='market':b.k==='port'||b.k==='dock')
+const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='market':b.k==='port')
 // Trucks carry a small load. A container vessel still carries a large one,
 // but it crawls, so its Steel per minute is far below the old rate.
 const freight=(k,d)=>Math.max(1,Math.round(d*(.56+d/105)*(k==='cargo'?1.4:.35)))

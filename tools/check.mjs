@@ -9,7 +9,7 @@ const server=createServer()
 server.listen(0,'127.0.0.1')
 await once(server,'listening')
 const child=spawn(process.execPath,[resolve(process.argv[2]||'engine/bridge.mjs'),server.address().port,'test'],{stdio:'inherit'})
-const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},25000)
+const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},60000)
 try{
  const [socket]=await once(server,'connection')
  const iter=createInterface({input:socket})[Symbol.asyncIterator]()
@@ -146,10 +146,10 @@ try{
   assert(hq&&factory&&tank)
   assert(start.scores.length===2&&start.scores.every(v=>Number.isInteger(v)&&v>0))
   assert(own('market').some(a=>a[17].includes('trade')))
-  for(const k of ['port','dock'])assert(own(k).some(a=>a[17].includes('cargo')))
+  assert(own('port').some(a=>a[17].includes('cargo')&&a[17].includes('fishing')))
   assert(own('worker').length>=8&&own('worker').every(u=>u[15]==='idle'))
   assert.deepEqual(start.delivered,[0,0,0])
-  assert.deepEqual(start.gathering,{ticks:[120,120,120],oil:4,load:50})
+  assert.deepEqual(start.gathering,{ticks:[480,480,480],oil:4,load:50})
   assert(own('farm').some(u=>u[17].includes('agricultureII')))
   assert.match(start.locks.agricultureIII,/Crop rotation/)
   assert(own('operator').some(u=>!u[34].active))
@@ -194,7 +194,8 @@ try{
    assert(st.units.filter(a=>a[1]==='worker'&&a[2]===0).length>own('worker').length)
    assert(st.scores[0]>start.scores[0])
    console.log('placement, construction, movement, recruitment OK')
-   await next(v=>v.tick>start.tick+240)
+   // Workers gather at a quarter of the old pace, so allow four times as long.
+   await next(v=>v.tick>start.tick+960)
    // On this seeded map the other cities have begun harvesting beyond
    // our explored area. Toggling sight while paused must be reversible.
    send({op:'speed',speed:2,pause:true})

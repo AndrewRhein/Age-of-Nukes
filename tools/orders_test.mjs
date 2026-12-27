@@ -86,7 +86,7 @@ for(const stance of ['stand','passive']){
  const w=arena(),u=w.add(0,'rifle',98.5,90.5),t=w.add(1,'worker',111.5,90.5)
  const rival=w.add(1,'rifle',96,90)
  rival.stance='passive'
- const wall=Array.from({length:N},(_,y)=>w.add(1,'wall',100.5,y+.5))
+ const wall=Array.from({length:N},(_,y)=>w.add(1,'reinforced',100.5,y+.5))
  focus(w,u,t);w.fire(rival,u);run(w,60)
  assert.equal(u.job,'attack');assert.equal(u.target,t.id)
  assert.equal(rival.hp,rival.max)

@@ -27,7 +27,7 @@ function issue(w,actors,kind,what='',o={},queue=false){
  const w=arena(),vis=new Uint8Array(N*N),map=new PlacementView(w,0,[])
  const publish=(contacts,stable)=>map.update(w,contacts.map(o=>[o.id,o.k,o.i]),vis,[],stable)
  const x=100.5,y=100.5,j=cell(x,y)
- const checks=[{k:'home',x:100,y:100},...['road','wall','reinforced','pipe'].map(k=>({k,x:x+3,y,start:j-3}))]
+ const checks=[{k:'home',x:100,y:100},...['road','reinforced','pipe'].map(k=>({k,x:x+3,y,start:j-3}))]
  const preview=()=>checks.map(c=>map.check(c))
  publish([])
  const empty=preview()
@@ -68,7 +68,7 @@ function issue(w,actors,kind,what='',o={},queue=false){
  const map=new PlacementView(w,0,[])
  const pump=w.add(1,'oil',93.5,98.5,true)
  const pad={k:'oil',x:pump.x,y:pump.y}
- const walls=[0,1,2,3].map(t=>w.add(0,'wall',105.5,100.5+t))
+ const walls=[0,1,2,3].map(t=>w.add(0,'reinforced',105.5,100.5+t))
  const gate={k:'gate',x:105.5,y:101.5}
  const contacts=walls.map(o=>[o.id,o.k,o.i])
  map.update(w,contacts,vis,[[pad.x,pad.y,3500,4800]])
@@ -148,7 +148,7 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  const full=house.build
  run(w,1)
  assert(house.plan&&house.build===full)
- for(let tick=0;tick<100&&house.build;tick++){
+ for(let tick=0;tick<400&&house.build;tick++){
   const before=house.build
   w.step()
   if(house.build<before){
@@ -175,7 +175,7 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  assert(!w.notes.some(n=>n.text.includes('Clear the House')))
  assert(Math.abs(tank.x-100)>=1||Math.abs(tank.y-100)>=1,'tank stepped off the site')
  assert(!site.plan&&!w.walkable(worker,j)&&w.can(enemy,site))
- run(w,80)
+ run(w,260)
  assert.equal(site.build,0)
 }
 {
@@ -184,7 +184,7 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  build(w,worker,'home',100,100)
  const site=w.owned.at(-1),enemy=w.add(1,'rifle',100.5,100.5)
  enemy.stance='passive'
- run(w,60)
+ run(w,240)
  assert(site.plan&&w.notes.some(n=>n.text.includes('Clear the House')))
  assert.equal(enemy.x,100.5)
 }
@@ -196,13 +196,13 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  const sitter=w.add(0,'rifle',104.5,100.5)
  build(w,worker,'home',104,100)
  const site=w.owned.at(-1)
- run(w,40)
+ run(w,160)
  assert(squad.some(r=>Math.abs(r.y-100.5)>=.5),'a rifleman stepped out of the lane')
- run(w,60)
+ run(w,240)
  assert(!site.plan,'construction started')
  assert(Math.abs(sitter.x-104)>=1||Math.abs(sitter.y-100)>=1,'sitter left the plot')
  assert(!w.notes.some(n=>n.text.includes('Clear the')))
- run(w,90)
+ run(w,360)
  assert.equal(site.build,0)
  for(const r of squad)assert.equal(r.job,'idle')
 }
@@ -215,7 +215,7 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  const home=w.owned.at(-1),near=w.add(0,'home',105,100,true),seen=w.add(0,'home',111,100,true)
  const next=w.add(0,'home',117,100,true),far=w.add(0,'home',140,100,true)
  const hostile=w.add(1,'home',100,105,true)
- run(w,600)
+ run(w,2400)
  assert(!home.build&&!near.build&&!seen.build&&!next.build,'chained through sites in sight')
  assert(far.plan&&hostile.plan)
  assert(!w.block[cell(u.x,u.y)])
@@ -226,9 +226,9 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  const w=arena(),u=w.add(0,'worker',100.5,100.5)
  build(w,u,'home',100,100)
  const first=w.owned.at(-1),second=w.add(0,'home',106,100,true)
- for(let t=0;t<400&&first.build;t++)w.step()
+ for(let t=0;t<1600&&first.build;t++)w.step()
  assert(!first.build&&u.job==='build'&&u.target===second.id)
- issue(w,u,'stop');run(w,120)
+ issue(w,u,'stop');run(w,480)
  assert(second.plan&&u.job==='idle')
 }
 {
@@ -236,16 +236,16 @@ for(const [x,y] of [[98.5,98.5],[98.15,100.5],[100.5,100.5]]){
  const w=arena(),u=w.add(0,'worker',100.5,100.5)
  build(w,u,'home',100,100)
  const first=w.owned.at(-1)
- for(let t=0;t<400&&first.build;t++)w.step()
+ for(let t=0;t<1600&&first.build;t++)w.step()
  go(w,u,{x:80.5,y:100.5})
  const later=w.add(0,'home',84,104,true)
- run(w,200)
+ run(w,800)
  assert(later.plan&&u.job==='idle')
 }
 for(const [site,r] of [['lumber',1],['mine',2],['farm',0]]){
  const w=arena(),u=w.add(0,'worker',97.5,100.5),idle=w.add(0,'worker',98.5,104.5)
  const node=w.node(104,100,r),v=w.add(0,site,site==='farm'?100.5:100,site==='farm'?100.5:100,true)
- go(w,u,v);run(w,240)
+ go(w,u,v);run(w,960)
  assert(!v.build&&u.task.r===r&&u.source===node.id&&w.players[0].stock[r]>5000,site)
  assert.equal(idle.job,'idle')
 }
@@ -254,7 +254,7 @@ for(const [site,r] of [['lumber',1],['mine',2],['farm',0]]){
  const f=w.add(0,'field',101.5,100.5,true)
  w.add(0,'farm',95.5,100.5)
  go(w,[a,b],f)
- for(let t=0;t<400&&!w.ids[f.farmer]?.cargo;t++)w.step()
+ for(let t=0;t<1600&&!w.ids[f.farmer]?.cargo;t++)w.step()
  const owner=w.ids[f.farmer],other=owner===a?b:a
  assert(owner?.cargo&&owner.job==='return')
  go(w,other,f);assert(['idle','move'].includes(other.job)&&!other.task)
@@ -264,11 +264,11 @@ for(const [site,r] of [['lumber',1],['mine',2],['farm',0]]){
 for(const vertical of [false,true]){
  const w=arena(),p=w.players[0],u=w.add(0,'worker',96.5,96.5)
  const x=100.5,y=100.5,step=vertical?N:1,j=cell(x,y)
- build(w,u,'wall',x+(vertical?0:7),y+(vertical?7:0),j)
- const walls=w.owned.filter(a=>a.k==='wall')
+ build(w,u,'reinforced',x+(vertical?0:7),y+(vertical?7:0),j)
+ const walls=w.owned.filter(a=>a.k==='reinforced')
  assert.equal(walls.length,8)
- assert.equal(p.stock[1],5000-8*12)
- run(w,380)
+ assert.equal(p.stock[1],5000-8*types.reinforced.cost[1])
+ run(w,2600)
  assert(walls.every(a=>!a.build))
  const q=lineQuote(w,0,'gate',0,j+step*3,N)
  assert(q.valid&&q.route.length===6)
@@ -276,39 +276,39 @@ for(const vertical of [false,true]){
  const gate=w.owned.at(-1)
  assert.equal(gate.k,'gate')
  assert.equal(gate.size*gate.span,6)
- assert(q.route.every(t=>!w.walkable(u,t)&&w.ids[w.block[t]].k==='wall'))
- run(w,180)
+ assert(q.route.every(t=>!w.walkable(u,t)&&w.ids[w.block[t]].k==='reinforced'))
+ run(w,720)
  assert(!gate.build)
- assert.equal(w.owned.filter(a=>a.k==='wall').length,2)
+ assert.equal(w.owned.filter(a=>a.k==='reinforced').length,2)
  // Only the four middle tiles are the door. The outer two are solid gatehouse towers.
  q.route.forEach((t,i)=>{
   assert.equal(w.block[t],gate.id)
   assert.equal(w.walkable(u,t),i>0&&i<5)
   assert(!w.walkable({k:'rifle',i:1},t))
  })
- assert.equal(p.stock[1],5000-8*12-types.gate.cost[1])
+ assert.equal(p.stock[1],5000-8*types.reinforced.cost[1]-types.gate.cost[1])
  gate.hp=0;run(w,1)
  assert(q.route.every(t=>!w.block[t]&&!w.fields[t]))
 }
 {
  const w=arena(),u=w.add(0,'worker',90.5,98.5),p=w.players[0]
- w.add(1,'wall',100.5,100.5)
+ w.add(1,'reinforced',100.5,100.5)
  const before=p.stock.slice()
  build(w,u,'gate',100.5,100.5)
  assert.deepEqual(p.stock,before)
  assert(!w.owned.some(o=>o.i===0&&o.plan))
  // A drag with something in the way goes around it with as few extra
  // sections and bends as it can.
- const j=cell(95,100),q=lineQuote(w,0,'wall',j,cell(105,100),N)
+ const j=cell(95,100),q=lineQuote(w,0,'reinforced',j,cell(105,100),N)
  assert(q.valid&&q.route.length===13)
  assert.equal(q.route[0],j);assert.equal(q.route.at(-1),cell(105,100))
  assert(q.route.every((t,h)=>!h||[1,N].includes(Math.abs(t-q.route[h-1]))))
  // A drag that ends on the obstacle stops beside it.
- const by=lineQuote(w,0,'wall',j,cell(100,100),N)
+ const by=lineQuote(w,0,'reinforced',j,cell(100,100),N)
  assert(by.valid&&by.route.at(-1)===cell(99,100))
  // No way through costs nothing.
  for(let y=0;y<N;y++)w.block[y*N+100]=w.objs.at(-1).id
- build(w,u,'wall',105.5,100.5,j)
+ build(w,u,'reinforced',105.5,100.5,j)
  assert.deepEqual(p.stock,before)
  assert(!w.owned.some(o=>o.i===0&&o.plan))
 }
@@ -316,13 +316,13 @@ for(const vertical of [false,true]){
 // buildings send them to a nearby unfinished site or leave them idle.
 assert.deepEqual([accepts('lumber'),accepts('mine'),accepts('farm'),accepts('field'),accepts('market'),accepts('hq')],
  [[1],[2],[0],[0],[0,1,2],[0,1,2]])
-for(const k of ['guard','lookout','home','camp','dock','armory'])assert.deepEqual(accepts(k),[],k)
+for(const k of ['guard','home','camp','armory'])assert.deepEqual(accepts(k),[],k)
 {
  // Market: the nearest resource it accepts, whichever kind it is.
  const w=arena(),u=w.add(0,'worker',97.5,100.5)
  const steel=w.node(110,100,2),tree=w.node(104,107,1)
  const v=w.add(0,'market',104,100,true)
- go(w,u,v);run(w,400)
+ go(w,u,v);run(w,1600)
  assert(!v.build&&u.task?.r===2&&u.source===steel.id&&w.players[0].stock[2]>5000,'market')
  assert.equal(w.players[0].stock[1],5000)
 }
@@ -331,7 +331,7 @@ for(const k of ['guard','lookout','home','camp','dock','armory'])assert.deepEqua
  const w=arena(),u=w.add(0,'worker',97.5,100.5)
  w.node(103,100,2)
  const v=w.add(0,'lumber',100,100,true)
- go(w,u,v);run(w,200)
+ go(w,u,v);run(w,800)
  assert(!v.build&&u.job==='idle'&&!u.task)
  assert.equal(w.players[0].stock[2],5000)
 }
@@ -340,15 +340,15 @@ for(const k of ['guard','lookout','home','camp','dock','armory'])assert.deepEqua
  // walk back to its trees, even with a lumberyard beside them.
  const w=arena(),u=w.add(0,'worker',101.5,100.5),tree=w.node(104,100,1)
  w.add(0,'lumber',101,103)
- go(w,u,tree);run(w,40)
+ go(w,u,tree);run(w,160)
  assert.equal(u.task?.r,1)
  build(w,u,'guard',96,96)
  const tower=w.owned.find(a=>a.k==='guard')
  assert(!u.task)
- run(w,240)
+ run(w,960)
  assert(!tower.build,'tower')
  const timber=w.players[0].stock[1]
- run(w,120)
+ run(w,480)
  assert(u.job==='idle'&&!u.task&&u.target===0)
  assert.equal(w.players[0].stock[1],timber)
 }
@@ -358,10 +358,10 @@ for(const k of ['guard','lookout','home','camp','dock','armory'])assert.deepEqua
  build(w,u,'guard',96,96)
  const tower=w.owned.at(-1),site=w.add(0,"home",96+helpRadius(w,u)-2,96,true)
  const tree=w.node(99,99,1)
- run(w,240)
+ run(w,960)
  assert(!tower.build)
  assert(u.job==='build'&&u.target===site.id||!site.build,'help nearby site')
- run(w,200)
+ run(w,800)
  assert(!site.build&&u.job==='idle'&&!u.task)
  assert(tree.stock===tree.initialStock)
 }
@@ -369,10 +369,10 @@ for(const k of ['guard','lookout','home','camp','dock','armory'])assert.deepEqua
  // Shift-queued construction from a gathering job returns to the patch.
  const w=arena(),u=w.add(0,'worker',101.5,100.5),tree=w.node(104,100,1)
  w.add(0,'lumber',101,103)
- go(w,u,tree);run(w,40)
- build(w,u,'lookout',97.5,96.5,0,true)
- const post=w.owned.find(a=>a.k==='lookout')
- run(w,320)
+ go(w,u,tree);run(w,160)
+ build(w,u,'guard',97.5,96.5,0,true)
+ const post=w.owned.find(a=>a.k==='guard')
+ run(w,1280)
  assert(!post.build&&u.task?.r===1&&['gather','return'].includes(u.job),'queued return')
 }
 console.log('Pass: drop-offs start matching work, other buildings help nearby or idle, queued work resumes the patch')
@@ -382,7 +382,7 @@ for(const vertical of [false,true]){
  const w=arena(),p=w.players[0],line=100
  for(let t=0;t<N;t++){
   if(t>=97&&t<103)continue
-  w.add(0,'wall',...vertical?[t+.5,line+.5]:[line+.5,t+.5])
+  w.add(0,'reinforced',...vertical?[t+.5,line+.5]:[line+.5,t+.5])
  }
  // Horizontal gates (span 6) run along x and block a wall along x; vertical ones run along y.
  const gate=w.add(0,'gate',...vertical?[100,line+.5]:[line+.5,100],false,vertical?{span:6,size:1}:{span:1,size:6})
@@ -409,7 +409,7 @@ console.log('Pass: site clearance, plan immunity, local projects, resource hando
 // owner included, but never traps a unit that is already in the doorway.
 {
  const w=arena({players:[{civ:0,team:1},{civ:1,team:1},{civ:0,team:2}]}),line=100
- for(let t=0;t<N;t++)if(t<97||t>=103)w.add(0,'wall',line+.5,t+.5)
+ for(let t=0;t<N;t++)if(t<97||t>=103)w.add(0,'reinforced',line+.5,t+.5)
  const gate=w.add(0,'gate',line+.5,100,false,{span:1,size:6})
  const door=cell(line,100),lock=k=>{w.command(0,{kind:'up',what:k,ids:[gate.id],x:0,y:0});w.step()}
  const own={k:'rifle',i:0},ally={k:'tank',i:1},foe={k:'rifle',i:2}
@@ -469,10 +469,10 @@ for(const reverse of [false,true]){
  const p=w.players[0]
  p.era=1
  w.recount()
- const k=reverse?'reinforced':'wall'
+ const k='reinforced'
  w.command(0,{kind:'build',what:k,ids:crew.map(u=>u.id),x:reverse?9850:10950,y:10050,target:cell(reverse?109:98,100)})
  assert.equal(new Set(crew.map(u=>u.target)).size,12)
- run(w,210)
+ run(w,840)
  assert.equal(w.owned.filter(u=>u.k===k&&!u.build).length,12)
  assert(crew.every(u=>u.job==='idle'&&!w.block[cell(u.x,u.y)]))
 }
@@ -480,9 +480,9 @@ console.log('Pass: 16 workers clear and complete both directions of a 12-panel w
 for(const [side,count] of [[5,5],[6,12]]){
  const w=arena(),crew=Array.from({length:side*side},(_,i)=>w.add(0,'worker',98.5+i%side,98.5+Math.floor(i/side)))
  w.recount()
- w.command(0,{kind:'build',what:'wall',ids:crew.map(u=>u.id),x:(97.5+count)*100,y:10050,target:cell(98,100)})
- run(w,260)
- assert.equal(w.owned.filter(u=>u.k==='wall'&&!u.build).length,count)
+ w.command(0,{kind:'build',what:'reinforced',ids:crew.map(u=>u.id),x:(97.5+count)*100,y:10050,target:cell(98,100)})
+ run(w,1040)
+ assert.equal(w.owned.filter(u=>u.k==='reinforced'&&!u.build).length,count)
  assert(crew.every(u=>u.job==='idle'&&!w.block[cell(u.x,u.y)]))
 }
 console.log('Pass: crowded builders make room for the last worker inside a panel')

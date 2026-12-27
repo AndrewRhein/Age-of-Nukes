@@ -9,7 +9,8 @@ export const biomes=['temperate','temperate','temperate','desert','desert','dese
 // starts, the shared features and the sea around them all scale with it, so
 // a small map is a small battlefield and not a small island on a large sea.
 export const sizes=['Small','Medium','Large','Huge']
-export const edges=[144,176,208,248]
+// Every size a quarter larger than before (was 144, 176, 208 and 248).
+export const edges=[184,224,264,312]
 const BASE=208
 export const scales=edges.map(n=>n/BASE)
 export const desert=map=>biomes[map]==='desert'
