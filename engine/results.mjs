@@ -45,6 +45,10 @@ export class Results{
   this.record(w)
  }
  earn(i,resource,amount){this.rows[i].income[resource]+=amount}
+ deadline(i,investment,timeValue){
+  // Preserve the unrounded values used to decide the match.
+  Object.assign(this.rows[i],{investment,timeValue})
+ }
  loss(u){
   // Elimination clears all assets in one go. Those are not casualties.
   if(u.i>=0&&military(types[u.k])&&this.rows[u.i].end===undefined)this.rows[u.i].lost++

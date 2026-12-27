@@ -118,6 +118,38 @@ func check():
  game.show_results(0)
  score=game.ui.get_child(0)
  if score.values(0).size()!=5 or score.score_note()!=Results.NOTES[0]:return false
+ # The two highest rows belong to one side. Compare distinct sides.
+ game.state.results.rows[1].timeValue=20150
+ game.state.results.rows[1].investment=10128
+ game.state.results.rows[3].timeValue=20150
+ game.state.results.rows[3].investment=10022
+ game.state.results.rows[2].timeValue=20149
+ game.state.results.rows[2].investment=20149
+ for resolution in [Vector2(1280,720),Vector2(1920,1080)]:
+  game.size=resolution
+  game.ui.size=resolution
+  game.show_results(0)
+  await process_frame
+  score=game.ui.get_child(0)
+  if score.values(0)[5]!="—" or score.values(1)[5]!="20150" or score.values(2)[5]!="20149":return false
+  if not score.score_note().contains("margin of 1 ") or not game.result_note().contains("margin of 1 "):return false
+  var found=false
+  for n in game.ui.get_children():
+   if not n is Label:continue
+   if n.text=="20150" and n.tooltip_text.contains("10128 of 20150"):found=true
+   if n.text==score.score_note() and n.get_line_count()*n.get_line_height()>n.size.y:return false
+   if n.text=="Side value" and n.get_theme_font("font").get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>n.size.x:return false
+  if not found:return false
+ game.state.results.rows[2].timeValue=20150
+ game.show_results(0)
+ score=game.ui.get_child(0)
+ if not score.score_note().contains("Tied at 20150") or not score.score_note().contains("lowest active seat"):return false
+ if not game.result_note().contains("Seat 2 won"):return false
+ game.state.win=-2
+ if not score.score_note().contains("No side survived"):return false
+ game.state.results.rows[2].timeValue=0
+ game.show_results(0)
+ if game.ui.get_child(0).values(2)[5]!="0":return false
  button("Battlefield").pressed.emit()
  return game.results_tab==-1 and button("Leave match")!=null
 
@@ -131,7 +163,7 @@ func run():
   printerr("Unexpected results layout, navigation or standings")
   quit(1)
   return
- print("Pass: six results tabs, 12 seats, early elimination, objective standings, shared victory, timeline and spectator draw")
+ print("Pass: six results tabs, 12 seats, early elimination, objective standings, time-limit margins and ties, shared victory, timeline and spectator draw")
  quit()
 
 func _init():

@@ -551,6 +551,7 @@ func check_guidance(game):
   if not strip.begins_with(expected[key][0]) or game.desk.FACE.get_string_size(strip,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>198:return false
   game.desk.help(0,0)
   var rule=canvas.labels[-1]
+  if key=="time" and not rule.contains("Lowest active seat"):return false
   if canvas.labels[-2]!="VICTORY" or not rule.contains(expected[key][1]):return false
   if game.desk.FACE.get_string_size(rule,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>752:return false
   canvas.labels.clear()
@@ -562,9 +563,15 @@ func check_guidance(game):
  game.desk.page="results"
  canvas.labels.clear()
  game.desk.panel()
+ var ok="00:02   /   Regicide   /   South wins" in canvas.labels and canvas.labels.count("Tank lost")==1 and "Won" in canvas.labels
+ game.session.victory="time"
+ game.state.win=0
+ row.reason="lost the time-limit tiebreak"
+ canvas.labels.clear()
+ game.desk.panel()
  game.hud=original
  game.deck.h=original
- return "00:02   /   Regicide   /   South wins" in canvas.labels and canvas.labels.count("Tank lost")==1 and "Won" in canvas.labels
+ return ok and canvas.labels.count("Lost tie")==1 and "Won" in canvas.labels
 
 func check_wonders(game,key):
  if game.room_mode({"victory":"wonder"})!="Wonder Race":return false

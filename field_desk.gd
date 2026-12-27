@@ -148,7 +148,7 @@ func victory_help():
  var key=g.session.get("victory","conquest")
  if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
  match key:
-  "time":return "Highest combined value of surviving units and buildings wins. Unspent reserves do not count."
+  "time":return "Allies pool unit and building costs. Unspent reserves don’t count. Lowest active seat breaks ties."
   "hq":return "Keep a headquarters or a finished town center standing."
  return "Protect your last finished unit producer. If HQ falls, press H to find a surviving producer."
 
@@ -255,7 +255,7 @@ func panel():
   if p.get("team",0):label("T%d"%p.team,x+168,sy+17,32,DIM,12)
   if report:
    var r=g.state.report[i]
-   var result={"lost the command tank":"Tank lost","lost the headquarters":"HQ lost","was outscored at the time limit":"Outscored","removed from power":"Deposed","Lost production":"Base lost","resigned":"Resigned"}
+   var result={"lost the command tank":"Tank lost","lost the headquarters":"HQ lost","was outscored at the time limit":"Outscored","lost the time-limit tiebreak":"Lost tie","removed from power":"Deposed","Lost production":"Base lost","resigned":"Resigned"}
    var outcome="Won" if g.state.win>=0 and g.session.allies[i]==g.session.allies[int(g.state.win)] else "Draw" if g.state.win==-2 else result.get(r.reason,"Defeated")
    var fields=[outcome,r.kills,r.lost,r.buildings,r.damage,r.peak,r.income,r.spent,"%d / %d"%[r.launches,r.intercepts]]
    for j in cols.size():label(fields[j],x+cols[j],sy+17,cols[j+1]-cols[j]-4 if j+1<cols.size() else 72,TEXT,12)

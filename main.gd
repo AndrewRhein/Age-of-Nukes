@@ -1957,7 +1957,9 @@ func result_note():
   if state.win==-2:return "Opposing Wonders reached the finish together."
   return "A Wonder survived for five minutes." if state.wonder.hold else "A Wonder was completed."
  if state.has("hill") and state.hill.held>=state.hill.goal:return "King of the Hill   ·   The center was held for three minutes."
- if state.win!=-1:return "The whole map is open. Look around as long as you like."
+ if state.win!=-1:
+  var decision=Results.deadline_note(self)
+  return decision if decision else "The whole map is open. Look around as long as you like."
  return "Your teammate is still fighting." if session.get("teams",false) else "The others are still fighting. You can keep watching."
 func refresh():
  if not state:return

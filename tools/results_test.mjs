@@ -226,3 +226,50 @@ console.log('Pass: Wonder spending, retries, hill teams, contested holds and rew
  assert.equal(history.at(-1)[0],w.tick)
 }
 console.log('Pass: frozen standings, military losses, income, technology, draws and long histories')
+
+// Two equal displayed scores can differ at full precision. Team Islands
+// pools active allies, even when the room has no explicit team settings.
+{
+ const players=Array.from({length:6},(_,i)=>({name:'P'+i,civ:0}))
+ const w=game(6,{players,map:7,...modeRules(6),victory:'time',minutes:5})
+ resign(w,4)
+ advance(w)
+ w.tick=w.deadlineTick-1
+ resign(w,5)
+ w.players[0].stock.fill(999999)
+ const tie=clone(w)
+ for(const [i,k] of ['rocket','medic'].entries()){
+  const {x,y}=w.players[i].hq
+  w.add(i,k,x+4,y)
+ }
+ w.recount()
+ const base=w.players.map(p=>w.worth(p))
+ assert.deepEqual(scores(w,0),scores(w,1))
+ assert.equal(base[1]-base[0],1)
+ const replay=clone(w)
+ advance(w)
+ const {rows}=w.results
+ assert.equal(w.win,1)
+ assert.equal(rows[0].total,rows[1].total)
+ assert.equal(rows[0].reason,'was outscored at the time limit')
+ assert.deepEqual(rows.map(r=>r.investment),[...base.slice(0,4),undefined,undefined])
+ const a=base[0]+base[2],b=base[1]+base[3]
+ assert.deepEqual(rows.map(r=>r.timeValue),[a,b,a,b,undefined,undefined])
+ assert(replay.results.rows.every(r=>!('timeValue' in r)))
+ advance(replay)
+ assert.deepEqual(replay.results.rows,rows)
+ advance(tie)
+ assert.equal(tie.win,0)
+ assert.equal(tie.results.rows[1].reason,'lost the time-limit tiebreak')
+ assert.deepEqual(tie.results.rows.slice(0,4).map(r=>r.timeValue),Array(4).fill(base[2]+base[3]))
+}
+// A concession on the last tick leaves no opposing side to score.
+{
+ const w=game(2,{victory:'time',minutes:5})
+ w.tick=w.deadlineTick-1
+ resign(w,0)
+ advance(w)
+ assert.equal(w.win,1)
+ assert(w.results.rows.every(r=>!('timeValue' in r)))
+}
+console.log('Pass: exact time-limit investments, pooled ties, concessions and replay')

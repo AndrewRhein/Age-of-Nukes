@@ -18,6 +18,7 @@ const NOTES=[
  "Population over game time. Select a commander to highlight their line. Select again to compare everyone."]
 const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt"}
 var victory
+var score_column=""
 var g
 var frame:Rect2
 var rows:Array
@@ -40,6 +41,7 @@ func won(i):
 
 func objective_value(r):
  match victory:
+  "time":return str(int(r.timeValue)) if r.has("timeValue") else "—"
   "regicide":
    return {"lost the command tank":"Tank lost","lost the last unit producer":"Base lost",
     "removed from power":"Deposed","resigned":"Resigned","":"Standing"}.get(r.reason,"Out")
@@ -54,7 +56,31 @@ func objective_value(r):
    return "Held "+clock(elapsed-plan.duration)
  return "—"
 
+static func deadline_note(game):
+ if game.session.get("victory","")!="time" or not game.state.has("results"):return ""
+ # Count allied rows once. A seat may lose its last producer on the
+ # deadline, so use the first eligible seat instead of the final survivor.
+ var sides={}
+ var best=-1
+ var seat=0
+ var report=game.state.results.rows
+ for i in report.size():
+  if not report[i].has("timeValue"):continue
+  var value=int(report[i].timeValue)
+  sides[game.session.allies[i]]=value
+  if value>best:
+   best=value
+   seat=i+1
+ if sides.size()<2:return ""
+ if game.state.win==-2:return "No side survived the deadline."
+ var totals=sides.values()
+ totals.sort()
+ if best==totals[-2]:return "Tied at %d. Seat %d won the tiebreak."%[best,seat]
+ return "Time limit reached. Winning margin of %d over the next side."%(best-totals[-2])
+
 func score_note():
+ if victory=="time" and score_column:
+  return deadline_note(g)+" Side value combines allies' unit and building costs. The lowest active seat breaks ties."
  if victory=="regicide":return "Status shows how each commander left the battle. A surviving ally can still win for the team."
  if victory not in ["hill","wonder","defend"]:return NOTES[0]
  var finish="No side survived." if g.state.win==-2 else "The last surviving side won."
@@ -69,7 +95,7 @@ func values(i):
  match tab:
   0:
    var scores=["Draw" if g.state.win==-2 else "Won" if won(i) else "Lost",r.economy,r.army,r.total,clock(r.end)]
-   if victory in OBJECTIVE_COLUMNS:scores.append(objective_value(r))
+   if score_column:scores.append(objective_value(r))
    return scores
   1:return [r.land,r.air,r.navy,r.land+r.air+r.navy,r.lost]
   2:return r.income
@@ -99,6 +125,8 @@ func build(game):
  var title=cell(g.result_title(),x,y+8,width-470,46,g.GOLD,HORIZONTAL_ALIGNMENT_LEFT,31)
  title.add_theme_font_override("font",g.SERIF)
  victory=g.session.get("victory","conquest")
+ score_column=OBJECTIVE_COLUMNS.get(victory,"")
+ if victory=="time" and deadline_note(g):score_column="Side value"
  var objective=g.victory_name(victory)
  cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
  var span=(width+6)/TABS.size()
@@ -118,7 +146,7 @@ func table(area):
  var y=area.position.y
  var step=minf(48.,floor((area.size.y-34.)/rows.size()))
  var columns=COLUMNS[tab]
- if tab==0 and victory in OBJECTIVE_COLUMNS:columns=columns+[OBJECTIVE_COLUMNS[victory]]
+ if tab==0 and score_column:columns=columns+[score_column]
  var span=(area.size.x-392.)/columns.size()
  cell("Commander",x+18,y,218,28,g.FADE)
  cell("Nation",x+244,y,142,28,g.FADE)
@@ -140,8 +168,14 @@ func table(area):
    var entry=entries[j]
    var left=x+384+j*span
    var value=entry if entry is String else str(int(entry))
-   var key=tab==0 and j in [0,3]
-   cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
+   var timed=tab==0 and j==5 and victory=="time"
+   var key=timed or (tab==0 and j in [0,3])
+   var label=cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
+   if timed:
+    label.mouse_filter=Control.MOUSE_FILTER_STOP
+    label.tooltip_text="Out before scoring at the time limit."
+    if rows[i].has("investment"):
+     label.tooltip_text="This commander contributed %d of %s at the deadline. Unspent resources are excluded."%[rows[i].investment,value]
    if tab==0 and j==3:
     bars.append(Rect2(left+6,pos+step-6,(span-14)*rows[i].total/top,2))
 
