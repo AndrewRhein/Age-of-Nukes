@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import {World,types,T} from '../engine/sim.mjs'
+import {clone} from '../engine/clone.mjs'
+import {brief} from '../engine/dispatch.mjs'
+import {modeRules} from '../engine/lobby.mjs'
 import {Results,scores} from '../engine/results.mjs'
 
 function game(count=2,options={}){
@@ -93,6 +96,90 @@ const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
  assert.equal(row.lost,1)
  assert(row.army<before[1])
 }
+// Every funded attempt costs the full price, even if it later falls.
+// Keep the furthest stage of a single project across retries and rewinds.
+for(const mode of [8,9]){
+ const w=game(2,{...modeRules(mode),era:3})
+ const p=w.players[0],start=site=>w.command(0,{kind:'up',what:'wonder',ids:[site.id]})
+ const a=w.add(0,'university',80,80),b=w.add(0,'university',90,80)
+ w.recount()
+ p.stock=[0,1600,1200,0,2000]
+ start(a)
+ start(b)
+ assert.equal(p.record.spent,2400)
+ assert.equal(brief(w,1).report,undefined)
+ const saved=clone(w)
+ const deadline=w.wonder.duration+w.wonder.hold
+ w.tick=deadline-2
+ advance(w)
+ a.hp=0
+ advance(w)
+ assert.equal(w.win,-1)
+ start(b)
+ resign(w,1)
+ advance(w)
+ assert.equal(brief(w,1).report[0].spent,4800)
+ assert.equal(w.results.rows[0].wonderTicks,deadline-1)
+ assert.equal(w.results.rows[1].wonderTicks,undefined)
+ // Replaying without the destruction must be independent of the retry.
+ saved.tick=deadline-1
+ advance(saved)
+ assert.equal(saved.win,0)
+ assert.equal(saved.results.rows[0].wonderTicks,deadline)
+ assert.equal(brief(saved,0).report[0].spent,2400)
+}
+// A free project and a rejected order must not inflate reported spending.
+{
+ const w=game(2,modeRules(8)),p=w.players[0],lab=w.add(0,'university',80,80)
+ w.recount()
+ const order={kind:'up',what:'wonder',ids:[lab.id]}
+ w.command(0,order)
+ assert.equal(w.wonder.sites.length,0)
+ w.godMode(p,true)
+ w.command(0,order)
+ assert.equal(w.wonder.sites.length,1)
+ assert.equal(p.record.spent,0)
+}
+// Losing a command tank and losing the last producer have distinct causes.
+{
+ const w=game(3,modeRules(5))
+ w.ids[w.players[0].commandTank].hp=0
+ for(const u of w.owned)if(u.i===1&&types[u.k].producer)u.hp=0
+ advance(w)
+ assert.equal(w.win,2)
+ assert.deepEqual(w.results.rows.map(r=>r.reason),['lost the command tank','lost the last unit producer',''])
+}
+// A contested hill pauses. Recaptures start fresh, and even an eliminated
+// ally shares the final side's best hold, independent of population samples.
+{
+ const players=[1,1,2].map((team,civ)=>({team,civ,name:'P'+civ}))
+ const w=game(3,{players,...modeRules(7)})
+ const {x,y}=w.hill
+ const a=w.add(0,'rifle',x,y)
+ w.recount()
+ advance(w,12)
+ const enemy=w.add(2,'rifle',x+2,y)
+ w.recount()
+ advance(w,4)
+ assert.equal(w.hill.held,12)
+ resign(w,0)
+ advance(w,5)
+ assert(!w.ids[a.id])
+ enemy.hp=0
+ w.add(1,'rifle',x,y)
+ w.recount()
+ advance(w,8)
+ const saved=clone(w)
+ resign(w,2)
+ advance(w)
+ assert.deepEqual(w.results.rows.map(r=>r.hillBest),[12,12,5])
+ saved.hill.held=saved.hill.goal-1
+ advance(saved)
+ assert.equal(saved.win,1)
+ assert.deepEqual(saved.results.rows.map(r=>r.hillBest),[1800,1800,5])
+}
+console.log('Pass: Wonder spending, retries, hill teams, contested holds and rewound objectives')
+
 // Fixed-step samples stay bounded without losing the opening or a draw.
 {
  const w=game()

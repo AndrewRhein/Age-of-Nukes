@@ -188,6 +188,9 @@ On Standard and Veteran, computer players build a fleet, clear the crossing and 
 After the whole match ends, click **Full results** on the F3 summary or press **Tab**. Switch tabs with the left and right arrows. Press **Esc** or **Tab** to return to the battlefield. This also works in Watch a Match. If you are eliminated early, the results stay hidden until the remaining players finish.
 
 - **Score** shows the team outcome and each player's economy and army scores at exit. The total is the sum of the two minimap scores. The match objective determines victory.
+  - In Regicide, **Status** shows who kept their command tank or how they were eliminated. An eliminated commander can still share a team win.
+  - In King of the Hill, **Best hold** shows the longest run for each side. Contested time pauses the clock. Separate captures do not add up.
+  - In Wonder matches, compare each commander's best attempt, including projects later destroyed. **Build** shows construction time and **Held** shows time defended after completion. F3 counts the cost of every paid attempt under **Spent**.
 - **Military** counts surviving ground, air and naval units and military losses, including units lost in transports. Forces cleared on elimination do not count as losses.
 - **Economy** totals deliveries, fishing, trade, pumped oil and tax income. Starting supplies, refunds and market purchases are excluded.
 - **Technology** separates starting upgrades from completed research and shows when each era began.

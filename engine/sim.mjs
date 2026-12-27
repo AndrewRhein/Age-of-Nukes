@@ -1496,7 +1496,7 @@ export class World{
   if(p.wonderId)return this.note(p.id,'A Wonder is already underway.')
   if(!p.god){
    if(plan.cost.some((v,j)=>p.stock[j]<v))return this.note(p.id,'Insufficient supplies for a Wonder.')
-   plan.cost.forEach((v,j)=>p.stock[j]-=v)
+   plan.cost.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v})
   }
   const ready=this.tick+plan.duration
   p.wonderId=a.id

@@ -68,8 +68,17 @@ export class Results{
    researched:upgrades(p)-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})
  }
  record(w){
+  // Read resolved sites after damage. A rebuild starts its own clock.
+  if(w.wonder)for(const site of w.wonder.sites){
+   const row=this.rows[site.i]
+   const elapsed=w.tick-(site.ready-w.wonder.duration)
+   row.wonderTicks=Math.max(row.wonderTicks||0,elapsed)
+  }
   for(const p of w.players){
    const row=this.rows[p.id]
+   // Team progress can outlive an individual commander. Keep the longest
+   // hold, never a sum of separate captures or time spent contested.
+   if(w.hill&&w.hill.side===w.alliance[p.id])row.hillBest=Math.max(row.hillBest||0,w.hill.held)
    if(p.era>=1&&row.industrial<0)row.industrial=w.tick
    if(p.era>=2&&row.modern<0)row.modern=w.tick
    if(!p.dead){

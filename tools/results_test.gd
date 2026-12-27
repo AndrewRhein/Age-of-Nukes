@@ -35,6 +35,9 @@ func check():
  press(KEY_TAB)
  if game.results_tab!=-1 or button("Results"):return false
  game.session.victory="defend"
+ game.state.wonder={"duration":1800,"hold":3000,"decided":false}
+ report.rows[1].wonderTicks=135
+ report.rows[2].wonderTicks=1920
  game.state.win=2
  game.state.results=JSON.parse_string(JSON.stringify(report))
  game.refresh()
@@ -52,6 +55,9 @@ func check():
    for n in game.ui.get_children():
     if n is Label and n.text=="Defend the Wonder    /    Team Islands    /    0:20":
      caption=n.get_theme_font("font").get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,n.get_theme_font_size("font_size")).x<=n.size.x
+    if n is Label and n.text in ["Best attempt","Build 0:13","Held 0:12"]:
+     var fs=n.get_theme_font_size("font_size")
+     if n.get_theme_font("font").get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>n.size.x:return false
     if n!=panel and not panel.frame.encloses(n.get_rect()):
      printerr(n.text," outside the frame at ",resolution," ",n.get_rect())
      return false
@@ -64,8 +70,11 @@ func check():
     await process_frame
     panel.legend[1].pressed.emit()
     if panel.highlight!=-1:return false
-   elif panel.stripes.size()!=12 or panel.values(0).size()!=5:return false
+   elif panel.stripes.size()!=12 or panel.values(0).size()!=(6 if j==0 else 5):return false
    elif j==0 and (panel.values(0)[0]!="Won" or panel.values(1)[0]!="Lost"):return false
+   elif j==0:
+    if panel.values(0)[5]!="—" or panel.values(1)[5]!="Build 0:13" or panel.values(2)[5]!="Held 0:12":return false
+    if not panel.score_note().contains("last surviving side"):return false
    elif j==3 and panel.values(1)!=["2000s","0:00","—",2.0,7.0]:return false
  press(KEY_RIGHT)
  if game.results_tab!=0:return false
@@ -78,6 +87,34 @@ func check():
  press(KEY_TAB)
  var score=game.ui.get_child(0)
  if score.values(0)[0]!="Draw" or game.result_title()!="Draw":return false
+ if not score.score_note().contains("No side survived"):return false
+ game.state.wonder.decided=true
+ game.state.results.rows[1].wonderTicks=4800
+ if score.values(1)[5]!="Defended" or not score.score_note().contains("together"):return false
+ game.state.win=1
+ game.state.wonder.hold=0
+ game.session.victory="wonder"
+ game.state.results.rows[1].wonderTicks=1800
+ game.show_results(0)
+ score=game.ui.get_child(0)
+ if score.values(1)[5]!="Built" or not score.score_note().contains("completed"):return false
+ game.state.erase("wonder")
+ game.session.victory="hill"
+ game.state.hill={"goal":1800,"held":1800}
+ game.state.results.rows[1].hillBest=1800
+ game.show_results(0)
+ score=game.ui.get_child(0)
+ if score.values(1)[5]!="3:00" or not score.score_note().contains("three minutes"):return false
+ game.state.erase("hill")
+ game.session.victory="regicide"
+ game.state.results.rows[3].reason="lost the command tank"
+ game.show_results(0)
+ score=game.ui.get_child(0)
+ if score.values(3)[0]!="Won" or score.values(3)[5]!="Tank lost" or score.values(1)[5]!="Standing":return false
+ game.session.victory="time"
+ game.show_results(0)
+ score=game.ui.get_child(0)
+ if score.values(0).size()!=5 or score.score_note()!=Results.NOTES[0]:return false
  button("Battlefield").pressed.emit()
  return game.results_tab==-1 and button("Leave match")!=null
 
@@ -91,7 +128,7 @@ func run():
   printerr("Unexpected results layout, navigation or standings")
   quit(1)
   return
- print("Pass: six results tabs, 12 seats, early elimination, shared victory, timeline and spectator draw")
+ print("Pass: six results tabs, 12 seats, early elimination, objective standings, shared victory, timeline and spectator draw")
  quit()
 
 func _init():

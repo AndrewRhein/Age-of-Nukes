@@ -16,6 +16,8 @@ const NOTES=[
  "Era times show when each era was reached. Known includes starting upgrades. Researched counts only new ones.",
  "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
  "Population over game time. Select a commander to highlight their line. Select again to compare everyone."]
+const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt"}
+var victory
 var g
 var frame:Rect2
 var rows:Array
@@ -36,10 +38,39 @@ func won(i):
  var winner=int(g.state.win)
  return winner>=0 and g.session.allies[i]==g.session.allies[winner]
 
+func objective_value(r):
+ match victory:
+  "regicide":
+   return {"lost the command tank":"Tank lost","lost the last unit producer":"Base lost",
+    "removed from power":"Deposed","resigned":"Resigned","":"Standing"}.get(r.reason,"Out")
+  "hill":return clock(r.hillBest) if r.get("hillBest",0)>0 else "—"
+  "wonder","defend":
+   if not r.has("wonderTicks"):return "—"
+   var plan=g.state.wonder
+   var elapsed=int(r.wonderTicks)
+   if elapsed<plan.duration:return "Build "+clock(elapsed)
+   if not plan.hold:return "Built"
+   if elapsed>=plan.duration+plan.hold:return "Defended"
+   return "Held "+clock(elapsed-plan.duration)
+ return "—"
+
+func score_note():
+ if victory=="regicide":return "Status shows how each commander left the battle. A surviving ally can still win for the team."
+ if victory not in ["hill","wonder","defend"]:return NOTES[0]
+ var finish="No side survived." if g.state.win==-2 else "The last surviving side won."
+ if victory=="hill":
+  if g.state.hill.held>=g.state.hill.goal:finish=g.result_note()
+  return finish+" Best hold is the longest run by a side. Contested time is excluded."
+ if g.state.wonder.get("decided",false):finish=g.result_note()
+ return finish+" Each row shows the furthest stage of one attempt. Held time starts after construction."
+
 func values(i):
  var r=rows[i]
  match tab:
-  0:return ["Draw" if g.state.win==-2 else "Won" if won(i) else "Lost",r.economy,r.army,r.total,clock(r.end)]
+  0:
+   var scores=["Draw" if g.state.win==-2 else "Won" if won(i) else "Lost",r.economy,r.army,r.total,clock(r.end)]
+   if victory in OBJECTIVE_COLUMNS:scores.append(objective_value(r))
+   return scores
   1:return [r.land,r.air,r.navy,r.land+r.air+r.navy,r.lost]
   2:return r.income
   3:return [g.ERAS[int(r.era)],clock(r.industrial),clock(r.modern),r.researched,r.known]
@@ -67,7 +98,8 @@ func build(game):
  var width=extent.x-52
  var title=cell(g.result_title(),x,y+8,width-470,46,g.GOLD,HORIZONTAL_ALIGNMENT_LEFT,31)
  title.add_theme_font_override("font",g.SERIF)
- var objective=g.victory_name(g.session.get("victory","conquest"))
+ victory=g.session.get("victory","conquest")
+ var objective=g.victory_name(victory)
  cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
  var span=(width+6)/TABS.size()
  for j in TABS.size():
@@ -76,7 +108,7 @@ func build(game):
  if tab==5:timeline(area)
  else:table(area)
  var bottom=frame.end.y-66
- var note=cell(NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
+ var note=cell(score_note() if tab==0 else NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  g.button("Battlefield",x+width-310,bottom,146,40,g.show_results.bind(-1)).tooltip_text="Return to the map   ·   Esc"
  g.button("Leave match",x+width-154,bottom,154,40,g.end_match,true)
@@ -85,11 +117,13 @@ func table(area):
  var x=area.position.x
  var y=area.position.y
  var step=minf(48.,floor((area.size.y-34.)/rows.size()))
- var span=(area.size.x-392.)/5.
+ var columns=COLUMNS[tab]
+ if tab==0 and victory in OBJECTIVE_COLUMNS:columns=columns+[OBJECTIVE_COLUMNS[victory]]
+ var span=(area.size.x-392.)/columns.size()
  cell("Commander",x+18,y,218,28,g.FADE)
  cell("Nation",x+244,y,142,28,g.FADE)
- for j in 5:
-  cell(COLUMNS[tab][j],x+384+j*span,y,span-8,28,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,14)
+ for j in columns.size():
+  cell(columns[j],x+384+j*span,y,span-8,28,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,14)
  var top=1.
  for r in rows:top=maxf(top,r.total)
  for i in rows.size():
