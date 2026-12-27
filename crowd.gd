@@ -557,17 +557,25 @@ func marks_unit(id):
 # the record visuals.gd keeps in place of nodes.
 var scenery={}
 var leaves:Batch
-func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float)->Dictionary:
+func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float,canopy:Material)->Dictionary:
  var at:=Vector3(o[1],0.,o[2])
  var plot_at:=Vector3(o[1],o[2],0.)
  var row:=Transform3D(plot_at,plot_at,Vector3(0.,1.,0.),Vector3(0.,0.,-9999.))
  var rig={"tree":true,"detailed":vis.detailed_nature,"at":at,"spots":[]}
- var i:=shadows.take()
- shadows.mesh.set_instance_transform(i,row)
- shadows.mesh.set_instance_custom_data(i,Color(s*spread.x,s*spread.y,-offset*s,.42*offset*s))
- rig.spots.append([shadows,i])
+ var shade:=shadows
+ if canopy:
+  if not scenery.has(canopy):scenery[canopy]=Batch.new(self,vis.shadow_plane,canopy,false,1)
+  shade=scenery[canopy]
+ var i:=shade.take()
+ if canopy:
+  # A fixed world transform keeps the shadow independent of trunk yaw.
+  var pos=at+Vector3(-offset*s,.006,.42*offset*s)
+  shade.mesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(s*spread.x,1.,s*spread.y)),pos))
+ else:
+  shade.mesh.set_instance_transform(i,row)
+  shade.mesh.set_instance_custom_data(i,Color(s*spread.x,s*spread.y,-offset*s,.42*offset*s))
+ rig.spots.append([shade,i])
  if vis.detailed_nature:
-  if not vis.grove:vis.grove=preload("res://nature.gd").new(vis.fog)
   var shape=vis.grove.model(kind,stage)
   if not scenery.has(shape):scenery[shape]=Batch.new(self,shape,vis.grove.material,false,1,true)
   var b:Batch=scenery[shape]

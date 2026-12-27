@@ -85,7 +85,7 @@ In solo play, turning off God mode restores your earlier sightings of buildings,
 
 Construction previews use your team's sight and remembered obstacles. Green means the visible site looks clear. Amber marks an estimate through fog, including the route and price for a dragged line. Red means the preview found a problem. Scout again to confirm a route before spending supplies. The actual order still checks current conditions.
 
-At normal zoom, trees, bushes and ore have 3D silhouettes. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for a freshly cut stump and logs, fewer red berry clusters and lower ridges of steel ore as workers gather. The gravel stays in place as the veins wear down. An open oil field shows a red handwheel and three reserve lights. A red cross on a low cap marks a dry field.
+At normal zoom, trees, bushes and ore have 3D silhouettes. Oaks cast broad patches of shade, pines cast tapered shadows and palms leave gaps between fronds. Felling a tree removes its crown shadow. Zoom out for the original baked artwork. Both views use the same harvest stages. Look for a freshly cut stump and logs, fewer red berry clusters and lower ridges of steel ore as workers gather. The gravel stays in place as the veins wear down. An open oil field shows a red handwheel and three reserve lights. A red cross on a low cap marks a dry field.
 
 With workers, headquarters or nothing selected, hover over a branch to see a gold diamond at the tree’s base. Where crowns overlap, the nearer visible surface takes priority. Right-clicking a crown with workers or headquarters selected places the order marker at the trunk.
 

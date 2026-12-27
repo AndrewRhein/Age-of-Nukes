@@ -446,7 +446,13 @@ func plant(o):
  # Offset toward screen left, opposite the building kit's sun.
  var spread=Vector2(1.8,1.48) if tree and not felled else Vector2(1.28,.96)
  var offset=.36 if tree and not felled else .07
- if kind==8:
+ if detailed_nature and not grove:grove=preload("res://nature.gd").new(fog)
+ var canopy=null
+ if detailed_nature and tree and not felled:
+  canopy=grove.canopy(kind)
+  spread=grove.SHADOW_SPAN
+  offset=grove.SHADOW_OFFSET
+ elif kind==8:
   spread=Vector2(1.98,1.67)*(1.-stage*.093)
   offset=.18-stage*.05
  elif kind==10:
@@ -456,7 +462,7 @@ func plant(o):
   crowd.uproot(rig)
   rig=null
  if crowd:
-  var plant_rig=crowd.plant(o,kind,stage,s,spread,offset)
+  var plant_rig=crowd.plant(o,kind,stage,s,spread,offset,canopy)
   plant_rig.stage=stage
   if not detailed_nature:
    var slot=int(frames[stage])
@@ -474,13 +480,13 @@ func plant(o):
    rig={"root":root,"tree":true,"shadow":add_shadow(root,1.,1.),"img":piece(root,quad,null)}
   rig.root.position=Vector3(o[1],0,o[2])
   objs[id]=rig
+ rig.shadow.material_override=canopy if canopy else shades[0]
  rig.shadow.scale=Vector3(s*spread.x,1.,s*spread.y)
  rig.shadow.position=Vector3(-offset*s,.006,.42*offset*s)
  rig.stage=stage
  var img=rig.img
  rig.detailed=detailed_nature
  if detailed_nature:
-  if not grove:grove=preload("res://nature.gd").new(fog)
   img.mesh=grove.model(kind,stage)
   img.material_override=grove.material
   img.scale=Vector3.ONE*s
