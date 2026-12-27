@@ -12,6 +12,13 @@ node tools/model_index_test.mjs "$out/models-before-bake.json"
 # Everything below runs side by side; tools/checks.mjs explains the lines. It also
 # imports the art and packs the game into game.pck, which the last check starts.
 node tools/checks.mjs "$out" <<'CHECKS'
+# The longest ones first, so none is left running alone at the end.
+node tools/commander_test.mjs
+node tools/islands_test.mjs
+node tools/save_test.mjs
+node tools/civilians_test.mjs
+node tools/watch_test.mjs
+node tools/clone_test.mjs
 node tools/bake_cache_test.mjs
 node tools/mechanics.mjs
 node tools/orders_test.mjs
@@ -22,7 +29,6 @@ node tools/formation_test.mjs
 node tools/crowd_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
-node tools/civilians_test.mjs
 node tools/trade_test.mjs
 node tools/roads_test.mjs
 node tools/market_test.mjs
@@ -35,24 +41,19 @@ node tools/airfields_test.mjs
 node tools/naval_test.mjs
 node tools/transport_test.mjs
 node tools/strategy_test.mjs
-node tools/commander_test.mjs
 node tools/lobby_test.mjs
 node tools/room_test.mjs
 node tools/timeline_test.mjs
-node tools/clone_test.mjs
-node tools/save_test.mjs
 node tools/balance_test.mjs
 node tools/netplay_test.mjs
 node tools/chat_test.mjs
 node tools/dispatch_test.mjs
 node tools/results_test.mjs
-node tools/islands_test.mjs
 node tools/setup_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/squads_test.mjs
 node tools/airdefense_test.mjs
-node tools/watch_test.mjs
 node tools/manners_test.mjs
 node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
