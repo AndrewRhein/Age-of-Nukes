@@ -75,6 +75,8 @@ if grep -q "ERROR:" "$out/nations.log"; then exit 1; fi
 godot --headless --script tools/fx_test.gd
 timeout 60 godot --headless --audio-driver Dummy --script tools/crowd_slots_test.gd 2>&1 | tee "$out/crowd_slots.log"
 grep -q "^Pass:" "$out/crowd_slots.log"
+timeout 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd 2>&1 | tee "$out/hills.log"
+grep -q "^Pass:" "$out/hills.log"
 timeout 60 godot --headless --script tools/transport_test.gd
 timeout 60 godot --headless --script tools/battlefield_test.gd 2>&1 | tee "$out/battlefield.log"
 if grep -q "ERROR:" "$out/battlefield.log"; then exit 1; fi

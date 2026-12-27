@@ -7,6 +7,9 @@ uniform sampler2D visibility_map:filter_linear_mipmap,repeat_disable;
 uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
 // 1 on desert maps: dunes and dry scrub replace the grass.
 uniform float desert=0.;
+// Rolling ground (visuals.gd hills): light on each slope in red (0.5 is
+// level), height in green. Both already fade to flat at the shore.
+uniform sampler2D hills:filter_linear,repeat_disable;
 
 // Wave phase stays in map coordinates as the camera moves. Use the grass
 // sheet's grain at two scales to break up the regular wave fronts.
@@ -55,6 +58,12 @@ void fragment(){
   sand=mix(sand,vec3(.86,.74,.50)+noise*.2,.5);
  }
  vec3 color=mix(sand,grass,smoothstep(.51,.63,h));
+ // Hills: slopes that face the sun brighten, the far sides fall into
+ // soft shade, crests dry out a little and hollows stay greener.
+ vec2 relief=texture(hills,UV).rg-.5;
+ color*=1.+.62*relief.x;
+ color=mix(color,color*vec3(1.05,1.03,.9),clamp(relief.y*2.,0.,1.)*.5);
+ color*=1.-clamp(-relief.y*2.,0.,1.)*.1;
  float pixel=length(dFdx(p));
  if(height<.57){
   float bed=(textureLod(ground,p/45.,2.).g-.5)*1.8;

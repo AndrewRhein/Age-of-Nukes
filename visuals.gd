@@ -8,6 +8,8 @@ var quad=QuadMesh.new()
 var fine_quad=QuadMesh.new()
 var outlines
 var shadow_plane=PlaneMesh.new()
+# Time spent laying out the rolling ground for this map, for the tests.
+var hills_usec=0
 var shades=[]
 var sheets={}
 var scene
@@ -338,6 +340,9 @@ func battlefield(info):
  mat.set_shader_parameter("desert",1. if desert else 0.)
  mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
  mat.set_shader_parameter("visibility_map",fog)
+ var t0=Time.get_ticks_usec()
+ mat.set_shader_parameter("hills",hills(raw))
+ hills_usec=Time.get_ticks_usec()-t0
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
@@ -350,6 +355,47 @@ func battlefield(info):
    spot.position=Vector3(a[0],.004,a[1])
    spot.scale=Vector3.ONE*oilfield.span
    spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+
+# Rolling ground for the shader to shade: gentle hills and hollows, the same
+# on every PC for the same map, fading to flat at the shore so beaches and
+# water stay level. Drawn only: units, buildings and orders stay on the grid.
+# Red holds the light on each slope (0.5 is level ground), green the height.
+func hills(raw):
+ var noise=FastNoiseLite.new()
+ noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+ noise.seed=hash(raw)
+ noise.frequency=1./32.
+ noise.fractal_type=FastNoiseLite.FRACTAL_FBM
+ noise.fractal_octaves=3
+ noise.fractal_gain=.35
+ # Land a few tiles in from the water, soft at the edges.
+ var mask=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
+ var coarse=maxi(8,mapn/6)
+ mask.resize(coarse,coarse,Image.INTERPOLATE_BILINEAR)
+ mask.resize(mapn,mapn,Image.INTERPOLATE_BILINEAR)
+ var keep=mask.get_data()
+ var h=PackedFloat32Array()
+ h.resize(mapn*mapn)
+ for y in mapn:
+  for x in mapn:
+   var i=y*mapn+x
+   h[i]=noise.get_noise_2d(x,y)
+ var out=PackedByteArray()
+ out.resize(mapn*mapn*2)
+ # Sunlight from the upper left of the screen, which is the map's -x side.
+ var sun=Vector2(-.86,-.5).normalized()
+ for y in mapn:
+  for x in mapn:
+   var i=y*mapn+x
+   var gx=h[y*mapn+mini(x+2,mapn-1)]-h[y*mapn+maxi(x-2,0)]
+   var gy=h[mini(y+2,mapn-1)*mapn+x]-h[maxi(y-2,0)*mapn+x]
+   # Dry land is 200 in the terrain bytes, beaches 140: full hills from
+   # about two tiles inland, none on the sand.
+   var shore=clampf((keep[i]-152.)/42.,0.,1.)
+   shore*=shore*(3.-2.*shore)
+   out[2*i]=clampi(roundi(128.+(gx*sun.x+gy*sun.y)*520.*shore),0,255)
+   out[2*i+1]=clampi(roundi(128.+h[i]*127.*shore),0,255)
+ return ImageTexture.create_from_image(Image.create_from_data(mapn,mapn,false,Image.FORMAT_RG8,out))
 
 # A missing pad can mean fog or a pump. Only clear a remembered wellhead
 # when we see its tile occupied, including a pump restored by a replay.
