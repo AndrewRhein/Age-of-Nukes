@@ -175,7 +175,8 @@ for(const vertical of [false,true]){
   send(w,group,null,10450+(vertical?0:side*2550),10450+(vertical?side*2550:0))
   column.push(...group.map(a=>[a,side]))
  }
- for(let t=0;t<1500;t++){
+ // Vehicles drive 15% slower since Dec 27, so give the columns longer.
+ for(let t=0;t<1800;t++){
   w.step()
   for(const [a] of column)assert(w.walkable(a,cell(a.x,a.y)))
  }

@@ -68,10 +68,16 @@ for(const map of [ISLANDS,TEAM_ISLANDS]){
 }
 const match=create(TEAM_ISLANDS,{conquest:true,players:[0,1,2,3].map(civ=>({civ,bot:civ!==0}))})
 // Workers build and gather at a quarter of the old pace (was 1100 ticks).
-for(let j=0;j<4400;j++)match.step()
+// Fleets fight each other, so count the most warships each computer had
+// afloat at once rather than what is left at the end.
+const fleet=new Map()
+for(let j=0;j<4400;j++){
+ match.step()
+ if(j%50===0)for(const p of match.players.slice(1))fleet.set(p.id,Math.max(fleet.get(p.id)||0,match.owned.filter(a=>a.i===p.id&&types[a.k].sea&&types[a.k].damage).length))
+}
 for(const p of match.players.slice(1)){
  assert(match.owned.some(a=>a.i===p.id&&a.k==='port'&&!a.build))
- assert(match.owned.filter(a=>a.i===p.id&&types[a.k].sea&&types[a.k].damage).length>1,'no fleet')
+ assert(fleet.get(p.id)>1,'no fleet')
  assert(match.owned.some(a=>a.i===p.id&&a.k==='landing')||p.mind.events.length,'no landing craft')
 }
 match.players[0].forfeit='resigned';match.players[2].forfeit='resigned';match.step()

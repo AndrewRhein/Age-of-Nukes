@@ -24,7 +24,7 @@ const run=(w,n)=>{for(let i=0;i<n;i++)w.step()}
  assert.equal(d.name,'Town center')
  assert.equal(d.size,types.hq.size)
  assert(d.cost[1]>types.hq.cost[1]&&d.limit===4)
- assert.deepEqual(d.train,['worker'])
+ assert.deepEqual(d.train,['worker','dog'])
  const w=arena(),p=w.players[0]
  const tc=w.add(0,'townCenter',80.5,80.5)
  w.recount()

@@ -1073,6 +1073,7 @@ export class World{
      const path=this.route(u,o,Math.max(range,.72),false,busy)
      if(path.length){u.path=path;u.segment=false}
     }
+
    }
    u.checkAt=this.tick+18+u.id%9;u.checkX=u.x;u.checkY=u.y
   }
@@ -1110,7 +1111,6 @@ export class World{
     if(hx*hx+hy*hy>.0225){
      const delta=Math.atan2(Math.sin(Math.atan2(hy,hx)-u.angle),Math.cos(Math.atan2(hy,hx)-u.angle))
      if(Math.abs(delta)>PIVOT){u.angle+=Math.max(-PIVOT_RATE,Math.min(PIVOT_RATE,delta));u.move=true;return true}
-     if(Math.abs(delta)>.6)budget*=Math.max(.5,Math.cos(delta))
     }
    }
    const sx=u.x,sy=u.y
@@ -1149,8 +1149,9 @@ export class World{
         break
        }
       }
-      // A hull only edges round a neighbour in the direction it faces.
-      if(side>0&&(!u.ext||d.sea||(u.shiftX*Math.cos(u.angle)+u.shiftY*Math.sin(u.angle))>=.7*Math.hypot(u.shiftX,u.shiftY))){
+      // In a fight a hull only edges round a neighbour in the direction it
+      // faces; on the road it steers round as before.
+      if(side>0&&(!u.ext||d.sea||!(u.foe||u.job==='attack')||(u.shiftX*Math.cos(u.angle)+u.shiftY*Math.sin(u.angle))>=.7*Math.hypot(u.shiftX,u.shiftY))){
        u.x=round(u.x+u.shiftX);u.y=round(u.y+u.shiftY);u.walk+=ds;u.move=true
       }else if(side>0){
        // Swing the nose toward the way round instead.
@@ -1290,7 +1291,9 @@ export class World{
  }
  if(u.job==='build'){
  if(o.build){o.build=p.god?0:o.build-1;if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(spec(p,o.k).time*T))}
- else o.hp=Math.min(o.max,o.hp+2);
+ // Buildings have twice the health since Dec 27; repairs mend twice as fast
+ // so a repair takes as long as it did.
+ else o.hp=Math.min(o.max,o.hp+4);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;

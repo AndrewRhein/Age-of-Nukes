@@ -58,7 +58,7 @@ export function raiseForces(w,p,m,s){
  const garage=ready.find(a=>a.k==='garage'&&!a.q.length),pad=ready.find(a=>a.k==='heliport'&&!a.q.length)
  const foot=s.army.filter(u=>types[u.k].category==='Infantry').length,armor=s.army.filter(u=>types[u.k].armor).length
  if(!w.room.peace){
-  if(n('dog')<(m.keen?2:1)&&w.tick>=(m.dogAt||900)&&s.workers.length>=11){if(train(camp,'dog'))m.dogAt=w.tick+(m.keen?500:900)}
+  if(n('dog')<(m.keen?2:1)&&w.tick>=(m.dogAt||900)&&s.workers.length>=11){if(train(ready.find(a=>a.k==='townCenter'&&!a.q.length),'dog'))m.dogAt=w.tick+(m.keen?500:900)}
  }
  // One-way drones are saved up for a strike of their own (warfare.mjs).
  if(offered(p.civ,'shahed')&&p.era===2&&!w.room.peace&&n('shahed')<(m.keen?8:5)&&p.stock[2]>350)train(ready.find(a=>a.k==='heliport'&&!a.q.length),'shahed')

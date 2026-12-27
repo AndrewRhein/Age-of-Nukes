@@ -132,8 +132,11 @@ export function clearWay(w,u,o){
  for(const v of w.nearby(u,3)){
   if(v===u||v.i!==u.i||!ground(v)||!parked(v))continue
   if(v.k==='worker'&&v.job==='build'&&v.target===o.id)continue
-  if(!inWay(v.x,v.y)&&!(o.plan&&covers(o,v)))continue
-  stepAside(w,v,(x,y)=>inWay(x,y)||(o.plan&&onSite(x,y)))
+  // A hull whose length reaches over the next cells is in the way too.
+  const reach=v.radius+(v.ext||0)+u.radius
+  const over=v.ext&&[...ahead].some(j=>Math.hypot(j%N+.5-v.x,Math.floor(j/N)+.5-v.y)<reach)
+  if(!inWay(v.x,v.y)&&!over&&!(o.plan&&covers(o,v)))continue
+  stepAside(w,v,(x,y)=>inWay(x,y)||(o.plan&&onSite(x,y))||v.ext&&[...ahead].some(j=>Math.hypot(j%N+.5-x,Math.floor(j/N)+.5-y)<reach))
  }
 }
 

@@ -125,7 +125,8 @@ console.log('Pass: one worker per field, handoffs after cancellation and queued 
 // --- Workers fight back, badly --------------------------------------------
 {
  const d=types.worker
- assert(d.damage>0&&d.damage<=types.rifle.damage/3&&d.range<=1.5,'weak, short reach')
+ // Riflemen lost 15% of their damage on Dec 27; workers kept theirs.
+ assert(d.damage>0&&d.damage<=types.rifle.damage/2&&d.range<=1.5,'weak, short reach')
  // An explicit attack order works.
  const w=arena(),u=w.add(0,'worker',100.5,100.5),foe=w.add(1,'rifle',103.5,100.5)
  foe.stance='passive'
@@ -179,7 +180,7 @@ console.log('Pass: workers attack on order, hit back when attacked, never pick f
 // --- Scout dogs -----------------------------------------------------------
 {
  const d=types.dog
- assert(d&&types.camp.train.includes('dog')&&!d.damage&&d.speed>types.scout.speed&&d.vision>=types.rifle.vision)
+ assert(d&&types.townCenter.train.includes('dog')&&!types.camp.train.includes('dog')&&!d.damage&&d.speed>types.scout.speed&&d.vision>=types.rifle.vision)
  assert(d.woods&&d.cost.reduce((a,b)=>a+b,0)<types.scout.cost.reduce((a,b)=>a+b,0))
  // A solid band of forest: a rifleman cannot cross, a dog runs straight through.
  const w=arena()
@@ -198,11 +199,11 @@ console.log('Pass: workers attack on order, hit back when attacked, never pick f
  dog.attacker=foe.id;dog.hit=w.tick
  go(w,[dog],foe);run(w,40)
  assert(foe.hp===foe.max&&dog.job!=='attack')
- // Trained at the barracks.
- const camp=w.add(0,'camp',90,90)
+ // Trained at the town center.
+ const camp=w.add(0,'townCenter',90,90)
  w.recount()
  w.command(0,{kind:'train',what:'dog',ids:[camp.id],x:0,y:0})
  run(w,types.dog.time*10+5)
- assert(w.owned.some(o=>o.k==='dog'&&o.home===camp.id),'barracks trains dogs')
+ assert(w.owned.some(o=>o.k==='dog'&&o.home===camp.id),'the town center trains dogs')
 }
-console.log('Pass: scout dogs train at the barracks, outrun scouts, cross forest and never fight')
+console.log('Pass: scout dogs train at the town center, outrun scouts, cross forest and never fight')

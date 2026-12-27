@@ -35,7 +35,7 @@ export function configureRoster(types){
  for(const k of lines){
   const d=types[k]
   d.age=starts[k]
-  d.tiers=[.82,1,1.18].map(f=>({hp:Math.round(d.hp*f),damage:Math.round(d.damage*f)}))
+  d.tiers=[.82,1,1.18].map(f=>({hp:Math.round(d.hp*f),damage:Math.round(d.damage*f*10)/10}))
   for(let n=d.age+1;n<3;n++){
    const key=tierKey(k,n),prev=d.tiers[n-1],v=d.tiers[n]
    types[key]={k:key,tech:true,line:k,tier:n,age:n,facility:d.facility,

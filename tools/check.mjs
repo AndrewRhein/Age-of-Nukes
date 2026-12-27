@@ -137,9 +137,9 @@ try{
   assert.equal(hidden.surveyPatch,undefined)
   if(start.deposits.length){
    const [x,y,amount,capacity]=start.deposits[0],id=-Math.floor(x)-world.n*Math.floor(y)
-   assert.equal(capacity,4800)
+   assert.equal(capacity,7200)
    send({op:'inspect',id})
-   assert.deepEqual((await next()).inspection,[id,3,amount,4800,x,y])
+   assert.deepEqual((await next()).inspection,[id,3,amount,7200,x,y])
   }
   const own=k=>start.units.filter(a=>a[2]===0&&a[1]===k)
   const hq=own('hq')[0],factory=own('mill')[0],tank=own('tank')[0]

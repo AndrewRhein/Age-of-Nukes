@@ -210,7 +210,7 @@ function launch(w,p,m,s,troops){
  const urgent=w.wonder?.sites.some(site=>!w.allied(p.id,site.i))
  if(m.op||w.islands||(!urgent&&w.tick<p.next-(idle?900:0)))return
  const land=troops.filter(u=>!flyer(u)&&!u.foe&&gap(u,m.stage)<34)
- const pop=land.reduce((n,u)=>n+(types[u.k].pop||1),0)
+ const pop=land.reduce((n,u)=>n+(types[u.k].pop||1)/(types[u.k].squad||1),0)
  const least=Math.max(m.keen?22:18,Math.min(m.limit*.24,(m.keen?22:18)+(s.age-(m.keen?5:7))*(m.keen?4.5:3.5)))
  const full=p.used>=m.limit*.9||p.used+3>=p.cap&&p.used>90
  if(urgent?land.length<10:pop<least&&!(full&&pop>30))return

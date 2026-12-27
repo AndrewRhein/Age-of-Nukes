@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {World,cell} from '../engine/sim.mjs'
-import {quote,plan,reserve,maintain,breaks,refresh,point} from '../engine/oil.mjs'
+import {quote,plan,reserve,maintain,breaks,refresh,point,OIL_STOCK} from '../engine/oil.mjs'
 import {PlacementView} from '../engine/placement.mjs'
 import {observeOil} from '../engine/recon.mjs'
 const start=(conquest=true,map=0)=>new World({players:[{civ:0},{civ:1}],map,seed:77,conquest})
@@ -75,7 +75,7 @@ console.log('Pass: repair markers follow observed occupation and clearance')
  w.reserves.get(cell(80,86)).stock=0
  assert.deepEqual(forecast().pipeline,{linked:true,pumps:2,gain:4},'Spent fields still give a quarter each')
  pad.stock=2
- w.reserves.get(cell(80,86)).stock=4800
+ w.reserves.get(cell(80,86)).stock=OIL_STOCK
  assert.deepEqual(forecast(cell(83,81)).pipeline,{linked:false,pumps:0,gain:0})
  refinery.i=0
  assert.deepEqual(forecast().pipeline,{linked:false,pumps:0,gain:0})
@@ -89,7 +89,7 @@ console.log('Pass: repair markers follow observed occupation and clearance')
 console.log('Pass: future connections, shared lines, upgrades, finite reserves, bypass and ownership')
 {
  const w=start(false),pad=w.players[0].pad,j=key(pad),vis=new Uint8Array(w.land.length)
- const visible=[[pad.x,pad.y,4800,4800]]
+ const visible=[[pad.x,pad.y,OIL_STOCK,OIL_STOCK]]
  vis[j]=255
  assert.deepEqual(observeOil(w,0,vis),visible)
  const pump=w.add(1,'oil',pad.x,pad.y,true)
@@ -100,7 +100,7 @@ console.log('Pass: future connections, shared lines, upgrades, finite reserves, 
  pump.hp=0
  run(w,1)
  pad.stock=0
- assert.deepEqual(observeOil(w,0,vis),[[pad.x,pad.y,0,4800]])
+ assert.deepEqual(observeOil(w,0,vis),[[pad.x,pad.y,0,OIL_STOCK]])
  assert(w.site('oil',pad),'A spent field can still take a pump')
  for(const light of [108,0]){
   vis[j]=light
@@ -116,13 +116,13 @@ for(let map=0;map<3;map++){
  assert.equal(p.flow,4)
  run(w,10)
  assert.equal(p.stock[3],initial+4)
- assert.equal(pad.stock,4796)
+ assert.equal(pad.stock,OIL_STOCK-4)
  const line=at(w,'pipe'),cut=line[1]
  assert.equal(cut.mask,5)
  cut.hp=0
  run(w,10)
  assert.equal(p.flow,0)
- assert.equal(pad.stock,4796)
+ assert.equal(pad.stock,OIL_STOCK-4)
  assert(p.cuts.has(key(cut)))
  const refinery=at(w,'refinery')[0]
  const q=quote(w,0,key(pad),key(refinery))

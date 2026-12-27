@@ -12,7 +12,8 @@ let category
 // as long for one builder (more builders still share the work).
 export const BUILD_PACE=4
 // Every building is two and a half times as tough as it was.
-export const BUILDING_HP=2.5
+// Every building has twice the health it had (was 2.5).
+export const BUILDING_HP=5
 function site(k,name,img,size,hp,cost,time,desc,age=0,extra={}){
  types[k]={k,name,img,size,hp:Math.round(hp*BUILDING_HP),cost,time:time*BUILD_PACE,desc,age,category,b:true,train:[],vision:9,...extra}
 }
@@ -97,7 +98,7 @@ unit('medic','Combat medic','medic','academy',100,2.8,10,0,0,0,[95,0,0,0,11],7,'
 unit('engineer','Combat engineer','worker','academy',85,2.7,11,3,9,9,[100,0,5,0,9],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
 unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[40,0,0,0,3],4,'Fast reconnaissance infantry.')
 // Placeholder scout dog: unarmed, quick and able to run straight through forest.
-unit('dog','Scout dog','dog','camp',45,4.4,16,0,0,0,[30,0,0,0,8],3,'Fast unarmed scout. Runs through forests that stop other units.',{woods:true})
+unit('dog','Scout dog','dog','townCenter',45,4.4,16,0,0,0,[30,0,0,0,8],3,'Fast unarmed scout. Runs through forests that stop other units.',{woods:true})
 unit('operator','FPV drone operator','rifle','academy',74,2.7,12,21,165,300,[175,0,18,0,25],11,'Right-click a surface target or attack-move to seek nearby combatants. One strike drone, then 30 seconds to reload.',{age:2,study:'sensors'})
 unit('special','Special forces','rifle','academy',145,3.05,15,5.5,19,8,[165,0,8,0,21],10,'Elite mobile infantry.',{age:2})
 // Flame weapons: short reach, double damage to structures, little to armor.
@@ -175,6 +176,20 @@ for(const d of Object.values(types))if(d.category==='Vehicles'&&!d.b){
  d.speed=Math.round(d.speed*.8*1000)/1000
  if(d.delay)d.delay=Math.round(d.delay*1.25)
 }
+// Dec 27 balance, applied once on top of the numbers above: every vehicle
+// fires 20% slower, drives 15% slower and costs 20% more; infantry costs
+// 30% less with 15% less health and damage; artillery reaches 20% less far.
+for(const d of Object.values(types))if(d.category==='Vehicles'&&!d.b){
+ d.speed=Math.round(d.speed*.85*1000)/1000
+ if(d.delay)d.delay=Math.round(d.delay*1.25)
+ d.cost=d.cost.map(v=>Math.round(v*1.2))
+}
+for(const d of Object.values(types))if(d.category==='Infantry'&&!d.b){
+ d.cost=d.cost.map(v=>Math.round(v*.7))
+ d.hp=Math.round(d.hp*.85)
+ if(d.damage)d.damage=Math.round(d.damage*.85*10)/10
+}
+for(const k of ['arty','mlrs','superArty'])types[k].range=Math.round(types[k].range*.8*10)/10
 addGathering(types)
 configureRoster(types)
 // Markets sell trade trucks too, after their exchange rows.

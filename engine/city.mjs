@@ -458,7 +458,11 @@ function freight(w,p,m,s){
   // Only where a road can reach: a pipeline or a river can wall a lot off.
   const from=a?[a]:s.sites.filter(v=>v.k==='market'&&!v.ghost&&!v.build)
   const ok=from.length?spot=>from.some(v=>roadway(w,p,v,spot)):undefined
-  for(const {at} of spots.sort((x,y)=>y.v-x.v).slice(0,5))if((t.b=place(at,0,9,{tries:24,ok})))break
+  // Work down the list over successive tries, so a few blocked favourites
+  // can't keep the road from ever being built.
+  const ranked=spots.sort((x,y)=>y.v-x.v),from5=((t.tries=(t.tries||0)+1)-1)%4*5
+  for(const {at} of ranked.slice(from5,from5+5))if((t.b=place(at,0,9,{tries:24,ok})))break
+  if(t.b)t.tries=0
   // Walled in: next time start from a market somewhere else.
   if(!t.b&&a)t.a=0
   return
