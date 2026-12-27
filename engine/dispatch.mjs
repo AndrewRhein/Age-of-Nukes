@@ -1,0 +1,98 @@
+// This state belongs to World, including during a rewind. Nothing here uses
+// local wall time, a particular camera, or a seat's current network status.
+import {types} from './roster.mjs'
+import {resources} from './rules.mjs'
+
+export function startRecord(){
+ return {kills:0,lost:0,buildings:0,damage:0,peak:0,income:0,spent:0,launches:0,intercepts:0}
+}
+export function sample(w){
+ const point=w.players.map(()=>[0,0])
+ for(const u of w.owned){
+  const d=types[u.k]
+  if(u.build||u.hp<=0||d.transient)continue
+  const side=d.category==='Civil'||d.category==='Economy'?0:1
+  point[u.i][side]+=(d.cost||[]).reduce((a,b)=>a+b,0)
+ }
+ w.timeline.push([w.tick,...point])
+ // Bound the final packet even in marathon games.
+ if(w.timeline.length>120){w.timeline=w.timeline.filter((_,i)=>i%2===0);w.interval*=2}
+}
+
+function event(w,p,kind,u,from=-1){
+ const list=p.dispatch, t=w.tick
+ // One report per front, with a fresh location if a building is lost.
+ if(kind!=='ping'&&list.some(a=>a.kind===kind&&t-a.t<80&&
+  (kind!=='study'&&kind!=='built'&&kind!=='lost'||a.k===u.k)&&
+  (a.x-u.x)**2+(a.y-u.y)**2<144))return
+ const entry={kind,t,x:u.x,y:u.y,k:u.k,from}
+ if(kind==='army'||kind==='worker'||kind==='base'||kind==='lost')p.lastAttack=entry
+ list.push(entry)
+ if(list.length>16)list.shift()
+}
+export function complete(w,u,kind,k){
+ const p=w.players[u.i]
+ if(p.dispatch)event(w,p,kind,{k,x:u.x,y:u.y})
+}
+export function damage(w,u,amount,seat,id){
+ const before=u.hp
+ u.hp-=amount;u.hit=w.tick;u.attacker=id
+ const victim=w.players[u.i],source=w.players[seat]
+ if(!victim?.record||before<=0||types[u.k].transient)return
+ if(u.hp<=0&&!u.b)victim.record.lost++
+ if(!source?.record||w.allied(seat,u.i))return
+ const r=source.record
+ r.damage+=Math.min(before,amount)
+ if(u.hp<=0){
+  if(u.b)r.buildings++
+  else r.kills++
+ }
+ if(!victim.bot){
+  const kind=u.b?(u.hp<=0?'lost':'base'):u.k==='worker'?'worker':'army'
+  // A volley should only search the recent reports once for its victim.
+  if(u.reportUntil>w.tick&&kind!=='lost')return
+  u.reportUntil=w.tick+20
+  event(w,victim,kind,u)
+ }
+}
+
+// Use the relay's existing chat envelope. Team filtering is for gameplay,
+// not cryptographic privacy. Commands never become public chat by fallback.
+export function message(w,p,text){
+ const i=p.id
+ if(text.startsWith('/ping ')){
+  const m=/^\/ping (attack|defend|help) (\d{1,4}) (\d{1,4})$/.exec(text)
+  if(!m||+m[2]>=w.n||+m[3]>=w.n||p.nextPing>w.tick)return
+  p.nextPing=w.tick+12
+  for(const q of w.players)if(!q.dead&&w.allied(i,q.id))
+   event(w,q,'ping',{k:m[1],x:+m[2]+.5,y:+m[3]+.5},i)
+  return
+ }
+ if(text.startsWith('/give ')){
+  const m=/^\/give (\d{1,2}) ([0-4]) (100|500)$/.exec(text)
+  const q=m&&w.players[+m[1]]
+  if(!q||q===p||q.dead||q.forfeit||!w.allied(i,q.id)||p.god||q.god)return w.note(i,'Choose a living ally.')
+  const r=+m[2],amount=+m[3]
+  if(p.stock[r]<amount)return w.note(i,'Need '+(amount-Math.floor(p.stock[r]))+' more '+resources[r])
+  p.stock[r]-=amount;q.stock[r]+=amount
+  w.note(i,'Sent '+amount+' '+resources[r]+' to '+q.name)
+  w.note(q.id,p.name+' sent you '+amount+' '+resources[r])
+  return
+ }
+ const team=text.startsWith('/team ')
+ if(team)text=text.slice(6)
+ if(!text)return
+ w.chat.push({seat:i,text,t:w.tick,...team?{team:true}:{}})
+ if(w.chat.length>30)w.chat.shift()
+}
+export function brief(w,seat){
+ const p=w.players[seat]
+ const chat=w.chat.filter(a=>!a.team||w.allied(seat,a.seat)).slice(-6)
+ return {
+  chat:chat.map(a=>a.team?[a.seat,a.text,a.t,true]:[a.seat,a.text,a.t]),
+  dispatch:p.dispatch.filter(a=>w.tick-a.t<100).slice(-8),
+  lastAttack:p.lastAttack,
+  statusRows:w.players.map(q=>[q.dead,...w.allied(seat,q.id)?[q.used,q.cap,q.producers]:[]]),
+  ...(w.win===-1?{}:{report:w.players.map(q=>({...q.record,damage:Math.round(q.record.damage),reason:q.forfeit|| (q.dead?'Lost production':'Survived')})),timeline:w.timeline})
+ }
+}

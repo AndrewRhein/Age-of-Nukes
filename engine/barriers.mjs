@@ -259,7 +259,7 @@ function roadQuote(w,i,start,end,n){
 export function buildLine(w,p,workers,k,start,end,queue,n){
  const {route,cost,valid}=lineQuote(w,p.id,k,start,end,n)
  if(!valid)return w.note(p.id,k==='road'?'Check supplies and drag a clear road, up to '+REACH+' tiles.':'Check your supplies and choose a clear wall line.')
- cost.forEach((v,r)=>p.stock[r]-=v)
+ cost.forEach((v,r)=>{p.stock[r]-=v;if(p.record)p.record.spent+=v})
  let sites
  if(k==='gate'){
   const a=route[0],b=route.at(-1),horizontal=Math.abs(a-b)===GATE-1

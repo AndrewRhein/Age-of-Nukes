@@ -1,3 +1,4 @@
+import {startRecord,sample,message as dispatchMessage,complete} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
 import {nationLimits,setEpoch,tier,applyTier,requirement,income,MONEY,resources} from './rules.mjs'
@@ -72,7 +73,7 @@ export class World{
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  room.players.forEach((m,i)=>{
- const [x,y]=bases[i],p={...m,id:i,god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ const [x,y]=bases[i],p={...m,id:i,record:startRecord(),dispatch:[],god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
  if(trait(p,'net'))p.net=new Map()
  p.origin={x:x+.5,y:y+.5}
  p.hq=this.add(i,'hq',x+.5,y+.5);
@@ -133,6 +134,7 @@ export class World{
  this.recount();
  if(room.city&&!room.code&&!room.conquest)this.city();
  if((!room.code||room.seats)&&!room.stress)this.options(room)
+ this.timeline=[];this.interval=300;sample(this)
  }
  // The same outlying resources for every seat on a ring: two woodlines,
  // berries, steel and an oil field, drawn once in each seat's own frame
@@ -380,7 +382,7 @@ export class World{
  if(o.b){if(!o.build){if(types[o.k].producer)p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0)));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else if(!types[o.k].transient){p.used+=types[o.k].pop||1;this.army.push(o)}
  }
- for(const p of this.players)if(p.god)p.cap=this.pop
+ for(const p of this.players){if(p.god)p.cap=this.pop;if(p.used>p.record.peak)p.record.peak=p.used}
  refresh(this)
  }
  // turn: quarter turns clockwise, for the airfield and its runway.
@@ -416,7 +418,7 @@ export class World{
   return this.owned.some(a=>a.i===p.id&&a.k==='townCenter'&&a.hp>0&&!a.build)
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
- pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>p.stock[j]-=v);return true}
+ pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
  orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=types[a.k].train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k]&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  selection(i,c){return [...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.k!=='fpv'&&a.i===i&&a.hp>0)}
  // Ranks leave room for the widest hull; vehicle ranks get extra depth
@@ -463,8 +465,7 @@ export class World{
    this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision and maximum population.':'disabled.'))
    return
   }
-  this.chat.push({seat:i,text:message,t:this.tick})
-  if(this.chat.length>30)this.chat.shift()
+  dispatchMessage(this,p,message)
   return
  }
  if(!a)return;
@@ -482,7 +483,7 @@ export class World{
  }else if(kind==='cancel'&&a.b&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
- let [q]=a.q.splice(slot,1);(q.paid||price(p,q.k)).forEach((v,j)=>p.stock[j]+=v);this.recount()
+ let [q]=a.q.splice(slot,1);(q.paid||price(p,q.k)).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v});this.recount()
  }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
  if(k==='hq'&&p.hq.hp>0)return this.note(i,'You already have a headquarters or a reserved site.')
@@ -612,7 +613,7 @@ export class World{
    // One unit or building per command, like the Delete key in the client.
    const o=units.at(-1)
    if(o.passengers?.length)this.unload(o)
-   if(o.plan)price(p,o.k).forEach((v,j)=>p.stock[j]+=v)
+   if(o.plan)price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
    o.hp=0
  }else if(kind==='stop')for(let u of units){
    u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;u.source=0;u.resource=undefined
@@ -1180,7 +1181,7 @@ export class World{
    u.busy=ticks
  }
  if(u.job==='build'){
- if(o.build){o.build=p.god?0:o.build-1;if(!o.build){this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){o.build=p.god?0:o.build-1;if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(spec(p,o.k).time*T))}
  else o.hp=Math.min(o.max,o.hp+2);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
@@ -1244,7 +1245,7 @@ export class World{
  if(!types[k].tech&&!this.spawn(u,k)){u.q[0].left=0;return}
  u.q.shift()
  if(types[k].tech){
-  p.tech[k]=true
+  p.tech[k]=true;complete(this,u,'study',k)
   for(const q of this.players)if(q!==p)q.known.add(k)
   if(types[k].resource===3)this.oilDirty=true
   if(k==='ind'||k==='avi')p.era++
@@ -1308,7 +1309,7 @@ export class World{
  if(u.job==='drop'){transport.dropStep(this,u);return}
  if(u.job==='mine'){mines.lay(this,u);return}
  if(u.job==='fish'){
-  if(++u.busy===10){p.stock[0]+=2;u.busy=0}
+  if(++u.busy===10){p.stock[0]+=2;p.record.income+=2;u.busy=0}
   return
  }
  if(u.job==='trade'){tradeStep(this,u);return}
@@ -1475,7 +1476,7 @@ export class World{
   expireLoads(p,this.tick)
   p.taxCarry+=income(p)
   const earned=Math.floor(p.taxCarry/(60*T))
-  p.stock[MONEY]+=earned
+  p.stock[MONEY]+=earned;p.record.income+=earned
   p.taxCarry-=earned*60*T
  }
  // Computer players think once every two seconds, each on its own tick.
@@ -1562,5 +1563,6 @@ export class World{
  const live=this.players.filter(p=>!p.dead)
  if(!live.length)this.win=-2
  else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
+ if(this.win!==-1||this.tick%this.interval===0)sample(this)
  }
 }

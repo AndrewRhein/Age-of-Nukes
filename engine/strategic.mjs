@@ -1,3 +1,4 @@
+import {damage} from './dispatch.mjs'
 import {types} from './roster.mjs'
 import {spec,trait} from './doctrine.mjs'
 
@@ -41,7 +42,7 @@ export function fly(w,v){
  v.angle=Math.atan2(t.y-v.y,t.x-v.x)
  v.height=Math.min(1.65,v.height+.3,.36+r*.55)
  if(r<=.72){
-  t.hp-=v.power;t.hit=w.tick;t.attacker=owner.id
+  damage(w,t,v.power,owner.i,owner.id)
   v.hp=0;v.landed=true
   return
  }
@@ -80,7 +81,7 @@ export function control(w,p,a,c,x,y){
   if(c.kind!=='up'||c.what!=='reloadSilo')return
   const {cost,wait}=warhead(p)
   if(!p.god&&cost.some((v,i)=>p.stock[i]<v))return w.note(p.id,'Insufficient supplies')
-  if(!p.god)cost.forEach((v,i)=>p.stock[i]-=v)
+  if(!p.god)cost.forEach((v,i)=>{p.stock[i]-=v;if(p.record)p.record.spent+=v})
   a.spent=false;a.cd=wait
   return
  }
@@ -91,6 +92,7 @@ export function control(w,p,a,c,x,y){
  if(c.what==='disarm'){delete a.aim;return}
  if(c.what!=='confirmStrike'||x!==a.aim.x||y!==a.aim.y)return
  delete a.aim
+ if(p.record)p.record.launches++
  a.spent=true;a.started=w.tick;a.cd=150
  w.strikes.push({i:p.id,from:a.id,x,y,radius:blastRadius,lift:w.tick+50,end:w.tick+150})
  // Some governments answer to nobody.
@@ -100,6 +102,8 @@ export function control(w,p,a,c,x,y){
 function impact(w,s){
  const defenses=w.active.filter(u=>u.k==='samSite'&&!w.allied(u.i,s.i)&&!u.build&&u.hp>0&&Math.hypot(u.x-s.x,u.y-s.y)<=12)
  if(new Set(defenses.map(a=>a.i)).size<defenses.length){
+  const pair=defenses.find((a,i)=>defenses.some((b,j)=>j<i&&a.i===b.i))
+  if(w.players[pair.i].record)w.players[pair.i].record.intercepts++
   announce(w,'Nuclear missile intercepted by paired SAM batteries.')
   return
  }
@@ -108,8 +112,7 @@ function impact(w,s){
   if(v.hp<=0||v.plan||v.depth==='submerged')continue
   const r=w.gap(s,v)
   if(r>=blastRadius)continue
-  v.hp-=Math.min(1,(blastRadius-r)/10)*4200
-  v.hit=w.tick;v.attacker=s.from
+  damage(w,v,Math.min(1,(blastRadius-r)/10)*4200,s.i,s.from)
  }
  // The fireball burns forests and fruit bushes in the blast radius. Steel
  // deposits and oil fields survive. Felled nodes leave the map this tick and

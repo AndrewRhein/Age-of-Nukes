@@ -99,7 +99,7 @@ function install(w,p,units,route,cost,queue){
  const workers=units.filter(u=>canBuild(u,types.pipe))
  if(!workers.length||!w.canSchedule(workers,queue))return
  if(cost.some((v,r)=>p.stock[r]<v))return w.note(p.id,'Insufficient supplies for this pipeline')
- cost.forEach((v,r)=>p.stock[r]-=v)
+ cost.forEach((v,r)=>{p.stock[r]-=v;if(p.record)p.record.spent+=v})
  const line=route.map(j=>{const {x,y}=point(j);return w.add(p.id,'pipe',x,y,true)})
  w.schedule(workers,line,queue)
 }
@@ -145,7 +145,7 @@ export function pump(w){
   // Bonus oil and a slower drain come in fractions. Stock and field stay whole.
   p.oilCarry=(p.oilCarry||0)+Math.round(draw(p,pad)*(trait(p,'oil')||1)*10)
   const got=Math.floor(p.oilCarry/10)
-  p.stock[3]+=got;p.oilCarry-=got*10
+  p.stock[3]+=got;if(p.record)p.record.income+=got;p.oilCarry-=got*10
   if(!before)continue
   pad.wear=(pad.wear||0)+Math.round(rate*(trait(p,'drain')||1)*10)
   const lost=Math.min(Math.floor(pad.wear/10),before)

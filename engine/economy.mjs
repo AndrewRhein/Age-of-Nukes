@@ -79,7 +79,7 @@ export function unloadCargo(p,u,tick){
  p.loads??=new Uint32Array(60*T*3)
  p.delivered??=[0,0,0]
  p.loads[tick%(60*T)*3+r]+=u.cargo
- p.delivered[r]+=u.cargo;p.stock[r]+=u.cargo;u.cargo=0
+ p.delivered[r]+=u.cargo;p.stock[r]+=u.cargo;if(p.record)p.record.income+=u.cargo;u.cargo=0
 }
 
 // A job stays anchored to the original click. Clearing a forest cannot

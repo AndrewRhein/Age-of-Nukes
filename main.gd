@@ -111,6 +111,7 @@ var inspect_firing=0
 var demo_windup=0.
 var sampled=-1
 var sound=true
+var desk=preload("res://field_desk.gd").new(self)
 var panel_y=176
 var deck
 var watch=preload("res://watch.gd").new(self)
@@ -365,6 +366,7 @@ func receive(p):
   if page in ["setup","host"] or in_room():show_preview(p)
  elif p.has("init"):
   session=p
+  desk.reset()
   rejoining=false
   deck.reset()
   watch.reset()
@@ -411,7 +413,7 @@ func receive(p):
    # behind to move evenly between them.
    motion.buffer=maxf(1.22,p.speed*.5*1.3)
   if p.has("correction"):reconcile_replay(p.correction)
-  if p.get("alerts",[])!=state.get("alerts",[]) and p.get("alerts",[]):tone(320,.45)
+  desk.receive(p,state)
   var ending_god=state.get("god",false) and not p.god
   if p.god and not state.get("god",false):
    # Save both old sightings and buildings still visible on entry.
@@ -550,6 +552,7 @@ func dispatch_effects():
  for f in waiting_fx:
   if f.t>motion.cursor+.03:break
   due+=1
+  desk.cue.combat(self,f)
   # Keep the strategic strike even when the camera is elsewhere.
   if f.get("nuclear",false):
    vis.fx.detonate(Vector3(f.x,0.,f.y),f.t*.1,float(f.radius))
@@ -593,7 +596,6 @@ func dispatch_effects():
    var flat=Vector3(end.x-start.x,0.,end.z-start.z)
    if flat.length()>1.:end-=flat.normalized()*.35
   vis.fx.fire(start,end,f.k,opts)
-  if vis.fx.rounds.size()<5:tone(82 if f.get("k","")=="rifle" else 47,.19,true)
  # Drop the consumed prefix once, even when hundreds of weapons fire together.
  if due:waiting_fx=waiting_fx.slice(due)
 
@@ -705,7 +707,7 @@ func _process(dt):
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
  if page=="game" and state:
   var delta=Vector2.ZERO
-  if not chatting and not showing_menu and not deck.tree_open:
+  if not chatting and not showing_menu and not deck.tree_open and not desk.page:
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    if delta==Vector2.ZERO:delta=edge_push()
    if delta!=Vector2.ZERO:
@@ -759,6 +761,7 @@ func _process(dt):
   vis.crowd.develop(zoom)
   lap("units")
   dispatch_effects()
+  desk.cue.aircraft(self)
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
@@ -948,6 +951,7 @@ func ensure_seats():
  profile.map=clampi(profile.map,0,db.maps.size()-1)
 
 func home():
+ desk.reset()
  chatting=false
  match_msg=""
  page="home"
@@ -1484,25 +1488,7 @@ func launch_demo(k,amount,release=true):
   vis.fx.blast(target,k,now+.7)
  else:vis.fx.fire(start,target,k,{"born":now,"launcher":vis.launcher_length(shot)})
  inspect_firing+=1
- tone(49,.33,true)
-
-func tone(freq,seconds,noise=false):
- if not sound or DisplayServer.get_name()=="headless":return
- var player=AudioStreamPlayer.new()
- add_child(player)
- var wav=AudioStreamWAV.new()
- var data=PackedByteArray()
- for j in int(seconds*16000):
-  var t=j/16000.
-  var a=sin(t*TAU*freq*(1.-.28*t/seconds))
-  if noise:a=a*.65+randf_range(-.35,.35)
-  data.append(int(a*exp(-t*5./seconds)*58)&255)
- wav.format=AudioStreamWAV.FORMAT_8_BITS
- wav.mix_rate=16000
- wav.data=data
- player.stream=wav
- player.finished.connect(player.queue_free)
- player.play()
+ desk.cue.play(self,"tank")
 
 # ---------------------------------------------------------------- multiplayer
 func open_lobby():
@@ -1670,7 +1656,7 @@ func one():
  return units.get(selected[0]) if selected else null
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
  send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
- tone(460,.08)
+ desk.cue.play(self,"order")
 
 # Delete removes one of your selected units or buildings per press, the
 # last one selected first. Holding it repeats, faster the longer it is held.
@@ -1685,7 +1671,7 @@ func delete_one():
  var id=mine.back()
  send({"op":"command","data":{"kind":"delete","what":"","ids":[id],"x":0,"y":0,"target":0,"queue":false,"attack":false}})
  selected.erase(id)
- tone(150,.07,true)
+ desk.cue.play(self,"build",null,.7)
  refresh()
  return true
 func repeat_delete(dt):
@@ -1704,13 +1690,14 @@ func repeat_delete(dt):
 # The match is decided, or this player is out of it. The camera and the
 # minimap stay free so they can look around before leaving.
 func over():return state and (state.win!=-1 or state.dead)
-func open_chat():
+func open_chat(team_only=false):
  if chatting or showing_menu or over() or watch.on() or Time.get_ticks_msec()<chat_ready:return
  if deck.tree_open:deck.toggle_tree()
  dragging=false
  minimoving=false
  pan=false
  pipe_start=0
+ desk.channel=team_only
  chatting=true
  ui_tag=""
  refresh()
@@ -1726,7 +1713,7 @@ func close_chat():
 
 func submit_chat():
  var text=match_msg.strip_edges()
- if text!="":send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
+ if text!="":desk.send(("/team " if desk.channel else "")+text)
  close_chat()
 
 func speed(s,paused):
@@ -1897,7 +1884,7 @@ func refresh():
   var y=size.y/2-110
   label("Command menu",x,y,318,46,27,GOLD)
   button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
-  button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;refresh())
+  button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;desk.cue.reset();save_profile();refresh())
   button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
   return
  if finished:
@@ -1908,8 +1895,9 @@ func refresh():
   button("Leave match",r.end.x-184,r.position.y+21,164,43,end_match,true)
   return
  if chatting:
-  var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),120)
-  chat.placeholder_text="Message the match   ·   Enter to send, Esc to cancel" if session.online else "Solo chat   ·   /god toggles resources and vision"
+  var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),114 if desk.channel else 120)
+  chat.placeholder_text="Team only   ·   Enter to send" if desk.channel else "All players   ·   Shift+Enter opens team chat" if session.online else "Solo chat   ·   /god toggles resources and vision"
+  if desk.channel:chat.add_theme_color_override("font_color",Color("88e2b9"))
   chat.caret_column=match_msg.length()
   chat.text_changed.connect(func(text):match_msg=text)
   chat.text_submitted.connect(func(_text):
@@ -2019,6 +2007,7 @@ func choose(p,double=false):
   elif not add or own(u):
    if add and selected and (not own(one()) or db.types[one()[1]].get("b",false)!=db.types[u[1]].get("b",false) or db.types[u[1]].get("b",false) and u[1]!=one()[1]):selected=[]
    selected.append(id)
+  if own(u):desk.cue.play(self,"order",null,1.25,-3.)
  refresh()
 func pipe_point(j):
  return Vector2(int(j)%vis.mapn+.5,floori(j/float(vis.mapn))+.5)
@@ -2097,8 +2086,9 @@ func _unhandled_input(e):
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
   if chatting:return
+  if not showing_menu and desk.key(e):return
   if not showing_menu and not state.dead and state.win==-1:
-   if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat();return
+   if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat(e.shift_pressed);return
    if e.keycode==KEY_F2:deck.toggle_tree();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
@@ -2142,6 +2132,7 @@ func _unhandled_input(e):
   if minimoving:focus=mini_click(mouse);move_camera()
  if not e is InputEventMouseButton:return
  mouse=e.position
+ if page=="game" and state and not deck.tree_open and desk.mouse(e):return
  if page=="game" and deck.tree_open:
   if e.pressed:deck.press(e)
   return
@@ -2457,6 +2448,8 @@ func paint():
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag a wall line   /   Shift to repeat"
  if place and not state.reconnecting:
   if pipe_start or check.has("pipeline"):note=line_price(check)
+  elif check.get("check","")==place and not check.get("valid",false):
+   note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")
   elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"
  if repair_gap:
   var cost=db.types.pipe.prices[int(session.players[session.seat].civ)]
@@ -2472,6 +2465,9 @@ func paint():
  if state.get("god",false):
   box(12,78+extra,205,24,INK)
   caption("GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)
+ if chatting and desk.channel:
+  box(12,size.y-panel_y-72,180,22,INK)
+  caption("TEAM ONLY",Vector2(21,size.y-panel_y-56),13,Color("88e2b9"))
  if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic()
 
@@ -2522,17 +2518,18 @@ func draw_lens():
   var r=result_rect()
   box(r.position.x,r.position.y,r.size.x,r.size.y,INK)
   hud.draw_rect(r,GOLD,false,1.5)
+ desk.draw()
 
 func draw_chat(top=105):
  # Newest messages stay closest to the editor. Reopen it to recall older lines.
- var y=size.y-panel_y-55.
+ var y=size.y-panel_y-(77. if chatting and desk.channel else 55.)
  var font=ThemeDB.fallback_font
  var wrap=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
  for j in range(state.chat.size()-1,-1,-1):
   var entry=state.chat[j]
   if not chatting and state.tick-entry[2]>120:break
   var sender=int(entry[0])
-  var text=session.players[sender].name+" · "+entry[1]
+  var text=("[Team] " if entry.size()>3 else "[All] " if session.online else "")+session.players[sender].name+" · "+entry[1]
   var height=ceilf(font.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,414,14,-1,wrap).y)+8
   if y-height<top:break
   y-=height
@@ -3582,6 +3579,8 @@ func draw_strategic():
  # The connection, first: the match keeps going while it reconnects.
  if session.get("online",false):
   if int(state.get("reconnecting",0))>0:banners.push_front("Connection lost %ds   ·   Reconnecting automatically, the match goes on"%int(state.reconnecting))
+ # Keep the entire strategic warning visible beside the field reports at 1024px.
+ var left=minf(size.x*.5-307.,size.x-924.)
  for j in mini(8,banners.size()):
-  box(size.x*.5-307,77+29*j,614,28,Color("381714eb"))
-  caption(banners[j],Vector2(size.x*.5-296,97+29*j),15,Color("ffdda3"),594)
+  box(left,77+29*j,614,28,Color("381714eb"))
+  caption(banners[j],Vector2(left+11,97+29*j),15,Color("ffdda3"),594)

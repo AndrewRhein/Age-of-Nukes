@@ -241,6 +241,7 @@ export function tradeStep(w,u){
    leg(u,live?'back':'recall')
   }else{
    w.players[u.i].stock[2]+=t.load
+   if(w.players[u.i].record)w.players[u.i].record.income+=t.load
    t.load=0
    if(t.phase==='recall'){w.idle(u);return}
    leg(u,'out')

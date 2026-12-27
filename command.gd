@@ -390,13 +390,15 @@ func blocked(k):
     if q[0]==k:return "Already researching"
  if d.get("facility","")=="airport" and not d.get("tech",false) and producers:
   var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
-  if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full. Build another airfield."
+  if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
-  if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Population limit reached"
-  if not producers.is_empty() and producers.all(func(u):return u[18].size()>=db.queueLimit):return "Production queue full"
+  if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
+  if not producers.is_empty() and producers.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
  var cost=prices(d)
+ var missing=[]
  for i in cost.size():
-  if cost[i]>g.state.stock[i]:return "Need %d more %s"%[cost[i]-g.state.stock[i],db.res[i].to_lower()]
+  if cost[i]>g.state.stock[i]:missing.append("%d %s"%[cost[i]-g.state.stock[i],db.res[i].to_lower()])
+ if missing:return "Need "+", ".join(missing)
  return ""
 # Formation shown as active: the most common one among the selected units
 # (Line for units never told otherwise; ties go to the earlier button).
@@ -752,6 +754,8 @@ func single(u):
  txt(job(u),col,y+126,14,INK,cw)
  var role="Structure" if b else "Civilian" if d.category=="Civil" else "Aircraft" if d.get("air",false) else "Warship" if d.get("sea",false) else "Armor" if d.get("armor",false) else "Infantry"
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
+ if not friendly and not g.watch.on():
+  role=("Ally" if g.friendly(int(u[2])) else "Enemy")+("  ·  T%d"%player.team if player.get("team",0) else "")
  txt(role,col,y+147,13,FAINT,cw)
  line(detail-6,y+20,detail-6,y+155,Color("94764787"))
  detail+=9
@@ -1208,7 +1212,7 @@ func map_controls():
   var help=HINTS[k]
   if k=="homebase":
    tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
-   help="Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls."
+   help={"time":"Highest combined value of surviving units and buildings wins.","hq":"Protect your HQ or a completed town center."}.get(g.session.get("victory","conquest"),"Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls.")
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
   icon(k,r.grow(-4))
@@ -1350,7 +1354,6 @@ func activate(k,batch):
  if k.begins_with("buy") or k.begins_with("sell"):
   # Shift is sent with the order and trades five lots.
   g.give("up",k)
-  g.tone(620 if k.begins_with("sell") else 520,.07)
   return
  if k=="confirmStrike":
   if unit and unit[1]=="silo" and unit[34] and unit[34].has("aim"):
@@ -1420,6 +1423,7 @@ func activate(k,batch):
   "map":mode=(mode+1)%3
 
 func order_for(id,kind,k,target):
+ g.desk.cue.play(g,"order")
  g.send({"op":"command","data":{"kind":kind,"what":k,"ids":[id],"x":0,"y":0,"target":target,"queue":false,"attack":false}})
 func train(k,count):
  var d=db.types[k]
@@ -1436,23 +1440,31 @@ func train(k,count):
    space[id]=u[34].limit-u[34].planes.size()-u[34].reserved
   for task in u[18]:times[id]+=task[1]
  var accepted=0
+ var why="Queue full. Cancel a slot or select another producer."
+ var cost=prices(d)
  for j in count:
   var id=-1
   for key in times:
    if space[key]>0 and slots[key]<db.queueLimit and (id==-1 or times[key]<times[id]):id=key
-  if id==-1:break
-  if not d.get("tech",false) and g.state.used+g.state.pending+(j+1)*d.get("pop",1)>g.state.cap:break
-  var affordable=true
-  for i in prices(d).size():
-   if prices(d)[i]*(j+1)>g.state.stock[i]:affordable=false
-  if not affordable:break
+  if id==-1:
+   if space and space.values().all(func(left):return left<=0):why="No aircraft slots. Build an airfield."
+   break
+  if not d.get("tech",false) and g.state.used+g.state.pending+(j+1)*d.get("pop",1)>g.state.cap:
+   why="Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Build more housing."
+   break
+  var missing=[]
+  for i in cost.size():
+   var need=cost[i]*(j+1)-g.state.stock[i]
+   if need>0:missing.append("%d %s"%[need,db.res[i]])
+  if missing:
+   why="Next unit needs "+", ".join(missing)
+   break
   order_for(id,"train",k,0)
   times[id]+=spec(k).time*10
   slots[id]+=1
   space[id]-=1
   accepted+=1
- if accepted:g.tone(540,.09)
- if accepted<count:flash("%d of %d queued   ·   Check supplies, space and population."%[accepted,count])
+ if accepted<count:flash("%d of %d queued   ·   "%[accepted,count]+why)
 
 func top_strip():
  var w=g.size.x

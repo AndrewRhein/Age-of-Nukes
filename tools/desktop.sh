@@ -38,6 +38,7 @@ node tools/timeline_test.mjs
 node tools/clone_test.mjs
 node tools/netplay_test.mjs
 node tools/chat_test.mjs
+node tools/dispatch_test.mjs
 node tools/islands_test.mjs
 node tools/setup_test.mjs
 node tools/workers_test.mjs
@@ -46,6 +47,9 @@ node tools/watch_test.mjs
 node tools/manners_test.mjs
 node tools/check.mjs
 godot --headless --import
+timeout 60 godot --headless --script tools/dispatch_test.gd 2>&1 | tee "$out/dispatch.log"
+grep -q "Field desk verified" "$out/dispatch.log"
+if grep -q "ERROR:" "$out/dispatch.log"; then exit 1; fi
 timeout 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
 timeout 35 godot --headless --script tools/replay_test.gd

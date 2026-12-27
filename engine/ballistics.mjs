@@ -1,3 +1,4 @@
+import {damage} from './dispatch.mjs'
 import {types,foot} from './roster.mjs'
 import {spec} from './doctrine.mjs'
 
@@ -68,7 +69,7 @@ export function land(w,h){
  const {u,target:t,power}=h,d=spec(w.players[h.i],h.k)
  const hurt=(v,amount)=>{
   if(w.players[v.i].tech.armorTech&&types[v.k].armor)amount*=.8
-  v.hp-=amount;v.hit=w.tick;v.attacker=u.id
+  damage(w,v,amount,h.i,u.id)
  }
  if(d.splash)for(const v of w.nearby(t,d.splash)){
   if(v!==t&&v.hp>0&&Math.hypot(t.x-v.x,t.y-v.y)<d.splash&&w.can(u,v))hurt(v,power*.38)
@@ -103,7 +104,7 @@ export function resolve(w){
    let amount=s.power*(r<=.47?1:.38)
    if((s.k==='arty'||s.k==='superArty'||s.bomb)&&v.b)amount*=1.45
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
-   v.hp-=amount;v.hit=w.tick;v.attacker=s.from
+   damage(w,v,amount,s.i,s.from)
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){
     p.lastNote=w.tick;w.note(v.i,types[v.k].name+' under bombardment')
    }

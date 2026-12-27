@@ -1,3 +1,4 @@
+import {damage} from './dispatch.mjs'
 // Sea mines. A ship of a nation that lays them drops one where it stands.
 // The mine drifts in place until a hostile hull touches it.
 import {types,price} from './roster.mjs'
@@ -139,7 +140,7 @@ function burst(w,m){
   if(v===m||v.hp<=0||v.inside||w.allied(v.i,m.i)||!types[v.k].sea&&!v.b)continue
   const r=Math.max(0,w.gap(m,v)-(v.b?0:v.radius||0))
   if(r>=d.splash)continue
-  v.hp-=d.damage*(1-.6*r/d.splash);v.hit=w.tick;v.attacker=m.id
+  damage(w,v,d.damage*(1-.6*r/d.splash),m.i,m.id)
  }
  w.fx.push({k:'bomber',t:w.tick,x:m.x,y:m.y,impact:true})
 }
