@@ -76,8 +76,8 @@ export class Results{
     else land++
    }
   }
-  const [economy,army]=scores(w,p.id)
   const {known,possible}=research(p)
+  const [economy,army]=scores(w,p.id)
   Object.assign(row,{end:w.tick,land,air,navy,workers,pop,buildings,economy,army,
    total:economy+army,peak:Math.max(row.peak,pop),era:p.era,known,possible,
    researched:known-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})
