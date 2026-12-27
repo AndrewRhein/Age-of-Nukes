@@ -42,10 +42,10 @@ node tools/naval_test.mjs
 node tools/transport_test.mjs
 node tools/strategy_test.mjs
 node tools/lobby_test.mjs
-node tools/room_test.mjs
+node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
 node tools/balance_test.mjs
-node tools/netplay_test.mjs
+node tools/netplay_test.mjs | real time
 node tools/chat_test.mjs
 node tools/dispatch_test.mjs
 node tools/results_test.mjs
