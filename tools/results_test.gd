@@ -15,6 +15,20 @@ func button(text):
   if n is Button and n.text==text:return n
  return null
 
+func point_at(panel,fraction,button_index=0):
+ var event=InputEventMouseButton.new() if button_index else InputEventMouseMotion.new()
+ event.position=panel.graph.position+panel.graph.size*Vector2(fraction,.5)
+ if button_index:
+  event.button_index=button_index
+  event.pressed=true
+ root.push_input(event,true)
+ if button_index:
+  event.pressed=false
+  root.push_input(event,true)
+
+func fits(n):
+ return n.get_theme_font("font").get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,n.get_theme_font_size("font_size")).x<=n.size.x
+
 func check():
  game.page="game"
  game.db={"nations":[["United States"]],"maps":["Team Islands"]}
@@ -30,6 +44,8 @@ func check():
    "land":4,"air":0,"navy":1,"lost":2,"income":[35,10,0,60,123456],
    "industrial":0,"modern":-1,"era":1,"known":7,"researched":2})
   for sample in report.history:sample.append(15 if not sample[0] else 19)
+ report.history[1][2]=22
+ report.history[2][2]=0 # Final cleanup must not replace the exit population.
  game.state={"era":1,"tick":205,"dead":true,"win":-1,"pause":false,"speed":1}
  game.refresh()
  press(KEY_TAB)
@@ -66,8 +82,23 @@ func check():
    if j==5:
     if panel.paths.size()!=12 or panel.paths[0].size()!=2 or panel.paths[1].size()!=3:return false
     if panel.paths[0][-1].x>=panel.graph.end.x:return false
+    if panel.counts[0].text!="Out" or panel.counts[1].text!="15" or panel.objective_label.text:return false
+    point_at(panel,.01)
+    if panel.sample_index!=0 or panel.counts[0].text!="15":return false
+    point_at(panel,.49,MOUSE_BUTTON_LEFT)
+    if not panel.pinned or panel.counts[1].text!="22" or panel.counts[0].text!="Out":return false
+    if not panel.stamp.text.contains("0:10.0") or not fits(panel.stamp):return false
+    point_at(panel,.98)
+    if panel.sample_index!=1:return false
     panel.legend[1].pressed.emit()
-    if panel.highlight!=1:return false
+    if panel.highlight!=1 or panel.sample_index!=1:return false
+    point_at(panel,.98,MOUSE_BUTTON_LEFT)
+    if panel.pinned or panel.sample_index!=2 or not panel.stamp.text.contains("0:20.5"):return false
+    point_at(panel,.98,MOUSE_BUTTON_WHEEL_UP)
+    if not panel.pinned or panel.sample_index!=1:return false
+    point_at(panel,.98,MOUSE_BUTTON_WHEEL_DOWN)
+    point_at(panel,.98,MOUSE_BUTTON_WHEEL_DOWN)
+    if panel.sample_index!=2:return false
     await process_frame
     panel.legend[1].pressed.emit()
     if panel.highlight!=-1:return false
@@ -150,6 +181,43 @@ func check():
  game.state.results.rows[2].timeValue=0
  game.show_results(0)
  if game.ui.get_child(0).values(2)[5]!="0":return false
+ game.session.limit=3000
+ game.show_results(5)
+ if game.ui.get_child(0).objective_label.text!="Time limit   ·   4:40 left":return false
+ # Short last interval, compressed samples and an exit exactly on a sample.
+ game.size=Vector2(1024,600)
+ game.ui.size=game.size
+ game.session.victory="hill"
+ var history=game.state.results.history
+ history[1][0]=200
+ history[1].append({"side":102,"held":120,"contested":true})
+ history[2].append({"side":-1,"held":0,"contested":false})
+ game.state.results.rows[0].end=200
+ game.state.results.rows[0].pop=37
+ game.show_results(5)
+ await process_frame
+ var panel=game.ui.get_child(0)
+ if not panel.objective_label.text.contains("Neutral"):return false
+ point_at(panel,.96)
+ if panel.sample_index!=1 or panel.counts[0].text!="37":return false
+ if panel.objective_label.text!="Hill   ·   Team 2   ·   0:12 held   ·   Contested" or not fits(panel.objective_label):return false
+ await process_frame
+ game.session.victory="defend"
+ history[1][-1]={"leader":1,"ready":211,"end":3211,"tied":true}
+ history[2][-1]={"leader":11,"ready":200,"end":3200,"tied":false}
+ game.show_results(5)
+ await process_frame
+ panel=game.ui.get_child(0)
+ if panel.objective_label.text!="Wonder   ·   Seat 12   ·   Defending   5:00":return false
+ point_at(panel,.96)
+ if panel.objective_label.text!="Wonder   ·   Joint lead   ·   Building   0:02" or not fits(panel.objective_label):return false
+ game.session.victory="regicide"
+ game.show_results(5)
+ await process_frame
+ panel=game.ui.get_child(0)
+ if panel.objective_label.text!="Command tanks lost   1":return false
+ point_at(panel,.96)
+ if panel.objective_label.text!="Command tanks lost   0":return false
  button("Battlefield").pressed.emit()
  return game.results_tab==-1 and button("Leave match")!=null
 
@@ -163,7 +231,7 @@ func run():
   printerr("Unexpected results layout, navigation or standings")
   quit(1)
   return
- print("Pass: six results tabs, 12 seats, early elimination, objective standings, time-limit margins and ties, shared victory, timeline and spectator draw")
+ print("Pass: six results tabs, 12 seats, early elimination, objective standings, time-limit margins and ties, shared victory, timeline inspection and spectator draw")
  quit()
 
 func _init():

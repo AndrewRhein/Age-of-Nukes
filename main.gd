@@ -3730,10 +3730,10 @@ func visit_wonder():
    return
  deck.flash("No completed University for this player." if watch.on() else "Build a University in the 2000s or later.")
 
-func wonder_clock(site):
- if state.tick>=site.end:return "Complete"
- var building=state.tick<site.ready
- var seconds=maxi(0,ceili(((site.ready if building else site.end)-state.tick)*.1))
+func wonder_clock(site,tick=state.tick):
+ if tick>=site.end:return "Complete"
+ var building=tick<site.ready
+ var seconds=maxi(0,ceili(((site.ready if building else site.end)-tick)*.1))
  return "%s   %d:%02d"%["Building" if building else "Defending",int(seconds/60),seconds%60]
 
 # Leave room for "Defending", the clock and Ctrl+H even with wide names.

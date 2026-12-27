@@ -15,7 +15,7 @@ const NOTES=[
  "Gross income includes worker deliveries, fishing, trade, pumps and taxes. Starting supplies and market exchanges are excluded.",
  "Known includes starting upgrades. The total excludes national restrictions. Researched counts only upgrades completed during play.",
  "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
- "Population over game time. Select a commander to highlight their line. Select again to compare everyone."]
+ "Hover for population. Click to pin or release. Scroll one sample at a time. Select a commander to highlight their line."]
 const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt"}
 var victory
 var score_column=""
@@ -28,6 +28,12 @@ var graph:Rect2
 var paths=[]
 var bars=[]
 var legend=[]
+var counts=[]
+var ticks=PackedInt32Array()
+var sample_index=-1
+var pinned=false
+var stamp:Label
+var objective_label:Label
 var stripes=[]
 
 static func clock(t):
@@ -184,19 +190,74 @@ func select_line(i):
  for j in legend.size():legend[j].button_pressed=j==highlight
  queue_redraw()
 
+# Use only facts known at the sampled tick, including after a project
+# changes hands or disappears. Older reports contain only populations.
+func sample_objective(sample):
+ var tick=int(sample[0])
+ if victory=="regicide":
+  var lost=0
+  for r in rows:
+   if r.end<=tick and r.reason=="lost the command tank":lost+=1
+  return "Command tanks lost   %d"%lost
+ if victory=="time" and g.session.get("limit",0)>0:
+  var left=ceili(maxf(0,g.session.limit-tick)/10.)
+  return "Time limit   ·   %d:%02d left"%[int(left/60),left%60]
+ if sample.size()<=rows.size()+1:return ""
+ var status=sample.back()
+ if victory=="hill":
+  var side=int(status.side)
+  var owner="Neutral" if side<0 else "Team %d"%(side-100) if side>=100 else "Seat %d"%(side+1)
+  return "Hill   ·   %s   ·   %s held"%[owner,clock(status.held)]+("   ·   Contested" if status.contested else "")
+ if victory in ["wonder","defend"]:
+  if status.leader<0:return "No active Wonder"
+  var lead="Joint lead" if status.tied else "Seat %d"%(int(status.leader)+1)
+  return "Wonder   ·   %s   ·   %s"%[lead,g.wonder_clock(status,tick)]
+ return ""
+
+func inspect_sample(index):
+ sample_index=index
+ var sample=g.state.results.history[index]
+ var tick=ticks[index]
+ stamp.text="Population   ·   %s.%d"%[clock(tick),tick%10]+("   ·   Pinned" if pinned else "")
+ objective_label.text=sample_objective(sample)
+ for i in rows.size():
+  var row=rows[i]
+  counts[i].text="Out" if tick>row.end else str(int(row.pop if tick==row.end else sample[i+1]))
+ queue_redraw()
+
+func _gui_input(event):
+ if tab!=5 or ticks.is_empty() or not event is InputEventMouse or not graph.has_point(event.position):return
+ var click=event is InputEventMouseButton and event.pressed
+ if click and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  pinned=true
+  inspect_sample(clampi(sample_index+(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1),0,ticks.size()-1))
+  accept_event()
+  return
+ if click and event.button_index==MOUSE_BUTTON_LEFT:pinned=not pinned
+ elif pinned or not event is InputEventMouseMotion:return
+ # The last interval can be shorter and long matches thin old samples.
+ var at=(event.position.x-graph.position.x)/graph.size.x*g.state.tick
+ var index=mini(ticks.bsearch(ceili(at)),ticks.size()-1)
+ if index>0 and at-ticks[index-1]<=ticks[index]-at:index-=1
+ if click or index!=sample_index:inspect_sample(index)
+
 func timeline(area):
  var step=minf(46.,floor(area.size.y/rows.size()))
  var peak=1
  for i in rows.size():
   peak=maxi(peak,int(rows[i].peak))
   var pos=area.position+Vector2(16,step*i)
-  var b=g.button(commander(i),pos.x,pos.y,236,step-4,select_line.bind(i))
+  var b=g.button(commander(i),pos.x,pos.y,188,step-4,select_line.bind(i))
   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
   b.toggle_mode=true
   b.tooltip_text="%s   ·   Peak %d   ·   Last active %s"%[commander(i),rows[i].peak,clock(rows[i].end)]
+  if rows[i].reason:b.tooltip_text+="   ·   "+rows[i].reason
   legend.append(b)
+  counts.append(cell("",pos.x+190,pos.y,46,step-4,g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT,14))
  graph=Rect2(area.position+Vector2(316,40),area.size-Vector2(352,82))
- cell("Population",graph.position.x,area.position.y,200,26,g.GOLD)
+ stamp=cell("",graph.position.x,area.position.y,232,26,g.GOLD,HORIZONTAL_ALIGNMENT_LEFT,14)
+ objective_label=cell("",graph.position.x+236,area.position.y,graph.size.x-236,26,g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT,14)
+ for sample in g.state.results.history:ticks.append(int(sample[0]))
  var ceiling=maxi(4,ceili(peak/4.)*4)
  var duration=maxf(1.,g.state.tick)
  for k in 5:
@@ -213,6 +274,7 @@ func timeline(area):
   # defeated player's line all the way to zero at the end of the game.
   points.append(Vector2(graph.position.x+rows[i].end/duration*graph.size.x,graph.end.y-float(rows[i].pop)/ceiling*graph.size.y))
   paths.append(points)
+ if not ticks.is_empty():inspect_sample(ticks.size()-1)
 
 func plot(i,colour):
  var points=paths[i]
@@ -239,3 +301,12 @@ func _draw():
   draw_rect(Rect2(legend[i].position-Vector2(14,0),Vector2(7,legend[i].size.y)),colour)
   if i!=highlight:plot(i,Color(colour,.2 if highlight>=0 else 1.))
  if highlight>=0:plot(highlight,g.vis.palette[highlight].lightened(.25))
+ if sample_index<0:return
+ var tick=ticks[sample_index]
+ var x=graph.position.x+graph.size.x*tick/maxf(1.,g.state.tick)
+ draw_line(Vector2(x,graph.position.y),Vector2(x,graph.end.y),g.GOLD if pinned else g.FADE,1.5)
+ for i in rows.size():
+  if tick>rows[i].end or (highlight>=0 and highlight!=i):continue
+  var point=paths[i][sample_index]
+  draw_circle(point,5.,Color("091621"))
+  draw_circle(point,3.5,g.vis.palette[i].lightened(.25))

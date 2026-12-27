@@ -273,3 +273,56 @@ console.log('Pass: frozen standings, military losses, income, technology, draws 
  assert(w.results.rows.every(r=>!('timeValue' in r)))
 }
 console.log('Pass: exact time-limit investments, pooled ties, concessions and replay')
+
+// Timeline inspection uses the public objective at the population sample.
+// No coordinates, unit IDs, live references or per-tick history.
+{
+ const w=game(2,modeRules(7))
+ const {x,y}=w.hill
+ const interval=w.results.interval
+ const unit=w.add(0,'rifle',x,y)
+ w.recount()
+ advance(w,interval)
+ const captured=w.results.history.at(-1)
+ assert.deepEqual(captured[3],{side:0,held:interval,contested:false})
+ w.tick=2*interval-1
+ w.add(1,'rifle',x+2,y)
+ w.recount()
+ advance(w)
+ assert.deepEqual(w.results.history.at(-1)[3],{side:0,held:interval,contested:true})
+ assert.equal(captured[3].contested,false)
+ unit.hp=0
+ advance(w,interval)
+ assert.equal(w.results.history.at(-1)[3].side,1)
+ // Repeated compression keeps the public clock attached to its tick.
+ for(let n=4;n<=800;n++){
+  w.tick=n*interval
+  w.hill.held=n
+  w.results.record(w)
+ }
+ assert(w.results.history.length<=360)
+ for(const [tick,,,hill] of w.results.history)if(tick>=4*interval)assert.equal(hill.held,tick/interval)
+}
+for(const mode of [8,9]){
+ const w=game(2,{...modeRules(mode),era:3})
+ const labs=w.players.map(p=>w.add(p.id,'university',80+10*p.id,80))
+ w.recount()
+ assert.deepEqual(w.results.history[0][3],{leader:-1})
+ for(const p of w.players){
+  p.stock.fill(5000)
+  w.command(p.id,{kind:'up',what:'wonder',ids:[labs[p.id].id]})
+ }
+ advance(w,w.results.interval)
+ const tied={leader:0,ready:1800,end:1800+w.wonder.hold,tied:true}
+ assert.deepEqual(w.results.history.at(-1)[3],tied)
+ const replay=clone(w)
+ labs[0].hp=0
+ advance(w,w.results.interval)
+ assert.deepEqual(w.results.history.at(-1)[3],{...tied,leader:1,tied:false})
+ assert.deepEqual(w.results.history[1][3],tied)
+ replay.tick=tied.end-1
+ advance(replay)
+ assert.equal(replay.win,-2)
+ assert.deepEqual(replay.results.history.at(-1)[3],tied)
+}
+console.log('Pass: timeline samples keep public hill and Wonder clocks through ties, destruction, rewinds and compression')

@@ -107,6 +107,16 @@ export class Results{
    this.history=this.history.filter((_,i)=>i%2===0)
    this.interval*=2
   }
-  this.history.push([w.tick,...w.players.map(p=>p.used)])
+  // Keep the population columns stable. Only the optional final column
+  // holds public objective data, so it follows the same sampling and thinning.
+  const sample=[w.tick,...w.players.map(p=>p.used)]
+  if(w.hill){
+   const {side,held,contested}=w.hill
+   sample.push({side,held,contested})
+  }else if(w.wonder){
+   const [first,next]=w.wonder.sites
+   sample.push(first?{leader:first.i,ready:first.ready,end:first.end,tied:next?.end===first.end}:{leader:-1})
+  }
+  this.history.push(sample)
  }
 }
