@@ -40,7 +40,7 @@ const settled=r=>{
  assert(r.synced,'Clients disagree about the match')
  for(const i of r.inits)assert.deepEqual(i,{...r.inits[0],map:4,popLimit:300,seats:r.players+1},'A PC started with other settings')
 }
-const [cheats,back,fair]=await Promise.all([run(3,30,'cheats'),run(3,55,'cheatslate'),run(3,15,'fair')])
+const cheats=await run(3,26,'cheats'),back=await run(3,48,'cheatslate'),fair=await run(3,15,'fair')
 for(const r of [cheats,back]){
  settled(r)
  assert.deepEqual(r.god,[false,true,false],'God mode is for whoever asked for it')

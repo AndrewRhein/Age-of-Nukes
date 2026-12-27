@@ -376,7 +376,8 @@ func receive(p):
   status=p.error
   opening=false
   # A change that did not get through is not shown as if it had.
-  if asked=="set":pending=pending.filter(func(q):return q[0]!="set")
+  # Nor does a match start without it.
+  if asked=="set":pending=pending.filter(func(q):return not q[0] in ["set","start"])
   if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
   if page=="lobby":refresh_lobby()
   hud.queue_redraw()

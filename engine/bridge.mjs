@@ -186,7 +186,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  generation++
  watch=!!r.watch;board=[];pulse=[]
  if(solo&&r.mode)Object.assign(r,lobby.modeRules(r.mode))
- survey=0;room=r;seat=id;raise(solo);stress=large;online=!!room.code
+ survey=0;room=r;seat=id;settler=Infinity;raise(solo);stress=large;online=!!room.code
  lastNet=Date.now();pause=stress;queue=[];lastFx=-1
  tl=online?new Timeline(room.start,pace()):null
  marks=[]
@@ -199,7 +199,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
    // The saved match knows the settings and nations it was played with.
    w=back.world;room=w.room;tl.repace(pace());speed=room.speed===2?2:1
    explored=new Uint8Array(N*N);explored.fill(room.reveal===1?108:0)
-   restored=back.meta;tl.base=restored.tick;saved=restored
+   restored=back.meta;tl.base=restored.tick;saved=restored;settler=-1
   }
  }
  if(online){session={code:room.code,nick,civ,at:Date.now()};save(SESSION,session)}
@@ -210,7 +210,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  if(!restored)w.results=new Results(w)
  // A returning player first replays the match out of sight; the battlefield
  // appears once it is back to the present, or once everyone's nation is in.
- picking=false;picked=new Set();settler=Infinity
+ picking=false;picked=new Set()
  if(online&&!resume&&!watch){
   picking=true
   queue.push({kind:'pick',what:String(civ),name:nick,ids:[],x:0,y:0,target:0},
