@@ -11,7 +11,7 @@ import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
-import {barrier,buildLine,gateDoor,GATE} from './barriers.mjs'
+import {barrier,buildLine,gateDoor,gateGap,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest} from './regions.mjs'
@@ -324,7 +324,14 @@ export class World{
  layoutChanged(){this.layout++;this.regions=null}
  free(x,y){let j=x+y*N;return !this.oilLand[j]&&this.land[j]&&!this.block[j]&&!this.fields[j]}
  node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):desert(this.room.map)?[11,12,13,6,11][this.random()*5|0]:this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
- footprint(o,f){let d=o.size/2,dx=(o.span||o.size)/2;for(let y=Math.round(o.y-d);y<o.y+d-.01;y++)for(let x=Math.round(o.x-dx);x<o.x+dx-.01;x++)f(y*N+x)}
+ footprint(o,f){
+ if(o.diagonal){
+  for(let t=-(GATE-1)/2;t<GATE/2;t++)f(cell(o.x+t*o.diagonal,o.y+t))
+  return
+ }
+ const d=o.size/2,dx=(o.span||o.size)/2
+ for(let y=Math.round(o.y-d);y<o.y+d-.01;y++)for(let x=Math.round(o.x-dx);x<o.x+dx-.01;x++)f(y*N+x)
+ }
  add(i,k,x,y,unfinished=false,shape=null){
  let p=this.players[i],d=(p?spec(p,k):types[k])||{hp:1,size:1},max=d.hp;
  let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:hullRadius(k),ext:d.b||i<0?0:hullLength(k),build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
@@ -333,6 +340,7 @@ export class World{
  if(shape){
   o.size=shape.size;o.span=shape.span;o.radius=Math.max(o.size,o.span)/2
   if(shape.turn)o.turn=shape.turn
+  if(shape.diagonal)o.diagonal=shape.diagonal
  }
  if(k==='airport')o.angle=(o.turn||0)*Math.PI/2
  if(unfinished)o.plan=true
@@ -954,7 +962,7 @@ export class World{
  }
  // Measure from a structure's walls in both directions, so a tower's range
  // counts from its edge exactly like a unit's range to that tower.
- gap(u,o){return o.b||o.i<0?Math.hypot(Math.max(0,Math.abs(o.x-u.x)-(o.span||o.size)/2),Math.max(0,Math.abs(o.y-u.y)-o.size/2)):u.b?this.gap(o,u):dist(u,o)}
+ gap(u,o){return o.diagonal?gateGap(o,u.x,u.y):o.b||o.i<0?Math.hypot(Math.max(0,Math.abs(o.x-u.x)-(o.span||o.size)/2),Math.max(0,Math.abs(o.y-u.y)-o.size/2)):u.b?this.gap(o,u):dist(u,o)}
  // Deterministic A* with reusable arrays. Keep the closest fallback for coasts
  // and occupied sites, and forbid moving diagonally between blocked corners.
  route(u,o,range,projected=false,busy=null,goals=null){
@@ -1002,7 +1010,7 @@ export class World{
  // Short routes stay local. If this search gets expensive, share
  // connectivity with the rest of the army instead of proving the same
  // destination unreachable with a full-map search for every soldier.
- let probe=projected||onRoad(u)?-1:this.regions?.[regionKey(u)]?0:192
+ let probe=projected||o.diagonal||onRoad(u)?-1:this.regions?.[regionKey(u)]?0:192
  while(end){
   if(probe--===0){
    const map=regions(this,u,N,types[u.k].sea),id=map.labels[start]
@@ -1015,7 +1023,7 @@ export class World{
    }
   }
   let j=pop();if(seen[j]===serial+0x80000000)continue;seen[j]=serial+0x80000000;
-  let x=j%N,y=j/N|0,dx=Math.max(0,Math.abs(x+.5-o.x)-wide),dy=Math.max(0,Math.abs(y+.5-o.y)-half),s=dx*dx+dy*dy;
+  let x=j%N,y=j/N|0,dx=Math.max(0,Math.abs(x+.5-o.x)-wide),dy=Math.max(0,Math.abs(y+.5-o.y)-half),s=o.diagonal?gateGap(o,x+.5,y+.5)**2:dx*dx+dy*dy;
   if(goals){
    if(goals(x+.5,y+.5)===0&&valid(j)){best=j;break}
   }else if(s<score&&valid(j)){score=s;best=j;if(s<=stopSq)break}
