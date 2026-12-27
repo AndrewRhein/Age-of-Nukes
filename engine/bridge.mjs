@@ -161,7 +161,8 @@ function fixture(){
  for(let i=0;i<4;i++)for(let j=0;j<500;j++){
   const dir=i%2?-1:1,x=104-dir*(1.35+j%25*1.15),y=65+Math.floor(i/2)*60+Math.floor(j/25)*1.17
   const u=w.add(i,['rifle','rifle','rocket','apc','humvee','tank','arty','rifle'][j%8],x,y)
-  u.angle=dir<0?Math.PI:0;w.order(u,x+dir*12,y,null,true)
+  // Tanks take a plain move so the fixture keeps shots fired on the move.
+  u.angle=dir<0?Math.PI:0;w.order(u,x+dir*12,y,null,u.k!=='tank')
  }
  w.recount()
 }

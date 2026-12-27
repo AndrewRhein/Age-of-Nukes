@@ -58,7 +58,7 @@ function yieldsTo(unit,other,tick){
 const SQUAD_LEASH=6
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
-const PIVOT=.7,PIVOT_RATE=.22
+const PIVOT=1.3,PIVOT_RATE=.26
 const TRAMPLERS=new Set(['heavyTank','superTank'])
 export class World{
  constructor(room,allowGod=false){
@@ -1110,7 +1110,7 @@ export class World{
     if(hx*hx+hy*hy>.0225){
      const delta=Math.atan2(Math.sin(Math.atan2(hy,hx)-u.angle),Math.cos(Math.atan2(hy,hx)-u.angle))
      if(Math.abs(delta)>PIVOT){u.angle+=Math.max(-PIVOT_RATE,Math.min(PIVOT_RATE,delta));u.move=true;return true}
-     budget*=Math.max(.35,Math.cos(delta))
+     if(Math.abs(delta)>.6)budget*=Math.max(.5,Math.cos(delta))
     }
    }
    const sx=u.x,sy=u.y
@@ -1124,6 +1124,8 @@ export class World{
       if(clearStep(this,u,next%N+.5,(next/N|0)+.5,N)){u.path.pop();continue}
      }
      if(len<.0001){u.path.pop();continue}
+     // A hull doesn't carry on to a later waypoint that lies off its nose.
+     if(u.ext&&!d.sea&&u.move&&len>.15&&Math.cos(Math.atan2(dy,dx)-u.angle)<Math.cos(PIVOT))break
      const ds=Math.min(len,budget)
      const vx=dx*ds/len,vy=dy*ds/len
      if(!clearStep(this,u,round(u.x+vx),round(u.y+vy),N)){u.path=null;return true}
@@ -1150,6 +1152,10 @@ export class World{
       // A hull only edges round a neighbour in the direction it faces.
       if(side>0&&(!u.ext||d.sea||(u.shiftX*Math.cos(u.angle)+u.shiftY*Math.sin(u.angle))>=.7*Math.hypot(u.shiftX,u.shiftY))){
        u.x=round(u.x+u.shiftX);u.y=round(u.y+u.shiftY);u.walk+=ds;u.move=true
+      }else if(side>0){
+       // Swing the nose toward the way round instead.
+       const delta=Math.atan2(Math.sin(Math.atan2(u.shiftY,u.shiftX)-u.angle),Math.cos(Math.atan2(u.shiftY,u.shiftX)-u.angle))
+       u.angle+=Math.max(-PIVOT_RATE,Math.min(PIVOT_RATE,delta));u.move=true
       }
       // A stationary unit can occupy an intermediate waypoint forever.
       // Skip just that point when the next point is directly accessible.
@@ -1726,6 +1732,8 @@ export class World{
  if(push>0)for(let o of [a,b]){
  if(o===a?!yieldA:!yieldB)continue
  let shift=Math.min(push,o.yieldLeft),s=(o===a?shift:-shift)/gap,x=round(o.x+dx*s),y=round(o.y+dy*s);
+ // A hull is eased forward or back along its length, never shoved sideways.
+ if(o.ext&&(!o.move||o.foe||o.job==='attack')&&!types[o.k].sea){const c=Math.cos(o.angle),n=Math.sin(o.angle),along=(dx*c+dy*n)*s;x=round(o.x+c*along);y=round(o.y+n*along)}
  if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
  }}
