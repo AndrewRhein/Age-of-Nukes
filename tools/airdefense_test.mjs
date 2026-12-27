@@ -35,17 +35,27 @@ for(const [gun,lo,hi] of [['sam',1.5,2.5],['samSite',1.5,2.5],['aa',.5,1.5],['fl
  assert.equal(u.hp,u.max,'repaired in the hangar');assert.equal(u.flight,'ready')
 }
 
-// Stand down: planes in the air come home and stay, nothing new leaves.
+// Stand down as the first plane rolls: the rest stay in, the one already out
+// finishes its flight, and once recalled and serviced it stays in too. A new
+// send launches them again.
 {
  const w=world(),b=field(w)
- const planes=[0,1,2].map(i=>based(w,b,'fighter',80+i,200))
- w.recount();w.command(0,{kind:'go',ids:[b.id],what:'line sortie',x:20000,y:15000})
- for(let t=0;t<30;t++)w.step()
+ const planes=[0,1,2].map(()=>air.commission(w,b,'fighter'));w.recount()
+ for(let t=0;t<120;t++)w.step()
+ w.command(0,{kind:'go',ids:[b.id],what:'line sortie',x:20000,y:15000})
+ let first=null
+ for(let t=0;t<200&&!first;t++){w.step();first=planes.find(u=>u.inside!==b.id)}
+ assert(first,'the sortie started')
  w.command(0,{kind:'up',ids:[b.id],what:'standDown'})
- for(let t=0;t<900;t++)w.step()
- for(const u of planes)assert(u.inside===b.id&&u.flight==='ready'&&!u.resumeFlight,'came home and stayed')
+ const rest=planes.filter(u=>u!==first)
+ for(let t=0;t<60;t++)w.step()
+ assert(first.inside!==b.id&&!first.landed,'the plane already out keeps flying')
+ air.recall(w,first)
+ for(let t=0;t<1200;t++){w.step();assert(rest.every(u=>u.inside===b.id),'nobody else leaves')}
+ assert(first.inside===b.id&&first.flight==='ready','home, serviced and parked')
+ w.command(0,{kind:'go',ids:[b.id],what:'line sortie',x:20000,y:15000})
  for(let t=0;t<300;t++)w.step()
- assert(planes.every(u=>u.inside===b.id),'nobody leaves again')
+ assert(planes.some(u=>u.inside!==b.id),'a new send launches again')
 }
 
 // One-way planes fly: they keep moving forward even with nowhere to go.
