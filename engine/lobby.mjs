@@ -59,15 +59,16 @@ export function normalize(o){
   minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,cheats:o.cheats?1:0,
   humans:seats.filter(s=>!s.bot).length-1,seats}
 }
-// Shift builds change local replay. Reserve the leading header digit
-// for these rules independently of how the seats and colours are packed.
-// Old clients reject this header as out of range. Their rooms start with 0.
-const WORKER_RULES=BASE**BigInt(HEAD-1)
+// The leading digit separates clients that replay the same build drag
+// differently, even on the same bridge version. 0 predates queued work,
+// 1 builds cardinal walls only, 2 supports diagonal walls and gates.
+const RULE_DIGIT=BASE**BigInt(HEAD-1)
+const BUILD_RULES=2n
 export function encode(o){
  const v=normalize(o)
  const options=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
- if(options>=WORKER_RULES)throw RangeError('Room options exceed the header')
- const head=WORKER_RULES+options
+ if(options>=RULE_DIGIT)throw RangeError('Room options exceed the header')
+ const head=BUILD_RULES*RULE_DIGIT+options
  // The colours are a pick of distinct numbers: store each as its place
  // among the ones still free.
  const free=Array.from({length:COLORS},(_,i)=>i)
@@ -84,8 +85,8 @@ export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+3)+','+(HEAD+PAINT+MAX_
 export function parse(code){
  if(typeof code!=='string'||!CODE.test(code))return null
  let n=read(code.slice(0,HEAD))
- if(n<WORKER_RULES)return null
- n-=WORKER_RULES
+ if(n/RULE_DIGIT!==BUILD_RULES)return null
+ n%=RULE_DIGIT
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
  if(n!==FORMAT)return null
