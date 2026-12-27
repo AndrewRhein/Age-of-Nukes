@@ -8,7 +8,9 @@ const require=createRequire(new URL('../vehicle-models/tools/package.json',impor
 const THREE=require('three'),{PNG}=require('pngjs'),{createCanvas}=require('@napi-rs/canvas')
 const V=THREE.Vector3
 // Set while a nation bakes its own art (tools/bake_nation.mjs). Null for the shared set.
+import {machine,roof} from './sun.mjs'
 let own=null
+const sunKey=k=>(own?.key||'shared')+'-'+k
 const read=p=>fs.readFileSync('vehicle-models/'+p,'utf8')
 const html=read('index.html')
 const kit=html.match(/window\.VEHICLES = \[\];[\s\S]*?window\.KIT = \(\(\) => \{[\s\S]*?\n\}\)\(\);/)[0]
@@ -538,6 +540,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   ...d.b?siteStates(k,portrait):{},
   ...own?.canards?.includes(k)?{canard:true}:{},
   turret:!!yaw,recoil:['tank','heavyTank','superTank','superArty','lightTank','arty','atGun'].includes(k)?.113:.046}
+ if(!d.sea)catalog[k].cast=machine(sunKey(k),batches,parts)
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
 }
 
@@ -822,6 +825,7 @@ function freight(types,catalog,encode){
   const real=realize(batches,{},ship?2:0);for(const key of keys)real(batches[key],key)
   catalog[k]={kit:true,name:types[k].name,source:model.file,portrait,...frame,footprint:[size.x,size.z].map(x=>+(x*scale).toFixed(4)),s:1,keys,
    frames:[keys.map(key=>[encode(batches[key]),0,0,0])],tip:null,tipPart:0,turret:false}
+  if(!ship)catalog[k].cast=machine(sunKey(k),batches)
   console.log(k,model.file,keys.map(key=>batches[key].paint.length).join('/'))
  }
 }
@@ -1028,6 +1032,31 @@ function siteStates(k,slot){
 }
 // Taken out of the game on Dec 27; their art stays in the repository.
 const REMOVED=new Set(['dock','power','lookout','outpost','wall','research','droneBase'])
+// Reuse the standing building's geometry, origin and quarter turn from
+// building-standard/bake/bake.cjs. No viewer terrain or runtime geometry.
+function buildingCast(name,e,variant,tile,footprint,center,fit){
+ const id=own?.prefix&&variant.id.startsWith(own.prefix)?variant.id.slice(own.prefix.length):variant.id
+ let m
+ try{m=loadStandard(id)}catch(error){
+  // A registered sprite can outlive its viewer source. Keep that style
+  // playable and trace its opaque roofline until the mesh returns.
+  console.warn('Sprite shadow fallback',variant.id,error.message)
+  return roof(name,spriteSheets[e.texture],tile,footprint)
+ }
+ if(!center.origin){
+  const bounds=new THREE.Box3()
+  m.root.traverseVisible(o=>{if(o.isMesh)bounds.union(new THREE.Box3().setFromObject(o))})
+  center.origin=bounds.getCenter(new V()).setY(bounds.min.y)
+ }
+ const batches=collect(m,e.scale*fit,center.origin,{},()=>'body',.006)
+ const v=batches.body.vertices
+ const angle=(variant.turn||0)*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle)
+ for(let i=0;i<v.length;i+=3){
+  const x=v[i],z=v[i+1]
+  v[i]=c*x-s*z;v[i+1]=s*x+c*z
+ }
+ return machine(name,batches,{},1)
+}
 function standardSites(types,catalog){
  const skins={}
  for(const [key,e] of Object.entries(sprites)){
@@ -1052,6 +1081,11 @@ function standardSites(types,catalog){
    if(t.fire)t.fire=t.fire.map(p=>p.map(c=>+(c*fit).toFixed(4)))
   }
   const footprint=k==='gate'?[1,6]:['wall','reinforced'].includes(k)?[1,1]:e.footprint.map(x=>+(x*fit).toFixed(4))
+  const center={}
+  if(!types[k].surface&&k!=='field')variants.forEach((t,row)=>{
+   const dims=k==='gate'&&row%2?[6,1]:footprint
+   t.cast=buildingCast(sunKey(key+'-'+row),e,e.variants[row],t,dims,center,fit)
+  })
   const tile={kit:true,flat:true,name:e.name,source:standard+'/'+e.variants[0].id,...variants[0],portrait,footprint,tip:null,turret:false}
   if(e.skin){(skins[k]??=[]).push(tile);continue}
   if(variants.length>1)tile.variants=variants.map(v=>({...v,portrait}))
@@ -1172,7 +1206,7 @@ function facilities(types,catalog,encode){
   const closed=k==='silo'?next++:portrait
   const preview=k==='silo'?raster(atlas,closed,side,{pad:batches.pad,east:batches.east,west:batches.west}):frame
   const footprint=[size.x*scale,size.z*scale]
-  catalog[k]={kit:true,source:standard+'/'+m.spec.id,name:m.spec.name,portrait,...frame,footprint,...sockets,s:1,keys,
+  catalog[k]={kit:true,cast:machine(sunKey(k),batches,offsets,4),source:standard+'/'+m.spec.id,name:m.spec.name,portrait,...frame,footprint,...sockets,s:1,keys,
    ...siteStates(k,portrait),preview:{slot:closed,...preview},
    frames:[keys.map(key=>[encode(simplify(batches[key],.009)),0,0,0])],tip:null,tipPart:0,turret:false}
  }
@@ -1234,6 +1268,6 @@ function fileDrone(catalog,encode,folder,id){
 function droneTile(catalog,encode,batches,parts,source){
   const key='fpv',portrait=next++,frame=raster(atlas,portrait,side,batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()])),0,null,1.29)
   const keys=Object.keys(batches),width=.5
-  catalog[key]={kit:true,name:key,source,portrait,...frame,footprint:[width,width],s:1,keys,
+  catalog[key]={kit:true,cast:machine(sunKey(key),batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()]))),name:key,source,portrait,...frame,footprint:[width,width],s:1,keys,
    frames:[keys.map(k=>[encode(batches[k]),...(parts[k]||new V()).toArray()])],tip:null,tipPart:0,turret:false}
  }

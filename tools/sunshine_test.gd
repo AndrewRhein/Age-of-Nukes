@@ -1,0 +1,89 @@
+extends SceneTree
+const Ground=preload("res://terrain.gd")
+var failures=0
+
+func check(ok,why):
+ if not ok:
+  failures+=1
+  printerr(why)
+
+func _init():
+ call_deferred("test")
+
+func actor(id,k):
+ return [id,k,0,70.+id%50,70.+floori(id/50.),.7,2.,100,100,0,0.,1,false,false,0,"",-50,[],[],[],0]
+
+func test():
+ var field=Node3D.new()
+ root.add_child(field)
+ var vis=preload("res://visuals.gd").new(field)
+ var land=PackedByteArray()
+ land.resize(208*208)
+ land.fill(220)
+ var base={"init":true,"players":[{"civ":1}],"stress":false,"terrain":Marshalls.raw_to_base64(land),"nodes":[]}
+ var atlas
+ for i in 4:
+  base.map=[0,2,3,1][i]
+  base.biome="desert" if i==2 else "temperate"
+  vis.battlefield(base)
+  var mat=vis.surface.material_override
+  check(mat.get_shader_parameter("climate")==i,"Wrong terrain on map "+str(base.map))
+  if i==0:atlas=mat.get_shader_parameter("materials")
+  check(atlas!=null and atlas==mat.get_shader_parameter("materials") and atlas.get_width()>1024,"Missing or reloaded terrain atlas")
+  check(vis.mini.get_image().get_pixel(0,0).is_equal_approx(Ground.style(base)[1]),"Minimap palette")
+  await process_frame
+ check(Ground.style({"map":0,"surface":"snow"})[0]==3,"Map surface override")
+ check(Ground.style({"surface":"unknown"})[0]==0,"Default surface")
+ var garage=actor(2001,"garage")
+ garage[9]=vis.db.types.garage.time*10
+ vis.update(garage,0.,1.,true)
+ var site=vis.objs[2001].shadow
+ check(site.material_override==vis.shades[1],"Blueprint casts a finished roof")
+ garage[9]=0
+ vis.update(garage,0.,1.,true)
+ check(site.material_override.get_shader_parameter("turns")==1.,"Missing roof silhouette")
+ var crowd=vis.crowd
+ for id in range(1,2001):
+  var u=actor(id,"tank" if id%2 else "rifle")
+  var v=u.duplicate()
+  v[3]+=.15
+  v[6]=2.3
+  if not crowd.plot(v,u,v,5.,6.,.55):
+   check(false,"Missing crowd pose")
+   break
+ var tank=vis.objs[1].place
+ var foot=vis.objs[2].place
+ check(crowd.casters.size()==1 and tank.caster.used==1000,"Hull shadows must batch by model")
+ check(is_equal_approx(tank.frame.origin.x,2.) and is_equal_approx(tank.frame.origin.y,2.3) and tank.caster!=crowd.shadows,"Missing turret headings")
+ # The dummy driver always reads back identity and transparent black.
+ if DisplayServer.get_name()!="headless":
+  check(tank.caster.mesh.get_instance_transform(tank.shade).is_equal_approx(tank.frame),"Shadow lost the gun turn or step")
+ var linked=0
+ for child in crowd.get_children():
+  if child is MultiMeshInstance3D and child.multimesh==foot.sheet.mesh and child.layers==1:linked+=1
+ check(linked==1,"No shared pose buffer for soldier shadows")
+ var sheet=tank.caster.node.material_override.get_shader_parameter("cast_sheet")
+ var img=sheet.get_image()
+ var hull=0
+ var gun=0
+ for y in 64:
+  for x in 64:
+   var px=img.get_pixel(x,y)
+   if px.r>.5:hull+=1
+   if px.g>.5:gun+=1
+ check(hull>50 and gun>5 and hull<3500,"Empty or flooded hull/turret shadow")
+ for i in range(1,2001):vis.remove(i)
+ check(tank.caster.free.size()==1000 and foot.sheet.free.size()==1000,"Leaked places")
+ var plane=actor(2002,"fighter")
+ crowd.present(plane,.1,1.)
+ var jet=vis.objs[2002].place
+ check(jet.caster!=crowd.shadows and crowd.flight_shadow(jet.body).g>1.,"Missing aircraft height")
+ if DisplayServer.get_name()!="headless":
+  check(jet.caster.mesh.get_instance_custom_data(jet.shade).g>1.,"Missing airborne shadow offset")
+ vis.plant([3000,100.,100.,1,1.,1])
+ check(vis.objs[3000].spots[0][0].paint==vis.grove.canopy(1),"Missing crown shadow")
+ vis.remove(3000)
+ vis.reset()
+ field.queue_free()
+ if failures==0:print("Pass: four surfaces, construction, aircraft, trees and 2,000 batched moving shadows")
+ quit(1 if failures else 0)

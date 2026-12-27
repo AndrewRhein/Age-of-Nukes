@@ -991,7 +991,7 @@ const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a sm
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
  "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
  "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
-const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the island. Pine forests.","An island ring around a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south."]
 const SIZES=["Small","Medium","Large","Huge"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
@@ -1442,12 +1442,12 @@ func ask_preview(map,map_size,teams):
  send({"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams})
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
- var dry=p.get("biome","")=="desert"
+ var terrain_style=preload("res://terrain.gd").style(p)
  preview_n=int(p.n)
  var img=Image.create_empty(preview_n,preview_n,false,Image.FORMAT_RGBA8)
  for i in raw.size():
   var t=raw[i]
-  var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else (Color("d2b77a") if dry else Color("b4a562")) if t<=150 else (Color("c9a866") if dry else Color("4a6a3a"))
+  var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else terrain_style[2] if t<=150 else terrain_style[1]
   img.set_pixel(i%preview_n,i/preview_n,c)
  preview_tex=ImageTexture.create_from_image(img)
  preview_bases=p.bases
