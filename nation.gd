@@ -1,0 +1,120 @@
+extends RefCounted
+
+# Read the same baked doctrine, national prices and roster used by the
+# production buttons. No separate nation list or knowledge of opposing seats.
+static func special_units(deck):
+ var keys=[]
+ for k in deck.db.types:
+  var d=deck.db.types[k]
+  if d.has("only_for") and not d.get("tech",false) and not d.get("b",false) and deck.offered(k):
+   keys.append(k)
+ return keys
+
+# Group upgrades by the branch where their producer is found. Do not count
+# unit icons or count a technology twice if a producer has several orders.
+static func research(deck,sites,queued):
+ var groups=[]
+ var done=0
+ var total=0
+ for i in deck.TREE_COLUMNS.size():
+  var entries=[]
+  var completed=0
+  var possible=0
+  for site in deck.TREE_COLUMNS[i]:
+   for chain in deck.tree_chains(site):
+    for k in chain:
+     if not deck.db.types[k].get("tech",false):continue
+     var state=deck.tree_state(k,sites,queued)[0]
+     entries.append([k,state])
+     if state!="Unavailable":possible+=1
+     if state=="Researched":completed+=1
+  if entries:
+   groups.append({"title":deck.BRANCHES[i],"items":entries,"done":completed,"total":possible})
+   done+=completed
+   total+=possible
+ return {"groups":groups,"done":done,"total":total}
+
+static func draw(deck,area,sites,queued):
+ var width=floor(area.size.x*.40)
+ var left=Rect2(area.position,Vector2(width,area.size.y))
+ var right=Rect2(area.position+Vector2(width+14,0),area.size-Vector2(width+14,0))
+ var selected=profile(deck,left,sites,queued)
+ var summary=research(deck,sites,queued)
+ deck.box(right,Color("142126"))
+ deck.txt("Research",right.position.x+14,right.position.y+29,22,deck.GOLD,153,deck.TITLE)
+ deck.right("%d / %d complete"%[summary.done,summary.total],right.end.x-186,right.position.y+27,170,14,deck.IVORY)
+ deck.bar(Rect2(right.position.x+162,right.position.y+17,right.size.x-352,8),float(summary.done)/maxi(1,summary.total),deck.BLACK)
+ var row_h=floor((right.size.y-50.)/maxi(1,summary.groups.size()))
+ var longest=1
+ for group in summary.groups:longest=maxi(longest,group.items.size())
+ var pitch=floor(minf(66.,minf(row_h-3,(right.size.x-132.)/longest)))
+ for i in summary.groups.size():
+  var group=summary.groups[i]
+  var pos=right.position+Vector2(0,43+row_h*i)
+  deck.box(Rect2(pos,Vector2(right.size.x,row_h-2)),Color("223337") if i%2==0 else Color("1b2a2e"))
+  deck.txt(group.title,pos.x+14,pos.y+row_h*.5-3,14,deck.IVORY,100)
+  deck.txt("%d / %d"%[group.done,group.total],pos.x+14,pos.y+row_h*.5+16,13,deck.GOLD if group.done==group.total else Color("b4c4c2"),98)
+  for j in group.items.size():
+   var item=group.items[j]
+   var tile=Rect2(pos+Vector2(122+j*pitch,floor((row_h-pitch)*.5)+2),Vector2.ONE*(pitch-7))
+   if deck.tree_tile(item[0],tile,sites,queued,item[1]):selected=item[0]
+ return selected
+
+static func profile(deck,r,sites,queued):
+ var doctrine=deck.db.doctrines[deck.faction]
+ var special=special_units(deck)
+ var x=r.position.x+16
+ var y=r.position.y
+ var width=r.size.x-32
+ deck.box(r,Color("19272b"))
+ deck.h.draw_texture_rect_region(deck.tex.flags,Rect2(x,y+5,58,58),Rect2(0,deck.faction*160,160,160))
+ deck.txt(deck.db.nations[deck.faction][0],x+70,y+31,24,deck.GOLD,width-70,deck.TITLE)
+ deck.txt(doctrine.title,x+70,y+52,14,deck.IVORY,width-70)
+ deck.line(x,y+66,r.end.x-16,y+66,deck.BRASS)
+ var bonuses=doctrine.text if doctrine.text else ["Standard costs, equipment and research apply."]
+ y+=80
+ var fs=14 if r.size.y>=550 else 13
+ var wrap=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND
+ for bonus in bonuses:
+  var lines=deck.TEXT.get_multiline_string_size(bonus,HORIZONTAL_ALIGNMENT_LEFT,width-18,fs,-1,wrap)
+  deck.rect(x,y+6,5,5,deck.GOLD)
+  deck.h.draw_multiline_string(deck.TEXT,Vector2(x+16,y+fs),bonus,HORIZONTAL_ALIGNMENT_LEFT,width-18,fs,-1,deck.IVORY,wrap)
+  y+=ceil(lines.y)+5
+ var height=minf(78.,floor((r.end.y-y-44.)/maxi(1,special.size())))
+ y+=25
+ deck.txt("Unique units and equipment",x,y,19,deck.GOLD,width,deck.TITLE)
+ if not special:
+  deck.txt("This nation uses the shared roster.",x,y+27,14,deck.IVORY,width,deck.TEXT)
+  return ""
+ var selected=""
+ y+=12
+ for k in special:
+  var d=deck.spec(k)
+  var card=Rect2(x,y,width,height-5)
+  var source=deck.tree_name(d.facility)
+  var action=["site",queued.get(k,sites.get(d.facility,0)),d.facility]
+  if k=="seaMine":
+   # A naval order, never a shipyard production slot.
+   source="Lay sea mine"
+   var layer=deck.own.filter(func(u):return u[1] in deck.LAYERS)
+   action=["site",int(layer[0][0]),""] if layer else ["info"]
+  var hot=deck.pressable(card,action,[])
+  if hot:selected=k
+  deck.frame(card,hot)
+  var side=card.size.y-12
+  deck.icon(k,Rect2(x+6,y+6,side,side),deck.faction)
+  var tx=x+side+16
+  var w=card.end.x-tx-10
+  var mid=card.get_center().y
+  deck.txt(deck.tree_name(k),tx,mid-4,16,deck.IVORY,w-106)
+  deck.right(deck.db.ages[int(d.age)],card.end.x-112,mid-4,102,12,deck.GOLD)
+  deck.txt(source,tx,mid+16,13,Color("c4d3cd"),w*.44)
+  var costs=deck.prices(d)
+  var cursor=card.end.x-10
+  for j in range(costs.size()-1,-1,-1):
+   if not costs[j]:continue
+   cursor-=61
+   deck.symbol(j if j<4 else 25,Rect2(cursor,mid+2,17,17))
+   deck.txt(int(costs[j]),cursor+19,mid+16,12,deck.IVORY,42)
+  y+=height
+ return selected

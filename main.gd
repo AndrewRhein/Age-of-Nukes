@@ -2039,6 +2039,7 @@ func _unhandled_input(e):
   if not showing_menu and not state.dead and state.win==-1:
    if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat();return
    if e.keycode==KEY_F2:deck.toggle_tree();return
+   if e.keycode==KEY_F3:deck.toggle_nation();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
     return

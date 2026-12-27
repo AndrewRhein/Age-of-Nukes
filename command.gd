@@ -76,6 +76,7 @@ var faction=1
 var mode=0
 var tree_open=false
 var branch=2
+var last_branch=2
 var first_row=0
 var max_row=0
 var page=0
@@ -146,6 +147,8 @@ func _init(game):
 func reset():
  launches.clear()
  tree_open=false
+ branch=2
+ last_branch=2
  page=0
  engineering=false
  buttons=[]
@@ -1254,7 +1257,7 @@ func press(e):
     var op=button[1]
     match op[0]:
      "close":toggle_tree()
-     "branch":branch=op[1];first_row=0
+     "branch":open_branch(op[1])
      "scroll":first_row=clampi(first_row+op[1],0,max_row)
      "site":
       if op[1]:
@@ -1387,6 +1390,7 @@ func activate(k,batch):
   "fast" when g.watch.on():g.watch.next_speed()
   "fast":g.speed(1 if g.state.speed==2 else 2,g.state.pause)
   "tree":toggle_tree()
+  "nation":toggle_nation()
   "menu":g.menu()
   "idle","stalled":
    var matches=idle if k=="idle" else stalled
@@ -1488,10 +1492,13 @@ func top_strip():
  if g.session.get("conquest",false):era=("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+era
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
  var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
- var hot=pressable(r,["do","tree"],["info","Technology tree   ·   F2","Explore production and upgrades. Press H for headquarters."])
+ var flag=Rect2(r.position,Vector2(33,r.size.y))
+ var nation_hot=pressable(flag,["do","nation"],["info","Nation   ·   F3","Bonuses, unique units and research progress."])
+ var hot=pressable(Rect2(r.position.x+33,r.position.y,r.size.x-33,r.size.y),["do","tree"],["info","Technology tree   ·   F2","Explore production and upgrades. Click the flag for your nation."])
  box(r,Color("435855") if hot else Color("263337"))
  border(r,GOLD if hot else BRASS)
- h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+7,2,25,25),Rect2(0,faction*160,160,160))
+ if nation_hot:border(flag,GOLD)
+ h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+5,2,25,25),Rect2(0,faction*160,160,160))
  txt(era,r.position.x+29,20,15,GOLD,136,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
  right("F2",r.end.x-27,19,21,11,IVORY)
  var total=construction.size()
@@ -1527,12 +1534,28 @@ func top_strip():
 # Technology tree in the Age of Empires II manner: one column per
 # building, ages as horizontal bands, each unit line running down
 # through its upgrades, lines from producer to product, locked items dim.
-const BRANCHES=["Infantry","Vehicles","Air","Navy","Economy","Research","Gathering","Buildings"]
+const Nation=preload("res://nation.gd")
+const BRANCHES=["Infantry","Vehicles","Air","Navy","Economy","Research","Gathering","Buildings","Nation"]
+const NATION=8
 const TREE_COLUMNS=[["camp","academy"],["mill","works","garage"],["airport","heliport","droneBase"],["port","shipyard"],["hq","market","dock"],["armory","research","university"],["farm","lumber","mine","refinery"],[]]
 const BUILD_GROUPS=[["Economy",4],["Military",4],["Defense",4],["Infrastructure",2]]
-var tree_hover=""
+func open_branch(index):
+ branch=index
+ if branch!=NATION:last_branch=branch
+ first_row=0
+ max_row=0
+ buttons.clear()
+
+func toggle_nation():
+ if tree_open and branch==NATION:
+  toggle_tree()
+  return
+ if not tree_open:toggle_tree()
+ open_branch(NATION)
+
 func toggle_tree():
  tree_open=not tree_open
+ if not tree_open and branch==NATION:branch=last_branch
  g.set_place("")
  g.dragging=false
  g.pan=false
@@ -1564,9 +1587,12 @@ func tree_chains(site):
    placed["avi"]=true
   chains.append(chain)
  return chains
-func tree_state(k,sites):
+func tree_state(k,sites,queued={}):
  var d=db.types[k]
  var lock=g.state.locks.get(k,"")
+ # A later starting era can grant tier flags even on a banned unit line.
+ if lock.begins_with("Unavailable"):return ["Unavailable",lock]
+ if queued.has(k) and d.get("tech",false):return ["Queued",""]
  if lock=="" and int(d.get("age",0))>int(g.state.era):lock="Advance to "+db.ages[int(d.age)]+" at headquarters"
  if d.get("b",false):
   if sites.has(k):return ["Built",""]
@@ -1599,9 +1625,14 @@ func draw_tree():
   var r=Rect2(panel.position.x+17+i*span,panel.position.y+58,span-3,32)
   frame(r,pressable(r,["branch",i],[]),branch==i)
   center(BRANCHES[i],r.position.x,r.position.y+22,r.size.x,14,GOLD if branch==i else IVORY)
+ if branch==NATION:
+  var area=Rect2(panel.position+Vector2(18,102),panel.size-Vector2(36,204))
+  var key=Nation.draw(self,area,sites,queued)
+  tree_footer(panel,sites,queued,key)
+  return
  # Build the grid: columns of sub-columns, ages as bands of rows.
  var cols=[]
- if branch<BRANCHES.size()-1:
+ if branch<TREE_COLUMNS.size()-1:
   for site in TREE_COLUMNS[branch]:
    var chains=tree_chains(site)
    if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
@@ -1673,8 +1704,7 @@ func draw_tree():
   else:
    center(col.title,x,area.position.y-6,w,13,GOLD)
    rect(x+6,area.position.y-2,w-12,1,BRASS)
- tree_hover=""
- var info=[]
+ var info=""
  # Lines first so nodes sit on top.
  var line_c=Color("c9a76a")
  for head in heads:
@@ -1699,44 +1729,62 @@ func draw_tree():
  for head in heads:
   var hr=head[1]
   var k=head[0].site
-  if tree_node(k,hr,sites,queued,true):info=[k,hr]
+  if tree_node(k,hr,sites,queued):info=k
  for cell in cells:
   var r=place.call(cell)
-  if tree_node(cell.k,r,sites,queued,cell.col.site==""):info=[cell.k,r]
- # Legend and details.
+  if tree_node(cell.k,r,sites,queued):info=cell.k
+ tree_footer(panel,sites,queued,info)
+
+func tree_footer(panel,sites,queued,k):
+ var W=g.size.x
  var foot=panel.end.y-92
  line(panel.position.x+20,foot,panel.end.x-20,foot,BRASS)
  var lx=panel.end.x-430
- for item in [["Building",Color("6a4a2b")],["Unit",Color("2c4c63")],["Technology",Color("3a5a2e")],["Locked",Color("2a2f31")]]:
+ for item in [["Building",Color("6a4a2b")],["Unit",Color("2c4c63")],["Technology",Color("3a5a2e")]]:
   box(Rect2(lx,foot+16,14,14),item[1])
   border(Rect2(lx,foot+16,14,14),BRASS)
   txt(item[0],lx+20,foot+28,12,IVORY,80,TEXT)
   lx+=104
- if info:
-  var k=info[0]
+ tree_mark(Rect2(lx,foot+15,16,16),"Needs building")
+ txt("Needs site",lx+20,foot+28,12,IVORY,81,TEXT)
+ for i in 4:
+  var state=["Researched","Queued","Locked","Unavailable"][i]
+  var x=panel.end.x-430+i*104
+  tree_mark(Rect2(x,foot+45,15,15),state)
+  txt(state,x+20,foot+58,12,IVORY,81,TEXT)
+ if k:
   var d=spec(k)
-  var st=tree_state(k,sites)
+  var st=tree_state(k,sites,queued)
   var costs=[]
-  for n in prices(d).size():
-   if prices(d)[n]:costs.append("%d %s"%[prices(d)[n],db.res[n]])
+  var price=prices(d)
+  for n in price.size():
+   if price[n]:costs.append("%d %s"%[price[n],db.res[n]])
+  if d.get("time",0):costs.append("%d s"%int(d.time))
   var where="Built by workers" if d.get("b",false) else db.types[d.facility].name
+  if k=="seaMine":
+   where="Laid by "+", ".join(PackedStringArray(LAYERS.map(tree_name)))
+   st=["Naval order",""]
   var stats=""
   if d.get("tiers",[]) is Array and d.has("tiers"):stats="%d HP   /   %d attack"%[d.tiers[int(d.age)].hp,d.tiers[int(d.age)].damage]
   elif d.has("line"):
    var base=spec(d.line)
    stats="%d HP   /   %d attack"%[base.tiers[int(d.tier)].hp,base.tiers[int(d.tier)].damage]
-  elif d.get("hp",0) and not d.get("tech",false):stats="%d HP"%d.hp
-  txt(tree_name(k)+"     ·     "+(st[1] if st[1] else st[0]),panel.position.x+24,foot+30,16,GOLD if st[0]!="Locked" else OUT,W-480)
-  txt("     ·     ".join(PackedStringArray(costs+["%d s"%int(d.get("time",0)),where]+([stats] if stats else []))),panel.position.x+24,foot+53,13,IVORY,W-480,BOLD)
+  elif d.get("hp",0) and not d.get("tech",false) and not d.get("transient",false):stats="%d HP"%d.hp
+  txt(tree_name(k)+"     ·     "+(st[1] if st[1] else st[0]),panel.position.x+24,foot+30,16,OUT if st[0] in ["Locked","Unavailable"] else GOLD,W-480)
+  txt("     ·     ".join(PackedStringArray(costs+[where]+([stats] if stats else []))),panel.position.x+24,foot+53,13,IVORY,W-480,BOLD)
   txt(d.get("desc",""),panel.position.x+24,foot+75,13,Color("c0cdc8"),W-480,TEXT)
  else:
-  var own=db.doctrines[faction]
-  txt(db.nations[faction][0]+"   ·   "+own.title,panel.position.x+24,foot+28,16,GOLD,W-500)
+  if branch==NATION:
+   txt("Hover for requirements and costs",panel.position.x+24,foot+33,17,GOLD,W-500)
+   txt("Select an upgrade to find its building. National limits are excluded from the totals.",panel.position.x+24,foot+60,14,IVORY,W-480,TEXT)
+   return
+  var doctrine=db.doctrines[faction]
+  txt(db.nations[faction][0]+"   ·   "+doctrine.title,panel.position.x+24,foot+28,16,GOLD,W-500)
   # As many lines as the bonuses need, at most three.
   var row=""
   var rows=[]
-  for part in own.text:
-   if row and tex.size()>=0 and (row+"   ·   "+part).length()*6.3>W-500:
+  for part in doctrine.text:
+   if row and (row+"   ·   "+part).length()*6.3>W-500:
     rows.append(row)
     row=""
    row=part if row=="" else row+"   ·   "+part
@@ -1752,30 +1800,47 @@ func node_box(r):
 func tree_name(k):
  var d=db.types[k]
  return d.names[faction] if d.has("names") else d.name
-# One tree node: icon box, name underneath, dimmed when locked.
-func tree_node(k,r,sites,queued,building):
- var d=db.types[k]
- var st=tree_state(k,sites)
- var lit=st[0]!="Locked"
+# Use drawn checks and dots so the legend works even without symbol fonts.
+func tree_mark(r,state):
+ var middle=r.get_center()
+ match state:
+  "Researched","Built":
+   box(r,Color("0c1a10f5"))
+   h.draw_polyline(PackedVector2Array([middle+Vector2(-5,0),middle+Vector2(-2,3),middle+Vector2(5,-4)]),GREEN,2.,true)
+  "Queued":
+   box(r,Color("4d3a17f5"))
+   for i in 3:h.draw_circle(middle+Vector2((i-1)*4,0),1.4,GOLD)
+  "Needs building":
+   symbol("construction",r)
+  "Locked":
+   symbol("lock",r)
+  "Unavailable":
+   h.draw_line(r.position,r.end,Color("ff7968"),2.)
+   h.draw_line(Vector2(r.end.x,r.position.y),Vector2(r.position.x,r.end.y),Color("ff7968"),2.)
+
+func tree_node(k,r,sites,queued):
  var ib=node_box(r)
+ var st=tree_state(k,sites,queued)
+ var over=tree_tile(k,ib,sites,queued,st[0])
+ var d=db.types[k]
+ var label=tree_name(k)
+ if d.has("line"):label=tree_name(d.line)+"  "+["","II","III"][int(d.tier)]
+ center(label,r.position.x,ib.end.y+14,r.size.x,11 if r.size.x<90 else 12,Color("8d9a9c") if st[0] in ["Locked","Unavailable"] else IVORY)
+ return over
+
+# The nation summary and detailed production branches share the same marks.
+func tree_tile(k,ib,sites,queued,status):
+ var d=db.types[k]
+ var lit=status not in ["Locked","Unavailable"]
  var producer=sites.get(k if d.get("b",false) else d.get("facility",""),0)
- var over=pressable(ib.grow(3),["site",queued.get(k,producer),k if d.get("b",false) else d.facility],[])
+ var action=["site",queued.get(k,producer),k if d.get("b",false) else d.facility]
+ var over=pressable(ib.grow(3),["info"] if status=="Unavailable" else action,[])
  var base=Color("6a4a2b") if d.get("b",false) else Color("3a5a2e") if d.get("tech",false) else Color("2c4c63")
  box(ib.grow(2),BLACK)
  box(ib,base if lit else Color("2a2f31"))
  icon(k,ib.grow(-3),faction,not lit)
  if not lit:box(ib,Color(.03,.05,.06,.38))
- border(ib.grow(1),GOLD if over else Color("e9d29a") if st[0] in ["Built","Researched"] else BRASS if lit else Color("4a4f50"))
- if st[0] in ["Built","Researched"]:
-  rect(ib.position.x+2,ib.end.y-13,13,11,Color("0c1a10e8"))
-  center("✓",ib.position.x+2,ib.end.y-4,13,10,GREEN)
- if queued.has(k):
-  rect(ib.end.x-15,ib.end.y-13,13,11,Color("4d3a17e8"))
-  center("…",ib.end.x-15,ib.end.y-4,13,10,GOLD)
- if st[1].begins_with("Unavailable"):
-  h.draw_line(ib.position,ib.end,RED,3.)
-  h.draw_line(Vector2(ib.end.x,ib.position.y),Vector2(ib.position.x,ib.end.y),RED,3.)
- var label=tree_name(k)
- if d.has("line"):label=tree_name(d.line)+"  "+["","II","III"][int(d.tier)]
- center(label,r.position.x,ib.end.y+14,r.size.x,11 if r.size.x<90 else 12,IVORY if lit else Color("8d9a9c"))
+ border(ib.grow(1),GOLD if over else Color("e9d29a") if status in ["Built","Researched"] else BRASS if lit else Color("4a4f50"))
+ tree_mark(Rect2(ib.position.x,ib.end.y-15,15,15),status)
+ if queued.has(k) and status!="Queued":tree_mark(Rect2(ib.end.x-15,ib.end.y-15,15,15),"Queued")
  return over

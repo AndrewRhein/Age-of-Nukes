@@ -87,6 +87,14 @@ The bottom-left command panel only shows commands for the current selection: a h
 
 The scores above the map measure your current investment. Economy counts completed economy buildings and civilian units. Army counts other finished buildings, defenses, infrastructure and military units. Every ten resources of base cost are worth one point. Lost assets reduce the score. Embarked units count, while stockpiles, unfinished projects, queues and disposable drones do not. These scores have no effect on victory.
 
+## Nation panel
+
+Click the flag beside the era, press **F3** or open **F2 → Nation** during a match. The panel shows your nation's bonuses, limitations and special units with their local prices. In Watch a Match it follows the player you are watching.
+
+Each row tracks research for one branch. A green check means complete, three dots mean queued, a lock marks a prerequisite and a construction icon means you need the production building. A red cross marks a permanent national restriction. Those upgrades are excluded from the totals, including when starting in a later era.
+
+Hover for requirements and costs. Select an upgrade to find its producer, or a worker if the building is missing. Iran's sea mine is a naval order. Its card locates a minelayer if you have one. Press **Esc** or **F3** to return to the battlefield.
+
 ## Civilian orders and gathering
 
 Your starting workers and new recruits wait for orders. Right-click a resource with headquarters selected to send future workers directly to it. Select a crew and right-click one tree or deposit to spread them over the same resource within five tiles. After a node runs out, they stay within twelve tiles of the original click. HQ recruits and Shift-queued crews remember the same twelve-tile patch even if the clicked node disappears before they arrive. Workers favor less crowded replacements of the same resource. When the patch runs out they wait for you.
@@ -275,6 +283,7 @@ node tools/benchmark.mjs
 godot --headless --script tools/motion_test.gd
 godot --headless --script tools/replay_test.gd
 godot --headless --script tools/nature_test.gd
+godot --headless --script tools/nation_panel_test.gd
 godot --headless --script tools/islands_test.gd
 godot --headless --script tools/crew_test.gd
 godot --headless --script tools/repair_test.gd
