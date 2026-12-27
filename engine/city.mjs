@@ -309,7 +309,9 @@ function develop(w,p,m,s){
  if(!s.hands.length)return
  upkeep(w,p,m,s)
  const jobs=()=>s.workers.filter(u=>u.job==='build').length
- const most=Math.max(1,Math.min(m.keen?12:9,Math.floor(s.workers.length/4)))
+ // Building takes four times as long as it used to, so the computer keeps
+ // more of its workers on construction at once to keep its city growing.
+ const most=Math.max(1,Math.min(m.keen?24:18,Math.floor(s.workers.length/2.5)))
  if(jobs()>=most)return
  if(w.tick-(m.oilAt||0)>=40){m.oilAt=w.tick;if(oilworks(w,p,m,s))return}
  let raised=0

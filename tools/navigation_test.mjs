@@ -175,7 +175,7 @@ for(const vertical of [false,true]){
   send(w,group,null,10450+(vertical?0:side*2550),10450+(vertical?side*2550:0))
   column.push(...group.map(a=>[a,side]))
  }
- for(let t=0;t<1200;t++){
+ for(let t=0;t<1500;t++){
   w.step()
   for(const [a] of column)assert(w.walkable(a,cell(a.x,a.y)))
  }
@@ -198,7 +198,7 @@ for(const spacing of [1.2,1.3,1.46]){
  w.recount()
  w.order(builder,site.x,site.y,site)
  let outside=false
- for(let t=0;t<360&&site.build;t++){
+ for(let t=0;t<1440&&site.build;t++){
   w.step()
   if(Math.abs(builder.y-100.5)>4*spacing)outside=true
   for(const tank of line)assert(Math.hypot(builder.x-tank.x,builder.y-tank.y)>=.7999)
@@ -271,7 +271,7 @@ console.log('Pass: recruits, garrison, transport and ship launches respect block
  w.recount()
  const stock=p.stock[2]
  w.order(worker,node.x,node.y,node)
- run(w,135)
+ run(w,495)
  assert(worker.cargo>0&&worker.job==='return'&&worker.target===far.id,'chose sealed depot')
  const load=worker.cargo
  far.hp=0

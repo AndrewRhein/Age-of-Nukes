@@ -51,7 +51,7 @@ for(const mode of ['political','resign']){
  w.command(0,{...issued,x:5050,y:6450})
  assert.deepEqual(p.stock,[2000,1770,1880,2000,2000])
  assert.equal(w.owned.filter(o=>o.i===0&&o.k==='hq').length,1)
- run(w,310)
+ run(w,1240)
  assert(!replacement.build&&p.producers===2)
  const recruits=p.used
  w.command(0,{kind:'train',what:'worker',ids:[replacement.id]})
@@ -76,7 +76,7 @@ console.log('Pass: producer classes, unfinished sites, simultaneous defeat, resi
  p.bot=true
  const old=p.hq
  old.hp=0
- run(w,600)
+ run(w,2400)
  assert(!p.dead&&p.hq!==old&&p.hq.hp>0&&!p.hq.build&&p.sites.hq===1)
 }
 {

@@ -53,8 +53,9 @@ const DOCTRINES={
  },
  'France':{
   title:'Scorpion program',
-  text:['Units share what they see and converge on an enemy that a nearby unit is fighting','Ground units dodge falling shells and bombs','Everything on wheels drives 20% faster','Infantry is 10% better at everything'],
-  net:true,dodge:true,
+  // No automatic dodging: units hold their course under fire.
+  text:['Units share what they see and converge on an enemy that a nearby unit is fighting','Everything on wheels drives 20% faster','Infantry is 10% better at everything'],
+  net:true,
   change:d=>foot(d)?{hp:1.1,damage:1.1,speed:1.1,range:1.1,vision:1.1}:{speed:wheels.has(d.k)?1.2:1}
  },
  'Israel':{

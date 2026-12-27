@@ -8,8 +8,13 @@ export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin','Great Desert','
 export const types={}
 const categories=['Civil','Infantry','Vehicles','Air','Navy','Economy','Military','Defense','Infrastructure']
 let category
+// Workers build at a quarter of their old pace: every site takes four times
+// as long for one builder (more builders still share the work).
+export const BUILD_PACE=4
+// Every building is two and a half times as tough as it was.
+export const BUILDING_HP=2.5
 function site(k,name,img,size,hp,cost,time,desc,age=0,extra={}){
- types[k]={k,name,img,size,hp,cost,time,desc,age,category,b:true,train:[],vision:9,...extra}
+ types[k]={k,name,img,size,hp:Math.round(hp*BUILDING_HP),cost,time:time*BUILD_PACE,desc,age,category,b:true,train:[],vision:9,...extra}
 }
 category=categories[5]
 site('hq','Headquarters',0,5,1900,[0,230,120],25,'Train workers and advance eras. Rebuild a lost HQ while another unit producer survives.',0,{vision:17,damage:14,range:6.6,delay:10,anti:true})
@@ -46,7 +51,7 @@ site('repair','Repair depot',4,4,780,[0,120,75],12,'Restores 12 HP per second to
 site('hospital','Hospital',14,3,830,[0,110,70],12,'Restores 5 HP per second to nearby infantry and workers.',0,{heal:5})
 category=categories[7]
 site('lookout','Observation tower',7,1,500,[0,40],5,'Unarmed observation platform.',0,{vision:18})
-site('guard','Guard tower',7,2,1300,[0,70,95],10,'Attacks nearby land, sea and air units.',0,{damage:23,delay:10,range:7.7,anti:true,vision:12})
+site('guard','Guard tower',7,2,1300,[0,70,95],10,'Attacks land, sea and air units at long range.',0,{damage:23,delay:10,range:15,anti:true,vision:17})
 site('bunker','Machine gun bunker',7,2,1850,[0,100,75],11,'Fast suppression of infantry. Holds four soldiers.',0,{damage:10,delay:4,range:6,carry:4})
 site('atGun','Anti-tank emplacement',7,2,1200,[0,80,115],10,'Strong against armor.',1,{damage:41,delay:18,range:8,against:'armor',vision:11})
 site('flak','Anti-aircraft emplacement',7,2,1150,[0,75,90],11,'Short-range defense against aircraft.',1,{damage:22,delay:5,range:8,anti:true,only:'air',vision:12})
@@ -117,8 +122,8 @@ category=categories[3]
 unit('drone','Reconnaissance drone','jet','droneBase',60,5.3,22,0,0,0,[0,0,57,32],8,'Inexpensive aerial reconnaissance.',{pop:1})
 types.fpv={...types.drone,k:'fpv',name:'One-way drone',facility:'operator',pop:0,speed:7,hp:8,vision:1,transient:true,cost:[0],time:0,desc:'Guided by an operator. Vulnerable to rifle and anti-air fire.'}
 unit('strikeDrone','Attack drone','jet','droneBase',45,5.1,14,7,16,34,[0,0,40,25],8,'Light surface strikes. Fragile and slow to reload.',{pop:1})
-unit('apache','Attack helicopter','apache','heliport',180,4.32,14,7.1,33,11,[0,0,125,90],13,'Mobile fire support. Can engage aircraft.',{anti:true})
-unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,70],12,'Lifts eight infantry or workers. Sets down on open ground to load and unload.',{carry:8})
+unit('apache','Attack helicopter','apache','heliport',180,4.32,14,7.1,33,11,[0,0,125,90],13,'Mobile fire support. Can engage helicopters and drones, not planes. Planes do double damage to it.',{anti:true,rotor:true})
+unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,70],12,'Lifts eight infantry or workers. Sets down on open ground to load and unload.',{carry:8,rotor:true})
 unit('fighter','Fighter','jet','airport',220,8,18,9,68,16,[0,0,135,100],15,'Fast air superiority interceptor.',{only:'air',anti:true})
 unit('jet','Strike fighter','jet','airport',218,6.8,16,7.5,53,13,[0,0,132,95],14,'Multirole fighter. Bombs surface targets and guns down aircraft.',{anti:true})
 unit('cas','Ground attack aircraft','jet','airport',270,5.9,14,6.3,65,15,[0,0,151,105],16,'Close air support against armor.',{against:'armor'})
@@ -145,7 +150,7 @@ unit('ship','Destroyer','ship','port',580,2.15,17,13,64,19,[0,100,145,72],16,'Sh
 unit('cruiser','Cruiser','cruiser','shipyard',745,2.3,20,14,77,17,[0,125,200,95],18,'Naval gunfire and air defense.',{anti:true,large:true})
 unit('battleship','Battleship','ship','shipyard',1100,1.65,22,17,135,30,[0,175,280,150],26,'Heavy naval bombardment.',{splash:1.8,large:true})
 unit('sub','Attack submarine','boat','shipyard',334,2.9,14,9,105,22,[0,70,150,90],18,'Dives to attack ships. Sonar escorts can hit submerged targets.',{only:'sea',sub:true,sonar:true})
-unit('missileSub','Missile submarine','boat','shipyard',395,2.1,21,18,92,33,[0,140,220,135],23,'Dives to bombard surface targets. Firing reveals a contact for two minutes.',{sub:true,splash:1.3})
+unit('missileSub','Missile submarine','boat','shipyard',395,2.1,21,36,92,100,[0,140,220,135],23,'Dives to bombard surface targets. Firing reveals a contact for two minutes.',{sub:true,splash:1.3})
 unit('carrier','Aircraft carrier','ship','shipyard',1200,1.9,22,9,27,10,[0,220,310,180],30,'Three mobile refueling berths and air defense.',{anti:true,large:true})
 unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repairs nearby ships.',{repairs:14,age:1})
 for(const [k,name,facility,cost,desc] of [
@@ -158,6 +163,18 @@ for(const [k,name,facility,cost,desc] of [
 ]){
  types[k]={k,name,cost,time:17,tech:true,desc,facility:facility||'hq',age:facility?types[facility].age:k==='avi'?1:0}
  if(facility)types[facility].train.push(k)
+}
+// Artillery hits a wider area from twice as far, for 40% of the damage and
+// half as much again in cost.
+for(const k of ['arty','mlrs','superArty']){
+ const d=types[k]
+ d.damage=Math.round(d.damage*.4);d.splash=Math.round(d.splash*2*10)/10;d.range*=2
+ d.cost=d.cost.map(v=>Math.round(v*1.5))
+}
+// Every vehicle fires and drives 20% slower.
+for(const d of Object.values(types))if(d.category==='Vehicles'&&!d.b){
+ d.speed=Math.round(d.speed*.8*1000)/1000
+ if(d.delay)d.delay=Math.round(d.delay*1.25)
 }
 addGathering(types)
 configureRoster(types)
@@ -174,6 +191,6 @@ export const price=(p,k)=>{
 }
 export const sight=(o,p)=>o.build?3:spec(p,o.k).vision+(p.tech.sensors?2:0)
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
-export const QUEUE_LIMIT=15
+export const QUEUE_LIMIT=25
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 export const canBuild=(u,d)=>u.k==='worker'||u.k==='engineer'&&['Defense','Infrastructure'].includes(d.category)

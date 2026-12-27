@@ -71,7 +71,7 @@ const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
   const ids=world.army.filter(a=>a.i===0&&a.k==='worker').map(a=>a.id)
   world.command(0,{kind:'go',ids,target:bush.id,x:bush.x*100,y:bush.y*100})
  }
- advance(w,500)
+ advance(w,2000)
  while(other.tick<w.tick)other.step()
  assert(w.results.rows[0].income[0]>0)
  assert.equal(w.results.rows[0].income[0],w.players[0].stock[0]-start)

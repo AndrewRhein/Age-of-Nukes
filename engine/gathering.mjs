@@ -13,7 +13,7 @@ export function addGathering(types){
    const k=steps[age-1]
    const effect=resource===3?(4+age)+' oil/s per pump':(age===1?'+25%':'+56%')+' work speed'
    const desc=resource===3?'Each connected pump draws '+(4+age)+' oil/s. A spent field keeps giving a quarter of that.':
-    label+' gathering takes '+(age===1?'9.6':'7.7')+' s per load. '+(resource===0?'Includes field labor.':'Travel time stays the same.')
+    label+' gathering takes '+(age===1?'38.4':'30.8')+' s per load. '+(resource===0?'Includes field labor.':'Travel time stays the same.')
    types[k]={k,name:age===1?second:third,tech:true,age,facility,time:age===1?14:19,
     cost:age===1?price2:price3,study:age===2?steps[0]:undefined,desc,
     resource,program:label,effect,steps}
@@ -27,7 +27,8 @@ export function level(p,r){
 }
 // Ticks of labor behind one load. Workers fill a big load in one long stint,
 // so most of their day is spent working and not walking.
-export const workTicks=(p,r)=>[120,96,77][level(p,r)]
+// Workers harvest at a quarter of their old pace (was 120, 96 and 77).
+export const workTicks=(p,r)=>[480,384,308][level(p,r)]
 export const oilRate=p=>4+level(p,3)
 // A spent field still seeps a quarter of the normal draw, rounded up.
 export const seepRate=p=>Math.ceil(oilRate(p)/4)

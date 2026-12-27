@@ -10,6 +10,8 @@ export function advantage(k,against){
  if(k==='rocket')f*=v.b||v.armor?2:.6
  if(d.melee&&(v.b||v.armor||v.sea))f*=.3
  if(k==='aa'&&v.air)f*=2.5
+ // Planes tear helicopters apart.
+ if(v.rotor&&d.air&&d.facility==='airport')f*=2
  if(k==='rifle'&&(v.armor||v.b))f*=.55
  if(k==='sniper'&&v.armor)f*=.3
  if(d.against==='foot'&&foot({k:against})||d.against==='armor'&&v.armor)f*=1.8

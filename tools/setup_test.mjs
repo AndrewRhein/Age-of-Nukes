@@ -354,8 +354,10 @@ for(const mode of [8,9])for(const allied of [false,true]){
 // No hand-placed buildings or resources. The computer has to advance,
 // fund a University and commission the project through a normal command.
 {
- const w=new World({players:seats(2).map((p,i)=>({...p,bot:i===0})),size:0,map:0,seed:42,...modeRules(8)})
- run(w,6500)
+ // In peace the computer cannot simply overrun the idle player first:
+ // with workers at a quarter of the old pace, conquest now comes sooner.
+ const w=new World({players:seats(2).map((p,i)=>({...p,bot:i===0})),size:0,map:0,seed:42,...modeRules(8),peace:true})
+ for(let t=0;t<30000&&w.win===-1;t+=500)run(w,500)
  assert.equal(w.win,0)
  assert(w.wonder.decided)
  assert.equal(w.ids[w.players[0].wonderId].k,'university')

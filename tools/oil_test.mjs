@@ -141,12 +141,12 @@ for(let map=0;map<3;map++){
  assert.equal(p.stock[2],steel-4)
  assert.equal(p.cuts.size,0)
  assert.equal(p.flow,0)
- run(w,160)
+ run(w,640)
  assert.equal(p.flow,4)
  // Parallel branch. Two working paths, still just one pump.
  const a={x:line[0].x,y:line[0].y+1}
  link(w,key(a),{x:line.at(-1).x,y:a.y})
- run(w,120)
+ run(w,480)
  assert.equal(at(w,'pipe').length,line.length*2)
  assert(at(w,'pipe').every(o=>o.linked))
  assert.equal(p.flow,4)
@@ -208,8 +208,9 @@ for(let map=0;map<3;map++){
  const w=start(),p=w.players[0]
  p.bot=true
  at(w,'pipe')[1].hp=0
- run(w,200)
- assert.equal(p.flow,4)
+ run(w,800)
+ // Reconnected; by now the computer may also have researched better pumps.
+ assert(p.flow>=4,'computer did not reconnect the pipeline')
 }
 console.log('Pass: finite fields, routing, paid construction, no cross-faction links, cuts, repairs, bypass, refinery loss, exhaustion and AI reconnection')
 // The original refinery can be too far from the new field. Build a paid
@@ -230,10 +231,10 @@ console.log('Pass: finite fields, routing, paid construction, no cross-faction l
  const next=at(w,'refinery').find(a=>a!==old)
  assert(next?.build&&Math.hypot(site.x-next.x,site.y-next.y)<15)
  assert(p.stock[1]<2000&&p.stock[2]<2000)
- run(w,300)
+ run(w,1200)
  assert.equal(next.build,0)
  assert(maintain(w,p,[site,old,next],worker))
- run(w,300)
+ run(w,1200)
  assert.equal(p.flow,4)
  assert(p.stock[3]>0)
 }

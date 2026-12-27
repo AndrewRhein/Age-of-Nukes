@@ -40,7 +40,7 @@ console.log('Pass: roads, bridges and markets come under fire only on a direct o
  // A builder stands against the wall it puts up.
  const site=w.add(0,'home',112,110,true),b=w.add(0,'worker',107.5,110.5)
  go(w,b,site)
- for(let t=0;t<90;t++){w.step();if(b.job==='build'&&b.busy>3)assert(w.gap(b,site)<.45)}
+ for(let t=0;t<360;t++){w.step();if(b.job==="build"&&b.busy>3)assert(w.gap(b,site)<.45)}
  assert(!site.build)
 }
 {
@@ -48,7 +48,7 @@ console.log('Pass: roads, bridges and markets come under fire only on a direct o
  const w=arena(),f=w.add(0,'field',104,104),u=w.add(0,'worker',101.5,103.5),rows=new Set(),along=new Set()
  w.add(0,'farm',98.5,104.5)
  go(w,u,f)
- for(let t=0;t<900;t++){w.step();if(u.job==='gather'&&!u.move&&w.gap(u,f)===0){rows.add(Math.round((u.x-f.x)*2));along.add(Math.round((u.y-f.y)*2))}}
+ for(let t=0;t<3600;t++){w.step();if(u.job==='gather'&&!u.move&&w.gap(u,f)===0){rows.add(Math.round((u.x-f.x)*2));along.add(Math.round((u.y-f.y)*2))}}
  assert(rows.size>=4&&along.size>=5,'the farmer stands still: '+rows.size+' rows')
  assert(w.players[0].stock[0]>5000)
 }

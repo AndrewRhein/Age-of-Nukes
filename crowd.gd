@@ -15,6 +15,10 @@ class Batch:
  var node:=MultiMeshInstance3D.new()
  var used=0
  var free:Array[int]=[]
+ # What an empty place holds. A batch whose instance rows carry a step of the
+ # match, not a real transform, reads all zeros as the map's corner, so its
+ # empty places point far off the map instead.
+ var hide:=NOWHERE
  # The real part and what it is, for batches that can show pictures instead.
  var shape:Mesh
  var paint:Material
@@ -24,6 +28,7 @@ class Batch:
   mesh.use_custom_data=tinted
   # Without a color of its own an instance would turn the painted mesh black.
   mesh.use_colors=painted
+  if tinted:hide=AWAY
   self.shape=shape
   paint=material
   mesh.mesh=shape
@@ -45,11 +50,12 @@ class Batch:
    old.resize(mesh.instance_count*(12+(4 if mesh.use_custom_data else 0)+(4 if mesh.use_colors else 0)))
    mesh.buffer=old
   used+=1
+  mesh.set_instance_transform(used-1,hide)
   mesh.visible_instance_count=used
   if mesh.use_colors:mesh.set_instance_color(used-1,Color.WHITE)
   return used-1
  func give(i:int):
-  mesh.set_instance_transform(i,NOWHERE)
+  mesh.set_instance_transform(i,hide)
   free.append(i)
 
 const Pictures=preload("res://pictures.gd")
@@ -87,6 +93,9 @@ func wear(batch:Batch):
  batch.node.material_override=batch.paint if close_up else batch.picture
 
 const NOWHERE=Transform3D(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO)
+# An empty place in a batch whose rows hold a step (see crowd.gdshaderinc):
+# a unit standing far outside the map, where no camera looks.
+const AWAY=Transform3D(Vector3(-100000.,-100000.,0.),Vector3(-100000.,-100000.,0.),Vector3(0.,1.,0.),Vector3.ZERO)
 enum {OTHER,SOLDIER,HULL}
 # A unit's places and what the next step needs to know about the last one.
 class Place:

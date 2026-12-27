@@ -41,7 +41,7 @@ const go=(w,units,o,queue=false)=>command(w,units,{kind:'go',what:'line',x:o.x*1
   assert(u.job==='build'&&u.target===f.id,'builder works its own field')
  }
  // Nobody else is ever on a field's site.
- for(let t=0;t<260;t++){
+ for(let t=0;t<1040;t++){
   w.step()
   for(const u of extras)assert(!(u.job==='build'&&fields.some(f=>f.id===u.target)),'no doubling up')
  }
@@ -65,7 +65,7 @@ const go=(w,units,o,queue=false)=>command(w,units,{kind:'go',what:'line',x:o.x*1
  run(w,3)
  assert.equal(crew.filter(u=>u.job==='build'&&u.target===f.id).length,1)
  assert.equal(crew.filter(u=>u.job==='move').length,2)
- run(w,200)
+ run(w,800)
  assert.equal(f.build,0)
 }
 {
@@ -75,7 +75,7 @@ const go=(w,units,o,queue=false)=>command(w,units,{kind:'go',what:'line',x:o.x*1
  const fields=w.owned.filter(o=>o.k==='field')
  const load=crew.map(u=>fields.filter(f=>f.crew===u.id).length).sort()
  assert.deepEqual(load,[1,2])
- run(w,600)
+ run(w,2400)
  assert(fields.every(f=>!f.build),'all fields finished')
 }
 // A plot remains reserved while its builder is on the way or has it
@@ -93,12 +93,12 @@ for(const order of ['stop','move','queued','active','retaken']){
  const released=order==='stop'||order==='move'
  assert.equal(w.fieldLoad(first),released?0:1,order)
  build(w,[helper],'home',101,100)
- run(w,70)
+ run(w,280)
  assert.equal(helper.target===plot.id,released,order+' field handoff')
  if(released){
   assert.equal(w.fieldLoad(helper),1)
   assert.equal(plot.crew,helper.id)
-  run(w,100)
+  run(w,400)
   assert.equal(plot.build,0)
   assert.equal(plot.farmer,helper.id)
   assert.notEqual(first.target,plot.id)
@@ -113,10 +113,10 @@ for(const order of ['stop','move','queued','active','retaken']){
  go(w,[soldier],plot,true)
  build(w,[a],'home',93,100)
  build(w,[b],'home',108,100)
- run(w,65)
+ run(w,260)
  assert.equal([a,b].filter(u=>u.job==='build'&&u.target===plot.id).length,1)
  assert.equal(w.fieldLoad(a)+w.fieldLoad(b),1)
- run(w,150)
+ run(w,600)
  assert.equal(plot.build,0)
  assert.equal(plot.farmer,plot.crew)
 }
@@ -164,7 +164,7 @@ console.log('Pass: one worker per field, handoffs after cancellation and queued 
  assert(['gather','return'].includes(u.job),'job kept while defending')
  foe.hp=0;run(w,2)
  const stock=w.players[0].stock[1]
- run(w,200)
+ run(w,800)
  assert(w.players[0].stock[1]>stock&&u.task?.r===1,'back to gathering')
 }
 {

@@ -1,4 +1,4 @@
-import {startRecord,sample,message as dispatchMessage,complete} from './dispatch.mjs'
+import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
 import {nationLimits,setEpoch,tier,applyTier,requirement,income,MONEY,resources} from './rules.mjs'
@@ -53,6 +53,8 @@ function yieldsTo(unit,other,tick){
  if(unit.giveWay)return other.move&&other.i===unit.i&&other.blockedAt>=tick-1
  return !other.move
 }
+// Heavy tanks run over enemy infantry.
+const TRAMPLERS=new Set(['heavyTank','superTank'])
 export class World{
  constructor(room,allowGod=false){
  this.allowGod=allowGod&&!room.code
@@ -868,6 +870,14 @@ export class World{
  // The one hostility test. Resources and other neutral objects (seat -1) are nobody's ally.
  allied(a,b){return a===b||a>=0&&b>=0&&this.alliance[a]!==undefined&&this.alliance[a]===this.alliance[b]}
  hostile(a,b){return a>=0&&b>=0&&!this.allied(a,b)}
+ // A heavy tank on the move runs down enemy infantry in its path.
+ trample(u){
+  const reach=(u.radius||.5)+.25
+  for(const v of this.nearby(u,reach+.5)){
+   if(v.b||v.hp<=0||v.inside||v.i<0||!foot(v)||!this.hostile(u.i,v.i)||types[v.k].air)continue
+   if(Math.hypot(v.x-u.x,v.y-u.y)<reach)damage(this,v,v.hp+1,u.i,u.id)
+  }
+ }
  can(u,t){
    const d=types[u.k],v=types[t.k]
    if(!v||t.plan||t.inside||t.hp<=0||this.allied(t.i,u.i)||t.i<0)return false
@@ -875,6 +885,8 @@ export class World{
    if(v.buoy)return mines.spotted(u,t)
    if(v.air&&t.landed)return !d.only
    if(d.only)return !!v[d.only]
+   // Helicopters cannot fire at planes.
+   if(d.rotor&&v.air&&v.facility==='airport')return false
    return !v.air||!!d.anti
  }
  // Measure from a structure's walls in both directions, so a tower's range
@@ -1571,7 +1583,7 @@ export class World{
  scorpion.warn(this)
  indexTraffic(this,N)
  for(let o of this.active)if(o.hp>0){
-  if(!types[o.k].sea||types[o.k].buoy){this.stepUnit(o);continue}
+  if(!types[o.k].sea||types[o.k].buoy){this.stepUnit(o);if(o.move&&TRAMPLERS.has(o.k))this.trample(o);continue}
   const x=o.x,y=o.y,angle=o.angle
   this.stepUnit(o)
   carryWay(this,o,x,y,angle,N)

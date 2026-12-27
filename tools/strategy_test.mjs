@@ -172,7 +172,7 @@ for(const direct of [false,true]){
  assert(!p.siloWarning)
  send(w,builder,'build','silo')
  assert(p.siloWarning)
- run(w,800)
+ run(w,5000)
  const defenses=w.active.filter(u=>u.k==='samSite'&&u.i===1&&!u.build&&Math.hypot(u.x-h.x,u.y-h.y)<=12)
  assert.equal(defenses.length,2)
 }

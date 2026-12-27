@@ -34,8 +34,10 @@ console.log('Pass: deterministic commanders')
 const grown={}
 for(const hard of [false,true]){
  const w=start({conquest:false,peace:true,hard,map:0,seed:15}),p=w.players[1]
- run(w,4200)
+ // Workers build and gather at a quarter of the old pace (was 4200 ticks).
+ run(w,16800)
  const own=mine(w),city=own.filter(a=>a.b&&!a.build&&!types[a.k].surface)
+ if(process.env.SHOW)console.log('DBG',hard,'era',p.era,'workers',own.filter(u=>u.k==='worker').length,'city',city.length,JSON.stringify(p.sites),'flow',p.flow,'sold',w.market.sold,'tech',!!p.tech.agricultureII,!!p.tech.tools)
  assert.equal(p.era,2)
  assert(own.filter(u=>u.k==='worker').length>=45,'too few workers')
  assert(city.length>=45,'small city: '+city.length)
@@ -199,7 +201,8 @@ console.log('Pass: defense, repairs, oil loss, abandoned sites, jams, legal trad
   p.stock=[9000,9000,9000,9000,9000]
   w.recount();w.ai(p)
   const of=test=>[...m.plan].reduce((n,[k,v])=>n+(test(types[k])?v:0),0)
-  return {air:of(d=>d.anti&&!d.air),armor:of(d=>d.k==='rocket'||d.armor||d.air||d.against==='armor'),foot:of(d=>d.against==='foot'||d.splash)}
+  // Artillery is armored but no answer to tanks: it shells from afar.
+  return {air:of(d=>d.anti&&!d.air),armor:of(d=>d.k==='rocket'||d.armor&&!d.splash||d.air||d.against==='armor'),foot:of(d=>d.against==='foot'||d.splash)}
  }
  const planes=shares({jet:9,bomber:6,apache:8}),tanks=shares({tank:24,heavyTank:10}),infantry=shares({rifle:60,mg:12})
  assert(planes.air>tanks.air*1.5&&planes.air>infantry.air,'no answer to aircraft')
@@ -239,7 +242,7 @@ console.log('Pass: fog of war, last known positions, counters and quiet routes')
   order(i,c)
  }
  const seen=type=>w.players.flatMap(p=>p.mind?.events.filter(e=>e[1]===type)||[])
- while(w.tick<7200&&w.win===-1&&!(seen('assault').length&&seen('raid').length&&seen('withdraw').length))w.step()
+ while(w.tick<28800&&w.win===-1&&!(seen('assault').length&&seen('raid').length&&seen('withdraw').length))w.step()
  const attacks=seen('offensive'),raids=seen('raid')
  assert(attacks.length&&seen('assault').length,'never attacked')
  assert(attacks.every(e=>e[2]>=14),'sent a trickle: '+attacks.map(e=>e[2]))
@@ -297,18 +300,19 @@ console.log('Pass: massed offensives, small raids, timely retreat and lobby popu
  assert.equal(loaded.job,'blocked')
  assert.equal(loaded.cargo,14)
  const local=w.node(83,97,1)
- run(w,420)
+ run(w,1680)
  assert.equal(stranded.task?.x,local.x)
  assert.equal(stranded.source,local.id)
  assert(p.delivered[1]>0,'cut-off crew did not resume delivering Timber')
  assert.equal(loaded.job,'blocked')
  assert.equal(loaded.cargo,14)
- const deliveries=p.delivered[1]
+ // The computer spends as it earns: count what came in, not what is left.
+ const income=p.record.income
  w.land[cut+101*n]=1
  w.layoutChanged()
  run(w,110)
  assert.equal(loaded.cargo,0)
- assert(p.delivered[1]>=deliveries+14)
+ assert(p.record.income>=income+14)
 }
 console.log('Pass: empty-handed bot crews find reachable work; isolated loads survive until delivery')
 
