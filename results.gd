@@ -67,7 +67,8 @@ func build(game):
  var width=extent.x-52
  var title=cell(g.result_title(),x,y+8,width-470,46,g.GOLD,HORIZONTAL_ALIGNMENT_LEFT,31)
  title.add_theme_font_override("font",g.SERIF)
- cell("MATCH RESULTS    /    %s    /    %s"%[g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
+ var objective=g.victory_name(g.session.get("victory","conquest"))
+ cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
  var span=(width+6)/TABS.size()
  for j in TABS.size():
   g.button(TABS[j],x+j*span,y+64,span-6,39,g.show_results.bind(j),j==tab)

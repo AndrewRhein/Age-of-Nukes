@@ -34,6 +34,7 @@ func check():
  game.refresh()
  press(KEY_TAB)
  if game.results_tab!=-1 or button("Results"):return false
+ game.session.victory="defend"
  game.state.win=2
  game.state.results=JSON.parse_string(JSON.stringify(report))
  game.refresh()
@@ -47,10 +48,14 @@ func check():
    await process_frame
    var panel=game.ui.get_child(0)
    if not panel is Results or panel.tab!=j or not button(Results.TABS[j]):return false
+   var caption=false
    for n in game.ui.get_children():
+    if n is Label and n.text=="Defend the Wonder    /    Team Islands    /    0:20":
+     caption=n.get_theme_font("font").get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,n.get_theme_font_size("font_size")).x<=n.size.x
     if n!=panel and not panel.frame.encloses(n.get_rect()):
      printerr(n.text," outside the frame at ",resolution," ",n.get_rect())
      return false
+   if not caption:return false
    if j==5:
     if panel.paths.size()!=12 or panel.paths[0].size()!=2 or panel.paths[1].size()!=3:return false
     if panel.paths[0][-1].x>=panel.graph.end.x:return false

@@ -880,6 +880,7 @@ const DEATH_MATCH=6
 const HILL=7
 const WONDER_RACE=8
 const DEFEND_WONDER=9
+const OBJECTIVE_MODES={"regicide":REGICIDE,"hill":HILL,"wonder":WONDER_RACE,"defend":DEFEND_WONDER}
 const SPECIAL_MODES=[REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER]
 const MODES=["Standard game","Conquest","City start","Frontline","Benchmark","Regicide","Death Match","King of the Hill","Wonder Race","Defend the Wonder"]
 const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units.",
@@ -1577,11 +1578,13 @@ func lobby_ui():
  clear()
  if in_room():room_ui()
  else:browser_ui()
+func victory_name(key):
+ if key in OBJECTIVE_MODES:return MODES[OBJECTIVE_MODES[key]]
+ var index=VICTORY_KEYS.find(key)
+ return VICTORY[maxi(index,0)]
+
 func room_mode(r):
- match r.get("victory",""):
-  "hill":return MODES[HILL]
-  "wonder":return MODES[WONDER_RACE]
-  "defend":return MODES[DEFEND_WONDER]
+ if r.get("victory","") in OBJECTIVE_MODES:return victory_name(r.victory)
  if r.get("regicide",false):return "Regicide"
  if r.get("deathMatch",false):return "Death Match"
  return "Conquest" if r.conquest else "Standard"
@@ -1655,7 +1658,7 @@ func room_ui():
  ask_preview(int(r.map),int(r.size),seats.map(func(s):return int(s.team)))
  var y=side.position.y+56+room_map_height()+4
  var facts=[["Mode",room_mode(r)],["Map size",SIZES[int(r.size)]],["Resources","50,000 each" if r.get("deathMatch",false) else PLENTY[int(r.resources)]],
-  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",room_mode(r) if r.victory in ["regicide","hill","wonder","defend"] else VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
+  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",victory_name(r.victory) if r.victory!="time" else "%d minutes"%int(r.minutes)],
   ["Reveal map",REVEAL[int(r.reveal)]],["Game speed",SPEEDS[int(r.speed)-1]],["Computer",LEVELS[int(r.level)]]]
  for j in facts.size():
   var fx=x+w/3.*(j%3)

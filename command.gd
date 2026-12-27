@@ -1152,6 +1152,8 @@ func tooltip(fields):
  var reason=str(fields[1]) if not detailed and k!="info" else ""
  var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
+ var wrap=k=="info" and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
+ if wrap:ht+=21
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
  var r=Rect2(x,y,w,ht)
@@ -1165,7 +1167,8 @@ func tooltip(fields):
   if note=="" and g.state.finances.gain.has(k):note=tax_preview(k)
   if note=="":note="Click to build   ·   Shift to place several" if db.types[k].get("b",false) else "Click to research" if db.types[k].get("tech",false) else "Click to train   ·   Shift for 5"
   txt(note,x+16,y+109,13,OUT,w-32)
- txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
+ if wrap:h.draw_multiline_string(TEXT,Vector2(x+16,y+51),message,HORIZONTAL_ALIGNMENT_LEFT,w-32,14,2,IVORY)
+ else:txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
  if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
 func map_layout():
@@ -1361,12 +1364,9 @@ func map_controls():
   var r=Rect2(x1+entry[1],y+entry[2],35,35)
   var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else NAMES[k]
   var help=HINTS[k]
-  if k=="homebase" and g.state.has("commandFocus"):
+  if k=="homebase":
    tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
-   help="Protect your last producer and your command tank. Ctrl+H finds the tank."
-  elif k=="homebase":
-   tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
-   help={"time":"Highest combined value of surviving units and buildings wins.","hq":"Protect your HQ or a completed town center."}.get(g.session.get("victory","conquest"),"Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls.")
+   help=g.desk.victory_help()
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
   icon(k,r.grow(-4))

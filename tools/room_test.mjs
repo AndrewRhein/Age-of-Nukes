@@ -113,10 +113,12 @@ try{
  }
  // Launch each special mode through the same room path as a remote peer.
  for(const mode of [5,6,7,8,9]){
-  let created=await request('create',{title:'Special',mode,seats:people(2)})
+  let created=await request('create',{title:'Special',mode,victory:'time',minutes:15,seats:people(2)})
   while(!created.lobby){assert(!created.error,created.error);created=await read()}
   const init=await request('join',{code:'match'})
   assert(init.online&&init.init)
+  assert.equal(init.victory,({5:'regicide',6:'time',7:'hill',8:'wonder',9:'defend'})[mode])
+  assert.equal(init.limit,mode===6?9000:0)
   const first=await read()
   assert(!first.god)
   if(mode===5){

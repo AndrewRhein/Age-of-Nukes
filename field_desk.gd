@@ -141,6 +141,14 @@ func objective():
    return "Investment  ·  %02d:%02d left"%[left/60,left%60]
  return "Conquest  ·  %d producer%s"%[int(g.state.producers),"" if g.state.producers==1 else "s"]
 
+func victory_help():
+ var key=g.session.get("victory","conquest")
+ if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
+ match key:
+  "time":return "Highest combined value of surviving units and buildings wins. Unspent reserves do not count."
+  "hq":return "Keep a headquarters or a finished town center standing."
+ return "Protect your last finished unit producer. If HQ falls, press H to find a surviving producer."
+
 func relation(i):
  if i==int(g.session.seat):return "You"
  return "Ally" if g.friendly(i) else "Enemy"
@@ -214,6 +222,7 @@ func panel():
  var sec=int(g.state.tick/10)
  var title="%02d:%02d   /   "%[sec/60,sec%60]
  if report:
+  title+=g.victory_name(g.session.get("victory","conquest"))+"   /   "
   var winner=int(g.state.win)
   if winner<0:title+="Draw"
   elif g.session.allies.count(g.session.allies[winner])>1:title+=g.session.players[winner].name+" and allies win"
@@ -239,7 +248,7 @@ func panel():
   if p.get("team",0):label("T%d"%p.team,x+168,sy+17,32,DIM,12)
   if report:
    var r=g.state.report[i]
-   var result={"lost the headquarters":"HQ lost","was outscored at the time limit":"Outscored","removed from power":"Deposed","Lost production":"Base lost","resigned":"Resigned"}
+   var result={"lost the command tank":"Tank lost","lost the headquarters":"HQ lost","was outscored at the time limit":"Outscored","removed from power":"Deposed","Lost production":"Base lost","resigned":"Resigned"}
    var outcome="Won" if g.state.win>=0 and g.session.allies[i]==g.session.allies[int(g.state.win)] else "Draw" if g.state.win==-2 else result.get(r.reason,"Defeated")
    var fields=[outcome,r.kills,r.lost,r.buildings,r.damage,r.peak,r.income,r.spent,"%d / %d"%[r.launches,r.intercepts]]
    for j in cols.size():label(fields[j],x+cols[j],sy+17,cols[j+1]-cols[j]-4 if j+1<cols.size() else 72,TEXT,12)
@@ -264,7 +273,7 @@ func graph(x,y):
  if g.state.has("results"):button(Rect2(x+730,y+12,166,25),"Full results   Tab",["details"])
  button(Rect2(x,y+12,106,25),"Economy",["chart",1],chart==1)
  button(Rect2(x+112,y+12,95,25),"Army",["chart",2],chart==2)
- label("Standing value   /   Sites = enemy structures destroyed   /   ICBM launches and interceptions",x+222,y+30,675,DIM,13)
+ label("Standing value   /   Sites destroyed   /   ICBM launches and interceptions",x+222,y+30,500,DIM,13)
  var data=g.state.timeline
  var peak=1.
  for a in data:
@@ -290,7 +299,7 @@ func help(x,y):
   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows players and resource gifts."],
   ["ALLIES","Shift+Enter for team chat. Alt-click to attack, Alt-right-click to defend, Alt-Shift-click for help."],
-  ["VICTORY",{"time":"Highest combined value of surviving units and buildings wins. Unspent reserves do not count.","hq":"Keep a headquarters or a finished town center standing.","conquest":"Protect your last finished unit producer. Losing your headquarters alone does not eliminate you."}[g.session.get("victory","conquest")]]]
+  ["VICTORY",victory_help()]]
  for j in lines.size():
   var ly=y+j*33
   g.box(x,ly,896,1,LINE)

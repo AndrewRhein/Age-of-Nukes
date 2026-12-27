@@ -220,7 +220,7 @@ export class World{
     this.oilDirty=true
    }
   }
-  if(['hq','time'].includes(room.victory))this.victory=room.victory
+  if(['hq','time','regicide','hill','wonder','defend'].includes(room.victory))this.victory=room.victory
   if(room.victory==='time')this.deadlineTick=clamp(room.minutes|0||30,5,240)*60*T
   this.recount()
   if(room.god&&this.allowGod)this.godMode(this.players[0],true)

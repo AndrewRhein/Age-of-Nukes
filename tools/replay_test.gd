@@ -421,16 +421,57 @@ func check_modes(game):
  game.state.hill.held=1800
  game.state.win=1
  if not game.result_note().contains("King of the Hill"):return false
- return check_wonders(game,e)
+ return check_wonders(game,e) and check_guidance(game)
 
-class WonderCanvas:
+class ObjectiveCanvas:
  var labels=[]
  var stars=0
- func draw_rect(_rect,_color):pass
+ func draw_rect(_rect,_color,_fill=true,_width=1.):pass
  func draw_circle(_pt,_r,_tint):pass
  func draw_colored_polygon(points,_tint):
   if points.size()==10:stars+=1
  func draw_string(_font,_point,label,_align,_width,_size,_color):labels.append(label)
+ func draw_multiline_string(font,_point,label,align,width,fs,limit,_color):
+  # The HQ tooltip reserves two lines. A clipped rule must fail the check.
+  var size=font.get_multiline_string_size(label,align,width,fs)
+  labels.append(label if size.y<=font.get_height(fs)*limit else "clipped")
+
+func check_guidance(game):
+ var canvas=ObjectiveCanvas.new()
+ var original=game.hud
+ game.hud=canvas
+ game.deck.h=canvas
+ game.state={"producers":2,"tick":0,"win":-1}
+ game.session.limit=9000
+ var expected={
+  "regicide":["Protect command tank","crowned command tank"],
+  "hill":["King of the Hill","armed ground units"],
+  "wonder":["Wonder Race","First to finish"],
+  "defend":["Defend the Wonder","five minutes"],
+  "hq":["Protect HQ","town center"],
+  "time":["Investment  ·  15:00","Unspent reserves"],
+  "conquest":["Conquest  ·  2 producers","last finished unit producer"],
+  "unknown":["Conquest","last finished unit producer"]}
+ for key in expected:
+  game.session.victory=key
+  var strip=game.desk.objective()
+  if not strip.begins_with(expected[key][0]) or game.desk.FACE.get_string_size(strip,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>198:return false
+  game.desk.help(0,0)
+  var rule=canvas.labels[-1]
+  if canvas.labels[-2]!="VICTORY" or not rule.contains(expected[key][1]):return false
+  if game.desk.FACE.get_string_size(rule,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>752:return false
+  canvas.labels.clear()
+  game.deck.tooltip(["info","Headquarters",rule])
+  if canvas.labels.is_empty() or canvas.labels[-1]!=rule:return false
+ game.session.victory="regicide"
+ var row={"reason":"lost the command tank","kills":0,"lost":1,"buildings":0,"damage":0,"peak":5,"income":0,"spent":0,"launches":0,"intercepts":0}
+ game.state={"tick":20,"win":1,"report":[row,row],"timeline":[]}
+ game.desk.page="results"
+ canvas.labels.clear()
+ game.desk.panel()
+ game.hud=original
+ game.deck.h=original
+ return "00:02   /   Regicide   /   South wins" in canvas.labels and canvas.labels.count("Tank lost")==1 and "Won" in canvas.labels
 
 func check_wonders(game,key):
  if game.room_mode({"victory":"wonder"})!="Wonder Race":return false
@@ -461,7 +502,7 @@ func check_wonders(game,key):
  game.focus=Vector2(70,70)
  game.zoom=1.
  var original=game.hud
- var canvas=WonderCanvas.new()
+ var canvas=ObjectiveCanvas.new()
  game.hud=canvas
  game.draw_wonders()
  game.hud=original
@@ -479,7 +520,7 @@ func _init():
  var modes_ok=check_modes(setup)
  setup.free()
  if not modes_ok:
-  printerr("Unexpected special mode setup or command tank controls")
+  printerr("Unexpected special mode setup, controls or victory guidance")
   quit(1)
   return
  var game=preload("res://main.gd").new()
