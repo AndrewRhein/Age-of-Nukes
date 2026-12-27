@@ -19,6 +19,9 @@ export class Timeline{
  constructor(start,pace){
   this.start=start;this.pace=pace
   this.orders=[];this.next=0;this.seen=new Set()
+  // A match read back from disk starts at this tick: orders before it are
+  // already in it, and arrive again only to be counted.
+  this.base=0
   this.clock=-Infinity;this.offset=null;this.rtt=150;this.heardAt=0;this.samples=[]
   this.leads=[{from:-Infinity,ms:LEAD_MS}];this.needs=new Map()
  }
@@ -56,11 +59,22 @@ export class Timeline{
   let i=this.orders.length
   while(i>0&&(this.orders[i-1].at>o.at||this.orders[i-1].at===o.at&&this.orders[i-1].seq>o.seq))i--
   this.orders.splice(i,0,o)
-  if(i<this.next)this.next++
+  if(i<this.next||o.at<this.base)this.next++
   return o.at
  }
  // Orders due before the step from this tick, in timeline order.
  *due(tick){while(this.next<this.orders.length&&this.orders[this.next].at<=tick)yield this.orders[this.next++]}
+ // What the orders before a tick add up to: a saved match records it, and
+ // a match read back checks that the relay gave the same ones again.
+ tally(tick){
+  let h=2166136261>>>0,n=0
+  for(const o of this.orders){
+   if(o.at>=tick)break
+   n++
+   h=Math.imul(h^(o.seq*31+o.at),16777619)>>>0
+  }
+  return n+':'+h.toString(16)
+ }
  // Start applying again from a tick, for a world restored to that tick.
  rewind(tick=0){
   let i=0

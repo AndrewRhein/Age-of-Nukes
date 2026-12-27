@@ -10,7 +10,7 @@ import {createServer as tcp} from 'node:net'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import {once} from 'node:events'
-import {mkdtempSync} from 'node:fs'
+import {mkdtempSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
@@ -21,6 +21,10 @@ export const PROFILES={
  rough:{lat:120,jitter:120,loss:.05},
  outage:{lat:60,jitter:40,loss:.01,outage:[[25,37]]},
  crash:{lat:60,jitter:40,loss:.01,crash:[25,31]},
+ // Later in the match, after the game has saved it to disk a few times.
+ crashlate:{lat:60,jitter:40,loss:.01,crash:[65,68]},
+ // The same, with a save on disk that does not match the relay's orders.
+ badsave:{lat:60,jitter:40,loss:.01,crash:[65,68],spoil:true},
  // A relay whose stamps run out of order, as several relay servers would.
  skew:{lat:60,jitter:40,loss:.01,skew:900},
 }
@@ -170,6 +174,10 @@ export async function run(count=12,seconds=60,profile='wan'){
     p.child.kill('SIGKILL');p.socket.destroy()
     await new Promise(r=>setTimeout(r,(net.crash[1]-net.crash[0])*1000))
     const frames=p.frames.length
+    if(net.spoil){
+     const f=join(p.home,'match.json'),meta=JSON.parse(readFileSync(f,'utf8'))
+     writeFileSync(f,JSON.stringify({...meta,orders:'0:0'}))
+    }
     p.init=null;p.resume=null
     await p.launch()
     while(!p.resume)await p.next()
@@ -178,7 +186,7 @@ export async function run(count=12,seconds=60,profile='wan'){
     while(!p.init)await p.next()
     const limit=performance.now()+60000
     while((p.catchup!==0||p.frames.length===frames)&&performance.now()<limit)await new Promise(r=>setTimeout(r,20))
-    crashed.live=performance.now();crashed.tick=p.frames.at(-1)[1]
+    crashed.live=performance.now();crashed.tick=p.frames.at(-1)[1];crashed.from=p.init.from||0
     crashed.others=Math.max(...players.filter(o=>o!==p).map(o=>o.frames.at(-1)?.[1]||0))
     continue
    }
@@ -213,7 +221,7 @@ export async function run(count=12,seconds=60,profile='wan'){
    missed:others.filter(x=>x===Infinity).length,digest:p.digest?.digest||null,rewinds:p.digest?.rewinds,digestPasses:p.digests||0,stderr:p.errors.join('').slice(-1500)})
  }
  result.synced=digests.size===1&&result.clients.every(c=>c.digest)
- if(crashed)result.crash={offlineMs:Math.round(crashed.back-crashed.at),rejoinMs:Math.round(crashed.live-crashed.back),tickOnReturn:crashed.tick,othersTick:crashed.others}
+ if(crashed)result.crash={offlineMs:Math.round(crashed.back-crashed.at),rejoinMs:Math.round(crashed.live-crashed.back),savedTick:crashed.from,tickOnReturn:crashed.tick,othersTick:crashed.others}
  for(const p of players)p.child.kill()
  server.close()
  return result

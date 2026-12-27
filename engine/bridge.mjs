@@ -8,10 +8,12 @@ import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
-import {readFileSync,writeFileSync,mkdirSync,rmSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync,rmSync,renameSync} from 'node:fs'
+import {writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {Timeline} from './timeline.mjs'
 import {clone} from './clone.mjs'
+import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
@@ -74,7 +76,31 @@ if(!identity?.key)save('net.json',{key})
 const SESSION='session.json'
 let session=load(SESSION)
 if(session&&!(Date.now()-session.at<12*3600e3&&typeof session.code==='string'))session=null
-const forget=()=>{session=null;if(home)try{rmSync(join(home,SESSION),{force:true})}catch{}}
+const forget=()=>{session=null;if(home)try{rmSync(join(home,SESSION),{force:true})}catch{};unsave()}
+// The online match on disk, every half minute, so a player whose game
+// closed rejoins from there instead of replaying the whole match.
+const MATCH='match.bin',MATCH_META='match.json'
+let saved=null,saving=false,restored=null,resumedFrom=0
+const unsave=()=>{saved=null;if(home)for(const f of [MATCH,MATCH_META])try{rmSync(join(home,f),{force:true})}catch{}}
+function keep(mark){
+ if(!home||saving)return
+ let bytes
+ try{bytes=encodeMatch(mark.world)}catch(e){send({note:'Match save skipped: '+e.message});return}
+ const meta={code:room.code,start:room.start,seat,tick:mark.tick,orders:tl.tally(mark.tick)}
+ saving=true
+ mkdirSync(home,{recursive:true})
+ // Write beside the old save, then swap, so a crash never leaves half a file.
+ writeFile(join(home,MATCH+'.new'),bytes).then(()=>{
+  renameSync(join(home,MATCH+'.new'),join(home,MATCH))
+  save(MATCH_META,meta);saved=meta
+ }).catch(()=>{}).finally(()=>{saving=false})
+}
+// The save for this match and seat, read back, or null.
+function reload(r,id){
+ const meta=load(MATCH_META)
+ if(!meta||meta.code!==r.code||meta.start!==r.start||meta.seat!==id)return null
+ try{return {meta,world:decodeMatch(readFileSync(join(home,MATCH)))}}catch{return null}
+}
 // Copies of the online match every ten seconds, the last ten of them.
 let tl=null,catchup=0,marks=[]
 const b64=a=>Buffer.from(a).toString('base64')
@@ -100,7 +126,7 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- send({init:true,victory:w.victory||"conquest",limit:w.deadlineTick||0,popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team},i)=>({name,civ,team:team|0,color:Number.isInteger(color)?color:i})),
    terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
@@ -120,12 +146,19 @@ function start(r,id=0,large=false,solo=false,resume=false){
  lastNet=Date.now();pause=stress;speed=r.speed===2?2:1;queue=[];lastFx=-1
  tl=online?new Timeline(room.start,pace()):null
  marks=[]
+ restored=null
+ if(online&&!resume)unsave()
+ // Back from a closed game: start from the save on disk, if it is this match.
+ if(online&&resume){
+  const back=reload(r,id)
+  if(back){w=back.world;restored=back.meta;tl.base=restored.tick;saved=restored}
+ }
  if(online){session={code:room.code,nick,civ,at:Date.now()};save(SESSION,session)}
  // A returning player replays the match so far before seeing it.
  catchup=resume?1:0
  if(stress)fixture()
  if(r.front)front(w)
- w.results=new Results(w)
+ if(!restored)w.results=new Results(w)
  // A returning player first replays the match out of sight; the battlefield
  // appears once it is back to the present.
  if(!catchup){terrain();snapshot()}
@@ -305,6 +338,8 @@ function absorb(v,asked){
   if(at<0)continue
   // The lead makes this rare: only a relay that stamps out of order can
   // deliver an order for a tick already played.
+  // Already inside a match read back from disk: counted, not replayed.
+  if(at<tl.base)continue
   if(at<w.tick||replay&&at<replay.view.tick){
    replay??={view:w,changed:Infinity}
    // A gift can change later spending and entity IDs. Ordinary
@@ -317,7 +352,9 @@ function absorb(v,asked){
   // Back to the newest copy from before the late order, not the first tick.
   while(marks.length&&marks.at(-1).tick>earliest)marks.pop()
   const mark=marks.at(-1)
-  w=mark?clone(mark.world):new World(room);if(!mark)w.results=new Results(w);tl.rewind(mark?.tick||0);replay.stable=undefined;rewinds++
+  w=mark?clone(mark.world):new World(room);if(!mark){w.results=new Results(w);tl.base=0;restored=null}tl.rewind(mark?.tick||0);replay.stable=undefined;rewinds++
+  // The save on disk is from after the late order: it no longer holds.
+  if(saved&&earliest<saved.tick)unsave()
  }
  // A full page means more is waiting; its clock would claim too much.
  if(v.orders.length<256)tl.heard(v.clock,asked,Date.now())
@@ -537,11 +574,24 @@ setInterval(()=>{
   // time, as real time passes.
   const goal=tl.goal(Date.now())
   const behind=goal-w.tick
-  if(catchup&&tl.heardAt&&behind<=2){catchup=0;terrain()}
+  if(catchup&&tl.heardAt&&behind<=2){
+   // A match read back must have had exactly the orders the relay holds
+   // for its past. If not, replay the whole match after all.
+   if(restored&&tl.tally(restored.tick)!==restored.orders){
+    w=new World(room);w.results=new Results(w);tl.base=0;tl.rewind(0);marks=[];restored=null;resumedFrom=0;unsave()
+    return
+   }
+   resumedFrom=restored?.tick||0;restored=null
+   catchup=0;terrain()
+  }
   for(let t=0;t<behind&&w.win===-1;t++){
    if(t&&performance.now()-began>(catchup?48:behind>4?40:8))break
    if(replay&&w.tick===replay.changed)replay.stable=w.last
-   if(w.tick%100===0&&w.tick>(marks.at(-1)?.tick??-1)){marks.push({tick:w.tick,world:clone(w)});if(marks.length>10)marks.shift()}
+   if(w.tick%100===0&&w.tick>(marks.at(-1)?.tick??-1)){
+    marks.push({tick:w.tick,world:clone(w)});if(marks.length>10)marks.shift()
+    // Save a copy from twenty seconds back: no late order can still change it.
+    if(!catchup&&w.tick%300===0&&marks.length>=3)keep(marks.at(-3))
+   }
    for(const o of tl.due(w.tick))w.command(o.seat,o.c)
    w.step()
    w.results.record(w)
