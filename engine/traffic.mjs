@@ -102,15 +102,17 @@ export function carryWay(w,u,x,y,angle,n){
  if(Math.abs(u.turning)<.0005&&Math.abs(want)<.0005)u.turning=0
  u.angle=angle+u.turning
 }
-// Both grids use a 128-cell row stride. Reuse populated arrays without
+// Both grids use a STRIDE-cell row stride, wide enough for the Huge map. Reuse populated arrays without
 // retaining old occupants or scanning every cell visited since match start.
 export function resetBuckets(index){
  for(const group of index.used)group.length=0
  index.used.length=0
  return index.cells
 }
+// 160 two-tile buckets cover the 312-tile Huge map without wrapping rows.
+export const STRIDE=160
 export function bucketIndex(){
- return {cells:new Array(128*128),used:[]}
+ return {cells:new Array(STRIDE*STRIDE),used:[]}
 }
 export function indexTraffic(world,n){
  const closed=new Set()
@@ -121,7 +123,7 @@ export function indexTraffic(world,n){
   if(a.hp<=0||a.inside||types[a.k].air||types[a.k].buoy)continue
   // Last tick's movement, for traffic that has to look ahead.
   a.vx=a.x-(a.px??a.x);a.vy=a.y-(a.py??a.y);a.px=a.x;a.py=a.y
-  const key=Math.floor(a.x/2.5)+128*Math.floor(a.y/2.5)
+  const key=Math.floor(a.x/2.5)+STRIDE*Math.floor(a.y/2.5)
   const group=buckets[key]??=[]
   if(!group.length)index.used.push(group)
   group.push(a)
@@ -192,8 +194,8 @@ const turns={fine:[fine.map(unit),swap(fine).map(unit)],coarse:[coarse.map(unit)
 function neighbors(w,u,span,cap=2.4,limits){
  const near=w.lane??=[]
  near.length=0
- const key=Math.floor(u.x/2.5)+128*Math.floor(u.y/2.5)
- for(let i=-128;i<=128;i+=128)for(let j=-1;j<=1;j++){
+ const key=Math.floor(u.x/2.5)+STRIDE*Math.floor(u.y/2.5)
+ for(let i=-STRIDE;i<=STRIDE;i+=STRIDE)for(let j=-1;j<=1;j++){
   const group=w.traffic.cells[key+i+j]
   if(!group)continue
   for(const b of group){
@@ -368,9 +370,9 @@ export function gateStep(w,u,goal,n,speed){
 // occupied centers and the corners between them. Keep topology unchanged
 // so a sealed passage stays sealed and a moving queue can clear naturally.
 export function crewTraffic(w,u,n){
- const busy=new Set(),key=Math.floor(u.x/2.5)+128*Math.floor(u.y/2.5)
+ const busy=new Set(),key=Math.floor(u.x/2.5)+STRIDE*Math.floor(u.y/2.5)
  for(let row=-5;row<=5;row++)for(let col=-5;col<=5;col++){
-  const group=w.traffic.cells[key+row*128+col]
+  const group=w.traffic.cells[key+row*STRIDE+col]
   if(!group)continue
   for(const a of group){
    if(a===u||a.move||a.hp<=0||a.inside)continue
