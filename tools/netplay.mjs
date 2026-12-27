@@ -25,6 +25,11 @@ export const PROFILES={
  crashlate:{lat:60,jitter:40,loss:.01,crash:[65,68]},
  // The same, with a save on disk that does not match the relay's orders.
  badsave:{lat:60,jitter:40,loss:.01,crash:[65,68],spoil:true},
+ // A lobby service that keeps no one's nation or name: the match still
+ // gives every person the nation and name they chose.
+ forgetful:{lat:60,jitter:40,loss:.01,forgetful:true},
+ // One player demolishes a building and a unit: every PC must see both go.
+ demolish:{lat:60,jitter:40,loss:.01,demolish:true},
  // A relay whose stamps run out of order, as several relay servers would.
  skew:{lat:60,jitter:40,loss:.01,skew:900},
 }
@@ -33,7 +38,7 @@ export const PROFILES={
 // The real service's behaviour as the bridge relies on it: rooms keyed by a
 // code, members by their key, orders numbered in the order they arrive and
 // stamped with the relay's clock, at most 256 orders per reply.
-export function relay(skew=0){
+export function relay(skew=0,forgetful=false){
  const rooms=new Map(),log={requests:0,orders:0}
  const code=()=>Math.random().toString(36).slice(2,8).toUpperCase()
  const view=r=>({name:r.name,code:r.code,cap:r.cap,map:r.map,players:r.members.map(m=>({name:m.name,civ:m.civ})),
@@ -45,7 +50,7 @@ export function relay(skew=0){
   const r=rooms.get(b.code),seat=r?r.members.findIndex(m=>m.key===b.key):-1
   if(b.op==='list')return reply({rooms:[...rooms.values()].filter(r=>!r.start).map(view)})
   if(b.op==='create'){
-   const r={name:b.title,code:code(),cap:b.cap,map:b.map,members:[{key:b.key,name:b.name,civ:b.civ}],orders:[],batches:new Set()}
+   const r={name:b.title,code:code(),cap:b.cap,map:b.map,members:[{key:b.key,name:forgetful?'Commander':b.name,civ:forgetful?1:b.civ}],orders:[],batches:new Set()}
    rooms.set(r.code,r);return reply({room:view(r),seat:0})
   }
   if(!r)return reply({error:'Room unavailable.'})
@@ -55,7 +60,7 @@ export function relay(skew=0){
    if(b.op==='poll')return reply({error:'Not in this room.'})
    if(r.start)return reply({error:'The match has already started.'})
    if(r.members.length>=r.cap)return reply({error:'Room is full.'})
-   r.members.push({key:b.key,name:b.name,civ:b.civ})
+   r.members.push({key:b.key,name:forgetful?'Commander':b.name,civ:forgetful?1:b.civ})
    if(r.members.length===r.cap){r.start=Date.now()+1500;r.seed=Math.floor(Math.random()*0x7fffffff)}
    return reply({room:view(r),seat:r.members.length-1})
   }
@@ -127,7 +132,7 @@ class Player{
   if(p.catchup){this.catchup=p.catchup;return}
   if(p.resume){this.resume=p.resume;for(const f of this.waiters.splice(0))f(p);return}
   if(p.error&&this.init)this.errors.push('E:'+p.error)
-  if(p.lobby||p.error){this.lobby=p;for(const f of this.waiters.splice(0))f(p);return}
+  if(p.lobby||p.error||p.starting){this.lobby=p;for(const f of this.waiters.splice(0))f(p);return}
   if(p.digest){this.digest=p;this.digests=(this.digests||0)+1;return}
   if(p.init){this.init=p;for(const f of this.waiters.splice(0))f(p);return}
   if(p.tick===undefined)return
@@ -135,17 +140,18 @@ class Player{
   this.frames.push([now,p.tick,!!p.reconnecting])
   if(p.correction)this.corrections++
   this.catchup=0
-  for(const u of p.units||[])if(u[2]===this.init?.seat&&!['hq'].includes(u[1]))this.mine.add(u[0])
-  for(const id of p.gone||[])this.mine.delete(id)
+  for(const u of p.units||[])if(u[2]===this.init?.seat&&!['hq'].includes(u[1])){this.mine.add(u[0]);(this.kinds??=new Map()).set(u[0],u[1])}
+  for(const id of p.gone||[]){this.mine.delete(id);(this.removed??=new Set()).add(id)}
   for(const [,text] of p.chat||[])if(!this.seen.has(text))this.seen.set(text,now)
  }
  next(){return new Promise(r=>this.waiters.push(r))}
- room(action,args){this.send({op:'room',name:'P'+this.n,civ:this.n%4,action,args});return this.next()}
+ get civ(){return this.net.forgetful?(this.n+2)%7:this.n%4}
+ room(action,args){this.send({op:'room',name:'P'+this.n,civ:this.civ,action,args});return this.next()}
 }
 
 export async function run(count=12,seconds=60,profile='wan'){
  const net=PROFILES[profile]
- const {server,log,rooms}=relay(net.skew||0);await once(server,'listening')
+ const {server,log,rooms}=relay(net.skew||0,!!net.forgetful);await once(server,'listening')
  const port=server.address().port
  const env={vars:{AON_DIGEST_AT:String(Math.max(50,seconds*10-120))}}
  const players=Array.from({length:count},(_,n)=>new Player(n,port,{...net,...n%3===1?{}:{outage:[]}},env))
@@ -154,12 +160,20 @@ export async function run(count=12,seconds=60,profile='wan'){
  let host=await players[0].room('create',{title:'Net',map:0,mode:0,size:3,seats})
  while(!host.lobby)host=await players[0].next()
  const code=host.lobby.room.code
- for(const p of players.slice(1)){let r=await p.room('join',{code});while(!r.lobby&&!r.init)r=await p.next()}
+ for(const p of players.slice(1)){let r=await p.room('join',{code});while(!r.lobby&&!r.init&&!r.starting)r=await p.next()}
  // The host polls until the room fills and the match starts.
  let started
- const begin=async p=>{while(!p.init){p.send({op:'room',name:'P'+p.n,civ:p.n%4,action:'poll',args:{}});await p.next();if(!p.init)await new Promise(r=>setTimeout(r,300))}}
+ const begin=async p=>{while(!p.init){p.send({op:'room',name:'P'+p.n,civ:p.civ,action:'poll',args:{}});await p.next();if(!p.init)await new Promise(r=>setTimeout(r,300))}}
  await Promise.all(players.map(begin))
  started=[...rooms.values()][0]?.start||Date.now()
+ let demolished=null
+ if(net.demolish){
+  await new Promise(r=>setTimeout(r,4000))
+  const p=players[1],own=[...p.mine]
+  const building=own.find(id=>['home','farm','camp','field','mill'].includes(p.kinds.get(id))),unit=own.find(id=>p.kinds.get(id)==='worker')
+  demolished=[building,unit].filter(Boolean)
+  for(const id of demolished)p.send({op:'command',data:{kind:'delete',what:'',ids:[id],x:0,y:0,target:0,queue:false,attack:false}})
+ }
  // Scripted play: everyone moves units every second or two and chats now and then.
  const sent=[],end=Date.now()+seconds*1000
  const crash=net.crash&&players[1]
@@ -197,7 +211,10 @@ export async function run(count=12,seconds=60,profile='wan'){
  })
  await Promise.all(script)
  await new Promise(r=>setTimeout(r,4000))
- const result={players:count,seconds,profile,relayRequests:log.requests,orders:log.orders,clients:[]}
+ const result={players:count,seconds,profile,relayRequests:log.requests,orders:log.orders,clients:[],
+  // What each PC shows as every seat's nation and name.
+  demolished:demolished&&{ids:demolished,seenGone:players.map(p=>demolished.every(id=>p.removed?.has(id)))},
+  rosters:players.map(p=>(p.init?.players||[]).map(q=>q.civ+' '+q.name).join(', ')),chosen:players.map(p=>p.civ+' P'+p.n).join(', ')}
  const digests=new Set()
  for(const p of players){
   const first=p.frames.findIndex(([,tick])=>tick>0)

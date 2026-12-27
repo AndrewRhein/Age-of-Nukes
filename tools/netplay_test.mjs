@@ -25,3 +25,14 @@ const bad=await run(3,80,'badsave')
 assert(bad.synced&&bad.crash.savedTick===0,'A save that did not match was used')
 assert(bad.crash.tickOnReturn>=bad.crash.othersTick-3,'The full replay did not catch up')
 console.log('Pass: a save that does not match the relay is dropped and the match replays in full')
+// A lobby service that keeps nobody's nation or name: each person still plays
+// the nation and name they chose, and every PC agrees.
+const picks=await run(3,20,'forgetful')
+assert(picks.synced,'Clients disagree after the nation picks')
+for(const r of picks.rosters)assert.equal(r,picks.chosen,'A PC shows the wrong nations or names')
+console.log('Pass: every player plays their chosen nation and name, even when the lobby service forgets them')
+// Demolishing online: the building and the unit go on every PC.
+const gone=await run(3,15,'demolish')
+assert(gone.synced&&gone.demolished?.ids.length===2,'Demolish online left the PCs apart')
+assert(gone.demolished.seenGone[1],'The player who demolished still sees the building or unit')
+console.log('Pass: a building and a unit demolished online are gone on every PC')

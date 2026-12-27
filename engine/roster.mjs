@@ -117,7 +117,7 @@ category=categories[3]
 unit('drone','Reconnaissance drone','jet','droneBase',60,5.3,22,0,0,0,[0,0,57,32],8,'Inexpensive aerial reconnaissance.',{pop:1})
 types.fpv={...types.drone,k:'fpv',name:'One-way drone',facility:'operator',pop:0,speed:7,hp:8,vision:1,transient:true,cost:[0],time:0,desc:'Guided by an operator. Vulnerable to rifle and anti-air fire.'}
 unit('strikeDrone','Attack drone','jet','droneBase',45,5.1,14,7,16,34,[0,0,40,25],8,'Light surface strikes. Fragile and slow to reload.',{pop:1})
-unit('apache','Attack helicopter','apache','heliport',198,4.32,14,7.1,37,11,[0,0,115,83],13,'Mobile fire support. Can engage aircraft.',{anti:true})
+unit('apache','Attack helicopter','apache','heliport',180,4.32,14,7.1,33,11,[0,0,125,90],13,'Mobile fire support. Can engage aircraft.',{anti:true})
 unit('lift','Transport helicopter','apache','heliport',205,4.6,13,0,0,0,[0,0,95,70],12,'Lifts eight infantry or workers. Sets down on open ground to load and unload.',{carry:8})
 unit('fighter','Fighter','jet','airport',220,8,18,9,68,16,[0,0,135,100],15,'Fast air superiority interceptor.',{only:'air',anti:true})
 unit('jet','Strike fighter','jet','airport',218,6.8,16,7.5,53,13,[0,0,132,95],14,'Multirole fighter. Bombs surface targets and guns down aircraft.',{anti:true})

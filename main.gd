@@ -96,6 +96,11 @@ var ui_tag=""
 var showing_menu=false
 var lobby={}
 var busy=false
+# Lobby requests made while one is on its way wait for its answer, so one
+# press of Enter or a button is never lost.
+var pending=[]
+# The lobby is rebuilt once an open list closes, never under the player's hand.
+var lobby_stale=false
 var poll=0.
 var test=""
 # --civ=4 plays a test as that nation.
@@ -347,6 +352,12 @@ func receive(p):
   rejoin_since=Time.get_ticks_msec()
   hud.queue_redraw()
   return
+ if p.has("starting"):
+  # Everyone's nation and name are on their way before the first tick.
+  status="Starting the match   ·   gathering every nation"
+  if page=="lobby":refresh_lobby()
+  hud.queue_redraw()
+  return
  if p.has("resume"):
   resume_code=str(p.resume.code)
   if auto_rejoin:rejoin()
@@ -355,9 +366,10 @@ func receive(p):
  if p.has("error"):
   busy=false
   status=p.error
-  if page=="lobby":lobby_ui()
+  if page=="lobby":refresh_lobby()
   elif page=="host":host_ui()
   hud.queue_redraw()
+  send_pending()
  elif p.has("lobby"):
   busy=false
   if page not in ["lobby","host"]:return
@@ -369,7 +381,8 @@ func receive(p):
    preview_key=""
   var old=JSON.stringify(lobby)
   lobby=p.lobby
-  if old!=JSON.stringify(lobby) or not status.is_empty():status="";lobby_ui()
+  if old!=JSON.stringify(lobby) or not status.is_empty():status="";refresh_lobby()
+  send_pending()
  elif p.has("mark"):
   for mark in order_marks:
    if mark.serial==int(p.mark):
@@ -813,6 +826,7 @@ func _process(dt):
  if page=="lobby":
   poll-=dt
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
+  if lobby_stale:refresh_lobby()
  if page=="game" and state:
   var delta=Vector2.ZERO
   if results_tab<0 and not chatting and not showing_menu and not deck.tree_open and not desk.page:
@@ -1620,13 +1634,21 @@ func open_lobby():
  page="lobby"
  lobby={}
  busy=false
+ pending=[]
+ lobby_stale=false
  from_setup=false
  status="Connecting…"
  ensure_seats()
  lobby_ui()
  request("list")
 func request(action,args={}):
- if busy:return
+ if busy:
+  # Polls repeat on their own. Anything else waits its turn; a newer press of
+  # the same button replaces an older one, and every message is kept.
+  if action in ["poll","list"]:return
+  pending=pending.filter(func(q):return q[0]=="chat" or q[0]!=action)
+  pending.append([action,args])
+  return
  poll=1.6
  busy=true
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
@@ -1662,6 +1684,26 @@ func room_ready():
  return r.players.size()>=2 and r.players.all(func(m):return m.ready)
 func room_map_height():return floorf(side_panel().size.y*.40)
 
+func send_pending():
+ if busy or pending.is_empty() or page!="lobby":return
+ var q=pending.pop_front()
+ request(q[0],q[1])
+# Rebuild the lobby for news from the lobby service while keeping what the
+# player is typing, where the cursor is and an open list of nations.
+func refresh_lobby():
+ for n in ui.get_children():
+  if n is OptionButton and not n.is_queued_for_deletion() and n.get_popup().visible:
+   lobby_stale=true
+   return
+ lobby_stale=false
+ var typed=ui.get_children().filter(func(n):return n is LineEdit and not n.is_queued_for_deletion()).map(func(n):return [n.text,n.has_focus(),n.caret_column])
+ lobby_ui()
+ var boxes=ui.get_children().filter(func(n):return n is LineEdit and not n.is_queued_for_deletion())
+ if boxes.size()!=typed.size():return
+ for i in boxes.size():
+  boxes[i].text=typed[i][0]
+  if typed[i][1]:boxes[i].grab_focus()
+  boxes[i].caret_column=typed[i][2]
 func lobby_ui():
  clear()
  if in_room():room_ui()
@@ -1729,7 +1771,10 @@ func room_ui():
   var h=rh-5.
   var m=s.member
   label(m.name if m else "Computer" if s.bot else "Open",cols[0][0]+6,y,cols[0][1],h,17,LIGHT if m else FADE)
-  label(db.nations[int(m.civ if m else s.civ)%db.nations.size()][0] if m or s.bot else "",cols[1][0],y,cols[1][1],h,15,LIGHT if m else FADE)
+  if m and i==id:
+   # Each person picks their own nation here; it is sent when the match starts.
+   tell_bonuses(choice(db.nations.map(func(n):return n[0]),int(profile.civ)%db.nations.size(),cols[1][0],y+(h-34)*.5,cols[1][1]-8,set_room_civ,34),int(profile.civ))
+  else:label(db.nations[room_civ(r,m) if m else int(s.civ)%db.nations.size()][0] if m or s.bot else "",cols[1][0],y,cols[1][1],h,15,LIGHT if m else FADE)
   label("Host" if i==0 else ("Ready" if m.ready else "Not ready") if m else LEVELS[int(r.level)] if s.bot else "Waiting for a player",cols[2][0],y,cols[2][1],h,14,Color("a3edae") if m and (i==0 or m.ready) else FADE)
   var t=int(s.team)
   var chip=label(("N" if i%2==0 else "S") if db.maps[int(r.map)]=="Team Islands" else str(t) if t else "–",cols[3][0],y,cols[3][1],h,19,TEAM_TINTS[t-1] if t else FADE)
@@ -1760,7 +1805,7 @@ func room_ui():
  line.placeholder_text="Message the room"
  line.text_changed.connect(func(t):msg=t)
  var talk=func():
-  if not busy and line.text.strip_edges()!="":
+  if line.text.strip_edges()!="":
    request("chat",{"msg":line.text})
    line.clear()
    msg=""
@@ -1776,6 +1821,23 @@ func room_ui():
  var people=r.players.size()
  var hint=status if status!="" else "Waiting for a second player. Share the room code." if people<2 else "Waiting for everyone to be ready." if not room_ready() else "Everyone is ready." if id==0 else "Waiting for the host to launch."
  label(hint,26,by+12,size.x-490,28,15,GOLD)
+
+# A person's nation in the room: the last one they announced, or the one
+# they joined with.
+func room_civ(r,m):
+ var said=str(m.name)+": picks "
+ var chat=r.get("chat",[])
+ for k in range(chat.size()-1,-1,-1):
+  var line=str(chat[k])
+  if line.begins_with(said):
+   var n=db.nations.map(func(v):return v[0]).find(line.substr(said.length()))
+   if n>=0:return n
+ return int(m.civ)%db.nations.size()
+func set_room_civ(v):
+ profile.civ=v
+ if profile.has("seats") and profile.seats:profile.seats[0].civ=v
+ save_profile()
+ request("chat",{"msg":"picks "+str(db.nations[v][0])})
 
 func own(u):
  return u[2]==session.seat
@@ -3592,7 +3654,36 @@ func qa():
      printerr("ERROR: holding Delete should keep deleting")
      get_tree().quit(45)
      return
-    print("Command panel and Delete verified")
+    # Demolish shows for every building and for units too.
+    var site=units.values().filter(func(u):return own(u) and u[1] in ["camp","airport","mill","port"])
+    if site.is_empty():
+     printerr("ERROR: no camp, airport, mill or port to check Demolish on")
+     get_tree().quit(49)
+     return
+    origin=Vector2(0,0)
+    selected=[int(site[0][0])]
+    refresh()
+   5:
+    var got=panel_cmds.call()
+    if not "demolition" in got:
+     printerr("ERROR: no Demolish button for a "+str(units[selected[0]][1])+" ",got)
+     get_tree().quit(46)
+     return
+    selected=rifles.call()
+    refresh()
+   6:
+    var got=panel_cmds.call()
+    if not "demolition" in got:
+     printerr("ERROR: no Demolish button for a unit ",got)
+     get_tree().quit(47)
+     return
+    var before=selected.size()
+    deck.activate("demolition",false)
+    if selected.size()==before:
+     printerr("ERROR: Demolish did not delete a selected unit")
+     get_tree().quit(48)
+     return
+    print("Command panel, Delete and Demolish verified")
     get_tree().quit()
   test_stage+=1
   elapsed=0.

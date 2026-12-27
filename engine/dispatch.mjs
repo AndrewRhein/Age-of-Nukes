@@ -64,6 +64,8 @@ export function message(w,p,text){
   const m=/^\/ping (attack|defend|help) (\d{1,4}) (\d{1,4})$/.exec(text)
   if(!m||+m[2]>=w.n||+m[3]>=w.n||p.nextPing>w.tick)return
   p.nextPing=w.tick+12
+  // Only allies see a signal: in free-for-all, say so instead of nothing.
+  if(!w.players.some(q=>q!==p&&!q.dead&&!q.bot&&w.allied(i,q.id)))w.note(i,'Signals reach teammates only. Set teams in the lobby to signal a friend.')
   for(const q of w.players)if(!q.dead&&w.allied(i,q.id))
    event(w,q,'ping',{k:m[1],x:+m[2]+.5,y:+m[3]+.5},i)
   return

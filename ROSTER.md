@@ -238,4 +238,4 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Strike fighter · Modern Day | Airfield | Modern Day | Armory | All strike fighter units gain 39 HP and 10 attack. |
 | Ground attack aircraft · Modern Day | Airfield | Modern Day | Armory | All ground attack aircraft units gain 49 HP and 12 attack. |
 | Strategic bomber · Modern Day | Airfield | Modern Day | Armory | All strategic bomber units gain 56 HP and 17 attack. |
-| Attack helicopter · Modern Day | Helipad | Modern Day | Armory | All attack helicopter units gain 36 HP and 7 attack. |
+| Attack helicopter · Modern Day | Helipad | Modern Day | Armory | All attack helicopter units gain 32 HP and 6 attack. |

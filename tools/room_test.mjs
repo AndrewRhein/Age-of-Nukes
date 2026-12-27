@@ -26,7 +26,7 @@ const late=1300
 for(let i=0;i<late;i++)reference.step()
 const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`
-let name,exits=0
+let name,exits=0,crewed=0
 globalThis.fetch=async(_,options)=>{
  let {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
@@ -44,22 +44,34 @@ globalThis.fetch=async(_,options)=>{
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
  else if(op==='sync'&&code==='teams'){
   // Lag reports only steer the order lead; this relay keeps it fixed.
-  q=q.filter(c=>c.kind!=='lag')
+  const picks=q.some(c=>c.kind==='pick')
+  q=q.filter(c=>c.kind!=='lag'&&c.kind!=='pick')
   const orders=q.map((c,i)=>({seq:after+i+1,nonce:after+i+1,stamp:after?1100:1000,seat:0,data:JSON.stringify(c)}))
   if(q.some(c=>c.kind==='giveup')){
    orders[0].seat=exits===0?0:2
    orders[0].stamp=1000+100*(${late}+exits++)
   }else if(q.length)for(const {seat,order} of ${JSON.stringify(crews)}){
-   const data=JSON.stringify(after?{kind:'stop',ids:order.ids}:order)
-   orders.push({seq:after+orders.length+1,nonce:after+1,stamp:after?1100:1000,seat,data})
+   // The crews start on the first real order and stop on the next.
+   const data=JSON.stringify(crewed?{kind:'stop',ids:order.ids}:order)
+   orders.push({seq:after+orders.length+1,nonce:after+1,stamp:crewed?1100:1000,seat,data})
   }
+  if(q.length&&!q.some(c=>c.kind==='giveup'))crewed++
+  // Every seat's opening nation pick, matching the room record.
+  if(picks)for(const seat of [0,1,2,3])orders.unshift({seq:0,nonce:0,stamp:1000,seat,
+   data:JSON.stringify({kind:'pick',what:String(seat),name:'Seat '+seat,ids:[]})})
+  if(picks)orders.forEach((o,i)=>o.seq=after+i+1)
   data={orders,clock:after||q.length?1000+100*(${late}+exits):1000}
  }
  else if(op==='sync'){
   const orders=after?[]:[
    {seq:1,nonce:1,stamp:1000,seat:1,data:JSON.stringify({kind:'chat',what:'Ready',ids:[]})},
-   {seq:2,nonce:2,stamp:1000,seat:1,data:JSON.stringify({kind:'chat',what:'god mode',ids:[]})}]
-  for(const c of q)orders.push({seq:3,nonce:3,stamp:1100,seat:0,data:JSON.stringify(c)})
+   {seq:2,nonce:2,stamp:1000,seat:1,data:JSON.stringify({kind:'chat',what:'god mode',ids:[]})},
+   // The other person's nation and name, as every player sends at the start.
+   {seq:3,nonce:3,stamp:1000,seat:1,data:JSON.stringify({kind:'pick',what:'1',name:'Same',ids:[]})},
+   {seq:4,nonce:4,stamp:1000,seat:0,data:JSON.stringify({kind:'pick',what:'0',name:'Same',ids:[]})}]
+  // This stand-in answers with a clock far ahead of the start, so it hands
+  // over both picks at once, as the real relay would long before that clock.
+  for(const c of q.filter(c=>c.kind!=='pick'))orders.push({seq:5,nonce:5,stamp:1100,seat:0,data:JSON.stringify(c)})
   // More than one 50-step slice must be replayed before the reply.
   data={orders,clock:q.length?13200:13000}
  }
@@ -87,7 +99,8 @@ const timer=setTimeout(()=>{child.kill();throw Error('Room test timed out')},150
 try{
  const [socket]=await once(server,'connection')
  const it=createInterface({input:socket})[Symbol.asyncIterator]()
- const read=async()=>JSON.parse((await it.next()).value)
+ // The notice that a match is gathering nations says nothing to check here.
+ const read=async()=>{for(;;){const v=JSON.parse((await it.next()).value);if(!v.starting)return v}}
  const request=(action,args={})=>{
   socket.write(JSON.stringify({op:'room',name:'Test',action,args,civ:0})+'\n')
   return read()
