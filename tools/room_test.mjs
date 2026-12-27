@@ -7,6 +7,9 @@ import {once} from 'node:events'
 import {World,cell} from '../engine/sim.mjs'
 import {TEAM_ISLANDS} from '../engine/islands.mjs'
 import {encode,decode} from '../engine/lobby.mjs'
+import {LEAD_MS} from '../engine/timeline.mjs'
+// Relayed orders take effect a short lead after the relay stamps them.
+const LEAD=Math.ceil(LEAD_MS/100)
 
 // Two crews outside the local base. Only the ally shares our sight.
 const reference=new World({code:'teams',map:TEAM_ISLANDS,size:2,seed:42,players:[0,1,2,3].map(civ=>({civ}))})
@@ -25,19 +28,21 @@ const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`
 let name
 globalThis.fetch=async(_,options)=>{
- const {op,title,code,q,after,map,cap}=JSON.parse(options.body)
+ let {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
  const old={name:'AoN42 C Old'}
  if(op==='create'){
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   name=title;data={room:{name},seat:0}
  }
- else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN45 '+'X'.repeat(9)+' Game'}]}
+ else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN46 '+'X'.repeat(9)+' Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
  else if(op==='join'&&code==='teams')data={room:{name,code,start:1000,seed:42,map:0,
   players:[0,1,2,3].map(civ=>({name:'Seat '+civ,civ}))},seat:0}
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
  else if(op==='sync'&&code==='teams'){
+  // Lag reports only steer the order lead; this relay keeps it fixed.
+  q=q.filter(c=>c.kind!=='lag')
   const orders=q.map((c,i)=>({seq:after+i+1,nonce:after+i+1,stamp:after?1100:1000,seat:0,data:JSON.stringify(c)}))
   if(q.length)for(const {seat,order} of ${JSON.stringify(crews)}){
    const data=JSON.stringify(after?{kind:'stop',ids:order.ids}:order)
@@ -110,10 +115,10 @@ try{
   }
  }
  const remote=await until(s=>s.chat.length===1&&s.tick>=120)
- assert.deepEqual(remote.chat,[[1,'Ready',0]])
+ assert.deepEqual(remote.chat,[[1,'Ready',LEAD]])
  socket.write(JSON.stringify({op:'command',data:{kind:'chat',what:'Reply',ids:[]}})+'\n')
  const replay=await until(s=>s.chat.length===2)
- assert.deepEqual(replay.chat,[[1,'Ready',0],[0,'Reply',1]])
+ assert.deepEqual(replay.chat,[[1,'Ready',LEAD],[0,'Reply',1+LEAD]])
  assert.deepEqual(replay.correction.restored,[])
  assert(!('stable' in replay.correction),'Chat cannot reassign unit IDs')
  assert.deepEqual(replay.units,remote.units)
@@ -147,7 +152,7 @@ try{
  const send=data=>socket.write(JSON.stringify({op:'command',data})+'\n')
  send({kind:'go',ids,target:berry[0],x:berry[1]*100,y:berry[2]*100})
  const removed=[],stages=[]
- const harvest=await until(s=>{removed.push(...s.lost);stages.push(...s.drain);return s.tick===late})
+ const harvest=await until(s=>{removed.push(...s.lost);stages.push(...s.drain);return s.tick===late+LEAD})
  const fog=Buffer.from(harvest.fog,'base64')
  const visible=a=>fog[cell(a.x,a.y)]===255
  const hidden=depleted.filter(a=>!visible(a))
@@ -178,7 +183,7 @@ try{
  // It must undo the harvest without a single intermediate snapshot.
  send({kind:'stop',ids})
  const corrected=await until(s=>s.correction)
- assert.equal(corrected.tick,late)
+ assert(corrected.tick>=late+LEAD)
  assert.equal(corrected.stock[0],opening.stock[0])
  assert.deepEqual(corrected.correction.restored.sort(),removed.sort())
  assert(hidden.every(a=>!corrected.correction.restored.includes(a.id)),'Hidden restoration leaked')

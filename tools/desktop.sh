@@ -34,6 +34,9 @@ node tools/strategy_test.mjs
 node tools/commander_test.mjs
 node tools/lobby_test.mjs
 node tools/room_test.mjs
+node tools/timeline_test.mjs
+node tools/clone_test.mjs
+node tools/netplay_test.mjs
 node tools/chat_test.mjs
 node tools/islands_test.mjs
 node tools/setup_test.mjs

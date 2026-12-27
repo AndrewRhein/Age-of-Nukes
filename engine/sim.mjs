@@ -36,7 +36,14 @@ const GOD_STOCK=999999,DEFEND_RANGE=4
 import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT,maps} from './roster.mjs'
 import {slots,fit,formations,common} from './formations.mjs'
 export * from './roster.mjs'
-export function rng(seed){return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
+// The match's random numbers. The state rides on the function, so a copied
+// match (engine/clone.mjs) draws the same numbers as the original.
+export function rng(seed){
+ const next=()=>((next.state=(Math.imul(1664525,next.state)+1013904223)>>>0)/4294967296)
+ next.state=seed
+ next.copy=()=>rng(next.state)
+ return next
+}
 const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]],round=x=>Math.round(x*10000)/10000;
 export const basepoints=classic;
 function yieldsTo(unit,other,tick){

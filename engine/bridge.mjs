@@ -6,6 +6,10 @@ import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
+import {readFileSync,writeFileSync,mkdirSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {Timeline} from './timeline.mjs'
+import {clone} from './clone.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
@@ -39,7 +43,7 @@ import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN45 '
+const protocol='AoN46 '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const setupOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?lobby.decode(r.name.slice(protocol.length).split(' ')[0]):null
 const compatible=r=>!!setupOf(r)
@@ -51,7 +55,22 @@ function decode(r){
   ...(Array.isArray(r.players)?{players:r.players.map((p,i)=>({...p,color:setup.seats[i]?.color,team:setup.seats[i]?.team|0}))}:{})}
 }
 const mismatch='Different PC game version. Restart the launcher to update.'
-let nick='Commander',civ=1,key=randomUUID(),generation=0,history=[],next=0,target=0,queue=[],lastNet=0
+// The folder the client keeps its profile in, for the online session file.
+const home=process.argv[4]||''
+const load=name=>{try{return JSON.parse(readFileSync(join(home,name),'utf8'))}catch{return null}}
+const save=(name,v)=>{if(!home)return;try{mkdirSync(home,{recursive:true});writeFileSync(join(home,name),JSON.stringify(v))}catch{}}
+// One lasting identity per installation, so the relay knows a player who
+// comes back after a crash, a closed window or a restarted computer.
+const identity=load('net.json')
+let nick='Commander',civ=1,key=typeof identity?.key==='string'?identity.key:randomUUID(),generation=0,queue=[],lastNet=0
+if(!identity?.key)save('net.json',{key})
+// The online match in progress, kept until it ends or the player leaves.
+const SESSION='session.json'
+let session=load(SESSION)
+if(session&&!(Date.now()-session.at<12*3600e3&&typeof session.code==='string'))session=null
+const forget=()=>{session=null;if(home)try{rmSync(join(home,SESSION),{force:true})}catch{}}
+// Copies of the online match every ten seconds, the last ten of them.
+let tl=null,catchup=0,marks=[]
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
 function fixture(){
@@ -82,16 +101,25 @@ function terrain(){
    // Every oil reserve gets its ground art from the start; fog hides what is unexplored.
    oilFields:[...w.reserves.values()].map(a=>[a.x,a.y])})
 }
-function start(r,id=0,large=false,solo=false){
+function start(r,id=0,large=false,solo=false,resume=false){
  replay=null
+ // Only one match runs at a time; any older relay loop stops here.
+ generation++
  watch=!!r.watch;lost=r.players.map(()=>0);board=[];pulse=[]
  survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
  explored=new Uint8Array(N*N)
  explored.fill(r.reveal===1?108:0)
- lastNet=Date.now();pause=stress;speed=r.speed===2?2:1;queue=[];history=[];next=target=0;lastFx=-1
+ lastNet=Date.now();pause=stress;speed=r.speed===2?2:1;queue=[];lastFx=-1
+ tl=online?new Timeline(room.start,pace()):null
+ marks=[]
+ if(online){session={code:room.code,nick,civ,at:Date.now()};save(SESSION,session)}
+ // A returning player replays the match so far before seeing it.
+ catchup=resume?1:0
  if(stress)fixture()
  if(r.front)front(w)
- terrain();snapshot()
+ // A returning player first replays the match out of sight; the battlefield
+ // appears once it is back to the present.
+ if(!catchup){terrain();snapshot()}
  if(online)sync(generation)
 }
 // Scores measure standing investments in tens of resources. Count
@@ -213,54 +241,117 @@ function snapshot(){
   ...watch?{board,rate:round(rate())}:{},
   // A viewer only needs the news that concerns the whole match.
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
-  surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>3500}
+  surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>2500?Math.floor((Date.now()-lastNet)/1000):0,
+  ping:tl?Math.round(tl.rtt):0,lead:tl?tl.leadAt(tl.clock):0}
  report(news,units)
 }
-async function api(op,extra={}){
- const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(8000)}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
+async function api(op,extra={},timeout=8000){
+ const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(Math.round(timeout))}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
  if(!r.ok)throw Error('Lobby unavailable')
  const v=await r.json();if(v.error)throw Error(v.error);return v
 }
 // Milliseconds of real time per simulation step in an online match.
 const pace=()=>room.speed===2?50:100
-async function sync(gen){
- let q=[],batch='',seq=0,seen=new Set()
- while(gen===generation&&online&&w.win===-1){
-  if(!q.length){q=queue.splice(0,5);batch=randomUUID()}
-  try{
-   const v=await api('sync',{q,batch,after:seq})
-   if(gen!==generation)return
-   lastNet=Date.now();q=[]
-   let rewind=false
-   for(const item of v.orders){
-    seq=item.seq;let id=item.seat+'#'+item.nonce;if(seen.has(id))continue;seen.add(id)
-    const at=Math.max(0,Math.floor((item.stamp-room.start)/pace()))
-    const c=JSON.parse(item.data)
-    history.push({at,seat:item.seat,c})
-    if(at<w.tick||replay&&at<replay.view.tick){
-     replay??={view:w,changed:Infinity}
-     // Chat changes no entity IDs. Other orders can change the order
-     // in which new IDs are assigned, starting with this tick.
-     if(c.kind!=='chat')replay.changed=Math.min(replay.changed,at)
-     if(at<w.tick)rewind=true
-    }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+// What one relay reply says: new orders and the relay's clock.
+function absorb(v,asked){
+ lastNet=Date.now()
+ let rewind=false,earliest=Infinity
+ for(const item of v.orders){
+  link.seq=Math.max(link.seq,item.seq)
+  let c
+  try{c=JSON.parse(item.data)}catch{continue}
+  const at=tl.add(item,c)
+  if(at<0)continue
+  // The lead makes this rare: only a relay that stamps out of order can
+  // deliver an order for a tick already played.
+  if(at<w.tick||replay&&at<replay.view.tick){
+   replay??={view:w,changed:Infinity}
+   // Chat changes no entity IDs. Other orders can change the order
+   // in which new IDs are assigned, starting with this tick.
+   if(c.kind!=='chat')replay.changed=Math.min(replay.changed,at)
+   if(at<w.tick){rewind=true;earliest=Math.min(earliest,at)}
+  }
+ }
+ if(rewind){
+  // Back to the newest copy from before the late order, not the first tick.
+  while(marks.length&&marks.at(-1).tick>earliest)marks.pop()
+  const mark=marks.at(-1)
+  w=mark?clone(mark.world):new World(room);tl.rewind(mark?.tick||0);replay.stable=undefined;rewinds++
+ }
+ // A full page means more is waiting; its clock would claim too much.
+ if(v.orders.length<256)tl.heard(v.clock,asked,Date.now())
+ return v.orders.length===256
+}
+let link={seq:0,sending:false}
+// Pause between polls of the relay.
+const POLL=110
+// A request that takes far longer than usual is lost; ask again.
+const patience=()=>Math.round(Math.min(4000,Math.max(1200,tl.rtt*4+400)))
+const backoff=fails=>sleep(Math.min(2000,60*2**Math.min(fails,6))*(.6+Math.random()*.4))
+// Orders go out the moment they are given, not with the next poll. A lost
+// request is sent again with the same batch, so the relay never adds it twice.
+async function push(gen){
+ if(link.sending)return
+ link.sending=true
+ try{
+  let fails=0
+  while(gen===generation&&online&&queue.length){
+   const q=queue.slice(0,8),batch=randomUUID()
+   for(;;){
+    const asked=Date.now()
+    try{
+     const v=await api('sync',{q,batch,after:link.seq},patience())
+     if(gen!==generation)return
+     queue.splice(0,q.length);absorb(v,asked);break
+    }catch{if(gen!==generation)return;fails++;await backoff(fails)}
    }
-   if(rewind){w=new World(room);next=0;replay.stable=undefined}
-   if(v.orders.length===256)continue
-   target=Math.max(target,Math.floor((v.clock-room.start)/pace()))
-  }catch{await new Promise(r=>setTimeout(r,850))}
-  await new Promise(r=>setTimeout(r,queue.length?5:135))
+  }
+ }finally{link.sending=false}
+}
+// The relay loop. It never gives up while the match is on: lost requests
+// are retried with growing pauses, and a relay that forgets this player
+// is asked to let them back in, under the same identity.
+async function sync(gen){
+ link={seq:0,sending:false}
+ let fails=0,replies=0,reported=0,reportedAt=0
+ while(gen===generation&&online&&w.win===-1){
+  const asked=Date.now()
+  try{
+   const v=await api('sync',{q:[],batch:'',after:link.seq},patience())
+   if(gen!==generation)return
+   fails=0
+   if(absorb(v,asked))continue
+  }catch(e){
+   if(gen!==generation)return
+   fails++
+   if(/room|member|not in/i.test(e.message)&&fails%3===0)await api('join',{code:room.code}).catch(()=>{})
+   await backoff(fails)
+   continue
+  }
+  // Tell the room what this connection needs, when it changes and now and
+  // then, so the order lead keeps up with the slowest player.
+  const need=tl.need(POLL)
+  if(++replies>5&&(Math.abs(need-reported)>=50&&Date.now()-reportedAt>3000||Date.now()-reportedAt>20000)){
+   reported=need;reportedAt=Date.now()
+   queue.push({kind:'lag',what:String(need),ids:[],x:0,y:0,target:0});push(gen)
+  }
+  await sleep(POLL)
  }
 }
 async function handle(m){
  if(m.op==='changes'){changes=true;told.clear();return}
  if(m.op==='resign'&&online){
-  api('sync',{q:[{kind:'giveup',ids:[],x:0,y:0,target:0,what:''}],batch:randomUUID(),after:0}).catch(()=>{})
+  // Sent on its own so it still goes out if the player leaves right away.
+  const batch=randomUUID(),q=[{kind:'giveup',ids:[],x:0,y:0,target:0,what:''}]
+  ;(async()=>{for(let i=0;i<6;i++){try{await api('sync',{q,batch,after:1e9},3000);return}catch{await sleep(500*(i+1))}}})()
+  forget()
   return
  }
  if(m.op==='reset'){
   if(room?.code&&!online)api('leave').catch(()=>{})
-  generation++;w=room=replay=null;online=false;return
+  if(online&&w?.win!==-1)forget()
+  generation++;w=room=replay=tl=null;online=false;return
  }
  if(m.op==='solo'){
   generation++
@@ -284,6 +375,26 @@ async function handle(m){
   const custom=!m.stress&&!m.front
   start({front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
    ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
+ }else if(m.op==='rejoin'){
+  // Back into the online match this installation was playing.
+  if(!session)return send({error:'No match to rejoin.'})
+  let gen=++generation
+  nick=session.nick||m.name||nick;civ=session.civ??civ
+  room={code:session.code}
+  try{
+   let v
+   try{v=await api('join',{code:session.code})}catch{v=await api('poll',{code:session.code})}
+   if(gen!==generation)return
+   if(!v.room?.start||!compatible(v.room))throw Error('That match has ended.')
+   const r=decode(v.room)
+   r.players=lobby.roster(r,r.players,nations)
+   start(r,v.seat,false,false,true)
+  }catch(e){
+   if(gen!==generation)return
+   if(/ended|unavailable|full|started/i.test(e.message))forget()
+   room=null
+   send({error:e.message,resume:session})
+  }
  }else if(m.op==='preview'){
   // Setup screen map preview: terrain only, no units or resources.
   const count=Math.max(2,Math.min(MAX_SEATS,m.count|0||2))
@@ -314,6 +425,7 @@ async function handle(m){
    if(v.room&&!compatible(v.room))throw Error(mismatch)
    if(v.room)v.room=decode(v.room)
    if(gen!==generation)return
+   if(v.room?.start&&online&&w&&room?.code===v.room.code)return
    if(v.room){room=v.room;seat=v.seat;if(room.start){
     // Computer players take their seats after the people who came.
     room.players=lobby.roster(room,room.players,nations)
@@ -337,7 +449,7 @@ async function handle(m){
    // Nobody watching has a side to give orders to.
    if(watch)return
    if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
-   if(online){queue.push(m.data);return}
+   if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)
    // A demolished building stays on the field until the next step reports its
    // death, so its ruins replace it instead of leaving a bare lot.
@@ -346,6 +458,17 @@ async function handle(m){
   if(!online&&m.op==='speed'){speed=[1,2,...watch?[4,8]:[]].includes(m.speed)?m.speed:1;pause=!!m.pause;pulse=[]}
   snapshot()
  }
+}
+// Test hook: a fingerprint of the whole battlefield at one tick, so the
+// multiplayer harness can prove every client simulated the same match.
+const digestAt=+process.env.AON_DIGEST_AT||0
+let rewinds=0
+function digest(world){
+ let h=2166136261>>>0
+ const mix=s=>{for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0}
+ for(const u of [...world.objs].sort((a,b)=>a.id-b.id))mix(u.id+u.k+u.i+u.x.toFixed(4)+u.y.toFixed(4)+Math.round(u.hp*100))
+ for(const p of world.players)mix(p.stock.map(n=>n.toFixed(3)).join())
+ return h.toString(16)
 }
 let buffer=''
 socket.on('data',chunk=>{
@@ -360,19 +483,41 @@ socket.on('data',chunk=>{
 let half=0
 setInterval(()=>{
  if(!w||pause||w.win!==-1)return
+ const began=performance.now()
+ if(online){
+  // Keep time with the relay. Far behind (rejoining, a long freeze) the
+  // match fast-forwards within most of the frame; otherwise one step at a
+  // time, as real time passes.
+  const goal=tl.goal(Date.now())
+  const behind=goal-w.tick
+  if(catchup&&tl.heardAt&&behind<=2){catchup=0;terrain()}
+  for(let t=0;t<behind&&w.win===-1;t++){
+   if(t&&performance.now()-began>(catchup?48:behind>4?40:8))break
+   if(replay&&w.tick===replay.changed)replay.stable=w.last
+   if(w.tick%100===0&&w.tick>(marks.at(-1)?.tick??-1)){marks.push({tick:w.tick,world:clone(w)});if(marks.length>10)marks.shift()}
+   for(const o of tl.due(w.tick))w.command(o.seat,o.c)
+   w.step()
+   if(digestAt&&w.tick===digestAt)send({digest:digest(w),at:w.tick,rewinds})
+  }
+  if(w.win!==-1)forget()
+  // Rejoining: only the progress, twice a second.
+  if(catchup){
+   if(++half%10===0)send({catchup:Math.max(1,Math.min(99,Math.floor(100*w.tick/Math.max(1,goal))))})
+   return
+  }
+  snapshot()
+  return
+ }
  half^=1
  if(speed===1&&half)return
- let times=online?Math.min(50,Math.max(target-w.tick,0)):Math.max(1,speed/2)
- const began=performance.now()
+ let times=Math.max(1,speed/2)
  for(let t=0;t<times&&w.win===-1;t++){
-  if(t&&!online&&performance.now()-began>45)break
-  if(replay&&w.tick===replay.changed)replay.stable=w.last
-  while(next<history.length&&history[next].at<=w.tick){
-   const c=history[next++];w.command(c.seat,c.c)
-  }
+  if(t&&performance.now()-began>45)break
   w.step()
   if(watch)tally()
  }
  if(watch)pulse.push([performance.now(),w.tick])
  snapshot()
 },50)
+// Tell the client about a match it can rejoin, once it is listening.
+socket.on('connect',()=>{if(session)send({resume:{code:session.code}})})
