@@ -46,6 +46,7 @@ const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 var session={}
+var wonder_index=0
 var state={}
 var units={}
 var units_in_view=[]
@@ -76,6 +77,8 @@ var dragging=false
 var pan=false
 var minimoving=false
 var epilogue=0.
+var results_tab=-1
+const Results=preload("res://results.gd")
 var drag_from=Vector2.ZERO
 var origin
 var pipe_start=0
@@ -258,6 +261,7 @@ func network():
    server.stop()
    # From now on a snapshot only carries the units that changed.
    send({"op":"changes"})
+   send({"op":"reuse-fog"})
    if auto_rejoin:continue
    home()
    # The launcher promotes a staged build only after both processes are ready.
@@ -317,6 +321,14 @@ func network():
    if test=="inspect":inspect()
   elif packet is Dictionary:receive(packet)
 
+# The last item of a short row refers to a full row in this packet.
+# Restore independent arrays before handing the snapshot to motion or UI.
+func expand_units(rows,width):
+ for row in rows:
+  if row.size()<width:
+   var source=rows[int(row.pop_back())]
+   row.append_array(source.slice(row.size(),width,1,true))
+
 func receive(p):
  if p.has("error") and rejoining:
   # The match could not be rejoined. Back to the menu, saying why.
@@ -370,6 +382,7 @@ func receive(p):
   rejoining=false
   deck.reset()
   watch.reset()
+  wonder_index=0
   formation="unit"
   intent=""
   motion.reset(p.online)
@@ -396,6 +409,7 @@ func receive(p):
    chatting=false
    match_msg=""
   showing_menu=false
+  results_tab=-1
   vis.battlefield(p)
   index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
@@ -421,6 +435,15 @@ func receive(p):
    for id in units:
     if enemy_building(units[id]):scouted_buildings[id]=units[id]
   if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
+  if p.fog.is_empty():
+   # The bridge omits unchanged frames. Preserve the last pair for
+   # inspection while leaving the textures and visibility image alone.
+   p.fog=state.get("fog","")
+   p.shade=state.get("shade","")
+  else:
+   if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
+   else:vis.set_fog(p.fog,p.shade)
+  if p.has("unitWidth"):expand_units(p.units,int(p.unitWidth))
   state=p
   lap("")
   # Units that did not change keep the very same row.
@@ -430,8 +453,6 @@ func receive(p):
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   lap("  rows")
-  if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
-  else:vis.set_fog(state.fog,state.shade)
   lap("  fog")
   update_intel(fresh,vis.visibility,ending_god)
   lap("  intel")
@@ -458,9 +479,7 @@ func receive(p):
    node.resize(7)
    node[6]=int(d[1])
    nodes[nid]=node
-   if vis.objs.has(nid):
-    vis.remove(nid)
-    vis.plant(node)
+   if vis.objs.has(nid):vis.plant(node)
   units=fresh
   view_dirty=true
   lap("  scenery")
@@ -707,7 +726,7 @@ func _process(dt):
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
  if page=="game" and state:
   var delta=Vector2.ZERO
-  if not chatting and not showing_menu and not deck.tree_open and not desk.page:
+  if results_tab<0 and not chatting and not showing_menu and not deck.tree_open and not desk.page:
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    if delta==Vector2.ZERO:delta=edge_push()
    if delta!=Vector2.ZERO:
@@ -761,7 +780,7 @@ func _process(dt):
   vis.crowd.develop(zoom)
   lap("units")
   dispatch_effects()
-  desk.cue.aircraft(self)
+  desk.cue.finish_frame(self,dt)
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
@@ -856,8 +875,19 @@ func edit(txt,x,y,w,limit,h=38):
 # a title over the cover art, a hanging banner of menu buttons and a
 # setup screen whose every toggle reaches the local match engine.
 const SERIF=preload("res://ui/LiberationSerif-Bold.ttf")
-const MODES=["Standard game","Conquest","City start","Frontline","Benchmark"]
-const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units."]
+const REGICIDE=5
+const DEATH_MATCH=6
+const HILL=7
+const WONDER_RACE=8
+const DEFEND_WONDER=9
+const SPECIAL_MODES=[REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER]
+const MODES=["Standard game","Conquest","City start","Frontline","Benchmark","Regicide","Death Match","King of the Hill","Wonder Race","Defend the Wonder"]
+const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units.",
+ "Keep your crowned command tank alive. Ctrl+H finds it. Lose it or your last producer and you are out.",
+ "Start with a Conquest base, all available technology and 50,000 of each resource.",
+ "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
+ "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
+ "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
 const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the island. Pine forests.","An island ring around a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south."]
 const SIZES=["Small","Medium","Large","Huge"]
 const PLENTY=["Low","Standard","High","Very high"]
@@ -1072,6 +1102,7 @@ func match_mode():
  var mode=int(profile.mode)
  # The city start only builds up seat one, and the benchmark has no players.
  if viewer() and mode in [2,4]:return 0
+ if mode in SPECIAL_MODES:return mode
  return mini(mode,1) if hosting() else mode
 # Frontline is a duel and the benchmark always fills four seats.
 func fixed_match():return match_mode() in [3,4]
@@ -1227,7 +1258,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Standard, Conquest, City start, Frontline or the 2,000-unit benchmark.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle."}
 const SETTING_ROW=54.
 func settings_top():
  return side_panel().end.y-4*SETTING_ROW-8
@@ -1239,6 +1270,9 @@ func settings_panel():
  var floor_era=1 if mode==1 else 0
  var again=func():show_setup(page)
  var modes=[0,1,3] if viewer() else [0,1] if hosting() else [0,1,2,3,4]
+ modes.append_array(SPECIAL_MODES)
+ var rich=mode==DEATH_MATCH
+ var objective=mode in [REGICIDE,HILL,WONDER_RACE,DEFEND_WONDER]
  # Peaceful computer players would never finish a match among themselves.
  var floor_level=1 if viewer() else 0
  var rows=[
@@ -1246,11 +1280,11 @@ func settings_panel():
   ["Map",db.maps,int(profile.map),func(i):profile.map=i;again.call(),fixed_map],
   ["Map size",SIZES,int(profile.size),func(i):profile.size=i;again.call(),fixed_map],
   ["Difficulty",LEVELS.slice(floor_level),maxi(int(profile.level),floor_level)-floor_level,func(i):profile.level=i+floor_level,mode==4],
-  ["Resources",PLENTY,int(profile.resources),func(i):profile.resources=i,fixed_map],
-  ["Starting era",ERAS.slice(floor_era),maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map],
+  ["Resources",["50,000 each"] if rich else PLENTY,0 if rich else int(profile.resources),func(i):profile.resources=i,fixed_map or rich],
+  ["Starting era",ERAS.slice(floor_era),3 if rich else maxi(int(profile.era),floor_era)-floor_era,func(i):profile.era=i+floor_era,fixed_map or rich],
   ["Population limit",POPS.map(func(n):return str(n)),int(profile.pop),func(i):profile.pop=i,fixed_map],
-  ["Victory",VICTORY,int(profile.victory),func(i):profile.victory=i;again.call(),fixed_map],
-  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or int(profile.victory)!=2],
+  ["Victory",[MODES[mode]] if objective else VICTORY,0 if objective else int(profile.victory),func(i):profile.victory=i;again.call(),fixed_map or objective],
+  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(profile.minutes),func(i):profile.minutes=i,fixed_map or objective or int(profile.victory)!=2],
   ["Reveal map",REVEAL,2 if viewer() else int(profile.reveal),func(i):profile.reveal=i,fixed_map or viewer()],
   ["Game speed",SPEEDS,int(profile.speed),func(i):profile.speed=i,fixed_map],
  ]
@@ -1263,7 +1297,8 @@ func settings_panel():
   label(row[0],x,y,w,18,12,FADE)
   var opt=choice(row[1],row[2],x,y+18,w,row[3],32)
   opt.disabled=row[4]
-  opt.tooltip_text=SETTING_TIPS[row[0]]
+  var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
+  opt.tooltip_text=MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
  heading(db.maps[int(profile.map)] if mode!=3 else db.maps[0],r.position.x+16,r.position.y+5,r.size.x-32,20)
  var about=label(MAP_INFO[int(profile.map)] if int(profile.map)<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
@@ -1276,6 +1311,7 @@ func start_setup():
   2:play(true,false)
   3:play(false,false,true,true)
   4:play(false,true)
+  REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER:play(false,false,false,false,match_mode())
 # Everything a room needs, in the form the match engine keeps it.
 func room_options():
  var teams=seat_teams()
@@ -1399,7 +1435,7 @@ func draw_home():
   hud.draw_line(Vector2(cx+s*170,ty),Vector2(cx+s*330,ty),GOLD,2.)
   hud.draw_circle(Vector2(cx+s*336,ty),3.5,GOLD)
 
-func play(city,stress,conquest=false,front=false):
+func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
  clear()
  page="loading"
@@ -1415,7 +1451,7 @@ func play(city,stress,conquest=false,front=false):
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true
- options.merge({"op":"solo","front":front,"conquest":conquest,"city":city,"stress":stress})
+ options.merge({"op":"solo","mode":mode,"front":front,"conquest":conquest,"city":city,"stress":stress})
  send(options)
 
 func inspect():
@@ -1488,7 +1524,7 @@ func launch_demo(k,amount,release=true):
   vis.fx.blast(target,k,now+.7)
  else:vis.fx.fire(start,target,k,{"born":now,"launcher":vis.launcher_length(shot)})
  inspect_firing+=1
- desk.cue.play(self,"tank")
+ desk.cue.play(self,desk.cue.weapon(k))
 
 # ---------------------------------------------------------------- multiplayer
 func open_lobby():
@@ -1506,6 +1542,7 @@ func request(action,args={}):
  busy=true
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
+ results_tab=-1
  send({"op":"reset"})
  showing_menu=false
  state={}
@@ -1540,6 +1577,14 @@ func lobby_ui():
  clear()
  if in_room():room_ui()
  else:browser_ui()
+func room_mode(r):
+ match r.get("victory",""):
+  "hill":return MODES[HILL]
+  "wonder":return MODES[WONDER_RACE]
+  "defend":return MODES[DEFEND_WONDER]
+ if r.get("regicide",false):return "Regicide"
+ if r.get("deathMatch",false):return "Death Match"
+ return "Conquest" if r.conquest else "Standard"
 func browser_ui():
  heading("Multiplayer",26,14,size.x*.5,28)
  var r=Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM)
@@ -1562,7 +1607,7 @@ func browser_ui():
  if list.is_empty():label("No games listed. Host a game to invite friends." if status=="" else "",x,y+40,w,32,17,FADE)
  for room in list.slice(0,int((r.end.y-y-10)/44)):
   label(room.name,x+at[0],y,w*.28,36,17)
-  label("Conquest" if room.conquest else "Standard",x+at[1],y,w*.13,36,15,FADE)
+  label(room_mode(room),x+at[1],y,w*.13,36,15,FADE)
   label(db.maps[int(room.map)]+"   ·   "+SIZES[int(room.size)],x+at[2],y,w*.21,36,15,FADE)
   var seats=room.get("seats",[])
   var bots=seats.filter(func(s):return s.bot).size()
@@ -1609,8 +1654,8 @@ func room_ui():
  label(MAP_INFO[int(r.map)],x,side.position.y+34,w,20,13,FADE)
  ask_preview(int(r.map),int(r.size),seats.map(func(s):return int(s.team)))
  var y=side.position.y+56+room_map_height()+4
- var facts=[["Mode",MODES[1] if r.conquest else MODES[0]],["Map size",SIZES[int(r.size)]],["Resources",PLENTY[int(r.resources)]],
-  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
+ var facts=[["Mode",room_mode(r)],["Map size",SIZES[int(r.size)]],["Resources","50,000 each" if r.get("deathMatch",false) else PLENTY[int(r.resources)]],
+  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",room_mode(r) if r.victory in ["regicide","hill","wonder","defend"] else VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
   ["Reveal map",REVEAL[int(r.reveal)]],["Game speed",SPEEDS[int(r.speed)-1]],["Computer",LEVELS[int(r.level)]]]
  for j in facts.size():
   var fx=x+w/3.*(j%3)
@@ -1651,6 +1696,7 @@ func friendly(seat):
  var allies=session.get("allies",[])
  return seat>=0 and int(seat)<allies.size() and int(session.seat)<allies.size() and allies[int(seat)]==allies[int(session.seat)]
 func unit_name(u):
+ if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
  return units.get(selected[0]) if selected else null
@@ -1664,14 +1710,14 @@ var delete_held=-1.
 var delete_wait=0.
 func delete_one():
  if watch.on():return false
- var mine=selected.filter(func(id):return units.has(id) and own(units[id]))
+ var mine=selected.filter(func(id):return units.has(id) and own(units[id]) and not units[id][0] in state.get("commandTanks",[]))
  if mine.is_empty():
   delete_held=-1.
   return false
  var id=mine.back()
  send({"op":"command","data":{"kind":"delete","what":"","ids":[id],"x":0,"y":0,"target":0,"queue":false,"attack":false}})
  selected.erase(id)
- desk.cue.play(self,"build",null,.7)
+ desk.cue.play(self,"build",null,.95)
  refresh()
  return true
 func repeat_delete(dt):
@@ -1796,6 +1842,24 @@ func set_place(k):
  attack=false
  checked=Vector2(-1,-1)
  check={}
+# Keep command order in the original array. Index membership only for
+# the duration of a multi-unit operation so in-place edits stay visible.
+func id_set(ids):
+ var found={}
+ for id in ids:found[id]=true
+ return found
+
+func select_box(rect,add):
+ survey=0
+ if not add:selected=[]
+ var existing=id_set(selected)
+ # Unit IDs are unique within a snapshot, so only the old selection
+ # needs to be checked during a Shift-drag.
+ for id in units:
+  var u=units[id]
+  if existing.has(id) or not own(u) or u[1]=="fpv" or db.types[u[1]].get("b",false):continue
+  if rect.has_point(band(u)[0]):selected.append(id)
+
 # Control groups, AOE2 style: Ctrl+number stores the selection (Ctrl+Shift
 # adds to the group), the number selects the group, Shift+number adds it to
 # the selection, and pressing the number twice quickly centres the camera.
@@ -1805,8 +1869,11 @@ func control_group(key,assign,add):
  var n=key-KEY_0
  if assign:
   var list=groups.get(key,[]).duplicate() if add else []
+  var taken=id_set(list)
   for id in selected:
-   if not list.has(id) and units.has(id) and own(units[id]):list.append(id)
+   if taken.has(id) or not units.has(id) or not own(units[id]):continue
+   taken[id]=true
+   list.append(id)
   if list:groups[key]=list
   else:groups.erase(key)
   deck.flash("Group %d: %d selected"%[n,list.size()] if list else "Group %d cleared"%n)
@@ -1821,8 +1888,9 @@ func control_group(key,assign,add):
  set_place("")
  survey=0
  if add:
+  var existing=id_set(selected)
   for id in members:
-   if not selected.has(id):selected.append(id)
+   if not existing.has(id):selected.append(id)
  else:selected=members.duplicate()
  if again:
   var sum=Vector2.ZERO
@@ -1833,6 +1901,7 @@ func select_all(mode):
  selected=[]
  for u in units.values():
   if u[1]=="fpv" or not own(u) or db.types[u[1]].get("b",false):continue
+  if mode=="army" and u[0] in state.get("commandTanks",[]):continue
   if mode=="army" and db.types[u[1]].category!="Civil" or mode=="workers" and u[1]=="worker":selected.append(int(u[0]))
   if mode=="idle" and u[1]=="worker" and u[15]=="idle":
    selected=[int(u[0])]
@@ -1857,15 +1926,32 @@ func headquarters():
  if fallback:
   deck.focus_id(deck.choose_next(fallback,selected.front() if selected else 0))
   deck.flash("Rebuild HQ with a worker under Military.")
+func show_results(tab):
+ if not state or state.win==-1 or not state.has("results"):return
+ if tab>=0 and desk.page:
+  desk.page=""
+  desk.regions.clear()
+  ui.visible=true
+ results_tab=tab
+ pan=false
+ minimoving=false
+ dragging=false
+ ui_tag=""
+ refresh()
+
 # A slim banner under the top bar, so the battlefield stays in view.
 func result_rect():
- var w=minf(size.x-24.,660.)
+ var w=minf(size.x-24.,852.)
  return Rect2((size.x-w)*.5,44,w,86)
 func result_title():
  if watch.on():return watch.title()
  if state.win==-1:return "Eliminated"
  return "Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
 func result_note():
+ if state.get("wonder",{}).get("decided",false):
+  if state.win==-2:return "Opposing Wonders reached the finish together."
+  return "A Wonder survived for five minutes." if state.wonder.hold else "A Wonder was completed."
+ if state.has("hill") and state.hill.held>=state.hill.goal:return "King of the Hill   ·   The center was held for three minutes."
  if state.win!=-1:return "The whole map is open. Look around as long as you like."
  return "Your teammate is still fighting." if session.get("teams",false) else "The others are still fighting. You can keep watching."
 func refresh():
@@ -1889,9 +1975,15 @@ func refresh():
   return
  if finished:
   set_place("")
+  if results_tab>=0:
+   Results.new().build(self)
+   return
   var r=result_rect()
-  label(result_title(),r.position.x+22,r.position.y+8,220,40,27,GOLD)
-  label(result_note(),r.position.x+22,r.position.y+48,r.size.x-230,26,15,FADE)
+  var ready=state.win!=-1 and state.has("results")
+  var width=r.size.x-(382 if ready else 230)
+  label(result_title(),r.position.x+22,r.position.y+8,width,40,27,GOLD)
+  label(result_note(),r.position.x+22,r.position.y+48,width,26,15,FADE)
+  if ready:button("Results",r.end.x-342,r.position.y+21,146,43,show_results.bind(0)).tooltip_text="Match results   ·   Tab"
   button("Leave match",r.end.x-184,r.position.y+21,164,43,end_match,true)
   return
  if chatting:
@@ -1926,17 +2018,19 @@ func footprint(u):
  if u[1]=="airport" and vis.facing(u)%2:return Vector2(d.size,d.span)
  return Vector2(d.get("span",d.size),d.size)
 
-func hit(p,u):
- var pos=Vector2(u[3],u[4])
+const PICK_MIN=11.
+const PICK_WIDE=21.
+
+func hit(p,u,ground=null):
  var d=db.types[u[1]]
  if d.get("b",false):
-  var rel=(at(p)-pos).abs()
+  var rel=((at(p) if ground==null else ground)-Vector2(u[3],u[4])).abs()
   var extent=footprint(u)*.5
   if rel.x>extent.x or rel.y>extent.y:return INF
   return (499. if u[1]=="gate" else 500.)+rel.length()
  var shape=band(u)
  var r=(p-shape[0]+Vector2(0,shape[1]*.4)).length()
- return r if r<maxf(11.,zoom*(21 if vis.lengths.has(u[1]) or d.get("armor",false) else 12)) else INF
+ return r if r<maxf(PICK_MIN,zoom*(PICK_WIDE if vis.lengths.has(u[1]) or d.get("armor",false) else 12.)) else INF
 func visible_resource(id):
  if not nodes.has(id) or not vis.objs.has(id):return false
  var n=nodes[id]
@@ -1945,17 +2039,35 @@ func visible_resource(id):
 func pick(p):
  var best=-1
  var score=INF
- for u in units.values():
-  if not vis.objs.has(int(u[0])):continue
+ # Screen X depends only on world X minus Z. Test that strip first
+ # against the displayed rig, including interpolated ships and aircraft.
+ # Leave a small margin for projection rounding at the map edges.
+ var tile=at(p)
+ var column=tile.x-tile.y
+ var reach=maxf(PICK_MIN/zoom,PICK_WIDE)/20.+.001
+ for id in units:
+  var rig=vis.objs.get(id)
+  if rig==null:continue
+  var u=units[id]
   if u[1]=="fpv" and own(u):continue
-  var f=hit(p,u)
-  if f<score:best=int(u[0]);score=f
+  if not db.types[u[1]].get("b",false):
+   # Crowd rigs only sync their root in band(). For those units test
+   # the entire interpolated column range, including extrapolation.
+   var moving=rig.get("place")
+   if moving and moving.a!=null:
+    var start=float(moving.a[3]-moving.a[4])
+    var end=lerpf(start,float(moving.b[3]-moving.b[4]),1.4)
+    if column<minf(start,end)-reach or column>maxf(start,end)+reach:continue
+   else:
+    var pos:Vector3=rig.root.position
+    if absf(pos.x-pos.z-column)>reach:continue
+  var f=hit(p,u,tile)
+  if f<score:best=id;score=f
  if best==-1 and resource_grid:
   var depth=-INF
   var highest=-INF
-  var tile=at(p)
   var ray_origin=Vector3(tile.x,0.,tile.y)+VIEW_OFFSET*6.
-  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom):
+  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom,vis.detailed_nature):
    if not visible_resource(id):continue
    var n=nodes[id]
    # On this downward orthographic ray the highest intersection is
@@ -2007,7 +2119,7 @@ func choose(p,double=false):
   elif not add or own(u):
    if add and selected and (not own(one()) or db.types[one()[1]].get("b",false)!=db.types[u[1]].get("b",false) or db.types[u[1]].get("b",false) and u[1]!=one()[1]):selected=[]
    selected.append(id)
-  if own(u):desk.cue.play(self,"order",null,1.25,-3.)
+  if own(u):desk.cue.play(self,"select")
  refresh()
 func pipe_point(j):
  return Vector2(int(j)%vis.mapn+.5,floori(j/float(vis.mapn))+.5)
@@ -2086,10 +2198,18 @@ func _unhandled_input(e):
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
   if chatting:return
+  if results_tab>=0:
+   match e.keycode:
+    KEY_TAB,KEY_ESCAPE:show_results(-1)
+    KEY_LEFT:show_results(posmod(results_tab-1,Results.TABS.size()))
+    KEY_RIGHT:show_results((results_tab+1)%Results.TABS.size())
+   return
+  if not showing_menu and state.win!=-1 and e.keycode==KEY_TAB:show_results(0);return
   if not showing_menu and desk.key(e):return
   if not showing_menu and not state.dead and state.win==-1:
    if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat(e.shift_pressed);return
    if e.keycode==KEY_F2:deck.toggle_tree();return
+   if e.keycode==KEY_F5:deck.toggle_nation();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
     return
@@ -2102,6 +2222,15 @@ func _unhandled_input(e):
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
+  if e.keycode==KEY_H and e.ctrl_pressed and state.has("wonder"):
+   visit_wonder()
+   return
+  if e.keycode==KEY_H and e.ctrl_pressed and state.has("hill"):
+   center_at(Vector2(state.hill.x,state.hill.y))
+   return
+  if e.keycode==KEY_H and e.ctrl_pressed and state.has("commandFocus"):
+   deck.focus_id(int(state.commandFocus))
+   return
   if deck.hotkey(e):return
   match e.keycode:
    KEY_SPACE,KEY_P:flip()
@@ -2123,13 +2252,13 @@ func _unhandled_input(e):
   if digit>=0:
    control_group(digit,e.ctrl_pressed or e.meta_pressed,e.shift_pressed)
    return
- if page not in ["game","inspect"] or showing_menu or chatting:return
+ if page not in ["game","inspect"] or showing_menu or chatting or results_tab>=0:return
  if e is InputEventMouseMotion:
   mouse=e.position
   if pan:
    if page=="inspect":spin+=e.relative.x*.009
    else:watch.manual();focus=at(size*.5-e.relative).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn);move_camera()
-  if minimoving:focus=mini_click(mouse);move_camera()
+  if minimoving:center_at(mini_click(mouse))
  if not e is InputEventMouseButton:return
  mouse=e.position
  if page=="game" and state and not deck.tree_open and desk.mouse(e):return
@@ -2138,7 +2267,7 @@ func _unhandled_input(e):
   return
  if e.button_index==MOUSE_BUTTON_MIDDLE or page=="inspect" and e.button_index==MOUSE_BUTTON_LEFT:pan=e.pressed
  if page=="game" and state and e.pressed and (mouse.y>=size.y-panel_y or mouse.y<32):
-  if not over() or deck.map_area.has_point(mouse) and e.button_index==MOUSE_BUTTON_LEFT:deck.press(e)
+  if not over() or deck.on_map(mouse) and e.button_index==MOUSE_BUTTON_LEFT:deck.press(e)
   return
  if page=="game" and state and watch.on():
   watch_click(e)
@@ -2207,11 +2336,7 @@ func finish_drag(e):
   var corner=screen(drag_from)
   if mouse.distance_to(corner)<5:choose(mouse)
   else:
-   var rect=Rect2(corner,mouse-corner).abs()
-   survey=0
-   if not e.shift_pressed:selected=[]
-   for u in units.values():
-    if own(u) and u[1]!="fpv" and not db.types[u[1]].get("b",false) and rect.has_point(band(u)[0]) and not selected.has(int(u[0])):selected.append(int(u[0]))
+   select_box(Rect2(corner,mouse-corner).abs(),e.shift_pressed)
    refresh()
 
 func _input(e):
@@ -2259,6 +2384,16 @@ func padlock(p):
  hud.draw_arc(p,13.,0.,TAU,28,GOLD,1.5,true)
  hud.draw_arc(p+Vector2(0,-2),4.,PI,TAU,14,GOLD,2.,true)
  box(p.x-6,p.y-2,12,9,GOLD)
+# Use the displayed pose so the crown follows motion between snapshots.
+func draw_command_tanks():
+ for number in state.commandTanks:
+  var id=int(number)
+  if not units.has(id) or not vis.objs.has(id):continue
+  var shape=band(units[id])
+  var p=shape[0]-Vector2(0,shape[1]+20.)
+  hud.draw_circle(p,12.,Color("0a141ae8"))
+  hud.draw_colored_polygon([p+Vector2(-8,-4),p+Vector2(-4,0),p+Vector2(0,-7),p+Vector2(4,0),p+Vector2(8,-4),p+Vector2(6,5),p+Vector2(-6,5)],GOLD)
+
 func diamond(a,dim,color):
  var corners=[]
  for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:corners.append(screen(a+dim*v*.5))
@@ -2378,11 +2513,14 @@ func paint():
    if on_screen(v,30):
     diamond(v,Vector2.ONE,tint)
     caption("×",screen(v)+Vector2(-7,6),21,tint)
+ # Avoid scanning the entire army once per visible rig. Small selections
+ # and nearly empty views are cheaper to check directly.
+ var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
   if u[1]=="gate" and u.size()>34 and u[34] and u[34].locked:padlock(screen(Vector2(u[3],u[4]))-Vector2(0,34*zoom))
-  var sel=id in selected
+  var sel=id in marked
   if not sel and id!=hover and u[7]>=u[8] and u[9]==0:continue
   var d=db.types[u[1]]
   # The batches carry the bars and rings of soldiers and vehicles.
@@ -2424,6 +2562,12 @@ func paint():
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
    hud.draw_circle(end,5,GOLD)
+ if state.has("hill"):
+  var objective=state.hill
+  var radius=objective.radius*sqrt(2.)*20.*zoom
+  draw_hill(hud,screen(Vector2(objective.x,objective.y)),radius,radius*.5,false)
+ if state.has("wonder"):draw_wonders()
+ if state.has("commandTanks"):draw_command_tanks()
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
  if dragging:
@@ -2458,6 +2602,7 @@ func paint():
   note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
  var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
  var extra=22 if forecast else 0
+ if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   Ctrl+H finds your command tank"
  if note:
   box(12,42,470,34+extra,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
@@ -2469,7 +2614,7 @@ func paint():
   box(12,size.y-panel_y-72,180,22,INK)
   caption("TEAM ONLY",Vector2(21,size.y-panel_y-56),13,Color("88e2b9"))
  if state.get("chat",[]):draw_chat(105+extra)
- draw_strategic()
+ draw_strategic(not note.is_empty())
 
 # Everything that draws writes to hud. Lend that name to another canvas.
 func on_canvas(canvas,draw):
@@ -3554,7 +3699,80 @@ func snap_qa(kind):
   get_viewport().get_texture().get_image().save_png(OS.get_environment("IT_CAPTURE")+"/"+test+"-"+kind+".png")
 
 
-func draw_strategic():
+func draw_wonders():
+ var bounds=Rect2(Vector2.ZERO,size).grow(90.)
+ for site in state.wonder.sites:
+  var point=screen(Vector2(site.x,site.y),3.8)-Vector2(0,15)
+  if not bounds.has_point(point):continue
+  box(point.x-87,point.y-13,174,26,INK)
+  deck.wonder_star(hud,point-Vector2(70,0),10.,vis.palette[int(site.i)])
+  caption(wonder_clock(site),point+Vector2(-52,5),14,GOLD,136)
+
+func visit_wonder():
+ var sites=state.wonder.sites
+ if sites:
+  var site=sites[wonder_index%sites.size()]
+  wonder_index=(wonder_index+1)%sites.size()
+  center_at(Vector2(site.x,site.y))
+  return
+ for u in units.values():
+  if own(u) and u[1]=="university" and not u[9]:
+   deck.focus_id(int(u[0]))
+   return
+ deck.flash("Build a University in the 2000s or later.")
+
+func wonder_clock(site):
+ if state.tick>=site.end:return "Complete"
+ var building=state.tick<site.ready
+ var seconds=maxi(0,ceili(((site.ready if building else site.end)-state.tick)*.1))
+ return "%s   %d:%02d"%["Building" if building else "Defending",int(seconds/60),seconds%60]
+
+func wonder_status():
+ var plan=state.wonder
+ if not plan.sites:
+  return ("Defend" if plan.hold else "Race")+"   ·   Start a Wonder at a University   ·   Ctrl+H"
+ var first=plan.sites[0]
+ var name=session.players[int(first.i)].name.left(16)
+ if plan.sites.size()>1 and plan.sites[1].end==first.end:name="Joint lead"
+ return "Wonder   ·   %s   ·   %s   ·   Ctrl+H"%[name,wonder_clock(first)]
+
+func hill_status(h):
+ var side=int(h.side)
+ var owner="Neutral"
+ if side>=100:owner="Team %d"%(side-100)
+ elif side>=0:owner=session.players[side].name.left(18)
+ var remaining=ceili((h.goal-h.held)/10.)
+ var status="   ·   Contested" if h.contested else ""
+ return "Hill   ·   %s%s   ·   %d:%02d   ·   Ctrl+H"%[owner,status,int(remaining/60),remaining%60]
+
+# The same tile circle projected onto the battlefield and minimap. Only
+# the public owner is used, so no unit in fog acquires a marker.
+func draw_hill(canvas,point,rx,ry,mini):
+ var h=state.hill
+ var tint=Color("ff994e") if h.contested else GOLD
+ if not h.contested and h.side>=0:
+  var seat=session.allies.find(h.side)
+  if seat>=0:tint=vis.palette[seat].lightened(.25)
+ canvas.draw_set_transform(point,0.,Vector2(1.,ry/rx))
+ canvas.draw_arc(Vector2.ZERO,rx,0,TAU,96,Color("08131ccc"),4. if mini else 6.,true)
+ canvas.draw_arc(Vector2.ZERO,rx,0,TAU,96,tint,2. if mini else 3.,true)
+ if h.held>0:
+  canvas.draw_arc(Vector2.ZERO,rx+3. if mini else rx+7.,-PI*.5,-PI*.5+TAU*h.held/h.goal,96,Color.WHITE,2.,true)
+ canvas.draw_set_transform(Vector2.ZERO)
+
+# Leave the right edge for player controls or the spectator table.
+# On narrow screens move below field messages while a build hint is up.
+func objective_rect(has_note):
+ var x=size.x-470-(watch.W+8 if watch.on() else 304)
+ var y=42.
+ if has_note and x<490:y=size.y-panel_y-(114 if chatting else 40)
+ return Rect2(x,y,458,30)
+
+func draw_strategic(has_note=false):
+ if (state.has("hill") or state.has("wonder")) and state.win==-1 and not state.dead:
+  var r=objective_rect(has_note)
+  box(r.position.x,r.position.y,r.size.x,r.size.y,INK)
+  caption(wonder_status() if state.has("wonder") else hill_status(state.hill),r.position+Vector2(12,21),15,GOLD,434)
  var banners=[]
  var deadline=state.get("deadline")
  if deadline and deadline.end>state.tick:

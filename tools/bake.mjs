@@ -16,7 +16,7 @@ const queue=process.env.NATIONS==='none'?[]:nationArt.slice()
 const bakeOne=key=>new Promise((ok,fail)=>spawn(process.execPath,['tools/bake_nation.mjs',key],{stdio:'inherit'}).on('exit',code=>code?fail(Error('Nation bake failed: '+key)):ok()))
 // Two run beside this one, which keeps both cores of the release machine busy
 // to the end; more where there is memory for it (up to 3 GB each).
-const side=Array.from({length:Math.max(2,Math.floor(os.totalmem()/3.5e9)-1)},async()=>{while(queue.length)await bakeOne(queue.shift())})
+const side=Array.from({length:Math.max(1,Math.min(os.availableParallelism(),Math.max(2,Math.floor(os.totalmem()/3.5e9)-1)))},async()=>{while(queue.length)await bakeOne(queue.shift())})
 const {blobs,seen,encode}=mesher(),catalog={}
 const rounds=bakeKit(types,catalog,encode)
 for(let [k,m] of Object.entries(models)){

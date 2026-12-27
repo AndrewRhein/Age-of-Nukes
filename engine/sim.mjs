@@ -17,7 +17,7 @@ import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {begin,afterBuild,buildDistance,clearWay} from './construction.mjs'
+import {begin,afterBuild,buildDistance,clearWay,reservedSites} from './construction.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
@@ -58,6 +58,15 @@ export class World{
  this.allowGod=allowGod&&!room.code
  useSize(this.n=mapEdge(room))
  this.islands=islandMap(room.map)
+ if(room.victory==='wonder'||room.victory==='defend'){
+  this.wonder={cost:[0,800,600,0,1000],duration:180*T,hold:room.victory==='defend'?300*T:0,sites:[]}
+ }
+ if(room.victory==='hill'){
+  // Keep the terrain intact. On the two lake maps include the banks,
+  // so ground forces approaching from any direction can hold the zone.
+  const lake=room.map===2?23:room.map===4?15:0
+  this.hill={x:mid,y:mid,radius:9+Math.ceil(lake*N/208),side:-1,contested:false,held:0,goal:180*T}
+ }
  // Alliance key per seat: teammates share one, free-for-all seats keep their own.
  this.alliance=alliances(room)
  this.teams=new Set(this.alliance).size<this.alliance.length
@@ -95,6 +104,7 @@ export class World{
  }
  for(let h=0;h<3;h++)this.add(i,'rifle',x+2.6+h*.98,y+5.2-h*.83);
  let armor=this.add(i,'tank',x+6,y+3);armor.angle=-.37;
+ if(room.regicide){p.commandTank=armor.id;armor.stance='stand'}
  let best=1e6,sx,sy;
  for(let j=0;j<N*N;j++){
  let X=j%N+.5,Y=Math.floor(j/N)+.5;
@@ -199,7 +209,8 @@ export class World{
   // The fourth choice is Modern Day with every technology already known.
   const start=clamp(room.era|0,0,3),era=Math.min(2,start)
   for(const p of this.players){
-   if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
+   if(room.deathMatch)p.stock.fill(50000)
+   else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
    if(era>p.era){
     setEpoch(p,era)
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
@@ -469,6 +480,7 @@ export class World{
   return
  }
  if(!a)return;
+ if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
  if(a.q.length>=QUEUE_LIMIT)return this.note(i,'Production queue full');
@@ -612,6 +624,7 @@ export class World{
  }else if(kind==='delete'){
    // One unit or building per command, like the Delete key in the client.
    const o=units.at(-1)
+   if(o.id===p.commandTank)return this.note(i,'Protect your command tank. Resign to leave the match.')
    if(o.passengers?.length)this.unload(o)
    if(o.plan)price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
    o.hp=0
@@ -670,7 +683,10 @@ export class World{
  // leaves busy workers and their queues alone.
  fieldLoad(u){
   let n=0
-  for(const o of this.owned)if(o.k==='field'&&o.build&&o.hp>0&&o.crew===u.id)n++
+  for(const id of reservedSites(this,u)){
+   const o=this.ids[id]
+   if(o?.k==='field'&&o.build&&o.hp>0&&o.i===u.i)n++
+  }
   return n
  }
  assignField(builders,o,queue){
@@ -1187,7 +1203,10 @@ export class World{
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
- }else if(u.job==='return'){unloadCargo(p,u,this.tick);this.gather(u)}
+ }else if(u.job==='return'){
+  this.results?.earn(p.id,u.carry,u.cargo)
+  unloadCargo(p,u,this.tick);this.gather(u)
+ }
  }
  fire(u,t){
   const p=this.players[u.i],d=spec(p,u.k);if(d.oneWay)return strategic.detonate(this,u,t)
@@ -1309,7 +1328,7 @@ export class World{
  if(u.job==='drop'){transport.dropStep(this,u);return}
  if(u.job==='mine'){mines.lay(this,u);return}
  if(u.job==='fish'){
-  if(++u.busy===10){p.stock[0]+=2;p.record.income+=2;u.busy=0}
+  if(++u.busy===10){p.stock[0]+=2;p.record.income+=2;this.results?.earn(p.id,0,2);u.busy=0}
   return
  }
  if(u.job==='trade'){tradeStep(this,u);return}
@@ -1432,6 +1451,12 @@ export class World{
  settleDefeats(){
   for(const p of this.players){
    if(p.dead)continue
+   if(!p.forfeit&&this.room.regicide){
+    const tank=this.ids[p.commandTank]
+    // Passenger casualties normally resolve just after victory. Count a
+    // sunken carrier now so simultaneous command losses still draw.
+    if(!tank||tank.hp<=0||tank.inside&&!(this.ids[tank.inside]?.hp>0))p.forfeit='lost the command tank'
+   }
    if(!p.forfeit&&this.victory==='hq'&&!this.seated(p))p.forfeit='lost the headquarters'
    if(!p.forfeit){
     if(p.hq.hp>0&&!p.hq.build)continue
@@ -1444,6 +1469,7 @@ export class World{
     }
    }
    p.dead=true
+   this.results?.close(this,p)
    for(const a of this.owned)if(a.i===p.id)a.hp=0
    this.note(-1,p.name+' '+(p.forfeit||'lost the last unit producer'))
   }
@@ -1462,6 +1488,63 @@ export class World{
   const best=live.reduce((a,b)=>side(b)>side(a)?b:a)
   for(const p of live)if(!this.allied(p.id,best.id))p.forfeit='was outscored at the time limit'
  }
+ // Expand an existing university. Its ID stays private, even though
+ // every commander knows the project location and both deadlines.
+ startWonder(p,a){
+  const plan=this.wonder
+  if(!plan||a.k!=='university'||a.plan||a.build||a.i!==p.id||a.hp<=0)return
+  if(p.wonderId)return this.note(p.id,'A Wonder is already underway.')
+  if(!p.god){
+   if(plan.cost.some((v,j)=>p.stock[j]<v))return this.note(p.id,'Insufficient supplies for a Wonder.')
+   plan.cost.forEach((v,j)=>p.stock[j]-=v)
+  }
+  const ready=this.tick+plan.duration
+  p.wonderId=a.id
+  plan.sites.push({i:p.id,x:a.x,y:a.y,ready,end:ready+plan.hold})
+  plan.sites.sort((a,b)=>a.end-b.end||a.i-b.i)
+  strategic.announce(this,p.name+' has started a Wonder!')
+ }
+ // The first deadline can belong to multiple seats. Resolve them together
+ // after damage, resignations and producer losses, never by command order.
+ scoreWonders(live){
+  const plan=this.wonder
+  plan.sites=plan.sites.filter(site=>{
+   const p=this.players[site.i]
+   if(p.dead||!this.ids[p.wonderId]){
+    delete p.wonderId
+    strategic.announce(this,p.name+' lost the Wonder.')
+    return false
+   }
+   if(this.win===-1&&plan.hold&&this.tick===site.ready)strategic.announce(this,p.name+' completed a Wonder. Five minutes to stop it!')
+   return true
+  })
+  const first=plan.sites[0]
+  if(this.win!==-1||!first||this.tick<first.end||live.every(p=>this.allied(p.id,live[0].id)))return
+  this.win=plan.sites.some(s=>s.end===first.end&&!this.allied(first.i,s.i))?-2:first.i
+  plan.decided=true
+ }
+ // Resolve after casualties, transport losses and producer defeat. Only
+ // the public alliance and clock leave the simulation, never unit IDs.
+ scoreHill(live){
+  const h=this.hill
+  let side=-1,contested=false,present=false
+  for(const u of this.army){
+   if((u.x-h.x)**2+(u.y-h.y)**2>h.radius**2)continue
+   const d=types[u.k]
+   if(!d.damage||d.civilian||d.sea||d.air)continue
+   const key=this.alliance[u.i]
+   if(key===h.side)present=true
+   if(side<0)side=key
+   else if(side!==key)contested=true
+  }
+  h.contested=contested
+  if(!present){
+   h.side=contested?-1:side
+   h.held=0
+  }
+  if(!contested&&side>=0&&++h.held>=h.goal)
+   this.win=live.find(p=>this.alliance[p.id]===side).id
+ }
  ai(p){commandBase(this,p)}
  step(){
  if(this.win!==-1)return;
@@ -1477,6 +1560,7 @@ export class World{
   p.taxCarry+=income(p)
   const earned=Math.floor(p.taxCarry/(60*T))
   p.stock[MONEY]+=earned;p.record.income+=earned
+  if(earned)this.results?.earn(p.id,MONEY,earned)
   p.taxCarry-=earned*60*T
  }
  // Computer players think once every two seconds, each on its own tick.
@@ -1535,7 +1619,12 @@ export class World{
  const yieldA=yieldsTo(a,b,this.tick),yieldB=yieldsTo(b,a,this.tick)
  if(!yieldA&&!yieldB)continue
  let dx=a.x-b.x,dy=a.y-b.y;if(!dx&&!dy)dx=.1;
- let gap=Math.hypot(dx,dy),limit=(reach(a,-dx,-dy)+reach(b,dx,dy))*(a.move||b.move?.94:.72);
+ // Most broad-phase pairs cannot touch even nose to nose. Test only
+ // after earlier corrections, then share the exact gap for both hulls.
+ const clearance=a.move||b.move?.94:.72
+ const max=(a.radius+b.radius+(a.ext||0)+(b.ext||0))*clearance+.00001
+ if(dx*dx+dy*dy>max*max)continue
+ const gap=Math.hypot(dx,dy),limit=(reach(a,-dx,-dy,gap)+reach(b,dx,dy,gap))*clearance
  let push=(limit-gap)*.13;
  if(push>0)for(let o of [a,b]){
  if(o===a?!yieldA:!yieldB)continue
@@ -1549,6 +1638,7 @@ export class World{
  this.owned=this.owned.filter(o=>o.hp>0);
  this.objs=this.objs.filter(o=>{
  if(o.hp>0)return true;
+ if(o.i>=0&&!o.b)this.results?.loss(o)
  if(o.k==='fpv')strategic.reload(this,o)
  if(air.fixed(o.k))air.release(this,o);
  if(['pipe','oil','refinery'].includes(o.k))this.oilDirty=true
@@ -1561,6 +1651,10 @@ export class World{
  });
  this.fx=this.fx.filter(f=>this.tick-f.t<10);this.recount();
  const live=this.players.filter(p=>!p.dead)
+ // Score special objectives after casualties and before the final report.
+ // A sole surviving alliance wins outright, even on an objective deadline.
+ if(this.hill&&live.some(p=>!this.allied(p.id,live[0].id)))this.scoreHill(live)
+ if(this.wonder&&this.wonder.sites.length)this.scoreWonders(live)
  if(!live.length)this.win=-2
  else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
  if(this.win!==-1||this.tick%this.interval===0)sample(this)

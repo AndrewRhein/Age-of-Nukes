@@ -379,7 +379,7 @@ export function report(w,u){
  if(fixed(u.k))return {phase:u.flight||'airborne',bombs:u.bombs??0}
  const planes=Array.from(u.berths||[]).map(id=>w.ids[id]).filter(Boolean)
  return {limit:capacity(u.k),reserved:pending(u),strip:w.ids[u.strip]?.flight||(u.final?'final':'clear'),
-  planes:planes.map(v=>[v.k,v.flight||'airborne',v.wait||0,v.fuel,v.flight==='ready'?v.id:0])}
+  planes:planes.map(v=>[v.k,v.flight||'airborne',v.wait||0,v.fuel,v.flight==='ready'?v.id:0,Math.ceil(v.hp),v.max])}
 }
 
 // The airfield's launch buttons, and a plain right-click with the field

@@ -13,18 +13,77 @@ const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},25000)
 try{
  const [socket]=await once(server,'connection')
  const iter=createInterface({input:socket})[Symbol.asyncIterator]()
+ let lastFog='',lastShade='',receivedFog=false,compact=0
  async function next(test=()=>true){
   while(true){
    const m=await iter.next()
    assert(!m.done)
    const obj=JSON.parse(m.value)
    assert(!obj.error,obj.error)
+   if(obj.init)lastFog=lastShade=''
+   if(obj.tick!==undefined){
+    compact=0
+    if(obj.unitWidth){
+     for(const [i,row] of obj.units.entries()){
+      if(row.length===obj.unitWidth)continue
+      const index=row.pop()
+      assert(Number.isInteger(index)&&index>=0&&index<i)
+      const source=obj.units[index]
+      assert.equal(source[1],row[1])
+      assert.equal(source[2],row[2])
+      row.push(...source.slice(row.length))
+      assert.equal(row.length,obj.unitWidth)
+      compact++
+     }
+    }
+    receivedFog=!!obj.fog
+    assert.equal(receivedFog,!!obj.shade,'Fog and minimap shade must arrive together')
+    if(receivedFog){
+     lastFog=obj.fog
+     lastShade=obj.shade
+    }
+    assert(lastFog,'A match must start with a complete fog frame')
+    obj.fog=lastFog
+    obj.shade=lastShade
+   }
    if(test(obj))return obj
   }
  }
  function send(m){socket.write(JSON.stringify(m)+'\n')}
  function command(kind,what,ids,x=0,y=0,target=0){send({op:'command',data:{kind,what,ids,x:x*100,y:y*100,target}})}
  assert.equal((await next()).token,'test')
+ // Clients that have not opted in still get complete repeated frames.
+ const fullMap={op:'solo',count:2,civ:0,name:'Viewer',map:0,level:0,reveal:2,size:0}
+ send(fullMap)
+ await next(v=>v.init)
+ send({op:'speed',speed:1,pause:true})
+ const original=await next(v=>v.pause)
+ send({op:'speed',speed:1,pause:true})
+ const legacy=await next()
+ assert(receivedFog&&legacy.fog===original.fog&&legacy.shade===original.shade)
+ assert.equal(legacy.unitWidth,undefined)
+ send({op:'reuse-fog',unitTails:true})
+ // Reopen an identical, fully visible map, then change its dimensions.
+ // Every match needs its own first pair even for identical visibility.
+ for(const size of [0,0,1,2,3]){
+  send({...fullMap,size,watch:size===3})
+  const init=await next(v=>v.init)
+  const cells=Buffer.from(init.terrain,'base64').length
+  const first=await next(v=>v.tick!==undefined)
+  assert(receivedFog)
+  assert.deepEqual(Buffer.from(first.fog,'base64'),Buffer.alloc(cells,255))
+  assert.deepEqual(Buffer.from(first.shade,'base64'),Buffer.alloc(2*cells))
+  send({op:'speed',speed:1,pause:true})
+  await next(v=>v.pause)
+  assert(!receivedFog,'An unchanged full map should be reused')
+  if(init.watch){
+   send({op:'follow',seat:1})
+   const followed=await next()
+   assert(!receivedFog&&followed.fog===first.fog&&followed.shade===first.shade)
+   assert(followed.units.some(u=>u[2]===1&&u[1]==='hq'&&u[17].length))
+  }
+ }
+ send({op:'reset'})
  for(let civ=0;civ<4;civ++){
   send({op:'solo',count:4,civ,name:'Test',level:1,map:civ%3,city:true,stress:false})
   const world=await next(v=>v.init)
@@ -34,14 +93,22 @@ try{
   let start=await next(v=>v.pause===true)
   const fog=Buffer.from(start.fog,'base64')
   assert.deepEqual(start.chat,[])
+  send({op:'speed',speed:2,pause:true})
+  const same=await next()
+  assert.equal(receivedFog,false,'Unchanged sight was transmitted a second time')
+  assert.equal(same.fog,start.fog)
+  assert.equal(same.shade,start.shade)
   command('chat','/god',[])
   const revealed=await next()
+  assert(receivedFog,'Full vision must replace the previous fog frame')
   assert(revealed.god&&revealed.stock.every(n=>n===999999))
   assert(Buffer.from(revealed.fog,'base64').every(v=>v===255))
   command('chat','god mode',[])
   const restored=await next()
+  assert(receivedFog,'Restoring normal vision must update the fog frame')
   assert(!restored.god)
   assert.equal(restored.fog,start.fog)
+  assert.equal(restored.shade,start.shade)
   assert.deepEqual(restored.stock,start.stock)
   assert.deepEqual(restored.units,start.units)
   assert.deepEqual(restored.deposits,start.deposits)
@@ -141,6 +208,12 @@ try{
    assert(changed.length+gone.length>0,'Expected a remote harvest')
    command('chat','/god',[])
    const normal=await next(s=>!s.god)
+   const mask=Buffer.from(paused.shade,'base64')
+   assert.equal(mask.length,light.length*2)
+   for(let j=0;j<light.length;j++){
+    assert.equal(mask[2*j],0)
+    assert.equal(mask[2*j+1],light[j]===255?0:light[j]?112:222)
+   }
    assert.equal(normal.fog,paused.fog)
    assert.deepEqual(normal.drain.filter(([id])=>unknown.has(id)),changed.map(([id])=>[id,0]))
    assert.deepEqual((normal.correction?.restored||[]).filter(id=>unknown.has(id)),gone)
@@ -178,9 +251,18 @@ try{
  assert.equal(after.flow,cut.flow)
  console.log('Conquest repair preview matched interrupted flow without spending supplies')
  send({op:'reset'})
+ send({op:'reuse-fog'})
  send({op:'solo',count:4,civ:1,name:'Test',level:1,map:0,city:false,stress:true})
  let st=await next(m=>m.pause&&m.army===2000)
  assert.equal(st.units.filter(u=>u[1]==='tank').length,248)
+ // Fog-only clients still get full rows. Repack the very same paused
+ // frame and compare every public and seat-specific field in ID order.
+ assert.equal(st.unitWidth,undefined)
+ send({op:'reuse-fog',unitTails:true})
+ send({op:'speed',pause:true,speed:1})
+ const packed=await next()
+ assert(compact>1800,'Expected shared unit tails in the four-army fixture')
+ assert.deepEqual(packed.units,st.units)
  send({op:'speed',pause:false,speed:1})
  let shots=0,moving=0
  while(st.tick<15){
@@ -232,6 +314,47 @@ try{
  const fresh=await next(v=>v.pause)
  assert(fresh.full&&fresh.army===2000&&fresh.units.length>=2000,'new match begins with a full frame')
  console.log('Desktop delta snapshots preserve rows, remove hidden contacts and reset across matches')
+ // Command markers obey the same fog filter as units, even when the
+ // tank itself is unchanged and omitted from a delta packet.
+ const opts={op:'solo',count:2,civ:0,name:'Player',level:0,map:0}
+ send({...opts,mode:5})
+ await next(v=>v.init)
+ const open=await next(v=>v.full)
+ assert.deepEqual(open.commandTanks,[open.commandFocus])
+ assert(open.units.some(u=>u[0]===open.commandFocus&&u[1]==='tank'&&u[2]===0))
+ send({op:'speed',pause:true,speed:1})
+ await next(v=>v.pause)
+ send({op:'speed',pause:true,speed:1})
+ const parked=await next()
+ assert.equal(parked.units.length,0)
+ assert.deepEqual(parked.commandTanks,open.commandTanks)
+ command('chat','/god',[])
+ const both=await next(v=>v.god)
+ assert.equal(both.commandTanks.length,2)
+ command('chat','/god',[])
+ assert.deepEqual((await next(v=>!v.god)).commandTanks,open.commandTanks)
+ send({...opts,mode:6,watch:true,era:0,resources:0})
+ assert((await next(v=>v.init)).conquest)
+ const battle=await next(v=>v.full)
+ assert.equal(battle.commandTanks,undefined)
+ assert.deepEqual(battle.stock,Array(5).fill(50000))
+ assert.equal(battle.era,2)
+ send({...opts,mode:7,watch:true,map:4,size:0})
+ const lake=await next(v=>v.init)
+ const hill=await next(v=>v.full)
+ assert.equal(hill.hill.x,lake.n/2)
+ assert(hill.hill.radius>15*lake.n/208)
+ assert.equal(hill.hill.held,0)
+ assert(!hill.commandTanks)
+ for(const mode of [8,9]){
+  send({...opts,mode,watch:mode===9,era:3})
+  await next(v=>v.init)
+  const initial=await next(v=>v.full)
+  assert.equal(initial.wonder.hold,mode===8?0:3000)
+  assert.equal(initial.hill,undefined)
+  assert.deepEqual(initial.wonder.sites,[])
+ }
+ console.log('Regicide visibility, watched Death Match, hill and Wonder objectives OK')
  socket.end()
 }finally{
  child.kill()

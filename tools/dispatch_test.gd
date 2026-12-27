@@ -30,10 +30,10 @@ func run():
  g.profile.count=2
  g.profile.size=0
  g.play(false,false)
- while not g.state or g.deck.map_area==null:await process_frame
+ while not g.state or g.deck.map_shape.is_empty():await process_frame
  var d=g.desk
  d.cue.load_bank()
- if d.cue.bank.size()!=13:quit(2);return
+ if d.cue.bank.size()!=25:quit(2);return
  for clip in d.cue.bank.values():
   if not clip or clip.get_length()<.08:quit(3);return
  press(g,KEY_F1)
@@ -65,6 +65,11 @@ func run():
  if d.page!="results" or g.ui.visible or g.state.report.size()!=2 or d.regions.size()<3:quit(10);return
  mouse(g,d.regions.back()[0].get_center())
  if d.chart!=2:quit(11);return
+ press(g,KEY_TAB)
+ if d.page or not g.ui.visible or g.results_tab!=0:quit(15);return
+ press(g,KEY_TAB)
+ press(g,KEY_F3)
+ if g.results_tab!=-1 or d.page!="results":quit(16);return
  press(g,KEY_ESCAPE)
  if d.page or not g.ui.visible:quit(12);return
  press(g,KEY_F3)

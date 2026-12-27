@@ -76,6 +76,7 @@ var faction=1
 var mode=0
 var tree_open=false
 var branch=2
+var last_branch=2
 var first_row=0
 var max_row=0
 var page=0
@@ -92,7 +93,23 @@ var owner=0
 var map_center
 var scale_x
 var scale_y
-var map_area
+var map_shape=PackedVector2Array()
+# Consecutive markers of equal width can share a draw call. Keep the
+# original order when armies overlap, including each HQ's gold outline.
+class MarkerBatch:
+ var width:float
+ var lines=PackedVector2Array()
+ var colors=PackedColorArray()
+ var outline=Rect2()
+ func _init(w):width=w
+
+var marker_batches=[]
+var marker_center=null
+var marker_mode=-1
+var marker_edge=0
+var supply_center=null
+var supply_lines=PackedVector2Array()
+var supply_colors=PackedColorArray()
 var round_trip=0
 var viewed=""
 var tip=[]
@@ -145,7 +162,15 @@ func _init(game):
 
 func reset():
  launches.clear()
+ map_shape.clear()
+ marker_batches.clear()
+ marker_center=null
+ supply_center=null
+ supply_lines.clear()
+ supply_colors.clear()
  tree_open=false
+ branch=2
+ last_branch=2
  page=0
  engineering=false
  buttons=[]
@@ -260,7 +285,19 @@ func model_art(k,civ):
 # They reuse the aircraft illustrations, so they carry their own names.
 const LAYERS=["boat","corvette","frigate","tender"]
 const SORTIES={"sortie":["jet","ALL","Send all aircraft"],"sortieFighters":["fighter","FTR","Send fighters"],"sortieBombers":["bomber","BMB","Send bombers"]}
+# Objective markers show only the location and seat from the public clock.
+static func wonder_star(canvas,point,radius,tint):
+ var points=PackedVector2Array()
+ for j in 10:
+  points.append(point+Vector2.UP.rotated(j*TAU/10.)*radius*(1. if j%2==0 else .46))
+ canvas.draw_circle(point,radius+2,BLACK)
+ canvas.draw_circle(point,radius,tint)
+ canvas.draw_colored_polygon(points,GOLD)
+
 func icon(k,r,civ=-1,dim=false):
+ if k=="wonder":
+  wonder_star(h,r.get_center(),15.,FAINT if dim else Color("175477"))
+  return
  if k in SORTIES:
   icon(SORTIES[k][0],r.grow(-3),civ,dim)
   var tag=SORTIES[k][1]
@@ -311,6 +348,7 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
 func name_for(k,civ=-1):
+ if k=="wonder":return "Start Wonder"
  if k.begins_with("buy") or k.begins_with("sell"):
   var ri=int(k[-1])
   var m=g.state.get("market",{})
@@ -322,6 +360,10 @@ func name_for(k,civ=-1):
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 func update_data():
+ # A snapshot can change sight, remove a node or restore one during
+ # replay, even at the same tick. Rebuild each layer only when drawn.
+ marker_center=null
+ supply_center=null
  own=[]
  staff=[]
  troops=[]
@@ -355,7 +397,17 @@ func crew_resource(u):
 
 # Orders that are not roster entries but can still be unavailable, with the
 # reason shown in the tooltip. A submarine reports why it cannot dive.
+func wonder_price():
+ var plan=g.state.wonder
+ return "%d Timber, %d Steel, %d Money   ·   %d min"%[plan.cost[1],plan.cost[2],plan.cost[4],int(plan.duration/600)]
+
 func order_blocked(k):
+ if k=="wonder":
+  if g.watch.on() or g.selected.size()!=1 or not g.state.has("wonder") or not unit or unit[1]!="university" or unit[9] or not g.own(unit):return "Select your completed University."
+  var plan=g.state.wonder
+  if plan.sites.any(func(site):return site.i==g.session.seat):return "Your Wonder is already underway."
+  for i in plan.cost.size():
+   if g.state.stock[i]<plan.cost[i]:return "Need %d more %s"%[plan.cost[i]-g.state.stock[i],db.res[i].to_lower()]
  if k=="dive" and unit and unit.size()>34 and unit[34] is Dictionary:return str(unit[34].get("dive",""))
  return ""
 func flash(s):
@@ -434,12 +486,9 @@ func draw_chart():
 func draw_lens():
  layout()
  if tree_open:return
- place_map()
+ map_layout()
  for warning in g.state.get("strikes",[]):draw_launch(warning)
- var c1=map_point(g.at(Vector2(0,32)))
- var c2=map_point(g.at(Vector2(g.size.x,top)))
- var view=Rect2(c1,c2-c1)
- if map_area.intersects(view):border(view.intersection(map_area),Color.WHITE)
+ draw_camera_view()
 func draw_panel():
  layout()
  unit=g.one()
@@ -459,7 +508,7 @@ func draw_panel():
  if tree_open:
   draw_tree()
   return
- place_map()
+ map_layout()
  top_strip()
  actions()
  if not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
@@ -537,6 +586,13 @@ func actions():
    # Append the replacement so familiar build hotkeys never shift.
    if page==1 and not own.any(func(u):return u[1]=="hq"):slots.append("hq")
    if engineering:slots.append("orders")
+  elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
+   # Keep the command available after the last technology is researched.
+   slots=unit[17].duplicate()
+   slots.append("wonder")
+   slots.append("demolition")
+   title="University"
+   suffix="Wonder"
   elif unit[1]=="silo" and not unit[9] and unit.size()>34 and unit[34]:
    title="Missile silo"
    slots=[]
@@ -584,7 +640,7 @@ func actions():
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k=="confirmStrike":hot=""
+  if k in ["confirmStrike","wonder"]:hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -611,6 +667,10 @@ func actions():
    line(21,top+99,277,top+99,Color("91866983"))
    txt("Click a player, unit or building.",20,top+121,13,IVORY,258,TEXT)
    txt("Drag to move   ·   Wheel to zoom   ·   N next",20,top+145,12,Color("c0cdc8"),262,TEXT)
+   return
+  if "wonder" in slots:
+   txt(wonder_price(),20,top+117,13,GOLD,266,TEXT)
+   txt("Keep it standing for five more minutes." if g.state.wonder.hold else "First to finish wins. The site is public.",20,top+143,13,IVORY,266,TEXT)
    return
   if unit and unit[1]=="silo" and g.own(unit) and not unit[9] and unit.size()>34 and unit[34]:
    var armed=unit[34].has("aim")
@@ -854,6 +914,7 @@ func queue_panel(u,x,y,w):
    var plane=ready[j]
    var slot=Rect2(x+label_w+j*step,y+141,step-2,23)
    var hint="Fly to the rally point." if u[19] else "Circle the airfield."
+   if plane.size()>=7:hint="%d/%d HP. "%[plane[5],plane[6]]+hint
    var over=pressable(slot,["jump",int(u[0])] if g.watch.on() else ["dispatch",int(u[0]),int(plane[4])],["info",name_for(plane[0]),"Ready in the hangar."] if g.watch.on() else ["info","Launch "+name_for(plane[0]),hint+" Arrivals have priority."])
    frame(slot,over)
    icon(plane[0],slot.grow(-1))
@@ -1073,12 +1134,17 @@ func tooltip(fields):
    var yy=y+42+row*j
    icon(a[0],Rect2(x+12,yy,row-3,row-3))
    txt(name_for(a[0]),x+52,yy+22,13,IVORY,149)
+   if a.size()>=7:bar(Rect2(x+52,yy+25,140,3),float(a[5])/maxf(1.,a[6]),BLACK,GOLD)
    txt(a[1].capitalize(),x+203,yy+22,12,GOLD,93)
    right("%ds"%ceili((a[2] if a[1]=="servicing" else a[3])*.1),x+298,yy+22,64,13,IVORY)
   return
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
+ if k=="wonder":message=wonder_price()+"   ·   Public site"
+ if g.state.has("commandFocus"):
+  if k=="army":message="Select the army except your command tank. Ctrl+H finds it."
+  if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
  if k.begins_with("buy") or k.begins_with("sell"):message="One price for all players. Buying raises it, selling lowers it."
@@ -1102,8 +1168,22 @@ func tooltip(fields):
  txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
  if reason:txt(reason,x+16,y+80,13,OUT,w-32)
 
+func map_layout():
+ map_center=Vector2(x1+169,top+89)
+ var across=float(g.vis.mapn)
+ scale_x=131./across
+ scale_y=69./across
+ map_shape=PackedVector2Array([map_point(Vector2.ZERO),map_point(Vector2(across,0)),
+  map_point(Vector2.ONE*across),map_point(Vector2(0,across)),map_point(Vector2.ZERO)])
+
 func map_point(p):
  return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-g.vis.mapn)*scale_y)
+
+# Start a gesture only on the painted diamond. Once dragging, mini_click
+# still clamps to the nearest legal tile when the pointer leaves the map.
+func on_map(p):
+ return not map_shape.is_empty() and Geometry2D.is_point_in_polygon(p,map_shape)
+
 func mini_click(p):
  var d=p-map_center
  var sx=d.x/(2.*scale_x)
@@ -1130,6 +1210,17 @@ func route_progress(warning,tick):
  # model takes over for the last 24 ticks. Use the interpolated clock.
  return clampf((tick-warning.lift-17.)/(warning.end-24.-warning.lift-17.),0.,1.)
 
+func impact_outline(warning):
+ # Project a circle in tile space through the same transform as units.
+ # Its width and height both depend on the actual battlefield size.
+ var center_tile=Vector2(warning.x,warning.y)
+ var radius=float(warning.get("radius",16))
+ var points=PackedVector2Array()
+ for i in 32:
+  points.append(map_point(center_tile+Vector2.from_angle(TAU*i/32.)*radius))
+ points.append(points[0])
+ return points
+
 func draw_launch(warning):
  var danger=map_point(Vector2(warning.x,warning.y))
  var source=launches.get(int(warning.from))
@@ -1144,42 +1235,34 @@ func draw_launch(warning):
   h.draw_circle(pt,4.,BLACK)
   h.draw_circle(pt,2.6,GOLD)
  # All players retain the impact warning, even when the source is hidden.
- h.draw_arc(danger,float(warning.get("radius",16))*.89,0,TAU,24,Color("ff5238"),2.)
+ h.draw_polyline(impact_outline(warning),Color("ff5238"),2.,true)
 
-func place_map():
- var across=float(g.vis.mapn)
- map_center=Vector2(x1+169,top+89)
- scale_x=131./across
- scale_y=69./across
- map_area=Rect2(x1+34,top+12,270,153)
-func tactical_map():
- place_map()
- var across=float(g.vis.mapn)
- var vertices=[]
- for v in [Vector2(0,0),Vector2(across,0),Vector2.ONE*across,Vector2(0,across),Vector2.ZERO]:vertices.append(map_point(v))
- h.draw_polyline(vertices,BLACK,7.,true)
- h.draw_polyline(vertices,BRASS,3.5,true)
- h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),vertices[0]))
- h.draw_texture(g.vis.mini,Vector2.ZERO)
- if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
- h.draw_set_transform(Vector2.ZERO)
- if mode==2:
-  for a in g.state.deposits:
-   if a[2]<=0:continue
-   var v=map_point(Vector2(a[0],a[1]))
-   rect(v.x-2,v.y-2,5.,5.,GOLD)
-   rect(v.x-1,v.y-1,3.,3.,BLACK)
+func draw_supplies():
+ if supply_center!=map_center:
+  supply_center=map_center
+  supply_lines.clear()
+  supply_colors.clear()
+  var sight=g.vis.visibility
   for n in g.nodes.values():
-   if n[5]==1 or g.vis.visibility and g.vis.visibility.get_pixel(int(n[1]),int(n[2])).r==0:continue
+   # Trees are part of the terrain texture. Keep remembered bushes and
+   # steel on explored tiles, but never mark an unexplored resource.
+   if n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
    var pt=map_point(Vector2(n[1],n[2]))
-   rect(pt.x,pt.y,2.,2.,[Color("f6a557"),GREEN,Color("c6d2e0"),Color("0b0a12")][int(n[5])])
- for ping in g.state.get("echoes",[]):
-  var pp=map_point(Vector2(ping[0],ping[1]))
-  border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
- for u in g.last_seen.values():
-  if mode==1 and u[1]!="hq":continue
-  var last=map_point(Vector2(u[3],u[4])).round()
-  border(Rect2(last-Vector2.ONE*2,Vector2.ONE*4),Color(g.vis.palette[int(u[2])],.68))
+   # A two-pixel stroke through the middle of each 2 x 2 square lets
+   # the HUD submit all markers together in their original draw order.
+   supply_lines.append(pt+Vector2(0,1))
+   supply_lines.append(pt+Vector2(2,1))
+   supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
+ if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,2.)
+
+func rebuild_unit_markers():
+ marker_center=map_center
+ marker_mode=mode
+ marker_edge=g.vis.mapn
+ marker_batches.clear()
+ var batch=null
+ var palette=PackedColorArray()
+ for tint in g.vis.palette:palette.append(tint.lightened(.11))
  for u in g.units.values():
   var d=db.types[u[1]]
   if u[1]=="fpv" and not g.own(u):continue
@@ -1187,10 +1270,78 @@ func tactical_map():
   var economic=u[1]=="worker" or d.get("b",false)
   if u[1]!="hq" and (mode==1 and economic or mode==2 and not economic):continue
   var p=map_point(Vector2(u[3],u[4])).round()
-  var rr=3. if u[1]=="hq" else 1.65 if d.get("b",false) else 1.
-  var c=g.vis.palette[int(u[2])].lightened(.11)
-  rect(p.x-rr,p.y-rr,rr*2,rr*2,c)
-  if u[1]=="hq":border(Rect2(p-Vector2.ONE*4,Vector2.ONE*8),GOLD)
+  var width=6. if u[1]=="hq" else 3.3 if d.get("b",false) else 2.
+  if not batch or batch.width!=width:
+   batch=MarkerBatch.new(width)
+   marker_batches.append(batch)
+  var half_line=Vector2(width*.5,0.)
+  batch.lines.append(p-half_line)
+  batch.lines.append(p+half_line)
+  batch.colors.append(palette[int(u[2])])
+  if u[1]=="hq":
+   batch.outline=Rect2(p-Vector2.ONE*4,Vector2.ONE*8)
+   batch=null
+
+func draw_unit_markers():
+ # Only the snapshot owns these positions. Camera, strike and ping
+ # overlays are drawn separately so they stay live between updates.
+ if marker_center!=map_center or marker_mode!=mode or marker_edge!=g.vis.mapn:
+  rebuild_unit_markers()
+ for batch in marker_batches:
+  h.draw_multiline_colors(batch.lines,batch.colors,batch.width)
+  if batch.outline.has_area():border(batch.outline,GOLD)
+
+func draw_camera_view():
+ var a=map_point(g.at(Vector2(0,32)))
+ var b=map_point(g.at(Vector2(g.size.x,top)))
+ var view=Rect2(a,b-a)
+ # If the farthest corner fits, the whole view is inside the diamond.
+ var far_corner=(view.get_center()-map_center).abs()+view.size*.5
+ if on_map(map_center+far_corner):
+  border(view,Color.WHITE)
+  return
+ var box_points=PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
+ for outline in Geometry2D.intersect_polygons(box_points,map_shape):
+  outline.append(outline[0])
+  h.draw_polyline(outline,Color.WHITE,1.,true)
+
+func tactical_map():
+ var y=top
+ map_layout()
+ h.draw_polyline(map_shape,BLACK,7.,true)
+ h.draw_polyline(map_shape,BRASS,3.5,true)
+ h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),map_shape[0]))
+ h.draw_texture(g.vis.mini,Vector2.ZERO)
+ if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
+ h.draw_set_transform(Vector2.ZERO)
+ if g.state.has("hill"):
+  var radius=g.state.hill.radius*sqrt(2.)
+  g.draw_hill(h,map_center,radius*scale_x,radius*scale_y,true)
+ if mode==2:
+  for a in g.state.deposits:
+   if a[2]<=0:continue
+   var v=map_point(Vector2(a[0],a[1]))
+   rect(v.x-2,v.y-2,5.,5.,GOLD)
+   rect(v.x-1,v.y-1,3.,3.,BLACK)
+  draw_supplies()
+ for ping in g.state.get("echoes",[]):
+  var pp=map_point(Vector2(ping[0],ping[1]))
+  border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
+ for u in g.last_seen.values():
+  if mode==1 and u[1]!="hq":continue
+  var last=map_point(Vector2(u[3],u[4])).round()
+  border(Rect2(last-Vector2.ONE*2,Vector2.ONE*4),Color(g.vis.palette[int(u[2])],.68))
+ draw_unit_markers()
+ # Draw spotted commanders last so ordinary dots cannot cover them.
+ for number in g.state.get("commandTanks",[]):
+  var tank=g.units.get(int(number))
+  if tank==null:continue
+  var at=map_point(Vector2(tank[3],tank[4])).round()
+  rect(at.x-2,at.y-2,4,4,g.vis.palette[int(tank[2])])
+  border(Rect2(at-Vector2.ONE*4,Vector2.ONE*8),GOLD)
+ if g.state.has("wonder"):
+  for site in g.state.wonder.sites:
+   wonder_star(h,map_point(Vector2(site.x,site.y)),6.,g.vis.palette[int(site.i)])
 func map_controls():
  var y=top
  # Reserve each corner outside the diamond for navigation.
@@ -1210,7 +1361,10 @@ func map_controls():
   var r=Rect2(x1+entry[1],y+entry[2],35,35)
   var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else NAMES[k]
   var help=HINTS[k]
-  if k=="homebase":
+  if k=="homebase" and g.state.has("commandFocus"):
+   tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
+   help="Protect your last producer and your command tank. Ctrl+H finds the tank."
+  elif k=="homebase":
    tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
    help={"time":"Highest combined value of surviving units and buildings wins.","hq":"Protect your HQ or a completed town center."}.get(g.session.get("victory","conquest"),"Lose your last unit producer and you are defeated. H finds a surviving producer if HQ falls.")
   var hot=pressable(r,["do",k],["info",tiptext,help])
@@ -1258,7 +1412,7 @@ func press(e):
     var op=button[1]
     match op[0]:
      "close":toggle_tree()
-     "branch":branch=op[1];first_row=0
+     "branch":open_branch(op[1])
      "scroll":first_row=clampi(first_row+op[1],0,max_row)
      "site":
       if op[1]:
@@ -1331,10 +1485,10 @@ func press(e):
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
- if map_area!=null and map_area.has_point(p):
+ if on_map(p):
   if e.button_index==MOUSE_BUTTON_LEFT:
-   if g.attack or g.choosing_rally or g.intent:g.order(mini_click(p),0)
-   else:g.watch.manual();g.minimoving=true;g.focus=mini_click(p);g.move_camera()
+   if not g.over() and (g.attack or g.choosing_rally or g.intent):g.order(mini_click(p),0)
+   else:g.minimoving=true;g.center_at(mini_click(p))
   elif e.button_index==MOUSE_BUTTON_RIGHT:g.order(mini_click(p),0)
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
@@ -1344,7 +1498,7 @@ func activate(k,batch):
   g.give("up",k)
   flash(ORDER_NAMES[k]+" formation")
   return
- if k in STANCES or k in ["unload","surface","dive","fish","lock","unlock"]:
+ if k in STANCES or k in ["wonder","unload","surface","dive","fish","lock","unlock"]:
   var why=order_blocked(k)
   if why:
    flash(why)
@@ -1390,6 +1544,7 @@ func activate(k,batch):
   "fast" when g.watch.on():g.watch.next_speed()
   "fast":g.speed(1 if g.state.speed==2 else 2,g.state.pause)
   "tree":toggle_tree()
+  "nation":toggle_nation()
   "menu":g.menu()
   "idle","stalled":
    var matches=idle if k=="idle" else stalled
@@ -1500,10 +1655,13 @@ func top_strip():
  if g.session.get("conquest",false):era=("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+era
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
  var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
- var hot=pressable(r,["do","tree"],["info","Technology tree   ·   F2","Explore production and upgrades. Press H for headquarters."])
+ var flag=Rect2(r.position,Vector2(33,r.size.y))
+ var nation_hot=pressable(flag,["do","nation"],["info","Nation   ·   F5","Bonuses, unique units and research progress."])
+ var hot=pressable(Rect2(r.position.x+33,r.position.y,r.size.x-33,r.size.y),["do","tree"],["info","Technology tree   ·   F2","Explore production and upgrades. Click the flag for your nation."])
  box(r,Color("435855") if hot else Color("263337"))
  border(r,GOLD if hot else BRASS)
- h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+7,2,25,25),Rect2(0,faction*160,160,160))
+ if nation_hot:border(flag,GOLD)
+ h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+5,2,25,25),Rect2(0,faction*160,160,160))
  txt(era,r.position.x+29,20,15,GOLD,136,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
  right("F2",r.end.x-27,19,21,11,IVORY)
  var total=construction.size()
@@ -1539,12 +1697,28 @@ func top_strip():
 # Technology tree in the Age of Empires II manner: one column per
 # building, ages as horizontal bands, each unit line running down
 # through its upgrades, lines from producer to product, locked items dim.
-const BRANCHES=["Infantry","Vehicles","Air","Navy","Economy","Research","Gathering","Buildings"]
+const Nation=preload("res://nation.gd")
+const BRANCHES=["Infantry","Vehicles","Air","Navy","Economy","Research","Gathering","Buildings","Nation"]
+const NATION=8
 const TREE_COLUMNS=[["camp","academy"],["mill","works","garage"],["airport","heliport","droneBase"],["port","shipyard"],["hq","market","dock"],["armory","research","university"],["farm","lumber","mine","refinery"],[]]
 const BUILD_GROUPS=[["Economy",4],["Military",4],["Defense",4],["Infrastructure",2]]
-var tree_hover=""
+func open_branch(index):
+ branch=index
+ if branch!=NATION:last_branch=branch
+ first_row=0
+ max_row=0
+ buttons.clear()
+
+func toggle_nation():
+ if tree_open and branch==NATION:
+  toggle_tree()
+  return
+ if not tree_open:toggle_tree()
+ open_branch(NATION)
+
 func toggle_tree():
  tree_open=not tree_open
+ if not tree_open and branch==NATION:branch=last_branch
  g.set_place("")
  g.dragging=false
  g.pan=false
@@ -1576,9 +1750,12 @@ func tree_chains(site):
    placed["avi"]=true
   chains.append(chain)
  return chains
-func tree_state(k,sites):
+func tree_state(k,sites,queued={}):
  var d=db.types[k]
  var lock=g.state.locks.get(k,"")
+ # A later starting era can grant tier flags even on a banned unit line.
+ if lock.begins_with("Unavailable"):return ["Unavailable",lock]
+ if queued.has(k) and d.get("tech",false):return ["Queued",""]
  if lock=="" and int(d.get("age",0))>int(g.state.era):lock="Advance to "+db.ages[int(d.age)]+" at headquarters"
  if d.get("b",false):
   if sites.has(k):return ["Built",""]
@@ -1587,6 +1764,62 @@ func tree_state(k,sites):
  if lock:return ["Locked",lock]
  if not sites.has(d.facility):return ["Needs building","Build a "+db.types[d.facility].name]
  return ["Available",""]
+
+# The atlas fixes the roster and age bands for each nation. Keep only
+# this structure between draws. Screen geometry and live state can change
+# even at the same tick, including on a replay or spectator seat change.
+var tree_grids={}
+var nation_rosters={}
+func tree_grid(tab):
+ var key=Vector2i(faction,tab)
+ if tree_grids.has(key):return tree_grids[key]
+ # Build the grid: columns of sub-columns, ages as bands of rows.
+ var cols=[]
+ if tab<TREE_COLUMNS.size()-1:
+  for site in TREE_COLUMNS[tab]:
+   var chains=tree_chains(site)
+   if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
+ else:
+  for group in BUILD_GROUPS:
+   var list=[]
+   for k in db.types:
+    var d=db.types[k]
+    if d.get("b",false) and d.category==group[0] and offered(k):list.append(k)
+   list.sort_custom(func(a,b):return int(db.types[a].age)<int(db.types[b].age))
+   cols.append({"title":group[0],"site":"","list":list,"width":group[1]})
+ # Rows per band: production tabs keep a building row above the unit row.
+ var band_rows=[1,1,1]
+ var cells=[]
+ var sub=0
+ for index in cols.size():
+  var col=cols[index]
+  col.start=sub
+  col.index=index
+  if col.has("chains"):
+   var age=int(db.types[col.site].age)
+   col.age=age
+   for c in col.chains.size():
+    var chain=col.chains[c]
+    var first=maxi(int(db.types[chain[0]].get("age",0)),age)
+    for n in chain.size():
+     var a=maxi(int(db.types[chain[n]].get("age",0)),first+n) if n else first
+     cells.append({"k":chain[n],"sub":sub+c,"band":mini(a,2),"row":1,"prev":cells.size()-1 if n else -1,"col":col})
+   sub+=col.width
+  else:
+   var count=[0,0,0]
+   for k in col.list:
+    var a=clampi(int(db.types[k].age),0,2)
+    cells.append({"k":k,"sub":sub+count[a]%col.width,"band":a,"row":int(count[a]/col.width),"prev":-1,"col":col})
+    count[a]+=1
+   for a in 3:band_rows[a]=maxi(band_rows[a],ceili(count[a]/float(col.width)))
+   sub+=col.width
+ if cols and cols[0].has("chains"):
+  for a in 3:band_rows[a]=2 if cols.any(func(c):return c.age==a) else 1
+  for cell in cells:
+   if cell.band!=cell.col.age:cell.row=0 if band_rows[cell.band]==1 else 1
+ var grid={"cols":cols,"cells":cells,"band_rows":band_rows,"width":sub}
+ tree_grids[key]=grid
+ return grid
 
 func draw_tree():
  var sites={}
@@ -1611,48 +1844,16 @@ func draw_tree():
   var r=Rect2(panel.position.x+17+i*span,panel.position.y+58,span-3,32)
   frame(r,pressable(r,["branch",i],[]),branch==i)
   center(BRANCHES[i],r.position.x,r.position.y+22,r.size.x,14,GOLD if branch==i else IVORY)
- # Build the grid: columns of sub-columns, ages as bands of rows.
- var cols=[]
- if branch<BRANCHES.size()-1:
-  for site in TREE_COLUMNS[branch]:
-   var chains=tree_chains(site)
-   if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
- else:
-  for group in BUILD_GROUPS:
-   var list=[]
-   for k in db.types:
-    var d=db.types[k]
-    if d.get("b",false) and d.category==group[0] and offered(k):list.append(k)
-   list.sort_custom(func(a,b):return int(db.types[a].age)<int(db.types[b].age))
-   cols.append({"title":group[0],"site":"","list":list,"width":group[1]})
- # Rows per band: production tabs keep a building row above the unit row.
- var band_rows=[1,1,1]
- var cells=[]
- var sub=0
- for col in cols:
-  col.start=sub
-  if col.has("chains"):
-   var age=int(db.types[col.site].age)
-   col.age=age
-   for c in col.chains.size():
-    var chain=col.chains[c]
-    var first=maxi(int(db.types[chain[0]].get("age",0)),age)
-    for n in chain.size():
-     var a=maxi(int(db.types[chain[n]].get("age",0)),first+n) if n else first
-     cells.append({"k":chain[n],"sub":sub+c,"band":mini(a,2),"row":1,"prev":cells.size()-1 if n else -1,"col":col})
-   sub+=col.width
-  else:
-   var count=[0,0,0]
-   for k in col.list:
-    var a=clampi(int(db.types[k].age),0,2)
-    cells.append({"k":k,"sub":sub+count[a]%col.width,"band":a,"row":int(count[a]/col.width),"prev":-1,"col":col})
-    count[a]+=1
-   for a in 3:band_rows[a]=maxi(band_rows[a],ceili(count[a]/float(col.width)))
-   sub+=col.width
- if cols and cols[0].has("chains"):
-  for a in 3:band_rows[a]=2 if cols.any(func(c):return c.age==a) else 1
-  for cell in cells:
-   if cell.band!=cell.col.age:cell.row=0 if band_rows[cell.band]==1 else 1
+ if branch==NATION:
+  var area=Rect2(panel.position+Vector2(18,102),panel.size-Vector2(36,204))
+  var key=Nation.draw(self,area,sites,queued)
+  tree_footer(panel,sites,queued,key)
+  return
+ var grid=tree_grid(branch)
+ var cols=grid.cols
+ var cells=grid.cells
+ var band_rows=grid.band_rows
+ var sub=grid.width
  var total_rows=band_rows[0]+band_rows[1]+band_rows[2]
  var gutter=104.
  var gap=14.
@@ -1672,12 +1873,12 @@ func draw_tree():
   txt(db.ages[a],r.position.x+14,r.position.y+52,13,IVORY if a<=int(g.state.era) else Color("8d9a9c"),gutter-18)
  var place=func(cell):
   var col=cell.col
-  var x=x0t+cell.sub*cw+cols.find(col)*gap
+  var x=x0t+cell.sub*cw+col.index*gap
   return Rect2(x,band_top[cell.band]+cell.row*rh,cw,rh)
  # Column titles and producer buildings.
  var heads=[]
  for col in cols:
-  var x=x0t+col.start*cw+cols.find(col)*gap
+  var x=x0t+col.start*cw+col.index*gap
   var w=col.width*cw
   if col.has("chains"):
    var r=Rect2(x+w*.5-cw*.5,band_top[col.age],cw,rh)
@@ -1685,8 +1886,7 @@ func draw_tree():
   else:
    center(col.title,x,area.position.y-6,w,13,GOLD)
    rect(x+6,area.position.y-2,w-12,1,BRASS)
- tree_hover=""
- var info=[]
+ var info=""
  # Lines first so nodes sit on top.
  var line_c=Color("c9a76a")
  for head in heads:
@@ -1711,44 +1911,62 @@ func draw_tree():
  for head in heads:
   var hr=head[1]
   var k=head[0].site
-  if tree_node(k,hr,sites,queued,true):info=[k,hr]
+  if tree_node(k,hr,sites,queued):info=k
  for cell in cells:
   var r=place.call(cell)
-  if tree_node(cell.k,r,sites,queued,cell.col.site==""):info=[cell.k,r]
- # Legend and details.
+  if tree_node(cell.k,r,sites,queued):info=cell.k
+ tree_footer(panel,sites,queued,info)
+
+func tree_footer(panel,sites,queued,k):
+ var W=g.size.x
  var foot=panel.end.y-92
  line(panel.position.x+20,foot,panel.end.x-20,foot,BRASS)
  var lx=panel.end.x-430
- for item in [["Building",Color("6a4a2b")],["Unit",Color("2c4c63")],["Technology",Color("3a5a2e")],["Locked",Color("2a2f31")]]:
+ for item in [["Building",Color("6a4a2b")],["Unit",Color("2c4c63")],["Technology",Color("3a5a2e")]]:
   box(Rect2(lx,foot+16,14,14),item[1])
   border(Rect2(lx,foot+16,14,14),BRASS)
   txt(item[0],lx+20,foot+28,12,IVORY,80,TEXT)
   lx+=104
- if info:
-  var k=info[0]
+ tree_mark(Rect2(lx,foot+15,16,16),"Needs building")
+ txt("Needs site",lx+20,foot+28,12,IVORY,81,TEXT)
+ for i in 4:
+  var state=["Researched","Queued","Locked","Unavailable"][i]
+  var x=panel.end.x-430+i*104
+  tree_mark(Rect2(x,foot+45,15,15),state)
+  txt(state,x+20,foot+58,12,IVORY,81,TEXT)
+ if k:
   var d=spec(k)
-  var st=tree_state(k,sites)
+  var st=tree_state(k,sites,queued)
   var costs=[]
-  for n in prices(d).size():
-   if prices(d)[n]:costs.append("%d %s"%[prices(d)[n],db.res[n]])
+  var price=prices(d)
+  for n in price.size():
+   if price[n]:costs.append("%d %s"%[price[n],db.res[n]])
+  if d.get("time",0):costs.append("%d s"%int(d.time))
   var where="Built by workers" if d.get("b",false) else db.types[d.facility].name
+  if k=="seaMine":
+   where="Laid by "+", ".join(PackedStringArray(LAYERS.map(tree_name)))
+   st=["Naval order",""]
   var stats=""
   if d.get("tiers",[]) is Array and d.has("tiers"):stats="%d HP   /   %d attack"%[d.tiers[int(d.age)].hp,d.tiers[int(d.age)].damage]
   elif d.has("line"):
    var base=spec(d.line)
    stats="%d HP   /   %d attack"%[base.tiers[int(d.tier)].hp,base.tiers[int(d.tier)].damage]
-  elif d.get("hp",0) and not d.get("tech",false):stats="%d HP"%d.hp
-  txt(tree_name(k)+"     ·     "+(st[1] if st[1] else st[0]),panel.position.x+24,foot+30,16,GOLD if st[0]!="Locked" else OUT,W-480)
-  txt("     ·     ".join(PackedStringArray(costs+["%d s"%int(d.get("time",0)),where]+([stats] if stats else []))),panel.position.x+24,foot+53,13,IVORY,W-480,BOLD)
+  elif d.get("hp",0) and not d.get("tech",false) and not d.get("transient",false):stats="%d HP"%d.hp
+  txt(tree_name(k)+"     ·     "+(st[1] if st[1] else st[0]),panel.position.x+24,foot+30,16,OUT if st[0] in ["Locked","Unavailable"] else GOLD,W-480)
+  txt("     ·     ".join(PackedStringArray(costs+[where]+([stats] if stats else []))),panel.position.x+24,foot+53,13,IVORY,W-480,BOLD)
   txt(d.get("desc",""),panel.position.x+24,foot+75,13,Color("c0cdc8"),W-480,TEXT)
  else:
-  var own=db.doctrines[faction]
-  txt(db.nations[faction][0]+"   ·   "+own.title,panel.position.x+24,foot+28,16,GOLD,W-500)
+  if branch==NATION:
+   txt("Hover for requirements and costs",panel.position.x+24,foot+33,17,GOLD,W-500)
+   txt("Select an upgrade to find its building. National limits are excluded from the totals.",panel.position.x+24,foot+60,14,IVORY,W-480,TEXT)
+   return
+  var doctrine=db.doctrines[faction]
+  txt(db.nations[faction][0]+"   ·   "+doctrine.title,panel.position.x+24,foot+28,16,GOLD,W-500)
   # As many lines as the bonuses need, at most three.
   var row=""
   var rows=[]
-  for part in own.text:
-   if row and tex.size()>=0 and (row+"   ·   "+part).length()*6.3>W-500:
+  for part in doctrine.text:
+   if row and (row+"   ·   "+part).length()*6.3>W-500:
     rows.append(row)
     row=""
    row=part if row=="" else row+"   ·   "+part
@@ -1764,30 +1982,47 @@ func node_box(r):
 func tree_name(k):
  var d=db.types[k]
  return d.names[faction] if d.has("names") else d.name
-# One tree node: icon box, name underneath, dimmed when locked.
-func tree_node(k,r,sites,queued,building):
- var d=db.types[k]
- var st=tree_state(k,sites)
- var lit=st[0]!="Locked"
+# Use drawn checks and dots so the legend works even without symbol fonts.
+func tree_mark(r,state):
+ var middle=r.get_center()
+ match state:
+  "Researched","Built":
+   box(r,Color("0c1a10f5"))
+   h.draw_polyline(PackedVector2Array([middle+Vector2(-5,0),middle+Vector2(-2,3),middle+Vector2(5,-4)]),GREEN,2.,true)
+  "Queued":
+   box(r,Color("4d3a17f5"))
+   for i in 3:h.draw_circle(middle+Vector2((i-1)*4,0),1.4,GOLD)
+  "Needs building":
+   symbol("construction",r)
+  "Locked":
+   symbol("lock",r)
+  "Unavailable":
+   h.draw_line(r.position,r.end,Color("ff7968"),2.)
+   h.draw_line(Vector2(r.end.x,r.position.y),Vector2(r.position.x,r.end.y),Color("ff7968"),2.)
+
+func tree_node(k,r,sites,queued):
  var ib=node_box(r)
+ var st=tree_state(k,sites,queued)
+ var over=tree_tile(k,ib,sites,queued,st[0])
+ var d=db.types[k]
+ var label=tree_name(k)
+ if d.has("line"):label=tree_name(d.line)+"  "+["","II","III"][int(d.tier)]
+ center(label,r.position.x,ib.end.y+14,r.size.x,11 if r.size.x<90 else 12,Color("8d9a9c") if st[0] in ["Locked","Unavailable"] else IVORY)
+ return over
+
+# The nation summary and detailed production branches share the same marks.
+func tree_tile(k,ib,sites,queued,status):
+ var d=db.types[k]
+ var lit=status not in ["Locked","Unavailable"]
  var producer=sites.get(k if d.get("b",false) else d.get("facility",""),0)
- var over=pressable(ib.grow(3),["site",queued.get(k,producer),k if d.get("b",false) else d.facility],[])
+ var action=["site",queued.get(k,producer),k if d.get("b",false) else d.facility]
+ var over=pressable(ib.grow(3),["info"] if status=="Unavailable" else action,[])
  var base=Color("6a4a2b") if d.get("b",false) else Color("3a5a2e") if d.get("tech",false) else Color("2c4c63")
  box(ib.grow(2),BLACK)
  box(ib,base if lit else Color("2a2f31"))
  icon(k,ib.grow(-3),faction,not lit)
  if not lit:box(ib,Color(.03,.05,.06,.38))
- border(ib.grow(1),GOLD if over else Color("e9d29a") if st[0] in ["Built","Researched"] else BRASS if lit else Color("4a4f50"))
- if st[0] in ["Built","Researched"]:
-  rect(ib.position.x+2,ib.end.y-13,13,11,Color("0c1a10e8"))
-  center("✓",ib.position.x+2,ib.end.y-4,13,10,GREEN)
- if queued.has(k):
-  rect(ib.end.x-15,ib.end.y-13,13,11,Color("4d3a17e8"))
-  center("…",ib.end.x-15,ib.end.y-4,13,10,GOLD)
- if st[1].begins_with("Unavailable"):
-  h.draw_line(ib.position,ib.end,RED,3.)
-  h.draw_line(Vector2(ib.end.x,ib.position.y),Vector2(ib.position.x,ib.end.y),RED,3.)
- var label=tree_name(k)
- if d.has("line"):label=tree_name(d.line)+"  "+["","II","III"][int(d.tier)]
- center(label,r.position.x,ib.end.y+14,r.size.x,11 if r.size.x<90 else 12,IVORY if lit else Color("8d9a9c"))
+ border(ib.grow(1),GOLD if over else Color("e9d29a") if status in ["Built","Researched"] else BRASS if lit else Color("4a4f50"))
+ tree_mark(Rect2(ib.position.x,ib.end.y-15,15,15),status)
+ if queued.has(k) and status!="Queued":tree_mark(Rect2(ib.end.x-15,ib.end.y-15,15,15),"Queued")
  return over

@@ -35,9 +35,9 @@ export function face(u,dx,dy){
  if(Math.abs(delta)>2.5&&len<.12)return
  u.angle+=Math.max(-.32,Math.min(.32,delta))
 }
-export function reach(u,dx,dy){
+export function reach(u,dx,dy,len){
  if(!u.ext)return u.radius
- const len=Math.hypot(dx,dy)
+ len??=Math.hypot(dx,dy)
  if(len<1e-6)return u.radius
  return u.radius+u.ext*Math.abs(dx*Math.cos(u.angle)+dy*Math.sin(u.angle))/len
 }
@@ -189,7 +189,7 @@ const turns={fine:[fine.map(unit),swap(fine).map(unit)],coarse:[coarse.map(unit)
 // A turn changes heading, never step length. A body farther than the
 // step plus both radii on either axis cannot intercept any candidate.
 // Detours still inspect the whole two-tile neighborhood for safe landings.
-function neighbors(w,u,span,cap=2.4){
+function neighbors(w,u,span,cap=2.4,limits){
  const near=w.lane??=[]
  near.length=0
  const key=Math.floor(u.x/2.5)+128*Math.floor(u.y/2.5)
@@ -197,8 +197,18 @@ function neighbors(w,u,span,cap=2.4){
   const group=w.traffic.cells[key+i+j]
   if(!group)continue
   for(const b of group){
-   const limit=Math.min(cap,span+b.radius+(b.ext||0))
-   if(b===u||b.hp<=0||b.inside||Math.abs(u.x-b.x)>limit||Math.abs(u.y-b.y)>limit)continue
+   if(b===u||b.hp<=0||b.inside)continue
+   const max=span+b.radius+(b.ext||0),limit=Math.min(cap,max)
+   const x=u.x-b.x
+   if(Math.abs(x)>limit)continue
+   const y=u.y-b.y
+   if(Math.abs(y)>limit)continue
+   // Only steering has a radial bound. Keep the full square for detours
+   // stalls and trade, and never use the axis cap as a radius on long steps.
+   if(limits){
+    if(x*x+y*y>max*max)continue
+    limits[near.length]=0
+   }
    near.push(b)
   }
  }
@@ -223,40 +233,28 @@ export function steer(w,u,dx,dy,n){
  w.blocker=null
  if(!w.traffic)return 0
  const length=dx*dx+dy*dy
- const near=neighbors(w,u,Math.sqrt(length)+u.radius+(u.ext||0)+.00001)
+ const limits=w.traffic.limits??=[]
+ const near=neighbors(w,u,Math.sqrt(length)+u.radius+(u.ext||0)+.00001,2.4,limits)
  if(!near.length)return 0
- // Alternate directions see the same nearby hulls. Cache the expensive
- // directional clearances only if an elongated hull comes into play.
- let limits=null
  // Keep a solid core during a temporary squeeze past a blocked rank.
  const tight=u.segment&&!u.march||w.block[Math.floor(u.x)+n*Math.floor(u.y)]
  const clearance=u.lane ? .72 : u.bypass>w.tick ? .68 : tight ? .72 : .9
  // Test the swept segment, not just the endpoints. Let units already
  // touching move apart. Opposing traffic tries its own right side first.
  const order=turns[u.job==='move'||u.job==='advance'?'fine':'coarse'][u.lean===-1&&u.leanAt>=w.tick-6?1:0]
+ // A candidate turn changes the swept segment but neither hull. Reuse
+ // squared clearances only within this call, even for two steps in one tick.
  outer:for(let i=0;i<order.length;i++){
   const [c,s]=order[i],vx=c*dx-s*dy,vy=c*dy+s*dx
   if(i&&!clearStep(w,u,Math.round((u.x+vx)*10000)/10000,Math.round((u.y+vy)*10000)/10000,n))continue
   for(let j=0;j<near.length;j++){
-   const b=near[j]
-   const x=b.x-u.x,y=b.y-u.y,dot=x*vx+y*vy
+   const b=near[j],x=b.x-u.x,y=b.y-u.y,dot=x*vx+y*vy
    if(dot<=0)continue
-   const padding=b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance
-   let limit
-   if(u.ext||b.ext){
-    if(!limits){
-     limits=w.steerLimits
-     if(!limits||limits.length<near.length)limits=w.steerLimits=new Float64Array(Math.max(32,near.length*2))
-     limits.fill(0,0,near.length)
-    }
-    limit=limits[j]
-    if(!limit){
-     const r=(reach(b,-x,-y)+reach(u,x,y))*padding
-     limit=limits[j]=r*r
-    }
-   }else{
-    const r=(b.radius+u.radius)*padding
-    limit=r*r
+   let limit=limits[j]
+   if(!limit){
+    const gap=b.ext||u.ext?Math.hypot(x,y):0
+    const r=(reach(b,-x,-y,gap)+reach(u,x,y,gap))*(b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
+    limits[j]=limit=r*r
    }
    const t=Math.min(1,dot/length)
    if((x-vx*t)**2+(y-vy*t)**2<limit){if(!i)w.blocker=b;continue outer}

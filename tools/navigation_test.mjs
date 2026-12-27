@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {World,cell,N} from '../engine/sim.mjs'
 import {regions} from '../engine/regions.mjs'
 import {approach,marchPath} from '../engine/march.mjs'
-import {steer,detour,indexTraffic} from '../engine/traffic.mjs'
+import {steer,detour,indexTraffic,nearTraffic} from '../engine/traffic.mjs'
 import {types} from '../engine/roster.mjs'
 
 function arena(){
@@ -358,6 +358,35 @@ console.log('Pass: cargo waits behind a tactical blockade and resumes when clear
  assert.equal(steer(w,u,.2,0,N),0,'Later movers must use the current contact clearance')
  assert.equal(w.blocker,null)
 }
+
+// Reuse a hull clearance across candidate turns, never across steps.
+// A second step in this same tick can see a different heading or stance.
+{
+ const w=arena(),u=w.add(0,'rifle',100.5,100.5),guard=w.add(1,'tank',101.85,100.5)
+ u.job='move';guard.angle=0;guard.stance='stand'
+ w.recount();indexTraffic(w,N)
+ assert.notEqual(steer(w,u,.2,0,N),0)
+ assert.equal(w.blocker,guard)
+ guard.angle=Math.PI/2
+ assert.equal(steer(w,u,.2,0,N),0,'the shorter side now faces the mover')
+ assert.equal(w.blocker,null)
+ guard.angle=0;u.bypass=w.tick+1;guard.stance='aggressive'
+ assert.equal(steer(w,u,.2,0,N),0,'squeeze past an unbraced hull')
+ guard.braced=true
+ assert.notEqual(steer(w,u,.2,0,N),0,'a braced guard keeps full clearance')
+}
+{
+ const w=arena(),u=w.add(0,'tank',100.5,100.5),guard=w.add(1,'tank',102.3,102.3)
+ u.job='advance';guard.stance='stand';u.angle=guard.angle=Math.PI/4
+ w.recount();indexTraffic(w,N)
+ // Centers are over 2.4 tiles apart but within the axis bounds.
+ assert.notEqual(steer(w,u,.32,.32,N),0,'nose-to-nose diagonal contact')
+ assert.equal(w.blocker,guard)
+ assert.equal(steer(w,u,.08,.08,N),0)
+ assert.equal(w.lane.length,0,'the shorter sweep cannot reach either hull')
+ assert(nearTraffic(w,u,2).includes(guard),'trade still needs square corners')
+}
+console.log('Pass: steering respects heading, bracing and diagonal sweeps within a tick')
 
 // Compare the sorted local pairs with a full pair scan across grid seams.
 // Hold intended movement constant so the comparison isolates contact

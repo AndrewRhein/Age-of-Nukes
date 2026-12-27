@@ -71,8 +71,11 @@ func visit(area:Rect2,vis,nodes,entering:bool):
 
 # At maximum scale, rotated oak branches and palm fronds can project
 # 51 pixels sideways. Include the full crown and the ground tolerance.
-func nearby(point:Vector2)->Array:
+func nearby(point:Vector2,detailed:bool)->Array:
  var bounds=Rect2(point-Vector2(54,22),Vector2(108,PAD+22))
+ # On the distant sheet a felled trunk extends up to 89 pixels left
+ # and 26 below its anchor. Look farther right and up for that anchor.
+ if not detailed:bounds=bounds.grow_individual(0,6,38,0)
  var rect=region(bounds.position,bounds.end)
  var candidates=[]
  for y in range(rect.position.y,rect.end.y):

@@ -55,10 +55,9 @@ func model(kind:int,stage:int)->ArrayMesh:
   WELL:wellhead(stage)
   10:berries(stage)
   _:
-   if stage>0:timber()
-   elif kind>=11:palms(kind)
-   elif kind in [4,5,6]:pine(kind-4)
-   else:oak(4 if kind==7 else kind)
+   if kind>=11:palms(kind,stage>0)
+   elif kind in [4,5,6]:pine(kind-4,stage>0)
+   else:oak(4 if kind==7 else kind,stage>0)
  var arrays=[]
  arrays.resize(Mesh.ARRAY_MAX)
  arrays[Mesh.ARRAY_VERTEX]=points
@@ -160,9 +159,21 @@ func limb(a:Vector3,b:Vector3,r:float,tip:float,cut=false):
   var wood=BARK*rng.randf_range(.75,1.15)
   face(a+p*r,a+q*r,b+p*tip,wood,0.,BARK_GRAIN)
   face(b+p*tip,a+q*r,b+q*tip,wood,0.,BARK_GRAIN)
-  if cut:
+  if cut and absf(axis.y)<.25:
+   # A narrow bevel keeps the bark rim distinct from the exposed end
+   # grain, even when the cut is nearly edge-on to the camera.
+   log_end(a,-axis,q,p,r,wood)
+   log_end(b,axis,p,q,tip,wood)
+  elif cut:
    face(b,b+p*tip,b+q*tip,CUT)
-   face(a,a+q*r,a+p*r,CUT)
+
+func log_end(base:Vector3,axis:Vector3,p:Vector3,q:Vector3,r:float,wood:Color):
+ var end=base+axis*r*.12
+ var x=end+p*r*.8
+ var y=end+q*r*.8
+ face(base+p*r,base+q*r,x,wood*1.28,0.,BARK_GRAIN)
+ face(x,base+q*r,y,wood*1.28,0.,BARK_GRAIN)
+ face(end,x,y,CUT)
 
 # Offset rings give each leafy mass and stone a broken, faceted contour.
 func clump(at:Vector3,size:Vector3,color:Color,flex=0.,sides=6,surface=LEAVES):
@@ -185,15 +196,28 @@ func clump(at:Vector3,size:Vector3,color:Color,flex=0.,sides=6,surface=LEAVES):
   for v in range(first,points.size()):
    normals[v]=(normals[v]+(points[v]-at).normalized()*1.8).normalized()
 
-func trunk(height:float,r:float):
- limb(Vector3.ZERO,Vector3.UP*height,r,r*.55)
+func trunk(height:float,r:float,cut:bool):
+ # Cut above the flared roots so the bark cannot cover the growth rings.
+ var h=2.6*r if cut else height
+ var tip=r*(1.-.45*h/height) if cut else r*.55
+ limb(Vector3.ZERO,Vector3.UP*h,r,tip,cut)
+ if cut:grain_rings(Vector3.UP*h,tip)
  for i in 5:
   limb(Vector3.UP*r*2.,radial(i*TAU/5.,r*2.25),r*.65,r*.19)
 
-func oak(k:int):
+func oak(k:int,cut:bool):
  var h=[1.85,1.59,2.08,1.77,1.89][k]
  var radius=[.72,.85,.61,.76,.69][k]
- trunk(h*.65,.112)
+ trunk(h*.65,.112,cut)
+ if cut:
+  var end=timber(.098,h*.55)
+  for i in 5:
+   var a=i*2.4
+   var p=end+radial(a,.16,.015)
+   limb(end,p,.032,.014)
+   clump(p,Vector3(.153,.109,.145),OAK[k]*rng.randf_range(.74,1.06),.05,5)
+   spray(p+Vector3.UP*.06,a,.13,OAK[k]*1.28,.06)
+  return
  for i in 12:
   var t=i/12.
   var p=radial(i*2.4,radius*(.94-.65*t),h*(.47+.39*t))
@@ -208,10 +232,21 @@ func oak(k:int):
     var a=j*2.1+i+side*.99
     spray(bud+radial(a,r*.26,r*(.12 if side else -.15)),a,r*.4,leaf*1.22,.42+t*.58)
 
-func pine(k:int):
+func pine(k:int,cut:bool):
  var h=[2.55,2.25,2.76][k]
  var tiers=[7,6,8][k]
- trunk(h*.85,.088)
+ trunk(h*.85,.088,cut)
+ if cut:
+  var end=timber(.078,h*.44)
+  for i in 5:
+   var p=end-Vector3.RIGHT*i*.104
+   for side in [-1,1]:
+    var a=side*(.64+.11*i)
+    var b=p+radial(a,.105+i*.039,-.028)
+    limb(p,b,.025,.01)
+    spray(b,a,.15,PINE[k]*1.08,.05)
+    spray(p.lerp(b,.56),a,.17,PINE[k]*.85,.05)
+  return
  for i in tiers:
   var t=float(i)/tiers
   var y=h*(.2+t*.71)
@@ -235,7 +270,7 @@ func pine(k:int):
       face(p,p+wing,end,col*1.08,.2+.75*t,LEAVES)
       face(p,end,p+Vector3(-wing.x,wing.y,-wing.z),col,.2+.75*t,LEAVES)
 
-func palms(kind:int):
+func palms(kind:int,cut:bool):
  for i in (2 if kind==13 else 1):
   var base=Vector3.RIGHT*(.18 if i else 0.)
   var h=1.48 if i else (1.72 if kind==12 else 2.04)
@@ -244,8 +279,15 @@ func palms(kind:int):
   for j in 7:
    var t=(j+1)/7.
    var p=base+lean*t*t+Vector3.UP*t*h
-   limb(crown,p,.087-t*.021,.069-t*.021)
+   var tip=.069-t*.021
+   if cut:
+    var stump=crown.lerp(p,.66)
+    limb(crown,stump,.087-t*.021,tip,true)
+    grain_rings(stump,tip)
+    break
+   limb(crown,p,.087-t*.021,tip)
    crown=p
+  if cut:continue
   clump(crown-Vector3.UP*.063,Vector3.ONE*.14,Color("a5672c"))
   for j in 14:
    var a=j*2.4
@@ -270,22 +312,46 @@ func palms(kind:int):
       face(last,end if flip else blade,blade if flip else end,tone*1.21,.68,LEAVES)
     last=p
     edge=width
+ if cut:
+  var end=timber(.074,1.04)
+  # Fold the fronds onto the ground in a fan around the fallen crown.
+  for i in 9:
+   var a=(i-4)*.43
+   var palm=Color("739433")*rng.randf_range(.81,1.21)
+   var tip=end+radial(a,rng.randf_range(.29,.44),-.051)
+   var rib=end.lerp(tip,.49)+Vector3.UP*.059
+   var wing=radial(a+PI*.5,.052)
+   for side in [-1,1]:
+    var edge=rib+wing*side-Vector3.UP*.046
+    var flip=side>0
+    face(end,edge if flip else rib,rib if flip else edge,palm,.06,LEAVES)
+    face(rib,edge if flip else tip,tip if flip else edge,palm*1.18,.06,LEAVES)
+    for j in 3:
+     var root=rib.lerp(tip,.26*j)
+     var blade=root+wing*1.7*side+radial(a,.08,-.05+.015*j)
+     var next=root.lerp(tip,.25)
+     face(root,blade if flip else next,next if flip else blade,palm*1.16,.06,LEAVES)
 
-func timber():
- # Root flare and splintered bark stay with the stump.
- for i in 6:
-  limb(Vector3.UP*.15,radial(i*TAU/6.,.27),.067,.017)
- limb(Vector3.ZERO,Vector3.UP*.25,.128,.111,true)
- column(Vector3.UP*.25,.079,.005,Color("bf8e52"),10)
- column(Vector3.UP*.255,.047,.004,CUT,9)
+func grain_rings(top:Vector3,r:float):
+ column(top,r*.74,.005,Color("bf8e52"),10)
+ column(top+Vector3.UP*.005,r*.44,.004,CUT,9)
+
+# Keep the stump visible between two cut lengths. Return the thinner end
+# for the fallen crown, with the same rotation as the standing tree.
+func timber(r:float,length:float)->Vector3:
+ var end=Vector3.ZERO
  for i in 2:
-  var z=.23 if i else -.24
-  var a=Vector3(-.4,.09,z)
-  var b=Vector3(.49,.09,z+(.135 if i else -.044))
-  limb(a,b,.09,.074,true)
-  limb(a.lerp(b,.36+i*.33),a.lerp(b,.43+i*.33)+Vector3(.04,.094,.075),.036,.02,true)
- for i in 19:
-  clump(radial(i*2.4,rng.randf_range(.16,.53),.016),Vector3(.046,.018,.027),CUT*rng.randf_range(.66,1.),0.,4,PLAIN)
+  var z=.24 if i else -.24
+  var a=Vector3(-length*.48,r,z)
+  var b=Vector3(length*(.42 if i else .52),r*.85,z+rng.randf_range(-.08,.08))
+  limb(a,b,r,r*.78,true)
+  var knot=a.lerp(b,.39+i*.28)
+  limb(knot,knot+Vector3(.086,r*1.58,.064),r*.38,r*.23,true)
+  end=b
+ for i in 12:
+  var p=radial(i*2.4,rng.randf_range(.16,.51),.014)
+  plate(p,Vector3(.066,.018,.032),CUT*rng.randf_range(.69,1.),i*1.9)
+ return end
 
 # Folded leaflets break up the edges of bushes and oak crowns.
 func spray(p:Vector3,a:float,size:float,col:Color,flex:float):

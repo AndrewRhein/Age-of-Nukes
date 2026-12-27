@@ -3,17 +3,40 @@ import {encode,decode,normalize,roster,POPS,MINUTES,VICTORIES} from '../engine/l
 import {biomes,sizes,MAX_SEATS} from '../engine/maps.mjs'
 import {World,nations,rng} from '../engine/sim.mjs'
 
+// Valid rooms from before workers resumed gathering after Shift builds.
+// Even a shared PC protocol cannot mix these simulation rules.
+{
+ const optionsAndColors=['JT2en00000','S4wBjWPqCF']
+ const full={map:7,size:3,mode:1,level:2,resources:3,era:2,pop:2000,victory:'time',minutes:90,
+  reveal:2,speed:2,seats:Array.from({length:12},(_,j)=>({civ:7,team:6,color:11-j}))}
+ const rooms=[{seats:[{civ:0},{civ:1}]},full]
+ for(const [i,o] of rooms.entries()){
+  const code=encode(o)
+  assert.equal(code[0],'1')
+  assert.equal(code.slice(1,11),optionsAndColors[i])
+  assert.equal(decode('0'+code.slice(1)),null,'old worker rules accepted')
+  assert.equal(decode('2'+code.slice(1)),null,'unknown worker rules accepted')
+  assert.equal(decode(code.slice(0,6)+'zzzzz'+code.slice(11)),null,'invalid colour order accepted')
+  assert.equal(decode(code).humans,o.seats.length)
+ }
+}
+
 // Any setup survives the trip through a room title.
 const rand=rng(7),pick=n=>Math.floor(rand()*n)
 for(let t=0;t<400;t++){
  const count=2+pick(MAX_SEATS-1),colors=Array.from({length:12},(_,i)=>i).sort(()=>rand()-.5),humans=1+pick(count)
- const o={map:pick(biomes.length),size:pick(sizes.length),mode:pick(2),level:pick(3),resources:pick(4),era:pick(4),
+ const o={map:pick(biomes.length),size:pick(sizes.length),mode:[0,1,5,6,7,8,9][pick(7)],level:pick(3),resources:pick(4),era:pick(4),
   pop:POPS[pick(POPS.length)],victory:VICTORIES[pick(3)],minutes:MINUTES[pick(MINUTES.length)],reveal:pick(3),speed:1+pick(2),
   seats:Array.from({length:count},(_,i)=>({civ:pick(nations.length),team:pick(7),color:colors[i],bot:i>=humans}))}
  const code=encode(o),d=decode(code)
  assert(/^[0-9A-Za-z]+$/.test(code)&&code.length===12+count,'a title stays short')
- for(const k of ['map','size','level','resources','era','pop','victory','minutes','reveal','speed'])assert.equal(d[k],o[k],k)
- assert.equal(d.conquest,o.mode===1);assert.equal(d.humans,humans)
+ for(const k of ['map','size','level','pop','minutes','reveal','speed'])assert.equal(d[k],o[k],k)
+ assert.equal(d.resources,o.mode===6?1:o.resources)
+ assert.equal(d.era,o.mode===6?3:o.era)
+ assert.equal(d.victory,o.mode===5?'regicide':o.mode===7?'hill':o.mode===8?'wonder':o.mode===9?'defend':o.victory)
+ assert.equal(!!d.regicide,o.mode===5)
+ assert.equal(!!d.deathMatch,o.mode===6)
+ assert.equal(d.conquest,o.mode===1||o.mode===6);assert.equal(d.humans,humans)
  assert.deepEqual(d.seats,o.seats)
 }
 // People take the first seats whatever order the host chose, and a repeated
@@ -23,6 +46,9 @@ for(let t=0;t<400;t++){
  assert.deepEqual(v.seats.map(s=>s.bot),[false,false,true,true])
  assert.equal(new Set(v.seats.map(s=>s.color)).size,4)
  assert.deepEqual([v.map,v.size,POPS[v.pop],v.seats[1].team],[0,2,2000,0])
+ // A valid two-seat AoN44 code from before the new game modes.
+ assert.equal(decode('00BZrd00000000'),null)
+ assert.equal(decode('07Arsf00000000'),null,'five-mode rooms cannot join seven-mode rooms')
  for(const bad of ['','C','zzzzzzzzzzzzzz','S.1122','0000000000000 '])assert.equal(decode(bad),null)
 }
 // Twelve seats in one room: two people and ten computer players, on every map.

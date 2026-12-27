@@ -26,11 +26,13 @@ const late=1300
 for(let i=0;i<late;i++)reference.step()
 const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`
-let name
+let name,exits=0
 globalThis.fetch=async(_,options)=>{
  let {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
- const old={name:'AoN42 C Old'}
+ // Even a room with the running build's prefix must match its mode format.
+ const old={name:name?.split(' ')[0]+' 00BZrd00000000 Old'}
+ const legacy={name:'AoN44 '+name?.split(' ')[1]+' Legacy'}
  if(op==='create'){
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   name=title;data={room:{name},seat:0}
@@ -44,11 +46,14 @@ globalThis.fetch=async(_,options)=>{
   // Lag reports only steer the order lead; this relay keeps it fixed.
   q=q.filter(c=>c.kind!=='lag')
   const orders=q.map((c,i)=>({seq:after+i+1,nonce:after+i+1,stamp:after?1100:1000,seat:0,data:JSON.stringify(c)}))
-  if(q.length)for(const {seat,order} of ${JSON.stringify(crews)}){
+  if(q.some(c=>c.kind==='giveup')){
+   orders[0].seat=exits===0?0:2
+   orders[0].stamp=1000+100*(${late}+exits++)
+  }else if(q.length)for(const {seat,order} of ${JSON.stringify(crews)}){
    const data=JSON.stringify(after?{kind:'stop',ids:order.ids}:order)
    orders.push({seq:after+orders.length+1,nonce:after+1,stamp:after?1100:1000,seat,data})
   }
-  data={orders,clock:after||q.length?${1000+late*100}:1000}
+  data={orders,clock:after||q.length?1000+100*(${late}+exits):1000}
  }
  else if(op==='sync'){
   const orders=after?[]:[
@@ -58,8 +63,19 @@ globalThis.fetch=async(_,options)=>{
   // More than one 50-step slice must be replayed before the reply.
   data={orders,clock:q.length?13200:13000}
  }
- else if(op==='join')data={room:code==='race'?old:{name},seat:0}
+ else if(op==='join')data={room:code==='race'?legacy:{name},seat:0}
  else throw Error('Unexpected request')
+ // Use otherwise valid rooms to exercise each compatibility check alone.
+ if(op==='list'||op==='peek'||op==='join'){
+  const [version,setup]=name.split(' ')
+  const previous={name:version+' 0'+setup.slice(1)+' Previous'}
+  const foreign={name:'AoN0 '+setup+' Foreign'}
+  if(op==='list')data.rooms.push(previous,foreign)
+  if(op==='peek'&&code==='previous')data.room=previous
+  if(op==='peek'&&code==='foreign')data.room=foreign
+  if(op==='join'&&code==='swapped')data.room=previous
+  if(op==='join'&&(code==='previous'||code==='foreign'))throw Error('Joined incompatible room')
+ }
  return {ok:true,json:async()=>data}
 }
 `
@@ -80,12 +96,12 @@ try{
  // What a room says about itself, whichever way it is read.
  const people=n=>Array.from({length:n},(_,i)=>({civ:0,team:0,color:i,bot:false}))
  const described=(name,o)=>({name,...decode(encode(o))})
- for(const mode of [0,1]){
+ for(const mode of [0,1,5,6,7,8,9]){
   const o={mode,seats:people(2)},room=described('Game',o)
   const created=await request('create',{title:'Game',...o})
   assert.deepEqual(created.lobby.room,room)
   assert.deepEqual((await request('list')).lobby.rooms,[room])
-  for(const code of ['old','race'])assert.match((await request('join',{code})).error,/version/)
+  for(const code of ['old','race','previous','foreign','swapped'])assert.match((await request('join',{code})).error,/version/)
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
  for(const map of [3,4,5,6,7]){
@@ -95,7 +111,33 @@ try{
   assert.deepEqual((await request('list')).lobby.rooms,[room])
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
  }
- await request('create',{title:'Game',seats:people(2)})
+ // Launch each special mode through the same room path as a remote peer.
+ for(const mode of [5,6,7,8,9]){
+  let created=await request('create',{title:'Special',mode,seats:people(2)})
+  while(!created.lobby){assert(!created.error,created.error);created=await read()}
+  const init=await request('join',{code:'match'})
+  assert(init.online&&init.init)
+  const first=await read()
+  assert(!first.god)
+  if(mode===5){
+   assert.deepEqual(first.commandTanks,[first.commandFocus])
+   assert(first.units.some(u=>u[0]===first.commandFocus&&u[1]==='tank'&&u[2]===0))
+  }else if(mode===8||mode===9){
+   assert(!init.conquest)
+   assert.deepEqual(first.wonder,{cost:[0,800,600,0,1000],duration:1800,hold:mode===8?0:3000,sites:[]})
+  }else if(mode===7){
+   assert(!init.conquest)
+   assert.deepEqual(first.hill,{x:init.n/2,y:init.n/2,radius:9,side:-1,contested:false,held:0,goal:1800})
+  }else{
+   assert(init.conquest)
+   assert.deepEqual(first.stock,Array(5).fill(50000))
+   assert.equal(first.era,2)
+   assert.equal(first.commandFocus,undefined)
+  }
+  socket.write(JSON.stringify({op:'reset'})+'\n')
+ }
+ let standard=await request('create',{title:'Game',seats:people(2)})
+ while(!standard.lobby){assert(!standard.error,standard.error);standard=await read()}
  console.log('Pass: current PC rooms, older versions and a room change between peek and join')
  const match=await request('join',{code:'match'})
  assert(match.online&&match.init)
@@ -110,6 +152,7 @@ try{
    assert(state.tick>=displayed,'An intermediate rewind frame reached the player')
    displayed=state.tick
    assert(!state.god&&state.stock.every(n=>n<999999))
+   assert(!('results' in state),'Match results leaked before the last side won')
    assert(Buffer.from(state.fog,'base64').includes(0))
    if(test(state))return state
   }
@@ -192,6 +235,24 @@ try{
  assert(corrected.units.filter(u=>ids.includes(u[0])).every(u=>u[15]==='idle'))
  assert.equal((await road(berry[1],berry[2])).valid,false,'Replay left a cleared preview over a restored bush')
  console.log('Pass: delayed Team Islands Stop restores resources, keeps shared sight and hides rewind frames')
+ // A local defeat must not reveal opponents, or the corrected deliveries.
+ send({kind:'giveup',ids:[]})
+ const out=await until(s=>s.dead)
+ assert.equal(out.win,-1)
+ send({kind:'giveup',ids:[]})
+ let end
+ do{end=await read();assert(!end.error,end.error)}while(end.win===-1)
+ assert.equal(end.win,1)
+ const {rows,history}=end.results
+ assert.equal(rows.length,4)
+ assert(rows.every(row=>row.income[0]===0),'Replayed deliveries counted twice')
+ assert.equal(rows[0].end,late+LEAD+1)
+ assert.equal(rows[2].end,late+LEAD+2)
+ assert(rows[0].workers>0&&rows[0].economy>0)
+ assert.equal(history[0][0],0)
+ assert.equal(history.at(-1)[0],end.tick)
+ assert(history.every(([t],i)=>!i||t>history[i-1][0]))
+ console.log('Pass: final statistics survive rewind and stay private through a teammate defeat')
  socket.end()
 }finally{
  clearTimeout(timer);child.kill();server.close()

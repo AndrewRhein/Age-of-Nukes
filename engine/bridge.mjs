@@ -2,6 +2,7 @@ import {brief} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
+import {Results,cityBuilding,scores as investment} from './results.mjs'
 import {visiblePatch} from './economy.mjs'
 import {finances,requirement} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
@@ -15,7 +16,10 @@ import {World,N,nations,types,cell,sight,colors,basepoints} from './sim.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
-const send=data=>socket.write(JSON.stringify(data)+'\n')
+function send(data){
+ if(reuseUnits&&data.units?.length)packUnits(data)
+ socket.write(JSON.stringify(data)+'\n')
+}
 socket.on('connect',()=>send({token:process.argv[3]}))
 socket.on('close',()=>process.exit())
 socket.on('error',()=>process.exit(1))
@@ -29,6 +33,7 @@ let replay=null
 // seat they follow only decides whose supplies and orders the snapshot details.
 let watch=false,lost=[],board=[],pulse=[]
 let explored=new Uint8Array(N*N)
+let reuseFog=false,lastFog=null,reuseUnits=false
 import {tileFrame} from './barriers.mjs'
 import {PlacementView} from './placement.mjs'
 let placement
@@ -90,6 +95,7 @@ function fixture(){
 }
 function terrain(){
  told.clear()
+ lastFog=null
  const nodes=w.objs.filter(u=>u.i<0)
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
@@ -107,6 +113,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  // Only one match runs at a time; any older relay loop stops here.
  generation++
  watch=!!r.watch;lost=r.players.map(()=>0);board=[];pulse=[]
+ if(solo&&r.mode)Object.assign(r,lobby.modeRules(r.mode))
  survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
  explored=new Uint8Array(N*N)
  explored.fill(r.reveal===1?108:0)
@@ -118,36 +125,22 @@ function start(r,id=0,large=false,solo=false,resume=false){
  catchup=resume?1:0
  if(stress)fixture()
  if(r.front)front(w)
+ w.results=new Results(w)
  // A returning player first replays the match out of sight; the battlefield
  // appears once it is back to the present.
  if(!catchup){terrain();snapshot()}
  if(online)sync(generation)
 }
-// Scores measure standing investments in tens of resources. Count
-// garrisons and hangars, never planned sites, FPVs, stocks or queues.
-const weights=new Map(Object.values(types).map(d=>[d.k,{
- side:['Economy','Civil'].includes(d.category)?0:1,
- value:(d.cost||[]).reduce((sum,v)=>sum+v,0)
-}]))
-function scores(i=seat){
- const value=[0,0]
- for(const u of w.owned){
-  if(u.i!==i||u.build||u.hp<=0||types[u.k].transient)continue
-  const weight=weights.get(u.k)
-  value[weight.side]+=weight.value
- }
- return value.map(v=>Math.floor(v/10))
-}
+function scores(i=seat){return investment(w,i)}
 // One line per player for the viewer's table: seat, out of the match, era,
 // population, its limit, workers, fighting units, finished buildings, units
 // lost, and the two investment scores.
-const surface=new Set(Object.values(types).filter(d=>d.b&&(d.surface||['field','wall','reinforced','gate','pipe'].includes(d.k))).map(d=>d.k))
 function standings(){
  const rows=w.players.map(p=>[p.id,!!p.dead,p.era,p.used,p.cap,0,0,0,lost[p.id],...scores(p.id)])
  for(const u of w.owned){
   if(u.build||u.hp<=0||types[u.k].transient)continue
   const row=rows[u.i],d=types[u.k]
-  if(d.b){if(!surface.has(u.k))row[7]++}
+  if(d.b){if(cityBuilding(d))row[7]++}
   else if(u.k==='worker')row[5]++
   else if(d.category!=='Civil')row[6]++
  }
@@ -172,6 +165,16 @@ function breaks(world,player){
  return pipeBreaks(world,player,placement)
 }
 function report(news,units){
+ // Even eliminated players must wait until every side has finished.
+ if(w.win!==-1)news.results={rows:w.results.rows,history:w.results.history}
+ if(w.hill)news.hill=w.hill
+ if(w.wonder)news.wonder=w.wonder
+ if(room.regicide){
+  // Start from visible rows, including unchanged ones on the delta connection.
+  news.commandTanks=units.filter(u=>w.players[u[2]].commandTank===u[0]).map(u=>u[0])
+  const tank=w.ids[w.players[seat].commandTank]
+  if(tank&&tank.hp>0)news.commandFocus=tank.inside||tank.id
+ }
  if(!changes){send(news);return}
  // A corrected timeline may reuse ids, so the client starts over too.
  if(news.correction)told.clear()
@@ -187,8 +190,48 @@ function report(news,units){
  news.gone=gone
  socket.write(JSON.stringify(news).slice(0,-1)+',"units":['+rows.join(',')+']}\n')
 }
+// Resolve explored tiles before comparing frames. A snapshot owns a fresh
+// visibility array, so retaining its buffer never aliases the next frame.
+// Omit both images together only on the ordered, opted-in local connection.
+function fogFrame(vis,god){
+ for(let j=0;j<vis.length;j++){
+  if(vis[j]){if(!god)explored[j]=108}
+  else vis[j]=explored[j]
+ }
+ if(reuseFog){
+  const light=Buffer.from(vis.buffer,vis.byteOffset,vis.byteLength)
+  if(lastFog&&light.equals(lastFog))return {shade:null,b64:()=>''}
+  lastFog=light
+ }
+ const shade=Buffer.alloc(vis.length*2)
+ for(let j=0;j<vis.length;j++)shade[2*j+1]=vis[j]===255?0:vis[j]?112:222
+ return {shade,b64}
+}
+// Compress only filtered rows in this one local packet. Group by kind,
+// owner and cooldown (slot 23) for longer matches in combat. Send the
+// first row in full. A short row ends with its template index. Never infer
+// orders, contacts or inventory from a different seat or an earlier tick.
+function packUnits(packet){
+ const rows=packet.units,width=rows[0].length,templates=new Map()
+ for(let i=0;i<rows.length;i++){
+  const row=rows[i],key=row[1]+':'+row[2]+':'+row[23],index=templates.get(key)
+  if(index===undefined){templates.set(key,i);continue}
+  const base=rows[index]
+  let end=width
+  while(end>3){
+   const a=row[end-1],b=base[end-1]
+   if(a!==b&&!(Array.isArray(a)&&!a.length&&Array.isArray(b)&&!b.length))break
+   end--
+  }
+  // Avoid an extra slice on the client for a handful of fields.
+  if(width-end<16)continue
+  row.length=end
+  row.push(index)
+  packet.unitWidth=width
+ }
+}
 function snapshot(){
- if(socket.writableLength>500000)return
+ if(socket.writableLength>500000&&w.win===-1)return
  // A late order may take several slices to reconstruct. Never publish
  // historical positions, contacts or effects as the current battlefield.
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
@@ -219,11 +262,7 @@ function snapshot(){
  // and conventional effects still require current sight.
  const fx=w.fx.filter(f=>f.t>lastFx&&(f.nuclear===true||vis[cell(f.x,f.y)]))
  lastFx=w.tick
- const shade=Buffer.alloc(vis.length*2)
- for(let j=0;j<vis.length;j++){
-  if(vis[j]){if(!p.god)explored[j]=108}
-  else {vis[j]=explored[j];shade[2*j+1]=explored[j]?112:222}
- }
+ const {shade,b64}=fogFrame(vis,p.god)
  const locks={}
  for(const d of Object.values(types))if(d.line||d.requires||d.study||d.tiers||d.limit){
   const reason=requirement(p,d,types)||w.limitReason(p,d.k)
@@ -278,7 +317,7 @@ function absorb(v,asked){
   // Back to the newest copy from before the late order, not the first tick.
   while(marks.length&&marks.at(-1).tick>earliest)marks.pop()
   const mark=marks.at(-1)
-  w=mark?clone(mark.world):new World(room);tl.rewind(mark?.tick||0);replay.stable=undefined;rewinds++
+  w=mark?clone(mark.world):new World(room);if(!mark)w.results=new Results(w);tl.rewind(mark?.tick||0);replay.stable=undefined;rewinds++
  }
  // A full page means more is waiting; its clock would claim too much.
  if(v.orders.length<256)tl.heard(v.clock,asked,Date.now())
@@ -342,6 +381,12 @@ async function sync(gen){
 }
 async function handle(m){
  if(m.op==='changes'){changes=true;told.clear();return}
+ if(m.op==='reuse-fog'){
+  reuseFog=true
+  reuseUnits=m.unitTails===true
+  lastFog=null
+  return
+ }
  if(m.op==='resign'&&online){
   // Sent on its own so it still goes out if the player leaves right away.
   const batch=randomUUID(),q=[{kind:'giveup',ids:[],x:0,y:0,target:0,what:''}]
@@ -374,7 +419,8 @@ async function handle(m){
   for(const p of players)if(p.title){p.name=p.title;delete p.title}
   // Benchmarks and scripted scenarios keep their fixed maps and rules.
   const custom=!m.stress&&!m.front
-  start({front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
+  const mode=custom&&!m.city?m.mode:0
+  start({mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
    ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='rejoin'){
   // Back into the online match this installation was playing.
@@ -498,6 +544,7 @@ setInterval(()=>{
    if(w.tick%100===0&&w.tick>(marks.at(-1)?.tick??-1)){marks.push({tick:w.tick,world:clone(w)});if(marks.length>10)marks.shift()}
    for(const o of tl.due(w.tick))w.command(o.seat,o.c)
    w.step()
+   w.results.record(w)
    if(digestAt&&w.tick===digestAt)send({digest:digest(w),at:w.tick,rewinds})
   }
   if(w.win!==-1)forget()
@@ -515,6 +562,7 @@ setInterval(()=>{
  for(let t=0;t<times&&w.win===-1;t++){
   if(t&&performance.now()-began>45)break
   w.step()
+  w.results.record(w)
   if(watch)tally()
  }
  if(watch)pulse.push([performance.now(),w.tick])

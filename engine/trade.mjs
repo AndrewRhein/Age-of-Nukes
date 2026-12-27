@@ -240,6 +240,7 @@ export function tradeStep(w,u){
    if(live)t.load=t.value
    leg(u,live?'back':'recall')
   }else{
+   w.results?.earn(u.i,2,t.load)
    w.players[u.i].stock[2]+=t.load
    if(w.players[u.i].record)w.players[u.i].record.income+=t.load
    t.load=0

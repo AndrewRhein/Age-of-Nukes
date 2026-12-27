@@ -73,6 +73,9 @@ export function ferry(w,p,boat,own,{hold,risk}={}){
  if(boarding.length)go(boarding.map(a=>a.id),p.origin)
  if(!boat.passengers.length)return sail(boat.berth)
  if(hold?.(boat))return
- boat.destination=objective(w,p,p.origin)
+ // The central island is a public objective. Only send later waves
+ // toward enemy bases once our side holds it uncontested.
+ const h=w.hill
+ boat.destination=h&&(h.side!==w.alliance[p.id]||h.contested)?{x:h.x,y:h.y}:objective(w,p,p.origin)
  sail()
 }

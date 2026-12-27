@@ -133,6 +133,52 @@ console.log('Pass: exact repair cost, separate breaks, occupied tiles, engineer 
  assert(!u.inside&&u.task?.r===1&&bunker.passengers.length===0)
  assert(w.players[0].stock[1]>5014)
 }
+// A temporary project must not trade the original timber order for a
+// different resource or an unrequested second project in sight.
+for(const [site,switchToOre] of [['mine',false],['lookout',false],['mine',true]]){
+ const w=arena(),u=crew(w,99,100),tree=w.node(100,100,1)
+ w.add(0,'lumber',97,100)
+ const ore=w.node(102,96,2)
+ issue(w,u,'go','line',tree.x,tree.y,tree.id)
+ run(w,10)
+ issue(w,u,'build',site,99,96,0,true)
+ const project=w.owned.at(-1)
+ assert.equal(project.k,site)
+ if(switchToOre)issue(w,u,'go','line',ore.x,ore.y,ore.id,true)
+ const extra=w.add(0,'home',103,99,true)
+ run(w,290)
+ assert.equal(project.build,0)
+ assert(extra.plan,'worker abandoned gathering to build another site')
+ if(switchToOre){
+  assert.equal(u.source,ore.id,'explicit follow-up lost to old patch')
+  assert.equal(u.task?.r,2)
+  continue
+ }
+ assert.equal(u.source,tree.id,site+' changed the assigned resource')
+ assert.equal(u.task?.r,1)
+ assert(['gather','return'].includes(u.job))
+ assert.equal(ore.stock,ore.initialStock)
+ run(w,160)
+ assert(w.players[0].delivered[1]>=70,'timber deliveries did not resume')
+}
+{
+ // The last load exhausts the assigned tree. Resume within its original
+ // patch even when the new lumberyard has its own closer forest.
+ const w=arena(),u=crew(w,99,100),tree=w.node(100,100,1)
+ tree.stock=9
+ const nearby=w.node(102,101,1),distant=w.node(114,100,1)
+ w.add(0,'lumber',97,100)
+ issue(w,u,'go','line',tree.x,tree.y,tree.id)
+ issue(w,u,'build','lumber',113,98,0,true)
+ const yard=w.owned.at(-1)
+ assert.equal(yard.x,113)
+ run(w,330)
+ assert.equal(yard.build,0)
+ assert.equal(u.source,nearby.id)
+ assert.equal(u.task.x,tree.x)
+ assert.equal(distant.stock,distant.initialStock)
+ assert(w.players[0].delivered[1]>=9)
+}
 console.log('Pass: deliveries before Shift projects, ordered construction, automatic return to assigned patch and queue overflow')
 {
  const w=arena(),p=w.players[0],u=crew(w,98,103)

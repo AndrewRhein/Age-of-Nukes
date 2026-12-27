@@ -6,6 +6,31 @@ var focus=0
 var hud=null
 var db={"types":{"trade":{"category":"Civil"},"tank":{"category":"Vehicles"}}}
 var vis={"textures":{}}
+var nodes={}
+var motion={"cursor":80.}
+
+# A hidden launcher must draw only its public impact outline.
+class MapInk:
+ var outline=PackedVector2Array()
+ var view=Rect2()
+ var lines=PackedVector2Array()
+ var colors=PackedColorArray()
+ func draw_rect(r,_color,_fill,_width):view=r
+ func draw_polyline(points,_color,_width,_smooth):outline=points
+ func draw_multiline_colors(points,tints,_width):
+  lines=points
+  colors=tints
+
+class MapGame extends "res://main.gd":
+ var destinations=[]
+ func move_camera():update_scene=true
+ func order(pt,_id):destinations.append(pt)
+ func click_map(pt,button=MOUSE_BUTTON_LEFT,down=true):
+  var e=InputEventMouseButton.new()
+  e.position=pt
+  e.pressed=down
+  e.button_index=button
+  _unhandled_input(e)
 
 func own(u):return u[2]==0
 func set_place(_k):pass
@@ -43,6 +68,30 @@ func _init():
   quit(42)
   return
  print("Pass: minimap liftoff, descent, hidden sources and interrupted launches")
+ if not check_map(deck):
+  printerr("Incorrect minimap warning or resource markers")
+  quit(43)
+  return
+ print("Pass: projected impact boundaries, explored resources, depletion, restoration and resize")
+ var saved=units
+ units={}
+ if not check_markers(deck):
+  printerr("Incorrect minimap unit visibility, stacking or refresh")
+  quit(45)
+  return
+ units=saved
+ deck.h=hud
+ deck.reset()
+ print("Pass: batched minimap units, mode changes, fog, seat switches, resize and replay")
+ var game=MapGame.new()
+ for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
+ var navigated=check_navigation(game)
+ game.free()
+ if not navigated:
+  printerr("Minimap click, drag or order landed outside the intended area")
+  quit(44)
+  return
+ print("Pass: minimap camera centering, edge drags, orders and post-match navigation")
  units[3][34]={"phase":"back","load":31,"value":31}
  if deck.job(units[3])!="Route blocked":
   quit(20)
@@ -118,3 +167,175 @@ func check_routes(deck):
  deck.track_launches([warning],source,39)
  deck.track_launches([],{},40)
  return deck.launches.is_empty()
+
+func check_map(deck):
+ var ink=MapInk.new()
+ deck.h=ink
+ var target=Vector2(52.5,89.25)
+ # Include a non-preset edge for crowded starts. Invert the HUD's actual
+ # drawing commands so a fixed pixel radius cannot pass on any one map.
+ for edge in [144,176,200,208,248]:
+  vis.mapn=edge
+  deck.map_layout()
+  for radius in [16.,9.]:
+   deck.draw_launch({"from":7,"x":target.x,"y":target.y,"lift":50,"end":150,"radius":radius})
+   if ink.outline.size()<25 or ink.outline[0]!=ink.outline[-1]:return false
+   for pt in ink.outline:
+    if absf(deck.mini_click(pt).distance_to(target)-radius)>.001:return false
+ vis.visibility=Image.create_empty(vis.mapn,vis.mapn,false,Image.FORMAT_L8)
+ nodes={1:[1,5.5,6.5,10,1.,0],2:[2,7.5,8.5,8,1.,2],3:[3,9.5,8.5,1,1.,1]}
+ vis.visibility.set_pixel(5,6,Color8(108,108,108))
+ vis.visibility.set_pixel(9,8,Color.WHITE)
+ deck.draw_supplies()
+ var berry=deck.map_point(Vector2(5.5,6.5))
+ if ink.lines!=PackedVector2Array([berry+Vector2(0,1),berry+Vector2(2,1)]):return false
+ if ink.colors!=PackedColorArray([Color("f6a557")]):return false
+ # Godot clears the previous draw commands on every HUD redraw.
+ ink.lines=PackedVector2Array()
+ deck.draw_supplies()
+ if ink.lines.size()!=2:return false
+ vis.visibility.set_pixel(7,8,Color.WHITE)
+ deck.update_data()
+ deck.draw_supplies()
+ if ink.colors!=PackedColorArray([Color("f6a557"),Color("c6d2e0")]):return false
+ # Losing a node and restoring it can happen with the same fog and tick.
+ var bush=nodes[1]
+ nodes.erase(1)
+ deck.update_data()
+ deck.draw_supplies()
+ if ink.colors!=PackedColorArray([Color("c6d2e0")]):return false
+ nodes[1]=bush
+ deck.update_data()
+ deck.draw_supplies()
+ if ink.colors!=PackedColorArray([Color("c6d2e0"),Color("f6a557")]):return false
+ vis.visibility.set_pixel(7,8,Color.BLACK)
+ deck.update_data()
+ deck.draw_supplies()
+ if ink.colors!=PackedColorArray([Color("f6a557")]):return false
+ deck.x1+=120.
+ deck.top+=40.
+ deck.map_layout()
+ deck.draw_supplies()
+ if not ink.lines[0].is_equal_approx(berry+Vector2(120,41)):return false
+ deck.reset()
+ deck.h=hud
+ return deck.supply_lines.is_empty() and deck.supply_colors.is_empty()
+
+func check_navigation(game):
+ game.page="game"
+ game.vis={"textures":{},"mapn":144}
+ game.state={"dead":false,"win":-1}
+ var deck=preload("res://command.gd").new(game)
+ game.deck=deck
+ var ink=MapInk.new()
+ deck.h=ink
+ for observer in [false,true]:
+  game.session={"watch":observer}
+  game.watch.action=true
+  game.zoom=.5 if observer else game.FIELD_ZOOM
+  game.size=Vector2(1920,1080) if observer else Vector2(1280,720)
+  game.vis.mapn=248 if observer else 144
+  deck.top=game.size.y-game.panel_y
+  deck.x1=game.size.x-338.
+  deck.map_layout()
+  var middle=Vector2(game.size.x*.5,(32.+deck.top)*.5)
+  var target=Vector2.ONE*game.vis.mapn*.5+Vector2(-12.5,4.5)
+  game.click_map(deck.map_point(target))
+  if not game.minimoving or game.watch.action or game.screen(target).distance_to(middle)>.01:return false
+  deck.draw_camera_view()
+  if ink.view.get_center().distance_to(deck.map_point(target))>.01:return false
+  var drag=InputEventMouseMotion.new()
+  drag.position=deck.map_point(target+Vector2(9,-8))
+  game._unhandled_input(drag)
+  if game.at(middle).distance_to(target+Vector2(9,-8))>.001:return false
+  drag.position=deck.map_center+Vector2(0,-100)
+  game._unhandled_input(drag)
+  game.click_map(drag.position,MOUSE_BUTTON_LEFT,false)
+  if game.minimoving or game.at(middle).length()>.001:return false
+  # At a corner, the view must end along the two sloping map edges.
+  ink.outline=PackedVector2Array()
+  deck.draw_camera_view()
+  if ink.outline.size()<4 or ink.outline[0]!=ink.outline[-1]:return false
+  if not ink.outline.has(deck.map_point(Vector2.ZERO)):return false
+  for pt in ink.outline:
+   if deck.map_point(deck.mini_click(pt)).distance_to(pt)>.01:return false
+ game.session.watch=false
+ var corner=deck.map_center+Vector2(-90,55)
+ game.click_map(corner)
+ game.click_map(corner,MOUSE_BUTTON_RIGHT)
+ if game.minimoving or game.destinations:return false
+ var rally=Vector2(132.5,110.5)
+ game.click_map(deck.map_point(rally),MOUSE_BUTTON_RIGHT)
+ game.attack=true
+ game.click_map(deck.map_point(rally))
+ if game.destinations.size()!=2 or game.minimoving:return false
+ for pt in game.destinations:
+  if pt.distance_to(rally)>.001:return false
+ # A pending attack must not consume a camera click after victory.
+ game.state.win=0
+ game.click_map(deck.map_center)
+ return game.minimoving and game.destinations.size()==2
+
+class MarkerInk:
+ var calls=[]
+ func draw_multiline_colors(points,tints,width):
+  calls.append([points,tints,width])
+ func draw_rect(r,color,_fill,_width):
+  calls.append([r,color])
+
+func check_markers(deck):
+ var ink=MarkerInk.new()
+ deck.h=ink
+ db.types.merge({"hq":{"b":true},"worker":{},"fpv":{},"sub":{"sub":true},"mine":{"b":true}})
+ vis.palette=[Color.RED,Color.BLUE]
+ var own_color=Color.RED.lightened(.11)
+ var enemy_color=Color.BLUE.lightened(.11)
+ for k in ["tank","worker","hq","mine","sub","fpv","fpv","tank"]:
+  var id=units.size()+1
+  add_unit(id,k,"idle","",0 if id in [1,6] else 1)
+  units[id][3]=12.
+  units[id][4]=20.
+ units[5][34]={"track":false}
+ deck.map_layout()
+ deck.update_data()
+ deck.draw_unit_markers()
+ var pt=deck.map_point(Vector2(12,20)).round()
+ # Stacked dots keep their order, including the border between batches.
+ if ink.calls.size()!=5 or ink.calls[0][1]!=PackedColorArray([own_color,enemy_color]):return false
+ if ink.calls[1][2]!=6. or ink.calls[2]!=[Rect2(pt-Vector2.ONE*4,Vector2.ONE*8),deck.GOLD]:return false
+ if not is_equal_approx(ink.calls[3][2],3.3):return false
+ if ink.calls[4][1]!=PackedColorArray([own_color,enemy_color]):return false
+ if ink.calls[4][0].size()!=4 or ink.calls[4][0][0]!=pt-Vector2.RIGHT:return false
+ var first=deck.marker_batches[0]
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=5 or deck.marker_batches[0]!=first:return false
+ deck.mode=1
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=4 or ink.calls[0][1].size()!=1:return false
+ deck.mode=2
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=4 or ink.calls[0][1]!=PackedColorArray([enemy_color]) or ink.calls[3][2]!=3.3:return false
+ deck.mode=0
+ deck.x1+=100
+ deck.map_layout()
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls[0][0][0]!=pt+Vector2(99,0):return false
+ # Another snapshot can change sonar or ownership without advancing time.
+ units[5][34].track=true
+ units[6][2]=1
+ units.erase(8)
+ deck.update_data()
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=5 or ink.calls[4][1]!=PackedColorArray([enemy_color]):return false
+ units[5][34].track=false
+ deck.update_data()
+ ink.calls.clear()
+ deck.draw_unit_markers()
+ if ink.calls.size()!=4:return false
+ deck.reset()
+ return deck.marker_batches.is_empty()

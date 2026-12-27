@@ -73,6 +73,8 @@ export function scout(w,p){
 // If a base no longer has known targets, patrol successive rings around
 // the original spawn. Choose terrain only, never sample hidden occupancy.
 export function objective(w,p,origin){
+ const wonder=w.wonder?.sites.find(site=>!w.allied(p.id,site.i))
+ if(wonder)return {x:wonder.x,y:wonder.y}
  const rivals=w.players.filter(a=>!w.allied(a.id,p.id)&&!a.dead)
  let best=null,score=Infinity
  function consider(a){

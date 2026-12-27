@@ -159,6 +159,8 @@ function fallback(m,s,at){
 
 // ---- The main army ---------------------------------------------------------
 function pickTarget(w,p,m,from,victim){
+ const wonder=w.wonder?.sites.find(site=>site.i===victim)
+ if(wonder)return wonder
  const known=foes(m,e=>e.b&&e.i===victim&&!types[e.k].surface&&!['wall','reinforced','gate'].includes(e.k))
  const silo=known.find(e=>e.k==='silo')
  if(silo)return silo
@@ -170,6 +172,9 @@ function pickTarget(w,p,m,from,victim){
  return best||(overdue(w,m,victim)?w.players[victim].origin:null)
 }
 function chooseVictim(w,p,m,army){
+ // A public project can be approached without a hidden building ID.
+ const rival=w.wonder?.sites.find(site=>!w.allied(p.id,site.i))
+ if(rival)return {victim:rival.i,at:rival,chance:odds(army,merge(expected(w,m,p,rival.i)))}
  let best=null,score=-Infinity
  for(const q of w.players){
   if(q.dead||w.allied(q.id,p.id))continue
@@ -202,17 +207,18 @@ function rest(w,p,m){
 function launch(w,p,m,s,troops){
  // Full ranks and full stores: waiting longer gains nothing.
  const idle=p.used>=m.limit*.92&&[0,1,2].every(r=>p.stock[r]>3500)
- if(w.tick<p.next-(idle?900:0)||m.op||w.islands)return
+ const urgent=w.wonder?.sites.some(site=>!w.allied(p.id,site.i))
+ if(m.op||w.islands||(!urgent&&w.tick<p.next-(idle?900:0)))return
  const land=troops.filter(u=>!flyer(u)&&!u.foe&&gap(u,m.stage)<34)
  const pop=land.reduce((n,u)=>n+(types[u.k].pop||1),0)
  const least=Math.max(m.keen?22:18,Math.min(m.limit*.24,(m.keen?22:18)+(s.age-(m.keen?5:7))*(m.keen?4.5:3.5)))
  const full=p.used>=m.limit*.9||p.used+3>=p.cap&&p.used>90
- if(pop<least&&!(full&&pop>30))return
+ if(urgent?land.length<10:pop<least&&!(full&&pop>30))return
  const power=force(land),pick=chooseVictim(w,p,m,power)
  if(!pick)return
  const patience=Math.max(0,w.tick-p.next)/600
  const need=((m.keen?1.12:1.25)-patience*.07-(pick.joint?.2:0))/m.style.nerve
- if(pick.chance<Math.max(.72,need)&&!full)return
+ if(!urgent&&pick.chance<Math.max(.72,need)&&!full)return
  const path=corridor(w,p,m,m.stage,pick.at,{careful:.7})
  if(!path?.length){p.next=w.tick+400;return}
  // Form up out of range, then go in together.
@@ -587,7 +593,7 @@ function seaborne(w,p,m,s,troops){
  if(start){
   event(w,m,'landing',loaded.length)
   p.next=w.tick+(m.keen?1300:1800);m.sailFrom=w.tick+130;m.loadedAt=undefined
-  const at=objective(w,p,p.origin)
+  const at=w.hill||objective(w,p,p.origin)
   if(at)go(w,p,fleet.filter(u=>u.job==='idle'),at,{what:'staggered'})
  }
  // Land where the guns are not, even if the walk is longer.
@@ -606,7 +612,7 @@ function seaborne(w,p,m,s,troops){
  const raiders=m.sighted.filter(e=>types[e.k].sea&&armed(e)&&s.sites.some(a=>gap(a,e)<22))
  if(raiders.length&&calm.length)go(w,p,calm,raiders[0])
  else if(w.tick>=(m.fleetAt||0)&&w.tick>=p.next-600&&calm.length>=Math.min(m.keen?12:9,2+s.age*.8)){
-  const at=objective(w,p,p.origin)
+  const at=w.hill||objective(w,p,p.origin)
   if(at)go(w,p,calm,at,{what:'staggered'})
   m.fleetAt=w.tick+(m.keen?700:1100)
  }
@@ -615,10 +621,51 @@ function seaborne(w,p,m,s,troops){
  if(jam)go(w,p,s.own.filter(u=>types[u.k].sea&&u.job==='idle'&&!u.foe&&!u.passengers.length&&gap(u,jam)<9).slice(0,4),{x:n/2+(jam.x-n/2)*.72,y:n/2+(jam.y-n/2)*.72},{attack:true,what:'line'})
 }
 
+// Reserve a ground detachment for the public hill. Use ordinary movement,
+// known contacts and the terrain only. Island troops must cross by boat.
+function contestHill(w,p,m,troops){
+ const h=w.hill
+ const guard=new Set(m.guardHill||[])
+ const onIsland=u=>w.coasts.labels[Math.floor(u.y)*w.n+Math.floor(u.x)]===w.coasts.labels[h.y*w.n+h.x]
+ const ground=troops.filter(u=>!flyer(u)&&!u.escort&&!u.braced&&(!w.islands||w.coasts&&onIsland(u)))
+ const team=ground.filter(u=>guard.has(u.id))
+ if(w.tick>=(m.hillAt||0)){
+  m.hillAt=w.tick+100
+  const limit=w.islands?ground.length:Math.min(24,Math.ceil(ground.length*.45))
+  const ready=ground.filter(u=>!guard.has(u.id)&&!u.foe&&(u.job==='idle'||u.job==='advance'))
+  ready.sort((a,b)=>gap(a,h)-gap(b,h)||a.id-b.id)
+  team.push(...ready.slice(0,Math.max(0,limit-team.length)))
+  const waiting=team.filter(u=>!u.foe&&gap(u,h)>h.radius-1)
+  if(waiting.length){
+   // A lake's near shore is accessible without crossing the water.
+   const r=h.radius>9?(h.radius-4)/gap(p.origin,h):0
+   const at={x:h.x+(p.origin.x-h.x)*r,y:h.y+(p.origin.y-h.y)*r}
+   const march=waiting.filter(u=>!guard.has(u.id)||u.job==='idle')
+   go(w,p,march,at,{what:'box'})
+  }
+  // Rival armies can hold opposite banks beyond sight indefinitely.
+  // Keep guards in the ring and sweep the shore with the rest. An
+  // unseen rival gives no coordinates, so patrol toward the far bank.
+  if(h.contested&&h.radius>9){
+   const free=team.filter(u=>!u.foe&&u.job==='idle'&&gap(u,h)<h.radius-1)
+   const patrol=free.slice(0,Math.floor(free.length*.65))
+   if(patrol.length){
+    const at=middle(patrol),r=(h.radius-4)/Math.max(1,gap(at,h))
+    const seen=m.sighted.find(e=>!e.b&&!flyer(e)&&!types[e.k].sea&&gap(e,h)<=h.radius)
+    go(w,p,patrol,seen||{x:h.x+(h.x-at.x)*r,y:h.y+(h.y-at.y)*r},{what:'box'})
+   }
+  }
+  m.guardHill=team.map(u=>u.id)
+ }
+ for(const u of team)m.busy.add(u.id)
+ return troops.filter(u=>!m.busy.has(u.id))
+}
+
 export function runWar(w,p,m,s){
  if(!m.stage)return
  m.busy=new Set([...m.op?.ids||[],...m.missions.flatMap(t=>t.lift?[...t.ids,t.lift]:t.ids)])
- const troops=s.army.filter(u=>!m.busy.has(u.id)&&!types[u.k].sea&&!types[u.k].oneWay&&!u.inside&&!u.landed&&!u.evading&&!fixed(u.k)&&!['dog','scout'].includes(u.k))
+ let troops=s.army.filter(u=>!m.busy.has(u.id)&&!types[u.k].sea&&!types[u.k].oneWay&&!u.inside&&!u.landed&&!u.evading&&!fixed(u.k)&&!['dog','scout'].includes(u.k))
+ if(w.hill&&!w.room.peace)troops=contestHill(w,p,m,troops)
  m.home=[...troops,...s.own.filter(u=>u.job==='board'&&!m.busy.has(u.id)),...s.own.filter(u=>u.k==='landing')]
  const busy=!w.strikes.length&&defend(w,p,m,s,troops)
  if(!busy){relieve(w,p,m,s,troops);assemble(w,p,m,w.islands?troops.filter(u=>gap(u,p.origin)<60):troops)}

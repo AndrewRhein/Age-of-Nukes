@@ -36,6 +36,7 @@ var base_mats=[]
 var desert=false
 var unit_defs
 var roster
+var local_seat=-1
 var mini
 var forest
 var wells={}
@@ -94,7 +95,7 @@ func _init(parent):
  unit_defs=db.types
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships"]:
   textures[key]=load("res://art/"+key+".webp")
- textures.nature=load("res://art/nature.png")
+ load_nature()
  textures.shared=load("res://art/shared.png")
  textures.tops=load("res://art/tops.png")
  textures.grain=load("res://art/grain.png")
@@ -279,6 +280,7 @@ func reset():
  outlines=null
  crowd=null
  wells.clear()
+ spare_plants.clear()
  scouted_wells=null
  for child in scene.get_children():child.queue_free()
  fx.clear()
@@ -313,6 +315,7 @@ func battlefield(info):
  if int(info.get("n",208))!=mapn:resize_map(int(info.get("n",208)))
  throttle=info.stress
  roster=info.players
+ local_seat=int(info.get("seat",-1))
  for i in roster.size():
   var c=int(roster[i].get("color",i))%base_palette.size()
   palette[i]=base_palette[c]
@@ -416,40 +419,64 @@ func add_shadow(parent,sx,sz,box=false):
 var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
 var grove
 var detailed_nature=true
+# A pan retires one strip before drawing the next. Keep a bounded set of
+# hidden roots attached to the scene so those strips can reuse their nodes.
+const SPARE_PLANT_LIMIT=128
+var spare_plants=[]
+var nature_mask=BitMap.new()
+var nature_frame:Vector2i
+func load_nature():
+ textures.nature=load("res://art/nature.png")
+ # Match sprite.gdshader's alpha cutoff. Keep one bit per atlas pixel
+ # and avoid a texture readback during hover or on each zoom change.
+ nature_mask.create_from_image_alpha(textures.nature.get_image(),.32)
+ nature_frame=nature_mask.get_size()/Vector2i(nature.cols,nature.rows)
+
 func plant(o):
  var id=int(o[0])
  var rig=objs.get(id)
- if rig and rig.get("detailed")==detailed_nature:return
  var tree=int(o[5])==1
  var kind=int(o[3])
  if not nature.kinds.has(str(kind)):kind=0
  var frames=nature.kinds[str(kind)]
  var stage=clampi(int(o[6]) if o.size()>6 and o[6]!=null else 0,0,frames.size()-1)
+ if rig and rig.detailed==detailed_nature and rig.stage==stage:return
  var s=o[4]*(1. if tree else .82)
  var felled=tree and stage>0
+ # Offset toward screen left, opposite the building kit's sun.
+ var spread=Vector2(1.8,1.48) if tree and not felled else Vector2(1.28,.96)
+ var offset=.36 if tree and not felled else .07
+ if kind==8:
+  spread=Vector2(1.98,1.67)*(1.-stage*.093)
+  offset=.18-stage*.05
+ elif kind==10:
+  spread=Vector2(1.7,1.44)
+  offset=.14
  if crowd and rig:
   crowd.uproot(rig)
   rig=null
+ if crowd:
+  var plant_rig=crowd.plant(o,kind,stage,s,spread,offset)
+  plant_rig.stage=stage
+  if not detailed_nature:
+   var slot=int(frames[stage])
+   var cols=int(nature.cols)
+   plant_rig.sprite_origin=Vector2i(slot%cols,int(slot/cols))*nature_frame
+   plant_rig.span=s*nature.span
+  objs[id]=plant_rig
+  return
  if not rig:
-  # Offset toward screen left, opposite the building kit's sun.
-  var spread=Vector2(1.8,1.48) if tree and not felled else Vector2(1.28,.96)
-  var offset=.36 if tree and not felled else .07
-  if kind==8:
-   spread=Vector2(1.98,1.67)*(1.-stage*.093)
-   offset=.18-stage*.05
-  elif kind==10:
-   spread=Vector2(1.7,1.44)
-   offset=.14
-  if crowd:
-   objs[id]=crowd.plant(o,kind,stage,s,spread,offset)
-   return
-  var root=Node3D.new()
-  root.position=Vector3(o[1],0,o[2])
-  scene.add_child(root)
-  var shadow=add_shadow(root,s*spread.x,s*spread.y)
-  shadow.position=Vector3(-offset*s,.006,.42*offset*s)
-  rig={"root":root,"tree":true,"img":piece(root,quad,null)}
+  if spare_plants:
+   rig=spare_plants.pop_back()
+  else:
+   var root=Node3D.new()
+   scene.add_child(root)
+   rig={"root":root,"tree":true,"shadow":add_shadow(root,1.,1.),"img":piece(root,quad,null)}
+  rig.root.position=Vector3(o[1],0,o[2])
   objs[id]=rig
+ rig.shadow.scale=Vector3(s*spread.x,1.,s*spread.y)
+ rig.shadow.position=Vector3(-offset*s,.006,.42*offset*s)
+ rig.stage=stage
  var img=rig.img
  rig.detailed=detailed_nature
  if detailed_nature:
@@ -461,16 +488,31 @@ func plant(o):
   img.custom_aabb=img.mesh.get_aabb().grow(.06)
  else:
   img.mesh=quad
-  img.material_override=sheet("nature",int(frames[stage]),int(nature.cols),int(nature.rows),0,nature.anchor)
+  var slot=int(frames[stage])
+  var cols=int(nature.cols)
+  rig.sprite_origin=Vector2i(slot%cols,int(slot/cols))*nature_frame
+  img.material_override=sheet("nature",slot,cols,int(nature.rows),0,nature.anchor)
   img.rotation.y=0.
   img.scale=Vector3.ONE*s*nature.span
   img.custom_aabb=AABB(Vector3(-.5,0,-.5),Vector3(1,1.3,1))
+ rig.root.show()
+
+# Undo sprite.gdshader's isometric projection at the ray's ground point.
+# Above the foot the sprite is upright. Below it the image lies flat.
+func sprite_height(rig,ground:Vector3)->float:
+ var delta=ground-(rig.at if rig.has("at") else rig.root.position)
+ var span=rig.span if rig.has("span") else rig.img.scale.x
+ var uv=Vector2(.5,nature.anchor)+Vector2((delta.x-delta.z)*.707107,(delta.x+delta.z)*.353553)/span
+ if not Rect2(0,0,1,1).has_point(uv):return -INF
+ var pixel=rig.sprite_origin+Vector2i(uv*Vector2(nature_frame))
+ if not nature_mask.get_bitv(pixel):return -INF
+ return maxf(0.,(nature.anchor-uv.y)*span*1.154701)
 
 # Godot caches the triangle mesh on each shared nature model. Transform
 # the camera ray into its local space, including the plant's yaw and scale.
 func resource_height(id,origin:Vector3,direction:Vector3)->float:
  var rig=objs[id]
- if not rig.detailed:return -INF
+ if not rig.detailed:return sprite_height(rig,origin-direction*(origin.y/direction.y))
  var pose=rig.pose if rig.has("pose") else rig.root.transform*rig.img.transform
  var inverse=pose.affine_inverse()
  var shape=(rig.mesh if rig.has("mesh") else rig.img.mesh).generate_triangle_mesh()
@@ -502,14 +544,18 @@ func change_deck(at,frame):
 
 func remove(id):
  if objs.has(id):
+  var rig=objs[id]
   if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:change_deck(objs[id].deck,-1)
   if objs[id].has("spots"):
    crowd.uproot(objs[id])
    objs.erase(id)
    return
   if crowd:crowd.drop(objs[id])
-  objs[id].root.queue_free()
   objs.erase(id)
+  if rig.has("tree") and spare_plants.size()<SPARE_PLANT_LIMIT:
+   rig.root.hide()
+   spare_plants.append(rig)
+  else:rig.root.queue_free()
 
 # Use only the snapped lot center so the ghost, completed site, fog
 # memory and a rebuilt house agree on every client without simulation RNG.
@@ -522,13 +568,16 @@ func lot(model,x,y):
 
 # Real overall length in meters, rotors included. Display size grows with
 # the 0.55 power of length so a bomber reads larger than a fighter without
-# covering a city block. A fighter is two tiles long.
+# covering a city block. Reduce fixed wings together, leaving rotors
+# and drones at their existing scale.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
  "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
-func air_size(k):
- return 2.05*pow(AIR_LENGTH[k]/19.,.55)
+static func air_size(k):
+ var scale=1. if k in ["apache","lift","drone","strikeDrone"] else .85
+ return 2.05*scale*pow(AIR_LENGTH[k]/19.,.55)
 
+const CARGO_SCALE=1.5
 func make(u):
  var id=int(u[0])
  var k=u[1] if db.catalog.has(u[1]) or unit_defs[u[1]].has("look") else unit_defs[u[1]].get("art",u[1])
@@ -554,6 +603,9 @@ func make(u):
  if model and u[1]!=k:
   model=model.duplicate()
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
+ if model and u[1]=="cargo":
+  model=model.duplicate()
+  model.s*=CARGO_SCALE
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"look":id,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
  if model:
@@ -637,10 +689,14 @@ func make(u):
 
 func update(u,dt,time,instant=false):
  var id=int(u[0])
+ var rig=objs.get(id)
+ # Static tiles use immutable match rows. A fresh snapshot (including
+ # replay at the same tick) always supplies a new row. Editors and
+ # explicit refreshes can redraw the same row with instant=true.
+ if not instant and rig and is_same(rig.get("static_row"),u):return
  var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
  var seat=int(u[2])
  var d=unit_defs[u[1]]
- var rig=objs.get(id)
  if rig and rig.model and not rig.model.get("kit",false) and (k in layered or k in crew) and throttle!=rig.low:
   remove(id)
   rig=null
@@ -668,10 +724,26 @@ func update(u,dt,time,instant=false):
    rig.deck=at
    rig.deck_frame=int(u[14])
  var q=1.0 if rig.first or instant else 1.-exp(-dt*20.)
+ var sailing=d.get("sea",false) and not d.get("buoy",false)
+ var position=Vector3(u[3],0.,u[4])
+ if sailing and not rig.first:
+  # Ease small course corrections, but never turn a replay jump into
+  # a high speed crossing or leave the hull short of its paused position.
+  if instant or a.position.distance_squared_to(position)>=1.:
+   q=1.
+   rig.motion_time=time
+   rig.speed=0.
+  elif dt>0.:
+   position=a.position.lerp(position,1.-exp(-dt*14.))
+   q=1.-exp(-dt*5.)
+  else:q=1.
  var angle=u[5] if not d.get("b",false) or u[1]=="airport" else 0.
  var gun=u[6]
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
+ # A hull without a rotating turret uses this heading on the firing
+ # frame too. Keep its course smooth while the gun tracks the target.
+ if sailing:angle=rig.yaw
  var altitude=2.5+sin(time*2.+id)*.048 if air else 0.0
  # A transport helicopter settles and climbs at a steady pace.
  if air and u[1]!="fpv" and d.get("facility","")!="airport":altitude*=1.-smoothstep(0.,1.,float(u[14]))
@@ -716,7 +788,7 @@ func update(u,dt,time,instant=false):
     var diameter=.27 if u[1]=="fighter" else .39
     jet.scale=Vector3((.19+.88*thrust)*pulse,diameter*(.71+.29*thrust),1.)
  rig.gun=gun
- a.position=Vector3(u[3],0.,u[4])
+ a.position=position
  if not d.get("b",false) and not d.get("air",false) and not d.get("sea",false):a.position.y=deck_height(u[3],u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
  if rig.has("taxi_scale"):
@@ -895,6 +967,15 @@ func site_tile(model,frame):
  if not model.has("variants"):return model
  return model.variants[clampi(int(frame),0,model.variants.size()-1)]
 
+# The floor shader projects the baked road onto local X/Z. Widen across
+# traffic, retaining one tile of run per straight and dead end so a cut
+# stays visible. Turns and junctions meet both axes at full width.
+# Variants follow ROAD_FRAMES in engine/barriers.mjs.
+static func road_scale(variant):
+ if variant in [0,11,13]:return Vector3(2.,1.,1.)
+ if variant in [1,12,14]:return Vector3(1.,1.,2.)
+ return Vector3(2.,1.,2.)
+
 func damage_point(rig,frame,index):
  var tile=site_tile(rig.model,frame)
  var p=tile.fire[index]
@@ -990,6 +1071,8 @@ func update_kit(rig,u,d,seat,air,time,action):
  var tile=site_tile(model,variant)
  rig.tile=tile
  rig.variant=variant
+ if model.get("flat",false) and d.get("b",false):
+  rig.static_row=u if u[0]>0 and not tile.has("anim") and not d.get("damage",0) else null
  if u[9]>0 and tile.has("work") and u[9]<d.time*10:
   var progress=1.-u[9]/(d.time*10.)
   var stage=tile.work[0 if progress<.3 else 1 if progress<.7 else 2]
@@ -1035,6 +1118,13 @@ func update_kit(rig,u,d,seat,air,time,action):
   elif tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
+   if u[1]=="road":
+    rig.sprite.scale=road_scale(variant)*tile.span
+    # Junctions cover the ends of straight pieces. Stagger adjacent
+    # shoulders below other surfaces to avoid coplanar flicker.
+    var layer=(floori(u[3])&1)+2*(floori(u[4])&1)
+    if variant>=2 and variant<=10:layer+=4
+    rig.sprite.position.y=-.018+.002*layer
    var floor_tile=u[1] in ["field","road","bridge","runway"]
    var base=sheet(tile.texture,frame,int(tile.cols),int(tile.rows),seat,tile.anchor,false,floor_tile,planned,Vector2(.5,.5) if u[1]=="bridge" else Vector2.ZERO if floor_tile or u[1]=="gate" else depth_lot(u[1],model,u[14]))
    # Gates get stand-in boxes for their towers and opening instead of a solid lot.
@@ -1072,9 +1162,15 @@ func update_kit(rig,u,d,seat,air,time,action):
    continue
   match model.keys[j]:
    "freight":
-    # Only the owner receives a manifest. The viewer and other seats
-    # always see the complete model, regardless of the shipment.
-    part.visible=u.size()<=34 or not u[34] or u[34].load>0
+    # A missing manifest is private on another seat. A newly trained
+    # or stopped local truck has no trade order and carries nothing.
+    var loaded=true
+    if u.size()>34:
+     if u[34]:loaded=u[34].load>0
+     elif u[1]=="trade" and seat==local_seat:loaded=false
+    if part.visible!=loaded:
+     part.visible=loaded
+     if u[1]=="trade":fit_tractor(rig,loaded)
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
     var lift=float(rig.get("elev",0.))
@@ -1099,6 +1195,22 @@ func update_kit(rig,u,d,seat,air,time,action):
     part.visible=rig.gear>.01
     part.position.y=(1.-rig.gear)*.16
  if d.get("carry",0) and not d.get("b",false):load_lights(rig,u,d)
+
+# The shared meshes are centered on the complete semi. Keep a detached
+# tractor, its shadow and wheel dust centered on the same road position.
+func fit_tractor(rig,loaded):
+ var cab=rig.parts[0]
+ if not rig.has("coupled"):
+  rig.coupled=rig.model
+  var bounds=cab.get_aabb()
+  rig.cab_offset=-bounds.get_center().x
+  rig.tractor=rig.model.duplicate()
+  rig.tractor.footprint=[bounds.size.x,bounds.size.z]
+ rig.model=rig.coupled if loaded else rig.tractor
+ cab.position.x=0. if loaded else rig.cab_offset
+ rig.length=rig.model.footprint[0]
+ rig.shadow.scale.x=rig.length
+ rig.shadow.scale.z=rig.model.footprint[1]
 
 # A loaded transport lights a row of cabin windows along its roof, one more
 # for each share of its capacity filled. An empty transport shows none.
@@ -1199,9 +1311,11 @@ func vehicle_motion(rig,d,u,time):
  var heave=0.
  if sea:
   var phase=float(u[0])*1.7
-  pitch+=.018*sin(time*.8+phase)
-  roll+=.03*sin(time*.6+phase*1.3)
+  # Do not amplify small tick-to-tick speed changes at a long bow.
+  pitch=.003*accel+.014*sin(time*.8+phase)
+  roll=roll*.45+.025*sin(time*.6+phase*1.3)
   heave=.025*sin(time*1.1+phase)
+  update_wake(rig,heading,speed)
  var ease=1.-exp(-dt*7.)
  rig.pitch=lerpf(rig.get("pitch",0.),pitch,ease)
  rig.roll=lerpf(rig.get("roll",0.),roll,ease)
@@ -1216,6 +1330,7 @@ func vehicle_motion(rig,d,u,time):
   if rig.has("trail") and rig.trail.emitting:rig.trail.emitting=false
   return
  var moving=absf(speed)>.35
+ if sea:return
  if moving or rig.has("trail"):
   leave_trail(rig,moving,sea,rig.root.position-heading*rig.model.footprint[0]*.5,-heading)
 
@@ -1237,6 +1352,37 @@ func leave_trail(rig,moving,sea,at,back):
    var out=Vector3(-back.z,0.,back.x)*side
    fx.puff(at-back*.25+out*beam*.22,back*.1+out*.22,now,2.1,.28+beam*.22,.75+beam*.5,Color(.86,.95,.97,.34),1.1,0.)
  else:fx.puff(at+aside+Vector3(0.,.07,0.),back*.2+Vector3(0.,.1,0.),now,1.15,.16,.52,Color(.62,.55,.43,.38),1.2,.12)
+
+class Wake extends MeshInstance3D:
+ var emitting:bool:
+  get:return visible
+  set(value):visible=value
+
+ func _init(shared):
+  mesh=shared
+  cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# One shared waterline mesh instead of a particle emitter per ship.
+var wake_mesh
+func update_wake(rig,heading,speed):
+ if throttle or speed<.08 or rig.prog>=.5:
+  if rig.has("trail"):rig.trail.emitting=false
+  return
+ if not wake_mesh:
+  wake_mesh=PlaneMesh.new()
+  var foam=ShaderMaterial.new()
+  foam.shader=preload("res://wake.gdshader")
+  wake_mesh.material=foam
+ if not rig.has("trail"):
+  rig.trail=Wake.new(wake_mesh)
+  rig.root.add_child(rig.trail)
+ var length=minf(3.,speed*1.35)
+ var width=rig.model.footprint[1]*rig.model.s
+ rig.trail.emitting=true
+ rig.trail.rotation.y=-rig.yaw
+ rig.trail.position=-heading*(rig.length*.43+length*.5)+Vector3.UP*.025
+ rig.trail.scale=Vector3(length*.5,1.,width*.52+length*.28)
+
 
 # The launch sequence, by simulation ticks since the order: the doors roll
 # back, steam vents from the shaft while the missile rises on its elevator,

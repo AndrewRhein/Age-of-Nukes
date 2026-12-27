@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Use the real plant and sheet paths with a tiny stand-in texture. No full art bake.
+# Use the checked-in nature sheet and a small stand-in fog texture.
 class Field extends "res://visuals.gd":
  func _init():
   scene=Node3D.new()
@@ -8,7 +8,7 @@ class Field extends "res://visuals.gd":
   palette=[Color.WHITE]
   var img=Image.create_empty(208,208,false,Image.FORMAT_L8)
   fog=ImageTexture.create_from_image(img)
-  textures.nature=fog
+  load_nature()
 
 var failures=0
 
@@ -18,7 +18,7 @@ class Game extends "res://main.gd":
 
 func check_clicks():
  var game=Game.new()
- for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
+ for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
  var field=Field.new()
  game.vis=field
  field.visibility=Image.create_empty(208,208,false,Image.FORMAT_L8)
@@ -78,9 +78,48 @@ func check_clicks():
  field.plant(oak)
  field.plant(pine)
  check(game.pick(game.screen(base,.5))==51,"Distant sprite lost its click target")
- field.detailed_nature=true
- field.remove(51)
+ # Sample opaque and clear regions of the contributor's sheet. At this
+ # overlap the cursor is centered on the pine but the oak is in front.
+ for zoom in [.45,.8,1.1]:
+  game.zoom=zoom
+  var crown=game.screen(base)+Vector2(-38,-38)*zoom
+  var cross=game.screen(base)+Vector2(20,-43)*zoom
+  check(game.pick(crown)==51,"Distant oak crown missed")
+  check(game.pick(cross)==51,"Distant click went through the nearer oak")
+  check(game.pick(game.screen(base)+Vector2(-50,-65)*zoom)==-1,"Clear atlas pixel intercepted a click")
+  field.visibility.set_pixel(20,14,Color8(108,108,108))
+  check(game.pick(cross)==52 and game.pick(crown)==-1,"Hidden sprite intercepted a click")
+  field.visibility.set_pixel(20,14,Color.WHITE)
  field.remove(52)
+ var log_tip=game.screen(base)+Vector2(-68,12)*game.zoom
+ game.nodes[51]=oak+[1]
+ field.plant(game.nodes[51])
+ check(game.pick(log_tip)==51,"Fallen log beyond the crown missed")
+ check(game.pick(game.screen(base)+Vector2(-38,-38)*game.zoom)==-1,"Cut tree retained its sprite crown")
+ game.state.breaks=[]
+ game.field_order(game.at(log_tip),game.pick(log_tip))
+ check(game.command.target==51 and game.order_marks.back().point==base,"Gather order missed the log's original tile")
+ game.nodes[51]=oak
+ field.plant(oak)
+ check(game.pick(log_tip)==-1,"Restored tree retained a fallen log")
+ # Recycle the same sprite root for an ore deposit, then mine it.
+ field.remove(51)
+ var ore=[53,base.x,base.y,8,1.22,2]
+ game.index_resources([ore])
+ field.plant(ore)
+ var ridge=game.screen(base)+Vector2(-20,-6)*game.zoom
+ check(game.pick(ridge)==53,"Ore ridge missed after sprite reuse")
+ game.nodes[53]=ore+[2]
+ field.plant(game.nodes[53])
+ check(game.pick(ridge)==-1,"Depleted ore retained its full silhouette")
+ field.remove(53)
+ var bush=[54,base.x,base.y,10,1.22,0]
+ game.index_resources([bush])
+ field.plant(bush)
+ check(game.pick(game.screen(base)+Vector2(-15,-6)*game.zoom)==54,"Berry bush edge missed")
+ field.remove(54)
+ game.index_resources([oak])
+ field.detailed_nature=true
  game.nodes[51]=oak+[1]
  field.plant(game.nodes[51])
  check(game.pick(game.screen(base,.1))==51 and game.pick(game.screen(base,1.5))==-1,"Felled tree kept its crown")
@@ -91,6 +130,47 @@ func check(ok,message):
  if not ok:
   failures+=1
   printerr(message)
+
+func check_reuse():
+ var field=Field.new()
+ var oak=[51,20.5,14.5,1,1.22,1]
+ var ore=[52,84.5,83.5,8,.91,2,2]
+ var grid=preload("res://resource_grid.gd").new([oak,ore])
+ var size=Vector2(1280,720)
+ var center=size*.5
+ grid.sync(field,grid.original,center-grid.positions[51]*1.632,size,1.632)
+ var tree=field.objs[51]
+ var canopy=tree.img.mesh
+ var pose=tree.img.transform
+ var shade=tree.shadow.transform
+ # Harvest and rollback must update an existing root even at fixed zoom.
+ field.plant(oak+[1])
+ check(field.objs[51].img==tree.img and tree.img.mesh==field.grove.model(1,1),"Felling replaced the tree instance or kept its canopy")
+ check(tree.shadow.scale.x<shade.basis.get_scale().x,"Stump kept full crown shadow")
+ field.plant(oak)
+ check(tree.img.mesh==canopy and tree.shadow.transform==shade,"Restored tree kept its stump")
+ # Reuse the same two children for a distant, partly mined deposit.
+ grid.sync(field,grid.original,center-grid.positions[52],size,1.)
+ var rock=field.objs[52]
+ check(not field.objs.has(51) and rock.root==tree.root and rock.root.visible,"Pan left a stale tree or allocated another root")
+ check(rock.root.position==Vector3(ore[1],0.,ore[2]) and rock.img.mesh==field.quad and rock.img.rotation.y==0.,"Distant ore retained tree pose")
+ var frame=rock.img.material_override
+ field.plant(ore.slice(0,6))
+ check(rock.img.material_override!=frame,"Restored ore kept depleted sprite")
+ grid.sync(field,grid.original,center-grid.positions[51]*1.632,size,1.632)
+ check(tree.img.mesh==canopy and tree.img.material_override==field.grove.material and tree.img.transform.is_equal_approx(pose),"Return pan retained sprite or wrong tree scale")
+ check(tree.shadow.transform==shade and field.scene.get_child_count()==1,"Pan changed the tree shadow or leaked roots")
+ field.remove(51)
+ check(not tree.root.visible and not field.objs.has(51),"Removed resource still visible or selectable")
+ # A large camera jump cannot leave a map's worth of hidden nodes.
+ for id in field.SPARE_PLANT_LIMIT+1:field.plant([id,1.5+id,3.5,1,1.,1])
+ var excess=field.objs[field.SPARE_PLANT_LIMIT].root
+ for id in field.SPARE_PLANT_LIMIT+1:field.remove(id)
+ check(field.spare_plants.size()==field.SPARE_PLANT_LIMIT and excess.is_queued_for_deletion(),"Resource cache did not release excess roots")
+ field.fx=[]
+ field.reset()
+ check(field.spare_plants.is_empty() and tree.root.is_queued_for_deletion(),"Old map retained cached resources")
+ field.scene.free()
 
 func check_wells(field):
  var tile=Vector2i(17,22)
@@ -143,6 +223,31 @@ func check_wells(field):
  field.update_wells([])
  check(field.wells.is_empty(),"Restored an obsolete well in current sight")
 
+# The cut should leave each trunk where it grew, including both date palms.
+func check_timber(grove,kind):
+ var feet={}
+ for stage in 2:
+  var data=grove.model(kind,stage).surface_get_arrays(0)
+  var foliage=0
+  var bark={}
+  for i in data[Mesh.ARRAY_VERTEX].size():
+   var p=data[Mesh.ARRAY_VERTEX][i]
+   var surface=data[Mesh.ARRAY_TEX_UV][i].x
+   if surface==grove.BARK_GRAIN and absf(p.y)<.01:
+    # Shortening the leaning palm can change the last bit of its axis.
+    bark[p.snapped(Vector3.ONE*.0001)]=true
+   if stage and surface==grove.LEAVES:
+    foliage+=1
+    if p.y<-.02 or p.y>.32:
+     check(false,"Floating or buried cut branches "+str(kind))
+     break
+  if not stage:
+   feet=bark
+   check(feet.size()>=(12 if kind==13 else 6),"Missing trunk base "+str(kind))
+  else:
+   check(bark.has_all(feet.keys()),"Moved trunk or roots after felling "+str(kind))
+   check(foliage>0,"No fallen foliage "+str(kind))
+
 func check_harvest(grove):
  var grain=grove.material.get_shader_parameter("grain")
  check(grain is ImageTexture and grain.get_image().has_mipmaps(),"Missing filtered surface grain")
@@ -185,6 +290,7 @@ func _init():
  var count=0
  for key in book.kinds:
   var kind=int(key)
+  if kind!=8 and kind!=10:check_timber(grove,kind)
   var previous=INF
   for stage in book.kinds[key].size():
    var label=book.names[key]+" "+str(kind)+" stage "+str(stage)
@@ -237,6 +343,7 @@ func _init():
  check_harvest(grove)
  check_wells(field)
  check_clicks()
+ check_reuse()
  field.scene.free()
- if not failures:print("Pass: harvest continuity, rock veins, grain, shadows, oil gauges, dry caps, fog memory, replay, canopy picking and resource orders")
+ if not failures:print("Pass: resource reuse, harvest continuity, rock veins, grain, shadows, oil gauges, dry caps, fog memory, replay, mesh and sprite picking and resource orders")
  quit(1 if failures else 0)

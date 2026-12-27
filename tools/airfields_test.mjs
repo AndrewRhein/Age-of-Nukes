@@ -19,6 +19,15 @@ const launch=(w,b,k)=>{
 const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
 {
  const {w,base}=setup()
+ const jet=w.spawn(base,'jet')
+ jet.hp=41.25
+ assert.deepEqual(report(w,base).planes[0].slice(4),[jet.id,42,jet.max])
+ dispatch(w,base,jet)
+ assert.deepEqual(report(w,base).planes[0].slice(4),[0,42,jet.max])
+ assert.equal(jet.hp,41.25,'roster rounding must not heal the plane')
+}
+{
+ const {w,base}=setup()
  w.players[0].cap=200
  for(let i=0;i<12;i++)train(w,base,'fighter')
  assert.equal(available(base),0)

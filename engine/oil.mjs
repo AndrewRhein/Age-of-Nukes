@@ -145,6 +145,7 @@ export function pump(w){
   // Bonus oil and a slower drain come in fractions. Stock and field stay whole.
   p.oilCarry=(p.oilCarry||0)+Math.round(draw(p,pad)*(trait(p,'oil')||1)*10)
   const got=Math.floor(p.oilCarry/10)
+  w.results?.earn(p.id,3,got)
   p.stock[3]+=got;if(p.record)p.record.income+=got;p.oilCarry-=got*10
   if(!before)continue
   pad.wear=(pad.wear||0)+Math.round(rate*(trait(p,'drain')||1)*10)

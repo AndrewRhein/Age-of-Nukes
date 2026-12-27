@@ -158,7 +158,8 @@ export function commandBase(w,p){
   return close(theirs,e,30)>near+3
  })
  const s={own,hangared,sites,workers,count,done,hired:new Set(),
-  army:own.filter(u=>!u.b&&types[u.k].damage&&!types[u.k].civilian&&!types[u.k].sea&&!types[u.k].transient),
+  // Leave the Regicide tank on guard. It can still evade a strike.
+  army:own.filter(u=>u.id!==p.commandTank&&!u.b&&types[u.k].damage&&!types[u.k].civilian&&!types[u.k].sea&&!types[u.k].transient),
   city:sites.filter(a=>!types[a.k].surface&&a.k!=='field').length,
   drops:sites.filter(a=>!a.build&&(a.k==='hq'||types[a.k].drop)).length,
   hands:workers.filter(u=>!u.cargo&&['idle','gather'].includes(u.job)&&!(u.fled>w.tick)),

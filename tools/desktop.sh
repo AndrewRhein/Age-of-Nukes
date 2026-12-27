@@ -39,6 +39,7 @@ node tools/clone_test.mjs
 node tools/netplay_test.mjs
 node tools/chat_test.mjs
 node tools/dispatch_test.mjs
+node tools/results_test.mjs
 node tools/islands_test.mjs
 node tools/setup_test.mjs
 node tools/workers_test.mjs
@@ -47,6 +48,11 @@ node tools/watch_test.mjs
 node tools/manners_test.mjs
 node tools/check.mjs
 godot --headless --import
+for test in sound fleet results nation_panel; do
+ timeout 45 godot --headless --audio-driver Dummy --script "tools/${test}_test.gd" 2>&1 | tee "$out/$test.log"
+ grep -q '^Pass:' "$out/$test.log"
+ if grep -q 'ERROR:' "$out/$test.log"; then exit 1; fi
+done
 timeout 60 godot --headless --script tools/dispatch_test.gd 2>&1 | tee "$out/dispatch.log"
 grep -q "Field desk verified" "$out/dispatch.log"
 if grep -q "ERROR:" "$out/dispatch.log"; then exit 1; fi

@@ -37,7 +37,7 @@ func receive(packet,previous):
   g.dragging=false
   g.minimoving=false
   g.pan=false
-  cue.play(g,"ready",null,.8)
+  cue.play(g,"ready")
  elif packet.get("dead",false) and not previous.get("dead",false):
   page=""
   g.ui.visible=true
@@ -50,8 +50,8 @@ func receive(packet,previous):
     "ping":cue.play(g,"ping")
     "built":cue.play(g,"build")
     "study":cue.play(g,"ready")
-    "base","lost":cue.play(g,"danger",null,.78)
-    "worker":cue.play(g,"danger",null,1.21)
+    "base","lost":cue.play(g,"danger",null,1.,2.)
+    "worker":cue.play(g,"danger")
     "army":cue.play(g,"danger",null,1.,-3.)
  latest=maxi(latest,int(packet.tick))
 
@@ -98,7 +98,7 @@ func mouse(e):
  var left=e.button_index==MOUSE_BUTTON_LEFT
  if not page and e.alt_pressed and not g.over() and not g.watch.on() and (left or e.button_index==MOUSE_BUTTON_RIGHT):
   var p
-  if g.deck.map_area!=null and g.deck.map_area.has_point(e.position):p=g.mini_click(e.position)
+  if g.deck.on_map(e.position):p=g.mini_click(e.position)
   elif e.position.y>=32 and e.position.y<g.size.y-g.panel_y:p=g.at(e.position)
   else:return false
   p=p.clamp(Vector2.ZERO,Vector2.ONE*(g.vis.mapn-.01))
@@ -110,6 +110,7 @@ func mouse(e):
    var action=item[1]
    match action[0]:
     "page":toggle(action[1])
+    "details":g.show_results(0)
     "chart":chart=action[1]
     "jump":jump(action[1])
     "give":
@@ -130,6 +131,10 @@ func button(r,text,action,active=false):
 
 func objective():
  match g.session.get("victory","conquest"):
+  "regicide":return "Protect command tank  ·  Ctrl+H"
+  "hill":return "King of the Hill  ·  Ctrl+H"
+  "wonder":return "Wonder Race  ·  Ctrl+H"
+  "defend":return "Defend the Wonder  ·  Ctrl+H"
   "hq":return "Protect HQ or town center"
   "time":
    var left=ceili(maxf(0,g.session.limit-g.state.tick)/10.)
@@ -256,6 +261,7 @@ func panel():
   label("Alt + left click   Attack     /     Alt + right click   Defend     /     Alt + Shift + click   Help     /     F4   Latest attack",x,bottom+52,885,TEXT)
 
 func graph(x,y):
+ if g.state.has("results"):button(Rect2(x+730,y+12,166,25),"Full results   Tab",["details"])
  button(Rect2(x,y+12,106,25),"Economy",["chart",1],chart==1)
  button(Rect2(x+112,y+12,95,25),"Army",["chart",2],chart==2)
  label("Standing value   /   Sites = enemy structures destroyed   /   ICBM launches and interceptions",x+222,y+30,675,DIM,13)
@@ -279,7 +285,7 @@ func help(x,y):
   ["GROUPS","Ctrl + number saves a group. Tap the number twice to center. G selects your army."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
-  ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 opens research."],
+  ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 for research. F5 for nation."],
   ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows players and resource gifts."],

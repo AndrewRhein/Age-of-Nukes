@@ -8,6 +8,7 @@ class Field:
  var pads=[]
  var detailed_nature=true
  var plant_calls=0
+ var fog_uploads=[]
  func resource_height(_id,_origin,_direction):return -INF
  func update_wells(deposits,_god):pads=deposits
  var objs={}
@@ -18,7 +19,7 @@ class Field:
  func plant(node):
   plant_calls+=1
   objs[int(node[0])]=true
- func set_fog(_fog,_shade):pass
+ func set_fog(fog,shade):fog_uploads.append([fog,shade])
 
 class Deck:
  var launches={1:[],11:[]}
@@ -27,6 +28,14 @@ class Deck:
 
 func unit(id):
  return [id,"tank",0,5.,5.,0.,0.,100,100,0,0.,0,false,false,0,"idle",-100,[],[]]
+
+func check_rows(game):
+ # JSON numbers, two owners, a nonzero reference, and a private queue.
+ var rows=JSON.parse_string('[[7,"tank",0,8,5,100,[],[]],[9,"tank",1,3,4,80,[],[]],[10,"tank",1,6,1],[13,"tank",0,1,2,75,0],[18,"tank",0,4,5,100,[],[["ammo",3]]]]')
+ game.expand_units(rows,8)
+ if rows[2]!=[10.,"tank",1.,6.,4.,80.,[],[]] or rows[3]!=[13.,"tank",0.,1.,2.,75.,[],[]]:return false
+ rows[3][6].append("guard")
+ return rows[0][6].is_empty() and rows[4][7]==[["ammo",3.]]
 
 func check(game):
  game.page="game"
@@ -50,19 +59,21 @@ func check(game):
  game.match_msg="Defend the dock"
  game.ui_tag="chat"
  var packet={"tick":120,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
-  "units":[unit(1),unit(11)],"fx":[],"lost":[],"fog":"","shade":"","correction":{"restored":[]}}
+  "units":[unit(1),unit(11)],"fx":[],"lost":[],"fog":"initial fog","shade":"initial shade","correction":{"restored":[]}}
  game.receive(packet)
  if game.selected!=[1,11] or game.groups[KEY_1]!=[1,11]:return false
  if game.vis.removed or not game.chatting or game.match_msg!="Defend the dock":return false
  # The corrected timeline reuses ID 11. The old rig, selection and
  # control group must not transfer even if the ID is visible again.
  game.last_seen={12:unit(12)}
- packet.correction={"restored":[4.0],"stable":10.0}
+ packet=packet.merged({"fog":"","shade":"","correction":{"restored":[4.0],"stable":10.0}},true)
  packet.units[1][2]=1
  game.receive(packet)
  if game.selected!=[1] or game.groups[KEY_1]!=[1] or game.hover!=-1:return false
  if game.vis.removed!=[11,12] or game.last_seen or game.deck.launches.keys()!=[1]:return false
  if game.nodes.keys()!=[4] or game.nodes[4]!=game.session.nodes[0]:return false
+ if game.vis.fog_uploads!=[["initial fog","initial shade"]]:return false
+ if game.state.fog!="initial fog" or game.state.shade!="initial shade":return false
  if game.motion.frames.size()!=1 or game.motion.cursor!=120:return false
  return game.focus==Vector2(79,84) and game.zoom==2.5 and game.formation=="box" and game.chatting
 
@@ -98,7 +109,12 @@ func check_forest(game):
   game.vis.forest=forest
   var leaves=Color("4d6b2c") if desert else Color("203e2a")
   if forest.image.get_pixel(8,7)!=leaves:return false
+  var removals=game.vis.removed.count(6)
+  var calls=game.vis.plant_calls
   game.receive(packet)
+  if game.vis.removed.count(6)!=removals or game.vis.plant_calls!=calls+1:
+   printerr("A harvest update must change the visible tree in place")
+   return false
   if forest.image.get_pixel(8,7)!=sand or game.nodes[6][6]!=1:return false
   if game.pick(crown)!=-1:return false
   if game.pick(game.screen(Vector2(8.5,7.5),.1))!=6 or tree.size()!=6:return false
@@ -320,14 +336,159 @@ func check_grid(game):
  grid.sync(game.vis,game.nodes,game.screen(Vector2.ZERO),game.size,game.zoom)
  return game.vis.objs.has(id)
 
+# Exercise setup and input without starting the engine or writing a profile.
+class ModeGame extends "res://main.gd":
+ var packet={}
+ var centered
+ func center_at(pt):centered=pt
+ func save_profile():pass
+ func send(data):packet=data
+ func refresh():pass
+
+class RingCanvas:
+ var arcs=[]
+ var scale=Vector2.ONE
+ func draw_set_transform(_pt,_angle=0.,stretch=Vector2.ONE):scale=stretch
+ func draw_arc(_center,radius,start,end,_points,tint,_width,_smooth):
+  arcs.append([radius,scale.y,end-start,tint])
+
+class ModeDeck:
+ var tree_open=false
+ var found=0
+ func focus_id(id):found=id
+
+func check_modes(game):
+ game.db={"maps":["Test"],"nations":[["A"],["B"]],"types":{"tank":{"category":"Military"}}}
+ game.size=Vector2(1280,720)
+ game.ensure_seats()
+ game.profile.victory=2
+ for mode in game.SPECIAL_MODES:
+  game.profile.mode=mode
+  for kind in ["host","solo","watch"]:
+   game.page="host" if kind=="host" else "setup"
+   game.watching=kind=="watch"
+   game.clear()
+   game.settings_panel()
+   var opts=game.ui.get_children().filter(func(n):return n is OptionButton)
+   if opts[0].text!=game.MODES[mode]:return false
+   if mode!=game.DEATH_MATCH:
+    if opts[7].text!=game.MODES[mode] or not opts[7].disabled or not opts[8].disabled:return false
+   else:
+    if opts[4].text!="50,000 each" or not opts[4].disabled:return false
+    if opts[5].text!=game.ERAS[3] or not opts[5].disabled or opts[8].disabled:return false
+   if kind=="host":
+    if game.room_options().mode!=mode:return false
+   else:
+    game.start_setup()
+    if game.packet.mode!=mode or game.packet.get("watch",false)!=game.watching:return false
+ game.deck=ModeDeck.new()
+ game.page="game"
+ game.session={"seat":0}
+ game.state={"commandTanks":[1.0],"commandFocus":1.0,"win":-1,"dead":false}
+ game.units={1:unit(1.0),2:unit(2.0)}
+ game.select_all("army")
+ if game.selected!=[2] or game.unit_name(game.units[1])!="Command tank":return false
+ game.selected=[1]
+ if game.delete_one():return false
+ var e=InputEventKey.new()
+ e.pressed=true
+ e.ctrl_pressed=true
+ e.keycode=KEY_H
+ game._unhandled_input(e)
+ if game.deck.found!=1:return false
+ game.state={"win":-1,"dead":false,"hill":{"x":72,"y":72,"side":102,"held":1201,"goal":1800,"contested":true}}
+ game._unhandled_input(e)
+ if game.centered!=Vector2(72,72) or game.room_mode({"victory":"hill"})!="King of the Hill":return false
+ if game.hill_status(game.state.hill)!="Hill   ·   Team 2   ·   Contested   ·   1:00   ·   Ctrl+H":return false
+ var saved_size=game.size
+ for size in [Vector2(1024,600),Vector2(1280,720),Vector2(1920,1080)]:
+  game.size=size
+  for hint in [true,false]:
+   var strip=game.objective_rect(hint)
+   if strip.end.x>size.x-299 or strip.end.y>size.y-game.panel_y:return false
+   if hint and strip.intersects(Rect2(12,42,470,56)):return false
+ game.size=saved_size
+ var canvas=RingCanvas.new()
+ game.draw_hill(canvas,Vector2.ZERO,36.,18.,false)
+ if canvas.scale!=Vector2.ONE or canvas.arcs.size()!=3 or canvas.arcs[0][1]!=.5:return false
+ if not is_equal_approx(canvas.arcs[2][2],TAU*1201/1800):return false
+ game.session.allies=[101.,102.]
+ game.vis={"palette":[Color.RED,Color.BLUE]}
+ game.state.hill.side=102.
+ game.state.hill.contested=false
+ game.draw_hill(canvas,Vector2.ZERO,12.,6.,true)
+ if canvas.arcs[4][3]!=Color.BLUE.lightened(.25) or canvas.scale!=Vector2.ONE:return false
+ game.state.hill.held=1800
+ game.state.win=1
+ if not game.result_note().contains("King of the Hill"):return false
+ return check_wonders(game,e)
+
+class WonderCanvas:
+ var labels=[]
+ var stars=0
+ func draw_rect(_rect,_color):pass
+ func draw_circle(_pt,_r,_tint):pass
+ func draw_colored_polygon(points,_tint):
+  if points.size()==10:stars+=1
+ func draw_string(_font,_point,label,_align,_width,_size,_color):labels.append(label)
+
+func check_wonders(game,key):
+ if game.room_mode({"victory":"wonder"})!="Wonder Race":return false
+ if game.room_mode({"victory":"defend"})!="Defend the Wonder":return false
+ game.vis.textures={}
+ game.db.res=["Food","Timber","Steel","Oil","Money"]
+ game.session.players=[{"name":"North"},{"name":"South"}]
+ var plan={"duration":1800,"hold":3000,"cost":[0,800,600,0,1000],"sites":[]}
+ game.state={"win":-1,"dead":false,"wonder":plan,"stock":[0,800,599,0,1000],"tick":0}
+ var u=unit(7)
+ u[1]="university"
+ game.units={7:u}
+ game.selected=[7]
+ game._unhandled_input(key)
+ if game.deck.found!=7:return false
+ game.deck=preload("res://command.gd").new(game)
+ game.deck.unit=u
+ if game.deck.order_blocked("wonder")!="Need 1 more steel":return false
+ game.state.stock[2]=600
+ game.deck.activate("wonder",false)
+ if game.packet.data.kind!="up" or game.packet.data.what!="wonder" or game.packet.data.ids!=[7]:return false
+ plan.sites=[{"i":1,"x":70,"y":70,"ready":1800,"end":4800},{"i":0,"x":196,"y":196,"ready":1900,"end":4900}]
+ if not game.deck.order_blocked("wonder") or not game.wonder_status().contains("South"):return false
+ for site in plan.sites:
+  game._unhandled_input(key)
+  if game.centered!=Vector2(site.x,site.y):return false
+ # Only the first marker is on screen. Its coordinates are projected once.
+ game.focus=Vector2(70,70)
+ game.zoom=1.
+ var original=game.hud
+ var canvas=WonderCanvas.new()
+ game.hud=canvas
+ game.draw_wonders()
+ game.hud=original
+ if canvas.stars!=1 or canvas.labels!=["Building   3:00"]:return false
+ game.state.tick=1800
+ if game.wonder_clock(plan.sites[0])!="Defending   5:00":return false
+ game.state.tick=4800
+ plan.decided=true
+ game.state.win=1
+ return game.wonder_clock(plan.sites[0])=="Complete" and game.result_note().contains("survived")
+
 func _init():
+ var setup=ModeGame.new()
+ for node in [setup.camera,setup.world,setup.hud,setup.chart,setup.dash,setup.lens,setup.ui]:setup.add_child(node)
+ var modes_ok=check_modes(setup)
+ setup.free()
+ if not modes_ok:
+  printerr("Unexpected special mode setup or command tank controls")
+  quit(1)
+  return
  var game=preload("res://main.gd").new()
- for node in [game.camera,game.world,game.hud,game.ui]:game.add_child(node)
- var passed=check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
+ for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
+ var passed=check_rows(game) and check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:
   printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
+ print("Pass: special game modes, replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

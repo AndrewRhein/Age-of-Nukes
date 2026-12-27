@@ -1,0 +1,172 @@
+extends Control
+
+# A static overlay above the command panel. Rebuild only on tab or size
+# changes. Nothing reads live units or uses the viewer's current seat.
+const TABS=["Score","Military","Economy","Technology","Society","Timeline"]
+const COLUMNS=[
+ ["Result","Economy","Army","Total","Last active"],
+ ["Ground","Aircraft","Navy","In service","Lost"],
+ ["Food","Timber","Steel","Oil","Taxes"],
+ ["Era","2000s","Modern Day","Researched","Known"],
+ ["Population","Peak","Workers","Buildings","Last active"]]
+const NOTES=[
+ "Score uses standing assets at exit. The match objective decides the winner.",
+ "Military units at exit include transported and hangared units. Losses exclude forces cleared on defeat.",
+ "Gross income includes worker deliveries, fishing, trade, pumps and taxes. Starting supplies and market exchanges are excluded.",
+ "Era times show when each era was reached. Known includes starting upgrades. Researched counts only new ones.",
+ "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
+ "Population over game time. Select a commander to highlight their line. Select again to compare everyone."]
+var g
+var frame:Rect2
+var rows:Array
+var tab:int
+var highlight=-1
+var graph:Rect2
+var paths=[]
+var bars=[]
+var legend=[]
+var stripes=[]
+
+static func clock(t):
+ if t<0:return "—"
+ var seconds=int(t/10)
+ return "%d:%02d"%[int(seconds/60),seconds%60]
+
+func won(i):
+ var winner=int(g.state.win)
+ return winner>=0 and g.session.allies[i]==g.session.allies[winner]
+
+func values(i):
+ var r=rows[i]
+ match tab:
+  0:return ["Draw" if g.state.win==-2 else "Won" if won(i) else "Lost",r.economy,r.army,r.total,clock(r.end)]
+  1:return [r.land,r.air,r.navy,r.land+r.air+r.navy,r.lost]
+  2:return r.income
+  3:return [g.ERAS[int(r.era)],clock(r.industrial),clock(r.modern),r.researched,r.known]
+  _:return [r.pop,r.peak,r.workers,r.buildings,clock(r.end)]
+
+func commander(i):
+ var team=int(g.session.players[i].team)
+ return ("%d   "%[i+1])+("T%d   "%team if team else "")+g.session.players[i].name
+
+func cell(text,x,y,w,h,colour,align=HORIZONTAL_ALIGNMENT_LEFT,fs=15):
+ var n=g.label(text,x,y,w,h,fs,colour)
+ n.horizontal_alignment=align
+ n.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ return n
+
+func build(game):
+ g=game
+ rows=g.state.results.rows
+ tab=g.results_tab
+ g.mount(self,0,0,g.size.x,g.size.y)
+ var extent=(g.size-Vector2(64,48)).min(Vector2(1340,820))
+ frame=Rect2((g.size-extent)*.5,extent)
+ var x=frame.position.x+26
+ var y=frame.position.y
+ var width=extent.x-52
+ var title=cell(g.result_title(),x,y+8,width-470,46,g.GOLD,HORIZONTAL_ALIGNMENT_LEFT,31)
+ title.add_theme_font_override("font",g.SERIF)
+ cell("MATCH RESULTS    /    %s    /    %s"%[g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
+ var span=(width+6)/TABS.size()
+ for j in TABS.size():
+  g.button(TABS[j],x+j*span,y+64,span-6,39,g.show_results.bind(j),j==tab)
+ var area=Rect2(x,y+122,width,extent.y-216)
+ if tab==5:timeline(area)
+ else:table(area)
+ var bottom=frame.end.y-66
+ var note=cell(NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
+ note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ g.button("Battlefield",x+width-310,bottom,146,40,g.show_results.bind(-1)).tooltip_text="Return to the map   ·   Esc"
+ g.button("Leave match",x+width-154,bottom,154,40,g.end_match,true)
+
+func table(area):
+ var x=area.position.x
+ var y=area.position.y
+ var step=minf(48.,floor((area.size.y-34.)/rows.size()))
+ var span=(area.size.x-392.)/5.
+ cell("Commander",x+18,y,218,28,g.FADE)
+ cell("Nation",x+244,y,142,28,g.FADE)
+ for j in 5:
+  cell(COLUMNS[tab][j],x+384+j*span,y,span-8,28,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,14)
+ var top=1.
+ for r in rows:top=maxf(top,r.total)
+ for i in rows.size():
+  var player=g.session.players[i]
+  var pos=y+34+i*step
+  var stripe=Rect2(x,pos,area.size.x,step-2)
+  stripes.append(stripe)
+  var name_label=cell(commander(i),x+18,pos,218,step-2,g.GOLD if won(i) else g.LIGHT)
+  name_label.mouse_filter=Control.MOUSE_FILTER_STOP
+  name_label.tooltip_text=commander(i)+("   ·   "+rows[i].reason if rows[i].reason else "")
+  cell(g.db.nations[int(player.civ)][0],x+244,pos,142,step-2,g.FADE)
+  var entries=values(i)
+  for j in entries.size():
+   var entry=entries[j]
+   var left=x+384+j*span
+   var value=entry if entry is String else str(int(entry))
+   var key=tab==0 and j in [0,3]
+   cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
+   if tab==0 and j==3:
+    bars.append(Rect2(left+6,pos+step-6,(span-14)*rows[i].total/top,2))
+
+func select_line(i):
+ highlight=-1 if highlight==i else i
+ for j in legend.size():legend[j].button_pressed=j==highlight
+ queue_redraw()
+
+func timeline(area):
+ var step=minf(46.,floor(area.size.y/rows.size()))
+ var peak=1
+ for i in rows.size():
+  peak=maxi(peak,int(rows[i].peak))
+  var pos=area.position+Vector2(16,step*i)
+  var b=g.button(commander(i),pos.x,pos.y,236,step-4,select_line.bind(i))
+  b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+  b.toggle_mode=true
+  b.tooltip_text="%s   ·   Peak %d   ·   Last active %s"%[commander(i),rows[i].peak,clock(rows[i].end)]
+  legend.append(b)
+ graph=Rect2(area.position+Vector2(316,40),area.size-Vector2(352,82))
+ cell("Population",graph.position.x,area.position.y,200,26,g.GOLD)
+ var ceiling=maxi(4,ceili(peak/4.)*4)
+ var duration=maxf(1.,g.state.tick)
+ for k in 5:
+  var fraction=k/4.
+  cell(str(int(ceiling*fraction)),graph.position.x-57,graph.end.y-fraction*graph.size.y-13,46,26,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,14)
+  var time_label=clock(duration*fraction) if duration>=40 else "%.2f s"%(duration*fraction*.1)
+  cell(time_label,graph.position.x+fraction*graph.size.x-35,graph.end.y+9,70,24,g.FADE,HORIZONTAL_ALIGNMENT_CENTER,14)
+ for i in rows.size():
+  var points=PackedVector2Array()
+  for sample in g.state.results.history:
+   if sample[0]>=rows[i].end:break
+   points.append(Vector2(graph.position.x+sample[0]/duration*graph.size.x,graph.end.y-float(sample[i+1])/ceiling*graph.size.y))
+  # End at the actual exit, even between samples. Do not interpolate a
+  # defeated player's line all the way to zero at the end of the game.
+  points.append(Vector2(graph.position.x+rows[i].end/duration*graph.size.x,graph.end.y-float(rows[i].pop)/ceiling*graph.size.y))
+  paths.append(points)
+
+func plot(i,colour):
+ var points=paths[i]
+ if points.size()>1:draw_polyline(points,colour,3. if i==highlight else 2.,true)
+ draw_circle(points[-1],4.,colour)
+
+func _draw():
+ draw_rect(Rect2(Vector2.ZERO,size),Color("030a11c4"))
+ draw_rect(frame,Color("0c1b27"))
+ draw_rect(frame,g.GOLD,false,1.5)
+ draw_line(frame.position+Vector2(26,frame.size.y-80),frame.end-Vector2(26,80),Color("344957"))
+ for i in stripes.size():
+  var r=stripes[i]
+  draw_rect(r,Color("1e3440") if i%2==0 else Color("152835"))
+  draw_rect(Rect2(r.position,Vector2(5,r.size.y)),g.vis.palette[i])
+ for i in bars.size():draw_rect(bars[i],g.vis.palette[i])
+ if tab!=5:return
+ draw_rect(graph,Color("091621"))
+ for j in 5:
+  var y=graph.end.y-j*graph.size.y/4.
+  draw_line(Vector2(graph.position.x,y),Vector2(graph.end.x,y),Color("334854"))
+ for i in paths.size():
+  var colour=g.vis.palette[i].lightened(.12)
+  draw_rect(Rect2(legend[i].position-Vector2(14,0),Vector2(7,legend[i].size.y)),colour)
+  if i!=highlight:plot(i,Color(colour,.2 if highlight>=0 else 1.))
+ if highlight>=0:plot(highlight,g.vis.palette[highlight].lightened(.25))
