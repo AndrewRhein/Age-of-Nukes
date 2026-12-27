@@ -11,7 +11,7 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  const w=new World({...options,seed,map})
  for(const p of w.players){
   assert.equal(p.era,1)
-  assert.equal(p.used,29) // 17 soldiers and workers, 4 tanks, a patrol boat and an artillery piece
+  assert.equal(p.used,27) // 17 soldiers and workers (riflemen hold 2 population for every 3), 4 tanks, a patrol boat and an artillery piece
   assert.equal(p.cap,102)
   assert.equal(p.sites.camp,2)
   assert.equal(p.sites.works,1)
@@ -49,6 +49,7 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  const w=new World({...options,conquest:false}),p=w.players[0]
  const mill=w.add(0,'mill',85,80),tank=w.army.find(a=>a.i===0&&a.k==='tank')
  const camp=w.active.find(a=>a.i===0&&a.k==='camp')
+ w.add(0,'flats',70,80);w.recount() // room for a rifle squad's 10 population
  assert.equal(p.era,0);assert.equal(tank.tier,0)
  p.stock.fill(12000);p.stock[4]=0
  command(w,camp,'rifle')
@@ -209,7 +210,8 @@ for(const count of [120,250,500]){
  const vast=new Set(['heavyBomber','superTank','superArty'])
  for(const d of Object.values(types)){
   if(d.b||d.tech||d.transient)continue
-  const want=d.k==='worker'||d.category==='Infantry'||small.has(d.k)?1:vast.has(d.k)?4:2
+  // A rifle order is a squad of 15 for 10 population.
+  const want=d.squad?10:d.k==='worker'||d.category==='Infantry'||small.has(d.k)?1:vast.has(d.k)?4:2
   assert.equal(d.pop,want,d.k)
  }
  for(const k of ['tank','heavyTank','arty','mlrs','apache','fighter','bomber','carrier','battleship','sub','cargo'])assert.equal(types[k].pop,2,k)
@@ -219,6 +221,6 @@ for(const count of [120,250,500]){
  const mill=w.owned.find(o=>o.i===0&&o.k==='mill'),camp=w.owned.find(o=>o.i===0&&o.k==='camp')
  w.recount();const before=p.pending
  command(w,mill,'tank');command(w,camp,'rifle');w.recount()
- assert.equal(p.pending,before+3)
+ assert.equal(p.pending,before+12) // a tank 2, a rifle squad 10
 }
 console.log('Pass: population costs by unit class')

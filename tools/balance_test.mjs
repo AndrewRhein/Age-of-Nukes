@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import {World,types} from '../engine/sim.mjs'
 
-const cost=k=>types[k].cost.reduce((a,b)=>a+b,0)
+// Per soldier: one rifle order trains a squad of 15.
+const cost=k=>types[k].cost.reduce((a,b)=>a+b,0)/(types[k].squad||1)
 function arena(civ){
  const w=new World({players:[{civ},{civ}],seed:347,map:0})
  w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice()

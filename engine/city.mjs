@@ -102,7 +102,8 @@ export function lot(w,p,m,s,k,at,lo,hi,{dir,spread=Math.PI,tries=46,rank,ok}={})
   const a=(dir??0)+(w.random()*2-1)*(dir===undefined?Math.PI:spread)
   const r=Math.sqrt(lo*lo+w.random()*(hi*hi-lo*lo))
   const spot=w.snap(k,at.x+Math.cos(a)*r,at.y+Math.sin(a)*r)
-  if(spot.x<4||spot.y<4||spot.x>n-4||spot.y>n-4||!w.site(k,spot))continue
+  // Its own soldiers standing there step aside, as they do for a player's site.
+  if(spot.x<4||spot.y<4||spot.x>n-4||spot.y>n-4||!w.site(k,spot,p.id))continue
   const wide=(spot.span||spot.size)/2,deep=spot.size/2
   if(k!=='port'&&k!=='dock'&&s.sites.some(b=>{
    if(surface(b)||b.k==='field')return false

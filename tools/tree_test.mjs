@@ -49,6 +49,7 @@ train(mill,'heavyTankTier3')
 run(180)
 assert.equal(tier(p,'heavyTank'),2)
 p.stock[3]=0
+add('flats');add('flats') // room for a rifle squad's 10 population
 const camp=w.owned.find(u=>!u.i&&u.k==='camp')
 for(const k of ['rifle','rocket','mg','mortar','manpad']){
  assert(!price(p,k)[3])

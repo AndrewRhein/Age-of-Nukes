@@ -28,7 +28,8 @@ export function dps(a,b){
 }
 // Weighted cost, so a unit that burns oil and steel counts for more.
 const WORTH=[1,1,1.4,2,1]
-export const worth=k=>(types[k].cost||[]).reduce((n,v,r)=>n+v*WORTH[r],0)+(types[k].b?0:22*(types[k].pop||1))
+// The value of one unit: a squad's soldiers each carry their share of the order.
+export const worth=k=>((types[k].cost||[]).reduce((n,v,r)=>n+v*WORTH[r],0)+(types[k].b?0:22*(types[k].pop||1)))/(types[k].squad||1)
 
 // A force is a Map of kind to total hit points (as a number of full units).
 export function addStrength(m,u){
