@@ -10,7 +10,7 @@ import * as air from './airfields.mjs'
 import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
-import {exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
+import {STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -1603,9 +1603,9 @@ export class World{
  const cells=resetBuckets(index),candidates=[]
  for(let n=0;n<this.army.length;n++){
  let a=this.army[n];if(types[a.k].air)continue;
- const key=Math.floor(a.x*.5)+128*Math.floor(a.y*.5)
+ const key=Math.floor(a.x*.5)+STRIDE*Math.floor(a.y*.5)
  candidates.length=0
- for(let dy=-128;dy<=128;dy+=128)for(let dx=-1;dx<=1;dx++){
+ for(let dy=-STRIDE;dy<=STRIDE;dy+=STRIDE)for(let dx=-1;dx<=1;dx++){
    const bucket=cells[key+dx+dy]
    if(!bucket)continue
    for(const j of bucket){
@@ -1647,8 +1647,12 @@ export class World{
  if(this.deadlineTick&&this.tick===this.deadlineTick)this.timeUp()
  this.settleDefeats()
  for(const a of this.owned)if(a.inside){let t=this.ids[a.inside];if(!t||t.hp<=0)a.hp=0;else{a.x=t.x;a.y=t.y}}
- this.owned=this.owned.filter(o=>o.hp>0);
- this.objs=this.objs.filter(o=>{
+ // Most ticks lose nothing: keep the lists as they are then.
+ let lost=false
+ for(const o of this.objs)if(!(o.hp>0)){lost=true;break}
+ if(!lost)for(const o of this.owned)if(!(o.hp>0)){lost=true;break}
+ if(lost)this.owned=this.owned.filter(o=>o.hp>0);
+ if(lost)this.objs=this.objs.filter(o=>{
  if(o.hp>0)return true;
  if(o.i>=0&&!o.b)this.results?.loss(o)
  if(o.k==='fpv')strategic.reload(this,o)
