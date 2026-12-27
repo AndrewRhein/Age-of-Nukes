@@ -1768,6 +1768,31 @@ func tree_state(k,sites,queued={}):
 # The atlas fixes the roster and age bands for each nation. Keep only
 # this structure between draws. Screen geometry and live state can change
 # even at the same tick, including on a replay or spectator seat change.
+# Keep the preferred order and pick up other facilities from the loaded
+# roster. Use each product's primary site so a second place to train
+# workers does not repeat the headquarters column.
+var production_columns=[]
+func tree_sites(tab):
+ if not production_columns:
+  var assigned={}
+  for column in TREE_COLUMNS:
+   var sites=[]
+   for site in column:
+    if db.types.has(site):
+     sites.append(site)
+     assigned[site]=true
+   production_columns.append(sites)
+  for k in db.types:
+   var d=db.types[k]
+   var site=d.get("facility","")
+   if not site or assigned.has(site) or not db.types.get(site,{}).get("b",false):continue
+   var group="Research" if d.get("tech",false) else d.get("category","")
+   var index=BRANCHES.find("Economy" if group=="Civil" else group)
+   if index<0 or index>=TREE_COLUMNS.size()-1:continue
+   production_columns[index].append(site)
+   assigned[site]=true
+ return production_columns[tab]
+
 var tree_grids={}
 var nation_rosters={}
 func tree_grid(tab):
@@ -1776,7 +1801,7 @@ func tree_grid(tab):
  # Build the grid: columns of sub-columns, ages as bands of rows.
  var cols=[]
  if tab<TREE_COLUMNS.size()-1:
-  for site in TREE_COLUMNS[tab]:
+  for site in tree_sites(tab):
    var chains=tree_chains(site)
    if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
  else:
@@ -1859,7 +1884,7 @@ func draw_tree():
  var gap=14.
  var titled=cols.any(func(c):return not c.has("chains"))
  var area=Rect2(panel.position.x+18,panel.position.y+(122 if titled else 100),panel.size.x-36,panel.size.y-(222 if titled else 200))
- var cw=clampf((area.size.x-gutter-gap*maxf(cols.size()-1,0))/maxf(sub,1),60.,112.)
+ var cw=clampf((area.size.x-gutter-gap*maxf(cols.size()-1,0))/maxf(sub,1),44.,112.)
  var rh=clampf(area.size.y/total_rows,56.,132.)
  var band_top=[area.position.y,area.position.y+band_rows[0]*rh,area.position.y+(band_rows[0]+band_rows[1])*rh]
  var used=cw*sub+gap*maxf(cols.size()-1,0)
