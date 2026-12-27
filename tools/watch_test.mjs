@@ -41,6 +41,13 @@ try{
   for(const k of ['sub','missileSub'])assert.equal(locks[k]==='Unavailable to this nation',seat===0,k)
   for(const k of ['silo','mortarTier2','bomberTier3'])assert.equal(locks[k]==='Unavailable to this nation',seat===1,k)
  }
+ // The starting preset is separate from the victory rule.
+ for(const watch of [false,true]){
+  send({op:'solo',watch,name:'Test',civ:0,map:0,size:0,count:2,mode:6,victory:'hq'})
+  const match=await until(p=>p.init)
+  assert(match.deathMatch&&match.conquest)
+  assert.equal(match.victory,'hq')
+ }
  // Four computer players, two of them the same nation. God mode and the city
  // start belong to someone who plays, so neither reaches a watched match.
  const seats=[1,2,2,4].map((civ,i)=>({civ,color:i,team:0}))
@@ -48,6 +55,7 @@ try{
  send({...options,god:true,city:true})
  const init=await until(p=>p.init)
  assert.equal(init.watch,true)
+ assert.equal(init.deathMatch,false)
  assert.deepEqual(init.players.map(p=>p.name).slice(1,3),[init.players[1].name.replace(/ 1$/,'')+' 1',init.players[1].name.replace(/ 1$/,'')+' 2'])
  assert(!init.players.some(p=>p.name==='Viewer'),'no seat belongs to the viewer')
  const first=await until(shown)

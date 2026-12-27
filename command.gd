@@ -1626,6 +1626,11 @@ func train(k,count):
   accepted+=1
  if accepted<count:flash("%d of %d queued   ·   "%[accepted,count]+why)
 
+func era_label(age):
+ if g.session.get("deathMatch",false):return g.MODES[g.DEATH_MATCH]+" / "+age
+ if g.session.get("conquest",false):return ("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+age
+ return age
+
 func top_strip():
  var w=g.size.x
  var s=g.state
@@ -1656,8 +1661,7 @@ func top_strip():
    center(totals[j] if j<3 else "+%d"%s.flow if j==3 else "+%d/min"%s.finances.rate,x+71,19,width-74,11,GOLD)
   else:center(pop,x+25,20,76,14,OUT if s.used+s.pending>=s.cap else IVORY)
   x+=width
- var era=db.ages[int(s.era)]
- if g.session.get("conquest",false):era=("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+era
+ var era=era_label(db.ages[int(s.era)])
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
  var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
  var flag=Rect2(r.position,Vector2(33,r.size.y))

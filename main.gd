@@ -1589,13 +1589,11 @@ func lobby_ui():
  clear()
  if in_room():room_ui()
  else:browser_ui()
-func victory_name(key):
- if key in OBJECTIVE_MODES:return MODES[OBJECTIVE_MODES[key]]
- var index=VICTORY_KEYS.find(key)
- return VICTORY[maxi(index,0)]
-
 func room_mode(r):
- if r.get("victory","") in OBJECTIVE_MODES:return victory_name(r.victory)
+ match r.get("victory",""):
+  "hill":return MODES[HILL]
+  "wonder":return MODES[WONDER_RACE]
+  "defend":return MODES[DEFEND_WONDER]
  if r.get("regicide",false):return "Regicide"
  if r.get("deathMatch",false):return "Death Match"
  return "Conquest" if r.conquest else "Standard"
@@ -1669,7 +1667,7 @@ func room_ui():
  ask_preview(int(r.map),int(r.size),seats.map(func(s):return int(s.team)))
  var y=side.position.y+56+room_map_height()+4
  var facts=[["Mode",room_mode(r)],["Map size",SIZES[int(r.size)]],["Resources","50,000 each" if r.get("deathMatch",false) else PLENTY[int(r.resources)]],
-  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",victory_name(r.victory) if r.victory!="time" else "%d minutes"%int(r.minutes)],
+  ["Starting era",ERAS[maxi(int(r.era),1 if r.conquest else 0)]],["Population",str(int(r.pop))],["Victory",room_mode(r) if r.victory in ["regicide","hill","wonder","defend"] else VICTORY[VICTORY_KEYS.find(r.victory)] if r.victory!="time" else "%d minutes"%int(r.minutes)],
   ["Reveal map",REVEAL[int(r.reveal)]],["Game speed",SPEEDS[int(r.speed)-1]],["Computer",LEVELS[int(r.level)]]]
  for j in facts.size():
   var fx=x+w/3.*(j%3)
@@ -1961,6 +1959,16 @@ func show_results(tab):
 func result_rect():
  var w=minf(size.x-24.,852.)
  return Rect2((size.x-w)*.5,44,w,86)
+func victory_name(key):
+ if key in OBJECTIVE_MODES:return MODES[OBJECTIVE_MODES[key]]
+ var index=VICTORY_KEYS.find(key)
+ return VICTORY[maxi(index,0)]
+
+# Death Match changes the opening, independent of the chosen victory rule.
+func result_objective():
+ var label_text=victory_name(session.get("victory","conquest"))
+ return MODES[DEATH_MATCH]+" · "+label_text if session.get("deathMatch",false) else label_text
+
 func result_title():
  if watch.on():return watch.title()
  if state.win==-1:return "Eliminated"

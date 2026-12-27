@@ -212,6 +212,18 @@ func check():
  game.show_results(0)
  score=game.ui.get_child(0)
  if score.values(3)[0]!="Won" or score.values(3)[5]!="Tank lost" or score.values(1)[5]!="Standing":return false
+ # The Death Match preset must not replace the actual win condition.
+ game.session.deathMatch=true
+ game.session.conquest=true
+ game.db.maps.append("Sapphire Coast")
+ game.session.map=1
+ for key in ["conquest","hq","time"]:
+  game.session.victory=key
+  game.show_results(0)
+  if not banner_has("Death Match · "+game.victory_name(key)+"    /    Sapphire Coast    /    0:20"):return false
+ game.session.map=0
+ game.session.deathMatch=false
+ game.session.conquest=false
  game.session.victory="time"
  game.show_results(0)
  score=game.ui.get_child(0)

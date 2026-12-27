@@ -245,14 +245,21 @@ func panel():
  label({"teams":"Commanders","help":"Field manual","results":g.result_title() if not g.watch.on() else "After action"}[page],x,y+36,215,GOLD,26,TITLE)
  var sec=int(g.state.tick/10)
  var title="%02d:%02d   /   "%[sec/60,sec%60]
+ var title_size=15
  if report:
-  title+=g.victory_name(g.session.get("victory","conquest"))+"   /   "
+  title+=g.result_objective()+"   /   "
   var winner=int(g.state.win)
   if winner<0:title+="Draw"
-  elif g.session.allies.count(g.session.allies[winner])>1:title+=g.session.players[winner].name+" and allies win"
-  else:title+=g.session.players[winner].name+" wins"
+  else:
+   var team=g.session.allies.count(g.session.allies[winner])>1
+   var ending=" and allies win" if team else " wins"
+   var name=g.session.players[winner].name
+   if FACE.get_string_size(title+name+ending,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x>510:
+    name=g.objective_name(winner)
+    title_size=13
+   title+=name+ending
  else:title+=objective()
- label(title,x+223,y+33,510,TEXT,15)
+ label(title,x+223,y+33,510,TEXT,title_size)
  button(Rect2(x+771,y+12,125,29),"Close   Esc",["page",page])
  if page=="help":
   help(x,y+61)

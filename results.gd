@@ -133,7 +133,7 @@ func build(game):
  victory=g.session.get("victory","conquest")
  score_column=OBJECTIVE_COLUMNS.get(victory,"")
  if victory=="time" and deadline_note(g):score_column="Side value"
- var objective=g.victory_name(victory)
+ var objective=g.result_objective()
  cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
  var span=(width+6)/TABS.size()
  for j in TABS.size():

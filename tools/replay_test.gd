@@ -471,7 +471,9 @@ class ObjectiveCanvas:
  func draw_circle(_pt,_r,_tint):pass
  func draw_colored_polygon(points,_tint):
   if points.size()==10:stars+=1
- func draw_string(_font,_point,label,_align,_width,_size,_color):labels.append(label)
+ func draw_string(font,_point,label,align,width,fs,_color):
+  if width==510 and font.get_string_size(label,align,-1,fs).x>width:label="clipped"
+  labels.append(label)
  func draw_multiline_string(font,_point,label,align,width,fs,limit,_color):
   # The HQ tooltip reserves two lines. A clipped rule must fail the check.
   var size=font.get_multiline_string_size(label,align,width,fs)
@@ -654,13 +656,24 @@ func check_guidance(game):
  game.desk.panel()
  var ok="00:02   /   Regicide   /   South wins" in canvas.labels and canvas.labels.count("Tank lost")==1 and "Won" in canvas.labels
  game.session.victory="time"
+ game.session.deathMatch=true
+ game.session.conquest=true
+ var era=game.deck.era_label("Modern Day")
+ if era!="Death Match / Modern Day" or game.deck.TITLE.get_string_size(era,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x>136:return false
  game.state.win=0
  row.reason="lost the time-limit tiebreak"
  canvas.labels.clear()
  game.desk.panel()
+ ok=ok and "00:02   /   Death Match · Time limit   /   North wins" in canvas.labels and canvas.labels.count("Lost tie")==1 and "Won" in canvas.labels
+ game.session.victory="hq"
+ game.session.players[0].name="W".repeat(18)
+ game.session.allies=[101,101]
+ game.state.tick=63000
+ canvas.labels.clear()
+ game.desk.panel()
  game.hud=original
  game.deck.h=original
- return ok and canvas.labels.count("Lost tie")==1 and "Won" in canvas.labels
+ return ok and canvas.labels.any(func(t):return t.begins_with("105:00   /   Death Match · Headquarters") and t.ends_with("… and allies win"))
 
 func check_wonders(game,key):
  if game.room_mode({"victory":"wonder"})!="Wonder Race":return false

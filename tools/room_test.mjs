@@ -119,6 +119,7 @@ try{
   assert(init.online&&init.init)
   assert.equal(init.victory,({5:'regicide',6:'time',7:'hill',8:'wonder',9:'defend'})[mode])
   assert.equal(init.limit,mode===6?9000:0)
+  assert.equal(init.deathMatch,mode===6)
   const first=await read()
   assert(!first.god)
   if(mode===5){
