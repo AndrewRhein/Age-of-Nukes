@@ -59,7 +59,11 @@ func test():
  game.lobby_ui()
  await frames()
  var picks=live(OptionButton)
- if not check(picks.size()==1,"One nation list, on your own row"):return
+ if not check(picks.all(func(b):return not b.is_queued_for_deletion()),"Live lists"):return
+ # Row two: its own nation first, then the colour.
+ var y=game.seat_panel().position.y+game.SEAT_HEAD+game.row_height()
+ picks=picks.filter(func(b):return absf(b.position.y-y)<1. and b.item_count==game.db.nations.size())
+ if not check(picks.size()==1,"One nation list on your own row"):return
  game.busy=true
  picks[0].item_selected.emit(4)
  if not check(int(game.profile.civ)==4 and game.pending.size()==1 and game.pending[0][1].msg=="picks Russia","Picking a nation must announce it"):return

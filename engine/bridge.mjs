@@ -51,15 +51,22 @@ import * as lobby from './lobby.mjs'
 import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
-const protocol='AoN49 '
+const protocol='AoN51 '
 // After the version comes the match setup (lobby.mjs), a space and the name.
-const setupOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?lobby.decode(r.name.slice(protocol.length).split(' ')[0]):null
-const compatible=r=>!!setupOf(r)
-// A room as the client and World read it. Members join in order, so the
-// host's list names each seat's team and colour.
-function decode(r){
- const setup=setupOf(r)
- return {...r,...setup,name:r.name.slice(protocol.length).split(' ').slice(1).join(' '),
+const codeOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?r.name.slice(protocol.length).split(' ')[0]:''
+const compatible=r=>!!lobby.decode(codeOf(r))
+// What this player last saw of the room they are in, for when the lobby
+// service no longer lists the changes that led to it.
+let known=null
+// A room as the client and World read it: the setup it opened with and every
+// change people made since. Members join in order, so the list of seats names
+// each one's team and colour.
+function decode(r,mine=false){
+ const {setup:code,log,sync,lines}=lobby.fold(codeOf(r),r.chat,r.code&&known?.room===r.code?known:null)
+ if(mine)known={room:r.code,setup:code,lines}
+ const setup=lobby.decode(code)
+ return {...r,...setup,setup:code,options:lobby.parse(code),name:r.name.slice(protocol.length).split(' ').slice(1).join(' '),
+  ...(Array.isArray(r.chat)?{chat:log,sync}:{}),
   ...(Array.isArray(r.players)?{players:r.players.map((p,i)=>({...p,color:setup.seats[i]?.color,team:setup.seats[i]?.team|0}))}:{})}
 }
 const mismatch='Different PC game version. Restart the launcher to update.'
@@ -107,8 +114,32 @@ let tl=null,catchup=0,marks=[]
 // player had when they joined, so every player also sends their choice as
 // the match's first order. All PCs build the match again from tick 0 with
 // it, and show the battlefield once every person's choice is in.
-const PICK_TICKS=60
-let picking=false,picked=new Set()
+// The same goes for the match settings: everyone sends the ones they saw when
+// the match started, and the host's count. All of this has to reach the relay
+// within a few seconds of the start; every PC waits until it knows it all.
+const GATHER_MS=5000
+let picking=false,picked=new Set(),settler=Infinity
+const gathers=item=>item.stamp<=room.start+GATHER_MS
+// Settings from one seat. The lowest seat heard from decides, so every PC
+// ends up with the same ones whatever order they arrive in.
+function settle(from,code){
+ const setup=from<settler&&lobby.decode(code)
+ if(!setup)return false
+ settler=from
+ if(code===room.setup)return false
+ room={...room,...setup,setup:code}
+ room.players=lobby.roster(setup,room.players.filter(p=>!p.bot),nations)
+ tl.repace(pace())
+ return true
+}
+// The battlefield from its first tick, by the settings as they are now known.
+function raise(solo=false){
+ w=new World(room,solo)
+ explored=new Uint8Array(N*N)
+ explored.fill(room.reveal===1?108:0)
+ lost=room.players.map(()=>0)
+ speed=room.speed===2?2:1
+}
 function pick(seat,c){
  const p=room.players[seat],n=Math.floor(Number(c.what))
  if(!p||p.bot||!(n>=0&&n<nations.length))return false
@@ -142,7 +173,7 @@ function terrain(){
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
  send({init:true,...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
-   map:room.map|0,biome:biomes[room.map|0]||'temperate',
+   cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team},i)=>({name,civ,team:team|0,color:Number.isInteger(color)?color:i})),
    terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
@@ -153,12 +184,10 @@ function start(r,id=0,large=false,solo=false,resume=false){
  replay=null
  // Only one match runs at a time; any older relay loop stops here.
  generation++
- watch=!!r.watch;lost=r.players.map(()=>0);board=[];pulse=[]
+ watch=!!r.watch;board=[];pulse=[]
  if(solo&&r.mode)Object.assign(r,lobby.modeRules(r.mode))
- survey=0;room=r;seat=id;w=new World(r,solo);stress=large;online=!!room.code
- explored=new Uint8Array(N*N)
- explored.fill(r.reveal===1?108:0)
- lastNet=Date.now();pause=stress;speed=r.speed===2?2:1;queue=[];lastFx=-1
+ survey=0;room=r;seat=id;raise(solo);stress=large;online=!!room.code
+ lastNet=Date.now();pause=stress;queue=[];lastFx=-1
  tl=online?new Timeline(room.start,pace()):null
  marks=[]
  restored=null
@@ -166,7 +195,12 @@ function start(r,id=0,large=false,solo=false,resume=false){
  // Back from a closed game: start from the save on disk, if it is this match.
  if(online&&resume){
   const back=reload(r,id)
-  if(back){w=back.world;restored=back.meta;tl.base=restored.tick;saved=restored}
+  if(back){
+   // The saved match knows the settings and nations it was played with.
+   w=back.world;room=w.room;tl.repace(pace());speed=room.speed===2?2:1
+   explored=new Uint8Array(N*N);explored.fill(room.reveal===1?108:0)
+   restored=back.meta;tl.base=restored.tick;saved=restored
+  }
  }
  if(online){session={code:room.code,nick,civ,at:Date.now()};save(SESSION,session)}
  // A returning player replays the match so far before seeing it.
@@ -176,10 +210,11 @@ function start(r,id=0,large=false,solo=false,resume=false){
  if(!restored)w.results=new Results(w)
  // A returning player first replays the match out of sight; the battlefield
  // appears once it is back to the present, or once everyone's nation is in.
- picking=false;picked=new Set()
+ picking=false;picked=new Set();settler=Infinity
  if(online&&!resume&&!watch){
   picking=true
-  queue.push({kind:'pick',what:String(civ),name:nick,ids:[],x:0,y:0,target:0})
+  queue.push({kind:'pick',what:String(civ),name:nick,ids:[],x:0,y:0,target:0},
+   {kind:'setup',what:room.setup,ids:[],x:0,y:0,target:0})
  }
  if(!catchup&&!picking){terrain();snapshot()}
  // The lobby says the match is starting while the nations come in.
@@ -363,18 +398,20 @@ function absorb(v,asked){
   // deliver an order for a tick already played.
   // Already inside a match read back from disk: counted, not replayed.
   if(at<tl.base)continue
-  if(c.kind==='pick'){if(at<=PICK_TICKS&&pick(item.seat,c))repick=true;continue}
+  if(c.kind==='pick'){if(gathers(item)&&pick(item.seat,c))repick=true;continue}
+  if(c.kind==='setup'){if(gathers(item)&&settle(item.seat,c.what))repick=true;continue}
   if(at<w.tick||replay&&at<replay.view.tick){
    replay??={view:w,changed:Infinity}
    // A gift can change later spending and entity IDs. Ordinary
-   // conversation and tactical pings cannot.
-   if(c.kind!=='chat'||/^\s*\/give\s/.test(c.what))replay.changed=Math.min(replay.changed,at)
+   // conversation and tactical pings cannot. God mode changes both.
+   if(c.kind!=='chat'||/^\s*(\/give\s|\/god\s*$|god\s+mode\s*$)/i.test(c.what))replay.changed=Math.min(replay.changed,at)
    if(at<w.tick){rewind=true;earliest=Math.min(earliest,at)}
   }
  }
  if(repick){
-  // A nation or name changed: build the match again from its first tick.
-  w=new World(room);w.results=new Results(w);tl.rewind(0);marks=[];replay=null;rewind=false
+  // A nation, a name or a setting changed: build the match again from its
+  // first tick.
+  raise();w.results=new Results(w);tl.rewind(0);marks=[];replay=null;rewind=false
   if(!catchup&&!picking)terrain()
  }
  if(rewind){
@@ -445,6 +482,9 @@ async function sync(gen){
   await sleep(POLL)
  }
 }
+// Members a room may have, tried in turn: the service sets its own limit.
+const CAPS=[12,8,6,4]
+let repeated=0
 async function handle(m){
  if(m.op==='changes'){changes=true;told.clear();return}
  if(m.op==='reuse-fog'){
@@ -499,7 +539,7 @@ async function handle(m){
    try{v=await api('join',{code:session.code})}catch{v=await api('poll',{code:session.code})}
    if(gen!==generation)return
    if(!v.room?.start||!compatible(v.room))throw Error('That match has ended.')
-   const r=decode(v.room)
+   const r=decode(v.room,true)
    r.players=lobby.roster(r,r.players,nations)
    start(r,v.seat,false,false,true)
   }catch(e){
@@ -522,21 +562,33 @@ async function handle(m){
   let gen=generation
   nick=m.name;civ=m.civ
   try{
-   let opts={...m.args}
+   let opts={...m.args},action=m.action
    if(m.action==='create'){
-    // The relay only knows its own three maps and a member limit.
-    const setup=lobby.normalize(opts)
-    opts={title:protocol+lobby.encode(opts)+' '+String(opts.title||'Game').trim().slice(0,17),map:0,cap:Math.max(2,setup.humans+1)}
+    // Everyone who comes finds a seat, as many as the service allows in.
+    // It only knows its own three maps and a member limit.
+    opts={title:protocol+lobby.encode(opts)+' '+String(opts.title||'Game').trim().slice(0,17),map:0,cap:CAPS[0]}
+   }
+   if(action==='set'){
+    // Someone changed settings: what they saw, and what they made of it.
+    const to=lobby.encode(opts.options||{}),from=opts.base?lobby.encode(opts.base):room?.setup
+    if(from&&from!==to){action='chat';opts={msg:lobby.change(from,to)}}
+    else{action='poll';opts={}}
    }
    if(m.action==='join'){
     const peek=await api('peek',{code:opts.code})
     if(!peek.room)throw Error('Room unavailable.')
     if(!compatible(peek.room))throw Error(mismatch)
    }
-   const v=await api(m.action,opts)
-   if(v.rooms)v.rooms=v.rooms.filter(compatible).map(decode)
+   let v
+   for(const cap of action==='create'?CAPS:[0]){
+    try{v=await api(action,cap?{...opts,cap}:opts);break}
+    catch(e){if(!cap||cap===CAPS.at(-1)||/Could not reach/.test(e.message))throw e}
+   }
+   // An answer that leaves the room out says nothing about it.
+   if(!v.room&&room?.code&&!online&&['ready','chat','start'].includes(action))v=await api('poll')
+   if(v.rooms)v.rooms=v.rooms.filter(compatible).map(r=>decode(r))
    if(v.room&&!compatible(v.room))throw Error(mismatch)
-   if(v.room)v.room=decode(v.room)
+   if(v.room)v.room=decode(v.room,true)
    if(gen!==generation)return
    if(v.room?.start&&online&&w&&room?.code===v.room.code)return
    if(v.room){room=v.room;seat=v.seat;if(room.start){
@@ -545,6 +597,8 @@ async function handle(m){
     start(room,seat);return
    }}
    send({lobby:v})
+   // The host keeps the current settings within the end of the conversation.
+   if(v.room?.sync&&seat===0&&Date.now()-repeated>3000){repeated=Date.now();api('chat',{msg:v.room.sync}).catch(()=>{})}
   }catch(e){if(gen===generation)send({error:e.message})}
  }else if(w){
   // Input feedback must refer to the same world the player can see.
@@ -605,7 +659,7 @@ setInterval(()=>{
   const behind=goal-w.tick
   // Hold the first tick until every person's nation is in, or a few seconds pass.
   if(picking){
-   if(goal<=PICK_TICKS&&!room.players.every((p,i)=>p.bot||picked.has(i)))return
+   if(tl.clock<=room.start+GATHER_MS&&!(settler===0&&room.players.every((p,i)=>p.bot||picked.has(i))))return
    picking=false;terrain();snapshot()
    return
   }
@@ -627,7 +681,7 @@ setInterval(()=>{
     // Save a copy from twenty seconds back: no late order can still change it.
     if(!catchup&&w.tick%300===0&&marks.length>=3)keep(marks.at(-3))
    }
-   for(const o of tl.due(w.tick))if(o.c.kind!=='pick')w.command(o.seat,o.c)
+   for(const o of tl.due(w.tick))if(o.c.kind!=='pick'&&o.c.kind!=='setup')w.command(o.seat,o.c)
    w.step()
    w.results.record(w)
    if(digestAt&&w.tick===digestAt)send({digest:digest(w),at:w.tick,rewinds})

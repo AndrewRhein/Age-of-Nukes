@@ -28,7 +28,8 @@ export function encode(world){
   const done=seen.get(v)
   if(done!==undefined)return done
   if(ArrayBuffer.isView(v)){seen.set(v,v);return v}
-  const style=styles.indexOf(v)
+  // Saves are made from a copy of the match, whose styles are copies too.
+  const style=typeof v.bias==='function'?styles.findIndex(s=>s.bias===v.bias):-1
   if(style>=0)return {__style:style}
   let out
   if(Array.isArray(v)){

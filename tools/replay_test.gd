@@ -364,9 +364,12 @@ func check_modes(game):
  game.profile.victory=2
  for mode in game.SPECIAL_MODES:
   game.profile.mode=mode
-  for kind in ["host","solo","watch"]:
-   game.page="host" if kind=="host" else "setup"
+  for kind in ["room","solo","watch"]:
+   game.page="lobby" if kind=="room" else "setup"
    game.watching=kind=="watch"
+   # A room edits its own table, whatever the saved profile says.
+   game.lobby={"seat":0,"room":{"players":[{"name":"A","civ":0,"ready":true}],"options":{"map":0,"size":2,"mode":mode,"level":1,"resources":1,"era":0,"pop":2000,"victory":"time","minutes":30,"reveal":0,"speed":1,"cheats":false,"seats":game.profile.seats}}} if kind=="room" else {}
+   if kind=="room":game.read_table()
    game.clear()
    game.settings_panel()
    var opts=game.ui.get_children().filter(func(n):return n is OptionButton)
@@ -376,8 +379,8 @@ func check_modes(game):
    else:
     if opts[4].text!="50,000 each" or not opts[4].disabled:return false
     if opts[5].text!=game.ERAS[3] or not opts[5].disabled or opts[8].disabled:return false
-   if kind=="host":
-    if game.room_options().mode!=mode:return false
+   if kind=="room":
+    if game.room_options(game.table).mode!=mode:return false
    else:
     game.start_setup()
     if game.packet.mode!=mode or game.packet.get("watch",false)!=game.watching:return false
@@ -398,7 +401,7 @@ func check_modes(game):
  if game.deck.found!=1:return false
  game.state={"win":-1,"dead":false,"hill":{"x":72,"y":72,"side":102,"held":1201,"goal":1800,"contested":true}}
  game._unhandled_input(e)
- if game.centered!=Vector2(72,72) or game.room_mode({"victory":"hill"})!="King of the Hill":return false
+ if game.centered!=Vector2(72,72):return false
  if game.hill_status(game.state.hill)!="Hill   ·   Team 2   ·   Contested   ·   1:00   ·   Ctrl+H":return false
  var saved_size=game.size
  for size in [Vector2(1024,600),Vector2(1280,720),Vector2(1920,1080)]:
@@ -433,8 +436,6 @@ class WonderCanvas:
  func draw_string(_font,_point,label,_align,_width,_size,_color):labels.append(label)
 
 func check_wonders(game,key):
- if game.room_mode({"victory":"wonder"})!="Wonder Race":return false
- if game.room_mode({"victory":"defend"})!="Defend the Wonder":return false
  game.vis.textures={}
  game.db.res=["Food","Timber","Steel","Oil","Money"]
  game.session.players=[{"name":"North"},{"name":"South"}]

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
 import {Results} from '../engine/results.mjs'
 import {encode,decode} from '../engine/save.mjs'
+import {clone} from '../engine/clone.mjs'
 
 const room={code:'save',map:3,size:3,seed:417,start:0,players:Array.from({length:8},(_,i)=>({name:'P'+i,civ:i%7,color:i,team:0,bot:i>0}))}
 const fingerprint=w=>{
@@ -25,7 +26,8 @@ const a=new World(room)
 a.results=new Results(a)
 play(a,1500)
 let t0=performance.now()
-const bytes=encode(a)
+// The game saves a copy it took earlier, computer players and all.
+const bytes=encode(clone(a))
 const wrote=performance.now()-t0
 t0=performance.now()
 const b=decode(bytes)

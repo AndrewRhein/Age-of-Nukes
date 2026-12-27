@@ -1,6 +1,6 @@
 extends SceneTree
 # The match lobby, used the way a player would: seats, nations, colours and
-# team buttons, then a twelve-player match, the host screen and a room.
+# team buttons, then a twelve-player match, a room and hosting one.
 var game
 func _init():test()
 func check(ok,text):
@@ -85,19 +85,59 @@ func test():
   game.leave()
   game.setup_ui()
   await process_frame
- # Hosting uses the same lobby. A seat is open to a friend or a computer.
- game.host_ui()
- if not check(find(Button,"Open Room")!=null and find(Button,"Start Game")==null,"Host screen"):return
- await press(row(3)[0])
- await press(row(4)[0])
- var o=game.room_options()
- if not check(o.seats.size()==12 and o.seats.filter(func(s):return s.bot).size()==2 and o.seats[3].bot,"Computer seats in a room"):return
+ # A room everyone can edit: people first, then computers, then open seats.
  game.qa_room()
  await process_frame
- if not check(game.room_seats().size()==9 and find(Button,"Launch Match").disabled,"Room seats"):return
+ if not check(game.rows()==[0,1,2,8,9,10,11] and find(Button,"Start Game").disabled,"Room seats"):return
+ if not check(find(Button,"Open Room")==null and game.ui.get_children().any(func(n):return n is Label and ("Marta changed Map to "+game.db.maps[4]+", Map size to Huge\nCommander changed the players") in n.text),"The room's conversation"):return
+ # The answers of the lobby service are played by hand here.
+ game.busy=true
+ await press(find(Button,"Open   ·   + Add computer"))
+ if not check(game.rows()==[0,1,2,7,8,9,10,11] and game.pending.size()==1 and game.pending[0][0]=="set","Adding a computer"):return
+ if not check(game.pending[0][1].options.seats.filter(func(s):return s.bot).size()==5 and game.pending[0][1].base.seats.filter(func(s):return s.bot).size()==4,"A change says what it started from"):return
+ # Several clicks while the first is waiting go out as one change.
+ await press(find(Button,"Fill all 12"))
+ await press(find(Button,"2 teams"))
+ if not check(game.rows().size()==12 and game.pending.size()==1 and game.seat_teams().count(1)==6,"Filling and splitting the room"):return
+ var first=game.rows()[3]
+ var civ=int(game.table.seats[first+1].civ)
+ await press(row(3)[4])
+ if not check(game.rows().size()==11 and int(game.table.seats[game.rows()[3]].civ)==civ,"Removing a computer took the wrong one"):return
+ # Allow Cheats is a checkbox, off until someone ticks it.
+ var cheats=find(CheckBox,"Allow Cheats")
+ if not check(cheats!=null and not cheats.button_pressed,"Allow Cheats starts off"):return
+ cheats.button_pressed=true
+ await process_frame
+ if not check(game.pending[0][1].options.cheats and find(CheckBox,"Allow Cheats").button_pressed,"Ticking Allow Cheats"):return
+ # Someone else's change arrives first: ours stays on screen until it is sent.
+ var theirs=game.lobby.room.duplicate(true)
+ theirs.options.speed=2
+ theirs.players.append({"name":"Lev","civ":2,"ready":false})
+ var sent=game.pending[0]
+ game.receive({"lobby":{"seat":0,"room":theirs}})
+ if not check(game.table.cheats and game.pending.is_empty() and game.busy and game.table_base==sent[1].options,"Our change was lost behind another"):return
+ # A service that refuses it puts the room's real settings back.
+ game.receive({"error":"Too many messages"})
+ if not check(not game.table.cheats and int(game.table.speed)==1 and find(Label,"Too many messages")!=null,"A refused change must not look accepted"):return
  for m in game.lobby.room.players:m.ready=true
+ for seat in game.table.seats:seat.team=1
  game.lobby_ui()
- if not check(not find(Button,"Launch Match").disabled,"Ready room should launch"):return
+ if not check(find(Button,"Start Game").disabled,"One team should not start a room"):return
+ game.read_table()
+ game.lobby_ui()
+ if not check(not find(Button,"Start Game").disabled,"Ready room should start"):return
+ # A guest sees the same controls, and readies up instead of starting.
+ game.lobby.seat=1
+ game.lobby_ui()
+ if not check(find(Button,"Start Game")==null and find(Button,"Cancel Ready")!=null and not find(CheckBox,"Allow Cheats").disabled and find(Button,"2 teams")!=null,"A guest can change the settings"):return
+ # Host asks for a room at once, open to everyone, cheats off.
+ game.open_lobby()
+ game.busy=true
+ game.profile.seats[2].bot=true
+ await press(find(Button,"Host a Game"))
+ if not check(game.opening and find(Button,"Host a Game").disabled and game.pending.size()==1 and game.pending[0][0]=="create","Host opens the room at once"):return
+ var o=game.pending[0][1]
+ if not check(o.seats.size()==12 and not o.seats.any(func(s):return s.bot or s.team) and not o.cheats,"A new room is open to eleven friends"):return
  # Enter sends a line and closes the box. The same key must not reopen it.
  game.lobby={}
  game.profile=game.DEFAULTS.duplicate(true)
@@ -136,5 +176,5 @@ func test():
  move.relative=Vector2(200,80)
  game._unhandled_input(move)
  if not check(game.focus.distance_to(at)>1.,"The camera should stay free after a victory"):return
- print("Pass: full-screen lobby, twelve seats on every map, team buttons, host and room screens, chat and victory view")
+ print("Pass: full-screen lobby, twelve seats on every map, team buttons, live room settings, hosting, chat and victory view")
  quit()
