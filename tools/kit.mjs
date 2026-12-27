@@ -1,4 +1,5 @@
 // Build-time adapter. Only the selected models ship, never the viewer or Three.js.
+// An edit here bakes every unit again, but not the sheets and meshes that stay the same.
 import {photo} from './photo.mjs'
 import {raster} from './raster.mjs'
 import {drawSheet} from './sheets.mjs'

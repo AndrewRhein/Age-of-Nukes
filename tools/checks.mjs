@@ -55,18 +55,17 @@ function run(c){
 const node=checks.filter(c=>!c.godot),godot=checks.filter(c=>c.godot)
 // The online matches must catch up after a dropped player as fast as a PC would,
 // so they have a core to spare: the other checks get every core only when the
-// matches are over. A Godot check waits on its own clock half the time, so two of
-// them share a core.
+// matches are over. One check to a core, because Godot's are timed as well.
 const timed=node.filter(c=>c.timed),queue=node.filter(c=>!c.timed)
 const step=(name,command)=>({name,command,seconds:0,texts:[],clean:false,godot:false})
 let free=Math.max(1,cores-1),busy=0,finished
-const done=new Promise(ok=>finished=ok),needs=c=>c.godot?.5:1
+const done=new Promise(ok=>finished=ok)
 function start(c,after=()=>{}){
- free-=needs(c);busy++
- run(c).then(after).then(()=>{free+=needs(c);busy--;fill()})
+ free--;busy++
+ run(c).then(after).then(()=>{free++;busy--;fill()})
 }
 function fill(){
- for(let i=0;i<queue.length&&free>0;)if(needs(queue[i])<=free)start(queue.splice(i,1)[0]);else i++
+ while(queue.length&&free>0)start(queue.shift())
  if(!busy&&!queue.length)finished()
 }
 start(step('import',['node','tools/import_art.mjs']),ok=>{
