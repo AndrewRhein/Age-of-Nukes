@@ -12,7 +12,8 @@ export function slots(members,goal,shape,spacing,origin=u=>u,facing){
  const across=typeof spacing==='number'?spacing:spacing.side,deep=typeof spacing==='number'?spacing:spacing.front
  for(const u of p){u.front=u.x*c+u.y*s;u.side=u.y*c-u.x*s}
  p.sort((a,b)=>b.front-a.front||a.unit.id-b.unit.id)
- const width=Math.min(n,Math.ceil(Math.sqrt(n)*(shape==='box'?1:1.9)))
+ // A squad stands three ranks deep, so every soldier is close to the front.
+ const width=shape==='squad'?Math.ceil(n/3):Math.min(n,Math.ceil(Math.sqrt(n)*(shape==='box'?1:1.9)))
  const rows=Math.ceil(n/width),result=[]
  for(let row=0;row<rows;row++){
   const rank=p.slice(row*width,row*width+width).sort((a,b)=>a.side-b.side||a.unit.id-b.unit.id)

@@ -170,9 +170,18 @@ console.log('Pass: computer allies never damage each other')
  const inside=nodes.filter(o=>Math.hypot(o.x-target.x,o.y-target.y)<blastRadius)
  const outside=nodes.filter(o=>Math.hypot(o.x-target.x,o.y-target.y)>=blastRadius)
  const silo=w.add(0,'silo',w.players[0].hq.x+12,w.players[0].hq.y+12)
+ // Buildings at the burst, 9 tiles out and 14 tiles out take three times
+ // the old 4,200 at full strength, fading from 6 tiles to the edge at 16.
+ const hit=[[0,'townCenter'],[9,'townCenter'],[14,'home']].map(([r,k])=>{const b=w.add(1,k,target.x+r,target.y);b.build=0;return [r,b,b.hp]})
  w.recount()
  w.strikes.push({i:0,from:silo.id,x:target.x,y:target.y,radius:blastRadius,lift:w.tick,end:w.tick+2})
  run(w,3)
+ for(const [r,b,hp] of hit){
+  const r0=w.gap({x:target.x,y:target.y},b),dealt=Math.min(1,(blastRadius-r0)/10)*12600
+  assert(Math.abs(Math.max(0,hp-dealt)-Math.max(0,b.hp))<1,'a nuke deals '+Math.round(dealt)+' at '+r0.toFixed(1)+' tiles')
+ }
+ assert(hit[0][1].hp<=0,'a town center at the burst is destroyed')
+ assert(hit[1][1].hp<=0===(Math.min(1,(blastRadius-w.gap({x:target.x,y:target.y},hit[1][1]))/10)*12600>=hit[1][2]))
  for(const o of inside){
   if(o.r===2)assert(w.ids[o.id],'steel survives')
   else assert(!w.ids[o.id]&&!w.block[tile(o)],'burnt '+o.r+' cleared')
@@ -180,4 +189,4 @@ console.log('Pass: computer allies never damage each other')
  for(const o of outside)assert(w.ids[o.id],'outside the blast')
  assert(inside.some(o=>o.r===1))
 }
-console.log('Pass: a nuclear strike clears the forest in its blast radius')
+console.log('Pass: a nuclear strike deals triple damage and clears the forest in its blast radius')

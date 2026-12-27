@@ -69,6 +69,8 @@ export function announce(w,text){
  w.note(-1,text)
 }
 export const blastRadius=16
+// Full damage within 6 tiles of the target, falling to nothing at the edge.
+export const NUKE_DAMAGE=12600
 const payload=[0,0,1800,1300,4000],REARM=600
 // What another warhead costs this nation, and the ticks until it is ready.
 export const warhead=p=>{
@@ -112,7 +114,7 @@ function impact(w,s){
   if(v.hp<=0||v.plan||v.depth==='submerged')continue
   const r=w.gap(s,v)
   if(r>=blastRadius)continue
-  damage(w,v,Math.min(1,(blastRadius-r)/10)*4200,s.i,s.from)
+  damage(w,v,Math.min(1,(blastRadius-r)/10)*NUKE_DAMAGE,s.i,s.from)
  }
  // The fireball burns forests and fruit bushes in the blast radius. Steel
  // deposits and oil fields survive. Felled nodes leave the map this tick and

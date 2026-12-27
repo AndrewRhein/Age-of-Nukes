@@ -54,8 +54,9 @@ function yieldsTo(unit,other,tick){
  return !other.move
 }
 // Heavy tanks run over enemy infantry.
-// How far a squad's soldier may stray from the middle of its squad, in tiles.
-const SQUAD_LEASH=6
+// How far a squad's soldier may stray from the middle of its squad, in
+// tiles, and how far apart soldiers stand in a squad's block.
+const SQUAD_LEASH=3.5,SQUAD_FIGHT=5,SQUAD_REJOIN=5,SQUAD_SPACING=.95
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
 const PIVOT=1.3,PIVOT_RATE=.26
@@ -488,15 +489,38 @@ export class World{
   const squads=new Map()
   for(const a of this.army)if(a.sq&&a.hp>0&&!a.inside){let m=squads.get(a.sq);if(!m)squads.set(a.sq,m=[]);m.push(a)}
   for(const [sq,m] of squads){
-   if((this.tick+sq)%10||m.length<2)continue
-   let cx=0,cy=0
-   for(const a of m){cx+=a.x;cy+=a.y}
-   cx/=m.length;cy/=m.length
+   if((this.tick+sq)%5||m.length<2)continue
+   let cx=0,cy=0,dx=0,dy=0,marching=0
+   for(const a of m){cx+=a.x;cy+=a.y;if(a.dest&&(a.job==='move'||a.job==='advance')){dx+=a.dest.x;dy+=a.dest.y;marching++}}
+   cx/=m.length;cy/=m.length;dx/=marching||1;dy/=marching||1
+   // The soldier standing nearest the rest marks where most of the squad
+   // is, even when an obstacle has split it in two.
+   let mid=m[0],best=Infinity
+   for(const a of m){let t=0;for(const b of m)t+=Math.hypot(a.x-b.x,a.y-b.y);if(t<best){best=t;mid=a}}
    m.forEach((a,n)=>{
+    const far=Math.hypot(a.x-cx,a.y-cy)
+    if(far<=SQUAD_LEASH)return
+    const t=this.ids[a.foe]||this.ids[a.target]
+    // A marching soldier that went its own way round an obstacle walks
+    // over to the main body, then carries on to its place in the block.
+    if((a.job==='move'||a.job==='advance')&&a.dest&&!a.route.length&&!(t?.hp>0)&&a!==mid&&Math.hypot(a.x-mid.x,a.y-mid.y)>SQUAD_REJOIN){
+     const resume={x:a.dest.x,y:a.dest.y,attack:a.job==='advance',facing:a.facing??undefined}
+     // Aim beside the main body, at its own place in the block, so the
+     // soldiers coming back do not all crowd one spot.
+     const ox=clamp(mid.x+(a.dest.x-dx)*.5,1,N-1),oy=clamp(mid.y+(a.dest.y-dy)*.5,1,N-1)
+     this.order(a,round(ox),round(oy),null,a.job==='advance')
+     a.route.push(resume)
+     return
+    }
     if(a.job!=='idle'&&a.job!=='attack'&&a.job!=='advance')return
-    if(Math.hypot(a.x-cx,a.y-cy)<=SQUAD_LEASH)return
+    // A soldier already shooting at a foot soldier's range may stand a
+    // little wider, so the rear ranks can get their shots in.
+    if(far<=SQUAD_FIGHT&&t?.hp>0&&t.i!==a.i&&this.gap(a,t)<=types[a.k].range+.5)return
+    // On an attack-move, a soldier still marching to its place in the
+    // block is not straying; the march keeps the squad together.
+    if(a.job==='advance'&&!(t?.hp>0)&&a.dest&&Math.hypot(a.dest.x-dx,a.dest.y-dy)<=SQUAD_LEASH)return
     // On an attack-move it comes back fighting; otherwise it just comes back.
-    const x=clamp(cx+(n%5-2)*1.04,1,N-1),y=clamp(cy+(Math.floor(n/5)-1)*1.04,1,N-1)
+    const x=clamp(cx+(n%5-2)*SQUAD_SPACING,1,N-1),y=clamp(cy+(Math.floor(n/5)-1)*SQUAD_SPACING,1,N-1)
     this.order(a,round(x),round(y),null,a.job==='advance')
    })
   }
@@ -515,9 +539,56 @@ export class World{
  positions(group,c,x,y,facing){
   const asked=String(c.what||'').split(' ')[0]
   const shape=formations.includes(asked)?asked:common(group)
-  const plan=slots(group,{x,y},shape,this.spacing(group),u=>c.queue&&u.route.at(-1)||u,facing)
+  const origin=u=>c.queue&&u.route.at(-1)||u
+  const plan=this.squadSlots(group,x,y,shape,origin,facing)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
   if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
   else fit(plan,x,y,N)
+  return plan
+ }
+ // Each squad in an order stands as one tight block, and the group's
+ // formation arranges the blocks (and any other units, as one more block)
+ // side by side, so soldiers of different squads never mix.
+ squadSlots(group,x,y,shape,origin,facing){
+  const bySq=new Map()
+  for(const u of group)if(u.sq){let m=bySq.get(u.sq);if(!m)bySq.set(u.sq,m=[]);m.push(u)}
+  const blocks=[...bySq.values()].filter(m=>m.length>=3)
+  if(!blocks.length)return null
+  const inBlock=new Set(blocks.flat()),rest=group.filter(u=>!inBlock.has(u))
+  const parts=blocks.map(m=>({m,shape:'squad',spacing:SQUAD_SPACING}))
+  if(rest.length)parts.push({m:rest,shape,spacing:this.spacing(rest)})
+  const mid=(m,k)=>m.reduce((t,u)=>t+origin(u)[k],0)/m.length
+  const all=group.length,cx=group.reduce((t,u)=>t+origin(u).x,0)/all,cy=group.reduce((t,u)=>t+origin(u).y,0)/all
+  const heading=facing??Math.atan2(y-cy,x-cx),co=Math.cos(heading),si=Math.sin(heading)
+  // Measure each part laid out on its own, facing the same way.
+  for(const q of parts){
+   const local=slots(q.m,{x:0,y:0},q.shape,q.spacing,origin,heading)
+   let wide=0,deep=0
+   for(const t of local){wide=Math.max(wide,Math.abs(t.y*co-t.x*si));deep=Math.max(deep,Math.abs(t.x*co+t.y*si))}
+   q.wide=2*wide+1;q.deep=2*deep+1
+   q.side=(mid(q.m,'y')-cy)*co-(mid(q.m,'x')-cx)*si
+   q.front=(mid(q.m,'x')-cx)*co+(mid(q.m,'y')-cy)*si
+  }
+  // Rows of blocks: the leading parts in front, each row left to right.
+  parts.sort((a,b)=>b.front-a.front||a.m[0].id-b.m[0].id)
+  const per=Math.min(parts.length,Math.ceil(Math.sqrt(parts.length)*(shape==='box'?1:1.9)))
+  const rows=[]
+  for(let i=0;i<parts.length;i+=per)rows.push(parts.slice(i,i+per).sort((a,b)=>a.side-b.side||a.m[0].id-b.m[0].id))
+  const GAP=.8,plan=[]
+  const depth=rows.reduce((t,r)=>t+Math.max(...r.map(q=>q.deep)),0)+GAP*(rows.length-1)
+  let front=depth/2
+  for(const row of rows){
+   const rowDeep=Math.max(...row.map(q=>q.deep))
+   const width=row.reduce((t,q)=>t+q.wide,0)+GAP*(row.length-1)
+   let side=-width/2
+   for(const q of row){
+    const sd=side+q.wide/2,fr=front-rowDeep/2
+    const at={x:x+fr*co-sd*si,y:y+fr*si+sd*co}
+    plan.push(...slots(q.m,at,q.shape,q.spacing,origin,heading))
+    side+=q.wide+GAP
+   }
+   front-=rowDeep+GAP
+  }
+  plan.heading=heading
   return plan
  }
  // Local feedback uses the same facing, spacing, queued origins and bounds
