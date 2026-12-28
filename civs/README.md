@@ -6,7 +6,7 @@ You can stop after any step. A name and two bonuses already make a playable civ;
 
 ## Start
 
-You need [Node.js 22 or newer](https://nodejs.org) and, to play, [Godot 4.8](https://godotengine.org/download). Unpack Godot into this project's folder or leave it in Downloads.
+You need [Node.js 22.15 or newer](https://nodejs.org) and, to play, [Godot 4.8](https://godotengine.org/download). Unpack Godot into this project's folder or leave it in Downloads.
 
 ```sh
 git clone -b custom-civs https://github.com/AndrewRhein/Age-of-Nukes.git

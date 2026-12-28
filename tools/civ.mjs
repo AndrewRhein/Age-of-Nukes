@@ -14,12 +14,26 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 process.chdir(root)
 const [what,name]=process.argv.slice(2),stop=s=>{console.error(s);process.exit(1)}
-if(+process.versions.node.split('.')[0]<22)stop('This needs Node.js 22 or newer. Get it from https://nodejs.org')
+const [major,minor]=process.versions.node.split('.').map(Number)
+if(major<22||major===22&&minor<15)stop('This needs Node.js 22.15 or newer, and this is '+process.versions.node+'. Get it from https://nodejs.org')
 const run=(program,args,env={})=>{
  const r=spawnSync(program,args,{stdio:'inherit',env:{...process.env,...env}})
  if(r.error)stop(program+' did not start: '+r.error.message)
  if(r.status)stop('Stopped. The message above says why.')
 }
+// Git for Windows used to write the files with Windows line endings, which the art
+// tools cannot read. .gitattributes prevents that now; this repairs older copies.
+function endings(){
+ const r=spawnSync('git',['ls-files','--eol','-z'],{encoding:'utf8',maxBuffer:1e8})
+ if(r.error||r.status)return
+ const files=r.stdout.split('\0').filter(l=>/^i\/lf\s+w\/(crlf|mixed)\s/.test(l)).map(l=>l.slice(l.indexOf('\t')+1))
+ for(const f of files)fs.writeFileSync(f,fs.readFileSync(f,'latin1').replaceAll('\r\n','\n'),'latin1')
+ if(!files.length)return
+ // Git goes by file size: without this it takes every repaired file for an edited one.
+ spawnSync('git',['update-index','-z','--stdin'],{input:files.join('\0')+'\0'});spawnSync('git',['reset','--quiet'])
+ console.log('Repaired the line endings of '+files.length+' files.')
+}
+endings()
 const {slug}=await import('./civ_plan.mjs')
 const folders=()=>fs.readdirSync('civs',{withFileTypes:true}).filter(d=>d.isDirectory()&&/^[a-z]/.test(d.name)).map(d=>d.name).sort()
 const pick=()=>{
@@ -115,8 +129,15 @@ if(what==='new'){
  const windows=os.platform()==='win32'
  // The game starts its engine with the Node beside it on Windows.
  if(windows&&!fs.existsSync('engine/node.exe'))fs.copyFileSync(process.execPath,'engine/node.exe')
- const nearby=[root,path.join(os.homedir(),'Downloads'),path.join(os.homedir(),'Desktop'),'/Applications'].flatMap(d=>{try{return fs.readdirSync(d).filter(f=>/^godot.*(\.exe|\.app|x86_64|arm64)$/i.test(f)&&!/console/i.test(f)).map(f=>path.join(d,f))}catch{return []}}).map(f=>f.endsWith('.app')?f+'/Contents/MacOS/Godot':f)
- const godot=[process.env.GODOT,'godot','godot4',...nearby].filter(Boolean).find(g=>{const r=spawnSync(g,['--version'],{encoding:'utf8',timeout:20000});return !r.error&&/^4\.8/.test(r.stdout.trim())})
+ // Windows unpacks Godot into a folder that is itself called Godot_..._win64.exe.
+ // Only its console version is sure to answer --version there.
+ const look=d=>{try{return fs.readdirSync(d,{withFileTypes:true}).filter(f=>/^godot/i.test(f.name)).flatMap(f=>{
+  const at=path.join(d,f.name)
+  if(/\.app$/i.test(f.name))return [at+'/Contents/MacOS/Godot']
+  return f.isDirectory()?look(at):/(\.exe|x86_64|arm64)$/i.test(f.name)?[at]:[]
+ }).sort((a,b)=>/console/i.test(b)-/console/i.test(a))}catch{return []}}
+ const nearby=[root,path.join(os.homedir(),'Downloads'),path.join(os.homedir(),'Desktop'),'/Applications'].flatMap(look)
+ const godot=[process.env.GODOT,'godot','godot4',...nearby].filter(Boolean).find(g=>{const r=spawnSync(g,['--version'],{encoding:'utf8',timeout:20000});return !r.error&&/^4\.8/m.test(r.stdout.trim())})
  if(!godot)stop('\nGodot 4.8 was not found. Download it from https://godotengine.org/download, unpack it into this folder or your Downloads, and run this again.')
  console.log('\nBuilding the art. The first time takes a while; later only what you changed.')
  run(process.execPath,['tools/bake.mjs'])
