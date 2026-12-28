@@ -3082,7 +3082,6 @@ func paint():
   var objective=state.hill
   var radius=objective.radius*sqrt(2.)*20.*zoom
   draw_hill(hud,screen(Vector2(objective.x,objective.y)),radius,radius*.5,false)
- if state.has("wonder"):draw_wonders()
  if state.has("commandTanks"):draw_command_tanks()
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
@@ -3120,6 +3119,7 @@ func paint():
  var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
  var extra=22 if forecast else 0
  if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   Ctrl+H finds your command tank"
+ if state.has("wonder"):draw_wonders(not note.is_empty())
  if note:
   box(12,42,470,34+extra,INK)
   caption(note,Vector2(23,65),15,GOLD,450)
@@ -4279,13 +4279,16 @@ func snap_qa(kind):
 # The clock is 174 x 26 with a small gutter between neighboring labels.
 const WONDER_HALF=Vector2(87,13)
 const WONDER_ROW=28.
-func wonder_label(goal,placed,table,top,bottom):
+func wonder_label(goal,placed,panels,top,bottom):
  var point=goal
  var best=INF
  var margin=WONDER_HALF.x+4.
  for row in range(1+floori((bottom-top)/WONDER_ROW)):
   var y=top+row*WONDER_ROW
-  var right=table.position.x if y-WONDER_HALF.y<table.end.y else size.x
+  var right=size.x
+  for panel in panels:
+   if panel.has_area() and y+WONDER_HALF.y>panel.position.y and y-WONDER_HALF.y<panel.end.y:
+    right=minf(right,panel.position.x)
   var candidate=Vector2(clampf(goal.x,margin,right-margin),y)
   var distance=candidate.distance_squared_to(goal)
   if distance>=best:continue
@@ -4300,9 +4303,15 @@ func wonder_label(goal,placed,table,top,bottom):
    if best<.01:break
  return point
 
-func draw_wonders():
+# Some command panels use a fixed ribbon instead of a folding table.
+func score_bounds():
+ if deck.has_method("score_area"):return deck.score_area()
+ return Rect2(size.x-333,size.y-panel_y-28,328,27)
+
+func draw_wonders(has_note=false):
  if not state.wonder.sites:return
- var table=watch.area() if watch.on() else Rect2()
+ var panels=[score_bounds(),watch.area() if watch.on() else desk.alert_area()]
+ if has_note and not over():panels.append(objective_rect(true))
  var placed=[]
  var projects=[]
  var top=78.+WONDER_HALF.y
@@ -4318,7 +4327,7 @@ func draw_wonders():
    # Track the first roof while panning, keeping a row for every seat.
    var slack=bottom-top-(MAX_SEATS-1)*WONDER_ROW
    top+=minf(fposmod(clampf(goal.y,top,bottom)-top,WONDER_ROW),slack)
-  var point=wonder_label(goal,placed,table,top,bottom)
+  var point=wonder_label(goal,placed,panels,top,bottom)
   placed.append(point)
   projects.append(site)
   # Draw connectors first so they never cross another clock's text.
@@ -4421,7 +4430,13 @@ func draw_hill(canvas,point,rx,ry,mini):
 func objective_rect(has_note):
  var x=size.x-470-(watch.W+8 if watch.on() else 304)
  var y=42.
- if has_note and x<490:y=size.y-panel_y-(114 if chatting else 40)
+ if has_note and x<490:
+  y=size.y-panel_y-(114 if chatting else 40)
+  var scores=score_bounds()
+  if Rect2(x,y,458,30).intersects(scores):
+   # A tall spectator panel can push scores left of the minimap.
+   if scores.position.x-466>=2.*(WONDER_HALF.x+4.):x=scores.position.x-466
+   else:y=scores.position.y-38
  return Rect2(x,y,458,30)
 
 func draw_strategic(has_note=false):
