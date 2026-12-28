@@ -213,7 +213,7 @@ func _ready():
  hud.queue_redraw()
  add_child(civ_files)
  civ_files.fresh.connect(new_civs)
- if test=="":civ_files.fetch()
+ if test=="" and DisplayServer.get_name()!="headless":civ_files.fetch()
 
 # Civs that were added since the last start. They join at the main menu, where
 # starting over costs nothing.

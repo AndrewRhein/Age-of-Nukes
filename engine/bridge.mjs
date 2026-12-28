@@ -599,6 +599,12 @@ async function handle(m){
    // An answer that leaves the room out says nothing about it.
    if(!v.room&&room?.code&&!online&&['ready','chat','start'].includes(action))v=await api('poll')
    if(v.rooms)v.rooms=v.rooms.filter(compatible).map(r=>decode(r))
+   // A shortened setup can even decode as fewer seats. Never put the host
+   // in that room or tell them to reinstall a matching game.
+   if(action==='create'&&v.room&&codeOf(v.room)!==codeOf({name:opts.title})){
+    if(v.room.code&&v.seat===0)await api('leave',{code:v.room.code}).catch(()=>{})
+    throw Error('The lobby service changed the room setup. Please host again.')
+   }
    if(v.room&&!compatible(v.room))throw Error(mismatch)
    if(v.room)v.room=decode(v.room,true)
    if(gen!==generation)return
