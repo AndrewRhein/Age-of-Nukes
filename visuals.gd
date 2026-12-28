@@ -312,7 +312,8 @@ func reset():
  for child in scene.get_children():child.queue_free()
  fx.clear()
  palette=base_palette.duplicate()
- team_mats=base_mats.duplicate()
+ # Projectiles keep a reference to this array across matches.
+ team_mats.assign(base_mats)
  nation_mats.clear()
  objs.clear()
  decks.clear()

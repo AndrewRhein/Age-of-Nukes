@@ -11,7 +11,9 @@ class TestView extends "res://visuals.gd":
   if path:
    load_meshes(path.path_join("meshes.bin"))
    shots=JSON.parse_string(FileAccess.get_file_as_string(path.path_join("rounds.json")))
-  fx=preload("res://projectiles.gd").new(world,null,[StandardMaterial3D.new()],meshes,shots)
+  base_mats=[StandardMaterial3D.new(),StandardMaterial3D.new()]
+  team_mats=base_mats.duplicate()
+  fx=preload("res://projectiles.gd").new(world,null,team_mats,meshes,shots)
   if not path:
    for key in ["shell","bomb","bullet"]:fx.bodies[key]=BoxMesh.new()
 
@@ -39,10 +41,11 @@ func run():
   check_burst(game,stress)
  check_crossing(game)
  check_capacity(game)
+ check_colors(game.vis)
  for n in [game.camera,game.hud,game.chart,game.dash,game.lens,game.ui,game.civ_files]:
   if n:n.free()
  game.free()
- if not failures:print("Pass: bomb and artillery release, crowded flight, impact, pooling and camera crossings on Huge")
+ if not failures:print("Pass: bomb and artillery release, crowded flight, impact, pooled seat colors and camera crossings on Huge")
  quit(1 if failures else 0)
 
 func shot(k,x=290.,z=290.):
@@ -106,6 +109,25 @@ func check_crossing(game):
   var pos=live[0].node.position
   check(Rect2(Vector2.ZERO,game.size).has_point(game.screen(Vector2(pos.x,pos.z),pos.y)),"Arc never entered view")
  step(game,30)
+
+# The same effects renderer survives match resets. Seat zero can choose a
+# different color, then another seat can reuse its pooled projectile body.
+func check_colors(view):
+ var fx=view.fx
+ var a=Vector3(290,3,290)
+ var b=Vector3(294,.14,290)
+ for color in [1,0]:
+  view.reset()
+  view.team_mats[0]=view.base_mats[color]
+  view.team_mats[1]=view.base_mats[1-color]
+  var first=null
+  for seat in 2:
+   var bomb=fx.fire(a,b,"bomber",{"seat":seat})[0]
+   fx.advance()
+   check(bomb.node.material_override==view.team_mats[seat],"Projectile used the wrong seat color")
+   if seat==0:first=bomb.node
+   else:check(bomb.node==first,"Expected the same pooled body")
+   fx.advance(1.)
 
 func check_capacity(game):
  var fx=game.vis.fx
