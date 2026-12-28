@@ -1,5 +1,9 @@
 // Worker crews and scout dogs: one worker per field with the rest waiting,
 // weak hand-tool fighting, and dogs that run through forest without fighting.
+import {nodeStage,workTicks,capacity} from '../engine/gathering.mjs'
+import {observeResources} from '../engine/recon.mjs'
+import {regions} from '../engine/regions.mjs'
+import {encode,decode} from '../engine/save.mjs'
 import assert from 'node:assert/strict'
 import {World,types,cell,N} from '../engine/sim.mjs'
 
@@ -207,3 +211,77 @@ console.log('Pass: workers attack on order, hit back when attacked, never pick f
  assert(w.owned.some(o=>o.k==='dog'&&o.home===camp.id),'the town center trains dogs')
 }
 console.log('Pass: scout dogs train at the town center, outrun scouts, cross forest and never fight')
+
+// The tank's physical pass opens a trail. Previewing a route, revving in
+// place, or sending a dog through the same tiles must not touch the trees.
+{
+ const w=arena(),tank=w.add(0,'tank',99.5,100.5),scout=w.add(0,'dog',98.5,104.5)
+ const light=w.add(0,'lightTank',96.5,100.5),worker=w.add(0,'worker',95.5,103.5)
+ const belt=[]
+ for(let y=0;y<N;y++)for(let x=104;x<108;x++)belt.push(w.node(x,y,1))
+ const tree=w.ids[w.block[cell(105,100)]],stock=tree.stock
+ const memory=[{tile:cell(tree.x,tree.y),id:tree.id,stage:0}],vis=new Uint8Array(N*N)
+ const end={x:114.5,y:100.5},connected=u=>{
+  const labels=regions(w,u,N,false).labels
+  return labels[cell(99,100)]===labels[cell(end.x,end.y)]
+ }
+ assert(!connected(light)&&!connected(worker)&&connected(scout)&&connected(tank))
+ go(w,[scout],{x:end.x,y:104.5})
+ go(w,[light],end)
+ run(w,55)
+ assert(scout.x>110&&light.x<104&&belt.every(o=>!nodeStage(o)))
+ go(w,[light],{x:91.5,y:99.5})
+ run(w,45)
+ assert(w.route(tank,end,.47).length)
+ go(w,[tank],end)
+ assert(belt.every(o=>!nodeStage(o)))
+ run(w,16)
+ const saved=decode(encode(w))
+ for(const match of [w,saved])run(match,85)
+ assert(tank.x>112&&connected(worker)&&connected(light))
+ assert.deepEqual(belt.filter(nodeStage).map(o=>o.id),belt.filter(o=>o.y===100.5).map(o=>o.id))
+ assert.deepEqual(belt.map(o=>nodeStage(saved.ids[o.id])),belt.map(nodeStage))
+ assert.equal(tree.stock,stock)
+ assert.equal(w.block[cell(tree.x,tree.y)],tree.id)
+ assert.equal(observeResources(w,memory,vis).drain.length,0,'hidden cuts must not reveal a tank')
+ vis[memory[0].tile]=255
+ assert.deepEqual(observeResources(w,memory,vis).drain,[[tree.id,1]])
+ assert.deepEqual(observeResources(w,memory,vis).drain,[])
+ assert.equal(nodeStage(decode(encode(w)).ids[tree.id]),1)
+ go(w,[light],{x:111.5,y:100.5});run(w,130)
+ assert(light.x>109,'light tank can follow through the gap')
+ // Workers can start a job even when already standing on the logs.
+ w.add(0,'lumber',101,103)
+ worker.x=tree.x;worker.y=tree.y
+ go(w,[worker],tree)
+ const p=w.players[0],before=p.stock[1]
+ run(w,workTicks(p,1)+80)
+ assert.equal(p.stock[1],before+capacity(p))
+ assert.equal(tree.stock,stock-capacity(p))
+ assert.equal(nodeStage(tree),1)
+}
+{
+ const w=arena(),tree=w.node(104,100,1),tile=cell(104,100)
+ const ore=w.node(106,100,2),bush=w.node(107,100,0)
+ const wall=w.add(1,'reinforced',108.5,100.5)
+ for(const k of ['lightTank','humvee','lav','apc','destroyer','arty','aa','rifle','worker'])
+  assert(!w.walkable({k,i:0},tile),k+' cannot enter standing forest')
+ for(const [index,k] of ['tank','heavyTank','flameTank','superTank','superArty'].entries()){
+  const u={k,i:1}
+  assert(w.walkable(u,tile))
+  for(const o of [ore,bush,wall])assert(!w.walkable(u,cell(o.x,o.y)))
+  const v=w.add(1,k,99.5,110.5+3*index)
+  v.stance='passive'
+  const trunk=w.node(104,Math.floor(v.y),1)
+  go(w,[v],{x:110.5,y:v.y});run(w,180)
+  assert(v.x>109&&nodeStage(trunk)===1&&trunk.stock===trunk.initialStock,k)
+ }
+ const u=w.add(0,'worker',103.5,100.5)
+ w.add(0,'lumber',100,100)
+ go(w,[u],tree)
+ const layout=w.layout
+ run(w,workTicks(w.players[0],1)+5)
+ assert(w.layout>layout&&w.walkable(u,tile),'a worker cut also opens the tile')
+ assert.equal(nodeStage(tree),1)
+}
+console.log('Pass: heavy hulls fell trees, lighter units follow, fog hides cuts and crews recover timber')

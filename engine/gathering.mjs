@@ -35,4 +35,6 @@ export const seepRate=p=>Math.ceil(oilRate(p)/4)
 export const capacity=p=>p.tech.tools?50:35
 
 // Depletion stage a resource node shows: a tree is felled once cut, a bush or ore heap shrinks in thirds.
-export const nodeStage=o=>o.r===1?Number(o.stock<o.initialStock):o.stock>o.initialStock*2/3?0:o.stock>o.initialStock/3?1:2
+// A vehicle can knock down a full tree. Older saves only record the cut.
+export const felled=o=>o.r===1&&(o.felled||o.stock<o.initialStock)
+export const nodeStage=o=>o.r===1?Number(felled(o)):o.stock>o.initialStock*2/3?0:o.stock>o.initialStock/3?1:2

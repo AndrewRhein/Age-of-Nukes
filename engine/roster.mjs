@@ -142,6 +142,12 @@ unit('kamikaze','One-way attack plane','jet','airport',130,7.4,12,.8,950,300,[0,
 category=categories[2]
 unit('superTank','Super heavy tank','tank','mill',1250,1.2,11,8.2,150,30,[0,0,430,210,220],36,'The heaviest armor in the war. Slow, expensive and very hard to stop.',{age:2,pop:4,look:'heavyTank',grow:1.32})
 unit('superArty','Super heavy artillery','arty','works',430,1.05,15,17,230,60,[0,0,410,250,220],36,'Outranges every other gun on land. Needs an escort.',{age:2,pop:4,splash:2.4,look:'arty',grow:1.35})
+// These hulls share forest routes with dogs, but only the hulls fell trees.
+// Keep this independent of national stat bonuses and the infantry trample rule.
+for(const k of ['tank','heavyTank','flameTank','superTank','superArty']){
+ types[k].woods=true
+ types[k].fellsTrees=true
+}
 category=categories[4]
 // Laid by ships, never trained. Goes off when a hostile hull touches it.
 types.seaMine={k:'seaMine',name:'Sea mine',art:'boat',facility:'boat',category,age:0,size:1,sea:true,buoy:true,transient:true,pop:0,hp:30,speed:0,vision:2,range:0,damage:260,delay:0,splash:2.6,cost:[0,0,35,0,15],time:0,desc:'Floats where a ship drops it and explodes against a hostile hull. Ships can shoot it once they are close enough to see it.'}

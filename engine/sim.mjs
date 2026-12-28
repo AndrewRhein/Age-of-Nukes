@@ -23,7 +23,7 @@ import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
-import {workTicks,capacity} from './gathering.mjs'
+import {workTicks,capacity,felled} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
@@ -921,7 +921,7 @@ export class World{
    if(onRoad(u))return paved(this,j)
    if(this.closed?.size&&this.closed.has(j))return false
    if(types[u.k].sub&&this.terrain[j]>-naval.SHALLOW)return false
-   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&this.admits(b,u)&&gateDoor(b,j,N)||b.r===1&&b.i<0&&types[u.k].woods)
+   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&this.admits(b,u)&&gateDoor(b,j,N)||b.r===1&&b.i<0&&(types[u.k].woods||felled(b)))
  }
  // A gate lets its owner and their allies through until it is locked. A
  // unit already in the doorway can still step out.
@@ -1016,6 +1016,24 @@ export class World{
  // The one hostility test. Resources and other neutral objects (seat -1) are nobody's ally.
  allied(a,b){return a===b||a>=0&&b>=0&&this.alliance[a]!==undefined&&this.alliance[a]===this.alliance[b]}
  hostile(a,b){return a>=0&&b>=0&&!this.allied(a,b)}
+ // Test trunks against the moving hull, never the canopy or a planned
+ // route. Keep the node in block for patch searches and site reservations.
+ fellTrees(u){
+  const cx=Math.floor(u.x),cy=Math.floor(u.y)
+  let opened=false
+  for(let y=Math.max(0,cy-1);y<=Math.min(N-1,cy+1);y++){
+   for(let x=Math.max(0,cx-1);x<=Math.min(N-1,cx+1);x++){
+    const tree=this.ids[this.block[x+y*N]]
+    if(!tree||tree.i>=0||tree.r!==1||tree.hp<=0||felled(tree))continue
+    const dx=tree.x-u.x,dy=tree.y-u.y
+    const distance=Math.hypot(dx,dy)
+    if(distance>reach(u,dx,dy,distance)+.16)continue
+    tree.felled=true
+    opened=true
+   }
+  }
+  return opened
+ }
  // A heavy tank on the move runs down enemy infantry in its path.
  trample(u){
   const reach=(u.radius||.5)+.25
@@ -1349,7 +1367,7 @@ export class World{
     if(dist(u,spot)>.12&&walkTo(this,u,spot.x,spot.y))face(u,spot.x-u.x,spot.y-u.y)
    }
  }
- if(outOfReach||this.block[cell(u.x,u.y)]===o.id){
+ if(outOfReach||this.block[cell(u.x,u.y)]===o.id&&!felled(o)){
   if(building&&!this.players[u.i].bot)clearWay(this,u,o)
   if(!this.moveTo(u,o,.8))this.blockedWork(u,o)
   return
@@ -1379,6 +1397,7 @@ export class World{
  else o.hp=Math.min(o.max,o.hp+4);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
+ if(o.r===1&&!felled(o))this.layoutChanged()
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
@@ -1779,10 +1798,15 @@ export class World{
  // Passing traffic yields to a stationary worker, guard or firing line.
  // Parked units told nothing in particular give way to a friend that has
  // no way around them this tick; Stop and Stand ground hold their place.
+ // Traffic captured the starting positions before orders ran. Resolve
+ // all cuts together so a column invalidates connectivity once per tick.
+ let opened=false
  for(let a of this.army){
+  if(a.move&&types[a.k].fellsTrees&&a.hp>0&&!a.inside&&(a.x!==a.px||a.y!==a.py)&&this.fellTrees(a))opened=true
   a.giveWay=!a.move&&a.job==='idle'&&!a.braced&&a.stance!=='stand'&&!a.route.length
   a.yieldLeft=onRoad(a)?0:a.move?.045:a.job==='idle'?(a.giveWay?.03:0):.012
  }
+ if(opened)this.layoutChanged()
  // Collision corrections total at most .045 per unit. Adjacent 2x2
  // buckets cover all possible contacts. Preserve original pair order.
  const index=this.contactIndex??=bucketIndex()
