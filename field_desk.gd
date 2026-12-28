@@ -88,6 +88,9 @@ func key(e):
   toggle("help")
   return true
  if page:return true
+ if e.keycode==KEY_F6 and not g.deck.tree_open:
+  g.deck.toggle_scores()
+  return true
  if e.keycode==KEY_F4 and not g.over() and not g.watch.on():
   jump(g.state.get("lastAttack"))
   return true
@@ -99,6 +102,11 @@ func send(text):
 func mouse(e):
  if not e.pressed:return page!=""
  var left=e.button_index==MOUSE_BUTTON_LEFT
+ if not page and g.state.has("playerScores") and (left or e.button_index==MOUSE_BUTTON_RIGHT):
+  var panel=g.deck.score_area()
+  if panel.has_point(e.position):
+   if left and e.position.y<panel.position.y+g.deck.SCORE_HEADER:g.deck.toggle_scores()
+   return true
  if not page and e.alt_pressed and not g.over() and not g.watch.on() and (left or e.button_index==MOUSE_BUTTON_RIGHT):
   var p
   if g.deck.on_map(e.position):p=g.mini_click(e.position)

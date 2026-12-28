@@ -74,6 +74,9 @@ var troops=[]
 var staff=[]
 var faction=1
 var mode=0
+const SCORE_HEADER=24.
+const SCORE_ROW=18.
+var scores_open=true
 var tree_open=false
 var branch=2
 var last_branch=2
@@ -1359,18 +1362,51 @@ func tactical_map():
  if g.state.has("wonder"):
   for site in g.state.wonder.sites:
    wonder_star(h,map_point(Vector2(site.x,site.y)),6.,g.vis.palette[int(site.i)])
+func toggle_scores():
+ scores_open=not scores_open
+ g.dash_age=1.
+
+func score_area():
+ var rows=g.state.get("playerScores",[])
+ var height=SCORE_HEADER+(rows.size()*SCORE_ROW if scores_open else 0.)
+ var w=328. if scores_open else 114.
+ var r=Rect2(g.size.x-5.-w,g.size.y-g.panel_y-height-1.,w,height)
+ # Leave the observer's follow controls accessible on shorter displays.
+ if g.watch.on() and r.intersects(g.watch.area()):r.position.x-=338.
+ return r
+
+func draw_scores():
+ var rows=g.state.get("playerScores",[])
+ if rows.is_empty():return
+ var r=score_area()
+ var x=r.position.x
+ var y=r.position.y
+ box(r,Color("10181ae8"))
+ rect(x,y,r.size.x,SCORE_HEADER,Color("283839"))
+ border(r,BRASS)
+ txt("F6   Hide scores" if scores_open else "F6   Show scores",x+8,y+17,12,GOLD,r.size.x-16)
+ if not scores_open:return
+ right("Economy",x+159,y+17,78,12,GOLD)
+ right("Military",x+241,y+17,78,12,GOLD)
+ y+=SCORE_HEADER
+ var statuses=g.state.get("statusRows",[])
+ for i in rows.size():
+  var tint=g.vis.palette[i]
+  var mine=i==int(g.session.seat)
+  var dead=i<statuses.size() and statuses[i][0]
+  if mine:rect(x+1,y,r.size.x-2,SCORE_ROW,Color(tint,.20))
+  elif i%2:rect(x+1,y,r.size.x-2,SCORE_ROW,Color(1,1,1,.045))
+  var ink=Color("99a6a6") if dead else GOLD if mine else IVORY
+  rect(x+9,y+4,10,10,tint)
+  txt(g.session.players[i].name,x+26,y+14,13,ink,132)
+  right(str(int(rows[i][0])),x+159,y+14,78,13,ink)
+  right(str(int(rows[i][1])),x+241,y+14,78,13,ink)
+  y+=SCORE_ROW
+
 func map_controls():
  var y=top
+ draw_scores()
  # Reserve each corner outside the diamond for navigation.
- var score=g.state.get("scores",[0,0])
- var ribbon=Rect2(x1+5,y-28,328,27)
- box(ribbon,Color("10181ae8"))
- border(ribbon,BRASS)
- for i in 2:
-  var xx=x1+12+161*i
-  symbol(10 if not i else 23,Rect2(xx,y-25,21,21))
-  txt("Economy" if not i else "Army",xx+26,y-9,13,IVORY,69)
-  right(str(int(score[i])),xx+92,y-9,57,15,GOLD)
  var nav=[["idle",14,13,idle.size()],["homebase",287,13,-1],["production",248,13,-1],
   ["workers",14,128,staff.size()],["army",287,128,troops.size()],["map",248,128,-1]]
  for entry in nav:

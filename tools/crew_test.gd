@@ -85,8 +85,14 @@ func _init():
  print("Pass: batched minimap units, mode changes, fog, seat switches, resize and replay")
  var game=MapGame.new()
  for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
+ if game.civ_files:game.add_child(game.civ_files)
  var navigated=check_navigation(game)
+ var scoreboard=navigated and check_scores(game)
  game.free()
+ if navigated and not scoreboard:
+  printerr("Scoreboard rows, toggle or input isolation failed")
+  quit(46)
+  return
  if not navigated:
   printerr("Minimap click, drag or order landed outside the intended area")
   quit(44)
@@ -275,6 +281,48 @@ func check_navigation(game):
  game.state.win=0
  game.click_map(deck.map_center)
  return game.minimoving and game.destinations.size()==2
+
+class ScoreInk:
+ var labels=[]
+ func draw_rect(_r,_color,_filled=true,_width=-1.):pass
+ func draw_string(_font,_pt,s,_align,_w,_fs,_c):labels.append(s)
+
+func check_scores(game):
+ game.minimoving=false
+ game.state={"win":-1,"dead":false,"playerScores":[],"statusRows":[]}
+ game.vis.palette=[]
+ game.session={"seat":1,"watch":false,"players":[]}
+ game.size=Vector2(1280,720)
+ for i in 12:
+  game.session.players.append({"name":"Seat "+str(i)})
+  game.state.playerScores.append([123+i,567+i])
+  game.state.statusRows.append([i==2])
+  game.vis.palette.append(Color.BLUE)
+ var deck=game.deck
+ var ink=ScoreInk.new()
+ deck.h=ink
+ deck.draw_scores()
+ if ink.labels.size()!=39 or ink.labels.slice(-3)!=["Seat 11","134","578"]:return false
+ var r=deck.score_area()
+ if r.end.y>=game.size.y-game.panel_y:return false
+ game.click_map(r.get_center(),MOUSE_BUTTON_RIGHT)
+ game.click_map(r.position+Vector2(10,10))
+ if deck.scores_open or game.destinations.size()!=2:return false
+ ink.labels.clear()
+ deck.draw_scores()
+ if ink.labels.size()!=1 or deck.score_area().size.y!=deck.SCORE_HEADER:return false
+ var key=InputEventKey.new()
+ key.keycode=KEY_F6
+ key.pressed=true
+ game._unhandled_input(key)
+ if not deck.scores_open:return false
+ game.session.watch=true
+ game.state.board=game.state.playerScores
+ if deck.score_area().intersects(game.watch.area()):return false
+ game.size=Vector2(1920,1080)
+ if deck.score_area().end.x!=1915:return false
+ print("Pass: all 12 score rows, collapse, F6, order isolation and spectator layout")
+ return true
 
 class MarkerInk:
  var calls=[]
