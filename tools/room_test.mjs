@@ -36,7 +36,7 @@ globalThis.fetch=async(_,options)=>{
  const legacy={name:'AoN44 '+name?.split(' ')[1]+' Legacy'}
  if(op==='create'){
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
-  name=title;data={room:{name},seat:0}
+  name=title.slice(0,title.endsWith(' Cut')?28:48);data={room:{name},seat:0}
  }
  else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN46 '+'X'.repeat(9)+' Game'}]}
  else if(op==='peek')data={room:code==='old'?old:{name}}
@@ -112,6 +112,12 @@ try{
  // What a room says about itself, whichever way it is read.
  const people=n=>Array.from({length:n},(_,i)=>({civ:0,team:0,color:i,bot:false}))
  const described=(name,o)=>({name,...decode(encode(o)),setup:encode(o),options:parse(encode(o))})
+ // The Host button always sends all twelve seats, including open ones.
+ const full={seats:people(12).map((s,i)=>({...s,civ:i%9,color:11-i}))}
+ assert.match((await request('create',{title:'Cut',...full})).error,/lobby service changed/)
+ const opened=await request('create',{title:'Full',...full})
+ assert.deepEqual(opened.lobby.room,described('Full',full))
+ assert.deepEqual((await request('join',{code:'current'})).lobby.room,opened.lobby.room)
  for(const mode of [0,1,5,6,7,8,9]){
   const o={mode,seats:people(2)},room=described('Game',o)
   const created=await request('create',{title:'Game',...o})
