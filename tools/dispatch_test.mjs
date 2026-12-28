@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
+import {Results} from '../engine/results.mjs'
+import {encode,decode} from '../engine/save.mjs'
 import {recall} from '../engine/airfields.mjs'
 import {brief,damage,regicideReport} from '../engine/dispatch.mjs'
 const setup={seed:612,map:0,code:'FIELD',players:[1,1,2].map((team,civ)=>({name:'P'+civ,team,civ}))}
@@ -111,15 +113,48 @@ console.log('Pass: duplicate and late gift applied once, checkpoint and rejoin r
  until(()=>!plane.inside&&!plane.landed)
  game.command(0,{kind:'go',ids:[tank.id],what:'line',target:plane.id,x:plane.x*100,y:plane.y*100})
  until(()=>tank.inside===plane.id&&!plane.landed&&!plane.field)
+ // A queued Delete can arrive after boarding. Check it on the simulation
+ // side even if the UI has not received the new crown yet.
+ const scrap=(w,id)=>w.command(0,{kind:'delete',ids:[id]})
+ const flying=clone(game)
+ scrap(flying,plane.id)
+ assert.equal(flying.ids[plane.id].hp,plane.hp)
+ assert.equal(flying.ids[tank.id].inside,plane.id)
  recall(game,plane)
  until(()=>plane.inside===base.id)
  assert.equal(tank.inside,plane.id)
  assert.deepEqual(regicideReport(game,0,[]),{commandTanks:[]})
+ const parked=clone(game)
+ scrap(parked,base.id)
+ assert.equal(parked.ids[base.id].hp,base.hp)
+ // Combat still destroys the hangar, plane and tank on the same tick.
+ // A simultaneous opposing command loss must draw, even after a rewind.
+ game.results=new Results(game)
+ const saved=encode(clone(game))
+ for(const mutual of [false,true]){
+  const hit=clone(game),rejoined=decode(saved)
+  for(const match of [hit,rejoined]){
+   match.ids[base.id].hp=0
+   if(mutual)match.ids[rival].hp=0
+   match.step()
+   match.results.record(match)
+   assert.equal(match.win,mutual?-2:1)
+   assert.equal(match.results.rows[0].reason,'lost the command tank')
+   assert.equal(match.results.rows[0].lost,2)
+   assert.equal(match.ids[tank.id],undefined)
+   assert.equal(match.ids[plane.id],undefined)
+  }
+  assert.deepEqual(rejoined.results.rows,hit.results.rows)
+ }
  const lost=clone(game)
  lost.ids[plane.id].hp=0
  assert.deepEqual(regicideReport(lost,0,[[base.id,base.k,0]]),{commandTanks:[]})
  until(()=>!plane.inside&&!plane.landed)
  game.command(0,{kind:'up',ids:[plane.id],what:'unload'})
  until(()=>!tank.inside)
+ scrap(game,base.id)
+ assert.equal(base.hp,0,'an empty airfield can be demolished')
+ game.step()
+ assert.equal(game.win,-1)
 }
-console.log('Pass: Regicide crowns follow owned cargo through hangars without identifying other players’ transports')
+console.log('Pass: Regicide crown privacy, protected transports, simultaneous hangar losses and rejoin')

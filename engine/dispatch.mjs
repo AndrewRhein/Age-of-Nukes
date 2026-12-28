@@ -1,19 +1,15 @@
 // This state belongs to World, including during a rewind. Nothing here uses
 // local wall time, a particular camera, or a seat's current network status.
 import {types} from './roster.mjs'
+import {outerUnit} from './transport.mjs'
+import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
 
 export function startRecord(){
  return {kills:0,lost:0,buildings:0,damage:0,peak:0,income:0,spent:0,launches:0,intercepts:0}
 }
 export function sample(w){
- const point=w.players.map(()=>[0,0])
- for(const u of w.owned){
-  const d=types[u.k]
-  if(u.build||u.hp<=0||d.transient)continue
-  const side=d.category==='Civil'||d.category==='Economy'?0:1
-  point[u.i][side]+=(d.cost||[]).reduce((a,b)=>a+b,0)
- }
+ const point=standings(w).map(pair=>pair.map(v=>v/scale))
  w.timeline.push([w.tick,...point])
  // Bound the final packet even in marathon games.
  if(w.timeline.length>120){w.timeline=w.timeline.filter((_,i)=>i%2===0);w.interval*=2}
@@ -103,16 +99,12 @@ export function brief(w,seat){
 // its hangar. Other seats can only mark an actual tank in their sight.
 // Resolve against all visible rows before the bridge drops unchanged ones.
 export function regicideReport(w,seat,units){
- let focus=w.ids[w.players[seat].commandTank]
- // At most two containers. Do not follow a destroyed or foreign link.
- for(let depth=0;depth<2&&focus?.inside;depth++){
-  focus=focus.hp>0&&focus.i===seat?w.ids[focus.inside]:null
- }
+ const focus=outerUnit(w,w.ids[w.players[seat].commandTank])
  const report={commandTanks:[]}
  for(const row of units){
   const id=row[0],owner=row[2]
   if(owner===seat){
-   if(focus?.id!==id||focus.i!==seat||focus.hp<=0||focus.inside)continue
+   if(focus?.id!==id||focus.i!==seat)continue
    report.commandFocus=id
   }else if(w.players[owner].commandTank!==id)continue
   report.commandTanks.push(id)

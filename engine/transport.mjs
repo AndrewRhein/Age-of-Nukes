@@ -24,6 +24,21 @@ export const capacity=t=>types[t.k]?.carry||0
 export const vehicle=k=>Object.hasOwn(WEIGHT,k)
 const size=w=>Math.sqrt(w.land.length)
 const tile=(w,x,y)=>Math.floor(x)+size(w)*Math.floor(y)
+// A soldier can be inside an APC in an airlift in a hangar. Follow
+// the links before the casualty sweep, independent of spawn order.
+// A broken chain has no surviving unit to show, move or count.
+export function outerUnit(w,u){
+ if(!u||u.hp<=0)return null
+ let outer=u
+ for(let depth=0;outer.inside;depth++){
+  if(depth>=3)return null
+  outer=w.ids[outer.inside]
+  if(!outer||outer.i!==u.i||outer.hp<=0)return null
+ }
+ return outer
+}
+export const stranded=(w,u)=>u.inside&&!outerUnit(w,u)
+
 export function load(w,t){
  let n=0
  for(const id of t.passengers){const a=w.ids[id];if(a)n+=slots(a.k)}

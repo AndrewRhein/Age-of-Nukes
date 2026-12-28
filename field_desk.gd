@@ -309,6 +309,7 @@ func graph(x,y):
  var peak=1.
  for a in data:
   for i in g.session.players.size():peak=maxf(peak,a[i+1][chart-1])
+ peak=ceilf(peak)
  label(int(peak),x,y+59,68,DIM,12)
  label("0",x,y+151,68,DIM,12)
  for j in 3:g.box(x+66,y+54+46*j,830,1,LINE)
