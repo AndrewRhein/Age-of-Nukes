@@ -55,7 +55,8 @@ async function check(key){
  if(fs.existsSync(`civs/${key}/flag.png`))each([{path:`civs/${key}/flag.png`}],c=>{const im=PNG.sync.read(fs.readFileSync(c.path));if(im.width<im.height)throw Error('a flag is wider than it is high')})
  console.log(`\n${civ.name||key}`)
  if(wrong.length){console.log(wrong.map(s=>'  FIX  '+s).join('\n'));return false}
- const made=(label,mine,all)=>console.log(`  ${label.padEnd(10)} ${String(mine.length).padStart(2)} of ${all.length} its own${mine.length&&mine.length<all.length?'. Not yet: '+all.filter(k=>!mine.includes(k)).join(', '):''}`)
+ const rest=l=>l.length>12?l.slice(0,8).join(', ')+` and ${l.length-8} more`:l.join(', ')
+ const made=(label,mine,all)=>console.log(`  ${label.padEnd(10)} ${String(mine.length).padStart(2)} of ${all.length} its own${mine.length&&mine.length<all.length?'. Not yet: '+rest(all.filter(k=>!mine.includes(k))):''}`)
  made('Soldiers',Object.keys(plan.looks),people);made('Vehicles',Object.keys(plan.models),roles.modelled);made('Buildings',Object.keys(plan.buildings),roles.pictured);made('Names',Object.keys(civ.names||{}),ids(d=>!d.tech))
  // Strength in points: what is good for the player counts up, what is bad down.
  let sum=0
