@@ -34,6 +34,7 @@ node tools/roads_test.mjs
 node tools/market_test.mjs
 node tools/units_test.mjs
 node tools/doctrine_test.mjs
+node tools/civs_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
@@ -85,6 +86,8 @@ godot --headless --script tools/fx_test.gd
 35 godot --headless -- --test=strategy --civ=6 | no errors
 35 godot --headless -- --test=strategy --civ=7 | no errors
 35 godot --headless -- --test=strategy --civ=8 | no errors
+# The first custom civ, or the shared nation again when there is none.
+35 godot --headless -- --test=strategy --civ=9 | no errors
 60 godot --headless -- --test=mines --civ=6 | Sea mine laid | no errors
 35 godot --headless -- --test=roster | no errors
 35 godot --headless -- --test=orders | no errors
@@ -100,6 +103,8 @@ CHECKS
 mv "$out/game.pck" "$out/Age of Nukes.pck"
 node tools/pack_list.mjs "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
+# Custom civs travel with the engine, each as one file (engine/civs.mjs).
+for civ in civs/[a-z]*/civ.mjs; do [ -e "$civ" ] && cp "$civ" "$out/engine/civ-$(basename "$(dirname "$civ")").mjs"; done
 cp ROSTER.md "$out/"
 cd "$out"
 cp "$(command -v godot)" "$out/health-check"

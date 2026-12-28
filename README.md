@@ -33,6 +33,12 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 
 Finished art is kept in `.bake/` and reused while everything behind it is the same: a unit (the shared set or one nation) bakes again only when a model, picture, script or unit number that it used has changed. `tools/bake_cache.mjs` records what that is, so there is no list to keep up to date. `BAKE_FRESH=1 node tools/bake.mjs` bakes everything.
 
+## Custom civs
+
+Anyone can add a civ of their own: one folder in [civs](civs/README.md) with a text file, and as much art as they like. They come after the built-in nations in every nation list. The `custom-civs` branch collects them. Built-in nations, their art and their numbers are the same with and without custom civs.
+
+[engine/civs.mjs](engine/civs.mjs) reads the folders and turns each into a doctrine. [tools/bake_civ.mjs](tools/bake_civ.mjs) draws their art into `data/civ-<key>.json` and [tools/civ_join.mjs](tools/civ_join.mjs) writes the list that [civs.gd](civs.gd) adds to the game. Players only meet in rooms when their civs are identical: the room protocol carries a fingerprint of them.
+
 ## PC updates
 
 Every push to main runs [desktop.yml](.github/workflows/desktop.yml), which publishes the update when all checks pass. It carries finished art and imported pictures over from the last build. The checks are listed in `tools/desktop.sh`, one line each, and `tools/checks.mjs` runs them side by side; add a new test there. To rebuild everything, run the workflow by hand on main with **Rebuild everything** ticked. A run on another branch tries the build without publishing. The log ends with a fingerprint of the pack's contents: the same fingerprint means the same files.

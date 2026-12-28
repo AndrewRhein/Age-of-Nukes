@@ -1,5 +1,5 @@
 import {types} from './roster.mjs'
-import {spec} from './doctrine.mjs'
+import {spec,label} from './doctrine.mjs'
 
 // All times in simulation ticks. A berth belongs to an aircraft throughout
 // its sortie. Production reserves the same resource as returning aircraft.
@@ -333,7 +333,7 @@ export function sortie(w,u){
  }
  u.fuelTick=w.tick
  if(--u.fuel<=0){
-  w.note(u.i,types[u.k].name+' lost. No runway reached before fuel ran out.')
+  w.note(u.i,label(w.players[u.i].civ,u.k)+' lost. No runway reached before fuel ran out.')
   u.hp=0;return true
  }
  if(!ready(b)){

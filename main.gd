@@ -2853,7 +2853,7 @@ func paint():
     var lift=.5 if wide==1 else 0.
     diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
   else:deck.ghost(s,ok,estimate)
- var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
+ var note="Reconnecting…" if state.reconnecting else ("Place "+deck.name_for(place)+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:

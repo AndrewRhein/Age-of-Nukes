@@ -1,20 +1,25 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import {spawn} from 'node:child_process'
-import {types,maps,nations,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
+import {types,maps,nations as all,builtIn,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
 import {writeModelIndex} from './model_index.mjs'
 import {spec,offered,doctrine} from '../engine/doctrine.mjs'
+import {civs} from '../engine/civs.mjs'
+import {joinCivs} from './civ_join.mjs'
+// data/atlas.json holds the built-in nations. Custom civs have files of their own.
+const nations=all.slice(0,builtIn)
 fs.mkdirSync('data',{recursive:true})
 // The shared set and every nation with its own look bake in processes of their
 // own. A unit whose inputs are the same as last time is copied back instead
 // (tools/bake_cache.mjs; BAKE_FRESH=1 bakes everything).
 const nationArt=fs.readdirSync('vehicle-models').filter(f=>fs.existsSync('vehicle-models/'+f+'/nation.mjs'))
 // NATIONS=none leaves the nations' own art as it was last baked.
-const queue=[['tools/bake_shared.mjs'],...process.env.NATIONS==='none'?[]:nationArt.map(key=>['tools/bake_nation.mjs',key])]
+const queue=[['tools/bake_shared.mjs'],...process.env.NATIONS==='none'?[]:nationArt.map(key=>['tools/bake_nation.mjs',key]),...civs.map(c=>['tools/bake_civ.mjs',c.key])]
 const bakeOne=args=>new Promise((ok,fail)=>spawn(process.execPath,args,{stdio:'inherit'}).on('exit',code=>code?fail(Error('Bake failed: '+args.join(' '))):ok()))
 // One more than the cores keeps the release machine busy to the end; more
 // where there is memory for it (up to 3 GB each).
 await Promise.all(Array.from({length:Math.max(2,Math.min(os.availableParallelism()+1,Math.max(3,Math.floor(os.totalmem()/3.5e9))))},async()=>{while(queue.length)await bakeOne(queue.shift())}))
+joinCivs()
 const {catalog,rounds,meshes}=JSON.parse(fs.readFileSync('.bake-shared.json','utf8'))
 for(const d of Object.values(types)){
  d.prices=nations.map((n,civ)=>price({civ},d.k))

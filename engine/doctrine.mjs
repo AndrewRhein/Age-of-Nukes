@@ -3,6 +3,7 @@
 // building. Everything here is keyed by the nation's name, so the order of the
 // list in roster.mjs can change. A nation without an entry has no bonuses.
 import {nations,types} from './roster.mjs'
+import {civs,rules} from './civs.mjs'
 
 // Everything that builds machines. Barracks and headquarters train people.
 export const factories=new Set(['mill','works','garage','airport','heliport','port','shipyard'])
@@ -74,10 +75,17 @@ const DOCTRINES={
  }
 }
 const none={text:[]}
-export const doctrine=civ=>DOCTRINES[nations[civ]?.[0]]||none
+const builtIn=Object.values(DOCTRINES),custom=new Map(civs.map(c=>[c.name,c]))
+export const doctrine=civ=>{
+ const name=nations[civ]?.[0]
+ if(custom.has(name))return DOCTRINES[name]??=rules(custom.get(name),types)
+ return DOCTRINES[name]||none
+}
+// What a nation calls a unit or building.
+export const label=(civ,k)=>doctrine(civ).names?.[k]||types[k].name
 export const trait=(p,k)=>doctrine(p?.civ)[k]
 // Kinds that belong to one doctrine or another. Everyone else never sees them.
-const owners=()=>exclusive.size?exclusive:Object.values(DOCTRINES).reduce((s,d)=>{for(const k of d.units||[])s.add(k);return s},exclusive)
+const owners=()=>exclusive.size?exclusive:builtIn.reduce((s,d)=>{for(const k of d.units||[])s.add(k);return s},exclusive)
 const exclusive=new Set()
 export const offered=(civ,k)=>!owners().has(k)||!!doctrine(civ).units?.includes(k)
 export const banned=(civ,k)=>{

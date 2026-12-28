@@ -72,7 +72,8 @@ void fragment(){
  }
  if(texel.a<.32)discard;
  vec3 c=texel.rgb;
- if(c.b>c.r*1.32&&c.b>c.g*1.16)c=team*clamp(c.b*1.25,.3,1.24);
+ // Alpha 254 marks blue paint that is not the player's colour (tools/stages.mjs).
+ if(c.b>c.r*1.32&&c.b>c.g*1.16&&!(texel.a>.994&&texel.a<.998))c=team*clamp(c.b*1.25,.3,1.24);
  if(steel){
   float l=dot(texel.rgb,vec3(.30,.55,.15));
   c=mix(vec3(.105,.14,.18),vec3(.83,.90,.95),smoothstep(.10,.82,l));

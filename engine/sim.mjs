@@ -2,7 +2,7 @@ import {startRecord,sample,message as dispatchMessage,complete,damage} from './d
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
 import {nationLimits,setEpoch,tier,applyTier,requirement,income,MONEY,resources} from './rules.mjs'
-import {spec,trait,offered,factoryRate,isPiece,minelayers} from './doctrine.mjs'
+import {spec,label,trait,offered,factoryRate,isPiece,minelayers} from './doctrine.mjs'
 import * as mines from './mines.mjs'
 import * as scorpion from './scorpion.mjs'
 import * as naval from './naval.mjs'
@@ -1444,7 +1444,7 @@ export class World{
   if(k==='ind'||k==='avi')p.era++
   const line=types[k].line
   if(line)for(const v of this.owned)if(v.i===u.i&&v.k===line&&v.hp>0)applyTier(v,p,types[line])
-  this.note(u.i,types[k].name+' complete')
+  this.note(u.i,label(this.players[u.i].civ,k)+' complete')
  }
  else u.opened=this.tick
  }

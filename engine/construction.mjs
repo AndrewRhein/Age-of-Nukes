@@ -1,3 +1,4 @@
+import {label} from './doctrine.mjs'
 // Reservations occupy the placement grid only. Turn a reservation into
 // an obstacle atomically, after all ground units have cleared the site.
 import {gateGap,gatePanel} from './barriers.mjs'
@@ -67,7 +68,7 @@ export function begin(w,u,o){
     return false
    }
    if(!silent&&!(o.warning>w.tick)){
-    w.note(o.i,'Clear the '+types[o.k].name+' site to start construction.')
+    w.note(o.i,'Clear the '+label(w.players[o.i].civ,o.k)+' site to start construction.')
     o.warning=w.tick+50
    }
    u.retryAt=w.tick+5;u.retryLayout=w.layout;u.path=null
