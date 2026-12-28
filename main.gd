@@ -211,6 +211,18 @@ func _ready():
  ensure_seats()
  launch_engine()
  hud.queue_redraw()
+ add_child(civ_files)
+ civ_files.fresh.connect(new_civs)
+ if test=="":civ_files.fetch()
+
+# Civs that were added since the last start. They join at the main menu, where
+# starting over costs nothing.
+var civ_files=preload("res://civs.gd").new()
+var civ_note
+var civs_waiting=false
+func new_civs():
+ civs_waiting=true
+ if page=="home":home()
 
 # Start the local match engine. It keeps the online identity and any match in
 # progress in the user folder, so a restart can rejoin.
@@ -820,6 +832,7 @@ func flush_frames():
  frame_lines.clear()
 
 func _process(dt):
+ if page=="home" and is_instance_valid(civ_note):civ_note.text=civ_files.note
  if monitor:watch_frame(dt)
  lap("")
  for i in range(order_marks.size()-1,-1,-1):
@@ -1104,11 +1117,18 @@ func ensure_seats():
   seats.append({"civ":(profile.civ+i)%db.nations.size(),"color":c,"team":0,"bot":false})
  for seat in seats:
   if not seat.has("team"):seat.team=0
+  # Saved while there were more custom civs than now.
+  seat.civ=int(seat.civ)%db.nations.size()
+ profile.civ=int(profile.civ)%db.nations.size()
  profile.seats=seats
  profile.seats[0].civ=profile.civ
  profile.map=clampi(profile.map,0,db.maps.size()-1)
 
 func home():
+ if civs_waiting:
+  civs_waiting=false
+  get_tree().reload_current_scene.call_deferred()
+  return
  desk.reset()
  chatting=false
  match_msg=""
@@ -1144,6 +1164,8 @@ func home():
  label(build_id,18,size.y-34,300,24,13,FADE)
  var keys=label("F9   Frame monitor      F11   Fullscreen",size.x-418,size.y-34,400,24,13,FADE)
  keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ civ_note=label(civ_files.note,cx-300,size.y-34,600,24,14,GOLD)
+ civ_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 func title_x():
  return (banner_x()+banner_w()+size.x)*.5
 func banner_x():
@@ -2853,7 +2875,7 @@ func paint():
     var lift=.5 if wide==1 else 0.
     diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
   else:deck.ghost(s,ok,estimate)
- var note="Reconnecting…" if state.reconnecting else ("Place "+db.types[place].name+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
+ var note="Reconnecting…" if state.reconnecting else ("Place "+deck.name_for(place)+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:

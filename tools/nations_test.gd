@@ -38,10 +38,12 @@ func test():
   found+=1
   var nation=vis.db.nations[civ][0]
   var own=vis.art_of(civ)
-  if vis.meshes.size()<=shared:return fail(71,nation+" loaded no meshes")
+  # A custom civ (civs/README.md) brings as much or as little as its author made.
+  var custom=vis.db.civ_keys.has(civ)
+  if not custom and vis.meshes.size()<=shared:return fail(71,nation+" loaded no meshes")
   # A nation may bring units only and keep the shared buildings.
-  var builds=own.has("hq")
-  if not vis.textures[own.tank.shared if own.has("tank") else own.rifle.shared]:return fail(72,nation+" has no portraits")
+  var builds=own.has("hq") and not custom
+  if not custom and not vis.textures[own.tank.shared if own.has("tank") else own.rifle.shared]:return fail(72,nation+" has no portraits")
   for k in vis.db.types:
    var d=vis.db.types[k]
    if builds and d.get("b",false) and not d.get("surface",false) and k!="field" and not own.has(k):return fail(73,nation+" has no "+k)
@@ -86,7 +88,8 @@ func test():
      var cab=rig.parts[0].get_aabb()
      var trailer=rig.parts[1].get_aabb()
      var full=cab.merge(trailer).size.x
-     if full<3.1 or full>3.25 or cab.size.x>=full*.6 or trailer.position.y>.005:
+     # A custom cart may carry its goods on top instead of towing a trailer.
+     if not custom and (full<3.1 or full>3.25 or cab.size.x>=full*.6 or trailer.position.y>.005):
       return fail(85,nation+" trailer must include its axles and wheels")
      u.resize(36)
      u[15]="idle"

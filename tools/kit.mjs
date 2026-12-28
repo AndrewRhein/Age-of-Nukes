@@ -8,10 +8,13 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import {createRequire} from 'node:module'
 const require=createRequire(new URL('../vehicle-models/tools/package.json',import.meta.url))
-const THREE=require('three'),{PNG}=require('pngjs'),{createCanvas}=require('@napi-rs/canvas')
+const THREE=require('three'),{PNG}=require('pngjs'),{createCanvas,Image}=require('@napi-rs/canvas')
 const V=THREE.Vector3
 // Set while a nation bakes its own art (tools/bake_nation.mjs). Null for the shared set.
 import {machine,roof} from './sun.mjs'
+import {dress} from './figure.mjs'
+import {readGlb,PARTS} from './glb.mjs'
+import {sheet} from './stages.mjs'
 let own=null
 const sunKey=k=>(own?.key||'shared')+'-'+k
 const read=p=>fs.readFileSync('vehicle-models/'+p,'utf8')
@@ -197,7 +200,7 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
    // drawn texture are split until camouflage and stencils keep their shape.
    const base=mat===team||mat.color===team.color?null:mat.color,map=base&&pixels(model,mat),uv=g.attributes.uv
    const base_=parts[part]||origin,cc=mat.vertexColors?g.attributes.color:null,fine=model.fine??.05
-   const at=i=>{pt.fromBufferAttribute(v,i).applyMatrix4(o.matrixWorld).sub(base_).multiplyScalar(scale);return [pt.x,pt.z,pt.y,uv?uv.getX(i):0,uv?uv.getY(i):0,cc?cc.getX(i):1]}
+   const at=i=>{pt.fromBufferAttribute(v,i).applyMatrix4(o.matrixWorld).sub(base_).multiplyScalar(scale);return [pt.x,pt.z,pt.y,uv?uv.getX(i):0,uv?uv.getY(i):0,cc?cc.getX(i):1,...model.tinted&&cc?[cc.getY(i),cc.getZ(i)]:[]]}
    const face=(A,B,C,depth)=>{
     if(map&&depth<6){
      const ab=Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2]),bc=Math.hypot(C[0]-B[0],C[1]-B[1],C[2]-B[2]),ca=Math.hypot(A[0]-C[0],A[1]-C[1],A[2]-C[2])
@@ -214,7 +217,7 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
     for(const p of [A,B,C])b.vertices.push(p[0],p[1],p[2])
     b.indices.push(n,n+1,n+2)
     if(!base){b.paint.push(-1);return}
-    const k=(A[5]+B[5]+C[5])/3;let rgb=[base.r*k,base.g*k,base.b*k]
+    const k=(A[5]+B[5]+C[5])/3;let rgb=[base.r*k,base.g*k,base.b*k];if(A.length>6)rgb=[rgb[0],base.g*(A[6]+B[6]+C[6])/3,base.b*(A[7]+B[7]+C[7])/3]
     if(map){texel(map,mat.map,(A[3]+B[3]+C[3])/3,(A[4]+B[4]+C[4])/3);rgb=rgb.map((x,i)=>x*TEXEL[i])}
     else if(mat.map)rgb=rgb.map(x=>x*.95)
     if(model.light)rgb=rgb.map((x,i)=>Math.min(1,x*(model.light[i]??model.light)))
@@ -463,6 +466,12 @@ const soldiers={rifle:[71,'rifle',.792],mg:[93,'rifle',.85],engineer:[101,'rifle
  mortar:[91,'bomb',0],operator:[75,'controller',0],
  // The RPO-A Shmel gunner: Russia's infantry flamethrower.
  flamer:[108,'rifle',.78]}
+// People of a custom civ can be shorter or taller than the skeleton.
+function sized(root,look){
+ const all=new THREE.Group()
+ all.scale.setScalar(look.height||1);all.add(root);all.updateMatrixWorld(true)
+ return all
+}
 function infantry(catalog,k){
  const [id,joint,bore,folder=own?.folder||air]=(own?.soldiers||soldiers)[k],mortar=k==='mortar'
  const texture=own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
@@ -470,6 +479,9 @@ function infantry(catalog,k){
  const legacy=k==='rifle'||k==='operator'
  const n=legacy?(k==='rifle'?128:88):80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
  const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
+ // A custom civ draws its own person around the same pose and weapon.
+ const look=own?.looks?.[k]
+ if(look)for(const m of models)dress(THREE,m.root,look,m.team)
  const tips={},frames=[]
  let radius=.94,top=1.08,bottom=.77
  for(let i=0;i<poses;i++){
@@ -500,7 +512,7 @@ function infantry(catalog,k){
   }else poseInfantry(THREE,root,i)
   if(mortar&&!running){root.rotation.y=Math.PI/2;root.position.set(.13,0,.32)}
   root.updateMatrixWorld(true)
-  const batches=collect({...base,root},scale,new V(),{},()=> 'body',legacy?.006:.009)
+  const batches=collect({...base,root:look?sized(root,look):root},scale,new V(),{},()=> 'body',legacy?.006:.009)
   const tip=mortar&&!running?world(root,[.66,.075+1.15*Math.sin(55*Math.PI/180),-.5+1.15*Math.cos(55*Math.PI/180)]):
    world(root.getObjectByName(joint),[bore,k==='operator'?.015:0,0])
   tips[i]=arr(tip.multiplyScalar(scale))
@@ -547,6 +559,8 @@ function workerSprite(catalog){
  for(const [id,job] of own?.trades||trades){
   const base=load(own?.folder||civil,id),frames=[]
   if(!base.root.getObjectByName('tool'))throw Error('Worker tool missing: '+base.file)
+  const look=own?.jobs?.[job]
+  if(look)dress(THREE,base.root,look,base.team)
   for(let i=0;i<poses;i++){
    const root=base.root.clone(true),node=name=>root.getObjectByName(name)
    if(i>=1&&i<work)poseInfantry(THREE,root,clips.run+(i-1)%12)
@@ -576,7 +590,7 @@ function workerSprite(catalog){
     node('head').rotation.z+=.1+.1*f
    }
    root.updateMatrixWorld(true)
-   const batches=collect({...base,root},scale,new V(),{},()=>'body',.009)
+   const batches=collect({...base,root:look?sized(root,look):root},scale,new V(),{},()=>'body',.009)
    batches.body=simplify(batches.body,.009)
    frames.push(batches)
    const v=batches.body.vertices
@@ -1172,3 +1186,117 @@ function droneTile(catalog,encode,batches,parts,source){
   catalog[key]={kit:true,cast:machine(sunKey(key),batches,Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,v.toArray()]))),name:key,source,portrait,...frame,footprint:[width,width],s:1,keys,
    frames:[keys.map(k=>[encode(batches[k]),...(parts[k]||new V()).toArray()])],tip:null,tipPart:0,turret:false}
  }
+
+// Custom civs (civs/<key>/, explained in civs/README.md). Anything a civ does not
+// bring itself is left out of its catalog, and the game shows the shared model or
+// the one borrowed from another nation.
+const NO_PICTURE=new Set(['airport','silo','atGun','flak','pipe','gate','reinforced','road','bridge','runway','field'])
+export const pictured=d=>!!d.b&&!d.surface&&!NO_PICTURE.has(d.k)
+const NO_MODEL=new Set(['fpv','seaMine','dog','missileSub','worker'])
+export const modelled=d=>!d.b&&!d.tech&&!NO_MODEL.has(d.k)&&d.category!=='Infantry'
+export const JOBS={builder:'work',lumberjack:'chop',miner:'mine',farmer:'farm'}
+export const people=Object.keys(soldiers)
+// Hull length, width and wingspan of the shared vehicles in tiles, guns not counted.
+const SIZES={lightTank:[1.95,.98],tank:[2.45,1.2],heavyTank:[2.6,1.17],lav:[1.9,.75],apc:[1.89,.8],destroyer:[2.1,1.15],flameTank:[2.4,1.09],arty:[2.3,1.1],mlrs:[2.25,.9],
+ aa:[2.2,.9],sam:[2.2,.9],radar:[2.2,.9],humvee:[1.6,.85],recovery:[1.78,.88],truck:[3.7,1.36],trade:[3.2,.9],superTank:[3.1,1.39],superArty:[3.1,1.33],drone:[1.6,2.05],strikeDrone:[2.1,2.75]}
+function civModel(file){
+ const dir='civs/'+own.civ+'/models/',glb=dir+file+'.glb'
+ if(fs.existsSync(glb)){return {...readGlb(glb,{THREE,createCanvas,Image}),real:true,file:own.civ+'/'+file,spec:{name:file}}}
+ // A model written as code, in the form the built-in vehicles use.
+ const src=fs.readFileSync(dir+file+'.js','utf8'),ctx=vm.createContext({THREE,console,document:{createElement:()=>createCanvas(300,150)}})
+ ctx.window=ctx
+ vm.runInContext(landKit,ctx);vm.runInContext(src,ctx,{filename:file+'.js'})
+ const root=new THREE.Group(),K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)},spec=ctx.VEHICLES.pop()
+ spec.build(K);ctx.bakeShading(root)
+ root.traverse(o=>{const p=PARTS.find(p=>p===o.name);if(p)o.userData.part=p})
+ return {root,team:K.team,real:true,grain:ctx.KIT.GRAIN,file:own.civ+'/'+file,spec}
+}
+const FACING={x:0,z:90,'-x':180,'-z':-90}
+function civUnit(k,{file,size=1,up=0,facing='x'},base,d,catalog,encode){
+ const model=civModel(file),{root}=model,turned=new THREE.Group()
+ if(!(facing in FACING))throw Error(file+': facing must be x, -x, z or -z')
+ turned.rotation.y=FACING[facing]*Math.PI/180;turned.add(root);turned.updateMatrixWorld(true);model.root=turned
+ const part=o=>{for(let p=o;p;p=p.parent)if(p.userData.part)return p.userData.part;return 'body'}
+ const boxes={},all=new THREE.Box3(),nodes={}
+ turned.traverse(o=>{
+  if(o.userData.part)nodes[o.userData.part]??=o
+  if(!o.isMesh||part(o)==='muzzle')return
+  const b=new THREE.Box3().setFromObject(o);(boxes[part(o)]??=new THREE.Box3()).union(b);all.union(b)
+ })
+ if(all.isEmpty())throw Error(file+' has no shapes in it')
+ const heli=k==='apache'||k==='lift'
+ if(heli&&!nodes.rotor)throw Error(file+' needs an object named rotor')
+ if((k==='trade'||k==='cargo')&&!nodes.freight)throw Error(file+' needs an object named freight: the load that shows when it carries goods')
+ const hull=(boxes.body||all).clone();if(boxes.freight)hull.union(boxes.freight)
+ const s=(heli?all:hull).getSize(new V()),wide=d.air&&!heli
+ // As long as the vehicle it stands in for, and not much wider.
+ const want=SIZES[k]||(d.sea?[base.footprint[0]*(k==='cargo'?.75:1),base.footprint[0]*.42]:[base.footprint[0]/.72,base.footprint[0]/.72])
+ const scale=size*(wide?Math.max(...want)/Math.max(s.x,s.z):Math.min(want[0]/s.x,want[1]*1.45/s.z))
+ // Hulls are centred. Ships float with height 0 of the model on the water, the rest stand on the ground.
+ const origin=new V((hull.min.x+hull.max.x)/2,(d.sea?0:all.min.y)-up/scale,(hull.min.z+hull.max.z)/2)
+ // A part turns about its own origin; one whose origin was left at zero turns about its middle.
+ const pivot=p=>{
+  const at=world(nodes[p]),b=boxes[p]
+  if(b&&at.length()<1e-6&&!b.containsPoint(at)||b&&(at.x<b.min.x-s.x*.3||at.x>b.max.x+s.x*.3))b.getCenter(at).setY(p==='turret'?b.min.y:(b.min.y+b.max.y)/2)
+  return at
+ }
+ const parts={}
+ if(nodes.turret||nodes.barrel)parts.turret=parts.barrel=pivot(nodes.turret?'turret':'barrel')
+ for(const p of ['rotor','rotor2','tail'])if(nodes[p])parts[p]=pivot(p)
+ const local=Object.fromEntries(Object.entries(parts).map(([p,v])=>[p,arr(v.clone().sub(origin).multiplyScalar(scale))]))
+ const allowed=['body','gear',...!d.sea?['turret','barrel']:[],...heli?['rotor','rotor2','tail']:[],...k==='trade'||k==='cargo'?['freight']:[]]
+ model.fine=d.sea?.09:.05
+ const batches=collect(model,scale,origin,parts,o=>{const p=part(o);return p==='muzzle'?null:p==='gear'&&!d.air?'body':allowed.includes(p)?p:'body'},.008)
+ // Triangles wholly under water are never seen.
+ if(d.sea){const b=batches.body,keep={vertices:b.vertices,indices:[],paint:[]};for(let i=0;i<b.indices.length;i+=3){const t=b.indices.slice(i,i+3);if(Math.max(...t.map(j=>b.vertices[j*3+2]))>-.012){keep.indices.push(...t);keep.paint.push(b.paint[i/3])}}batches.body=keep}
+ const count=()=>Object.values(batches).reduce((n,b)=>n+b.paint.length,0),before=count()
+ // Too fine for a unit this small on the screen: merge the smallest detail first.
+ for(let cell=.008;count()>MOST&&cell<.05;cell*=1.25)for(const p of Object.keys(batches))batches[p]=simplify(batches[p],cell)
+ const keys=Object.keys(batches)
+ if(!keys.includes('body'))throw Error(file+' has only moving parts. The hull must not be under an object named '+keys.join(' or '))
+ let tip=null
+ if(base.tip){
+  const gun=batches.barrel?'barrel':batches.turret?'turret':'body',v=batches[gun].vertices,o=local[gun]||[0,0,0]
+  if(nodes.muzzle)tip=world(nodes.muzzle).sub(origin).multiplyScalar(scale).sub(new V(...o))
+  else{let far=-Infinity;for(let i=0;i<v.length;i+=3)far=Math.max(far,v[i]);const near=[];for(let i=0;i<v.length;i+=3)if(v[i]>far-.05)near.push([v[i+2],v[i+1]]);const mid=j=>near.reduce((n,p)=>n+p[j],0)/near.length;tip=new V(far,mid(0),mid(1))}
+ }
+ const portrait=next++,frame=photo(atlas,portrait,side,batches,local,0,null,{meters:1/scale})
+ const real=realize(batches,local,d.sea?2:0,!!d.air);for(const p of keys)real(batches[p],p)
+ catalog[k]={kit:true,name:own.names?.[k]||d.name,source:model.file,portrait,...frame,footprint:base.footprint.map(x=>+(x*size).toFixed(4)),s:1,keys,
+  frames:[keys.map(p=>[encode(batches[p]),...local[p]||[0,0,0]])],tip:tip?arr(tip):null,tipPart:Math.max(0,keys.indexOf(batches.barrel?'barrel':batches.turret?'turret':'body')),
+  turret:!!parts.turret&&!d.sea,recoil:base.recoil??.046,...base.dive?{dive:base.dive}:{}}
+ if(!d.sea)catalog[k].cast=machine(sunKey(k),batches,local)
+ console.log(own.civ,k,file,keys.join('/'),count()+(before>count()?' of '+before:''))
+}
+const MOST=24000
+function civBuilding(k,files,base,d,catalog){
+ // The lot comes from the rules: the committed atlas may be older than they are.
+ const m=d.size
+ const tiles=files.map(({file,lot,scale=1},i)=>{
+  const image=PNG.sync.read(fs.readFileSync('civs/'+own.civ+'/buildings/'+file+'.png')),texture=own.key+'/'+k+(i?'-'+(i+1):'')
+  const {image:all,entry}=sheet(image,d.size*scale,lot&&{width:lot[0],x:lot[1],y:lot[2]})
+  const e={...entry,texture,variants:[entry]}
+  fs.writeFileSync('art/buildings/'+texture+'.png',PNG.sync.write(Object.assign(new PNG({width:all.width,height:all.height}),{data:all.data})))
+  spriteSheets[texture]=all
+  const tile=spriteTile(e,0),portrait=next++
+  spritePortrait(e,entry,portrait)
+  tile.cast=roof(sunKey(k+'-'+i),all,tile,[m,m])
+  console.log(own.civ,k,file+'.png',entry.side+' px')
+  return {kit:true,flat:true,name:own.names?.[k]||d.name,source:own.civ+'/'+file,...tile,portrait,footprint:[m,m],tip:null,turret:false}
+ })
+ catalog[k]=base.skins?{...tiles[0],skins:base.skins.map((_,i)=>tiles[i%tiles.length])}:tiles[0]
+}
+// `plan` comes from tools/civ_plan.mjs: which file stands for which role.
+export function bakeCiv(plan,types,catalog,encode,shared){
+ own={key:'civ-'+plan.key,civ:plan.key,name:plan.name,names:plan.names,photo:true,soldiers,outlets:{},hinges:{},sockets:{},looks:plan.looks,jobs:Object.fromEntries(Object.entries(JOBS).flatMap(([name,job])=>plan.jobs[name]?[[job,plan.jobs[name]]]:[]))}
+ const why=(k,work)=>{try{work()}catch(e){e.message='civs/'+plan.key+', '+k+': '+e.message;throw e}}
+ for(const [k,config] of Object.entries(plan.models))why(k,()=>civUnit(k,config,shared[k],types[k],catalog,encode))
+ for(const [k,files] of Object.entries(plan.buildings))why(k,()=>civBuilding(k,files,shared[k],types[k],catalog))
+ if(catalog.hq&&!catalog.townCenter&&types.townCenter)catalog.townCenter={...catalog.hq,name:own.names?.townCenter||types.townCenter.name}
+ for(const k of Object.keys(plan.looks))why(k,()=>infantry(catalog,k))
+ if(Object.keys(own.jobs).length)why('worker',()=>workerSprite(catalog))
+ if(next>256||topNext>64)throw Error('Too many own models in civs/'+plan.key)
+ for(const e of Object.values(catalog)){e.shared='shared-'+own.key;e.tops='tops-'+own.key;for(const s of e.skins||[])s.shared=e.shared}
+ fs.writeFileSync('art/shared-'+own.key+'.png',PNG.sync.write(atlas))
+ fs.writeFileSync('art/tops-'+own.key+'.png',PNG.sync.write(tops))
+}

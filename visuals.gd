@@ -97,9 +97,11 @@ func _init(parent):
  scene=parent
  plume.shader=preload("res://exhaust.gdshader")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ preload("res://civs.gd").join(db)
  unit_defs=db.types
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships"]:
   textures[key]=load("res://art/"+key+".webp")
+ textures.flags=preload("res://civs.gd").flags(db,textures.flags)
  load_nature()
  textures.shared=load("res://art/shared.png")
  textures.tops=load("res://art/tops.png")
@@ -181,10 +183,14 @@ func art_of(civ):
  if nation_art.has(civ):return nation_art[civ]
  nation_art[civ]={}
  if civ<0 or civ>=db.nations.size():return {}
- var key=str(db.nations[civ][0]).to_lower().replace(" ","-")
- var path="res://data/atlas-%s.json"%key
+ var key=art_key(civ)
+ var path=art_file(civ)
  if not FileAccess.file_exists(path):return {}
- var own=JSON.parse_string(FileAccess.get_file_as_string(path)).catalog
+ var from=JSON.parse_string(FileAccess.get_file_as_string(path))
+ var own=from.catalog
+ if from.has("borrow") and own.is_empty():
+  nation_art[civ]=lend(from.borrow,own)
+  return own
  for name in ["shared-"+key,"tops-"+key]:textures[name]=load("res://art/"+name+".png")
  # Its mesh numbers start at 0. Move them behind the ones already loaded.
  var first=meshes.size()
@@ -195,10 +201,26 @@ func art_of(civ):
   if model.has("lidMesh"):model.lidMesh+=first
   if model.get("marine",false):
    for look in model.get("looks",[model]):textures[look.texture]=load("res://art/"+look.texture+".png")
- nation_art[civ]=own
+ nation_art[civ]=lend(from.get("borrow",{}),own)
  return own
+# A custom civ can show another nation's models where it has none of its own:
+# one nation for everything ("*"), or one per role.
+func lend(borrow,own):
+ for k in db.types if borrow else {}:
+  var name=borrow.get(k,borrow.get("*",""))
+  if own.has(k) or name=="":continue
+  for i in int(db.built_in):
+   if db.nations[i][0]!=name:continue
+   var other=art_of(i)
+   if other.has(k):own[k]=other[k]
+ return own
+func art_key(civ):
+ if db.civ_keys.has(int(civ)):return "civ-"+str(db.civ_keys[int(civ)])
+ return str(db.nations[civ][0]).to_lower().replace(" ","-")
+func art_file(civ):
+ return ("res://data/%s.json" if db.civ_keys.has(int(civ)) else "res://data/atlas-%s.json")%art_key(civ)
 func has_art(civ):
- return FileAccess.file_exists("res://data/atlas-%s.json"%str(db.nations[civ][0]).to_lower().replace(" ","-"))
+ return FileAccess.file_exists(art_file(civ))
 # What a nation shows for a role: its own model, or the shared one.
 func model_for(k,civ):
  var own=art_of(int(civ))

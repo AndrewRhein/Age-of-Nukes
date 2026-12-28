@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 dest=${RUNNER_TEMP:-$(mktemp -d)}
 out=$(mktemp -d "$dest/pc-update.XXXXXXXX")
 mkdir -p "$out/engine"
+# The game fetches the custom civs itself (civs.gd), so they take no room here.
+export CIVS=none
 npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
 cp data/models.json "$out/models-before-bake.json"
 node tools/bake.mjs
@@ -34,6 +36,7 @@ node tools/roads_test.mjs
 node tools/market_test.mjs
 node tools/units_test.mjs
 node tools/doctrine_test.mjs
+node tools/civs_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
@@ -85,6 +88,8 @@ godot --headless --script tools/fx_test.gd
 35 godot --headless -- --test=strategy --civ=6 | no errors
 35 godot --headless -- --test=strategy --civ=7 | no errors
 35 godot --headless -- --test=strategy --civ=8 | no errors
+# The first custom civ, or the shared nation again when there is none.
+35 godot --headless -- --test=strategy --civ=9 | no errors
 60 godot --headless -- --test=mines --civ=6 | Sea mine laid | no errors
 35 godot --headless -- --test=roster | no errors
 35 godot --headless -- --test=orders | no errors

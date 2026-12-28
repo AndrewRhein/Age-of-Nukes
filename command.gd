@@ -1780,7 +1780,7 @@ func tree_state(k,sites,queued={}):
   return ["Locked",lock] if lock else ["Available",""]
  if d.get("tech",false) and g.state.tech.has(k):return ["Researched",""]
  if lock:return ["Locked",lock]
- if not sites.has(d.facility):return ["Needs building","Build a "+db.types[d.facility].name]
+ if not sites.has(d.facility):return ["Needs building","Build a "+name_for(d.facility)]
  return ["Available",""]
 
 # The atlas fixes the roster and age bands for each nation. Keep only
@@ -1821,7 +1821,7 @@ func tree_grid(tab):
  if tab<TREE_COLUMNS.size()-1:
   for site in tree_sites(tab):
    var chains=tree_chains(site)
-   if chains:cols.append({"title":db.types[site].name,"site":site,"chains":chains,"width":chains.size()})
+   if chains:cols.append({"title":tree_name(site),"site":site,"chains":chains,"width":chains.size()})
  else:
   for group in BUILD_GROUPS:
    var list=[]
@@ -1985,7 +1985,7 @@ func tree_footer(panel,sites,queued,k):
   for n in price.size():
    if price[n]:costs.append("%d %s"%[price[n],db.res[n]])
   if d.get("time",0):costs.append("%d s"%int(d.time))
-  var where="Built by workers" if d.get("b",false) else db.types[d.facility].name
+  var where="Built by workers" if d.get("b",false) else tree_name(d.facility)
   if k=="seaMine":
    where="Laid by "+", ".join(PackedStringArray(LAYERS.map(tree_name)))
    st=["Naval order",""]

@@ -27,3 +27,12 @@ data/sun-*.bin
 # Finished art kept between builds (tools/bake_cache.mjs)
 .bake/
 .bake-shared.json
+# Custom civs, baked from civs/ (tools/bake_civ.mjs)
+data/civs.json
+data/civ-*.json
+art/flag-civ-*.png
+art/buildings/civ-*/
+art/*civ-*.import
+art/buildings/civ-*.import
+.bake-civ.json
+civ-pages/

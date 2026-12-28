@@ -1,6 +1,6 @@
 import {damage} from './dispatch.mjs'
 import {types,foot} from './roster.mjs'
-import {spec} from './doctrine.mjs'
+import {spec,label} from './doctrine.mjs'
 
 // How much harder one kind of weapon hits one kind of target. Direct fire
 // uses this for every round. Computer players read the same numbers.
@@ -99,7 +99,7 @@ export function land(w,h){
  hurt(t,power)
  if(h.k==='missileSub')w.fx.push({k:h.k,t:w.tick,x:t.x,y:t.y,impact:true})
  const p=w.players[h.i]
- if(t.b&&(!p.lastNote||w.tick-p.lastNote>100)){w.note(t.i,types[t.k].name+' under attack!');p.lastNote=w.tick}
+ if(t.b&&(!p.lastNote||w.tick-p.lastNote>100)){w.note(t.i,label(p.civ,t.k)+' under attack!');p.lastNote=w.tick}
 }
 export function arrive(w){
  if(!w.hits.length)return
@@ -129,7 +129,7 @@ export function resolve(w){
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
    damage(w,v,amount,s.i,s.from)
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){
-    p.lastNote=w.tick;w.note(v.i,types[v.k].name+' under bombardment')
+    p.lastNote=w.tick;w.note(v.i,label(p.civ,v.k)+' under bombardment')
    }
   }
   w.fx.push({k:s.look||s.k,t:w.tick,x:s.x,y:s.y,impact:true})

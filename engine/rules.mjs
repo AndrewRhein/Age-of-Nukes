@@ -1,4 +1,4 @@
-import {spec,banned,doctrine,trait,structures} from './doctrine.mjs'
+import {spec,label,banned,doctrine,trait,structures} from './doctrine.mjs'
 // Pure match rules. Stats are shared by class and epoch, independent of model choice.
 // Later countries can lower a line's ceiling without copying a roster.
 export const epochs=['1970s','2000s','Modern Day']
@@ -58,8 +58,8 @@ export function requirement(p,d,types){
  if(unavailable(p,d))return 'Unavailable to this nation'
  if(d.line&&d.tier!==tier(p,d.line)+1)return 'Research the preceding upgrade first'
  if((d.age||0)>p.era)return 'Advance to '+epochs[d.age]+' at headquarters'
- if(d.study&&!p.tech[d.study])return 'Research '+types[d.study].name+' at '+types[types[d.study].facility].name
- if(d.requires&&!p.sites[d.requires])return 'Requires a completed '+types[d.requires].name
+ if(d.study&&!p.tech[d.study])return 'Research '+types[d.study].name+' at '+label(p.civ,types[d.study].facility)
+ if(d.requires&&!p.sites[d.requires])return 'Requires a completed '+label(p.civ,d.requires)
  return ''
 }
 export function applyTier(u,p,d){

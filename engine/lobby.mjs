@@ -1,3 +1,4 @@
+import {nations} from './roster.mjs'
 import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
 
 // The lobby service relays a room's title, its members and its chat, nothing
@@ -20,8 +21,9 @@ export function modeRules(mode){
 }
 const DIGITS='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const BASE=BigInt(DIGITS.length)
-// Room for more nations than there are. Raising it changes every code.
-const NATIONS=12,COLORS=12,HEAD=6,PAINT=5
+// Room for more nations than there are. Raising it changes every code. Custom
+// civs can take it higher; everyone in the room has the same ones (engine/civs.mjs).
+const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=6,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS]]
@@ -29,9 +31,11 @@ const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],
 // Keep the separate mode format in the packed options. Earlier decoders
 // reject the excess digit and we reject their codes at the same version.
 const FORMAT=2n
-// Team and nation of one seat. All seats together fit in one digit more than
-// there are seats, so the length tells how many there are.
+// Team and nation of one seat. With up to 12 nations all seats together fit in
+// one digit more than there are seats, with more they need a few extra. Every
+// number of seats has a length of its own, so the length tells how many there are.
 const SEAT=BigInt((MAX_TEAMS+1)*NATIONS)
+const WIDTHS=Array.from({length:MAX_SEATS+1},(_,n)=>{let w=n+1;while(BASE**BigInt(w)<SEAT**BigInt(n))w++;return w})
 const write=(n,width)=>{
  let s=''
  for(let i=0;i<width;i++){s=DIGITS[Number(n%BASE)]+s;n/=BASE}
@@ -77,9 +81,9 @@ export function encode(o){
   const c=v.seats[i]?.color??free[0],at=free.indexOf(c)
   paint=paint*BigInt(COLORS-i)+BigInt(at);free.splice(at,1)
  }
- return write(head,HEAD)+write(paint,PAINT)+write(v.seats.reduce((n,s)=>n*SEAT+BigInt(s.team*NATIONS+s.civ),0n),v.seats.length+1)
+ return write(head,HEAD)+write(paint,PAINT)+write(v.seats.reduce((n,s)=>n*SEAT+BigInt(s.team*NATIONS+s.civ),0n),WIDTHS[v.seats.length])
 }
-export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+3)+','+(HEAD+PAINT+MAX_SEATS+1)+'}$')
+export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+WIDTHS[2])+','+(HEAD+PAINT+WIDTHS[MAX_SEATS])+'}$')
 // The setup behind a code, as encode takes it, or null for a code from
 // somewhere else.
 export function parse(code){
@@ -90,9 +94,10 @@ export function parse(code){
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
  if(n!==FORMAT)return null
- const tail=code.slice(HEAD+PAINT),marks=[]
+ const tail=code.slice(HEAD+PAINT),marks=[],count=WIDTHS.indexOf(tail.length)
+ if(count<0)return null
  let pack=read(tail)
- for(let i=0;i<tail.length-1;i++){marks.unshift(Number(pack%SEAT));pack/=SEAT}
+ for(let i=0;i<count;i++){marks.unshift(Number(pack%SEAT));pack/=SEAT}
  if(pack)return null
  const humans=v.humans+1
  if(humans>marks.length)return null

@@ -1,0 +1,74 @@
+name: Publish custom civs
+# Draws every civ in civs/ and puts the finished files where the game looks for
+# them (civs.gd): the release named "civs". It is a pre-release, so the launcher
+# never takes it for a game update.
+on:
+  push:
+    branches: [custom-civs]
+    paths: ['civs/**', 'tools/**', 'engine/**', 'vehicle-models/tools/**', '.github/workflows/civs.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: age-of-nukes-civs
+  cancel-in-progress: false
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/custom-civs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      # Finished art from last time, so that a new civ does not draw the others
+      # again. tools/bake_cache.mjs checks each piece before using it.
+      - name: Fetch the finished art
+        id: kept
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .bake
+          key: civs-none
+          restore-keys: civs-
+      - name: Check, draw and pack the civs
+        shell: bash
+        run: bash tools/publish_civs.sh "$RUNNER_TEMP/civs"
+      - name: Keep the finished art
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .bake
+          key: civs-${{ github.run_id }}-${{ github.run_attempt }}
+      # The list goes last: until it names a file, no game asks for it. If a step
+      # above fails, the civs that are out stay as they are.
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/civs"
+          gh release view civs >/dev/null 2>&1 || gh release create civs --prerelease --latest=false --target "$GITHUB_SHA" --title "Custom civs" --notes "The game fetches these by itself. Made from civs/ on the custom-civs branch; how to add one: civs/README.md there."
+          gh release view civs --json assets --jq '.assets[].name' | sort > ../there.txt
+          for f in *.zip; do grep -qxF "$f" ../there.txt || gh release upload civs "$f"; done
+          gh release upload civs index.json --clobber
+          while read -r f; do case "$f" in *.zip) [ -e "$f" ] || gh release delete-asset civs "$f" --yes;; esac; done < ../there.txt

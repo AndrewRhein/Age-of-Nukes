@@ -1,3 +1,4 @@
+import {label} from './doctrine.mjs'
 import {types,foot} from './roster.mjs'
 import * as air from './airfields.mjs'
 
@@ -312,7 +313,7 @@ function fieldStep(w,u){
  if(f.phase==='approach'){
   // Any other order cancels the landing. Fuel burns as on any flight.
   if(!['pickup','drop'].includes(u.job))return abort(w,u)
-  if(--u.fuel<=0){w.note(u.i,types[u.k].name+' lost. No runway reached before fuel ran out.');u.hp=0;return}
+  if(--u.fuel<=0){w.note(u.i,label(w.players[u.i].civ,u.k)+' lost. No runway reached before fuel ran out.');u.hp=0;return}
   if(u.fuel<200||w.tick-f.since>900||!lane(w,f.x,f.y,f.angle,0)){
    w.note(u.i,'Transport aircraft landing aborted.')
    return abort(w,u)
