@@ -1,6 +1,6 @@
 # Age of Nukes
 
-[Game vision and proposed balance rules](VISION.md) · [Current playable roster](ROSTER.md) · [PC playtest backlog and completed changes](TODO.md) · [BFME2 visual reference](references/BFME2.webp)
+[Game vision and proposed balance rules](VISION.md) · [Current playable roster](ROSTER.md) · [PC playtest backlog and completed changes](TODO.md) · [Create a civilization](civs/START_HERE.md) · [BFME2 visual reference](references/BFME2.webp)
 
 PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with Modern Day equipment, **Frontline**, **Regicide**, **Death Match**, **King of the Hill**, **Wonder Race**, **Defend the Wonder** or the 2,000-unit benchmark), then each seat's nation, colour and team, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The setup fills the whole screen, with up to twelve seats. **+ Add player** opens the next seat, the × on a row removes it, and the numbered team button steps through teams 1 to 6 with each click (right-click clears it). The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
 
@@ -34,6 +34,8 @@ The bake generates the untracked mesh binary and image sheets, data/atlas.json, 
 Finished art is kept in `.bake/` and reused while everything behind it is the same: a unit (the shared set or one nation) bakes again only when a model, picture, script or unit number that it used has changed. `tools/bake_cache.mjs` records what that is, so there is no list to keep up to date. `BAKE_FRESH=1 node tools/bake.mjs` bakes everything.
 
 ## Custom civs
+
+**Creating one with another chat?** Start with the [copyable brief and workflow](civs/START_HERE.md), then use the [illustrated art guide](civs/ART_GUIDE.md) and [role checklist](civs/ROLES.md).
 
 Anyone can add a civ of their own: one folder in [civs](civs/README.md) with a text file, and as much art as they like. They come after the built-in nations in every nation list. The `custom-civs` branch collects them. Built-in nations, their art and their numbers are the same with and without custom civs.
 
