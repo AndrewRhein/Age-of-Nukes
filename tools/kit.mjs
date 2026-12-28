@@ -1290,7 +1290,7 @@ function civBuilding(k,files,base,d,catalog){
 export function bakeCiv(plan,types,catalog,encode,shared){
  own={key:'civ-'+plan.key,civ:plan.key,name:plan.name,names:plan.names,photo:true,soldiers,outlets:{},hinges:{},sockets:{},looks:plan.looks,jobs:Object.fromEntries(Object.entries(JOBS).flatMap(([name,job])=>plan.jobs[name]?[[job,plan.jobs[name]]]:[]))}
  const why=(k,work)=>{try{work()}catch(e){e.message='civs/'+plan.key+', '+k+': '+e.message;throw e}}
- for(const [k,config] of Object.entries(plan.models))why(k,()=>civUnit(k,config,shared[k],types[k],catalog,encode))
+ for(const [k,config] of Object.entries(plan.models))why(k,()=>civUnit(k,config,shared[k]||shared[types[k].look],types[k],catalog,encode))
  for(const [k,files] of Object.entries(plan.buildings))why(k,()=>civBuilding(k,files,shared[k],types[k],catalog))
  if(catalog.hq&&!catalog.townCenter&&types.townCenter)catalog.townCenter={...catalog.hq,name:own.names?.townCenter||types.townCenter.name}
  for(const k of Object.keys(plan.looks))why(k,()=>infantry(catalog,k))

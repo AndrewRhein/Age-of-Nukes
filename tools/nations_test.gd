@@ -49,8 +49,9 @@ func test():
    if builds and d.get("b",false) and not d.get("surface",false) and k!="field" and not own.has(k):return fail(73,nation+" has no "+k)
   for k in own:
    var model=own[k]
-   var base=vis.db.catalog[k]
    var d=vis.db.types[k]
+   # Some units have no shared model of their own and borrow another's.
+   var base=vis.db.catalog[k] if vis.db.catalog.has(k) else vis.db.catalog[d.look]
    for frame in model.get("frames",[]):
     for part in frame:
      if int(part[0])<shared or int(part[0])>=vis.meshes.size():return fail(74,"%s %s points at another nation's mesh"%[nation,k])
