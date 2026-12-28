@@ -168,6 +168,15 @@ func draw_remaining_objective(banner):
  elif g.session.get("victory")=="time":
   label(objective(),r.position.x,r.position.y+21,r.size.x,GOLD)
 
+const ALERT_TOP=79
+const ALERT_STEP=31
+const ALERT_ROWS=4
+
+func alert_area():
+ if page or g.over() or g.showing_menu or g.deck.tree_open:return Rect2()
+ var count=mini(ALERT_ROWS,g.state.get("dispatch",[]).size())
+ return Rect2(g.size.x-299,ALERT_TOP,287,count*ALERT_STEP)
+
 func draw():
  regions.clear()
  if g.showing_menu or g.deck.tree_open:return
@@ -193,7 +202,7 @@ func draw():
  else:label(objective(),x+10,61,198,GOLD,12)
  button(Rect2(x+207,43,36,25),"F1",["page","help"])
  button(Rect2(x+247,43,36,25),"F3",["page","teams"])
- var y=79
+ var y=ALERT_TOP
  var events=g.state.get("dispatch",[])
  for j in range(events.size()-1,-1,-1):
   var a=events[j]
@@ -221,14 +230,14 @@ func draw():
      g.hud.draw_arc(f,14.+24.*phase,0,TAU,36,color,2.,true)
      g.box(f.x-58,f.y-53,116,22,INK)
      label(JOB[a.k],f.x-44,f.y-37,95,color,13)
-  if y>=79+4*31:continue
+  if y>=ALERT_TOP+ALERT_ROWS*ALERT_STEP:continue
   var r=Rect2(x,y,287,28)
   regions.append([r,["jump",a]])
   g.hud.draw_rect(r,Color("29424cf8") if r.has_point(g.mouse) else INK)
   g.box(x,y,3,28,color)
   label(text,x+10,y+19,241,color,13)
   label("%ds"%int(age/10.),x+257,y+19,30,DIM,12)
-  y+=31
+  y+=ALERT_STEP
 
 func panel():
  var report=page=="results"

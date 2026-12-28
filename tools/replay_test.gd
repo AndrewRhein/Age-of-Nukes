@@ -449,6 +449,7 @@ func check_modes(game):
   game.size=size
   for hint in [true,false]:
    var strip=game.objective_rect(hint)
+   if hint and strip.position.x<2.*(game.WONDER_HALF.x+4.):return false
    if strip.end.x>size.x-299 or strip.end.y>size.y-game.panel_y:return false
    if hint and strip.intersects(Rect2(12,42,470,56)):return false
  game.size=saved_size
@@ -692,9 +693,9 @@ func check_guidance(game):
  game.deck.h=original
  return ok and canvas.labels.any(func(t):return t.begins_with("105:00   /   Death Match · Headquarters") and t.ends_with("… and allies win"))
 
-func check_wonder_labels(game):
+func check_wonder_labels(game,viewport):
  # Adjacent projects can project just a few pixels apart at minimum zoom.
- game.size=Vector2(1024,600)
+ game.size=viewport
  game.zoom=.45
  game.vis.palette=[]
  game.session.watch=true
@@ -705,21 +706,35 @@ func check_wonder_labels(game):
   game.state.board.append([])
   var ready=1800+10*i
   game.state.wonder.sites.append({"i":i,"x":70+4*(i%4),"y":70+4*floori(i/4.),"ready":ready,"end":ready+3000})
- for focus in [Vector2(76,74),Vector2(53,97),Vector2(99,51),Vector2(100,99),Vector2(63,62)]:
-  game.focus=focus
-  var canvas=ObjectiveCanvas.new()
-  game.hud=canvas
-  game.draw_wonders()
-  if canvas.stars!=12 or canvas.plates.size()!=12 or canvas.links.is_empty():return false
-  for anchor in canvas.links:
-   if not game.state.wonder.sites.any(func(site):return game.screen(Vector2(site.x,site.y),3.8)==anchor):return false
-  var field=Rect2(0,76,game.size.x,game.size.y-game.panel_y-76)
-  for i in 12:
-   var r=canvas.plates[i]
-   if not field.encloses(r) or r.intersects(game.watch.area()):return false
-   if canvas.labels[i]!=game.wonder_clock(game.state.wonder.sites[i]):return false
-   for j in i:
-    if r.intersects(canvas.plates[j]):return false
+ game.state.dispatch=[{},{},{},{}]
+ game.state.playerScores=game.state.board
+ var alerts=Rect2(game.size.x-299,79,287,121)
+ for observer in [false,true]:
+  game.session.watch=observer
+  var scores=Rect2(game.size.x-333,game.size.y-game.panel_y-28,328,27)
+  if game.deck.has_method("score_area"):scores=game.deck.score_area()
+  for hint in [false,true]:
+   var strip=game.objective_rect(hint)
+   if hint and strip.position.x<2.*(game.WONDER_HALF.x+4.):return false
+   if strip.intersects(scores) or strip.intersects(game.watch.area() if observer else alerts):return false
+   for focus in [Vector2(76,74),Vector2(53,97),Vector2(99,51),Vector2(100,99),Vector2(63,62),Vector2(47,86),Vector2(50,76),Vector2(64,106)]:
+    game.focus=focus
+    var canvas=ObjectiveCanvas.new()
+    game.hud=canvas
+    game.draw_wonders(hint)
+    if canvas.stars!=12 or canvas.plates.size()!=12 or canvas.links.is_empty():return false
+    for anchor in canvas.links:
+     if not game.state.wonder.sites.any(func(site):return game.screen(Vector2(site.x,site.y),3.8)==anchor):return false
+    var field=Rect2(0,76,game.size.x,game.size.y-game.panel_y-76)
+    for i in 12:
+     var r=canvas.plates[i]
+     if not field.encloses(r) or r.intersects(scores) or r.intersects(strip):return false
+     if r.intersects(game.watch.area() if observer else alerts):return false
+     if canvas.labels[i]!=game.wonder_clock(game.state.wonder.sites[i]):return false
+     for j in i:
+      if r.intersects(canvas.plates[j]):return false
+ game.state.erase("dispatch")
+ game.state.erase("playerScores")
  # A centered University stays legible even with the roof off the top.
  game.focus=Vector2(70,70)
  game.state.wonder.sites.resize(1)
@@ -770,7 +785,7 @@ func check_wonders(game,key):
  if game.wonder_clock(plan.sites[0])!="Complete" or not game.result_note().contains("survived"):return false
  game.state.win=-1
  game.state.tick=0
- var ok=check_wonder_labels(game)
+ var ok=check_wonder_labels(game,Vector2(1024,600)) and check_wonder_labels(game,Vector2(1152,600))
  game.hud=original
  game.session.watch=false
  game.size=Vector2(1280,720)
