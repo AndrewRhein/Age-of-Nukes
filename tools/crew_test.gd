@@ -285,8 +285,11 @@ func check_navigation(game):
 
 class ScoreInk:
  var labels=[]
+ var baselines=[]
  func draw_rect(_r,_color,_filled=true,_width=-1.):pass
- func draw_string(_font,_pt,s,_align,_w,_fs,_c):labels.append(s)
+ func draw_string(_font,pt,s,_align,_w,_fs,_c):
+  labels.append(s)
+  baselines.append(pt.y)
 
 func check_scores(game):
  game.minimoving=false
@@ -317,6 +320,19 @@ func check_scores(game):
  key.pressed=true
  game._unhandled_input(key)
  if not deck.scores_open:return false
+ # Four dispatch buttons must still work on the smallest display.
+ game.size=Vector2(1024,600)
+ var fourth=Rect2(game.size.x-299,79+3*31,287,28)
+ var compact=deck.score_area()
+ if compact.intersects(fourth):return false
+ ink.baselines.clear()
+ deck.draw_scores()
+ if ink.baselines.size()!=39 or ink.baselines[-1]>=compact.end.y:return false
+ if ink.baselines[6]-ink.baselines[3]<16:return false
+ game.click_map(compact.position+Vector2(10,10))
+ if deck.scores_open:return false
+ game.click_map(deck.score_area().get_center())
+ if not deck.scores_open or deck.score_area()!=compact:return false
  game.session.watch=true
  game.state.board=game.state.playerScores
  if deck.score_area().intersects(game.watch.area()):return false
