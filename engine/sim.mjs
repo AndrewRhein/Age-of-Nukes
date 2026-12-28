@@ -59,6 +59,8 @@ function yieldsTo(unit,other,tick){
 // How far a squad's soldier may stray from the middle of its squad, in
 // tiles, and how far apart soldiers stand in a squad's block.
 const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1,SQUAD_SPACING=.76
+// Hand off to individual firing positions this far outside weapon range.
+const FIRING_APPROACH=5
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
 const PIVOT=1.3,PIVOT_RATE=.26
@@ -517,10 +519,14 @@ export class World{
    let cx=0,cy=0,dx=0,dy=0,marching=0
    for(const a of m){cx+=a.x;cy+=a.y;if(a.dest&&(a.job==='move'||a.job==='advance')){dx+=a.dest.x;dy+=a.dest.y;marching++}}
    cx/=m.length;cy/=m.length;dx/=marching||1;dy/=marching||1
+   // Measure progress against each member's slot so the front can
+   // slow down without stopping the flow through a narrow passage.
+   let lag=0
    // Share a fire direction, but keep a personal shot if already in
    // range. Pace the front against the center, including queued legs.
    let focus=null,nearest=Infinity
    for(const a of m){
+    if(a.march?.pursuit)lag=Math.max(lag,dist(a,a.dest))
     const t=this.ids[a.job==='attack'?a.target:a.foe]
     if(!t||t.hp<=0||t.inside||!this.hostile(a.i,t.i))continue
     const gap=Math.hypot(t.x-cx,t.y-cy)
@@ -538,20 +544,21 @@ export class World{
      a.closeRanks=clamp(.35+Math.min(1.32,m.length*.1)+forward,0,3)
     }
     a.rankPace=1
+    if(a.march?.pursuit&&lag-dist(a,a.dest)>2)a.rankPace=.5
     if(!goal)continue
     const len=Math.max(.1,Math.hypot(goal.x-cx,goal.y-cy))
     const lead=((a.x-cx)*(goal.x-cx)+(a.y-cy)*(goal.y-cy))/len
-    if(lead>1.15&&len>1)a.rankPace=clamp(1-(lead-1.15)*.66,.45,1)
+    if(lead>1.15&&len>1)a.rankPace*=clamp(1-(lead-1.15)*.66,.45,1)
    }
    // Most squads are in formation. Skip the pairwise search in that case.
-   if(!m.some(a=>(a.x-cx)**2+(a.y-cy)**2>SQUAD_LEASH**2))continue
+   if(!m.some(a=>!a.march?.pursuit&&(a.x-cx)**2+(a.y-cy)**2>SQUAD_LEASH**2))continue
    // The soldier standing nearest the rest marks where most of the squad
    // is, even when an obstacle has split it in two.
    let mid=m[0],best=Infinity
    for(const a of m){let t=0;for(const b of m)t+=Math.hypot(a.x-b.x,a.y-b.y);if(t<best){best=t;mid=a}}
    m.forEach((a,n)=>{
     const far=Math.hypot(a.x-cx,a.y-cy)
-    if(far<=SQUAD_LEASH)return
+    if(far<=SQUAD_LEASH||a.march?.pursuit)return
     const t=this.ids[a.foe]||this.ids[a.target]
     // A marching soldier that went its own way round an obstacle walks
     // over to the main body, then carries on to its place in the block.
@@ -793,6 +800,10 @@ export class World{
    const squad=group.length>1&&group[0].sq&&group.every(u=>u.sq===group[0].sq)
    const march=(group.length>=12||squad)&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
+   // Rifle squads use formation slots on the way to a designated target.
+   // Keep their distance field separate from vehicle and siege orders.
+   const pursuit=!mode&&tar&&this.hostile(i,tar.i)&&group.length>1&&group.some(u=>u.sq)?
+    {x:tar.x,y:tar.y,rx:0,ry:0,pursuit:true}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
    // Boarding: the nearest units fill the clicked transport and the rest
@@ -819,6 +830,10 @@ export class World{
      march.rx=Math.max(march.rx,Math.abs(order.x-(assault?x:march.x)))
      march.ry=Math.max(march.ry,Math.abs(order.y-(assault?y:march.y)))
      if(assault){order.x+=tar.x-x;order.y+=tar.y-y}
+    }
+    if(pursuit&&u.sq){
+     order.march=pursuit
+     order.offset={x:slot.x-x,y:slot.y-y}
     }
     if(c.queue&&(u.route.length||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
      if(u.job==='blocked'&&!u.cargo){this.clearRoute(u);this.dispatch(u,order);continue}
@@ -961,6 +976,13 @@ export class World{
    }
    if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
    this.order(u,v.x,v.y,o,v.attack);u.march=v.march
+   if(v.offset){
+    if(u.job!=='attack'||this.gap(u,o)<=types[u.k].range+FIRING_APPROACH)u.march=null
+    else{
+     u.dest.offset=v.offset
+     u.dest.x=clamp(v.march.x+v.offset.x,1,N-1);u.dest.y=clamp(v.march.y+v.offset.y,1,N-1)
+    }
+   }
    if(v.convoy&&(u.job==='move'||u.job==='advance'))u.convoy=v.convoy
    u.facing=v.facing
  }
@@ -1478,6 +1500,25 @@ export class World{
   unloadCargo(p,u,this.tick);this.gather(u)
  }
  }
+ // The first ranks used to converge on the same occupied tile, then
+ // repeatedly abandon the attack to regroup. March together until the
+ // last few tiles, where each rifleman needs its own firing position.
+ advanceSquad(u,target,reach){
+  const march=u.march,spot=u.dest
+  if(this.gap(u,target)>types[u.k].range+FIRING_APPROACH){
+   // Refresh one shared field after a mobile target moves a few tiles.
+   if(dist(march,target)>3){
+    march.x=target.x;march.y=target.y;march.land=null
+   }
+   const x=clamp(march.x+spot.offset.x,1,N-1),y=clamp(march.y+spot.offset.y,1,N-1)
+   if(spot.x!==x||spot.y!==y){
+    spot.x=x;spot.y=y;u.path=null;u.approach=null
+   }
+   if(this.moveTo(u,spot))return true
+  }
+  u.march=null;u.approach=null;u.path=null
+  return this.moveTo(u,target,reach)
+ }
  // Building gaps already end at the footprint. Mobile gaps are measured
  // center to center, including the extra hull length along a tank's heading.
  meleeReach(u,t){
@@ -1718,7 +1759,8 @@ export class World{
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(u.extend)u.extend=0
   if(rolls)u.closing=target.id
-  const advanced=d.melee?this.approachMelee(u,target,reach):this.moveTo(u,target,reach)
+  const advanced=manual&&u.march?.pursuit?this.advanceSquad(u,target,reach):
+   d.melee?this.approachMelee(u,target,reach):this.moveTo(u,target,reach)
   if(!advanced&&(!u.closeRanks||this.gap(u,target)>range)){
    if(manual){
     if(u.fallback===this.layout&&u.routeId===target.id)u.retryAt=0

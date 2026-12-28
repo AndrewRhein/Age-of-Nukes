@@ -183,3 +183,69 @@ for(const manual of [false,true]){
  assert(line.every(u=>u.fired>0),'The back ranks never reached firing range')
  console.log('Pass: all fifteen riflemen fired on',manual?'direct attack':'attack-move','with max radius',max.toFixed(2))
 }
+
+// #72: a direct attack through a forest gap used to strand riflemen
+// behind the tanks or repeatedly send them back to a regroup point.
+for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ for(let x=60;x<76;x++)for(let y=90;y<110;y++)if(y<98||y>102)f.node(x,y,x%7?1:2)
+ for(let i=0;i<2;i++)Object.assign(f.add(0,'tank',63.5+i*6,100.5-i),{braced:true,stance:'stand',angle:0})
+ const squads=Array.from({length:count},(_,j)=>{
+  const sq=f.newSquad(),y=98.5+(j-(count-1)/2)*4
+  return Array.from({length:15},(_,i)=>{
+   const u=f.add(0,'rifle',40+(i%3)*.76,y+Math.floor(i/3)*.76)
+   u.sq=sq
+   return u
+  })
+ })
+ const target=f.add(1,kind,kind==='tank'?99:98,100)
+ target.hp=target.max=1e6;target.stance='passive';target.braced=true
+ f.recount()
+ const ids=squads.map(m=>m[0].id)
+ f.command(0,{kind:'go',ids,x:target.x*100,y:10000,target:target.id})
+ let worst=0,replay
+ for(let t=0;t<500;t++){
+  if(count===1&&t===90)replay=decode(encode(f))
+  f.step()
+  if(replay)replay.step()
+  for(const m of squads){
+   const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
+   for(const u of m){
+    worst=Math.max(worst,Math.hypot(u.x-x,u.y-y))
+    if(replay){
+     const v=replay.ids[u.id]
+     assert.deepEqual([v.x,v.y,v.fired],[u.x,u.y,u.fired],'approach diverged after reload')
+    }
+   }
+  }
+ }
+ assert(worst<(count===1?3:count===2?4:6),'split at the forest gap: '+worst)
+ assert(squads.flat().every(u=>u.fired>0),'rear ranks failed to engage')
+ console.log('Pass: direct attack through forest and armor by',count,'squad(s), max radius',worst.toFixed(2))
+}
+
+// Follow a moving contact without turning the attack into a move or
+// discarding the order queued behind it.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3})
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ const sq=f.newSquad()
+ const ranks=Array.from({length:15},(_,i)=>Object.assign(f.add(0,'rifle',40+i%3,98+Math.floor(i/3)),{sq}))
+ const tank=f.add(1,'tank',100,100)
+ tank.stance='passive';tank.hp=tank.max=1e6
+ f.recount()
+ const ids=[ranks[0].id]
+ f.command(0,{kind:'go',ids,target:tank.id,x:10000,y:10000})
+ f.command(0,{kind:'go',ids,x:11000,y:14000,queue:true})
+ run(f,40)
+ f.command(1,{kind:'go',ids:[tank.id],x:10000,y:12800})
+ run(f,340)
+ assert(tank.y>125)
+ assert(ranks.every(u=>u.fired>0&&u.target===tank.id&&u.route.length===1),'lost the moving target or queued turn')
+ tank.hp=0
+ run(f,220)
+ assert(ranks.every(u=>Math.hypot(u.x-110,u.y-140)<3),'lost destination after the target died')
+ console.log('Pass: moving target, target death and queued squad move')
+}

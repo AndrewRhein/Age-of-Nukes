@@ -6,7 +6,7 @@ These requests supersede older rules in the play guide. Check items off when the
 
 Keep these open until verified in the private PC launcher.
 
-- [ ] Rifle squads move, select and fight as one. Keep members adjacent with about one tile of flexibility, shared targeting and one perimeter following the outside of the soldiers’ circles. Preserve individual damage and casualties.
+- [ ] Rifle squads move, select and fight as one. Keep members adjacent with about one tile of flexibility, shared targeting and one perimeter following the outside of the soldiers’ circles. Preserve individual damage and casualties. [Example to avoid — separated guards at the forest edge](references/squad-cohesion-failure.webp)
 - [ ] Show health bars only for selected units, including enemies.
 - [ ] Raise fixed-wing aircraft above helicopters and roofs while keeping their ground position clear.
 - [ ] Improve melee approach and contact attacks, including workers.
