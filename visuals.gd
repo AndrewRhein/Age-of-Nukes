@@ -221,8 +221,46 @@ func art_file(civ):
  return ("res://data/%s.json" if db.civ_keys.has(int(civ)) else "res://data/atlas-%s.json")%art_key(civ)
 func has_art(civ):
  return FileAccess.file_exists(art_file(civ))
-# What a nation shows for a role: its own model, or the shared one.
+# Preferences are local art choices. Store stable art keys on disk and
+# resolve them once, so a reordered roster can't select a different kit.
+var unit_models={}
+var studying=false
+var study_roles={}
+
+func universal(k):
+ var d=db.types.get(k)
+ return d and db.catalog.has(k) and not d.get("b",false) and not d.get("tech",false) and not d.has("only_for")
+
+# Read the small catalogs on first use. Opening the study shouldn't load
+# the meshes and textures of every nation just to populate a drop-down.
+func offers_model(civ,k):
+ if not has_art(civ):return false
+ if db.civ_keys.has(civ):return true # Custom packs may borrow other models.
+ if not study_roles.has(civ):
+  var data=JSON.parse_string(FileAccess.get_file_as_string(art_file(civ)))
+  study_roles[civ]=data.catalog.keys() if data and data.has("catalog") else []
+ return k in study_roles[civ]
+
+func load_models(cfg):
+ unit_models.clear()
+ if not cfg.has_section("unit_models"):return
+ var sources={}
+ for i in int(db.built_in):sources[art_key(i)]=i
+ for k in cfg.get_section_keys("unit_models"):
+  var source=sources.get(cfg.get_value("unit_models",k),-1)
+  if source>=0 and universal(k) and offers_model(source,k):unit_models[k]=source
+
+func save_models(cfg):
+ for k in unit_models:cfg.set_value("unit_models",k,art_key(unit_models[k]))
+
 func model_for(k,civ):
+ if not studying and int(civ)<db.built_in and universal(k):
+  if not unit_models.has(k):return db.catalog[k]
+  civ=unit_models[k]
+ return native_model(k,civ)
+
+# A unique unit that borrows a model keeps its original national source.
+func native_model(k,civ):
  var own=art_of(int(civ))
  if own.has(k):return own[k]
  if db.catalog.has(k):return db.catalog[k]
@@ -232,7 +270,7 @@ func model_for(k,civ):
  var key=k+str(civ)
  if not borrowed.has(key):
   borrowed[key]=null
-  var model=model_for(d.look,civ)
+  var model=native_model(d.look,civ)
   if model!=null:
    borrowed[key]=model.duplicate()
    borrowed[key].s=model.get("s",1.)*d.get("grow",1.)
@@ -304,6 +342,7 @@ func set_fog(b64,mask):
  fog.update(img)
 
 func reset():
+ studying=false
  outlines=null
  crowd=null
  wells.clear()
@@ -1159,10 +1198,9 @@ func update_soldier(rig,u,seat,time,action):
  var c=rig.model.clips
  var pose=c.idle
  # The construction worker walks, carries its load on the shoulder and
- # swings the tool for its job: sledgehammer to build or repair, axe for
- # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
- # blow is a sledgehammer swing timed to the hit.
+ # swings the tool for its job. A hand-to-hand blow uses the hammer.
  if c.has("work"):
+  if action!=2 and not db.civ_keys.has(int(rig.civ)):rig.trade=worker_trade(c,u)
   if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
   elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
   elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
@@ -1770,6 +1808,12 @@ static func work_clip(c,u):
   if r==0:return "farm"
  return "work"
 
+# Use the current assignment even on the walk out or after coming back
+# into view. On a return trip the load can predate a new assignment.
+static func worker_trade(c,u):
+ if u[11]==1 and u[12] and u.size()>22:return 1 if u[22]==1 else 0
+ return int((c[work_clip(c,u)]-c.work)/float(c.workFrames))
+
 func infantry_frame(rig,seat,pose):
  var m=rig.model
  var direction=posmod(roundi(rig.yaw*m.dirs/TAU),int(m.dirs))
@@ -1777,8 +1821,7 @@ func infantry_frame(rig,seat,pose):
  var row=pose
  var trade=0
  if m.has("looks"):
-  # Workers dress for their last job, and new ones in any trade. Each figure
-  # has a sheet with one work clip, so fold the four numbered swings onto it.
+  # Each tool sheet has one work clip. Fold the numbered swings onto it.
   var c=m.clips
   var swing=int(c.workFrames)
   if pose>=int(c.fall):row=pose-3*swing

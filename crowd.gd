@@ -435,14 +435,13 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   mode=1.
   pose=c.run
  if c.has("work"):
+  # Custom packs retain their last trade while off duty.
+  if action==2 or not vis.db.civ_keys.has(int(rig.civ)):rig.trade=vis.worker_trade(c,b)
   if walk and b[12]:pose=c.carry
   elif not walk:
    mode=3.
    third.x=c.work
    if action==2:
-    # Workers dress for their last job. Each figure has a sheet with one
-    # work clip, so the four numbered swings fold onto it.
-    rig.trade=int((int(c[vis.work_clip(c,b)])-int(c.work))/float(int(c.workFrames)))
     mode=2.
     pose=c.work
     third.x=id%64
