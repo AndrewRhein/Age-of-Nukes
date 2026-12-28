@@ -470,7 +470,10 @@ func check_modes(game):
 class ObjectiveCanvas:
  var labels=[]
  var stars=0
- func draw_rect(_rect,_color,_fill=true,_width=1.):pass
+ var plates=[]
+ var links=[]
+ func draw_rect(rect,_color,_fill=true,_width=1.):plates.append(rect)
+ func draw_line(_start,finish,_color,_width=1.,_smooth=false):links.append(finish)
  func draw_circle(_pt,_r,_tint):pass
  func draw_colored_polygon(points,_tint):
   if points.size()==10:stars+=1
@@ -574,9 +577,20 @@ func check_objective_clicks(game):
  for site in [a,b,a]:
   game._unhandled_input(click)
   if game.centered!=Vector2(site.x,site.y) or game.pan or game.watch.action:return false
+ # The leader falls between clicks. The next two finish together.
+ var c={"i":2,"x":52,"y":39,"ready":2000,"end":5000}
+ game.state.wonder.sites=[b,c]
+ game._unhandled_input(click)
+ if game.centered!=Vector2(b.x,b.y):return false
+ # Losing b and starting over must not jump ahead of c.
+ var replacement={"i":1,"x":25,"y":34,"ready":2200,"end":5200}
+ game.state.wonder.sites=[c,replacement]
+ for site in [c,replacement,c]:
+  game._unhandled_input(click)
+  if game.centered!=Vector2(site.x,site.y):return false
  game.state.win=1
  game._unhandled_input(click)
- return game.centered==Vector2(a.x,a.y) and not game.packet
+ return game.centered==Vector2(c.x,c.y) and not game.packet
 
 func check_finish_camera(game):
  var camera=game.watch
@@ -678,6 +692,43 @@ func check_guidance(game):
  game.deck.h=original
  return ok and canvas.labels.any(func(t):return t.begins_with("105:00   /   Death Match · Headquarters") and t.ends_with("… and allies win"))
 
+func check_wonder_labels(game):
+ # Adjacent projects can project just a few pixels apart at minimum zoom.
+ game.size=Vector2(1024,600)
+ game.zoom=.45
+ game.vis.palette=[]
+ game.session.watch=true
+ game.state.board=[]
+ game.state.wonder.sites=[]
+ for i in game.MAX_SEATS:
+  game.vis.palette.append(Color.from_hsv(i/12.,1.,1.))
+  game.state.board.append([])
+  var ready=1800+10*i
+  game.state.wonder.sites.append({"i":i,"x":70+4*(i%4),"y":70+4*floori(i/4.),"ready":ready,"end":ready+3000})
+ for focus in [Vector2(76,74),Vector2(53,97),Vector2(99,51),Vector2(100,99),Vector2(63,62)]:
+  game.focus=focus
+  var canvas=ObjectiveCanvas.new()
+  game.hud=canvas
+  game.draw_wonders()
+  if canvas.stars!=12 or canvas.plates.size()!=12 or canvas.links.is_empty():return false
+  for anchor in canvas.links:
+   if not game.state.wonder.sites.any(func(site):return game.screen(Vector2(site.x,site.y),3.8)==anchor):return false
+  var field=Rect2(0,76,game.size.x,game.size.y-game.panel_y-76)
+  for i in 12:
+   var r=canvas.plates[i]
+   if not field.encloses(r) or r.intersects(game.watch.area()):return false
+   if canvas.labels[i]!=game.wonder_clock(game.state.wonder.sites[i]):return false
+   for j in i:
+    if r.intersects(canvas.plates[j]):return false
+ # A centered University stays legible even with the roof off the top.
+ game.focus=Vector2(70,70)
+ game.state.wonder.sites.resize(1)
+ game.zoom=8.
+ var close=ObjectiveCanvas.new()
+ game.hud=close
+ game.draw_wonders()
+ return close.labels==["Building   3:00"] and close.plates[0].position.y>=76
+
 func check_wonders(game,key):
  game.vis.textures={}
  game.db.res=["Food","Timber","Steel","Oil","Money"]
@@ -710,12 +761,20 @@ func check_wonders(game,key):
  game.draw_wonders()
  game.hud=original
  if canvas.stars!=1 or canvas.labels!=["Building   3:00"]:return false
+ if not canvas.plates[0].get_center().is_equal_approx(game.screen(game.focus,3.8)-Vector2(0,15)):return false
  game.state.tick=1800
  if game.wonder_clock(plan.sites[0])!="Defending   5:00":return false
  game.state.tick=4800
  plan.decided=true
  game.state.win=1
- return game.wonder_clock(plan.sites[0])=="Complete" and game.result_note().contains("survived")
+ if game.wonder_clock(plan.sites[0])!="Complete" or not game.result_note().contains("survived"):return false
+ game.state.win=-1
+ game.state.tick=0
+ var ok=check_wonder_labels(game)
+ game.hud=original
+ game.session.watch=false
+ game.size=Vector2(1280,720)
+ return ok
 
 func _init():
  var setup=ModeGame.new()
@@ -728,7 +787,7 @@ func _init():
  setup.desk.reset()
  setup.session={}
  setup.watch.reset()
- setup.wonder_index=0
+ setup.last_wonder=null
  var modes_ok=check_modes(setup)
  if not jumps_ok or not camera_ok:
   printerr("Objective navigation failed. Clicks ",jumps_ok,", camera ",camera_ok)
@@ -746,5 +805,5 @@ func _init():
   printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: special game modes, objective clicks, spectator countdowns, replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
+ print("Pass: special game modes, objective clicks, Wonder cycling and labels, spectator countdowns, replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

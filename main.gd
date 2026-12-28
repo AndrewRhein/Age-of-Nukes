@@ -48,7 +48,7 @@ const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 var session={}
-var wonder_index=0
+var last_wonder=null
 var objective_names={}
 var state={}
 var units={}
@@ -433,7 +433,7 @@ func receive(p):
   rejoining=false
   deck.reset()
   watch.reset()
-  wonder_index=0
+  last_wonder=null
   objective_names.clear()
   formation="unit"
   intent=""
@@ -4047,12 +4047,58 @@ func snap_qa(kind):
   get_viewport().get_texture().get_image().save_png(OS.get_environment("IT_CAPTURE")+"/"+test+"-"+kind+".png")
 
 
+# The clock is 174 x 26 with a small gutter between neighboring labels.
+const WONDER_HALF=Vector2(87,13)
+const WONDER_ROW=28.
+func wonder_label(goal,placed,table,top,bottom):
+ var point=goal
+ var best=INF
+ var margin=WONDER_HALF.x+4.
+ for row in range(1+floori((bottom-top)/WONDER_ROW)):
+  var y=top+row*WONDER_ROW
+  var right=table.position.x if y-WONDER_HALF.y<table.end.y else size.x
+  var candidate=Vector2(clampf(goal.x,margin,right-margin),y)
+  var distance=candidate.distance_squared_to(goal)
+  if distance>=best:continue
+  var occupied=false
+  for other in placed:
+   if is_equal_approx(other.y,y) and absf(other.x-candidate.x)<2.*WONDER_HALF.x+4.:
+    occupied=true
+    break
+  if not occupied:
+   best=distance
+   point=candidate
+   if best<.01:break
+ return point
+
 func draw_wonders():
- var bounds=Rect2(Vector2.ZERO,size).grow(90.)
+ if not state.wonder.sites:return
+ var table=watch.area() if watch.on() else Rect2()
+ var placed=[]
+ var projects=[]
+ var top=78.+WONDER_HALF.y
+ var bottom=size.y-panel_y-WONDER_HALF.y-4.
  for site in state.wonder.sites:
-  var point=screen(Vector2(site.x,site.y),3.8)-Vector2(0,15)
-  if not bounds.has_point(point):continue
-  box(point.x-87,point.y-13,174,26,INK)
+  var location=Vector2(site.x,site.y)
+  var anchor=screen(location,3.8)
+  if anchor.x<0 or anchor.x>=size.x or anchor.y>=size.y-panel_y:continue
+  # At close zoom the roof can be above the field even when centered.
+  if anchor.y<32 and screen(location).y<32:continue
+  var goal=anchor-Vector2(0,15)
+  if not placed:
+   # Track the first roof while panning, keeping a row for every seat.
+   var slack=bottom-top-(MAX_SEATS-1)*WONDER_ROW
+   top+=minf(fposmod(clampf(goal.y,top,bottom)-top,WONDER_ROW),slack)
+  var point=wonder_label(goal,placed,table,top,bottom)
+  placed.append(point)
+  projects.append(site)
+  # Draw connectors first so they never cross another clock's text.
+  if point.distance_squared_to(goal)>14.*14.:
+   hud.draw_line(point,anchor,vis.palette[int(site.i)],1.5,true)
+ for j in placed.size():
+  var point=placed[j]
+  var site=projects[j]
+  hud.draw_rect(Rect2(point-WONDER_HALF,2.*WONDER_HALF),INK)
   deck.wonder_star(hud,point-Vector2(70,0),10.,vis.palette[int(site.i)])
   caption(wonder_clock(site),point+Vector2(-52,5),14,GOLD,136)
 
@@ -4061,7 +4107,9 @@ func draw_wonders():
 func visit_objective():
  if state.win!=-1:return false
  if state.has("wonder"):
-  if state.dead and not state.wonder.sites:return false
+  if not state.wonder.sites:
+   last_wonder=null
+   if state.dead:return false
   visit_wonder()
  elif state.has("hill"):center_at(Vector2(state.hill.x,state.hill.y))
  elif not state.dead and state.has("commandFocus"):deck.focus_id(int(state.commandFocus))
@@ -4071,9 +4119,16 @@ func visit_objective():
 func visit_wonder():
  var sites=state.wonder.sites
  if sites:
-  var site=sites[wonder_index%sites.size()]
-  wonder_index=(wonder_index+1)%sites.size()
-  center_at(Vector2(site.x,site.y))
+  # Match the simulation's finish order. Array indices shift when a
+  # University falls, and the same commander can start a new project.
+  var next=sites[0]
+  if last_wonder:
+   for site in sites:
+    if site.end>last_wonder.end or (site.end==last_wonder.end and site.i>last_wonder.i):
+     next=site
+     break
+  last_wonder=next
+  center_at(Vector2(next.x,next.y))
   return
  for u in units.values():
   if own(u) and u[1]=="university" and not u[9]:
