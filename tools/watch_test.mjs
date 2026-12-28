@@ -5,6 +5,7 @@ import {createServer} from 'node:net'
 import {createInterface} from 'node:readline'
 import {once} from 'node:events'
 import {World,types,N,nations} from '../engine/sim.mjs'
+import {scores} from '../engine/results.mjs'
 import {front} from '../engine/conquest.mjs'
 
 const server=createServer()
@@ -59,6 +60,7 @@ try{
  assert.deepEqual(init.players.map(p=>p.name).slice(1,3),[init.players[1].name.replace(/ 1$/,'')+' 1',init.players[1].name.replace(/ 1$/,'')+' 2'])
  assert(!init.players.some(p=>p.name==='Viewer'),'no seat belongs to the viewer')
  const first=await until(shown)
+ assert.deepEqual(first.board[0].slice(9),first.scores)
  assert(all(first.fog),'the whole map is visible')
  assert(!Buffer.from(first.shade,'base64').some(v=>v),'nothing is shaded')
  assert.equal(first.god,false)
@@ -112,6 +114,7 @@ try{
  const duel=[1,4]
  send({op:'solo',watch:true,front:true,name:'Viewer',civ:1,count:2,level:2,seats:duel.map((civ,i)=>({civ,color:i}))})
  await until(p=>p.init&&p.front)
+ const opening=await until(shown)
  send({op:'speed',speed:8,pause:false})
  let seat=0
  const seen=await until(p=>{
@@ -120,6 +123,7 @@ try{
  },60000)
  const w=new World({front:true,seed:24129,map:0,conquest:true,hard:true,peace:false,players:duel.map((civ,i)=>({name:'P'+i,civ,color:i,team:0,bot:true}))},true)
  front(w)
+ for(const p of w.players)assert.deepEqual(opening.board[p.id].slice(9),scores(w,p.id))
  let fallen=[0,0]
  while(w.tick<seen.tick){w.step();for(const f of w.fx)if(f.boom&&f.t===w.tick&&!f.b&&f.seat>=0&&!types[f.k].transient)fallen[f.seat]++}
  const brief=list=>list.map(u=>u.join()).sort()

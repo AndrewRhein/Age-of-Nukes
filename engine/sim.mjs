@@ -1,3 +1,4 @@
+import {standing,standings,scale} from './investment.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -1660,23 +1661,23 @@ export class World{
  }
  // Time limit: the highest standing investment wins, ties to the lower seat.
  worth(p){
-  let value=0
-  for(const u of this.owned)if(u.i===p.id&&!u.build&&u.hp>0&&!types[u.k].transient)value+=(types[u.k].cost||[]).reduce((a,b)=>a+b,0)
-  return value
+  const [economy,army]=standing(this,p.id)
+  return (economy+army)/scale
  }
  timeUp(){
   const live=this.players.filter(p=>!p.dead&&!p.forfeit)
   if(!live.length)return
   // Price each active seat once, before elimination clears any assets.
-  const totals=new Map(),investment=[]
+  const totals=new Map(),shares=standings(this),investment=[]
   for(const p of live){
    const key=this.alliance[p.id]
-   investment[p.id]=this.worth(p)
+   const [economy,army]=shares[p.id]
+   investment[p.id]=economy+army
    totals.set(key,(totals.get(key)||0)+investment[p.id])
   }
   if(totals.size<2)return
   const side=p=>totals.get(this.alliance[p.id])
-  for(const p of live)this.results?.deadline(p.id,investment[p.id],side(p))
+  for(const p of live)this.results?.deadline(p.id,investment[p.id]/scale,side(p)/scale)
   const best=live.reduce((a,b)=>side(b)>side(a)?b:a)
   for(const p of live)if(!this.allied(p.id,best.id)){
    p.forfeit=side(p)===side(best)?'lost the time-limit tiebreak':'was outscored at the time limit'
@@ -1829,7 +1830,11 @@ export class World{
  if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
  }}
- if(this.deadlineTick&&this.tick===this.deadlineTick)this.timeUp()
+ if(this.deadlineTick&&this.tick===this.deadlineTick){
+  // Last-tick producer losses take precedence over a win on points.
+  this.settleDefeats()
+  this.timeUp()
+ }
  // God mode holds every stock at its fixed amount, after the step's income.
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  this.settleDefeats()

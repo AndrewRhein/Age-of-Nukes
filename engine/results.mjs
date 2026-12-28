@@ -3,24 +3,8 @@
 import {types} from './roster.mjs'
 import {T} from './sim.mjs'
 import {unavailable} from './rules.mjs'
-
-// Same standing investment as the minimap. Count garrisons and hangars,
-// never planned sites, FPVs, stocks or queues. Round each category once.
-const weights=new Map(Object.values(types).map(d=>[d.k,{
- side:['Economy','Civil'].includes(d.category)?0:1,
- value:(d.cost||[]).reduce((sum,v)=>sum+v,0)/(d.squad||1)
-}]))
-const stranded=(w,u)=>u.inside&&!(w.ids[u.inside]?.hp>0)
-export function scores(w,i){
- const value=[0,0]
- for(const u of w.owned){
-  if(u.i!==i||u.build||u.hp<=0||types[u.k].transient)continue
-  if(stranded(w,u))continue
-  const weight=weights.get(u.k)
-  value[weight.side]+=weight.value
- }
- return value.map(v=>Math.floor(v/10))
-}
+import {scores,stranded} from './investment.mjs'
+export {scores}
 
 export const cityBuilding=d=>d.b&&!d.surface&&!['field','wall','reinforced','gate','pipe'].includes(d.k)
 const military=d=>!d.b&&!d.transient&&d.category!=='Civil'

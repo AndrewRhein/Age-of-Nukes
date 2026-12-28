@@ -1,0 +1,34 @@
+// Keep integer shares through team comparisons. A squad costs one order,
+// even when the soldiers are split between vehicles or some have fallen.
+import {types,members} from './roster.mjs'
+
+const gcd=(a,b)=>b?gcd(b,a%b):a
+const roster=Object.values(types)
+export const scale=roster.map(d=>members(d.k)).reduce((n,size)=>n*size/gcd(n,size),1)
+const weights=new Map(roster.map(d=>[d.k,{
+ side:['Civil','Economy'].includes(d.category)?0:1,
+ value:(d.cost||[]).reduce((a,b)=>a+b,0)*(scale/members(d.k))
+}]))
+
+export const stranded=(w,u)=>u.inside&&!(w.ids[u.inside]?.hp>0)
+
+// Return the counted type so the spectator table can tally units in the same pass.
+export function credit(w,u,pair){
+ const d=types[u.k]
+ if(u.build||u.hp<=0||d.transient||stranded(w,u))return
+ const weight=weights.get(u.k)
+ pair[weight.side]+=weight.value
+ return d
+}
+export function standing(w,i){
+ const pair=[0,0]
+ for(const u of w.owned)if(u.i===i)credit(w,u,pair)
+ return pair
+}
+export function standings(w){
+ const pairs=w.players.map(()=>[0,0])
+ for(const u of w.owned)credit(w,u,pairs[u.i])
+ return pairs
+}
+export const points=pair=>pair.map(v=>Math.floor(v/(10*scale)))
+export const scores=(w,i)=>points(standing(w,i))

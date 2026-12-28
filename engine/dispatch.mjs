@@ -1,19 +1,14 @@
 // This state belongs to World, including during a rewind. Nothing here uses
 // local wall time, a particular camera, or a seat's current network status.
 import {types} from './roster.mjs'
+import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
 
 export function startRecord(){
  return {kills:0,lost:0,buildings:0,damage:0,peak:0,income:0,spent:0,launches:0,intercepts:0}
 }
 export function sample(w){
- const point=w.players.map(()=>[0,0])
- for(const u of w.owned){
-  const d=types[u.k]
-  if(u.build||u.hp<=0||d.transient)continue
-  const side=d.category==='Civil'||d.category==='Economy'?0:1
-  point[u.i][side]+=(d.cost||[]).reduce((a,b)=>a+b,0)
- }
+ const point=standings(w).map(pair=>pair.map(v=>v/scale))
  w.timeline.push([w.tick,...point])
  // Bound the final packet even in marathon games.
  if(w.timeline.length>120){w.timeline=w.timeline.filter((_,i)=>i%2===0);w.interval*=2}

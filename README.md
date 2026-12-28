@@ -101,7 +101,7 @@ Enemy buildings remain where you last saw them under fog. A dim outline on the m
 
 The bottom-left command panel only shows commands for the current selection: a house offers Esc and Demolish, an enemy or a resource only Esc. With nothing selected it offers headquarters, idle workers, workers, army and production. The minimap corners offer idle workers at top left, headquarters and production at top right, all workers at bottom left, and the army and map filter at bottom right. Shift-click idle to select all idle workers. The resource strip retains its keyboard and mouse shortcuts.
 
-The scores above the map measure your current investment. Economy counts completed economy buildings and civilian units. Army counts other finished buildings, defenses, infrastructure and military units. Every ten resources of base cost are worth one point. Lost assets reduce the score. Embarked units count, while stockpiles, unfinished projects, queues and disposable drones do not. These scores have no effect on victory.
+The scores above the map measure your current investment. Economy counts completed economy buildings and civilian units. Army counts other finished buildings, defenses, infrastructure and military units. Every ten resources of base cost are worth one point. Each surviving rifleman counts for one fifteenth of a squad’s price. Each category rounds down once after adding all shares. Embarked units count while their carrier survives, while stockpiles, unfinished projects, queues and disposable drones do not. These scores have no effect on victory.
 
 ## Nation panel
 
@@ -199,7 +199,7 @@ After the whole match ends, click **Full results** on the F3 summary or press **
   - In Regicide, **Status** shows who kept their command tank or how they were eliminated. An eliminated commander can still share a team win.
   - In King of the Hill, **Best hold** shows the longest run for each side. Contested time pauses the clock. Separate captures do not add up.
   - In Wonder matches, compare each commander's best attempt, including projects later destroyed. **Build** shows construction time and **Held** shows time defended after completion. F3 counts the cost of every paid attempt under **Spent**.
-  - At a contested time limit, **Side value** shows the combined base cost of each side’s surviving, completed assets before score rounding. Hover for the commander’s contribution. Unspent resources and commanders already out are excluded. Ties go to the side with the lowest-numbered active seat among those tied.
+  - At a contested time limit, **Side value** shows the combined base cost of each side’s surviving, completed assets before score rounding. A commander who loses their last producer on the final tick is eliminated before this comparison. Squad shares count at full precision and display to two decimal places when needed. Hover for the commander’s contribution. Unspent resources and commanders already out are excluded. Ties go to the side with the lowest-numbered active seat among those tied.
 - **Military** counts surviving ground, air and naval units and military losses, including units lost in transports. Forces cleared on elimination do not count as losses.
 - **Economy** totals deliveries, fishing, trade, pumped oil and tax income. Starting supplies, refunds and market purchases are excluded.
 - **Technology** shows when each era began. **Known / total** uses the same national limits as F5 and includes starting upgrades. **Researched** counts only upgrades completed during the match.

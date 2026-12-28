@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {World,types,T,nations} from '../engine/sim.mjs'
 import {clone} from '../engine/clone.mjs'
-import {brief} from '../engine/dispatch.mjs'
+import {brief,sample} from '../engine/dispatch.mjs'
 import {modeRules} from '../engine/lobby.mjs'
 import {Results,scores} from '../engine/results.mjs'
 
@@ -265,6 +265,80 @@ console.log('Pass: frozen standings, military losses, income, technology, draws 
  assert.equal(tie.win,0)
  assert.equal(tie.results.rows[1].reason,'lost the time-limit tiebreak')
  assert.deepEqual(tie.results.rows.slice(0,4).map(r=>r.timeValue),Array(4).fill(base[2]+base[3]))
+}
+// A full squad adds exactly one order's price on every surface. The
+// per-soldier share is fractional, so rounding before the sum loses a point.
+{
+ const w=game(),p=w.players[0],before=w.worth(p),army=scores(w,0)[1]
+ const initial=w.timeline[0][1][1],price=types.rifle.cost.reduce((a,b)=>a+b)
+ const squad=Array.from({length:types.rifle.squad},()=>w.add(0,'rifle',80,80))
+ sample(w)
+ assert.equal(w.worth(p),before+price)
+ assert.equal(w.timeline.at(-1)[1][1],initial+price)
+ assert.equal(scores(w,0)[1],Math.floor((initial+price)/10))
+ assert.equal(scores(w,0)[1]-army,34)
+ const carrier=w.add(0,'apc',80,80)
+ squad[0].inside=carrier.id
+ assert.equal(w.worth(p),before+price+types.apc.cost.reduce((a,b)=>a+b))
+ carrier.hp=0
+ sample(w)
+ const survivors=price*(squad.length-1)/squad.length
+ assert(Math.abs(w.worth(p)-before-survivors)<1e-9)
+ assert(Math.abs(w.timeline.at(-1)[1][1]-initial-survivors)<1e-9)
+}
+// At current prices, two riflemen and a scout beat a medic by 1/3.
+// A rounded tie here would give victory to the wrong seat.
+{
+ const w=game(2,{victory:'time',minutes:5})
+ w.add(0,'medic',80,80)
+ for(const k of ['scout','rifle','rifle'])w.add(1,k,90,90)
+ w.recount()
+ w.tick=w.deadlineTick-1
+ const replay=clone(w)
+ advance(w)
+ assert.equal(w.win,1)
+ const [a,b]=w.results.rows
+ assert.equal(a.total,b.total)
+ assert(Math.abs(b.timeValue-a.timeValue-1/3)<1e-9)
+ advance(replay)
+ assert.deepEqual(replay.results.rows,w.results.rows)
+}
+// Team Islands: one side splits the same three soldiers between allies.
+{
+ const w=game(4,{map:7,victory:'time',minutes:5})
+ for(const i of [0,2,2,1,1,1])w.add(i,'rifle',80,80)
+ w.recount()
+ w.tick=w.deadlineTick-1
+ advance(w)
+ assert.equal(w.win,0)
+ assert.equal(new Set(w.results.rows.map(r=>r.timeValue)).size,1)
+ assert.equal(w.results.rows[1].reason,'lost the time-limit tiebreak')
+}
+// A passenger cannot win after the carrier goes down at full time.
+{
+ const w=game(2,{victory:'time',minutes:5})
+ const carrier=w.add(1,'apc',80,80)
+ w.add(1,'rifle',80,80).inside=carrier.id
+ w.recount()
+ carrier.hp=0
+ w.tick=w.deadlineTick-1
+ advance(w)
+ assert.equal(w.win,0)
+ assert.equal(w.results.rows[1].reason,'lost the time-limit tiebreak')
+}
+// The side with the more expensive army loses its last producer on the
+// deadline. It cannot eliminate the surviving opponent on points.
+{
+ const w=game(2,{victory:'time',minutes:5})
+ w.add(0,'superTank',80,80)
+ w.recount()
+ for(const u of w.owned)if(u.i===0&&types[u.k].producer)u.hp=0
+ assert(w.worth(w.players[0])>w.worth(w.players[1]))
+ w.tick=w.deadlineTick-1
+ advance(w)
+ assert.equal(w.win,1)
+ assert.equal(w.results.rows[0].reason,'lost the last unit producer')
+ assert(w.results.rows.every(r=>!('timeValue' in r)))
 }
 // A concession on the last tick leaves no opposing side to score.
 {
