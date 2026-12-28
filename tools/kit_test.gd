@@ -213,7 +213,7 @@ func test():
      return
    u[9]=0
    vis.update(u,.016,.34,true)
-   if rig.has("work") or (m.get("flat",false) and rig.sprite.material_override.get_shader_parameter("sheet")!=vis.textures[rig.model.texture]) or (not m.get("flat",false) and (rig.has("sprite") or not rig.parts[0].visible)):
+   if rig.has("work") or (m.get("flat",false) and rig.sprite.material_override.get_shader_parameter("crops" if k=="field" else "sheet")!=vis.textures[rig.model.texture]) or (not m.get("flat",false) and (rig.has("sprite") or not rig.parts[0].visible)):
     printerr("Temporary art left on completed building ",k)
     quit(56)
     return
@@ -283,7 +283,7 @@ func test():
        printerr("Mount extends past lot ",k)
        quit(57)
        return
-   if k=="field" and not rig.sprite.material_override.get_shader_parameter("projected_ground"):
+   if k=="field" and rig.sprite.material_override.shader!=preload("res://farmland.gdshader"):
     quit(41)
     return
    var limit=(6 if k=="gate" else vis.db.types[k].size)+.001

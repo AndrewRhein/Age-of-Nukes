@@ -110,8 +110,8 @@ export function resetBuckets(index){
  index.used.length=0
  return index.cells
 }
-// 160 two-tile buckets cover the 312-tile Huge map without wrapping rows.
-export const STRIDE=160
+// Include a margin for neighbors on the 448-tile battlefield.
+export const STRIDE=228
 export function bucketIndex(){
  return {cells:new Array(STRIDE*STRIDE),used:[]}
 }

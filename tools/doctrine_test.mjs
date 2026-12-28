@@ -142,9 +142,11 @@ near(s(DE,'arty').range,types.arty.range*1.1);near(s(DE,'arty').cost[2],types.ar
 {
  const w=match(DE),p=w.players[0];setEpoch(p,2);assert.equal(tier(p,'bomber'),1);assert.equal(tier(p,'tank'),2)
  const mill=w.add(0,'mill',60.5,60.5),works=w.add(0,'works',70.5,60.5);w.add(0,'armory',80.5,60.5);w.recount()
- assert(w.orders(mill).includes('superTank')&&w.orders(works).includes('superArty'))
+ const fort=w.add(0,'fort',90.5,60.5);w.recount()
+ assert(!w.orders(mill).includes('superTank')&&!w.orders(works).includes('superArty'))
+ assert(w.orders(fort).includes('superTank')&&w.orders(fort).includes('superArty'))
  w.command(0,{kind:'train',ids:[mill.id],what:'lightTank'});assert.equal(mill.q.length,0)
- w.command(0,{kind:'train',ids:[mill.id],what:'superTank'});assert.equal(mill.q.length,1)
+ w.command(0,{kind:'train',ids:[fort.id],what:'superTank'});assert.equal(fort.q.length,1)
  for(const k of ['lightTank','lav','mortar'])assert(banned(DE,k)&&requirement(p,types[k],types))
  const field=w.add(0,'airport',60.5,90.5);w.recount();p.cap=500
  for(let n=0;n<6;n++)w.command(0,{kind:'train',ids:[field.id],what:'bomber'})

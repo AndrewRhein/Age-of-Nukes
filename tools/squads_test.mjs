@@ -19,7 +19,10 @@ const before=p.used
 w.command(0,{kind:'train',what:'rifle',ids:[camp.id]})
 assert.equal(p.pending,10,'a squad holds 10 population while it trains')
 run(w,40)
-const squad=w.owned.find(u=>u.sq)
+const squad=w.owned.find(u=>u.sq&&u.home===camp.id)
+const guards=w.owned.filter(u=>u.k==='rifle'&&u.i===0&&!u.home)
+assert.equal(guards.length,3)
+assert.deepEqual(w.selection(0,{ids:[guards[0].id]}),guards)
 assert(squad,'a squad left the barracks')
 const sq=squad.sq
 assert.equal(alive(w,sq).length,15)
@@ -60,8 +63,8 @@ assert.equal(kept.filter(u=>u.job==='move').length,9)
 // A tank round throws soldiers around its target off their feet.
 {
  const f=new World({players:[{name:'A',civ:1},{name:'B',civ:1}],map:0,seed:3},true)
- const crowd=[]
- for(let i=0;i<9;i++){const u=f.add(1,'rifle',100+(i%3)*1.04,100+Math.floor(i/3)*1.04);u.sq=1;crowd.push(u)}
+ const crowd=[],blastSquad=f.newSquad()
+ for(let i=0;i<9;i++){const u=f.add(1,'rifle',100+(i%3)*1.04,100+Math.floor(i/3)*1.04);u.sq=blastSquad;crowd.push(u)}
  const tank=f.add(0,'tank',106,101.04)
  f.recount()
  f.command(0,{kind:'go',ids:[tank.id],target:crowd[4].id,x:10104,y:10104})
@@ -157,4 +160,26 @@ for(const count of [15,9]){
  assert.equal(soldier.route[0].convoy,convoy)
  assert(m.slice(1).every(u=>u.job==='advance'&&u.route.length===1))
  console.log('Pass: break off a chase and resume the original attack-move before queued orders')
+}
+
+// A front rank stopping at maximum range used to screen its own back ranks.
+// Test both a designated target and a target picked up on the march.
+for(const manual of [false,true]){
+ const field=new World({players:[{civ:1},{civ:1}],map:0,seed:3})
+ field.land.fill(1);field.fields.fill(0);field.block.fill(0);field.wild=[]
+ const sq=field.newSquad()
+ const line=Array.from({length:15},(_,i)=>Object.assign(field.add(0,'rifle',70+i%5*.76,100+Math.floor(i/5)*.76),{sq}))
+ const target=field.add(1,'heavyTank',92,102)
+ target.stance='passive';target.hp=target.max=100000
+ field.recount()
+ field.command(0,{kind:'go',ids:[line[0].id],x:11500,y:10000,attack:true,...manual?{target:target.id}:{}})
+ let max=0
+ for(let t=0;t<180;t++){
+  field.step()
+  const cx=line.reduce((s,u)=>s+u.x,0)/line.length,cy=line.reduce((s,u)=>s+u.y,0)/line.length
+  max=Math.max(max,...line.map(a=>Math.hypot(a.x-cx,a.y-cy)))
+ }
+ assert(max<2.8,'Open-ground formation spread '+max)
+ assert(line.every(u=>u.fired>0),'The back ranks never reached firing range')
+ console.log('Pass: all fifteen riflemen fired on',manual?'direct attack':'attack-move','with max radius',max.toFixed(2))
 }

@@ -98,10 +98,25 @@ func test():
    check(tubes.size()==24,"Incomplete dorsal bank")
   if k=="sub":check(not rig.has("hatch") and shot.style=="torpedo" and shot.a.y==shot.b.y,"Torpedo used deck launch")
   vis.fx.clear()
- var turret={"tile":game.db.catalog.guard,"frame":game.db.catalog.guard.anim.start}
- var guard=vis.defense_tip(turret,"guard")
- turret.frame+=4
- check(guard.distance_to(vis.defense_tip(turret,"guard"))>.3,"Guard tip ignored scan")
+ for k in ["guard","fort","coastal"]:
+  var row=actor(880,k,20.,20.)
+  vis.update(row,.1,0.,true)
+  var site=vis.objs[880]
+  var shot={"from":880,"k":k,"x":20.,"y":20.,"tx":28.,"ty":20.,"angle":0.}
+  var tip=vis.muzzle(shot)
+  shot.tx=12.
+  var opposite=vis.muzzle(shot)
+  check(tip.x-opposite.x>.9,k+" muzzle did not follow the gun")
+  if k=="fort":check(tip.y>2.6,"Fortress gun too low")
+  var part=site.parts[1]
+  var rest=part.position
+  vis.update(row,.05,.05)
+  check(rest.distance_to(part.position)>.01,k+" recoil missing")
+  vis.remove(880)
+ var hero=actor(885,"president",21.,20.)
+ vis.update(hero,.1,0.,true)
+ check(vis.objs[885].actor[1].size()==2,"Hero legs")
+ vis.remove(885)
  # The strike is public: it plays even with the camera elsewhere.
  game.waiting_fx=[{"k":"silo","t":10,"x":20.,"y":20.,"nuclear":true,"radius":10.}]
  game.dispatch_effects()

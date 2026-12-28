@@ -367,7 +367,7 @@ func present(u,dt:float,time:float):
   if not rig.has("place"):adopt(rig,u,vis.unit_defs.pipe)
   rig.row=u
  if rig.has("place"):feed(rig)
- elif rig.model and rig.model.get("flat",false) and rig.has("tile") and not rig.tile.has("anim") and u[9]<=0:rig.row=u
+ elif rig.model and rig.model.get("flat",false) and rig.has("tile") and not rig.tile.has("anim") and not rig.has("mount") and u[9]<=0:rig.row=u
 
 # Soldiers and hulls: one unit, one step of the match, from row a to row b.
 # Answers false for a unit that needs present() instead.
@@ -549,8 +549,7 @@ func advance(now:float):
  RenderingServer.global_shader_parameter_set("battle_clock",now)
  for rig in followers.values():sync(rig)
 
-# Health bars and selection rings. The bar shows on whatever is hurt, picked
-# or under the pointer, as for the other units in main.gd.
+# Only selected units own a health bar, regardless of team or damage.
 var picked={}
 var pointed=-1
 var home_seat=0
@@ -558,8 +557,8 @@ func mark(rig,u):
  var p=rig.get("place")
  if p==null or p.kind==OTHER:return
  var id=int(u[0])
- var chosen=picked.has(id) or id==pointed
- if not chosen and u[7]>=u[8]:
+ var chosen=picked.has(id)
+ if not chosen:
   if p.mark>=0:
    marks.give(p.mark)
    p.mark=-1

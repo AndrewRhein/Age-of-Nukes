@@ -28,9 +28,9 @@ const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=6,PAINT=5
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS]]
 // The bridge version tracks the movement rules of the underlying build.
-// Keep the separate mode format in the packed options. Earlier decoders
-// reject the excess digit and we reject their codes at the same version.
-const FORMAT=2n
+// Rule 3 reserves the full payload for six sizes and eleven maps.
+// Older decoders reject the leading rule digit.
+const FORMAT=0n
 // Team and nation of one seat. With up to 12 nations all seats together fit in
 // one digit more than there are seats, with more they need a few extra. Every
 // number of seats has a length of its own, so the length tells how many there are.
@@ -67,7 +67,7 @@ export function normalize(o){
 // differently, even on the same bridge version. 0 predates queued work,
 // 1 builds cardinal walls only, 2 supports diagonal walls and gates.
 const RULE_DIGIT=BASE**BigInt(HEAD-1)
-const BUILD_RULES=2n
+const BUILD_RULES=3n
 export function encode(o){
  const v=normalize(o)
  const options=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)

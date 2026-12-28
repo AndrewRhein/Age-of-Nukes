@@ -30,7 +30,11 @@ export function deploy(w,p){
  for(const [site,units] of [['camp',['rifle','rifle','rifle','rifle','rocket','mg']],
   ['mill',['lightTank','lightTank','tank']],['works',['arty']]]){
   const producers=facilities.filter(a=>a.k===site)
-  units.forEach((k,i)=>w.spawn(producers[i%producers.length],issue(p.civ,k)))
+  let sq
+  units.forEach((k,i)=>{
+   const u=w.spawn(producers[i%producers.length],issue(p.civ,k))
+   if(u?.k==='rifle')u.sq=sq??=w.newSquad()
+  })
  }
 }
 
@@ -62,9 +66,15 @@ export function front(w){
    else u.stance='stand'
    return u
   }
+  const sections=new Map()
   for(let r=0;r<3;r++)for(let j=-7;j<=7;j++){
    const k=r===2&&j%3===0?'rocket':r===1&&j%4===0?'mg':'rifle'
-   unit(k,2.95+r*.94,j*1.14+r*.23,r!==1)
+   const u=unit(k,2.95+r*.94,j*1.14+r*.23,r!==1)
+   if(u.k==='rifle'){
+    const section=Math.floor((j+7)/5)+(r===1?3:0)
+    if(!sections.has(section))sections.set(section,w.newSquad())
+    u.sq=sections.get(section)
+   }
   }
   for(const [j,k] of ['lightTank','tank','heavyTank','tank','lightTank'].entries())
    unit(k,6.65,(j-2)*4.13,true)

@@ -998,7 +998,48 @@ function buildingCast(name,e,variant,tile,footprint,center,fit){
  }
  return machine(name,batches,{},1)
 }
-function standardSites(types,catalog){
+// Use the source weapon itself as a separate mesh. Reuse each nation's
+// materials, footprint, construction frames and ruins. X is barrel forward.
+function gunSite(k,e,tile,encode){
+ const id=e.variants[0].id
+ const m=loadStandard(own?.prefix&&id.startsWith(own.prefix)?id.slice(own.prefix.length):id)
+ const gun=m.root.getObjectByName(k==='coastal'?'gun':'turret')
+ if(!gun)return
+ const bounds=new THREE.Box3()
+ m.root.traverseVisible(o=>{if(o.isMesh)bounds.union(new THREE.Box3().setFromObject(o))})
+ const center=bounds.getCenter(new V()).setY(bounds.min.y)
+ if(k==='fort')m.root.scale.y*=1.62
+ gun.rotation.y=0
+ gun.userData.part='turret'
+ m.root.updateMatrixWorld(true)
+ const pivot=gun.getWorldPosition(new V())
+ const offset=arr(pivot.clone().sub(center).multiplyScalar(e.scale))
+ const batches=collect(m,e.scale,center,{turret:pivot},(_,names)=>names.includes('turret')?'turret':'body',.009)
+ const v=batches.turret.vertices
+ // Keep the complete traverse (including the breech) over the lot.
+ let radial=0
+ for(let i=0;i<v.length;i+=3)radial=Math.max(radial,Math.hypot(v[i],v[i+1]))
+ const fit=Math.min(1,(Math.max(...tile.footprint)/2-Math.max(Math.abs(offset[0]),Math.abs(offset[2]))-.005)/radial)
+ for(let i=0;i<v.length;i+=3){v[i]*=fit;v[i+1]*=fit}
+ let x=-Infinity,y=0,z=0,n=0
+ for(let i=0;i<v.length;i+=3)x=Math.max(x,v[i])
+ for(let i=0;i<v.length;i+=3)if(v[i]>x-.012){y+=v[i+2];z+=v[i+1];n++}
+ const tip=[x,y/n,z/n],keys=['body','turret'],offsets={turret:offset}
+ // Clear the old portrait before replacing the standing sprite.
+ const left=(tile.portrait%16)*side,top=Math.floor(tile.portrait/16)*side
+ for(let y=top;y<top+side;y++)atlas.data.fill(0,(y*atlas.width+left)*4,(y*atlas.width+left+side)*4)
+ const frame=raster(atlas,tile.portrait,side,batches,offsets,0,null,1,Infinity,true)
+ const cast=machine(sunKey(k+'-mounted'),{body:batches.body},{},1)
+ const frames=[keys.map(key=>[encode(simplify(batches[key],.008)),...offsets[key]||[0,0,0]])]
+ if(k==='fort'&&tile.fire)tile.fire=tile.fire.map(([x,y,z])=>[x,y*1.62,z])
+ delete tile.texture
+ delete tile.cols
+ delete tile.rows
+ delete tile.anim
+ delete tile.flat
+ Object.assign(tile,frame,{cast,keys,frames,tip,tipPart:1,turret:true,emplacement:true,s:1,recoil:.075,slot:tile.portrait})
+}
+function standardSites(types,catalog,encode){
  const skins={}
  for(const [key,e] of Object.entries(sprites)){
   const k=e.game
@@ -1028,6 +1069,7 @@ function standardSites(types,catalog){
    t.cast=buildingCast(sunKey(key+'-'+row),e,e.variants[row],t,dims,center,fit)
   })
   const tile={kit:true,flat:true,name:e.name,source:standard+'/'+e.variants[0].id,...variants[0],portrait,footprint,tip:null,turret:false}
+  if(['guard','fort','coastal'].includes(k))gunSite(k,e,tile,encode)
   if(e.skin){(skins[k]??=[]).push(tile);continue}
   if(variants.length>1)tile.variants=variants.map(v=>({...v,portrait}))
   if(k==='gate')tile.turnedRuin=variants[1].ruin
@@ -1043,7 +1085,7 @@ export function bakeKit(types,catalog,encode){
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,mounts)
  }
  infantry(catalog,"rifle")
- standardSites(types,catalog)
+ standardSites(types,catalog,encode)
  pipeline(catalog,encode)
  facilities(types,catalog,encode)
  droneModel(catalog,encode)
@@ -1078,7 +1120,7 @@ export function bakeNation(nation,types,catalog,encode){
  const share='shared-'+own.key,top='tops-'+own.key
  for(const [folder,list] of [[own.folder,own.vehicles],[own.folder,own.planes],...builds?[[standard,guns]]:[]])
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,{})
- if(builds){standardSites(types,catalog);facilities(types,catalog,encode)}
+ if(builds){standardSites(types,catalog,encode);facilities(types,catalog,encode)}
  submarines(catalog,encode)
  warships(types,catalog,encode)
  freight(types,catalog,encode)

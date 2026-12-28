@@ -6,17 +6,17 @@ import {World,nations,rng} from '../engine/sim.mjs'
 // Valid rooms from before workers resumed gathering after Shift builds.
 // Even a shared PC protocol cannot mix these simulation rules.
 {
- const optionsAndColors=['cw5JZ00000','u9sNHWPqCF']
+ const optionsAndColors=['1DMMD00000','QgkNPWPqCF']
  const full={map:7,size:3,mode:1,level:2,resources:3,era:2,pop:2000,victory:'time',minutes:90,
   reveal:2,speed:2,seats:Array.from({length:12},(_,j)=>({civ:7,team:6,color:11-j}))}
  const rooms=[{seats:[{civ:0},{civ:1}]},full]
  for(const [i,o] of rooms.entries()){
   const code=encode(o)
-  assert.equal(code[0],'2')
+  assert.equal(code[0],'3')
   assert.equal(code.slice(1,11),optionsAndColors[i])
   assert.equal(decode('0'+code.slice(1)),null,'old worker rules accepted')
   assert.equal(decode('1'+code.slice(1)),null,'cardinal-only wall rules accepted')
-  assert.equal(decode('3'+code.slice(1)),null,'unknown build rules accepted')
+  assert.equal(decode('2'+code.slice(1)),null,'unknown build rules accepted')
   assert.equal(decode(code.slice(0,6)+'zzzzz'+code.slice(11)),null,'invalid colour order accepted')
   assert.equal(decode(code).humans,o.seats.length)
  }

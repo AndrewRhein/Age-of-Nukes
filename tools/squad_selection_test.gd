@@ -92,6 +92,8 @@ func run():
  await process_frame
  await process_frame
  check(g.deck.buttons.map(func(b):return b[1])==[["select",1],["select",3],["select",5]],"Wrong squad portrait targets")
+ var edges=g.squad_rings(true)
+ check(edges.size()==2 and edges[0][0].is_equal_approx(edges[0][-1]),"Expected one closed perimeter per squad")
  var rings=g.squad_rings()
  check(rings.size()==2 and is_equal_approx(rings[0].x,11.) and rings[0].z>1.3,"Expected two enclosing rings")
  var moved=first.duplicate()
@@ -125,6 +127,18 @@ func run():
  g.choose(Vector2(6,0))
  g.deck.selection_rows()
  check(g.selected==[6] and not g.squad_rings() and not g.deck.squad_totals,"Enemy inspection should stay individual")
+ var hero=g.soldier(29,0,10.)
+ hero[1]="president"
+ g.selected=[29]
+ g.deck.activate("airstrike",false)
+ check(g.intent=="airstrike","Strike did not arm")
+ g.order(Vector2(50.,20.),0)
+ check(g.intent=="airstrike","Out-of-range click lost targeting")
+ g.order(Vector2(12.,10.),0)
+ check(g.sent.data.what=="airstrike" and g.sent.data.x==1200 and not g.intent,"No strike order")
+ hero[23]=445
+ g.deck.activate("airstrike",false)
+ check(not g.intent,"Hero power rearmed while cooling down")
  g.hud.free()
  g.free()
  if not failures:print("Pass: squad clicks, box, orders, roster, rings, groups, casualties and arrivals")
