@@ -1,0 +1,112 @@
+extends SceneTree
+
+# Use the real dispatch queue, flight clock, smoke and body pool. Stand-in
+# meshes keep the test independent of the desktop model bake.
+class TestView extends "res://visuals.gd":
+ func _init(world):
+  scene=world
+  mapn=312
+  fx=preload("res://projectiles.gd").new(world,null,[StandardMaterial3D.new()],[],{})
+  for key in ["shell","bomb","bullet"]:fx.bodies[key]=BoxMesh.new()
+
+var failures=0
+func check(ok,reason):
+ if not ok:
+  failures+=1
+  printerr(reason)
+
+func _initialize():call_deferred("run")
+func run():
+ var game=preload("res://main.gd").new()
+ root.add_child(game.world)
+ game.vis=TestView.new(game.world)
+ game.sound=false
+ game.size=Vector2(1024,600)
+ game.zoom=1.
+ game.focus=Vector2(290,290)
+ for stress in [false,true]:
+  game.session={"stress":stress}
+  check_burst(game,stress)
+ check_crossing(game)
+ check_capacity(game)
+ for n in [game.camera,game.hud,game.chart,game.dash,game.lens,game.ui,game.civ_files]:
+  if n:n.free()
+ game.free()
+ if not failures:print("Pass: bomb and artillery release, crowded flight, impact, pooling and camera crossings on Huge")
+ quit(1 if failures else 0)
+
+func shot(k,x=290.,z=290.):
+ var event={"from":1,"t":10,"k":k,"seat":0,"angle":0.,"x":x,"y":z,"tx":x+4.,"ty":z}
+ if k=="bomber":event.merge({"flight":8,"sky":true,"bomb":true})
+ elif k=="arty":event.flight=12
+ return event
+
+func step(game,tick):
+ game.motion.cursor=tick
+ game.vis.fx.set_clock(tick*.1)
+ game.dispatch_effects()
+ game.vis.fx.advance()
+
+func check_burst(game,stress):
+ var fx=game.vis.fx
+ var limit=120 if stress else 280
+ # Exercise both launch orders relative to the automatic weapons.
+ game.waiting_fx=[shot("bomber")]
+ step(game,10)
+ check(fx.rounds.size()==1,"Missing release")
+ if not fx.rounds:return
+ var bomb=fx.rounds[0]
+ check(bomb.node.visible and bomb.node.position.is_equal_approx(bomb.a),"Bomb release position")
+ for i in 100:game.waiting_fx.append(shot("mg"))
+ game.waiting_fx.append(shot("arty"))
+ step(game,11)
+ var shells=fx.rounds.filter(func(r):return r.style=="artillery")
+ check(shells.size()==1,"Artillery dropped after burst")
+ check(fx.rounds.size()<=limit,"Round budget exceeded")
+ for i in 100:game.waiting_fx.append(shot("mg"))
+ step(game,14)
+ check(fx.rounds.size()<=limit,"Round budget exceeded after repeated burst")
+ check(bomb.node and bomb.node.visible and bomb.node.position.y<bomb.a.y and bomb.node.position.y>bomb.b.y,"Bomb lost during burst")
+ if shells:
+  var shell=shells[0]
+  check(shell.node and shell.node.visible and shell.node.position.y>shell.a.y,"Shell lost in flight")
+ game.waiting_fx=[{"k":"bomber","x":294.,"y":290.,"impact":true,"t":18},{"k":"arty","x":294.,"y":290.,"impact":true,"t":22}]
+ step(game,18)
+ check(bomb.node==null and fx.pool.has("bomb") and fx.pool.bomb.size()==1,"Bomb body not recycled")
+ check(fx.flashes.any(func(f):return f[0].x==294. and is_equal_approx(f[1],1.8)),"Missing bomb impact")
+ if shells:check(shells[0].node and shells[0].node.visible,"Shell ended with bomb")
+ step(game,22)
+ check(fx.rounds.is_empty() and fx.pool.has("shell") and fx.pool.shell.size()==1,"Shell not recycled at impact")
+ check(fx.flashes.any(func(f):return f[0].x==294. and is_equal_approx(f[1],2.2)),"Missing shell impact")
+ step(game,80)
+
+func check_crossing(game):
+ game.session.stress=false
+ game.zoom=3.
+ game.focus=Vector2(287.,287.)
+ var arc=shot("arty",282.,298.)
+ arc.tx=298.
+ arc.ty=282.
+ check(not game.on_screen(Vector2(arc.x,arc.y),90) and not game.on_screen(Vector2(arc.tx,arc.ty),90),"Crossing fixture must have offscreen ends")
+ game.waiting_fx=[arc,shot("arty",20.,20.)]
+ step(game,16)
+ var live=game.vis.fx.rounds
+ check(live.size()==1 and live[0].a.x>280. and live[0].node.visible,"Crossing shell culled or distant shot retained")
+ if live.size()==1 and live[0].node:
+  var pos=live[0].node.position
+  check(Rect2(Vector2.ZERO,game.size).has_point(game.screen(Vector2(pos.x,pos.z),pos.y)),"Arc never entered view")
+ step(game,30)
+
+func check_capacity(game):
+ var fx=game.vis.fx
+ var a=Vector3(290,3,290)
+ var b=Vector3(294,.14,290)
+ for i in 280:fx.fire(a,b,"bomber")
+ var first=fx.rounds.front()
+ var second=fx.rounds[1]
+ fx.fire(a,b,"mg")
+ check(fx.rounds.size()==280 and is_same(fx.rounds.front(),first) and fx.rounds.back().style=="bomb","Direct fire displaced a full indirect volley")
+ fx.fire(a,b,"arty")
+ check(fx.rounds.size()==280 and is_same(fx.rounds.front(),second) and fx.rounds.back().style=="artillery","Full indirect volley must still respect the cap")
+ fx.advance(2.)
+ check(fx.rounds.is_empty(),"Expired volley retained")

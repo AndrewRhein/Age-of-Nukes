@@ -637,7 +637,16 @@ func dispatch_effects():
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
   # A worker's tool swing has no round to draw.
   if f.get("melee",false):continue
-  if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):continue
+  if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):
+   if not f.has("flight") or not f.has("tx"):continue
+   # Both endpoints can be off screen while the arc passes through
+   # the view. Bound its ground track and allow for muzzle height and
+   # the six-tile apex. Only consider launches already sent under fog.
+   var source=Vector2(f.x,f.y)
+   var target=Vector2(f.tx,f.ty)
+   var path=Rect2(screen(source),Vector2.ZERO).expand(screen(target))
+   path=path.expand(screen(source,9.)).expand(screen(target,9.))
+   if not path.grow(90.).intersects(Rect2(Vector2.ZERO,size)):continue
   var born=f.t*.1
   if f.get("impact",false):
    vis.fx.blast(Vector3(f.x,0.,f.y),f.k,born)
@@ -652,11 +661,12 @@ func dispatch_effects():
    if f.get("sky",false):end.y=f.get("height",2.5)
    effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else 1.12,f.t])
    continue
-  if session.stress and vis.fx.rounds.size()>=120:continue
+  if session.stress and vis.fx.rounds.size()>=120 and not f.has("flight"):continue
   var start=vis.muzzle(f)
   var to_air=f.get("toAir",false)
   var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
   var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t),"launcher":vis.launcher_length(f)}
+  if session.stress:opts.stress=true
   if f.get("bomb",false):
    opts.style="bomb"
    opts.flight=.1*f.flight

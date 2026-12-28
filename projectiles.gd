@@ -210,7 +210,16 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
    else:r.to=0
   rounds.append(r)
   made.append(r)
- while rounds.size()>280:release(rounds.pop_front())
+ # A burst of tracers should not erase a bomb or shell midway through
+ # its flight. Walk past protected rounds only once for the whole burst.
+ var limit=120 if opts.get("stress",false) else 280
+ var victim=0
+ while rounds.size()>limit:
+  while victim<rounds.size() and indirect(rounds[victim].style):victim+=1
+  # If every slot holds indirect fire, retire the oldest as before.
+  if victim==rounds.size():victim=0
+  release(rounds[victim])
+  rounds.remove_at(victim)
  return made
 
 # Explosion where an indirect round, a bomb or the strategic strike lands.
