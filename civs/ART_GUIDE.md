@@ -18,7 +18,7 @@ These are existing source PNGs for the **tank factory**, before the game adds it
 
 | North Pole | Silverback Empire | Wild West |
 |---|---|---|
-| ![Toy factory with striped stacks](north-pole/buildings/toy_factory.png) | ![Workshop with a giant wrench](silverback-empire/buildings/workshop.png) | ![Western workshop with a tracked vehicle](wild-west/buildings/workshop.png) |
+| ![Toy factory with striped stacks](north-pole/buildings/toy_factory.png) | ![Foundry with two gorilla-powered bellows](silverback-empire/buildings/foundry.png) | ![Western workshop with a tracked vehicle](wild-west/buildings/workshop.png) |
 
 ## Buildings
 
@@ -43,7 +43,7 @@ Use the original reference pictures when briefing a renderer. A plausible-lookin
 
 ## Vehicles, ships and aircraft
 
-Study the [shared vehicle reference](../vehicle-models/reference-bradley.html) for panel breaks, sloped armor and trim. Use [Silverback tank](silverback-empire/models/silverback_tank.glb), [helicopter](silverback-empire/models/coconut_copter.glb) and [freight vehicle](silverback-empire/models/banana_cart.glb) for custom file structure.
+Study the [shared vehicle reference](../vehicle-models/reference-bradley.html) for panel breaks, sloped armor and trim. Use [Silverback tank](silverback-empire/models/rhino.glb), [helicopter](silverback-empire/models/beetlecopter.glb) and [freight vehicle](silverback-empire/models/capybara.glb) for custom file structure.
 
 - Supply a 3D GLB in `models/`. Use a recognizable outline and clear material boundaries. A few strong shapes survive movement better than dense fine noise. The [importer](../tools/glb.mjs) reads triangle meshes, material colors, vertex colors and embedded PNG/JPEG textures. It does not play authored animation clips.
 - In the exported file, +X is forward and +Y is up. Use `facing` to correct orientation. Center the hull, put wheels or track bottoms on the ground and set the ship waterline at Y = 0. Check that a tiny stray part has not lifted the vehicle.
