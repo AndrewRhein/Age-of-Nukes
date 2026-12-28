@@ -10,7 +10,11 @@ class Art:
    textures[k]=load("res://art/"+k+".webp")
  func model_for(_k,_civ):return null
 
-var game=preload("res://main.gd").new()
+class PanelGame extends "res://main.gd":
+ var sent=[]
+ func send(packet):sent.append(packet)
+
+var game=PanelGame.new()
 var deck
 var draws=0
 
@@ -55,15 +59,50 @@ func check_facilities():
  # scout dogs train there. Optics must still appear once, at its new site.
  return producers.count("sensors@annex")==1 and producers.count("worker@hq")==1 and producers.filter(func(x):return x.begins_with("sensors@")).size()==1
 
+# A custom nation can get a different discount from China's. Exercise
+# both the price under the icon and the final check before ordering.
+func check_prices():
+ var saved=game.state
+ game.sent.clear()
+ game.state=saved.duplicate(true)
+ game.sound=false
+ var d=deck.db.types.guns
+ var full=d.prices[deck.faction].duplicate()
+ var site=[42,"armory",0,12.,14.,0,0,100,100,0,0,0,false,false,0,"idle",0,["guns"],[]]
+ deck.producers=[site]
+ game.state.researchPrices={"guns":[0,0,143,53]}
+ game.state.stock=[0,0,142,53,0]
+ if deck.prices(d)!=[0,0,143,53] or deck.blocked("guns")!="Need 1 steel":return false
+ deck.train("guns",1)
+ if game.sent:return false
+ game.state.stock[2]+=1
+ if deck.blocked("guns"):return false
+ deck.train("guns",1)
+ if game.sent.size()!=1 or game.sent[0].data.what!="guns":return false
+ # Following another player and rewinding can replace prices at the same tick.
+ game.state.researchPrices={"guns":[0,0,95,35]}
+ if deck.prices(d)!=[0,0,95,35]:return false
+ game.state.researchPrices={}
+ if deck.prices(d)!=full or d.prices[deck.faction]!=full:return false
+ deck.producers=[]
+ game.state=saved
+ return true
+
 func check():
  game.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  game.page="game"
  game.vis=Art.new()
+ # Exercise local custom nations when present, without reading player data.
+ var civs=preload("res://civs.gd")
+ var custom=civs.baked()
+ if custom:
+  civs.join(game.db)
+  game.vis.textures.flags=civs.flags(game.db,game.vis.textures.flags)
  game.session={"stress":false,"seat":0,"online":true,"players":[{"civ":0},{"civ":1}]}
  game.state={"stock":[10,10,10,10,10],"used":1,"pending":0,"cap":10,"tick":1,"flow":0,"breaks":[],"finances":{"rate":10,"housing":5},"pause":false,"speed":1,"tech":{},"locks":{},"era":1,"dead":false,"win":-1}
  deck=preload("res://command.gd").new(game)
  game.deck=deck
- if not check_facilities():return false
+ if not check_facilities() or not check_prices():return false
  root.add_child(game.hud)
  root.add_child(game.camera)
  game.hud.draw.connect(draw)
@@ -79,6 +118,8 @@ func check():
  key(KEY_F5)
  if not deck.tree_open or deck.branch!=deck.NATION or game.dragging:return false
  var expected={"United States":["heavyBomber"],"Israel":["heavyBomber"],"Germany":["superTank","superArty"],"Iran":["shahed","kamikaze","seaMine"]}
+ for nation in custom:
+  expected[nation.name]=game.db.types.keys().filter(func(k):return game.db.types[k].has("only_for") and k in nation.offered)
  var all=game.db.types.keys().filter(func(k):return game.db.types[k].get("tech",false))
  var rosters={}
  for size in [Vector2(1024,600),Vector2(1280,720),Vector2(1920,1080)]:
@@ -95,6 +136,7 @@ func check():
    rosters[civ]=roster
    var special=deck.Nation.special_units(deck)
    if special!=expected.get(name,[]):return false
+   if name=="Silverback Empire" and not check_prices():return false
    var summary=deck.Nation.research(deck,{},{"guns":23})
    var seen={}
    for group in summary.groups:
@@ -212,7 +254,7 @@ func run():
   printerr("Unexpected nation profile, research key, tree layout or input")
   quit(1)
   return
- print("Pass: nation profiles, research states, every branch, spectator and key controls")
+ print("Pass: nation profiles, research prices and states, every branch, spectator and key controls")
  quit()
 
 func _init():

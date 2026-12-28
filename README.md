@@ -115,7 +115,7 @@ Click the flag beside the era, press **F5** or open **F2 → Nation** during a m
 
 The Research header counts completed and queued upgrades and lists any national exclusions separately. Each row tracks research for one branch. A green check means complete, three dots mean queued, a lock marks a prerequisite and a construction icon means you need the production building. A red cross marks a permanent national restriction. Those upgrades are excluded from the totals, including when starting in a later era.
 
-Hover for requirements and costs. Select an upgrade to find its producer, or a worker if the building is missing. Iran's sea mine is a naval order. Its card locates a minelayer if you have one. Press **Esc** or **F5** to return to the battlefield.
+Hover for requirements and costs. When another player finishes an upgrade, nations with a research discount see their reduced price in the tree and on the production button. Queued research shows what you paid. Cancel it for that amount, even if the price has since dropped. Select an upgrade to find its producer, or a worker if the building is missing. Iran's sea mine is a naval order. Its card locates a minelayer if you have one. Press **Esc** or **F5** to return to the battlefield.
 
 ## Civilian orders and gathering
 

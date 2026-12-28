@@ -1,6 +1,7 @@
 // What each nation does differently (engine/doctrine.mjs).
 import assert from 'node:assert/strict'
 import {World,types,nations,price,sight,N,cell} from '../engine/sim.mjs'
+import {copiedPrices} from '../engine/dispatch.mjs'
 import {spec,doctrine,offered,banned,structures} from '../engine/doctrine.mjs'
 import {requirement,setEpoch,income,revenue,tier} from '../engine/rules.mjs'
 import * as air from '../engine/airfields.mjs'
@@ -95,6 +96,38 @@ assert.equal(price({civ:CN},'rifle')[0],Math.round(types.rifle.cost[0]*.8));near
  p.known.delete('guns');w.command(0,{kind:'train',ids:[own.id],what:'guns'});p.known.add('guns')
  assert.equal(own.q.length,1);w.command(0,{kind:'cancel',ids:[own.id]});assert.deepEqual(p.stock,had)
 }
+// The local HUD gets exactly what the selected nation's next order costs.
+// Include custom nations when installed. Prices must follow changes to
+// knowledge, even if a spectator switches players on the same tick.
+for(const [civ,[name]] of nations.entries()){
+ const factor=doctrine(civ).copies
+ if(!factor||factor>=1)continue
+ const w=match(civ),[p,q]=w.players
+ setEpoch(p,1)
+ const lab=place(w,0,'armory',90.5,60.5)
+ assert.deepEqual(copiedPrices(p),{})
+ for(const k of ['ind','avi','guns','sensors'])p.known.add(k)
+ q.known.add('guns')
+ assert.deepEqual(copiedPrices(q),{},'no copying perk')
+ const offers=copiedPrices(p)
+ assert.deepEqual(Object.keys(offers),['guns','sensors'])
+ for(const k in offers){
+  assert.deepEqual(offers[k],types[k].cost.map(n=>Math.ceil(n*factor)),name)
+  assert.deepEqual(offers[k],price(p,k),name)
+ }
+ if(!banned(civ,'guns')&&!banned(civ,'armory')){
+  const before=p.stock.slice()
+  w.command(0,{kind:'train',ids:[lab.id],what:'guns'})
+  assert.deepEqual(lab.q[0].paid,offers.guns,name)
+  w.command(0,{kind:'cancel',ids:[lab.id]})
+  assert.deepEqual(p.stock,before)
+ }
+ p.tech.guns=true
+ assert.deepEqual(copiedPrices(p),{sensors:offers.sensors})
+ p.known.clear()
+ assert.deepEqual(copiedPrices(p),{})
+}
+console.log('Pass: copied research quotes, national rounding, payment and refunds')
 // ---- Factories
 for(const [civ,rate] of [[JP,1.25],[DE,1.2],[UK,1]]){
  const w=match(civ);setEpoch(w.players[0],2)

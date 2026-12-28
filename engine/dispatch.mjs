@@ -1,6 +1,7 @@
 // This state belongs to World, including during a rewind. Nothing here uses
 // local wall time, a particular camera, or a seat's current network status.
-import {types} from './roster.mjs'
+import {types,price} from './roster.mjs'
+import {techPrice,trait} from './doctrine.mjs'
 import {outerUnit} from './transport.mjs'
 import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
@@ -83,6 +84,16 @@ export function message(w,p,text){
  w.chat.push({seat:i,text,t:w.tick,...team?{team:true}:{}})
  if(w.chat.length>30)w.chat.shift()
 }
+// Only the followed seat's own offers. Use the same per-resource rounding
+// as World.pay, including custom copy discounts. No rival or lab IDs.
+export function copiedPrices(p){
+ const offers={}
+ if(trait(p,'copies'))for(const k of p.known){
+  if(!p.tech[k]&&techPrice(p,k)<1)offers[k]=price(p,k)
+ }
+ return offers
+}
+
 export function brief(w,seat){
  const p=w.players[seat]
  const chat=w.chat.filter(a=>!a.team||w.allied(seat,a.seat)).slice(-6)

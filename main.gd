@@ -217,7 +217,7 @@ func _ready():
 
 # Civs that were added since the last start. They join at the main menu, where
 # starting over costs nothing.
-var civ_files=preload("res://civs.gd").new()
+@onready var civ_files=preload("res://civs.gd").new()
 var civ_note
 var civs_waiting=false
 func new_civs():

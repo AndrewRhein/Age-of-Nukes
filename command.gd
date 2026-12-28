@@ -415,9 +415,8 @@ func flash(s):
  local_notice=s
  until=Time.get_ticks_msec()+1550
 func prices(d):
- # China copies upgrades that another country already has.
- if g.state.get("cheap",[]).has(d.k):return d.prices[faction].map(func(n):return ceili(n*.5))
- return d.prices[faction]
+ # The bridge quotes the followed player's exact price, including rounding.
+ return g.state.get("researchPrices",{}).get(d.k,d.prices[faction])
 # A kind with this nation's own numbers (engine/doctrine.mjs).
 var specs={}
 func spec(k,civ=-1):
@@ -1161,6 +1160,7 @@ func tooltip(fields):
   if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
+ if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
  if k.begins_with("buy") or k.begins_with("sell"):message="One price for all players. Buying raises it, selling lowers it."
  # An unavailable order gives its reason under the description.
  var reason=str(fields[1]) if not detailed and k!="info" else ""
@@ -1982,6 +1982,8 @@ func tree_footer(panel,sites,queued,k):
   var st=tree_state(k,sites,queued)
   var costs=[]
   var price=prices(d)
+  if st[0]=="Queued":costs.append("Paid")
+  elif g.state.get("researchPrices",{}).has(k):costs.append("Copy discount")
   for n in price.size():
    if price[n]:costs.append("%d %s"%[price[n],db.res[n]])
   if d.get("time",0):costs.append("%d s"%int(d.time))
