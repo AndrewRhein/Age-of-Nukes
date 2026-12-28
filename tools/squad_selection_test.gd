@@ -44,6 +44,61 @@ func check(ok,reason):
   printerr(reason)
   failures+=1
 
+# Compare the drawn outline to the extremities of all the projected feet.
+# Include mixed heights so a single offset for the whole squad cannot pass.
+func check_outline(g,feet):
+ var edges=g.squad_rings()
+ if edges.size()!=1 or edges[0].size()<4:
+  check(false,"Expected one nonempty contour")
+  return
+ var edge=edges[0]
+ check(edge[0]==edge[-1],"Open squad contour")
+ for i in 32:
+  var axis=Vector2.from_angle(i*TAU/32.)
+  var expected=-INF
+  for foot in feet:
+   for j in 16:
+    var pos=Vector2(foot.x,foot.z)+Vector2.from_angle(j*TAU/16.)*.38
+    expected=maxf(expected,axis.dot(g.screen(pos,foot.y)))
+  var actual=-INF
+  for point in edge:actual=maxf(actual,axis.dot(point))
+  if absf(expected-actual)>.01:
+   check(false,"Perimeter misses a foot at zoom "+str(g.zoom)+" by "+str(absf(expected-actual))+" pixels")
+   return
+
+func check_crossing(g):
+ var saved=g.selected
+ var original=g.units[1]
+ var moved=original.duplicate()
+ moved[3]=8.
+ g.selected=[1]
+ g.vis.objs[1]={"place":{"a":original,"b":moved,"t0":0.,"t1":1.,"ground1":.72}}
+ check_outline(g,[Vector3(9,.72,10)])
+ g.vis.crowd.clock=2.
+ g.vis.objs[2]={"root":{"position":Vector3(12,.25,10)}}
+ g.selected=[1,2]
+ for z in [.45,3.,1.]:
+  g.zoom=z
+  check_outline(g,[Vector3(7.2,.72,10),Vector3(12,.25,10)])
+ g.vis.objs.clear()
+ g.vis.crowd.clock=.5
+ g.selected=[1,2,3]
+ g.units[3][36]=7
+ g.units[3][4]=12.
+ check_outline(g,[Vector3(10,0,10),Vector3(12,0,10),Vector3(14,0,12)])
+ g.units[3][36]=8
+ g.units[3][4]=10.
+ g.selected=[4]
+ check(g.squad_rings().is_empty(),"Offscreen squad generated a contour")
+ # A sliver of a ring still crosses the right edge with its center outside.
+ var pos=g.at(Vector2(g.size.x+5.,g.size.y*.5))
+ g.units[4][3]=pos.x
+ g.units[4][4]=pos.y
+ check(g.squad_rings().size()==1,"Clipped a partially visible ring")
+ g.units[4][3]=100.
+ g.units[4][4]=10.
+ g.selected=saved
+
 func _init():
  run.call_deferred()
 
@@ -93,15 +148,9 @@ func run():
  await process_frame
  await process_frame
  check(g.deck.buttons.map(func(b):return b[1])==[["select",1],["select",3],["select",5]],"Wrong squad portrait targets")
- var edges=g.squad_rings(true)
+ var edges=g.squad_rings()
  check(edges.size()==2 and edges[0][0].is_equal_approx(edges[0][-1]),"Expected one closed perimeter per squad")
- var rings=g.squad_rings()
- check(rings.size()==2 and is_equal_approx(rings[0].x,11.) and rings[0].z>1.3,"Expected two enclosing rings")
- var moved=first.duplicate()
- moved[3]=8.
- g.vis.objs[1]={"place":{"a":first,"b":moved,"t0":0.,"t1":1.}}
- check(is_equal_approx(g.squad_rings()[0].x,10.5),"Ring ignored the displayed march step")
- g.vis.objs.clear()
+ check_crossing(g)
  g.portrait(1,true)
  check(g.selected==[3,5,4],"Shift-click left part of a squad selected")
  g.portrait(3)
@@ -168,5 +217,5 @@ func run():
  check(not g.intent,"Hero power rearmed while cooling down")
  g.hud.free()
  g.free()
- if not failures:print("Pass: squad clicks, box, orders, roster, rings, groups, casualties and arrivals")
+ if not failures:print("Pass: squad clicks, box, orders, roster, bridge contours, groups, casualties and arrivals")
  quit(int(failures>0))

@@ -2886,40 +2886,54 @@ func draw_order_mark(mark):
   hud.draw_circle(center,3.4*zoom,Color("ffffdf",alpha),true,-1.,true)
  hud.draw_set_transform(Vector2.ZERO)
 
-# One projected circle per selected squad. Use the same step as the soldier
-# batch, including its short extrapolation, without syncing individual rigs.
-func squad_rings(contours=false):
+# All feet share the same projected radius. Reuse the sixteen offsets
+# while the camera pans, even when soldiers stand on different bridge tiles.
+var squad_rim=PackedVector2Array()
+var rim_zoom=0.
+func squad_rings():
+ var rings=[]
+ if not selected:return rings
+ var radius=.38*20.*sqrt(2.)*zoom
+ if rim_zoom!=zoom:
+  rim_zoom=zoom
+  squad_rim.resize(16)
+  for i in 16:squad_rim[i]=Vector2.from_angle(i*TAU/16.)*Vector2(radius,radius*.5)
  var groups_by_id={}
  for id in selected:
   var u=units.get(id)
-  if not u or not squad_of(u) or not own(u):continue
+  if not u or not own(u):continue
   var sq=squad_of(u)
-  if not groups_by_id.has(sq):groups_by_id[sq]=[]
+  if not sq:continue
+  if not groups_by_id.has(sq):groups_by_id[sq]=PackedVector2Array()
   var rig=vis.objs.get(id)
   var p=rig.get("place") if rig else null
   var foot=Vector2(u[3],u[4])
+  var height=0.
   if p and p.a!=null:
+   # Match step_place in the soldier batch, including short extrapolation.
    var t=clampf((vis.crowd.clock-p.t0)/maxf(p.t1-p.t0,.001),0.,1.4)
    foot=Vector2(lerpf(p.a[3],p.b[3],t),lerpf(p.a[4],p.b[4],t))
+   height=p.ground1
   elif rig:
-   foot=Vector2(rig.root.position.x,rig.root.position.z)
-  groups_by_id[sq].append(foot)
- var rings=[]
+   var pos=rig.root.position
+   foot=Vector2(pos.x,pos.z)
+   height=pos.y
+  groups_by_id[sq].append(screen(foot,height))
+ # Cull only whole groups. Even if no foot is onscreen the perimeter
+ # can still cross the view. Allow for the radius and the outer stroke.
+ var view=Rect2(Vector2.ZERO,size).grow(radius+3.)
  for points in groups_by_id.values():
-  if contours:
-   # Rounded convex envelope of the individual foot circles. Project
-   # only after tracing the perimeter in world space.
-   var edge=PackedVector2Array()
-   for foot in Geometry2D.convex_hull(PackedVector2Array(points)) if points.size()>2 else points:
-    for i in 16:edge.append(screen(foot+Vector2.from_angle(i*TAU/16.)*.38))
-   rings.append(Geometry2D.convex_hull(edge))
-   continue
   var bounds=Rect2(points[0],Vector2.ZERO)
   for pt in points:bounds=bounds.expand(pt)
-  var mid=bounds.get_center()
-  var far=0.
-  for pt in points:far=maxf(far,mid.distance_squared_to(pt))
-  rings.append(Vector3(mid.x,mid.y,sqrt(far)+.44))
+  if not view.intersects(bounds,true):continue
+  # Only the outermost centers can contribute to the rounded envelope.
+  var outer=Geometry2D.convex_hull(points) if points.size()>2 else points
+  var edge=PackedVector2Array()
+  var count=outer.size()
+  if count>1 and outer[0]==outer[-1]:count-=1
+  for i in count:
+   for offset in squad_rim:edge.append(outer[i]+offset)
+  rings.append(Geometry2D.convex_hull(edge))
  return rings
 
 func paint():
@@ -2993,7 +3007,7 @@ func paint():
  # Avoid scanning the entire army once per visible rig. Small selections
  # and nearly empty views are cheaper to check directly.
  var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
- for edge in squad_rings(true):
+ for edge in squad_rings():
   if edge.size()<3:continue
   hud.draw_polyline(edge,Color("15241d99"),3.5,true)
   hud.draw_polyline(edge,Color("fffff3ed"),1.6,true)
