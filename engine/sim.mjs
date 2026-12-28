@@ -1768,7 +1768,15 @@ export class World{
  scorpion.warn(this)
  indexTraffic(this,N)
  for(let o of this.active)if(o.hp>0){
-  if(!types[o.k].sea||types[o.k].buoy){this.stepUnit(o);if(o.move&&TRAMPLERS.has(o.k))this.trample(o);continue}
+  if(!types[o.k].sea||types[o.k].buoy){
+   const busy=o.busy
+   this.stepUnit(o)
+   // A displaced or defending builder keeps its assignment. End the
+   // hammer pose if work() didn't advance the count this tick.
+   if(o.job==='build'&&o.busy===busy)o.busy=0
+   if(o.move&&TRAMPLERS.has(o.k))this.trample(o)
+   continue
+  }
   const x=o.x,y=o.y,angle=o.angle
   this.stepUnit(o)
   carryWay(this,o,x,y,angle,N)

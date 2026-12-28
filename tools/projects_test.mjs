@@ -19,6 +19,25 @@ function issue(w,units,kind,what,x,y,target=0,queue=false){
  w.command(0,{ids:[units].flat().map(u=>u.id),kind,what,x:x*100,y:y*100,target,queue})
 }
 const patch=(w,u,x,y,n,queue=false)=>issue(w,u,'up','patch',x+.5,y+.5,n,queue)
+// Only actual work produces the busy pose. The assignment can remain
+// unchanged when a builder is pushed away or stops to defend itself.
+for(const kind of ['worker','engineer']){
+ const w=arena(),u=w.add(0,kind,99.5,100.5)
+ issue(w,u,'build','reinforced',100.5,100.5)
+ run(w,4)
+ assert(u.job==='build'&&u.busy>1)
+ const site=w.ids[u.target],left=site.build
+ u.x-=3
+ w.step()
+ assert.equal(u.job,'build')
+ assert.equal(u.busy,0)
+ assert.equal(site.build,left)
+ run(w,25)
+ assert(u.busy>0&&site.build<left)
+ issue(w,u,'stop','',0,0)
+ w.step()
+ assert.equal(u.busy,0)
+}
 function cut(w,x,y,length){
  for(let j=0;j<length;j++)w.add(0,'pipe',x+j+.5,y+.5).hp=0
  w.step()
