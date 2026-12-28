@@ -2,18 +2,20 @@
 // description that this file turns into a nation. They come after the built-in
 // nations, in the order of their folder names. How to make one: civs/README.md.
 //
-// From source the folders are read directly. A packaged game has a copy of each
-// civ.mjs next to this file, named civ-<key>.mjs (tools/desktop.sh).
+// From source the folders are read directly. The installed game has none of its
+// own: civs.gd names a folder in AGE_OF_NUKES_CIVS that holds <key>.json for every
+// civ it has fetched. Those are plain data, never code (tools/civ_pack.mjs).
 import fs from 'node:fs'
+import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
 
-const here=new URL('.',import.meta.url),home=new URL('../civs/',import.meta.url)
-const list=url=>{try{return fs.readdirSync(fileURLToPath(url))}catch{return []}}
-const found=list(home).filter(f=>/^[a-z]/.test(f)&&fs.existsSync(new URL(f+'/civ.mjs',home))).map(key=>[key,new URL(key+'/civ.mjs',home)])
-const packed=list(here).filter(f=>/^civ-.+\.mjs$/.test(f)).map(f=>[f.slice(4,-4),new URL(f,here)])
+const home=new URL('../civs/',import.meta.url),fetched=process.env.AGE_OF_NUKES_CIVS
+const list=folder=>{try{return fs.readdirSync(folder).sort()}catch{return []}}
 export const civs=[]
-for(const [key,url] of (found.length?found:packed).sort((a,b)=>a[0]<b[0]?-1:1))civs.push({key,...(await import(url)).default})
+if(fetched)for(const f of list(fetched)){if(/^[a-z][a-z0-9-]*\.json$/.test(f))civs.push({...JSON.parse(fs.readFileSync(path.join(fetched,f),'utf8')),key:f.slice(0,-5)})}
+// CIVS=none builds the game without them (tools/desktop.sh).
+else if(process.env.CIVS!=='none')for(const key of list(fileURLToPath(home)))if(/^[a-z]/.test(key)&&fs.existsSync(new URL(key+'/civ.mjs',home)))civs.push({key,...(await import(new URL(key+'/civ.mjs',home))).default})
 
 // Groups a bonus can name in `who`, besides single unit and building ids.
 const ids=(...list)=>d=>list.includes(d.k)

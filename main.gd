@@ -211,6 +211,18 @@ func _ready():
  ensure_seats()
  launch_engine()
  hud.queue_redraw()
+ add_child(civ_files)
+ civ_files.fresh.connect(new_civs)
+ if test=="":civ_files.fetch()
+
+# Civs that were added since the last start. They join at the main menu, where
+# starting over costs nothing.
+var civ_files=preload("res://civs.gd").new()
+var civ_note
+var civs_waiting=false
+func new_civs():
+ civs_waiting=true
+ if page=="home":home()
 
 # Start the local match engine. It keeps the online identity and any match in
 # progress in the user folder, so a restart can rejoin.
@@ -820,6 +832,7 @@ func flush_frames():
  frame_lines.clear()
 
 func _process(dt):
+ if page=="home" and is_instance_valid(civ_note):civ_note.text=civ_files.note
  if monitor:watch_frame(dt)
  lap("")
  for i in range(order_marks.size()-1,-1,-1):
@@ -1104,11 +1117,18 @@ func ensure_seats():
   seats.append({"civ":(profile.civ+i)%db.nations.size(),"color":c,"team":0,"bot":false})
  for seat in seats:
   if not seat.has("team"):seat.team=0
+  # Saved while there were more custom civs than now.
+  seat.civ=int(seat.civ)%db.nations.size()
+ profile.civ=int(profile.civ)%db.nations.size()
  profile.seats=seats
  profile.seats[0].civ=profile.civ
  profile.map=clampi(profile.map,0,db.maps.size()-1)
 
 func home():
+ if civs_waiting:
+  civs_waiting=false
+  get_tree().reload_current_scene.call_deferred()
+  return
  desk.reset()
  chatting=false
  match_msg=""
@@ -1144,6 +1164,8 @@ func home():
  label(build_id,18,size.y-34,300,24,13,FADE)
  var keys=label("F9   Frame monitor      F11   Fullscreen",size.x-418,size.y-34,400,24,13,FADE)
  keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ civ_note=label(civ_files.note,cx-300,size.y-34,600,24,14,GOLD)
+ civ_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 func title_x():
  return (banner_x()+banner_w()+size.x)*.5
 func banner_x():

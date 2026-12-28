@@ -1,9 +1,9 @@
-// The list of custom civs the client adds behind the built-in nations (civs.gd):
-// names, prices and numbers in data/civs.json, and their flags in art/flags-civs.png.
+// What the client needs of the custom civs besides their models (civs.gd): their
+// names, prices and numbers in data/civs.json, and their flags in art/flag-civ-<key>.png.
 import fs from 'node:fs'
 import {createRequire} from 'node:module'
-import {types,nations,price,builtIn} from '../engine/sim.mjs'
-import {spec,offered,doctrine} from '../engine/doctrine.mjs'
+import {nations,builtIn} from '../engine/sim.mjs'
+import {civList} from '../engine/civ_list.mjs'
 import {civs} from '../engine/civs.mjs'
 const {createCanvas,Image}=createRequire(new URL('../vehicle-models/tools/package.json',import.meta.url))('@napi-rs/canvas')
 const CELL=160
@@ -27,21 +27,13 @@ function flag(ctx,row,cloth){
  }
 }
 export function joinCivs(){
- const sheet=createCanvas(CELL*4,CELL*Math.max(1,civs.length)),ctx=sheet.getContext('2d')
- const list=civs.map((civ,i)=>{
-  const at=builtIn+i,{title,text}=doctrine(at),entry={key:civ.key,name:civ.name,title,text,names:civ.names||{},prices:{},national:{},offered:[]}
-  for(const d of Object.values(types)){
-   const own=spec({civ:at},d.k),diff=Object.fromEntries(Object.entries(own).filter(([k,v])=>v!==d[k]&&!['prices','names','national','only_for'].includes(k)))
-   if(Object.keys(diff).length)entry.national[d.k]=diff
-   entry.prices[d.k]=price({civ:at},d.k)
-   if(offered(at,d.k))entry.offered.push(d.k)
-  }
-  const file='civs/'+civ.key+'/flag.png';let cloth=civ.flag||['#5a6b4a','#d8cba8','#5a6b4a']
-  if(fs.existsSync(file)){cloth=new Image();cloth.src=fs.readFileSync(file)}
-  flag(ctx,i,cloth)
-  return entry
- })
+ const list=civList()
  fs.writeFileSync('data/civs.json',JSON.stringify(list))
- fs.writeFileSync('art/flags-civs.png',sheet.toBuffer('image/png'))
+ for(const civ of civs){
+  const sheet=createCanvas(CELL*4,CELL),file='civs/'+civ.key+'/flag.png';let cloth=civ.flag||['#5a6b4a','#d8cba8','#5a6b4a']
+  if(fs.existsSync(file)){cloth=new Image();cloth.src=fs.readFileSync(file)}
+  flag(sheet.getContext('2d'),0,cloth)
+  fs.writeFileSync('art/flag-civ-'+civ.key+'.png',sheet.toBuffer('image/png'))
+ }
  if(nations.length!==builtIn+list.length)throw Error('The list of nations changed while baking')
 }

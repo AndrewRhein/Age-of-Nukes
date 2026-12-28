@@ -10,17 +10,17 @@ const root=path.resolve(import.meta.dirname,'..'),temp=fs.mkdtempSync(path.join(
 let n=0
 function ask(civs,question,packed=false){
  const home=path.join(temp,'game'+n++),run=path.join(home,'ask.mjs')
- fs.cpSync(path.join(root,'engine'),path.join(home,'engine'),{recursive:true,filter:f=>!/civ-[^/\\]*\.mjs$|node\.exe$/.test(f)})
+ fs.cpSync(path.join(root,'engine'),path.join(home,'engine'),{recursive:true,filter:f=>!/node\.exe$/.test(f)})
  for(const [key,text] of Object.entries(civs)){
-  const file=packed?path.join(home,'engine','civ-'+key+'.mjs'):path.join(home,'civs',key,'civ.mjs')
-  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,'export default '+text)
+  const file=packed?path.join(home,'fetched',key+'.json'):path.join(home,'civs',key,'civ.mjs')
+  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,packed?JSON.stringify(Function('return '+text)()):'export default '+text)
  }
  fs.writeFileSync(run,`import {World,types,nations,builtIn,price} from './engine/sim.mjs'
 import {spec,offered,banned,doctrine,label} from './engine/doctrine.mjs'
 import {civs,mark} from './engine/civs.mjs'
 import {encode,parse} from './engine/lobby.mjs'
 console.log(JSON.stringify(${question}))`)
- const r=spawnSync(process.execPath,[run],{encoding:'utf8'})
+ const r=spawnSync(process.execPath,[run],{encoding:'utf8',env:{...process.env,CIVS:'',AGE_OF_NUKES_CIVS:packed?path.join(home,'fetched'):''}})
  assert.equal(r.status,0,r.stderr)
  return JSON.parse(r.stdout)
 }
@@ -41,7 +41,7 @@ assert(Math.abs(own.speed-1.1)<1e-6);assert(Math.abs(own.tank-.5)<.01);assert(Ma
 const sum=c=>Object.values(c).reduce((a,b)=>a+b,0)
 assert(sum(own.cost)<sum(own.base));assert(own.special===true&&!own.other&&own.silo,JSON.stringify(own))
 assert(own.text.some(t=>t.includes('Buccaneer')||t.includes('10% faster')))
-// The packaged copy is the same civ, and any other rule is another fingerprint.
+// The copy the installed game fetches is the same civ, and any other rule is another fingerprint.
 assert.equal(ask({pirates},'mark',true),own.mark)
 assert.notEqual(ask({pirates:pirates.replace('speed:10','speed:11')},'mark'),own.mark)
 // More nations than one letter of the old codes could hold still fit a room title.

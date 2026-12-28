@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 dest=${RUNNER_TEMP:-$(mktemp -d)}
 out=$(mktemp -d "$dest/pc-update.XXXXXXXX")
 mkdir -p "$out/engine"
+# The game fetches the custom civs itself (civs.gd), so they take no room here.
+export CIVS=none
 npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
 cp data/models.json "$out/models-before-bake.json"
 node tools/bake.mjs
@@ -103,8 +105,6 @@ CHECKS
 mv "$out/game.pck" "$out/Age of Nukes.pck"
 node tools/pack_list.mjs "$out/Age of Nukes.pck"
 cp engine/*.mjs "$out/engine/"
-# Custom civs travel with the engine, each as one file (engine/civs.mjs).
-for civ in civs/[a-z]*/civ.mjs; do [ -e "$civ" ] && cp "$civ" "$out/engine/civ-$(basename "$(dirname "$civ")").mjs"; done
 cp ROSTER.md "$out/"
 cd "$out"
 cp "$(command -v godot)" "$out/health-check"

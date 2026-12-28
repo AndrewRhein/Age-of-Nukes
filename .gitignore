@@ -30,11 +30,9 @@ data/sun-*.bin
 # Custom civs, baked from civs/ (tools/bake_civ.mjs)
 data/civs.json
 data/civ-*.json
-art/flags-civs.png
+art/flag-civ-*.png
 art/buildings/civ-*/
 art/*civ-*.import
-art/flags-civs.png.import
 art/buildings/civ-*.import
-engine/civ-*.mjs
 .bake-civ.json
 civ-pages/
