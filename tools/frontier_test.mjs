@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {PlacementView} from "../engine/placement.mjs"
 import {World,types,nations} from '../engine/sim.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {wildlife} from '../engine/frontier.mjs'
@@ -46,10 +47,22 @@ for(const map of [8,9,10]){
  const w=match(map)
  assert(w.cliffs.length>1)
  assert.deepEqual(w.cliffs,match(map).cliffs)
- const [x,y]=w.cliffs[0][3]
+ const ridge=w.cliffs[0], [x,y]=ridge[3], [a,b]=ridge[4],dx=b-y,dy=x-a
+ const u=w.add(0,'rifle',x+dx*2,y+dy*2)
+ const to={x:x-dx*2,y:y-dy*2}
+ w.recount()
+ w.command(0,{kind:'go',ids:[u.id],x:Math.round(to.x*100),y:Math.round(to.y*100)})
+ for(let t=0;t<170;t++){
+  w.step()
+  assert.notEqual(w.block[Math.floor(u.y)*w.n+Math.floor(u.x)],-1,'Rifleman crossed cliff')
+ }
+ assert(Math.hypot(u.x-to.x,u.y-to.y)<.6,'No route around the end of the cliff')
  assert(!w.walkable({k:'heavyTank',i:0},Math.floor(y)*w.n+Math.floor(x)))
  assert(!w.site('wall',{x,y,size:1},0))
- const guard=w.add(0,'guard',x-3,y),target=w.add(1,'rifle',x+3,y)
+ const preview=new PlacementView(w,0,[])
+ preview.update(w,[],new Uint8Array(w.n*w.n).fill(255),[])
+ assert(!preview.check({k:"home",x,y}).valid,"Cliff was missing from placement preview")
+ const guard=w.add(0,'guard',x-dx*3,y-dy*3),target=w.add(1,'rifle',x+dx*3,y+dy*3)
  w.recount();w.step()
  assert(w.fx.some(f=>f.from===guard.id&&f.to===target.id))
  for(const k of ['horse','cow','cave','wolf'])assert(w.wild.some(v=>v.k===k))
