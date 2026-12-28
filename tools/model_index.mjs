@@ -64,7 +64,6 @@ const PROCEDURAL=[
  ['P-021','airport','Aircraft hangar (legacy)','tools/models.js'],
  ['P-022','port','Naval yard (legacy)','tools/models.js'],
  ['P-023','lab','Radar station (legacy)','tools/models.js'],
- ['P-025','president','Donald Trump figurine','figures.gd'],
  ['P-024','kit-dog','Scout dog (placeholder)','tools/kit.mjs'],
 ]
 
@@ -188,7 +187,6 @@ export function buildModelIndex(atlas,root=''){
  }
  // Types without a model of their own borrow another type's model.
  for(const [k,d] of Object.entries(types)){
-  if(d.hero&&procedural.has(k)){use(procedural.get(k),k,'model');continue}
   if(d.tech||catalog[k]||!catalog[d.art])continue
   for(const m of models)if(m.uses.some(u=>u.key===d.art&&u.skin<1))use(m,k,'shares the '+label(d.art)+' model')
  }

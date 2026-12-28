@@ -300,14 +300,6 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
- if k=="president":
-  var at=r.get_center()
-  var s=minf(r.size.x,r.size.y)*.44
-  h.draw_circle(at,s,Color("17294a"))
-  h.draw_colored_polygon(PackedVector2Array([at+Vector2(-.44,-.48)*s,at+Vector2(.44,-.48)*s,at+Vector2(0,.68)*s]),IVORY)
-  h.draw_colored_polygon(PackedVector2Array([at+Vector2(-.16,-.43)*s,at+Vector2(.16,-.43)*s,at+Vector2(.14,.53)*s,at+Vector2(0,.73)*s,at+Vector2(-.14,.53)*s]),Color("de3630"))
-  wonder_star(h,at+Vector2(.55,-.1)*s,s*.22,GOLD)
-  return
  if k=="airstrike":
   icon("heavyBomber",r,civ,dim)
   return

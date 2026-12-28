@@ -611,6 +611,11 @@ func test():
     printerr("Dog never stands and sniffs")
     quit(77)
     return
+  elif k=="president":
+   if not m.get("marine",false) or m.tip or not m.tips.is_empty() or m.dirs!=24 or rig.pose<m.clips.run or rig.pose>=m.clips.aim:
+    printerr("Missing unarmed hero stride or unexpected weapon")
+    quit(78)
+    return
   elif m.get("marine",false):
    if k=="mortar" and (absf(m.tip[1]-.498)>.01 or absf(m.tip[0]-.142)>.01):
     printerr("Misaligned mortar tube")
@@ -721,5 +726,5 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- # 107 before the two removed vehicles and seven removed buildings.
- quit(0 if tested==98 else 5)
+ # 107 less two vehicles and seven buildings, plus the hero.
+ quit(0 if tested==99 else 5)

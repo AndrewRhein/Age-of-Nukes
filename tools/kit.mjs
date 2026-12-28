@@ -473,12 +473,13 @@ function sized(root,look){
  return all
 }
 function infantry(catalog,k){
- const [id,joint,bore,folder=own?.folder||air]=(own?.soldiers||soldiers)[k],mortar=k==='mortar'
+ const hero=k==='president'
+ const [id,joint,bore,folder=own?.folder||air]=hero?[189,null,0]:(own?.soldiers||soldiers)[k],mortar=k==='mortar'
  const texture=own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
  // The rifleman and the drone operator have larger sheets with 24 directions.
  const legacy=k==='rifle'||k==='operator'
- const n=legacy?(k==='rifle'?128:88):80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
- const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
+ const n=hero?112:legacy?(k==='rifle'?128:88):80,dirs=legacy||hero?24:16,poses=clips.fall+clips.fallFrames
+ const scale=hero?.56:.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
  // A custom civ draws its own person around the same pose and weapon.
  const look=own?.looks?.[k]
  if(look)for(const m of models)dress(THREE,m.root,look,m.team)
@@ -489,6 +490,17 @@ function infantry(catalog,k){
   const base=models[Number(aim)]
   const root=base.root.clone(true),hips=root.getObjectByName('hips')
   const running=i>=clips.run&&i<clips.aim
+  if(hero&&(running||i>=clips.fall)){
+   // Lower the pointing hand and counter-swing each arm against its leg.
+   const swing=running?.64*Math.cos(2*Math.PI*(i-clips.run)/clips.strides):0
+   for(const s of [-1,1]){
+    const arm=joint=>root.getObjectByName((s>0?'r_':'l_')+joint)
+    arm('upperarm').rotation.set(-s*(running?.21:.45),0,running?-.53+s*swing:-.24)
+    arm('forearm').rotation.set(0,0,running?1.10:.39)
+    arm('hand').rotation.set(0,0,0)
+   }
+   for(const joint of ['r_index','r_index2'])root.getObjectByName(joint).rotation.x=1.25
+  }
   if(k==='medic')root.getObjectByName('aidbag').visible=i>=clips.kneel&&i<clips.fall
   if(mortar&&running){
    // Pack the tube on the runner's back. The baseplate and case are
@@ -513,9 +525,11 @@ function infantry(catalog,k){
   if(mortar&&!running){root.rotation.y=Math.PI/2;root.position.set(.13,0,.32)}
   root.updateMatrixWorld(true)
   const batches=collect({...base,root:look?sized(root,look):root},scale,new V(),{},()=> 'body',legacy?.006:.009)
-  const tip=mortar&&!running?world(root,[.66,.075+1.15*Math.sin(55*Math.PI/180),-.5+1.15*Math.cos(55*Math.PI/180)]):
-   world(root.getObjectByName(joint),[bore,k==='operator'?.015:0,0])
-  tips[i]=arr(tip.multiplyScalar(scale))
+  if(!hero){
+   const tip=mortar&&!running?world(root,[.66,.075+1.15*Math.sin(55*Math.PI/180),-.5+1.15*Math.cos(55*Math.PI/180)]):
+    world(root.getObjectByName(joint),[bore,k==='operator'?.015:0,0])
+   tips[i]=arr(tip.multiplyScalar(scale))
+  }
   if(!legacy)batches.body=simplify(batches.body,.009)
   frames.push(batches)
   // Keep a single ground origin through all poses, even the longest
@@ -535,7 +549,7 @@ function infantry(catalog,k){
  const light=models[0].real?2.1:1.33,draw=(...a)=>own?.photo?photo(...a,{meters:1/scale,grime:.4,gain:1.2}):raster(...a,light)
  const portrait=next++,spec=models[0].spec
  draw(atlas,portrait,side,frames[clips.aim],{},0,null)
- catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:tips[clips.aim],turret:false,tips,clips,
+ catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:hero?null:tips[clips.aim],turret:false,tips,clips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
  const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2},border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
  fs.writeFileSync('art/'+texture+'.png',pictures)
@@ -1096,6 +1110,7 @@ export function bakeKit(types,catalog,encode){
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  workerSprite(catalog)
  dogSprite(types,catalog)
+ infantry(catalog,'president')
  if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('art/tops.png',PNG.sync.write(tops))

@@ -2436,7 +2436,7 @@ func band(u):
  var rig=vis.objs.get(int(u[0]))
  if rig!=null and vis.crowd:vis.crowd.sync(rig)
  var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),(4.8 if d.get("facility","")=="airport" else 2.5) if d.get("air",false) and not u[13] else 0.)
- var h=1.73 if u[1]=="president" else 1.05 if d.get("armor",false) or d.get("sea",false) else .86
+ var h=1.12 if u[1]=="president" else 1.05 if d.get("armor",false) or d.get("sea",false) else .86
  if d.get("b",false):
   var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ),u[3],u[4])
   if model and model.get("flat",false):

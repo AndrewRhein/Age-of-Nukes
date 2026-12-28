@@ -77,7 +77,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `worker` | Worker | Headquarters / Town center | 1970s | 10 | builder |
-| `president` | Donald Trump | Headquarters | 1970s | 14 | president |
+| `president` | Donald Trump | Headquarters | 1970s | 14 | us-president |
 | `trade` | Trade truck | Market | 1970s | 10 | semi |
 | `fishing` | Fishing boat | Fishing dock | 1970s | 12 | fishingboat |
 | `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | cargoship |

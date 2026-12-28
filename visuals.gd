@@ -941,18 +941,6 @@ func make(u):
 func update(u,dt,time,instant=false):
  var id=int(u[0])
  var rig=objs.get(id)
- if u[1]=="president":
-  if not rig:
-   var root=Node3D.new()
-   scene.add_child(root)
-   var actor=Figures.new().figure(root,"president",palette[int(u[2])])
-   rig={"root":root,"body":actor[0],"actor":actor,"parts":[],"model":null,"length":.85,"look":id,"yaw":u[5],"shadow":add_shadow(root,.76,.6)}
-   objs[id]=rig
-  rig.root.position=Vector3(u[3],deck_height(u[3],u[4]),u[4])
-  rig.yaw=lerp_angle(rig.yaw,u[5],1. if instant else 1.-exp(-dt*18.))
-  rig.body.rotation.y=-rig.yaw
-  walk_figure(rig.actor,u[11]==1,time)
-  return
  # Static tiles use immutable match rows. A fresh snapshot (including
  # replay at the same tick) always supplies a new row. Editors and
  # explicit refreshes can redraw the same row with instant=true.

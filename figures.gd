@@ -31,42 +31,14 @@ func finish(parent):
  parent.add_child(item)
  return item
 
-func figure(parent,k,team=Color.WHITE):
+func figure(parent,k):
  var body=Node3D.new()
  parent.add_child(body)
  var legs=[]
- var suit="17294a"
- var skin="e7a26c"
  var dark="251e1c"
- var hero=k=="president"
  var horse=k=="horse"
  var cow=k=="cow"
- if hero:
-  # The oversized head, swept forelock and raised index follow the supplied figurine.
-  part(suit,Vector3(0,.61,0),Vector3(.39,.62,.55))
-  part("ffffff",Vector3(.185,.77,0),Vector3(.06,.27,.25))
-  part("c51c21",Vector3(.22,.65,0),Vector3(.046,.43,.073),0,true)
-  part("e73028",Vector3(.23,.85,0),Vector3(.074,.089,.1))
-  part(team,Vector3(.196,.78,.165),Vector3(.06,.054,.074),0,true)
-  for s in [-1,1]:
-   part(suit,Vector3(.03,.65,.278*s),Vector3(.16,.45,.15),.1)
-   part(skin,Vector3(.01,1.12,.345*s),Vector3(.12,.19,.1))
-  part(skin,Vector3(.045,.425,.28),Vector3(.125,.16,.13))
-  part(suit,Vector3(.18,.63,-.29),Vector3(.38,.16,.155),.58)
-  part("ffffff",Vector3(.31,.73,-.29),Vector3(.11,.15,.14))
-  part(skin,Vector3(.36,.8,-.29),Vector3(.155,.18,.155))
-  part(skin,Vector3(.4,.91,-.29),Vector3(.06,.24,.06),.12)
-  part(skin,Vector3(.02,1.155,0),Vector3(.64,.68,.72))
-  part("cf883f",Vector3(-.085,1.29,0),Vector3(.6,.49,.743))
-  part("efb743",Vector3(.077,1.405,0),Vector3(.614,.315,.768),-.1)
-  part("ffcf60",Vector3(.245,1.434,.034),Vector3(.31,.202,.65),.32)
-  for s in [-1,1]:
-   part("f6f1e4",Vector3(.315,1.186,.13*s),Vector3(.045,.057,.114))
-   part("27303a",Vector3(.336,1.183,.124*s),Vector3(.035,.047,.046))
-   part("a96532",Vector3(.315,1.234,.123*s),Vector3(.054,.042,.164))
-  part(skin,Vector3(.34,1.1,0),Vector3(.112,.155,.096))
-  part("854138",Vector3(.31,1.007,0),Vector3(.034,.032,.157))
- elif k=="cave":
+ if k=="cave":
   for j in 11:
    var a=PI*j/10.
    part(["53493e","796655","635744"][j%3],Vector3(.08,1.14*sin(a),1.06*cos(a)),Vector3(1.92,.86,.79),a*.3)
@@ -92,11 +64,11 @@ func figure(parent,k,team=Color.WHITE):
     part(dark,Vector3(-.24,h+.021,s*.169),Vector3(.44,.44,.24))
     part(dark,Vector3(.18,h+.126,s*.158),Vector3(.32,.31,.23))
  for s in [-1,1]:
-  for x in ([0.] if hero else [-.357,.357]):
+  for x in [-.357,.357]:
    var leg=get_script().new()
-   var length=.426 if hero else .53 if horse else .42 if cow else .31
-   var width=.161 if hero else .085
-   leg.part(suit if hero else dark,Vector3(0,-length*.49,0),Vector3(width,length,width),0,true)
+   var length=.53 if horse else .42 if cow else .31
+   var width=.085
+   leg.part(dark,Vector3(0,-length*.49,0),Vector3(width,length,width),0,true)
    leg.part(dark,Vector3(.04,-length+.056,0),Vector3(width*1.68,.108,width*1.11))
    var joint=leg.finish(body)
    joint.position=Vector3(x,length,s*(.081 if k=="wolf" else .13))

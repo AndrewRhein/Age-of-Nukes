@@ -115,7 +115,12 @@ func test():
   vis.remove(880)
  var hero=actor(885,"president",21.,20.)
  vis.update(hero,.1,0.,true)
- check(vis.objs[885].actor[1].size()==2,"Hero legs")
+ var leader=vis.objs[885]
+ check(leader.model.get("marine",false) and leader.model.source=="us-president","Missing hero infantry model")
+ check(leader.pose==leader.model.clips.run,"Hero stride")
+ hero[11]=0
+ vis.update(hero,.1,.1,true)
+ check(leader.pose==leader.model.clips.idle and not leader.model.tip,"Unarmed hero at rest")
  vis.remove(885)
  # The strike is public: it plays even with the camera elsewhere.
  game.waiting_fx=[{"k":"silo","t":10,"x":20.,"y":20.,"nuclear":true,"radius":10.}]
