@@ -56,6 +56,7 @@ node tools/setup_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/squads_test.mjs
+node tools/frontier_test.mjs
 node tools/airdefense_test.mjs
 node tools/manners_test.mjs
 node tools/check.mjs
@@ -80,6 +81,8 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd | ^Pass:
 60 godot --headless --script tools/transport_test.gd
 60 godot --headless --script tools/battlefield_test.gd | no errors
+60 godot --headless --script tools/guide_test.gd | no errors
+60 godot --headless --script tools/squad_selection_test.gd | no errors
 60 godot --headless --script tools/islands_test.gd | no errors
 35 godot --headless -- --test=strategy | no errors
 35 godot --headless -- --test=strategy --civ=4 | no errors

@@ -58,7 +58,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `wall` | Concrete wall | Worker | 1970s | 9 | building-standard/wall |
 | `reinforced` | Reinforced wall | Worker | 2000s | 9 | building-standard/reinforced |
 | `gate` | Gate | Worker | 1970s | 9 | building-standard/wall-gate |
-| `fort` | Military base | Worker | 2000s | 16 | building-standard/fort |
+| `fort` | Fortress | Worker | 2000s | 17 | building-standard/fort |
 | `silo` | Nuclear missile silo | Worker | Modern Day | 9 | building-standard/silo |
 
 ## Infrastructure (6)
@@ -72,11 +72,12 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `outpost` | Watch post | Worker | 1970s | 13 | building-standard/outpost |
 | `fieldRepair` | Field repair station | Worker | 2000s | 9 | building-standard/fieldRepair |
 
-## Civil (5)
+## Civil (6)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `worker` | Worker | Headquarters / Town center | 1970s | 10 | builder |
+| `president` | Donald Trump | Headquarters | 1970s | 14 | president |
 | `trade` | Trade truck | Market | 1970s | 10 | semi |
 | `fishing` | Fishing boat | Fishing dock | 1970s | 12 | fishingboat |
 | `cargo` | Container vessel | Fishing dock / Naval yard | 1970s | 14 | cargoship |
@@ -119,8 +120,8 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `sam` | Mobile SAM launcher | Artillery factory | Modern Day | 18 | pantsir-s1 |
 | `radar` | Mobile radar | Vehicle factory | 2000s | 26 | pantsir-s1 |
 | `recovery` | Recovery vehicle | Vehicle factory | 2000s | 10 | btr-mdm |
-| `superTank` | Super heavy tank | Tank factory | Modern Day | 11 | super-tank |
-| `superArty` | Super heavy artillery | Artillery factory | Modern Day | 15 | super-arty |
+| `superTank` | Super heavy tank | Fortress | Modern Day | 11 | super-tank |
+| `superArty` | Super heavy artillery | Fortress | Modern Day | 15 | super-arty |
 
 ## Air (14)
 
