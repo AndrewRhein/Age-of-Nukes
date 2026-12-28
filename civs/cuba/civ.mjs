@@ -30,6 +30,7 @@ export default {
  bonuses:[
   {who:'infantry',health:10},
   {who:'defenses',health:12},
+  {who:'special',health:20,damage:15,cost:35},
   {who:'antiair',range:10},
   {who:['repair','recovery','fieldRepair'],cost:-20},
   {who:'vehicles',speed:-8},
@@ -40,13 +41,13 @@ export default {
  specialUnits:['superArty','shahed','kamikaze'],
  // --- names ------------------------------------------------------------------
  names:{
-  hq:'Ministry of Everything',home:'Casa Particular',flats:'Built It Ourselves Flats',office:'Hotel, New Management',farm:'Tobacco Barn',field:'Tobacco Field',lumber:'Cigar Box Works',mine:'Nickel Pit',
+  hq:'Ministry of Everything',home:'Casa Particular',flats:'Built It Ourselves Flats',office:'Hotel, New Management',farm:'Tobacco Barn',field:'Tobacco Field',lumber:'Cedar In, Cigars Out',mine:'Nickel Pit',
   oil:'Daily Plan: One Barrel',refinery:'Sugar Mill',market:'Ration Store, Come Early',university:'School of Long Stairs',townCenter:'Plaza, Speeches Daily',camp:'Spring Training, All Year',academy:'Officers, Formerly Privates',
   garage:'Garage of Theseus',mill:'Tank Restoration Works',works:'Ballistics & Percussion',airport:'Arrivals (Delayed)',heliport:'The Concrete Saucer',port:'Customs & Sea Wall',shipyard:'Slipway, Awaiting Parts',armory:'Museum (Still in Use)',
   repair:'Spare Parts (There Are None)',hospital:'Excellent Free Hospital',guard:'Block Watch',bunker:'1962 Bunker, Like New',atGun:'Old Gun, Older Tires',flak:'Loud Weather',samSite:'Definitely Palm Trees',coastal:"The Nine O'Clock Cannon",lab:'Listening Station',
   reinforced:'Sea Wall',gate:'Checkpoint, Two Forms',fort:'Fortress, Slightly Used',fieldRepair:'Wire, Tape & Faith',silo:'Grain Silo (Do Not Ask)',
   worker:'State Employee, Side Job',trade:'Sugar Cane Truck',fishing:'Nothing Biting',cargo:'Third Country Freight',rifle:'Reservist',mg:'Domino Champion',rocket:'Designated Hitter',manpad:'Pigeon Keeper',
-  sniper:'Patient Fisherman',mortar:'Percussion Section',medic:'Family Doctor',engineer:'Innovator, Third Class',scout:'Bicycle Courier',dog:'Street Dog on Payroll',operator:'Nephew with a Kite',special:'Retired, Allegedly',flamer:'Cane Burner',
+  sniper:'Patient Fisherman',mortar:'Percussion Section',medic:'Family Doctor',engineer:'Innovator, Third Class',scout:'Bicycle Courier',dog:'Street Dog on Payroll',operator:'Nephew with a Kite',special:'Don Evelio, Back in Town',flamer:'Cane Burner',
   humvee:'1957, Original Paint',lav:'Boat on Wheels',apc:'The Camel',lightTank:'Amphibious, Regrettably',tank:'Restored Twice',heavyTank:'Recalled from the Plinth',destroyer:'Big Hat, Small Truck',flameTank:'The Caramelizer',
   arty:'Two Wars, One Tank',mlrs:'Organ Recital',superArty:'The Fortress, Relocated',aa:'Tractor with Opinions',sam:'Some Assembly Required',radar:'School Bus, Big Ear',recovery:'Guy Who Knows a Guy',
   drone:'Tourist Photography',fpv:'Bee Hummingbird',strikeDrone:'Gyrocopter Club',shahed:'No Strings Attached',apache:'Freshwater Crocodile',lift:'The Flying Refrigerator',fighter:'Balalaika, Out of Tune',jet:'Swing Wing, Swing Band',cas:'Final Exam',bomber:'Same Plane, Fewer Seats',airlift:'Flight One, Delayed',awacs:'Hears Everything, Slowly',kamikaze:'Farewell Tour',
@@ -88,10 +89,11 @@ export default {
   // Team shirt two sizes up, satchel of string, the kite on his back.
   operator:{shirt:T,trousers:SKIN,boots:SKIN,height:.96,hair:HAIR,hat:'cap',hatColor:'#57503f',hatBand:'#d6cfba',belt:null,sleeves:SKIN,
    extra:[...shorts('#8f8361'),...shortSleeves(T),jacketTail(T,1.0),box('chest',[-.2,.16,0],[.03,.44,.44],'#d6cfba',[45,0,0]),box('chest',[-.222,.16,0],[.02,.62,.03],'#6b4a2a'),box('chest',[-.222,.16,0],[.02,.03,.62],'#6b4a2a'),box('chest',[-.216,.27,.0],[.02,.17,.17],'#a8382a',[45,0,0]),...[0,1,2].map(i=>box('chest',[-.215,-.2-.09*i,(i%2?-.03:.03)],[.02,.04,.1],['#a8382a',T,'#b5852a'][i],[i%2?20:-20,0,0])),tube('hips',[.16,-.02,-.12],[.09,.1,.09],'#e6e0cf',[90,0,0]),...shoes('#7a7466')]},
-  // Beret, faded camouflage, black gloves, a scar and no questions.
-  special:{height:1.05,bulk:1.1,skin:SKIN,hat:null,hair:GREY,moustache:GREY,shirt:'#5a5a3c',trousers:'#5a5a3c',gloves:'#17181a',boots:'#17181a',
-   extra:[ball('head',[-.02,.185,.012],[.27,.11,.265],T,[-10,0,0]),tube('head',[0,.15,0],[.235,.035,.215],'#17181a'),box('head',[.105,.2,-.055],[.03,.055,.045],'#c99a35'),box('head',[.114,.085,.06],[.012,.11,.012],'#6d3c2c',[14,0,0]),...webbing('#26282a',1.1),
-    ...both((p,s)=>[ball(p+'upperarm',[.03,-.08,s*.04],[.12,.16,.11],'#33381f'),tube(p+'thigh',[0,-.13,0],[.186,.12,.186],'#474a2c',[s*12,0,10]),ball(p+'shin',[.02,-.1,s*.02],[.12,.17,.11],'#33381f'),tube(p+'shin',[0,-.27,0],[.135,.17,.135],'#17181a')]),ball('chest',[.09,.17,-.11],[.17,.15,.15],'#33381f'),ball('chest',[-.1,.12,.1],[.16,.18,.17],'#33381f'),ball('chest',[-.1,.03,-.1],[.16,.13,.17],'#7d6a44'),armband('l_'),armband('r_'),box('l_thigh',[0,-.15,-.12],[.09,.21,.05],'#17181a')]},
+  // The one who left with nothing and came back with a mint suit, a cigar and a gold rifle.
+  special:{height:1.09,bulk:1.14,skin:LIGHT,hair:GREY,longHair:true,moustache:GREY,shirt:'#9fc0ae',trousers:'#9fc0ae',boots:'#4a2e1c',belt:null,weaponColor:['#c99a35','#3b2418'],
+   extra:[box('chest',[.185,.14,0],[.03,.3,.12],T,[0,0,5]),tube('chest',[.05,.25,0],[.27,.025,.27],'#c99a35',[0,0,-24]),tube('chest',[.212,.1,0],[.055,.02,.055],'#c99a35',[0,0,90]),...both((p,s)=>[box('chest',[.198,.13,s*.085],[.03,.3,.07],'#7fa391',[s*-16,0,5]),box('chest',[.12,.29,s*.09],[.13,.03,.1],T,[s*-26,s*18,-16]),box('head',[.12,.1,s*.046],[.03,.055,.075],'#3a2a18'),box('head',[.118,.13,s*.046],[.035,.012,.085],'#c99a35'),box('head',[.05,.115,s*.1],[.13,.012,.012],'#c99a35'),tube(p+'forearm',[0,-.2,0],[.125,.035,.125],s>0?'#c99a35':T),tube('hips',[0,-.05,0],[.4,.22,.46],'#9fc0ae')]),
+    ...[0,1].flatMap(i=>[-1,1].map(s=>box('spine',[.198,.02-.1*i,s*.06],[.02,.025,.025],'#c99a35'))),tube('head',[-.03,.205,0],[.37,.018,.35],'#ddd3b8',[0,0,9]),tube('head',[-.035,.265,0],[.235,.12,.215],'#ddd3b8',[0,0,9]),tube('head',[-.03,.225,0],[.243,.04,.223],T,[0,0,9]),ball('l_upperarm',[0,-.03,0],[.21,.17,.2],'#9fc0ae'),ball('r_upperarm',[0,-.03,0],[.21,.17,.2],'#9fc0ae'),box('chest',[.2,.17,-.13],[.02,.05,.06],T),
+    tube('head',[.19,-.005,.04],[.034,.16,.034],'#6a3d1e',[0,-14,78]),tube('head',[.145,.004,.03],[.04,.03,.04],'#c99a35',[0,-14,78]),ball('head',[.27,.012,.058],[.036,.036,.036],'#ff7a28')]},
   // Cane cutter: high straw hat, scarf over the face, leather and sheet metal.
   flamer:{hat:'straw',hatColor:'#9c8248',hatBand:T,shirt:'#a8a28c',trousers:'#6b6350',apron:'#5b3a22',gloves:'#7a4d28',boots:'#1f1b18',skin:DARK,bulk:1.06,
    extra:[ball('head',[.05,.015,0],[.2,.15,.185],T),cone('head',[.105,-.06,0],[.1,.13,.13],T,[180,0,0]),...both((p,s)=>[box(p+'shin',[.08,-.12,0],[.03,.33,.14],'#8a8d8b',[0,0,4]),tube(p+'shin',[0,-.05,0],[.155,.03,.155],'#5b3a22'),tube(p+'shin',[0,-.2,0],[.15,.03,.15],'#5b3a22'),tube(p+'forearm',[0,-.14,0],[.135,.17,.135],'#7a4d28')]),box('l_forearm',[.03,-.1,-.05],[.13,.22,.03],'#8a8d8b'),box('hips',[-.03,-.18,.21],[.09,.42,.018],'#a5a7a6',[0,0,8]),box('hips',[-.06,.05,.21],[.05,.13,.035],'#3b2a1f',[0,0,8]),armband('l_'),armband('r_')]},
@@ -113,7 +115,7 @@ export default {
  // --- buildings: which picture in buildings/ each one uses ---------------------
  buildings:{
   lot:[.912,.5,.728],
-  hq:'ministry',townCenter:'plaza',home:['casa1','casa2','casa3','casa4'],flats:'panel',office:'hotel',farm:'tobacco',lumber:'cigarbox',mine:'nickel',oil:'pumpjack',refinery:'sugarmill',market:'ration',university:'campus',
+  hq:'ministry',townCenter:'plaza',home:['casa1','casa2','casa3','casa4'],flats:'panel',office:'hotel',farm:'tobacco',lumber:'cigars',mine:'nickel',oil:'pumpjack',refinery:'sugarmill',market:'ration',university:'campus',
   camp:'stadium',academy:'academy',garage:'cinema',mill:'tankworks',works:'drumworks',heliport:'pavilion',port:'pier',shipyard:'slipway',armory:'museum',repair:'nohay',hospital:'polyclinic',
   guard:'committee',bunker:'bunker',samSite:'palmtrees',coastal:'ninecannon',lab:'listening',fort:'fortress',fieldRepair:'flametree',
  },

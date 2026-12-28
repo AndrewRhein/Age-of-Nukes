@@ -26,6 +26,13 @@ const camo=(a=GREEN,b='#57462f')=>both((p,s)=>[ball(p+'upperarm',[.03,-.2,s*.03]
 const pack=(c=GREEN,h=.42,w=.32,d=.17)=>[box('chest',[-.18-d/2,.08,0],[d,h,w],c),box('chest',[-.19-d,.02,0],[.06,h*.5,w*.75],c),...both((p,s)=>[box('chest',[-.185-d/2,.08,s*w*.3],[d+.02,h+.02,.03],BLACK)])]
 // Strips of burlap hanging round a limb, every one a slightly different length.
 const strips=(on,n,rx,rz,y,len,k)=>Array.from({length:n},(_,i)=>{const a=2*Math.PI*(i+.37*k)/n,l=len*(.75+.5*((i*7+k*3)%5)/4),r=1+.12*((i*3+k)%3-1);return box(on,[rx*r*Math.cos(a)-.015,y-l*.35+.02*((i*5+k)%3),rz*r*Math.sin(a)],[.02,l,.05+.015*((i+k)%3)],['#6a7440','#8f8050','#4a5230','#75603c','#5c6638'][(i*3+k)%5],[14*Math.sin(a),-a*57.3,-14*Math.cos(a)+((i%3)-1)*5])})
+// The Secretary of Everything: navy suit, neat parting, one badge per job.
+const NAVY='#4a5b86',NAVYD='#33406a',WHITE='#e2dfd6',PART='#2b1d16'
+const suit=[box('chest',[.165,.15,0],[.03,.25,.13],WHITE,[0,0,5]),box('chest',[.187,.1,0],[.02,.3,.05],T,[0,0,5]),box('chest',[.178,.255,0],[.035,.045,.055],T),...both((p,s)=>[box('chest',[.178,.13,s*.085],[.03,.27,.055],NAVYD,[s*-15,0,5]),box('chest',[.12,.275,s*.055],[.08,.03,.06],WHITE,[s*-24,s*20,-20]),tube(p+'forearm',[0,-.19,0],[.112,.03,.112],WHITE),tube('hips',[0,-.05,0],[.37,.2,.42],NAVY)]),
+ box('chest',[.185,.19,-.12],[.02,.025,.035],'#b8382e'),box('hips',[.187,.02,0],[.02,.03,.03],'#b98d35'),
+ // one badge per job
+ ...[[.02,.085,'#d9d4c6'],[-.03,.125,'#c99a35'],[-.075,.08,'#5f8f7a'],[-.12,.12,'#b8604a']].map(([y,z,c])=>box('chest',[.205,y,z],[.014,.06,.05],c))]
+const parted=[ball('head',[-.03,.182,.01],[.235,.125,.215],PART,[-7,0,-6]),ball('head',[-.055,.13,0],[.19,.2,.215],PART),ball('head',[.055,.2,.03],[.11,.065,.14],PART,[-14,0,0])]
 
 export default {
  name:'US Special Forces',
@@ -49,7 +56,7 @@ export default {
   garage:'Mileage Classified',mill:'Hangar 0',works:'Loud Things, Quietly',airport:'Unlit Airstrip',heliport:'Small Helicopter Pad',port:'Causeway, Arrived Tuesday',shipyard:'Boathouse, No Photos',armory:'Return On Time',
   repair:'Robot Veterinarian',hospital:'Golden Hour Hospital',guard:'High Pile of Dirt',bunker:'Mostly Downstairs',atGun:'Do Not Enter',flak:'Drone Season',samSite:'No-Fly Zone, Folding',coastal:'The Long Extension Cord',lab:'We Can Hear You',
   reinforced:'Blast Wall',gate:'Badge, Please',fort:'Firebase',fieldRepair:'Workshop in a Box',silo:'Weather Station',
-  worker:'Contractor',trade:'Groceries',fishing:'Definitely a Trawler',cargo:'Paperwork to Follow',rifle:'Quiet Professional',mg:'Loud Professional',rocket:'Second Opinion',manpad:'Air Traffic Controller',
+  worker:'Secretary of Everything',trade:'Groceries',fishing:'Definitely a Trawler',cargo:'Paperwork to Follow',rifle:'Quiet Professional',mg:'Loud Professional',rocket:'Second Opinion',manpad:'Air Traffic Controller',
   sniper:'Shrub',mortar:'Weekend Attire',medic:'Pararescue',engineer:'Slow Walk, Fast Hands',scout:'Drops In Unannounced',dog:'Staff Sergeant Biscuit',operator:'Good at Video Games',special:'Swims on Business',flamer:'Hot Work Permit',
   humvee:'Doors Sold Separately',lav:'Everyone Gets a Gun',apc:'Ugly but Alive',lightTank:'Airmail',tank:'Turret, Vacant',heavyTank:'The Doorman',destroyer:'Nobody Home',flameTank:'Controlled Burn',
   arty:'Shoot and Leave',mlrs:'Driver Not Included',aa:'Fly Swatter',sam:'Plain Green Box',radar:'Long Ears',recovery:'No Truck Left Behind',
@@ -85,12 +92,14 @@ export default {
   // Heat suit, dark visor, tanks on the back.
   flamer:{shirt:'#8a8574',trousers:'#8a8574',boots:BLACK,gloves:'#4a3a28',bulk:1.14,extra:[ball('head',[-.01,.11,0],[.33,.36,.33],'#8a8574'),box('head',[.13,.105,0],[.07,.13,.21],'#a5a08c'),box('head',[.167,.108,0],[.012,.085,.17],GLASS),tube('chest',[0,.26,0],[.34,.1,.42],'#8a8574'),...both((p,s)=>[tube('chest',[-.25,.08,s*.1],[.18,.46,.18],GREEND),ball('chest',[-.25,.31,s*.1],[.18,.14,.18],GREEND),tube('chest',[-.25,.12,s*.1],[.187,.06,.187],T),tube(p+'forearm',[0,-.12,0],[.16,.18,.16],'#4a3a28'),tube(p+'shin',[0,-.12,0],[.18,.06,.18],T)]),box('chest',[-.25,.37,0],[.05,.05,.2],GREY),tube('chest',[-.02,.18,.27],[.045,.44,.045],BLACK,[0,0,82]),box('chest',[.16,.06,0],[.07,.32,.31],'#6d6a5c'),box('chest',[.198,.15,0],[.012,.06,.24],T),...armbands(),tube('hips',[0,.05,0],[.36,.06,.42],BLACK)]},
  },
+ // One man, every job. He was only supposed to have the first one.
  workers:{
-  everyone:{skin:SKIN,hair:HAIR,shirt:'#7d7a6a',trousers:TAND,boots:'#5b4a35',hat:'cap',hatColor:T,beard:HAIR,beardLength:.3,belt:'#3b2a1f',extra:[box('head',[.112,.1,0],[.035,.045,.17],BLACK)]},
-  builder:{hat:'helmet',hatColor:'#b9b6aa',hatBand:T,vest:'#a8742e',shirt:'#5a6064'},
-  farmer:{hat:'straw',hatColor:'#b39a62',hatBand:T,shirt:TAN,apron:GREEN},
-  miner:{hat:'helmet',hatColor:BLACK,hatBand:T,shirt:GREY,trousers:GREY},
-  lumberjack:{hat:'cap',hatColor:GREEN,hatBand:T,shirt:'#7a3c30',trousers:TAND},
+  everyone:{skin:'#c4926f',hair:PART,shirt:NAVY,trousers:NAVY,boots:BLACK,belt:null,extra:[...suit,...parted]},
+  builder:{extra:[...suit,...parted,...both((p,s)=>[box('chest',[.17,.1,s*.15],[.05,.4,.06],'#d0701a'),box('chest',[-.165,.1,s*.1],[.03,.4,.08],'#d0701a')]),box('chest',[-.17,.1,0],[.03,.06,.3],'#d9d25a')]},
+  farmer:{hat:'straw',hatColor:'#b39a62',hatBand:T,extra:[...suit,...both(p=>[tube(p+'shin',[0,-.14,0],[.17,.32,.17],'#4d5a3a'),ball(p+'foot',[.045,-.045,0],[.29,.14,.16],'#4d5a3a')])]},
+  miner:{hat:'helmet',hatColor:'#c79a22',hatBand:T,extra:[...suit,tube('head',[.17,.21,0],[.075,.05,.075],'#ffe9a8',[0,0,90]),...both(p=>[tube(p+'shin',[0,-.02,0],[.17,.12,.17],'#5b4a35')])]},
+  // Jacket sleeves up, ear defenders on.
+  lumberjack:{extra:[...suit,...parted,...both((p,s)=>[ball('head',[-.005,.07,s*.125],[.1,.12,.07],T),tube(p+'forearm',[0,-.1,0],[.125,.16,.125],'#c4926f'),tube(p+'upperarm',[0,-.22,0],[.16,.07,.16],WHITE)]),box('head',[-.01,.25,0],[.035,.02,.2],BLACK),...both((p,s)=>[box('head',[-.01,.185,s*.118],[.035,.13,.02],BLACK,[s*-14,0,0])])]},
  },
  // --- vehicles: which model in models/ each unit uses --------------------------
  models:{
