@@ -23,6 +23,7 @@ class Field:
 
 class Deck:
  var launches={1:[],11:[]}
+ func flash(_s):pass
  func update_data():pass
  func track_launches(_strikes,_units,_tick):pass
 
@@ -76,6 +77,40 @@ func check(game):
  if game.state.fog!="initial fog" or game.state.shade!="initial shade":return false
  if game.motion.frames.size()!=1 or game.motion.cursor!=120:return false
  return game.focus==Vector2(79,84) and game.zoom==2.5 and game.formation=="box" and game.chatting
+
+func rifle(id,squad,seat=0):
+ var u=unit(id)
+ u[1]="rifle"
+ u[2]=seat
+ u.resize(37)
+ u[36]=squad
+ return u
+
+func check_squad_packets(game):
+ if not check(game):return false
+ game.db={"types":{"tank":{},"rifle":{}}}
+ var packet={"tick":121,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
+  "units":[rifle(20,7),rifle(21,8)],"fx":[],"lost":[],"fog":"","shade":""}
+ game.receive(packet)
+ game.selected=[20]
+ game.control_group(KEY_2,true,false)
+ # The last selected soldier leaves on the tick another one disembarks.
+ game.receive(packet.merged({"tick":122,"full":false,"gone":[20],"units":[rifle(22,7),rifle(23,7,1)]},true))
+ if game.selected!=[22]:return false
+ # Even a gap with nobody deployed must not erase a numbered group.
+ game.receive(packet.merged({"tick":123,"units":[rifle(21,8)]},true))
+ if game.selected:return false
+ # A correction after the first soldier spawned preserves squad identity.
+ game.receive(packet.merged({"tick":124,"units":[rifle(21,8),rifle(24,7),rifle(25,7,1)],
+  "correction":{"restored":[],"stable":20}},true))
+ game.control_group(KEY_2,false,false)
+ if game.selected!=[24]:return false
+ # Rewind before the squad was created. Neither ID nor squad number
+ # identifies the original unit on the new timeline.
+ game.receive(packet.merged({"tick":125,"units":[rifle(20,7),rifle(26,7)],
+  "correction":{"restored":[],"stable":19}},true))
+ game.control_group(KEY_2,false,false)
+ return game.selected.is_empty()
 
 func check_forest(game):
  var tree=[6,8.5,7.5,11,1.,1]
@@ -857,6 +892,14 @@ func attach_nodes(game):
   if node:game.add_child(node)
 
 func _init():
+ var squads=preload("res://main.gd").new()
+ attach_nodes(squads)
+ var squads_ok=check_squad_packets(squads)
+ squads.free()
+ if not squads_ok:
+  printerr("Squad lost on handoff or restored after a replay reassigned its IDs")
+  quit(1)
+  return
  var placement=ModeGame.new()
  attach_nodes(placement)
  var placement_ok=check_placement_input(placement)

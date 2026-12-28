@@ -74,6 +74,7 @@ const FIELD_ZOOM=1.632
 var zoom=FIELD_ZOOM
 var selected=[]
 var groups={}
+var group_squads={}
 var mouse=Vector2.ZERO
 var hover=-1
 var dragging=false
@@ -464,6 +465,7 @@ func receive(p):
   survey=0
   selected.clear()
   groups.clear()
+  group_squads.clear()
   effects.clear()
   set_place("")
   if not p.online or not chatting:
@@ -559,10 +561,11 @@ func receive(p):
    deck_due=false
   else:deck_due=true
   motion.push(p.tick,units)
-  selected=selected.filter(func(id):return units.has(id))
-  # A selected squad may still be filing out of a barracks or transport.
+  # A new soldier may appear in the same packet that removes the last
+  # selected member. Read the old row before dropping its ID.
   if selected and (p.get("full",true) or fresh.size()+p.get("gone",[]).size()>previous_units.size()):
    whole_squads(changed,previous_units)
+  selected=selected.filter(func(id):return units.has(id))
   waiting_fx.append_array(p.fx)
   refresh()
   lap("  panel")
@@ -593,6 +596,9 @@ func reconcile_replay(correction):
  selected=selected.filter(func(id):return id<=stable)
  for key in groups:
   groups[key]=groups[key].filter(func(id):return id<=stable)
+  var anchors=group_squads.get(key,{})
+  for sq in anchors.keys():
+   if anchors[sq]>stable:anchors.erase(sq)
  for id in deck.launches.keys():
   if id>stable:deck.launches.erase(id)
  if hover>stable:hover=-1
@@ -2197,13 +2203,17 @@ func whole_squads(changed=null,previous={}):
  var squads={}
  for id in selected:
   var u=units.get(id)
+  if not u:u=previous.get(id)
   if u and squad_of(u) and own(u):squads[squad_of(u)]=true
+ append_squad_members(selected,squads,changed,previous)
+
+func append_squad_members(ids,squads,changed=null,previous={}):
  if squads.is_empty():return
- var have=id_set(selected)
+ var have=id_set(ids)
  for id in (units if changed==null else changed):
   if previous.has(id) or have.has(id):continue
   var u=units.get(id)
-  if u and squads.has(squad_of(u)) and own(u):selected.append(id)
+  if u and squads.has(squad_of(u)) and own(u):ids.append(id)
 
 func deselect(id):
  var u=units[id]
@@ -2240,21 +2250,35 @@ func select_box(rect,add):
 # the selection, and pressing the number twice quickly centres the camera.
 var last_group_key=-1
 var last_group_at=-1000
+func group_members(key):
+ var members=groups.get(key,[]).filter(func(id):return units.has(id) and own(units[id]))
+ append_squad_members(members,group_squads.get(key,{}))
+ return members
+
 func control_group(key,assign,add):
  var n=key-KEY_0
  if assign:
   var list=groups.get(key,[]).duplicate() if add else []
+  # Remember each squad even if everyone boards a transport or the
+  # first wave falls. Its oldest assigned ID guards against replay reuse.
+  var anchors=group_squads.get(key,{}) if add else {}
   var taken=id_set(list)
   for id in selected:
    if taken.has(id) or not units.has(id) or not own(units[id]):continue
    taken[id]=true
    list.append(id)
-  if list:groups[key]=list
-  else:groups.erase(key)
-  deck.flash("Group %d: %d selected"%[n,selection_count(list)] if list else "Group %d cleared"%n)
+   var sq=squad_of(units[id])
+   if sq:anchors[sq]=mini(id,anchors.get(sq,id))
+  if list:
+   groups[key]=list
+   group_squads[key]=anchors
+  else:
+   groups.erase(key)
+   group_squads.erase(key)
+  deck.flash("Group %d: %d selected"%[n,selection_count(group_members(key))] if list else "Group %d cleared"%n)
   last_group_key=-1
   return
- var members=groups.get(key,[]).filter(func(id):return units.has(id))
+ var members=group_members(key)
  if not members:return
  var now=Time.get_ticks_msec()
  var again=key==last_group_key and now-last_group_at<450 and not add
@@ -2266,8 +2290,7 @@ func control_group(key,assign,add):
   var existing=id_set(selected)
   for id in members:
    if not existing.has(id):selected.append(id)
- else:selected=members.duplicate()
- whole_squads()
+ else:selected=members
  if again:
   var sum=Vector2.ZERO
   for id in members:sum+=Vector2(units[id][3],units[id][4])

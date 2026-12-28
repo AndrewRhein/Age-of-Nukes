@@ -14,6 +14,7 @@ class Field extends "res://main.gd":
  func refresh():pass
  func pick(p):return int(p.x)
  func band(u):return [Vector2(u[3],u[4]),0.]
+ func center_at(pt):focus=pt
  func center_on(u):focus=Vector2(u[3],u[4])
  func soldier(id,sq,x,seat=0):
   var u=[id,"rifle",seat,x,10.,0.,0.,80,86,0,0.,0,false,false,0,"idle",-1,[],[]]
@@ -119,6 +120,32 @@ func run():
  var late=g.soldier(9,7,13.)
  g.whole_squads({9:late})
  check(g.selected==[2,8,9],"A late arrival missed the selection")
+ # A double tap centers on everyone deployed, including late arrivals.
+ g.last_group_key=KEY_1
+ g.last_group_at=Time.get_ticks_msec()
+ g.control_group(KEY_1,false,false)
+ check(g.focus.is_equal_approx(Vector2(12.5,10.)),"Camera ignored late squad members")
+ g.selected=[7]
+ g.control_group(KEY_1,true,true)
+ g.units.erase(2)
+ g.control_group(KEY_1,false,false)
+ check(g.selected==[7,8,9],"Ctrl+Shift lost a squad after its original members fell")
+ g.order(Vector2(21,20),0)
+ check(g.sent.data.ids==[7,8,9],"Group order omitted surviving soldiers")
+ g.selected=[7,8]
+ g.control_group(KEY_1,false,true)
+ check(g.selected==[7,8,9],"Shift recall duplicated a late soldier")
+ g.selected=[7]
+ g.control_group(KEY_1,true,false)
+ g.control_group(KEY_1,false,false)
+ check(g.selected==[7],"Overwriting a control group retained a squad")
+ g.selected=[8,9]
+ g.control_group(KEY_2,true,false)
+ g.selected=[]
+ g.control_group(KEY_2,true,false)
+ g.control_group(KEY_2,false,false)
+ check(g.selected.is_empty(),"Clearing a group retained its squad")
+ g.soldier(2,7,12.)
  g.units.erase(8)
  g.units.erase(9)
  g.selected=[2]
