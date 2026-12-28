@@ -346,6 +346,7 @@ node tools/units_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
+node tools/projectile_visibility_test.mjs --godot
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
 node tools/islands_test.mjs

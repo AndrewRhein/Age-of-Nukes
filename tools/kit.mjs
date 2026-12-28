@@ -828,7 +828,7 @@ function submarines(catalog,encode){
 // them. [file number, length in tiles]
 const flying={dart:[5,.36],shell:[7,.55],naval:[9,.55],slug:[4,.2],bullet:[3,.13],mortar:[10,.26],rocket:[19,.82],missile:[23,.7],aam:[25,.7],sam:[27,.7],
  rpg:[16,.34],bomb:[34,.6],torpedo:[41,.7],slbm:[31,1.4]}
-function projectiles(encode){
+export function projectiles(encode){
  const out={}
  for(const [key,[id,length]] of Object.entries(flying)){
   const model=load(rounds,id),{root}=model,plumes=[]

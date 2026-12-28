@@ -1,13 +1,19 @@
 extends SceneTree
 
-# Use the real dispatch queue, flight clock, smoke and body pool. Stand-in
-# meshes keep the test independent of the desktop model bake.
+# Run alone with stand-ins or from projectile_visibility_test.mjs with
+# real projectile meshes, independent of a full desktop art bake.
 class TestView extends "res://visuals.gd":
  func _init(world):
   scene=world
   mapn=312
-  fx=preload("res://projectiles.gd").new(world,null,[StandardMaterial3D.new()],[],{})
-  for key in ["shell","bomb","bullet"]:fx.bodies[key]=BoxMesh.new()
+  var path=OS.get_environment("AON_FLIGHT_FIXTURE")
+  var shots={}
+  if path:
+   load_meshes(path.path_join("meshes.bin"))
+   shots=JSON.parse_string(FileAccess.get_file_as_string(path.path_join("rounds.json")))
+  fx=preload("res://projectiles.gd").new(world,null,[StandardMaterial3D.new()],meshes,shots)
+  if not path:
+   for key in ["shell","bomb","bullet"]:fx.bodies[key]=BoxMesh.new()
 
 var failures=0
 func check(ok,reason):
@@ -20,6 +26,10 @@ func run():
  var game=preload("res://main.gd").new()
  root.add_child(game.world)
  game.vis=TestView.new(game.world)
+ if OS.get_environment("AON_FLIGHT_FIXTURE"):
+  for key in ["shell","bomb","bullet"]:
+   var body=game.vis.fx.bodies.get(key)
+   check(body is ArrayMesh and body.get_surface_count()==1 and body.get_aabb().size.x>0.,"Invalid baked "+key)
  game.sound=false
  game.size=Vector2(1024,600)
  game.zoom=1.
