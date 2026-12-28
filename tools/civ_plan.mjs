@@ -55,7 +55,7 @@ export function planOf(civ,types,roles,nations){
    else if(k==='weapon'){if(x)known(where+' weapon',x,weapons)}
    else if(['height','bulk','belly','beardLength'].includes(k)){if(typeof x!=='number'||x<=0||x>2)say(`${where}: ${k} must be a number up to 2`)}
    else if(k==='extra')x.forEach?.(e=>{if(e.color&&!isColor(e.color))say(`${where}: "${e.color}" is not a colour. Write it like '#7a3b1c', or 'team'`)})
-   else if(k!=='longHair'&&k!=='tool'&&x)for(const c of [x].flat())if(!isColor(c))say(`${where}: ${k} "${c}" is not a colour. Write it like '#7a3b1c', or 'team'`)
+   else if(!['longHair','pegLeg','hook','tool'].includes(k)&&x)for(const c of [x].flat())if(!isColor(c))say(`${where}: ${k} "${c}" is not a colour. Write it like '#7a3b1c', or 'team'`)
   }
   return v
  }

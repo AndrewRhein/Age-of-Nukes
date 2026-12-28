@@ -5,7 +5,7 @@
 export const hats=['cowboy','top','santa','elf','bowler','cap','helmet','horned','crown','hood','shako','wizard','straw','tricorn','fur','headband','feather','chef','antlers']
 export const weapons=['lever','longrifle','gatling','blunderbuss','tube','bow','candy']
 const defaults={skin:'#c08a66',hair:'#3b2c22',shirt:'#6b6a4a',trousers:'#4d4a3a',boots:'#2f2620',height:1,bulk:1}
-export const options=['skin','hair','longHair','beard','beardLength','moustache','glasses','shirt','sleeves','trousers','boots','gloves','belt','vest','coat','skirt','apron','belly','collar','scarf','cape','pack','sash','badge','stripes','hat','hatColor','hatBand','weapon','weaponColor','tool','height','bulk','extra']
+export const options=['skin','hair','longHair','beard','beardLength','moustache','glasses','shirt','sleeves','trousers','boots','gloves','belt','vest','coat','skirt','apron','belly','collar','scarf','cape','pack','sash','badge','stripes','hat','hatColor','hatBand','weapon','weaponColor','tool','height','bulk','pegLeg','hook','extra']
 // The bake's sun is strong. This much less light, and a colour looks as written.
 export const LIGHT=.5
 const HELD=/^(rifle|launcher|dressing|aidbag|bomb|controller|tool|load)$/,HAND=/^[lr]_hand$/
@@ -67,10 +67,12 @@ export function dress(THREE,root,look,team){
   ball(arm,sleeve,0,-.01,0,.08,[1,1,1]);cyl(arm,sleeve,0,-.15,0,.074,.058,.3)
   ball(fore,sleeve,0,0,0,.057);cyl(fore,sleeve,0,-.11,0,.057,.046,.22)
   if(f.collar)torus(fore,f.collar,0,-.21,0,.046,.022)
-  ball(hand,f.gloves||f.skin,.005,-.05,0,.056,[.8,1.25,.75]);cyl(fore,f.gloves||f.skin,0,-.24,0,.037,.037,.05)
+  if(f.hook&&s<0){cyl(fore,'#4a2c19',0,-.245,0,.052,.04,.09);cyl(hand,'#b5b1a6',0,-.05,0,.012,.012,.07);put(hand,new THREE.TorusGeometry(.045,.013,6,12,4.4),'#b5b1a6',.03,-.115,0,[1,1,1],[0,0,-120])}
+  else{ball(hand,f.gloves||f.skin,.005,-.05,0,.056,[.8,1.25,.75]);cyl(fore,f.gloves||f.skin,0,-.24,0,.037,.037,.05)}
   ball(thigh,f.trousers,0,-.01,0,.098);cyl(thigh,f.trousers,0,-.21,0,.097,.074,.42)
-  ball(shin,f.trousers,.004,0,0,.073);cyl(shin,f.trousers,0,-.12,0,.073,.064,.24);cyl(shin,f.boots,0,-.28,0,.07,.056,.27)
-  ball(foot,f.boots,.045,-.045,0,.075,[1.7,.68,.85]);box(foot,'#1d1713',.045,-.085,0,.24,.022,.1)
+  ball(shin,f.trousers,.004,0,0,.073)
+  if(f.pegLeg&&s>0){cyl(shin,f.trousers,0,-.07,0,.076,.07,.14);cyl(shin,'#5b3a22',0,-.15,0,.062,.05,.06);cyl(shin,'#a9783f',0,-.29,0,.04,.026,.26);cyl(foot,'#a9783f',0,-.04,0,.026,.024,.1);cyl(foot,'#3a3836',0,-.085,0,.032,.032,.025)}
+  else{cyl(shin,f.trousers,0,-.12,0,.073,.064,.24);cyl(shin,f.boots,0,-.28,0,.07,.056,.27);ball(foot,f.boots,.045,-.045,0,.075,[1.7,.68,.85]);box(foot,'#1d1713',.045,-.085,0,.24,.022,.1)}
   if(f.coat&&f.coat!=='team')torus(fore,'team',0,-.19,0,.05,.012)
  }
  // head: the skull sits around (0.01, 0.08) of its joint

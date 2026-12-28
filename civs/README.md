@@ -79,6 +79,7 @@ workers:{everyone:{hat:'headband'},farmer:{hat:'straw'}},
 - `hat`: cowboy, top, santa, elf, bowler, cap, helmet, horned, crown, hood, shako, wizard, straw, tricorn, fur, headband, feather, chef, antlers.
 - `weapon`: lever, longrifle, gatling, blunderbuss, tube, bow, candy. Without it they keep the usual one.
 - `longHair:true`, `belly:1`, `beardLength:1.5`, `height:.9` and `bulk:1.2` change the shape.
+- `pegLeg:true` and `hook:true` swap the right leg for a wooden one and the left hand for a hook.
 - `extra` adds simple shapes to a joint, for anything not listed: `extra:[{on:'head',shape:'cone',at:[0,.3,0],size:[.1,.3,.1],color:'#d9b04a'}]`. Joints are head, chest, spine, hips, leftHand, rightHand and weapon; shapes are box, ball, cylinder and cone; `at` is forward, up, right in metres.
 
 ## Vehicles, ships and aircraft
