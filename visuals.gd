@@ -254,7 +254,7 @@ func save_models(cfg):
  for k in unit_models:cfg.set_value("unit_models",k,art_key(unit_models[k]))
 
 func model_for(k,civ):
- if not studying and int(civ)<db.built_in and universal(k):
+ if not studying and int(civ)<db.get("built_in",0) and universal(k):
   if not unit_models.has(k):return db.catalog[k]
   civ=unit_models[k]
  return native_model(k,civ)
