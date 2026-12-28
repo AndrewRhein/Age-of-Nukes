@@ -101,6 +101,11 @@ var order_serial=0
 var check={}
 var checked=Vector2(-1,-1)
 var checked_tick=-1
+var preview_serial=0
+var preview_pending=0
+var preview_deadline=0
+var last_build=[]
+var repeat_until=0
 var effects=[]
 var timer=0.
 var ui_tag=""
@@ -424,7 +429,11 @@ func receive(p):
     for slot in p.slots:mark.points.append(Vector2(slot[0],slot[1]))
     break
  elif p.has("check"):
-  if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:check=p
+  if not preview_pending or p.get("request",0)!=preview_pending:return
+  if checked_tick<0:preview_pending=0;return
+  if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:
+   preview_pending=0
+   check=p
  elif p.has("preview"):
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
@@ -455,8 +464,7 @@ func receive(p):
   selected.clear()
   groups.clear()
   effects.clear()
-  attack=false
-  place=""
+  set_place("")
   if not p.online or not chatting:
    chatting=false
    match_msg=""
@@ -486,7 +494,7 @@ func receive(p):
    scouted_buildings=last_seen.duplicate()
    for id in units:
     if enemy_building(units[id]):scouted_buildings[id]=units[id]
-  if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
+  if state.get("god",false)!=p.god:reset_preview()
   if p.fog.is_empty():
    # The bridge omits unchanged frames. Preserve the last pair for
    # inspection while leaving the textures and visibility image alone.
@@ -582,8 +590,7 @@ func reconcile_replay(correction):
  if hover>stable:hover=-1
  waiting_fx.clear()
  motion.reset(true)
- checked=Vector2(-1,-1)
- check={}
+ reset_preview()
 
 func enemy_building(u):
  return not friendly(u[2]) and db.types[u[1]].get("b",false)
@@ -925,7 +932,7 @@ func _process(dt):
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
   lap("effects")
-  if place!="" and not showing_menu:
+  if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
    hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
@@ -1943,8 +1950,8 @@ func unit_name(u):
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
  return units.get(selected[0]) if selected else null
-func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
- send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
+func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
+ send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
  desk.cue.play(self,"order")
 
 # Delete removes one of your selected units or buildings per press, the
@@ -2051,13 +2058,43 @@ func hold_pointer():
  var held=page=="game" and state and not showing_menu and not over() and get_window().has_focus()
  var want=Input.MOUSE_MODE_CONFINED if held else Input.MOUSE_MODE_VISIBLE
  if Input.mouse_mode!=want:Input.mouse_mode=want
+func reset_preview():
+ checked_tick=-1
+ preview_pending=0
+ check={}
+
 func preview_site(s):
- # Recheck a stationary cursor as scouts move or a remembered site clears.
- if s==checked and state.tick-checked_tick<4:return
- if s!=checked:check={}
- checked=s
+ # Allow one outstanding query. While the bridge is busy, remember only
+ # the latest snapped tile. Never delay a real order on a preview.
+ if s!=checked:
+  checked=s
+  checked_tick=-1
+  check={}
+ var now=Time.get_ticks_msec()
+ if preview_pending:
+  if now<preview_deadline:return
+ elif checked_tick>=0 and state.tick-checked_tick<4:return
+ # Scouts and stock can change even with the mouse still. A lost reply
+ # must also recover while paused, when simulation ticks aren't advancing.
  checked_tick=state.tick
- send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y,"turn":place_turn})
+ preview_serial+=1
+ preview_pending=preview_serial
+ preview_deadline=now+500
+ send({"op":"check","request":preview_serial,"start":pipe_start,"k":place,"x":s.x,"y":s.y,"turn":place_turn})
+
+func place_build(site,queued):
+ # The event's Shift state owns both repeat mode and the queued order.
+ # An extra tap on the same snapped footprint cannot buy a second site.
+ var target=place_turn if can_turn(place) else pipe_start
+ var key=[place,site,target,selected]
+ var now=Time.get_ticks_msec()
+ if not over() and (now>=repeat_until or key!=last_build):
+  give("build",place,site,target,0,queued)
+  last_build=[place,site,target,selected.duplicate()]
+  repeat_until=now+250
+ pipe_start=0
+ if queued and not over():reset_preview()
+ else:set_place("")
 
 func snap_pos(v):
  if place=="oil":
@@ -2075,8 +2112,7 @@ var place_turn=0
 func can_turn(k):return k=="airport"
 func turn_place():
  place_turn=(place_turn+1)%4
- checked=Vector2(-1,-1)
- check={}
+ reset_preview()
 func set_place(k):
  if watch.on():k=""
  intent=""
@@ -2084,8 +2120,8 @@ func set_place(k):
  pipe_start=0
  place=k
  attack=false
- checked=Vector2(-1,-1)
- check={}
+ last_build=[]
+ reset_preview()
 # Keep command order in the original array. Index membership only for
 # the duration of a multi-unit operation so in-place edits stay visible.
 func id_set(ids):
@@ -2577,11 +2613,9 @@ func _unhandled_input(e):
    if place in ["wall","reinforced","gate","pipe","road"]:
     var v=at(mouse)
     pipe_start=floori(v.x)+vis.mapn*floori(v.y)
-    checked=Vector2(-1,-1)
+    reset_preview()
     return
-   give("build",place,snap_pos(at(mouse)),place_turn if can_turn(place) else 0)
-   checked=Vector2(-1,-1)
-   if not e.shift_pressed:set_place("")
+   place_build(snap_pos(at(mouse)),e.shift_pressed)
   elif choosing_rally or attack or intent:order(at(mouse),pick(mouse))
   elif e.double_click:choose(mouse,true)
   else:
@@ -2611,8 +2645,7 @@ func finish_drag(e):
  if pipe_start:
   # Over the panel at the edge of the screen the line ends at the last
   # ground in view, so a drag can go on for as long as the camera moves.
-  give("build",place,snap_pos(at(on_field(mouse))),pipe_start)
-  set_place(place if e.shift_pressed else "")
+  place_build(snap_pos(at(on_field(mouse))),e.shift_pressed)
   return
  if dragging:
   dragging=false
@@ -2864,9 +2897,9 @@ func paint():
  if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
-  var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
+  var ok=check.valid if check and s==Vector2(check.x,check.y) else null
   var estimate=ok and check.get("uncertain",false)
-  var tint=GOLD if estimate else (Color("71f890") if ok else Color("ff6550"))
+  var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
   if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
@@ -2879,7 +2912,8 @@ func paint():
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:
-  if pipe_start or check.has("pipeline"):note=line_price(check)
+  if not check:note="Checking site…"
+  elif pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
    note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")
   elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"

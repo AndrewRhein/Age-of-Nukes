@@ -250,7 +250,7 @@ func check_preview(game):
  var site=Vector2(8.5,7.5)
  game.preview_site(site)
  var tick=game.checked_tick
- var reply={"check":"road","start":310,"x":8.5,"y":7.5,"valid":true,"uncertain":true}
+ var reply={"request":game.preview_pending,"check":"road","start":310,"x":8.5,"y":7.5,"valid":true,"uncertain":true}
  for changed in [{"x":9.5},{"start":311},{"check":"pipe"}]:
   game.receive(reply.merged(changed,true))
   if game.check:return false
@@ -262,7 +262,7 @@ func check_preview(game):
  game.state.tick=tick+4
  game.preview_site(site)
  if game.checked_tick!=tick+4:return false
- game.receive(reply.merged({"uncertain":false},true))
+ game.receive(reply.merged({"request":game.preview_pending,"uncertain":false},true))
  if game.check.uncertain:return false
  game.preview_site(site+Vector2.RIGHT)
  return game.check.is_empty()
@@ -339,11 +339,12 @@ func check_grid(game):
 # Exercise setup and input without starting the engine or writing a profile.
 class ModeGame extends "res://main.gd":
  var packet={}
+ var sent=[]
  var centered
  func center_at(pt):centered=pt;watch.manual()
  func move_camera():pass
  func save_profile():pass
- func send(data):packet=data
+ func send(data):packet=data;sent.append(data)
  func refresh():pass
 
 class RingCanvas:
@@ -359,6 +360,77 @@ class ModeDeck:
  var warning=""
  func flash(s):warning=s
  func focus_id(id):found=id
+
+func check_placement_input(game):
+ game.page="game"
+ game.deck=ModeDeck.new()
+ game.vis=Field.new()
+ game.state={"tick":10,"dead":false,"win":-1}
+ game.db={"types":{"home":{"size":2},"road":{"size":2,"grid":2}}}
+ game.focus=Vector2(50,50)
+ game.selected=[8]
+ var site=game.focus
+ game.set_place("airport")
+ game.preview_site(site)
+ var old={"request":game.packet.request,"check":"airport","x":50,"y":50,"valid":true}
+ for i in 200:game.preview_site(site+Vector2.RIGHT*(i+1))
+ if game.sent.size()!=1:return false
+ game.receive(old)
+ if game.check:return false
+ game.preview_site(site+Vector2.RIGHT*200)
+ if game.sent.size()!=2 or game.packet.x!=250:return false
+ var prior=game.packet.request
+ game.turn_place()
+ game.preview_site(site+Vector2.RIGHT*200)
+ if game.packet.turn!=1 or game.packet.request==prior:return false
+ game.receive(old.merged({"request":prior,"x":250},true))
+ if game.check or not game.preview_pending:return false
+ game.preview_deadline=0
+ game.preview_site(site+Vector2.RIGHT*200)
+ if game.sent.size()!=4:return false
+ game.set_place("home")
+ game.preview_site(site)
+ var late={"request":game.packet.request,"check":"home","x":50,"y":50,"valid":false}
+ game.sent.clear()
+ # Synthetic Shift events deliberately disagree with the global keyboard.
+ var click=InputEventMouseButton.new()
+ click.button_index=MOUSE_BUTTON_LEFT
+ click.pressed=true
+ click.shift_pressed=true
+ click.position=game.screen(site)
+ game._unhandled_input(click)
+ game._unhandled_input(click)
+ if game.sent.size()!=1 or not game.packet.data.queue or game.place!="home":return false
+ click.position=game.screen(site+Vector2(3,0))
+ game._unhandled_input(click)
+ if game.sent.size()!=2 or game.packet.data.x!=5300 or not game.packet.data.queue:return false
+ game.set_place("")
+ game.set_place("home")
+ game.preview_site(site)
+ game.receive(late)
+ if game.check or not game.preview_pending:return false
+ game.set_place("road")
+ click.position=game.screen(site)
+ game._unhandled_input(click)
+ click.position=game.screen(site+Vector2(6,0))
+ click.pressed=false
+ game._unhandled_input(click)
+ if game.packet.op!="command" or not game.packet.data.queue or game.packet.data.target!=50+50*208:return false
+ # Cancel a second drag before release. No delayed build may be sent.
+ var count=game.sent.size()
+ click.pressed=true
+ game._unhandled_input(click)
+ click.button_index=MOUSE_BUTTON_RIGHT
+ game._unhandled_input(click)
+ click.button_index=MOUSE_BUTTON_LEFT
+ click.pressed=false
+ game._unhandled_input(click)
+ if game.place or game.pipe_start or game.sent.size()!=count:return false
+ game.set_place("home")
+ click.pressed=true
+ click.shift_pressed=false
+ game._unhandled_input(click)
+ return not game.place and game.sent.size()==count+1 and not game.packet.data.queue
 
 func check_modes(game):
  game.db={"maps":["Test"],"nations":[["A"],["B"]],"types":{"tank":{"category":"Military"}}}
@@ -717,9 +789,23 @@ func check_wonders(game,key):
  game.state.win=1
  return game.wonder_clock(plan.sites[0])=="Complete" and game.result_note().contains("survived")
 
+# These fixtures never enter the scene tree. Own any eagerly created
+# nodes so freeing the game also releases them.
+func attach_nodes(game):
+ for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui,game.civ_files]:
+  if node:game.add_child(node)
+
 func _init():
+ var placement=ModeGame.new()
+ attach_nodes(placement)
+ var placement_ok=check_placement_input(placement)
+ placement.free()
+ if not placement_ok:
+  printerr("Stale placement reply, duplicated click or dropped Shift order")
+  quit(1)
+  return
  var setup=ModeGame.new()
- for node in [setup.camera,setup.world,setup.hud,setup.chart,setup.dash,setup.lens,setup.ui]:setup.add_child(node)
+ attach_nodes(setup)
  var canvas=setup.hud
  setup.hud=ObjectiveCanvas.new()
  var jumps_ok=check_objective_clicks(setup)
@@ -739,7 +825,7 @@ func _init():
   quit(1)
   return
  var game=preload("res://main.gd").new()
- for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
+ attach_nodes(game)
  var passed=check_rows(game) and check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:

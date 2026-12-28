@@ -190,8 +190,9 @@ try{
   if(civ===1){
    let x=60,y=58
    for(;x<80;x++){
-    send({op:'check',k:'home',x,y})
+    send({op:'check',request:100+x,k:'home',x,y})
     const info=await next()
+    assert.equal(info.request,100+x)
     if(info.valid)break
    }
    assert(x<80)
