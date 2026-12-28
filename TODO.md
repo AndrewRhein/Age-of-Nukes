@@ -168,3 +168,7 @@ These requests supersede older rules in the play guide. Check items off when the
 
 - [ ] Show every player's economy and military scores above the minimap, with a visibility toggle.
 - [ ] Rework the minimap for finer terrain detail and smaller markers that scale with map size. Preserve fog, camera navigation and warnings.
+
+### Projectile visibility
+
+- [ ] Investigate missing bombs and intermittent artillery shells. Verify release, visible flight and impact, including busy battles and large maps.
