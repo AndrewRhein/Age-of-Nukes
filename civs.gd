@@ -126,6 +126,10 @@ static func plain(texture):
 # is here and whole, the old list stays in force.
 func fetch():
  if not baked().is_empty():return
+ # A test drives a game that is not the running scene: it must neither depend on
+ # the network nor have the menu start over under it.
+ await get_tree().process_frame
+ if get_tree().current_scene==null:return
  DirAccess.make_dir_recursive_absolute(FOLDER)
  var source=OS.get_environment("AGE_OF_NUKES_CIV_SOURCE") if OS.has_environment("AGE_OF_NUKES_CIV_SOURCE") else SOURCE
  var got=await ask(source+"index.json","")
