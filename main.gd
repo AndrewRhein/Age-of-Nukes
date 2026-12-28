@@ -500,7 +500,8 @@ func receive(p):
   lap("")
   # Units that did not change keep the very same row.
   var fresh={} if p.get("full",true) else units.duplicate()
-  fresh.merge(p.rows if p.has("rows") else preload("res://intake.gd").new_rows(p),true)
+  var changed=p.rows if p.has("rows") else preload("res://intake.gd").new_rows(p)
+  fresh.merge(changed,true)
   for id in p.get("gone",[]):fresh.erase(int(id))
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
@@ -532,6 +533,7 @@ func receive(p):
    node[6]=int(d[1])
    nodes[nid]=node
    if vis.objs.has(nid):vis.plant(node)
+  var previous_units=units
   units=fresh
   view_dirty=true
   lap("  scenery")
@@ -547,6 +549,9 @@ func receive(p):
   else:deck_due=true
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
+  # A selected squad may still be filing out of a barracks or transport.
+  if selected and (p.get("full",true) or fresh.size()+p.get("gone",[]).size()>previous_units.size()):
+   whole_squads(changed,previous_units)
   waiting_fx.append_array(p.fx)
   refresh()
   lap("  panel")
@@ -2097,15 +2102,36 @@ func id_set(ids):
 # joins the selection (row 36 holds the squad, 0 for none).
 func squad_of(u)->int:
  return int(u[36]) if u.size()>36 else 0
-func whole_squads():
+func whole_squads(changed=null,previous={}):
  var squads={}
  for id in selected:
-  if units.has(id) and squad_of(units[id]):squads[squad_of(units[id])]=true
+  var u=units.get(id)
+  if u and squad_of(u) and own(u):squads[squad_of(u)]=true
  if squads.is_empty():return
  var have=id_set(selected)
- for id in units:
-  var u=units[id]
-  if not have.has(id) and own(u) and squads.has(squad_of(u)):selected.append(id)
+ for id in (units if changed==null else changed):
+  if previous.has(id) or have.has(id):continue
+  var u=units.get(id)
+  if u and squads.has(squad_of(u)) and own(u):selected.append(id)
+
+func deselect(id):
+ var u=units[id]
+ var squad=squad_of(u)
+ if not squad or not own(u):
+  selected.erase(id)
+  return
+ selected=selected.filter(func(s):return units.has(s) and (not own(units[s]) or squad_of(units[s])!=squad))
+
+func selection_count(ids):
+ var count=0
+ var squads={}
+ for id in ids:
+  var u=units.get(id)
+  if not u:continue
+  var sq=squad_of(u)
+  if sq and own(u):squads[sq]=true
+  else:count+=1
+ return count+squads.size()
 func select_box(rect,add):
  survey=0
  if not add:selected=[]
@@ -2134,7 +2160,7 @@ func control_group(key,assign,add):
    list.append(id)
   if list:groups[key]=list
   else:groups.erase(key)
-  deck.flash("Group %d: %d selected"%[n,list.size()] if list else "Group %d cleared"%n)
+  deck.flash("Group %d: %d selected"%[n,selection_count(list)] if list else "Group %d cleared"%n)
   last_group_key=-1
   return
  var members=groups.get(key,[]).filter(func(id):return units.has(id))
@@ -2150,6 +2176,7 @@ func control_group(key,assign,add):
   for id in members:
    if not existing.has(id):selected.append(id)
  else:selected=members.duplicate()
+ whole_squads()
  if again:
   var sum=Vector2.ZERO
   for id in members:sum+=Vector2(units[id][3],units[id][4])
@@ -2396,11 +2423,12 @@ func choose(p,double=false):
  if units.has(id):
   var u=units[id]
   if double and own(u):
+   var have=id_set(selected)
    for o in units.values():
-    if own(o) and o[1]==u[1] and on_screen(Vector2(o[3],o[4]),0):selected.append(int(o[0]))
+    if own(o) and o[1]==u[1] and not have.has(int(o[0])) and on_screen(Vector2(o[3],o[4]),0):selected.append(int(o[0]))
+   whole_squads()
   elif selected.has(id):
-   var squad=squad_of(u)
-   selected=selected.filter(func(s):return s!=id and not (squad and units.has(s) and squad_of(units[s])==squad))
+   deselect(id)
   elif not add or own(u):
    if add and selected and (not own(one()) or db.types[one()[1]].get("b",false)!=db.types[u[1]].get("b",false) or db.types[u[1]].get("b",false) and u[1]!=one()[1]):selected=[]
    selected.append(id)
@@ -2731,6 +2759,34 @@ func draw_order_mark(mark):
   hud.draw_circle(center,3.4*zoom,Color("ffffdf",alpha),true,-1.,true)
  hud.draw_set_transform(Vector2.ZERO)
 
+# One projected circle per selected squad. Use the same step as the soldier
+# batch, including its short extrapolation, without syncing individual rigs.
+func squad_rings():
+ var groups_by_id={}
+ for id in selected:
+  var u=units.get(id)
+  if not u or not squad_of(u) or not own(u):continue
+  var sq=squad_of(u)
+  if not groups_by_id.has(sq):groups_by_id[sq]=[]
+  var rig=vis.objs.get(id)
+  var p=rig.get("place") if rig else null
+  var foot=Vector2(u[3],u[4])
+  if p and p.a!=null:
+   var t=clampf((vis.crowd.clock-p.t0)/maxf(p.t1-p.t0,.001),0.,1.4)
+   foot=Vector2(lerpf(p.a[3],p.b[3],t),lerpf(p.a[4],p.b[4],t))
+  elif rig:
+   foot=Vector2(rig.root.position.x,rig.root.position.z)
+  groups_by_id[sq].append(foot)
+ var rings=[]
+ for points in groups_by_id.values():
+  var bounds=Rect2(points[0],Vector2.ZERO)
+  for pt in points:bounds=bounds.expand(pt)
+  var mid=bounds.get_center()
+  var far=0.
+  for pt in points:far=maxf(far,mid.distance_squared_to(pt))
+  rings.append(Vector3(mid.x,mid.y,sqrt(far)+.44))
+ return rings
+
 func paint():
  if not db:return
  if page in ["home","lobby","loading","setup","options"]:
@@ -2802,6 +2858,14 @@ func paint():
  # Avoid scanning the entire army once per visible rig. Small selections
  # and nearly empty views are cheaper to check directly.
  var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
+ for ring in squad_rings():
+  var mid=Vector2(ring.x,ring.y)
+  var radius=28.284*zoom*ring.z
+  if not on_screen(mid,radius+3.):continue
+  hud.draw_set_transform(screen(mid),0,Vector2(1,.5))
+  hud.draw_arc(Vector2.ZERO,radius,0,TAU,64,Color("15241d99"),3.5,true)
+  hud.draw_arc(Vector2.ZERO,radius,0,TAU,64,Color("fffff3ed"),1.6,true)
+  hud.draw_set_transform(Vector2.ZERO)
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
@@ -2828,7 +2892,7 @@ func paint():
     hud.draw_dashed_line(anchor,to,GOLD,1.2,7.)
     hud.draw_circle(to,4,GOLD)
     anchor=to
-  if (sel or id==hover) and not batched:
+  if (sel or id==hover) and not batched and not (sel and own(u) and squad_of(u)):
    if b:
     if Diagonal.slope(u):
      for center in Diagonal.cells(u):diamond(center,Vector2.ONE,Color("f5efd995"))

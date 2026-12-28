@@ -88,6 +88,7 @@ var last_gap=-1
 var last_prod=0
 var unit
 var group=[]
+var squad_totals={}
 var shape="line"
 var owner=0
 var map_center
@@ -490,18 +491,35 @@ func draw_lens():
  map_layout()
  for warning in g.state.get("strikes",[]):draw_launch(warning)
  draw_camera_view()
-func draw_panel():
- layout()
+# Only collapse the displayed roster. Orders and formation votes still use
+# the actual soldiers. Never change a network row to show aggregate health.
+func selection_rows():
  unit=g.one()
  group=[]
  producers=[]
+ squad_totals={}
+ var soldiers=[]
  for id in g.selected:
   var u=g.units.get(id)
   if u==null:continue
-  group.append(u)
+  soldiers.append(u)
+  var sq=g.squad_of(u)
+  if sq and g.own(u):
+   if not squad_totals.has(sq):
+    squad_totals[sq]={"count":0,"hp":0.,"max":0.}
+    group.append(u)
+   var total=squad_totals[sq]
+   total.count+=1
+   total.hp+=u[7]
+   total.max+=u[8]
+  else:group.append(u)
   if u[17] and g.own(u):producers.append(u)
- shape=common_shape(group)
- var marker=str([g.selected.size(),g.selected.front() if g.selected else 0])
+ shape=common_shape(soldiers)
+
+func draw_panel():
+ layout()
+ selection_rows()
+ var marker=str([group.size(),g.selected.front() if g.selected else 0])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
  buttons.clear()
  shortcuts.clear()
@@ -806,7 +824,9 @@ func single(u):
  var command_cargo=g.carries_command_tank(u)
  var hint="Click to center the camera."
  if command_cargo:hint="Your command tank is inside. "+hint
- var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),hint])
+ var squad=squad_totals.get(g.squad_of(u))
+ var title="Rifle squad" if squad else g.unit_name(u)
+ var focused=pressable(r,["jump",int(u[0])],["info",title,hint])
  frame(r,focused)
  var model=g.vis.model_for(u[1],civ)
  if model and model.has("skins"):
@@ -814,9 +834,11 @@ func single(u):
   var image=shared_tile(int(tile.portrait),tile.get("shared","shared"))
   h.draw_texture_rect_region(image[0],r.grow(-4),image[1])
  else:icon(u[1],r.grow(-4),civ)
- bar(Rect2(x,y+135,86,7),u[7]/u[8],Color("943424"),GREEN)
- center("%d / %d"%[u[7],u[8]],x-4,y+158,94,12)
- txt(g.unit_name(u),x,y+36,23,INK,detail-x-5,TITLE)
+ var hp=squad.hp if squad else u[7]
+ var capacity=squad.max if squad else u[8]
+ bar(Rect2(x,y+135,86,7),float(hp)/capacity,Color("943424"),GREEN)
+ center("%d / %d"%[hp,capacity],x-4,y+158,94,12)
+ txt(title,x,y+36,23,INK,detail-x-5,TITLE)
  var col=x+98
  var cw=detail-col-10
  var flag=Rect2(col,y+53,32,32)
@@ -829,6 +851,7 @@ func single(u):
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  if not friendly and not g.watch.on():
   role=("Ally" if g.friendly(int(u[2])) else "Enemy")+("  ·  T%d"%player.team if player.get("team",0) else "")
+ if squad:role="%d deployed"%squad.count
  if command_cargo:role="Tank inside" if b else "Tank aboard"
  txt(role,col,y+147,13,FAINT,cw)
  line(detail-6,y+20,detail-6,y+155,Color("94764787"))
@@ -1026,6 +1049,7 @@ func formation():
  for u in group:counts[u[1]]=int(counts.get(u[1],0))+1
  var n=group.size()
  var title=name_for(group[0][1]) if counts.size()==1 else "Task force"
+ if squad_totals:title="Rifle squad" if squad_totals.size()==n else "Task force"
  if producers:title="Production sites"
  txt("%s   ×%d"%[title,n],x,y+35,22,INK,room-145,TITLE)
  var cols=maxi(1,floori(room/40.))
@@ -1044,12 +1068,18 @@ func formation():
  for j in mini(n-roster_page*per,per):
   var u=group[j+per*roster_page]
   var r=Rect2(x+40*(j%cols),y+43+int(j/cols)*40,38,38)
-  var info="%d / %d HP   ·   %s   ·   Ctrl-click to select this type"%[u[7],u[8],job(u)]
-  var over=pressable(r,["select",int(u[0])],["info",g.unit_name(u),info])
+  var squad=squad_totals.get(g.squad_of(u))
+  var hp=squad.hp if squad else u[7]
+  var capacity=squad.max if squad else u[8]
+  var info="%d / %d HP   ·   %s   ·   Ctrl-click to select this type"%[hp,capacity,job(u)]
+  var over=pressable(r,["select",int(u[0])],["info","Rifle squad" if squad else g.unit_name(u),info])
   frame(r,over)
   icon(u[1],r.grow(-2))
-  bar(Rect2(r.position.x+1,r.end.y-5,36,5),u[7]/u[8])
-  if u[18]:
+  bar(Rect2(r.position.x+1,r.end.y-5,36,5),float(hp)/capacity)
+  if squad:
+   rect(r.end.x-18,r.position.y,18,15,BLACK)
+   center(str(squad.count),r.end.x-18,r.position.y+12,18,11,GOLD)
+  elif u[18]:
    rect(r.end.x-14,r.position.y,14,15,BLACK)
    center(str(u[18].size()),r.end.x-14,r.position.y+12,14,11,GOLD)
 func blueprint():
@@ -1392,6 +1422,7 @@ func focus_id(id):
  if not g.units.has(id):return
  g.set_place("")
  g.selected=[id]
+ if g.units[id].size()>36 and g.units[id][36]:g.whole_squads()
  g.center_on(g.units[id])
  g.refresh()
 func choose_next(list,prev):
@@ -1492,8 +1523,10 @@ func press(e):
     if not g.units.has(cmd[1]):return
     var k=g.units[cmd[1]][1]
     if e.ctrl_pressed:g.selected=g.selected.filter(func(id):return g.units.has(id) and g.units[id][1]==k)
-    elif e.shift_pressed:g.selected.erase(cmd[1])
-    else:g.selected=[cmd[1]]
+    elif e.shift_pressed:g.deselect(cmd[1])
+    else:
+     g.selected=[cmd[1]]
+     g.whole_squads()
     g.set_place("")
     g.refresh()
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])

@@ -458,7 +458,9 @@ export class World{
   const list=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.k!=='fpv'&&a.i===i&&a.hp>0)
   // A player's order to one soldier of a squad goes to the whole squad.
   // Computer players already order their soldiers one by one.
-  if(this.players[i]?.bot||!list.some(a=>a.sq))return list
+  // Delete is deliberately one soldier per press. Expanding it would kill
+  // the last appended squadmate instead of the soldier named by the client.
+  if(c.kind==='delete'||this.players[i]?.bot||!list.some(a=>a.sq))return list
   const squads=new Set(list.filter(a=>a.sq).map(a=>a.sq)),seen=new Set(list)
   for(const a of this.army)if(a.sq&&squads.has(a.sq)&&a.i===i&&a.hp>0&&!a.inside&&!seen.has(a)){seen.add(a);list.push(a)}
   return list
@@ -494,6 +496,8 @@ export class World{
    let cx=0,cy=0,dx=0,dy=0,marching=0
    for(const a of m){cx+=a.x;cy+=a.y;if(a.dest&&(a.job==='move'||a.job==='advance')){dx+=a.dest.x;dy+=a.dest.y;marching++}}
    cx/=m.length;cy/=m.length;dx/=marching||1;dy/=marching||1
+   // Most squads are in formation. Skip the pairwise search in that case.
+   if(!m.some(a=>(a.x-cx)**2+(a.y-cy)**2>SQUAD_LEASH**2))continue
    // The soldier standing nearest the rest marks where most of the squad
    // is, even when an obstacle has split it in two.
    let mid=m[0],best=Infinity
@@ -520,7 +524,14 @@ export class World{
     // On an attack-move, a soldier still marching to its place in the
     // block is not straying; the march keeps the squad together.
     if(a.job==='advance'&&!(t?.hp>0)&&a.dest&&Math.hypot(a.dest.x-dx,a.dest.y-dy)<=SQUAD_LEASH)return
-    // On an attack-move it comes back fighting; otherwise it just comes back.
+    // Break off a long chase without losing the attack-move destination
+    // or skipping a queued turn. A plain move keeps the same enemy from
+    // immediately pulling this soldier back out of formation.
+    if(a.job==='advance'&&a.dest&&!a.patrol){
+     a.route.unshift({...a.dest,attack:true,facing:a.facing,march:a.march,convoy:a.convoy})
+     this.order(a,round(mid.x),round(mid.y),null,false)
+     return
+    }
     const x=clamp(cx+(n%5-2)*SQUAD_SPACING,1,N-1),y=clamp(cy+(Math.floor(n/5)-1)*SQUAD_SPACING,1,N-1)
     this.order(a,round(x),round(y),null,a.job==='advance')
    })
@@ -540,7 +551,8 @@ export class World{
  positions(group,c,x,y,facing){
   const asked=String(c.what||'').split(' ')[0]
   const shape=formations.includes(asked)?asked:common(group)
-  const origin=u=>c.queue&&u.route.at(-1)||u
+  // The first queued turn starts at the current leg's formation slots.
+  const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
   const plan=this.squadSlots(group,x,y,shape,origin,facing)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
   if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
   else fit(plan,x,y,N)
@@ -718,7 +730,10 @@ export class World{
    }
    if(mode==='mine')return mines.order(this,p,group,x,y,c.queue)
    const assault=tar?.b&&tar.i>=0&&!this.allied(tar.i,i)
-   const march=group.length>=12&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
+   // Casualties shouldn't send the survivors down separate paths. Keep
+   // the shared field for a squad even below the usual large-order cutoff.
+   const squad=group.length>1&&group[0].sq&&group.every(u=>u.sq===group[0].sq)
+   const march=(group.length>=12||squad)&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)

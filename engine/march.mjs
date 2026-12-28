@@ -103,24 +103,45 @@ export function marchPath(world,u,goal,n,sea,range){
  const cost=group.cost??=new Uint16Array(n*n)
  extendField(open,n,id,center,cost,i)
  const path=[]
+ // Riflemen share a route past obstacles. The first soldier traces a
+ // downhill path to its slot. Index it by remaining steps so the other
+ // ranks can look around the next bend without a search of their own.
+ // The field is scoped to this order, connected region and layout.
+ const trails=u.sq&&!order.target?(center.trails??={}):null
+ const guide=trails?.[u.sq]
+ const trace=trails&&!guide?(trails[u.sq]={x:goal.x,y:goal.y,steps:[]}):null
  // Pick downhill steps toward each soldier's own slot. Take short legs so
  // changes in walkability can be caught without caching a path per soldier.
  // Stop following the center before passing an outer rank's slot.
  // Cost counts eight-way grid steps. Leave a short final approach so
  // arrivals do not all try to enter an already occupied center tile.
  const handoff=goal.id?range+order.width+3:Math.min(32,Math.max(Math.abs(u.dest.x-order.x),Math.abs(u.dest.y-order.y))+4)
- while(cost[i]>handoff&&path.length<8){
+ while(cost[i]>handoff&&(trace||path.length<8)){
   const x=i%n,y=Math.floor(i/n),tx=goal.x-x-.5,ty=goal.y-y-.5
   if(tx*tx+ty*ty<12*12)break
+  // Leave unobstructed formations alone. A bend is needed only when
+  // stepping straight towards the slot would leave the downhill path.
+  if(trace&&!trace.bend){
+   const dx=Math.abs(tx)>.5?Math.sign(tx):0,dy=Math.abs(ty)>.5?Math.sign(ty):0
+   trace.bend=cost[i+dx+dy*n]!==cost[i]-1||!canStep(open,n,i,dx,dy)
+  }
+  const ahead=guide?.bend?guide.steps[cost[i]-8]:null
+  let ax=tx,ay=ty
+  if(ahead!=null){
+   // Narrow ranks at bends, without funneling every soldier onto one tile.
+   ax=ahead%n-x+(goal.x-guide.x)*.6
+   ay=Math.floor(ahead/n)-y+(goal.y-guide.y)*.6
+  }
   let next=i,best=Infinity
   for(let k=0;k<8;k++){
    const dx=dirs[k][0],dy=dirs[k][1],j=i+dx+dy*n
    if(cost[j]!==cost[i]-1||!canStep(open,n,i,dx,dy))continue
-   const d=(tx-dx)**2+(ty-dy)**2
+   const d=(ax-dx)**2+(ay-dy)**2
    if(d<best){best=d;next=j}
   }
   if(next===i)break
-  path.push(next)
+  if(trace)trace.steps[cost[next]]=next
+  if(path.length<8)path.push(next)
   i=next
  }
  if(!path.length)return null
