@@ -1,11 +1,12 @@
 // Worker crews and scout dogs: one worker per field with the rest waiting,
 // weak hand-tool fighting, and dogs that run through forest without fighting.
 import {nodeStage,workTicks,capacity} from '../engine/gathering.mjs'
+import {unitAction} from '../engine/labor.mjs'
 import {observeResources} from '../engine/recon.mjs'
 import {regions} from '../engine/regions.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import assert from 'node:assert/strict'
-import {World,types,cell,N} from '../engine/sim.mjs'
+import {World,types,cell,N,T} from '../engine/sim.mjs'
 
 const start=()=>new World({players:[{civ:0},{civ:1}],seed:301,map:0})
 const run=(w,n)=>{while(n--)w.step()}
@@ -127,6 +128,55 @@ for(const order of ['stop','move','queued','active','retaken']){
 console.log('Pass: one worker per field, handoffs after cancellation and queued field reservations')
 
 // --- Workers fight back, badly --------------------------------------------
+for(const [dx,dy,offset] of [[-1,0,.5],[Math.SQRT1_2,Math.SQRT1_2,0]]){
+ // Six workers in single file must fan out along the wall when the first
+ // contact point fills up. Reload while the rear workers are still moving.
+ const w=arena(),camp=w.add(1,'camp',106,100)
+ const crew=Array.from({length:6},(_,i)=>{
+  const d=7+i*.75
+  return w.add(0,'worker',camp.x+d*dx,camp.y+d*dy+offset)
+ })
+ go(w,crew,camp)
+ const hits=new Set()
+ let copy
+ for(let i=0;i<10*T;i++){
+  const from=crew.map(u=>[u.x,u.y])
+  w.step()
+  if(i===28)copy=decode(encode(w))
+  else if(copy)copy.step()
+  for(const [j,u] of crew.entries()){
+   assert(Math.hypot(u.x-from[j][0],u.y-from[j][1])<=types.worker.speed/T+.001,'worker exceeded walking speed')
+   if(copy){
+    const v=copy.ids[u.id]
+    assert.deepEqual([v.x,v.y,v.fired],[u.x,u.y,u.fired],'approach diverged after reload')
+   }
+   if(u.fired!==w.tick)continue
+   hits.add(u.id)
+   const gap=w.gap(u,camp)
+   assert(gap>=u.radius&&gap<=u.radius+.025,'swing missed the wall')
+  }
+ }
+ assert.equal(hits.size,crew.length,'workers stalled behind the first attacker')
+}
+{
+ // A solid row in front of the camp still forces the long way around.
+ const w=arena(),camp=w.add(1,'camp',106,100),u=w.add(0,'worker',99,100.5)
+ for(let y=98;y<102;y++)w.add(1,'reinforced',103.5,y+.5)
+ go(w,[u],camp)
+ for(let i=0;i<10*T&&!u.fired;i++){
+  w.step()
+  assert(u.x<103||u.y<98||u.y>=102,'crossed a blocked cell')
+ }
+ assert(u.fired&&w.gap(u,camp)<=u.radius+.025,'failed to round the wall')
+}
+for(const sign of [-1,1]){
+ // At the far end, the nearest panel lies opposite the gate center.
+ const w=arena(),gate=w.add(1,'gate',106,100,false,{size:6,span:6,diagonal:sign})
+ const u=w.add(0,'worker',106+sign*1.74,102.5)
+ go(w,[u],gate);w.step()
+ assert.equal(u.fired,w.tick)
+ assert.equal(Math.cos(u.angle),sign,'swing should face the adjacent gate panel')
+}
 for(const k of ['rifle','reinforced','camp']){
  // All three used to be in range without touching. Measure the first hit
  // against the target's actual edge, including a multi-tile building.
@@ -175,11 +225,21 @@ for(const k of ['rifle','reinforced','camp']){
  go(w,[u],tree);run(w,30)
  assert.equal(u.task?.r,1)
  const foe=w.add(1,'rifle',101.5,102.5);foe.stance='passive'
+ const progress=u.busy
+ assert.equal(unitAction(u),2,'working at the tree')
  u.attacker=foe.id;u.hit=w.tick
- run(w,30)
+ w.step()
+ assert.equal(unitAction(u),1,'walk to the attacker')
+ for(let i=0;i<30&&!u.fired;i++)w.step()
  assert(foe.hp<foe.max,'gatherer fights back')
+ assert.equal(unitAction(u),0,'let the strike play instead of chopping')
+ assert.equal(u.busy,progress,'fighting must not advance or reset gathering')
  assert(['gather','return'].includes(u.job),'job kept while defending')
  foe.hp=0;run(w,2)
+ assert.equal(unitAction(u),1,'walk back to the tree')
+ for(let i=0;i<30&&u.busy===progress;i++)w.step()
+ assert.equal(u.busy,progress+1,'resume the same load')
+ assert.equal(unitAction(u),2,'resume chopping')
  const stock=w.players[0].stock[1]
  run(w,800)
  assert(w.players[0].stock[1]>stock&&u.task?.r===1,'back to gathering')

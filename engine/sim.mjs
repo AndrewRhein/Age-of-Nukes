@@ -63,6 +63,15 @@ const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1,SQUAD_SPACING=.76
 // their nose (radians), at this rate per tick.
 const PIVOT=1.3,PIVOT_RATE=.26
 const TRAMPLERS=new Set(['heavyTank','superTank'])
+// Approach and swing at the same point, including the individual panels
+// of a diagonal gate. Mobile reach is already measured along the center line.
+function meleePoint(u,t){
+ if(!t.b)return t
+ const panel=t.diagonal?gatePanel(t,u.x,u.y):0
+ const x=t.x+panel*(t.diagonal||0),y=t.y+panel
+ const hx=t.diagonal?.5:(t.span||t.size)/2,hy=t.diagonal?.5:t.size/2
+ return {x:clamp(u.x,x-hx,x+hx),y:clamp(u.y,y-hy,y+hy)}
+}
 export class World{
  constructor(room,allowGod=false){
  // Online only a room that allows cheats has god mode, for everyone in it.
@@ -1478,22 +1487,28 @@ export class World{
   // A route ends at a tile center. Take the last step to the nearest
   // face on foot, with the usual terrain and crowd checks.
   const gap=this.gap(u,t)
-  if(gap<=Math.max(.82,range+.25)){
-   const panel=t.diagonal?gatePanel(t,u.x,u.y):0
-   const edge=(delta,half)=>delta-Math.max(-half,Math.min(half,delta))
-   const dx=edge(t.x+panel*(t.diagonal||0)-u.x,!t.b?0:t.diagonal?.5:(t.span||t.size)/2)
-   const dy=edge(t.y+panel-u.y,!t.b?0:t.diagonal?.5:t.size/2)
+  // Start spreading along a building one step of the grid before contact.
+  // Keep routing around walls if the final standing spot is inaccessible.
+  if(gap<=(t.b?1+u.radius:Math.max(.82,range+.25))){
+   const aim=meleePoint(u,t),ox=u.x,oy=u.y
    // Leave a sliver of clearance for rounding against a braced unit.
    // walkTo needs a step of at least .02, even at the edge of reach.
    const step=(gap-range+.021)/gap
-   if(walkTo(this,u,u.x+dx*step,u.y+dy*step)){face(u,dx,dy);return true}
+   const x=ox+(aim.x-ox)*step,y=oy+(aim.y-oy)*step
+   if((!t.b||clearStep(this,u,round(x),round(y),N))&&walkTo(this,u,x,y,!!t.b)){
+    face(u,u.x-ox,u.y-oy)
+    return true
+   }
   }
   return this.moveTo(u,t,Math.max(.72,range))
  }
  fire(u,t){
   const p=this.players[u.i],d=spec(p,u.k);if(d.oneWay)return strategic.detonate(this,u,t)
   if(d.melee&&this.gap(u,t)>this.meleeReach(u,t))return
-  if(!air.fixed(u.k)&&!swivels(u,p)){u.angle=Math.atan2(t.y-u.y,t.x-u.x);u.turnTo=null}
+  if(!air.fixed(u.k)&&!swivels(u,p)){
+   const aim=d.melee?meleePoint(u,t):t
+   u.angle=Math.atan2(aim.y-u.y,aim.x-u.x);u.turnTo=null
+  }
   if(d.sub&&!naval.engage(u,this))return
  if(u.cd>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
