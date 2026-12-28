@@ -74,6 +74,9 @@ var troops=[]
 var staff=[]
 var faction=1
 var mode=0
+const SCORE_HEADER=24.
+const SCORE_ROW=18.
+var scores_open=true
 var tree_open=false
 var branch=2
 var last_branch=2
@@ -88,6 +91,7 @@ var last_gap=-1
 var last_prod=0
 var unit
 var group=[]
+var squad_totals={}
 var shape="line"
 var owner=0
 var map_center
@@ -108,6 +112,7 @@ var marker_center=null
 var marker_mode=-1
 var marker_edge=0
 var supply_center=null
+var supply_edge=0
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
 var round_trip=0
@@ -388,7 +393,7 @@ func update_data():
     if u[15]=="blocked":held[r].append(u)
     elif u[15] in ["gather","return"]:
      totals[r]+=1
-     if u[15]=="return":hauling[r]+=int(u[21])
+     if u[15]=="return":hauling[r]+=u[21]
   elif u[1]!="fpv" and db.types[u[1]].category!="Civil" and not db.types[u[1]].get("b",false):troops.append(u)
 func crew_resource(u):
  # A reassigned worker finishes hauling the previous resource first.
@@ -415,9 +420,8 @@ func flash(s):
  local_notice=s
  until=Time.get_ticks_msec()+1550
 func prices(d):
- # China copies upgrades that another country already has.
- if g.state.get("cheap",[]).has(d.k):return d.prices[faction].map(func(n):return ceili(n*.5))
- return d.prices[faction]
+ # The bridge quotes the followed player's exact price, including rounding.
+ return g.state.get("researchPrices",{}).get(d.k,d.prices[faction])
 # A kind with this nation's own numbers (engine/doctrine.mjs).
 var specs={}
 func spec(k,civ=-1):
@@ -490,18 +494,35 @@ func draw_lens():
  map_layout()
  for warning in g.state.get("strikes",[]):draw_launch(warning)
  draw_camera_view()
-func draw_panel():
- layout()
+# Only collapse the displayed roster. Orders and formation votes still use
+# the actual soldiers. Never change a network row to show aggregate health.
+func selection_rows():
  unit=g.one()
  group=[]
  producers=[]
+ squad_totals={}
+ var soldiers=[]
  for id in g.selected:
   var u=g.units.get(id)
   if u==null:continue
-  group.append(u)
+  soldiers.append(u)
+  var sq=g.squad_of(u)
+  if sq and g.own(u):
+   if not squad_totals.has(sq):
+    squad_totals[sq]={"count":0,"hp":0.,"max":0.}
+    group.append(u)
+   var total=squad_totals[sq]
+   total.count+=1
+   total.hp+=u[7]
+   total.max+=u[8]
+  else:group.append(u)
   if u[17] and g.own(u):producers.append(u)
- shape=common_shape(group)
- var marker=str([g.selected.size(),g.selected.front() if g.selected else 0])
+ shape=common_shape(soldiers)
+
+func draw_panel():
+ layout()
+ selection_rows()
+ var marker=str([group.size(),g.selected.front() if g.selected else 0])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
  buttons.clear()
  shortcuts.clear()
@@ -705,6 +726,9 @@ func actions():
   txt(s,20,top+121,13,IVORY,258,TEXT)
   txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
 
+static func resource_amount(value):
+ return String.num(value,1).trim_suffix(".0")
+
 static func resource_summary(info,state):
  if info[1]==3:
   var rate=int(state.gathering.oil)
@@ -716,7 +740,7 @@ static func resource_summary(info,state):
  var count=patch.ids.size()
  var kind=["bush","tree","deposit"][int(info[1])]
  if count!=1:kind+="es" if kind=="bush" else "s"
- return "%d visible %s within %d tiles   ·   %d %s"%[count,kind,patch.radius,patch.stock,["food","timber","steel"][int(info[1])]]
+ return "%d visible %s within %d tiles   ·   %s %s"%[count,kind,patch.radius,resource_amount(patch.stock),["food","timber","steel"][int(info[1])]]
 
 func resource_info(info):
  var x=x0+24
@@ -728,7 +752,7 @@ func resource_info(info):
  symbol(r,portrait.grow(-6))
  x+=108
  txt(["Food source","Timber","Steel deposit","Oil field"][r],x,y+43,23,INK,w,TITLE)
- txt("%d / %d remaining"%[info[2],info[3]],x,y+74,17,INK,w)
+ txt("%s / %d remaining"%[resource_amount(info[2]),info[3]],x,y+74,17,INK,w)
  bar(Rect2(x,y+86,w,9),float(info[2])/info[3],Color("76603e"),Color("609151"))
  var tip=["Collect with workers. Build a barn nearby.","Assign workers and build a lumberyard nearby.","Assign workers and build a mining camp nearby.","Connect a pump to a refinery with a pipeline."][r]
  if r==3 and info[2]<=0:tip="Spent. It still seeps a quarter of the usual flow, for good."
@@ -806,7 +830,9 @@ func single(u):
  var command_cargo=g.carries_command_tank(u)
  var hint="Click to center the camera."
  if command_cargo:hint="Your command tank is inside. "+hint
- var focused=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),hint])
+ var squad=squad_totals.get(g.squad_of(u))
+ var title="Rifle squad" if squad else g.unit_name(u)
+ var focused=pressable(r,["jump",int(u[0])],["info",title,hint])
  frame(r,focused)
  var model=g.vis.model_for(u[1],civ)
  if model and model.has("skins"):
@@ -814,9 +840,11 @@ func single(u):
   var image=shared_tile(int(tile.portrait),tile.get("shared","shared"))
   h.draw_texture_rect_region(image[0],r.grow(-4),image[1])
  else:icon(u[1],r.grow(-4),civ)
- bar(Rect2(x,y+135,86,7),u[7]/u[8],Color("943424"),GREEN)
- center("%d / %d"%[u[7],u[8]],x-4,y+158,94,12)
- txt(g.unit_name(u),x,y+36,23,INK,detail-x-5,TITLE)
+ var hp=squad.hp if squad else u[7]
+ var capacity=squad.max if squad else u[8]
+ bar(Rect2(x,y+135,86,7),float(hp)/capacity,Color("943424"),GREEN)
+ center("%d / %d"%[hp,capacity],x-4,y+158,94,12)
+ txt(title,x,y+36,23,INK,detail-x-5,TITLE)
  var col=x+98
  var cw=detail-col-10
  var flag=Rect2(col,y+53,32,32)
@@ -829,6 +857,7 @@ func single(u):
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  if not friendly and not g.watch.on():
   role=("Ally" if g.friendly(int(u[2])) else "Enemy")+("  ·  T%d"%player.team if player.get("team",0) else "")
+ if squad:role="%d deployed"%squad.count
  if command_cargo:role="Tank inside" if b else "Tank aboard"
  txt(role,col,y+147,13,FAINT,cw)
  line(detail-6,y+20,detail-6,y+155,Color("94764787"))
@@ -951,14 +980,14 @@ func stats(u,x,y,w,civ,friendly):
  if not d.get("b",false):
   list.append([11,"Speed","%.2f"%(d.speed)])
   if k=="worker":
-   list.append([19,"Capacity",int(g.state.gathering.load) if friendly else 14])
-   list.append([maxi(int(u[22]),0) if u[21]>0 else 10,"Carrying",int(u[21])])
+   list.append([19,"Capacity",resource_amount(g.state.gathering.load) if friendly else "—"])
+   list.append([maxi(int(u[22]),0) if u[21]>0 else 10,"Carrying",resource_amount(u[21])])
   if d.get("air",false) and d.facility=="airport":list.append([3,"Fuel","%ds"%ceili(u[20]*.1)])
   if list.size()<5 and not d.get("carry",0):list.append([4,"Population",int(d.get("pop",1))])
  else:
   if friendly and k in ["farm","lumber","mine","field"]:
    var ri=["farm","lumber","mine"].find(k) if k!="field" else 0
-   list.append([ri,"Load",int(g.state.gathering.load)])
+   list.append([ri,"Load",resource_amount(g.state.gathering.load)])
    list.append([20,"Labor","%.1fs"%(g.state.gathering.ticks[ri]*.1)])
   if friendly and k in ["oil","refinery"]:list.append([3,"Per pump","%s/s"%String.num(g.state.gathering.oil,1)])
   if k=="field":list.append([5,"Growth","%d%%"%mini(100,int(u[14]))])
@@ -1026,6 +1055,7 @@ func formation():
  for u in group:counts[u[1]]=int(counts.get(u[1],0))+1
  var n=group.size()
  var title=name_for(group[0][1]) if counts.size()==1 else "Task force"
+ if squad_totals:title="Rifle squad" if squad_totals.size()==n else "Task force"
  if producers:title="Production sites"
  txt("%s   ×%d"%[title,n],x,y+35,22,INK,room-145,TITLE)
  var cols=maxi(1,floori(room/40.))
@@ -1044,12 +1074,18 @@ func formation():
  for j in mini(n-roster_page*per,per):
   var u=group[j+per*roster_page]
   var r=Rect2(x+40*(j%cols),y+43+int(j/cols)*40,38,38)
-  var info="%d / %d HP   ·   %s   ·   Ctrl-click to select this type"%[u[7],u[8],job(u)]
-  var over=pressable(r,["select",int(u[0])],["info",g.unit_name(u),info])
+  var squad=squad_totals.get(g.squad_of(u))
+  var hp=squad.hp if squad else u[7]
+  var capacity=squad.max if squad else u[8]
+  var info="%d / %d HP   ·   %s   ·   Ctrl-click to select this type"%[hp,capacity,job(u)]
+  var over=pressable(r,["select",int(u[0])],["info","Rifle squad" if squad else g.unit_name(u),info])
   frame(r,over)
   icon(u[1],r.grow(-2))
-  bar(Rect2(r.position.x+1,r.end.y-5,36,5),u[7]/u[8])
-  if u[18]:
+  bar(Rect2(r.position.x+1,r.end.y-5,36,5),float(hp)/capacity)
+  if squad:
+   rect(r.end.x-18,r.position.y,18,15,BLACK)
+   center(str(squad.count),r.end.x-18,r.position.y+12,18,11,GOLD)
+  elif u[18]:
    rect(r.end.x-14,r.position.y,14,15,BLACK)
    center(str(u[18].size()),r.end.x-14,r.position.y+12,14,11,GOLD)
 func blueprint():
@@ -1096,6 +1132,7 @@ func ghost(s,ok,estimate=false):
   width=face.span*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,face.anchor)*width,Vector2.ONE*width)
  var tint=Color(1,.78,.32,.7) if estimate else (Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
+ if ok==null:tint=Color(.78,.84,.9,.62)
  h.draw_texture_rect_region(a[0],r,a[1],tint)
 func tax_preview(k):
  var f=g.state.finances
@@ -1126,10 +1163,10 @@ func tooltip(fields):
   border(panel.grow(-3),Color("5b5545"))
   symbol(r,Rect2(x+14,y+9,24,24))
   txt(db.res[r],x+44,y+27,18,GOLD,152,TITLE)
-  right("+%d delivered   /   last 60s"%s.delivered[r],x+180,y+26,212,14,Color("a3edae"))
+  right("+%s delivered   /   last 60s"%resource_amount(s.delivered[r]),x+180,y+26,212,14,Color("a3edae"))
   rect(x+15,y+39,378,1,BRASS)
-  txt("%d working     ·     %d in transit     ·     %d blocked"%[totals[r],hauling[r],held[r].size()],x+16,y+61,14,OUT if held[r] else IVORY,376)
-  txt("%.1fs base labor     ·     %d per load     ·     F2  Gathering"%[s.gathering.ticks[r]*.1,s.gathering.load],x+16,y+84,14,IVORY,376)
+  txt("%d working     ·     %s in transit     ·     %d blocked"%[totals[r],resource_amount(hauling[r]),held[r].size()],x+16,y+61,14,OUT if held[r] else IVORY,376)
+  txt("%.1fs base labor     ·     %s per load     ·     F2  Gathering"%[s.gathering.ticks[r]*.1,resource_amount(s.gathering.load)],x+16,y+84,14,IVORY,376)
   txt("Click to select crew     ·     Shift-click to find blockages",x+16,y+108,13,GOLD,376)
   return
  if fields[0]=="flight":
@@ -1161,6 +1198,7 @@ func tooltip(fields):
   if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
+ if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
  if k.begins_with("buy") or k.begins_with("sell"):message="One price for all players. Buying raises it, selling lowers it."
  # An unavailable order gives its reason under the description.
  var reason=str(fields[1]) if not detailed and k!="info" else ""
@@ -1254,8 +1292,15 @@ func draw_launch(warning):
  # All players retain the impact warning, even when the source is hidden.
  h.draw_polyline(impact_outline(warning),Color("ff5238"),2.,true)
 
+# Keep the smallest troop marks just over one pixel on Huge maps.
+func marker_scale():
+ return clampf(184./float(g.vis.mapn),.59,1.)
+
 func draw_supplies():
- if supply_center!=map_center:
+ var width=1.8*marker_scale()
+ if supply_center!=map_center or supply_edge!=g.vis.mapn:
+  supply_edge=g.vis.mapn
+  var half_line=Vector2(width*.5,0.)
   supply_center=map_center
   supply_lines.clear()
   supply_colors.clear()
@@ -1265,17 +1310,16 @@ func draw_supplies():
    # steel on explored tiles, but never mark an unexplored resource.
    if n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
    var pt=map_point(Vector2(n[1],n[2]))
-   # A two-pixel stroke through the middle of each 2 x 2 square lets
-   # the HUD submit all markers together in their original draw order.
-   supply_lines.append(pt+Vector2(0,1))
-   supply_lines.append(pt+Vector2(2,1))
+   supply_lines.append(pt-half_line)
+   supply_lines.append(pt+half_line)
    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
- if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,2.)
+ if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,width)
 
 func rebuild_unit_markers():
  marker_center=map_center
  marker_mode=mode
  marker_edge=g.vis.mapn
+ var scale=marker_scale()
  marker_batches.clear()
  var batch=null
  var palette=PackedColorArray()
@@ -1287,7 +1331,7 @@ func rebuild_unit_markers():
   var economic=u[1]=="worker" or d.get("b",false)
   if u[1]!="hq" and (mode==1 and economic or mode==2 and not economic):continue
   var p=map_point(Vector2(u[3],u[4])).round()
-  var width=6. if u[1]=="hq" else 3.3 if d.get("b",false) else 2.
+  var width=scale*(5. if u[1]=="hq" else 2.9 if d.get("b",false) else 1.8)
   if not batch or batch.width!=width:
    batch=MarkerBatch.new(width)
    marker_batches.append(batch)
@@ -1296,7 +1340,7 @@ func rebuild_unit_markers():
   batch.lines.append(p+half_line)
   batch.colors.append(palette[int(u[2])])
   if u[1]=="hq":
-   batch.outline=Rect2(p-Vector2.ONE*4,Vector2.ONE*8)
+   batch.outline=Rect2(p-Vector2.ONE*(width*.5+1.),Vector2.ONE*(width+2.))
    batch=null
 
 func draw_unit_markers():
@@ -1334,20 +1378,23 @@ func tactical_map():
  if g.state.has("hill"):
   var radius=g.state.hill.radius*sqrt(2.)
   g.draw_hill(h,map_center,radius*scale_x,radius*scale_y,true)
+ var scale=marker_scale()
  if mode==2:
+  var oil=4.5*scale
   for a in g.state.deposits:
    if a[2]<=0:continue
    var v=map_point(Vector2(a[0],a[1]))
-   rect(v.x-2,v.y-2,5.,5.,GOLD)
-   rect(v.x-1,v.y-1,3.,3.,BLACK)
+   box(Rect2(v-Vector2.ONE*oil*.5,Vector2.ONE*oil),GOLD)
+   box(Rect2(v-Vector2.ONE*oil*.25,Vector2.ONE*oil*.5),BLACK)
   draw_supplies()
  for ping in g.state.get("echoes",[]):
   var pp=map_point(Vector2(ping[0],ping[1]))
   border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
+ var remembered=maxf(2.4,3.6*scale)
  for u in g.last_seen.values():
   if mode==1 and u[1]!="hq":continue
   var last=map_point(Vector2(u[3],u[4])).round()
-  border(Rect2(last-Vector2.ONE*2,Vector2.ONE*4),Color(g.vis.palette[int(u[2])],.68))
+  border(Rect2(last-Vector2.ONE*remembered*.5,Vector2.ONE*remembered),Color(g.vis.palette[int(u[2])],.68))
  draw_unit_markers()
  # Draw spotted commanders last so ordinary dots cannot cover them.
  for number in g.state.get("commandTanks",[]):
@@ -1359,18 +1406,51 @@ func tactical_map():
  if g.state.has("wonder"):
   for site in g.state.wonder.sites:
    wonder_star(h,map_point(Vector2(site.x,site.y)),6.,g.vis.palette[int(site.i)])
+func toggle_scores():
+ scores_open=not scores_open
+ g.dash_age=1.
+
+func score_area():
+ var rows=g.state.get("playerScores",[])
+ var height=SCORE_HEADER+(rows.size()*SCORE_ROW if scores_open else 0.)
+ var w=328. if scores_open else 114.
+ var r=Rect2(g.size.x-5.-w,g.size.y-g.panel_y-height-1.,w,height)
+ # Leave the observer's follow controls accessible on shorter displays.
+ if g.watch.on() and r.intersects(g.watch.area()):r.position.x-=338.
+ return r
+
+func draw_scores():
+ var rows=g.state.get("playerScores",[])
+ if rows.is_empty():return
+ var r=score_area()
+ var x=r.position.x
+ var y=r.position.y
+ box(r,Color("10181ae8"))
+ rect(x,y,r.size.x,SCORE_HEADER,Color("283839"))
+ border(r,BRASS)
+ txt("F6   Hide scores" if scores_open else "F6   Show scores",x+8,y+17,12,GOLD,r.size.x-16)
+ if not scores_open:return
+ right("Economy",x+159,y+17,78,12,GOLD)
+ right("Military",x+241,y+17,78,12,GOLD)
+ y+=SCORE_HEADER
+ var statuses=g.state.get("statusRows",[])
+ for i in rows.size():
+  var tint=g.vis.palette[i]
+  var mine=i==int(g.session.seat)
+  var dead=i<statuses.size() and statuses[i][0]
+  if mine:rect(x+1,y,r.size.x-2,SCORE_ROW,Color(tint,.20))
+  elif i%2:rect(x+1,y,r.size.x-2,SCORE_ROW,Color(1,1,1,.045))
+  var ink=Color("99a6a6") if dead else GOLD if mine else IVORY
+  rect(x+9,y+4,10,10,tint)
+  txt(g.session.players[i].name,x+26,y+14,13,ink,132)
+  right(str(int(rows[i][0])),x+159,y+14,78,13,ink)
+  right(str(int(rows[i][1])),x+241,y+14,78,13,ink)
+  y+=SCORE_ROW
+
 func map_controls():
  var y=top
+ draw_scores()
  # Reserve each corner outside the diamond for navigation.
- var score=g.state.get("scores",[0,0])
- var ribbon=Rect2(x1+5,y-28,328,27)
- box(ribbon,Color("10181ae8"))
- border(ribbon,BRASS)
- for i in 2:
-  var xx=x1+12+161*i
-  symbol(10 if not i else 23,Rect2(xx,y-25,21,21))
-  txt("Economy" if not i else "Army",xx+26,y-9,13,IVORY,69)
-  right(str(int(score[i])),xx+92,y-9,57,15,GOLD)
  var nav=[["idle",14,13,idle.size()],["homebase",287,13,-1],["production",248,13,-1],
   ["workers",14,128,staff.size()],["army",287,128,troops.size()],["map",248,128,-1]]
  for entry in nav:
@@ -1392,6 +1472,7 @@ func focus_id(id):
  if not g.units.has(id):return
  g.set_place("")
  g.selected=[id]
+ if g.units[id].size()>36 and g.units[id][36]:g.whole_squads()
  g.center_on(g.units[id])
  g.refresh()
 func choose_next(list,prev):
@@ -1492,8 +1573,10 @@ func press(e):
     if not g.units.has(cmd[1]):return
     var k=g.units[cmd[1]][1]
     if e.ctrl_pressed:g.selected=g.selected.filter(func(id):return g.units.has(id) and g.units[id][1]==k)
-    elif e.shift_pressed:g.selected.erase(cmd[1])
-    else:g.selected=[cmd[1]]
+    elif e.shift_pressed:g.deselect(cmd[1])
+    else:
+     g.selected=[cmd[1]]
+     g.whole_squads()
     g.set_place("")
     g.refresh()
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
@@ -1982,6 +2065,8 @@ func tree_footer(panel,sites,queued,k):
   var st=tree_state(k,sites,queued)
   var costs=[]
   var price=prices(d)
+  if st[0]=="Queued":costs.append("Paid")
+  elif g.state.get("researchPrices",{}).has(k):costs.append("Copy discount")
   for n in price.size():
    if price[n]:costs.append("%d %s"%[price[n],db.res[n]])
   if d.get("time",0):costs.append("%d s"%int(d.time))

@@ -435,14 +435,13 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   mode=1.
   pose=c.run
  if c.has("work"):
+  # Custom packs retain their last trade while off duty.
+  if action==2 or not vis.db.civ_keys.has(int(rig.civ)):rig.trade=vis.worker_trade(c,b)
   if walk and b[12]:pose=c.carry
   elif not walk:
    mode=3.
    third.x=c.work
    if action==2:
-    # Workers dress for their last job. Each figure has a sheet with one
-    # work clip, so the four numbered swings fold onto it.
-    rig.trade=int((int(c[vis.work_clip(c,b)])-int(c.work))/float(int(c.workFrames)))
     mode=2.
     pose=c.work
     third.x=id%64
@@ -567,7 +566,9 @@ func mark(rig,u):
   return
  if p.mark<0:p.mark=marks.take()
  marks.mesh.set_instance_transform(p.mark,Transform3D(p.frame.basis,Vector3.ZERO))
- marks.mesh.set_instance_custom_data(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(chosen)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
+ # Keep each health bar. The HUD draws one ring around the whole squad.
+ var ring=chosen and not (int(u[2])==home_seat and picked.has(id) and u.size()>36 and u[36])
+ marks.mesh.set_instance_custom_data(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(ring)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
 
 func choose(ids,hover,seat):
  if hover==pointed and seat==home_seat and ids.size()==picked.size() and ids.all(func(id):return picked.has(id)):return

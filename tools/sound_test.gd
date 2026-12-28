@@ -20,7 +20,7 @@ func run():
  g.queue_free()
  await create_timer(.15).timeout
  if not passed:printerr("Sound bank or mix regression")
- else:print("Pass: weapon cues, 2000 events, camera, levels, variants, alerts, aircraft and mute")
+ else:print("Pass: construction, weapon cues, 2000 events, camera, levels, variants, alerts, aircraft and mute")
  quit(0 if passed else 1)
 
 func verify(a,g):
@@ -31,7 +31,13 @@ func verify(a,g):
  for key in a.MIX:
   for id in a.TAKES.get(key,[key]):
    if not a.bank.has(id) or a.bank[id].get_length()<.08:return false
-   if a.bank[id].loop!=(id=="rotor"):return false
+   if key=="hammer":
+    if not a.bank[id] is AudioStreamWAV or a.bank[id].loop_mode!=AudioStreamWAV.LOOP_DISABLED:return false
+    var pcm=a.bank[id].data
+    var peak=0
+    for i in range(0,pcm.size(),2):peak=maxi(peak,absi(pcm.decode_s16(i)))
+    if peak<8000 or peak>=32000 or pcm.decode_s16(pcm.size()-2)!=0:return false
+   elif a.bank[id].loop!=(id=="rotor"):return false
  if a.weapon("sub")!="torpedo" or a.weapon("arty")!="howitzer" or a.weapon("apache",false,3)!="chain" or a.weapon("apache",true,3)!="launch":return false
  a.combat(g,{"k":"rifle","boom":true})
  a.combat(g,{"k":"bomber","bomb":true})
@@ -55,6 +61,8 @@ func verify(a,g):
  if not a.notices or not a.notices[0].playing:return false
  a.reset()
  if a.notices[0].playing or a.voices[0].playing:return false
+ if not construction(a,g):return false
+ a.reset()
  var heli=[1,"apache",0,160.,0.,0,0,0,0,0,0,0,0,true]
  g.units_in_view=[heli]
  a.finish_frame(g,.2)
@@ -70,3 +78,41 @@ func verify(a,g):
  g.sound=false
  a.play(g,"danger")
  return not a.notices[0].playing
+
+func construction(a,g):
+ var builder=[1,"worker",0,-100.,0.,0,0,0,0,0,0,2,false,false,0,"build"]
+ g.units_in_view=[builder]
+ for state in [[1,"build"],[0,"build"],[2,"gather"],[2,"return"]]:
+  builder[11]=state[0]
+  builder[15]=state[1]
+  a.scan=0
+  a.finish_frame(g,.18)
+  if a.last_heard:return false
+ builder[15]="build"
+ for disabled in ["pause","win","mute","offscreen"]:
+  g.state.pause=disabled=="pause"
+  g.state.win=0 if disabled=="win" else -1
+  g.sound=disabled!="mute"
+  builder[3]=700. if disabled=="offscreen" else -100.
+  a.scan=0
+  a.finish_frame(g,.18)
+  if a.last_heard:return false
+ builder[3]=-100.
+ var engineer=builder.duplicate()
+ engineer[1]="engineer"
+ engineer[3]=280.
+ for i in 100:g.units_in_view.append(engineer)
+ a.scan=0
+ a.finish_frame(g,.18)
+ var v=a.voices[0]
+ if not v.playing or v.stream!=a.bank.mallet or v.position.x>=640:return false
+ if a.voices.filter(func(x):return x.playing).size()!=1:return false
+ g.units_in_view=[engineer]
+ a.scan=0
+ a.finish_frame(g,.18)
+ if a.take.hammer!=1:return false
+ v.stop()
+ a.next.clear()
+ a.scan=0
+ a.finish_frame(g,.18)
+ return v.playing and v.stream==a.bank.nail and v.position.x>640

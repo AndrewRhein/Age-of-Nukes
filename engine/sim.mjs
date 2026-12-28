@@ -12,7 +12,7 @@ import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
-import {barrier,buildLine,gateDoor,gateGap,GATE} from './barriers.mjs'
+import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest} from './regions.mjs'
@@ -23,7 +23,7 @@ import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
-import {workTicks,capacity} from './gathering.mjs'
+import {workTicks,capacity,felled} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
@@ -458,7 +458,9 @@ export class World{
   const list=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&a.k!=='fpv'&&a.i===i&&a.hp>0)
   // A player's order to one soldier of a squad goes to the whole squad.
   // Computer players already order their soldiers one by one.
-  if(this.players[i]?.bot||!list.some(a=>a.sq))return list
+  // Delete is deliberately one soldier per press. Expanding it would kill
+  // the last appended squadmate instead of the soldier named by the client.
+  if(c.kind==='delete'||this.players[i]?.bot||!list.some(a=>a.sq))return list
   const squads=new Set(list.filter(a=>a.sq).map(a=>a.sq)),seen=new Set(list)
   for(const a of this.army)if(a.sq&&squads.has(a.sq)&&a.i===i&&a.hp>0&&!a.inside&&!seen.has(a)){seen.add(a);list.push(a)}
   return list
@@ -494,6 +496,8 @@ export class World{
    let cx=0,cy=0,dx=0,dy=0,marching=0
    for(const a of m){cx+=a.x;cy+=a.y;if(a.dest&&(a.job==='move'||a.job==='advance')){dx+=a.dest.x;dy+=a.dest.y;marching++}}
    cx/=m.length;cy/=m.length;dx/=marching||1;dy/=marching||1
+   // Most squads are in formation. Skip the pairwise search in that case.
+   if(!m.some(a=>(a.x-cx)**2+(a.y-cy)**2>SQUAD_LEASH**2))continue
    // The soldier standing nearest the rest marks where most of the squad
    // is, even when an obstacle has split it in two.
    let mid=m[0],best=Infinity
@@ -520,7 +524,14 @@ export class World{
     // On an attack-move, a soldier still marching to its place in the
     // block is not straying; the march keeps the squad together.
     if(a.job==='advance'&&!(t?.hp>0)&&a.dest&&Math.hypot(a.dest.x-dx,a.dest.y-dy)<=SQUAD_LEASH)return
-    // On an attack-move it comes back fighting; otherwise it just comes back.
+    // Break off a long chase without losing the attack-move destination
+    // or skipping a queued turn. A plain move keeps the same enemy from
+    // immediately pulling this soldier back out of formation.
+    if(a.job==='advance'&&a.dest&&!a.patrol){
+     a.route.unshift({...a.dest,attack:true,facing:a.facing,march:a.march,convoy:a.convoy})
+     this.order(a,round(mid.x),round(mid.y),null,false)
+     return
+    }
     const x=clamp(cx+(n%5-2)*SQUAD_SPACING,1,N-1),y=clamp(cy+(Math.floor(n/5)-1)*SQUAD_SPACING,1,N-1)
     this.order(a,round(x),round(y),null,a.job==='advance')
    })
@@ -540,7 +551,8 @@ export class World{
  positions(group,c,x,y,facing){
   const asked=String(c.what||'').split(' ')[0]
   const shape=formations.includes(asked)?asked:common(group)
-  const origin=u=>c.queue&&u.route.at(-1)||u
+  // The first queued turn starts at the current leg's formation slots.
+  const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
   const plan=this.squadSlots(group,x,y,shape,origin,facing)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
   if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
   else fit(plan,x,y,N)
@@ -718,7 +730,10 @@ export class World{
    }
    if(mode==='mine')return mines.order(this,p,group,x,y,c.queue)
    const assault=tar?.b&&tar.i>=0&&!this.allied(tar.i,i)
-   const march=group.length>=12&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
+   // Casualties shouldn't send the survivors down separate paths. Keep
+   // the shared field for a squad even below the usual large-order cutoff.
+   const squad=group.length>1&&group[0].sq&&group.every(u=>u.sq===group[0].sq)
+   const march=(group.length>=12||squad)&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
@@ -921,7 +936,7 @@ export class World{
    if(onRoad(u))return paved(this,j)
    if(this.closed?.size&&this.closed.has(j))return false
    if(types[u.k].sub&&this.terrain[j]>-naval.SHALLOW)return false
-   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&this.admits(b,u)&&gateDoor(b,j,N)||b.r===1&&b.i<0&&types[u.k].woods)
+   return Boolean(this.land[j]||bridge)===!types[u.k].sea&&(!b||b.plan||b.k==='gate'&&!b.build&&this.admits(b,u)&&gateDoor(b,j,N)||b.r===1&&b.i<0&&(types[u.k].woods||felled(b)))
  }
  // A gate lets its owner and their allies through until it is locked. A
  // unit already in the doorway can still step out.
@@ -1016,6 +1031,24 @@ export class World{
  // The one hostility test. Resources and other neutral objects (seat -1) are nobody's ally.
  allied(a,b){return a===b||a>=0&&b>=0&&this.alliance[a]!==undefined&&this.alliance[a]===this.alliance[b]}
  hostile(a,b){return a>=0&&b>=0&&!this.allied(a,b)}
+ // Test trunks against the moving hull, never the canopy or a planned
+ // route. Keep the node in block for patch searches and site reservations.
+ fellTrees(u){
+  const cx=Math.floor(u.x),cy=Math.floor(u.y)
+  let opened=false
+  for(let y=Math.max(0,cy-1);y<=Math.min(N-1,cy+1);y++){
+   for(let x=Math.max(0,cx-1);x<=Math.min(N-1,cx+1);x++){
+    const tree=this.ids[this.block[x+y*N]]
+    if(!tree||tree.i>=0||tree.r!==1||tree.hp<=0||felled(tree))continue
+    const dx=tree.x-u.x,dy=tree.y-u.y
+    const distance=Math.hypot(dx,dy)
+    if(distance>reach(u,dx,dy,distance)+.16)continue
+    tree.felled=true
+    opened=true
+   }
+  }
+  return opened
+ }
  // A heavy tank on the move runs down enemy infantry in its path.
  trample(u){
   const reach=(u.radius||.5)+.25
@@ -1349,7 +1382,7 @@ export class World{
     if(dist(u,spot)>.12&&walkTo(this,u,spot.x,spot.y))face(u,spot.x-u.x,spot.y-u.y)
    }
  }
- if(outOfReach||this.block[cell(u.x,u.y)]===o.id){
+ if(outOfReach||this.block[cell(u.x,u.y)]===o.id&&!felled(o)){
   if(building&&!this.players[u.i].bot)clearWay(this,u,o)
   if(!this.moveTo(u,o,.8))this.blockedWork(u,o)
   return
@@ -1379,6 +1412,7 @@ export class World{
  else o.hp=Math.min(o.max,o.hp+4);
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
+ if(o.r===1&&!felled(o))this.layoutChanged()
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
@@ -1386,8 +1420,30 @@ export class World{
   unloadCargo(p,u,this.tick);this.gather(u)
  }
  }
+ // Building gaps already end at the footprint. Mobile gaps are measured
+ // center to center, including the extra hull length along a tank's heading.
+ meleeReach(u,t){
+  return u.radius+(t.b?0:reach(t,u.x-t.x,u.y-t.y))+.025
+ }
+ approachMelee(u,t,range){
+  // A route ends at a tile center. Take the last step to the nearest
+  // face on foot, with the usual terrain and crowd checks.
+  const gap=this.gap(u,t)
+  if(gap<=Math.max(.82,range+.25)){
+   const panel=t.diagonal?gatePanel(t,u.x,u.y):0
+   const edge=(delta,half)=>delta-Math.max(-half,Math.min(half,delta))
+   const dx=edge(t.x+panel*(t.diagonal||0)-u.x,!t.b?0:t.diagonal?.5:(t.span||t.size)/2)
+   const dy=edge(t.y+panel-u.y,!t.b?0:t.diagonal?.5:t.size/2)
+   // Leave a sliver of clearance for rounding against a braced unit.
+   // walkTo needs a step of at least .02, even at the edge of reach.
+   const step=(gap-range+.021)/gap
+   if(walkTo(this,u,u.x+dx*step,u.y+dy*step)){face(u,dx,dy);return true}
+  }
+  return this.moveTo(u,t,Math.max(.72,range))
+ }
  fire(u,t){
   const p=this.players[u.i],d=spec(p,u.k);if(d.oneWay)return strategic.detonate(this,u,t)
+  if(d.melee&&this.gap(u,t)>this.meleeReach(u,t))return
   if(!air.fixed(u.k)&&!swivels(u,p)){u.angle=Math.atan2(t.y-u.y,t.x-u.x);u.turnTo=null}
   if(d.sub&&!naval.engage(u,this))return
  if(u.cd>0)return;
@@ -1480,7 +1536,7 @@ export class World{
  }
  // A worker at work drops its job to hit back at a close attacker, then
  // carries on with the same job. Stop, passive and move orders opt out.
- defend(u,d){
+ defend(u){
   if(!['gather','build','return','blocked'].includes(u.job)||u.stance==='passive'){u.defending=0;return false}
   let t=u.defending&&this.ids[u.defending]
   const threat=u.attacker&&this.tick-u.hit<=20&&this.ids[u.attacker]
@@ -1491,8 +1547,9 @@ export class World{
   }
   if(u.defending!==t.id)u.path=null
   u.defending=t.id
-  if(this.gap(u,t)>d.range){
-   if(!this.moveTo(u,t,d.range)){u.defending=0;u.path=null}
+  const range=this.meleeReach(u,t)
+  if(this.gap(u,t)>range){
+   if(!this.approachMelee(u,t,range)){u.defending=0;u.path=null}
    return true
   }
   this.fire(u,t)
@@ -1500,7 +1557,7 @@ export class World{
  }
  // Helicopters and drones fly without fuel. Only fixed wings refuel.
  stepOrders(u,p,d){
- if(d.civilian&&this.defend(u,d))return
+ if(d.civilian&&this.defend(u))return
  if(u.job==='blocked'){
   if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
   else if(this.tick>=u.retryAt||this.layout!==u.retryLayout)this.gather(u)
@@ -1531,7 +1588,8 @@ export class World{
   const v=u.volley;launch(this,u,v,v.power,v.round)
  }
  const manual=u.job==='attack',bombard=u.job==='bombard'
- const range=d.range||0,view=sight(u,p)
+ let range=d.range||0
+ const view=sight(u,p)
  if(u.k==='operator'&&u.job==='advance'&&u.stance!=='passive'&&!u.drone&&!u.cd&&(this.tick+u.id)%4===0)
   strategic.opportunity(this,u,view)
  const moving=['move','advance'].includes(u.job)
@@ -1585,6 +1643,7 @@ export class World{
   if(dist(u,u.anchor)>.83&&this.moveTo(u,u.anchor,.72))return
   u.anchor=null
  }
+ if(target&&d.melee)range=this.meleeReach(u,target)
  const rolls=!u.b&&!d.air&&!d.sea&&!foot(u)&&range>=1
  let reach=rolls&&target&&u.closing===target.id?Math.max(.6,range*.85-.3):range
  if(reach<range&&this.gap(u,target)<=reach){u.closing=0;reach=range}
@@ -1592,7 +1651,8 @@ export class World{
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(u.extend)u.extend=0
   if(rolls)u.closing=target.id
-  if(!this.moveTo(u,target,reach)){
+  const advanced=d.melee?this.approachMelee(u,target,reach):this.moveTo(u,target,reach)
+  if(!advanced){
    if(manual){
     if(u.fallback===this.layout&&u.routeId===target.id)u.retryAt=0
     else{u.retryAt=this.tick+8+u.id%5;u.retryLayout=this.layout;u.path=null}
@@ -1768,7 +1828,15 @@ export class World{
  scorpion.warn(this)
  indexTraffic(this,N)
  for(let o of this.active)if(o.hp>0){
-  if(!types[o.k].sea||types[o.k].buoy){this.stepUnit(o);if(o.move&&TRAMPLERS.has(o.k))this.trample(o);continue}
+  if(!types[o.k].sea||types[o.k].buoy){
+   const busy=o.busy
+   this.stepUnit(o)
+   // A displaced or defending builder keeps its assignment. End the
+   // hammer pose if work() didn't advance the count this tick.
+   if(o.job==='build'&&o.busy===busy)o.busy=0
+   if(o.move&&TRAMPLERS.has(o.k))this.trample(o)
+   continue
+  }
   const x=o.x,y=o.y,angle=o.angle
   this.stepUnit(o)
   carryWay(this,o,x,y,angle,N)
@@ -1779,10 +1847,15 @@ export class World{
  // Passing traffic yields to a stationary worker, guard or firing line.
  // Parked units told nothing in particular give way to a friend that has
  // no way around them this tick; Stop and Stand ground hold their place.
+ // Traffic captured the starting positions before orders ran. Resolve
+ // all cuts together so a column invalidates connectivity once per tick.
+ let opened=false
  for(let a of this.army){
+  if(a.move&&types[a.k].fellsTrees&&a.hp>0&&!a.inside&&(a.x!==a.px||a.y!==a.py)&&this.fellTrees(a))opened=true
   a.giveWay=!a.move&&a.job==='idle'&&!a.braced&&a.stance!=='stand'&&!a.route.length
   a.yieldLeft=onRoad(a)?0:a.move?.045:a.job==='idle'?(a.giveWay?.03:0):.012
  }
+ if(opened)this.layoutChanged()
  // Collision corrections total at most .045 per unit. Adjacent 2x2
  // buckets cover all possible contacts. Preserve original pair order.
  const index=this.contactIndex??=bucketIndex()

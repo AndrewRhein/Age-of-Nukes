@@ -48,7 +48,7 @@ const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 var session={}
-var wonder_index=0
+var last_wonder=null
 var objective_names={}
 var state={}
 var units={}
@@ -101,6 +101,11 @@ var order_serial=0
 var check={}
 var checked=Vector2(-1,-1)
 var checked_tick=-1
+var preview_serial=0
+var preview_pending=0
+var preview_deadline=0
+var last_build=[]
+var repeat_until=0
 var effects=[]
 var timer=0.
 var ui_tag=""
@@ -135,6 +140,7 @@ var inspect_keys=["tank","apc","arty","humvee","apache","jet","ship","worker","r
 var inspect_idx=0
 # Whose version the unit study shows. The United States uses the shared models.
 var study_civ=1
+var study_job=0
 var spin=0.
 var inspect_firing=0
 var demo_windup=0.
@@ -217,7 +223,7 @@ func _ready():
 
 # Civs that were added since the last start. They join at the main menu, where
 # starting over costs nothing.
-var civ_files=preload("res://civs.gd").new()
+@onready var civ_files=preload("res://civs.gd").new()
 var civ_note
 var civs_waiting=false
 func new_civs():
@@ -424,7 +430,11 @@ func receive(p):
     for slot in p.slots:mark.points.append(Vector2(slot[0],slot[1]))
     break
  elif p.has("check"):
-  if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:check=p
+  if not preview_pending or p.get("request",0)!=preview_pending:return
+  if checked_tick<0:preview_pending=0;return
+  if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:
+   preview_pending=0
+   check=p
  elif p.has("preview"):
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
@@ -433,7 +443,7 @@ func receive(p):
   rejoining=false
   deck.reset()
   watch.reset()
-  wonder_index=0
+  last_wonder=null
   objective_names.clear()
   formation="unit"
   intent=""
@@ -455,8 +465,7 @@ func receive(p):
   selected.clear()
   groups.clear()
   effects.clear()
-  attack=false
-  place=""
+  set_place("")
   if not p.online or not chatting:
    chatting=false
    match_msg=""
@@ -486,7 +495,7 @@ func receive(p):
    scouted_buildings=last_seen.duplicate()
    for id in units:
     if enemy_building(units[id]):scouted_buildings[id]=units[id]
-  if state.get("god",false)!=p.god:checked=Vector2(-1,-1)
+  if state.get("god",false)!=p.god:reset_preview()
   if p.fog.is_empty():
    # The bridge omits unchanged frames. Preserve the last pair for
    # inspection while leaving the textures and visibility image alone.
@@ -500,7 +509,8 @@ func receive(p):
   lap("")
   # Units that did not change keep the very same row.
   var fresh={} if p.get("full",true) else units.duplicate()
-  fresh.merge(p.rows if p.has("rows") else preload("res://intake.gd").new_rows(p),true)
+  var changed=p.rows if p.has("rows") else preload("res://intake.gd").new_rows(p)
+  fresh.merge(changed,true)
   for id in p.get("gone",[]):fresh.erase(int(id))
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
@@ -532,6 +542,7 @@ func receive(p):
    node[6]=int(d[1])
    nodes[nid]=node
    if vis.objs.has(nid):vis.plant(node)
+  var previous_units=units
   units=fresh
   view_dirty=true
   lap("  scenery")
@@ -547,6 +558,9 @@ func receive(p):
   else:deck_due=true
   motion.push(p.tick,units)
   selected=selected.filter(func(id):return units.has(id))
+  # A selected squad may still be filing out of a barracks or transport.
+  if selected and (p.get("full",true) or fresh.size()+p.get("gone",[]).size()>previous_units.size()):
+   whole_squads(changed,previous_units)
   waiting_fx.append_array(p.fx)
   refresh()
   lap("  panel")
@@ -582,8 +596,7 @@ func reconcile_replay(correction):
  if hover>stable:hover=-1
  waiting_fx.clear()
  motion.reset(true)
- checked=Vector2(-1,-1)
- check={}
+ reset_preview()
 
 func enemy_building(u):
  return not friendly(u[2]) and db.types[u[1]].get("b",false)
@@ -637,7 +650,16 @@ func dispatch_effects():
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
   # A worker's tool swing has no round to draw.
   if f.get("melee",false):continue
-  if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):continue
+  if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):
+   if not f.has("flight") or not f.has("tx"):continue
+   # Both endpoints can be off screen while the arc passes through
+   # the view. Bound its ground track and allow for muzzle height and
+   # the six-tile apex. Only consider launches already sent under fog.
+   var source=Vector2(f.x,f.y)
+   var target=Vector2(f.tx,f.ty)
+   var path=Rect2(screen(source),Vector2.ZERO).expand(screen(target))
+   path=path.expand(screen(source,9.)).expand(screen(target,9.))
+   if not path.grow(90.).intersects(Rect2(Vector2.ZERO,size)):continue
   var born=f.t*.1
   if f.get("impact",false):
    vis.fx.blast(Vector3(f.x,0.,f.y),f.k,born)
@@ -652,11 +674,12 @@ func dispatch_effects():
    if f.get("sky",false):end.y=f.get("height",2.5)
    effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else 1.12,f.t])
    continue
-  if session.stress and vis.fx.rounds.size()>=120:continue
+  if session.stress and vis.fx.rounds.size()>=120 and not f.has("flight"):continue
   var start=vis.muzzle(f)
   var to_air=f.get("toAir",false)
   var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
   var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t),"launcher":vis.launcher_length(f)}
+  if session.stress:opts.stress=true
   if f.get("bomb",false):
    opts.style="bomb"
    opts.flight=.1*f.flight
@@ -925,7 +948,7 @@ func _process(dt):
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
   lap("effects")
-  if place!="" and not showing_menu:
+  if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
    hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
@@ -938,6 +961,11 @@ func _process(dt):
   var k=inspect_keys[inspect_idx]
   var u=[0,k,0,0,0,spin,spin+sin(visual_clock*.86)*.84,1,1,0,visual_clock*1.6,1,false,true,0,"",inspect_firing,[],[1] if sin(visual_clock)>0 else [],[],0]
   if db.types[k].get("b",false):u[5]=0;u[6]=0
+  if k=="worker" and study_job:
+   u.resize(27)
+   u[11]=2
+   u[15]="build" if study_job==1 else "gather"
+   u[26]=[-1,-1,1,2,0][study_job]
   if k=="silo":u[14]=fposmod(visual_clock*10.,96.)
   vis.update(u,dt,visual_clock)
   if demo_windup>0.:
@@ -1096,12 +1124,14 @@ func load_profile():
  # The old ceiling was 500, the last of eight choices. Lift it once to 2,000.
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  sound=bool(cfg.get_value("options","sound",sound))
+ vis.load_models(cfg)
 func save_profile():
  if test!="":return
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
  cfg.set_value("options","pops",POPS.size())
+ vis.save_models(cfg)
  cfg.save("user://setup.cfg")
 func ensure_seats():
  var seats=profile.seats if profile.seats is Array else []
@@ -1693,13 +1723,18 @@ func inspect():
  page="inspect"
  clear()
  vis.reset()
- vis.roster=[{"civ":study_civ}]
+ vis.studying=true
  vis.fog.set_image(vis.clear_sky())
  effects.clear()
  var k=inspect_keys[inspect_idx]
  var b=db.types[k].get("b",false)
  zoom=clampf(10.5/(db.types[k].size if b else (2.85 if k=="ship" else 1.7 if k=="apache" else .53 if k in ["worker","rifle","rocket"] else 1.)),2.,25.)
  focus=Vector2.ONE*(-1.15 if b else -.61)
+ var looks=[1]
+ for i in db.nations.size():
+  if i!=1 and vis.offers_model(i,k):looks.append(i)
+ if study_civ not in looks:study_civ=vis.unit_models.get(k,1)
+ vis.roster=[{"civ":study_civ}]
  var model=vis.model_for(k,study_civ)
  var styles=model.get("skins",[])
  vis.study_skin=mini(vis.study_skin,maxi(0,styles.size()-1))
@@ -1708,9 +1743,6 @@ func inspect():
  if k=="airport":zoom=2.55
  spin=.1
  move_camera()
- var looks=[1]
- for i in db.nations.size():
-  if vis.has_art(i):looks.append(i)
  var national=vis.art_of(study_civ).has(k)
  var ids=library.ids_for(k,vis.study_skin if styles else -1,db.nations[study_civ][0] if national else "")
  label("UNIT STUDY     /     "+(str(db.nations[study_civ][0]).to_upper() if national else "SHARED MODELS")+("     /     "+", ".join(PackedStringArray(ids)) if ids else ""),36,25,650,25,14,GOLD)
@@ -1718,6 +1750,7 @@ func inspect():
  choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
  choice(inspect_keys.map(func(key):return db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
+ if vis.universal(k):study_controls(k)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
  if styles:
   button("Style %d / %d"%[vis.study_skin+1,styles.size()],size.x/2-68,size.y-77,136,44,next_style,true)
@@ -1726,11 +1759,32 @@ func inspect():
  button("Next",size.x/2+82,size.y-77,133,44,cycle.bind(1))
  button("All models",size.x-201,size.y-77,170,44,library.open)
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
+func study_controls(k):
+ var active=vis.unit_models.get(k,1)
+ var source="Default" if active==1 else db.nations[active][0]
+ label("Match model   ·   "+source,size.x-613,78,285,36,15,GOLD)
+ if study_civ<db.built_in:
+  var action="Restore default" if study_civ==1 else "Use for all regular nations"
+  var apply=button("In use" if active==study_civ else action,size.x-325,78,224,36,apply_model.bind(k),active!=study_civ)
+  apply.disabled=active==study_civ
+  apply.tooltip_text="Changes this unit's appearance on this computer only. Stats stay the same."
+ else:
+  label("Custom pack preview",size.x-325,78,224,36,15,FADE)
+ if k=="worker":
+  choice(["Walk","Build and repair","Cut timber","Mine steel","Gather food"],study_job,36,106,205,func(i):study_job=i)
+
+func apply_model(k):
+ if study_civ==1:vis.unit_models.erase(k)
+ else:vis.unit_models[k]=study_civ
+ save_profile()
+ inspect()
+
 func next_style():
  vis.study_skin=(vis.study_skin+1)%vis.model_for(inspect_keys[inspect_idx],study_civ).skins.size()
  inspect()
 func study(index):
  inspect_idx=index
+ if vis.universal(inspect_keys[index]):study_civ=vis.unit_models.get(inspect_keys[index],1)
  vis.study_skin=0
  inspect()
 func cycle(j):
@@ -1943,8 +1997,8 @@ func unit_name(u):
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
  return units.get(selected[0]) if selected else null
-func give(kind,what="",point=Vector2.ZERO,target=0,mark=0):
- send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":Input.is_key_pressed(KEY_SHIFT),"attack":attack}})
+func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
+ send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
  desk.cue.play(self,"order")
 
 # Delete removes one of your selected units or buildings per press, the
@@ -2051,13 +2105,43 @@ func hold_pointer():
  var held=page=="game" and state and not showing_menu and not over() and get_window().has_focus()
  var want=Input.MOUSE_MODE_CONFINED if held else Input.MOUSE_MODE_VISIBLE
  if Input.mouse_mode!=want:Input.mouse_mode=want
+func reset_preview():
+ checked_tick=-1
+ preview_pending=0
+ check={}
+
 func preview_site(s):
- # Recheck a stationary cursor as scouts move or a remembered site clears.
- if s==checked and state.tick-checked_tick<4:return
- if s!=checked:check={}
- checked=s
+ # Allow one outstanding query. While the bridge is busy, remember only
+ # the latest snapped tile. Never delay a real order on a preview.
+ if s!=checked:
+  checked=s
+  checked_tick=-1
+  check={}
+ var now=Time.get_ticks_msec()
+ if preview_pending:
+  if now<preview_deadline:return
+ elif checked_tick>=0 and state.tick-checked_tick<4:return
+ # Scouts and stock can change even with the mouse still. A lost reply
+ # must also recover while paused, when simulation ticks aren't advancing.
  checked_tick=state.tick
- send({"op":"check","start":pipe_start,"k":place,"x":s.x,"y":s.y,"turn":place_turn})
+ preview_serial+=1
+ preview_pending=preview_serial
+ preview_deadline=now+500
+ send({"op":"check","request":preview_serial,"start":pipe_start,"k":place,"x":s.x,"y":s.y,"turn":place_turn})
+
+func place_build(site,queued):
+ # The event's Shift state owns both repeat mode and the queued order.
+ # An extra tap on the same snapped footprint cannot buy a second site.
+ var target=place_turn if can_turn(place) else pipe_start
+ var key=[place,site,target,selected]
+ var now=Time.get_ticks_msec()
+ if not over() and (now>=repeat_until or key!=last_build):
+  give("build",place,site,target,0,queued)
+  last_build=[place,site,target,selected.duplicate()]
+  repeat_until=now+250
+ pipe_start=0
+ if queued and not over():reset_preview()
+ else:set_place("")
 
 func snap_pos(v):
  if place=="oil":
@@ -2075,8 +2159,7 @@ var place_turn=0
 func can_turn(k):return k=="airport"
 func turn_place():
  place_turn=(place_turn+1)%4
- checked=Vector2(-1,-1)
- check={}
+ reset_preview()
 func set_place(k):
  if watch.on():k=""
  intent=""
@@ -2084,8 +2167,8 @@ func set_place(k):
  pipe_start=0
  place=k
  attack=false
- checked=Vector2(-1,-1)
- check={}
+ last_build=[]
+ reset_preview()
 # Keep command order in the original array. Index membership only for
 # the duration of a multi-unit operation so in-place edits stay visible.
 func id_set(ids):
@@ -2097,15 +2180,36 @@ func id_set(ids):
 # joins the selection (row 36 holds the squad, 0 for none).
 func squad_of(u)->int:
  return int(u[36]) if u.size()>36 else 0
-func whole_squads():
+func whole_squads(changed=null,previous={}):
  var squads={}
  for id in selected:
-  if units.has(id) and squad_of(units[id]):squads[squad_of(units[id])]=true
+  var u=units.get(id)
+  if u and squad_of(u) and own(u):squads[squad_of(u)]=true
  if squads.is_empty():return
  var have=id_set(selected)
- for id in units:
-  var u=units[id]
-  if not have.has(id) and own(u) and squads.has(squad_of(u)):selected.append(id)
+ for id in (units if changed==null else changed):
+  if previous.has(id) or have.has(id):continue
+  var u=units.get(id)
+  if u and squads.has(squad_of(u)) and own(u):selected.append(id)
+
+func deselect(id):
+ var u=units[id]
+ var squad=squad_of(u)
+ if not squad or not own(u):
+  selected.erase(id)
+  return
+ selected=selected.filter(func(s):return units.has(s) and (not own(units[s]) or squad_of(units[s])!=squad))
+
+func selection_count(ids):
+ var count=0
+ var squads={}
+ for id in ids:
+  var u=units.get(id)
+  if not u:continue
+  var sq=squad_of(u)
+  if sq and own(u):squads[sq]=true
+  else:count+=1
+ return count+squads.size()
 func select_box(rect,add):
  survey=0
  if not add:selected=[]
@@ -2134,7 +2238,7 @@ func control_group(key,assign,add):
    list.append(id)
   if list:groups[key]=list
   else:groups.erase(key)
-  deck.flash("Group %d: %d selected"%[n,list.size()] if list else "Group %d cleared"%n)
+  deck.flash("Group %d: %d selected"%[n,selection_count(list)] if list else "Group %d cleared"%n)
   last_group_key=-1
   return
  var members=groups.get(key,[]).filter(func(id):return units.has(id))
@@ -2150,6 +2254,7 @@ func control_group(key,assign,add):
   for id in members:
    if not existing.has(id):selected.append(id)
  else:selected=members.duplicate()
+ whole_squads()
  if again:
   var sum=Vector2.ZERO
   for id in members:sum+=Vector2(units[id][3],units[id][4])
@@ -2396,11 +2501,12 @@ func choose(p,double=false):
  if units.has(id):
   var u=units[id]
   if double and own(u):
+   var have=id_set(selected)
    for o in units.values():
-    if own(o) and o[1]==u[1] and on_screen(Vector2(o[3],o[4]),0):selected.append(int(o[0]))
+    if own(o) and o[1]==u[1] and not have.has(int(o[0])) and on_screen(Vector2(o[3],o[4]),0):selected.append(int(o[0]))
+   whole_squads()
   elif selected.has(id):
-   var squad=squad_of(u)
-   selected=selected.filter(func(s):return s!=id and not (squad and units.has(s) and squad_of(units[s])==squad))
+   deselect(id)
   elif not add or own(u):
    if add and selected and (not own(one()) or db.types[one()[1]].get("b",false)!=db.types[u[1]].get("b",false) or db.types[u[1]].get("b",false) and u[1]!=one()[1]):selected=[]
    selected.append(id)
@@ -2577,11 +2683,9 @@ func _unhandled_input(e):
    if place in ["wall","reinforced","gate","pipe","road"]:
     var v=at(mouse)
     pipe_start=floori(v.x)+vis.mapn*floori(v.y)
-    checked=Vector2(-1,-1)
+    reset_preview()
     return
-   give("build",place,snap_pos(at(mouse)),place_turn if can_turn(place) else 0)
-   checked=Vector2(-1,-1)
-   if not e.shift_pressed:set_place("")
+   place_build(snap_pos(at(mouse)),e.shift_pressed)
   elif choosing_rally or attack or intent:order(at(mouse),pick(mouse))
   elif e.double_click:choose(mouse,true)
   else:
@@ -2611,8 +2715,7 @@ func finish_drag(e):
  if pipe_start:
   # Over the panel at the edge of the screen the line ends at the last
   # ground in view, so a drag can go on for as long as the camera moves.
-  give("build",place,snap_pos(at(on_field(mouse))),pipe_start)
-  set_place(place if e.shift_pressed else "")
+  place_build(snap_pos(at(on_field(mouse))),e.shift_pressed)
   return
  if dragging:
   dragging=false
@@ -2731,6 +2834,34 @@ func draw_order_mark(mark):
   hud.draw_circle(center,3.4*zoom,Color("ffffdf",alpha),true,-1.,true)
  hud.draw_set_transform(Vector2.ZERO)
 
+# One projected circle per selected squad. Use the same step as the soldier
+# batch, including its short extrapolation, without syncing individual rigs.
+func squad_rings():
+ var groups_by_id={}
+ for id in selected:
+  var u=units.get(id)
+  if not u or not squad_of(u) or not own(u):continue
+  var sq=squad_of(u)
+  if not groups_by_id.has(sq):groups_by_id[sq]=[]
+  var rig=vis.objs.get(id)
+  var p=rig.get("place") if rig else null
+  var foot=Vector2(u[3],u[4])
+  if p and p.a!=null:
+   var t=clampf((vis.crowd.clock-p.t0)/maxf(p.t1-p.t0,.001),0.,1.4)
+   foot=Vector2(lerpf(p.a[3],p.b[3],t),lerpf(p.a[4],p.b[4],t))
+  elif rig:
+   foot=Vector2(rig.root.position.x,rig.root.position.z)
+  groups_by_id[sq].append(foot)
+ var rings=[]
+ for points in groups_by_id.values():
+  var bounds=Rect2(points[0],Vector2.ZERO)
+  for pt in points:bounds=bounds.expand(pt)
+  var mid=bounds.get_center()
+  var far=0.
+  for pt in points:far=maxf(far,mid.distance_squared_to(pt))
+  rings.append(Vector3(mid.x,mid.y,sqrt(far)+.44))
+ return rings
+
 func paint():
  if not db:return
  if page in ["home","lobby","loading","setup","options"]:
@@ -2802,6 +2933,14 @@ func paint():
  # Avoid scanning the entire army once per visible rig. Small selections
  # and nearly empty views are cheaper to check directly.
  var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
+ for ring in squad_rings():
+  var mid=Vector2(ring.x,ring.y)
+  var radius=28.284*zoom*ring.z
+  if not on_screen(mid,radius+3.):continue
+  hud.draw_set_transform(screen(mid),0,Vector2(1,.5))
+  hud.draw_arc(Vector2.ZERO,radius,0,TAU,64,Color("15241d99"),3.5,true)
+  hud.draw_arc(Vector2.ZERO,radius,0,TAU,64,Color("fffff3ed"),1.6,true)
+  hud.draw_set_transform(Vector2.ZERO)
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
@@ -2828,7 +2967,7 @@ func paint():
     hud.draw_dashed_line(anchor,to,GOLD,1.2,7.)
     hud.draw_circle(to,4,GOLD)
     anchor=to
-  if (sel or id==hover) and not batched:
+  if (sel or id==hover) and not batched and not (sel and own(u) and squad_of(u)):
    if b:
     if Diagonal.slope(u):
      for center in Diagonal.cells(u):diamond(center,Vector2.ONE,Color("f5efd995"))
@@ -2864,9 +3003,9 @@ func paint():
  if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
-  var ok=check.get("valid",false) and s==Vector2(check.x,check.y)
+  var ok=check.valid if check and s==Vector2(check.x,check.y) else null
   var estimate=ok and check.get("uncertain",false)
-  var tint=GOLD if estimate else (Color("71f890") if ok else Color("ff6550"))
+  var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
   if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
@@ -2879,7 +3018,8 @@ func paint():
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:
-  if pipe_start or check.has("pipeline"):note=line_price(check)
+  if not check:note="Checking site…"
+  elif pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
    note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")
   elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"
@@ -4047,12 +4187,58 @@ func snap_qa(kind):
   get_viewport().get_texture().get_image().save_png(OS.get_environment("IT_CAPTURE")+"/"+test+"-"+kind+".png")
 
 
+# The clock is 174 x 26 with a small gutter between neighboring labels.
+const WONDER_HALF=Vector2(87,13)
+const WONDER_ROW=28.
+func wonder_label(goal,placed,table,top,bottom):
+ var point=goal
+ var best=INF
+ var margin=WONDER_HALF.x+4.
+ for row in range(1+floori((bottom-top)/WONDER_ROW)):
+  var y=top+row*WONDER_ROW
+  var right=table.position.x if y-WONDER_HALF.y<table.end.y else size.x
+  var candidate=Vector2(clampf(goal.x,margin,right-margin),y)
+  var distance=candidate.distance_squared_to(goal)
+  if distance>=best:continue
+  var occupied=false
+  for other in placed:
+   if is_equal_approx(other.y,y) and absf(other.x-candidate.x)<2.*WONDER_HALF.x+4.:
+    occupied=true
+    break
+  if not occupied:
+   best=distance
+   point=candidate
+   if best<.01:break
+ return point
+
 func draw_wonders():
- var bounds=Rect2(Vector2.ZERO,size).grow(90.)
+ if not state.wonder.sites:return
+ var table=watch.area() if watch.on() else Rect2()
+ var placed=[]
+ var projects=[]
+ var top=78.+WONDER_HALF.y
+ var bottom=size.y-panel_y-WONDER_HALF.y-4.
  for site in state.wonder.sites:
-  var point=screen(Vector2(site.x,site.y),3.8)-Vector2(0,15)
-  if not bounds.has_point(point):continue
-  box(point.x-87,point.y-13,174,26,INK)
+  var location=Vector2(site.x,site.y)
+  var anchor=screen(location,3.8)
+  if anchor.x<0 or anchor.x>=size.x or anchor.y>=size.y-panel_y:continue
+  # At close zoom the roof can be above the field even when centered.
+  if anchor.y<32 and screen(location).y<32:continue
+  var goal=anchor-Vector2(0,15)
+  if not placed:
+   # Track the first roof while panning, keeping a row for every seat.
+   var slack=bottom-top-(MAX_SEATS-1)*WONDER_ROW
+   top+=minf(fposmod(clampf(goal.y,top,bottom)-top,WONDER_ROW),slack)
+  var point=wonder_label(goal,placed,table,top,bottom)
+  placed.append(point)
+  projects.append(site)
+  # Draw connectors first so they never cross another clock's text.
+  if point.distance_squared_to(goal)>14.*14.:
+   hud.draw_line(point,anchor,vis.palette[int(site.i)],1.5,true)
+ for j in placed.size():
+  var point=placed[j]
+  var site=projects[j]
+  hud.draw_rect(Rect2(point-WONDER_HALF,2.*WONDER_HALF),INK)
   deck.wonder_star(hud,point-Vector2(70,0),10.,vis.palette[int(site.i)])
   caption(wonder_clock(site),point+Vector2(-52,5),14,GOLD,136)
 
@@ -4061,7 +4247,9 @@ func draw_wonders():
 func visit_objective():
  if state.win!=-1:return false
  if state.has("wonder"):
-  if state.dead and not state.wonder.sites:return false
+  if not state.wonder.sites:
+   last_wonder=null
+   if state.dead:return false
   visit_wonder()
  elif state.has("hill"):center_at(Vector2(state.hill.x,state.hill.y))
  elif not state.dead and state.has("commandFocus"):deck.focus_id(int(state.commandFocus))
@@ -4071,9 +4259,16 @@ func visit_objective():
 func visit_wonder():
  var sites=state.wonder.sites
  if sites:
-  var site=sites[wonder_index%sites.size()]
-  wonder_index=(wonder_index+1)%sites.size()
-  center_at(Vector2(site.x,site.y))
+  # Match the simulation's finish order. Array indices shift when a
+  # University falls, and the same commander can start a new project.
+  var next=sites[0]
+  if last_wonder:
+   for site in sites:
+    if site.end>last_wonder.end or (site.end==last_wonder.end and site.i>last_wonder.i):
+     next=site
+     break
+  last_wonder=next
+  center_at(Vector2(next.x,next.y))
   return
  for u in units.values():
   if own(u) and u[1]=="university" and not u[9]:

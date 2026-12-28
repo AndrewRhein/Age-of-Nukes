@@ -19,6 +19,9 @@ var fog
 var objs={}
 # Finished bridge tiles by cell, with the frame engine/barriers.mjs picked: ground units ride on the deck.
 var decks={}
+# Only plots the renderer knows about, including remembered sightings.
+# Each occupied tile points to the plot, so partial joins need no scene scan.
+var farmland={}
 var deck_version=0
 var remains=[]
 # Lasting ground scars where buildings fell, oldest first.
@@ -221,8 +224,46 @@ func art_file(civ):
  return ("res://data/%s.json" if db.civ_keys.has(int(civ)) else "res://data/atlas-%s.json")%art_key(civ)
 func has_art(civ):
  return FileAccess.file_exists(art_file(civ))
-# What a nation shows for a role: its own model, or the shared one.
+# Preferences are local art choices. Store stable art keys on disk and
+# resolve them once, so a reordered roster can't select a different kit.
+var unit_models={}
+var studying=false
+var study_roles={}
+
+func universal(k):
+ var d=db.types.get(k)
+ return d and db.catalog.has(k) and not d.get("b",false) and not d.get("tech",false) and not d.has("only_for")
+
+# Read the small catalogs on first use. Opening the study shouldn't load
+# the meshes and textures of every nation just to populate a drop-down.
+func offers_model(civ,k):
+ if not has_art(civ):return false
+ if db.civ_keys.has(civ):return true # Custom packs may borrow other models.
+ if not study_roles.has(civ):
+  var data=JSON.parse_string(FileAccess.get_file_as_string(art_file(civ)))
+  study_roles[civ]=data.catalog.keys() if data and data.has("catalog") else []
+ return k in study_roles[civ]
+
+func load_models(cfg):
+ unit_models.clear()
+ if not cfg.has_section("unit_models"):return
+ var sources={}
+ for i in int(db.built_in):sources[art_key(i)]=i
+ for k in cfg.get_section_keys("unit_models"):
+  var source=sources.get(cfg.get_value("unit_models",k),-1)
+  if source>=0 and universal(k) and offers_model(source,k):unit_models[k]=source
+
+func save_models(cfg):
+ for k in unit_models:cfg.set_value("unit_models",k,art_key(unit_models[k]))
+
 func model_for(k,civ):
+ if not studying and int(civ)<db.get("built_in",0) and universal(k):
+  if not unit_models.has(k):return db.catalog[k]
+  civ=unit_models[k]
+ return native_model(k,civ)
+
+# A unique unit that borrows a model keeps its original national source.
+func native_model(k,civ):
  var own=art_of(int(civ))
  if own.has(k):return own[k]
  if db.catalog.has(k):return db.catalog[k]
@@ -232,7 +273,7 @@ func model_for(k,civ):
  var key=k+str(civ)
  if not borrowed.has(key):
   borrowed[key]=null
-  var model=model_for(d.look,civ)
+  var model=native_model(d.look,civ)
   if model!=null:
    borrowed[key]=model.duplicate()
    borrowed[key].s=model.get("s",1.)*d.get("grow",1.)
@@ -304,6 +345,7 @@ func set_fog(b64,mask):
  fog.update(img)
 
 func reset():
+ studying=false
  outlines=null
  crowd=null
  wells.clear()
@@ -312,10 +354,12 @@ func reset():
  for child in scene.get_children():child.queue_free()
  fx.clear()
  palette=base_palette.duplicate()
- team_mats=base_mats.duplicate()
+ # Projectiles keep a reference to this array across matches.
+ team_mats.assign(base_mats)
  nation_mats.clear()
  objs.clear()
  decks.clear()
+ farmland.clear()
  remains.clear()
  scars.clear()
  scar_tick=-1.
@@ -352,13 +396,7 @@ func battlefield(info):
  var raw=Marshalls.base64_to_raw(info.terrain)
  var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
  terrain=height
- var mi=Image.create_empty(mapn,mapn,false,Image.FORMAT_RGB8)
  var paint=Terrain.style(info)
- for i in raw.size():
-  var t=raw[i]
-  mi.set_pixel(i%mapn,i/mapn,paint[1] if t>150 else (paint[2] if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
- forest=Forest.new(mi,info.nodes,desert)
- mini=forest.texture
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
@@ -368,8 +406,12 @@ func battlefield(info):
  mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
  mat.set_shader_parameter("visibility_map",fog)
  var t0=Time.get_ticks_usec()
- mat.set_shader_parameter("hills",hills(raw))
+ var relief=PackedByteArray()
+ mat.set_shader_parameter("hills",hills(raw,relief))
  hills_usec=Time.get_ticks_usec()-t0
+ var mi=Terrain.minimap(raw,mapn,paint,relief)
+ forest=Forest.new(mi,info.nodes,desert)
+ mini=forest.texture
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
@@ -387,7 +429,7 @@ func battlefield(info):
 # on every PC for the same map, fading to flat at the shore so beaches and
 # water stay level. Drawn only: units, buildings and orders stay on the grid.
 # Red holds the light on each slope (0.5 is level ground), green the height.
-func hills(raw):
+func hills(raw,out=PackedByteArray()):
  var noise=FastNoiseLite.new()
  noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
  noise.seed=hash(raw)
@@ -407,7 +449,6 @@ func hills(raw):
   for x in mapn:
    var i=y*mapn+x
    h[i]=noise.get_noise_2d(x,y)
- var out=PackedByteArray()
  out.resize(mapn*mapn*2)
  # Height increases against the light on a sun-facing slope.
  var sun=Vector2(-1.,.42).normalized()
@@ -660,9 +701,60 @@ func change_deck(at,frame):
  else:decks[at]=frame
  deck_version+=1
 
+# The four tiles along each side are independent: a neighbor
+# may be offset by one, two or three tiles. Revisit just the touching lots.
+const PLOT_SIZE=4
+func plot_edges(plot,refresh_neighbors=false):
+ var edges=Vector4i.ZERO
+ var adjacent={}
+ for i in PLOT_SIZE:
+  var ring=[Vector2i(-1,i),Vector2i(PLOT_SIZE,i),Vector2i(i,-1),Vector2i(i,PLOT_SIZE)]
+  for side in 4:
+   var neighbor=farmland.get(plot.origin+ring[side])
+   if neighbor:
+    edges[side]|=(neighbor.stage+1)<<(3*i)
+    if refresh_neighbors:adjacent[neighbor.origin]=neighbor
+ plot.material.set_shader_parameter("edges",edges)
+ for neighbor in adjacent.values():plot_edges(neighbor)
+
+func remove_plot(rig):
+ var plot=rig.plot
+ for y in PLOT_SIZE:
+  for x in PLOT_SIZE:
+   var cell=plot.origin+Vector2i(x,y)
+   if is_same(farmland.get(cell),plot):farmland.erase(cell)
+ rig.erase("plot")
+ rig.frame=-1
+ plot_edges(plot,true)
+
+func draw_plot(rig,u,tile):
+ var origin=Vector2i(roundi(u[3]),roundi(u[4]))-Vector2i.ONE*2
+ var stage=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
+ if rig.has("plot") and rig.plot.origin!=origin:remove_plot(rig)
+ if not rig.has("plot"):
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://farmland.gdshader")
+  mat.render_priority=-6
+  mat.set_shader_parameter("crops",picture(tile.texture))
+  mat.set_shader_parameter("sight",fog)
+  mat.set_shader_parameter("grid",Vector2(tile.cols,tile.rows))
+  mat.set_shader_parameter("anchor",tile.anchor)
+  mat.set_shader_parameter("first_frame",int(tile.slot))
+  rig.sprite.scale=Vector3.ONE*PLOT_SIZE
+  rig.sprite.material_override=mat
+  rig.plot={"material":mat,"origin":origin,"stage":-1}
+  for y in PLOT_SIZE:
+   for x in PLOT_SIZE:farmland[origin+Vector2i(x,y)]=rig.plot
+ if rig.plot.stage==stage:return
+ rig.frame=int(tile.slot)+stage
+ rig.plot.stage=stage
+ rig.plot.material.set_shader_parameter("growth",stage)
+ plot_edges(rig.plot,true)
+
 func remove(id):
  if objs.has(id):
   var rig=objs[id]
+  if rig.has("plot"):remove_plot(rig)
   if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:change_deck(objs[id].deck,-1)
   if objs[id].has("spots"):
    crowd.uproot(objs[id])
@@ -832,6 +924,7 @@ func update(u,dt,time,instant=false):
    if crowd:crowd.adopt(rig,u,d)
  # A soldier or hull in a match moves with its batch from here on.
  if rig.has("place") and rig.place.kind!=0:return
+ if rig.has("plot") and u[9]>0:remove_plot(rig)
  var model=rig.model
  if model and model.get("marine",false):
   update_infantry(rig,u,seat,dt,time,instant)
@@ -1004,9 +1097,10 @@ func update(u,dt,time,instant=false):
   elif k=="apache":rig.parts[1].rotation.y=time*19.
   if d.get("b",false):b.scale.y=model.s
  elif k=="field":
-  var stage=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
-  rig.sprite.scale=Vector3.ONE*d.size
-  rig.sprite.material_override=sheet("crops",stage,2,2,seat,.5,true)
+  if u[9]>0:
+   rig.sprite.scale=Vector3.ONE*d.size
+   rig.sprite.material_override=sheet("crops",0,2,2,seat,.5,true,false,true)
+  else:draw_plot(rig,u,{"texture":"crops","slot":0,"cols":2,"rows":2,"anchor":.5})
  elif not d.get("b",false):
   var sp=rig.sprite
   var c=1
@@ -1159,10 +1253,9 @@ func update_soldier(rig,u,seat,time,action):
  var c=rig.model.clips
  var pose=c.idle
  # The construction worker walks, carries its load on the shoulder and
- # swings the tool for its job: sledgehammer to build or repair, axe for
- # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
- # blow is a sledgehammer swing timed to the hit.
+ # swings the tool for its job. A hand-to-hand blow uses the hammer.
  if c.has("work"):
+  if action!=2 and not db.civ_keys.has(int(rig.civ)):rig.trade=worker_trade(c,u)
   if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
   elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
   elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
@@ -1285,10 +1378,12 @@ func update_kit(rig,u,d,seat,air,time,action):
   var hp=float(u[7])/u[8]
   level=3 if hp<.25 else 2 if hp<.42 else 1 if hp<.65 else 0
  if model.get("flat",false):
+  if u[1]=="field" and not planned:
+   draw_plot(rig,u,tile)
+   return
   var frame=int(tile.slot)
-  if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
   # Standing buildings with moving parts loop their baked frames, each from its own phase.
-  elif tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
+  if tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    if u[1]=="road":
@@ -1770,6 +1865,12 @@ static func work_clip(c,u):
   if r==0:return "farm"
  return "work"
 
+# Use the current assignment even on the walk out or after coming back
+# into view. On a return trip the load can predate a new assignment.
+static func worker_trade(c,u):
+ if u[11]==1 and u[12] and u.size()>22:return 1 if u[22]==1 else 0
+ return int((c[work_clip(c,u)]-c.work)/float(c.workFrames))
+
 func infantry_frame(rig,seat,pose):
  var m=rig.model
  var direction=posmod(roundi(rig.yaw*m.dirs/TAU),int(m.dirs))
@@ -1777,8 +1878,7 @@ func infantry_frame(rig,seat,pose):
  var row=pose
  var trade=0
  if m.has("looks"):
-  # Workers dress for their last job, and new ones in any trade. Each figure
-  # has a sheet with one work clip, so fold the four numbered swings onto it.
+  # Each tool sheet has one work clip. Fold the numbered swings onto it.
   var c=m.clips
   var swing=int(c.workFrames)
   if pose>=int(c.fall):row=pose-3*swing
@@ -1827,6 +1927,7 @@ func retire(f):
   if def.get("sea",false):death="sea"
   elif def.get("air",false) and sky:death="heli" if m.get("keys",[]).has("rotor") else "drone" if k in DRONES else "air"
   else:death="vehicle"
+ if rig.has("plot"):remove_plot(rig)
  objs.erase(id)
  if crowd:crowd.release(rig)
  rig.kind=k

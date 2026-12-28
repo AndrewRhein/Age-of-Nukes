@@ -1,9 +1,9 @@
-import {brief,regicideReport} from './dispatch.mjs'
+import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {workTicks,oilRate,capacity} from './gathering.mjs'
 import {Results,cityBuilding} from './results.mjs'
-import {credit,points,scores} from './investment.mjs'
+import {credit,points,standings as investments} from './investment.mjs'
 import {visiblePatch} from './economy.mjs'
 import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
@@ -46,7 +46,7 @@ import * as air from './airfields.mjs'
 import * as naval from './naval.mjs'
 import * as mines from './mines.mjs'
 import {warhead} from './strategic.mjs'
-import {trait,techPrice,offered} from './doctrine.mjs'
+import {trait,offered} from './doctrine.mjs'
 import * as transport from './transport.mjs'
 import * as lobby from './lobby.mjs'
 import {mark as civMark} from './civs.mjs'
@@ -336,6 +336,7 @@ function snapshot(){
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
  const contacts=new Set()
  const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
+ const researchPrices=copiedPrices(p)
  const seeMine=mines.visibility(w,seat)
  // Once the match is decided there is nothing left to hide.
  if(stress||watch||p.god||w.win!==-1||room.reveal===2)vis.fill(255)
@@ -347,6 +348,11 @@ function snapshot(){
   if(u.i!==seat&&!stress){
    if(!vis[cell(u.x,u.y)])continue
    if(types[u.k].sub)contacts.add(u.id)
+  }
+  // A rival can finish the same upgrade after we paid. Until cancellation
+  // or completion the tree should show the amount actually refundable.
+  if(u.i===seat&&u.q.length)for(const q of u.q){
+   if(q.paid&&researchPrices[q.k])researchPrices[q.k]=q.paid
   }
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),u.busy?2:u.move?1:0,!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(transport.pose(w,u)):u.settled?round(u.settled/transport.SETTLE):0,u.job||'',u.fired??-100,
@@ -372,14 +378,17 @@ function snapshot(){
  // Local UI selection only. Never return a live count through fog.
  const refreshBoard=watch&&(!board.length||w.tick%5===0||w.win!==-1)
  if(refreshBoard)board=standings()
- const currentScores=refreshBoard?board[seat].slice(9):scores(w,seat)
+ // The minimap shares only the two rounded totals. Detailed rows stay spectator-only.
+ const playerScores=refreshBoard?board.map(row=>row.slice(9)):investments(w).map(points)
+ const currentScores=playerScores[seat]
  const node=survey<0?w.reserves.get(-survey):w.ids[survey]
  const surveyPatch=visiblePatch(w,node,vis)
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- const news={producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),market:marketView(w.market,p),cheap:trait(p,'copies')?[...p.known].filter(k=>!p.tech[k]&&techPrice(p,k)<1):[],rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),market:marketView(w.market,p),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
+  playerScores,
   // A viewer only needs the news that concerns the whole match.
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>2500?Math.floor((Date.now()-lastNet)/1000):0,

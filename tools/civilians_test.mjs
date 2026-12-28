@@ -81,7 +81,7 @@ for(const opts of [{},{city:true},{conquest:true}]){
  go(w,u,a);run(w,10);d.hp-=20;go(w,u,d);run(w,20)
  assert(d.hp===d.max&&u.task?.r===1)
  go(w,u,b,true);run(w,600)
- assert.equal(w.players[0].stock[1],5035)
+ assert.equal(w.players[0].stock[1],5017.5)
  assert.equal(u.task?.r,2)
  go(w,u,{x:100,y:95});run(w,60)
  assert(!u.task&&u.job==='idle')
@@ -178,7 +178,7 @@ for(const [tier,ticks] of [480,384,308].entries()){
   run(w,ticks*(r==='field'?2:1)-1)
   assert(!u.cargo)
   run(w,1)
-  assert.equal(u.cargo,tier===2?50:35)
+  assert.equal(u.cargo,tier===2?25:17.5)
  }
 }
 {
@@ -254,7 +254,7 @@ console.log('Pass: four gathering lines, costs, refunds, prerequisites, labor, y
  assert.equal(u.task.x,a.x)
  assert.equal(u.route.length,1)
  run(w,880)
- assert.equal(w.players[0].stock[2],5035)
+ assert.equal(w.players[0].stock[2],5017.5)
  assert.equal(u.source,c.id)
 }
 {
@@ -278,11 +278,11 @@ for(const mode of ['reinforced','friendly','held','enemy']){
  if(mode==='held')w.add(0,'rifle',102.5,100.5)
  go(w,u,a);run(w,480)
  assert.equal(u.target,mode==='friendly'?near.id:far.id,mode)
- assert.equal(u.cargo,35)
+ assert.equal(u.cargo,17.5)
  assert.equal(w.players[0].stock[1],5000)
  if(mode==='reinforced'){
   assert.equal(u.path.length,6)
-  run(w,2300)
+  run(w,4800)
   // The long way round still brings the whole tree home.
   assert.equal(w.players[0].stock[1],5150)
   // A manual unloading order is still binding.
@@ -298,16 +298,19 @@ for(const mode of ['reinforced','friendly','held','enemy']){
  // The market is a 4 x 4 lot: both workers stand against its sides.
  const w=arena(),p=w.players[0],d=w.add(0,'market',100,100)
  const u=w.add(0,'worker',97.5,100.5),v=w.add(0,'worker',102.5,100.5)
- u.carry=2;u.cargo=7;v.carry=2;v.cargo=14
+ // A pre-change save has integer delivery history, including one food
+ // delivery that must still expire at its original time.
+ p.loads=new Uint32Array(1800);p.loads[9]=7;p.delivered=[7,0,0]
+ u.carry=2;u.cargo=17.5;v.carry=2;v.cargo=14
  go(w,u,w.node(92,99,1));go(w,v,d)
  run(w,2)
- assert.deepEqual(p.delivered,[0,0,21])
- assert.equal(p.stock[2],5021)
+ assert.deepEqual(p.delivered,[7,0,31.5])
+ assert.equal(p.stock[2],5031.5)
  assert.equal(w.players[1].delivered,undefined)
  issue(w,[u,v],'stop')
  issue(w,p.hq,'train','worker');issue(w,p.hq,'cancel')
- run(w,598);assert.deepEqual(p.delivered,[0,0,21])
- w.step();assert.deepEqual(p.delivered,[0,0,7])
+ run(w,598);assert.deepEqual(p.delivered,[0,0,31.5])
+ w.step();assert.deepEqual(p.delivered,[0,0,17.5])
  w.step();assert.deepEqual(p.delivered,[0,0,0])
 }
 console.log('Pass: depleted rallies, queued patch orders, crew distribution, wall and gate haul choices, rolling deliveries')

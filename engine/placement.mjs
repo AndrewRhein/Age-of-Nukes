@@ -105,7 +105,7 @@ export class PlacementView{
   refresh(draft)
   return {linked:sections.some(o=>o.linked),pumps:offline.filter(o=>o.linked).length,gain:player.flow-before}
  }
- check({k,x,y,start,turn}){
+ check({k,x,y,start,turn,request}){
   this.prepare()
   const pt=this.snap(k,x,y,k==='airport'?turn&3:0),end=cell(pt.x,pt.y)
   const hidden=j=>this.vis[j]!==255
@@ -118,6 +118,6 @@ export class PlacementView{
    this.footprint(pt,j=>{if(hidden(j))uncertain=true})
    result={valid:this.site(k,pt,this.seat)}
   }
-  return {check:k,start:start||0,...pt,...result,uncertain}
+  return {check:k,request,start:start||0,...pt,...result,uncertain}
  }
 }

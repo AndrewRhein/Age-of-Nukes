@@ -2,6 +2,7 @@
 // later movers see the positions already claimed by earlier ones.
 import {spec} from './doctrine.mjs'
 import {types} from './roster.mjs'
+import {felled} from './gathering.mjs'
 // Ground vehicles collide as a disc about as wide as the drawn hull (model
 // footprint), stretched along the heading by hullLength, so tanks no
 // longer drive through each other's hulls. The disc stays a little under
@@ -131,7 +132,10 @@ export function indexTraffic(world,n){
   // movers never reserve it. A new order releases the block immediately.
   if(!types[a.k].sea&&a.job==='idle'&&!a.move&&!a.escort&&!a.patrol&&!a.route.length){
    const j=Math.floor(a.x)+n*Math.floor(a.y)
-   const solid=t=>world.block[t]&&!world.ids[world.block[t]]?.plan
+   const solid=t=>{
+    const o=world.ids[world.block[t]]
+    return o&&!o.plan&&!felled(o)
+   }
    const pinched=(a.braced||a.stance==='stand')&&
     ((solid(j-1)&&solid(j+1))||(solid(j-n)&&solid(j+n)))
    if(pinched||solid(j)&&world.ids[world.block[j]]?.k==='gate'||world.ids[world.fields[j]]?.k==='bridge')closed.add(j)

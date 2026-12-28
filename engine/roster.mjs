@@ -82,7 +82,7 @@ function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,d
  types[facility].train.push(k)
 }
 category=categories[0]
-unit('worker','Worker','worker','hq',52,2.05,10,.85,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
+unit('worker','Worker','worker','hq',52,2.05,10,.5,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
 types.townCenter.train.push('worker')
 unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another market connected by road. Brings Steel home.',{pop:1})
 unit('fishing','Fishing boat','boat','port',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})
@@ -142,6 +142,12 @@ unit('kamikaze','One-way attack plane','jet','airport',130,7.4,12,.8,950,300,[0,
 category=categories[2]
 unit('superTank','Super heavy tank','tank','mill',1250,1.2,11,8.2,150,30,[0,0,430,210,220],36,'The heaviest armor in the war. Slow, expensive and very hard to stop.',{age:2,pop:4,look:'heavyTank',grow:1.32})
 unit('superArty','Super heavy artillery','arty','works',430,1.05,15,17,230,60,[0,0,410,250,220],36,'Outranges every other gun on land. Needs an escort.',{age:2,pop:4,splash:2.4,look:'arty',grow:1.35})
+// These hulls share forest routes with dogs, but only the hulls fell trees.
+// Keep this independent of national stat bonuses and the infantry trample rule.
+for(const k of ['tank','heavyTank','flameTank','superTank','superArty']){
+ types[k].woods=true
+ types[k].fellsTrees=true
+}
 category=categories[4]
 // Laid by ships, never trained. Goes off when a hostile hull touches it.
 types.seaMine={k:'seaMine',name:'Sea mine',art:'boat',facility:'boat',category,age:0,size:1,sea:true,buoy:true,transient:true,pop:0,hp:30,speed:0,vision:2,range:0,damage:260,delay:0,splash:2.6,cost:[0,0,35,0,15],time:0,desc:'Floats where a ship drops it and explodes against a hostile hull. Ships can shoot it once they are close enough to see it.'}
@@ -159,7 +165,7 @@ unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repa
 for(const [k,name,facility,cost,desc] of [
  ['guns','Fire control','armory',[0,0,190,70],'+25% damage for all armed units.'],
  ['armorTech','Composite armor','armory',[60,0,250,90],'Armored units take 20% less damage.'],
- ['tools','Logistics','university',[130,125,75],'Workers carry 50 per load instead of 35.'],
+ ['tools','Logistics','university',[130,125,75],'Workers carry 25 per load instead of 17.5.'],
  ['sensors','Optics','armory',[0,0,205,85],'+2 sight for every unit and building.'],
  ['ind','Advance to 2000s',null,[245,105,75],'Unlock aircraft, industry, specialists and second-tier research.'],
  ['avi','Advance to Modern Day',null,[340,200,220,95],'Unlock drones, advanced ships and final upgrades.']

@@ -17,7 +17,6 @@ for(let [k,m] of Object.entries(models)){
  }
  catalog[k]={name:m.name,center:m.center,span:m.span,s:m.scale*(m.building?1:1.15)/Math.sqrt(800),tip:m.tip||null,pivot:m.pivot||[0,0,0],turret:!!m.turret,frames}
 }
-const flying=new Set(Object.values(rounds).map(r=>r.mesh))
-fs.writeFileSync('data/meshes.bin',pack(readMeshes(Buffer.concat(blobs)),n=>flying.has(n)))
+fs.writeFileSync('data/meshes.bin',pack(readMeshes(Buffer.concat(blobs)),rounds))
 fs.writeFileSync('.bake-shared.json',JSON.stringify({catalog,rounds,meshes:seen.size}))
 })
