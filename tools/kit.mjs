@@ -1270,7 +1270,8 @@ function civUnit(k,{file,size=1,up=0,facing='x'},base,d,catalog,encode){
 }
 const MOST=24000
 function civBuilding(k,files,base,d,catalog){
- const m=Math.max(...(base.skins?.[0]||base).footprint)
+ // The lot comes from the rules: the committed atlas may be older than they are.
+ const m=d.size
  const tiles=files.map(({file,lot,scale=1},i)=>{
   const image=PNG.sync.read(fs.readFileSync('civs/'+own.civ+'/buildings/'+file+'.png')),texture=own.key+'/'+k+(i?'-'+(i+1):'')
   const {image:all,entry}=sheet(image,d.size*scale,lot&&{width:lot[0],x:lot[1],y:lot[2]})

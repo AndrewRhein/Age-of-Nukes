@@ -1,6 +1,6 @@
 # Make your own civ
 
-A civ is one folder in here. Put it on this branch, `custom-civs`, and everyone who builds the game from it can play as it. Two finished ones show what is possible: [wild-west](wild-west/civ.mjs) and [north-pole](north-pole/civ.mjs).
+A civ is one folder in here. Put it on this branch, `custom-civs`, and everyone who builds the game from it can play as it. Three finished ones show what is possible: [silverback-empire](silverback-empire/civ.mjs), [wild-west](wild-west/civ.mjs) and [north-pole](north-pole/civ.mjs).
 
 You can stop after any step. A name and two bonuses already make a playable civ; whatever you have not made looks like the shared models.
 
