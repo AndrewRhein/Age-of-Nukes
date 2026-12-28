@@ -141,3 +141,30 @@ These requests supersede older rules in the play guide. Check items off when the
 - [x] Make all buildings double their health or damage resistance.
 - [x] Roads look absolutely awful now. There are spaces between each road segment now. Make it fit into the building's footprint. Make the footprint ~20% bigger though. (Each piece now fills its 2 x 2 plate exactly, 43% wider than the cut-down road; a 3-tile road is the next size up on the grid.)
 - [x] Make scout dogs be produced at the town center, not from barracks.
+
+## Playtest, Dec 27 (evening)
+
+### Civilizations and unit appearance
+
+- [ ] Match North Pole, Silverback Empire and Wild West shadows to the regular civilizations. Leave the rest of these packs alone.
+- [ ] Use one instantly recognizable construction worker across regular nations and jobs. Keep the outfit fixed and animate the right tool and motions for each task.
+- [ ] Use one shared appearance per universal unit across regular nations. Preserve national gameplay differences and unique units.
+- [ ] Show every available model by universal unit role in-game or in the 3D viewer. Let Andrew choose and change the shared model for each role.
+
+### Rifle squads
+
+- [ ] Treat a rifle squad as one selectable unit with one enclosing ring inspired by BFME2. Cover clicking, box selection, orders and the selection panel.
+- [ ] Keep riflemen together through moves, turns, obstacles and combat. Individual soldiers still move, shoot, take damage and die independently.
+
+### Terrain, workers and construction
+
+- [ ] Let tanks and heavier vehicles drive through and knock down trees. Exempt light tanks and comparable light vehicles. Keep fallen timber harvestable and walkable.
+- [ ] Cut worker carry capacity by 50% and require melee contact to attack.
+- [ ] Make building placement responsive. Avoid redundant validation and stale rapid clicks after the player stops. Preserve intentional queued builds.
+- [ ] Give working builders audible construction sounds.
+- [ ] Fill farm lots to the edges, join neighboring fields seamlessly and soften exposed edges naturally into the terrain.
+
+### Minimap and scores
+
+- [ ] Show every player's economy and military scores above the minimap, with a visibility toggle.
+- [ ] Rework the minimap for finer terrain detail and smaller markers that scale with map size. Preserve fog, camera navigation and warnings.
