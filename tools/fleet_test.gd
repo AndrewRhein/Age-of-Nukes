@@ -134,6 +134,29 @@ func check_picking():
  check(game.pick(air)==-1,"Picked a hidden plane or own FPV")
  game.units[9][2]=1
  check(game.pick(air)==9,"Enemy FPV is not targetable")
+ # At high zoom the ground position is hundreds of pixels below the plane.
+ # Select visible jets, including one over the lower edge. Exclude a jet
+ # above the window even when its shadow is in view.
+ game.sound=false
+ game.units.clear()
+ game.vis.objs.clear()
+ game.db.types.jet.facility="airport"
+ game.size=Vector2(1024,600)
+ game.zoom=3.
+ game.focus=Vector2(100,100)
+ for id in [10,11,12,13]:
+  var x={10:107.,11:105.,12:98.,13:100.}[id]
+  var u=row(id,"jet")
+  u[3]=x
+  u[4]=x
+  game.units[id]=u
+  var alt=1. if id==13 else 4.8 # A low approach, still visible.
+  game.vis.objs[id]={"root":{"position":Vector3(x,0.,x)},"body":{"position":Vector3.UP*alt}}
+ var click=game.screen(Vector2(107.,107.),4.8)-Vector2(0,.86*24.49*.4*game.zoom)
+ game.choose(click,true)
+ check(game.selected==[10,11,13],"Double click followed aircraft shadows: "+str(game.selected))
+ game.select_box(Rect2(Vector2.ZERO,game.size),false)
+ check(game.selected==[10,11,13],"Box missed a visible plane")
  for child in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:child.free()
  game.free()
 

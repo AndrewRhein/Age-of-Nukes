@@ -7,6 +7,7 @@ class TestView extends "res://visuals.gd":
   scene=world
   mapn=312
   unit_defs={"bomber":{"facility":"airport"},"heavyBomber":{"facility":"airport"}}
+  unit_defs.jet={"facility":"airport","air":true}
   var path=OS.get_environment("AON_FLIGHT_FIXTURE")
   var shots={}
   if path:
@@ -16,7 +17,7 @@ class TestView extends "res://visuals.gd":
   team_mats=base_mats.duplicate()
   fx=preload("res://projectiles.gd").new(world,null,team_mats,meshes,shots)
   if not path:
-   for key in ["shell","bomb","bullet"]:fx.bodies[key]=BoxMesh.new()
+   for key in ["shell","bomb","bullet","sam","missile"]:fx.bodies[key]=BoxMesh.new()
 
 var failures=0
 func check(ok,reason):
@@ -30,7 +31,7 @@ func run():
  root.add_child(game.world)
  game.vis=TestView.new(game.world)
  if OS.get_environment("AON_FLIGHT_FIXTURE"):
-  for key in ["shell","bomb","bullet"]:
+  for key in ["shell","bomb","bullet","sam","missile"]:
    var body=game.vis.fx.bodies.get(key)
    check(body is ArrayMesh and body.get_surface_count()==1 and body.get_aabb().size.x>0.,"Invalid baked "+key)
  game.sound=false
@@ -41,12 +42,13 @@ func run():
   game.session={"stress":stress}
   check_burst(game,stress)
  check_crossing(game)
+ check_airborne(game)
  check_capacity(game)
  check_colors(game.vis)
  for n in [game.camera,game.hud,game.chart,game.dash,game.lens,game.ui,game.civ_files]:
   if n:n.free()
  game.free()
- if not failures:print("Pass: bomb and artillery release, crowded flight, impact, pooled seat colors and camera crossings on Huge")
+ if not failures:print("Pass: bomb and artillery release, crowded flight, impact, pooled seat colors, camera crossings and airborne effects on Huge")
  quit(1 if failures else 0)
 
 func shot(k,x=290.,z=290.):
@@ -114,6 +116,35 @@ func check_crossing(game):
   var pos=live[0].node.position
   check(Rect2(Vector2.ZERO,game.size).has_point(game.screen(Vector2(pos.x,pos.z),pos.y)),"Arc never entered view")
  step(game,30)
+
+# At high zoom the aircraft can be in view while its ground position
+# is below the window. Keep launches, incoming missiles and losses.
+func check_airborne(game):
+ game.zoom=3.
+ game.focus=Vector2(287.,287.)
+ game.db={"types":game.vis.unit_defs}
+ var pos=Vector2(294.,294.)
+ var window=Rect2(Vector2.ZERO,game.size)
+ check(not game.on_screen(pos,90) and window.has_point(game.screen(pos,4.8)),"Expected only the airborne position in view")
+ var incoming=shot("sam",pos.x+2.,pos.y+2.)
+ incoming.merge({"toAir":true,"height":4.8,"travel":8})
+ incoming.tx=pos.x
+ incoming.ty=pos.y
+ var outgoing=shot("jet",pos.x,pos.y)
+ outgoing.merge({"sky":true,"travel":8})
+ var lost={"k":"jet","x":pos.x,"y":pos.y,"sky":true,"height":4.8,"boom":true,"t":10}
+ game.waiting_fx=[incoming,outgoing,lost,
+  incoming.merged({"x":20.,"y":20.,"tx":21.,"ty":21.},true),
+  lost.merged({"x":20.,"y":20.},true)]
+ step(game,10)
+ var rounds=game.vis.fx.rounds
+ check(rounds.size()==2,"Expected two visible air combat rounds, got "+str(rounds.size()))
+ if rounds.size()==2:
+  check(rounds[0].style=="sam" and is_equal_approx(rounds[0].b.y,4.8),"SAM lost its airborne target")
+  check(rounds[1].style=="agm" and rounds[1].node and rounds[1].node.visible,"Jet missile missing at launch")
+ check(game.effects.size()==1 and is_equal_approx(game.effects[0][1].y,4.8),"Airborne explosion missing or distant explosion kept")
+ step(game,30)
+ game.effects.clear()
 
 # The same effects renderer survives match resets. Seat zero can choose a
 # different color, then another seat can reuse its pooled projectile body.

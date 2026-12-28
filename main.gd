@@ -636,6 +636,27 @@ func draw_intel():
    if not vis.objs.has(id):vis.update(u,0.,visual_clock,true)
   else:vis.remove(id)
 
+# Both ground positions are offscreen. A high aircraft or the arc of a
+# shell may still cross the window. Only test events sent through fog.
+func crosses_view(f):
+ var source=Vector2(f.x,f.y)
+ var view=Rect2(Vector2.ZERO,size).grow(90.)
+ if not f.has("tx"):
+  return f.get("sky",false) and view.has_point(screen(source,f.get("height",2.5)))
+ var top=0.
+ if f.has("flight"):
+  # Include the muzzle height and the six-tile artillery apex.
+  top=9.
+ elif f.get("sky",false) or f.get("toAir",false):
+  if f.get("sky",false):top=vis.flight_height(db.types[f.k])
+  if f.get("toAir",false):top=maxf(top,f.get("height",2.8))
+  top+=1.4 # Allow for launch sockets and the SAM arc.
+ else:return false
+ var target=Vector2(f.tx,f.ty)
+ var path=Rect2(screen(source),Vector2.ZERO).expand(screen(target))
+ path=path.expand(screen(source,top)).expand(screen(target,top))
+ return path.intersects(view)
+
 # Rounds fly in the 3D field from the firing unit's real muzzle (see
 # projectiles.gd). Explosions of indirect fire, bombs and the strategic
 # strike arrive as their own sight-filtered impact events. Deaths stay here.
@@ -659,15 +680,7 @@ func dispatch_effects():
   # A worker's tool swing has no round to draw.
   if f.get("melee",false):continue
   if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):
-   if not f.has("flight") or not f.has("tx"):continue
-   # Both endpoints can be off screen while the arc passes through
-   # the view. Bound its ground track and allow for muzzle height and
-   # the six-tile apex. Only consider launches already sent under fog.
-   var source=Vector2(f.x,f.y)
-   var target=Vector2(f.tx,f.ty)
-   var path=Rect2(screen(source),Vector2.ZERO).expand(screen(target))
-   path=path.expand(screen(source,9.)).expand(screen(target,9.))
-   if not path.grow(90.).intersects(Rect2(Vector2.ZERO,size)):continue
+   if not crosses_view(f):continue
   var born=f.t*.1
   if f.get("impact",false):
    vis.fx.blast(Vector3(f.x,0.,f.y),f.k,born)
@@ -2538,8 +2551,14 @@ func choose(p,double=false):
   var u=units[id]
   if double and own(u):
    var have=id_set(selected)
+   var air=db.types[u[1]].get("air",false)
+   var view=Rect2(Vector2.ZERO,size)
    for o in units.values():
-    if own(o) and o[1]==u[1] and not have.has(int(o[0])) and on_screen(Vector2(o[3],o[4]),0):selected.append(int(o[0]))
+    if o[1]!=u[1] or not own(o) or have.has(int(o[0])):continue
+    # Use the same displayed aircraft position as box selection. During
+    # takeoff and landing the actual height differs from cruise altitude.
+    var visible=view.has_point(band(o)[0]) if air else on_screen(Vector2(o[3],o[4]),0)
+    if visible or o[0]==id:selected.append(int(o[0]))
    whole_squads()
   elif selected.has(id):
    deselect(id)
