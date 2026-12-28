@@ -420,7 +420,8 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  else:
   roll(rig,p,a,b,first,last,t0,t1)
  if p.shade>=0:p.caster.mesh.set_instance_transform(p.shade,p.frame)
- if p.mark>=0 or b[7]<b[8]:mark(rig,b)
+ # A selected unit can enter the view without a selection change.
+ if p.mark>=0 or (fresh and picked.has(id)):mark(rig,b)
  return true
 
 func dress(rig,p:Place,a,b,id:int,t0:float):
@@ -551,14 +552,12 @@ func advance(now:float):
 
 # Only selected units own a health bar, regardless of team or damage.
 var picked={}
-var pointed=-1
 var home_seat=0
 func mark(rig,u):
  var p=rig.get("place")
  if p==null or p.kind==OTHER:return
  var id=int(u[0])
- var chosen=picked.has(id)
- if not chosen:
+ if not picked.has(id):
   if p.mark>=0:
    marks.give(p.mark)
    p.mark=-1
@@ -566,19 +565,16 @@ func mark(rig,u):
  if p.mark<0:p.mark=marks.take()
  marks.mesh.set_instance_transform(p.mark,Transform3D(p.frame.basis,Vector3.ZERO))
  # Keep each health bar. The HUD draws one ring around the whole squad.
- var ring=chosen and not (int(u[2])==home_seat and picked.has(id) and u.size()>36 and u[36])
+ var ring=not (int(u[2])==home_seat and u.size()>36 and u[36])
  marks.mesh.set_instance_custom_data(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(ring)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
 
-func choose(ids,hover,seat):
- if hover==pointed and seat==home_seat and ids.size()==picked.size() and ids.all(func(id):return picked.has(id)):return
+func choose(ids,seat):
+ if seat==home_seat and ids.size()==picked.size() and ids.all(func(id):return picked.has(id)):return
  var stale=picked
- stale[pointed]=true
  picked={}
  for id in ids:picked[id]=true
- pointed=hover
  home_seat=seat
  for id in picked:stale[id]=true
- stale[hover]=true
  for id in stale:
   var rig=vis.objs.get(id)
   if rig!=null and rig.has("place") and rig.place.b!=null:mark(rig,rig.place.b)

@@ -946,7 +946,7 @@ func _process(dt):
     pose=u.duplicate()
     pose[14]=maxf(0.,u[14]+motion.cursor-state.tick)
    vis.crowd.present(pose,0. if state.pause else dt*pace,visual_clock)
-  vis.crowd.choose(selected,hover,int(session.seat))
+  vis.crowd.choose(selected,int(session.seat))
   vis.crowd.advance(motion.cursor)
   vis.crowd.develop(zoom)
   lap("units")
