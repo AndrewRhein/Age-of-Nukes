@@ -6,6 +6,7 @@ class TestView extends "res://visuals.gd":
  func _init(world):
   scene=world
   mapn=312
+  unit_defs={"bomber":{"facility":"airport"},"heavyBomber":{"facility":"airport"}}
   var path=OS.get_environment("AON_FLIGHT_FIXTURE")
   var shots={}
   if path:
@@ -50,7 +51,7 @@ func run():
 
 func shot(k,x=290.,z=290.):
  var event={"from":1,"t":10,"k":k,"seat":0,"angle":0.,"x":x,"y":z,"tx":x+4.,"ty":z}
- if k=="bomber":event.merge({"flight":8,"sky":true,"bomb":true})
+ if k in ["bomber","heavyBomber"]:event.merge({"flight":8,"sky":true,"bomb":true})
  elif k=="arty":event.flight=12
  return event
 
@@ -64,11 +65,15 @@ func check_burst(game,stress):
  var fx=game.vis.fx
  var limit=120 if stress else 280
  # Exercise both launch orders relative to the automatic weapons.
- game.waiting_fx=[shot("bomber")]
+ var plane="heavyBomber" if stress else "bomber"
+ game.waiting_fx=[shot(plane)]
  step(game,10)
  check(fx.rounds.size()==1,"Missing release")
  if not fx.rounds:return
  var bomb=fx.rounds[0]
+ # No aircraft rig is in view. Start at the reported plane, without the
+ # generic forward and upward offset of a ground weapon.
+ check(bomb.a.is_equal_approx(Vector3(290.,4.8,290.)),"Wrong offscreen release: "+str(bomb.a))
  check(bomb.node.visible and bomb.node.position.is_equal_approx(bomb.a),"Bomb release position")
  for i in 100:game.waiting_fx.append(shot("mg"))
  game.waiting_fx.append(shot("arty"))
@@ -83,7 +88,7 @@ func check_burst(game,stress):
  if shells:
   var shell=shells[0]
   check(shell.node and shell.node.visible and shell.node.position.y>shell.a.y,"Shell lost in flight")
- game.waiting_fx=[{"k":"bomber","x":294.,"y":290.,"impact":true,"t":18},{"k":"arty","x":294.,"y":290.,"impact":true,"t":22}]
+ game.waiting_fx=[{"k":plane,"x":294.,"y":290.,"impact":true,"t":18},{"k":"arty","x":294.,"y":290.,"impact":true,"t":22}]
  step(game,18)
  check(bomb.node==null and fx.pool.has("bomb") and fx.pool.bomb.size()==1,"Bomb body not recycled")
  check(fx.flashes.any(func(f):return f[0].x==294. and is_equal_approx(f[1],1.8)),"Missing bomb impact")

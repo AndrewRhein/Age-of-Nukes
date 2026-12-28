@@ -1009,7 +1009,7 @@ func update(u,dt,time,instant=false):
  # A hull without a rotating turret uses this heading on the firing
  # frame too. Keep its course smooth while the gun tracks the target.
  if sailing:angle=rig.yaw
- var altitude=(4.8 if d.get("facility","")=="airport" else 2.5)+sin(time*2.+id)*.048 if air else 0.0
+ var altitude=flight_height(d)+sin(time*2.+id)*.048 if air else 0.0
  # A transport helicopter settles and climbs at a steady pace.
  if air and u[1]!="fpv" and d.get("facility","")!="airport":altitude*=1.-smoothstep(0.,1.,float(u[14]))
  if u[1]=="fpv":
@@ -1926,8 +1926,11 @@ func defense_tip(rig,k):
   "samSite":return Vector3(.76,1.28,-.18)
  return null
 
+func flight_height(d):
+ return 4.8 if d.get("facility","")=="airport" else 2.5
+
 func muzzle(f):
- var src=Vector3(f.x,(4.8 if unit_defs.get(f.k,{}).get("facility","")=="airport" else 2.5) if f.get("sky",false) else 0.,f.y)
+ var src=Vector3(f.x,flight_height(unit_defs.get(f.k,{})) if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
  if rig and crowd:crowd.sync(rig)
  if f.k=="missileSub" and rig and rig.has("hatch"):
@@ -1952,6 +1955,8 @@ func muzzle(f):
   var p=m.pivot
   var pos=Vector3(p[0],p[2],p[1]).rotated(Vector3.UP,-rig.yaw)
   return rig.root.position+Vector3.UP*rig.body.position.y+(pos+Vector3(t[0],t[2],t[1]).rotated(Vector3.UP,-(rig.gun if m.turret else rig.yaw)))*m.s
+ # Without a visible bomb bay use the aircraft position from the release event.
+ if f.get("bomb",false):return src
  var long_gun=f.k in ["tank","arty","superTank","superArty","ship","cruiser"]
  return src+Vector3(cos(f.angle),0,sin(f.angle))*(1.84 if long_gun else .44)+Vector3.UP*(2.2 if f.get("b",false) else .62)
 
