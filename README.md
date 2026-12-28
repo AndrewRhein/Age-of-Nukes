@@ -156,7 +156,7 @@ Open **F2 → Gathering** to find the collection building and see costs and prer
 | Steel | Mining camp | Power drills | Automated mining |
 | Oil | Refinery | Pump controls | Smart pumps |
 
-Food, Timber and Steel take 12, 9.6 and 7.7 seconds of work per load across the three epochs with research. Workers carry 35 at a time. A field takes two loads of labor to ripen, then produces three loads over the harvest cycle before replanting. Travel time stays the same. University Logistics raises capacity from 35 to 50. Send a crew to one field and each worker takes their own: the nearest free fields within 12 tiles are filled first, and anyone left over waits beside the crops. Oil upgrades increase each connected pump from 4 to 5 to 6 oil/s and exhaust the same reserve sooner.
+Food, Timber and Steel take 48, 38.4 and 30.8 seconds of work per load across the three epochs with research. Workers carry 17.5 at a time and must reach an enemy’s hull or building footprint to strike. A field takes two loads of labor to ripen, then produces three loads over the harvest cycle before replanting. Travel time stays the same. University Logistics raises capacity from 17.5 to 25. Send a crew to one field and each worker takes their own: the nearest free fields within 12 tiles are filled first, and anyone left over waits beside the crops. Oil upgrades increase each connected pump from 4 to 5 to 6 oil/s and exhaust the same reserve sooner.
 
 ## Steel trade
 

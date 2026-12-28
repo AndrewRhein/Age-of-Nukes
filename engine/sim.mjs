@@ -12,7 +12,7 @@ import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
-import {barrier,buildLine,gateDoor,gateGap,GATE} from './barriers.mjs'
+import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest} from './regions.mjs'
@@ -1405,8 +1405,30 @@ export class World{
   unloadCargo(p,u,this.tick);this.gather(u)
  }
  }
+ // Building gaps already end at the footprint. Mobile gaps are measured
+ // center to center, including the extra hull length along a tank's heading.
+ meleeReach(u,t){
+  return u.radius+(t.b?0:reach(t,u.x-t.x,u.y-t.y))+.025
+ }
+ approachMelee(u,t,range){
+  // A route ends at a tile center. Take the last step to the nearest
+  // face on foot, with the usual terrain and crowd checks.
+  const gap=this.gap(u,t)
+  if(gap<=Math.max(.82,range+.25)){
+   const panel=t.diagonal?gatePanel(t,u.x,u.y):0
+   const edge=(delta,half)=>delta-Math.max(-half,Math.min(half,delta))
+   const dx=edge(t.x+panel*(t.diagonal||0)-u.x,!t.b?0:t.diagonal?.5:(t.span||t.size)/2)
+   const dy=edge(t.y+panel-u.y,!t.b?0:t.diagonal?.5:t.size/2)
+   // Leave a sliver of clearance for rounding against a braced unit.
+   // walkTo needs a step of at least .02, even at the edge of reach.
+   const step=(gap-range+.021)/gap
+   if(walkTo(this,u,u.x+dx*step,u.y+dy*step)){face(u,dx,dy);return true}
+  }
+  return this.moveTo(u,t,Math.max(.72,range))
+ }
  fire(u,t){
   const p=this.players[u.i],d=spec(p,u.k);if(d.oneWay)return strategic.detonate(this,u,t)
+  if(d.melee&&this.gap(u,t)>this.meleeReach(u,t))return
   if(!air.fixed(u.k)&&!swivels(u,p)){u.angle=Math.atan2(t.y-u.y,t.x-u.x);u.turnTo=null}
   if(d.sub&&!naval.engage(u,this))return
  if(u.cd>0)return;
@@ -1499,7 +1521,7 @@ export class World{
  }
  // A worker at work drops its job to hit back at a close attacker, then
  // carries on with the same job. Stop, passive and move orders opt out.
- defend(u,d){
+ defend(u){
   if(!['gather','build','return','blocked'].includes(u.job)||u.stance==='passive'){u.defending=0;return false}
   let t=u.defending&&this.ids[u.defending]
   const threat=u.attacker&&this.tick-u.hit<=20&&this.ids[u.attacker]
@@ -1510,8 +1532,9 @@ export class World{
   }
   if(u.defending!==t.id)u.path=null
   u.defending=t.id
-  if(this.gap(u,t)>d.range){
-   if(!this.moveTo(u,t,d.range)){u.defending=0;u.path=null}
+  const range=this.meleeReach(u,t)
+  if(this.gap(u,t)>range){
+   if(!this.approachMelee(u,t,range)){u.defending=0;u.path=null}
    return true
   }
   this.fire(u,t)
@@ -1519,7 +1542,7 @@ export class World{
  }
  // Helicopters and drones fly without fuel. Only fixed wings refuel.
  stepOrders(u,p,d){
- if(d.civilian&&this.defend(u,d))return
+ if(d.civilian&&this.defend(u))return
  if(u.job==='blocked'){
   if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
   else if(this.tick>=u.retryAt||this.layout!==u.retryLayout)this.gather(u)
@@ -1550,7 +1573,8 @@ export class World{
   const v=u.volley;launch(this,u,v,v.power,v.round)
  }
  const manual=u.job==='attack',bombard=u.job==='bombard'
- const range=d.range||0,view=sight(u,p)
+ let range=d.range||0
+ const view=sight(u,p)
  if(u.k==='operator'&&u.job==='advance'&&u.stance!=='passive'&&!u.drone&&!u.cd&&(this.tick+u.id)%4===0)
   strategic.opportunity(this,u,view)
  const moving=['move','advance'].includes(u.job)
@@ -1604,6 +1628,7 @@ export class World{
   if(dist(u,u.anchor)>.83&&this.moveTo(u,u.anchor,.72))return
   u.anchor=null
  }
+ if(target&&d.melee)range=this.meleeReach(u,target)
  const rolls=!u.b&&!d.air&&!d.sea&&!foot(u)&&range>=1
  let reach=rolls&&target&&u.closing===target.id?Math.max(.6,range*.85-.3):range
  if(reach<range&&this.gap(u,target)<=reach){u.closing=0;reach=range}
@@ -1611,7 +1636,8 @@ export class World{
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(u.extend)u.extend=0
   if(rolls)u.closing=target.id
-  if(!this.moveTo(u,target,reach)){
+  const advanced=d.melee?this.approachMelee(u,target,reach):this.moveTo(u,target,reach)
+  if(!advanced){
    if(manual){
     if(u.fallback===this.layout&&u.routeId===target.id)u.retryAt=0
     else{u.retryAt=this.tick+8+u.id%5;u.retryLayout=this.layout;u.path=null}

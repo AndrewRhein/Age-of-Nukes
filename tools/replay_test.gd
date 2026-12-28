@@ -208,6 +208,8 @@ func check_survey():
  const Panel=preload("res://command.gd")
  var state={"gathering":{"oil":4},"surveyPatch":{"radius":5,"stock":150,"ids":[6]}}
  if Panel.resource_summary([6,1,150],state)!="1 visible tree within 5 tiles   ·   150 timber":return false
+ state.surveyPatch.stock=132.5
+ if Panel.resource_summary([6,1,132.5],state)!="1 visible tree within 5 tiles   ·   132.5 timber":return false
  state.surveyPatch.ids.append(7)
  if not Panel.resource_summary([6,0,12],state).contains("2 visible bushes"):return false
  state.surveyPatch.ids.resize(81)

@@ -388,7 +388,7 @@ func update_data():
     if u[15]=="blocked":held[r].append(u)
     elif u[15] in ["gather","return"]:
      totals[r]+=1
-     if u[15]=="return":hauling[r]+=int(u[21])
+     if u[15]=="return":hauling[r]+=u[21]
   elif u[1]!="fpv" and db.types[u[1]].category!="Civil" and not db.types[u[1]].get("b",false):troops.append(u)
 func crew_resource(u):
  # A reassigned worker finishes hauling the previous resource first.
@@ -705,6 +705,9 @@ func actions():
   txt(s,20,top+121,13,IVORY,258,TEXT)
   txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
 
+static func resource_amount(value):
+ return String.num(value,1).trim_suffix(".0")
+
 static func resource_summary(info,state):
  if info[1]==3:
   var rate=int(state.gathering.oil)
@@ -716,7 +719,7 @@ static func resource_summary(info,state):
  var count=patch.ids.size()
  var kind=["bush","tree","deposit"][int(info[1])]
  if count!=1:kind+="es" if kind=="bush" else "s"
- return "%d visible %s within %d tiles   ·   %d %s"%[count,kind,patch.radius,patch.stock,["food","timber","steel"][int(info[1])]]
+ return "%d visible %s within %d tiles   ·   %s %s"%[count,kind,patch.radius,resource_amount(patch.stock),["food","timber","steel"][int(info[1])]]
 
 func resource_info(info):
  var x=x0+24
@@ -728,7 +731,7 @@ func resource_info(info):
  symbol(r,portrait.grow(-6))
  x+=108
  txt(["Food source","Timber","Steel deposit","Oil field"][r],x,y+43,23,INK,w,TITLE)
- txt("%d / %d remaining"%[info[2],info[3]],x,y+74,17,INK,w)
+ txt("%s / %d remaining"%[resource_amount(info[2]),info[3]],x,y+74,17,INK,w)
  bar(Rect2(x,y+86,w,9),float(info[2])/info[3],Color("76603e"),Color("609151"))
  var tip=["Collect with workers. Build a barn nearby.","Assign workers and build a lumberyard nearby.","Assign workers and build a mining camp nearby.","Connect a pump to a refinery with a pipeline."][r]
  if r==3 and info[2]<=0:tip="Spent. It still seeps a quarter of the usual flow, for good."
@@ -951,14 +954,14 @@ func stats(u,x,y,w,civ,friendly):
  if not d.get("b",false):
   list.append([11,"Speed","%.2f"%(d.speed)])
   if k=="worker":
-   list.append([19,"Capacity",int(g.state.gathering.load) if friendly else 14])
-   list.append([maxi(int(u[22]),0) if u[21]>0 else 10,"Carrying",int(u[21])])
+   list.append([19,"Capacity",resource_amount(g.state.gathering.load) if friendly else "—"])
+   list.append([maxi(int(u[22]),0) if u[21]>0 else 10,"Carrying",resource_amount(u[21])])
   if d.get("air",false) and d.facility=="airport":list.append([3,"Fuel","%ds"%ceili(u[20]*.1)])
   if list.size()<5 and not d.get("carry",0):list.append([4,"Population",int(d.get("pop",1))])
  else:
   if friendly and k in ["farm","lumber","mine","field"]:
    var ri=["farm","lumber","mine"].find(k) if k!="field" else 0
-   list.append([ri,"Load",int(g.state.gathering.load)])
+   list.append([ri,"Load",resource_amount(g.state.gathering.load)])
    list.append([20,"Labor","%.1fs"%(g.state.gathering.ticks[ri]*.1)])
   if friendly and k in ["oil","refinery"]:list.append([3,"Per pump","%s/s"%String.num(g.state.gathering.oil,1)])
   if k=="field":list.append([5,"Growth","%d%%"%mini(100,int(u[14]))])
@@ -1126,10 +1129,10 @@ func tooltip(fields):
   border(panel.grow(-3),Color("5b5545"))
   symbol(r,Rect2(x+14,y+9,24,24))
   txt(db.res[r],x+44,y+27,18,GOLD,152,TITLE)
-  right("+%d delivered   /   last 60s"%s.delivered[r],x+180,y+26,212,14,Color("a3edae"))
+  right("+%s delivered   /   last 60s"%resource_amount(s.delivered[r]),x+180,y+26,212,14,Color("a3edae"))
   rect(x+15,y+39,378,1,BRASS)
-  txt("%d working     ·     %d in transit     ·     %d blocked"%[totals[r],hauling[r],held[r].size()],x+16,y+61,14,OUT if held[r] else IVORY,376)
-  txt("%.1fs base labor     ·     %d per load     ·     F2  Gathering"%[s.gathering.ticks[r]*.1,s.gathering.load],x+16,y+84,14,IVORY,376)
+  txt("%d working     ·     %s in transit     ·     %d blocked"%[totals[r],resource_amount(hauling[r]),held[r].size()],x+16,y+61,14,OUT if held[r] else IVORY,376)
+  txt("%.1fs base labor     ·     %s per load     ·     F2  Gathering"%[s.gathering.ticks[r]*.1,resource_amount(s.gathering.load)],x+16,y+84,14,IVORY,376)
   txt("Click to select crew     ·     Shift-click to find blockages",x+16,y+108,13,GOLD,376)
   return
  if fields[0]=="flight":

@@ -25,14 +25,14 @@ export function level(p,r){
  const key=gathering[r]?.[0]
  return key&&p.tech[key+'III']?2:key&&p.tech[key+'II']?1:0
 }
-// Ticks of labor behind one load. Workers fill a big load in one long stint,
+// Ticks of labor behind one load. Workers fill a load in one long stint,
 // so most of their day is spent working and not walking.
 // Workers harvest at a quarter of their old pace (was 120, 96 and 77).
 export const workTicks=(p,r)=>[480,384,308][level(p,r)]
 export const oilRate=p=>4+level(p,3)
 // A spent field still seeps a quarter of the normal draw, rounded up.
 export const seepRate=p=>Math.ceil(oilRate(p)/4)
-export const capacity=p=>p.tech.tools?50:35
+export const capacity=p=>p.tech.tools?25:17.5
 
 // Depletion stage a resource node shows: a tree is felled once cut, a bush or ore heap shrinks in thirds.
 // A vehicle can knock down a full tree. Older saves only record the cut.

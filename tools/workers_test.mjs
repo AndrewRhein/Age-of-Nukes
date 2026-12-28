@@ -127,6 +127,18 @@ for(const order of ['stop','move','queued','active','retaken']){
 console.log('Pass: one worker per field, handoffs after cancellation and queued field reservations')
 
 // --- Workers fight back, badly --------------------------------------------
+for(const k of ['rifle','reinforced','camp']){
+ // All three used to be in range without touching. Measure the first hit
+ // against the target's actual edge, including a multi-tile building.
+ const w=arena(),foe=w.add(1,k,104.5,100.5)
+ const u=w.add(0,'worker',foe.x-(foe.b?foe.size/2:0)-.8,foe.y)
+ foe.stance='passive'
+ go(w,[u],foe);w.step()
+ assert.equal(foe.hp,foe.max,k+' was struck from a distance')
+ for(let i=0;i<25&&foe.hp===foe.max;i++)w.step()
+ assert(foe.hp<foe.max,k+' never struck')
+ assert(w.gap(u,foe)<=u.radius+(foe.b?0:foe.radius)+.025,k+' hit before contact')
+}
 {
  const d=types.worker
  // Riflemen lost 15% of their damage on Dec 27; workers kept theirs.
@@ -173,11 +185,24 @@ console.log('Pass: one worker per field, handoffs after cancellation and queued 
  assert(w.players[0].stock[1]>stock&&u.task?.r===1,'back to gathering')
 }
 {
+ // Contact at an angle must clear the collision boundary of a braced
+ // soldier. A rounded step inside that boundary can stall forever.
+ const w=arena(),foe=w.add(1,'rifle',104.5,100.5)
+ foe.stance='passive';foe.braced=true
+ for(const offset of [.3,.75]){
+  const u=w.add(0,'worker',102.5,foe.y+offset)
+  const hp=foe.hp
+  go(w,[u],foe);run(w,35)
+  assert(foe.hp<hp,'stalled outside melee reach at offset '+offset)
+  u.hp=0;w.step()
+ }
+}
+{
  // A worker hits armor for almost nothing.
  const w=arena(),u=w.add(0,'worker',100.5,100.5),tank=w.add(1,'tank',102,100.5)
  tank.stance='passive'
  go(w,[u],tank);run(w,100)
- assert(tank.max-tank.hp<tank.max*.05)
+ assert(tank.hp<tank.max&&tank.max-tank.hp<tank.max*.05)
 }
 console.log('Pass: workers attack on order, hit back when attacked, never pick fights, and are weak')
 

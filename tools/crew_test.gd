@@ -125,13 +125,13 @@ func _init():
  if deck.stalled or deck.totals[1]!=1:
   quit(4)
   return
- units[2][21]=12
+ units[2][21]=17.5
  units[2][22]=2
  units[4][15]="blocked"
  units[4][26]=2
  units[5][26]=2
  deck.update_data()
- if deck.totals!=[0,0,1,0] or deck.hauling!=[0,0,12] or deck.held[2]!=[units[4]]:
+ if deck.totals!=[0,0,1,0] or deck.hauling!=[0,0,17.5] or deck.held[2]!=[units[4]]:
   quit(5)
   return
  var e=InputEventMouseButton.new()

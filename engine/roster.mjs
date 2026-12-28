@@ -82,7 +82,7 @@ function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,d
  types[facility].train.push(k)
 }
 category=categories[0]
-unit('worker','Worker','worker','hq',52,2.05,10,.85,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
+unit('worker','Worker','worker','hq',52,2.05,10,.5,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
 types.townCenter.train.push('worker')
 unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another market connected by road. Brings Steel home.',{pop:1})
 unit('fishing','Fishing boat','boat','port',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})
@@ -165,7 +165,7 @@ unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repa
 for(const [k,name,facility,cost,desc] of [
  ['guns','Fire control','armory',[0,0,190,70],'+25% damage for all armed units.'],
  ['armorTech','Composite armor','armory',[60,0,250,90],'Armored units take 20% less damage.'],
- ['tools','Logistics','university',[130,125,75],'Workers carry 50 per load instead of 35.'],
+ ['tools','Logistics','university',[130,125,75],'Workers carry 25 per load instead of 17.5.'],
  ['sensors','Optics','armory',[0,0,205,85],'+2 sight for every unit and building.'],
  ['ind','Advance to 2000s',null,[245,105,75],'Unlock aircraft, industry, specialists and second-tier research.'],
  ['avi','Advance to Modern Day',null,[340,200,220,95],'Unlock drones, advanced ships and final upgrades.']

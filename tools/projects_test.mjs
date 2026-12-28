@@ -91,7 +91,7 @@ console.log('Pass: exact repair cost, separate breaks, occupied tiles, engineer 
  assert.equal(u.job,'gather')
  assert.equal(u.route.length,2)
  run(w,520)
- assert.equal(p.stock[1],5000-9-55+35)
+ assert.equal(p.stock[1],5000-9-55+17.5)
  assert.equal(u.job,'build')
  assert.equal(w.ids[u.target].k,'pipe')
  assert(home.build)
@@ -159,7 +159,7 @@ for(const [site,switchToOre] of [['mine',false],['guard',false],['mine',true]]){
  assert(['gather','return'].includes(u.job))
  assert.equal(ore.stock,ore.initialStock)
  run(w,640)
- assert(w.players[0].delivered[1]>=35,'timber deliveries did not resume')
+ assert(w.players[0].delivered[1]>=17.5,'timber deliveries did not resume')
 }
 {
  // The last load exhausts the assigned tree. Resume within its original

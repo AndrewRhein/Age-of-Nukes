@@ -190,7 +190,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Aircraft carrier | Advanced shipyard | Modern Day | Airfield | Three mobile refueling berths and air defense. |
 | Fire control | Armory | 2000s | — | +25% damage for all armed units. |
 | Composite armor | Armory | 2000s | — | Armored units take 20% less damage. |
-| Logistics | University | 2000s | — | Workers carry 50 per load instead of 35. |
+| Logistics | University | 2000s | — | Workers carry 25 per load instead of 17.5. |
 | Optics | Military research center | 2000s | — | +2 sight for every unit and building. |
 | Advance to 2000s | Headquarters | 1970s | — | Unlock aircraft, industry, specialists and second-tier research. |
 | Advance to Modern Day | Headquarters | 2000s | — | Unlock drones, advanced ships and final upgrades. |
