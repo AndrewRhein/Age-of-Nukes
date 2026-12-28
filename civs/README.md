@@ -1,6 +1,6 @@
 # Make your own civ
 
-A civ is one folder in here. Put it on this branch, `custom-civs`, and everyone who builds the game from it can play as it. Three finished ones show what is possible: [silverback-empire](silverback-empire/civ.mjs), [wild-west](wild-west/civ.mjs) and [north-pole](north-pole/civ.mjs).
+A civ is one folder in here. Put it on this branch, `custom-civs`, and everyone gets it: GitHub draws the art, and the installed game fetches it the next time it starts. Three finished ones show what is possible: [silverback-empire](silverback-empire/civ.mjs), [wild-west](wild-west/civ.mjs) and [north-pole](north-pole/civ.mjs).
 
 You can stop after any step. A name and two bonuses already make a playable civ; whatever you have not made looks like the shared models.
 
@@ -130,8 +130,10 @@ borrow:{everything:'Russia',jet:'France'},  // or per unit
 node tools/civ.mjs share pirates
 ```
 
-This checks your civ and puts your folder, and nothing else, on the `custom-civs` branch. Andrew has to add you to the repository on GitHub first. To get what the others made: `node tools/civ.mjs update`.
+This checks your civ and puts your folder, and nothing else, on the `custom-civs` branch. Andrew has to add you to the repository on GitHub first. GitHub then draws it and puts it out for everyone, which you can follow under [Actions](https://github.com/AndrewRhein/Age-of-Nukes/actions/workflows/civs.yml). If something is wrong with a civ, that page says so in red and everyone keeps the civs they have.
 
-**To play together, everyone needs the same civs.** Run `update` and then `play` before a match. The room code only matches players whose civs are identical, so a mismatch shows up in the lobby and not halfway through a battle.
+If you would rather not use a terminal, make the folder on the GitHub website: switch to the `custom-civs` branch, open `civs`, and use **Add file**. The smallest civ is a single `civ.mjs`; copy the one in [_template](_template/civ.mjs).
+
+**To play together, everyone needs the same civs.** The installed game sees to that by itself when it starts. If you play from source, run `update` and then `play` before a match. The room code only matches players whose civs are identical, so a mismatch shows up in the lobby and not halfway through a battle.
 
 Use characters and designs of your own. This repository is public, so leave out film, game and comic characters.

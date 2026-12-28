@@ -37,7 +37,7 @@ Finished art is kept in `.bake/` and reused while everything behind it is the sa
 
 Anyone can add a civ of their own: one folder in [civs](civs/README.md) with a text file, and as much art as they like. They come after the built-in nations in every nation list. The `custom-civs` branch collects them. Built-in nations, their art and their numbers are the same with and without custom civs.
 
-[engine/civs.mjs](engine/civs.mjs) reads the folders and turns each into a doctrine. [tools/bake_civ.mjs](tools/bake_civ.mjs) draws their art into `data/civ-<key>.json` and [tools/civ_join.mjs](tools/civ_join.mjs) writes the list that [civs.gd](civs.gd) adds to the game. Players only meet in rooms when their civs are identical: the room protocol carries a fingerprint of them.
+[engine/civs.mjs](engine/civs.mjs) reads the folders and turns each into a doctrine. [tools/bake_civ.mjs](tools/bake_civ.mjs) draws their art into `data/civ-<key>.json` and [tools/civ_join.mjs](tools/civ_join.mjs) writes the list that [civs.gd](civs.gd) adds to the game. The installed game ships without them: at the main menu it compares its civs folder with the `civs` release, which [the workflow](.github/workflows/civs.yml) fills from the `custom-civs` branch, and downloads what is new. A civ file may hold only art and plain data (`harmless` in civs.gd). Players only meet in rooms when their civs are identical: the room protocol carries a fingerprint of them.
 
 ## PC updates
 

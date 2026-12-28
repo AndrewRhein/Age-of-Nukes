@@ -34,7 +34,9 @@ for(const {key,...civ} of civs){
  for(const f of art.filter(f=>f.endsWith('.import')&&owner(f)===key)){
   const made=fs.readFileSync(f,'utf8').match(/^dest_files=(\[.*\])$/m)
   if(!made)throw Error(f+' was not imported')
-  files.push([f,fs.readFileSync(f)],...JSON.parse(made[1]).map(p=>p.replace('res://','')).map(p=>[p,fs.readFileSync(p)]))
+  // Godot gives every import a random id. Without it, art that did not change
+  // makes the same file again and nobody has to download it twice.
+  files.push([f,Buffer.from(fs.readFileSync(f,'utf8').replace(/^uid=.*\n/m,''))],...JSON.parse(made[1]).map(p=>p.replace('res://','')).map(p=>[p,fs.readFileSync(p)]))
  }
  if(!['data/civ-'+key+'.json','data/meshes-civ-'+key+'.bin','art/flag-civ-'+key+'.png.import'].every(n=>files.some(([f])=>f===n)))throw Error(key+' is not finished: bake and import first')
  const all=zip(files),sha256=createHash('sha256').update(all).digest('hex'),file=key+'.'+sha256.slice(0,12)+'.zip'
