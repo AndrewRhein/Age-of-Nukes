@@ -1,5 +1,7 @@
 # Make your own civ
 
+**Start with the [creator guide](START_HERE.md)** for a prompt you can paste into a new chat, a worked example and a playtest checklist. Use [art references](ART_GUIDE.md) to match the game and [role IDs](ROLES.md) to plan coverage. This page describes the file format.
+
 A civ is one folder in here. Put it on this branch, `custom-civs`, and everyone gets it: GitHub draws the art, and the installed game fetches it the next time it starts. Three finished ones show what is possible: [silverback-empire](silverback-empire/civ.mjs), [wild-west](wild-west/civ.mjs) and [north-pole](north-pole/civ.mjs).
 
 You can stop after any step. A name and two bonuses already make a playable civ; whatever you have not made looks like the shared models.
@@ -27,7 +29,7 @@ This makes `civs/pirates/`. Open `civ.mjs` in it with any text editor, change so
 
 The first `look` takes a few minutes and the first `play` about a quarter of an hour, because all the art is drawn once. After that only your changes are drawn again.
 
-**With Claude Code** you can skip the text editor. Open this project in it and say "make me a pirate civ with a kraken submarine". It reads [CLAUDE.md](CLAUDE.md) here and knows the rest.
+**With a coding assistant**, give it the [starter prompt](START_HERE.md#paste-this-into-a-new-chat). Describe the theme and any special requests in your own words.
 
 ## What goes in the folder
 
@@ -110,8 +112,8 @@ One picture per building, seen from the game's angle:
 
 - PNG with a **transparent** background, at least 512 pixels wide.
 - A corner towards the viewer, seen from 30 degrees above, without perspective (in Blender: an orthographic camera, rotation 60°, 0°, 45°).
-- Light from the upper left, and no shadow on the ground around it. The game adds its own.
-- Strong blue becomes the player's colour. Use it for roofs, flags or doors, and nowhere else.
+- Light from **screen right**, matching the [building standard](../vehicle-models/building-standard/README.md). Leave the exterior ground shadow to the game. It falls left.
+- Strong blue becomes the player's colour. Prefer thin segmented bands, a high marker and small flags. Keep broad roofs and walls in the building’s materials.
 - The widest part of the picture is fitted to the building's lot, and the lowest point to its front corner. If the building does not touch the edges of its lot, say where the lot is: `lot:[width,x,y]`, as shares of the picture.
 
 Scaffolding, half-built stages, ruins, flames and shadows are made from your one picture.
@@ -131,9 +133,11 @@ borrow:{everything:'Russia',jet:'France'},  // or per unit
 node tools/civ.mjs share pirates
 ```
 
-This checks your civ and puts your folder, and nothing else, on the `custom-civs` branch. Andrew has to add you to the repository on GitHub first. GitHub then draws it and puts it out for everyone, which you can follow under [Actions](https://github.com/AndrewRhein/Age-of-Nukes/actions/workflows/civs.yml). If something is wrong with a civ, that page says so in red and everyone keeps the civs they have.
+Run this only when ready to publish. It checks the civ, commits its folder, pulls from `custom-civs` and pushes the branch. Use a dedicated checkout with no unrelated local commits or edits. Andrew has to add you to the repository on GitHub first. GitHub then draws it and puts it out for everyone, which you can follow under [Actions](https://github.com/AndrewRhein/Age-of-Nukes/actions/workflows/civs.yml). If something is wrong with a civ, that page says so in red and everyone keeps the civs they have.
 
 If you would rather not use a terminal, make the folder on the GitHub website: switch to the `custom-civs` branch, open `civs`, and use **Add file**. The smallest civ is a single `civ.mjs`; copy the one in [_template](_template/civ.mjs).
+
+**To play an installed pack**, open the PC launcher, wait at the main menu for “Getting new civs” to finish and the menu to refresh, then open **Single Player** and choose the nation beside your name. New civs follow the built-in nations. The benchmark locks nation selection.
 
 **To play together, everyone needs the same civs.** The installed game sees to that by itself when it starts. If you play from source, run `update` and then `play` before a match. The room code only matches players whose civs are identical, so a mismatch shows up in the lobby and not halfway through a battle.
 
