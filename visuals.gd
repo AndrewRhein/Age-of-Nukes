@@ -356,13 +356,7 @@ func battlefield(info):
  var raw=Marshalls.base64_to_raw(info.terrain)
  var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
  terrain=height
- var mi=Image.create_empty(mapn,mapn,false,Image.FORMAT_RGB8)
  var paint=Terrain.style(info)
- for i in raw.size():
-  var t=raw[i]
-  mi.set_pixel(i%mapn,i/mapn,paint[1] if t>150 else (paint[2] if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
- forest=Forest.new(mi,info.nodes,desert)
- mini=forest.texture
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
@@ -372,8 +366,12 @@ func battlefield(info):
  mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
  mat.set_shader_parameter("visibility_map",fog)
  var t0=Time.get_ticks_usec()
- mat.set_shader_parameter("hills",hills(raw))
+ var relief=PackedByteArray()
+ mat.set_shader_parameter("hills",hills(raw,relief))
  hills_usec=Time.get_ticks_usec()-t0
+ var mi=Terrain.minimap(raw,mapn,paint,relief)
+ forest=Forest.new(mi,info.nodes,desert)
+ mini=forest.texture
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
@@ -391,7 +389,7 @@ func battlefield(info):
 # on every PC for the same map, fading to flat at the shore so beaches and
 # water stay level. Drawn only: units, buildings and orders stay on the grid.
 # Red holds the light on each slope (0.5 is level ground), green the height.
-func hills(raw):
+func hills(raw,out=PackedByteArray()):
  var noise=FastNoiseLite.new()
  noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
  noise.seed=hash(raw)
@@ -411,7 +409,6 @@ func hills(raw):
   for x in mapn:
    var i=y*mapn+x
    h[i]=noise.get_noise_2d(x,y)
- var out=PackedByteArray()
  out.resize(mapn*mapn*2)
  # Height increases against the light on a sun-facing slope.
  var sun=Vector2(-1.,.42).normalized()

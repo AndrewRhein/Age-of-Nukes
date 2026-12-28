@@ -105,6 +105,8 @@ With workers, headquarters or nothing selected, hover over a branch to see a gol
 
 On unoccupied oil fields, the amber gauge shows how much oil remains in thirds. A red cross on a sealed cap marks a dry field. It keeps seeping a quarter of the normal flow, rounded up, for good: 1, 2 or 2 oil/s as pumps improve. Existing pumps keep working and new pumps can be built there. Under fog, the gauge keeps its last observed reading until you or an ally return. Exact amounts require current sight.
 
+The minimap shades hills and water depth. Unit, building and resource markers shrink on larger battlefields.
+
 Enemy buildings remain where you last saw them under fog. A dim outline on the minimap marks an old sighting. The building is a frozen image. You cannot select it, target it or see new damage until you scout its center again. Use attack-ground to shell a suspected location. Enemy troops still disappear when you lose sight of them.
 
 The bottom-left command panel only shows commands for the current selection: a house offers Esc and Demolish, an enemy or a resource only Esc. With nothing selected it offers headquarters, idle workers, workers, army and production. The minimap corners offer idle workers at top left, headquarters and production at top right, all workers at bottom left, and the army and map filter at bottom right. Shift-click idle to select all idle workers. The resource strip retains its keyboard and mouse shortcuts.
@@ -172,7 +174,7 @@ Food, Timber and Steel take 12, 9.6 and 7.7 seconds of work per load across the 
 
 ## Island battlefields
 
-Choose a battlefield on the Single Player setup screen, or in the lobby of an online room. Map size sets the size of the whole battlefield, sea included: Small is 144 tiles a side, Medium 176, Large 208 and Huge 248. This applies to every map. The desert maps carry dense palm and pine groves between the open sand.
+Choose a battlefield on the Single Player setup screen, or in the lobby of an online room. Map size sets the size of the whole battlefield, sea included: Small is 184 tiles a side, Medium 224, Large 264 and Huge 312. This applies to every map. The desert maps carry dense palm and pine groves between the open sand.
 
 - **Islands** gives every commander a separate home island. The large central island and four smaller outposts share one open sea. With other than two or four seats the home islands form one ring, sized to fit.
 - **Team Islands** always plays north against south: the first, third, fifth and further odd seats hold the northern coast, the even seats the southern one. Three small islands divide the channel. More than three seats on one side use two staggered rows.

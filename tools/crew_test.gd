@@ -180,7 +180,7 @@ func check_map(deck):
  var target=Vector2(52.5,89.25)
  # Include a non-preset edge for crowded starts. Invert the HUD's actual
  # drawing commands so a fixed pixel radius cannot pass on any one map.
- for edge in [144,176,200,208,248]:
+ for edge in [184,224,264,312,248]:
   vis.mapn=edge
   deck.map_layout()
   for radius in [16.,9.]:
@@ -194,7 +194,8 @@ func check_map(deck):
  vis.visibility.set_pixel(9,8,Color.WHITE)
  deck.draw_supplies()
  var berry=deck.map_point(Vector2(5.5,6.5))
- if ink.lines!=PackedVector2Array([berry+Vector2(0,1),berry+Vector2(2,1)]):return false
+ var half_line=Vector2(.9*184./248.,0.)
+ if ink.lines!=PackedVector2Array([berry-half_line,berry+half_line]):return false
  if ink.colors!=PackedColorArray([Color("f6a557")]):return false
  # Godot clears the previous draw commands on every HUD redraw.
  ink.lines=PackedVector2Array()
@@ -222,7 +223,7 @@ func check_map(deck):
  deck.top+=40.
  deck.map_layout()
  deck.draw_supplies()
- if not ink.lines[0].is_equal_approx(berry+Vector2(120,41)):return false
+ if not ink.lines[0].is_equal_approx(berry+Vector2(120,40)-half_line):return false
  deck.reset()
  deck.h=hud
  return deck.supply_lines.is_empty() and deck.supply_colors.is_empty()
@@ -350,10 +351,13 @@ func check_markers(deck):
  var pt=deck.map_point(Vector2(12,20)).round()
  # Stacked dots keep their order, including the border between batches.
  if ink.calls.size()!=5 or ink.calls[0][1]!=PackedColorArray([own_color,enemy_color]):return false
- if ink.calls[1][2]!=6. or ink.calls[2]!=[Rect2(pt-Vector2.ONE*4,Vector2.ONE*8),deck.GOLD]:return false
- if not is_equal_approx(ink.calls[3][2],3.3):return false
+ var scale=184./248.
+ var outline=Vector2.ONE*(5.*scale+2.)
+ if not is_equal_approx(ink.calls[1][2],5.*scale) or ink.calls[2][1]!=deck.GOLD:return false
+ if not ink.calls[2][0].is_equal_approx(Rect2(pt-outline*.5,outline)):return false
+ if not is_equal_approx(ink.calls[3][2],2.9*scale):return false
  if ink.calls[4][1]!=PackedColorArray([own_color,enemy_color]):return false
- if ink.calls[4][0].size()!=4 or ink.calls[4][0][0]!=pt-Vector2.RIGHT:return false
+ if ink.calls[4][0].size()!=4 or not ink.calls[4][0][0].is_equal_approx(pt-Vector2.RIGHT*(.9*scale)):return false
  var first=deck.marker_batches[0]
  ink.calls.clear()
  deck.draw_unit_markers()
@@ -365,13 +369,13 @@ func check_markers(deck):
  deck.mode=2
  ink.calls.clear()
  deck.draw_unit_markers()
- if ink.calls.size()!=4 or ink.calls[0][1]!=PackedColorArray([enemy_color]) or ink.calls[3][2]!=3.3:return false
+ if ink.calls.size()!=4 or ink.calls[0][1]!=PackedColorArray([enemy_color]) or not is_equal_approx(ink.calls[3][2],2.9*scale):return false
  deck.mode=0
  deck.x1+=100
  deck.map_layout()
  ink.calls.clear()
  deck.draw_unit_markers()
- if ink.calls[0][0][0]!=pt+Vector2(99,0):return false
+ if not ink.calls[0][0][0].is_equal_approx(pt+Vector2(100.-.9*scale,0)):return false
  # Another snapshot can change sonar or ownership without advancing time.
  units[5][34].track=true
  units[6][2]=1
@@ -385,5 +389,14 @@ func check_markers(deck):
  ink.calls.clear()
  deck.draw_unit_markers()
  if ink.calls.size()!=4:return false
+ var prior=2.
+ for edge in [184,224,264,312]:
+  vis.mapn=edge
+  deck.map_layout()
+  ink.calls.clear()
+  deck.draw_unit_markers()
+  var width=ink.calls[0][2]
+  if width<1. or width>=prior or ink.calls[1][2]<=ink.calls[3][2] or ink.calls[3][2]<=width:return false
+  prior=width
  deck.reset()
  return deck.marker_batches.is_empty()

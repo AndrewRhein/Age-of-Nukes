@@ -111,6 +111,7 @@ var marker_center=null
 var marker_mode=-1
 var marker_edge=0
 var supply_center=null
+var supply_edge=0
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
 var round_trip=0
@@ -1257,8 +1258,15 @@ func draw_launch(warning):
  # All players retain the impact warning, even when the source is hidden.
  h.draw_polyline(impact_outline(warning),Color("ff5238"),2.,true)
 
+# Keep the smallest troop marks just over one pixel on Huge maps.
+func marker_scale():
+ return clampf(184./float(g.vis.mapn),.59,1.)
+
 func draw_supplies():
- if supply_center!=map_center:
+ var width=1.8*marker_scale()
+ if supply_center!=map_center or supply_edge!=g.vis.mapn:
+  supply_edge=g.vis.mapn
+  var half_line=Vector2(width*.5,0.)
   supply_center=map_center
   supply_lines.clear()
   supply_colors.clear()
@@ -1268,17 +1276,16 @@ func draw_supplies():
    # steel on explored tiles, but never mark an unexplored resource.
    if n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
    var pt=map_point(Vector2(n[1],n[2]))
-   # A two-pixel stroke through the middle of each 2 x 2 square lets
-   # the HUD submit all markers together in their original draw order.
-   supply_lines.append(pt+Vector2(0,1))
-   supply_lines.append(pt+Vector2(2,1))
+   supply_lines.append(pt-half_line)
+   supply_lines.append(pt+half_line)
    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
- if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,2.)
+ if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,width)
 
 func rebuild_unit_markers():
  marker_center=map_center
  marker_mode=mode
  marker_edge=g.vis.mapn
+ var scale=marker_scale()
  marker_batches.clear()
  var batch=null
  var palette=PackedColorArray()
@@ -1290,7 +1297,7 @@ func rebuild_unit_markers():
   var economic=u[1]=="worker" or d.get("b",false)
   if u[1]!="hq" and (mode==1 and economic or mode==2 and not economic):continue
   var p=map_point(Vector2(u[3],u[4])).round()
-  var width=6. if u[1]=="hq" else 3.3 if d.get("b",false) else 2.
+  var width=scale*(5. if u[1]=="hq" else 2.9 if d.get("b",false) else 1.8)
   if not batch or batch.width!=width:
    batch=MarkerBatch.new(width)
    marker_batches.append(batch)
@@ -1299,7 +1306,7 @@ func rebuild_unit_markers():
   batch.lines.append(p+half_line)
   batch.colors.append(palette[int(u[2])])
   if u[1]=="hq":
-   batch.outline=Rect2(p-Vector2.ONE*4,Vector2.ONE*8)
+   batch.outline=Rect2(p-Vector2.ONE*(width*.5+1.),Vector2.ONE*(width+2.))
    batch=null
 
 func draw_unit_markers():
@@ -1337,20 +1344,23 @@ func tactical_map():
  if g.state.has("hill"):
   var radius=g.state.hill.radius*sqrt(2.)
   g.draw_hill(h,map_center,radius*scale_x,radius*scale_y,true)
+ var scale=marker_scale()
  if mode==2:
+  var oil=4.5*scale
   for a in g.state.deposits:
    if a[2]<=0:continue
    var v=map_point(Vector2(a[0],a[1]))
-   rect(v.x-2,v.y-2,5.,5.,GOLD)
-   rect(v.x-1,v.y-1,3.,3.,BLACK)
+   box(Rect2(v-Vector2.ONE*oil*.5,Vector2.ONE*oil),GOLD)
+   box(Rect2(v-Vector2.ONE*oil*.25,Vector2.ONE*oil*.5),BLACK)
   draw_supplies()
  for ping in g.state.get("echoes",[]):
   var pp=map_point(Vector2(ping[0],ping[1]))
   border(Rect2(pp.x-3,pp.y-3,7,7),Color(g.vis.palette[int(ping[2])],.85))
+ var remembered=maxf(2.4,3.6*scale)
  for u in g.last_seen.values():
   if mode==1 and u[1]!="hq":continue
   var last=map_point(Vector2(u[3],u[4])).round()
-  border(Rect2(last-Vector2.ONE*2,Vector2.ONE*4),Color(g.vis.palette[int(u[2])],.68))
+  border(Rect2(last-Vector2.ONE*remembered*.5,Vector2.ONE*remembered),Color(g.vis.palette[int(u[2])],.68))
  draw_unit_markers()
  # Draw spotted commanders last so ordinary dots cannot cover them.
  for number in g.state.get("commandTanks",[]):
