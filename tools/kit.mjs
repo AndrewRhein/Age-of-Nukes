@@ -541,9 +541,9 @@ function infantry(catalog,k){
  fs.writeFileSync('art/'+texture+'.png',pictures)
  console.log('Baked',k,spec.id,dirs*poses)
 }
-// Workers are the civilians. The last job picks the figure: the builder with his
-// hammer, the lumberjack with his axe, the miner with his pickaxe, or the farmer
-// with his pitchfork. Every figure has its own 16-way sheet: stand, walk, walk
+// Shared workers keep the builder's hard hat, vest and team colours. The
+// other civilian rigs supply the tool and its two-handed grip. Custom civs
+// can still dress each trade. Each 16-way sheet has stand, walk, walk
 // with a load, one 8-frame work swing and fall. The clip numbers below run over
 // all four swings; visuals.gd folds them onto the rows of one sheet.
 export const workerClips={idle:0,run:1,strides:12,strideLength:.97,carry:13,work:25,workFrames:8,chop:33,mine:41,farm:49,fall:57,fallFrames:clips.fallFrames}
@@ -552,23 +552,49 @@ const trades=[[1,'work'],[5,'chop'],[7,'mine'],[3,'farm']]
 // raises the tool overhead, holds, then brings it down hard in front.
 const SWINGS={work:[1.3,.3,0],chop:[1.3,.25,.3],mine:[1.7,.38,0],farm:[.9,.4,0]}
 const STROKE=[.6,.25,.06,0,.08,.5,1,.9]
-function workerSprite(catalog){
+// These civilians share joint names and arm lengths. Copy the shoulder
+// spacing and pose down to the fingers, never the donor's clothing meshes.
+function equipBuilder(builder,trade){
+ const root=builder.root.clone(true)
+ const joint=name=>root.getObjectByName(name)
+ joint('r_hand').remove(joint('tool'))
+ joint('l_clavicle').remove(joint('load'))
+ for(const name of ['spine','chest'])joint(name).quaternion.copy(trade.root.getObjectByName(name).quaternion)
+ for(const side of ['l_','r_']){
+  trade.root.getObjectByName(side+'clavicle').traverse(part=>{
+   if(!part.name.startsWith(side)||!part.isGroup)return
+   const target=joint(part.name)
+   target.position.copy(part.position)
+   target.quaternion.copy(part.quaternion)
+  })
+ }
+ joint('r_hand').add(trade.root.getObjectByName('tool').clone(true))
+ root.updateMatrixWorld(true)
+ return {...builder,root,spec:trade.spec}
+}
+export function workerSprite(catalog){
  const k='worker',n=80,dirs=16,carry=13,work=25,fall=33,poses=fall+clips.fallFrames,scale=.49,people=[]
  const sack=new THREE.MeshStandardMaterial({color:new THREE.Color(0x6d5a3e).convertSRGBToLinear()}),tie=new THREE.MeshStandardMaterial({color:new THREE.Color(0x4a3826).convertSRGBToLinear()})
  let radius=.94,top=1.08,bottom=.77
- for(const [id,job] of own?.trades||trades){
-  const base=load(own?.folder||civil,id),frames=[]
+ const jobs=own?.trades||trades,folder=own?.folder||civil
+ const builder=own?.civ?null:load(folder,jobs.find(([,job])=>job==='work')[0])
+ for(const [id,job] of jobs){
+  const source=job==='work'&&builder?builder:load(folder,id)
+  const base=builder&&job!=='work'?equipBuilder(builder,source):source
+  const frames=[]
   if(!base.root.getObjectByName('tool'))throw Error('Worker tool missing: '+base.file)
   const look=own?.jobs?.[job]
   if(look)dress(THREE,base.root,look,base.team)
   for(let i=0;i<poses;i++){
-   const root=base.root.clone(true),node=name=>root.getObjectByName(name)
+   const carrying=i>=carry&&i<work
+   // Carry timber on the builder's braced shoulder. Other resources use a sack.
+   const root=(builder&&carrying?builder:base).root.clone(true),node=name=>root.getObjectByName(name)
    if(i>=1&&i<work)poseInfantry(THREE,root,clips.run+(i-1)%12)
    else if(i>=fall)poseInfantry(THREE,root,clips.fall+i-fall)
-   const own=node('load'),carrying=i>=carry&&i<work
-   if(own)own.visible=carrying
+   const planks=node('load')
+   if(planks)planks.visible=carrying&&(!builder||job==='chop')
    if(carrying)node('tool').visible=false
-   if(carrying&&!own){
+   if(carrying&&!planks?.visible){
     // a full sack over the left shoulder, tied at the neck
     const load=new THREE.Group(),bag=new THREE.Mesh(new THREE.SphereGeometry(1,10,8).scale(.2,.13,.15),sack)
     load.add(bag);const knot=new THREE.Mesh(new THREE.CylinderGeometry(.03,.05,.08,8),tie);knot.position.set(.2,.02,0);knot.rotation.z=Math.PI/2;load.add(knot)
@@ -828,7 +854,7 @@ function submarines(catalog,encode){
 // them. [file number, length in tiles]
 const flying={dart:[5,.36],shell:[7,.55],naval:[9,.55],slug:[4,.2],bullet:[3,.13],mortar:[10,.26],rocket:[19,.82],missile:[23,.7],aam:[25,.7],sam:[27,.7],
  rpg:[16,.34],bomb:[34,.6],torpedo:[41,.7],slbm:[31,1.4]}
-function projectiles(encode){
+export function projectiles(encode){
  const out={}
  for(const [key,[id,length]] of Object.entries(flying)){
   const model=load(rounds,id),{root}=model,plumes=[]
@@ -972,7 +998,48 @@ function buildingCast(name,e,variant,tile,footprint,center,fit){
  }
  return machine(name,batches,{},1)
 }
-function standardSites(types,catalog){
+// Use the source weapon itself as a separate mesh. Reuse each nation's
+// materials, footprint, construction frames and ruins. X is barrel forward.
+function gunSite(k,e,tile,encode){
+ const id=e.variants[0].id
+ const m=loadStandard(own?.prefix&&id.startsWith(own.prefix)?id.slice(own.prefix.length):id)
+ const gun=m.root.getObjectByName(k==='coastal'?'gun':'turret')
+ if(!gun)return
+ const bounds=new THREE.Box3()
+ m.root.traverseVisible(o=>{if(o.isMesh)bounds.union(new THREE.Box3().setFromObject(o))})
+ const center=bounds.getCenter(new V()).setY(bounds.min.y)
+ if(k==='fort')m.root.scale.y*=1.62
+ gun.rotation.y=0
+ gun.userData.part='turret'
+ m.root.updateMatrixWorld(true)
+ const pivot=gun.getWorldPosition(new V())
+ const offset=arr(pivot.clone().sub(center).multiplyScalar(e.scale))
+ const batches=collect(m,e.scale,center,{turret:pivot},(_,names)=>names.includes('turret')?'turret':'body',.009)
+ const v=batches.turret.vertices
+ // Keep the complete traverse (including the breech) over the lot.
+ let radial=0
+ for(let i=0;i<v.length;i+=3)radial=Math.max(radial,Math.hypot(v[i],v[i+1]))
+ const fit=Math.min(1,(Math.max(...tile.footprint)/2-Math.max(Math.abs(offset[0]),Math.abs(offset[2]))-.005)/radial)
+ for(let i=0;i<v.length;i+=3){v[i]*=fit;v[i+1]*=fit}
+ let x=-Infinity,y=0,z=0,n=0
+ for(let i=0;i<v.length;i+=3)x=Math.max(x,v[i])
+ for(let i=0;i<v.length;i+=3)if(v[i]>x-.012){y+=v[i+2];z+=v[i+1];n++}
+ const tip=[x,y/n,z/n],keys=['body','turret'],offsets={turret:offset}
+ // Clear the old portrait before replacing the standing sprite.
+ const left=(tile.portrait%16)*side,top=Math.floor(tile.portrait/16)*side
+ for(let y=top;y<top+side;y++)atlas.data.fill(0,(y*atlas.width+left)*4,(y*atlas.width+left+side)*4)
+ const frame=raster(atlas,tile.portrait,side,batches,offsets,0,null,1,Infinity,true)
+ const cast=machine(sunKey(k+'-mounted'),{body:batches.body},{},1)
+ const frames=[keys.map(key=>[encode(simplify(batches[key],.008)),...offsets[key]||[0,0,0]])]
+ if(k==='fort'&&tile.fire)tile.fire=tile.fire.map(([x,y,z])=>[x,y*1.62,z])
+ delete tile.texture
+ delete tile.cols
+ delete tile.rows
+ delete tile.anim
+ delete tile.flat
+ Object.assign(tile,frame,{cast,keys,frames,tip,tipPart:1,turret:true,emplacement:true,s:1,recoil:.075,slot:tile.portrait})
+}
+function standardSites(types,catalog,encode){
  const skins={}
  for(const [key,e] of Object.entries(sprites)){
   const k=e.game
@@ -1002,6 +1069,7 @@ function standardSites(types,catalog){
    t.cast=buildingCast(sunKey(key+'-'+row),e,e.variants[row],t,dims,center,fit)
   })
   const tile={kit:true,flat:true,name:e.name,source:standard+'/'+e.variants[0].id,...variants[0],portrait,footprint,tip:null,turret:false}
+  if(['guard','fort','coastal'].includes(k))gunSite(k,e,tile,encode)
   if(e.skin){(skins[k]??=[]).push(tile);continue}
   if(variants.length>1)tile.variants=variants.map(v=>({...v,portrait}))
   if(k==='gate')tile.turnedRuin=variants[1].ruin
@@ -1017,7 +1085,7 @@ export function bakeKit(types,catalog,encode){
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,mounts)
  }
  infantry(catalog,"rifle")
- standardSites(types,catalog)
+ standardSites(types,catalog,encode)
  pipeline(catalog,encode)
  facilities(types,catalog,encode)
  droneModel(catalog,encode)
@@ -1039,14 +1107,20 @@ export function bakeKit(types,catalog,encode){
 export function bakeNation(nation,types,catalog,encode){
  own=nation
  // Trial bake of a few soldiers: only their sheets are written.
- if(own.only){for(const k of own.only)infantry(catalog,k);return}
+ if(own.only){
+  for(const k of own.only){
+   if(k==='worker')workerSprite(catalog)
+   else infantry(catalog,k)
+  }
+  return
+ }
  // A nation of units only (no "buildings") keeps every shared building.
  const builds=!!own.buildings
  if(builds)sprites=JSON.parse(fs.readFileSync('data/building-sprites-'+own.key+'.json','utf8'))
  const share='shared-'+own.key,top='tops-'+own.key
  for(const [folder,list] of [[own.folder,own.vehicles],[own.folder,own.planes],...builds?[[standard,guns]]:[]])
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,{})
- if(builds){standardSites(types,catalog);facilities(types,catalog,encode)}
+ if(builds){standardSites(types,catalog,encode);facilities(types,catalog,encode)}
  submarines(catalog,encode)
  warships(types,catalog,encode)
  freight(types,catalog,encode)

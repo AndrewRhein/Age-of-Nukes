@@ -15,6 +15,27 @@ static func style(info):
  var paint=PAINT.get(key,PAINT[fallback])
  return [paint[0],Color(paint[1]),Color(paint[2])]
 
+# Match the world surface without generating a second noise field or
+# reading the hills texture back from the GPU. Forest stores these colors
+# underneath trees so clearing a tree restores the exact terrain.
+static func minimap(raw:PackedByteArray,n:int,paint,relief:PackedByteArray):
+ var water=PackedColorArray()
+ for depth in 128:
+  var blue=Color("092741").lerp(Color("175677"),smoothstep(0.,90.,depth))
+  water.append(blue.lerp(Color("358897"),smoothstep(85.,127.,depth)))
+ var image=Image.create_empty(n,n,false,Image.FORMAT_RGB8)
+ for y in n:
+  for x in n:
+   var i=y*n+x
+   var tile=raw[i]
+   var color:Color=water[tile] if tile<128 else paint[2] if tile<=150 else paint[1]
+   # Keep the map perimeter flat where the slope samples are clamped.
+   if tile>150 and x>0 and y>0 and x<n-1 and y<n-1:
+    var light=1.+(relief[2*i]-128)*.0008+(relief[2*i+1]-128)*.00045
+    color*=light
+   image.set_pixel(x,y,color)
+ return image
+
 static func load_ground():
  # One atlas for every map, decoded and mipmapped once per client.
  var image=Image.new()

@@ -85,8 +85,14 @@ func _init():
  print("Pass: batched minimap units, mode changes, fog, seat switches, resize and replay")
  var game=MapGame.new()
  for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
+ if game.civ_files:game.add_child(game.civ_files)
  var navigated=check_navigation(game)
+ var scoreboard=navigated and check_scores(game)
  game.free()
+ if navigated and not scoreboard:
+  printerr("Scoreboard rows, toggle or input isolation failed")
+  quit(46)
+  return
  if not navigated:
   printerr("Minimap click, drag or order landed outside the intended area")
   quit(44)
@@ -125,13 +131,13 @@ func _init():
  if deck.stalled or deck.totals[1]!=1:
   quit(4)
   return
- units[2][21]=12
+ units[2][21]=17.5
  units[2][22]=2
  units[4][15]="blocked"
  units[4][26]=2
  units[5][26]=2
  deck.update_data()
- if deck.totals!=[0,0,1,0] or deck.hauling!=[0,0,12] or deck.held[2]!=[units[4]]:
+ if deck.totals!=[0,0,1,0] or deck.hauling!=[0,0,17.5] or deck.held[2]!=[units[4]]:
   quit(5)
   return
  var e=InputEventMouseButton.new()
@@ -174,7 +180,7 @@ func check_map(deck):
  var target=Vector2(52.5,89.25)
  # Include a non-preset edge for crowded starts. Invert the HUD's actual
  # drawing commands so a fixed pixel radius cannot pass on any one map.
- for edge in [144,176,200,208,248]:
+ for edge in [184,224,264,312,248]:
   vis.mapn=edge
   deck.map_layout()
   for radius in [16.,9.]:
@@ -188,7 +194,8 @@ func check_map(deck):
  vis.visibility.set_pixel(9,8,Color.WHITE)
  deck.draw_supplies()
  var berry=deck.map_point(Vector2(5.5,6.5))
- if ink.lines!=PackedVector2Array([berry+Vector2(0,1),berry+Vector2(2,1)]):return false
+ var half_line=Vector2(.9*184./248.,0.)
+ if ink.lines!=PackedVector2Array([berry-half_line,berry+half_line]):return false
  if ink.colors!=PackedColorArray([Color("f6a557")]):return false
  # Godot clears the previous draw commands on every HUD redraw.
  ink.lines=PackedVector2Array()
@@ -216,7 +223,7 @@ func check_map(deck):
  deck.top+=40.
  deck.map_layout()
  deck.draw_supplies()
- if not ink.lines[0].is_equal_approx(berry+Vector2(120,41)):return false
+ if not ink.lines[0].is_equal_approx(berry+Vector2(120,40)-half_line):return false
  deck.reset()
  deck.h=hud
  return deck.supply_lines.is_empty() and deck.supply_colors.is_empty()
@@ -276,6 +283,64 @@ func check_navigation(game):
  game.click_map(deck.map_center)
  return game.minimoving and game.destinations.size()==2
 
+class ScoreInk:
+ var labels=[]
+ var baselines=[]
+ func draw_rect(_r,_color,_filled=true,_width=-1.):pass
+ func draw_string(_font,pt,s,_align,_w,_fs,_c):
+  labels.append(s)
+  baselines.append(pt.y)
+
+func check_scores(game):
+ game.minimoving=false
+ game.state={"win":-1,"dead":false,"playerScores":[],"statusRows":[]}
+ game.vis.palette=[]
+ game.session={"seat":1,"watch":false,"players":[]}
+ game.size=Vector2(1280,720)
+ for i in 12:
+  game.session.players.append({"name":"Seat "+str(i)})
+  game.state.playerScores.append([123+i,567+i])
+  game.state.statusRows.append([i==2])
+  game.vis.palette.append(Color.BLUE)
+ var deck=game.deck
+ var ink=ScoreInk.new()
+ deck.h=ink
+ deck.draw_scores()
+ if ink.labels.size()!=39 or ink.labels.slice(-3)!=["Seat 11","134","578"]:return false
+ var r=deck.score_area()
+ if r.end.y>=game.size.y-game.panel_y:return false
+ game.click_map(r.get_center(),MOUSE_BUTTON_RIGHT)
+ game.click_map(r.position+Vector2(10,10))
+ if deck.scores_open or game.destinations.size()!=2:return false
+ ink.labels.clear()
+ deck.draw_scores()
+ if ink.labels.size()!=1 or deck.score_area().size.y!=deck.SCORE_HEADER:return false
+ var key=InputEventKey.new()
+ key.keycode=KEY_F6
+ key.pressed=true
+ game._unhandled_input(key)
+ if not deck.scores_open:return false
+ # Four dispatch buttons must still work on the smallest display.
+ game.size=Vector2(1024,600)
+ var fourth=Rect2(game.size.x-299,79+3*31,287,28)
+ var compact=deck.score_area()
+ if compact.intersects(fourth):return false
+ ink.baselines.clear()
+ deck.draw_scores()
+ if ink.baselines.size()!=39 or ink.baselines[-1]>=compact.end.y:return false
+ if ink.baselines[6]-ink.baselines[3]<16:return false
+ game.click_map(compact.position+Vector2(10,10))
+ if deck.scores_open:return false
+ game.click_map(deck.score_area().get_center())
+ if not deck.scores_open or deck.score_area()!=compact:return false
+ game.session.watch=true
+ game.state.board=game.state.playerScores
+ if deck.score_area().intersects(game.watch.area()):return false
+ game.size=Vector2(1920,1080)
+ if deck.score_area().end.x!=1915:return false
+ print("Pass: all 12 score rows, collapse, F6, order isolation and spectator layout")
+ return true
+
 class MarkerInk:
  var calls=[]
  func draw_multiline_colors(points,tints,width):
@@ -302,10 +367,13 @@ func check_markers(deck):
  var pt=deck.map_point(Vector2(12,20)).round()
  # Stacked dots keep their order, including the border between batches.
  if ink.calls.size()!=5 or ink.calls[0][1]!=PackedColorArray([own_color,enemy_color]):return false
- if ink.calls[1][2]!=6. or ink.calls[2]!=[Rect2(pt-Vector2.ONE*4,Vector2.ONE*8),deck.GOLD]:return false
- if not is_equal_approx(ink.calls[3][2],3.3):return false
+ var scale=184./248.
+ var outline=Vector2.ONE*(5.*scale+2.)
+ if not is_equal_approx(ink.calls[1][2],5.*scale) or ink.calls[2][1]!=deck.GOLD:return false
+ if not ink.calls[2][0].is_equal_approx(Rect2(pt-outline*.5,outline)):return false
+ if not is_equal_approx(ink.calls[3][2],2.9*scale):return false
  if ink.calls[4][1]!=PackedColorArray([own_color,enemy_color]):return false
- if ink.calls[4][0].size()!=4 or ink.calls[4][0][0]!=pt-Vector2.RIGHT:return false
+ if ink.calls[4][0].size()!=4 or not ink.calls[4][0][0].is_equal_approx(pt-Vector2.RIGHT*(.9*scale)):return false
  var first=deck.marker_batches[0]
  ink.calls.clear()
  deck.draw_unit_markers()
@@ -317,13 +385,13 @@ func check_markers(deck):
  deck.mode=2
  ink.calls.clear()
  deck.draw_unit_markers()
- if ink.calls.size()!=4 or ink.calls[0][1]!=PackedColorArray([enemy_color]) or ink.calls[3][2]!=3.3:return false
+ if ink.calls.size()!=4 or ink.calls[0][1]!=PackedColorArray([enemy_color]) or not is_equal_approx(ink.calls[3][2],2.9*scale):return false
  deck.mode=0
  deck.x1+=100
  deck.map_layout()
  ink.calls.clear()
  deck.draw_unit_markers()
- if ink.calls[0][0][0]!=pt+Vector2(99,0):return false
+ if not ink.calls[0][0][0].is_equal_approx(pt+Vector2(100.-.9*scale,0)):return false
  # Another snapshot can change sonar or ownership without advancing time.
  units[5][34].track=true
  units[6][2]=1
@@ -337,5 +405,14 @@ func check_markers(deck):
  ink.calls.clear()
  deck.draw_unit_markers()
  if ink.calls.size()!=4:return false
+ var prior=2.
+ for edge in [184,224,264,312]:
+  vis.mapn=edge
+  deck.map_layout()
+  ink.calls.clear()
+  deck.draw_unit_markers()
+  var width=ink.calls[0][2]
+  if width<1. or width>=prior or ink.calls[1][2]<=ink.calls[3][2] or ink.calls[3][2]<=width:return false
+  prior=width
  deck.reset()
  return deck.marker_batches.is_empty()

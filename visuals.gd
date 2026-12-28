@@ -19,6 +19,9 @@ var fog
 var objs={}
 # Finished bridge tiles by cell, with the frame engine/barriers.mjs picked: ground units ride on the deck.
 var decks={}
+# Only plots the renderer knows about, including remembered sightings.
+# Each occupied tile points to the plot, so partial joins need no scene scan.
+var farmland={}
 var deck_version=0
 var remains=[]
 # Lasting ground scars where buildings fell, oldest first.
@@ -221,9 +224,50 @@ func art_file(civ):
  return ("res://data/%s.json" if db.civ_keys.has(int(civ)) else "res://data/atlas-%s.json")%art_key(civ)
 func has_art(civ):
  return FileAccess.file_exists(art_file(civ))
-# What a nation shows for a role: its own model, or the shared one.
+# Preferences are local art choices. Store stable art keys on disk and
+# resolve them once, so a reordered roster can't select a different kit.
+var unit_models={}
+var studying=false
+var study_roles={}
+
+func universal(k):
+ var d=db.types.get(k)
+ return d and db.catalog.has(k) and not d.get("b",false) and not d.get("tech",false) and not d.has("only_for")
+
+# Read the small catalogs on first use. Opening the study shouldn't load
+# the meshes and textures of every nation just to populate a drop-down.
+func offers_model(civ,k):
+ if not has_art(civ):return false
+ if db.civ_keys.has(civ):return true # Custom packs may borrow other models.
+ if not study_roles.has(civ):
+  var data=JSON.parse_string(FileAccess.get_file_as_string(art_file(civ)))
+  study_roles[civ]=data.catalog.keys() if data and data.has("catalog") else []
+ return k in study_roles[civ]
+
+func load_models(cfg):
+ unit_models.clear()
+ if not cfg.has_section("unit_models"):return
+ var sources={}
+ for i in int(db.built_in):sources[art_key(i)]=i
+ for k in cfg.get_section_keys("unit_models"):
+  var source=sources.get(cfg.get_value("unit_models",k),-1)
+  if source>=0 and universal(k) and offers_model(source,k):unit_models[k]=source
+
+func save_models(cfg):
+ for k in unit_models:cfg.set_value("unit_models",k,art_key(unit_models[k]))
+
 func model_for(k,civ):
+ if not studying and int(civ)<db.get("built_in",0) and universal(k):
+  if not unit_models.has(k):return db.catalog[k]
+  civ=unit_models[k]
+ return native_model(k,civ)
+
+# A unique unit that borrows a model keeps its original national source.
+func native_model(k,civ):
  var own=art_of(int(civ))
+ # Older national atlases can remain installed across an incremental
+ # rebuild. Prefer the shared articulated version until those are rebaked.
+ if k in ["fort","guard","coastal"] and own.has(k) and own[k].get("flat",false) and db.catalog[k].get("emplacement",false) and int(civ)<db.get("built_in",db.nations.size()):return db.catalog[k]
  if own.has(k):return own[k]
  if db.catalog.has(k):return db.catalog[k]
  # Some units borrow another's model, larger.
@@ -232,7 +276,7 @@ func model_for(k,civ):
  var key=k+str(civ)
  if not borrowed.has(key):
   borrowed[key]=null
-  var model=model_for(d.look,civ)
+  var model=native_model(d.look,civ)
   if model!=null:
    borrowed[key]=model.duplicate()
    borrowed[key].s=model.get("s",1.)*d.get("grow",1.)
@@ -303,7 +347,37 @@ func set_fog(b64,mask):
  img.generate_mipmaps()
  fog.update(img)
 
+const Figures=preload("res://figures.gd")
+var animals={}
+func walk_figure(actor,moving,time):
+ for index in actor[1].size():
+  var signum=1 if index==0 or index==3 else -1
+  actor[1][index].rotation.z=sin(time*12.)*.59*signum if moving else 0.
+
+func wildlife(rows,dt,time):
+ var stale=animals.duplicate()
+ for v in rows:
+  var id=int(v.id)
+  stale.erase(id)
+  if not animals.has(id):
+   var node=Node3D.new()
+   scene.add_child(node)
+   var actor=Figures.new().figure(node,v.k)
+   animals[id]=[node,actor]
+   node.position=Vector3(v.x,0,v.y)
+   add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
+  var animal=animals[id]
+  var blend=1.-exp(-dt*18.)
+  animal[0].position=animal[0].position.lerp(Vector3(v.x,0,v.y),blend)
+  animal[1][0].rotation.y=lerp_angle(animal[1][0].rotation.y,-v.angle,blend)
+  walk_figure(animal[1],v.move,time+id)
+ for id in stale:
+  stale[id][0].queue_free()
+  animals.erase(id)
+
 func reset():
+ animals.clear()
+ studying=false
  outlines=null
  crowd=null
  wells.clear()
@@ -312,10 +386,12 @@ func reset():
  for child in scene.get_children():child.queue_free()
  fx.clear()
  palette=base_palette.duplicate()
- team_mats=base_mats.duplicate()
+ # Projectiles keep a reference to this array across matches.
+ team_mats.assign(base_mats)
  nation_mats.clear()
  objs.clear()
  decks.clear()
+ farmland.clear()
  remains.clear()
  scars.clear()
  scar_tick=-1.
@@ -352,13 +428,7 @@ func battlefield(info):
  var raw=Marshalls.base64_to_raw(info.terrain)
  var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
  terrain=height
- var mi=Image.create_empty(mapn,mapn,false,Image.FORMAT_RGB8)
  var paint=Terrain.style(info)
- for i in raw.size():
-  var t=raw[i]
-  mi.set_pixel(i%mapn,i/mapn,paint[1] if t>150 else (paint[2] if t>=128 else Color("15506a") if t>75 else Color("0b2f49")))
- forest=Forest.new(mi,info.nodes,desert)
- mini=forest.texture
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
@@ -368,8 +438,14 @@ func battlefield(info):
  mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
  mat.set_shader_parameter("visibility_map",fog)
  var t0=Time.get_ticks_usec()
- mat.set_shader_parameter("hills",hills(raw))
+ var relief=PackedByteArray()
+ mat.set_shader_parameter("hills",hills(raw,relief))
  hills_usec=Time.get_ticks_usec()-t0
+ var mi=Terrain.minimap(raw,mapn,paint,relief)
+ for run in info.get("cliffs",[]):
+  for tile in run:mi.set_pixel(int(tile[0]),int(tile[1]),Color("635746"))
+ forest=Forest.new(mi,info.nodes,desert)
+ mini=forest.texture
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
@@ -387,7 +463,7 @@ func battlefield(info):
 # on every PC for the same map, fading to flat at the shore so beaches and
 # water stay level. Drawn only: units, buildings and orders stay on the grid.
 # Red holds the light on each slope (0.5 is level ground), green the height.
-func hills(raw):
+func hills(raw,out=PackedByteArray()):
  var noise=FastNoiseLite.new()
  noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
  noise.seed=hash(raw)
@@ -407,7 +483,6 @@ func hills(raw):
   for x in mapn:
    var i=y*mapn+x
    h[i]=noise.get_noise_2d(x,y)
- var out=PackedByteArray()
  out.resize(mapn*mapn*2)
  # Height increases against the light on a sun-facing slope.
  var sun=Vector2(-1.,.42).normalized()
@@ -660,9 +735,60 @@ func change_deck(at,frame):
  else:decks[at]=frame
  deck_version+=1
 
+# The four tiles along each side are independent: a neighbor
+# may be offset by one, two or three tiles. Revisit just the touching lots.
+const PLOT_SIZE=4
+func plot_edges(plot,refresh_neighbors=false):
+ var edges=Vector4i.ZERO
+ var adjacent={}
+ for i in PLOT_SIZE:
+  var ring=[Vector2i(-1,i),Vector2i(PLOT_SIZE,i),Vector2i(i,-1),Vector2i(i,PLOT_SIZE)]
+  for side in 4:
+   var neighbor=farmland.get(plot.origin+ring[side])
+   if neighbor:
+    edges[side]|=(neighbor.stage+1)<<(3*i)
+    if refresh_neighbors:adjacent[neighbor.origin]=neighbor
+ plot.material.set_shader_parameter("edges",edges)
+ for neighbor in adjacent.values():plot_edges(neighbor)
+
+func remove_plot(rig):
+ var plot=rig.plot
+ for y in PLOT_SIZE:
+  for x in PLOT_SIZE:
+   var cell=plot.origin+Vector2i(x,y)
+   if is_same(farmland.get(cell),plot):farmland.erase(cell)
+ rig.erase("plot")
+ rig.frame=-1
+ plot_edges(plot,true)
+
+func draw_plot(rig,u,tile):
+ var origin=Vector2i(roundi(u[3]),roundi(u[4]))-Vector2i.ONE*2
+ var stage=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
+ if rig.has("plot") and rig.plot.origin!=origin:remove_plot(rig)
+ if not rig.has("plot"):
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://farmland.gdshader")
+  mat.render_priority=-6
+  mat.set_shader_parameter("crops",picture(tile.texture))
+  mat.set_shader_parameter("sight",fog)
+  mat.set_shader_parameter("grid",Vector2(tile.cols,tile.rows))
+  mat.set_shader_parameter("anchor",tile.anchor)
+  mat.set_shader_parameter("first_frame",int(tile.slot))
+  rig.sprite.scale=Vector3.ONE*PLOT_SIZE
+  rig.sprite.material_override=mat
+  rig.plot={"material":mat,"origin":origin,"stage":-1}
+  for y in PLOT_SIZE:
+   for x in PLOT_SIZE:farmland[origin+Vector2i(x,y)]=rig.plot
+ if rig.plot.stage==stage:return
+ rig.frame=int(tile.slot)+stage
+ rig.plot.stage=stage
+ rig.plot.material.set_shader_parameter("growth",stage)
+ plot_edges(rig.plot,true)
+
 func remove(id):
  if objs.has(id):
   var rig=objs[id]
+  if rig.has("plot"):remove_plot(rig)
   if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:change_deck(objs[id].deck,-1)
   if objs[id].has("spots"):
    crowd.uproot(objs[id])
@@ -815,6 +941,18 @@ func make(u):
 func update(u,dt,time,instant=false):
  var id=int(u[0])
  var rig=objs.get(id)
+ if u[1]=="president":
+  if not rig:
+   var root=Node3D.new()
+   scene.add_child(root)
+   var actor=Figures.new().figure(root,"president",palette[int(u[2])])
+   rig={"root":root,"body":actor[0],"actor":actor,"parts":[],"model":null,"length":.85,"look":id,"yaw":u[5],"shadow":add_shadow(root,.76,.6)}
+   objs[id]=rig
+  rig.root.position=Vector3(u[3],deck_height(u[3],u[4]),u[4])
+  rig.yaw=lerp_angle(rig.yaw,u[5],1. if instant else 1.-exp(-dt*18.))
+  rig.body.rotation.y=-rig.yaw
+  walk_figure(rig.actor,u[11]==1,time)
+  return
  # Static tiles use immutable match rows. A fresh snapshot (including
  # replay at the same tick) always supplies a new row. Editors and
  # explicit refreshes can redraw the same row with instant=true.
@@ -832,6 +970,7 @@ func update(u,dt,time,instant=false):
    if crowd:crowd.adopt(rig,u,d)
  # A soldier or hull in a match moves with its batch from here on.
  if rig.has("place") and rig.place.kind!=0:return
+ if rig.has("plot") and u[9]>0:remove_plot(rig)
  var model=rig.model
  if model and model.get("marine",false):
   update_infantry(rig,u,seat,dt,time,instant)
@@ -864,12 +1003,13 @@ func update(u,dt,time,instant=false):
   else:q=1.
  var angle=u[5] if not d.get("b",false) or u[1]=="airport" else 0.
  var gun=u[6]
+ if rig.model and rig.model.get("emplacement",false):gun=lerp_angle(rig.gun,u[6],1.-exp(-dt*14.)) if not instant else u[6]
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
  # A hull without a rotating turret uses this heading on the firing
  # frame too. Keep its course smooth while the gun tracks the target.
  if sailing:angle=rig.yaw
- var altitude=2.5+sin(time*2.+id)*.048 if air else 0.0
+ var altitude=flight_height(d)+sin(time*2.+id)*.048 if air else 0.0
  # A transport helicopter settles and climbs at a steady pace.
  if air and u[1]!="fpv" and d.get("facility","")!="airport":altitude*=1.-smoothstep(0.,1.,float(u[14]))
  if u[1]=="fpv":
@@ -899,12 +1039,12 @@ func update(u,dt,time,instant=false):
   rig.lower_gear=not air or approach>.15
   # Start the flare above the threshold and let the wheels settle on
   # touchdown. A blocked strip keeps approaching planes at cruise height.
-  altitude*=1.-.94*smoothstep(0.,1.,approach)
+  if air:altitude=lerpf(altitude,.14,smoothstep(0.,1.,approach))
   var flare=smoothstep(.52,1.,approach)
   var pitch=.105*rotate+.115*flare-.085*sin(PI*approach)
-  if air and not instant and not rig.first and approach==0. and b.position.y<2.45:
-   pitch+=.16*(1.-b.position.y/2.5)
-   q=1.-exp(-dt*5.)
+  if air and not instant and not rig.first and approach==0. and b.position.y<4.72:
+   pitch+=.16*(1.-b.position.y/4.8)
+   q=1.-exp(-dt*3.)
   b.rotation.z=lerpf(b.rotation.z,pitch,ease)
   rig.tail_pitch=-clampf(b.rotation.z*1.65,-.13,.21)
   rig.tail_roll=clampf(b.rotation.x*.46,-.22,.22)
@@ -1004,9 +1144,10 @@ func update(u,dt,time,instant=false):
   elif k=="apache":rig.parts[1].rotation.y=time*19.
   if d.get("b",false):b.scale.y=model.s
  elif k=="field":
-  var stage=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
-  rig.sprite.scale=Vector3.ONE*d.size
-  rig.sprite.material_override=sheet("crops",stage,2,2,seat,.5,true)
+  if u[9]>0:
+   rig.sprite.scale=Vector3.ONE*d.size
+   rig.sprite.material_override=sheet("crops",0,2,2,seat,.5,true,false,true)
+  else:draw_plot(rig,u,{"texture":"crops","slot":0,"cols":2,"rows":2,"anchor":.5})
  elif not d.get("b",false):
   var sp=rig.sprite
   var c=1
@@ -1159,10 +1300,9 @@ func update_soldier(rig,u,seat,time,action):
  var c=rig.model.clips
  var pose=c.idle
  # The construction worker walks, carries its load on the shoulder and
- # swings the tool for its job: sledgehammer to build or repair, axe for
- # timber, pickaxe for steel, hoe for fields and berries. A hand-to-hand
- # blow is a sledgehammer swing timed to the hit.
+ # swings the tool for its job. A hand-to-hand blow uses the hammer.
  if c.has("work"):
+  if action!=2 and not db.civ_keys.has(int(rig.civ)):rig.trade=worker_trade(c,u)
   if action==1:pose=(c.carry if u[12] else c.run)+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
   elif action==2:pose=c[work_clip(c,u)]+posmod(int(time*9.)+int(u[0]),int(c.workFrames))
   elif int(u[16])>0 and rig.fire<.6:pose=c.work+mini(int(c.workFrames)-1,floori(rig.fire/.6*c.workFrames))
@@ -1285,10 +1425,13 @@ func update_kit(rig,u,d,seat,air,time,action):
   var hp=float(u[7])/u[8]
   level=3 if hp<.25 else 2 if hp<.42 else 1 if hp<.65 else 0
  if model.get("flat",false):
+  if u[1]=="field" and not planned:
+   draw_plot(rig,u,tile)
+   return
+  if u[1] in ["hq","townCenter","samSite","bunker"] and not planned:point_defense(rig,u[1])
   var frame=int(tile.slot)
-  if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
   # Standing buildings with moving parts loop their baked frames, each from its own phase.
-  elif tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
+  if tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    if u[1]=="road":
@@ -1346,11 +1489,14 @@ func update_kit(rig,u,d,seat,air,time,action):
      if u[1]=="trade":fit_tractor(rig,loaded)
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
+    if model.get("emplacement",false):
+     var anchor=model.frames[0][j]
+     part.position=Vector3(anchor[1],anchor[2],anchor[3])-part.basis.x*model.recoil*pow(maxf(0.,1.-rig.fire/.26),2.)
     var lift=float(rig.get("elev",0.))
     if model.keys[j]=="barrel":
      var kick=model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.)
      pose_barrel(rig,lift,kick)
-    elif not model.keys.has("barrel"):part.rotation.z=lift
+    elif not model.keys.has("barrel") and not model.get("emplacement",false):part.rotation.z=lift
    "dome":part.rotation.y=time*.9
    "rotor":part.rotation.y=time*18.
    # The rear rotor of a tandem helicopter meshes with the front one.
@@ -1697,13 +1843,19 @@ func pose_barrel(rig,lift,kick):
  part.position-=part.transform.basis.x*kick
 
 # Weapons that lay on the target or open a hatch before the round leaves.
-const WINDUP=["mortar","arty","superArty","mlrs","missileSub"]
+const WINDUP=["guard","fort","coastal","hq","townCenter","mortar","arty","superArty","mlrs","missileSub"]
 # amount runs 0..1 over the last moments before a queued launch, so the first
 # round of an engagement already leaves a raised gun or an open tube.
 func aim_launch(f,amount):
  var rig=objs.get(int(f.from))
  # Batched guns raise themselves (crowd.gd).
  if not rig or not rig.get("model") or crowd and crowd.marks_unit(int(f.from)):return
+ if rig.model.get("emplacement",false) and f.has("tx"):
+  lay_gun(rig,f,amount)
+  return
+ if rig.has("mount") and f.has("tx"):
+  rig.mount.rotation.y=lerp_angle(rig.mount.rotation.y,-f.angle,amount)
+  return
  var keys=rig.model.get("keys",[])
  if f.k=="missileSub":
   if rig.has("hatch"):rig.hatch.open(int(f.t),amount)
@@ -1722,6 +1874,45 @@ func aim_launch(f,amount):
 # The flat defenses have no live mesh socket. Approximate their local tips
 # from building-standard geometry scaled by data/building-sprites.json.
 # Match each scan to the actual animation slot on screen.
+func lay_gun(rig,f,amount):
+ var weapon=rig.parts[int(rig.model.tipPart)]
+ var delta=Vector3(f.tx,0,f.ty)-weapon.global_position
+ rig.gun=lerp_angle(rig.gun,atan2(delta.z,delta.x),amount)
+ weapon.rotation.y=rig.yaw-rig.gun
+ var alt=f.get("height",4.8) if f.get("toAir",false) else .52
+ var pitch=atan2(alt-weapon.global_position.y,Vector2(delta.x,delta.z).length())
+ weapon.rotation.z=lerpf(weapon.rotation.z,clampf(pitch,-.43,.65),amount)
+
+# Fixed embrasures recoil along the slot. A battery cycles between its
+# three splayed pods. The command post carries a light roof gun.
+func point_defense(rig,k):
+ if not rig.has("mount"):
+  var mount=Node3D.new()
+  rig.root.add_child(mount)
+  rig.mount=mount
+  var gun=Figures.new()
+  if k=="bunker":
+   mount.position=Vector3(.74,.24,0)
+   gun.part("343634",Vector3(.13,0,0),Vector3(.34,.055,.055),0,true)
+   rig.mouth=.3
+  elif k=="samSite":
+   gun.part("555c4b",Vector3(-.13,0,0),Vector3(.28,.135,.245),0,true)
+   gun.part("bbaa85",Vector3(0,0,0),Vector3(.032,.154,.27),0,true)
+   rig.mouth=.02
+  else:
+   var roof=rig.tile.fire[1]
+   mount.position=Vector3(roof[0],roof[1]+.1,roof[2])
+   gun.part("374039",Vector3.ZERO,Vector3(.52,.34,.46))
+   gun.part("24292c",Vector3(.41,.04,0),Vector3(.62,.081,.081),0,true)
+   rig.mouth=.72
+  rig.tube=gun.finish(mount)
+ if k=="samSite":
+  var side=[0,1,-1][int(rig.get("shots",0))%3]
+  rig.mount.position=Vector3(.76-.16*abs(side),1.28,-.18+.89*side)
+  rig.mount.rotation=Vector3(0,-.34*side,.84)
+ elif k!="bunker":rig.mount.rotation.y=-rig.gun
+ rig.tube.position.x=-.076*pow(maxf(0.,1.-rig.fire/.23),2.)
+
 func defense_tip(rig,k):
  var scan=0.
  if rig.tile.has("anim"):
@@ -1735,13 +1926,19 @@ func defense_tip(rig,k):
   "samSite":return Vector3(.76,1.28,-.18)
  return null
 
+func flight_height(d):
+ return 4.8 if d.get("facility","")=="airport" else 2.5
+
 func muzzle(f):
- var src=Vector3(f.x,2.5 if f.get("sky",false) else 0.,f.y)
+ var src=Vector3(f.x,flight_height(unit_defs.get(f.k,{})) if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
  if rig and crowd:crowd.sync(rig)
  if f.k=="missileSub" and rig and rig.has("hatch"):
   return rig.hatch.socket()
  if rig and rig.get("model") and rig.model.get("flat",false) and rig.has("tile"):
+  if rig.has("mount"):
+   if f.k in ["hq","townCenter"] and f.has("angle"):rig.mount.rotation.y=-f.angle
+   return rig.tube.to_global(Vector3(rig.mouth,.04 if f.k in ["hq","townCenter"] else 0.,0.))
   var tip=defense_tip(rig,f.k)
   if tip!=null:return rig.root.position+tip
  if rig and rig.get("model") and rig.model.tip:
@@ -1751,10 +1948,15 @@ func muzzle(f):
    t=m.tips.get(str(rig.pose),m.tip)
    var yaw=roundf(rig.yaw*m.dirs/TAU)*TAU/m.dirs
    return rig.root.position+Vector3(t[0],t[1],t[2]).rotated(Vector3.UP,-yaw)
+  if m.get("emplacement",false) and f.has("tx") and f.has("ty"):
+   lay_gun(rig,f,1.)
+   rig.fire=0.
   if m.get("kit",false):return rig.parts[int(m.tipPart)].to_global(Vector3(t[0],t[1],t[2]))
   var p=m.pivot
   var pos=Vector3(p[0],p[2],p[1]).rotated(Vector3.UP,-rig.yaw)
   return rig.root.position+Vector3.UP*rig.body.position.y+(pos+Vector3(t[0],t[2],t[1]).rotated(Vector3.UP,-(rig.gun if m.turret else rig.yaw)))*m.s
+ # Without a visible bomb bay use the aircraft position from the release event.
+ if f.get("bomb",false):return src
  var long_gun=f.k in ["tank","arty","superTank","superArty","ship","cruiser"]
  return src+Vector3(cos(f.angle),0,sin(f.angle))*(1.84 if long_gun else .44)+Vector3.UP*(2.2 if f.get("b",false) else .62)
 
@@ -1770,6 +1972,12 @@ static func work_clip(c,u):
   if r==0:return "farm"
  return "work"
 
+# Use the current assignment even on the walk out or after coming back
+# into view. On a return trip the load can predate a new assignment.
+static func worker_trade(c,u):
+ if u[11]==1 and u[12] and u.size()>22:return 1 if u[22]==1 else 0
+ return int((c[work_clip(c,u)]-c.work)/float(c.workFrames))
+
 func infantry_frame(rig,seat,pose):
  var m=rig.model
  var direction=posmod(roundi(rig.yaw*m.dirs/TAU),int(m.dirs))
@@ -1777,8 +1985,7 @@ func infantry_frame(rig,seat,pose):
  var row=pose
  var trade=0
  if m.has("looks"):
-  # Workers dress for their last job, and new ones in any trade. Each figure
-  # has a sheet with one work clip, so fold the four numbered swings onto it.
+  # Each tool sheet has one work clip. Fold the numbered swings onto it.
   var c=m.clips
   var swing=int(c.workFrames)
   if pose>=int(c.fall):row=pose-3*swing
@@ -1827,6 +2034,7 @@ func retire(f):
   if def.get("sea",false):death="sea"
   elif def.get("air",false) and sky:death="heli" if m.get("keys",[]).has("rotor") else "drone" if k in DRONES else "air"
   else:death="vehicle"
+ if rig.has("plot"):remove_plot(rig)
  objs.erase(id)
  if crowd:crowd.release(rig)
  rig.kind=k

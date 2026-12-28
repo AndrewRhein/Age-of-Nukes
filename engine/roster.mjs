@@ -7,7 +7,7 @@ import {civs} from './civs.mjs'
 export const nations=['France','United States','Germany','United Kingdom','Russia','Israel','Iran','China','Japan',...civs.map(c=>c.name)].map(name=>[name,'Standard forces','Shared technology tree','star'])
 // How many of them are built in. Custom civs (engine/civs.mjs) follow.
 export const builtIn=nations.length-civs.length
-export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin','Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands'],ages=epochs,res=resources
+export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin','Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands','Four Lakes','Ring Basin','Crossroads'],ages=epochs,res=resources
 export const types={}
 const categories=['Civil','Infantry','Vehicles','Air','Navy','Economy','Military','Defense','Infrastructure']
 let category
@@ -64,7 +64,7 @@ site('lab','Radar station',10,3,620,[0,90,135,60],13,'Reveals a wide area. Detec
 // The only wall since the light concrete wall went: available from the start.
 site('reinforced','Reinforced wall',11,1,1900,[0,18,22],4,'Heavily reinforced defensive barrier. Drag to build a line.',0)
 site('gate','Gate',11,1,2800,[0,36,32],6,'Six walls wide, door four wide. Opens for allies until you lock it.')
-site('fort','Military base',3,5,3800,[0,300,385,70],26,'Fortified stronghold. Holds 12 infantry.',1,{vision:16,damage:48,delay:10,range:10,anti:true,carry:12})
+site('fort','Fortress',3,5,5450,[0,460,620,110,260],39,'Armored stronghold with all-target guns and sonar. Holds 12 infantry. Trains national ground units where available.',1,{vision:17,damage:54,delay:10,range:12,anti:true,sonar:true,carry:12})
 site('silo','Nuclear missile silo',7,7,4200,[0,2800,4800,2700,9000],480,'Includes one missile. Construction is public. First launch starts an eight-minute deadline to win.',2,{requires:'armory',study:'sensors'})
 category=categories[8]
 site('pipe','Pipeline',9,1,130,[0,3,4],1,'Drag from pump to refinery. Click to replace a lost section.',0,{surface:true,vision:2})
@@ -82,8 +82,9 @@ function unit(k,name,art,facility,hp,speed,vision,range,damage,delay,cost,time,d
  types[facility].train.push(k)
 }
 category=categories[0]
-unit('worker','Worker','worker','hq',52,2.05,10,.85,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
+unit('worker','Worker','worker','hq',52,2.05,10,0,3,12,[48],6,'Gathers resources, constructs buildings and repairs structures. Fights back with hand tools, poorly.',{melee:true,civilian:true})
 types.townCenter.train.push('worker')
+unit('president','Donald Trump','president','hq',350,2.55,14,0,0,0,[180,0,0,0,250],25,'Unarmed hero. Orders two heavy bombers to strike within his own sight every 45 seconds.',{limit:1,hero:true,pop:1})
 unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another market connected by road. Brings Steel home.',{pop:1})
 unit('fishing','Fishing boat','boat','port',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})
 unit('cargo','Container vessel','ship','port',325,.8,14,0,0,0,[0,100,55],12,'Right-click another naval yard. Brings Steel home.',{sea:true,pop:2})
@@ -140,8 +141,14 @@ unit('heavyBomber','Heavy bomber','bomber','airport',420,6.3,16,6,300,30,[0,0,42
 unit('shahed','Heavy one-way drone','jet','heliport',60,4.8,10,.7,430,300,[0,0,90,60,30],12,'Flies into a surface target and explodes. Slow, cheap and easy to shoot down.',{pop:1,age:2,splash:2,oneWay:true,look:'fpv',grow:1.9})
 unit('kamikaze','One-way attack plane','jet','airport',130,7.4,12,.8,950,300,[0,0,190,170,90],18,'An old jet packed with explosives. One flight, one enormous blast.',{pop:1,splash:3,oneWay:true,look:'jet'})
 category=categories[2]
-unit('superTank','Super heavy tank','tank','mill',1250,1.2,11,8.2,150,30,[0,0,430,210,220],36,'The heaviest armor in the war. Slow, expensive and very hard to stop.',{age:2,pop:4,look:'heavyTank',grow:1.32})
-unit('superArty','Super heavy artillery','arty','works',430,1.05,15,17,230,60,[0,0,410,250,220],36,'Outranges every other gun on land. Needs an escort.',{age:2,pop:4,splash:2.4,look:'arty',grow:1.35})
+unit('superTank','Super heavy tank','tank','fort',1250,1.2,11,8.2,150,30,[0,0,430,210,220],36,'The heaviest armor in the war. Slow, expensive and very hard to stop.',{age:2,pop:4,look:'heavyTank',grow:1.32})
+unit('superArty','Super heavy artillery','arty','fort',430,1.05,15,17,230,60,[0,0,410,250,220],36,'Outranges every other gun on land. Needs an escort.',{age:2,pop:4,splash:2.4,look:'arty',grow:1.35})
+// These hulls share forest routes with dogs, but only the hulls fell trees.
+// Keep this independent of national stat bonuses and the infantry trample rule.
+for(const k of ['tank','heavyTank','flameTank','superTank','superArty']){
+ types[k].woods=true
+ types[k].fellsTrees=true
+}
 category=categories[4]
 // Laid by ships, never trained. Goes off when a hostile hull touches it.
 types.seaMine={k:'seaMine',name:'Sea mine',art:'boat',facility:'boat',category,age:0,size:1,sea:true,buoy:true,transient:true,pop:0,hp:30,speed:0,vision:2,range:0,damage:260,delay:0,splash:2.6,cost:[0,0,35,0,15],time:0,desc:'Floats where a ship drops it and explodes against a hostile hull. Ships can shoot it once they are close enough to see it.'}
@@ -159,7 +166,7 @@ unit('tender','Repair ship','boat','port',285,2.7,15,0,0,0,[0,80,85,40],12,'Repa
 for(const [k,name,facility,cost,desc] of [
  ['guns','Fire control','armory',[0,0,190,70],'+25% damage for all armed units.'],
  ['armorTech','Composite armor','armory',[60,0,250,90],'Armored units take 20% less damage.'],
- ['tools','Logistics','university',[130,125,75],'Workers carry 50 per load instead of 35.'],
+ ['tools','Logistics','university',[130,125,75],'Workers carry 25 per load instead of 17.5.'],
  ['sensors','Optics','armory',[0,0,205,85],'+2 sight for every unit and building.'],
  ['ind','Advance to 2000s',null,[245,105,75],'Unlock aircraft, industry, specialists and second-tier research.'],
  ['avi','Advance to Modern Day',null,[340,200,220,95],'Unlock drones, advanced ships and final upgrades.']

@@ -68,7 +68,9 @@ func test():
      if not sheet or sheet.get_width()*int(model.poses)!=sheet.get_height()*int(model.dirs):return fail(78,"%s %s has a bad sheet"%[nation,k])
     if model.poses!=base.poses or model.clips!=base.clips:return fail(79,"%s %s moves differently"%[nation,k])
    if (model.tip==null)!=(base.tip==null) and not k in ["sam"]:return fail(80,"%s %s fires from nowhere"%[nation,k])
-  # Both nations on one field: each seat keeps its own look and height maps.
+  # Exercise each original model and its height maps beside the default.
+  # unit_models_test.gd covers which ones are chosen in a match.
+  vis.studying=true
   vis.roster=[{"civ":civ},{"civ":1}]
   vis.local_seat=0
   var id=900

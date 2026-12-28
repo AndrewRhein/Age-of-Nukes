@@ -76,7 +76,9 @@ export function expireLoads(p,tick){
 }
 export function unloadCargo(p,u,tick){
  const r=u.carry
- p.loads??=new Uint32Array(60*T*3)
+ // Older saves store whole units. Keep their unexpired deliveries when
+ // the first fractional load arrives.
+ if(!(p.loads instanceof Float64Array))p.loads=new Float64Array(p.loads??(60*T*3))
  p.delivered??=[0,0,0]
  p.loads[tick%(60*T)*3+r]+=u.cargo
  p.delivered[r]+=u.cargo;p.stock[r]+=u.cargo;if(p.record)p.record.income+=u.cargo;u.cargo=0

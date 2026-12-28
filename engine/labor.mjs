@@ -4,13 +4,24 @@ import {T,N} from './sim.mjs'
 import {clearStep,steer,face} from './traffic.mjs'
 import {spec} from './doctrine.mjs'
 
+// Snapshot action at index 11. A gatherer's busy counter stores progress
+// even while fighting and walking back. The fire tick drives the swing.
+export function unitAction(u){
+ if(u.busy&&!u.defending&&!(u.job==='gather'&&u.move))return 2
+ return u.move?1:0
+}
+
 const round=v=>Math.round(v*10000)/10000
-// One straight step. False when something is in the way or nothing is left.
-export function walkTo(w,u,x,y){
+// Gathering and construction require a straight step to an assigned spot.
+// Melee can also use a collision-checked turn to reach an open stretch of wall.
+export function walkTo(w,u,x,y,sidestep=false){
  const dx=x-u.x,dy=y-u.y,len=Math.hypot(dx,dy),step=Math.min(len,spec(w.players[u.i],u.k).speed/T)
  if(len<.02)return false
- const vx=dx/len*step,vy=dy/len*step
- if(!clearStep(w,u,round(u.x+vx),round(u.y+vy),N)||steer(w,u,vx,vy,N))return false
+ let vx=dx/len*step,vy=dy/len*step
+ if(!clearStep(w,u,round(u.x+vx),round(u.y+vy),N))return false
+ const side=steer(w,u,vx,vy,N,sidestep)
+ if(side<0||(side&&!sidestep))return false
+ if(side){vx=u.shiftX;vy=u.shiftY}
  u.x=round(u.x+vx);u.y=round(u.y+vy);u.walk+=step;u.move=true
  return true
 }

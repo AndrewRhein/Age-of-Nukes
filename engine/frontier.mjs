@@ -1,0 +1,154 @@
+// Neutral life is independent of player seats and of the resource generator's RNG.
+import {types,sight} from './roster.mjs'
+import {damage} from './dispatch.mjs'
+import {drop,bombStep} from './airfields.mjs'
+const distance=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
+const step=(u,angle,d)=>({x:u.x+Math.cos(angle)*d,y:u.y+Math.sin(angle)*d})
+const open=(w,x,y)=>x>=1&&y>=1&&x<w.n-1&&y<w.n-1&&w.free(Math.floor(x),Math.floor(y))
+function spawn(w,k,x,y,home=0){
+ const hp={cave:550,wolf:75,cow:95,horse:120}[k]
+ const v={id:++w.wildId,k,x,y,hp,max:hp,home,angle:0,move:false,next:0}
+ w.wild.push(v)
+ return v
+}
+export function populate(w){
+ w.wild=[];w.cliffs=[];w.wildId=0
+ if(w.room.stress||w.room.front||w.room.city)return
+ let state=w.room.seed|0
+ const random=()=>((state=Math.imul(1664525,state)+1013904223|0)>>>0)/4294967296
+ const sample=()=>Math.floor((.1+.8*random())*w.n)+.5
+ const safe=(x,y)=>w.bases.every(([a,b])=>Math.hypot(x-a,y-b)>28)
+ // A clear apron leaves a route around both ends. Never join two banks,
+ // block an oil pad or change ground height, visibility or firing range.
+ if(w.room.map>=8){
+  w.ids[-1]={id:-1,k:'cliff',i:-1}
+  const free=(x,y)=>safe(x,y)&&open(w,x,y)
+  for(let attempt=0,count=0;attempt<300&&count<w.n/23;attempt++){
+   let x=sample(),y=sample(),dir=random()*4|0
+   const run=[],len=10+Math.floor(random()*13)
+   for(let j=0;j<len;j++){
+    if(j===6||j===14)dir=(dir+(random()<.5?1:3))%4
+    x+=[1,0,-1,0][dir];y+=[0,1,0,-1][dir]
+    if(![-2,-1,0,1,2].every(a=>[-2,-1,0,1,2].every(b=>free(x+a,y+b))))break
+    run.push([x,y])
+   }
+   if(run.length<9)continue
+   for(const [x,y] of run)w.block[Math.floor(y)*w.n+Math.floor(x)]=-1
+   w.cliffs.push(run);count++
+  }
+  w.layoutChanged()
+ }
+ for(let j=0;j<Math.ceil(w.n/30);j++){
+  for(let a=0;a<120;a++){
+   const x=sample(),y=sample()
+   if(!safe(x,y)||w.wild.some(v=>distance(v,{x,y})<15)||![-2,-1,0,1,2].every(i=>[-2,-1,0,1,2].every(b=>open(w,x+i,y+b))))continue
+   if(j%3===0){
+    const den=spawn(w,'cave',x,y)
+    den.next=300
+    w.ids[-2]={id:-2,k:'cave',i:-1}
+    w.block[Math.floor(y)*w.n+Math.floor(x)]=-2
+    w.layoutChanged()
+    for(const s of [-1,1])spawn(w,'wolf',x+s,y+1,den.id)
+   }else for(const s of [-1,0,1])spawn(w,j%3===1?'horse':'cow',x+s,y+s)
+   break
+  }
+ }
+}
+export function wildlife(w){
+ if(!w.wild?.length)return
+ const living=w.wild=w.wild.filter(v=>v.hp>0)
+ for(const v of living){
+  if(v.k==='cave'){
+   if(v.next<=w.tick){
+    v.next=w.tick+300
+    if(living.filter(a=>a.home===v.id).length<3&&open(w,v.x+1,v.y))spawn(w,'wolf',v.x+1,v.y,v.id)
+   }
+   continue
+  }
+  const wolf=v.k==='wolf',den=wolf&&living.find(a=>a.id===v.home)
+  let near=null,best=wolf?7:3.5
+  for(const a of w.nearby(v,7)){
+   if(a.i<0||a.b||a.hp<=0||a.inside||types[a.k].air||types[a.k].sea||den&&distance(a,den)>9)continue
+   const d=distance(v,a)
+   if(d<best){near=a;best=d}
+  }
+  v.move=false
+  if(den&&distance(v,den)>9)near=null
+  if(near&&wolf){
+   // Defenders can shoot back, without abandoning a march or work order.
+   for(const a of w.nearby(v,6)){
+    const d=types[a.k]
+    if(a.hp<=0||a.inside||a.build||a.job!=='idle'||a.stance==='passive'||a.foe||a.cd||!d.damage||d.only||d.air||d.sea||d.oneWay||a.k==='operator')continue
+    if(distance(a,v)>(d.melee?a.radius+.47:d.range))continue
+    strike(w,a,d,v)
+    if(v.hp<=0)break
+   }
+   if(v.hp<=0)continue
+  }
+  if(near){
+   v.angle=Math.atan2(near.y-v.y,near.x-v.x)+(wolf?0:Math.PI)
+   if(wolf&&best<near.radius+.48){
+    if(v.next<=w.tick){damage(w,near,9,-1,0);v.next=w.tick+12}
+    continue
+   }
+  }else if(den&&distance(v,den)>3)v.angle=Math.atan2(den.y-v.y,den.x-v.x)
+  else{
+   const phase=w.tick+v.id*29
+   if(phase%94>=32)continue
+   if(phase%94===0)v.angle=phase*1.173
+  }
+  const p=step(v,v.angle,near?(wolf?.31:.26):.07)
+  if(open(w,p.x,p.y)){Object.assign(v,p);v.move=true}
+  else v.angle+=2.2
+ }
+}
+export function hunt(w,u,d){
+ const v=w.wild.find(v=>v.id===u.quarry&&v.hp>0)
+ if(!v||distance(u,v)>sight(u,w.players[u.i])+1)return w.idle(u)
+ const r=d.melee?u.radius+(v.k==='cave'?.79:.47):d.range
+ if(distance(u,v)>r){
+  if(u.repath>w.tick+8)u.repath=w.tick+8
+  return w.moveTo(u,v,r)
+ }
+ strike(w,u,d,v)
+}
+function strike(w,u,d,v){
+ if(u.cd)return
+ u.cd=d.delay
+ const angle=Math.atan2(v.y-u.y,v.x-u.x)
+ if(u.turret!=null)u.turret=angle
+ else u.angle=angle
+ u.fired=w.tick
+ v.hp-=d.damage
+ w.fx.push({from:u.id,k:u.k,x:u.x,y:u.y,tx:v.x,ty:v.y,seat:u.i,angle,t:w.tick,melee:!!d.melee})
+ if(v.hp<=0&&v.k==='cave'){
+  const index=Math.floor(v.y)*w.n+Math.floor(v.x)
+  if(w.block[index]===-2){w.block[index]=0;w.layoutChanged()}
+  w.players[u.i].stock[4]+=175
+  w.note(u.i,'Wolf cave cleared. Recovered 175 money.')
+ }
+}
+export function callStrike(w,a,x,y){
+ if(a.cd||!Number.isFinite(x+y)||distance(a,{x,y})>sight(a,w.players[a.i]))return w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.')
+ a.cd=450
+ const heading=Math.atan2(y-w.n/2,x-w.n/2)
+ const start=step({x,y},heading,-19)
+ for(const flank of [-1,1]){
+  const pos=step(start,heading+Math.PI/2,flank*1.1)
+  const u=w.add(a.i,'heavyBomber',pos.x,pos.y)
+  u.angle=heading;u.support={x,y,heading,left:19}
+ }
+}
+export function flyStrike(w,u,d){
+ const s=u.support
+ u.angle=s.heading;u.move=true
+ const p=step(u,s.heading,d.speed/10)
+ s.left-=d.speed/10
+ if(!s.released&&s.left<=4){
+  drop(w,u,s,d.damage);s.released=true
+ }else bombStep(w,u)
+ if(!u.stick&&(s.left< -22||!inside(w,p))){
+  u.replaced=u.departed=true;u.hp=0
+ }else if(inside(w,p))Object.assign(u,p)
+}
+const inside=(w,p)=>p.x>=.1&&p.y>=.1&&p.x<w.n-.1&&p.y<w.n-.1

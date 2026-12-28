@@ -2,6 +2,7 @@
 // later movers see the positions already claimed by earlier ones.
 import {spec} from './doctrine.mjs'
 import {types} from './roster.mjs'
+import {felled} from './gathering.mjs'
 // Ground vehicles collide as a disc about as wide as the drawn hull (model
 // footprint), stretched along the heading by hullLength, so tanks no
 // longer drive through each other's hulls. The disc stays a little under
@@ -109,8 +110,8 @@ export function resetBuckets(index){
  index.used.length=0
  return index.cells
 }
-// 160 two-tile buckets cover the 312-tile Huge map without wrapping rows.
-export const STRIDE=160
+// Include a margin for neighbors on the 448-tile battlefield.
+export const STRIDE=228
 export function bucketIndex(){
  return {cells:new Array(STRIDE*STRIDE),used:[]}
 }
@@ -131,7 +132,10 @@ export function indexTraffic(world,n){
   // movers never reserve it. A new order releases the block immediately.
   if(!types[a.k].sea&&a.job==='idle'&&!a.move&&!a.escort&&!a.patrol&&!a.route.length){
    const j=Math.floor(a.x)+n*Math.floor(a.y)
-   const solid=t=>world.block[t]&&!world.ids[world.block[t]]?.plan
+   const solid=t=>{
+    const o=world.ids[world.block[t]]
+    return o&&!o.plan&&!felled(o)
+   }
    const pinched=(a.braced||a.stance==='stand')&&
     ((solid(j-1)&&solid(j+1))||(solid(j-n)&&solid(j+n)))
    if(pinched||solid(j)&&world.ids[world.block[j]]?.k==='gate'||world.ids[world.fields[j]]?.k==='bridge')closed.add(j)
@@ -187,7 +191,14 @@ export function clearStep(w,u,x,y,n){
 // last time to avoid zig-zags.
 const fine=[0, .36,-.36, .72,-.72, 1.06,-1.06, 1.34,-1.34, 1.72,-1.72],coarse=[0, .72,-.72, 1.34,-1.34, 1.72,-1.72]
 const unit=t=>[Math.cos(t),Math.sin(t)],swap=list=>list.map((t,i)=>i?list[i%2?i+1:i-1]:0)
-const turns={fine:[fine.map(unit),swap(fine).map(unit)],coarse:[coarse.map(unit),swap(coarse).map(unit)]}
+// At an occupied wall try the whole chosen side (including a short
+// backstep around a corner) before reversing and getting stuck in a loop.
+const flank=[.72,1.34,1.72,2.2]
+const spread=[0,...flank,...flank.map(t=>-t)]
+const turns={
+ spread:[spread.map(unit),spread.map(t=>unit(-t))],
+ fine:[fine.map(unit),swap(fine).map(unit)],coarse:[coarse.map(unit),swap(coarse).map(unit)]
+}
 // A turn changes heading, never step length. A body farther than the
 // step plus both radii on either axis cannot intercept any candidate.
 // Detours still inspect the whole two-tile neighborhood for safe landings.
@@ -231,7 +242,7 @@ function coastClear(u,near,dx,dy){
  return true
 }
 
-export function steer(w,u,dx,dy,n){
+export function steer(w,u,dx,dy,n,sidestep=false){
  w.blocker=null
  if(!w.traffic)return 0
  const length=dx*dx+dy*dy
@@ -243,7 +254,10 @@ export function steer(w,u,dx,dy,n){
  const clearance=u.lane ? .72 : u.bypass>w.tick ? .68 : tight ? .72 : .9
  // Test the swept segment, not just the endpoints. Let units already
  // touching move apart. Opposing traffic tries its own right side first.
- const order=turns[u.job==='move'||u.job==='advance'?'fine':'coarse'][u.lean===-1&&u.leanAt>=w.tick-6?1:0]
+ // Split a file of attackers deterministically until each has picked a side.
+ const angles=sidestep?turns.spread:(u.job==='move'||u.job==='advance'?turns.fine:turns.coarse)
+ const left=u.leanAt>=w.tick-6?u.lean===-1:sidestep&&u.id%2===1
+ const order=angles[left?1:0]
  // A candidate turn changes the swept segment but neither hull. Reuse
  // squared clearances only within this call, even for two steps in one tick.
  outer:for(let i=0;i<order.length;i++){

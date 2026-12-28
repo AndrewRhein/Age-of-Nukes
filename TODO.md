@@ -2,6 +2,23 @@
 
 These requests supersede older rules in the play guide. Check items off when the behavior ships through the private launcher. Keep shared rules across countries and leave contributor model sources intact.
 
+## Dec 28 playtest [#72](https://github.com/AndrewRhein/Age-of-Nukes/issues/72)
+
+Keep these open until verified in the private PC launcher.
+
+- [ ] Rifle squads move, select and fight as one. Keep members adjacent with about one tile of flexibility, shared targeting and one perimeter following the outside of the soldiers’ circles. Preserve individual damage and casualties.
+- [ ] Show health bars only for selected units, including enemies.
+- [ ] Raise fixed-wing aircraft above helicopters and roofs while keeping their ground position clear.
+- [ ] Improve melee approach and contact attacks, including workers.
+- [ ] Test hero Donald Trump in every capital, following the supplied figurine reference. No basic attack. Bottom-left power sends two heavy bombers to a chosen point in his own vision. Recharge in 45 seconds.
+- [ ] Add wild horses and cows.
+- [ ] Add wolf caves with local defenders, replenishment until destroyed, and a reward for clearing them.
+- [ ] Add more map layouts and two sizes above Huge.
+- [ ] Add a tech tree in the lobby and match with a civilization dropdown and horizontal scrolling.
+- [ ] Rework the Military Base as a tall, expensive fortress with high durability, all-target area defense, moderate damage and civilization-specific ground production.
+- [ ] Animate defensive weapons, especially the guard tower. Match tracking, recoil, muzzle flashes and projectile origins to the visible weapons.
+- [ ] Add flat impassable cliffs with rocky faces, turns and gaps that break up open terrain. No changes to range or elevation. Check pathfinding, construction, flight and firing across them.
+
 ## Playtest, Dec 26
 
 ### Performance

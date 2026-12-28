@@ -19,7 +19,10 @@ const before=p.used
 w.command(0,{kind:'train',what:'rifle',ids:[camp.id]})
 assert.equal(p.pending,10,'a squad holds 10 population while it trains')
 run(w,40)
-const squad=w.owned.find(u=>u.sq)
+const squad=w.owned.find(u=>u.sq&&u.home===camp.id)
+const guards=w.owned.filter(u=>u.k==='rifle'&&u.i===0&&!u.home)
+assert.equal(guards.length,3)
+assert.deepEqual(w.selection(0,{ids:[guards[0].id]}),guards)
 assert(squad,'a squad left the barracks')
 const sq=squad.sq
 assert.equal(alive(w,sq).length,15)
@@ -60,8 +63,8 @@ assert.equal(kept.filter(u=>u.job==='move').length,9)
 // A tank round throws soldiers around its target off their feet.
 {
  const f=new World({players:[{name:'A',civ:1},{name:'B',civ:1}],map:0,seed:3},true)
- const crowd=[]
- for(let i=0;i<9;i++){const u=f.add(1,'rifle',100+(i%3)*1.04,100+Math.floor(i/3)*1.04);u.sq=1;crowd.push(u)}
+ const crowd=[],blastSquad=f.newSquad()
+ for(let i=0;i<9;i++){const u=f.add(1,'rifle',100+(i%3)*1.04,100+Math.floor(i/3)*1.04);u.sq=blastSquad;crowd.push(u)}
  const tank=f.add(0,'tank',106,101.04)
  f.recount()
  f.command(0,{kind:'go',ids:[tank.id],target:crowd[4].id,x:10104,y:10104})
@@ -87,3 +90,96 @@ assert.equal(kept.filter(u=>u.job==='move').length,9)
  }
 }
 console.log('Pass: squads of 15 for 10 population, one order for the squad, tight blocks that never mix, losses, saves and tank blasts')
+
+// Go around the same end of a wall, turn twice, and replay a save taken
+// during the detour. Check both intact and depleted squads.
+for(const count of [15,9]){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0)
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ for(let y=88;y<112;y++)f.add(0,'reinforced',70.5,y+.5)
+ const sq=900
+ const m=Array.from({length:count},(_,n)=>{
+  const u=f.add(0,'rifle',40+(n%3)*.95,98+Math.floor(n/3)*.95)
+  u.sq=sq
+  return u
+ })
+ f.recount()
+ const ids=[m[0].id]
+ f.command(0,{kind:'go',ids,x:10000,y:10000})
+ f.command(0,{kind:'go',ids,x:10000,y:14000,queue:true})
+ f.command(0,{kind:'go',ids,x:6000,y:14000,queue:true})
+ assert(m.every(u=>Math.abs(u.route[0].facing-Math.PI/2)<1e-6),'turn starts at first waypoint')
+ const crossing=new Set()
+ let worst=0,replay
+ for(let t=0;t<750;t++){
+  if(t===100)replay=decode(encode(f))
+  f.step()
+  if(replay)replay.step()
+  const cx=m.reduce((sum,u)=>sum+u.x,0)/count,cy=m.reduce((sum,u)=>sum+u.y,0)/count
+  for(const u of m){
+   if(u.x>=70&&u.x<71&&u.y<130)crossing.add(Math.sign(u.y-100))
+   worst=Math.max(worst,Math.hypot(u.x-cx,u.y-cy))
+   if(replay){
+    const v=replay.ids[u.id]
+    assert.equal(v.x,u.x);assert.equal(v.y,u.y)
+   }
+  }
+ }
+ assert.equal(crossing.size,1,'the squad split around opposite sides of the wall')
+ assert(worst<5,'squad spread through obstacle and turns: '+worst)
+ assert(m.every(u=>u.job==='idle'&&Math.hypot(u.x-60,u.y-140)<3),'did not finish both queued turns')
+ f.command(0,{kind:'delete',ids:[m[2].id]})
+ assert.equal(m[2].hp,0)
+ assert.equal(m.filter(u=>u.hp>0).length,count-1,'delete only the requested soldier')
+ console.log('Pass: shared detour, queued corners, mid-march save and individual deletion with',count,'soldiers. Max spread:',worst.toFixed(2))
+}
+
+// A long chase must not replace the original attack-move or the turn after it.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const m=Array.from({length:15},(_,n)=>{
+  const u=f.add(0,'rifle',40+n%5,98+Math.floor(n/5))
+  u.sq=10
+  return u
+ })
+ const soldier=m[0],enemy=f.add(1,'rifle',55,100)
+ f.recount()
+ const ids=[soldier.id]
+ f.command(0,{kind:'go',ids,x:9000,y:10000,attack:true})
+ f.command(0,{kind:'go',ids,x:9000,y:13000,queue:true})
+ const {dest,march,convoy}=soldier,turn=soldier.route[0]
+ soldier.x=53;soldier.foe=enemy.id
+ f.keepSquads()
+ assert.equal(soldier.job,'move')
+ assert.equal(soldier.route[1],turn)
+ assert.equal(soldier.route[0].attack,true)
+ assert.equal(soldier.route[0].x,dest.x)
+ assert.equal(soldier.route[0].y,dest.y)
+ assert.equal(soldier.route[0].march,march)
+ assert.equal(soldier.route[0].convoy,convoy)
+ assert(m.slice(1).every(u=>u.job==='advance'&&u.route.length===1))
+ console.log('Pass: break off a chase and resume the original attack-move before queued orders')
+}
+
+// A front rank stopping at maximum range used to screen its own back ranks.
+// Test both a designated target and a target picked up on the march.
+for(const manual of [false,true]){
+ const field=new World({players:[{civ:1},{civ:1}],map:0,seed:3})
+ field.land.fill(1);field.fields.fill(0);field.block.fill(0);field.wild=[]
+ const sq=field.newSquad()
+ const line=Array.from({length:15},(_,i)=>Object.assign(field.add(0,'rifle',70+i%5*.76,100+Math.floor(i/5)*.76),{sq}))
+ const target=field.add(1,'heavyTank',92,102)
+ target.stance='passive';target.hp=target.max=100000
+ field.recount()
+ field.command(0,{kind:'go',ids:[line[0].id],x:11500,y:10000,attack:true,...manual?{target:target.id}:{}})
+ let max=0
+ for(let t=0;t<180;t++){
+  field.step()
+  const cx=line.reduce((s,u)=>s+u.x,0)/line.length,cy=line.reduce((s,u)=>s+u.y,0)/line.length
+  max=Math.max(max,...line.map(a=>Math.hypot(a.x-cx,a.y-cy)))
+ }
+ assert(max<2.8,'Open-ground formation spread '+max)
+ assert(line.every(u=>u.fired>0),'The back ranks never reached firing range')
+ console.log('Pass: all fifteen riflemen fired on',manual?'direct attack':'attack-move','with max radius',max.toFixed(2))
+}

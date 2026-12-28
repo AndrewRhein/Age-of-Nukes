@@ -120,16 +120,23 @@ export function tiers(data,count,every=false){
  }
  return tier
 }
-export function pack(meshes,every=()=>false){
+export function pack(meshes,rounds={}){
+ const flying=new Map(Object.entries(rounds).map(([key,r])=>[r.mesh,key]))
  const out=[],total=[0,0,0,0,0]
  meshes.forEach((m,number)=>{
   const {data,count,real}=m,n=count/3
-  const tier=n>=150?remember('thin',['tools/slim.mjs'],[count+' '+every(number),data],()=>tiers(data,count,every(number))):new Uint8Array(n)
+  const every=flying.has(number)
+  const tier=n>=150?remember('thin',['tools/slim.mjs'],[count+' '+every,data],()=>tiers(data,count,every)):new Uint8Array(n)
   const order=[],ends=[]
   for(let level=0;level<4;level++){
    for(let t=0;t<n;t++)if(tier[t]===level)order.push(t)
-   ends.push(order.length*3);total[level]+=order.length
+   ends.push(order.length*3)
   }
+  // These rounds have no tracer or motor flame to carry their silhouette.
+  // At the smallest tier a bomb can be just four disconnected triangles.
+  // Reuse the near index prefix at range without adding any vertices.
+  if(['bomb','shell','mortar'].includes(flying.get(number)))ends[0]=ends[1]=ends[2]
+  for(let level=0;level<4;level++)total[level]+=ends[level]/3
   total[4]+=n
   const arrays=new Float32Array(order.length*3*(real?14:12));let at=0,from=0
   for(const step of [3,3,4,2,...real?[2]:[]]){
@@ -156,6 +163,5 @@ export function readSlim(file){
 }
 if(process.argv[1]?.endsWith('slim.mjs'))for(const f of process.argv.slice(2)){
  const {rounds={}}=JSON.parse(fs.readFileSync(f.replace('meshes','atlas').replace('.bin','.json')))
- const flying=new Set(Object.values(rounds).map(r=>r.mesh))
- fs.writeFileSync(f+'.new',pack(readMeshes(fs.readFileSync(f)),n=>flying.has(n)))
+ fs.writeFileSync(f+'.new',pack(readMeshes(fs.readFileSync(f)),rounds))
 }

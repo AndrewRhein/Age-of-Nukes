@@ -61,6 +61,7 @@ try{
  assert(!init.players.some(p=>p.name==='Viewer'),'no seat belongs to the viewer')
  const first=await until(shown)
  assert.deepEqual(first.board[0].slice(9),first.scores)
+ assert.deepEqual(first.playerScores,first.board.map(row=>row.slice(9)))
  assert(all(first.fog),'the whole map is visible')
  assert(!Buffer.from(first.shade,'base64').some(v=>v),'nothing is shaded')
  assert.equal(first.god,false)
@@ -104,10 +105,19 @@ try{
  assert.equal((await until(p=>p.init)).watch,false)
  const own=await until(shown)
  assert(!own.board&&!all(own.fog))
+ assert.equal(own.playerScores.length,options.count)
+ assert.deepEqual(own.scores,own.playerScores[0])
+ for(const pair of own.playerScores){
+  assert.equal(pair.length,2)
+  assert(pair.every(value=>Number.isInteger(value)&&value>=0))
+ }
+ assert(own.statusRows.slice(1).every(row=>row.length===1))
  send({op:'follow',seat:1})
  send({op:'inspect',id:0});send({op:'speed',speed:8,pause:false})
  const mine=await until(p=>shown(p)&&p.tick>3)
  assert.equal(mine.speed,1);assert(!all(mine.fog))
+ assert.deepEqual(mine.playerScores[0],mine.scores)
+ assert(!mine.board)
 
  // Watching changes nothing about the match: the same battle without a
  // viewer reaches exactly the same field, while the viewer looks around.

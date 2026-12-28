@@ -86,11 +86,18 @@ export function roof(name,image,tile,footprint){
   const back=Math.max(-w*Math.SQRT1_2-r,-d*Math.SQRT1_2+r)
   const front=Math.min(w*Math.SQRT1_2-r,d*Math.SQRT1_2+r)
   if(back>front)continue
+  let roofRow=null
   for(let j=0;j<size;j++){
    if(image.data[((j+oy)*image.width+i+ox)*4+3]<120)continue
    const up=(tile.anchor-(j+.5)/size)*tile.span
+   // A pixel could be a low point near the back or a tall one at
+   // the front. Using the whole ray turns even a flat lot into a tower.
+   // Bound height by the silhouette above the back edge of this slice.
+   // At 30 degrees each pixel down allows two more pixels of depth.
+   roofRow??=j
    const lo=Math.max(back,-2*up)
-   for(let f=lo;f<=front;f+=step*.72){
+   const hi=Math.min(front,Math.max(lo,back+2*(j-roofRow+1)*tile.span/size))
+   for(let f=lo;f<=hi;f+=step*.72){
     const h=(up+f*.5)*1.154701
     const x=Math.floor(n*.5+((f+r)*Math.SQRT1_2+dx*h)/step)
     const y=Math.floor(n*.5+((f-r)*Math.SQRT1_2+dz*h)/step)

@@ -1,7 +1,12 @@
 // Worker crews and scout dogs: one worker per field with the rest waiting,
 // weak hand-tool fighting, and dogs that run through forest without fighting.
+import {nodeStage,workTicks,capacity} from '../engine/gathering.mjs'
+import {unitAction} from '../engine/labor.mjs'
+import {observeResources} from '../engine/recon.mjs'
+import {regions} from '../engine/regions.mjs'
+import {encode,decode} from '../engine/save.mjs'
 import assert from 'node:assert/strict'
-import {World,types,cell,N} from '../engine/sim.mjs'
+import {World,types,cell,N,T} from '../engine/sim.mjs'
 
 const start=()=>new World({players:[{civ:0},{civ:1}],seed:301,map:0})
 const run=(w,n)=>{while(n--)w.step()}
@@ -123,6 +128,67 @@ for(const order of ['stop','move','queued','active','retaken']){
 console.log('Pass: one worker per field, handoffs after cancellation and queued field reservations')
 
 // --- Workers fight back, badly --------------------------------------------
+for(const [dx,dy,offset] of [[-1,0,.5],[Math.SQRT1_2,Math.SQRT1_2,0]]){
+ // Six workers in single file must fan out along the wall when the first
+ // contact point fills up. Reload while the rear workers are still moving.
+ const w=arena(),camp=w.add(1,'camp',106,100)
+ const crew=Array.from({length:6},(_,i)=>{
+  const d=7+i*.75
+  return w.add(0,'worker',camp.x+d*dx,camp.y+d*dy+offset)
+ })
+ go(w,crew,camp)
+ const hits=new Set()
+ let copy
+ for(let i=0;i<10*T;i++){
+  const from=crew.map(u=>[u.x,u.y])
+  w.step()
+  if(i===28)copy=decode(encode(w))
+  else if(copy)copy.step()
+  for(const [j,u] of crew.entries()){
+   assert(Math.hypot(u.x-from[j][0],u.y-from[j][1])<=types.worker.speed/T+.001,'worker exceeded walking speed')
+   if(copy){
+    const v=copy.ids[u.id]
+    assert.deepEqual([v.x,v.y,v.fired],[u.x,u.y,u.fired],'approach diverged after reload')
+   }
+   if(u.fired!==w.tick)continue
+   hits.add(u.id)
+   const gap=w.gap(u,camp)
+   assert(gap>=u.radius&&gap<=u.radius+.025,'swing missed the wall')
+  }
+ }
+ assert.equal(hits.size,crew.length,'workers stalled behind the first attacker')
+}
+{
+ // A solid row in front of the camp still forces the long way around.
+ const w=arena(),camp=w.add(1,'camp',106,100),u=w.add(0,'worker',99,100.5)
+ for(let y=98;y<102;y++)w.add(1,'reinforced',103.5,y+.5)
+ go(w,[u],camp)
+ for(let i=0;i<10*T&&!u.fired;i++){
+  w.step()
+  assert(u.x<103||u.y<98||u.y>=102,'crossed a blocked cell')
+ }
+ assert(u.fired&&w.gap(u,camp)<=u.radius+.025,'failed to round the wall')
+}
+for(const sign of [-1,1]){
+ // At the far end, the nearest panel lies opposite the gate center.
+ const w=arena(),gate=w.add(1,'gate',106,100,false,{size:6,span:6,diagonal:sign})
+ const u=w.add(0,'worker',106+sign*1.74,102.5)
+ go(w,[u],gate);w.step()
+ assert.equal(u.fired,w.tick)
+ assert.equal(Math.cos(u.angle),sign,'swing should face the adjacent gate panel')
+}
+for(const k of ['rifle','reinforced','camp']){
+ // All three used to be in range without touching. Measure the first hit
+ // against the target's actual edge, including a multi-tile building.
+ const w=arena(),foe=w.add(1,k,104.5,100.5)
+ const u=w.add(0,'worker',foe.x-(foe.b?foe.size/2:0)-.8,foe.y)
+ foe.stance='passive'
+ go(w,[u],foe);w.step()
+ assert.equal(foe.hp,foe.max,k+' was struck from a distance')
+ for(let i=0;i<25&&foe.hp===foe.max;i++)w.step()
+ assert(foe.hp<foe.max,k+' never struck')
+ assert(w.gap(u,foe)<=u.radius+(foe.b?0:foe.radius)+.025,k+' hit before contact')
+}
 {
  const d=types.worker
  // Riflemen lost 15% of their damage on Dec 27; workers kept theirs.
@@ -159,21 +225,44 @@ console.log('Pass: one worker per field, handoffs after cancellation and queued 
  go(w,[u],tree);run(w,30)
  assert.equal(u.task?.r,1)
  const foe=w.add(1,'rifle',101.5,102.5);foe.stance='passive'
+ const progress=u.busy
+ assert.equal(unitAction(u),2,'working at the tree')
  u.attacker=foe.id;u.hit=w.tick
- run(w,30)
+ w.step()
+ assert.equal(unitAction(u),1,'walk to the attacker')
+ for(let i=0;i<30&&!u.fired;i++)w.step()
  assert(foe.hp<foe.max,'gatherer fights back')
+ assert.equal(unitAction(u),0,'let the strike play instead of chopping')
+ assert.equal(u.busy,progress,'fighting must not advance or reset gathering')
  assert(['gather','return'].includes(u.job),'job kept while defending')
  foe.hp=0;run(w,2)
+ assert.equal(unitAction(u),1,'walk back to the tree')
+ for(let i=0;i<30&&u.busy===progress;i++)w.step()
+ assert.equal(u.busy,progress+1,'resume the same load')
+ assert.equal(unitAction(u),2,'resume chopping')
  const stock=w.players[0].stock[1]
  run(w,800)
  assert(w.players[0].stock[1]>stock&&u.task?.r===1,'back to gathering')
+}
+{
+ // Contact at an angle must clear the collision boundary of a braced
+ // soldier. A rounded step inside that boundary can stall forever.
+ const w=arena(),foe=w.add(1,'rifle',104.5,100.5)
+ foe.stance='passive';foe.braced=true
+ for(const offset of [.3,.75]){
+  const u=w.add(0,'worker',102.5,foe.y+offset)
+  const hp=foe.hp
+  go(w,[u],foe);run(w,35)
+  assert(foe.hp<hp,'stalled outside melee reach at offset '+offset)
+  u.hp=0;w.step()
+ }
 }
 {
  // A worker hits armor for almost nothing.
  const w=arena(),u=w.add(0,'worker',100.5,100.5),tank=w.add(1,'tank',102,100.5)
  tank.stance='passive'
  go(w,[u],tank);run(w,100)
- assert(tank.max-tank.hp<tank.max*.05)
+ assert(tank.hp<tank.max&&tank.max-tank.hp<tank.max*.05)
 }
 console.log('Pass: workers attack on order, hit back when attacked, never pick fights, and are weak')
 
@@ -207,3 +296,77 @@ console.log('Pass: workers attack on order, hit back when attacked, never pick f
  assert(w.owned.some(o=>o.k==='dog'&&o.home===camp.id),'the town center trains dogs')
 }
 console.log('Pass: scout dogs train at the town center, outrun scouts, cross forest and never fight')
+
+// The tank's physical pass opens a trail. Previewing a route, revving in
+// place, or sending a dog through the same tiles must not touch the trees.
+{
+ const w=arena(),tank=w.add(0,'tank',99.5,100.5),scout=w.add(0,'dog',98.5,104.5)
+ const light=w.add(0,'lightTank',96.5,100.5),worker=w.add(0,'worker',95.5,103.5)
+ const belt=[]
+ for(let y=0;y<N;y++)for(let x=104;x<108;x++)belt.push(w.node(x,y,1))
+ const tree=w.ids[w.block[cell(105,100)]],stock=tree.stock
+ const memory=[{tile:cell(tree.x,tree.y),id:tree.id,stage:0}],vis=new Uint8Array(N*N)
+ const end={x:114.5,y:100.5},connected=u=>{
+  const labels=regions(w,u,N,false).labels
+  return labels[cell(99,100)]===labels[cell(end.x,end.y)]
+ }
+ assert(!connected(light)&&!connected(worker)&&connected(scout)&&connected(tank))
+ go(w,[scout],{x:end.x,y:104.5})
+ go(w,[light],end)
+ run(w,55)
+ assert(scout.x>110&&light.x<104&&belt.every(o=>!nodeStage(o)))
+ go(w,[light],{x:91.5,y:99.5})
+ run(w,45)
+ assert(w.route(tank,end,.47).length)
+ go(w,[tank],end)
+ assert(belt.every(o=>!nodeStage(o)))
+ run(w,16)
+ const saved=decode(encode(w))
+ for(const match of [w,saved])run(match,85)
+ assert(tank.x>112&&connected(worker)&&connected(light))
+ assert.deepEqual(belt.filter(nodeStage).map(o=>o.id),belt.filter(o=>o.y===100.5).map(o=>o.id))
+ assert.deepEqual(belt.map(o=>nodeStage(saved.ids[o.id])),belt.map(nodeStage))
+ assert.equal(tree.stock,stock)
+ assert.equal(w.block[cell(tree.x,tree.y)],tree.id)
+ assert.equal(observeResources(w,memory,vis).drain.length,0,'hidden cuts must not reveal a tank')
+ vis[memory[0].tile]=255
+ assert.deepEqual(observeResources(w,memory,vis).drain,[[tree.id,1]])
+ assert.deepEqual(observeResources(w,memory,vis).drain,[])
+ assert.equal(nodeStage(decode(encode(w)).ids[tree.id]),1)
+ go(w,[light],{x:111.5,y:100.5});run(w,130)
+ assert(light.x>109,'light tank can follow through the gap')
+ // Workers can start a job even when already standing on the logs.
+ w.add(0,'lumber',101,103)
+ worker.x=tree.x;worker.y=tree.y
+ go(w,[worker],tree)
+ const p=w.players[0],before=p.stock[1]
+ run(w,workTicks(p,1)+80)
+ assert.equal(p.stock[1],before+capacity(p))
+ assert.equal(tree.stock,stock-capacity(p))
+ assert.equal(nodeStage(tree),1)
+}
+{
+ const w=arena(),tree=w.node(104,100,1),tile=cell(104,100)
+ const ore=w.node(106,100,2),bush=w.node(107,100,0)
+ const wall=w.add(1,'reinforced',108.5,100.5)
+ for(const k of ['lightTank','humvee','lav','apc','destroyer','arty','aa','rifle','worker'])
+  assert(!w.walkable({k,i:0},tile),k+' cannot enter standing forest')
+ for(const [index,k] of ['tank','heavyTank','flameTank','superTank','superArty'].entries()){
+  const u={k,i:1}
+  assert(w.walkable(u,tile))
+  for(const o of [ore,bush,wall])assert(!w.walkable(u,cell(o.x,o.y)))
+  const v=w.add(1,k,99.5,110.5+3*index)
+  v.stance='passive'
+  const trunk=w.node(104,Math.floor(v.y),1)
+  go(w,[v],{x:110.5,y:v.y});run(w,180)
+  assert(v.x>109&&nodeStage(trunk)===1&&trunk.stock===trunk.initialStock,k)
+ }
+ const u=w.add(0,'worker',103.5,100.5)
+ w.add(0,'lumber',100,100)
+ go(w,[u],tree)
+ const layout=w.layout
+ run(w,workTicks(w.players[0],1)+5)
+ assert(w.layout>layout&&w.walkable(u,tile),'a worker cut also opens the tile')
+ assert.equal(nodeStage(tree),1)
+}
+console.log('Pass: heavy hulls fell trees, lighter units follow, fog hides cuts and crews recover timber')

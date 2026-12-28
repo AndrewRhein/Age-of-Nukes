@@ -23,6 +23,7 @@ class Field:
 
 class Deck:
  var launches={1:[],11:[]}
+ func flash(_s):pass
  func update_data():pass
  func track_launches(_strikes,_units,_tick):pass
 
@@ -76,6 +77,40 @@ func check(game):
  if game.state.fog!="initial fog" or game.state.shade!="initial shade":return false
  if game.motion.frames.size()!=1 or game.motion.cursor!=120:return false
  return game.focus==Vector2(79,84) and game.zoom==2.5 and game.formation=="box" and game.chatting
+
+func rifle(id,squad,seat=0):
+ var u=unit(id)
+ u[1]="rifle"
+ u[2]=seat
+ u.resize(37)
+ u[36]=squad
+ return u
+
+func check_squad_packets(game):
+ if not check(game):return false
+ game.db={"types":{"tank":{},"rifle":{}}}
+ var packet={"tick":121,"win":-1,"dead":false,"speed":1,"pause":false,"era":0,"god":false,
+  "units":[rifle(20,7),rifle(21,8)],"fx":[],"lost":[],"fog":"","shade":""}
+ game.receive(packet)
+ game.selected=[20]
+ game.control_group(KEY_2,true,false)
+ # The last selected soldier leaves on the tick another one disembarks.
+ game.receive(packet.merged({"tick":122,"full":false,"gone":[20],"units":[rifle(22,7),rifle(23,7,1)]},true))
+ if game.selected!=[22]:return false
+ # Even a gap with nobody deployed must not erase a numbered group.
+ game.receive(packet.merged({"tick":123,"units":[rifle(21,8)]},true))
+ if game.selected:return false
+ # A correction after the first soldier spawned preserves squad identity.
+ game.receive(packet.merged({"tick":124,"units":[rifle(21,8),rifle(24,7),rifle(25,7,1)],
+  "correction":{"restored":[],"stable":20}},true))
+ game.control_group(KEY_2,false,false)
+ if game.selected!=[24]:return false
+ # Rewind before the squad was created. Neither ID nor squad number
+ # identifies the original unit on the new timeline.
+ game.receive(packet.merged({"tick":125,"units":[rifle(20,7),rifle(26,7)],
+  "correction":{"restored":[],"stable":19}},true))
+ game.control_group(KEY_2,false,false)
+ return game.selected.is_empty()
 
 func check_forest(game):
  var tree=[6,8.5,7.5,11,1.,1]
@@ -208,6 +243,8 @@ func check_survey():
  const Panel=preload("res://command.gd")
  var state={"gathering":{"oil":4},"surveyPatch":{"radius":5,"stock":150,"ids":[6]}}
  if Panel.resource_summary([6,1,150],state)!="1 visible tree within 5 tiles   ·   150 timber":return false
+ state.surveyPatch.stock=132.5
+ if Panel.resource_summary([6,1,132.5],state)!="1 visible tree within 5 tiles   ·   132.5 timber":return false
  state.surveyPatch.ids.append(7)
  if not Panel.resource_summary([6,0,12],state).contains("2 visible bushes"):return false
  state.surveyPatch.ids.resize(81)
@@ -250,7 +287,7 @@ func check_preview(game):
  var site=Vector2(8.5,7.5)
  game.preview_site(site)
  var tick=game.checked_tick
- var reply={"check":"road","start":310,"x":8.5,"y":7.5,"valid":true,"uncertain":true}
+ var reply={"request":game.preview_pending,"check":"road","start":310,"x":8.5,"y":7.5,"valid":true,"uncertain":true}
  for changed in [{"x":9.5},{"start":311},{"check":"pipe"}]:
   game.receive(reply.merged(changed,true))
   if game.check:return false
@@ -262,7 +299,7 @@ func check_preview(game):
  game.state.tick=tick+4
  game.preview_site(site)
  if game.checked_tick!=tick+4:return false
- game.receive(reply.merged({"uncertain":false},true))
+ game.receive(reply.merged({"request":game.preview_pending,"uncertain":false},true))
  if game.check.uncertain:return false
  game.preview_site(site+Vector2.RIGHT)
  return game.check.is_empty()
@@ -339,11 +376,12 @@ func check_grid(game):
 # Exercise setup and input without starting the engine or writing a profile.
 class ModeGame extends "res://main.gd":
  var packet={}
+ var sent=[]
  var centered
  func center_at(pt):centered=pt;watch.manual()
  func move_camera():pass
  func save_profile():pass
- func send(data):packet=data
+ func send(data):packet=data;sent.append(data)
  func refresh():pass
 
 class RingCanvas:
@@ -359,6 +397,77 @@ class ModeDeck:
  var warning=""
  func flash(s):warning=s
  func focus_id(id):found=id
+
+func check_placement_input(game):
+ game.page="game"
+ game.deck=ModeDeck.new()
+ game.vis=Field.new()
+ game.state={"tick":10,"dead":false,"win":-1}
+ game.db={"types":{"home":{"size":2},"road":{"size":2,"grid":2}}}
+ game.focus=Vector2(50,50)
+ game.selected=[8]
+ var site=game.focus
+ game.set_place("airport")
+ game.preview_site(site)
+ var old={"request":game.packet.request,"check":"airport","x":50,"y":50,"valid":true}
+ for i in 200:game.preview_site(site+Vector2.RIGHT*(i+1))
+ if game.sent.size()!=1:return false
+ game.receive(old)
+ if game.check:return false
+ game.preview_site(site+Vector2.RIGHT*200)
+ if game.sent.size()!=2 or game.packet.x!=250:return false
+ var prior=game.packet.request
+ game.turn_place()
+ game.preview_site(site+Vector2.RIGHT*200)
+ if game.packet.turn!=1 or game.packet.request==prior:return false
+ game.receive(old.merged({"request":prior,"x":250},true))
+ if game.check or not game.preview_pending:return false
+ game.preview_deadline=0
+ game.preview_site(site+Vector2.RIGHT*200)
+ if game.sent.size()!=4:return false
+ game.set_place("home")
+ game.preview_site(site)
+ var late={"request":game.packet.request,"check":"home","x":50,"y":50,"valid":false}
+ game.sent.clear()
+ # Synthetic Shift events deliberately disagree with the global keyboard.
+ var click=InputEventMouseButton.new()
+ click.button_index=MOUSE_BUTTON_LEFT
+ click.pressed=true
+ click.shift_pressed=true
+ click.position=game.screen(site)
+ game._unhandled_input(click)
+ game._unhandled_input(click)
+ if game.sent.size()!=1 or not game.packet.data.queue or game.place!="home":return false
+ click.position=game.screen(site+Vector2(3,0))
+ game._unhandled_input(click)
+ if game.sent.size()!=2 or game.packet.data.x!=5300 or not game.packet.data.queue:return false
+ game.set_place("")
+ game.set_place("home")
+ game.preview_site(site)
+ game.receive(late)
+ if game.check or not game.preview_pending:return false
+ game.set_place("road")
+ click.position=game.screen(site)
+ game._unhandled_input(click)
+ click.position=game.screen(site+Vector2(6,0))
+ click.pressed=false
+ game._unhandled_input(click)
+ if game.packet.op!="command" or not game.packet.data.queue or game.packet.data.target!=50+50*208:return false
+ # Cancel a second drag before release. No delayed build may be sent.
+ var count=game.sent.size()
+ click.pressed=true
+ game._unhandled_input(click)
+ click.button_index=MOUSE_BUTTON_RIGHT
+ game._unhandled_input(click)
+ click.button_index=MOUSE_BUTTON_LEFT
+ click.pressed=false
+ game._unhandled_input(click)
+ if game.place or game.pipe_start or game.sent.size()!=count:return false
+ game.set_place("home")
+ click.pressed=true
+ click.shift_pressed=false
+ game._unhandled_input(click)
+ return not game.place and game.sent.size()==count+1 and not game.packet.data.queue
 
 func check_modes(game):
  game.db={"maps":["Test"],"nations":[["A"],["B"]],"types":{"tank":{"category":"Military"}}}
@@ -449,6 +558,7 @@ func check_modes(game):
   game.size=size
   for hint in [true,false]:
    var strip=game.objective_rect(hint)
+   if hint and strip.position.x<2.*(game.WONDER_HALF.x+4.):return false
    if strip.end.x>size.x-299 or strip.end.y>size.y-game.panel_y:return false
    if hint and strip.intersects(Rect2(12,42,470,56)):return false
  game.size=saved_size
@@ -470,7 +580,10 @@ func check_modes(game):
 class ObjectiveCanvas:
  var labels=[]
  var stars=0
- func draw_rect(_rect,_color,_fill=true,_width=1.):pass
+ var plates=[]
+ var links=[]
+ func draw_rect(rect,_color,_fill=true,_width=1.):plates.append(rect)
+ func draw_line(_start,finish,_color,_width=1.,_smooth=false):links.append(finish)
  func draw_circle(_pt,_r,_tint):pass
  func draw_colored_polygon(points,_tint):
   if points.size()==10:stars+=1
@@ -574,9 +687,20 @@ func check_objective_clicks(game):
  for site in [a,b,a]:
   game._unhandled_input(click)
   if game.centered!=Vector2(site.x,site.y) or game.pan or game.watch.action:return false
+ # The leader falls between clicks. The next two finish together.
+ var c={"i":2,"x":52,"y":39,"ready":2000,"end":5000}
+ game.state.wonder.sites=[b,c]
+ game._unhandled_input(click)
+ if game.centered!=Vector2(b.x,b.y):return false
+ # Losing b and starting over must not jump ahead of c.
+ var replacement={"i":1,"x":25,"y":34,"ready":2200,"end":5200}
+ game.state.wonder.sites=[c,replacement]
+ for site in [c,replacement,c]:
+  game._unhandled_input(click)
+  if game.centered!=Vector2(site.x,site.y):return false
  game.state.win=1
  game._unhandled_input(click)
- return game.centered==Vector2(a.x,a.y) and not game.packet
+ return game.centered==Vector2(c.x,c.y) and not game.packet
 
 func check_finish_camera(game):
  var camera=game.watch
@@ -678,6 +802,57 @@ func check_guidance(game):
  game.deck.h=original
  return ok and canvas.labels.any(func(t):return t.begins_with("105:00   /   Death Match · Headquarters") and t.ends_with("… and allies win"))
 
+func check_wonder_labels(game,viewport):
+ # Adjacent projects can project just a few pixels apart at minimum zoom.
+ game.size=viewport
+ game.zoom=.45
+ game.vis.palette=[]
+ game.session.watch=true
+ game.state.board=[]
+ game.state.wonder.sites=[]
+ for i in game.MAX_SEATS:
+  game.vis.palette.append(Color.from_hsv(i/12.,1.,1.))
+  game.state.board.append([])
+  var ready=1800+10*i
+  game.state.wonder.sites.append({"i":i,"x":70+4*(i%4),"y":70+4*floori(i/4.),"ready":ready,"end":ready+3000})
+ game.state.dispatch=[{},{},{},{}]
+ game.state.playerScores=game.state.board
+ var alerts=Rect2(game.size.x-299,79,287,121)
+ for observer in [false,true]:
+  game.session.watch=observer
+  var scores=Rect2(game.size.x-333,game.size.y-game.panel_y-28,328,27)
+  if game.deck.has_method("score_area"):scores=game.deck.score_area()
+  for hint in [false,true]:
+   var strip=game.objective_rect(hint)
+   if hint and strip.position.x<2.*(game.WONDER_HALF.x+4.):return false
+   if strip.intersects(scores) or strip.intersects(game.watch.area() if observer else alerts):return false
+   for focus in [Vector2(76,74),Vector2(53,97),Vector2(99,51),Vector2(100,99),Vector2(63,62),Vector2(47,86),Vector2(50,76),Vector2(64,106)]:
+    game.focus=focus
+    var canvas=ObjectiveCanvas.new()
+    game.hud=canvas
+    game.draw_wonders(hint)
+    if canvas.stars!=12 or canvas.plates.size()!=12 or canvas.links.is_empty():return false
+    for anchor in canvas.links:
+     if not game.state.wonder.sites.any(func(site):return game.screen(Vector2(site.x,site.y),3.8)==anchor):return false
+    var field=Rect2(0,76,game.size.x,game.size.y-game.panel_y-76)
+    for i in 12:
+     var r=canvas.plates[i]
+     if not field.encloses(r) or r.intersects(scores) or r.intersects(strip):return false
+     if r.intersects(game.watch.area() if observer else alerts):return false
+     if canvas.labels[i]!=game.wonder_clock(game.state.wonder.sites[i]):return false
+     for j in i:
+      if r.intersects(canvas.plates[j]):return false
+ game.state.erase("dispatch")
+ game.state.erase("playerScores")
+ # A centered University stays legible even with the roof off the top.
+ game.focus=Vector2(70,70)
+ game.state.wonder.sites.resize(1)
+ game.zoom=8.
+ var close=ObjectiveCanvas.new()
+ game.hud=close
+ game.draw_wonders()
+ return close.labels==["Building   3:00"] and close.plates[0].position.y>=76
+
 func check_wonders(game,key):
  game.vis.textures={}
  game.db.res=["Food","Timber","Steel","Oil","Money"]
@@ -710,16 +885,46 @@ func check_wonders(game,key):
  game.draw_wonders()
  game.hud=original
  if canvas.stars!=1 or canvas.labels!=["Building   3:00"]:return false
+ if not canvas.plates[0].get_center().is_equal_approx(game.screen(game.focus,3.8)-Vector2(0,15)):return false
  game.state.tick=1800
  if game.wonder_clock(plan.sites[0])!="Defending   5:00":return false
  game.state.tick=4800
  plan.decided=true
  game.state.win=1
- return game.wonder_clock(plan.sites[0])=="Complete" and game.result_note().contains("survived")
+ if game.wonder_clock(plan.sites[0])!="Complete" or not game.result_note().contains("survived"):return false
+ game.state.win=-1
+ game.state.tick=0
+ var ok=check_wonder_labels(game,Vector2(1024,600)) and check_wonder_labels(game,Vector2(1152,600))
+ game.hud=original
+ game.session.watch=false
+ game.size=Vector2(1280,720)
+ return ok
+
+# These fixtures never enter the scene tree. Own any eagerly created
+# nodes so freeing the game also releases them.
+func attach_nodes(game):
+ for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui,game.civ_files]:
+  if node:game.add_child(node)
 
 func _init():
+ var squads=preload("res://main.gd").new()
+ attach_nodes(squads)
+ var squads_ok=check_squad_packets(squads)
+ squads.free()
+ if not squads_ok:
+  printerr("Squad lost on handoff or restored after a replay reassigned its IDs")
+  quit(1)
+  return
+ var placement=ModeGame.new()
+ attach_nodes(placement)
+ var placement_ok=check_placement_input(placement)
+ placement.free()
+ if not placement_ok:
+  printerr("Stale placement reply, duplicated click or dropped Shift order")
+  quit(1)
+  return
  var setup=ModeGame.new()
- for node in [setup.camera,setup.world,setup.hud,setup.chart,setup.dash,setup.lens,setup.ui]:setup.add_child(node)
+ attach_nodes(setup)
  var canvas=setup.hud
  setup.hud=ObjectiveCanvas.new()
  var jumps_ok=check_objective_clicks(setup)
@@ -728,7 +933,7 @@ func _init():
  setup.desk.reset()
  setup.session={}
  setup.watch.reset()
- setup.wonder_index=0
+ setup.last_wonder=null
  var modes_ok=check_modes(setup)
  if not jumps_ok or not camera_ok:
   printerr("Objective navigation failed. Clicks ",jumps_ok,", camera ",camera_ok)
@@ -739,12 +944,12 @@ func _init():
   quit(1)
   return
  var game=preload("res://main.gd").new()
- for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
+ attach_nodes(game)
  var passed=check_rows(game) and check(game) and check_forest(game) and check_intel(game) and check_oil(game) and check_survey() and check_preview(game) and check_overlap(game) and check_grid(game)
  game.free()
  if not passed:
   printerr("Unexpected replay state, resource visibility, picking or placement preview")
   quit(1)
   return
- print("Pass: special game modes, objective clicks, spectator countdowns, replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
+ print("Pass: special game modes, objective clicks, Wonder cycling and labels, spectator countdowns, replay controls, reassigned IDs, forest memory, temporary vision, resource surveys, oil inspection, pump snapping, placement, pipeline forecasts, resource culling and picking")
  quit()

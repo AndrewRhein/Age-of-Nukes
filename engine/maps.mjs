@@ -4,13 +4,13 @@
 // twelve) gets a ring of starts spaced evenly by angle, each moved to the
 // best nearby land, with shared features copied to every gap of the ring.
 import {islandMap,islandStarts,islandHeight,TEAM_ISLANDS} from './islands.mjs'
-export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate']
+export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate']
 // A map size is the edge of the square battlefield in tiles. The land, the
 // starts, the shared features and the sea around them all scale with it, so
 // a small map is a small battlefield and not a small island on a large sea.
-export const sizes=['Small','Medium','Large','Huge']
+export const sizes=['Small','Medium','Large','Huge','Vast','Colossal']
 // Every size a quarter larger than before (was 144, 176, 208 and 248).
-export const edges=[184,224,264,312]
+export const edges=[184,224,264,312,376,448]
 const BASE=208
 export const scales=edges.map(n=>n/BASE)
 export const desert=map=>biomes[map]==='desert'
@@ -239,6 +239,10 @@ export function terrainAt(room,x,y,mid,bases,plan){
  }else if(islandMap(room.map))d=islandHeight(room.map,u,v,ringLayout(room)&&room.map!==TEAM_ISLANDS?bases.map(([a,b])=>[a-mid,b-mid]):null,s)
  else{
   d=83*s-Math.pow(Math.abs(u)**3.4+Math.abs(v)**3.4,1/3.4)+1.35*Math.cos(u*.38)*Math.cos(v*.38)+.7*Math.cos(u*.68)*Math.cos(v*.68)
+  // Fourfold symmetry gives the two- and four-player starts equal access.
+  if(room.map===8)d=Math.min(d,Math.hypot(Math.abs(u)-24*s,Math.abs(v)-24*s)-12*s+Math.cos(u*.31)*Math.cos(v*.31))
+  if(room.map===9)d=Math.min(d,Math.max(Math.abs(Math.hypot(u,v)-34*s)-6*s,7*s-Math.min(Math.abs(u),Math.abs(v))))
+  if(room.map===10)d=Math.min(d,Math.max(Math.min(Math.abs(u),Math.abs(v))-8*s,37*s-Math.max(Math.abs(u),Math.abs(v))))
   if(room.map===1)d-=Math.max(0,28*s-Math.abs(u)*1.3)
   if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23*s+1.7*Math.cos(u*.5))
  }

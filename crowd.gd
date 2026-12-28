@@ -367,7 +367,7 @@ func present(u,dt:float,time:float):
   if not rig.has("place"):adopt(rig,u,vis.unit_defs.pipe)
   rig.row=u
  if rig.has("place"):feed(rig)
- elif rig.model and rig.model.get("flat",false) and rig.has("tile") and not rig.tile.has("anim") and u[9]<=0:rig.row=u
+ elif rig.model and rig.model.get("flat",false) and rig.has("tile") and not rig.tile.has("anim") and not rig.has("mount") and u[9]<=0:rig.row=u
 
 # Soldiers and hulls: one unit, one step of the match, from row a to row b.
 # Answers false for a unit that needs present() instead.
@@ -420,7 +420,8 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  else:
   roll(rig,p,a,b,first,last,t0,t1)
  if p.shade>=0:p.caster.mesh.set_instance_transform(p.shade,p.frame)
- if p.mark>=0 or b[7]<b[8]:mark(rig,b)
+ # A selected unit can enter the view without a selection change.
+ if p.mark>=0 or (fresh and picked.has(id)):mark(rig,b)
  return true
 
 func dress(rig,p:Place,a,b,id:int,t0:float):
@@ -435,14 +436,13 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   mode=1.
   pose=c.run
  if c.has("work"):
+  # Custom packs retain their last trade while off duty.
+  if action==2 or not vis.db.civ_keys.has(int(rig.civ)):rig.trade=vis.worker_trade(c,b)
   if walk and b[12]:pose=c.carry
   elif not walk:
    mode=3.
    third.x=c.work
    if action==2:
-    # Workers dress for their last job. Each figure has a sheet with one
-    # work clip, so the four numbered swings fold onto it.
-    rig.trade=int((int(c[vis.work_clip(c,b)])-int(c.work))/float(int(c.workFrames)))
     mode=2.
     pose=c.work
     third.x=id%64
@@ -550,35 +550,31 @@ func advance(now:float):
  RenderingServer.global_shader_parameter_set("battle_clock",now)
  for rig in followers.values():sync(rig)
 
-# Health bars and selection rings. The bar shows on whatever is hurt, picked
-# or under the pointer, as for the other units in main.gd.
+# Only selected units own a health bar, regardless of team or damage.
 var picked={}
-var pointed=-1
 var home_seat=0
 func mark(rig,u):
  var p=rig.get("place")
  if p==null or p.kind==OTHER:return
  var id=int(u[0])
- var chosen=picked.has(id) or id==pointed
- if not chosen and u[7]>=u[8]:
+ if not picked.has(id):
   if p.mark>=0:
    marks.give(p.mark)
    p.mark=-1
   return
  if p.mark<0:p.mark=marks.take()
  marks.mesh.set_instance_transform(p.mark,Transform3D(p.frame.basis,Vector3.ZERO))
- marks.mesh.set_instance_custom_data(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(chosen)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
+ # Keep each health bar. The HUD draws one ring around the whole squad.
+ var ring=not (int(u[2])==home_seat and u.size()>36 and u[36])
+ marks.mesh.set_instance_custom_data(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(ring)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
 
-func choose(ids,hover,seat):
- if hover==pointed and seat==home_seat and ids.size()==picked.size() and ids.all(func(id):return picked.has(id)):return
+func choose(ids,seat):
+ if seat==home_seat and ids.size()==picked.size() and ids.all(func(id):return picked.has(id)):return
  var stale=picked
- stale[pointed]=true
  picked={}
  for id in ids:picked[id]=true
- pointed=hover
  home_seat=seat
  for id in picked:stale[id]=true
- stale[hover]=true
  for id in stale:
   var rig=vis.objs.get(id)
   if rig!=null and rig.has("place") and rig.place.b!=null:mark(rig,rig.place.b)

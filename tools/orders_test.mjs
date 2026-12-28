@@ -138,7 +138,7 @@ console.log('Pass: damage lands when the round arrives')
  const first=w.add(2,'rifle',105.5,91.5)
  const second=w.add(2,'rifle',105.5,92.5)
  w.active=[rifle,friend,first,second];w.indexTargets()
- const key=18*64+18
+ const key=18*128+18
  assert(w.bins.get(key).includes(friend))
  assert.equal(w.bins.get(key).alliance,w.alliance[0])
  assert.equal(w.enemy(rifle,5),null)

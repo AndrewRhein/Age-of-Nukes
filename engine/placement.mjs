@@ -9,6 +9,8 @@ export class PlacementView{
  constructor(w,seat,resources){
   this.seat=seat
   this.resources=resources
+  this.cliffs=(w.cliffs||[]).flatMap(run=>run.map(([x,y])=>cell(x,y)))
+  this.dens=[]
   this.land=w.land
   this.oilLand=w.oilLand
   this.site=w.site
@@ -34,6 +36,7 @@ export class PlacementView{
   }
   this.players={[this.seat]:{stock:player.stock.slice(),tech:{...player.tech}}}
   this.vis=vis
+  this.dens=(w.wild||[]).filter(v=>v.k==="cave"&&v.hp>0&&vis[cell(v.x,v.y)]===255).map(v=>cell(v.x,v.y))
   this.ready=false
   this.army=[]
   // Match main.gd's last_seen rules. Moving contacts never persist.
@@ -65,6 +68,8 @@ export class PlacementView{
   this.block.fill(0)
   this.fields.fill(0)
   this.ids={[-1]:{i:-1,k:'supply'}}
+  for(const tile of this.cliffs)this.block[tile]=-1
+  for(const tile of this.dens)this.block[tile]=-1
   for(const {tile,stage} of this.resources)if(stage!==-1)this.block[tile]=-1
   for(const o of this.buildings.values()){
    this.ids[o.id]=o
@@ -105,7 +110,7 @@ export class PlacementView{
   refresh(draft)
   return {linked:sections.some(o=>o.linked),pumps:offline.filter(o=>o.linked).length,gain:player.flow-before}
  }
- check({k,x,y,start,turn}){
+ check({k,x,y,start,turn,request}){
   this.prepare()
   const pt=this.snap(k,x,y,k==='airport'?turn&3:0),end=cell(pt.x,pt.y)
   const hidden=j=>this.vis[j]!==255
@@ -118,6 +123,6 @@ export class PlacementView{
    this.footprint(pt,j=>{if(hidden(j))uncertain=true})
    result={valid:this.site(k,pt,this.seat)}
   }
-  return {check:k,start:start||0,...pt,...result,uncertain}
+  return {check:k,request,start:start||0,...pt,...result,uncertain}
  }
 }
