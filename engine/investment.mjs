@@ -1,6 +1,7 @@
 // Keep integer shares through team comparisons. A squad costs one order,
 // even when the soldiers are split between vehicles or some have fallen.
 import {types,members} from './roster.mjs'
+import {stranded} from './transport.mjs'
 
 const gcd=(a,b)=>b?gcd(b,a%b):a
 const roster=Object.values(types)
@@ -9,8 +10,6 @@ const weights=new Map(roster.map(d=>[d.k,{
  side:['Civil','Economy'].includes(d.category)?0:1,
  value:(d.cost||[]).reduce((a,b)=>a+b,0)*(scale/members(d.k))
 }]))
-
-export const stranded=(w,u)=>u.inside&&!(w.ids[u.inside]?.hp>0)
 
 // Return the counted type so the spectator table can tally units in the same pass.
 export function credit(w,u,pair){

@@ -326,6 +326,37 @@ console.log('Pass: frozen standings, military losses, income, technology, draws 
  assert.equal(w.win,0)
  assert.equal(w.results.rows[1].reason,'lost the time-limit tiebreak')
 }
+// Infantry can ride an APC inside an airlifter. The hangar falls just
+// before scoring. Passenger order must not decide the tiebreak or losses.
+for(const passengersFirst of [true,false]){
+ const w=game(2,{victory:'time',minutes:5})
+ const before=w.worth(w.players[1])
+ let field,plane,apc,soldier
+ function passengers(){
+  soldier=w.add(1,'rifle',85,90)
+  apc=w.add(1,'apc',85,90)
+ }
+ if(passengersFirst)passengers()
+ field=w.add(1,'airport',85.5,90.5)
+ plane=w.spawn(field,'airlift')
+ if(!passengersFirst)passengers()
+ soldier.inside=apc.id
+ apc.passengers.push(soldier.id)
+ apc.inside=plane.id
+ plane.passengers.push(apc.id)
+ w.recount()
+ assert(w.worth(w.players[1])>before)
+ field.hp=0
+ assert.equal(w.worth(w.players[1]),before)
+ assert.deepEqual(scores(w,1),scores(w,0))
+ w.tick=w.deadlineTick-1
+ advance(w)
+ assert.equal(w.win,0)
+ assert.equal(w.results.rows[1].reason,'lost the time-limit tiebreak')
+ assert.equal(w.results.rows[1].lost,3)
+ assert.equal(w.results.rows[1].land,w.results.rows[0].land)
+ assert.equal(w.results.rows[1].pop,w.results.rows[0].pop)
+}
 // The side with the more expensive army loses its last producer on the
 // deadline. It cannot eliminate the surviving opponent on points.
 {

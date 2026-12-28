@@ -3,7 +3,8 @@
 import {types} from './roster.mjs'
 import {T} from './sim.mjs'
 import {unavailable} from './rules.mjs'
-import {scores,stranded} from './investment.mjs'
+import {scores} from './investment.mjs'
+import {stranded} from './transport.mjs'
 export {scores}
 
 export const cityBuilding=d=>d.b&&!d.surface&&!['field','wall','reinforced','gate','pipe'].includes(d.k)

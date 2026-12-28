@@ -1,6 +1,7 @@
 // This state belongs to World, including during a rewind. Nothing here uses
 // local wall time, a particular camera, or a seat's current network status.
 import {types} from './roster.mjs'
+import {outerUnit} from './transport.mjs'
 import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
 
@@ -98,16 +99,12 @@ export function brief(w,seat){
 // its hangar. Other seats can only mark an actual tank in their sight.
 // Resolve against all visible rows before the bridge drops unchanged ones.
 export function regicideReport(w,seat,units){
- let focus=w.ids[w.players[seat].commandTank]
- // At most two containers. Do not follow a destroyed or foreign link.
- for(let depth=0;depth<2&&focus?.inside;depth++){
-  focus=focus.hp>0&&focus.i===seat?w.ids[focus.inside]:null
- }
+ const focus=outerUnit(w,w.ids[w.players[seat].commandTank])
  const report={commandTanks:[]}
  for(const row of units){
   const id=row[0],owner=row[2]
   if(owner===seat){
-   if(focus?.id!==id||focus.i!==seat||focus.hp<=0||focus.inside)continue
+   if(focus?.id!==id||focus.i!==seat)continue
    report.commandFocus=id
   }else if(w.players[owner].commandTank!==id)continue
   report.commandTanks.push(id)
