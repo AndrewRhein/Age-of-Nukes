@@ -1,3 +1,4 @@
+import {standing,standings,scale} from './investment.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -769,6 +770,9 @@ export class World{
    // One unit or building per command, like the Delete key in the client.
    const o=units.at(-1)
    if(o.id===p.commandTank)return this.note(i,'Protect your command tank. Resign to leave the match.')
+   // A Delete order can have been issued before the tank boarded.
+   if(p.commandTank&&transport.outerUnit(this,this.ids[p.commandTank])===o)
+    return this.note(i,'Move the command tank out first.')
    if(o.passengers?.length)this.unload(o)
    if(o.plan)price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
    o.hp=0
@@ -1636,10 +1640,9 @@ export class World{
   for(const p of this.players){
    if(p.dead)continue
    if(!p.forfeit&&this.room.regicide){
-    const tank=this.ids[p.commandTank]
-    // Passenger casualties normally resolve just after victory. Count a
-    // sunken carrier now so simultaneous command losses still draw.
-    if(!tank||tank.hp<=0||tank.inside&&!(this.ids[tank.inside]?.hp>0))p.forfeit='lost the command tank'
+    // Resolve the whole trip through a transport and its hangar now,
+    // so simultaneous command losses still draw.
+    if(!transport.outerUnit(this,this.ids[p.commandTank]))p.forfeit='lost the command tank'
    }
    if(!p.forfeit&&this.victory==='hq'&&!this.seated(p))p.forfeit='lost the headquarters'
    if(!p.forfeit){
@@ -1660,23 +1663,23 @@ export class World{
  }
  // Time limit: the highest standing investment wins, ties to the lower seat.
  worth(p){
-  let value=0
-  for(const u of this.owned)if(u.i===p.id&&!u.build&&u.hp>0&&!types[u.k].transient)value+=(types[u.k].cost||[]).reduce((a,b)=>a+b,0)
-  return value
+  const [economy,army]=standing(this,p.id)
+  return (economy+army)/scale
  }
  timeUp(){
   const live=this.players.filter(p=>!p.dead&&!p.forfeit)
   if(!live.length)return
   // Price each active seat once, before elimination clears any assets.
-  const totals=new Map(),investment=[]
+  const totals=new Map(),shares=standings(this),investment=[]
   for(const p of live){
    const key=this.alliance[p.id]
-   investment[p.id]=this.worth(p)
+   const [economy,army]=shares[p.id]
+   investment[p.id]=economy+army
    totals.set(key,(totals.get(key)||0)+investment[p.id])
   }
   if(totals.size<2)return
   const side=p=>totals.get(this.alliance[p.id])
-  for(const p of live)this.results?.deadline(p.id,investment[p.id],side(p))
+  for(const p of live)this.results?.deadline(p.id,investment[p.id]/scale,side(p)/scale)
   const best=live.reduce((a,b)=>side(b)>side(a)?b:a)
   for(const p of live)if(!this.allied(p.id,best.id)){
    p.forfeit=side(p)===side(best)?'lost the time-limit tiebreak':'was outscored at the time limit'
@@ -1829,11 +1832,19 @@ export class World{
  if(x>0&&y>0&&x<N&&y<N&&clearStep(this,o,x,y,N)){o.x=x;o.y=y;o.yieldLeft-=shift}
  }
  }}
- if(this.deadlineTick&&this.tick===this.deadlineTick)this.timeUp()
+ if(this.deadlineTick&&this.tick===this.deadlineTick){
+  // Last-tick producer losses take precedence over a win on points.
+  this.settleDefeats()
+  this.timeUp()
+ }
  // God mode holds every stock at its fixed amount, after the step's income.
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  this.settleDefeats()
- for(const a of this.owned)if(a.inside){let t=this.ids[a.inside];if(!t||t.hp<=0)a.hp=0;else{a.x=t.x;a.y=t.y}}
+ for(const a of this.owned)if(a.inside){
+  const t=transport.outerUnit(this,a)
+  if(!t)a.hp=0
+  else{a.x=t.x;a.y=t.y}
+ }
  // Most ticks lose nothing: keep the lists as they are then.
  let lost=false
  for(const o of this.objs)if(!(o.hp>0)){lost=true;break}

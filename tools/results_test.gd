@@ -252,6 +252,16 @@ func check():
    if n.text==score.score_note() and n.get_line_count()*n.get_line_height()>n.size.y:return false
    if n.text=="Side value" and n.get_theme_font("font").get_string_size(n.text,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>n.size.x:return false
   if not found:return false
+ # Two sides with the same integer part can have different squad shares.
+ game.state.results.rows[2].timeValue=20150.0+1.0/3
+ game.state.results.rows[2].investment=game.state.results.rows[2].timeValue
+ game.show_results(0)
+ score=game.ui.get_child(0)
+ if score.values(2)[5]!="20150.33" or not score.score_note().contains("margin of 0.33 "):return false
+ var fractional=false
+ for n in game.ui.get_children():
+  if n is Label and n.text=="20150.33" and n.tooltip_text.contains("20150.33 of 20150.33"):fractional=true
+ if not fractional:return false
  game.state.results.rows[2].timeValue=20150
  game.show_results(0)
  score=game.ui.get_child(0)

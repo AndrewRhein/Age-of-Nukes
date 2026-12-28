@@ -45,9 +45,12 @@ func won(i):
  var winner=int(g.state.win)
  return winner>=0 and g.session.allies[i]==g.session.allies[winner]
 
+static func side_value(value):
+ return str(int(value)) if value==int(value) else "%.2f"%value
+
 func objective_value(r):
  match victory:
-  "time":return str(int(r.timeValue)) if r.has("timeValue") else "—"
+  "time":return side_value(r.timeValue) if r.has("timeValue") else "—"
   "regicide":
    return {"lost the command tank":"Tank lost","lost the last unit producer":"Base lost",
     "removed from power":"Deposed","resigned":"Resigned","":"Standing"}.get(r.reason,"Out")
@@ -72,7 +75,7 @@ static func deadline_note(game):
  var report=game.state.results.rows
  for i in report.size():
   if not report[i].has("timeValue"):continue
-  var value=int(report[i].timeValue)
+  var value=report[i].timeValue
   sides[game.session.allies[i]]=value
   if value>best:
    best=value
@@ -81,8 +84,8 @@ static func deadline_note(game):
  if game.state.win==-2:return "No side survived the deadline."
  var totals=sides.values()
  totals.sort()
- if best==totals[-2]:return "Tied at %d. Seat %d won the tiebreak."%[best,seat]
- return "Time limit reached. Winning margin of %d over the next side."%(best-totals[-2])
+ if best==totals[-2]:return "Tied at %s. Seat %d won the tiebreak."%[side_value(best),seat]
+ return "Time limit reached. Winning margin of %s over the next side."%side_value(best-totals[-2])
 
 func score_note():
  if victory=="time" and score_column:
@@ -181,7 +184,7 @@ func table(area):
     label.mouse_filter=Control.MOUSE_FILTER_STOP
     label.tooltip_text="Out before scoring at the time limit."
     if rows[i].has("investment"):
-     label.tooltip_text="This commander contributed %d of %s at the deadline. Unspent resources are excluded."%[rows[i].investment,value]
+     label.tooltip_text="This commander contributed %s of %s at the deadline. Unspent resources are excluded."%[side_value(rows[i].investment),value]
    if tab==0 and j==3:
     bars.append(Rect2(left+6,pos+step-6,(span-14)*rows[i].total/top,2))
 

@@ -174,6 +174,30 @@ reset()
  assert(plane.fuel>0&&plane.hp>0)
 }
 
+// The passengers were created first. They must follow the moving plane
+// without a tick of lag and fall with it, even inside a second vehicle.
+reset()
+{
+ const soldier=w.add(0,'rifle',100.5,100.5)
+ const apc=w.add(0,'apc',102.5,100.5)
+ const plane=w.add(0,'airlift',150.5,60.5)
+ plane.angle=Math.PI
+ w.recount()
+ board([soldier],apc)
+ run(60,()=>soldier.inside===apc.id)
+ assert.equal(soldier.inside,apc.id)
+ board([apc],plane)
+ run(600,()=>apc.inside===plane.id&&!plane.landed&&!plane.field)
+ assert.equal(apc.inside,plane.id)
+ assert(!plane.landed&&!plane.field)
+ run(5)
+ assert.equal(dist(soldier,plane),0)
+ plane.hp=0
+ run(1)
+ for(const u of [soldier,apc,plane])assert(!w.ids[u.id])
+ assert.equal(w.players[0].used,0)
+}
+
 // No strip over water: the aircraft circles and reports it.
 reset()
 {
