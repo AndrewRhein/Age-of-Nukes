@@ -19,6 +19,9 @@ var fog
 var objs={}
 # Finished bridge tiles by cell, with the frame engine/barriers.mjs picked: ground units ride on the deck.
 var decks={}
+# Only plots the renderer knows about, including remembered sightings.
+# Each occupied tile points to the plot, so partial joins need no scene scan.
+var farmland={}
 var deck_version=0
 var remains=[]
 # Lasting ground scars where buildings fell, oldest first.
@@ -316,6 +319,7 @@ func reset():
  nation_mats.clear()
  objs.clear()
  decks.clear()
+ farmland.clear()
  remains.clear()
  scars.clear()
  scar_tick=-1.
@@ -660,9 +664,60 @@ func change_deck(at,frame):
  else:decks[at]=frame
  deck_version+=1
 
+# The four tiles along each side are independent: a neighbor
+# may be offset by one, two or three tiles. Revisit just the touching lots.
+const PLOT_SIZE=4
+func plot_edges(plot,refresh_neighbors=false):
+ var edges=Vector4i.ZERO
+ var adjacent={}
+ for i in PLOT_SIZE:
+  var ring=[Vector2i(-1,i),Vector2i(PLOT_SIZE,i),Vector2i(i,-1),Vector2i(i,PLOT_SIZE)]
+  for side in 4:
+   var neighbor=farmland.get(plot.origin+ring[side])
+   if neighbor:
+    edges[side]|=(neighbor.stage+1)<<(3*i)
+    if refresh_neighbors:adjacent[neighbor.origin]=neighbor
+ plot.material.set_shader_parameter("edges",edges)
+ for neighbor in adjacent.values():plot_edges(neighbor)
+
+func remove_plot(rig):
+ var plot=rig.plot
+ for y in PLOT_SIZE:
+  for x in PLOT_SIZE:
+   var cell=plot.origin+Vector2i(x,y)
+   if is_same(farmland.get(cell),plot):farmland.erase(cell)
+ rig.erase("plot")
+ rig.frame=-1
+ plot_edges(plot,true)
+
+func draw_plot(rig,u,tile):
+ var origin=Vector2i(roundi(u[3]),roundi(u[4]))-Vector2i.ONE*2
+ var stage=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
+ if rig.has("plot") and rig.plot.origin!=origin:remove_plot(rig)
+ if not rig.has("plot"):
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://farmland.gdshader")
+  mat.render_priority=-6
+  mat.set_shader_parameter("crops",picture(tile.texture))
+  mat.set_shader_parameter("sight",fog)
+  mat.set_shader_parameter("grid",Vector2(tile.cols,tile.rows))
+  mat.set_shader_parameter("anchor",tile.anchor)
+  mat.set_shader_parameter("first_frame",int(tile.slot))
+  rig.sprite.scale=Vector3.ONE*PLOT_SIZE
+  rig.sprite.material_override=mat
+  rig.plot={"material":mat,"origin":origin,"stage":-1}
+  for y in PLOT_SIZE:
+   for x in PLOT_SIZE:farmland[origin+Vector2i(x,y)]=rig.plot
+ if rig.plot.stage==stage:return
+ rig.frame=int(tile.slot)+stage
+ rig.plot.stage=stage
+ rig.plot.material.set_shader_parameter("growth",stage)
+ plot_edges(rig.plot,true)
+
 func remove(id):
  if objs.has(id):
   var rig=objs[id]
+  if rig.has("plot"):remove_plot(rig)
   if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:change_deck(objs[id].deck,-1)
   if objs[id].has("spots"):
    crowd.uproot(objs[id])
@@ -832,6 +887,7 @@ func update(u,dt,time,instant=false):
    if crowd:crowd.adopt(rig,u,d)
  # A soldier or hull in a match moves with its batch from here on.
  if rig.has("place") and rig.place.kind!=0:return
+ if rig.has("plot") and u[9]>0:remove_plot(rig)
  var model=rig.model
  if model and model.get("marine",false):
   update_infantry(rig,u,seat,dt,time,instant)
@@ -1004,9 +1060,10 @@ func update(u,dt,time,instant=false):
   elif k=="apache":rig.parts[1].rotation.y=time*19.
   if d.get("b",false):b.scale.y=model.s
  elif k=="field":
-  var stage=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
-  rig.sprite.scale=Vector3.ONE*d.size
-  rig.sprite.material_override=sheet("crops",stage,2,2,seat,.5,true)
+  if u[9]>0:
+   rig.sprite.scale=Vector3.ONE*d.size
+   rig.sprite.material_override=sheet("crops",0,2,2,seat,.5,true,false,true)
+  else:draw_plot(rig,u,{"texture":"crops","slot":0,"cols":2,"rows":2,"anchor":.5})
  elif not d.get("b",false):
   var sp=rig.sprite
   var c=1
@@ -1285,10 +1342,12 @@ func update_kit(rig,u,d,seat,air,time,action):
   var hp=float(u[7])/u[8]
   level=3 if hp<.25 else 2 if hp<.42 else 1 if hp<.65 else 0
  if model.get("flat",false):
+  if u[1]=="field" and not planned:
+   draw_plot(rig,u,tile)
+   return
   var frame=int(tile.slot)
-  if u[1]=="field":frame+=0 if u[14]<20 else 1 if u[14]<55 else 2 if u[14]<100 else 3
   # Standing buildings with moving parts loop their baked frames, each from its own phase.
-  elif tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
+  if tile.has("anim") and not planned:frame=int(tile.anim.start)+posmod(int(time*tile.anim.fps)+int(u[0])*7,int(tile.anim.count))
   if rig.frame!=frame or rig.get("damage",0)!=level:
    rig.sprite.scale=Vector3.ONE*tile.span
    if u[1]=="road":
@@ -1827,6 +1886,7 @@ func retire(f):
   if def.get("sea",false):death="sea"
   elif def.get("air",false) and sky:death="heli" if m.get("keys",[]).has("rotor") else "drone" if k in DRONES else "air"
   else:death="vehicle"
+ if rig.has("plot"):remove_plot(rig)
  objs.erase(id)
  if crowd:crowd.release(rig)
  rig.kind=k
