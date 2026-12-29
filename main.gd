@@ -1664,10 +1664,10 @@ func home():
  var items=[]
  heading("Model Library" if menu_mode=="models" else "Main Menu",x,y-62,w,24,HORIZONTAL_ALIGNMENT_CENTER)
  if menu_mode=="models":
-  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
+  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Trial (3000 models)",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
  else:
   items=[["Rejoin Match",rejoin,"Your online match is still on. Jump back in where you left off."]] if resume_code else []
-  items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
+  items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["3D Trial (3000 models)",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
  var step=minf(70. if items.size()<6 else 59.,(size.y-y-42.)/maxf(1.,items.size()))
  for item in items:
   menu_button(item[0],x,y,w,step-9.,item[1],item[2])
@@ -1677,6 +1677,10 @@ func home():
  keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  civ_note=label(civ_files.note,cx-300,size.y-34,600,24,14,GOLD)
  civ_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+func open_trial3d():
+ if page!="home":return
+ get_tree().change_scene_to_file("res://trial3d.tscn")
+
 func title_x():
  return (banner_x()+banner_w()+size.x)*.5
 func banner_x():
