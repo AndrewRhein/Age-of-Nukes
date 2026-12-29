@@ -11,12 +11,13 @@ import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {unitAction} from './labor.mjs'
-import {workTicks,oilRate,capacity,gatheringPace} from './gathering.mjs'
+import {oilRate,capacity,gatheringPace} from './gathering.mjs'
 import {Results,cityBuilding,marketSummary} from './results.mjs'
 import {credit,points,standings as investments} from './investment.mjs'
 import {visiblePatch} from './economy.mjs'
 import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
 import {report as civicReport} from './initiatives.mjs'
+import {report as influenceReport,powerbookRoom,gatheringTicks as influenceGatheringTicks} from './powerbook.mjs'
 import {report as districtReport} from './districts.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
@@ -381,7 +382,7 @@ function snapshot(){
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- const news={wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),...!watch&&powerbookRoom(room)&&p.id===0?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
   // A viewer only needs the news that concerns the whole match.
@@ -645,7 +646,7 @@ async function handle(m){
   }
   if(m.op==='command'){
    // Nobody watching has a side to give orders to.
-   if(watch||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room))return
+   if(watch||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room)))return
    if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
    if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)

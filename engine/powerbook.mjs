@@ -1,0 +1,100 @@
+// Original, civilian-only local scenario progression. No network commands,
+// RNG, free goods, new worker orders, or changes to civic/hero credits.
+import {workTicks} from './gathering.mjs'
+export const MILESTONES=Object.freeze([100,250,450,700,1000])
+export const POWERS=Object.freeze({
+ harvest:Object.freeze({cost:1,need:null,duration:300,cooldown:900}),
+ mason:Object.freeze({cost:2,need:'harvest',duration:200,cooldown:1000}),
+ renewal:Object.freeze({cost:2,need:'harvest',duration:0,cooldown:1200})
+})
+const CIVILIAN_SITES=new Set(['home','flats','office','farm','field','lumber','mine','market','university','oil','refinery'])
+const title={harvest:'Harvest Blessing',mason:"Mason's Circle",renewal:'Ward of Renewal'}
+export const powerbookRoom=room=>!!room&&!room.code&&!room.watch&&!room.city&&!room.front&&!room.stress&&!room.deathMatch&&!room.conquest&&!room.regicide&&
+ (room.mode==null||room.mode===0)&&['conquest','hq','time','prosperity'].includes(room.victory??'conquest')
+const supported=(w,p)=>p?.id===0&&!p.bot&&powerbookRoom(w.room)
+const empty=()=>({rawMilli:0,unlocked:{},ready:{},until:{},event:null})
+const state=p=>p.influence??=empty()
+const earned=s=>MILESTONES.filter(v=>s.rawMilli>=v*1000).length
+const balance=s=>earned(s)-Object.keys(POWERS).reduce((n,k)=>n+(s.unlocked[k]?POWERS[k].cost:0),0)
+const living=(w,p)=>supported(w,p)&&!p.dead&&!p.forfeit&&w.win===-1
+const governor=u=>u.hp>0&&!u.build&&!u.plan&&(u.k==='hq'||u.k==='townCenter')
+const patient=(u,p)=>u.i===p.id&&u.k==='worker'&&u.hp>0&&u.hp<u.max&&!u.inside&&!u.defending
+const time=(ticks)=>Math.ceil(ticks/10)+'s'
+
+// Called only on actual raw worker cargo return, before mentor bonuses.
+// The base cargo can be fractional when a natural deposit empties. The
+// fixed integer milli-units avoid any new floating-point progress drift.
+export function earnRaw(w,p,u){
+ if(!living(w,p)||p.god||u.i!==p.id||u.k!=='worker'||u.job!=='return'||u.hp<=0||u.inside||![0,1,2].includes(u.carry)||!Number.isFinite(u.cargo)||u.cargo<=0)return
+ const s=state(p)
+ s.rawMilli=Math.min(MILESTONES.at(-1)*1000,s.rawMilli+Math.round(u.cargo*1000))
+}
+function availability(w,p){
+ if(!living(w,p))return 'Powerbook is available only in active Standard Solo.'
+ if(p.god)return 'Powerbook is disabled in God mode.'
+ if(!(p.sites.hq||p.sites.townCenter))return 'Requires a completed headquarters or town center.'
+ return ''
+}
+function reason(w,p,k,s,unlock){
+ const blocked=availability(w,p);if(blocked)return blocked
+ const d=POWERS[k];if(!d)return 'Unknown power.'
+ if(unlock){
+  if(s.unlocked[k])return 'Already unlocked.'
+  if(d.need&&!s.unlocked[d.need])return 'Unlock '+title[d.need]+' first.'
+  if(balance(s)<d.cost)return 'Need '+d.cost+' Influence point'+(d.cost===1?'':'s')+'.'
+ }else{
+  if(!s.unlocked[k])return 'Unlock this power first.'
+  const left=Math.max(0,(s.ready[k]||0)-w.tick)
+  if(left)return 'Ready in '+time(left)+'.'
+  if(k==='renewal'&&!w.owned.some(u=>patient(u,p)))return 'No injured eligible civilian workers.'
+ }
+ return ''
+}
+export function report(w,p){
+ if(!supported(w,p))return null
+ const s=p.influence??empty(),n=earned(s),next=MILESTONES[n]??0,from=MILESTONES[n-1]??0
+ const raw=s.rawMilli/1000
+ return {points:balance(s),earned:n,max:MILESTONES.length,raw,next,progress:next?Math.max(0,Math.min(1,(raw-from)/(next-from))):1,
+  powers:Object.fromEntries(Object.entries(POWERS).map(([k,d])=>[k,{cost:d.cost,need:d.need,unlocked:!!s.unlocked[k],remaining:Math.max(0,(s.ready[k]||0)-w.tick),active:!p.god?Math.max(0,(s.until[k]||0)-w.tick):0,unlockBlocked:reason(w,p,k,s,true),castBlocked:reason(w,p,k,s,false)}])),
+  ...s.event&&w.tick-s.event.tick<24?{event:s.event}:{}}
+}
+export function act(w,p,what){
+ if(typeof what!=='string')return false
+ const [action,k,...rest]=what.split(':');if(rest.length||!(action==='unlock'||action==='cast')||!Object.hasOwn(POWERS,k)||!supported(w,p))return false
+ const previous=p.influence??empty(),why=reason(w,p,k,previous,action==='unlock')
+ if(why){w.note(p.id,why);return false}
+ const d=POWERS[k]
+ if(action==='unlock'){
+  state(p).unlocked[k]=true
+  w.note(p.id,title[k]+' permanently unlocked.')
+  return true
+ }
+ const hq=w.owned.find(u=>u.i===p.id&&governor(u));if(!hq)return false
+ let markers=[[hq.x,hq.y]]
+ if(k==='renewal'){
+  const injured=w.owned.filter(u=>patient(u,p)).sort((a,b)=>a.hp*b.max-b.hp*a.max||a.id-b.id).slice(0,6)
+  if(!injured.length)return false
+  for(const u of injured)u.hp=Math.min(u.max,u.hp+u.max*.25)
+  markers=injured.map(u=>[u.x,u.y])
+ }
+ const s=state(p)
+ s.ready[k]=w.tick+d.cooldown
+ if(d.duration)s.until[k]=w.tick+d.duration
+ s.event={key:k,tick:w.tick,markers}
+ w.note(p.id,title[k]+(k==='renewal'?`: restored ${markers.length} civilian worker${markers.length===1?'':'s'}.`:' activated.'))
+ return true
+}
+// Keep normal rates identical when inactive. Relative +25% (time ÷1.25)
+// uses the existing selected pace/technology before rounding to game ticks.
+const active=(w,p,key)=>p.influence?.until?.[key]>w.tick&&!p.god&&living(w,p)
+export function gatheringRate(w,p,r,u){
+ return [0,1,2].includes(r)&&u.k==='worker'&&u.i===p.id&&u.hp>0&&!u.inside&&!u.defending&&active(w,p,'harvest')?1.25:1
+}
+export function gatheringTicks(w,p,r){
+ const ticks=workTicks(p,r)
+ return [0,1,2].includes(r)&&active(w,p,'harvest')?Math.ceil(ticks/1.25):ticks
+}
+export function masonLabor(w,p,u,site){
+ if(!active(w,p,'mason')||u.k!=='worker'||u.i!==p.id||u.hp<=0||u.inside||u.defending||site.i!==p.id||!site.build||site.plan||!CIVILIAN_SITES.has(site.k))return 1
+ return 1.5
+}
