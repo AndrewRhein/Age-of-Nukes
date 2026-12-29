@@ -23,6 +23,8 @@ var glass:SubViewport
 var pane:TextureRect
 var dash_age=1.
 var chart_age=1.
+var chart_dirty=true
+var chart_mode=-1
 var dash_view=[]
 var ui=Control.new()
 var scenario_editor:Control
@@ -508,6 +510,8 @@ func receive(p):
   desk.reset()
   rejoining=false
   deck.reset()
+  chart_dirty=true
+  chart_age=1.
   watch.reset()
   last_wonder=null
   objective_names.clear()
@@ -582,6 +586,9 @@ func receive(p):
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
   state=p
+  # A newer packet can change the chart even at the same tick (correction,
+  # revealed tiles or a changed remembered resource). Do not key by time.
+  chart_dirty=true
   lap("")
   # Units that did not change keep the very same row.
   var fresh={} if p.get("full",true) else units.duplicate()
@@ -628,7 +635,7 @@ func receive(p):
   # together, and a rebuild for each would only make the next frame later.
   var frame=Engine.get_process_frames()
   if motion.frames.is_empty() or deck_due and deck_frame!=frame:
-   deck.update_data()
+   refresh_deck_data()
    deck_frame=frame
    deck_due=false
   else:deck_due=true
@@ -641,6 +648,12 @@ func receive(p):
   waiting_fx.append_array(p.fx)
   refresh()
   lap("  panel")
+
+# A coalesced panel rebuild invalidates its marker caches after a packet may
+# already have queued a chart repaint. Keep that later change dirty too.
+func refresh_deck_data():
+ deck.update_data()
+ chart_dirty=true
 
 func index_resources(source):
  resource_grid=preload("res://resource_grid.gd").new(source)
@@ -984,7 +997,7 @@ func _process(dt):
   deck_due=false
   deck_frame=Engine.get_process_frames()
   lap("")
-  deck.update_data()
+  refresh_deck_data()
   lap("  deck")
  lap("network")
  timer+=dt
@@ -4651,8 +4664,8 @@ func on_canvas(canvas,draw):
  deck.h=field
  watch.h=field
 
-# Redraw only what can have changed: the map ten times a second, the buttons
-# then too or right after the mouse or a key was used on them.
+# Redraw snapshot-owned chart contents at most ten times a second, only
+# when dirty. The button panel and the moving lens retain their own cadence.
 func refresh_canvases(dt):
  if not glass:return
  # Suspend the cached panel and its per-frame lens while recording. Dirty
@@ -4664,21 +4677,30 @@ func refresh_canvases(dt):
  if clean:
   dash_age=1.
   chart_age=1.
+  chart_dirty=true
   return
  var fit=Vector2i(size.ceil())
  if glass.size!=fit:
   glass.size=fit
   dash_age=1.
   chart_age=1.
+  chart_dirty=true
  dash_age+=dt
- chart_age+=dt
+ chart_age=minf(1.,chart_age+dt)
  var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey]
  if now!=dash_view:
   dash_view=now
   dash_age=1.
   chart_age=1.
- if chart_age>=.1:
+  chart_dirty=true
+ # Cycling the map filter alters the chart, even with no new snapshot.
+ if deck.mode!=chart_mode:
+  chart_mode=deck.mode
+  chart_dirty=true
+  chart_age=1.
+ if chart_dirty and chart_age>=.1:
   chart_age=0.
+  chart_dirty=false
   chart.queue_redraw()
   glass.render_target_update_mode=SubViewport.UPDATE_ONCE
  if dash_age>=.1:

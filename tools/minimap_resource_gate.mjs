@@ -11,5 +11,7 @@ try{
  assert.equal(run.status,0,'actual generated civilian fixture')
  const native=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/minimap_resource_performance.gd'],{stdio:'inherit',env,timeout:120000})
  assert.equal(native.status,0,'actual native minimap geometry parity')
- console.log('Pass: actual generated local bridge resource overview and native marker parity')
+ const chart=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/unchanged_chart_test.gd'],{stdio:'inherit',env,timeout:120000})
+ assert.equal(chart.status,0,'actual native unchanged chart and redraw correctness')
+ console.log('Pass: actual generated local bridge resource overview, native marker and chart redraw parity')
 }finally{rmSync(dir,{recursive:true,force:true})}
