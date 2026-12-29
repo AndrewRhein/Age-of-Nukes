@@ -4,6 +4,7 @@ const Hotkeys=preload("res://hotkeys.gd")
 const WorkerBoard=preload("res://worker_board.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 const FreightBoard=preload("res://freight_board.gd")
+const CityJournal=preload("res://city_journal.gd")
 const PowerbookUI=preload("res://powerbook_ui.gd")
 const AirfieldTraffic=preload("res://airfield_traffic.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
@@ -23,6 +24,7 @@ var chart=1
 var regions=[]
 var objective_area=Rect2()
 var g
+var journal
 var cue=preload("res://field_sound.gd").new()
 var latest=-1
 var worker_source=null
@@ -57,8 +59,9 @@ var manual_release=false
 var powerbook_release=false
 var powerbook_size=Vector2.ZERO
 
-func _init(game):g=game
+func _init(game):g=game;journal=CityJournal.new(g,self)
 func reset():
+ journal.reset()
  close_finder_input()
  g.ui.visible=true
  page=""
@@ -92,6 +95,8 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ journal.observe(packet)
+ if page==CityJournal.PAGE and (packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or not journal.session_allowed()):toggle(CityJournal.PAGE)
  if page=="powerbook" and (not packet.get("powerbook") is Dictionary or packet.get("dead",false) or int(packet.get("win",-1))!=-1):
   page="";regions.clear();g.ui.visible=true
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]):
@@ -146,6 +151,11 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
+ if mode==CityJournal.PAGE and page!=mode:
+  if not journal.available():return
+  g.set_place("")
+  journal.opened()
+ if page==CityJournal.PAGE and mode!=CityJournal.PAGE:journal.closed()
  if mode=="powerbook" and page!="powerbook":
   if not PowerbookUI.available(g):return
   g.set_place("")
@@ -171,6 +181,7 @@ func toggle(mode):
   g.set_place("")
   if freight_seat!=int(g.session.seat):clear_freight(true)
  page="" if mode==page else mode
+ if page!=CityJournal.PAGE:journal.closed()
  if page!="workers":
   worker_source=null
   worker_groups.clear()
@@ -193,6 +204,7 @@ func workers_available():
  return not g.watch.on() and not g.over()
 
 func key(e):
+ if page==CityJournal.PAGE:return journal.key(e)
  if page=="help":
   match e.keycode:
    KEY_ESCAPE,KEY_F1:toggle("help")
@@ -268,6 +280,7 @@ func mouse(e):
  if manual_release and e.button_index==MOUSE_BUTTON_LEFT:
   manual_release=false
   if not e.pressed:return true
+ if journal.mouse(e):return true
  if page=="help":
   # A resize can happen between a rendered page and its next click.
   # Expire old hit regions before using them with the new geometry.
@@ -288,6 +301,9 @@ func mouse(e):
         manual_release=true
        elif action[1]=="freight" and workers_available():
         toggle("freight")
+        manual_release=true
+       elif action[1]==CityJournal.PAGE and journal.available():
+        toggle(CityJournal.PAGE)
         manual_release=true
        elif action[1]=="airports" and traffic_available():
         toggle("airports")
@@ -448,6 +464,7 @@ func alert_area():
 
 func draw():
  regions.clear()
+ if page==CityJournal.PAGE and not journal.available():toggle(CityJournal.PAGE)
  if page=="powerbook" and not PowerbookUI.available(g):toggle("powerbook")
  PowerbookUI.effect(g)
  if page=="build" and not finder_available():toggle("build")
@@ -658,7 +675,8 @@ func needs_panel():
    message="%d site%s waiting for supplies"%[info.supplies,"" if info.supplies==1 else "s"] if row[0]=="supplies" else "%d/%d occupied · see capacity"%[info.used,info.cap]
   label(message,x+237,yy+26,room,TEXT if row[4] else DIM,text_size)
   if row[3]:button(Rect2(x+w-120,yy+7,112,28),row[3],["need",row[0]],false,12)
- label("Population indicator: "+("On" if g.economy_needs_on else "Off")+" · Options or game menu changes it.",x,y+337,w,DIM,13)
+ label("Population indicator: "+("On" if g.economy_needs_on else "Off")+" · Options or game menu changes it.",x,y+337,w-170,DIM,13)
+ if journal.available():button(Rect2(x+w-159,y+314,159,28),"City Journal"+(" · %d"%journal.badge() if journal.badge() else ""),["page",CityJournal.PAGE],false,12)
 
 # The finder is a local worker menu, never a selection or construction order.
 # Recheck the first selected row, the seat, and a deployed live worker at
@@ -1050,6 +1068,7 @@ func traffic_panel():
  label("Current own reports only · Locate issues no orders",x+w-348,y+h-18,348,DIM,13)
 
 func panel():
+ if page==CityJournal.PAGE:journal.panel();return
  if page=="powerbook":
   powerbook_size=g.size
   PowerbookUI.panel(self)
@@ -1180,7 +1199,8 @@ func manual_sections()->Array:
    ["GROUPS","Ctrl+number or Ctrl-click saves. Ctrl+Shift adds to the group; Shift selects in addition. Double-tap centers. Right-click a group slot clears it."],
    ["CITY VIEWS","Click Views beside the group strip. Ctrl+Alt+1–4 or + saves the current camera; Alt+1–4 or click recalls it. Ctrl-click a view saves; right-click clears. Returning to Groups leaves all shortcuts available. Active player views keep the fixed zoom and reset each match."],
    ["CAMERA","Arrow keys, screen edges, middle drag or the minimap move the view. Space or P pauses a local match. F11 toggles fullscreen."],
-   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."]]},
+   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."],
+   ["CITY JOURNAL","Open City Journal here or from Economy needs. It remembers received civilian reports in this session only; filter/search, mark read or locate the original report coordinate. Read status does not mute live alerts."]]},
   {"name":"Economy","rows":[
    ["GATHERING","Assign workers to food, timber and steel. One farmer per field. Houses add population and taxes."],
    ["RESEARCH GUIDE","Open F2, then Research guide to filter civilian research by program and availability. Select a row for its actual prerequisites, prices, effects and time. Locate only selects the existing research site."],
@@ -1267,6 +1287,7 @@ func manual_panel():
  label("Field manual",frame.position.x+20,frame.position.y+37,300,GOLD,26,TITLE)
  label("Quick reference",frame.position.x+320,frame.position.y+35,180,DIM,15)
  button(Rect2(frame.end.x-145,frame.position.y+12,125,30),"Close   Esc",["page","help"])
+ if manual_section==0 and journal.available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"City Journal",["page",CityJournal.PAGE])
  if manual_section==1 and workers_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Freight   Ctrl+T",["page","freight"])
  if manual_section==2 and traffic_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Airfield traffic",["page","airports"])
  for j in groups.size():button(layout.tab_rects[j],groups[j].name,["manual_tab",j],j==manual_section,14)

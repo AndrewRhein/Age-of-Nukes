@@ -3803,8 +3803,8 @@ func _unhandled_input(e):
  if is_instance_valid(guide):return
  if page=="hotkeys":return
  # Native text editing gets first refusal. Any remaining keys belong to
- # the finder, never to hotkeys, control groups, chat or field commands.
- if page=="game" and desk.page=="build" and e is InputEventKey:
+ # the finder or read-only journal, never to hotkeys, groups or field commands.
+ if page=="game" and desk.page in ["build","journal"] and e is InputEventKey:
   if e.pressed and not e.echo:desk.key(e)
   return
  if page=="preset_details":
