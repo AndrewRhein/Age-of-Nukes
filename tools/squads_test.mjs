@@ -322,3 +322,82 @@ for(const contact of [false,true]){
  run(f,5)
  assert(!pair[0].patrol&&!pair[0].route.length&&pair[0].job==='idle')
 }
+
+// Squads meeting several enemies used to split every volley, even
+// when all fifteen soldiers could reach the same target.
+function crossfire(civ=1){
+ const f=new World({players:[{civ},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ const sq=f.newSquad()
+ const ranks=Array.from({length:15},(_,i)=>Object.assign(f.add(0,'rifle',40+i%3*.65,98.7+Math.floor(i/3)*.65),{sq}))
+ const targets=[99,101].map(y=>Object.assign(f.add(1,'rifle',43,y),{stance:'passive',hp:1e6,max:1e6,braced:true}))
+ f.recount()
+ return {f,ranks,targets,ids:[ranks[0].id]}
+}
+const volley=(f,ranks)=>f.fx.filter(e=>e.t===f.tick&&e.to&&ranks.some(u=>u.id===e.from)).map(e=>e.to)
+for(const mode of ['idle','stand','advance']){
+ const {f,ranks,targets,ids}=crossfire()
+ if(mode==='stand')f.command(0,{kind:'up',what:'stand',ids})
+ if(mode==='advance')f.command(0,{kind:'go',x:8000,y:10000,attack:true,ids})
+ f.step()
+ const shots=volley(f,ranks)
+ assert.equal(shots.length,15)
+ assert.equal(new Set(shots).size,1,mode+' split the first volley')
+ const first=f.ids[shots[0]],next=targets.find(t=>t!==first)
+ assert(targets.includes(first))
+ run(f,types.rifle.delay)
+ assert.deepEqual(volley(f,ranks),shots,'lost a reachable focus')
+ first.hp=0
+ const replay=decode(encode(f))
+ for(const w of [f,replay]){
+  run(w,types.rifle.delay)
+  assert.deepEqual(volley(w,ranks),Array(15).fill(next.id),'failed to switch after target death')
+ }
+}
+// A second squad standing beside the first can prefer the other enemy.
+// Both targets are in every rifleman's range.
+{
+ const {f,ranks,targets:[a,b],ids}=crossfire()
+ const sq=f.newSquad()
+ const pair=[42,41].map(x=>Object.assign(f.add(0,'rifle',x,102),{sq}))
+ f.recount()
+ f.command(0,{kind:'up',what:'stand',ids:[...ids,pair[0].id]})
+ f.step()
+ assert.deepEqual(volley(f,ranks),Array(15).fill(a.id))
+ assert.deepEqual(volley(f,pair),[b.id,b.id])
+}
+// A soldier under fire still answers its own attacker. A player order
+// owns every shot, and passive troops must not join automatic fire.
+{
+ const {f,ranks,targets:[a,b],ids}=crossfire()
+ f.command(0,{kind:'up',what:'stand',ids})
+ const hit=ranks.at(-1)
+ hit.attacker=b.id;hit.hit=f.tick
+ f.step()
+ assert.equal(volley(f,ranks).filter(id=>id===b.id).length,1)
+ assert.equal(hit.foe,b.id)
+ f.command(0,{kind:'go',ids,x:a.x*100,y:a.y*100,target:a.id})
+ run(f,types.rifle.delay)
+ assert.deepEqual(volley(f,ranks),Array(15).fill(a.id))
+ f.command(0,{kind:'stop',ids})
+ f.command(0,{kind:'up',what:'passive',ids})
+ run(f,types.rifle.delay)
+ assert.deepEqual(volley(f,ranks),[])
+}
+// The forward post can hit the first target. The rear post is 4.5 tiles
+// away from it and has a closer shot. Only the French bonus reaches both.
+for(const civ of [0,1]){
+ const {f,ranks,targets:[a,b],ids}=crossfire(civ)
+ for(const u of ranks.slice(2))u.hp=0
+ Object.assign(ranks[0],{x:40,y:100})
+ Object.assign(ranks[1],{x:39,y:100})
+ Object.assign(a,{x:43.5,y:100})
+ Object.assign(b,{x:35.8,y:100})
+ f.recount()
+ f.command(0,{kind:'up',what:'stand',ids})
+ f.step()
+ assert.deepEqual(volley(f,ranks),[a.id,civ===0?a.id:b.id],'incorrect national weapon range')
+ assert.equal(ranks[1].x,39)
+}
+console.log('Pass: shared rifle fire, target loss, retaliation, stances and national range')

@@ -569,8 +569,8 @@ export class World{
    // Measure progress against each member's slot so the front can
    // slow down without stopping the flow through a narrow passage.
    let lag=0
-   // Share a fire direction, but keep a personal shot if already in
-   // range. Pace the front against the center, including queued legs.
+   // Rally on a contact while closing. A soldier with a shot keeps
+   // firing until the squad's common target comes within reach.
    let focus=null,nearest=Infinity
    for(const a of m){
     if(paceRanks(a))lag=Math.max(lag,dist(a,a.dest))
@@ -581,7 +581,10 @@ export class World{
    }
    for(const a of m){
     const t=this.ids[a.foe]
-    if(focus&&a.stance!=='passive'&&['idle','advance'].includes(a.job)&&(!t||t.hp<=0||this.gap(a,t)>types[a.k].range)&&this.can(a,focus))a.foe=focus.id
+    if(focus&&focus!==t&&a.stance!=='passive'&&(!a.escort||a.escort.guard)&&(a.job==='idle'||a.job==='advance')&&this.can(a,focus)){
+     const range=spec(this.players[a.i],a.k).range
+     if((!t||t.hp<=0||this.gap(a,t)>range)&&(a.stance!=='stand'||this.gap(a,focus)<=range))a.foe=focus.id
+    }
     const goal=a.job==='attack'?this.ids[a.target]:this.ids[a.foe]||a.dest||focus
     // Stop the rear rank at weapon range. The front takes another
     // rank or two of ground, so it does not screen its own teammates.
@@ -1626,7 +1629,7 @@ export class World{
  u.fired=this.tick
  this.fx.push({from:u.id,to:t.id,travel,hull:u.launchAngle??u.angle,angle:u.turret??u.angle,seat:u.i,x:u.launchX??u.x,y:u.launchY??u.y,b:u.b,sky:!!d.air,height:t.height??(air.fixed(t.k)?4.8:2.5),toAir:!!types[t.k].air&&!t.landed,tx:t.x,ty:t.y,k:u.k,t:this.tick})
  }
- stepUnit(u){
+ stepUnit(u,squadFire){
  let p=this.players[u.i],d=spec(p,u.k);u.move=false;if(u.cd)u.cd--;
  if(u.inside)return
  if(u.support)return frontier.flyStrike(this,u,d)
@@ -1693,7 +1696,7 @@ export class World{
   if(u.hp>0&&u.x===x&&u.y===y){air.fly(this,u);u.move=true}
   return
  }
- this.stepOrders(u,p,d)
+ this.stepOrders(u,p,d,squadFire)
  }
  // A worker at work drops its job to hit back at a close attacker, then
  // carries on with the same job. Stop, passive and move orders opt out.
@@ -1717,7 +1720,7 @@ export class World{
   return true
  }
  // Helicopters and drones fly without fuel. Only fixed wings refuel.
- stepOrders(u,p,d){
+ stepOrders(u,p,d,squadFire){
  if(d.civilian&&this.defend(u))return
  if(u.job==='blocked'){
   if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
@@ -1777,8 +1780,11 @@ export class World{
   // Civilians never go looking for a fight: they only hit back at close range.
   const leash=d.civilian?DEFEND_RANGE:p.net&&!hold&&!moving?Math.max(scan,scorpion.REACH):scan
   const threat=u.attacker&&this.tick-u.hit<=20&&this.ids[u.attacker]
+  const focus=u.sq&&squadFire?.get(u.sq)
   if(threat&&this.can(u,threat)&&this.gap(u,threat)<=leash){
    target=threat;u.foe=threat.id
+  }else if(focus&&focus!==target&&this.can(u,focus)&&this.gap(u,focus)<=Math.min(range,leash)){
+   target=focus;u.foe=focus.id
   }
   if(!target||!this.can(u,target)||this.gap(u,target)>leash+(d.civilian?1:0)){
    target=d.civilian?null:this.enemy(u,scan)||(p.net&&!hold&&u.job==='idle'&&!u.b&&u.stance==='aggressive'?scorpion.called(this,p,u):null);u.foe=target?.id
@@ -1843,6 +1849,9 @@ export class World{
   if(Math.abs(delta)>.23)return
  }
  if(target&&this.gap(u,target)<=range){
+  // The first automatic firing solution in simulation order sets the
+  // squad's aim this tick. Never extend another soldier's weapon range.
+  if(u.sq&&squadFire&&!manual&&!bombard&&!squadFire.has(u.sq))squadFire.set(u.sq,target)
   if(air.fixed(u.k)&&!air.attackRun(this,u,target,range))return
   if(bombard&&air.LOAD[u.k]){
    if(u.cd>0)return
@@ -1991,10 +2000,11 @@ export class World{
  scorpion.warn(this)
  frontier.wildlife(this)
  indexTraffic(this,N)
+ const squadFire=new Map()
  for(let o of this.active)if(o.hp>0){
   if(!types[o.k].sea||types[o.k].buoy){
    const busy=o.busy
-   this.stepUnit(o)
+   this.stepUnit(o,squadFire)
    // A displaced or defending builder keeps its assignment. End the
    // hammer pose if work() didn't advance the count this tick.
    if(o.job==='build'&&o.busy===busy)o.busy=0
