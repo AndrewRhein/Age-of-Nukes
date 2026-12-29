@@ -115,6 +115,10 @@ func check():
      printerr(n.text," outside the frame at ",resolution," ",n.get_rect())
      return false
    if not caption:return false
+   if j<5:
+    for title in panel.sort_headers:
+     var header=panel.sort_headers[title]
+     if not fits(header) or not header.tooltip_text.begins_with(title):return false
    if j==5:
     if panel.paths.size()!=12 or panel.paths[0].size()!=2 or panel.paths[1].size()!=3:return false
     if panel.paths[0][-1].x>=panel.graph.end.x:return false
@@ -167,6 +171,52 @@ func check():
    elif j==3:
     if panel.values(1)!=["2000s","0:00","—",2.0,"7 / 51"]:return false
     if panel.values(0)[4]!=7:return false
+ # Sort the actual rendered table using raw numbers; colors and score
+ # bars must keep seat identity, and the report stays in seat order.
+ game.show_results(0)
+ var report_rows=game.state.results.rows
+ report_rows[8].total=1000
+ report_rows[2].total=500
+ report_rows[5].total=500
+ report_rows[0].total=20
+ var order=game.ui.get_child(0)
+ order.sort_headers["Total"].pressed.emit()
+ order=game.ui.get_child(0)
+ if order.row_order.slice(0,3)!=[8,2,5] or order.row_order[-1]!=0:return false
+ if not fits(order.sort_headers["Total"]) or not order.sort_headers["Total"].text.begins_with("▼"):return false
+ if order.stripe_seats!=order.row_order or order.bar_seats!=order.row_order:return false
+ if order.values(0)[3]!=20 or order.values(8)[3]!=1000:return false
+ # Sorting remains a local, tab-specific preference across rebuilds.
+ game.show_results(1)
+ order=game.ui.get_child(0)
+ if order.row_order!=range(12):return false
+ game.show_results(0)
+ order=game.ui.get_child(0)
+ if order.row_order[0]!=8:return false
+ order.sort_headers["Total"].pressed.emit()
+ order=game.ui.get_child(0)
+ if order.row_order[0]!=0 or order.row_order[-1]!=8:return false
+ order.sort_headers["Total"].pressed.emit()
+ order=game.ui.get_child(0)
+ if order.row_order!=range(12):return false
+ for i in [8,2,5,0]:report_rows[i].total=149
+ # Durations sort chronologically, not by the formatted text. Missing
+ # technologies stay last in both directions and equal values are stable.
+ game.show_results(3)
+ report_rows[0].industrial=-1
+ report_rows[1].industrial=700
+ report_rows[2].industrial=90
+ order=game.ui.get_child(0)
+ order.sort_headers["2000s"].pressed.emit()
+ order=game.ui.get_child(0)
+ if order.row_order.slice(0,2)!=[1,2] or order.row_order[-1]!=0:return false
+ order.sort_headers["2000s"].pressed.emit()
+ order=game.ui.get_child(0)
+ if order.row_order.slice(0,2)!=[3,4] or order.row_order.slice(-3)!=[2,1,0]:return false
+ order.sort_headers["2000s"].pressed.emit()
+ if game.ui.get_child(0).row_order!=range(12):return false
+ for i in [0,1,2]:report_rows[i].industrial=0
+ game.show_results(5)
  press(KEY_RIGHT)
  if game.results_tab!=0:return false
  press(KEY_LEFT)
@@ -258,6 +308,15 @@ func check():
  game.show_results(0)
  score=game.ui.get_child(0)
  if score.values(2)[5]!="20150.33" or not score.score_note().contains("margin of 0.33 "):return false
+ score.sort_headers["Side value"].pressed.emit()
+ score=game.ui.get_child(0)
+ if score.row_order.slice(0,3)!=[2,1,3] or score.row_order[-1]!=11:return false
+ score.sort_headers["Side value"].pressed.emit()
+ score=game.ui.get_child(0)
+ if score.row_order.slice(0,3)!=[1,3,2] or score.row_order[-1]!=11:return false
+ score.sort_headers["Side value"].pressed.emit()
+ score=game.ui.get_child(0)
+ if score.row_order!=range(12):return false
  var fractional=false
  for n in game.ui.get_children():
   if n is Label and n.text=="20150.33" and n.tooltip_text.contains("20150.33 of 20150.33"):fractional=true
@@ -322,7 +381,7 @@ func run():
   printerr("Unexpected results layout, navigation or standings")
   quit(1)
   return
- print("Pass: six results tabs, 12 seats, early elimination, objective standings, time-limit margins and ties, shared victory, timeline inspection and spectator draw")
+ print("Pass: six results tabs, 12 seats, early elimination, objective standings, stable sortable columns, time-limit margins and ties, shared victory, timeline inspection and spectator draw")
  quit()
 
 func _init():

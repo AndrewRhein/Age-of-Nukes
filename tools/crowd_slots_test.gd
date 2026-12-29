@@ -51,6 +51,79 @@ func check_marks(crowd,seat):
   crowd.vis.objs.erase(id)
  return true
 
+# Start with a 2,000-unit crowd, then pan/cull nineteen out of every
+# twenty instances (including many interior holes). Each survivor keeps its
+# handle, animated pose and instance data, but only the live rows get drawn.
+func check_packed(batch,tinted):
+ var handles:Array[int]=[]
+ for i in 2000:
+  var handle:int=batch.take()
+  handles.append(handle)
+  batch.set_transform(handle,Transform3D(Basis.IDENTITY,Vector3(i+1.,i%6,i%13)))
+  if tinted:batch.set_custom(handle,Color(i*.125,i%5,i%11,i*.25))
+ if batch.mesh.visible_instance_count!=2000:return false
+ for i in handles.size():
+  if i%20!=19:batch.give(handles[i])
+ if batch.used!=100 or batch.mesh.visible_instance_count!=100:return false
+ var seen={}
+ for i in range(19,handles.size(),20):
+  var handle=handles[i]
+  var slot:int=batch.slot(handle)
+  if slot<0 or slot>=100 or seen.has(slot):return false
+  seen[slot]=true
+  var pose=Transform3D(Basis.IDENTITY,Vector3(i+1.,i%6,i%13))
+  if batch.transforms[slot]!=pose:return false
+  var ink=Color(i*.125,i%5,i%11,i*.25)
+  if tinted and not batch.customs[slot].is_equal_approx(ink):return false
+  # The dummy driver always reads back identity/transparent black.
+  if DisplayServer.get_name()!="headless":
+   if not batch.mesh.get_instance_transform(slot).is_equal_approx(pose):return false
+   if tinted and not batch.mesh.get_instance_custom_data(slot).is_equal_approx(ink):return false
+   if batch.mesh.use_colors and not batch.mesh.get_instance_color(slot).is_equal_approx(Color.WHITE):return false
+  var moved=Transform3D(Basis.IDENTITY,Vector3(i+2.,1.,2.))
+  batch.set_transform(handle,moved)
+  if batch.transforms[slot]!=moved:return false
+ var recycled:int=batch.take()
+ if recycled!=handles[1998] or batch.slot(recycled)!=100:return false
+ if batch.transforms[100]!=batch.hide:return false
+ if tinted and batch.customs[100]!=Color(0.,0.,0.,0.):return false
+ batch.give(recycled)
+ for i in range(19,handles.size(),20):batch.give(handles[i])
+ return batch.used==0 and batch.mesh.visible_instance_count==0 and batch.free.size()==2000
+
+func check_pictures(crowd):
+ var pictures=crowd.pictures
+ var Pictures=load("res://pictures.gd")
+ # Check the estimator against Godot's real mipmapped image sizes.
+ for size in [Vector2i(1,1),Vector2i(2,7),Vector2i(9,13),Vector2i(112,80)]:
+  var bytes=0
+  for format in [Image.FORMAT_RGBA8,Image.FORMAT_RG8]:
+   var img=Image.create_empty(size.x,size.y,false,format)
+   img.generate_mipmaps()
+   bytes+=img.get_data_size()
+  if bytes!=Pictures.sheet_bytes(size):return false
+ var model=BoxMesh.new()
+ var paint=ShaderMaterial.new()
+ paint.shader=preload("res://hull.gdshader")
+ var key=[model,paint.get_shader_parameter("tops")]
+ # Drive start() directly with less than one sheet left. Nothing is drawn
+ # and no atlas should be charged against the cap.
+ pictures.bytes=Pictures.MOST_BYTES-1
+ pictures.albums[key]=null
+ pictures.start([key,model,paint])
+ if pictures.job!=null or pictures.bytes!=Pictures.MOST_BYTES-1 or pictures.of(model,paint)!=false:return false
+ # An already queued request at the exact cap must resolve, not keep
+ # busy() (and the performance measurement) waiting forever.
+ pictures.bytes=Pictures.MOST_BYTES
+ pictures.albums[key]=null
+ pictures.waiting.append([key,model,paint])
+ pictures._process(0.)
+ if pictures.busy() or pictures.of(model,paint)!=false:return false
+ var batch=crowd.Batch.new(crowd,model,paint,true,1)
+ crowd.posing.append(batch)
+ crowd.develop(1.)
+ return crowd.posing.is_empty() and batch.mesh.mesh==model and batch.node.material_override==paint
+
 func _init():
  var Crowd=load("res://crowd.gd")
  var parent=Node3D.new()
@@ -65,11 +138,17 @@ func _init():
  for i in 40:steps.take()
  steps.give(5)
  if steps.take()!=5 and fail("a place given back is not reused"):return
+ for spec in [[true,true],[true,false],[false,true],[false,false]]:
+  var batch=Crowd.Batch.new(parent,BoxMesh.new(),StandardMaterial3D.new(),spec[0],1,spec[1])
+  if not check_packed(batch,spec[0]) and fail("draw rows not compact after culling or survivor pose changed"):return
  var crowd=Crowd.new(Field.new())
  root.add_child(crowd)
  crowd.sheets.marine=Crowd.Batch.new(crowd,QuadMesh.new(),StandardMaterial3D.new(),true,1)
+ if not check_pictures(crowd) and fail("photo queue or memory cap keeps a rejected request busy"):return
  for seat in [0,1]:
   if not check_marks(crowd,seat) and fail("selection bar missing or stale after panning for seat "+str(seat)):return
  print("Pass: selected friendly and enemy health bars survive panning, deselection releases them")
  print("Pass: empty places in the unit batches stand far off the map, never in its corner")
+ print("Pass: 2,000-to-100 packed draw rows retain all stable handles, poses and colors; empty batches draw zero rows")
+ print("Pass: photo atlas memory cap counts both mipmapped sheets and rejects unfinishable requests")
  quit(0)

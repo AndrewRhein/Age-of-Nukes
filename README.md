@@ -4,7 +4,7 @@
 
 PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with Modern Day equipment, **Frontline**, **Regicide**, **Death Match**, **King of the Hill**, **Wonder Race**, **Defend the Wonder** or the 2,000-unit benchmark), then each seat's nation, colour and team, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The setup fills the whole screen, with up to twelve seats. **+ Add player** opens the next seat, the × on a row removes it, and the numbered team button steps through teams 1 to 6 with each click (right-click clears it). The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
 
-Each human and computer player starts with a different random hero at headquarters. The match seed determines the draw from 37 models. A replacement trained at headquarters keeps that player's identity and the same two-bomber strike. Preview the heroes in **3D Unit Study → Hero**.
+Each human and computer player starts with a different random hero at headquarters. The match seed determines the draw from 37 models. A replacement trained at headquarters keeps that player's identity and the same two-bomber strike. Preview the heroes in **3D Unit Study → Hero**. In a match, click the portrait beside the idle-worker shortcut or press **F7** to find your hero. The card shows health, readiness and replacement training. It also follows your hero into a transport or garrison. When a fallen hero has no replacement yet, F7 selects headquarters. Every hero starts at Leadership level 1 and can reach level 4. Park the hero within seven tiles of friendly worker drop-offs: each Food, Timber or Steel delivered there grants the hero one XP per resource. Levels unlock at 75, 225 and 450 XP and are retained when the hero is replaced. A resting hero that has not taken damage in five seconds helps up to six wounded workers recover at 0.5/1/1.5/2 HP per second by rank (no military healing, workers must not be defending or recently hurt, no stacking with a hospital). The hero panel shows the progress and whether support is active. Select the hero to see its green support radius on the ground (dimmed while inactive); O toggles this along with the sight display.
 
 ## Shared rules and art handoff
 
@@ -72,6 +72,24 @@ Every push to main runs [desktop.yml](.github/workflows/desktop.yml), which publ
 - Push the pointer against a side of the screen to move the camera. The arrows, a middle drag and the minimap move it too. H finds headquarters. I cycles idle workers. Shift+I selects all idle workers. B selects workers and G the military. Control groups 0–9 (number row or numpad): Ctrl+number stores the selection, Ctrl+Shift+number adds it to the group, the number selects the group, Shift+number adds the group to the selection and pressing the number twice quickly centres the camera on it. Space pauses solo play. F11 toggles fullscreen.
 - Press Enter during a match to open chat, and Enter again to send and close it. Messages show the commander's name on the left. In solo play, send `/god` or `god mode` (or turn on God mode on the setup screen) for infinite resources, full map vision, instant construction and training, and the maximum population. Turning it off restores the stockpile from before activation. Online it works only when **Allow Cheats** was ticked in the lobby, which starts off for every room. Then each player turns it on or off for themselves. Press Escape to cancel a draft.
 - Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
+
+## Civic initiatives
+
+Select one completed headquarters or town center to see your civic credits and two emergency support orders. A town earns one credit per game minute, increasing up to four per minute as completed housing and occupied offices grow. The balance caps at eight. A lost government seat pauses accrual; rebuild it to resume. Credits and cooldowns are shared by all of your government buildings.
+
+- **Civilian relief** (2 credits; 90-second cooldown) adds 140 Food and 100 Timber to your stockpile.
+- **Invite workers** (1 credit per arriving worker; 120-second cooldown) invites up to three civilians at the selected building. Only available population and safe exits count; blocked exits are not charged. The workers follow that building’s rally point. Existing queues and their reserved population remain intact.
+
+These policies give rebuilding and expanding cities something useful to work toward without adding another stockpile to manage. Computer cities also call on them in severe shortages. The game records relief as ordinary resource income.
+
+### Town center service wings
+
+A completed town center may install one permanent local service in 30 game seconds. The other choice then becomes unavailable at that site; other centers make their own choice. Installation does not interrupt the normal production queue. Cancel during installation for a full refund; a completed wing or destroyed center cannot be refunded.
+
+- **Residential wing** (170 Timber, 60 Steel, 100 Money): adds 16 population and two homes' worth of tax and occupied-office support without consuming another building footprint. More expensive than two houses, but useful in compact cities.
+- **Exchange wing** (190 Timber, 90 Steel, 120 Money): earns 1 Money for every ten worker resources actually unloaded at that particular town center. Place it near productive gathering routes; market purchases, refunds, transfers and deliveries to other buildings earn nothing. The selected building reports its total commission.
+
+Wings disappear with the building, report their own installation progress, and count toward economic investment only when completed and standing. Residential capacity and tax are recalculated immediately after completion or loss. A well-funded late-game computer city can select a local service when it needs housing or has an active gathering district.
 
 ## Battlefield communication and results
 

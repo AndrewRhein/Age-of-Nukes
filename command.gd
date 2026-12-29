@@ -15,8 +15,11 @@ const OUT=Color("ffc080")
 const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
-const ORDER_NAMES={"airstrike":"Bomber strike","designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
-const ORDER_INFO={"airstrike":"Call two heavy bombers within personal sight. Recharges in 45 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
+const CIVIC_POWERS=["civicRelief","civicSettlers"]
+const DISTRICT_CHOICES=["districtHousing","districtExchange"]
+const DISTRICT_ORDERS=["districtHousing","districtExchange","districtCancel"]
+const ORDER_NAMES={"districtHousing":"Residential wing","districtExchange":"Exchange wing","districtCancel":"Cancel wing","civicRelief":"Civilian relief","civicSettlers":"Invite workers","airstrike":"Bomber strike","designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
+const ORDER_INFO={"districtHousing":"+16 population, +60 Money/min; supports offices like two homes.","districtExchange":"Every 10 genuine worker resources delivered here earns 1 Money.","districtCancel":"Cancel this service and return its paid supplies before opening.","civicRelief":"2 civic credits • 140 Food and 100 Timber • 90s cooldown.","civicSettlers":"1–3 credits • up to 3 workers via normal exits • 120s cooldown.","airstrike":"Call two heavy bombers within personal sight. Recharges in 45 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
 const BADGES={"airstrike":"2×","operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","layMine":"MINE","superTank":"SHT","superArty":"SHA","heavyBomber":"HB","shahed":"HD","kamikaze":"KMZ","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
@@ -300,6 +303,26 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
+ if k in DISTRICT_ORDERS:
+  icon({"districtHousing":"home","districtExchange":"market","districtCancel":"cancel"}[k],r,civ,dim)
+  rect(r.end.x-25,r.position.y+1,25,12,Color("183a3eea"))
+  center("SITE",r.end.x-25,r.position.y+10,25,9,GOLD)
+  return
+ if k in CIVIC_POWERS:
+  icon("supply" if k=="civicRelief" else "workers",r,civ,dim)
+  var tag="2 ◇" if k=="civicRelief" else "1–3 ◇"
+  var wide=tag.length()*6+4
+  rect(r.end.x-wide,r.position.y+1,wide,13,Color("183a3eea"))
+  center(tag,r.end.x-wide,r.position.y+11,wide,9,GOLD)
+  return
+ if k=="president" and not db.get("catalog",{}).has("president"):
+  var at=r.get_center()
+  var s=minf(r.size.x,r.size.y)*.44
+  h.draw_circle(at,s,Color("17294a"))
+  h.draw_colored_polygon(PackedVector2Array([at+Vector2(-.44,-.48)*s,at+Vector2(.44,-.48)*s,at+Vector2(0,.68)*s]),IVORY)
+  h.draw_colored_polygon(PackedVector2Array([at+Vector2(-.16,-.43)*s,at+Vector2(.16,-.43)*s,at+Vector2(.14,.53)*s,at+Vector2(0,.73)*s,at+Vector2(-.14,.53)*s]),Color("de3630"))
+  wonder_star(h,at+Vector2(.55,-.1)*s,s*.22,GOLD)
+  return
  if k=="airstrike":
   icon("heavyBomber",r,civ,dim)
   return
@@ -410,7 +433,16 @@ func wonder_price():
  var plan=g.state.wonder
  return "%d Timber, %d Steel, %d Money   ·   %d min"%[plan.cost[1],plan.cost[2],plan.cost[4],int(plan.duration/600)]
 
+func site_district(u):
+ return u[34].get("district",{}) if u and u[1]=="townCenter" and u.size()>34 and u[34] is Dictionary else {}
+
 func order_blocked(k):
+ if k in DISTRICT_ORDERS:
+  if g.watch.on() or group.size()!=1 or not unit or unit[1]!="townCenter" or unit[9] or not g.own(unit):return "Select your completed town center."
+  return str(site_district(unit).get("options",{}).get(k,{}).get("blocked","Unavailable"))
+ if k in CIVIC_POWERS:
+  if g.watch.on() or group.size()!=1 or not unit or unit[1] not in ["hq","townCenter"] or unit[9] or not g.own(unit):return "Select your completed headquarters or town center."
+  return str(g.state.get("civic",{}).get("powers",{}).get(k,{}).get("blocked","Unavailable"))
  if k=="demolition" and g.carries_command_tank(unit):return "Move the command tank out first."
  if k=="wonder":
   if g.watch.on() or g.selected.size()!=1 or not g.state.has("wonder") or not unit or unit[1]!="university" or unit[9] or not g.own(unit):return "Select your completed University."
@@ -649,6 +681,17 @@ func actions():
    var research_only=slots.all(func(k):return db.types.get(k,{}).get("tech",false))
    title="Research" if research_only else "Production"
    suffix="" if research_only else "Shift  ×5"
+   if group.size()==1 and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
+    slots.append_array(CIVIC_POWERS)
+    var civics=g.state.civic
+    suffix="Civic ◇ %d/%d"%[civics.credits,civics.cap]
+   if group.size()==1 and unit[1]=="townCenter":
+    var district=site_district(unit)
+    if district:
+     if district.kind=="":slots.append_array(DISTRICT_CHOICES)
+     else:
+      slots.append(district.kind)
+      if district.left>0:slots.append("districtCancel")
   elif not db.types[unit[1]].get("b",false):
    slots=["attack","stop","patrol","guardUnit","follow","aggressive","defensive","stand","passive","vision","line","box","staggered","flank"]
    if db.types[unit[1]].get("carry",0):slots.append("unload")
@@ -670,6 +713,10 @@ func actions():
  if not building:
   txt(title,21,top+29,19,GOLD,166 if not corner else 140,TITLE)
   right(suffix,172 if not corner else 146,top+28,104,11,IVORY)
+  if suffix.begins_with("Civic"):
+   var civics=g.state.civic
+   if civics.credits<civics.cap:bar(Rect2(174,top+31,100,4),float(civics.get("progress",0.)),BLACK,GOLD)
+   pressable(Rect2(172,top+8,104,28),["civicInfo"],["info","Civic credits","Earn %d/min from completed housing and occupied offices. Credits cap at %d."%[civics.rate,civics.cap]],true)
  if corner:
   var dr=Rect2(254,top+9,24,24)
   frame(dr,pressable(dr,["do","demolition"],["demolition","","Del"],true),false)
@@ -680,7 +727,7 @@ func actions():
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k in ["confirmStrike","wonder"]:hot=""
+  if k in ["confirmStrike","wonder"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS:hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -690,13 +737,17 @@ func actions():
   if hot.length()==1:shortcuts[hot]=k
   var over=pressable(r,["do",k],[k,disabled,hot],true)
   var active=g.place==k or g.attack and k=="attack" or g.choosing_rally and k=="rally" or k in SHAPES and k==shape or g.intent==k or g.intent=="guard" and k=="guardUnit" or g.intent=="mine" and k=="layMine" or unit and unit[28]==k or k=="vision" and g.show_vision
+  var wing=site_district(unit) if k in DISTRICT_CHOICES else {}
+  var installed=not wing.is_empty() and wing.kind==k
+  if installed:active=true
   frame(r,over,active)
-  icon(k,r.grow(-2),faction,disabled!="")
+  icon(k,r.grow(-2),faction,disabled!="" and not installed)
   if hot:
    var ww=23 if hot.length()>1 else 13
    rect(r.position.x+1,r.end.y-14,ww,13,Color("0a141ae6"))
    center(hot,r.position.x+1,r.end.y-3,ww,10,GOLD if active else IVORY)
-  if disabled:
+  if installed and wing.left>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(wing.left)/maxf(1.,wing.total),BLACK,GOLD)
+  if disabled and not installed:
    var needs=db.types[k].get("age",0) if db.types.has(k) else 0
    var badge="!" if needs<=g.state.era else ["I","II","III"][int(needs)]
    rect(r.end.x-21,r.position.y+1,20,15,Color("4d2419ed"))
@@ -725,6 +776,11 @@ func actions():
   elif producers and title=="Research":
    txt("Choose an upgrade for your nation.",20,top+120,13,IVORY,260,TEXT)
    txt("F2   ·   View the technology tree",20,top+145,12,Color("c0cdc8"),258,TEXT)
+   return
+  elif producers and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
+   var civics=g.state.civic
+   txt("Civic credits: +%d per game minute"%civics.rate,20,top+120,13,GOLD,260,TEXT)
+   txt("Grow housing and offices to earn more.",20,top+145,12,IVORY,260,TEXT)
    return
   elif producers:s="Click a queue slot to cancel."
   elif not g.own(unit):s="Viewing an allied position." if g.friendly(unit[2]) else "Viewing an enemy position."
@@ -821,6 +877,7 @@ func job(u):
  if u[15]=="gather" and u[26]>=0:return ["Gathering food","Logging","Mining"][int(u[26])]
  if u[18] and u[18][0][1]<=0:return "Runway busy" if u[1]=="airport" else "Exit blocked"
  if u[18]:return "Researching" if db.types[u[18][0][0]].get("tech",false) else "Producing"
+ if site_district(u).get("left",0)>0:return "Installing service"
  if u.size()>34 and u[34] and u[34].has("phase") and u[34].phase!="airborne":return u[34].phase.capitalize()
  if u[23]>0 and db.types[u[1]].get("damage",0)>0:return "Engaging"
  return {"idle":"Idle","build":"Building","gather":"Gathering","advance":"Advancing","return":"Delivering","move":"Moving","attack":"Attacking","fuel":"Refueling"}.get(u[15],"Ready")
@@ -863,6 +920,7 @@ func single(u):
  txt(player.name,col+10,y+103,13,FAINT,cw-12)
  txt(job(u),col,y+126,14,INK,cw)
  var role="Structure" if b else "Civilian" if d.category=="Civil" else "Aircraft" if d.get("air",false) else "Warship" if d.get("sea",false) else "Armor" if d.get("armor",false) else "Infantry"
+ if u[1]=="president":role="Civilian leader"
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  if not friendly and not g.watch.on():
   role=("Ally" if g.friendly(int(u[2])) else "Enemy")+("  ·  T%d"%player.team if player.get("team",0) else "")
@@ -884,6 +942,8 @@ func single(u):
   market_panel(u,detail,y,width)
  elif b and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
   queue_panel(u,detail,y,width)
+ elif hero_rank_for(u):
+  hero_leadership(hero_rank_for(u),detail,y,width,spec(u[1],civ).speed,u[27])
  else:
   stats(u,detail,y,width,civ,friendly)
 
@@ -975,6 +1035,9 @@ func queue_panel(u,x,y,w):
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","farm","lumber","mine","refinery"]:info="Research applies across your nation."
  elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
+ var wing=site_district(u)
+ if wing and wing.kind:
+  info=name_for(wing.kind)+" · "+("%ds to open"%ceili(wing.left*.1) if wing.left>0 else "+%d pop · 60 Money/min"%wing.capacity if wing.capacity else "%d Money earned from local deliveries"%wing.earned)
  txt(info,x,y+156,12,FAINT,w,TEXT)
 
 func stats(u,x,y,w,civ,friendly):
@@ -1201,6 +1264,13 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
+ if k in CIVIC_POWERS and g.state.has("civic"):
+  var civics=g.state.civic
+  message+="  ·  +%d/min"%civics.rate
+ if k in DISTRICT_ORDERS:
+  var offer=site_district(unit).get("options",{}).get(k,{})
+  var cost=offer.get("cost",[])
+  if cost.size()==5 and k!="districtCancel":message+="  ·  %d Timber, %d Steel, %d Money  ·  %ds"%[cost[1],cost[2],cost[4],ceili(offer.time*.1)]
  if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
   if k=="army":message="Select all except the crowned tank or its transport."
@@ -1213,7 +1283,7 @@ func tooltip(fields):
  var reason=str(fields[1]) if not detailed and k!="info" else ""
  var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
- var wrap=k=="info" and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
+ var wrap=(k=="info" or k in DISTRICT_ORDERS) and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
  if wrap:ht+=21
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
@@ -1230,7 +1300,7 @@ func tooltip(fields):
   txt(note,x+16,y+109,13,OUT,w-32)
  if wrap:h.draw_multiline_string(TEXT,Vector2(x+16,y+51),message,HORIZONTAL_ALIGNMENT_LEFT,w-32,14,2,IVORY)
  else:txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
- if reason:txt(reason,x+16,y+80,13,OUT,w-32)
+ if reason:txt(reason,x+16,y+(101 if wrap else 80),13,OUT,w-32)
 
 func map_layout():
  map_center=Vector2(x1+169,top+89)
@@ -1464,6 +1534,107 @@ func draw_scores():
   right(str(int(rows[i][1])),x+241,baseline,78,13,ink)
   y+=row_height
 
+# A miniature portrait sits in the unused space beside the idle-worker
+# shortcut, outside the clickable map. The packet describes only our hero,
+# including the outer transport when the hero is not a visible field unit.
+func hero_card_available():
+ return g.state.has("hero") and not g.watch.on() and not g.session.get("stress",false) and not g.state.get("dead",false) and g.state.get("win",-1)==-1
+
+# Only the selected local hero gets the support radius. Never draw it for a
+# rival, spectator or passenger, even if a rewind reused an old unit ID.
+func hero_rank_for(u):
+ if not u or u[1]!="president" or not g.own(u) or g.watch.on():return {}
+ var info=g.state.get("hero",{})
+ if info.get("status","")!="field" or int(info.get("focus",0))!=int(u[0]):return {}
+ return info.get("leadership",{})
+
+# The field canvas has already set the same isometric transform as sight.
+func hero_support_ring(u,zoom):
+ var rank=hero_rank_for(u)
+ if rank:h.draw_arc(Vector2.ZERO,28.284*zoom*rank.radius,0,TAU,96,Color("a2ed9ea6") if rank.active else Color("a0b5a269"),1.25,true)
+
+static func hero_progress(rank):
+ return 1. if not rank.next else clampf((rank.xp-rank.from)/maxf(1.,rank.next-rank.from),0.,1.)
+
+# Own hero's detail area. The left command grid still shows its usual
+# abilities; this panel explains the separate civilian leadership progression.
+func hero_leadership(rank,x,y,w,speed,sight):
+ txt("Leadership  ·  Level %d"%int(rank.level),x,y+31,19,INK,w-90,TITLE)
+ right("Max level" if not rank.next else "%s / %d XP"%[String.num(rank.xp,1),int(rank.next)],x+w-88,y+30,88,13,INK)
+ bar(Rect2(x,y+39,w,9),hero_progress(rank),Color("67563f"),GREEN)
+ txt("Active: resting" if rank.active else "Paused: stop and stay safe for five seconds",x,y+70,15,Color("3f7a32") if rank.active else RED,w)
+ txt("%s HP/s each  ·  %d workers  ·  %d tiles"%[String.num(rank.rate,1),int(rank.maxWorkers),int(rank.radius)],x,y+92,14,INK,w)
+ txt("Earn XP from nearby Food, Timber and Steel deliveries.",x,y+116,13,FAINT,w,TEXT)
+ txt("Only own workers recover. Rank survives replacement.",x,y+137,13,FAINT,w,TEXT)
+ txt("Speed %.2f   ·   Sight %d"%[speed,int(sight)],x,y+155,12,FAINT,w,TEXT)
+
+# The catalog portrait is the whole model. Use its upper middle for the
+# tiny minimap card so hair, hat and face stay recognizable at 23 pixels.
+static func hero_portrait_crop(tile):
+ return Rect2(tile.position+Vector2(64,0),Vector2(128,128))
+
+func hero_card(rectangle):
+ if not hero_card_available():return
+ var info=g.state.hero
+ var look=g.vis.seat_hero(int(g.session.seat))
+ var name=look.get("name","Hero") if look else "Hero"
+ var rank=info.get("leadership",{})
+ var status=str(info.status)
+ var caption="Lost"
+ var color=OUT
+ var hint="Train a replacement at your headquarters."
+ var health=status in ["field","aboard"]
+ if health:
+  var hp="%d / %d HP"%[int(info.hp),int(info.max)]
+  if status=="aboard":
+   caption="Aboard"
+   color=IVORY
+   hint=hp+"   ·   Locate the transport or garrison."
+  else:
+   caption="Ready" if int(info.cd)==0 else "%ds"%ceili(info.cd*.1)
+   color=GREEN if int(info.cd)==0 else GOLD
+   hint=hp+"   ·   Click to select and center on your hero."
+ elif status=="training":
+  caption="Exit" if int(info.remaining)==0 else "T %ds"%ceili(info.remaining*.1)
+  color=GOLD
+  hint="Waiting for a clear exit at headquarters." if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
+ elif not info.focus:
+  hint="Rebuild your headquarters to train a replacement."
+ var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   F7"
+ var hot=pressable(rectangle,["do","hero"],["info",heading,hint])
+ frame(rectangle,hot,status=="field" and int(info.focus) in g.selected)
+ var portrait=Rect2(rectangle.position+Vector2(3,2),Vector2(23,23))
+ if look and look.has("portrait") and tex.get(look.get("shared","shared")):
+  var tile=shared_tile(int(look.portrait),look.get("shared","shared"))
+  h.draw_texture_rect_region(tile[0],portrait,hero_portrait_crop(tile[1]),Color.WHITE if health else Color(1,1,1,.48))
+ else:
+  symbol("elite",portrait,.9 if health else .45)
+ if rank:
+  rect(portrait.position.x,portrait.position.y+12,15,10,Color("10181aed"))
+  center("L%d"%int(rank.level),portrait.position.x,portrait.position.y+21,15,9,GOLD)
+ var text_x=rectangle.position.x+27
+ var width=rectangle.size.x-30
+ center("F7",text_x,rectangle.position.y+12,width,10,IVORY)
+ center(caption,text_x,rectangle.position.y+23,width,10,color)
+ if health:bar(Rect2(rectangle.position+Vector2(3,25),Vector2(rectangle.size.x-6,4)),float(info.hp)/maxf(1.,info.max))
+
+func focus_hero():
+ if not hero_card_available():return false
+ var info=g.state.hero
+ var id=int(info.focus)
+ var target=g.units.get(id)
+ # Rewinds and seat changes may invalidate the locator. Never select a
+ # different seat's unit or issue an order as a side effect of this key.
+ if target and g.own(target) and target[7]>0 and (info.status=="aboard" or target[1]==("president" if info.status=="field" else "hq")):
+  focus_id(id)
+  match info.status:
+   "aboard":flash("Your hero is aboard this unit. Unload to select them.")
+   "training":flash("Your hero replacement is in this queue.")
+   "lost":flash("Train your replacement hero here.")
+ else:
+  flash("Rebuild HQ to train a replacement hero." if info.status=="lost" and not id else "Hero location unavailable. Try again shortly.")
+ return true
+
 func map_controls():
  var y=top
  draw_scores()
@@ -1484,6 +1655,7 @@ func map_controls():
   if entry[3]>=0:
    rect(r.end.x-17,r.end.y-9,25,14,BLACK)
    center(str(entry[3]),r.end.x-17,r.end.y+2,25,10,GOLD)
+ hero_card(Rect2(x1+53,y+13,68,30))
 
 func focus_id(id):
  if not g.units.has(id):return
@@ -1498,6 +1670,7 @@ func choose_next(list,prev):
   if u[0]>prev:return int(u[0])
  return int(list[0][0])
 func hotkey(e):
+ if e.keycode==KEY_F7:return focus_hero()
  if e.keycode==KEY_TAB and unit and (unit[1]=="worker" or engineering):
   page=(page+1)%4
   if engineering and page<2:page=2
@@ -1608,6 +1781,14 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k=="hero":
+  focus_hero()
+  return
+ if k in CIVIC_POWERS or k in DISTRICT_ORDERS:
+  var why=order_blocked(k)
+  if why:flash(why);return
+  g.give("up",k)
+  return
  if k=="airstrike":
   var a=g.one()
   if not a or a[1]!="president":return

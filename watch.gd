@@ -16,6 +16,8 @@ var g
 var h
 var action=true
 var shown=true
+# Local spectator presentation only. Never sent to the match engine.
+var cinematic=false
 var heat={}
 var goal=null
 var dwell=0.
@@ -33,6 +35,7 @@ func _init(game):
 func reset():
  action=true
  shown=true
+ cinematic=false
  heat.clear()
  goal=null
  dwell=0.
@@ -42,6 +45,19 @@ func reset():
  seen=0.
  clock=Time.get_ticks_msec()
 func on():return g.session.get("watch",false)
+func clean():return cinematic and on() and g.state and g.state.win==-1
+func toggle_cinematic():
+ if not on() or not g.state or g.state.win!=-1:return
+ cinematic=not cinematic
+ if cinematic:
+  # Clean footage cannot accidentally inspect a unit or leave a selection
+  # ring on the field. Camera mode and the local clock are unchanged.
+  g.selected=[]
+  g.survey=0
+  g.hover=-1
+  g.pan=false
+  g.minimoving=false
+  g.dragging=false
 func board():return g.state.get("board",[]) if g.state else []
 func alive(i):
  var rows=board()
@@ -87,6 +103,11 @@ func toggle_action():
 func next_speed():
  g.state.speed=SPEEDS[(SPEEDS.find(int(g.state.speed))+1)%SPEEDS.size()]
  g.speed(g.state.speed,g.state.pause)
+func change_speed(step):
+ var index=clampi(SPEEDS.find(int(g.state.speed))+step,0,SPEEDS.size()-1)
+ if g.state.speed==SPEEDS[index]:return
+ g.state.speed=SPEEDS[index]
+ g.speed(g.state.speed,g.state.pause)
 
 # Remember where shots land and things blow up. Losses weigh more than fire,
 # and a fight fades within a few seconds of its last shot, however large.
@@ -131,7 +152,9 @@ func advance(dt):
   if g.state.win==-1:
    var i=next_player()
    if i>=0:follow(i)
-  if g.state.win!=-1:return
+  if g.state.win!=-1:
+   cinematic=false
+   return
  if g.state.pause:return
  if not action or g.showing_menu or g.deck.tree_open:return
  # Everything passes quicker at high speed, visits included.
@@ -149,7 +172,7 @@ func advance(dt):
  # Glide within a battlefield, cut across the map.
  g.focus=to if left>46. else g.focus.lerp(to,1.-exp(-dt*2.4))
  g.move_camera()
-func offset():return Vector2.ONE*(g.panel_y-32)/(40.*g.zoom)
+func offset():return Vector2.ZERO if clean() else Vector2.ONE*(g.panel_y-32)/(40.*g.zoom)
 
 # Follow public clocks. In Defend the Wonder, the win comes after the hold.
 func finish_target():
@@ -201,14 +224,21 @@ func decide():
  fighting=false
 
 func area():
+ if clean():return Rect2()
  var n=board().size() if shown else 0
  return Rect2(g.size.x-W-8,40,W,26+(18+n*ROW+33 if shown else 0))
 func draw():
+ if clean():return
  var d=g.deck
  var r=area()
  d.box(r,Color("0c161cf0"))
  d.border(r,GOLD)
  d.txt("Players",r.position.x+10,r.position.y+19,15,GOLD,150,d.TITLE)
+ # Always reachable, even when the player table is folded.
+ var cinema=Rect2(r.end.x-160,r.position.y+3,129,20)
+ var hot_cinema=d.pressable(cinema,["watch","cinematic"],["info","Clean view   ·   F10","Hide match interface for recording. F10 or Esc restores it. C toggles the camera director; [ and ] adjust speed. Shift+1 / Shift+2 visit seats 11 and 12."])
+ if hot_cinema:d.box(cinema,Color("3b524e"))
+ d.center("Clean view  ·  F10",cinema.position.x,cinema.position.y+15,cinema.size.x,12,GOLD if hot_cinema else IVORY)
  var fold=Rect2(r.end.x-27,r.position.y+3,22,20)
  if d.pressable(fold,["watch","fold"],["info","Hide the table" if shown else "Show the table",""]):d.box(fold,Color("3b524e"))
  d.center("–" if shown else "+",fold.position.x,fold.position.y+16,22,17,IVORY)
@@ -244,12 +274,16 @@ func press(cmd):
  match cmd[1]:
   "fold":shown=not shown
   "action":toggle_action()
+  "cinematic":toggle_cinematic()
   "player":
    if alive(int(cmd[2])):visit(cmd[2])
 
 func hotkey(e):
  if e.ctrl_pressed or e.alt_pressed:return false
  match e.keycode:
+  KEY_F10:toggle_cinematic();return true
+  KEY_BRACKETLEFT:change_speed(-1);return true
+  KEY_BRACKETRIGHT:change_speed(1);return true
   KEY_C:toggle_action();return true
   KEY_N:
    var i=next_player()
@@ -260,6 +294,7 @@ func hotkey(e):
   var n=code-KEY_0 if code>=KEY_0 and code<=KEY_9 else code-KEY_KP_0 if code>=KEY_KP_0 and code<=KEY_KP_9 else -1
   if n<0:continue
   n=9 if n==0 else n-1
+  if e.shift_pressed and n in [0,1]:n+=10
   if alive(n):visit(n)
   return true
  return false

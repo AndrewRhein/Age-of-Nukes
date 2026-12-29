@@ -57,7 +57,7 @@ func test():
  check(is_equal_approx(tank.frame.origin.x,2.) and is_equal_approx(tank.frame.origin.y,2.3) and tank.caster!=crowd.shadows,"Missing turret headings")
  # The dummy driver always reads back identity and transparent black.
  if DisplayServer.get_name()!="headless":
-  check(tank.caster.mesh.get_instance_transform(tank.shade).is_equal_approx(tank.frame),"Shadow lost the gun turn or step")
+  check(tank.caster.mesh.get_instance_transform(tank.caster.slot(tank.shade)).is_equal_approx(tank.frame),"Shadow lost the gun turn or step")
  var linked=0
  for child in crowd.get_children():
   if child is MultiMeshInstance3D and child.multimesh==foot.sheet.mesh and child.layers==1:linked+=1
@@ -73,13 +73,13 @@ func test():
    if px.g>.5:gun+=1
  check(hull>50 and gun>5 and hull<3500,"Empty or flooded hull/turret shadow")
  for i in range(1,2001):vis.remove(i)
- check(tank.caster.free.size()==1000 and foot.sheet.free.size()==1000,"Leaked places")
+ check(tank.caster.free.size()==1000 and foot.sheet.free.size()==1000 and tank.caster.used==0 and foot.sheet.used==0,"Leaked places")
  var plane=actor(2002,"fighter")
  crowd.present(plane,.1,1.)
  var jet=vis.objs[2002].place
  check(jet.caster!=crowd.shadows and crowd.flight_shadow(jet.body).g>1.,"Missing aircraft height")
  if DisplayServer.get_name()!="headless":
-  check(jet.caster.mesh.get_instance_custom_data(jet.shade).g>1.,"Missing airborne shadow offset")
+  check(jet.caster.mesh.get_instance_custom_data(jet.caster.slot(jet.shade)).g>1.,"Missing airborne shadow offset")
  vis.plant([3000,100.,100.,1,1.,1])
  check(vis.objs[3000].spots[0][0].paint==vis.grove.canopy(1),"Missing crown shadow")
  vis.remove(3000)
