@@ -682,7 +682,7 @@ func actions():
    title="Hero abilities"
    slots=["airstrike","stop","vision"]
    if group.size()==1 and hero_card_available() and hero_rank_for(unit) and g.state.hero.has("workday"):slots.append("communityWorkday")
-   suffix="Ready" if unit[23]==0 else "%d s"%ceili(unit[23]*.1)
+   suffix="Strike ready" if unit[23]==0 else "Strike %ds"%ceili(unit[23]*.1)
   elif unit[1] in ["fishing","trade","cargo"]:
    slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
    title="Civilian orders"

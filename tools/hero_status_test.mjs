@@ -7,9 +7,10 @@ const w=new World({players:[{name:'Blue',civ:1},{name:'Red',civ:2}],map:0,seed:1
 const p=w.players[0],q=w.players[1]
 const hero=w.owned.find(u=>u.i===0&&u.k==='president')
 const other=w.owned.find(u=>u.i===1&&u.k==='president')
-const core=({leadership,...status})=>status
+const core=({leadership,workday,...status})=>status
 assert.equal(brief(w,0).hero.leadership.level,1)
 assert(brief(w,0).hero.leadership.active)
+assert.deepEqual(brief(w,0).hero.workday,{remaining:0,cooldown:0,active:false,blocked:"Leadership level 2 required."})
 const expected={status:'field',focus:hero.id,hp:hero.max,max:hero.max,cd:0}
 assert.deepEqual(core(brief(w,0).hero),expected)
 assert.equal(brief(w,1).hero.focus,other.id)
@@ -24,6 +25,7 @@ hero.inside=carrier.id
 carrier.passengers.push(hero.id)
 assert.equal(heroStatus(w,0).status,'aboard')
 assert(!heroStatus(w,0).leadership.active)
+assert.equal(heroStatus(w,0).workday.blocked,'Select your own field hero.')
 assert.equal(heroStatus(w,0).focus,carrier.id)
 carrier.inside=airlift.id
 airlift.passengers.push(carrier.id)
@@ -38,6 +40,7 @@ assert.equal(heroStatus(w,0).focus,hero.id)
 // Lost/queued statuses must never select a rival HQ, reveal enemy cargo,
 // or claim a retraining order exists after a destroyed headquarters.
 hero.hp=0
+assert.equal(heroStatus(w,0).workday.blocked,'Select your own field hero.')
 assert.deepEqual(core(heroStatus(w,0)),{status:'lost',focus:p.hq.id})
 p.hq.q.push({k:'worker',left:27},{k:'president',left:135})
 assert.deepEqual(core(heroStatus(w,0)),{status:'training',focus:p.hq.id,remaining:162})

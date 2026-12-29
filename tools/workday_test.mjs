@@ -5,6 +5,7 @@ import {price} from '../engine/roster.mjs'
 import {brief} from '../engine/dispatch.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {clone} from '../engine/clone.mjs'
+import {Timeline} from '../engine/timeline.mjs'
 const setup={players:[{civ:0,team:1},{civ:1,team:1},{civ:2,team:2}],seed:301,map:0}
 const w=new World(setup,true),p=w.players[0],q=w.players[1]
 w.objs=w.players.map(v=>v.hq);w.owned=w.objs.slice()
@@ -28,6 +29,34 @@ assert(!invoke(0,worker));assert(!invoke(0,[hero,worker]));assert(!invoke(0,alli
 hero.job='move';assert(!invoke());assert.match(status().blocked,/Stop/)
 hero.job='idle';hero.hit=w.tick;assert(!invoke())
 hero.hit=w.tick-50
+// Relayed orders may arrive late. Rebuild from a checkpoint preceding the
+// command, then compare with a fresh client receiving the same timeline.
+{
+ const start=clone(w),timeline=new Timeline(0,100),predicted=clone(start)
+ const command={ids:[hero.id],kind:'up',what:'communityWorkday',x:0,y:0,target:0}
+ const item={seat:0,seq:1,nonce:'workday',stamp:100}
+ const advance=(game,until)=>{
+  while(game.tick<until){
+   for(const o of timeline.due(game.tick))game.command(o.seat,o.c)
+   game.step()
+  }
+  return game
+ }
+ advance(predicted,3)
+ const checkpoint=clone(predicted)
+ advance(predicted,20)
+ assert(!predicted.players[0].workday)
+ assert.equal(timeline.add(item,command),4)
+ assert.equal(timeline.add(item,command),-1)
+ timeline.rewind(3)
+ const corrected=advance(checkpoint,20)
+ timeline.rewind()
+ const rejoined=advance(start,20)
+ assert.deepEqual(corrected.players[0].workday,rejoined.players[0].workday)
+ assert.deepEqual(status(0,corrected),status(0,rejoined))
+ assert.equal(status(0,corrected).remaining,184)
+ assert.equal(status(0,corrected).cooldown,884)
+}
 assert(invoke());assert.equal(status().remaining,200);assert.equal(status().cooldown,900);assert(status().active)
 assert.equal(status(1).remaining,0);assert.equal(q.workday,undefined)
 const stamp={...p.workday}

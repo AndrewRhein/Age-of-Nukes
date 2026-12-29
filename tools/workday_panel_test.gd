@@ -11,6 +11,7 @@ class Ink extends CivicPanel.Ink:
 class Game extends CivicPanel.Town:
  func _init():
   hud=Ink.new()
+  for key in ["planes","town"]:vis.textures[key]=vis.textures.shared
   size=Vector2(1024,600)
   session.seat=0
   session.players=[]
@@ -52,7 +53,8 @@ func run():
  game.ensure_leader_catalog()
  var deck=Deck.new(game)
  deck.top=430
- var u=actor(),buttons=draw_buttons(deck,game,u)
+ var u=actor()
+ var buttons=draw_buttons(deck,game,u)
  check(buttons.size()==1,"Locked ability must be discoverable.")
  if buttons.size()!=1:quit(1);return
  var button=buttons[0]
