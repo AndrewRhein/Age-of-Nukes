@@ -28,7 +28,7 @@ export function scenarioPalette(version,civ,era){
  const units=(version===VERSION4?V4_UNITS:version===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS).map(k=>{
   const d=types[k]
   if(!d||d.b||d.tech||d.air||d.transient)throw Error('Invalid existing unit palette entry.')
-  return {...common(k),pop:d.pop||1,squadSize:d.squad||0,requiresGroup:!!d.squad,terrain:d.sea?'water':'land',
+  return {...common(k),pop:d.pop||1,squadSize:d.squad||0,requiresGroup:!!d.squad,terrain:d.sea?(version===VERSION4?'deep-water':'water'):'land',
    spacing:d.sea?version===VERSION4?(d.large?6:5):4:d.armor?3:1}
  })
  const result={version,sites,units,limitations:version>=VERSION3?

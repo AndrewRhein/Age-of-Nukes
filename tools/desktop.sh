@@ -68,6 +68,8 @@ node tools/scenario_v2_test.mjs
 node tools/scenario_v2_local_bridge_test.mjs
 node tools/scenario_v3_test.mjs
 node tools/scenario_v3_local_bridge_test.mjs
+node tools/scenario_v4_test.mjs
+node tools/scenario_v4_local_bridge_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
