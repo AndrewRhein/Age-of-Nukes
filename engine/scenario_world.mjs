@@ -191,7 +191,7 @@ function authoredAssets(w,s,units){
  for(const p of w.players)if(p.used>p.cap)throw Error('Seat '+(p.id+1)+' authored opening exceeds population capacity ('+p.used+'/'+p.cap+'). Add housing or remove units.')
  return {sites,units:people,...v4?{berths}:{}}
 }
-function fairness(w){
+export function scenarioFairness(w,strictExit=true){
  const n=w.n,nodes=w.objs.filter(o=>o.i===-1&&o.r!==undefined&&o.hp>0&&o.stock>0),rows=[]
  const fields=w.owned.filter(o=>o.k==='field'&&!o.build&&o.hp>0)
  for(const p of w.players){
@@ -206,7 +206,10 @@ function fairness(w){
     exit={i:p.id,k:'worker',x:at%n+.5,y:Math.floor(at/n)+.5};break
    }
   })
-  if(!exit)throw Error('Seat '+(p.id+1)+' headquarters has no reachable worker exit.')
+  if(!exit){
+   if(strictExit)throw Error('Seat '+(p.id+1)+' headquarters has no reachable worker exit.')
+   rows.push({seat:p.id,stock:[0,0,0],fields:0,nearest:[null,null,null],oilStock:p.pad?.stock??0,workerExit:false});continue
+  }
   const stock=[0,0,0],nearest=[null,null,null]
   for(const a of nodes){
    const d=Math.hypot(a.x-p.origin.x,a.y-p.origin.y)
@@ -252,7 +255,7 @@ export function applyScenarioWorld(w,s){
  }
  if(s.resources.length)w.recount()
  if(v2){
-  const assets=authoredAssets(w,s,units),balance=fairness(w)
+  const assets=authoredAssets(w,s,units),balance=scenarioFairness(w)
   if(s.template.fairStarts&&balance.warnings.length)throw Error('Fair starts: '+balance.warnings.join(' '))
   w.scenarioLayout={...assets,fairness:balance}
  }
