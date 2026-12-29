@@ -43,7 +43,7 @@ supplied revision from stale or mismatched edit requests; the caller must
 also discard asynchronous responses if its visible revision or request ID
 has changed. A client can keep an undo/redo stack of canonical revisions,
 batch an entire brush gesture into one operation list, and replace the
-current revision only when that request succeeds. For multiplayer, share the
+current revision only when that request succeeds. Use the separate [read-only revision comparison](SCENARIO_REVISION_COMPARE.md) to review the exact authored and actual opening changes before accepting a candidate. For multiplayer, share the
 final ordinary JSON file using the existing explicitly imported matching-file
 workflow. Transactions themselves are never sent to the relay.
 

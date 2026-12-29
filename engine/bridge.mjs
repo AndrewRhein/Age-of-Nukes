@@ -38,6 +38,7 @@ import {scenarioPalette} from './scenario_palette.mjs'
 import {applyScenario,ScenarioTransactionError} from './scenario_transactions.mjs'
 import {scenarioTemplates,scenarioTemplate} from './scenario_templates.mjs'
 import {scenarioTemplateOptions,configureScenarioTemplate} from './scenario_template_config.mjs'
+import {prepareScenarioComparison,compareScenarioRevisions,scenarioRevisionSnapshot,ScenarioComparisonError} from './scenario_compare.mjs'
 import {scenarioLint} from './scenario_lint.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS,ALPINE_PASS,alpinePlan} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
@@ -555,12 +556,12 @@ const CAPS=[12,8,6,4]
 let repeated=0
 // Validate actual terrain and objects, restoring the engine-wide dimensions
 // before returning. A preview may never change an active match's globals.
-function checkedScenario(input,preview=false,lint=false){
+function checkedScenario(input,preview=false,lint=false,comparison=false){
  if(w)throw Error('Leave the current match before editing a scenario.')
  const value=canonicalScenario(input),prior=N
  try{
   const world=new World(scenarioRoom(value.scenario,{watch:true}))
-  return {...value,...preview?{preview:scenarioPreview(world)}:{},...lint?{report:scenarioLint(world)}:{}}
+  return {...value,...preview?{preview:scenarioPreview(world)}:{},...lint?{report:scenarioLint(world)}:{},...comparison?{comparison:scenarioRevisionSnapshot(world)}:{}}
  }finally{useSize(prior)}
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
@@ -720,6 +721,22 @@ async function handle(m){
   if(room?.code&&!online)api('leave').catch(()=>{})
   if(online&&w?.win!==-1)forget()
   generation++;w=room=replay=tl=null;online=false;return
+ }
+ if(m.op==='scenario_compare'){
+  try{
+   if(w)throw new ScenarioComparisonError('request','Leave the current match before comparing scenarios.')
+   const prepared=prepareScenarioComparison(m.before,m.after,m.expectedBeforeHash,m.expectedAfterHash,m.detailLimit)
+   const {before,after}=prepared
+   let left,right
+   try{left=checkedScenario(before.canonical,false,false,true).comparison}
+   catch(e){throw new ScenarioComparisonError('before',e.message,before.hash,after.hash)}
+   if(before.hash===after.hash)right=left // one actual valid World is sufficient for equal canonical bytes
+   else try{right=checkedScenario(after.canonical,false,false,true).comparison}
+   catch(e){throw new ScenarioComparisonError('after',e.message,before.hash,after.hash)}
+   const report=compareScenarioRevisions(prepared,left,right)
+   scenarioResult(m,'compare',{ok:true,beforeHash:before.hash,afterHash:after.hash,report})
+  }catch(e){scenarioResult(m,'compare',{ok:false,stage:e.stage??'compare',error:String(e.message).slice(0,512),beforeHash:e.beforeHash??null,afterHash:e.afterHash??null})}
+  return
  }
  if(m.op==='scenario_lint'){
   try{const value=checkedScenario(m.scenario,false,true);scenarioResult(m,'lint',{ok:true,canonical:value.canonical,hash:value.hash,report:value.report})}
