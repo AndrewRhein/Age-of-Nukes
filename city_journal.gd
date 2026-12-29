@@ -128,12 +128,13 @@ func observe(packet:Dictionary):
  if scope!=next_scope or packet.has("correction") or latest_tick>tick:
   clear_history();scope=next_scope
  latest_tick=tick
- var types=g.db.get("types",{})
- var edge=int(g.vis.mapn) if g.vis else 0
- var incoming=packet.get("dispatch",[])
- if not incoming is Array or edge<=0:return
  for old in seen.keys():
   if tick-int(seen[old])>=100:seen.erase(old)
+ var incoming=packet.get("dispatch",[])
+ if not incoming is Array or incoming.is_empty() or not g.db is Dictionary:return
+ var types=g.db.get("types",{})
+ var edge=int(g.vis.mapn) if g.vis else 0
+ if edge<=0:return
  var changed=false
  for raw in incoming:
   if not raw is Dictionary:continue

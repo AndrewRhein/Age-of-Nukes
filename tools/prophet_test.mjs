@@ -17,6 +17,7 @@ const arena=(civ,extra={})=>{
 }
 const train=(w,i,tc)=>w.command(i,{kind:"train",what:"prophet",ids:[tc.id],x:0,y:0,target:0,queue:false})
 assert(!types.townCenter.train.includes("prophet"))
+assert.equal(types.prophet.pop,1)
 assert.equal(types.prophet.damage,0)
 assert.equal(types.prophet.range,0)
 assert.equal(types.prophet.facility,"townCenter")

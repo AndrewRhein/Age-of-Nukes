@@ -783,7 +783,10 @@ func check_guidance(game):
    if line not in canvas.labels or game.desk.FACE.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>layout.text_width:return false
   canvas.labels.clear()
   game.deck.tooltip(["info","Headquarters",rule])
-  if canvas.labels.is_empty() or canvas.labels[-1]!=rule:return false
+  # Command cards now wrap body text instead of clipping the full rule.
+  # Require every word in order and the title, not a single clipped line.
+  if canvas.labels.is_empty() or canvas.labels[0]!="Headquarters":return false
+  if " ".join(" ".join(canvas.labels.slice(1)).split(" ",false))!=" ".join(rule.split(" ",false)):return false
  game.session.victory="regicide"
  var row={"reason":"lost the command tank","kills":0,"lost":1,"buildings":0,"damage":0,"peak":5,"income":0,"spent":0,"launches":0,"intercepts":0}
  game.state={"tick":20,"win":1,"report":[row,row],"timeline":[]}

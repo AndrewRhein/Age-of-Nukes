@@ -27,6 +27,8 @@ node tools/depleted_patch_test.mjs
 node tools/watch_test.mjs
 node tools/clone_test.mjs
 node tools/bake_cache_test.mjs
+node tools/import_sources_test.mjs
+node tools/checks_import_retry_test.mjs
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
