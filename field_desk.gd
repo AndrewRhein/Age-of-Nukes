@@ -995,6 +995,7 @@ func manual_sections()->Array:
    ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
    ["FIND",finding_help()],
    ["GROUPS","Ctrl+number or Ctrl-click saves. Ctrl+Shift adds to the group; Shift selects in addition. Double-tap centers. Right-click a group slot clears it."],
+   ["CITY VIEWS","Click Views beside the group strip. Ctrl+Alt+1–4 or + saves the current camera; Alt+1–4 or click recalls it. Ctrl-click a view saves; right-click clears. Returning to Groups leaves all shortcuts available. Active player views keep the fixed zoom and reset each match."],
    ["CAMERA","Arrow keys, screen edges, middle drag or the minimap move the view. Space or P pauses a local match. F11 toggles fullscreen."],
    ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."]]},
   {"name":"Economy","rows":[

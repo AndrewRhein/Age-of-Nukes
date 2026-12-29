@@ -627,6 +627,7 @@ func draw_panel():
  map_controls()
  if g.watch.on():g.watch.draw()
  draw_group_strip()
+ if g.has_method("city_view_strip_rects"):draw_city_view_strip()
  if hover and not g.dragging and not g.showing_menu:tooltip(hover[2])
  if until>Time.get_ticks_msec():
   rect(x0+14,top-43,356,33,Color("101a1bed"))
@@ -674,7 +675,29 @@ func draw_group_strip():
   var hot=pressable(r,["control_group",key],["group_slot",title,description])
   frame(r,hot,count>0)
   center(str(key-KEY_0),r.position.x,r.position.y+13,r.size.x,11,GOLD if saved else Color("b0b1aa"))
-  center(str(count) if count>0 else "·" if saved else "–",r.position.x+1,r.position.y+25,r.size.x-2,10,IVORY if count>0 else Color("a7aaa3"))
+  center(str(count) if count>0 else "·" if saved else "–",r.position.x+1,r.position.y+25,r.size.x-2,9 if count>=1000 and r.size.x<26 else 10,IVORY if count>0 else Color("a7aaa3"))
+
+func draw_city_view_strip():
+ for item in g.city_view_strip_rects():
+  var r=item[0]
+  var action=item[1]
+  var slot=int(item[2])
+  if action=="toggle":
+   var title="Return to control groups" if g.city_views_open else "City camera views"
+   var hot=pressable(r,["city_view","toggle",-1],["city_view",title,"Switch the visible strip; all group and camera keys still work."])
+   frame(r,hot)
+   center("Groups" if g.city_views_open else "Views",r.position.x,r.position.y+21,r.size.x,10 if r.size.x<40 else 13,GOLD)
+   continue
+  var filled=g.city_views.positions.has(slot)
+  var title=("Save" if action=="save" else "City view")+" %d"%(slot+1)
+  var description="Remember this location; replaces the previous view." if action=="save" else "Empty. Use + to remember a location."
+  if action=="recall" and filled:
+   var point=g.city_views.positions[slot]
+   description="Saved position %.1f, %.1f · Click to recall."%[point.x,point.y]
+  var hot=pressable(r,["city_view",action,slot],["city_view",title,description])
+  frame(r,hot,filled and action=="recall")
+  center("+" if action=="save" else str(slot+1),r.position.x,r.position.y+(21 if action=="save" else 15),r.size.x,13,GOLD if filled or hot else IVORY)
+  if action=="recall":center("●" if filled else "·",r.position.x,r.position.y+26,r.size.x,10,GOLD if filled else Color("a7aaa3"))
 
 func chrome():
  var w=g.size.x
@@ -1404,6 +1427,18 @@ func cost_row(k,x,y,col):
   symbol(4,Rect2(x+69,y,23,23))
   txt(int(d.get("pop",1)),x+95,y+17,14,col)
 func tooltip(fields):
+ if fields[0]=="city_view":
+  var width=420.
+  var x=8.
+  var y=top-150.
+  var r=Rect2(x,y,width,106.)
+  box(r,Color("101c1df9"))
+  border(r,GOLD)
+  txt(fields[1],x+12,y+22,16,GOLD,width-24,TITLE)
+  txt(fields[2],x+12,y+43,13,IVORY,width-24,TEXT)
+  txt("Alt+1–4: recall · Ctrl+Alt+1–4: save",x+12,y+65,12,IVORY,width-24)
+  txt("Ctrl-click: save · Right-click a number: clear",x+12,y+85,12,OUT,width-24)
+  return
  if fields[0] in ["group_slot","group_toggle"]:
   var width=420.
   var x=8.
@@ -1417,7 +1452,7 @@ func tooltip(fields):
    txt(fields[2],x+12,y+43,13,IVORY,width-24,TEXT)
    txt("Click: select · Shift: add · Double-click: center",x+12,y+65,12,IVORY,width-24)
    txt("Ctrl: save · Ctrl+Shift: add to group · Right-click: clear",x+12,y+85,12,OUT,width-24)
-  else:txt("Number-key shortcuts still work when collapsed.",x+12,y+42,13,IVORY,width-24)
+  else:txt("Group keys still work; Views opens camera bookmarks.",x+12,y+42,13,IVORY,width-24)
   return
  if fields[0]=="crew":
   var r=fields[1]
