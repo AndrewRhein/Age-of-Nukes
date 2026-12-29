@@ -1,6 +1,7 @@
 extends RefCounted
-# Original abstract fantasy symbols and ground rings. Driven only by
-# confirmed local game snapshots; no speculative spell effects or assets.
+# Original local fantasy UI symbols, precise informational rings, and
+# textured organic effects driven only by confirmed snapshots.
+const MagicVFX=preload("res://magic_vfx.gd")
 const GOLD=Color("f0d58c")
 const INDIGO=Color("b8a7ff")
 const INK=Color("1b1845e8")
@@ -73,30 +74,18 @@ static func ring(g,pt,r,col,wide=1.5,filled=false):
  g.hud.draw_arc(Vector2.ZERO,radius,0,TAU,96,col,wide,true)
  g.hud.draw_set_transform(Vector2.ZERO)
 static func event(g,e,clock):
- var age=clampf((clock-float(e.t))/maxf(1.,float(e.end-e.t)),0.,1.)
- if age>=1.:return
+ if not e.kind in SPELLS:return
+ var age=(clock-float(e.t))/maxf(1.,float(e.end-e.t))
+ if age<0. or age>=1.:return
  var color=spell_color(e.kind)
- var opacity=sin(PI*(.12+.88*age))
  var center=Vector2(e.x,e.y)
- ring(g,center,float(e.radius),Color(color,opacity*.8),2.,true)
- ring(g,center,float(e.radius)*(.2+.8*age),Color(color,opacity),2.)
- for j in 6:
-  var angle=TAU*j/6.+age*.64
-  var pt=center+Vector2(cos(angle),sin(angle))*float(e.radius)*(.38+.42*age)
-  if g.on_screen(pt,25):
-   var glyph=g.screen(pt);var r=clampf(8.*g.zoom,4.,12.);var tint=Color(color,opacity)
-   if e.kind=="invokerTide":
-    # A flowing wave crest rather than the land diamond sigil.
-    var points=PackedVector2Array()
-    for k in 9:points.append(glyph+Vector2((k-4)*r*.35,sin(k*PI*.25+age*TAU)*r*.42))
-    g.hud.draw_polyline(points,tint,2.,true)
-    g.hud.draw_arc(glyph,r*.75,PI*.12,PI*.88,18,tint,1.2,true)
-   elif e.kind=="invokerMend":
-    # A luminous four-petal symbol that grows with the confirmed mend.
-    g.hud.draw_arc(glyph,r,0,TAU,24,tint,1.4,true)
-    g.hud.draw_polyline(PackedVector2Array([glyph-Vector2(r*.7,0),glyph+Vector2(r*.7,0)]),tint,2.,true)
-    g.hud.draw_polyline(PackedVector2Array([glyph-Vector2(0,r*.7),glyph+Vector2(0,r*.7)]),tint,2.,true)
-   else:sigil(g.hud,glyph,r,tint)
+ var opacity=sin(PI*(.12+.88*age))
+ # One restrained informational area cue; the actual artwork is the
+ # layered textured burst, not a filled disc or a set of geometric glyphs.
+ ring(g,center,float(e.radius),Color(color,opacity*.28),1.25)
+ var size=clampf(28.284*float(g.zoom)*float(e.radius)*1.35,68.,255.)
+ var seed=int(e.t)+roundi(float(e.x)*31.+float(e.y)*17.)
+ MagicVFX.burst(g.hud,g.screen(center),size,e.kind,age,MagicVFX.quality(g),seed)
 static func draw(g,over_field):
  if not local(g):return
  # All rows are already visibility-filtered; own markers and installed
@@ -108,11 +97,24 @@ static func draw(g,over_field):
   var f=faith(u);var s=sanctuary(u);var point=Vector2(u[3],u[4])
   if f and g.on_screen(point,36):
    sigil(g.hud,g.screen(point,1.8),clampf(12.*g.zoom,8.,16.),GOLD)
-   if f.cast:ring(g,Vector2(f.cast.x,f.cast.y),float(f.options[f.cast.kind].radius),spell_color(f.cast.kind),1.8,true)
+   if f.cast:
+    var target=Vector2(f.cast.x,f.cast.y)
+    var radius=float(f.options[f.cast.kind].radius)
+    ring(g,target,radius,spell_color(f.cast.kind),1.8,true)
+    # This is an already confirmed concentration, not a success preview.
+    # The bright full burst is drawn only from the completion event.
+    var clock=clampf(float(g.motion.cursor),float(f.cast.start),float(g.state.tick))
+    var progress=clampf((clock-float(f.cast.start))/maxf(1.,float(f.cast.end-f.cast.start)),0.,1.)
+    if g.on_screen(target,120.):
+     MagicVFX.channel(g.hud,g.screen(target),clampf(28.284*float(g.zoom)*radius*1.2,62.,220.),f.cast.kind,progress,clock,MagicVFX.quality(g),int(id))
   elif s.get("active",false) and g.on_screen(point,200):
    sigil(g.hud,g.screen(point,2.),clampf(12.*g.zoom,8.,16.),INDIGO)
    if id in g.selected:ring(g,point,float(s.radius),Color(INDIGO,.65),1.5,true)
- for e in g.state.get("invocationEvents",[]):
+ var events=g.state.get("invocationEvents",[])
+ # Valid local casts already have tightly bounded concurrency. Retain the
+ # newest confirmed events and bound work even under malformed/test input.
+ for j in range(maxi(0,events.size()-MagicVFX.MAX_EVENTS),events.size()):
+  var e=events[j]
   if g.on_screen(Vector2(e.x,e.y),200):event(g,e,clampf(float(g.motion.cursor),float(e.t),float(g.state.tick)))
  if not over_field or g.chatting or g.desk.page!="" or g.results_tab>=0 or g.intent not in SPELLS:return
  var u=selected(g,"invoker")

@@ -29,12 +29,15 @@ class DrawSpy:
  var rings=0
  var circles=0
  var lines=0
+ var textures=[]
+ func draw_texture_rect_region(texture,rect,src,tint,_transpose=false,_clip=true):textures.append([texture.resource_path,rect,src,tint])
  func draw_set_transform(_p,_a=0.,_s=Vector2.ONE):pass
  func draw_arc(_p,_r,_a,_b,_n,_c,_w=1.,_aa=false):rings+=1
  func draw_circle(_p,_r,_c):circles+=1
  func draw_polyline(_p,_c,_w=1.,_aa=false):lines+=1
 class PaintGame:
  var hud=DrawSpy.new()
+ var vis={"throttle":false}
  var zoom=1.
  func screen(v,_h=0.):return v*20.
  func on_screen(_v,_pad):return true
@@ -154,14 +157,19 @@ func run():
   g.state.invocationEvents=[{"kind":"invokerStone","x":100,"y":100,"radius":4,"t":20,"end":64}]
   g.hud.queue_redraw();await process_frame;await process_frame
   g.state.erase("invocationEvents")
- # A spy checks that the actual confirmed event helper draws rings and
- # glyphs, and an expired event produces no drawing.
+ # The actual confirmed event now paints detailed original textured
+ # particles. One subtle ring remains an area cue, not the main artwork.
  var spy=PaintGame.new();var e={"kind":"invokerHush","x":100,"y":100,"radius":4,"t":20,"end":64}
- Paint.event(spy,e,30);check(spy.hud.rings>=8 and spy.hud.lines>=6,"Confirmed spell produced no distinct ornamental VFX")
- for kind in ["invokerTide","invokerMend"]:
-  e.kind=kind;var rings=spy.hud.rings;Paint.event(spy,e,30);check(spy.hud.rings>rings,"New confirmed event omitted")
+ Paint.event(spy,e,30);check(spy.hud.rings==1 and spy.hud.textures.size()>=10,"Confirmed spell lacks detailed textured VFX")
+ var prior=spy.hud.textures.duplicate()
+ for kind in ["invokerStone","invokerTide","invokerMend"]:
+  spy.hud=DrawSpy.new();e.kind=kind;Paint.event(spy,e,30)
+  check(spy.hud.rings==1 and spy.hud.textures.size()>=10 and spy.hud.textures!=prior,"Confirmed invocation lacks distinct real stamped art")
+  prior=spy.hud.textures.duplicate()
  check(Paint.spell_color("invokerTide")!=Paint.spell_color("invokerMend"),"New effect palettes indistinguishable")
- var old=spy.hud.rings;Paint.event(spy,e,64);check(spy.hud.rings==old,"Expired spell effect still drawn")
+ var old=spy.hud.textures.size();Paint.event(spy,e,64);check(spy.hud.textures.size()==old,"Expired spell effect still drawn")
+ spy.hud=DrawSpy.new();spy.vis.throttle=true;Paint.event(spy,e,30)
+ check(spy.hud.textures.size()>0 and spy.hud.textures.size()<old,"Low graphics lost core effect or failed to cap texture layers")
  # Stale/legacy/nonlocal controls and charter protection preview.
  g.size=Vector2(1024,600);var inv=magician();var buttons=await draw(g,inv);g.sent.clear();g.selected=[1];click(g,buttons[0]);check(g.sent.is_empty(),"Stale selection began targeting")
  buttons=await draw(g,inv);g.session.online=true;click(g,buttons[0]);check(not g.intent and g.sent.is_empty(),"Online target mode leaked")

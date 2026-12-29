@@ -1,5 +1,6 @@
 extends RefCounted
-# Original local power art: geometric gem/arc motifs, no imported spell art.
+# Original local power UI and confirmed textured fantasy effects.
+const MagicVFX=preload("res://magic_vfx.gd")
 const GOLD=Color("ecc883")
 const TEXT=Color("eef4f5")
 const DIM=Color("a1b7c2")
@@ -85,27 +86,19 @@ static func panel(desk):
 static func effect(g):
  if not available(g) or g.showing_menu:return
  var event=g.state.powerbook.get("event",{})
- if event.is_empty():return
- var age=float(g.state.tick-int(event.tick))
- if age<0. or age>=24.:return
- var c=COLORS.get(str(event.key),GOLD)
- var t=age/24.
- for marker in event.markers:
+ if event.is_empty() or not event.key in EXPANDED_KEYS:return
+ var server_age=float(g.state.tick-int(event.tick))
+ if server_age<0. or server_age>=24.:return
+ # Sample the existing paused/rewind-aware presentation cursor while
+ # clamping to the confirmed snapshot. The actual event lifetime is unchanged.
+ var age=clampf(float(g.motion.cursor)-float(event.tick),0.,server_age)
+ var size=clampf(82.*float(g.zoom),58.,146.)
+ var low=MagicVFX.quality(g)
+ for j in mini(event.markers.size(),MagicVFX.MAX_MARKERS):
+  var marker=event.markers[j]
   var pos=g.screen(Vector2(float(marker[0]),float(marker[1])))
   if pos.x<0. or pos.x>g.size.x or pos.y<40. or pos.y>g.size.y-g.panel_y:continue
-  var fade=1.-t
-  g.hud.draw_arc(pos,16.+34.*t,0,TAU,48,Color(c,fade*.9),2.,true)
-  g.hud.draw_arc(pos,9.+22.*t,t*TAU,t*TAU+PI*1.5,32,Color(c,fade*.55),1.5,true)
-  for j in 8:
-   var a=TAU*float(j)/8.+t*.7
-   var spark=pos+Vector2(cos(a),sin(a)*.65)*(10.+29.*t)
-   if event.key=="workshop":
-    var d=Vector2(cos(a),sin(a))*3.*fade
-    g.hud.draw_line(spark-d,spark+d,Color(c,fade),2.,true)
-   elif event.key=="wayfarer":
-    var d=3.*fade
-    g.hud.draw_colored_polygon(PackedVector2Array([spark+Vector2(0,-d),spark+Vector2(d,0),spark+Vector2(0,d),spark+Vector2(-d,0)]),Color(c,fade))
-   else:g.hud.draw_circle(spark,2.6*fade,Color(c,fade))
+  MagicVFX.burst(g.hud,pos,size,str(event.key),age/24.,low,int(event.tick)+j*137)
 
 # The two branch columns retain the dependency path at 1024 x 600.
 # Every effect, lock, cost and timer remains visible without scrolling.

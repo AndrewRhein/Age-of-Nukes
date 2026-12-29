@@ -1,4 +1,5 @@
 extends RefCounted
+const MagicVFX=preload("res://magic_vfx.gd")
 # A small decorative shimmer around a confirmed active civilian Workday.
 # It is local to the owner, not the mentoring area, a range indicator,
 # an inferred activation, or a reveal of someone else's private ability.
@@ -26,19 +27,4 @@ static func draw(g):
  var zoom=clampf(g.zoom,.65,2.8)
  # Clock is the game's existing pausable presentation clock. Never
  # accrue or replay local particles as a match rewinds or resumes.
- var phase=g.visual_clock*TAU*.62
- var radius=zoom*(14.+1.3*sin(phase))
- var teal=Color(.35,.91,.84,.68)
- var gold=Color(1.,.86,.46,.75)
- g.hud.draw_set_transform(center,0.,Vector2(1.,.5))
- g.hud.draw_arc(Vector2.ZERO,radius,phase,phase+PI*.76,24,teal,maxf(1.,zoom*1.25),true)
- g.hud.draw_arc(Vector2.ZERO,radius,phase+PI,phase+PI*1.76,24,gold,maxf(1.,zoom),true)
- g.hud.draw_set_transform(Vector2.ZERO)
- # A bounded handful of tiny floating motes makes the active state
- # readable at normal field zoom without implying a gameplay boundary.
- var count=3 if g.vis.throttle else 5
- for i in count:
-  var a=phase+TAU*float(i)/count
-  var pt=center+Vector2(cos(a)*radius,sin(a)*radius*.5-(4.+2.*sin(a*2.+phase))*zoom)
-  var color=teal if i%2==0 else gold
-  g.hud.draw_circle(pt,maxf(1.,zoom*1.25),color)
+ MagicVFX.aura(g.hud,center,clampf(54.*zoom,36.,118.),g.visual_clock,MagicVFX.quality(g))
