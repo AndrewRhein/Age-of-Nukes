@@ -5,6 +5,7 @@ export const CAP=8,MINUTE=600
 export const POWERS=Object.freeze({
  civicRelief:{cost:2,cooldown:900,supplies:[140,100,0,0,0]},
  civicSettlers:{cost:1,cooldown:1200,workers:3},
+ civicRenewal:{cost:3,cooldown:1500,sites:4,fraction:.25},
 })
 export const seatOfGovernment=u=>u&&u.hp>0&&!u.build&&!u.plan&&['hq','townCenter'].includes(u.k)
 export const housingRoom=p=>Math.max(0,p.cap-p.used-p.pending)
@@ -16,6 +17,10 @@ export function rate(p){
  // Existing housing supports more credits; empty office spam does not.
  return Math.min(4,1+Math.floor((homes+business)/6))
 }
+// Municipal renewal restores civilian services, never military units,
+// defensive buildings, government seats or unfinished plans.
+const CIVILIAN_SITES=new Set(['home','flats','office','farm','lumber','mine','market','university'])
+const damagedSite=(u,p)=>u.i===p.id&&u.hp>0&&u.hp<u.max&&!u.build&&!u.plan&&CIVILIAN_SITES.has(u.k)
 const initial=()=>({credits:0,carry:0,ready:{}})
 const state=p=>p.civic??=initial()
 export function advance(w,p){
@@ -34,6 +39,7 @@ export function blocked(w,p,key,s=p.civic??initial()){
  if(remaining)return 'Ready in '+Math.ceil(remaining/10)+' seconds.'
  if(s.credits<power.cost)return 'Need '+power.cost+' civic credit'+(power.cost===1?'':'s')+'.'
  if(key==='civicSettlers'&&housingRoom(p)<1)return 'Housing full, including queued workers.'
+ if(key==='civicRenewal'&&!w.owned.some(u=>damagedSite(u,p)))return 'No damaged completed civilian services.'
  return ''
 }
 export function report(w,p){
@@ -58,6 +64,12 @@ export function invoke(w,p,seat,key){
    w.results?.earn(p.id,r,amount)
   })
   w.note(p.id,'Civilian relief arrived: 140 Food and 100 Timber.')
+ }else if(key==='civicRenewal'){
+  // Prefer the most damaged sites, with a stable ID tie-break; repair only
+  // a bounded number and never overheal. The normal economy still matters.
+  const sites=w.owned.filter(u=>damagedSite(u,p)).sort((a,b)=>a.hp*b.max-b.hp*a.max||a.id-b.id).slice(0,power.sites)
+  for(const site of sites)site.hp=Math.min(site.max,site.hp+Math.ceil(site.max*power.fraction))
+  w.note(p.id,'Municipal renewal restored '+sites.length+' civilian site'+(sites.length===1?'':'s')+'.')
  }else{
   const count=Math.min(power.workers,s.credits,housingRoom(p))
   used=0
