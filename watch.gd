@@ -254,7 +254,7 @@ func draw():
  var r=area()
  d.box(r,Color("0c161cf0"))
  d.border(r,GOLD)
- d.txt("Players",r.position.x+10,r.position.y+19,15,GOLD,150,d.TITLE)
+ d.txt("Race lead %d%%"%g.state.prosperity.leaderPercent if g.state.has("prosperity") else "Players",r.position.x+10,r.position.y+19,15,GOLD,150,d.TITLE)
  # Always reachable, even when the player table is folded.
  var cinema=Rect2(r.end.x-160,r.position.y+3,129,20)
  var hot_cinema=d.pressable(cinema,["watch","cinematic"],["info","Clean view   ·   F10","Hide match interface for recording. F10 or Esc restores it. C toggles the camera director; [ and ] adjust speed. Shift+1 / Shift+2 visit seats 11 and 12. Ctrl+1–4 save views; Alt+1–4 recall."])
@@ -279,7 +279,7 @@ func draw():
   if save_hot:d.box(save,Color("3b524e"))
   d.center("+",save.position.x,save.position.y+16,save.size.x,15,GOLD if save_hot else IVORY)
  if not shown:return
- var cols=[[166.,44.,"Pop"],[210.,38.,"Army"],[248.,38.,"City"],[286.,36.,"Lost"]]
+ var cols=[[166.,44.,"Pop"],[210.,38.,"Army"],[248.,38.,"City"],[286.,36.,"Race" if g.state.has("prosperity") else "Lost"]]
  y+=VIEW_ROW
  for c in cols:d.right(c[2],r.position.x+c[0],y+11,c[1],11,DIM)
  y+=18
@@ -299,7 +299,7 @@ func draw():
   if dead:d.right("Out",r.position.x+166,y+16,44,13,DIM)
   else:
    for j in 3:d.right(str(int([row[3],row[6],row[7]][j])),r.position.x+cols[j][0],y+16,cols[j][1],14,IVORY)
-  d.right(str(int(row[8])),r.position.x+cols[3][0],y+16,cols[3][1],14,DIM if dead else IVORY)
+  d.right("%d%%"%g.desk.race_percent(i) if g.state.has("prosperity") else str(int(row[8])),r.position.x+cols[3][0],y+16,cols[3][1],14,DIM if dead else IVORY)
   y+=ROW
  var b=Rect2(r.position.x+6,y+4,W-12,25)
  var hot=d.pressable(b,["watch","action"],["info","Follow the action   ·   C","The camera goes to the biggest fight. Moving the map yourself switches it off."])
