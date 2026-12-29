@@ -60,5 +60,28 @@ again('A script that reads the engine',()=>put('tools/paint.mjs',"import {writeF
 again('The engine it reads',()=>put('engine/rules.mjs','export const bonus=3\n'),'CB cb 3 true true3')
 const fresh=bake({BAKE_FRESH:'1'})
 assert(!fresh.reused&&fresh.slow,'A fresh bake reused something')
+// The shared art job writes a generated engine module. National jobs import
+// that module at startup; they must not start while it is being replaced.
+fs.copyFileSync(fileURLToPath(new URL('./bake.mjs',import.meta.url)),path.join(dir,'tools/bake.mjs'))
+put('engine/sim.mjs','export const types={},maps=[],nations=[],builtIn=0,price=()=>0,ages=[],res=[],colors=[],QUEUE_LIMIT=15')
+put('engine/doctrine.mjs','export const spec=()=>({}),offered=()=>true,doctrine=()=>({})')
+put('engine/civs.mjs','export const civs=[]')
+put('tools/model_index.mjs','export const writeModelIndex=()=>{}')
+put('tools/civ_join.mjs','export const joinCivs=()=>{}')
+put('vehicle-models/one/nation.mjs','')
+put('vehicle-models/two/nation.mjs','')
+put('engine/shared.mjs','export const ready=false')
+put('tools/bake_shared.mjs',`import fs from 'node:fs'
+fs.writeFileSync('engine/shared.mjs','')
+await new Promise(resolve=>setTimeout(resolve,400))
+fs.writeFileSync('engine/shared.mjs','export const ready=true')
+fs.writeFileSync('.bake-shared.json',JSON.stringify({catalog:{},rounds:[],meshes:0}))
+`)
+put('tools/bake_nation.mjs',`import assert from 'node:assert/strict'
+import {ready} from '../engine/shared.mjs'
+assert(ready,'Started national bake before shared module completed')
+`)
+const ordered=spawnSync(process.execPath,['tools/bake.mjs'],{cwd:dir,encoding:'utf8',env:{...process.env,NATIONS:'',CIVS:'none'}})
+assert.equal(ordered.status,0,ordered.stderr)
 fs.rmSync(dir,{recursive:true})
-console.log('Pass: finished art is reused only while its models, scripts and numbers are the same')
+console.log('Pass: finished art is reused only while its models, scripts and numbers are the same; shared output precedes national jobs')
