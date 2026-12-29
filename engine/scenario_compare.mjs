@@ -7,7 +7,7 @@ const SHA=/^[a-f0-9]{64}$/,resourceKinds=['food','timber','steel','oil'],brushNa
 const json=v=>JSON.stringify(v),same=(a,b)=>json(a)===json(b)
 const text=(x,y)=>x<y?-1:x>y?1:0
 export class ScenarioComparisonError extends Error{
- constructor(stage,message,beforeHash=null,afterHash=null){super(message);this.stage=stage;this.beforeHash=beforeHash;this.afterHash=afterHash}
+ constructor(stage,message,beforeHash=null,afterHash=null){super(String(message).slice(0,512));this.stage=stage;this.beforeHash=beforeHash;this.afterHash=afterHash}
 }
 export function prepareScenarioComparison(before,after,expectedBeforeHash,expectedAfterHash,detailLimit=16){
  if(!Number.isInteger(detailLimit)||detailLimit<0||detailLimit>MAX_COMPARE_DETAILS)throw new ScenarioComparisonError('request','Detail limit must be a whole number from 0 to 32.')
@@ -40,6 +40,7 @@ export function scenarioRevisionSnapshot(w){
 class TileMask{
  constructor(edge){this.edge=edge;this.bits=new Uint8Array(Math.ceil(edge*edge/8));this.count=0;this.minX=edge;this.minY=edge;this.maxX=-1;this.maxY=-1}
  mark(x,y){
+  if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=this.edge||y>=this.edge)throw Error('Comparison tile is outside the validated map dimensions.')
   const j=x+y*this.edge,at=j>>3,bit=1<<(j&7)
   if(this.bits[at]&bit)return
   this.bits[at]|=bit;this.count++
@@ -161,7 +162,7 @@ const totals=rows=>resourceKinds.map(kind=>{
  return {kind,count:matches.reduce((n,r)=>n+r[3],0),stock:matches.reduce((n,r)=>n+r[4],0)}
 })
 function actualResources(a,b,limit){
- const before=totals(a.resources),after=totals(b.resources),resourceTotals=before.map((v,i)=>({kind:v.kind,beforeCount:v.count,afterCount:after[i].count,beforeStock:v.stock,afterStock:after[i].stock}))
+ const before=totals(a.resources),after=totals(b.resources),resourceTotals=before.map((v,i)=>({kind:v.kind,beforeCount:v.count,afterCount:after[i].count,countDelta:after[i].count-v.count,beforeStock:v.stock,afterStock:after[i].stock,stockDelta:after[i].stock-v.stock}))
  if(a.edge!==b.edge)return {comparable:false,reason:'different map dimensions',resourceTotals}
  return {comparable:true,resourceTotals,...rowsDiff(a.resources,b.resources,r=>tileKey(r)+':'+r[2],tile0,a.edge,limit)}
 }
@@ -170,8 +171,9 @@ export function compareScenarioRevisions(prepared,left,right){
  if(left.edge!==before.n||right.edge!==after.n)throw new ScenarioComparisonError('compare','Validated map dimensions do not match the revisions.',before.hash,after.hash)
  const oldObjectives=a.triggers?.objectives??[],newObjectives=b.triggers?.objectives??[],oldTriggers=a.triggers?.triggers??[],newTriggers=b.triggers?.triggers??[]
  const report={version:1,sameHash:before.hash===after.hash,detailLimit,detailsTruncatedForBudget:false,
-  before:{hash:before.hash,version:a.version,edge:before.n,seatCount:a.seats.length},
-  after:{hash:after.hash,version:b.version,edge:after.n,seatCount:b.seats.length},
+  before:{hash:before.hash,version:a.version,edge:before.n,seatCount:a.seats.length,humanCount:a.seats.filter(p=>!p.bot).length},
+  after:{hash:after.hash,version:b.version,edge:after.n,seatCount:b.seats.length,humanCount:b.seats.filter(p=>!p.bot).length},
+  validation:{worlds:left===right?1:2},
   alignment:{authoredEdge:edge,actualComparable:before.n===after.n},
   fields:{metadata:fieldDiff(metadata(a),metadata(b)),template:fieldDiff(template(a),template(b)),rules:fieldDiff(a.rules,b.rules)},
   seats:indexedDiff(a.seats.map(seat),b.seats.map(seat),(old,next)=>({fields:old&&next?fieldDiff(old,next):[]})),
@@ -181,12 +183,19 @@ export function compareScenarioRevisions(prepared,left,right){
   sites:rowsDiff((a.sites??[]).map(r=>[...r.slice(0,4),r[4]??0]),(b.sites??[]).map(r=>[...r.slice(0,4),r[4]??0]),anchorKey,tile2,edge,detailLimit),
   units:rowsDiff((a.units??[]).map(r=>[...r.slice(0,4),r[4]??null]),(b.units??[]).map(r=>[...r.slice(0,4),r[4]??null]),anchorKey,tile2,edge,detailLimit),
   berths:berthDiff(a.berths??[],b.berths??[],edge,detailLimit),
-  triggerDocument:{beforeVersion:a.triggers?.version??null,afterVersion:b.triggers?.version??null},
+  triggerDocument:{beforeVersion:a.triggers?.version??null,afterVersion:b.triggers?.version??null,changed:(a.triggers?.version??null)!==(b.triggers?.version??null)},
   objectives:keyedDiff(oldObjectives,newObjectives,detailLimit),objectiveOrder:orderDiff(oldObjectives,newObjectives),
   triggers:keyedDiff(oldTriggers,newTriggers,detailLimit),triggerOrder:orderDiff(oldTriggers,newTriggers),
   regions:keyedDiff(a.triggers?.regions??[],b.triggers?.regions??[],detailLimit,edge),
   actual:{starts:indexedDiff(left.bases,right.bases),terrain:actualTerrain(left,right,detailLimit),neutralResources:actualResources(left,right,detailLimit)}
  }
+ report.summary={versionChanged:a.version!==b.version,triggerVersionChanged:report.triggerDocument.changed,
+  metadataFields:report.fields.metadata.length,templateFields:report.fields.template.length,ruleFields:report.fields.rules.length,seatChanges:report.seats.length,
+  authoredTerrainTiles:report.terrain.mask.changedTiles,resourceChanges:report.resources.changeRecords,removalChanges:report.removals.changeRecords,
+  siteChanges:report.sites.changeRecords,unitChanges:report.units.changeRecords,berthRowsAdded:report.berths.addedRows,berthRowsRemoved:report.berths.removedRows,
+  objectiveChanges:report.objectives.changeRecords,triggerChanges:report.triggers.changeRecords,regionChanges:report.regions.changeRecords,
+  objectiveOrderChanged:report.objectiveOrder.changed,triggerOrderChanged:report.triggerOrder.changed,
+  actualStartChanges:report.actual.starts.length,actualTerrainTiles:report.actual.terrain.mask?.changedTiles??null,actualNeutralChanges:report.actual.neutralResources.changeRecords??null}
  // Preserve all exact counts and bitsets even on a maximally verbose
  // trigger revision. Samples are optional; deterministically drop them
  // together if the complete report ever crosses its independent bound.

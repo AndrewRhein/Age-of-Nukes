@@ -750,7 +750,7 @@ async function handle(m){
    catch(e){throw new ScenarioComparisonError('after',e.message,before.hash,after.hash)}
    const report=compareScenarioRevisions(prepared,left,right)
    scenarioResult(m,'compare',{ok:true,beforeHash:before.hash,afterHash:after.hash,report})
-  }catch(e){scenarioResult(m,'compare',{ok:false,stage:e.stage??'compare',error:e.message,beforeHash:e.beforeHash??null,afterHash:e.afterHash??null})}
+  }catch(e){scenarioResult(m,'compare',{ok:false,stage:e.stage??'compare',error:String(e.message).slice(0,512),beforeHash:e.beforeHash??null,afterHash:e.afterHash??null})}
   return
  }
  if(m.op==='scenario_lint'){
