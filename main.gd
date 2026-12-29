@@ -2,6 +2,7 @@ extends Node3D
 const Visuals=preload("res://visuals.gd")
 const Diagonal=preload("res://diagonal.gd")
 const Blast=preload("res://blast.gd")
+const InvokerPaint=preload("res://invoker_paint.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
 const LIGHT=Color("e4edea")
@@ -3645,6 +3646,14 @@ func order(pt,id):
   deck.flash("Select a friendly unit to "+intent+".")
   return
  if not one() or not own(one()):return
+ if intent in InvokerPaint.SPELLS:
+  var inv=InvokerPaint.selected(self,"invoker")
+  if not inv or not InvokerPaint.faith(inv):intent="";return
+  var why=InvokerPaint.target_reason(self,inv,intent,pt)
+  if why:deck.flash(why);return
+  give("up",intent,pt,0,0,false)
+  intent=""
+  return
  if intent=="airstrike":
   var hero=one()
   if hero[1]!="president":intent="";return
@@ -4249,6 +4258,7 @@ func paint():
   var radius=objective.radius*sqrt(2.)*20.*zoom
   draw_hill(hud,screen(Vector2(objective.x,objective.y)),radius,radius*.5,false)
  if state.has("commandTanks"):draw_command_tanks()
+ InvokerPaint.draw(self,over_field)
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
  if dragging:
@@ -4279,6 +4289,12 @@ func paint():
     diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
   else:deck.ghost(s,ok,estimate)
  var note="Reconnecting…" if state.reconnecting else ("Place "+deck.name_for(place)+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
+ if not state.reconnecting and intent in InvokerPaint.SPELLS and not chatting:
+  var inv=InvokerPaint.selected(self,"invoker")
+  if inv and InvokerPaint.faith(inv):
+   var f=InvokerPaint.faith(inv)
+   var why=InvokerPaint.target_reason(self,inv,intent,at(on_field(mouse)))
+   note=why if why else "%s · %d Faith · Left-click ground · Esc cancels"%[InvokerPaint.NAMES[intent],int(f.options[intent].cost)]
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:

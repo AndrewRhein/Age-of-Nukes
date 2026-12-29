@@ -1,4 +1,5 @@
 extends RefCounted
+const InvokerPaint=preload("res://invoker_paint.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 # Shared draw and hit-test layout for the desktop command panel.
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
@@ -316,6 +317,13 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
+ if k in InvokerPaint.ORDERS:
+  InvokerPaint.icon(h,k,r,dim)
+  return
+ if k=="invoker":
+  icon("worker",r,civ,dim)
+  InvokerPaint.sigil(h,r.position+Vector2(r.size.x*.78,r.size.y*.24),r.size.x*.19,InvokerPaint.GOLD if not dim else FAINT)
+  return
  if k=="buildPriority":
   icon("construction",r,civ,dim)
   var active=bool(unit[37]) if unit and unit.size()>37 else false
@@ -418,6 +426,7 @@ func name_for(k,civ=-1):
   if not m:return ("Buy " if k.begins_with("buy") else "Sell ")+label
   if k.begins_with("buy"):return "Buy %d %s for %d Money"%[int(m.lot),label,int(m.buy[ri])]
   return "Sell %d %s for %d Money"%[int(m.lot),label,int(m.sell[ri])]
+ if k in InvokerPaint.NAMES:return InvokerPaint.NAMES[k]
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
@@ -479,6 +488,15 @@ func priority_available(u):
  return u and u.size()>37 and u[37] is bool and u[9]>0 and u[7]>0 and g.own(u) and not g.watch.on() and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
 func order_blocked(k):
+ if k in InvokerPaint.ORDERS:
+  var charter=k in ["sanctuaryCharter","sanctuaryCancel"]
+  var current=InvokerPaint.selected(g,"university" if charter else "invoker")
+  if not current or group.size()!=1 or not unit or int(unit[0])!=int(current[0]):return "Select one eligible local civilian site or Invoker."
+  if charter:
+   var s=InvokerPaint.sanctuary(current)
+   return str(s.get("cancel" if k=="sanctuaryCancel" else "blocked","Unavailable"))
+  var f=InvokerPaint.faith(current)
+  return str(f.get("cancel","Unavailable") if k=="invokerCancel" else f.get("options",{}).get(k,{}).get("blocked","Unavailable"))
  if k=="buildPriority":
   if group.size()!=1 or g.selected.size()!=1 or not priority_available(unit) or not g.selected.has(int(unit[0])) or not priority_available(g.units.get(int(unit[0]))):return "Select one unfinished civilian project."
  if k=="communityWorkday":
@@ -754,6 +772,19 @@ func actions():
   elif group.size()==1 and priority_available(unit):
    slots=["clear","demolition","buildPriority"]
    title="Construction"
+  elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.sanctuary(unit) and not unit[9] and not g.over():
+   slots=unit[17].duplicate() if unit[17] else ["clear"]
+   if "invoker" in slots:slots.append("rally")
+   slots.append("demolition")
+   slots.append("sanctuaryCharter")
+   var s=InvokerPaint.sanctuary(unit)
+   if s.left>0:slots.append("sanctuaryCancel")
+   title="Sanctuary"
+   suffix="Open" if s.active else "Installing" if s.left>0 else "Charter"
+  elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.faith(unit) and not g.over():
+   slots=["invokerHush","invokerStone","invokerCancel","stop","vision"]
+   title="Invoker"
+   suffix="Faith"
   elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
    # Keep the command available after the last technology is researched.
    slots=unit[17].duplicate()
@@ -839,7 +870,7 @@ func actions():
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":Hotkeys.label(g,"hq"),"idle":Hotkeys.label(g,"idle"),"clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS:hot=""
+  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in InvokerPaint.ORDERS or k=="invoker":hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -855,13 +886,23 @@ func actions():
   var installed=not wing.is_empty() and wing.kind==k
   if k=="communityWorkday":active=bool(g.state.hero.workday.get("active",false))
   if installed:active=true
+  if k=="sanctuaryCharter" and InvokerPaint.sanctuary(unit).get("installed",false):active=true;installed=true
+  if k in InvokerPaint.SPELLS:
+   var f=InvokerPaint.faith(unit)
+   if f and f.cast and f.cast.kind==k:active=true;installed=true
   frame(r,over,active)
   icon(k,r.grow(-2),faction,disabled!="" and not installed)
   if hot:
    var ww=mini(48,hot.length()*6+4) if hot.length()>3 else 23 if hot.length()>1 else 13
    rect(r.position.x+1,r.end.y-14,ww,13,Color("0a141ae6"))
    center(hot,r.position.x+1,r.end.y-3,ww,10,GOLD if active else IVORY)
-  if installed and wing.left>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(wing.left)/maxf(1.,wing.total),BLACK,GOLD)
+  if installed and wing and wing.left>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(wing.left)/maxf(1.,wing.total),BLACK,GOLD)
+  if k=="sanctuaryCharter":
+   var s=InvokerPaint.sanctuary(unit)
+   if s.get("left",0)>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(s.left)/s.total,BLACK,GOLD)
+  if k in InvokerPaint.SPELLS:
+   var f=InvokerPaint.faith(unit)
+   if f and f.cast and f.cast.kind==k:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),clampf(float(g.state.tick-f.cast.start)/maxf(1.,f.channel),0.,1.),BLACK,GOLD)
   if k=="communityWorkday" and g.state.hero.workday.remaining>0:
    bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),float(g.state.hero.workday.remaining)/200.,BLACK,GOLD)
   if disabled and not installed:
@@ -875,6 +916,19 @@ func actions():
    line(21,top+99,277,top+99,Color("91866983"))
    txt("Click a player, unit or building.",20,top+121,13,IVORY,258,TEXT)
    txt("Drag to move   ·   Wheel to zoom   ·   N next",20,top+145,12,Color("c0cdc8"),262,TEXT)
+   return
+  if title=="Invoker":
+   var f=InvokerPaint.faith(unit)
+   txt("Faith %d / %d"%[int(f.faith),int(f.cap)],20,top+111,16,GOLD,260,TEXT)
+   bar(Rect2(20,top+118,258,7),clampf(float(f.faith)/maxf(1.,f.cap),0.,1.),BLACK,InvokerPaint.INDIGO)
+   if f.cast:txt("Concentrating · %.1fs left"%maxf(0.,float(f.cast.end-g.state.tick)*.1),20,top+147,13,IVORY,260,TEXT)
+   else:txt("Hush 45 · Stonewake 65 Faith · +1/s",20,top+147,13,IVORY,260,TEXT)
+   return
+  if title=="Sanctuary":
+   var sanctum=InvokerPaint.sanctuary(unit)
+   txt("Sanctuary open · 6-tile protection" if sanctum.active else "Installing · %ds remaining"%ceili(sanctum.left*.1) if sanctum.left>0 else "Sanctuary Charter · 20s",20,top+111,14,GOLD,260,TEXT)
+   txt("Trains one unarmed Invoker." if sanctum.active else "Cancel before opening for refund." if sanctum.left>0 else "%d Timber · %d Steel · %d Money"%[sanctum.cost[1],sanctum.cost[2],sanctum.cost[4]],20,top+133,13,IVORY,260,TEXT)
+   txt("Protects all nearby civilian sites/workers.",20,top+153,12,IVORY,260,TEXT)
    return
   if "wonder" in slots:
    txt(wonder_price(),20,top+117,13,GOLD,266,TEXT)
@@ -1465,6 +1519,13 @@ func tooltip(fields):
  if k in CIVIC_POWERS and g.state.has("civic"):
   var civics=g.state.civic
   message+="  ·  +%d/min"%civics.rate
+ if k in InvokerPaint.ORDERS:
+  var spell=InvokerPaint.faith(unit).get("options",{}).get(k,{})
+  if k=="sanctuaryCharter":message="Install for 120 Timber, 60 Steel, 150 Money · 20s. Opens Invoker training and 6-tile magic protection."
+  elif k=="sanctuaryCancel":message="Cancel Charter installation and refund exactly what was paid."
+  elif k=="invokerCancel":message="Interrupt concentration and retain all Faith."
+  elif k=="invokerHush":message="45 Faith · 3s concentration · radius 4. Halves civilian worker labor for 12s, both sides; protected workers exempt."
+  elif k=="invokerStone":message="65 Faith · 3s concentration · radius 4. Removes 10% max HP from completed unarmed civilian sites, never destroys; both sides."
  if k in DISTRICT_ORDERS:
   if k=="districtExchange":message="%s Money per 10 worker resources delivered here."%String.num(float(site_district(unit).get("commissionRate",1.)),3)
   var offer=site_district(unit).get("options",{}).get(k,{})
@@ -1487,7 +1548,7 @@ func tooltip(fields):
    reason="%d workers + %d queued · %s"%[repeat.workers,repeat.queued,"Target %d: %s"%[target,repeat.status] if target else "Off"]
  var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
- var wrap=(k in ["info","communityWorkday","repeatWorkers","buildPriority"] or k in DISTRICT_ORDERS) and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
+ var wrap=(k in ["info","communityWorkday","repeatWorkers","buildPriority"] or k in DISTRICT_ORDERS or k in InvokerPaint.ORDERS) and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
  if wrap:ht+=21
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
@@ -2054,6 +2115,22 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k in InvokerPaint.ORDERS:
+  var why=order_blocked(k)
+  if why:flash(why);return
+  if k in InvokerPaint.SPELLS:
+   g.set_place("")
+   g.intent=k
+   flash("Choose dry ground within 8 tiles. Right-click or Esc cancels.")
+  else:order_for(int(unit[0]),"up",k,0)
+  return
+ if k=="invoker":
+  var current=InvokerPaint.selected(g,"university")
+  if not current or not InvokerPaint.sanctuary(current).get("active",false) or not k in current[17]:flash("Select a completed Sanctuary.");return
+  var why=blocked(k)
+  if why:flash(why);return
+  order_for(int(current[0]),"train",k,0)
+  return
  if k=="buildPriority":
   var why=order_blocked(k)
   if why:flash(why);return
