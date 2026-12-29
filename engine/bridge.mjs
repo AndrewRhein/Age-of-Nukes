@@ -7,6 +7,7 @@ import {Results,cityBuilding} from './results.mjs'
 import {credit,points,standings as investments} from './investment.mjs'
 import {visiblePatch} from './economy.mjs'
 import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
+import {report as civicReport} from './initiatives.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
 import {randomUUID} from 'node:crypto'
@@ -55,7 +56,7 @@ import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN63'+civMark+' '
+const protocol='AoN69'+civMark+' '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const codeOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?r.name.slice(protocol.length).split(' ')[0]:''
 const compatible=r=>!!lobby.decode(codeOf(r))
@@ -387,7 +388,7 @@ function snapshot(){
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- const news={wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),market:marketView(w.market,p),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),market:marketView(w.market,p),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
   // A viewer only needs the news that concerns the whole match.
@@ -662,7 +663,10 @@ function digest(world){
  let h=2166136261>>>0
  const mix=s=>{for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0}
  for(const u of [...world.objs].sort((a,b)=>a.id-b.id))mix(u.id+u.k+u.i+u.x.toFixed(4)+u.y.toFixed(4)+Math.round(u.hp*100))
- for(const p of world.players)mix(p.stock.map(n=>n.toFixed(3)).join())
+ for(const p of world.players){
+  mix(p.stock.map(n=>n.toFixed(3)).join())
+  mix(JSON.stringify(p.civic||{}))
+ }
  return h.toString(16)
 }
 let buffer=''

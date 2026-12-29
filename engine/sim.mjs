@@ -1,5 +1,6 @@
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
+import * as civic from './initiatives.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -691,6 +692,7 @@ export class World{
   }
   return
  }
+ if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civic.invoke(this,p,a,k)
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
@@ -1881,12 +1883,15 @@ export class World{
  // Use completed buildings at the start of this tick. Carry fractions exactly.
  for(const p of this.players)if(!p.dead){
   expireLoads(p,this.tick)
+  civic.advance(this,p)
   p.taxCarry+=income(p)
   const earned=Math.floor(p.taxCarry/(60*T))
   p.stock[MONEY]+=earned;p.record.income+=earned
   if(earned)this.results?.earn(p.id,MONEY,earned)
   p.taxCarry-=earned*60*T
  }
+ // Civic recovery is much less frequent than ordinary computer planning.
+ for(const p of this.players)if(p.bot&&!p.dead)civic.aidComputer(this,p)
  // Computer players think once every two seconds, each on its own tick.
  for(const p of this.players)if(p.bot&&!p.dead&&(this.tick+(p.id+19)*7)%20===0)this.ai(p)
  this.indexTargets()

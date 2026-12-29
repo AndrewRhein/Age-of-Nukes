@@ -25,6 +25,7 @@ node tools/bake_cache_test.mjs
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
+node tools/initiatives_test.mjs
 node tools/objectives_test.mjs
 node tools/navigation_test.mjs
 node tools/formation_test.mjs
@@ -64,6 +65,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors
 35 godot --headless --script tools/library_test.gd

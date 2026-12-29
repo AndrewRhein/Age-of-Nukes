@@ -15,8 +15,9 @@ const OUT=Color("ffc080")
 const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
-const ORDER_NAMES={"airstrike":"Bomber strike","designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
-const ORDER_INFO={"airstrike":"Call two heavy bombers within personal sight. Recharges in 45 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
+const CIVIC_POWERS=["civicRelief","civicSettlers"]
+const ORDER_NAMES={"civicRelief":"Civilian relief","civicSettlers":"Invite workers","airstrike":"Bomber strike","designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
+const ORDER_INFO={"civicRelief":"2 civic credits • 140 Food and 100 Timber • 90s cooldown.","civicSettlers":"1–3 credits • up to 3 workers via normal exits • 120s cooldown.","airstrike":"Call two heavy bombers within personal sight. Recharges in 45 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
 const BADGES={"airstrike":"2×","operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","layMine":"MINE","superTank":"SHT","superArty":"SHA","heavyBomber":"HB","shahed":"HD","kamikaze":"KMZ","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
@@ -300,6 +301,13 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
+ if k in CIVIC_POWERS:
+  icon("supply" if k=="civicRelief" else "workers",r,civ,dim)
+  var tag="2 ◇" if k=="civicRelief" else "1–3 ◇"
+  var wide=tag.length()*6+4
+  rect(r.end.x-wide,r.position.y+1,wide,13,Color("183a3eea"))
+  center(tag,r.end.x-wide,r.position.y+11,wide,9,GOLD)
+  return
  if k=="president":
   var at=r.get_center()
   var s=minf(r.size.x,r.size.y)*.44
@@ -418,6 +426,9 @@ func wonder_price():
  return "%d Timber, %d Steel, %d Money   ·   %d min"%[plan.cost[1],plan.cost[2],plan.cost[4],int(plan.duration/600)]
 
 func order_blocked(k):
+ if k in CIVIC_POWERS:
+  if g.watch.on() or group.size()!=1 or not unit or unit[1] not in ["hq","townCenter"] or unit[9] or not g.own(unit):return "Select your completed headquarters or town center."
+  return str(g.state.get("civic",{}).get("powers",{}).get(k,{}).get("blocked","Unavailable"))
  if k=="demolition" and g.carries_command_tank(unit):return "Move the command tank out first."
  if k=="wonder":
   if g.watch.on() or g.selected.size()!=1 or not g.state.has("wonder") or not unit or unit[1]!="university" or unit[9] or not g.own(unit):return "Select your completed University."
@@ -656,6 +667,10 @@ func actions():
    var research_only=slots.all(func(k):return db.types.get(k,{}).get("tech",false))
    title="Research" if research_only else "Production"
    suffix="" if research_only else "Shift  ×5"
+   if group.size()==1 and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
+    slots.append_array(CIVIC_POWERS)
+    var civics=g.state.civic
+    suffix="Civic ◇ %d/%d"%[civics.credits,civics.cap]
   elif not db.types[unit[1]].get("b",false):
    slots=["attack","stop","patrol","guardUnit","follow","aggressive","defensive","stand","passive","vision","line","box","staggered","flank"]
    if db.types[unit[1]].get("carry",0):slots.append("unload")
@@ -677,6 +692,10 @@ func actions():
  if not building:
   txt(title,21,top+29,19,GOLD,166 if not corner else 140,TITLE)
   right(suffix,172 if not corner else 146,top+28,104,11,IVORY)
+  if suffix.begins_with("Civic"):
+   var civics=g.state.civic
+   if civics.credits<civics.cap:bar(Rect2(174,top+31,100,4),float(civics.get("progress",0.)),BLACK,GOLD)
+   pressable(Rect2(172,top+8,104,28),["civicInfo"],["info","Civic credits","Earn %d/min from completed housing and occupied offices. Credits cap at %d."%[civics.rate,civics.cap]],true)
  if corner:
   var dr=Rect2(254,top+9,24,24)
   frame(dr,pressable(dr,["do","demolition"],["demolition","","Del"],true),false)
@@ -687,7 +706,7 @@ func actions():
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k in ["confirmStrike","wonder"]:hot=""
+  if k in ["confirmStrike","wonder"] or k in CIVIC_POWERS:hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -732,6 +751,11 @@ func actions():
   elif producers and title=="Research":
    txt("Choose an upgrade for your nation.",20,top+120,13,IVORY,260,TEXT)
    txt("F2   ·   View the technology tree",20,top+145,12,Color("c0cdc8"),258,TEXT)
+   return
+  elif producers and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
+   var civics=g.state.civic
+   txt("Civic credits: +%d per game minute"%civics.rate,20,top+120,13,GOLD,260,TEXT)
+   txt("Grow housing and offices to earn more.",20,top+145,12,IVORY,260,TEXT)
    return
   elif producers:s="Click a queue slot to cancel."
   elif not g.own(unit):s="Viewing an allied position." if g.friendly(unit[2]) else "Viewing an enemy position."
@@ -1208,6 +1232,9 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
+ if k in CIVIC_POWERS and g.state.has("civic"):
+  var civics=g.state.civic
+  message+="  ·  +%d/min"%civics.rate
  if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
   if k=="army":message="Select all except the crowned tank or its transport."
@@ -1615,6 +1642,11 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k in CIVIC_POWERS:
+  var why=order_blocked(k)
+  if why:flash(why);return
+  g.give("up",k)
+  return
  if k=="airstrike":
   var a=g.one()
   if not a or a[1]!="president":return
