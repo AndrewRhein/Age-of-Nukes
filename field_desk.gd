@@ -4,6 +4,8 @@ const Hotkeys=preload("res://hotkeys.gd")
 const WorkerBoard=preload("res://worker_board.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 const FreightBoard=preload("res://freight_board.gd")
+const PowerbookUI=preload("res://powerbook_ui.gd")
+const AirfieldTraffic=preload("res://airfield_traffic.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const INK=Color("0c1922fa")
@@ -34,6 +36,13 @@ var freight_seat=-1
 var freight_data={}
 var freight_cursor={}
 var freight_offset=0
+var traffic_source=null
+var traffic_seat=-1
+var traffic_data={}
+var traffic_rows=[]
+var traffic_filter=0
+var traffic_filter_cache=-1
+var traffic_offset=0
 var finder_entry:LineEdit
 var finder_category=-1
 var finder_scroll=0
@@ -45,6 +54,8 @@ var manual_page=0
 var manual_cache_key=[]
 var manual_cache={}
 var manual_release=false
+var powerbook_release=false
+var powerbook_size=Vector2.ZERO
 
 func _init(game):g=game
 func reset():
@@ -62,11 +73,14 @@ func reset():
  needs.reset()
  needs_cursor.clear()
  clear_freight(true)
+ clear_traffic()
  manual_section=0
  manual_page=0
  manual_cache_key=[]
  manual_cache={}
  manual_release=false
+ powerbook_release=false
+ powerbook_size=Vector2.ZERO
  cue.reset()
 
 func clear_freight(reset_cursor=false):
@@ -78,6 +92,11 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ if page=="powerbook" and (not packet.get("powerbook") is Dictionary or packet.get("dead",false) or int(packet.get("win",-1))!=-1):
+  page="";regions.clear();g.ui.visible=true
+ if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]):
+  clear_traffic()
+  if page=="airports":page="";regions.clear()
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1:
   needs.reset()
   needs_cursor.clear()
@@ -127,6 +146,9 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
+ if mode=="powerbook" and page!="powerbook":
+  if not PowerbookUI.available(g):return
+  g.set_place("")
  if mode=="help" and page!="help":
   manual_section=0
   manual_page=0
@@ -134,6 +156,10 @@ func toggle(mode):
  if page=="build":close_finder_input()
  if mode=="build" and page!="build":g.set_place("")
  if mode in ["workers","freight"] and not workers_available():return
+ if mode=="airports" and page!="airports":
+  if not traffic_available():return
+  g.set_place("")
+  clear_traffic()
  if mode=="needs" and page!="needs" and not needs_available():return
  if mode=="needs" and page!="needs":
   g.set_place("")
@@ -151,6 +177,7 @@ func toggle(mode):
  if page!="freight":
   freight_source=null
   freight_data={}
+ if page!="airports":clear_traffic()
  g.ui.visible=not (g.over() and page!="")
  regions.clear()
  g.dragging=false
@@ -197,6 +224,9 @@ func key(e):
  if e.keycode==KEY_F1 and not g.over():
   toggle("help")
   return true
+ if page=="airports":
+  if e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_PAGEUP,KEY_PAGEDOWN]:scroll_traffic(-1 if e.keycode in [KEY_LEFT,KEY_PAGEUP] else 1)
+  return true
  if page=="freight":
   if e.keycode in [KEY_LEFT,KEY_RIGHT]:scroll_freight(-1 if e.keycode==KEY_LEFT else 1)
   return true
@@ -220,6 +250,21 @@ func send(text):
  g.send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
 
 func mouse(e):
+ if powerbook_release and e.button_index==MOUSE_BUTTON_LEFT:
+  powerbook_release=false
+  if not e.pressed:return true
+ if page=="powerbook":
+  if not PowerbookUI.available(g):toggle("powerbook");return true
+  if powerbook_size!=g.size:return true
+  if not e.pressed or e.button_index!=MOUSE_BUTTON_LEFT:return true
+  for item in regions:
+   if not item[0].has_point(e.position):continue
+   var action=item[1]
+   if action[0]=="page":
+    toggle("powerbook");powerbook_release=true
+   elif action[0]=="powerbook":powerbook_action(str(action[1]),str(action[2]))
+   break
+  return true
  if manual_release and e.button_index==MOUSE_BUTTON_LEFT:
   manual_release=false
   if not e.pressed:return true
@@ -244,6 +289,9 @@ func mouse(e):
        elif action[1]=="freight" and workers_available():
         toggle("freight")
         manual_release=true
+       elif action[1]=="airports" and traffic_available():
+        toggle("airports")
+        manual_release=true
      break
   # This modal never falls through to game orders, group slots or pings.
   return true
@@ -265,6 +313,9 @@ func mouse(e):
    return true
   return true
  if not e.pressed:return page!=""
+ if page=="airports" and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  scroll_traffic(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+  return true
  if page=="freight" and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
   scroll_freight(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
   return true
@@ -291,6 +342,9 @@ func mouse(e):
     "worker_select":choose_workers(int(action[1]),false)
     "worker_locate":choose_workers(int(action[1]),true)
     "need":choose_need(str(action[1]))
+    "traffic_scroll":scroll_traffic(int(action[1]))
+    "traffic_filter":set_traffic_filter(int(action[1]))
+    "traffic_locate":locate_traffic(int(action[1]),int(action[2]))
     "freight_scroll":scroll_freight(int(action[1]))
     "freight_select","freight_locate","freight_home":choose_freight(action[1],action[0],int(action[2]))
     "details":g.show_results(0)
@@ -302,6 +356,15 @@ func mouse(e):
      cue.play(g,"order")
    return true
  return page!=""
+
+func powerbook_action(key,action):
+ if page!="powerbook" or not PowerbookUI.available(g) or not key in PowerbookUI.KEYS or not action in ["unlock","cast"]:return
+ var d=g.state.powerbook.powers.get(key,{})
+ if d.is_empty() or str(d.get("unlockBlocked" if action=="unlock" else "castBlocked","Unavailable"))!="":return
+ g.send({"op":"command","data":{"kind":"powerbook","what":action+":"+key,"ids":[],"x":0,"y":0,"target":0}})
+ if action=="cast":
+  toggle("powerbook")
+  powerbook_release=true
 
 func label(text,x,y,w,color=TEXT,font_size=14,font=FACE):
  g.hud.draw_string(font,Vector2(x,y),str(text),HORIZONTAL_ALIGNMENT_LEFT,w,font_size,color)
@@ -376,13 +439,17 @@ const ALERT_TOP=79
 const ALERT_STEP=31
 const ALERT_ROWS=4
 
+func alert_top():return ALERT_TOP+(34 if PowerbookUI.available(g) else 0)
+
 func alert_area():
  if page or g.over() or g.showing_menu or g.deck.tree_open:return Rect2()
  var count=mini(ALERT_ROWS,g.state.get("dispatch",[]).size())
- return Rect2(g.size.x-299,ALERT_TOP,287,count*ALERT_STEP)
+ return Rect2(g.size.x-299,75 if PowerbookUI.available(g) else ALERT_TOP,287,count*ALERT_STEP+(38 if PowerbookUI.available(g) else 0))
 
 func draw():
  regions.clear()
+ if page=="powerbook" and not PowerbookUI.available(g):toggle("powerbook")
+ PowerbookUI.effect(g)
  if page=="build" and not finder_available():toggle("build")
  if g.showing_menu or g.deck.tree_open:return
  if page:
@@ -407,7 +474,10 @@ func draw():
  else:label(objective(),x+10,61,198,GOLD,12)
  button(Rect2(x+207,43,36,25),"F1",["page","help"])
  button(Rect2(x+247,43,36,25),"F3",["page","teams"])
- var y=ALERT_TOP
+ if PowerbookUI.available(g):
+  var data=g.state.powerbook
+  button(PowerbookUI.strip_rect(g),"Powerbook  •  %d Influence available"%data.points,["page","powerbook"],data.points>0,13)
+ var y=alert_top()
  var events=g.state.get("dispatch",[])
  for j in range(events.size()-1,-1,-1):
   var a=events[j]
@@ -435,7 +505,7 @@ func draw():
      g.hud.draw_arc(f,14.+24.*phase,0,TAU,36,color,2.,true)
      g.box(f.x-58,f.y-53,116,22,INK)
      label(JOB[a.k],f.x-44,f.y-37,95,color,13)
-  if y>=ALERT_TOP+ALERT_ROWS*ALERT_STEP:continue
+  if y>=alert_top()+ALERT_ROWS*ALERT_STEP:continue
   var r=Rect2(x,y,287,28)
   regions.append([r,["jump",a]])
   g.hud.draw_rect(r,Color("29424cf8") if r.has_point(g.mouse) else INK)
@@ -874,7 +944,119 @@ func freight_panel():
  if freight_offset+FreightBoard.ROWS<routes.size():button(Rect2(x+394,y+h-40,86,28),"Next",["freight_scroll",1])
  label("Local only • Ctrl+T or Esc closes",x+w-300,y+h-18,300,DIM,13)
 
+# A private airfield directory from the existing own-seat berth report.
+# No new launch/reassignment commands are available here.
+func clear_traffic():
+ traffic_source=null
+ traffic_seat=-1
+ traffic_data={}
+ traffic_rows=[]
+ traffic_filter=0
+ traffic_filter_cache=-1
+ traffic_offset=0
+
+func traffic_available():
+ return g.page=="game" and not g.state.is_empty() and g.session.has("seat") and not g.watch.on() and not g.over() and not g.session.get("stress",false) and not g.showing_menu and not g.chatting and g.results_tab<0 and not g.deck.tree_open
+
+func open_traffic(id=-1):
+ if not traffic_available():return
+ # A selected airport card may have been painted before another selection
+ # or snapshot. Opening the directory is always a read-only choice.
+ if id>=0:
+  if g.selected.size()!=1 or int(g.selected[0])!=id or AirfieldTraffic.site(g.units.get(id),int(g.session.seat)).is_empty():return
+ toggle("airports")
+
+func current_traffic():
+ var seat=int(g.session.seat)
+ if not is_same(traffic_source,g.units) or traffic_seat!=seat:
+  traffic_source=g.units
+  traffic_seat=seat
+  traffic_data=AirfieldTraffic.collect(g.units,seat)
+  traffic_filter_cache=-1
+ if traffic_filter_cache!=traffic_filter:
+  traffic_rows=AirfieldTraffic.filtered(traffic_data.rows,traffic_filter)
+  traffic_filter_cache=traffic_filter
+ return traffic_data
+
+func set_traffic_filter(which):
+ if page!="airports" or not traffic_available() or which<0 or which>=AirfieldTraffic.FILTERS.size():return
+ traffic_filter=which
+ traffic_offset=0
+ traffic_filter_cache=-1
+ regions.clear()
+
+func scroll_traffic(delta):
+ if page!="airports" or not traffic_available():return
+ current_traffic()
+ var last=maxi(0,ceili(float(traffic_rows.size())/AirfieldTraffic.ROWS)-1)*AirfieldTraffic.ROWS
+ traffic_offset=clampi(traffic_offset+delta*AirfieldTraffic.ROWS,0,last)
+ regions.clear()
+
+func locate_traffic(id,seat):
+ if page!="airports" or not traffic_available() or seat!=int(g.session.seat):return
+ var current=AirfieldTraffic.site(g.units.get(id),seat)
+ if not AirfieldTraffic.accepts(current,traffic_filter):
+  traffic_source=null
+  regions.clear()
+  return
+ toggle("airports")
+ g.deck.focus_id(id)
+
+func traffic_panel():
+ if not traffic_available():
+  page="";regions.clear();clear_traffic()
+  return
+ var data=current_traffic()
+ var totals=data.totals
+ var counts=data.counts
+ var w=minf(940.,g.size.x-32.)
+ var h=459.
+ var x=floorf((g.size.x-w)*.5)
+ var y=floorf((g.size.y-h)*.5)
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(x,y,w,h,INK)
+ g.hud.draw_rect(Rect2(x,y,w,h),LINE,false,1.)
+ g.box(x,y,w,2,GOLD)
+ x+=18
+ w-=36
+ label("Airfield traffic",x,y+37,254,GOLD,27,TITLE)
+ button(Rect2(x+w-112,y+12,112,28),"Close Esc",["page","airports"])
+ label("%d facilities · %d assigned + %d reserved / %d berths · %d open"%[data.rows.size(),totals.assigned,totals.reserved,totals.limit,totals.free],x,y+61,w,TEXT,14)
+ label("Ready %d   ·   Queued %d   ·   Service %d   ·   Airborne %d   ·   Other %d"%[counts[0],counts[1],counts[2],counts[7],counts[8]],x,y+82,w,GOLD,13)
+ label("Takeoff %d   ·   Approach %d   ·   Holding %d   ·   Landing %d"%[counts[3],counts[4],counts[5],counts[6]],x,y+102,w,DIM,13)
+ for i in AirfieldTraffic.FILTERS.size():
+  button(Rect2(x+i*127,y+112,119,26),AirfieldTraffic.FILTERS[i],["traffic_filter",i],traffic_filter==i,12)
+ label("Assigned home",x+8,y+153,190,DIM,12)
+ label("Assigned + reserved / total",x+210,y+153,270,DIM,12)
+ label("Runway / rally",x+500,y+153,190,DIM,12)
+ var last=maxi(0,ceili(float(traffic_rows.size())/AirfieldTraffic.ROWS)-1)*AirfieldTraffic.ROWS
+ traffic_offset=mini(traffic_offset,last)
+ for j in mini(AirfieldTraffic.ROWS,traffic_rows.size()-traffic_offset):
+  var row=traffic_rows[traffic_offset+j]
+  var yy=y+160+j*39
+  g.box(x,yy,w,37,Color("172c37") if j%2==0 else Color("10222c"))
+  label(AirfieldTraffic.title(row),x+8,yy+15,198,TEXT,13)
+  label("%d + %d / %d   ·   %d open"%[row.assigned,row.reserved,row.limit,row.free],x+210,yy+15,280,GOLD if row.free else DIM,13)
+  label(AirfieldTraffic.strip_label(row.strip)+" · "+("Rally set" if row.rally else "No rally"),x+500,yy+15,w-616,TEXT,12)
+  var status=AirfieldTraffic.phases(row)
+  if FACE.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>w-124:status="%d assigned · %d ready · %d reported arrivals"%[row.assigned,row.counts[0],row.arrivals]
+  label(status,x+8,yy+31,w-124,DIM,12)
+  button(Rect2(x+w-106,yy+5,98,27),"Locate",["traffic_locate",row.id,int(g.session.seat)],false,12)
+ if traffic_rows.is_empty():label("No reported facilities match this filter." if not data.rows.is_empty() else "No completed airfields or alternate landing facilities reported.",x+8,y+194,w-16,DIM,15)
+ var pages=maxi(1,ceili(float(traffic_rows.size())/AirfieldTraffic.ROWS))
+ label("Page %d / %d   ·   %d matching"%[floori(float(traffic_offset)/AirfieldTraffic.ROWS)+1,pages,traffic_rows.size()],x,y+h-18,275,TEXT,13)
+ if traffic_offset>0:button(Rect2(x+280,y+h-40,86,28),"Previous",["traffic_scroll",-1])
+ if traffic_offset<last:button(Rect2(x+372,y+h-40,86,28),"Next",["traffic_scroll",1])
+ label("Current own reports only · Locate issues no orders",x+w-348,y+h-18,348,DIM,13)
+
 func panel():
+ if page=="powerbook":
+  powerbook_size=g.size
+  PowerbookUI.panel(self)
+  return
+ if page=="airports":
+  traffic_panel()
+  return
  if page=="needs":
   needs_panel()
   return
@@ -996,24 +1178,29 @@ func manual_sections()->Array:
    ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
    ["FIND",finding_help()],
    ["GROUPS","Ctrl+number or Ctrl-click saves. Ctrl+Shift adds to the group; Shift selects in addition. Double-tap centers. Right-click a group slot clears it."],
+   ["CITY VIEWS","Click Views beside the group strip. Ctrl+Alt+1–4 or + saves the current camera; Alt+1–4 or click recalls it. Ctrl-click a view saves; right-click clears. Returning to Groups leaves all shortcuts available. Active player views keep the fixed zoom and reset each match."],
    ["CAMERA","Arrow keys, screen edges, middle drag or the minimap move the view. Space or P pauses a local match. F11 toggles fullscreen."],
    ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."]]},
   {"name":"Economy","rows":[
    ["GATHERING","Assign workers to food, timber and steel. One farmer per field. Houses add population and taxes."],
+   ["RESEARCH GUIDE","Open F2, then Research guide to filter civilian research by program and availability. Select a row for its actual prerequisites, prices, effects and time. Locate only selects the existing research site."],
    ["ECONOMY NEEDS","Shift-click Population or open Needs from the workforce dashboard to inspect idle workers, housing, blocked routes and actual worker recruitment issues. The indicator is optional."],
    ["WORKFORCE","Use %s or Ctrl-click population to inspect worker groups. Select or Locate a category; neither sends an order."%Hotkeys.label(g,"workforce")],
    ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a total target of 10, 25, 50 or 100, including queued jobs. Off stops new orders; paid jobs remain."],
    ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
    ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a trade truck to the other market; cargo vessels trade between ports."],
    ["FREIGHT","Ctrl+T opens your private freight routes. Select, locate or return to a route’s home terminal without issuing movement orders."],
-   ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."]]},
+   ["DEPOT ANNEX","In Standard Solo, each completed barn, lumberyard or mining camp can add one permanent extra delivery resource. Choose the annex, pay its installation, then workers may use the reachable camp normally."],
+   ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."],
+   ["POWERBOOK","In Standard Solo, open Powerbook beneath the match objective. Genuine raw worker deliveries earn Influence. Unlock powers permanently, then cast on game-time cooldowns; the book explains each effect."]]},
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],
    ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
    ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
    ["HOUSING BLOCKS","In Standard Solo, choose House or Apartment complex and Ctrl-drag a block of up to 16 sites. Leave one-tile lanes; all sites must be clear and affordable. Shift queues the block."],
+   ["INVOKER","Standard Solo fantasy option: install a Sanctuary Charter at a University, then train one Invoker. Personal Faith recovers over time. Lantern Hush and Stonewake require concentration, affect civilian entities on both sides, and spare protected areas."],
    ["HERO","Use %s or the hero portrait. Nearby civilian deliveries develop leadership; resting leadership supports the economy. Community Workday becomes available at level two."%Hotkeys.label(g,"hero")],
-   ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
+   ["AIR","Select the airfield to use its existing individual or group controls and automatic return/service. Click Traffic on the airfield roster or use Airfield traffic in this tab to inspect all current own assigned berths, reserved orders and reported runway phases. Locate only; no flight orders."],
    ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."]]},
   {"name":"Match","rows":[
    ["VICTORY",victory_help()],
@@ -1081,6 +1268,7 @@ func manual_panel():
  label("Quick reference",frame.position.x+320,frame.position.y+35,180,DIM,15)
  button(Rect2(frame.end.x-145,frame.position.y+12,125,30),"Close   Esc",["page","help"])
  if manual_section==1 and workers_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Freight   Ctrl+T",["page","freight"])
+ if manual_section==2 and traffic_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Airfield traffic",["page","airports"])
  for j in groups.size():button(layout.tab_rects[j],groups[j].name,["manual_tab",j],j==manual_section,14)
  var y=body.position.y
  for row in current:

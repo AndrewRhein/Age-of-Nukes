@@ -9,6 +9,9 @@ import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 import {quote,BASE} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
+import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
+import {localHandicaps} from './handicaps.mjs'
+import {regions} from './regions.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -39,7 +42,7 @@ const risky=(m,a)=>m.threats.some(t=>groundDanger(t)&&gap(t,a)<12)
 
 // Share the crews out by what the city is short of. Move people only when
 // there is a vacancy, and never throw away a load.
-function employ(w,p,m,s){
+export function employ(w,p,m,s){
  const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
  const previous=m.blockedGatherers
  const blocked=m.blockedGatherers=new Map()
@@ -63,8 +66,8 @@ function employ(w,p,m,s){
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
  const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
- function send(u,r){
-  if(!drops[r].some(d=>access(w,u,d)))return false
+ function workSite(u,r){
+  if(!drops[r].some(d=>access(w,u,d)))return null
   let best=null,score=Infinity
   const consider=(a,haul)=>{
    const crowd=assigned.get(a.id)||0
@@ -74,6 +77,9 @@ function employ(w,p,m,s){
   }
   for(const {a,haul} of m.sources[r])if(haul*2.2<score)consider(a,haul)
   if(r===0)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
+  return best?{a:best,rank:score}:null
+ }
+ function send(u,r,best=workSite(u,r)?.a){
   if(!best)return false
   w.order(u,best.x,best.y,best)
   if(u.job!=='gather')return false
@@ -83,6 +89,75 @@ function employ(w,p,m,s){
  }
  for(const u of idle)for(const r of [0,1,2].sort((a,b)=>short(b)-short(a)))if(send(u,r))break
  if(w.tick-(m.moved||0)<40)return
+ // Local standard Solo/Watch can choose a closer reachable worker, rather
+ // than waiting forever on the first gatherer across a river. Keep the
+ // established online and scripted ordering unchanged.
+ const room=w.room
+ if(p.bot&&localHandicaps(room)&&!room.conquest&&!room.regicide&&(room.mode==null||room.mode===0)&&
+  (room.victory==null||['conquest','hq','time','prosperity'].includes(room.victory))){
+  const width=edge(w)
+  function transfer(to,from){
+   const eligible=crew.filter(u=>u.resource===from&&u.job==='gather'&&!u.busy&&!u.cargo&&!u.route.length&&!(u.fled>w.tick)&&!u.defending)
+   const first=eligible[0]
+   if(!first)return false
+   function accept(u,a){
+    const old=u.source
+    if(!send(u,to,a))return false
+    // Vacate the old patch immediately, including during a multi-worker
+    // reassignment in this same decision. Never count a load twice.
+    const filled=(assigned.get(old)||0)-1
+    if(filled>0)assigned.set(old,filled);else assigned.delete(old)
+    counts[from]--;m.moved=w.tick
+    return true
+   }
+   // Keep a successful ordinary assignment as before. The extra planning
+   // is a fallback, not a reason to reshuffle a working economy.
+   const firstWork=workSite(first,to)
+   if(firstWork&&accept(first,firstWork.a))return true
+   const groups=new Map()
+   const component=u=>regions(w,u,width,false).labels[Math.floor(u.x)+Math.floor(u.y)*width]
+   const tried=component(first)
+   for(const u of eligible.slice(1)){
+    const id=component(u)
+    if(!id||(!firstWork&&id===tried))continue
+    const group=groups.get(id)||[]
+    group.push(u);groups.set(id,group)
+   }
+   // Work and unloading access are shared by each connected component.
+   // Try the largest crews first, with a small bound even on fragmented
+   // terrain. Once a site is found, send the closest eligible worker on
+   // that bank instead of always walking the oldest worker across town.
+   const choices=[]
+   for(const group of [...groups.values()].sort((a,b)=>b.length-a.length||a[0].id-b[0].id).slice(0,6)){
+    const work=workSite(group[0],to)
+    if(!work)continue
+    let u=group[0],distance=gap(u,work.a)
+    const firstDistance=distance
+    for(const worker of group.slice(1)){
+     const d=gap(worker,work.a)
+     if(d<distance||d===distance&&worker.id<u.id){u=worker;distance=d}
+    }
+    choices.push({u,a:work.a,rank:work.rank+.4*(distance-firstDistance)})
+   }
+   for(const {u,a} of choices.sort((a,b)=>a.rank-b.rank||a.u.id-b.u.id))
+    if(access(w,u,a)&&accept(u,a))return true
+   return false
+  }
+  for(let n=0;n<(crew.length>40?3:1);n++){
+   const ranked=[0,1,2].sort((a,b)=>short(b)-short(a))
+   let moved=false
+   // One saturated or disconnected resource must not prevent another
+   // useful reassignment. Both deficit and surplus retain legacy hysteresis.
+   for(const to of ranked.filter(r=>short(r)>=1.2)){
+    for(const from of [...ranked].reverse().filter(r=>short(r)<=-1.2&&counts[r]>=2)){
+     if(transfer(to,from)){moved=true;break}
+    }
+    if(moved)break
+   }
+   if(!moved)break
+  }
+  return
+ }
  for(let n=0;n<(crew.length>40?3:1);n++){
   const [to,,from]=[0,1,2].sort((a,b)=>short(b)-short(a))
   if(short(to)<1.2||short(from)>-1.2||counts[from]<2)return
@@ -166,6 +241,9 @@ function goal(w,p,m,s){
  if(p.sites.hq&&p.era===1&&n>=(m.keen?30:34)&&(s.done.mill||s.done.camp>1))return types.avi.cost
  if(w.wonder&&!p.wonderId&&p.sites.university)return w.wonder.cost
  if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
+ // Local ordinary bots keep one legal civilian productivity budget. The
+ // original strategy remains byte-for-byte on online and scripted modes.
+ if(localCivilianResearch(w,p))return civilianResearchGoal(w,p,m,s)
  // After essential expansion, a large workforce must be able to save
  // for its first productivity upgrades instead of spending every Food
  // delivery on recruits. Only reserve for a completed, usable facility.
@@ -634,6 +712,7 @@ export function runCity(w,p,m,s){
   if(site)w.command(p.id,{kind:'up',what:'wonder',ids:[site.id],x:0,y:0})
  }
  m.hold=goal(w,p,m,s)
+ if(m.studyPlan&&!m.studyGoal)delete m.studyPlan
  const size=Math.min(1,p.used/220)
  m.want=p.era?[420+size*900,360+size*380,360+size*700]:[380,330,220]
  if(m.hold)for(const r of [0,1,2])m.want[r]=Math.max(m.want[r],m.hold[r]*1.25)

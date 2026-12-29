@@ -19,6 +19,7 @@ node tools/commander_test.mjs
 node tools/islands_test.mjs
 node tools/save_test.mjs
 node tools/civilians_test.mjs
+node tools/ai_civilian_assignment_test.mjs
 node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
 node tools/depleted_patch_test.mjs
@@ -29,6 +30,7 @@ node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
+node tools/powerbook_test.mjs
 node tools/recruitment_test.mjs
 node tools/refund_audit_test.mjs
 node tools/plan_refund_test.mjs
@@ -40,6 +42,7 @@ node tools/secondary_deadline_test.mjs
 node tools/secondary_deadline_bridge_test.mjs | real time
 node tools/navigation_test.mjs
 node tools/formation_test.mjs
+node tools/idle_assembly_test.mjs
 node tools/crowd_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
@@ -66,7 +69,11 @@ node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
 node tools/deposit_abundance_test.mjs
 node tools/housing_planner_test.mjs
+node tools/depot_annex_test.mjs
+node tools/invoker_test.mjs
+node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
+node tools/civilian_research_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
@@ -97,7 +104,9 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/prosperity_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/secondary_deadline_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/research_guide_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/powerbook_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/recruitment_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/districts_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
@@ -120,6 +129,8 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/deposit_abundance_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/advanced_tabs_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/housing_planner_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/depot_annex_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/invoker_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/ai_targets_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/workforce_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
@@ -134,6 +145,7 @@ godot --headless --script tools/crew_test.gd | no errors
 godot --headless --script tools/kit_test.gd
 60 godot --headless --script tools/nations_test.gd | no errors
 godot --headless --script tools/fx_test.gd
+35 godot --headless --audio-driver Dummy --script tools/impact_paint_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/crowd_slots_test.gd | ^Pass:
 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd | ^Pass:
 60 godot --headless --script tools/transport_test.gd
@@ -142,10 +154,12 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
 60 godot --headless --script tools/control_groups_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/city_views_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/production_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/economy_needs_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/freight_board_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/airfield_traffic_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/build_finder_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_restock_panel_test.gd | ^Pass: | no errors

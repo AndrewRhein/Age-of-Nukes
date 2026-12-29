@@ -56,7 +56,7 @@ export function raiseForces(w,p,m,s){
    // The city's reserve is for this purchase, not a second copy of its cost.
    const k=m.studyGoal,d=types[k]
    const site=ready.find(a=>a.k===d.facility&&!a.q.length)
-   if(train(site,k,null)){m.studyAt=w.tick+(m.keen?40:90);m.studyGoal=null;m.hold=null}
+   if(train(site,k,null)){m.studyAt=w.tick+(m.keen?40:90);m.studyGoal=null;m.hold=null;if(m.studyPlan?.key===k)delete m.studyPlan}
   }else study(w,p,m,s,ready,train,n)
  }
 
