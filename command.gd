@@ -72,6 +72,7 @@ var shortcuts={}
 var own=[]
 var production=[]
 var construction=[]
+var installations=[]
 var idle=[]
 var stalled=[]
 var troops=[]
@@ -412,6 +413,7 @@ func update_data():
  stalled=[]
  production=[]
  construction=[]
+ installations=[]
  totals=[0,0,0,0]
  hauling=[0,0,0]
  held=[[],[],[]]
@@ -420,6 +422,7 @@ func update_data():
   own.append(u)
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
+  if u[1]=="townCenter" and site_district(u).get("left",0)>0:installations.append(u)
   if u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"):stalled.append(u)
   if u[1]=="worker":
    staff.append(u)
@@ -834,6 +837,13 @@ func resource_info(info):
  if summary:txt(summary,x,y+120,15,INK,w)
  txt(tip,x,y+146 if summary else y+124,14,FAINT,w,TEXT)
 
+# A wing installs independently of its center's training queue. Count it
+# once as a project, while the navigator still visits each site only once.
+func production_total():
+ var total=construction.size()+installations.size()
+ for u in production:total+=u[18].size()
+ return total
+
 func overview():
  var x=x0+21
  var y=top
@@ -843,7 +853,7 @@ func overview():
  right(db.ages[int(g.state.era)]+"   /   "+g.session.players[owner].name,x+room*.51,y+35,room*.49,14,FAINT)
  line(x,y+46,x+room,y+46,Color("80673e96"))
  var gap=floor(room/4.)
- var values=[staff.size(),idle.size(),troops.size(),production.size()]
+ var values=[staff.size(),idle.size(),troops.size(),production.size()+construction.size()+installations.size()]
  for i in 4:
   var k=["workers","idle","army","production"][i]
   var r=Rect2(x+i*gap,y+52,gap-4,36)
@@ -852,15 +862,20 @@ func overview():
   txt(str(values[i]),r.position.x+36,y+77,19,INK,48)
   right(["Workers","Idle","Army","Active"][i],r.position.x+65,y+76,gap-78,13,FAINT)
  var held=production.filter(func(u):return u[18][0][1]<=0)
+ # Queue heads (blocked first), standalone construction, then the separate
+ # district jobs. A center may legitimately have two cards at once.
  var list=held+production.filter(func(u):return u[18][0][1]>0)+construction if held else production+construction
+ var ordinary_count=list.size()
+ list+=installations
  if list:
   txt("%d waiting"%held.size() if held else "In progress",x,y+115,17,RED if held else INK,101,TITLE)
   txt("F8 to locate",x,y+138,12,FAINT,100)
   for j in mini(list.size(),int((room-112)/51.)):
    var u=list[j]
-   var k=u[18][0][0] if u[18] else u[1]
+   var wing=site_district(u) if j>=ordinary_count else {}
+   var k=wing.kind if wing else u[18][0][0] if u[18] else u[1]
    var r=Rect2(x+111+j*51,y+101,48,49)
-   var progress=done_share(u[18][0][1] if u[18] else u[9],k)
+   var progress=clampf(1.-wing.left/maxf(1.,wing.total),0.,1.) if wing else done_share(u[18][0][1] if u[18] else u[9],k)
    var waiting=j<held.size()
    var status=job(u) if waiting else "%d%%"%int(progress*100)
    var hot=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),name_for(k)+"   ·   "+status+"   ·   Click to locate"])
@@ -1709,7 +1724,7 @@ func production_sites(mode):
    "idle":
     if not u[9] and u[17] and not u[18]:sites.append(u)
    _:
-    if u[9] or u[18]:sites.append(u)
+    if u[9] or u[18] or site_district(u).get("left",0)>0:sites.append(u)
  return sites
 
 func locate_production(mode):
@@ -2033,10 +2048,9 @@ func top_strip():
  h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+5,2,25,25),Rect2(0,faction*160,160,160))
  txt(era,r.position.x+29,20,15,GOLD,136,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
  right("F2",r.end.x-27,19,21,11,IVORY)
- var total=construction.size()
+ var total=production_total()
  var waiting=0
  for u in production:
-  total+=u[18].size()
   if u[18][0][1]<=0:waiting+=1
  var clock=int(s.tick/10)
  var list=[["idle",str(idle.size()),54,"idle","I   ·   Next idle worker    Shift+I   ·   Select all idle workers"],["production",str(total),56,"production","Production   ·   F8"+("   ·   %d waiting"%waiting if waiting else "")],["timer","%02d:%02d"%[int(clock/60),clock%60],86,"clock","Elapsed match time"]]

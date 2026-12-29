@@ -72,8 +72,37 @@ func run():
  check(deck.hotkey(e) and g.selected==[15],"Newly completed facility was missed")
  g.units[15][17]=[]
  check(deck.hotkey(e) and g.selected==[15] and "No idle" in deck.local_notice,"Empty list changed selection")
+ # A separate service installation is an active project, even when the
+ # center can still train workers through its independent queue.
+ var wing=row(24)
+ wing[1]="townCenter"
+ wing[34]={"district":{"kind":"districtHousing","left":150,"total":300}}
+ var rival=wing.duplicate(true)
+ rival[0]=3;rival[2]=1
+ g.units={24:wing,3:rival}
+ e.ctrl_pressed=false
+ check(deck.hotkey(e) and g.selected==[24],"F8 missed the only active service installation")
+ e.shift_pressed=true
+ check(deck.hotkey(e) and "No queues waiting" in deck.local_notice,"An installing service was classified as a blocked queue")
+ e.shift_pressed=false
+ e.ctrl_pressed=true
+ check(deck.hotkey(e) and g.selected==[24],"The independent worker queue should remain available during installation")
+ e.ctrl_pressed=false
+ wing[18]=[["worker",0],["worker",12]]
+ g.units[25]=row(25,0,10)
+ check(deck.hotkey(e) and g.selected==[25] and deck.hotkey(e) and g.selected==[24],"Concurrent queue and installation repeated the same center or missed another project")
+ e.shift_pressed=true
+ check(deck.hotkey(e) and g.selected==[24],"Actual blocked queue at installing center missed")
+ e.shift_pressed=false
+ wing[18]=[]
+ wing[34].district.left=0
+ check(deck.production_sites("active")==[g.units[25]],"Completed wing remained active")
+ wing[34].district.left=100
+ check(deck.production_sites("active").size()==2,"New installation not added")
+ wing[34].district={"kind":"","left":0,"total":0}
+ check(deck.production_sites("active")==[g.units[25]],"Cancelled wing remained active")
  deck.reset()
  check(deck.last_prod==0 and deck.last_idle_prod==0 and deck.last_waiting_prod==0,"Match reset did not reset navigation")
  g.hud.free()
- if not failures:print("Pass: production navigation cycles active, waiting and idle own facilities, wraps, and handles changing snapshots")
+ if not failures:print("Pass: production navigation cycles active, waiting and idle own facilities, wraps, and handles changing snapshots and independent town service installations")
  quit(int(failures>0))
