@@ -47,7 +47,7 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"depositAbundance":100,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const Atmosphere=preload("res://atmosphere.gd")
@@ -55,6 +55,7 @@ const Hotkeys=preload("res://hotkeys.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
+const DepositAbundance=preload("res://deposit_abundance.gd")
 const GatherPace=preload("res://gather_pace.gd")
 const SeatResources=preload("res://seat_resources.gd")
 const SeatEras=preload("res://seat_eras.gd")
@@ -1197,6 +1198,7 @@ func load_profile():
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  profile.gatherPace=GatherPace.normalized(profile.gatherPace)
  profile.seatEras=SeatEras.normalized(profile.seatEras)
+ profile.depositAbundance=DepositAbundance.normalized(profile.depositAbundance)
  sound=bool(cfg.get_value("options","sound",sound))
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
@@ -1306,7 +1308,8 @@ func setup_rule_summary(saved):
 func setup_handicap_summary(saved):
  var rate=GatherPace.normalized(saved.get("gatherPace",100))
  var eras=SeatEras.normalized(saved.get("seatEras",{}))
- if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty() and eras.is_empty() and rate==GatherPace.NORMAL:return ""
+ var abundance=DepositAbundance.normalized(saved.get("depositAbundance",100))
+ if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty() and eras.is_empty() and rate==GatherPace.NORMAL and abundance==DepositAbundance.NORMAL:return ""
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
  if mode in [2,3,4,DEATH_MATCH]:return " · Handicaps ignored in this mode"
  var active=saved.seats.slice(0,int(saved.count))
@@ -1316,6 +1319,7 @@ func setup_handicap_summary(saved):
  var parts=[]
  if workers:parts.append("%d starting workforce overrides"%workers)
  if rate!=GatherPace.NORMAL:parts.append("Worker gathering %d%%"%rate)
+ if abundance!=DepositAbundance.NORMAL:parts.append("Deposit capacity %d%%"%abundance if mode==0 else "Deposit capacity saved (Standard only)")
  if count:parts.append("%d active resource handicaps"%count)
  if targets:parts.append("%d AI targets"%targets)
  var epoch_count=SeatEras.ordered(eras,active).filter(func(v):return v>=0).size()
@@ -1646,6 +1650,7 @@ func options_ui():
   profile.seatWorkers={}
   profile.seatEras={}
   profile.gatherPace=GatherPace.NORMAL
+  profile.depositAbundance=DepositAbundance.NORMAL
   save_profile()
   options_ui())
  menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
@@ -2143,6 +2148,8 @@ var handicap_draft={}
 var seat_workers_draft={}
 var seat_workers_picker
 var gather_pace_draft=GatherPace.NORMAL
+var deposit_abundance_draft=DepositAbundance.NORMAL
+var deposit_abundance_picker
 var gather_pace_picker
 var ai_target_draft={}
 var ai_target_picker
@@ -2191,6 +2198,7 @@ func open_handicaps():
  seat_workers_draft=SeatWorkers.normalized(profile.seatWorkers)
  seat_era_draft=SeatEras.normalized(profile.seatEras)
  gather_pace_draft=GatherPace.normalized(profile.gatherPace)
+ deposit_abundance_draft=DepositAbundance.normalized(profile.depositAbundance)
  handicap_seat=0
  handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
  handicaps_ui()
@@ -2262,6 +2270,16 @@ func seat_era_changed(i):
  SeatEras.assign(seat_era_draft,handicap_color(),SeatEras.OPTIONS[i])
  seat_era_update_feedback()
 
+# Watch may coerce a retained City/Benchmark selection to Standard while
+# setting up. The effective mode is still Standard inside this modal.
+func standard_deposit_control():
+ var mode=int(profile.mode)
+ if watching and mode in [2,4]:mode=0
+ return not in_room() and mode==0
+
+func deposit_abundance_changed(i):
+ if standard_deposit_control() and i>=0 and i<DepositAbundance.OPTIONS.size():deposit_abundance_draft=DepositAbundance.OPTIONS[i]
+
 func gather_pace_changed(i):
  if i>=0 and i<GatherPace.OPTIONS.size():gather_pace_draft=GatherPace.OPTIONS[i]
 
@@ -2272,6 +2290,7 @@ func handicap_reset(all=false):
   seat_workers_draft={}
   seat_era_draft={}
   gather_pace_draft=GatherPace.NORMAL
+  deposit_abundance_draft=DepositAbundance.NORMAL
  else:
   SeatResources.assign(handicap_draft,handicap_color(),100)
   SeatAiTargets.assign(ai_target_draft,handicap_color(),0)
@@ -2287,6 +2306,7 @@ func save_handicaps():
  profile.seatWorkers=SeatWorkers.normalized(seat_workers_draft)
  profile.seatEras=SeatEras.normalized(seat_era_draft)
  profile.gatherPace=GatherPace.normalized(gather_pace_draft)
+ profile.depositAbundance=DepositAbundance.normalized(deposit_abundance_draft)
  save_profile()
  setup_ui()
 
@@ -2295,22 +2315,24 @@ func handicaps_ui():
  clear()
  var x=size.x*.5-340
  var y=size.y*.5-292
- heading("Local scenario handicaps",x+20,y+12,640,36,HORIZONTAL_ALIGNMENT_CENTER)
- label("Local scenario settings for Solo and Watch.",x+26,y+51,628,24,15,FADE)
- label("Worker gathering pace",x+26,y+80,244,34,16,LIGHT)
- label("All seats",x+515,y+80,130,34,14,GOLD)
- gather_pace_picker=choice(GatherPace.NAMES,GatherPace.OPTIONS.find(gather_pace_draft),x+280,y+80,220,gather_pace_changed,34)
+ heading("Local scenario handicaps",x+20,y+8,640,26,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Match-wide settings · all seats. Deposit capacity: Standard only.",x+26,y+49,628,22,13,FADE)
+ label("Worker gathering pace",x+26,y+74,300,23,14,LIGHT)
+ label("Natural deposit capacity",x+354,y+74,300,23,14,LIGHT)
+ gather_pace_picker=choice(GatherPace.NAMES,GatherPace.OPTIONS.find(gather_pace_draft),x+26,y+100,300,gather_pace_changed,30)
  gather_pace_picker.tooltip_text="Food, Timber and Steel worker labor only. Same cargo, travel, depletion and delivery rules; no change to oil, fishing, trade, taxes, training or construction."
- label("Food, Timber, Steel labor only. Scripted and online matches stay unchanged.",x+26,y+115,628,20,13,FADE)
- label("Player settings",x+26,y+137,628,18,15,GOLD)
- handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+158,628,handicap_select,38)
+ deposit_abundance_picker=choice(DepositAbundance.NAMES,DepositAbundance.OPTIONS.find(deposit_abundance_draft),x+354,y+100,300,deposit_abundance_changed,30)
+ deposit_abundance_picker.disabled=not standard_deposit_control()
+ deposit_abundance_picker.tooltip_text="Standard Solo/Watch only: scale finite neutral Food, Timber, Steel and Oil reserves. Same map locations, starting supplies and gathering labor; no change to fields or other income."
+ label("Player settings",x+26,y+133,628,23,14,GOLD)
+ handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+160,628,handicap_select,38)
  label("Starting supplies (%)",x+26,y+213,244,38,16,LIGHT)
  handicap_edit=edit(handicap_input,x+280,y+213,124,5,38)
  handicap_edit.text_changed.connect(handicap_changed)
  handicap_edit.text_submitted.connect(func(_v):
   if SeatResources.parse(handicap_input)>=0:handicap_edit.release_focus())
  button("Reset player",x+414,y+213,116,38,handicap_reset.bind(false))
- button("Reset all",x+540,y+213,114,38,handicap_reset.bind(true)).tooltip_text="Reset all player settings and match-wide gathering pace."
+ button("Reset all",x+540,y+213,114,38,handicap_reset.bind(true)).tooltip_text="Reset all player settings, gathering pace and deposit capacity."
  handicap_feedback=label("",x+26,y+259,628,26,15,GOLD)
  handicap_summary=label("",x+26,y+285,628,23,13,FADE)
  label("AI growth target",x+26,y+314,244,38,16,LIGHT)
@@ -2518,6 +2540,8 @@ func play(city,stress,conquest=false,front=false,mode=0):
    if not conquest and mode==0:
     var eras=SeatEras.ordered(profile.seatEras,options.seats)
     if eras.any(func(v):return v>=0):options.seatEras=eras
+   var abundance=DepositAbundance.normalized(profile.depositAbundance)
+   if abundance!=DepositAbundance.NORMAL and mode==0 and not conquest:options.depositAbundance=abundance
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true

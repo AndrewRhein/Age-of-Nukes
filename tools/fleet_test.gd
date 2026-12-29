@@ -19,6 +19,8 @@ class Selection extends "res://main.gd":
  func flash(_text):pass
 
 class Picker extends "res://main.gd":
+ # Picking/framing exercises geometry, not menu widget generation.
+ func refresh():pass
  func move_camera():pass
  var projections=0
  func band(u):
@@ -54,6 +56,8 @@ func row(id,k):
 func check_selection():
  var game=Selection.new()
  game.session={"seat":0}
+ # Control-group inputs require a live match packet, not setup/loading.
+ game.state={"win":-1,"dead":false,"tick":30}
  game.db={"types":{"ship":{},"hq":{"b":true}}}
  for i in range(1,501):
   var u=row(i,"ship")
@@ -68,10 +72,15 @@ func check_selection():
  var expected=range(200,501)+range(1,200)
  check(game.selected==expected,"Shift-drag lost order or included an enemy, HQ or FPV")
  game.deck=game
+ var active_state=game.state
+ game.state={}
+ game.control_group(KEY_1,true,false)
+ check(game.groups.is_empty(),"Loading state incorrectly enables control groups")
+ game.state=active_state
  game.control_group(KEY_1,true,false)
  game.selected=[1,2,501]
  game.control_group(KEY_1,true,true)
- check(game.groups[KEY_1]==expected,"Group assignment duplicated units or included an enemy")
+ check(game.groups.get(KEY_1,[])==expected,"Group assignment duplicated units or included an enemy")
  game.units.erase(450)
  game.selected=[2,1]
  game.control_group(KEY_1,false,true)
@@ -87,6 +96,8 @@ func check_selection():
 func check_picking():
  var game=Picker.new()
  game.session={"seat":0}
+ # Camera shortcut test must also represent a live active match.
+ game.state={"win":-1,"dead":false,"tick":30}
  game.vis={"crowd":null,"objs":{},"lengths":{"ship":true}}
  game.db={"types":{"ship":{"sea":true},"jet":{"air":true},"fpv":{},"gate":{"b":true}}}
  game.focus=Vector2(230.25,220.75)
@@ -177,6 +188,7 @@ func check_picking():
  game.last_group_key=KEY_3
  game.last_group_at=Time.get_ticks_msec()
  game.control_group(KEY_3,false,false)
+ check(game.selected==[10,11],"Group recall did not select the deployed aircraft")
  var center=Vector2.ZERO
  for id in [10,11]:
   center+=game.band(game.units[id])[0]+game.proj(game.vis.objs[id].root.position)

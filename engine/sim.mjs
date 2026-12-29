@@ -1,6 +1,6 @@
 import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
-import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras} from './handicaps.mjs'
+import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -228,6 +228,7 @@ export class World{
   }
  }
  frontier.populate(this,alpine)
+ scaleNeutralDeposits(this)
  this.timeline=[];this.interval=300;sample(this)
  }
  // The same outlying resources for every seat on a ring: two woodlines,
