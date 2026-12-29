@@ -29,10 +29,12 @@ export function level(p,r){
 // so most of their day is spent working and not walking.
 // Workers harvest at a quarter of their old pace (was 120, 96 and 77).
 // Optional local worker extraction pace, not cargo size or delivery speed.
-export const gatheringPace=value=>[50,100,150,200].includes(value)?value:100
+export const gatheringPace=value=>value===50||value===150||value===200?value:100
 export function workTicks(p,r){
  const normal=[480,384,308][level(p,r)]
- const pace=r===0||r===1||r===2?gatheringPace(p.gatherPace):100
+ // No allocation or rate normalization in the common, unmodified worker path.
+ if(p.gatherPace==null||p.gatherPace===100||!(r===0||r===1||r===2))return normal
+ const pace=gatheringPace(p.gatherPace)
  // Preserve the native timing exactly at the default. A fractional tick
  // rounds upward so a configured rate never secretly extracts faster.
  return pace===100?normal:Math.ceil(normal*100/pace)
