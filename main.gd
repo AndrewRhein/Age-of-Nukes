@@ -2766,6 +2766,7 @@ func open_chat(team_only=false):
  dragging=false
  minimoving=false
  pan=false
+ if housing_planner(place) and pipe_start:reset_preview()
  pipe_start=0
  desk.channel=team_only
  chatting=true
@@ -3645,6 +3646,10 @@ func watch_click(e):
 # The left button is up: lay the line or take the units in the box.
 func finish_drag(e):
  if pipe_start:
+  if housing_planner(place) and (showing_menu or chatting or deck.tree_open or desk.page!="" or results_tab>=0 or over()):
+   pipe_start=0
+   reset_preview()
+   return
   # Over the panel at the edge of the screen the line ends at the last
   # ground in view, so a drag can go on for as long as the camera moves.
   place_build(snap_pos(at(on_field(mouse))),e.shift_pressed)
@@ -3690,7 +3695,7 @@ func housing_caption(preview):
  var reason=preview.get("reason","")
  if reason=="overflow":return "Housing block limit: 16 sites. Drag a smaller area."
  if reason=="blocked":return "Housing block obstructed · No sites purchased"
- if reason=="supplies":return "Need supplies for %d housing sites"%n
+ if reason=="supplies":return "Need supplies · %d Timber · %d Steel"%[int(preview.cost[1]),int(preview.cost[2]) if preview.cost.size()>2 else 0]
  if reason:return "Invalid housing block"
  var cost=preview.cost
  var prefix="Fog estimate · " if preview.get("uncertain",false) else ""
@@ -4057,9 +4062,10 @@ func paint():
    var quoted=check.get("spots",[]) if check and s==Vector2(check.x,check.y) else []
    for j in spots.size():
     var answer=quoted[j].valid if j<quoted.size() else null
-    var color=Color("c4d2dc") if answer==null else (GOLD if estimate else Color("71f890") if answer and ok else Color("ff6550"))
+    var doubtful=answer==true and (not ok or estimate)
+    var color=Color("c4d2dc") if answer==null else (Color("ff6550") if not answer else GOLD if doubtful else Color("71f890"))
     diamond(spots[j],Vector2.ONE*d.size,color)
-    deck.ghost(spots[j],null if answer==null else answer and ok,estimate)
+    deck.ghost(spots[j],answer,doubtful)
   elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if housing_planner(place) and pipe_start:pass
   elif place in ["wall","reinforced","gate","pipe","road"]:

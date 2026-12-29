@@ -3,13 +3,14 @@
 // shared by the authoritative order and detached placement preview.
 import {types,price} from './roster.mjs'
 import {requirement} from './rules.mjs'
+import {planReceipt} from './plan_receipts.mjs'
 export const HOUSING_MAX=16
 export const housingKind=k=>k==='home'||k==='flats'
 export const housingPlanner=room=>!!room&&!room.code&&!room.watch&&!room.city&&!room.front&&!room.stress&&!room.deathMatch&&!room.conquest&&!room.regicide&&
  (room.mode==null||room.mode===0)&&['conquest','hq','time','prosperity'].includes(room.victory??'conquest')
 export function housingQuote(view,k,anchor,x,y,n,p){
  const empty=reason=>({valid:false,reason,spots:[],count:0,cost:[]})
- if(!housingKind(k)||!Number.isInteger(anchor)||anchor<1||anchor>n*n||!Number.isFinite(x)||!Number.isFinite(y))return empty('invalid')
+ if(!housingKind(k)||!Number.isInteger(anchor)||anchor<1||anchor>n*n||!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>n||y<0||y>n)return empty('invalid')
  const d=types[k],pitch=d.size+1,tile=anchor-1
  const start=view.snap(k,tile%n,Math.floor(tile/n)),end=view.snap(k,x,y)
  const dx=end.x-start.x,dy=end.y-start.y
@@ -30,7 +31,7 @@ export function buildHousing(w,p,builders,k,c,n){
  if(requirement(p,types[k],types)||!builders.length||!w.canSchedule(builders,c.queue))return
  const quote=housingQuote(w,k,c.target,c.x/100,c.y/100,n,p)
  if(!quote.valid){w.note(p.id,{overflow:'Housing block limit is 16 sites.',blocked:'Housing block obstructed. No sites purchased.',supplies:'Insufficient supplies for housing block.'}[quote.reason]||'Invalid housing block.');return}
- const paid=price(p,k).map(v=>p.god?0:v)
+ const paid=planReceipt(p,price(p,k))
  const sites=quote.spots.map(({x,y})=>{
   // The preflight verified the complete charge and all separated lots.
   w.pay(p,k)

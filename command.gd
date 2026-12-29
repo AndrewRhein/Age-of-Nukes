@@ -1352,7 +1352,10 @@ func blueprint():
  var desc=d.desc
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
- txt("Ctrl-drag: housing block (16 max) · Shift: queue · Right-click: cancel" if g.housing_planner(k) else "Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    R to turn    ·    Shift to queue    ·    Right-click to cancel" if g.can_turn(k) else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
+ if g.housing_planner(k):
+  txt("Ctrl-drag: block (max 16)",x,y+129,14,FAINT,w)
+  txt("Shift: queue · Right-click: cancel",x,y+149,12,FAINT,w)
+ else:txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    R to turn    ·    Shift to queue    ·    Right-click to cancel" if g.can_turn(k) else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
 func ghost(s,ok,estimate=false):
  var k=g.place
  var d=db.types[k]

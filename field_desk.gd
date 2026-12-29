@@ -143,6 +143,7 @@ func toggle(mode):
  g.dragging=false
  g.minimoving=false
  g.pan=false
+ if g.housing_planner(g.place) and g.pipe_start:g.reset_preview()
  g.pipe_start=0
  g.delete_held=-1.
  if g.deck.tree_open:g.deck.toggle_tree()
@@ -873,6 +874,7 @@ func manual_sections()->Array:
    ["PRODUCTION",production_help()],
    ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
    ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
+   ["HOUSING BLOCKS","In Standard Solo, choose House or Apartment complex and Ctrl-drag a block of up to 16 sites. Leave one-tile lanes; all sites must be clear and affordable. Shift queues the block."],
    ["HERO","Use %s or the hero portrait. Nearby civilian deliveries develop leadership; resting leadership supports the economy. Community Workday becomes available at level two."%Hotkeys.label(g,"hero")],
    ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
    ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."]]},
