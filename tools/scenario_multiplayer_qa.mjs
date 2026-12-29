@@ -104,6 +104,7 @@ function fakeRelay({maxCap=8,chatLines=30}={}){
      if(seat===1&&orderMode==='omit'&&c.kind==='setup')continue
      if(seat===1&&orderMode==='wrong'&&c.kind==='setup')c.what='!scenario-v1 '+'f'.repeat(64)
      if(seat===1&&orderMode==='wrongVersion'&&c.kind==='setup')c.what=c.what.replace('!scenario-v2 ','!scenario-v1 ')
+     if(seat===1&&orderMode==='wrongV3Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v3 ','!scenario-v2 ')
      if(seat===1&&orderMode==='ordinarySetup'&&c.kind==='setup')c.what=encodeRoom({map:3,seats:[{civ:0},{civ:1}]})
      if(seat===1&&orderMode==='wrongCiv'&&c.kind==='pick')c.what='8'
      order(r,seat,c)
@@ -149,8 +150,8 @@ class Client{
   this.relay=relay;this.name=name;this.tag=tag;this.home=home||mkdtempSync(join(temp,tag+'-'));this.backendPath=backendPath
   this.messages=[];this.stderr=[];this.seq=0;clients.add(this)
  }
- async launch(digestAt=650){
-  this.messages=[];this.stderr=[];this.exited=false;clients.add(this)
+ async launch(digestAt=this.digestAt??650){
+  this.digestAt=digestAt;this.messages=[];this.stderr=[];this.exited=false;clients.add(this)
   const server=tcp().listen(0,'127.0.0.1');await once(server,'listening')
   const processEnv={...process.env,AON_DIGEST_AT:String(digestAt)}
   this.child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(shim(this.relay.server.address().port)),
@@ -745,6 +746,96 @@ if(only.startsWith('v2-')){
     assert(!c.messages.some(v=>v.init||v.tick!==undefined))
    }
   }finally{await dispose(q)}
+ })
+}
+
+// V3 authoring interoperability: existing fictional game roster placement,
+// canonical group identity and generic saved state only. No tactical orders,
+// weapon behavior, targeting, firing or combat assertions.
+const scenarioV3=()=>{
+ const s=scenarioV2();s.version=3;s.name='Grouped authoring QA';s.description='Existing roster placement';s.tags=['grouped','qa']
+ s.template={...s.template,map:'heartland',kind:'blank',opening:'minimal'};s.rules.era=1;s.seats.forEach(seat=>{seat.era=1;seat.stock=null})
+ s.terrain=[];s.resources=[];s.removals=[];s.triggers=null
+ s.sites=[[0,'home',32,35],[0,'camp',36,50],[1,'home',132,135]]
+ const group=(seat,x,y,id,count)=>Array.from({length:count},(_,i)=>[seat,'rifle',x+i%5,y+(i/5|0),id])
+ s.units=[...group(0,50,50,1,15),...group(0,50,57,2,3),[0,'worker',42,45,null],...group(1,150,150,1,15),[1,'worker',142,145,null]]
+ return s
+}
+if(only.startsWith('v3-')){
+ await runCase('v3-grouped-rejoin',async()=>{
+  const p=await pair({digestAt:350})
+  try{
+   const s=scenarioV3(),expected=canonicalScenario(s)
+   const reference=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'V3 actual grouped preview')
+   assert.equal(reference.hash,expected.hash);assert.deepEqual(reference.bases,[[40,40],[140,140]])
+   assert.equal(reference.authoredUnits.length,s.units.length)
+   assert.deepEqual(reference.authoredUnits.filter(u=>u[6]!==null).map(u=>[u[0],u[6]]),expected.scenario.units.filter(u=>u[4]!==null).map(u=>[u[0],u[4]]))
+   const changed=clone(s);for(const u of changed.units)if(u[0]===0&&u[4]===2)u[4]=3
+   assert.notEqual(canonicalScenario(changed).hash,expected.hash,'Group identity not part of canonical content')
+   const opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code
+   await importFile(p.guest,changed)
+   no(await p.guest.room('join',{code}),/Import|identical/i,'Different valid group identity cannot join')
+   await importFile(p.guest,expected.canonical);await joinFile(p,code);await ready(p)
+   const r=await launchMatch(p);await awaitConfirmations(r)
+   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,3),scenarioAnnouncement(expected.hash,3)])
+   p.relay.advance(r,10);const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){
+    assert.equal(init.scenarioVersion,3);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.scenarioName,s.name);assert.equal(init.terrain,reference.preview)
+    assert.deepEqual(init.players.map(x=>x.team),s.seats.map(x=>x.team));assert.deepEqual(init.players.map(x=>x.color),s.seats.map(x=>x.color))
+   }
+   assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+   // No orders are issued. Verify group membership persists across independent
+   // synchronized generic state graphs and the actual saved rejoin path.
+   p.relay.advance(r,300);await Promise.all([tickFor(p.host,280),tickFor(p.guest,280)])
+   await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&existsSync(join(c.home,'match.bin'))),'V3 actual saved matches',30000)
+   const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
+   assert.equal(x.meta.scenarioHash,expected.hash);assert.equal(y.meta.scenarioHash,expected.hash);assert.equal(x.meta.tick,y.meta.tick)
+   const left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
+   assert(isDeepStrictEqual(left,right),'V3 independent saved World graphs differ')
+   const groups=Map.groupBy(right.owned.filter(o=>o.sq),o=>o.sq)
+   assert.equal(groups.size,3);assert.deepEqual([...groups.values()].map(g=>g.length).sort((a,b)=>a-b),[3,15,15])
+   assert([...groups.values()].every(list=>list.every(u=>u.i===list[0].i)))
+   assert.equal(right.owned.filter(o=>o.k==='worker'&&!o.sq).length,2)
+   const valid=await restart(p.guest,r.code);assert.equal(valid.init.scenarioVersion,3);assert.equal(valid.init.scenarioHash,expected.hash);assert.equal(valid.init.from,y.meta.tick)
+   p.relay.advance(r,370)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===350,'V3 host generic digest'),first(p.guest,v=>v.digest&&v.at===350,'V3 rejoined generic digest')])
+   assert.equal(da.digest,db.digest);console.log('  V3 groups 3/15/15 distinct saved tick',x.meta.tick,'matching rejoined peer digest tick350',da.digest)
+  }finally{await dispose(p)}
+ })
+ await runCase('v3-version-mismatch',async()=>{
+  for(const key of ['AON_SCENARIO_V1_BACKEND','AON_SCENARIO_V2_BACKEND']){
+   const oldPath=process.env[key];assert(oldPath,'Set '+key+' to frozen actual backend')
+   const p=await pair({guestBackend:resolve(oldPath)})
+   try{
+    const s=scenarioV3(),opened=await hostFile(p,s),code=opened.lobby.room.code
+    no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'Old actual bridge rejects V3 file')
+    assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
+    no(await p.guest.room('join',{code}),/version|scenario/i,'Old actual bridge rejects V3 room')
+    assert.equal(p.relay.scene().members.length,1)
+   }finally{await dispose(p)}
+  }
+  const p=await pair()
+  try{
+   const s=scenarioV3();await prepareMatch(p,s);p.relay.mode('wrongV3Version')
+   const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,170)
+   for(const c of [p.host,p.guest]){
+    await first(c,v=>v.error&&/different|confirm|scenario/i.test(v.error),'V3 wrong version timeline confirmation')
+    assert(!c.messages.some(v=>v.init||v.tick!==undefined),'Mismatched version published actual battlefield')
+   }
+  }finally{await dispose(p)}
+ })
+ for(const [version,make] of [[1,scenarioBase],[2,scenarioV2]])await runCase('v3-legacy-v'+version+'-peer',async()=>{
+  const oldPath=process.env['AON_SCENARIO_V'+version+'_BACKEND'];assert(oldPath,'Set frozen actual legacy backend checkout')
+  const p=await pair({digestAt:80,guestBackend:resolve(oldPath)})
+  try{
+   const s=make(),expected=canonicalScenario(s);await prepareMatch(p,expected.canonical);const r=await launchMatch(p);await awaitConfirmations(r)
+   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,version),scenarioAnnouncement(expected.hash,version)])
+   p.relay.advance(r,95);const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){assert.equal(init.scenarioVersion??1,version);assert.equal(init.scenarioHash,expected.hash)}
+   assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'upgraded legacy protocol digest'),first(p.guest,v=>v.digest&&v.at===80,'frozen legacy protocol digest')]);assert.equal(da.digest,db.digest)
+   console.log('  V3 + frozen V'+version+' bridge on legacy scenario matching digest tick80',da.digest)
+  }finally{await dispose(p)}
  })
 }
 

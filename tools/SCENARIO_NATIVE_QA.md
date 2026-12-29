@@ -78,3 +78,29 @@ and attaches canonical objectives. Both actual local selected-seat playtests
 must preserve objective privacy and return to the exact editor/history. The
 preview JSON records real backend data, not a rendered field image. The optional
 native-authored peer test supports both frozen V1 and V2 canonical exports.
+
+## Version 3 grouped authoring compatibility
+
+V3 cases exercise only existing fictional roster placement/group identity,
+canonical content, synchronized generic saved state and version boundaries.
+No tactical commands, weapon behavior, targeting or combat assertions.
+Use the actual frozen V1, V2 and final V3 engine checkouts; no public relay.
+
+```sh
+for case in v3-grouped-rejoin v3-version-mismatch v3-legacy-v1-peer v3-legacy-v2-peer ordinary-room; do
+  AON_SCENARIO_CASE="$case" \
+    AON_SCENARIO_V1_BACKEND=/path/to/frozen-v1 \
+    AON_SCENARIO_V2_BACKEND=/path/to/frozen-v2 \
+    node tools/scenario_multiplayer_qa.mjs /path/to/v3-backend || exit 1
+done
+```
+
+The grouped fixture checks real preview group IDs, a different otherwise-valid
+canonical group identity refused before joining, actual synchronized decoded
+save graphs with three owner-scoped member groups (3/15/15) and two independent
+civilians, verified rejoin and identical tick-350 digest. The two old actual
+bridge versions reject V3 rooms and documents; a substituted wrong-version
+full-hash timeline declaration fails before either peer publishes a battlefield.
+V3 and each matching frozen older bridge still agree on its legacy scenario
+protocol. The ordinary lobby remains unchanged. The test helper carries its
+digest sampling tick through actual child-process restarts.
