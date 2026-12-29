@@ -20,6 +20,7 @@ static func export_code(source,defaults,limits,nations,maps)->String:
  # still read ordinary setup codes. Non-default rates must be preserved.
  if data.get("gatherPace",GatherPace.NORMAL)==GatherPace.NORMAL:data.erase("gatherPace")
  if not data.secondaryDeadline:data.erase("secondaryDeadline")
+ if not data.get("expandedPowerbook",false):data.erase("expandedPowerbook")
  if data.get("seatEras",{}).is_empty():data.erase("seatEras")
  if data.get("depositAbundance",DepositAbundance.NORMAL)==DepositAbundance.NORMAL:data.erase("depositAbundance")
  return JSON.stringify({"format":FORMAT,"version":VERSION,"setup":data})
@@ -56,7 +57,12 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
  if data is Dictionary and data.has("depositAbundance"):keys.append("depositAbundance")
  if data is Dictionary and data.has("secondaryDeadline"):keys.append("secondaryDeadline")
  if data is Dictionary and data.has("seatEras"):keys.append("seatEras")
+ if data is Dictionary and data.has("expandedPowerbook"):keys.append("expandedPowerbook")
  if not exact_keys(data,keys):return invalid("Setup is missing rules or contains unexpected fields.")
+ var expanded=data.get("expandedPowerbook",false)
+ if not expanded is bool:return invalid("Expanded Powerbook must be true or false.")
+ if expanded and not defaults.has("expandedPowerbook"):return invalid("This version does not support Expanded Powerbook.")
+ if defaults.has("expandedPowerbook"):data.expandedPowerbook=expanded
  var deadline=data.get("secondaryDeadline",0)
  if not whole(deadline,0,90) or not int(deadline) in Presets.DEADLINES:return invalid("Invalid secondary match deadline.")
  if int(deadline)!=0 and not defaults.has("secondaryDeadline"):return invalid("This version does not support a secondary deadline.")

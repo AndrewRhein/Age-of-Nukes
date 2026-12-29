@@ -22,6 +22,7 @@ static func normalize(source,defaults,limits):
   settings[k]=number(data.get(k),defaults[k],2 if k=="count" else 0,limits[k]-1 if k!="count" else limits[k])
  var cheat=data.get("god",false)
  settings.god=cheat if cheat is bool else false
+ if defaults.has("expandedPowerbook"):settings.expandedPowerbook=data.get("expandedPowerbook",false)==true if data.get("expandedPowerbook",false) is bool else false
  # Explicit zero remains "0"; legacy or invalid values remain random.
  settings.map_seed=MapSeed.normalized(data.get("map_seed",""))
  # In earlier profiles/presets an absent deadline means no secondary clock.
