@@ -180,6 +180,7 @@ var crowd_seen={}
 var elapsed=0.
 var test_doors=0.
 var visual_clock=0.
+var surge_packet_active=false
 var president_walk=false
 var inspect_keys=["tank","apc","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
@@ -511,6 +512,7 @@ func receive(p):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
+  surge_packet_active=false
   park_scenario_playtest(p)
   session=p
   desk.reset()
@@ -592,6 +594,9 @@ func receive(p):
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
   state=p
+  if p.has("surgeEvents") or p.has("surgeReactions") or surge_packet_active:
+   vis.observe_surge(p.get("surgeEvents",[]),p.get("surgeReactions",[]),p.has("correction"))
+   surge_packet_active=p.has("surgeEvents") or p.has("surgeReactions")
   # A newer packet can change the chart even at the same tick (correction,
   # revealed tiles or a changed remembered resource). Do not key by time.
   chart_dirty=true
@@ -1055,6 +1060,7 @@ func _process(dt):
   # Let the last explosions play out after the clock has stopped.
   epilogue=epilogue+dt if state.win!=-1 else 0.
   vis.fx.set_clock(motion.cursor*.1+epilogue)
+  if surge_packet_active:vis.surge_tick=motion.cursor
   vis.throttle=zoom<.81 or (units.size()>155 and zoom<1.6)
   var view_changed=view_dirty
   if view_dirty:update_units_in_view()

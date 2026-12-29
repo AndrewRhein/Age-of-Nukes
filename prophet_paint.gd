@@ -12,6 +12,19 @@ static func selected(g):
  var u=g.units.get(int(g.selected[0]))
  if not u or u[1]!="prophet" or not g.own(u) or u[7]<=0 or u[9]:return null
  return u
+static func surge_report(u):
+ var data=u[34] if u and u.size()>34 and u[34] is Dictionary else {}
+ return data.get("surge",{}) if data.get("surge") is Dictionary else {}
+
+static func surge_reason(g)->String:
+ var u=selected(g)
+ if not u:return "Select your living Prophet in Standard Solo."
+ var r=surge_report(u)
+ if not r:return "Waiting for the confirmed surge status."
+ if int(r.get("charge",0))>0:return "Charging Dome Surge."
+ if not r.get("ready",false):return "Ready in %ds"%ceili(float(r.get("cooldown",0))*.1)
+ return ""
+
 static func target_reason(g,u,pt:Vector2)->String:
  if not u or not local(g):return "Select your living Prophet in Standard Solo."
  if not pt.is_finite() or pt.x<1. or pt.y<1. or pt.x>=g.vis.mapn-1 or pt.y>=g.vis.mapn-1:return "Choose a valid map point."
@@ -26,6 +39,14 @@ static func sigil(h,pt:Vector2,r:float,col:Color=Gold):
  h.draw_circle(pt,r*.13,col)
 static func icon(h,key:String,r:Rect2,dim=false):
  var pt=r.get_center()-Vector2(0,5)
+ if key=="prophetSurge":
+  var col=Color("#8fe6ff") if not dim else Color("#688397")
+  h.draw_circle(pt,13,Color(Ink,.9))
+  h.draw_arc(pt,10,PI,TAU,24,col,2.3,true)
+  h.draw_arc(pt+Vector2(0,5),14,0,TAU,32,Color(col,.7),1.3,true)
+  h.draw_circle(pt,3,col)
+  h.draw_string(ThemeDB.fallback_font,Vector2(r.get_center().x-16,r.end.y-4),"SURGE",HORIZONTAL_ALIGNMENT_LEFT,-1,9,col)
+  return
  var id=Library.id_from_order(key)
  var i=Library.index(id)
  var col=Color(Gold,.4 if dim else 1.) if i<0 else Color(Library.COLORS[i],.42 if dim else 1.)

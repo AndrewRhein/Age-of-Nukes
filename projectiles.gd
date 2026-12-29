@@ -131,6 +131,7 @@ var clock=0.
 var fireball_enabled=false
 var fireball_preview=preload("res://fireball_preview.gd").new()
 var fantasy=preload("res://fantasy_vfx.gd").new()
+var surge=preload("res://surge_visual.gd").new()
 var cap_puffs=1800
 var cap_glow=700
 var rng=RandomNumberGenerator.new()
@@ -177,6 +178,7 @@ func layer(shader,count,priority,textured):
 
 # The scene owner frees every child on a new match; drop our handles too.
 func clear():
+ surge.clear()
  fantasy.clear()
  fireball_preview.clear()
  rounds.clear()
@@ -470,7 +472,7 @@ var locate=Callable()
 func advance(dt=0.):
  clock+=dt
  if not (root and is_instance_valid(root) and root.is_inside_tree()):
-  if rounds or puffs or flashes or lights or not fantasy.active.is_empty():ensure()
+  if rounds or puffs or flashes or lights or not fantasy.active.is_empty() or not surge.events.is_empty():ensure()
   else:return
  var glows=lights
  lights=[]
@@ -513,6 +515,7 @@ func advance(dt=0.):
   var c=f[4]
   glows.append([f[0],f[3]*(.75+.25*fade),Color(c.r,c.g,c.b,c.a*fade),f[5],f[6],f[7],f[8]])
  fantasy.advance(self,clock,root)
+ surge.advance(self,clock,root)
  glows.append_array(lights)
  lights=[]
  fireball_preview.flush(root)

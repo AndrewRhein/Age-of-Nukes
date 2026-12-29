@@ -107,6 +107,7 @@ node tools/municipal_test.mjs
 node tools/freight_research_test.mjs
 node tools/economy_research_scope_test.mjs
 node tools/prophet_test.mjs
+node tools/dome_surge_test.mjs
 node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
@@ -233,6 +234,7 @@ godot --headless --script tools/fx_test.gd
 90 godot --headless --audio-driver Dummy --script tools/magic_vfx_capture.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/fireball_vfx_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fantasy_vfx_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/dome_surge_native_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/crowd_slots_test.gd | ^Pass:
 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd | ^Pass:
 60 godot --headless --script tools/transport_test.gd

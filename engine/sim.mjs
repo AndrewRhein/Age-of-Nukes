@@ -13,6 +13,7 @@ import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
 import {municipalRoom,municipalLabor,municipalRepair} from './municipal.mjs'
 import * as invoker from './invocation.mjs'
+import * as domeSurge from './dome_surge.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -662,6 +663,7 @@ export class World{
    if(a.patrol&&a.job==='idle')patrolWaiting=true
   }
   for(const [sq,m] of squads){
+   if(this.surgeEvents&&m.some(a=>a.surgeReaction?.end>this.tick))continue
    if(patrolWaiting)this.turnPatrol(m)
    if(m.length===1){m[0].rankPace=1;m[0].closeRanks=0;continue}
    if((this.tick+sq)%2)continue
@@ -866,8 +868,9 @@ export class World{
  if(kind==='powerbook')return influence.act(this,p,k)
  if(kind==='assignIdle')return assignIdle(this,p,units,k,c.target)
  if(!a)return;
+ if(kind==='up'&&k===domeSurge.KEY)return units.length===1&&domeSurge.cast(this,p,a)
  if(kind==='up'&&invoker.isOrder(k))return units.length===1&&invoker.invoke(this,p,a,k,c)
- if(kind==='go'||kind==='stop')for(const u of units)if(u.invocation?.cast)invoker.cancel(this,u)
+ if(kind==='go'||kind==='stop')for(const u of units){if(u.invocation?.cast)invoker.cancel(this,u);if(u.surgeCast)domeSurge.cancel(this,u)}
  if(kind==='buildPlot')return buildHousing(this,p,units.filter(u=>u.k==='worker'),k,c,N)
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
  if(kind==='up'&&k==='buildPriority')return units.length===1&&setPriority(p,a,c.target)
@@ -1822,6 +1825,7 @@ export class World{
  }
  stepUnit(u,squadFire){
  let p=this.players[u.i],d=spec(p,u.k);u.move=false;if(u.cd)u.cd--;
+ if(u.surgeCast||u.surgeReaction&&domeSurge.react(this,u))return
  if(u.invocation&&invoker.tickUnit(this,u))return
  if(u.invocationHushUntil&&u.invocationHushUntil<=this.tick)delete u.invocationHushUntil
  if(u.invocationTideUntil&&!invoker.tideActive(this,u))delete u.invocationTideUntil
@@ -2179,6 +2183,7 @@ export class World{
  if(this.win!==-1)return;
  if(N!==this.n)useSize(this.n)
  this.tick++;
+ domeSurge.advance(this,damage)
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  strategic.tick(this)
  if(this.tick%10===0)for(const [id,p] of this.contacts)if(this.tick>=p.until)this.contacts.delete(id)
