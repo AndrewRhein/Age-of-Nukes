@@ -49,6 +49,9 @@ const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
+const MatchPresets=preload("res://match_presets.gd")
+var match_presets=MatchPresets.slots([])
+var presets_notice=""
 var terrain_surface="auto"
 const HealthDisplay=preload("res://health_display.gd")
 var high_contrast_health=false
@@ -223,7 +226,9 @@ func _ready():
  for a in OS.get_cmdline_user_args():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
   if a.begins_with("--civ="):test_civ=int(a.trim_prefix("--civ="))
- if test=="":load_profile()
+ if test=="":
+  load_profile()
+  load_match_presets()
  set_health_contrast(high_contrast_health)
  ensure_seats()
  launch_engine()
@@ -792,6 +797,7 @@ func resize():
  size=get_viewport().get_visible_rect().size
  if page=="home":home()
  elif page=="setup":setup_ui()
+ elif page=="presets":presets_ui()
  elif page=="options":options_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
@@ -1177,26 +1183,105 @@ func save_profile():
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
  cfg.save("user://setup.cfg")
+func preset_limits():
+ return {"map":db.maps.size(),"count":MAX_SEATS,"civ":db.nations.size(),"mode":MODES.size(),"size":SIZES.size(),"level":LEVELS.size(),"resources":PLENTY.size(),"era":ERAS.size(),"pop":POPS.size(),"victory":VICTORY.size(),"minutes":MINUTES.size(),"reveal":REVEAL.size(),"speed":SPEEDS.size()}
+
 func ensure_seats():
- var seats=profile.seats if profile.seats is Array else []
- while seats.size()<MAX_SEATS:
-  var i=seats.size()
-  # A new seat takes the first colour no other seat uses.
-  var used=seats.map(func(s):return int(s.color))
-  var c=i
-  for k in COLOR_NAMES.size():
-   if not k in used:
-    c=k
-    break
-  seats.append({"civ":(profile.civ+i)%db.nations.size(),"color":c,"team":0,"bot":false})
- for seat in seats:
-  if not seat.has("team"):seat.team=0
-  # Saved while there were more custom civs than now.
-  seat.civ=int(seat.civ)%db.nations.size()
- profile.civ=int(profile.civ)%db.nations.size()
- profile.seats=seats
- profile.seats[0].civ=profile.civ
- profile.map=clampi(profile.map,0,db.maps.size()-1)
+ # Old profiles or a removed custom nation can contain missing or invalid
+ # seats. Normalize the local settings without touching commander identity.
+ profile.merge(MatchPresets.normalize(profile,DEFAULTS,preset_limits()),true)
+
+func preset_nations():
+ var ids=[]
+ var custom=db.get("civ_keys",{})
+ for i in db.nations.size():
+  ids.append("custom:"+str(custom[i]) if custom.has(i) else str(db.nations[i][0]))
+ return ids
+
+func load_match_presets():
+ var cfg=ConfigFile.new()
+ if cfg.load("user://match_presets.cfg")==OK:match_presets=MatchPresets.read(cfg)
+
+func save_match_presets():
+ if test!="":return OK
+ var cfg=ConfigFile.new()
+ MatchPresets.write(cfg,match_presets)
+ var temp="user://match_presets.tmp"
+ var error=cfg.save(temp)
+ if error!=OK:return error
+ # Replace only a complete config; failed writes leave the old slots intact.
+ return DirAccess.rename_absolute(temp,"user://match_presets.cfg")
+
+func apply_preset_change(i,record):
+ var old=match_presets[i]
+ match_presets[i]=record
+ if save_match_presets()!=OK:
+  match_presets[i]=old
+  presets_notice="Could not save preset. No changes made."
+  return
+ presets_notice="Preset deleted." if record==null else "Preset saved: "+record.name
+
+func preset_save(i,name):
+ var title=MatchPresets.clean_name(name)
+ if title=="":title="Preset %d"%(i+1)
+ apply_preset_change(i,{"name":title,"setup":MatchPresets.capture(profile,DEFAULTS,preset_limits(),preset_nations(),db.maps)})
+ presets_ui()
+
+func preset_rename(i,name):
+ if match_presets[i]==null:return
+ var title=MatchPresets.clean_name(name)
+ if title=="":presets_notice="Enter a name first."
+ else:apply_preset_change(i,{"name":title,"setup":match_presets[i].setup.duplicate(true)})
+ presets_ui()
+
+func preset_delete(i):
+ apply_preset_change(i,null)
+ presets_ui()
+
+func preset_load(i):
+ var slot=match_presets[i]
+ if slot==null:return
+ var restored=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ profile.merge(restored.settings,true)
+ status="Loaded "+slot.name
+ if not restored.missing.is_empty():status+=" • Missing map/nation replaced by default"
+ # Loading deliberately changes the setup, but not identity/options. The
+ # existing setup save happens only when the player leaves or starts.
+ preview_key=""
+ setup_ui()
+
+func open_presets():
+ if page!="setup":return
+ presets_notice=""
+ presets_ui()
+
+func presets_ui():
+ page="presets"
+ clear()
+ var x=size.x*.5-406
+ var y=size.y*.5-244
+ heading("Match presets",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Save your current local setup, or load a saved roster and match rules.",x+26,y+53,760,24,14,FADE)
+ label("Commander name and personal display options are not saved here.",x+26,y+77,760,22,13,FADE)
+ for i in MatchPresets.SLOT_COUNT:
+  var slot=match_presets[i]
+  var row=y+113+i*44
+  label(str(i+1),x+26,row,24,32,15,GOLD)
+  var name_box=edit(slot.name if slot!=null else "",x+52,row,260,MatchPresets.NAME_LIMIT,32)
+  name_box.placeholder_text="Empty slot"
+  var load_button=button("Load",x+326,row,100,32,preset_load.bind(i))
+  load_button.disabled=slot==null
+  var save_button=button("Replace" if slot!=null else "Save new",x+434,row,110,32,func():preset_save(i,name_box.text))
+  save_button.tooltip_text="Replace this saved setup with the current match settings." if slot!=null else "Save the current setup to this empty slot."
+  var rename_button=button("Rename",x+552,row,105,32,func():preset_rename(i,name_box.text))
+  rename_button.disabled=slot==null
+  var delete_button=button("Delete",x+665,row,105,32,preset_delete.bind(i))
+  delete_button.disabled=slot==null
+  if slot!=null:
+   var saved=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps).settings
+   load_button.tooltip_text="%s · %s · %d players"%[MODES[saved.mode],db.maps[saved.map],saved.count]
+ label(presets_notice,x+26,y+391,760,24,14,GOLD)
+ menu_button("Back to setup",size.x*.5-140,y+425,280,48,setup_ui)
 
 func home():
  if civs_waiting:
@@ -1333,10 +1418,11 @@ func setup_ui():
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
- if problem!="" or status!="":label(problem if problem!="" else status,26,by+12,size.x-646,28,14,GOLD)
- elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",26,by+12,size.x-646,28,14,FADE)
+ button("Presets…",26,by+8,110,36,open_presets).tooltip_text="Save or load a local match setup."
+ if problem!="" or status!="":label(problem if problem!="" else status,146,by+12,size.x-766,28,14,GOLD)
+ elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",146,by+12,size.x-766,28,14,FADE)
  else:
-  own_bonuses=label("",26,by-2,size.x-646,56,13,FADE)
+  own_bonuses=label("",146,by-2,size.x-766,56,13,FADE)
   own_bonuses.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   own_bonuses.clip_text=true
   show_bonuses()
@@ -2721,6 +2807,7 @@ func _unhandled_input(e):
    if in_room():leave_room()
    else:leave()
    return
+  if page=="presets" and e.keycode==KEY_ESCAPE:setup_ui();return
   if page in ["setup","options"] and e.keycode==KEY_ESCAPE:save_profile();home();return
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
@@ -3088,7 +3175,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading","setup","options"]:
+ if page in ["home","lobby","loading","setup","options","presets"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
@@ -3100,6 +3187,9 @@ func paint():
   elif page=="lobby":
    box(0,0,size.x,size.y,Color("050b12c0"))
    lobby_panel(Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM))
+  elif page=="presets":
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   lobby_panel(Rect2(size.x*.5-406,size.y*.5-244,812,488))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
    var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)
