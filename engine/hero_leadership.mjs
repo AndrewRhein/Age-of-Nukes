@@ -3,6 +3,7 @@
 // it remains with the player's hero identity when a replacement is trained.
 const thresholds=Object.freeze([0,75,225,450])
 const recovery=Object.freeze([.5,1,1.5,2])
+const stewardship=Object.freeze([0,5,10,15])
 const RADIUS=7,MAX_WORKERS=6,QUIET_TICKS=50,PULSE=10
 const close=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2<=RADIUS**2
 const rested=(w,u)=>w.tick-(u.hit??-Infinity)>=QUIET_TICKS
@@ -11,7 +12,7 @@ export function leadership(p){
  const xp=Math.min(thresholds.at(-1),Math.max(0,p.heroXp||0))
  let i=thresholds.length-1
  while(xp<thresholds[i])i--
- return {level:i+1,xp,from:thresholds[i],next:thresholds[i+1]??0,rate:recovery[i],radius:RADIUS,maxWorkers:MAX_WORKERS}
+ return {level:i+1,xp,from:thresholds[i],next:thresholds[i+1]??0,rate:recovery[i],stewardship:stewardship[i],radius:RADIUS,maxWorkers:MAX_WORKERS}
 }
 
 export function mentoring(w,hero){
@@ -19,14 +20,20 @@ export function mentoring(w,hero){
 }
 
 // Called immediately before a genuine delivery empties the worker's cargo.
+// Return the unlocked Food/Timber stewardship bonus, using the rank before
+// this trip's XP. Bonus resources never themselves generate XP or commission.
 // Market sales, gifts, oil flow and cancelled orders cannot generate XP.
 // Partial resource piles contribute proportionally instead of rewarding the
 // number of trips. No simulation RNG is consumed.
 export function mentorDelivery(w,worker){
  const p=w.players[worker.i]
- if(worker.k!=='worker'||worker.job!=='return'||worker.hp<=0||worker.inside||!(worker.cargo>0)||!p||p.dead||p.heroXp>=thresholds.at(-1))return
+ if(worker.k!=='worker'||worker.job!=='return'||worker.hp<=0||worker.inside||!(worker.cargo>0)||!p||p.dead)return 0
+ if(p.heroXp>=thresholds.at(-1)&&worker.carry!==0&&worker.carry!==1)return 0
  const hero=w.active.find(u=>u.i===worker.i&&mentoring(w,u)&&close(u,worker))
- if(hero)p.heroXp=Math.min(thresholds.at(-1),(p.heroXp||0)+worker.cargo)
+ if(!hero)return 0
+ const bonus=worker.carry===0||worker.carry===1?worker.cargo*leadership(p).stewardship/100:0
+ p.heroXp=Math.min(thresholds.at(-1),(p.heroXp||0)+worker.cargo)
+ return bonus
 }
 
 // Once per game second, group the few wounded workers by seat in one pass.

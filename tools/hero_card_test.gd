@@ -96,10 +96,12 @@ func run():
   g.session.seat=0
   print("Checked ",seen.size()," distinct actual hero head-and-shoulder crops")
  else:print("Using fixture portrait: full generated art not available")
- var rank={"level":2,"xp":150.,"from":75,"next":225,"rate":1.,"radius":7,"maxWorkers":6,"active":true}
+ var rank={"level":2,"xp":150.,"from":75,"next":225,"rate":1.,"stewardship":5,"radius":7,"maxWorkers":6,"active":true}
  g.state.hero.leadership=rank
  await redraw(g)
  check(deck.buttons[0][2][1]==name+"   ·   Lv 2   ·   F7","Card did not indicate leadership level")
+ check("+5% nearby Food & Timber deliveries" in deck.buttons[0][2][2],"Hero card lacks stewardship reward")
+ check(Deck.hero_stewardship({"stewardship":0})=="Level 2 unlocks +5% Food & Timber deliveries.","Missing unlock hint")
  check(deck.hero_rank_for(g.units[7])==rank and not deck.hero_rank_for(g.units[11]),"Support ring must belong only to the own field hero")
  g.watch.enabled=true
  check(not deck.hero_rank_for(g.units[7]),"Spectator should not draw the support ring")
@@ -107,7 +109,7 @@ func run():
  check(is_equal_approx(Deck.hero_progress(rank),.5),"Rank bar should advance from the current threshold")
  rank.active=false
  await redraw(g)
- rank.level=4;rank.xp=450;rank.from=450;rank.next=0;rank.rate=2.
+ rank.level=4;rank.xp=450;rank.from=450;rank.next=0;rank.rate=2.;rank.stewardship=15
  await redraw(g)
  check(Deck.hero_progress(rank)==1.,"Maximum leadership rank bar should be full")
  var key=InputEventKey.new()

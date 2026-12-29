@@ -842,6 +842,7 @@ export class World{
     // flying come home and stay.
     for(const u of units)if(u.berths)air.standDown(this,u)
    }else if(k==='unload')for(const u of units)transport.disembark(this,u)
+   else if(a.k==='market'&&!a.build&&/^reserve[0-3]$/.test(k))market.cycleReserve(p,Number(k.at(-1)))
    else if(a.k==='market'&&!a.build&&/^(buy|sell)[0-3]$/.test(k)){
     // Shift trades five lots. Every lot moves the shared price.
     const sell=k.startsWith('sell'),r=Number(k.at(-1)),lots=c.queue?5:1
@@ -1595,9 +1596,10 @@ export class World{
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
-  this.results?.earn(p.id,u.carry,u.cargo)
-  mentorDelivery(this,u)
+  const bonus=mentorDelivery(this,u)
   districts.delivery(this,p,o,u.carry,u.cargo)
+  u.cargo+=bonus
+  this.results?.earn(p.id,u.carry,u.cargo)
   unloadCargo(p,u,this.tick);this.gather(u)
  }
  }
@@ -2021,7 +2023,7 @@ export class World{
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  strategic.tick(this)
  if(this.tick%10===0)for(const [id,p] of this.contacts)if(this.tick>=p.until)this.contacts.delete(id)
- if(this.tick%T===0){pump(this);market.recover(this.market)}
+ if(this.tick%T===0){pump(this);market.recover(this.market);market.sellSurplus(this)}
  // Use completed buildings at the start of this tick. Carry fractions exactly.
  for(const p of this.players)if(!p.dead){
   expireLoads(p,this.tick)
