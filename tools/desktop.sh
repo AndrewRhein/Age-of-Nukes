@@ -72,6 +72,8 @@ node tools/scenario_v4_test.mjs
 node tools/scenario_v4_local_bridge_test.mjs
 node tools/scenario_transactions_test.mjs
 node tools/scenario_transactions_bridge_test.mjs
+node tools/scenario_templates_test.mjs
+node tools/scenario_templates_bridge_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
