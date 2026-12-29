@@ -105,6 +105,7 @@ function fakeRelay({maxCap=8,chatLines=30}={}){
      if(seat===1&&orderMode==='wrong'&&c.kind==='setup')c.what='!scenario-v1 '+'f'.repeat(64)
      if(seat===1&&orderMode==='wrongVersion'&&c.kind==='setup')c.what=c.what.replace('!scenario-v2 ','!scenario-v1 ')
      if(seat===1&&orderMode==='wrongV3Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v3 ','!scenario-v2 ')
+     if(seat===1&&orderMode==='wrongV4Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v4 ','!scenario-v3 ')
      if(seat===1&&orderMode==='ordinarySetup'&&c.kind==='setup')c.what=encodeRoom({map:3,seats:[{civ:0},{civ:1}]})
      if(seat===1&&orderMode==='wrongCiv'&&c.kind==='pick')c.what='8'
      order(r,seat,c)
@@ -608,6 +609,10 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
  try{
   const reference=ok(await p.host.scenario('preview',{scenario:raw}),'native file terrain preview')
   assert.equal(reference.hash,expected.hash)
+  if(s.version>=3){
+   const groups=s.units.filter(u=>u[4]!==null).map(u=>[u[0],u[4]])
+   assert.deepEqual(reference.authoredUnits.filter(u=>u[6]!==null).map(u=>[u[0],u[6]]),groups,'Actual native exported group identity absent in backend preview')
+  }
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
   await awaitConfirmations(r)
@@ -835,6 +840,151 @@ if(only.startsWith('v3-')){
    assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
    const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'upgraded legacy protocol digest'),first(p.guest,v=>v.digest&&v.at===80,'frozen legacy protocol digest')]);assert.equal(da.digest,db.digest)
    console.log('  V3 + frozen V'+version+' bridge on legacy scenario matching digest tick80',da.digest)
+  }finally{await dispose(p)}
+ })
+}
+
+// V4 independent peer QA: actual authored facility rotation, owner-ready
+// transport berths and ordinary deep-water objects. No attack, departure,
+// flight, weapon or tactical orders/tests; only initial placement,
+// content identity, saved generic state and verified actual peer rejoin.
+const scenarioV4=()=>({
+ format:'age-of-nukes-scenario',version:4,name:'Terminal QA',description:'Owned civilian transports and authored facilities',tags:['terminal','qa'],
+ template:{map:'heartland',size:'small',seed:42,kind:'blank',opening:'minimal',fairStarts:false},
+ rules:{level:0,resources:1,era:2,pop:200,victory:'conquest',minutes:30,reveal:2,speed:1},
+ seats:[{civ:'builtin:france',team:1,color:4,bot:false,stock:null,era:null,start:[40,40]},{civ:'builtin:united-states',team:2,color:7,bot:false,stock:null,era:null,start:[140,140]}],
+ terrain:Array.from({length:20},(_,i)=>[75,75+i,20,'deep-water']),resources:[],removals:[],
+ sites:[[0,'airport',60,46,1],[0,'heliport',60,60,0],[0,'home',32,35,0],[1,'airport',120,146,0],[1,'heliport',120,160,0],[1,'home',132,135,0]],
+ units:[[0,'landing',80,80,null],[1,'cargo',90,90,null]],triggers:null,
+ berths:[[0,'airlift',60,46],[0,'lift',60,60],[1,'airlift',120,146],[1,'lift',120,160]]
+})
+const scenarioV3Civilian=()=>{
+ const s=scenarioV2()
+ s.version=3;s.name='Civilian legacy V3';s.units=s.units.map(row=>[...row,null])
+ return s
+}
+const expandedUnits=p=>{
+ const rows=p.units.map(row=>row.slice())
+ if(!p.unitWidth)return rows
+ for(const row of rows)if(row.length<p.unitWidth){
+  const base=rows[row.pop()]
+  assert(base&&base.length>=p.unitWidth)
+  row.push(...base.slice(row.length,p.unitWidth))
+ }
+ return rows
+}
+const verifyReadyReport=(packet,seat)=>{
+ const rows=expandedUnits(packet)
+ const own=rows.find(u=>u[1]==='airport'&&u[2]===seat),other=rows.find(u=>u[1]==='airport'&&u[2]!==seat)
+ assert(own&&other,'Both authored facilities must be present')
+ const report=own.find(v=>v&&typeof v==='object'&&Array.isArray(v.planes))
+ assert(report,'Owner has no actual berth report')
+ assert.equal(report.limit,12)
+ assert.deepEqual(report.planes.map(v=>v.slice(0,2)),[['airlift','ready']])
+ assert(!other.find(v=>v&&typeof v==='object'&&Array.isArray(v.planes)),'Other owner berth inventory leaked')
+ assert(rows.some(u=>u[1]==='lift'&&u[2]===seat),'Owned authored transport helipad member missing')
+}
+const verifySavedV4=world=>{
+ for(const seat of [0,1]){
+  const airport=world.owned.find(o=>o.k==='airport'&&o.i===seat)
+  const pad=world.owned.find(o=>o.k==='heliport'&&o.i===seat)
+  assert(airport&&pad)
+  assert.equal(airport.turn??0,seat===0?1:0)
+  assert.equal(airport.berths.size,1)
+  const [id]=airport.berths
+  const transport=world.ids[id],lift=world.owned.find(o=>o.k==='lift'&&o.i===seat)
+  assert(transport&&lift)
+  assert.equal(transport.k,'airlift');assert.equal(transport.i,seat)
+  assert.equal(transport.home,airport.id);assert.equal(transport.inside,airport.id);assert.equal(transport.flight,'ready')
+  assert.equal(lift.home,pad.id);assert.equal(lift.job,'idle')
+ }
+ for(const [seat,kind,x,y] of [[0,'landing',80,80],[1,'cargo',90,90]]){
+  const transport=world.owned.find(o=>o.k===kind&&o.i===seat)
+  assert(transport);assert.equal(Math.floor(transport.x),x);assert.equal(Math.floor(transport.y),y)
+ }
+}
+if(only.startsWith('v4-')){
+ await runCase('v4-facility-rejoin',async()=>{
+  const p=await pair({digestAt:350})
+  try{
+   const s=scenarioV4(),expected=canonicalScenario(s)
+   const reference=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'V4 actual authoring preview')
+   assert.equal(reference.hash,expected.hash);assert.deepEqual(reference.bases,[[40,40],[140,140]])
+   assert.deepEqual(reference.authoredSites.filter(a=>a[1]==='airport').map(a=>[a[0],a[6]]),[[0,1],[1,0]])
+   assert.deepEqual(reference.authoredBerths.map(b=>[b[0],b[1],b[7]]),[[0,'airlift','inside-ready'],[0,'lift','at-helipad'],[1,'airlift','inside-ready'],[1,'lift','at-helipad']])
+   assert.deepEqual(reference.authoredUnits.map(u=>u.slice(0,4)),[[0,'landing',80,80],[1,'cargo',90,90]])
+   const wrong=clone(s);wrong.berths.pop()
+   assert.notEqual(canonicalScenario(wrong).hash,expected.hash,'Berth identity not part of canonical hash')
+   const opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code
+   await importFile(p.guest,wrong)
+   no(await p.guest.room('join',{code}),/Import|identical/i,'Different valid berth assignment cannot join')
+   assert.equal(p.relay.scene().members.length,1,'Mismatched guest actually joined relay')
+   await importFile(p.guest,expected.canonical);await joinFile(p,code);await ready(p)
+   const r=await launchMatch(p);await awaitConfirmations(r)
+   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,4),scenarioAnnouncement(expected.hash,4)])
+   p.relay.advance(r,10);const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){
+    assert.equal(init.scenarioVersion,4);assert.equal(init.scenarioHash,expected.hash)
+    assert.equal(init.scenarioName,expected.scenario.name);assert.equal(init.scenarioDescription,expected.scenario.description);assert.deepEqual(init.scenarioTags,expected.scenario.tags)
+    assert.equal(init.terrain,reference.preview);assert.deepEqual(init.players.map(x=>x.team),s.seats.map(x=>x.team));assert.deepEqual(init.players.map(x=>x.color),s.seats.map(x=>x.color))
+   }
+   assert.equal(a.seat,0);assert.equal(b.seat,1)
+   assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+   const opening=await Promise.all([first(p.host,v=>v.tick===0&&v.units?.length,'V4 owner zero opening'),first(p.guest,v=>v.tick===0&&v.units?.length,'V4 owner one opening')])
+   verifyReadyReport(opening[0],0);verifyReadyReport(opening[1],1)
+   // Idle transport and civilian authored state only; no field orders.
+   p.relay.advance(r,300);await Promise.all([tickFor(p.host,280),tickFor(p.guest,280)])
+   await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&existsSync(join(c.home,'match.bin'))),'V4 actual saved matches',30000)
+   const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
+   assert.equal(x.meta.scenarioHash,expected.hash);assert.equal(y.meta.scenarioHash,expected.hash);assert.equal(x.meta.tick,y.meta.tick)
+   const left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
+   assert(isDeepStrictEqual(left,right),'V4 independent decoded saved World graphs differ')
+   verifySavedV4(right)
+   const valid=await restart(p.guest,r.code);assert.equal(valid.init.scenarioVersion,4);assert.equal(valid.init.scenarioHash,expected.hash);assert.equal(valid.init.from,y.meta.tick)
+   p.relay.advance(r,370)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===350,'V4 host digest'),first(p.guest,v=>v.digest&&v.at===350,'V4 rejoined digest')])
+   assert.equal(da.digest,db.digest)
+   console.log('  V4 owner rotated facilities, ready transport berths and deep-water placements: identical decoded save tick',x.meta.tick,'and rejoined digest tick350',da.digest)
+   // Corrupt only the test guest's private cache, not the repository or
+   // relay. A wrong content file must fail before publishing a battlefield.
+   await restart(p.guest,r.code,{mutate:c=>writeFileSync(join(c.home,'scenario-cache',expected.hash+'.json'),canonicalScenario(wrong).canonical),error:/Import|identical|scenario|digest/i})
+  }finally{await dispose(p)}
+ })
+ await runCase('v4-version-mismatch',async()=>{
+  for(const key of ['AON_SCENARIO_V1_BACKEND','AON_SCENARIO_V2_BACKEND','AON_SCENARIO_V3_BACKEND']){
+   const oldPath=process.env[key];assert(oldPath,'Set '+key+' to frozen actual backend')
+   const p=await pair({guestBackend:resolve(oldPath)})
+   try{
+    const s=scenarioV4(),opened=await hostFile(p,s),code=opened.lobby.room.code
+    no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'Old actual bridge rejects V4 file')
+    assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
+    no(await p.guest.room('join',{code}),/version|scenario/i,'Old actual bridge rejects V4 room')
+    assert.equal(p.relay.scene().members.length,1)
+   }finally{await dispose(p)}
+  }
+  const p=await pair()
+  try{
+   const s=scenarioV4();await prepareMatch(p,s);p.relay.mode('wrongV4Version')
+   const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,170)
+   for(const client of [p.host,p.guest]){
+    await first(client,v=>v.error&&/different|confirm|scenario/i.test(v.error),'Wrong V4 version confirmation')
+    assert(!client.messages.some(v=>v.init||v.tick!==undefined),'Wrong version published actual battlefield')
+   }
+  }finally{await dispose(p)}
+ })
+ for(const [version,make] of [[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian]])await runCase('v4-legacy-v'+version+'-peer',async()=>{
+  const oldPath=process.env['AON_SCENARIO_V'+version+'_BACKEND'];assert(oldPath,'Set frozen actual legacy backend checkout')
+  const p=await pair({digestAt:80,guestBackend:resolve(oldPath)})
+  try{
+   const s=make(),expected=canonicalScenario(s);await prepareMatch(p,expected.canonical)
+   const r=await launchMatch(p);await awaitConfirmations(r)
+   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,version),scenarioAnnouncement(expected.hash,version)])
+   p.relay.advance(r,95);const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){assert.equal(init.scenarioVersion??1,version);assert.equal(init.scenarioHash,expected.hash)}
+   assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'V4 upgraded legacy digest'),first(p.guest,v=>v.digest&&v.at===80,'Frozen legacy digest')])
+   assert.equal(da.digest,db.digest)
+   console.log('  V4 + frozen V'+version+' actual bridge matching legacy digest tick80',da.digest)
   }finally{await dispose(p)}
  })
 }

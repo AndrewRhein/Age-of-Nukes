@@ -577,3 +577,10 @@ Choose **New V3 scenario** or explicitly upgrade a V1/V2 draft in the version me
 A grouped roster entry can place up to its existing member count as one undoable authored edit; individual objects remain individual. Erase is scoped to the selected owner. Actual snapped positions remain on the canvas and hovering a grouped object highlights members of that authored group. The preview service checks terrain, prerequisites, legal starting clearances, ownership and population. Invalid drafts remain editable but cannot launch or host until validated. No custom simulation orders or arbitrary attributes are authored.
 
 V3 files have their own compatibility token and must be shared as identical canonical JSON; V1/V2 files remain in their original format. The local library recognizes all three versions and displays the exact digest and format version. See [SCENARIO_FORMAT_V3.md](SCENARIO_FORMAT_V3.md).
+
+
+### Map & scenario builder (v4)
+
+Select **New V4 scenario** or explicitly upgrade an earlier draft. The Paint object palette adds ordinary compatible facility and transport roles. A rotatable site displays its quarter-turn picker; other sites retain their standard orientation. After validating an authored own facility, choose a compatible berth entry and click that facility to author one ready berth. Capacity and owner are shown from the validated document, while the service checks all actual prerequisites and population. The map labels authored berth occupancy and paints rotated site footprints. Erase berth removes one authored entry from the selected owner; remove existing berths before deleting an occupied site, or use explicit All layers erasure. All changes are undoable.
+
+V4 imports and saved files retain orientation, facility berth rows and existing group identities. V1–V3 remain unchanged and require their own compatible room version. See [SCENARIO_FORMAT_V4.md](SCENARIO_FORMAT_V4.md).
