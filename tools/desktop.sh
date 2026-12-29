@@ -88,6 +88,7 @@ node tools/squads_test.mjs
 node tools/frontier_test.mjs
 node tools/airdefense_test.mjs
 node tools/manners_test.mjs
+node tools/unit_rows_test.mjs
 node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
@@ -109,6 +110,7 @@ node tools/check.mjs
 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
+35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
