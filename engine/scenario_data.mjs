@@ -5,14 +5,18 @@ import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {nations,builtIn} from './roster.mjs'
 import {civs} from './civs.mjs'
 import {POPS,MINUTES,VICTORIES,encode as encodeRoom,roomToken,ROOM_TITLE_LIMIT} from './lobby.mjs'
+import {canonicalTriggers} from './scenario_triggers.mjs'
 
-export const FORMAT='age-of-nukes-scenario', VERSION=1
-export const MAX_BYTES=512*1024,MAX_RUNS=16384,MAX_CELLS=65536,MAX_RESOURCES=2048
+export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2
+export const MAX_BYTES=512*1024,MAX_RUNS=16384,MAX_CELLS=65536,MAX_RESOURCES=2048,MAX_REMOVALS=4096,MAX_SITES=1024,MAX_UNITS=4096
 export const MAP_KEYS=Object.freeze(['sapphire-coast','pine-inlet','sunset-basin','great-desert','desert-oasis','dune-sea','islands','team-islands','four-lakes','ring-basin','crossroads','heartland','river-valley','alpine-pass'])
 export const SIZE_KEYS=Object.freeze(['small','medium','large','huge','vast','colossal'])
 export const BUILTIN_KEYS=Object.freeze(['france','united-states','germany','united-kingdom','russia','israel','iran','china','japan'])
 export const BRUSHES=Object.freeze({land:3,water:-1,'deep-water':-3})
 export const RESOURCES=Object.freeze({food:0,timber:1,steel:2})
+export const V2_RESOURCES=Object.freeze({...RESOURCES,oil:3})
+export const CIVILIAN_SITES=Object.freeze(['home','flats','office','farm','field','lumber','mine','market','townCenter','university','oil','refinery','hospital','road','bridge','port'])
+export const CIVILIAN_UNITS=Object.freeze(['worker','trade','fishing','cargo'])
 // Version 1 retains these stable keys even if a later build adds maps.
 const plain=o=>o!==null&&typeof o==='object'&&(Object.getPrototypeOf(o)===Object.prototype||Object.getPrototypeOf(o)===null)
 function fail(s){throw Error(s)}
@@ -63,6 +67,11 @@ export function civKey(id){
  if(id<builtIn&&!BUILTIN_KEYS[id])fail('Civilization is not available in scenario version 1.')
  return id<builtIn?'builtin:'+BUILTIN_KEYS[id]:'custom:'+civs[id-builtIn].key
 }
+export function canonicalScenarioTriggers(input,seats){
+ const checked=canonicalTriggers(input,seats)
+ noDuplicateKeys(input)
+ return checked
+}
 export function canonicalScenario(input){
  let raw
  if(typeof input==='string'){
@@ -75,19 +84,36 @@ export function canonicalScenario(input){
   if(!encoded||Buffer.byteLength(encoded,'utf8')>MAX_BYTES)fail('Scenario exceeds 512 KiB or is not JSON.')
   raw=input
  }
- keys(raw,['format','version','name','template','rules','seats','terrain','resources'],'Scenario')
+ if(!plain(raw))fail('Scenario must be a JSON object.')
  if(raw.format!==FORMAT)fail('Not an Age of Nukes scenario.')
- if(raw.version!==VERSION)fail('Unsupported scenario version.')
+ if(![VERSION,VERSION2].includes(raw.version))fail('Unsupported scenario version.')
+ const v2=raw.version===VERSION2
+ keys(raw,['format','version','name','template','rules','seats','terrain','resources',...v2?['description','tags','removals','sites','units','triggers']:[]],'Scenario')
  const name=textOK(raw.name,80,'scenario name')
- keys(raw.template,['map','size','seed'],'Template')
+ let metadata={}
+ if(v2){
+  const description=raw.description===''?'':textOK(raw.description,240,'scenario description')
+  if(!Array.isArray(raw.tags)||raw.tags.length>8)fail('Scenario tags must contain up to eight short labels.')
+  const tags=raw.tags.map(t=>textOK(t,24,'scenario tag')).sort()
+  if(new Set(tags).size!==tags.length)fail('Scenario tags must be distinct.')
+  metadata={description,tags}
+ }
+ keys(raw.template,['map','size','seed',...v2?['kind','opening','fairStarts']:[]],'Template')
  const template={map:choice(raw.template.map,MAP_KEYS,'map template'),size:choice(raw.template.size,SIZE_KEYS,'map size'),seed:whole(raw.template.seed,0,0x7ffffffe,'Seed')}
+ if(v2){
+  template.kind=choice(raw.template.kind,['generated','blank'],'template kind')
+  template.opening=choice(raw.template.opening,['standard','minimal'],'opening')
+  if(typeof raw.template.fairStarts!=='boolean')fail('Fair starts must be true or false.')
+  template.fairStarts=raw.template.fairStarts
+ }
  keys(raw.rules,['level','resources','era','pop','victory','minutes','reveal','speed'],'Rules')
  const v=raw.rules
  const rules={level:whole(v.level,0,2,'Difficulty'),resources:whole(v.resources,0,3,'Starting resources'),era:whole(v.era,0,3,'Starting era'),pop:choice(v.pop,POPS,'population limit'),victory:choice(v.victory,VICTORIES,'victory rule'),minutes:choice(v.minutes,MINUTES,'time limit'),reveal:whole(v.reveal,0,2,'Map reveal'),speed:whole(v.speed,1,2,'Match speed')}
  if(!Array.isArray(raw.seats)||raw.seats.length<2||raw.seats.length>MAX_SEATS)fail('Scenario needs 2–12 seats.')
+ const n=mapEdge({map:MAP_KEYS.indexOf(template.map),size:SIZE_KEYS.indexOf(template.size),players:raw.seats})
  const colors=new Set();let bots=false
  const seats=raw.seats.map((s,i)=>{
-  keys(s,['civ','team','color','bot','stock','era'],'Seat '+(i+1))
+  keys(s,['civ','team','color','bot','stock','era',...v2?['start']:[]],'Seat '+(i+1))
   if(civIndex(s.civ)<0)fail('Seat '+(i+1)+' requires installed civilization '+String(s.civ).slice(0,80)+'.')
   const team=whole(s.team,0,MAX_TEAMS,'Seat team'),color=whole(s.color,0,MAX_SEATS-1,'Seat color')
   if(colors.has(color))fail('Every seat needs a different color.');colors.add(color)
@@ -96,15 +122,19 @@ export function canonicalScenario(input){
   if(s.stock!==null&&(!Array.isArray(s.stock)||s.stock.length!==5))fail('Seat stock must be null or five resource amounts.')
   const stock=s.stock===null?null:s.stock.map(n=>whole(n,0,100000,'Starting stock'))
   const era=s.era===null?null:whole(s.era,0,3,'Seat era')
-  return {civ:s.civ,team,color,bot:s.bot,stock,era}
+  const seat={civ:s.civ,team,color,bot:s.bot,stock,era}
+  if(v2){
+   if(s.start!==null&&(!Array.isArray(s.start)||s.start.length!==2))fail('Seat '+(i+1)+' start must be null or an x/y tile pair.')
+   seat.start=s.start===null?null:s.start.map(c=>whole(c,18,n-19,'Start tile'))
+  }
+  return seat
  })
- const n=mapEdge({map:MAP_KEYS.indexOf(template.map),size:SIZE_KEYS.indexOf(template.size),players:seats})
  if(!Array.isArray(raw.terrain)||raw.terrain.length>MAX_RUNS)fail('Too many terrain runs.')
  let cells=0
  const terrain=raw.terrain.map(row=>{
   if(!Array.isArray(row)||row.length!==4)fail('A terrain run needs x, y, length and brush.')
   const x=whole(row[0],0,n-1,'Terrain x'),y=whole(row[1],0,n-1,'Terrain y'),length=whole(row[2],1,n-x,'Terrain run length'),brush=choice(row[3],Object.keys(BRUSHES),'terrain brush')
-  cells+=length;if(cells>MAX_CELLS)fail('Terrain painting exceeds 65,536 cells.')
+  cells+=length;if(cells>(v2?n*n:MAX_CELLS))fail(v2?'Terrain painting exceeds the actual map area.':'Terrain painting exceeds 65,536 cells.')
   return [x,y,length,brush]
  }).sort((a,b)=>a[1]-b[1]||a[0]-b[0])
  const merged=[]
@@ -121,11 +151,36 @@ export function canonicalScenario(input){
  const seen=new Set()
  const resources=raw.resources.map(row=>{
   if(!Array.isArray(row)||row.length!==4)fail('A resource addition needs x, y, type and stock.')
-  const x=whole(row[0],1,n-2,'Resource x'),y=whole(row[1],1,n-2,'Resource y'),kind=choice(row[2],Object.keys(RESOURCES),'resource type'),stock=whole(row[3],1,20000,'Resource stock')
+  const x=whole(row[0],1,n-2,'Resource x'),y=whole(row[1],1,n-2,'Resource y'),kind=choice(row[2],Object.keys(v2?V2_RESOURCES:RESOURCES),'resource type'),stock=whole(row[3],1,20000,'Resource stock')
   const cell=x+y*n;if(seen.has(cell))fail('Resource additions overlap.');seen.add(cell)
   return [x,y,kind,stock]
  }).sort((a,b)=>a[1]-b[1]||a[0]-b[0])
- const scenario={format:FORMAT,version:VERSION,name,template,rules,seats,terrain:merged,resources}
+ let authored={}
+ if(v2){
+  if(!Array.isArray(raw.removals)||raw.removals.length>MAX_REMOVALS)fail('Too many neutral resource removals.')
+  const removed=new Set()
+  const removals=raw.removals.map(row=>{
+   if(!Array.isArray(row)||row.length!==3)fail('A neutral removal needs x, y and expected resource type.')
+   const x=whole(row[0],1,n-2,'Removal x'),y=whole(row[1],1,n-2,'Removal y'),kind=choice(row[2],Object.keys(V2_RESOURCES),'removal type')
+   const j=x+y*n;if(removed.has(j))fail('Neutral removals overlap.');removed.add(j)
+   return [x,y,kind]
+  }).sort((a,b)=>a[1]-b[1]||a[0]-b[0])
+  if(template.kind==='blank'&&removals.length)fail('A blank template has no generated resources to remove.')
+  const placement=(rows,allowed,limit,label)=>{
+   if(!Array.isArray(rows)||rows.length>limit)fail('Too many authored '+label+' rows.')
+   const seen=new Set()
+   return rows.map(row=>{
+    if(!Array.isArray(row)||row.length!==4)fail('A '+label+' row needs seat, civilian kind, x and y.')
+    const i=whole(row[0],0,seats.length-1,'Placement seat'),kind=choice(row[1],allowed,label+' kind'),x=whole(row[2],1,n-2,'Placement x'),y=whole(row[3],1,n-2,'Placement y')
+    const j=x+y*n;if(seen.has(j))fail('Authored '+label+' rows overlap.');seen.add(j)
+    return [i,kind,x,y]
+   }).sort((a,b)=>a[0]-b[0]||a[3]-b[3]||a[2]-b[2])
+  }
+  const sites=placement(raw.sites,CIVILIAN_SITES,MAX_SITES,'site'),units=placement(raw.units,CIVILIAN_UNITS,MAX_UNITS,'unit')
+  const triggers=raw.triggers===null?null:canonicalScenarioTriggers(JSON.stringify(raw.triggers),seats.length).document
+  authored={removals,sites,units,triggers}
+ }
+ const scenario={format:FORMAT,version:raw.version,name,...metadata,template,rules,seats,terrain:merged,resources,...authored}
  const canonical=JSON.stringify(scenario)
  if(Buffer.byteLength(canonical,'utf8')>MAX_BYTES)fail('Scenario exceeds 512 KiB.')
  const hash=createHash('sha256').update(canonical).digest('hex')
@@ -199,14 +254,14 @@ export function readScenarioTitle(title,build,civMark=''){
  if(end<0||!(/^[A-Za-z0-9_-]{27}$/).test(prefix)||Buffer.from(prefix,'base64url').length!==20||Buffer.from(prefix,'base64url').toString('base64url')!==prefix||!name||name.trim()!==name)return null
  return {prefix,name}
 }
-export const scenarioAnnouncement=hash=>'!scenario-v1 '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
-export function announcedHash(chat,prefix){
+export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
+export function announcedHash(chat,prefix,version=VERSION){
  const hashes=new Set()
  for(const line of Array.isArray(chat)?chat:[]){
-  const m=typeof line==='string'&&line.match(/^.*: !scenario-v1 ([a-f0-9]{64})$/)
-  if(m&&hashPrefix(m[1])===prefix)hashes.add(m[1])
+  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([12]) ([a-f0-9]{64})$/)
+  if(m&&Number(m[1])===version&&hashPrefix(m[2])===prefix)hashes.add(m[2])
  }
  if(hashes.size>1)fail('Conflicting full scenario digests were announced. Rehost the room.')
  return hashes.size===1?[...hashes][0]:null
 }
-export const cleanScenarioChat=chat=>Array.isArray(chat)?chat.filter(line=>typeof line!=='string'||!/^.*: !scenario-v1 [a-f0-9]{64}$/.test(line)):[]
+export const cleanScenarioChat=(chat,version=VERSION)=>Array.isArray(chat)?chat.filter(line=>typeof line!=='string'||!new RegExp('^.*: !scenario-v'+version+' [a-f0-9]{64}$').test(line)):[]

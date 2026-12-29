@@ -37,6 +37,7 @@ node tools/districts_test.mjs
 node tools/objectives_test.mjs
 node tools/prosperity_test.mjs
 node tools/secondary_deadline_test.mjs
+node tools/scenario_triggers_test.mjs
 node tools/secondary_deadline_bridge_test.mjs | real time
 node tools/navigation_test.mjs
 node tools/formation_test.mjs
@@ -109,6 +110,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/hotkeys_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/field_manual_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors
 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
@@ -129,6 +131,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --script tools/match_presets_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_players_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/scenario_player_starts_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_editor_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_playtest_return_test.gd | ^Pass: | no errors
