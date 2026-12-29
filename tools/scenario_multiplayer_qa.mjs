@@ -103,6 +103,7 @@ function fakeRelay({maxCap=8,chatLines=30}={}){
      let c=clone(input)
      if(seat===1&&orderMode==='omit'&&c.kind==='setup')continue
      if(seat===1&&orderMode==='wrong'&&c.kind==='setup')c.what='!scenario-v1 '+'f'.repeat(64)
+     if(seat===1&&orderMode==='wrongVersion'&&c.kind==='setup')c.what=c.what.replace('!scenario-v2 ','!scenario-v1 ')
      if(seat===1&&orderMode==='ordinarySetup'&&c.kind==='setup')c.what=encodeRoom({map:3,seats:[{civ:0},{civ:1}]})
      if(seat===1&&orderMode==='wrongCiv'&&c.kind==='pick')c.what='8'
      order(r,seat,c)
@@ -144,8 +145,8 @@ const real=globalThis.fetch
 globalThis.fetch=async(_url,options)=>real('http://127.0.0.1:${port}/',{...options})
 `
 class Client{
- constructor(relay,name,tag,home=null){
-  this.relay=relay;this.name=name;this.tag=tag;this.home=home||mkdtempSync(join(temp,tag+'-'))
+ constructor(relay,name,tag,home=null,backendPath=backend){
+  this.relay=relay;this.name=name;this.tag=tag;this.home=home||mkdtempSync(join(temp,tag+'-'));this.backendPath=backendPath
   this.messages=[];this.stderr=[];this.seq=0;clients.add(this)
  }
  async launch(digestAt=650){
@@ -153,7 +154,7 @@ class Client{
   const server=tcp().listen(0,'127.0.0.1');await once(server,'listening')
   const processEnv={...process.env,AON_DIGEST_AT:String(digestAt)}
   this.child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(shim(this.relay.server.address().port)),
-   join(backend,'engine/bridge.mjs'),String(server.address().port),this.tag,this.home],{cwd:backend,stdio:['ignore','ignore','pipe'],env:processEnv})
+   join(this.backendPath,'engine/bridge.mjs'),String(server.address().port),this.tag,this.home],{cwd:this.backendPath,stdio:['ignore','ignore','pipe'],env:processEnv})
   this.child.stderr.on('data',d=>this.stderr.push(String(d)))
   this.child.on('exit',()=>{this.exited=true})
   let timer
@@ -194,11 +195,11 @@ class Client{
   clients.delete(this)
  }
 }
-async function pair({digestAt=650,maxCap=8}={}){
+async function pair({digestAt=650,maxCap=8,guestBackend=backend}={}){
  const relay=fakeRelay({maxCap});await once(relay.server,'listening')
  // Duplicate human display names deliberately exercise digest handling:
  // a textual name prefix is not an authenticated seat identity.
- const host=new Client(relay,'Same','host'+(++serial)),guest=new Client(relay,'Same','guest'+serial)
+ const host=new Client(relay,'Same','host'+(++serial)),guest=new Client(relay,'Same','guest'+serial,null,guestBackend)
  await Promise.all([host.launch(digestAt),guest.launch(digestAt)])
  return {relay,host,guest}
 }
@@ -628,6 +629,118 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
   console.log('  native actual canonical file SHA256',expected.hash,'matching peer digest tick80',da.digest)
  }finally{await dispose(p)}
 })
+
+// Explicitly selected V2 tests, requiring a V2 backend checkout. Do not run
+// them against frozen V1 automatically; use the actual independent V1 bridge
+// for the version-compatibility test, not a mocked protocol response.
+const scenarioV2=()=>{
+ const s=scenarioBase();s.version=2;s.name='Blank city TCP QA';s.description='Authored civilian settlement';s.tags=['city','qa']
+ s.template={...s.template,kind:'blank',opening:'minimal',fairStarts:false};s.seats=s.seats.slice(0,2)
+ s.seats[0].start=[40,40];s.seats[1].start=[140,140];s.seats[0].stock=[100,200,300,400,500]
+ s.terrain=Array.from({length:8},(_,i)=>[70,70+i,12,'water']);s.resources=[[48,48,'food',180],[32,48,'timber',300],[48,40,'steel',500],[65,65,'oil',2000]]
+ s.removals=[];s.sites=[[0,'home',34,36],[0,'farm',48,37],[0,'road',56,56],[0,'bridge',72,71],[0,'port',69,75],[1,'home',134,136]]
+ s.units=[[0,'worker',42,45],[0,'worker',43,45],[0,'fishing',74,73],[0,'cargo',78,74],[1,'worker',142,145]]
+ s.triggers={format:'age-of-nukes-scenario-triggers',version:2,objectives:[{id:'arrival',audience:0,title:'Private arrival'},{id:'done',audience:'all',title:'Public task'}],triggers:[{id:'welcome',name:'Arrival',when:[{kind:'start'}],effects:[{kind:'message',audience:0,title:'Welcome',text:'Private note'},{kind:'complete',objective:'arrival'},{kind:'grant',seat:0,resource:'food',amount:50}]},{id:'later',name:'Later',when:[{kind:'timer',ticks:5}],effects:[{kind:'complete',objective:'done'}]}]}
+ return s
+}
+if(only.startsWith('v2-')){
+ await runCase('v2-blank-rejoin',async()=>{
+  const p=await pair({digestAt:650})
+  try{
+   const s=scenarioV2(),expected=canonicalScenario(s)
+   const reference=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'V2 real preview')
+   assert.equal(reference.hash,expected.hash);assert.deepEqual(reference.bases,[[40,40],[140,140]])
+   assert.equal(reference.authoredSites.length,s.sites.length);assert.equal(reference.authoredUnits.length,s.units.length)
+   const wrong=clone(s);wrong.triggers.triggers[0].effects[2].amount++
+   const opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code
+   await importFile(p.guest,wrong)
+   no(await p.guest.room('join',{code}),/Import|identical/i,'nested altered trigger changes file identity')
+   await importFile(p.guest,expected.canonical);await joinFile(p,code);await ready(p)
+   const r=await launchMatch(p);await awaitConfirmations(r)
+   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,2),scenarioAnnouncement(expected.hash,2)])
+   p.relay.advance(r,10)
+   const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){
+    assert.equal(init.scenarioVersion,2);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.scenarioName,s.name)
+    assert.equal(init.scenarioDescription,s.description);assert.deepEqual(init.scenarioTags,s.tags)
+    assert.equal(init.terrain,reference.preview);assert.deepEqual(init.players.map(x=>x.team),s.seats.map(x=>x.team))
+    assert.deepEqual(init.players.map(x=>x.color),s.seats.map(x=>x.color))
+   }
+   assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+   const initial=await first(p.host,v=>v.tick===0&&v.units?.length,'V2 initial civilian rows')
+   assert.deepEqual(initial.stock,s.seats[0].stock);assert.equal(initial.units.filter(u=>u[2]===0&&u[1]==='worker').length,2)
+   const hostReport=await first(p.host,v=>v.tick>=5&&v.scenarioObjectives?.objectives.some(o=>o.id==='done'&&o.completedAt===5),'V2 private and public trigger report')
+   const guestReport=await first(p.guest,v=>v.tick>=5&&v.scenarioObjectives?.objectives.some(o=>o.id==='done'&&o.completedAt===5),'V2 public trigger report')
+   assert(hostReport.scenarioObjectives.objectives.some(o=>o.id==='arrival'&&o.completedAt===1))
+   assert(!guestReport.scenarioObjectives.objectives.some(o=>o.id==='arrival'))
+   assert.equal(hostReport.scenarioObjectives.authoredGrants[0],50);assert.equal(guestReport.scenarioObjectives.authoredGrants[0],0)
+   p.relay.advance(r,350);await Promise.all([tickFor(p.host,330),tickFor(p.guest,330)])
+   await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&existsSync(join(c.home,'match.bin'))),'V2 actual saves',30000)
+   const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
+   assert.equal(x.meta.scenarioHash,expected.hash);assert.equal(y.meta.scenarioHash,expected.hash);assert.equal(x.meta.tick,y.meta.tick)
+   assert(isDeepStrictEqual(deserialize(Buffer.from(x.bytes)),deserialize(Buffer.from(y.bytes))),'V2 saved World graphs differ')
+   const saved=deserialize(Buffer.from(y.bytes));assert.equal(saved.scenarioTriggers.granted[0][0],50)
+   const valid=await restart(p.guest,r.code);assert.equal(valid.init.scenarioVersion,2);assert.equal(valid.init.scenarioHash,expected.hash);assert.equal(valid.init.from,y.meta.tick)
+   p.relay.advance(r,670)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===650,'V2 host digest'),first(p.guest,v=>v.digest&&v.at===650,'V2 rejoined digest')])
+   assert.equal(da.digest,db.digest);console.log('  V2 blank real save tick',x.meta.tick,'identical peer digest tick650',da.digest)
+  }finally{await dispose(p)}
+ })
+ await runCase('v2-generated-removal',async()=>{
+  const p=await pair({digestAt:80})
+  try{
+   const s=scenarioV2();s.template={...s.template,map:'river-valley',kind:'generated',opening:'standard'};s.terrain=[];s.resources=[];s.sites=[];s.units=[];s.triggers=null
+   const before=ok(await p.host.scenario('preview',{scenario:s}),'V2 generated preview')
+   const mask=Buffer.from(before.removalMask,'base64'),j=mask.findIndex(v=>v>=1&&v<=3),x=j%before.n,y=j/before.n|0,kind=['food','timber','steel'][mask[j]-1];assert(j>=0)
+   s.removals=[[x,y,kind]];s.terrain=[[x,y,1,'land']];s.resources=[[x,y,'steel',333]]
+   const wrong=clone(s);wrong.removals[0][2]=kind==='food'?'timber':'food';no(await p.host.scenario('validate',{scenario:wrong}),/matching generated/i,'wrong neutral removal blocked')
+   const expected=canonicalScenario(s),reference=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'V2 removal real preview')
+   assert(reference.nodes.some(n=>n[0]===x&&n[1]===y&&n[2]===2&&n[3]===333));assert.equal(Buffer.from(reference.removalMask,'base64')[j],0)
+   await prepareMatch(p,expected.canonical);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,95)
+   for(const init of await Promise.all([initFor(p.host),initFor(p.guest)])){
+    assert.equal(init.scenarioVersion,2);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.terrain,reference.preview)
+    assert(init.nodes.some(n=>n[1]===x+.5&&n[2]===y+.5&&n[5]===2),'replaced resource absent on actual peer')
+   }
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'V2 removal host digest'),first(p.guest,v=>v.digest&&v.at===80,'V2 removal guest digest')]);assert.equal(da.digest,db.digest)
+   console.log('  V2 generated neutral removal/replacement identical peer digest tick80',da.digest)
+  }finally{await dispose(p)}
+ })
+ await runCase('v2-legacy-v1-peer',async()=>{
+  const oldPath=process.env.AON_SCENARIO_V1_BACKEND;assert(oldPath,'Set AON_SCENARIO_V1_BACKEND to frozen V1 checkout')
+  const p=await pair({digestAt:80,guestBackend:resolve(oldPath)})
+  try{
+   const s=scenarioBase(),expected=canonicalScenario(s);await prepareMatch(p,expected.canonical)
+   const r=await launchMatch(p);await awaitConfirmations(r)
+   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,1),scenarioAnnouncement(expected.hash,1)])
+   p.relay.advance(r,95);const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   assert(!a.scenarioVersion&&!b.scenarioVersion);assert.equal(a.scenarioHash,expected.hash);assert.equal(b.scenarioHash,expected.hash)
+   assert.equal(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'new V1 protocol digest'),first(p.guest,v=>v.digest&&v.at===80,'frozen V1 protocol digest')]);assert.equal(da.digest,db.digest,'V2 upgrade diverged on V1 scenario protocol')
+   console.log('  V2 and frozen V1 bridge on V1 scenario, matching peer digest tick80',da.digest)
+  }finally{await dispose(p)}
+ })
+ await runCase('v2-version-mismatch',async()=>{
+  const oldPath=process.env.AON_SCENARIO_V1_BACKEND;assert(oldPath,'Set AON_SCENARIO_V1_BACKEND to frozen V1 checkout')
+  const p=await pair({guestBackend:resolve(oldPath)})
+  try{
+   const s=scenarioV2(),opened=await hostFile(p,s),code=opened.lobby.room.code
+   no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'V1 bridge rejects V2 document')
+   assert.equal(ok(await p.guest.room('list'),'old V1 list').lobby.rooms.length,0)
+   no(await p.guest.room('join',{code}),/version|scenario/i,'V1 bridge rejects V2 room before join')
+   assert.equal(p.relay.scene().members.length,1)
+   no(await p.guest.scenario('import',{scenario:{...scenarioBase(),version:2}}),/version/i,'V1 bridge rejects unsupported version even without V2 fields')
+  }finally{await dispose(p)}
+  const q=await pair()
+  try{
+   const s=scenarioV2(),expected=canonicalScenario(s);await prepareMatch(q,expected.canonical);q.relay.mode('wrongVersion')
+   const r=await launchMatch(q);await awaitConfirmations(r);q.relay.advance(r,170)
+   for(const c of [q.host,q.guest]){
+    await first(c,v=>v.error&&/different|confirm|scenario/i.test(v.error),'wrong announcement version fails before battlefield')
+    assert(!c.messages.some(v=>v.init||v.tick!==undefined))
+   }
+  }finally{await dispose(q)}
+ })
+}
 
 await runCase('ordinary-room',async()=>{
  const p=await pair({digestAt:80})
