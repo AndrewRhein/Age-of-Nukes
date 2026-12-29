@@ -266,12 +266,22 @@ function upkeep(w,p,m,s){
 }
 
 const TAX=4
+// The same paid worker target used by the ordinary bot recruitment plan.
+// A small local setup must not require more mature workers than its own
+// configured economy is ever planning to recruit. Keep the established
+// thresholds whenever that target can reach them, and in all older modes.
+export function advancementCrew(w,p,m,era=p.era){
+ const legacy=era===0?(m.keen?17:20):(m.keen?30:34)
+ if(!localContinuity(w,p)||!Number.isFinite(m.limit))return legacy
+ const planned=Math.min(m.keen?84:58,Math.floor(m.limit*(m.keen?.4:.36)))
+ return Math.min(legacy,Math.max(1,planned))
+}
 // The next big step to save for. Smaller purchases leave this much alone.
 function goal(w,p,m,s){
  const n=s.workers.length,c=s.count
  m.studyGoal=null
- if(p.sites.hq&&!p.era&&n>=(m.keen?17:20))return types.ind.cost
- if(p.sites.hq&&p.era===1&&n>=(m.keen?30:34)&&(s.done.mill||s.done.camp>1))return types.avi.cost
+ if(p.sites.hq&&!p.era&&n>=advancementCrew(w,p,m,0))return types.ind.cost
+ if(p.sites.hq&&p.era===1&&n>=advancementCrew(w,p,m,1)&&(s.done.mill||s.done.camp>1))return types.avi.cost
  if(w.wonder&&!p.wonderId&&p.sites.university)return w.wonder.cost
  if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
  // Local ordinary bots keep one legal civilian productivity budget. The
