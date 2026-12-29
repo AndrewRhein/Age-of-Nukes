@@ -105,7 +105,7 @@ func run():
  var painter=func():
   g.deck.buttons.clear();g.deck.shortcuts.clear();g.deck.layout();g.deck.actions();Paint.draw(g,true)
  g.hud.draw.connect(painter)
- for size_ in [Vector2(1024,600),Vector2(1920,1080)]:
+ for size_ in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   g.size=size_
   var u=campus();var buttons=await draw(g,u)
   check(buttons.size()==1 and buttons[0][1][1]=="sanctuaryCharter","Charter control missing without unit unlocked")
@@ -141,7 +141,7 @@ func run():
   click(g,buttons[2]);check(g.sent.size()==1 and g.sent[0].data==expected("invokerCancel",2),"Explicit cancel packet wrong")
   var low=magician(40.);buttons=await draw(g,low);g.sent.clear();click(g,buttons[0]);check(g.sent.is_empty() and not g.intent,"Insufficient Faith began targeting")
   # Expanded source-native controls and water targeting (legacy fixture above
-  # remains unchanged). The full four spells fit both viewport sizes.
+  # remains unchanged). The full four spells fit all three viewport sizes.
   var expanded=magician();var f=expanded[34].invocation;f.recharge=2
   f.options.invokerTide={"cost":55,"radius":4,"duration":180,"water":true,"blocked":""}
   f.options.invokerMend={"cost":50,"radius":3,"duration":0,"water":false,"blocked":""}
@@ -214,5 +214,5 @@ func run():
   check(Manual.wrap_words(message,426,g.deck.TEXT,14).size()<=2,"Spell details clip in tooltip")
  g.hud.draw.disconnect(painter);g.queue_free();await process_frame
  if failures:quit(1)
- else:print("Pass: actual 1024x600 and 1920x1080 Invoker/unit/charter UI, source roster, Faith and concentration, exact target/cancel/training clicks, visible confirmed VFX and sanctuary/legacy/Watch scope");quit()
+ else:print("Pass: actual 1024x600, 1600x900 and 1920x1080 Invoker/unit/charter UI, source roster, Faith and concentration, exact target/cancel/training clicks, visible confirmed VFX and sanctuary/legacy/Watch scope");quit()
 func _init():run.call_deferred()

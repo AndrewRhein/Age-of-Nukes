@@ -1,5 +1,6 @@
 extends RefCounted
-# Original local power art: geometric gem/arc motifs, no imported spell art.
+# Original painted UI atlas; confirmed in-world effects stay separate.
+const MagicIcons=preload("res://magic_icons.gd")
 const GOLD=Color("ecc883")
 const TEXT=Color("eef4f5")
 const DIM=Color("a1b7c2")
@@ -60,10 +61,8 @@ static func panel(desk):
    g.hud.draw_line(Vector2(x+10.,yy-6.),Vector2(x+10.,yy+22.),LINE,2.)
    g.hud.draw_line(Vector2(x+10.,yy+22.),Vector2(bx,yy+22.),LINE,2.)
   var color=COLORS[key]
-  var orb=Vector2(bx+20.,yy+22.)
-  g.hud.draw_circle(orb,12.,Color(color,.18))
-  g.hud.draw_arc(orb,10.,0.,TAU,32,color,1.5,true)
-  g.hud.draw_colored_polygon(PackedVector2Array([orb+Vector2(0,-6),orb+Vector2(4,0),orb+Vector2(0,6),orb+Vector2(-4,0)]),color)
+  var art_dim=not d.unlocked and not str(d.unlockBlocked).is_empty()
+  MagicIcons.draw(g.hud,key,Rect2(bx+4.,yy+4.,33.,33.),art_dim)
   desk.label(NAMES[key],bx+39.,yy+18.,bw-186.,color,15)
   desk.label(EFFECTS[key],bx+39.,yy+35.,bw-46.,TEXT,12)
   desk.label(TIMES[key]+("  ·  Requires Harvest Blessing" if i else ""),bx+39.,yy+51.,bw-46.,DIM,12)
@@ -164,7 +163,8 @@ static func expanded_card(desk,key,rect,tier):
  g.box(x,y,w,rect.size.y,Color("152b35"))
  g.hud.draw_rect(rect,LINE,false,1.)
  g.box(x,y,3,rect.size.y,color)
- desk.label("T%d  •  %s"%[tier,NAMES[key]],x+10,y+18,w-115,color,14)
+ MagicIcons.draw(g.hud,key,Rect2(x+7.,y+3.,28.,28.),not d.unlocked and not str(d.unlockBlocked).is_empty())
+ desk.label("T%d  •  %s"%[tier,NAMES[key]],x+39,y+18,w-144,color,14)
  var unlocked=d.unlocked
  var active=d.get("active",0)
  var blocked=str(d.castBlocked if unlocked else d.unlockBlocked)

@@ -76,7 +76,7 @@ func run():
  g.session={"seat":0,"watch":false,"online":false,"players":[{"name":"Commander","civ":0},{"name":"Rival","civ":0}]}
  g.state={"win":-1,"dead":false,"tick":100,"producers":2,"powerbook":fixture(),"dispatch":[]}
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
- for size in [Vector2(1024,600),Vector2(1920,1080)]:
+ for size in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   root.size=Vector2i(size);g.size=size;await redraw(g)
   check(click(g,["page","powerbook"]),"Expanded Powerbook shortcut missing")
   await redraw(g)

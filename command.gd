@@ -1,5 +1,6 @@
 extends RefCounted
 const InvokerPaint=preload("res://invoker_paint.gd")
+const MagicIcons=preload("res://magic_icons.gd")
 const CommandCard=preload("res://command_card.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 # Shared draw and hit-test layout for the desktop command panel.
@@ -324,12 +325,8 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
- if k in InvokerPaint.ORDERS:
-  InvokerPaint.icon(h,k,r,dim)
-  return
- if k=="invoker":
-  icon("worker",r,civ,dim)
-  InvokerPaint.sigil(h,r.position+Vector2(r.size.x*.78,r.size.y*.24),r.size.x*.19,InvokerPaint.GOLD if not dim else FAINT)
+ if k in InvokerPaint.ORDERS or k=="invoker":
+  MagicIcons.command(h,k,r,dim)
   return
  if k=="buildPriority":
   icon("construction",r,civ,dim)
@@ -355,12 +352,12 @@ func icon(k,r,civ=-1,dim=false):
   center("SITE",r.end.x-25,r.position.y+10,25,9,GOLD)
   return
  if k=="communityWorkday":
-  icon("home",r,civ,dim)
+  MagicIcons.command(h,k,r,dim,true)
   rect(r.end.x-20,r.position.y+1,20,12,Color("183a3eea"))
   center("+50",r.end.x-20,r.position.y+10,20,9,GOLD)
   return
  if k in CIVIC_POWERS:
-  icon({"civicRelief":"supply","civicSettlers":"workers","civicRenewal":"repair"}[k],r,civ,dim)
+  MagicIcons.command(h,k,r,dim,true)
   var tag={"civicRelief":"2 ◇","civicSettlers":"1–3 ◇","civicRenewal":"3 ◇"}[k]
   var wide=tag.length()*6+4
   rect(r.end.x-wide,r.position.y+1,wide,13,Color("183a3eea"))
