@@ -1,4 +1,5 @@
 extends RefCounted
+const Manual=preload("res://field_manual.gd")
 const Hotkeys=preload("res://hotkeys.gd")
 const WorkerBoard=preload("res://worker_board.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
@@ -24,6 +25,11 @@ var worker_source=null
 var worker_seat=-1
 var worker_groups=[]
 var worker_cursor={}
+var manual_section=0
+var manual_page=0
+var manual_cache_key=[]
+var manual_cache={}
+var manual_release=false
 
 func _init(game):g=game
 func reset():
@@ -37,6 +43,11 @@ func reset():
  worker_seat=-1
  worker_groups.clear()
  worker_cursor.clear()
+ manual_section=0
+ manual_page=0
+ manual_cache_key=[]
+ manual_cache={}
+ manual_release=false
  cue.reset()
 
 func receive(packet,previous):
@@ -79,6 +90,10 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
+ if mode=="help" and page!="help":
+  manual_section=0
+  manual_page=0
+  manual_release=false
  if mode=="workers" and not workers_available():return
  if mode=="workers" and page!="workers":
   g.set_place("")
@@ -101,6 +116,16 @@ func workers_available():
  return not g.watch.on() and not g.over()
 
 func key(e):
+ if page=="help":
+  match e.keycode:
+   KEY_ESCAPE,KEY_F1:toggle("help")
+   KEY_LEFT,KEY_PAGEUP:manual_step(-1)
+   KEY_RIGHT,KEY_PAGEDOWN:manual_step(1)
+   KEY_HOME:manual_select(0)
+   KEY_END:
+    var groups=manual_layout().groups
+    manual_select(groups.size()-1,groups[-1].pages.size()-1)
+  return true
  if Hotkeys.matches(g,"workforce",e):
   if workers_available():toggle("workers")
   return true
@@ -133,6 +158,27 @@ func send(text):
  g.send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
 
 func mouse(e):
+ if manual_release and e.button_index==MOUSE_BUTTON_LEFT:
+  manual_release=false
+  if not e.pressed:return true
+ if page=="help":
+  if e.pressed:
+   if e.button_index==MOUSE_BUTTON_WHEEL_UP:manual_step(-1)
+   elif e.button_index==MOUSE_BUTTON_WHEEL_DOWN:manual_step(1)
+   elif e.button_index==MOUSE_BUTTON_LEFT:
+    for item in regions:
+     if not item[0].has_point(e.position):continue
+     var action=item[1]
+     match action[0]:
+      "manual_tab":manual_select(int(action[1]))
+      "manual_step":manual_step(int(action[1]))
+      "page":
+       if action[1]=="help":
+        toggle("help")
+        manual_release=true
+     break
+  # This modal never falls through to game orders, group slots or pings.
+  return true
  if not e.pressed:return page!=""
  var left=e.button_index==MOUSE_BUTTON_LEFT
  if not page and g.state.has("playerScores") and (left or e.button_index==MOUSE_BUTTON_RIGHT):
@@ -358,13 +404,16 @@ func worker_panel():
  label("Local view only • %s or Esc closes"%Hotkeys.label(g,"workforce"),x+172,y+336,w-172,DIM,13)
 
 func panel():
+ if page=="help":
+  manual_panel()
+  return
  if page=="workers":
   worker_panel()
   return
  var report=page=="results"
  var n=g.session.players.size()
  var w=940
- var height=435 if page=="help" else (267 if report else 154)+n*24
+ var height=(267 if report else 154)+n*24
  var x=floorf((g.size.x-w)*.5)
  var y=floorf((g.size.y-height)*.5)
  g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
@@ -372,7 +421,7 @@ func panel():
  g.hud.draw_rect(Rect2(x,y,w,height),LINE,false,1.)
  g.box(x,y,w,2,GOLD)
  x+=22
- label({"teams":"Commanders","help":"Field manual","results":g.result_title() if not g.watch.on() else "After action"}[page],x,y+36,215,GOLD,26,TITLE)
+ label({"teams":"Commanders","results":g.result_title() if not g.watch.on() else "After action"}[page],x,y+36,215,GOLD,26,TITLE)
  var sec=int(g.state.tick/10)
  var title="%02d:%02d   /   "%[sec/60,sec%60]
  var title_size=15
@@ -391,9 +440,6 @@ func panel():
  else:title+=objective()
  label(title,x+223,y+33,510,TEXT,title_size)
  button(Rect2(x+771,y+12,125,29),"Close   Esc",["page",page])
- if page=="help":
-  help(x,y+61)
-  return
  var cols=[201,305,373,443,513,588,660,739,822]
  var heads=["Commander","Outcome","Kills","Lost","Sites","Damage","Peak","Earned","Spent","ICBM / ABM"] if report else ["Commander","Side","Status","Population","Race progress" if g.state.has("prosperity") else "Producers","Send supplies to an ally"]
  var offsets=[0]+cols if report else [0,201,295,387,490,581]
@@ -462,21 +508,105 @@ func finding_help():
 func production_help():
  return "Shift-click: five. Queue click: refund. F2 research, F5 nation. %s active • %s waiting • %s idle."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
 
-func help(x,y):
- var lines=[
-  ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
-  ["FIND",finding_help()],
-  ["GROUPS","Ctrl+number or Ctrl-click saves. Shift adds. Double-tap centers. Right-click a group slot clears."],
-  ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
-  ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
-  ["PRODUCTION",production_help()],
-  ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
-  ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
-  ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows players and resource gifts."],
-  ["ALLIES","Shift+Enter for team chat. Alt-click to attack, Alt-right-click to defend, Alt-Shift-click for help."],
-  ["VICTORY",victory_help()]]
- for j in lines.size():
-  var ly=y+j*33
-  g.box(x,ly,896,1,LINE)
-  label(lines[j][0],x,ly+22,139,GOLD,13)
-  label(lines[j][1],x+143,ly+22,752,TEXT,14)
+# The original short manual is now categorized, with actual controls and
+# local setup features. Key family labels are always live.
+func manual_sections()->Array:
+ return [
+  {"name":"Controls","rows":[
+   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
+   ["FIND",finding_help()],
+   ["GROUPS","Ctrl+number or Ctrl-click saves. Ctrl+Shift adds to the group; Shift selects in addition. Double-tap centers. Right-click a group slot clears it."],
+   ["CAMERA","Arrow keys, screen edges, middle drag or the minimap move the view. Space or P pauses a local match. F11 toggles fullscreen."],
+   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."]]},
+  {"name":"Economy","rows":[
+   ["GATHERING","Assign workers to food, timber and steel. One farmer per field. Houses add population and taxes."],
+   ["WORKFORCE","Use %s or Ctrl-click population to inspect worker groups. Select or Locate a category; neither sends an order."%Hotkeys.label(g,"workforce")],
+   ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a target of 10, 25, 50 or 100. Off stops new orders; paid jobs remain."],
+   ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
+   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a trade truck to the other market; cargo vessels trade between ports."],
+   ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."]]},
+  {"name":"Production","rows":[
+   ["PRODUCTION",production_help()],
+   ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
+   ["CONSTRUCTION","Paid plans reserve the site but can be crossed before construction begins. Builders need a cleared site."],
+   ["HERO","Use %s or the hero portrait. Nearby civilian deliveries develop leadership; resting leadership supports the economy. Community Workday becomes available at level two."%Hotkeys.label(g,"hero")],
+   ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
+   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."]]},
+  {"name":"Match","rows":[
+   ["VICTORY",victory_help()],
+   ["PROSPERITY","In this economy race, genuine deliveries, trade income, pumping and taxes count. Gifts, starting stock, refunds and market swaps do not."],
+   ["ALLIES","Shift+Enter for team chat. Alt-click, Alt-right-click and Alt-Shift-click send attack, defend and help pings. The F3 panel allows supply gifts."],
+   ["LOCAL SETUP","Choose starting supplies, workforce and AI growth targets under Handicap. Presets remember local match settings; Share setup exports a reusable code."],
+   ["DISPLAY","Change keyboard shortcuts, ground appearance and health contrast in Options. These are local preferences, not game rules."]]},
+  {"name":"Watch","rows":[
+   ["SEATS","Number keys 1–0 follow seats 1–10. Shift+1 and Shift+2 follow seats 11 and 12. N advances to the next player."],
+   ["CAMERA","Drag to pan, wheel to zoom, C toggles the camera director. Manual panning switches the director off; C enables it again."],
+   ["BOOKMARKS","Ctrl+1–4 save a camera view; Alt+1–4 recall it. These are local to this match."],
+   ["PLAYBACK","Space or P pauses; [ and ] change speed. F10 hides the interface for clean recording; F10 or Esc restores it."],
+   ["OBSERVING","The standings use public observer information; private management actions are unavailable while watching. F1 remains available in the ordinary observer view."]]}
+ ]
+
+func manual_layout()->Dictionary:
+ var signature=[g.size,Hotkeys.bindings(g).duplicate(true),victory_help()]
+ if manual_cache_key!=signature:
+  manual_cache_key=signature
+  manual_cache=Manual.calculate(g.size,manual_sections(),FACE)
+ return manual_cache
+
+func manual_select(section,subpage=0):
+ var groups=manual_layout().groups
+ manual_section=clampi(section,0,groups.size()-1)
+ manual_page=clampi(subpage,0,groups[manual_section].pages.size()-1)
+ regions.clear()
+ if g.hud.has_method("queue_redraw"):g.hud.queue_redraw()
+
+func manual_step(direction):
+ var groups=manual_layout().groups
+ manual_section=clampi(manual_section,0,groups.size()-1)
+ manual_page=clampi(manual_page,0,groups[manual_section].pages.size()-1)
+ if direction<0:
+  if manual_page>0:manual_select(manual_section,manual_page-1)
+  elif manual_section>0:manual_select(manual_section-1,groups[manual_section-1].pages.size()-1)
+ elif direction>0:
+  if manual_page+1<groups[manual_section].pages.size():manual_select(manual_section,manual_page+1)
+  elif manual_section+1<groups.size():manual_select(manual_section+1)
+
+func manual_nav_button(r,text,step,enabled):
+ if enabled:button(r,text,["manual_step",step])
+ else:
+  g.hud.draw_rect(r,Color("101c24"),true)
+  g.hud.draw_rect(r,LINE,false,1.)
+  g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,13,DIM)
+
+func manual_panel():
+ var layout=manual_layout()
+ var frame=layout.frame
+ var body=layout.body
+ var footer=layout.footer
+ var groups=layout.groups
+ manual_section=clampi(manual_section,0,groups.size()-1)
+ manual_page=clampi(manual_page,0,groups[manual_section].pages.size()-1)
+ var current=groups[manual_section].pages[manual_page]
+ var index=manual_page
+ for j in manual_section:index+=groups[j].pages.size()
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(frame.position.x,frame.position.y,frame.size.x,frame.size.y,INK)
+ g.hud.draw_rect(frame,LINE,false,1.)
+ g.box(frame.position.x,frame.position.y,frame.size.x,2,GOLD)
+ label("Field manual",frame.position.x+20,frame.position.y+37,300,GOLD,26,TITLE)
+ label("Quick reference",frame.position.x+320,frame.position.y+35,180,DIM,15)
+ button(Rect2(frame.end.x-145,frame.position.y+12,125,30),"Close   Esc",["page","help"])
+ for j in groups.size():button(layout.tab_rects[j],groups[j].name,["manual_tab",j],j==manual_section,14)
+ var y=body.position.y
+ for row in current:
+  g.box(body.position.x,y,body.size.x,1,LINE)
+  var baseline=y+8+FACE.get_ascent(Manual.BODY_SIZE)
+  label(row.title+(" …" if row.continued else ""),body.position.x+3,baseline,layout.title_width-6,GOLD,Manual.LABEL_SIZE)
+  for j in row.lines.size():
+   label(row.lines[j],body.position.x+layout.title_width+12,baseline+j*layout.line_height,layout.text_width,TEXT,Manual.BODY_SIZE)
+  y+=row.height
+ g.box(footer.position.x,footer.position.y-8,footer.size.x,1,LINE)
+ manual_nav_button(Rect2(footer.position,Vector2(112,footer.size.y)),"‹ Previous",-1,index>0)
+ manual_nav_button(Rect2(Vector2(footer.end.x-112,footer.position.y),Vector2(112,footer.size.y)),"Next ›",1,index+1<layout.total)
+ var status="Page %d / %d   •   Tabs, arrows, PgUp/PgDn or wheel   •   F1 / Esc closes"%[index+1,layout.total]
+ g.hud.draw_string(FACE,Vector2(footer.position.x+122,footer.get_center().y+5),status,HORIZONTAL_ALIGNMENT_CENTER,footer.size.x-244,13,DIM)
