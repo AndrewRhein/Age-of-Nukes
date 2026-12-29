@@ -188,7 +188,7 @@ func refresh():
  for k in db.types:
   var site=db.types[k]
   if not site.get("b",false) or not offered(site,civ):continue
-  var products=site.get("train",[]).duplicate()
+  var products=site.get("national",{}).get(str(civ),{}).get("train",site.get("train",[])).duplicate()
   if k=="hq":
    for advance in ["ind","avi"]:
     if db.types.has(advance) and not advance in products:products.append(advance)

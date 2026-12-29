@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {arrive} from '../engine/ballistics.mjs'
 import {World} from '../engine/sim.mjs'
 import {dps} from '../engine/counters.mjs'
 import {types} from '../engine/roster.mjs'
@@ -71,3 +72,31 @@ for(const [kind,multiplier] of [['tank',.3],['heavyTank',.3],['rifle',1.8]]){
  assert(Math.abs(dps('sniper',kind)-expected*10/types.sniper.delay)<1e-6)
 }
 console.log('Pass: snipers keep their infantry bonus and deal reduced damage to armor')
+
+// A burst hits only enemies in the same layer when the round arrives.
+for(const kind of ['tank','apache','sub']){
+ const w=new World({players:[{civ:3,team:1},{civ:2,team:2},{civ:1,team:1}],map:0,seed:24129})
+ const fort=w.add(0,'fort',90.5,95.5)
+ const add=(k,x=0,i=1)=>Object.assign(w.add(i,k,98+x,95),k==='sub'?{depth:'submerged'}:{})
+ const target=add(kind),near=add(kind,1)
+ const safe=[add(kind,1.25),add(kind,.5,0),add(kind,.5,2)]
+ for(const k of ['tank','apache','sub'])if(k!==kind)safe.push(add(k,.6))
+ const parked=add('jet',.45),surfaced=add('sub',.75)
+ parked.landed=true
+ surfaced.depth='surface'
+ const hit=[near]
+ if(kind==='tank')hit.push(parked,surfaced)
+ else safe.push(parked,surfaced)
+ w.recount()
+ assert(w.can(fort,target))
+ w.fire(fort,target)
+ w.tick=w.hits[0].due-1
+ arrive(w)
+ for(const v of [target,...hit])assert.equal(v.hp,v.max)
+ w.tick++
+ arrive(w)
+ assert.equal(target.hp,target.max-54)
+ for(const v of hit)assert.equal(v.hp,v.max-54*.38,v.k)
+ for(const v of safe)assert.equal(v.hp,v.max,v.k)
+}
+console.log('Pass: Fortress burst timing, radius, team safety and impact layers')

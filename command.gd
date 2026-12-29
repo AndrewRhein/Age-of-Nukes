@@ -2136,6 +2136,18 @@ func tree_chains(site):
    placed["avi"]=true
   chains.append(chain)
  return chains
+# Keep upgrades at the original facility. A finished Fortress can train
+# its national units even after their primary factory has been lost.
+func fortress_product(k):
+ return db.types.has("fort") and k in spec("fort").train and offered(k)
+
+func tree_producer(k,sites):
+ var d=db.types[k]
+ if d.get("b",false):return k
+ var site=d.get("facility","")
+ if not sites.has(site) and sites.has("fort") and fortress_product(k):return "fort"
+ return site
+
 func tree_state(k,sites,queued={}):
  var d=db.types[k]
  var lock=g.state.locks.get(k,"")
@@ -2148,7 +2160,7 @@ func tree_state(k,sites,queued={}):
   return ["Locked",lock] if lock else ["Available",""]
  if d.get("tech",false) and g.state.tech.has(k):return ["Researched",""]
  if lock:return ["Locked",lock]
- if not sites.has(d.facility):return ["Needs building","Build a "+name_for(d.facility)]
+ if not sites.has(tree_producer(k,sites)):return ["Needs building","Build a "+name_for(d.facility)]
  return ["Available",""]
 
 # The atlas fixes the roster and age bands for each nation. Keep only
@@ -2359,6 +2371,7 @@ func tree_footer(panel,sites,queued,k):
    if price[n]:costs.append("%d %s"%[price[n],db.res[n]])
   if d.get("time",0):costs.append("%d s"%int(d.time))
   var where="Built by workers" if d.get("b",false) else tree_name(d.facility)
+  if d.get("facility","")!="fort" and fortress_product(k):where+=" / "+tree_name("fort")
   if k=="seaMine":
    where="Laid by "+", ".join(PackedStringArray(LAYERS.map(tree_name)))
    st=["Naval order",""]
@@ -2430,8 +2443,8 @@ func tree_node(k,r,sites,queued):
 func tree_tile(k,ib,sites,queued,status):
  var d=db.types[k]
  var lit=status not in ["Locked","Unavailable"]
- var producer=sites.get(k if d.get("b",false) else d.get("facility",""),0)
- var action=["site",queued.get(k,producer),k if d.get("b",false) else d.facility]
+ var site=tree_producer(k,sites)
+ var action=["site",queued.get(k,sites.get(site,0)),site]
  var over=pressable(ib.grow(3),["info"] if status=="Unavailable" else action,[])
  var base=Color("6a4a2b") if d.get("b",false) else Color("3a5a2e") if d.get("tech",false) else Color("2c4c63")
  box(ib.grow(2),BLACK)

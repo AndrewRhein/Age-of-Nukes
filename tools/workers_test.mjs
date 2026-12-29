@@ -264,6 +264,84 @@ for(const k of ['rifle','reinforced','camp']){
  go(w,[u],tank);run(w,100)
  assert(tank.hp<tank.max&&tank.max-tank.hp<tank.max*.05)
 }
+for(const [k,a] of [['rifle',0],['tank',Math.PI/4]]){
+ // A single file used to leave two workers walking behind the first
+ // attackers forever. Keep the defender alive to check sustained contact.
+ const w=arena(),foe=w.add(1,k,106.5,100.5)
+ Object.assign(foe,{stance:'passive',braced:true,hp:1e5,max:1e5})
+ const crew=Array.from({length:6},(_,i)=>{
+  const d=4+i*.75
+  return w.add(0,'worker',foe.x-d*Math.cos(a),foe.y-d*Math.sin(a))
+ })
+ go(w,crew,foe)
+ const hits=new Set()
+ let copy
+ for(let i=0;i<12*T;i++){
+  w.step()
+  if(i===28)copy=decode(encode(w))
+  else if(copy)copy.step()
+  for(const [j,u] of crew.entries()){
+   if(copy){
+    const v=copy.ids[u.id]
+    assert.deepEqual([v.x,v.y,v.fired],[u.x,u.y,u.fired],'mobile approach diverged after reload')
+   }
+   if(u.fired!==w.tick)continue
+   hits.add(u.id)
+   assert(w.gap(u,foe)<=w.meleeReach(u,foe),'swing outside tool reach')
+  }
+ }
+ assert.equal(hits.size,crew.length,'stalled behind another worker attacking '+k)
+}
+{
+ // The nose of a tank reaches close enough to swing through a wall.
+ // Go around instead, without crossing or damaging the intervening wall.
+ const w=arena(),tank=w.add(1,'tank',103.25,100.5),u=w.add(0,'worker',101.9,100.5)
+ Object.assign(tank,{angle:0,stance:'passive',braced:true})
+ for(let y=98;y<103;y++)w.add(1,'reinforced',102.5,y+.5)
+ go(w,[u],tank)
+ let rounded=false
+ for(let i=0;i<10*T&&!u.fired;i++){
+  w.step()
+  if(u.y<98||u.y>=103)rounded=true
+  else assert(u.x<102||u.x>=103,'worker crossed the wall')
+  if(!rounded)assert.equal(tank.hp,tank.max,'hit the tank through the wall')
+ }
+ assert(rounded&&u.fired&&tank.hp<tank.max,'never reached the far side of the wall')
+}
+{
+ // Both centers are within hand-tool range across the shared corner of
+ // two blockers. The diagonal must stay closed in both directions.
+ const w=arena(),u=w.add(0,'worker',101.875,99.875),foe=w.add(1,'worker',102.125,100.125)
+ w.add(1,'reinforced',102.5,99.5)
+ w.add(1,'reinforced',101.5,100.5)
+ assert(w.gap(u,foe)<u.radius+foe.radius)
+ w.fire(u,foe);w.fire(foe,u)
+ assert.equal(u.hp,u.max,'hit through the corner from above')
+ assert.equal(foe.hp,foe.max,'hit through the corner from below')
+ foe.stance='passive'
+ go(w,[u],foe)
+ for(let i=0;i<10*T&&!u.fired;i++)w.step()
+ assert(u.fired&&foe.hp<foe.max,'did not reach the worker around the corner')
+}
+{
+ // Stand ground still permits self-defense in reach while gathering.
+ const w=arena(),u=w.add(0,'worker',100.5,100.5),tree=w.node(103,100,1)
+ go(w,[u],tree);run(w,30)
+ const foe=w.add(1,'rifle',101.5,102.5)
+ foe.stance='passive'
+ command(w,[u],{kind:'up',what:'stand'})
+ const {x,y,busy}=u
+ u.attacker=foe.id;u.hit=w.tick
+ run(w,8)
+ assert.deepEqual([u.x,u.y],[x,y],'left work to chase an attacker on stand ground')
+ assert(u.busy>busy&&foe.hp===foe.max)
+ foe.x=x-.51;foe.y=y
+ w.step()
+ assert(foe.hp<foe.max,'ignored a contact attack on stand ground')
+ foe.x=101.5;foe.y=102.5
+ w.step()
+ assert(!u.defending&&unitAction(u)===2,'did not resume gathering when the attacker withdrew')
+}
 console.log('Pass: workers attack on order, hit back when attacked, never pick fights, and are weak')
 
 // --- Scout dogs -----------------------------------------------------------
