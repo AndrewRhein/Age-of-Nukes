@@ -1,3 +1,4 @@
+import {normalizedHandicaps} from './handicaps.mjs'
 import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
@@ -550,8 +551,12 @@ async function handle(m){
   // Benchmarks and scripted scenarios keep their fixed maps and rules.
   const custom=!m.stress&&!m.front
   const mode=custom&&!m.city?m.mode:0
+  // Only the local setup route can supply handicaps and scripted modes
+  // retain their fixed stocks. An absent/default modifier leaves the old
+  // room representation and opening unchanged.
+  const handicaps=custom&&!m.city&&mode!==6?normalizedHandicaps(m.handicaps,count):[]
   start({mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:validSeed(m.seed)?m.seed:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
-   ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
+   ...handicaps.length?{handicaps}:{},...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='rejoin'){
   // Back into the online match this installation was playing.
   if(!session)return send({error:'No match to rejoin.'})

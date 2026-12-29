@@ -47,10 +47,11 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const MatchPresets=preload("res://match_presets.gd")
+const SeatResources=preload("res://seat_resources.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
 var terrain_surface="auto"
@@ -800,6 +801,7 @@ func resize():
  if page=="home":home()
  elif page=="setup":setup_ui()
  elif page=="presets":presets_ui()
+ elif page=="handicaps":handicaps_ui()
  elif page=="options":options_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
@@ -1376,6 +1378,7 @@ func options_ui():
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
   profile.seats=[]
+  profile.seatResources={}
   save_profile()
   options_ui())
  menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
@@ -1630,6 +1633,7 @@ func set_civ(v,i):
 func set_color(v,i):
  # Keep colours unique: trade with the seat that had it.
  var seats=rules().seats
+ if not in_room():SeatResources.swap(profile.seatResources,int(seats[i].color),v)
  for j in seats.size():
   if j!=i and int(seats[j].color)==v:seats[j].color=seats[i].color
  seats[i].color=v
@@ -1760,10 +1764,106 @@ func settings_panel():
   tick.tooltip_text=SETTING_TIPS["Allow Cheats"]
   tick.toggled.connect(func(on):set_rule("cheats",on))
  var shown_map=0 if fixed_map else int(now.map)
- heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32,20)
+ var handicap_available=local_handicap_control()
+ heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32-(106 if handicap_available else 0),20)
+ if handicap_available:
+  var b=button("Handicap",r.end.x-112,r.position.y+4,96,26,open_handicaps)
+  b.add_theme_font_size_override("font_size",13)
+  b.tooltip_text="Customize each player's starting resources. Local matches only."
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
+
+# Advanced local setup. A draft never changes the real profile until Save.
+var handicap_draft={}
+var handicap_seat=0
+var handicap_count=0
+var handicap_input="100"
+var handicap_edit
+var handicap_picker
+var handicap_feedback
+var handicap_summary
+var handicap_save
+
+func local_handicap_control():
+ return page=="setup" and match_mode() not in [2,3,4,DEATH_MATCH]
+
+func handicap_color():
+ return int(profile.seats[handicap_seat].color)
+
+func handicap_names():
+ var names=[]
+ for i in handicap_count:
+  var seat=profile.seats[i]
+  var value=SeatResources.percent(handicap_draft.get(str(seat.color)))
+  var role="You" if i==0 and not watching else "Computer"
+  names.append("%d · %s · %s · %s · %d%%"%[i+1,role,db.nations[seat.civ][0],COLOR_NAMES[seat.color],value])
+ return names
+
+func open_handicaps():
+ if not local_handicap_control() or not apply_map_seed():return
+ handicap_count=seat_count()
+ handicap_draft=SeatResources.normalized(profile.seatResources)
+ handicap_seat=0
+ handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
+ handicaps_ui()
+
+func handicap_update_feedback():
+ var selected=SeatResources.parse(handicap_input)
+ handicap_save.disabled=selected<0
+ handicap_feedback.text="Enter a whole number from 25 to 400." if selected<0 else "100% inherits the selected Resources setting." if selected==100 else "This player receives %d%% of the normal starting stock."%selected
+ handicap_summary.text="%d active player overrides · %d total saved"%[SeatResources.ordered(handicap_draft,profile.seats.slice(0,handicap_count)).filter(func(v):return v!=100).size(),handicap_draft.size()]
+
+func handicap_changed(value):
+ handicap_input=value
+ var selected=SeatResources.parse(value)
+ if selected>=0:
+  SeatResources.assign(handicap_draft,handicap_color(),selected)
+  var names=handicap_names()
+  handicap_picker.set_item_text(handicap_seat,names[handicap_seat])
+ handicap_update_feedback()
+
+func handicap_select(i):
+ if SeatResources.parse(handicap_input)<0:
+  handicap_picker.select(handicap_seat)
+  return
+ handicap_seat=i
+ handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
+ handicaps_ui()
+
+func handicap_reset(all=false):
+ if all:handicap_draft={}
+ else:SeatResources.assign(handicap_draft,handicap_color(),100)
+ handicap_input="100"
+ handicaps_ui()
+
+func save_handicaps():
+ if SeatResources.parse(handicap_input)<0:return
+ profile.seatResources=SeatResources.normalized(handicap_draft)
+ setup_ui()
+
+func handicaps_ui():
+ page="handicaps"
+ clear()
+ var x=size.x*.5-340
+ var y=size.y*.5-200
+ heading("Starting resource handicaps",x+20,y+12,640,36,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Optional local rule for Solo and Watch a Match.",x+26,y+58,628,26,15,FADE)
+ label("Applied after the global Resources choice; scripted and online matches stay unchanged.",x+26,y+86,628,24,13,FADE)
+ label("Player",x+26,y+132,628,24,15,GOLD)
+ handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+158,628,handicap_select,38)
+ label("Starting supplies (%)",x+26,y+213,244,38,16,LIGHT)
+ handicap_edit=edit(handicap_input,x+280,y+213,124,5,38)
+ handicap_edit.text_changed.connect(handicap_changed)
+ handicap_edit.text_submitted.connect(func(_v):
+  if SeatResources.parse(handicap_input)>=0:handicap_edit.release_focus())
+ button("Reset player",x+414,y+213,116,38,handicap_reset.bind(false))
+ button("Reset all",x+540,y+213,114,38,handicap_reset.bind(true))
+ handicap_feedback=label("",x+26,y+259,628,26,15,GOLD)
+ handicap_summary=label("",x+26,y+291,628,23,13,FADE)
+ button("Cancel",x+328,y+337,144,44,setup_ui)
+ handicap_save=button("Save handicaps",x+484,y+337,170,44,save_handicaps,true)
+ handicap_update_feedback()
 
 func start_setup():
  if not apply_map_seed():return
@@ -1918,6 +2018,7 @@ func draw_home():
 
 func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
+ var local_count=seat_count()
  var seed=local_map_seed() if page=="setup" else -1
  clear()
  page="loading"
@@ -1930,7 +2031,11 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god)}
  if seed>=0:options.seed=seed
  # Seat nations and colours come only from the setup screen.
- if from_setup:options.seats=profile.seats.slice(0,seat_count())
+ if from_setup:
+  options.seats=profile.seats.slice(0,local_count)
+  if not city and not stress and not front and mode!=DEATH_MATCH:
+   var rates=SeatResources.ordered(profile.seatResources,options.seats)
+   if rates.any(func(v):return v!=SeatResources.NORMAL):options.handicaps=rates
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true
@@ -2906,7 +3011,7 @@ func _unhandled_input(e):
    if in_room():leave_room()
    else:leave()
    return
-  if page=="presets" and e.keycode==KEY_ESCAPE:setup_ui();return
+  if page in ["presets","handicaps"] and e.keycode==KEY_ESCAPE:setup_ui();return
   if page in ["setup","options"] and e.keycode==KEY_ESCAPE:save_profile();home();return
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
@@ -3289,7 +3394,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading","setup","options","presets"]:
+ if page in ["home","lobby","loading","setup","options","presets","handicaps"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
@@ -3304,6 +3409,9 @@ func paint():
   elif page=="presets":
    box(0,0,size.x,size.y,Color("050b12a8"))
    lobby_panel(Rect2(size.x*.5-406,size.y*.5-244,812,488))
+  elif page=="handicaps":
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   lobby_panel(Rect2(size.x*.5-340,size.y*.5-200,680,400))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
    var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)
