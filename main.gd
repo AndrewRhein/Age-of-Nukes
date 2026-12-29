@@ -52,6 +52,7 @@ var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const Atmosphere=preload("res://atmosphere.gd")
 const Hotkeys=preload("res://hotkeys.gd")
+const EconomyNeeds=preload("res://economy_needs.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
@@ -99,6 +100,7 @@ var selected=[]
 var groups={}
 var group_squads={}
 var group_strip_open=true # Local HUD preference; hotkeys always stay available.
+var economy_needs_on=true # Private, optional passive population-cell indicator.
 var mouse=Vector2.ZERO
 var hover=-1
 var dragging=false
@@ -1202,6 +1204,7 @@ func load_profile():
  sound=bool(cfg.get_value("options","sound",sound))
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
+ economy_needs_on=EconomyNeeds.read(cfg)
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
  field_atmosphere=Atmosphere.read(cfg)
  key_bindings=Hotkeys.read(cfg)
@@ -1213,6 +1216,7 @@ func save_profile():
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
  cfg.set_value("options","group_strip_open",group_strip_open)
+ EconomyNeeds.write(cfg,economy_needs_on)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
  Atmosphere.write(cfg,field_atmosphere)
  Hotkeys.write(cfg,key_bindings)
@@ -1611,36 +1615,39 @@ func options_ui():
  y+=60
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=43
+ y+=40
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=43
+ y+=40
  label("Ground appearance",x+40,y,220,38,17,LIGHT)
  var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
  ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
- y+=43
+ y+=40
  label("Field atmosphere",x+40,y,220,38,17,LIGHT)
  var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
   set_field_atmosphere(Atmosphere.MODES[i])
   save_profile())
  atmosphere_choice.tooltip_text="Local battlefield color mood only. The original light and shadow direction, visibility, team colors, previews and minimap stay unchanged."
- y+=43
+ y+=40
  label("Health bars",x+40,y,220,38,17,LIGHT)
  var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
   set_health_contrast(i==1)
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
- y+=43
+ y+=40
+ label("Economy alerts",x+40,y,220,38,17,LIGHT)
+ choice(["On","Off"],0 if economy_needs_on else 1,x+280,y,220,func(i):set_economy_needs(i==0)).tooltip_text="Local population-cell indicator for persistent civilian needs. The manual needs panel remains available."
+ y+=40
  label("Keyboard shortcuts",x+40,y,220,38,17,LIGHT)
  button("Edit hotkeys…",x+280,y,220,38,open_hotkeys)
- y+=43
+ y+=40
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=43
+ y+=40
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","secondaryDeadline","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
@@ -2943,6 +2950,7 @@ func open_chat(team_only=false):
  dragging=false
  minimoving=false
  pan=false
+ if housing_planner(place) and pipe_start:reset_preview()
  pipe_start=0
  desk.channel=team_only
  chatting=true
@@ -3032,6 +3040,24 @@ func preview_site(s):
  preview_deadline=now+500
  send({"op":"check","request":preview_serial,"start":pipe_start,"k":place,"x":s.x,"y":s.y,"turn":place_turn})
 
+# A Ctrl-drag only changes local housing; ordinary clicks and Shift repeat
+# still enter the existing single-building path. The anchor is tile+1 so
+# zero remains the shared no-drag sentinel.
+func housing_planner(k):
+ return k in ["home","flats"] and session.get("housingPlanner",false) and not session.get("online",false) and not watch.on()
+func housing_centers(site):
+ var size_=int(db.types[place].size)
+ var pitch=size_+1
+ var tile=pipe_start-1
+ var anchor=snap_pos(Vector2(tile%vis.mapn,floori(float(tile)/vis.mapn)))
+ var diff=site-anchor
+ var cols=1+floori(absf(diff.x)/pitch)
+ var rows=1+floori(absf(diff.y)/pitch)
+ if cols*rows>16:return []
+ var spots=[]
+ for row in rows:
+  for col in cols:spots.append(anchor+Vector2(signf(diff.x)*pitch*col,signf(diff.y)*pitch*row))
+ return spots
 func place_build(site,queued):
  # The event's Shift state owns both repeat mode and the queued order.
  # An extra tap on the same snapped footprint cannot buy a second site.
@@ -3039,7 +3065,10 @@ func place_build(site,queued):
  var key=[place,site,target,selected]
  var now=Time.get_ticks_msec()
  if not over() and (now>=repeat_until or key!=last_build):
-  give("build",place,site,target,0,queued)
+  if housing_planner(place) and pipe_start:
+   if housing_centers(site):give("buildPlot",place,site,pipe_start,0,queued)
+   else:deck.flash("Housing block limit is 16 sites.")
+  else:give("build",place,site,target,0,queued)
   last_build=[place,site,target,selected.duplicate()]
   repeat_until=now+250
  pipe_start=0
@@ -3143,6 +3172,21 @@ func select_box(rect,add):
 # the selection, and pressing the number twice quickly centres the camera.
 var last_group_key=-1
 var last_group_at=-1000
+func economy_needs_allowed():
+ return page=="game" and session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1 and not session.get("stress",false)
+
+func economy_needs_collecting():
+ return economy_needs_allowed() and (economy_needs_on or desk.page=="needs")
+
+func set_economy_needs(on):
+ economy_needs_on=on
+ desk.needs.reset()
+ if page=="game":
+  deck_due=true
+  dash_age=1.
+  if state:refresh()
+ save_profile()
+
 func group_storage_allowed():
  return session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1
 
@@ -3363,7 +3407,7 @@ func refresh():
  var u=one()
  var finished=over()
  if finished:chatting=false
- var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
+ var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,economy_needs_on,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  # Update the banner when an ally falls, without rebuilding it for clock ticks.
  if finished and state.win==-1:tag+=result_note()
@@ -3372,13 +3416,14 @@ func refresh():
  clear()
  if showing_menu:
   var x=size.x/2-154
-  var y=size.y/2-110
+  var y=size.y/2-121
   label("Command menu",x,y,318,38,27,GOLD)
   if not session.online and session.has("seed"):
    button("Map seed: %d · Copy"%int(session.seed),x,y+40,308,22,func():DisplayServer.clipboard_set(str(int(session.seed))))
   button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
-  button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;desk.cue.reset();save_profile();refresh())
-  button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
+  button("Sound   "+("On" if sound else "Off"),x,y+111,308,36,func():sound=not sound;desk.cue.reset();save_profile();refresh())
+  button("Economy alerts   "+("On" if economy_needs_on else "Off"),x,y+153,308,36,func():set_economy_needs(not economy_needs_on))
+  button("Return to menu" if finished or not session.online else "Resign match",x,y+195,308,41,end_match)
   return
  if finished:
   set_place("")
@@ -3765,6 +3810,12 @@ func _unhandled_input(e):
   else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
+   if housing_planner(place) and e.ctrl_pressed:
+    var v=snap_pos(at(mouse))
+    if v.x>=0 and v.y>=0 and v.x<vis.mapn and v.y<vis.mapn:
+     pipe_start=1+floori(v.x)+vis.mapn*floori(v.y)
+     reset_preview()
+    return
    if place in ["wall","reinforced","gate","pipe","road"]:
     var v=at(mouse)
     pipe_start=floori(v.x)+vis.mapn*floori(v.y)
@@ -3798,6 +3849,10 @@ func watch_click(e):
 # The left button is up: lay the line or take the units in the box.
 func finish_drag(e):
  if pipe_start:
+  if housing_planner(place) and (showing_menu or chatting or deck.tree_open or desk.page!="" or results_tab>=0 or over()):
+   pipe_start=0
+   reset_preview()
+   return
   # Over the panel at the edge of the screen the line ends at the last
   # ground in view, so a drag can go on for as long as the camera moves.
   place_build(snap_pos(at(on_field(mouse))),e.shift_pressed)
@@ -3838,6 +3893,17 @@ func _input(e):
     dragging=false
     pipe_start=0
     if watch.on():pan=false
+func housing_caption(preview):
+ var n=int(preview.get("count",0))
+ var reason=preview.get("reason","")
+ if reason=="overflow":return "Housing block limit: 16 sites. Drag a smaller area."
+ if reason=="blocked":return "Housing block obstructed · No sites purchased"
+ if reason=="supplies":return "Need supplies · %d Timber · %d Steel"%[int(preview.cost[1]),int(preview.cost[2]) if preview.cost.size()>2 else 0]
+ if reason:return "Invalid housing block"
+ var cost=preview.cost
+ var prefix="Fog estimate · " if preview.get("uncertain",false) else ""
+ return "%s%d sites · %d Timber · %d Steel"%[prefix,n,int(cost[1]),int(cost[2]) if cost.size()>2 else 0]
+
 func line_price(preview):
  var count=preview.get("route",[]).size()
  if not count:return "No clear route"
@@ -4194,8 +4260,18 @@ func paint():
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
   var estimate=ok and check.get("uncertain",false)
   var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
-  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
-  if place in ["wall","reinforced","gate","pipe","road"]:
+  if housing_planner(place) and pipe_start:
+   var spots=housing_centers(s)
+   var quoted=check.get("spots",[]) if check and s==Vector2(check.x,check.y) else []
+   for j in spots.size():
+    var answer=quoted[j].valid if j<quoted.size() else null
+    var doubtful=answer==true and (not ok or estimate)
+    var color=Color("c4d2dc") if answer==null else (Color("ff6550") if not answer else GOLD if doubtful else Color("71f890"))
+    diamond(spots[j],Vector2.ONE*d.size,color)
+    deck.ghost(spots[j],answer,doubtful)
+  elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
+  if housing_planner(place) and pipe_start:pass
+  elif place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
     # A road plate is two tiles wide and lies around the corner of its cell.
     var wide=int(d.size)
@@ -4206,7 +4282,12 @@ func paint():
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:
-  if not check:note="Checking site…"
+  if housing_planner(place) and pipe_start:
+   var spots=housing_centers(snap_pos(at(on_field(mouse))))
+   if spots.is_empty():note="Housing block limit: 16 sites. Drag a smaller area."
+   elif not check or not check.has("spots") or Vector2(check.x,check.y)!=snap_pos(at(on_field(mouse))):note="Checking %d housing sites…"%spots.size()
+   else:note=housing_caption(check)
+  elif not check:note="Checking site…"
   elif pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
    note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")
