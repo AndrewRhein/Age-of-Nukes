@@ -1756,9 +1756,9 @@ func options_ui():
  clear()
  var w=560.
  var x=size.x*.5-w*.5
- var y=size.y*.5-262
+ var y=size.y*.5-246
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
- y+=60
+ y+=46
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
  y+=38
@@ -1815,7 +1815,7 @@ func options_ui():
   profile.expandedPowerbook=false
   save_profile()
   options_ui())
- menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
+ menu_button("Back",x+w*.5-120,y+54,240,50,func():save_profile();home())
 
 func mode_info(mode):
  return MODE_INFO[mode].replace("Ctrl+H",Hotkeys.label(self,"hq",Hotkeys.CTRL)).replace("Press H","Press "+Hotkeys.label(self,"hq"))
@@ -4533,7 +4533,7 @@ func paint():
    lobby_panel(Rect2(size.x*.5-346,size.y*.5-260,692,520))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
-   var o=Rect2(size.x*.5-300,size.y*.5-278,600,556)
+   var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)
    box(o.position.x,o.position.y,o.size.x,o.size.y,Color("101b22f4"))
    hud.draw_rect(o.grow(-2),GOLD,false,1.)
    hud.draw_rect(o.grow(-7),Color("8a7249"),false,1.)

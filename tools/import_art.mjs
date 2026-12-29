@@ -7,7 +7,7 @@
 //
 //   node tools/import_art.mjs            BAKE_FRESH=1 imports everything
 import fs from 'node:fs'
-import path from 'node:path'
+import {importSidecars} from './import_sources.mjs'
 import {createHash} from 'node:crypto'
 import {spawnSync,execFileSync} from 'node:child_process'
 const HOME='.godot',IMPORTED=HOME+'/imported',LIST=HOME+'/kept-imports.json'
@@ -16,8 +16,7 @@ const base=createHash('sha256').update(execFileSync('godot',['--headless','--ver
 // Every file with import settings: what it is made from and what it becomes.
 function sources(){
  const out={}
- for(const f of fs.readdirSync('.',{recursive:true})){
-  if(!f.endsWith('.import')||f.split(path.sep).some(d=>d.startsWith('.')||d==='node_modules'))continue
+ for(const f of importSidecars()){
   const text=fs.readFileSync(f,'utf8'),source=f.slice(0,-7),made=text.match(/^dest_files=(\[.*\])$/m)
   if(!fs.existsSync(source)||!made)continue
   out[source]={from:sha(source)+' '+sha(f),to:JSON.parse(made[1]).map(p=>p.replace('res://',''))}

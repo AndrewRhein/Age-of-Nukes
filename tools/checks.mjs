@@ -68,10 +68,19 @@ function fill(){
  while(queue.length&&free>0)start(queue.shift())
  if(!busy&&!queue.length)finished()
 }
-start(step('import',['node','tools/import_art.mjs']),ok=>{
- if(ok)queue.unshift({...check('godot --headless --export-pack Windows '+path.join(out,'game.pck')),name:'export'},...godot)
- else for(const c of godot)failed.push([c,'the art was not imported'])
-})
+// Art generation and cache cleanup must finish before starting any
+// test that creates temporary project directories or runs Godot. Retry
+// the prerequisite now, while the machine is alone, rather than marking
+// every dependent check failed before the import retry has happened.
+const importGate=step('import',['node','tools/import_art.mjs'])
+let artReady=await run(importGate)
+if(!artReady){
+ failed.pop()
+ console.log('Again on its own: import')
+ artReady=await run({...importGate,timed:true})
+}
+if(artReady)queue.unshift({...check('godot --headless --export-pack Windows '+path.join(out,'game.pck')),name:'export'},...godot)
+else for(const c of godot)failed.push([c,'blocked: the art was not imported'])
 fill()
 await Promise.all([done,Promise.all(timed.map(run)).then(()=>{if(cores>1)free++;fill()})])
 for(const c of checks)if(!c.ran&&!failed.some(([f])=>f===c))failed.push([c,'never ran'])
@@ -79,7 +88,7 @@ for(const c of checks)if(!c.ran&&!failed.some(([f])=>f===c))failed.push([c,'neve
 const first=failed.splice(0)
 for(const [c,why] of first){
  const cases=(c.said||'').match(/^Online cases that failed: (.*)$/m)?.[1].split(', ')||['']
- if(!c.ran){failed.push([c,why]);continue}
+ if(!c.ran||c.name==='import'&&!artReady){failed.push([c,why]);continue}
  for(const name of cases){
   console.log('Again on its own: '+c.name+(name&&' '+name))
   await run({...c,timed:true,name:c.name+(name&&' '+name),command:[...c.command,...name?[name]:[]]})

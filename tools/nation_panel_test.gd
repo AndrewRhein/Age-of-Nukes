@@ -129,7 +129,9 @@ func check():
  var expected={"United States":["heavyBomber"],"Israel":["heavyBomber"],"Germany":["superTank","superArty"],"Iran":["shahed","kamikaze","seaMine"]}
  for nation in custom:
   expected[nation.name]=game.db.types.keys().filter(func(k):return game.db.types[k].has("only_for") and k in nation.offered)
- var all=game.db.types.keys().filter(func(k):return game.db.types[k].get("tech",false))
+ # Online rooms deliberately omit local Standard Solo/Watch studies.
+ var local_only=game.db.types.keys().filter(func(k):return game.db.types[k].get("tech",false) and (game.db.types[k].get("municipal",false) or game.db.types[k].get("freightResearch",false)))
+ var all=game.db.types.keys().filter(func(k):return game.db.types[k].get("tech",false) and k not in local_only)
  var rosters={}
  for size in [Vector2(1024,600),Vector2(1280,720),Vector2(1920,1080)]:
   game.size=size
@@ -152,7 +154,7 @@ func check():
     for item in group.items:
      if seen.has(item[0]):return false
      seen[item[0]]=item[1]
-   if seen.size()!=all.size() or summary.done!=1 or summary.total!=all.size():return false
+   if seen.size()!=all.size() or not all.all(func(k):return seen.has(k)) or local_only.any(func(k):return seen.has(k)) or summary.done!=1 or summary.total!=all.size():return false
    if summary.pending!=1 or summary.excluded or not deck.Nation.progress(summary).contains("1 queued"):return false
    if seen.ind!="Researched" or seen.guns!="Queued" or seen.avi!="Locked" or seen.tools!="Needs building":return false
    # A site finishes and a queue clears without changing the tick.
