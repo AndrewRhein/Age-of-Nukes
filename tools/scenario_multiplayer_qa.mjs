@@ -1012,7 +1012,9 @@ if(only.startsWith('v4-')){
 }
 
 await runCase('ordinary-room',async()=>{
- const p=await pair({digestAt:80})
+ const frozen=process.env.AON_ORDINARY_PEER_BACKEND
+ const p=await pair({digestAt:80,...frozen?{guestBackend:resolve(frozen)}:{}})
+ if(frozen)console.log('  Cross-build ordinary actual guest from same-protocol frozen backend:',resolve(frozen))
  try{
   const options={title:'Normal QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
   const made=await p.host.ordinary('create',options)

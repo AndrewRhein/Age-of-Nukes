@@ -174,6 +174,18 @@ func run():
  g.session.watch=true;g.desk.toggle(Sites.PAGE);check(g.desk.page=="","Watch opened private register")
  g.session.watch=false;g.state.dead=true;g.desk.toggle(Sites.PAGE);check(g.desk.page=="","eliminated opened private register")
  g.state.dead=false
+ # A real newer private Sanctuary row nests Archive progress under the
+ # completed Charter. It is another service install, never a second job or
+ # a hidden rival lookup. Explicit legacy/completed cases stay ready.
+ var archive=source[hq].duplicate(true);archive[0]=60001;archive[1]="university";archive[9]=0;archive[18]=[];archive[31]=""
+ archive[34]={"sanctuary":{"active":true,"left":0,"archive":{"installed":true,"active":false,"left":80,"total":250}}}
+ var info=Sites.collect({60001:archive},0,g.db.types,2)
+ check(info.total.installs==1 and info.total.jobs==0 and info.groups.size()==1,"Nested Archive installation not counted as one real service")
+ check(g.desk.civic.site_status(archive)=="Sanctuary Archive · 8s work","Archive work status omitted")
+ archive[34].sanctuary.archive.left=0
+ check(Sites.collect({60001:archive},0,g.db.types,2).groups.is_empty(),"Completed Archive counted as installing")
+ archive[34].sanctuary.erase("archive")
+ check(Sites.collect({60001:archive},0,g.db.types,2).groups.is_empty(),"Legacy completed Charter misclassified")
  # Use actual own housing row to test large 12-seat client-side count and
  # stable pagination, including zero HP, non-civic and queue-waiting cases.
  g.units={}
