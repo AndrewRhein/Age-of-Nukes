@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import {isDeepStrictEqual} from 'node:util'
 import {deserialize} from 'node:v8'
+import {createHash} from 'node:crypto'
 import {Session} from 'node:inspector'
 import {resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
@@ -13,6 +14,11 @@ async function load(path){
   ['sim','gathering','economy','save','clone','results','timeline'].map(mod))
  return {...sim,...gathering,...economy,...save,...cloning,...results,...timeline}
 }
+// Some V8 deserialized typed arrays can view input buffer storage. Reusing
+// that buffer for another replay could silently carry the previous run's
+// changed terrain cells. Each restoration owns independent checkpoint bytes.
+const restore=(e,b)=>e.decode(Buffer.from(b))
+const digest=b=>createHash('sha256').update(b).digest('hex')
 const graph=b=>deserialize(b)
 const same=(a,b,why)=>assert(isDeepStrictEqual(graph(a),graph(b)),why)
 const current=await load(fileURLToPath(new URL('..',import.meta.url)))
@@ -85,14 +91,14 @@ for(const [size,live] of profileOnly?[[500,false]]:[[3,false],[3,true],[500,fals
  console.log('Fixture',size,live)
  const f=fixture(current,size,live),layout=describe(f),ids=f.crew.map(u=>u.id)
  console.log('Fixture ready',f.w.objs.length)
- const prepared=current.encode(f.w)
+ const prepared=current.encode(f.w),checkpoint=digest(prepared)
  if(profileOnly){
   const session=new Session();session.connect()
   const post=(name,args={})=>new Promise((ok,no)=>session.post(name,args,(err,data)=>err?no(err):ok(data)))
   await post('Profiler.enable');await post('Profiler.setSamplingInterval',{interval:100})
   const counts=new Map(),times=[]
   for(let n=0;n<8;n++){
-   const w=current.decode(prepared)
+   const w=restore(current,prepared)
    await post('Profiler.start')
    const ms=cpu(()=>run(w,ids))
    const {profile}=await post('Profiler.stop')
@@ -101,6 +107,7 @@ for(const [size,live] of profileOnly?[[500,false]]:[[3,false],[3,true],[500,fals
    if(n>1)times.push(ms)
    checkState(w,layout,ids,live)
   }
+  assert.equal(digest(prepared),checkpoint,'immutable profile checkpoint')
   session.disconnect()
   console.log('Wave median CPU under profiler (ms)',median(times),'top self samples', [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12))
   continue
@@ -108,12 +115,12 @@ for(const [size,live] of profileOnly?[[500,false]]:[[3,false],[3,true],[500,fals
  const test=current.clone(f.w)
  run(test,ids);checkState(test,layout,ids,live)
  const expected=current.encode(test)
- const restored=current.decode(prepared)
+ const restored=restore(current,prepared)
  run(restored,ids);checkState(restored,layout,ids,live)
  same(current.encode(restored),expected,'restored continuation')
  if(base){
   base.useSize(f.w.n)
-  const old=base.decode(prepared)
+  const old=restore(base,prepared)
   run(old,ids);checkState(old,layout,ids,live)
   same(base.encode(old),expected,'exact previous world graph after civilian wave')
   // Alternate paired samples to reduce drift. State preparation and
@@ -121,7 +128,7 @@ for(const [size,live] of profileOnly?[[500,false]]:[[3,false],[3,true],[500,fals
   const times=[[],[]]
   for(let rep=0;rep<13;rep++){
    for(const i of rep%2?[1,0]:[0,1]){
-    const e=i?current:base,w=e.decode(prepared)
+    const e=i?current:base,w=restore(e,prepared)
     const ms=cpu(()=>run(w,ids))
     if(rep>2)times[i].push(ms)
     same(e.encode(w),expected,'paired graph')
@@ -129,6 +136,7 @@ for(const [size,live] of profileOnly?[[500,false]]:[[3,false],[3,true],[500,fals
   }
   console.log(JSON.stringify({workers:size*4,reassignments:ids.length,live,oldCpuMs:median(times[0]),newCpuMs:median(times[1])}))
  }
+ assert.equal(digest(prepared),checkpoint,'immutable paired checkpoint')
  console.log('Pass:',size*4,'workers,',live?'reachable replacement resources':'exhausted patch',ids.length,'actual work continuations; exact restore')
 }
 
@@ -165,9 +173,9 @@ function play(w,tl,until){
  }
 }
 if(!profileOnly)for(const r of [1,2]){
- const {w,id,target,far,farStock}=replaySetup(current,r),initial=current.encode(w),tl=timeline(current,id,target,w)
+ const {w,id,target,far,farStock}=replaySetup(current,r),initial=current.encode(w),checkpoint=digest(initial),tl=timeline(current,id,target,w)
  play(w,tl,60)
- const partial=current.encode(w),saved=current.decode(partial),copied=current.clone(w)
+ const partial=current.encode(w),saved=restore(current,partial),copied=current.clone(w)
  play(w,tl,1800)
  const out=current.encode(w)
  const check=(state,encoded)=>{
@@ -181,14 +189,21 @@ if(!profileOnly)for(const r of [1,2]){
  check(w,out)
  // After the spent first node disappears, the command does not need
  // its object again: reconstruct the identical order from the initial save.
- const initialWorld=current.decode(initial)
+ const initialWorld=restore(current,initial)
  for(const other of [saved,copied,initialWorld]){
-  const replay=timeline(current,id,target,current.decode(initial),other.tick)
+  const replay=timeline(current,id,target,restore(current,initial),other.tick)
   play(other,replay,1800);check(other,current.encode(other))
  }
  if(base){
-  const other=base.decode(initial)
-  play(other,timeline(base,id,target,other),1800);check(other,base.encode(other))
+  // A newly created previous-engine world and an independently restored
+  // previous-engine checkpoint must both match, not just one replay.
+  const fresh=replaySetup(base,r)
+  assert.equal(fresh.id,id);assert.equal(fresh.target,target)
+  same(base.encode(fresh.w),initial,'independently constructed base fixture')
+  for(const other of [fresh.w,restore(base,initial)]){
+   play(other,timeline(base,id,target,other),1800);check(other,base.encode(other))
+  }
  }
+ assert.equal(digest(initial),checkpoint,'immutable replay checkpoint')
  console.log('Pass: actual',r===1?'timber':'steel','depletion, exact timeline replay/save/clone and 20 collected resource units')
 }
