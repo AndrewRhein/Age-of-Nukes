@@ -5233,8 +5233,9 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   # 60 units and 41 buildings, also checked separately by tools/mechanics.mjs.
-   get_tree().quit(0 if test_stage==101 else 8)
+   # 61 units (including the local fictional Invoker) and 41 buildings.
+   # Also checked separately by tools/mechanics.mjs.
+   get_tree().quit(0 if test_stage==102 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]
@@ -5246,7 +5247,14 @@ func qa():
   units[id]=u
   selected=[id]
   vis.update(u,.016,2.,true)
-  deck.art(k,1)
+  var portrait=deck.art(k,1)
+  if k=="invoker":
+   var rig=vis.objs.get(id,{})
+   if not d.get("magicLocal",false) or d.pop!=3 or d.look!="worker" or not rig.get("model") or portrait.size()!=2 or not selected.has(id):
+    printerr("ERROR: Invoker roster identity, model or selection missing")
+    get_tree().quit(8)
+    return
+   print("Invoker model and selection verified")
   hud.queue_redraw()
   test_stage+=1
   return

@@ -65,11 +65,12 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `runway` | Runway | Worker | Modern Day | 9 | building-standard/runway |
 | `fieldRepair` | Field repair station | Worker | 2000s | 9 | building-standard/fieldRepair |
 
-## Civil (5)
+## Civil (6)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `worker` | Worker | Headquarters / Town center | 1970s | 10 | builder |
+| `invoker` | Invoker (fictional) | University | 2000s | 13 | worker |
 | `president` | Donald Trump | Headquarters | 1970s | 14 | us-biden, us-president, us-obama, us-bush-w, us-clinton, us-bush-hw, us-reagan, leader-winston-churchill, leader-elizabeth-ii, leader-boris-johnson, leader-margaret-thatcher, leader-charles-iii, leader-emmanuel-macron, leader-angela-merkel, leader-vladimir-putin, leader-volodymyr-zelenskyy, leader-mikhail-gorbachev, leader-xi-jinping, leader-kim-jong-un, leader-narendra-modi, leader-indira-gandhi, leader-benazir-bhutto, leader-fidel-castro, leader-hugo-chavez, leader-nelson-mandela, leader-javier-milei, leader-luiz-inacio-lula-da-silva, leader-pope-francis, leader-dalai-lama, leader-mohammed-bin-salman, leader-ali-khamenei, leader-muammar-gaddafi, leader-bernie-sanders, leader-hillary-clinton, leader-justin-trudeau, leader-shinzo-abe, leader-yasser-arafat |
 | `trade` | Trade truck | Market | 1970s | 10 | semi |
 | `fishing` | Fishing boat | Naval yard | 1970s | 12 | fishingboat |
