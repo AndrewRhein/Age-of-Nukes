@@ -1198,10 +1198,17 @@ func queue_panel(u,x,y,w):
   var step=minf(29.,(w-150.)/maxf(1.,ready.size()))
   var label_w=w-step*ready.size()
   var r=Rect2(x,y+141,label_w,23)
-  if pressable(r,["jump",int(u[0])],["flight",t.planes]):box(r,Color("957c5035"))
-  if ready:info="%d/%d +%d   ·   %s"%[t.planes.size(),t.limit,t.reserved,t.strip.capitalize()]+("" if g.watch.on() else "   ·   Launch")
-  else:info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
-  txt(info,x,y+157,12,INK,label_w,TEXT)
+  var traffic=g.has_method("group_storage_allowed") and g.own(u) and g.desk.traffic_available()
+  var traffic_over=pressable(r,["airTraffic",int(u[0])] if traffic else ["jump",int(u[0])],["flight",t.planes])
+  if traffic:
+   box(r,Color("f7eac08a") if traffic_over else Color("e7d8b18a"))
+   border(r,Color("937642"))
+   info="%d/%d +%d · Traffic"%[t.planes.size(),t.limit,t.reserved]
+   if label_w>=245:info+=" · "+str(t.strip).capitalize()
+  elif traffic_over:box(r,Color("957c5035"))
+  if not traffic and ready:info="%d/%d +%d   ·   %s"%[t.planes.size(),t.limit,t.reserved,t.strip.capitalize()]+("" if g.watch.on() else "   ·   Launch")
+  elif not traffic:info="Aircraft %d/%d   ·   %d reserved   ·   Runway %s"%[t.planes.size(),t.limit,t.reserved,t.strip]
+  txt(info,x+(4 if traffic else 0),y+157,12,INK,label_w-(8 if traffic else 0),TEXT)
   for j in ready.size():
    var plane=ready[j]
    var slot=Rect2(x+label_w+j*step,y+141,step-2,23)
@@ -1994,6 +2001,7 @@ func press(e):
    "watch":g.watch.press(cmd)
    "tab":page=cmd[1];g.set_place("")
    "buildFinder":g.desk.open_finder()
+   "airTraffic":g.desk.open_traffic(int(cmd[1]))
    "resource":
     g.set_place("")
     if cmd[1]==5:
