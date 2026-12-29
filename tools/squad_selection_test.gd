@@ -113,6 +113,40 @@ func check_crossing(g):
  for i in 15:g.units.erase(300+i)
  g.selected=saved
 
+# Inspection must not put another player's ID first in a command group.
+# Such a group looks selected, but order() ignores it.
+func check_inspection(g):
+ var box=Rect2(10,10,1,1)
+ g.choose(Vector2(6,0))
+ g.select_box(Rect2(60,60,1,1),true)
+ g.control_group(KEY_9,false,true)
+ check(g.selected==[6],"An empty Shift selection cleared inspection")
+ g.select_box(box,true)
+ check(g.selected==[1,2],"Shift-drag kept the inspected enemy")
+ g.sent=null
+ g.order(Vector2(21,20),0)
+ check(g.sent and g.sent.data.ids==[1,2],"Shift-drag did not send a friendly squad order")
+ g.choose(Vector2(6,0))
+ g.control_group(KEY_1,false,true)
+ check(g.selected==[1,2],"Shift recall kept the inspected enemy")
+ g.sent=null
+ g.order(Vector2(21,20),0)
+ check(g.sent and g.sent.data.ids==[1,2],"Shift recall did not send a friendly squad order")
+ g.choose(Vector2(6,0))
+ var shift=InputEventKey.new()
+ shift.keycode=KEY_SHIFT
+ shift.pressed=true
+ Input.parse_input_event(shift)
+ Input.flush_buffered_events()
+ check(Input.is_key_pressed(KEY_SHIFT),"Shift key was not pressed")
+ g.choose(Vector2(1,0),true)
+ shift=shift.duplicate()
+ shift.pressed=false
+ Input.parse_input_event(shift)
+ Input.flush_buffered_events()
+ check(g.selected==[1,2,3,5,4],"Shift double-click mixed owners or lost a squad member")
+ g.select_box(box,false)
+
 func _init():
  run.call_deferred()
 
@@ -157,6 +191,7 @@ func run():
  g.select_box(Rect2(10,10,1,1),false)
  check(g.selected==[1,2],"Box clipped the squad")
  g.control_group(KEY_1,true,false)
+ check_inspection(g)
  g.select_box(Rect2(14,10,2,1),true)
  g.select_box(Rect2(14,10,2,1),true)
  check(g.selected==[1,2,3,5,4] and g.selection_count(g.selected)==3,"Shift-box duplicated a soldier or lost an off-screen member")

@@ -2257,17 +2257,26 @@ func selection_count(ids):
   if sq and own(u):squads[sq]=true
   else:count+=1
  return count+squads.size()
+
+# An inspected enemy or ally cannot lead a group we issue orders to.
+func owned_selection():
+ var first=one()
+ return selected if first and own(first) else []
+
 func select_box(rect,add):
  survey=0
- if not add:selected=[]
- var existing=id_set(selected)
+ var picked=owned_selection() if add else []
+ var existing=id_set(picked)
  # Unit IDs are unique within a snapshot, so only the old selection
  # needs to be checked during a Shift-drag.
  for id in units:
   var u=units[id]
   if existing.has(id) or not own(u) or u[1]=="fpv" or db.types[u[1]].get("b",false):continue
-  if rect.has_point(band(u)[0]):selected.append(id)
- whole_squads()
+  if rect.has_point(band(u)[0]):picked.append(id)
+ # An empty Shift-drag leaves the current inspection alone.
+ if picked or not add:
+  selected=picked
+  whole_squads()
 
 # Control groups, AOE2 style: Ctrl+number stores the selection (Ctrl+Shift
 # adds to the group), the number selects the group, Shift+number adds it to
@@ -2311,6 +2320,7 @@ func control_group(key,assign,add):
  set_place("")
  survey=0
  if add:
+  selected=owned_selection()
   var existing=id_set(selected)
   for id in members:
    if not existing.has(id):selected.append(id)
@@ -2561,6 +2571,7 @@ func choose(p,double=false):
  if units.has(id):
   var u=units[id]
   if double and own(u):
+   selected=owned_selection()
    var have=id_set(selected)
    var air=db.types[u[1]].get("air",false)
    var view=Rect2(Vector2.ZERO,size)
