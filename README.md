@@ -46,6 +46,8 @@ Press **F1** (or click F1 beside the objectives) for the field manual. Its Contr
 
 Create and share portable versioned scenario files with generated map templates, editable terrain, neutral resources, fixed player setup and local playtest or matching-file multiplayer. See [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) for the original JSON format, validation and multiplayer import workflow. Version 2 adds a blank-map canvas, custom starts, generated-resource removal, completed civilian opening assets, fairness checks and declarative objectives; see [SCENARIO_FORMAT_V2.md](SCENARIO_FORMAT_V2.md).
 
+When an authored scenario has objectives or triggers, click the **Objectives** indicator on the field, press **Ctrl+Shift+O**, or use **F1 → Match → Scenario objectives**. Review active/completed objectives, received authored messages, actual cumulative authored stock gifts (not earned income), and any declared scenario outcome. The report is read-only, scoped to your seat or the currently followed seat in Watch; missing or stale scope hides it, and clean recording view suppresses it. Ordinary matches keep their existing HUD.
+
 ## Shared rules and art handoff
 
 [ROSTER.md](ROSTER.md) lists every trainable unit, the operator-launched drone, the sea mine and all buildings with stable IDs, production sources and current visuals. All nations share one baseline, listed in the nations array of [engine/roster.mjs](engine/roster.mjs). [engine/doctrine.mjs](engine/doctrine.mjs) holds what each one does differently. Current numbers are provisional.

@@ -288,6 +288,13 @@ func mouse(e):
   scroll_freight(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
   return true
  var left=e.button_index==MOUSE_BUTTON_LEFT
+ # A visible report button owns its hit even while a field order/placement
+ # is armed. An expired seat-scoped button consumes the stale click.
+ if not page and (left or e.button_index==MOUSE_BUTTON_RIGHT):
+  for item in regions:
+   if item[1]==["page",ScenarioObjectives.PAGE] and item[0].has_point(e.position):
+    if left and not e.alt_pressed and scenario_ui.available():toggle(ScenarioObjectives.PAGE)
+    return true
  if not page and g.state.has("playerScores") and (left or e.button_index==MOUSE_BUTTON_RIGHT):
   var panel=g.deck.score_area()
   if panel.has_point(e.position):

@@ -66,6 +66,7 @@ node tools/scenario_data_test.mjs
 node tools/scenario_local_bridge_test.mjs
 node tools/scenario_v2_test.mjs
 node tools/scenario_v2_local_bridge_test.mjs
+node tools/scenario_objective_scope_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
@@ -110,6 +111,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/hotkeys_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/field_manual_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/scenario_objectives_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors
 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd

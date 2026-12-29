@@ -3709,7 +3709,7 @@ func _unhandled_input(e):
     KEY_LEFT:show_results(posmod(results_tab-1,Results.TABS.size()))
     KEY_RIGHT:show_results((results_tab+1)%Results.TABS.size())
    return
-  if not showing_menu and state.win!=-1 and e.keycode==KEY_TAB:show_results(0);return
+  if not showing_menu and state.win!=-1 and e.keycode==KEY_TAB and desk.page!="scenario_objectives":show_results(0);return
   # A hidden panel must not respond to its old shortcuts. Keep only the
   # watcher controls, playback and camera movement while recording.
   if watch.clean():

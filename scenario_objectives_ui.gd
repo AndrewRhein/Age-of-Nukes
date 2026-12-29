@@ -17,6 +17,7 @@ const LINE=Color("38515b")
 var g
 var source=null
 var source_seat=-1
+var source_report=null
 var data={}
 var tab=0
 var offset=0
@@ -57,6 +58,7 @@ static func read(packet,seat:int,seats:int)->Dictionary:
 func reset():
  source=null
  source_seat=-1
+ source_report=null
  data={}
  tab=0
  offset=0
@@ -69,9 +71,14 @@ func current()->Dictionary:
   if source!=null or not data.is_empty():reset()
   return data
  var seat=int(g.session.seat)
- if not is_same(source,g.state) or source_seat!=seat:
+ # The scope itself is rechecked even on an in-place packet edit.
+ if not whole(g.state.get("scenarioObjectiveSeat")) or int(g.state.scenarioObjectiveSeat)!=seat:
+  reset();return data
+ var report=g.state.get("scenarioObjectives")
+ if not is_same(source,g.state) or source_seat!=seat or not is_same(source_report,report):
   source=g.state
   source_seat=seat
+  source_report=report
   data=read(g.state,seat,g.session.get("players",[]).size())
   layout_key=[]
  return data
