@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 // Additive light for projectiles.gd: muzzle stars, tracers and rocket flames.
-// CUSTOM.x picks the shape: 0 soft glow, 1 streak, 2 star, 3 flame.
+// CUSTOM.x picks the shape: 0 soft glow, 1 streak, 2 star, 3 flame, 4 decorative ring.
 // Streaks and flames run from the instance origin back along basis X, the
-// width is the length of basis Y; glows and stars face the camera.
+// width is the length of basis Y; glows, stars and rings face the camera.
 varying vec4 tint;
 varying vec4 info;
 void vertex(){
@@ -11,7 +11,7 @@ void vertex(){
  info=INSTANCE_CUSTOM;
  vec3 c=MODEL_MATRIX[3].xyz;
  vec3 world;
- if(info.x>.5&&info.x<1.5||info.x>2.5){
+ if(info.x>.5&&info.x<1.5||info.x>2.5&&info.x<3.5){
   vec3 axis=MODEL_MATRIX[0].xyz;
   vec3 eye=normalize(INV_VIEW_MATRIX[2].xyz);
   vec3 lat=cross(eye,normalize(axis+vec3(1e-5)));
@@ -46,13 +46,19 @@ void fragment(){
   rays=max(rays,.55*max(exp(-abs(q.x)*20.)*(1.-abs(q.y)*1.3),exp(-abs(q.y)*20.)*(1.-abs(q.x)*1.3)));
   a=max(pow(max(0.,1.-r*1.15),2.)*1.4,rays);
   col=mix(col,vec3(1.,.96,.82),pow(max(0.,1.-r*1.6),2.));
- }else{
+ }else if(info.x<3.5){
   float t=1.-UV.x;
   float y=abs(p.y);
   float jet=1.-smoothstep(.05,.95-.55*t,y);
   float heat=(1.-smoothstep(0.,1.,t))*jet;
   col=mix(col,vec3(1.,.95,.78),smoothstep(.45,1.,heat));
   a=heat;
+ }else{
+  // An art-directed, camera-facing ring; not a radius or force indicator.
+  float r=length(p);
+  float band=1.-smoothstep(.07,.20,abs(r-.62));
+  a=max(band*.95,.30*pow(max(0.,1.-r),2.));
+  col=mix(col,vec3(.88,.97,1.),band*.35);
  }
  ALBEDO=col;
  ALPHA=clamp(a*tint.a,0.,1.);

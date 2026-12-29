@@ -2,6 +2,7 @@ extends Node3D
 const Visuals=preload("res://visuals.gd")
 const Diagonal=preload("res://diagonal.gd")
 const Blast=preload("res://blast.gd")
+const WorkdayPaint=preload("res://workday_paint.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
 const LIGHT=Color("e4edea")
@@ -4430,6 +4431,7 @@ func show_fx():
   else:
    var t=age-fx[5]
    burst(b,clampf(zoom*(12 if small else 24),9,190),1 if t<.09 else 2 if t<.18 else 3,clampf(1.-t*2.2,0.,1.))
+ if page=="game":WorkdayPaint.draw(self)
 func burst(pt,s,i,opacity=1.):
  hud.draw_texture_rect_region(vis.textures.effects,Rect2(pt-Vector2.ONE*s/2,Vector2.ONE*s),Rect2(192*(i%4),192*int(i/4),192,192),Color(1,1,1,opacity))
 
