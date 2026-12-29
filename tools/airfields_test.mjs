@@ -101,7 +101,7 @@ const train=(w,b,k)=>w.command(0,{kind:'train',ids:[b.id],what:k,x:0,y:0})
    assert.equal(bomber.flight,'servicing')
    assert(!w.active.includes(bomber))
    assert.equal(bomber.inside,base.id)
-   assert.equal(w.players[0].used,29) // Conquest start 27 plus the 2-population bomber
+   assert.equal(w.players[0].used,30) // Conquest start 27, starting hero 1, and bomber 2
   }
   if(serviceTicks&&!bomber.inside&&bomber.flight==='airborne')break
  }
