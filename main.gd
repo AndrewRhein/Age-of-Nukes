@@ -100,6 +100,7 @@ var groups={}
 var group_squads={}
 var group_strip_open=true # Local HUD preference; hotkeys always stay available.
 var city_views_open=false # Presentation only; the locations are match-local.
+var city_views_pending_draw=false
 var city_views=CityViews.new()
 var economy_needs_on=true # Private, optional passive population-cell indicator.
 var mouse=Vector2.ZERO
@@ -502,6 +503,7 @@ func receive(p):
   groups.clear()
   group_squads.clear()
   city_views.reset()
+  city_views_pending_draw=false
   last_group_key=-1
   last_group_at=-1000
   effects.clear()
@@ -1464,6 +1466,7 @@ func home():
   return
  desk.reset()
  city_views.reset()
+ city_views_pending_draw=false
  chatting=false
  match_msg=""
  page="home"
@@ -3045,6 +3048,7 @@ func city_view_strip_contains(at):
 func toggle_city_views():
  if not city_view_actions_allowed():return
  city_views_open=not city_views_open
+ city_views_pending_draw=true
  dash_age=1.
  save_profile()
 
@@ -3084,7 +3088,13 @@ func city_view_hotkey(e:InputEventKey):
   else:recall_city_view(n-1)
  return true
 
+func city_view_strip_drawn():
+ city_views_pending_draw=false
+
 func press_city_view_strip(e):
+ # Both strips occupy the same space. Until the next paint, a click on
+ # the still-visible previous layout must not trigger the new controls.
+ if city_views_pending_draw and city_view_strip_available() and Rect2(6,size.y-panel_y-38.,288,32).has_point(e.position):return true
  if not city_view_strip_contains(e.position):return false
  if e.alt_pressed:return true # Never turn an attempted ping into a view.
  for item in city_view_strip_rects():

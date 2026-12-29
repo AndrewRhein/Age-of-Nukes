@@ -698,6 +698,7 @@ func draw_city_view_strip():
   frame(r,hot,filled and action=="recall")
   center("+" if action=="save" else str(slot+1),r.position.x,r.position.y+(21 if action=="save" else 15),r.size.x,13,GOLD if filled or hot else IVORY)
   if action=="recall":center("●" if filled else "·",r.position.x,r.position.y+26,r.size.x,10,GOLD if filled else Color("a7aaa3"))
+ g.city_view_strip_drawn()
 
 func chrome():
  var w=g.size.x
