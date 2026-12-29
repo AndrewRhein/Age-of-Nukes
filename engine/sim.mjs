@@ -61,6 +61,7 @@ function yieldsTo(unit,other,tick){
 const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1,SQUAD_SPACING=.76
 // Hand off to individual firing positions this far outside weapon range.
 const FIRING_APPROACH=5
+const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
 const PIVOT=1.3,PIVOT_RATE=.26
@@ -507,13 +508,59 @@ export class World{
   }
   return true
  }
+ // Patrols reverse as a block. A soldier arriving first waits for the
+ // others, who may still be rounding a corner or fighting on the way.
+ turnPatrol(m){
+  let waiting
+  for(const u of m)if(u.patrol&&u.job==='idle'){
+   const post=u.patrol[0]
+   if(post.regroup){
+    post.regroup=false
+    this.order(u,post.x,post.y,null,true)
+    u.march=post.march
+   }else waiting=u
+  }
+  if(!waiting)return
+  const leg=waiting.patrol[0].march
+  const ranks=m.filter(u=>u.patrol&&u.patrol[0].march===leg)
+  // If another soldier occupies the exact slot, turn once the rear
+  // has caught up rather than waiting out a full traffic timeout.
+  const ready=ranks.reduce((n,u)=>n+(u.job==='idle'),0)
+  const reach=ready>ranks.length/2?SQUAD_LEASH:1.25
+  if(ranks.some(u=>u.job!=='idle'&&(u.job!=='advance'||dist(u,u.patrol[0])>reach)))return
+  // Build one reverse field from the surviving soldiers' own posts.
+  const march={x:0,y:0,rx:0,ry:0}
+  for(const u of ranks){
+   const next=u.patrol[1]
+   march.x+=next.x;march.y+=next.y
+  }
+  march.x/=ranks.length;march.y/=ranks.length
+  for(const u of ranks){
+   // Shift orders take precedence over another lap, but leave together.
+   if(u.route.length){u.patrol=null;this.dispatch(u,u.route.shift());continue}
+   u.patrol[0].march=null
+   u.patrol.reverse()
+   const next=u.patrol[0]
+   march.rx=Math.max(march.rx,Math.abs(next.x-march.x))
+   march.ry=Math.max(march.ry,Math.abs(next.y-march.y))
+   this.order(u,next.x,next.y,null,true)
+   u.march=next.march=march
+  }
+ }
  // Soldiers of a squad fight on their own but keep together: one that has
  // drifted or chased too far from the rest comes back to its place beside
  // them. Soldiers on an order of the player's keep to it.
  keepSquads(){
   const squads=new Map()
-  for(const a of this.army)if(a.sq&&a.hp>0&&!a.inside){let m=squads.get(a.sq);if(!m)squads.set(a.sq,m=[]);m.push(a)}
+  let patrolWaiting=false
+  for(const a of this.army)if(a.sq&&a.hp>0&&!a.inside){
+   let m=squads.get(a.sq)
+   if(!m)squads.set(a.sq,m=[])
+   m.push(a)
+   if(a.patrol&&a.job==='idle')patrolWaiting=true
+  }
   for(const [sq,m] of squads){
+   if(patrolWaiting)this.turnPatrol(m)
    if(m.length===1){m[0].rankPace=1;m[0].closeRanks=0;continue}
    if((this.tick+sq)%2)continue
    let cx=0,cy=0,dx=0,dy=0,marching=0
@@ -526,7 +573,7 @@ export class World{
    // range. Pace the front against the center, including queued legs.
    let focus=null,nearest=Infinity
    for(const a of m){
-    if(a.march?.pursuit)lag=Math.max(lag,dist(a,a.dest))
+    if(paceRanks(a))lag=Math.max(lag,dist(a,a.dest))
     const t=this.ids[a.job==='attack'?a.target:a.foe]
     if(!t||t.hp<=0||t.inside||!this.hostile(a.i,t.i))continue
     const gap=Math.hypot(t.x-cx,t.y-cy)
@@ -544,7 +591,7 @@ export class World{
      a.closeRanks=clamp(.35+Math.min(1.32,m.length*.1)+forward,0,3)
     }
     a.rankPace=1
-    if(a.march?.pursuit&&lag-dist(a,a.dest)>2)a.rankPace=.5
+    if(paceRanks(a)&&lag-dist(a,a.dest)>2)a.rankPace=.5
     if(!goal)continue
     const len=Math.max(.1,Math.hypot(goal.x-cx,goal.y-cy))
     const lead=((a.x-cx)*(goal.x-cx)+(a.y-cy)*(goal.y-cy))/len
@@ -558,11 +605,11 @@ export class World{
    for(const a of m){let t=0;for(const b of m)t+=Math.hypot(a.x-b.x,a.y-b.y);if(t<best){best=t;mid=a}}
    m.forEach((a,n)=>{
     const far=Math.hypot(a.x-cx,a.y-cy)
-    if(far<=SQUAD_LEASH||a.march?.pursuit)return
+    if(far<=SQUAD_LEASH||a.march?.pursuit||a.patrol?.[0].regroup)return
     const t=this.ids[a.foe]||this.ids[a.target]
     // A marching soldier that went its own way round an obstacle walks
     // over to the main body, then carries on to its place in the block.
-    if((a.job==='move'||a.job==='advance')&&a.dest&&!a.march&&!a.route.length&&!(t?.hp>0)&&a!==mid&&Math.hypot(a.x-mid.x,a.y-mid.y)>SQUAD_REJOIN){
+    if((a.job==='move'||a.job==='advance')&&a.dest&&!a.march&&!a.patrol&&!a.route.length&&!(t?.hp>0)&&a!==mid&&Math.hypot(a.x-mid.x,a.y-mid.y)>SQUAD_REJOIN){
      const resume={x:a.dest.x,y:a.dest.y,attack:a.job==='advance',facing:a.facing??undefined}
      // Aim beside the main body, at its own place in the block, so the
      // soldiers coming back do not all crowd one spot.
@@ -583,6 +630,13 @@ export class World{
     // immediately pulling this soldier back out of formation.
     if(a.job==='advance'&&a.dest&&!a.patrol){
      a.route.unshift({...a.dest,attack:true,facing:a.facing,march:a.march,convoy:a.convoy})
+     this.order(a,round(mid.x),round(mid.y),null,false)
+     return
+    }
+    // Rejoining is not the end of the patrol leg. Walk back to the
+    // squad before resuming the same post and any queued turn.
+    if(a.patrol){
+     a.patrol[0].regroup=true
      this.order(a,round(mid.x),round(mid.y),null,false)
      return
     }
@@ -835,7 +889,7 @@ export class World{
      order.march=pursuit
      order.offset={x:slot.x-x,y:slot.y-y}
     }
-    if(c.queue&&(u.route.length||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
+    if(c.queue&&(u.route.length||u.sq&&u.patrol||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
      if(u.job==='blocked'&&!u.cargo){this.clearRoute(u);this.dispatch(u,order);continue}
      // A queued repair stays a repair. A teammate finishing it must not
      // turn it into a move or a boarding order for a restored bunker.
@@ -1684,7 +1738,7 @@ export class World{
   const delta=Math.atan2(Math.sin(u.turnTo-u.angle),Math.cos(u.turnTo-u.angle))
   if(Math.abs(delta)<.33||!u.ext){u.angle=u.turnTo;u.turnTo=null}else u.angle+=Math.sign(delta)*.32
  }
- if(u.job==='idle'&&!u.b){
+ if(u.job==='idle'&&!u.b&&!(u.sq&&u.patrol)){
   if(u.route.length){u.patrol=null;this.dispatch(u,u.route.shift())}
   else if(u.patrol){
    u.patrol.reverse()

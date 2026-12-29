@@ -249,3 +249,76 @@ for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
  assert(ranks.every(u=>Math.hypot(u.x-110,u.y-140)<3),'lost destination after the target died')
  console.log('Pass: moving target, target death and queued squad move')
 }
+
+// A patrol used to reverse one soldier at a time and lose its shared
+// route after the first turn. Contact en route must not count as arrival.
+for(const contact of [false,true]){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0)
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ for(let y=88;y<112;y++)f.add(0,'reinforced',70.5,y+.5)
+ const sq=f.newSquad()
+ const m=Array.from({length:15},(_,i)=>Object.assign(f.add(0,'rifle',40+i%3*.95,98+Math.floor(i/3)*.95),{sq}))
+ const ids=[m[0].id]
+ f.recount()
+ f.command(0,{kind:'go',what:'line patrol',ids,x:10000,y:10000})
+ const tank=contact?f.add(1,'tank',62,86):null
+ if(tank){tank.stance='passive';tank.hp=tank.max=1e6}
+ let turns=0,peak=0,replay
+ for(let tick=0;tick<1250&&turns<3;tick++){
+  if(tank&&tick===200){
+   assert(m.every(u=>u.fired>0),'patrol ignored the tank')
+   tank.hp=0
+  }
+  f.step()
+  if(replay)replay.step()
+  const alive=m.filter(u=>u.hp>0)
+  const cx=alive.reduce((s,u)=>s+u.x,0)/alive.length,cy=alive.reduce((s,u)=>s+u.y,0)/alive.length
+  const outbound=m[0].patrol[0].x>70
+  for(const u of alive){
+   peak=Math.max(peak,Math.hypot(u.x-cx,u.y-cy))
+   assert.equal(u.patrol[0].x>70,outbound,'part of the patrol turned early')
+   if(replay){
+    const v=replay.ids[u.id]
+    assert.deepEqual([v.x,v.y,v.job,v.patrol[0].x],[u.x,u.y,u.job,u.patrol[0].x])
+   }
+  }
+  if(outbound===(turns%2===0))continue
+  assert(alive.every(u=>outbound?u.x<46:u.x>95),'patrol reversed before reaching its posts')
+  assert(alive.every(u=>u.march&&u.march===m[0].march),'patrol lost its shared field')
+  turns++
+  if(turns===1){
+   if(!contact)for(const u of m.slice(9))u.hp=0
+   replay=decode(encode(f))
+  }
+ }
+ assert.equal(turns,3,'patrol failed to return and repeat')
+ assert(peak<5,'patrol spread: '+peak)
+ f.command(0,{kind:'go',ids,x:4000,y:13000,queue:true})
+ run(f,550)
+ assert(m.filter(u=>u.hp>0).every(u=>!u.patrol&&Math.hypot(u.x-40,u.y-130)<3),'queued order lost after patrol')
+ console.log('Pass: patrol around wall, reload and queued exit with',contact?'combat':'casualties','peak radius',peak.toFixed(2))
+}
+
+// Shift while the first soldier waits must queue for the whole squad.
+// A single survivor can still patrol and take a Stop command.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0)
+ const sq=f.newSquad()
+ const pair=[40,41].map(x=>Object.assign(f.add(0,'rifle',x,100),{sq}))
+ f.recount()
+ const ids=[pair[0].id]
+ const patrol={kind:'go',what:'line patrol',ids,x:7000,y:10000}
+ f.command(0,patrol)
+ f.idle(pair[0])
+ f.command(0,{kind:'go',ids,x:7000,y:12000,queue:true})
+ assert(pair.every(u=>u.patrol&&u.route.length===1))
+ f.command(0,patrol)
+ pair[1].hp=0
+ run(f,140)
+ assert(pair[0].patrol[0].x<45,'last survivor waited for a casualty')
+ f.command(0,{kind:'stop',ids})
+ run(f,5)
+ assert(!pair[0].patrol&&!pair[0].route.length&&pair[0].job==='idle')
+}
