@@ -28,6 +28,7 @@ import {regions,regionKey,nearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay,reservedSites} from './construction.mjs'
+import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
@@ -831,8 +832,10 @@ export class World{
  let spot=this.snap(k,x,y,turn);
  if(k==='oil'&&!this.reserves.has(cell(spot.x,spot.y)))return this.note(i,'Place the pump on a marked oil field')
  if(!this.site(k,spot,i))return this.note(i,k==='port'?'Place the structure across the shoreline':'Building site obstructed');
+ const paid=civilianPlan(k)?planReceipt(p,price(p,k)):null
  if(!this.pay(p,k))return;
  let o=this.add(i,k,spot.x,spot.y,true,turn?spot:null);
+ if(paid)o.planPaid=paid
  if(k==='hq')p.hq=o
  if(k==='silo'){
   strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
@@ -970,7 +973,7 @@ export class World{
    if(p.commandTank&&transport.outerUnit(this,this.ids[p.commandTank])===o)
     return this.note(i,'Move the command tank out first.')
    if(o.passengers?.length)this.unload(o)
-   if(o.plan)price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
+   if(o.plan&&!refundCivilianPlan(p,o))price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
    o.hp=0
  }else if(kind==='stop')for(let u of units){
    u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;u.source=0;u.resource=undefined
