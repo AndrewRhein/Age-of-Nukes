@@ -75,6 +75,10 @@ node tools/scenario_v3_peer_gate.mjs | real time
 node tools/scenario_v4_test.mjs
 node tools/scenario_v4_local_bridge_test.mjs
 node tools/scenario_v4_peer_gate.mjs | real time
+node tools/scenario_transactions_test.mjs
+node tools/scenario_transactions_bridge_test.mjs
+node tools/scenario_templates_test.mjs
+node tools/scenario_templates_bridge_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
@@ -149,6 +153,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_editor_model_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v3_editor_model_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/scenario_authoring_panels_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_editor_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_v2_editor_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_playtest_return_test.gd | ^Pass: | no errors

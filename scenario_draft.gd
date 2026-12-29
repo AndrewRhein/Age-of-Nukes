@@ -76,7 +76,7 @@ func _init():
 
 # Called only after a valid match-service response, or for the known blank
 # template above. Coordinate keys don't depend on a template's raster size.
-func load_canonical(data,edge):
+func load_canonical(data,edge,reset_history=true):
  config=data.duplicate(true)
  # Godot JSON numbers are floats. The service has already strictly
  # validated these schema integer fields; normalize them only for exact
@@ -110,7 +110,8 @@ func load_canonical(data,edge):
   var at=Vector2i(int(row[2]),int(row[3]));var entries=berths.get(at,[])
   entries.append([int(row[0]),str(row[1])]);berths[at]=entries
  n=int(edge)
- past.clear();future.clear();stroke.clear()
+ if reset_history:past.clear();future.clear()
+ stroke.clear()
  painting=false;error="";revision+=1
 func in_bounds(p):return p.x>=0 and p.y>=0 and p.x<n and p.y<n
 func set_masks(terrain_mask,neutral_mask,removed=PackedByteArray()):
@@ -167,6 +168,20 @@ func config_change(new_config):
  var before=config.duplicate(true)
  config=new_config.duplicate(true)
  add_history({"kind":"config","before":before,"after":config.duplicate(true),"weight":1})
+ return true
+# Authoritative whole-document edit (e.g. a validated AI batch or explicitly
+# chosen template). Preserve the existing undo/redo timeline and exact formats.
+func replace_document(data,edge):
+ if painting:finish_stroke()
+ var before=serialized()
+ if before==data and n==int(edge):return false
+ var old_edge=n
+ load_canonical(data,edge,false)
+ var after=serialized()
+ var weight=1
+ for key in ["terrain","resources","removals","sites","units","berths"]:
+  weight+=before.get(key,[]).size()+after.get(key,[]).size()
+ add_history({"kind":"document","before":before,"after":after,"old_edge":old_edge,"new_edge":n,"weight":weight})
  return true
 func add_history(record):
  past.append(record);future.clear();revision+=1
@@ -325,6 +340,7 @@ func finish_stroke():
  return true
 func apply_record(record,redo):
  if record.kind=="config":config=record.after.duplicate(true) if redo else record.before.duplicate(true)
+ elif record.kind=="document":load_canonical(record.after if redo else record.before,record.new_edge if redo else record.old_edge,false)
  else:
   for p in record.changes:put_pair(p,record.changes[p][1 if redo else 0])
  revision+=1;error=""

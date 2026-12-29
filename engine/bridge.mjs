@@ -32,6 +32,8 @@ import {scenarioPreview} from './scenario_world.mjs'
 import {scenarioStore} from './scenario_store.mjs'
 import {report as scenarioTriggerReport} from './scenario_triggers.mjs'
 import {scenarioPalette} from './scenario_palette.mjs'
+import {applyScenario,ScenarioTransactionError} from './scenario_transactions.mjs'
+import {scenarioTemplates,scenarioTemplate} from './scenario_templates.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS,ALPINE_PASS,alpinePlan} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
@@ -708,6 +710,31 @@ async function handle(m){
   if(room?.code&&!online)api('leave').catch(()=>{})
   if(online&&w?.win!==-1)forget()
   generation++;w=room=replay=tl=null;online=false;return
+ }
+ if(m.op==='scenario_templates'){
+  try{scenarioResult(m,'templates',{ok:true,templates:scenarioTemplates()})}
+  catch(e){scenarioResult(m,'templates',{ok:false,error:e.message})}
+  return
+ }
+ if(m.op==='scenario_template'){
+  try{
+   if(w)throw Error('Leave the current match before choosing a scenario template.')
+   const selected=scenarioTemplate(m.id),value=checkedScenario(selected.canonical,true)
+   scenarioResult(m,'template',{ok:true,id:m.id,canonical:value.canonical,hash:value.hash,...value.preview})
+  }catch(e){scenarioResult(m,'template',{ok:false,error:e.message})}
+  return
+ }
+ if(m.op==='scenario_apply'){
+  try{
+   if(w)throw new ScenarioTransactionError('world','Leave the current match before editing a scenario.')
+   if(m.preview!==undefined&&typeof m.preview!=='boolean')throw new ScenarioTransactionError('operations','Preview must be true or false.')
+   const edited=applyScenario(m.scenario,m.expectedHash,m.operations)
+   let value
+   try{value=checkedScenario(edited.canonical,m.preview!==false)}
+   catch(e){throw new ScenarioTransactionError('world',e.message,null,edited.baseHash)}
+   scenarioResult(m,'apply',{ok:true,baseHash:edited.baseHash,operationCount:edited.operationCount,canonical:value.canonical,hash:value.hash,...value.preview||{}})
+  }catch(e){scenarioResult(m,'apply',{ok:false,error:e.message,stage:e.stage||'world',operationIndex:e.operationIndex??null,baseHash:e.baseHash??null})}
+  return
  }
  if(m.op==='scenario_palette'){
   try{scenarioResult(m,'palette',{ok:true,...scenarioPalette(m.version,m.civ,m.era)})}

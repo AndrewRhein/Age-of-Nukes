@@ -8,6 +8,8 @@ const Library=preload("res://scenario_library.gd")
 const MapSetup=preload("res://scenario_map_setup.gd")
 const Triggers=preload("res://scenario_triggers_editor.gd")
 const Objects=preload("res://scenario_objects.gd")
+const Batch=preload("res://scenario_batch.gd")
+const Templates=preload("res://scenario_templates.gd")
 const GOLD=Color("edc889")
 const LIGHT=Color("e4edea")
 const MUTED=Color("a2b7bf")
@@ -48,6 +50,10 @@ var fairness_report={}
 var preview_raster_key=[]
 var map_setup_panel:Control
 var trigger_panel:Control
+var batch_panel:Control
+var template_panel:Control
+var batch_candidate={}
+var template_candidate={}
 var version_button:Button
 var version_menu:PopupMenu
 var play_seat=0
@@ -231,6 +237,9 @@ func _process(dt):
    if id==room_pending:room_pending=0;set_notice("Scenario room request timed out. Try again.",WARN)
    if id==catalog_request:catalog_request=0;catalog_notice="Catalog timed out. Retry the object palette.";refresh_object_panel()
    if id==launch_pending:clear_playtest_request();set_notice("Playtest did not start. Retry after checking validation.",WARN)
+   if req.kind=="batch_preview" and is_instance_valid(batch_panel) and batch_panel.get_instance_id()==int(req.get("panel_id",-1)):batch_panel.reject(int(req.local_revision),"Preview timed out. Current draft unchanged.")
+   if req.kind=="templates" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.set_notice("Template catalog timed out. Reopen to retry.",WARN)
+   if req.kind=="template_preview" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject(str(req.template_id),int(req.local_revision),"Preview timed out. Current draft unchanged.")
    if req.kind=="trigger_validate" and is_instance_valid(trigger_panel) and trigger_panel.get_instance_id()==int(req.get("panel_id",-1)):trigger_panel.reject_validation(int(req.trigger_local),"Validation timed out. Retry the exact JSON.")
  if playtest_hash!="" and now>playtest_expires:
   clear_playtest_request()
@@ -322,6 +331,8 @@ func build_sidebar():
    refresh_play_seats()
    body("At least two human seats are required for an online scenario room. "+("Select Place on map to author a start; existing terrain/spacing and opening constraints are verified." if model.v2() else "Starts are generated, not placed manually in v1."))
   2:
+   side_button("Quick-start templates…",open_templates)
+   side_button("Apply edit batch…",open_batch)
    if model.v2():
     side_button("Objectives & triggers…",open_triggers)
     map_setup_panel=MapSetup.new();sidebar_items.add_child(map_setup_panel);map_setup_panel.custom_minimum_size=Vector2(270,390);map_setup_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -361,6 +372,8 @@ func build_sidebar():
 func open_version_menu():
  if draft_locked():return
  version_menu.clear()
+ version_menu.add_item("Quick-start templates…",8)
+ version_menu.add_separator()
  if not model.v2():version_menu.add_item("Upgrade current draft to V2",2)
  if not model.v3():version_menu.add_item("Upgrade current draft to V3",4)
  if not model.v4():version_menu.add_item("Upgrade current draft to V4",6)
@@ -371,6 +384,7 @@ func open_version_menu():
  version_menu.position=Vector2i(version_button.global_position+Vector2(0,version_button.size.y));version_menu.popup()
 func version_action(id):
  if draft_locked():return
+ if id==8:open_templates();return
  if id in [2,4,6]:
   var version=4 if id==6 else 3 if id==4 else 2
   ask("Upgrade this portable draft to V%d? Current authored content and settings are retained. The upgrade is undoable; older clients cannot open the new version."%version,func():if model.upgrade(version):after_history())
@@ -512,7 +526,7 @@ func begin_start(seat,color):
 func cancel_start():
  start_placing.clear();start_notice="";refresh_v2_panels();map_canvas.queue_redraw()
 func can_click_map():
- return model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() or object_mode_ready()))
+ return not authoring_open() and model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() or object_mode_ready()))
 func map_click(p):
  if not can_click_map() or not model.in_bounds(p):return
  if not start_placing.is_empty():
@@ -535,6 +549,75 @@ func map_click(p):
   map_canvas.dirty_overlay=true;map_canvas.update_overlay()
  map_canvas.queue_redraw()
 func active_brush():return erase_layer if model.v2() and brush=="erase" else brush
+func authoring_open():return is_instance_valid(batch_panel) or is_instance_valid(template_panel)
+func open_batch():
+ if draft_locked() or authoring_open():return
+ map_canvas.finish_gesture()
+ if not is_valid():set_notice("Validate the current draft before applying an edit batch.",WARN);return
+ batch_candidate={}
+ batch_panel=Batch.new();add_child(batch_panel);batch_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ batch_panel.setup(validated.hash,int(model.config.version));batch_panel.operations.grab_focus()
+ batch_panel.preview_requested.connect(batch_preview)
+ batch_panel.apply_requested.connect(apply_batch)
+ batch_panel.closed.connect(func():
+  if not batch_panel.operations.text.is_empty():ask("Discard the unapplied edit batch? Your current scenario remains unchanged.",close_batch)
+  else:close_batch())
+func close_batch():
+ if is_instance_valid(batch_panel):batch_panel.queue_free()
+ batch_panel=null;batch_candidate={}
+func batch_preview(raw,local_revision):
+ if not is_instance_valid(batch_panel) or draft_locked() or not is_valid() or batch_panel.base_hash!=validated.hash:return
+ batch_candidate={}
+ var id=send_packet("scenario_apply","batch_preview",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":raw,"preview":true},model.revision)
+ pending[id].panel_id=batch_panel.get_instance_id();pending[id].local_revision=local_revision;pending[id].base_hash=validated.hash
+func apply_batch(local_revision):
+ if not is_instance_valid(batch_panel) or draft_locked() or not is_valid() or batch_candidate.is_empty() or batch_candidate.local_revision!=local_revision or batch_panel.revision!=local_revision or batch_candidate.base_hash!=validated.hash or int(batch_candidate.rev)!=model.revision:return
+ var candidate=batch_candidate
+ close_batch()
+ adopt_authoritative(candidate.packet,candidate.result,"Applied validated edit batch")
+func open_templates():
+ if draft_locked() or authoring_open():return
+ map_canvas.finish_gesture()
+ template_candidate={}
+ template_panel=Templates.new();add_child(template_panel);template_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);template_panel.search.grab_focus()
+ template_panel.preview_requested.connect(template_preview)
+ template_panel.use_requested.connect(use_template)
+ template_panel.closed.connect(close_templates)
+ var id=send_packet("scenario_templates","templates",{},model.revision)
+ pending[id].panel_id=template_panel.get_instance_id()
+func close_templates():
+ if is_instance_valid(template_panel):template_panel.queue_free()
+ template_panel=null;template_candidate={}
+func template_preview(id,local_revision):
+ if not is_instance_valid(template_panel) or draft_locked():return
+ template_candidate={}
+ var request=send_packet("scenario_template","template_preview",{"id":id},model.revision)
+ pending[request].panel_id=template_panel.get_instance_id();pending[request].template_id=id;pending[request].local_revision=local_revision
+func use_template(id,local_revision):
+ if not is_instance_valid(template_panel) or draft_locked() or template_candidate.is_empty() or template_candidate.template_id!=id or template_candidate.local_revision!=local_revision or template_panel.revision!=local_revision or template_candidate.rev!=model.revision:return
+ var candidate=template_candidate
+ if is_dirty() and model.revision>1:ask("Replace your unsaved current draft with this validated template? This is one undoable edit.",func():commit_template(candidate))
+ else:commit_template(candidate)
+func commit_template(candidate):
+ if not is_instance_valid(template_panel) or draft_locked() or candidate.rev!=model.revision or candidate.local_revision!=template_panel.revision or candidate!=template_candidate:return
+ close_templates()
+ adopt_authoritative(candidate.packet,candidate.result,"Opened validated quick-start template")
+func adopt_authoritative(packet,result,message):
+ if is_valid() and packet.hash==validated.hash:set_notice(message+" · same draft",GOOD);return
+ var previous=geometry()
+ var previous_revision=model.revision
+ model.replace_document(result.scenario,int(packet.n))
+ preview_due=-1.;latest_preview=0
+ reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=0;fill_mode=false;brush="land";erase_layer="erase"
+ preview_geometry=geometry();preview_raster_key=raster_key()
+ fairness_report=packet.get("fairness",{}).duplicate(true) if model.v2() else {}
+ model.set_masks(result.edit,result.resource,result.removal)
+ validated={"rev":model.revision,"canonical":packet.canonical,"hash":packet.hash,"scenario":result.scenario}
+ if previous!=preview_geometry:map_canvas.fit()
+ name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
+ map_canvas.load_preview(packet,result.raw)
+ build_sidebar();refresh_v2_panels();refresh_controls()
+ set_notice(message+(" · undo restores the previous draft" if model.revision!=previous_revision else " · same draft")+" · "+str(packet.hash).left(12),GOOD)
 func open_triggers():
  if not model.v2() or draft_locked() or is_instance_valid(trigger_panel):return
  trigger_panel=Triggers.new();add_child(trigger_panel);trigger_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -586,7 +669,7 @@ func geometry():
  return [t,model.config.seats.map(func(s):return [int(s.team),s.get("start")])]
 func draft_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or playtest_hash!=""
 func change_config(c,_geometry=false):
- if draft_locked():
+ if draft_locked() or authoring_open():
   # A native signal can arrive during an async transition. Reject it and
   # restore the visible controls from the unchanged authoritative draft.
   name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
@@ -603,7 +686,7 @@ func refresh_brushes():
  for item in brush_buttons:item[0].set_pressed_no_signal(item[1]==brush)
  if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
  if is_instance_valid(stock_spin):stock_spin.editable=brush in Draft.RESOURCES
-func can_paint():return tab==0 and paint_mode==0 and model.n>0 and preview_geometry==geometry() and not draft_locked() and (not fill_mode or is_valid())
+func can_paint():return not authoring_open() and tab==0 and paint_mode==0 and model.n>0 and preview_geometry==geometry() and not draft_locked() and (not fill_mode or is_valid())
 func stroke_started():brush_notice="";refresh_controls()
 func stroke_complete(changed):
  if not model.error.is_empty():set_notice(model.error,WARN)
@@ -641,6 +724,7 @@ func redo():
  if model.redo():after_history()
 func after_history():
  cancel_object()
+ if model.edit_mask.is_empty():preview_geometry=[];preview_raster_key=[]
  brush_notice="";start_placing.clear();start_notice=""
  if not model.v2():paint_mode=0;if not brush in BRUSHES.slice(0,7):brush="land"
  if not model.v4() and erase_layer=="erase-berth":erase_layer="erase"
@@ -746,6 +830,28 @@ func receive(p):
       if Objects._valid_entry(entry,req.scope[0]):entries.append(entry)
    catalog_entries=entries;catalog_scope=req.scope.duplicate();catalog_limits=p.get("limitations",[]) if p.get("limitations") is Array else [];catalog_notice=""
    refresh_object_panel()
+  "batch_preview":
+   if not is_instance_valid(batch_panel) or batch_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+   var local=int(req.local_revision)
+   if req.rev!=model.revision or not is_valid() or req.base_hash!=validated.hash or local!=batch_panel.revision:batch_panel.reject(local,"Current draft changed. Preview again.");return
+   var result=validated_packet(p)
+   if result.is_empty() or p.get("baseHash")!=req.base_hash or result.scenario.version!=model.config.version:
+    var stage=str(p.get("stage",""));var index=p.get("operationIndex")
+    batch_panel.reject(local,("Operation %d: "%(int(index)+1) if index!=null else stage.capitalize()+": " if not stage.is_empty() else "")+str(p.get("error","Invalid authoritative batch response.")));return
+   if batch_panel.show_result(local,p.hash,result.scenario,result.raw,int(p.n),int(p.get("operationCount",0))):
+    batch_candidate={"packet":p.duplicate(true),"result":result,"base_hash":req.base_hash,"rev":req.rev,"local_revision":local}
+  "templates":
+   if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+   if p.get("ok",false) and p.get("templates") is Array:template_panel.setup(p.templates)
+   else:template_panel.set_notice(str(p.get("error","Could not load templates.")),WARN)
+  "template_preview":
+   if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+   var local=int(req.local_revision);var template_id=str(req.template_id)
+   if req.rev!=model.revision or local!=template_panel.revision or template_id!=template_panel.choice:template_panel.reject(template_id,local,"Current draft changed. Preview again.");return
+   var result=validated_packet(p)
+   if result.is_empty() or p.get("id")!=template_id:template_panel.reject(template_id,local,str(p.get("error","Invalid template preview.")));return
+   if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{})):
+    template_candidate={"packet":p.duplicate(true),"result":result,"template_id":template_id,"rev":req.rev,"local_revision":local}
   "trigger_validate":
    if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    var local_id=int(req.trigger_local)
@@ -1037,6 +1143,11 @@ func build_rooms():
   room_code.text_changed.connect(func(value):typed_room_code=value;refresh_room_browser())
   refresh_room_browser()
 func key(e):
+ if authoring_open():
+  if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE and not confirmation.visible:
+   if is_instance_valid(batch_panel) and not batch_panel.file_dialog.visible:batch_panel.closed.emit()
+   elif is_instance_valid(template_panel):close_templates()
+  return
  if is_instance_valid(library) and library.visible or is_instance_valid(trigger_panel) and trigger_panel.visible:return
  if confirmation.visible or file_dialog.visible:return
  if not e is InputEventKey or not e.pressed or e.echo:return
