@@ -4,7 +4,7 @@
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {types} from './roster.mjs'
 import {POPS,MINUTES,VICTORIES} from './lobby.mjs'
-import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
+import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,VERSION5,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
 export const MAX_OPERATIONS=256,MAX_OPERATION_BYTES=512*1024,MAX_BRUSH_TOUCHES=401408
 const HASH=/^[a-f0-9]{64}$/
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -104,11 +104,11 @@ export function applyScenario(input,expectedHash,rawOps){
   }
   s.terrain=runs;mask=null
  }
- const authored=()=>!!(mask?mask.some(Boolean):s.terrain.length)||s.resources.length||v>=VERSION2&&(s.removals.length||s.sites.length||s.units.length||s.seats.some(p=>p.start!==null))||v===VERSION4&&s.berths.length
+ const authored=()=>!!(mask?mask.some(Boolean):s.terrain.length)||s.resources.length||v>=VERSION2&&(s.removals.length||s.sites.length||s.units.length||s.seats.some(p=>p.start!==null))||v>=VERSION4&&s.berths.length
  const clear=(starts)=>{
   mask=null;s.terrain=[];s.resources=[]
   if(v>=VERSION2){s.removals=[];s.sites=[];s.units=[];if(starts)s.seats.forEach(p=>p.start=null)}
-  if(v===VERSION4)s.berths=[]
+  if(v>=VERSION4)s.berths=[]
  }
  const resize=(next,seatCountChanged=false)=>{
   if((next!==n||seatCountChanged)&&authored())fail('Changing map dimensions or seat count requires clearing authored geometry and custom starts first.')
@@ -122,10 +122,10 @@ export function applyScenario(input,expectedHash,rawOps){
  const spotKey=r=>r[2]+':'+r[3]
  const atomKey=r=>r[0]+':'+r[2]+':'+r[3]
  const placement=(r,field)=>{
-  const site=field==='sites',berth=field==='berths',extra=site?v===VERSION4:!berth&&v>=VERSION3
+  const site=field==='sites',berth=field==='berths',extra=site?v>=VERSION4:!berth&&v>=VERSION3
   row(r,extra?5:4,'Placement row')
   const i=seatIndex(r[0]),[x,y]=xy(r[2],r[3])
-  const allowed=site?v===VERSION4?V4_SITES:v===VERSION3?ROSTER_SITES:CIVILIAN_SITES:berth?BERTH_UNITS:v===VERSION4?V4_UNITS:v===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS
+  const allowed=site?v>=VERSION4?V4_SITES:v===VERSION3?ROSTER_SITES:CIVILIAN_SITES:berth?BERTH_UNITS:v>=VERSION4?V4_UNITS:v===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS
   const k=choice(r[1],allowed,'placement kind')
   if(!extra)return [i,k,x,y]
   if(site){const turn=int(r[4],0,3,'Quarter turn');if(k!=='airport'&&turn!==0)fail('Only airports support quarter-turn rotation.');return [i,k,x,y,turn]}
@@ -308,7 +308,7 @@ export function applyScenario(input,expectedHash,rawOps){
    }
    case 'set_triggers':
     has(VERSION2,'Declarative triggers');exact(o,['op','document'],'Set triggers')
-    s.triggers=o.document===null?null:canonicalScenarioTriggers(typeof o.document==='string'?o.document:JSON.stringify(o.document),s.seats.length).document;return
+    s.triggers=o.document===null?null:canonicalScenarioTriggers(typeof o.document==='string'?o.document:JSON.stringify(o.document),s.seats.length,v,n).document;return
    case 'add_sites':case 'add_units':case 'add_berths':{
     exact(o,['op','rows'],'Add authored rows');const field=o.op.slice(4)
     append(field,o.rows,field==='sites'?MAX_SITES:field==='units'?MAX_UNITS:MAX_BERTHS);return
