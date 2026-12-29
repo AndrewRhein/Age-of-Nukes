@@ -567,12 +567,14 @@ func close_batch():
  if is_instance_valid(batch_panel):batch_panel.queue_free()
  batch_panel=null;batch_candidate={};refresh_controls()
 func batch_preview(raw,local_revision):
- if not is_instance_valid(batch_panel) or setup_locked() or not is_valid() or batch_panel.base_hash!=validated.hash:return
+ if not is_instance_valid(batch_panel):return
+ if setup_locked() or not is_valid() or batch_panel.base_hash!=validated.hash:batch_panel.reject(local_revision,"Current draft is no longer the validated base. Reopen the batch editor.");return
  batch_candidate={}
  var id=send_packet("scenario_apply","batch_preview",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":raw,"preview":true},model.revision)
  pending[id].panel_id=batch_panel.get_instance_id();pending[id].local_revision=local_revision;pending[id].base_hash=validated.hash
 func apply_batch(local_revision):
- if not is_instance_valid(batch_panel) or setup_locked() or not is_valid() or batch_candidate.is_empty() or batch_candidate.local_revision!=local_revision or batch_panel.revision!=local_revision or batch_candidate.base_hash!=validated.hash or int(batch_candidate.rev)!=model.revision:return
+ if not is_instance_valid(batch_panel):return
+ if setup_locked() or not is_valid() or batch_candidate.is_empty() or batch_candidate.local_revision!=local_revision or batch_panel.revision!=local_revision or batch_candidate.base_hash!=validated.hash or int(batch_candidate.rev)!=model.revision:batch_panel.reject(local_revision,"The validated batch or its base changed. Preview again.");return
  var candidate=batch_candidate
  close_batch()
  adopt_authoritative(candidate.packet,candidate.result,"Applied validated edit batch")
@@ -837,21 +839,22 @@ func receive(p):
    var local=int(req.local_revision)
    if req.rev!=model.revision or not is_valid() or req.base_hash!=validated.hash or local!=batch_panel.revision:batch_panel.reject(local,"Current draft changed. Preview again.");return
    var result=validated_packet(p)
-   if result.is_empty() or p.get("baseHash")!=req.base_hash or result.scenario.version!=model.config.version:
+   var count=p.get("operationCount",0)
+   if result.is_empty() or p.get("action")!="apply" or p.get("baseHash")!=req.base_hash or result.scenario.version!=model.config.version or not (count is int or count is float) or not is_finite(count) or count!=floor(count) or count<1 or count>256:
     var stage=str(p.get("stage",""));var index=p.get("operationIndex")
     batch_panel.reject(local,("Operation %d: "%(int(index)+1) if index!=null else stage.capitalize()+": " if not stage.is_empty() else "")+str(p.get("error","Invalid authoritative batch response.")));return
    if batch_panel.show_result(local,p.hash,result.scenario,result.raw,int(p.n),int(p.get("operationCount",0))):
     batch_candidate={"packet":p.duplicate(true),"result":result,"base_hash":req.base_hash,"rev":req.rev,"local_revision":local}
   "templates":
    if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
-   if p.get("ok",false) and p.get("templates") is Array:template_panel.setup(p.templates)
+   if p.get("ok",false) and p.get("action")=="templates" and p.get("templates") is Array:template_panel.setup(p.templates)
    else:template_panel.set_notice(str(p.get("error","Could not load templates.")),WARN)
   "template_preview":
    if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    var local=int(req.local_revision);var template_id=str(req.template_id)
    if req.rev!=model.revision or local!=template_panel.revision or template_id!=template_panel.choice:template_panel.reject(template_id,local,"Current draft changed. Preview again.");return
    var result=validated_packet(p)
-   if result.is_empty() or p.get("id")!=template_id:template_panel.reject(template_id,local,str(p.get("error","Invalid template preview.")));return
+   if result.is_empty() or p.get("action")!="template" or p.get("id")!=template_id:template_panel.reject(template_id,local,str(p.get("error","Invalid template preview.")));return
    if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{})):
     template_candidate={"packet":p.duplicate(true),"result":result,"template_id":template_id,"rev":req.rev,"local_revision":local}
   "trigger_validate":
