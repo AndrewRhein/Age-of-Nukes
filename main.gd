@@ -2195,18 +2195,17 @@ func handicaps_ui():
  clear()
  var x=size.x*.5-340
  var y=size.y*.5-292
- heading("Local scenario handicaps",x+20,y+12,640,36,HORIZONTAL_ALIGNMENT_CENTER)
- label("Match-wide settings · same value for all seats.",x+26,y+49,628,20,15,FADE)
- label("Worker gathering pace",x+26,y+72,300,18,14,LIGHT)
- label("Natural deposit capacity",x+354,y+72,300,18,14,LIGHT)
- gather_pace_picker=choice(GatherPace.NAMES,GatherPace.OPTIONS.find(gather_pace_draft),x+26,y+91,300,gather_pace_changed,30)
+ heading("Local scenario handicaps",x+20,y+8,640,26,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Match-wide settings · all seats. Deposit capacity: Standard only.",x+26,y+49,628,22,13,FADE)
+ label("Worker gathering pace",x+26,y+74,300,23,14,LIGHT)
+ label("Natural deposit capacity",x+354,y+74,300,23,14,LIGHT)
+ gather_pace_picker=choice(GatherPace.NAMES,GatherPace.OPTIONS.find(gather_pace_draft),x+26,y+100,300,gather_pace_changed,30)
  gather_pace_picker.tooltip_text="Food, Timber and Steel worker labor only. Same cargo, travel, depletion and delivery rules; no change to oil, fishing, trade, taxes, training or construction."
- deposit_abundance_picker=choice(DepositAbundance.NAMES,DepositAbundance.OPTIONS.find(deposit_abundance_draft),x+354,y+91,300,deposit_abundance_changed,30)
+ deposit_abundance_picker=choice(DepositAbundance.NAMES,DepositAbundance.OPTIONS.find(deposit_abundance_draft),x+354,y+100,300,deposit_abundance_changed,30)
  deposit_abundance_picker.disabled=not standard_deposit_control()
  deposit_abundance_picker.tooltip_text="Standard Solo/Watch only: scale finite neutral Food, Timber, Steel and Oil reserves. Same map locations, starting supplies and gathering labor; no change to fields or other income."
- label("Worker labor vs finite deposit size. Deposit size: Standard only.",x+26,y+123,628,18,13,FADE)
- label("Player settings",x+26,y+141,628,17,15,GOLD)
- handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+158,628,handicap_select,38)
+ label("Player settings",x+26,y+133,628,23,14,GOLD)
+ handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+160,628,handicap_select,38)
  label("Starting supplies (%)",x+26,y+213,244,38,16,LIGHT)
  handicap_edit=edit(handicap_input,x+280,y+213,124,5,38)
  handicap_edit.text_changed.connect(handicap_changed)
