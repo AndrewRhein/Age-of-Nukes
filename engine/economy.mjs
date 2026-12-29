@@ -4,6 +4,7 @@
 import {regions} from './regions.mjs'
 import {types} from './roster.mjs'
 import {N,T,cell} from './sim.mjs'
+import {accepts as annexAccepts} from './depot_annex.mjs'
 
 export function access(w,u,o,distance=null){
  const {labels}=regions(w,u,N,false)
@@ -42,7 +43,7 @@ function crewAccess(w){
  }
 }
 export const sourceFor=(u,o,r=u.resource)=>o?.hp>0&&o.r===r&&o.stock>0&&!o.build&&(o.i<0||o.i===u.i)
-export const dropFor=(u,o,r=u.carry)=>o?.hp>0&&o.i===u.i&&!o.build&&(o.k==='hq'||types[o.k].drop?.includes(r))
+export const dropFor=(u,o,r=u.carry)=>o?.hp>0&&o.i===u.i&&!o.build&&(o.k==='hq'||(o.depotAnnex?types[o.k].drop?.includes(r)||annexAccepts(o,r):types[o.k].drop?.includes(r)))
 
 // Collection buildings have grid-aligned footprints. Their ring of cell
 // centers extends half a tile beyond each face (corners included). Minimum

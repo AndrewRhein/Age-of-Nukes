@@ -21,6 +21,9 @@ const CIVIC_POWERS=["civicRelief","civicSettlers","civicRenewal"]
 const RECRUIT_TARGETS=[0,10,25,50,100]
 const DISTRICT_CHOICES=["districtHousing","districtExchange"]
 const DISTRICT_ORDERS=["districtHousing","districtExchange","districtCancel"]
+const ANNEX_CHOICES=["annexFood","annexTimber","annexSteel"]
+const ANNEX_ORDERS=["annexFood","annexTimber","annexSteel","annexCancel"]
+const ANNEX_NAMES={"annexFood":"Food depot annex","annexTimber":"Timber depot annex","annexSteel":"Steel depot annex","annexCancel":"Cancel depot annex"}
 const ORDER_NAMES={"buildPriority":"Construction priority","repeatWorkers":"Repeat worker recruitment","communityWorkday":"Community Workday","districtHousing":"Residential wing","districtExchange":"Exchange wing","districtCancel":"Cancel wing","civicRelief":"Civilian relief","civicSettlers":"Invite workers","civicRenewal":"Municipal renewal","airstrike":"Bomber strike","designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
 const ORDER_INFO={"buildPriority":"Prefer this nearby site after building. Queues and harvesting come first. No reassignment or speed boost.","repeatWorkers":"Off / 10 / 25 / 50 / 100 workers across your economy. Paid, idle site, open exit. Shift-click off.","communityWorkday":"Own workers within 7 tiles: +50% civilian construction for 20s. Pauses if hero is not resting. 90s cooldown.","districtHousing":"+16 population, +60 Money/min; supports offices like two homes.","districtExchange":"Every 10 genuine worker resources delivered here earns 1 Money.","districtCancel":"Cancel this service and return its paid supplies before opening.","civicRelief":"2 civic credits • 140 Food and 100 Timber • 90s cooldown.","civicSettlers":"1–3 credits • up to 3 workers via normal exits • 120s cooldown.","civicRenewal":"3 credits • restore up to 25% health to the 4 most damaged completed civilian sites (housing, markets, resource camps, universities) • 150s cooldown.","airstrike":"Call two heavy bombers within personal sight. Recharges in 45 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
 const BADGES={"airstrike":"2×","operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","layMine":"MINE","superTank":"SHT","superArty":"SHA","heavyBomber":"HB","shahed":"HD","kamikaze":"KMZ","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
@@ -327,6 +330,12 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-43,r.position.y+1,43,13,Color("183a3eea"))
   center("AUTO "+(str(target) if target else "OFF"),r.end.x-43,r.position.y+11,43,9,GOLD if target else FAINT)
   return
+ if k in ANNEX_ORDERS:
+  if k=="annexCancel":icon("cancel",r,civ,dim)
+  else:symbol(ANNEX_CHOICES.find(k),r.grow(-3),.4 if dim else 1.)
+  rect(r.end.x-42,r.position.y+1,42,12,Color("183a3eea"))
+  center("ANNEX",r.end.x-42,r.position.y+10,42,9,GOLD if not dim else FAINT)
+  return
  if k in DISTRICT_ORDERS:
   icon({"districtHousing":"home","districtExchange":"market","districtCancel":"cancel"}[k],r,civ,dim)
   rect(r.end.x-25,r.position.y+1,25,12,Color("183a3eea"))
@@ -417,6 +426,7 @@ func name_for(k,civ=-1):
   if not m:return ("Buy " if k.begins_with("buy") else "Sell ")+label
   if k.begins_with("buy"):return "Buy %d %s for %d Money"%[int(m.lot),label,int(m.buy[ri])]
   return "Sell %d %s for %d Money"%[int(m.lot),label,int(m.sell[ri])]
+ if k in ANNEX_NAMES:return ANNEX_NAMES[k]
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
@@ -441,7 +451,7 @@ func update_data():
   own.append(u)
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
-  if u[1]=="townCenter" and site_district(u).get("left",0)>0:installations.append(u)
+  if site_installation(u).get("left",0)>0:installations.append(u)
   if u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"):stalled.append(u)
   if u[1]=="worker":
    staff.append(u)
@@ -467,6 +477,22 @@ func wonder_price():
 func site_district(u):
  return u[34].get("district",{}) if u and u[1]=="townCenter" and u.size()>34 and u[34] is Dictionary else {}
 
+func site_annex(u):
+ var data=u[34].get("annex",{}) if u and u[1] in ["farm","lumber","mine"] and u.size()>34 and u[34] is Dictionary else {}
+ return data if data is Dictionary else {}
+func site_installation(u):
+ var wing=site_district(u)
+ return wing if wing else site_annex(u)
+func annex_available(u):
+ return u and site_annex(u) and not u[9] and u[7]>0 and g.own(u) and g.session.get("depotAnnex",false) and not g.session.get("online",false) and not g.watch.on() and not g.over()
+func annex_caption(u):
+ var a=site_annex(u)
+ if not a:return ""
+ if not a.kind:return "Annex: choose a second delivery resource"
+ var resource=db.res[int(a.resource)]
+ if a.left>0:return "%s annex · %ds"%[resource,ceili(a.left*.1)]
+ return "Accepts %s + %s"%[db.res[int(a.base)],resource]
+
 func site_recruitment(u):
  return u[34].get("repeat",{}) if u and u[1] in ["hq","townCenter"] and u.size()>34 and u[34] is Dictionary else {}
 
@@ -482,6 +508,9 @@ func order_blocked(k):
  if k=="repeatWorkers":
   if g.watch.on() or group.size()!=1 or not unit or unit[1] not in ["hq","townCenter"] or unit[9] or not g.own(unit):return "Select your completed headquarters or town center."
   if not site_recruitment(unit):return "Recruitment control unavailable."
+ if k in ANNEX_ORDERS:
+  if group.size()!=1 or g.selected.size()!=1 or not annex_available(unit) or not g.selected.has(int(unit[0])) or not annex_available(g.units.get(int(unit[0]))):return "Select one completed civilian resource camp."
+  return str(site_annex(g.units[int(unit[0])]).get("options",{}).get(k,{}).get("blocked","Unavailable"))
  if k in DISTRICT_ORDERS:
   if g.watch.on() or group.size()!=1 or not unit or unit[1]!="townCenter" or unit[9] or not g.own(unit):return "Select your completed town center."
   return str(site_district(unit).get("options",{}).get(k,{}).get("blocked","Unavailable"))
@@ -749,6 +778,18 @@ func actions():
   elif group.size()==1 and priority_available(unit):
    slots=["clear","demolition","buildPriority"]
    title="Construction"
+  elif group.size()==1 and annex_available(unit):
+   slots=unit[17].duplicate() if unit[17] else ["clear"]
+   slots.append("demolition")
+   var a=site_annex(unit)
+   if a.kind:
+    slots.append(a.kind)
+    if a.left>0:slots.append("annexCancel")
+   else:
+    for k in ANNEX_CHOICES:
+     if a.options.has(k):slots.append(k)
+   title="Depot services"
+   suffix="Installing" if a.left>0 else "Annex open" if a.kind else "Choose one"
   elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
    # Keep the command available after the last technology is researched.
    slots=unit[17].duplicate()
@@ -834,7 +875,7 @@ func actions():
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":Hotkeys.label(g,"hq"),"idle":Hotkeys.label(g,"idle"),"clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS:hot=""
+  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS:hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -846,7 +887,7 @@ func actions():
   var active=g.place==k or g.attack and k=="attack" or g.choosing_rally and k=="rally" or k in SHAPES and k==shape or g.intent==k or g.intent=="guard" and k=="guardUnit" or g.intent=="mine" and k=="layMine" or unit and unit[28]==k or k=="vision" and g.show_vision
   if k=="repeatWorkers" and site_recruitment(unit).get("target",0)>0:active=true
   if k=="buildPriority":active=bool(unit[37])
-  var wing=site_district(unit) if k in DISTRICT_CHOICES else {}
+  var wing=site_district(unit) if k in DISTRICT_CHOICES else site_annex(unit) if k in ANNEX_CHOICES else {}
   var installed=not wing.is_empty() and wing.kind==k
   if k=="communityWorkday":active=bool(g.state.hero.workday.get("active",false))
   if installed:active=true
@@ -982,7 +1023,7 @@ func overview():
   txt(Hotkeys.label(g,"production")+" to locate",x,y+138,12,FAINT,100)
   for j in mini(list.size(),int((room-112)/51.)):
    var u=list[j]
-   var wing=site_district(u) if j>=ordinary_count else {}
+   var wing=site_installation(u) if j>=ordinary_count else {}
    var k=wing.kind if wing else u[18][0][0] if u[18] else u[1]
    var r=Rect2(x+111+j*51,y+101,48,49)
    var progress=clampf(1.-wing.left/maxf(1.,wing.total),0.,1.) if wing else done_share(u[18][0][1] if u[18] else u[9],k)
@@ -1011,7 +1052,7 @@ func job(u):
  if u[15]=="gather" and u[26]>=0:return ["Gathering food","Logging","Mining"][int(u[26])]
  if u[18] and u[18][0][1]<=0:return "Runway busy" if u[1]=="airport" else "Exit blocked"
  if u[18]:return "Researching" if db.types[u[18][0][0]].get("tech",false) else "Producing"
- if site_district(u).get("left",0)>0:return "Installing service"
+ if site_installation(u).get("left",0)>0:return "Installing service"
  if u.size()>34 and u[34] and u[34].has("phase") and u[34].phase!="airborne":return u[34].phase.capitalize()
  if u[23]>0 and db.types[u[1]].get("damage",0)>0:return "Engaging"
  return {"idle":"Idle","build":"Building","gather":"Gathering","advance":"Advancing","return":"Delivering","move":"Moving","attack":"Attacking","fuel":"Refueling"}.get(u[15],"Ready")
@@ -1213,6 +1254,7 @@ func queue_panel(u,x,y,w):
  var wing=site_district(u)
  if wing and wing.kind:
   info=name_for(wing.kind)+" · "+("%ds to open"%ceili(wing.left*.1) if wing.left>0 else "+%d pop · 60 Money/min"%wing.capacity if wing.capacity else "%d Money earned from local deliveries"%wing.earned)
+ if site_annex(u):info=annex_caption(u)
  txt(info,x,y+156,12,FAINT,w,TEXT)
 
 func stats(u,x,y,w,civ,friendly):
@@ -1291,6 +1333,7 @@ func stats(u,x,y,w,civ,friendly):
  if u[30] and k not in ["worker","engineer"]:tail="%d queued waypoints"%u[30].size()
  if k in ["worker","engineer"] and (u[30] or u[24]):
   tail="%s   ·   %d sites left   ·   %d queued orders"%[job(u),u[24].size()+int(u[15]=="build"),u[30].size()]
+ if friendly and site_annex(u):tail=annex_caption(u)
  if not friendly:tail="Allied unit   ·   Base statistics" if g.friendly(u[2]) else "Enemy unit   ·   Base statistics"
  txt(tail,x,y+146,13,INK,w,TEXT)
 
@@ -1460,6 +1503,11 @@ func tooltip(fields):
  if k in CIVIC_POWERS and g.state.has("civic"):
   var civics=g.state.civic
   message+="  ·  +%d/min"%civics.rate
+ if k in ANNEX_ORDERS:
+  var offer=site_annex(unit).get("options",{}).get(k,{})
+  var cost=offer.get("cost",[])
+  message="Cancel installation and refund paid supplies." if k=="annexCancel" else "Permanently accept %s deliveries here. No extra cargo or income."%db.res[ANNEX_CHOICES.find(k)]
+  if cost.size()==5 and k!="annexCancel":message+="  ·  %d Timber, %d Steel, %d Money  ·  %ds"%[cost[1],cost[2],cost[4],ceili(offer.time*.1)]
  if k in DISTRICT_ORDERS:
   if k=="districtExchange":message="%s Money per 10 worker resources delivered here."%String.num(float(site_district(unit).get("commissionRate",1.)),3)
   var offer=site_district(unit).get("options",{}).get(k,{})
@@ -1482,7 +1530,7 @@ func tooltip(fields):
    reason="%d workers + %d queued · %s"%[repeat.workers,repeat.queued,"Target %d: %s"%[target,repeat.status] if target else "Off"]
  var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
- var wrap=(k in ["info","communityWorkday","repeatWorkers","buildPriority"] or k in DISTRICT_ORDERS) and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
+ var wrap=(k in ["info","communityWorkday","repeatWorkers","buildPriority"] or k in DISTRICT_ORDERS or k in ANNEX_ORDERS) and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
  if wrap:ht+=21
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
@@ -1906,7 +1954,7 @@ func production_sites(mode):
    "idle":
     if not u[9] and u[17] and not u[18]:sites.append(u)
    _:
-    if u[9] or u[18] or site_district(u).get("left",0)>0:sites.append(u)
+    if u[9] or u[18] or site_installation(u).get("left",0)>0:sites.append(u)
  return sites
 
 func locate_production(mode):
@@ -2048,6 +2096,11 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k in ANNEX_ORDERS:
+  var why=order_blocked(k)
+  if why:flash(why);return
+  order_for(int(unit[0]),"up",k,0)
+  return
  if k=="buildPriority":
   var why=order_blocked(k)
   if why:flash(why);return
