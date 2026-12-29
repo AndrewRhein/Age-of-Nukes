@@ -84,6 +84,9 @@ const invalid=(s,error)=>assert.throws(()=>canonicalScenario(s),error)
  const crowded=author();crowded.units=Array.from({length:15},(_,i)=>[0,'worker',35+i,51])
  assert.throws(()=>world(crowded),/population capacity/);crowded.sites=[[0,'home',34,36]];assert.equal(world(crowded).players[0].used,15)
  const reserved=author();reserved.resources=[[47,34,'oil',200]];assert.throws(()=>world(reserved),/free land|clear 3/)
+ const centers=author();centers.sites=Array.from({length:4},(_,i)=>[0,'townCenter',70+i*8,120])
+ assert.equal(world(centers).players[0].sites.townCenter,4)
+ centers.sites.push([0,'townCenter',102,120]);assert.throws(()=>world(centers),/townCenter limit of 4/)
  console.log('Pass actual blank minimal, custom HQs, authored civilian sites/road/oil and land/sea units, exact stock, fairness and illegal placement/capacity checks')
 }
 {
