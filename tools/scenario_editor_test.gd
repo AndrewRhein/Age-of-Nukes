@@ -1,0 +1,160 @@
+extends SceneTree
+const Draft=preload("res://scenario_draft.gd")
+class Game extends "res://main.gd":
+ var sent=[]
+ var closed=false
+ func _ready():pass
+ func _process(_dt):pass
+ func send(packet):sent.append(packet.duplicate(true))
+ func close_scenario_editor():closed=true;scenario_editor.queue_free();scenario_editor=null
+var failures=0
+func check(ok,why):
+ if not ok:printerr(why);failures+=1
+func button_click(b):
+ check(is_instance_valid(b) and not b.disabled,"Button unavailable: "+str(b))
+ if not is_instance_valid(b) or b.disabled:return
+ await click(b.get_global_rect().get_center())
+func click(pt):
+ var motion=InputEventMouseMotion.new();motion.position=pt;motion.global_position=pt;root.push_input(motion,true);await process_frame
+ for down in [true,false]:
+  var event=InputEventMouseButton.new();event.button_index=MOUSE_BUTTON_LEFT;event.position=pt;event.global_position=pt;event.pressed=down;root.push_input(event,true)
+  await process_frame
+func drag(canvas,a,b):
+ var p=canvas.global_position+canvas.point_at(a);var q=canvas.global_position+canvas.point_at(b)
+ var start=InputEventMouseButton.new();start.button_index=MOUSE_BUTTON_LEFT;start.pressed=true;start.position=p;start.global_position=p;root.push_input(start,true);await process_frame
+ var motion=InputEventMouseMotion.new();motion.position=q;motion.global_position=q;motion.relative=q-p;motion.button_mask=MOUSE_BUTTON_MASK_LEFT;root.push_input(motion,true);await process_frame
+ var end=InputEventMouseButton.new();end.button_index=MOUSE_BUTTON_LEFT;end.pressed=false;end.position=q;end.global_position=q;root.push_input(end,true);await process_frame
+func response(packet,edge=184):
+ var text=JSON.stringify(packet.scenario)
+ var raw=PackedByteArray();raw.resize(edge*edge);raw.fill(173)
+ # A small generated lake and resource/start positions, not authored edits.
+ for y in range(25,30):
+  for x in range(25,30):raw[x+y*edge]=113
+ for run in packet.scenario.terrain:
+  for x in range(int(run[0]),int(run[0])+int(run[2])):
+   if x<edge and int(run[1])<edge:raw[x+int(run[1])*edge]=173 if run[3]=="land" else 113 if run[3]=="water" else 83
+ return {"scenario_result":true,"action":"preview","requestId":packet.requestId,"ok":true,"canonical":text,"hash":text.sha256_text(),"n":edge,"preview":Marshalls.raw_to_base64(raw),"bases":[[30,30],[150,150]],"nodes":[[40,40,0,1500],[50,50,1,1500]],"map":0,"size":0,"biome":"temperate","seed":0}
+func validate(g,e):
+ e.preview_due=-1.;e.request_preview()
+ var packet=g.sent.back();check(packet.op=="scenario_preview","Expected scenario preview request")
+ var p=response(packet);g.receive(p);check(e.is_valid(),"Authoritative response not accepted: "+e.notice)
+ return p
+func model_test():
+ var d=Draft.new();d.n=8
+ d.begin_stroke();d.line(Vector2i(1,1),Vector2i(6,1),"land");check(d.finish_stroke(),"Model drag failed")
+ check(d.terrain.size()==6 and d.serialized().terrain==[[1,1,6,"land"]],"Canonical RLE merges horizontal run")
+ d.begin_stroke();d.stamp(Vector2i(3,1),"steel",1,750);check(d.finish_stroke(),"Resource addition failed")
+ check(d.serialized().resources==[[3,1,"steel",750]],"Resource coordinate/stock wrong")
+ d.begin_stroke();d.stamp(Vector2i(3,1),"erase");check(d.finish_stroke(),"Erase failed")
+ check(not d.terrain.has(Vector2i(3,1)) and d.resources.is_empty(),"Erase only authored edit pair")
+ check(d.undo() and d.terrain.has(Vector2i(3,1)) and d.resources.has(Vector2i(3,1)),"Undo did not restore pair")
+ check(d.redo() and not d.terrain.has(Vector2i(3,1)),"Redo did not restore erase")
+ var raw=PackedByteArray();raw.resize(64);raw.fill(173)
+ for y in range(4,6):
+  for x in range(1,4):raw[x+y*8]=113
+ check(d.fill(Vector2i(1,4),"deep-water",raw) and d.terrain.get(Vector2i(3,5))=="deep-water" and not d.terrain.has(Vector2i(4,5)),"Connected fill leaked across boundary")
+ var big=Draft.new();big.n=300;var large=PackedByteArray();large.resize(90000);large.fill(173)
+ check(not big.fill(Vector2i(0,0),"water",large) and big.terrain.is_empty() and not big.error.is_empty(),"Oversized fill must be atomic")
+ check(not Draft.parse_text("[1,2]").ok and not Draft.parse_text("x".repeat(Draft.MAX_BYTES+1)).ok,"Untrusted input preflight failed")
+func check_bounds(g,e):
+ var visible=Rect2(Vector2.ZERO,g.size)
+ var controls=[e.header,e.name_box,e.back,e.side,e.canvas_bar,e.map_canvas,e.status_box]+e.tabs+e.footer
+ for i in controls.size():
+  var a=controls[i]
+  check(visible.encloses(a.get_global_rect()),"Outside viewport: "+str(a)+" "+str(a.get_global_rect()))
+  for j in range(i+1,controls.size()):check(not a.get_global_rect().intersects(controls[j].get_global_rect()),"Controls overlap: "+str(a)+" / "+str(controls[j]))
+  if a is Button:
+   var text_w=a.get_theme_font("font").get_string_size(a.text,HORIZONTAL_ALIGNMENT_LEFT,-1,a.get_theme_font_size("font_size")).x
+   check(text_w+12<=a.size.x,"Button clipped: "+a.text+" "+str(a.size.x)+" vs "+str(text_w))
+func run():
+ model_test()
+ root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1024,600)
+ var g=Game.new()
+ for child in [g.world,g.camera,g.hud,g.lens,g.ui,g.dash,g.chart]:g.add_child(child)
+ root.add_child(g)
+ if is_instance_valid(g.civ_files):g.civ_files.free()
+ g.size=Vector2(1024,600);g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"));g.page="home"
+ var original_profile=g.profile.duplicate(true)
+ g.open_scenario_editor();await process_frame;await process_frame
+ var e=g.scenario_editor
+ check(e!=null and g.page=="scenario","Native builder not mounted")
+ if e==null:quit(1);return
+ var p=validate(g,e);await process_frame
+ check(e.model.n==184 and e.map_canvas.base_texture!=null and not e.play_button.disabled and e.host_button.disabled,"First preview/play/host validation incorrect")
+ check_bounds(g,e)
+ e.set_brush("water");e.brush_size=1
+ var prior=e.model.revision
+ await drag(e.map_canvas,Vector2i(60,60),Vector2i(70,60))
+ check(e.model.terrain.size()==11 and e.model.revision==prior+1 and e.model.past.size()==1,"Actual native drag was not one interpolated gesture: "+str(e.model.terrain.size()))
+ check(not e.is_valid() and e.play_button.disabled,"Unvalidated stroke playable")
+ await button_click(e.undo_button);check(e.model.terrain.is_empty(),"Actual Undo button failed")
+ await button_click(e.redo_button);check(e.model.terrain.size()==11,"Actual Redo button failed")
+ e.set_brush("steel");e.stock=1234
+ await drag(e.map_canvas,Vector2i(80,80),Vector2i(80,80))
+ check(e.model.resources.get(Vector2i(80,80))==["steel",1234],"Native resource stock brush failed")
+ # Stale preview and forged digest never make modified content playable.
+ e.preview_due=-1.;e.request_preview();var old=g.sent.back()
+ e.set_brush("erase");await drag(e.map_canvas,Vector2i(80,80),Vector2i(80,80))
+ g.receive(response(old));check(not e.is_valid(),"Stale reply validated later revision")
+ e.preview_due=-1.;e.request_preview();var wrong=response(g.sent.back());wrong.hash="a".repeat(64);g.receive(wrong)
+ check(not e.is_valid(),"Wrong digest marked validated")
+ p=validate(g,e);check(e.model.resources.is_empty(),"Erase changed template resource state")
+ # Actual wheel zoom changes view while fitting remains deterministic.
+ var wheel=InputEventMouseButton.new();wheel.button_index=MOUSE_BUTTON_WHEEL_UP;wheel.pressed=true;wheel.position=e.map_canvas.get_global_rect().get_center();wheel.global_position=wheel.position;root.push_input(wheel,true);await process_frame
+ wheel.pressed=false;root.push_input(wheel,true);await process_frame
+ check(e.map_canvas.zoom>1.,"Native wheel zoom failed")
+ await button_click(e.fit_button);check(e.map_canvas.zoom==1. and e.map_canvas.pan==Vector2.ZERO,"Fit did not reset view: "+str(e.map_canvas.zoom)+" "+str(e.fit_button.get_global_rect()))
+ # Export / save exact bytes; use an isolated test file, never profile.
+ var path="user://scenario-editor-test-%d.json"%OS.get_process_id()
+ check(e.write_file(path) and FileAccess.get_file_as_string(path)==p.canonical,"Exact validated local save failed")
+ DirAccess.remove_absolute(path)
+ # Import is transactional. Late response, edits while import pending,
+ # bad hash and parse errors must not overwrite current state.
+ var current=e.model.serialized();var candidate=current.duplicate(true);candidate.name="Imported valley"
+ e.import_text(JSON.stringify(candidate));var request=g.sent.back()
+ var rejected=e.model.config.duplicate(true);rejected.name="Edit during import";e.change_config(rejected,false)
+ check(e.model.config.name==current.name and not e.can_paint(),"Import did not lock draft mutation")
+ g.receive({"scenario_result":true,"requestId":request.requestId,"action":"preview","ok":false,"error":"Imported resource outside bounds"})
+ check(e.model.serialized()==current and "outside bounds" in e.notice,"Invalid import mutated draft or hid error")
+ e.import_text(JSON.stringify(candidate),"b".repeat(64));check(e.model.serialized()==current and "digest mismatch" in e.notice,"Library expected digest not checked")
+ e.import_text(JSON.stringify(candidate));request=g.sent.back();g.receive(response(request));check(e.model.config.name=="Imported valley" and e.is_valid() and e.model.past.is_empty(),"Validated import not adopted exactly")
+ # Player component actual native selection and whole draft updates; 12
+ # seats and two contiguous humans are preserved for hosting.
+ await button_click(e.tabs[1]);await process_frame
+ var players=e.player_panel;check(players!=null,"Player panel not integrated: tab="+str(e.tab)+" pending="+str(e.pending)+" rect="+str(e.tabs[1].get_global_rect()))
+ if players==null:quit(1);return
+ players.count_picker.select(10);players.count_picker.item_selected.emit(10)
+ players.human_picker.select(1);players.human_picker.item_selected.emit(1)
+ check(e.model.config.seats.size()==12 and e.human_count()==2 and e.play_seat_picker.item_count==2,"Player count/human/picker sync failed")
+ check(e.model.config.seats.map(func(s):return s.color).size()==12,"Seat colors missing")
+ p=validate(g,e);check(not e.host_button.disabled,"Validated two-human room cannot host")
+ # Native layout both narrow and wide; verify actual menu/footer rects.
+ for display in [Vector2(1024,600),Vector2(1920,1080)]:
+  root.size=Vector2i(display);g.size=display;e.arrange();await process_frame;await process_frame;check_bounds(g,e)
+ # Exact host/join protocol packets are UI-level fixtures; the backend
+ # independently validates rooms. No ordinary game commands are sent.
+ await button_click(e.host_button)
+ var host=g.sent.back();check(host.op=="scenario_room" and host.action=="create" and host.scenario==e.validated.scenario,"Host did not use exact validated scenario")
+ var fixed=e.model.config.duplicate(true)
+ g.receive({"scenario_result":true,"action":"room_create","requestId":host.requestId,"ok":true,"lobby":{"seat":0,"room":{"name":"Locked fixture","hash":e.validated.hash,"code":"ABC123","players":[{"name":"Host","ready":true}],"chat":[]}}})
+ check(e.in_room() and e.tabs[0].disabled and e.tabs[1].disabled and e.tabs[2].disabled and e.play_button.disabled,"Scenario room settings not locked")
+ var edit=e.model.config.duplicate(true);edit.name="changed";e.change_config(edit,false);check(e.model.config==fixed,"Room locked config mutated")
+ e.room_request("leave");var leave=g.sent.back();g.receive({"scenario_result":true,"action":"room_leave","requestId":leave.requestId,"ok":true,"lobby":{"rooms":[{"name":"Other","code":"XYZ123","hash":"f".repeat(64)}]}})
+ var before=g.sent.size();e.join_code("XYZ123");check(g.sent.size()==before and "different exact scenario" in e.notice,"Known mismatched scenario attempted join")
+ e.lobby.rooms=[{"name":"Match","code":"XYZ123","hash":e.validated.hash}];e.join_code("XYZ123");var cache=g.sent.back()
+ check(cache.op=="scenario_import","Join must preimport exact scenario")
+ g.receive({"scenario_result":true,"action":"import","requestId":cache.requestId,"ok":true,"hash":e.validated.hash});var join=g.sent.back()
+ check(join.op=="scenario_room" and join.action=="join" and join.code=="XYZ123","Join did not follow exact import")
+ g.receive({"scenario_result":true,"action":"room_join","requestId":join.requestId,"ok":false,"error":"Missing scenario"})
+ check("Missing scenario" in e.notice and not e.in_room(),"Room mismatch failure hidden")
+ e.select_tab(0);p=validate(g,e);await button_click(e.play_button)
+ var play=g.sent.back();check(play.op=="scenario_play" and not play.watch and play.scenario==e.validated.scenario,"Playtest didn't send exact scenario")
+ edit=e.model.config.duplicate(true);edit.name="edit during launch";e.change_config(edit,false);check(e.model.config.name==fixed.name and not e.can_paint(),"Playtest pending edit race")
+ g.receive({"scenario_result":true,"action":"play","requestId":play.requestId,"ok":false,"error":"Test start rejected"})
+ check("Test start rejected" in e.notice and e.is_valid(),"Failed playtest did not preserve draft")
+ check(g.profile==original_profile,"Scenario editor overwrote normal profile")
+ check(g.sent.all(func(q):return str(q.op).begins_with("scenario_")),"Editor emitted a normal gameplay command")
+ g.free()
+ if failures:quit(1)
+ else:print("Pass: bounded scenario model, native continuous brush/fill/undo/redo/zoom, responsive controls, exact digest and async import/playtest guards, local save, twelve players, locked scenario room preimport and mismatch flow, normal profile unchanged");quit()
+func _init():run.call_deferred()

@@ -123,6 +123,9 @@ godot --headless --script tools/crew_test.gd | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
 45 godot --headless --script tools/match_presets_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/scenario_players_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/scenario_editor_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_details_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/river_valley_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/alpine_pass_ui_test.gd | ^Pass: | no errors

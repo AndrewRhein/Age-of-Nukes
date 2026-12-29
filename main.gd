@@ -23,6 +23,8 @@ var dash_age=1.
 var chart_age=1.
 var dash_view=[]
 var ui=Control.new()
+var scenario_editor:Control
+var scenario_serial=0
 var vis
 var db
 var size=Vector2(1280,720)
@@ -409,6 +411,9 @@ func expand_units(rows,width):
 
 func receive(p):
  frame_packets+=1
+ if p.has("scenario_result"):
+  if is_instance_valid(scenario_editor):scenario_editor.receive(p)
+  return
  if p.has("error") and rejoining:
   # The match could not be rejoined. Back to the menu, saying why.
   rejoining=false
@@ -473,6 +478,7 @@ func receive(p):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
+  scenario_editor=null
   session=p
   desk.reset()
   rejoining=false
@@ -818,6 +824,7 @@ func resize():
  size=get_viewport().get_visible_rect().size
  if page=="home":home()
  elif page=="setup":setup_ui()
+ elif page=="scenario" and is_instance_valid(scenario_editor):scenario_editor.arrange()
  elif page=="presets":presets_ui()
  elif page=="preset_details":preset_details_ui()
  elif page=="share_setup":share_setup_ui()
@@ -1546,6 +1553,18 @@ func share_setup_ui():
  share_detail.placeholder_text="Validated setup details and warnings appear here. Scroll to review all seats."
  refresh_share_summary()
 
+func open_scenario_editor():
+ if is_instance_valid(scenario_editor):return
+ clear()
+ page="scenario"
+ from_setup=false
+ scenario_editor=preload("res://scenario_editor.gd").new(self)
+ ui.add_child(scenario_editor)
+
+func close_scenario_editor():
+ scenario_editor=null
+ home()
+
 func home():
  if civs_waiting:
   civs_waiting=false
@@ -1579,10 +1598,11 @@ func home():
   items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
  else:
   items=[["Rejoin Match",rejoin,"Your online match is still on. Jump back in where you left off."]] if resume_code else []
-  items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
+  items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
+ var step=minf(70. if items.size()<6 else 59.,(size.y-y-42.)/maxf(1.,items.size()))
  for item in items:
-  menu_button(item[0],x,y,w,56 if items.size()<6 else 50,item[1],item[2])
-  y+=70 if items.size()<6 else 59
+  menu_button(item[0],x,y,w,step-9.,item[1],item[2])
+  y+=step
  label(build_id,18,size.y-34,300,24,13,FADE)
  var keys=label("F9   Frame monitor      F11   Fullscreen",size.x-418,size.y-34,400,24,13,FADE)
  keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -3669,6 +3689,9 @@ func order(pt,id):
  intent=""
  attack=false
 func _unhandled_input(e):
+ if page=="scenario":
+  if is_instance_valid(scenario_editor):scenario_editor.key(e)
+  return
  if is_instance_valid(guide):return
  if page=="hotkeys":return
  # Native text editing gets first refusal. Any remaining keys belong to
