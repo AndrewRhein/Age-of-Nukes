@@ -94,6 +94,21 @@ func test():
  await settle()
  assert(guide.prev.disabled and not guide.next.disabled)
 
+ # Secondary producer products must follow the selected nation's
+ # data while the combined filter/search remains in force.
+ var fort=db.types.fort
+ if fort.has("national"):
+  for civ in db.nations.size():
+   guide.show_nation(civ)
+   guide.reset_filters()
+   select_kind(guide,1)
+   search_for(guide,guide.name_for(fort,civ))
+   var products=fort.national.get(str(civ),{}).get("train",fort.train)
+   assert(products.size()==2)
+   assert(guide.visible_keys.size()==products.size())
+   for product in products:assert(guide.visible_keys.has(product))
+ guide.reset_filters()
+
  # Compact window layout still leaves room for the browser itself.
  root.content_scale_size=Vector2i(960,540)
  root.size=Vector2i(960,540)

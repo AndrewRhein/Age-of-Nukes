@@ -76,6 +76,9 @@ export function shoot(w,u,t,power){
  w.hits.push({due:w.tick+travel,u,i:u.i,k:u.k,target:t,power})
  return travel
 }
+// Fortress bursts affect a cluster at the impact altitude. Parked planes
+// and surfaced submarines are surface targets.
+const layer=u=>u.depth==='submerged'?-1:types[u.k].air&&!u.landed?1:0
 // One round arrives. It follows its target there, and is wasted if the target
 // fell, dived or climbed aboard a transport first. A blast still goes off at
 // the spot. A round already on its way survives the loss of its gun.
@@ -86,7 +89,9 @@ export function land(w,h){
   damage(w,v,amount,h.i,u.id)
  }
  if(d.splash)for(const v of w.nearby(t,d.splash)){
-  if(v!==t&&v.hp>0&&Math.hypot(t.x-v.x,t.y-v.y)<d.splash&&w.can(u,v))hurt(v,power*.38)
+  if(v===t||v.hp<=0||Math.hypot(t.x-v.x,t.y-v.y)>=d.splash||!w.can(u,v))continue
+  if(h.k==='fort'&&layer(v)!==layer(t))continue
+  hurt(v,power*.38)
  }
  // A tank's high-explosive round throws soldiers around it off their feet:
  // full blast at the burst, half at the edge. Vehicles and buildings shrug it off.
