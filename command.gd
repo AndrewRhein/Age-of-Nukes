@@ -86,6 +86,7 @@ const SCORE_HEADER=24.
 const SCORE_ROW=18.
 var scores_open=true
 var tree_open=false
+var research_browser:Control
 var branch=2
 var last_branch=2
 var first_row=0
@@ -183,6 +184,7 @@ func reset():
  supply_center=null
  supply_lines.clear()
  supply_colors.clear()
+ close_research_browser()
  tree_open=false
  branch=2
  last_branch=2
@@ -568,7 +570,9 @@ func layout():
  x1=g.size.x-338.
  owner=int(g.session.seat)
  faction=int(g.session.players[owner].civ)
- if g.state.dead or g.state.win!=-1:tree_open=false
+ if g.state.dead or g.state.win!=-1:
+  tree_open=false
+  close_research_browser()
 func draw_chart():
  layout()
  if tree_open:return
@@ -1963,6 +1967,7 @@ func press(e):
     var op=button[1]
     match op[0]:
      "browse":g.open_guide(faction)
+     "research":open_research_browser()
      "close":toggle_tree()
      "branch":open_branch(op[1])
      "scroll":first_row=clampi(first_row+op[1],0,max_row)
@@ -2265,7 +2270,7 @@ func top_strip():
  var r=Rect2(maxf(x+4,floor(w*.5)-98),2,196,25)
  var flag=Rect2(r.position,Vector2(33,r.size.y))
  var nation_hot=pressable(flag,["do","nation"],["info","Nation   ·   F5","Bonuses, unique units and research progress."])
- var hot=pressable(Rect2(r.position.x+33,r.position.y,r.size.x-33,r.size.y),["do","tree"],["info","Technology tree   ·   F2","Explore production and upgrades. Click the flag for your nation."])
+ var hot=pressable(Rect2(r.position.x+33,r.position.y,r.size.x-33,r.size.y),["do","tree"],["info","Technology tree   ·   F2","Explore production and upgrades. Open Research guide for civilian research details; click the flag for your nation."])
  box(r,Color("435855") if hot else Color("263337"))
  border(r,GOLD if hot else BRASS)
  if nation_hot:border(flag,GOLD)
@@ -2313,6 +2318,7 @@ const NATION=8
 const TREE_COLUMNS=[["camp","academy"],["mill","works","garage"],["airport","heliport"],["port","shipyard"],["hq","market"],["armory","university"],["farm","lumber","mine","refinery"],[]]
 const BUILD_GROUPS=[["Economy",4],["Military",4],["Defense",4],["Infrastructure",2]]
 func open_branch(index):
+ close_research_browser()
  branch=index
  if branch!=NATION:last_branch=branch
  first_row=0
@@ -2326,7 +2332,20 @@ func toggle_nation():
  if not tree_open:toggle_tree()
  open_branch(NATION)
 
+func close_research_browser():
+ if is_instance_valid(research_browser):
+  research_browser.hide()
+  research_browser.queue_free()
+  research_browser=null
+
+func open_research_browser():
+ if not tree_open or not g.ui.is_inside_tree() or is_instance_valid(research_browser):return
+ research_browser=preload("res://research_guide.gd").new(self)
+ g.ui.add_sibling(research_browser)
+ buttons.clear()
+
 func toggle_tree():
+ close_research_browser()
  tree_open=not tree_open
  if not tree_open and branch==NATION:branch=last_branch
  g.set_place("")
@@ -2469,6 +2488,12 @@ func tree_grid(tab):
  return grid
 
 func draw_tree():
+ # The native guide is a full-screen modal. Do not leave graph hit regions
+ # active beneath it or redraw the underlying production graph.
+ if is_instance_valid(research_browser):
+  buttons.clear()
+  rect(0,0,g.size.x,g.size.y,Color("050c11f2"))
+  return
  var sites={}
  var queued={}
  for u in own:
@@ -2485,7 +2510,10 @@ func draw_tree():
  var browse=Rect2(panel.position.x+285,panel.position.y+12,242,34)
  frame(browse,pressable(browse,["browse"],[]))
  center(db.nations[faction][0]+"   ▾   All civs",browse.position.x,browse.position.y+23,242,14,IVORY)
- if W>900:right(db.ages[int(g.state.era)],panel.position.x+540,panel.position.y+38,W-730,16,IVORY)
+ var research=Rect2(panel.position.x+535,panel.position.y+12,166,34)
+ frame(research,pressable(research,["research"],[]))
+ center("Research guide",research.position.x,research.position.y+23,research.size.x,14,GOLD)
+ if W>1200:right(db.ages[int(g.state.era)],panel.position.x+712,panel.position.y+38,W-902,16,IVORY)
  var close=Rect2(panel.end.x-136,panel.position.y+12,116,34)
  frame(close,pressable(close,["close"],[]))
  center("Close    Esc",close.position.x,close.position.y+23,116,14,IVORY)

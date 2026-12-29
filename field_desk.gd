@@ -1000,6 +1000,7 @@ func manual_sections()->Array:
    ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."]]},
   {"name":"Economy","rows":[
    ["GATHERING","Assign workers to food, timber and steel. One farmer per field. Houses add population and taxes."],
+   ["RESEARCH GUIDE","Open F2, then Research guide to filter civilian research by program and availability. Select a row for its actual prerequisites, prices, effects and time. Locate only selects the existing research site."],
    ["ECONOMY NEEDS","Shift-click Population or open Needs from the workforce dashboard to inspect idle workers, housing, blocked routes and actual worker recruitment issues. The indicator is optional."],
    ["WORKFORCE","Use %s or Ctrl-click population to inspect worker groups. Select or Locate a category; neither sends an order."%Hotkeys.label(g,"workforce")],
    ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a total target of 10, 25, 50 or 100, including queued jobs. Off stops new orders; paid jobs remain."],
