@@ -550,13 +550,20 @@ func map_click(p):
  map_canvas.queue_redraw()
 func active_brush():return erase_layer if model.v2() and brush=="erase" else brush
 func authoring_open():return is_instance_valid(batch_panel) or is_instance_valid(template_panel)
+# Capture the already validated real canvas raster/markers, not guesses from
+# draft coordinates. This is a private local comparison snapshot only.
+func batch_preview_snapshot():
+ # Canvas packet rows are immutable values, replaced as arrays on each
+ # accepted preview. Shallow copies avoid duplicating thousands of generated
+ # rows while the modal has exclusive control of the draft.
+ return {"edge":model.n,"raw":map_canvas.raw.duplicate(),"document":validated.scenario.duplicate(true),"packet":{"bases":map_canvas.bases.duplicate(),"nodes":map_canvas.nodes.duplicate(),"oilFields":map_canvas.oil_fields.duplicate(),"authoredSites":map_canvas.authored_sites.duplicate(),"authoredUnits":map_canvas.authored_units.duplicate(),"authoredBerths":map_canvas.authored_berths.duplicate()}}
 func open_batch():
  if draft_locked() or authoring_open():return
  map_canvas.finish_gesture()
  if not is_valid():set_notice("Validate the current draft before applying an edit batch.",WARN);return
  batch_candidate={}
  batch_panel=Batch.new();add_child(batch_panel);batch_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- batch_panel.setup(validated.hash,int(model.config.version));batch_panel.operations.grab_focus()
+ batch_panel.setup(validated.hash,int(model.config.version),batch_preview_snapshot());batch_panel.operations.grab_focus()
  batch_panel.preview_requested.connect(batch_preview)
  batch_panel.apply_requested.connect(apply_batch)
  batch_panel.closed.connect(func():
@@ -843,7 +850,7 @@ func receive(p):
    if result.is_empty() or p.get("action")!="apply" or p.get("baseHash")!=req.base_hash or result.scenario.version!=model.config.version or not (count is int or count is float) or not is_finite(count) or count!=floor(count) or count<1 or count>256:
     var stage=str(p.get("stage",""));var index=p.get("operationIndex")
     batch_panel.reject(local,("Operation %d: "%(int(index)+1) if index!=null else stage.capitalize()+": " if not stage.is_empty() else "")+str(p.get("error","Invalid authoritative batch response.")));return
-   if batch_panel.show_result(local,p.hash,result.scenario,result.raw,int(p.n),int(p.get("operationCount",0))):
+   if batch_panel.show_result(local,p.hash,result.scenario,result.raw,int(p.n),int(p.get("operationCount",0)),p,g.db.get("colors",[])):
     batch_candidate={"packet":p.duplicate(true),"result":result,"base_hash":req.base_hash,"rev":req.rev,"local_revision":local}
   "templates":
    if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
@@ -855,7 +862,7 @@ func receive(p):
    if req.rev!=model.revision or local!=template_panel.revision or template_id!=template_panel.choice:template_panel.reject(template_id,local,"Current draft changed. Preview again.");return
    var result=validated_packet(p)
    if result.is_empty() or p.get("action")!="template" or p.get("id")!=template_id:template_panel.reject(template_id,local,str(p.get("error","Invalid template preview.")));return
-   if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{})):
+   if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{}),p,g.db.get("colors",[])):
     template_candidate={"packet":p.duplicate(true),"result":result,"template_id":template_id,"rev":req.rev,"local_revision":local}
   "trigger_validate":
    if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return

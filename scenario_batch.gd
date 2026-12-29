@@ -5,6 +5,7 @@ extends Control
 signal preview_requested(operations:String,revision:int)
 signal apply_requested(revision:int)
 signal closed
+const PreviewMap=preload("res://scenario_preview_image.gd")
 const LIMIT=524288
 const GOLD=Color("edc889")
 const FADE=Color("a2b7bf")
@@ -23,6 +24,9 @@ var operations:TextEdit
 var notice:Label
 var result_summary:Label
 var image_view:TextureRect
+var legend:Label
+var preview_data={}
+var base_preview={}
 var preview_button:Button
 var apply_button:Button
 var example_button:Button
@@ -63,6 +67,8 @@ func build():
  var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;split.add_child(right)
  label(right,"Authoritative result",14,GOLD)
  image_view=TextureRect.new();image_view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image_view.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;image_view.custom_minimum_size=Vector2(170,120);image_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;image_view.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;right.add_child(image_view)
+ legend=label(right,"Map: numbered rings = starts · dots = resources · square = site · small circle = unit · diamond = ready berth",11);legend.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;legend.custom_minimum_size.y=27
+ legend.tooltip_text="Resource colors: food gold, timber brown, steel pale blue, oil tan. Owner colors mark starts/sites/units; cyan diamond marks a ready facility. Gold shows changes or removed locations on a comparable map."
  result_summary=label(right,"No result yet. The current draft is unchanged.",13);result_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;result_summary.custom_minimum_size.y=64;result_summary.clip_text=false
  notice=label(box,"",13);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;notice.custom_minimum_size.y=38;notice.max_lines_visible=2
  var footer=HBoxContainer.new();box.add_child(footer)
@@ -78,8 +84,8 @@ func arrange():
 func settle_layout(fit):
  await get_tree().process_frame
  if is_instance_valid(panel):panel.size=fit;panel.position=(size-fit)*.5
-func setup(hash_value:String,format_version:int):
- build();base_hash=hash_value;version=format_version
+func setup(hash_value:String,format_version:int,prior:Dictionary={}):
+ build();base_hash=hash_value;version=format_version;base_preview=prior
  hash_box.text="V%d  •  %s"%[version,base_hash]
  changed()
 func replace_text(raw:String):
@@ -101,7 +107,8 @@ func set_notice(message:String,color=FADE):
 func changed():
  if updating:return
  revision+=1;accepted=-1;pending=-1
- image_view.texture=null;result_summary.text="No result for this edit. The current draft is unchanged."
+ image_view.texture=null;preview_data={};result_summary.text="No result for this edit. The current draft is unchanged."
+ legend.text="Rings: starts · dots: resources · squares: sites · circles: units · diamonds: ready berths"
  var bytes=operations.text.to_utf8_buffer().size()
  preview_button.disabled=bytes==0 or bytes>LIMIT
  apply_button.disabled=true
@@ -114,25 +121,26 @@ func request_preview():
  # parser so duplicate keys are never normalized away by Godot JSON.
  if raw.to_utf8_buffer().size()>LIMIT or parsed.parse(raw)!=OK or not parsed.data is Array or parsed.data.is_empty() or parsed.data.size()>256:
   set_notice("Enter a valid JSON array of 1–256 operations (512 KiB maximum).",WARN);return
- pending=revision;accepted=-1;apply_button.disabled=true;preview_button.disabled=true
+ pending=revision;accepted=-1;apply_button.disabled=true;preview_button.disabled=true;image_view.texture=null;preview_data={}
+ legend.text="Rings: starts · dots: resources · squares: sites · circles: units · diamonds: ready berths"
  set_notice("Validating the actual resulting scenario…");preview_requested.emit(raw,revision)
-func show_result(local_revision:int,hash_value:String,result:Dictionary,raw:PackedByteArray,edge:int,count:int):
+func show_result(local_revision:int,hash_value:String,result:Dictionary,raw:PackedByteArray,edge:int,count:int,packet:Dictionary={},palette:Array=[]):
  if local_revision!=revision or pending!=revision:return false
  if edge<1 or edge>512 or raw.size()!=edge*edge or hash_value.length()!=64:return false
  pending=-1;accepted=revision
- var pixels=PackedByteArray();pixels.resize(raw.size()*3)
- for i in raw.size():
-  var c=Color("133950") if raw[i]<=98 else Color("22628a") if raw[i]<128 else Color("587c46")
-  pixels[i*3]=roundi(c.r*255);pixels[i*3+1]=roundi(c.g*255);pixels[i*3+2]=roundi(c.b*255)
- image_view.texture=ImageTexture.create_from_image(Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,pixels))
+ preview_data=PreviewMap.render(raw,edge,packet,result,palette,base_preview)
+ if preview_data.is_empty():return false
+ image_view.texture=ImageTexture.create_from_image(preview_data.image)
+ legend.text="Rings: starts · dots: resources · squares: sites · circles: units · diamonds: ready berths"+("\nGold: %d changed terrain tiles, %d changed/removed marker locations."%[preview_data.terrainChanges,preview_data.markerChanges] if preview_data.compared else "\nNo comparable base raster; current result only.")
  result_summary.text="%s • %d × %d tiles\n%d players · %d terrain runs · %d resource additions\n%d sites · %d units · %d berths\nNew SHA: %s"%[str(result.name).left(72),edge,edge,result.seats.size(),result.terrain.size(),result.resources.size(),result.get("sites",[]).size(),result.get("units",[]).size(),result.get("berths",[]).size(),hash_value.left(16)]
  preview_button.disabled=false;apply_button.disabled=false
  set_notice("%d operations validated against the actual world. Apply to replace the draft as one undoable step."%count,GOOD)
  return true
 func reject(local_revision:int,error:String):
  if local_revision!=revision:return
- pending=-1;accepted=-1;image_view.texture=null;apply_button.disabled=true
+ pending=-1;accepted=-1;image_view.texture=null;preview_data={};apply_button.disabled=true
  preview_button.disabled=operations.text.is_empty() or operations.text.to_utf8_buffer().size()>LIMIT
+ legend.text="Rings: starts · dots: resources · squares: sites · circles: units · diamonds: ready berths"
  result_summary.text="No validated result. The current draft is unchanged."
  set_notice(error,WARN)
 func apply():

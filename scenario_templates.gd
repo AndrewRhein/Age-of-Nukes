@@ -1,4 +1,5 @@
 extends Control
+const PreviewMap=preload("res://scenario_preview_image.gd")
 ## Read-only scenario quick-start catalog. The parent validates the exact
 ## selected template with the actual match service before it may replace a
 ## draft. This modal never changes profile or scenario bytes.
@@ -17,6 +18,8 @@ var summary:Label
 var notice:Label
 var details:RichTextLabel
 var image_view:TextureRect
+var legend:Label
+var preview_data={}
 var use_button:Button
 var verify_button:Button
 var close_button:Button
@@ -51,6 +54,8 @@ func build():
  var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;right.size_flags_stretch_ratio=1.25;split.add_child(right)
  summary=label(right,"Select a template",16,GOLD);summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  image_view=TextureRect.new();image_view.custom_minimum_size.y=150;image_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;image_view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image_view.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;image_view.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;right.add_child(image_view)
+ legend=label(right,"Rings: starts · dots: resources · squares: sites · circles: units · diamonds: ready berths",11);legend.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;legend.custom_minimum_size.y=27
+ legend.tooltip_text="Numbered starts and owner-colored authored sites/units, actual resource deposits and cyan ready-facility diamonds. Food gold, timber brown, steel pale blue and oil tan."
  details=RichTextLabel.new();details.bbcode_enabled=false;details.custom_minimum_size.y=110;details.scroll_active=true;details.add_theme_font_size_override("normal_font_size",13);right.add_child(details)
  notice=label(box,"Loading template catalog…",13);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;notice.custom_minimum_size.y=36;notice.max_lines_visible=2
  var footer=HBoxContainer.new();box.add_child(footer)
@@ -72,7 +77,7 @@ func setup(rows:Array):
  set_notice("%d actual built-in templates available."%catalog.size() if not catalog.is_empty() else "No templates available.")
  filter()
 func filter():
- visible_rows=[];list.clear();choice="";revision+=1;accepted=-1;pending=-1;image_view.texture=null
+ visible_rows=[];list.clear();choice="";revision+=1;accepted=-1;pending=-1;image_view.texture=null;preview_data={}
  var words=search.text.to_lower().strip_edges().split(" ",false)
  for row in catalog:
   var hay=(row.name+" "+row.category+" "+str(row.get("map",""))).to_lower()
@@ -83,7 +88,7 @@ func filter():
  verify_button.disabled=true;use_button.disabled=true
 func select_item(i):
  if i<0 or i>=visible_rows.size():return
- revision+=1;pending=-1;accepted=-1;choice=visible_rows[i].id;image_view.texture=null
+ revision+=1;pending=-1;accepted=-1;choice=visible_rows[i].id;image_view.texture=null;preview_data={}
  var row=visible_rows[i]
  summary.text=row.name.left(72)
  details.text="%s\n\n%s · %s · %s\nFormat V%d · %d seats (%d human)\n%s"%[row.description.left(380),str(row.category),str(row.get("map","")).replace("-"," ").capitalize(),str(row.get("size","")).capitalize(),int(row.get("version",1)),int(row.get("seatCount",0)),int(row.get("humanCount",0)),str(row.get("opening","standard")).capitalize()+" opening"]
@@ -91,16 +96,14 @@ func select_item(i):
  set_notice("Request actual terrain and validation before using this template.")
 func request_preview():
  if verify_button.disabled or choice.is_empty():return
- pending=revision;accepted=-1;verify_button.disabled=true;use_button.disabled=true
+ pending=revision;accepted=-1;verify_button.disabled=true;use_button.disabled=true;image_view.texture=null;preview_data={}
  set_notice("Generating the real scenario preview…");preview_requested.emit(choice,revision)
-func show_result(id:String,local_revision:int,hash_value:String,result:Dictionary,raw:PackedByteArray,edge:int,fairness:Dictionary):
+func show_result(id:String,local_revision:int,hash_value:String,result:Dictionary,raw:PackedByteArray,edge:int,fairness:Dictionary,packet:Dictionary={},palette:Array=[]):
  if id!=choice or local_revision!=revision or pending!=revision or edge<1 or edge>512 or raw.size()!=edge*edge:return false
  pending=-1;accepted=revision
- var pixels=PackedByteArray();pixels.resize(raw.size()*3)
- for i in raw.size():
-  var c=Color("133950") if raw[i]<=98 else Color("22628a") if raw[i]<128 else Color("587c46")
-  pixels[i*3]=roundi(c.r*255);pixels[i*3+1]=roundi(c.g*255);pixels[i*3+2]=roundi(c.b*255)
- image_view.texture=ImageTexture.create_from_image(Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,pixels))
+ preview_data=PreviewMap.render(raw,edge,packet,result,palette)
+ if preview_data.is_empty():return false
+ image_view.texture=ImageTexture.create_from_image(preview_data.image)
  var warnings=fairness.get("warnings",[])
  var report="Fairness: not evaluated for this format." if fairness.is_empty() else "Fairness: no reported issues." if warnings.is_empty() else "Fairness warnings:\n"+ "\n".join(warnings).left(600)
  details.text="%d × %d tiles · %d players · V%d\n%s\nExact SHA: %s"%[edge,edge,result.seats.size(),int(result.version),report,hash_value.left(16)]
@@ -109,7 +112,7 @@ func show_result(id:String,local_revision:int,hash_value:String,result:Dictionar
  return true
 func reject(id:String,local_revision:int,error:String):
  if choice!=id or revision!=local_revision:return
- pending=-1;accepted=-1;verify_button.disabled=false;use_button.disabled=true;image_view.texture=null
+ pending=-1;accepted=-1;verify_button.disabled=false;use_button.disabled=true;image_view.texture=null;preview_data={}
  set_notice(error,WARN)
 func use():
  if use_button.disabled or accepted!=revision or choice.is_empty():return
