@@ -3004,6 +3004,7 @@ func request(action,args={}):
  if action=="set":table_base=args.options
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
+ squad_edges.clear()
  var return_to_editor=can_return_to_scenario_editor()
  results_tab=-1
  send({"op":"reset"})
@@ -4406,10 +4407,28 @@ func draw_order_mark(mark):
 # while the camera pans, even when soldiers stand on different bridge tiles.
 var squad_rim=PackedVector2Array()
 var rim_zoom=0.
+var squad_edges={}
+
+# Camera pans and a rigid march translate every foot by the same amount.
+# Compare against the original sample so subpixel changes never accumulate.
+func translated_squad_edge(saved,points:PackedVector2Array)->PackedVector2Array:
+ var feet:PackedVector2Array=saved.feet
+ if feet==points:return saved.edge
+ if feet.size()!=points.size():return PackedVector2Array()
+ var shift:=points[0]-feet[0]
+ for i in range(1,feet.size()):
+  # Allow a thousandth of a pixel for screen projection rounding.
+  if (feet[i]+shift).distance_squared_to(points[i])>.000001:return PackedVector2Array()
+ return Transform2D(0.,shift)*saved.edge
+
 # Hover and inspection outline a squad without changing selection, orders
 # or health bars. Only use members in the current visibility snapshot.
 func squad_rings():
  var rings=[]
+ # Keep just the last frame's visible groups. A new zoom changes both
+ # the foot ellipse and whether the small-scale contour uses insets.
+ var previous=squad_edges if rim_zoom==zoom else {}
+ squad_edges={}
  # A queued CanvasItem draw can run after leave() clears the match.
  if not session.has("seat"):return rings
  var extra={}
@@ -4453,10 +4472,18 @@ func squad_rings():
  # Cull only whole groups. Even if no foot is onscreen the perimeter
  # can still cross the view. Allow for the radius and the outer stroke.
  var view=Rect2(Vector2.ZERO,size).grow(radius+3.)
- for points in groups_by_id.values():
+ for sq in groups_by_id:
+  var points:PackedVector2Array=groups_by_id[sq]
   var bounds=Rect2(points[0],Vector2.ZERO)
   for pt in points:bounds=bounds.expand(pt)
   if not view.intersects(bounds,true):continue
+  var saved=previous.get(sq)
+  if saved:
+   var translated:=translated_squad_edge(saved,points)
+   if not translated.is_empty():
+    squad_edges[sq]=saved
+    rings.append(translated)
+    continue
   # Only the outermost centers can contribute to the rounded envelope.
   var outer=Geometry2D.convex_hull(points) if points.size()>2 else points
   var edge=PackedVector2Array()
@@ -4464,30 +4491,33 @@ func squad_rings():
   if count>1 and outer[0]==outer[-1]:count-=1
   for i in count:
    for offset in squad_rim:edge.append(outer[i]+offset)
-  rings.append(squad_outline(Geometry2D.convex_hull(edge),points,radius))
+  var outline=squad_outline(Geometry2D.convex_hull(edge),points,radius)
+  squad_edges[sq]={"feet":points,"edge":outline}
+  rings.append(outline)
  return rings
 
 # Follow the outside arcs of adjacent feet. Pull the long tangents inward
 # slightly between boots, never farther than the nearest foot allows.
 # Even when the squad opens up, this stays a single closed outline.
-func squad_outline(hull,feet,radius):
+func squad_outline(hull:PackedVector2Array,feet:PackedVector2Array,radius:float)->PackedVector2Array:
  if feet.size()<2 or radius<6.:return hull
  var edge=PackedVector2Array()
- var stretch=Vector2(1.,2.)
+ var stretch:=Vector2(1.,2.)
+ var centers:=Transform2D(Vector2.RIGHT,Vector2.DOWN*2.,Vector2.ZERO)*feet
  for i in range(1,hull.size()):
   edge.append(hull[i-1])
-  var a=hull[i-1]*stretch
-  var line=hull[i]*stretch-a
-  var length=line.length()
+  var a:=hull[i-1]*stretch
+  var line:=hull[i]*stretch-a
+  var length:=line.length()
   if length<radius*.7:continue
-  var normal=line.orthogonal()/length
-  if normal.dot(feet[0]*stretch-a)<0:normal=-normal
-  var steps=mini(64,ceili(length/(radius*.32)))
+  var normal:=line.orthogonal()/length
+  if normal.dot(centers[0]-a)<0:normal=-normal
+  var steps:=mini(64,ceili(length/(radius*.32)))
   for j in range(1,steps):
-   var p=a+line*(float(j)/steps)
-   var nearest=radius*radius*1.5
-   for foot in feet:nearest=minf(nearest,p.distance_squared_to(foot*stretch))
-   var inset=clampf(sqrt(nearest)-radius,0.,radius*.21)
+   var p:=a+line*(float(j)/steps)
+   var nearest:=radius*radius*1.5
+   for foot:Vector2 in centers:nearest=minf(nearest,p.distance_squared_to(foot))
+   var inset:=clampf(sqrt(nearest)-radius,0.,radius*.21)
    edge.append((p+normal*inset)/stretch)
  edge.append(hull[-1])
  return edge

@@ -10,6 +10,10 @@ class Art:
 
 class Field extends "res://main.gd":
  var sent
+ var outline_builds=0
+ func squad_outline(hull,feet,radius):
+  outline_builds+=1
+  return super(hull,feet,radius)
  func send(data):sent=data.duplicate(true)
  func refresh():pass
  func pick(p):return int(p.x)
@@ -110,6 +114,33 @@ func check_crossing(g):
  var center=g.screen(Vector2(10,10))
  for v in g.squad_rings()[0]:
   check(((v-center)*Vector2(1,2)).length()>24.,"Interior circle crossed the center file")
+ # Reuse the actual contour across redraws, pans and a rigid advance.
+ # The extremities must still follow the displayed positions each time.
+ var builds=g.outline_builds
+ var focus=g.focus
+ check_outline(g,feet)
+ g.focus+=Vector2(.43,-.18)
+ check_outline(g,feet)
+ for i in 15:
+  feet[i].x+=.25
+  g.units[300+i][3]+=.25
+ check_outline(g,feet)
+ check(g.outline_builds==builds,"Rebuilt an unchanged formation perimeter")
+ g.focus=focus
+ # One foot moving relative to the rest, a casualty and a zoom change
+ # each require a fresh perimeter even with the same owner and squad.
+ feet[0].x-=.4
+ g.units[300][3]-=.4
+ check_outline(g,feet)
+ g.units.erase(300)
+ feet.pop_front()
+ check_outline(g,feet)
+ g.zoom=.45
+ check_outline(g,feet)
+ check(g.outline_builds==builds+3,"Reused a stale formation perimeter")
+ g.zoom=1.
+ g.selected=[]
+ check(g.squad_rings().is_empty() and g.squad_edges.is_empty(),"Kept a deselected perimeter")
  for i in 15:g.units.erase(300+i)
  g.selected=saved
 
