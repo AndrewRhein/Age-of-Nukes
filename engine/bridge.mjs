@@ -18,7 +18,7 @@ import {credit,points,standings as investments} from './investment.mjs'
 import {visiblePatch} from './economy.mjs'
 import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
 import {report as civicReport} from './initiatives.mjs'
-import {report as influenceReport,powerbookRoom,gatheringTicks as influenceGatheringTicks} from './powerbook.mjs'
+import {report as influenceReport,powerbookRoom,expandedRoom,gatheringTicks as influenceGatheringTicks} from './powerbook.mjs'
 import {report as districtReport} from './districts.mjs'
 // One local match process per desktop session. Multiplayer relays commands only.
 import net from 'node:net'
@@ -385,7 +385,7 @@ function snapshot(){
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
  const invocationMarkers=invocation.localInvoker(w,p)?units.filter(row=>row[2]===seat&&(row[34]?.invocation||row[34]?.sanctuary?.active)).map(row=>row[0]):[]
- const news={wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),...!watch&&powerbookRoom(room)&&p.id===0?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
   ...invocationMarkers.length?{invocationMarkers}:{},
@@ -557,7 +557,7 @@ async function handle(m){
   const secondary=secondaryDeadlineMinutes(m)
   const seatEras=localSeatEras({mode,front:m.front,city:m.city,conquest:m.conquest,stress:m.stress,victory:m.victory})?normalizedSeatEras(m.seatEras,count):[]
   start({mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:validSeed(m.seed)?m.seed:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
-   ...handicaps.length?{handicaps}:{},...aiTargets.length?{aiTargets}:{},...seatWorkers.length?{seatWorkers}:{},...gatherPace!==100?{gatherPace}:{},...abundance!==100?{depositAbundance:abundance}:{},...seatEras.length?{seatEras}:{},...secondary?{secondaryDeadline:secondary}:{},...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
+   ...expandedRoom({...m,code:null,mode,watch:viewer})?{expandedPowerbook:true}:{},...handicaps.length?{handicaps}:{},...aiTargets.length?{aiTargets}:{},...seatWorkers.length?{seatWorkers}:{},...gatherPace!==100?{gatherPace}:{},...abundance!==100?{depositAbundance:abundance}:{},...seatEras.length?{seatEras}:{},...secondary?{secondaryDeadline:secondary}:{},...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='rejoin'){
   // Back into the online match this installation was playing.
   if(!session)return send({error:'No match to rejoin.'})

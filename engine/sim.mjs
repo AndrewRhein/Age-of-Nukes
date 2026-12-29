@@ -1821,7 +1821,7 @@ export class World{
  }
 
  // God mode finishes the current order on its first step.
- if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k))<=0){
+ if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
  const k=u.q[0].k
  if(!types[k].tech&&!(types[k].squad?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
  u.q.shift()
@@ -2139,7 +2139,7 @@ export class World{
   if(!contested&&side>=0&&++h.held>=h.goal)
    this.win=live.find(p=>this.alliance[p.id]===side).id
  }
- ai(p){commandBase(this,p)}
+ ai(p){commandBase(this,p);influence.aidComputer(this,p)}
  step(){
  if(this.win!==-1)return;
  if(N!==this.n)useSize(this.n)

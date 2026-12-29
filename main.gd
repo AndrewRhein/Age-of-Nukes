@@ -49,7 +49,7 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"depositAbundance":100,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"depositAbundance":100,"expandedPowerbook":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const Atmosphere=preload("res://atmosphere.gd")
@@ -1338,7 +1338,7 @@ func setup_handicap_summary(saved):
  var rate=GatherPace.normalized(saved.get("gatherPace",100))
  var eras=SeatEras.normalized(saved.get("seatEras",{}))
  var abundance=DepositAbundance.normalized(saved.get("depositAbundance",100))
- if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty() and eras.is_empty() and rate==GatherPace.NORMAL and abundance==DepositAbundance.NORMAL:return ""
+ if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty() and eras.is_empty() and rate==GatherPace.NORMAL and abundance==DepositAbundance.NORMAL and not saved.get("expandedPowerbook",false):return ""
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
  if mode in [2,3,4,DEATH_MATCH]:return " · Handicaps ignored in this mode"
  var active=saved.seats.slice(0,int(saved.count))
@@ -1346,6 +1346,7 @@ func setup_handicap_summary(saved):
  var targets=SeatAiTargets.ordered(saved.get("aiTargets",{}),active,watching).filter(func(v):return v!=0).size()
  var workers=SeatWorkers.ordered(saved.get("seatWorkers",{}),active).filter(func(v):return v!=0).size()
  var parts=[]
+ if saved.get("expandedPowerbook",false):parts.append("Expanded Powerbook: all seats" if mode==0 else "Expanded Powerbook saved (Standard only)")
  if workers:parts.append("%d starting workforce overrides"%workers)
  if rate!=GatherPace.NORMAL:parts.append("Worker gathering %d%%"%rate)
  if abundance!=DepositAbundance.NORMAL:parts.append("Deposit capacity %d%%"%abundance if mode==0 else "Deposit capacity saved (Standard only)")
@@ -1685,6 +1686,7 @@ func options_ui():
   profile.seatEras={}
   profile.gatherPace=GatherPace.NORMAL
   profile.depositAbundance=DepositAbundance.NORMAL
+  profile.expandedPowerbook=false
   save_profile()
   options_ui())
  menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
@@ -2173,7 +2175,7 @@ func settings_panel():
   var active=advanced_override_count()
   var b=button("Advanced +%d"%active if active else "Advanced…",r.end.x-112,r.position.y+4,96,26,open_handicaps,active>0)
   b.add_theme_font_size_override("font_size",12)
-  b.tooltip_text="Advanced local settings · %d active overrides. Player: supplies, workforce, epoch, AI. Match-wide: gathering pace, deposit capacity."%active
+  b.tooltip_text="Advanced local settings · %d active overrides. Player: supplies, workforce, epoch, AI. Match-wide: gathering pace, deposit capacity, Powerbook."%active
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
@@ -2184,6 +2186,7 @@ var seat_workers_draft={}
 var seat_workers_picker
 var gather_pace_draft=GatherPace.NORMAL
 var deposit_abundance_draft=DepositAbundance.NORMAL
+var expanded_powerbook_draft=false
 var deposit_abundance_picker
 var gather_pace_picker
 var ai_target_draft={}
@@ -2215,6 +2218,7 @@ func advanced_override_count():
  if local_era_control():n+=SeatEras.ordered(profile.seatEras,active).filter(func(v):return v>=0).size()
  if GatherPace.normalized(profile.gatherPace)!=GatherPace.NORMAL:n+=1
  if standard_deposit_control() and DepositAbundance.normalized(profile.depositAbundance)!=DepositAbundance.NORMAL:n+=1
+ if standard_deposit_control() and profile.expandedPowerbook:n+=1
  return n
 
 func select_handicap_tab(tab):
@@ -2251,6 +2255,7 @@ func open_handicaps():
  seat_era_draft=SeatEras.normalized(profile.seatEras)
  gather_pace_draft=GatherPace.normalized(profile.gatherPace)
  deposit_abundance_draft=DepositAbundance.normalized(profile.depositAbundance)
+ expanded_powerbook_draft=profile.expandedPowerbook
  handicap_seat=0
  handicap_tab=0
  handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
@@ -2351,6 +2356,7 @@ func handicap_reset(all=false):
   seat_era_draft={}
   gather_pace_draft=GatherPace.NORMAL
   deposit_abundance_draft=DepositAbundance.NORMAL
+  expanded_powerbook_draft=false
  else:
   SeatResources.assign(handicap_draft,handicap_color(),100)
   SeatAiTargets.assign(ai_target_draft,handicap_color(),0)
@@ -2367,6 +2373,7 @@ func save_handicaps():
  profile.seatEras=SeatEras.normalized(seat_era_draft)
  profile.gatherPace=GatherPace.normalized(gather_pace_draft)
  profile.depositAbundance=DepositAbundance.normalized(deposit_abundance_draft)
+ profile.expandedPowerbook=expanded_powerbook_draft
  save_profile()
  setup_ui()
 
@@ -2403,7 +2410,11 @@ func handicaps_ui():
   deposit_abundance_picker.tooltip_text="Standard Solo/Watch only: scale finite neutral Food, Timber, Steel and Oil reserves. Same map locations, starting supplies and gathering labor; no change to fields or other income."
   label("Changes finite neutral deposits; locations and gathering speed stay the same.",x+26,y+276,628,24,13,FADE)
   label("Available in Standard Solo and Watch." if standard_deposit_control() else "Saved deposit capacity is ignored outside Standard openings.",x+26,y+304,628,24,13,GOLD)
-  label("Player settings are on the other tab; changing these choices will not reset them.",x+26,y+377,628,28,14,FADE)
+  label("Influence Powerbook",x+26,y+340,244,38,16,LIGHT)
+  var expansion=choice(["Original (Solo only)","Expanded (all seats)"],1 if expanded_powerbook_draft else 0,x+280,y+340,270,func(i):expanded_powerbook_draft=i==1,38)
+  expansion.disabled=not standard_deposit_control()
+  expansion.tooltip_text="Expanded: five branching civilian powers; bots earn Influence and cast through the same rules. Watch is read-only. Standard local only."
+  label("Expanded: five powers, ten milestones, shared AI progression; local Standard only.",x+26,y+382,628,24,13,FADE)
  else:
   label("Choose a player. Changes follow that player's seat colour in saved setups.",x+26,y+100,628,23,13,FADE)
   handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+130,628,handicap_select,34)
@@ -2619,6 +2630,7 @@ func play(city,stress,conquest=false,front=false,mode=0):
    var pace=GatherPace.normalized(profile.gatherPace)
    if pace!=GatherPace.NORMAL:options.gatherPace=pace
    if not conquest and mode==0:
+    if profile.expandedPowerbook:options.expandedPowerbook=true
     var eras=SeatEras.ordered(profile.seatEras,options.seats)
     if eras.any(func(v):return v>=0):options.seatEras=eras
    var abundance=DepositAbundance.normalized(profile.depositAbundance)
