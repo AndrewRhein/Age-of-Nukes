@@ -15,11 +15,6 @@ export const mounts={
   0,
   0
  ],
- "bradley": [
-  -0.0912,
-  0,
-  0
- ],
  "lav": [
   0.1728,
   0,
