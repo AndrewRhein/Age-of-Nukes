@@ -1,0 +1,149 @@
+extends SceneTree
+const Deck=preload("res://command.gd")
+const Card=preload("res://command_card.gd")
+const Civic=preload("res://tools/initiatives_panel_test.gd")
+const Keys=preload("res://hotkeys.gd")
+class Game extends "res://main.gd":
+ var sent=[]
+ func _ready():pass
+ func _process(_dt):pass
+ func send(packet):sent.append(packet.duplicate(true))
+ func refresh():pass
+ func move_camera():pass
+class MeasureDeck extends "res://command.gd":
+ var lines=[]
+ var panels=[]
+ func _init(game):super(game)
+ func txt(s,x,y,fs=14,c=INK,w=-1,font=BOLD,align=HORIZONTAL_ALIGNMENT_LEFT):
+  lines.append({"text":str(s),"x":x,"y":y,"width":w,"font":font,"size":fs})
+  super(s,x,y,fs,c,w,font,align)
+ func box(r,c):
+  if c==Color("101c1df9"):panels.append(r)
+  super(r,c)
+var failures=0
+func check(ok,why):
+ if not ok:failures+=1;printerr(why)
+func row(k,id=1,seat=0):
+ var u=[];u.resize(38)
+ u[0]=id;u[1]=k;u[2]=seat;u[3]=94.;u[4]=100.;u[7]=100;u[8]=100;u[9]=0;u[14]=0;u[15]="idle";u[17]=[];u[18]=[];u[19]=[];u[21]=0;u[23]=0;u[24]=[];u[27]=13;u[28]="";u[29]=0;u[30]=[];u[31]="";u[36]=0;u[37]=false
+ return u
+func make_game():
+ var g=Game.new()
+ for child in [g.world,g.camera,g.ui,g.lens,g.dash,g.chart,g.hud]:g.add_child(child)
+ root.add_child(g)
+ if is_instance_valid(g.civ_files):g.civ_files.free()
+ g.page="game";g.size=Vector2(1024,600);g.sound=false;g.vis=Civic.Art.new();g.panel_y=174
+ for name in ["town","people","armor","planes","tanks","defense","warships","fighters","ships","fleet","poses-layers","poses-aviation"]:g.vis.textures[name]=g.vis.textures.shared
+ g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ var players=[]
+ for i in 12:players.append({"name":"Nation %d"%i,"civ":i%4})
+ g.session={"seat":0,"online":false,"watch":false,"players":players,"stress":false,"popLimit":500}
+ g.state={"win":-1,"dead":false,"tick":20,"stock":[1000,1000,1000,1000,1000],"era":1,"tech":{},"locks":{},"pending":0,"used":8,"cap":30,"gathering":{"load":17.5,"ticks":[480,480,480]},"finances":{"gain":{}}}
+ g.key_bindings=Keys.defaults()
+ g.deck=MeasureDeck.new(g)
+ return g
+func select_(g,u):
+ g.units={int(u[0]):u}
+ g.selected=[int(u[0])]
+ g.deck.unit=u;g.deck.group=[u]
+ g.deck.producers=[u] if u[17] and g.own(u) and not u[9] else []
+func action(g,k):
+ for b in g.deck.buttons:
+  if b[1]==["do",k]:return b
+ return []
+func text_(g):
+ return " ".join(g.deck.lines.map(func(r):return r.text))
+func draw_(g):
+ g.deck.lines.clear();g.deck.panels.clear()
+ g.hud.queue_redraw()
+ await process_frame;await process_frame
+func click(g,b,shift=false):
+ var e=InputEventMouseButton.new()
+ e.pressed=true;e.button_index=MOUSE_BUTTON_LEFT;e.position=b[0].get_center();e.shift_pressed=shift
+ g.deck.press(e)
+func tooltip_check(g,k):
+ var b=action(g,k)
+ check(not b.is_empty(),"Missing action "+k)
+ if b.is_empty():return
+ g.mouse=b[0].get_center()
+ await draw_(g)
+ check(not g.deck.panels.is_empty(),"No hover panel drawn "+k)
+ if g.deck.panels.is_empty():return
+ var panel=g.deck.panels.back()
+ check(Rect2(Vector2.ZERO,g.size).encloses(panel),"Tooltip outside viewport for "+k)
+ for l in g.deck.lines:
+  if l.x<panel.position.x+15. or l.y<panel.position.y or l.y>panel.end.y:continue
+  if l.x>panel.end.x:continue
+  check(l.width<=0 or l.font.get_string_size(l.text,HORIZONTAL_ALIGNMENT_LEFT,-1,l.size).x<=l.width+.1,"Clipped tooltip text: "+l.text)
+func _init():run.call_deferred()
+func run():
+ var g=make_game()
+ root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
+ var draw=func():
+  g.deck.buttons.clear();g.deck.shortcuts.clear();g.deck.hover=[];g.deck.layout();g.deck.actions()
+  if g.deck.hover:g.deck.tooltip(g.deck.hover[2])
+ g.hud.draw.connect(draw)
+ for size_ in [Vector2(1024,600),Vector2(1920,1080)]:
+  root.size=Vector2i(size_);g.size=size_;g.mouse=Vector2(-1,-1)
+  # Real worker construction commands retain grid and place/cancel path.
+  select_(g,row("worker"));await draw_(g)
+  check(not action(g,"home").is_empty(),"House command missing")
+  check("House" in text_(g) and "Field" in text_(g),"Civilian captions missing")
+  await tooltip_check(g,"home")
+  check("Cost:" in text_(g) and "Base work:" in text_(g) and "Hold Shift to place several" in text_(g),"Placement quote or gesture missing")
+  # Actual native mouse action still toggles ordinary placement.
+  click(g,action(g,"home"));check(g.place=="home","House click routing changed")
+  click(g,action(g,"home"));check(g.place=="","House toggle changed")
+  # Current authoritative quote may contain all five resources + time + pop.
+  var hall=row("hq")
+  hall[17]=["worker","ind"];hall[18]=[["worker",30,1]]
+  hall[34]={"repeat":{"target":25,"workers":8,"queued":1,"status":"Waiting for resources"}}
+  select_(g,hall)
+  g.state.researchPrices={"worker":[138,249,351,462,573]}
+  g.state.stock=[100,100,100,100,100]
+  g.db.types.worker.desc="A deliberately long but plausible civilian command description across several phrases: workers gather the raw materials, carry them back to the correct completed depot, and can construct ordinary buildings when you choose a blueprint. The training order waits in its own queue if an exit is blocked, so the player can review the project without losing their resources."
+  g.mouse=Vector2(-1,-1);await draw_(g)
+  await tooltip_check(g,"worker")
+  var all=text_(g)
+  for item in ["138 "+g.db.res[0],"249 "+g.db.res[1],"351 "+g.db.res[2],"462 "+g.db.res[3],"573 "+g.db.res[4],"Base work:","Population:","Selected eligible queues: 1 /","Short:","Need","Shift-click: queue up to five","without losing their resources."]:
+   check(item in all,"Missing complete quote/context: "+item)
+  var before=g.sent.size()
+  click(g,action(g,"worker"));check(g.sent.size()==before,"Unaffordable tile sent order")
+  g.state.stock.fill(1000);g.mouse=Vector2(-1,-1);await draw_(g)
+  click(g,action(g,"worker"))
+  check(g.sent.size()==before+1 and g.sent[-1].data.what=="worker" and g.sent[-1].data.kind=="train","Paid worker command changed")
+  await tooltip_check(g,"repeatWorkers")
+  check("8 workers + 1 queued" in text_(g) and "Waiting for resources" in text_(g) and "Shift-click off" in text_(g),"Repeat status/gesture not visible")
+  click(g,action(g,"repeatWorkers"),true)
+  check(g.sent[-1].data.target==0,"Shift repeat off changed")
+  # Research button remains exactly one order, and requirement shown.
+  g.state.locks.ind="Complete the required civilian facility first."
+  g.mouse=Vector2(-1,-1);await draw_(g)
+  await tooltip_check(g,"ind")
+  check("Complete the required civilian facility first." in text_(g) and "queue one research order" in text_(g),"Research requirement or gesture missing")
+  # Market quote and affordability are presentation-only, no fake locked action.
+  var market=row("market");select_(g,market)
+  g.state.stock=[50,100,100,100,100]
+  g.state.market={"lot":100,"buy":[123,124,125,126],"sell":[80,81,82,83]}
+  g.mouse=Vector2(-1,-1);await draw_(g)
+  await tooltip_check(g,"buy0")
+  check("Buy 100 food for 123 Money" in text_(g) and "Need 23 more Money for one lot." in text_(g) and "five lots" in text_(g),"Live market quote or first-lot blocker missing")
+  await tooltip_check(g,"sell0")
+  check("Need 50 more "+g.db.res[0]+" for one lot." in text_(g),"Sell lot stock blocker missing")
+  # No-selection navigation includes actual current rebind and existing F alias.
+  g.units={};g.selected=[];g.deck.unit=null;g.deck.group=[];g.deck.producers=[]
+  g.key_bindings.production=[KEY_J,Keys.ALT]
+  g.mouse=Vector2(-1,-1);await draw_(g)
+  await tooltip_check(g,"production")
+  check("Alt+J" in text_(g) and "Grid alias: F" in text_(g) and "Shift+Alt+J" in text_(g),"Configured navigation or actual alias missing")
+  check(g.deck.shortcuts.get("F")=="production","Grid alias remapped")
+  # Read-only foreign/Watch retains no command-card mutation.
+  select_(g,row("market",1,1));g.mouse=Vector2(-1,-1);await draw_(g)
+  check(action(g,"buy0").is_empty(),"Foreign market exposes order")
+  g.session.watch=true;g.mouse=Vector2(-1,-1);await draw_(g)
+  check(action(g,"buy0").is_empty(),"Watch exposes market order")
+  g.session.watch=false
+  g.state.locks.clear()
+ g.hud.draw.disconnect(draw);g.queue_free();await process_frame
+ if failures:quit(1)
+ else:print("Pass: actual native two-size command grid, long measured descriptions/quotes/requirements, true queue and market costs, civilian placements and training, repeat modifier, configured navigation, 12-seat ownership/Watch isolation");quit(0)
