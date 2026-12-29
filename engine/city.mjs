@@ -161,10 +161,20 @@ const TAX=4
 // The next big step to save for. Smaller purchases leave this much alone.
 function goal(w,p,m,s){
  const n=s.workers.length,c=s.count
+ m.studyGoal=null
  if(p.sites.hq&&!p.era&&n>=(m.keen?17:20))return types.ind.cost
  if(p.sites.hq&&p.era===1&&n>=(m.keen?30:34)&&(s.done.mill||s.done.camp>1))return types.avi.cost
  if(w.wonder&&!p.wonderId&&p.sites.university)return w.wonder.cost
  if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
+ // After essential expansion, a large workforce must be able to save
+ // for its first productivity upgrades instead of spending every Food
+ // delivery on recruits. Only reserve for a completed, usable facility.
+ if(p.era&&n>=30&&m.threats.length<=2)for(const k of ['agricultureII','tools']){
+  const d=types[k]
+  if(p.tech[k]||c[k]||!s.done[d.facility]||requirement(p,d,types))continue
+  if(k==='agricultureII'&&s.workers.filter(u=>u.resource===0&&extracting(u)).length<9)continue
+  m.studyGoal=k;return price(p,k)
+ }
  return null
 }
 

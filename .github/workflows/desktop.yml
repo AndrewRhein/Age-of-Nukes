@@ -61,6 +61,18 @@ jobs:
         env:
           BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
         run: bash tools/desktop.sh
+      - name: Keep regenerated inventory for review
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: generated-catalog
+          path: |
+            data/models.json
+            data/atlas*.json
+            ROSTER.md
+            engine/mounts.mjs
+          if-no-files-found: error
+          retention-days: 1
       # Also after a failed test or a build that a newer push replaced: the art is
       # finished either way.
       - name: Is there new finished art to keep
