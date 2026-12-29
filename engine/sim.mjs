@@ -7,7 +7,11 @@ import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
 import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
+
+import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
+import * as annex from './depot_annex.mjs'
+import * as invoker from './invocation.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -454,6 +458,7 @@ export class World{
  }
  // A replacement shows just the remaining recharge in the command panel.
  if(k==='president'&&p.strikeReady>this.tick)o.cd=p.strikeReady-this.tick
+ if(k==='invoker')invoker.init(o)
  if(k==='airport')o.angle=(o.turn||0)*Math.PI/2
  if(unfinished)o.plan=true
  if(d.sub)naval.init(o)
@@ -559,6 +564,7 @@ export class World{
    if(!d.b)for(const q of o.q)if(q.k===k)n++
   }
   if(d.hero&&n>=d.limit)return 'You already have a hero or one in training.'
+  if(k==='invoker'&&n>=d.limit)return 'You already have an Invoker or one in training.'
   return n>=d.limit?'Limit of '+d.limit+' '+d.name.toLowerCase()+'s reached':''
  }
  // The headquarters or any completed town center keeps the seat of government.
@@ -568,7 +574,7 @@ export class World{
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
- orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k]&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
+ orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');return list.filter(k=>!p.tech[k]&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){
   const list=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&!a.support&&a.k!=='fpv'&&a.i===i&&a.hp>0)
@@ -847,7 +853,10 @@ export class World{
   dispatchMessage(this,p,message)
   return
  }
+ if(kind==='powerbook')return influence.act(this,p,k)
  if(!a)return;
+ if(kind==='up'&&invoker.isOrder(k))return units.length===1&&invoker.invoke(this,p,a,k,c)
+ if(kind==='go'||kind==='stop')for(const u of units)if(u.invocation?.cast)invoker.cancel(this,u)
  if(kind==='buildPlot')return buildHousing(this,p,units.filter(u=>u.k==='worker'),k,c,N)
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
  if(kind==='up'&&k==='buildPriority')return units.length===1&&setPriority(p,a,c.target)
@@ -863,6 +872,7 @@ export class World{
  }
  if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civic.invoke(this,p,a,k)
  if(kind==='up'&&districts.isOrder(k))return districts.invoke(this,p,a,k)
+ if(kind==='up'&&annex.isOrder(k))return units.length===1&&annex.invoke(this,p,a,k)
  if(kind==='up'&&k==='repeatWorkers'){if(units.length===1)recruitment.set(this,p,a,c.target);return}
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
@@ -1668,13 +1678,14 @@ export class World{
  if(!(o.k==='field'&&u.job==='gather')&&u.job!=='return'&&closeIn(this,u,o))return
  if(!(o.k==='field'&&u.job==='gather'))u.angle=Math.atan2(o.y-u.y,o.x-u.x)
  else if(!u.move)u.angle=stand(o).angle
- u.busy++;
+ if(u.k==='worker'&&(u.job==='gather'||u.job==='build')&&u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u))return
+ u.busy+=u.job==='gather'&&o.k!=='field'?influence.gatheringRate(this,p,u.resource,u):1;
  if(o.k==='field'&&u.job==='gather'){
    // Only labor advances a plot. Deliver three loads per harvest before replanting.
    // Fixed-point labor keeps existing growth and harvest markers intact.
    // Two loads of labor ripen a plot, then each load takes one more.
    const ticks=workTicks(p,0)
-   o.labor=(o.labor||0)+(o.crop<100?800:400)/ticks
+   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)/ticks
    const next=o.crop<100?100:o.crop<125?125:150
    const work=Math.min(next-o.crop,Math.floor(o.labor/16+1e-6))
    o.crop+=work;o.labor-=work*16
@@ -1685,7 +1696,7 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,workdayLabor(this,p,u,o)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o))));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+4);
@@ -1695,6 +1706,7 @@ export class World{
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
+  influence.earnRaw(this,p,u)
   const bonus=mentorDelivery(this,u)
   districts.delivery(this,p,o,u.carry,u.cargo)
   u.cargo+=bonus
@@ -1797,6 +1809,8 @@ export class World{
  }
  stepUnit(u,squadFire){
  let p=this.players[u.i],d=spec(p,u.k);u.move=false;if(u.cd)u.cd--;
+ if(u.invocation&&invoker.tickUnit(this,u))return
+ if(u.invocationHushUntil&&u.invocationHushUntil<=this.tick)delete u.invocationHushUntil
  if(u.inside)return
  if(u.support)return frontier.flyStrike(this,u,d)
  if(u.job==='hunt')return frontier.hunt(this,u,d)
@@ -1814,6 +1828,8 @@ export class World{
  if(u.b){
  if(u.build)return;
  if(u.district)districts.tick(this,u)
+ if(u.depotAnnex)annex.tick(this,u)
+ if(u.sanctuaryCharter)invoker.tickCharter(this,u)
  if(u.k==='gate'){
   if(!u.locked)for(const a of this.nearby(u,1.5+GATE/2))if(this.allied(a.i,u.i)&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&this.gap(a,u)<1.15){
    u.openUntil=this.tick+6;break
@@ -2290,7 +2306,7 @@ export class World{
  if(o.i>=0&&!o.inside&&!o.plan&&!o.replaced)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,height:o.height??(air.fixed(o.k)?4.8:2.5),b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});
  delete this.ids[o.id];return false
  });
- this.fx=this.fx.filter(f=>this.tick-f.t<10);this.recount();
+ this.fx=this.fx.filter(f=>this.tick-f.t<10);if(this.invocationEvents){this.invocationEvents=this.invocationEvents.filter(e=>e.end>this.tick);if(!this.invocationEvents.length)delete this.invocationEvents}this.recount();
  const live=this.players.filter(p=>!p.dead)
  // Score special objectives after casualties and before the final report.
  // A sole surviving alliance wins outright, even on an objective deadline.
