@@ -148,7 +148,9 @@ Hover over **Food**, **Timber** or **Steel** for the amount workers delivered in
 
 Select a fishing boat and choose **Fish here** for 2 Food/s. Move or Stop ends fishing.
 
-Workers keep their hard hat and work clothes when switching jobs. They use a hammer to build and repair, an axe for timber, a pickaxe for steel and a pitchfork for food. They carry timber as planks and other loads in sacks. They can fight, badly: right-click an enemy to swing at it, and a worker hit by an attacker within four tiles hits back and then returns to its job. Workers never start fights on their own and barely scratch armor or buildings.
+Workers keep their hard hat and work clothes when switching jobs. They use a hammer to build and repair, an axe for timber, a pickaxe for steel and a pitchfork for food. They carry timber as planks and other loads in sacks. Right-click an enemy to order a melee attack. Workers spread around the target to get within tool reach. They have to go around a wall to strike a vehicle behind it.
+
+Workers never start fights on their own and barely scratch armor or buildings. A worker under attack can leave a job to hit back against an enemy within four tiles, then return to work. **Stand ground** allows a worker to hit back only at contact. **No attack** keeps the worker on the job without retaliating.
 
 Main battle tanks, heavy tanks, flame tanks, super heavy tanks and super heavy artillery knock down trees they drive through. Infantry and lighter vehicles can follow across the logs. The timber stays available to workers and still reserves its tile until harvested. Scout dogs from the town center can cross standing forest without knocking trees down.
 
