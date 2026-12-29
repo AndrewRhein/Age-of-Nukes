@@ -1,0 +1,194 @@
+// Real civilian gathering continuation at the end of a resource patch.
+// Optional paired run: node tools/depleted_patch_test.mjs /path/to/base
+import assert from 'node:assert/strict'
+import {isDeepStrictEqual} from 'node:util'
+import {deserialize} from 'node:v8'
+import {Session} from 'node:inspector'
+import {resolve} from 'node:path'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+
+async function load(path){
+ const mod=name=>import(pathToFileURL(resolve(path,'engine',name+'.mjs')).href)
+ const [sim,gathering,economy,save,cloning,results,timeline]=await Promise.all(
+  ['sim','gathering','economy','save','clone','results','timeline'].map(mod))
+ return {...sim,...gathering,...economy,...save,...cloning,...results,...timeline}
+}
+const graph=b=>deserialize(b)
+const same=(a,b,why)=>assert(isDeepStrictEqual(graph(a),graph(b)),why)
+const current=await load(fileURLToPath(new URL('..',import.meta.url)))
+const base=process.argv[2]?await load(process.argv[2]):null
+
+// Four seats, each with up to 20 resource districts and 25 workers at
+// each district. All trees/metal deposits are genuine World.node objects;
+// all jobs use the normal gathering assignment path. The last swing is
+// prepared at an intermediate labor count so the first worker actually
+// exhausts the source and carries its final fractional load.
+function fixture(e,perSeat,live=false,r=2){
+ const w=new e.World({players:[0,1,2,3].map(civ=>({civ})),seed:301,map:0,size:perSeat<=25?1:5})
+ w.owned=w.players.map(p=>p.hq);w.objs=w.owned.slice();w.ids=Object.fromEntries(w.owned.map(o=>[o.id,o]))
+ w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0);w.reserves.clear();w.layoutChanged()
+ w.results=new e.Results(w)
+ const sites=[],crew=[]
+ for(const [i,p] of w.players.entries()){
+  const X=20+(i%2)*180,Y=20+Math.floor(i/2)*160
+  for(let j=0;j<Math.ceil(perSeat/25);j++){
+   const x=X+j%5*30,y=Y+(j/5|0)*30
+   const source=w.node(x,y,r)
+   const drop=w.add(i,r===2?'mine':'lumber',x+2,y+.5)
+   const hands=[]
+   for(let k=0;k<Math.min(25,perSeat-j*25);k++){
+    // The finisher stands on the next tile, within hand-tool reach;
+    // other crew approach in adjacent lanes.
+    const u=w.add(i,'worker',k===0?x-.24:x-2-(k%5)*.8,k===0?y+.5:y-1+(k/5|0)*.8)
+    hands.push(u);crew.push(u)
+   }
+   sites.push({source,drop,hands})
+  }
+ }
+ w.recount()
+ for(const {source,hands} of sites){
+  for(const u of hands)e.startPatch(w,u,{patch:e.assignment(source),id:source.id})
+  assert(hands.every(u=>u.job==='gather'&&u.target===source.id&&u.task))
+ }
+ if(live)for(const {source} of sites){
+  w.node(source.x+5.5,source.y+2.5,r)
+  w.node(source.x+7.5,source.y-2.5,r)
+ }
+ for(const {source,hands} of sites){
+  const u=hands[0];source.stock=7.5;u.busy=e.workTicks(w.players[u.i],r)-1
+  w.work(u)
+  assert.equal(source.stock,0,'actual final fractional load')
+  assert.equal(source.hp,0)
+  assert.equal(u.cargo,7.5)
+  assert.equal(u.job,'return')
+ }
+ return {w,sites,crew:crew.filter(u=>u.job==='gather')}
+}
+const run=(w,ids)=>{for(const id of ids)w.work(w.ids[id])}
+function checkState(w,layout,ids,live){
+ for(const id of ids){
+  const u=w.ids[id]
+  if(live)assert(u.job==='gather'&&u.task&&u.source!==layout.sources[id]&&w.ids[u.source]?.stock>0)
+  else assert(u.job==='idle'&&!u.task&&u.source===0)
+ }
+ for(const id of layout.finishers)assert.equal(w.ids[id].cargo,7.5)
+}
+function describe(f){
+ return {sources:Object.fromEntries(f.sites.flatMap(({source,hands})=>hands.map(u=>[u.id,source.id]))),
+  finishers:f.sites.map(({hands})=>hands[0].id)}
+}
+function cpu(fn){const t=process.cpuUsage();fn();const c=process.cpuUsage(t);return (c.user+c.system)/1000}
+function median(list){return list.sort((a,b)=>a-b)[list.length>>1]}
+
+const profileOnly=process.env.AON_DEPLETION_PROFILE==='1'
+for(const [size,live] of profileOnly?[[500,false]]:[[3,false],[3,true],[500,false],[500,true]]){
+ console.log('Fixture',size,live)
+ const f=fixture(current,size,live),layout=describe(f),ids=f.crew.map(u=>u.id)
+ console.log('Fixture ready',f.w.objs.length)
+ const prepared=current.encode(f.w)
+ if(profileOnly){
+  const session=new Session();session.connect()
+  const post=(name,args={})=>new Promise((ok,no)=>session.post(name,args,(err,data)=>err?no(err):ok(data)))
+  await post('Profiler.enable');await post('Profiler.setSamplingInterval',{interval:100})
+  const counts=new Map(),times=[]
+  for(let n=0;n<8;n++){
+   const w=current.decode(prepared)
+   await post('Profiler.start')
+   const ms=cpu(()=>run(w,ids))
+   const {profile}=await post('Profiler.stop')
+   const nodes=new Map(profile.nodes.map(q=>[q.id,q.callFrame.functionName+' '+q.callFrame.url.split('/').at(-1)]))
+   for(const id of profile.samples)counts.set(nodes.get(id),(counts.get(nodes.get(id))||0)+1)
+   if(n>1)times.push(ms)
+   checkState(w,layout,ids,live)
+  }
+  session.disconnect()
+  console.log('Wave median CPU under profiler (ms)',median(times),'top self samples', [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12))
+  continue
+ }
+ const test=current.clone(f.w)
+ run(test,ids);checkState(test,layout,ids,live)
+ const expected=current.encode(test)
+ const restored=current.decode(prepared)
+ run(restored,ids);checkState(restored,layout,ids,live)
+ same(current.encode(restored),expected,'restored continuation')
+ if(base){
+  base.useSize(f.w.n)
+  const old=base.decode(prepared)
+  run(old,ids);checkState(old,layout,ids,live)
+  same(base.encode(old),expected,'exact previous world graph after civilian wave')
+  // Alternate paired samples to reduce drift. State preparation and
+  // whole-world serialization are explicitly outside the CPU region.
+  const times=[[],[]]
+  for(let rep=0;rep<13;rep++){
+   for(const i of rep%2?[1,0]:[0,1]){
+    const e=i?current:base,w=e.decode(prepared)
+    const ms=cpu(()=>run(w,ids))
+    if(rep>2)times[i].push(ms)
+    same(e.encode(w),expected,'paired graph')
+   }
+  }
+  console.log(JSON.stringify({workers:size*4,reassignments:ids.length,live,oldCpuMs:median(times[0]),newCpuMs:median(times[1])}))
+ }
+ console.log('Pass:',size*4,'workers,',live?'reachable replacement resources':'exhausted patch',ids.length,'actual work continuations; exact restore')
+}
+
+// Run a genuine order timeline across two resource kinds, both a save
+// and a rewind/clone, without synthesizing cargo or accounting. The
+// original patch contains just 20 resource units across two real nodes;
+// another node outside its boundary remains untouched.
+function replaySetup(e,r){
+ const w=new e.World({players:[{civ:0},{civ:1}],seed:302,map:0,size:0})
+ w.owned=w.players.map(p=>p.hq);w.objs=w.owned.slice();w.ids=Object.fromEntries(w.owned.map(o=>[o.id,o]))
+ w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0);w.reserves.clear()
+ for(const o of w.owned)w.footprint(o,j=>w.block[j]=o.id)
+ w.layoutChanged()
+ for(const p of w.players)p.stock.fill(5000)
+ const worker=w.add(0,'worker',99.5,100.5)
+ const near=w.node(100,100,r),next=w.node(108,100,r),far=w.node(113,100,r)
+ near.stock=7.5;next.stock=12.5
+ w.add(0,r===2?'mine':'lumber',97,101)
+ w.recount();w.results=new e.Results(w)
+ return {w,id:worker.id,target:near.id,far:far.id,farStock:far.stock}
+}
+function timeline(e,id,target,w,at=0){
+ const o=w.ids[target],tl=new e.Timeline(1000,100)
+ tl.add({seat:0,nonce:'gather',stamp:1000,seq:1},
+  {kind:'go',what:'line',ids:[id],target,x:o.x*100,y:o.y*100})
+ tl.rewind(at)
+ return tl
+}
+function play(w,tl,until){
+ while(w.tick<until){
+  assert.equal(w.win,-1)
+  for(const {seat,c} of tl.due(w.tick))w.command(seat,c)
+  w.step();w.results.record(w)
+ }
+}
+if(!profileOnly)for(const r of [1,2]){
+ const {w,id,target,far,farStock}=replaySetup(current,r),initial=current.encode(w),tl=timeline(current,id,target,w)
+ play(w,tl,60)
+ const partial=current.encode(w),saved=current.decode(partial),copied=current.clone(w)
+ play(w,tl,1800)
+ const out=current.encode(w)
+ const check=(state,encoded)=>{
+  assert.equal(state.players[0].stock[r],5020)
+  assert.equal(state.results.rows[0].income[r],20)
+  assert.equal(state.players[0].record.income,w.players[0].record.income)
+  assert.equal(state.ids[far].stock,farStock)
+  assert.equal(state.ids[id].job,'idle');assert(!state.ids[id].task)
+  same(encoded,out,'whole-world order timeline continuation')
+ }
+ check(w,out)
+ // After the spent first node disappears, the command does not need
+ // its object again: reconstruct the identical order from the initial save.
+ const initialWorld=current.decode(initial)
+ for(const other of [saved,copied,initialWorld]){
+  const replay=timeline(current,id,target,current.decode(initial),other.tick)
+  play(other,replay,1800);check(other,current.encode(other))
+ }
+ if(base){
+  const other=base.decode(initial)
+  play(other,timeline(base,id,target,other),1800);check(other,base.encode(other))
+ }
+ console.log('Pass: actual',r===1?'timber':'steel','depletion, exact timeline replay/save/clone and 20 collected resource units')
+}

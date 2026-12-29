@@ -21,6 +21,7 @@ node tools/save_test.mjs
 node tools/civilians_test.mjs
 node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
+node tools/depleted_patch_test.mjs
 node tools/watch_test.mjs
 node tools/clone_test.mjs
 node tools/bake_cache_test.mjs
