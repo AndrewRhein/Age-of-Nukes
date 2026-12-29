@@ -368,7 +368,7 @@ func new_draft(version):
  if draft_locked():return
  reset_object_mode()
  model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false
- map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.fit()
+ map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  select_tab(0,false);schedule_preview()
 func set_paint_mode(i):
@@ -575,6 +575,10 @@ func cursor_feedback(p):
  if model.in_bounds(p):
   tip+="\nTile %d,%d — %s · %s"%[p.x,p.y,model.effective(p,map_canvas.raw).capitalize(),"Editable" if model.paint_allowed(p,active_brush()) else "Protected/unavailable"]
   if model.resources.has(p):tip+="\nAuthored %s: %d stock"%model.resources[p]
+  if model.v3() and model.units.has(p):
+   var value=model.units[p]
+   tip+="\nAuthored %s · Seat %d"%[str(g.db.types.get(value[1],{}).get("name",value[1])),int(value[0])+1]
+   if value.size()>2:tip+=" · Group %d"%int(value[2])
  canvas_hint.tooltip_text=tip
 func confirm_clear():
  if draft_locked():return

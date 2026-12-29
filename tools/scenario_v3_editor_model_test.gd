@@ -1,5 +1,10 @@
 extends SceneTree
 const Draft=preload("res://scenario_draft.gd")
+const Canvas=preload("res://scenario_canvas.gd")
+class PreviewOwner:
+ var model=Draft.new()
+ var preview_geometry=[1]
+ func geometry():return [1]
 var fails=0
 func check(ok,why):
  if not ok:fails+=1;printerr(why)
@@ -32,5 +37,16 @@ func run():
  var other=Draft.new();other.load_canonical(parsed.scenario,184)
  check(other.serialized()==before,"V3 group roundtrip")
  check(Draft.parse_text(JSON.stringify(Draft.blank(1))).ok and Draft.parse_text(JSON.stringify(Draft.blank(2))).ok,"Legacy V1 V2 preflight")
+ var owner=PreviewOwner.new()
+ var canvas=Canvas.new(owner)
+ var rows=[]
+ for i in 2000:rows.append([i%12,"example",i%100,i/100,float(i%100)+.5,float(i/100)+.5,i%49+1])
+ canvas.actual_units=canvas.index_actual(rows)
+ check(canvas.actual_units.size()==2000,"All 2,000 actual preview centers indexed")
+ for row in rows:
+  var preview_point=Vector2i(row[2],row[3])
+  check(canvas.actual_point(preview_point,[row[0],row[1],row[6]],"unit")==Vector2(row[4],row[5]),"Actual authored center not preserved")
+ check(canvas.actual_point(Vector2i(0,0),[11,"different"],"unit")==Vector2(.5,.5),"Stale different kind/owner must not use preview")
+ canvas.free()
  if not fails:print("Pass: versioned draft, exact V2 upgrade undo, owner-scoped atomic group placements, erased element undo and canonical roundtrip")
  quit(int(fails>0))

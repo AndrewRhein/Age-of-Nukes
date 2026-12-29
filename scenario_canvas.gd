@@ -17,6 +17,8 @@ var restricted_resources:ImageTexture
 var removable_texture:ImageTexture
 var authored_sites=[]
 var authored_units=[]
+var actual_sites={}
+var actual_units={}
 var oil_fields=[]
 var show_mask=true
 var overlay_image:Image
@@ -66,6 +68,7 @@ func color_for(brush):
 func load_preview(packet,bytes):
  raw=bytes;nodes=packet.get("nodes",[]);bases=packet.get("bases",[])
  authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);oil_fields=packet.get("oilFields",[])
+ actual_sites=index_actual(authored_sites);actual_units=index_actual(authored_units)
  var edge=int(packet.n)
  var pixels=PackedByteArray();pixels.resize(edge*edge*3)
  # Preserve terrain readability in the overhead editing view, including a
@@ -160,19 +163,28 @@ func _draw():
   var d=1 if editor.fill_mode else editor.brush_size
   var p=point_at(hover_tile)-Vector2.ONE*pitch*d*.5
   draw_rect(Rect2(p,Vector2.ONE*pitch*d).intersection(Rect2(Vector2.ZERO,size)),Color(1,.95,.7,.9) if model.paint_allowed(hover_tile,editor.active_brush()) else Color("ff7768"),false,maxf(1.,minf(2.,pitch*.4)))
-func actual_point(key,value,layer):
- var rows=authored_sites if layer=="site" else authored_units
- if editor.preview_geometry==editor.geometry():
-  for row in rows:
-   if row is Array and row.size()>=6 and int(row[2])==key.x and int(row[3])==key.y and int(row[0])==int(value[0]) and str(row[1])==str(value[1]):return Vector2(float(row[4]),float(row[5]))
+# Index preview positions once, not once per object on every hover/redraw.
+func index_actual(rows):
+ var out={}
+ for row in rows:
+  if row is Array and row.size()>=6:
+   out[Vector2i(int(row[2]),int(row[3]))]=row
+ return out
+func actual_point(key,value,layer,geometry_current=null):
+ var rows=actual_sites if layer=="site" else actual_units
+ if geometry_current==true or geometry_current==null and editor.preview_geometry==editor.geometry():
+  var row=rows.get(key,[])
+  if row.size()>=6 and int(row[0])==int(value[0]) and str(row[1])==str(value[1]):
+   return Vector2(float(row[4]),float(row[5]))
  return Vector2(key)+Vector2.ONE*.5
 func authored_at(tile,layer,owner=-1):
  var authored=model.sites if layer=="site" else model.units
  var best=tile;var distance=INF
+ var geometry_current=editor.preview_geometry==editor.geometry()
  for p in authored:
   var value=authored[p]
   if owner>=0 and int(value[0])!=owner:continue
-  var center=actual_point(p,value,layer)
+  var center=actual_point(p,value,layer,geometry_current)
   var d=editor.g.db.types.get(str(value[1]),{})
   var half=maxf(.5,float(d.get("size",1))*.5) if layer=="site" else .7
   var delta=(Vector2(tile)+Vector2.ONE*.5-center).abs()
@@ -181,6 +193,9 @@ func authored_at(tile,layer,owner=-1):
  return best
 func draw_authored(r,pitch):
  var view=Rect2(Vector2.ZERO,size)
+ var geometry_current=editor.preview_geometry==editor.geometry()
+ var hovered=model.units.get(hover_tile,[])
+ var highlighted=hovered.size()>2 and model.v3()
  for pad in oil_fields:
   if not pad is Array or pad.size()<3:continue
   var p=r.position+Vector2(float(pad[0])+.5,float(pad[1])+.5)*pitch
@@ -192,7 +207,7 @@ func draw_authored(r,pitch):
  for layer in ["site","unit"]:
   var authored=model.sites if layer=="site" else model.units
   for key in authored:
-   var value=authored[key];var p=r.position+actual_point(key,value,layer)*pitch
+   var value=authored[key];var p=r.position+actual_point(key,value,layer,geometry_current)*pitch
    if not view.grow(10).has_point(p):continue
    var c=editor.seat_color(int(value[0]));var d=editor.g.db.types.get(str(value[1]),{})
    if layer=="site":
@@ -201,7 +216,10 @@ func draw_authored(r,pitch):
     var rect=Rect2(p-dims*.5,dims).intersection(view)
     if rect.size.x>0 and rect.size.y>0:draw_rect(rect,Color(c,.36));draw_rect(rect,c,false,1.5)
     if pitch>=3. and view.grow(-8).has_point(p):draw_string(FACE,p+Vector2(-3,4),"S",HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
-   elif view.grow(-5).has_point(p):draw_circle(p,4.,Color("081018"));draw_circle(p,3.,c)
+   elif view.grow(-5).has_point(p):
+    draw_circle(p,4.,Color("081018"));draw_circle(p,3.,c)
+    if highlighted and value.size()>2 and value[0]==hovered[0] and value[2]==hovered[2]:
+     draw_arc(p,6.,0,TAU,14,GOLD,1.5,true)
  for i in model.config.seats.size():
   var authored=model.config.seats[i].get("start")
   if authored==null or editor.is_valid():continue
