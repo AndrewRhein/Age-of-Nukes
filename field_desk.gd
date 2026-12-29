@@ -5,6 +5,7 @@ const WorkerBoard=preload("res://worker_board.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 const FreightBoard=preload("res://freight_board.gd")
 const ScenarioObjectives=preload("res://scenario_objectives_ui.gd")
+const CivicSites=preload("res://civic_sites.gd")
 const PowerbookUI=preload("res://powerbook_ui.gd")
 const AirfieldTraffic=preload("res://airfield_traffic.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
@@ -24,6 +25,7 @@ var chart=1
 var regions=[]
 var objective_area=Rect2()
 var g
+var civic
 var cue=preload("res://field_sound.gd").new()
 var latest=-1
 var worker_source=null
@@ -59,9 +61,10 @@ var scenario_ui
 var powerbook_release=false
 var powerbook_size=Vector2.ZERO
 
-func _init(game):g=game;scenario_ui=ScenarioObjectives.new(g)
+func _init(game):g=game;scenario_ui=ScenarioObjectives.new(g);civic=CivicSites.new(g,self)
 func reset():
  scenario_ui.reset()
+ civic.reset()
  close_finder_input()
  g.ui.visible=true
  page=""
@@ -97,6 +100,10 @@ func clear_freight(reset_cursor=false):
 func receive(packet,previous):
  if (page==ScenarioObjectives.PAGE or packet.has("correction")) and not scenario_ui.snapshot(packet):
   scenario_ui.close_stale()
+ if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]):
+  var held=civic.release
+  civic.reset();civic.release=held
+  if page==CivicSites.PAGE:page="";regions.clear()
  if page=="powerbook" and (not packet.get("powerbook") is Dictionary or packet.get("dead",false) or int(packet.get("win",-1))!=-1):
   page="";regions.clear();g.ui.visible=true
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]):
@@ -155,6 +162,10 @@ func toggle(mode):
   if not scenario_ui.available():return
   g.set_place("")
   scenario_ui.reset_navigation()
+ if mode==CivicSites.PAGE and page!=mode:
+  if not civic.available():return
+  g.set_place("")
+  civic.opened()
  if mode=="powerbook" and page!="powerbook":
   if not PowerbookUI.available(g):return
   g.set_place("")
@@ -180,6 +191,7 @@ func toggle(mode):
   g.set_place("")
   if freight_seat!=int(g.session.seat):clear_freight(true)
  page="" if mode==page else mode
+ if page!=CivicSites.PAGE:civic.closed()
  if page!="workers":
   worker_source=null
   worker_groups.clear()
@@ -208,6 +220,7 @@ func key(e):
  if page=="" and ScenarioObjectives.shortcut(e) and scenario_ui.available():
   toggle(ScenarioObjectives.PAGE)
   return true
+ if page==CivicSites.PAGE:return civic.key(e)
  if page=="help":
   match e.keycode:
    KEY_ESCAPE,KEY_F1:toggle("help")
@@ -265,6 +278,7 @@ func send(text):
  g.send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
 
 func mouse(e):
+ if civic.mouse(e):return true
  if powerbook_release and e.button_index==MOUSE_BUTTON_LEFT:
   powerbook_release=false
   if not e.pressed:return true
@@ -654,6 +668,7 @@ func needs_panel():
  x+=18
  w-=36
  label("Economy needs",x,y+37,250,GOLD,27,TITLE)
+ if civic.available():button(Rect2(x+w-351,y+12,104,28),"Civic Sites",["page",CivicSites.PAGE])
  button(Rect2(x+w-239,y+12,112,28),"Workforce",["page","workers"])
  button(Rect2(x+w-120,y+12,120,28),"Close Esc",["page","needs"])
  label("Current own-seat civilian bottlenecks. Click to inspect or select; no orders are issued.",x,y+67,w,TEXT,14)
@@ -861,7 +876,8 @@ func worker_panel():
  x+=18
  w-=36
  label("Workforce",x,y+37,230,GOLD,27,TITLE)
- label("%d workers on the map"%groups[WorkerBoard.ALL].size(),x+220,y+33,w-(464 if needs_available() else 350),TEXT,16)
+ label("%d field workers"%groups[WorkerBoard.ALL].size(),x+218,y+33,w-(575 if needs_available() else 460),TEXT,15)
+ if civic.available():button(Rect2(x+w-(351 if needs_available() else 232),y+12,104,28),"Civic Sites",["page",CivicSites.PAGE])
  if needs_available():button(Rect2(x+w-239,y+12,112,28),"Needs"+("  %d"%needs_badge() if needs_badge() else ""),["page","needs"])
  button(Rect2(x+w-120,y+12,120,28),"Close Esc",["page","workers"])
  label("Select a group with 1–0; Shift+number or Locate cycles one worker.",x,y+63,w,TEXT,14)
@@ -1084,6 +1100,7 @@ func panel():
  if page==ScenarioObjectives.PAGE:
   scenario_ui.panel()
   return
+ if page==CivicSites.PAGE:civic.panel();return
  if page=="powerbook":
   powerbook_size=g.size
   PowerbookUI.panel(self)
@@ -1231,6 +1248,7 @@ func manual_sections()->Array:
    ["PRODUCTION",production_help()],
    ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
    ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
+   ["CIVIC SITES","Open Civic Sites from Workforce or Economy needs to inspect your existing civilian buildings by type, unfinished state, queues and waiting jobs. Select or Locate issues no orders."],
    ["HOUSING BLOCKS","In Standard Solo, choose House or Apartment complex and Ctrl-drag a block of up to 16 sites. Leave one-tile lanes; all sites must be clear and affordable. Shift queues the block."],
    ["INVOKER","Standard Solo fantasy option: install a Sanctuary Charter at a University, then train one Invoker. Personal Faith recovers over time. Lantern Hush slows labor; Stonewake weakens civilian sites; Tidemirror slows fishing and handling on water; Mending Light restores your own completed civilian sites. All require concentration and spare Sanctuary areas. Archive research extends protection and doubles nearby Faith recharge."],
    ["HERO","Use %s or the hero portrait. Nearby civilian deliveries develop leadership; resting leadership supports the economy. Community Workday becomes available at level two."%Hotkeys.label(g,"hero")],
