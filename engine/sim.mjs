@@ -1,6 +1,6 @@
 import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
-import {percent as handicapPercent,localHandicaps} from './handicaps.mjs'
+import {percent as handicapPercent,localHandicaps,localSeatEras,normalizedSeatEras} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -255,8 +255,10 @@ export class World{
  options(room){
   const more=plenty[room.resources]??1
   // The fourth choice is Modern Day with every technology already known.
-  const start=clamp(room.era|0,0,3),era=Math.min(2,start)
+  const globalStart=clamp(room.era|0,0,3)
+  const overrides=localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
   for(const p of this.players){
+   const start=overrides[p.id]>=0?overrides[p.id]:globalStart,era=Math.min(2,start)
    if(room.deathMatch)p.stock.fill(50000)
    else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
    const handicap=localHandicaps(room)&&Array.isArray(room.handicaps)?handicapPercent(room.handicaps[p.id]):100

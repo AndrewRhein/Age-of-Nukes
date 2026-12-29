@@ -16,3 +16,15 @@ export function normalizedAiTargets(values,players){
  const targets=players.map((p,i)=>p.bot?aiTarget(values[i]):0)
  return targets.some(Boolean)?targets:[]
 }
+
+// Only an ordinary local opening may choose distinct start epochs. Fixed
+// and special scenarios keep their normal script and research; rooms
+// always use the one shared epoch. -1 inherits the current global choice.
+export const seatEra=value=>Number.isInteger(value)&&value>=0&&value<=3?value:-1
+export const localSeatEras=room=>localHandicaps(room)&&!room.conquest&&!room.regicide&&
+ (room.mode==null||room.mode===0)&&!['regicide','hill','wonder','defend'].includes(room.victory)
+export function normalizedSeatEras(values,count){
+ if(!Array.isArray(values))return []
+ const eras=Array.from({length:count},(_,i)=>seatEra(values[i]))
+ return eras.some(v=>v>=0)?eras:[]
+}

@@ -47,13 +47,14 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"gatherPace":100,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatEras":{},"gatherPace":100,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
 const GatherPace=preload("res://gather_pace.gd")
 const SeatResources=preload("res://seat_resources.gd")
+const SeatEras=preload("res://seat_eras.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
@@ -1180,6 +1181,7 @@ func load_profile():
  # The old ceiling was 500, the last of eight choices. Lift it once to 2,000.
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  profile.gatherPace=GatherPace.normalized(profile.gatherPace)
+ profile.seatEras=SeatEras.normalized(profile.seatEras)
  sound=bool(cfg.get_value("options","sound",sound))
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
  set_health_contrast(HealthDisplay.read(cfg))
@@ -1278,7 +1280,8 @@ func setup_rule_summary(saved):
 
 func setup_handicap_summary(saved):
  var rate=GatherPace.normalized(saved.get("gatherPace",100))
- if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and rate==GatherPace.NORMAL:return ""
+ var eras=SeatEras.normalized(saved.get("seatEras",{}))
+ if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and eras.is_empty() and rate==GatherPace.NORMAL:return ""
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
  if mode in [2,3,4,DEATH_MATCH]:return " · Handicaps ignored in this mode"
  var active=saved.seats.slice(0,int(saved.count))
@@ -1288,6 +1291,8 @@ func setup_handicap_summary(saved):
  if rate!=GatherPace.NORMAL:parts.append("Worker gathering %d%%"%rate)
  if count:parts.append("%d active resource handicaps"%count)
  if targets:parts.append("%d AI targets"%targets)
+ var epoch_count=SeatEras.ordered(eras,active).filter(func(v):return v>=0).size()
+ if epoch_count:parts.append("%d era overrides"%epoch_count if mode==0 else "Era overrides inactive")
  return " · "+" · ".join(parts) if parts else " · Handicaps saved for inactive seats"
 
 func presets_ui():
@@ -1513,6 +1518,7 @@ func options_ui():
   profile.seats=[]
   profile.seatResources={}
   profile.aiTargets={}
+  profile.seatEras={}
   profile.gatherPace=GatherPace.NORMAL
   save_profile()
   options_ui())
@@ -1771,6 +1777,7 @@ func set_color(v,i):
  if not in_room():
   SeatResources.swap(profile.seatResources,int(seats[i].color),v)
   SeatAiTargets.swap(profile.aiTargets,int(seats[i].color),v)
+  SeatEras.swap(profile.seatEras,int(seats[i].color),v)
  for j in seats.size():
   if j!=i and int(seats[j].color)==v:seats[j].color=seats[i].color
  seats[i].color=v
@@ -1908,7 +1915,7 @@ func settings_panel():
  if handicap_available:
   var b=button("Handicap",r.end.x-112,r.position.y+4,96,26,open_handicaps)
   b.add_theme_font_size_override("font_size",13)
-  b.tooltip_text="Customize starting resources, AI targets and match-wide worker gathering pace. Local matches only."
+  b.tooltip_text="Customize starting resources, AI targets, starting epochs and worker gathering pace. Local matches only."
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
@@ -1919,6 +1926,9 @@ var gather_pace_draft=GatherPace.NORMAL
 var gather_pace_picker
 var ai_target_draft={}
 var ai_target_picker
+var seat_era_draft={}
+var seat_era_picker
+var seat_era_feedback
 var ai_target_feedback
 var ai_target_summary
 var handicap_seat=0
@@ -1932,6 +1942,10 @@ var handicap_save
 
 func local_handicap_control():
  return page=="setup" and match_mode() not in [2,3,4,DEATH_MATCH]
+
+func local_era_control():
+ # Watch resolves saved City/Benchmark choices to the Standard opening.
+ return page in ["setup","handicaps"] and not in_room() and (int(profile.mode)==0 or watching and int(profile.mode) in [2,4])
 
 func handicap_color():
  return int(profile.seats[handicap_seat].color)
@@ -1952,6 +1966,7 @@ func open_handicaps():
  handicap_count=seat_count()
  handicap_draft=SeatResources.normalized(profile.seatResources)
  ai_target_draft=SeatAiTargets.normalized(profile.aiTargets)
+ seat_era_draft=SeatEras.normalized(profile.seatEras)
  gather_pace_draft=GatherPace.normalized(profile.gatherPace)
  handicap_seat=0
  handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
@@ -1963,6 +1978,7 @@ func handicap_update_feedback():
  handicap_feedback.text="Enter a whole number from 25 to 400." if selected<0 else "100% inherits the selected Resources setting." if selected==100 else "This player receives %d%% of the normal starting stock."%selected
  handicap_summary.text="%d active resource overrides · %d saved"%[SeatResources.ordered(handicap_draft,profile.seats.slice(0,handicap_count)).filter(func(v):return v!=100).size(),handicap_draft.size()]
  ai_target_update_feedback()
+ seat_era_update_feedback()
 
 func handicap_changed(value):
  handicap_input=value
@@ -2004,6 +2020,21 @@ func ai_target_changed(i):
  handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
  ai_target_update_feedback()
 
+func seat_era_update_feedback():
+ if not is_instance_valid(seat_era_feedback):return
+ if not local_era_control():
+  seat_era_feedback.text="Saved overrides apply only to Standard Solo or Watch."
+  return
+ var pick=SeatEras.era(seat_era_draft.get(str(handicap_color()),SeatEras.INHERIT))
+ var inherited=ERAS[clampi(int(profile.era),0,ERAS.size()-1)]
+ var n=SeatEras.ordered(seat_era_draft,profile.seats.slice(0,handicap_count)).filter(func(v):return v>=0).size()
+ seat_era_feedback.text=("%s · %d active overrides"%["Inherits "+inherited if pick<0 else "Starts in "+ERAS[pick],n])
+
+func seat_era_changed(i):
+ if not local_era_control() or i<0 or i>=SeatEras.OPTIONS.size():return
+ SeatEras.assign(seat_era_draft,handicap_color(),SeatEras.OPTIONS[i])
+ seat_era_update_feedback()
+
 func gather_pace_changed(i):
  if i>=0 and i<GatherPace.OPTIONS.size():gather_pace_draft=GatherPace.OPTIONS[i]
 
@@ -2011,10 +2042,12 @@ func handicap_reset(all=false):
  if all:
   handicap_draft={}
   ai_target_draft={}
+  seat_era_draft={}
   gather_pace_draft=GatherPace.NORMAL
  else:
   SeatResources.assign(handicap_draft,handicap_color(),100)
   SeatAiTargets.assign(ai_target_draft,handicap_color(),0)
+  SeatEras.assign(seat_era_draft,handicap_color(),SeatEras.INHERIT)
  handicap_input="100"
  handicaps_ui()
 
@@ -2022,6 +2055,7 @@ func save_handicaps():
  if SeatResources.parse(handicap_input)<0:return
  profile.seatResources=SeatResources.normalized(handicap_draft)
  profile.aiTargets=SeatAiTargets.normalized(ai_target_draft)
+ profile.seatEras=SeatEras.normalized(seat_era_draft)
  profile.gatherPace=GatherPace.normalized(gather_pace_draft)
  save_profile()
  setup_ui()
@@ -2030,7 +2064,7 @@ func handicaps_ui():
  page="handicaps"
  clear()
  var x=size.x*.5-340
- var y=size.y*.5-240
+ var y=size.y*.5-270
  heading("Local scenario handicaps",x+20,y+12,640,36,HORIZONTAL_ALIGNMENT_CENTER)
  label("Local scenario settings for Solo and Watch.",x+26,y+51,628,24,15,FADE)
  label("Worker gathering pace",x+26,y+80,244,34,16,LIGHT)
@@ -2056,8 +2090,14 @@ func handicaps_ui():
  ai_target_picker.tooltip_text="AI training and housing planning target, capped by match population. Automatic keeps the existing seat-count scaling."
  ai_target_feedback=label("",x+26,y+355,628,24,13,FADE)
  ai_target_summary=label("",x+26,y+380,628,24,13,FADE)
- button("Cancel",x+328,y+421,144,44,setup_ui)
- handicap_save=button("Save handicaps",x+484,y+421,170,44,save_handicaps,true)
+ label("Starting epoch",x+26,y+405,244,38,16,LIGHT)
+ var chosen=SeatEras.era(seat_era_draft.get(str(handicap_color()),SeatEras.INHERIT))
+ seat_era_picker=choice(SeatEras.NAMES,SeatEras.OPTIONS.find(chosen),x+280,y+405,220,seat_era_changed,38)
+ seat_era_picker.disabled=not local_era_control()
+ seat_era_picker.tooltip_text="Standard Solo and Watch only. Inherit the global starting era, or choose this player's existing epoch. Normal research and nation limits apply; no extra starting resources."
+ seat_era_feedback=label("",x+26,y+447,628,24,13,FADE)
+ button("Cancel",x+328,y+480,144,44,setup_ui)
+ handicap_save=button("Save handicaps",x+484,y+480,170,44,save_handicaps,true)
  handicap_update_feedback()
 
 func start_setup():
@@ -2235,6 +2275,9 @@ func play(city,stress,conquest=false,front=false,mode=0):
    if targets.any(func(v):return v!=0):options.aiTargets=targets
    var pace=GatherPace.normalized(profile.gatherPace)
    if pace!=GatherPace.NORMAL:options.gatherPace=pace
+   if not conquest and mode==0:
+    var eras=SeatEras.ordered(profile.seatEras,options.seats)
+    if eras.any(func(v):return v>=0):options.seatEras=eras
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true

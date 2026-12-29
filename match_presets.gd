@@ -3,6 +3,7 @@ extends RefCounted
 # multiplayer state. Name references survive reordering installed nations.
 const MapSeed=preload("res://map_seed.gd")
 const SeatResources=preload("res://seat_resources.gd")
+const SeatEras=preload("res://seat_eras.gd")
 const GatherPace=preload("res://gather_pace.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 const SLOT_COUNT=6
@@ -21,6 +22,7 @@ static func normalize(source,defaults,limits):
  # Explicit zero remains "0"; legacy or invalid values remain random.
  settings.map_seed=MapSeed.normalized(data.get("map_seed",""))
  settings.seatResources=SeatResources.normalized(data.get("seatResources",{}))
+ settings.seatEras=SeatEras.normalized(data.get("seatEras",{}))
  settings.aiTargets=SeatAiTargets.normalized(data.get("aiTargets",{}))
  settings.gatherPace=GatherPace.normalized(data.get("gatherPace",GatherPace.NORMAL))
  var seats=data.get("seats",[])
