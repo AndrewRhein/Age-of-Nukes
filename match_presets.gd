@@ -6,6 +6,7 @@ const SeatResources=preload("res://seat_resources.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 const SLOT_COUNT=6
 const NAME_LIMIT=32
+const DEADLINES=[0,15,30,45,60,90]
 const KEYS=["map","count","civ","mode","size","level","resources","era","pop","victory","minutes","reveal","speed"]
 static func number(value,default_value,lo,hi):
  return clampi(value if typeof(value)==TYPE_INT else default_value,lo,hi)
@@ -19,6 +20,9 @@ static func normalize(source,defaults,limits):
  settings.god=cheat if cheat is bool else false
  # Explicit zero remains "0"; legacy or invalid values remain random.
  settings.map_seed=MapSeed.normalized(data.get("map_seed",""))
+ # In earlier profiles/presets an absent deadline means no secondary clock.
+ var deadline=data.get("secondaryDeadline",0)
+ settings.secondaryDeadline=deadline if deadline is int and deadline in DEADLINES else 0
  settings.seatResources=SeatResources.normalized(data.get("seatResources",{}))
  settings.aiTargets=SeatAiTargets.normalized(data.get("aiTargets",{}))
  var seats=data.get("seats",[])

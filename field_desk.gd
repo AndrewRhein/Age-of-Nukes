@@ -182,7 +182,19 @@ func race_percent(seat):
   if side.key==key:return int(side.percent)
  return 0
 
+func secondary_clock():
+ var limit=int(g.session.get("secondaryLimit",0))
+ if limit<=0:return ""
+ var left=ceili(maxf(0,limit-g.state.tick)/10.)
+ return "%02d:%02d"%[left/60,left%60]
+
 func objective():
+ var clock=secondary_clock()
+ if clock:
+  match g.session.get("victory","conquest"):
+   "hq":return "HQ · deadline "+clock
+   "prosperity":return "Race %d%% · lead %d%% · %s"%[race_percent(int(g.session.seat)),int(g.state.get("prosperity",{}).get("leaderPercent",0)),clock]
+   _:return "Conquest %d · %s left"%[int(g.state.producers),clock]
  match g.session.get("victory","conquest"):
   "regicide":return "Protect command tank  ·  Ctrl+H"
   "hill":return "King of the Hill  ·  Ctrl+H"
@@ -198,6 +210,9 @@ func objective():
 func victory_help():
  var key=g.session.get("victory","conquest")
  if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
+ if int(g.session.get("secondaryLimit",0))>0:
+  var goal={"hq":"Protect HQ or town center","prosperity":"Earn the race goal first"}.get(key,"Keep a unit producer")
+  return goal+". Deadline: allied standing assets, not supplies; lowest active seat wins ties."
  match key:
   "prosperity":return "Earn income per starting team seat. Gifts, swaps, relief and starting stock don’t count. Last side can also win."
   "time":return "Allies pool unit and building costs. Unspent reserves don’t count. Lowest active seat breaks ties."
@@ -216,7 +231,7 @@ func draw_remaining_objective(banner):
  elif g.state.has("wonder"):
   if g.state.wonder.sites:button(r,g.wonder_status(),["objective"],false,14)
   else:label("No active Wonder",r.position.x,r.position.y+21,r.size.x,DIM)
- elif g.session.get("victory") in ["time","prosperity"]:
+ elif g.session.get("victory") in ["time","prosperity"] or int(g.session.get("secondaryLimit",0))>0:
   label(objective(),r.position.x,r.position.y+21,r.size.x,GOLD)
 
 const ALERT_TOP=79

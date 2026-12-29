@@ -55,6 +55,7 @@ static func side_value(value):
  return str(int(value)) if value==int(value) else "%.2f"%value
 
 func objective_value(r):
+ if score_column=="Side value":return side_value(r.timeValue) if r.has("timeValue") else "—"
  match victory:
   "prosperity":return "%d%%"%int(r.prosperityPercent) if r.has("prosperityPercent") else "—"
   "time":return side_value(r.timeValue) if r.has("timeValue") else "—"
@@ -73,7 +74,8 @@ func objective_value(r):
  return "—"
 
 static func deadline_note(game):
- if game.session.get("victory","")!="time" or not game.state.has("results"):return ""
+ var secondary=int(game.session.get("secondaryLimit",0))>0
+ if (game.session.get("victory","")!="time" and not secondary) or not game.state.has("results"):return ""
  # Count allied rows once. A seat may lose its last producer on the
  # deadline, so use the first eligible seat instead of the final survivor.
  var sides={}
@@ -91,11 +93,12 @@ static func deadline_note(game):
  if game.state.win==-2:return "No side survived the deadline."
  var totals=sides.values()
  totals.sort()
- if best==totals[-2]:return "Tied at %s. Seat %d won the tiebreak."%[side_value(best),seat]
+ if best==totals[-2]:return ("Secondary deadline tied at %s. Seat %d won." if secondary else "Tied at %s. Seat %d won the tiebreak.")%[side_value(best),seat]
+ if secondary:return "Secondary deadline reached. Margin: %s."%side_value(best-totals[-2])
  return "Time limit reached. Winning margin of %s over the next side."%side_value(best-totals[-2])
 
 func score_note():
- if victory=="time" and score_column:
+ if score_column=="Side value":
   return deadline_note(g)+" Side value combines allies' unit and building costs. The lowest active seat breaks ties."
  if victory=="prosperity":
   return g.result_note()+" Team race progress includes earned contributions from all original members."
@@ -144,7 +147,7 @@ func build(game):
  title.add_theme_font_override("font",g.SERIF)
  victory=g.session.get("victory","conquest")
  score_column=OBJECTIVE_COLUMNS.get(victory,"")
- if victory=="time" and deadline_note(g):score_column="Side value"
+ if deadline_note(g):score_column="Side value"
  var objective=g.result_objective()
  cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
  var span=(width+6)/TABS.size()
@@ -302,8 +305,8 @@ func table(area):
    var entry=entries[j]
    var left=x+384+j*span
    var value=entry if entry is String else str(int(entry))
-   var timed=tab==0 and j==5 and victory=="time"
-   var race=tab==0 and j==5 and victory=="prosperity"
+   var timed=tab==0 and j==5 and score_column=="Side value"
+   var race=tab==0 and j==5 and score_column=="Race %"
    var key=timed or race or (tab==0 and j in [0,3])
    var label=cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
    if timed:
@@ -336,9 +339,18 @@ func sample_objective(sample):
  if victory=="time" and g.session.get("limit",0)>0:
   var left=ceili(maxf(0,g.session.limit-tick)/10.)
   return "Time limit   ·   %d:%02d left"%[int(left/60),left%60]
- if sample.size()<=rows.size()+1:return ""
+ var secondary=int(g.session.get("secondaryLimit",0))
+ var countdown=""
+ if secondary>0:
+  if tick>=secondary and deadline_note(g):return "Secondary deadline · assets scored"
+  var left=ceili(maxf(0,secondary-tick)/10.)
+  countdown="Deadline %d:%02d"%[int(left/60),left%60]
+ if sample.size()<=rows.size()+1:return countdown
  var status=sample.back()
- if victory=="prosperity":return "Race lead   ·   Seat %d   ·   %d%%"%[int(status.leader)+1,int(status.percent)] if status.leader>=0 else "No surviving side"
+ if victory=="prosperity":
+  if countdown:
+   return ("Race %d%% · "%int(status.percent) if status.leader>=0 else "")+countdown
+  return "Race lead   ·   Seat %d   ·   %d%%"%[int(status.leader)+1,int(status.percent)] if status.leader>=0 else "No surviving side"
  if victory=="hill":
   var side=int(status.side)
   var owner="Neutral" if side<0 else "Team %d"%(side-100) if side>=100 else "Seat %d"%(side+1)
