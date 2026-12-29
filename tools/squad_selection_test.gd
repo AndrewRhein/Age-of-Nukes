@@ -97,6 +97,20 @@ func check_crossing(g):
  check(g.squad_rings().size()==1,"Clipped a partially visible ring")
  g.units[4][3]=100.
  g.units[4][4]=10.
+ # A full 5 by 3 block has one exterior stroke. Its center has no ring.
+ var feet=[]
+ g.selected=[]
+ for i in 15:
+  var foot=Vector3(10+(i%5-2)*.76,0.,10+(floori(i/5.)-1)*.76)
+  feet.append(foot)
+  var unit=g.soldier(300+i,30,foot.x)
+  unit[4]=foot.z
+  g.selected.append(300+i)
+ check_outline(g,feet)
+ var center=g.screen(Vector2(10,10))
+ for v in g.squad_rings()[0]:
+  check(((v-center)*Vector2(1,2)).length()>24.,"Interior circle crossed the center file")
+ for i in 15:g.units.erase(300+i)
  g.selected=saved
 
 func _init():
@@ -127,6 +141,10 @@ func run():
  g.soldier(5,0,15.)
  g.soldier(6,7,11.,1)
  g.soldier(7,0,9.)[1]="tank"
+ g.hover=2
+ check_outline(g,[Vector3(10,0,10),Vector3(12,0,10)])
+ check(not g.selected,"Hover changed selection")
+ g.hover=-1
  g.choose(Vector2(2,0))
  check(g.selected==[2,1],"Click should preserve the first pick and expand only friendly members")
  g.deck.selection_rows()
@@ -202,7 +220,14 @@ func run():
  check(g.deck.group.size()==1 and g.deck.squad_totals[7].count==1,"Last survivor lost its card")
  g.choose(Vector2(6,0))
  g.deck.selection_rows()
- check(g.selected==[6] and not g.squad_rings() and not g.deck.squad_totals,"Enemy inspection should stay individual")
+ g.soldier(10,7,11.76,1)
+ check(g.selected==[6] and not g.deck.squad_totals,"Enemy inspection should stay individual")
+ check_outline(g,[Vector3(11,0,10),Vector3(11.76,0,10)])
+ g.units.erase(10)
+ check_outline(g,[Vector3(11,0,10)])
+ g.hover=2
+ check(g.squad_rings().size()==2,"Hover combined two owners or drew one circle per man")
+ g.hover=-1
  var hero=g.soldier(29,0,10.)
  hero[1]="president"
  g.selected=[29]

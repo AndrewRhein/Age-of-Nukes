@@ -12,7 +12,8 @@ import * as air from './airfields.mjs'
 import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
-import {STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
+import {prepareRanks,marchRank,dressRanks,SPACING as SQUAD_SPACING} from './ranks.mjs'
+import {passing,STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -58,7 +59,7 @@ function yieldsTo(unit,other,tick){
 // Heavy tanks run over enemy infantry.
 // How far a squad's soldier may stray from the middle of its squad, in
 // tiles, and how far apart soldiers stand in a squad's block.
-const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1,SQUAD_SPACING=.76
+const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
 const PIVOT=1.3,PIVOT_RATE=.26
@@ -532,6 +533,7 @@ export class World{
     const goal=a.job==='attack'?this.ids[a.target]:this.ids[a.foe]||a.dest||focus
     // Stop the rear rank at weapon range. The front takes another
     // rank or two of ground, so it does not screen its own teammates.
+    if(focus)a.halt=null
     a.closeRanks=0
     if(focus&&goal===focus){
      const forward=((a.x-cx)*(focus.x-cx)+(a.y-cy)*(focus.y-cy))/Math.max(.1,nearest)
@@ -539,10 +541,19 @@ export class World{
     }
     a.rankPace=1
     if(!goal)continue
+    // Pace a detour along the actual path. A rear file may be closer
+    // to the final click even though it is behind at the current bend.
+    if(a.march&&a.path?.length&&goal===a.dest){
+     const j=a.path[0],vx=j%N+.5-a.x,vy=(j/N|0)+.5-a.y
+     const lead=((a.x-cx)*vx+(a.y-cy)*vy)/Math.max(.1,Math.hypot(vx,vy))
+     a.rankPace=clamp(1-(lead-.86)*.75,.32,1)
+     continue
+    }
     const len=Math.max(.1,Math.hypot(goal.x-cx,goal.y-cy))
     const lead=((a.x-cx)*(goal.x-cx)+(a.y-cy)*(goal.y-cy))/len
     if(lead>1.15&&len>1)a.rankPace=clamp(1-(lead-1.15)*.66,.45,1)
    }
+   if(!focus&&!marching)dressRanks(this,m,cx,cy,N)
    // Most squads are in formation. Skip the pairwise search in that case.
    if(!m.some(a=>(a.x-cx)**2+(a.y-cy)**2>SQUAD_LEASH**2))continue
    // The soldier standing nearest the rest marks where most of the squad
@@ -1003,7 +1014,12 @@ export class World{
    return !gate.locked||u.x!==undefined&&this.block[cell(u.x,u.y)]===gate.id
  }
  // Units that reach their formation slot turn to face the formation.
- idle(u){u.stallAt=0;u.stalls=0;u.turnTo=(u.job==='move'||u.job==='advance')&&u.facing!=null&&u.dest&&Math.hypot(u.dest.x-u.x,u.dest.y-u.y)<2.5?u.facing:null;u.facing=null;if(u.trade)u.trade=null;u.piled=0;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.convoy=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){
+ if(u.sq){
+  if(u.facing!=null)u.rankFacing=u.facing
+  u.halt=null;u.rankStep=null;u.laneCheck=null;u.arrival=null
+ }
+ u.stallAt=0;u.stalls=0;u.turnTo=(u.job==='move'||u.job==='advance')&&u.facing!=null&&u.dest&&Math.hypot(u.dest.x-u.x,u.dest.y-u.y)<2.5?u.facing:null;u.facing=null;if(u.trade)u.trade=null;u.piled=0;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.convoy=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  if(u.k==='worker'&&o?.k==='field'&&o.i===u.i&&!o.build&&o.hp===o.max&&!claimField(this,u,o))return
@@ -1223,6 +1239,19 @@ export class World{
    const path=this.route(u,o,Math.max(range,.72),false,crewTraffic(this,u,N))
    if(path.length){u.march=null;u.approach=null;u.path=path;u.segment=false;u.routeId=o.id;u.repath=this.tick+1200}
   }
+ }
+ if(u.sq&&u.facing!=null&&o===u.dest){
+  // A parked hull or held line may occupy the exact slot. Stop nearby
+  // after two seconds without getting closer, even if we can sidestep.
+  const gap=dist(u,o)
+  if(gap>2.2)u.arrival=null
+  else if(!u.arrival||gap<u.arrival.best-.06)u.arrival={best:gap,tick:this.tick}
+  else if(this.tick-u.arrival.tick>=20)return false
+ }
+ if(u.rankStep&&o===u.dest){
+  const road=this.ids[this.fields[cell(u.x,u.y)]]
+  const speed=pace(this,u,d.speed)/T*(road?.k==='road'&&!road.build?1.35:1)
+  if(marchRank(this,u,N,speed))return true
  }
  if(u.march){
   if(u.approach&&u.approach.version!==this.layout){u.approach=null;u.path=null}
@@ -1728,7 +1757,7 @@ export class World{
   }
  }else if(moving&&(!target||swivel&&u.job==='move')){
   // A fixed wing overflies a waypoint rather than stopping on it.
-  if(dist(u,u.dest)<(air.fixed(u.k)?1.2:d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
+  if(dist(u,u.dest)<(air.fixed(u.k)?1.2:d.air?.72:u.rankStep?.015:.46)||!this.moveTo(u,u.dest))this.idle(u)
  }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
  else if(u.coverBase&&u.job==='idle'&&!target&&!u.escort)air.coverBase(this,u)
  if(swivel){
@@ -1895,6 +1924,7 @@ export class World{
  scorpion.warn(this)
  frontier.wildlife(this)
  indexTraffic(this,N)
+ prepareRanks(this,N)
  for(let o of this.active)if(o.hp>0){
   if(!types[o.k].sea||types[o.k].buoy){
    const busy=o.busy
@@ -1960,7 +1990,7 @@ export class World{
  let dx=a.x-b.x,dy=a.y-b.y;if(!dx&&!dy)dx=.1;
  // Most broad-phase pairs cannot touch even nose to nose. Test only
  // after earlier corrections, then share the exact gap for both hulls.
- const clearance=a.move||b.move?.94:.72
+ const clearance=a.move||b.move?(passing(a,b)?.54:.94):.72
  const max=(a.radius+b.radius+(a.ext||0)+(b.ext||0))*clearance+.00001
  if(dx*dx+dy*dy>max*max)continue
  const gap=Math.hypot(dx,dy),limit=(reach(a,-dx,-dy,gap)+reach(b,dx,dy,gap))*clearance

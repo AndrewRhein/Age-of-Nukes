@@ -170,6 +170,9 @@ Keep these open until verified in the private PC launcher.
 
 ### Rifle squads
 
+- [x] Check 5 × 3 ranks in simulation during diagonal marches, head-on crossings, a one-tile breach and Stop. Check one outline per squad on hover, selection and enemy inspection in the headless client.
+- [ ] In the PC launcher, check the white perimeter at normal zoom and on bridges. Send two friendly squads through one another, then stop one just beyond a gap. Check for circling, flickering or individual foot rings.
+
 - [ ] Treat a rifle squad as one selectable unit with one enclosing ring inspired by BFME2. Cover clicking, box selection, orders and the selection panel.
 - [ ] Keep riflemen together through moves, turns, obstacles and combat. Individual soldiers still move, shoot, take damage and die independently.
 

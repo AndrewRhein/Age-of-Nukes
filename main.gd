@@ -8,6 +8,7 @@ const FADE=Color("a2b7bf")
 var world=Node3D.new()
 var camera=Camera3D.new()
 var hud=Control.new()
+var squad_floor:Node2D
 # The match panel's own canvases, over the field's: see draw_panel in command.gd.
 var chart=Control.new()
 var dash=Control.new()
@@ -176,6 +177,9 @@ func _ready():
  camera.far=700
  var layer=CanvasLayer.new()
  add_child(layer)
+ squad_floor=Node2D.new()
+ layer.add_child(squad_floor)
+ squad_floor.draw.connect(draw_squad_floor)
  layer.add_child(hud)
  glass=SubViewport.new()
  pane=TextureRect.new()
@@ -475,6 +479,10 @@ func receive(p):
   results_tab=-1
   if is_instance_valid(guide):guide.queue_free()
   vis.battlefield(p)
+  if squad_floor:
+   squad_floor.material=ShaderMaterial.new()
+   squad_floor.material.shader=preload("res://squad_floor.gdshader")
+   squad_floor.material.set_shader_parameter("units",vis.outlines.mask.get_texture())
   for ridge in p.get("cliffs",[]):preload("res://figures.gd").new().ridge(world,ridge)
   index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
@@ -908,6 +916,9 @@ func _process(dt):
   poll-=dt
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
   if lobby_stale:refresh_lobby()
+ if squad_floor:
+  squad_floor.visible=page=="game" and not state.is_empty()
+  if squad_floor.visible:squad_floor.queue_redraw()
  if page=="game" and state:
   var delta=Vector2.ZERO
   if results_tab<0 and not chatting and not showing_menu and not deck.tree_open and not desk.page:
@@ -2909,20 +2920,33 @@ func draw_order_mark(mark):
 # while the camera pans, even when soldiers stand on different bridge tiles.
 var squad_rim=PackedVector2Array()
 var rim_zoom=0.
+# Hover and inspection outline a squad without changing selection, orders
+# or health bars. Only use members in the current visibility snapshot.
 func squad_rings():
  var rings=[]
- if not selected:return rings
+ var extra={}
+ if units.has(hover) and squad_of(units[hover]) and hover not in selected:
+  extra[Vector2i(int(units[hover][2]),squad_of(units[hover]))]=true
+ for id in selected:
+  var u=units.get(id)
+  if u and not own(u) and squad_of(u):extra[Vector2i(int(u[2]),squad_of(u))]=true
+ if not selected and not extra:return rings
  var radius=.38*20.*sqrt(2.)*zoom
  if rim_zoom!=zoom:
   rim_zoom=zoom
   squad_rim.resize(16)
   for i in 16:squad_rim[i]=Vector2.from_angle(i*TAU/16.)*Vector2(radius,radius*.5)
  var groups_by_id={}
- for id in selected:
+ var ids=selected
+ if extra:
+  ids=selected.duplicate()
+  for id in units:
+   var row=units[id]
+   if squad_of(row) and extra.has(Vector2i(int(row[2]),squad_of(row))) and id not in selected:ids.append(id)
+ for id in ids:
   var u=units.get(id)
-  if not u or not own(u):continue
-  var sq=squad_of(u)
-  if not sq:continue
+  if not u or not squad_of(u):continue
+  var sq=Vector2i(int(u[2]),squad_of(u))
   if not groups_by_id.has(sq):groups_by_id[sq]=PackedVector2Array()
   var rig=vis.objs.get(id)
   var p=rig.get("place") if rig else null
@@ -2952,8 +2976,39 @@ func squad_rings():
   if count>1 and outer[0]==outer[-1]:count-=1
   for i in count:
    for offset in squad_rim:edge.append(outer[i]+offset)
-  rings.append(Geometry2D.convex_hull(edge))
+  rings.append(squad_outline(Geometry2D.convex_hull(edge),points,radius))
  return rings
+
+# Follow the outside arcs of adjacent feet. Pull the long tangents inward
+# slightly between boots, never farther than the nearest foot allows.
+# Even when the squad opens up, this stays a single closed outline.
+func squad_outline(hull,feet,radius):
+ if feet.size()<2 or radius<6.:return hull
+ var edge=PackedVector2Array()
+ var stretch=Vector2(1.,2.)
+ for i in range(1,hull.size()):
+  edge.append(hull[i-1])
+  var a=hull[i-1]*stretch
+  var line=hull[i]*stretch-a
+  var length=line.length()
+  if length<radius*.7:continue
+  var normal=line.orthogonal()/length
+  if normal.dot(feet[0]*stretch-a)<0:normal=-normal
+  var steps=mini(64,ceili(length/(radius*.32)))
+  for j in range(1,steps):
+   var p=a+line*(float(j)/steps)
+   var nearest=radius*radius*1.5
+   for foot in feet:nearest=minf(nearest,p.distance_squared_to(foot*stretch))
+   var inset=clampf(sqrt(nearest)-radius,0.,radius*.21)
+   edge.append((p+normal*inset)/stretch)
+ edge.append(hull[-1])
+ return edge
+
+func draw_squad_floor():
+ for edge in squad_rings():
+  if edge.size()<3:continue
+  squad_floor.draw_polyline(edge,Color("15241d99"),3.5,true)
+  squad_floor.draw_polyline(edge,Color("fffff3ed"),1.6,true)
 
 func paint():
  if not db:return
@@ -3026,10 +3081,6 @@ func paint():
  # Avoid scanning the entire army once per visible rig. Small selections
  # and nearly empty views are cheaper to check directly.
  var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
- for edge in squad_rings():
-  if edge.size()<3:continue
-  hud.draw_polyline(edge,Color("15241d99"),3.5,true)
-  hud.draw_polyline(edge,Color("fffff3ed"),1.6,true)
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
@@ -3056,7 +3107,7 @@ func paint():
     hud.draw_dashed_line(anchor,to,GOLD,1.2,7.)
     hud.draw_circle(to,4,GOLD)
     anchor=to
-  if (sel or id==hover) and not batched and not (sel and own(u) and squad_of(u)):
+  if (sel or id==hover) and not batched and not squad_of(u):
    if b:
     if Diagonal.slope(u):
      for center in Diagonal.cells(u):diamond(center,Vector2.ONE,Color("f5efd995"))

@@ -127,7 +127,7 @@ for(const count of [15,9]){
   }
  }
  assert.equal(crossing.size,1,'the squad split around opposite sides of the wall')
- assert(worst<5,'squad spread through obstacle and turns: '+worst)
+ assert(worst<2.8,'squad spread through obstacle and turns: '+worst)
  assert(m.every(u=>u.job==='idle'&&Math.hypot(u.x-60,u.y-140)<3),'did not finish both queued turns')
  f.command(0,{kind:'delete',ids:[m[2].id]})
  assert.equal(m[2].hp,0)
@@ -182,4 +182,59 @@ for(const manual of [false,true]){
  assert(max<2.8,'Open-ground formation spread '+max)
  assert(line.every(u=>u.fired>0),'The back ranks never reached firing range')
  console.log('Pass: all fifteen riflemen fired on',manual?'direct attack':'attack-move','with max radius',max.toFixed(2))
+}
+
+// Measure against the assigned slot relative to the moving center, not
+// just the squad's radius. A ball of soldiers can be tight but out of rank.
+function slotError(m){
+ const dx=m.reduce((s,u)=>s+u.dest.x-u.x,0)/m.length
+ const dy=m.reduce((s,u)=>s+u.dest.y-u.y,0)/m.length
+ return Math.max(...m.map(u=>Math.hypot(u.dest.x-u.x-dx,u.dest.y-u.y-dy)))
+}
+for(const mode of ['diagonal','crossing','breach','halt','occupied']){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ if(mode==='breach')for(let y=88;y<112;y++)if(y!==100)f.add(0,'reinforced',70.5,y+.5)
+ function make(x){
+  const sq=f.newSquad()
+  return Array.from({length:15},(_,n)=>Object.assign(f.add(0,'rifle',x+(n%3-1)*.76,100+((n/3|0)-2)*.76),{sq,stance:'passive'}))
+ }
+ const a=make(40),groups=[a]
+ if(mode==='crossing')groups.push(make(100))
+ const tank=mode==='occupied'?Object.assign(f.add(0,'tank',100,100),{braced:true}):null
+ f.recount()
+ groups.forEach((m,i)=>f.command(0,{kind:'go',ids:[m[0].id],x:i?4000:10000,y:mode==='diagonal'?13800:10000}))
+ let peak=0,haltX
+ for(let t=0;t<320;t++){
+  if(t===77&&mode==='halt'){
+   // Simulate a few men deflected by passing traffic just before Stop.
+   a[0].x-=.38;a[4].y-=.28;a[9].x+=.24
+   haltX=a.reduce((s,u)=>s+u.x,0)/a.length
+   f.command(0,{kind:'stop',ids:[a[0].id]})
+  }
+  f.step()
+  for(const m of groups){
+   if(t>=25)peak=Math.max(peak,slotError(m))
+   if(mode==='breach')for(const u of m)if(Math.floor(u.x)===70)assert.equal(Math.floor(u.y),100,'cut through wall')
+  }
+ }
+ for(const m of groups){
+  assert(m.every(u=>u.job==='idle'&&!u.move),'stuck in '+mode)
+  if(tank){
+   assert.deepEqual([tank.x,tank.y],[100,100],'shoved a braced tank')
+   assert(m.every(u=>Math.hypot(u.x-tank.x,u.y-tank.y)<2.5),'did not settle around tank')
+   continue
+  }
+  if(mode==='halt'){
+   assert(Math.abs(m.reduce((s,u)=>s+u.x,0)/m.length-haltX)<.025,'halt drifted')
+   assert(m.every(u=>u.braced&&Math.abs(u.angle)<.001),'lost facing or stop order')
+  }else assert(m.every(u=>Math.hypot(u.dest.x-u.x,u.dest.y-u.y)<.04),'missed slots after '+mode)
+  assert(slotError(m)<.025,'did not close ranks after '+mode)
+ }
+ if(mode==='diagonal'||mode==='crossing')assert(peak<.35,'lost rank during '+mode+': '+peak)
+ const settled=a.map(u=>[u.x,u.y])
+ run(f,30)
+ assert.deepEqual(a.map(u=>[u.x,u.y]),settled,'idle jitter')
+ console.log('Pass:',mode,'max slot error',peak.toFixed(3),'final',slotError(a).toFixed(3))
 }

@@ -565,7 +565,7 @@ func mark(rig,u):
  if p.mark<0:p.mark=marks.take()
  marks.mesh.set_instance_transform(p.mark,Transform3D(p.frame.basis,Vector3.ZERO))
  # Keep each health bar. The HUD draws one ring around the whole squad.
- var ring=not (int(u[2])==home_seat and u.size()>36 and u[36])
+ var ring=not (u.size()>36 and u[36])
  marks.mesh.set_instance_custom_data(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(ring)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
 
 func choose(ids,seat):
