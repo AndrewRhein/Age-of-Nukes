@@ -47,11 +47,12 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
+const SeatWorkers=preload("res://seat_workers.gd")
 const SeatResources=preload("res://seat_resources.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 var match_presets=MatchPresets.slots([])
@@ -1275,13 +1276,15 @@ func setup_rule_summary(saved):
  return rule
 
 func setup_handicap_summary(saved):
- if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty():return ""
+ if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty():return ""
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
  if mode in [2,3,4,DEATH_MATCH]:return " · Handicaps ignored in this mode"
  var active=saved.seats.slice(0,int(saved.count))
  var count=SeatResources.ordered(saved.seatResources,active).filter(func(v):return v!=SeatResources.NORMAL).size()
  var targets=SeatAiTargets.ordered(saved.get("aiTargets",{}),active,watching).filter(func(v):return v!=0).size()
+ var workers=SeatWorkers.ordered(saved.get("seatWorkers",{}),active).filter(func(v):return v!=0).size()
  var parts=[]
+ if workers:parts.append("%d starting workforce overrides"%workers)
  if count:parts.append("%d active resource handicaps"%count)
  if targets:parts.append("%d AI targets"%targets)
  return " · "+" · ".join(parts) if parts else " · Handicaps saved for inactive seats"
@@ -1509,6 +1512,7 @@ func options_ui():
   profile.seats=[]
   profile.seatResources={}
   profile.aiTargets={}
+  profile.seatWorkers={}
   save_profile()
   options_ui())
  menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
@@ -1766,6 +1770,7 @@ func set_color(v,i):
  if not in_room():
   SeatResources.swap(profile.seatResources,int(seats[i].color),v)
   SeatAiTargets.swap(profile.aiTargets,int(seats[i].color),v)
+  SeatWorkers.swap(profile.seatWorkers,int(seats[i].color),v)
  for j in seats.size():
   if j!=i and int(seats[j].color)==v:seats[j].color=seats[i].color
  seats[i].color=v
@@ -1910,6 +1915,8 @@ func settings_panel():
 
 # Advanced local setup. A draft never changes the real profile until Save.
 var handicap_draft={}
+var seat_workers_draft={}
+var seat_workers_picker
 var ai_target_draft={}
 var ai_target_picker
 var ai_target_feedback
@@ -1937,6 +1944,8 @@ func handicap_names():
   var role="You" if i==0 and not watching else "Computer"
   var aim=SeatAiTargets.target(ai_target_draft.get(str(seat.color),0))
   var tag="" if role=="You" else " · AI "+(str(aim) if aim else "Auto")
+  var workforce=SeatWorkers.target(seat_workers_draft.get(str(seat.color),0))
+  if workforce:tag+=" · %d workers"%workforce
   names.append("%d · %s · %s · %s · %d%%"%[i+1,role,db.nations[seat.civ][0],COLOR_NAMES[seat.color],value]+tag)
  return names
 
@@ -1945,6 +1954,7 @@ func open_handicaps():
  handicap_count=seat_count()
  handicap_draft=SeatResources.normalized(profile.seatResources)
  ai_target_draft=SeatAiTargets.normalized(profile.aiTargets)
+ seat_workers_draft=SeatWorkers.normalized(profile.seatWorkers)
  handicap_seat=0
  handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
  handicaps_ui()
@@ -1996,13 +2006,19 @@ func ai_target_changed(i):
  handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
  ai_target_update_feedback()
 
+func seat_workers_changed(i):
+ SeatWorkers.assign(seat_workers_draft,handicap_color(),SeatWorkers.OPTIONS[i])
+ handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
+
 func handicap_reset(all=false):
  if all:
   handicap_draft={}
   ai_target_draft={}
+  seat_workers_draft={}
  else:
   SeatResources.assign(handicap_draft,handicap_color(),100)
   SeatAiTargets.assign(ai_target_draft,handicap_color(),0)
+  SeatWorkers.assign(seat_workers_draft,handicap_color(),0)
  handicap_input="100"
  handicaps_ui()
 
@@ -2010,15 +2026,16 @@ func save_handicaps():
  if SeatResources.parse(handicap_input)<0:return
  profile.seatResources=SeatResources.normalized(handicap_draft)
  profile.aiTargets=SeatAiTargets.normalized(ai_target_draft)
+ profile.seatWorkers=SeatWorkers.normalized(seat_workers_draft)
  setup_ui()
 
 func handicaps_ui():
  page="handicaps"
  clear()
  var x=size.x*.5-340
- var y=size.y*.5-240
+ var y=size.y*.5-292
  heading("Local scenario handicaps",x+20,y+12,640,36,HORIZONTAL_ALIGNMENT_CENTER)
- label("Starting supplies and computer population targets for Solo and Watch.",x+26,y+58,628,26,15,FADE)
+ label("Starting supplies, civilian workforce and AI growth for Solo and Watch.",x+26,y+58,628,26,15,FADE)
  label("Scripted and online matches stay unchanged. Targets do not grant resources.",x+26,y+86,628,24,13,FADE)
  label("Player",x+26,y+132,628,24,15,GOLD)
  handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+158,628,handicap_select,38)
@@ -2038,8 +2055,13 @@ func handicaps_ui():
  ai_target_picker.tooltip_text="AI training and housing planning target, capped by match population. Automatic keeps the existing seat-count scaling."
  ai_target_feedback=label("",x+26,y+355,628,24,13,FADE)
  ai_target_summary=label("",x+26,y+380,628,24,13,FADE)
- button("Cancel",x+328,y+421,144,44,setup_ui)
- handicap_save=button("Save handicaps",x+484,y+421,170,44,save_handicaps,true)
+ label("Starting workers",x+26,y+413,244,38,16,LIGHT)
+ var workforce=SeatWorkers.target(seat_workers_draft.get(str(handicap_color()),0))
+ seat_workers_picker=choice(SeatWorkers.OPTIONS.map(func(n):return str(n) if n else "Automatic (8)"),SeatWorkers.OPTIONS.find(workforce),x+280,y+413,220,seat_workers_changed,38)
+ seat_workers_picker.tooltip_text="Initial civilian workers only. Higher counts are limited by ordinary housing and legal HQ exits."
+ label("Additional workers require ordinary housing and available HQ exits.",x+26,y+456,628,24,13,FADE)
+ button("Cancel",x+328,y+503,144,44,setup_ui)
+ handicap_save=button("Save handicaps",x+484,y+503,170,44,save_handicaps,true)
  handicap_update_feedback()
 
 func start_setup():
@@ -2215,6 +2237,8 @@ func play(city,stress,conquest=false,front=false,mode=0):
    if rates.any(func(v):return v!=SeatResources.NORMAL):options.handicaps=rates
    var targets=SeatAiTargets.ordered(profile.aiTargets,options.seats,viewing)
    if targets.any(func(v):return v!=0):options.aiTargets=targets
+   var workforces=SeatWorkers.ordered(profile.seatWorkers,options.seats)
+   if workforces.any(func(v):return v!=0):options.seatWorkers=workforces
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true

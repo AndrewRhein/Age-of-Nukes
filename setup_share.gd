@@ -4,6 +4,7 @@ extends RefCounted
 const Presets=preload("res://match_presets.gd")
 const MapSeed=preload("res://map_seed.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
+const SeatWorkers=preload("res://seat_workers.gd")
 const FORMAT="AgeOfNukesSetup"
 const VERSION=1
 const MAX_CODE_LENGTH=8192
@@ -41,6 +42,7 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
  # earlier version-1 codes, and must not be silently lost on older clients.
  if data is Dictionary and data.has("seatResources"):keys.append("seatResources")
  if data is Dictionary and data.has("aiTargets"):keys.append("aiTargets")
+ if data is Dictionary and data.has("seatWorkers"):keys.append("seatWorkers")
  if not exact_keys(data,keys):return invalid("Setup is missing rules or contains unexpected fields.")
  var handicaps=data.get("seatResources",{})
  if not handicaps is Dictionary or handicaps.size()>limits.count:return invalid("Invalid starting-resource handicaps.")
@@ -58,6 +60,14 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
   if ai[key]!=0:targets[key]=int(ai[key])
  if not targets.is_empty() and not defaults.has("aiTargets"):return invalid("This version does not support AI population targets.")
  if defaults.has("aiTargets"):data.aiTargets=targets
+ var workers=data.get("seatWorkers",{})
+ if not workers is Dictionary or workers.size()>limits.count:return invalid("Invalid starting workforce.")
+ var workforce={}
+ for key in workers:
+  if not key is String or not key.is_valid_int() or key!=str(int(key)) or int(key)<0 or int(key)>=limits.count or not whole(workers[key],0,20) or not int(workers[key]) in SeatWorkers.OPTIONS:return invalid("Invalid starting worker count.")
+  if workers[key]!=0:workforce[key]=int(workers[key])
+ if not workforce.is_empty() and not defaults.has("seatWorkers"):return invalid("This version does not support starting workforce.")
+ if defaults.has("seatWorkers"):data.seatWorkers=workforce
  for k in Presets.KEYS:
   # Legacy numeric positions may differ across installations. Stable names
   # resolve them below, including a removed map/nation; bounds still apply.

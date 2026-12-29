@@ -1,6 +1,6 @@
 import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
-import {percent as handicapPercent,localHandicaps} from './handicaps.mjs'
+import {percent as handicapPercent,localHandicaps,workerTarget} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
 import {mentorDelivery,mentorPulse,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -183,6 +183,33 @@ export class World{
    if(!this.spawn(p.hq,'president'))throw Error('No opening hero exit for seat '+p.id)
   }
   this.recount()
+ }
+ // The normal opening (including hero) is already built. Optional local
+ // workforce adjustments never change the ordinary opening's RNG, stock,
+ // or other units. No additional worker is forced into blocked ground.
+ if(localHandicaps(room)&&Array.isArray(room.seatWorkers)){
+  for(const p of this.players){
+   const target=workerTarget(room.seatWorkers[p.id])
+   if(!target)continue
+   const god=p.god
+   if(god)this.godMode(p,false)
+   const workers=this.owned.filter(o=>o.i===p.id&&o.k==='worker')
+   if(target<workers.length){
+    const removed=new Set(workers.slice(target).map(o=>o.id))
+    this.owned=this.owned.filter(o=>!removed.has(o.id))
+    this.objs=this.objs.filter(o=>!removed.has(o.id))
+    for(const id of removed)delete this.ids[id]
+    this.recount()
+   }else{
+    for(let n=workers.length;n<target&&p.used+(types.worker.pop||1)<=p.cap;n++){
+     if(!this.spawn(p.hq,'worker',false,true))break
+     this.recount()
+    }
+   }
+   // This is the first actual population, not a training or loss event.
+   p.record.peak=p.used
+   if(god)this.godMode(p,true)
+  }
  }
  frontier.populate(this)
  this.timeline=[];this.interval=300;sample(this)
@@ -400,9 +427,9 @@ export class World{
  if((k==='road'||k==='bridge')&&!unfinished)this.roadVersion++
  return o
  }
- spawn(a,k,probe=false){
+ spawn(a,k,probe=false,opening=false){
  // A pure probe exists only for civilian repeat recruitment.
- if(probe&&k!=='worker')return null
+ if((probe||opening)&&k!=='worker')return null
  let d=types[k],z=a.size/2;
  if(air.fixed(k))return air.commission(this,a,k)
  if(d.air){
@@ -431,7 +458,7 @@ export class World{
   }))continue
   if(blockers.some(o=>types[o.k].sea&&Math.hypot(o.x-x,o.y-y)<radius+2.4))continue
  }
- if(x>1&&y>1&&x<N-1&&y<N-1&&!this.block[j]&&this.land[j]===+!d.sea&&
+ if(x>1&&y>1&&x<N-1&&y<N-1&&!this.block[j]&&(!opening||!this.fields[j]&&!this.oilLand[j])&&this.land[j]===+!d.sea&&
     !blockers.some(o=>Math.abs(o.x-x)<2.5&&Math.abs(o.y-y)<2.5&&
       Math.hypot(o.x-x,o.y-y)<(d.armor||d.sea?2.1:types[o.k].armor?1.4:.85))){
  // An immediate neighbor already shares a face with the building.
