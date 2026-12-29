@@ -384,7 +384,7 @@ func mouse(e):
  return page!=""
 
 func powerbook_action(key,action):
- if page!="powerbook" or not PowerbookUI.available(g) or not key in PowerbookUI.KEYS or not action in ["unlock","cast"]:return
+ if page!="powerbook" or not PowerbookUI.available(g) or g.state.powerbook.get("readOnly",false) or not key in PowerbookUI.EXPANDED_KEYS or not action in ["unlock","cast"]:return
  var d=g.state.powerbook.powers.get(key,{})
  if d.is_empty() or str(d.get("unlockBlocked" if action=="unlock" else "castBlocked","Unavailable"))!="":return
  g.send({"op":"command","data":{"kind":"powerbook","what":action+":"+key,"ids":[],"x":0,"y":0,"target":0}})
@@ -493,7 +493,11 @@ func draw():
   return
  # The public countdown moves below placement hints on narrow screens.
  if g.state.has("hill") or g.state.has("wonder"):regions.append([objective_area,["objective"]])
- if g.watch.on():return
+ if g.watch.on():
+  if PowerbookUI.available(g):
+   var data=g.state.powerbook
+   button(PowerbookUI.strip_rect(g),"AI Powerbook  •  %d Influence"%data.points,["page","powerbook"],data.points>0,13)
+  return
  var x=g.size.x-299
  g.box(x,40,287,31,INK)
  if g.state.has("commandFocus") or g.state.has("hill") or g.state.has("wonder"):
@@ -1222,13 +1226,13 @@ func manual_sections()->Array:
    ["FREIGHT","Ctrl+T opens your private freight routes. Select, locate or return to a route’s home terminal without issuing movement orders."],
    ["DEPOT ANNEX","In Standard Solo, each completed barn, lumberyard or mining camp can add one permanent extra delivery resource. Choose the annex, pay its installation, then workers may use the reachable camp normally."],
    ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."],
-   ["POWERBOOK","In Standard Solo, open Powerbook beneath the match objective. Genuine raw worker deliveries earn Influence. Unlock powers permanently, then cast on game-time cooldowns; the book explains each effect."]]},
+   ["POWERBOOK","In Standard Solo, open Powerbook beneath the match objective. Genuine raw worker deliveries earn Influence. Unlock powers permanently, then cast on game-time cooldowns. Advanced match settings offer Expanded Powerbook for every seat in Standard Solo/Watch; Watch is read-only."]]},
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],
    ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
    ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
    ["HOUSING BLOCKS","In Standard Solo, choose House or Apartment complex and Ctrl-drag a block of up to 16 sites. Leave one-tile lanes; all sites must be clear and affordable. Shift queues the block."],
-   ["INVOKER","Standard Solo fantasy option: install a Sanctuary Charter at a University, then train one Invoker. Personal Faith recovers over time. Lantern Hush and Stonewake require concentration, affect civilian entities on both sides, and spare protected areas."],
+   ["INVOKER","Standard Solo fantasy option: install a Sanctuary Charter at a University, then train one Invoker. Personal Faith recovers over time. Lantern Hush slows labor; Stonewake weakens civilian sites; Tidemirror slows fishing and handling on water; Mending Light restores your own completed civilian sites. All require concentration and spare Sanctuary areas. Archive research extends protection and doubles nearby Faith recharge."],
    ["HERO","Use %s or the hero portrait. Nearby civilian deliveries develop leadership; resting leadership supports the economy. Community Workday becomes available at level two."%Hotkeys.label(g,"hero")],
    ["AIR","Select the airfield to use its existing individual or group controls and automatic return/service. Click Traffic on the airfield roster or use Airfield traffic in this tab to inspect all current own assigned berths, reserved orders and reported runway phases. Locate only; no flight orders."],
    ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."]]},

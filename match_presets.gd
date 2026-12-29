@@ -7,6 +7,7 @@ const SeatEras=preload("res://seat_eras.gd")
 const DepositAbundance=preload("res://deposit_abundance.gd")
 const GatherPace=preload("res://gather_pace.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
+const SeatAiEconomy=preload("res://seat_ai_economy.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
 const SLOT_COUNT=6
 const NAME_LIMIT=32
@@ -22,6 +23,7 @@ static func normalize(source,defaults,limits):
   settings[k]=number(data.get(k),defaults[k],2 if k=="count" else 0,limits[k]-1 if k!="count" else limits[k])
  var cheat=data.get("god",false)
  settings.god=cheat if cheat is bool else false
+ if defaults.has("expandedPowerbook"):settings.expandedPowerbook=data.get("expandedPowerbook",false)==true if data.get("expandedPowerbook",false) is bool else false
  # Explicit zero remains "0"; legacy or invalid values remain random.
  settings.map_seed=MapSeed.normalized(data.get("map_seed",""))
  # In earlier profiles/presets an absent deadline means no secondary clock.
@@ -31,6 +33,7 @@ static func normalize(source,defaults,limits):
  settings.seatWorkers=SeatWorkers.normalized(data.get("seatWorkers",{}))
  settings.seatEras=SeatEras.normalized(data.get("seatEras",{}))
  settings.aiTargets=SeatAiTargets.normalized(data.get("aiTargets",{}))
+ if defaults.has("aiEconomy"):settings.aiEconomy=SeatAiEconomy.normalized(data.get("aiEconomy",{}))
  settings.gatherPace=GatherPace.normalized(data.get("gatherPace",GatherPace.NORMAL))
  settings.depositAbundance=DepositAbundance.normalized(data.get("depositAbundance",DepositAbundance.NORMAL))
  var seats=data.get("seats",[])

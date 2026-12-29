@@ -53,7 +53,7 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"depositAbundance":100,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"aiEconomy":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"depositAbundance":100,"expandedPowerbook":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const Atmosphere=preload("res://atmosphere.gd")
@@ -68,6 +68,7 @@ const GatherPace=preload("res://gather_pace.gd")
 const SeatResources=preload("res://seat_resources.gd")
 const SeatEras=preload("res://seat_eras.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
+const SeatAiEconomy=preload("res://seat_ai_economy.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
 var terrain_surface="auto"
@@ -772,6 +773,8 @@ func dispatch_effects():
   var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
   var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t),"launcher":vis.launcher_length(f)}
   if session.stress:opts.stress=true
+  if f.k in ["guard","fort"] and f.has("from"):
+   opts.burst=vis.burst_socket.bind(int(f.from))
   if f.get("bomb",false):
    opts.style="bomb"
    opts.flight=.1*f.flight
@@ -1072,10 +1075,10 @@ func _process(dt):
    u[26]=[-1,-1,1,2,0][study_job]
   if k=="silo":u[14]=fposmod(visual_clock*10.,96.)
   vis.update(u,dt,visual_clock)
+  if db.types[k].get("b",false) and not vis.model_for(k,study_civ).get("flat",false):vis.objs[0].body.rotation.y=-spin
   if demo_windup>0.:
    demo_windup=maxf(0.,demo_windup-dt)
    launch_demo(k,1.-smoothstep(0.,.36,demo_windup),demo_windup==0.)
-  if db.types[k].get("b",false) and not vis.model_for(k,study_civ).get("flat",false):vis.objs[0].body.rotation.y=-spin
   vis.fx.advance(dt)
   hud.queue_redraw()
  if page in ["inspect","game"]:
@@ -1347,19 +1350,23 @@ func setup_handicap_summary(saved):
  var rate=GatherPace.normalized(saved.get("gatherPace",100))
  var eras=SeatEras.normalized(saved.get("seatEras",{}))
  var abundance=DepositAbundance.normalized(saved.get("depositAbundance",100))
- if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty() and eras.is_empty() and rate==GatherPace.NORMAL and abundance==DepositAbundance.NORMAL:return ""
+ if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("aiEconomy",{}).is_empty() and saved.get("seatWorkers",{}).is_empty() and eras.is_empty() and rate==GatherPace.NORMAL and abundance==DepositAbundance.NORMAL and not saved.get("expandedPowerbook",false):return ""
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
  if mode in [2,3,4,DEATH_MATCH]:return " · Handicaps ignored in this mode"
  var active=saved.seats.slice(0,int(saved.count))
  var count=SeatResources.ordered(saved.seatResources,active).filter(func(v):return v!=SeatResources.NORMAL).size()
  var targets=SeatAiTargets.ordered(saved.get("aiTargets",{}),active,watching).filter(func(v):return v!=0).size()
+ var economies=SeatAiEconomy.ordered(saved.get("aiEconomy",{}),active,watching).filter(func(v):return v!=0).size()
  var workers=SeatWorkers.ordered(saved.get("seatWorkers",{}),active).filter(func(v):return v!=0).size()
  var parts=[]
+ if saved.get("expandedPowerbook",false):parts.append("Expanded Powerbook: all seats" if mode==0 else "Expanded Powerbook saved (Standard only)")
  if workers:parts.append("%d starting workforce overrides"%workers)
  if rate!=GatherPace.NORMAL:parts.append("Worker gathering %d%%"%rate)
  if abundance!=DepositAbundance.NORMAL:parts.append("Deposit capacity %d%%"%abundance if mode==0 else "Deposit capacity saved (Standard only)")
  if count:parts.append("%d active resource handicaps"%count)
  if targets:parts.append("%d AI targets"%targets)
+ if economies:parts.append("%d AI economy preferences"%economies if mode==0 else "AI economy saved (Standard only)")
+ elif not saved.get("aiEconomy",{}).is_empty():parts.append("AI economy saved for inactive seats or Watch")
  var epoch_count=SeatEras.ordered(eras,active).filter(func(v):return v>=0).size()
  if epoch_count:parts.append("%d era overrides"%epoch_count if mode==0 else "Era overrides inactive")
  return " · "+" · ".join(parts) if parts else " · Handicaps saved for inactive seats"
@@ -1389,6 +1396,7 @@ func setup_details_text(saved,missing):
   var amount=SeatResources.percent(saved.seatResources.get(color,100))
   var workers=SeatWorkers.target(saved.get("seatWorkers",{}).get(color,0))
   var aim=SeatAiTargets.target(saved.get("aiTargets",{}).get(color,0))
+  var economy=SeatAiEconomy.choice(saved.get("aiEconomy",{}).get(color,0))
   var epoch=SeatEras.era(saved.get("seatEras",{}).get(color,SeatEras.INHERIT))
   var team="FFA" if not seat.team else "Team "+str(seat.team)
   var line="%d · %s · %s · %s · %s"%[i+1,role,nation,COLOR_NAMES[seat.color],team]
@@ -1396,6 +1404,7 @@ func setup_details_text(saved,missing):
   if workers:line+=" · %d starting workers"%workers
   if epoch>=0:line+=" · Epoch "+ERAS[epoch]
   if aim:line+=" · AI target %d%s"%[aim," (ignored in Solo)" if role=="You" else ""]
+  if economy:line+=" · "+SeatAiEconomy.NAMES[economy]+(" (ignored here)" if role=="You" or (int(saved.mode)!=0 and not (watching and int(saved.mode) in [2,4])) else "")
   lines.append(line)
  return "\n".join(lines)
 
@@ -1743,10 +1752,12 @@ func options_ui():
   profile.seats=[]
   profile.seatResources={}
   profile.aiTargets={}
+  profile.aiEconomy={}
   profile.seatWorkers={}
   profile.seatEras={}
   profile.gatherPace=GatherPace.NORMAL
   profile.depositAbundance=DepositAbundance.NORMAL
+  profile.expandedPowerbook=false
   save_profile()
   options_ui())
  menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
@@ -2084,6 +2095,7 @@ func set_color(v,i):
  if not in_room():
   SeatResources.swap(profile.seatResources,int(seats[i].color),v)
   SeatAiTargets.swap(profile.aiTargets,int(seats[i].color),v)
+  SeatAiEconomy.swap(profile.aiEconomy,int(seats[i].color),v)
   SeatWorkers.swap(profile.seatWorkers,int(seats[i].color),v)
   SeatEras.swap(profile.seatEras,int(seats[i].color),v)
  for j in seats.size():
@@ -2235,7 +2247,7 @@ func settings_panel():
   var active=advanced_override_count()
   var b=button("Advanced +%d"%active if active else "Advanced…",r.end.x-112,r.position.y+4,96,26,open_handicaps,active>0)
   b.add_theme_font_size_override("font_size",12)
-  b.tooltip_text="Advanced local settings · %d active overrides. Player: supplies, workforce, epoch, AI. Match-wide: gathering pace, deposit capacity."%active
+  b.tooltip_text="Advanced local settings · %d active overrides. Player: supplies, workforce, epoch, AI. AI economy: civilian priorities. Match-wide: gathering pace, deposit capacity, Powerbook."%active
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
@@ -2246,9 +2258,13 @@ var seat_workers_draft={}
 var seat_workers_picker
 var gather_pace_draft=GatherPace.NORMAL
 var deposit_abundance_draft=DepositAbundance.NORMAL
+var expanded_powerbook_draft=false
 var deposit_abundance_picker
 var gather_pace_picker
 var ai_target_draft={}
+var ai_economy_draft={}
+var ai_economy_picker
+var ai_economy_feedback
 var ai_target_picker
 var seat_era_draft={}
 var seat_era_picker
@@ -2263,7 +2279,7 @@ var handicap_picker
 var handicap_feedback
 var handicap_summary
 var handicap_save
-var handicap_tab=0 # 0 Player settings, 1 Match-wide settings
+var handicap_tab=0 # 0 Player settings, 1 Match-wide settings, 2 AI economy
 var handicap_warning
 
 func local_handicap_control():
@@ -2274,13 +2290,15 @@ func advanced_override_count():
  var n=SeatResources.ordered(profile.seatResources,active).filter(func(v):return v!=100).size()
  n+=SeatWorkers.ordered(profile.seatWorkers,active).filter(func(v):return v!=0).size()
  n+=SeatAiTargets.ordered(profile.aiTargets,active,watching).filter(func(v):return v!=0).size()
+ if standard_deposit_control():n+=SeatAiEconomy.ordered(profile.aiEconomy,active,watching).filter(func(v):return v!=0).size()
  if local_era_control():n+=SeatEras.ordered(profile.seatEras,active).filter(func(v):return v>=0).size()
  if GatherPace.normalized(profile.gatherPace)!=GatherPace.NORMAL:n+=1
  if standard_deposit_control() and DepositAbundance.normalized(profile.depositAbundance)!=DepositAbundance.NORMAL:n+=1
+ if standard_deposit_control() and profile.expandedPowerbook:n+=1
  return n
 
 func select_handicap_tab(tab):
- if page!="handicaps" or tab not in [0,1] or tab==handicap_tab:return
+ if page!="handicaps" or tab not in [0,1,2] or tab==handicap_tab:return
  handicap_tab=tab
  handicaps_ui()
 
@@ -2304,15 +2322,26 @@ func handicap_names():
   names.append("%d · %s · %s · %s · %d%%"%[i+1,role,db.nations[seat.civ][0],COLOR_NAMES[seat.color],value]+tag)
  return names
 
+func ai_economy_names():
+ var names=[]
+ for i in handicap_count:
+  var seat=profile.seats[i]
+  var role="You" if i==0 and not watching else "AI"
+  var kind=SeatAiEconomy.choice(ai_economy_draft.get(str(seat.color),0))
+  names.append("%d · %s · %s · %s · %s"%[i+1,role,db.nations[seat.civ][0],COLOR_NAMES[seat.color],SeatAiEconomy.NAMES[kind] if role=="AI" else "Not an AI seat"])
+ return names
+
 func open_handicaps():
  if not local_handicap_control() or not apply_map_seed():return
  handicap_count=seat_count()
  handicap_draft=SeatResources.normalized(profile.seatResources)
  ai_target_draft=SeatAiTargets.normalized(profile.aiTargets)
+ ai_economy_draft=SeatAiEconomy.normalized(profile.aiEconomy)
  seat_workers_draft=SeatWorkers.normalized(profile.seatWorkers)
  seat_era_draft=SeatEras.normalized(profile.seatEras)
  gather_pace_draft=GatherPace.normalized(profile.gatherPace)
  deposit_abundance_draft=DepositAbundance.normalized(profile.depositAbundance)
+ expanded_powerbook_draft=profile.expandedPowerbook
  handicap_seat=0
  handicap_tab=0
  handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
@@ -2321,7 +2350,7 @@ func open_handicaps():
 func handicap_update_feedback():
  var selected=SeatResources.parse(handicap_input)
  handicap_save.disabled=selected<0
- if is_instance_valid(handicap_warning):handicap_warning.text="Fix the player’s starting supplies before saving." if selected<0 else "Save applies all draft changes; Cancel discards both tabs."
+ if is_instance_valid(handicap_warning):handicap_warning.text="Fix the player’s starting supplies before saving." if selected<0 else "Save applies all draft changes; Cancel discards all tabs."
  if handicap_tab!=0:return
  handicap_feedback.text="Enter a whole number from 25 to 400." if selected<0 else "100% inherits the selected Resources setting." if selected==100 else "This player receives %d%% of the normal starting stock."%selected
  handicap_summary.text="%d active resource overrides · %d saved"%[SeatResources.ordered(handicap_draft,profile.seats.slice(0,handicap_count)).filter(func(v):return v!=100).size(),handicap_draft.size()]
@@ -2339,7 +2368,7 @@ func handicap_changed(value):
  handicap_update_feedback()
 
 func handicap_select(i):
- if page!="handicaps" or handicap_tab!=0:return
+ if page!="handicaps" or handicap_tab not in [0,2]:return
  if SeatResources.parse(handicap_input)<0:
   handicap_picker.select(handicap_seat)
   return
@@ -2370,6 +2399,21 @@ func ai_target_changed(i):
  SeatAiTargets.assign(ai_target_draft,handicap_color(),SeatAiTargets.OPTIONS[i])
  handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
  ai_target_update_feedback()
+
+func ai_economy_allowed():
+ return standard_deposit_control() and (handicap_seat>0 or watching)
+
+func ai_economy_changed(i):
+ if page!="handicaps" or handicap_tab!=2 or not ai_economy_allowed() or i not in SeatAiEconomy.OPTIONS:return
+ SeatAiEconomy.assign(ai_economy_draft,handicap_color(),i)
+ handicap_picker.set_item_text(handicap_seat,ai_economy_names()[handicap_seat])
+ ai_economy_picker.select(i)
+ ai_economy_update()
+
+func ai_economy_update():
+ if not is_instance_valid(ai_economy_feedback):return
+ var value=SeatAiEconomy.choice(ai_economy_draft.get(str(handicap_color()),0))
+ ai_economy_feedback.text="Current draft: "+SeatAiEconomy.NAMES[value] if ai_economy_allowed() else "Human seat or non-Standard opening: saved AI preferences are ignored."
 
 func seat_workers_changed(i):
  if page!="handicaps" or handicap_tab!=0:return
@@ -2409,13 +2453,16 @@ func handicap_reset(all=false):
  if all:
   handicap_draft={}
   ai_target_draft={}
+  ai_economy_draft={}
   seat_workers_draft={}
   seat_era_draft={}
   gather_pace_draft=GatherPace.NORMAL
   deposit_abundance_draft=DepositAbundance.NORMAL
+  expanded_powerbook_draft=false
  else:
   SeatResources.assign(handicap_draft,handicap_color(),100)
   SeatAiTargets.assign(ai_target_draft,handicap_color(),0)
+  SeatAiEconomy.assign(ai_economy_draft,handicap_color(),0)
   SeatWorkers.assign(seat_workers_draft,handicap_color(),0)
   SeatEras.assign(seat_era_draft,handicap_color(),SeatEras.INHERIT)
  handicap_input="100"
@@ -2425,10 +2472,12 @@ func save_handicaps():
  if SeatResources.parse(handicap_input)<0:return
  profile.seatResources=SeatResources.normalized(handicap_draft)
  profile.aiTargets=SeatAiTargets.normalized(ai_target_draft)
+ profile.aiEconomy=SeatAiEconomy.normalized(ai_economy_draft)
  profile.seatWorkers=SeatWorkers.normalized(seat_workers_draft)
  profile.seatEras=SeatEras.normalized(seat_era_draft)
  profile.gatherPace=GatherPace.normalized(gather_pace_draft)
  profile.depositAbundance=DepositAbundance.normalized(deposit_abundance_draft)
+ profile.expandedPowerbook=expanded_powerbook_draft
  save_profile()
  setup_ui()
 
@@ -2441,6 +2490,8 @@ func handicaps_ui():
  handicap_feedback=null
  handicap_summary=null
  ai_target_picker=null
+ ai_economy_picker=null
+ ai_economy_feedback=null
  ai_target_feedback=null
  ai_target_summary=null
  seat_workers_picker=null
@@ -2451,8 +2502,9 @@ func handicaps_ui():
  var x=size.x*.5-340
  var y=size.y*.5-270
  heading("Advanced match settings",x+20,y+8,640,28,HORIZONTAL_ALIGNMENT_CENTER)
- button("Player settings",x+26,y+50,300,38,select_handicap_tab.bind(0),handicap_tab==0)
- button("Match-wide settings",x+354,y+50,300,38,select_handicap_tab.bind(1),handicap_tab==1)
+ button("Player settings",x+26,y+50,198,38,select_handicap_tab.bind(0),handicap_tab==0)
+ button("Match-wide settings",x+240,y+50,198,38,select_handicap_tab.bind(1),handicap_tab==1)
+ button("AI economy",x+454,y+50,200,38,select_handicap_tab.bind(2),handicap_tab==2)
  if handicap_tab==1:
   label("Applies to everyone in the local match. These are independent of each player's opening.",x+26,y+100,628,23,13,FADE)
   label("Worker gathering pace",x+26,y+139,244,38,16,LIGHT)
@@ -2465,7 +2517,28 @@ func handicaps_ui():
   deposit_abundance_picker.tooltip_text="Standard Solo/Watch only: scale finite neutral Food, Timber, Steel and Oil reserves. Same map locations, starting supplies and gathering labor; no change to fields or other income."
   label("Changes finite neutral deposits; locations and gathering speed stay the same.",x+26,y+276,628,24,13,FADE)
   label("Available in Standard Solo and Watch." if standard_deposit_control() else "Saved deposit capacity is ignored outside Standard openings.",x+26,y+304,628,24,13,GOLD)
-  label("Player settings are on the other tab; changing these choices will not reset them.",x+26,y+377,628,28,14,FADE)
+  label("Influence Powerbook",x+26,y+340,244,38,16,LIGHT)
+  var expansion=choice(["Original (Solo only)","Expanded (all seats)"],1 if expanded_powerbook_draft else 0,x+280,y+340,270,func(i):expanded_powerbook_draft=i==1,38)
+  expansion.disabled=not standard_deposit_control()
+  expansion.tooltip_text="Expanded: five branching civilian powers; bots earn Influence and cast through the same rules. Watch is read-only. Standard local only."
+  label("Expanded: five powers, ten milestones, shared AI progression; local Standard only.",x+26,y+382,628,24,13,FADE)
+ elif handicap_tab==2:
+  label("Choose a computer seat and its civilian economy priorities.",x+26,y+100,628,23,13,FADE)
+  handicap_picker=choice(ai_economy_names(),handicap_seat,x+26,y+130,628,handicap_select,34)
+  label("Economic preference",x+26,y+181,244,38,16,LIGHT)
+  var value=SeatAiEconomy.choice(ai_economy_draft.get(str(handicap_color()),0))
+  ai_economy_picker=choice(SeatAiEconomy.NAMES,value,x+280,y+181,244,ai_economy_changed,38)
+  ai_economy_picker.disabled=not ai_economy_allowed()
+  ai_economy_picker.tooltip_text="Automatic preserves the existing AI. Other styles change civilian priorities only, not combat or difficulty."
+  var reset=button("Reset style",x+534,y+181,120,38,ai_economy_changed.bind(0))
+  reset.disabled=not ai_economy_allowed()
+  ai_economy_feedback=label("",x+26,y+227,628,24,13,GOLD)
+  ai_economy_update()
+  for i in SeatAiEconomy.NAMES.size():
+   label(SeatAiEconomy.NAMES[i],x+26,y+266+i*38,100,26,14,LIGHT)
+   var note=label(SeatAiEconomy.DESCRIPTIONS[i],x+132,y+266+i*38,522,30,12,FADE)
+   note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  label("Standard local Solo/Watch only • Normal income, costs, caps and legal orders.",x+26,y+425,628,22,13,FADE)
  else:
   label("Choose a player. Changes follow that player's seat colour in saved setups.",x+26,y+100,628,23,13,FADE)
   handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+130,628,handicap_select,34)
@@ -2681,6 +2754,9 @@ func play(city,stress,conquest=false,front=false,mode=0):
    var pace=GatherPace.normalized(profile.gatherPace)
    if pace!=GatherPace.NORMAL:options.gatherPace=pace
    if not conquest and mode==0:
+    var economies=SeatAiEconomy.ordered(profile.aiEconomy,options.seats,viewing)
+    if economies.any(func(v):return v!=0):options.aiEconomy=economies
+    if profile.expandedPowerbook:options.expandedPowerbook=true
     var eras=SeatEras.ordered(profile.seatEras,options.seats)
     if eras.any(func(v):return v>=0):options.seatEras=eras
    var abundance=DepositAbundance.normalized(profile.depositAbundance)
@@ -2736,7 +2812,7 @@ func inspect():
  elif styles:
   button("Style %d / %d"%[vis.study_skin+1,styles.size()],size.x/2-68,size.y-77,136,44,next_style,true)
  else:
-  button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=b or not model.tip or not db.types[k].get("damage",0)
+  button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=not can_demo(k,model)
  button("Next",size.x/2+82,size.y-77,133,44,cycle.bind(1))
  button("All models",size.x-201,size.y-77,170,44,library.open)
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
@@ -2785,10 +2861,13 @@ func study(index):
  inspect()
 func cycle(j):
  study(posmod(inspect_idx+j,inspect_keys.size()))
+func can_demo(k,model):
+ return model and model.get("tip") and db.types[k].get("damage",0) and (not db.types[k].get("b",false) or model.has("trunnion"))
+
 func fire_demo():
  if not vis.objs.has(0) or demo_windup>0.:return
  var k=inspect_keys[inspect_idx]
- if not vis.model_for(k,study_civ).tip or db.types[k].get("b",false):return
+ if not can_demo(k,vis.objs[0].model):return
  if k in vis.WINDUP:
   demo_windup=.36
  else:launch_demo(k,1.)
@@ -2797,6 +2876,18 @@ func launch_demo(k,amount,release=true):
  var rig=vis.objs[0]
  var a=rig.gun if rig.model.turret else rig.yaw
  var shot={"x":0,"y":0,"k":k,"from":0,"angle":a,"seat":0,"t":inspect_firing}
+ # Sweep the shared defense through a low and a high target in the
+ # rotating study view. The coastal battery always aims at the surface.
+ if rig.model.get("emplacement",false):
+  var high=k!="coastal" and inspect_firing%2==1
+  var mark=rig.body.to_global(Vector3(5.,vis.PLANE_HEIGHT if high else .52,1.6 if inspect_firing%2 else -1.6))
+  shot.merge({"tx":mark.x,"ty":mark.z,"toAir":high,"height":mark.y})
+  vis.aim_launch(shot,amount)
+  if release:
+   var opts={"born":vis.fx.clock,"to_air":high,"launcher":vis.launcher_length(shot),"burst":vis.burst_socket.bind(0)}
+   vis.fx.fire(vis.muzzle(shot),mark,k,opts)
+   inspect_firing+=1
+  return
  if k in vis.WINDUP:vis.aim_launch(shot,amount)
  if not release:return
  var start=vis.muzzle(shot)
@@ -4488,7 +4579,7 @@ func paint():
   if inv and InvokerPaint.faith(inv):
    var f=InvokerPaint.faith(inv)
    var why=InvokerPaint.target_reason(self,inv,intent,at(on_field(mouse)))
-   note=why if why else "%s · %d Faith · Left-click ground · Esc cancels"%[InvokerPaint.NAMES[intent],int(f.options[intent].cost)]
+   note=why if why else "%s · %d Faith · Left-click %s · Esc cancels"%[InvokerPaint.NAMES[intent],int(f.options[intent].cost),"water" if f.options[intent].get("water",false) else "ground"]
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:

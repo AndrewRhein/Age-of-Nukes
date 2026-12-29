@@ -6,6 +6,7 @@ import {World,T,maps} from '../engine/sim.mjs'
 import {Results} from '../engine/results.mjs'
 import {sizes} from '../engine/maps.mjs'
 import {aiTarget,workerTarget} from '../engine/handicaps.mjs'
+import {economicChoice} from '../engine/economic_personality.mjs'
 
 export const resources=['Food','Timber','Steel','Oil','Money']
 const techs=['agricultureII','agricultureIII','forestryII','forestryIII','miningII','miningIII','tools']
@@ -22,6 +23,7 @@ export function caseConfig(raw={}){
  if(c.aiTarget!==0&&!aiTarget(c.aiTarget))throw Error('ai-target must be 0/50/100/200/300/400/500')
  if(c.workers!==0&&!workerTarget(c.workers))throw Error('workers must be 0/3/5/12/16/20')
  if(typeof c.solo!=='boolean')throw Error('solo must be boolean')
+ if(c.economy!=null&&(!Array.isArray(c.economy)||c.economy.length!==c.seats||c.economy.some(v=>v!==0&&!economicChoice(v))))throw Error('economy must be one choice 0–3 per seat')
  return c
 }
 export const suite=[
@@ -33,7 +35,7 @@ export const suite=[
 function roomFor(c){
  const players=Array.from({length:c.seats},(_,i)=>({name:`Seat ${i+1}`,civ:i%4,color:i,bot:!c.solo||i>0,team:0}))
  return {mode:0,watch:!c.solo,players,map:c.map,size:c.size,seed:c.seed,peace:c.level===0,hard:c.level===2,resources:c.resources,era:c.era,pop:c.pop,victory:'conquest',
-  ...c.aiTarget?{aiTargets:players.map(p=>p.bot?c.aiTarget:0)}:{},...c.workers?{seatWorkers:players.map(()=>c.workers)}:{}}
+  ...c.economy?.some(Boolean)?{aiEconomy:players.map((p,i)=>p.bot?economicChoice(c.economy[i]):0)}:{},...c.aiTarget?{aiTargets:players.map(p=>p.bot?c.aiTarget:0)}:{},...c.workers?{seatWorkers:players.map(()=>c.workers)}:{}}
 }
 function tracker(p){return {seat:p.id,bot:p.bot,liveTicks:0,housingFullTicks:0,below50Ticks:vector(5),grossWorkerDeliveries:vector(3),workerComparisons:0,jobChanges:0,resourceComparisons:0,resourceChanges:0,observedQueueEntries:new Set(),initialTech:[],studyActiveSamples:0,studyChanges:0,samples:[],previous:new Map(),studyPrevious:null}}
 function actualTick(w,t,aliveBefore){
@@ -90,12 +92,16 @@ function summarize(a,includeSamples){
  if(includeSamples)summary.samples=a.samples
  return summary
 }
-export function runCase(raw={},includeSamples=true){
+export function runCase(raw={},includeSamples=true,inspectEconomy=false){
  const c=caseConfig(raw),w=new World(roomFor(c));w.results=new Results(w)
  const t=w.players.map(tracker)
  sample(w,t)
  while(w.tick<c.ticks&&w.win===-1){const alive=w.players.map(p=>!p.dead);w.step();w.results.record(w);actualTick(w,t,alive);if(w.tick%c.sample===0||w.tick===c.ticks||w.win!==-1)sample(w,t)}
- return {schema:1,config:c,mapName:maps[c.map],sizeName:sizes[c.size],difficulty:['Peaceful','Normal','Hard'][c.level],tickRate:T,actualTicks:w.tick,ended:w.win!==-1,seats:t.map(a=>summarize(a,includeSamples))}
+ return {schema:1,config:c,mapName:maps[c.map],sizeName:sizes[c.size],difficulty:['Peaceful','Normal','Hard'][c.level],tickRate:T,actualTicks:w.tick,ended:w.win!==-1,seats:t.map(a=>summarize(a,includeSamples)),
+  ...inspectEconomy?{economy:{marketBought:w.market.bought.slice(),marketSold:w.market.sold.slice(),seats:w.players.map(p=>{
+   const own=w.owned.filter(u=>u.i===p.id&&u.hp>0)
+   return {seat:p.id,profile:p.mind?.economy??0,completed:Object.fromEntries(['home','flats','office','market','university','townCenter','road','port'].map(k=>[k,own.filter(u=>u.k===k&&!u.build&&!u.plan).length])),civilianFreight:own.filter(u=>['trade','cargo'].includes(u.k)).length,assignedFreight:own.filter(u=>['trade','cargo'].includes(u.k)&&u.job==='trade'&&u.trade).length}
+  })}}:{}}
 }
 const help=`Usage: node tools/ai_quality_benchmark.mjs [--seats N --map ID --seed N --size ID --ticks N --sample N --level 0|1|2 --era N --resources N --pop N --ai-target N --workers N --solo] [--json] [--repeat] [--timing]\nNo case flags runs 4 seeded Peaceful Watch cases. --ticks/--sample alone override all suite cases; any other case flag selects one case. --json includes every sample. --repeat asserts identical reports from two independently generated Worlds. --timing shows CPU/wall time separately (not FPS).`;
 export function parseArgs(args){

@@ -128,6 +128,27 @@ func run():
   click(g,buttons[0]);check(g.sent.is_empty(),"Duplicate channel attempted")
   click(g,buttons[2]);check(g.sent.size()==1 and g.sent[0].data==expected("invokerCancel",2),"Explicit cancel packet wrong")
   var low=magician(40.);buttons=await draw(g,low);g.sent.clear();click(g,buttons[0]);check(g.sent.is_empty() and not g.intent,"Insufficient Faith began targeting")
+  # Expanded source-native controls and water targeting (legacy fixture above
+  # remains unchanged). The full four spells fit both viewport sizes.
+  var expanded=magician();var f=expanded[34].invocation;f.recharge=2
+  f.options.invokerTide={"cost":55,"radius":4,"duration":180,"water":true,"blocked":""}
+  f.options.invokerMend={"cost":50,"radius":3,"duration":0,"water":false,"blocked":""}
+  buttons=await draw(g,expanded);check(buttons.size()==5,"Four-spell card or cancel missing")
+  g.sent.clear();var tide=buttons.filter(func(b):return b[1][1]=="invokerTide");var mend=buttons.filter(func(b):return b[1][1]=="invokerMend")
+  if tide.size()==1 and mend.size()==1:
+   click(g,tide[0]);field(g,Vector2(99,100));check(g.sent.is_empty() and g.intent=="invokerTide","Tidemirror accepted land")
+   g.vis.terrain.set_pixel(99,100,Color.BLACK);field(g,Vector2(99,100));check(g.sent.size()==1 and g.sent[0].data==expected("invokerTide",2,"up",9900,10000),"Water cast packet wrong")
+   click(g,mend[0]);field(g,Vector2(99,100));check(g.sent.size()==1,"Mending accepted water")
+   g.vis.terrain.set_pixel(99,100,Color.WHITE);field(g,Vector2(99,100));check(g.sent.size()==2 and g.sent.back().data==expected("invokerMend",2,"up",9900,10000),"Mending target packet wrong")
+  else:check(false,"New spell buttons absent")
+  var archive=campus(true,0);archive[34].sanctuary.archive={"installed":false,"active":false,"left":0,"total":250,"cost":[0,90,60,0,180],"blocked":"","cancel":"Unavailable"}
+  buttons=await draw(g,archive);var buy=buttons.filter(func(b):return b[1][1]=="sanctuaryArchive");g.sent.clear()
+  check(buy.size()==1,"Archive missing at completed Sanctuary")
+  if buy:click(g,buy[0]);check(g.sent.size()==1 and g.sent.back().data==expected("sanctuaryArchive",1),"Archive packet wrong")
+  archive[34].sanctuary.archive.left=120;archive[34].sanctuary.archive.installed=true;archive[34].sanctuary.archive.blocked="Researching";archive[34].sanctuary.archive.cancel=""
+  buttons=await draw(g,archive);var cancel=buttons.filter(func(b):return b[1][1]=="sanctuaryArchiveCancel")
+  if cancel:click(g,cancel[0]);check(g.sent.size()==2 and g.sent.back().data==expected("sanctuaryArchiveCancel",1),"Archive cancel packet wrong")
+  else:check(false,"Archive cancel missing")
   # Actual CanvasItem confirmed event ring, distinct visible marker and
   # render-time stamp; no network mutation or speculative event needed.
   g.state.invocationEvents=[{"kind":"invokerStone","x":100,"y":100,"radius":4,"t":20,"end":64}]
@@ -137,6 +158,9 @@ func run():
  # glyphs, and an expired event produces no drawing.
  var spy=PaintGame.new();var e={"kind":"invokerHush","x":100,"y":100,"radius":4,"t":20,"end":64}
  Paint.event(spy,e,30);check(spy.hud.rings>=8 and spy.hud.lines>=6,"Confirmed spell produced no distinct ornamental VFX")
+ for kind in ["invokerTide","invokerMend"]:
+  e.kind=kind;var rings=spy.hud.rings;Paint.event(spy,e,30);check(spy.hud.rings>rings,"New confirmed event omitted")
+ check(Paint.spell_color("invokerTide")!=Paint.spell_color("invokerMend"),"New effect palettes indistinguishable")
  var old=spy.hud.rings;Paint.event(spy,e,64);check(spy.hud.rings==old,"Expired spell effect still drawn")
  # Stale/legacy/nonlocal controls and charter protection preview.
  g.size=Vector2(1024,600);var inv=magician();var buttons=await draw(g,inv);g.sent.clear();g.selected=[1];click(g,buttons[0]);check(g.sent.is_empty(),"Stale selection began targeting")
@@ -149,7 +173,7 @@ func run():
  await draw(g,inv);var sanctum=campus(true);sanctum[3]=105.;sanctum[4]=100.;g.units[1]=sanctum;g.state.invocationMarkers.append(1)
  check(Paint.target_reason(g,inv,"invokerHush",Vector2(100,100)).contains("Sanctuary"),"Protected circle preview missing")
  # Actual tooltip uses at most two wrapped font lines at narrow size.
- for message in ["45 Faith · 3s channel · range 8 · radius 4. Half worker labor for 12s, both sides. Sanctuary exempts.","65 Faith · 3s channel · range 8 · radius 4. Civilian completed sites lose 10% max HP, nonlethal. Both sides."]:
+ for message in ["45 Faith · 3s channel · range 8 · radius 4. Half worker labor for 12s, both sides. Sanctuary exempts.","65 Faith · 3s channel · range 8 · radius 4. Civilian completed sites lose 10% max HP, nonlethal. Both sides.","90 Timber · 60 Steel · 180 Money · 25s. Radius 8; +2 Faith/s nearby (nonstacking).","55 Faith · 3s · range 8 · water radius 4. Both sides: 18s half fishing, dock pause; cargo safe.","50 Faith · 3s · range 8 · radius 3. Mend own completed civilian sites by 10% max HP. Sanctuary exempts."]:
   check(Manual.wrap_words(message,426,g.deck.TEXT,14).size()<=2,"Spell details clip in tooltip")
  g.hud.draw.disconnect(painter);g.queue_free();await process_frame
  if failures:quit(1)

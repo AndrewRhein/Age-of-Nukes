@@ -5,21 +5,25 @@ const TEXT=Color("eef4f5")
 const DIM=Color("a1b7c2")
 const LINE=Color("38515b")
 const INK=Color("0c1922fa")
-const COLORS={"harvest":Color("8ee3a5"),"mason":Color("e4bb76"),"renewal":Color("b7b6ff")}
+const COLORS={"harvest":Color("8ee3a5"),"mason":Color("e4bb76"),"renewal":Color("b7b6ff"),"workshop":Color("f3a878"),"wayfarer":Color("79d9e5")}
 const KEYS=["harvest","mason","renewal"]
-const NAMES={"harvest":"Harvest Blessing","mason":"Mason’s Circle","renewal":"Ward of Renewal"}
-const EFFECTS={"harvest":"Own workers: +25% Food, Timber and Steel extraction rate. Cargo unchanged.","mason":"Own workers: +50% ordinary civilian construction; not stacked with Workday.","renewal":"Restore 25% max health to up to six most injured, non-defending own workers."}
-const TIMES={"harvest":"30s active  ·  90s cooldown","mason":"20s active  ·  100s cooldown","renewal":"Instant  ·  120s cooldown"}
+const EXPANDED_KEYS=KEYS+["workshop","wayfarer"]
+const NAMES={"harvest":"Harvest Blessing","mason":"Mason’s Circle","renewal":"Ward of Renewal","workshop":"Workshop Chorus","wayfarer":"Wayfarer Call"}
+const EFFECTS={"harvest":"Own workers: +25% Food, Timber and Steel extraction rate. Cargo unchanged.","mason":"Own workers: +50% ordinary civilian construction; not stacked with Workday.","renewal":"Restore 25% max health to up to six most injured, non-defending own workers.","workshop":"Own worker queues at government halls: +50% training labor; ordinary costs and exits.","wayfarer":"Welcome up to two permanent own workers at regular hall exits; spare population required."}
+const TIMES={"harvest":"30s active  ·  90s cooldown","mason":"20s active  ·  100s cooldown","renewal":"Instant  ·  120s cooldown","workshop":"25s active  ·  120s cooldown","wayfarer":"Instant  ·  180s cooldown"}
 
 static func available(g):
- return g.page=="game" and not g.watch.on() and not g.over() and not g.state.get("dead",false) and g.state.get("powerbook") is Dictionary
+ if g.page!="game" or g.over() or g.state.get("dead",false) or not g.state.get("powerbook") is Dictionary:return false
+ var data=g.state.powerbook
+ if g.watch.on():return not g.watch.clean() and data.get("readOnly",false) and int(data.get("seat",-1))==int(g.session.seat)
+ return not data.get("readOnly",false)
 
 static func strip_rect(g):
- return Rect2(g.size.x-299,75,287,30)
+ return Rect2(g.size.x-636,40,287,30) if g.watch.on() else Rect2(g.size.x-299,75,287,30)
 
 static func layout(g):
  var w=minf(810.,g.size.x-30.)
- var h=398.
+ var h=522. if g.state.get("powerbook",{}).get("expanded",false) else 398.
  var p=Rect2(Vector2(floorf((g.size.x-w)*.5),floorf((g.size.y-h)*.5)),Vector2(w,h))
  return p
 
@@ -28,6 +32,7 @@ static func seconds(ticks):return ceili(float(ticks)/10.)
 static func panel(desk):
  var g=desk.g
  var data=g.state.powerbook
+ if data.get("expanded",false):expanded_panel(desk);return
  var p=layout(g)
  var x=p.position.x+18.
  var y=p.position.y
@@ -94,4 +99,87 @@ static func effect(g):
   for j in 8:
    var a=TAU*float(j)/8.+t*.7
    var spark=pos+Vector2(cos(a),sin(a)*.65)*(10.+29.*t)
-   g.hud.draw_circle(spark,2.6*fade,Color(c,fade))
+   if event.key=="workshop":
+    var d=Vector2(cos(a),sin(a))*3.*fade
+    g.hud.draw_line(spark-d,spark+d,Color(c,fade),2.,true)
+   elif event.key=="wayfarer":
+    var d=3.*fade
+    g.hud.draw_colored_polygon(PackedVector2Array([spark+Vector2(0,-d),spark+Vector2(d,0),spark+Vector2(0,d),spark+Vector2(-d,0)]),Color(c,fade))
+   else:g.hud.draw_circle(spark,2.6*fade,Color(c,fade))
+
+# The two branch columns retain the dependency path at 1024 x 600.
+# Every effect, lock, cost and timer remains visible without scrolling.
+const DETAIL_LINES={
+ "harvest":["+25% raw Food, Timber and Steel extraction.","Own workers only; cargo unchanged."],
+ "mason":["+50% ordinary civilian construction labor.","Uses max with Workday, never multiplies."],
+ "renewal":["Restore 25% max health to up to 6 injured","non-defending own civilian workers."],
+ "workshop":["+50% worker training labor at own halls.","Paid queue, costs, cap and exits unchanged."],
+ "wayfarer":["Welcome up to 2 permanent own workers.","Needs free population and legal hall exits."]
+}
+static func expanded_panel(desk):
+ var g=desk.g
+ var data=g.state.powerbook
+ var p=layout(g)
+ var x=p.position.x+18.
+ var y=p.position.y
+ var w=p.size.x-36.
+ var cw=(w-16.)*.5
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(p.position.x,y,p.size.x,p.size.y,INK)
+ g.hud.draw_rect(p,LINE,false,1.)
+ g.box(p.position.x,y,p.size.x,3,GOLD)
+ desk.label("POWERBOOK  /  Influence",x,y+29,w-135,GOLD,24,desk.TITLE)
+ desk.button(Rect2(p.end.x-133.,y+9.,115.,28.),"Close  Esc",["page","powerbook"])
+ desk.label("%d available  •  %d / %d points earned%s"%[data.points,data.earned,data.max,"  •  Observing AI" if data.get("readOnly",false) else ""],x,y+53,w,GOLD,15)
+ var progress_text="%s / %s raw worker supplies delivered"%[str(data.raw),str(data.next)] if data.next else "All Influence milestones reached"
+ desk.label(progress_text,x,y+72,w,DIM,13)
+ g.box(x,y+79,w,5,Color("233844"))
+ g.box(x,y+79,w*clampf(float(data.progress),0.,1.),5,GOLD)
+ desk.label("Earn from genuine raw worker cargo • Permanent unlocks • Free casts on game-time cooldowns.",x,y+104,w,DIM,12)
+ # Center root; then split into city-building and civilian welfare paths.
+ var half=x+w*.5
+ var left=x+cw*.5
+ var right=x+cw+16.+cw*.5
+ g.hud.draw_line(Vector2(half,y+224),Vector2(half,y+234),LINE,2.)
+ g.hud.draw_line(Vector2(left,y+234),Vector2(right,y+234),LINE,2.)
+ for cx in [left,right]:
+  g.hud.draw_line(Vector2(cx,y+234),Vector2(cx,y+246),LINE,2.)
+  g.hud.draw_line(Vector2(cx,y+355),Vector2(cx,y+370),LINE,2.)
+ expanded_card(desk,"harvest",Rect2(half-cw*.5,y+115,cw,109),1)
+ expanded_card(desk,"mason",Rect2(x,y+246,cw,109),2)
+ expanded_card(desk,"renewal",Rect2(x+cw+16.,y+246,cw,109),2)
+ expanded_card(desk,"workshop",Rect2(x,y+370,cw,109),3)
+ expanded_card(desk,"wayfarer",Rect2(x+cw+16.,y+370,cw,109),3)
+ desk.label("Read-only Watch • AI uses the same earned points and cooldowns." if data.get("readOnly",false) else "Casting returns to the field. Standard local expansion; separate from personal Invoker Faith.",x,p.end.y-14.,w,DIM,12)
+
+static func expanded_card(desk,key,rect,tier):
+ var g=desk.g
+ var data=g.state.powerbook
+ var d=data.powers.get(key,{})
+ if d.is_empty():return
+ var x=rect.position.x
+ var y=rect.position.y
+ var w=rect.size.x
+ var color=COLORS[key]
+ g.box(x,y,w,rect.size.y,Color("152b35"))
+ g.hud.draw_rect(rect,LINE,false,1.)
+ g.box(x,y,3,rect.size.y,color)
+ desk.label("T%d  •  %s"%[tier,NAMES[key]],x+10,y+18,w-115,color,14)
+ var unlocked=d.unlocked
+ var active=d.get("active",0)
+ var blocked=str(d.castBlocked if unlocked else d.unlockBlocked)
+ var text="Cast" if unlocked else "Unlock %d ◆"%d.cost
+ var btn=Rect2(rect.end.x-98.,y+4.,92.,26.)
+ if active>0:blocked="Active: %ds"%seconds(active)
+ elif unlocked and d.remaining>0:blocked="Ready in %ds"%seconds(d.remaining)
+ if blocked.is_empty() and not data.get("readOnly",false):desk.button(btn,text,["powerbook",key,"cast" if unlocked else "unlock"],true,12)
+ else:
+  g.hud.draw_rect(btn,Color("233742"))
+  g.hud.draw_rect(btn,LINE,false,1.)
+  g.hud.draw_string(desk.FACE,Vector2(btn.position.x,btn.get_center().y+4),text,HORIZONTAL_ALIGNMENT_CENTER,btn.size.x,12,DIM)
+ desk.label(DETAIL_LINES[key][0],x+10,y+39,w-20,TEXT,12)
+ desk.label(DETAIL_LINES[key][1],x+10,y+54,w-20,TEXT,12)
+ desk.label(TIMES[key],x+10,y+70,w-20,DIM,12)
+ var need=str(d.need) if d.need!=null else ""
+ desk.label("Requires "+NAMES[need] if not need.is_empty() else "Root of both branches",x+10,y+85,w-20,DIM,12)
+ desk.label(("Unlocked  •  " if unlocked else "Locked  •  ")+(blocked if not blocked.is_empty() else "Ready"),x+10,y+101,w-20,GOLD if blocked.is_empty() or active>0 else DIM,12)

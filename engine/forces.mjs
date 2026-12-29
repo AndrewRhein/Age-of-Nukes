@@ -9,6 +9,7 @@ import {available} from './airfields.mjs'
 import {rating,worth,merge} from './counters.mjs'
 import {expected,foes,armed} from './intel.mjs'
 import {affordable} from './city.mjs'
+import {SCHOLAR,scholarCrew} from './economic_personality.mjs'
 
 const guns=['arty','mlrs','mortar','superArty']
 // Every commander has a taste. It leans the mix, it never replaces a counter.
@@ -49,14 +50,14 @@ export function raiseForces(w,p,m,s){
  if(m.hold===types.ind.cost)train(p.hq,'ind',null,1)
  else if(m.hold===types.avi.cost)train(p.hq,'avi',null,1)
  for(const a of halls)if(n('worker')<(glut?crew*.7:crew)&&!(under&&s.workers.length>16))
-  train(a,'worker',n('worker')<(p.era?26:14)?null:m.hold,m.keen&&p.stock[0]>200?1:0)
+  train(a,'worker',n('worker')<(m.economy===SCHOLAR&&m.studyGoal?scholarCrew(m):p.era?26:14)?null:m.hold,m.keen&&p.stock[0]>200?1:0)
  // ---- Research, one purchase at a time, once the basics are covered
  if(w.tick>=(m.studyAt||0)&&s.workers.length>=16&&!under){
   if(m.studyGoal){
    // The city's reserve is for this purchase, not a second copy of its cost.
    const k=m.studyGoal,d=types[k]
    const site=ready.find(a=>a.k===d.facility&&!a.q.length)
-   if(train(site,k,null)){m.studyAt=w.tick+(m.keen?40:90);m.studyGoal=null;m.hold=null;if(m.studyPlan?.key===k)delete m.studyPlan}
+   if((m.economy!==SCHOLAR||m.hold?.every((v,r)=>p.stock[r]>=v))&&train(site,k,null)){m.studyAt=w.tick+(m.keen?40:90);m.studyGoal=null;m.hold=null;if(m.studyPlan?.key===k)delete m.studyPlan}
   }else study(w,p,m,s,ready,train,n)
  }
 

@@ -3,6 +3,7 @@
 // special resources, worker assignment, visibility or unit behavior.
 import {types,price} from './roster.mjs'
 import {income,requirement} from './rules.mjs'
+import {SCHOLAR,scholarCrew,SCHOLAR_FOOD} from './economic_personality.mjs'
 export const CIVILIAN_STUDIES=Object.freeze(['agricultureII','agricultureIII','forestryII','forestryIII','miningII','miningIII','tools'])
 export const STALL_TICKS=600,MAX_HOLD_TICKS=1200,BACKOFF_TICKS=300,BUDGET_BREAK_TICKS=100
 export function localCivilianResearch(w,p){
@@ -28,7 +29,7 @@ function candidates(w,p,m,s,existing){
   const logistics=key==='tools',affected=logistics?working:crew[d.resource]
   // The active reserve has a little hysteresis: a few workers returning or
   // finishing a shift needn't discard a sensible existing purchase plan.
-  const minimum=logistics?20:d.resource===0?9:7
+  const minimum=m.economy===SCHOLAR?(logistics?15:d.resource===0?7:5):(logistics?20:d.resource===0?9:7)
   if(affected<(key===existing?Math.ceil(minimum*.75):minimum))continue
   const cost=price(p,key)
   // Don't reserve for a missing good the town has no current way to earn.
@@ -37,14 +38,15 @@ function candidates(w,p,m,s,existing){
   // of exact wall-clock income: travel and distribution are separate.
   const benefit=affected*(logistics?42:key.endsWith('III')?24:25)
   const total=Math.max(1,cost.reduce((a,b)=>a+b,0))
-  list.push({key,cost,benefit,total,missing:deficit(p,cost)})
+  const reserve=m.economy===SCHOLAR?cost.map((v,r)=>r===0?v+SCHOLAR_FOOD:v):cost
+  list.push({key,cost,reserve,benefit,total,missing:deficit(p,reserve)})
  }
  list.sort((a,b)=>Number(b.missing===0)-Number(a.missing===0)||b.benefit*a.total-a.benefit*b.total||a.missing-b.missing||CIVILIAN_STUDIES.indexOf(a.key)-CIVILIAN_STUDIES.indexOf(b.key))
  return list
 }
 export function civilianResearchGoal(w,p,m,s){
  if(!localCivilianResearch(w,p))return null
- if(!p.era||s.workers.length<30||m.threats.length>2||w.tick<Math.max(m.studyAt||0,m.studyBudgetAt||0)){
+ if(!p.era||s.workers.length<(m.economy===SCHOLAR?scholarCrew(m):30)||m.threats.length>2||w.tick<Math.max(m.studyAt||0,m.studyBudgetAt||0)){
   delete m.studyPlan;return null
  }
  const list=candidates(w,p,m,s,m.studyPlan?.key)
@@ -72,5 +74,5 @@ export function civilianResearchGoal(w,p,m,s){
  }
  plan.last=w.tick
  m.studyGoal=choice.key
- return choice.cost
+ return choice.reserve
 }

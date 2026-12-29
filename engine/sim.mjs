@@ -1811,6 +1811,7 @@ export class World{
  let p=this.players[u.i],d=spec(p,u.k);u.move=false;if(u.cd)u.cd--;
  if(u.invocation&&invoker.tickUnit(this,u))return
  if(u.invocationHushUntil&&u.invocationHushUntil<=this.tick)delete u.invocationHushUntil
+ if(u.invocationTideUntil&&!invoker.tideActive(this,u))delete u.invocationTideUntil
  if(u.inside)return
  if(u.support)return frontier.flyStrike(this,u,d)
  if(u.job==='hunt')return frontier.hunt(this,u,d)
@@ -1830,6 +1831,7 @@ export class World{
  if(u.district)districts.tick(this,u)
  if(u.depotAnnex)annex.tick(this,u)
  if(u.sanctuaryCharter)invoker.tickCharter(this,u)
+ if(u.sanctuaryArchive)invoker.tickArchive(this,u)
  if(u.k==='gate'){
   if(!u.locked)for(const a of this.nearby(u,1.5+GATE/2))if(this.allied(a.i,u.i)&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&this.gap(a,u)<1.15){
    u.openUntil=this.tick+6;break
@@ -1840,7 +1842,7 @@ export class World{
  }
 
  // God mode finishes the current order on its first step.
- if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k))<=0){
+ if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
  const k=u.q[0].k
  if(!types[k].tech&&!(types[k].squad?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
  u.q.shift()
@@ -1917,6 +1919,7 @@ export class World{
  if(u.job==='drop'){transport.dropStep(this,u);return}
  if(u.job==='mine'){mines.lay(this,u);return}
  if(u.job==='fish'){
+  if(u.k==='fishing'&&invoker.tideActive(this,u)&&this.tick%2===1)return
   if(++u.busy===10){p.stock[0]+=2;p.record.income+=2;this.results?.earn(p.id,0,2);prosperity.earn(this,p.id,2);u.busy=0}
   return
  }
@@ -2158,7 +2161,7 @@ export class World{
   if(!contested&&side>=0&&++h.held>=h.goal)
    this.win=live.find(p=>this.alliance[p.id]===side).id
  }
- ai(p){commandBase(this,p)}
+ ai(p){commandBase(this,p);influence.aidComputer(this,p)}
  step(){
  if(this.win!==-1)return;
  if(N!==this.n)useSize(this.n)
