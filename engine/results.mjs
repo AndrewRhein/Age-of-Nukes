@@ -16,7 +16,7 @@ const technologies=Object.values(types).filter(d=>d.tech)
 function research(w,p){
  let known=0,possible=0
  for(const d of technologies){
-  if(unavailable(p,d)||d.municipal&&!municipalRoom(w.room))continue
+  if(unavailable(p,d)||(d.municipal||d.freightResearch)&&!municipalRoom(w.room))continue
   possible++
   if(p.tech[d.k])known++
  }

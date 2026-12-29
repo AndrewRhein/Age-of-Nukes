@@ -1,3 +1,4 @@
+import {addFreightResearch} from './freight_research.mjs'
 import {addMunicipal} from './municipal.mjs'
 import {addGathering} from './gathering.mjs'
 import {configureRoster,epochs,resources} from './rules.mjs'
@@ -207,6 +208,7 @@ for(const d of Object.values(types))if(d.category==='Infantry'&&!d.b){
 for(const k of ['arty','mlrs','superArty'])types[k].range=Math.round(types[k].range*.8*10)/10
 addGathering(types)
 addMunicipal(types)
+addFreightResearch(types)
 configureRoster(types)
 // Markets sell trade trucks too, after their exchange rows.
 // A temporarily locked, full or blockaded producer still sustains a nation.

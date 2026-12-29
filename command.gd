@@ -274,7 +274,7 @@ func art(k,civ):
  return model_art(k,civ)
 
 func model_art(k,civ):
- if db.types.get(k,{}).get("municipal",false):return model_art("tools",civ)
+ if db.types.get(k,{}).get("municipal",false) or db.types.get(k,{}).get("freightResearch",false):return model_art("tools",civ)
  if db.types.get(k,{}).has("program"):
   return [tex.icons,Rect2(db.types[k].resource*96,0,96,96)]
  if db.types.get(k,{}).has("line"):k=db.types[k].line
@@ -416,7 +416,7 @@ func icon(k,r,civ=-1,dim=false):
   sz=Vector2(r.size.x,side)
  var dest=Rect2((r.get_center()-sz*.5).round(),sz)
  h.draw_texture_rect_region(a[0],dest,a[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
- if db.types.get(k,{}).has("line") or db.types.get(k,{}).has("program") or db.types.get(k,{}).get("municipal",false):
+ if db.types.get(k,{}).has("line") or db.types.get(k,{}).has("program") or db.types.get(k,{}).get("municipal",false) or db.types.get(k,{}).get("freightResearch",false):
   rect(r.end.x-21,r.position.y,21,15,Color("654717"))
   center("II" if db.types[k].get("tier",db.types[k].get("age",1))==1 else "III",r.end.x-21,r.position.y+12,21,11,IVORY)
  elif k in BADGES and r.size.x>=28:
@@ -570,6 +570,7 @@ func spec(k,civ=-1):
  return specs[key]
 func offered(k):
  if db.types[k].get("municipal",false) and not g.session.get("municipalWorks",false):return false
+ if db.types[k].get("freightResearch",false) and not g.session.get("freightResearch",false):return false
  var d=db.types[db.types[k].line] if db.types[k].has("line") else db.types[k]
  return not d.has("only_for") or d.only_for.any(func(c):return int(c)==faction)
 # Seconds of work still to do, as a share of the whole job.
@@ -577,7 +578,7 @@ func done_share(left,k):
  return clampf(1.-left/maxf(1.,spec(k).time*10.),0.,1.)
 func blocked(k):
  var d=db.types[k]
- if d.get("municipal",false) and not g.session.get("municipalWorks",false):return "Local Standard Solo/Watch only."
+ if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return "Local Standard Solo/Watch only."
  if g.state.locks.has(k):return g.state.locks[k]
  if d.get("age",0)>g.state.era:return "Advance to "+db.ages[int(d.age)]+" at headquarters"
  if d.get("tech",false):
@@ -886,6 +887,7 @@ func actions():
   elif unit[1]=="market" and not unit[9] and g.own(unit):
    # Buy row, sell row, then the truck. Right-click a market for its rally.
    slots=["buy0","buy1","buy2","buy3","trade","sell0","sell1","sell2","sell3","clear","demolition"]
+   if g.session.get("freightResearch",false) and unit[17].has("roadFreight"):slots.append("roadFreight")
    title="Market"
    suffix="Shift  ×5"
   elif producers:
@@ -946,7 +948,7 @@ func actions():
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":Hotkeys.label(g,"hq"),"idle":Hotkeys.label(g,"idle"),"clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k in InvokerPaint.ORDERS or k=="invoker":hot=""
+  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k in InvokerPaint.ORDERS or k=="invoker" or db.types.get(k,{}).get("freightResearch",false):hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -2604,7 +2606,7 @@ func tree_producer(k,sites):
 func tree_state(k,sites,queued={}):
  var d=db.types[k]
  var lock=g.state.locks.get(k,"")
- if d.get("municipal",false) and not g.session.get("municipalWorks",false):return ["Unavailable","Local Standard Solo/Watch only."]
+ if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return ["Unavailable","Local Standard Solo/Watch only."]
  # A later starting era can grant tier flags even on a banned unit line.
  if lock.begins_with("Unavailable"):return ["Unavailable",lock]
  if queued.has(k) and d.get("tech",false):return ["Queued",""]

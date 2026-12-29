@@ -194,7 +194,7 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- send({init:true,...municipalRoom(room)?{municipalWorks:true}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,depotAnnex:true,invoker:true}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,depotAnnex:true,invoker:true}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
@@ -283,7 +283,7 @@ function breaks(world,player){
 // Some nationally restricted units have no prerequisites or upgrades.
 // Preselect the relevant entries once, then use the current seat's rules.
 const nationalRules=nations.map((_,civ)=>({civ,limits:nationLimits(civ)}))
-const lockTypes=Object.values(types).filter(d=>d.line||d.requires||d.study||d.tiers||d.limit||d.municipal||
+const lockTypes=Object.values(types).filter(d=>d.line||d.requires||d.study||d.tiers||d.limit||d.municipal||d.freightResearch||
  nationalRules.some(p=>offered(p.civ,d.k)&&unavailable(p,d)))
 
 function report(news,units){
@@ -368,7 +368,7 @@ function snapshot(){
  const {shade,b64}=fogFrame(vis,p.god)
  const locks={}
  for(const d of lockTypes){
-  if(d.magicLocal&&!invocation.localInvoker(w,p)||d.municipal&&!municipalRoom(room))continue
+  if(d.magicLocal&&!invocation.localInvoker(w,p)||(d.municipal||d.freightResearch)&&!municipalRoom(room))continue
   const reason=requirement(p,d,types)||w.limitReason(p,d.k)
   if(reason)locks[d.k]=reason
  }
@@ -652,7 +652,7 @@ async function handle(m){
   }
   if(m.op==='command'){
    // Nobody watching has a side to give orders to.
-   if(watch||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&types[m.data.what]?.municipal&&!municipalRoom(room))return
+   if(watch||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
    if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
    if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)
