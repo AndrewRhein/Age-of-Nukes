@@ -12,6 +12,9 @@ var model
 var raw=PackedByteArray()
 var base_texture:ImageTexture
 var edit_texture:ImageTexture
+var restricted_terrain:ImageTexture
+var restricted_resources:ImageTexture
+var show_mask=true
 var overlay_image:Image
 var nodes=[]
 var bases=[]
@@ -76,8 +79,16 @@ func load_preview(packet,bytes):
   var kind=model.RESOURCES[int(r)] if (r is int or r is float) and int(r)>=0 and int(r)<3 else str(r)
   if RESOURCE_COLORS.has(kind):img.set_pixelv(at,RESOURCE_COLORS[kind].darkened(.15))
  base_texture=ImageTexture.create_from_image(img)
+ restricted_terrain=mask_texture(model.edit_mask,edge)
+ restricted_resources=mask_texture(model.resource_mask,edge)
  overlay_image=null
  dirty_overlay=true;update_overlay();queue_redraw()
+func mask_texture(mask,edge):
+ if mask.size()!=edge*edge:return null
+ var pixels=PackedByteArray();pixels.resize(edge*edge*4)
+ for j in mask.size():
+  if mask[j]==0:pixels[j*4]=201;pixels[j*4+1]=76;pixels[j*4+2]=54;pixels[j*4+3]=75
+ return ImageTexture.create_from_image(Image.create_from_data(edge,edge,false,Image.FORMAT_RGBA8,pixels))
 func update_overlay():
  if model.n<=0:return
  if not dirty_overlay and tex_revision==model.revision:return
@@ -108,6 +119,9 @@ func _draw():
  var src=Rect2((visible.position-r.position)*model.n/r.size.x,visible.size*model.n/r.size.x)
  draw_texture_rect_region(base_texture,visible,src)
  if edit_texture:draw_texture_rect_region(edit_texture,visible,src)
+ if show_mask and editor.brush!="erase":
+  var mask=restricted_resources if editor.brush in model.RESOURCES else restricted_terrain
+  if mask:draw_texture_rect_region(mask,visible,src)
  draw_rect(visible,Color("7e8f8f"),false,1.)
  var pitch=r.size.x/model.n
  if grid and pitch>=7.:
@@ -130,7 +144,7 @@ func _draw():
  if model.in_bounds(hover_tile) and editor.can_paint():
   var d=1 if editor.fill_mode else editor.brush_size
   var p=point_at(hover_tile)-Vector2.ONE*pitch*d*.5
-  draw_rect(Rect2(p,Vector2.ONE*pitch*d).intersection(Rect2(Vector2.ZERO,size)),Color(1,.95,.7,.9),false,maxf(1.,minf(2.,pitch*.4)))
+  draw_rect(Rect2(p,Vector2.ONE*pitch*d).intersection(Rect2(Vector2.ZERO,size)),Color(1,.95,.7,.9) if model.paint_allowed(hover_tile,editor.brush) else Color("ff7768"),false,maxf(1.,minf(2.,pitch*.4)))
 func _gui_input(e):
  if e is InputEventMouseMotion:
   cursor=e.position;hover_tile=tile_at(cursor)

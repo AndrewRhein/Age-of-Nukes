@@ -28,6 +28,7 @@ var viewport_size=Vector2.ZERO
 var header:Label
 var name_box:LineEdit
 var back:Button
+var validation_badge:Button
 var tabs=[]
 var side:Panel
 var sidebar_guard:Panel
@@ -44,6 +45,9 @@ var plus:Button
 var minus:Button
 var fit_button:Button
 var grid_button:CheckButton
+var mask_button:CheckButton
+var brush_size_picker:OptionButton
+var brush_notice=""
 var status_box:Label
 var footer=[]
 var validate_button:Button
@@ -101,6 +105,7 @@ func _ready():
  name_box.text=model.config.name;name_box.max_length=96;name_box.placeholder_text="Scenario name"
  name_box.tooltip_text="Name included in the portable scenario file."
  name_box.text_changed.connect(func(t):var c=model.config.duplicate(true);c.name=t;change_config(c,false))
+ validation_badge=make_button(self,"Draft",func():if is_valid():DisplayServer.clipboard_set(validated.hash);set_notice("Exact scenario SHA-256 copied: "+validated.hash,GOOD));validation_badge.tooltip_text="Validate before copying the exact scenario digest."
  back=make_button(self,"Back",request_back);back.tooltip_text="Leave the editor. Unsaved changes require confirmation."
  for i in TAB_NAMES.size():
   var b=make_button(self,TAB_NAMES[i],select_tab.bind(i));tabs.append(b)
@@ -118,6 +123,8 @@ func _ready():
  grid_button.toggled.connect(func(v):map_canvas.grid=v;map_canvas.queue_redraw())
  undo_button=make_button(canvas_bar,"Undo",undo);undo_button.tooltip_text="Ctrl+Z. Undo an entire brush gesture or setting change."
  redo_button=make_button(canvas_bar,"Redo",redo);redo_button.tooltip_text="Ctrl+Y or Ctrl+Shift+Z. Redo an entire gesture."
+ mask_button=CheckButton.new();canvas_bar.add_child(mask_button);mask_button.text="Mask";mask_button.button_pressed=true;mask_button.tooltip_text="Red shading is the last validated protected/unavailable tile mask for the current brush."
+ mask_button.toggled.connect(func(v):map_canvas.show_mask=v;map_canvas.queue_redraw())
  canvas_hint=make_label(canvas_bar,"",13,MUTED)
  map_canvas=Canvas.new(self);add_child(map_canvas)
  room_panel=Panel.new();add_child(room_panel);room_panel.add_theme_stylebox_override("panel",g.skin(Color("11242f"),GOLD));room_panel.hide()
@@ -148,7 +155,7 @@ func arrange():
  var w=size.x;var h=size.y
  var sw=clampf(w*.28,300.,340.)
  var mx=sw+30.;var mw=w-mx-14.
- put(header,16,7,345,42);put(name_box,370,12,minf(360.,w-518.),34);put(back,w-112,12,96,34)
+ put(header,16,7,345,42);put(name_box,370,12,minf(360.,w-660.),34);put(validation_badge,w-282,12,158,34);put(back,w-112,12,96,34)
  var tab_w=(sw-10.)/tabs.size()
  for i in tabs.size():put(tabs[i],16+i*tab_w,54,tab_w-4.,33)
  put(side,14,94,sw,h-202.)
@@ -158,7 +165,8 @@ func arrange():
  put(canvas_bar,mx,54,mw,33)
  put(minus,4,2,37,29);put(plus,45,2,37,29);put(fit_button,86,2,55,29);put(grid_button,149,2,74,29)
  put(undo_button,229,2,63,29);put(redo_button,296,2,63,29)
- put(canvas_hint,365,2,mw-374,29)
+ put(mask_button,365,2,72,29)
+ put(canvas_hint,442,2,mw-451,29)
  put(map_canvas,mx,94,mw,h-202.)
  put(room_panel,mx,94,mw,h-202.)
  if is_instance_valid(room_content):put(room_content,14,10,mw-28,h-222.)
@@ -207,7 +215,7 @@ func select_tab(i,refresh_rooms=true):
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
- player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_buttons=[]
+ player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;brush_buttons=[]
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
 func body(text):
@@ -234,15 +242,15 @@ func build_sidebar():
    brush_row([0]);brush_row([1,2]);subsection("Resource additions")
    brush_row([3,4]);brush_row([5,6])
    subsection("Brush size")
-   var sel=OptionButton.new();sel.fit_to_longest_item=false;sidebar_items.add_child(sel)
-   for n in [1,3,5,7,9,11]:sel.add_item("%d × %d tiles"%[n,n])
-   sel.select([1,3,5,7,9,11].find(brush_size));sel.item_selected.connect(func(i):brush_size=[1,3,5,7,9,11][i];map_canvas.queue_redraw())
+   brush_size_picker=OptionButton.new();brush_size_picker.fit_to_longest_item=false;sidebar_items.add_child(brush_size_picker)
+   for n in [1,3,5,7,9,11]:brush_size_picker.add_item("%d × %d tiles"%[n,n])
+   brush_size_picker.select([1,3,5,7,9,11].find(brush_size));brush_size_picker.item_selected.connect(func(i):brush_size=[1,3,5,7,9,11][i];map_canvas.queue_redraw())
    fill_button=CheckButton.new();fill_button.text="Fill connected terrain";sidebar_items.add_child(fill_button);fill_button.set_pressed_no_signal(fill_mode);fill_button.tooltip_text="Fill only the connected terrain class from a validated current preview. Bounded to 65,536 authored cells."
    fill_button.toggled.connect(func(v):fill_mode=v;map_canvas.queue_redraw())
    subsection("Resource stock per node")
    stock_spin=SpinBox.new();stock_spin.min_value=1;stock_spin.max_value=20000;stock_spin.step=1;stock_spin.value=stock;stock_spin.custom_minimum_size.y=30;stock_spin.value_changed.connect(func(v):stock=int(v));sidebar_items.add_child(stock_spin)
    side_button("Clear authored edits",confirm_clear)
-   body("Left drag paints. Wheel zooms; right or middle drag pans. Erase removes authored changes only. Numbered starts are generated by the template.")
+   body("Left drag paints. Wheel zooms; right/middle drag pans. Red mask shows unavailable tiles; protected cells are skipped. Erase removes authored changes only. Numbered starts are generated by the template.")
    refresh_brushes()
   1:
    subsection("Scenario players")
@@ -301,13 +309,11 @@ func seat_color(i):
  return GOLD
 func refresh_play_seats():
  if not is_instance_valid(play_seat_picker):return
- var humans=[]
- for i in model.config.seats.size():
-  if not model.config.seats[i].bot:humans.append(i)
- play_seat=play_seat if play_seat in humans else 0
+ # Local playtest may control any scenario seat; multiplayer still uses the human prefix.
+ play_seat=clampi(play_seat,0,model.config.seats.size()-1)
  play_seat_picker.clear()
- for i in humans:play_seat_picker.add_item("Seat %d"%(i+1),i)
- if not humans.is_empty():play_seat_picker.select(maxi(0,humans.find(play_seat)))
+ for i in model.config.seats.size():play_seat_picker.add_item("Seat %d (%s)"%[i+1,"AI" if model.config.seats[i].bot else "Human"],i)
+ play_seat_picker.select(play_seat)
 func human_count():return model.config.seats.filter(func(s):return not s.bot).size()
 func set_template(value,key):var c=model.config.duplicate(true);c.template[key]=value;change_config(c,true)
 func set_rule(value,key):var c=model.config.duplicate(true);c.rules[key]=value;change_config(c,false)
@@ -320,7 +326,7 @@ func change_config(c,_geometry=false):
   name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
   build_sidebar.call_deferred()
   return
- if model.config_change(c):schedule_preview();refresh_controls()
+ if model.config_change(c):brush_notice="";schedule_preview();refresh_controls()
 func set_brush(k):
  brush=k
  if not k in Draft.TERRAIN:fill_mode=false
@@ -330,17 +336,25 @@ func refresh_brushes():
  if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
  if is_instance_valid(stock_spin):stock_spin.editable=brush in Draft.RESOURCES
 func can_paint():return tab==0 and model.n>0 and preview_geometry==geometry() and not draft_locked() and (not fill_mode or is_valid())
-func stroke_started():refresh_controls()
+func stroke_started():brush_notice="";refresh_controls()
 func stroke_complete(changed):
  if not model.error.is_empty():set_notice(model.error,WARN)
  elif changed:schedule_preview()
+ if not model.blocked_points.is_empty():
+  brush_notice="%d protected tile%s skipped"%[model.blocked_points.size(),"" if model.blocked_points.size()==1 else "s"]
+  set_notice(brush_notice+(" · refreshing validation" if changed else " · nothing changed"),WARN)
  refresh_controls()
 func cursor_feedback(p):
  if not is_instance_valid(canvas_hint):return
  var label_text="%d × %d tiles"%[model.n,model.n] if model.n else "Awaiting template"
- if model.in_bounds(p):label_text+="  ·  %d, %d"%[p.x,p.y]
- label_text+="  ·  %d%%"%roundi(map_canvas.zoom*100.)
- canvas_hint.text=label_text;canvas_hint.tooltip_text="Top-down editor, generated starts shown as numbered circles. Wheel zoom; right/middle drag pan."
+ if model.in_bounds(p):label_text+=" · %d,%d"%[p.x,p.y]
+ label_text+=" · %d%%"%roundi(map_canvas.zoom*100.)
+ canvas_hint.text=label_text
+ var tip="Generated starts shown as numbered circles. Wheel zoom; right/middle drag pan. Red mask is the last validated restriction map."
+ if model.in_bounds(p):
+  tip+="\nTile %d,%d — %s · %s"%[p.x,p.y,model.effective(p,map_canvas.raw).capitalize(),"Editable" if model.paint_allowed(p,brush) else "Protected/unavailable"]
+  if model.resources.has(p):tip+="\nAuthored %s: %d stock"%model.resources[p]
+ canvas_hint.tooltip_text=tip
 func confirm_clear():
  if draft_locked():return
  ask("Clear every authored terrain edit and resource addition? The generated template stays. You can undo this.",func():if not draft_locked() and model.clear_edits():schedule_preview();map_canvas.dirty_overlay=true;map_canvas.update_overlay();map_canvas.queue_redraw())
@@ -353,6 +367,7 @@ func redo():
  map_canvas.finish_gesture()
  if model.redo():after_history()
 func after_history():
+ brush_notice=""
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  build_sidebar();schedule_preview();map_canvas.dirty_overlay=true;map_canvas.update_overlay();map_canvas.queue_redraw()
 func ask(text,fn):
@@ -372,7 +387,7 @@ func request_preview(candidate=null,importing=false,expected_hash=""):
  if in_room() or stopped:return
  if model.painting and not importing:preview_due=.2;return
  var raw=model.serialized() if candidate==null else candidate
- if JSON.stringify(raw).to_utf8_buffer().size()>Draft.MAX_BYTES:set_notice("Scenario exceeds 512 KiB. Undo or remove some edits.",WARN);return
+ if (raw if raw is String else JSON.stringify(raw)).to_utf8_buffer().size()>Draft.MAX_BYTES:set_notice("Scenario exceeds 512 KiB. Undo or remove some edits.",WARN);return
  var id=send_packet("scenario_preview","import_preview" if importing else "preview",{"scenario":raw},model.revision)
  if importing:import_pending=id;pending[id].expected_hash=expected_hash
  else:latest_preview=id;requested_geometry=geometry()
@@ -391,7 +406,16 @@ func validated_packet(p):
  if edge<1 or edge>512 or not encoded is String or encoded.length()>ceili(edge*edge*4./3.)+4:return {}
  var raw=Marshalls.base64_to_raw(encoded)
  if raw.size()!=edge*edge:return {}
- return {"scenario":parsed.scenario,"raw":raw}
+ var masks=[]
+ for key in ["editMask","resourceMask"]:
+  var value=p.get(key,"")
+  if not value is String or value.length()>ceili(edge*edge*4./3.)+4:return {}
+  var mask=Marshalls.base64_to_raw(value)
+  if mask.size()!=edge*edge:return {}
+  for byte in mask:
+   if byte>1:return {}
+  masks.append(mask)
+ return {"scenario":parsed.scenario,"raw":raw,"edit":masks[0],"resource":masks[1]}
 func receive(p):
  var id=int(p.get("requestId",-1))
  if not pending.has(id):return
@@ -410,14 +434,15 @@ func receive(p):
     if not importing:validated={}
     set_notice(str(p.get("error","Invalid scenario preview from match service. Try Validate.")),WARN);refresh_controls();return
    if importing:
-    model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash
+    model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;brush_notice=""
     name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
     preview_due=-1.;map_canvas.fit();build_sidebar()
    else:model.n=int(p.n)
    preview_geometry=geometry()
+   model.set_masks(result.edit,result.resource)
    validated={"rev":model.revision,"canonical":p.canonical,"hash":p.hash,"scenario":result.scenario}
    map_canvas.load_preview(p,result.raw)
-   set_notice(("Imported and validated" if importing else "Validated")+" · "+str(model.n)+" × "+str(model.n)+" · "+str(model.terrain.size())+" terrain cells · "+str(model.resources.size())+" resource additions · "+str(p.hash).left(12),GOOD)
+   set_notice(("Imported and validated" if importing else "Validated")+" · "+str(model.n)+" × "+str(model.n)+" · "+str(model.terrain.size())+" terrain cells · "+str(model.resources.size())+" resource additions · "+str(p.hash).left(12)+( " · "+brush_notice if brush_notice else ""),GOOD)
    cursor_feedback(Vector2i(-1,-1))
   "play":
    if id!=launch_pending:return
@@ -456,6 +481,9 @@ func close():stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
  var good=is_valid() and not draft_locked()
+ validation_badge.disabled=not is_valid()
+ validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
+ validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else notice
  save_button.disabled=not good;export_button.disabled=not good;play_button.disabled=not good;watch_button.disabled=not good;host_button.disabled=not good or human_count()<2
  import_button.disabled=draft_locked()
  library_button.disabled=draft_locked()
@@ -523,7 +551,7 @@ func import_text(text,expected_hash=""):
  if expected_hash!="" and (not good_hash(expected_hash) or text.sha256_text()!=expected_hash):set_notice("Saved-file digest mismatch; current draft unchanged.",WARN);return
  var parsed=Draft.parse_text(text)
  if not parsed.ok:set_notice(parsed.error,WARN);return
- preview_due=-1.;request_preview(parsed.scenario,true,expected_hash)
+ preview_due=-1.;request_preview(text,true,expected_hash)
 func playtest(viewing):
  if not is_valid() or draft_locked():return
  playtest_hash=validated.hash
@@ -531,7 +559,7 @@ func playtest(viewing):
  playtest_seat=play_seat
  playtest_expires=Time.get_ticks_msec()+20000
  preview_due=-1.
- launch_pending=send_packet("scenario_play","play",{"scenario":validated.scenario,"watch":playtest_watch,"seat":playtest_seat},model.revision)
+ launch_pending=send_packet("scenario_play","play",{"scenario":validated.canonical,"watch":playtest_watch,"seat":playtest_seat,"name":g.profile.name},model.revision)
  set_notice("Starting exact validated scenario…",GOLD);refresh_controls()
 
 func clear_playtest_request():
@@ -567,7 +595,7 @@ func in_room():return lobby.get("room",{}) is Dictionary and not lobby.get("room
 func host_room():
  if not is_valid() or human_count()<2 or in_room() or room_pending:return
  select_tab(3,false)
- room_request("create",{"scenario":validated.scenario})
+ room_request("create",{"scenario":validated.canonical})
 func room_request(action,args={}):
  if room_pending or stopped:return
  var raw={"action":action,"name":g.profile.name,"args":args.duplicate(true)}
@@ -581,9 +609,11 @@ func join_code(code):
  if code=="" or room_pending:return
  if not is_valid():set_notice("Import and validate the exact matching scenario JSON before joining a scenario room.",WARN);return
  for listed in lobby.get("rooms",[]):
-  if str(listed.get("code",""))==code and good_hash(listed.get("hash","")) and listed.hash!=validated.hash:
+  if str(listed.get("code",""))!=code:continue
+  if listed.get("digestPending",false):set_notice("Host has not announced the full digest yet. Refresh rooms and retry.",WARN);return
+  if good_hash(listed.get("hash","")) and listed.hash!=validated.hash:
    set_notice("This room requires a different exact scenario ("+str(listed.hash).left(12)+"). Import its file before joining.",WARN);return
- room_pending=send_packet("scenario_import","cache_join",{"scenario":validated.scenario},model.revision)
+ room_pending=send_packet("scenario_import","cache_join",{"scenario":validated.canonical},model.revision)
  pending[room_pending].code=code
  set_notice("Importing exact scenario digest before joining…",MUTED);refresh_controls()
 func build_rooms():
@@ -611,7 +641,7 @@ func build_rooms():
   var log=make_label(room_content,"\n".join(r.get("chat",[]).slice(-3).map(str)),13,MUTED);log.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;log.custom_minimum_size.y=45
  else:
   var codebar=HBoxContainer.new();room_content.add_child(codebar)
-  room_code=LineEdit.new();room_code.placeholder_text="Room code";room_code.max_length=24;room_code.text=typed_room_code;room_code.size_flags_horizontal=Control.SIZE_EXPAND_FILL;codebar.add_child(room_code)
+  room_code=LineEdit.new();room_code.placeholder_text="Room code";room_code.max_length=128;room_code.text=typed_room_code;room_code.size_flags_horizontal=Control.SIZE_EXPAND_FILL;codebar.add_child(room_code)
   make_button(codebar,"Join by code",func():join_code(room_code.text));make_button(codebar,"Refresh",func():room_request("list"))
   room_list=ItemList.new();room_list.size_flags_vertical=Control.SIZE_EXPAND_FILL;room_content.add_child(room_list);room_codes=[]
   for r in lobby.get("rooms",[]):
@@ -635,4 +665,12 @@ func key(e):
  elif e.ctrl_pressed and e.keycode==KEY_Y:redo()
  elif e.ctrl_pressed and e.keycode==KEY_S:save_local()
  elif e.keycode==KEY_HOME:map_canvas.fit()
+ elif e.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and tab==0:
+  var sizes=[1,3,5,7,9,11];var i=clampi(sizes.find(brush_size)+(1 if e.keycode==KEY_BRACKETRIGHT else -1),0,sizes.size()-1);brush_size=sizes[i]
+  if is_instance_valid(brush_size_picker):brush_size_picker.select(i)
+  map_canvas.queue_redraw()
+ elif e.keycode==KEY_G and tab!=3:grid_button.button_pressed=not grid_button.button_pressed
+ elif e.keycode==KEY_F and tab==0 and brush in Draft.TERRAIN and is_valid():fill_mode=not fill_mode;refresh_brushes();map_canvas.queue_redraw()
+ elif e.keycode in [KEY_EQUAL,KEY_PLUS] and tab!=3:map_canvas.zoom_by(1.25,map_canvas.size*.5)
+ elif e.keycode==KEY_MINUS and tab!=3:map_canvas.zoom_by(.8,map_canvas.size*.5)
  elif e.keycode>=KEY_1 and e.keycode<=KEY_7 and tab==0:set_brush(BRUSHES[e.keycode-KEY_1])

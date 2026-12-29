@@ -27,6 +27,9 @@ var future=[]
 var stroke={}
 var painting=false
 var dirty_points={}
+var edit_mask=PackedByteArray()
+var resource_mask=PackedByteArray()
+var blocked_points={}
 var error=""
 
 static func default_seat(i):
@@ -44,7 +47,7 @@ func load_canonical(data,edge):
  var adds=config.get("resources",[])
  config.erase("terrain")
  config.erase("resources")
- terrain.clear();resources.clear();dirty_points.clear()
+ terrain.clear();resources.clear();dirty_points.clear();edit_mask.clear();resource_mask.clear();blocked_points.clear()
  for row in runs:
   for x in range(int(row[0]),int(row[0])+int(row[2])):terrain[Vector2i(x,int(row[1]))]=str(row[3])
  for row in adds:resources[Vector2i(int(row[0]),int(row[1]))]=[str(row[2]),int(row[3])]
@@ -52,6 +55,17 @@ func load_canonical(data,edge):
  past.clear();future.clear();stroke.clear()
  painting=false;error="";revision+=1
 func in_bounds(p):return p.x>=0 and p.y>=0 and p.x<n and p.y<n
+func set_masks(terrain_mask,neutral_mask):
+ edit_mask=terrain_mask.duplicate();resource_mask=neutral_mask.duplicate()
+func paint_allowed(p,brush):
+ if not in_bounds(p):return false
+ if brush=="erase":return true
+ var j=p.x+p.y*n
+ if brush in TERRAIN:return not resources.has(p) and (edit_mask.size()!=n*n or bool(edit_mask[j]))
+ if brush in RESOURCES:
+  if terrain.has(p) and terrain[p]!="land":return false
+  return resources.has(p) or resource_mask.size()!=n*n or bool(resource_mask[j])
+ return false
 func ordered(a,b):return a.y<b.y or a.y==b.y and a.x<b.x
 func serialized():
  var result=config.duplicate(true)
@@ -85,7 +99,7 @@ func mark_point(p):
  dirty_points[p]=true
 func begin_stroke():
  if painting:finish_stroke()
- stroke.clear();error="";painting=true
+ stroke.clear();blocked_points.clear();error="";painting=true
 func stamp(p,brush,diameter=1,stock=1000):
  if not painting or not error.is_empty():return
  var radius=clampi(int(diameter)/2,0,5)
@@ -93,6 +107,7 @@ func stamp(p,brush,diameter=1,stock=1000):
   for x in range(p.x-radius,p.x+radius+1):
    var at=Vector2i(x,y)
    if not in_bounds(at):continue
+   if not paint_allowed(at,brush):blocked_points[at]=true;continue
    if brush=="erase":
     if not terrain.has(at) and not resources.has(at):continue
     mark_point(at);terrain.erase(at);resources.erase(at)
@@ -165,8 +180,9 @@ func effective(p,raw):
 # Fill only one connected terrain class, atomically, bounded even on a
 # very large homogeneous map. Use a validated current preview for fill.
 func fill(start,brush,raw):
- error=""
+ error="";blocked_points.clear()
  if not in_bounds(start) or not brush in TERRAIN or raw.size()!=n*n:return false
+ if not paint_allowed(start,brush):error="This terrain tile is protected by the generated map. Nothing changed.";return false
  var old=effective(start,raw)
  if old==brush:return false
  var seen=PackedByteArray();seen.resize(n*n)
@@ -184,7 +200,7 @@ func fill(start,brush,raw):
    var i=at.x+at.y*n
    if seen[i]:continue
    seen[i]=1
-   if effective(at,raw)==old:q.append(i)
+   if paint_allowed(at,brush) and effective(at,raw)==old:q.append(i)
  begin_stroke()
  for j in q:stamp(Vector2i(j%n,j/n),brush)
  return finish_stroke()

@@ -25,15 +25,20 @@ func drag(canvas,a,b):
  var motion=InputEventMouseMotion.new();motion.position=q;motion.global_position=q;motion.relative=q-p;motion.button_mask=MOUSE_BUTTON_MASK_LEFT;root.push_input(motion,true);await process_frame
  var end=InputEventMouseButton.new();end.button_index=MOUSE_BUTTON_LEFT;end.pressed=false;end.position=q;end.global_position=q;root.push_input(end,true);await process_frame
 func response(packet,edge=184):
- var text=JSON.stringify(packet.scenario)
+ var scenario=JSON.parse_string(packet.scenario) if packet.scenario is String else packet.scenario
+ var text=JSON.stringify(scenario)
  var raw=PackedByteArray();raw.resize(edge*edge);raw.fill(173)
  # A small generated lake and resource/start positions, not authored edits.
  for y in range(25,30):
   for x in range(25,30):raw[x+y*edge]=113
- for run in packet.scenario.terrain:
+ for run in scenario.terrain:
   for x in range(int(run[0]),int(run[0])+int(run[2])):
    if x<edge and int(run[1])<edge:raw[x+int(run[1])*edge]=173 if run[3]=="land" else 113 if run[3]=="water" else 83
- return {"scenario_result":true,"action":"preview","requestId":packet.requestId,"ok":true,"canonical":text,"hash":text.sha256_text(),"n":edge,"preview":Marshalls.raw_to_base64(raw),"bases":[[30,30],[150,150]],"nodes":[[40,40,0,1500],[50,50,1,1500]],"map":0,"size":0,"biome":"temperate","seed":0}
+ var edit=PackedByteArray();edit.resize(edge*edge);edit.fill(1)
+ var resources=edit.duplicate()
+ edit[90+90*edge]=0;resources[90+90*edge]=0
+ for node in scenario.resources:edit[int(node[0])+int(node[1])*edge]=0;resources[int(node[0])+int(node[1])*edge]=0
+ return {"scenario_result":true,"action":"preview","requestId":packet.requestId,"ok":true,"canonical":text,"hash":text.sha256_text(),"n":edge,"preview":Marshalls.raw_to_base64(raw),"editMask":Marshalls.raw_to_base64(edit),"resourceMask":Marshalls.raw_to_base64(resources),"bases":[[30,30],[150,150]],"nodes":[[40,40,0,1500],[50,50,1,1500]],"map":0,"size":0,"biome":"temperate","seed":0}
 func validate(g,e):
  e.preview_due=-1.;e.request_preview()
  var packet=g.sent.back();check(packet.op=="scenario_preview","Expected scenario preview request")
@@ -58,7 +63,7 @@ func model_test():
  check(not Draft.parse_text("[1,2]").ok and not Draft.parse_text("x".repeat(Draft.MAX_BYTES+1)).ok,"Untrusted input preflight failed")
 func check_bounds(g,e):
  var visible=Rect2(Vector2.ZERO,g.size)
- var controls=[e.header,e.name_box,e.back,e.side,e.canvas_bar,e.map_canvas,e.status_box]+e.tabs+e.footer
+ var controls=[e.header,e.name_box,e.validation_badge,e.back,e.side,e.canvas_bar,e.map_canvas,e.status_box]+e.tabs+e.footer
  for i in controls.size():
   var a=controls[i]
   check(visible.encloses(a.get_global_rect()),"Outside viewport: "+str(a)+" "+str(a.get_global_rect()))
@@ -80,8 +85,11 @@ func run():
  check(e!=null and g.page=="scenario","Native builder not mounted")
  if e==null:quit(1);return
  var p=validate(g,e);await process_frame
- check(e.model.n==184 and e.map_canvas.base_texture!=null and not e.play_button.disabled and e.host_button.disabled,"First preview/play/host validation incorrect")
+ check(e.model.n==184 and e.map_canvas.base_texture!=null and e.map_canvas.restricted_terrain!=null and e.model.edit_mask.size()==184*184 and not e.play_button.disabled and e.host_button.disabled,"First preview/play/host validation incorrect")
  check_bounds(g,e)
+ await button_click(e.validation_badge);check("SHA-256 copied" in e.notice,"Exact digest-copy action missing")
+ await button_click(e.mask_button);check(not e.map_canvas.show_mask,"Native mask switch did not hide overlay")
+ await button_click(e.mask_button);check(e.map_canvas.show_mask,"Native mask switch did not restore overlay")
  e.set_brush("water");e.brush_size=1
  var prior=e.model.revision
  await drag(e.map_canvas,Vector2i(60,60),Vector2i(70,60))
@@ -99,6 +107,9 @@ func run():
  e.preview_due=-1.;e.request_preview();var wrong=response(g.sent.back());wrong.hash="a".repeat(64);g.receive(wrong)
  check(not e.is_valid(),"Wrong digest marked validated")
  p=validate(g,e);check(e.model.resources.is_empty(),"Erase changed template resource state")
+ e.set_brush("water");await drag(e.map_canvas,Vector2i(89,90),Vector2i(91,90))
+ check(e.model.terrain.has(Vector2i(89,90)) and not e.model.terrain.has(Vector2i(90,90)) and e.model.terrain.has(Vector2i(91,90)) and "protected tile" in e.notice,"Authoritative protected-cell mask ignored")
+ e.undo();p=validate(g,e)
  # Actual wheel zoom changes view while fitting remains deterministic.
  var wheel=InputEventMouseButton.new();wheel.button_index=MOUSE_BUTTON_WHEEL_UP;wheel.pressed=true;wheel.position=e.map_canvas.get_global_rect().get_center();wheel.global_position=wheel.position;root.push_input(wheel,true);await process_frame
  wheel.pressed=false;root.push_input(wheel,true);await process_frame
@@ -117,6 +128,9 @@ func run():
  g.receive({"scenario_result":true,"requestId":request.requestId,"action":"preview","ok":false,"error":"Imported resource outside bounds"})
  check(e.model.serialized()==current and "outside bounds" in e.notice,"Invalid import mutated draft or hid error")
  e.import_text(JSON.stringify(candidate),"b".repeat(64));check(e.model.serialized()==current and "digest mismatch" in e.notice,"Library expected digest not checked")
+ var duplicate=JSON.stringify(candidate).replace("\"name\":","\"name\":\"Duplicate\",\"name\":")
+ e.import_text(duplicate);request=g.sent.back();check(request.scenario==duplicate,"Original raw file with duplicate keys was normalized before backend validation")
+ g.receive({"scenario_result":true,"requestId":request.requestId,"ok":false,"error":"Duplicate JSON key"});check(e.model.serialized()==current and "Duplicate" in e.notice,"Duplicate-key rejection not surfaced")
  e.import_text(JSON.stringify(candidate));request=g.sent.back();g.receive(response(request));check(e.model.config.name=="Imported valley" and e.is_valid() and e.model.past.is_empty(),"Validated import not adopted exactly")
  # Player component actual native selection and whole draft updates; 12
  # seats and two contiguous humans are preserved for hosting.
@@ -125,7 +139,7 @@ func run():
  if players==null:quit(1);return
  players.count_picker.select(10);players.count_picker.item_selected.emit(10)
  players.human_picker.select(1);players.human_picker.item_selected.emit(1)
- check(e.model.config.seats.size()==12 and e.human_count()==2 and e.play_seat_picker.item_count==2,"Player count/human/picker sync failed")
+ check(e.model.config.seats.size()==12 and e.human_count()==2 and e.play_seat_picker.item_count==12,"Player count/human/picker sync failed")
  check(e.model.config.seats.map(func(s):return s.color).size()==12,"Seat colors missing")
  p=validate(g,e);check(not e.host_button.disabled,"Validated two-human room cannot host")
  # Native layout both narrow and wide; verify actual menu/footer rects.
@@ -134,7 +148,7 @@ func run():
  # Exact host/join protocol packets are UI-level fixtures; the backend
  # independently validates rooms. No ordinary game commands are sent.
  await button_click(e.host_button)
- var host=g.sent.back();check(host.op=="scenario_room" and host.action=="create" and host.scenario==e.validated.scenario,"Host did not use exact validated scenario")
+ var host=g.sent.back();check(host.op=="scenario_room" and host.action=="create" and host.scenario==e.validated.canonical,"Host did not use exact validated scenario")
  var fixed=e.model.config.duplicate(true)
  g.receive({"scenario_result":true,"action":"room_create","requestId":host.requestId,"ok":true,"lobby":{"seat":0,"room":{"name":"Locked fixture","hash":e.validated.hash,"code":"ABC123","players":[{"name":"Host","ready":true}],"chat":[]}}})
  check(e.in_room() and e.tabs[0].disabled and e.tabs[1].disabled and e.tabs[2].disabled and e.play_button.disabled,"Scenario room settings not locked")
@@ -148,10 +162,13 @@ func run():
  g.receive({"scenario_result":true,"action":"room_join","requestId":join.requestId,"ok":false,"error":"Missing scenario"})
  check("Missing scenario" in e.notice and not e.in_room(),"Room mismatch failure hidden")
  e.select_tab(0);p=validate(g,e);await button_click(e.play_button)
- var play=g.sent.back();check(play.op=="scenario_play" and not play.watch and play.scenario==e.validated.scenario,"Playtest didn't send exact scenario")
+ var play=g.sent.back();check(play.op=="scenario_play" and not play.watch and play.scenario==e.validated.canonical,"Playtest didn't send exact scenario")
  edit=e.model.config.duplicate(true);edit.name="edit during launch";e.change_config(edit,false);check(e.model.config.name==fixed.name and not e.can_paint(),"Playtest pending edit race")
  g.receive({"scenario_result":true,"action":"play","requestId":play.requestId,"ok":false,"error":"Test start rejected"})
  check("Test start rejected" in e.notice and e.is_valid(),"Failed playtest did not preserve draft")
+ await button_click(e.library_button);check(is_instance_valid(e.library) and e.library.visible,"Native library entry missing")
+ if is_instance_valid(e.library):await button_click(e.library.close_button)
+ check(not is_instance_valid(e.library),"Library did not close back to draft")
  check(g.profile==original_profile,"Scenario editor overwrote normal profile")
  check(g.sent.all(func(q):return str(q.op).begins_with("scenario_")),"Editor emitted a normal gameplay command")
  g.free()

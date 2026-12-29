@@ -32,7 +32,8 @@ func accept_preview(g,editor):
  editor.validate_now()
  var raw=JSON.stringify(editor.model.serialized(),"",false)
  var grid=PackedByteArray();grid.resize(32*32);grid.fill(180)
- g.receive({"scenario_result":true,"requestId":editor.latest_preview,"ok":true,"canonical":raw,"hash":raw.sha256_text(),"n":32,"preview":Marshalls.raw_to_base64(grid),"nodes":[],"bases":[[4,4],[24,24]]})
+ var mask=PackedByteArray();mask.resize(32*32);mask.fill(1)
+ g.receive({"scenario_result":true,"requestId":editor.latest_preview,"ok":true,"canonical":raw,"hash":raw.sha256_text(),"n":32,"preview":Marshalls.raw_to_base64(grid),"editMask":Marshalls.raw_to_base64(mask),"resourceMask":Marshalls.raw_to_base64(mask),"nodes":[],"bases":[[4,4],[24,24]]})
  check(editor.is_valid(),"Fixture preview was not accepted")
 
 func init_packet(hash="",viewing=false,online=false):
