@@ -4,7 +4,7 @@
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {types} from './roster.mjs'
 import {POPS,MINUTES,VICTORIES} from './lobby.mjs'
-import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_BYTES,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
+import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
 export const MAX_OPERATIONS=256,MAX_OPERATION_BYTES=512*1024,MAX_BRUSH_TOUCHES=401408
 const HASH=/^[a-f0-9]{64}$/
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -35,7 +35,7 @@ function operations(input){
   let encoded
   try{encoded=JSON.stringify(input)}catch{fail('Operations must be plain JSON data.')}
   if(!encoded||Buffer.byteLength(encoded,'utf8')>MAX_OPERATION_BYTES)fail('Operation data exceeds 512 KiB or is not JSON.')
-  raw=input
+  raw=JSON.parse(encoded)
  }
  if(!Array.isArray(raw)||raw.length<1||raw.length>MAX_OPERATIONS)fail('A transaction needs 1–256 operations.')
  return raw
@@ -251,7 +251,7 @@ export function applyScenario(input,expectedHash,rawOps){
     const key=i+':'+o.x+':'+o.y;s.berths=s.berths.filter(r=>atomKey(r)!==key);return
    }
    case 'clear_authored':
-    exact(o,['op','starts'],'Clear authored geometry');bool(o.starts,'Clear custom starts');clear(o.starts);return
+    exact(o,['op','starts'],'Clear authored geometry');bool(o.starts,'Clear custom starts');if(o.starts)has(VERSION2,'Custom starts');clear(o.starts);return
    default:fail('Unknown authoring operation: '+o.op.slice(0,80)+'.')
   }
  }
