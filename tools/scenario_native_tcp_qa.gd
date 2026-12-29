@@ -39,12 +39,12 @@ class Game extends "res://main.gd":
  var profile_writes=0
  func _ready():pass
  func _process(_dt):network()
- func initialize():
+ func initialize(relay_port=0,name_for_qa="Native QA"):
   for node in [world,camera,hud,lens,ui,dash,chart]:add_child(node)
   size=Vector2(1024,600)
   db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
   vis=Art.new();deck=DeckStub.new()
-  profile=DEFAULTS.duplicate(true);profile.name="Native QA"
+  profile=DEFAULTS.duplicate(true);profile.name=name_for_qa
   test="scenario-native-tcp"
   if server.listen(0,"127.0.0.1")!=OK:printerr("Loopback listen failed");return
   token=Crypto.new().generate_random_bytes(24).hex_encode()
@@ -53,6 +53,9 @@ class Game extends "res://main.gd":
   # Local QA can never contact a public relay.
   var deny="globalThis.fetch=async()=>{throw Error('Remote fetch disabled by local scenario QA')}"
   var keep=ProjectSettings.globalize_path("user://scenario-native-tcp-home")
+  if relay_port>0 and relay_port<65536:
+   deny="const localFetch=globalThis.fetch; globalThis.fetch=async(_url,options)=>localFetch('http://127.0.0.1:%d/',options)"%relay_port
+   keep+="-"+token
   pid=OS.create_process(node,["--import","data:text/javascript,"+deny.uri_encode(),ProjectSettings.globalize_path("res://engine/bridge.mjs"),str(server.get_local_port()),token,keep],false)
  func send(packet):
   sent.append(packet.duplicate(true));super.send(packet)
