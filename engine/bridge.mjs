@@ -57,7 +57,7 @@ import {view as marketView} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026122905'+civMark+' '
+const protocol='AoN2026122906'+civMark+' '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const codeOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?r.name.slice(protocol.length).split(' ')[0]:''
 const compatible=r=>!!lobby.decode(codeOf(r))
@@ -670,6 +670,9 @@ function digest(world){
  for(const p of world.players){
   mix(p.stock.map(n=>n.toFixed(3)).join())
   mix(JSON.stringify(p.civic||{}))
+  // Hero model assignment and civilian leadership ranks are persistent
+  // gameplay state even before a future recovery pulse changes hitpoints.
+  mix(JSON.stringify([p.heroModel??null,p.heroXp??0]))
  }
  return h.toString(16)
 }

@@ -11,7 +11,7 @@ func site(owner=0,build=0,kind="",left=0):
   options.districtHousing.blocked=why
   options.districtExchange.blocked=why
   if left:options.districtCancel.blocked=""
- u[34]={"district":{"kind":kind,"left":left,"total":300 if kind else 0,"capacity":16 if kind=="districtHousing" and not left else 0,"earned":6,"options":options}}
+ u[34]={"district":{"commissionRate":1.3,"kind":kind,"left":left,"total":300 if kind else 0,"capacity":16 if kind=="districtHousing" and not left else 0,"earned":6,"options":options}}
  return u
 
 func buttons(deck,game,u,count=1):
@@ -41,6 +41,12 @@ func _init():
  deck.tooltip(wings[0][2])
  if not game.hud.texts.any(func(t):return "170 Timber, 60 Steel, 100 Money" in t):
   printerr("Exact building cost is missing from the tooltip");quit(13);return
+ game.hud.texts.clear()
+ deck.tooltip(wings[1][2])
+ if not game.hud.texts.any(func(t):return "1.3" in t and "Money per 10 worker resources" in t):
+  printerr("Nation-specific exchange rate missing from tooltip");quit(16);return
+ if deck.buttons.filter(func(b):return b[1][0]=="do").size()>15:
+  printerr("Town center spilled past command grid");quit(17);return
  click(deck,wings[0])
  if game.sent!=[["up","districtHousing"]]:
   printerr("Housing click not sent");quit(2);return

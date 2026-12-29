@@ -1,3 +1,5 @@
+import {trait} from './doctrine.mjs'
+
 // Each town center can commission one local civilian service wing. This
 // is not a national technology: choosing one use of the building forecloses
 // the other and destroying the site removes the investment and its benefits.
@@ -63,7 +65,10 @@ export function tick(w,u){
 export function delivery(w,p,u,resource,amount){
  if(!active(u,'districtExchange')||u.i!==p.id||!Number.isInteger(resource)||resource<0||resource>2||!Number.isFinite(amount)||amount<=0)return 0
  const d=u.district,rate=CHOICES.districtExchange.commission
- const total=d.carry+amount,earned=Math.floor((total+1e-9)/rate)
+ // This is fresh Money income, not a market sale, so the general national
+ // income modifier applies. Carry the weighted remainder across trips so
+ // small and fractional deliveries receive the same total as a single load.
+ const total=d.carry+amount*(trait(p,'income')||1),earned=Math.floor((total+1e-9)/rate)
  d.carry=Math.max(0,total-earned*rate)
  if(earned){
   p.stock[4]+=earned
@@ -76,7 +81,7 @@ export function delivery(w,p,u,resource,amount){
 export function report(p,u){
  const s=u.district
  return {kind:s?.kind||'',left:s?.left||0,total:s?CHOICES[s.kind].time:0,
-  earned:s?.earned||0,capacity:housing(u),options:Object.fromEntries([...Object.entries(CHOICES),[CANCEL,{}]].map(([key,c])=>[key,{
+  earned:s?.earned||0,capacity:housing(u),commissionRate:trait(p,'income')||1,options:Object.fromEntries([...Object.entries(CHOICES),[CANCEL,{}]].map(([key,c])=>[key,{
    cost:c.cost||s?.paid||[],time:c.time||0,blocked:blocked(p,u,key)}]))}
 }
 

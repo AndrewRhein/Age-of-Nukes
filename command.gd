@@ -1268,6 +1268,7 @@ func tooltip(fields):
   var civics=g.state.civic
   message+="  ·  +%d/min"%civics.rate
  if k in DISTRICT_ORDERS:
+  if k=="districtExchange":message="%s Money per 10 worker resources delivered here."%String.num(float(site_district(unit).get("commissionRate",1.)),3)
   var offer=site_district(unit).get("options",{}).get(k,{})
   var cost=offer.get("cost",[])
   if cost.size()==5 and k!="districtCancel":message+="  ·  %d Timber, %d Steel, %d Money  ·  %ds"%[cost[1],cost[2],cost[4],ceili(offer.time*.1)]

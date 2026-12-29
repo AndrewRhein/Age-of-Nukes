@@ -97,6 +97,8 @@ func _init():
  powers=buttons(deck,game,hq)
  if powers.size()!=2:
   printerr("Missing HQ civic buttons");quit(1);return
+ if deck.buttons.filter(func(b):return b[1][0]=="do").size()>15:
+  printerr("HQ spilled past command grid");quit(9);return
  click(deck,powers[0])
  if game.sent!=[["up","civicRelief"]]:
   printerr("Relief click not sent");quit(2);return

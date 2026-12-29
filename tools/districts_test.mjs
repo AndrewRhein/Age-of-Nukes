@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
-import {World,cell} from '../engine/sim.mjs'
+import {World,cell,nations} from '../engine/sim.mjs'
 import {finances} from '../engine/rules.mjs'
-import {rate as civicRate} from '../engine/initiatives.mjs'
+import {rate as civicRate,report as civicReport} from '../engine/initiatives.mjs'
+import {brief} from '../engine/dispatch.mjs'
 import {CHOICES,report,aidComputer} from '../engine/districts.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {Results} from '../engine/results.mjs'
 import {standing,scale} from '../engine/investment.mjs'
 const setup={map:0,seed:82,players:[{name:'A',civ:3},{name:'B',civ:3}],peace:true}
-function game(){
- const w=new World(setup)
+function game(overrides={}){
+ const w=new World({...setup,...overrides})
  w.results=new Results(w)
  for(const p of w.players)p.stock.fill(2000)
  return w
@@ -136,6 +137,70 @@ const findWorker=(w,p)=>w.army.find(u=>u.i===p.id&&u.k==='worker')
  assert.equal(p.heroXp,29,'Distant delivery must not award leadership XP')
 }
 
+// Income bonuses apply to real Money earnings, not only passive tax.
+// Keep the weighted partial delivery across a save and a clone; leadership
+// receives the actual raw resources and civic cooldowns survive independently.
+{
+ const israel=nations.findIndex(n=>n[0]==='Israel')
+ const w=game({players:[{civ:israel,name:'A'},{civ:3,name:'B'}]}),p=w.players[0],a=town(w,p,75.5,75.5)
+ command(w,p,a,'districtExchange')
+ for(let j=0;j<300;j++)w.stepUnit(a)
+ const worker=findWorker(w,p),hero=w.owned.find(u=>u.i===0&&u.k==='president')
+ hero.x=a.x+a.size/2+.25;hero.y=a.y+1;hero.job='idle';w.recount()
+ const hand=(v,cargo)=>{
+  const u=v.ids[worker.id],site=v.ids[a.id]
+  u.x=site.x+site.size/2+.25;u.y=site.y;u.job='return';u.target=site.id;u.cargo=cargo;u.carry=1;u.task=null;u.path=null
+  v.land[cell(u.x,u.y)]=1;v.block[cell(u.x,u.y)]=0
+  v.work(u)
+ }
+ p.civic={credits:6,carry:123,ready:{}}
+ command(w,p,a,'civicRelief')
+ const initial=p.stock.slice(),initialIncome=w.results.rows[0].income[4],initialWorkers=w.army.filter(u=>u.i===0&&u.k==='worker').length
+ hand(w,5)
+ assert.equal(p.stock[4],initial[4])
+ const firstCarry=a.district.carry
+ assert.equal(p.heroXp,5)
+ const restored=decode(encode(w)),copy=clone(w)
+ for(const v of [w,restored,copy]){
+  const q=v.players[0],site=v.ids[a.id],balance=q.stock.slice()
+  command(v,q,site,'civicRelief') // cooldown: no repeated grant
+  assert.deepEqual(q.stock,balance)
+  hand(v,95)
+  assert.equal(q.stock[4]-initial[4],13,'National all-Money income perk applies to local exchange commission')
+  assert.equal(v.results.rows[0].income[4]-initialIncome,13)
+  assert.equal(site.district.earned,13)
+  assert.equal(report(q,site).commissionRate,1.3)
+  assert.equal(firstCarry,6.5)
+  assert.equal(site.district.carry,0)
+  assert.equal(q.heroXp,100,'Leadership records raw delivered cargo, not bonus income')
+  command(v,q,site,'civicSettlers')
+  assert.equal(v.army.filter(u=>u.i===0&&u.k==='worker').length,initialWorkers+3)
+ }
+ for(const v of [restored,copy]){
+  assert.deepEqual(v.players[0].stock,p.stock)
+  assert.deepEqual(report(v.players[0],v.ids[a.id]),report(p,a))
+  assert.deepEqual(civicReport(v,v.players[0]),civicReport(w,p))
+  assert.deepEqual(brief(v,0).hero,brief(w,0).hero)
+  assert.equal(v.players[0].heroModel,p.heroModel)
+ }
+}
+
+// A legacy in-memory/serialized state with none of the new optional fields
+// reports neutral defaults and continues ticking without silently awarding
+// a hero rank, a service wing or a full balance of civic credits.
+{
+ const w=game(),p=w.players[0],a=town(w,p,75.5,75.5)
+ for(const name of ['civic','heroXp','heroModel','residentialWings'])delete p[name]
+ const resumed=decode(encode(w)),q=resumed.players[0]
+ assert.equal(civicReport(resumed,q).credits,0)
+ assert.equal(brief(resumed,0).hero.leadership.level,1)
+ assert.equal(report(q,resumed.ids[a.id]).kind,'')
+ resumed.step()
+ assert.equal(q.civic.credits,0)
+ assert(q.civic.carry>0)
+ assert.equal(q.residentialWings,0)
+ assert.equal(brief(resumed,0).hero.leadership.level,1)
+}
 // Time-limit standings count only completed, surviving site upgrades.
 {
  const w=game(),p=w.players[0],a=town(w,p,75.5,75.5)
@@ -193,7 +258,7 @@ const findWorker=(w,p)=>w.army.find(u=>u.i===p.id&&u.k==='worker')
  w.godMode(p,false)
  assert.deepEqual(p.stock,stock)
 }
-console.log('Pass: local service choices, paid installation, refunds, queues, housing and tax loss, genuine deliveries, fractions, concurrent leadership XP, investment, results, AI, saves and replay')
+console.log('Pass: local service choices, paid installation, refunds, queues, housing and tax loss, genuine deliveries, fractions, concurrent leadership XP, national income, combined and legacy checkpoints, investment, results, AI, saves and replay')
 
 // The local PC bridge places a real town center using its own placement
 // preview, installs/cancels a wing through an actual command, and sends the

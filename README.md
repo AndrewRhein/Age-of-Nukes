@@ -87,7 +87,7 @@ These policies give rebuilding and expanding cities something useful to work tow
 A completed town center may install one permanent local service in 30 game seconds. The other choice then becomes unavailable at that site; other centers make their own choice. Installation does not interrupt the normal production queue. Cancel during installation for a full refund; a completed wing or destroyed center cannot be refunded.
 
 - **Residential wing** (170 Timber, 60 Steel, 100 Money): adds 16 population and two homes' worth of tax and occupied-office support without consuming another building footprint. More expensive than two houses, but useful in compact cities.
-- **Exchange wing** (190 Timber, 90 Steel, 120 Money): earns 1 Money for every ten worker resources actually unloaded at that particular town center. Place it near productive gathering routes; market purchases, refunds, transfers and deliveries to other buildings earn nothing. The selected building reports its total commission.
+- **Exchange wing** (190 Timber, 90 Steel, 120 Money): earns 1 Money (plus national income bonuses) for every ten worker resources actually unloaded at that particular town center. Place it near productive gathering routes; market purchases, refunds, transfers and deliveries to other buildings earn nothing. The selected building reports its total commission.
 
 Wings disappear with the building, report their own installation progress, and count toward economic investment only when completed and standing. Residential capacity and tax are recalculated immediately after completion or loss. A well-funded late-game computer city can select a local service when it needs housing or has an active gathering district.
 
