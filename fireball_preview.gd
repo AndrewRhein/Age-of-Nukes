@@ -79,8 +79,8 @@ func impact(fx,at:Vector3,born:float):
   var delay=.08+i*.24 if late else i*.035
   smoke(fx,at+d*(.23+.12*(i%4))+Vector3(0,.45,0),
    d*(.38 if late else 1.3)+Vector3(0,.68 if late else 1.12,0),
-   born+delay,2.1 if late else 2.8,.64 if late else .47,1.5 if late else 2.05,
-   Color(.29,.24,.20,.58 if late else .70),seed+i*.217)
+   born+delay,2.1 if late else 2.8,.64 if late else .47,1.75 if late else 2.35,
+   Color(.28,.23,.19,.64 if late else .77),seed+i*.217)
 
 func draw_impacts(fx,now:float):
  for i in range(patches.size()-1,-1,-1):
@@ -102,6 +102,12 @@ func draw_impacts(fx,now:float):
    sprite(at+Vector3(0,.35+.65*swell,0),1.2+3.4*swell,0.,seed,u,clampf(swell*1.5,0.,1.))
    fx.light(at+Vector3(0,.4,0),5.4,Color(1.,.38,.07,1.-u))
   sprite(at+Vector3(0,.055,0),3.4,2.,seed,0.,fade*.86)
+  # Small rising embers share the already batched additive light layer.
+  for j in (2 if p.low else 5):
+   var drift=fposmod(age*.68+j*.217+seed,1.)
+   var a=j*2.399963+seed*TAU
+   var d=Vector3(cos(a),0.,sin(a))*(.34+drift*.68)
+   fx.light(at+d+Vector3(0,.18+drift*1.65,0),.12+.11*(1.-drift),Color(1.,.48+.28*(1.-drift),.07,fade*(1.-drift)))
   var count=4 if p.low else 8
   for j in count:
    var a=j*2.399963+seed*TAU

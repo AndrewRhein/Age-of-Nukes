@@ -51,9 +51,9 @@ void fragment(){
   // Flames rooted in the ground; their tips taper, bend and flicker.
   float h=clamp((1.-p.y)*.5,0.,1.);
   float x=p.x+(n-.5)*(.25+.65*h);
-  float width=mix(.62,.10,h);
+  float width=mix(.86,.18,h);
   float edge=abs(x)/(width+.015)+(n2-.48)*.46;
-  heat=clamp((1.-edge)*.9+(1.-h)*.25+n*.13,0.,1.);
+  heat=clamp((1.-edge)*.74+(1.-h)*.20+n*.18,0.,.94);
   alpha=(1.-smoothstep(.55,1.1,edge))*smoothstep(0.,.12,h)*(1.-smoothstep(.78,1.,h));
  }else if(info.x<2.5){
   // Soft orange contact patch mixed with dark, irregular embers.
