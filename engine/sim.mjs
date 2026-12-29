@@ -81,6 +81,7 @@ function yieldsTo(unit,other,tick){
 // How far a squad's soldier may stray from the middle of its squad, in
 // tiles, and how far apart soldiers stand in a squad's block.
 const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1
+export {SQUAD_LEASH}
 // Hand off to individual firing positions this far outside weapon range.
 const FIRING_APPROACH=5
 const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
@@ -121,7 +122,7 @@ export class World{
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  // Match options. Defaults reproduce the original large maps and rules.
  this.pop=clamp(Math.round(+room.pop||POP),25,POP)
- const v2=room.scenario?.version===VERSION2?room.scenario:null
+ const v2=room.scenario?.version>=VERSION2?room.scenario:null
  const blank=v2?.template.kind==='blank',minimal=v2?.template.opening==='minimal'
  const generated=startPoints(room,basepoints,mid)
  const bases=this.bases=v2?scenarioBases(v2,generated,N):generated
