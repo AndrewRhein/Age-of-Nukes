@@ -9,14 +9,36 @@ class Ink extends Node2D:
   if deck:
    deck.buttons.clear()
    deck.hero_card(bounds)
+   var rank=deck.g.state.get("hero",{}).get("leadership",{})
+   if rank:
+    deck.hero_leadership(rank,150,0,380,2.55,14)
+    draw_set_transform(Vector2(250,180),0.,Vector2(1,.5))
+    deck.hero_support_ring(deck.g.units[7],.5)
+    deck.hero_support_ring(deck.g.units[11],.5)
+    draw_set_transform(Vector2.ZERO)
 
 class Art:
  var textures={}
+ var models=[]
+ var portrait_image:Image
  func _init():
-  var image=Image.create_empty(256,256,false,Image.FORMAT_RGBA8)
-  image.fill(Color("9c7048"))
-  textures.shared=ImageTexture.create_from_image(image)
- func seat_hero(seat):return {"name":"Hero %d"%seat,"portrait":0}
+  # Desktop CI has the fresh generated atlas. A portrait-only trial can
+  # supply the same baker's actual outputs without all meshes and sheets.
+  var trial_atlas=OS.get_environment("AON_HERO_PORTRAIT_ATLAS")
+  var trial_catalog=OS.get_environment("AON_HERO_PORTRAIT_CATALOG")
+  if trial_atlas and trial_catalog:
+   models=JSON.parse_string(FileAccess.get_file_as_string(trial_catalog))
+   portrait_image=Image.load_from_file(trial_atlas)
+  elif FileAccess.file_exists("res://art/shared.png"):
+   var db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+   models=db.get("catalog",{}).get("president",{}).get("skins",[]) if db else []
+   if models:portrait_image=Image.load_from_file("res://art/shared.png")
+  if not portrait_image or portrait_image.is_empty():
+   models=[]
+   portrait_image=Image.create_empty(256,256,false,Image.FORMAT_RGBA8)
+   portrait_image.fill(Color("9c7048"))
+  textures.shared=ImageTexture.create_from_image(portrait_image)
+ func seat_hero(seat):return models[seat%models.size()] if models else {"name":"Hero %d"%seat,"portrait":0}
 
 class WatchStub:
  var enabled=false
@@ -56,12 +78,45 @@ func run():
  root.add_child(g.hud)
  await redraw(g)
  check(deck.buttons.size()==1 and deck.buttons[0][1]==["do","hero"],"Hero card not drawn")
- check(deck.buttons[0][2][1]=="Hero 0   ·   F7" and "262 / 350 HP" in deck.buttons[0][2][2],"Card did not use actual seat portrait and health")
+ var name=g.vis.seat_hero(0).name
+ check(deck.buttons[0][2][1]==name+"   ·   F7" and "262 / 350 HP" in deck.buttons[0][2][2],"Card did not use actual seat portrait and health")
+ if g.vis.models:
+  var seen={}
+  for model in g.vis.models:
+   var tile=deck.shared_tile(int(model.portrait))[1]
+   var crop=Deck.hero_portrait_crop(tile)
+   var faces=g.vis.portrait_image.get_region(Rect2i(crop))
+   var pixels=hash(faces.get_data())
+   check(faces.get_used_rect().has_area() and not seen.has(pixels),"Blank or repeated hero portrait: "+model.name)
+   seen[pixels]=true
+  check(seen.size()==g.vis.models.size(),"Hero portrait roster mismatch")
+  g.session.seat=1
+  await redraw(g)
+  check(deck.buttons[0][2][1]==g.vis.seat_hero(1).name+"   ·   F7","Card kept the first seat's portrait name")
+  g.session.seat=0
+  print("Checked ",seen.size()," distinct actual hero head-and-shoulder crops")
+ else:print("Using fixture portrait: full generated art not available")
+ var rank={"level":2,"xp":150.,"from":75,"next":225,"rate":1.,"radius":7,"maxWorkers":6,"active":true}
+ g.state.hero.leadership=rank
+ await redraw(g)
+ check(deck.buttons[0][2][1]==name+"   ·   Lv 2   ·   F7","Card did not indicate leadership level")
+ check(deck.hero_rank_for(g.units[7])==rank and not deck.hero_rank_for(g.units[11]),"Support ring must belong only to the own field hero")
+ g.watch.enabled=true
+ check(not deck.hero_rank_for(g.units[7]),"Spectator should not draw the support ring")
+ g.watch.enabled=false
+ check(is_equal_approx(Deck.hero_progress(rank),.5),"Rank bar should advance from the current threshold")
+ rank.active=false
+ await redraw(g)
+ rank.level=4;rank.xp=450;rank.from=450;rank.next=0;rank.rate=2.
+ await redraw(g)
+ check(Deck.hero_progress(rank)==1.,"Maximum leadership rank bar should be full")
  var key=InputEventKey.new()
  key.keycode=KEY_F7
  key.pressed=true
  check(deck.hotkey(key) and g.selected==[7] and g.focus==7 and g.place=="","F7 should select the owner’s hero and clear placement")
  g.state.hero={"status":"aboard","focus":9,"hp":262,"max":350,"cd":100}
+ g.state.hero.leadership=rank
+ check(not deck.hero_rank_for(g.units[7]),"Aboard hero should not draw support ring")
  await redraw(g)
  check("transport" in deck.buttons[0][2][2],"Aboard card lacks transport hint")
  var click=InputEventMouseButton.new()
@@ -101,5 +156,5 @@ func run():
  g.state.erase("hero")
  check(not deck.hotkey(key),"Old packet without a locator must remain valid")
  g.hud.free()
- if not failures:print("Pass: hero portrait, health, F7, mouse, transport, queue, lost HQ, stale locator and spectator isolation")
+ if not failures:print("Pass: hero portrait, health, F7, leadership bar and radius, transport, queue, stale locator and spectator isolation")
  quit(int(failures>0))

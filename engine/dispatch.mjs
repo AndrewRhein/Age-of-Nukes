@@ -3,6 +3,7 @@
 import {types,price} from './roster.mjs'
 import {techPrice,trait} from './doctrine.mjs'
 import {outerUnit} from './transport.mjs'
+import {leadership,mentoring} from './hero_leadership.mjs'
 import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
 
@@ -98,13 +99,14 @@ export function copiedPrices(p){
 // inside a friendly transport or garrison. Never describe another seat's
 // hero or passenger roster: this is local HUD data, not match state.
 export function heroStatus(w,seat){
+ const rank=leadership(w.players[seat])
  let hq=0,training=null
  for(const u of w.owned){
   if(u.i!==seat||u.hp<=0||u.plan)continue
   if(u.k==='president'){
    const outer=outerUnit(w,u)
    if(!outer)continue
-   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:u.cd||0}
+   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:u.cd||0,leadership:{...rank,active:mentoring(w,u)}}
   }
   if(u.k!=='hq'||u.build)continue
   hq=u.id
@@ -117,7 +119,7 @@ export function heroStatus(w,seat){
    }
   }
  }
- return training||{status:'lost',focus:hq}
+ return {...(training||{status:'lost',focus:hq}),leadership:{...rank,active:false}}
 }
 
 export function brief(w,seat){
