@@ -5,8 +5,8 @@ import {formations,slots} from '../engine/formations.mjs'
 
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
-// Dec 27: transport truck and infantry fighting vehicle removed (was 61).
-assert.equal(units.length,59)
+// Dec 28 adds one recruitable hero to the 59 remaining units.
+assert.equal(units.length,60)
 // Dec 27: seven buildings removed or merged (was 48).
 assert.equal(buildings.length,41)
 const w=new World({players:nations.map(([name])=>({name,civ:3})),map:0,seed:301})

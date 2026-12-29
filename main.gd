@@ -3817,8 +3817,8 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   # 109 before the two removed vehicles and seven removed buildings.
-   get_tree().quit(0 if test_stage==100 else 8)
+   # 60 units and 41 buildings, also checked separately by tools/mechanics.mjs.
+   get_tree().quit(0 if test_stage==101 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]
