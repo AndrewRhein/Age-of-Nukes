@@ -1123,7 +1123,7 @@ const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a sm
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
  "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
  "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
-const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities.","Fertile banks around a winding river with three wide natural crossings."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities.","Fertile banks around a winding river with three wide natural crossings.","Snowy highlands and rocky ridges with four wide passes."]
 const SIZES=["Small","Medium","Large","Huge","Vast","Colossal"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
@@ -2241,6 +2241,7 @@ func show_preview(p):
  var n=int(p.n)
  var img=Ground.preview(raw,n,terrain_style)
  if not img:return
+ Ground.cliff_marks(img,p.get("cliffs",[]))
  preview_n=n
  preview_tex=ImageTexture.create_from_image(img)
  preview_bases=p.bases

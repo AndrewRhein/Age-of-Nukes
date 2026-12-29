@@ -1,5 +1,6 @@
 // Neutral life is independent of player seats and of the resource generator's RNG.
 import {types,sight} from './roster.mjs'
+import {alpinePassClear} from './maps.mjs'
 import {damage} from './dispatch.mjs'
 import {drop,bombStep} from './airfields.mjs'
 const distance=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
@@ -18,13 +19,21 @@ function spawn(w,k,x,y,home=0){
  w.wild.push(v)
  return v
 }
-export function populate(w){
- w.wild=[];w.cliffs=[];w.wildId=0
+// Deterministic planned ridges use the same sentinel as existing cliff runs.
+export function installRidges(w,runs){
+ w.cliffs=runs
+ if(!runs.length)return
+ w.ids[-1]={id:-1,k:'cliff',i:-1}
+ for(const run of runs)for(const [x,y] of run)w.block[Math.floor(y)*w.n+Math.floor(x)]=-1
+ w.layoutChanged()
+}
+export function populate(w,alpine=null){
+ w.wild=[];w.cliffs??=[];w.wildId=0
  if(w.room.stress||w.room.front||w.room.city)return
  let state=w.room.seed|0
  const random=()=>((state=Math.imul(1664525,state)+1013904223|0)>>>0)/4294967296
  const sample=()=>Math.floor((.1+.8*random())*w.n)+.5
- const safe=(x,y)=>w.bases.every(([a,b])=>Math.hypot(x-a,y-b)>28)
+ const safe=(x,y)=>w.bases.every(([a,b])=>Math.hypot(x-a,y-b)>28)&&!alpinePassClear(alpine,x,y,w.n)
  // A clear apron leaves a route around both ends. Never join two banks,
  // block an oil pad or change ground height, visibility or firing range.
  // Heartland is deliberately open building country rather than ridge country.
