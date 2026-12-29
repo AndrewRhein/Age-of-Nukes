@@ -8,6 +8,9 @@ import {N,T,cell} from './sim.mjs'
 export function access(w,u,o,distance=null){
  const {labels}=regions(w,u,N,false)
  const id=labels[cell(u.x,u.y)]
+ return touches(labels,id,o,distance)
+}
+function touches(labels,id,o,distance){
  if(!id)return false
  const half=o.size/2,wide=(o.span||o.size)/2
  for(let y=Math.max(0,Math.floor(o.y-half-.8));y<Math.min(N,Math.ceil(o.y+half+.8));y++){
@@ -19,6 +22,24 @@ export function access(w,u,o,distance=null){
   }
  }
  return false
+}
+// Within one group order workers don't move and the layout cannot change.
+// Each connected region has exactly the same access to a particular node. Share those answers among a large crew, never across orders.
+function crewAccess(w){
+ const byWorker=new Map(),byLabels=new Map()
+ return (_world,u,o)=>{
+  let component=byWorker.get(u)
+  if(!component){
+   const {labels}=regions(w,u,N,false),id=labels[cell(u.x,u.y)]
+   let map=byLabels.get(labels)
+   if(!map)byLabels.set(labels,map=new Map())
+   component=map.get(id)
+   if(!component)map.set(id,component={labels,id,seen:new Map()})
+   byWorker.set(u,component)
+  }
+  if(!component.seen.has(o))component.seen.set(o,touches(component.labels,component.id,o))
+  return component.seen.get(o)
+ }
 }
 export const sourceFor=(u,o,r=u.resource)=>o?.hp>0&&o.r===r&&o.stock>0&&!o.build&&(o.i<0||o.i===u.i)
 export const dropFor=(u,o,r=u.carry)=>o?.hp>0&&o.i===u.i&&!o.build&&(o.k==='hq'||types[o.k].drop?.includes(r))
@@ -91,12 +112,19 @@ export function assignment(o){
 }
 export function patch(w,task,radius=12){
  if(task.field)return [w.ids[task.field]].filter(Boolean)
- const result=[]
- for(let y=Math.max(0,Math.floor(task.y-radius));y<=Math.min(N-1,Math.floor(task.y+radius));y++)
-  for(let x=Math.max(0,Math.floor(task.x-radius));x<=Math.min(N-1,Math.floor(task.x+radius));x++){
-   const o=w.ids[w.block[x+y*N]]
-   if(o?.i===-1&&o.r===task.r&&o.hp>0&&o.stock>0&&(o.x-task.x)**2+(o.y-task.y)**2<=radius**2)result.push(o)
+ const result=[],radius2=radius**2
+ const left=Math.max(0,Math.floor(task.x-radius)),right=Math.min(N-1,Math.floor(task.x+radius))
+ const top=Math.max(0,Math.floor(task.y-radius)),bottom=Math.min(N-1,Math.floor(task.y+radius))
+ for(let y=top;y<=bottom;y++){
+  // Empty ground dominates a real patch. Skip it before a dictionary lookup
+  // and retain the row-major order used to break equal resource scores.
+  for(let j=y*N+left,end=y*N+right;j<=end;j++){
+   const id=w.block[j]
+   if(!id)continue
+   const o=w.ids[id]
+   if(o?.i===-1&&o.r===task.r&&o.hp>0&&o.stock>0&&(o.x-task.x)**2+(o.y-task.y)**2<=radius2)result.push(o)
   }
+ }
  return result
 }
 
@@ -109,12 +137,12 @@ function claimsFor(w,i,skip){
  }
  return claims
 }
-function pick(w,u,nodes,origin,claims,exclude){
+function pick(w,u,nodes,origin,claims,exclude,reachable=access){
  let best,score=Infinity
  for(const v of nodes){
   if(v===exclude||!sourceFor(u,v,origin.r))continue
   const rank=(v.x-origin.x)**2+(v.y-origin.y)**2+9*(claims.get(v.id)||0)
-  if(rank<score&&access(w,u,v)){score=rank;best=v}
+  if(rank<score&&reachable(w,u,v)){score=rank;best=v}
  }
  return best
 }
@@ -139,9 +167,9 @@ export function distribute(w,units,o){
  const crew=units.filter(u=>u.k==='worker')
  if(crew.length<2)return
  const task=assignment(o),nodes=patch(w,task,crewRadius)
- const claims=claimsFor(w,crew[0].i,new Set(crew)),plan=new Map()
+ const claims=claimsFor(w,crew[0].i,new Set(crew)),plan=new Map(),reachable=crewAccess(w)
  for(const u of crew){
-  const best=pick(w,u,nodes,task,claims)||o
+  const best=pick(w,u,nodes,task,claims,null,reachable)||o
   claims.set(best.id,(claims.get(best.id)||0)+1);plan.set(u.id,best)
  }
  return plan
@@ -181,30 +209,38 @@ export function openField(w,u,near){
 export function fieldPlan(w,units,o){
  const plan=new Map(),crew=units.filter(u=>u.k==='worker')
  if(!crew.length||o?.k!=='field'||!sourceFor(crew[0],o,0))return plan
- const taken=new Set()
- const fields=w.owned.filter(f=>f.k==='field'&&sourceFor(crew[0],f,0)&&
-  (f.x-o.x)**2+(f.y-o.y)**2<=FIELDS**2)
+ const members=new Set(crew)
+ // A reservation held outside this order is unavailable to every member.
+ // Record that fact once instead of looking up the same farmer for every
+ // worker. Keep the original owned-array order for equally near plots.
+ const fields=w.owned.filter(f=>{
+  if(f.k!=='field'||!sourceFor(crew[0],f,0)||(f.x-o.x)**2+(f.y-o.y)**2>FIELDS**2)return false
+  const owner=fieldOwner(w,f)
+  return !owner||members.has(owner)
+ })
  // The field that was clicked always goes to the closest worker.
- const holder=fieldOwner(w,o),free=!holder||crew.includes(holder)
+ const holder=fieldOwner(w,o),free=!holder||members.has(holder)
  if(free){
   const near=u=>(o.x-u.x)**2+(o.y-u.y)**2
   const u=[...crew].sort((a,b)=>near(a)-near(b)||a.id-b.id).find(u=>access(w,u,o))
-  if(u){taken.add(o.id);plan.set(u.id,o)}
+  if(u){
+   plan.set(u.id,o)
+   const index=fields.findIndex(f=>f.id===o.id)
+   if(index!==-1)fields.splice(index,1)
+  }
  }
  for(const u of crew){
+  // When every eligible plot is assigned, the rest of a large crew waits.
+  // Remove claimed candidates in place; unassigned plots keep their order.
+  if(!fields.length)break
   if(plan.has(u.id))continue
-  let best,score=Infinity
-  for(const f of fields){
-   const owner=fieldOwner(w,f)
-   if(taken.has(f.id)||owner&&owner!==u&&!crew.includes(owner))continue
-   const rank=(f.x-u.x)**2+(f.y-u.y)**2
+  let best=-1,score=Infinity
+  for(let i=0;i<fields.length;i++){
+   const f=fields[i],rank=(f.x-u.x)**2+(f.y-u.y)**2
    if(rank>=score||!access(w,u,f))continue
-   best=f;score=rank
+   best=i;score=rank
   }
-  if(best){
-   taken.add(best.id)
-   plan.set(u.id,best)
-  }
+  if(best!==-1)plan.set(u.id,fields.splice(best,1)[0])
  }
  return plan
 }

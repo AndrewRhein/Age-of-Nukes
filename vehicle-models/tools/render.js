@@ -51,7 +51,12 @@ const idRe = new RegExp(`id\\s*:\\s*['"\`]${VID.replace(/[.*+?^${}()|[\]\\]/g, '
 const hit = files.filter(f => idRe.test(fs.readFileSync(f, 'utf8')));
 if (!hit.length) { realConsole.log(JSON.stringify({ error: 'vehicle id not registered', errors: errs })); process.exit(0); }
 for (const f of hit) {
-  try { vm.runInThisContext(fs.readFileSync(f, 'utf8'), { filename: f }); }
+  try {
+    const source = fs.readFileSync(f, 'utf8');
+    if (source.includes("worldLeader(")||source.includes('presidentModel(')) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, 'presidents.js'), 'utf8'));
+    if (source.includes('worldLeader(')) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, 'world-leaders.js'), 'utf8'));
+    vm.runInThisContext(source, { filename: f });
+  }
   catch (e) { errs.push('pageerror: ' + f + ': ' + (e && e.stack || e)); }
 }
 const v = VEHICLES.find(x => x.id === VID);

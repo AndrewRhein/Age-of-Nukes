@@ -127,7 +127,7 @@ for(const count of [15,9]){
   }
  }
  assert.equal(crossing.size,1,'the squad split around opposite sides of the wall')
- assert(worst<5,'squad spread through obstacle and turns: '+worst)
+ assert(worst<2.8,'squad spread through obstacle and turns: '+worst)
  assert(m.every(u=>u.job==='idle'&&Math.hypot(u.x-60,u.y-140)<3),'did not finish both queued turns')
  f.command(0,{kind:'delete',ids:[m[2].id]})
  assert.equal(m[2].hp,0)
@@ -182,4 +182,198 @@ for(const manual of [false,true]){
  assert(max<2.8,'Open-ground formation spread '+max)
  assert(line.every(u=>u.fired>0),'The back ranks never reached firing range')
  console.log('Pass: all fifteen riflemen fired on',manual?'direct attack':'attack-move','with max radius',max.toFixed(2))
+}
+
+// #72: a direct attack through a forest gap used to strand riflemen
+// behind the tanks or repeatedly send them back to a regroup point.
+for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ for(let x=60;x<76;x++)for(let y=90;y<110;y++)if(y<98||y>102)f.node(x,y,x%7?1:2)
+ for(let i=0;i<2;i++)Object.assign(f.add(0,'tank',63.5+i*6,100.5-i),{braced:true,stance:'stand',angle:0})
+ const squads=Array.from({length:count},(_,j)=>{
+  const sq=f.newSquad(),y=98.5+(j-(count-1)/2)*4
+  return Array.from({length:15},(_,i)=>{
+   const u=f.add(0,'rifle',40+(i%3)*.76,y+Math.floor(i/3)*.76)
+   u.sq=sq
+   return u
+  })
+ })
+ const target=f.add(1,kind,kind==='tank'?99:98,100)
+ target.hp=target.max=1e6;target.stance='passive';target.braced=true
+ f.recount()
+ const ids=squads.map(m=>m[0].id)
+ f.command(0,{kind:'go',ids,x:target.x*100,y:10000,target:target.id})
+ let worst=0,replay
+ for(let t=0;t<500;t++){
+  if(count===1&&t===90)replay=decode(encode(f))
+  f.step()
+  if(replay)replay.step()
+  for(const m of squads){
+   const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
+   for(const u of m){
+    worst=Math.max(worst,Math.hypot(u.x-x,u.y-y))
+    if(replay){
+     const v=replay.ids[u.id]
+     assert.deepEqual([v.x,v.y,v.fired],[u.x,u.y,u.fired],'approach diverged after reload')
+    }
+   }
+  }
+ }
+ assert(worst<(count===1?3:count===2?4:6),'split at the forest gap: '+worst)
+ assert(squads.flat().every(u=>u.fired>0),'rear ranks failed to engage')
+ console.log('Pass: direct attack through forest and armor by',count,'squad(s), max radius',worst.toFixed(2))
+}
+
+// Follow a moving contact without turning the attack into a move or
+// discarding the order queued behind it.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3})
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ const sq=f.newSquad()
+ const ranks=Array.from({length:15},(_,i)=>Object.assign(f.add(0,'rifle',40+i%3,98+Math.floor(i/3)),{sq}))
+ const tank=f.add(1,'tank',100,100)
+ tank.stance='passive';tank.hp=tank.max=1e6
+ f.recount()
+ const ids=[ranks[0].id]
+ f.command(0,{kind:'go',ids,target:tank.id,x:10000,y:10000})
+ f.command(0,{kind:'go',ids,x:11000,y:14000,queue:true})
+ run(f,40)
+ f.command(1,{kind:'go',ids:[tank.id],x:10000,y:12800})
+ run(f,340)
+ assert(tank.y>125)
+ assert(ranks.every(u=>u.fired>0&&u.target===tank.id&&u.route.length===1),'lost the moving target or queued turn')
+ tank.hp=0
+ run(f,220)
+ assert(ranks.every(u=>Math.hypot(u.x-110,u.y-140)<3),'lost destination after the target died')
+ console.log('Pass: moving target, target death and queued squad move')
+}
+
+// A patrol used to reverse one soldier at a time and lose its shared
+// route after the first turn. Contact en route must not count as arrival.
+for(const contact of [false,true]){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0)
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ for(let y=88;y<112;y++)f.add(0,'reinforced',70.5,y+.5)
+ const sq=f.newSquad()
+ const m=Array.from({length:15},(_,i)=>Object.assign(f.add(0,'rifle',40+i%3*.95,98+Math.floor(i/3)*.95),{sq}))
+ const ids=[m[0].id]
+ f.recount()
+ f.command(0,{kind:'go',what:'line patrol',ids,x:10000,y:10000})
+ const tank=contact?f.add(1,'tank',62,86):null
+ if(tank){tank.stance='passive';tank.hp=tank.max=1e6}
+ let turns=0,peak=0,replay
+ for(let tick=0;tick<1250&&turns<3;tick++){
+  if(tank&&tick===200){
+   assert(m.every(u=>u.fired>0),'patrol ignored the tank')
+   tank.hp=0
+  }
+  f.step()
+  if(replay)replay.step()
+  const alive=m.filter(u=>u.hp>0)
+  const cx=alive.reduce((s,u)=>s+u.x,0)/alive.length,cy=alive.reduce((s,u)=>s+u.y,0)/alive.length
+  const outbound=m[0].patrol[0].x>70
+  for(const u of alive){
+   peak=Math.max(peak,Math.hypot(u.x-cx,u.y-cy))
+   assert.equal(u.patrol[0].x>70,outbound,'part of the patrol turned early')
+   if(replay){
+    const v=replay.ids[u.id]
+    assert.deepEqual([v.x,v.y,v.job,v.patrol[0].x],[u.x,u.y,u.job,u.patrol[0].x])
+   }
+  }
+  if(outbound===(turns%2===0))continue
+  assert(alive.every(u=>outbound?u.x<46:u.x>95),'patrol reversed before reaching its posts')
+  assert(alive.every(u=>u.march&&u.march===m[0].march),'patrol lost its shared field')
+  turns++
+  if(turns===1){
+   if(!contact)for(const u of m.slice(9))u.hp=0
+   replay=decode(encode(f))
+  }
+ }
+ assert.equal(turns,3,'patrol failed to return and repeat')
+ assert(peak<5,'patrol spread: '+peak)
+ f.command(0,{kind:'go',ids,x:4000,y:13000,queue:true})
+ run(f,550)
+ assert(m.filter(u=>u.hp>0).every(u=>!u.patrol&&Math.hypot(u.x-40,u.y-130)<3),'queued order lost after patrol')
+ console.log('Pass: patrol around wall, reload and queued exit with',contact?'combat':'casualties','peak radius',peak.toFixed(2))
+}
+
+// Shift while the first soldier waits must queue for the whole squad.
+// A single survivor can still patrol and take a Stop command.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0)
+ const sq=f.newSquad()
+ const pair=[40,41].map(x=>Object.assign(f.add(0,'rifle',x,100),{sq}))
+ f.recount()
+ const ids=[pair[0].id]
+ const patrol={kind:'go',what:'line patrol',ids,x:7000,y:10000}
+ f.command(0,patrol)
+ f.idle(pair[0])
+ f.command(0,{kind:'go',ids,x:7000,y:12000,queue:true})
+ assert(pair.every(u=>u.patrol&&u.route.length===1))
+ f.command(0,patrol)
+ pair[1].hp=0
+ run(f,140)
+ assert(pair[0].patrol[0].x<45,'last survivor waited for a casualty')
+ f.command(0,{kind:'stop',ids})
+ run(f,5)
+ assert(!pair[0].patrol&&!pair[0].route.length&&pair[0].job==='idle')
+}
+
+// Measure against the assigned slot relative to the moving center, not
+// just the squad's radius. A ball of soldiers can be tight but out of rank.
+function slotError(m){
+ const dx=m.reduce((s,u)=>s+u.dest.x-u.x,0)/m.length
+ const dy=m.reduce((s,u)=>s+u.dest.y-u.y,0)/m.length
+ return Math.max(...m.map(u=>Math.hypot(u.dest.x-u.x-dx,u.dest.y-u.y-dy)))
+}
+for(const mode of ['diagonal','crossing','breach','halt','occupied']){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ if(mode==='breach')for(let y=88;y<112;y++)if(y!==100)f.add(0,'reinforced',70.5,y+.5)
+ function make(x){
+  const sq=f.newSquad()
+  return Array.from({length:15},(_,n)=>Object.assign(f.add(0,'rifle',x+(n%3-1)*.76,100+((n/3|0)-2)*.76),{sq,stance:'passive'}))
+ }
+ const a=make(40),groups=[a]
+ if(mode==='crossing')groups.push(make(100))
+ const tank=mode==='occupied'?Object.assign(f.add(0,'tank',100,100),{braced:true}):null
+ f.recount()
+ groups.forEach((m,i)=>f.command(0,{kind:'go',ids:[m[0].id],x:i?4000:10000,y:mode==='diagonal'?13800:10000}))
+ let peak=0,haltX
+ for(let t=0;t<320;t++){
+  if(t===77&&mode==='halt'){
+   // Simulate a few men deflected by passing traffic just before Stop.
+   a[0].x-=.38;a[4].y-=.28;a[9].x+=.24
+   haltX=a.reduce((s,u)=>s+u.x,0)/a.length
+   f.command(0,{kind:'stop',ids:[a[0].id]})
+  }
+  f.step()
+  for(const m of groups){
+   if(t>=25)peak=Math.max(peak,slotError(m))
+   if(mode==='breach')for(const u of m)if(Math.floor(u.x)===70)assert.equal(Math.floor(u.y),100,'cut through wall')
+  }
+ }
+ for(const m of groups){
+  assert(m.every(u=>u.job==='idle'&&!u.move),'stuck in '+mode)
+  if(tank){
+   assert.deepEqual([tank.x,tank.y],[100,100],'shoved a braced tank')
+   assert(m.every(u=>Math.hypot(u.x-tank.x,u.y-tank.y)<2.5),'did not settle around tank')
+   continue
+  }
+  if(mode==='halt'){
+   assert(Math.abs(m.reduce((s,u)=>s+u.x,0)/m.length-haltX)<.025,'halt drifted')
+   assert(m.every(u=>u.braced&&Math.abs(u.angle)<.001),'lost facing or stop order')
+  }else assert(m.every(u=>Math.hypot(u.dest.x-u.x,u.dest.y-u.y)<.04),'missed slots after '+mode)
+  assert(slotError(m)<.025,'did not close ranks after '+mode)
+ }
+ if(mode==='diagonal'||mode==='crossing')assert(peak<.35,'lost rank during '+mode+': '+peak)
+ const settled=a.map(u=>[u.x,u.y])
+ run(f,30)
+ assert.deepEqual(a.map(u=>[u.x,u.y]),settled,'idle jitter')
+ console.log('Pass:',mode,'max slot error',peak.toFixed(3),'final',slotError(a).toFixed(3))
 }

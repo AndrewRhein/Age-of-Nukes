@@ -114,6 +114,9 @@ function load(folder,id,aim=false){
   .replace('// bipod collar','root.children.slice(startTube).forEach(o=>o.userData.tube=true); // bipod collar')
  if(aim&&(mine?own.level:[93,101,118,187]).includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
+ if(src.includes("worldLeader(")||src.includes("presidentModel("))vm.runInContext(read("presidents.js"),ctx,{filename:"presidents.js"})
+ if(src.includes("worldLeader("))ctx.keepLeaderRig=true
+ if(src.includes("worldLeader("))vm.runInContext(read("world-leaders.js"),ctx,{filename:"world-leaders.js"})
  vm.runInContext(src,ctx,{filename})
  const root=new THREE.Group(), K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
  // Bevels smaller than a pixel cost far more than the silhouette does.
@@ -472,12 +475,27 @@ function sized(root,look){
  all.scale.setScalar(look.height||1);all.add(root);all.updateMatrixWorld(true)
  return all
 }
-function infantry(catalog,k){
- const [id,joint,bore,folder=own?.folder||air]=(own?.soldiers||soldiers)[k],mortar=k==='mortar'
- const texture=own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
+// In the order of the reference sheet. The existing Trump model keeps
+// its source key, portrait slot and default selection for old profiles.
+import {heroModels as presidents} from '../engine/heroes.mjs'
+function bakePresidents(catalog){
+ const models=new Map()
+ for(const id of [...presidents].sort((a,b)=>a-b)){
+  const out={}
+  infantry(out,'president',id)
+  out.president.heroModel=id
+  models.set(id,out.president)
+ }
+ const skins=presidents.map(id=>models.get(id))
+ catalog.president={...skins[1],skins}
+}
+function infantry(catalog,k,portraitId){
+ const hero=k==='president'
+ const [id,joint,bore,folder=own?.folder||air]=hero?[portraitId,null,0]:(own?.soldiers||soldiers)[k],mortar=k==='mortar'
+ const texture=hero&&portraitId!==189?'infantry_president_'+portraitId:own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
  // The rifleman and the drone operator have larger sheets with 24 directions.
  const legacy=k==='rifle'||k==='operator'
- const n=legacy?(k==='rifle'?128:88):80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
+ const n=hero?112:legacy?(k==='rifle'?128:88):80,dirs=legacy||hero?24:16,poses=clips.fall+clips.fallFrames
  const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
  // A custom civ draws its own person around the same pose and weapon.
  const look=own?.looks?.[k]
@@ -489,6 +507,24 @@ function infantry(catalog,k){
   const base=models[Number(aim)]
   const root=base.root.clone(true),hips=root.getObjectByName('hips')
   const running=i>=clips.run&&i<clips.aim
+  if(hero&&(running||i>=clips.fall)){
+   // Stow carried objects and counter-swing each arm against its leg.
+   const prop=root.getObjectByName('accessory')
+   if(prop?.parent)prop.parent.remove(prop)
+   const swing=running?.64*Math.cos(2*Math.PI*(i-clips.run)/clips.strides):0
+   for(const s of [-1,1]){
+    const arm=joint=>root.getObjectByName((s>0?'r_':'l_')+joint)
+    arm('upperarm').rotation.set(-s*(running?.21:.45),0,running?-.53+s*swing:-.24)
+    arm('forearm').rotation.set(0,0,running?1.10:.39)
+    arm('hand').rotation.set(0,0,0)
+    arm('thumb').rotation.set(s*.79,0,.43)
+    arm('thumb2').rotation.set(s*.61,0,-.63)
+    for(const finger of ['index','middle','ring','pinky']){
+     arm(finger).rotation.set(s*.72,0,0)
+     arm(finger+'2').rotation.set(s*.84,0,0)
+    }
+   }
+  }
   if(k==='medic')root.getObjectByName('aidbag').visible=i>=clips.kneel&&i<clips.fall
   if(mortar&&running){
    // Pack the tube on the runner's back. The baseplate and case are
@@ -513,9 +549,11 @@ function infantry(catalog,k){
   if(mortar&&!running){root.rotation.y=Math.PI/2;root.position.set(.13,0,.32)}
   root.updateMatrixWorld(true)
   const batches=collect({...base,root:look?sized(root,look):root},scale,new V(),{},()=> 'body',legacy?.006:.009)
-  const tip=mortar&&!running?world(root,[.66,.075+1.15*Math.sin(55*Math.PI/180),-.5+1.15*Math.cos(55*Math.PI/180)]):
-   world(root.getObjectByName(joint),[bore,k==='operator'?.015:0,0])
-  tips[i]=arr(tip.multiplyScalar(scale))
+  if(!hero){
+   const tip=mortar&&!running?world(root,[.66,.075+1.15*Math.sin(55*Math.PI/180),-.5+1.15*Math.cos(55*Math.PI/180)]):
+    world(root.getObjectByName(joint),[bore,k==='operator'?.015:0,0])
+   tips[i]=arr(tip.multiplyScalar(scale))
+  }
   if(!legacy)batches.body=simplify(batches.body,.009)
   frames.push(batches)
   // Keep a single ground origin through all poses, even the longest
@@ -535,7 +573,7 @@ function infantry(catalog,k){
  const light=models[0].real?2.1:1.33,draw=(...a)=>own?.photo?photo(...a,{meters:1/scale,grime:.4,gain:1.2}):raster(...a,light)
  const portrait=next++,spec=models[0].spec
  draw(atlas,portrait,side,frames[clips.aim],{},0,null)
- catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:tips[clips.aim],turret:false,tips,clips,
+ catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:hero?null:tips[clips.aim],turret:false,tips,clips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
  const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2},border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
  fs.writeFileSync('art/'+texture+'.png',pictures)
@@ -1096,6 +1134,7 @@ export function bakeKit(types,catalog,encode){
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  workerSprite(catalog)
  dogSprite(types,catalog)
+ bakePresidents(catalog)
  if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('art/tops.png',PNG.sync.write(tops))

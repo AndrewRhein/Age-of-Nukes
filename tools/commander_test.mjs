@@ -30,6 +30,63 @@ function replay(){
 assert.deepEqual(replay(),replay())
 console.log('Pass: deterministic commanders')
 
+// With the back of town full, a university can still fit on the open side.
+{
+ const w=start({peace:true}),p=w.players[1]
+ p.era=2;p.stock.fill(5000)
+ for(let i=0;i<20;i++)w.add(1,'worker',p.origin.x-6+i%5,p.origin.y-6+Math.floor(i/5))
+ w.recount()
+ // Only offer lots in front of headquarters. Keep the real terrain checks.
+ const site=w.site.bind(w)
+ const open=a=>{
+  const angle=p.mind.facing
+  return (a.x-p.origin.x)*Math.cos(angle)+(a.y-p.origin.y)*Math.sin(angle)>.65*gap(a,p.origin)
+ }
+ w.site=(k,a,i)=>k==='university'&&open(a)&&site(k,a,i)
+ run(w,100)
+ const schools=mine(w).filter(a=>a.k==='university')
+ assert.equal(schools.length,1,'no university on the open side of town')
+ assert(open(schools[0]))
+}
+
+// An established agricultural economy can invest the exact reserved
+// price in crop rotation rather than waiting for a surplus that recruits
+// consume. No cheaper/free research, no extra supplies, no relaxed test.
+{
+ const w=start({conquest:false,peace:true}),p=w.players[1]
+ p.era=2
+ for(let i=0;i<24;i++)w.add(1,'worker',p.origin.x-6+i%5,p.origin.y-6+Math.floor(i/5))
+ w.recount()
+ const farm=mine(w).find(a=>a.k==='farm')
+ for(const u of mine(w).filter(u=>u.k==='worker').slice(0,12)){u.job='gather';u.resource=0}
+ p.stock=types.agricultureII.cost.slice()
+ w.site=()=>false // No new building lot in this already established test city.
+ w.ai(p)
+ assert(farm.q.some(q=>q.k==='agricultureII'),'AI failed to invest its reserved price in crop rotation')
+ assert(p.stock.every(v=>v===0),'Research must pay its exact ordinary price')
+}
+console.log('Pass: mature-city research reserve uses normal purchase price')
+
+// A mature city's old market can be surrounded by buildings. After failed
+// routes the next market must be a new anchor instead of repeating forever.
+{
+ const w=start({seed:15,conquest:false,peace:true}),p=w.players[1]
+ w.land.fill(1);p.era=2
+ for(let i=0;i<30;i++)w.add(1,'worker',p.origin.x-6+i%6,p.origin.y-6+Math.floor(i/6))
+ const m=w.add(1,'market',p.origin.x-10,p.origin.y+10)
+ w.recount();w.ai(p);p.stock.fill(20000)
+ p.mind.trade={tries:3};w.tick=6000
+ const site=w.site.bind(w);w.site=(k,a,i)=>k==='market'&&site(k,a,i)
+ // A congested ring leaves no free two-tile road exit.
+ for(let y=Math.floor(m.y)-4;y<=Math.floor(m.y)+4;y++)for(let x=Math.floor(m.x)-4;x<=Math.floor(m.x)+4;x++)if(Math.abs(x-m.x)>2||Math.abs(y-m.y)>2)w.block[cell(x,y)]=m.id
+ w.layoutChanged()
+ assert(!roadway(w,p,m,{x:m.x+40,y:m.y,size:4,span:4}),'fixture market is not boxed in')
+ p.mind.towns=[{x:p.origin.x,y:p.origin.y,open:true}]
+ w.ai(p)
+ assert(w.ids[p.mind.trade.b]?.k==='market'&&p.mind.trade.b!==m.id,'boxed-in city market prevented a new freight anchor')
+}
+console.log('Pass: congested city finds a fresh freight anchor')
+
 // ---- One long skirmish on each side of a difficulty setting ----------------
 const grown={}
 for(const hard of [false,true]){
@@ -44,7 +101,9 @@ for(const hard of [false,true]){
  assert(p.sites.office>=4&&p.sites.farm>=2&&p.sites.field>=8)
  assert(p.sites.market&&p.sites.refinery&&p.flow>0,'no oil')
  assert(w.market.sold.some(n=>n>0),'never sold at the market')
- assert(p.tech.agricultureII&&p.tech.tools,'no economic research')
+ assert(p.tech.agricultureII,'no crop rotation')
+ assert(p.sites.university,'no completed university')
+ assert(p.tech.tools,'no Logistics research')
  assert(p.stock.every(n=>n>=0)&&p.used<=p.cap)
  assert.equal(p.mind.events.length,0,'Peaceful planned an attack')
  assert(!fighters(w).some(u=>gap(u,w.players[0].origin)<30))

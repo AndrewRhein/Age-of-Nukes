@@ -6,7 +6,7 @@ const GOLD=Color("edc889")
 const LIGHT=Color("e4edea")
 const FADE=Color("a2b7bf")
 const GREEN=Color("8fd47a")
-const CATEGORIES=["All types","Ground vehicle","Artillery","Ship","Aircraft","Infantry","Building","Missile","Procedural","Civilian","Projectile"]
+const CATEGORIES=["All types","Ground vehicle","Artillery","Ship","Aircraft","Infantry","Building","Missile","Procedural","Civilian","Projectile","World leader"]
 const SHOWS=["Used and unused","Used in the game","Not used"]
 # Pieces that depend on their neighbours stay out of the 3D viewer.
 const SURFACES=["wall","reinforced","gate","road","bridge","runway","pipe","field"]
@@ -261,6 +261,9 @@ func describe(m):
    var how="" if u["as"]=="model" else "   ("+u["as"]+")"
    if u.has("nation"):how+="   ·   "+u.nation
    detail_text("•  %s   %s%s"%[u.name,u.key,how],24,15,LIGHT)
+ elif m.category=="World leader":
+  detail_text("STATIC MODEL",24,15,GOLD)
+  detail_text("Gallery figure at Marine scale.",24,15,FADE)
  else:
   detail_text("NOT USED IN THE GAME",24,15,FADE)
   detail_text("No unit, building or style loads this model yet.",24,15,FADE)

@@ -8,12 +8,44 @@ const PAINT={
  "snow":[3,"aabccb","8a948b"]
 }
 const MAP_PAINT={1:"snow",2:"dead_grass"}
+const SURFACES=["auto","grass","dead_grass","desert","snow"]
+const SURFACE_NAMES=["Map default","Green grass","Dry grass","Desert sand","Snow"]
 
-static func style(info):
+static func preference(value):
+ return value if value is String and value in SURFACES else "auto"
+
+static func style(info,local_surface="auto"):
  var fallback="desert" if info.get("biome","")=="desert" else "grass"
  var key=info.get("surface",MAP_PAINT.get(int(info.get("map",-1)),fallback))
+ # A local appearance preference never changes the terrain bytes, the
+ # resource biome, visibility, match setup or another client's view.
+ var preferred=preference(local_surface)
+ if preferred!="auto":key=preferred
  var paint=PAINT.get(key,PAINT[fallback])
  return [paint[0],Color(paint[1]),Color(paint[2])]
+
+# Setup thumbnails have only four material colors. Fill contiguous spans
+# instead of allocating a Color and calling set_pixel for each tile.
+# The old RGBA8 palette and tile thresholds remain byte-for-byte identical.
+static func preview(raw:PackedByteArray,n:int,paint)->Image:
+ if n<=0 or raw.size()!=n*n:return null
+ var image=Image.create_empty(n,n,false,Image.FORMAT_RGBA8)
+ var colors=[Color("0b2f49"),Color("15506a"),paint[2],paint[1]]
+ var classes=PackedByteArray()
+ classes.resize(256)
+ for t in 256:classes[t]=0 if t<=75 else 1 if t<128 else 2 if t<=150 else 3
+ for y in n:
+  var row=y*n
+  var first=0
+  var previous=classes[raw[row]]
+  for x in range(1,n):
+   var next=classes[raw[row+x]]
+   if next!=previous:
+    image.fill_rect(Rect2i(first,y,x-first,1),colors[previous])
+    first=x
+    previous=next
+  image.fill_rect(Rect2i(first,y,n-first,1),colors[previous])
+ return image
 
 # Match the world surface without generating a second noise field or
 # reading the hills texture back from the GPU. Forest stores these colors

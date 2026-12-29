@@ -8,6 +8,7 @@ const FADE=Color("a2b7bf")
 var world=Node3D.new()
 var camera=Camera3D.new()
 var hud=Control.new()
+var squad_floor:Node2D
 # The match panel's own canvases, over the field's: see draw_panel in command.gd.
 var chart=Control.new()
 var dash=Control.new()
@@ -47,6 +48,10 @@ var teams_checked=false
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
+const Ground=preload("res://terrain.gd")
+var terrain_surface="auto"
+const HealthDisplay=preload("res://health_display.gd")
+var high_contrast_health=false
 var session={}
 var last_wonder=null
 var objective_names={}
@@ -137,6 +142,7 @@ var crowd_seen={}
 var elapsed=0.
 var test_doors=0.
 var visual_clock=0.
+var president_walk=false
 var inspect_keys=["tank","apc","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
 # Whose version the unit study shows. The United States uses the shared models.
@@ -176,6 +182,9 @@ func _ready():
  camera.far=700
  var layer=CanvasLayer.new()
  add_child(layer)
+ squad_floor=Node2D.new()
+ layer.add_child(squad_floor)
+ squad_floor.draw.connect(draw_squad_floor)
  layer.add_child(hud)
  glass=SubViewport.new()
  pane=TextureRect.new()
@@ -215,6 +224,7 @@ func _ready():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
   if a.begins_with("--civ="):test_civ=int(a.trim_prefix("--civ="))
  if test=="":load_profile()
+ set_health_contrast(high_contrast_health)
  ensure_seats()
  launch_engine()
  hud.queue_redraw()
@@ -474,7 +484,11 @@ func receive(p):
   showing_menu=false
   results_tab=-1
   if is_instance_valid(guide):guide.queue_free()
-  vis.battlefield(p)
+  vis.battlefield(p,terrain_surface)
+  if squad_floor:
+   squad_floor.material=ShaderMaterial.new()
+   squad_floor.material.shader=preload("res://squad_floor.gdshader")
+   squad_floor.material.set_shader_parameter("units",vis.outlines.mask.get_texture())
   for ridge in p.get("cliffs",[]):preload("res://figures.gd").new().ridge(world,ridge)
   index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
@@ -908,6 +922,9 @@ func _process(dt):
   poll-=dt
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
   if lobby_stale:refresh_lobby()
+ if squad_floor:
+  squad_floor.visible=page=="game" and not state.is_empty()
+  if squad_floor.visible:squad_floor.queue_redraw()
  if page=="game" and state:
   var delta=Vector2.ZERO
   if results_tab<0 and not chatting and not showing_menu and not deck.tree_open and not desk.page:
@@ -973,7 +990,7 @@ func _process(dt):
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
-   hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
+   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y else -1
    timer=0.
   hud.queue_redraw()
  refresh_canvases(dt)
@@ -983,6 +1000,7 @@ func _process(dt):
   var k=inspect_keys[inspect_idx]
   var u=[0,k,0,0,0,spin,spin+sin(visual_clock*.86)*.84,1,1,0,visual_clock*1.6,1,false,true,0,"",inspect_firing,[],[1] if sin(visual_clock)>0 else [],[],0]
   if db.types[k].get("b",false):u[5]=0;u[6]=0
+  if k=="president" and not president_walk:u[11]=0
   if k=="worker" and study_job:
    u.resize(27)
    u[11]=2
@@ -1079,7 +1097,7 @@ const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a sm
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
  "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
  "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
-const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities."]
 const SIZES=["Small","Medium","Large","Huge","Vast","Colossal"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
@@ -1146,12 +1164,16 @@ func load_profile():
  # The old ceiling was 500, the last of eight choices. Lift it once to 2,000.
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  sound=bool(cfg.get_value("options","sound",sound))
+ terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
+ set_health_contrast(HealthDisplay.read(cfg))
  vis.load_models(cfg)
 func save_profile():
  if test!="":return
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
+ cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
+ HealthDisplay.write(cfg,high_contrast_health)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
  cfg.save("user://setup.cfg")
@@ -1225,24 +1247,43 @@ func banner_x():
 func banner_w():
  return 420.
 
+func set_health_contrast(enabled:bool):
+ high_contrast_health=enabled
+ RenderingServer.global_shader_parameter_set("high_contrast_health",enabled)
+ hud.queue_redraw()
+ dash_age=1.
+
 func options_ui():
  page="options"
  clear()
  var w=560.
  var x=size.x*.5-w*.5
- var y=size.y*.5-200
+ var y=size.y*.5-226
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
- y+=80
+ y+=76
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=56
+ y+=48
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=56
+ y+=48
+ label("Ground appearance",x+40,y,220,38,17,LIGHT)
+ var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
+  terrain_surface=Ground.SURFACES[i]
+  preview_key=""
+  save_profile())
+ ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
+ y+=48
+ label("Health bars",x+40,y,220,38,17,LIGHT)
+ var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
+  set_health_contrast(i==1)
+  save_profile())
+ health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
+ y+=48
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=56
+ y+=48
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
@@ -1638,13 +1679,11 @@ func ask_preview(map,map_size,teams):
  send({"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams})
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
- var terrain_style=preload("res://terrain.gd").style(p)
- preview_n=int(p.n)
- var img=Image.create_empty(preview_n,preview_n,false,Image.FORMAT_RGBA8)
- for i in raw.size():
-  var t=raw[i]
-  var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else terrain_style[2] if t<=150 else terrain_style[1]
-  img.set_pixel(i%preview_n,i/preview_n,c)
+ var terrain_style=Ground.style(p,terrain_surface)
+ var n=int(p.n)
+ var img=Ground.preview(raw,n,terrain_style)
+ if not img:return
+ preview_n=n
  preview_tex=ImageTexture.create_from_image(img)
  preview_bases=p.bases
  hud.queue_redraw()
@@ -1766,7 +1805,8 @@ func inspect():
  if study_civ not in looks:study_civ=vis.unit_models.get(k,1)
  vis.roster=[{"civ":study_civ}]
  var model=vis.model_for(k,study_civ)
- var styles=model.get("skins",[])
+ var hero=k=="president" and not vis.presidents.is_empty()
+ var styles=vis.presidents if hero else model.get("skins",[])
  vis.study_skin=mini(vis.study_skin,maxi(0,styles.size()-1))
  if styles:model=styles[vis.study_skin]
  if model.get("kit",false):zoom=clampf(22./model.span,1.6,22.)
@@ -1777,12 +1817,19 @@ func inspect():
  var ids=library.ids_for(k,vis.study_skin if styles else -1,db.nations[study_civ][0] if national else "")
  label("UNIT STUDY     /     "+(str(db.nations[study_civ][0]).to_upper() if national else "SHARED MODELS")+("     /     "+", ".join(PackedStringArray(ids)) if ids else ""),36,25,650,25,14,GOLD)
  label(model.name,34,48,size.x-690,48,30)
- choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
- choice(inspect_keys.map(func(key):return db.types[key].name),inspect_idx,size.x-433,33,270,study)
+ if hero:
+  choice(styles.map(func(m):return m.name),vis.study_skin,size.x-613,33,170,preview_president)
+ else:
+  choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
+ choice(inspect_keys.map(func(key):return "Hero" if key=="president" else db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
- if vis.universal(k):study_controls(k)
+ if hero:
+  label("Each player starts with a random hero.",size.x-613,78,510,36,15,GOLD)
+ elif vis.universal(k):study_controls(k)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
- if styles:
+ if hero:
+  button("Stand" if president_walk else "Run",size.x/2-68,size.y-77,136,44,toggle_president_walk,true)
+ elif styles:
   button("Style %d / %d"%[vis.study_skin+1,styles.size()],size.x/2-68,size.y-77,136,44,next_style,true)
  else:
   button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=b or not model.tip or not db.types[k].get("damage",0)
@@ -1803,6 +1850,20 @@ func study_controls(k):
  if k=="worker":
   choice(["Walk","Build and repair","Cut timber","Mine steel","Gather food"],study_job,36,106,205,func(i):study_job=i)
 
+func preview_president(index):
+ vis.study_skin=index
+ president_walk=false
+ inspect()
+
+func toggle_president_walk():
+ president_walk=not president_walk
+ inspect()
+
+func apply_president():
+ vis.select_president(vis.presidents[vis.study_skin].source)
+ save_profile()
+ inspect()
+
 func apply_model(k):
  if study_civ==1:vis.unit_models.erase(k)
  else:vis.unit_models[k]=study_civ
@@ -1815,7 +1876,8 @@ func next_style():
 func study(index):
  inspect_idx=index
  if vis.universal(inspect_keys[index]):study_civ=vis.unit_models.get(inspect_keys[index],1)
- vis.study_skin=0
+ vis.study_skin=vis.president_index if inspect_keys[index]=="president" else 0
+ president_walk=false
  inspect()
 func cycle(j):
  study(posmod(inspect_idx+j,inspect_keys.size()))
@@ -2025,6 +2087,7 @@ func carries_command_tank(u):
  return u and u[1]!="tank" and u[0]==state.get("commandFocus",0) and own(u)
 
 func unit_name(u):
+ if u[1]=="president":return vis.seat_hero(int(u[2])).name
  if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
@@ -2325,7 +2388,7 @@ func center_on(u):
  center_at(Vector2(u[3],u[4]))
 func center_at(pt):
  watch.manual()
- focus=pt+Vector2.ONE*(panel_y-32)/(40.*zoom)
+ focus=pt+watch.offset()
  move_camera()
 func headquarters():
  var fallback=[]
@@ -2436,9 +2499,9 @@ func band(u):
  var rig=vis.objs.get(int(u[0]))
  if rig!=null and vis.crowd:vis.crowd.sync(rig)
  var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),(4.8 if d.get("facility","")=="airport" else 2.5) if d.get("air",false) and not u[13] else 0.)
- var h=1.73 if u[1]=="president" else 1.05 if d.get("armor",false) or d.get("sea",false) else .86
+ var h=1.12 if u[1]=="president" else 1.05 if d.get("armor",false) or d.get("sea",false) else .86
  if d.get("b",false):
-  var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ),u[3],u[4])
+  var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ,int(u[2])),u[3],u[4])
   if model and model.get("flat",false):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
@@ -2669,6 +2732,13 @@ func _unhandled_input(e):
     KEY_RIGHT:show_results((results_tab+1)%Results.TABS.size())
    return
   if not showing_menu and state.win!=-1 and e.keycode==KEY_TAB:show_results(0);return
+  # A hidden panel must not respond to its old shortcuts. Keep only the
+  # watcher controls, playback and camera movement while recording.
+  if watch.clean():
+   if e.keycode==KEY_ESCAPE:watch.toggle_cinematic();return
+   if watch.hotkey(e):return
+   if e.keycode in [KEY_SPACE,KEY_P]:flip()
+   return
   if not showing_menu and desk.key(e):return
   if not showing_menu and not state.dead and state.win==-1:
    if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat(e.shift_pressed);return
@@ -2720,6 +2790,11 @@ func _unhandled_input(e):
   if minimoving:center_at(mini_click(mouse))
  if not e is InputEventMouseButton:return
  mouse=e.position
+ if page=="game" and state and watch.clean():
+  # The full window is the battlefield; there are no invisible panel hits.
+  if e.button_index==MOUSE_BUTTON_MIDDLE:pan=e.pressed
+  else:watch_click(e)
+  return
  if page=="game" and state and not deck.tree_open and desk.mouse(e):return
  if page=="game" and deck.tree_open:
   if e.pressed:deck.press(e)
@@ -2770,7 +2845,7 @@ func watch_click(e):
  elif e.button_index==MOUSE_BUTTON_LEFT:
   if not e.pressed:
    minimoving=false
-   if pan and mouse.distance_to(origin)<5:choose(mouse)
+   if pan and mouse.distance_to(origin)<5 and not watch.clean():choose(mouse)
    pan=false
   elif watch.area().has_point(mouse):deck.press(e)
   else:
@@ -2909,20 +2984,35 @@ func draw_order_mark(mark):
 # while the camera pans, even when soldiers stand on different bridge tiles.
 var squad_rim=PackedVector2Array()
 var rim_zoom=0.
+# Hover and inspection outline a squad without changing selection, orders
+# or health bars. Only use members in the current visibility snapshot.
 func squad_rings():
  var rings=[]
- if not selected:return rings
+ # A queued CanvasItem draw can run after leave() clears the match.
+ if not session.has("seat"):return rings
+ var extra={}
+ if units.has(hover) and squad_of(units[hover]) and hover not in selected:
+  extra[Vector2i(int(units[hover][2]),squad_of(units[hover]))]=true
+ for id in selected:
+  var u=units.get(id)
+  if u and not own(u) and squad_of(u):extra[Vector2i(int(u[2]),squad_of(u))]=true
+ if not selected and not extra:return rings
  var radius=.38*20.*sqrt(2.)*zoom
  if rim_zoom!=zoom:
   rim_zoom=zoom
   squad_rim.resize(16)
   for i in 16:squad_rim[i]=Vector2.from_angle(i*TAU/16.)*Vector2(radius,radius*.5)
  var groups_by_id={}
- for id in selected:
+ var ids=selected
+ if extra:
+  ids=selected.duplicate()
+  for id in units:
+   var row=units[id]
+   if squad_of(row) and extra.has(Vector2i(int(row[2]),squad_of(row))) and id not in selected:ids.append(id)
+ for id in ids:
   var u=units.get(id)
-  if not u or not own(u):continue
-  var sq=squad_of(u)
-  if not sq:continue
+  if not u or not squad_of(u):continue
+  var sq=Vector2i(int(u[2]),squad_of(u))
   if not groups_by_id.has(sq):groups_by_id[sq]=PackedVector2Array()
   var rig=vis.objs.get(id)
   var p=rig.get("place") if rig else null
@@ -2952,8 +3042,49 @@ func squad_rings():
   if count>1 and outer[0]==outer[-1]:count-=1
   for i in count:
    for offset in squad_rim:edge.append(outer[i]+offset)
-  rings.append(Geometry2D.convex_hull(edge))
+  rings.append(squad_outline(Geometry2D.convex_hull(edge),points,radius))
  return rings
+
+# Follow the outside arcs of adjacent feet. Pull the long tangents inward
+# slightly between boots, never farther than the nearest foot allows.
+# Even when the squad opens up, this stays a single closed outline.
+func squad_outline(hull,feet,radius):
+ if feet.size()<2 or radius<6.:return hull
+ var edge=PackedVector2Array()
+ var stretch=Vector2(1.,2.)
+ for i in range(1,hull.size()):
+  edge.append(hull[i-1])
+  var a=hull[i-1]*stretch
+  var line=hull[i]*stretch-a
+  var length=line.length()
+  if length<radius*.7:continue
+  var normal=line.orthogonal()/length
+  if normal.dot(feet[0]*stretch-a)<0:normal=-normal
+  var steps=mini(64,ceili(length/(radius*.32)))
+  for j in range(1,steps):
+   var p=a+line*(float(j)/steps)
+   var nearest=radius*radius*1.5
+   for foot in feet:nearest=minf(nearest,p.distance_squared_to(foot*stretch))
+   var inset=clampf(sqrt(nearest)-radius,0.,radius*.21)
+   edge.append((p+normal*inset)/stretch)
+ edge.append(hull[-1])
+ return edge
+
+func draw_squad_floor():
+ for edge in squad_rings():
+  if edge.size()<3:continue
+  squad_floor.draw_polyline(edge,Color("15241d99"),3.5,true)
+  squad_floor.draw_polyline(edge,Color("fffff3ed"),1.6,true)
+
+# Keep the same field geometry and colours as the instanced marks shader.
+func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=null):
+ var height=HealthDisplay.field_height(high_contrast_health)
+ var t=(p-Vector2(w*.5,elevation+2+height)).round()
+ box(t.x-1,t.y-1,w+2,height+2,Color("131814"))
+ box(t.x,t.y,w,height,HealthDisplay.field_empty(high_contrast_health))
+ box(t.x,t.y,w*clampf(share,0.,1.),height,HealthDisplay.field_fill(high_contrast_health))
+ # Another seat's colour shows as a small tab at the bar's left end.
+ if owner_color!=null:box(t.x-4,t.y-1,3,height+2,owner_color)
 
 func paint():
  if not db:return
@@ -2971,7 +3102,7 @@ func paint():
    lobby_panel(Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
-   var o=Rect2(size.x*.5-300,size.y*.5-230,600,460)
+   var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)
    box(o.position.x,o.position.y,o.size.x,o.size.y,Color("101b22f4"))
    hud.draw_rect(o.grow(-2),GOLD,false,1.)
    hud.draw_rect(o.grow(-7),Color("8a7249"),false,1.)
@@ -2988,6 +3119,9 @@ func paint():
   show_fx()
   return
  if not state:return
+ if watch.clean():
+  paint_clean_watch()
+  return
  var team=int(session.seat)
  if survey and state.inspection and state.inspection[0]==survey:
   var info=state.inspection
@@ -3026,10 +3160,6 @@ func paint():
  # Avoid scanning the entire army once per visible rig. Small selections
  # and nearly empty views are cheaper to check directly.
  var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
- for edge in squad_rings():
-  if edge.size()<3:continue
-  hud.draw_polyline(edge,Color("15241d99"),3.5,true)
-  hud.draw_polyline(edge,Color("fffff3ed"),1.6,true)
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
@@ -3050,13 +3180,14 @@ func paint():
    hud.draw_set_transform(anchor,0,Vector2(1,.5))
    hud.draw_arc(Vector2.ZERO,28.284*zoom*u[27],0,TAU,128,Color("ecf4e696"),1.35,true)
    if d.get("range",0)>0:hud.draw_arc(Vector2.ZERO,28.284*zoom*deck.spec(u[1],int(session.players[int(u[2])].civ)).range,0,TAU,100,Color("ffcf7396"),1.45,true)
+   if show_vision and intent!="airstrike":deck.hero_support_ring(u,zoom)
    hud.draw_set_transform(Vector2.ZERO)
    for v in u[30]:
     var to=screen(Vector2(v[0],v[1]))
     hud.draw_dashed_line(anchor,to,GOLD,1.2,7.)
     hud.draw_circle(to,4,GOLD)
     anchor=to
-  if (sel or id==hover) and not batched and not (sel and own(u) and squad_of(u)):
+  if (sel or id==hover) and not batched and not squad_of(u):
    if b:
     if Diagonal.slope(u):
      for center in Diagonal.cells(u):diamond(center,Vector2.ONE,Color("f5efd995"))
@@ -3067,13 +3198,8 @@ func paint():
     hud.draw_set_transform(Vector2.ZERO)
   if sel and not batched:
    var w=clampf((23 if not b else d.size*14)*zoom,19,97)
-   var t=(p-Vector2(w*.5,pp[1]+4)).round()
-   box(t.x-1,t.y-1,w+2,4,Color("131814"))
-   box(t.x,t.y,w,2,Color("cb3b33"))
-   # Every bar reads the same: green health over the red that is lost.
-   # Another seat's colour shows as a small tab at the bar's left end.
-   box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d"))
-   if not own(u):box(t.x-4,t.y-1,3,4,vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)])
+   var owner_color=null if own(u) else vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)]
+   field_health_bar(p,w,pp[1],float(u[7])/maxf(1.,u[8]),owner_color)
   if sel and u[19]:
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
@@ -3133,6 +3259,16 @@ func paint():
  if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic(not note.is_empty())
 
+# Cinematic view still shows the battlefield's actual smoke, impact and
+# explosion effects; only the informational overlay and controls disappear.
+func paint_clean_watch():
+ for id in vis.objs:
+  var u=units.get(id)
+  if u==null or u[9] or u[7]>=u[8]*.65:continue
+  var d=db.types[u[1]]
+  if d.get("b",false) and not d.get("surface",false) and u[1]!="field":building_damage(u,vis.objs[id],d.size)
+ show_fx()
+
 # Everything that draws writes to hud. Lend that name to another canvas.
 func on_canvas(canvas,draw):
  if page!="game" or not state or not deck:return
@@ -3149,6 +3285,16 @@ func on_canvas(canvas,draw):
 # then too or right after the mouse or a key was used on them.
 func refresh_canvases(dt):
  if not glass:return
+ # Suspend the cached panel and its per-frame lens while recording. Dirty
+ # their caches so everything returns immediately when the HUD is restored.
+ var clean=page=="game" and watch.clean()
+ pane.visible=not clean
+ lens.visible=not clean
+ if monitor:monitor.visible=not clean
+ if clean:
+  dash_age=1.
+  chart_age=1.
+  return
  var fit=Vector2i(size.ceil())
  if glass.size!=fit:
   glass.size=fit
@@ -3817,8 +3963,8 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   # 109 before the two removed vehicles and seven removed buildings.
-   get_tree().quit(0 if test_stage==100 else 8)
+   # 60 units and 41 buildings, also checked separately by tools/mechanics.mjs.
+   get_tree().quit(0 if test_stage==101 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]

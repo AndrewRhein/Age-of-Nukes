@@ -34,6 +34,30 @@ func test():
   await process_frame
  check(Ground.style({"map":0,"surface":"snow"})[0]==3,"Map surface override")
  check(Ground.style({"surface":"unknown"})[0]==0,"Default surface")
+ # Local snow on a desert still has the same terrain and native biome,
+ # and the preview palette and actual shader both use the chosen surface.
+ var previous=base.duplicate(true)
+ base.map=3
+ base.biome="desert"
+ var original=base.duplicate(true)
+ vis.battlefield(base,"snow")
+ check(vis.desert and vis.surface.material_override.get_shader_parameter("climate")==3,"Local snow did not preserve the desert biome")
+ check(vis.mini.get_image().get_pixel(0,0).is_equal_approx(Ground.style(base,"snow")[1]),"Local minimap colors diverged")
+ check(base==original,"Local preference changed the match packet")
+ check(Ground.style(base,"auto")[0]==2 and Ground.style(base,"bogus")[0]==2,"Default/invalid preference changed map paint")
+ check(Ground.preference(13)=="auto" and Ground.preference("snow")=="snow","Saved preference validation")
+ for map in vis.db.maps.size():
+  var sample={"map":map,"biome":"desert" if map in [3,4,5] else "temperate"}
+  var unchanged=sample.duplicate(true)
+  for j in range(1,Ground.SURFACES.size()):
+   var paint=Ground.style(sample,Ground.SURFACES[j])
+   var relief=PackedByteArray([128,128,128,128,128,128,128,128])
+   var mini=Ground.minimap(PackedByteArray([220,140,80,220]),2,paint,relief)
+   check(paint[0]==j-1 and mini.get_pixel(0,0).is_equal_approx(paint[1]) and mini.get_pixel(1,0).is_equal_approx(paint[2]),"Surface or minimap mismatch")
+   check(sample==unchanged,"Local surface mutated a map packet")
+ await process_frame
+ vis.battlefield(previous,"auto")
+ await process_frame
  var garage=actor(2001,"garage")
  garage[9]=vis.db.types.garage.time*10
  vis.update(garage,0.,1.,true)
@@ -57,7 +81,7 @@ func test():
  check(is_equal_approx(tank.frame.origin.x,2.) and is_equal_approx(tank.frame.origin.y,2.3) and tank.caster!=crowd.shadows,"Missing turret headings")
  # The dummy driver always reads back identity and transparent black.
  if DisplayServer.get_name()!="headless":
-  check(tank.caster.mesh.get_instance_transform(tank.shade).is_equal_approx(tank.frame),"Shadow lost the gun turn or step")
+  check(tank.caster.mesh.get_instance_transform(tank.caster.slot(tank.shade)).is_equal_approx(tank.frame),"Shadow lost the gun turn or step")
  var linked=0
  for child in crowd.get_children():
   if child is MultiMeshInstance3D and child.multimesh==foot.sheet.mesh and child.layers==1:linked+=1
@@ -73,13 +97,13 @@ func test():
    if px.g>.5:gun+=1
  check(hull>50 and gun>5 and hull<3500,"Empty or flooded hull/turret shadow")
  for i in range(1,2001):vis.remove(i)
- check(tank.caster.free.size()==1000 and foot.sheet.free.size()==1000,"Leaked places")
+ check(tank.caster.free.size()==1000 and foot.sheet.free.size()==1000 and tank.caster.used==0 and foot.sheet.used==0,"Leaked places")
  var plane=actor(2002,"fighter")
  crowd.present(plane,.1,1.)
  var jet=vis.objs[2002].place
  check(jet.caster!=crowd.shadows and crowd.flight_shadow(jet.body).g>1.,"Missing aircraft height")
  if DisplayServer.get_name()!="headless":
-  check(jet.caster.mesh.get_instance_custom_data(jet.shade).g>1.,"Missing airborne shadow offset")
+  check(jet.caster.mesh.get_instance_custom_data(jet.caster.slot(jet.shade)).g>1.,"Missing airborne shadow offset")
  vis.plant([3000,100.,100.,1,1.,1])
  check(vis.objs[3000].spots[0][0].paint==vis.grove.canopy(1),"Missing crown shadow")
  vis.remove(3000)

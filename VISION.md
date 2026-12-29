@@ -39,6 +39,18 @@ Artillery, tanks, helicopters, fixed-wing aircraft and drones shape a battle. In
 - Armor opens routes and protects fragile troops. Artillery punishes static concentrations but needs spotting and protection. Aircraft deliver bursts of force with downtime. Reconnaissance and supply disruption let a smaller force change a battle.
 - Judge cost effectiveness across several fights, including replacement time and oil spent. Test exposed infantry, supported infantry and a resource raid against the same budget of armor.
 
+## RTS-inspired progression and city identity
+
+Treat the strengths of classic RTS games as design principles, not asset or ruleset copies. Battle for Middle-earth II is particularly useful for its cohesive battalions, distinctive heroes, earned powers and site-local upgrades; Age of Empires II remains our reference for readable economies, expansion and direct worker control. Empire Earth inspires visible epoch progression while keeping the match focused on modern-era conquest.
+
+- **Battalions:** command a squad as one organized group, maintain ranks during a march and after a halt, and show one ground contour. Individual losses remain visible. Keep friendly infantry traffic forgiving without making solid buildings or held ground passable.
+- **Heroes:** make every leader identifiable at ordinary gameplay zoom and quick to locate with a persistent portrait. Test a small, readable leadership progression that rewards actual civilian work and gives nearby workers a capped recovery benefit; keep it deterministic, transparent and local rather than a universal stat multiplier.
+- **Civic powers:** earn a capped civic reserve from completed city growth. Spend it on recovery supplies, civilian recruitment, or municipal renewal of damaged completed civilian services through an established government building. Explain cost, cooldown, capacity and blocked exits; avoid free resources for idle or unfinished foundations. These are original support mechanics, not a copy of any spell names or effects.
+- **Local city services:** prototype a mutually exclusive service wing at each developed town center. A residential wing or resource exchange should change that site's economic role and give placement real value, not add another repetitive global research tier. Show the selected wing, installation progress and meaningful tradeoff; do not add an extra resource merely to pay for it.
+- **Match usability:** keep the technology guide searchable by nation and era, post-match tables sortable, and spectator camera controls useful for clean footage. The next candidates are compact production summaries, clearer worker-capacity and delivery previews before placing infrastructure, and scenario presets that let players experiment with different match pacing.
+
+Prototype changes must pass deterministic save/replay and same-version multiplayer tests, a fresh art build, and the private Windows launcher playtest before marking the corresponding backlog items complete. Measure actual performance at high population; do not treat lower draw submissions alone as verified FPS improvement.
+
 ## Economy and cities
 
 Five resources share one compact HUD. Use large, readable deposits and few routine inputs. Players should spend their attention on **where to expand and what to defend**.

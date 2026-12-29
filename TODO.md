@@ -6,7 +6,7 @@ These requests supersede older rules in the play guide. Check items off when the
 
 Keep these open until verified in the private PC launcher.
 
-- [ ] Rifle squads move, select and fight as one. Keep members adjacent with about one tile of flexibility, shared targeting and one perimeter following the outside of the soldiers’ circles. Preserve individual damage and casualties.
+- [ ] Rifle squads move, select and fight as one. Keep members adjacent with about one tile of flexibility, shared targeting and one perimeter following the outside of the soldiers’ circles. Preserve individual damage and casualties. [Example to avoid — separated guards at the forest edge](references/squad-cohesion-failure.webp)
 - [ ] Show health bars only for selected units, including enemies.
 - [ ] Raise fixed-wing aircraft above helicopters and roofs while keeping their ground position clear.
 - [ ] Improve melee approach and contact attacks, including workers.
@@ -169,6 +169,9 @@ Keep these open until verified in the private PC launcher.
 - [ ] Show every available model by universal unit role in-game or in the 3D viewer. Let Andrew choose and change the shared model for each role.
 
 ### Rifle squads
+
+- [x] Check 5 × 3 ranks in simulation during diagonal marches, head-on crossings, a one-tile breach and Stop. Check one outline per squad on hover, selection and enemy inspection in the headless client.
+- [ ] In the PC launcher, check the white perimeter at normal zoom and on bridges. Send two friendly squads through one another, then stop one just beyond a gap. Check for circling, flickering or individual foot rings.
 
 - [ ] Treat a rifle squad as one selectable unit with one enclosing ring inspired by BFME2. Cover clicking, box selection, orders and the selection panel.
 - [ ] Keep riflemen together through moves, turns, obstacles and combat. Individual soldiers still move, shoot, take damage and die independently.

@@ -161,10 +161,20 @@ const TAX=4
 // The next big step to save for. Smaller purchases leave this much alone.
 function goal(w,p,m,s){
  const n=s.workers.length,c=s.count
+ m.studyGoal=null
  if(p.sites.hq&&!p.era&&n>=(m.keen?17:20))return types.ind.cost
  if(p.sites.hq&&p.era===1&&n>=(m.keen?30:34)&&(s.done.mill||s.done.camp>1))return types.avi.cost
  if(w.wonder&&!p.wonderId&&p.sites.university)return w.wonder.cost
  if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
+ // After essential expansion, a large workforce must be able to save
+ // for its first productivity upgrades instead of spending every Food
+ // delivery on recruits. Only reserve for a completed, usable facility.
+ if(p.era&&n>=30&&m.threats.length<=2)for(const k of ['agricultureII','tools']){
+  const d=types[k]
+  if(p.tech[k]||c[k]||!s.done[d.facility]||requirement(p,d,types))continue
+  if(k==='agricultureII'&&s.workers.filter(u=>u.resource===0&&extracting(u)).length<9)continue
+  m.studyGoal=k;return price(p,k)
+ }
  return null
 }
 
@@ -332,7 +342,10 @@ function develop(w,p,m,s){
    if(v.must&&v.k!=='refinery'){m.hold??=types[v.k].cost;break}
    tried.add(key);continue
   }
-  const spot=v.exact||(v.crops?plot(w,p,m,s):lot(w,p,m,s,v.k,v.at,v.lo,v.hi,v))
+  let spot=v.exact||(v.crops?plot(w,p,m,s):lot(w,p,m,s,v.k,v.at,v.lo,v.hi,v))
+  // A crowded rear district can lock out Logistics. Keep the same placement
+  // rules but try the full town perimeter before giving up on research.
+  if(!spot&&v.k==='university')spot=lot(w,p,m,s,v.k,v.at,v.lo,m.radius)
   if(!spot||!raise(w,p,m,s,v.k,spot)){
    if(v.k==='refinery')m.refineryMiss=(m.refineryMiss||0)+1
    tried.add(key);continue
@@ -457,7 +470,9 @@ function freight(w,p,m,s){
   }
   // Only where a road can reach: a pipeline or a river can wall a lot off.
   const from=a?[a]:s.sites.filter(v=>v.k==='market'&&!v.ghost&&!v.build)
-  const ok=from.length?spot=>from.some(v=>roadway(w,p,v,spot)):undefined
+  // After repeated failed routes the existing market may be boxed in.
+  // Start a new pair instead; the second anchor must still reach it.
+  const ok=from.length&&(t.tries||0)<3?spot=>from.some(v=>roadway(w,p,v,spot)):undefined
   // Work down the list over successive tries, so a few blocked favourites
   // can't keep the road from ever being built.
   const ranked=spots.sort((x,y)=>y.v-x.v),from5=((t.tries=(t.tries||0)+1)-1)%4*5

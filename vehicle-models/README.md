@@ -13,6 +13,12 @@
 - `russia/`, `france/`, `israel/`, `iran/`: the units of one nation, its role table (`nation.mjs`), plan and builder brief. The buildings are in `building-standard/<nation>/`.
 - `building-standard/`: **the approved look for all buildings**, with rules, shared kit, two finished examples and the rebuild checklist. Start there for any building work. Its models are references and are not in the game yet.
 
+## World leaders
+
+The **All Models → World leader** filter shows the still portraits for V-196 through V-225. Each source in `vehicles/` calls `worldLeader` with a profile. The figures use the Marine's dimensions, share tailoring with `presidents.js` and freeze the final pose into meshes. These are gallery pieces with no simulation role.
+
+Open `index.html` and choose a leader by name to inspect the geometry. For the standalone renderer, set `KITDIR` to this folder and run `node tools/render.js leader-winston-churchill`. Store the corresponding square WebP preview in `data/library/<ID>.pic` at the repository root.
+
 ## View the gallery
 
 `python3 build.py` copies every model listed in `done.txt` and `ground-vehicles/done.txt` into `dist/`. Add `--tags` to refresh the script tags in `index.html` after adding a model. Open `dist/index.html` through any local web server (for example `python3 -m http.server` inside `dist/`).

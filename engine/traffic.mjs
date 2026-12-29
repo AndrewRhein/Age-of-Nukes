@@ -242,6 +242,20 @@ function coastClear(u,near,dx,dy){
  return true
 }
 
+// Friendly foot troops turn a shoulder while passing. A held line,
+// workers, hostile troops and vehicle hulls retain their full protection.
+function inTransit(u){
+ return u.dest&&(u.job==='move'||u.job==='advance')&&
+  ((u.dest.x-u.x)**2+(u.dest.y-u.y)**2>1.25**2||u.rankStep)
+}
+export function passing(a,b){
+ // Leave room for mixed columns to fan out behind their vehicles.
+ if(!a.sq&&!b.sq&&a.march&&a.march===b.march)return false
+ return a.i===b.i&&types[a.k].category==='Infantry'&&types[b.k].category==='Infantry'&&
+  !(a.job==='idle'&&(a.braced||a.stance==='stand'))&&!(b.job==='idle'&&(b.braced||b.stance==='stand'))&&
+  (inTransit(a)||inTransit(b))
+}
+
 export function steer(w,u,dx,dy,n,sidestep=false){
  w.blocker=null
  if(!w.traffic)return 0
@@ -269,7 +283,7 @@ export function steer(w,u,dx,dy,n,sidestep=false){
    let limit=limits[j]
    if(!limit){
     const gap=b.ext||u.ext?Math.hypot(x,y):0
-    const r=(reach(b,-x,-y,gap)+reach(u,x,y,gap))*(b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
+    const r=(reach(b,-x,-y,gap)+reach(u,x,y,gap))*(passing(u,b)?.48:b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
     limits[j]=limit=r*r
    }
    const t=Math.min(1,dot/length)

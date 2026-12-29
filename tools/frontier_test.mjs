@@ -5,16 +5,37 @@ import {encode,decode} from '../engine/save.mjs'
 import {wildlife} from '../engine/frontier.mjs'
 const match=(map=8,civ=1)=>new World({players:[{name:'A',civ},{name:'B',civ:2}],map,seed:194},true)
 const run=(w,n)=>{while(n--)w.step()}
+const assignments=w=>w.players.map(p=>p.heroModel)
+const lobby={players:Array.from({length:12},(_,i)=>({name:String(i),civ:1,bot:i>0})),map:0,size:4,seed:194}
+const opening=new World(lobby)
+assert.equal(new Set(assignments(opening)).size,12)
+assert.deepEqual(assignments(opening),assignments(new World(lobby)))
+assert.notDeepEqual(assignments(opening),assignments(new World({...lobby,seed:195})))
+assert.deepEqual(assignments(opening),assignments(decode(encode(opening))))
+for(const p of opening.players){
+ const heroes=opening.owned.filter(u=>u.i===p.id&&u.k==='president')
+ assert.equal(heroes.length,1)
+ assert.equal(heroes[0].home,p.hq.id)
+ assert(p.heroModel>=189&&p.heroModel<=225)
+}
 for(let civ=0;civ<nations.length;civ++){
  const w=match(0,civ),p=w.players[0]
  assert(w.orders(p.hq).includes('president'),nations[civ][0])
+ const hero=w.owned.find(u=>u.i===0&&u.k==='president')
+ const model=p.heroModel
  w.godMode(p,true)
+ w.command(0,{kind:'train',ids:[p.hq.id],what:'president'})
+ assert.equal(p.hq.q.length,0)
+ hero.hp=0
+ w.step()
  for(let j=0;j<2;j++)w.command(0,{kind:'train',ids:[p.hq.id],what:'president'})
  assert.equal(p.hq.q.length,1)
  run(w,12)
- assert.equal(w.owned.filter(u=>u.k==='president').length,1)
+ assert.equal(w.owned.filter(u=>u.i===0&&u.k==='president').length,1)
+ assert.equal(p.heroModel,model)
 }
-const w=match(),a=w.add(0,'president',75,75)
+const w=match(),a=w.owned.find(u=>u.i===0&&u.k==='president')
+a.x=a.y=75
 w.recount()
 const strike=x=>w.command(0,{kind:'up',what:'airstrike',ids:[a.id],x:x*100,y:7500})
 assert.equal(types.president.damage,0)

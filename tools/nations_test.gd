@@ -85,6 +85,9 @@ func test():
     var rig=vis.objs.get(id)
     if not rig or not rig.get("model"):continue
     var want=own.get(k,vis.db.catalog.get(k)) if seat==0 else vis.db.catalog.get(k)
+    # Study mode deliberately previews the chosen hero, rather than the
+    # ordinary default or a nation's model. Its initial style is index 0.
+    if k=="president":want=vis.presidents[vis.study_skin]
     if want and rig.model.get("source","")!=vis.lot(want,u[3],u[4]).get("source",""):return fail(81,"%s seat %d shows %s"%[k,seat,rig.model.get("source","")])
     if k=="trade":
      var cab=rig.parts[0].get_aabb()
