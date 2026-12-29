@@ -149,6 +149,7 @@ godot --headless --script tools/crew_test.gd | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_playtest_return_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_v2_tcp_qa.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_native_v3_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_room_tcp_qa.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_details_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/river_valley_ui_test.gd | ^Pass: | no errors
