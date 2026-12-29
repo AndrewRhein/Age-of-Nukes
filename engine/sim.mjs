@@ -29,6 +29,7 @@ import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
+import {buildHousing} from './housing_planner.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
@@ -824,6 +825,7 @@ export class World{
   return
  }
  if(!a)return;
+ if(kind==='buildPlot')return buildHousing(this,p,units.filter(u=>u.k==='worker'),k,c,N)
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
  if(kind==='up'&&k==='buildPriority')return units.length===1&&setPriority(p,a,c.target)
  if(kind==='up'&&k==='communityWorkday')return startWorkday(this,p,units.length===1?a:null)

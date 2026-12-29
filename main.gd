@@ -2855,6 +2855,24 @@ func preview_site(s):
  preview_deadline=now+500
  send({"op":"check","request":preview_serial,"start":pipe_start,"k":place,"x":s.x,"y":s.y,"turn":place_turn})
 
+# A Ctrl-drag only changes local housing; ordinary clicks and Shift repeat
+# still enter the existing single-building path. The anchor is tile+1 so
+# zero remains the shared no-drag sentinel.
+func housing_planner(k):
+ return k in ["home","flats"] and session.get("housingPlanner",false) and not session.get("online",false) and not watch.on()
+func housing_centers(site):
+ var size_=int(db.types[place].size)
+ var pitch=size_+1
+ var tile=pipe_start-1
+ var anchor=snap_pos(Vector2(tile%vis.mapn,floori(float(tile)/vis.mapn)))
+ var diff=site-anchor
+ var cols=1+floori(absf(diff.x)/pitch)
+ var rows=1+floori(absf(diff.y)/pitch)
+ if cols*rows>16:return []
+ var spots=[]
+ for row in rows:
+  for col in cols:spots.append(anchor+Vector2(signf(diff.x)*pitch*col,signf(diff.y)*pitch*row))
+ return spots
 func place_build(site,queued):
  # The event's Shift state owns both repeat mode and the queued order.
  # An extra tap on the same snapped footprint cannot buy a second site.
@@ -2862,7 +2880,10 @@ func place_build(site,queued):
  var key=[place,site,target,selected]
  var now=Time.get_ticks_msec()
  if not over() and (now>=repeat_until or key!=last_build):
-  give("build",place,site,target,0,queued)
+  if housing_planner(place) and pipe_start:
+   if housing_centers(site):give("buildPlot",place,site,pipe_start,0,queued)
+   else:deck.flash("Housing block limit is 16 sites.")
+  else:give("build",place,site,target,0,queued)
   last_build=[place,site,target,selected.duplicate()]
   repeat_until=now+250
  pipe_start=0
@@ -3585,6 +3606,12 @@ func _unhandled_input(e):
   else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
+   if housing_planner(place) and e.ctrl_pressed:
+    var v=snap_pos(at(mouse))
+    if v.x>=0 and v.y>=0 and v.x<vis.mapn and v.y<vis.mapn:
+     pipe_start=1+floori(v.x)+vis.mapn*floori(v.y)
+     reset_preview()
+    return
    if place in ["wall","reinforced","gate","pipe","road"]:
     var v=at(mouse)
     pipe_start=floori(v.x)+vis.mapn*floori(v.y)
@@ -3658,6 +3685,17 @@ func _input(e):
     dragging=false
     pipe_start=0
     if watch.on():pan=false
+func housing_caption(preview):
+ var n=int(preview.get("count",0))
+ var reason=preview.get("reason","")
+ if reason=="overflow":return "Housing block limit: 16 sites. Drag a smaller area."
+ if reason=="blocked":return "Housing block obstructed · No sites purchased"
+ if reason=="supplies":return "Need supplies for %d housing sites"%n
+ if reason:return "Invalid housing block"
+ var cost=preview.cost
+ var prefix="Fog estimate · " if preview.get("uncertain",false) else ""
+ return "%s%d sites · %d Timber · %d Steel"%[prefix,n,int(cost[1]),int(cost[2]) if cost.size()>2 else 0]
+
 func line_price(preview):
  var count=preview.get("route",[]).size()
  if not count:return "No clear route"
@@ -4014,8 +4052,17 @@ func paint():
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
   var estimate=ok and check.get("uncertain",false)
   var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
-  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
-  if place in ["wall","reinforced","gate","pipe","road"]:
+  if housing_planner(place) and pipe_start:
+   var spots=housing_centers(s)
+   var quoted=check.get("spots",[]) if check and s==Vector2(check.x,check.y) else []
+   for j in spots.size():
+    var answer=quoted[j].valid if j<quoted.size() else null
+    var color=Color("c4d2dc") if answer==null else (GOLD if estimate else Color("71f890") if answer and ok else Color("ff6550"))
+    diamond(spots[j],Vector2.ONE*d.size,color)
+    deck.ghost(spots[j],null if answer==null else answer and ok,estimate)
+  elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
+  if housing_planner(place) and pipe_start:pass
+  elif place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
     # A road plate is two tiles wide and lies around the corner of its cell.
     var wide=int(d.size)
@@ -4026,7 +4073,12 @@ func paint():
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:
-  if not check:note="Checking site…"
+  if housing_planner(place) and pipe_start:
+   var spots=housing_centers(snap_pos(at(on_field(mouse))))
+   if spots.is_empty():note="Housing block limit: 16 sites. Drag a smaller area."
+   elif not check or not check.has("spots") or Vector2(check.x,check.y)!=snap_pos(at(on_field(mouse))):note="Checking %d housing sites…"%spots.size()
+   else:note=housing_caption(check)
+  elif not check:note="Checking site…"
   elif pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
    note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")
