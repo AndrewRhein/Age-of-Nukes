@@ -11,6 +11,7 @@ import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
 import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 import {localHandicaps} from './handicaps.mjs'
+import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
 import {regions} from './regions.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
@@ -19,6 +20,7 @@ const extracting=u=>u.job==='gather'||u.job==='return'
 const surface=o=>types[o.k].surface
 const edge=w=>Math.sqrt(w.land.length)
 export const affordable=(p,k,hold)=>price(p,k).every((v,r)=>!v||p.stock[r]-v>=(hold?.[r]||0))
+const elective=(p,k,m)=>p.stock[0]>=60&&affordable(p,k,electiveReserve(m))
 
 // Remember where each resource lies and how far it is from a drop-off.
 function survey(w,p,m,s){
@@ -279,8 +281,12 @@ function agenda(w,p,m,s){
  const room=p.cap-p.used-p.pending+s.sites.reduce((t,a)=>t+(a.build?types[a.k].capacity||0:0),0)
  const makers=s.sites.filter(a=>types[a.k].producer&&!a.build).length
  const limit=m.limit,roof=p.cap+s.sites.reduce((t,a)=>t+(a.build?types[a.k].capacity||0:0),0)
- const housing=()=>suburb(era&&p.stock[2]>=52&&(p.stock[1]>=132||has('home')>9)?'flats':'home',{dir:back,spread:1.7})
+ const housingKind=()=>era&&p.stock[2]>=52&&(p.stock[1]>=132||has('home')>9)?'flats':'home'
+ const housing=(elective=false)=>suburb(housingKind(),{dir:back,spread:1.7,...elective?{economyExtra:true}:{}})
  if(roof<limit&&room<Math.min(40,6+makers*2+n*.12)){housing();if(room<makers+4)housing()}
+ // Builder pre-funds a little housing while supplies are available, but
+ // never bids over the same existing cap or consumes an essential reserve.
+ else if(m.economy===BUILDER&&n>=12&&roof<limit&&room<Math.min(48,12+makers*2+n*.18)&&elective(p,housingKind(),m))housing(true)
  if(!has('camp'))add('camp',{dir:front,spread:1})
  if(w.wonder&&era&&!has('university'))add('university',{dir:back,spread:1.6,must:true})
  // A plot for every farmer the city wants, and a barn for every few plots.
@@ -296,6 +302,7 @@ function agenda(w,p,m,s){
  if(w.islands&&!has('port')&&n>12)add('port',{lo:4,hi:32,must:true})
  const saving=has('oil')&&!has('refinery')
  if((saving||p.stock[4]<500&&n>18||p.stock.slice(0,4).some(v=>v>1500))&&!has('market'))add('market',{must:saving})
+ else if(m.economy===MERCHANT&&n>=16&&!has('market')&&elective(p,'market',m))add('market',{economyExtra:true})
  if(n>=12&&!has('oil')&&!m.spent&&p.pad.stock)list.push({k:'oil',exact:p.pad})
  if(saving){
   const pump=s.sites.find(a=>a.k==='oil')
@@ -304,6 +311,10 @@ function agenda(w,p,m,s){
  if(m.siloWarning&&s.sites.filter(a=>a.k==='samSite'&&gap(a,p.hq)<=12).length<2&&era===2)add('samSite',{at:p.hq,lo:4,hi:11,must:true})
  if(era){
   if(has('office')<Math.floor(homes/3)&&has('office')<14)suburb('office',{hi:Math.min(span,16)})
+  // The next office may use a partially supported block. Only elective
+  // funding, and only actual completed homes can count toward its support.
+  else if(m.economy===BUILDER&&has('office')<14&&has('office')<Math.ceil(((s.done.home||0)+3*(s.done.flats||0))/3)&&elective(p,'office',m))
+   suburb('office',{hi:Math.min(span,16),economyExtra:true})
   if(!has('mill'))add('mill',{dir:front,spread:1.2})
   if(!has('armory'))add('armory')
   if(!w.wonder&&!has('university')&&n>22)add('university',{dir:back,spread:2})
@@ -414,6 +425,7 @@ function develop(w,p,m,s){
   const key=v.k+(v.at?.x??'')
   if(tried.has(key))continue
   if(requirement(p,types[v.k],types)||types[v.k].age>p.era)continue
+  if(v.economyExtra&&!elective(p,v.k,m)){tried.add(key);continue}
   const basic=v.must||['home','flats','field','farm','camp'].includes(v.k)
   if(!affordable(p,v.k,basic?null:purse)){
    // Wait for the thing that matters most instead of buying around it.
@@ -516,7 +528,11 @@ function expand(w,p,m,s){
 // trucks. The far end sits in another town, or out behind the city.
 function freight(w,p,m,s){
  if(w.islands)return seaFreight(w,p,m,s)
- if(!p.era||s.workers.length<24||s.age<4||m.hold===types.ind.cost)return
+ const merchant=m.economy===MERCHANT
+ if(!p.era||s.workers.length<(merchant?20:24)||s.age<4||m.hold===types.ind.cost)return
+ // Earlier freight investment is elective rather than a new demand that
+ // can drain a developing town. Continue any active route normally.
+ if(merchant&&!m.trade?.a&&!m.trade?.b&&s.age<5.5&&!elective(p,'market',m))return
  const t=m.trade??={}
  const live=id=>w.ids[id]?.hp>0&&w.ids[id]
  let a=live(t.a),b=live(t.b)
@@ -535,7 +551,8 @@ function freight(w,p,m,s){
  if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'market',m.hold)))return
  if(!t.b){
   m.haul=0
-  if(s.age<5.5)return
+  if(s.age<(merchant?4.5:5.5))return
+  if(merchant&&s.age<5.5&&!elective(p,'market',m))return
   t.wait=w.tick+200
   // A long haul pays best. Prefer our other towns, then the side of the map
   // the enemy has to cross our city to reach.
@@ -580,7 +597,8 @@ function freight(w,p,m,s){
   // With no way at all, a pipeline or the city has walled one end in.
   if(!path||(t.failed||0)>4){t.failed=0;t.b=0;t.a=0;return}
   const fresh=path.fresh
-  if(!types.road.cost.every((c,r)=>p.stock[r]>=c*fresh+(m.hold?.[r]||0))){t.wait=w.tick+60;return}
+  const roadReserve=merchant?electiveReserve(m):m.hold
+  if(!types.road.cost.every((c,r)=>p.stock[r]>=c*fresh+(roadReserve?.[r]||0))){t.wait=w.tick+60;return}
   t.failed=(t.failed||0)+1
   const crew=builders(w,s,a,Math.max(2,Math.min(5,Math.ceil(fresh/12))))
   if(!crew.length)return
@@ -598,7 +616,7 @@ function freight(w,p,m,s){
  if(!(a.rally?.id===b.id))w.command(p.id,{kind:'go',ids:[a.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
  const trucks=s.own.filter(u=>u.k==='trade')
  for(const u of trucks)if(u.job==='idle')w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
- if((s.count.trade||0)<most&&!a.q.length&&affordable(p,'trade',m.hold)&&p.used+p.pending<p.cap)
+ if((s.count.trade||0)<most&&!a.q.length&&(merchant?elective(p,'trade',m):affordable(p,'trade',m.hold))&&p.used+p.pending<(merchant?Math.min(p.cap,m.limit):p.cap))
   w.command(p.id,{kind:'train',ids:[a.id],what:'trade',x:0,y:0})
 }
 // Cheapest route for a road: open ground, few bends, off the city's lanes.
@@ -688,9 +706,9 @@ function exchange(w,p,m,s){
  const floor=[0,1,2,3].map(r=>Math.max(saving?m.want[r]*.6:m.want[r]*1.15,(m.hold?.[r]||0)+60))
  for(let i=0;i<(m.keen?4:3);i++){
   // Goods the next step needs, then an empty store that stops everything.
-  const cushion=saving&&m.hold[TAX]>2000?Infinity:Math.max(200,(m.hold?.[TAX]||0)+120)
+  const cushion=saving&&m.hold[TAX]>2000?Infinity:Math.max(m.economy===MERCHANT?260:200,(m.hold?.[TAX]||0)+120)
   const short=[0,1,2,3].map(r=>{
-   const line=Math.max(m.hold?.[r]||0,r===3?p.era&&s.done.mill?180:0:m.want[r]*.3)
+   const line=Math.max(m.hold?.[r]||0,r===3?p.era&&s.done.mill?180:0:m.want[r]*(m.economy===MERCHANT?(r===0?.5:.42):.3))
    return {r,gap:(line-p.stock[r])/(line||1)}
   }).filter(v=>v.gap>0&&p.stock[TAX]-quote(w.market,v.r).buy>=cushion&&w.market.price[v.r]<BASE[v.r]*2.2).sort((a,b)=>b.gap-a.gap)[0]
   if(short){trade('buy'+short.r);continue}
@@ -715,6 +733,7 @@ export function runCity(w,p,m,s){
  if(m.studyPlan&&!m.studyGoal)delete m.studyPlan
  const size=Math.min(1,p.used/220)
  m.want=p.era?[420+size*900,360+size*380,360+size*700]:[380,330,220]
+ if(m.economy===BUILDER)m.want=m.want.map((v,r)=>v*[1.10,1.18,1.10][r])
  if(m.hold)for(const r of [0,1,2])m.want[r]=Math.max(m.want[r],m.hold[r]*1.25)
  exchange(w,p,m,s)
  expand(w,p,m,s)
