@@ -1,0 +1,629 @@
+// Development-only reliability/security audit of the actual scenario bridge.
+// Every relay request is redirected to an in-process loopback HTTP double.
+// Two separate desktop bridge processes use separate content caches and
+// identities. No remote relay, uploaded scenario or external service.
+import assert from 'node:assert/strict'
+import {isDeepStrictEqual} from 'node:util'
+import {createServer as http} from 'node:http'
+import {createServer as tcp} from 'node:net'
+import {spawn} from 'node:child_process'
+import {createInterface} from 'node:readline'
+import {once} from 'node:events'
+import {mkdtempSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
+import {resolve,join} from 'node:path'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {deserialize,serialize} from 'node:v8'
+
+const backend=resolve(process.argv[2]||fileURLToPath(new URL('..',import.meta.url)))
+const engine=name=>import(pathToFileURL(join(backend,'engine',name+'.mjs')).href)
+const {canonicalScenario,hashPrefix,scenarioAnnouncement}=await engine('scenario_data')
+const {encode:encodeRoom}=await engine('lobby')
+const {mark:civMark}=await engine('civs')
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+const waitFor=async(fn,label,ms=12000)=>{
+ const end=Date.now()+ms
+ do{const hit=fn();if(hit)return hit;await sleep(10)}while(Date.now()<end)
+ throw Error('Timed out: '+label)
+}
+let serial=0
+const clients=new Set(),relays=new Set()
+const temp=mkdtempSync(join(fileURLToPath(new URL('..',import.meta.url)),'.scenario-qa-'))
+const fail=[],only=process.env.AON_SCENARIO_CASE||''
+let ran=0
+const scenarioBase=()=>{
+ return {format:'age-of-nukes-scenario',version:1,name:'River Market QA',template:{map:'sapphire-coast',size:'small',seed:417},
+  rules:{level:0,resources:1,era:0,pop:200,victory:'conquest',minutes:15,reveal:2,speed:1},
+  seats:[
+   {civ:'builtin:france',team:1,color:4,bot:false,stock:[550,500,450,25,700],era:0},
+   {civ:'builtin:united-states',team:2,color:7,bot:false,stock:[620,540,480,35,750],era:1},
+   {civ:'builtin:germany',team:3,color:9,bot:true,stock:null,era:null}
+  ],terrain:[],resources:[]}
+}
+const clone=o=>structuredClone(o)
+const changed=s=>{const o=clone(s);o.seats[0].stock[0]++;return o}
+const conflictHash=h=>h.slice(0,40)+(h.slice(40)==='f'.repeat(24)?'e':'f').repeat(24)
+function fakeRelay({maxCap=8,chatLines=30}={}){
+ const rooms=new Map(),log=[],faults=[]
+ let count=0,orderMode='',clock=Date.now()
+ const view=(r,seat=0)=>({name:r.title,code:r.code,cap:r.cap,map:0,
+  // Deliberately stale civilization numbers: the canonical scenario
+  // decides seat nation and color, not mutable relay metadata.
+  players:r.members.map((m,i)=>({name:m.name,civ:r.title.includes(" !")?(m.civ+5)%9:m.civ,ready:i===0||m.ready===true,...r.title.includes(" !")?{team:0,color:(i+2)%12}:{}})),
+  chat:r.chat.slice(-chatLines),...r.start?{start:r.start,seed:999999}:{} })
+ const order=(r,seat,c,stamp=r.clock)=>{
+  const n=r.orders.length+1;r.orders.push({seq:n,nonce:n,stamp,seat,data:JSON.stringify(c)})
+ }
+ const replyFor=b=>{
+  // No scenario document or local path should ever leave a bridge.
+  if(Object.hasOwn(b,'scenario')||Object.hasOwn(b,'canonical')||Object.hasOwn(b,'path')||JSON.stringify(b).includes('age-of-nukes-scenario'))throw Error('Scenario payload/path reached relay')
+  const r=rooms.get(b.code),seat=r?r.members.findIndex(m=>m.key===b.key):-1
+  if(b.op==='list')return {rooms:[...rooms.values()].filter(v=>!v.start).map(v=>view(v))}
+  if(b.op==='create'){
+   if(b.cap>maxCap)return {error:'Too many players.'}
+   const code='QA'+String(++count).padStart(4,'0')
+   const opened={code,title:b.title,cap:b.cap,members:[{key:b.key,name:b.name,civ:b.civ,ready:true}],chat:[],orders:[],batches:new Set(),clock,start:0}
+   rooms.set(code,opened);return {room:view(opened),seat:0}
+  }
+  if(!r)return {error:'Room unavailable.'}
+  if(b.op==='peek')return {room:view(r)}
+  if(b.op==='join'||b.op==='poll'){
+   if(seat>=0)return {room:view(r,seat),seat}
+   if(b.op==='poll')return {error:'Not in this room.'}
+   if(r.start)return {error:'The match has already started.'}
+   if(r.members.length>=r.cap)return {error:'Room is full.'}
+   r.members.push({key:b.key,name:b.name,civ:b.civ,ready:false})
+   return {room:view(r,r.members.length-1),seat:r.members.length-1}
+  }
+  if(b.op==='leave'){
+   if(seat>=0&&!r.start){if(!seat)rooms.delete(r.code);else r.members.splice(seat,1)}
+   return {ok:true}
+  }
+  if(seat<0)return {error:'Not in this room.'}
+  if(b.op==='chat'){
+   // Emulate the relay's 90-code-unit message limit and untrusted
+   // display-name prefix. Duplicate names are legal.
+   r.chat.push(r.members[seat].name+': '+String(b.msg).slice(0,90))
+   return {room:view(r,seat),seat}
+  }
+  if(b.op==='ready'){
+   r.members[seat].ready=b.ready===true
+   return {room:view(r,seat),seat}
+  }
+  if(b.op==='start'){
+   if(seat!==0)return {error:'Only the host can start.'}
+   if(r.members.length<2||!r.members.every((m,i)=>!i||m.ready))return {error:'Not everyone is ready.'}
+   r.start=r.clock+1500
+   return {room:view(r,seat),seat}
+  }
+  if(b.op==='sync'){
+   const batch=b.key+'/'+b.batch
+   if(b.q?.length&&!r.batches.has(batch)){
+    r.batches.add(batch)
+    for(const input of b.q){
+     let c=clone(input)
+     if(seat===1&&orderMode==='omit'&&c.kind==='setup')continue
+     if(seat===1&&orderMode==='wrong'&&c.kind==='setup')c.what='!scenario-v1 '+'f'.repeat(64)
+     if(seat===1&&orderMode==='ordinarySetup'&&c.kind==='setup')c.what=encodeRoom({map:3,seats:[{civ:0},{civ:1}]})
+     if(seat===1&&orderMode==='wrongCiv'&&c.kind==='pick')c.what='8'
+     order(r,seat,c)
+    }
+   }
+   return {orders:r.orders.slice(+b.after||0,(+b.after||0)+256),clock:r.clock}
+  }
+  return {error:'Unexpected request'}
+ }
+ const server=http(async(req,res)=>{
+  let body='';for await(const c of req)body+=c
+  let data,b
+  try{
+   b=JSON.parse(body);log.push(clone(b));data=replyFor(b)
+   const i=faults.findIndex(f=>f.op===b.op&&(!f.name||f.name===b.name))
+   if(i>=0){
+    const fault=faults.splice(i,1)[0]
+    fault.seen=true
+    if(fault.hold)await fault.hold
+    if(fault.mutate)data=fault.mutate(data,b)||data
+   }
+  }catch(e){data={error:'Fake relay assertion: '+e.message}}
+  if(!res.destroyed){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
+ }).listen(0,'127.0.0.1')
+ const api={rooms,log,server,faults,scene:()=>[...rooms.values()][0],
+  count:(op,name)=>log.filter(b=>b.op===op&&(!name||b.name===name)).length,
+  advance:(r,tick)=>{r.clock=Math.max(r.clock,r.start+tick*100)},
+  mode:value=>{orderMode=value},
+  inject:(r,seat,c,stamp)=>order(r,seat,c,stamp),
+  defer(op,name){let release;const fault={op,name,hold:new Promise(r=>release=r),seen:false,release};faults.push(fault);return fault},
+  fault(op,name,mutate){faults.push({op,name,mutate})},
+  close(){server.closeAllConnections();server.close();relays.delete(api)}}
+ relays.add(api)
+ return api
+}
+
+const shim=port=>`
+const real=globalThis.fetch
+globalThis.fetch=async(_url,options)=>real('http://127.0.0.1:${port}/',{...options})
+`
+class Client{
+ constructor(relay,name,tag,home=null){
+  this.relay=relay;this.name=name;this.tag=tag;this.home=home||mkdtempSync(join(temp,tag+'-'))
+  this.messages=[];this.stderr=[];this.seq=0;clients.add(this)
+ }
+ async launch(digestAt=650){
+  this.messages=[];this.stderr=[];this.exited=false;clients.add(this)
+  const server=tcp().listen(0,'127.0.0.1');await once(server,'listening')
+  const processEnv={...process.env,AON_DIGEST_AT:String(digestAt)}
+  this.child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(shim(this.relay.server.address().port)),
+   join(backend,'engine/bridge.mjs'),String(server.address().port),this.tag,this.home],{cwd:backend,stdio:['ignore','ignore','pipe'],env:processEnv})
+  this.child.stderr.on('data',d=>this.stderr.push(String(d)))
+  this.child.on('exit',()=>{this.exited=true})
+  let timer
+  let socket
+  try{
+   [socket]=await Promise.race([once(server,'connection'),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Bridge did not connect: '+this.tag)),10000)})])
+  }finally{clearTimeout(timer);server.close()}
+  this.socket=socket
+  socket.on('error',()=>{})
+  createInterface({input:socket}).on('line',line=>{try{this.messages.push(JSON.parse(line))}catch(e){this.stderr.push('Bad JSON '+e.message)}})
+  await this.wait(p=>p.token===this.tag,'bridge token',0)
+  this.send({op:'changes'});this.send({op:'reuse-fog'})
+  return this
+ }
+ send(v){assert(!this.socket.destroyed,'closed client '+this.tag);this.socket.write(JSON.stringify(v)+'\n')}
+ wait(pred,label,from=0,ms=15000){
+  return waitFor(()=>{
+   const v=this.messages.slice(from).find(pred)
+   if(v)return v
+   if(this.exited)throw Error('Bridge exited '+this.tag+': '+this.stderr.join(''))
+  },this.tag+' '+label,ms)
+ }
+ async scenario(op,params={}){
+  const requestId=++this.seq,from=this.messages.length
+  this.send({op:'scenario_'+op,name:this.name,requestId,...params})
+  const action=op==='room'?'room_'+params.action:op
+  return this.wait(p=>p.scenario_result&&p.requestId===requestId&&p.action===action,action,from)
+ }
+ room(action,params={}){return this.scenario('room',{action,...params})}
+ async ordinary(action,args={}){
+  const from=this.messages.length
+  this.send({op:'room',name:this.name,civ:0,action,args})
+  return this.wait(p=>p.lobby||p.error||p.init||p.starting,'ordinary '+action,from)
+ }
+ async stop(){
+  if(this.socket&&!this.socket.destroyed)this.socket.destroy()
+  if(this.child&&!this.exited){this.child.kill();await waitFor(()=>this.exited,'client exit '+this.tag,5000).catch(()=>this.child.kill('SIGKILL'))}
+  clients.delete(this)
+ }
+}
+async function pair({digestAt=650,maxCap=8}={}){
+ const relay=fakeRelay({maxCap});await once(relay.server,'listening')
+ // Duplicate human display names deliberately exercise digest handling:
+ // a textual name prefix is not an authenticated seat identity.
+ const host=new Client(relay,'Same','host'+(++serial)),guest=new Client(relay,'Same','guest'+serial)
+ await Promise.all([host.launch(digestAt),guest.launch(digestAt)])
+ return {relay,host,guest}
+}
+async function dispose(p){
+ await Promise.all([p.host.stop(),p.guest.stop()]);p.relay.close()
+}
+const ok=(v,label)=>{assert(v.ok,label+': '+v.error);return v}
+const no=(v,re,label)=>{
+ assert.equal(v.ok,false,label+' unexpectedly succeeded')
+ if(re)assert.match(v.error,re,label)
+ return v
+}
+async function importFile(client,s){const v=ok(await client.scenario('import',{scenario:s}),'import');return v}
+async function hostFile(p,s){return ok(await p.host.room('create',{scenario:s}),'create scenario')}
+async function joinFile(p,code){return ok(await p.guest.room('join',{code}),'join scenario')}
+async function ready(p,value=true){return ok(await p.guest.room('ready',{args:{ready:value}}),'ready scenario')}
+async function launchMatch(p){
+ const h=ok(await p.host.room('start'),'start scenario');assert(h.starting||h.lobby?.room?.start)
+ const g=ok(await p.guest.room('poll'),'guest start poll');assert(g.starting||g.lobby?.room?.start)
+ return p.relay.scene()
+}
+async function runCase(name,fn){
+ if(only&&only!==name)return
+ ran++
+ try{await fn();console.log('PASS:',name)}
+ catch(e){fail.push(name);console.error('FAIL:',name,e.stack||e.message)}
+}
+
+async function authored(client){
+ const s=scenarioBase(),p=ok(await client.scenario('preview',{scenario:s}),'scenario preview')
+ const edit=Buffer.from(p.editMask,'base64'),land=Buffer.from(p.preview,'base64'),resource=Buffer.from(p.resourceMask,'base64')
+ const cell=edit.findIndex((v,i)=>v&&land[i]<128)
+ assert(cell>=0,'template has editable water')
+ const free=resource.findIndex((v,i)=>v&&i!==cell)
+ assert(free>=0,'template has free resource tile')
+ s.terrain=[[cell%p.n,cell/p.n|0,1,'land']]
+ s.resources=[[free%p.n,free/p.n|0,'food',1234]]
+ return s
+}
+await runCase('schema',async()=>{
+ const p=await pair()
+ try{
+  const s=await authored(p.host),expected=canonicalScenario(s)
+  const canonical=ok(await p.host.scenario('validate',{scenario:s}),'schema validation')
+  assert.equal(canonical.canonical,expected.canonical);assert.equal(canonical.hash,expected.hash)
+  const reordered=Object.fromEntries(Object.entries(s).reverse())
+  const pretty=await importFile(p.guest,JSON.stringify(reordered,null,2))
+  assert.equal(pretty.hash,expected.hash);assert.equal(pretty.canonical,expected.canonical)
+  const bad=[]
+  const mutate=(label,f)=>{const doc=clone(s);f(doc);bad.push([label,doc])}
+  mutate('unknown root',d=>d.script='return 1')
+  mutate('unknown nested',d=>d.template.extra=true)
+  mutate('prototype key',d=>Object.defineProperty(d.rules,'__proto__',{value:{polluted:true},enumerable:true}))
+  mutate('wrong version',d=>d.version=2)
+  mutate('unsafe integer',d=>d.template.seed=Number.MAX_SAFE_INTEGER)
+  mutate('negative seed',d=>d.template.seed=-1)
+  mutate('nonintegral coordinate',d=>d.resources[0][0]=1.5)
+  mutate('unknown civ',d=>d.seats[0].civ='custom:missing')
+  mutate('duplicate colors',d=>d.seats[1].color=d.seats[0].color)
+  mutate('bad seat stock',d=>d.seats[0].stock=[1,2,3,4])
+  mutate('bots before human',d=>{d.seats[1].bot=true;d.seats[2].bot=false})
+  mutate('duplicate resource cell',d=>d.resources.push(d.resources[0].slice()))
+  mutate('overlap terrain',d=>d.terrain.push(d.terrain[0].slice()))
+  mutate('invalid resource type',d=>d.resources[0][2]='custom')
+  mutate('too many seats',d=>{while(d.seats.length<=12)d.seats.push(clone(d.seats[2]))})
+  mutate('malformed UTF16',d=>d.name='Bad\ud800')
+  mutate('invalid map',d=>d.template.map='unknown')
+  bad.push(['duplicate JSON key',expected.canonical.replace('"version":1','"version":1,"version":1')])
+  bad.push(['overflowing JSON number',expected.canonical.replace('"seed":417','"seed":1e309')])
+  bad.push(['oversized JSON',' '.repeat(512*1024+8)+expected.canonical])
+  bad.push(['malformed JSON','{"format":'])
+  for(const [label,doc] of bad)no(await p.host.scenario('validate',{scenario:doc}),/scenario|invalid|field|seat|seed|terrain|resource|JSON|number|color|stock|run|civilization/i,label)
+  assert.equal(p.relay.log.length,0,'Schema validation/import touched relay')
+  assert.equal({}.polluted,undefined)
+ }finally{await dispose(p)}
+})
+
+await runCase('lobby-security',async()=>{
+ const p=await pair(),s=scenarioBase()
+ try{
+  const hash=canonicalScenario(s).hash
+  const opened=await hostFile(p,s),r=p.relay.scene(),code=r.code,title=r.title
+  assert.equal(opened.lobby.room.scenarioHash,hash)
+  assert.equal(opened.lobby.room.humans,2)
+  assert(title.length<=48&&title.includes('!'+hashPrefix(hash)))
+  assert(r.chat.some(l=>l.endsWith(scenarioAnnouncement(hash))))
+  const listed=ok(await p.guest.room('list'),'scenario list').lobby.rooms
+  assert.equal(listed.length,1);assert(listed[0].missingScenario)
+  assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0,'Ordinary rooms listed a scenario')
+  assert((await p.guest.ordinary('join',{code})).error,'Ordinary client joined a scenario')
+  const joins=()=>p.relay.count('join')
+  let before=joins()
+  no(await p.guest.room('join',{code}),/Import|identical|digest/i,'missing file')
+  assert.equal(joins(),before)
+  await importFile(p.guest,changed(s))
+  no(await p.guest.room('join',{code}),/Import|identical|digest/i,'wrong file')
+  assert.equal(joins(),before)
+  await importFile(p.guest,JSON.stringify(Object.fromEntries(Object.entries(s).reverse()),null,2))
+  const chat=r.chat.slice()
+  r.chat=[]
+  no(await p.guest.room('join',{code}),/digest|announce/i,'missing full digest')
+  assert.equal(joins(),before)
+  r.chat=[...chat,'Same: '+scenarioAnnouncement(conflictHash(hash))]
+  no(await p.guest.room('join',{code}),/conflict|digest|announce/i,'conflicting prefix digest')
+  no(await p.host.room('poll'),/conflict|digest|announce/i,'known host conflicting digest')
+  assert.equal(joins(),before)
+  r.chat=chat.slice()
+  r.title=title.replace('!'+hashPrefix(hash),'!'+hashPrefix(canonicalScenario(changed(s)).hash))
+  no(await p.guest.room('join',{code}),/digest|announce|version/i,'wrong immutable prefix')
+  r.title=title.replace(/^AoNx[^ ]+/,'AoNx000000')
+  no(await p.guest.room('join',{code}),/version|scenario/i,'wrong PC version')
+  const otherMark=civMark==='beef'?'cafe':'beef'
+  const token=title.split(' ')[0]
+  r.title=title.replace(token,token.slice(0,10)+otherMark)
+  no(await p.guest.room('join',{code}),/version|scenario/i,'wrong civ mark')
+  r.title=title
+  assert.equal(joins(),before)
+  // Cancel after the actual peek request reaches the fake relay but
+  // before its delayed response can authorize a join.
+  const delayed=p.relay.defer('peek'),requestId=++p.guest.seq
+  p.guest.send({op:'scenario_room',action:'join',requestId,code,name:p.guest.name})
+  await waitFor(()=>delayed.seen,'delayed scenario peek')
+  p.guest.send({op:'reset'})
+  await sleep(80);delayed.release();await sleep(200)
+  assert.equal(joins(),before,'Canceled stale peek still sent join')
+  assert(!p.guest.messages.some(v=>v.scenario_result&&v.requestId===requestId&&v.ok),'Canceled stale result adopted scenario')
+  // A matching peek followed by a different room identity must fail.
+  p.relay.fault('join',null,data=>({...data,room:{...data.room,code:'OTHER'}}))
+  no(await p.guest.room('join',{code}),/changed|room|code/i,'swapped join response')
+  assert.equal(r.members.length,1,'Failed join did not clean up membership')
+  p.relay.fault('join',null,data=>({...data,room:{...data.room,chat:[...data.room.chat,'Same: '+scenarioAnnouncement(conflictHash(hash))]}}))
+  no(await p.guest.room('join',{code}),/conflict|digest|changed/i,'join response conflicting digest')
+  assert.equal(r.members.length,1,'Conflicting join did not clean up membership')
+  const joined=await joinFile(p,code)
+  assert.equal(joined.lobby.room.scenarioHash,hash)
+  assert.equal(joined.lobby.room.options.seats[1].civ,1)
+  assert.equal(r.members.length,2)
+  // Cancel a fresh ready verification while its poll is outstanding.
+  // No ready RPC can run from that stale pre-cancel room observation.
+  const verify=p.relay.defer('poll'),readyNonce=++p.guest.seq,readyCalls=p.relay.count('ready')
+  p.guest.send({op:'scenario_room',action:'ready',args:{ready:true},requestId:readyNonce,name:p.guest.name})
+  await waitFor(()=>verify.seen,'delayed fresh ready poll')
+  p.guest.send({op:'reset'})
+  await sleep(80);verify.release();await sleep(150)
+  assert.equal(p.relay.count('ready'),readyCalls,'Canceled fresh poll still sent ready')
+  assert(!p.guest.messages.some(v=>v.scenario_result&&v.requestId===readyNonce&&v.ok))
+  assert.equal(r.members.length,1,'Ready cancellation did not leave previous lobby')
+  await joinFile(p,code)
+  // Cancel when the ready RPC itself has already changed the relay flag
+  // but the result is still held. Leaving clears it, and no stale result
+  // can silently adopt the old room again.
+  const heldReady=p.relay.defer('ready'),heldNonce=++p.guest.seq
+  p.guest.send({op:'scenario_room',action:'ready',args:{ready:true},requestId:heldNonce,name:p.guest.name})
+  await waitFor(()=>heldReady.seen,'delayed ready result')
+  assert.equal(r.members[1].ready,true)
+  p.guest.send({op:'reset'});await sleep(80);heldReady.release();await sleep(150)
+  assert.equal(r.members.length,1,'Already-sent ready cancellation did not clear membership')
+  assert(!p.guest.messages.some(v=>v.scenario_result&&v.requestId===heldNonce&&v.ok))
+  await joinFile(p,code)
+  assert(!r.members[1].ready,'Rejoined seat inherited canceled ready')
+  no(await p.guest.room('set',{args:{options:{map:13}}}),/fixed/i,'scenario set rejected')
+  assert((await p.guest.ordinary('set',{options:{map:13}})).error,'Ordinary setup edited scenario room')
+  const chatBefore=p.relay.count('chat')
+  no(await p.guest.room('chat',{args:{msg:scenarioAnnouncement(hash)}}),/chat|invalid/i,'reserved user chat rejected')
+  assert.equal(p.relay.count('chat'),chatBefore)
+  r.chat.push('Same: set '+encodeRoom({map:0,seats:[{civ:0},{civ:1}]})+' '+encodeRoom({map:13,seats:[{civ:0},{civ:1}]}))
+  const afterSet=ok(await p.host.room('poll'),'scenario ignored ordinary set')
+  assert.deepEqual(afterSet.lobby.room.options,opened.lobby.room.options)
+  const starts=()=>p.relay.count('start'),readies=()=>p.relay.count('ready')
+  let startBefore=starts(),readyBefore=readies()
+  no(await p.host.room('start'),/ready/i,'host cannot start unready')
+  assert.equal(starts(),startBefore)
+  no(await p.guest.room('ready',{args:{ready:'true'}}),/true|false|ready/i,'ready type validation')
+  assert.equal(readies(),readyBefore)
+  r.chat.push('Same: '+scenarioAnnouncement(conflictHash(hash)))
+  no(await p.guest.room('ready',{args:{ready:true}}),/conflict|digest/i,'ready fresh digest check')
+  assert.equal(readies(),readyBefore)
+  r.chat=r.chat.filter(l=>!l.endsWith(scenarioAnnouncement(conflictHash(hash))))
+  await ready(p,true);assert(r.members[1].ready)
+  await ready(p,false);assert(!r.members[1].ready)
+  no(await p.host.room('start'),/ready/i,'host rechecks canceled ready')
+  assert.equal(starts(),startBefore)
+  await ready(p,true)
+  r.members.push({name:'Uninvited extra',key:'extra',civ:0,ready:true})
+  no(await p.host.room('start'),/full|seat|count|human/i,'extra member despite relay cap')
+  assert.equal(starts(),startBefore)
+  r.members.pop()
+  r.chat=r.chat.filter(l=>!l.endsWith(scenarioAnnouncement(hash)))
+  ok(await p.host.room('poll'),'host refreshes scrolled-out digest')
+  assert(r.chat.some(l=>l.endsWith(scenarioAnnouncement(hash))))
+  ok(await p.guest.room('leave'),'guest leave')
+  ok(await p.host.room('leave'),'host leave')
+  assert(!p.relay.rooms.has(code))
+ }finally{await dispose(p)}
+})
+
+await runCase('create-cancel',async()=>{
+ const p=await pair({maxCap:12}),s=scenarioBase()
+ try{
+  const f=p.relay.defer('create'),requestId=++p.host.seq
+  p.host.send({op:'scenario_room',action:'create',scenario:s,name:p.host.name,requestId})
+  await waitFor(()=>f.seen,'delayed create response')
+  p.host.send({op:'reset'});await sleep(80);f.release()
+  await waitFor(()=>p.relay.rooms.size===0,'canceled created room cleaned up')
+  assert.equal(p.relay.count('chat'),0,'Canceled creation posted digest after reset')
+  assert(!p.host.messages.some(v=>v.scenario_result&&v.requestId===requestId&&v.ok))
+  p.relay.fault('create',null,data=>({...data,room:{...data.room,name:data.room.name.slice(0,-3)}}))
+  no(await p.host.room('create',{scenario:s}),/title|changed|room/i,'truncated create title')
+  assert.equal(p.relay.rooms.size,0,'Truncated room not cleaned up')
+  const opened=await hostFile(p,s);assert(opened.lobby.room.scenarioHash)
+  ok(await p.host.room('leave'),'leave valid room')
+ }finally{await dispose(p)}
+})
+
+async function prepareMatch(p,s){
+ await importFile(p.guest,s)
+ const open=await hostFile(p,s)
+ await joinFile(p,open.lobby.room.code)
+ await ready(p,true)
+ return open
+}
+const first=(client,pred,label,from=0)=>client.wait(pred,label,from,30000)
+const initFor=(c,from=0)=>first(c,v=>v.init,'match init',from)
+const tickFor=(c,tick,from=0)=>first(c,v=>v.tick>=tick,'match tick '+tick,from)
+const confirmations=r=>r.orders.filter(o=>JSON.parse(o.data).kind==='setup')
+const picks=r=>r.orders.filter(o=>JSON.parse(o.data).kind==='pick')
+async function awaitConfirmations(r,count=2){
+ await waitFor(()=>confirmations(r).length>=count&&picks(r).length>=2,'on-wire scenario declarations',15000)
+}
+function readCheckpoint(client){
+ const meta=JSON.parse(readFileSync(join(client.home,'match.json'),'utf8'))
+ const bytes=readFileSync(join(client.home,'match.bin'))
+ return {meta,bytes}
+}
+const sessionFor=client=>JSON.parse(readFileSync(join(client.home,'session.json'),'utf8'))
+async function restart(client,code,options={}){
+ await client.stop()
+ if(options.mutate)options.mutate(client)
+ await client.launch()
+ await first(client,v=>v.resume?.code===code,'rejoin announcement')
+ const cursor=client.messages.length
+ client.send({op:'rejoin'})
+ if(options.error){
+  const reply=await first(client,v=>v.error,'rejoin error',cursor)
+  assert.match(reply.error,options.error)
+  assert(!client.messages.slice(cursor).some(v=>v.init),'Wrong rejoin published a battlefield')
+  return {cursor,reply}
+ }
+ return {cursor,init:await initFor(client,cursor)}
+}
+await runCase('match-save-rejoin',async()=>{
+ const p=await pair()
+ try{
+  const s=await authored(p.host),expected=canonicalScenario(s)
+  const reference=ok(await p.host.scenario('preview',{scenario:s}),'canonical template preview')
+  await prepareMatch(p,s)
+  const r=await launchMatch(p)
+  await awaitConfirmations(r)
+  const declarations=confirmations(r).map(o=>JSON.parse(o.data).what)
+  assert.deepEqual(declarations,[scenarioAnnouncement(expected.hash),scenarioAnnouncement(expected.hash)])
+  p.relay.advance(r,10)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  for(const init of [a,b]){
+   assert.equal(init.scenarioHash,expected.hash)
+   assert.equal(init.scenarioName,s.name);assert(init.online&&!init.watch)
+   assert.deepEqual(init.players.map(x=>x.civ),[0,1,2])
+   assert.deepEqual(init.players.map(x=>x.team),[1,2,3])
+   assert.deepEqual(init.players.map(x=>x.color),[4,7,9])
+   const [x,y]=s.resources[0]
+   assert(init.nodes.some(o=>o[1]===x+.5&&o[2]===y+.5&&o[5]===0),'Authored neutral resource missing')
+  }
+  assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+  assert.equal(a.n,reference.n);assert.equal(a.terrain,reference.preview,'Relay seed changed the authored scenario terrain')
+  const initial=await first(p.host,v=>v.tick===0&&v.units?.length,'initial civilian rows')
+  assert.deepEqual(initial.stock,s.seats[0].stock);assert.equal(initial.era,s.seats[0].era)
+  const guestInitial=await first(p.guest,v=>v.tick===0&&v.units?.length,'guest initial civilian rows')
+  assert.deepEqual(guestInitial.stock,s.seats[1].stock);assert.equal(guestInitial.era,s.seats[1].era)
+  const worker=initial.units.find(u=>u[1]==='worker'&&u[2]===0),food=a.nodes.find(n=>n[5]===0&&Math.hypot(n[1]-a.center[0],n[2]-a.center[1])<10)
+  assert(worker&&food,'Civilian late order fixture')
+  p.relay.advance(r,80)
+  await Promise.all([tickFor(p.host,80),tickFor(p.guest,80)])
+  const cursors=[p.host.messages.length,p.guest.messages.length]
+  // The relay can deliver a previously delayed ordinary civilian command
+  // stamped before the displayed tick. Both engines must rewind.
+  p.relay.inject(r,0,{kind:'go',what:'line',ids:[worker[0]],target:food[0],x:food[1]*100,y:food[2]*100},r.start+1000)
+  await Promise.all([first(p.host,v=>v.correction,'late civilian correction',cursors[0]),first(p.guest,v=>v.correction,'late civilian correction',cursors[1])])
+  p.relay.advance(r,350)
+  await Promise.all([tickFor(p.host,330),tickFor(p.guest,330)])
+  await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&existsSync(join(c.home,'match.bin'))),'both actual saved matches',30000)
+  const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
+  assert.equal(x.meta.scenarioHash,expected.hash);assert.equal(y.meta.scenarioHash,expected.hash)
+  assert.equal(x.meta.tick,y.meta.tick);assert(x.meta.tick>0)
+  assert.equal(x.meta.orders,y.meta.orders)
+  assert.equal(sessionFor(p.guest).scenarioHash,expected.hash)
+  assert(isDeepStrictEqual(deserialize(Buffer.from(x.bytes)),deserialize(Buffer.from(y.bytes))),'Independent saved World graphs differ')
+  const valid=await restart(p.guest,r.code)
+  assert.equal(valid.init.scenarioHash,expected.hash)
+  assert.equal(valid.init.from,y.meta.tick,'Matching saved scenario did not resume from verified checkpoint')
+  const wrongMeta=await restart(p.guest,r.code,{mutate:c=>writeFileSync(join(c.home,'match.json'),JSON.stringify({...y.meta,scenarioHash:conflictHash(expected.hash)}))})
+  assert.equal(wrongMeta.init.scenarioHash,expected.hash)
+  assert(!wrongMeta.init.from,'Mismatched scenario metadata loaded saved binary')
+  const wrongBinary=await restart(p.guest,r.code,{mutate:c=>{
+   const world=deserialize(Buffer.from(y.bytes));world.room.scenarioHash=conflictHash(expected.hash)
+   writeFileSync(join(c.home,'match.bin'),serialize(world))
+   writeFileSync(join(c.home,'match.json'),JSON.stringify(y.meta))
+  }})
+  assert.equal(wrongBinary.init.scenarioHash,expected.hash)
+  assert(!wrongBinary.init.from,'Tampered binary scenario identity was loaded')
+  const tampered=await restart(p.guest,r.code,{mutate:c=>writeFileSync(join(c.home,'scenario-cache',expected.hash+'.json'),canonicalScenario(changed(s)).canonical),error:/Import|identical|scenario/i})
+  assert(tampered.reply.error)
+  // A changed canonical document under the right filename cannot
+  // satisfy a content hash. Reimport before trying the missing case.
+  await importFile(p.guest,s)
+  const missing=await restart(p.guest,r.code,{mutate:c=>rmSync(join(c.home,'scenario-cache',expected.hash+'.json'),{force:true}),error:/Import|identical|scenario/i})
+  assert(missing.reply.error)
+  // Explicitly importing the identical file is the only way to resume;
+  // the relay never supplied scenario JSON or downloaded content.
+  await importFile(p.guest,s)
+  const cursor=p.guest.messages.length
+  p.guest.send({op:'rejoin'})
+  const recovered=await initFor(p.guest,cursor)
+  assert.equal(recovered.scenarioHash,expected.hash)
+  p.relay.advance(r,670)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===650,'host final digest'),first(p.guest,v=>v.digest&&v.at===650,'rejoined final digest')])
+  assert.equal(da.digest,db.digest,'Two actual scenario bridge clients diverged after replay/rejoin')
+  assert(da.rewinds>=1,'Host did not rewind delayed order')
+  console.log('  exact saved world tick',x.meta.tick,'and matching actual scenario digest tick650',da.digest)
+  // Missing session identity must not turn a scenario into an ordinary
+  // room even when the matching file is present locally.
+  await restart(p.guest,r.code,{mutate:c=>{
+   const session=sessionFor(c);delete session.scenarioHash
+   writeFileSync(join(c.home,'session.json'),JSON.stringify(session))
+  },error:/ended|scenario|version|match/i})
+ }finally{await dispose(p)}
+})
+
+for(const attack of ['wrong','omit','ordinarySetup','wrongCiv']){
+ await runCase('handshake-'+attack,async()=>{
+  const p=await pair()
+  try{
+   const s=scenarioBase();await prepareMatch(p,s);p.relay.mode(attack)
+   const r=await launchMatch(p)
+   await awaitConfirmations(r,attack==='omit'?1:2)
+   // Advance the relay clock beyond the bounded handshake window.
+   p.relay.advance(r,170)
+   for(const c of [p.host,p.guest]){
+    await first(c,v=>v.error&&/different|confirm|civilization|scenario/i.test(v.error),'fail closed handshake')
+    assert(!c.messages.some(v=>v.init),'A failed scenario handshake published a battlefield')
+    assert(!c.messages.some(v=>v.tick!==undefined),'A failed scenario handshake played a visible tick')
+   }
+  }finally{await dispose(p)}
+ })
+}
+
+await runCase('start-response-race',async()=>{
+ const p=await pair()
+ try{
+  const s=scenarioBase();await prepareMatch(p,s)
+  const r=p.relay.scene()
+  // The host's fresh pre-start poll was valid. A third member appears
+  // in the returned start document, after the relay already marked start.
+  // That stale/altered response cannot create a different scenario roster.
+  p.relay.fault('start',null,data=>{
+   if(data.room){
+    r.members.push({name:'Extra',key:'race',civ:0,ready:true})
+    data.room.players.push({name:'Extra',civ:0,ready:true})
+   }
+   return data
+  })
+  no(await p.host.room('start'),/seat|human|full|count/i,'changed start roster')
+  no(await p.guest.room('poll'),/seat|human|full|count/i,'peer rejects changed start roster')
+  assert(!p.host.messages.some(v=>v.init)&&!p.guest.messages.some(v=>v.init))
+ }finally{await dispose(p)}
+})
+
+await runCase('start-cancel-after-send',async()=>{
+ const p=await pair()
+ try{
+  const s=scenarioBase();await prepareMatch(p,s)
+  const r=p.relay.scene(),held=p.relay.defer('start'),requestId=++p.host.seq
+  p.host.send({op:'scenario_room',action:'start',requestId,name:p.host.name})
+  await waitFor(()=>held.seen,'delayed start response')
+  assert(r.start,'The relay already accepted the start before cancellation')
+  p.host.send({op:'reset'});await sleep(80);held.release();await sleep(150)
+  assert(!p.host.messages.some(v=>v.init||v.scenario_result&&v.requestId===requestId&&v.ok),'Canceled start adopted stale scenario')
+  const guestPoll=ok(await p.guest.room('poll'),'guest sees already-started room')
+  assert(guestPoll.starting||guestPoll.lobby?.room?.start)
+  await waitFor(()=>confirmations(r).length===1&&picks(r).length===1,'only noncancelled peer confirms')
+  p.relay.advance(r,170)
+  await first(p.guest,v=>v.error&&/confirm|scenario/i.test(v.error),'canceled host handshake fail closed')
+  assert(!p.guest.messages.some(v=>v.init||v.tick!==undefined),'Guest saw a battlefield without canceled host confirmation')
+ }finally{await dispose(p)}
+})
+
+await runCase('ordinary-room',async()=>{
+ const p=await pair({digestAt:80})
+ try{
+  const options={title:'Normal QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+  const made=await p.host.ordinary('create',options)
+  assert(made.lobby&&!made.error)
+  const code=made.lobby.room.code
+  assert(!made.lobby.room.scenarioHash)
+  no(await p.guest.room('join',{code}),/scenario|version/i,'scenario client blocked ordinary room')
+  assert.equal(ok(await p.guest.room('list'),'scenario list excludes ordinary rooms').lobby.rooms.length,0)
+  assert((await p.guest.ordinary('join',{code})).lobby)
+  assert((await p.guest.ordinary('ready',{ready:true})).lobby)
+  const open=await p.host.ordinary('start')
+  assert(open.starting||open.init||open.lobby?.room.start)
+  const guestOpen=await p.guest.ordinary('poll')
+  assert(guestOpen.starting||guestOpen.init||guestOpen.lobby?.room.start)
+  const r=p.relay.scene()
+  await waitFor(()=>picks(r).length>=2,'ordinary opening picks')
+  p.relay.advance(r,95)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  assert(a.online&&b.online);assert(!a.scenarioHash&&!b.scenarioHash)
+  assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'ordinary host digest'),first(p.guest,v=>v.digest&&v.at===80,'ordinary guest digest')])
+  assert.equal(da.digest,db.digest,'Ordinary room lockstep regressed')
+  console.log('  matching actual ordinary-room digest tick80',da.digest)
+ }finally{await dispose(p)}
+})
+
+await Promise.all([...clients].map(c=>c.stop()))
+for(const relay of relays)relay.close()
+rmSync(temp,{recursive:true,force:true})
+if(!ran){console.error('Unknown selected scenario QA case:',only);process.exitCode=1}
+else if(fail.length){console.error('Failed scenario QA cases:',fail.join(', '));process.exitCode=1}
+else console.log('All selected scenario multiplayer/security QA cases passed (local relay double only).')
