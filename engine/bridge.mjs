@@ -1,6 +1,6 @@
 import * as recruitment from './recruitment.mjs'
 import {report as prosperityReport} from './prosperity.mjs'
-import {normalizedHandicaps,normalizedAiTargets} from './handicaps.mjs'
+import {normalizedHandicaps,normalizedAiTargets,normalizedWorkers} from './handicaps.mjs'
 import {ceiling as aiCeiling} from './commander.mjs'
 import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
@@ -561,8 +561,9 @@ async function handle(m){
   // room representation and opening unchanged.
   const handicaps=custom&&!m.city&&mode!==6?normalizedHandicaps(m.handicaps,count):[]
   const aiTargets=custom&&!m.city&&mode!==6?normalizedAiTargets(m.aiTargets,players):[]
+  const seatWorkers=custom&&!m.city&&mode!==6?normalizedWorkers(m.seatWorkers,count):[]
   start({mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:validSeed(m.seed)?m.seed:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
-   ...handicaps.length?{handicaps}:{},...aiTargets.length?{aiTargets}:{},...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
+   ...handicaps.length?{handicaps}:{},...aiTargets.length?{aiTargets}:{},...seatWorkers.length?{seatWorkers}:{},...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='rejoin'){
   // Back into the online match this installation was playing.
   if(!session)return send({error:'No match to rejoin.'})
