@@ -88,6 +88,8 @@ node tools/scenario_region_copy_test.mjs
 node tools/scenario_region_copy_bridge_test.mjs
 node tools/scenario_v5_regions_test.mjs
 node tools/scenario_v5_local_bridge_test.mjs
+node tools/scenario_template_config_test.mjs
+node tools/scenario_template_config_bridge_test.mjs
 node tools/scenario_v5_peer_gate.mjs | real time
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs

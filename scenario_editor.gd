@@ -261,7 +261,8 @@ func _process(dt):
     lint_request=0;lint_error="Playability Check timed out. Refresh to retry.";lint_strict=false;refresh_playability()
    if req.kind=="batch_preview" and is_instance_valid(batch_panel) and batch_panel.get_instance_id()==int(req.get("panel_id",-1)):batch_panel.reject(int(req.local_revision),"Preview timed out. Current draft unchanged.")
    if req.kind=="templates" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.set_notice("Template catalog timed out. Reopen to retry.",WARN)
-   if req.kind=="template_preview" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject(str(req.template_id),int(req.local_revision),"Preview timed out. Current draft unchanged.")
+   if req.kind=="template_options" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject_options(str(req.template_id),int(req.local_revision),"Settings request timed out. Current draft unchanged.")
+   if req.kind in ["template_preview","template_configure"] and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject(str(req.template_id),int(req.local_revision),"Preview timed out. Current draft unchanged.")
    if req.kind=="trigger_validate" and is_instance_valid(trigger_panel) and trigger_panel.get_instance_id()==int(req.get("panel_id",-1)):trigger_panel.reject_validation(int(req.trigger_local),"Validation timed out. Retry the exact JSON.")
  if playtest_hash!="" and now>playtest_expires:
   clear_playtest_request()
@@ -766,6 +767,8 @@ func open_templates():
  template_candidate={}
  template_panel=Templates.new();add_child(template_panel);template_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);template_panel.search.grab_focus()
  template_panel.preview_requested.connect(template_preview)
+ template_panel.options_requested.connect(template_options)
+ template_panel.configured_preview_requested.connect(template_configure)
  template_panel.use_requested.connect(use_template)
  template_panel.closed.connect(close_templates)
  var id=send_packet("scenario_templates","templates",{},model.revision)
@@ -778,6 +781,16 @@ func template_preview(id,local_revision):
  template_candidate={}
  var request=send_packet("scenario_template","template_preview",{"id":id},model.revision)
  pending[request].panel_id=template_panel.get_instance_id();pending[request].template_id=id;pending[request].local_revision=local_revision
+func template_options(id,local_revision):
+ if not is_instance_valid(template_panel) or setup_locked():return
+ template_candidate={}
+ var request=send_packet("scenario_template_options","template_options",{"id":id},model.revision)
+ pending[request].panel_id=template_panel.get_instance_id();pending[request].template_id=id;pending[request].local_revision=local_revision
+func template_configure(id,local_revision,parameters):
+ if not is_instance_valid(template_panel) or setup_locked() or not template_panel.settings_mode or not template_panel.parameter_panel.valid() or parameters!=template_panel.parameter_panel.parameters():return
+ template_candidate={}
+ var request=send_packet("scenario_template_configure","template_configure",{"id":id,"parameters":parameters},model.revision)
+ pending[request].panel_id=template_panel.get_instance_id();pending[request].template_id=id;pending[request].local_revision=local_revision;pending[request].parameters=parameters.duplicate(true)
 func use_template(id,local_revision):
  if not is_instance_valid(template_panel) or setup_locked() or template_candidate.is_empty() or template_candidate.template_id!=id or template_candidate.local_revision!=local_revision or template_panel.revision!=local_revision or template_candidate.rev!=model.revision:return
  var candidate=template_candidate
@@ -1049,12 +1062,23 @@ func receive(p):
    if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    if p.get("ok",false) and p.get("action")=="templates" and p.get("templates") is Array:template_panel.setup(p.templates)
    else:template_panel.set_notice(str(p.get("error","Could not load templates.")),WARN)
-  "template_preview":
+  "template_options":
+   if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+   var local=int(req.local_revision);var template_id=str(req.template_id)
+   if req.rev!=model.revision or local!=template_panel.revision or template_id!=template_panel.choice:return
+   if p.get("ok",false) and p.get("action")=="template_options" and p.get("id")==template_id:template_panel.show_options(template_id,local,p)
+   else:template_panel.reject_options(template_id,local,str(p.get("error","Invalid template settings.")))
+  "template_preview","template_configure":
    if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    var local=int(req.local_revision);var template_id=str(req.template_id)
    if req.rev!=model.revision or local!=template_panel.revision or template_id!=template_panel.choice:template_panel.reject(template_id,local,"Current draft changed. Preview again.");return
    var result=validated_packet(p)
-   if result.is_empty() or p.get("action")!="template" or p.get("id")!=template_id:template_panel.reject(template_id,local,str(p.get("error","Invalid template preview.")));return
+   var configured=req.kind=="template_configure"
+   if result.is_empty() or p.get("action")!=("template_configure" if configured else "template") or p.get("id")!=template_id:template_panel.reject(template_id,local,str(p.get("error","Invalid template preview.")));return
+   if configured:
+    var reply=p.get("parameters")
+    var expected:Dictionary=req.parameters
+    if not reply is Dictionary or reply.size()!=expected.size() or not good_hash(p.get("baseTemplateHash")) or not expected.keys().all(func(k):return reply.has(k) and template_panel.parameter_panel.same(reply[k],expected[k])):template_panel.reject(template_id,local,"Returned configured settings do not match the requested values.");return
    if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{}),p,g.db.get("colors",[])):
     template_candidate={"packet":p.duplicate(true),"result":result,"template_id":template_id,"rev":req.rev,"local_revision":local}
   "trigger_validate":

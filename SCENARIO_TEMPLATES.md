@@ -1,6 +1,7 @@
 # Scenario editor: original starter library
 
 Start from a validated, ready-to-edit scenario instead of an empty document.
+Five presets also offer [bounded configuration parameters](SCENARIO_TEMPLATE_PARAMETERS.md) for custom sizes, seats, seeds and appropriate civilian starts, while preserving every original default.
 The templates are original, deterministic documents using the existing
 portable scenario versions. They contain no user files, external references,
 scripts, arbitrary unit overrides, or special multiplayer rules. All seven
