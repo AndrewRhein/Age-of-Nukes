@@ -6,6 +6,7 @@ const EconomyNeeds=preload("res://economy_needs.gd")
 const FreightBoard=preload("res://freight_board.gd")
 const ScenarioObjectives=preload("res://scenario_objectives_ui.gd")
 const CivicSites=preload("res://civic_sites.gd")
+const CivicBudget=preload("res://civic_budget.gd")
 const PowerbookUI=preload("res://powerbook_ui.gd")
 const AirfieldTraffic=preload("res://airfield_traffic.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
@@ -26,6 +27,7 @@ var regions=[]
 var objective_area=Rect2()
 var g
 var civic
+var budget
 var cue=preload("res://field_sound.gd").new()
 var latest=-1
 var worker_source=null
@@ -61,10 +63,11 @@ var scenario_ui
 var powerbook_release=false
 var powerbook_size=Vector2.ZERO
 
-func _init(game):g=game;scenario_ui=ScenarioObjectives.new(g);civic=CivicSites.new(g,self)
+func _init(game):g=game;scenario_ui=ScenarioObjectives.new(g);civic=CivicSites.new(g,self);budget=CivicBudget.new(g,self)
 func reset():
  scenario_ui.reset()
  civic.reset()
+ budget.reset()
  close_finder_input()
  g.ui.visible=true
  page=""
@@ -98,6 +101,9 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]) or (budget.seat>=0 and (budget.seat!=int(g.session.get("seat",-1)) or g.watch.on())):
+  budget.reset()
+  if page==CivicBudget.PAGE:page="";regions.clear()
  if (page==ScenarioObjectives.PAGE or packet.has("correction")) and not scenario_ui.snapshot(packet):
   scenario_ui.close_stale()
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]):
@@ -162,6 +168,10 @@ func toggle(mode):
   if not scenario_ui.available():return
   g.set_place("")
   scenario_ui.reset_navigation()
+ if mode==CivicBudget.PAGE and page!=mode:
+  if not budget.available():return
+  g.set_place("")
+  budget.opened()
  if mode==CivicSites.PAGE and page!=mode:
   if not civic.available():return
   g.set_place("")
@@ -192,6 +202,7 @@ func toggle(mode):
   if freight_seat!=int(g.session.seat):clear_freight(true)
  page="" if mode==page else mode
  if page!=CivicSites.PAGE:civic.closed()
+ if page!=CivicBudget.PAGE:budget.closed()
  if page!="workers":
   worker_source=null
   worker_groups.clear()
@@ -221,6 +232,7 @@ func key(e):
   toggle(ScenarioObjectives.PAGE)
   return true
  if page==CivicSites.PAGE:return civic.key(e)
+ if page==CivicBudget.PAGE:return budget.key(e)
  if page=="help":
   match e.keycode:
    KEY_ESCAPE,KEY_F1:toggle("help")
@@ -297,6 +309,7 @@ func mouse(e):
  if manual_release and e.button_index==MOUSE_BUTTON_LEFT:
   manual_release=false
   if not e.pressed:return true
+ if budget.mouse(e):return true
  if page==ScenarioObjectives.PAGE:return scenario_ui.mouse(e)
  if page=="help":
   # A resize can happen between a rendered page and its next click.
@@ -704,7 +717,8 @@ func needs_panel():
    message="%d site%s waiting for supplies"%[info.supplies,"" if info.supplies==1 else "s"] if row[0]=="supplies" else "%d/%d occupied · see capacity"%[info.used,info.cap]
   label(message,x+237,yy+26,room,TEXT if row[4] else DIM,text_size)
   if row[3]:button(Rect2(x+w-120,yy+7,112,28),row[3],["need",row[0]],false,12)
- label("Population indicator: "+("On" if g.economy_needs_on else "Off")+" · Options or game menu changes it.",x,y+337,w,DIM,13)
+ label("Population indicator: "+("On" if g.economy_needs_on else "Off")+" · Options or game menu changes it.",x,y+337,w-158,DIM,13)
+ if budget.available():button(Rect2(x+w-146,y+315,146,27),"Civic Budget",["page",CivicBudget.PAGE])
 
 # The finder is a local worker menu, never a selection or construction order.
 # Recheck the first selected row, the seat, and a deployed live worker at
@@ -896,7 +910,8 @@ func worker_panel():
   else:label("—",xx+col-137,yy+24,113,DIM)
  if groups[WorkerBoard.ALL]:
   button(Rect2(x,y+318,155,26),"Select all field workers",["worker_select",WorkerBoard.ALL],false,12)
- label("Local view only • %s or Esc closes"%Hotkeys.label(g,"workforce"),x+172,y+336,w-172,DIM,13)
+ label("Local view only • %s or Esc closes"%Hotkeys.label(g,"workforce"),x+172,y+336,w-330,DIM,13)
+ if budget.available():button(Rect2(x+w-146,y+318,146,26),"Civic Budget",["page",CivicBudget.PAGE])
 
 func current_freight():
  var seat=int(g.session.seat)
@@ -1101,6 +1116,7 @@ func panel():
   scenario_ui.panel()
   return
  if page==CivicSites.PAGE:civic.panel();return
+ if page==CivicBudget.PAGE:budget.panel();return
  if page=="powerbook":
   powerbook_size=g.size
   PowerbookUI.panel(self)
@@ -1248,6 +1264,7 @@ func manual_sections()->Array:
    ["PRODUCTION",production_help()],
    ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
    ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
+   ["CIVIC BUDGET","Open Civic Budget from Workforce or Economy needs. Add future civilian purchases to compare normal prices against current stock. No resources are reserved, no orders are issued."],
    ["CIVIC SITES","Open Civic Sites from Workforce or Economy needs to inspect your existing civilian buildings by type, unfinished state, queues and waiting jobs. Select or Locate issues no orders."],
    ["HOUSING BLOCKS","In Standard Solo, choose House or Apartment complex and Ctrl-drag a block of up to 16 sites. Leave one-tile lanes; all sites must be clear and affordable. Shift queues the block."],
    ["INVOKER","Standard Solo fantasy option: install a Sanctuary Charter at a University, then train one Invoker. Personal Faith recovers over time. Lantern Hush slows labor; Stonewake weakens civilian sites; Tidemirror slows fishing and handling on water; Mending Light restores your own completed civilian sites. All require concentration and spare Sanctuary areas. Archive research extends protection and doubles nearby Faith recharge."],
