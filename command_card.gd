@@ -7,7 +7,7 @@ const CAPTIONS={
  "hq":"HQ","home":"House","flats":"Apts","office":"Office","farm":"Barn","field":"Field","lumber":"Lumber","mine":"Mining","market":"Market","townCenter":"Town","university":"Study","oil":"Oil","refinery":"Refinery","dock":"Dock","port":"Port","airport":"Airport","runway":"Runway","power":"Power","hospital":"Hospital","road":"Road","bridge":"Bridge","worker":"Worker","trade":"Truck","cargo":"Cargo","fishing":"Fishing",
  "rally":"Rally","stop":"Stop","vision":"Sight","fish":"Fish","demolition":"Remove","repeatWorkers":"Repeat","buildPriority":"Priority","communityWorkday":"Workday",
  "districtHousing":"Housing","districtExchange":"Exchange","districtCancel":"Cancel","annexFood":"Food","annexTimber":"Timber","annexSteel":"Steel","annexCancel":"Cancel",
- "civicRelief":"Relief","civicSettlers":"Invite","civicRenewal":"Renew","sanctuaryCharter":"Charter","sanctuaryCancel":"Cancel","invoker":"Invoker","invokerHush":"Hush","invokerStone":"Stone","invokerCancel":"Cancel",
+ "civicRelief":"Relief","civicSettlers":"Invite","civicRenewal":"Renew","sanctuaryCharter":"Charter","sanctuaryCancel":"Cancel","sanctuaryArchive":"Archive","sanctuaryArchiveCancel":"Cancel","invoker":"Invoker","invokerHush":"Hush","invokerStone":"Stone","invokerTide":"Tide","invokerMend":"Mend","invokerCancel":"Cancel",
  "tools":"Tools","agricultureII":"Farm II","agricultureIII":"Farm III","forestryII":"Wood II","forestryIII":"Wood III","miningII":"Steel II","miningIII":"Steel III","tradeRoute":"Freight",
  "lock":"Lock","unlock":"Unlock","unload":"Unload","engineering":"Build","orders":"Orders"
 }

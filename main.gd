@@ -4509,7 +4509,7 @@ func paint():
   if inv and InvokerPaint.faith(inv):
    var f=InvokerPaint.faith(inv)
    var why=InvokerPaint.target_reason(self,inv,intent,at(on_field(mouse)))
-   note=why if why else "%s · %d Faith · Left-click ground · Esc cancels"%[InvokerPaint.NAMES[intent],int(f.options[intent].cost)]
+   note=why if why else "%s · %d Faith · Left-click %s · Esc cancels"%[InvokerPaint.NAMES[intent],int(f.options[intent].cost),"water" if f.options[intent].get("water",false) else "ground"]
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:

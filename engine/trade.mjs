@@ -1,3 +1,4 @@
+import {tideActive} from './invocation.mjs'
 import {earn as earnProsperity} from './prosperity.mjs'
 // Fixed-step freight. Only a completed round trip credits the owner's Steel.
 // Both classes use the existing model IDs so art can be swapped independently.
@@ -245,6 +246,8 @@ export function tradeStep(w,u){
  }
  if(road ? !paved(w,j)||!road.has(j) : !w.walkable(u,j)){wait(w,u);return}
  if(road ? road.get(j)===0&&!t.entry : w.gap(u,dest)<=.95){
+  // Fictional local magic delays only civilian handling, never sailing.
+  if(u.k==='cargo'&&tideActive(w,u))return
   if(dest===b){
    if(live)t.load=t.value
    leg(u,live?'back':'recall')
