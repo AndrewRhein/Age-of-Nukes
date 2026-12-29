@@ -20,7 +20,8 @@ export function populate(w){
  const safe=(x,y)=>w.bases.every(([a,b])=>Math.hypot(x-a,y-b)>28)
  // A clear apron leaves a route around both ends. Never join two banks,
  // block an oil pad or change ground height, visibility or firing range.
- if(w.room.map>=8){
+ // Heartland is deliberately open building country rather than ridge country.
+ if(w.room.map>=8&&w.room.map<=10){
   w.ids[-1]={id:-1,k:'cliff',i:-1}
   const free=(x,y)=>safe(x,y)&&open(w,x,y)
   for(let attempt=0,count=0;attempt<300&&count<w.n/23;attempt++){

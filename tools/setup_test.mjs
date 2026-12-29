@@ -16,7 +16,7 @@ for(const map of [0,1,2]){
  assert.deepEqual(Array.from(a.terrain),Array.from(b.terrain),'map '+map)
  assert.deepEqual(a.players[0].stock,b.players[0].stock)
 }
-assert.deepEqual(maps.slice(3),['Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands','Four Lakes','Ring Basin','Crossroads'])
+assert.deepEqual(maps.slice(3),['Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands','Four Lakes','Ring Basin','Crossroads','Heartland'])
 // The size option sets the edge of the battlefield itself, on every map, and
 // the land keeps its share of it.
 for(let map=0;map<maps.length;map++){
@@ -30,6 +30,21 @@ for(let map=0;map<maps.length;map++){
  }
  // Home islands stop shrinking once an opening city would no longer fit.
  assert(Math.max(...share)-Math.min(...share)<(map>5?.15:.08),maps[map]+' land share '+share.map(v=>v.toFixed(2)))
+}
+// Heartland offers genuinely more room for cities while retaining paired
+// water reservoirs, a dry central plaza and symmetric routes.
+{
+ const room={players:seats(4),map:maps.indexOf('Heartland'),seed:19,size:2}
+ const heart=new World(room),n=heart.n,mid=n/2
+ const coast=new World({...room,map:0})
+ const share=w=>w.land.reduce((a,b)=>a+b,0)/w.land.length
+ assert(share(heart)>.82&&share(heart)>share(coast)+.15,'Heartland should be spacious')
+ assert.equal(heart.cliffs.length,0,'Heartland is open building country')
+ for(let dy=-12;dy<=12;dy++)for(let dx=-12;dx<=12;dx++)assert(heart.land[(mid+dy)*n+mid+dx],'Heartland central plaza')
+ const pond=Math.round(47*n/208)
+ for(const [dx,dy] of [[pond,0],[-pond,0],[0,pond],[0,-pond]])assert(!heart.land[(mid+dy)*n+mid+dx],'Four reservoirs')
+ const home=new World({...room})
+ assert.deepEqual(home.terrain,heart.terrain,'Heartland seed reproducibility')
 }
 // Worlds of different sizes can be stepped in turn.
 {
