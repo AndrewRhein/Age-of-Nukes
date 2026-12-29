@@ -93,21 +93,38 @@ export const banned=(civ,k)=>{
  return !offered(civ,line)||!!doctrine(civ).banned?.includes(line)
 }
 
+// A second training site for existing ground units. Germany and custom
+// packs retain the exclusive Fortress products in the shared roster.
+const fortress=new Map([
+ ['France',['mg','lav']],
+ ['United States',['tank','special']],
+ ['United Kingdom',['sniper','destroyer']],
+ ['Russia',['arty','heavyTank']],
+ ['Israel',['rocket','sam']],
+ ['Iran',['mortar','operator']],
+ ['China',['rifle','rocket']],
+ ['Japan',['aa','tank']]
+])
+
 const cache=new Map()
 const tidy=x=>Math.round(x*1000)/1000
 // The shared entry itself when nothing differs, so comparisons stay cheap.
 export function spec(p,k){
  const d=types[k],civ=p?.civ
- if(!d||d.tech||!doctrine(civ).change)return d
+ if(!d||d.tech)return d
+ const rules=doctrine(civ)
+ const train=k==='fort'&&fortress.get(nations[civ]?.[0])
+ if(!rules.change&&!train)return d
  let own=cache.get(civ)
  if(!own)cache.set(civ,own=new Map())
  let v=own.get(k)
  if(v)return v
  v=d
- const by=Object.entries(doctrine(civ).change(d)).filter(([,f])=>f!==1&&f!==undefined)
- const limit=doctrine(civ).limits?.[k]
- if(by.length||limit){
+ const by=Object.entries(rules.change?.(d)??{}).filter(([,f])=>f!==1&&f!==undefined)
+ const limit=rules.limits?.[k]
+ if(by.length||limit||train){
   v={...d}
+  if(train)v.train=train
   if(limit)v.limit=limit
   for(const [stat,f] of by){
    if(stat==='extra'){v.cost=f.map((n,r)=>n+(v.cost[r]||0));continue}

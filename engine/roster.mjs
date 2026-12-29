@@ -64,7 +64,7 @@ site('lab','Radar station',10,3,620,[0,90,135,60],13,'Reveals a wide area. Detec
 // The only wall since the light concrete wall went: available from the start.
 site('reinforced','Reinforced wall',11,1,1900,[0,18,22],4,'Heavily reinforced defensive barrier. Drag to build a line.',0)
 site('gate','Gate',11,1,2800,[0,36,32],6,'Six walls wide, door four wide. Opens for allies until you lock it.')
-site('fort','Fortress',3,5,5450,[0,460,620,110,260],39,'Armored stronghold with all-target guns and sonar. Holds 12 infantry. Trains national ground units where available.',1,{vision:17,damage:54,delay:10,range:12,anti:true,sonar:true,carry:12})
+site('fort','Fortress',3,5,5450,[0,460,620,110,260],39,'Area defense against ground, naval and air targets. Has sonar, holds 12 infantry and trains national ground units.',1,{vision:17,damage:54,delay:10,range:12,splash:1.25,anti:true,sonar:true,carry:12})
 site('silo','Nuclear missile silo',7,7,4200,[0,2800,4800,2700,9000],480,'Includes one missile. Construction is public. First launch starts an eight-minute deadline to win.',2,{requires:'armory',study:'sensors'})
 category=categories[8]
 site('pipe','Pipeline',9,1,130,[0,3,4],1,'Drag from pump to refinery. Click to replace a lost section.',0,{surface:true,vision:2})

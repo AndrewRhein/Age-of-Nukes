@@ -5,6 +5,13 @@ import {drop,bombStep} from './airfields.mjs'
 const distance=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
 const step=(u,angle,d)=>({x:u.x+Math.cos(angle)*d,y:u.y+Math.sin(angle)*d})
 const open=(w,x,y)=>x>=1&&y>=1&&x<w.n-1&&y<w.n-1&&w.free(Math.floor(x),Math.floor(y))
+// Animals never cut a diagonal between blocked tiles, even at a sprint.
+function canStep(w,v,p){
+ if(!open(w,p.x,p.y))return false
+ return Math.floor(v.x)===Math.floor(p.x)||Math.floor(v.y)===Math.floor(p.y)||
+  open(w,v.x,p.y)&&open(w,p.x,v.y)
+}
+const exits=[[1,0],[0,1],[-1,0],[0,-1]]
 function spawn(w,k,x,y,home=0){
  const hp={cave:550,wolf:75,cow:95,horse:120}[k]
  const v={id:++w.wildId,k,x,y,hp,max:hp,home,angle:0,move:false,next:0}
@@ -62,7 +69,15 @@ export function wildlife(w){
   if(v.k==='cave'){
    if(v.next<=w.tick){
     v.next=w.tick+300
-    if(living.filter(a=>a.home===v.id).length<3&&open(w,v.x+1,v.y))spawn(w,'wolf',v.x+1,v.y,v.id)
+    if(living.filter(a=>a.home===v.id&&a.hp>0).length<3){
+     // A single foundation at the usual exit shouldn't seal a cave.
+     for(const [dx,dy] of exits){
+      const x=v.x+dx,y=v.y+dy
+      if(!open(w,x,y))continue
+      spawn(w,'wolf',x,y,v.id)
+      break
+     }
+    }
    }
    continue
   }
@@ -80,7 +95,7 @@ export function wildlife(w){
    for(const a of w.nearby(v,6)){
     const d=types[a.k]
     if(a.hp<=0||a.inside||a.build||a.job!=='idle'||a.stance==='passive'||a.foe||a.cd||!d.damage||d.only||d.air||d.sea||d.oneWay||a.k==='operator')continue
-    if(distance(a,v)>(d.melee?a.radius+.47:d.range))continue
+    if(distance(a,v)>(d.melee?w.meleeReach(a,v,a.radius+.47):d.range))continue
     strike(w,a,d,v)
     if(v.hp<=0)break
    }
@@ -88,7 +103,7 @@ export function wildlife(w){
   }
   if(near){
    v.angle=Math.atan2(near.y-v.y,near.x-v.x)+(wolf?0:Math.PI)
-   if(wolf&&best<near.radius+.48){
+   if(wolf&&best<near.radius+.48&&w.meleeLane(v,near,(x,y)=>w.free(x,y))){
     if(v.next<=w.tick){damage(w,near,9,-1,0);v.next=w.tick+12}
     continue
    }
@@ -99,17 +114,17 @@ export function wildlife(w){
    if(phase%94===0)v.angle=phase*1.173
   }
   const p=step(v,v.angle,near?(wolf?.31:.26):.07)
-  if(open(w,p.x,p.y)){Object.assign(v,p);v.move=true}
+  if(canStep(w,v,p)){Object.assign(v,p);v.move=true}
   else v.angle+=2.2
  }
 }
 export function hunt(w,u,d){
  const v=w.wild.find(v=>v.id===u.quarry&&v.hp>0)
  if(!v||distance(u,v)>sight(u,w.players[u.i])+1)return w.idle(u)
- const r=d.melee?u.radius+(v.k==='cave'?.79:.47):d.range
+ const r=d.melee?w.meleeReach(u,v,u.radius+(v.k==='cave'?.79:.47)):d.range
  if(distance(u,v)>r){
   if(u.repath>w.tick+8)u.repath=w.tick+8
-  return w.moveTo(u,v,r)
+  return d.melee?w.approachMelee(u,v,r):w.moveTo(u,v,r)
  }
  strike(w,u,d,v)
 }
@@ -130,8 +145,11 @@ function strike(w,u,d,v){
  }
 }
 export function callStrike(w,a,x,y){
- if(a.cd||!Number.isFinite(x+y)||distance(a,{x,y})>sight(a,w.players[a.i]))return w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.')
+ const p=w.players[a.i]
+ if(a.cd||p.strikeReady>w.tick||!Number.isFinite(x+y)||distance(a,{x,y})>sight(a,p))return w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.')
+ // The sortie belongs to this player even if the hero is lost mid-flight.
  a.cd=450
+ p.strikeReady=w.tick+a.cd
  const heading=Math.atan2(y-w.n/2,x-w.n/2)
  const start=step({x,y},heading,-19)
  for(const flank of [-1,1]){
