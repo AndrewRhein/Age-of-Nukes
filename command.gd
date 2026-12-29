@@ -474,7 +474,7 @@ func priority_available(u):
 
 func order_blocked(k):
  if k=="buildPriority":
-  if group.size()!=1 or g.selected.size()!=1 or not priority_available(unit) or not priority_available(g.units.get(int(unit[0]))):return "Select one unfinished civilian project."
+  if group.size()!=1 or g.selected.size()!=1 or not priority_available(unit) or not g.selected.has(int(unit[0])) or not priority_available(g.units.get(int(unit[0]))):return "Select one unfinished civilian project."
  if k=="communityWorkday":
   if group.size()!=1 or not hero_card_available() or not hero_rank_for(unit):return "Select your own field hero."
   return str(g.state.hero.get("workday",{}).get("blocked","Unavailable"))

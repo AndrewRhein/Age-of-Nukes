@@ -70,6 +70,11 @@ func run():
  check(game.hud.texts.has("Construction priority") and game.hud.texts.any(func(s):return "Queues and harvesting come first" in s),"Tooltip lacks worker authorization constraint")
  click(deck,button)
  check(game.sent.size()==2 and game.sent.back().data.target==0,"Incorrect disable packet")
+ # Selection can change between the painted HUD frame and a click.
+ game.selected=[2]
+ game.units[2]=site("home");game.units[2][0]=2
+ click(deck,button);check(game.sent.size()==2,"Changed selection accepted stale click")
+ game.selected=[1]
  # A stale button cannot act on a removed, complete, foreign or defeated site.
  game.units={}
  click(deck,button);check(game.sent.size()==2,"Removed site accepted stale click")
