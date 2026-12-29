@@ -1,3 +1,4 @@
+import {dealHeroes} from './heroes.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
@@ -165,6 +166,13 @@ export class World{
  this.recount();
  if(room.city&&!room.code&&!room.conquest)this.city();
  if((!room.code||room.seats)&&!room.stress)this.options(room)
+ if(!room.stress){
+  dealHeroes(this.players,room.seed,rng)
+  for(const p of this.players){
+   if(!this.spawn(p.hq,'president'))throw Error('No opening hero exit for seat '+p.id)
+  }
+  this.recount()
+ }
  frontier.populate(this)
  this.timeline=[];this.interval=300;sample(this)
  }
@@ -463,6 +471,7 @@ export class World{
    if(o.k===k)n++
    if(!d.b)for(const q of o.q)if(q.k===k)n++
   }
+  if(d.hero&&n>=d.limit)return 'You already have a hero or one in training.'
   return n>=d.limit?'Limit of '+d.limit+' '+d.name.toLowerCase()+'s reached':''
  }
  // The headquarters or any completed town center keeps the seat of government.

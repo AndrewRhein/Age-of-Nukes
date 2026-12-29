@@ -11,7 +11,7 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  const w=new World({...options,seed,map})
  for(const p of w.players){
   assert.equal(p.era,1)
-  assert.equal(p.used,27) // 17 soldiers and workers (riflemen hold 2 population for every 3), 4 tanks, a patrol boat and an artillery piece
+  assert.equal(p.used,28) // 1 hero, 17 soldiers and workers (riflemen hold 2 population for every 3), 4 tanks, a patrol boat and an artillery piece
   assert.equal(p.cap,102)
   assert.equal(p.sites.camp,2)
   assert.equal(p.sites.works,1)

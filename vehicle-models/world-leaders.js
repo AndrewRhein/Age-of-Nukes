@@ -1,5 +1,4 @@
-// Static character studies at infantry scale. Profiles supply the silhouette,
-// tailoring, pose and portrait details. No gameplay role or animation clips.
+// Preserve the gallery pose by default. The game baker uses the underlying presidential rig.
 function worldLeader(spec){
   const {pose,coat,tie,cut,complexion,width,build,smile}=spec;
   const details=new Set(spec.details.split(' ')),has=k=>details.has(k);
@@ -65,6 +64,9 @@ function worldLeader(spec){
   }
   function finish({THREE,root,J,A,M,cloth,curve,lathe,C,ell,rbox,V,uni,lapel,shadow,skin,shirt,bootM,base,deep,lit,lock}){
     const head=J.head;
+    const original=new Set(root.children);
+    const carried=new THREE.Group();
+    carried.name='accessory';
     const cache=new Map(),paint=c=>{
       if(typeof c!=='number')return c;
       if(!cache.has(c))cache.set(c,cloth(c));
@@ -271,7 +273,7 @@ function worldLeader(spec){
     }
     if(has('bag')||has('dispatch')){
       const brief=has('dispatch'),c=brief?0xa42d27:black;
-      const bag=group(root,.066,.652,-.325);
+      const bag=group(carried,.066,.652,-.325);
       box(bag,c,0,0,0,brief?.436:.318,.24,.127,.021);
       box(bag,brief?0xd34c34:0x353239,0,.074,-.062,brief?.43:.312,.086,.019);
       line(bag,black,.014,[[.086,.108,0],[.068,.189,0],[-.063,.189,0],[-.093,.108,0]]);
@@ -378,25 +380,25 @@ function worldLeader(spec){
       }
     }
     if(has('book')){
-      box(root,0x185b49,.322,1.17,0,.066,.289,.29,.012);
-      badge(root,gold,.359,1.17,0,.056);
-      badge(root,0x1d6148,.364,1.17,0,.044);
+      box(carried,0x185b49,.322,1.17,0,.066,.289,.29,.012);
+      badge(carried,gold,.359,1.17,0,.056);
+      badge(carried,0x1d6148,.364,1.17,0,.044);
     }
     if(has('parka')){
       band(root,0x413636,0,1.461,0,.193,.081,.81);
       for(const s of [-1,1]){
         const y=s>0?1.322:1.199;
-        egg(root,0x8d6648,.317,y,s*.105,.076,.067,.151);
-        for(let j=0;j<3;j++)egg(root,j===1?0x47393b:0xe8d8af,.325,y,s*(.124+j*.032),.077,.068,.022);
+        egg(carried,0x8d6648,.317,y,s*.105,.076,.067,.151);
+        for(let j=0;j<3;j++)egg(carried,j===1?0x47393b:0xe8d8af,.325,y,s*(.124+j*.032),.077,.068,.022);
       }
     }
     if(has('mic')){
-      line(root,black,.023,[[.325,1.346,.068],[.301,1.476,.046],[.225,1.575,.025]]);
-      box(root,white,.284,1.49,.043,.08,.077,.082);
-      egg(root,0x36373b,.224,1.571,.024,.051,.06,.051);
+      line(carried,black,.023,[[.325,1.346,.068],[.301,1.476,.046],[.225,1.575,.025]]);
+      box(carried,white,.284,1.49,.043,.08,.077,.082);
+      egg(carried,0x36373b,.224,1.571,.024,.051,.06,.051);
     }
     if(has('saw')){
-      const saw=group(root,.316,1.012,0);
+      const saw=group(carried,.316,1.012,0);
       saw.rotation.x=.19;
       box(saw,0xe75816,0,0,0,.208,.214,.411,.03);
       box(saw,0x292728,.102,0,.036,.031,.145,.24,.009);
@@ -406,6 +408,20 @@ function worldLeader(spec){
       box(saw,silver,.011,0,.498,.038,.124,.677,.018);
       disk(saw,silver,0,0,.829,.064,.036).rotation.z=Math.PI/2;
       for(let j=0;j<15;j++)for(const s of [-1,1])box(saw,black,0,.074*s,.217+.043*j,.041,.024,.026);
+    }
+    if(carried.children.length)root.add(carried);
+    if(typeof keepLeaderRig!=='undefined' && keepLeaderRig){
+      // Tailoring is authored in world coordinates. Bind it once in the
+      // resting pose so badges and garments follow the body during a fall.
+      root.updateMatrixWorld(true);
+      for(const piece of [...root.children]){
+        if(original.has(piece))continue;
+        if(piece===carried){J.chest.attach(piece);continue;}
+        const bounds=new THREE.Box3().setFromObject(piece);
+        const center=bounds.getCenter(new THREE.Vector3());
+        (center.y<1.05?J.hips:J.chest).attach(piece);
+      }
+      return;
     }
     // Freeze the display mesh in world space. Gallery entries hold no
     // joints, gesture controls, skin weights or animation data.

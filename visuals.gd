@@ -281,10 +281,19 @@ func save_models(cfg):
  if presidents:cfg.set_value("appearance","president",presidents[president_index].source)
  for k in unit_models:cfg.set_value("unit_models",k,art_key(unit_models[k]))
 
-func model_for(k,civ):
+func seat_hero(seat):
+ if seat>=0 and roster and seat<roster.size():
+  var number=int(roster[seat].get("heroModel",-1))
+  for model in presidents:
+   if int(model.get("heroModel",-2))==number:return model
+ return db.catalog.president
+
+func model_for(k,civ,seat=-1):
  if k=="president" and presidents:
   if studying:return president_model(clampi(study_skin,0,presidents.size()-1))
-  return db.catalog.president
+  var hero=seat_hero(seat)
+  if not textures.has(hero.texture):textures[hero.texture]=load("res://art/"+hero.texture+".png")
+  return hero
  if not studying and int(civ)<db.get("built_in",0) and universal(k):
   if not unit_models.has(k):return db.catalog[k]
   civ=unit_models[k]
@@ -863,7 +872,7 @@ func make(u):
  scene.add_child(root)
  var body=Node3D.new()
  root.add_child(body)
- var kind=model_for(k,civ)
+ var kind=model_for(k,civ,seat)
  var model=lot(kind,u[3],u[4])
  if id==0 and kind and kind.has("skins"):model=kind.skins[study_skin]
  # One size ladder for every aircraft, whatever scale its source model

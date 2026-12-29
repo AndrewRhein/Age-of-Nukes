@@ -115,6 +115,7 @@ function load(folder,id,aim=false){
  if(aim&&(mine?own.level:[93,101,118,187]).includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
  if(src.includes("worldLeader(")||src.includes("presidentModel("))vm.runInContext(read("presidents.js"),ctx,{filename:"presidents.js"})
+ if(src.includes("worldLeader("))ctx.keepLeaderRig=true
  if(src.includes("worldLeader("))vm.runInContext(read("world-leaders.js"),ctx,{filename:"world-leaders.js"})
  vm.runInContext(src,ctx,{filename})
  const root=new THREE.Group(), K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
@@ -476,12 +477,13 @@ function sized(root,look){
 }
 // In the order of the reference sheet. The existing Trump model keeps
 // its source key, portrait slot and default selection for old profiles.
-const presidents=[190,189,191,192,193,194,195]
+import {heroModels as presidents} from '../engine/heroes.mjs'
 function bakePresidents(catalog){
  const models=new Map()
  for(const id of [...presidents].sort((a,b)=>a-b)){
   const out={}
   infantry(out,'president',id)
+  out.president.heroModel=id
   models.set(id,out.president)
  }
  const skins=presidents.map(id=>models.get(id))
@@ -508,7 +510,7 @@ function infantry(catalog,k,portraitId){
   if(hero&&(running||i>=clips.fall)){
    // Stow carried objects and counter-swing each arm against its leg.
    const prop=root.getObjectByName('accessory')
-   if(prop)prop.visible=false
+   if(prop)prop.removeFromParent()
    const swing=running?.64*Math.cos(2*Math.PI*(i-clips.run)/clips.strides):0
    for(const s of [-1,1]){
     const arm=joint=>root.getObjectByName((s>0?'r_':'l_')+joint)

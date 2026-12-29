@@ -1784,14 +1784,10 @@ func inspect():
   choice(styles.map(func(m):return m.name),vis.study_skin,size.x-613,33,170,preview_president)
  else:
   choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
- choice(inspect_keys.map(func(key):return "President" if key=="president" else db.types[key].name),inspect_idx,size.x-433,33,270,study)
+ choice(inspect_keys.map(func(key):return "Hero" if key=="president" else db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
  if hero:
-  var active=vis.president_index
-  label("Match model   ·   "+styles[active].name,size.x-613,78,302,36,15,GOLD)
-  var apply=button("In use" if active==vis.study_skin else "Use in matches",size.x-303,78,220,36,apply_president,active!=vis.study_skin)
-  apply.disabled=active==vis.study_skin
-  apply.tooltip_text="Local appearance for all nations. The hero keeps the same airstrike."
+  label("Each player starts with a random hero.",size.x-613,78,510,36,15,GOLD)
  elif vis.universal(k):study_controls(k)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
  if hero:
@@ -2054,6 +2050,7 @@ func carries_command_tank(u):
  return u and u[1]!="tank" and u[0]==state.get("commandFocus",0) and own(u)
 
 func unit_name(u):
+ if u[1]=="president":return vis.seat_hero(int(u[2])).name
  if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
@@ -2467,7 +2464,7 @@ func band(u):
  var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),(4.8 if d.get("facility","")=="airport" else 2.5) if d.get("air",false) and not u[13] else 0.)
  var h=1.12 if u[1]=="president" else 1.05 if d.get("armor",false) or d.get("sea",false) else .86
  if d.get("b",false):
-  var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ),u[3],u[4])
+  var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ,int(u[2])),u[3],u[4])
   if model and model.get("flat",false):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88

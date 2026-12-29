@@ -125,7 +125,14 @@ func test():
  # Study previews must not overwrite the saved match look. Select by stable
  # model source so reordering the list cannot silently change a profile.
  var choices=["us-biden","us-president","us-obama","us-bush-w","us-clinton","us-bush-hw","us-reagan"]
+ for hero_id in range(196,226):
+  var matches=vis.presidents.filter(func(m):return int(m.heroModel)==hero_id)
+  check(matches.size()==1,"Missing or repeated world leader "+str(hero_id))
+  choices.append(matches[0].source)
  check(vis.presidents.size()==choices.size(),"President roster")
+ vis.roster[0].heroModel=196
+ check(vis.model_for("president",1,0).source=="leader-winston-churchill","Seat hero override")
+ vis.roster[0].erase("heroModel")
  var portraits={}
  for index in vis.presidents.size():
   vis.studying=true
