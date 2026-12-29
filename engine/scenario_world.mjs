@@ -1,12 +1,14 @@
 // Actual World-based scenario overlay. V1 is the unchanged generated
 // template overlay. V2 adds explicitly authored starts, blank canvases,
 // neutral removal and completed civilian opening assets, never scripts.
-import {BRUSHES,RESOURCES,VERSION2} from './scenario_data.mjs'
+import {BRUSHES,RESOURCES,VERSION2,VERSION3} from './scenario_data.mjs'
 import {islandShore} from './islands.mjs'
 import {biomes} from './maps.mjs'
 import {types} from './roster.mjs'
 import {requirement} from './rules.mjs'
-import {spec} from './doctrine.mjs'
+import {spec,offered} from './doctrine.mjs'
+import {regions} from './regions.mjs'
+import {SQUAD_LEASH} from './sim.mjs'
 import {reserve} from './oil.mjs'
 import {access} from './economy.mjs'
 
@@ -64,13 +66,14 @@ function removeNeutral(w,s){
  if(s.removals.length)w.layoutChanged()
 }
 function authoredAssets(w,s,units){
- const sites=[],people=[]
+ const v3=s.version===VERSION3,sites=[],people=[]
  for(const [i,k,x,y] of s.sites){
   const p=w.players[i],d=types[k],spot=w.snap(k,x+.5,y+.5)
   if(!d?.b||!w.site(k,spot,i))throw Error('Seat '+(i+1)+' '+k+' has no legal footprint at ('+x+', '+y+').')
   let blocked=false
   w.footprint(spot,j=>{if(units[j])blocked=true})
   if(blocked)throw Error('Seat '+(i+1)+' '+k+' overlaps a starting unit or wildlife at ('+x+', '+y+').')
+  if(v3&&!offered(p.civ,k))throw Error('Seat '+(i+1)+' '+k+' is unavailable to this nation.')
   if((d.age||0)>p.era)throw Error('Seat '+(i+1)+' '+k+' needs a later starting era.')
   const o=w.add(i,k,spot.x,spot.y,false,spot)
   sites.push([i,k,x,y,o.x,o.y])
@@ -80,16 +83,53 @@ function authoredAssets(w,s,units){
   const why=requirement(w.players[i],types[k],types)
   if(why)throw Error('Seat '+(i+1)+' '+k+' at ('+x+', '+y+'): '+why)
  }
- // Only explicitly supported civilian unit kinds. Existing movement
- // terrain/ownership rules and one unit per tile.
- const placed=new Set(w.owned.filter(o=>!o.b).map(o=>Math.floor(o.x)+Math.floor(o.y)*w.n))
- for(const a of w.wild||[])placed.add(Math.floor(a.x)+Math.floor(a.y)*w.n)
- for(const [i,k,x,y] of s.units){
+ // V2 civilian rows retain their exact existing tile placement. V3
+ // ordinary ground rows add the normal spawn spacing check and explicit
+ // generic squad grouping, not orders or weapon-specific initialization.
+ const existing=[...w.owned.filter(o=>!o.b),...(w.wild||[])],placed=new Set(existing.map(o=>Math.floor(o.x)+Math.floor(o.y)*w.n))
+ const buckets=new Map(),sq=new Map(),groups=new Map()
+ const remember=o=>{const j=Math.floor(o.x)+Math.floor(o.y)*w.n;const list=buckets.get(j)||[];list.push(o);buckets.set(j,list)}
+ if(v3){
+  for(const o of existing)remember(o)
+  for(const [i,k,x,y,group] of s.units)if(group!==null){
+   const key=i+':'+group,list=groups.get(key)||[];list.push({i,k,x,y});groups.set(key,list)
+  }
+  for(const [key,list] of groups){
+   const center=list.reduce((a,u)=>[a[0]+u.x/list.length,a[1]+u.y/list.length],[0,0])
+   if(list.some(u=>Math.hypot(u.x-center[0],u.y-center[1])>SQUAD_LEASH))throw Error('Squad '+key+' starts too spread out. Place its members together.')
+   const u=list[0],{labels}=regions(w,{i:u.i,k:u.k},w.n,false),region=labels[u.x+u.y*w.n]
+   if(!region||list.some(o=>labels[o.x+o.y*w.n]!==region))throw Error('Squad '+key+' is split across blocked ground or water.')
+  }
+ }
+ const clearGround=(d,x,y)=>{
+  // Symmetric version of the existing normal spawn spacing, for a
+  // deterministic authored opening regardless of row ordering.
+  if(w.block[x+y*w.n])return false
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+   if(x+dx<0||x+dx>=w.n||y+dy<0||y+dy>=w.n)continue
+   for(const o of buckets.get(x+dx+(y+dy)*w.n)||[]){
+    const other=types[o.k]
+    if(other?.air||other?.sea)continue
+    if(Math.hypot(o.x-x-.5,o.y-y-.5)<(d.armor||other?.armor?2.1:.85))return false
+   }
+  }
+  return true
+ }
+ for(const [i,k,x,y,group] of s.units){
   const p=w.players[i],d=types[k],j=x+y*w.n
   if(!d||d.b||placed.has(j)||!w.walkable({k,i},j))throw Error('Seat '+(i+1)+' '+k+' cannot occupy tile ('+x+', '+y+').')
+  if(v3&&!d.sea&&!clearGround(d,x,y))throw Error('Seat '+(i+1)+' '+k+' at ('+x+', '+y+') needs the ordinary ground-unit starting clearance.')
+  if(v3&&!offered(p.civ,k))throw Error('Seat '+(i+1)+' '+k+' is unavailable to this nation.')
   const why=requirement(p,d,types)
   if(why)throw Error('Seat '+(i+1)+' '+k+' at ('+x+', '+y+'): '+why)
-  const o=w.add(i,k,x+.5,y+.5);placed.add(j);people.push([i,k,x,y,o.x,o.y])
+  const o=w.add(i,k,x+.5,y+.5)
+  if(v3&&group!==null){
+   const key=i+':'+group
+   if(!sq.has(key))sq.set(key,w.newSquad())
+   o.sq=sq.get(key)
+  }
+  placed.add(j);if(v3)remember(o)
+  people.push([i,k,x,y,o.x,o.y,...v3?[group]:[]])
  }
  if(s.units.length)w.recount()
  // Apply the same per-kind finished object limit as ordinary construction
@@ -143,7 +183,7 @@ function fairness(w){
  return {rows,warnings}
 }
 export function applyScenarioWorld(w,s){
- const v2=s.version===VERSION2
+ const v2=s.version>=VERSION2
  if(v2)removeNeutral(w,s)
  const units=occupied(w),n=w.n
  for(const [x,y,length] of s.terrain)for(let j=x;j<x+length;j++)if(!terrainSafe(w,units,j,y))
@@ -180,7 +220,7 @@ export function scenarioPreview(w){
  const preview=w.islands?islandShore(w.terrain,n):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))
  const result={n,preview:Buffer.from(preview).toString('base64'),editMask:Buffer.from(edit).toString('base64'),resourceMask:Buffer.from(resources).toString('base64'),
   bases:w.bases.map(p=>p.slice()),nodes:w.objs.filter(o=>o.i===-1&&o.r!==undefined&&o.hp>0).map(o=>[Math.floor(o.x),Math.floor(o.y),o.r,o.stock]),map:w.room.map,size:w.room.size,biome:biomes[w.room.map],seed:w.room.seed}
- if(w.room.scenario.version===VERSION2){
+ if(w.room.scenario.version>=VERSION2){
   const authored=new Set(w.room.scenario.resources.map(([x,y])=>x+y*n)),removal=new Uint8Array(n*n),oilFields=[]
   const removable=(x,y)=>w.room.scenario.template.kind==='generated'&&!authored.has(x+y*n)&&!near(w.bases,x,y,18)
   for(const [x,y,r] of result.nodes)if(removable(x,y))removal[x+y*n]=r+1

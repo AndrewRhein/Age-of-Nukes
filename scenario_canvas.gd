@@ -166,11 +166,13 @@ func actual_point(key,value,layer):
   for row in rows:
    if row is Array and row.size()>=6 and int(row[2])==key.x and int(row[3])==key.y and int(row[0])==int(value[0]) and str(row[1])==str(value[1]):return Vector2(float(row[4]),float(row[5]))
  return Vector2(key)+Vector2.ONE*.5
-func authored_at(tile,layer):
+func authored_at(tile,layer,owner=-1):
  var authored=model.sites if layer=="site" else model.units
  var best=tile;var distance=INF
  for p in authored:
-  var value=authored[p];var center=actual_point(p,value,layer)
+  var value=authored[p]
+  if owner>=0 and int(value[0])!=owner:continue
+  var center=actual_point(p,value,layer)
   var d=editor.g.db.types.get(str(value[1]),{})
   var half=maxf(.5,float(d.get("size",1))*.5) if layer=="site" else .7
   var delta=(Vector2(tile)+Vector2.ONE*.5-center).abs()
@@ -211,6 +213,10 @@ func draw_click_intent(r,pitch):
  var p=point_at(hover_tile)
  if not editor.start_placing.is_empty():
   var c=editor.seat_color(editor.start_placing[0]);draw_arc(p,12,0,TAU,24,c,2.,true);draw_line(p-Vector2(7,0),p+Vector2(7,0),c,1.5);draw_line(p-Vector2(0,7),p+Vector2(0,7),c,1.5)
+ elif model.v3() and editor.asset_layer=="unit" and not editor.asset_erase:
+  var entry=editor.catalog_entry(editor.asset_kind,"unit")
+  for tile in model.group_tiles(hover_tile,editor.asset_count,clampi(int(entry.get("spacing",1)),1,4)):
+   draw_circle(point_at(tile),maxf(3.,pitch*.5),editor.seat_color(editor.asset_seat),false,1.5)
  else:
   var d=editor.g.db.types.get(editor.asset_kind,{})
   var dims=Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1)))*pitch if editor.asset_layer=="site" else Vector2.ONE*maxf(7.,pitch)

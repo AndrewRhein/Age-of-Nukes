@@ -2,12 +2,12 @@
 // no scripts, arbitrary paths, executable modules, actions or asset imports.
 import {createHash} from 'node:crypto'
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
-import {nations,builtIn} from './roster.mjs'
+import {nations,builtIn,types} from './roster.mjs'
 import {civs} from './civs.mjs'
 import {POPS,MINUTES,VICTORIES,encode as encodeRoom,roomToken,ROOM_TITLE_LIMIT} from './lobby.mjs'
 import {canonicalTriggers} from './scenario_triggers.mjs'
 
-export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2
+export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2, VERSION3=3
 export const MAX_BYTES=512*1024,MAX_RUNS=16384,MAX_CELLS=65536,MAX_RESOURCES=2048,MAX_REMOVALS=4096,MAX_SITES=1024,MAX_UNITS=4096
 export const MAP_KEYS=Object.freeze(['sapphire-coast','pine-inlet','sunset-basin','great-desert','desert-oasis','dune-sea','islands','team-islands','four-lakes','ring-basin','crossroads','heartland','river-valley','alpine-pass'])
 export const SIZE_KEYS=Object.freeze(['small','medium','large','huge','vast','colossal'])
@@ -17,6 +17,12 @@ export const RESOURCES=Object.freeze({food:0,timber:1,steel:2})
 export const V2_RESOURCES=Object.freeze({...RESOURCES,oil:3})
 export const CIVILIAN_SITES=Object.freeze(['home','flats','office','farm','field','lumber','mine','market','townCenter','university','oil','refinery','hospital','road','bridge','port'])
 export const CIVILIAN_UNITS=Object.freeze(['worker','trade','fishing','cargo'])
+// V3 places stable, ordinary existing game roster IDs. No new equipment,
+// custom stats, attack orders, strategic/transient assets or special
+// airborne/berth/deployment states are accepted by this palette.
+export const ROSTER_SITES=Object.freeze([...CIVILIAN_SITES,'camp','academy','garage','mill','works','heliport','shipyard','armory','repair','guard','bunker','fort','reinforced','lab','atGun','flak','coastal','fieldRepair'])
+export const ROSTER_UNITS=Object.freeze([...CIVILIAN_UNITS,'rifle','mg','sniper','mortar','medic','engineer','scout','dog','special','flamer','humvee','lav','apc','lightTank','tank','heavyTank','destroyer','flameTank','arty','aa','radar','recovery','superTank','superArty'])
+
 // Version 1 retains these stable keys even if a later build adds maps.
 const plain=o=>o!==null&&typeof o==='object'&&(Object.getPrototypeOf(o)===Object.prototype||Object.getPrototypeOf(o)===null)
 function fail(s){throw Error(s)}
@@ -86,8 +92,8 @@ export function canonicalScenario(input){
  }
  if(!plain(raw))fail('Scenario must be a JSON object.')
  if(raw.format!==FORMAT)fail('Not an Age of Nukes scenario.')
- if(![VERSION,VERSION2].includes(raw.version))fail('Unsupported scenario version.')
- const v2=raw.version===VERSION2
+ if(![VERSION,VERSION2,VERSION3].includes(raw.version))fail('Unsupported scenario version.')
+ const v2=raw.version>=VERSION2,v3=raw.version===VERSION3
  keys(raw,['format','version','name','template','rules','seats','terrain','resources',...v2?['description','tags','removals','sites','units','triggers']:[]],'Scenario')
  const name=textOK(raw.name,80,'scenario name')
  let metadata={}
@@ -168,15 +174,25 @@ export function canonicalScenario(input){
   if(template.kind==='blank'&&removals.length)fail('A blank template has no generated resources to remove.')
   const placement=(rows,allowed,limit,label)=>{
    if(!Array.isArray(rows)||rows.length>limit)fail('Too many authored '+label+' rows.')
-   const seen=new Set()
+   const seen=new Set(),groups=new Map(),grouped=v3&&label==='unit'
    return rows.map(row=>{
-    if(!Array.isArray(row)||row.length!==4)fail('A '+label+' row needs seat, civilian kind, x and y.')
+    if(!Array.isArray(row)||row.length!==(grouped?5:4))fail('A '+label+' row needs seat, '+(v3?'existing roster':'civilian')+' kind, x and y'+(grouped?', and group ID or null.':'.'))
     const i=whole(row[0],0,seats.length-1,'Placement seat'),kind=choice(row[1],allowed,label+' kind'),x=whole(row[2],1,n-2,'Placement x'),y=whole(row[3],1,n-2,'Placement y')
     const j=x+y*n;if(seen.has(j))fail('Authored '+label+' rows overlap.');seen.add(j)
-    return [i,kind,x,y]
+    if(!grouped)return [i,kind,x,y]
+    const d=types[kind],group=row[4]
+    if(!d.squad){if(group!==null)fail('An individual '+kind+' must have a null squad group.')}
+    else{
+     const id=whole(group,1,MAX_UNITS,'Squad group ID'),key=i+':'+id
+     const g=groups.get(key)||{kind,count:0}
+     if(g.kind!==kind)fail('A squad group must use the same existing unit kind.')
+     if(++g.count>d.squad)fail('Squad group '+id+' exceeds its ordinary member count of '+d.squad+'.')
+     groups.set(key,g)
+    }
+    return [i,kind,x,y,group]
    }).sort((a,b)=>a[0]-b[0]||a[3]-b[3]||a[2]-b[2])
   }
-  const sites=placement(raw.sites,CIVILIAN_SITES,MAX_SITES,'site'),units=placement(raw.units,CIVILIAN_UNITS,MAX_UNITS,'unit')
+  const sites=placement(raw.sites,v3?ROSTER_SITES:CIVILIAN_SITES,MAX_SITES,'site'),units=placement(raw.units,v3?ROSTER_UNITS:CIVILIAN_UNITS,MAX_UNITS,'unit')
   const triggers=raw.triggers===null?null:canonicalScenarioTriggers(JSON.stringify(raw.triggers),seats.length).document
   authored={removals,sites,units,triggers}
  }
@@ -254,11 +270,11 @@ export function readScenarioTitle(title,build,civMark=''){
  if(end<0||!(/^[A-Za-z0-9_-]{27}$/).test(prefix)||Buffer.from(prefix,'base64url').length!==20||Buffer.from(prefix,'base64url').toString('base64url')!==prefix||!name||name.trim()!==name)return null
  return {prefix,name}
 }
-export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
+export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2,VERSION3],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
 export function announcedHash(chat,prefix,version=VERSION){
  const hashes=new Set()
  for(const line of Array.isArray(chat)?chat:[]){
-  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([12]) ([a-f0-9]{64})$/)
+  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([123]) ([a-f0-9]{64})$/)
   if(m&&Number(m[1])===version&&hashPrefix(m[2])===prefix)hashes.add(m[2])
  }
  if(hashes.size>1)fail('Conflicting full scenario digests were announced. Rehost the room.')

@@ -322,7 +322,7 @@ func _change_stock(value: float,index: int):
 
 
 func _v2()->bool:
- return start_context.get("version",1)==2
+ return start_context.get("version",1) in [2,3]
 
 func _placing(s:Dictionary)->bool:
  var active=start_context.get("placing",[])

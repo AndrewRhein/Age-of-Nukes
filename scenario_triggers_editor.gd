@@ -161,7 +161,7 @@ func _ensure_ui():
  var title=_label(head,"Scenario Objectives & Triggers",GOLD,24);title.add_theme_font_override("font",TITLE)
  undo_button=_button(head,"Undo",undo,"UndoDraft",68);redo_button=_button(head,"Redo",redo,"RedoDraft",68)
  json_button=_button(head,"JSON",toggle_json,"JsonToggle",76);_button(head,"Close",func():close_requested.emit(),"CloseEditor",76)
- _label(root,"V2 DRAFT  •  One-shot conditions and effects. V2 rooms require the exact same scenario file and V2-capable clients.",DIM,13)
+ _label(root,"OBJECTIVES & TRIGGERS  •  One-shot conditions and effects. Rooms require the exact same file and compatible clients.",DIM,13)
  var body=_h(root,12);body.size_flags_vertical=Control.SIZE_EXPAND_FILL
  var left=PanelContainer.new();left.custom_minimum_size=Vector2(245,0);left.add_theme_stylebox_override("panel",_style(Color("122731")));body.add_child(left)
  var column=_v(left,7)

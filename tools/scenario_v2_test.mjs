@@ -22,7 +22,7 @@ const invalid=(s,error)=>assert.throws(()=>canonicalScenario(s),error)
 {
  const s=author(),a=canonicalScenario(s),t=copy(s);t.tags.reverse()
  assert.equal(a.hash,canonicalScenario(t).hash)
- invalid({...s,version:3},/version/)
+ invalid({...s,version:4},/version/)
  invalid({...s,description:'bad\nline'},/description/)
  invalid({...s,tags:['same','same']},/distinct/)
  invalid({...s,template:{...s.template,kind:'freeform'}},/template kind/)

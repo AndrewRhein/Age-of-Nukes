@@ -4,6 +4,7 @@ extends RefCounted
 const FORMAT="age-of-nukes-scenario"
 const VERSION=1
 const VERSION2=2
+const VERSION3=3
 const MAX_BYTES=524288
 const MAX_CELLS=65536
 const MAX_RUNS=16384
@@ -45,22 +46,25 @@ var error=""
 
 static func default_seat(i,version=VERSION):
  var seat={"civ":"builtin:france" if i%2==0 else "builtin:united-states","team":0,"color":i,"bot":i>0,"stock":null,"era":null}
- if version==VERSION2:seat.start=null
+ if version>=VERSION2:seat.start=null
  return seat
 static func blank(version=VERSION):
  var result={"format":FORMAT,"version":version,"name":"New scenario","template":{"map":MAP_KEYS[0],"size":SIZE_KEYS[0],"seed":0},"rules":{"level":1,"resources":1,"era":0,"pop":200,"victory":"conquest","minutes":30,"reveal":0,"speed":1},"seats":[default_seat(0,version),default_seat(1,version)],"terrain":[],"resources":[]}
- if version==VERSION2:
+ if version>=VERSION2:
   result.description="";result.tags=[];result.removals=[];result.sites=[];result.units=[];result.triggers=null
   result.template.kind="generated";result.template.opening="standard";result.template.fairStarts=false
  return result
-func v2():return int(config.get("version",VERSION))==VERSION2
+func v2():return int(config.get("version",VERSION))>=VERSION2
+func v3():return int(config.get("version",VERSION))==VERSION3
 func terrain_limit():return n*n if v2() else MAX_CELLS
-func upgrade():
- if v2():return false
+func upgrade(version=VERSION2):
+ if not int(version) in [VERSION2,VERSION3] or version<=int(config.version):return false
  var c=config.duplicate(true)
- c.version=VERSION2;c.description="";c.tags=[];c.triggers=null
- c.template.kind="generated";c.template.opening="standard";c.template.fairStarts=false
- for seat in c.seats:seat.start=null
+ c.version=version
+ if not v2():
+  c.description="";c.tags=[];c.triggers=null
+  c.template.kind="generated";c.template.opening="standard";c.template.fairStarts=false
+  for seat in c.seats:seat.start=null
  return config_change(c)
 func _init():
  load_canonical(blank(),0)
@@ -90,7 +94,10 @@ func load_canonical(data,edge):
  for row in adds:resources[Vector2i(int(row[0]),int(row[1]))]=[str(row[2]),int(row[3])]
  for row in removed:removals[Vector2i(int(row[0]),int(row[1]))]=str(row[2])
  for row in buildings:sites[Vector2i(int(row[2]),int(row[3]))]=[int(row[0]),str(row[1])]
- for row in people:units[Vector2i(int(row[2]),int(row[3]))]=[int(row[0]),str(row[1])]
+ for row in people:
+  var value=[int(row[0]),str(row[1])]
+  if v3() and row.size()==5 and row[4]!=null:value.append(int(row[4]))
+  units[Vector2i(int(row[2]),int(row[3]))]=value
  n=int(edge)
  past.clear();future.clear();stroke.clear()
  painting=false;error="";revision+=1
@@ -126,11 +133,14 @@ func serialized():
   var removed=[];keys=removals.keys();keys.sort_custom(ordered)
   for p in keys:removed.append([p.x,p.y,removals[p]])
   result.removals=removed
-  result.sites=placement_rows(sites);result.units=placement_rows(units)
+  result.sites=placement_rows(sites);result.units=placement_rows(units,v3())
  return result
-func placement_rows(layer):
+func placement_rows(layer,groups=false):
  var result=[]
- for p in layer:result.append([int(layer[p][0]),str(layer[p][1]),p.x,p.y])
+ for p in layer:
+  var row=[int(layer[p][0]),str(layer[p][1]),p.x,p.y]
+  if groups:row.append(layer[p][2] if layer[p].size()>2 else null)
+  result.append(row)
  result.sort_custom(func(a,b):return a[0]<b[0] or a[0]==b[0] and (a[3]<b[3] or a[3]==b[3] and a[2]<b[2]))
  return result
 func config_change(new_config):
@@ -192,6 +202,43 @@ func place_asset(p,kind,seat,layer):
  if resources.has(p) or (units.has(p) if site else sites.has(p)):error="Erase the authored item at this tile first.";return false
  if not target.has(p) and target.size()>=(MAX_SITES if site else MAX_UNITS):error="Authored placement limit reached.";return false
  begin_stroke();mark_point(p);target[p]=[int(seat),str(kind)];return finish_stroke()
+# A single edit atomically adds an ordinary roster item or a generic grouped
+# set from the current validated catalog. The service verifies all map rules.
+func group_tiles(origin,count,spacing):
+ var side=ceili(sqrt(float(count)))
+ var out=[]
+ for i in count:
+  out.append(origin+Vector2i(i%side-(side-1)/2,i/side-(ceili(float(count)/side)-1)/2)*spacing)
+ return out
+func place_catalog(p,entry,seat,count):
+ error="";blocked_points.clear()
+ if not v3() or seat<0 or seat>=config.seats.size() or not entry.get("available",false) or not entry.get("layer") in ["site","unit"]:error="Choose a current available roster entry.";return false
+ var is_site=entry.layer=="site"
+ var grouped=not is_site and entry.get("requiresGroup",false)
+ if count<1 or count>(int(entry.squadSize) if grouped else 1):error="Choose a supported member count.";return false
+ var target=sites if is_site else units
+ if target.size()+count>(MAX_SITES if is_site else MAX_UNITS):error="Authored placement limit reached.";return false
+ var tiles=group_tiles(p,count,clampi(int(entry.get("spacing",1)),1,4))
+ for at in tiles:
+  if not in_bounds(at) or at.x<1 or at.y<1 or at.x>=n-1 or at.y>=n-1 or sites.has(at) or units.has(at) or resources.has(at):error="Placement overlaps an authored item or the map edge. Nothing changed.";return false
+ var group=0
+ if grouped:
+  var used={}
+  for value in units.values():
+   if value[0]==seat and value.size()>2:used[int(value[2])]=true
+  for id in range(1,4097):
+   if not used.has(id):group=id;break
+  if not group:error="No unused group identifier.";return false
+ begin_stroke()
+ for at in tiles:
+  mark_point(at)
+  target[at]=[seat,str(entry.id),group] if grouped else [seat,str(entry.id)]
+ return finish_stroke()
+func erase_catalog(p,layer,seat):
+ error="";blocked_points.clear()
+ var target=sites if layer=="site" else units
+ if not target.has(p) or target[p][0]!=seat:error="Choose an authored item of the selected owner.";return false
+ begin_stroke();mark_point(p);target.erase(p);return finish_stroke()
 func place_start(p,seat,color):
  error="";blocked_points.clear()
  if not v2() or seat<0 or seat>=config.seats.size() or int(config.seats[seat].color)!=int(color):error="That player slot changed. Choose the seat again.";return false
@@ -292,5 +339,5 @@ static func parse_text(raw):
  var json=JSON.new()
  if json.parse(raw)!=OK or not json.data is Dictionary:return {"ok":false,"error":"Invalid scenario JSON."}
  var version=json.data.get("version")
- if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1 or v2."}
+ if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2 or v3."}
  return {"ok":true,"scenario":json.data}

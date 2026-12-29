@@ -7,6 +7,7 @@ const Players=preload("res://scenario_players.gd")
 const Library=preload("res://scenario_library.gd")
 const MapSetup=preload("res://scenario_map_setup.gd")
 const Triggers=preload("res://scenario_triggers_editor.gd")
+const Objects=preload("res://scenario_objects.gd")
 const GOLD=Color("edc889")
 const LIGHT=Color("e4edea")
 const MUTED=Color("a2b7bf")
@@ -31,6 +32,15 @@ var asset_kind="home"
 var asset_seat=0
 var asset_erase=false
 var asset_count_label:Label
+var object_panel:Control
+var catalog_scope=[]
+var catalog_entries=[]
+var catalog_request=0
+var catalog_limits=[]
+var catalog_notice=""
+var object_active={}
+var object_recent=[]
+var asset_count=1
 var start_placing=[]
 var start_notice=""
 var fairness_report={}
@@ -211,6 +221,7 @@ func _process(dt):
    if id==latest_preview and req.kind=="preview":set_notice("Preview timed out. Select Validate to retry. Your edits are still here.",WARN)
    if id==import_pending:import_pending=0;set_notice("Import timed out. Current draft unchanged.",WARN)
    if id==room_pending:room_pending=0;set_notice("Scenario room request timed out. Try again.",WARN)
+   if id==catalog_request:catalog_request=0;catalog_notice="Catalog timed out. Retry the object palette.";refresh_object_panel()
    if id==launch_pending:clear_playtest_request();set_notice("Playtest did not start. Retry after checking validation.",WARN)
    if req.kind=="trigger_validate" and is_instance_valid(trigger_panel) and trigger_panel.get_instance_id()==int(req.get("panel_id",-1)):trigger_panel.reject_validation(int(req.trigger_local),"Validation timed out. Retry the exact JSON.")
  if playtest_hash!="" and now>playtest_expires:
@@ -237,7 +248,7 @@ func select_tab(i,refresh_rooms=true):
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
- player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null
+ player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;object_panel=null
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
 func body(text):
@@ -263,7 +274,7 @@ func build_sidebar():
    if model.v2():
     var modes=HBoxContainer.new();sidebar_items.add_child(modes)
     for i in 2:
-     var mode_button=make_button(modes,["Terrain / nodes","Civilian assets"][i],set_paint_mode.bind(i));mode_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;mode_button.custom_minimum_size.y=32;mode_button.toggle_mode=true;mode_button.set_pressed_no_signal(paint_mode==i)
+     var mode_button=make_button(modes,["Terrain / nodes","Object palette" if model.v3() else "Civilian assets"][i],set_paint_mode.bind(i));mode_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;mode_button.custom_minimum_size.y=32;mode_button.toggle_mode=true;mode_button.set_pressed_no_signal(paint_mode==i)
     if paint_mode==1:build_asset_tools();return
    else:paint_mode=0
    subsection("Terrain brush")
@@ -339,19 +350,23 @@ func open_version_menu():
  if draft_locked():return
  version_menu.clear()
  if not model.v2():version_menu.add_item("Upgrade current draft to V2",2)
+ if not model.v3():version_menu.add_item("Upgrade current draft to V3",4)
+ version_menu.add_item("New V3 scenario",5)
  version_menu.add_item("New V2 scenario",3)
  version_menu.add_item("New V1 scenario",1)
  version_menu.position=Vector2i(version_button.global_position+Vector2(0,version_button.size.y));version_menu.popup()
 func version_action(id):
  if draft_locked():return
- if id==2:
-  ask("Upgrade this portable V1 draft to V2? All current terrain/resources and settings are retained. The explicit upgrade can be undone; V1-only clients cannot open a V2 file.",func():if model.upgrade():after_history())
+ if id in [2,4]:
+  var version=3 if id==4 else 2
+  ask("Upgrade this portable draft to V%d? Current authored content and settings are retained. The upgrade is undoable; older clients cannot open the new version."%version,func():if model.upgrade(version):after_history())
  else:
-  var version=2 if id==3 else 1
+  var version=3 if id==5 else 2 if id==3 else 1
   if is_dirty() and model.revision>1:ask("Create a new V%d scenario? Unsaved current edits will be replaced."%version,func():new_draft(version))
   else:new_draft(version)
 func new_draft(version):
  if draft_locked():return
+ reset_object_mode()
  model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false
  map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
@@ -360,6 +375,7 @@ func set_paint_mode(i):
  paint_mode=clampi(int(i),0,1);fill_mode=false;start_placing.clear()
  build_sidebar();map_canvas.queue_redraw()
 func build_asset_tools():
+ if model.v3():build_object_tools();return
  subsection("Authored civilian placements")
  side_choice("Placement layer",["Completed civilian site","Civilian unit"],["site","unit"],asset_layer,func(v):asset_layer=v;asset_kind=(Draft.CIVILIAN_SITES if v=="site" else Draft.CIVILIAN_UNITS)[0];asset_erase=false;build_sidebar();map_canvas.queue_redraw())
  var choices=Draft.CIVILIAN_SITES if asset_layer=="site" else Draft.CIVILIAN_UNITS
@@ -372,12 +388,75 @@ func build_asset_tools():
  side_button("Erase authored "+("site" if asset_layer=="site" else "unit")+" (active)" if asset_erase else "Erase authored "+("site" if asset_layer=="site" else "unit"),func():asset_erase=true;build_sidebar();map_canvas.queue_redraw())
  body("Click one tile to author a civilian placement. The match service snaps footprints and checks terrain, era, prerequisites, ownership and population; a red error remains editable. Undo or erase the placement to correct it. No armed placements in V2.")
  asset_count_label=body("Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS])
+func reset_object_mode():
+ object_active={};catalog_scope=[];catalog_entries=[];catalog_request=0;catalog_limits=[];catalog_notice="";asset_count=1;asset_seat=0;asset_erase=false
+func current_catalog_scope():
+ if not model.v3() or model.config.seats.is_empty():return []
+ asset_seat=clampi(asset_seat,0,model.config.seats.size()-1)
+ var seat=model.config.seats[asset_seat]
+ return [3,asset_seat,int(seat.color),str(seat.civ),int(model.config.rules.era if seat.era==null else seat.era)]
+func catalog_current():return not catalog_scope.is_empty() and catalog_scope==current_catalog_scope()
+func request_catalog():
+ var scope=current_catalog_scope()
+ if scope.is_empty() or draft_locked():return
+ if catalog_current() or catalog_request and pending.get(catalog_request,{}).get("scope",[])==scope:return
+ object_active={};catalog_notice="Loading selected owner roster…"
+ catalog_request=send_packet("scenario_palette","palette",{"version":3,"civ":scope[3],"era":scope[4]})
+ pending[catalog_request].scope=scope
+ refresh_object_panel()
+func build_object_tools():
+ subsection("Existing roster objects")
+ object_panel=Objects.new();sidebar_items.add_child(object_panel)
+ object_panel.custom_minimum_size.y=maxf(438.,sidebar.size.y-64.)
+ object_panel.owner_changed.connect(catalog_owner)
+ object_panel.placement_requested.connect(object_place_mode)
+ object_panel.erase_requested.connect(object_erase_mode)
+ object_panel.cancel_requested.connect(cancel_object)
+ object_panel.recent_changed.connect(func(keys):object_recent=keys.duplicate())
+ side_button("Refresh roster",func():catalog_scope=[];request_catalog())
+ refresh_object_panel();request_catalog()
+func refresh_object_panel():
+ if not is_instance_valid(object_panel) or not model.v3():return
+ var scope=current_catalog_scope()
+ var valid=catalog_current()
+ if not valid and not object_active.is_empty():object_active={}
+ var context={"version":3,"owner":asset_seat,"global_era":int(model.config.rules.era),"current":valid,"locked":draft_locked(),"color_names":g.COLOR_NAMES,"limitations":catalog_limits if valid else [],"active":object_active,"notice":catalog_notice,"recent":object_recent}
+ if valid:
+  context.catalog_seat=scope[1];context.catalog_color=scope[2];context.catalog_civ=scope[3];context.catalog_era=scope[4]
+ object_panel.setup(catalog_entries if valid else [],model.config.seats,context)
+func catalog_owner(seat,color):
+ if draft_locked() or not model.v3() or seat<0 or seat>=model.config.seats.size() or int(model.config.seats[seat].color)!=color:return
+ asset_seat=seat;object_active={};request_catalog();refresh_object_panel();map_canvas.queue_redraw()
+func catalog_entry(kind,layer):
+ if not catalog_current():return {}
+ for row in catalog_entries:
+  if row.id==kind and row.layer==layer:return row
+ return {}
+func object_place_mode(kind,layer,seat,color,count):
+ if draft_locked() or not catalog_current() or seat!=asset_seat or color!=catalog_scope[2]:return
+ var row=catalog_entry(kind,layer)
+ if row.is_empty() or not row.available or count<1 or count>(int(row.get("squadSize",1)) if row.get("requiresGroup",false) else 1):return
+ asset_kind=kind;asset_layer=layer;asset_count=count;asset_erase=false
+ object_active={"mode":"place","kind":kind,"layer":layer,"name":row.name,"count":count,"scope":catalog_scope.duplicate()}
+ catalog_notice="Click a tile to place. Esc cancels."
+ refresh_object_panel();map_canvas.queue_redraw()
+func object_erase_mode(layer,seat,color):
+ if draft_locked() or not model.v3() or seat!=asset_seat or seat<0 or seat>=model.config.seats.size() or int(model.config.seats[seat].color)!=color:return
+ asset_layer=layer;asset_erase=true;asset_count=1
+ object_active={"mode":"erase","layer":layer,"kind":"","count":1,"scope":current_catalog_scope()}
+ catalog_notice="Choose an authored item belonging to this owner. Esc cancels."
+ refresh_object_panel();map_canvas.queue_redraw()
+func cancel_object():
+ object_active={};catalog_notice="";asset_count=1;asset_erase=false
+ refresh_object_panel();map_canvas.queue_redraw()
+func object_mode_ready():
+ return not object_active.is_empty() and object_active.get("scope",[])==current_catalog_scope() and (object_active.mode=="erase" or catalog_current())
 func raster_key():
  var t=model.config.template
  return [t.map,t.size,t.seed,t.get("kind","generated"),t.get("opening","standard"),model.config.seats.size()]
 func player_context():
  if not model.v2():return {}
- return {"version":2,"edge":model.n if preview_raster_key==raster_key() else 0,"bases":map_canvas.bases.duplicate(true) if is_valid() else [],"placing":start_placing.duplicate(),"notice":start_notice,"locked":draft_locked() or preview_raster_key!=raster_key()}
+ return {"version":int(model.config.version),"edge":model.n if preview_raster_key==raster_key() else 0,"bases":map_canvas.bases.duplicate(true) if is_valid() else [],"placing":start_placing.duplicate(),"notice":start_notice,"locked":draft_locked() or preview_raster_key!=raster_key()}
 func map_context():
  return {"current":is_valid(),"ok":is_valid(),"n":model.n,"fairness":fairness_report.duplicate(true) if is_valid() else {},"error":notice if not is_valid() else "","placed":model.sites.size()+model.units.size()+model.resources.size(),"removed":model.removals.size(),"locked":draft_locked()}
 func refresh_v2_panels():
@@ -391,7 +470,7 @@ func begin_start(seat,color):
 func cancel_start():
  start_placing.clear();start_notice="";refresh_v2_panels();map_canvas.queue_redraw()
 func can_click_map():
- return model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry())
+ return model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() or object_mode_ready()))
 func map_click(p):
  if not can_click_map() or not model.in_bounds(p):return
  if not start_placing.is_empty():
@@ -399,7 +478,10 @@ func map_click(p):
   else:start_notice=model.error;set_notice(model.error,WARN);refresh_v2_panels()
  elif paint_mode==1:
   var changed=false
-  if asset_erase:
+  if model.v3():
+   if asset_erase:changed=model.erase_catalog(map_canvas.authored_at(p,asset_layer,asset_seat),asset_layer,asset_seat)
+   else:changed=model.place_catalog(p,catalog_entry(asset_kind,asset_layer),asset_seat,asset_count)
+  elif asset_erase:
    var at=map_canvas.authored_at(p,asset_layer);model.begin_stroke();model.stamp(at,"erase-"+asset_layer);changed=model.finish_stroke()
   else:changed=model.place_asset(p,asset_kind,asset_seat,asset_layer)
   stroke_complete(changed)
@@ -463,7 +545,9 @@ func change_config(c,_geometry=false):
   name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
   build_sidebar.call_deferred()
   return
- if model.config_change(c):brush_notice="";schedule_preview();refresh_controls();refresh_v2_panels()
+ if model.config_change(c):
+  brush_notice="";schedule_preview();refresh_controls();refresh_v2_panels()
+  if is_instance_valid(object_panel):request_catalog();refresh_object_panel()
 func set_brush(k):
  brush=k if model.v2() or k in BRUSHES.slice(0,7) else "land"
  if not brush in Draft.TERRAIN:fill_mode=false
@@ -504,6 +588,7 @@ func redo():
  map_canvas.finish_gesture()
  if model.redo():after_history()
 func after_history():
+ cancel_object()
  brush_notice="";start_placing.clear();start_notice=""
  if not model.v2():paint_mode=0;if not brush in BRUSHES.slice(0,7):brush="land"
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
@@ -554,7 +639,7 @@ func validated_packet(p):
    if byte>1:return {}
   masks.append(mask)
  var removal=PackedByteArray()
- if int(parsed.scenario.version)==Draft.VERSION2:
+ if int(parsed.scenario.version)>=Draft.VERSION2:
   var encoded_removal=p.get("removalMask","")
   if not encoded_removal is String or encoded_removal.length()>ceili(edge*edge*4./3.)+4:return {}
   removal=Marshalls.base64_to_raw(encoded_removal)
@@ -581,7 +666,7 @@ func receive(p):
     if not importing:validated={}
     set_notice(str(p.get("error","Invalid scenario preview from match service. Try Validate.")),WARN);start_notice=notice;refresh_controls();refresh_v2_panels();return
    if importing:
-    model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;brush_notice="";start_placing.clear();start_notice="";paint_mode=0
+    reset_object_mode();model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;brush_notice="";start_placing.clear();start_notice="";paint_mode=0
     if not model.v2() and not brush in BRUSHES.slice(0,7):brush="land"
     name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
     preview_due=-1.;map_canvas.fit();build_sidebar()
@@ -593,6 +678,20 @@ func receive(p):
    map_canvas.load_preview(p,result.raw)
    set_notice(("Imported and validated" if importing else "Validated")+" · "+str(model.n)+" × "+str(model.n)+" · "+str(model.terrain.size())+" terrain cells · "+str(model.resources.size())+" resource additions · "+str(p.hash).left(12)+( " · "+brush_notice if brush_notice else ""),GOOD)
    cursor_feedback(Vector2i(-1,-1));refresh_v2_panels()
+  "palette":
+   if id!=catalog_request:return
+   catalog_request=0
+   if req.get("scope",[])!=current_catalog_scope():return
+   if not p.get("ok",false) or p.get("version")!=3 or not p.get("sites") is Array or not p.get("units") is Array or p.sites.size()+p.units.size()>128:
+    catalog_scope=[];catalog_entries=[];catalog_notice=str(p.get("error","Invalid roster palette. Refresh roster to retry."));refresh_object_panel();return
+   var entries=[]
+   for layer in ["site","unit"]:
+    for row in p.sites if layer=="site" else p.units:
+     if row is Dictionary:
+      var entry=row.duplicate(true);entry.layer=layer
+      if Objects._valid_entry(entry):entries.append(entry)
+   catalog_entries=entries;catalog_scope=req.scope.duplicate();catalog_limits=p.get("limitations",[]) if p.get("limitations") is Array else [];catalog_notice=""
+   refresh_object_panel()
   "trigger_validate":
    if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    var local_id=int(req.trigger_local)
@@ -635,7 +734,7 @@ func close():stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
  var good=is_valid() and not draft_locked()
- version_button.text="V2 ▾" if model.v2() else "V1 ▾"
+ version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
@@ -655,7 +754,7 @@ func refresh_controls():
  if is_instance_valid(undo_button):undo_button.disabled=model.past.is_empty() or draft_locked()
  if is_instance_valid(redo_button):redo_button.disabled=model.future.is_empty() or draft_locked()
  if is_instance_valid(asset_count_label):asset_count_label.text="Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS]
- refresh_brushes()
+ refresh_brushes();refresh_object_panel()
 func safe_name():
  var result=""
  for ch in str(model.config.name).to_lower():
@@ -815,6 +914,7 @@ func key(e):
  if not e is InputEventKey or not e.pressed or e.echo:return
  if e.keycode==KEY_ESCAPE:
   if not start_placing.is_empty():cancel_start();set_notice("Start placement canceled.",MUTED)
+  elif model.v3() and not object_active.is_empty():cancel_object();set_notice("Object placement canceled.",MUTED)
   else:request_back()
   return
  if e.keycode==KEY_F11:g.get_window().mode=Window.MODE_WINDOWED if g.get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN;return
