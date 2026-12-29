@@ -1,0 +1,212 @@
+// Versioned, declarative Age of Nukes scenario files. Files are data only:
+// no scripts, arbitrary paths, executable modules, actions or asset imports.
+import {createHash} from 'node:crypto'
+import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
+import {nations,builtIn} from './roster.mjs'
+import {civs} from './civs.mjs'
+import {POPS,MINUTES,VICTORIES,encode as encodeRoom,roomToken,ROOM_TITLE_LIMIT} from './lobby.mjs'
+
+export const FORMAT='age-of-nukes-scenario', VERSION=1
+export const MAX_BYTES=512*1024,MAX_RUNS=16384,MAX_CELLS=65536,MAX_RESOURCES=2048
+export const MAP_KEYS=Object.freeze(['sapphire-coast','pine-inlet','sunset-basin','great-desert','desert-oasis','dune-sea','islands','team-islands','four-lakes','ring-basin','crossroads','heartland','river-valley','alpine-pass'])
+export const SIZE_KEYS=Object.freeze(['small','medium','large','huge','vast','colossal'])
+export const BUILTIN_KEYS=Object.freeze(['france','united-states','germany','united-kingdom','russia','israel','iran','china','japan'])
+export const BRUSHES=Object.freeze({land:3,water:-1,'deep-water':-3})
+export const RESOURCES=Object.freeze({food:0,timber:1,steel:2})
+// Version 1 retains these stable keys even if a later build adds maps.
+const plain=o=>o!==null&&typeof o==='object'&&(Object.getPrototypeOf(o)===Object.prototype||Object.getPrototypeOf(o)===null)
+function fail(s){throw Error(s)}
+const whole=(v,lo,hi,label)=>Number.isInteger(v)&&v>=lo&&v<=hi?v:fail(label+' must be a whole number from '+lo+' to '+hi+'.')
+const choice=(v,list,label)=>list.includes(v)?v:fail('Invalid '+label+'.')
+function keys(o,list,label){
+ if(!plain(o)||Object.keys(o).length!==list.length||!list.every(k=>Object.hasOwn(o,k)))fail(label+' has missing or unexpected fields.')
+}
+const textOK=(v,max,label)=>typeof v==='string'&&v.isWellFormed()&&v.trim()===v&&v.length>=1&&v.length<=max&&!/[\u0000-\u001f\u007f]/.test(v)?v:fail('Invalid '+label+'.')
+// JSON.parse alone silently accepts repeated keys. Reject ambiguous files
+// before interpreting them, with a shallow bounded scanner over valid JSON.
+function noDuplicateKeys(raw){
+ let at=0
+ const ws=()=>{while(/\s/.test(raw[at]||'')&&at<raw.length)at++}
+ function string(){
+  const begin=at++
+  while(at<raw.length){const c=raw[at++];if(c==='\\'){at++;continue}if(c==='"')break}
+  return JSON.parse(raw.slice(begin,at))
+ }
+ function value(depth){
+  if(depth>16)fail('Scenario JSON is nested too deeply.')
+  ws()
+  if(raw[at]==='{'){
+   at++;ws();const seen=new Set()
+   if(raw[at]==='}'){at++;return}
+   for(;;){
+    ws();const k=string()
+    if(seen.has(k))fail('Scenario JSON has a repeated field: '+k+'.')
+    seen.add(k);ws();at++;value(depth+1);ws()
+    if(raw[at++]==='}')break
+   }
+  }else if(raw[at]==='['){
+   at++;ws();if(raw[at]===']'){at++;return}
+   for(;;){value(depth+1);ws();if(raw[at++]===']')break}
+  }else if(raw[at]==='"'){string()}
+  else while(at<raw.length&&!/[\s,}\]]/.test(raw[at]))at++
+ }
+ value(0)
+}
+export function civIndex(key){
+ if(typeof key!=='string')return -1
+ if(key.startsWith('builtin:'))return BUILTIN_KEYS.indexOf(key.slice(8))
+ if(key.startsWith('custom:')){const i=civs.findIndex(c=>c.key===key.slice(7));return i<0?-1:builtIn+i}
+ return -1
+}
+export function civKey(id){
+ if(!Number.isInteger(id)||id<0||id>=nations.length)fail('Invalid civilization.')
+ if(id<builtIn&&!BUILTIN_KEYS[id])fail('Civilization is not available in scenario version 1.')
+ return id<builtIn?'builtin:'+BUILTIN_KEYS[id]:'custom:'+civs[id-builtIn].key
+}
+export function canonicalScenario(input){
+ let raw
+ if(typeof input==='string'){
+  if(Buffer.byteLength(input,'utf8')>MAX_BYTES)fail('Scenario exceeds 512 KiB.')
+  try{raw=JSON.parse(input)}catch{fail('Invalid scenario JSON.')}
+  noDuplicateKeys(input)
+ }else{
+  let encoded
+  try{encoded=JSON.stringify(input)}catch{fail('Scenario must be plain JSON data.')}
+  if(!encoded||Buffer.byteLength(encoded,'utf8')>MAX_BYTES)fail('Scenario exceeds 512 KiB or is not JSON.')
+  raw=input
+ }
+ keys(raw,['format','version','name','template','rules','seats','terrain','resources'],'Scenario')
+ if(raw.format!==FORMAT)fail('Not an Age of Nukes scenario.')
+ if(raw.version!==VERSION)fail('Unsupported scenario version.')
+ const name=textOK(raw.name,80,'scenario name')
+ keys(raw.template,['map','size','seed'],'Template')
+ const template={map:choice(raw.template.map,MAP_KEYS,'map template'),size:choice(raw.template.size,SIZE_KEYS,'map size'),seed:whole(raw.template.seed,0,0x7ffffffe,'Seed')}
+ keys(raw.rules,['level','resources','era','pop','victory','minutes','reveal','speed'],'Rules')
+ const v=raw.rules
+ const rules={level:whole(v.level,0,2,'Difficulty'),resources:whole(v.resources,0,3,'Starting resources'),era:whole(v.era,0,3,'Starting era'),pop:choice(v.pop,POPS,'population limit'),victory:choice(v.victory,VICTORIES,'victory rule'),minutes:choice(v.minutes,MINUTES,'time limit'),reveal:whole(v.reveal,0,2,'Map reveal'),speed:whole(v.speed,1,2,'Match speed')}
+ if(!Array.isArray(raw.seats)||raw.seats.length<2||raw.seats.length>MAX_SEATS)fail('Scenario needs 2–12 seats.')
+ const colors=new Set();let bots=false
+ const seats=raw.seats.map((s,i)=>{
+  keys(s,['civ','team','color','bot','stock','era'],'Seat '+(i+1))
+  if(civIndex(s.civ)<0)fail('Seat '+(i+1)+' requires installed civilization '+String(s.civ).slice(0,80)+'.')
+  const team=whole(s.team,0,MAX_TEAMS,'Seat team'),color=whole(s.color,0,MAX_SEATS-1,'Seat color')
+  if(colors.has(color))fail('Every seat needs a different color.');colors.add(color)
+  if(typeof s.bot!=='boolean'||(!s.bot&&bots)||i===0&&s.bot)fail('Human seats must come first, beginning with seat 1.')
+  if(s.bot)bots=true
+  if(s.stock!==null&&(!Array.isArray(s.stock)||s.stock.length!==5))fail('Seat stock must be null or five resource amounts.')
+  const stock=s.stock===null?null:s.stock.map(n=>whole(n,0,100000,'Starting stock'))
+  const era=s.era===null?null:whole(s.era,0,3,'Seat era')
+  return {civ:s.civ,team,color,bot:s.bot,stock,era}
+ })
+ const n=mapEdge({map:MAP_KEYS.indexOf(template.map),size:SIZE_KEYS.indexOf(template.size),players:seats})
+ if(!Array.isArray(raw.terrain)||raw.terrain.length>MAX_RUNS)fail('Too many terrain runs.')
+ let cells=0
+ const terrain=raw.terrain.map(row=>{
+  if(!Array.isArray(row)||row.length!==4)fail('A terrain run needs x, y, length and brush.')
+  const x=whole(row[0],0,n-1,'Terrain x'),y=whole(row[1],0,n-1,'Terrain y'),length=whole(row[2],1,n-x,'Terrain run length'),brush=choice(row[3],Object.keys(BRUSHES),'terrain brush')
+  cells+=length;if(cells>MAX_CELLS)fail('Terrain painting exceeds 65,536 cells.')
+  return [x,y,length,brush]
+ }).sort((a,b)=>a[1]-b[1]||a[0]-b[0])
+ const merged=[]
+ for(const row of terrain){
+  const last=merged.at(-1)
+  if(last&&last[1]===row[1]){
+   const end=last[0]+last[2]
+   if(row[0]<end)fail('Terrain runs overlap.')
+   if(row[0]===end&&last[3]===row[3]){last[2]+=row[2];continue}
+  }
+  merged.push(row)
+ }
+ if(!Array.isArray(raw.resources)||raw.resources.length>MAX_RESOURCES)fail('Too many resource additions.')
+ const seen=new Set()
+ const resources=raw.resources.map(row=>{
+  if(!Array.isArray(row)||row.length!==4)fail('A resource addition needs x, y, type and stock.')
+  const x=whole(row[0],1,n-2,'Resource x'),y=whole(row[1],1,n-2,'Resource y'),kind=choice(row[2],Object.keys(RESOURCES),'resource type'),stock=whole(row[3],1,20000,'Resource stock')
+  const cell=x+y*n;if(seen.has(cell))fail('Resource additions overlap.');seen.add(cell)
+  return [x,y,kind,stock]
+ }).sort((a,b)=>a[1]-b[1]||a[0]-b[0])
+ const scenario={format:FORMAT,version:VERSION,name,template,rules,seats,terrain:merged,resources}
+ const canonical=JSON.stringify(scenario)
+ if(Buffer.byteLength(canonical,'utf8')>MAX_BYTES)fail('Scenario exceeds 512 KiB.')
+ const hash=createHash('sha256').update(canonical).digest('hex')
+ return {scenario,canonical,hash,n}
+}
+export const scenarioHumans=s=>s.seats.filter(p=>!p.bot).length
+export const scenarioOptions=s=>({map:MAP_KEYS.indexOf(s.template.map),size:SIZE_KEYS.indexOf(s.template.size),mode:0,...s.rules,cheats:false,
+ seats:s.seats.map(({civ,team,color,bot})=>({civ:civIndex(civ),team,color,bot}))})
+function memberNames(players){
+ const names=new Map()
+ for(const p of players)names.set(p.name,(names.get(p.name)||0)+1)
+ const used=new Map()
+ for(const p of players)if(names.get(p.name)>1){const n=(used.get(p.name)||0)+1;used.set(p.name,n);p.name+=' '+n}
+ return players
+}
+export function scenarioRoom(input,{watch=false,seat=0,name='Commander',server=null,members=null}={}){
+ const {scenario:s,hash}=canonicalScenario(input),options=scenarioOptions(s),online=!!server
+ whole(seat,0,s.seats.length-1,'Playtest seat')
+ if(online&&(!Array.isArray(members)||members.length!==scenarioHumans(s)||members.length<2||watch))fail('All designated human seats must be filled before starting the scenario.')
+ const players=memberNames(options.seats.map((v,i)=>{
+  const bot=online?v.bot:watch||i!==seat
+  const label=bot?nations[v.civ][0]:online?members[i]?.name:name
+  return {name:typeof label==='string'&&label.trim()?label.trim().slice(0,24):'Commander',civ:v.civ,color:v.color,team:v.team,bot}
+ }))
+ if(online&&(typeof server.code!=='string'||!server.code||server.code.length>128||!Number.isFinite(server.start)||server.start<0))fail('Invalid scenario room start.')
+ const {seats,...rules}=options
+ return {...online?{code:server.code,start:server.start}:{},...rules,seats,players,watch:!online&&watch,seed:s.template.seed,peace:s.rules.level===0,hard:s.rules.level===2,
+  scenario:s,scenarioHash:hash,setup:encodeRoom(options)}
+}
+// World always rechecks the canonical data and its fixed room setup, not
+// just a client-provided digest. The ordinary path never calls this.
+export function checkScenarioRoom(room){
+ const {scenario:s,hash}=canonicalScenario(room.scenario),options=scenarioOptions(s)
+ if(room.scenarioHash!==hash)fail('Scenario content does not match its digest.')
+ for(const k of ['map','size','mode','level','resources','era','pop','victory','minutes','reveal','speed','cheats'])if(room[k]!==options[k])fail('Scenario room rules do not match the file.')
+ if(room.seed!==s.template.seed||room.peace!==(s.rules.level===0)||room.hard!==(s.rules.level===2))fail('Scenario seed or difficulty changed.')
+ if(['city','front','stress','conquest','regicide','deathMatch','god','handicaps','seatWorkers','seatEras','depositAbundance','gatherPace','secondaryDeadline','aiTargets'].some(k=>room[k]))fail('Scenario cannot be combined with a different opening or override.')
+ if(!Array.isArray(room.players)||room.players.length!==s.seats.length)fail('Scenario seat count changed.')
+ for(const [i,p] of room.players.entries()){
+  const v=options.seats[i]
+  if(!p||p.civ!==v.civ||p.team!==v.team||p.color!==v.color||typeof p.bot!=='boolean'||room.code&&p.bot!==v.bot)fail('Scenario seat '+(i+1)+' changed.')
+ }
+ if(room.code&&(room.watch||scenarioHumans(s)<2)||!room.code&&(room.watch?room.players.some(p=>!p.bot):room.players.filter(p=>!p.bot).length!==1))fail('Scenario player mode changed.')
+ room.scenario=s
+ return s
+}
+// Dedicated room-title marker: not a normal packed room code. The first
+// 160 bits of SHA256 fit in the relay's immutable 48-character title even
+// with installed civ packs. The full digest is verified in a chat line.
+const HASH=/^[a-f0-9]{64}$/
+export function hashPrefix(hash){
+ if(typeof hash!=='string'||!HASH.test(hash))fail('Invalid scenario digest.')
+ return Buffer.from(hash.slice(0,40),'hex').toString('base64url')
+}
+const MARK='!'
+export function scenarioTitle(build,civMark,hash,name){
+ const start=roomToken(build,civMark)+' '+MARK+hashPrefix(hash)+' '
+ const budget=ROOM_TITLE_LIMIT-start.length
+ if(budget<1)fail('Scenario title cannot fit in the lobby.')
+ let title=''
+ for(const {segment} of new Intl.Segmenter('en',{granularity:'grapheme'}).segment(textOK(name,80,'scenario name'))){
+  if(title.length+segment.length>budget)break
+  title+=segment
+ }
+ return start+(title.trimEnd()||'Map'.slice(0,budget))
+}
+export function readScenarioTitle(title,build,civMark=''){
+ const start=roomToken(build,civMark)+' '+MARK
+ if(typeof title!=='string'||title.length>ROOM_TITLE_LIMIT||!title.isWellFormed()||/[\u0000-\u001f\u007f]/.test(title)||!title.startsWith(start))return null
+ const end=title.indexOf(' ',start.length),prefix=title.slice(start.length,end),name=title.slice(end+1)
+ if(end<0||!(/^[A-Za-z0-9_-]{27}$/).test(prefix)||Buffer.from(prefix,'base64url').length!==20||Buffer.from(prefix,'base64url').toString('base64url')!==prefix||!name||name.trim()!==name)return null
+ return {prefix,name}
+}
+export const scenarioAnnouncement=hash=>'!scenario-v1 '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
+export function announcedHash(chat,prefix){
+ const hashes=new Set()
+ for(const line of Array.isArray(chat)?chat:[]){
+  const m=typeof line==='string'&&line.match(/^.*: !scenario-v1 ([a-f0-9]{64})$/)
+  if(m&&hashPrefix(m[1])===prefix)hashes.add(m[1])
+ }
+ if(hashes.size>1)fail('Conflicting full scenario digests were announced. Rehost the room.')
+ return hashes.size===1?[...hashes][0]:null
+}
+export const cleanScenarioChat=chat=>Array.isArray(chat)?chat.filter(line=>typeof line!=='string'||!/^.*: !scenario-v1 [a-f0-9]{64}$/.test(line)):[]

@@ -24,6 +24,8 @@ var chart_age=1.
 var dash_view=[]
 var ui=Control.new()
 var scenario_editor:Control
+var scenario_playtest_editor:Control
+var scenario_playtest_hash=""
 var scenario_serial=0
 var vis
 var db
@@ -404,15 +406,31 @@ func network():
 # The last item of a short row refers to a full row in this packet.
 # Restore independent arrays before handing the snapshot to motion or UI.
 func expand_units(rows,width):
+ # Full rows may carry a private optional extension. References may only
+ # point backwards to a full common-width template of the same kind/seat.
+ # Validate the entire packet before changing any shared array.
+ if not rows is Array or width<4:return false
+ for i in rows.size():
+  var row=rows[i]
+  if not row is Array or row.size()<4:return false
+  if row.size()>=width:continue
+  var index=row.back()
+  if not (index is int or index is float) or not is_finite(index) or index!=floor(index) or index<0 or index>=i:return false
+  var source=rows[int(index)]
+  if not source is Array or source.size()!=width or source[1]!=row[1] or source[2]!=row[2]:return false
  for row in rows:
   if row.size()<width:
    var source=rows[int(row.pop_back())]
    row.append_array(source.slice(row.size(),width,1,true))
+ return true
 
 func receive(p):
  frame_packets+=1
  if p.has("scenario_result"):
   if is_instance_valid(scenario_editor):scenario_editor.receive(p)
+  return
+ if p.has("unitWidth") and not expand_units(p.get("units",[]),int(p.unitWidth)):
+  push_warning("Ignoring malformed compact snapshot")
   return
  if p.has("error") and rejoining:
   # The match could not be rejoined. Back to the menu, saying why.
@@ -478,7 +496,7 @@ func receive(p):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
-  scenario_editor=null
+  park_scenario_playtest(p)
   session=p
   desk.reset()
   rejoining=false
@@ -554,7 +572,6 @@ func receive(p):
   else:
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
-  if p.has("unitWidth"):expand_units(p.units,int(p.unitWidth))
   state=p
   lap("")
   # Units that did not change keep the very same row.
@@ -1564,6 +1581,46 @@ func open_scenario_editor():
 func close_scenario_editor():
  scenario_editor=null
  home()
+
+func discard_scenario_playtest():
+ if is_instance_valid(scenario_playtest_editor):scenario_playtest_editor.queue_free()
+ scenario_playtest_editor=null
+ scenario_playtest_hash=""
+
+func park_scenario_playtest(packet):
+ # An init is a new concrete session. Only the editor's own exact local
+ # Playtest/Watch request can arm return; ordinary/online/mismatched sessions
+ # do not inherit an old authoring screen.
+ discard_scenario_playtest()
+ if page=="scenario" and is_instance_valid(scenario_editor) and scenario_editor.matches_playtest(packet):
+  scenario_playtest_editor=scenario_editor
+  scenario_playtest_hash=str(packet.scenarioHash)
+  scenario_playtest_editor.park_for_playtest()
+  scenario_playtest_editor.reparent(self,false)
+ scenario_editor=null
+
+func can_return_to_scenario_editor():
+ return page=="game" and is_instance_valid(scenario_playtest_editor) and not session.get("online",true) and scenario_playtest_hash!="" and session.get("scenarioHash","")==scenario_playtest_hash
+
+func restore_scenario_playtest():
+ var editor=scenario_playtest_editor
+ scenario_playtest_editor=null
+ scenario_playtest_hash=""
+ if not is_instance_valid(editor):home();return
+ desk.reset()
+ chatting=false
+ match_msg=""
+ lobby={}
+ opening=false
+ from_setup=false
+ status=""
+ vis.reset()
+ clear()
+ page="scenario"
+ scenario_editor=editor
+ editor.reparent(ui,false)
+ editor.resume_after_playtest()
+ hud.queue_redraw()
 
 func home():
  if civs_waiting:
@@ -2769,6 +2826,7 @@ func request(action,args={}):
  if action=="set":table_base=args.options
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
+ var return_to_editor=can_return_to_scenario_editor()
  results_tab=-1
  send({"op":"reset"})
  showing_menu=false
@@ -2777,7 +2835,8 @@ func leave():
  dragging=false
  pan=false
  minimoving=false
- home()
+ if return_to_editor:restore_scenario_playtest()
+ else:discard_scenario_playtest();home()
 func leave_room():
  send({"op":"reset"})
  open_lobby()
@@ -3443,7 +3502,7 @@ func refresh():
   button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
   button("Sound   "+("On" if sound else "Off"),x,y+111,308,36,func():sound=not sound;desk.cue.reset();save_profile();refresh())
   button("Economy alerts   "+("On" if economy_needs_on else "Off"),x,y+153,308,36,func():set_economy_needs(not economy_needs_on))
-  button("Return to menu" if finished or not session.online else "Resign match",x,y+195,308,41,end_match)
+  button("Return to editor" if can_return_to_scenario_editor() else "Return to menu" if finished or not session.online else "Resign match",x,y+195,308,41,end_match)
   return
  if finished:
   set_place("")
@@ -3456,7 +3515,7 @@ func refresh():
   label(result_title(),r.position.x+22,r.position.y+8,width,40,27,GOLD)
   label(result_note(),r.position.x+22,r.position.y+48,width,26,15,FADE)
   if ready:button("Results",r.end.x-342,r.position.y+21,146,43,show_results.bind(0)).tooltip_text="Match results   ·   Tab"
-  button("Leave match",r.end.x-184,r.position.y+21,164,43,end_match,true)
+  button("Return to editor" if can_return_to_scenario_editor() else "Leave match",r.end.x-184,r.position.y+21,164,43,end_match,true)
   return
  if chatting:
   var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),114 if desk.channel else 120)

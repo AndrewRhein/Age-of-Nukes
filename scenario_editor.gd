@@ -74,6 +74,12 @@ var pending={}
 var room_pending=0
 var import_pending=0
 var launch_pending=0
+# Explicit local Playtest/Watch intent survives an early acknowledgement
+# until the matching init packet, rather than any unrelated game start.
+var playtest_hash=""
+var playtest_watch=false
+var playtest_seat=0
+var playtest_expires=0
 var lobby={}
 var room_poll=1.6
 var room_panel:Panel
@@ -178,7 +184,10 @@ func _process(dt):
    if id==latest_preview and req.kind=="preview":set_notice("Preview timed out. Select Validate to retry. Your edits are still here.",WARN)
    if id==import_pending:import_pending=0;set_notice("Import timed out. Current draft unchanged.",WARN)
    if id==room_pending:room_pending=0;set_notice("Scenario room request timed out. Try again.",WARN)
-   if id==launch_pending:launch_pending=0;set_notice("Playtest did not start. Retry after checking validation.",WARN)
+   if id==launch_pending:clear_playtest_request();set_notice("Playtest did not start. Retry after checking validation.",WARN)
+ if playtest_hash!="" and now>playtest_expires:
+  clear_playtest_request()
+  set_notice("Playtest did not start. Retry after checking validation.",WARN)
  refresh_controls()
 func set_notice(text,color=MUTED):
  notice=str(text);notice_color=color
@@ -303,7 +312,7 @@ func human_count():return model.config.seats.filter(func(s):return not s.bot).si
 func set_template(value,key):var c=model.config.duplicate(true);c.template[key]=value;change_config(c,true)
 func set_rule(value,key):var c=model.config.duplicate(true);c.rules[key]=value;change_config(c,false)
 func geometry():return [model.config.template.duplicate(true),model.config.seats.map(func(s):return int(s.team))]
-func draft_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0
+func draft_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or playtest_hash!=""
 func change_config(c,_geometry=false):
  if draft_locked():
   # A native signal can arrive during an async transition. Reject it and
@@ -413,7 +422,9 @@ func receive(p):
   "play":
    if id!=launch_pending:return
    launch_pending=0
-   if not p.get("ok",false):set_notice(p.get("error","Playtest failed."),WARN)
+   if not p.get("ok",false) or p.get("hash","")!=playtest_hash:
+    clear_playtest_request()
+    set_notice(p.get("error","Playtest response did not match the validated file."),WARN)
    else:set_notice("Starting validated scenario…",GOOD)
   "cache_join":
    if id!=room_pending:return
@@ -436,6 +447,7 @@ func receive(p):
  refresh_controls()
 func is_dirty():return not is_valid() or validated.hash!=saved_hash
 func request_back():
+ if playtest_hash!="":set_notice("Playtest starting; return to this editor from the match menu.",WARN);return
  if launch_pending:set_notice("Playtest is starting. Wait for the match service.",WARN);return
  if in_room():set_notice("Leave the scenario room before closing the editor.",WARN);select_tab(3);return
  if is_dirty() and (model.revision>1 or not model.terrain.is_empty() or not model.resources.is_empty()):ask("Leave without saving this scenario draft?",close)
@@ -443,11 +455,11 @@ func request_back():
 func close():stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
- var good=is_valid() and not in_room() and not launch_pending and not room_pending
+ var good=is_valid() and not draft_locked()
  save_button.disabled=not good;export_button.disabled=not good;play_button.disabled=not good;watch_button.disabled=not good;host_button.disabled=not good or human_count()<2
  import_button.disabled=draft_locked()
  library_button.disabled=draft_locked()
- validate_button.disabled=in_room() or import_pending!=0 or model.painting or launch_pending!=0
+ validate_button.disabled=draft_locked() or model.painting
  name_box.editable=not draft_locked()
  for i in tabs.size():tabs[i].disabled=in_room() and i!=3 or not in_room() and draft_locked()
  var lock_side=draft_locked() and tab!=3
@@ -466,6 +478,7 @@ func safe_name():
   elif ch in " -_" and not result.ends_with("-"):result+="-"
  return result.strip_edges().trim_suffix("-").left(48) if result.strip_edges().trim_suffix("-")!="" else "scenario"
 func write_file(path):
+ if playtest_hash!="":return false
  if not is_valid():set_notice("Validate the current draft before saving.",WARN);return false
  var f=FileAccess.open(path,FileAccess.WRITE)
  if not f:set_notice("Could not save scenario file: "+error_string(FileAccess.get_open_error()),WARN);return false
@@ -473,7 +486,7 @@ func write_file(path):
  if result!=OK or FileAccess.get_file_as_string(path)!=validated.canonical:set_notice("Scenario write failed verification.",WARN);return false
  saved_hash=validated.hash;set_notice("Saved exact validated scenario: "+path,GOOD);return true
 func save_local():
- if not is_valid():return
+ if playtest_hash!="" or not is_valid():return
  var folder="user://scenarios"
  if DirAccess.make_dir_recursive_absolute(folder)!=OK:set_notice("Could not create local scenario library.",WARN);return
  var path=folder+"/"+safe_name()+"-"+validated.hash.left(16)+".json"
@@ -495,7 +508,7 @@ func open_import():
 func choose_import_file():
  file_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;file_dialog.title="Import scenario JSON";file_dialog.popup_centered_ratio(.75)
 func open_export():
- if not is_valid():return
+ if playtest_hash!="" or not is_valid():return
  file_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE;file_dialog.title="Export exact scenario JSON";file_dialog.current_file=safe_name()+".json";file_dialog.popup_centered_ratio(.75)
 func file_selected(path):
  if file_dialog.file_mode==FileDialog.FILE_MODE_SAVE_FILE:write_file(path);return
@@ -512,9 +525,44 @@ func import_text(text,expected_hash=""):
  if not parsed.ok:set_notice(parsed.error,WARN);return
  preview_due=-1.;request_preview(parsed.scenario,true,expected_hash)
 func playtest(viewing):
- if not is_valid() or in_room() or launch_pending:return
- launch_pending=send_packet("scenario_play","play",{"scenario":validated.scenario,"watch":bool(viewing),"seat":play_seat},model.revision)
+ if not is_valid() or draft_locked():return
+ playtest_hash=validated.hash
+ playtest_watch=bool(viewing)
+ playtest_seat=play_seat
+ playtest_expires=Time.get_ticks_msec()+20000
+ preview_due=-1.
+ launch_pending=send_packet("scenario_play","play",{"scenario":validated.scenario,"watch":playtest_watch,"seat":playtest_seat},model.revision)
  set_notice("Starting exact validated scenario…",GOLD);refresh_controls()
+
+func clear_playtest_request():
+ pending.erase(launch_pending)
+ launch_pending=0
+ playtest_hash=""
+ playtest_expires=0
+
+func matches_playtest(packet):
+ return playtest_hash!="" and Time.get_ticks_msec()<=playtest_expires and not packet.get("online",true) and not packet.get("stress",false) and packet.get("scenarioHash","")==playtest_hash and bool(packet.get("watch",false))==playtest_watch and (playtest_watch or int(packet.get("seat",-1))==playtest_seat) and validated.get("hash","")==playtest_hash and validated.get("rev",-1)==model.revision
+
+func park_for_playtest():
+ # Keep the actual editor node and its bounded draft/history/preview in
+ # memory. Main owns it outside the cleared game UI; no file/profile writes.
+ clear_playtest_request()
+ pending.clear()
+ preview_due=-1.
+ latest_preview=0
+ stopped=true
+ confirmation.hide()
+ file_dialog.hide()
+ hide()
+ process_mode=Node.PROCESS_MODE_DISABLED
+
+func resume_after_playtest():
+ stopped=false
+ process_mode=Node.PROCESS_MODE_INHERIT
+ show()
+ arrange()
+ refresh_controls()
+ set_notice("Back from playtest · draft and undo history preserved.",GOOD)
 func in_room():return lobby.get("room",{}) is Dictionary and not lobby.get("room",{}).is_empty()
 func host_room():
  if not is_valid() or human_count()<2 or in_room() or room_pending:return
@@ -580,6 +628,7 @@ func key(e):
  if not e is InputEventKey or not e.pressed or e.echo:return
  if e.keycode==KEY_ESCAPE:request_back();return
  if e.keycode==KEY_F11:g.get_window().mode=Window.MODE_WINDOWED if g.get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN;return
+ if playtest_hash!="":return
  if e.ctrl_pressed and e.keycode==KEY_Z:
   if e.shift_pressed:redo()
   else:undo()

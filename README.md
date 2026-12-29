@@ -42,6 +42,10 @@ Open **Options → Edit hotkeys…** to customize five navigation and management
 
 Press **F1** (or click F1 beside the objectives) for the field manual. Its Controls, Economy, Production, Match and Watch tabs cover the current game features, including your configured keyboard shortcuts, worker management, repeat recruitment, optional market restock policies and observer bookmarks. Text wraps to the available window width and longer sections paginate automatically. Click a tab or Previous/Next, use Left/Right or Page Up/Page Down, or roll the wheel. F1 or Esc closes the manual; while it is open, navigation cannot issue a game order, modify a control group or move the camera.
 
+## Scenario builder
+
+Create and share portable versioned scenario files with generated map templates, editable terrain, neutral resources, fixed player setup and local playtest or matching-file multiplayer. See [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) for the original JSON format, validation and multiplayer import workflow.
+
 ## Shared rules and art handoff
 
 [ROSTER.md](ROSTER.md) lists every trainable unit, the operator-launched drone, the sea mine and all buildings with stable IDs, production sources and current visuals. All nations share one baseline, listed in the nations array of [engine/roster.mjs](engine/roster.mjs). [engine/doctrine.mjs](engine/doctrine.mjs) holds what each one does differently. Current numbers are provisional.
@@ -531,5 +535,7 @@ The **Economy** result tab has three sortable views: **Income** by resource, **A
 Open **Scenario Builder** from the main menu. Select a generated template, size and repeatable seed; paint land, shallow water or deep water, and place Food, Timber and Steel node additions. Left-drag paints a continuous stroke, mouse wheel zooms, and right/middle drag pans. Use the brush-size picker, connected terrain fill (bounded and atomic), and the always-visible Undo/Redo controls (Ctrl+Z/Ctrl+Y). Erase removes authored changes only; the numbered starts and other template resources are generated and cannot be repositioned or removed in v1.
 
 Players supports 2–12 seats, stable civilization keys, unique color swaps, teams, contiguous human slots, per-seat starting era and stock. Rules controls the template and normal match options. The editor shows validation feedback from the match service; only exact validated JSON can be saved, exported, playtested, watched or hosted. Import checks size and JSON format, then validates without replacing the current draft until the service accepts it. The local Library lists app-saved files and shows exact byte integrity, not a substitute for scenario validation. These are portable declarative files, not executable scripts.
+
+Local **Playtest** and **Watch test** keep your current scenario editor in memory. End the local test with **Return to editor** (in the command menu or results screen) to resume the same validated draft, unsaved changes, undo/redo history and map view. No automatic file or profile save occurs; leaving an ordinary or online match keeps its usual behavior.
 
 Online scenario rooms use the same exact SHA-256 scenario file on every participant's PC. Export and share the JSON separately from the room code; friends import and validate that file before they join. The room's scenario rules and seats stay locked. At least two human seats are required to host. Normal Single Player, Watch and Multiplayer setup preferences are not overwritten.
