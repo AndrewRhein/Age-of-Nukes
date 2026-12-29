@@ -6,6 +6,7 @@ import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} 
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
+import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 import * as districts from './districts.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
@@ -2281,6 +2282,7 @@ export class World{
  if(this.prosperity)prosperity.settle(this)
  if(!live.length)this.win=-2
  else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
+ if(this.scenarioTriggers&&this.win===-1)advanceScenarioTriggers(this)
  if(this.win!==-1||this.tick%this.interval===0)sample(this)
  }
 }

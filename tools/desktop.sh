@@ -37,6 +37,7 @@ node tools/districts_test.mjs
 node tools/objectives_test.mjs
 node tools/prosperity_test.mjs
 node tools/secondary_deadline_test.mjs
+node tools/scenario_triggers_test.mjs
 node tools/secondary_deadline_bridge_test.mjs | real time
 node tools/navigation_test.mjs
 node tools/formation_test.mjs
