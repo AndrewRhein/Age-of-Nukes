@@ -756,6 +756,8 @@ func dispatch_effects():
   var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
   var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t),"launcher":vis.launcher_length(f)}
   if session.stress:opts.stress=true
+  if f.k in ["guard","fort"] and f.has("from"):
+   opts.burst=vis.burst_socket.bind(int(f.from))
   if f.get("bomb",false):
    opts.style="bomb"
    opts.flight=.1*f.flight
@@ -1055,10 +1057,10 @@ func _process(dt):
    u[26]=[-1,-1,1,2,0][study_job]
   if k=="silo":u[14]=fposmod(visual_clock*10.,96.)
   vis.update(u,dt,visual_clock)
+  if db.types[k].get("b",false) and not vis.model_for(k,study_civ).get("flat",false):vis.objs[0].body.rotation.y=-spin
   if demo_windup>0.:
    demo_windup=maxf(0.,demo_windup-dt)
    launch_demo(k,1.-smoothstep(0.,.36,demo_windup),demo_windup==0.)
-  if db.types[k].get("b",false) and not vis.model_for(k,study_civ).get("flat",false):vis.objs[0].body.rotation.y=-spin
   vis.fx.advance(dt)
   hud.queue_redraw()
  if page in ["inspect","game"]:
@@ -2662,7 +2664,7 @@ func inspect():
  elif styles:
   button("Style %d / %d"%[vis.study_skin+1,styles.size()],size.x/2-68,size.y-77,136,44,next_style,true)
  else:
-  button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=b or not model.tip or not db.types[k].get("damage",0)
+  button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=not can_demo(k,model)
  button("Next",size.x/2+82,size.y-77,133,44,cycle.bind(1))
  button("All models",size.x-201,size.y-77,170,44,library.open)
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
@@ -2711,10 +2713,13 @@ func study(index):
  inspect()
 func cycle(j):
  study(posmod(inspect_idx+j,inspect_keys.size()))
+func can_demo(k,model):
+ return model and model.get("tip") and db.types[k].get("damage",0) and (not db.types[k].get("b",false) or model.has("trunnion"))
+
 func fire_demo():
  if not vis.objs.has(0) or demo_windup>0.:return
  var k=inspect_keys[inspect_idx]
- if not vis.model_for(k,study_civ).tip or db.types[k].get("b",false):return
+ if not can_demo(k,vis.objs[0].model):return
  if k in vis.WINDUP:
   demo_windup=.36
  else:launch_demo(k,1.)
@@ -2723,6 +2728,18 @@ func launch_demo(k,amount,release=true):
  var rig=vis.objs[0]
  var a=rig.gun if rig.model.turret else rig.yaw
  var shot={"x":0,"y":0,"k":k,"from":0,"angle":a,"seat":0,"t":inspect_firing}
+ # Sweep the shared defense through a low and a high target in the
+ # rotating study view. The coastal battery always aims at the surface.
+ if rig.model.get("emplacement",false):
+  var high=k!="coastal" and inspect_firing%2==1
+  var mark=rig.body.to_global(Vector3(5.,vis.PLANE_HEIGHT if high else .52,1.6 if inspect_firing%2 else -1.6))
+  shot.merge({"tx":mark.x,"ty":mark.z,"toAir":high,"height":mark.y})
+  vis.aim_launch(shot,amount)
+  if release:
+   var opts={"born":vis.fx.clock,"to_air":high,"launcher":vis.launcher_length(shot),"burst":vis.burst_socket.bind(0)}
+   vis.fx.fire(vis.muzzle(shot),mark,k,opts)
+   inspect_firing+=1
+  return
  if k in vis.WINDUP:vis.aim_launch(shot,amount)
  if not release:return
  var start=vis.muzzle(shot)
