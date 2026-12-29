@@ -300,7 +300,7 @@ export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(v
 export function announcedHash(chat,prefix,version=VERSION){
  const hashes=new Set()
  for(const line of Array.isArray(chat)?chat:[]){
-  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([1234]) ([a-f0-9]{64})$/)
+  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([12345]) ([a-f0-9]{64})$/)
   if(m&&Number(m[1])===version&&hashPrefix(m[2])===prefix)hashes.add(m[2])
  }
  if(hashes.size>1)fail('Conflicting full scenario digests were announced. Rehost the room.')
