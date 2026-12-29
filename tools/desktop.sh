@@ -179,6 +179,7 @@ godot --headless --script tools/fx_test.gd
 35 godot --headless -- --test=runway | bomber sortie complete | no errors
 35 godot --headless -- --test=commands | no errors
 60 godot --headless -- --test=watch | Watched match verified | no errors
+90 godot --headless --audio-driver Dummy --script tools/scenario_playability_ui_test.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/hero_card_test.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/workday_panel_test.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/build_priority_panel_test.gd | ^Pass: | no errors
