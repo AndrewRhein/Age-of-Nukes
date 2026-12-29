@@ -3487,9 +3487,12 @@ func refresh():
  var finished=over()
  if finished:chatting=false
  var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,economy_needs_on,chatting])
+ # Native menu buttons must survive asynchronous snapshots while pressed.
+ # Only a visible menu content change requires rebuilding its controls.
+ if showing_menu:tag="menu:"+str([finished,session.get("online",false),session.get("seed"),can_return_to_scenario_editor(),sound,economy_needs_on])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  # Update the banner when an ally falls, without rebuilding it for clock ticks.
- if finished and state.win==-1:tag+=result_note()
+ if not showing_menu and finished and state.win==-1:tag+=result_note()
  if tag==ui_tag:return
  ui_tag=tag
  clear()

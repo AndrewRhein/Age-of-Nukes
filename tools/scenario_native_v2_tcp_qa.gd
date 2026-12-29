@@ -1,6 +1,34 @@
 extends "res://tools/scenario_native_tcp_qa.gd"
 # V2 authoring via actual native controls/canvas and actual Node TCP runtime.
 # Same presentation-only stubs as the V1 independent audit; no public relay.
+class ReturnGame extends Game:
+ var hold_pause_ack=false
+ var pause_packets=[]
+ func receive(p):
+  if hold_pause_ack and p.has("tick") and p.get("pause",false):
+   pause_packets.append(p)
+   return
+  super.receive(p)
+ func release_pause():
+  hold_pause_ack=false
+  var packets=pause_packets.duplicate()
+  pause_packets.clear()
+  for p in packets:super.receive(p)
+
+# A local pause request can acknowledge between the native mouse down/up.
+# Hold only actual paused snapshots from the real bridge to force this race.
+func return_during_pause_ack(g,b):
+ var pt=b.get_global_rect().get_center()
+ var motion=InputEventMouseMotion.new();motion.position=pt;motion.global_position=pt;root.push_input(motion,true);await process_frame
+ var event=InputEventMouseButton.new();event.button_index=MOUSE_BUTTON_LEFT;event.position=pt;event.global_position=pt;event.pressed=true;root.push_input(event,true)
+ await process_frame
+ check(b.button_pressed and not g.state.pause,"Native Return press must precede actual pause acknowledgement")
+ check(await until(func():return not g.pause_packets.is_empty(),"actual paused snapshot"),"No actual pause acknowledgement")
+ g.release_pause()
+ await process_frame
+ check(g.state.pause and is_instance_valid(b) and b==named_button(g.ui,"Return to editor"),"Pause acknowledgement rebuilt pressed Return control")
+ event=InputEventMouseButton.new();event.button_index=MOUSE_BUTTON_LEFT;event.position=pt;event.global_position=pt;event.pressed=false;root.push_input(event,true);await process_frame
+
 func choose(picker,index):
  check(is_instance_valid(picker) and index>=0 and index<picker.item_count,"Unavailable native option")
  if is_instance_valid(picker) and index>=0 and index<picker.item_count:
@@ -48,7 +76,7 @@ func canonical_trigger(g,e,panel,text):
  return await packet(g,id)
 func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1024,600)
- var g=Game.new();root.add_child(g);g.initialize()
+ var g=ReturnGame.new();root.add_child(g);g.initialize()
  if not await until(func():return g.ready_net and g.page=="home","V2 real TCP handshake"):g.queue_free();quit(1);return
  if is_instance_valid(g.civ_files):g.civ_files.free()
  var old_profile=g.profile.duplicate(true)
@@ -159,8 +187,8 @@ func run():
   check(init.get("scenarioVersion",0)==2 and init.get("scenarioHash","")==digest and int(init.get("seat",-1))==seat and init.get("terrain","")==p.preview,"Local V2 exact selected-seat init mismatch")
   check(report.get("objectives",[]).any(func(o):return o.id=="arrival")==(seat==0),"Private objective leaked/disappeared in native selected-seat play")
   check(report.get("objectives",[]).any(func(o):return o.id=="done" and o.completedAt==5),"Public timed objective not executed")
-  g.menu();await process_frame;var b=named_button(g.ui,"Return to editor")
-  if is_instance_valid(b):await button_click(b)
+  g.hold_pause_ack=true;g.menu();await process_frame;var b=named_button(g.ui,"Return to editor")
+  if is_instance_valid(b):await return_during_pause_ack(g,b)
   else:check(false,"Missing actual Return to editor button");g.end_match()
   check(await until(func():return g.page=="scenario" and g.scenario_editor==e,"V2 return to exact editor"),"V2 returned to different editor")
   check(e.model==model and model.serialized()==data and model.past==history and e.validated.hash==digest,"V2 return lost authored city/trigger history")
