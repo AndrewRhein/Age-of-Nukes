@@ -223,7 +223,7 @@ func _select(index: int):
  # Display bounded plain-text metadata, not arbitrary rich text or scripts.
  var title=str(data.name).left(72).replace("\n"," ").replace("\r"," ")
  var map_name=str(data.template.get("map","Unknown")).left(45)
- details.text="%s\n\nMap: %s\nSize: %s\nPlayers: %d\nTerrain runs: %d\nResource nodes: %d\n\nExact SHA-256:\n%s\n%s"%[title,map_name,str(data.template.get("size","Unknown")).left(24),data.seats.size(),data.terrain.size(),data.resources.size(),result.hash.left(32),result.hash.right(32)]
+ details.text="%s\nFormat version: %d\n\nMap: %s\nSize: %s\nPlayers: %d\nTerrain runs: %d\nResource nodes: %d\n\nExact SHA-256:\n%s\n%s"%[title,int(data.version),map_name,str(data.template.get("size","Unknown")).left(24),data.seats.size(),data.terrain.size(),data.resources.size(),result.hash.left(32),result.hash.right(32)]
  open_button.disabled=false
  delete_button.disabled=false
 

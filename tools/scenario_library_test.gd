@@ -11,8 +11,8 @@ var folder=""
 func check(ok,why):
  if not ok:failures+=1;printerr(why)
 
-func content(title:String)->String:
- return JSON.stringify({"format":"age-of-nukes-scenario","version":1,"name":title,"template":{"map":"sapphire-coast","size":"small","seed":0},"seats":[{},{}],"rules":{},"terrain":[[1,1,2,"land"]],"resources":[[1,1,"food",120]]},"",false)
+func content(title:String,version=1)->String:
+ return JSON.stringify({"format":"age-of-nukes-scenario","version":version,"name":title,"template":{"map":"sapphire-coast","size":"small","seed":0},"seats":[{},{}],"rules":{},"terrain":[[1,1,2,"land"]],"resources":[[1,1,"food",120]]},"",false)
 
 func write(name:String,raw:String):
  var f=FileAccess.open(folder.path_join(name),FileAccess.WRITE)
@@ -50,6 +50,9 @@ func run():
  var raw=content("Long saved town with an exact digest and a readable title")
  var a=valid_file("town",raw)
  var b=valid_file("other",content("Other town"),true)
+ var v2=valid_file("advanced",content("Advanced town",2))
+ var v3=valid_file("roster",content("Roster town",3))
+ var unknown=valid_file("future",content("Future town",99))
  var bad="bad-"+"0".repeat(16)+".json";write(bad,content("Bad digest"))
  var unsupported=valid_file("wrong","{\"format\":\"unsupported\"}")
  var oversized=valid_file("oversized","x".repeat(Library.MAX_BYTES+1))
@@ -67,7 +70,7 @@ func run():
  check(panel.rows.is_empty(),"Ready implicitly scanned local files")
  check(not panel.setup("user://other") and not panel.setup("/tmp"),"Accepted arbitrary directory")
  check(panel.setup(folder),"Could not open scoped fixture library")
- check(panel.rows.size()==5 and not panel.rows.any(func(r):return r.name=="arbitrary.json" or r.name==link_name),"Unmanaged or symlink file listed")
+ check(panel.rows.size()==8 and not panel.rows.any(func(r):return r.name=="arbitrary.json" or r.name==link_name),"Unmanaged or symlink file listed")
  if linked:check(not panel._read(link_name).ok,"Symlink read permitted")
  choose(a)
  check(not panel.open_button.disabled and not panel.delete_button.disabled and panel.selected.hash==raw.sha256_text(),"Valid hash unavailable")
@@ -76,7 +79,9 @@ func run():
  await inspect(1920,1080)
  choose(b)
  check(panel.selected.hash==content("Other town").sha256_text(),"Full hash filename rejected")
- for bad_name in [bad,unsupported,oversized]:
+ for filename in [v2,v3]:
+  choose(filename);check(not panel.open_button.disabled and "Format version:" in panel.details.text,"Supported scenario version rejected by library")
+ for bad_name in [bad,unsupported,oversized,unknown]:
   choose(bad_name)
   check(panel.open_button.disabled and panel.delete_button.disabled and panel.selected.is_empty(),"Unsafe or invalid file became actionable")
  choose(a)
