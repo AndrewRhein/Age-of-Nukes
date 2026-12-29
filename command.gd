@@ -517,11 +517,12 @@ func priority_available(u):
 
 func order_blocked(k):
  if k in InvokerPaint.ORDERS:
-  var charter=k in ["sanctuaryCharter","sanctuaryCancel"]
+  var charter=k in ["sanctuaryCharter","sanctuaryCancel","sanctuaryArchive","sanctuaryArchiveCancel"]
   var current=InvokerPaint.selected(g,"university" if charter else "invoker")
   if not current or group.size()!=1 or not unit or int(unit[0])!=int(current[0]):return "Select one eligible local civilian site or Invoker."
   if charter:
    var s=InvokerPaint.sanctuary(current)
+   if k in ["sanctuaryArchive","sanctuaryArchiveCancel"]:return str(s.get("archive",{}).get("cancel" if k=="sanctuaryArchiveCancel" else "blocked","Unavailable"))
    return str(s.get("cancel" if k=="sanctuaryCancel" else "blocked","Unavailable"))
   var f=InvokerPaint.faith(current)
   return str(f.get("cancel","Unavailable") if k=="invokerCancel" else f.get("options",{}).get(k,{}).get("blocked","Unavailable"))
@@ -848,10 +849,13 @@ func actions():
    slots.append("sanctuaryCharter")
    var s=InvokerPaint.sanctuary(unit)
    if s.left>0:slots.append("sanctuaryCancel")
+   if s.active and s.has("archive"):
+    slots.append("sanctuaryArchive")
+    if s.archive.left>0:slots.append("sanctuaryArchiveCancel")
    title="Sanctuary"
    suffix="Open" if s.active else "Installing" if s.left>0 else "Charter"
   elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.faith(unit) and not g.over():
-   slots=["invokerHush","invokerStone","invokerCancel","stop","vision"]
+   slots=InvokerPaint.SPELLS.filter(func(k):return InvokerPaint.faith(unit).options.has(k))+["invokerCancel","stop","vision"]
    title="Invoker"
    suffix="Faith"
   elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
@@ -956,6 +960,7 @@ func actions():
   if k=="communityWorkday":active=bool(g.state.hero.workday.get("active",false))
   if installed:active=true
   if k=="sanctuaryCharter" and InvokerPaint.sanctuary(unit).get("installed",false):active=true;installed=true
+  if k=="sanctuaryArchive" and InvokerPaint.sanctuary(unit).get("archive",{}).get("installed",false):active=true;installed=true
   if k in InvokerPaint.SPELLS:
    var f=InvokerPaint.faith(unit)
    if f and f.cast and f.cast.kind==k:active=true;installed=true
@@ -966,8 +971,9 @@ func actions():
    rect(r.position.x+1,r.end.y-14,ww,13,Color("0a141ae6"))
    center(hot,r.position.x+1,r.end.y-3,ww,10,GOLD if active else IVORY)
   if installed and wing and wing.left>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(wing.left)/maxf(1.,wing.total),BLACK,GOLD)
-  if k=="sanctuaryCharter":
+  if k in ["sanctuaryCharter","sanctuaryArchive"]:
    var s=InvokerPaint.sanctuary(unit)
+   if k=="sanctuaryArchive":s=s.get("archive",{})
    if s.get("left",0)>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(s.left)/s.total,BLACK,GOLD)
   if k in InvokerPaint.SPELLS:
    var f=InvokerPaint.faith(unit)
@@ -991,13 +997,14 @@ func actions():
    txt("Faith %d / %d"%[int(f.faith),int(f.cap)],20,top+111,16,GOLD,260,TEXT)
    bar(Rect2(20,top+118,258,7),clampf(float(f.faith)/maxf(1.,f.cap),0.,1.),BLACK,InvokerPaint.INDIGO)
    if f.cast:txt("Concentrating · %.1fs left"%maxf(0.,float(f.cast.end-g.state.tick)*.1),20,top+147,13,IVORY,260,TEXT)
-   else:txt("Hush 45 · Stonewake 65 Faith · +1/s",20,top+147,13,IVORY,260,TEXT)
+   else:txt("Faith recharge +%d/s · select an invocation"%int(f.get("recharge",1)),20,top+147,13,IVORY,260,TEXT)
    return
   if title=="Sanctuary":
    var sanctum=InvokerPaint.sanctuary(unit)
-   txt("Sanctuary open · 6-tile protection" if sanctum.active else "Installing · %ds remaining"%ceili(sanctum.left*.1) if sanctum.left>0 else "Sanctuary Charter · 20s",20,top+111,14,GOLD,260,TEXT)
+   txt("Sanctuary open · %d-tile protection"%int(sanctum.radius) if sanctum.active else "Installing · %ds remaining"%ceili(sanctum.left*.1) if sanctum.left>0 else "Sanctuary Charter · 20s",20,top+111,14,GOLD,260,TEXT)
    txt("Trains one unarmed Invoker." if sanctum.active else "Cancel before opening for refund." if sanctum.left>0 else "%d Timber · %d Steel · %d Money"%[sanctum.cost[1],sanctum.cost[2],sanctum.cost[4]],20,top+133,13,IVORY,260,TEXT)
-   txt("Protects all nearby civilian sites/workers.",20,top+153,12,IVORY,260,TEXT)
+   var archive=sanctum.get("archive",{})
+   txt("Archive · %ds remaining"%ceili(archive.left*.1) if archive.get("left",0)>0 else "Archive: +2 Faith/s nearby" if archive.get("active",false) else "Exempts nearby civilian targets.",20,top+153,12,IVORY,260,TEXT)
    return
   if "wonder" in slots:
    txt(wonder_price(),20,top+117,13,GOLD,266,TEXT)
@@ -1419,6 +1426,8 @@ func stats(u,x,y,w,civ,friendly):
   elif u[15]=="build":tail="%d more sites   ·   %d queued orders"%[u[24].size(),u[30].size()]
  if friendly and k=="worker" and u.size()>34 and u[34] is Dictionary and u[34].get("hush",0)>0:
   tail="Lantern Hush: %ds · half labor; hauling normal"%ceili(u[34].hush*.1)
+ if friendly and k in ["fishing","cargo"] and u.size()>34 and u[34] is Dictionary and u[34].get("tide",0)>0:
+  tail="Tidemirror: %ds · %s"%[ceili(u[34].tide*.1),"half fishing labor" if k=="fishing" else "dock handling paused"]
  if friendly and u.size()>34 and u[34] and k in ["pipe","oil"]:
   tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
   if k=="oil" and not u[34].remaining:tail="Spent   ·   Still gives a quarter of the flow"
@@ -1631,9 +1640,13 @@ func tooltip(fields):
  if k in InvokerPaint.ORDERS:
   if k=="sanctuaryCharter":message="120 Timber · 60 Steel · 150 Money · 20s. Opens Invoker training and 6-tile protection."
   elif k=="sanctuaryCancel":message="Cancel Charter installation and refund exactly what was paid."
+  elif k=="sanctuaryArchive":message="90 Timber · 60 Steel · 180 Money · 25s. Protection radius 8; +2 Faith/s near this Archive (not cumulative)."
+  elif k=="sanctuaryArchiveCancel":message="Cancel Archive research and refund exactly what was paid."
   elif k=="invokerCancel":message="Interrupt concentration and retain all Faith."
   elif k=="invokerHush":message="45 Faith · 3s channel · range 8 · radius 4. Half worker labor for 12s, both sides. Sanctuary exempts."
   elif k=="invokerStone":message="65 Faith · 3s channel · range 8 · radius 4. Civilian completed sites lose 10% max HP, nonlethal. Both sides."
+  elif k=="invokerTide":message="55 Faith · 3s channel · range 8 · radius 4 WATER. Both sides: half fishing, delay freight handling for 18s. No cargo loss."
+  elif k=="invokerMend":message="50 Faith · 3s channel · range 8 · radius 3. Restore 10% max HP to own completed civilian sites. Sanctuary exempts."
  if k in DISTRICT_ORDERS:
   if k=="districtExchange":message="%s Money per 10 worker resources delivered here."%String.num(float(site_district(unit).get("commissionRate",1.)),3)
   var offer=site_district(unit).get("options",{}).get(k,{})
@@ -2242,7 +2255,7 @@ func activate(k,batch):
   if k in InvokerPaint.SPELLS:
    g.set_place("")
    g.intent=k
-   flash("Choose dry ground within 8 tiles. Right-click or Esc cancels.")
+   flash("Choose water within 8 tiles. Right-click or Esc cancels." if k=="invokerTide" else "Choose dry ground within 8 tiles. Right-click or Esc cancels.")
   else:order_for(int(unit[0]),"up",k,0)
   return
  if k=="invoker":
