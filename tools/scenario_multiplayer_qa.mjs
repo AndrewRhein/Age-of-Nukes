@@ -925,7 +925,9 @@ const verifySavedV4=world=>{
 }
 if(only.startsWith('v4-')){
  await runCase('v4-facility-rejoin',async()=>{
-  const p=await pair({digestAt:350})
+  const frozen=process.env.AON_SCENARIO_V4_BACKEND
+  const p=await pair({digestAt:350,...frozen?{guestBackend:resolve(frozen)}:{}})
+  if(frozen)console.log('  Cross-build V4 actual guest from frozen backend:',resolve(frozen))
   try{
    const s=scenarioV4(),expected=canonicalScenario(s)
    const reference=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'V4 actual authoring preview')
@@ -1034,6 +1036,21 @@ await runCase('ordinary-room',async()=>{
   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'ordinary host digest'),first(p.guest,v=>v.digest&&v.at===80,'ordinary guest digest')])
   assert.equal(da.digest,db.digest,'Ordinary room lockstep regressed')
   console.log('  matching actual ordinary-room digest tick80',da.digest)
+ }finally{await dispose(p)}
+})
+
+if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',async()=>{
+ const frozen=process.env.AON_SCENARIO_V4_BACKEND;assert(frozen,'Set frozen scenario core checkout')
+ const p=await pair({guestBackend:resolve(frozen)})
+ try{
+  const options={title:'New normal QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+  const opened=await p.host.ordinary('create',options)
+  assert(opened.lobby&&!opened.error)
+  const code=opened.lobby.room.code,r=p.relay.scene()
+  assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0,'Old ordinary backend listed a new ordinary room')
+  assert((await p.guest.ordinary('join',{code})).error,'Old ordinary backend joined a new ordinary room')
+  assert.equal(r.members.length,1)
+  console.log('  Frozen scenario-core ordinary 2937 bridge rejects deeper ordinary 2938 room')
  }finally{await dispose(p)}
 })
 
