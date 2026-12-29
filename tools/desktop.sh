@@ -19,6 +19,7 @@ node tools/commander_test.mjs
 node tools/islands_test.mjs
 node tools/save_test.mjs
 node tools/civilians_test.mjs
+node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
 node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
@@ -212,6 +213,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/freight_board_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civic_sites_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civic_budget_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/idle_assignment_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/airfield_traffic_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/build_finder_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors

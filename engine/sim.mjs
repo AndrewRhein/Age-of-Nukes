@@ -37,7 +37,7 @@ import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from 
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
 import {buildHousing} from './housing_planner.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
-import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
+import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
@@ -856,6 +856,7 @@ export class World{
   return
  }
  if(kind==='powerbook')return influence.act(this,p,k)
+ if(kind==='assignIdle')return assignIdle(this,p,units,k,c.target)
  if(!a)return;
  if(kind==='up'&&invoker.isOrder(k))return units.length===1&&invoker.invoke(this,p,a,k,c)
  if(kind==='go'||kind==='stop')for(const u of units)if(u.invocation?.cast)invoker.cancel(this,u)
