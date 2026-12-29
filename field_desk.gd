@@ -2,6 +2,7 @@ extends RefCounted
 const Manual=preload("res://field_manual.gd")
 const Hotkeys=preload("res://hotkeys.gd")
 const WorkerBoard=preload("res://worker_board.gd")
+const EconomyNeeds=preload("res://economy_needs.gd")
 const FreightBoard=preload("res://freight_board.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
@@ -26,6 +27,8 @@ var worker_source=null
 var worker_seat=-1
 var worker_groups=[]
 var worker_cursor={}
+var needs=EconomyNeeds.new()
+var needs_cursor={}
 var freight_source=null
 var freight_seat=-1
 var freight_data={}
@@ -56,6 +59,8 @@ func reset():
  worker_seat=-1
  worker_groups.clear()
  worker_cursor.clear()
+ needs.reset()
+ needs_cursor.clear()
  clear_freight(true)
  manual_section=0
  manual_page=0
@@ -73,6 +78,10 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1:
+  needs.reset()
+  needs_cursor.clear()
+  if page=="needs" and (packet.get("dead",false) or int(packet.get("win",-1))!=-1):page="";regions.clear()
  if packet.has("correction") or packet.get("dead",false) or packet.get("report",[]):
   clear_freight(true)
   if page=="freight":
@@ -125,6 +134,10 @@ func toggle(mode):
  if page=="build":close_finder_input()
  if mode=="build" and page!="build":g.set_place("")
  if mode in ["workers","freight"] and not workers_available():return
+ if mode=="needs" and page!="needs" and not needs_available():return
+ if mode=="needs" and page!="needs":
+  g.set_place("")
+  refresh_needs()
  if mode=="workers" and page!="workers":
   g.set_place("")
   worker_source=null
@@ -276,6 +289,7 @@ func mouse(e):
     "page":toggle(action[1])
     "worker_select":choose_workers(int(action[1]),false)
     "worker_locate":choose_workers(int(action[1]),true)
+    "need":choose_need(str(action[1]))
     "freight_scroll":scroll_freight(int(action[1]))
     "freight_select","freight_locate","freight_home":choose_freight(action[1],action[0],int(action[2]))
     "details":g.show_results(0)
@@ -457,6 +471,124 @@ func choose_workers(category,locate):
   g.selected=rows.map(func(u):return int(u[0]))
   g.refresh()
 
+# The passive indicator is optional; the current needs panel can always be
+# opened by the player. The command deck supplies counts from its existing
+# snapshot pass; an explicit panel open or click freshly checks own rows.
+func needs_available():
+ return g.has_method("economy_needs_allowed") and g.economy_needs_allowed()
+
+func needs_price()->Array:
+ var quote=g.state.get("researchPrices",{}).get("worker")
+ if quote is Array:return quote
+ var prices=g.db.get("types",{}).get("worker",{}).get("prices",[])
+ var players=g.session.get("players",[])
+ var owner=int(g.session.get("seat",-1))
+ if prices is Array and owner>=0 and owner<players.size():
+  var civ=int(players[owner].get("civ",-1))
+  if civ>=0 and civ<prices.size() and prices[civ] is Array:return prices[civ]
+ return []
+
+func observe_needs(data:Dictionary):
+ if not needs_available():needs.reset();return
+ if needs.seat!=int(g.session.seat):needs_cursor.clear()
+ needs.update(data,g.state,int(g.session.seat),int(g.session.get("popLimit",0)),needs_price(),g.state.has("correction"))
+
+func refresh_needs():
+ if not needs_available():needs.reset();return
+ observe_needs(EconomyNeeds.collect(g.units,int(g.session.seat)))
+
+func needs_badge()->int:
+ if not needs_available() or not g.economy_needs_on or needs.seat!=int(g.session.seat):return 0
+ return needs.badge
+
+func choose_need(key):
+ if page!="needs" or not needs_available():return
+ refresh_needs()
+ var info=needs.current
+ if key=="capacity":
+  if not info.full:return
+  if info.match_cap:
+   toggle("workers")
+   return
+  var candidates=EconomyNeeds.matching(g.units,int(g.session.seat),EconomyNeeds.HOUSING)
+  if candidates.is_empty():
+   candidates=EconomyNeeds.matching(g.units,int(g.session.seat),EconomyNeeds.IDLE)
+   if candidates.is_empty():candidates=EconomyNeeds.matching(g.units,int(g.session.seat),EconomyNeeds.WORKER)
+  if candidates.is_empty():return
+  var id=g.deck.choose_next(candidates,needs_cursor.get(key,0))
+  needs_cursor[key]=id
+  toggle("needs")
+  g.deck.focus_id(id)
+  return
+ if not key in ["idle","blocked","exit","supplies"] or not info.get(key,0):return
+ var bits={"idle":EconomyNeeds.IDLE,"blocked":EconomyNeeds.BLOCKED,"exit":EconomyNeeds.EXIT,"supplies":EconomyNeeds.SUPPLIES}[key]
+ var rows=EconomyNeeds.matching(g.units,int(g.session.seat),bits)
+ if rows.is_empty():return
+ if key=="idle":
+  toggle("needs")
+  g.set_place("")
+  g.selected=rows.map(func(u):return int(u[0]))
+  g.refresh()
+ else:
+  var id=g.deck.choose_next(rows,needs_cursor.get(key,0))
+  needs_cursor[key]=id
+  toggle("needs")
+  g.deck.focus_id(id)
+
+func needs_panel():
+ if not needs_available():
+  page="";regions.clear();needs.reset()
+  return
+ if needs.current.is_empty() or needs.seat!=int(g.session.seat):refresh_needs()
+ var info=needs.current
+ var w=minf(832.,g.size.x-32.)
+ var height=354.
+ var x=floorf((g.size.x-w)*.5)
+ var y=floorf((g.size.y-height)*.5)
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(x,y,w,height,INK)
+ g.hud.draw_rect(Rect2(x,y,w,height),LINE,false,1.)
+ g.box(x,y,w,2,GOLD)
+ x+=18
+ w-=36
+ label("Economy needs",x,y+37,250,GOLD,27,TITLE)
+ button(Rect2(x+w-239,y+12,112,28),"Workforce",["page","workers"])
+ button(Rect2(x+w-120,y+12,120,28),"Close Esc",["page","needs"])
+ label("Current own-seat civilian bottlenecks. Click to inspect or select; no orders are issued.",x,y+67,w,TEXT,14)
+ var cap_text="Capacity unavailable"
+ var cap_action=""
+ if info.capacity_known:
+  if info.full:
+   cap_text="%d/%d occupied · %s"%[info.used,info.cap,"match cap" if info.match_cap else "%d housing projects"%info.housing if info.housing else "housing full"]
+   if info.population:cap_text+=" · %d repeat sites waiting"%info.population
+   cap_action="Workforce" if info.match_cap else "Locate housing" if info.housing else "Select builder" if info.workers else ""
+  else:cap_text="%d slots free (%d/%d occupied)"%[maxi(0,info.cap-info.used),info.used,info.cap]
+ var supplies="%d sites waiting for supplies"%info.supplies if info.supplies else "No reported shortage"
+ if info.supplies and not info.missing.is_empty():supplies="%d waiting · need %s"%[info.supplies,", ".join(info.missing)]
+ var rows=[
+  ["capacity","Housing / population",cap_text,cap_action,info.full],
+  ["idle","Idle workers","%d waiting for orders"%info.idle if info.idle else "No idle field workers","Select idle" if info.idle else "",info.idle>0],
+  ["blocked","Blocked worker routes","%d workers need a route"%info.blocked if info.blocked else "No blocked field workers","Locate next" if info.blocked else "",info.blocked>0],
+  ["exit","Worker production exits","%d government sites blocked"%info.exit if info.exit else "No blocked worker exits","Locate site" if info.exit else "",info.exit>0],
+  ["supplies","Repeat worker supplies",supplies,"Locate site" if info.supplies else "",info.supplies>0]]
+ for j in rows.size():
+  var row=rows[j]
+  var yy=y+82+j*47
+  g.box(x,yy,w,42,Color("1b3038") if row[4] else Color("10222c"))
+  g.box(x,yy,4,42,Color("f3b45f") if row[4] else LINE)
+  label(row[1],x+12,yy+26,219,GOLD if row[4] else TEXT,15)
+  # Resource shortages are normally Food only. Keep exceptionally long
+  # custom-nation quotes readable without exceeding a fixed row.
+  var text_size=13
+  var room=w-365
+  if FACE.get_string_size(row[2],HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x>room:text_size=12
+  var message=str(row[2])
+  if FACE.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x>room:
+   message="%d sites waiting for supplies"%info.supplies if row[0]=="supplies" else "%d/%d occupied · see capacity"%[info.used,info.cap]
+  label(message,x+237,yy+26,room,TEXT if row[4] else DIM,text_size)
+  if row[3]:button(Rect2(x+w-120,yy+7,112,28),row[3],["need",row[0]],false,12)
+ label("Population indicator: "+("On" if g.economy_needs_on else "Off")+" · Options or game menu changes it.",x,y+337,w,DIM,13)
+
 # The finder is a local worker menu, never a selection or construction order.
 # Recheck the first selected row, the seat, and a deployed live worker at
 # every opening and placement choice. No stale deck/group cache is trusted.
@@ -627,7 +759,8 @@ func worker_panel():
  x+=18
  w-=36
  label("Workforce",x,y+37,230,GOLD,27,TITLE)
- label("%d workers on the map"%groups[WorkerBoard.ALL].size(),x+220,y+33,w-350,TEXT,16)
+ label("%d workers on the map"%groups[WorkerBoard.ALL].size(),x+220,y+33,w-(464 if needs_available() else 350),TEXT,16)
+ if needs_available():button(Rect2(x+w-239,y+12,112,28),"Needs"+("  %d"%needs_badge() if needs_badge() else ""),["page","needs"])
  button(Rect2(x+w-120,y+12,120,28),"Close Esc",["page","workers"])
  label("Select a group with 1–0; Shift+number or Locate cycles one worker.",x,y+63,w,TEXT,14)
  label("Assignments include travel to a resource. Transported workers are not on the map.",x,y+85,w,DIM,13)
@@ -741,6 +874,9 @@ func freight_panel():
  label("Local only • Ctrl+T or Esc closes",x+w-300,y+h-18,300,DIM,13)
 
 func panel():
+ if page=="needs":
+  needs_panel()
+  return
  if page=="help":
   manual_panel()
   return
@@ -863,6 +999,7 @@ func manual_sections()->Array:
    ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."]]},
   {"name":"Economy","rows":[
    ["GATHERING","Assign workers to food, timber and steel. One farmer per field. Houses add population and taxes."],
+   ["ECONOMY NEEDS","Shift-click Population or open Needs from the workforce dashboard to inspect idle workers, housing, blocked routes and actual worker recruitment issues. The indicator is optional."],
    ["WORKFORCE","Use %s or Ctrl-click population to inspect worker groups. Select or Locate a category; neither sends an order."%Hotkeys.label(g,"workforce")],
    ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a total target of 10, 25, 50 or 100, including queued jobs. Off stops new orders; paid jobs remain."],
    ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
@@ -881,7 +1018,7 @@ func manual_sections()->Array:
    ["PROSPERITY","In this economy race, genuine deliveries, trade income, pumping and taxes count. Gifts, starting stock, refunds and market swaps do not."],
    ["ALLIES","Shift+Enter for team chat. Alt-click, Alt-right-click and Alt-Shift-click send attack, defend and help pings. The F3 panel allows supply gifts."],
    ["LOCAL SETUP","Choose starting supplies, workforce, AI growth targets and gathering pace under Handicap. Set a map seed to repeat the world; an optional secondary deadline scores standing assets if the primary goal is not met. Presets remember settings; Share setup exports a reusable code."],
-   ["DISPLAY","Change keyboard shortcuts, ground appearance, field atmosphere and health contrast in Options. These are local preferences, not game rules."]]},
+   ["DISPLAY","Change keyboard shortcuts, economy alerts, ground appearance, field atmosphere and health contrast in Options. These are local preferences, not game rules."]]},
   {"name":"Watch","rows":[
    ["SEATS","Number keys 1–0 follow seats 1–10. Shift+1 and Shift+2 follow seats 11 and 12. N advances to the next player."],
    ["CAMERA","Drag to pan, wheel to zoom, C toggles the camera director. Manual panning switches the director off; C enables it again."],

@@ -97,6 +97,7 @@ var selected=[]
 var groups={}
 var group_squads={}
 var group_strip_open=true # Local HUD preference; hotkeys always stay available.
+var economy_needs_on=true # Private, optional passive population-cell indicator.
 var mouse=Vector2.ZERO
 var hover=-1
 var dragging=false
@@ -1197,6 +1198,8 @@ func load_profile():
  sound=bool(cfg.get_value("options","sound",sound))
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
+ var needs=cfg.get_value("options","economy_needs",true)
+ economy_needs_on=needs if needs is bool else true
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
  field_atmosphere=Atmosphere.read(cfg)
  key_bindings=Hotkeys.read(cfg)
@@ -1208,6 +1211,7 @@ func save_profile():
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
  cfg.set_value("options","group_strip_open",group_strip_open)
+ cfg.set_value("options","economy_needs",economy_needs_on)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
  Atmosphere.write(cfg,field_atmosphere)
  Hotkeys.write(cfg,key_bindings)
@@ -1538,6 +1542,9 @@ func options_ui():
   set_health_contrast(i==1)
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
+ y+=43
+ label("Economy alerts",x+40,y,220,38,17,LIGHT)
+ choice(["On","Off"],0 if economy_needs_on else 1,x+280,y,220,func(i):set_economy_needs(i==0)).tooltip_text="Local population-cell indicator for persistent civilian needs. The manual needs panel remains available."
  y+=43
  label("Keyboard shortcuts",x+40,y,220,38,17,LIGHT)
  button("Edit hotkeys…",x+280,y,220,38,open_hotkeys)
@@ -2942,6 +2949,21 @@ func select_box(rect,add):
 # the selection, and pressing the number twice quickly centres the camera.
 var last_group_key=-1
 var last_group_at=-1000
+func economy_needs_allowed():
+ return page=="game" and session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1 and not session.get("stress",false)
+
+func economy_needs_collecting():
+ return economy_needs_allowed() and (economy_needs_on or desk.page=="needs")
+
+func set_economy_needs(on):
+ economy_needs_on=on
+ desk.needs.reset()
+ if page=="game":
+  deck_due=true
+  dash_age=1.
+  if state:refresh()
+ save_profile()
+
 func group_storage_allowed():
  return session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1
 
@@ -3162,7 +3184,7 @@ func refresh():
  var u=one()
  var finished=over()
  if finished:chatting=false
- var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
+ var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,economy_needs_on,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  # Update the banner when an ally falls, without rebuilding it for clock ticks.
  if finished and state.win==-1:tag+=result_note()
@@ -3171,13 +3193,14 @@ func refresh():
  clear()
  if showing_menu:
   var x=size.x/2-154
-  var y=size.y/2-110
+  var y=size.y/2-121
   label("Command menu",x,y,318,38,27,GOLD)
   if not session.online and session.has("seed"):
    button("Map seed: %d · Copy"%int(session.seed),x,y+40,308,22,func():DisplayServer.clipboard_set(str(int(session.seed))))
   button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
-  button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;desk.cue.reset();save_profile();refresh())
-  button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
+  button("Sound   "+("On" if sound else "Off"),x,y+111,308,36,func():sound=not sound;desk.cue.reset();save_profile();refresh())
+  button("Economy alerts   "+("On" if economy_needs_on else "Off"),x,y+153,308,36,func():set_economy_needs(not economy_needs_on))
+  button("Return to menu" if finished or not session.online else "Resign match",x,y+195,308,41,end_match)
   return
  if finished:
   set_place("")

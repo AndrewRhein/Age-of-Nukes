@@ -1,4 +1,5 @@
 extends RefCounted
+const EconomyNeeds=preload("res://economy_needs.gd")
 # Shared draw and hit-test layout for the desktop command panel.
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const BOLD=preload("res://ui/OpenSans-Semibold.ttf")
@@ -436,9 +437,12 @@ func update_data():
  totals=[0,0,0,0]
  hauling=[0,0,0]
  held=[[],[],[]]
+ var needs_collect=g.has_method("economy_needs_collecting") and g.economy_needs_collecting()
+ var needs_summary=EconomyNeeds.summary() if needs_collect else {}
  for u in g.units.values():
   if not g.own(u):continue
   own.append(u)
+  if needs_collect:EconomyNeeds.add(needs_summary,u,int(g.session.seat))
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
   if u[1]=="townCenter" and site_district(u).get("left",0)>0:installations.append(u)
@@ -453,6 +457,7 @@ func update_data():
      totals[r]+=1
      if u[15]=="return":hauling[r]+=u[21]
   elif u[1]!="fpv" and db.types[u[1]].category!="Civil" and not db.types[u[1]].get("b",false):troops.append(u)
+ if needs_collect:g.desk.observe_needs(needs_summary)
 func crew_resource(u):
  # A reassigned worker finishes hauling the previous resource first.
  if u[15] in ["return","blocked"] and u[21]:return int(u[22])
@@ -1990,6 +1995,7 @@ func press(e):
     g.set_place("")
     if cmd[1]==5:
      if e.ctrl_pressed and not g.watch.on():g.desk.toggle("workers")
+     elif e.shift_pressed and g.has_method("economy_needs_allowed") and g.economy_needs_allowed():g.desk.toggle("needs")
      else:g.select_all("workers")
     elif cmd[1]==3:
      if e.shift_pressed:
@@ -2223,12 +2229,14 @@ func top_strip():
  rect(0,30,w,1,FAINT)
  rect(0,31,w,1,BLACK)
  var labels=db.res+["Population"]
+ var needs_count=g.desk.needs_badge() if g.has_method("economy_needs_allowed") and g.economy_needs_allowed() else 0
  var x=5
  for j in 6:
   var width=93 if j<4 else 138 if j==4 else 105
   var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
-  var details="%d slots reserved. Click to select all workers. Ctrl-click or %s: workforce dashboard."%[s.pending,Hotkeys.label(g,"workforce")]
+  var details="%d reserved. Click: workers. Ctrl-click or %s: workforce."%[s.pending,Hotkeys.label(g,"workforce")]
+  if j==5 and g.has_method("economy_needs_allowed") and g.economy_needs_allowed():details+=" Shift-click: economy needs"+(" (%d)"%needs_count if needs_count else "")+"."
   if j==3:
    details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
    if s.breaks:details="%d pipeline gaps   ·   Shift-click to locate. Right-click a gap with builders to repair."%s.breaks.size()
@@ -2237,13 +2245,17 @@ func top_strip():
    details="Housing +%d/min   ·   Offices +%d/min   ·   Click to select."%[f.housing,f.rate-f.housing]
   var hot=pressable(r,["resource",j],["crew",j] if j<3 else ["info",labels[j],details])
   box(r,Color("32443c") if hot else Color("0c1416"))
-  border(r,Color("ff7850") if (j==3 and s.breaks) or (j<3 and held[j]) else GOLD if hot else Color("726446"))
+  border(r,Color("ff7850") if (j==3 and s.breaks) or (j<3 and held[j]) else Color("f3b45f") if j==5 and needs_count else GOLD if hot else Color("726446"))
   symbol(j if j<4 else 25 if j==4 else 4,Rect2(x+2,3,23,23))
   if j<5:
    txt(int(s.stock[j]),x+26,20,14,IVORY,44)
    rect(x+70,5,1,18,Color("68614f"))
    center(totals[j] if j<3 else "+%d"%s.flow if j==3 else "+%d/min"%s.finances.rate,x+71,19,width-74,11,GOLD)
-  else:center(pop,x+25,20,76,14,OUT if s.used+s.pending>=s.cap else IVORY)
+  else:
+   center(pop,x+25,20,76,14,OUT if s.used+s.pending>=s.cap else IVORY)
+   if needs_count:
+    rect(x+16,2,13,13,Color("573d20"))
+    center(str(needs_count),x+16,12,13,10,Color("f3b45f"))
   x+=width
  var era=era_label(db.ages[int(s.era)])
  if g.session.stress:era="%d units   ·   %d FPS"%[int(s.army),Engine.get_frames_per_second()]
