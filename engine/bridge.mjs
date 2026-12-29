@@ -33,6 +33,7 @@ import {report as scenarioTriggerReport,validRegionalProgress} from './scenario_
 import {scenarioPalette} from './scenario_palette.mjs'
 import {applyScenario,ScenarioTransactionError} from './scenario_transactions.mjs'
 import {scenarioTemplates,scenarioTemplate} from './scenario_templates.mjs'
+import {scenarioTemplateOptions,configureScenarioTemplate} from './scenario_template_config.mjs'
 import {scenarioLint} from './scenario_lint.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS,ALPINE_PASS,alpinePlan} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
@@ -738,6 +739,19 @@ async function handle(m){
  if(m.op==='scenario_lint'){
   try{const value=checkedScenario(m.scenario,false,true);scenarioResult(m,'lint',{ok:true,canonical:value.canonical,hash:value.hash,report:value.report})}
   catch(e){scenarioResult(m,'lint',{ok:false,error:e.message})}
+  return
+ }
+ if(m.op==='scenario_template_options'){
+  try{scenarioResult(m,'template_options',{ok:true,...scenarioTemplateOptions(m.id)})}
+  catch(e){scenarioResult(m,'template_options',{ok:false,error:e.message})}
+  return
+ }
+ if(m.op==='scenario_template_configure'){
+  try{
+   if(w)throw Error('Leave the current match before configuring a scenario template.')
+   const selected=configureScenarioTemplate(m.id,m.parameters),value=checkedScenario(selected.canonical,true)
+   scenarioResult(m,'template_configure',{ok:true,id:m.id,parameters:selected.parameters,baseTemplateHash:selected.baseTemplateHash,canonical:value.canonical,hash:value.hash,...value.preview})
+  }catch(e){scenarioResult(m,'template_configure',{ok:false,error:e.message})}
   return
  }
  if(m.op==='scenario_templates'){
