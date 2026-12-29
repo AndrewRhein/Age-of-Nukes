@@ -1,7 +1,7 @@
 extends Control
 # Read-only catalog of actual civilian research and age advances. The graph
 # remains the place to browse all production; this reference never orders work.
-const GROUPS=["All civilian research","Age advances","Worker logistics","Food","Timber","Steel","Oil"]
+const GROUPS=["All civilian research","Age advances","Worker logistics","Food","Timber","Steel","Oil","Municipal Works"]
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const GOLD=Color("edc889")
@@ -52,7 +52,8 @@ func _ready():
  categories=OptionButton.new()
  panel.add_child(categories)
  categories.fit_to_longest_item=false
- for s in GROUPS:categories.add_item(s)
+ for s in GROUPS:
+  if s!="Municipal Works" or g.session.get("municipalWorks",false):categories.add_item(s)
  categories.item_selected.connect(func(i):category=i;signature=[];sync())
  categories.tooltip_text="Filter the research list by economic program or age advance."
  statuses=OptionButton.new()
@@ -143,6 +144,7 @@ func valid():
 func group_for(key,d):
  if key in ["ind","avi"]:return 1
  if key=="tools":return 2
+ if d.get("municipal",false):return 7 if g.session.get("municipalWorks",false) else -1
  var r=int(d.get("resource",-1))
  return r+3 if d.has("program") and r>=0 and r<=3 else -1
 func choices():
@@ -200,6 +202,7 @@ func info(key,snap):
  var req=["Epoch: "+str(deck.db.ages[clampi(int(d.get("age",0)),0,deck.db.ages.size()-1)]),"Site: "+deck.tree_name(site)]
  if d.get("requires","")!="":req.append("Requires completed "+deck.tree_name(d.requires))
  if d.get("study","")!="":req.append("Previous research: "+deck.tree_name(d.study))
+ if d.get("municipal",false):req.append("Local Standard Solo/Watch; ordinary civilian sites only.")
  elif key=="avi":req.append("Previous epoch: 2000s")
  var parts=[]
  for i in cost.size():
