@@ -2,7 +2,7 @@ import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
-import {mentorDelivery,mentorPulse,startWorkday,workdayLabor} from './hero_leadership.mjs'
+import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
@@ -449,18 +449,19 @@ export class World{
  }
  recount(){
  for(let p of this.players){p.sites={};p.residentialWings=0;p.producers=0;p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
- this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);
+ this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);const heroes=[]
  // Squad soldiers hold a share of their order's population each, added up
  // by kind and rounded up once: 15 riflemen are 10, and the fallen free theirs.
  const heads=new Map()
  const head=(p,k)=>{let n=heads.get(k);if(!n)heads.set(k,n=new Array(this.players.length).fill(0));n[p.id]++}
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
- let p=this.players[o.i];if(o.inside){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.support)continue;
+ let p=this.players[o.i];if(o.inside){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
  if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.residentialWings+=districts.residential(o);p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0))+districts.housing(o));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else if(!types[o.k].transient){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;this.army.push(o)}
  }
+ indexActiveHeroes(this.active,heroes)
  for(const [k,n] of heads){const d=types[k];n.forEach((count,i)=>{if(count)this.players[i].used+=Math.ceil(count*d.pop/d.squad-1e-9)})}
  for(const p of this.players){if(p.god)p.cap=this.pop;if(p.used>p.record.peak)p.record.peak=p.used}
  refresh(this)

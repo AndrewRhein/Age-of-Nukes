@@ -25,11 +25,23 @@ export function mentoring(w,hero){
 // Market sales, gifts, oil flow and cancelled orders cannot generate XP.
 // Partial resource piles contribute proportionally instead of rewarding the
 // number of trips. No simulation RNG is consumed.
+// Active membership is a snapshot replaced on each recount. Keep only
+// hero references in that same order; eligibility, ownership and distance
+// are still checked against the live object for every delivery. The index
+// is derived, so clones and older saves can rebuild it on demand.
+const activeHeroes=new WeakMap()
+export function indexActiveHeroes(active,heroes){activeHeroes.set(active,heroes)}
+function heroesIn(active){
+ let heroes=activeHeroes.get(active)
+ if(!heroes){heroes=active.filter(u=>u.k==='president');indexActiveHeroes(active,heroes)}
+ return heroes
+}
+
 export function mentorDelivery(w,worker){
  const p=w.players[worker.i]
  if(worker.k!=='worker'||worker.job!=='return'||worker.hp<=0||worker.inside||!(worker.cargo>0)||!p||p.dead)return 0
  if(p.heroXp>=thresholds.at(-1)&&worker.carry!==0&&worker.carry!==1)return 0
- const hero=w.active.find(u=>u.i===worker.i&&mentoring(w,u)&&close(u,worker))
+ const hero=heroesIn(w.active).find(u=>u.i===worker.i&&mentoring(w,u)&&close(u,worker))
  if(!hero)return 0
  const bonus=worker.carry===0||worker.carry===1?worker.cargo*leadership(p).stewardship/100:0
  p.heroXp=Math.min(thresholds.at(-1),(p.heroXp||0)+worker.cargo)
