@@ -9,7 +9,7 @@ const TAB_GAP=6.0
 static func measure(text,width,font,size=BODY_SIZE)->bool:
  return font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x<=width+.01
 
-static func wrap(text,width,font,size=BODY_SIZE)->Array[String]:
+static func wrap_words(text,width,font,size=BODY_SIZE)->Array[String]:
  var lines:Array[String]=[]
  var line=""
  for word in str(text).split(" ",false):
@@ -45,7 +45,7 @@ static func calculate(size:Vector2,sections:Array,font)->Dictionary:
   var current=[]
   var used=0.
   for entry in section.rows:
-   var lines=wrap(entry[1],text_width,font)
+   var lines=wrap_words(entry[1],text_width,font)
    # A long item can continue on a second page rather than exceed the
    # viewport. At the supported desktop minimum ordinary rows fit whole.
    var max_lines=maxi(1,floori((body.size.y-ROW_PADDING)/line_height))

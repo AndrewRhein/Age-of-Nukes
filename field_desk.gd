@@ -162,6 +162,9 @@ func mouse(e):
   manual_release=false
   if not e.pressed:return true
  if page=="help":
+  # A resize can happen between a rendered page and its next click.
+  # Expire old hit regions before using them with the new geometry.
+  manual_layout()
   if e.pressed:
    if e.button_index==MOUSE_BUTTON_WHEEL_UP:manual_step(-1)
    elif e.button_index==MOUSE_BUTTON_WHEEL_DOWN:manual_step(1)
@@ -521,7 +524,7 @@ func manual_sections()->Array:
   {"name":"Economy","rows":[
    ["GATHERING","Assign workers to food, timber and steel. One farmer per field. Houses add population and taxes."],
    ["WORKFORCE","Use %s or Ctrl-click population to inspect worker groups. Select or Locate a category; neither sends an order."%Hotkeys.label(g,"workforce")],
-   ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a target of 10, 25, 50 or 100. Off stops new orders; paid jobs remain."],
+   ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a total target of 10, 25, 50 or 100, including queued jobs. Off stops new orders; paid jobs remain."],
    ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
    ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a trade truck to the other market; cargo vessels trade between ports."],
    ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."]]},
@@ -536,7 +539,7 @@ func manual_sections()->Array:
    ["VICTORY",victory_help()],
    ["PROSPERITY","In this economy race, genuine deliveries, trade income, pumping and taxes count. Gifts, starting stock, refunds and market swaps do not."],
    ["ALLIES","Shift+Enter for team chat. Alt-click, Alt-right-click and Alt-Shift-click send attack, defend and help pings. The F3 panel allows supply gifts."],
-   ["LOCAL SETUP","Choose starting supplies, workforce and AI growth targets under Handicap. Presets remember local match settings; Share setup exports a reusable code."],
+   ["LOCAL SETUP","Choose starting supplies, workforce and AI growth targets under Handicap. Set a map seed to repeat the world. Presets remember settings; Share setup exports a reusable code."],
    ["DISPLAY","Change keyboard shortcuts, ground appearance and health contrast in Options. These are local preferences, not game rules."]]},
   {"name":"Watch","rows":[
    ["SEATS","Number keys 1–0 follow seats 1–10. Shift+1 and Shift+2 follow seats 11 and 12. N advances to the next player."],
@@ -549,6 +552,7 @@ func manual_sections()->Array:
 func manual_layout()->Dictionary:
  var signature=[g.size,Hotkeys.bindings(g).duplicate(true),victory_help()]
  if manual_cache_key!=signature:
+  regions.clear()
   manual_cache_key=signature
   manual_cache=Manual.calculate(g.size,manual_sections(),FACE)
  return manual_cache
