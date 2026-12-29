@@ -23,13 +23,13 @@ const DIGITS='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const BASE=BigInt(DIGITS.length)
 // Room for more nations than there are. Raising it changes every code. Custom
 // civs can take it higher; everyone in the room has the same ones (engine/civs.mjs).
-const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=6,PAINT=5
+const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=7,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS]]
-// The bridge version tracks the movement rules of the underlying build.
-// Rule 4 adds Heartland while retaining the compact payload.
-// Older decoders reject the leading rule digit.
+// The bridge version identifies the full underlying build. Rule 7 includes River Valley and adds
+// a sixth base62 option digit after the explicit leading format digit.
+// Older decoders reject the leading rule digit even if the code length fits.
 const FORMAT=0n
 // Team and nation of one seat. With up to 12 nations all seats together fit in
 // one digit more than there are seats, with more they need a few extra. Every
@@ -55,7 +55,7 @@ export function normalize(o){
  const free=Array.from({length:COLORS},(_,i)=>i)
  const seats=order.map(s=>{
   const wish=whole(s.color,COLORS,-1),i=free.includes(wish)?free.indexOf(wish):0
-  return {civ:whole(s.civ,NATIONS),team:whole(s.team,MAX_TEAMS+1),color:free.splice(i,1)[0],bot:!!s.bot}
+  return {civ:whole(s.civ,nations.length),team:whole(s.team,MAX_TEAMS+1),color:free.splice(i,1)[0],bot:!!s.bot}
  })
  const near=(list,v,fallback)=>{const i=list.indexOf(v);return i<0?fallback:i}
  return {map:whole(o.map,biomes.length),size:whole(o.size,sizes.length,2),mode:near(MODES,o.mode,0),level:whole(o.level,3,1),
@@ -63,12 +63,20 @@ export function normalize(o){
   minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,cheats:o.cheats?1:0,
   humans:seats.filter(s=>!s.bot).length-1,seats}
 }
-// The leading digit separates clients that replay the same build drag
-// differently, even on the same bridge version. 0 predates queued work,
-// 1 builds cardinal walls only, 2 supports diagonal walls and gates,
-// 3 predates Heartland, and 4 predates the Prosperity race.
+// Explicit code-format/rules discriminator. Earlier builds used 0..6
+// with five option digits. This format can now grow without exceeding
+// the relay's fixed title budget; assert the whole schema fits, not just
+// the specific options somebody happened to choose.
 const RULE_DIGIT=BASE**BigInt(HEAD-1)
-const BUILD_RULES=5n
+const BUILD_RULES=7n
+const OPTION_COUNT=FIELDS.reduce((n,[,size])=>n*BigInt(size),1n)
+if(OPTION_COUNT>RULE_DIGIT)throw RangeError('Room option schema exceeds the header')
+export const roomCodeInfo=Object.freeze({
+ headerDigits:HEAD,colorDigits:PAINT,ruleDigit:Number(BUILD_RULES),
+ optionCapacity:Number(RULE_DIGIT),optionCount:Number(OPTION_COUNT),
+ maxMapsWithCurrentRules:Number(RULE_DIGIT/(OPTION_COUNT/BigInt(biomes.length))),
+ seatWidths:Object.freeze(WIDTHS.slice())
+})
 export function encode(o){
  const v=normalize(o)
  const options=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
@@ -99,17 +107,53 @@ export function parse(code){
  if(count<0)return null
  let pack=read(tail)
  for(let i=0;i<count;i++){marks.unshift(Number(pack%SEAT));pack/=SEAT}
- if(pack)return null
+ if(pack||marks.some(m=>m%NATIONS>=nations.length))return null
  const humans=v.humans+1
  if(humans>marks.length)return null
  let paint=read(code.slice(HEAD,HEAD+PAINT))
  const picks=[]
  for(let i=COLORS-1;i>=0;i--){picks[i]=Number(paint%BigInt(COLORS-i));paint/=BigInt(COLORS-i)}
- if(paint)return null
+ if(paint||picks.slice(count).some(Boolean))return null
  const free=Array.from({length:COLORS},(_,i)=>i),colors=picks.map(at=>free.splice(at,1)[0])
  return {map:v.map,size:v.size,mode:MODES[v.mode],level:v.level,resources:v.resources,era:v.era,pop:POPS[v.pop],
   victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,cheats:!!v.cheats,
   seats:marks.map((m,i)=>({civ:m%NATIONS,team:Math.floor(m/NATIONS),color:colors[i],bot:i>=humans}))}
+}
+// The relayed name is limited to 48 UTF-16 code units. The canonical
+// AoNYYYYMMDDbb build identifier remains readable in source/logs; only its
+// decimal suffix is represented in six base62 digits on the wire. The x
+// marker is disjoint from all previous numeric AoN prefixes. A single fixed
+// width digest segment (or none) retains installed-civ compatibility.
+export const ROOM_TITLE_LIMIT=48
+export function roomToken(build,civMark=''){
+ if(typeof build!=='string'||!/^AoN[0-9]{10}$/.test(build)||typeof civMark!=='string'||!(/^(?:[a-f0-9]{4})?$/.test(civMark)))throw RangeError('Invalid PC room version')
+ return 'AoNx'+write(BigInt(build.slice(3)),6)+civMark
+}
+const segmenter=new Intl.Segmenter('en',{granularity:'grapheme'})
+function fitName(value,budget){
+ const name=String(value||'Game').toWellFormed().replace(/[\u0000-\u001f\u007f]/g,' ').trim()||'Game'
+ let fitted=''
+ for(const {segment} of segmenter.segment(name)){
+  if(fitted.length+segment.length>budget)break
+  fitted+=segment
+ }
+ return fitted.trimEnd()||'Game'.slice(0,budget)
+}
+export function roomTitle(build,civMark,options){
+ const code=encode(options),start=roomToken(build,civMark)+' '+code+' '
+ const budget=Math.min(17,ROOM_TITLE_LIMIT-start.length)
+ if(budget<1)throw RangeError('Room setup is too large for the 48-character lobby title. Use a smaller custom civilization pack.')
+ return start+fitName(options.title,budget)
+}
+export function readRoomTitle(title,build,civMark=''){
+ if(typeof title!=='string'||title.length>ROOM_TITLE_LIMIT||!title.isWellFormed()||/[\u0000-\u001f\u007f]/.test(title))return null
+ const prefix=roomToken(build,civMark)+' '
+ if(!title.startsWith(prefix))return null
+ const end=title.indexOf(' ',prefix.length)
+ if(end<0)return null
+ const code=title.slice(prefix.length,end),name=title.slice(end+1)
+ if(!name||name.length>17||name.trim()!==name||!parse(code))return null
+ return {code,name}
 }
 // The match options as World reads them, or null.
 export function decode(code){

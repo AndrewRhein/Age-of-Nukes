@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_prepass_alpha;
+#include "res://atmosphere.gdshaderinc"
 
 global uniform float map_edge;
 uniform sampler2D crops : filter_linear_mipmap, repeat_disable;
@@ -76,6 +77,6 @@ void fragment(){
  float fleck=grit(floor(ground*13.))*.065+grit(floor(ground*4.))*.07;
  float cover=smoothstep(-.08,.21,exposure-fleck);
  float light=textureLod(sight,MODEL_MATRIX[3].xz/map_edge,1.).r;
- ALBEDO=color*mix(vec3(.088,.125,.165),vec3(1.),light);
+ ALBEDO=field_tone(color)*mix(vec3(.088,.125,.165),vec3(1.),light);
  ALPHA=cover;
 }

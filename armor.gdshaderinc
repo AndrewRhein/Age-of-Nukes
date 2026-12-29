@@ -5,6 +5,7 @@
 // nearest surface of a crowd of vehicles, not every one hidden behind it.
 #include "res://damage.gdshaderinc"
 #include "res://real.gdshaderinc"
+#include "res://atmosphere.gdshaderinc"
 uniform sampler2D atlas:filter_linear_mipmap;
 uniform vec3 team;
 uniform bool blueprint=false;
@@ -113,7 +114,11 @@ void fragment(){
     look=mix(look,vec3(.045,.24,.31)+look*.18,depth_mix);
    }
 #endif
+#ifdef PORTRAIT
    ALBEDO=look;
+#else
+   ALBEDO=mark>7.5||blueprint?look:field_tone(look);
+#endif
   }else{
   float d=max(0.,dot(a,REAL_SUN));
   float shade=.585+.155*a.y+.458*d+.082*pow(d,9.);
@@ -145,7 +150,12 @@ void fragment(){
    base=mix(base,vec3(.40,.67,.81),.51);
   }
 #endif
-  ALBEDO=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
+  vec3 lit_color=base*shade*clamp(.72+h*.48,.65,1.)+grain*.049;
+#ifdef PORTRAIT
+  ALBEDO=lit_color;
+#else
+  ALBEDO=id>3.5||blueprint?lit_color:field_tone(lit_color);
+#endif
   }
  }
 }

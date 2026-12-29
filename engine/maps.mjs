@@ -4,7 +4,8 @@
 // twelve) gets a ring of starts spaced evenly by angle, each moved to the
 // best nearby land, with shared features copied to every gap of the ring.
 import {islandMap,islandStarts,islandHeight,TEAM_ISLANDS} from './islands.mjs'
-export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate']
+export const RIVER_VALLEY=12
+export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate','temperate']
 // A map size is the edge of the square battlefield in tiles. The land, the
 // starts, the shared features and the sea around them all scale with it, so
 // a small map is a small battlefield and not a small island on a large sea.
@@ -247,6 +248,21 @@ export function terrainAt(room,x,y,mid,bases,plan){
    d=99*s-Math.pow(a**6+b**6,1/6)+.8*Math.cos(u*.24)*Math.cos(v*.24)
    d=Math.min(d,Math.hypot((a-47*s)/1.3,b)-7*s+.55*Math.cos(a*.4)*Math.cos(b*.4))
   }
+  // River Valley: broad rounded banks, an S-shaped channel, and three
+  // wide natural fords. The mirrored north/south half keeps opposing
+  // starts comparable; only bend amplitude/length varies with the seed.
+  if(room.map===RIVER_VALLEY){
+   d=99*s-Math.pow(Math.abs(u)**6+Math.abs(v)**6,1/6)+.65*Math.cos(u*.24)*Math.cos(v*.24)
+   const variation=(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
+   const curve=(11+4*variation)*s*Math.sin(v/((17+5*variation)*s))+3.5*s*Math.sin(v/(8.5*s))
+   const halfWidth=(9.5+1.8*Math.cos(v/(14*s)))*s
+   const channel=Math.abs(u-curve)-halfWidth
+   // Fords are continuous dry strips at the centre and on both approaches.
+   // Even the smallest map permits broad, natural movement across the river.
+   const fordV=v+1.5*s*Math.sin(u/(8*s))
+   const ford=Math.max(10.5*s-Math.abs(fordV),8.5*s-Math.abs(Math.abs(fordV)-60*s))
+   d=Math.min(d,Math.max(channel,ford))
+  }
   // Fourfold symmetry gives the two- and four-player starts equal access.
   if(room.map===8)d=Math.min(d,Math.hypot(Math.abs(u)-24*s,Math.abs(v)-24*s)-12*s+Math.cos(u*.31)*Math.cos(v*.31))
   if(room.map===9)d=Math.min(d,Math.max(Math.abs(Math.hypot(u,v)-34*s)-6*s,7*s-Math.min(Math.abs(u),Math.abs(v))))
@@ -255,7 +271,7 @@ export function terrainAt(room,x,y,mid,bases,plan){
   if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23*s+1.7*Math.cos(u*.5))
  }
  for(const [a,b] of bases)d=Math.max(d,17-Math.hypot(x-a,y-b))
- return d
+ return room.map===RIVER_VALLEY?Math.fround(d):d
 }
 
 // Place the desert plan in all four quarters with the same cell offsets,

@@ -67,6 +67,14 @@ function leg(u,phase){
  u.path=null;u.retryAt=0;u.march=null;t.stall=0
 }
 
+// Desktop display metadata only. The foreign terminal is the last known
+// endpoint of this player's own order, not a query against the live world.
+export function freightReport(u,seat,watch=false){
+ if(u.i!==seat||u.job!=='trade'||!u.trade)return null
+ const {load,value,phase,home,partner}=u.trade
+ return {load,value,phase,...(!watch&&partner?{home,partner:{id:partner.id,i:partner.i}}:{})}
+}
+
 export function startTrade(w,u,end){
  if(!terminal(u.k,end))return false
  const valid=a=>a?.i===u.i&&a!==end&&terminal(u.k,a)

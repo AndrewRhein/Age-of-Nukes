@@ -56,9 +56,27 @@ function estimate(sites,x,y){
  }
  return best
 }
+// World.owned appends newly added objects and replaces the array when
+// removing them. Cache only the static building flag in array order; do
+// not cache ownership, completion, health, access or routes. Save/clone
+// arrays are new keys, and a building added since the last haul is visible.
+const buildingCandidates=new WeakMap()
+function dropBuildings(owned){
+ let index=buildingCandidates.get(owned)
+ if(!index||index.length>owned.length){
+  index={length:0,buildings:[]}
+  buildingCandidates.set(owned,index)
+ }
+ for(let j=index.length;j<owned.length;j++){
+  const o=owned[j]
+  if(o.b)index.buildings.push(o)
+ }
+ index.length=owned.length
+ return index.buildings
+}
 function haul(w,u,exclude){
  const sites=[]
- for(const o of w.owned){
+ for(const o of dropBuildings(w.owned)){
   if(!o.b||o===exclude||!dropFor(u,o)||!access(w,u,o))continue
   if(w.gap(u,o)<=REACH)return {o}
   sites.push({o,wide:(o.span||o.size)/2+.5,half:o.size/2+.5})
