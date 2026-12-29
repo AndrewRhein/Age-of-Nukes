@@ -3801,6 +3801,9 @@ func order(pt,id):
  attack=false
 func _unhandled_input(e):
  if is_instance_valid(guide):return
+ if page=="game" and deck and is_instance_valid(deck.research_browser):
+  deck.research_browser.remaining_key(e)
+  return
  if page=="hotkeys":return
  # Native text editing gets first refusal. Any remaining keys belong to
  # the finder, never to hotkeys, control groups, chat or field commands.
@@ -4000,6 +4003,9 @@ func finish_drag(e):
 
 func _input(e):
  if is_instance_valid(guide):return
+ if page=="game" and deck and is_instance_valid(deck.research_browser) and deck.research_browser.global_key(e):
+  get_viewport().set_input_as_handled()
+  return
  if page=="hotkeys" and e is InputEventKey and (hotkey_capture!="" or e.keycode==KEY_ESCAPE):
   capture_hotkey(e)
   get_viewport().set_input_as_handled()
