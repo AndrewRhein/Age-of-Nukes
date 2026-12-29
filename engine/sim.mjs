@@ -24,7 +24,7 @@ import * as air from './airfields.mjs'
 import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
-import {prepareRanks,marchRank,dressRanks,SPACING as SQUAD_SPACING} from './ranks.mjs'
+import {fitSquad,prepareRanks,marchRank,dressRanks,SPACING as SQUAD_SPACING} from './ranks.mjs'
 import {passing,STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
@@ -776,7 +776,10 @@ export class World{
   const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
   const plan=this.squadSlots(group,x,y,shape,origin,facing)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
   if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
-  else fit(plan,x,y,N)
+  else{
+   fit(plan,x,y,N)
+   if(c.kind==='go'&&group.length>1&&group[0].sq&&group.every(u=>u.sq===group[0].sq))fitSquad(this,plan,N)
+  }
   return plan
  }
  // Each squad in an order stands as one tight block, and the group's

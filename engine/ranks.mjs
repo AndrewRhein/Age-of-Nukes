@@ -1,10 +1,47 @@
 // Rifle ranks share a translation while the entire block has open ground.
 // Keep the ordinary pathfinder in charge of gates, bends and blocked slots.
+import {gateDoor} from './barriers.mjs'
 import {slots,fit} from './formations.mjs'
 import {clearStep,steer,face} from './traffic.mjs'
 
 export const SPACING=.76
 const round=x=>Math.round(x*10000)/10000
+
+// A destination can put one file on the opposite side of a long wall.
+// Move the whole block to nearby clear ground, keeping the requested
+// facing and spacing. Markers and queued turns use this same center.
+// Only public cliffs and the player's own structures can affect previews.
+export function fitSquad(w,plan,n){
+ const seat=plan[0].unit.i
+ const tile=(x,y)=>Math.floor(x)+n*Math.floor(y)
+ const {x,y}=plan.center
+ // Leave bridge and shoreline orders to the normal approach logic.
+ if(!w.land[tile(x,y)]||plan.some(s=>!w.land[tile(s.x,s.y)]))return
+ const clear=(x,y)=>{
+  if(x<1||y<1||x>n-1||y>n-1)return false
+  const j=tile(x,y),id=w.block[j]
+  if(!w.land[j]||id===-1)return false
+  // Ignore live traffic, foreign structures and resource depletion.
+  const b=w.ids[id]
+  return !b||b.i!==seat||b.plan||b.k==='gate'&&!b.build&&!b.locked&&gateDoor(b,j,n)
+ }
+ const fits=(dx,dy)=>clear(x+dx,y+dy)&&plan.every(s=>clear(s.x+dx,s.y+dy))
+ if(fits(0,0))return
+ // Stay on the clicked side when the center itself is open. For a
+ // blocked center, prefer the near side on ties. Give up in tight spaces.
+ const open=clear(x,y),co=Math.cos(plan.heading),si=Math.sin(plan.heading)
+ let best=Infinity,forward=Infinity,shift
+ for(let dx=-2.5;dx<=2.5;dx+=.5)for(let dy=-2.5;dy<=2.5;dy+=.5){
+  const d=dx*dx+dy*dy
+  const along=dx*co+dy*si
+  if(d>2.5**2||d>best||d===best&&along>=forward||!fits(dx,dy))continue
+  if(open&&(!clear(x+dx/3,y+dy/3)||!clear(x+2*dx/3,y+2*dy/3)))continue
+  best=d;forward=along;shift={dx,dy}
+ }
+ if(!shift)return
+ for(const s of plan){s.x+=shift.dx;s.y+=shift.dy}
+ plan.center={x:x+shift.dx,y:y+shift.dy}
+}
 
 // Test the cells under the straight leg, including both sides of corners.
 // Cache the hint for a short distance. Every actual step is still checked.

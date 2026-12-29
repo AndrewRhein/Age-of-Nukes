@@ -99,7 +99,11 @@ export function marchPath(world,u,goal,n,sea,range){
  let i=startX+n*startY
  const id=open[i],center=group.centers[id]
  const distanceSq=(goal.x-startX-.5)**2+(goal.y-startY-.5)**2
- if(!center||distanceSq<12**2)return null
+ // A slot can be close as the crow flies but a long walk around a
+ // ridge. Keep rifle ranks on their common trail until the remaining
+ // walk (handoff below) is short too. Pursuit keeps its range check.
+ const shared=u.sq&&!order.target&&!order.pursuit
+ if(!center||!shared&&distanceSq<12**2)return null
  const cost=group.cost??=new Uint16Array(n*n)
  extendField(open,n,id,center,cost,i)
  const path=[]
@@ -118,7 +122,7 @@ export function marchPath(world,u,goal,n,sea,range){
  const handoff=goal.id?range+order.width+3:Math.min(32,Math.max(Math.abs(u.dest.x-order.x),Math.abs(u.dest.y-order.y))+4)
  while(cost[i]>handoff&&(trace||path.length<8)){
   const x=i%n,y=Math.floor(i/n),tx=goal.x-x-.5,ty=goal.y-y-.5
-  if(tx*tx+ty*ty<12*12)break
+  if(!shared&&tx*tx+ty*ty<12*12)break
   // Leave unobstructed formations alone. A bend is needed only when
   // stepping straight towards the slot would leave the downhill path.
   if(trace&&!trace.bend){
