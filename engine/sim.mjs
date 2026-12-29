@@ -1464,7 +1464,9 @@ export class World{
    u.busy=ticks
  }
  if(u.job==='build'){
- if(o.build){o.build=p.god?0:o.build-1;if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(spec(p,o.k).time*T))}
+ // Custom civ build times can end between two labor ticks. Clamp the last
+ // step to zero so they complete, including a fractional timer from a save.
+ if(o.build){o.build=p.god?0:Math.max(0,o.build-1);if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+4);
