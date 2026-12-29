@@ -828,7 +828,7 @@ func actions():
     center(["Economy","Military","Defense","Roads"][i],r.position.x,top+26,tab_width,11,GOLD if page==i else IVORY if allow else FAINT)
    if finder:
     var r=Rect2(245,top+9,33,24)
-    frame(r,pressable(r,["buildFinder"],["info","Find construction   ·   Ctrl+F","Search building names, prices and availability. Select a result to place it."]))
+    frame(r,pressable(r,["buildFinder"],["info","Find construction"+("   ·   "+Hotkeys.label(g,"finder") if Hotkeys.bound(g,"finder") else ""),"Search building names, prices and availability. Select a result to place it."]))
     center("Find",r.position.x,top+26,r.size.x,11,IVORY)
    slots=construction_slots(page,not own.any(func(u):return u[1]=="hq"))
    if engineering:slots.append("orders")
@@ -2547,7 +2547,7 @@ func top_strip():
   var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
   var details="%d reserved. Click: workers. Ctrl-click or %s: workforce."%[s.pending,Hotkeys.label(g,"workforce")]
-  if j==5 and g.has_method("economy_needs_allowed") and g.economy_needs_allowed():details+=" Shift-click: economy needs"+(" (%d)"%needs_count if needs_count else "")+"."
+  if j==5 and g.has_method("economy_needs_allowed") and g.economy_needs_allowed():details+=" Shift-click: economy needs"+(" (%d)"%needs_count if needs_count else "")+(" · "+Hotkeys.label(g,"needs") if Hotkeys.bound(g,"needs") else "")+"."
   if j==3:
    details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
    if s.breaks:details="%d pipeline gaps   ·   Shift-click to locate. Right-click a gap with builders to repair."%s.breaks.size()
