@@ -3,6 +3,7 @@ import {World,types,nations,price,cell,sight,canBuild,dist} from '../engine/sim.
 import {offered} from '../engine/doctrine.mjs'
 import {formations,slots} from '../engine/formations.mjs'
 import {passing} from '../engine/traffic.mjs'
+import {CHARTER,CHARTER_TIME,sanctuary} from '../engine/invocation.mjs'
 
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
@@ -52,9 +53,28 @@ for(const a of w.players){
   assert.deepEqual(price(a,d.k),price(p,d.k))
   assert.ok(d.vision>0)
   if(d.transient||!offered(a.civ,d.k))continue
-  if(!d.b)assert.ok(w.orders({k:d.facility,b:true,i:a.id}).includes(d.k),d.name)
+  // The Invoker is the sole local fictional unit offered by an installed
+  // building service, not by a static producer. All ordinary offers retain
+  // the unchanged generic assertion. Verify the live service below.
+  if(d.k==='invoker'){
+   assert.equal(d.facility,'university');assert.equal(d.magicLocal,true)
+   assert(!w.orders({k:d.facility,b:true,i:a.id}).includes(d.k),d.name)
+  }else if(!d.b)assert.ok(w.orders({k:d.facility,b:true,i:a.id}).includes(d.k),d.name)
   else assert.ok(canBuild({k:'worker'},d))
  }
+}
+// A real completed paid Charter enables the one local civilian Invoker.
+// Ineligible seats and modes never acquire the dynamic producer offer.
+{
+ const setup={players:[{civ:3,bot:false},{civ:3,bot:false}],map:0,seed:301,mode:0}
+ const game=new World(setup,true),p=game.players[0],a=game.add(0,'university',75,75),foreign=game.add(1,'university',85,75)
+ p.stock.fill(5000);game.recount();assert(!game.orders(a).includes('invoker'))
+ assert(game.command(0,{kind:'up',what:CHARTER,ids:[a.id],x:0,y:0,target:0}));assert(!game.orders(a).includes('invoker'))
+ for(let j=0;j<CHARTER_TIME;j++)game.stepUnit(a)
+ assert(sanctuary(a)&&game.orders(a).includes('invoker')&&game.orders(a).includes('tools'))
+ foreign.sanctuaryCharter={left:0,paid:a.sanctuaryCharter.paid.slice()};assert(sanctuary(foreign)&&!game.orders(foreign).includes('invoker'))
+ const watcher=new World({...setup,watch:true},true),b=watcher.add(0,'university',75,75)
+ b.sanctuaryCharter={left:0,paid:a.sanctuaryCharter.paid.slice()};assert(sanctuary(b)&&!watcher.orders(b).includes('invoker'))
 }
 for(const category of new Set(buildings.map(d=>d.category))){
  const n=buildings.filter(d=>(d.k==='hq'?'Military':d.category)===category).length
