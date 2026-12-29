@@ -363,6 +363,8 @@ export class World{
   if(shape.turn)o.turn=shape.turn
   if(shape.diagonal)o.diagonal=shape.diagonal
  }
+ // A replacement shows just the remaining recharge in the command panel.
+ if(k==='president'&&p.strikeReady>this.tick)o.cd=p.strikeReady-this.tick
  if(k==='airport')o.angle=(o.turn||0)*Math.PI/2
  if(unfinished)o.plan=true
  if(d.sub)naval.init(o)

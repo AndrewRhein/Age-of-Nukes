@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {PlacementView} from "../engine/placement.mjs"
-import {World,types,nations} from '../engine/sim.mjs'
+import {World,types,nations,sight} from '../engine/sim.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {wildlife} from '../engine/frontier.mjs'
 const match=(map=8,civ=1)=>new World({players:[{name:'A',civ},{name:'B',civ:2}],map,seed:194},true)
@@ -43,6 +43,77 @@ w.step()
 strike(84)
 assert.equal(planes().length,2)
 console.log('Hero trains once per nation, respects sight, releases eight bombs, departs and recharges after 450 ticks')
+
+// Complete the strike itself for every national HQ, including custom packs.
+// Sensor upgrades increase personal sight. Full-map vision alone does not.
+function call(w,h,x=h.x,y=h.y,i=h.i){
+ w.command(i,{kind:'up',what:'airstrike',ids:[h.id],x:Math.round(x*100),y:Math.round(y*100)})
+}
+const support=(w,i)=>w.owned.filter(u=>u.i===i&&u.support)
+for(let civ=0;civ<nations.length;civ++){
+ const w=match(0,civ),p=w.players[0],name=nations[civ][0]
+ w.godMode(p,true)
+ const hero=()=>w.owned.find(u=>u.i===0&&u.k==='president')
+ if(!hero()){
+  w.command(0,{kind:'train',ids:[p.hq.id],what:'president'})
+  w.step()
+ }
+ const h=hero()
+ assert.equal(h.home,p.hq.id,name)
+ const sign=h.x<w.n/2?1:-1
+ const edge=h.x+sign*sight(h,p)
+ call(w,h,edge+sign*.01)
+ assert.equal(h.cd,0,name+' accepted a strike beyond personal sight')
+ p.tech.sensors=true
+ const x=h.x+sign*sight(h,p)
+ call(w,h,x,h.y,1)
+ assert.equal(h.cd,0,name+' accepted another player’s command')
+ call(w,h,x)
+ const pair=support(w,0)
+ assert.equal(pair.length,2,name)
+ assert(pair.every(u=>u.k==='heavyBomber'&&u.support.x===x&&u.support.y===h.y),name)
+ run(w,30)
+ const bombs=w.fx.filter(f=>f.bomb)
+ for(const plane of pair)assert.equal(bombs.filter(f=>f.from===plane.id).length,4,name)
+ assert.equal(h.cd,420,name)
+}
+console.log('Pass: two heavy bombers at personal sight range for all '+nations.length+' capitals')
+{
+ // A replacement normally trains in 25 seconds. Losing the hero must
+ // neither reset the 45-second timer nor start a second one at respawn.
+ const w=match(0),p=w.players[0]
+ const hero=(m,i)=>m.owned.find(u=>u.i===i&&u.k==='president')
+ const h=hero(w,0)||w.spawn(p.hq,'president')
+ const other=hero(w,1)||w.spawn(w.players[1].hq,'president')
+ w.recount()
+ call(w,h)
+ assert.equal(h.cd,450)
+ h.hp=0
+ w.step()
+ call(w,other)
+ assert.equal(support(w,1).length,2,'another seat inherited the cooldown')
+ p.stock.fill(5000)
+ w.command(0,{kind:'train',ids:[p.hq.id],what:'president'})
+ assert.equal(p.hq.q[0].k,'president')
+ run(w,80)
+ assert(!hero(w,0))
+ for(const m of [w,decode(encode(w))]){
+  run(m,360-m.tick)
+  const next=hero(m,0)
+  assert(next,'expected a replacement during the cooldown')
+  assert.equal(next.cd,450-m.tick,'retraining bypassed the strike cooldown')
+  call(m,next)
+  assert.equal(support(m,0).length,0)
+  run(m,449-m.tick)
+  assert.equal(next.cd,1)
+  call(m,next)
+  assert.equal(support(m,0).length,0)
+  m.step()
+  call(m,next)
+  assert.equal(support(m,0).length,2)
+ }
+}
+console.log('Pass: replacement strike recharges on the original tick across save and reload')
 for(const map of [8,9,10]){
  const w=match(map)
  assert(w.cliffs.length>1)

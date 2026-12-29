@@ -129,8 +129,11 @@ function strike(w,u,d,v){
  }
 }
 export function callStrike(w,a,x,y){
- if(a.cd||!Number.isFinite(x+y)||distance(a,{x,y})>sight(a,w.players[a.i]))return w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.')
+ const p=w.players[a.i]
+ if(a.cd||p.strikeReady>w.tick||!Number.isFinite(x+y)||distance(a,{x,y})>sight(a,p))return w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.')
+ // The sortie belongs to this player even if the hero is lost mid-flight.
  a.cd=450
+ p.strikeReady=w.tick+a.cd
  const heading=Math.atan2(y-w.n/2,x-w.n/2)
  const start=step({x,y},heading,-19)
  for(const flank of [-1,1]){
