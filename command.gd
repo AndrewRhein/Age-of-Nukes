@@ -318,7 +318,7 @@ func icon(k,r,civ=-1,dim=false):
   icon("worker",r,civ,dim)
   var target=int(site_recruitment(unit).get("target",0))
   rect(r.end.x-43,r.position.y+1,43,13,Color("183a3eea"))
-  center("AUTO "+(str(target) if target else "OFF"),r.end.x-43,r.position.y+11,43,9,GOLD if target else FADE)
+  center("AUTO "+(str(target) if target else "OFF"),r.end.x-43,r.position.y+11,43,9,GOLD if target else FAINT)
   return
  if k in DISTRICT_ORDERS:
   icon({"districtHousing":"home","districtExchange":"market","districtCancel":"cancel"}[k],r,civ,dim)
@@ -764,7 +764,7 @@ func actions():
   var over=pressable(r,["do",k],[k,disabled,hot],true)
   var active=g.place==k or g.attack and k=="attack" or g.choosing_rally and k=="rally" or k in SHAPES and k==shape or g.intent==k or g.intent=="guard" and k=="guardUnit" or g.intent=="mine" and k=="layMine" or unit and unit[28]==k or k=="vision" and g.show_vision
   if k=="repeatWorkers" and site_recruitment(unit).get("target",0)>0:active=true
- var wing=site_district(unit) if k in DISTRICT_CHOICES else {}
+  var wing=site_district(unit) if k in DISTRICT_CHOICES else {}
   var installed=not wing.is_empty() and wing.kind==k
   if installed:active=true
   frame(r,over,active)
