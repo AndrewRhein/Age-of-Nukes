@@ -406,13 +406,29 @@ func network():
 # The last item of a short row refers to a full row in this packet.
 # Restore independent arrays before handing the snapshot to motion or UI.
 func expand_units(rows,width):
+ # Full rows may carry a private optional extension. References may only
+ # point backwards to a full common-width template of the same kind/seat.
+ # Validate the entire packet before changing any shared array.
+ if not rows is Array or width<4:return false
+ for i in rows.size():
+  var row=rows[i]
+  if not row is Array or row.size()<4:return false
+  if row.size()>=width:continue
+  var index=row.back()
+  if not (index is int or index is float) or not is_finite(index) or index!=floor(index) or index<0 or index>=i:return false
+  var source=rows[int(index)]
+  if not source is Array or source.size()!=width or source[1]!=row[1] or source[2]!=row[2]:return false
  for row in rows:
   if row.size()<width:
    var source=rows[int(row.pop_back())]
    row.append_array(source.slice(row.size(),width,1,true))
+ return true
 
 func receive(p):
  frame_packets+=1
+ if p.has("unitWidth") and not expand_units(p.get("units",[]),int(p.unitWidth)):
+  push_warning("Ignoring malformed compact snapshot")
+  return
  if p.has("error") and rejoining:
   # The match could not be rejoined. Back to the menu, saying why.
   rejoining=false
@@ -554,7 +570,6 @@ func receive(p):
   else:
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
-  if p.has("unitWidth"):expand_units(p.units,int(p.unitWidth))
   state=p
   lap("")
   # Units that did not change keep the very same row.
