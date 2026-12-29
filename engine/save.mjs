@@ -12,6 +12,7 @@ import {World,rng} from './sim.mjs'
 import {Results} from './results.mjs'
 import {styles} from './forces.mjs'
 import {landTest} from './commander.mjs'
+import {sanitizePolicy} from './market.mjs'
 
 const CLASSES=[World,Results]
 const PLAIN=new Set([Object.prototype,Array.prototype,Map.prototype,Set.prototype,Date.prototype,null])
@@ -95,6 +96,9 @@ export function decode(bytes){
  }
  const world=fix(root)
  // The rival test closes over its player and mind: build it again.
- for(const p of world.players)if(p.mind&&minds.includes(p.mind))p.mind.rivalLand=landTest(world,p,p.mind)
+ for(const p of world.players){
+  sanitizePolicy(p)
+  if(p.mind&&minds.includes(p.mind))p.mind.rivalLand=landTest(world,p,p.mind)
+ }
  return world
 }

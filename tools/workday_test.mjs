@@ -6,6 +6,7 @@ import {brief} from '../engine/dispatch.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {clone} from '../engine/clone.mjs'
 import {Timeline} from '../engine/timeline.mjs'
+import {count as recruitmentCount} from '../engine/recruitment.mjs'
 import {report as prosperityReport} from '../engine/prosperity.mjs'
 const setup={players:[{civ:0,team:1},{civ:1,team:1},{civ:2,team:2}],seed:301,map:0}
 const w=new World(setup,true),p=w.players[0],q=w.players[1]
@@ -168,6 +169,17 @@ console.log('Pass: rank unlock, private cooldown, paid construction, 50% labor a
  for(let t=0;t<20;t++)game.step()
  assert(site.build<starting)
  assert.deepEqual(prosperityReport(game).earned,[0,0,0],'Paid construction or Workday counted as earned race income')
+ // Automatic recruitment reserves and pays normally without scoring points.
+ const government=player.hq
+ const beforeRecruit=player.stock.slice(),beforeCount=recruitmentCount(game,0)
+ const workerPrice=price(player,'worker')
+ game.command(0,{ids:[government.id],kind:'up',what:'repeatWorkers',x:0,y:0,target:10})
+ for(let t=0;t<10;t++)game.step()
+ assert.equal(recruitmentCount(game,0).queued,beforeCount.queued+1)
+ assert.equal(government.q[0].k,'worker')
+ assert.deepEqual(player.stock,beforeRecruit.map((n,i)=>n-(workerPrice[i]||0)))
+ assert.deepEqual(prosperityReport(game).earned,[0,0,0],'Paid repeat recruitment counted as earned race income')
+ game.command(0,{ids:[government.id],kind:'up',what:'repeatWorkers',x:0,y:0,target:0})
  // A real worker delivery remains exactly the ordinary stewardship payment.
  const {hq}=player
  leader.x=hq.x+4.5;leader.y=hq.y-1.5

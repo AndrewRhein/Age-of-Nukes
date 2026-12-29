@@ -1,7 +1,8 @@
+import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
-import {mentorDelivery,mentorPulse,startWorkday,workdayLabor} from './hero_leadership.mjs'
+import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
@@ -399,7 +400,9 @@ export class World{
  if((k==='road'||k==='bridge')&&!unfinished)this.roadVersion++
  return o
  }
- spawn(a,k){
+ spawn(a,k,probe=false){
+ // A pure probe exists only for civilian repeat recruitment.
+ if(probe&&k!=='worker')return null
  let d=types[k],z=a.size/2;
  if(air.fixed(k))return air.commission(this,a,k)
  if(d.air){
@@ -436,6 +439,7 @@ export class World{
   reachable??=exits(this,a,d.sub?'boat':k,N,layers,blockers).seen
   if(!reachable.has(j))continue
  }
+ if(probe)return true
  let u=this.add(a.i,k,x,y);u.home=a.id
  if(a.rally?.patch&&k==='worker')startPatch(this,u,a.rally)
  else if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true)
@@ -445,18 +449,19 @@ export class World{
  }
  recount(){
  for(let p of this.players){p.sites={};p.residentialWings=0;p.producers=0;p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
- this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);
+ this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);const heroes=[]
  // Squad soldiers hold a share of their order's population each, added up
  // by kind and rounded up once: 15 riflemen are 10, and the fallen free theirs.
  const heads=new Map()
  const head=(p,k)=>{let n=heads.get(k);if(!n)heads.set(k,n=new Array(this.players.length).fill(0));n[p.id]++}
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
- let p=this.players[o.i];if(o.inside){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.support)continue;
+ let p=this.players[o.i];if(o.inside){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
  if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.residentialWings+=districts.residential(o);p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0))+districts.housing(o));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else if(!types[o.k].transient){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;this.army.push(o)}
  }
+ indexActiveHeroes(this.active,heroes)
  for(const [k,n] of heads){const d=types[k];n.forEach((count,i)=>{if(count)this.players[i].used+=Math.ceil(count*d.pop/d.squad-1e-9)})}
  for(const p of this.players){if(p.god)p.cap=this.pop;if(p.used>p.record.peak)p.record.peak=p.used}
  refresh(this)
@@ -789,6 +794,7 @@ export class World{
  }
  if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civic.invoke(this,p,a,k)
  if(kind==='up'&&districts.isOrder(k))return districts.invoke(this,p,a,k)
+ if(kind==='up'&&k==='repeatWorkers'){if(units.length===1)recruitment.set(this,p,a,c.target);return}
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
@@ -804,7 +810,7 @@ export class World{
  }else if(kind==='cancel'&&a.b&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
- let [q]=a.q.splice(slot,1);(q.paid||price(p,q.k)).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v});this.recount()
+ let [q]=a.q.splice(slot,1);recruitment.canceled(this,a,q);(q.paid||price(p,q.k)).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v});this.recount()
  }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
  if(k==='hq'&&p.hq.hp>0)return this.note(i,'You already have a headquarters or a reserved site.')
@@ -854,7 +860,9 @@ export class World{
     // flying come home and stay.
     for(const u of units)if(u.berths)air.standDown(this,u)
    }else if(k==='unload')for(const u of units)transport.disembark(this,u)
-   else if(a.k==='market'&&!a.build&&/^reserve[0-3]$/.test(k))market.cycleReserve(p,Number(k.at(-1)))
+   else if(a.k==='market'&&!a.build&&!a.plan&&/^reserve[0-3]$/.test(k))market.cycleReserve(p,Number(k.at(-1)))
+   else if(a.k==='market'&&!a.build&&!a.plan&&/^restock[0-3]$/.test(k))market.cycleRestock(p,Number(k.at(-1)))
+   else if(a.k==='market'&&!a.build&&!a.plan&&k==='marketFloor')market.cycleCashFloor(p)
    else if(a.k==='market'&&!a.build&&/^(buy|sell)[0-3]$/.test(k)){
     // Shift trades five lots. Every lot moves the shared price.
     const sell=k.startsWith('sell'),r=Number(k.at(-1)),lots=c.queue?5:1
@@ -2063,7 +2071,7 @@ export class World{
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  strategic.tick(this)
  if(this.tick%10===0)for(const [id,p] of this.contacts)if(this.tick>=p.until)this.contacts.delete(id)
- if(this.tick%T===0){pump(this);market.recover(this.market);market.sellSurplus(this)}
+ if(this.tick%T===0){pump(this);market.recover(this.market);market.sellSurplus(this);market.buyShortages(this)}
  // Use completed buildings at the start of this tick. Carry fractions exactly.
  for(const p of this.players)if(!p.dead){
   expireLoads(p,this.tick)
@@ -2078,6 +2086,7 @@ export class World{
  for(const p of this.players)if(p.bot&&!p.dead){civic.aidComputer(this,p);districts.aidComputer(this,p)}
  // Computer players think once every two seconds, each on its own tick.
  for(const p of this.players)if(p.bot&&!p.dead&&(this.tick+(p.id+19)*7)%20===0)this.ai(p)
+ recruitment.tick(this)
  this.indexTargets()
  resolve(this)
  arrive(this)

@@ -17,10 +17,11 @@ const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const CIVIC_POWERS=["civicRelief","civicSettlers","civicRenewal"]
+const RECRUIT_TARGETS=[0,10,25,50,100]
 const DISTRICT_CHOICES=["districtHousing","districtExchange"]
 const DISTRICT_ORDERS=["districtHousing","districtExchange","districtCancel"]
-const ORDER_NAMES={"communityWorkday":"Community Workday","districtHousing":"Residential wing","districtExchange":"Exchange wing","districtCancel":"Cancel wing","civicRelief":"Civilian relief","civicSettlers":"Invite workers","civicRenewal":"Municipal renewal","airstrike":"Bomber strike","designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
-const ORDER_INFO={"communityWorkday":"Own workers within 7 tiles: +50% civilian construction for 20s. Pauses if hero is not resting. 90s cooldown.","districtHousing":"+16 population, +60 Money/min; supports offices like two homes.","districtExchange":"Every 10 genuine worker resources delivered here earns 1 Money.","districtCancel":"Cancel this service and return its paid supplies before opening.","civicRelief":"2 civic credits • 140 Food and 100 Timber • 90s cooldown.","civicSettlers":"1–3 credits • up to 3 workers via normal exits • 120s cooldown.","civicRenewal":"3 credits • restore up to 25% health to the 4 most damaged completed civilian sites (housing, markets, resource camps, universities) • 150s cooldown.","airstrike":"Call two heavy bombers within personal sight. Recharges in 45 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
+const ORDER_NAMES={"repeatWorkers":"Repeat worker recruitment","communityWorkday":"Community Workday","districtHousing":"Residential wing","districtExchange":"Exchange wing","districtCancel":"Cancel wing","civicRelief":"Civilian relief","civicSettlers":"Invite workers","civicRenewal":"Municipal renewal","airstrike":"Bomber strike","designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
+const ORDER_INFO={"repeatWorkers":"Off / 10 / 25 / 50 / 100 workers across your economy. Paid, idle site, open exit. Shift-click off.","communityWorkday":"Own workers within 7 tiles: +50% civilian construction for 20s. Pauses if hero is not resting. 90s cooldown.","districtHousing":"+16 population, +60 Money/min; supports offices like two homes.","districtExchange":"Every 10 genuine worker resources delivered here earns 1 Money.","districtCancel":"Cancel this service and return its paid supplies before opening.","civicRelief":"2 civic credits • 140 Food and 100 Timber • 90s cooldown.","civicSettlers":"1–3 credits • up to 3 workers via normal exits • 120s cooldown.","civicRenewal":"3 credits • restore up to 25% health to the 4 most damaged completed civilian sites (housing, markets, resource camps, universities) • 150s cooldown.","airstrike":"Call two heavy bombers within personal sight. Recharges in 45 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
 const BADGES={"airstrike":"2×","operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","layMine":"MINE","superTank":"SHT","superArty":"SHA","heavyBomber":"HB","shahed":"HD","kamikaze":"KMZ","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
@@ -313,6 +314,12 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
+ if k=="repeatWorkers":
+  icon("worker",r,civ,dim)
+  var target=int(site_recruitment(unit).get("target",0))
+  rect(r.end.x-43,r.position.y+1,43,13,Color("183a3eea"))
+  center("AUTO "+(str(target) if target else "OFF"),r.end.x-43,r.position.y+11,43,9,GOLD if target else FAINT)
+  return
  if k in DISTRICT_ORDERS:
   icon({"districtHousing":"home","districtExchange":"market","districtCancel":"cancel"}[k],r,civ,dim)
   rect(r.end.x-25,r.position.y+1,25,12,Color("183a3eea"))
@@ -453,10 +460,16 @@ func wonder_price():
 func site_district(u):
  return u[34].get("district",{}) if u and u[1]=="townCenter" and u.size()>34 and u[34] is Dictionary else {}
 
+func site_recruitment(u):
+ return u[34].get("repeat",{}) if u and u[1] in ["hq","townCenter"] and u.size()>34 and u[34] is Dictionary else {}
+
 func order_blocked(k):
  if k=="communityWorkday":
   if group.size()!=1 or not hero_card_available() or not hero_rank_for(unit):return "Select your own field hero."
   return str(g.state.hero.get("workday",{}).get("blocked","Unavailable"))
+ if k=="repeatWorkers":
+  if g.watch.on() or group.size()!=1 or not unit or unit[1] not in ["hq","townCenter"] or unit[9] or not g.own(unit):return "Select your completed headquarters or town center."
+  if not site_recruitment(unit):return "Recruitment control unavailable."
  if k in DISTRICT_ORDERS:
   if g.watch.on() or group.size()!=1 or not unit or unit[1]!="townCenter" or unit[9] or not g.own(unit):return "Select your completed town center."
   return str(site_district(unit).get("options",{}).get(k,{}).get("blocked","Unavailable"))
@@ -706,6 +719,7 @@ func actions():
     slots.append_array(CIVIC_POWERS)
     var civics=g.state.civic
     suffix="Civic ◇ %d/%d"%[civics.credits,civics.cap]
+   if group.size()==1 and unit[1] in ["hq","townCenter"] and site_recruitment(unit):slots.append("repeatWorkers")
    if group.size()==1 and unit[1]=="townCenter":
     var district=site_district(unit)
     if district:
@@ -746,9 +760,9 @@ func actions():
   var k=slots[j]
   var r=Rect2(18+53*(j%5),top+36+int(j/5)*44,50,41)
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
-  var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j])
+  var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k in ["confirmStrike","wonder","communityWorkday"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS:hot=""
+  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS:hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -758,6 +772,7 @@ func actions():
   if hot.length()==1:shortcuts[hot]=k
   var over=pressable(r,["do",k],[k,disabled,hot],true)
   var active=g.place==k or g.attack and k=="attack" or g.choosing_rally and k=="rally" or k in SHAPES and k==shape or g.intent==k or g.intent=="guard" and k=="guardUnit" or g.intent=="mine" and k=="layMine" or unit and unit[28]==k or k=="vision" and g.show_vision
+  if k=="repeatWorkers" and site_recruitment(unit).get("target",0)>0:active=true
   var wing=site_district(unit) if k in DISTRICT_CHOICES else {}
   var installed=not wing.is_empty() and wing.kind==k
   if k=="communityWorkday":active=bool(g.state.hero.workday.get("active",false))
@@ -933,6 +948,11 @@ func single(u):
  var friendly=g.own(u)
  var detail=x+minf(246.,room*.385)
  var width=x+room-detail
+ # At small resolutions the ordinary portrait/details split leaves too
+ # little space for both standing policy columns. Use one compact card.
+ if friendly and u[1]=="market" and not u[9] and not g.watch.on() and g.state.get("market",{}).has("restock") and width-9<310.:
+  market_panel(u,x,y,room,true)
+  return
  var r=Rect2(x,y+50,86,82)
  var command_cargo=g.carries_command_tank(u)
  var hint="Click to center the camera."
@@ -989,37 +1009,64 @@ func single(u):
   stats(u,detail,y,width,civ,friendly)
 
 # Live prices for one lot, shared by every player in the match.
-func market_panel(u,x,y,w):
+func market_panel(u,x,y,w,compact=false):
  var m=g.state.market
- txt("Market prices",x,y+27,20,INK,w*.6,TITLE)
- right("per %d   ·   Money"%int(m.lot),x+w*.5,y+26,w*.5,12,FAINT)
- var auto=g.own(u) and not g.watch.on()
- var cols=[x+22,x+w*.36,x+w*.53,x+w*.70] if auto else [x+30,x+w*.42,x+w*.64,x+w*.86]
- if auto:txt("Reserve",x+w*.82,y+46,11,FAINT,w*.18)
- txt("Buy",cols[1],y+46,11,FAINT,w*.2)
- txt("Sell",cols[2],y+46,11,FAINT,w*.2)
- txt("Trend",cols[3]-8,y+46,11,FAINT,w*.2)
+ var auto=g.own(u) and not g.watch.on() and not u[9] and not g.state.get("dead",false) and g.state.get("win",-1)==-1
+ var buying=auto and m.has("restock")
+ var title="Market · %d"%int(m.lot) if buying else "Market prices"
+ if compact:
+  var jump=Rect2(x,y+7,w*.55,28)
+  pressable(jump,["jump",int(u[0])],["info","Market","%d / %d HP. Click to center the camera."%[int(u[7]),int(u[8])]])
+  health_bar(Rect2(x,y+31,w*.50,4),float(u[7])/maxf(1.,u[8]))
+ txt(title,x,y+27,20,INK,w*.55,TITLE)
+ if buying:
+  var cash=int(m.get("cashFloor",1000))
+  var bounds=Rect2(x+w-122,y+9,122,24)
+  var over=pressable(bounds,["marketFloor",int(u[0])],["info","Auto-buy Money floor","Click: 0 / 500 / 1k / 2k / 5k. Automatic purchases leave this much Money. Manual trades are unchanged."])
+  frame(bounds,over)
+  center("Keep %d Money"%cash,bounds.position.x,y+25,bounds.size.x,11,GOLD)
+ else:right("per %d   ·   Money"%int(m.lot),x+w*.5,y+26,w*.5,12,FAINT)
+ var cols=[x+22,x+w*.26,x+w*.40,x+w*.54] if buying else [x+22,x+w*.36,x+w*.53,x+w*.70] if auto else [x+30,x+w*.42,x+w*.64,x+w*.86]
+ if buying:
+  txt("Auto sell",x+w*.65,y+46,11,FAINT,w*.17)
+  txt("Auto buy",x+w*.83,y+46,11,FAINT,w*.17)
+ elif auto:txt("Reserve",x+w*.82,y+46,11,FAINT,w*.18)
+ txt("Buy",cols[1],y+46,11,FAINT,w*.13 if buying else w*.2)
+ txt("Sell",cols[2],y+46,11,FAINT,w*.13 if buying else w*.2)
+ txt("Trend",cols[3]-8,y+46,11,FAINT,w*.15 if buying else w*.2)
  for r in 4:
   var yy=y+52+r*21
   symbol(r,Rect2(x,yy,19,19))
   txt(["Food","Timber","Steel","Oil"][r],cols[0],yy+15,13,INK,cols[1]-cols[0]-4)
-  txt(str(int(m.buy[r])),cols[1],yy+15,14,INK,w*.2)
-  txt(str(int(m.sell[r])),cols[2],yy+15,14,INK,w*.2)
+  txt(str(int(m.buy[r])),cols[1],yy+15,14,INK,w*.13 if buying else w*.2)
+  txt(str(int(m.sell[r])),cols[2],yy+15,14,INK,w*.13 if buying else w*.2)
   var t=int(m.trend[r])
   var col=RED if t>=106 else Color("3f7a32") if t<=94 else FAINT
-  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,w*.18 if auto else x+w-cols[3]+8)
+  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,w*.12+6 if buying else w*.18 if auto else x+w-cols[3]+8)
   if auto:
    var reserve=int(m.get("reserve",[0,0,0,0])[r])
-   var bounds=Rect2(x+w*.82,yy,w*.18,19)
-   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale","Click to cycle Off / 500 / 1,000 / 2,000 / 5,000. Sell one lot every five seconds above this reserve, even with multiple markets. Never buys."])
+   var bounds=Rect2(x+w*.65,yy,w*.17-2,19) if buying else Rect2(x+w*.82,yy,w*.18,19)
+   var hint="Click: Off / 500 / 1k / 2k / 5k. Sell 100 every 5s above reserve. Replaces auto buy." if buying else "Click to cycle Off / 500 / 1,000 / 2,000 / 5,000. Sell one lot every five seconds above this reserve."
+   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale",hint])
    frame(bounds,over,reserve>0)
    center(str(reserve) if reserve else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if reserve else IVORY)
+  if buying:
+   var target=int(m.restock[r])
+   var bounds=Rect2(x+w*.83,yy,w*.17,19)
+   var caption="Automatic restock"
+   if target>0:
+    if g.state.get("god",false):caption+=" · Paused in God mode"
+    elif g.state.get("stock",[0,0,0,0,0])[r]>=target:caption+=" · Target met"
+    elif g.state.get("stock",[0,0,0,0,0])[4]-m.buy[r]<m.cashFloor:caption+=" · Money floor"
+   var over=pressable(bounds,["restock",int(u[0]),r],["info",caption,"Click: Off / 500 / 1k / 2k / 5k. Buy 100 every 5s below target, keeping Money floor. Replaces auto sell."])
+   frame(bounds,over,target>0)
+   center(str(target) if target else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if target else IVORY)
  line(x,y+139,x+w,y+139,Color("93764288"))
  var q=u[18]
  if q:
   var v=done_share(q[0][1],q[0][0])
   txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
- else:txt("Click Reserve to sell surplus automatically." if auto else "Trend compares with the base price.",x,y+157,12,FAINT,w,TEXT)
+ else:txt("Sell keeps reserve · Buy fills target (100 / lot)" if buying else "Click Reserve to sell surplus automatically." if auto else "Trend compares with the base price.",x,y+157,12,FAINT,w,TEXT)
 
 func queue_panel(u,x,y,w):
  var q=u[18]
@@ -1052,6 +1099,7 @@ func queue_panel(u,x,y,w):
   var k=slot[0]
   var enabled=true
   var note="" if g.watch.on() else "Click to cancel and refund the cost."
+  if not g.watch.on() and k=="worker" and site_recruitment(u).get("target",0)>0:note="Cancel, refund, and turn repeat off here."
   var eta=job(u) if slot[1]<=0 else "%ds"%ceili(slot[1]/rate)
   var over=pressable(r,["jump",int(u[0])] if g.watch.on() else ["cancel",int(u[0]),int(slot[2])],["info",name_for(k)+"   ·   "+eta,note],enabled)
   frame(r,over,j==0)
@@ -1331,9 +1379,14 @@ func tooltip(fields):
  if k.begins_with("buy") or k.begins_with("sell"):message="One price for all players. Buying raises it, selling lowers it."
  # An unavailable order gives its reason under the description.
  var reason=str(fields[1]) if not detailed and k!="info" else ""
+ if k=="repeatWorkers" and not reason:
+  var repeat=site_recruitment(unit)
+  if repeat:
+   var target=int(repeat.target)
+   reason="%d workers + %d queued · %s"%[repeat.workers,repeat.queued,"Target %d: %s"%[target,repeat.status] if target else "Off"]
  var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
  var w=458
- var wrap=(k=="info" or k=="communityWorkday" or k in DISTRICT_ORDERS) and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
+ var wrap=(k in ["info","communityWorkday","repeatWorkers"] or k in DISTRICT_ORDERS) and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
  if wrap:ht+=21
  var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
  var y=37. if g.mouse.y<32 else top-ht-6
@@ -1872,7 +1925,9 @@ func press(e):
      g.whole_squads()
     g.set_place("")
     g.refresh()
-   "reserve":order_for(cmd[1],"up","reserve"+str(cmd[2]),0)
+   "reserve":market_policy_order(cmd[1],"reserve"+str(cmd[2]))
+   "restock":market_policy_order(cmd[1],"restock"+str(cmd[2]))
+   "marketFloor":market_policy_order(cmd[1],"marketFloor")
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
@@ -1884,6 +1939,14 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k=="repeatWorkers":
+  var why=order_blocked(k)
+  if why:flash(why);return
+  var current=int(site_recruitment(unit).get("target",0))
+  var next_target=0 if batch else RECRUIT_TARGETS[(RECRUIT_TARGETS.find(current)+1)%RECRUIT_TARGETS.size()]
+  order_for(int(unit[0]),"up","repeatWorkers",next_target)
+  flash("Repeat workers off" if not next_target else "Repeat workers until %d"%next_target)
+  return
  if k=="hero":
   focus_hero()
   return
@@ -1982,6 +2045,14 @@ func activate(k,batch):
   "demolition":g.delete_one()
   "clear":g.selected=[];g.survey=0;g.refresh()
   "map":mode=(mode+1)%3
+
+func market_policy_order(id,k):
+ # A button can outlive a snapshot (defeat, sell a market or change
+ # followed seat). Recheck the current own completed market before sending.
+ if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return
+ var site=g.units.get(id)
+ if not site or not g.own(site) or site[1]!="market" or site[7]<=0 or site[9]:return
+ order_for(id,"up",k,0)
 
 func order_for(id,kind,k,target):
  g.desk.cue.play(g,"order")
