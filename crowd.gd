@@ -14,7 +14,13 @@ class Batch:
  var mesh:=MultiMesh.new()
  var node:=MultiMeshInstance3D.new()
  var used=0
+ # Stable handles stay with their rigs. Physical draw rows are packed:
+ # moving the last live row into a gap does not change anyone's handle.
  var free:Array[int]=[]
+ var slots:PackedInt32Array=[]
+ var owners:PackedInt32Array=[]
+ var transforms:Array[Transform3D]=[]
+ var customs:PackedColorArray=[]
  # What an empty place holds. A batch whose instance rows carry a step of the
  # match, not a real transform, reads all zeros as the map's corner, so its
  # empty places point far off the map instead.
@@ -33,6 +39,7 @@ class Batch:
   paint=material
   mesh.mesh=shape
   mesh.instance_count=16
+  size_mirrors()
   mesh.visible_instance_count=0
   # Everything here is in view already. Skip measuring the crowd's bounds.
   mesh.custom_aabb=AABB(Vector3(-50,-50,-50),Vector3(1000,200,1000))
@@ -41,22 +48,64 @@ class Batch:
   node.layers=layers
   node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   parent.add_child(node)
+ func size_mirrors():
+  owners.resize(mesh.instance_count)
+  transforms.resize(mesh.instance_count)
+  if mesh.use_custom_data:customs.resize(mesh.instance_count)
  func take()->int:
-  if free:return free.pop_back()
   if used==mesh.instance_count:
    # Resizing clears every place, so carry the buffer over.
    var old=mesh.buffer
    mesh.instance_count=used*2
    old.resize(mesh.instance_count*(12+(4 if mesh.use_custom_data else 0)+(4 if mesh.use_colors else 0)))
    mesh.buffer=old
+   size_mirrors()
+  var handle:int
+  if free:
+   handle=free.pop_back()
+   slots[handle]=used
+  else:
+   handle=slots.size()
+   slots.append(used)
+  owners[used]=handle
+  transforms[used]=hide
+  mesh.set_instance_transform(used,hide)
+  if mesh.use_custom_data:
+   var clear=Color(0.,0.,0.,0.)
+   customs[used]=clear
+   mesh.set_instance_custom_data(used,clear)
+  if mesh.use_colors:mesh.set_instance_color(used,Color.WHITE)
   used+=1
-  mesh.set_instance_transform(used-1,hide)
   mesh.visible_instance_count=used
-  if mesh.use_colors:mesh.set_instance_color(used-1,Color.WHITE)
-  return used-1
- func give(i:int):
-  mesh.set_instance_transform(i,hide)
-  free.append(i)
+  return handle
+ func slot(handle:int)->int:
+  return slots[handle]
+ func set_transform(handle:int,pose:Transform3D):
+  var i=slots[handle]
+  transforms[i]=pose
+  mesh.set_instance_transform(i,pose)
+ func set_custom(handle:int,data:Color):
+  var i=slots[handle]
+  customs[i]=data
+  mesh.set_instance_custom_data(i,data)
+ func give(handle:int):
+  var i=slots[handle]
+  var last=used-1
+  # Read from the small CPU-side mirror, rather than synchronizing the
+  # render server for each unit or tree culled by a camera move.
+  if i!=last:
+   slots[owners[last]]=i
+   owners[i]=owners[last]
+   transforms[i]=transforms[last]
+   mesh.set_instance_transform(i,transforms[i])
+   if mesh.use_custom_data:
+    customs[i]=customs[last]
+    mesh.set_instance_custom_data(i,customs[i])
+   # The optional painted batches always use WHITE for their instance color.
+  slots[handle]=-1
+  free.append(handle)
+  used=last
+  mesh.visible_instance_count=used
 
 const Pictures=preload("res://pictures.gd")
 var pictures=Pictures.new()
@@ -76,6 +125,11 @@ func develop(zoom:float):
   var batch=posing[i]
   var album=pictures.of(batch.shape,batch.paint)
   if album==null:continue
+  if album is bool:
+   # Pictures rejected by the renderer or memory budget stay models.
+   # Stop polling them every frame.
+   posing.remove_at(i)
+   continue
   var mat=ShaderMaterial.new()
   mat.shader=preload("res://picture.gdshader")
   mat.set_shader_parameter("paint",album.paint)
@@ -241,7 +295,7 @@ func adopt(rig,u,d):
    if not casters.has(data.path):casters[data.path]=Batch.new(self,vis.shadow_plane,vis.sunlight(data,true),true,1)
    p.caster=casters[data.path]
   p.shade=p.caster.take()
-  p.caster.mesh.set_instance_custom_data(p.shade,Color(rig.body.scale.x,0.,0.,0.) if data else Color(s.scale.x,s.scale.z,s.position.x,s.position.z))
+  p.caster.set_custom(p.shade,Color(rig.body.scale.x,0.,0.,0.) if data else Color(s.scale.x,s.scale.z,s.position.x,s.position.z))
 
 func moving_paint(rig,p,i,role):
  var part=rig.parts[i]
@@ -272,7 +326,7 @@ func lay(rig):
    part.layers=0
   rig.grave=[slots,spots]
  for i in rig.parts.size():
-  rig.grave[0][i].mesh.set_instance_transform(rig.grave[1][i],rig.parts[i].global_transform)
+  rig.grave[0][i].set_transform(rig.grave[1][i],rig.parts[i].global_transform)
 func clear_wreck(rig):
  if not rig.has("grave"):return
  for i in rig.grave[0].size():rig.grave[0][i].give(rig.grave[1][i])
@@ -346,14 +400,14 @@ func feed(rig):
   var s=rig.shadow
   var yaw:float=rig.yaw
   var xy=Vector3(at.origin.x,at.origin.z,yaw)
-  p.caster.mesh.set_instance_transform(p.shade,Transform3D(xy,xy,Vector3(0.,1.,at.origin.y),Vector3(rig.gun,rig.gun,0.)))
+  p.caster.set_transform(p.shade,Transform3D(xy,xy,Vector3(0.,1.,at.origin.y),Vector3(rig.gun,rig.gun,0.)))
   var values=Color(s.scale.x,s.scale.z,s.position.x,s.position.z)
   if p.caster!=shadows:values=flight_shadow(p.body)
-  p.caster.mesh.set_instance_custom_data(p.shade,values)
+  p.caster.set_custom(p.shade,values)
  at*=p.body.transform
  for i in p.parts.size():
   var part=p.parts[i]
-  p.slots[i].mesh.set_instance_transform(p.spots[i],at*part.transform if part.visible else NOWHERE)
+  p.slots[i].set_transform(p.spots[i],at*part.transform if part.visible else NOWHERE)
 
 # Aircraft, ships and buildings: one unit, one frame.
 func present(u,dt:float,time:float):
@@ -419,7 +473,7 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
   dress(rig,p,a,b,id,t0)
  else:
   roll(rig,p,a,b,first,last,t0,t1)
- if p.shade>=0:p.caster.mesh.set_instance_transform(p.shade,p.frame)
+ if p.shade>=0:p.caster.set_transform(p.shade,p.frame)
  # A selected unit can enter the view without a selection change.
  if p.mark>=0 or (fresh and picked.has(id)):mark(rig,b)
  return true
@@ -462,8 +516,8 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
  p.base_pose=pose
  p.pose_mode=int(mode)
  p.frame.origin=third
- sheet.mesh.set_instance_transform(p.spot,p.frame)
- sheet.mesh.set_instance_custom_data(p.spot,Color(pose,mode,int(b[2]),0.))
+ sheet.set_transform(p.spot,p.frame)
+ sheet.set_custom(p.spot,Color(pose,mode,int(b[2]),0.))
 
 func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float):
  var seconds:=maxf((t1-t0)*.1,.02)
@@ -484,9 +538,9 @@ func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float):
  p.frame=Transform3D(first,last,Vector3(t0,t1,ground),Vector3(a[6],b[6],p.fired))
  var tilt:=Color(p.pitch0,p.pitch1,p.roll0,p.roll1)
  for i in p.slots.size():
-  var m:=p.slots[i].mesh
-  m.set_instance_transform(p.spots[i],p.frame)
-  m.set_instance_custom_data(p.spots[i],tilt)
+  var batch:=p.slots[i]
+  batch.set_transform(p.spots[i],p.frame)
+  batch.set_custom(p.spots[i],tilt)
  # Dust and cabin lights are nodes of their own.
  var dusty:bool=absf(p.speed)>.35 and not vis.throttle
  if dusty or rig.has("trail"):
@@ -563,10 +617,10 @@ func mark(rig,u):
    p.mark=-1
   return
  if p.mark<0:p.mark=marks.take()
- marks.mesh.set_instance_transform(p.mark,Transform3D(p.frame.basis,Vector3.ZERO))
+ marks.set_transform(p.mark,Transform3D(p.frame.basis,Vector3.ZERO))
  # Keep each health bar. The HUD draws one ring around the whole squad.
  var ring=not (int(u[2])==home_seat and u.size()>36 and u[36])
- marks.mesh.set_instance_custom_data(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(ring)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
+ marks.set_custom(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(ring)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
 
 func choose(ids,seat):
  if seat==home_seat and ids.size()==picked.size() and ids.all(func(id):return picked.has(id)):return
@@ -604,10 +658,10 @@ func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float,canopy:Mater
  if canopy:
   # A fixed world transform keeps the shadow independent of trunk yaw.
   var pos=at+Vector3(-offset*s,.006,.42*offset*s)
-  shade.mesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(s*spread.x,1.,s*spread.y)),pos))
+  shade.set_transform(i,Transform3D(Basis.from_scale(Vector3(s*spread.x,1.,s*spread.y)),pos))
  else:
-  shade.mesh.set_instance_transform(i,row)
-  shade.mesh.set_instance_custom_data(i,Color(s*spread.x,s*spread.y,-offset*s,.42*offset*s))
+  shade.set_transform(i,row)
+  shade.set_custom(i,Color(s*spread.x,s*spread.y,-offset*s,.42*offset*s))
  rig.spots.append([shade,i])
  if vis.detailed_nature:
   var shape=vis.grove.model(kind,stage)
@@ -616,7 +670,7 @@ func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float,canopy:Mater
   var j:=b.take()
   rig.mesh=shape
   rig.pose=Transform3D(Basis(Vector3.UP,fposmod(o[1]*2.4+o[2]*1.37,TAU)).scaled(Vector3.ONE*s),at)
-  b.mesh.set_instance_transform(j,rig.pose)
+  b.set_transform(j,rig.pose)
   rig.spots.append([b,j])
   return rig
  var n=vis.nature
@@ -637,8 +691,8 @@ func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float,canopy:Mater
  row.basis.x.z=float(cell%cols)*TAU/cols
  row.basis.y.z=row.basis.x.z
  var j:=leaves.take()
- leaves.mesh.set_instance_transform(j,row)
- leaves.mesh.set_instance_custom_data(j,Color(floorf(cell/float(cols)),0.,0.,s))
+ leaves.set_transform(j,row)
+ leaves.set_custom(j,Color(floorf(cell/float(cols)),0.,0.,s))
  rig.spots.append([leaves,j])
  return rig
 

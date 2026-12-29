@@ -174,7 +174,7 @@ func check_canopies():
   field.detailed_nature=true
   field.plant(tree)
   field.remove(kind)
-  check(batch.free.size()==1 and batch.used==1,"Pan leaked a shadow slot")
+  check(batch.free.size()==1 and batch.used==0 and batch.mesh.visible_instance_count==0,"Pan leaked a shadow slot")
  for kind in [0,2,3,4,6,7,12,13]:grove.canopy(kind)
  check(grove.canopies.size()==3,"A tree variant allocated another shadow mask")
  field.scene.free()
