@@ -10,6 +10,7 @@ import {quote,BASE} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
 import {depotDemand} from './civilian_depots.mjs'
+import {observeDropLoss,recoverDropWork} from './civilian_recovery.mjs'
 import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 import {localHandicaps} from './handicaps.mjs'
 import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
@@ -48,6 +49,8 @@ const risky=(m,a)=>m.threats.some(t=>groundDanger(t)&&gap(t,a)<12)
 // there is a vacancy, and never throw away a load.
 export function employ(w,p,m,s){
  const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
+ const localRecovery=localContinuity(w,p)
+ if(localRecovery)observeDropLoss(w,p,m,s)
  const previous=m.blockedGatherers
  const blocked=m.blockedGatherers=new Map()
  for(const u of crew){
@@ -160,6 +163,9 @@ export function employ(w,p,m,s){
    }
    if(!moved)break
   }
+  // Ordinary inter-resource shortages keep priority over an optional
+  // same-resource recovery after a genuinely invalidated drop-off.
+  if(localRecovery)recoverDropWork(w,p,m,s,assigned,short,a=>!risky(m,a)&&!m.rivalLand?.(a))
   return
  }
  for(let n=0;n<(crew.length>40?3:1);n++){
