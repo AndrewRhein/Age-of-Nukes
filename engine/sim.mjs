@@ -36,6 +36,8 @@ import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,alpinePlan,alpinePassClear,pine} from './maps.mjs'
+import {checkScenarioRoom} from './scenario_data.mjs'
+import {applyScenarioWorld} from './scenario_world.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
 // bindings; a world selects its own size whenever it is built or stepped, so
@@ -96,7 +98,8 @@ function meleePoint(u,t){
 export class World{
  constructor(room,allowGod=false){
  // Online only a room that allows cheats has god mode, for everyone in it.
- this.allowGod=room.victory!=='prosperity'&&(room.code?!!room.cheats:allowGod)
+ this.allowGod=!room.scenario&&room.victory!=='prosperity'&&(room.code?!!room.cheats:allowGod)
+ if(room.scenario)checkScenarioRoom(room)
  useSize(this.n=mapEdge(room))
  this.islands=islandMap(room.map)
  if(room.victory==='wonder'||room.victory==='defend'){
@@ -230,6 +233,7 @@ export class World{
  }
  frontier.populate(this,alpine)
  scaleNeutralDeposits(this)
+ if(room.scenario)applyScenarioWorld(this,room.scenario)
  this.timeline=[];this.interval=300;sample(this)
  }
  // The same outlying resources for every seat on a ring: two woodlines,
@@ -296,13 +300,14 @@ export class World{
   const more=plenty[room.resources]??1
   // The fourth choice is Modern Day with every technology already known.
   const globalStart=clamp(room.era|0,0,3)
-  const overrides=localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
+  const overrides=room.scenario?room.scenario.seats.map(s=>s.era??-1):localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
   for(const p of this.players){
    const start=overrides[p.id]>=0?overrides[p.id]:globalStart,era=Math.min(2,start)
    if(room.deathMatch)p.stock.fill(50000)
    else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
    const handicap=localHandicaps(room)&&Array.isArray(room.handicaps)?handicapPercent(room.handicaps[p.id]):100
    if(handicap!==100)p.stock=p.stock.map(v=>Math.round(v*handicap/100))
+   if(room.scenario&&room.scenario.seats[p.id].stock!==null)p.stock=room.scenario.seats[p.id].stock.slice()
    if(era>p.era){
     setEpoch(p,era)
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
