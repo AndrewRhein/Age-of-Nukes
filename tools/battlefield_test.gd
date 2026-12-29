@@ -115,8 +115,51 @@ func test():
   vis.remove(880)
  var hero=actor(885,"president",21.,20.)
  vis.update(hero,.1,0.,true)
- check(vis.objs[885].actor[1].size()==2,"Hero legs")
+ var leader=vis.objs[885]
+ check(leader.model.get("marine",false) and leader.model.source=="us-president","Missing hero infantry model")
+ check(leader.pose==leader.model.clips.run,"Hero stride")
+ hero[11]=0
+ vis.update(hero,.1,.1,true)
+ check(leader.pose==leader.model.clips.idle and not leader.model.tip,"Unarmed hero at rest")
  vis.remove(885)
+ # Study previews must not overwrite the saved match look. Select by stable
+ # model source so reordering the list cannot silently change a profile.
+ var choices=["us-biden","us-president","us-obama","us-bush-w","us-clinton","us-bush-hw","us-reagan"]
+ for hero_id in range(196,226):
+  var matches=vis.presidents.filter(func(m):return int(m.heroModel)==hero_id)
+  check(matches.size()==1,"Missing or repeated world leader "+str(hero_id))
+  choices.append(matches[0].source)
+ check(vis.presidents.size()==choices.size(),"President roster")
+ vis.roster[0].heroModel=196
+ check(vis.model_for("president",1,0).source=="leader-winston-churchill","Seat hero override")
+ vis.roster[0].erase("heroModel")
+ var portraits={}
+ for index in vis.presidents.size():
+  vis.studying=true
+  vis.study_skin=index
+  var preview=vis.model_for("president",1)
+  vis.studying=false
+  check(preview.source==choices[index] and preview.marine,"Wrong study hero")
+  check(vis.model_for("president",1).source=="us-president","Study changed the match")
+  check(not portraits.has(preview.portrait),"Repeated hero portrait")
+  portraits[preview.portrait]=true
+  vis.select_president(preview.source)
+  var cfg=ConfigFile.new()
+  vis.save_models(cfg)
+  vis.select_president("us-president")
+  vis.load_models(cfg)
+  check(game.db.types.president.names[1]==preview.name,"Hero name not restored")
+  hero[11]=0
+  vis.update(hero,.1,.2,true)
+  var instance=vis.objs[885]
+  check(instance.model.source==preview.source and instance.pose==preview.clips.idle,"Wrong resting hero")
+  check(vis.textures[preview.texture].get_size()==Vector2(112*24,112*31),"Wrong hero atlas")
+  hero[11]=1
+  vis.update(hero,.1,.3,true)
+  check(instance.pose==preview.clips.run and not instance.model.tip,"Missing unarmed stride")
+  vis.remove(885)
+  vis.select_president("removed-source")
+ vis.study_skin=0
  # The strike is public: it plays even with the camera elsewhere.
  game.waiting_fx=[{"k":"silo","t":10,"x":20.,"y":20.,"nuclear":true,"radius":10.}]
  game.dispatch_effects()

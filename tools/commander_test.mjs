@@ -30,6 +30,25 @@ function replay(){
 assert.deepEqual(replay(),replay())
 console.log('Pass: deterministic commanders')
 
+// With the back of town full, a university can still fit on the open side.
+{
+ const w=start({peace:true}),p=w.players[1]
+ p.era=2;p.stock.fill(5000)
+ for(let i=0;i<20;i++)w.add(1,'worker',p.origin.x-6+i%5,p.origin.y-6+Math.floor(i/5))
+ w.recount()
+ // Only offer lots in front of headquarters. Keep the real terrain checks.
+ const site=w.site.bind(w)
+ const open=a=>{
+  const angle=p.mind.facing
+  return (a.x-p.origin.x)*Math.cos(angle)+(a.y-p.origin.y)*Math.sin(angle)>.65*gap(a,p.origin)
+ }
+ w.site=(k,a,i)=>k==='university'&&open(a)&&site(k,a,i)
+ run(w,100)
+ const schools=mine(w).filter(a=>a.k==='university')
+ assert.equal(schools.length,1,'no university on the open side of town')
+ assert(open(schools[0]))
+}
+
 // ---- One long skirmish on each side of a difficulty setting ----------------
 const grown={}
 for(const hard of [false,true]){
@@ -44,7 +63,9 @@ for(const hard of [false,true]){
  assert(p.sites.office>=4&&p.sites.farm>=2&&p.sites.field>=8)
  assert(p.sites.market&&p.sites.refinery&&p.flow>0,'no oil')
  assert(w.market.sold.some(n=>n>0),'never sold at the market')
- assert(p.tech.agricultureII&&p.tech.tools,'no economic research')
+ assert(p.tech.agricultureII,'no crop rotation')
+ assert(p.sites.university,'no completed university')
+ assert(p.tech.tools,'no Logistics research')
  assert(p.stock.every(n=>n>=0)&&p.used<=p.cap)
  assert.equal(p.mind.events.length,0,'Peaceful planned an attack')
  assert(!fighters(w).some(u=>gap(u,w.players[0].origin)<30))

@@ -33,7 +33,12 @@ func run():
  while not g.state or g.deck.map_shape.is_empty():await process_frame
  var d=g.desk
  d.cue.load_bank()
- if d.cue.bank.size()!=25:quit(2);return
+ for key in d.cue.MIX:
+  for id in d.cue.TAKES.get(key,[key]):
+   if not d.cue.bank.has(id):
+    printerr("Missing sound ",id)
+    quit(2)
+    return
  for clip in d.cue.bank.values():
   if not clip or clip.get_length()<.08:quit(3);return
  press(g,KEY_F1)

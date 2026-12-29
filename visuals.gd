@@ -101,6 +101,9 @@ func _init(parent):
  plume.shader=preload("res://exhaust.gdshader")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  preload("res://civs.gd").join(db)
+ # Resolve presidential styles before the lot selector sees them.
+ presidents=db.catalog.get("president",{}).get("skins",[])
+ if presidents:select_president("us-president")
  unit_defs=db.types
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships"]:
   textures[key]=load("res://art/"+key+".webp")
@@ -229,6 +232,26 @@ func has_art(civ):
 var unit_models={}
 var studying=false
 var study_roles={}
+var presidents=[]
+var president_index=0
+
+# Only the chosen portrait and texture change. Every client still receives
+# the same president role, stats, power and train limit from the simulation.
+func select_president(source):
+ if not presidents:return
+ var index=presidents.find_custom(func(m):return m.source==source)
+ if index<0:index=presidents.find_custom(func(m):return m.source=="us-president")
+ president_index=maxi(0,index)
+ var model=president_model(president_index)
+ db.catalog.president=model
+ db.types.president.name=model.name
+ db.types.president.names.fill(model.name)
+
+func president_model(index):
+ var model=presidents[index]
+ if not textures.has(model.texture):
+  textures[model.texture]=load("res://art/"+model.texture+".png")
+ return model
 
 func universal(k):
  var d=db.types.get(k)
@@ -246,6 +269,7 @@ func offers_model(civ,k):
 
 func load_models(cfg):
  unit_models.clear()
+ select_president(cfg.get_value("appearance","president","us-president"))
  if not cfg.has_section("unit_models"):return
  var sources={}
  for i in int(db.built_in):sources[art_key(i)]=i
@@ -254,9 +278,22 @@ func load_models(cfg):
   if source>=0 and universal(k) and offers_model(source,k):unit_models[k]=source
 
 func save_models(cfg):
+ if presidents:cfg.set_value("appearance","president",presidents[president_index].source)
  for k in unit_models:cfg.set_value("unit_models",k,art_key(unit_models[k]))
 
-func model_for(k,civ):
+func seat_hero(seat):
+ if seat>=0 and roster and seat<roster.size():
+  var number=int(roster[seat].get("heroModel",-1))
+  for model in presidents:
+   if int(model.get("heroModel",-2))==number:return model
+ return db.catalog.president
+
+func model_for(k,civ,seat=-1):
+ if k=="president" and presidents:
+  if studying:return president_model(clampi(study_skin,0,presidents.size()-1))
+  var hero=seat_hero(seat)
+  if not textures.has(hero.texture):textures[hero.texture]=load("res://art/"+hero.texture+".png")
+  return hero
  if not studying and int(civ)<db.get("built_in",0) and universal(k):
   if not unit_models.has(k):return db.catalog[k]
   civ=unit_models[k]
@@ -835,7 +872,7 @@ func make(u):
  scene.add_child(root)
  var body=Node3D.new()
  root.add_child(body)
- var kind=model_for(k,civ)
+ var kind=model_for(k,civ,seat)
  var model=lot(kind,u[3],u[4])
  if id==0 and kind and kind.has("skins"):model=kind.skins[study_skin]
  # One size ladder for every aircraft, whatever scale its source model
@@ -941,18 +978,6 @@ func make(u):
 func update(u,dt,time,instant=false):
  var id=int(u[0])
  var rig=objs.get(id)
- if u[1]=="president":
-  if not rig:
-   var root=Node3D.new()
-   scene.add_child(root)
-   var actor=Figures.new().figure(root,"president",palette[int(u[2])])
-   rig={"root":root,"body":actor[0],"actor":actor,"parts":[],"model":null,"length":.85,"look":id,"yaw":u[5],"shadow":add_shadow(root,.76,.6)}
-   objs[id]=rig
-  rig.root.position=Vector3(u[3],deck_height(u[3],u[4]),u[4])
-  rig.yaw=lerp_angle(rig.yaw,u[5],1. if instant else 1.-exp(-dt*18.))
-  rig.body.rotation.y=-rig.yaw
-  walk_figure(rig.actor,u[11]==1,time)
-  return
  # Static tiles use immutable match rows. A fresh snapshot (including
  # replay at the same tick) always supplies a new row. Editors and
  # explicit refreshes can redraw the same row with instant=true.

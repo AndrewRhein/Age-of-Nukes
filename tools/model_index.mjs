@@ -64,7 +64,6 @@ const PROCEDURAL=[
  ['P-021','airport','Aircraft hangar (legacy)','tools/models.js'],
  ['P-022','port','Naval yard (legacy)','tools/models.js'],
  ['P-023','lab','Radar station (legacy)','tools/models.js'],
- ['P-025','president','Donald Trump figurine','figures.gd'],
  ['P-024','kit-dog','Scout dog (placeholder)','tools/kit.mjs'],
 ]
 
@@ -93,6 +92,7 @@ function category(prefix,num,slug){
  if(prefix==='CN'||prefix==='JP')return num<20?'Ground vehicle':num<40?'Aircraft':num<60||num===66||num===67?'Ship':num<65?'Civilian':num<70?'Ground vehicle':'Infantry'
  if(['RU','FR','IL','IR'].includes(prefix))return num<20?({18:'Ship',19:'Ship'}[num]||'Ground vehicle'):num<40?'Aircraft':num<60?'Ship':num<80?'Infantry':'Civilian'
  if(prefix==='G')return num>=32?'Artillery':num>=24?'Ship':'Ground vehicle'
+ if(prefix==='V'&&slug.startsWith('leader-'))return 'World leader'
  if(prefix==='V')return num>=71?'Infantry':'Aircraft'
  if(prefix==='N')return 'Ship'
  if(prefix==='R')return 'Projectile'
@@ -188,7 +188,6 @@ export function buildModelIndex(atlas,root=''){
  }
  // Types without a model of their own borrow another type's model.
  for(const [k,d] of Object.entries(types)){
-  if(d.hero&&procedural.has(k)){use(procedural.get(k),k,'model');continue}
   if(d.tech||catalog[k]||!catalog[d.art])continue
   for(const m of models)if(m.uses.some(u=>u.key===d.art&&u.skin<1))use(m,k,'shares the '+label(d.art)+' model')
  }

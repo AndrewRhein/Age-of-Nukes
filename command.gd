@@ -255,7 +255,7 @@ func model_art(k,civ):
  if db.types.get(k,{}).has("program"):
   return [tex.icons,Rect2(db.types[k].resource*96,0,96,96)]
  if db.types.get(k,{}).has("line"):k=db.types[k].line
- var model=g.vis.model_for(k,faction if civ<0 else civ)
+ var model=g.vis.model_for(k,faction if civ<0 else civ,owner)
  if model and model.get("kit",false):return shared_tile(int(model.portrait),model.get("shared","shared"))
  k=db.types.get(k,{}).get("art",k)
  civ=1
@@ -300,14 +300,6 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
- if k=="president":
-  var at=r.get_center()
-  var s=minf(r.size.x,r.size.y)*.44
-  h.draw_circle(at,s,Color("17294a"))
-  h.draw_colored_polygon(PackedVector2Array([at+Vector2(-.44,-.48)*s,at+Vector2(.44,-.48)*s,at+Vector2(0,.68)*s]),IVORY)
-  h.draw_colored_polygon(PackedVector2Array([at+Vector2(-.16,-.43)*s,at+Vector2(.16,-.43)*s,at+Vector2(.14,.53)*s,at+Vector2(0,.73)*s,at+Vector2(-.14,.53)*s]),Color("de3630"))
-  wonder_star(h,at+Vector2(.55,-.1)*s,s*.22,GOLD)
-  return
  if k=="airstrike":
   icon("heavyBomber",r,civ,dim)
   return
@@ -364,6 +356,7 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
 func name_for(k,civ=-1):
+ if k=="president":return g.vis.seat_hero(owner).name
  if k=="wonder":return "Start Wonder"
  if k.begins_with("buy") or k.begins_with("sell"):
   var ri=int(k[-1])
@@ -850,8 +843,8 @@ func single(u):
  var title="Rifle squad" if squad else g.unit_name(u)
  var focused=pressable(r,["jump",int(u[0])],["info",title,hint])
  frame(r,focused)
- var model=g.vis.model_for(u[1],civ)
- if model and model.has("skins"):
+ var model=g.vis.model_for(u[1],civ,int(u[2]))
+ if model and (u[1]=="president" or model.has("skins")):
   var tile=g.vis.lot(model,u[3],u[4])
   var image=shared_tile(int(tile.portrait),tile.get("shared","shared"))
   h.draw_texture_rect_region(image[0],r.grow(-4),image[1])
@@ -1130,7 +1123,7 @@ func ghost(s,ok,estimate=false):
  var a=model_art(k,faction)
  var r=Rect2(pt-Vector2(.5,.72)*width,Vector2.ONE*width)
  if k=="field":r=Rect2(pt-Vector2(.5,.5)*width,Vector2.ONE*width)
- var kind=g.vis.model_for(k,faction)
+ var kind=g.vis.model_for(k,faction,owner)
  if kind and kind.get("kit",false):
   var model=g.vis.lot(kind,s.x,s.y)
   var sheet=model.get("shared","shared")

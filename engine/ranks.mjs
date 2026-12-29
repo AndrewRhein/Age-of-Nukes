@@ -1,0 +1,128 @@
+// Rifle ranks share a translation while the entire block has open ground.
+// Keep the ordinary pathfinder in charge of gates, bends and blocked slots.
+import {slots,fit} from './formations.mjs'
+import {clearStep,steer,face} from './traffic.mjs'
+
+export const SPACING=.76
+const round=x=>Math.round(x*10000)/10000
+
+// Test the cells under the straight leg, including both sides of corners.
+// Cache the hint for a short distance. Every actual step is still checked.
+function openLane(w,u,n){
+ const old=u.laneCheck
+ if(old&&old.goal===u.dest&&old.layout===w.layout&&old.until>w.tick)return old.open
+ const open=clearLane(w,u,n,u.dest.x-u.x,u.dest.y-u.y)
+ u.laneCheck={goal:u.dest,layout:w.layout,until:w.tick+8+u.id%5,open}
+ return open
+}
+function clearLane(w,u,n,dx,dy){
+ const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy)))
+ let last=Math.floor(u.x)+n*Math.floor(u.y)
+ const free=j=>!w.block[j]&&w.walkable(u,j)
+ for(let i=1;i<=steps;i++){
+  const j=Math.floor(u.x+dx*i/steps)+n*Math.floor(u.y+dy*i/steps)
+  const diff=j-last
+  if(!free(j)||Math.abs(diff)>1&&Math.abs(diff)!==n&&(!free(last+Math.sign(diff)*n)||!free(j-Math.sign(diff)*n))){
+   return false
+  }
+  last=j
+ }
+ return true
+}
+
+// Use the same downhill trail as marchPath until the click is in sight.
+// If the next leg cannot fit all the files, release them to single-file
+// routing through the obstruction and form back up on the far side.
+function bend(w,m,n){
+ const u=m[0],field=u.march?.land
+ if(!field?.cost||field.version!==w.layout)return
+ const cell=Math.floor(u.x)+n*Math.floor(u.y)
+ const region=w.regions?.[u.i]?.labels[cell]
+ const guide=field.centers[region]?.trails?.[u.sq]
+ const j=guide?.steps[field.cost[cell]-6]
+ if(j==null)return
+ const x=j%n+.5-u.x,y=Math.floor(j/n)+.5-u.y
+ if(!m.every(a=>clearLane(w,a,n,x,y)))return
+ return {x,y}
+}
+
+export function prepareRanks(w,n){
+ const groups=new Map()
+ for(const u of w.army){
+  if(!u.sq)continue
+  u.rankStep=null
+  if(u.hp<=0||u.inside||u.job!=='move'&&u.job!=='advance'||u.facing==null||!u.dest||u.lane||u.approach||u.stalls)continue
+  let m=groups.get(u.sq)
+  if(!m)groups.set(u.sq,m=[])
+  m.push(u)
+ }
+ for(const m of groups.values()){
+  if(!m.every(u=>u.march===m[0].march&&u.facing===m[0].facing))continue
+  const direct=m.every(u=>openLane(w,u,n))
+  const leg=direct?null:bend(w,m,n)
+  if(!direct&&!leg)continue
+  // Average remaining displacement is the distance from the current
+  // center to its goal. Subtract it to get each man's own slot error.
+  let x=0,y=0
+  for(const u of m){x+=u.dest.x-u.x;y+=u.dest.y-u.y}
+  x/=m.length;y/=m.length
+  let error=0
+  for(const u of m)error=Math.max(error,Math.hypot(u.dest.x-u.x-x,u.dest.y-u.y-y))
+  const tx=leg?.x??x,ty=leg?.y??y
+  const step={x,y,tx,ty,d:Math.hypot(tx,ty),pace:Math.max(.48,1-error*.65)}
+  for(const u of m)u.rankStep=step
+ }
+}
+
+function walk(w,u,n,dx,dy,speed){
+ const length=Math.hypot(dx,dy)
+ if(length<.0001)return true
+ const share=Math.min(1,speed/length)
+ let vx=dx*share,vy=dy*share
+ if(!clearStep(w,u,round(u.x+vx),round(u.y+vy),n))return false
+ const side=steer(w,u,vx,vy,n)
+ if(side<0)return false
+ if(side){vx=u.shiftX;vy=u.shiftY}
+ u.x=round(u.x+vx);u.y=round(u.y+vy)
+ face(u,vx,vy)
+ u.walk+=Math.hypot(vx,vy);u.move=true
+ return true
+}
+
+export function marchRank(w,u,n,speed){
+ const step=u.rankStep
+ const dx=u.dest.x-u.x,dy=u.dest.y-u.y
+ // Slow the leading files while the rear catches up. Inside the final
+ // stride aim at the exact slot, even if two slots share a map cell.
+ const advance=Math.min(step.d,speed*step.pace)
+ const k=step.d>speed?advance/step.d:1
+ const correction=step.d>speed?.48:1
+ const vx=step.tx*k+(dx-step.x)*correction,vy=step.ty*k+(dy-step.y)*correction
+ if(!walk(w,u,n,vx,vy,speed)){
+  u.laneCheck=null
+  return false
+ }
+ u.path=null
+ return true
+}
+
+// Dress once around the halt point. Never translate the center every
+// tick, restart an order, or pursue a blocked spot indefinitely.
+export function dressRanks(w,m,x,y,n){
+ if(m.some(u=>u.job!=='idle'||u.foe||u.escort||u.patrol||u.route.length))return
+ if(m.some(u=>u.halt?.count!==m.length)){
+  const facing=m[0].rankFacing??Math.atan2(m.reduce((s,u)=>s+Math.sin(u.angle),0),m.reduce((s,u)=>s+Math.cos(u.angle),0))
+  const plan=slots(m,{x,y},'squad',SPACING,u=>u,facing)
+  fit(plan,x,y,n)
+  for(const s of plan){
+   s.unit.halt={x:s.x,y:s.y,facing,count:m.length,until:w.tick+28}
+  }
+ }
+ for(const u of m){
+  const h=u.halt
+  if(h.until<w.tick)continue
+  const dx=h.x-u.x,dy=h.y-u.y,len=Math.hypot(dx,dy)
+  if(len<.015){u.turnTo=h.facing;h.until=0;continue}
+  if(len>(u.braced?1.1:2.5)||!walk(w,u,n,dx,dy,.21))h.until=0
+ }
+}

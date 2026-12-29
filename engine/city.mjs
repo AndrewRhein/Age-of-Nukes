@@ -332,7 +332,10 @@ function develop(w,p,m,s){
    if(v.must&&v.k!=='refinery'){m.hold??=types[v.k].cost;break}
    tried.add(key);continue
   }
-  const spot=v.exact||(v.crops?plot(w,p,m,s):lot(w,p,m,s,v.k,v.at,v.lo,v.hi,v))
+  let spot=v.exact||(v.crops?plot(w,p,m,s):lot(w,p,m,s,v.k,v.at,v.lo,v.hi,v))
+  // A crowded rear district can lock out Logistics. Keep the same placement
+  // rules but try the full town perimeter before giving up on research.
+  if(!spot&&v.k==='university')spot=lot(w,p,m,s,v.k,v.at,v.lo,m.radius)
   if(!spot||!raise(w,p,m,s,v.k,spot)){
    if(v.k==='refinery')m.refineryMiss=(m.refineryMiss||0)+1
    tried.add(key);continue

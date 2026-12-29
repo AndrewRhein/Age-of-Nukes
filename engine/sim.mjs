@@ -1,3 +1,4 @@
+import {dealHeroes} from './heroes.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
@@ -12,7 +13,8 @@ import * as air from './airfields.mjs'
 import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
-import {STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
+import {prepareRanks,marchRank,dressRanks,SPACING as SQUAD_SPACING} from './ranks.mjs'
+import {passing,STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
@@ -58,7 +60,10 @@ function yieldsTo(unit,other,tick){
 // Heavy tanks run over enemy infantry.
 // How far a squad's soldier may stray from the middle of its squad, in
 // tiles, and how far apart soldiers stand in a squad's block.
-const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1,SQUAD_SPACING=.76
+const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1
+// Hand off to individual firing positions this far outside weapon range.
+const FIRING_APPROACH=5
+const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
 const PIVOT=1.3,PIVOT_RATE=.26
@@ -165,6 +170,13 @@ export class World{
  this.recount();
  if(room.city&&!room.code&&!room.conquest)this.city();
  if((!room.code||room.seats)&&!room.stress)this.options(room)
+ if(!room.stress){
+  dealHeroes(this.players,room.seed,rng)
+  for(const p of this.players){
+   if(!this.spawn(p.hq,'president'))throw Error('No opening hero exit for seat '+p.id)
+  }
+  this.recount()
+ }
  frontier.populate(this)
  this.timeline=[];this.interval=300;sample(this)
  }
@@ -463,6 +475,7 @@ export class World{
    if(o.k===k)n++
    if(!d.b)for(const q of o.q)if(q.k===k)n++
   }
+  if(d.hero&&n>=d.limit)return 'You already have a hero or one in training.'
   return n>=d.limit?'Limit of '+d.limit+' '+d.name.toLowerCase()+'s reached':''
  }
  // The headquarters or any completed town center keeps the seat of government.
@@ -505,22 +518,72 @@ export class World{
   }
   return true
  }
+ // Patrols reverse as a block. A soldier arriving first waits for the
+ // others, who may still be rounding a corner or fighting on the way.
+ turnPatrol(m){
+  let waiting
+  for(const u of m)if(u.patrol&&u.job==='idle'){
+   const post=u.patrol[0]
+   if(post.regroup){
+    post.regroup=false
+    this.order(u,post.x,post.y,null,true)
+    u.march=post.march
+   }else waiting=u
+  }
+  if(!waiting)return
+  const leg=waiting.patrol[0].march
+  const ranks=m.filter(u=>u.patrol&&u.patrol[0].march===leg)
+  // If another soldier occupies the exact slot, turn once the rear
+  // has caught up rather than waiting out a full traffic timeout.
+  const ready=ranks.reduce((n,u)=>n+(u.job==='idle'),0)
+  const reach=ready>ranks.length/2?SQUAD_LEASH:1.25
+  if(ranks.some(u=>u.job!=='idle'&&(u.job!=='advance'||dist(u,u.patrol[0])>reach)))return
+  // Build one reverse field from the surviving soldiers' own posts.
+  const march={x:0,y:0,rx:0,ry:0}
+  for(const u of ranks){
+   const next=u.patrol[1]
+   march.x+=next.x;march.y+=next.y
+  }
+  march.x/=ranks.length;march.y/=ranks.length
+  for(const u of ranks){
+   // Shift orders take precedence over another lap, but leave together.
+   if(u.route.length){u.patrol=null;this.dispatch(u,u.route.shift());continue}
+   u.patrol[0].march=null
+   u.patrol.reverse()
+   const next=u.patrol[0]
+   march.rx=Math.max(march.rx,Math.abs(next.x-march.x))
+   march.ry=Math.max(march.ry,Math.abs(next.y-march.y))
+   this.order(u,next.x,next.y,null,true)
+   u.march=next.march=march
+  }
+ }
  // Soldiers of a squad fight on their own but keep together: one that has
  // drifted or chased too far from the rest comes back to its place beside
  // them. Soldiers on an order of the player's keep to it.
  keepSquads(){
   const squads=new Map()
-  for(const a of this.army)if(a.sq&&a.hp>0&&!a.inside){let m=squads.get(a.sq);if(!m)squads.set(a.sq,m=[]);m.push(a)}
+  let patrolWaiting=false
+  for(const a of this.army)if(a.sq&&a.hp>0&&!a.inside){
+   let m=squads.get(a.sq)
+   if(!m)squads.set(a.sq,m=[])
+   m.push(a)
+   if(a.patrol&&a.job==='idle')patrolWaiting=true
+  }
   for(const [sq,m] of squads){
+   if(patrolWaiting)this.turnPatrol(m)
    if(m.length===1){m[0].rankPace=1;m[0].closeRanks=0;continue}
    if((this.tick+sq)%2)continue
    let cx=0,cy=0,dx=0,dy=0,marching=0
    for(const a of m){cx+=a.x;cy+=a.y;if(a.dest&&(a.job==='move'||a.job==='advance')){dx+=a.dest.x;dy+=a.dest.y;marching++}}
    cx/=m.length;cy/=m.length;dx/=marching||1;dy/=marching||1
+   // Measure progress against each member's slot so the front can
+   // slow down without stopping the flow through a narrow passage.
+   let lag=0
    // Share a fire direction, but keep a personal shot if already in
    // range. Pace the front against the center, including queued legs.
    let focus=null,nearest=Infinity
    for(const a of m){
+    if(paceRanks(a))lag=Math.max(lag,dist(a,a.dest))
     const t=this.ids[a.job==='attack'?a.target:a.foe]
     if(!t||t.hp<=0||t.inside||!this.hostile(a.i,t.i))continue
     const gap=Math.hypot(t.x-cx,t.y-cy)
@@ -532,30 +595,41 @@ export class World{
     const goal=a.job==='attack'?this.ids[a.target]:this.ids[a.foe]||a.dest||focus
     // Stop the rear rank at weapon range. The front takes another
     // rank or two of ground, so it does not screen its own teammates.
+    if(focus)a.halt=null
     a.closeRanks=0
     if(focus&&goal===focus){
      const forward=((a.x-cx)*(focus.x-cx)+(a.y-cy)*(focus.y-cy))/Math.max(.1,nearest)
      a.closeRanks=clamp(.35+Math.min(1.32,m.length*.1)+forward,0,3)
     }
     a.rankPace=1
+    if(paceRanks(a)&&lag-dist(a,a.dest)>2)a.rankPace=.5
     if(!goal)continue
+    // Pace a detour along the actual path. A rear file may be closer
+    // to the final click even though it is behind at the current bend.
+    if(!paceRanks(a)&&a.march&&a.path?.length&&goal===a.dest){
+     const j=a.path[0],vx=j%N+.5-a.x,vy=(j/N|0)+.5-a.y
+     const lead=((a.x-cx)*vx+(a.y-cy)*vy)/Math.max(.1,Math.hypot(vx,vy))
+     a.rankPace=Math.min(a.rankPace,clamp(1-(lead-.86)*.75,.32,1))
+     continue
+    }
     const len=Math.max(.1,Math.hypot(goal.x-cx,goal.y-cy))
     const lead=((a.x-cx)*(goal.x-cx)+(a.y-cy)*(goal.y-cy))/len
-    if(lead>1.15&&len>1)a.rankPace=clamp(1-(lead-1.15)*.66,.45,1)
+    if(lead>1.15&&len>1)a.rankPace*=clamp(1-(lead-1.15)*.66,.45,1)
    }
+   if(!focus&&!marching)dressRanks(this,m,cx,cy,N)
    // Most squads are in formation. Skip the pairwise search in that case.
-   if(!m.some(a=>(a.x-cx)**2+(a.y-cy)**2>SQUAD_LEASH**2))continue
+   if(!m.some(a=>!a.march?.pursuit&&(a.x-cx)**2+(a.y-cy)**2>SQUAD_LEASH**2))continue
    // The soldier standing nearest the rest marks where most of the squad
    // is, even when an obstacle has split it in two.
    let mid=m[0],best=Infinity
    for(const a of m){let t=0;for(const b of m)t+=Math.hypot(a.x-b.x,a.y-b.y);if(t<best){best=t;mid=a}}
    m.forEach((a,n)=>{
     const far=Math.hypot(a.x-cx,a.y-cy)
-    if(far<=SQUAD_LEASH)return
+    if(far<=SQUAD_LEASH||a.march?.pursuit||a.patrol?.[0].regroup)return
     const t=this.ids[a.foe]||this.ids[a.target]
     // A marching soldier that went its own way round an obstacle walks
     // over to the main body, then carries on to its place in the block.
-    if((a.job==='move'||a.job==='advance')&&a.dest&&!a.march&&!a.route.length&&!(t?.hp>0)&&a!==mid&&Math.hypot(a.x-mid.x,a.y-mid.y)>SQUAD_REJOIN){
+    if((a.job==='move'||a.job==='advance')&&a.dest&&!a.march&&!a.patrol&&!a.route.length&&!(t?.hp>0)&&a!==mid&&Math.hypot(a.x-mid.x,a.y-mid.y)>SQUAD_REJOIN){
      const resume={x:a.dest.x,y:a.dest.y,attack:a.job==='advance',facing:a.facing??undefined}
      // Aim beside the main body, at its own place in the block, so the
      // soldiers coming back do not all crowd one spot.
@@ -576,6 +650,13 @@ export class World{
     // immediately pulling this soldier back out of formation.
     if(a.job==='advance'&&a.dest&&!a.patrol){
      a.route.unshift({...a.dest,attack:true,facing:a.facing,march:a.march,convoy:a.convoy})
+     this.order(a,round(mid.x),round(mid.y),null,false)
+     return
+    }
+    // Rejoining is not the end of the patrol leg. Walk back to the
+    // squad before resuming the same post and any queued turn.
+    if(a.patrol){
+     a.patrol[0].regroup=true
      this.order(a,round(mid.x),round(mid.y),null,false)
      return
     }
@@ -793,6 +874,10 @@ export class World{
    const squad=group.length>1&&group[0].sq&&group.every(u=>u.sq===group[0].sq)
    const march=(group.length>=12||squad)&&(!tar||assault)?{x:assault?tar.x:x,y:assault?tar.y:y,rx:0,ry:0,
     target:tar?.id,width:assault?(tar.span||tar.size)/2:0}:null
+   // Rifle squads use formation slots on the way to a designated target.
+   // Keep their distance field separate from vehicle and siege orders.
+   const pursuit=!mode&&tar&&this.hostile(i,tar.i)&&group.length>1&&group.some(u=>u.sq)?
+    {x:tar.x,y:tar.y,rx:0,ry:0,pursuit:true}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
    // Boarding: the nearest units fill the clicked transport and the rest
@@ -820,7 +905,11 @@ export class World{
      march.ry=Math.max(march.ry,Math.abs(order.y-(assault?y:march.y)))
      if(assault){order.x+=tar.x-x;order.y+=tar.y-y}
     }
-    if(c.queue&&(u.route.length||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
+    if(pursuit&&u.sq){
+     order.march=pursuit
+     order.offset={x:slot.x-x,y:slot.y-y}
+    }
+    if(c.queue&&(u.route.length||u.sq&&u.patrol||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
      if(u.job==='blocked'&&!u.cargo){this.clearRoute(u);this.dispatch(u,order);continue}
      // A queued repair stays a repair. A teammate finishing it must not
      // turn it into a move or a boarding order for a restored bunker.
@@ -961,6 +1050,13 @@ export class World{
    }
    if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
    this.order(u,v.x,v.y,o,v.attack);u.march=v.march
+   if(v.offset){
+    if(u.job!=='attack'||this.gap(u,o)<=types[u.k].range+FIRING_APPROACH)u.march=null
+    else{
+     u.dest.offset=v.offset
+     u.dest.x=clamp(v.march.x+v.offset.x,1,N-1);u.dest.y=clamp(v.march.y+v.offset.y,1,N-1)
+    }
+   }
    if(v.convoy&&(u.job==='move'||u.job==='advance'))u.convoy=v.convoy
    u.facing=v.facing
  }
@@ -1003,7 +1099,12 @@ export class World{
    return !gate.locked||u.x!==undefined&&this.block[cell(u.x,u.y)]===gate.id
  }
  // Units that reach their formation slot turn to face the formation.
- idle(u){u.stallAt=0;u.stalls=0;u.turnTo=(u.job==='move'||u.job==='advance')&&u.facing!=null&&u.dest&&Math.hypot(u.dest.x-u.x,u.dest.y-u.y)<2.5?u.facing:null;u.facing=null;if(u.trade)u.trade=null;u.piled=0;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.convoy=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
+ idle(u){
+ if(u.sq){
+  if(u.facing!=null)u.rankFacing=u.facing
+  u.halt=null;u.rankStep=null;u.laneCheck=null;u.arrival=null
+ }
+ u.stallAt=0;u.stalls=0;u.turnTo=(u.job==='move'||u.job==='advance')&&u.facing!=null&&u.dest&&Math.hypot(u.dest.x-u.x,u.dest.y-u.y)<2.5?u.facing:null;u.facing=null;if(u.trade)u.trade=null;u.piled=0;u.project=null;u.waitDrop=0;u.lane=null;u.retryAt=0;u.coverBase=false;u.fallback=undefined;u.approach=null;u.bypass=0;u.checkAt=0;u.lastObstruction=null;u.holds=0;u.march=null;u.convoy=null;u.job='idle';u.target=0;u.path=null;u.foe=0;u.busy=0;u.move=false}
  order(u,x,y,o,attack=false){
  if(u.job==='fuel')return;
  if(u.k==='worker'&&o?.k==='field'&&o.i===u.i&&!o.build&&o.hp===o.max&&!claimField(this,u,o))return
@@ -1223,6 +1324,19 @@ export class World{
    const path=this.route(u,o,Math.max(range,.72),false,crewTraffic(this,u,N))
    if(path.length){u.march=null;u.approach=null;u.path=path;u.segment=false;u.routeId=o.id;u.repath=this.tick+1200}
   }
+ }
+ if(u.sq&&u.facing!=null&&o===u.dest){
+  // A parked hull or held line may occupy the exact slot. Stop nearby
+  // after two seconds without getting closer, even if we can sidestep.
+  const gap=dist(u,o)
+  if(gap>2.2)u.arrival=null
+  else if(!u.arrival||gap<u.arrival.best-.06)u.arrival={best:gap,tick:this.tick}
+  else if(this.tick-u.arrival.tick>=20)return false
+ }
+ if(u.rankStep&&o===u.dest){
+  const road=this.ids[this.fields[cell(u.x,u.y)]]
+  const speed=pace(this,u,d.speed)/T*(road?.k==='road'&&!road.build?1.35:1)
+  if(marchRank(this,u,N,speed))return true
  }
  if(u.march){
   if(u.approach&&u.approach.version!==this.layout){u.approach=null;u.path=null}
@@ -1478,6 +1592,25 @@ export class World{
   unloadCargo(p,u,this.tick);this.gather(u)
  }
  }
+ // The first ranks used to converge on the same occupied tile, then
+ // repeatedly abandon the attack to regroup. March together until the
+ // last few tiles, where each rifleman needs its own firing position.
+ advanceSquad(u,target,reach){
+  const march=u.march,spot=u.dest
+  if(this.gap(u,target)>types[u.k].range+FIRING_APPROACH){
+   // Refresh one shared field after a mobile target moves a few tiles.
+   if(dist(march,target)>3){
+    march.x=target.x;march.y=target.y;march.land=null
+   }
+   const x=clamp(march.x+spot.offset.x,1,N-1),y=clamp(march.y+spot.offset.y,1,N-1)
+   if(spot.x!==x||spot.y!==y){
+    spot.x=x;spot.y=y;u.path=null;u.approach=null
+   }
+   if(this.moveTo(u,spot))return true
+  }
+  u.march=null;u.approach=null;u.path=null
+  return this.moveTo(u,target,reach)
+ }
  // Building gaps already end at the footprint. Mobile gaps are measured
  // center to center, including the extra hull length along a tank's heading.
  meleeReach(u,t){
@@ -1643,7 +1776,7 @@ export class World{
   const delta=Math.atan2(Math.sin(u.turnTo-u.angle),Math.cos(u.turnTo-u.angle))
   if(Math.abs(delta)<.33||!u.ext){u.angle=u.turnTo;u.turnTo=null}else u.angle+=Math.sign(delta)*.32
  }
- if(u.job==='idle'&&!u.b){
+ if(u.job==='idle'&&!u.b&&!(u.sq&&u.patrol)){
   if(u.route.length){u.patrol=null;this.dispatch(u,u.route.shift())}
   else if(u.patrol){
    u.patrol.reverse()
@@ -1718,7 +1851,8 @@ export class World{
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(u.extend)u.extend=0
   if(rolls)u.closing=target.id
-  const advanced=d.melee?this.approachMelee(u,target,reach):this.moveTo(u,target,reach)
+  const advanced=manual&&u.march?.pursuit?this.advanceSquad(u,target,reach):
+   d.melee?this.approachMelee(u,target,reach):this.moveTo(u,target,reach)
   if(!advanced&&(!u.closeRanks||this.gap(u,target)>range)){
    if(manual){
     if(u.fallback===this.layout&&u.routeId===target.id)u.retryAt=0
@@ -1728,7 +1862,7 @@ export class World{
   }
  }else if(moving&&(!target||swivel&&u.job==='move')){
   // A fixed wing overflies a waypoint rather than stopping on it.
-  if(dist(u,u.dest)<(air.fixed(u.k)?1.2:d.air?.72:.46)||!this.moveTo(u,u.dest))this.idle(u)
+  if(dist(u,u.dest)<(air.fixed(u.k)?1.2:d.air?.72:u.rankStep?.015:.46)||!this.moveTo(u,u.dest))this.idle(u)
  }else if(u.escort&&(!target||!u.escort.guard)&&dist(u,escort)>2.6)this.moveTo(u,escort,1.7)
  else if(u.coverBase&&u.job==='idle'&&!target&&!u.escort)air.coverBase(this,u)
  if(swivel){
@@ -1895,6 +2029,7 @@ export class World{
  scorpion.warn(this)
  frontier.wildlife(this)
  indexTraffic(this,N)
+ prepareRanks(this,N)
  for(let o of this.active)if(o.hp>0){
   if(!types[o.k].sea||types[o.k].buoy){
    const busy=o.busy
@@ -1960,7 +2095,7 @@ export class World{
  let dx=a.x-b.x,dy=a.y-b.y;if(!dx&&!dy)dx=.1;
  // Most broad-phase pairs cannot touch even nose to nose. Test only
  // after earlier corrections, then share the exact gap for both hulls.
- const clearance=a.move||b.move?.94:.72
+ const clearance=a.move||b.move?(passing(a,b)?.54:.94):.72
  const max=(a.radius+b.radius+(a.ext||0)+(b.ext||0))*clearance+.00001
  if(dx*dx+dy*dy>max*max)continue
  const gap=Math.hypot(dx,dy),limit=(reach(a,-dx,-dy,gap)+reach(b,dx,dy,gap))*clearance

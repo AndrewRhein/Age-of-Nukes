@@ -29,7 +29,7 @@ for(const model of saved.models){
  assert.match(model.id,/^(?:(?:[GVBNRCPX]|RU|FR|IL|IR|CN|JP)-\d{3}|(?:S|RU|FR|IL|IR|CN)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)$/)
  assert(!ids.has(model.id),'Duplicate model ID '+model.id)
  ids.add(model.id)
- assert(model.id==='P-025'?model.file==='figures.gd':model.file.startsWith(prefixes[model.id.split('-')[0]]),model.id+' has an unexpected source path')
+ assert(model.file.startsWith(prefixes[model.id.split('-')[0]]),model.id+' has an unexpected source path')
  assert(fs.existsSync(model.file),model.id+' source is missing: '+model.file)
  assert.equal(model.used,model.uses.length>0)
  // Standard building sources may register several separate model IDs.

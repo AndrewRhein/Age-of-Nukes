@@ -8,6 +8,7 @@ const FADE=Color("a2b7bf")
 var world=Node3D.new()
 var camera=Camera3D.new()
 var hud=Control.new()
+var squad_floor:Node2D
 # The match panel's own canvases, over the field's: see draw_panel in command.gd.
 var chart=Control.new()
 var dash=Control.new()
@@ -137,6 +138,7 @@ var crowd_seen={}
 var elapsed=0.
 var test_doors=0.
 var visual_clock=0.
+var president_walk=false
 var inspect_keys=["tank","apc","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
 # Whose version the unit study shows. The United States uses the shared models.
@@ -176,6 +178,9 @@ func _ready():
  camera.far=700
  var layer=CanvasLayer.new()
  add_child(layer)
+ squad_floor=Node2D.new()
+ layer.add_child(squad_floor)
+ squad_floor.draw.connect(draw_squad_floor)
  layer.add_child(hud)
  glass=SubViewport.new()
  pane=TextureRect.new()
@@ -475,6 +480,10 @@ func receive(p):
   results_tab=-1
   if is_instance_valid(guide):guide.queue_free()
   vis.battlefield(p)
+  if squad_floor:
+   squad_floor.material=ShaderMaterial.new()
+   squad_floor.material.shader=preload("res://squad_floor.gdshader")
+   squad_floor.material.set_shader_parameter("units",vis.outlines.mask.get_texture())
   for ridge in p.get("cliffs",[]):preload("res://figures.gd").new().ridge(world,ridge)
   index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
@@ -908,6 +917,9 @@ func _process(dt):
   poll-=dt
   if poll<=0 and not busy:request("poll" if lobby.has("room") else "list")
   if lobby_stale:refresh_lobby()
+ if squad_floor:
+  squad_floor.visible=page=="game" and not state.is_empty()
+  if squad_floor.visible:squad_floor.queue_redraw()
  if page=="game" and state:
   var delta=Vector2.ZERO
   if results_tab<0 and not chatting and not showing_menu and not deck.tree_open and not desk.page:
@@ -983,6 +995,7 @@ func _process(dt):
   var k=inspect_keys[inspect_idx]
   var u=[0,k,0,0,0,spin,spin+sin(visual_clock*.86)*.84,1,1,0,visual_clock*1.6,1,false,true,0,"",inspect_firing,[],[1] if sin(visual_clock)>0 else [],[],0]
   if db.types[k].get("b",false):u[5]=0;u[6]=0
+  if k=="president" and not president_walk:u[11]=0
   if k=="worker" and study_job:
    u.resize(27)
    u[11]=2
@@ -1766,7 +1779,8 @@ func inspect():
  if study_civ not in looks:study_civ=vis.unit_models.get(k,1)
  vis.roster=[{"civ":study_civ}]
  var model=vis.model_for(k,study_civ)
- var styles=model.get("skins",[])
+ var hero=k=="president" and not vis.presidents.is_empty()
+ var styles=vis.presidents if hero else model.get("skins",[])
  vis.study_skin=mini(vis.study_skin,maxi(0,styles.size()-1))
  if styles:model=styles[vis.study_skin]
  if model.get("kit",false):zoom=clampf(22./model.span,1.6,22.)
@@ -1777,12 +1791,19 @@ func inspect():
  var ids=library.ids_for(k,vis.study_skin if styles else -1,db.nations[study_civ][0] if national else "")
  label("UNIT STUDY     /     "+(str(db.nations[study_civ][0]).to_upper() if national else "SHARED MODELS")+("     /     "+", ".join(PackedStringArray(ids)) if ids else ""),36,25,650,25,14,GOLD)
  label(model.name,34,48,size.x-690,48,30)
- choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
- choice(inspect_keys.map(func(key):return db.types[key].name),inspect_idx,size.x-433,33,270,study)
+ if hero:
+  choice(styles.map(func(m):return m.name),vis.study_skin,size.x-613,33,170,preview_president)
+ else:
+  choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
+ choice(inspect_keys.map(func(key):return "Hero" if key=="president" else db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
- if vis.universal(k):study_controls(k)
+ if hero:
+  label("Each player starts with a random hero.",size.x-613,78,510,36,15,GOLD)
+ elif vis.universal(k):study_controls(k)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
- if styles:
+ if hero:
+  button("Stand" if president_walk else "Run",size.x/2-68,size.y-77,136,44,toggle_president_walk,true)
+ elif styles:
   button("Style %d / %d"%[vis.study_skin+1,styles.size()],size.x/2-68,size.y-77,136,44,next_style,true)
  else:
   button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=b or not model.tip or not db.types[k].get("damage",0)
@@ -1803,6 +1824,20 @@ func study_controls(k):
  if k=="worker":
   choice(["Walk","Build and repair","Cut timber","Mine steel","Gather food"],study_job,36,106,205,func(i):study_job=i)
 
+func preview_president(index):
+ vis.study_skin=index
+ president_walk=false
+ inspect()
+
+func toggle_president_walk():
+ president_walk=not president_walk
+ inspect()
+
+func apply_president():
+ vis.select_president(vis.presidents[vis.study_skin].source)
+ save_profile()
+ inspect()
+
 func apply_model(k):
  if study_civ==1:vis.unit_models.erase(k)
  else:vis.unit_models[k]=study_civ
@@ -1815,7 +1850,8 @@ func next_style():
 func study(index):
  inspect_idx=index
  if vis.universal(inspect_keys[index]):study_civ=vis.unit_models.get(inspect_keys[index],1)
- vis.study_skin=0
+ vis.study_skin=vis.president_index if inspect_keys[index]=="president" else 0
+ president_walk=false
  inspect()
 func cycle(j):
  study(posmod(inspect_idx+j,inspect_keys.size()))
@@ -2025,6 +2061,7 @@ func carries_command_tank(u):
  return u and u[1]!="tank" and u[0]==state.get("commandFocus",0) and own(u)
 
 func unit_name(u):
+ if u[1]=="president":return vis.seat_hero(int(u[2])).name
  if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
@@ -2436,9 +2473,9 @@ func band(u):
  var rig=vis.objs.get(int(u[0]))
  if rig!=null and vis.crowd:vis.crowd.sync(rig)
  var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),(4.8 if d.get("facility","")=="airport" else 2.5) if d.get("air",false) and not u[13] else 0.)
- var h=1.73 if u[1]=="president" else 1.05 if d.get("armor",false) or d.get("sea",false) else .86
+ var h=1.12 if u[1]=="president" else 1.05 if d.get("armor",false) or d.get("sea",false) else .86
  if d.get("b",false):
-  var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ),u[3],u[4])
+  var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ,int(u[2])),u[3],u[4])
   if model and model.get("flat",false):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
@@ -2909,20 +2946,33 @@ func draw_order_mark(mark):
 # while the camera pans, even when soldiers stand on different bridge tiles.
 var squad_rim=PackedVector2Array()
 var rim_zoom=0.
+# Hover and inspection outline a squad without changing selection, orders
+# or health bars. Only use members in the current visibility snapshot.
 func squad_rings():
  var rings=[]
- if not selected:return rings
+ var extra={}
+ if units.has(hover) and squad_of(units[hover]) and hover not in selected:
+  extra[Vector2i(int(units[hover][2]),squad_of(units[hover]))]=true
+ for id in selected:
+  var u=units.get(id)
+  if u and not own(u) and squad_of(u):extra[Vector2i(int(u[2]),squad_of(u))]=true
+ if not selected and not extra:return rings
  var radius=.38*20.*sqrt(2.)*zoom
  if rim_zoom!=zoom:
   rim_zoom=zoom
   squad_rim.resize(16)
   for i in 16:squad_rim[i]=Vector2.from_angle(i*TAU/16.)*Vector2(radius,radius*.5)
  var groups_by_id={}
- for id in selected:
+ var ids=selected
+ if extra:
+  ids=selected.duplicate()
+  for id in units:
+   var row=units[id]
+   if squad_of(row) and extra.has(Vector2i(int(row[2]),squad_of(row))) and id not in selected:ids.append(id)
+ for id in ids:
   var u=units.get(id)
-  if not u or not own(u):continue
-  var sq=squad_of(u)
-  if not sq:continue
+  if not u or not squad_of(u):continue
+  var sq=Vector2i(int(u[2]),squad_of(u))
   if not groups_by_id.has(sq):groups_by_id[sq]=PackedVector2Array()
   var rig=vis.objs.get(id)
   var p=rig.get("place") if rig else null
@@ -2952,8 +3002,39 @@ func squad_rings():
   if count>1 and outer[0]==outer[-1]:count-=1
   for i in count:
    for offset in squad_rim:edge.append(outer[i]+offset)
-  rings.append(Geometry2D.convex_hull(edge))
+  rings.append(squad_outline(Geometry2D.convex_hull(edge),points,radius))
  return rings
+
+# Follow the outside arcs of adjacent feet. Pull the long tangents inward
+# slightly between boots, never farther than the nearest foot allows.
+# Even when the squad opens up, this stays a single closed outline.
+func squad_outline(hull,feet,radius):
+ if feet.size()<2 or radius<6.:return hull
+ var edge=PackedVector2Array()
+ var stretch=Vector2(1.,2.)
+ for i in range(1,hull.size()):
+  edge.append(hull[i-1])
+  var a=hull[i-1]*stretch
+  var line=hull[i]*stretch-a
+  var length=line.length()
+  if length<radius*.7:continue
+  var normal=line.orthogonal()/length
+  if normal.dot(feet[0]*stretch-a)<0:normal=-normal
+  var steps=mini(64,ceili(length/(radius*.32)))
+  for j in range(1,steps):
+   var p=a+line*(float(j)/steps)
+   var nearest=radius*radius*1.5
+   for foot in feet:nearest=minf(nearest,p.distance_squared_to(foot*stretch))
+   var inset=clampf(sqrt(nearest)-radius,0.,radius*.21)
+   edge.append((p+normal*inset)/stretch)
+ edge.append(hull[-1])
+ return edge
+
+func draw_squad_floor():
+ for edge in squad_rings():
+  if edge.size()<3:continue
+  squad_floor.draw_polyline(edge,Color("15241d99"),3.5,true)
+  squad_floor.draw_polyline(edge,Color("fffff3ed"),1.6,true)
 
 func paint():
  if not db:return
@@ -3026,10 +3107,6 @@ func paint():
  # Avoid scanning the entire army once per visible rig. Small selections
  # and nearly empty views are cheaper to check directly.
  var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
- for edge in squad_rings():
-  if edge.size()<3:continue
-  hud.draw_polyline(edge,Color("15241d99"),3.5,true)
-  hud.draw_polyline(edge,Color("fffff3ed"),1.6,true)
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
@@ -3056,7 +3133,7 @@ func paint():
     hud.draw_dashed_line(anchor,to,GOLD,1.2,7.)
     hud.draw_circle(to,4,GOLD)
     anchor=to
-  if (sel or id==hover) and not batched and not (sel and own(u) and squad_of(u)):
+  if (sel or id==hover) and not batched and not squad_of(u):
    if b:
     if Diagonal.slope(u):
      for center in Diagonal.cells(u):diamond(center,Vector2.ONE,Color("f5efd995"))
@@ -3817,8 +3894,8 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   # 109 before the two removed vehicles and seven removed buildings.
-   get_tree().quit(0 if test_stage==100 else 8)
+   # 60 units and 41 buildings, also checked separately by tools/mechanics.mjs.
+   get_tree().quit(0 if test_stage==101 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]
