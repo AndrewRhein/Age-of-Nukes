@@ -53,6 +53,7 @@ node tools/chat_test.mjs
 node tools/dispatch_test.mjs
 node tools/results_test.mjs
 node tools/setup_test.mjs
+node tools/hero_status_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/squads_test.mjs
@@ -100,6 +101,7 @@ godot --headless --script tools/fx_test.gd
 35 godot --headless -- --test=runway | bomber sortie complete | no errors
 35 godot --headless -- --test=commands | no errors
 60 godot --headless -- --test=watch | Watched match verified | no errors
+35 godot --headless --audio-driver Dummy --script tools/hero_card_test.gd | ^Pass: | no errors
 35 godot --headless -- --test=launch | no errors
 35 godot --headless -- --test=groups | Verified per-unit Box formation | no errors
 60 godot --headless -- --test=board | Transport loaded | no errors

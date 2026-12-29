@@ -339,7 +339,7 @@ func graph(x,y):
 func help(x,y):
  var lines=[
   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
-  ["FIND","H finds your HQ. I cycles idle workers. Shift+I selects them all. Ctrl+I finds blocked routes."],
+  ["FIND","H finds HQ. I cycles idle workers, Shift+I selects all. Ctrl+I finds blocked routes. F7 finds your hero."],
   ["GROUPS","Ctrl + number saves a group. Tap the number twice to center. G selects your army."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],

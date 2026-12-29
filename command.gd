@@ -1464,6 +1464,69 @@ func draw_scores():
   right(str(int(rows[i][1])),x+241,baseline,78,13,ink)
   y+=row_height
 
+# A miniature portrait sits in the unused space beside the idle-worker
+# shortcut, outside the clickable map. The packet describes only our hero,
+# including the outer transport when the hero is not a visible field unit.
+func hero_card_available():
+ return g.state.has("hero") and not g.watch.on() and not g.session.get("stress",false) and not g.state.get("dead",false) and g.state.get("win",-1)==-1
+
+func hero_card(rectangle):
+ if not hero_card_available():return
+ var info=g.state.hero
+ var look=g.vis.seat_hero(int(g.session.seat))
+ var name=look.get("name","Hero") if look else "Hero"
+ var status=str(info.status)
+ var caption="Lost"
+ var color=OUT
+ var hint="Train a replacement at your headquarters."
+ var health=status in ["field","aboard"]
+ if health:
+  var hp="%d / %d HP"%[int(info.hp),int(info.max)]
+  if status=="aboard":
+   caption="Aboard"
+   color=IVORY
+   hint=hp+"   ·   Locate the transport or garrison."
+  else:
+   caption="Ready" if int(info.cd)==0 else "%ds"%ceili(info.cd*.1)
+   color=GREEN if int(info.cd)==0 else GOLD
+   hint=hp+"   ·   Click to select and center on your hero."
+ elif status=="training":
+  caption="Exit" if int(info.remaining)==0 else "T %ds"%ceili(info.remaining*.1)
+  color=GOLD
+  hint="Waiting for a clear exit at headquarters." if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
+ elif not info.focus:
+  hint="Rebuild your headquarters to train a replacement."
+ var hot=pressable(rectangle,["do","hero"],["info",name+"   ·   F7",hint])
+ frame(rectangle,hot,status=="field" and int(info.focus) in g.selected)
+ var portrait=Rect2(rectangle.position+Vector2(3,2),Vector2(23,23))
+ if look and look.has("portrait") and tex.get(look.get("shared","shared")):
+  var tile=shared_tile(int(look.portrait),look.get("shared","shared"))
+  h.draw_texture_rect_region(tile[0],portrait,tile[1],Color.WHITE if health else Color(1,1,1,.48))
+ else:
+  symbol("elite",portrait,.9 if health else .45)
+ var text_x=rectangle.position.x+27
+ var width=rectangle.size.x-30
+ center("F7",text_x,rectangle.position.y+12,width,10,IVORY)
+ center(caption,text_x,rectangle.position.y+23,width,10,color)
+ if health:bar(Rect2(rectangle.position+Vector2(3,25),Vector2(rectangle.size.x-6,4)),float(info.hp)/maxf(1.,info.max))
+
+func focus_hero():
+ if not hero_card_available():return false
+ var info=g.state.hero
+ var id=int(info.focus)
+ var target=g.units.get(id)
+ # Rewinds and seat changes may invalidate the locator. Never select a
+ # different seat's unit or issue an order as a side effect of this key.
+ if target and g.own(target) and target[7]>0 and (info.status=="aboard" or target[1]==("president" if info.status=="field" else "hq")):
+  focus_id(id)
+  match info.status:
+   "aboard":flash("Your hero is aboard this unit. Unload to select them.")
+   "training":flash("Your hero replacement is in this queue.")
+   "lost":flash("Train your replacement hero here.")
+ else:
+  flash("Rebuild HQ to train a replacement hero." if info.status=="lost" and not id else "Hero location unavailable. Try again shortly.")
+ return true
+
 func map_controls():
  var y=top
  draw_scores()
@@ -1484,6 +1547,7 @@ func map_controls():
   if entry[3]>=0:
    rect(r.end.x-17,r.end.y-9,25,14,BLACK)
    center(str(entry[3]),r.end.x-17,r.end.y+2,25,10,GOLD)
+ hero_card(Rect2(x1+53,y+13,68,30))
 
 func focus_id(id):
  if not g.units.has(id):return
@@ -1498,6 +1562,7 @@ func choose_next(list,prev):
   if u[0]>prev:return int(u[0])
  return int(list[0][0])
 func hotkey(e):
+ if e.keycode==KEY_F7:return focus_hero()
  if e.keycode==KEY_TAB and unit and (unit[1]=="worker" or engineering):
   page=(page+1)%4
   if engineering and page<2:page=2
@@ -1608,6 +1673,9 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k=="hero":
+  focus_hero()
+  return
  if k=="airstrike":
   var a=g.one()
   if not a or a[1]!="president":return
