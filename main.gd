@@ -50,6 +50,8 @@ const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 var terrain_surface="auto"
+const HealthDisplay=preload("res://health_display.gd")
+var high_contrast_health=false
 var session={}
 var last_wonder=null
 var objective_names={}
@@ -222,6 +224,7 @@ func _ready():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
   if a.begins_with("--civ="):test_civ=int(a.trim_prefix("--civ="))
  if test=="":load_profile()
+ set_health_contrast(high_contrast_health)
  ensure_seats()
  launch_engine()
  hud.queue_redraw()
@@ -1162,6 +1165,7 @@ func load_profile():
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  sound=bool(cfg.get_value("options","sound",sound))
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
+ set_health_contrast(HealthDisplay.read(cfg))
  vis.load_models(cfg)
 func save_profile():
  if test!="":return
@@ -1169,6 +1173,7 @@ func save_profile():
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
+ HealthDisplay.write(cfg,high_contrast_health)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
  cfg.save("user://setup.cfg")
@@ -1242,6 +1247,12 @@ func banner_x():
 func banner_w():
  return 420.
 
+func set_health_contrast(enabled:bool):
+ high_contrast_health=enabled
+ RenderingServer.global_shader_parameter_set("high_contrast_health",enabled)
+ hud.queue_redraw()
+ dash_age=1.
+
 func options_ui():
  page="options"
  clear()
@@ -1249,24 +1260,30 @@ func options_ui():
  var x=size.x*.5-w*.5
  var y=size.y*.5-226
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
- y+=80
+ y+=76
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=56
+ y+=48
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=56
+ y+=48
  label("Ground appearance",x+40,y,220,38,17,LIGHT)
  var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
  ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
- y+=56
+ y+=48
+ label("Health bars",x+40,y,220,38,17,LIGHT)
+ var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
+  set_health_contrast(i==1)
+  save_profile())
+ health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
+ y+=48
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=56
+ y+=48
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
@@ -3059,6 +3076,16 @@ func draw_squad_floor():
   squad_floor.draw_polyline(edge,Color("15241d99"),3.5,true)
   squad_floor.draw_polyline(edge,Color("fffff3ed"),1.6,true)
 
+# Keep the same field geometry and colours as the instanced marks shader.
+func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=null):
+ var height=HealthDisplay.field_height(high_contrast_health)
+ var t=(p-Vector2(w*.5,elevation+2+height)).round()
+ box(t.x-1,t.y-1,w+2,height+2,Color("131814"))
+ box(t.x,t.y,w,height,HealthDisplay.field_empty(high_contrast_health))
+ box(t.x,t.y,w*clampf(share,0.,1.),height,HealthDisplay.field_fill(high_contrast_health))
+ # Another seat's colour shows as a small tab at the bar's left end.
+ if owner_color!=null:box(t.x-4,t.y-1,3,height+2,owner_color)
+
 func paint():
  if not db:return
  if page in ["home","lobby","loading","setup","options"]:
@@ -3171,13 +3198,8 @@ func paint():
     hud.draw_set_transform(Vector2.ZERO)
   if sel and not batched:
    var w=clampf((23 if not b else d.size*14)*zoom,19,97)
-   var t=(p-Vector2(w*.5,pp[1]+4)).round()
-   box(t.x-1,t.y-1,w+2,4,Color("131814"))
-   box(t.x,t.y,w,2,Color("cb3b33"))
-   # Every bar reads the same: green health over the red that is lost.
-   # Another seat's colour shows as a small tab at the bar's left end.
-   box(t.x,t.y,w*u[7]/u[8],2,Color("59d34d"))
-   if not own(u):box(t.x-4,t.y-1,3,4,vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)])
+   var owner_color=null if own(u) else vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)]
+   field_health_bar(p,w,pp[1],float(u[7])/maxf(1.,u[8]),owner_color)
   if sel and u[19]:
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(p,end,GOLD,1.,6.)
