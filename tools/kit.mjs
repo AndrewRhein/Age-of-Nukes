@@ -114,6 +114,7 @@ function load(folder,id,aim=false){
   .replace('// bipod collar','root.children.slice(startTube).forEach(o=>o.userData.tube=true); // bipod collar')
  if(aim&&(mine?own.level:[93,101,118,187]).includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
+ if(src.includes("presidentModel("))vm.runInContext(read("presidents.js"),ctx,{filename:"presidents.js"})
  vm.runInContext(src,ctx,{filename})
  const root=new THREE.Group(), K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
  // Bevels smaller than a pixel cost far more than the silhouette does.
@@ -472,14 +473,27 @@ function sized(root,look){
  all.scale.setScalar(look.height||1);all.add(root);all.updateMatrixWorld(true)
  return all
 }
-function infantry(catalog,k){
+// In the order of the reference sheet. The existing Trump model keeps
+// its source key, portrait slot and default selection for old profiles.
+const presidents=[190,189,191,192,193,194,195]
+function bakePresidents(catalog){
+ const models=new Map()
+ for(const id of [...presidents].sort((a,b)=>a-b)){
+  const out={}
+  infantry(out,'president',id)
+  models.set(id,out.president)
+ }
+ const skins=presidents.map(id=>models.get(id))
+ catalog.president={...skins[1],skins}
+}
+function infantry(catalog,k,portraitId){
  const hero=k==='president'
- const [id,joint,bore,folder=own?.folder||air]=hero?[189,null,0]:(own?.soldiers||soldiers)[k],mortar=k==='mortar'
- const texture=own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
+ const [id,joint,bore,folder=own?.folder||air]=hero?[portraitId,null,0]:(own?.soldiers||soldiers)[k],mortar=k==='mortar'
+ const texture=hero&&portraitId!==189?'infantry_president_'+portraitId:own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
  // The rifleman and the drone operator have larger sheets with 24 directions.
  const legacy=k==='rifle'||k==='operator'
  const n=hero?112:legacy?(k==='rifle'?128:88):80,dirs=legacy||hero?24:16,poses=clips.fall+clips.fallFrames
- const scale=hero?.56:.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
+ const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
  // A custom civ draws its own person around the same pose and weapon.
  const look=own?.looks?.[k]
  if(look)for(const m of models)dress(THREE,m.root,look,m.team)
@@ -491,15 +505,22 @@ function infantry(catalog,k){
   const root=base.root.clone(true),hips=root.getObjectByName('hips')
   const running=i>=clips.run&&i<clips.aim
   if(hero&&(running||i>=clips.fall)){
-   // Lower the pointing hand and counter-swing each arm against its leg.
+   // Stow carried objects and counter-swing each arm against its leg.
+   const prop=root.getObjectByName('accessory')
+   if(prop)prop.visible=false
    const swing=running?.64*Math.cos(2*Math.PI*(i-clips.run)/clips.strides):0
    for(const s of [-1,1]){
     const arm=joint=>root.getObjectByName((s>0?'r_':'l_')+joint)
     arm('upperarm').rotation.set(-s*(running?.21:.45),0,running?-.53+s*swing:-.24)
     arm('forearm').rotation.set(0,0,running?1.10:.39)
     arm('hand').rotation.set(0,0,0)
+    arm('thumb').rotation.set(s*.79,0,.43)
+    arm('thumb2').rotation.set(s*.61,0,-.63)
+    for(const finger of ['index','middle','ring','pinky']){
+     arm(finger).rotation.set(s*.72,0,0)
+     arm(finger+'2').rotation.set(s*.84,0,0)
+    }
    }
-   for(const joint of ['r_index','r_index2'])root.getObjectByName(joint).rotation.x=1.25
   }
   if(k==='medic')root.getObjectByName('aidbag').visible=i>=clips.kneel&&i<clips.fall
   if(mortar&&running){
@@ -1110,7 +1131,7 @@ export function bakeKit(types,catalog,encode){
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
  workerSprite(catalog)
  dogSprite(types,catalog)
- infantry(catalog,'president')
+ bakePresidents(catalog)
  if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('art/tops.png',PNG.sync.write(tops))

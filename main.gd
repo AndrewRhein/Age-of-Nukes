@@ -137,6 +137,7 @@ var crowd_seen={}
 var elapsed=0.
 var test_doors=0.
 var visual_clock=0.
+var president_walk=false
 var inspect_keys=["tank","apc","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
 # Whose version the unit study shows. The United States uses the shared models.
@@ -983,6 +984,7 @@ func _process(dt):
   var k=inspect_keys[inspect_idx]
   var u=[0,k,0,0,0,spin,spin+sin(visual_clock*.86)*.84,1,1,0,visual_clock*1.6,1,false,true,0,"",inspect_firing,[],[1] if sin(visual_clock)>0 else [],[],0]
   if db.types[k].get("b",false):u[5]=0;u[6]=0
+  if k=="president" and not president_walk:u[11]=0
   if k=="worker" and study_job:
    u.resize(27)
    u[11]=2
@@ -1766,7 +1768,8 @@ func inspect():
  if study_civ not in looks:study_civ=vis.unit_models.get(k,1)
  vis.roster=[{"civ":study_civ}]
  var model=vis.model_for(k,study_civ)
- var styles=model.get("skins",[])
+ var hero=k=="president" and not vis.presidents.is_empty()
+ var styles=vis.presidents if hero else model.get("skins",[])
  vis.study_skin=mini(vis.study_skin,maxi(0,styles.size()-1))
  if styles:model=styles[vis.study_skin]
  if model.get("kit",false):zoom=clampf(22./model.span,1.6,22.)
@@ -1777,12 +1780,23 @@ func inspect():
  var ids=library.ids_for(k,vis.study_skin if styles else -1,db.nations[study_civ][0] if national else "")
  label("UNIT STUDY     /     "+(str(db.nations[study_civ][0]).to_upper() if national else "SHARED MODELS")+("     /     "+", ".join(PackedStringArray(ids)) if ids else ""),36,25,650,25,14,GOLD)
  label(model.name,34,48,size.x-690,48,30)
- choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
- choice(inspect_keys.map(func(key):return db.types[key].name),inspect_idx,size.x-433,33,270,study)
+ if hero:
+  choice(styles.map(func(m):return m.name),vis.study_skin,size.x-613,33,170,preview_president)
+ else:
+  choice(looks.map(func(i):return "Shared models" if i==1 else db.nations[i][0]),maxi(0,looks.find(study_civ)),size.x-613,33,170,func(i):study_civ=looks[i];inspect())
+ choice(inspect_keys.map(func(key):return "President" if key=="president" else db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
- if vis.universal(k):study_controls(k)
+ if hero:
+  var active=vis.president_index
+  label("Match model   ·   "+styles[active].name,size.x-613,78,302,36,15,GOLD)
+  var apply=button("In use" if active==vis.study_skin else "Use in matches",size.x-303,78,220,36,apply_president,active!=vis.study_skin)
+  apply.disabled=active==vis.study_skin
+  apply.tooltip_text="Local appearance for all nations. The hero keeps the same airstrike."
+ elif vis.universal(k):study_controls(k)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
- if styles:
+ if hero:
+  button("Stand" if president_walk else "Run",size.x/2-68,size.y-77,136,44,toggle_president_walk,true)
+ elif styles:
   button("Style %d / %d"%[vis.study_skin+1,styles.size()],size.x/2-68,size.y-77,136,44,next_style,true)
  else:
   button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=b or not model.tip or not db.types[k].get("damage",0)
@@ -1803,6 +1817,20 @@ func study_controls(k):
  if k=="worker":
   choice(["Walk","Build and repair","Cut timber","Mine steel","Gather food"],study_job,36,106,205,func(i):study_job=i)
 
+func preview_president(index):
+ vis.study_skin=index
+ president_walk=false
+ inspect()
+
+func toggle_president_walk():
+ president_walk=not president_walk
+ inspect()
+
+func apply_president():
+ vis.select_president(vis.presidents[vis.study_skin].source)
+ save_profile()
+ inspect()
+
 func apply_model(k):
  if study_civ==1:vis.unit_models.erase(k)
  else:vis.unit_models[k]=study_civ
@@ -1815,7 +1843,8 @@ func next_style():
 func study(index):
  inspect_idx=index
  if vis.universal(inspect_keys[index]):study_civ=vis.unit_models.get(inspect_keys[index],1)
- vis.study_skin=0
+ vis.study_skin=vis.president_index if inspect_keys[index]=="president" else 0
+ president_walk=false
  inspect()
 func cycle(j):
  study(posmod(inspect_idx+j,inspect_keys.size()))
