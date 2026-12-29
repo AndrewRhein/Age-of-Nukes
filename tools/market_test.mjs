@@ -1,7 +1,9 @@
 // The live market: one order book per match, shared by every player.
 import assert from 'node:assert/strict'
 import {World,types,N,cell} from '../engine/sim.mjs'
-import {BASE,LOT,quote,view,createMarket,trade,recover} from '../engine/market.mjs'
+import {BASE,LOT,quote,view,createMarket,trade,recover,RESERVE_INTERVAL} from '../engine/market.mjs'
+import {clone} from '../engine/clone.mjs'
+import {encode,decode} from '../engine/save.mjs'
 
 function arena(){
  const w=new World({players:[{civ:0},{civ:1},{civ:2}],seed:41,map:0})
@@ -184,3 +186,41 @@ console.log('Pass: live price view')
  assert(truck.trade.value<=14,'truck load '+truck.trade.value)
 }
 console.log('Pass: markets sell trade trucks and receive them, with small loads')
+
+// A reserve is opt-in and private, not extra revenue from multiple markets.
+{
+ const w=arena(),p=w.players[0],rival=w.add(1,'market',110,80)
+ const m=w.add(0,'market',80,80),m2=w.add(0,'market',90,80),site=w.add(0,'market',100,80,true)
+ w.recount();p.stock[0]=650
+ swap(w,0,rival,'reserve0');swap(w,0,site,'reserve0')
+ assert.deepEqual(view(w.market,p).reserve,[0,0,0,0])
+ swap(w,0,m,'reserve0')
+ assert.deepEqual(view(w.market,p).reserve,[500,0,0,0])
+ assert.deepEqual(view(w.market,w.players[1]).reserve,[0,0,0,0])
+ run(w,RESERVE_INTERVAL-1);assert.equal(p.stock[0],650)
+ run(w,1);assert.equal(p.stock[0],550);assert.equal(w.market.sold[0],1)
+ run(w,RESERVE_INTERVAL);assert.equal(p.stock[0],550)
+ // Saved or cloned orders produce the same subsequent outcome.
+ p.stock[0]=950
+ const copied=clone(w),saved=decode(encode(w))
+ for(const world of [w,copied,saved])run(world,RESERVE_INTERVAL)
+ for(const world of [copied,saved]){
+  assert.deepEqual(world.players[0].stock,p.stock)
+  assert.deepEqual(world.market,w.market)
+  assert.deepEqual(world.players[0].marketReserve,p.marketReserve)
+ }
+ m.hp=0;m2.hp=0
+ run(w,RESERVE_INTERVAL);assert.equal(p.stock[0],850)
+ const replacement=w.add(0,'market',84,84)
+ w.recount();run(w,RESERVE_INTERVAL);assert.equal(p.stock[0],750)
+ for(let i=0;i<4;i++)swap(w,0,replacement,'reserve0')
+ assert.equal(p.marketReserve[0],0)
+ run(w,RESERVE_INTERVAL);assert.equal(p.stock[0],750)
+ // Each good has an independent threshold; exact reserves are protected.
+ for(const r of [1,2,3])swap(w,0,replacement,'reserve'+r)
+ p.stock[1]=600;p.stock[2]=599;p.stock[3]=500
+ run(w,RESERVE_INTERVAL)
+ assert.deepEqual(p.stock.slice(0,4),[750,500,599,500])
+ assert.deepEqual(p.marketReserve,[0,500,500,500])
+}
+console.log('Pass: private automatic sales, exact reserve, cadence, one order across markets, rebuilding and checkpoint persistence')

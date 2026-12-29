@@ -956,7 +956,9 @@ func market_panel(u,x,y,w):
  var m=g.state.market
  txt("Market prices",x,y+27,20,INK,w*.6,TITLE)
  right("per %d   ·   Money"%int(m.lot),x+w*.5,y+26,w*.5,12,FAINT)
- var cols=[x+30,x+w*.42,x+w*.64,x+w*.86]
+ var auto=g.own(u) and not g.watch.on()
+ var cols=[x+22,x+w*.36,x+w*.53,x+w*.70] if auto else [x+30,x+w*.42,x+w*.64,x+w*.86]
+ if auto:txt("Reserve",x+w*.82,y+46,11,FAINT,w*.18)
  txt("Buy",cols[1],y+46,11,FAINT,w*.2)
  txt("Sell",cols[2],y+46,11,FAINT,w*.2)
  txt("Trend",cols[3]-8,y+46,11,FAINT,w*.2)
@@ -968,13 +970,19 @@ func market_panel(u,x,y,w):
   txt(str(int(m.sell[r])),cols[2],yy+15,14,INK,w*.2)
   var t=int(m.trend[r])
   var col=RED if t>=106 else Color("3f7a32") if t<=94 else FAINT
-  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,x+w-cols[3]+8)
+  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,w*.18 if auto else x+w-cols[3]+8)
+  if auto:
+   var reserve=int(m.get("reserve",[0,0,0,0])[r])
+   var bounds=Rect2(x+w*.82,yy,w*.18,19)
+   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale","Click to cycle Off / 500 / 1,000 / 2,000 / 5,000. Sell one lot every five seconds above this reserve, even with multiple markets. Never buys."])
+   frame(bounds,over,reserve>0)
+   center(str(reserve) if reserve else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if reserve else IVORY)
  line(x,y+139,x+w,y+139,Color("93764288"))
  var q=u[18]
  if q:
   var v=done_share(q[0][1],q[0][0])
   txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
- else:txt("Trend compares with the base price. Trucks run between markets.",x,y+157,12,FAINT,w,TEXT)
+ else:txt("Click Reserve to sell surplus automatically." if auto else "Trend compares with the base price.",x,y+157,12,FAINT,w,TEXT)
 
 func queue_panel(u,x,y,w):
  var q=u[18]
@@ -1558,6 +1566,10 @@ func hero_support_ring(u,zoom):
  var rank=hero_rank_for(u)
  if rank:h.draw_arc(Vector2.ZERO,28.284*zoom*rank.radius,0,TAU,96,Color("a2ed9ea6") if rank.active else Color("a0b5a269"),1.25,true)
 
+static func hero_stewardship(rank):
+ var bonus=int(rank.get("stewardship",0))
+ return "+%d%% nearby Food & Timber deliveries"%bonus if bonus else "Level 2 unlocks +5% Food & Timber deliveries."
+
 static func hero_progress(rank):
  return 1. if not rank.next else clampf((rank.xp-rank.from)/maxf(1.,rank.next-rank.from),0.,1.)
 
@@ -1569,8 +1581,8 @@ func hero_leadership(rank,x,y,w,speed,sight):
  bar(Rect2(x,y+39,w,9),hero_progress(rank),Color("67563f"),GREEN)
  txt("Active: resting" if rank.active else "Paused: stop and stay safe for five seconds",x,y+70,15,Color("3f7a32") if rank.active else RED,w)
  txt("%s HP/s each  ·  %d workers  ·  %d tiles"%[String.num(rank.rate,1),int(rank.maxWorkers),int(rank.radius)],x,y+92,14,INK,w)
- txt("Earn XP from nearby Food, Timber and Steel deliveries.",x,y+116,13,FAINT,w,TEXT)
- txt("Only own workers recover. Rank survives replacement.",x,y+137,13,FAINT,w,TEXT)
+ txt(hero_stewardship(rank),x,y+116,13,INK,w,TEXT)
+ txt("Nearby deliveries earn XP; rank survives replacement.",x,y+137,13,FAINT,w,TEXT)
  txt("Speed %.2f   ·   Sight %d"%[speed,int(sight)],x,y+155,12,FAINT,w,TEXT)
 
 # The catalog portrait is the whole model. Use its upper middle for the
@@ -1605,6 +1617,8 @@ func hero_card(rectangle):
   hint="Waiting for a clear exit at headquarters." if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
  elif not info.focus:
   hint="Rebuild your headquarters to train a replacement."
+ if status=="field" and rank:
+  hint+="  ·  "+hero_stewardship(rank)+(" (paused)" if not rank.get("active",false) else "")
  var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   F7"
  var hot=pressable(rectangle,["do","hero"],["info",heading,hint])
  frame(rectangle,hot,status=="field" and int(info.focus) in g.selected)
@@ -1812,6 +1826,7 @@ func press(e):
      g.whole_squads()
     g.set_place("")
     g.refresh()
+   "reserve":order_for(cmd[1],"up","reserve"+str(cmd[2]),0)
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return

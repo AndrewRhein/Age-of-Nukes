@@ -6,6 +6,8 @@ import {MONEY} from './rules.mjs'
 import {trait} from './doctrine.mjs'
 
 export const LOT=100
+export const RESERVE_LEVELS=[0,500,1000,2000,5000]
+export const RESERVE_INTERVAL=50 // one lot per good per five simulated seconds
 export const GOODS=[0,1,2,3] // Food, Timber, Steel, Oil
 // Money per 100 units with nobody trading.
 export const BASE=[100,100,140,200]
@@ -56,8 +58,26 @@ export function recover(m){
  }
 }
 
+// A standing sale is voluntary, private, and never crosses its reserve.
+export function cycleReserve(p,r){
+ if(!GOODS.includes(r))return
+ const levels=p.marketReserve??=Array(4).fill(0)
+ levels[r]=RESERVE_LEVELS[(RESERVE_LEVELS.indexOf(levels[r])+1)%RESERVE_LEVELS.length]
+}
+export function sellSurplus(w){
+ if(w.tick%RESERVE_INTERVAL!==0)return
+ for(const p of w.players){
+  if(p.dead||p.forfeit||p.god||!p.marketReserve?.some(Boolean))continue
+  if(!w.owned.some(a=>a.i===p.id&&a.k==='market'&&a.hp>0&&!a.build))continue
+  for(const r of GOODS){
+   const reserve=p.marketReserve[r]
+   if(reserve>0&&p.stock[r]>=reserve+LOT)trade(w.market,p,r,true)
+  }
+ }
+}
+
 // What every client sees: the price for one lot and the trend against base.
 export function view(m,p){
  return {lot:LOT,buy:GOODS.map(r=>quote(m,r).buy),sell:GOODS.map(r=>proceeds(p,quote(m,r).sell)),
-  trend:GOODS.map(r=>Math.round(m.price[r]/BASE[r]*100))}
+  trend:GOODS.map(r=>Math.round(m.price[r]/BASE[r]*100)),reserve:p?.marketReserve?.slice()??[0,0,0,0]}
 }

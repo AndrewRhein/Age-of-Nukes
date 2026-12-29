@@ -12,16 +12,25 @@ import {World,nations,rng} from '../engine/sim.mjs'
  const rooms=[{seats:[{civ:0},{civ:1}]},full]
  for(const [i,o] of rooms.entries()){
   const code=encode(o)
-  assert.equal(code[0],'3')
+  assert.equal(code[0],'4')
   assert.equal(code.slice(1,11),optionsAndColors[i])
   assert.equal(decode('0'+code.slice(1)),null,'old worker rules accepted')
   assert.equal(decode('1'+code.slice(1)),null,'cardinal-only wall rules accepted')
   assert.equal(decode('2'+code.slice(1)),null,'unknown build rules accepted')
+  assert.equal(decode('3'+code.slice(1)),null,'pre-Heartland build rules accepted')
   assert.equal(decode(code.slice(0,6)+'zzzzz'+code.slice(11)),null,'invalid colour order accepted')
   assert.equal(decode(code).humans,o.seats.length)
  }
 }
 
+// The new map must fit the same short room header at every extreme.
+{
+ const o={map:biomes.length-1,size:sizes.length-1,mode:9,level:2,resources:3,era:3,pop:2000,victory:'time',minutes:90,reveal:2,speed:2,cheats:true,seats:Array.from({length:12},(_,i)=>({civ:i%4,team:6,color:11-i,bot:false}))}
+ const code=encode(o),d=parse(code)
+ assert.equal(code.length,24)
+ assert.deepEqual(d,o)
+ assert.equal(decode('3'+code.slice(1)),null)
+}
 // Any setup survives the trip through a room title.
 const rand=rng(7),pick=n=>Math.floor(rand()*n)
 for(let t=0;t<400;t++){

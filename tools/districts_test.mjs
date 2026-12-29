@@ -8,6 +8,7 @@ import {clone} from '../engine/clone.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {Results} from '../engine/results.mjs'
 import {standing,scale} from '../engine/investment.mjs'
+import {sellSurplus,quote,proceeds,RESERVE_INTERVAL} from '../engine/market.mjs'
 const setup={map:0,seed:82,players:[{name:'A',civ:3},{name:'B',civ:3}],peace:true}
 function game(overrides={}){
  const w=new World({...setup,...overrides})
@@ -135,6 +136,48 @@ const findWorker=(w,p)=>w.army.find(u=>u.i===p.id&&u.k==='worker')
  assert.equal(p.stock[4],stock[4]+2)
  assert.equal(p.stock[1],stock[1]+40)
  assert.equal(p.heroXp,29,'Distant delivery must not award leadership XP')
+ // Stewardship augments delivered stock only; Exchange still sees the
+ // actual physical cargo. Unlocking a rank takes effect next delivery.
+ p.heroXp=74
+ let timber=p.stock[1], money=p.stock[4], recorded=w.results.rows[0].income[1]
+ const delivered=p.delivered[1], score=p.record.income
+ hand(a,10)
+ assert.equal(p.heroXp,84);assert.equal(p.stock[1],timber+10)
+ hand(a,20)
+ assert.equal(p.stock[1],timber+31)
+ assert.equal(w.results.rows[0].income[1],recorded+31)
+ assert.equal(p.delivered[1],delivered+31)
+ assert.equal(p.record.income,score+34)
+ assert.equal(p.stock[4],money+3,'Exchange cannot commission bonus cargo')
+ p.heroXp=450;timber=p.stock[1]
+ hand(a,20)
+ assert.equal(p.stock[1],timber+23)
+ const steel=p.stock[2];hand(a,20,2);assert.equal(p.stock[2],steel+20)
+ timber=p.stock[1];leader.job='move';hand(a,20);assert.equal(p.stock[1],timber+20)
+ leader.job='idle';leader.hit=w.tick;hand(a,20);assert.equal(p.stock[1],timber+40)
+ leader.hit=w.tick-50;hand(b,20);assert.equal(p.stock[1],timber+60)
+ for(const restored of [decode(encode(w)),clone(w)]){
+  assert.equal(brief(restored,0).hero.leadership.stewardship,15)
+  assert.deepEqual(restored.players[0].stock,p.stock)
+ }
+ // An earned stewardship bonus can make a whole surplus lot available,
+ // but the voluntary reserve still protects stock, and the Exchange earns
+ // commission only on the physical delivery, not its bonus or market sale.
+ const m=w.add(p.id,'market',98,98)
+ w.recount();command(w,p,m,'reserve1')
+ assert.equal(p.marketReserve[1],500)
+ p.stock[1]=588.5
+ const beforeSale=p.stock[4],commission=a.district.earned
+ hand(a,10)
+ assert.equal(p.stock[1],600)
+ assert.equal(a.district.earned,commission+1)
+ const sale=proceeds(p,quote(w.market,1).sell)
+ w.tick=RESERVE_INTERVAL;sellSurplus(w)
+ assert.equal(p.stock[1],500)
+ assert.equal(p.stock[4],beforeSale+1+sale)
+ assert.equal(w.market.sold[1],1)
+ assert.equal(a.district.earned,commission+1)
+ sellSurplus(w);assert.equal(w.market.sold[1],1,'reserve protected against another sale')
 }
 
 // Income bonuses apply to real Money earnings, not only passive tax.

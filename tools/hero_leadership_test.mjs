@@ -9,6 +9,7 @@ const w=new World(setup,true),p=w.players[0],q=w.players[1]
 const hero=w.owned.find(u=>u.i===0&&u.k==='president'),other=w.owned.find(u=>u.i===1&&u.k==='president')
 assert.equal(leadership(p).level,1,'Default rank for old saves and new matches')
 assert.equal(leadership(p).rate,.5)
+assert.equal(leadership(p).stewardship,0)
 
 // Put the hero beside a real worker returning cargo to HQ. The actual
 // work/delivery branch must increment XP once, not merely estimate labor.
@@ -32,9 +33,9 @@ worker.x+=7.01;mentorDelivery(w,worker);assert.equal(p.heroXp,40)
 worker.x-=7.01;hero.job='move';mentorDelivery(w,worker);assert.equal(p.heroXp,40)
 hero.job='idle';hero.inside=p.hq.id;mentorDelivery(w,worker);assert.equal(p.heroXp,40)
 hero.inside=0;hero.hit=w.tick;mentorDelivery(w,worker);assert.equal(p.heroXp,40)
-hero.hit=w.tick-50;worker.cargo=35;mentorDelivery(w,worker);assert.equal(p.heroXp,75);assert.equal(leadership(p).level,2)
-worker.cargo=150;mentorDelivery(w,worker);assert.equal(leadership(p).level,3)
-worker.cargo=1000;mentorDelivery(w,worker);assert.equal(p.heroXp,450);assert.equal(leadership(p).level,4);assert.equal(leadership(p).next,0)
+hero.hit=w.tick-50;worker.cargo=35;mentorDelivery(w,worker);assert.equal(p.heroXp,75);assert.equal(leadership(p).level,2);assert.equal(leadership(p).stewardship,5)
+worker.cargo=150;mentorDelivery(w,worker);assert.equal(leadership(p).level,3);assert.equal(leadership(p).stewardship,10)
+worker.cargo=1000;mentorDelivery(w,worker);assert.equal(p.heroXp,450);assert.equal(leadership(p).level,4);assert.equal(leadership(p).stewardship,15);assert.equal(leadership(p).next,0)
 assert.equal(leadership(q).level,1)
 assert.equal(types.president.damage,0)
 
