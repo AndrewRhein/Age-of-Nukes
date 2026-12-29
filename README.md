@@ -42,6 +42,10 @@ Open **Options → Edit hotkeys…** to customize five navigation and management
 
 Press **F1** (or click F1 beside the objectives) for the field manual. Its Controls, Economy, Production, Match and Watch tabs cover the current game features, including your configured keyboard shortcuts, worker management, repeat recruitment, optional market restock policies and observer bookmarks. Text wraps to the available window width and longer sections paginate automatically. Click a tab or Previous/Next, use Left/Right or Page Up/Page Down, or roll the wheel. F1 or Esc closes the manual; while it is open, navigation cannot issue a game order, modify a control group or move the camera.
 
+## Scenario builder
+
+Create and share portable versioned scenario files with generated map templates, editable terrain, neutral resources, fixed player setup and local playtest or matching-file multiplayer. See [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) for the original JSON format, validation and multiplayer import workflow.
+
 ## Shared rules and art handoff
 
 [ROSTER.md](ROSTER.md) lists every trainable unit, the operator-launched drone, the sea mine and all buildings with stable IDs, production sources and current visuals. All nations share one baseline, listed in the nations array of [engine/roster.mjs](engine/roster.mjs). [engine/doctrine.mjs](engine/doctrine.mjs) holds what each one does differently. Current numbers are provisional.
