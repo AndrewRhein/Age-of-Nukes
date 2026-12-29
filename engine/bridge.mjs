@@ -61,7 +61,7 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026122924'+civMark+' '
+const protocol='AoN2026122930'+civMark+' '
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const codeOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?r.name.slice(protocol.length).split(' ')[0]:''
 const compatible=r=>!!lobby.decode(codeOf(r))
@@ -679,6 +679,7 @@ function digest(world){
  for(const u of [...world.objs].sort((a,b)=>a.id-b.id)){
   mix(u.id+u.k+u.i+u.x.toFixed(4)+u.y.toFixed(4)+Math.round(u.hp*100))
   if(u.district)mix(JSON.stringify(u.district))
+  if(u.planPaid)mix(JSON.stringify(u.planPaid))
  }
  for(const p of world.players){
   mix(p.stock.map(n=>n.toFixed(3)).join())

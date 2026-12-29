@@ -28,6 +28,8 @@ node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
 node tools/recruitment_test.mjs
+node tools/refund_audit_test.mjs
+node tools/plan_refund_test.mjs
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
 node tools/prosperity_test.mjs

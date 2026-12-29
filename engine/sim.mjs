@@ -28,6 +28,7 @@ import {regions,regionKey,nearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay,reservedSites} from './construction.mjs'
+import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
@@ -805,12 +806,20 @@ export class World{
  if(air.fixed(k)&&air.available(a)<=0)return this.note(i,'Airfield capacity reached. Build another airfield.')
  const full=!d.b&&!d.tech&&this.limitReason(p,k);if(full)return this.note(i,full)
  if(!d.tech&&p.used+p.pending+(d.pop||1)>p.cap)return this.note(i,'Population limit. Build a house.');
- const paid=price(p,k)
+ // Record the actual supplies charged, not the nominal quote. God
+ // mode creates a zero receipt so a later cancellation cannot mint stock.
+ const paid=price(p,k).map(v=>p.god?0:v)
  if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1});if(!d.tech)p.pending+=d.pop||1}
  }else if(kind==='cancel'&&a.b&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
- let [q]=a.q.splice(slot,1);recruitment.canceled(this,a,q);(q.paid||price(p,q.k)).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v});this.recount()
+ const [q]=a.q.splice(slot,1);recruitment.canceled(this,a,q)
+ // The real stockpile is parked while cheats are active. As with town
+ // service cancellation, refund the receipt there and reverse the
+ // original expense regardless of the current God setting.
+ const stock=p.god?(p.savedStock||p.stock):p.stock,refund=q.paid||price(p,q.k)
+ refund.forEach((v,j)=>{if(v){stock[j]+=v;p.record.spent-=v}})
+ this.recount()
  }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
  if(k==='hq'&&p.hq.hp>0)return this.note(i,'You already have a headquarters or a reserved site.')
@@ -823,8 +832,10 @@ export class World{
  let spot=this.snap(k,x,y,turn);
  if(k==='oil'&&!this.reserves.has(cell(spot.x,spot.y)))return this.note(i,'Place the pump on a marked oil field')
  if(!this.site(k,spot,i))return this.note(i,k==='port'?'Place the structure across the shoreline':'Building site obstructed');
+ const paid=civilianPlan(k)?planReceipt(p,price(p,k)):null
  if(!this.pay(p,k))return;
  let o=this.add(i,k,spot.x,spot.y,true,turn?spot:null);
+ if(paid)o.planPaid=paid
  if(k==='hq')p.hq=o
  if(k==='silo'){
   strategic.announce(this,p.name+' has begun building a nuclear missile silo!')
@@ -962,7 +973,7 @@ export class World{
    if(p.commandTank&&transport.outerUnit(this,this.ids[p.commandTank])===o)
     return this.note(i,'Move the command tank out first.')
    if(o.passengers?.length)this.unload(o)
-   if(o.plan)price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
+   if(o.plan&&!refundCivilianPlan(p,o))price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
    o.hp=0
  }else if(kind==='stop')for(let u of units){
    u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;u.source=0;u.resource=undefined
