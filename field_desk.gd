@@ -4,6 +4,7 @@ const Hotkeys=preload("res://hotkeys.gd")
 const WorkerBoard=preload("res://worker_board.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 const FreightBoard=preload("res://freight_board.gd")
+const PowerbookUI=preload("res://powerbook_ui.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const INK=Color("0c1922fa")
@@ -45,6 +46,8 @@ var manual_page=0
 var manual_cache_key=[]
 var manual_cache={}
 var manual_release=false
+var powerbook_release=false
+var powerbook_size=Vector2.ZERO
 
 func _init(game):g=game
 func reset():
@@ -67,6 +70,8 @@ func reset():
  manual_cache_key=[]
  manual_cache={}
  manual_release=false
+ powerbook_release=false
+ powerbook_size=Vector2.ZERO
  cue.reset()
 
 func clear_freight(reset_cursor=false):
@@ -78,6 +83,8 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ if page=="powerbook" and (not packet.get("powerbook") is Dictionary or packet.get("dead",false) or int(packet.get("win",-1))!=-1):
+  page="";regions.clear();g.ui.visible=true
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1:
   needs.reset()
   needs_cursor.clear()
@@ -127,6 +134,9 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
+ if mode=="powerbook" and page!="powerbook":
+  if not PowerbookUI.available(g):return
+  g.set_place("")
  if mode=="help" and page!="help":
   manual_section=0
   manual_page=0
@@ -220,6 +230,21 @@ func send(text):
  g.send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
 
 func mouse(e):
+ if powerbook_release and e.button_index==MOUSE_BUTTON_LEFT:
+  powerbook_release=false
+  if not e.pressed:return true
+ if page=="powerbook":
+  if not PowerbookUI.available(g):toggle("powerbook");return true
+  if powerbook_size!=g.size:return true
+  if not e.pressed or e.button_index!=MOUSE_BUTTON_LEFT:return true
+  for item in regions:
+   if not item[0].has_point(e.position):continue
+   var action=item[1]
+   if action[0]=="page":
+    toggle("powerbook");powerbook_release=true
+   elif action[0]=="powerbook":powerbook_action(str(action[1]),str(action[2]))
+   break
+  return true
  if manual_release and e.button_index==MOUSE_BUTTON_LEFT:
   manual_release=false
   if not e.pressed:return true
@@ -303,6 +328,15 @@ func mouse(e):
    return true
  return page!=""
 
+func powerbook_action(key,action):
+ if page!="powerbook" or not PowerbookUI.available(g) or not key in PowerbookUI.KEYS or not action in ["unlock","cast"]:return
+ var d=g.state.powerbook.powers.get(key,{})
+ if d.is_empty() or str(d.get("unlockBlocked" if action=="unlock" else "castBlocked","Unavailable"))!="":return
+ g.send({"op":"command","data":{"kind":"powerbook","what":action+":"+key,"ids":[],"x":0,"y":0,"target":0}})
+ if action=="cast":
+  toggle("powerbook")
+  powerbook_release=true
+
 func label(text,x,y,w,color=TEXT,font_size=14,font=FACE):
  g.hud.draw_string(font,Vector2(x,y),str(text),HORIZONTAL_ALIGNMENT_LEFT,w,font_size,color)
 
@@ -376,13 +410,17 @@ const ALERT_TOP=79
 const ALERT_STEP=31
 const ALERT_ROWS=4
 
+func alert_top():return ALERT_TOP+(34 if PowerbookUI.available(g) else 0)
+
 func alert_area():
  if page or g.over() or g.showing_menu or g.deck.tree_open:return Rect2()
  var count=mini(ALERT_ROWS,g.state.get("dispatch",[]).size())
- return Rect2(g.size.x-299,ALERT_TOP,287,count*ALERT_STEP)
+ return Rect2(g.size.x-299,75 if PowerbookUI.available(g) else ALERT_TOP,287,count*ALERT_STEP+(38 if PowerbookUI.available(g) else 0))
 
 func draw():
  regions.clear()
+ if page=="powerbook" and not PowerbookUI.available(g):toggle("powerbook")
+ PowerbookUI.effect(g)
  if page=="build" and not finder_available():toggle("build")
  if g.showing_menu or g.deck.tree_open:return
  if page:
@@ -407,7 +445,10 @@ func draw():
  else:label(objective(),x+10,61,198,GOLD,12)
  button(Rect2(x+207,43,36,25),"F1",["page","help"])
  button(Rect2(x+247,43,36,25),"F3",["page","teams"])
- var y=ALERT_TOP
+ if PowerbookUI.available(g):
+  var data=g.state.powerbook
+  button(PowerbookUI.strip_rect(g),"Powerbook  •  %d Influence available"%data.points,["page","powerbook"],data.points>0,13)
+ var y=alert_top()
  var events=g.state.get("dispatch",[])
  for j in range(events.size()-1,-1,-1):
   var a=events[j]
@@ -435,7 +476,7 @@ func draw():
      g.hud.draw_arc(f,14.+24.*phase,0,TAU,36,color,2.,true)
      g.box(f.x-58,f.y-53,116,22,INK)
      label(JOB[a.k],f.x-44,f.y-37,95,color,13)
-  if y>=ALERT_TOP+ALERT_ROWS*ALERT_STEP:continue
+  if y>=alert_top()+ALERT_ROWS*ALERT_STEP:continue
   var r=Rect2(x,y,287,28)
   regions.append([r,["jump",a]])
   g.hud.draw_rect(r,Color("29424cf8") if r.has_point(g.mouse) else INK)
@@ -875,6 +916,10 @@ func freight_panel():
  label("Local only • Ctrl+T or Esc closes",x+w-300,y+h-18,300,DIM,13)
 
 func panel():
+ if page=="powerbook":
+  powerbook_size=g.size
+  PowerbookUI.panel(self)
+  return
  if page=="needs":
   needs_panel()
   return
@@ -1006,7 +1051,8 @@ func manual_sections()->Array:
    ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
    ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a trade truck to the other market; cargo vessels trade between ports."],
    ["FREIGHT","Ctrl+T opens your private freight routes. Select, locate or return to a route’s home terminal without issuing movement orders."],
-   ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."]]},
+   ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."],
+   ["POWERBOOK","In Standard Solo, open Powerbook beneath the match objective. Genuine raw worker deliveries earn Influence. Unlock powers permanently, then cast on game-time cooldowns; the book explains each effect."]]},
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],
    ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
