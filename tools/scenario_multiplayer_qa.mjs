@@ -848,7 +848,13 @@ if(only.startsWith('v3-')){
 // transport berths and ordinary deep-water objects. No attack, departure,
 // flight, weapon or tactical orders/tests; only initial placement,
 // content identity, saved generic state and verified actual peer rejoin.
-const scenarioV4=()=>({
+const scenarioV4=()=>{
+ if(process.env.AON_SCENARIO_V4_NATIVE_FILE){
+  const raw=readFileSync(resolve(process.env.AON_SCENARIO_V4_NATIVE_FILE),'utf8'),parsed=canonicalScenario(raw)
+  assert.equal(parsed.canonical,raw,'Actual native V4 export must be byte-canonical')
+  return parsed.scenario
+ }
+ return {
  format:'age-of-nukes-scenario',version:4,name:'Terminal QA',description:'Owned civilian transports and authored facilities',tags:['terminal','qa'],
  template:{map:'heartland',size:'small',seed:42,kind:'blank',opening:'minimal',fairStarts:false},
  rules:{level:0,resources:1,era:2,pop:200,victory:'conquest',minutes:30,reveal:2,speed:1},
@@ -857,7 +863,8 @@ const scenarioV4=()=>({
  sites:[[0,'airport',60,46,1],[0,'heliport',60,60,0],[0,'home',32,35,0],[1,'airport',120,146,0],[1,'heliport',120,160,0],[1,'home',132,135,0]],
  units:[[0,'landing',80,80,null],[1,'cargo',90,90,null]],triggers:null,
  berths:[[0,'airlift',60,46],[0,'lift',60,60],[1,'airlift',120,146],[1,'lift',120,160]]
-})
+ }
+}
 const scenarioV3Civilian=()=>{
  const s=scenarioV2()
  s.version=3;s.name='Civilian legacy V3';s.units=s.units.map(row=>[...row,null])
