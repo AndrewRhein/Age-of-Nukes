@@ -1558,6 +1558,10 @@ func hero_support_ring(u,zoom):
  var rank=hero_rank_for(u)
  if rank:h.draw_arc(Vector2.ZERO,28.284*zoom*rank.radius,0,TAU,96,Color("a2ed9ea6") if rank.active else Color("a0b5a269"),1.25,true)
 
+static func hero_stewardship(rank):
+ var bonus=int(rank.get("stewardship",0))
+ return "+%d%% nearby Food & Timber deliveries"%bonus if bonus else "Level 2 unlocks +5% Food & Timber deliveries."
+
 static func hero_progress(rank):
  return 1. if not rank.next else clampf((rank.xp-rank.from)/maxf(1.,rank.next-rank.from),0.,1.)
 
@@ -1569,8 +1573,8 @@ func hero_leadership(rank,x,y,w,speed,sight):
  bar(Rect2(x,y+39,w,9),hero_progress(rank),Color("67563f"),GREEN)
  txt("Active: resting" if rank.active else "Paused: stop and stay safe for five seconds",x,y+70,15,Color("3f7a32") if rank.active else RED,w)
  txt("%s HP/s each  ·  %d workers  ·  %d tiles"%[String.num(rank.rate,1),int(rank.maxWorkers),int(rank.radius)],x,y+92,14,INK,w)
- txt("Earn XP from nearby Food, Timber and Steel deliveries.",x,y+116,13,FAINT,w,TEXT)
- txt("Only own workers recover. Rank survives replacement.",x,y+137,13,FAINT,w,TEXT)
+ txt(hero_stewardship(rank),x,y+116,13,INK,w,TEXT)
+ txt("Nearby deliveries earn XP; rank survives replacement.",x,y+137,13,FAINT,w,TEXT)
  txt("Speed %.2f   ·   Sight %d"%[speed,int(sight)],x,y+155,12,FAINT,w,TEXT)
 
 # The catalog portrait is the whole model. Use its upper middle for the
@@ -1605,6 +1609,8 @@ func hero_card(rectangle):
   hint="Waiting for a clear exit at headquarters." if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
  elif not info.focus:
   hint="Rebuild your headquarters to train a replacement."
+ if status=="field" and rank:
+  hint+="  ·  "+hero_stewardship(rank)+(" (paused)" if not rank.get("active",false) else "")
  var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   F7"
  var hot=pressable(rectangle,["do","hero"],["info",heading,hint])
  frame(rectangle,hot,status=="field" and int(info.focus) in g.selected)

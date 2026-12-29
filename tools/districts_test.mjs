@@ -135,6 +135,31 @@ const findWorker=(w,p)=>w.army.find(u=>u.i===p.id&&u.k==='worker')
  assert.equal(p.stock[4],stock[4]+2)
  assert.equal(p.stock[1],stock[1]+40)
  assert.equal(p.heroXp,29,'Distant delivery must not award leadership XP')
+ // Stewardship augments delivered stock only; Exchange still sees the
+ // actual physical cargo. Unlocking a rank takes effect next delivery.
+ p.heroXp=74
+ let timber=p.stock[1], money=p.stock[4], recorded=w.results.rows[0].income[1]
+ const delivered=p.delivered[1], score=p.record.income
+ hand(a,10)
+ assert.equal(p.heroXp,84);assert.equal(p.stock[1],timber+10)
+ hand(a,20)
+ assert.equal(p.stock[1],timber+31)
+ assert.equal(w.results.rows[0].income[1],recorded+31)
+ assert.equal(p.delivered[1],delivered+31)
+ assert.equal(p.record.income,score+34)
+ assert.equal(p.stock[4],money+3,'Exchange cannot commission bonus cargo')
+ p.heroXp=450;timber=p.stock[1]
+ hand(a,20)
+ assert.equal(p.stock[1],timber+23)
+ const steel=p.stock[2];hand(a,20,2);assert.equal(p.stock[2],steel+20)
+ timber=p.stock[1];leader.job='move';hand(a,20);assert.equal(p.stock[1],timber+20)
+ leader.job='idle';leader.hit=w.tick;hand(a,20);assert.equal(p.stock[1],timber+40)
+ leader.hit=w.tick-50;hand(b,20);assert.equal(p.stock[1],timber+60)
+ for(const restored of [decode(encode(w)),clone(w)]){
+  assert.equal(brief(restored,0).hero.leadership.stewardship,15)
+  assert.deepEqual(restored.players[0].stock,p.stock)
+ }
+
 }
 
 // Income bonuses apply to real Money earnings, not only passive tax.

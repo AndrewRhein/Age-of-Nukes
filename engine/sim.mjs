@@ -1595,9 +1595,10 @@ export class World{
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
-  this.results?.earn(p.id,u.carry,u.cargo)
-  mentorDelivery(this,u)
+  const bonus=mentorDelivery(this,u)
   districts.delivery(this,p,o,u.carry,u.cargo)
+  u.cargo+=bonus
+  this.results?.earn(p.id,u.carry,u.cargo)
   unloadCargo(p,u,this.tick);this.gather(u)
  }
  }
