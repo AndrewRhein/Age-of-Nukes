@@ -80,6 +80,8 @@ node tools/scenario_region_copy_test.mjs
 node tools/scenario_region_copy_bridge_test.mjs
 node tools/scenario_v5_regions_test.mjs
 node tools/scenario_v5_local_bridge_test.mjs
+node tools/scenario_template_config_test.mjs
+node tools/scenario_template_config_bridge_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs

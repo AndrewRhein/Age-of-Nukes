@@ -38,9 +38,15 @@ function parse(input){
   try{values=JSON.parse(input)}catch{fail('Invalid template parameter JSON.')}
   noDuplicateKeys(input)
  }else{
-  let encoded
-  try{encoded=JSON.stringify(input)}catch{fail('Template parameters must be plain JSON.')}
-  if(!encoded||Buffer.byteLength(encoded,'utf8')>MAX_PARAMETERS_BYTES)fail('Template parameters exceed 2 KiB or are not JSON.')
+  if(!plain(input))fail('Template parameters must be a JSON object.')
+  // Only scalar data properties are a valid parameter object. In particular
+  // do not invoke an object's toJSON or accessor as part of the byte bound.
+  for(const key of Reflect.ownKeys(input)){
+   const d=Object.getOwnPropertyDescriptor(input,key)
+   if(typeof key!=='string'||!Object.hasOwn(d,'value')||!d.enumerable||!['string','number'].includes(typeof d.value))fail('Template parameters must contain plain scalar strings or numbers.')
+  }
+  const encoded=JSON.stringify(input)
+  if(Buffer.byteLength(encoded,'utf8')>MAX_PARAMETERS_BYTES)fail('Template parameters exceed 2 KiB or are not JSON.')
   values=input
  }
  if(!plain(values))fail('Template parameters must be a JSON object.')
