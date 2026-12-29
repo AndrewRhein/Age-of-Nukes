@@ -1,6 +1,6 @@
 import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
-import {percent as handicapPercent,localHandicaps,workerTarget} from './handicaps.mjs'
+import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -27,14 +27,15 @@ import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {begin,afterBuild,buildDistance,clearWay,reservedSites} from './construction.mjs'
+import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
+import {buildHousing} from './housing_planner.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
-import {workTicks,capacity,felled} from './gathering.mjs'
-import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY} from './maps.mjs'
+import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
+import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
 // bindings; a world selects its own size whenever it is built or stepped, so
@@ -42,6 +43,14 @@ import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,class
 export let N=208,mid=N/2
 export function useSize(n){N=n;mid=n/2}
 export const POP=2000, T=10, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
+// Secondary clock is local and opt-in. Keep the primary Time-limit
+// option and all scripted/online room representations exactly as before.
+export function secondaryDeadlineMinutes(room){
+ if(room.code||room.city||room.front||room.stress||room.deathMatch||room.regicide||
+    room.mode!=null&&![0,1].includes(room.mode)||
+    !['conquest','hq','prosperity'].includes(room.victory??'conquest'))return 0
+ return [15,30,45,60,90].includes(room.secondaryDeadline)?room.secondaryDeadline:0
+}
 // Player colours, one per seat. Seats use them in order unless the setup screen picks others.
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
@@ -114,8 +123,15 @@ export class World{
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
+ const gatherPace=localHandicaps(room)&&room.mode!==6?gatheringPace(room.gatherPace):100
+ const alpine=room.map===ALPINE_PASS?alpinePlan(room,bases,N):null
+ if(alpine)frontier.installRidges(this,alpine.ridges)
+ const passClear=alpine?(x,y,pad=0)=>alpinePassClear(alpine,x+.5,y+.5,N,pad):null
  room.players.forEach((m,i)=>{
  const [x,y]=bases[i],p={...m,id:i,record:startRecord(),dispatch:[],god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ // The match-wide value is copied onto each seat only when customized.
+ // Never trust per-seat input or change the default/online opening object.
+ if(gatherPace!==100)p.gatherPace=gatherPace;else delete p.gatherPace
  if(trait(p,'net'))p.net=new Map()
  p.origin={x:x+.5,y:y+.5}
  p.hq=this.add(i,'hq',x+.5,y+.5);
@@ -156,7 +172,7 @@ export class World{
   for(const u of this.army)applyTier(u,this.players[u.i],types[u.k])
  }
  if(plan)placeDesert(this,plan,N,rand,reserve,bases)
- else if(ringLayout(room)||room.map===RIVER_VALLEY){this.kit(bases,rand);this.scatter(bases,rand)}
+ else if(ringLayout(room)||room.map===RIVER_VALLEY||room.map===ALPINE_PASS){this.kit(bases,rand,passClear);this.scatter(bases,rand,passClear)}
  else for(let i=0;i<Math.round(520*(N/208)**2);i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
  if(r===3){
@@ -212,14 +228,15 @@ export class World{
    if(god)this.godMode(p,true)
   }
  }
- frontier.populate(this)
+ frontier.populate(this,alpine)
+ scaleNeutralDeposits(this)
  this.timeline=[];this.interval=300;sample(this)
  }
  // The same outlying resources for every seat on a ring: two woodlines,
  // berries, steel and an oil field, drawn once in each seat's own frame
  // (facing the centre) at 22-28 tiles. A patch that would fall in water or
  // off the map is mirrored across the seat's axis, then pulled closer.
- kit(bases,rand){
+ kit(bases,rand,passClear=null){
   const items=[[1,18],[1,14],[0,6],[2,5],[3,1]]
   const plan=items.map(([r,count],j)=>({r,count,a:j/items.length*Math.PI*2+(rand()-.5)*.6,d:22+rand()*6,
    cells:Array.from({length:count*3},()=>[(rand()-.5)*Math.sqrt(count)*1.7,(rand()-.5)*Math.sqrt(count)*1.7])}))
@@ -237,8 +254,8 @@ export class World{
      // Each patch stays clearly nearer its own start than any other.
      const own=Math.hypot(cx-bx-.5,cy-by-.5)
      if(bases.some(([x,y])=>(x!==bx||y!==by)&&Math.hypot(cx-x-.5,cy-y-.5)<own+6))continue
-     if(it.r===3){done=reserve(this,Math.floor(cx),Math.floor(cy),9);continue}
-     const spots=it.cells.map(([dx,dy])=>[Math.floor(cx+dx),Math.floor(cy+dy)]).filter(([X,Y])=>this.free(X,Y))
+     if(it.r===3){done=!passClear?.(Math.floor(cx),Math.floor(cy),2)&&reserve(this,Math.floor(cx),Math.floor(cy),9);continue}
+     const spots=it.cells.map(([dx,dy])=>[Math.floor(cx+dx),Math.floor(cy+dy)]).filter(([X,Y])=>this.free(X,Y)&&!passClear?.(X,Y))
      // Duplicated sample cells and cells outside the home radius do
      // not count as a full starting patch.
      if(new Set(spots.filter(([x,y])=>Math.hypot(x-bx,y-by)<30).map(([x,y])=>x+y*N)).size<it.count)continue
@@ -252,7 +269,7 @@ export class World{
  // Wild resources for a ring of starts: every cluster is drawn once in the
  // slice between seat 0 and the next seat, then copied to every other slice
  // by rotating it about the centre, so each seat finds the same ground.
- scatter(bases,rand){
+ scatter(bases,rand,passClear=null){
   const n=bases.length,start=Math.atan2(bases[0][1]-mid,bases[0][0]-mid)
   const away=(x,y,r)=>bases.every(([a,b])=>Math.hypot(x-a,y-b)>r)
   const copies=(x,y)=>Array.from({length:n},(_,k)=>spin(x+.5,y+.5,mid,k*Math.PI*2/n).map(Math.floor))
@@ -263,23 +280,25 @@ export class World{
    if(r===3){
     // Paired outlying oil wells in every slice.
     if(i%12===4)for(const [X,Y] of copies(x,y)){
-     if(!away(X,Y,32)||!reserve(this,X,Y))continue
-     for(const [dx,dy] of [[6,0],[0,-6],[-6,0],[0,6]])if(away(X+dx,Y+dy,32)&&reserve(this,X+dx,Y+dy,5))break
+     if(!away(X,Y,32)||passClear?.(X,Y,2)||!reserve(this,X,Y))continue
+     for(const [dx,dy] of [[6,0],[0,-6],[-6,0],[0,6]])if(away(X+dx,Y+dy,32)&&!passClear?.(X+dx,Y+dy,2)&&reserve(this,X+dx,Y+dy,5))break
     }
     continue
    }
    const many=r===1?12+rand()*24:4,cells=[]
    for(let j=0;j<many;j++)cells.push([Math.round(x+(rand()-.5)*Math.sqrt(many)),Math.round(y+(rand()-.5)*Math.sqrt(many))])
    for(const [cx,cy] of cells)for(const [X,Y] of copies(cx,cy))
-    if(X>11&&Y>11&&X<N-12&&Y<N-12&&this.free(X,Y)&&away(X,Y,32))this.node(X,Y,r)
+    if(X>11&&Y>11&&X<N-12&&Y<N-12&&this.free(X,Y)&&away(X,Y,32)&&!passClear?.(X,Y))this.node(X,Y,r)
   }
  }
  // Match setup screen options, applied after the opening is built.
  options(room){
   const more=plenty[room.resources]??1
   // The fourth choice is Modern Day with every technology already known.
-  const start=clamp(room.era|0,0,3),era=Math.min(2,start)
+  const globalStart=clamp(room.era|0,0,3)
+  const overrides=localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
   for(const p of this.players){
+   const start=overrides[p.id]>=0?overrides[p.id]:globalStart,era=Math.min(2,start)
    if(room.deathMatch)p.stock.fill(50000)
    else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
    const handicap=localHandicaps(room)&&Array.isArray(room.handicaps)?handicapPercent(room.handicaps[p.id]):100
@@ -295,6 +314,8 @@ export class World{
   }
   if(['hq','time','regicide','hill','wonder','defend','prosperity'].includes(room.victory))this.victory=room.victory
   if(room.victory==='time')this.deadlineTick=clamp(room.minutes|0||30,5,240)*60*T
+  const secondary=secondaryDeadlineMinutes(room)
+  if(secondary)this.secondaryDeadlineTick=secondary*60*T
   this.recount()
   if(room.god&&this.allowGod)this.godMode(this.players[0],true)
  }
@@ -394,7 +415,7 @@ export class World{
  }
  layoutChanged(){this.layout++;this.regions=null}
  free(x,y){let j=x+y*N;return !this.oilLand[j]&&this.land[j]&&!this.block[j]&&!this.fields[j]}
- node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):desert(this.room.map)?[11,12,13,6,11][this.random()*5|0]:this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
+ node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(pine(this.room.map)?4+(this.random()*3|0):desert(this.room.map)?[11,12,13,6,11][this.random()*5|0]:this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
  footprint(o,f){
  if(o.diagonal){
   for(let t=-(GATE-1)/2;t<GATE/2;t++)f(cell(o.x+t*o.diagonal,o.y+t))
@@ -809,7 +830,9 @@ export class World{
   return
  }
  if(!a)return;
+ if(kind==='buildPlot')return buildHousing(this,p,units.filter(u=>u.k==='worker'),k,c,N)
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
+ if(kind==='up'&&k==='buildPriority')return units.length===1&&setPriority(p,a,c.target)
  if(kind==='up'&&k==='communityWorkday')return startWorkday(this,p,units.length===1?a:null)
  if(kind==='up'&&k==='hunt'){
   const v=this.wild?.find(v=>v.id===c.target&&v.hp>0)
@@ -1644,7 +1667,7 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,workdayLabor(this,p,u,o)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,workdayLabor(this,p,u,o)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+4);
@@ -2216,6 +2239,12 @@ export class World{
   // Last-tick producer losses take precedence over a win on points.
   this.settleDefeats()
   this.timeUp()
+ }else if(this.secondaryDeadlineTick&&this.tick===this.secondaryDeadlineTick&&this.win===-1){
+  // A primary resolution on this very tick takes precedence: eliminated
+  // sides never score and a reached income goal beats the secondary clock.
+  this.settleDefeats()
+  if(this.prosperity)prosperity.settle(this)
+  if(this.win===-1)this.timeUp()
  }
  // God mode holds every stock at its fixed amount, after the step's income.
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)

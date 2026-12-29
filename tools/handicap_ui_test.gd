@@ -17,7 +17,7 @@ func check(ok,why):
  if not ok:printerr(why);failures+=1
 func find(g,txt):
  for c in g.ui.get_children():
-  if c is Button and c.text==txt:return c
+  if c is Button and (c.text==txt or txt=="Advanced" and c.text.begins_with("Advanced")):return c
  return null
 func select_player(g,i):
  g.handicap_picker.select(i)
@@ -42,7 +42,7 @@ func run():
  g.profile.count=12
  g.profile.map_seed="42"
  g.setup_ui()
- var launch=find(g,"Handicap")
+ var launch=find(g,"Advanced")
  check(launch!=null,"Advanced handicap control")
  if launch==null:quit(1);return
  # Reserve space for the map heading and leave its subtitle unblocked.
@@ -65,7 +65,7 @@ func run():
  select_player(g,11)
  type_value(g,"400")
  check(g.handicap_draft=={"0":25,"11":400},"Independent first and last players")
- find(g,"Save handicaps").pressed.emit()
+ find(g,"Save settings").pressed.emit()
  check(g.page=="setup" and g.profile.seatResources=={"0":25,"11":400},"Saved profile")
  var captured=Presets.capture(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
  check(captured.seatResources==g.profile.seatResources,"Preset captures adjustments")
@@ -85,17 +85,17 @@ func run():
  g.start_setup()
  check(g.sent.back().watch and g.sent.back().handicaps[11]==400,"Watch launch sends the same adjustments")
  g.setup_ui()
- find(g,"Handicap").pressed.emit()
+ find(g,"Advanced").pressed.emit()
  find(g,"Reset all").pressed.emit()
  find(g,"Cancel").pressed.emit()
  check(g.profile.seatResources.size()==2,"Cancel retains all saved values")
- find(g,"Handicap").pressed.emit()
+ find(g,"Advanced").pressed.emit()
  find(g,"Reset player").pressed.emit()
- find(g,"Save handicaps").pressed.emit()
+ find(g,"Save settings").pressed.emit()
  check(g.profile.seatResources=={"0":400},"Reset selected player only")
- find(g,"Handicap").pressed.emit()
+ find(g,"Advanced").pressed.emit()
  find(g,"Reset all").pressed.emit()
- find(g,"Save handicaps").pressed.emit()
+ find(g,"Save settings").pressed.emit()
  check(g.profile.seatResources.is_empty(),"Reset all restores default")
  g.start_setup()
  check(not g.sent.back().has("handicaps"),"Default launch packet unchanged")
@@ -104,7 +104,7 @@ func run():
   g.profile.mode=mode
   g.profile.seatResources={"0":25}
   g.setup_ui()
-  check(find(g,"Handicap")==null,"No control in fixed mode "+str(mode))
+  check(find(g,"Advanced")==null,"No control in fixed mode "+str(mode))
   g.start_setup()
   check(not g.sent.back().has("handicaps"),"No modified stock in fixed mode: "+str(mode))
  g.profile.mode=0

@@ -7,7 +7,7 @@ const PAINT={
  "desert":[2,"c9a866","d2b77a"],
  "snow":[3,"aabccb","8a948b"]
 }
-const MAP_PAINT={1:"snow",2:"dead_grass"}
+const MAP_PAINT={1:"snow",2:"dead_grass",13:"snow"}
 const SURFACES=["auto","grass","dead_grass","desert","snow"]
 const SURFACE_NAMES=["Map default","Green grass","Dry grass","Desert sand","Snow"]
 
@@ -46,6 +46,14 @@ static func preview(raw:PackedByteArray,n:int,paint)->Image:
     previous=next
   image.fill_rect(Rect2i(first,y,n-first,1),colors[previous])
  return image
+
+# The same existing cliff tint marks actual collision cells in the setup
+# thumbnail and minimap. No visual recolour changes the underlying terrain.
+static func cliff_marks(image,runs):
+ for run in runs:
+  for tile in run:
+   var p=Vector2i(int(tile[0]),int(tile[1]))
+   if p.x>=0 and p.y>=0 and p.x<image.get_width() and p.y<image.get_height():image.set_pixelv(p,Color("635746"))
 
 # Match the world surface without generating a second noise field or
 # reading the hills texture back from the GPU. Forest stores these colors

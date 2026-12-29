@@ -33,13 +33,13 @@ func run():
  # The real source roster has exactly these names; the desktop build
  # regenerates the atlas from that roster. This UI fixture tests the new
  # entry without needing a full art bake locally.
- var maps=["Sapphire Coast","Pine Inlet","Sunset Basin","Great Desert","Desert Oasis","Dune Sea","Islands","Team Islands","Four Lakes","Ring Basin","Crossroads","Heartland","River Valley"]
+ var maps=["Sapphire Coast","Pine Inlet","Sunset Basin","Great Desert","Desert Oasis","Dune Sea","Islands","Team Islands","Four Lakes","Ring Basin","Crossroads","Heartland","River Valley","Alpine Pass"]
  g.db={"maps":maps,"nations":[["A"],["B"],["C"]],"doctrines":[{"title":"A","text":[]},{"title":"B","text":[]},{"title":"C","text":[]}]}
  g.vis=Art.new()
  g.profile=g.DEFAULTS.duplicate(true)
  g.profile.count=12
  g.profile.map_seed="731"
- g.profile.victory=g.PROSPERITY;g.profile.minutes=4
+ g.profile.victory=g.PROSPERITY;g.profile.minutes=4;g.profile.gatherPace=150;g.profile.secondaryDeadline=30
  g.profile.seatWorkers={"0":3,"11":20};g.profile.seatResources={"0":25,"11":400};g.profile.aiTargets={"0":50,"11":500}
  g.setup_ui()
  var picker
@@ -54,26 +54,26 @@ func run():
  check(g.seat_count()==12,"Twelve local seats")
  for c in g.ui.get_children():check(Rect2(Vector2.ZERO,g.size).encloses(Rect2(c.position,c.size)),"Map setup control outside 1024×600")
  var settings=Presets.capture(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
- check(settings.map_name=="River Valley" and settings.map_seed=="731" and settings.seatWorkers==g.profile.seatWorkers and settings.seatResources==g.profile.seatResources and settings.aiTargets==g.profile.aiTargets,"Preset stable map identity and seed")
+ check(settings.map_name=="River Valley" and settings.map_seed=="731" and settings.seatWorkers==g.profile.seatWorkers and settings.seatResources==g.profile.seatResources and settings.aiTargets==g.profile.aiTargets and settings.gatherPace==150 and settings.secondaryDeadline==30,"Preset stable map identity and seed")
  var code=Share.export_code(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
  var decoded=Share.decode(code,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
- check(decoded.ok and decoded.settings.map==12 and decoded.settings.map_seed=="731" and decoded.settings.victory==g.PROSPERITY and decoded.settings.minutes==4 and decoded.settings.seatWorkers==g.profile.seatWorkers and decoded.settings.seatResources==g.profile.seatResources and decoded.settings.aiTargets==g.profile.aiTargets,"Share setup map and seed")
+ check(decoded.ok and decoded.settings.map==12 and decoded.settings.map_seed=="731" and decoded.settings.victory==g.PROSPERITY and decoded.settings.minutes==4 and decoded.settings.seatWorkers==g.profile.seatWorkers and decoded.settings.seatResources==g.profile.seatResources and decoded.settings.aiTargets==g.profile.aiTargets and decoded.settings.gatherPace==150 and decoded.settings.secondaryDeadline==30,"Share setup map and seed")
  # A moved map index still loads by the stable name.
  var moved=maps.duplicate()
  moved.remove_at(12);moved.push_front("River Valley")
  var reordered=Share.decode(code,g.DEFAULTS,g.preset_limits(),g.preset_nations(),moved)
  check(reordered.ok and reordered.settings.map==0,"Shared River Valley resolves after reorder")
  # Actual share UI restores this selection, not just the stored value.
- g.profile.map=0;g.profile.map_seed="0";g.profile.seatWorkers={};g.profile.seatResources={};g.profile.aiTargets={};g.setup_ui()
- click(g,"Presets…");click(g,"Share setup…")
+ g.profile.map=0;g.profile.map_seed="0";g.profile.seatWorkers={};g.profile.seatResources={};g.profile.aiTargets={};g.profile.gatherPace=100;g.profile.secondaryDeadline=0;g.setup_ui()
+ click(g,"Presets & share");click(g,"Share setup…")
  g.set_share_text(code);click(g,"Validate code")
- check("River Valley" in g.share_notice and "Seed 731" in g.share_notice and "80,000" in g.share_notice,"Actual validation names River Valley and its seed")
+ check("River Valley" in g.share_notice and "Seed 731" in g.share_notice and "80,000" in g.share_notice and "150%" in g.share_notice and "30m deadline" in g.share_notice,"Actual validation names River Valley and its seed")
  click(g,"Apply setup")
  check(g.profile.map==12 and g.profile.map_seed=="731" and g.sent.back().map==12 and g.sent.back().seed==731,"Applied code refreshes actual preview")
  g.start_setup()
- check(g.sent.back().op=="solo" and g.sent.back().map==12 and g.sent.back().seed==731 and g.sent.back().victory=="prosperity" and g.sent.back().minutes==90 and g.sent.back().seatWorkers[0]==3 and g.sent.back().seatWorkers[11]==20 and g.sent.back().handicaps[0]==25 and g.sent.back().handicaps[11]==400 and g.sent.back().aiTargets[0]==0 and g.sent.back().aiTargets[11]==500,"Actual local launch uses the new map and all custom policies")
+ check(g.sent.back().op=="solo" and g.sent.back().map==12 and g.sent.back().seed==731 and g.sent.back().victory=="prosperity" and g.sent.back().minutes==90 and g.sent.back().seatWorkers[0]==3 and g.sent.back().seatWorkers[11]==20 and g.sent.back().handicaps[0]==25 and g.sent.back().handicaps[11]==400 and g.sent.back().aiTargets[0]==0 and g.sent.back().aiTargets[11]==500 and g.sent.back().gatherPace==150 and g.sent.back().secondaryDeadline==30,"Actual local launch uses the new map and all custom policies")
  g.watching=true;g.setup_ui();g.start_setup()
- check(g.sent.back().watch and g.sent.back().map==12 and g.sent.back().seed==731 and g.sent.back().seatWorkers[0]==3 and g.sent.back().seatWorkers[11]==20 and g.sent.back().aiTargets[0]==50 and g.sent.back().aiTargets[11]==500,"Actual watch launch uses all settings")
+ check(g.sent.back().watch and g.sent.back().map==12 and g.sent.back().seed==731 and g.sent.back().seatWorkers[0]==3 and g.sent.back().seatWorkers[11]==20 and g.sent.back().aiTargets[0]==50 and g.sent.back().aiTargets[11]==500 and g.sent.back().gatherPace==150 and g.sent.back().secondaryDeadline==30,"Actual watch launch uses all settings")
  g.queue_free()
  await process_frame
  if not failures:print("Pass: River Valley map selection, narrow twelve-seat setup, stable presets/share and seeded solo/watch preview/launch")

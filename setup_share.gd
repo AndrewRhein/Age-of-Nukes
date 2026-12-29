@@ -5,6 +5,9 @@ const Presets=preload("res://match_presets.gd")
 const MapSeed=preload("res://map_seed.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
+const SeatEras=preload("res://seat_eras.gd")
+const DepositAbundance=preload("res://deposit_abundance.gd")
+const GatherPace=preload("res://gather_pace.gd")
 const FORMAT="AgeOfNukesSetup"
 const VERSION=1
 const MAX_CODE_LENGTH=8192
@@ -13,6 +16,12 @@ const MAX_REFERENCE=4095
 
 static func export_code(source,defaults,limits,nations,maps)->String:
  var data=Presets.capture(source,defaults,limits,nations,maps)
+ # Normal pace needs no extension, so existing version-one clients can
+ # still read ordinary setup codes. Non-default rates must be preserved.
+ if data.get("gatherPace",GatherPace.NORMAL)==GatherPace.NORMAL:data.erase("gatherPace")
+ if not data.secondaryDeadline:data.erase("secondaryDeadline")
+ if data.get("seatEras",{}).is_empty():data.erase("seatEras")
+ if data.get("depositAbundance",DepositAbundance.NORMAL)==DepositAbundance.NORMAL:data.erase("depositAbundance")
  return JSON.stringify({"format":FORMAT,"version":VERSION,"setup":data})
 
 static func invalid(message)->Dictionary:
@@ -43,7 +52,15 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
  if data is Dictionary and data.has("seatResources"):keys.append("seatResources")
  if data is Dictionary and data.has("aiTargets"):keys.append("aiTargets")
  if data is Dictionary and data.has("seatWorkers"):keys.append("seatWorkers")
+ if data is Dictionary and data.has("gatherPace"):keys.append("gatherPace")
+ if data is Dictionary and data.has("depositAbundance"):keys.append("depositAbundance")
+ if data is Dictionary and data.has("secondaryDeadline"):keys.append("secondaryDeadline")
+ if data is Dictionary and data.has("seatEras"):keys.append("seatEras")
  if not exact_keys(data,keys):return invalid("Setup is missing rules or contains unexpected fields.")
+ var deadline=data.get("secondaryDeadline",0)
+ if not whole(deadline,0,90) or not int(deadline) in Presets.DEADLINES:return invalid("Invalid secondary match deadline.")
+ if int(deadline)!=0 and not defaults.has("secondaryDeadline"):return invalid("This version does not support a secondary deadline.")
+ if defaults.has("secondaryDeadline"):data.secondaryDeadline=int(deadline)
  var handicaps=data.get("seatResources",{})
  if not handicaps is Dictionary or handicaps.size()>limits.count:return invalid("Invalid starting-resource handicaps.")
  var canonical={}
@@ -68,6 +85,22 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
   if workers[key]!=0:workforce[key]=int(workers[key])
  if not workforce.is_empty() and not defaults.has("seatWorkers"):return invalid("This version does not support starting workforce.")
  if defaults.has("seatWorkers"):data.seatWorkers=workforce
+ var rate=data.get("gatherPace",GatherPace.NORMAL)
+ if not whole(rate,50,200) or not int(rate) in GatherPace.OPTIONS:return invalid("Invalid worker gathering pace.")
+ if rate!=GatherPace.NORMAL and not defaults.has("gatherPace"):return invalid("This version does not support worker gathering pace.")
+ if defaults.has("gatherPace"):data.gatherPace=int(rate)
+ var eras=data.get("seatEras",{})
+ if not eras is Dictionary or eras.size()>limits.count:return invalid("Invalid starting epochs.")
+ var choices={}
+ for key in eras:
+  if not key is String or not key.is_valid_int() or key!=str(int(key)) or int(key)<0 or int(key)>=limits.count or not whole(eras[key],-1,3):return invalid("Invalid starting epoch.")
+  if eras[key]!=SeatEras.INHERIT:choices[key]=int(eras[key])
+ if not choices.is_empty() and not defaults.has("seatEras"):return invalid("This version does not support per-seat starting epochs.")
+ if defaults.has("seatEras"):data.seatEras=choices
+ var abundance=data.get("depositAbundance",DepositAbundance.NORMAL)
+ if not whole(abundance,50,200) or not int(abundance) in DepositAbundance.OPTIONS:return invalid("Invalid natural deposit capacity.")
+ if abundance!=DepositAbundance.NORMAL and not defaults.has("depositAbundance"):return invalid("This version does not support natural deposit capacity.")
+ if defaults.has("depositAbundance"):data.depositAbundance=int(abundance)
  for k in Presets.KEYS:
   # Legacy numeric positions may differ across installations. Stable names
   # resolve them below, including a removed map/nation; bounds still apply.

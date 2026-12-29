@@ -1,6 +1,7 @@
 import {N,cell,types} from './sim.mjs'
 import {barrier,lineQuote} from './barriers.mjs'
 import {quote,point,refresh} from './oil.mjs'
+import {housingKind,housingPlanner,housingQuote} from './housing_planner.mjs'
 
 // Read-only inputs for the normal site, road, gate, wall and pipe rules.
 // Use the last published frame, even while a late command is being replayed.
@@ -8,6 +9,7 @@ import {quote,point,refresh} from './oil.mjs'
 export class PlacementView{
  constructor(w,seat,resources){
   this.seat=seat
+  this.housingPlanner=housingPlanner(w.room)&&seat===0
   this.resources=resources
   this.cliffs=(w.cliffs||[]).flatMap(run=>run.map(([x,y])=>cell(x,y)))
   this.dens=[]
@@ -34,7 +36,7 @@ export class PlacementView{
    this.reserves=this.scouted.reserves
    this.scouted=null
   }
-  this.players={[this.seat]:{stock:player.stock.slice(),tech:{...player.tech}}}
+  this.players={[this.seat]:{id:this.seat,civ:player.civ,god:player.god,stock:player.stock.slice(),tech:{...player.tech}}}
   this.vis=vis
   this.dens=(w.wild||[]).filter(v=>v.k==="cave"&&v.hp>0&&vis[cell(v.x,v.y)]===255).map(v=>cell(v.x,v.y))
   this.ready=false
@@ -115,7 +117,10 @@ export class PlacementView{
   const pt=this.snap(k,x,y,k==='airport'?turn&3:0),end=cell(pt.x,pt.y)
   const hidden=j=>this.vis[j]!==255
   let result,uncertain=false
-  if(k==='pipe'||barrier(k)||k==='road'){
+  if(this.housingPlanner&&housingKind(k)&&start){
+   result=housingQuote(this,k,start,x,y,N,this.players[this.seat])
+   for(const spot of result.spots)this.footprint(this.snap(k,spot.x,spot.y),j=>{if(hidden(j))uncertain=true})
+  }else if(k==='pipe'||barrier(k)||k==='road'){
    result=k==='pipe'?quote(this,this.seat,start,end):lineQuote(this,this.seat,k,start,end,N)
    if(k==='pipe'&&result.route.length)result.pipeline=this.pipeline(result.route)
    uncertain=hidden(start||end)||hidden(end)||result.route.some(hidden)

@@ -28,7 +28,17 @@ export function level(p,r){
 // Ticks of labor behind one load. Workers fill a load in one long stint,
 // so most of their day is spent working and not walking.
 // Workers harvest at a quarter of their old pace (was 120, 96 and 77).
-export const workTicks=(p,r)=>[480,384,308][level(p,r)]
+// Optional local worker extraction pace, not cargo size or delivery speed.
+export const gatheringPace=value=>value===50||value===150||value===200?value:100
+export function workTicks(p,r){
+ const normal=[480,384,308][level(p,r)]
+ // No allocation or rate normalization in the common, unmodified worker path.
+ if(p.gatherPace==null||p.gatherPace===100||!(r===0||r===1||r===2))return normal
+ const pace=gatheringPace(p.gatherPace)
+ // Preserve the native timing exactly at the default. A fractional tick
+ // rounds upward so a configured rate never secretly extracts faster.
+ return pace===100?normal:Math.ceil(normal*100/pace)
+}
 export const oilRate=p=>4+level(p,3)
 // A spent field still seeps a quarter of the normal draw, rounded up.
 export const seepRate=p=>Math.ceil(oilRate(p)/4)

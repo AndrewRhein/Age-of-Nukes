@@ -118,7 +118,7 @@ func run():
  check(reordered.ok and reordered.settings.map==0 and reordered.settings.civ==0 and reordered.settings.seats[3].civ==2,"Names survive reordered content")
  # Open actual setup controls, not standalone mock UI.
  g.setup_ui()
- press(g,"Presets…")
+ press(g,"Presets & share")
  press(g,"Share setup…")
  check(g.page=="share_setup" and find(g,"Apply setup").disabled,"Share page requires validation")
  for c in g.ui.get_children():check(Rect2(Vector2.ZERO,g.size).encloses(Rect2(c.position,c.size)),"Share control outside 1024×600")
@@ -153,7 +153,7 @@ func run():
  g.start_setup()
  var launch=g.messages.back()
  check(launch.op=="solo" and launch.watch and launch.seed==0 and launch.map==1 and launch.count==12 and launch.seats==original.seats and launch.victory=="prosperity" and launch.minutes==90 and not launch.god and launch.handicaps==[25,100,100,100,100,100,100,100,100,100,100,400] and launch.aiTargets==[50,0,0,0,0,0,0,0,0,0,0,500],"Imported setup drives actual watched race launch with goal and God restriction")
- g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
+ g.setup_ui();press(g,"Presets & share");press(g,"Share setup…")
  set_code(g,random_code);press(g,"Validate code");press(g,"Apply setup")
  check(g.profile.map_seed=="" and g.messages.back().seed==g.local_map_seed(),"Random share draws actual fresh preview seed")
  var chosen=g.local_map_seed()
@@ -162,7 +162,7 @@ func run():
  # A special objective code keeps its hidden normal goal but cannot
  # accidentally present or launch as a Prosperity match.
  g.watching=false
- g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
+ g.setup_ui();press(g,"Presets & share");press(g,"Share setup…")
  var special=packet.duplicate(true)
  special.setup.mode=g.REGICIDE
  set_code(g,JSON.stringify(special));press(g,"Validate code")
@@ -171,14 +171,14 @@ func run():
  check(g.profile.mode==g.REGICIDE and g.profile.victory==g.PROSPERITY and g.profile.minutes==4,"Special code preserves hidden normal settings")
  g.start_setup()
  check(g.messages.back().mode==g.REGICIDE and g.messages.back().god and g.messages.back().seed==0 and g.messages.back().handicaps[0]==25 and g.messages.back().handicaps[11]==400 and g.messages.back().aiTargets[0]==0 and g.messages.back().aiTargets[11]==500,"Imported special launch remains special, preserving allowed handicaps and prior God preference")
- g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
+ g.setup_ui();press(g,"Presets & share");press(g,"Share setup…")
  special.setup.mode=g.DEATH_MATCH
  set_code(g,JSON.stringify(special));press(g,"Validate code")
  check("Handicaps ignored" in g.share_notice,"Fixed-stock mode explains retained but inactive handicaps")
  press(g,"Apply setup")
  g.start_setup()
  check(g.messages.back().mode==g.DEATH_MATCH and not g.messages.back().has("handicaps") and g.profile.seatResources==original.seatResources and not g.messages.back().has("aiTargets") and g.profile.aiTargets==original.aiTargets,"Fixed-stock launch suppresses handicaps without discarding saved values")
- g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
+ g.setup_ui();press(g,"Presets & share");press(g,"Share setup…")
  var ordinary=packet.duplicate(true)
  ordinary.setup.victory=2;ordinary.setup.mode=0;ordinary.setup.erase("seatResources");ordinary.setup.erase("aiTargets")
  set_code(g,JSON.stringify(ordinary));press(g,"Validate code")
@@ -186,7 +186,7 @@ func run():
  press(g,"Apply setup")
  g.start_setup()
  check(g.messages.back().victory=="time" and g.messages.back().god and not g.messages.back().has("handicaps") and g.profile.seatResources.is_empty() and g.profile.aiTargets.is_empty() and not g.messages.back().has("aiTargets"),"Legacy share clears prior handicaps and restores ordinary victory")
- g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
+ g.setup_ui();press(g,"Presets & share");press(g,"Share setup…")
  set_code(g,JSON.stringify(copy));press(g,"Validate code")
  check("Missing map/nation" in g.share_notice and not find(g,"Apply setup").disabled,"Missing content warning before explicit apply")
  key.keycode=KEY_ESCAPE;g._unhandled_input(key)

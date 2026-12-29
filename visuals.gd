@@ -482,8 +482,7 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  mat.set_shader_parameter("hills",hills(raw,relief))
  hills_usec=Time.get_ticks_usec()-t0
  var mi=Terrain.minimap(raw,mapn,paint,relief)
- for run in info.get("cliffs",[]):
-  for tile in run:mi.set_pixel(int(tile[0]),int(tile[1]),Color("635746"))
+ Terrain.cliff_marks(mi,info.get("cliffs",[]))
  forest=Forest.new(mi,info.nodes,desert)
  mini=forest.texture
  var plane=PlaneMesh.new()

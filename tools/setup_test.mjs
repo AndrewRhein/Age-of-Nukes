@@ -16,7 +16,7 @@ for(const map of [0,1,2]){
  assert.deepEqual(Array.from(a.terrain),Array.from(b.terrain),'map '+map)
  assert.deepEqual(a.players[0].stock,b.players[0].stock)
 }
-assert.deepEqual(maps.slice(3),['Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands','Four Lakes','Ring Basin','Crossroads','Heartland','River Valley'])
+assert.deepEqual(maps.slice(3),['Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands','Four Lakes','Ring Basin','Crossroads','Heartland','River Valley','Alpine Pass'])
 // The size option sets the edge of the battlefield itself, on every map, and
 // the land keeps its share of it.
 for(let map=0;map<maps.length;map++){
