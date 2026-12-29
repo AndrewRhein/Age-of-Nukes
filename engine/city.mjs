@@ -9,6 +9,7 @@ import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 import {quote,BASE} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
+import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -166,6 +167,9 @@ function goal(w,p,m,s){
  if(p.sites.hq&&p.era===1&&n>=(m.keen?30:34)&&(s.done.mill||s.done.camp>1))return types.avi.cost
  if(w.wonder&&!p.wonderId&&p.sites.university)return w.wonder.cost
  if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
+ // Local ordinary bots keep one legal civilian productivity budget. The
+ // original strategy remains byte-for-byte on online and scripted modes.
+ if(localCivilianResearch(w,p))return civilianResearchGoal(w,p,m,s)
  // After essential expansion, a large workforce must be able to save
  // for its first productivity upgrades instead of spending every Food
  // delivery on recruits. Only reserve for a completed, usable facility.
