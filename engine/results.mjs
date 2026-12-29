@@ -1,3 +1,4 @@
+import {report as prosperityReport} from './prosperity.mjs'
 // Local match statistics. No commands, changes to the roster or network orders.
 // The bridge attaches a fresh recorder to each World, including a rewind.
 import {types} from './roster.mjs'
@@ -89,6 +90,11 @@ export class Results{
    }
   }
   if(w.tick%this.interval&&w.win===-1)return
+  const race=w.prosperity?prosperityReport(w):null
+  if(race&&w.win!==-1)for(const p of w.players){
+   const side=race.sides.find(s=>s.key===w.alliance[p.id])
+   Object.assign(this.rows[p.id],{prosperityEarned:race.earned[p.id],prosperitySide:side.earned,prosperityGoal:side.goal,prosperityPercent:side.percent})
+  }
   // Preserve both endpoints. Double the interval in very long matches.
   if(this.history.length>=360){
    this.history=this.history.filter((_,i)=>i%2===0)
@@ -100,6 +106,7 @@ export class Results{
   if(w.hill){
    const {side,held,contested}=w.hill
    sample.push({side,held,contested})
+  }else if(race){sample.push({leader:race.leader,percent:race.leaderPercent})
   }else if(w.wonder){
    const [first,next]=w.wonder.sites
    sample.push(first?{leader:first.i,ready:first.ready,end:first.end,tied:next?.end===first.end}:{leader:-1})
