@@ -147,7 +147,7 @@ godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
 35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
-240 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
+300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/handicap_ui_test.gd | ^Pass: | no errors

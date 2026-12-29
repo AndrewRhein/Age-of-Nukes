@@ -55,11 +55,23 @@ async function sample(count,size,workers){
   const [socket]=await once(server,'connection'),it=createInterface({input:socket})[Symbol.asyncIterator]()
   async function read(check){for(;;){const q=await it.next();if(q.done)throw Error('Bridge closed');const p=JSON.parse(q.value);if(p.error&&!p.scenario_result)throw Error(p.error);if(check(p))return p}}
   await read(p=>p.token==='overview-fixture')
+  const delta=process.env.AON_QA_DELTA_FIXTURE==='1'
+  if(delta)for(const op of ['changes','reuse-fog'])socket.write(JSON.stringify({op})+'\n')
   socket.write(JSON.stringify({op:'scenario_play',scenario,watch:true,seat:0,requestId:1})+'\n')
   const init=await read(p=>p.init),news=await read(p=>p.units)
   assert.equal(init.players.length,count);assert.equal(news.units.filter(u=>u[1]==='worker').length,workers)
   const file=resolve(out,size+'.json')
-  writeFileSync(file,JSON.stringify({init,news}))
+  const deltas=[]
+  if(delta){
+   assert.equal(news.full,true,'ordinary delta stream begins with complete rows')
+   while(deltas.length<8){
+    const next=await read(p=>Array.isArray(p.units)&&p.full===false)
+    deltas.push(next)
+   }
+   assert(deltas.some(p=>Array.isArray(p.gone)&&!p.gone.length),'actual delta packet with no disappeared rows')
+   console.log(size,'actual deltas',deltas.map(p=>[p.tick,p.units.length,p.gone.length]))
+  }
+  writeFileSync(file,JSON.stringify({init,news,deltas}))
   console.log(size,init.n,count,workers,'nodes',init.nodes.length,'non-trees',init.nodes.filter(n=>n[5]!==1).length,'snapshot rows',news.units.length,file)
   socket.end()
  }finally{clearTimeout(timer);child.kill();server.close()}

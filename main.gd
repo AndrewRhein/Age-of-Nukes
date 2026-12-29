@@ -591,15 +591,20 @@ func receive(p):
   chart_dirty=true
   lap("")
   # Units that did not change keep the very same row.
-  var fresh={} if p.get("full",true) else units.duplicate()
+  var full=p.get("full",true)
+  var gone=p.get("gone",[])
+  var fresh={} if full else units.duplicate()
   var changed=p.rows if p.has("rows") else preload("res://intake.gd").new_rows(p)
   fresh.merge(changed,true)
-  for id in p.get("gone",[]):fresh.erase(int(id))
+  for id in gone:fresh.erase(int(id))
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   lap("  rows")
   lap("  fog")
-  update_intel(fresh,vis.visibility,ending_god)
+  # An incremental merge without removals contains every previous ID.
+  # Keep all fog/remembered-building processing, but skip the pointless
+  # previous-unit disappearance scan in precisely that case.
+  update_intel(fresh,vis.visibility,ending_god,full or not gone.is_empty())
   lap("  intel")
   vis.forest.update(p)
   var deposits=p.get("deposits",[])
@@ -642,7 +647,7 @@ func receive(p):
   motion.push(p.tick,units)
   # A new soldier may appear in the same packet that removes the last
   # selected member. Read the old row before dropping its ID.
-  if selected and (p.get("full",true) or fresh.size()+p.get("gone",[]).size()>previous_units.size()):
+  if selected and (full or fresh.size()+gone.size()>previous_units.size()):
    whole_squads(changed,previous_units)
   selected=selected.filter(func(id):return units.has(id))
   waiting_fx.append_array(p.fx)
@@ -710,13 +715,14 @@ func enemy_building(u):
 
 # Keep only the last visible building pose, separate from selectable
 # units and order targets. Scout the center tile to invalidate the record.
-func update_intel(fresh,light,ending_god=false):
- for id in units:
-  if fresh.has(id):continue
-  var u=units[id]
-  if not ending_god and enemy_building(u):
-   last_seen[id]=u
-  else:vis.remove(id)
+func update_intel(fresh,light,ending_god=false,scan_missing=true):
+ if scan_missing:
+  for id in units:
+   if fresh.has(id):continue
+   var u=units[id]
+   if not ending_god and enemy_building(u):
+    last_seen[id]=u
+   else:vis.remove(id)
  if ending_god:
   last_seen=scouted_buildings
   scouted_buildings={}
