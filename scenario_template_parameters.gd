@@ -51,7 +51,7 @@ func setup(packet:Dictionary)->bool:
  if rows.is_empty():return false
  var seen={}
  for f in rows:
-  if not f is Dictionary or not f.get("key") is String or not f.key in KEYS or seen.has(f.key) or not f.get("label") is String or not packet.defaults.has(f.key):return false
+  if not f is Dictionary or not f.get("key") is String or not f.key in KEYS or seen.has(f.key) or not f.get("label") is String or not f.get("kind") is String or not packet.defaults.has(f.key):return false
   var def=packet.defaults[f.key]
   if f.get("kind")=="choice" and f.key in CHOICES:
    if not f.get("values") is Array or f.values.is_empty() or f.values.size()>16:return false
@@ -119,4 +119,4 @@ func update_status():
  if people>count:
   status.text="Human slots cannot exceed seats. Choose a valid human count.";status.add_theme_color_override("font_color",WARN)
  else:
-  status.text="%d human · %d AI  |  %s"%[people,count-people,"Local only until at least 2 human slots." if people==1 else "Eligible for exact-file multiplayer."];status.add_theme_color_override("font_color",FADE)
+  status.text="%d human · %d AI  |  %s"%[people,count-people,"Local only until at least 2 human slots." if people==1 else "Human-slot hosting requirement met."];status.add_theme_color_override("font_color",FADE)

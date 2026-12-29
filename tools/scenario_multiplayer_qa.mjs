@@ -14,6 +14,7 @@ import {resolve,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {deserialize,serialize} from 'node:v8'
 import {registerV5Cases} from './scenario_v5_peer_cases.mjs'
+import {registerConfiguredTemplateCase} from './scenario_template_config_peer_case.mjs'
 
 const backend=resolve(process.argv[2]||fileURLToPath(new URL('..',import.meta.url)))
 const engine=name=>import(pathToFileURL(join(backend,'engine',name+'.mjs')).href)
@@ -1017,6 +1018,8 @@ if(only.startsWith('v4-')){
   }finally{await dispose(p)}
  })
 }
+
+if(only==='configured-template-peers')await registerConfiguredTemplateCase({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,launchMatch,awaitConfirmations,confirmations,initFor,first,ok,no})
 
 if(only.startsWith('v5-'))await registerV5Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no,legacyFixtures:[[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4]]})
 

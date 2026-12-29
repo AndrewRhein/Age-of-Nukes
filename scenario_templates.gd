@@ -107,6 +107,7 @@ func select_item(i):
  set_notice("Request actual terrain and validation before using this template.")
 func invalidate_preview():
  revision+=1;pending=-1;accepted=-1;image_view.texture=null;preview_data={};use_button.disabled=true
+ details.text="Preview required. No current validated map or exact file hash."
 func toggle_parameters():
  if choice.is_empty():return
  if settings_mode:close_parameters();return
@@ -141,7 +142,7 @@ func parameters_changed():
  invalidate_preview();verify_button.disabled=not parameter_panel.valid()
  set_notice("Settings changed. Preview the actual new map before using it.")
 func request_preview():
- if verify_button.disabled or choice.is_empty():return
+ if verify_button.disabled or choice.is_empty() or (settings_mode and parameter_panel.configurable and not parameter_panel.valid()):return
  pending=revision;accepted=-1;verify_button.disabled=true;use_button.disabled=true;image_view.texture=null;preview_data={}
  set_notice("Generating the real scenario preview…")
  if settings_mode and parameter_panel.configurable:
