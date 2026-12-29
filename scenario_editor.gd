@@ -2,6 +2,7 @@ extends Control
 # Native authoring screen. All world/relay authority stays in the match
 # service; local drafts are bounded data and explicitly validated before use.
 const Draft=preload("res://scenario_draft.gd")
+const Shapes=preload("res://scenario_shapes.gd")
 const Canvas=preload("res://scenario_canvas.gd")
 const Players=preload("res://scenario_players.gd")
 const Library=preload("res://scenario_library.gd")
@@ -28,6 +29,9 @@ var brush="land"
 var brush_size=3
 var stock=1000
 var fill_mode=false
+var shape_tool="freehand"
+var shape_picker:OptionButton
+var shape_hint:Label
 var tab=0
 var paint_mode=0 # 0 terrain/resources; 1 authored civilian placements (V2)
 var erase_layer="erase"
@@ -288,7 +292,7 @@ func select_tab(i,refresh_rooms=true):
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
- player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;object_panel=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
+ player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;object_panel=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
 func body(text):
@@ -321,6 +325,12 @@ func build_sidebar():
     build_region_tools();return
    side_button("Region copy & transform…",set_paint_mode.bind(2))
    if paint_mode==1:build_asset_tools();return
+   subsection("Draw shape")
+   shape_picker=OptionButton.new();shape_picker.name="TerrainShapePicker";shape_picker.fit_to_longest_item=false;shape_picker.custom_minimum_size.y=31;sidebar_items.add_child(shape_picker)
+   for label_text in ["Freehand (B)","Straight line (L)","Filled rectangle (R)","Rectangle outline (O)"]:shape_picker.add_item(label_text)
+   shape_picker.select(Shapes.MODES.find(shape_tool));shape_picker.item_selected.connect(func(i):set_shape(Shapes.MODES[i]))
+   shape_picker.tooltip_text="Terrain only: drag an exact shape; release applies one undoable edit. Esc cancels. For V2+ shape erasing choose the Terrain-only erase layer."
+   shape_hint=make_label(sidebar_items,"Freehand: continuous terrain/resource strokes.",12,MUTED);shape_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shape_hint.clip_text=false
    subsection("Terrain brush")
    brush_row([0]);brush_row([1,2]);subsection("Resource additions")
    brush_row([3,4]);brush_row([5,6])
@@ -332,9 +342,11 @@ func build_sidebar():
    subsection("Brush size")
    brush_size_picker=OptionButton.new();brush_size_picker.fit_to_longest_item=false;sidebar_items.add_child(brush_size_picker)
    for n in [1,3,5,7,9,11]:brush_size_picker.add_item("%d × %d tiles"%[n,n])
-   brush_size_picker.select([1,3,5,7,9,11].find(brush_size));brush_size_picker.item_selected.connect(func(i):brush_size=[1,3,5,7,9,11][i];map_canvas.queue_redraw())
+   brush_size_picker.select([1,3,5,7,9,11].find(brush_size));brush_size_picker.item_selected.connect(func(i):map_canvas.cancel_shape();brush_size=[1,3,5,7,9,11][i];map_canvas.queue_redraw())
    fill_button=CheckButton.new();fill_button.text="Fill connected terrain";sidebar_items.add_child(fill_button);fill_button.set_pressed_no_signal(fill_mode);fill_button.tooltip_text="Fill only the connected terrain class from a validated current preview. Bounded to 65,536 authored cells."
-   fill_button.toggled.connect(func(v):fill_mode=v;map_canvas.queue_redraw())
+   fill_button.toggled.connect(func(v):
+    if v:set_shape("freehand")
+    fill_mode=v;refresh_brushes();map_canvas.queue_redraw())
    subsection("Resource stock per node")
    stock_spin=SpinBox.new();stock_spin.min_value=1;stock_spin.max_value=20000;stock_spin.step=1;stock_spin.value=stock;stock_spin.custom_minimum_size.y=30;stock_spin.value_changed.connect(func(v):stock=int(v));sidebar_items.add_child(stock_spin)
    side_button("Clear authored edits",confirm_clear)
@@ -426,7 +438,7 @@ func version_action(id):
 func new_draft(version):
  if draft_locked():return
  reset_object_mode()
- model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false
+ model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false;shape_tool="freehand"
  map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.authored_berths.clear();map_canvas.authored_regions.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  select_tab(0,false);schedule_preview()
@@ -806,7 +818,7 @@ func adopt_authoritative(packet,result,message):
  var previous_revision=model.revision
  model.replace_document(result.scenario,int(packet.n))
  preview_due=-1.;latest_preview=0
- reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=0;fill_mode=false;brush="land";erase_layer="erase"
+ reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=0;fill_mode=false;shape_tool="freehand";brush="land";erase_layer="erase"
  preview_geometry=geometry();preview_raster_key=raster_key()
  fairness_report=packet.get("fairness",{}).duplicate(true) if model.v2() else {}
  model.set_masks(result.edit,result.resource,result.removal)
@@ -881,15 +893,40 @@ func change_config(c,_geometry=false):
  if model.config_change(c):
   brush_notice="";schedule_preview();refresh_controls();refresh_v2_panels()
   if is_instance_valid(object_panel):request_catalog();refresh_object_panel()
+func shape_brush():
+ if brush in Draft.TERRAIN:return brush
+ if brush=="erase" and (not model.v2() or erase_layer=="erase-terrain"):return "erase-terrain"
+ return ""
+func set_shape(kind):
+ if kind not in Shapes.MODES or draft_locked():return
+ map_canvas.cancel_shape()
+ shape_tool=kind if kind=="freehand" or not shape_brush().is_empty() else "freehand"
+ if shape_tool!="freehand":fill_mode=false
+ refresh_brushes();map_canvas.queue_redraw()
+func can_shape():
+ return shape_tool!="freehand" and can_paint() and is_valid() and model.edit_mask.size()==model.n*model.n
 func set_brush(k):
+ map_canvas.cancel_shape()
  brush=k if model.v2() or k in BRUSHES.slice(0,7) else "land"
  if not brush in Draft.TERRAIN:fill_mode=false
+ if shape_brush().is_empty():shape_tool="freehand"
  refresh_brushes();map_canvas.queue_redraw()
 func refresh_brushes():
  for item in brush_buttons:item[0].set_pressed_no_signal(item[1]==brush)
  if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
  if is_instance_valid(stock_spin):stock_spin.editable=brush in Draft.RESOURCES
-func can_paint():return not authoring_open() and tab==0 and paint_mode==0 and model.n>0 and preview_geometry==geometry() and not draft_locked() and (not fill_mode or is_valid())
+ if is_instance_valid(shape_picker):
+  shape_picker.disabled=shape_brush().is_empty()
+  if shape_picker.selected!=Shapes.MODES.find(shape_tool):shape_picker.select(Shapes.MODES.find(shape_tool))
+ if is_instance_valid(shape_hint):
+  if shape_brush().is_empty():shape_hint.text="Shapes require land/water or Terrain-only erasure."
+  elif shape_tool=="freehand":shape_hint.text="Freehand: continuous strokes. Choose a shape for precise layouts."
+  elif not is_valid():shape_hint.text="Validate this draft before drawing the next shape."
+  elif shape_tool=="rectangle":shape_hint.text="Drag inclusive tile corners. Brush width does not affect filled rectangles."
+  elif shape_tool=="outline":shape_hint.text="Drag inclusive corners. Brush size is the inward outline thickness."
+  else:shape_hint.text="Drag a straight strip at the chosen brush width. Release to apply."
+
+func can_paint():return not authoring_open() and tab==0 and paint_mode==0 and model.n>0 and preview_geometry==geometry() and not draft_locked() and (not fill_mode or is_valid()) and (shape_tool=="freehand" or not shape_brush().is_empty() and is_valid() and model.edit_mask.size()==model.n*model.n)
 func stroke_started():brush_notice="";refresh_controls()
 func stroke_complete(changed):
  if not model.error.is_empty():set_notice(model.error,WARN)
@@ -1010,7 +1047,7 @@ func receive(p):
     if not importing:validated={}
     set_notice(str(p.get("error","Invalid scenario preview from match service. Try Validate.")),WARN);start_notice=notice;refresh_controls();refresh_v2_panels();return
    if importing:
-    reset_object_mode();model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;brush_notice="";start_placing.clear();start_notice="";paint_mode=0
+    reset_object_mode();model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;brush_notice="";start_placing.clear();start_notice="";paint_mode=0;shape_tool="freehand";fill_mode=false
     if not model.v2() and not brush in BRUSHES.slice(0,7):brush="land"
     name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
     preview_due=-1.;map_canvas.fit();build_sidebar()
@@ -1386,6 +1423,7 @@ func key(e):
  if confirmation.visible or file_dialog.visible:return
  if not e is InputEventKey or not e.pressed or e.echo:return
  if e.keycode==KEY_ESCAPE:
+  if map_canvas.cancel_shape(true):return
   if region_active():
    if not region_pick_mode.is_empty():region_pick_mode="";map_canvas.finish_gesture();set_notice("Region selection canceled.",MUTED);map_canvas.queue_redraw()
    else:set_paint_mode(0)
@@ -1402,11 +1440,15 @@ func key(e):
  elif e.ctrl_pressed and e.keycode==KEY_S:save_local()
  elif e.keycode==KEY_HOME:map_canvas.fit()
  elif e.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and tab==0:
+  map_canvas.cancel_shape()
   var sizes=[1,3,5,7,9,11];var i=clampi(sizes.find(brush_size)+(1 if e.keycode==KEY_BRACKETRIGHT else -1),0,sizes.size()-1);brush_size=sizes[i]
   if is_instance_valid(brush_size_picker):brush_size_picker.select(i)
   map_canvas.queue_redraw()
  elif e.keycode==KEY_G and tab!=3:grid_button.button_pressed=not grid_button.button_pressed
- elif e.keycode==KEY_F and tab==0 and paint_mode==0 and brush in Draft.TERRAIN and is_valid():fill_mode=not fill_mode;refresh_brushes();map_canvas.queue_redraw()
+ elif e.keycode==KEY_F and tab==0 and paint_mode==0 and brush in Draft.TERRAIN and is_valid():
+  var next=not fill_mode;set_shape("freehand");fill_mode=next;refresh_brushes();map_canvas.queue_redraw()
+ elif e.keycode in [KEY_B,KEY_L,KEY_R,KEY_O] and not e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed and tab==0 and paint_mode==0 and not shape_brush().is_empty():
+  set_shape(Shapes.MODES[[KEY_B,KEY_L,KEY_R,KEY_O].find(e.keycode)])
  elif e.keycode in [KEY_EQUAL,KEY_PLUS] and tab!=3:map_canvas.zoom_by(1.25,map_canvas.size*.5)
  elif e.keycode==KEY_MINUS and tab!=3:map_canvas.zoom_by(.8,map_canvas.size*.5)
  elif e.keycode>=KEY_1 and e.keycode<=(KEY_9 if model.v2() else KEY_7) and tab==0 and paint_mode==0:set_brush(BRUSHES[e.keycode-KEY_1])

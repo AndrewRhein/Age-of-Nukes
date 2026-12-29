@@ -1,6 +1,7 @@
 extends RefCounted
 # A bounded, declarative authoring model. Only the match service validates
 # whether a draft is playable; the editor never executes content from a file.
+const Shapes=preload("res://scenario_shapes.gd")
 const FORMAT="age-of-nukes-scenario"
 const VERSION=1
 const VERSION2=2
@@ -366,6 +367,28 @@ func effective(p,raw):
  return "land" if byte>=128 else "deep-water" if byte<=98 else "water"
 # Fill only one connected terrain class, atomically, bounded even on a
 # very large homogeneous map. Use a validated current preview for fill.
+# An exact shape is one bounded, undoable terrain-only stroke. Geometry is
+# recomputed here, never trusted from a pointer overlay. Erase does not touch
+# neutral resources, placements, removal rows or any other authored layer.
+func apply_shape(mode,a,b,brush,width):
+ if painting:return false
+ error="";blocked_points.clear()
+ var shape=Shapes.geometry(mode,a,b,width,n)
+ if shape.is_empty() or (brush not in TERRAIN and brush!="erase-terrain"):
+  error="Choose a bounded terrain shape. Nothing changed.";return false
+ if edit_mask.size()!=n*n:
+  error="Validate the current map before drawing a shape.";return false
+ begin_stroke()
+ for span in shape.spans:
+  for x in range(span.y,span.z+1):
+   var p=Vector2i(x,span.x)
+   if brush=="erase-terrain":
+    if terrain.has(p):mark_point(p);terrain.erase(p)
+   else:stamp(p,brush,1)
+   if not error.is_empty():break
+  if not error.is_empty():break
+ if error.is_empty() and JSON.stringify(serialized()).to_utf8_buffer().size()>MAX_BYTES:error="Scenario file limit: 512 KiB. Shape canceled."
+ return finish_stroke()
 func fill(start,brush,raw):
  error="";blocked_points.clear()
  if not in_bounds(start) or not brush in TERRAIN or raw.size()!=n*n:return false
