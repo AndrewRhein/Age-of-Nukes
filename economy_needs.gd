@@ -24,26 +24,38 @@ func reset():
  seat=-1
  tick=-1
 
+static func read(cfg:ConfigFile)->bool:
+ var value=cfg.get_value("options","economy_needs",true)
+ return value if value is bool else true
+
+static func write(cfg:ConfigFile,on:bool):
+ cfg.set_value("options","economy_needs",on)
+
+static func number(value)->bool:
+ return (value is int or value is float) and is_finite(value)
+
 static func summary()->Dictionary:
  return {"workers":0,"idle":0,"blocked":0,"housing":0,"exit":0,"supplies":0,"population":0}
 
 static func mask(u)->int:
- if not u is Array or u.size()<32 or u[7]<=0:return 0
+ if not u is Array or u.size()<32 or not number(u[7]) or u[7]<=0:return 0
  if u[1]=="worker":
   var category=Board.category(u)
   return WORKER|(IDLE if category==7 else BLOCKED if category==6 else 0)
  var kind=u[1]
+ if not number(u[9]):return 0
  if kind in ["home","flats"] and u[9]>0:return HOUSING
  if kind not in ["hq","townCenter"] or u[9]>0:return 0
  var flags=0
  var info=u[34] if u.size()>34 and u[34] is Dictionary else {}
  var district=info.get("district",{})
- if kind=="townCenter" and district.get("kind","")=="districtHousing" and district.get("left",0)>0:flags|=HOUSING
+ if kind=="townCenter" and district is Dictionary and district.get("kind","")=="districtHousing" and district.get("left",0)>0:flags|=HOUSING
  var queue=u[18] if u[18] is Array else []
  # A manual civilian queue can also be at a blocked exit. Only an actual
  # worker at the head qualifies, never a non-civilian production order.
- if queue and queue[0] is Array and queue[0].size()>=2 and queue[0][0]=="worker" and queue[0][1]<=0:flags|=EXIT
+ if queue and queue[0] is Array and queue[0].size()>=2 and queue[0][0]=="worker" and number(queue[0][1]) and queue[0][1]<=0:flags|=EXIT
  var repeat=info.get("repeat",{})
+ if not repeat is Dictionary or not number(repeat.get("target",0)) or not number(repeat.get("workers",0)) or not number(repeat.get("queued",0)):return flags
  var target=int(repeat.get("target",0))
  if not target or int(repeat.get("workers",0))+int(repeat.get("queued",0))>=target or not queue.is_empty():return flags
  match repeat.get("status",""):
@@ -53,7 +65,7 @@ static func mask(u)->int:
  return flags
 
 static func add(out:Dictionary,u,owner:int):
- if not u is Array or u.size()<32 or int(u[2])!=owner:return
+ if not u is Array or u.size()<32 or not number(u[2]) or int(u[2])!=owner:return
  var bits=mask(u)
  if bits&WORKER:out.workers+=1
  if bits&IDLE:out.idle+=1
@@ -73,7 +85,7 @@ static func collect(units,owner:int)->Dictionary:
 static func matching(units,owner:int,bits:int)->Array:
  var out=[]
  for u in units.values():
-  if u is Array and u.size()>=32 and int(u[2])==owner and mask(u)&bits:out.append(u)
+  if u is Array and u.size()>=32 and number(u[2]) and int(u[2])==owner and mask(u)&bits:out.append(u)
  return out
 
 static func describe(data:Dictionary,state:Dictionary,limit:int,price:Array)->Dictionary:
@@ -82,7 +94,7 @@ static func describe(data:Dictionary,state:Dictionary,limit:int,price:Array)->Di
  out.match_cap=false
  out.used=0
  out.cap=0
- out.capacity_known=state.has("used") and state.has("pending") and state.has("cap")
+ out.capacity_known=number(state.get("used")) and number(state.get("pending")) and number(state.get("cap"))
  if out.capacity_known:
   out.used=int(state.used)+int(state.pending)
   out.cap=int(state.cap)
@@ -94,7 +106,7 @@ static func describe(data:Dictionary,state:Dictionary,limit:int,price:Array)->Di
  # When the normal price is available, discard a report that is already
  # stale after a deposit. Otherwise do not guess a threshold or resource.
  var stock=state.get("stock",[])
- if out.supplies and not price.is_empty() and stock is Array and stock.size()>=price.size():
+ if out.supplies and not price.is_empty() and price.size()<=5 and stock is Array and stock.size()>=price.size() and price.all(number) and stock.slice(0,price.size()).all(number):
   var names=["Food","Timber","Steel","Oil","Money"]
   for r in mini(price.size(),names.size()):
    var deficit=ceili(float(price[r])-float(stock[r]))

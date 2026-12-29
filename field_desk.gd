@@ -559,17 +559,17 @@ func needs_panel():
  var cap_action=""
  if info.capacity_known:
   if info.full:
-   cap_text="%d/%d occupied · %s"%[info.used,info.cap,"match cap" if info.match_cap else "%d housing projects"%info.housing if info.housing else "housing full"]
-   if info.population:cap_text+=" · %d repeat sites waiting"%info.population
+   cap_text="%d/%d occupied · %s"%[info.used,info.cap,"match cap" if info.match_cap else "%d housing project%s"%[info.housing,"" if info.housing==1 else "s"] if info.housing else "housing full"]
+   if info.population:cap_text+=" · %d repeat site%s waiting"%[info.population,"" if info.population==1 else "s"]
    cap_action="Workforce" if info.match_cap else "Locate housing" if info.housing else "Select builder" if info.workers else ""
   else:cap_text="%d slots free (%d/%d occupied)"%[maxi(0,info.cap-info.used),info.used,info.cap]
- var supplies="%d sites waiting for supplies"%info.supplies if info.supplies else "No reported shortage"
+ var supplies="%d site%s waiting for supplies"%[info.supplies,"" if info.supplies==1 else "s"] if info.supplies else "No reported shortage"
  if info.supplies and not info.missing.is_empty():supplies="%d waiting · need %s"%[info.supplies,", ".join(info.missing)]
  var rows=[
   ["capacity","Housing / population",cap_text,cap_action,info.full],
   ["idle","Idle workers","%d waiting for orders"%info.idle if info.idle else "No idle field workers","Select idle" if info.idle else "",info.idle>0],
-  ["blocked","Blocked worker routes","%d workers need a route"%info.blocked if info.blocked else "No blocked field workers","Locate next" if info.blocked else "",info.blocked>0],
-  ["exit","Worker production exits","%d government sites blocked"%info.exit if info.exit else "No blocked worker exits","Locate site" if info.exit else "",info.exit>0],
+  ["blocked","Blocked worker routes","%d worker%s need%s a route"%[info.blocked,"" if info.blocked==1 else "s","s" if info.blocked==1 else ""] if info.blocked else "No blocked field workers","Locate next" if info.blocked else "",info.blocked>0],
+  ["exit","Worker production exits","%d government site%s blocked"%[info.exit,"" if info.exit==1 else "s"] if info.exit else "No blocked worker exits","Locate site" if info.exit else "",info.exit>0],
   ["supplies","Repeat worker supplies",supplies,"Locate site" if info.supplies else "",info.supplies>0]]
  for j in rows.size():
   var row=rows[j]
@@ -584,7 +584,7 @@ func needs_panel():
   if FACE.get_string_size(row[2],HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x>room:text_size=12
   var message=str(row[2])
   if FACE.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x>room:
-   message="%d sites waiting for supplies"%info.supplies if row[0]=="supplies" else "%d/%d occupied · see capacity"%[info.used,info.cap]
+   message="%d site%s waiting for supplies"%[info.supplies,"" if info.supplies==1 else "s"] if row[0]=="supplies" else "%d/%d occupied · see capacity"%[info.used,info.cap]
   label(message,x+237,yy+26,room,TEXT if row[4] else DIM,text_size)
   if row[3]:button(Rect2(x+w-120,yy+7,112,28),row[3],["need",row[0]],false,12)
  label("Population indicator: "+("On" if g.economy_needs_on else "Off")+" · Options or game menu changes it.",x,y+337,w,DIM,13)
