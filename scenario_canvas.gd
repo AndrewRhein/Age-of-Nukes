@@ -29,6 +29,8 @@ var tex_revision=-1
 var zoom=1.
 var pan=Vector2.ZERO
 var dragging=false
+var region_dragging=false
+var region_start=Vector2i.ZERO
 var panning=false
 var last=Vector2i(-1,-1)
 var hover_tile=Vector2i(-1,-1)
@@ -141,6 +143,7 @@ func _draw():
   if mask:draw_texture_rect_region(mask,visible,src)
  draw_rect(visible,Color("7e8f8f"),false,1.)
  var pitch=r.size.x/model.n
+ if editor.region_active():draw_region_guides(r,pitch)
  if grid and pitch>=7.:
   var x0=clampi(floori(-r.position.x/pitch),0,model.n)
   var x1=clampi(ceili((size.x-r.position.x)/pitch),0,model.n)
@@ -255,6 +258,29 @@ func draw_click_intent(r,pitch):
   if model.v4() and editor.asset_layer=="site" and editor.asset_turn%2:dims=Vector2(dims.y,dims.x)
   dims=dims.max(Vector2.ONE*7.)
   draw_rect(Rect2(p-dims*.5,dims).intersection(Rect2(Vector2.ZERO,size)),Color("ff7768") if editor.asset_erase else editor.seat_color(editor.asset_seat),false,2.)
+func region_outline(rect,r,pitch,color,label_text):
+ if rect.size.x<=0 or rect.size.y<=0:return
+ var screen=Rect2(r.position+Vector2(rect.position)*pitch,Vector2(rect.size)*pitch)
+ var visible=screen.intersection(Rect2(Vector2.ZERO,size))
+ if visible.size.x<=0 or visible.size.y<=0:return
+ draw_rect(visible,Color(color,.13));draw_rect(visible,color,false,2.)
+ if Rect2(Vector2.ZERO,size).has_point(screen.position):
+  draw_string(FACE,screen.position+Vector2(4,14),label_text,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
+func draw_region_guides(r,pitch):
+ var panel=editor.region_panel
+ if not is_instance_valid(panel):return
+ var map=Rect2i(0,0,model.n,model.n)
+ var source=panel.source
+ if region_dragging:
+  var corner=Vector2i(mini(region_start.x,hover_tile.x),mini(region_start.y,hover_tile.y))
+  var other=Vector2i(maxi(region_start.x,hover_tile.x),maxi(region_start.y,hover_tile.y))
+  source=Rect2i(corner,other-corner+Vector2i.ONE)
+ if panel.has_source or region_dragging:
+  region_outline(source,r,pitch,Color("6ddfd7") if map.encloses(source) else Color("ff7768"),"SOURCE %d×%d"%[source.size.x,source.size.y])
+ if panel.has_source and (panel.has_target or editor.region_pick_mode=="destination"):
+  var destination=panel.destination_rect()
+  if editor.region_pick_mode=="destination" and model.in_bounds(hover_tile):destination.position=hover_tile
+  region_outline(destination,r,pitch,GOLD if map.encloses(destination) else Color("ff7768"),"TARGET %d×%d"%[destination.size.x,destination.size.y])
 func _gui_input(e):
  if e is InputEventMouseMotion:
   cursor=e.position;hover_tile=tile_at(cursor)
@@ -270,7 +296,14 @@ func _gui_input(e):
   zoom_by(1.25 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .8,cursor)
  elif e.button_index in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_RIGHT]:panning=e.pressed
  elif e.button_index==MOUSE_BUTTON_LEFT:
-  if e.pressed and editor.can_click_map() and model.in_bounds(hover_tile):editor.map_click(hover_tile)
+  if e.pressed and editor.region_can_pick() and model.in_bounds(hover_tile):
+   if editor.region_pick_mode=="source":region_dragging=true;region_start=hover_tile
+   else:editor.region_select_target(hover_tile)
+  elif not e.pressed and region_dragging:
+   region_dragging=false
+   if model.in_bounds(hover_tile):editor.region_select_source(region_start,hover_tile)
+   else:editor.set_notice("Source rectangle must remain fully on the map. Nothing changed.",Color("ff7768"))
+  elif e.pressed and editor.can_click_map() and model.in_bounds(hover_tile):editor.map_click(hover_tile)
   elif e.pressed and editor.can_paint() and model.in_bounds(hover_tile):
    if editor.active_brush() in ["erase-site","erase-unit"]:
     var at=authored_at(hover_tile,"site" if editor.active_brush()=="erase-site" else "unit")
@@ -288,5 +321,6 @@ func _gui_input(e):
    var ok=model.finish_stroke();editor.stroke_complete(ok);dirty_overlay=true;update_overlay()
  editor.cursor_feedback(hover_tile);queue_redraw();accept_event()
 func finish_gesture():
+ region_dragging=false
  if dragging:dragging=false;var ok=model.finish_stroke();editor.stroke_complete(ok);dirty_overlay=true;update_overlay();queue_redraw()
  panning=false
