@@ -54,3 +54,27 @@ frozen V1 bridge refuses V2 file/room identity, peers cannot substitute a V1
 announcement with identical hash into V2 gameplay, and V2/frozen V1 bridge
 processes still agree on an unchanged V1 scenario. These are protocol and
 state comparisons on a controlled local relay, not public multiplayer testing.
+
+## V2 native editor and its actual exported multiplayer file
+
+Use an integrated V2 desktop checkout (not just the V2 engine branch).
+
+```sh
+AON_QA_NODE="$(command -v node)" \
+  AON_QA_EXPORT="$PWD/qa-native-v2.json" \
+  AON_QA_CAPTURE_JSON="$PWD/qa-native-v2-preview.json" \
+  godot --headless --audio-driver Dummy --script tools/scenario_native_v2_tcp_qa.gd
+AON_SCENARIO_CASE=native-authored AON_SCENARIO_AUTHORED_FILE="$PWD/qa-native-v2.json" \
+  node tools/scenario_multiplayer_qa.mjs
+```
+
+Actual native controls/canvas exercise upgrading V1 and undoing to its exact
+hash, generated resource removal and replacement, blank/minimal terrain, fair
+starts rejection, metadata, custom HQs and two designated humans, water paint,
+seven resources including oil, four sites and three civilian units. Illegal
+flooded worker placement must reject until undo. Actual nested trigger JSON
+validation rejects duplicate raw keys, ignores a held stale backend response,
+and attaches canonical objectives. Both actual local selected-seat playtests
+must preserve objective privacy and return to the exact editor/history. The
+preview JSON records real backend data, not a rendered field image. The optional
+native-authored peer test supports both frozen V1 and V2 canonical exports.

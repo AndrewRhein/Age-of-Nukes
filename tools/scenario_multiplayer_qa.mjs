@@ -610,20 +610,26 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
   await awaitConfirmations(r)
-  assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash),scenarioAnnouncement(expected.hash)])
+  assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,s.version),scenarioAnnouncement(expected.hash,s.version)])
   p.relay.advance(r,95)
   const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
   for(const init of [a,b]){
    assert(init.online&&!init.watch);assert.equal(init.scenarioHash,expected.hash)
    assert.equal(init.scenarioName,s.name);assert.equal(init.terrain,reference.preview)
+   if(s.version>=2){assert.equal(init.scenarioVersion,s.version);assert.equal(init.scenarioDescription,s.description);assert.deepEqual(init.scenarioTags,s.tags)}
    assert.deepEqual(init.players.map(x=>x.team),s.seats.map(x=>x.team))
    assert.deepEqual(init.players.map(x=>x.color),s.seats.map(x=>x.color))
    for(const [x,y,kind] of s.resources){
-    const index=['food','timber','steel'].indexOf(kind)
-    assert(init.nodes.some(o=>o[1]===x+.5&&o[2]===y+.5&&o[5]===index),'Native resource missing')
+    if(kind==='oil')assert(init.oilFields.some(o=>Math.floor(o[0])===x&&Math.floor(o[1])===y),'Native oil reserve missing')
+    else{const index=['food','timber','steel'].indexOf(kind);assert(init.nodes.some(o=>o[1]===x+.5&&o[2]===y+.5&&o[5]===index),'Native resource missing')}
    }
   }
-  assert.deepEqual(a.nodes,b.nodes)
+  assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+  if(s.version>=2&&s.triggers){
+   const reports=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=5&&v.scenarioObjectives,'native trigger report')))
+   assert(reports[0].scenarioObjectives.objectives.some(o=>o.id==='arrival'&&o.completedAt===1));assert(!reports[1].scenarioObjectives.objectives.some(o=>o.id==='arrival'))
+   for(const v of reports)assert(v.scenarioObjectives.objectives.some(o=>o.id==='done'&&o.completedAt===5))
+  }
   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'native host digest'),first(p.guest,v=>v.digest&&v.at===80,'native guest digest')])
   assert.equal(da.digest,db.digest)
   console.log('  native actual canonical file SHA256',expected.hash,'matching peer digest tick80',da.digest)
