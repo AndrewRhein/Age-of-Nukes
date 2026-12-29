@@ -405,6 +405,8 @@ func open_version_menu():
  if not model.v2():version_menu.add_item("Upgrade current draft to V2",2)
  if not model.v3():version_menu.add_item("Upgrade current draft to V3",4)
  if not model.v4():version_menu.add_item("Upgrade current draft to V4",6)
+ if not model.v5():version_menu.add_item("Upgrade current draft to V5",9)
+ version_menu.add_item("New V5 scenario",10)
  version_menu.add_item("New V4 scenario",7)
  version_menu.add_item("New V3 scenario",5)
  version_menu.add_item("New V2 scenario",3)
@@ -413,18 +415,18 @@ func open_version_menu():
 func version_action(id):
  if draft_locked():return
  if id==8:open_templates();return
- if id in [2,4,6]:
-  var version=4 if id==6 else 3 if id==4 else 2
+ if id in [2,4,6,9]:
+  var version=5 if id==9 else 4 if id==6 else 3 if id==4 else 2
   ask("Upgrade this portable draft to V%d? Current authored content and settings are retained. The upgrade is undoable; older clients cannot open the new version."%version,func():if model.upgrade(version):after_history())
  else:
-  var version=4 if id==7 else 3 if id==5 else 2 if id==3 else 1
+  var version=5 if id==10 else 4 if id==7 else 3 if id==5 else 2 if id==3 else 1
   if is_dirty() and model.revision>1:ask("Create a new V%d scenario? Unsaved current edits will be replaced."%version,func():new_draft(version))
   else:new_draft(version)
 func new_draft(version):
  if draft_locked():return
  reset_object_mode()
  model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false
- map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.authored_berths.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
+ map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.authored_berths.clear();map_canvas.authored_regions.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  select_tab(0,false);schedule_preview()
 func set_paint_mode(i):
@@ -729,7 +731,7 @@ func batch_preview_snapshot():
  # Canvas packet rows are immutable values, replaced as arrays on each
  # accepted preview. Shallow copies avoid duplicating thousands of generated
  # rows while the modal has exclusive control of the draft.
- return {"edge":model.n,"raw":map_canvas.raw.duplicate(),"document":validated.scenario.duplicate(true),"packet":{"bases":map_canvas.bases.duplicate(),"nodes":map_canvas.nodes.duplicate(),"oilFields":map_canvas.oil_fields.duplicate(),"authoredSites":map_canvas.authored_sites.duplicate(),"authoredUnits":map_canvas.authored_units.duplicate(),"authoredBerths":map_canvas.authored_berths.duplicate()}}
+ return {"edge":model.n,"raw":map_canvas.raw.duplicate(),"document":validated.scenario.duplicate(true),"packet":{"bases":map_canvas.bases.duplicate(),"nodes":map_canvas.nodes.duplicate(),"oilFields":map_canvas.oil_fields.duplicate(),"authoredSites":map_canvas.authored_sites.duplicate(),"authoredUnits":map_canvas.authored_units.duplicate(),"authoredBerths":map_canvas.authored_berths.duplicate(),"authoredRegions":map_canvas.authored_regions.duplicate()}}
 func open_batch():
  if draft_locked() or authoring_open():return
  map_canvas.finish_gesture()
@@ -805,10 +807,14 @@ func open_triggers():
  if not model.v2() or draft_locked() or is_instance_valid(trigger_panel):return
  trigger_panel=Triggers.new();add_child(trigger_panel);trigger_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var current=model.config.get("triggers")
- trigger_panel.setup(current.duplicate(true) if current is Dictionary else {},model.config.seats.size())
+ var region_geometry={"edge":model.n}
+ if is_valid():
+  var snapshot=batch_preview_snapshot()
+  region_geometry.merge({"raw":snapshot.raw,"packet":snapshot.packet,"document":snapshot.document,"palette":g.db.get("colors",[]),"hash":validated.hash},true)
+ trigger_panel.setup(current.duplicate(true) if current is Dictionary else {},model.config.seats.size(),int(model.config.version),region_geometry)
  trigger_panel.set_validator_available(true)
  trigger_panel.validate_requested.connect(func(raw,seats,local_id):
-  var id=send_packet("scenario_triggers_validate","trigger_validate",{"document":raw,"seatCount":seats},model.revision)
+  var id=send_packet("scenario_triggers_validate","trigger_validate",{"document":raw,"seatCount":seats,"scenarioVersion":int(model.config.version),"mapEdge":model.n},model.revision)
   pending[id].trigger_local=int(local_id);pending[id].panel_id=trigger_panel.get_instance_id())
  trigger_panel.close_requested.connect(close_triggers)
 func close_triggers():
@@ -969,6 +975,7 @@ func validated_packet(p):
    if byte>4:return {}
   if not p.get("oilFields",[]) is Array or not p.get("authoredSites",[]) is Array or not p.get("authoredUnits",[]) is Array or not p.get("fairness",{}) is Dictionary:return {}
  if int(parsed.scenario.version)>=Draft.VERSION4 and not p.get("authoredBerths") is Array:return {}
+ if int(parsed.scenario.version)>=Draft.VERSION5 and not p.get("authoredRegions") is Array:return {}
  return {"scenario":parsed.scenario,"raw":raw,"edit":masks[0],"resource":masks[1],"removal":removal}
 func receive(p):
  var id=int(p.get("requestId",-1))
@@ -1006,10 +1013,10 @@ func receive(p):
    if id!=catalog_request:return
    catalog_request=0
    if req.get("scope",[])!=current_catalog_scope():return
-   if not p.get("ok",false) or p.get("version")!=req.scope[0] or not p.get("sites") is Array or not p.get("units") is Array or (req.scope[0]==4 and not p.get("berths") is Array) or p.sites.size()+p.units.size()+p.get("berths",[]).size()>128:
+   if not p.get("ok",false) or p.get("version")!=req.scope[0] or not p.get("sites") is Array or not p.get("units") is Array or (req.scope[0]>=4 and not p.get("berths") is Array) or p.sites.size()+p.units.size()+p.get("berths",[]).size()>128:
     catalog_scope=[];catalog_entries=[];catalog_notice=str(p.get("error","Invalid roster palette. Refresh roster to retry."));refresh_object_panel();return
    var entries=[]
-   for layer in (["site","unit","berth"] if req.scope[0]==4 else ["site","unit"]):
+   for layer in (["site","unit","berth"] if req.scope[0]>=4 else ["site","unit"]):
     for row in p.sites if layer=="site" else p.units if layer=="unit" else p.berths:
      if row is Dictionary:
       var entry=row.duplicate(true);entry.layer=layer

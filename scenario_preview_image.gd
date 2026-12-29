@@ -148,6 +148,18 @@ static func render(raw:PackedByteArray,edge:int,packet:Dictionary,doc:Dictionary
     if inside(a):delta[a]=8
     if inside(b):delta[b]=8
  var counts={"nodes":0,"oil":0,"sites":0,"units":0,"berths":0,"starts":0}
+ # V5 named rectangles are direct canonical preview data, not guessed
+ # object positions or private live dwell progress.
+ if doc.get("version",0)==5 and packet.get("authoredRegions") is Array:
+  counts.regions=0
+  for region in rows(packet,"authoredRegions",16):
+   if not region is Dictionary or not numeric(region.get("x")) or not numeric(region.get("y")) or not numeric(region.get("width")) or not numeric(region.get("height")):continue
+   var a=project(region.x,region.y,edge);var b=project(region.x+region.width-1,region.y+region.height-1,edge)
+   if not inside(a) or not inside(b) or b.x<a.x or b.y<a.y:continue
+   var color=Color("b5a1e8")
+   for x in range(a.x,b.x+1):pixel(img,Vector2i(x,a.y),color);pixel(img,Vector2i(x,b.y),color)
+   for y in range(a.y,b.y+1):pixel(img,Vector2i(a.x,y),color);pixel(img,Vector2i(b.x,y),color)
+   counts.regions+=1
  for row in rows(packet,"nodes",MAX_NODES):
   if not row is Array or row.size()<3 or not numeric(row[2]) or int(row[2])<0 or int(row[2])>=RESOURCE_COLORS.size():continue
   var p=point(row,0,edge,.5)

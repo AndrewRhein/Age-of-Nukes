@@ -30,10 +30,10 @@ func _init(game):g=game
 static func whole(v)->bool:
  return (v is int or v is float) and is_finite(v) and v>=0 and v==floor(v)
 
-static func read(packet,seat:int,seats:int)->Dictionary:
+static func read(packet,seat:int,seats:int,scenario_version:int=2)->Dictionary:
  if not packet is Dictionary or seat<0 or seat>=seats or not whole(packet.get("scenarioObjectiveSeat")) or int(packet.scenarioObjectiveSeat)!=seat or not whole(packet.get("tick")):return {}
  var report=packet.get("scenarioObjectives")
- if not report is Dictionary or report.get("format")!=FORMAT or report.get("version")!=2:return {}
+ if not report is Dictionary or report.get("format")!=FORMAT or (report.get("version")!=2 and not (scenario_version>=5 and report.get("version")==3)):return {}
  if not report.get("objectives") is Array or report.objectives.size()>16 or not report.get("messages") is Array or report.messages.size()>64 or not report.get("authoredGrants") is Array or report.authoredGrants.size()!=5 or not report.has("outcome"):return {}
  var seen={}
  var count=0
@@ -79,7 +79,7 @@ func current()->Dictionary:
   source=g.state
   source_seat=seat
   source_report=report
-  data=read(g.state,seat,g.session.get("players",[]).size())
+  data=read(g.state,seat,g.session.get("players",[]).size(),int(g.session.get("scenarioVersion",1)))
   layout_key=[]
  return data
 
@@ -90,7 +90,7 @@ func available()->bool:
 func snapshot(packet)->bool:
  # Desk receives packets before g.state is replaced. Catch invalid scope
  # even if an old click or modal is still visible until the next draw.
- if not g.session.has("seat") or packet.has("correction") or read(packet,int(g.session.seat),g.session.get("players",[]).size()).is_empty():
+ if not g.session.has("seat") or packet.has("correction") or read(packet,int(g.session.seat),g.session.get("players",[]).size(),int(g.session.get("scenarioVersion",1))).is_empty():
   reset()
   return false
  return true

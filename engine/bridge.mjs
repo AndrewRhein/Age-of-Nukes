@@ -30,10 +30,10 @@ import {Timeline} from './timeline.mjs'
 import {clone} from './clone.mjs'
 import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize} from './sim.mjs'
-import {VERSION,VERSION2,VERSION3,VERSION4,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
+import {VERSION,VERSION2,VERSION3,VERSION4,VERSION5,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
 import {scenarioPreview} from './scenario_world.mjs'
 import {scenarioStore} from './scenario_store.mjs'
-import {report as scenarioTriggerReport} from './scenario_triggers.mjs'
+import {report as scenarioTriggerReport,validRegionalProgress} from './scenario_triggers.mjs'
 import {scenarioPalette} from './scenario_palette.mjs'
 import {applyScenario,ScenarioTransactionError} from './scenario_transactions.mjs'
 import {scenarioTemplates,scenarioTemplate} from './scenario_templates.mjs'
@@ -82,7 +82,8 @@ const scenarioProtocol='AoN2026122939'
 const scenarioProtocolV2='AoN2026122940'
 const scenarioProtocolV3='AoN2026122941'
 const scenarioProtocolV4='AoN2026122942'
-const scenarioBuild=version=>version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
+const scenarioProtocolV5='AoN2026122943'
+const scenarioBuild=version=>version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
 const codeOf=r=>roomTitleOf(r)?.code||''
@@ -146,9 +147,9 @@ function reload(r,id){
    checkScenarioRoom(world.room)
    if(r.scenario.version>=VERSION2){
     if(r.scenario.triggers){
-     const expected=canonicalScenarioTriggers(JSON.stringify(r.scenario.triggers),r.players.length)
-     const actual=canonicalScenarioTriggers(JSON.stringify(world.scenarioTriggers?.document),r.players.length)
-     if(world.scenarioTriggers.hash!==expected.hash||actual.canonical!==expected.canonical)return null
+     const expected=canonicalScenarioTriggers(JSON.stringify(r.scenario.triggers),r.players.length,r.scenario.version,world.n)
+     const actual=canonicalScenarioTriggers(JSON.stringify(world.scenarioTriggers?.document),r.players.length,r.scenario.version,world.n)
+     if(world.scenarioTriggers.hash!==expected.hash||actual.canonical!==expected.canonical||!validRegionalProgress(world.scenarioTriggers,world.tick))return null
     }else if(world.scenarioTriggers)return null
    }
   }
@@ -563,7 +564,7 @@ function checkedScenario(input,preview=false,lint=false){
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
 const scenarioTitleOf=r=>{
- for(const version of [VERSION,VERSION2,VERSION3,VERSION4]){
+ for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5]){
   const protocol=scenarioBuild(version),title=readScenarioTitle(r?.name,protocol,civMark)
   if(title)return {...title,version,protocol}
  }
@@ -673,7 +674,7 @@ async function handleScenarioRoom(m){
     if(action==='ready'&&typeof m.args?.ready!=='boolean')throw Error('Ready state must be true or false.')
    }
    const args=action==='chat'?{msg:m.args?.msg}:action==='ready'?{ready:m.args.ready}:{}
-   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||/!scenario-v[1234]/.test(args.msg)))throw Error('Invalid scenario chat message.')
+   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||/!scenario-v[12345]/.test(args.msg)))throw Error('Invalid scenario chat message.')
    v=await api(action,args)
    if(stale())return
    if(!v.room)v=await api('poll')
@@ -756,7 +757,7 @@ async function handle(m){
  }
  if(m.op==='scenario_triggers_validate'){
   try{
-   const value=canonicalScenarioTriggers(m.document,m.seatCount)
+   const value=canonicalScenarioTriggers(m.document,m.seatCount,m.scenarioVersion??VERSION4,m.mapEdge??null)
    scenarioResult(m,'triggers_validate',{ok:true,...value})
   }catch(e){scenarioResult(m,'triggers_validate',{ok:false,error:e.message})}
   return

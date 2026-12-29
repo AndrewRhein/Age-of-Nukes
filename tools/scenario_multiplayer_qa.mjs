@@ -13,6 +13,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
 import {resolve,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {deserialize,serialize} from 'node:v8'
+import {registerV5Cases} from './scenario_v5_peer_cases.mjs'
 
 const backend=resolve(process.argv[2]||fileURLToPath(new URL('..',import.meta.url)))
 const engine=name=>import(pathToFileURL(join(backend,'engine',name+'.mjs')).href)
@@ -106,6 +107,7 @@ function fakeRelay({maxCap=8,chatLines=30}={}){
      if(seat===1&&orderMode==='wrongVersion'&&c.kind==='setup')c.what=c.what.replace('!scenario-v2 ','!scenario-v1 ')
      if(seat===1&&orderMode==='wrongV3Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v3 ','!scenario-v2 ')
      if(seat===1&&orderMode==='wrongV4Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v4 ','!scenario-v3 ')
+     if(seat===1&&orderMode==='wrongV5Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v5 ','!scenario-v4 ')
      if(seat===1&&orderMode==='ordinarySetup'&&c.kind==='setup')c.what=encodeRoom({map:3,seats:[{civ:0},{civ:1}]})
      if(seat===1&&orderMode==='wrongCiv'&&c.kind==='pick')c.what='8'
      order(r,seat,c)
@@ -618,6 +620,7 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
    assert.deepEqual(reference.authoredBerths.map(u=>u.slice(0,4)),s.berths,'Actual native V4 ready facility placements absent in backend preview')
    assert(reference.authoredBerths.every(u=>['inside-ready','at-helipad'].includes(u[7])))
   }
+  if(s.version>=5)assert.deepEqual(reference.authoredRegions,s.triggers?.version===3?s.triggers.regions:[],'Actual native named regions missing from canonical preview')
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
   await awaitConfirmations(r)
@@ -648,6 +651,12 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
     assert(reports[0].scenarioObjectives.objectives.some(o=>o.id==='arrival'&&o.completedAt===1))
     for(const v of reports)assert(v.scenarioObjectives.objectives.some(o=>o.id==='done'&&o.completedAt===5))
    }
+  }
+  if(s.version===5&&s.triggers?.objectives.some(o=>o.id==='native_dwell')){
+   const host=await first(p.host,v=>v.scenarioObjectives?.objectives.some(o=>o.id==='native_dwell'&&o.completedAt!==null),'V5 native dwell completion')
+   assert(host.scenarioObjectives.objectives.some(o=>o.id==='native_dwell'&&o.completedAt===10))
+   const guest=await first(p.guest,v=>v.tick>=15&&v.scenarioObjectives,'V5 native private scope')
+   assert(!guest.scenarioObjectives.objectives.some(o=>o.id==='native_dwell'))
   }
   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'native host digest'),first(p.guest,v=>v.digest&&v.at===80,'native guest digest')])
   assert.equal(da.digest,db.digest)
@@ -1008,6 +1017,8 @@ if(only.startsWith('v4-')){
   }finally{await dispose(p)}
  })
 }
+
+if(only.startsWith('v5-'))await registerV5Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no,legacyFixtures:[[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4]]})
 
 await runCase('ordinary-room',async()=>{
  const p=await pair({digestAt:80})

@@ -1,4 +1,4 @@
-# Atomic scenario authoring (V1–V4)
+# Atomic scenario authoring (V1–V5)
 
 The desktop engine exposes an editor-only transaction boundary for a future
 assistant, native editor tools, or other local authoring clients. It is a
@@ -53,8 +53,8 @@ Coordinates are integer map tiles (zero-based); seats are zero-based stable
 indices in the current canonical seat array. Operations require precisely
 the fields listed. Values and role IDs use the corresponding version's
 [scenario specification](SCENARIO_FORMAT.md),
-[V2](SCENARIO_FORMAT_V2.md), [V3](SCENARIO_FORMAT_V3.md), or
-[V4](SCENARIO_FORMAT_V4.md). Use the authoritative `scenario_palette`
+[V2](SCENARIO_FORMAT_V2.md), [V3](SCENARIO_FORMAT_V3.md),
+[V4](SCENARIO_FORMAT_V4.md), or [V5](SCENARIO_FORMAT_V5.md). Use the authoritative `scenario_palette`
 endpoint for available authored placement IDs, not arbitrary type names.
 
 | Op | Required fields in addition to `op` | Version | Meaning |
@@ -72,13 +72,13 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `set_seats` | `seats:[...]` | 1+ | Replace the entire version-correct seat array. |
 | `set_template` | `template:{...}` | 1+ | Replace the whole version-correct map/size/seed and (V2+) kind/opening/fairStarts. |
 | `set_triggers` | `document` | 2+ | Replace with a canonically validated declarative trigger document or null. |
-| `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4 includes required quarter turn. |
-| `add_units` | `rows:[...]` | 2+ | Add author-allowed unit rows; V3–V4 include required group ID/null. |
+| `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4+ includes required quarter turn. |
+| `add_units` | `rows:[...]` | 2+ | Add author-allowed unit rows; V3+ include required group ID/null. |
 | `remove_site`, `remove_unit` | `seat,x,y` | 2+ | Remove one matching owned authored row. |
 | `remove_group` | `seat,group` | 3+ | Remove exactly that owner-scoped authored squad group. |
-| `add_berths` | `rows:[...]` | 4 | Add allowed ready berth rows at owned authored facilities. |
-| `remove_berth` | `row:[seat,kind,facilityX,facilityY]` | 4 | Remove one exact matching berth; identical rows count individually. |
-| `clear_berths` | `seat,x,y` | 4 | Clear all authored berths at that owned facility anchor. |
+| `add_berths` | `rows:[...]` | 4+ | Add allowed ready berth rows at owned authored facilities. |
+| `remove_berth` | `row:[seat,kind,facilityX,facilityY]` | 4+ | Remove one exact matching berth; identical rows count individually. |
+| `clear_berths` | `seat,x,y` | 4+ | Clear all authored berths at that owned facility anchor. |
 | `clear_authored` | `starts:false/true` | 1+ | Clear all authored terrain/resources and V2+ removal/site/unit/berth rows. With true (V2+) also clear custom starts. Preserve metadata, rules and triggers. |
 
 Paint rectangles must fit within actual map bounds. Final validation rejects
@@ -163,8 +163,8 @@ following exact layer names:
   still needs its actual legal reserve footprint in supported versions.
 - `civilian-sites` and `civilian-units` (V2+): copy only the original V2
   civilian placement allowlists inside the source by requested tile
-  anchor, preserving each version's row shape (V3/4 individual units have
-  a null group; V4 civilian sites have zero quarter turn). Map each copied
+  anchor, preserving each version's row shape (V3+ individual units have
+  a null group; V4+ civilian sites have zero quarter turn). Map each copied
   source owner explicitly to a destination owner in
   `seatMap:[[from,to],...]`. Indices are zero-based. Mappings must be
   one-to-one and in range; copying a same-owner district is allowed.

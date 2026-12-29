@@ -160,8 +160,8 @@ func _picker(parent:Control)->OptionButton:
 func _button(parent:Control,title:String,callback:Callable)->Button:
  var b=Button.new();b.text=title;b.add_theme_font_size_override("font_size",12);b.pressed.connect(callback);parent.add_child(b);return b
 
-func _v3()->bool:return context.get("version",0) in [3,4]
-func _v4()->bool:return context.get("version",0)==4
+func _v3()->bool:return context.get("version",0) in [3,4,5]
+func _v4()->bool:return context.get("version",0) in [4,5]
 func _locked()->bool:return bool(context.get("locked",false))
 func _valid_owner()->bool:
  return selected_owner>=0 and selected_owner<seats.size() and seats[selected_owner] is Dictionary and seats[selected_owner].get("civ") is String and _whole(seats[selected_owner].get("color")) and seats[selected_owner].color<12
@@ -173,7 +173,7 @@ func _era()->int:
 func _scope_ready()->bool:
  if not _v3() or not _valid_owner() or not context.get("current",false):return false
  if context.has("catalog_version") and context.catalog_version!=context.version:return false
- if _v4() and context.get("catalog_version",0)!=4:return false
+ if _v4() and context.get("catalog_version",0)!=context.version:return false
  var s=seats[selected_owner]
  return _era()>=0 and context.get("catalog_seat",-1)==selected_owner and context.get("catalog_color",-1)==s.color and context.get("catalog_civ","")==s.civ and context.get("catalog_era",-1)==_era()
 
@@ -185,14 +185,14 @@ static func _key(row:Dictionary)->String:return str(row.layer)+":"+str(row.id)
 
 static func _valid_entry(row,version=3)->bool:
  if not row is Dictionary or not row.get("id") is String or row.id.is_empty() or row.id.length()>64 or not row.get("name") is String or row.name.is_empty() or not row.get("category") is String or row.category.is_empty() or not row.get("available") is bool or not _whole(row.get("age")) or row.age>3:return false
- if not row.get("layer") in (["site","unit","berth"] if version==4 else ["site","unit"]):return false
+ if not row.get("layer") in (["site","unit","berth"] if version>=4 else ["site","unit"]):return false
  if row.available==false and (not row.get("reason") is String or row.reason.is_empty()):return false
  if row.get("limit")!=null and not _whole(row.limit):return false
  if row.layer=="berth":
   if not row.get("facility") in ["airport","heliport"] or not _positive(row.get("pop")) or not _whole(row.get("capacity")) or row.capacity<=0:return false
   return row.get("state")==("inside-ready" if row.facility=="airport" else "at-helipad")
  if row.layer=="site":
-  if version==4 and (not row.get("turnAllowed") is bool or row.turnAllowed and row.id!="airport"):return false
+  if version>=4 and (not row.get("turnAllowed") is bool or row.turnAllowed and row.id!="airport"):return false
   return row.get("footprint") is Array and row.footprint.size()==2 and _positive(row.footprint[0]) and _positive(row.footprint[1])
  return _positive(row.get("pop")) and _whole(row.get("squadSize")) and row.squadSize<=4096 and row.get("requiresGroup") is bool and row.requiresGroup==(row.squadSize>0)
 

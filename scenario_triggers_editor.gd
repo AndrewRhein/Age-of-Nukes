@@ -2,6 +2,7 @@ extends Control
 # Standalone V2 draft component. A future scenario host supplies the actual
 # canonical Node validation adapter; this does not open/save/play any map.
 const Form=preload("res://scenario_trigger_form.gd")
+const RegionPicker=preload("res://scenario_region_picker.gd")
 const FONT=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const DARK=Color("101f2a")
@@ -20,6 +21,12 @@ signal close_requested
 signal validate_requested(json_text:String,seat_count:int,request:int)
 
 var seat_count=2
+var outer_version=2
+var map_edge=0
+var map_context={}
+var regional_button:Button
+var region_picker:Control
+var region_fields={}
 var document=Form.blank()
 var category=0 # Objective / Trigger
 var selected=-1
@@ -63,14 +70,15 @@ func _ready():
  _ensure_ui()
  _refresh_all()
 
-func setup(data:Dictionary={},seats:int=2):
+func setup(data:Dictionary={},seats:int=2,scenario_version:int=2,geometry:Dictionary={}):
  seat_count=clampi(seats,2,12)
- document=Form.blank()
+ outer_version=scenario_version;map_context=geometry.duplicate(true);map_edge=int(map_context.get("edge",0))
+ document=Form.blank(outer_version>=5)
  backend_notice=""
  if not data.is_empty():
-  var errors=Form.validate(data,seat_count)
-  if errors.is_empty() or data==Form.blank():document=data.duplicate(true)
-  else:backend_notice="Initial V2 document was not structurally valid. Started an empty draft."
+  var errors=Form.validate(data,seat_count,outer_version>=5,map_edge)
+  if errors.is_empty() or data==Form.blank() or outer_version>=5 and data==Form.blank(true):document=data.duplicate(true)
+  else:backend_notice="Initial trigger document was not structurally valid. Started an empty draft."
  category=0;selected=0 if not document.objectives.is_empty() else -1
  undo_stack.clear();redo_stack.clear();revision+=1;validated_hash="";pending_request=0;json_mode=false;_json_dirty=false
  _ensure_ui()
@@ -92,7 +100,7 @@ func request_validation()->int:
  if raw.to_utf8_buffer().size()>Form.MAX_BYTES:
   backend_notice="JSON exceeds the 64 KiB engine limit.";_refresh_status();return 0
  request_serial+=1;pending_request=request_serial;pending_revision=revision;pending_text=raw
- backend_notice="Waiting for V2 engine canonical validation…";_refresh_status();_refresh_json_controls()
+ backend_notice="Waiting for engine canonical trigger validation…";_refresh_status();_refresh_json_controls()
  var requested=pending_request
  validate_requested.emit(raw,seat_count,requested)
  return requested
@@ -102,18 +110,18 @@ func request_validation()->int:
 # verify the hash or install a scenario by itself.
 func apply_validated_document(data:Dictionary,request:int,hash_value:String)->bool:
  if not validator_available or not is_visible_in_tree() or request<=0 or request!=pending_request or pending_revision!=revision or not json_mode or json_edit.text!=pending_text:return false
- if RegEx.create_from_string("^[0-9a-f]{64}\\z").search(hash_value)==null or not Form.validate(data,seat_count).is_empty():
+ if RegEx.create_from_string("^[0-9a-f]{64}\\z").search(hash_value)==null or not Form.validate(data,seat_count,outer_version>=5,map_edge).is_empty():
   reject_validation(request,"The host returned an invalid canonical response.");return false
  var before=_snapshot();document=data.duplicate(true);category=0;selected=0 if not document.objectives.is_empty() else -1
  json_mode=false;_json_dirty=false
  if before.data==document:_refresh_all()
  else:_commit(before,true)
- validated_hash=hash_value;backend_notice="V2 engine canonical validation succeeded.";pending_request=0;_refresh_status();_refresh_json_controls()
+ validated_hash=hash_value;backend_notice="Engine canonical trigger validation succeeded.";pending_request=0;_refresh_status();_refresh_json_controls()
  return true
 
 func reject_validation(request:int,message:String):
  if request!=pending_request or request<=0:return
- pending_request=0;backend_notice="V2 engine rejected JSON: "+message.substr(0,300);_refresh_status();_refresh_json_controls()
+ pending_request=0;backend_notice="Engine rejected trigger JSON: "+message.substr(0,300);_refresh_status();_refresh_json_controls()
 
 func _style(bg:Color,border=EDGE,radius=5)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=bg;s.border_color=border;s.set_border_width_all(1);s.set_corner_radius_all(radius)
@@ -160,6 +168,7 @@ func _ensure_ui():
  var head=_h(root)
  var title=_label(head,"Scenario Objectives & Triggers",GOLD,24);title.add_theme_font_override("font",TITLE)
  undo_button=_button(head,"Undo",undo,"UndoDraft",68);redo_button=_button(head,"Redo",redo,"RedoDraft",68)
+ regional_button=_button(head,"Enable named regions",enable_regions,"EnableRegions",150);regional_button.visible=false
  json_button=_button(head,"JSON",toggle_json,"JsonToggle",76);_button(head,"Close",func():close_requested.emit(),"CloseEditor",76)
  _label(root,"OBJECTIVES & TRIGGERS  •  One-shot conditions and effects. Rooms require the exact same file and compatible clients.",DIM,13)
  var body=_h(root,12);body.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -183,7 +192,14 @@ func _ensure_ui():
  json_send=_button(json_actions,"Validate & import",request_validation,"ValidateTriggerJson",160)
  status=RichTextLabel.new();status.name="TriggerDiagnostics";status.custom_minimum_size=Vector2(0,66);status.fit_content=false;status.scroll_active=true;status.bbcode_enabled=false;status.add_theme_font_override("normal_font",FONT);status.add_theme_font_size_override("normal_font_size",13);root.add_child(status)
 
-func _rows()->Array:return document.objectives if category==0 else document.triggers
+func regional()->bool:return outer_version>=5 and document.get("version")==Form.REGIONAL_VERSION
+func enable_regions():
+ if outer_version<5 or regional():return
+ if _json_dirty or pending_request:backend_notice="Validate or discard the JSON scratchpad before enabling named regions.";_refresh_status();return
+ var before=_snapshot();document.version=Form.REGIONAL_VERSION;document.regions=[];category=2;selected=-1;json_mode=false;_json_dirty=false;_commit(before,true)
+func _rows()->Array:return document.objectives if category==0 else document.triggers if category==1 else document.get("regions",[])
+func _first_region()->String:return "" if not regional() or document.regions.is_empty() else str(document.regions[0].id)
+func row_limit():return Form.MAX_OBJECTIVES if category==0 else Form.MAX_TRIGGERS if category==1 else Form.MAX_REGIONS
 func _first_objective()->String:return "" if document.objectives.is_empty() else str(document.objectives[0].id)
 func _snapshot()->Dictionary:return {"data":document.duplicate(true),"category":category,"selected":selected}
 
@@ -231,19 +247,29 @@ func _selection_changed(index:int):
  selected=index;json_mode=false;pending_request=0;_refresh_details();_refresh_buttons();_update_panes()
 
 func add_item():
- var rows=_rows();if rows.size()>=(Form.MAX_OBJECTIVES if category==0 else Form.MAX_TRIGGERS) or (category==1 and _effect_total()>=Form.MAX_EFFECTS):return
+ var rows=_rows();if rows.size()>=row_limit() or (category==1 and _effect_total()>=Form.MAX_EFFECTS) or (category==2 and map_edge<1):return
  var before=_snapshot()
  if category==0:
   var k=Form.next_id(rows,"objective");rows.append({"id":k,"audience":"all","title":"New objective","description":""})
- else:
+ elif category==1:
   var k=Form.next_id(rows,"trigger");rows.append({"id":k,"name":"New trigger","when":[Form.condition("start")],"effects":[Form.effect("message")]})
+ else:
+  var k=Form.next_id(rows,"region");rows.append({"id":k,"name":"New region","x":0,"y":0,"width":mini(8,map_edge),"height":mini(8,map_edge)})
  selected=rows.size()-1;json_mode=false;_commit(before,true)
 
+func region_referenced(key:String)->bool:
+ for tr in document.triggers:
+  for entry in tr.when:
+   if entry.get("kind")=="civilianRegion" and entry.get("region")==key:return true
+ return false
 func delete_item():
  var rows=_rows();if selected<0 or selected>=rows.size():return
+ if category==2 and region_referenced(str(rows[selected].id)):
+  backend_notice="Remove or change every condition referencing this region before deleting it.";_refresh_status();return
  var before=_snapshot();rows.remove_at(selected);selected=mini(selected,rows.size()-1);_commit(before,true)
 
 func move_item(delta:int):
+ if category==2:return # canonical named regions are sorted by stable ID
  var rows=_rows();var to=selected+delta
  if selected<0 or to<0 or to>=rows.size():return
  var before=_snapshot();var row=rows.pop_at(selected);rows.insert(to,row);selected=to;_commit(before,true)
@@ -253,6 +279,9 @@ func edit_item(field:String,value):
  var allowed=["id","title","description","audience"] if category==0 else ["id","name"]
  if not field in allowed:return
  var before=_snapshot();var row=rows[selected];var old=row.get(field)
+ if category==2 and field=="id" and value!=old:
+  if not Form.valid_id(value) or rows.any(func(r):return r.id==value):
+   backend_notice="Region ID must be valid and unique; existing references were not changed.";_refresh_details();_refresh_status();return
  if typeof(old)==typeof(value) and old==value:return
  row[field]=value
  # A valid unique rename updates all objective references as one undoable edit.
@@ -267,7 +296,32 @@ func edit_item(field:String,value):
    for tr in document.triggers:
     for entry in tr.when+tr.effects:
      if entry.get("objective")==old:entry.objective=value
+ if category==2 and field=="id":
+  for tr in document.triggers:
+   for entry in tr.when:
+    if entry.get("kind")=="civilianRegion" and entry.get("region")==old:entry.region=value
  _commit(before,field=="id")
+
+func edit_region_rect(rect:Rect2i):
+ if category!=2 or selected<0 or selected>=document.get("regions",[]).size() or rect.size.x<=0 or rect.size.y<=0 or not Rect2i(0,0,map_edge,map_edge).encloses(rect):return
+ var before=_snapshot();var row=document.regions[selected]
+ row.x=rect.position.x;row.y=rect.position.y;row.width=rect.size.x;row.height=rect.size.y
+ _commit(before)
+ refresh_region_fields()
+func edit_region_value(field,value):
+ if category!=2 or selected<0 or selected>=document.get("regions",[]).size():return
+ var row=document.regions[selected].duplicate(true);row[field]=int(value)
+ edit_region_rect(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
+func refresh_region_fields():
+ if category!=2 or selected<0 or selected>=document.get("regions",[]).size():return
+ var row=document.regions[selected]
+ for key in region_fields:
+  var box=region_fields[key]
+  if is_instance_valid(box):
+   box.set_block_signals(true)
+   box.max_value=map_edge-int(row.width) if key=="x" else map_edge-int(row.height) if key=="y" else map_edge-int(row.x) if key=="width" else map_edge-int(row.y)
+   box.set_value_no_signal(row[key]);box.set_block_signals(false)
+ if is_instance_valid(region_picker):region_picker.set_selection(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
 
 func _trigger()->Dictionary:
  return document.triggers[selected] if category==1 and selected>=0 and selected<document.triggers.size() else {}
@@ -299,7 +353,7 @@ func edit_entry(section:String,index:int,field:String,value):
  var entry=tr[section][index];var before=_snapshot()
  if field=="kind":
   if entry.kind==value:return
-  if section=="when" and value in Form.CONDITIONS:tr[section][index]=Form.condition(value,_first_objective())
+  if section=="when" and (value in Form.CONDITIONS or regional() and value=="civilianRegion"):tr[section][index]=Form.condition(value,_first_objective(),_first_region())
   elif section=="effects" and value in Form.EFFECTS:tr[section][index]=Form.effect(value,_first_objective())
   else:return
   _commit(before,true)
@@ -308,7 +362,11 @@ func edit_entry(section:String,index:int,field:String,value):
 
 func _refresh_all():
  if not built:return
- tabs.set_block_signals(true);tabs.current_tab=category;tabs.set_block_signals(false)
+ tabs.set_block_signals(true)
+ if regional() and tabs.tab_count==2:tabs.add_tab("Regions")
+ if not regional() and tabs.tab_count>2:tabs.remove_tab(2);category=mini(category,1)
+ regional_button.visible=outer_version>=5 and not regional()
+ tabs.current_tab=category;tabs.set_block_signals(false)
  list.clear();var rows=_rows()
  if selected>=rows.size():selected=rows.size()-1
  for row in rows:list.add_item("")
@@ -323,16 +381,18 @@ func _update_list_text():
   if label.is_empty():label="(Untitled)"
   list.set_item_text(i,label+"  ["+str(item.id)+"]")
   list.set_item_tooltip(i,label+" — ID: "+str(item.id))
-  if i==selected and is_instance_valid(detail_heading):detail_heading.text=("Objective  /  " if category==0 else "Trigger  /  ")+label
+  if i==selected and is_instance_valid(detail_heading):detail_heading.text=("Objective  /  " if category==0 else "Trigger  /  " if category==1 else "Region  /  ")+label
 
 func _refresh_buttons():
  var rows=_rows();var exists=selected>=0 and selected<rows.size()
- add_button.disabled=rows.size()>=(Form.MAX_OBJECTIVES if category==0 else Form.MAX_TRIGGERS) or (category==1 and _effect_total()>=Form.MAX_EFFECTS)
- remove_button.disabled=not exists;up_button.disabled=not exists or selected==0;down_button.disabled=not exists or selected==rows.size()-1
+ add_button.disabled=rows.size()>=row_limit() or (category==1 and _effect_total()>=Form.MAX_EFFECTS) or (category==2 and map_edge<1)
+ var used=exists and category==2 and region_referenced(str(rows[selected].id))
+ remove_button.disabled=not exists or used;remove_button.tooltip_text="Remove dependent conditions first" if used else ""
+ up_button.disabled=category==2 or not exists or selected==0;down_button.disabled=category==2 or not exists or selected==rows.size()-1
  undo_button.disabled=undo_stack.is_empty();redo_button.disabled=redo_stack.is_empty()
 
 func _refresh_status():
- local_errors=Form.validate(document,seat_count)
+ local_errors=Form.validate(document,seat_count,outer_version>=5,map_edge)
  var lines=[]
  if local_errors.is_empty():lines.append("STRUCTURE VALID  •  "+("Engine validated current draft." if not validated_hash.is_empty() else "Canonical engine validation required before use."))
  else:
@@ -364,6 +424,7 @@ func _refresh_json_controls():
  json_notice.text=("Scratch has unsent edits. " if _json_dirty else "")+("Edit JSON in this scratchpad; forms change only after trusted V2 engine validation." if validator_available else "Editable JSON scratchpad only. V2 canonical import adapter is not connected; forms remain unchanged.")
 
 func _clear_detail():
+ region_picker=null;region_fields={}
  detail_generation+=1
  detail_heading=null
  for child in detail.get_children():detail.remove_child(child);child.queue_free()
@@ -425,13 +486,34 @@ func _objectives_choice(grid:GridContainer,value,callback:Callable,key:String):
 func _refresh_details():
  _clear_detail()
  if selected<0 or selected>=_rows().size():
-  _label(detail,"No "+("objective" if category==0 else "trigger")+" selected",GOLD,22)
-  _label(detail,"Create a named objective to track progress, or a one-shot trigger to define when something happens.",DIM,14);return
+  _label(detail,"No "+("objective" if category==0 else "trigger" if category==1 else "named region")+" selected",GOLD,22)
+  _label(detail,"Add a named rectangle and reference it in a civilian dwell condition. Validate the current map first if no dimensions are available." if category==2 else "Create a named objective to track progress, or a one-shot trigger to define when something happens.",DIM,14);return
  if category==0:
   var o=document.objectives[selected];detail_heading=_label(detail,"Objective  /  "+str(o.title),GOLD,22)
   _label(detail,"Objectives are visible to the chosen audience. A trigger effect marks them complete; naming one alone does not create a win condition.",DIM,13)
   var g=_grid(detail);_line(g,"Stable ID",o.id,32,func(v):edit_item("id",v),"ObjectiveId");_line(g,"Title",o.title,80,func(v):edit_item("title",v),"ObjectiveTitle")
   _line(g,"Description",str(o.get("description","")),180,func(v):edit_item("description",v),"ObjectiveDescription");_audience(g,"Audience",o.audience,func(v):edit_item("audience",v),"ObjectiveAudience",true)
+  return
+ if category==2:
+  var row=document.regions[selected];detail_heading=_label(detail,"Region  /  "+str(row.name),GOLD,22)
+  _label(detail,"A named rectangular tile area used only by V5 civilian-arrival conditions. Overlap is allowed; coordinates must stay within the actual map.",DIM,13)
+  var g=_grid(detail);_line(g,"Stable ID",row.id,32,func(v):edit_item("id",v),"RegionId");_line(g,"Name",row.name,80,func(v):edit_item("name",v),"RegionName")
+  region_fields={}
+  var labels={"x":"Left tile X","y":"Top tile Y","width":"Width (tiles)","height":"Height (tiles)"}
+  for key in ["x","y","width","height"]:
+   var lo=0 if key in ["x","y"] else 1
+   var hi=maxi(lo,map_edge-int(row.width) if key=="x" else map_edge-int(row.height) if key=="y" else map_edge-int(row.x) if key=="width" else map_edge-int(row.y))
+   region_fields[key]=_number(g,labels[key],int(row[key]),lo,hi,func(v):edit_region_value(key,v),"Region"+key.capitalize())
+  var controls=_h(detail)
+  _button(controls,"Fit map",func():if is_instance_valid(region_picker):region_picker.fit(),"RegionFit",100)
+  _button(controls,"Focus rectangle",func():if is_instance_valid(region_picker):region_picker.focus_rect(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height))),"RegionFocus",125)
+  region_picker=RegionPicker.new();detail.add_child(region_picker)
+  var raw=map_context.get("raw",PackedByteArray())
+  region_picker.setup(raw,map_edge,Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)),map_context.get("packet",{}),map_context.get("document",{}),map_context.get("palette",[]),map_context.get("hash",""))
+  var other=[]
+  for o in document.regions:
+   if o.id!=row.id:other.append({"name":o.name,"rect":Rect2i(int(o.x),int(o.y),int(o.width),int(o.height))})
+  region_picker.set_other_regions(other);region_picker.selection_changed.connect(edit_region_rect)
   return
  var tr=_trigger();detail_heading=_label(detail,"Trigger  /  "+str(tr.name),GOLD,22)
  _label(detail,"ONE SHOT  •  Every condition must be true. All ready triggers are evaluated before effects; dependent objectives wait until the next game tick.",DIM,13)
@@ -447,7 +529,8 @@ func _refresh_details():
 func _entry_card(section:String,index:int,entry:Dictionary,count:int):
  var card=PanelContainer.new();card.name=("Condition" if section=="when" else "Effect")+str(index);card.add_theme_stylebox_override("panel",_style(CARD));card.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail.add_child(card)
  var content=_v(card,5);var head=_h(content,4)
- var kinds=Form.CONDITIONS if section=="when" else Form.EFFECTS;var labels=Form.CONDITION_LABELS if section=="when" else Form.EFFECT_LABELS
+ var kinds=(Form.CONDITIONS.duplicate() if section=="when" else Form.EFFECTS.duplicate());var labels=(Form.CONDITION_LABELS.duplicate() if section=="when" else Form.EFFECT_LABELS.duplicate())
+ if section=="when" and regional():kinds.append("civilianRegion");labels.append("Civilian arrival / dwell in region")
  var pick=OptionButton.new();pick.name="EntryKind";pick.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  for i in kinds.size():pick.add_item(labels[i]);pick.set_item_metadata(i,kinds[i])
  pick.select(kinds.find(entry.kind));head.add_child(pick);pick.item_selected.connect(func(i):edit_entry(section,index,"kind",pick.get_item_metadata(i)))
@@ -466,6 +549,15 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
    _audience(grid,"Player",entry.seat,func(v):edit_entry(section,index,"seat",v),"ConditionSeat")
    _choice(grid,"Civilian site",Form.SITES,Form.SITE_LABELS,entry.site,func(v):edit_entry(section,index,"site",v),"ConditionSite")
    _number(grid,"Completed count",entry.atLeast,1,Form.MAX_SITES,func(v):edit_entry(section,index,"atLeast",v),"SiteThreshold")
+  "civilianRegion":
+   _audience(grid,"Player",entry.seat,func(v):edit_entry(section,index,"seat",v),"ConditionSeat")
+   var keys=[""];var names=["Choose a named region"]
+   for r in document.get("regions",[]):keys.append(r.id);names.append(Form.region_label(document,r.id))
+   _choice(grid,"Named region",keys,names,entry.region,func(v):edit_entry(section,index,"region",v),"ConditionRegion")
+   _choice(grid,"Civilian unit",Form.REGION_UNITS,Form.REGION_UNIT_LABELS,entry.unit,func(v):edit_entry(section,index,"unit",v),"RegionUnit")
+   _number(grid,"At least",entry.atLeast,1,Form.MAX_REGION_UNITS,func(v):edit_entry(section,index,"atLeast",v),"RegionThreshold")
+   _number(grid,"Continuous ticks (10/sec)",entry.holdTicks,1,Form.MAX_TICKS,func(v):edit_entry(section,index,"holdTicks",v),"RegionDwellTicks")
+   _label(content,"Count includes only eligible own live civilian objects. Dwell resets whenever the count or other trigger conditions fail.",DIM,12)
   "objectiveComplete","complete":_objectives_choice(grid,entry.objective,func(v):edit_entry(section,index,"objective",v),"ObjectiveReference")
   "message":
    _audience(grid,"Audience",entry.audience,func(v):edit_entry(section,index,"audience",v),"MessageAudience",true)

@@ -1,7 +1,7 @@
 // Actual World-based scenario overlay. V1 is the unchanged generated
 // template overlay. V2 adds explicitly authored starts, blank canvases,
 // neutral removal and completed civilian opening assets, never scripts.
-import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4} from './scenario_data.mjs'
+import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5} from './scenario_data.mjs'
 import {islandShore} from './islands.mjs'
 import {biomes} from './maps.mjs'
 import {types} from './roster.mjs'
@@ -67,7 +67,7 @@ function removeNeutral(w,s){
  if(s.removals.length)w.layoutChanged()
 }
 function authoredAssets(w,s,units){
- const v3=s.version>=VERSION3,v4=s.version===VERSION4,sites=[],people=[],berths=[],facilities=new Map()
+ const v3=s.version>=VERSION3,v4=s.version>=VERSION4,sites=[],people=[],berths=[],facilities=new Map()
  for(const [i,k,x,y,turn=0] of s.sites){
   const p=w.players[i],d=types[k],spot=w.snap(k,x+.5,y+.5,turn)
   if(!d?.b||!w.site(k,spot,i))throw Error('Seat '+(i+1)+' '+k+' has no legal footprint at ('+x+', '+y+').')
@@ -277,7 +277,7 @@ export function scenarioPreview(w){
    const x=Math.floor(pad.x),y=Math.floor(pad.y);oilFields.push([x,y,pad.stock])
    if(removable(x,y)&&!w.players.some(p=>p.pad===pad))removal[x+y*n]=4
   }
-  Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,...w.room.scenario.version===VERSION4?{authoredBerths:w.scenarioLayout.berths}:{},fairness:w.scenarioLayout.fairness})
+  Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,...w.room.scenario.version>=VERSION4?{authoredBerths:w.scenarioLayout.berths}:{},fairness:w.scenarioLayout.fairness,...w.room.scenario.version===VERSION5?{authoredRegions:w.room.scenario.triggers?.regions??[]}:{} })
  }
  return result
 }

@@ -18,6 +18,7 @@ var removable_texture:ImageTexture
 var authored_sites=[]
 var authored_units=[]
 var authored_berths=[]
+var authored_regions=[]
 var actual_sites={}
 var actual_units={}
 var oil_fields=[]
@@ -70,7 +71,7 @@ func color_for(brush):
  return LAND if brush=="land" else WATER if brush=="water" else DEEP if brush=="deep-water" else Color.TRANSPARENT
 func load_preview(packet,bytes):
  raw=bytes;nodes=packet.get("nodes",[]);bases=packet.get("bases",[])
- authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);oil_fields=packet.get("oilFields",[])
+ authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);authored_regions=packet.get("authoredRegions",[]);oil_fields=packet.get("oilFields",[])
  actual_sites=index_actual(authored_sites);actual_units=index_actual(authored_units)
  var edge=int(packet.n)
  var pixels=PackedByteArray();pixels.resize(edge*edge*3)
@@ -144,6 +145,7 @@ func _draw():
  draw_rect(visible,Color("7e8f8f"),false,1.)
  var pitch=r.size.x/model.n
  if editor.region_active():draw_region_guides(r,pitch)
+ elif model.v5() and editor.is_valid():draw_named_regions(r,pitch)
  if grid and pitch>=7.:
   var x0=clampi(floori(-r.position.x/pitch),0,model.n)
   var x1=clampi(ceili((size.x-r.position.x)/pitch),0,model.n)
@@ -258,6 +260,12 @@ func draw_click_intent(r,pitch):
   if model.v4() and editor.asset_layer=="site" and editor.asset_turn%2:dims=Vector2(dims.y,dims.x)
   dims=dims.max(Vector2.ONE*7.)
   draw_rect(Rect2(p-dims*.5,dims).intersection(Rect2(Vector2.ZERO,size)),Color("ff7768") if editor.asset_erase else editor.seat_color(editor.asset_seat),false,2.)
+func draw_named_regions(r,pitch):
+ for region in authored_regions:
+  if not region is Dictionary:continue
+  var area=Rect2i(int(region.get("x",-1)),int(region.get("y",-1)),int(region.get("width",0)),int(region.get("height",0)))
+  if not Rect2i(0,0,model.n,model.n).encloses(area) or area.size.x<=0 or area.size.y<=0:continue
+  region_outline(area,r,pitch,Color("b5a1e8"),str(region.get("name","")).left(36))
 func region_outline(rect,r,pitch,color,label_text):
  if rect.size.x<=0 or rect.size.y<=0:return
  var screen=Rect2(r.position+Vector2(rect.position)*pitch,Vector2(rect.size)*pitch)
