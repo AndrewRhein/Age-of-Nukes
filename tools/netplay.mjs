@@ -61,7 +61,7 @@ export function relay(skew=0,forgetful=false,{lines=30,cap=12,stale=false}={}){
   if(b.op==='list')return reply({rooms:[...rooms.values()].filter(r=>!r.start).map(view)})
   if(b.op==='create'){
    if(b.cap>cap)return reply({error:'Too many players.'})
-   const r={name:b.title,code:code(),cap:b.cap,map:b.map,members:[{key:b.key,name:forgetful?'Commander':b.name,civ:forgetful?1:b.civ}],orders:[],batches:new Set(),chat:[]}
+   const r={name:String(b.title).slice(0,48),code:code(),cap:b.cap,map:b.map,members:[{key:b.key,name:forgetful?'Commander':b.name,civ:forgetful?1:b.civ}],orders:[],batches:new Set(),chat:[]}
    rooms.set(r.code,r);return reply({room:view(r),seat:0})
   }
   if(!r)return reply({error:'Room unavailable.'})

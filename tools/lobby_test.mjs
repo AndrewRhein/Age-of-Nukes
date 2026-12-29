@@ -1,25 +1,27 @@
 import assert from 'node:assert/strict'
-import {encode,decode,parse,merge,fold,change,normalize,roster,POPS,MINUTES,VICTORIES} from '../engine/lobby.mjs'
+import {encode,decode,parse,merge,fold,change,normalize,roster,POPS,MINUTES,VICTORIES,roomCodeInfo} from '../engine/lobby.mjs'
 import {biomes,sizes,MAX_SEATS} from '../engine/maps.mjs'
 import {World,nations,rng} from '../engine/sim.mjs'
 
 // Valid rooms from before workers resumed gathering after Shift builds.
 // Even a shared PC protocol cannot mix these simulation rules.
 {
- const optionsAndColors=['1cTnV00000','ZaKJfWPqCF']
+ const optionsAndColors=['01cTnV00000','0ZaKJfWPqCF']
  const full={map:7,size:3,mode:1,level:2,resources:3,era:2,pop:2000,victory:'time',minutes:90,
   reveal:2,speed:2,seats:Array.from({length:12},(_,j)=>({civ:7,team:6,color:11-j}))}
  const rooms=[{seats:[{civ:0},{civ:1}]},full]
  for(const [i,o] of rooms.entries()){
   const code=encode(o)
-  assert.equal(code[0],'5')
-  assert.equal(code.slice(1,11),optionsAndColors[i])
+  assert.equal(code[0],'7')
+  assert.equal(code.slice(1,12),optionsAndColors[i])
   assert.equal(decode('0'+code.slice(1)),null,'old worker rules accepted')
   assert.equal(decode('1'+code.slice(1)),null,'cardinal-only wall rules accepted')
   assert.equal(decode('2'+code.slice(1)),null,'unknown build rules accepted')
   assert.equal(decode('3'+code.slice(1)),null,'pre-Heartland build rules accepted')
   assert.equal(decode('4'+code.slice(1)),null,'pre-Prosperity build rules accepted')
-  assert.equal(decode(code.slice(0,6)+'zzzzz'+code.slice(11)),null,'invalid colour order accepted')
+  for(const digit of ['5','6','8'])assert.equal(decode(digit+code.slice(1)),null,'old or unknown expanded rule accepted')
+  assert.equal(decode('5'+code.slice(2)),null,'old five-digit option header accepted')
+  assert.equal(decode(code.slice(0,7)+'zzzzz'+code.slice(12)),null,'invalid colour order accepted')
   assert.equal(decode(code).humans,o.seats.length)
  }
 }
@@ -28,7 +30,7 @@ import {World,nations,rng} from '../engine/sim.mjs'
 {
  const o={map:biomes.length-1,size:sizes.length-1,mode:9,level:2,resources:3,era:3,pop:2000,victory:'time',minutes:90,reveal:2,speed:2,cheats:true,seats:Array.from({length:12},(_,i)=>({civ:i%4,team:6,color:11-i,bot:false}))}
  const code=encode(o),d=parse(code)
- assert.equal(code.length,24)
+ assert.equal(code.length,12+roomCodeInfo.seatWidths[12])
  assert.deepEqual(d,o)
  assert.equal(decode('3'+code.slice(1)),null)
 }
@@ -40,7 +42,7 @@ for(let t=0;t<400;t++){
   pop:POPS[pick(POPS.length)],victory:VICTORIES[pick(VICTORIES.length)],minutes:MINUTES[pick(MINUTES.length)],reveal:pick(3),speed:1+pick(2),cheats:!pick(2),
   seats:Array.from({length:count},(_,i)=>({civ:pick(nations.length),team:pick(7),color:colors[i],bot:i>=humans}))}
  const code=encode(o),d=decode(code)
- assert(/^[0-9A-Za-z]+$/.test(code)&&code.length===12+count,'a title stays short')
+ assert(/^[0-9A-Za-z]+$/.test(code)&&code.length===12+roomCodeInfo.seatWidths[count],'a title stays short')
  for(const k of ['map','size','level','pop','minutes','reveal','speed'])assert.equal(d[k],o[k],k)
  assert.deepEqual(parse(code),o)
  assert.equal(d.resources,o.mode===6?1:o.resources)
