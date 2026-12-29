@@ -1,3 +1,4 @@
+import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
 import {dealHeroes} from './heroes.mjs'
 import {mentorDelivery,mentorPulse} from './hero_leadership.mjs'
@@ -396,7 +397,9 @@ export class World{
  if((k==='road'||k==='bridge')&&!unfinished)this.roadVersion++
  return o
  }
- spawn(a,k){
+ spawn(a,k,probe=false){
+ // A pure probe exists only for civilian repeat recruitment.
+ if(probe&&k!=='worker')return null
  let d=types[k],z=a.size/2;
  if(air.fixed(k))return air.commission(this,a,k)
  if(d.air){
@@ -433,6 +436,7 @@ export class World{
   reachable??=exits(this,a,d.sub?'boat':k,N,layers,blockers).seen
   if(!reachable.has(j))continue
  }
+ if(probe)return true
  let u=this.add(a.i,k,x,y);u.home=a.id
  if(a.rally?.patch&&k==='worker')startPatch(this,u,a.rally)
  else if(a.rally)this.order(u,a.rally.x,a.rally.y,this.ids[a.rally.id],true)
@@ -785,6 +789,7 @@ export class World{
  }
  if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civic.invoke(this,p,a,k)
  if(kind==='up'&&districts.isOrder(k))return districts.invoke(this,p,a,k)
+ if(kind==='up'&&k==='repeatWorkers'){if(units.length===1)recruitment.set(this,p,a,c.target);return}
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
@@ -800,7 +805,7 @@ export class World{
  }else if(kind==='cancel'&&a.b&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
- let [q]=a.q.splice(slot,1);(q.paid||price(p,q.k)).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v});this.recount()
+ let [q]=a.q.splice(slot,1);recruitment.canceled(this,a,q);(q.paid||price(p,q.k)).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v});this.recount()
  }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
  if(k==='hq'&&p.hq.hp>0)return this.note(i,'You already have a headquarters or a reserved site.')
@@ -2074,6 +2079,7 @@ export class World{
  for(const p of this.players)if(p.bot&&!p.dead){civic.aidComputer(this,p);districts.aidComputer(this,p)}
  // Computer players think once every two seconds, each on its own tick.
  for(const p of this.players)if(p.bot&&!p.dead&&(this.tick+(p.id+19)*7)%20===0)this.ai(p)
+ recruitment.tick(this)
  this.indexTargets()
  resolve(this)
  arrive(this)
