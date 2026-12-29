@@ -3,6 +3,7 @@ import {mentorDelivery,mentorPulse} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
+import * as districts from './districts.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -435,7 +436,7 @@ export class World{
  return null // Keep a blocked producer at 100% until an exit opens.
  }
  recount(){
- for(let p of this.players){p.sites={};p.producers=0;p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
+ for(let p of this.players){p.sites={};p.residentialWings=0;p.producers=0;p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
  this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);
  // Squad soldiers hold a share of their order's population each, added up
  // by kind and rounded up once: 15 riflemen are 10, and the fallen free theirs.
@@ -445,7 +446,7 @@ export class World{
  let p=this.players[o.i];if(o.inside){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.support)continue;
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
- if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0)));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
+ if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.residentialWings+=districts.residential(o);p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0))+districts.housing(o));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
  else if(!types[o.k].transient){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;this.army.push(o)}
  }
  for(const [k,n] of heads){const d=types[k];n.forEach((count,i)=>{if(count)this.players[i].used+=Math.ceil(count*d.pop/d.squad-1e-9)})}
@@ -775,6 +776,7 @@ export class World{
   return
  }
  if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civic.invoke(this,p,a,k)
+ if(kind==='up'&&districts.isOrder(k))return districts.invoke(this,p,a,k)
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
@@ -1593,6 +1595,7 @@ export class World{
  }else if(u.job==='return'){
   this.results?.earn(p.id,u.carry,u.cargo)
   mentorDelivery(this,u)
+  districts.delivery(this,p,o,u.carry,u.cargo)
   unloadCargo(p,u,this.tick);this.gather(u)
  }
  }
@@ -1686,6 +1689,7 @@ export class World{
  }
  if(u.b){
  if(u.build)return;
+ if(u.district)districts.tick(this,u)
  if(u.k==='gate'){
   if(!u.locked)for(const a of this.nearby(u,1.5+GATE/2))if(this.allied(a.i,u.i)&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&this.gap(a,u)<1.15){
    u.openUntil=this.tick+6;break
@@ -2027,7 +2031,7 @@ export class World{
   p.taxCarry-=earned*60*T
  }
  // Civic recovery is much less frequent than ordinary computer planning.
- for(const p of this.players)if(p.bot&&!p.dead)civic.aidComputer(this,p)
+ for(const p of this.players)if(p.bot&&!p.dead){civic.aidComputer(this,p);districts.aidComputer(this,p)}
  // Computer players think once every two seconds, each on its own tick.
  for(const p of this.players)if(p.bot&&!p.dead&&(this.tick+(p.id+19)*7)%20===0)this.ai(p)
  this.indexTargets()

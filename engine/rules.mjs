@@ -74,21 +74,21 @@ export function applyTier(u,p,d){
 
 // Each occupied housing block supports a share of the commercial tax base.
 // Values are whole currency per minute. Track the fractional carry in the simulation.
-export function revenue(sites,extra=''){
+export function revenue(sites,extra='',residentialWings=0){
  const count=k=>(sites[k]||0)+Number(extra===k)
- const homes=count('home')+3*count('flats')
+ const homes=count('home')+3*count('flats')+2*residentialWings
  const business=Math.min(homes,3*count('office'))
  return homes*30+business*40
 }
 // The same with the nation's bonuses: a share for every building, foreign aid.
 export function income(p,extra=''){
  const built=trait(p,'building')
- return Math.round((revenue(p.sites,extra)+(built?built*(structures(p.sites)+Number(!!extra)):0))*(trait(p,'income')||1))
+ return Math.round((revenue(p.sites,extra,p.residentialWings||0)+(built?built*(structures(p.sites)+Number(!!extra)):0))*(trait(p,'income')||1))
 }
 export const nationLimits=civ=>({...doctrine(civ).caps})
 export function finances(p){
  const rate=income(p)
- return {rate,housing:(p.sites.home||0)*30+(p.sites.flats||0)*90,
+ return {rate,housing:(p.sites.home||0)*30+(p.sites.flats||0)*90+(p.residentialWings||0)*60,
   gain:Object.fromEntries(['home','flats','office'].map(k=>[k,income(p,k)-rate]))}
 }
 

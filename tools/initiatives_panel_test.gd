@@ -3,12 +3,26 @@ extends SceneTree
 # Exercise the real command panel's buttons and click handlers without
 # requiring a baked battlefield or sending orders to a remote lobby.
 class Ink:
+ var texts=[]
  func draw_rect(_r,_c,_fill=true,_width=-1.):pass
  func draw_line(_a,_b,_c,_width=-1.):pass
  func draw_texture_rect_region(_texture,_r,_src,_color=Color.WHITE):pass
- func draw_string(_font,_at,_text,_align,_width,_size,_color):pass
+ func draw_string(_font,_at,text,_align,_width,_size,_color):texts.append(text)
+ func draw_multiline_string(_font,_at,text,_align,_width,_size,_lines,_color):texts.append(text)
  func draw_circle(_at,_radius,_color):pass
  func draw_colored_polygon(_poly,_color):pass
+
+# The freshly baked atlas has seat-aware leader portraits. This fixture
+# deliberately supplies the same interface even with the older checked-in
+# atlas, and an actual harmless texture to exercise the portrait path.
+class Art:
+ var textures={}
+ func _init():
+  var image=Image.create_empty(256,256,false,Image.FORMAT_RGBA8)
+  var texture=ImageTexture.create_from_image(image)
+  textures={"shared":texture,"icons":texture}
+ func seat_hero(_seat=-1):return {"name":"Fixture leader","kit":true,"portrait":0,"shared":"shared"}
+ func model_for(k,_civ,_seat=-1):return seat_hero() if k=="president" else null
 
 class Watch:
  var enabled=false
@@ -16,14 +30,15 @@ class Watch:
 
 class Town:
  var hud=Ink.new()
- var vis={"textures":{}}
+ var vis=Art.new()
  var watch=Watch.new()
  var db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  var selected=[1]
  var units={}
  var state={"civic":{"credits":3,"cap":8,"rate":2,"powers":{"civicRelief":{"blocked":""},"civicSettlers":{"blocked":""}}},
  "era":0,"stock":[999,999,999,999,999],"used":6,"pending":0,"cap":20,"locks":{},"tech":{}}
- var session={"popLimit":500}
+ var session={"popLimit":500,"stress":false}
+ var size=Vector2(1280,720)
  var mouse=Vector2(-1,-1)
  var survey=0
  var place=""
@@ -32,6 +47,15 @@ class Town:
  var intent=""
  var show_vision=false
  var sent=[]
+ func ensure_leader_catalog():
+  if not db.has("catalog"):db.catalog={}
+  if not db.catalog.has("president"):db.catalog.president=vis.seat_hero()
+  if not db.types.has("president"):
+   var leader=db.types.worker.duplicate(true)
+   leader.k="president"
+   leader.name="Fixture leader"
+   db.types.president=leader
+  if not db.types.hq.train.has("president"):db.types.hq.train.append("president")
  func own(u):return u[2]==0
  func friendly(_seat):return false
  func give(kind,what):sent.append([kind,what])
@@ -67,6 +91,10 @@ func _init():
  var deck=preload("res://command.gd").new(game)
  var hq=site("hq")
  var powers=buttons(deck,game,hq)
+ if powers.size()!=2:
+  printerr("Missing HQ civic buttons on checked-in atlas");quit(8);return
+ game.ensure_leader_catalog()
+ powers=buttons(deck,game,hq)
  if powers.size()!=2:
   printerr("Missing HQ civic buttons");quit(1);return
  click(deck,powers[0])

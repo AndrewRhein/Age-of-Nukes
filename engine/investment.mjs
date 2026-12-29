@@ -2,6 +2,7 @@
 // even when the soldiers are split between vehicles or some have fallen.
 import {types,members} from './roster.mjs'
 import {stranded} from './transport.mjs'
+import {value as districtValue} from './districts.mjs'
 
 const gcd=(a,b)=>b?gcd(b,a%b):a
 const roster=Object.values(types)
@@ -16,7 +17,7 @@ export function credit(w,u,pair){
  const d=types[u.k]
  if(u.build||u.hp<=0||d.transient||stranded(w,u))return
  const weight=weights.get(u.k)
- pair[weight.side]+=weight.value
+ pair[weight.side]+=weight.value+districtValue(u)*scale
  return d
 }
 export function standing(w,i){
