@@ -40,7 +40,7 @@ function keys(o,list,label){
 const textOK=(v,max,label)=>typeof v==='string'&&v.isWellFormed()&&v.trim()===v&&v.length>=1&&v.length<=max&&!/[\u0000-\u001f\u007f]/.test(v)?v:fail('Invalid '+label+'.')
 // JSON.parse alone silently accepts repeated keys. Reject ambiguous files
 // before interpreting them, with a shallow bounded scanner over valid JSON.
-function noDuplicateKeys(raw){
+export function noDuplicateKeys(raw){
  let at=0
  const ws=()=>{while(/\s/.test(raw[at]||'')&&at<raw.length)at++}
  function string(){
