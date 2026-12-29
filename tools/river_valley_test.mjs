@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {World,maps,cell,types,N} from '../engine/sim.mjs'
 import {RIVER_VALLEY,biomes,sizes,edges,mapEdge,startPoints,ringOrder,MAX_SEATS} from '../engine/maps.mjs'
-import {encode,decode,parse,POPS,VICTORIES,MINUTES} from '../engine/lobby.mjs'
+import {encode,decode,parse,POPS,VICTORIES,MINUTES,roomCodeInfo} from '../engine/lobby.mjs'
 import {regions} from '../engine/regions.mjs'
 import {spawn} from 'node:child_process'
 import {createServer} from 'node:net'
@@ -103,16 +103,16 @@ for(const v of [-80,-30,30,80]){
  assert(water>=Math.floor(10*n/208),'water between fords '+v)
 }
 for(let y=0;y<n;y++)for(let x=0;x<n;x++)assert.equal(a.land[y*n+x],a.land[(n-1-y)*n+n-1-x],'opposite banks must mirror')
-// Existing mixed-radix header must stay below the five-digit payload.
+// Expanded mixed-radix header must stay below the six-digit payload.
 const combinations=13n*6n*7n*3n*4n*4n*BigInt(POPS.length)*BigInt(VICTORIES.length)*BigInt(MINUTES.length)*3n*2n*2n*12n
-assert.equal(combinations,905748480n);assert(combinations<62n**5n)
+assert.equal(combinations,905748480n);assert.equal(Number(combinations),roomCodeInfo.optionCount);assert(combinations<62n**6n)
 for(let count=2;count<=12;count++){
  const setup={map,size:5,mode:9,level:2,resources:3,era:3,pop:2000,victory:'prosperity',minutes:90,reveal:2,speed:2,cheats:true,seats:Array.from({length:count},(_,i)=>({civ:i%4,team:6,color:11-i,bot:false}))}
  const code=encode(setup)
- assert.equal(code[0],'6');assert.equal(code.length,12+count)
- assert.deepEqual(parse(code),setup);assert.equal(decode('5'+code.slice(1)),null)
+ assert.equal(code[0],'7');assert.equal(code.length,12+roomCodeInfo.seatWidths[count])
+ assert.deepEqual(parse(code),setup);assert.equal(decode('5'+code.slice(1)),null);assert.equal(decode('6'+code.slice(1)),null)
 }
-console.log('Pass: seeded mirrored river, water and three natural crossings, 13-map header '+combinations+' < '+62n**5n+', 2–12-seat roundtrips')
+console.log('Pass: seeded mirrored river, water and three natural crossings, 13-map header '+combinations+' < '+62n**6n+', 2–12-seat roundtrips')
 
 // Actual bridge sends the same terrain bytes and start markers as World.
 const server=createServer().listen(0,'127.0.0.1')

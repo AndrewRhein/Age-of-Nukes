@@ -61,9 +61,10 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026122924'+civMark+' '
+const protocol='AoN2026122926'
 // After the version comes the match setup (lobby.mjs), a space and the name.
-const codeOf=r=>typeof r?.name==='string'&&r.name.startsWith(protocol)?r.name.slice(protocol.length).split(' ')[0]:''
+const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
+const codeOf=r=>roomTitleOf(r)?.code||''
 const compatible=r=>!!lobby.decode(codeOf(r))
 // What this player last saw of the room they are in, for when the lobby
 // service no longer lists the changes that led to it.
@@ -75,7 +76,7 @@ function decode(r,mine=false){
  const {setup:code,log,sync,lines}=lobby.fold(codeOf(r),r.chat,r.code&&known?.room===r.code?known:null)
  if(mine)known={room:r.code,setup:code,lines}
  const setup=lobby.decode(code)
- return {...r,...setup,setup:code,options:lobby.parse(code),name:r.name.slice(protocol.length).split(' ').slice(1).join(' '),
+ return {...r,...setup,setup:code,options:lobby.parse(code),name:roomTitleOf(r).name,
   ...(Array.isArray(r.chat)?{chat:log,sync}:{}),
   ...(Array.isArray(r.players)?{players:r.players.map((p,i)=>({...p,color:setup.seats[i]?.color,team:setup.seats[i]?.team|0}))}:{})}
 }
@@ -602,9 +603,8 @@ async function handle(m){
    if(m.action==='create'){
     // Everyone who comes finds a seat, as many as the service allows in.
     // It only knows its own three maps and a member limit.
-    // Titles stay within the 48 letters the longest one always had.
-    const start=protocol+lobby.encode(opts)+' '
-    opts={title:start+String(opts.title||'Game').trim().slice(0,Math.min(17,48-start.length)),map:0,cap:CAPS[0]}
+    // Preserve the entire setup within the service's 48-character title.
+    opts={title:lobby.roomTitle(protocol,civMark,opts),map:0,cap:CAPS[0]}
    }
    if(action==='set'){
     // Someone changed settings: what they saw, and what they made of it.

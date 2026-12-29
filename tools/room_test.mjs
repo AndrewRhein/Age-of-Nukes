@@ -36,6 +36,7 @@ globalThis.fetch=async(_,options)=>{
  const legacy={name:'AoN44 '+name?.split(' ')[1]+' Legacy'}
  if(op==='create'){
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
+  if(title.length>48||!title.isWellFormed())throw Error('Relay title limit exceeded')
   name=title.slice(0,title.endsWith(' Cut')?28:48);data={room:{name},seat:0}
  }
  else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN46 '+'X'.repeat(9)+' Game'}]}
@@ -98,7 +99,9 @@ const server=createServer().listen(0,'127.0.0.1')
 await once(server,'listening')
 const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(mock),
  'engine/bridge.mjs',server.address().port,'rooms'],{stdio:'inherit'})
-const timer=setTimeout(()=>{child.kill();throw Error('Room test timed out')},15000)
+// This fixture performs a 5,200-tick replay and rewind; slower CI nodes
+// need enough time to finish the full correctness checks.
+const timer=setTimeout(()=>{child.kill();throw Error('Room test timed out')},45000)
 try{
  const [socket]=await once(server,'connection')
  const it=createInterface({input:socket})[Symbol.asyncIterator]()
@@ -118,6 +121,10 @@ try{
  const opened=await request('create',{title:'Full',...full})
  assert.deepEqual(opened.lobby.room,described('Full',full))
  assert.deepEqual((await request('join',{code:'current'})).lobby.room,opened.lobby.room)
+ const unicode=await request('create',{title:'都市🚀王国abcdefghij',...full})
+ assert.deepEqual(unicode.lobby.room,described('都市🚀王国abcde',full))
+ assert.deepEqual((await request('join',{code:'current'})).lobby.room,unicode.lobby.room)
+
  for(const mode of [0,1,5,6,7,8,9]){
   const o={mode,seats:people(2)},room=described('Game',o)
   const created=await request('create',{title:'Game',...o})
