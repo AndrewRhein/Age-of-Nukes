@@ -4,6 +4,7 @@ const Hotkeys=preload("res://hotkeys.gd")
 const WorkerBoard=preload("res://worker_board.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 const FreightBoard=preload("res://freight_board.gd")
+const ScenarioObjectives=preload("res://scenario_objectives_ui.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const INK=Color("0c1922fa")
@@ -45,9 +46,11 @@ var manual_page=0
 var manual_cache_key=[]
 var manual_cache={}
 var manual_release=false
+var scenario_ui
 
-func _init(game):g=game
+func _init(game):g=game;scenario_ui=ScenarioObjectives.new(g)
 func reset():
+ scenario_ui.reset()
  close_finder_input()
  g.ui.visible=true
  page=""
@@ -78,6 +81,8 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ if (page==ScenarioObjectives.PAGE or packet.has("correction")) and not scenario_ui.snapshot(packet):
+  scenario_ui.close_stale()
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1:
   needs.reset()
   needs_cursor.clear()
@@ -127,6 +132,10 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
+ if mode==ScenarioObjectives.PAGE and page!=mode:
+  if not scenario_ui.available():return
+  g.set_place("")
+  scenario_ui.reset_navigation()
  if mode=="help" and page!="help":
   manual_section=0
   manual_page=0
@@ -166,6 +175,12 @@ func workers_available():
  return not g.watch.on() and not g.over()
 
 func key(e):
+ if page==ScenarioObjectives.PAGE:
+  scenario_ui.key(e)
+  return true
+ if page=="" and ScenarioObjectives.shortcut(e) and scenario_ui.available():
+  toggle(ScenarioObjectives.PAGE)
+  return true
  if page=="help":
   match e.keycode:
    KEY_ESCAPE,KEY_F1:toggle("help")
@@ -223,6 +238,7 @@ func mouse(e):
  if manual_release and e.button_index==MOUSE_BUTTON_LEFT:
   manual_release=false
   if not e.pressed:return true
+ if page==ScenarioObjectives.PAGE:return scenario_ui.mouse(e)
  if page=="help":
   # A resize can happen between a rendered page and its next click.
   # Expire old hit regions before using them with the new geometry.
@@ -243,6 +259,9 @@ func mouse(e):
         manual_release=true
        elif action[1]=="freight" and workers_available():
         toggle("freight")
+        manual_release=true
+       elif action[1]==ScenarioObjectives.PAGE and scenario_ui.available():
+        toggle(ScenarioObjectives.PAGE)
         manual_release=true
      break
   # This modal never falls through to game orders, group slots or pings.
@@ -388,6 +407,7 @@ func draw():
  if page:
   panel()
   return
+ scenario_ui.indicator()
  if g.over():
   var banner=g.result_rect()
   var shortcut=Rect2(g.size.x-146,44,132,29)
@@ -875,6 +895,9 @@ func freight_panel():
  label("Local only • Ctrl+T or Esc closes",x+w-300,y+h-18,300,DIM,13)
 
 func panel():
+ if page==ScenarioObjectives.PAGE:
+  scenario_ui.panel()
+  return
  if page=="needs":
   needs_panel()
   return
@@ -1081,6 +1104,7 @@ func manual_panel():
  label("Quick reference",frame.position.x+320,frame.position.y+35,180,DIM,15)
  button(Rect2(frame.end.x-145,frame.position.y+12,125,30),"Close   Esc",["page","help"])
  if manual_section==1 and workers_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Freight   Ctrl+T",["page","freight"])
+ if manual_section==3 and scenario_ui.available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Scenario objectives",["page",ScenarioObjectives.PAGE])
  for j in groups.size():button(layout.tab_rects[j],groups[j].name,["manual_tab",j],j==manual_section,14)
  var y=body.position.y
  for row in current:
