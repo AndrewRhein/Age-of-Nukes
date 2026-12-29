@@ -87,3 +87,71 @@ world.tick=620
 wildlife(world)
 assert.equal(pack().length,1)
 console.log('Cliffs block tanks and foundations, preserve fire. Wolves attack, replenish and stop spawning once the cave is cleared.')
+
+// Reuse a real cave with its original block and ID. Isolate it from the
+// rest of the pack so we can check both sides of the contact rule.
+function clearing(){
+ const w=match(10),den=w.wild.find(v=>v.k==='cave')
+ const wolf=w.wild.find(v=>v.home===den.id)
+ w.wild=[den]
+ return {w,den,wolf}
+}
+{
+ const {w,den}=clearing()
+ const {x,y}=den
+ // This seed leaves an open approach east of the first cave.
+ const crew=Array.from({length:6},(_,i)=>w.add(0,'worker',x+4+i*.7,y))
+ w.recount()
+ w.command(0,{kind:'up',what:'hunt',target:den.id,ids:crew.map(u=>u.id)})
+ run(w,25)
+ const copy=decode(encode(w))
+ for(const m of [w,copy])run(m,125)
+ for(const u of crew){
+  assert(u.fired,'worker stalled behind the first cave attacker')
+  assert(Math.hypot(u.x-x,u.y-y)<=u.radius+.79,'swung out of reach')
+  const v=copy.ids[u.id]
+  assert.deepEqual([v.x,v.y,v.fired],[u.x,u.y,u.fired])
+ }
+ assert.equal(copy.wild[0].hp,den.hp)
+ // A full crew finishing on the same tick gets exactly one reward.
+ const cash=w.players[0].stock[4]
+ den.hp=1
+ for(const u of crew)u.cd=0
+ w.step()
+ assert.equal(w.players[0].stock[4],cash+175)
+ assert(w.free(Math.floor(x),Math.floor(y)))
+ w.tick=den.next
+ wildlife(w)
+ assert.equal(w.wild.length,0,'cleared cave replenished its pack')
+}
+for(const order of ['idle','hunt','chase']){
+ const {w,den,wolf}=clearing()
+ const x=den.x+1.5,y=den.y+.5
+ Object.assign(wolf,{x:x-.125,y:y-.125})
+ w.wild.push(wolf)
+ w.add(1,'reinforced',x+.5,y-.5)
+ w.add(1,'reinforced',x-.5,y+.5)
+ const offset=order==='chase'?1.125:.125
+ const u=w.add(0,'worker',x+offset,y+offset)
+ w.recount()
+ if(order==='hunt')w.command(0,{kind:'up',what:'hunt',target:wolf.id,ids:[u.id]})
+ w.step()
+ assert.equal(wolf.hp,wolf.max,'worker struck through a closed corner on '+order)
+ assert.equal(u.hp,u.max,'wolf bit through a closed corner')
+ assert(wolf.x<x&&wolf.y<y,'wolf slipped between touching walls')
+}
+{
+ const {w,den}=clearing()
+ const {x,y}=den
+ w.add(0,'reinforced',x+1,y)
+ w.tick=den.next
+ wildlife(w)
+ const pack=()=>w.wild.filter(v=>v.home===den.id)
+ assert.equal(pack().length,1,'blocking only the east exit stopped replenishment')
+ assert(w.free(Math.floor(pack()[0].x),Math.floor(pack()[0].y)))
+ for(const [dx,dy] of [[0,1],[-1,0],[0,-1]])w.add(0,'reinforced',x+dx,y+dy)
+ w.tick=den.next
+ wildlife(w)
+ assert.equal(pack().length,1,'spawned a wolf inside a wall')
+}
+console.log('Cave attackers spread out, closed corners stop bites and swings, and wolves use open exits')

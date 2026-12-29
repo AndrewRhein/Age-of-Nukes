@@ -72,23 +72,6 @@ function meleePoint(u,t){
  const hx=t.diagonal?.5:(t.span||t.size)/2,hy=t.diagonal?.5:t.size/2
  return {x:clamp(u.x,x-hx,x+hx),y:clamp(u.y,y-hy,y+hy)}
 }
-// A long hull can project within tool range through a wall. Check only
-// intervening cells, never the target cell (a boat can be in water).
-function meleeLane(w,u,t){
- let x=Math.floor(u.x),y=Math.floor(u.y)
- const tx=Math.floor(t.x),ty=Math.floor(t.y)
- const sx=Math.sign(tx-x),sy=Math.sign(ty-y),dx=Math.abs(t.x-u.x),dy=Math.abs(t.y-u.y)
- while(x!==tx||y!==ty){
-  // Compare the next vertical and horizontal grid crossings without division.
-  const a=x===tx?Infinity:Math.abs(x+(sx>0?1:0)-u.x)*dy
-  const b=y===ty?Infinity:Math.abs(y+(sy>0?1:0)-u.y)*dx
-  if(a===b&&!w.walkable(u,x+sx+y*N)&&!w.walkable(u,x+(y+sy)*N))return false
-  if(a<=b)x+=sx
-  if(b<=a)y+=sy
-  if((x!==tx||y!==ty)&&!w.walkable(u,x+y*N))return false
- }
- return true
-}
 export class World{
  constructor(room,allowGod=false){
  // Online only a room that allows cheats has god mode, for everyone in it.
@@ -1497,11 +1480,28 @@ export class World{
  }
  // Building gaps already end at the footprint. Mobile gaps are measured
  // center to center, including the extra hull length along a tank's heading.
- meleeReach(u,t){
+ meleeReach(u,t,contact){
   if(t.b)return u.radius+.025
-  const dx=u.x-t.x,dy=u.y-t.y,range=u.radius+reach(t,dx,dy)+.025
+  const dx=u.x-t.x,dy=u.y-t.y,range=contact??(u.radius+reach(t,dx,dy)+.025)
   // A blocked swing must keep pathfinding until the obstacle is cleared.
-  return dx*dx+dy*dy<=(range+1)**2&&!meleeLane(this,u,t)?0:range
+  return dx*dx+dy*dy<=(range+1)**2&&!this.meleeLane(u,t,(x,y)=>this.walkable(u,x+y*N))?0:range
+ }
+ // A long hull can project within tool range through a wall. Check only
+ // intervening cells, never the target cell (a boat can be in water).
+ meleeLane(u,t,clear){
+  let x=Math.floor(u.x),y=Math.floor(u.y)
+  const tx=Math.floor(t.x),ty=Math.floor(t.y)
+  const sx=Math.sign(tx-x),sy=Math.sign(ty-y),dx=Math.abs(t.x-u.x),dy=Math.abs(t.y-u.y)
+  while(x!==tx||y!==ty){
+   // Compare the next vertical and horizontal grid crossings without division.
+   const a=x===tx?Infinity:Math.abs(x+(sx>0?1:0)-u.x)*dy
+   const b=y===ty?Infinity:Math.abs(y+(sy>0?1:0)-u.y)*dx
+   if(a===b&&!clear(x+sx,y)&&!clear(x,y+sy))return false
+   if(a<=b)x+=sx
+   if(b<=a)y+=sy
+   if((x!==tx||y!==ty)&&!clear(x,y))return false
+  }
+  return true
  }
  approachMelee(u,t,range){
   // A route ends at a tile center. Take the last step to the nearest
