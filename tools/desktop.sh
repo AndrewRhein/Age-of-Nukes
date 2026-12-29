@@ -38,6 +38,7 @@ node tools/tree_test.mjs
 node tools/trade_test.mjs
 node tools/roads_test.mjs
 node tools/market_test.mjs
+node tools/market_restock_test.mjs
 node tools/units_test.mjs
 node tools/doctrine_test.mjs
 node tools/civs_test.mjs
@@ -105,6 +106,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/production_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/market_restock_panel_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/islands_test.gd | no errors
 35 godot --headless -- --test=strategy | no errors
 35 godot --headless -- --test=strategy --civ=4 | no errors
