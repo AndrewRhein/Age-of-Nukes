@@ -214,7 +214,9 @@ def comparison_frame(compositor, base, updated, a,b, i, root):
     image.paste(compositor.frame(updated,b,b["frames"][i]),(665,78))
     draw.rectangle((14,77,655,498),outline="#54707a",width=1)
     draw.rectangle((664,77,1305,498),outline="#54707a",width=1)
-    label(draw,(20,510),f"Native event time {a['frames'][i]['ageTicks']/10:.2f}s / {a['durationTicks']/10:.1f}s",15,root,TEXT)
+    clock=a["frames"][i]["ageTicks"]/10
+    time_label=f"Workday aura loop sample · {clock:.2f}s" if a["kind"]=="workday" else f"Native event time {clock:.2f}s / {a['durationTicks']/10:.1f}s"
+    label(draw,(20,510),time_label,15,root,TEXT)
     label(draw,(450,510),"CPU-composited engine terrain preview · not live gameplay",15,root,DIM)
     return image
 
