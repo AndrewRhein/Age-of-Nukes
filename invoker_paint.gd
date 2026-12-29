@@ -29,7 +29,8 @@ static func target_reason(g,u,key,pt):
  if pt.x<1 or pt.y<1 or pt.x>=g.vis.mapn-1 or pt.y>=g.vis.mapn-1:return "Choose a valid map point."
  if Vector2(u[3],u[4]).distance_to(pt)>float(f.range):return "Choose a point within %d tiles."%int(f.range)
  if g.vis.get("terrain") is Image and g.vis.terrain.get_pixel(floori(pt.x),floori(pt.y)).r*255.<128.:return "Choose dry ground."
- for v in g.units.values():
+ for id in g.state.get("invocationMarkers",[]):
+  var v=g.units.get(int(id))
   var s=sanctuary(v)
   if s.get("active",false) and v[7]>0 and Vector2(v[3],v[4]).distance_to(pt)<=float(s.radius):return "Sanctuary protection covers this point."
  return ""
@@ -74,8 +75,9 @@ static func draw(g,over_field):
  if not local(g):return
  # All rows are already visibility-filtered; own markers and installed
  # circles use private owner reports, never omniscient hidden building data.
- for id in g.vis.objs:
-  var u=g.units.get(id)
+ for id in g.state.get("invocationMarkers",[]):
+  if not g.vis.objs.has(int(id)):continue
+  var u=g.units.get(int(id))
   if not u or not g.own(u):continue
   var f=faith(u);var s=sanctuary(u);var point=Vector2(u[3],u[4])
   if f and g.on_screen(point,36):
@@ -85,8 +87,8 @@ static func draw(g,over_field):
    sigil(g.hud,g.screen(point,2.),clampf(12.*g.zoom,8.,16.),INDIGO)
    if id in g.selected:ring(g,point,float(s.radius),Color(INDIGO,.65),1.5,true)
  for e in g.state.get("invocationEvents",[]):
-  if g.on_screen(Vector2(e.x,e.y),200):event(g,e,float(g.state.tick))
- if not over_field or g.chatting or g.intent not in SPELLS:return
+  if g.on_screen(Vector2(e.x,e.y),200):event(g,e,clampf(float(g.motion.cursor),float(e.t),float(g.state.tick)))
+ if not over_field or g.chatting or g.desk.page!="" or g.results_tab>=0 or g.intent not in SPELLS:return
  var u=selected(g,"invoker")
  if not u or not faith(u):return
  var f=faith(u);var center=Vector2(u[3],u[4]);var pt=g.at(g.mouse)

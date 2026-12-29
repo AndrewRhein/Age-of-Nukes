@@ -1328,6 +1328,8 @@ func stats(u,x,y,w,civ,friendly):
   elif u[15] in ["gather","return"] and u[26]>=0:
    tail="%s   ·   %.1fs base labor per load   ·   %d queued"%[db.res[int(u[26])],g.state.gathering.ticks[int(u[26])]*.1,u[30].size()]
   elif u[15]=="build":tail="%d more sites   ·   %d queued orders"%[u[24].size(),u[30].size()]
+ if friendly and k=="worker" and u.size()>34 and u[34] is Dictionary and u[34].get("hush",0)>0:
+  tail="Lantern Hush: %ds · half labor; hauling normal"%ceili(u[34].hush*.1)
  if friendly and u.size()>34 and u[34] and k in ["pipe","oil"]:
   tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
   if k=="oil" and not u[34].remaining:tail="Spent   ·   Still gives a quarter of the flow"
@@ -1520,12 +1522,11 @@ func tooltip(fields):
   var civics=g.state.civic
   message+="  ·  +%d/min"%civics.rate
  if k in InvokerPaint.ORDERS:
-  var spell=InvokerPaint.faith(unit).get("options",{}).get(k,{})
-  if k=="sanctuaryCharter":message="Install for 120 Timber, 60 Steel, 150 Money · 20s. Opens Invoker training and 6-tile magic protection."
+  if k=="sanctuaryCharter":message="120 Timber · 60 Steel · 150 Money · 20s. Opens Invoker training and 6-tile protection."
   elif k=="sanctuaryCancel":message="Cancel Charter installation and refund exactly what was paid."
   elif k=="invokerCancel":message="Interrupt concentration and retain all Faith."
-  elif k=="invokerHush":message="45 Faith · 3s concentration · radius 4. Halves civilian worker labor for 12s, both sides; protected workers exempt."
-  elif k=="invokerStone":message="65 Faith · 3s concentration · radius 4. Removes 10% max HP from completed unarmed civilian sites, never destroys; both sides."
+  elif k=="invokerHush":message="45 Faith · 3s channel · range 8 · radius 4. Half worker labor for 12s, both sides. Sanctuary exempts."
+  elif k=="invokerStone":message="65 Faith · 3s channel · range 8 · radius 4. Civilian completed sites lose 10% max HP, nonlethal. Both sides."
  if k in DISTRICT_ORDERS:
   if k=="districtExchange":message="%s Money per 10 worker resources delivered here."%String.num(float(site_district(unit).get("commissionRate",1.)),3)
   var offer=site_district(unit).get("options",{}).get(k,{})
@@ -2108,6 +2109,12 @@ func press(e):
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
  if on_map(p):
+  # The minimap may move the camera while choosing a magical area, but
+  # cannot buy a cast without the battlefield radius preview.
+  if g.intent in InvokerPaint.SPELLS:
+   if e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
+   elif e.button_index==MOUSE_BUTTON_LEFT:g.center_at(mini_click(p))
+   return
   if e.button_index==MOUSE_BUTTON_LEFT:
    if not g.over() and (g.attack or g.choosing_rally or g.intent):g.order(mini_click(p),0)
    else:g.minimoving=true;g.center_at(mini_click(p))

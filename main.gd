@@ -4289,7 +4289,7 @@ func paint():
     diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
   else:deck.ghost(s,ok,estimate)
  var note="Reconnecting…" if state.reconnecting else ("Place "+deck.name_for(place)+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
- if not state.reconnecting and intent in InvokerPaint.SPELLS and not chatting:
+ if not state.reconnecting and intent in InvokerPaint.SPELLS and not chatting and desk.page=="" and results_tab<0:
   var inv=InvokerPaint.selected(self,"invoker")
   if inv and InvokerPaint.faith(inv):
    var f=InvokerPaint.faith(inv)

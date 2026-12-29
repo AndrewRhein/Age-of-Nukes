@@ -16,7 +16,7 @@ export const isOrder=k=>k===CHARTER||k===CANCEL_CHARTER||k===CANCEL_CAST||Object
 const university=u=>u?.k==='university'&&u.hp>0&&!u.build&&!u.plan
 export const sanctuary=u=>university(u)&&u.sanctuaryCharter?.left===0
 export const charterValue=u=>sanctuary(u)?u.sanctuaryCharter.paid.reduce((a,b)=>a+b,0):0
-export const canTrain=(w,p,u)=>localInvoker(w,p)&&u.i===p.id&&sanctuary(u)
+export const canTrain=(w,p,u)=>sanctuary(u)&&localInvoker(w,p)&&u.i===p.id
 export function protectedAt(w,point){
  return w.owned.some(o=>o.sanctuaryCharter&&sanctuary(o)&&sq(o,point)<=PROTECTION**2)
 }

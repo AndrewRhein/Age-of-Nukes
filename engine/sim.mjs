@@ -543,6 +543,7 @@ export class World{
    if(!d.b)for(const q of o.q)if(q.k===k)n++
   }
   if(d.hero&&n>=d.limit)return 'You already have a hero or one in training.'
+  if(k==='invoker'&&n>=d.limit)return 'You already have an Invoker or one in training.'
   return n>=d.limit?'Limit of '+d.limit+' '+d.name.toLowerCase()+'s reached':''
  }
  // The headquarters or any completed town center keeps the seat of government.
