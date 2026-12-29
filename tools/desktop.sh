@@ -114,6 +114,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/atmosphere_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/hotkeys_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/dashboard_hotkeys_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/field_manual_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors
 35 godot --headless --script tools/library_test.gd

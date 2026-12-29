@@ -71,6 +71,7 @@ var field_atmosphere="daylight"
 var key_bindings=Hotkeys.defaults()
 var hotkey_draft={}
 var hotkey_capture=""
+var hotkey_tab=0
 var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
 var high_contrast_health=false
@@ -1697,7 +1698,7 @@ func hotkey_bindings()->Dictionary:
 
 func open_hotkeys():
  hotkey_draft=Hotkeys.normalized(key_bindings)
- hotkey_capture=""
+ hotkey_capture="";hotkey_tab=0
  hotkeys_ui()
 
 func hotkeys_ui():
@@ -1707,20 +1708,40 @@ func hotkeys_ui():
  var y=size.y*.5-253
  heading("Keyboard shortcuts",x,y,676,42,HORIZONTAL_ALIGNMENT_CENTER)
  label("Choose a row, then press a replacement key or chord.",x+16,y+52,644,26,16,LIGHT)
- label("F12–F24 or Alt + a safe letter; Ctrl + letter for hero/workforce.",x+16,y+80,644,26,14,FADE)
- label("Number groups, camera keys and command-grid letters remain reserved.",x+16,y+105,644,24,13,FADE)
- for i in Hotkeys.ACTIONS.size():
-  var action=Hotkeys.ACTIONS[i]
-  var row=y+149+i*49
+ label("F12–F24 or Alt + a safe letter; Ctrl + letter for non-family shortcuts.",x+16,y+80,644,26,14,FADE)
+ var management=button("Management",x+18,y+111,310,31,select_hotkey_tab.bind(0))
+ var dashboards=button("Dashboards",x+338,y+111,308,31,select_hotkey_tab.bind(1))
+ management.toggle_mode=true;dashboards.toggle_mode=true
+ management.set_pressed_no_signal(hotkey_tab==0);dashboards.set_pressed_no_signal(hotkey_tab==1)
+ var actions=Hotkeys.LEGACY_ACTIONS if hotkey_tab==0 else Hotkeys.DASHBOARD_ACTIONS
+ for i in actions.size():
+  var action=actions[i]
+  var row=y+151+i*48
   label(Hotkeys.NAMES[action],x+18,row,268,37,16,LIGHT)
   var chord=Hotkeys.chord_text(hotkey_draft[action])
-  button("Press a key…" if hotkey_capture==action else chord,x+300,row,180,37,begin_hotkey_capture.bind(action))
-  var reset=button("Default",x+492,row,154,37,reset_hotkey.bind(action))
+  button("Press a key…" if hotkey_capture==action else chord,x+(280 if hotkey_tab==1 else 300),row,176 if hotkey_tab==1 else 180,37,begin_hotkey_capture.bind(action))
+  var reset=button("Default",x+(466 if hotkey_tab==1 else 492),row,88 if hotkey_tab==1 else 154,37,reset_hotkey.bind(action))
   reset.disabled=hotkey_draft[action]==Hotkeys.DEFAULTS[action]
- hotkey_feedback=label("Modifiers follow the HQ, idle and production key families.",x+18,y+400,644,28,14,GOLD)
+  if hotkey_tab==1:
+   var unbind=button("Unbind",x+560,row,86,37,unbind_hotkey.bind(action))
+   unbind.disabled=hotkey_draft[action]==[0,0]
+ if hotkey_tab==1:
+  label("Default finder: Ctrl+F / Meta+F. Default freight: Ctrl+T.",x+18,y+309,644,26,14,FADE)
+  label("Economy needs starts unbound. All dashboard buttons remain available.",x+18,y+337,644,26,14,FADE)
+ hotkey_feedback=label("HQ, idle and production keep modifiers; group and command keys are reserved." if hotkey_tab==0 else "Reserved groups, camera and command-grid keys remain protected.",x+18,y+400,644,28,14,GOLD)
  button("Reset all",x+18,y+449,144,44,reset_hotkeys)
  button("Cancel",x+328,y+449,144,44,cancel_hotkeys)
  button("Save hotkeys",x+484,y+449,162,44,save_hotkeys,true)
+
+func select_hotkey_tab(index):
+ hotkey_tab=clampi(index,0,1);hotkey_capture=""
+ hotkeys_ui()
+
+func unbind_hotkey(action):
+ if not action in Hotkeys.DASHBOARD_ACTIONS:return
+ hotkey_draft[action]=[0,0];hotkey_capture=""
+ hotkeys_ui()
+ hotkey_feedback.text="Draft unbound. The dashboard can still be opened by its button."
 
 func begin_hotkey_capture(action):
  hotkey_capture=action

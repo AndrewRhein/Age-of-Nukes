@@ -209,8 +209,11 @@ func key(e):
  if finder_shortcut(e):
   if page=="" and finder_available():open_finder()
   return true
- if e.keycode==KEY_T and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
+ if Hotkeys.matches(g,"freight",e):
   if workers_available() and not g.deck.tree_open:toggle("freight")
+  return true
+ if Hotkeys.matches(g,"needs",e):
+  if needs_available() and not g.deck.tree_open:toggle("needs")
   return true
  if Hotkeys.matches(g,"workforce",e):
   if workers_available():toggle("workers")
@@ -679,7 +682,7 @@ func finder_available():
  return worker
 
 func finder_shortcut(e):
- return e.keycode==KEY_F and (e.ctrl_pressed or e.meta_pressed) and not e.alt_pressed and not e.shift_pressed
+ return Hotkeys.matches(g,"finder",e)
 
 func open_finder():
  if page!="" or not finder_available():return false
@@ -942,7 +945,7 @@ func freight_panel():
  label("Page %d / %d   •   %d route groups"%[floori(float(freight_offset)/FreightBoard.ROWS)+1,pages,routes.size()],x,y+h-18,300,TEXT,13)
  if freight_offset>0:button(Rect2(x+302,y+h-40,86,28),"Previous",["freight_scroll",-1])
  if freight_offset+FreightBoard.ROWS<routes.size():button(Rect2(x+394,y+h-40,86,28),"Next",["freight_scroll",1])
- label("Local only • Ctrl+T or Esc closes",x+w-300,y+h-18,300,DIM,13)
+ label("Local only • "+(Hotkeys.label(g,"freight")+" or " if Hotkeys.bound(g,"freight") else "")+"Esc closes",x+w-300,y+h-18,300,DIM,13)
 
 # A private airfield directory from the existing own-seat berth report.
 # No new launch/reassignment commands are available here.
@@ -1165,7 +1168,7 @@ func graph(x,y):
  label("Lost counts combat casualties. Earned includes gathering, taxes and trade. Spent covers production, sites and research.",x,y+173,898,DIM,12)
 
 func finding_help():
- return "%s HQ • %s idle • %s all idle • %s blocked • %s workforce • %s hero • Ctrl+F build finder."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL),Hotkeys.label(g,"workforce"),Hotkeys.label(g,"hero")]
+ return "%s HQ • %s idle • %s all idle • %s blocked • %s workforce • %s hero"%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL),Hotkeys.label(g,"workforce"),Hotkeys.label(g,"hero")]+(" • "+Hotkeys.label(g,"finder")+" build finder." if Hotkeys.bound(g,"finder") else " • Build finder button with selected workers.")
 
 func production_help():
  return "Shift-click: five. Queue click: refund. F2 research, F5 nation. %s active • %s waiting • %s idle."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
@@ -1184,19 +1187,19 @@ func manual_sections()->Array:
   {"name":"Economy","rows":[
    ["GATHERING","Assign workers to food, timber and steel. One farmer per field. Houses add population and taxes."],
    ["RESEARCH GUIDE","Open F2, then Research guide to filter civilian research by program and availability. Select a row for its actual prerequisites, prices, effects and time. Locate only selects the existing research site."],
-   ["ECONOMY NEEDS","Shift-click Population or open Needs from the workforce dashboard to inspect idle workers, housing, blocked routes and actual worker recruitment issues. The indicator is optional."],
+   ["ECONOMY NEEDS",(Hotkeys.label(g,"needs")+", " if Hotkeys.bound(g,"needs") else "")+"Shift-click Population or open Needs from the workforce dashboard to inspect idle workers, housing, blocked routes and actual worker recruitment issues. The indicator is optional."],
    ["WORKFORCE","Use %s or Ctrl-click population to inspect worker groups. Select or Locate a category; neither sends an order."%Hotkeys.label(g,"workforce")],
    ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a total target of 10, 25, 50 or 100, including queued jobs. Off stops new orders; paid jobs remain."],
    ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
    ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a trade truck to the other market; cargo vessels trade between ports."],
-   ["FREIGHT","Ctrl+T opens your private freight routes. Select, locate or return to a route’s home terminal without issuing movement orders."],
+   ["FREIGHT",(Hotkeys.label(g,"freight")+" opens your private freight routes." if Hotkeys.bound(g,"freight") else "Use Freight in this manual tab to open your private routes.")+" Select, locate or return to a route’s home terminal without issuing movement orders."],
    ["DEPOT ANNEX","In Standard Solo, each completed barn, lumberyard or mining camp can add one permanent extra delivery resource. Choose the annex, pay its installation, then workers may use the reachable camp normally."],
    ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."],
    ["POWERBOOK","In Standard Solo, open Powerbook beneath the match objective. Genuine raw worker deliveries earn Influence. Unlock powers permanently, then cast on game-time cooldowns; the book explains each effect."]]},
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],
    ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
-   ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
+   ["CONSTRUCTION",(Hotkeys.label(g,"finder")+" opens the search and category finder with selected workers" if Hotkeys.bound(g,"finder") else "Use Find construction with selected workers")+"; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
    ["HOUSING BLOCKS","In Standard Solo, choose House or Apartment complex and Ctrl-drag a block of up to 16 sites. Leave one-tile lanes; all sites must be clear and affordable. Shift queues the block."],
    ["INVOKER","Standard Solo fantasy option: install a Sanctuary Charter at a University, then train one Invoker. Personal Faith recovers over time. Lantern Hush and Stonewake require concentration, affect civilian entities on both sides, and spare protected areas."],
    ["HERO","Use %s or the hero portrait. Nearby civilian deliveries develop leadership; resting leadership supports the economy. Community Workday becomes available at level two."%Hotkeys.label(g,"hero")],
@@ -1267,7 +1270,7 @@ func manual_panel():
  label("Field manual",frame.position.x+20,frame.position.y+37,300,GOLD,26,TITLE)
  label("Quick reference",frame.position.x+320,frame.position.y+35,180,DIM,15)
  button(Rect2(frame.end.x-145,frame.position.y+12,125,30),"Close   Esc",["page","help"])
- if manual_section==1 and workers_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Freight   Ctrl+T",["page","freight"])
+ if manual_section==1 and workers_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Freight"+("   "+Hotkeys.label(g,"freight") if Hotkeys.bound(g,"freight") else ""),["page","freight"])
  if manual_section==2 and traffic_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Airfield traffic",["page","airports"])
  for j in groups.size():button(layout.tab_rects[j],groups[j].name,["manual_tab",j],j==manual_section,14)
  var y=body.position.y
