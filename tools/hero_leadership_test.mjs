@@ -111,4 +111,47 @@ const trained=live.owned.find(u=>u.i===0&&u.k==='president')
 assert(trained&&trained.id!==liveHero.id)
 assert.equal(brief(live,0).hero.leadership.level,2)
 assert.equal(liveP.heroXp,75)
+// Delivery lookup uses the active membership snapshot only. The cache
+// must retain live references rather than remember a prior eligibility
+// result. Exercise both multiple same-owner candidates and a nearby
+// allied hero, moving and boarding within the *same* active snapshot.
+{
+ const game=new World(setup,true),p=game.players[0]
+ const worker=game.owned.find(u=>u.i===0&&u.k==='worker')
+ const first=game.owned.find(u=>u.i===0&&u.k==='president')
+ const ally=game.owned.find(u=>u.i===1&&u.k==='president')
+ const second=game.add(0,'president',100,100)
+ worker.x=100;worker.y=100;worker.task=null;worker.job='return';worker.carry=0;worker.cargo=20
+ first.x=110;first.y=100;first.job='idle'
+ ally.x=100;ally.y=100;ally.job='idle'
+ second.job='idle'
+ p.heroXp=225
+ game.recount()
+ const snapshot=game.active
+ const bonus=()=>mentorDelivery(game,worker)
+ assert.equal(bonus(),2);assert.equal(p.heroXp,245)
+ second.inside=p.hq.id;assert.equal(bonus(),0)
+ second.inside=0;second.hit=game.tick;assert.equal(bonus(),0)
+ first.x=100;first.job='move';assert.equal(bonus(),0)
+ first.job='idle';assert.equal(bonus(),2)
+ first.hp=0;assert.equal(bonus(),0)
+ assert.equal(game.active,snapshot)
+ // A recruit created after the current snapshot is not visible to the
+ // original lookup either. Recount includes it and starts a fresh index.
+ const recruit=game.add(0,'president',100,100);recruit.job='idle'
+ assert.equal(bonus(),0)
+ game.recount();assert.notEqual(game.active,snapshot)
+ assert.equal(bonus(),2);assert.equal(p.heroXp,285)
+ // Clone and save restoration create a new snapshot array and must
+ // reconstruct the derived index. Restore before a new recount and
+ // compare actual returned bonuses and exact XP.
+ for(const copy of [clone(game),decode(encode(game))]){
+  assert.equal(mentorDelivery(copy,copy.ids[worker.id]),2)
+  assert.equal(copy.players[0].heroXp,305)
+  copy.ids[recruit.id].inside=p.hq.id
+  assert.equal(mentorDelivery(copy,copy.ids[worker.id]),0)
+  assert.equal(copy.players[0].heroXp,305)
+ }
+ assert.equal(p.heroXp,285)
+}
 console.log('Pass: actual delivery XP, rank thresholds, active mentor bounds, civilian-only recovery, ownership, save/clone and replacements')
