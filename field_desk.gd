@@ -459,7 +459,7 @@ func help(x,y):
  var lines=[
   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
   ["FIND","H HQ • I idle worker • Shift+I all idle • Ctrl+I blocked • Ctrl+B workforce • F7 hero."],
-  ["GROUPS","Ctrl + number saves a group. Tap the number twice to center. G selects your army."],
+  ["GROUPS","Ctrl+number or Ctrl-click saves. Shift adds. Double-tap centers. Right-click a group slot clears."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
   ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 research. F5 nation. F8 projects; Shift+F8 waiting; Ctrl+F8 idle facilities."],
