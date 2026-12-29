@@ -7,6 +7,7 @@
 //  counters.mjs  what beats what, from the shared unit stats
 //  warfare.mjs   the main army, defense, raids, landings and air strikes
 import {types} from './roster.mjs'
+import {aiTarget,localHandicaps} from './handicaps.mjs'
 import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {observe,armed,gap} from './intel.mjs'
@@ -18,7 +19,9 @@ const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 
 // Computer players stop growing well under the match limit, so a lobby full
 // of them stays inside the simulation's time budget.
-export function ceiling(w){
+export function ceiling(w,p){
+ const explicit=p?.bot&&w.room&&localHandicaps(w.room)&&Array.isArray(w.room.aiTargets)?aiTarget(w.room.aiTargets[p.id]):0
+ if(explicit)return Math.min(w.pop??500,explicit)
  const bots=w.players.filter(p=>p.bot).length
  return Math.min(w.pop??500,bots<=2?500:bots<=4?400:bots<=6?300:bots<=8?240:bots<=10?200:170)
 }
@@ -93,7 +96,7 @@ function mind(w,p){
  const keen=!!w.room.hard,hash=Math.abs(Math.imul((w.room.seed|0)+p.id*7919+13,2654435761))>>>8
  const style=styles[hash%styles.length],quick=!!w.room.conquest||(w.room.era|0)>0
  const early=quick?.6:1
- const m={keen,style,limit:ceiling(w),known:new Map(),visited:{},scouted:{},taken:new Set(),missions:[],op:null,
+ const m={keen,style,limit:ceiling(w,p),known:new Map(),visited:{},scouted:{},taken:new Set(),missions:[],op:null,
   events:[],strength:0,threats:[],sighted:[],sources:[[],[],[]],deposits:[],want:[380,330,220],hold:null,busy:new Set(),home:[],
   towns:[{x:p.origin.x,y:p.origin.y,open:true}],stageAt:0,
   raidAt:Math.floor((keen?2300:3900)*early*(.85+(hash>>4)%7*.05)),strikeAt:0}
