@@ -91,6 +91,8 @@ node tools/housing_planner_test.mjs
 node tools/depot_annex_test.mjs
 node tools/invoker_test.mjs
 node tools/invoker_depth_test.mjs
+node tools/municipal_test.mjs
+node tools/freight_research_test.mjs
 node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
@@ -127,6 +129,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/secondary_deadline_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/research_guide_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/research_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/powerbook_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/powerbook_expanded_ui_test.gd | ^Pass: | no errors

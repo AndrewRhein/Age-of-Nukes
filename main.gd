@@ -51,7 +51,7 @@ var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
 var teams_checked=false
-# The last one is Modern Day with every technology researched.
+# The last one is Modern Day with the standard technology tree researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"aiEconomy":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"depositAbundance":100,"expandedPowerbook":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
@@ -3962,6 +3962,9 @@ func _unhandled_input(e):
   if is_instance_valid(scenario_editor):scenario_editor.key(e)
   return
  if is_instance_valid(guide):return
+ if page=="game" and deck and is_instance_valid(deck.get("research_browser")):
+  deck.research_browser.remaining_key(e)
+  return
  if page=="hotkeys":return
  # Native text editing gets first refusal. Any remaining keys belong to
  # the finder, never to hotkeys, control groups, chat or field commands.
@@ -4161,6 +4164,9 @@ func finish_drag(e):
 
 func _input(e):
  if is_instance_valid(guide):return
+ if page=="game" and deck and is_instance_valid(deck.get("research_browser")) and deck.research_browser.global_key(e):
+  get_viewport().set_input_as_handled()
+  return
  if page=="hotkeys" and e is InputEventKey and (hotkey_capture!="" or e.keycode==KEY_ESCAPE):
   capture_hotkey(e)
   get_viewport().set_input_as_handled()

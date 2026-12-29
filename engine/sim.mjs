@@ -11,6 +11,7 @@ import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
+import {municipalRoom,municipalLabor,municipalRepair} from './municipal.mjs'
 import * as invoker from './invocation.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
@@ -315,7 +316,8 @@ export class World{
  // Match setup screen options, applied after the opening is built.
  options(room){
   const more=plenty[room.resources]??1
-  // The fourth choice is Modern Day with every technology already known.
+  // The fourth choice grants the standard technology tree; special local
+  // Municipal Works studies still require their ordinary paid research.
   const globalStart=clamp(room.era|0,0,3)
   const overrides=room.scenario?room.scenario.seats.map(s=>s.era??-1):localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
   for(const p of this.players){
@@ -330,7 +332,7 @@ export class World{
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
    }
    if(start===3){
-    for(const d of Object.values(types))if(d.tech&&!d.line&&offered(p.civ,d.k))p.tech[d.k]=true
+    for(const d of Object.values(types))if(d.tech&&!d.line&&!d.municipal&&!d.freightResearch&&offered(p.civ,d.k))p.tech[d.k]=true
     this.oilDirty=true
    }
   }
@@ -574,7 +576,7 @@ export class World{
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
- orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');return list.filter(k=>!p.tech[k]&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
+ orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){
   const list=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&!a.support&&a.k!=='fpv'&&a.i===i&&a.hp>0)
@@ -1696,10 +1698,10 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o))));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
- else o.hp=Math.min(o.max,o.hp+4);
+ else o.hp=Math.min(o.max,o.hp+municipalRepair(this,p,u,o));
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  if(o.r===1&&!felled(o))this.layoutChanged()

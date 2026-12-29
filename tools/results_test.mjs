@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {FREIGHT_STUDIES} from '../engine/freight_research.mjs'
+import {MUNICIPAL} from '../engine/municipal.mjs'
 import {World,types,T,nations} from '../engine/sim.mjs'
 import {clone} from '../engine/clone.mjs'
 import {brief,sample} from '../engine/dispatch.mjs'
@@ -22,7 +24,7 @@ const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
  const players=nations.map(([name],civ)=>({name,civ}))
  const w=game(players.length,{players,...modeRules(6)})
  const german=players.findIndex(p=>p.name==='Germany')
- const all=Object.values(types).filter(d=>d.tech).length
+ const all=Object.values(types).filter(d=>d.tech&&!d.municipal&&!d.freightResearch).length
  assert(w.players[german].tech.mortarTier2)
  assert.equal(w.results.rows[german].granted,all-6)
  for(const p of w.players)if(p.id!==0)resign(w,p.id)
@@ -46,7 +48,7 @@ const resign=(w,i)=>w.command(i,{kind:'giveup',ids:[]})
  assert.equal(row.granted,start)
  assert.equal(row.known,start+1)
  assert.equal(row.researched,1)
- assert.equal(row.possible,all-6)
+ assert.equal(row.possible,all-6+MUNICIPAL.length+FREIGHT_STUDIES.length)
 }
 // The values at elimination survive the sweep, even with twelve seats.
 {

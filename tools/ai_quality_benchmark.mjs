@@ -2,6 +2,8 @@
 // and result recorder as local Solo/Watch; never issues a gameplay command.
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
+import {FREIGHT_STUDIES} from '../engine/freight_research.mjs'
+import {MUNICIPAL} from '../engine/municipal.mjs'
 import {World,T,maps} from '../engine/sim.mjs'
 import {Results} from '../engine/results.mjs'
 import {sizes} from '../engine/maps.mjs'
@@ -9,7 +11,7 @@ import {aiTarget,workerTarget} from '../engine/handicaps.mjs'
 import {economicChoice} from '../engine/economic_personality.mjs'
 
 export const resources=['Food','Timber','Steel','Oil','Money']
-const techs=['agricultureII','agricultureIII','forestryII','forestryIII','miningII','miningIII','tools']
+const techs=['agricultureII','agricultureIII','forestryII','forestryIII','miningII','miningIII','tools',...MUNICIPAL,...FREIGHT_STUDIES]
 // Only noncombat city/economy construction; do not infer purpose from asset cost.
 const civilian=new Set(['hq','home','flats','office','farm','field','lumber','mine','oil','refinery','market','university','townCenter','road','pipe'])
 const jobs=['idle','blocked','gather','return','build']
