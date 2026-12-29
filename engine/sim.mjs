@@ -1,4 +1,5 @@
 import {dealHeroes} from './heroes.mjs'
+import {mentorDelivery,mentorPulse} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
@@ -1484,6 +1485,7 @@ export class World{
  deliver(this,u)
  }else if(u.job==='return'){
   this.results?.earn(p.id,u.carry,u.cargo)
+  mentorDelivery(this,u)
   unloadCargo(p,u,this.tick);this.gather(u)
  }
  }
@@ -1919,6 +1921,7 @@ export class World{
   carryWay(this,o,x,y,angle,N)
  }
  air.separate(this)
+ mentorPulse(this)
  this.keepSquads()
  // Limit displacement over the whole tick, regardless of crowd size.
  // Passing traffic yields to a stationary worker, guard or firing line.

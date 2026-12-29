@@ -3076,6 +3076,7 @@ func paint():
    hud.draw_set_transform(anchor,0,Vector2(1,.5))
    hud.draw_arc(Vector2.ZERO,28.284*zoom*u[27],0,TAU,128,Color("ecf4e696"),1.35,true)
    if d.get("range",0)>0:hud.draw_arc(Vector2.ZERO,28.284*zoom*deck.spec(u[1],int(session.players[int(u[2])].civ)).range,0,TAU,100,Color("ffcf7396"),1.45,true)
+   if show_vision and intent!="airstrike":deck.hero_support_ring(u,zoom)
    hud.draw_set_transform(Vector2.ZERO)
    for v in u[30]:
     var to=screen(Vector2(v[0],v[1]))

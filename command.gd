@@ -863,6 +863,7 @@ func single(u):
  txt(player.name,col+10,y+103,13,FAINT,cw-12)
  txt(job(u),col,y+126,14,INK,cw)
  var role="Structure" if b else "Civilian" if d.category=="Civil" else "Aircraft" if d.get("air",false) else "Warship" if d.get("sea",false) else "Armor" if d.get("armor",false) else "Infantry"
+ if u[1]=="president":role="Civilian leader"
  if u.size()>32 and u[32]>=0:role=db.ages[int(u[32])]
  if not friendly and not g.watch.on():
   role=("Ally" if g.friendly(int(u[2])) else "Enemy")+("  ·  T%d"%player.team if player.get("team",0) else "")
@@ -884,6 +885,8 @@ func single(u):
   market_panel(u,detail,y,width)
  elif b and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
   queue_panel(u,detail,y,width)
+ elif hero_rank_for(u):
+  hero_leadership(hero_rank_for(u),detail,y,width,spec(u[1],civ).speed,u[27])
  else:
   stats(u,detail,y,width,civ,friendly)
 
@@ -1470,11 +1473,45 @@ func draw_scores():
 func hero_card_available():
  return g.state.has("hero") and not g.watch.on() and not g.session.get("stress",false) and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
+# Only the selected local hero gets the support radius. Never draw it for a
+# rival, spectator or passenger, even if a rewind reused an old unit ID.
+func hero_rank_for(u):
+ if not u or u[1]!="president" or not g.own(u) or g.watch.on():return {}
+ var info=g.state.get("hero",{})
+ if info.get("status","")!="field" or int(info.get("focus",0))!=int(u[0]):return {}
+ return info.get("leadership",{})
+
+# The field canvas has already set the same isometric transform as sight.
+func hero_support_ring(u,zoom):
+ var rank=hero_rank_for(u)
+ if rank:h.draw_arc(Vector2.ZERO,28.284*zoom*rank.radius,0,TAU,96,Color("a2ed9ea6") if rank.active else Color("a0b5a269"),1.25,true)
+
+static func hero_progress(rank):
+ return 1. if not rank.next else clampf((rank.xp-rank.from)/maxf(1.,rank.next-rank.from),0.,1.)
+
+# Own hero's detail area. The left command grid still shows its usual
+# abilities; this panel explains the separate civilian leadership progression.
+func hero_leadership(rank,x,y,w,speed,sight):
+ txt("Leadership  ·  Level %d"%int(rank.level),x,y+31,19,INK,w-90,TITLE)
+ right("Max level" if not rank.next else "%s / %d XP"%[String.num(rank.xp,1),int(rank.next)],x+w-88,y+30,88,13,INK)
+ bar(Rect2(x,y+39,w,9),hero_progress(rank),Color("67563f"),GREEN)
+ txt("Active: resting" if rank.active else "Paused: stop and stay safe for five seconds",x,y+70,15,Color("3f7a32") if rank.active else RED,w)
+ txt("%s HP/s each  ·  %d workers  ·  %d tiles"%[String.num(rank.rate,1),int(rank.maxWorkers),int(rank.radius)],x,y+92,14,INK,w)
+ txt("Earn XP from nearby Food, Timber and Steel deliveries.",x,y+116,13,FAINT,w,TEXT)
+ txt("Only own workers recover. Rank survives replacement.",x,y+137,13,FAINT,w,TEXT)
+ txt("Speed %.2f   ·   Sight %d"%[speed,int(sight)],x,y+155,12,FAINT,w,TEXT)
+
+# The catalog portrait is the whole model. Use its upper middle for the
+# tiny minimap card so hair, hat and face stay recognizable at 23 pixels.
+static func hero_portrait_crop(tile):
+ return Rect2(tile.position+Vector2(64,0),Vector2(128,128))
+
 func hero_card(rectangle):
  if not hero_card_available():return
  var info=g.state.hero
  var look=g.vis.seat_hero(int(g.session.seat))
  var name=look.get("name","Hero") if look else "Hero"
+ var rank=info.get("leadership",{})
  var status=str(info.status)
  var caption="Lost"
  var color=OUT
@@ -1496,14 +1533,18 @@ func hero_card(rectangle):
   hint="Waiting for a clear exit at headquarters." if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
  elif not info.focus:
   hint="Rebuild your headquarters to train a replacement."
- var hot=pressable(rectangle,["do","hero"],["info",name+"   ·   F7",hint])
+ var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   F7"
+ var hot=pressable(rectangle,["do","hero"],["info",heading,hint])
  frame(rectangle,hot,status=="field" and int(info.focus) in g.selected)
  var portrait=Rect2(rectangle.position+Vector2(3,2),Vector2(23,23))
  if look and look.has("portrait") and tex.get(look.get("shared","shared")):
   var tile=shared_tile(int(look.portrait),look.get("shared","shared"))
-  h.draw_texture_rect_region(tile[0],portrait,tile[1],Color.WHITE if health else Color(1,1,1,.48))
+  h.draw_texture_rect_region(tile[0],portrait,hero_portrait_crop(tile[1]),Color.WHITE if health else Color(1,1,1,.48))
  else:
   symbol("elite",portrait,.9 if health else .45)
+ if rank:
+  rect(portrait.position.x,portrait.position.y+12,15,10,Color("10181aed"))
+  center("L%d"%int(rank.level),portrait.position.x,portrait.position.y+21,15,9,GOLD)
  var text_x=rectangle.position.x+27
  var width=rectangle.size.x-30
  center("F7",text_x,rectangle.position.y+12,width,10,IVORY)

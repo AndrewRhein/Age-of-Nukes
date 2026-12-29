@@ -54,6 +54,7 @@ node tools/dispatch_test.mjs
 node tools/results_test.mjs
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
+node tools/hero_leadership_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/squads_test.mjs
