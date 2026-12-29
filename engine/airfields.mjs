@@ -209,13 +209,15 @@ function taxi(w,b,u){
  if(LOAD[u.k])u.bombs=LOAD[u.k]
  Object.assign(u,dock(b,false))
 }
-export function commission(w,b,k){
+export function commission(w,b,k,readyOnly=false){
  // The completing queue entry still holds its berth until spawn returns.
  if(!ready(b)||b.k!=='airport'||available(b)<0||b.berths?.size>=capacity(b.k))return null
  const u=w.add(b.i,k,b.x,b.y)
  assign(w,u,b)
  u.inside=b.id;u.landed=true;u.flight='ready'
- if(w.players[b.i].bot)dispatch(w,b,u.id)
+ // Authored openings can keep the ordinary completed berth ready; the
+ // default production path still queues its computer player's departure.
+ if(w.players[b.i].bot&&!readyOnly)dispatch(w,b,u.id)
  return u
 }
 export function dispatch(w,b,id){

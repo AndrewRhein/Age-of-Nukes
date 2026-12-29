@@ -1,0 +1,144 @@
+# Atomic scenario authoring (V1–V4)
+
+The desktop engine exposes an editor-only transaction boundary for a future
+assistant, native editor tools, or other local authoring clients. It is a
+small, declarative data API, not a scripting language. No new scenario file
+version or multiplayer protocol is needed. The accepted result is the
+ordinary portable scenario JSON for the version of the input file.
+
+A client first uses `scenario_preview` or `scenario_validate` to get the
+canonical JSON and SHA-256 digest. Retain those as the current accepted
+revision. Then send an ordered batch on the existing **local** desktop
+bridge:
+
+```json
+{
+  "op": "scenario_apply",
+  "requestId": 42,
+  "scenario": "<the canonical JSON string returned by preview>",
+  "expectedHash": "<64 lowercase hexadecimal SHA-256 characters>",
+  "operations": [
+    {"op": "set_metadata", "changes": {"name": "River workshop"}},
+    {"op": "paint", "x": 70, "y": 70, "width": 12, "height": 8, "brush": "water"},
+    {"op": "put_resource", "row": [48, 48, "food", 180]}
+  ],
+  "preview": true
+}
+```
+
+Use a single JSON line per bridge request, as for preview. `operations` can
+also be the original JSON array **as a string**, which preserves duplicate
+key detection before an intermediate parser loses ambiguous fields. Prefer
+the original raw JSON string when pasting/importing external operation data.
+The same is true of the base scenario JSON. A successful response contains
+`scenario_result:true`, `action:"apply"`, the matching `requestId`, `ok:true`,
+`baseHash`, `operationCount`, the final `canonical` JSON string and `hash`.
+With preview enabled (the default), it also contains the exact same preview
+fields as `scenario_preview` for that canonical result, including terrain
+and authored object markers. `preview:false` omits those fields, but still
+constructs and validates the real opening World once.
+
+There is no server-side mutable draft. The expected hash protects the
+supplied revision from stale or mismatched edit requests; the caller must
+also discard asynchronous responses if its visible revision or request ID
+has changed. A client can keep an undo/redo stack of canonical revisions,
+batch an entire brush gesture into one operation list, and replace the
+current revision only when that request succeeds. For multiplayer, share the
+final ordinary JSON file using the existing explicitly imported matching-file
+workflow. Transactions themselves are never sent to the relay.
+
+## Operation catalog
+
+Coordinates are integer map tiles (zero-based); seats are zero-based stable
+indices in the current canonical seat array. Operations require precisely
+the fields listed. Values and role IDs use the corresponding version's
+[scenario specification](SCENARIO_FORMAT.md),
+[V2](SCENARIO_FORMAT_V2.md), [V3](SCENARIO_FORMAT_V3.md), or
+[V4](SCENARIO_FORMAT_V4.md). Use the authoritative `scenario_palette`
+endpoint for available authored placement IDs, not arbitrary type names.
+
+| Op | Required fields in addition to `op` | Version | Meaning |
+|---|---|---|---|
+| `paint` | `x,y,width,height,brush` | 1+ | Rectangular land, water or deep-water authored paint; last paint wins. |
+| `erase_paint` | `x,y,width,height` | 1+ | Remove authored paint, revealing underlying template. |
+| `put_resource` | `row:[x,y,kind,stock]` | 1+ | Add or replace an authored neutral resource at that tile; V1 excludes oil. |
+| `remove_resource` | `x,y` | 1+ | Remove a matching authored addition (not a generated resource). |
+| `remove_generated` | `row:[x,y,expectedKind]` | 2+ | Record a generated neutral removal; exact generated target checked by final World. |
+| `restore_generated` | `row:[x,y,expectedKind]` | 2+ | Remove a matching explicit removal record. |
+| `set_rules` | `changes:{...}` | 1+ | Patch known rules: level, resources, era, pop, victory, minutes, reveal, speed. |
+| `set_metadata` | `changes:{...}` | 1+ | Patch name; V2+ also description and tags. |
+| `set_seat` | `seat,changes:{...}` | 1+ | Patch civ/team/color/bot/stock/era; V2+ also start. |
+| `set_seats` | `seats:[...]` | 1+ | Replace the entire version-correct seat array. |
+| `set_template` | `template:{...}` | 1+ | Replace the whole version-correct map/size/seed and (V2+) kind/opening/fairStarts. |
+| `set_triggers` | `document` | 2+ | Replace with a canonically validated declarative trigger document or null. |
+| `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4 includes required quarter turn. |
+| `add_units` | `rows:[...]` | 2+ | Add author-allowed unit rows; V3–V4 include required group ID/null. |
+| `remove_site`, `remove_unit` | `seat,x,y` | 2+ | Remove one matching owned authored row. |
+| `remove_group` | `seat,group` | 3+ | Remove exactly that owner-scoped authored squad group. |
+| `add_berths` | `rows:[...]` | 4 | Add allowed ready berth rows at owned authored facilities. |
+| `remove_berth` | `row:[seat,kind,facilityX,facilityY]` | 4 | Remove one exact matching berth; identical rows count individually. |
+| `clear_berths` | `seat,x,y` | 4 | Clear all authored berths at that owned facility anchor. |
+| `clear_authored` | `starts:false/true` | 1+ | Clear all authored terrain/resources and V2+ removal/site/unit/berth rows. With true (V2+) also clear custom starts. Preserve metadata, rules and triggers. |
+
+Paint rectangles must fit within actual map bounds. Final validation rejects
+protected start geometry, illegal stock or ownership, occupied/invalid
+terrain, malformed group/berth relations, unsupported placement, and all
+other existing scenario constraints. Removing a V4 facility requires
+removing its dependent authored berths in the same batch; no implicit
+deletion occurs. Changing dimensions or seat count requires clearing existing
+authored geometry and custom starts first, even if a map dimensions change
+would appear to leave some edits in bounds. Same-size reseeding retains
+the rows explicitly; the new actual World must still validate. Existing
+trigger references are preserved unless explicitly replaced or cleared,
+and are validated for the final seat count. Seat color swaps can use
+multiple individually well-formed patches in one transaction; uniqueness
+is checked on the completed document.
+
+For example, move a civilian asset without intermediate invalid openings:
+
+```json
+[
+  {"op":"remove_site","seat":0,"x":34,"y":36},
+  {"op":"add_sites","rows":[[0,"home",35,38,0]]}
+]
+```
+
+(The final zero is the required V4 site rotation field; V2/V3 use four
+fields.) To build from a blank editor document, supply a complete V2+ blank
+template and seat array with legal start coordinates, then add bounded
+civilian/resource rows. To create a neutral-resource replacement on a
+generated map, explicitly remove the expected generated row and put a new
+resource in the same batch. To move a V4 facility, explicitly remove its
+berths, remove the site, add the replacement site and add its matching
+ready berths as separate ordered operations in the same batch.
+
+## Limits, diagnostics and side effects
+
+One transaction permits 1–256 operations, at most 512 KiB of operation JSON
+and at most 401,408 cumulative rectangle tile touches (two Colossal map
+areas). Existing canonical scenario limits still apply, including its
+separate 512 KiB document limit and per-version terrain, neutral-resource,
+site, unit, berth, group and trigger bounds. Bulk row operations avoid one
+request or World generation per object. Rectangles are applied to a bounded
+tile mask and compacted into canonical row runs before validation.
+
+On failure, `ok:false` contains an actionable `error`, `stage`,
+`operationIndex` (zero-based when the error identifies a particular
+operation, null otherwise), and `baseHash` when known. Stages:
+
+- `base`: malformed base or expected-hash mismatch.
+- `operations`: malformed, ambiguous, excessive or otherwise invalid
+  operation envelope.
+- `operation`: a specific invalid operation; index identifies it.
+- `final`: the combined draft fails canonical structural constraints.
+- `world`: actual final World validation failed, or a match is active.
+
+Cross-operation/final errors may identify a tile, role or seat in the error
+message; the engine does not guess which edit caused a cross-constraint
+failure. No replacement canonical document or preview is returned on any
+failure. A successful or failed apply never writes the profile, imports or
+caches a scenario, starts a match, sends relay data, executes code, loads
+arbitrary files, or changes an active match. Explicit import, export and
+playtest remain separate user/editor actions. The base is copied; no partial
+state is committed. No arbitrary scenario version upgrades, custom unit
+stats, scripts, orders, or unsupported fields are allowed.

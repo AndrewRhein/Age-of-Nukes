@@ -1,0 +1,262 @@
+// Editor-only, declarative authoring transactions. Operate on a copied
+// canonical scenario, never on a World, profile, file, relay or script.
+// The bridge validates the final canonical result with the actual World.
+import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
+import {types} from './roster.mjs'
+import {POPS,MINUTES,VICTORIES} from './lobby.mjs'
+import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
+export const MAX_OPERATIONS=256,MAX_OPERATION_BYTES=512*1024,MAX_BRUSH_TOUCHES=401408
+const HASH=/^[a-f0-9]{64}$/
+const own=(o,k)=>Object.hasOwn(o,k)
+const plain=o=>o!==null&&typeof o==='object'&&(Object.getPrototypeOf(o)===Object.prototype||Object.getPrototypeOf(o)===null)
+const fail=s=>{throw Error(s)}
+const int=(v,lo,hi,label)=>Number.isInteger(v)&&v>=lo&&v<=hi?v:fail(label+' must be a whole number from '+lo+' to '+hi+'.')
+const choice=(v,list,label)=>list.includes(v)?v:fail('Invalid '+label+'.')
+const bool=(v,label)=>typeof v==='boolean'?v:fail(label+' must be true or false.')
+const text=(v,max,label,empty=false)=>typeof v==='string'&&v.isWellFormed()&&v.trim()===v&&v.length<=(max)&&v.length>=(empty?0:1)&&!/[\u0000-\u001f\u007f]/.test(v)?v:fail('Invalid '+label+'.')
+const row=(r,len,label)=>Array.isArray(r)&&r.length===len?r:fail(label+' needs '+len+' fields.')
+function exact(o,required,label){
+ if(!plain(o)||Object.keys(o).length!==required.length||!required.every(k=>own(o,k)))fail(label+' has missing or unexpected fields.')
+}
+function changes(o,allowed,label){
+ if(!plain(o)||!Object.keys(o).length||Object.keys(o).some(k=>!allowed.includes(k)))fail(label+' has missing or unexpected fields.')
+ return o
+}
+export class ScenarioTransactionError extends Error{
+ constructor(stage,message,index=null,baseHash=null){super(message);this.stage=stage;this.operationIndex=index;this.baseHash=baseHash}
+}
+function operations(input){
+ let raw
+ if(typeof input==='string'){
+  if(Buffer.byteLength(input,'utf8')>MAX_OPERATION_BYTES)fail('Operation data exceeds 512 KiB.')
+  try{raw=JSON.parse(input)}catch{fail('Invalid operation JSON.')}
+  noDuplicateKeys(input)
+ }else{
+  let encoded
+  try{encoded=JSON.stringify(input)}catch{fail('Operations must be plain JSON data.')}
+  if(!encoded||Buffer.byteLength(encoded,'utf8')>MAX_OPERATION_BYTES)fail('Operation data exceeds 512 KiB or is not JSON.')
+  raw=JSON.parse(encoded)
+ }
+ if(!Array.isArray(raw)||raw.length<1||raw.length>MAX_OPERATIONS)fail('A transaction needs 1–256 operations.')
+ return raw
+}
+const brushKeys=Object.keys(BRUSHES)
+const brushCode=k=>brushKeys.indexOf(k)+1
+const ruleKeys=['level','resources','era','pop','victory','minutes','reveal','speed']
+function rules(r){
+ exact(r,ruleKeys,'Rules')
+ int(r.level,0,2,'Difficulty');int(r.resources,0,3,'Starting resources');int(r.era,0,3,'Era')
+ choice(r.pop,POPS,'population limit');choice(r.victory,VICTORIES,'victory');choice(r.minutes,MINUTES,'time limit')
+ int(r.reveal,0,2,'Map reveal');int(r.speed,1,2,'Speed')
+}
+function template(t,v){
+ exact(t,['map','size','seed',...v>=VERSION2?['kind','opening','fairStarts']:[]],'Template')
+ choice(t.map,MAP_KEYS,'map template');choice(t.size,SIZE_KEYS,'map size');int(t.seed,0,0x7ffffffe,'Seed')
+ if(v>=VERSION2){choice(t.kind,['generated','blank'],'template kind');choice(t.opening,['standard','minimal'],'opening');bool(t.fairStarts,'Fair starts')}
+}
+const dimension=(t,seats)=>mapEdge({map:MAP_KEYS.indexOf(t.map),size:SIZE_KEYS.indexOf(t.size),players:seats})
+function seat(s,v,n){
+ exact(s,['civ','team','color','bot','stock','era',...v>=VERSION2?['start']:[]],'Seat')
+ if(civIndex(s.civ)<0)fail('Seat requires an installed civilization.')
+ int(s.team,0,MAX_TEAMS,'Team');int(s.color,0,MAX_SEATS-1,'Color');bool(s.bot,'Computer seat')
+ if(s.stock!==null)row(s.stock,5,'Starting stock').forEach(n=>int(n,0,100000,'Stock'))
+ if(s.era!==null)int(s.era,0,3,'Seat era')
+ if(v>=VERSION2&&s.start!==null)row(s.start,2,'Start tile').forEach(n0=>int(n0,18,n-19,'Start tile'))
+}
+function metadata(s,v){
+ text(s.name,80,'Scenario name')
+ if(v>=VERSION2){
+  text(s.description,240,'Description',true)
+  if(!Array.isArray(s.tags)||s.tags.length>8)fail('Scenario needs at most eight tags.')
+  s.tags.forEach(t=>text(t,24,'Tag'))
+  if(new Set(s.tags).size!==s.tags.length)fail('Tags must be distinct.')
+ }
+}
+const clone=v=>structuredClone(v)
+export function applyScenario(input,expectedHash,rawOps){
+ let base
+ try{
+  base=canonicalScenario(input)
+  if(typeof expectedHash!=='string'||!HASH.test(expectedHash)||expectedHash!==base.hash)fail('Scenario changed. Revalidate the base before applying edits.')
+ }catch(e){throw new ScenarioTransactionError('base',e.message,null,base?.hash??null)}
+ let ops
+ try{ops=operations(rawOps)}catch(e){throw new ScenarioTransactionError('operations',e.message,null,base.hash)}
+ const s=clone(base.scenario),v=s.version
+ let n=base.n,mask=null,touches=0
+ const has=(version,label)=>{if(v<version)fail(label+' is not available in scenario version '+v+'.')}
+ const xy=(x,y)=>[int(x,1,n-2,'Tile x'),int(y,1,n-2,'Tile y')]
+ const seatIndex=i=>int(i,0,s.seats.length-1,'Seat index')
+ const makeMask=()=>{
+  if(!mask){
+   mask=new Uint8Array(n*n)
+   for(const [x,y,length,k] of s.terrain)mask.fill(brushCode(k),x+y*n,x+y*n+length)
+  }
+  return mask
+ }
+ const flush=()=>{
+  if(!mask)return
+  const runs=[]
+  for(let y=0;y<n;y++)for(let x=0;x<n;){
+   const k=mask[x+y*n]
+   if(!k){x++;continue}
+   let end=x+1;while(end<n&&mask[end+y*n]===k)end++
+   runs.push([x,y,end-x,brushKeys[k-1]]);x=end
+  }
+  s.terrain=runs;mask=null
+ }
+ const authored=()=>!!(mask?mask.some(Boolean):s.terrain.length)||s.resources.length||v>=VERSION2&&(s.removals.length||s.sites.length||s.units.length||s.seats.some(p=>p.start!==null))||v===VERSION4&&s.berths.length
+ const clear=(starts)=>{
+  mask=null;s.terrain=[];s.resources=[]
+  if(v>=VERSION2){s.removals=[];s.sites=[];s.units=[];if(starts)s.seats.forEach(p=>p.start=null)}
+  if(v===VERSION4)s.berths=[]
+ }
+ const resize=(next,seatCountChanged=false)=>{
+  if((next!==n||seatCountChanged)&&authored())fail('Changing map dimensions or seat count requires clearing authored geometry and custom starts first.')
+  if(next!==n){flush();n=next}
+ }
+ const resource=(r,removal=false)=>{
+  row(r,removal?3:4,'Resource row')
+  const [x,y]=xy(r[0],r[1]),kind=choice(r[2],Object.keys(v>=VERSION2?V2_RESOURCES:RESOURCES),'resource kind')
+  return removal?[x,y,kind]:[x,y,kind,int(r[3],1,20000,'Resource stock')]
+ }
+ const spotKey=r=>r[2]+':'+r[3]
+ const atomKey=r=>r[0]+':'+r[2]+':'+r[3]
+ const placement=(r,field)=>{
+  const site=field==='sites',berth=field==='berths',extra=site?v===VERSION4:!berth&&v>=VERSION3
+  row(r,extra?5:4,'Placement row')
+  const i=seatIndex(r[0]),[x,y]=xy(r[2],r[3])
+  const allowed=site?v===VERSION4?V4_SITES:v===VERSION3?ROSTER_SITES:CIVILIAN_SITES:berth?BERTH_UNITS:v===VERSION4?V4_UNITS:v===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS
+  const k=choice(r[1],allowed,'placement kind')
+  if(!extra)return [i,k,x,y]
+  if(site){const turn=int(r[4],0,3,'Quarter turn');if(k!=='airport'&&turn!==0)fail('Only airports support quarter-turn rotation.');return [i,k,x,y,turn]}
+  const group=r[4]
+  if(types[k].squad)int(group,1,MAX_UNITS,'Squad group ID')
+  else if(group!==null)fail('An individual unit must have a null group.')
+  return [i,k,x,y,group]
+ }
+ const append=(field,rows,limit)=>{
+  has(field==='berths'?VERSION4:VERSION2,'Authored '+field)
+  if(!Array.isArray(rows)||!rows.length||s[field].length+rows.length>limit)fail('Too many authored '+field+' or no rows.')
+  const anchors=new Set(s[field].map(spotKey)),out=[]
+  for(const [j,r] of rows.entries()){
+   let value
+   try{value=placement(r,field)}catch(e){fail('Row '+j+': '+e.message)}
+   if(field!=='berths'){
+    const key=spotKey(value);if(anchors.has(key))fail('Row '+j+': authored '+field+' overlap at the same tile.')
+    anchors.add(key)
+   }
+   out.push(value)
+  }
+  if(field==='units'&&v>=VERSION3){
+   const groups=new Map()
+   for(const [i,k,x,y,g] of [...s.units,...out])if(g!==null){
+    const key=i+':'+g,p=groups.get(key)||{kind:k,count:0}
+    if(p.kind!==k||++p.count>types[k].squad)fail('Squad group '+key+' mixes kinds or exceeds its ordinary size.')
+    groups.set(key,p)
+   }
+  }
+  s[field].push(...out)
+ }
+ const removeAnchor=(field,i,x,y)=>{
+  has(field==='berths'?VERSION4:VERSION2,'Authored '+field)
+  seatIndex(i);xy(x,y)
+  const key=i+':'+x+':'+y,at=s[field].findIndex(r=>atomKey(r)===key)
+  if(at<0)fail('No matching authored '+field+' at that owner/tile.')
+  s[field].splice(at,1)
+ }
+ const execute=o=>{
+  if(!plain(o)||typeof o.op!=='string')fail('Operation needs an allowed op name.')
+  switch(o.op){
+   case 'paint':case 'erase_paint':{
+    const paint=o.op==='paint'
+    exact(o,['op','x','y','width','height',...paint?['brush']:[]],'Brush operation')
+    const x=int(o.x,0,n-1,'Brush x'),y=int(o.y,0,n-1,'Brush y'),w=int(o.width,1,n-x,'Brush width'),h=int(o.height,1,n-y,'Brush height')
+    const k=paint?brushCode(choice(o.brush,brushKeys,'brush')):0
+    touches+=w*h;if(touches>MAX_BRUSH_TOUCHES)fail('Transaction exceeds the brush work limit.')
+    const m=makeMask();for(let r=y;r<y+h;r++)m.fill(k,x+r*n,x+r*n+w)
+    return
+   }
+   case 'put_resource':{
+    exact(o,['op','row'],'Put resource')
+    const r=resource(o.row),at=s.resources.findIndex(a=>a[0]===r[0]&&a[1]===r[1])
+    if(at>=0)s.resources[at]=r
+    else{if(s.resources.length>=MAX_RESOURCES)fail('Too many authored resources.');s.resources.push(r)}
+    return
+   }
+   case 'remove_resource':{
+    exact(o,['op','x','y'],'Remove authored resource');const [x,y]=xy(o.x,o.y)
+    const at=s.resources.findIndex(r=>r[0]===x&&r[1]===y)
+    if(at<0)fail('No authored resource at that tile. Generated resources use explicit removal rows.')
+    s.resources.splice(at,1);return
+   }
+   case 'remove_generated':case 'restore_generated':{
+    has(VERSION2,'Generated resource removal');exact(o,['op','row'],'Generated resource operation')
+    const r=resource(o.row,true),at=s.removals.findIndex(a=>a[0]===r[0]&&a[1]===r[1])
+    if(o.op==='remove_generated'){
+     if(s.template.kind==='blank')fail('A blank template has no generated resource rows.')
+     if(at>=0)fail('That generated resource already has a removal row.')
+     if(s.removals.length>=MAX_REMOVALS)fail('Too many generated resource removals.')
+     s.removals.push(r)
+    }else{
+     if(at<0||s.removals[at][2]!==r[2])fail('No matching expected generated-resource removal row.')
+     s.removals.splice(at,1)
+    }
+    return
+   }
+   case 'set_rules':
+    exact(o,['op','changes'],'Set rules');Object.assign(s.rules,clone(changes(o.changes,ruleKeys,'Rule changes')));rules(s.rules);return
+   case 'set_metadata':{
+    exact(o,['op','changes'],'Set metadata')
+    Object.assign(s,clone(changes(o.changes,['name',...v>=VERSION2?['description','tags']:[]],'Metadata changes')));metadata(s,v);return
+   }
+   case 'set_seat':{
+    exact(o,['op','seat','changes'],'Set seat');const i=seatIndex(o.seat)
+    Object.assign(s.seats[i],clone(changes(o.changes,['civ','team','color','bot','stock','era',...v>=VERSION2?['start']:[]],'Seat changes')))
+    seat(s.seats[i],v,n);return
+   }
+   case 'set_seats':{
+    exact(o,['op','seats'],'Set seats')
+    if(!Array.isArray(o.seats)||o.seats.length<2||o.seats.length>MAX_SEATS)fail('Scenario needs 2–12 seats.')
+    const next=dimension(s.template,o.seats);o.seats.forEach(p=>seat(p,v,next))
+    resize(next,o.seats.length!==s.seats.length);s.seats=clone(o.seats);return
+   }
+   case 'set_template':{
+    exact(o,['op','template'],'Set template');template(o.template,v)
+    resize(dimension(o.template,s.seats))
+    s.template=clone(o.template);return
+   }
+   case 'set_triggers':
+    has(VERSION2,'Declarative triggers');exact(o,['op','document'],'Set triggers')
+    s.triggers=o.document===null?null:canonicalScenarioTriggers(typeof o.document==='string'?o.document:JSON.stringify(o.document),s.seats.length).document;return
+   case 'add_sites':case 'add_units':case 'add_berths':{
+    exact(o,['op','rows'],'Add authored rows');const field=o.op.slice(4)
+    append(field,o.rows,field==='sites'?MAX_SITES:field==='units'?MAX_UNITS:MAX_BERTHS);return
+   }
+   case 'remove_site':case 'remove_unit':
+    exact(o,['op','seat','x','y'],'Remove authored placement');removeAnchor(o.op==='remove_site'?'sites':'units',o.seat,o.x,o.y);return
+   case 'remove_group':{
+    has(VERSION3,'Squad group removal');exact(o,['op','seat','group'],'Remove squad group')
+    const i=seatIndex(o.seat),g=int(o.group,1,MAX_UNITS,'Group ID'),length=s.units.length
+    s.units=s.units.filter(r=>r[0]!==i||r[4]!==g);if(s.units.length===length)fail('No matching authored squad group.')
+    return
+   }
+   case 'remove_berth':{
+    has(VERSION4,'Authored berth removal');exact(o,['op','row'],'Remove berth')
+    const r=placement(o.row,'berths'),at=s.berths.findIndex(a=>a.every((n,j)=>n===r[j]))
+    if(at<0)fail('No matching authored berth.')
+    s.berths.splice(at,1);return
+   }
+   case 'clear_berths':{
+    has(VERSION4,'Authored berth removal');exact(o,['op','seat','x','y'],'Clear berths');const i=seatIndex(o.seat);xy(o.x,o.y)
+    const key=i+':'+o.x+':'+o.y;s.berths=s.berths.filter(r=>atomKey(r)!==key);return
+   }
+   case 'clear_authored':
+    exact(o,['op','starts'],'Clear authored geometry');bool(o.starts,'Clear custom starts');if(o.starts)has(VERSION2,'Custom starts');clear(o.starts);return
+   default:fail('Unknown authoring operation: '+o.op.slice(0,80)+'.')
+  }
+ }
+ for(let i=0;i<ops.length;i++)try{execute(ops[i])}catch(e){throw new ScenarioTransactionError('operation',e.message,i,base.hash)}
+ flush()
+ try{return {...canonicalScenario(s),baseHash:base.hash,operationCount:ops.length}}
+ catch(e){throw new ScenarioTransactionError('final',e.message,null,base.hash)}
+}

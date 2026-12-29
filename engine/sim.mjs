@@ -6,6 +6,8 @@ import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} 
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
+import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
+
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
@@ -39,6 +41,9 @@ import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,alpinePlan,alpinePassClear,pine} from './maps.mjs'
+import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
+import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
+import {install as installScenarioTriggers} from './scenario_triggers.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
 // bindings; a world selects its own size whenever it is built or stepped, so
@@ -80,6 +85,7 @@ function yieldsTo(unit,other,tick){
 // How far a squad's soldier may stray from the middle of its squad, in
 // tiles, and how far apart soldiers stand in a squad's block.
 const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1
+export {SQUAD_LEASH}
 // Hand off to individual firing positions this far outside weapon range.
 const FIRING_APPROACH=5
 const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
@@ -99,7 +105,8 @@ function meleePoint(u,t){
 export class World{
  constructor(room,allowGod=false){
  // Online only a room that allows cheats has god mode, for everyone in it.
- this.allowGod=room.victory!=='prosperity'&&(room.code?!!room.cheats:allowGod)
+ this.allowGod=!room.scenario&&room.victory!=='prosperity'&&(room.code?!!room.cheats:allowGod)
+ if(room.scenario)checkScenarioRoom(room)
  useSize(this.n=mapEdge(room))
  this.islands=islandMap(room.map)
  if(room.victory==='wonder'||room.victory==='defend'){
@@ -119,15 +126,18 @@ export class World{
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
  // Match options. Defaults reproduce the original large maps and rules.
  this.pop=clamp(Math.round(+room.pop||POP),25,POP)
- const bases=this.bases=startPoints(room,basepoints,mid)
- const plan=desert(room.map)?desertPlan(room,bases,mid):null
+ const v2=room.scenario?.version>=VERSION2?room.scenario:null
+ const blank=v2?.template.kind==='blank',minimal=v2?.template.opening==='minimal'
+ const generated=startPoints(room,basepoints,mid)
+ const bases=this.bases=v2?scenarioBases(v2,generated,N):generated
+ const plan=!blank&&desert(room.map)?desertPlan(room,bases,mid):null
  for(let j=0;j<N*N;j++){
- const d=terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan)
+ const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  const gatherPace=localHandicaps(room)&&room.mode!==6?gatheringPace(room.gatherPace):100
- const alpine=room.map===ALPINE_PASS?alpinePlan(room,bases,N):null
+ const alpine=!blank&&room.map===ALPINE_PASS?alpinePlan(room,bases,N):null
  if(alpine)frontier.installRidges(this,alpine.ridges)
  const passClear=alpine?(x,y,pad=0)=>alpinePassClear(alpine,x+.5,y+.5,N,pad):null
  room.players.forEach((m,i)=>{
@@ -137,9 +147,12 @@ export class World{
  if(gatherPace!==100)p.gatherPace=gatherPace;else delete p.gatherPace
  if(trait(p,'net'))p.net=new Map()
  p.origin={x:x+.5,y:y+.5}
- p.hq=this.add(i,'hq',x+.5,y+.5);
- this.add(i,'home',x-5,y+1);this.add(i,'camp',x+1.5,y-5.5);this.add(i,'farm',x+6.5,y-.5);this.add(i,'field',x+10.5,y-.5);
- reserve(this,x+6,y-6);p.pad=this.reserves.get(cell(x+6,y-6));p.cuts=new Set()
+ const opening=(k,X,Y)=>v2?scenarioOpeningSite(this,i,k,X,Y):this.add(i,k,X,Y)
+ p.hq=opening('hq',x+.5,y+.5);
+ if(!minimal){opening('home',x-5,y+1);opening('camp',x+1.5,y-5.5);opening('farm',x+6.5,y-.5);opening('field',x+10.5,y-.5);}
+ const reserved=reserve(this,x+6,y-6);p.pad=this.reserves.get(cell(x+6,y-6));p.cuts=new Set()
+ if(v2&&!reserved)throw Error('Seat '+(i+1)+' has no legal starting oil field. Choose another start.')
+ if(minimal)return
  let sources=[];
  for(let [dx,dy,r] of [[-4,6,0],[-5,-4,1],[-1,7,2]]){
  let group=[];
@@ -174,6 +187,7 @@ export class World{
   for(const p of this.players){deploy(this,p);this.recount()}
   for(const u of this.army)applyTier(u,this.players[u.i],types[u.k])
  }
+ if(!blank){
  if(plan)placeDesert(this,plan,N,rand,reserve,bases)
  else if(ringLayout(room)||room.map===RIVER_VALLEY||room.map===ALPINE_PASS){this.kit(bases,rand,passClear);this.scatter(bases,rand,passClear)}
  else for(let i=0;i<Math.round(520*(N/208)**2);i++){
@@ -194,12 +208,13 @@ export class World{
  let X=Math.round(x+(rand()-.5)*Math.sqrt(many)),Y=Math.round(y+(rand()-.5)*Math.sqrt(many));
  if(this.free(X,Y)&&bases.every(([a,b])=>Math.hypot(X-a,Y-b)>20))this.node(X,Y,r)
  }}
+ }
  this.recount();
  if(room.city&&!room.code&&!room.conquest)this.city();
  if((!room.code||room.seats)&&!room.stress)this.options(room)
  if(!room.stress){
   dealHeroes(this.players,room.seed,rng)
-  for(const p of this.players){
+  if(!minimal)for(const p of this.players){
    if(!this.spawn(p.hq,'president'))throw Error('No opening hero exit for seat '+p.id)
   }
   this.recount()
@@ -231,8 +246,11 @@ export class World{
    if(god)this.godMode(p,true)
   }
  }
- frontier.populate(this,alpine)
+ if(blank){this.wild=[];this.cliffs=[];this.wildId=0}
+ else frontier.populate(this,alpine)
  scaleNeutralDeposits(this)
+ if(room.scenario)applyScenarioWorld(this,room.scenario)
+ if(v2?.triggers)installScenarioTriggers(this,JSON.stringify(v2.triggers))
  this.timeline=[];this.interval=300;sample(this)
  }
  // The same outlying resources for every seat on a ring: two woodlines,
@@ -299,13 +317,14 @@ export class World{
   const more=plenty[room.resources]??1
   // The fourth choice is Modern Day with every technology already known.
   const globalStart=clamp(room.era|0,0,3)
-  const overrides=localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
+  const overrides=room.scenario?room.scenario.seats.map(s=>s.era??-1):localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
   for(const p of this.players){
    const start=overrides[p.id]>=0?overrides[p.id]:globalStart,era=Math.min(2,start)
    if(room.deathMatch)p.stock.fill(50000)
    else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
    const handicap=localHandicaps(room)&&Array.isArray(room.handicaps)?handicapPercent(room.handicaps[p.id]):100
    if(handicap!==100)p.stock=p.stock.map(v=>Math.round(v*handicap/100))
+   if(room.scenario&&room.scenario.seats[p.id].stock!==null)p.stock=room.scenario.seats[p.id].stock.slice()
    if(era>p.era){
     setEpoch(p,era)
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
@@ -2299,6 +2318,7 @@ export class World{
  if(this.prosperity)prosperity.settle(this)
  if(!live.length)this.win=-2
  else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
+ if(this.scenarioTriggers&&this.win===-1)advanceScenarioTriggers(this)
  if(this.win!==-1||this.tick%this.interval===0)sample(this)
  }
 }
