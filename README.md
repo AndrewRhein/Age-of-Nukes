@@ -443,6 +443,8 @@ godot --headless -- --test=market
 
 The benchmark orders four armies of 500 through two crossings for 180 simulation steps. Compare mean, p95, maximum, steps over 100 ms, commands, heap use and combat activity on the same machine. It excludes rendering and networking. Pass another copy of `engine/sim.mjs` as the first argument for a baseline.
 
+For a civilian hauling comparison, run `node tools/city_haul_benchmark.mjs [baseline-engine-directory]` with Node 22.17. The synthetic city has four 500-worker crews and 80 collection depots; it measures the real cargo-to-depot assignment and neighboring unload branches or route searches, including a recount and candidate rebuilds after owned-array replacement. An unchanged engine directory provides alternating paired CPU measurements and exact serialized World-state comparisons after every batch. It excludes movement across a full harvest cycle, rendering, networking and FPS. Run `node tools/drop_candidates_test.mjs` for same-tick construction, eligibility, destruction, retry, ownership and save/clone regression checks.
+
 For graphical checks, set IT_CAPTURE to an existing absolute directory and run `godot -- --test=panel`, `godot -- --test=wide` or `godot -- --test=roster` with a display. The 2,000-unit scenario starts with four armies of 500. It bypasses the normal population cap and serves as a stress test. It does not establish a frame rate on any particular PC.
 
 ## Windows packaging
