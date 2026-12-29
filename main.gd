@@ -50,6 +50,7 @@ const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
+const Hotkeys=preload("res://hotkeys.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
@@ -58,6 +59,10 @@ const SeatAiTargets=preload("res://seat_ai_targets.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
 var terrain_surface="auto"
+var key_bindings=Hotkeys.defaults()
+var hotkey_draft={}
+var hotkey_capture=""
+var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
 var high_contrast_health=false
 var session={}
@@ -810,6 +815,7 @@ func resize():
  elif page=="share_setup":share_setup_ui()
  elif page=="handicaps":handicaps_ui()
  elif page=="options":options_ui()
+ elif page=="hotkeys":hotkeys_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
   move_camera()
@@ -1186,6 +1192,7 @@ func load_profile():
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
+ key_bindings=Hotkeys.read(cfg)
  set_health_contrast(HealthDisplay.read(cfg))
  vis.load_models(cfg)
 func save_profile():
@@ -1195,6 +1202,7 @@ func save_profile():
  cfg.set_value("options","sound",sound)
  cfg.set_value("options","group_strip_open",group_strip_open)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
+ Hotkeys.write(cfg,key_bindings)
  HealthDisplay.write(cfg,high_contrast_health)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
@@ -1486,32 +1494,35 @@ func options_ui():
  clear()
  var w=560.
  var x=size.x*.5-w*.5
- var y=size.y*.5-226
+ var y=size.y*.5-240
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
- y+=76
+ y+=60
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=48
+ y+=43
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=48
+ y+=43
  label("Ground appearance",x+40,y,220,38,17,LIGHT)
  var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
  ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
- y+=48
+ y+=43
  label("Health bars",x+40,y,220,38,17,LIGHT)
  var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
   set_health_contrast(i==1)
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
- y+=48
+ y+=43
+ label("Keyboard shortcuts",x+40,y,220,38,17,LIGHT)
+ button("Edit hotkeys…",x+280,y,220,38,open_hotkeys)
+ y+=43
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=48
+ y+=43
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
@@ -1521,7 +1532,84 @@ func options_ui():
   profile.seatWorkers={}
   save_profile()
   options_ui())
- menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
+ menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
+
+func hotkey_bindings()->Dictionary:
+ return key_bindings
+
+func open_hotkeys():
+ hotkey_draft=Hotkeys.normalized(key_bindings)
+ hotkey_capture=""
+ hotkeys_ui()
+
+func hotkeys_ui():
+ page="hotkeys"
+ clear()
+ var x=size.x*.5-338
+ var y=size.y*.5-253
+ heading("Keyboard shortcuts",x,y,676,42,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Choose a row, then press a replacement key or chord.",x+16,y+52,644,26,16,LIGHT)
+ label("F12–F24 or Alt + a safe letter; Ctrl + letter for hero/workforce.",x+16,y+80,644,26,14,FADE)
+ label("Number groups, camera keys and command-grid letters remain reserved.",x+16,y+105,644,24,13,FADE)
+ for i in Hotkeys.ACTIONS.size():
+  var action=Hotkeys.ACTIONS[i]
+  var row=y+149+i*49
+  label(Hotkeys.NAMES[action],x+18,row,268,37,16,LIGHT)
+  var chord=Hotkeys.chord_text(hotkey_draft[action])
+  button("Press a key…" if hotkey_capture==action else chord,x+300,row,180,37,begin_hotkey_capture.bind(action))
+  var reset=button("Default",x+492,row,154,37,reset_hotkey.bind(action))
+  reset.disabled=hotkey_draft[action]==Hotkeys.DEFAULTS[action]
+ hotkey_feedback=label("Modifiers follow the HQ, idle and production key families.",x+18,y+400,644,28,14,GOLD)
+ button("Reset all",x+18,y+449,144,44,reset_hotkeys)
+ button("Cancel",x+328,y+449,144,44,cancel_hotkeys)
+ button("Save hotkeys",x+484,y+449,162,44,save_hotkeys,true)
+
+func begin_hotkey_capture(action):
+ hotkey_capture=action
+ hotkeys_ui()
+ hotkey_feedback.text="Press the replacement chord, or Esc to cancel capture."
+
+func reset_hotkey(action):
+ hotkey_draft[action]=Hotkeys.DEFAULTS[action].duplicate()
+ hotkey_capture=""
+ hotkeys_ui()
+
+func reset_hotkeys():
+ hotkey_draft=Hotkeys.defaults()
+ hotkey_capture=""
+ hotkeys_ui()
+
+func cancel_hotkeys():
+ hotkey_capture=""
+ hotkey_draft={}
+ options_ui()
+
+func save_hotkeys():
+ hotkey_capture=""
+ key_bindings=Hotkeys.normalized(hotkey_draft)
+ hotkey_draft={}
+ save_profile()
+ options_ui()
+
+func capture_hotkey(e:InputEventKey):
+ if not e.pressed or e.echo:return
+ if e.keycode==KEY_ESCAPE:
+  if hotkey_capture!="":
+   hotkey_capture=""
+   hotkeys_ui()
+  else:cancel_hotkeys()
+  return
+ if hotkey_capture=="":return
+ # Do not turn a modifier pressed before its letter into a binding.
+ if e.keycode in [KEY_CTRL,KEY_SHIFT,KEY_ALT,KEY_META]:return
+ var result=Hotkeys.capture(hotkey_draft,hotkey_capture,e)
+ if result.has("error"):
+  hotkey_feedback.text=result.error
+  return
+ hotkey_draft[hotkey_capture]=result.value
+ hotkey_capture=""
+ hotkeys_ui()
+ hotkey_feedback.text="Draft updated. Save hotkeys to apply."
 
 # ---------------------------------------------------------------- match lobby
 # One full-screen lobby for a solo match and for a room people are gathering
@@ -3277,6 +3365,7 @@ func order(pt,id):
  attack=false
 func _unhandled_input(e):
  if is_instance_valid(guide):return
+ if page=="hotkeys":return
  if page=="share_setup":
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
   return
@@ -3328,20 +3417,24 @@ func _unhandled_input(e):
    elif (selected or survey) and not showing_menu:selected=[];survey=0;refresh()
    else:menu()
    return
-  if e.keycode==KEY_H and over() and not showing_menu:
+  if Hotkeys.matches(self,"hq",e) and over() and not showing_menu:
    if e.ctrl_pressed and state.win==-1:visit_objective()
    else:headquarters()
    return
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
-  if e.keycode==KEY_H and e.ctrl_pressed and visit_objective():return
+  if Hotkeys.matches(self,"hq",e) and e.ctrl_pressed and visit_objective():return
   if deck.hotkey(e):return
-  match e.keycode:
+  var action_key=e.keycode
+  if Hotkeys.matches(self,"hq",e):action_key=KEY_H
+  elif Hotkeys.matches(self,"idle",e):action_key=KEY_I
+  elif action_key in [KEY_H,KEY_I]:action_key=0
+  match action_key:
    KEY_SPACE,KEY_P:flip()
    KEY_H:headquarters()
-   KEY_X:set_place("");attack=true
    KEY_I:select_all("idle")
+   KEY_X:set_place("");attack=true
    KEY_O:show_vision=not show_vision
    KEY_B:select_all("workers")
    KEY_G:select_all("army")
@@ -3451,6 +3544,10 @@ func finish_drag(e):
 
 func _input(e):
  if is_instance_valid(guide):return
+ if page=="hotkeys" and e is InputEventKey and (hotkey_capture!="" or e.keycode==KEY_ESCAPE):
+  capture_hotkey(e)
+  get_viewport().set_input_as_handled()
+  return
  # Buttons light up under the pointer and answer keys at once.
  if not e is InputEventMouseMotion or deck and deck.tree_open or mouse.y<34. or mouse.y>=size.y-panel_y-40. or e.position.y>=size.y-panel_y-40.:dash_age=1.
  # Buttons keep pointer movement to themselves, so a drag reads it here.
@@ -3682,7 +3779,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading","setup","options","presets","share_setup","handicaps"]:
+ if page in ["home","lobby","loading","setup","options","presets","share_setup","handicaps","hotkeys"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
@@ -3700,6 +3797,9 @@ func paint():
   elif page=="handicaps":
    box(0,0,size.x,size.y,Color("050b12a8"))
    lobby_panel(Rect2(size.x*.5-340,size.y*.5-240,680,480))
+  elif page=="hotkeys":
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   lobby_panel(Rect2(size.x*.5-346,size.y*.5-260,692,520))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
    var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)

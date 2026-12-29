@@ -1,4 +1,5 @@
 extends RefCounted
+const Hotkeys=preload("res://hotkeys.gd")
 const WorkerBoard=preload("res://worker_board.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
@@ -100,7 +101,7 @@ func workers_available():
  return not g.watch.on() and not g.over()
 
 func key(e):
- if e.keycode==KEY_B and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
+ if Hotkeys.matches(g,"workforce",e):
   if workers_available():toggle("workers")
   return true
  if e.keycode==KEY_ESCAPE and page:
@@ -354,7 +355,7 @@ func worker_panel():
   else:label("—",xx+col-137,yy+24,113,DIM)
  if groups[WorkerBoard.ALL]:
   button(Rect2(x,y+318,155,26),"Select all field workers",["worker_select",WorkerBoard.ALL],false,12)
- label("Local view only • Ctrl+B or Esc closes",x+172,y+336,w-172,DIM,13)
+ label("Local view only • %s or Esc closes"%Hotkeys.label(g,"workforce"),x+172,y+336,w-172,DIM,13)
 
 func panel():
  if page=="workers":
@@ -458,11 +459,11 @@ func graph(x,y):
 func help(x,y):
  var lines=[
   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
-  ["FIND","H HQ • I idle worker • Shift+I all idle • Ctrl+I blocked • Ctrl+B workforce • F7 hero."],
+  ["FIND","%s HQ • %s idle • %s all idle • %s blocked • %s workforce • %s hero."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL),Hotkeys.label(g,"workforce"),Hotkeys.label(g,"hero")]],
   ["GROUPS","Ctrl+number or Ctrl-click saves. Shift adds. Double-tap centers. Right-click a group slot clears."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
-  ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 research. F5 nation. F8 projects; Shift+F8 waiting; Ctrl+F8 idle facilities."],
+  ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 research. F5 nation. %s projects; %s waiting; %s idle facilities."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]],
   ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows players and resource gifts."],

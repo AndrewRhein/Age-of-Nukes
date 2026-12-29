@@ -9,6 +9,7 @@ const GOLD=Color("efcf91")
 const BRASS=Color("a28a5c")
 const BLACK=Color("0e1517")
 const IVORY=Color("f4ecda")
+const Hotkeys=preload("res://hotkeys.gd")
 const HealthDisplay=preload("res://health_display.gd")
 const GREEN=Color("6dbf52")
 const RED=Color("a33023")
@@ -805,7 +806,7 @@ func actions():
   var k=slots[j]
   var r=Rect2(18+53*(j%5),top+36+int(j/5)*44,50,41)
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
-  var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":"H","idle":"I","clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")
+  var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":Hotkeys.label(g,"hq"),"idle":Hotkeys.label(g,"idle"),"clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
   if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS:hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
@@ -825,7 +826,7 @@ func actions():
   frame(r,over,active)
   icon(k,r.grow(-2),faction,disabled!="" and not installed)
   if hot:
-   var ww=23 if hot.length()>1 else 13
+   var ww=mini(48,hot.length()*6+4) if hot.length()>3 else 23 if hot.length()>1 else 13
    rect(r.position.x+1,r.end.y-14,ww,13,Color("0a141ae6"))
    center(hot,r.position.x+1,r.end.y-3,ww,10,GOLD if active else IVORY)
   if installed and wing.left>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(wing.left)/maxf(1.,wing.total),BLACK,GOLD)
@@ -934,7 +935,7 @@ func overview():
  for i in 4:
   var k=["workers","idle","army","production"][i]
   var r=Rect2(x+i*gap,y+52,gap-4,36)
-  if pressable(r,["do",k],["info",NAMES[k],HINTS[k]]):box(r,Color("f7eac08a"))
+  if pressable(r,["do",k],["info",NAMES[k],navigation_hint(k)]):box(r,Color("f7eac08a"))
   icon(k,Rect2(r.position+Vector2(1,4),Vector2(28,28)))
   txt(str(values[i]),r.position.x+36,y+77,19,INK,48)
   right(["Workers","Idle","Army","Active"][i],r.position.x+65,y+76,gap-78,13,FAINT)
@@ -946,7 +947,7 @@ func overview():
  list+=installations
  if list:
   txt("%d waiting"%held.size() if held else "In progress",x,y+115,17,RED if held else INK,101,TITLE)
-  txt("F8 to locate",x,y+138,12,FAINT,100)
+  txt(Hotkeys.label(g,"production")+" to locate",x,y+138,12,FAINT,100)
   for j in mini(list.size(),int((room-112)/51.)):
    var u=list[j]
    var wing=site_district(u) if j>=ordinary_count else {}
@@ -1420,7 +1421,7 @@ func tooltip(fields):
   return
  var k=fields[0]
  var detailed=db.types.has(k)
- var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,HINTS.get(k,""))
+ var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
  if k in CIVIC_POWERS and g.state.has("civic"):
   var civics=g.state.civic
   message+="  ·  +%d/min"%civics.rate
@@ -1776,7 +1777,7 @@ func hero_card(rectangle):
   hint="Rebuild your headquarters to train a replacement."
  if status=="field" and rank:
   hint+="  ·  "+hero_stewardship(rank)+(" (paused)" if not rank.get("active",false) else "")
- var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   F7"
+ var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   "+Hotkeys.label(g,"hero")
  var hot=pressable(rectangle,["do","hero"],["info",heading,hint])
  frame(rectangle,hot,status=="field" and int(info.focus) in g.selected)
  var portrait=Rect2(rectangle.position+Vector2(3,2),Vector2(23,23))
@@ -1790,7 +1791,7 @@ func hero_card(rectangle):
   center("L%d"%int(rank.level),portrait.position.x,portrait.position.y+21,15,9,GOLD)
  var text_x=rectangle.position.x+27
  var width=rectangle.size.x-30
- center("F7",text_x,rectangle.position.y+12,width,10,IVORY)
+ center(Hotkeys.label(g,"hero"),text_x,rectangle.position.y+12,width,10,IVORY)
  center(caption,text_x,rectangle.position.y+23,width,10,color)
  if health:health_bar(Rect2(rectangle.position+Vector2(3,25),Vector2(rectangle.size.x-6,4)),float(info.hp)/maxf(1.,info.max))
 
@@ -1811,6 +1812,15 @@ func focus_hero():
   flash("Rebuild HQ to train a replacement hero." if info.status=="lost" and not id else "Hero location unavailable. Try again shortly.")
  return true
 
+func navigation_hint(k):
+ if k=="production":
+  return "%s cycles projects. Shift-click or %s locates waiting queues. %s locates idle facilities."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
+ if k=="idle":
+  return "%s: next idle worker. %s: select all idle workers. %s: blocked routes."%[Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL)]
+ if k=="homebase":
+  return "Select headquarters and center the camera: "+Hotkeys.label(g,"hq")+"."
+ return HINTS.get(k,"")
+
 func map_controls():
  var y=top
  draw_scores()
@@ -1820,11 +1830,11 @@ func map_controls():
  for entry in nav:
   var k=entry[0]
   var r=Rect2(x1+entry[1],y+entry[2],35,35)
-  var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else "Production   ·   F8" if k=="production" else NAMES[k]
-  var help=HINTS[k]
+  var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else "Production   ·   "+Hotkeys.label(g,"production") if k=="production" else NAMES[k]
+  var help=navigation_hint(k)
   if k=="homebase":
-   tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
-   help=g.desk.victory_help()
+   tiptext="Headquarters   ·   %s   ·   %d producers"%[Hotkeys.label(g,"hq"),g.state.producers]
+   help=g.desk.victory_help()+"  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)+": visit objective."
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
   icon(k,r.grow(-4))
@@ -1880,8 +1890,8 @@ func locate_production(mode):
   else:flash("No production in progress")
 
 func hotkey(e):
- if e.keycode==KEY_F7:return focus_hero()
- if e.keycode==KEY_F8 and not e.alt_pressed:
+ if Hotkeys.matches(g,"hero",e):return focus_hero()
+ if Hotkeys.matches(g,"production",e):
   locate_production("idle" if e.ctrl_pressed else "waiting" if e.shift_pressed else "active")
   return true
  if e.keycode==KEY_TAB and unit and (unit[1]=="worker" or engineering):
@@ -1889,12 +1899,15 @@ func hotkey(e):
   if engineering and page<2:page=2
   g.set_place("")
   return true
- if e.ctrl_pressed and e.keycode==KEY_I:
-  activate("stalled",e.shift_pressed)
-  return true
+ if Hotkeys.matches(g,"idle",e):
+  if e.ctrl_pressed:
+   activate("stalled",e.shift_pressed)
+   return true
+  if not e.alt_pressed or not Hotkeys.is_default(g,"idle"):
+   activate("idle",e.shift_pressed)
+   return true
  if e.ctrl_pressed or e.alt_pressed or e.keycode<KEY_A or e.keycode>KEY_Z:return false
  var key=String.chr(e.keycode)
- if key=="I":activate("idle",e.shift_pressed);return true
  if not shortcuts.has(key):return false
  activate(shortcuts[key],e.shift_pressed)
  return true
@@ -2176,7 +2189,7 @@ func top_strip():
   var width=93 if j<4 else 138 if j==4 else 105
   var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
-  var details="%d slots reserved. Click to select all workers. Ctrl-click or Ctrl+B: workforce dashboard."%s.pending
+  var details="%d slots reserved. Click to select all workers. Ctrl-click or %s: workforce dashboard."%[s.pending,Hotkeys.label(g,"workforce")]
   if j==3:
    details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
    if s.breaks:details="%d pipeline gaps   ·   Shift-click to locate. Right-click a gap with builders to repair."%s.breaks.size()
@@ -2210,7 +2223,7 @@ func top_strip():
  for u in production:
   if u[18][0][1]<=0:waiting+=1
  var clock=int(s.tick/10)
- var list=[["idle",str(idle.size()),54,"idle","I   ·   Next idle worker    Shift+I   ·   Select all idle workers"],["production",str(total),56,"production","Production   ·   F8"+("   ·   %d waiting"%waiting if waiting else "")],["timer","%02d:%02d"%[int(clock/60),clock%60],86,"clock","Elapsed match time"]]
+ var list=[["idle",str(idle.size()),54,"idle","%s   ·   Next idle worker    %s   ·   Select all idle workers"%[Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT)]],["production",str(total),56,"production","Production   ·   "+Hotkeys.label(g,"production")+("   ·   %d waiting"%waiting if waiting else "")],["timer","%02d:%02d"%[int(clock/60),clock%60],86,"clock","Elapsed match time"]]
  if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,"","Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,"","Change speed"]])
  list.append(["menu","Menu",62,"","Game menu   ·   Esc"])
  # Keep the warning beside the idle count only while routes are blocked.
@@ -2218,16 +2231,16 @@ func top_strip():
   var spare=w-5-r.end.x
   for entry in list:spare-=entry[2]+3
   if spare>=56:
-   list.push_front(["stalled","! "+str(stalled.size()),52,"","Blocked routes    Ctrl+I   ·   Locate    Shift-click   ·   Select all"])
+   list.push_front(["stalled","! "+str(stalled.size()),52,"","Blocked routes    %s   ·   Locate    Shift-click   ·   Select all"%Hotkeys.label(g,"idle",Hotkeys.CTRL)])
   else:
-   list[0][4]+="    ·    %d blocked (Ctrl+I)"%stalled.size()
+   list[0][4]+="    ·    %d blocked (%s)"%[stalled.size(),Hotkeys.label(g,"idle",Hotkeys.CTRL)]
  var xx=w-5
  for i in range(list.size()-1,-1,-1):
   var entry=list[i]
   xx-=entry[2]+3
   var rr=Rect2(xx,2,entry[2],25)
   var action=entry[0]
-  var over=pressable(rr,["do",action],["info",entry[4],HINTS.get(action,"")])
+  var over=pressable(rr,["do",action],["info",entry[4],navigation_hint(action)])
   box(rr,Color("44514b") if over else Color("732d21") if action=="stalled" or (action=="production" and waiting) else Color("182527"))
   border(rr,GOLD if over else Color("87734d"))
   var pad=0
