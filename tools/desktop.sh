@@ -76,6 +76,8 @@ node tools/scenario_templates_test.mjs
 node tools/scenario_templates_bridge_test.mjs
 node tools/scenario_lint_test.mjs
 node tools/scenario_lint_bridge_test.mjs
+node tools/scenario_region_copy_test.mjs
+node tools/scenario_region_copy_bridge_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs

@@ -205,9 +205,12 @@ export function applyScenario(input,expectedHash,rawOps){
    if(s.resources.length+deposits.length>MAX_RESOURCES)fail('Too many authored resources after copying region.')
   }
   const assets=(field,allowed)=>{
+   const occupied=new Set(s[field].map(spotKey))
    return s[field].filter(r=>allowed.includes(r[1])&&within(r[2],r[3])).map(r=>{
     if(!owners.has(r[0]))fail('Copying civilian assets requires an explicit mapping for source seat '+(r[0]+1)+'.')
-    const [x,y]=project(r[2],r[3])
+    const [x,y]=project(r[2],r[3]),key=x+':'+y
+    if(occupied.has(key))fail('Authored '+field+' overlap at destination tile ('+x+', '+y+').')
+    occupied.add(key)
     // Eligible civilian unit group is always null; V4 eligible civilian
     // site turn is always zero. Preserve exact versioned row suffix.
     return [owners.get(r[0]),r[1],x,y,...r.slice(4)]
