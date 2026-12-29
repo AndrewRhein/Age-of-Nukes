@@ -1663,12 +1663,10 @@ func ask_preview(map,map_size,teams):
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
  var terrain_style=Ground.style(p,terrain_surface)
- preview_n=int(p.n)
- var img=Image.create_empty(preview_n,preview_n,false,Image.FORMAT_RGBA8)
- for i in raw.size():
-  var t=raw[i]
-  var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else terrain_style[2] if t<=150 else terrain_style[1]
-  img.set_pixel(i%preview_n,i/preview_n,c)
+ var n=int(p.n)
+ var img=Ground.preview(raw,n,terrain_style)
+ if not img:return
+ preview_n=n
  preview_tex=ImageTexture.create_from_image(img)
  preview_bases=p.bases
  hud.queue_redraw()
