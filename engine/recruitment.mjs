@@ -29,8 +29,8 @@ export function count(w,seat){
 function blocked(w,u,p,totals){
  if(p.dead||p.forfeit)return 'Player unavailable'
  if(p.god)return 'Paused in God mode'
- if(totals.workers+totals.queued>=target(u))return 'Worker target reached'
  if(u.q.length)return u.q[0].left<=0?'Waiting for queue exit':'Waiting for existing orders'
+ if(totals.workers+totals.queued>=target(u))return 'Worker target reached'
  if(!w.orders(u).includes('worker')||requirement(p,types.worker,types)||w.limitReason(p,'worker'))return 'Worker unavailable'
  if(p.used+p.pending+(types.worker.pop||1)>p.cap)return 'Population full'
  if(price(p,'worker').some((cost,i)=>cost>p.stock[i]))return 'Waiting for resources'
