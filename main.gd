@@ -2962,6 +2962,8 @@ var rim_zoom=0.
 # or health bars. Only use members in the current visibility snapshot.
 func squad_rings():
  var rings=[]
+ # A queued CanvasItem draw can run after leave() clears the match.
+ if not session.has("seat"):return rings
  var extra={}
  if units.has(hover) and squad_of(units[hover]) and hover not in selected:
   extra[Vector2i(int(units[hover][2]),squad_of(units[hover]))]=true

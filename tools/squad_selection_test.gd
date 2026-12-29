@@ -144,6 +144,15 @@ func run():
  g.hover=2
  check_outline(g,[Vector3(10,0,10),Vector3(12,0,10)])
  check(not g.selected,"Hover changed selection")
+ # A draw already queued before leaving a match can run after session
+ # is cleared. No stale selection/hover may read ownership or draw.
+ var active_session=g.session
+ g.session={}
+ g.selected=[1,7,6]
+ g.hover=2
+ check(g.squad_rings().is_empty(),"Squad outline survived leaving the match")
+ g.session=active_session
+ g.selected=[]
  g.hover=-1
  g.choose(Vector2(2,0))
  check(g.selected==[2,1],"Click should preserve the first pick and expand only friendly members")
