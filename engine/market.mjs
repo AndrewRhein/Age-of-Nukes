@@ -7,6 +7,7 @@ import {trait} from './doctrine.mjs'
 
 export const LOT=100
 export const RESERVE_LEVELS=[0,500,1000,2000,5000]
+export const DEFAULT_CASH_FLOOR=1000
 export const RESERVE_INTERVAL=50 // one lot per good per five simulated seconds
 export const GOODS=[0,1,2,3] // Food, Timber, Steel, Oil
 // Money per 100 units with nobody trading.
@@ -62,13 +63,32 @@ export function recover(m){
 export function cycleReserve(p,r){
  if(!GOODS.includes(r))return
  const levels=p.marketReserve??=Array(4).fill(0)
- levels[r]=RESERVE_LEVELS[(RESERVE_LEVELS.indexOf(levels[r])+1)%RESERVE_LEVELS.length]
+ levels[r]=nextLevel(levels[r])
+ if(levels[r]&&p.marketRestock)p.marketRestock[r]=0
+}
+const nextLevel=value=>RESERVE_LEVELS[(RESERVE_LEVELS.indexOf(value)+1)%RESERVE_LEVELS.length]
+export function cycleRestock(p,r){
+ if(!GOODS.includes(r))return
+ const levels=p.marketRestock??=Array(4).fill(0)
+ levels[r]=nextLevel(levels[r])
+ if(levels[r]&&p.marketReserve)p.marketReserve[r]=0
+}
+export function cycleCashFloor(p){
+ p.marketCashFloor=nextLevel(p.marketCashFloor??DEFAULT_CASH_FLOOR)
+}
+// Legacy saves have no buy policy or cash floor. If an imported save has
+// conflicting or malformed values, keep valid sales and clear conflicts.
+export function sanitizePolicy(p){
+ const levels=a=>GOODS.map(r=>RESERVE_LEVELS.includes(a?.[r])?a[r]:0)
+ if(p.marketReserve!==undefined)p.marketReserve=levels(p.marketReserve)
+ if(p.marketRestock!==undefined)p.marketRestock=levels(p.marketRestock).map((v,r)=>p.marketReserve?.[r]?0:v)
+ if(p.marketCashFloor!==undefined&&!RESERVE_LEVELS.includes(p.marketCashFloor))p.marketCashFloor=DEFAULT_CASH_FLOOR
 }
 export function sellSurplus(w){
  if(w.tick%RESERVE_INTERVAL!==0)return
  for(const p of w.players){
   if(p.dead||p.forfeit||p.god||!p.marketReserve?.some(Boolean))continue
-  if(!w.owned.some(a=>a.i===p.id&&a.k==='market'&&a.hp>0&&!a.build))continue
+  if(!hasMarket(w,p))continue
   for(const r of GOODS){
    const reserve=p.marketReserve[r]
    if(reserve>0&&p.stock[r]>=reserve+LOT)trade(w.market,p,r,true)
@@ -76,8 +96,29 @@ export function sellSurplus(w){
  }
 }
 
-// What every client sees: the price for one lot and the trend against base.
-export function view(m,p){
+const hasMarket=(w,p)=>w.owned.some(a=>a.i===p.id&&a.k==='market'&&a.hp>0&&!a.build&&!a.plan)
+
+// Purchases use the same market as manual transactions. Process after the
+// established standing sales, in stable seat and resource order. Cash
+// is checked afresh before every lot; several enabled goods cannot spend
+// the same Money twice. A corrupt/legacy conflicting policy favors sale.
+export function buyShortages(w){
+ if(w.tick%RESERVE_INTERVAL!==0)return
+ for(const p of w.players){
+  if(p.dead||p.forfeit||p.god||!p.marketRestock?.some(Boolean)||!hasMarket(w,p))continue
+  const floor=p.marketCashFloor??DEFAULT_CASH_FLOOR
+  for(const r of GOODS){
+   const target=p.marketRestock[r]
+   if(!(target>0)||p.marketReserve?.[r]>0||p.stock[r]>=target)continue
+   if(p.stock[MONEY]-quote(w.market,r).buy>=floor)trade(w.market,p,r,false)
+  }
+ }
+}
+
+// Quotes are public. The standing policies are only for the local seat.
+export function view(m,p,privatePolicy=true){
  return {lot:LOT,buy:GOODS.map(r=>quote(m,r).buy),sell:GOODS.map(r=>proceeds(p,quote(m,r).sell)),
-  trend:GOODS.map(r=>Math.round(m.price[r]/BASE[r]*100)),reserve:p?.marketReserve?.slice()??[0,0,0,0]}
+  trend:GOODS.map(r=>Math.round(m.price[r]/BASE[r]*100)),
+  ...(privatePolicy?{reserve:p?.marketReserve?.slice()??[0,0,0,0],restock:p?.marketRestock?.slice()??[0,0,0,0],
+   cashFloor:p?.marketCashFloor??DEFAULT_CASH_FLOOR}:{})}
 }

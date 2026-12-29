@@ -24,13 +24,15 @@ class Game:
  var state={"market":{"lot":100,"buy":[100,200,300,400],"sell":[90,180,270,360],"trend":[100,101,102,103],"reserve":[500,0,2000,0]}}
  var mouse=Vector2(-1,-1)
  var sent=[]
+ var units={}
  func own(u):return u[2]==0
  func send(packet):sent.append(packet)
 func _init():
  var g=Game.new()
  var deck=Deck.new(g)
  var u=[]
- u.resize(37);u[0]=25;u[2]=0;u[18]=[]
+ u.resize(37);u[0]=25;u[1]="market";u[2]=0;u[7]=200;u[9]=0;u[18]=[]
+ g.units[25]=u
  deck.market_panel(u,0,0,350)
  if deck.buttons.size()!=4:printerr("Missing four reserve buttons");quit(1);return
  var event=InputEventMouseButton.new()

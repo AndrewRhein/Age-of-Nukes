@@ -948,6 +948,11 @@ func single(u):
  var friendly=g.own(u)
  var detail=x+minf(246.,room*.385)
  var width=x+room-detail
+ # At small resolutions the ordinary portrait/details split leaves too
+ # little space for both standing policy columns. Use one compact card.
+ if friendly and u[1]=="market" and not u[9] and not g.watch.on() and g.state.get("market",{}).has("restock") and width-9<310.:
+  market_panel(u,x,y,room,true)
+  return
  var r=Rect2(x,y+50,86,82)
  var command_cargo=g.carries_command_tank(u)
  var hint="Click to center the camera."
@@ -1004,37 +1009,64 @@ func single(u):
   stats(u,detail,y,width,civ,friendly)
 
 # Live prices for one lot, shared by every player in the match.
-func market_panel(u,x,y,w):
+func market_panel(u,x,y,w,compact=false):
  var m=g.state.market
- txt("Market prices",x,y+27,20,INK,w*.6,TITLE)
- right("per %d   ·   Money"%int(m.lot),x+w*.5,y+26,w*.5,12,FAINT)
- var auto=g.own(u) and not g.watch.on()
- var cols=[x+22,x+w*.36,x+w*.53,x+w*.70] if auto else [x+30,x+w*.42,x+w*.64,x+w*.86]
- if auto:txt("Reserve",x+w*.82,y+46,11,FAINT,w*.18)
- txt("Buy",cols[1],y+46,11,FAINT,w*.2)
- txt("Sell",cols[2],y+46,11,FAINT,w*.2)
- txt("Trend",cols[3]-8,y+46,11,FAINT,w*.2)
+ var auto=g.own(u) and not g.watch.on() and not u[9] and not g.state.get("dead",false) and g.state.get("win",-1)==-1
+ var buying=auto and m.has("restock")
+ var title="Market · %d"%int(m.lot) if buying else "Market prices"
+ if compact:
+  var jump=Rect2(x,y+7,w*.55,28)
+  pressable(jump,["jump",int(u[0])],["info","Market","%d / %d HP. Click to center the camera."%[int(u[7]),int(u[8])]])
+  health_bar(Rect2(x,y+31,w*.50,4),float(u[7])/maxf(1.,u[8]))
+ txt(title,x,y+27,20,INK,w*.55,TITLE)
+ if buying:
+  var cash=int(m.get("cashFloor",1000))
+  var bounds=Rect2(x+w-122,y+9,122,24)
+  var over=pressable(bounds,["marketFloor",int(u[0])],["info","Auto-buy Money floor","Click: 0 / 500 / 1k / 2k / 5k. Automatic purchases leave this much Money. Manual trades are unchanged."])
+  frame(bounds,over)
+  center("Keep %d Money"%cash,bounds.position.x,y+25,bounds.size.x,11,GOLD)
+ else:right("per %d   ·   Money"%int(m.lot),x+w*.5,y+26,w*.5,12,FAINT)
+ var cols=[x+22,x+w*.26,x+w*.40,x+w*.54] if buying else [x+22,x+w*.36,x+w*.53,x+w*.70] if auto else [x+30,x+w*.42,x+w*.64,x+w*.86]
+ if buying:
+  txt("Auto sell",x+w*.65,y+46,11,FAINT,w*.17)
+  txt("Auto buy",x+w*.83,y+46,11,FAINT,w*.17)
+ elif auto:txt("Reserve",x+w*.82,y+46,11,FAINT,w*.18)
+ txt("Buy",cols[1],y+46,11,FAINT,w*.13 if buying else w*.2)
+ txt("Sell",cols[2],y+46,11,FAINT,w*.13 if buying else w*.2)
+ txt("Trend",cols[3]-8,y+46,11,FAINT,w*.15 if buying else w*.2)
  for r in 4:
   var yy=y+52+r*21
   symbol(r,Rect2(x,yy,19,19))
   txt(["Food","Timber","Steel","Oil"][r],cols[0],yy+15,13,INK,cols[1]-cols[0]-4)
-  txt(str(int(m.buy[r])),cols[1],yy+15,14,INK,w*.2)
-  txt(str(int(m.sell[r])),cols[2],yy+15,14,INK,w*.2)
+  txt(str(int(m.buy[r])),cols[1],yy+15,14,INK,w*.13 if buying else w*.2)
+  txt(str(int(m.sell[r])),cols[2],yy+15,14,INK,w*.13 if buying else w*.2)
   var t=int(m.trend[r])
   var col=RED if t>=106 else Color("3f7a32") if t<=94 else FAINT
-  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,w*.18 if auto else x+w-cols[3]+8)
+  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,w*.12+6 if buying else w*.18 if auto else x+w-cols[3]+8)
   if auto:
    var reserve=int(m.get("reserve",[0,0,0,0])[r])
-   var bounds=Rect2(x+w*.82,yy,w*.18,19)
-   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale","Click to cycle Off / 500 / 1,000 / 2,000 / 5,000. Sell one lot every five seconds above this reserve, even with multiple markets. Never buys."])
+   var bounds=Rect2(x+w*.65,yy,w*.17-2,19) if buying else Rect2(x+w*.82,yy,w*.18,19)
+   var hint="Click: Off / 500 / 1k / 2k / 5k. Sell 100 every 5s above reserve. Replaces auto buy." if buying else "Click to cycle Off / 500 / 1,000 / 2,000 / 5,000. Sell one lot every five seconds above this reserve."
+   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale",hint])
    frame(bounds,over,reserve>0)
    center(str(reserve) if reserve else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if reserve else IVORY)
+  if buying:
+   var target=int(m.restock[r])
+   var bounds=Rect2(x+w*.83,yy,w*.17,19)
+   var caption="Automatic restock"
+   if target>0:
+    if g.state.get("god",false):caption+=" · Paused in God mode"
+    elif g.state.get("stock",[0,0,0,0,0])[r]>=target:caption+=" · Target met"
+    elif g.state.get("stock",[0,0,0,0,0])[4]-m.buy[r]<m.cashFloor:caption+=" · Money floor"
+   var over=pressable(bounds,["restock",int(u[0]),r],["info",caption,"Click: Off / 500 / 1k / 2k / 5k. Buy 100 every 5s below target, keeping Money floor. Replaces auto sell."])
+   frame(bounds,over,target>0)
+   center(str(target) if target else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if target else IVORY)
  line(x,y+139,x+w,y+139,Color("93764288"))
  var q=u[18]
  if q:
   var v=done_share(q[0][1],q[0][0])
   txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
- else:txt("Click Reserve to sell surplus automatically." if auto else "Trend compares with the base price.",x,y+157,12,FAINT,w,TEXT)
+ else:txt("Sell keeps reserve · Buy fills target (100 / lot)" if buying else "Click Reserve to sell surplus automatically." if auto else "Trend compares with the base price.",x,y+157,12,FAINT,w,TEXT)
 
 func queue_panel(u,x,y,w):
  var q=u[18]
@@ -1893,7 +1925,9 @@ func press(e):
      g.whole_squads()
     g.set_place("")
     g.refresh()
-   "reserve":order_for(cmd[1],"up","reserve"+str(cmd[2]),0)
+   "reserve":market_policy_order(cmd[1],"reserve"+str(cmd[2]))
+   "restock":market_policy_order(cmd[1],"restock"+str(cmd[2]))
+   "marketFloor":market_policy_order(cmd[1],"marketFloor")
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
@@ -2011,6 +2045,14 @@ func activate(k,batch):
   "demolition":g.delete_one()
   "clear":g.selected=[];g.survey=0;g.refresh()
   "map":mode=(mode+1)%3
+
+func market_policy_order(id,k):
+ # A button can outlive a snapshot (defeat, sell a market or change
+ # followed seat). Recheck the current own completed market before sending.
+ if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return
+ var site=g.units.get(id)
+ if not site or not g.own(site) or site[1]!="market" or site[7]<=0 or site[9]:return
+ order_for(id,"up",k,0)
 
 func order_for(id,kind,k,target):
  g.desk.cue.play(g,"order")
