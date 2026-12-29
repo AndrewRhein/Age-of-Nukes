@@ -444,7 +444,7 @@ func piece(parent,mesh,mat):
  parent.add_child(v)
  return v
 
-func battlefield(info):
+func battlefield(info,local_surface="auto"):
  reset()
  outlines=preload("res://outlines.gd").new()
  scene.add_child(outlines)
@@ -465,7 +465,7 @@ func battlefield(info):
  var raw=Marshalls.base64_to_raw(info.terrain)
  var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
  terrain=height
- var paint=Terrain.style(info)
+ var paint=Terrain.style(info,local_surface)
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  mat.set_shader_parameter("ground",textures.grass)
