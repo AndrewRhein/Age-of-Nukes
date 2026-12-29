@@ -1,6 +1,7 @@
 extends SceneTree
 const Batch=preload("res://scenario_batch.gd")
 const Templates=preload("res://scenario_templates.gd")
+const Draft=preload("res://scenario_draft.gd")
 var fails=0
 func check(ok,why):
  if not ok:fails+=1;printerr(why)
@@ -54,5 +55,14 @@ func run():
  templates.search.text="blank";templates.filter();check(templates.list.item_count==1 and templates.use_button.disabled,"Filter failed or retained stale selection")
  owner.size=Vector2(1920,1080);await frames();bounds(templates.panel,[templates.list,templates.use_button],owner.size)
  owner.queue_free();await frames()
+ var draft=Draft.new();draft.load_canonical(Draft.blank(4),184)
+ var initial=draft.serialized()
+ var changed_data=draft.config.duplicate(true);changed_data.name="Prior authored name";draft.config_change(changed_data)
+ var before=draft.serialized();var historic=draft.past.duplicate(true)
+ var next=Draft.blank(2);next.name="Template replacement";next.template.kind="blank";next.template.opening="minimal"
+ check(draft.replace_document(next,224) and draft.n==224 and draft.past.size()==historic.size()+1,"Whole-document adoption must preserve prior history")
+ check(draft.undo() and draft.n==184 and draft.serialized()==before,"Undo template must restore exact prior version and dimensions")
+ check(draft.undo() and draft.serialized()==initial,"Prior edit lost after replacement undo")
+ check(draft.redo() and draft.serialized()==before and draft.redo() and draft.serialized()==next,"Whole-document redo failed")
  if not fails:print("Pass: native responsive batch/template modals, exact raw JSON, stale result rejection, preview-before-apply, search and bounded metadata")
  quit(int(fails>0))
