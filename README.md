@@ -414,6 +414,9 @@ Damaged buildings show chipped surfaces and smoke below 65% health. The fracture
 
 ## Computer players
 
+In Standard local Solo and Watch matches, an AI's existing idle staging orders keep complete available game squads together. A normal assembly batch stays within its original limit, except that one complete squad may travel together rather than leaving a member behind. If a squad is still being filled, has a member on an assigned/queued order, or is unavailable, that idle assembly waits. Individual units still use the ordinary bounded batch. This is a cohesion and command-scheduling improvement only: existing difficulty, staging destination, cadence, movement, other AI decisions and multiplayer/fixed/special scenario behavior stay unchanged.
+
+
 Computer players run the same economy, queues, market and rules as you. They get no extra resources and no free sight on any difficulty. They know where each side started, like you do from the setup screen. Everything else has to be scouted, and they remember enemy units and buildings where they last saw them.
 
 **Cities.** They grow outward in districts and found more towns with Town Centers, usually two or three. They add housing, crop farms, offices, camps next to distant crews, spare factories and defenses as they can afford them, and move workers to whatever is short. They research gathering, weapons and unit upgrades. Computer players train up to 58 workers on Standard and Peaceful and up to 84 on Veteran.
