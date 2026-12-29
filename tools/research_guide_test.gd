@@ -69,6 +69,12 @@ func make_game():
    var source=JSON.parse_string(FileAccess.get_file_as_string(path))
    for k in source.types:g.db.types[k]=source.types[k]
    g.db.types.university.train=source.train
+ if not g.db.types.has("roadFreight"):
+  var freight_path=OS.get_environment("AON_FREIGHT_ROSTER")
+  if freight_path!="" and FileAccess.file_exists(freight_path):
+   var freight_source=JSON.parse_string(FileAccess.get_file_as_string(freight_path))
+   for k in freight_source.types:g.db.types[k]=freight_source.types[k]
+   for site in freight_source.train:g.db.types[site].train=freight_source.train[site]
  g.session={"stress":false,"watch":false,"seat":0,"online":false,"players":[{"civ":0},{"civ":1}]}
  g.state={"stock":[1000,1000,1000,1000,1000],"used":1,"pending":0,"cap":10,"tick":1,"flow":0,"breaks":[],"finances":{"gain":{},"rate":0,"housing":0},"pause":false,"speed":1,"tech":{},"locks":{},"era":1,"dead":false,"win":-1}
  g.units={2:row(2,"hq"),10:row(10,"farm"),11:row(11,"mine",1),12:row(12,"university",0,100),13:row(13,"lumber",0),14:row(14,"refinery",0)}
@@ -175,6 +181,27 @@ func run():
   check(not ["sitePlanning","prefabrication"] in g.deck.tree_chains("university"),"Unsupported mode exposed Municipal chain")
   b=await open_browser(g)
   if b:check(b.entries.size()==11 and b.categories.item_count==7,"Unsupported guide exposed local-only research")
+ # Freight Logistics uses a distinct filter, actual facilities and era locks.
+ if is_instance_valid(g.deck.research_browser):key(g,KEY_ESCAPE);await process_frame
+ g.session.municipalWorks=true;g.session.freightResearch=true;g.session.watch=false;g.session.seat=0;g.state.dead=false;g.state.era=1;g.state.locks={"oceanManifests":"Advance to Modern Day at headquarters"};g.state.tech={};g.units[20]=row(20,"market");g.units[21]=row(21,"port")
+ check(g.db.types.has("roadFreight") and g.db.types.has("oceanManifests"),"Missing generated Freight Logistics data")
+ if g.db.types.has("roadFreight"):
+  check(["roadFreight"] in g.deck.tree_chains("market") and ["oceanManifests"] in g.deck.tree_chains("port"),"Freight studies not in actual producer graph")
+  g.size=Vector2(1024,600);root.size=Vector2i(1024,600);b=await open_browser(g)
+  if b:
+   check(b.entries.size()==16 and b.categories.item_count==9,"Two Freight Logistics rows or filter missing")
+   b.categories.select(8);b.categories.item_selected.emit(8);check(b.row_keys==["roadFreight","oceanManifests"],"Freight Logistics filter wrong")
+   await select_row(b,"roadFreight");check("15%" in b.fields.effect.text and "new successful pickups" in b.fields.effect.text.to_lower() and "120 Food" in b.fields.price.text and "18" in b.fields.duration.text,"Road freight effect/quote/time missing")
+   check(b.entries.roadFreight.status=="Available" and b.entries.oceanManifests.status=="Locked","Ocean era gate wrong")
+   g.state.era=2;g.state.locks={};b.sync();check(b.entries.oceanManifests.status=="Available","Ocean branch did not unlock")
+   await select_row(b,"oceanManifests");check("already loaded cargo" in b.fields.effect.text.to_lower() and "150 Food" in b.fields.price.text and "22" in b.fields.duration.text,"Ocean pickup rule/quote missing")
+   g.units[21][18]=[["oceanManifests",141]];b.sync();check(b.entries.oceanManifests.status=="Queued" and "15 s" in b.entries.oceanManifests.progress,"Ocean ordinary paid queue progress wrong")
+   for display in [Vector2(1024,600),Vector2(1920,1080)]:
+    root.size=Vector2i(display);g.size=display;b.arrange();await process_frame;await process_frame;bounds(g,b)
+   check(g.sent.is_empty(),"Read-only Freight guide issued command")
+   key(g,KEY_ESCAPE);await process_frame
+  g.session.freightResearch=false;g.session.municipalWorks=false
+  check(not ["roadFreight"] in g.deck.tree_chains("market"),"Out-of-scope road research graph leaked")
  g.free()
  if failures:quit(1)
  else:print("Pass: native civilian research guide, actual categories/prerequisites/quotes/time/effects, compact and wide fit, long detail scroll, safe locate, observer and modal isolation");quit()

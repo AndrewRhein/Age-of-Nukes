@@ -66,6 +66,12 @@ func make_game():
    var source=JSON.parse_string(FileAccess.get_file_as_string(municipal_path))
    for k in source.types:g.db.types[k]=source.types[k]
    g.db.types.university.train=source.train
+ if not g.db.types.has("roadFreight"):
+  var freight_path=OS.get_environment("AON_FREIGHT_ROSTER")
+  if freight_path!="" and FileAccess.file_exists(freight_path):
+   var freight_source=JSON.parse_string(FileAccess.get_file_as_string(freight_path))
+   for k in freight_source.types:g.db.types[k]=freight_source.types[k]
+   for site in freight_source.train:g.db.types[site].train=freight_source.train[site]
  if not g.db.types.has("invoker"):
   # The full package gate bakes authoritative metadata. Sparse local tests
   # may supply the exact source-derived roster object, not edit the atlas.
@@ -167,6 +173,19 @@ func run():
     click(g,second[0]);click(g,care[0]);check(g.sent.is_empty(),"Locked research sent")
     click(g,first[0]);check(g.sent.size()==1 and g.sent.back().data==expected("sitePlanning",1,"train"),"Ordinary paid Municipal research packet wrong")
    g.session.municipalWorks=false;g.state.locks={};g.state.tech={}
+  # Real native Market special card and generic Naval Yard paid research.
+  if g.db.types.has("roadFreight") and g.db.types.has("oceanManifests"):
+   g.session.freightResearch=true;g.state.era=1;g.state.locks={"oceanManifests":"Advance to Modern Day at headquarters"};g.state.tech={};g.state.market={"lot":100,"buy":[100,200,300,400],"sell":[90,180,270,360],"trend":[100,200,300,400],"reserve":[0,0,0,0],"restock":[0,0,0,0],"cashFloor":0}
+   var market=row(20,"market");market[17]=["trade","roadFreight"];await draw(g,market);var road=g.deck.buttons.filter(func(b):return b[1]==["do","roadFreight"]);g.sent.clear()
+   check(road.size()==1 and g.deck.buttons.any(func(b):return b[1]==["do","buy0"]) and g.deck.buttons.any(func(b):return b[1]==["do","trade"]),"Road study displaced Market controls")
+   if road:click(g,road[0]);check(g.sent.size()==1 and g.sent.back().data==expected("roadFreight",20,"train"),"Market paid freight research packet wrong")
+   var port=row(21,"port");port[17]=["fishing","cargo","oceanManifests"];await draw(g,port);var ocean=g.deck.buttons.filter(func(b):return b[1]==["do","oceanManifests"]);check(ocean.size()==1,"Port freight research missing")
+   if ocean:
+    click(g,ocean[0]);check(g.sent.size()==1,"Locked ocean research sent")
+    g.state.era=2;g.state.locks={};await draw(g,port);ocean=g.deck.buttons.filter(func(b):return b[1]==["do","oceanManifests"]);click(g,ocean[0]);check(g.sent.size()==2 and g.sent.back().data==expected("oceanManifests",21,"train"),"Port paid freight research packet wrong")
+    g.session.freightResearch=false;click(g,ocean[0]);check(g.sent.size()==2,"Stale out-of-scope freight click sent")
+   await draw(g,port);check(not g.deck.buttons.any(func(b):return b[1]==["do","oceanManifests"]),"Unsupported stale Port row displayed freight tech")
+   g.state.locks={};g.state.tech={}
   # Actual CanvasItem confirmed event ring, distinct visible marker and
   # render-time stamp; no network mutation or speculative event needed.
   g.state.invocationEvents=[{"kind":"invokerStone","x":100,"y":100,"radius":4,"t":20,"end":64}]

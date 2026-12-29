@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {World,types} from '../engine/sim.mjs'
 import {price} from '../engine/roster.mjs'
+import {FREIGHT_STUDIES} from '../engine/freight_research.mjs'
 import {MUNICIPAL,municipalRoom,municipalLabor,municipalRepair} from '../engine/municipal.mjs'
 import {civilianResearchGoal,CIVILIAN_STUDIES} from '../engine/civilian_research.mjs'
 import {mature,measure} from './civilian_research_benchmark.mjs'
@@ -51,7 +52,7 @@ for(const flags of [{code:'online'},{city:true},{front:true},{stress:true},{mode
  const result=new Results(w);result.close(w,p);assert(!result.rows[0].researched)
 }
 {
- const w=arena({era:3}),p=w.players[0];assert(municipalRoom(w.room));assert(!MUNICIPAL.some(k=>p.tech[k]));const result=new Results(w);result.close(w,p);assert.equal(result.rows[0].possible-result.rows[0].known,3)
+ const w=arena({era:3}),p=w.players[0];assert(municipalRoom(w.room));assert(!MUNICIPAL.some(k=>p.tech[k]));const result=new Results(w);result.close(w,p);assert.equal(result.rows[0].possible-result.rows[0].known,MUNICIPAL.length+FREIGHT_STUDIES.length)
  const watch=arena({watch:true});assert(municipalRoom(watch.room));assert(MUNICIPAL.every(k=>watch.orders(watch.add(0,'university',75,75)).includes(k)))
 }
 // Mature AI uses only affordable surplus and actual eligible builders; a

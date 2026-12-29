@@ -12,7 +12,12 @@ const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='market':b.k==='port
 // Trucks carry a small load. A container vessel still carries a large one,
 // but it crawls, so its Steel per minute is far below the old rate.
 const freight=(k,d)=>Math.max(1,Math.round(d*(.56+d/105)*(k==='cargo'?1.4:.35)))
-const routeValue=(w,p,k,d)=>Math.round(freight(k,d)*((trait(p,'trade')||1)+freightBonus(w,p,k)))
+const routeValue=(w,p,k,d)=>{
+ const base=freight(k,d),national=trait(p,'trade')||1,bonus=freightBonus(w,p,k)
+ // Preserve legacy rounding exactly without research. For the researched
+ // sum, avoid binary floating point underpaying a true half-Steel boundary.
+ return bonus?Math.round(base*national+base*bonus+1e-9):Math.round(base*national)
+}
 const round=x=>Math.round(x*10000)/10000
 
 // The upper left tile of the two-by-two road plate a tile belongs to.
