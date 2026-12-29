@@ -12,9 +12,12 @@ static func write(cfg:ConfigFile,on:bool):
  cfg.set_value("options","city_views_open",on)
 
 static func digit(e:InputEventKey)->int:
- for code in [e.keycode,e.physical_keycode]:
-  if code>=KEY_0 and code<=KEY_9:return code-KEY_0
-  if code>=KEY_KP_0 and code<=KEY_KP_9:return code-KEY_KP_0
+ # Native numeric/keypad chords belong to city views. Preserve the
+ # established physical-position group fallback for a nonnumeric logical
+ # key (including one used by a custom hotkey on another layout).
+ var code=e.keycode if e.keycode else e.physical_keycode
+ if code>=KEY_0 and code<=KEY_9:return code-KEY_0
+ if code>=KEY_KP_0 and code<=KEY_KP_9:return code-KEY_KP_0
  return -1
 
 func reset():

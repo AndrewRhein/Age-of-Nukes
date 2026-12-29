@@ -131,11 +131,14 @@ func run():
  press(g,KEY_KP_2,true,true)
  check(g.city_views.positions[1]==Vector2(22,23),"Numpad save failed")
  g.focus=Vector2(33,34)
- press(g,KEY_A,true,true,false,false,KEY_3)
- check(g.city_views.positions[2]==Vector2(33,34),"Physical digit fallback failed")
+ press(g,0,true,true,false,false,KEY_3)
+ check(g.city_views.positions[2]==Vector2(33,34),"Physical digit fallback when logical key is absent failed")
  g.focus=Vector2(44,45)
  press(g,KEY_KP_2,false,true);check(g.focus==Vector2(22,23),"Numpad recall failed")
- press(g,KEY_A,false,true,false,false,KEY_3);check(g.focus==Vector2(33,34),"Physical digit recall failed")
+ press(g,0,false,true,false,false,KEY_3);check(g.focus==Vector2(33,34),"Physical-only digit recall failed")
+ g.selected=[3]
+ press(g,KEY_V,false,true,false,false,KEY_1)
+ check(g.selected==[1] and g.focus==Vector2(33,34),"Legacy nonnumeric logical/physical-position group fallback was stolen")
  g.focus=Vector2(50,51);g.selected=[3];before=g.moves
  press(g,KEY_1,false,true,true)
  press(g,KEY_1,true,true,false,true)
