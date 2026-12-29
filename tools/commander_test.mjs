@@ -67,6 +67,26 @@ console.log('Pass: deterministic commanders')
 }
 console.log('Pass: mature-city research reserve uses normal purchase price')
 
+// A mature city's old market can be surrounded by buildings. After failed
+// routes the next market must be a new anchor instead of repeating forever.
+{
+ const w=start({seed:15,conquest:false,peace:true}),p=w.players[1]
+ w.land.fill(1);p.era=2
+ for(let i=0;i<30;i++)w.add(1,'worker',p.origin.x-6+i%6,p.origin.y-6+Math.floor(i/6))
+ const m=w.add(1,'market',p.origin.x-10,p.origin.y+10)
+ w.recount();w.ai(p);p.stock.fill(20000)
+ p.mind.trade={tries:3};w.tick=6000
+ const site=w.site.bind(w);w.site=(k,a,i)=>k==='market'&&site(k,a,i)
+ // A congested ring leaves no free two-tile road exit.
+ for(let y=Math.floor(m.y)-4;y<=Math.floor(m.y)+4;y++)for(let x=Math.floor(m.x)-4;x<=Math.floor(m.x)+4;x++)if(Math.abs(x-m.x)>2||Math.abs(y-m.y)>2)w.block[cell(x,y)]=m.id
+ w.layoutChanged()
+ assert(!roadway(w,p,m,{x:m.x+40,y:m.y,size:4,span:4}),'fixture market is not boxed in')
+ p.mind.towns=[{x:p.origin.x,y:p.origin.y,open:true}]
+ w.ai(p)
+ assert(w.ids[p.mind.trade.b]?.k==='market'&&p.mind.trade.b!==m.id,'boxed-in city market prevented a new freight anchor')
+}
+console.log('Pass: congested city finds a fresh freight anchor')
+
 // ---- One long skirmish on each side of a difficulty setting ----------------
 const grown={}
 for(const hard of [false,true]){
