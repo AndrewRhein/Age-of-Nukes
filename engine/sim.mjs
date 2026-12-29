@@ -805,12 +805,20 @@ export class World{
  if(air.fixed(k)&&air.available(a)<=0)return this.note(i,'Airfield capacity reached. Build another airfield.')
  const full=!d.b&&!d.tech&&this.limitReason(p,k);if(full)return this.note(i,full)
  if(!d.tech&&p.used+p.pending+(d.pop||1)>p.cap)return this.note(i,'Population limit. Build a house.');
- const paid=price(p,k)
+ // Record the actual supplies charged, not the nominal quote. God
+ // mode creates a zero receipt so a later cancellation cannot mint stock.
+ const paid=price(p,k).map(v=>p.god?0:v)
  if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1});if(!d.tech)p.pending+=d.pop||1}
  }else if(kind==='cancel'&&a.b&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
- let [q]=a.q.splice(slot,1);recruitment.canceled(this,a,q);(q.paid||price(p,q.k)).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v});this.recount()
+ const [q]=a.q.splice(slot,1);recruitment.canceled(this,a,q)
+ // The real stockpile is parked while cheats are active. As with town
+ // service cancellation, refund the receipt there and reverse the
+ // original expense regardless of the current God setting.
+ const stock=p.god?(p.savedStock||p.stock):p.stock,refund=q.paid||price(p,q.k)
+ refund.forEach((v,j)=>{if(v){stock[j]+=v;p.record.spent-=v}})
+ this.recount()
  }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
  if(k==='hq'&&p.hq.hp>0)return this.note(i,'You already have a headquarters or a reserved site.')
