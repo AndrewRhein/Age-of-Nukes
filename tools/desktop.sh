@@ -66,6 +66,7 @@ node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
 node tools/deposit_abundance_test.mjs
 node tools/housing_planner_test.mjs
+node tools/depot_annex_test.mjs
 node tools/ai_targets_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
@@ -119,6 +120,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/deposit_abundance_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/advanced_tabs_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/housing_planner_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/depot_annex_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/ai_targets_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/workforce_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
@@ -141,6 +143,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
 60 godot --headless --script tools/control_groups_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/city_views_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/production_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/economy_needs_test.gd | ^Pass: | no errors

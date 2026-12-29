@@ -996,6 +996,7 @@ func manual_sections()->Array:
    ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
    ["FIND",finding_help()],
    ["GROUPS","Ctrl+number or Ctrl-click saves. Ctrl+Shift adds to the group; Shift selects in addition. Double-tap centers. Right-click a group slot clears it."],
+   ["CITY VIEWS","Click Views beside the group strip. Ctrl+Alt+1–4 or + saves the current camera; Alt+1–4 or click recalls it. Ctrl-click a view saves; right-click clears. Returning to Groups leaves all shortcuts available. Active player views keep the fixed zoom and reset each match."],
    ["CAMERA","Arrow keys, screen edges, middle drag or the minimap move the view. Space or P pauses a local match. F11 toggles fullscreen."],
    ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."]]},
   {"name":"Economy","rows":[
@@ -1007,6 +1008,7 @@ func manual_sections()->Array:
    ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
    ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a trade truck to the other market; cargo vessels trade between ports."],
    ["FREIGHT","Ctrl+T opens your private freight routes. Select, locate or return to a route’s home terminal without issuing movement orders."],
+   ["DEPOT ANNEX","In Standard Solo, each completed barn, lumberyard or mining camp can add one permanent extra delivery resource. Choose the annex, pay its installation, then workers may use the reachable camp normally."],
    ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."]]},
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],

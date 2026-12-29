@@ -53,6 +53,7 @@ const Ground=preload("res://terrain.gd")
 const Atmosphere=preload("res://atmosphere.gd")
 const Hotkeys=preload("res://hotkeys.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
+const CityViews=preload("res://city_views.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
@@ -100,6 +101,9 @@ var selected=[]
 var groups={}
 var group_squads={}
 var group_strip_open=true # Local HUD preference; hotkeys always stay available.
+var city_views_open=false # Presentation only; the locations are match-local.
+var city_views_pending_draw=false
+var city_views=CityViews.new()
 var economy_needs_on=true # Private, optional passive population-cell indicator.
 var mouse=Vector2.ZERO
 var hover=-1
@@ -500,6 +504,8 @@ func receive(p):
   selected.clear()
   groups.clear()
   group_squads.clear()
+  city_views.reset()
+  city_views_pending_draw=false
   last_group_key=-1
   last_group_at=-1000
   effects.clear()
@@ -1022,7 +1028,7 @@ func _process(dt):
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
-   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) else -1
+   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) else -1
    timer=0.
   hud.queue_redraw()
  refresh_canvases(dt)
@@ -1204,6 +1210,7 @@ func load_profile():
  sound=bool(cfg.get_value("options","sound",sound))
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
+ city_views_open=CityViews.read(cfg)
  economy_needs_on=EconomyNeeds.read(cfg)
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
  field_atmosphere=Atmosphere.read(cfg)
@@ -1216,6 +1223,7 @@ func save_profile():
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
  cfg.set_value("options","group_strip_open",group_strip_open)
+ CityViews.write(cfg,city_views_open)
  EconomyNeeds.write(cfg,economy_needs_on)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
  Atmosphere.write(cfg,field_atmosphere)
@@ -1552,6 +1560,8 @@ func home():
   get_tree().reload_current_scene.call_deferred()
   return
  desk.reset()
+ city_views.reset()
+ city_views_pending_draw=false
  chatting=false
  match_msg=""
  page="home"
@@ -3196,18 +3206,19 @@ func group_controls_allowed():
 # Ten local control group slots (keyboard order). Keep their footprint in
 # the left action column, below the chat, clear of notices and score area.
 func group_strip_rects():
- if page!="game" or not group_controls_allowed():return []
+ if page!="game" or not group_controls_allowed() or city_view_strip_available() and city_views_open:return []
  var y=size.y-panel_y-38.
  if not group_strip_open:return [[Rect2(6,y,92,32),-1]]
  var result=[]
- for j in 10:result.append([Rect2(6+j*27,y,26,32),KEY_0+((j+1)%10)])
- result.append([Rect2(277,y,17,32),-1])
+ var compact=city_view_strip_available()
+ for j in 10:result.append([Rect2(6+j*(24 if compact else 27),y,23 if compact else 26,32),KEY_0+((j+1)%10)])
+ result.append([Rect2(247 if compact else 277,y,15 if compact else 17,32),-1])
  return result
 
 func group_strip_contains(at):
- if page!="game" or not group_controls_allowed():return false
+ if page!="game" or not group_controls_allowed() or city_view_strip_available() and city_views_open:return false
  var y=size.y-panel_y-38.
- return Rect2(6,y,288 if group_strip_open else 92,32).has_point(at)
+ return Rect2(6,y,(256 if city_view_strip_available() else 288) if group_strip_open else 92,32).has_point(at)
 
 func press_group_strip(e):
  if not group_strip_contains(e.position):return false
@@ -3226,6 +3237,101 @@ func press_group_strip(e):
     deck.flash("Select your own deployed units first. Right-click to clear a group.")
    else:control_group(key,assign,e.shift_pressed,e.double_click)
   # Consume all buttons here, including Alt-left/right; this is not ground.
+  return true
+ return true
+
+# City views use the same left action column as the groups strip. The
+# visible Views control is separate so group collapse/keyboard behavior
+# remains available even when camera bookmarks are showing.
+func city_view_strip_available():
+ return page=="game" and group_controls_allowed() and not session.get("stress",false)
+
+func city_view_actions_allowed():
+ return city_view_strip_available() and not dragging and not minimoving and not pan
+
+func city_view_strip_rects():
+ if not city_view_strip_available():return []
+ var y=size.y-panel_y-38.
+ if not city_views_open:
+  return [[Rect2(264 if group_strip_open else 100,y,30 if group_strip_open else 72,32),"toggle",-1]]
+ var rows=[]
+ for slot in CityViews.SLOTS:
+  var x=6+slot*54
+  rows.append([Rect2(x,y,31,32),"recall",slot])
+  rows.append([Rect2(x+33,y,20,32),"save",slot])
+ rows.append([Rect2(226,y,68,32),"toggle",-1])
+ return rows
+
+func city_view_strip_contains(at):
+ if not city_view_strip_available():return false
+ var y=size.y-panel_y-38.
+ if city_views_open:return Rect2(6,y,288,32).has_point(at)
+ return Rect2(264 if group_strip_open else 100,y,30 if group_strip_open else 72,32).has_point(at)
+
+func toggle_city_views():
+ if not city_view_actions_allowed():return
+ city_views_open=not city_views_open
+ city_views_pending_draw=true
+ dash_age=1.
+ save_profile()
+
+func save_city_view(slot:int):
+ if not city_view_actions_allowed():return
+ if city_views.save(slot,focus,float(vis.mapn)):
+  dash_age=1.
+  deck.flash("City view %d saved."%(slot+1))
+
+func recall_city_view(slot:int):
+ if not city_view_actions_allowed():return
+ var saved=city_views.recall(slot,float(vis.mapn))
+ if saved==null:
+  deck.flash("Save city view %d first."%(slot+1))
+  return
+ # Keep the active player's exact camera focus and fixed gameplay zoom.
+ # center_at adds a HUD offset, so directly restoring focus avoids drift
+ # when a view is recalled repeatedly or the window size changes.
+ focus=saved
+ move_camera()
+ deck.flash("City view %d recalled."%(slot+1))
+
+func clear_city_view(slot:int):
+ if not city_view_actions_allowed():return
+ if city_views.clear(slot):
+  dash_age=1.
+  deck.flash("City view %d cleared."%(slot+1))
+
+func city_view_hotkey(e:InputEventKey):
+ if not e.alt_pressed:return false
+ var n=CityViews.digit(e)
+ if n<1 or n>CityViews.SLOTS:return false
+ # Alt-number used to fall through the undocumented ordinary group
+ # branch. Never recall/store a group alongside a city bookmark.
+ if city_view_actions_allowed() and not e.shift_pressed and not e.meta_pressed:
+  if e.ctrl_pressed:save_city_view(n-1)
+  else:recall_city_view(n-1)
+ return true
+
+func city_view_strip_drawn():
+ city_views_pending_draw=false
+
+func press_city_view_strip(e):
+ # Both strips occupy the same space. Until the next paint, a click on
+ # the still-visible previous layout must not trigger the new controls.
+ if city_views_pending_draw and city_view_strip_available() and Rect2(6,size.y-panel_y-38.,288,32).has_point(e.position):return true
+ if not city_view_strip_contains(e.position):return false
+ if e.alt_pressed:return true # Never turn an attempted ping into a view.
+ for item in city_view_strip_rects():
+  if not item[0].has_point(e.position):continue
+  var action=item[1]
+  var slot=int(item[2])
+  if e.button_index==MOUSE_BUTTON_LEFT:
+   match action:
+    "toggle":toggle_city_views()
+    "save":save_city_view(slot)
+    "recall":
+     if e.ctrl_pressed or e.meta_pressed:save_city_view(slot)
+     else:recall_city_view(slot)
+  elif e.button_index==MOUSE_BUTTON_RIGHT and action=="recall":clear_city_view(slot)
   return true
  return true
 
@@ -3736,6 +3842,7 @@ func _unhandled_input(e):
    return
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
+  if not watch.on() and city_view_hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
   if Hotkeys.matches(self,"hq",e) and e.ctrl_pressed and visit_objective():return
   if deck.hotkey(e):return
@@ -3779,6 +3886,7 @@ func _unhandled_input(e):
   return
  # Live, local group buttons are above the main panel; intercept before
  # Alt-click pings or ground commands. A drag released here still ends normally.
+ if page=="game" and state and e.pressed and press_city_view_strip(e):return
  if page=="game" and state and e.pressed and press_group_strip(e):return
  if page=="game" and state and not deck.tree_open and desk.mouse(e):return
  if page=="game" and deck.tree_open:
@@ -4180,7 +4288,7 @@ func paint():
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])) if a[2]>0 else "%d / s"%ceili(state.gathering.oil*.25),pt+Vector2(-9,5),13,GOLD if a[2]>0 else Color("ff9675"))
  var repair_gap=[]
- var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open and not group_strip_contains(mouse)
+ var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open and not group_strip_contains(mouse) and not city_view_strip_contains(mouse)
  if state.breaks and over_field:
   if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))
  # Hover is sampled less often than drawing. Recheck sight before marking

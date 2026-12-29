@@ -7,6 +7,7 @@ import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
 import * as districts from './districts.mjs'
+import * as annex from './depot_annex.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -845,6 +846,7 @@ export class World{
  }
  if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civic.invoke(this,p,a,k)
  if(kind==='up'&&districts.isOrder(k))return districts.invoke(this,p,a,k)
+ if(kind==='up'&&annex.isOrder(k))return units.length===1&&annex.invoke(this,p,a,k)
  if(kind==='up'&&k==='repeatWorkers'){if(units.length===1)recruitment.set(this,p,a,c.target);return}
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
@@ -1796,6 +1798,7 @@ export class World{
  if(u.b){
  if(u.build)return;
  if(u.district)districts.tick(this,u)
+ if(u.depotAnnex)annex.tick(this,u)
  if(u.k==='gate'){
   if(!u.locked)for(const a of this.nearby(u,1.5+GATE/2))if(this.allied(a.i,u.i)&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&this.gap(a,u)<1.15){
    u.openUntil=this.tick+6;break
