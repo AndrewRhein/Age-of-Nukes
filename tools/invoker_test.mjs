@@ -150,7 +150,7 @@ const server=createServer().listen(0,'127.0.0.1');await once(server,'listening')
 const child=spawn(process.execPath,['engine/bridge.mjs',String(server.address().port),'token'],{stdio:'inherit'}),[socket]=await once(server,'connection'),inbox=[];let wake
 createInterface({input:socket}).on('line',line=>{inbox.push(JSON.parse(line));wake?.()})
 const send=m=>socket.write(JSON.stringify(m)+'\n')
-async function next(test){const end=Date.now()+30000;for(;;){while(inbox.length){const p=inbox.shift();if(p.error)throw Error(p.error);if(test(p))return p}if(Date.now()>end)throw Error('Timed out in actual Invoker bridge');await new Promise(ok=>{wake=ok;setTimeout(ok,50)})}}
+async function next(test){const end=Date.now()+30000;let last;for(;;){while(inbox.length){const p=inbox.shift();if(p.units)last=p;if(p.error)throw Error(p.error);if(test(p))return p}if(Date.now()>end)throw Error('Timed out in actual Invoker bridge: '+JSON.stringify({note:last?.note,units:last?.units?.filter(u=>u[2]===0&&['worker','port','university','invoker','fishing'].includes(u[1])).map(u=>u.slice(0,17))}));await new Promise(ok=>{wake=ok;setTimeout(ok,50)})}}
 const order=(kind,what,ids,x=0,y=0,target=0)=>send({op:'command',data:{kind,what,ids,x:Math.round(x*100),y:Math.round(y*100),target,queue:false,attack:false}})
 async function open(extra={}){send({op:'solo',name:'Invoker',civ:3,count:2,map:0,size:0,seed:198,resources:2,era:1,level:0,reveal:2,god:true,...extra});send({op:'speed',speed:1,pause:true});const init=await next(p=>p.init),state=await next(p=>p.stock&&p.pause);return {init,state}}
 try{
@@ -173,6 +173,33 @@ try{
  order('chat','/god',[]);await next(p=>!p.god&&p.stock);order('go','line',[inv[0]],home[3],home[4]);await next(p=>p.units?.some(u=>u[0]===inv[0]&&Math.hypot(u[3]-home[3],u[4]-home[4])<7.5&&u[34]?.invocation?.faith>=65))
  order('up','invokerStone',[inv[0]],home[3],home[4]);await next(p=>p.units?.some(u=>u[0]===inv[0]&&u[34]?.invocation?.cast?.kind==='invokerStone'))
  const effect=await next(p=>p.invocationEvents?.some(e=>e.kind==='invokerStone'));assert(effect.units.find(u=>u[0]===home[0])[7]<home[7]);assert(effect.invocationEvents.some(e=>e.x===home[3]&&e.y===home[4]))
+ // Friendly restoration is another real confirmed, separate cast. No fake
+ // HP from an optimistic command, no repair order or extra resource charge.
+ const damaged=effect.units.find(u=>u[0]===home[0])[7];await next(p=>p.units?.some(u=>u[0]===inv[0]&&u[34]?.invocation?.faith>=50))
+ order('up','invokerMend',[inv[0]],home[3],home[4]);await next(p=>p.units?.some(u=>u[0]===inv[0]&&u[34]?.invocation?.cast?.kind==='invokerMend'))
+ const mended=await next(p=>p.invocationEvents?.some(e=>e.kind==='invokerMend'));assert(mended.units.find(u=>u[0]===home[0])[7]>damaged);assert(mended.units.find(u=>u[0]===home[0])[7]<=home[7])
+ // Actual TCP local roster confirms the new options and research receipts.
+ send({op:'speed',speed:1,pause:true});const paused=await next(p=>p.stock&&p.pause),prior=paused.stock.slice(),f=paused.units.find(u=>u[0]===inv[0])[34].invocation;assert(f.options.invokerTide.water&&f.options.invokerMend&&!f.options.invokerMend.water)
+ order('up','sanctuaryArchive',[id]);const archivePaid=await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.archive?.left===250));assert.deepEqual(archivePaid.stock,plus(prior,[0,90,60,0,180],-1))
+ order('up','sanctuaryArchiveCancel',[id]);const archiveRefund=await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.archive?.installed===false));assert.deepEqual(archiveRefund.stock,prior)
+ order('chat','/god',[]);await next(p=>p.god);order('up','sanctuaryArchive',[id]);send({op:'speed',speed:2,pause:false});const upgraded=await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.archive?.active));assert.equal(upgraded.units.find(u=>u[0]===id)[34].sanctuary.radius,8)
+ order('go','line',[inv[0]],quote.x,quote.y);const nearArchive=await next(p=>p.units?.some(u=>u[0]===inv[0]&&u[34]?.invocation?.recharge===2))
+ // Tidemirror through actual generated coast and fishing order. Check legal
+ // sites via the same bridge quote used by the game, not fixture injection.
+ let portQuote
+ for(const [x,y] of [[22,50],[22,51],[23,45],[29,37],[25,41],[22,49],[22,52],[30,36]]){
+  send({op:'check',k:'port',x,y,request:2});const q=await next(p=>p.check==='port');if(q.valid&&Math.hypot(q.x-quote.x,q.y-quote.y)>12){portQuote=q;break}
+ }
+ assert(portQuote,'No valid coastal civilian fishing port')
+ const crew=nearArchive.units.filter(u=>u[1]==='worker'&&u[2]===0).sort((a,b)=>Math.hypot(a[3]-portQuote.x,a[4]-portQuote.y)-Math.hypot(b[3]-portQuote.x,b[4]-portQuote.y));assert(crew.length);order('build','port',crew.slice(0,3).map(u=>u[0]),portQuote.x,portQuote.y);await next(p=>p.units?.some(u=>u[1]==='port'&&u[2]===0));const dock=await next(p=>p.units?.some(u=>u[1]==='port'&&u[2]===0&&!u[9]));const port=dock.units.find(u=>u[1]==='port'&&u[2]===0&&!u[9]);order('train','fishing',[port[0]])
+ const fishState=await next(p=>p.units?.some(u=>u[1]==='fishing'&&u[2]===0)),fish=fishState.units.find(u=>u[1]==='fishing'&&u[2]===0);order('up','fish',[fish[0]]);await next(p=>p.units?.some(u=>u[0]===fish[0]&&u[15]==='fish'))
+ const land=Buffer.from(init.terrain,'base64'),n=init.n,ground=(x,y)=>land[Math.floor(x)+Math.floor(y)*n]>=128,spots=[]
+ assert(!ground(fish[3],fish[4]));for(let y=Math.floor(fish[4])-7;y<=fish[4]+7;y++)for(let x=Math.floor(fish[3])-7;x<=fish[3]+7;x++){
+  const px=x+.5,py=y+.5,d=Math.hypot(px-fish[3],py-fish[4]);if(d<3||d>7||!ground(px,py)||Math.hypot(px-port[3],py-port[4])<3)continue;spots.push({x:px,y:py,d:Math.hypot(px-home[3],py-home[4])})
+ }
+ spots.sort((a,b)=>a.d-b.d);assert(spots.length);order('go','line',[inv[0]],spots[0].x,spots[0].y);await next(p=>p.units?.some(u=>u[0]===inv[0]&&Math.hypot(u[3]-fish[3],u[4]-fish[4])<7.6&&u[34]?.invocation?.faith>=55))
+ order('up','invokerTide',[inv[0]],fish[3],fish[4]);await next(p=>p.units?.some(u=>u[0]===inv[0]&&u[34]?.invocation?.cast?.kind==='invokerTide'))
+ const tidal=await next(p=>p.invocationEvents?.some(e=>e.kind==='invokerTide')&&p.units?.some(u=>u[0]===fish[0]&&u[34]?.tide>0));assert(tidal.units.find(u=>u[0]===fish[0])[15]==='fish');console.log('Pass: actual TCP Archive/refund, Mending Light restoration and distinct water Tidemirror cast on generated-map fishing boat')
  for(const extra of [{watch:true},{mode:1,conquest:true},{mode:6},{mode:5},{city:true}]){const other=await open(extra);assert(!other.init.invoker&&!other.state.invocationEvents)}
  console.log('Pass: actual generated-map University placement, paid charter/refund, open Sanctuary Invoker training, personal Faith/confirmed visible Stonewake event, fixed and Watch exclusions')
 }finally{socket.destroy();child.kill();server.close();await once(child,'exit')}

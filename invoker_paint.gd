@@ -83,7 +83,20 @@ static func event(g,e,clock):
  for j in 6:
   var angle=TAU*j/6.+age*.64
   var pt=center+Vector2(cos(angle),sin(angle))*float(e.radius)*(.38+.42*age)
-  if g.on_screen(pt,25):sigil(g.hud,g.screen(pt),clampf(8.*g.zoom,4.,12.),Color(color,opacity))
+  if g.on_screen(pt,25):
+   var glyph=g.screen(pt);var r=clampf(8.*g.zoom,4.,12.);var tint=Color(color,opacity)
+   if e.kind=="invokerTide":
+    # A flowing wave crest rather than the land diamond sigil.
+    var points=PackedVector2Array()
+    for k in 9:points.append(glyph+Vector2((k-4)*r*.35,sin(k*PI*.25+age*TAU)*r*.42))
+    g.hud.draw_polyline(points,tint,2.,true)
+    g.hud.draw_arc(glyph,r*.75,PI*.12,PI*.88,18,tint,1.2,true)
+   elif e.kind=="invokerMend":
+    # A luminous four-petal symbol that grows with the confirmed mend.
+    g.hud.draw_arc(glyph,r,0,TAU,24,tint,1.4,true)
+    g.hud.draw_polyline(PackedVector2Array([glyph-Vector2(r*.7,0),glyph+Vector2(r*.7,0)]),tint,2.,true)
+    g.hud.draw_polyline(PackedVector2Array([glyph-Vector2(0,r*.7),glyph+Vector2(0,r*.7)]),tint,2.,true)
+   else:sigil(g.hud,glyph,r,tint)
 static func draw(g,over_field):
  if not local(g):return
  # All rows are already visibility-filtered; own markers and installed

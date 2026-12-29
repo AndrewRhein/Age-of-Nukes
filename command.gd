@@ -1640,13 +1640,13 @@ func tooltip(fields):
  if k in InvokerPaint.ORDERS:
   if k=="sanctuaryCharter":message="120 Timber · 60 Steel · 150 Money · 20s. Opens Invoker training and 6-tile protection."
   elif k=="sanctuaryCancel":message="Cancel Charter installation and refund exactly what was paid."
-  elif k=="sanctuaryArchive":message="90 Timber · 60 Steel · 180 Money · 25s. Protection radius 8; +2 Faith/s near this Archive (not cumulative)."
+  elif k=="sanctuaryArchive":message="90 Timber · 60 Steel · 180 Money · 25s. Radius 8; +2 Faith/s nearby (nonstacking)."
   elif k=="sanctuaryArchiveCancel":message="Cancel Archive research and refund exactly what was paid."
   elif k=="invokerCancel":message="Interrupt concentration and retain all Faith."
   elif k=="invokerHush":message="45 Faith · 3s channel · range 8 · radius 4. Half worker labor for 12s, both sides. Sanctuary exempts."
   elif k=="invokerStone":message="65 Faith · 3s channel · range 8 · radius 4. Civilian completed sites lose 10% max HP, nonlethal. Both sides."
-  elif k=="invokerTide":message="55 Faith · 3s channel · range 8 · radius 4 WATER. Both sides: half fishing, delay freight handling for 18s. No cargo loss."
-  elif k=="invokerMend":message="50 Faith · 3s channel · range 8 · radius 3. Restore 10% max HP to own completed civilian sites. Sanctuary exempts."
+  elif k=="invokerTide":message="55 Faith · 3s · range 8 · water radius 4. Both sides: 18s half fishing, dock pause; cargo safe."
+  elif k=="invokerMend":message="50 Faith · 3s · range 8 · radius 3. Mend own completed civilian sites by 10% max HP. Sanctuary exempts."
  if k in DISTRICT_ORDERS:
   if k=="districtExchange":message="%s Money per 10 worker resources delivered here."%String.num(float(site_district(unit).get("commissionRate",1.)),3)
   var offer=site_district(unit).get("options",{}).get(k,{})
