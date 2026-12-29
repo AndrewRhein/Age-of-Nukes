@@ -51,8 +51,9 @@ func _ready():
 
 func setup(config:Dictionary,preview_context:Dictionary={}):
  _ensure_ui()
- var next={"version":config.get("version",1),"template":config.get("template",{}).duplicate(true) if config.get("template") is Dictionary else {},"description":config.get("description",""),"tags":config.get("tags",[]).duplicate(true) if config.get("tags") is Array else []}
- var desc_changed=next.version!=data.get("version") or next.description!=data.get("description")
+ var next={"version":config.get("version",1),"template":config.get("template",{}).duplicate(true) if config.get("template") is Dictionary else {},"description":config.get("description",""),"tags":config.get("tags",[]).duplicate(true) if config.get("tags") is Array else [],"seat_count":config.get("seats",[]).size() if config.get("seats") is Array else 0}
+ var version_changed=next.version!=data.get("version")
+ var desc_changed=version_changed or next.description!=data.get("description")
  var previous_tag=""
  if not tags.get_selected_items().is_empty():previous_tag=tags.get_item_text(tags.get_selected_items()[0])
  if next==data and preview_context==context:return
@@ -69,6 +70,7 @@ func setup(config:Dictionary,preview_context:Dictionary={}):
  seed.set_value_no_signal(int(t.get("seed",0)))
  fair.set_pressed_no_signal(t.get("fairStarts",false)==true)
  if desc_changed:desc.text=str(data.description)
+ if version_changed:tag_input.clear()
  _populate_tags(previous_tag)
  updating=false
  _refresh_lock()
@@ -296,6 +298,7 @@ static func _report_row(row)->bool:
   if not _whole(row.stock[i]):return false
   var d=row.nearest[i]
   if d!=null and (not (d is int or d is float) or not is_finite(d) or d<0 or d>24):return false
+  if (row.stock[i]>0)!=(d!=null):return false
  return true
 
 func _refresh_balance():
@@ -311,12 +314,12 @@ func _refresh_balance():
   balance_warnings.text=str(context.get("error","No validation reason reported.")).left(1500)
   return
  var report=context.get("fairness")
- if not report is Dictionary or not report.get("rows") is Array or not report.get("warnings") is Array or report.rows.size()<2 or report.rows.size()>MAX_SEATS:
+ if not report is Dictionary or not report.get("rows") is Array or not report.get("warnings") is Array or report.rows.size()<2 or report.rows.size()>MAX_SEATS or (data.get("seat_count",0)>0 and report.rows.size()!=data.seat_count):
   balance_status.text=requirement+"No complete fairness report returned for this preview."
   return
  var used=[]
  for row in report.rows:
-  if not _report_row(row) or row.seat in used:
+  if not _report_row(row) or row.seat in used or row.seat>=report.rows.size():
    balance_status.text=requirement+"Incomplete or invalid fairness report."
    return
   used.append(row.seat)
