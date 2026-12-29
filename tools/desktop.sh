@@ -71,6 +71,7 @@ node tools/netplay_test.mjs | real time
 node tools/chat_test.mjs
 node tools/dispatch_test.mjs
 node tools/results_test.mjs
+node tools/economy_results_test.mjs | real time
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
 node tools/hero_leadership_test.mjs
@@ -86,6 +87,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/economy_results_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/prosperity_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/secondary_deadline_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors

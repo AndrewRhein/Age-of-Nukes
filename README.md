@@ -503,3 +503,8 @@ In **Single Player** or **Watch a Match**, choose a normal Standard or Conquest 
 This setting is saved with local preferences, presets and portable setup codes; older settings/codes default to Off. It is disabled and ignored in online rooms, scripted City/Frontline/Benchmark starts, Death Match, special objective modes and primary Time limit matches. The saved preference returns when you select a supported combination. Existing primary Time limit and all matches with Deadline Off retain their original rules.
 
 For a full local bridge exercise of the earliest allowed deadline (about two minutes at normal 8× spectator speed), run `node tools/secondary_deadline_bridge_test.mjs --full`.
+
+
+### Postgame economy comparisons
+
+The **Economy** result tab has three sortable views: **Income** by resource, **Accounts** for recorded income, net recorded costs after refunds, workers, assigned freight / surviving freight fleet, and remaining civic credits, and **Stockpiles** for actual balances at each commander's own exit. Hover civic credits for the completed residential and exchange wings. Credited income includes civic relief as well as production and local commissions, not only gathered resources; the totals are raw resource units, not Money or profit. Recorded net costs exclude exchanges and transfers. Assigned freight includes blocked or recalled routes, not completed trips or a separate freight earnings statistic. Artificial God-mode balances and unavailable legacy exit data appear as a dash. Market lots are genuine match-wide totals, not per-player sales. None of these new exit data are exposed while the match is still being played.

@@ -6,6 +6,7 @@ import {T} from './sim.mjs'
 import {unavailable} from './rules.mjs'
 import {scores} from './investment.mjs'
 import {stranded} from './transport.mjs'
+import {LOT} from './market.mjs'
 export {scores}
 
 export const cityBuilding=d=>d.b&&!d.surface&&!['field','wall','reinforced','gate','pipe'].includes(d.k)
@@ -19,6 +20,13 @@ function research(p){
   if(p.tech[d.k])known++
  }
  return {known,possible}
+}
+// Commodity totals are match-wide, not attributed to individual players.
+// Only the final report exposes these existing market-wide counters.
+export function marketSummary(w){
+ const {bought,sold}=w.market||{}
+ const valid=a=>Array.isArray(a)&&a.length===4&&a.every(n=>Number.isSafeInteger(n)&&n>=0)
+ return valid(bought)&&valid(sold)?{lot:LOT,bought:bought.slice(),sold:sold.slice()}:undefined
 }
 export class Results{
  constructor(w){
@@ -45,6 +53,7 @@ export class Results{
   // preceding tick when a producer is destroyed.
   const row=this.rows[p.id]
   let land=0,air=0,navy=0,workers=0,pop=0,buildings=0
+  let freight=0,assignedFreight=0,residential=0,exchange=0
   for(const u of w.owned){
    if(u.i!==p.id||u.build)continue
    const d=types[u.k]
@@ -52,10 +61,18 @@ export class Results{
    if(d.transient)continue
    if(d.b){
     if(cityBuilding(d))buildings++
+    if(u.k==='townCenter'&&!u.plan&&u.district?.left===0){
+     if(u.district.kind==='districtHousing')residential++
+     if(u.district.kind==='districtExchange')exchange++
+    }
     continue
    }
    pop+=(d.pop||1)/(d.squad||1)
    if(u.k==='worker')workers++
+   if(u.k==='trade'||u.k==='cargo'){
+    freight++
+    if(u.job==='trade'&&u.trade)assignedFreight++
+   }
    if(military(d)){
     if(d.air)air++
     else if(d.sea)navy++
@@ -66,7 +83,13 @@ export class Results{
   const [economy,army]=scores(w,p.id)
   // Squad soldiers each hold a share of their order's population.
   pop=Math.ceil(pop-1e-6)
-  Object.assign(row,{end:w.tick,land,air,navy,workers,pop,buildings,economy,army,
+  // A tiny immutable snapshot of actual exit-time balances and services,
+  // not an additional per-tick history. God mode has a synthetic stockpile;
+  // omit it rather than pretending that those resources were earned.
+  const stock=!p.god&&Array.isArray(p.stock)&&p.stock.length===5&&p.stock.every(Number.isFinite)?p.stock.slice():null
+  const spent=Number.isFinite(p.record?.spent)?p.record.spent:null
+  const civilian={stock,god:!!p.god,spent,freight,assignedFreight,civicCredits:p.civic?.credits??0,residential,exchange}
+  Object.assign(row,{end:w.tick,land,air,navy,workers,pop,buildings,economy,army,civilian,
    total:economy+army,peak:Math.max(row.peak,pop),era:p.era,known,possible,
    researched:known-row.granted,reason:p.forfeit||(p.dead?'lost the last unit producer':'')})
  }

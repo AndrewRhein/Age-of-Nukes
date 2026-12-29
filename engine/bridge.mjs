@@ -9,7 +9,7 @@ import {observe,observeResources,observeOil} from './recon.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {unitAction} from './labor.mjs'
 import {workTicks,oilRate,capacity,gatheringPace} from './gathering.mjs'
-import {Results,cityBuilding} from './results.mjs'
+import {Results,cityBuilding,marketSummary} from './results.mjs'
 import {credit,points,standings as investments} from './investment.mjs'
 import {visiblePatch} from './economy.mjs'
 import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
@@ -282,7 +282,7 @@ const lockTypes=Object.values(types).filter(d=>d.line||d.requires||d.study||d.ti
 
 function report(news,units){
  // Even eliminated players must wait until every side has finished.
- if(w.win!==-1)news.results={rows:w.results.rows,history:w.results.history}
+ if(w.win!==-1)news.results={rows:w.results.rows,history:w.results.history,marketLots:marketSummary(w)}
  if(w.hill)news.hill=w.hill
  if(w.wonder)news.wonder=w.wonder
  if(w.prosperity)news.prosperity=prosperityReport(w)
