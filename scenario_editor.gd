@@ -562,16 +562,17 @@ func open_batch():
  batch_panel.closed.connect(func():
   if not batch_panel.operations.text.is_empty():ask("Discard the unapplied edit batch? Your current scenario remains unchanged.",close_batch)
   else:close_batch())
+ refresh_controls()
 func close_batch():
  if is_instance_valid(batch_panel):batch_panel.queue_free()
- batch_panel=null;batch_candidate={}
+ batch_panel=null;batch_candidate={};refresh_controls()
 func batch_preview(raw,local_revision):
- if not is_instance_valid(batch_panel) or draft_locked() or not is_valid() or batch_panel.base_hash!=validated.hash:return
+ if not is_instance_valid(batch_panel) or setup_locked() or not is_valid() or batch_panel.base_hash!=validated.hash:return
  batch_candidate={}
  var id=send_packet("scenario_apply","batch_preview",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":raw,"preview":true},model.revision)
  pending[id].panel_id=batch_panel.get_instance_id();pending[id].local_revision=local_revision;pending[id].base_hash=validated.hash
 func apply_batch(local_revision):
- if not is_instance_valid(batch_panel) or draft_locked() or not is_valid() or batch_candidate.is_empty() or batch_candidate.local_revision!=local_revision or batch_panel.revision!=local_revision or batch_candidate.base_hash!=validated.hash or int(batch_candidate.rev)!=model.revision:return
+ if not is_instance_valid(batch_panel) or setup_locked() or not is_valid() or batch_candidate.is_empty() or batch_candidate.local_revision!=local_revision or batch_panel.revision!=local_revision or batch_candidate.base_hash!=validated.hash or int(batch_candidate.rev)!=model.revision:return
  var candidate=batch_candidate
  close_batch()
  adopt_authoritative(candidate.packet,candidate.result,"Applied validated edit batch")
@@ -584,22 +585,22 @@ func open_templates():
  template_panel.use_requested.connect(use_template)
  template_panel.closed.connect(close_templates)
  var id=send_packet("scenario_templates","templates",{},model.revision)
- pending[id].panel_id=template_panel.get_instance_id()
+ pending[id].panel_id=template_panel.get_instance_id();refresh_controls()
 func close_templates():
  if is_instance_valid(template_panel):template_panel.queue_free()
- template_panel=null;template_candidate={}
+ template_panel=null;template_candidate={};refresh_controls()
 func template_preview(id,local_revision):
- if not is_instance_valid(template_panel) or draft_locked():return
+ if not is_instance_valid(template_panel) or setup_locked():return
  template_candidate={}
  var request=send_packet("scenario_template","template_preview",{"id":id},model.revision)
  pending[request].panel_id=template_panel.get_instance_id();pending[request].template_id=id;pending[request].local_revision=local_revision
 func use_template(id,local_revision):
- if not is_instance_valid(template_panel) or draft_locked() or template_candidate.is_empty() or template_candidate.template_id!=id or template_candidate.local_revision!=local_revision or template_panel.revision!=local_revision or template_candidate.rev!=model.revision:return
+ if not is_instance_valid(template_panel) or setup_locked() or template_candidate.is_empty() or template_candidate.template_id!=id or template_candidate.local_revision!=local_revision or template_panel.revision!=local_revision or template_candidate.rev!=model.revision:return
  var candidate=template_candidate
  if is_dirty() and model.revision>1:ask("Replace your unsaved current draft with this validated template? This is one undoable edit.",func():commit_template(candidate))
  else:commit_template(candidate)
 func commit_template(candidate):
- if not is_instance_valid(template_panel) or draft_locked() or candidate.rev!=model.revision or candidate.local_revision!=template_panel.revision or candidate!=template_candidate:return
+ if not is_instance_valid(template_panel) or setup_locked() or candidate.rev!=model.revision or candidate.local_revision!=template_panel.revision or candidate!=template_candidate:return
  close_templates()
  adopt_authoritative(candidate.packet,candidate.result,"Opened validated quick-start template")
 func adopt_authoritative(packet,result,message):
@@ -667,7 +668,8 @@ func set_rule(value,key):var c=model.config.duplicate(true);c.rules[key]=value;c
 func geometry():
  var t=model.config.template.duplicate(true);t.erase("fairStarts")
  return [t,model.config.seats.map(func(s):return [int(s.team),s.get("start")])]
-func draft_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or playtest_hash!=""
+func setup_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or playtest_hash!=""
+func draft_locked():return setup_locked() or authoring_open()
 func change_config(c,_geometry=false):
  if draft_locked() or authoring_open():
   # A native signal can arrive during an async transition. Reject it and
@@ -896,6 +898,7 @@ func refresh_controls():
  var good=is_valid() and not draft_locked()
  version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
+ back.disabled=authoring_open()
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
  validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else notice
