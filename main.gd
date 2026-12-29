@@ -2469,6 +2469,7 @@ func result_note():
   var side=race.sides.filter(func(a):return int(a.seat)==int(race.winner))
   if side:
    return "Prosperity: %s of %s earned%s"%[Results.side_value(side[0].earned),Results.side_value(side[0].goal)," • tied; lower active seat won" if race.tied else " • economic goal reached"]
+ if race and state.win!=-1:return "No side survived the Prosperity race." if state.win==-2 else "The last surviving side won the Prosperity race."
  if state.get("wonder",{}).get("decided",false):
   if state.win==-2:return "Opposing Wonders reached the finish together."
   return "A Wonder survived for five minutes." if state.wonder.hold else "A Wonder was completed."

@@ -165,7 +165,7 @@ func victory_help():
  var key=g.session.get("victory","conquest")
  if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
  match key:
-  "prosperity":return "Earn civilian resources per starting team seat. Gifts, market exchanges, relief and starting stock do not count. Last surviving side can also win."
+  "prosperity":return "Earn income per starting team seat. Gifts, swaps, relief and starting stock don’t count. Last side can also win."
   "time":return "Allies pool unit and building costs. Unspent reserves don’t count. Lowest active seat breaks ties."
   "hq":return "Keep a headquarters or a finished town center standing."
  return "Protect your last finished unit producer. If HQ falls, press H to find a surviving producer."
@@ -324,6 +324,12 @@ func panel():
   graph(x,bottom)
  else:
   var hint=g.state.get("note","")
+  if not hint and g.state.has("prosperity"):
+   var key=g.session.allies[int(g.session.seat)]
+   for side in g.state.prosperity.sides:
+    if side.key==key:
+     hint="Your side earned %d / %d points. Lead %d%%. Select allies' supplies to transfer them; transfers do not count."%[floori(side.earned),int(side.goal),int(g.state.prosperity.leaderPercent)]
+     break
   label(hint if hint else "Send 100 with a click or 500 with Shift-click.    •    Enter for all chat   /   Shift+Enter for allies",x,bottom+26,882,GOLD)
   label("Alt + left click   Attack     /     Alt + right click   Defend     /     Alt + Shift + click   Help     /     F4   Latest attack",x,bottom+52,885,TEXT)
 

@@ -29,6 +29,7 @@ node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
+node tools/prosperity_test.mjs
 node tools/navigation_test.mjs
 node tools/formation_test.mjs
 node tools/crowd_test.mjs
@@ -68,6 +69,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/prosperity_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/districts_panel_test.gd | ^Pass: | no errors
