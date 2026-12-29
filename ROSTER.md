@@ -65,12 +65,13 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `runway` | Runway | Worker | Modern Day | 9 | building-standard/runway |
 | `fieldRepair` | Field repair station | Worker | 2000s | 9 | building-standard/fieldRepair |
 
-## Civil (6)
+## Civil (7)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
 | `worker` | Worker | Headquarters / Town center | 1970s | 10 | builder |
 | `invoker` | Invoker (fictional) | University | 2000s | 13 | worker |
+| `prophet` | Prophet | Town center | 1970s | 12 | worker |
 | `president` | Donald Trump | Headquarters | 1970s | 14 | us-biden, us-president, us-obama, us-bush-w, us-clinton, us-bush-hw, us-reagan, leader-winston-churchill, leader-elizabeth-ii, leader-boris-johnson, leader-margaret-thatcher, leader-charles-iii, leader-emmanuel-macron, leader-angela-merkel, leader-vladimir-putin, leader-volodymyr-zelenskyy, leader-mikhail-gorbachev, leader-xi-jinping, leader-kim-jong-un, leader-narendra-modi, leader-indira-gandhi, leader-benazir-bhutto, leader-fidel-castro, leader-hugo-chavez, leader-nelson-mandela, leader-javier-milei, leader-luiz-inacio-lula-da-silva, leader-pope-francis, leader-dalai-lama, leader-mohammed-bin-salman, leader-ali-khamenei, leader-muammar-gaddafi, leader-bernie-sanders, leader-hillary-clinton, leader-justin-trudeau, leader-shinzo-abe, leader-yasser-arafat |
 | `trade` | Trade truck | Market | 1970s | 10 | semi |
 | `fishing` | Fishing boat | Naval yard | 1970s | 12 | fishingboat |
@@ -194,6 +195,11 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Automated mining | Mining camp | Modern Day | Power drills | Steel gathering takes 30.8 s per load. Travel time stays the same. |
 | Pump controls | Refinery | 2000s | — | Each connected pump draws 5 oil/s. A spent field keeps giving a quarter of that. |
 | Smart pumps | Refinery | Modern Day | Pump controls | Each connected pump draws 6 oil/s. A spent field keeps giving a quarter of that. |
+| Site Planning | University | 2000s | — | Workers advance eligible civilian home, apartment, office, farm, field, lumberyard, mine, market and University plans by 1.15 labor per tick. Temporary boosts use the larger value, not a product. |
+| Prefabrication | University | Modern Day | Site Planning | Replaces Site Planning: eligible civilian plans advance 1.30 labor per worker tick. No faster armed construction or added repair, cargo, tax or resources. |
+| Building Care | University | Modern Day | Site Planning | Workers repair damaged completed eligible civilian sites at 5 HP per labor tick instead of 4. Does not advance plans, restore demolished sites or affect armed facilities. |
+| Road Freight Standards | Market | 2000s | — | New successful pickups by civilian trade trucks add 15% of the base route value, rounded to whole Steel. National trade bonus is additive, not multiplied. Already loaded cargo is unchanged; only a completed return delivers Steel. No movement, market price or fishing change. |
+| Ocean Manifests | Naval yard | Modern Day | — | New successful pickups by civilian container vessels add 15% of the base route value, rounded to whole Steel. National trade bonus is additive, not multiplied. Already loaded cargo is unchanged; only a completed return delivers Steel. No movement, market price or fishing change. |
 | Rifleman · 2000s | Barracks | 2000s | — | All rifleman units gain 13 HP and 1.5 attack. |
 | Rifleman · Modern Day | Barracks | Modern Day | Armory, Rifleman · 2000s | All rifleman units gain 13 HP and 1.5 attack. |
 | Machine gunner · 2000s | Barracks | 2000s | — | All machine gunner units gain 15 HP and 1.2000000000000002 attack. |

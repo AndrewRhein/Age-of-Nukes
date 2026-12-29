@@ -22,6 +22,7 @@ class Field:
 class Deck:
  const TITLE=null
  var tree_open=false
+ var mode=0 # actual static chart filter examined by refresh_canvases
  var presses=0
  var buttons=[]
  var flashes=[]
@@ -34,7 +35,7 @@ class Deck:
  func center(_text,_x,_y,_width,_size,_color):pass
  func right(_text,_x,_y,_width,_size,_color):pass
  func pressable(rect,cmd,_tip):
-  buttons.append([rect,cmd])
+  buttons.append([rect,cmd,_tip])
   return false
 
 var game=Game.new()
@@ -91,9 +92,13 @@ func test():
   assert(game.deck.buttons.any(func(b):return b[1]==["watch","save_view",slot]))
  game.watch.press(["watch","fold"])
  game.deck.buttons.clear()
+ game.session.aiEconomy=[0,1,2,3,0,1,2,3,0,1,2,3]
  game.watch.draw()
  assert(game.deck.buttons.all(func(b):return game.watch.area().encloses(b[0])))
  assert(game.deck.buttons.filter(func(b):return b[1][0]=="watch" and b[1][1]=="player").size()==12)
+ for i in 4:
+  var entry=game.deck.buttons.filter(func(b):return b[1]==["watch","player",i])[0]
+  assert(("AI economy: "+["Automatic","Builder","Scholar","Merchant"][i] in entry[2][2])==(i>0))
  assert(game.deck.buttons.any(func(b):return b[1]==["watch","action"]))
  game.selected=[1]
  game.survey=4

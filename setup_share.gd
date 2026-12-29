@@ -4,6 +4,7 @@ extends RefCounted
 const Presets=preload("res://match_presets.gd")
 const MapSeed=preload("res://map_seed.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
+const SeatAiEconomy=preload("res://seat_ai_economy.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
 const SeatEras=preload("res://seat_eras.gd")
 const DepositAbundance=preload("res://deposit_abundance.gd")
@@ -20,6 +21,8 @@ static func export_code(source,defaults,limits,nations,maps)->String:
  # still read ordinary setup codes. Non-default rates must be preserved.
  if data.get("gatherPace",GatherPace.NORMAL)==GatherPace.NORMAL:data.erase("gatherPace")
  if not data.secondaryDeadline:data.erase("secondaryDeadline")
+ if not data.get("expandedPowerbook",false):data.erase("expandedPowerbook")
+ if data.get("aiEconomy",{}).is_empty():data.erase("aiEconomy")
  if data.get("seatEras",{}).is_empty():data.erase("seatEras")
  if data.get("depositAbundance",DepositAbundance.NORMAL)==DepositAbundance.NORMAL:data.erase("depositAbundance")
  return JSON.stringify({"format":FORMAT,"version":VERSION,"setup":data})
@@ -51,12 +54,18 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
  # earlier version-1 codes, and must not be silently lost on older clients.
  if data is Dictionary and data.has("seatResources"):keys.append("seatResources")
  if data is Dictionary and data.has("aiTargets"):keys.append("aiTargets")
+ if data is Dictionary and data.has("aiEconomy"):keys.append("aiEconomy")
  if data is Dictionary and data.has("seatWorkers"):keys.append("seatWorkers")
  if data is Dictionary and data.has("gatherPace"):keys.append("gatherPace")
  if data is Dictionary and data.has("depositAbundance"):keys.append("depositAbundance")
  if data is Dictionary and data.has("secondaryDeadline"):keys.append("secondaryDeadline")
  if data is Dictionary and data.has("seatEras"):keys.append("seatEras")
+ if data is Dictionary and data.has("expandedPowerbook"):keys.append("expandedPowerbook")
  if not exact_keys(data,keys):return invalid("Setup is missing rules or contains unexpected fields.")
+ var expanded=data.get("expandedPowerbook",false)
+ if not expanded is bool:return invalid("Expanded Powerbook must be true or false.")
+ if expanded and not defaults.has("expandedPowerbook"):return invalid("This version does not support Expanded Powerbook.")
+ if defaults.has("expandedPowerbook"):data.expandedPowerbook=expanded
  var deadline=data.get("secondaryDeadline",0)
  if not whole(deadline,0,90) or not int(deadline) in Presets.DEADLINES:return invalid("Invalid secondary match deadline.")
  if int(deadline)!=0 and not defaults.has("secondaryDeadline"):return invalid("This version does not support a secondary deadline.")
@@ -77,6 +86,14 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
   if ai[key]!=0:targets[key]=int(ai[key])
  if not targets.is_empty() and not defaults.has("aiTargets"):return invalid("This version does not support AI population targets.")
  if defaults.has("aiTargets"):data.aiTargets=targets
+ var economies=data.get("aiEconomy",{})
+ if not economies is Dictionary or economies.size()>limits.count:return invalid("Invalid AI economy preferences.")
+ var choices_by_color={}
+ for key in economies:
+  if not key is String or not key.is_valid_int() or key!=str(int(key)) or int(key)<0 or int(key)>=limits.count or not whole(economies[key],0,3):return invalid("Invalid AI economy preference.")
+  if int(economies[key])!=0:choices_by_color[key]=int(economies[key])
+ if not choices_by_color.is_empty() and not defaults.has("aiEconomy"):return invalid("This version does not support AI economy preferences.")
+ if defaults.has("aiEconomy"):data.aiEconomy=choices_by_color
  var workers=data.get("seatWorkers",{})
  if not workers is Dictionary or workers.size()>limits.count:return invalid("Invalid starting workforce.")
  var workforce={}

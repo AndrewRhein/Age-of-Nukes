@@ -1,11 +1,13 @@
 extends RefCounted
 # A bounded, declarative authoring model. Only the match service validates
 # whether a draft is playable; the editor never executes content from a file.
+const Shapes=preload("res://scenario_shapes.gd")
 const FORMAT="age-of-nukes-scenario"
 const VERSION=1
 const VERSION2=2
 const VERSION3=3
 const VERSION4=4
+const VERSION5=5
 const MAX_BYTES=524288
 const MAX_CELLS=65536
 const MAX_RUNS=16384
@@ -60,10 +62,11 @@ static func blank(version=VERSION):
  return result
 func v2():return int(config.get("version",VERSION))>=VERSION2
 func v3():return int(config.get("version",VERSION))>=VERSION3
-func v4():return int(config.get("version",VERSION))==VERSION4
+func v4():return int(config.get("version",VERSION))>=VERSION4
+func v5():return int(config.get("version",VERSION))==VERSION5
 func terrain_limit():return n*n if v2() else MAX_CELLS
 func upgrade(version=VERSION2):
- if not int(version) in [VERSION2,VERSION3,VERSION4] or version<=int(config.version):return false
+ if not int(version) in [VERSION2,VERSION3,VERSION4,VERSION5] or version<=int(config.version):return false
  var c=config.duplicate(true)
  c.version=version
  if not v2():
@@ -364,6 +367,28 @@ func effective(p,raw):
  return "land" if byte>=128 else "deep-water" if byte<=98 else "water"
 # Fill only one connected terrain class, atomically, bounded even on a
 # very large homogeneous map. Use a validated current preview for fill.
+# An exact shape is one bounded, undoable terrain-only stroke. Geometry is
+# recomputed here, never trusted from a pointer overlay. Erase does not touch
+# neutral resources, placements, removal rows or any other authored layer.
+func apply_shape(mode,a,b,brush,width):
+ if painting:return false
+ error="";blocked_points.clear()
+ var shape=Shapes.geometry(mode,a,b,width,n)
+ if shape.is_empty() or (brush not in TERRAIN and brush!="erase-terrain"):
+  error="Choose a bounded terrain shape. Nothing changed.";return false
+ if edit_mask.size()!=n*n:
+  error="Validate the current map before drawing a shape.";return false
+ begin_stroke()
+ for span in shape.spans:
+  for x in range(span.y,span.z+1):
+   var p=Vector2i(x,span.x)
+   if brush=="erase-terrain":
+    if terrain.has(p):mark_point(p);terrain.erase(p)
+   else:stamp(p,brush,1)
+   if not error.is_empty():break
+  if not error.is_empty():break
+ if error.is_empty() and JSON.stringify(serialized()).to_utf8_buffer().size()>MAX_BYTES:error="Scenario file limit: 512 KiB. Shape canceled."
+ return finish_stroke()
 func fill(start,brush,raw):
  error="";blocked_points.clear()
  if not in_bounds(start) or not brush in TERRAIN or raw.size()!=n*n:return false
@@ -396,5 +421,5 @@ static func parse_text(raw):
  var json=JSON.new()
  if json.parse(raw)!=OK or not json.data is Dictionary:return {"ok":false,"error":"Invalid scenario JSON."}
  var version=json.data.get("version")
- if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3,VERSION4]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2, v3 or v4."}
+ if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3,VERSION4,VERSION5]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2, v3, v4 or v5."}
  return {"ok":true,"scenario":json.data}

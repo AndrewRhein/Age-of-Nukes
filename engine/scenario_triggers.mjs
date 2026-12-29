@@ -2,9 +2,11 @@
 // document and room transport. Only a future validated scenario loader may
 // install this at tick zero. No arbitrary code, orders, timers, I/O or RNG.
 import {createHash} from 'node:crypto'
-export const FORMAT='age-of-nukes-scenario-triggers',VERSION=2
-export const LIMITS=Object.freeze({bytes:65536,objectives:16,triggers:32,conditionsPerTrigger:4,effectsPerTrigger:4,effects:64,grant:1000,seatGrants:5000,ticks:216000,stock:1000000,sites:2000})
+export const FORMAT='age-of-nukes-scenario-triggers',VERSION=2,REGIONAL_VERSION=3
+export const LIMITS=Object.freeze({bytes:65536,objectives:16,triggers:32,conditionsPerTrigger:4,effectsPerTrigger:4,effects:64,grant:1000,seatGrants:5000,ticks:216000,stock:1000000,sites:2000,regions:16,regionUnits:2000})
 const RESOURCES=['food','timber','steel','oil','money']
+const REGION_UNITS=['worker','trade','fishing','cargo']
+const regionalUnit=(v,where)=>v==='any'||REGION_UNITS.includes(v)?v:fail(where,'expected an approved civilian unit kind or any')
 const CIVILIAN_SITES=new Set(['hq','townCenter','home','flats','office','farm','field','lumber','mine','market','university','oil','refinery','road','pipe'])
 const fail=(where,why)=>{throw new Error(`${where}: ${why}`)}
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -31,13 +33,23 @@ const unique=(s,k,where)=>{if(s.has(k))fail(where,`duplicate ID ${k}`);s.add(k);
 
 // Strictly parse canonical data, not executable source. Fixed key order is
 // independent of input whitespace/property order; array order is authored.
-export function canonicalTriggers(input,seats){
+export function canonicalTriggers(input,seats,{allowRegions=false,mapEdge=null}={}){
  integer(seats,'seats',2,12)
  if(typeof input!=='string'||Buffer.byteLength(input,'utf8')>LIMITS.bytes)fail('document',`expected JSON text no larger than ${LIMITS.bytes} bytes`)
  let raw;try{raw=JSON.parse(input)}catch{fail('document','invalid JSON')}
- object(raw,'document',['format','version','objectives','triggers'])
- if(raw.format!==FORMAT||raw.version!==VERSION)fail('document','unsupported trigger format/version')
- const objectiveIds=new Set(),triggerIds=new Set()
+ const regional=raw?.version===REGIONAL_VERSION
+ object(raw,'document',['format','version','objectives','triggers',...regional?['regions']:[]])
+ if(raw.format!==FORMAT||raw.version!==VERSION&&!(regional&&allowRegions))fail('document','unsupported trigger format/version')
+ const objectiveIds=new Set(),triggerIds=new Set(),regionIds=new Set()
+ let regions=[]
+ if(regional){
+  integer(mapEdge,'mapEdge',184,448);if(mapEdge%8)fail('mapEdge','expected an actual map edge in whole tiles')
+  regions=list(raw.regions,'regions',0,LIMITS.regions).map((r,i)=>{
+   const at='regions['+i+']';object(r,at,['id','name','x','y','width','height'])
+   const key=unique(regionIds,id(r.id,at+'.id'),at),name=text(r.name,at+'.name',80),x=integer(r.x,at+'.x',0,mapEdge-1),y=integer(r.y,at+'.y',0,mapEdge-1)
+   return {id:key,name,x,y,width:integer(r.width,at+'.width',1,mapEdge-x),height:integer(r.height,at+'.height',1,mapEdge-y)}
+  }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+ }
  const objectives=list(raw.objectives,'objectives',0,LIMITS.objectives).map((o,i)=>{
   const at=`objectives[${i}]`;object(o,at,['id','audience','title'],['description'])
   return {id:unique(objectiveIds,id(o.id,at+'.id'),at),audience:audience(o.audience,at+'.audience',seats),title:text(o.title,at+'.title',80),description:own(o,'description')?text(o.description,at+'.description',180,true):''}
@@ -56,6 +68,12 @@ export function canonicalTriggers(input,seats){
     case 'stock':object(c,where,['kind','seat','resource','atLeast']);return {kind:'stock',seat:seat(c.seat,where+'.seat',seats),resource:resource(c.resource,where+'.resource'),atLeast:integer(c.atLeast,where+'.atLeast',1,LIMITS.stock)}
     case 'completedSite':object(c,where,['kind','seat','site','atLeast']);return {kind:'completedSite',seat:seat(c.seat,where+'.seat',seats),site:site(c.site,where+'.site'),atLeast:integer(c.atLeast,where+'.atLeast',1,LIMITS.sites)}
     case 'objectiveComplete':object(c,where,['kind','objective']);return {kind:'objectiveComplete',objective:objective(c.objective,where+'.objective')}
+    case 'civilianRegion':{
+     if(!regional)fail(where,'civilian regions require trigger version 3 in scenario V5')
+     object(c,where,['kind','seat','region','unit','atLeast','holdTicks'])
+     const key=id(c.region,where+'.region');if(!regionIds.has(key))fail(where+'.region','unknown region '+key)
+     return {kind:'civilianRegion',seat:seat(c.seat,where+'.seat',seats),region:key,unit:regionalUnit(c.unit,where+'.unit'),atLeast:integer(c.atLeast,where+'.atLeast',1,LIMITS.regionUnits),holdTicks:integer(c.holdTicks,where+'.holdTicks',1,LIMITS.ticks)}
+    }
     default:fail(where,'unknown condition kind')
    }
   })
@@ -88,7 +106,7 @@ export function canonicalTriggers(input,seats){
   visiting.add(k);for(const child of edges.get(k))visit(child);visiting.delete(k);visited.add(k)
  }
  for(const k of objectiveIds)visit(k)
- const document={format:FORMAT,version:VERSION,objectives,triggers},canonical=JSON.stringify(document)
+ const document={format:FORMAT,version:raw.version,...regional?{regions}:{},objectives,triggers},canonical=JSON.stringify(document)
  if(Buffer.byteLength(canonical,'utf8')>LIMITS.bytes)fail('document','canonical document exceeds byte bound')
  return {document,canonical,hash:createHash('sha256').update(canonical).digest('hex')}
 }
@@ -100,9 +118,9 @@ export function install(w,input){
  if(!w||w.tick!==0||w.win!==-1||own(w,'scenarioTriggers'))fail('world','install only once before the first game tick')
  const room=w.room||{}
  if(room.city||room.front||room.stress||room.deathMatch||room.conquest||room.regicide||(room.mode!=null&&room.mode!==0)||!['conquest','hq','time','prosperity'].includes(room.victory??'conquest'))fail('world','ordinary Standard scenario required')
- const {document,hash}=canonicalTriggers(input,w.players.length)
+ const {document,hash}=canonicalTriggers(input,w.players.length,{allowRegions:room.scenario?.version===5,mapEdge:w.n})
  // Plain data; saves, clones and deterministic rewind retain all progress.
- w.scenarioTriggers={document,hash,lastTick:0,fired:[],completed:[],messages:[],granted:w.players.map(()=>[0,0,0,0,0]),outcome:null}
+ w.scenarioTriggers={document,hash,lastTick:0,fired:[],completed:[],messages:[],granted:w.players.map(()=>[0,0,0,0,0]),outcome:null,...document.version===REGIONAL_VERSION?{regionHolds:document.triggers.map(t=>t.when.map(c=>c.kind==='civilianRegion'?0:null))}:{}}
  return hash
 }
 const live=p=>p&&!p.dead&&!p.forfeit
@@ -118,6 +136,62 @@ const test=(w,s,c)=>{
   default:return false
  }
 }
+// A new regional document is a distinct scenario protocol. Legacy saved
+// trigger state remains byte/shape-compatible; validate the extra bounded
+// progress fields when loading a V5 checkpoint before allowing a rejoin.
+export function validRegionalProgress(s,tick){
+ if(s?.document?.version!==REGIONAL_VERSION)return true
+ if(!Number.isSafeInteger(s.lastTick)||s.lastTick<0||s.lastTick>tick||!Array.isArray(s.fired)||!Array.isArray(s.regionHolds)||s.regionHolds.length!==s.document.triggers.length)return false
+ return s.document.triggers.every((t,i)=>{
+  const h=s.regionHolds[i],fired=s.fired.some(f=>f.id===t.id)
+  return Array.isArray(h)&&h.length===t.when.length&&t.when.every((c,j)=>c.kind==='civilianRegion'?
+   Number.isSafeInteger(h[j])&&h[j]>=0&&h[j]<=c.holdTicks&&h[j]<=s.lastTick&&(!fired||h[j]===c.holdTicks):h[j]===null)
+ })
+}
+// Evaluate all non-region guards first. During eligible ticks count only
+// owned, alive, outside-facility approved civilian objects, never arbitrary
+// roster or hidden progress packets. Group queries per seat and rectangle.
+// A continuous threshold can be maintained by different eligible objects;
+// no path, order or targeting behavior is changed.
+function regionalReady(w,s){
+ const pending=[],bySeat=new Map(),regions=new Map(s.document.regions.map(r=>[r.id,r]))
+ for(const [i,t] of s.document.triggers.entries()){
+  if(s.fired.some(f=>f.id===t.id))continue
+  const h=s.regionHolds[i],guards=t.when.every(c=>c.kind==='civilianRegion'||test(w,s,c))
+  if(!guards){
+   for(let j=0;j<h.length;j++)if(h[j]!==null)h[j]=0
+   continue
+  }
+  const conditions=[]
+  for(const [j,c] of t.when.entries())if(c.kind==='civilianRegion'){
+   if(!eligible(w.players[c.seat])){h[j]=0;conditions.push({j,c,query:null});continue}
+   let byRegion=bySeat.get(c.seat)
+   if(!byRegion){byRegion=new Map();bySeat.set(c.seat,byRegion)}
+   let query=byRegion.get(c.region)
+   if(!query){query={rect:regions.get(c.region),counts:[0,0,0,0,0]};byRegion.set(c.region,query)}
+   conditions.push({j,c,query})
+  }
+  pending.push({i,t,conditions})
+ }
+ if(bySeat.size)for(const u of w.owned){
+  if(u.hp<=0||u.inside||u.support)continue
+  const kind=REGION_UNITS.indexOf(u.k),queries=bySeat.get(u.i)
+  if(kind<0||!queries)continue
+  for(const {rect,counts} of queries.values())if(u.x>=rect.x&&u.x<rect.x+rect.width&&u.y>=rect.y&&u.y<rect.y+rect.height){counts[kind]++;counts[4]++}
+ }
+ const ready=[]
+ for(const {i,t,conditions} of pending){
+  let all=true
+  for(const {j,c,query} of conditions){
+   const count=query?.counts[c.unit==='any'?4:REGION_UNITS.indexOf(c.unit)]??0
+   const h=s.regionHolds[i]
+   h[j]=count>=c.atLeast?Math.min(c.holdTicks,h[j]+1):0
+   if(h[j]<c.holdTicks)all=false
+  }
+  if(all)ready.push(t)
+ }
+ return ready
+}
 // Called only after normal World recount and objective/defeat settlement.
 // All readiness is decided before ANY effects run. Authored ordering then
 // determines the log, not the eligibility; dependent chains wait one tick.
@@ -125,7 +199,7 @@ export function advance(w){
  const s=w.scenarioTriggers
  if(!s||w.win!==-1||w.tick<=s.lastTick)return
  s.lastTick=w.tick
- const ready=s.document.triggers.filter(t=>!s.fired.some(f=>f.id===t.id)&&t.when.every(c=>test(w,s,c)))
+ const ready=s.document.version===REGIONAL_VERSION?regionalReady(w,s):s.document.triggers.filter(t=>!s.fired.some(f=>f.id===t.id)&&t.when.every(c=>test(w,s,c)))
  if(!ready.length)return
  const winners=[]
  for(const t of ready){
@@ -160,7 +234,7 @@ const visible=(audience,seat)=>audience==='all'||audience===seat
 export function report(w,id){
  const s=w.scenarioTriggers
  if(!s||!Number.isInteger(id)||id<0||id>=w.players.length)return null
- return {format:FORMAT,version:VERSION,objectives:s.document.objectives.filter(o=>visible(o.audience,id)).map(o=>({id:o.id,title:o.title,description:o.description,completedAt:s.completed.find(c=>c.id===o.id)?.tick??null})),
+ return {format:FORMAT,version:s.document.version,objectives:s.document.objectives.filter(o=>visible(o.audience,id)).map(o=>({id:o.id,title:o.title,description:o.description,completedAt:s.completed.find(c=>c.id===o.id)?.tick??null})),
   messages:s.messages.filter(m=>visible(m.audience,id)).map(m=>({title:m.title,text:m.text,tick:m.tick})),authoredGrants:s.granted[id].slice(),
   outcome:s.outcome?{winner:s.outcome.winner,tick:s.outcome.tick}:null}
 }

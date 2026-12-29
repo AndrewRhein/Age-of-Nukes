@@ -1036,6 +1036,29 @@ function buildingCast(name,e,variant,tile,footprint,center,fit){
  }
  return machine(name,batches,{},1)
 }
+// The standard guard and keep merge the tubes, sight, breech and turret
+// into one mesh. Separate whole faces in the artist's local coordinates
+// before fitting the sweep. The guard ring also extends past the breech.
+function splitTubes(k,batches,scale){
+ const {vertices,indices,paint}=batches.turret
+ const batch=()=>({vertices,indices:[],paint:[]})
+ const gun=batch(),housing=batch()
+ const onTube=i=>{
+  const x=vertices[i*3]/scale,z=vertices[i*3+1]/scale,h=vertices[i*3+2]/scale
+  return k==='guard'?x>1.54&&Math.abs(z)<.23&&Math.abs(h-1.1)<.3:
+   x>1.69&&Math.abs(z)<.56&&Math.abs(h/1.62-1.2)<.21
+ }
+ for(let i=0;i<indices.length;i+=3){
+  const face=indices.slice(i,i+3)
+  const part=face.every(onTube)?gun:housing
+  part.indices.push(...face)
+  part.paint.push(paint[i/3])
+ }
+ if(!gun.indices.length||!housing.indices.length)throw Error(k+' lost its gun or turret')
+ batches.turret=housing
+ batches.barrel=gun
+}
+
 // Use the source weapon itself as a separate mesh. Reuse each nation's
 // materials, footprint, construction frames and ruins. X is barrel forward.
 function gunSite(k,e,tile,encode){
@@ -1052,17 +1075,35 @@ function gunSite(k,e,tile,encode){
  m.root.updateMatrixWorld(true)
  const pivot=gun.getWorldPosition(new V())
  const offset=arr(pivot.clone().sub(center).multiplyScalar(e.scale))
- const batches=collect(m,e.scale,center,{turret:pivot},(_,names)=>names.includes('turret')?'turret':'body',.009)
- const v=batches.turret.vertices
+ // National kits can have entirely different assemblies. Only the shared
+ // battery has the separate inclined barrel group on the gun house.
+ const tube=!own&&k==='coastal'&&gun.children.find(c=>c.children.length&&c.rotation.z>0)
+ if(tube)tube.userData.part='barrel'
+ const batches=collect(m,e.scale,center,{turret:pivot,barrel:pivot},(_,names)=>
+  tube&&names.includes('barrel')?'barrel':names.includes('turret')?'turret':'body',.009)
+ const scale=e.scale*gun.scale.x
+ if(!own&&k!=='coastal')splitTubes(k,batches,scale)
+ const v=(batches.barrel||batches.turret).vertices
  // Keep the complete traverse (including the breech) over the lot.
+ // Merged source meshes share one vertex array after the face split.
+ const sweep=new Set([batches.turret.vertices,v])
  let radial=0
- for(let i=0;i<v.length;i+=3)radial=Math.max(radial,Math.hypot(v[i],v[i+1]))
+ for(const points of sweep)for(let i=0;i<points.length;i+=3)radial=Math.max(radial,Math.hypot(points[i],points[i+1]))
  const fit=Math.min(1,(Math.max(...tile.footprint)/2-Math.max(Math.abs(offset[0]),Math.abs(offset[2]))-.005)/radial)
- for(let i=0;i<v.length;i+=3){v[i]*=fit;v[i+1]*=fit}
+ for(const points of sweep)for(let i=0;i<points.length;i+=3){points[i]*=fit;points[i+1]*=fit}
  let x=-Infinity,y=0,z=0,n=0
  for(let i=0;i<v.length;i+=3)x=Math.max(x,v[i])
  for(let i=0;i<v.length;i+=3)if(v[i]>x-.012){y+=v[i+2];z+=v[i+1];n++}
  const tip=[x,y/n,z/n],keys=['body','turret'],offsets={turret:offset}
+ if(batches.barrel){
+  keys.push('barrel')
+  offsets.barrel=offset
+  // Both moving parts share a yaw center. Only the tube pitches and
+  // recoils. Preserve the battery's built-in upward rake at rest.
+  tile.trunnion=tube?[tube.position.x*scale*fit,tube.position.y*scale,0]:
+   [(k==='guard'?1.55:1.7)*scale*fit,tip[1],0]
+  if(k==='fort')tile.bore=.35*scale*fit
+ }
  // Clear the old portrait before replacing the standing sprite.
  const left=(tile.portrait%16)*side,top=Math.floor(tile.portrait/16)*side
  for(let y=top;y<top+side;y++)atlas.data.fill(0,(y*atlas.width+left)*4,(y*atlas.width+left+side)*4)
@@ -1075,7 +1116,7 @@ function gunSite(k,e,tile,encode){
  delete tile.rows
  delete tile.anim
  delete tile.flat
- Object.assign(tile,frame,{cast,keys,frames,tip,tipPart:1,turret:true,emplacement:true,s:1,recoil:.075,slot:tile.portrait})
+ Object.assign(tile,frame,{cast,keys,frames,tip,tipPart:keys.length-1,turret:true,emplacement:true,s:1,recoil:.075,slot:tile.portrait})
 }
 function standardSites(types,catalog,encode){
  const skins={}

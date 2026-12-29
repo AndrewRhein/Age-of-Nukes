@@ -1,10 +1,47 @@
 // Rifle ranks share a translation while the entire block has open ground.
 // Keep the ordinary pathfinder in charge of gates, bends and blocked slots.
+import {gateDoor} from './barriers.mjs'
 import {slots,fit} from './formations.mjs'
-import {clearStep,steer,face} from './traffic.mjs'
+import {clearStep,steer,face,crewTraffic,nearTraffic} from './traffic.mjs'
 
 export const SPACING=.76
 const round=x=>Math.round(x*10000)/10000
+
+// A destination can put one file on the opposite side of a long wall.
+// Move the whole block to nearby clear ground, keeping the requested
+// facing and spacing. Markers and queued turns use this same center.
+// Only public cliffs and the player's own structures can affect previews.
+export function fitSquad(w,plan,n){
+ const seat=plan[0].unit.i
+ const tile=(x,y)=>Math.floor(x)+n*Math.floor(y)
+ const {x,y}=plan.center
+ // Leave bridge and shoreline orders to the normal approach logic.
+ if(!w.land[tile(x,y)]||plan.some(s=>!w.land[tile(s.x,s.y)]))return
+ const clear=(x,y)=>{
+  if(x<1||y<1||x>n-1||y>n-1)return false
+  const j=tile(x,y),id=w.block[j]
+  if(!w.land[j]||id===-1)return false
+  // Ignore live traffic, foreign structures and resource depletion.
+  const b=w.ids[id]
+  return !b||b.i!==seat||b.plan||b.k==='gate'&&!b.build&&!b.locked&&gateDoor(b,j,n)
+ }
+ const fits=(dx,dy)=>clear(x+dx,y+dy)&&plan.every(s=>clear(s.x+dx,s.y+dy))
+ if(fits(0,0))return
+ // Stay on the clicked side when the center itself is open. For a
+ // blocked center, prefer the near side on ties. Give up in tight spaces.
+ const open=clear(x,y),co=Math.cos(plan.heading),si=Math.sin(plan.heading)
+ let best=Infinity,forward=Infinity,shift
+ for(let dx=-2.5;dx<=2.5;dx+=.5)for(let dy=-2.5;dy<=2.5;dy+=.5){
+  const d=dx*dx+dy*dy
+  const along=dx*co+dy*si
+  if(d>2.5**2||d>best||d===best&&along>=forward||!fits(dx,dy))continue
+  if(open&&(!clear(x+dx/3,y+dy/3)||!clear(x+2*dx/3,y+2*dy/3)))continue
+  best=d;forward=along;shift={dx,dy}
+ }
+ if(!shift)return
+ for(const s of plan){s.x+=shift.dx;s.y+=shift.dy}
+ plan.center={x:x+shift.dx,y:y+shift.dy}
+}
 
 // Test the cells under the straight leg, including both sides of corners.
 // Cache the hint for a short distance. Every actual step is still checked.
@@ -46,12 +83,58 @@ function bend(w,m,n){
  return {x,y}
 }
 
+// A line of parked vehicles can be wider than local sidesteps. Use one
+// traffic-aware route for the block after two seconds of little progress.
+function aroundTraffic(w,m,n){
+ const order=m[0].march
+ let x=0,y=0
+ for(const a of m){x+=a.x;y+=a.y}
+ x/=m.length;y/=m.length
+ const last=order.progress
+ if(!last||w.tick>=last.until||last.layout!==w.layout){
+  const check=order.progress={x,y,until:w.tick+20,layout:w.layout}
+  if(!last||last.layout!==w.layout||!w.traffic||Math.hypot(x-last.x,y-last.y)>1)return
+  const distance=a=>(a.x-x)**2+(a.y-y)**2
+  const u=m.reduce((a,b)=>distance(a)<=distance(b)?a:b)
+  if(!nearTraffic(w,u,2.4).some(v=>v.ext&&!v.move))return
+  // Sample only the next stretch of the open lane. Route a copy so
+  // a failed probe cannot change the soldier's real path fallback.
+  const dx=u.dest.x-u.x,dy=u.dest.y-u.y
+  const scale=Math.min(1,12/Math.hypot(dx,dy))
+  const goal={x:u.x+dx*scale,y:u.y+dy*scale}
+  const probe={x:u.x,y:u.y,k:u.k,i:u.i}
+  const path=w.route(probe,goal,.72,false,crewTraffic(w,u,n))
+  // Find the bend farthest off our line, then leave room for the
+  // outer files before turning back toward the contact.
+  const angle=Math.atan2(order.y-y,order.x-x),sx=-Math.sin(angle),sy=Math.cos(angle)
+  let side=0
+  for(let i=path.length-1;i>=Math.max(0,path.length-12);i--){
+   const j=path[i],offset=(j%n+.5-x)*sx+(Math.floor(j/n)+.5-y)*sy
+   if(Math.abs(offset)>Math.abs(side))side=offset
+  }
+  if(Math.abs(side)<1)return
+  side+=Math.sign(side)*2
+  if(!m.every(a=>clearLane(w,a,n,sx*side,sy*side)))return
+  check.via={x:x+sx*side,y:y+sy*side}
+  check.until=w.tick+60
+ }
+ const via=order.progress.via
+ if(!via)return
+ const dx=via.x-x,dy=via.y-y
+ if(Math.hypot(dx,dy)<.6){order.progress=null;return}
+ return {x:dx,y:dy}
+}
+
 export function prepareRanks(w,n){
  const groups=new Map()
  for(const u of w.army){
   if(!u.sq)continue
   u.rankStep=null
-  if(u.hp<=0||u.inside||u.job!=='move'&&u.job!=='advance'||u.facing==null||!u.dest||u.lane||u.approach||u.stalls)continue
+  if(u.hp<=0||u.inside||!u.dest||u.lane||u.approach||u.stalls)continue
+  // A single squad has a compact block centered on the target. Mixed
+  // orders fan out into separate blocks and need their wider approaches.
+  const closing=u.job==='attack'&&u.march?.ranked
+  if(!closing&&((u.job!=='move'&&u.job!=='advance')||u.facing==null))continue
   let m=groups.get(u.sq)
   if(!m)groups.set(u.sq,m=[])
   m.push(u)
@@ -59,7 +142,9 @@ export function prepareRanks(w,n){
  for(const m of groups.values()){
   if(!m.every(u=>u.march===m[0].march&&u.facing===m[0].facing))continue
   const direct=m.every(u=>openLane(w,u,n))
-  const leg=direct?null:bend(w,m,n)
+  let leg
+  if(!direct)leg=bend(w,m,n)
+  else if(m[0].march?.ranked)leg=aroundTraffic(w,m,n)
   if(!direct&&!leg)continue
   // Average remaining displacement is the distance from the current
   // center to its goal. Subtract it to get each man's own slot error.

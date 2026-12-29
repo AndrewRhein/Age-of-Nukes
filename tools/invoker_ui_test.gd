@@ -29,12 +29,15 @@ class DrawSpy:
  var rings=0
  var circles=0
  var lines=0
+ var textures=[]
+ func draw_texture_rect_region(texture,rect,src,tint,_transpose=false,_clip=true):textures.append([texture.resource_path,rect,src,tint])
  func draw_set_transform(_p,_a=0.,_s=Vector2.ONE):pass
  func draw_arc(_p,_r,_a,_b,_n,_c,_w=1.,_aa=false):rings+=1
  func draw_circle(_p,_r,_c):circles+=1
  func draw_polyline(_p,_c,_w=1.,_aa=false):lines+=1
 class PaintGame:
  var hud=DrawSpy.new()
+ var vis={"throttle":false}
  var zoom=1.
  func screen(v,_h=0.):return v*20.
  func on_screen(_v,_pad):return true
@@ -60,6 +63,18 @@ func make_game():
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.page="game";g.size=Vector2(1024,600);g.sound=false;g.vis=Art.new();g.panel_y=174;g.focus=Vector2(96,100);g.zoom=.65
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ if not g.db.types.has("sitePlanning"):
+  var municipal_path=OS.get_environment("AON_MUNICIPAL_ROSTER")
+  if municipal_path!="" and FileAccess.file_exists(municipal_path):
+   var source=JSON.parse_string(FileAccess.get_file_as_string(municipal_path))
+   for k in source.types:g.db.types[k]=source.types[k]
+   g.db.types.university.train=source.train
+ if not g.db.types.has("roadFreight"):
+  var freight_path=OS.get_environment("AON_FREIGHT_ROSTER")
+  if freight_path!="" and FileAccess.file_exists(freight_path):
+   var freight_source=JSON.parse_string(FileAccess.get_file_as_string(freight_path))
+   for k in freight_source.types:g.db.types[k]=freight_source.types[k]
+   for site in freight_source.train:g.db.types[site].train=freight_source.train[site]
  if not g.db.types.has("invoker"):
   # The full package gate bakes authoritative metadata. Sparse local tests
   # may supply the exact source-derived roster object, not edit the atlas.
@@ -93,7 +108,7 @@ func run():
  var painter=func():
   g.deck.buttons.clear();g.deck.shortcuts.clear();g.deck.layout();g.deck.actions();Paint.draw(g,true)
  g.hud.draw.connect(painter)
- for size_ in [Vector2(1024,600),Vector2(1920,1080)]:
+ for size_ in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   g.size=size_
   var u=campus();var buttons=await draw(g,u)
   check(buttons.size()==1 and buttons[0][1][1]=="sanctuaryCharter","Charter control missing without unit unlocked")
@@ -128,16 +143,70 @@ func run():
   click(g,buttons[0]);check(g.sent.is_empty(),"Duplicate channel attempted")
   click(g,buttons[2]);check(g.sent.size()==1 and g.sent[0].data==expected("invokerCancel",2),"Explicit cancel packet wrong")
   var low=magician(40.);buttons=await draw(g,low);g.sent.clear();click(g,buttons[0]);check(g.sent.is_empty() and not g.intent,"Insufficient Faith began targeting")
+  # Expanded source-native controls and water targeting (legacy fixture above
+  # remains unchanged). The full four spells fit all three viewport sizes.
+  var expanded=magician();var f=expanded[34].invocation;f.recharge=2
+  f.options.invokerTide={"cost":55,"radius":4,"duration":180,"water":true,"blocked":""}
+  f.options.invokerMend={"cost":50,"radius":3,"duration":0,"water":false,"blocked":""}
+  buttons=await draw(g,expanded);check(buttons.size()==5,"Four-spell card or cancel missing")
+  g.sent.clear();var tide=buttons.filter(func(b):return b[1][1]=="invokerTide");var mend=buttons.filter(func(b):return b[1][1]=="invokerMend")
+  if tide.size()==1 and mend.size()==1:
+   click(g,tide[0]);field(g,Vector2(99,100));check(g.sent.is_empty() and g.intent=="invokerTide","Tidemirror accepted land")
+   g.vis.terrain.set_pixel(99,100,Color.BLACK);field(g,Vector2(99,100));check(g.sent.size()==1 and g.sent[0].data==expected("invokerTide",2,"up",9900,10000),"Water cast packet wrong")
+   click(g,mend[0]);field(g,Vector2(99,100));check(g.sent.size()==1,"Mending accepted water")
+   g.vis.terrain.set_pixel(99,100,Color.WHITE);field(g,Vector2(99,100));check(g.sent.size()==2 and g.sent.back().data==expected("invokerMend",2,"up",9900,10000),"Mending target packet wrong")
+  else:check(false,"New spell buttons absent")
+  var archive=campus(true,0);archive[34].sanctuary.archive={"installed":false,"active":false,"left":0,"total":250,"cost":[0,90,60,0,180],"blocked":"","cancel":"Unavailable"}
+  buttons=await draw(g,archive);var buy=buttons.filter(func(b):return b[1][1]=="sanctuaryArchive");g.sent.clear()
+  check(buy.size()==1,"Archive missing at completed Sanctuary")
+  if buy:click(g,buy[0]);check(g.sent.size()==1 and g.sent.back().data==expected("sanctuaryArchive",1),"Archive packet wrong")
+  archive[34].sanctuary.archive.left=120;archive[34].sanctuary.archive.installed=true;archive[34].sanctuary.archive.blocked="Researching";archive[34].sanctuary.archive.cancel=""
+  buttons=await draw(g,archive);var cancel=buttons.filter(func(b):return b[1][1]=="sanctuaryArchiveCancel")
+  if cancel:click(g,cancel[0]);check(g.sent.size()==2 and g.sent.back().data==expected("sanctuaryArchiveCancel",1),"Archive cancel packet wrong")
+  else:check(false,"Archive cancel missing")
+  # Actual local University card: normal paid research controls coexist with
+  # its magical service, with prerequisite locks and no implicit queue.
+  if g.db.types.has("sitePlanning"):
+   g.session.municipalWorks=true;g.state.locks={"prefabrication":"Research Site Planning at University","buildingCare":"Research Site Planning at University"};g.state.tech={}
+   var study=campus(true,0);study[17]=["tools","sitePlanning","prefabrication","buildingCare","invoker"]
+   await draw(g,study);var first=g.deck.buttons.filter(func(b):return b[1]==["do","sitePlanning"]);var second=g.deck.buttons.filter(func(b):return b[1]==["do","prefabrication"]);var care=g.deck.buttons.filter(func(b):return b[1]==["do","buildingCare"])
+   check(first.size()==1 and second.size()==1 and care.size()==1,"Actual University omitted Municipal research control")
+   g.sent.clear()
+   if first and second and care:
+    click(g,second[0]);click(g,care[0]);check(g.sent.is_empty(),"Locked research sent")
+    click(g,first[0]);check(g.sent.size()==1 and g.sent.back().data==expected("sitePlanning",1,"train"),"Ordinary paid Municipal research packet wrong")
+   g.session.municipalWorks=false;g.state.locks={};g.state.tech={}
+  # Real native Market special card and generic Naval Yard paid research.
+  if g.db.types.has("roadFreight") and g.db.types.has("oceanManifests"):
+   g.session.freightResearch=true;g.state.era=1;g.state.locks={"oceanManifests":"Advance to Modern Day at headquarters"};g.state.tech={};g.state.market={"lot":100,"buy":[100,200,300,400],"sell":[90,180,270,360],"trend":[100,200,300,400],"reserve":[0,0,0,0],"restock":[0,0,0,0],"cashFloor":0}
+   var market=row(20,"market");market[17]=["trade","roadFreight"];await draw(g,market);var road=g.deck.buttons.filter(func(b):return b[1]==["do","roadFreight"]);g.sent.clear()
+   check(road.size()==1 and g.deck.buttons.any(func(b):return b[1]==["do","buy0"]) and g.deck.buttons.any(func(b):return b[1]==["do","trade"]),"Road study displaced Market controls")
+   if road:click(g,road[0]);check(g.sent.size()==1 and g.sent.back().data==expected("roadFreight",20,"train"),"Market paid freight research packet wrong")
+   var port=row(21,"port");port[17]=["fishing","cargo","oceanManifests"];await draw(g,port);var ocean=g.deck.buttons.filter(func(b):return b[1]==["do","oceanManifests"]);check(ocean.size()==1,"Port freight research missing")
+   if ocean:
+    click(g,ocean[0]);check(g.sent.size()==1,"Locked ocean research sent")
+    g.state.era=2;g.state.locks={};await draw(g,port);ocean=g.deck.buttons.filter(func(b):return b[1]==["do","oceanManifests"]);click(g,ocean[0]);check(g.sent.size()==2 and g.sent.back().data==expected("oceanManifests",21,"train"),"Port paid freight research packet wrong")
+    g.session.freightResearch=false;click(g,ocean[0]);check(g.sent.size()==2,"Stale out-of-scope freight click sent")
+   await draw(g,port);check(not g.deck.buttons.any(func(b):return b[1]==["do","oceanManifests"]),"Unsupported stale Port row displayed freight tech")
+   g.state.locks={};g.state.tech={}
   # Actual CanvasItem confirmed event ring, distinct visible marker and
   # render-time stamp; no network mutation or speculative event needed.
   g.state.invocationEvents=[{"kind":"invokerStone","x":100,"y":100,"radius":4,"t":20,"end":64}]
   g.hud.queue_redraw();await process_frame;await process_frame
   g.state.erase("invocationEvents")
- # A spy checks that the actual confirmed event helper draws rings and
- # glyphs, and an expired event produces no drawing.
+ # The actual confirmed event now paints detailed original textured
+ # particles. One subtle ring remains an area cue, not the main artwork.
  var spy=PaintGame.new();var e={"kind":"invokerHush","x":100,"y":100,"radius":4,"t":20,"end":64}
- Paint.event(spy,e,30);check(spy.hud.rings>=8 and spy.hud.lines>=6,"Confirmed spell produced no distinct ornamental VFX")
- var old=spy.hud.rings;Paint.event(spy,e,64);check(spy.hud.rings==old,"Expired spell effect still drawn")
+ Paint.event(spy,e,30);check(spy.hud.rings==1 and spy.hud.textures.size()>=10,"Confirmed spell lacks detailed textured VFX")
+ var prior=spy.hud.textures.duplicate()
+ for kind in ["invokerStone","invokerTide","invokerMend"]:
+  spy.hud=DrawSpy.new();e.kind=kind;Paint.event(spy,e,30)
+  check(spy.hud.rings==1 and spy.hud.textures.size()>=10 and spy.hud.textures!=prior,"Confirmed invocation lacks distinct real stamped art")
+  prior=spy.hud.textures.duplicate()
+ check(Paint.spell_color("invokerTide")!=Paint.spell_color("invokerMend"),"New effect palettes indistinguishable")
+ var old=spy.hud.textures.size();Paint.event(spy,e,64);check(spy.hud.textures.size()==old,"Expired spell effect still drawn")
+ spy.hud=DrawSpy.new();spy.vis.throttle=true;Paint.event(spy,e,30)
+ check(spy.hud.textures.size()>0 and spy.hud.textures.size()<old,"Low graphics lost core effect or failed to cap texture layers")
  # Stale/legacy/nonlocal controls and charter protection preview.
  g.size=Vector2(1024,600);var inv=magician();var buttons=await draw(g,inv);g.sent.clear();g.selected=[1];click(g,buttons[0]);check(g.sent.is_empty(),"Stale selection began targeting")
  buttons=await draw(g,inv);g.session.online=true;click(g,buttons[0]);check(not g.intent and g.sent.is_empty(),"Online target mode leaked")
@@ -149,9 +218,9 @@ func run():
  await draw(g,inv);var sanctum=campus(true);sanctum[3]=105.;sanctum[4]=100.;g.units[1]=sanctum;g.state.invocationMarkers.append(1)
  check(Paint.target_reason(g,inv,"invokerHush",Vector2(100,100)).contains("Sanctuary"),"Protected circle preview missing")
  # Actual tooltip uses at most two wrapped font lines at narrow size.
- for message in ["45 Faith · 3s channel · range 8 · radius 4. Half worker labor for 12s, both sides. Sanctuary exempts.","65 Faith · 3s channel · range 8 · radius 4. Civilian completed sites lose 10% max HP, nonlethal. Both sides."]:
+ for message in ["45 Faith · 3s channel · range 8 · radius 4. Half worker labor for 12s, both sides. Sanctuary exempts.","65 Faith · 3s channel · range 8 · radius 4. Civilian completed sites lose 10% max HP, nonlethal. Both sides.","90 Timber · 60 Steel · 180 Money · 25s. Radius 8; +2 Faith/s nearby (nonstacking).","55 Faith · 3s · range 8 · water radius 4. Both sides: 18s half fishing, dock pause; cargo safe.","50 Faith · 3s · range 8 · radius 3. Mend own completed civilian sites by 10% max HP. Sanctuary exempts."]:
   check(Manual.wrap_words(message,426,g.deck.TEXT,14).size()<=2,"Spell details clip in tooltip")
  g.hud.draw.disconnect(painter);g.queue_free();await process_frame
  if failures:quit(1)
- else:print("Pass: actual 1024x600 and 1920x1080 Invoker/unit/charter UI, source roster, Faith and concentration, exact target/cancel/training clicks, visible confirmed VFX and sanctuary/legacy/Watch scope");quit()
+ else:print("Pass: actual 1024x600, 1600x900 and 1920x1080 Invoker/unit/charter UI, source roster, Faith and concentration, exact target/cancel/training clicks, visible confirmed VFX and sanctuary/legacy/Watch scope");quit()
 func _init():run.call_deferred()

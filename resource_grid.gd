@@ -5,6 +5,10 @@ extends RefCounted
 const CELL=128.
 const PAD=100.
 var original={}
+# Only non-tree resource anchors contribute minimap supply marks. The
+# values share immutable original rows; drain stages are not marker data.
+# Dictionary insertion order mirrors the visible nodes dictionary.
+var supplies={}
 var buckets={}
 var active=Rect2()
 var positions={}
@@ -14,6 +18,7 @@ func _init(source):
  for node in source:
   var id=int(node[0])
   original[id]=node
+  if node[5]!=1:supplies[id]=node
   var pos=Vector2((node[1]-node[2])*20.,(node[1]+node[2])*10.)
   positions[id]=pos
   var key=bucket(pos)

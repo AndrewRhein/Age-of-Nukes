@@ -16,7 +16,7 @@ class CanvasTrace:
  var transforms=[]
  func draw_set_transform(at,angle=0.,stretch=Vector2.ONE):
   transforms.append([at,angle,stretch])
- func draw_texture_rect_region(_texture,rect,tile,tint):
+ func draw_texture_rect_region(_texture,rect,tile,tint,_transpose=false,_clip=true):
   textures.append([rect,tile,tint])
  func draw_arc(at,radius,start,finish,points,tint,width,aa):
   arcs.append([at,radius,start,finish,points,tint,width,aa])
@@ -158,12 +158,12 @@ func check_workday():
  check(Workday.active_id(game.state,game.session,game.units,game.vis.visibility)==11,"Confirmed own visible active Workday missing")
  var before=game.state.duplicate(true)
  Workday.draw(game)
- check(game.hud.arcs.size()==2 and game.hud.circles.size()==5 and game.hud.transforms.back()[0]==Vector2.ZERO,"Default Workday motes/ring missing or transform leaked")
+ check(game.hud.textures.size()>=9 and game.hud.textures.size()<=11 and game.hud.arcs.is_empty() and game.hud.circles.is_empty() and game.hud.transforms.back()[0]==Vector2.ZERO,"Default Workday textured aura missing or transform leaked")
  check(game.state==before,"Workday art mutated authoritative state")
  clear_canvas(game)
  game.vis.throttle=true
  Workday.draw(game)
- check(game.hud.arcs.size()==2 and game.hud.circles.size()==3,"Low-detail Workday mote budget incorrect")
+ check(game.hud.textures.size()==5 and game.hud.arcs.is_empty() and game.hud.circles.is_empty(),"Low-detail Workday texture budget incorrect")
  # No other seat, absent sight, an aboard/ended/paused/unconfirmed
  # active state or an observer can render this private ability cue.
  game.session.watch=true
@@ -196,13 +196,13 @@ func check_workday():
  game.vis.objs.clear()
  clear_canvas(game)
  Workday.draw(game)
- check(game.hud.arcs.is_empty() and game.hud.circles.is_empty(),"Offscreen/no visible hero rig emitted a cue")
+ check(game.hud.textures.is_empty() and game.hud.arcs.is_empty() and game.hud.circles.is_empty(),"Offscreen/no visible hero rig emitted a cue")
 
 func reject(game,reason):
  clear_canvas(game)
  check(Workday.active_id(game.state,game.session,game.units,game.vis.visibility)==0,reason+" allowed Workday id")
  Workday.draw(game)
- check(game.hud.arcs.is_empty() and game.hud.circles.is_empty(),reason+" drew private Workday")
+ check(game.hud.textures.is_empty() and game.hud.arcs.is_empty() and game.hud.circles.is_empty(),reason+" drew private Workday")
 
 func check_main_hook():
  # Exercise the actual main.gd show_fx integration, without a running
@@ -220,15 +220,15 @@ func check_main_hook():
  scene.vis.objs[11]=true
  scene.page="game"
  scene.show_fx()
- check(scene.hud.arcs.size()==2,"Main field did not paint the confirmed local Workday")
+ check(scene.hud.textures.size()>=9 and scene.hud.textures.size()<=11 and scene.hud.arcs.is_empty(),"Main field did not paint the confirmed local Workday")
  scene.hud=CanvasTrace.new()
  scene.session.watch=true
  scene.show_fx()
- check(scene.hud.arcs.is_empty(),"Actual observer field drew the private Workday")
+ check(scene.hud.textures.is_empty() and scene.hud.arcs.is_empty(),"Actual observer field drew the private Workday")
  scene.hud=CanvasTrace.new()
  scene.session.watch=false
  scene.page="inspect"
  scene.show_fx()
- check(scene.hud.arcs.is_empty(),"Model study drew a stale Workday cue")
+ check(scene.hud.textures.is_empty() and scene.hud.arcs.is_empty(),"Model study drew a stale Workday cue")
  for node in [scene.world,scene.camera,original_hud,scene.chart,scene.dash,scene.lens,scene.ui]:node.free()
  scene.free()

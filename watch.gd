@@ -293,6 +293,8 @@ func draw():
   var line=Rect2(r.position.x+4,y,W-8,ROW)
   var dead=bool(row[1])
   var tip=["info",who.name,"Out of the match." if dead else "%s   ·   %d workers   ·   Economy %d   ·   Army %d   ·   Click to visit."%[g.db.ages[int(row[2])],row[5],row[9],row[10]]]
+  var economy=g.session.get("aiEconomy",[])
+  if i<economy.size() and int(economy[i]) in [1,2,3]:tip[2]+="  ·  AI economy: "+["Automatic","Builder","Scholar","Merchant"][int(economy[i])]
   var hot=d.pressable(line,["watch","player",i],tip)
   if i==int(g.session.seat):d.box(line,Color("655536a0"))
   elif hot:d.box(line,Color("3b524e90"))

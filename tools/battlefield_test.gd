@@ -99,20 +99,86 @@ func test():
   if k=="sub":check(not rig.has("hatch") and shot.style=="torpedo" and shot.a.y==shot.b.y,"Torpedo used deck launch")
   vis.fx.clear()
  for k in ["guard","fort","coastal"]:
-  var row=actor(880,k,20.,20.)
+  var row=actor(880,k,100.,100.)
   vis.update(row,.1,0.,true)
   var site=vis.objs[880]
-  var shot={"from":880,"k":k,"x":20.,"y":20.,"tx":28.,"ty":20.,"angle":0.}
+  var shot={"from":880,"k":k,"x":100.,"y":100.,"tx":108.,"ty":100.,"angle":0.}
   var tip=vis.muzzle(shot)
-  shot.tx=12.
+  shot.tx=92.
   var opposite=vis.muzzle(shot)
   check(tip.x-opposite.x>.9,k+" muzzle did not follow the gun")
   if k=="fort":check(tip.y>2.6,"Fortress gun too low")
-  var part=site.parts[1]
-  var rest=part.position
+  var model=site.model
+  if not model.has("trunnion") or model.keys[int(model.tipPart)]!="barrel":
+   check(false,k+" needs an updated shared model bake")
+   vis.remove(880)
+   continue
+  var ring=site.parts[model.keys.find("turret")]
+  var part=site.parts[int(model.tipPart)]
+  var rest=ring.position
+  var joint=Vector3(model.trunnion[0],model.trunnion[1],model.trunnion[2])
+  var hinge=part.to_global(joint)
+  row[6]=site.gun
   vis.update(row,.05,.05)
-  check(rest.distance_to(part.position)>.01,k+" recoil missing")
+  check(ring.position.is_equal_approx(rest) and ring.basis.y.is_equal_approx(Vector3.UP),k+" mount moved with recoil")
+  var recoil=hinge-part.to_global(joint)
+  var axis=part.to_global(Vector3(model.tip[0],model.tip[1],model.tip[2]))-part.to_global(joint)
+  check(recoil.length()>.01 and recoil.normalized().dot(axis.normalized())>.999,k+" recoil off axis")
+  vis.update(row,.3,.35)
+  shot.tx=108.
+  shot.toAir=k!="coastal"
+  shot.height=4.8
+  var origin=vis.muzzle(shot)
+  var target=Vector3(108.,4.8 if shot.toAir else .52,100.)
+  var direction=(origin-part.to_global(joint)).normalized()
+  check(direction.dot((target-origin).normalized())>.995,k+" bore not aimed at target")
+  check(ring.basis.y.is_equal_approx(Vector3.UP),k+" ring tilted")
+  if k!="coastal":
+   row[6]=site.gun
+   shot.t=10
+   shot.travel=4
+   game.waiting_fx=[shot]
+   game.motion.cursor=10.
+   vis.fx.set_clock(1.)
+   game.dispatch_effects()
+   var burst=vis.fx.rounds
+   check(burst.size()==3 and burst[0].a.is_equal_approx(origin),k+" first muzzle")
+   vis.fx.advance()
+   var gap=burst[1].born-burst[0].born
+   vis.update(row,gap,gap)
+   var tip_local=Vector3(model.tip[0],model.tip[1],model.tip[2]-model.get("bore",0.))
+   var second=part.to_global(tip_local)
+   vis.fx.advance(gap)
+   check(burst[1].a.is_equal_approx(second) and not second.is_equal_approx(origin),k+" stale second muzzle")
+   check(vis.fx.flashes.size()==1 and vis.fx.flashes[0][0].distance_to(second)<.12,k+" missing second flash")
+   vis.update(row,gap,2.*gap)
+   vis.fx.advance(gap)
+   check(burst[0].a.is_equal_approx(origin) and burst[1].a.is_equal_approx(second),k+" rounds moved after launch")
+   if k=="fort":
+    check(model.bore>0. and part.to_local(burst[2].a).z>0. and tip_local.z<0.,"Fortress barrels did not alternate")
+   vis.fx.clear()
   vis.remove(880)
+  check(vis.burst_socket(1,880)==null,k+" kept a vanished muzzle")
+  # Unit Study rotates the building independently of the turret. Exercise
+  # the same windup and release at two angles, including an airborne aim.
+  var preview=actor(0,k,0.,0.)
+  vis.update(preview,.1,0.,true)
+  var display=vis.objs[0]
+  check(game.can_demo(k,display.model),k+" disabled in Unit Study")
+  for pull in 2:
+   game.inspect_firing=pull
+   display.body.rotation.y=.82+pull
+   game.launch_demo(k,.5,false)
+   check(vis.fx.rounds.is_empty(),k+" fired during preview windup")
+   game.launch_demo(k,1.)
+   var first=vis.fx.rounds[0]
+   var barrel=display.parts[int(display.model.tipPart)]
+   var bore=(first.a-barrel.to_global(joint)).normalized()
+   check(bore.dot((first.b-first.a).normalized())>.99,k+" lost rotated preview aim")
+   check(first.air==(k!="coastal" and pull==1),k+" wrong preview layer")
+   vis.fx.clear()
+  vis.remove(0)
+ game.inspect_firing=0
  var hero=actor(885,"president",21.,20.)
  vis.update(hero,.1,0.,true)
  var leader=vis.objs[885]

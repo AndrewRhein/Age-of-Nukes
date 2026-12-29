@@ -39,3 +39,14 @@ The fixture runs virtual relay time through the real World and Timeline to exerc
 ## Verified run
 
 Pinned Node 22.17.0, finalized scenario V1 commit `47e125883468ad933e1d0ca11ea1c68435a21673` (production engine identical to `e219460d56a71ea1748eaffb42da575ddf76af6d`): all eleven cases completed exit zero. The two independent saved World graphs were equal at tick 100, and the uninterrupted host and repeatedly rejoined guest produced the same scenario engine digest at tick 650 (`e2327ec4`). The actual two-client ordinary room also matched at tick 80 (`9ed9a62f`). This is evidence from the local relay double, not a claim about the live service.
+
+## Cross-build integration (deeper gameplay + scenario core)
+
+The deeper-gameplay integration changes the ordinary room protocol to 2938 while retaining the independent versioned scenario-room protocols 2939–2942. Use the same installed civilization set in all checkouts; for the built-in-only packaged baseline, set `CIVS=none` (and do not set a different fetched-civ directory). Different installed civ marks are intentionally incompatible.
+
+On the combined source, the ordinary `v4-facility-rejoin` case can use a separately frozen V4 scenario-core backend as its actual second bridge by setting `AON_SCENARIO_V4_BACKEND` to that checkout. This checks the two real backend builds' canonical content, private ready-facility inventory, complete decoded saved World graphs, same-tick digest and resumed guest. A separate previous-build ordinary-room case ensures the older ordinary protocol is not offered and cannot join:
+
+    CIVS=none AON_SCENARIO_V4_BACKEND=/path/to/frozen/scenario/core AON_SCENARIO_CASE=v4-facility-rejoin node tools/scenario_multiplayer_qa.mjs
+    CIVS=none AON_SCENARIO_V4_BACKEND=/path/to/frozen/scenario/core AON_SCENARIO_CASE=ordinary-previous-build node tools/scenario_multiplayer_qa.mjs
+
+The existing V1/V2/V3 frozen-checkout compatibility and mismatch cases are unchanged; use the respective `AON_SCENARIO_V1_BACKEND`, `AON_SCENARIO_V2_BACKEND`, `AON_SCENARIO_V3_BACKEND` variables (all with matching civ catalogs). These are development-only local relay checks, not public service tests.

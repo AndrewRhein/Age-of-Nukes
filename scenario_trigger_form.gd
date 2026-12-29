@@ -3,6 +3,11 @@ extends RefCounted
 # engine/scenario_triggers.mjs; never install or transport a GDScript draft.
 const FORMAT="age-of-nukes-scenario-triggers"
 const VERSION=2
+const REGIONAL_VERSION=3
+const MAX_REGIONS=16
+const MAX_REGION_UNITS=2000
+const REGION_UNITS=["worker","trade","fishing","cargo","any"]
+const REGION_UNIT_LABELS=["Civilian worker","Trade transport","Fishing boat","Cargo transport","Any approved civilian"]
 const MAX_BYTES=65536
 const MAX_OBJECTIVES=16
 const MAX_TRIGGERS=32
@@ -21,8 +26,10 @@ const CONDITION_LABELS=["Match starts","Game timer","Resource stock","Completed 
 const EFFECT_LABELS=["Show message","Complete objective","Grant supplies","Declare scenario victory"]
 const SITE_LABELS=["Headquarters","Town center","House","Apartments","Office","Barn","Field","Lumberyard","Mining camp","Market","University","Oil pump","Refinery","Road","Pipeline"]
 
-static func blank()->Dictionary:
- return {"format":FORMAT,"version":VERSION,"objectives":[],"triggers":[]}
+static func blank(regional=false)->Dictionary:
+ var result={"format":FORMAT,"version":REGIONAL_VERSION if regional else VERSION,"objectives":[],"triggers":[]}
+ if regional:result.regions=[]
+ return result
 
 static func valid_id(value)->bool:
  return value is String and RegEx.create_from_string("^[a-z][a-z0-9_-]{0,31}\\z").search(value)!=null
@@ -35,13 +42,14 @@ static func next_id(rows:Array,prefix:String)->String:
  while used.has(prefix+"_"+str(n)):n+=1
  return prefix+"_"+str(n)
 
-static func condition(kind:String,objective_id:String="")->Dictionary:
+static func condition(kind:String,objective_id:String="",region_id:String="")->Dictionary:
  match kind:
   "start":return {"kind":"start"}
   "timer":return {"kind":"timer","ticks":600}
   "stock":return {"kind":"stock","seat":0,"resource":"food","atLeast":100}
   "completedSite":return {"kind":"completedSite","seat":0,"site":"home","atLeast":1}
   "objectiveComplete":return {"kind":"objectiveComplete","objective":objective_id}
+  "civilianRegion":return {"kind":"civilianRegion","seat":0,"region":region_id,"unit":"worker","atLeast":1,"holdTicks":10}
  return condition("timer")
 
 static func effect(kind:String,objective_id:String="")->Dictionary:
@@ -60,6 +68,10 @@ static func objective_label(doc:Dictionary,key:String)->String:
   if obj is Dictionary and obj.get("id","")==key:return str(obj.get("title",key))+"  ["+key+"]"
  return "Choose an objective" if key.is_empty() else "Missing objective ["+key+"]"
 
+static func region_label(doc:Dictionary,key:String)->String:
+ for region in doc.get("regions",[]):
+  if region is Dictionary and region.get("id","")==key:return str(region.get("name",key))+" ["+key+"]"
+ return "Choose a named region" if key.is_empty() else "Missing region ["+key+"]"
 static func summary(entry:Dictionary,doc:Dictionary)->String:
  var kind=str(entry.get("kind",""))
  match kind:
@@ -72,6 +84,9 @@ static func summary(entry:Dictionary,doc:Dictionary)->String:
    var at=SITES.find(entry.get("site"))
    return "%s owns %d+ completed %s"%[human_audience(entry.get("seat",0)),int(entry.get("atLeast",0)),SITE_LABELS[at] if at>=0 else "unknown sites"]
   "objectiveComplete":return "After objective: "+objective_label(doc,str(entry.get("objective","")))
+  "civilianRegion":
+   var unit_index=REGION_UNITS.find(entry.get("unit"))
+   return "%s: %d+ %s in %s for %.1f game seconds"%[human_audience(entry.get("seat",0)),int(entry.get("atLeast",0)),REGION_UNIT_LABELS[unit_index] if unit_index>=0 else "unknown civilian",region_label(doc,str(entry.get("region",""))),float(entry.get("holdTicks",0))/10.]
   "message":return "Message to %s: %s"%[human_audience(entry.get("audience","all")),str(entry.get("title",""))]
   "complete":return "Complete objective: "+objective_label(doc,str(entry.get("objective","")))
   "grant":return "Grant %d %s to %s (authored gift)"%[int(entry.get("amount",0)),str(entry.get("resource","")).capitalize(),human_audience(entry.get("seat",0))]
@@ -126,19 +141,38 @@ static func _cycle(k:String,edges:Dictionary,visited:Dictionary,visiting:Diction
  visiting.erase(k);visited[k]=true
  return false
 
-static func validate(doc,seat_count:int)->Array:
+static func validate(doc,seat_count:int,allow_regions=false,map_edge=0)->Array:
  var errors=[]
  if seat_count<2 or seat_count>12:return ["Scenario requires 2–12 seats."]
- if not _fields(doc,["format","version","objectives","triggers"],[],"Document",errors):
+ var regional=doc is Dictionary and (doc.get("version") is int or doc.get("version") is float) and doc.get("version")==REGIONAL_VERSION
+ var required=["format","version","objectives","triggers"]
+ if regional:required.append("regions")
+ if not _fields(doc,required,[],"Document",errors):
   if not doc is Dictionary:return errors
  if JSON.stringify(doc).to_utf8_buffer().size()>MAX_BYTES:return ["Document exceeds 64 KiB."]
- if not doc.get("format") is String or doc.get("format")!=FORMAT or not (doc.get("version") is int or doc.get("version") is float) or doc.get("version")!=VERSION:errors.append("Document: expected standalone V2 trigger format")
+ if not doc.get("format") is String or doc.get("format")!=FORMAT or not (doc.get("version") is int or doc.get("version") is float) or (doc.get("version")!=VERSION and not (regional and allow_regions)):errors.append("Document: expected supported trigger format (V3 regions require scenario V5)")
  var objectives=doc.get("objectives")
  var triggers=doc.get("triggers")
  if not objectives is Array:errors.append("Objectives: expected a list");objectives=[]
  if not triggers is Array:errors.append("Triggers: expected a list");triggers=[]
  if objectives.size()>MAX_OBJECTIVES:errors.append("Objectives: maximum 16")
  if triggers.is_empty() or triggers.size()>MAX_TRIGGERS:errors.append("Triggers: enter 1–32 named triggers")
+ var region_ids={}
+ if regional:
+  var regions=doc.get("regions")
+  if not regions is Array:errors.append("Regions: expected a list");regions=[]
+  if regions.size()>MAX_REGIONS:errors.append("Regions: maximum 16")
+  var valid_edge=map_edge>=184 and map_edge<=448 and int(map_edge)%8==0
+  if not valid_edge:errors.append("Regions: current actual map size is required")
+  for i in mini(regions.size(),MAX_REGIONS+1):
+   var r=regions[i];var path="Region %d"%(i+1)
+   if not _fields(r,["id","name","x","y","width","height"],[],path,errors):
+    if not r is Dictionary:continue
+   _id(r.get("id"),path+" ID",errors,region_ids);_text(r.get("name"),80,path+" name",errors)
+   if valid_edge:
+    var x_ok=_integer(r.get("x"),0,map_edge-1,path+" x",errors);var y_ok=_integer(r.get("y"),0,map_edge-1,path+" y",errors)
+    _integer(r.get("width"),1,map_edge-int(r.x) if x_ok else map_edge,path+" width",errors)
+    _integer(r.get("height"),1,map_edge-int(r.y) if y_ok else map_edge,path+" height",errors)
  var ids={};var trigger_ids={};var edges={};var grants=[];grants.resize(seat_count);grants.fill(0);var total=0
  for i in mini(objectives.size(),MAX_OBJECTIVES+1):
   var o=objectives[i];var at="Objective %d"%(i+1)
@@ -177,6 +211,12 @@ static func validate(doc,seat_count:int)->Array:
     "objectiveComplete":
      _fields(c,["kind","objective"],[],path,errors)
      if _ref(c.get("objective"),ids,path,errors):dependencies.append(c.objective)
+    "civilianRegion":
+     if not regional or not allow_regions:errors.append(path+": civilian regions require trigger version 3 in scenario V5");continue
+     _fields(c,["kind","seat","region","unit","atLeast","holdTicks"],[],path,errors)
+     _integer(c.get("seat"),0,seat_count-1,path+" seat",errors);_integer(c.get("atLeast"),1,MAX_REGION_UNITS,path+" count",errors);_integer(c.get("holdTicks"),1,MAX_TICKS,path+" dwell ticks",errors)
+     if not c.get("unit") in REGION_UNITS:errors.append(path+": unsupported civilian unit")
+     if not valid_id(c.get("region")) or not region_ids.has(c.get("region")):errors.append(path+": unknown named region")
     _:errors.append(path+": unknown condition type")
   for j in mini(effects.size(),MAX_ROWS+1):
    var e=effects[j];var path=at+", effect %d"%(j+1);total+=1

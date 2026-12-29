@@ -1,0 +1,176 @@
+{
+  "format": "age-of-nukes-scenario",
+  "version": 5,
+  "name": "Civilian arrival QA",
+  "description": "Named region and continuous dwell objective",
+  "tags": [
+    "civic",
+    "qa"
+  ],
+  "template": {
+    "map": "heartland",
+    "size": "small",
+    "seed": 42,
+    "kind": "blank",
+    "opening": "minimal",
+    "fairStarts": false
+  },
+  "rules": {
+    "level": 0,
+    "resources": 1,
+    "era": 0,
+    "pop": 200,
+    "victory": "conquest",
+    "minutes": 30,
+    "reveal": 2,
+    "speed": 1
+  },
+  "seats": [
+    {
+      "civ": "builtin:france",
+      "team": 1,
+      "color": 4,
+      "bot": false,
+      "stock": null,
+      "era": null,
+      "start": [
+        40,
+        40
+      ]
+    },
+    {
+      "civ": "builtin:united-states",
+      "team": 2,
+      "color": 7,
+      "bot": false,
+      "stock": null,
+      "era": null,
+      "start": [
+        140,
+        140
+      ]
+    }
+  ],
+  "terrain": [],
+  "resources": [],
+  "removals": [],
+  "sites": [
+    [
+      0,
+      "home",
+      34,
+      36,
+      0
+    ],
+    [
+      1,
+      "home",
+      134,
+      136,
+      0
+    ]
+  ],
+  "units": [
+    [
+      0,
+      "worker",
+      42,
+      45,
+      null
+    ],
+    [
+      1,
+      "worker",
+      142,
+      145,
+      null
+    ]
+  ],
+  "triggers": {
+    "format": "age-of-nukes-scenario-triggers",
+    "version": 3,
+    "regions": [
+      {
+        "id": "yard",
+        "name": "Town yard",
+        "x": 57,
+        "y": 43,
+        "width": 6,
+        "height": 8
+      }
+    ],
+    "objectives": [
+      {
+        "id": "arrival",
+        "audience": 0,
+        "title": "Private arrival",
+        "description": ""
+      },
+      {
+        "id": "dwell",
+        "audience": "all",
+        "title": "Public dwell phase",
+        "description": ""
+      }
+    ],
+    "triggers": [
+      {
+        "id": "arrival",
+        "name": "Workers reach the yard",
+        "when": [
+          {
+            "kind": "civilianRegion",
+            "seat": 0,
+            "region": "yard",
+            "unit": "worker",
+            "atLeast": 1,
+            "holdTicks": 180
+          }
+        ],
+        "effects": [
+          {
+            "kind": "complete",
+            "objective": "arrival"
+          },
+          {
+            "kind": "message",
+            "audience": 0,
+            "title": "Private arrival",
+            "text": "The worker stayed in the yard."
+          }
+        ]
+      },
+      {
+        "id": "phase",
+        "name": "Civic phase",
+        "when": [
+          {
+            "kind": "objectiveComplete",
+            "objective": "arrival"
+          },
+          {
+            "kind": "civilianRegion",
+            "seat": 0,
+            "region": "yard",
+            "unit": "worker",
+            "atLeast": 1,
+            "holdTicks": 5
+          }
+        ],
+        "effects": [
+          {
+            "kind": "complete",
+            "objective": "dwell"
+          },
+          {
+            "kind": "message",
+            "audience": "all",
+            "title": "Public phase",
+            "text": "The civic phase is complete."
+          }
+        ]
+      }
+    ]
+  },
+  "berths": []
+}

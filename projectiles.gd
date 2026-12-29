@@ -128,6 +128,9 @@ var flashes=[]
 var lights=[]
 var nuke_center=Vector3.ZERO
 var clock=0.
+var fireball_enabled=false
+var fireball_preview=preload("res://fireball_preview.gd").new()
+var fantasy=preload("res://fantasy_vfx.gd").new()
 var cap_puffs=1800
 var cap_glow=700
 var rng=RandomNumberGenerator.new()
@@ -174,6 +177,8 @@ func layer(shader,count,priority,textured):
 
 # The scene owner frees every child on a new match; drop our handles too.
 func clear():
+ fantasy.clear()
+ fireball_preview.clear()
  rounds.clear()
  nuke_center=Vector3.ZERO
  puffs.clear()
@@ -204,6 +209,9 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
   var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*float(p.get("gap",.07)),"flight":flight,
    "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","scale":sc,
    "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false),"to":int(opts.get("to",0)),"off":Vector3.ZERO}
+  if j and opts.has("burst"):
+   r.socket=opts.burst
+   r.round_index=j
   # A direct round stays on its target, so it lands where the damage does.
   if r.to and locate.is_valid():
    var mark=locate.call(r.to)
@@ -228,6 +236,9 @@ func blast(at:Vector3,k,born=-1.):
  ensure()
  if born<0.:born=clock
  at.y=maxf(at.y,0.)
+ if fireball_enabled and k=="arty":
+  fireball_preview.impact(self,at,born)
+  return
  var paint=ImpactPaint.for_event(k)
  match k:
   "silo":detonate(at,born)
@@ -445,6 +456,12 @@ func pose_at(r,t):
  return [pos,dir.normalized()]
 
 # ---------------------------------------------------------------- frame
+# Confirmed/local presentation callers can request a purely decorative spell.
+# Selection, payments and future gameplay abilities belong outside this API.
+func play_fantasy(id:String,origin:Vector3,target:Vector3,born=-1.)->bool:
+ ensure()
+ return fantasy.play(id,origin,target,clock if born<0. else born)
+
 func set_clock(now):
  clock=now
 
@@ -453,16 +470,24 @@ var locate=Callable()
 func advance(dt=0.):
  clock+=dt
  if not (root and is_instance_valid(root) and root.is_inside_tree()):
-  if rounds or puffs or flashes or lights:ensure()
+  if rounds or puffs or flashes or lights or not fantasy.active.is_empty():ensure()
   else:return
  var glows=lights
  lights=[]
+ fireball_preview.begin()
+ if fireball_enabled:fireball_preview.draw_impacts(self,clock)
  for j in range(rounds.size()-1,-1,-1):
   var r=rounds[j]
   var age=clock-r.born
   if age<0.:
    if r.node:r.node.visible=false
    continue
+  if r.has("socket"):
+   var origin=r.socket.call(r.round_index)
+   r.erase("socket")
+   if origin!=null:
+    r.a=origin
+    r.muzzle=false
   if not r.muzzle:
    r.muzzle=true
    muzzle(r)
@@ -471,7 +496,7 @@ func advance(dt=0.):
    if mark==null:r.to=0
    else:r.b=mark+r.off
   if age>=r.flight:
-   if LOOKS[r.style].has("trail"):emit_trail(r,1.,pose_at(r,1.))
+   if not (fireball_enabled and r.k=="arty") and LOOKS[r.style].has("trail"):emit_trail(r,1.,pose_at(r,1.))
    if r.hit:impact(r)
    release(r)
    rounds.remove_at(j)
@@ -487,6 +512,10 @@ func advance(dt=0.):
   var fade=1.-age/f[2]
   var c=f[4]
   glows.append([f[0],f[3]*(.75+.25*fade),Color(c.r,c.g,c.b,c.a*fade),f[5],f[6],f[7],f[8]])
+ fantasy.advance(self,clock,root)
+ glows.append_array(lights)
+ lights=[]
+ fireball_preview.flush(root)
  write_glow(glows)
  write_smoke()
 
@@ -497,6 +526,10 @@ func draw_round(r,age,glows):
  var w=where(r)
  var pos:Vector3=w[0]
  var dir:Vector3=w[1]
+ if fireball_enabled and r.k=="arty":
+  release(r)
+  fireball_preview.flight(self,r,pos,age,rounds.size()>80)
+  return
  if p.has("body") or p.has("slug"):
   if not r.node:r.node=body_for(r)
   r.node.visible=true

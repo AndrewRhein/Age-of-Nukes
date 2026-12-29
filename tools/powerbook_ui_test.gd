@@ -76,7 +76,7 @@ func run():
  g.deck=Deck.new(g);g.key_bindings=Keys.defaults();g.focus=Vector2(80,80)
  g.session={"seat":0,"watch":false,"online":false,"players":[{"name":"Commander","civ":0},{"name":"Rival","civ":0}]}
  g.state={"win":-1,"dead":false,"tick":100,"producers":2,"powerbook":fixture(),"dispatch":[]}
- for size in [Vector2(1024,600),Vector2(1920,1080)]:
+ for size in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   g.size=size;await redraw(g)
   var strip=read_button(g,["page","powerbook"])
   check(strip==UI.strip_rect(g),"Visible Powerbook field shortcut missing")
@@ -117,4 +117,4 @@ func run():
  g.state.dead=false
  g.queue_free();await process_frame
  if failures:quit(1)
- else:print("Pass: native Powerbook strip, two viewports, branch locks, authoritative stale action guard, unlock/cast, confirmed effect, cooldown, Escape, unsupported and Watch isolation");quit(0)
+ else:print("Pass: native Powerbook strip, three viewports, branch locks, authoritative stale action guard, unlock/cast, confirmed effect, cooldown, Escape, unsupported and Watch isolation");quit(0)
