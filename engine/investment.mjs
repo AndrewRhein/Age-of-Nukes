@@ -4,6 +4,7 @@ import {types,members} from './roster.mjs'
 import {stranded} from './transport.mjs'
 import {value as districtValue} from './districts.mjs'
 import {value as annexValue} from './depot_annex.mjs'
+import {charterValue} from './invocation.mjs'
 
 const gcd=(a,b)=>b?gcd(b,a%b):a
 const roster=Object.values(types)
@@ -18,7 +19,7 @@ export function credit(w,u,pair){
  const d=types[u.k]
  if(u.build||u.hp<=0||d.transient||stranded(w,u))return
  const weight=weights.get(u.k)
- pair[weight.side]+=weight.value+(districtValue(u)+annexValue(u))*scale
+ pair[weight.side]+=weight.value+(districtValue(u)+annexValue(u)+charterValue(u))*scale
  return d
 }
 export function standing(w,i){

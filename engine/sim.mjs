@@ -9,6 +9,7 @@ import * as civic from './initiatives.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
+import * as invoker from './invocation.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -438,6 +439,7 @@ export class World{
  }
  // A replacement shows just the remaining recharge in the command panel.
  if(k==='president'&&p.strikeReady>this.tick)o.cd=p.strikeReady-this.tick
+ if(k==='invoker')invoker.init(o)
  if(k==='airport')o.angle=(o.turn||0)*Math.PI/2
  if(unfinished)o.plan=true
  if(d.sub)naval.init(o)
@@ -543,6 +545,7 @@ export class World{
    if(!d.b)for(const q of o.q)if(q.k===k)n++
   }
   if(d.hero&&n>=d.limit)return 'You already have a hero or one in training.'
+  if(k==='invoker'&&n>=d.limit)return 'You already have an Invoker or one in training.'
   return n>=d.limit?'Limit of '+d.limit+' '+d.name.toLowerCase()+'s reached':''
  }
  // The headquarters or any completed town center keeps the seat of government.
@@ -552,7 +555,7 @@ export class World{
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
- orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');return list.filter(k=>!p.tech[k]&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
+ orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');return list.filter(k=>!p.tech[k]&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){
   const list=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&!a.support&&a.k!=='fpv'&&a.i===i&&a.hp>0)
@@ -833,6 +836,8 @@ export class World{
  }
  if(kind==='powerbook')return influence.act(this,p,k)
  if(!a)return;
+ if(kind==='up'&&invoker.isOrder(k))return units.length===1&&invoker.invoke(this,p,a,k,c)
+ if(kind==='go'||kind==='stop')for(const u of units)if(u.invocation?.cast)invoker.cancel(this,u)
  if(kind==='buildPlot')return buildHousing(this,p,units.filter(u=>u.k==='worker'),k,c,N)
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
  if(kind==='up'&&k==='buildPriority')return units.length===1&&setPriority(p,a,c.target)
@@ -1654,6 +1659,7 @@ export class World{
  if(!(o.k==='field'&&u.job==='gather')&&u.job!=='return'&&closeIn(this,u,o))return
  if(!(o.k==='field'&&u.job==='gather'))u.angle=Math.atan2(o.y-u.y,o.x-u.x)
  else if(!u.move)u.angle=stand(o).angle
+ if(u.k==='worker'&&(u.job==='gather'||u.job==='build')&&u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u))return
  u.busy+=u.job==='gather'&&o.k!=='field'?influence.gatheringRate(this,p,u.resource,u):1;
  if(o.k==='field'&&u.job==='gather'){
    // Only labor advances a plot. Deliver three loads per harvest before replanting.
@@ -1784,6 +1790,8 @@ export class World{
  }
  stepUnit(u,squadFire){
  let p=this.players[u.i],d=spec(p,u.k);u.move=false;if(u.cd)u.cd--;
+ if(u.invocation&&invoker.tickUnit(this,u))return
+ if(u.invocationHushUntil&&u.invocationHushUntil<=this.tick)delete u.invocationHushUntil
  if(u.inside)return
  if(u.support)return frontier.flyStrike(this,u,d)
  if(u.job==='hunt')return frontier.hunt(this,u,d)
@@ -1802,6 +1810,7 @@ export class World{
  if(u.build)return;
  if(u.district)districts.tick(this,u)
  if(u.depotAnnex)annex.tick(this,u)
+ if(u.sanctuaryCharter)invoker.tickCharter(this,u)
  if(u.k==='gate'){
   if(!u.locked)for(const a of this.nearby(u,1.5+GATE/2))if(this.allied(a.i,u.i)&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&this.gap(a,u)<1.15){
    u.openUntil=this.tick+6;break
@@ -2278,7 +2287,7 @@ export class World{
  if(o.i>=0&&!o.inside&&!o.plan&&!o.replaced)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,height:o.height??(air.fixed(o.k)?4.8:2.5),b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});
  delete this.ids[o.id];return false
  });
- this.fx=this.fx.filter(f=>this.tick-f.t<10);this.recount();
+ this.fx=this.fx.filter(f=>this.tick-f.t<10);if(this.invocationEvents){this.invocationEvents=this.invocationEvents.filter(e=>e.end>this.tick);if(!this.invocationEvents.length)delete this.invocationEvents}this.recount();
  const live=this.players.filter(p=>!p.dead)
  // Score special objectives after casualties and before the final report.
  // A sole surviving alliance wins outright, even on an objective deadline.
