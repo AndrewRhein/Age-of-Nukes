@@ -155,6 +155,8 @@ Choose **Watch a Match** on the main menu to set up a match in which every seat 
 - Drag the ground, push the pointer against a side of the screen, or use the arrows or the minimap, to move. The mouse wheel zooms in and out. Space pauses, and the speed button steps through 1×, 2×, 4× and 8×. A large match runs as fast as the PC can manage.
 - Nobody watching can give orders. The match ends when one side is left, and the result banner names the winner.
 
+In ordinary local Standard matches, computer workers can fill a resource shortage from another reachable work crew if the first worker cannot reach a suitable collection site. They keep existing productive assignments, respect each patch’s capacity and the normal reassignment interval, and keep loads and queued jobs intact. If the most-needed resource is unavailable, they can address another significant shortage instead. This uses normal movement and gathering orders, with no additional resources or vision; online and scripted modes retain their existing worker selection. Run `node tools/ai_civilian_assignment_test.mjs` for the isolated two-bank, scarce-resource and save/resume checks.
+
 `engine/bridge.mjs` runs the match with `watch: true` and sends a `board` with one line per player. [watch.gd](watch.gd) holds the table, the camera and the keys.
 
 ## Scouting and the minimap
@@ -413,6 +415,9 @@ To block traffic, park a ground unit on a gate or bridge. Use **Stop** and **Sta
 Damaged buildings show chipped surfaces and smoke below 65% health. The fractures widen and catch fire below 42%. Smoke and flames follow fixed surfaces on the selected building style, wall corner or gate position. Large buildings burn at a second point below 25%. Below 25% health the walls are breached: the deepest part of each fracture opens through the outer wall, showing the dark interior of mesh buildings and whatever stands behind a city lot. The lowest course of wall, roads, fields and runways never open. Repairs reverse the effect. Destroyed buildings, including gates, walls, gun emplacements and silos, turn into ruins on the spot and leave cosmetic debris for 90 game seconds. Fields, pipelines and road, bridge and runway surfaces are exempt. The site can be rebuilt immediately.
 
 ## Computer players
+
+In Standard local Solo and Watch matches, an AI's existing idle staging orders keep complete available game squads together. A normal assembly batch stays within its original limit, except that one complete squad may travel together rather than leaving a member behind. If a squad is still being filled, has a member on an assigned/queued order, or is unavailable, that idle assembly waits. Individual units still use the ordinary bounded batch. This is a cohesion and command-scheduling improvement only: difficulty settings, the existing staging destination calculation, cadence, movement rules and other decision code are unchanged. Multiplayer, fixed and special scenarios keep their previous assembly batching.
+
 
 Computer players run the same economy, queues, market and rules as you. They get no extra resources and no free sight on any difficulty. They know where each side started, like you do from the setup screen. Everything else has to be scouted, and they remember enemy units and buildings where they last saw them.
 
