@@ -16,6 +16,8 @@ AON_SCENARIO_CASE=native-authored AON_SCENARIO_AUTHORED_FILE="$PWD/qa-native-v3.
   node tools/scenario_multiplayer_qa.mjs
 ```
 
+The permanent desktop gate can also run the V3 script directly without the input environment variable. It first generates the actual V2 export in its isolated user folder, runs the native V3 workflow, then verifies the exact exported V3 file using two actual local bridge peers. No output from another parallel gate is required.
+
 The actual native controls test explicit V2 upgrade, exact digest undo/redo,
 retaining original terrain/resources/sites/objectives and individual null group
 rows. A deliberately held real palette response for another owner cannot change

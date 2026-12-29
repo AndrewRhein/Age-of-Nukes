@@ -24,16 +24,34 @@ func object_choice(e,kind,layer,count):
  return e.object_active.get("kind","")==kind
 func group_members(e,seat,group):
  return e.model.units.keys().filter(func(k):var v=e.model.units[k];return v.size()==3 and int(v[0])==seat and int(v[2])==group)
+# Desktop gates run native scripts concurrently in isolated user folders.
+# Generate the actual V2 input inside this gate when no specific file is
+# provided; never depend on another check's output or a synthetic fixture.
+func ensure_v2_input():
+ var input=OS.get_environment("AON_QA_V2_INPUT")
+ if not input.is_empty():return input
+ input=ProjectSettings.globalize_path("user://native-v2-input-"+str(Time.get_ticks_usec())+".json")
+ var export_before=OS.get_environment("AON_QA_EXPORT")
+ var capture_before=OS.get_environment("AON_QA_CAPTURE_JSON")
+ OS.set_environment("AON_QA_EXPORT",input);OS.set_environment("AON_QA_CAPTURE_JSON","")
+ var output=[]
+ var code=OS.execute(OS.get_executable_path(),["--headless","--audio-driver","Dummy","--script","tools/scenario_native_v2_tcp_qa.gd"],output,true)
+ OS.set_environment("AON_QA_EXPORT",export_before);OS.set_environment("AON_QA_CAPTURE_JSON",capture_before)
+ for line in output:print(line)
+ check(code==0 and FileAccess.file_exists(input),"Actual native V2 prerequisite failed")
+ return input if code==0 else ""
 func run():
+ var generated=OS.get_environment("AON_QA_V2_INPUT").is_empty()
+ var input=ensure_v2_input()
+ if input.is_empty() or not FileAccess.file_exists(input):check(false,"Actual native V2 input missing");quit(1);return
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1024,600)
  var g=Game.new();root.add_child(g);g.initialize()
  if not await until(func():return g.ready_net and g.page=="home","V3 actual TCP handshake"):g.queue_free();quit(1);return
  if is_instance_valid(g.civ_files):g.civ_files.free()
  var normal_profile=g.profile.duplicate(true);g.open_scenario_editor();await process_frame;await process_frame
  var e=g.scenario_editor
- var input=OS.get_environment("AON_QA_V2_INPUT")
- if input.is_empty() or not FileAccess.file_exists(input):check(false,"Set AON_QA_V2_INPUT to an actual native V2 test export");g.queue_free();quit(1);return
  await validate(g,e);e.import_path(input);var imported=await packet(g,e.import_pending)
+ if generated:DirAccess.remove_absolute(input)
  if not imported.get("ok",false) or not e.is_valid():check(false,"Actual native V2 import failed");g.queue_free();quit(1);return
  var old=e.model.serialized().duplicate(true);var old_hash=e.validated.hash
  await button_click(e.version_button);e.version_menu.id_pressed.emit(4);await process_frame;e.confirmation.hide();e.confirmation.confirmed.emit()
@@ -110,5 +128,16 @@ func run():
  check(e.model==model and model.serialized()==exact and model.past==history and e.validated.hash==digest,"V3 return lost group history")
  check(g.profile==normal_profile and g.profile_writes==0,"V3 authoring changed normal setup profile")
  g.queue_free();await process_frame;await process_frame
+ # The release gate additionally checks the exact native export using two
+ # loopback peers. Standalone callers may supply an existing real V2 input
+ # and run this independently as documented.
+ if generated and not failures:
+  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",out)
+  var node=OS.get_environment("AON_QA_NODE")
+  if node.is_empty():node="node"
+  var report=[]
+  var status=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],report,true)
+  for line in report:print(line)
+  check(status==0,"Actual native V3 file peer roundtrip failed")
  if not failures:print("Pass: actual native V3 upgrade/undo, stale owner palette, full/partial group atomic placement, overlap guard, scoped erase/history, exact export and Playtest return")
  quit(int(failures>0))
