@@ -8,7 +8,7 @@ class Art:
  func _init():
   for k in ["flags","planes","tanks","armor","ships","icons"]:
    textures[k]=load("res://art/"+k+".webp")
- func model_for(_k,_civ):return null
+ func model_for(_k,_civ,_seat=-1):return null
 
 class PanelGame extends "res://main.gd":
  var sent=[]
