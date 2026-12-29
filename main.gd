@@ -607,7 +607,7 @@ func receive(p):
    survey=0
   for id in p.lost:
    if survey==int(id):survey=0
-   nodes.erase(int(id))
+   forget_resource(int(id))
    vis.remove(int(id))
   # A cut tree, picked bush or mined heap changes its picture in place.
   for d in p.get("drain",[]):
@@ -647,13 +647,27 @@ func index_resources(source):
  # Stage changes replace node arrays, leaving the starting records intact.
  nodes=resource_grid.original.duplicate()
 
+# Keep the resource minimap's ordered subset in lockstep with the actual
+# resource registry. Ownership, current fog and cache invalidation remain
+# the command panel's responsibility; drain updates change only row[6].
+func minimap_resources():
+ return resource_grid.supplies.values() if resource_grid else nodes.values()
+
+func forget_resource(id):
+ nodes.erase(id)
+ if resource_grid:resource_grid.supplies.erase(id)
+
+func restore_resource(id):
+ var node=resource_grid.original.get(id)
+ if node:
+  nodes[id]=node
+  if node[5]!=1:resource_grid.supplies[id]=node
+
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
  if correction.restored:
-  for id in correction.restored:
-   var node=resource_grid.original.get(int(id))
-   if node:nodes[int(id)]=node
+  for id in correction.restored:restore_resource(int(id))
   resource_grid.refresh=true
   update_scene=true
  if not correction.has("stable"):return

@@ -1862,7 +1862,8 @@ func draw_supplies():
   supply_lines.clear()
   supply_colors.clear()
   var sight=g.vis.visibility
-  for n in g.nodes.values():
+  var candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
+  for n in candidates:
    # Trees are part of the terrain texture. Keep remembered bushes and
    # steel on explored tiles, but never mark an unexplored resource.
    if n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
