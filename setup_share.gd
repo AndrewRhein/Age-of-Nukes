@@ -5,6 +5,7 @@ const Presets=preload("res://match_presets.gd")
 const MapSeed=preload("res://map_seed.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
+const DepositAbundance=preload("res://deposit_abundance.gd")
 const GatherPace=preload("res://gather_pace.gd")
 const FORMAT="AgeOfNukesSetup"
 const VERSION=1
@@ -18,6 +19,7 @@ static func export_code(source,defaults,limits,nations,maps)->String:
  # still read ordinary setup codes. Non-default rates must be preserved.
  if data.get("gatherPace",GatherPace.NORMAL)==GatherPace.NORMAL:data.erase("gatherPace")
  if not data.secondaryDeadline:data.erase("secondaryDeadline")
+ if data.get("depositAbundance",DepositAbundance.NORMAL)==DepositAbundance.NORMAL:data.erase("depositAbundance")
  return JSON.stringify({"format":FORMAT,"version":VERSION,"setup":data})
 
 static func invalid(message)->Dictionary:
@@ -49,6 +51,7 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
  if data is Dictionary and data.has("aiTargets"):keys.append("aiTargets")
  if data is Dictionary and data.has("seatWorkers"):keys.append("seatWorkers")
  if data is Dictionary and data.has("gatherPace"):keys.append("gatherPace")
+ if data is Dictionary and data.has("depositAbundance"):keys.append("depositAbundance")
  if data is Dictionary and data.has("secondaryDeadline"):keys.append("secondaryDeadline")
  if not exact_keys(data,keys):return invalid("Setup is missing rules or contains unexpected fields.")
  var deadline=data.get("secondaryDeadline",0)
@@ -83,6 +86,10 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
  if not whole(rate,50,200) or not int(rate) in GatherPace.OPTIONS:return invalid("Invalid worker gathering pace.")
  if rate!=GatherPace.NORMAL and not defaults.has("gatherPace"):return invalid("This version does not support worker gathering pace.")
  if defaults.has("gatherPace"):data.gatherPace=int(rate)
+ var abundance=data.get("depositAbundance",DepositAbundance.NORMAL)
+ if not whole(abundance,50,200) or not int(abundance) in DepositAbundance.OPTIONS:return invalid("Invalid natural deposit capacity.")
+ if abundance!=DepositAbundance.NORMAL and not defaults.has("depositAbundance"):return invalid("This version does not support natural deposit capacity.")
+ if defaults.has("depositAbundance"):data.depositAbundance=int(abundance)
  for k in Presets.KEYS:
   # Legacy numeric positions may differ across installations. Stable names
   # resolve them below, including a removed map/nation; bounds still apply.

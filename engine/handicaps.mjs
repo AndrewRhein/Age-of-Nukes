@@ -24,3 +24,25 @@ export function normalizedWorkers(values,count){
  const targets=Array.from({length:count},(_,i)=>workerTarget(values[i]))
  return targets.some(Boolean)?targets:[]
 }
+
+// Standard local scenarios only. Scale finite neutral deposits after the
+// entire normal map and opening have been generated, never during placement.
+export const depositPercent=value=>value===50||value===150||value===200?value:100
+export function depositAbundance(room){
+ if(!localHandicaps(room)||room.conquest||room.regicide||(room.mode!=null&&room.mode!==0))return 100
+ if(room.victory!=null&&!['conquest','hq','time','prosperity'].includes(room.victory))return 100
+ return depositPercent(room.depositAbundance)
+}
+export function scaleNeutralDeposits(w){
+ const rate=depositAbundance(w.room)
+ if(rate===100)return
+ const scale=deposit=>{
+  if(!Number.isFinite(deposit.stock)||!Number.isFinite(deposit.initialStock))return
+  deposit.stock=Math.round(deposit.stock*rate/100)
+  deposit.initialStock=Math.round(deposit.initialStock*rate/100)
+ }
+ for(const o of w.objs)if(o.i<0&&o.k==='supply'&&(o.r===0||o.r===1||o.r===2))scale(o)
+ // The player's starting pad is the same object as its entry in reserves.
+ // Iterate the authoritative map once, rather than scaling any alias twice.
+ for(const pad of w.reserves.values())scale(pad)
+}

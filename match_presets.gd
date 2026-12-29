@@ -3,6 +3,7 @@ extends RefCounted
 # multiplayer state. Name references survive reordering installed nations.
 const MapSeed=preload("res://map_seed.gd")
 const SeatResources=preload("res://seat_resources.gd")
+const DepositAbundance=preload("res://deposit_abundance.gd")
 const GatherPace=preload("res://gather_pace.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
@@ -29,6 +30,7 @@ static func normalize(source,defaults,limits):
  settings.seatWorkers=SeatWorkers.normalized(data.get("seatWorkers",{}))
  settings.aiTargets=SeatAiTargets.normalized(data.get("aiTargets",{}))
  settings.gatherPace=GatherPace.normalized(data.get("gatherPace",GatherPace.NORMAL))
+ settings.depositAbundance=DepositAbundance.normalized(data.get("depositAbundance",DepositAbundance.NORMAL))
  var seats=data.get("seats",[])
  if not seats is Array:seats=[]
  settings.seats=[]
