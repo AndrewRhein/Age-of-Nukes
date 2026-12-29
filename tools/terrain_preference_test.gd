@@ -13,9 +13,28 @@ func check(ok,why):
   printerr(why)
   failures+=1
 
+# Compare the actual optimized raster to the original per-tile rule,
+# including thresholds, single-pixel runs, row boundaries and full rows.
+func check_preview_raster():
+ for n in [1,16,184,448]:
+  var raw=PackedByteArray()
+  raw.resize(n*n)
+  for i in raw.size():
+   raw[i]=i%256 if n==16 else 0 if i/n%3==0 else 255 if i/n%3==1 else (i%17)*15
+  for surface in Ground.SURFACES:
+   var paint=Ground.style({"map":3,"biome":"desert"},surface)
+   var expected=Image.create_empty(n,n,false,Image.FORMAT_RGBA8)
+   for i in raw.size():
+    var t=raw[i]
+    var c=Color("0b2f49") if t<=75 else Color("15506a") if t<128 else paint[2] if t<=150 else paint[1]
+    expected.set_pixel(i%n,i/n,c)
+   check(Ground.preview(raw,n,paint).get_data()==expected.get_data(),"Raster differs for %s x %s, %s"%[n,n,surface])
+ check(Ground.preview(PackedByteArray([1,2,3]),2,Ground.style({}))==null,"Invalid dimensions should not create a thumbnail")
+
 func _init():run.call_deferred()
 
 func run():
+ check_preview_raster()
  var g=Field.new()
  for child in [g.world,g.camera,g.ui,g.lens,g.dash,g.chart,g.hud]:g.add_child(child)
  root.add_child(g)
@@ -43,5 +62,5 @@ func run():
  check(Ground.preference(33)=="auto" and Ground.preference("bogus")=="auto","Invalid preference not reset")
  g.queue_free()
  await process_frame
- if not failures:print("Pass: local terrain setting, five appearance choices, preview and native map packet")
+ if not failures:print("Pass: local terrain setting, five appearance choices, byte-identical preview raster and native map packet")
  quit(int(failures>0))
