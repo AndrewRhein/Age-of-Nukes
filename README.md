@@ -4,7 +4,7 @@
 
 PC real-time strategy game. This repository is the editable source for the desktop version. To play the portable Windows build, extract the entire game archive and open **Age of Nukes.exe** beside the PCK and engine folder. Choose **Single Player** on the main menu to open the game setup screen. Pick the game mode (Standard 1970s opening, **Conquest** with an established base, **City start** with Modern Day equipment, **Frontline**, **Regicide**, **Death Match**, **King of the Hill**, **Wonder Race**, **Defend the Wonder** or the 2,000-unit benchmark), then each seat's nation, colour and team, the map (three island maps and three open desert maps: Great Desert, Desert Oasis and Dune Sea), map size, difficulty, starting resources, starting era, population limit, victory condition (Conquest, Headquarters or Time limit), reveal map, game speed and god mode. The preview shows the map shape and the start positions. The setup fills the whole screen, with up to twelve seats. **+ Add player** opens the next seat, the × on a row removes it, and the numbered team button steps through teams 1 to 6 with each click (right-click clears it). The screen remembers your last settings. **Model Library** holds the 3D unit study and the list of all models.
 
-Each human and computer player starts with a different random hero at headquarters. The match seed determines the draw from 37 models. A replacement trained at headquarters keeps that player's identity and the same two-bomber strike. Preview the heroes in **3D Unit Study → Hero**.
+Each human and computer player starts with a different random hero at headquarters. The match seed determines the draw from 37 models. A replacement trained at headquarters keeps that player's identity and the same two-bomber strike. Preview the heroes in **3D Unit Study → Hero**. In a match, click the portrait beside the idle-worker shortcut or press **F7** to find your hero. The card shows health, readiness and replacement training. It also follows your hero into a transport or garrison. When a fallen hero has no replacement yet, F7 selects headquarters.
 
 ## Shared rules and art handoff
 
@@ -72,6 +72,15 @@ Every push to main runs [desktop.yml](.github/workflows/desktop.yml), which publ
 - Push the pointer against a side of the screen to move the camera. The arrows, a middle drag and the minimap move it too. H finds headquarters. I cycles idle workers. Shift+I selects all idle workers. B selects workers and G the military. Control groups 0–9 (number row or numpad): Ctrl+number stores the selection, Ctrl+Shift+number adds it to the group, the number selects the group, Shift+number adds the group to the selection and pressing the number twice quickly centres the camera on it. Space pauses solo play. F11 toggles fullscreen.
 - Press Enter during a match to open chat, and Enter again to send and close it. Messages show the commander's name on the left. In solo play, send `/god` or `god mode` (or turn on God mode on the setup screen) for infinite resources, full map vision, instant construction and training, and the maximum population. Turning it off restores the stockpile from before activation. Online it works only when **Allow Cheats** was ticked in the lobby, which starts off for every room. Then each player turns it on or off for themselves. Press Escape to cancel a draft.
 - Multiplayer uses the existing hosted lobby service. Play with other clients of the same PC version. Room names and nicknames are public. Offline play is independent of the service. The browser client is outside this repository.
+
+## Civic initiatives
+
+Select one completed headquarters or town center to see your civic credits and two emergency support orders. A town earns one credit per game minute, increasing up to four per minute as completed housing and occupied offices grow. The balance caps at eight. A lost government seat pauses accrual; rebuild it to resume. Credits and cooldowns are shared by all of your government buildings.
+
+- **Civilian relief** (2 credits; 90-second cooldown) adds 140 Food and 100 Timber to your stockpile.
+- **Invite workers** (1 credit per arriving worker; 120-second cooldown) invites up to three civilians at the selected building. Only available population and safe exits count; blocked exits are not charged. The workers follow that building’s rally point. Existing queues and their reserved population remain intact.
+
+These policies give rebuilding and expanding cities something useful to work toward without adding another stockpile to manage. Computer cities also call on them in severe shortages. The game records relief as ordinary resource income.
 
 ## Battlefield communication and results
 

@@ -52,12 +52,16 @@ func _ready():
  stage=Node3D.new()
  studio.add_child(stage)
 
-# The pictures of one part, or null while they are not ready.
+# The pictures of one part, null while queued, or false when this part
+# must stay a model (e.g. headless, over budget, or an unusable photograph).
 func of(mesh,material):
  var key=[mesh,material.get_shader_parameter("tops")]
  if albums.has(key):return albums[key]
+ if DisplayServer.get_name()=="headless" or bytes>=MOST_BYTES:
+  albums[key]=false
+  return false
  albums[key]=null
- if DisplayServer.get_name()!="headless":waiting.append([key,mesh,material])
+ waiting.append([key,mesh,material])
  return null
 
 func busy():return job!=null or not waiting.is_empty()
@@ -65,7 +69,13 @@ func busy():return job!=null or not waiting.is_empty()
 func _process(_dt):
  if not RenderingServer.render_loop_enabled:return
  if job==null:
-  if waiting.is_empty() or bytes>MOST_BYTES:return
+  if waiting.is_empty():return
+  if bytes>=MOST_BYTES:
+   # Pending requests cannot complete now. The frame-time harness waits for
+   # busy() to clear before measuring the match, so do not strand the queue.
+   for request in waiting:albums[request[0]]=false
+   waiting.clear()
+   return
   start(waiting.pop_front())
   return
  if print_task>=0:
@@ -111,13 +121,24 @@ func clear_corners(image:Image)->bool:
  return true
 
 func finish(good):
- if good:albums[job.key]=job.album
+ albums[job.key]=job.album if good else false
  job=null
  for c in stage.get_children():c.queue_free()
 
 func _exit_tree():
  if print_task>=0:WorkerThreadPool.wait_for_task_completion(print_task)
  print_task=-1
+
+# A colored RGBA8 atlas and a two-channel RG8 depth/solid atlas, including
+# every mip. Account for rectangular and odd-sized sheets and do not start
+# a request unless the complete pair fits the remaining memory budget.
+static func sheet_bytes(size:Vector2i)->int:
+ var total=0
+ while size.x>0 and size.y>0:
+  total+=size.x*size.y*6
+  if size==Vector2i.ONE:break
+  size=(size/2).max(Vector2i.ONE)
+ return total
 
 func start(request):
  var mesh:Mesh=request[1]
@@ -131,13 +152,17 @@ func start(request):
  var cell=Vector2i(ceili((level+air)*2.*SHARP),ceili((level*.5+tall*.866+air)*2.*SHARP))
  cell=Vector2i(cell.x+cell.x%2,cell.y+cell.y%2)
  album.half=Vector3(cell.x*.5/SHARP,cell.y*.5/SHARP,level*.866+tall*.5+.01)
+ var dimensions=cell*Vector2i(ACROSS,DOWN)
+ if bytes+sheet_bytes(dimensions)>MOST_BYTES:
+  albums[request[0]]=false
+  return
  lens=ShaderMaterial.new()
  lens.shader=preload("res://portrait.gdshader")
  for name in ["atlas","tops","grain_map"]:lens.set_shader_parameter(name,request[2].get_shader_parameter(name))
  lens.set_shader_parameter("team",Vector3(.5,.5,.5))
  lens.set_shader_parameter("middle",album.middle)
  lens.set_shader_parameter("reach",album.half.z)
- studio.size=cell*Vector2i(ACROSS,DOWN)
+ studio.size=dimensions
  eye.size=studio.size.y/SHARP
  eye.look_at_from_position(TOWARD*100.,Vector3.ZERO)
  for i in FRAMES:

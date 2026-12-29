@@ -35,6 +35,12 @@ var pinned=false
 var stamp:Label
 var objective_label:Label
 var stripes=[]
+var stripe_seats=[]
+var bar_seats=[]
+var row_order=[]
+var sort_headers={}
+var sort_column=""
+var sort_descending=false
 
 static func clock(t):
  if t<0:return "—"
@@ -150,6 +156,118 @@ func build(game):
  g.button("Battlefield",x+width-310,bottom,146,40,g.show_results.bind(-1)).tooltip_text="Return to the map   ·   Esc"
  g.button("Leave match",x+width-154,bottom,154,40,g.end_match,true)
 
+# Keep a separate ordering of seats; never reorder the report itself. The
+# timeline, player palettes, team victory and exported standings all use
+# the original seat indices. Sort choices are local UI preferences per tab.
+func column_names():
+ var names=["Commander","Nation"]+COLUMNS[tab]
+ if tab==0 and score_column:names.append(score_column)
+ return names
+
+func sort_default_descending(column):
+ return column not in ["Commander","Nation","Status"]
+
+func sort_value(i,column):
+ var r=rows[i]
+ if column=="Commander":return g.session.players[i].name
+ if column=="Nation":return g.db.nations[int(g.session.players[i].civ)][0]
+ if column=="Last active":return r.end if r.end>=0 else null
+ match tab:
+  0:
+   match column:
+    "Result":return 1 if g.state.win==-2 else 2 if won(i) else 0
+    "Economy":return r.economy
+    "Army":return r.army
+    "Total":return r.total
+    "Side value":return r.get("timeValue")
+    "Status":return objective_value(r)
+    "Best hold":return r.hillBest if r.get("hillBest",0)>0 else null
+    "Best build","Best attempt":return r.get("wonderTicks")
+  1:
+   match column:
+    "Ground":return r.land
+    "Aircraft":return r.air
+    "Navy":return r.navy
+    "In service":return r.land+r.air+r.navy
+    "Lost":return r.lost
+  2:
+   var index=COLUMNS[2].find(column)
+   if index>=0:return r.income[index]
+  3:
+   match column:
+    "Era":return r.era
+    "2000s":return r.industrial if r.industrial>=0 else null
+    "Modern Day":return r.modern if r.modern>=0 else null
+    "Researched":return r.researched
+    "Known / total":return r.known
+  4:
+   match column:
+    "Population":return r.pop
+    "Peak":return r.peak
+    "Workers":return r.workers
+    "Buildings":return r.buildings
+ return null
+
+func seat_before(a,b):
+ var left=sort_value(a,sort_column)
+ var right=sort_value(b,sort_column)
+ # Unknown/missing data stays at the end in either direction, and ties
+ # remain in lobby seat order. Compare times and fractional values in
+ # their original numeric form, never as their formatted strings.
+ if left==null:return right==null and a<b
+ if right==null:return true
+ var order=0
+ if left is String:
+  order=left.naturalnocasecmp_to(right)
+ elif left<right:order=-1
+ elif left>right:order=1
+ if order==0:return a<b
+ return order>0 if sort_descending else order<0
+
+func order_rows():
+ row_order.clear()
+ for i in rows.size():row_order.append(i)
+ var preference=g.get_meta("results_sort",{}).get(str(tab),{})
+ sort_column=preference.get("column","")
+ sort_descending=preference.get("descending",false)
+ if sort_column in column_names():row_order.sort_custom(seat_before)
+ else:sort_column=""
+
+func choose_sort(column):
+ var preferences=g.get_meta("results_sort",{}).duplicate()
+ var default_direction=sort_default_descending(column)
+ if sort_column!=column:
+  preferences[str(tab)]={"column":column,"descending":default_direction}
+ elif sort_descending==default_direction:
+  preferences[str(tab)]={"column":column,"descending":not default_direction}
+ else:
+  preferences.erase(str(tab))
+ g.set_meta("results_sort",preferences)
+ g.show_results(tab)
+
+func sort_header(text,x,y,w,h,align=HORIZONTAL_ALIGNMENT_RIGHT):
+ var active=sort_column==text
+ var display=("▼  " if sort_descending else "▲  ")+text if active else text
+ var b=g.button(display,x,y,w,h,choose_sort.bind(text))
+ # Leave focus on the results overlay so Left/Right still switch tabs.
+ b.alignment=align
+ b.add_theme_font_size_override("font_size",14 if w>=100 else 12)
+ b.add_theme_color_override("font_color",g.GOLD if active else g.FADE)
+ var styles={"normal":g.skin(Color("293d46") if active else Color("132630"),Color("b49b68") if active else Color("344957")),
+  "hover":g.skin(Color("385468"),g.GOLD),"pressed":g.skin(Color("142535"),g.GOLD)}
+ for key in styles:
+  styles[key].content_margin_left=5
+  styles[key].content_margin_right=5
+  b.add_theme_stylebox_override(key,styles[key])
+ b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ var action="Sort descending" if sort_default_descending(text) else "Sort ascending"
+ if active:
+  action="Reverse sort" if sort_descending==sort_default_descending(text) else "Return to seat order"
+ b.tooltip_text=text+"  ·  "+action
+ if text=="Known / total":b.tooltip_text+=" by known technology count"
+ if text in ["2000s","Modern Day","Last active"]:b.tooltip_text+=" by match time"
+ sort_headers[text]=b
+
 func table(area):
  var x=area.position.x
  var y=area.position.y
@@ -157,17 +275,20 @@ func table(area):
  var columns=COLUMNS[tab]
  if tab==0 and score_column:columns=columns+[score_column]
  var span=(area.size.x-392.)/columns.size()
- cell("Commander",x+18,y,218,28,g.FADE)
- cell("Nation",x+244,y,142,28,g.FADE)
+ order_rows()
+ sort_header("Commander",x+10,y,226,28,HORIZONTAL_ALIGNMENT_LEFT)
+ sort_header("Nation",x+238,y,144,28,HORIZONTAL_ALIGNMENT_LEFT)
  for j in columns.size():
-  cell(columns[j],x+384+j*span,y,span-8,28,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,14)
+  sort_header(columns[j],x+384+j*span,y,span-8,28)
  var top=1.
  for r in rows:top=maxf(top,r.total)
- for i in rows.size():
+ for display_index in row_order.size():
+  var i=row_order[display_index]
   var player=g.session.players[i]
-  var pos=y+34+i*step
+  var pos=y+34+display_index*step
   var stripe=Rect2(x,pos,area.size.x,step-2)
   stripes.append(stripe)
+  stripe_seats.append(i)
   var name_label=cell(commander(i),x+18,pos,218,step-2,g.GOLD if won(i) else g.LIGHT)
   name_label.mouse_filter=Control.MOUSE_FILTER_STOP
   name_label.tooltip_text=commander(i)+("   ·   "+rows[i].reason if rows[i].reason else "")
@@ -187,6 +308,7 @@ func table(area):
      label.tooltip_text="This commander contributed %s of %s at the deadline. Unspent resources are excluded."%[side_value(rows[i].investment),value]
    if tab==0 and j==3:
     bars.append(Rect2(left+6,pos+step-6,(span-14)*rows[i].total/top,2))
+    bar_seats.append(i)
 
 func select_line(i):
  highlight=-1 if highlight==i else i
@@ -314,8 +436,8 @@ func _draw():
  for i in stripes.size():
   var r=stripes[i]
   draw_rect(r,Color("1e3440") if i%2==0 else Color("152835"))
-  draw_rect(Rect2(r.position,Vector2(5,r.size.y)),g.vis.palette[i])
- for i in bars.size():draw_rect(bars[i],g.vis.palette[i])
+  draw_rect(Rect2(r.position,Vector2(5,r.size.y)),g.vis.palette[stripe_seats[i]])
+ for i in bars.size():draw_rect(bars[i],g.vis.palette[bar_seats[i]])
  if tab!=5:return
  draw_rect(graph,Color("091621"))
  for j in 5:

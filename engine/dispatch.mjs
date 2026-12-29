@@ -94,6 +94,32 @@ export function copiedPrices(p){
  return offers
 }
 
+// The owner can always locate their hero, even when the model disappears
+// inside a friendly transport or garrison. Never describe another seat's
+// hero or passenger roster: this is local HUD data, not match state.
+export function heroStatus(w,seat){
+ let hq=0,training=null
+ for(const u of w.owned){
+  if(u.i!==seat||u.hp<=0||u.plan)continue
+  if(u.k==='president'){
+   const outer=outerUnit(w,u)
+   if(!outer)continue
+   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:u.cd||0}
+  }
+  if(u.k!=='hq'||u.build)continue
+  hq=u.id
+  let remaining=0
+  for(const q of u.q){
+   remaining+=Math.max(0,q.left)
+   if(q.k==='president'){
+    training={status:'training',focus:u.id,remaining}
+    break
+   }
+  }
+ }
+ return training||{status:'lost',focus:hq}
+}
+
 export function brief(w,seat){
  const p=w.players[seat]
  const chat=w.chat.filter(a=>!a.team||w.allied(seat,a.seat)).slice(-6)
@@ -101,6 +127,7 @@ export function brief(w,seat){
   chat:chat.map(a=>a.team?[a.seat,a.text,a.t,true]:[a.seat,a.text,a.t]),
   dispatch:p.dispatch.filter(a=>w.tick-a.t<100).slice(-8),
   lastAttack:p.lastAttack,
+  hero:heroStatus(w,seat),
   statusRows:w.players.map(q=>[q.dead,...w.allied(seat,q.id)?[q.used,q.cap,q.producers]:[]]),
   ...(w.win===-1?{}:{report:w.players.map(q=>({...q.record,damage:Math.round(q.record.damage),reason:q.forfeit|| (q.dead?'Lost production':'Survived')})),timeline:w.timeline})
  }
