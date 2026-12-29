@@ -192,6 +192,7 @@ godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
 35 godot --headless --audio-driver Dummy --script tools/impact_paint_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/magic_vfx_asset_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/magic_vfx_capture.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/crowd_slots_test.gd | ^Pass:
 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd | ^Pass:
 60 godot --headless --script tools/transport_test.gd
