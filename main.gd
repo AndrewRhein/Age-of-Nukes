@@ -1,5 +1,6 @@
 extends Node3D
 const Visuals=preload("res://visuals.gd")
+const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
 const Blast=preload("res://blast.gd")
 const WorkdayPaint=preload("res://workday_paint.gd")
@@ -184,6 +185,7 @@ var inspect_firing=0
 var demo_windup=0.
 var sampled=-1
 var sound=true
+var experimental_fireball=true
 var desk=preload("res://field_desk.gd").new(self)
 var panel_y=176
 var deck
@@ -257,6 +259,7 @@ func _ready():
  if test=="":
   load_profile()
   load_match_presets()
+ vis.fx.fireball_enabled=experimental_fireball if test=="" else false
  set_health_contrast(high_contrast_health)
  ensure_seats()
  launch_engine()
@@ -1234,6 +1237,7 @@ func load_profile():
  profile.seatEras=SeatEras.normalized(profile.seatEras)
  profile.depositAbundance=DepositAbundance.normalized(profile.depositAbundance)
  sound=bool(cfg.get_value("options","sound",sound))
+ experimental_fireball=FireballPreview.read_preference(cfg)
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
  city_views_open=CityViews.read(cfg)
@@ -1248,6 +1252,7 @@ func save_profile():
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
+ FireballPreview.write_preference(cfg,experimental_fireball)
  cfg.set_value("options","group_strip_open",group_strip_open)
  CityViews.write(cfg,city_views_open)
  EconomyNeeds.write(cfg,economy_needs_on)
@@ -1699,44 +1704,51 @@ func options_ui():
  clear()
  var w=560.
  var x=size.x*.5-w*.5
- var y=size.y*.5-240
+ var y=size.y*.5-262
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
  y+=60
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=40
+ y+=38
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=40
+ y+=38
  label("Ground appearance",x+40,y,220,38,17,LIGHT)
  var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
  ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
- y+=40
+ y+=38
  label("Field atmosphere",x+40,y,220,38,17,LIGHT)
  var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
   set_field_atmosphere(Atmosphere.MODES[i])
   save_profile())
  atmosphere_choice.tooltip_text="Local battlefield color mood only. The original light and shadow direction, visibility, team colors, previews and minimap stay unchanged."
- y+=40
+ y+=38
  label("Health bars",x+40,y,220,38,17,LIGHT)
  var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
   set_health_contrast(i==1)
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
- y+=40
+ y+=38
+ label("Artillery visuals",x+40,y,220,38,17,LIGHT)
+ var fireball_choice=choice(["Fireball test","Normal projectiles"],0 if experimental_fireball else 1,x+280,y,220,func(i):
+  experimental_fireball=i==0
+  vis.fx.fireball_enabled=experimental_fireball
+  save_profile())
+ fireball_choice.tooltip_text="Local experimental fireball appearance for standard artillery only. Normal projectiles restores the original visuals. No rules, impact timing, damage, or multiplayer state change."
+ y+=38
  label("Economy alerts",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if economy_needs_on else 1,x+280,y,220,func(i):set_economy_needs(i==0)).tooltip_text="Local population-cell indicator for persistent civilian needs. The manual needs panel remains available."
- y+=40
+ y+=38
  label("Keyboard shortcuts",x+40,y,220,38,17,LIGHT)
  button("Edit hotkeys…",x+280,y,220,38,open_hotkeys)
- y+=40
+ y+=38
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=40
+ y+=38
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","secondaryDeadline","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
@@ -4343,7 +4355,7 @@ func paint():
    lobby_panel(Rect2(size.x*.5-346,size.y*.5-260,692,520))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
-   var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)
+   var o=Rect2(size.x*.5-300,size.y*.5-278,600,556)
    box(o.position.x,o.position.y,o.size.x,o.size.y,Color("101b22f4"))
    hud.draw_rect(o.grow(-2),GOLD,false,1.)
    hud.draw_rect(o.grow(-7),Color("8a7249"),false,1.)

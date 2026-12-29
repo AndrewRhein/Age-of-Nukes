@@ -128,6 +128,8 @@ var flashes=[]
 var lights=[]
 var nuke_center=Vector3.ZERO
 var clock=0.
+var fireball_enabled=false
+var fireball_preview=preload("res://fireball_preview.gd").new()
 var cap_puffs=1800
 var cap_glow=700
 var rng=RandomNumberGenerator.new()
@@ -174,6 +176,7 @@ func layer(shader,count,priority,textured):
 
 # The scene owner frees every child on a new match; drop our handles too.
 func clear():
+ fireball_preview.clear()
  rounds.clear()
  nuke_center=Vector3.ZERO
  puffs.clear()
@@ -228,6 +231,9 @@ func blast(at:Vector3,k,born=-1.):
  ensure()
  if born<0.:born=clock
  at.y=maxf(at.y,0.)
+ if fireball_enabled and k=="arty":
+  fireball_preview.impact(self,at,born)
+  return
  var paint=ImpactPaint.for_event(k)
  match k:
   "silo":detonate(at,born)
@@ -457,6 +463,8 @@ func advance(dt=0.):
   else:return
  var glows=lights
  lights=[]
+ fireball_preview.begin()
+ if fireball_enabled:fireball_preview.draw_impacts(self,clock)
  for j in range(rounds.size()-1,-1,-1):
   var r=rounds[j]
   var age=clock-r.born
@@ -471,7 +479,7 @@ func advance(dt=0.):
    if mark==null:r.to=0
    else:r.b=mark+r.off
   if age>=r.flight:
-   if LOOKS[r.style].has("trail"):emit_trail(r,1.,pose_at(r,1.))
+   if not (fireball_enabled and r.k=="arty") and LOOKS[r.style].has("trail"):emit_trail(r,1.,pose_at(r,1.))
    if r.hit:impact(r)
    release(r)
    rounds.remove_at(j)
@@ -487,6 +495,10 @@ func advance(dt=0.):
   var fade=1.-age/f[2]
   var c=f[4]
   glows.append([f[0],f[3]*(.75+.25*fade),Color(c.r,c.g,c.b,c.a*fade),f[5],f[6],f[7],f[8]])
+ if fireball_enabled:
+  glows.append_array(lights)
+  lights=[]
+ fireball_preview.flush(root)
  write_glow(glows)
  write_smoke()
 
@@ -497,6 +509,10 @@ func draw_round(r,age,glows):
  var w=where(r)
  var pos:Vector3=w[0]
  var dir:Vector3=w[1]
+ if fireball_enabled and r.k=="arty":
+  release(r)
+  fireball_preview.flight(self,r,pos,age,rounds.size()>80)
+  return
  if p.has("body") or p.has("slug"):
   if not r.node:r.node=body_for(r)
   r.node.visible=true
