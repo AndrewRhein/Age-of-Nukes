@@ -144,7 +144,7 @@ static func _cycle(k:String,edges:Dictionary,visited:Dictionary,visiting:Diction
 static func validate(doc,seat_count:int,allow_regions=false,map_edge=0)->Array:
  var errors=[]
  if seat_count<2 or seat_count>12:return ["Scenario requires 2–12 seats."]
- var regional=doc is Dictionary and doc.get("version")==REGIONAL_VERSION
+ var regional=doc is Dictionary and (doc.get("version") is int or doc.get("version") is float) and doc.get("version")==REGIONAL_VERSION
  var required=["format","version","objectives","triggers"]
  if regional:required.append("regions")
  if not _fields(doc,required,[],"Document",errors):

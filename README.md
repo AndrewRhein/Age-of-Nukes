@@ -650,3 +650,9 @@ Terrain **Overlay** preserves unrelated destination paint; explicit **Replace** 
 In Rules, open **Playability Check…** to inspect actual opening advisories, resource access, civilian population and route diagnostics. These are read-only recommendations; a warning does not prevent an otherwise strictly valid scenario from playing. Locate focuses the current validated map at the reported seat/tile without changing any scenario data. Refresh checks the exact current revision; stale reports cannot apply or navigate.
 
 Quick-start, atomic batch, and region preview thumbnails show actual markers from the validated World (starts, neutral deposits, authored sites/units, and owned ready berths when present). Gold markers and terrain outlines identify changes versus the previous exact preview; no guessed object positions are used.
+
+### Named civilian arrival and dwell regions (V5)
+
+Use the version menu to **Upgrade to V5** (undoable) or create a new V5 scenario. A V4 trigger document stays unchanged on outer-format upgrade: in Objectives & Triggers, explicitly choose **Enable named regions** to convert it, also undoable. Add a named rectangle in the Regions tab using exact tile coordinates or the actual validated map picker. Rename updates references atomically; deleting a referenced region is blocked. The map preview marks current validated regions in purple.
+
+Add a Civilian region condition to a trigger, choose its owner, named region, civilian unit filter, minimum number and continuous hold duration (10 simulation ticks per second). A threshold or other required condition becoming false resets the hold. The actual match service checks the trigger document against the current map. Scenario playtests and exact-file V5 rooms use the same rules, with objective visibility scoped to its selected audience; earlier file versions remain supported without implicit conversion. See `SCENARIO_FORMAT_V5.md` for the complete declarative format.

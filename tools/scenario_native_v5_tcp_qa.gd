@@ -1,4 +1,5 @@
 extends "res://tools/scenario_native_authoring_tcp_qa.gd"
+const V5Preview=preload("res://scenario_preview_image.gd")
 # Actual native V5 named region/continuous civilian dwell authoring and exact
 # canonical preview/export/selected-seat objective report. No combat or orders.
 func sidebar_click(e,b):
@@ -92,6 +93,12 @@ func run():
  check(p.authoredRegions==e.model.config.triggers.regions and p.authoredRegions.size()==1,"Actual canonical named region preview absent")
  e.select_tab(0,false);await process_frame;var brush_edit=run_for(p,1);e.brush_size=1;e.set_brush(brush_edit.brush);await drag(e.map_canvas,brush_edit.a,brush_edit.b);p=await validate(g,e)
  var model=e.model;var authored=model.serialized().duplicate(true);var history=model.past.duplicate(true);var digest=p.hash
+ var media=OS.get_environment("AON_QA_V5_MEDIA")
+ var media_reports=[]
+ if not media.is_empty():
+  DirAccess.make_dir_recursive_absolute(media)
+  var rendered=V5Preview.render(Marshalls.base64_to_raw(p.preview),int(p.n),p,authored,g.db.get("colors",[]))
+  if not rendered.is_empty():rendered.image.save_png(media.path_join("actual-v5-map.png"))
  for seat in 2:
   e.select_tab(1,false);await process_frame;await choose(e.play_seat_picker,seat)
   var cursor=g.received.size();await button_click(e.play_button)
@@ -103,6 +110,7 @@ func run():
    if v.has("init"):init=v
    if int(v.get("tick",-1))>=15 and v.has("scenarioObjectives"):report=v.scenarioObjectives;break
   check(init.get("scenarioVersion",0)==5 and init.get("scenarioHash","")==digest and int(init.get("seat",-1))==seat,"Actual V5 local selected-seat exact identity")
+  if not media.is_empty():media_reports.append({"seat":seat,"report":report.duplicate(true)})
   check(report.get("version",0)==3 and not report.has("regions") and not report.has("regionHolds") and not report.has("holdTicks"),"Actual V5 report version/privacy")
   if seat==0:check(report.get("objectives",[]).any(func(o):return o.id=="native_dwell" and o.completedAt==10),"Actual own civilian dwell did not complete at tick10")
   else:check(report.get("objectives",[]).is_empty(),"Private regional objective leaked to other seat")
@@ -112,6 +120,9 @@ func run():
   else:check(false,"V5 Return button missing");g.end_match()
   check(await until(func():return g.page=="scenario" and g.scenario_editor==e,"V5 actual Return"),"V5 return lost editor")
   check(e.model==model and model.serialized()==authored and model.past==history and e.validated.hash==digest,"V5 return lost named region authoring history")
+ if not media.is_empty():
+  var evidence=FileAccess.open(media.path_join("actual-v5-evidence.json"),FileAccess.WRITE)
+  if evidence:evidence.store_string(JSON.stringify({"hash":digest,"edge":int(p.n),"scenario":authored,"reports":media_reports},"  "));evidence.close()
  var out=OS.get_environment("AON_QA_EXPORT");var selfcontained=out.is_empty()
  if selfcontained:out=ProjectSettings.globalize_path("user://native-v5-region-result.json")
  check(e.write_file(out) and FileAccess.get_sha256(out)==digest,"Exact V5 native export failed")
