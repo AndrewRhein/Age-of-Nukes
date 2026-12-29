@@ -767,11 +767,20 @@ func check_guidance(game):
   game.session.victory=key
   var strip=game.desk.objective()
   if not strip.begins_with(expected[key][0]) or game.desk.FACE.get_string_size(strip,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>198:return false
-  game.desk.help(0,0)
-  var rule=canvas.labels[-1]
+  var rule=game.desk.victory_help()
   if key=="time" and not rule.contains("Lowest active seat"):return false
-  if canvas.labels[-2]!="VICTORY" or not rule.contains(expected[key][1]):return false
-  if game.desk.FACE.get_string_size(rule,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>752:return false
+  if not rule.contains(expected[key][1]):return false
+  # The responsive manual may wrap the rule across multiple rendered lines,
+  # but every line must fit and the complete rule must be preserved.
+  game.desk.manual_select(3)
+  var layout=game.desk.manual_layout()
+  var row=layout.groups[3].pages[0][0]
+  if row.title!="VICTORY" or " ".join(row.lines)!=" ".join(rule.split(" ",false)):return false
+  canvas.labels.clear()
+  game.desk.manual_panel()
+  if "VICTORY" not in canvas.labels:return false
+  for line in row.lines:
+   if line not in canvas.labels or game.desk.FACE.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>layout.text_width:return false
   canvas.labels.clear()
   game.deck.tooltip(["info","Headquarters",rule])
   if canvas.labels.is_empty() or canvas.labels[-1]!=rule:return false
