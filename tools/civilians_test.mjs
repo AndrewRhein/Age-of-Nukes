@@ -1,3 +1,4 @@
+import './economy_plan_test.mjs'
 import assert from 'node:assert/strict'
 import {deliver,visiblePatch} from '../engine/economy.mjs'
 import {World,types,cell,N} from '../engine/sim.mjs'
