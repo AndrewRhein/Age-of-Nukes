@@ -1505,7 +1505,7 @@ func options_ui():
  var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
   set_field_atmosphere(Atmosphere.MODES[i])
   save_profile())
- atmosphere_choice.tooltip_text="Local battlefield color mood only. The original light direction, shadows, visibility, team colors, previews and minimap stay unchanged."
+ atmosphere_choice.tooltip_text="Local battlefield color mood only. The original light and shadow direction, visibility, team colors, previews and minimap stay unchanged."
  y+=43
  label("Health bars",x+40,y,220,38,17,LIGHT)
  var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
