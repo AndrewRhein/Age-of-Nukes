@@ -6,7 +6,7 @@ class Art:
  var palette=[Color.RED]
  var textures={"flags":preload("res://art/flags.webp"),"icons":preload("res://art/icons.webp")}
  var crowd={"clock":.5}
- func model_for(_k,_civ):return null
+ func model_for(_k,_civ,_seat=-1):return null
 
 class Field extends "res://main.gd":
  var sent
