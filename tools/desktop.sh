@@ -114,6 +114,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/gather_pace_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/seat_eras_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/deposit_abundance_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/advanced_tabs_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/ai_targets_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/workforce_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors

@@ -2136,9 +2136,10 @@ func settings_panel():
  var handicap_available=local_handicap_control()
  heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32-(106 if handicap_available else 0),20)
  if handicap_available:
-  var b=button("Handicap",r.end.x-112,r.position.y+4,96,26,open_handicaps)
-  b.add_theme_font_size_override("font_size",13)
-  b.tooltip_text="Customize starting resources, workforce, starting epochs, AI targets and match-wide worker gathering pace. Local matches only."
+  var active=advanced_override_count()
+  var b=button("Advanced +%d"%active if active else "Advanced…",r.end.x-112,r.position.y+4,96,26,open_handicaps,active>0)
+  b.add_theme_font_size_override("font_size",12)
+  b.tooltip_text="Advanced local settings · %d active overrides. Player: supplies, workforce, epoch, AI. Match-wide: gathering pace, deposit capacity."%active
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
@@ -2166,9 +2167,26 @@ var handicap_picker
 var handicap_feedback
 var handicap_summary
 var handicap_save
+var handicap_tab=0 # 0 Player settings, 1 Match-wide settings
+var handicap_warning
 
 func local_handicap_control():
  return page=="setup" and match_mode() not in [2,3,4,DEATH_MATCH]
+
+func advanced_override_count():
+ var active=profile.seats.slice(0,seat_count())
+ var n=SeatResources.ordered(profile.seatResources,active).filter(func(v):return v!=100).size()
+ n+=SeatWorkers.ordered(profile.seatWorkers,active).filter(func(v):return v!=0).size()
+ n+=SeatAiTargets.ordered(profile.aiTargets,active,watching).filter(func(v):return v!=0).size()
+ if local_era_control():n+=SeatEras.ordered(profile.seatEras,active).filter(func(v):return v>=0).size()
+ if GatherPace.normalized(profile.gatherPace)!=GatherPace.NORMAL:n+=1
+ if standard_deposit_control() and DepositAbundance.normalized(profile.depositAbundance)!=DepositAbundance.NORMAL:n+=1
+ return n
+
+func select_handicap_tab(tab):
+ if page!="handicaps" or tab not in [0,1] or tab==handicap_tab:return
+ handicap_tab=tab
+ handicaps_ui()
 
 func local_era_control():
  # Watch resolves saved City/Benchmark choices to the Standard opening.
@@ -2200,18 +2218,22 @@ func open_handicaps():
  gather_pace_draft=GatherPace.normalized(profile.gatherPace)
  deposit_abundance_draft=DepositAbundance.normalized(profile.depositAbundance)
  handicap_seat=0
+ handicap_tab=0
  handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
  handicaps_ui()
 
 func handicap_update_feedback():
  var selected=SeatResources.parse(handicap_input)
  handicap_save.disabled=selected<0
+ if is_instance_valid(handicap_warning):handicap_warning.text="Fix the player’s starting supplies before saving." if selected<0 else "Save applies all draft changes; Cancel discards both tabs."
+ if handicap_tab!=0:return
  handicap_feedback.text="Enter a whole number from 25 to 400." if selected<0 else "100% inherits the selected Resources setting." if selected==100 else "This player receives %d%% of the normal starting stock."%selected
  handicap_summary.text="%d active resource overrides · %d saved"%[SeatResources.ordered(handicap_draft,profile.seats.slice(0,handicap_count)).filter(func(v):return v!=100).size(),handicap_draft.size()]
  ai_target_update_feedback()
  seat_era_update_feedback()
 
 func handicap_changed(value):
+ if page!="handicaps" or handicap_tab!=0:return
  handicap_input=value
  var selected=SeatResources.parse(value)
  if selected>=0:
@@ -2221,6 +2243,7 @@ func handicap_changed(value):
  handicap_update_feedback()
 
 func handicap_select(i):
+ if page!="handicaps" or handicap_tab!=0:return
  if SeatResources.parse(handicap_input)<0:
   handicap_picker.select(handicap_seat)
   return
@@ -2246,12 +2269,14 @@ func ai_target_update_feedback():
  ai_target_summary.add_theme_color_override("font_color",GOLD if total>2000 else FADE)
 
 func ai_target_changed(i):
+ if page!="handicaps" or handicap_tab!=0:return
  if handicap_seat==0 and not watching:return
  SeatAiTargets.assign(ai_target_draft,handicap_color(),SeatAiTargets.OPTIONS[i])
  handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
  ai_target_update_feedback()
 
 func seat_workers_changed(i):
+ if page!="handicaps" or handicap_tab!=0:return
  SeatWorkers.assign(seat_workers_draft,handicap_color(),SeatWorkers.OPTIONS[i])
  handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
 
@@ -2266,6 +2291,7 @@ func seat_era_update_feedback():
  seat_era_feedback.text=("%s · %d active overrides"%["Inherits "+inherited if pick<0 else "Starts in "+ERAS[pick],n])
 
 func seat_era_changed(i):
+ if page!="handicaps" or handicap_tab!=0:return
  if not local_era_control() or i<0 or i>=SeatEras.OPTIONS.size():return
  SeatEras.assign(seat_era_draft,handicap_color(),SeatEras.OPTIONS[i])
  seat_era_update_feedback()
@@ -2278,10 +2304,10 @@ func standard_deposit_control():
  return not in_room() and mode==0
 
 func deposit_abundance_changed(i):
- if standard_deposit_control() and i>=0 and i<DepositAbundance.OPTIONS.size():deposit_abundance_draft=DepositAbundance.OPTIONS[i]
+ if page=="handicaps" and handicap_tab==1 and standard_deposit_control() and i>=0 and i<DepositAbundance.OPTIONS.size():deposit_abundance_draft=DepositAbundance.OPTIONS[i]
 
 func gather_pace_changed(i):
- if i>=0 and i<GatherPace.OPTIONS.size():gather_pace_draft=GatherPace.OPTIONS[i]
+ if page=="handicaps" and handicap_tab==1 and i>=0 and i<GatherPace.OPTIONS.size():gather_pace_draft=GatherPace.OPTIONS[i]
 
 func handicap_reset(all=false):
  if all:
@@ -2313,48 +2339,69 @@ func save_handicaps():
 func handicaps_ui():
  page="handicaps"
  clear()
+ # Only the active tab owns widgets. Draft values live independently.
+ handicap_edit=null
+ handicap_picker=null
+ handicap_feedback=null
+ handicap_summary=null
+ ai_target_picker=null
+ ai_target_feedback=null
+ ai_target_summary=null
+ seat_workers_picker=null
+ seat_era_picker=null
+ seat_era_feedback=null
+ gather_pace_picker=null
+ deposit_abundance_picker=null
  var x=size.x*.5-340
- var y=size.y*.5-292
- heading("Local scenario handicaps",x+20,y+8,640,26,HORIZONTAL_ALIGNMENT_CENTER)
- label("Match-wide settings · all seats. Deposit capacity: Standard only.",x+26,y+49,628,22,13,FADE)
- label("Worker gathering pace",x+26,y+74,300,23,14,LIGHT)
- label("Natural deposit capacity",x+354,y+74,300,23,14,LIGHT)
- gather_pace_picker=choice(GatherPace.NAMES,GatherPace.OPTIONS.find(gather_pace_draft),x+26,y+100,300,gather_pace_changed,30)
- gather_pace_picker.tooltip_text="Food, Timber and Steel worker labor only. Same cargo, travel, depletion and delivery rules; no change to oil, fishing, trade, taxes, training or construction."
- deposit_abundance_picker=choice(DepositAbundance.NAMES,DepositAbundance.OPTIONS.find(deposit_abundance_draft),x+354,y+100,300,deposit_abundance_changed,30)
- deposit_abundance_picker.disabled=not standard_deposit_control()
- deposit_abundance_picker.tooltip_text="Standard Solo/Watch only: scale finite neutral Food, Timber, Steel and Oil reserves. Same map locations, starting supplies and gathering labor; no change to fields or other income."
- label("Player settings",x+26,y+133,628,23,14,GOLD)
- handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+160,628,handicap_select,38)
- label("Starting supplies (%)",x+26,y+213,244,38,16,LIGHT)
- handicap_edit=edit(handicap_input,x+280,y+213,124,5,38)
- handicap_edit.text_changed.connect(handicap_changed)
- handicap_edit.text_submitted.connect(func(_v):
-  if SeatResources.parse(handicap_input)>=0:handicap_edit.release_focus())
- button("Reset player",x+414,y+213,116,38,handicap_reset.bind(false))
- button("Reset all",x+540,y+213,114,38,handicap_reset.bind(true)).tooltip_text="Reset all player settings, gathering pace and deposit capacity."
- handicap_feedback=label("",x+26,y+259,628,26,15,GOLD)
- handicap_summary=label("",x+26,y+285,628,23,13,FADE)
- label("AI growth target",x+26,y+314,244,38,16,LIGHT)
- var aim=SeatAiTargets.target(ai_target_draft.get(str(handicap_color()),0))
- ai_target_picker=choice(SeatAiTargets.OPTIONS.map(func(n):return str(n) if n else "Automatic"),SeatAiTargets.OPTIONS.find(aim),x+280,y+314,220,ai_target_changed,38)
- ai_target_picker.disabled=handicap_seat==0 and not watching
- ai_target_picker.tooltip_text="AI training and housing planning target, capped by match population. Automatic keeps the existing seat-count scaling."
- ai_target_feedback=label("",x+26,y+355,628,24,13,FADE)
- ai_target_summary=label("",x+26,y+380,628,24,13,FADE)
- label("Starting workers",x+26,y+402,145,30,14,LIGHT)
- var workforce=SeatWorkers.target(seat_workers_draft.get(str(handicap_color()),0))
- seat_workers_picker=choice(SeatWorkers.OPTIONS.map(func(n):return str(n) if n else "Automatic (8)"),SeatWorkers.OPTIONS.find(workforce),x+175,y+402,145,seat_workers_changed,30)
- seat_workers_picker.tooltip_text="Initial civilian workers only. Higher counts are limited by ordinary housing and legal HQ exits."
- label("Additional workers require ordinary housing and available HQ exits.",x+26,y+438,628,22,12,FADE)
- label("Starting epoch",x+335,y+402,125,30,14,LIGHT)
- var chosen=SeatEras.era(seat_era_draft.get(str(handicap_color()),SeatEras.INHERIT))
- seat_era_picker=choice(SeatEras.NAMES,SeatEras.OPTIONS.find(chosen),x+465,y+402,189,seat_era_changed,30)
- seat_era_picker.disabled=not local_era_control()
- seat_era_picker.tooltip_text="Standard Solo and Watch only. Inherit the global starting era, or choose this player's existing epoch. Normal research and nation limits apply; no extra starting resources."
- seat_era_feedback=label("",x+26,y+462,628,22,12,FADE)
- button("Cancel",x+328,y+503,144,44,setup_ui)
- handicap_save=button("Save handicaps",x+484,y+503,170,44,save_handicaps,true)
+ var y=size.y*.5-270
+ heading("Advanced match settings",x+20,y+8,640,28,HORIZONTAL_ALIGNMENT_CENTER)
+ button("Player settings",x+26,y+50,300,38,select_handicap_tab.bind(0),handicap_tab==0)
+ button("Match-wide settings",x+354,y+50,300,38,select_handicap_tab.bind(1),handicap_tab==1)
+ if handicap_tab==1:
+  label("Applies to everyone in the local match. These are independent of each player's opening.",x+26,y+100,628,23,13,FADE)
+  label("Worker gathering pace",x+26,y+139,244,38,16,LIGHT)
+  gather_pace_picker=choice(GatherPace.NAMES,GatherPace.OPTIONS.find(gather_pace_draft),x+280,y+139,244,gather_pace_changed,38)
+  gather_pace_picker.tooltip_text="Food, Timber and Steel worker labor only. Same cargo, travel, depletion and delivery rules; no change to oil, fishing, trade, taxes, training or construction."
+  label("Changes collection labor only; cargo, travel and delivery stay the same.",x+26,y+181,628,24,13,FADE)
+  label("Natural deposit capacity",x+26,y+234,244,38,16,LIGHT)
+  deposit_abundance_picker=choice(DepositAbundance.NAMES,DepositAbundance.OPTIONS.find(deposit_abundance_draft),x+280,y+234,244,deposit_abundance_changed,38)
+  deposit_abundance_picker.disabled=not standard_deposit_control()
+  deposit_abundance_picker.tooltip_text="Standard Solo/Watch only: scale finite neutral Food, Timber, Steel and Oil reserves. Same map locations, starting supplies and gathering labor; no change to fields or other income."
+  label("Changes finite neutral deposits; locations and gathering speed stay the same.",x+26,y+276,628,24,13,FADE)
+  label("Available in Standard Solo and Watch." if standard_deposit_control() else "Saved deposit capacity is ignored outside Standard openings.",x+26,y+304,628,24,13,GOLD)
+  label("Player settings are on the other tab; changing these choices will not reset them.",x+26,y+377,628,28,14,FADE)
+ else:
+  label("Choose a player. Changes follow that player's seat colour in saved setups.",x+26,y+100,628,23,13,FADE)
+  handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+130,628,handicap_select,34)
+  label("Starting supplies (%)",x+26,y+178,244,34,16,LIGHT)
+  handicap_edit=edit(handicap_input,x+280,y+178,124,5,34)
+  handicap_edit.text_changed.connect(handicap_changed)
+  handicap_edit.text_submitted.connect(func(_v):
+   if SeatResources.parse(handicap_input)>=0:handicap_edit.release_focus())
+  button("Reset player",x+414,y+178,116,34,handicap_reset.bind(false))
+  handicap_feedback=label("",x+26,y+215,628,21,13,GOLD)
+  handicap_summary=label("",x+26,y+239,628,20,12,FADE)
+  label("AI growth target",x+26,y+264,244,34,16,LIGHT)
+  var aim=SeatAiTargets.target(ai_target_draft.get(str(handicap_color()),0))
+  ai_target_picker=choice(SeatAiTargets.OPTIONS.map(func(n):return str(n) if n else "Automatic"),SeatAiTargets.OPTIONS.find(aim),x+280,y+264,244,ai_target_changed,34)
+  ai_target_picker.disabled=handicap_seat==0 and not watching
+  ai_target_picker.tooltip_text="AI training and housing planning target, capped by match population. Automatic keeps the existing seat-count scaling."
+  ai_target_feedback=label("",x+26,y+300,628,21,13,FADE)
+  ai_target_summary=label("",x+26,y+324,628,20,12,FADE)
+  label("Starting workers",x+26,y+350,244,34,16,LIGHT)
+  var workforce=SeatWorkers.target(seat_workers_draft.get(str(handicap_color()),0))
+  seat_workers_picker=choice(SeatWorkers.OPTIONS.map(func(n):return str(n) if n else "Automatic (8)"),SeatWorkers.OPTIONS.find(workforce),x+280,y+350,244,seat_workers_changed,34)
+  seat_workers_picker.tooltip_text="Initial civilian workers only. Higher counts are limited by ordinary housing and legal HQ exits."
+  label("Starting epoch",x+26,y+394,244,34,16,LIGHT)
+  var chosen=SeatEras.era(seat_era_draft.get(str(handicap_color()),SeatEras.INHERIT))
+  seat_era_picker=choice(SeatEras.NAMES,SeatEras.OPTIONS.find(chosen),x+280,y+394,244,seat_era_changed,34)
+  seat_era_picker.disabled=not local_era_control()
+  seat_era_picker.tooltip_text="Standard Solo and Watch only. Inherit the global starting era, or choose this player's existing epoch. Normal research and nation limits apply; no extra starting resources."
+  seat_era_feedback=label("",x+26,y+430,628,20,12,FADE)
+ handicap_warning=label("",x+26,y+455,628,20,13,GOLD)
+ button("Reset all",x+26,y+480,144,44,handicap_reset.bind(true)).tooltip_text="Reset all player settings and both match-wide options in the draft."
+ button("Cancel",x+328,y+480,144,44,setup_ui)
+ handicap_save=button("Save settings",x+484,y+480,170,44,save_handicaps,true)
  handicap_update_feedback()
 
 func start_setup():

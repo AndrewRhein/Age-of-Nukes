@@ -19,7 +19,7 @@ func check(ok,why):
  if not ok:printerr(why);failures+=1
 func find(g,txt):
  for c in g.ui.get_children():
-  if c is Button and c.text==txt:return c
+  if c is Button and (c.text==txt or txt=="Advanced" and c.text.begins_with("Advanced")):return c
  return null
 func click(g,txt):
  var b=find(g,txt)
@@ -47,21 +47,21 @@ func run():
  g.profile.name="Local commander"
  g.profile.count=12
  g.profile.map_seed="0"
- g.setup_ui();click(g,"Handicap")
+ g.setup_ui();click(g,"Advanced")
  check(g.page=="handicaps" and g.handicap_picker.item_count==12 and not g.seat_workers_picker.disabled,"Solo human seat can customize workers")
  choose_workers(g,20)
  check(g.seat_workers_draft=={"0":20} and g.profile.seatWorkers.is_empty(),"Workforce edit stays in draft")
  for c in g.ui.get_children():check(Rect2(Vector2.ZERO,g.size).encloses(Rect2(c.position,c.size)),"Workforce editor outside 1024×600")
  click(g,"Cancel")
  check(g.profile.seatWorkers.is_empty(),"Cancel discards workforce draft")
- g.watching=true;g.setup_ui();click(g,"Handicap")
+ g.watching=true;g.setup_ui();click(g,"Advanced")
  choose_workers(g,3)
  g.handicap_edit.text="25";g.handicap_edit.text_changed.emit("25")
  g.ai_target_picker.select(1);g.ai_target_picker.item_selected.emit(1)
  for i in range(1,12):
   select_player(g,i);choose_workers(g,20 if i%2==0 else 5)
  check("workers" in g.handicap_picker.get_item_text(11),"Roster shows selected player override")
- click(g,"Save handicaps")
+ click(g,"Save settings")
  check(g.profile.seatWorkers.size()==12 and g.profile.seatResources=={"0":25} and g.profile.aiTargets=={"0":50},"Twelve workers choices plus independent resource and AI options")
  var saved=g.profile.seatWorkers.duplicate(true)
  var captured=Presets.capture(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
@@ -90,13 +90,13 @@ func run():
  check(not g.sent.back().has("watch") and g.sent.back().seatWorkers==Workers.ordered(saved,g.profile.seats),"Solo launch includes human workforce")
  for mode in [2,3,4,6]:
   g.profile.mode=mode;g.setup_ui()
-  check(find(g,"Handicap")==null,"Fixed setup suppresses workforce editor")
+  check(find(g,"Advanced")==null,"Fixed setup suppresses workforce editor")
   g.start_setup()
   check(not g.sent.back().has("seatWorkers"),"Fixed setup ignores saved workforce")
- g.profile.mode=0;g.setup_ui();click(g,"Handicap")
+ g.profile.mode=0;g.setup_ui();click(g,"Advanced")
  click(g,"Reset player")
  check(not g.seat_workers_draft.has("0") and g.seat_workers_draft.size()==11,"Reset player clears only selected override")
- click(g,"Reset all");click(g,"Save handicaps")
+ click(g,"Reset all");click(g,"Save settings")
  check(g.profile.seatWorkers.is_empty(),"Reset all restores Automatic workforce")
  g.start_setup()
  check(not g.sent.back().has("seatWorkers"),"Automatic launch packet unchanged")

@@ -19,7 +19,7 @@ func check(ok,why):
  if not ok:printerr(why);failures+=1
 func find(g,txt):
  for c in g.ui.get_children():
-  if c is Button and c.text==txt:return c
+  if c is Button and (c.text==txt or txt=="Advanced" and c.text.begins_with("Advanced")):return c
  return null
 func click(g,txt):
  var b=find(g,txt)
@@ -50,7 +50,7 @@ func run():
  g.profile.map_seed="0"
  g.profile.pop=g.POPS.find(75)
  g.setup_ui()
- click(g,"Handicap")
+ click(g,"Advanced")
  check(g.page=="handicaps" and g.handicap_picker.item_count==12 and g.ai_target_picker.disabled,"Human seat ignores AI target")
  choose_target(g,500)
  check(g.ai_target_draft.is_empty(),"Even a direct selection signal cannot set human AI target")
@@ -64,13 +64,13 @@ func run():
  check(g.profile.aiTargets.is_empty(),"Cancel discards draft")
  g.watching=true
  g.profile.pop=g.POPS.find(2000)
- g.setup_ui();click(g,"Handicap")
+ g.setup_ui();click(g,"Advanced")
  check(not g.ai_target_picker.disabled,"Watch allows first AI seat")
  choose_target(g,500)
  for i in range(1,12):
   select_player(g,i);choose_target(g,500 if i%2==0 else 400)
  check("performance" in g.ai_target_summary.text,"Large target total warns about performance")
- click(g,"Save handicaps")
+ click(g,"Save settings")
  check(g.profile.aiTargets.size()==12,"Twelve saved targets")
  var saved=g.profile.aiTargets.duplicate(true)
  var captured=Presets.capture(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
@@ -100,11 +100,11 @@ func run():
  check(not g.sent.back().has("watch") and g.sent.back().aiTargets[0]==0 and g.sent.back().aiTargets.slice(1)==Targets.ordered(saved,g.profile.seats,true).slice(1),"Solo excludes human, unchanged AI targets")
  for mode in [2,3,4,6]:
   g.profile.mode=mode;g.setup_ui()
-  check(find(g,"Handicap")==null,"Fixed setup suppresses advanced target controls")
+  check(find(g,"Advanced")==null,"Fixed setup suppresses advanced target controls")
   g.start_setup()
   check(not g.sent.back().has("aiTargets"),"Fixed launch ignores saved target")
- g.profile.mode=0;g.setup_ui();click(g,"Handicap")
- click(g,"Reset all");click(g,"Save handicaps")
+ g.profile.mode=0;g.setup_ui();click(g,"Advanced")
+ click(g,"Reset all");click(g,"Save settings")
  check(g.profile.aiTargets.is_empty(),"Reset all restores automatic targets")
  g.start_setup()
  check(not g.sent.back().has("aiTargets"),"Automatic launch packet unchanged")

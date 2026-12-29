@@ -880,7 +880,7 @@ func manual_sections()->Array:
    ["VICTORY",victory_help()],
    ["PROSPERITY","In this economy race, genuine deliveries, trade income, pumping and taxes count. Gifts, starting stock, refunds and market swaps do not."],
    ["ALLIES","Shift+Enter for team chat. Alt-click, Alt-right-click and Alt-Shift-click send attack, defend and help pings. The F3 panel allows supply gifts."],
-   ["LOCAL SETUP","Choose starting supplies, workforce, AI growth targets and gathering pace under Handicap. Standard also offers finite natural deposit capacity. Set a map seed to repeat the world; an optional secondary deadline scores standing assets if the primary goal is not met. Presets remember settings; Share setup exports a reusable code."],
+   ["LOCAL SETUP","Choose starting supplies, workforce, AI growth targets and gathering pace under Advanced Player or Match-wide settings. Standard also offers finite natural deposit capacity. Set a map seed to repeat the world; an optional secondary deadline scores standing assets if the primary goal is not met. Presets remember settings; Share setup exports a reusable code."],
    ["DISPLAY","Change keyboard shortcuts, ground appearance, field atmosphere and health contrast in Options. These are local preferences, not game rules."]]},
   {"name":"Watch","rows":[
    ["SEATS","Number keys 1–0 follow seats 1–10. Shift+1 and Shift+2 follow seats 11 and 12. N advances to the next player."],

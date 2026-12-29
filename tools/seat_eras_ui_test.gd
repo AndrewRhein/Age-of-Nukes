@@ -25,7 +25,7 @@ func check(ok,why):
  if not ok:printerr(why);failures+=1
 func find(g,txt):
  for c in g.ui.get_children():
-  if c is Button and c.text==txt:return c
+  if c is Button and (c.text==txt or txt=="Advanced" and c.text.begins_with("Advanced")):return c
  return null
 func click(g,txt):
  var b=find(g,txt)
@@ -64,7 +64,7 @@ func run():
  # Integration may add independent color-key workforce settings.
  var workforce=g.DEFAULTS.has("seatWorkers")
  if workforce:g.profile.seatWorkers={"0":3,"11":12}
- g.setup_ui();click(g,"Handicap")
+ g.setup_ui();click(g,"Advanced")
  check(g.page=="handicaps" and g.handicap_picker.item_count==12,"Actual twelve-seat local settings missing")
  check(g.seat_era_picker.item_count==5 and g.seat_era_picker.selected==0 and not g.seat_era_picker.disabled,"Initial starting epoch not Inherit")
  check("Inherits Modern Day" in g.seat_era_feedback.text and "no extra starting resources" in g.seat_era_picker.tooltip_text,"Current inheritance or scope hidden")
@@ -82,9 +82,9 @@ func run():
  check(g.seat_era_picker.selected==1,"Returning to first seat lost explicit zero")
  click(g,"Cancel")
  check(g.profile.seatEras.is_empty(),"Cancel persisted epoch")
- g.setup_ui();click(g,"Handicap");choose(g,0)
+ g.setup_ui();click(g,"Advanced");choose(g,0)
  select_player(g,11);choose(g,3)
- click(g,"Save handicaps")
+ click(g,"Save settings")
  check(g.profile.seatEras=={"0":0,"11":3} and g.saved_profile.get_value("setup","seatEras")==g.profile.seatEras,"Explicit Save did not persist choices")
  check(g.profile.seatResources=={"0":25,"11":400} and g.profile.aiTargets=={"1":100,"11":500} and g.profile.gatherPace==150,"Era edits changed independent settings")
  if workforce:check(g.profile.seatWorkers=={"0":3,"11":12},"Era edits lost workforce settings")
@@ -121,7 +121,7 @@ func run():
  legacy.setup.seatEras={"0":-1,"11":0}
  check(Share.decode(JSON.stringify(legacy),g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps).settings.seatEras=={"11":0},"Share inheritance and explicit zero confused")
  g.profile.seatEras={"5":2}
- g.watching=true;g.setup_ui();click(g,"Presets…");click(g,"Share setup…")
+ g.watching=true;g.setup_ui();click(g,"Presets & share");click(g,"Share setup…")
  g.set_share_text(code);click(g,"Validate code")
  check("2 era overrides" in g.share_notice and g.profile.seatEras=={"5":2},"Validation did not preview without mutation")
  click(g,"Apply setup")
@@ -140,7 +140,7 @@ func run():
  check(not g.room_options(online).has("seatEras"),"Local epochs leaked into online room options")
  for mode in [1,2,3,4,5,6,7,8,9]:
   g.profile.mode=mode;g.setup_ui()
-  var b=find(g,"Handicap")
+  var b=find(g,"Advanced")
   if b:
    b.pressed.emit()
    check(g.seat_era_picker.disabled and "only to Standard" in g.seat_era_feedback.text,"Special/fixed editor not disabled for mode "+str(mode))
@@ -150,16 +150,16 @@ func run():
   g.start_setup()
   check(not g.sent.back().has("seatEras") and g.profile.seatEras=={"0":0,"11":3},"Special/fixed mode applied or erased saved choices")
  # Watch's saved City/Benchmark mode is genuinely a Standard opening.
- g.watching=true;g.profile.mode=2;g.setup_ui();click(g,"Handicap")
+ g.watching=true;g.profile.mode=2;g.setup_ui();click(g,"Advanced")
  check(not g.seat_era_picker.disabled,"Effective Standard Watch fallback disabled epoch")
  click(g,"Cancel");g.start_setup()
  check(g.sent.back().watch and g.sent.back().seatEras[11]==3 and not g.sent.back().city,"Watch fallback omitted valid Standard choices")
- g.watching=false;g.profile.mode=0;g.setup_ui();click(g,"Handicap")
+ g.watching=false;g.profile.mode=0;g.setup_ui();click(g,"Advanced")
  click(g,"Reset player")
  check(g.seat_era_draft=={"11":3} and g.profile.seatEras=={"0":0,"11":3} and g.gather_pace_draft==150,"Reset player cleared wrong saved/static value")
  click(g,"Reset all")
  check(g.seat_era_draft.is_empty() and not g.profile.seatEras.is_empty(),"Reset all did not only clear draft")
- click(g,"Save handicaps");g.start_setup()
+ click(g,"Save settings");g.start_setup()
  check(g.profile.seatEras.is_empty() and not g.sent.back().has("seatEras"),"Reset did not restore inherited launch")
  g.page="lobby"
  check(not g.local_era_control(),"Lobby exposes local era editor")

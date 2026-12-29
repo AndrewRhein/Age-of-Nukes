@@ -25,7 +25,7 @@ func check(ok,why):
  if not ok:printerr(why);failures+=1
 func find(g,txt):
  for c in g.ui.get_children():
-  if c is Button and c.text==txt:return c
+  if c is Button and (c.text==txt or txt=="Advanced" and c.text.begins_with("Advanced")):return c
  return null
 func click(g,txt):
  var b=find(g,txt)
@@ -36,8 +36,10 @@ func choose(g,rate):
  g.deposit_abundance_picker.select(i)
  g.deposit_abundance_picker.item_selected.emit(i)
 func select_player(g,i):
+ click(g,"Player settings")
  g.handicap_picker.select(i)
  g.handicap_picker.item_selected.emit(i)
+ click(g,"Match-wide settings")
 func _init():run.call_deferred()
 
 func run():
@@ -56,8 +58,10 @@ func run():
  g.profile.aiTargets={"1":100,"11":500}
  g.profile.seatWorkers={"0":3,"11":12}
  g.profile.gatherPace=150;g.profile.secondaryDeadline=30
- g.setup_ui();click(g,"Handicap")
- check(g.page=="handicaps" and g.handicap_picker.item_count==12 and g.deposit_abundance_picker.selected==1 and not g.deposit_abundance_picker.disabled,"Standard opens with default deposit capacity")
+ g.setup_ui();click(g,"Advanced")
+ check(g.page=="handicaps" and g.handicap_picker.item_count==12,"Player tab opens with twelve seats")
+ click(g,"Match-wide settings")
+ check(g.deposit_abundance_picker.selected==1 and not g.deposit_abundance_picker.disabled,"Standard opens with default deposit capacity")
  var bounds=Rect2(Vector2.ZERO,g.size)
  var global_controls=[]
  for c in g.ui.get_children():
@@ -75,7 +79,7 @@ func run():
  check(g.profile.depositAbundance==100,"Unsaved draft changed real setup")
  click(g,"Cancel")
  check(g.profile.depositAbundance==100,"Cancel retained unsaved capacity")
- g.setup_ui();click(g,"Handicap");choose(g,150);click(g,"Save handicaps")
+ g.setup_ui();click(g,"Advanced");click(g,"Match-wide settings");choose(g,150);click(g,"Save settings")
  check(g.profile.depositAbundance==150 and g.saved_profile.get_value("setup","depositAbundance")==150,"Explicit Save did not persist capacity")
  check(g.profile.gatherPace==150 and g.profile.secondaryDeadline==30 and g.profile.seatWorkers=={"0":3,"11":12} and g.profile.seatResources=={"0":25,"11":400} and g.profile.aiTargets=={"1":100,"11":500},"Capacity modified other scenario settings")
  var captured=Presets.capture(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
@@ -111,30 +115,30 @@ func run():
  # Conquest and special objectives may retain local handicaps but not natural
  # capacity. Direct item-selected signals must not override disabled controls.
  for mode in [1,5,7,8,9]:
-  g.profile.mode=mode;g.setup_ui();click(g,"Handicap")
+  g.profile.mode=mode;g.setup_ui();click(g,"Advanced");click(g,"Match-wide settings")
   check(g.deposit_abundance_picker.disabled and not g.gather_pace_picker.disabled,"Nonstandard mode exposed capacity control")
   g.deposit_abundance_picker.item_selected.emit(3)
   check(g.deposit_abundance_draft==150,"Disabled capacity control altered retained setting")
-  click(g,"Save handicaps")
+  click(g,"Save settings")
   g.start_setup()
   check(not g.sent.back().has("depositAbundance") and g.profile.depositAbundance==150 and g.sent.back().has("gatherPace"),"Nonstandard launch included capacity or erased saved settings")
  for mode in [2,3,4,6]:
   g.profile.mode=mode;g.setup_ui()
-  check(find(g,"Handicap")==null,"Fixed mode exposed advanced capacity control")
+  check(find(g,"Advanced")==null,"Fixed mode exposed advanced capacity control")
   g.start_setup()
   check(not g.sent.back().has("depositAbundance"),"Fixed launch included modified capacity")
  # Watch coerces a retained City or Benchmark profile into actual Standard;
  # the modal must follow the effective mode, rather than the saved raw index.
- g.watching=true;g.profile.mode=2;g.setup_ui();click(g,"Handicap")
+ g.watching=true;g.profile.mode=2;g.setup_ui();click(g,"Advanced");click(g,"Match-wide settings")
  check(not g.deposit_abundance_picker.disabled,"Watch Standard fallback disabled capacity")
- click(g,"Save handicaps");g.start_setup()
+ click(g,"Save settings");g.start_setup()
  check(g.sent.back().watch and g.sent.back().depositAbundance==150 and not g.sent.back().city,"Watch Standard fallback didn't apply capacity")
- g.watching=false;g.profile.mode=0;g.setup_ui();click(g,"Handicap")
+ g.watching=false;g.profile.mode=0;g.setup_ui();click(g,"Advanced")
  click(g,"Reset player")
  check(g.deposit_abundance_draft==150 and g.gather_pace_draft==150,"Reset player reset shared capacity or pace")
  click(g,"Reset all")
  check(g.deposit_abundance_draft==100 and g.profile.depositAbundance==150,"Reset all not a draft Normal")
- click(g,"Save handicaps");g.start_setup()
+ click(g,"Save settings");g.start_setup()
  check(not g.sent.back().has("depositAbundance"),"Normal launch packet must omit optional field")
  g.page="lobby"
  check(not g.local_handicap_control(),"Online exposes capacity editor")

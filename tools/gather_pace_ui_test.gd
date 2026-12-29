@@ -25,7 +25,7 @@ func check(ok,why):
  if not ok:printerr(why);failures+=1
 func find(g,txt):
  for c in g.ui.get_children():
-  if c is Button and c.text==txt:return c
+  if c is Button and (c.text==txt or txt=="Advanced" and c.text.begins_with("Advanced")):return c
  return null
 func click(g,txt):
  var b=find(g,txt)
@@ -36,8 +36,10 @@ func choose(g,rate):
  g.gather_pace_picker.select(i)
  g.gather_pace_picker.item_selected.emit(i)
 func select_player(g,i):
+ click(g,"Player settings")
  g.handicap_picker.select(i)
  g.handicap_picker.item_selected.emit(i)
+ click(g,"Match-wide settings")
 func _init():run.call_deferred()
 
 func run():
@@ -61,8 +63,10 @@ func run():
  # workforce extension; neither setting should erase that schema.
  var has_workforce=g.DEFAULTS.has("seatWorkers")
  if has_workforce:g.profile.seatWorkers={"0":3,"11":12}
- g.setup_ui();click(g,"Handicap")
- check(g.page=="handicaps" and g.handicap_picker.item_count==12 and g.gather_pace_picker.selected==1,"Default worker gathering matches old labor")
+ g.setup_ui();click(g,"Advanced")
+ check(g.page=="handicaps" and g.handicap_picker.item_count==12,"Player tab opens with twelve seats")
+ click(g,"Match-wide settings")
+ check(g.gather_pace_picker.selected==1,"Default worker gathering matches old labor")
  for c in g.ui.get_children():
   check(Rect2(Vector2.ZERO,g.size).encloses(Rect2(c.position,c.size)),"Advanced setting outside narrow window")
   if c is Label and c.text in ["Worker gathering pace","All seats"]:
@@ -75,9 +79,9 @@ func run():
  check(g.gather_pace_picker.selected==3 and g.gather_pace_draft==200,"Match-wide pace must survive seat change")
  click(g,"Cancel")
  check(g.profile.gatherPace==100,"Cancel retained unsaved pace")
- g.setup_ui();click(g,"Handicap")
+ g.setup_ui();click(g,"Advanced");click(g,"Match-wide settings")
  choose(g,150)
- click(g,"Save handicaps")
+ click(g,"Save settings")
  check(g.profile.gatherPace==150 and g.saved_profile.get_value("setup","gatherPace")==150,"Explicit Save persisted pace")
  check(g.profile.seatResources=={"0":25,"11":400} and g.profile.aiTargets=={"1":100,"11":500},"Pace modified independent seat settings")
  var captured=Presets.capture(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
@@ -117,15 +121,15 @@ func run():
  check(not g.room_options(online).has("gatherPace"),"Local rate leaked into network room options")
  for mode in [2,3,4,6]:
   g.profile.mode=mode;g.setup_ui()
-  check(find(g,"Handicap")==null,"Fixed mode exposed pace editor")
+  check(find(g,"Advanced")==null,"Fixed mode exposed pace editor")
   g.start_setup()
   check(not g.sent.back().has("gatherPace"),"Fixed launch included modified pace")
- g.profile.mode=0;g.setup_ui();click(g,"Handicap")
+ g.profile.mode=0;g.setup_ui();click(g,"Advanced")
  click(g,"Reset player")
  check(g.gather_pace_draft==150,"Reset player must not reset shared pace")
  click(g,"Reset all")
  check(g.gather_pace_draft==100 and g.profile.gatherPace==150,"Reset all must restore pace only in draft")
- click(g,"Save handicaps")
+ click(g,"Save settings")
  g.start_setup()
  check(not g.sent.back().has("gatherPace"),"Normal launch packet must omit optional field")
  g.page="lobby"

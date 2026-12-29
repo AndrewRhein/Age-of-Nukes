@@ -32,7 +32,7 @@ func bounds(g):
    check(c.get_theme_font("font").get_string_size(c.text,HORIZONTAL_ALIGNMENT_LEFT,-1,c.get_theme_font_size("font_size")).x+8<=c.size.x,"Button text clipped: "+c.text)
 func check_detail(box,missing):
  check(not box.editable and box.wrap_mode==TextEdit.LINE_WRAPPING_BOUNDARY,"Detail must be read-only and wrap")
- for term in ["Prosperity","80,000 points","30m deadline","Seed 731","Worker gathering 150%","12 starting workforce overrides","12 active resource handicaps","Supplies 25%","20 starting workers","AI target 500","12 · AI","WARNING","Missing map/nation uses default",missing[0],missing[-1]]:
+ for term in ["Prosperity","80,000 points","30m deadline","Seed 731","Worker gathering 150%","Deposit capacity 200%","12 era overrides","Epoch Post Modern Day","12 starting workforce overrides","12 active resource handicaps","Supplies 25%","20 starting workers","AI target 500","12 · AI","WARNING","Missing map/nation uses default",missing[0],missing[-1]]:
   check(term in box.text,"No inspection detail: "+term)
  var bar=box.get_v_scroll_bar()
  check(bar.max_value>bar.page,"Long detail should scroll instead of clipping")
@@ -48,12 +48,13 @@ func run():
  g.db={"maps":["Coast","River Valley"],"nations":[["A"],["B"],["C"]],"doctrines":[{"title":"A","text":[]},{"title":"B","text":[]},{"title":"C","text":[]}]}
  g.profile=g.DEFAULTS.duplicate(true)
  g.profile.name="Private name";g.high_contrast_health=true;g.field_atmosphere="cool"
- g.profile.count=12;g.profile.map=1;g.profile.map_seed="731";g.profile.victory=g.PROSPERITY;g.profile.minutes=4;g.profile.secondaryDeadline=30;g.profile.gatherPace=150
+ g.profile.count=12;g.profile.map=1;g.profile.map_seed="731";g.profile.victory=g.PROSPERITY;g.profile.minutes=4;g.profile.secondaryDeadline=30;g.profile.gatherPace=150;g.profile.depositAbundance=200
  g.ensure_seats()
  for i in 12:
   g.profile.seatResources[str(i)]=25 if i==0 else 400
   g.profile.seatWorkers[str(i)]=20
   g.profile.aiTargets[str(i)]=500
+  g.profile.seatEras[str(i)]=i%4
  var untouched=g.profile.duplicate(true)
  var saved=Presets.capture(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
  # Long removed references, each still within the existing portable schema.
@@ -94,7 +95,7 @@ func run():
   click(g,"Back");click(g,"Back to setup")
  check(g.profile.name=="Private name" and g.high_contrast_health and g.field_atmosphere=="cool","Review altered local identity/preferences")
  click(g,"Presets & share");click(g,"Details");click(g,"Load preset")
- check(g.page=="setup" and g.profile.map==g.DEFAULTS.map and g.profile.map_seed=="731" and g.profile.gatherPace==150 and g.profile.secondaryDeadline==30 and g.profile.name=="Private name","Explicit detail Load failed to restore setup/fallback while preserving identity")
+ check(g.page=="setup" and g.profile.map==g.DEFAULTS.map and g.profile.map_seed=="731" and g.profile.gatherPace==150 and g.profile.secondaryDeadline==30 and g.profile.depositAbundance==200 and g.profile.seatEras.size()==12 and g.profile.name=="Private name","Explicit detail Load failed to restore setup/fallback while preserving identity")
  g.queue_free();await process_frame
  if not failures:print("Pass: discoverable Presets/share, read-only scrollable full seat details, bounded long missing-content warnings, 1024x600 and wide review; no mutation")
  quit(int(failures>0))
