@@ -81,13 +81,13 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026122938'
+const protocol='AoN2026122944'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2026122939'
-const scenarioProtocolV2='AoN2026122940'
-const scenarioProtocolV3='AoN2026122941'
-const scenarioProtocolV4='AoN2026122942'
-const scenarioProtocolV5='AoN2026122943'
+const scenarioProtocol='AoN2026122945'
+const scenarioProtocolV2='AoN2026122946'
+const scenarioProtocolV3='AoN2026122947'
+const scenarioProtocolV4='AoN2026122948'
+const scenarioProtocolV5='AoN2026122949'
 const scenarioBuild=version=>version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
@@ -948,7 +948,7 @@ async function handle(m){
   if(m.op==='command'){
    // Nobody watching has a side to give orders to.
    if(watch||m.data.kind==='assignIdle'&&(online||!idleAssignmentAllowed(w,w.players[seat]))||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
-   if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
+   if(m.mark)send({mark:m.mark,...view.markers(seat,m.data,true)})
    if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)
    // A demolished building stays on the field until the next step reports its

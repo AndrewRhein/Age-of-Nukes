@@ -44,6 +44,6 @@ V3 preview preserves V2 terrain, removal masks, oil fields, fairness and snapped
 
 ## Compatibility and testing
 
-Scenario V3 uses build token AoN2026122941 and announcement !scenario-v3 followed by the full SHA256 digest. V2 stays 2940, V1 stays 2939; their canonical documents, old-client compatibility and ordinary room format remain intact. Preimport the identical scenario file on each computer; no automatic file transfer. Every peer verifies the original full digest before field simulation, and saved matches retain group identities with all other opening/trigger state.
+Scenario V3 uses build token AoN2026122947 and announcement !scenario-v3 followed by the full SHA256 digest. V2 stays 2940, V1 stays 2939; their canonical documents, old-client compatibility and ordinary room format remain intact. Preimport the identical scenario file on each computer; no automatic file transfer. Every peer verifies the original full digest before field simulation, and saved matches retain group identities with all other opening/trigger state.
 
 The engine's version-3 tests exercise actual 12-seat scenarios on all six map sizes, a real Colossal authored 2,000-unit opening including 120 groups and civilian workers, legal housing/population, rejected invalid/unsupported objects and groups, canonical twins/save state, and the actual desktop palette/preview/playtest bridge. These are authored opening and consistency tests, not combat or real-world weapon performance tests.

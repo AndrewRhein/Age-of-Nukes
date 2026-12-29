@@ -501,6 +501,11 @@ func receive(p):
   for mark in order_marks:
    if mark.serial==int(p.mark):
     for slot in p.slots:mark.points.append(Vector2(slot[0],slot[1]))
+    for squad in p.get("squads",[]):
+     var hull=squad_destination_hull(squad)
+     if hull.size()>2:
+      if not mark.has("squads"):mark.squads=[]
+      mark.squads.append(hull)
     break
  elif p.has("check"):
   if not preview_pending or p.get("request",0)!=preview_pending:return
@@ -3164,8 +3169,23 @@ func unit_name(u):
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
  return units.get(selected[0]) if selected else null
+# The command stream carries a whole squad as one stable negative token.
+# Deployed member IDs remain in the render selection, not in network orders.
+func command_ids(ids):
+ var tokens=[]
+ var have={}
+ for id in ids:
+  var u=units.get(id)
+  if not u or not own(u):continue
+  var sq=squad_of(u)
+  var token=-sq if sq else int(id)
+  if not have.has(token):
+   have[token]=true
+   tokens.append(token)
+ return tokens
+
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
- send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
+ send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":command_ids(selected),"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
  desk.cue.play(self,"order")
 
 # Delete removes one of your selected units or buildings per press, the
@@ -3914,8 +3934,24 @@ func pick(p):
    depth=base.y
    best=id
  return best
+# The narrow spaces between soldiers belong to their squad. Use displayed
+# feet, and only when the ordinary model/resource picking found nothing.
+func squad_ground_pick(p):
+ var best=-1
+ var distance=.64*20.*sqrt(2.)*zoom
+ for id in units:
+  var u=units[id]
+  if not squad_of(u) or not own(u):continue
+  var foot=band(u)[0]
+  var d=((p-foot)*Vector2(1,2)).length()
+  if d<distance:
+   best=id
+   distance=d
+ return best
+
 func choose(p,double=false):
  var id=pick(p)
+ if id==-1:id=squad_ground_pick(p)
  var add=Input.is_key_pressed(KEY_SHIFT)
  if not add:selected=[]
  survey=0
@@ -4042,7 +4078,7 @@ func order(pt,id):
  if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
  order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
-  "target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
+  "squads":[],"target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
  give("go",formation+" "+intent,pt,id,order_serial if id<=0 else 0)
  intent=""
  attack=false
@@ -4356,6 +4392,15 @@ func diamond(a,dim,color):
  hud.draw_polyline(corners,color,1.25,true)
 # World anchors survive camera pans. Use the rendered pose for a moving
 # target. Drop the tracking flash immediately if it leaves visibility.
+# Cache one world-space footprint per squad at the confirmed destination.
+# Eight rounded offsets per slot are enough for a clean, compact contour.
+func squad_destination_hull(squad):
+ var corners=PackedVector2Array()
+ for slot in squad:
+  var pt=Vector2(float(slot[0]),float(slot[1]))
+  for j in 8:corners.append(pt+Vector2.from_angle(j*TAU/8.)*.38)
+ return Geometry2D.convex_hull(corners)
+
 func draw_order_mark(mark):
  var t=mark.age/.66
  var alpha=smoothstep(0.,.07,t)*(1.-smoothstep(.33,1.,t))
@@ -4399,6 +4444,16 @@ func draw_order_mark(mark):
    q.y*=2.
    hud.draw_circle(q,dot+1.6,rim,true,-1.,true)
    hud.draw_circle(q,dot,tint,true,-1.,true)
+  # Squad order feedback is one outlined formation footprint, not fifteen
+  # individual command dots. Individual actors keep their normal markers.
+  for hull in mark.get("squads",[]):
+   var edge=PackedVector2Array()
+   for pt in hull:edge.append(screen(pt)*Vector2(1,2))
+   var fill=edge.duplicate()
+   if fill.size()>3 and fill[0]==fill[-1]:fill.remove_at(fill.size()-1)
+   if fill.size()>=3:hud.draw_colored_polygon(fill,Color(light,alpha*.10))
+   hud.draw_polyline(edge,rim,4.,true)
+   hud.draw_polyline(edge,tint,1.8,true)
   hud.draw_circle(center,3.4*zoom,Color("ffffdf",alpha),true,-1.,true)
  hud.draw_set_transform(Vector2.ZERO)
 

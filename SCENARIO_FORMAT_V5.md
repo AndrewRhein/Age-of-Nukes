@@ -161,7 +161,7 @@ not conceal its authored definitions from players who import that file.
 
 ## Multiplayer versioning and verification
 
-V5 uses scenario-only room protocol **AoN2026122943** and full digest
+V5 uses scenario-only room protocol **AoN2026122949** and full digest
 declaration `!scenario-v5 <sha256>`. V1–V4 remain on their existing
 2939–2942 scenario protocols; ordinary game room protocol unchanged.
 Matching canonical manual import, immutable title digest prefix and full

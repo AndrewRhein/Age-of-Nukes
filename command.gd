@@ -616,8 +616,12 @@ func blocked(k):
 # (Line for units never told otherwise; ties go to the earlier button).
 func common_shape(list):
  var count={}
+ var squads={}
  for u in list:
   if not g.own(u) or db.types[u[1]].get("b",false):continue
+  var sq=g.squad_of(u)
+  if sq and squads.has(sq):continue
+  if sq:squads[sq]=true
   var k=u[35] if u.size()>35 and u[35] in SHAPES else "line"
   count[k]=int(count.get(k,0))+1
  var best="line"
@@ -679,7 +683,8 @@ func selection_rows():
 func draw_panel():
  layout()
  selection_rows()
- var marker=str([group.size(),g.selected.front() if g.selected else 0])
+ var picked=g.command_ids(g.selected)
+ var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0)])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
  buttons.clear()
  shortcuts.clear()

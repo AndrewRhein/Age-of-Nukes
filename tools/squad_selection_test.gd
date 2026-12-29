@@ -125,13 +125,13 @@ func check_inspection(g):
  check(g.selected==[1,2],"Shift-drag kept the inspected enemy")
  g.sent=null
  g.order(Vector2(21,20),0)
- check(g.sent and g.sent.data.ids==[1,2],"Shift-drag did not send a friendly squad order")
+ check(g.sent and g.sent.data.ids==[-7],"Shift-drag did not send a friendly squad order")
  g.choose(Vector2(6,0))
  g.control_group(KEY_1,false,true)
  check(g.selected==[1,2],"Shift recall kept the inspected enemy")
  g.sent=null
  g.order(Vector2(21,20),0)
- check(g.sent and g.sent.data.ids==[1,2],"Shift recall did not send a friendly squad order")
+ check(g.sent and g.sent.data.ids==[-7],"Shift recall did not send a friendly squad order")
  g.choose(Vector2(6,0))
  var shift=InputEventKey.new()
  shift.keycode=KEY_SHIFT
@@ -190,13 +190,20 @@ func run():
  g.hover=-1
  g.choose(Vector2(2,0))
  check(g.selected==[2,1],"Click should preserve the first pick and expand only friendly members")
+ check(g.command_ids([2,1,3,4,5,6])==[-7,-8,5],"Mixed selection did not use one stable token per owned squad")
+ check(g.squad_ground_pick(Vector2(11,10)) in [1,2],"Ground gap inside a squad was not selectable")
+ var footprint=g.squad_destination_hull([[5.,5.],[5.76,5.],[5.76,5.76]])
+ check(footprint.size()>4 and footprint[0]==footprint[-1],"Squad destination does not have one closed perimeter")
+ for pt in [Vector2(5,5),Vector2(5.76,5),Vector2(5.76,5.76)]:
+  check(Geometry2D.is_point_in_polygon(pt,footprint),"Squad destination perimeter misses a member's slot")
+
  g.deck.selection_rows()
  g.hud.queue_redraw()
  await process_frame
  await process_frame
  check(g.deck.buttons.size()==1 and g.deck.buttons[0][2][1]=="Rifle squad","Single squad card missing")
  g.order(Vector2(21,20),0)
- check(g.sent.data.ids==[2,1] and g.sent.data.kind=="go","Incomplete move order")
+ check(g.sent.data.ids==[-7] and g.sent.data.kind=="go","Incomplete move order")
  g.select_box(Rect2(10,10,1,1),false)
  check(g.selected==[1,2],"Box clipped the squad")
  g.control_group(KEY_1,true,false)
@@ -205,6 +212,14 @@ func run():
  g.select_box(Rect2(14,10,2,1),true)
  check(g.selected==[1,2,3,5,4] and g.selection_count(g.selected)==3,"Shift-box duplicated a soldier or lost an off-screen member")
  g.deck.selection_rows()
+ g.units[1][35]="box"
+ g.units[2][35]="box"
+ g.units[3][35]="line"
+ g.units[4][35]="line"
+ g.units[5][35]="line"
+ check(g.deck.common_shape([g.units[1],g.units[2],g.units[5]])=="line","Formation vote counted squad members instead of entities")
+ g.units[1][35]="line"
+ g.units[2][35]="line"
  check(g.deck.group.size()==3 and g.deck.squad_totals[7]=={"count":2,"hp":160.,"max":172.} and first[7]==80,"Roster did not collapse squads or changed snapshot health")
  g.hud.queue_redraw()
  await process_frame
@@ -242,7 +257,7 @@ func run():
  g.control_group(KEY_1,false,false)
  check(g.selected==[7,8,9],"Ctrl+Shift lost a squad after its original members fell")
  g.order(Vector2(21,20),0)
- check(g.sent.data.ids==[7,8,9],"Group order omitted surviving soldiers")
+ check(g.sent.data.ids==[7,-7],"Group order omitted surviving soldiers")
  g.selected=[7,8]
  g.control_group(KEY_1,false,true)
  check(g.selected==[7,8,9],"Shift recall duplicated a late soldier")
