@@ -78,6 +78,10 @@ func tooltip_check(g,k):
 func _init():run.call_deferred()
 func run():
  var g=make_game()
+ # New abstract ability labels must be readable through the same concise
+ # card helper that the native field uses; no action or order is issued.
+ for pair in [["sanctuaryArchive","Archive"],["sanctuaryArchiveCancel","Cancel"],["invokerTide","Tide"],["invokerMend","Mend"]]:
+  check(Card.caption(pair[0],Deck.BOLD,48.)==pair[1],"Missing readable deeper magic caption: "+pair[0])
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
  var draw=func():
   g.deck.buttons.clear();g.deck.shortcuts.clear();g.deck.hover=[];g.deck.layout();g.deck.actions()
