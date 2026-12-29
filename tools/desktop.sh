@@ -98,6 +98,8 @@ node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
 node tools/economic_personality_test.mjs
 node tools/civilian_continuity_test.mjs
+node tools/civilian_depots_test.mjs
+node tools/civilian_housing_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs

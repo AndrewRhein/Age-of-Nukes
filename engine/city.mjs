@@ -9,6 +9,7 @@ import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 import {quote,BASE} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
+import {depotDemand} from './civilian_depots.mjs'
 import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 import {localHandicaps} from './handicaps.mjs'
 import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
@@ -298,8 +299,19 @@ function agenda(w,p,m,s){
  const room=p.cap-p.used-p.pending+s.sites.reduce((t,a)=>t+(a.build?types[a.k].capacity||0:0),0)
  const makers=s.sites.filter(a=>types[a.k].producer&&!a.build).length
  const limit=m.limit,roof=p.cap+s.sites.reduce((t,a)=>t+(a.build?types[a.k].capacity||0:0),0)
- const housingKind=()=>era&&p.stock[2]>=52&&(p.stock[1]>=132||has('home')>9)?'flats':'home'
- const housing=(elective=false)=>suburb(housingKind(),{dir:back,spread:1.7,...elective?{economyExtra:true}:{}})
+ // Actual live headroom is not the same as completed-plus-planned housing.
+ // A short ordinary House can get a nearly full city growing while an
+ // apartment would occupy the same standard crew for much longer.
+ const localHousing=localContinuity(w,p)
+ const liveRoom=p.cap-p.used-p.pending,pendingRoof=roof-p.cap
+ const quick=localHousing&&liveRoom<=8&&pendingRoof===0&&p.cap<limit
+ const critical=quick&&liveRoom<=2&&affordable(p,'home')
+ // Match the last small capacity deficit to a House instead of buying
+ // a full apartment complex beyond the bot's own growth ceiling.
+ const smallTopUp=localHousing&&roof<limit&&limit-roof<=8
+ const housingKind=()=>!quick&&!smallTopUp&&era&&p.stock[2]>=52&&(p.stock[1]>=132||has('home')>9)?'flats':'home'
+ const housing=(elective=false)=>suburb(housingKind(),{dir:back,spread:1.7,...elective?{economyExtra:true}:{},...critical&&!elective?{must:true,quickHousing:true}:{}})
+
  if(roof<limit&&room<Math.min(40,6+makers*2+n*.12)){housing();if(room<makers+4)housing()}
  // Builder pre-funds a little housing while supplies are available, but
  // never bids over the same existing cap or consumes an essential reserve.
@@ -393,6 +405,23 @@ function outpost(w,p,m,s,r,list){
  let best=null,score=0
  const close=here.filter(o=>o.haul<(r===1?6:5)).length
  if(close>=(r===1?crew*1.5:Math.ceil(crew/5)))return
+ if(localContinuity(w,p)){
+  // An existing crew must actually have a reason to switch depots.
+  // The optional purchase follows the earlier housing/field agenda and
+  // never aborts it when unaffordable; preserve the current timber reserve.
+  const demand=depotDemand(w,p,s,r,a=>!risky(m,a)&&!m.rivalLand(a))
+  if(demand.anchors.length){
+   const reserve=[0,35,0,0,0].map((v,i)=>Math.max(v,m.hold?.[i]||0))
+   if(affordable(p,k,reserve))for(const {a} of demand.anchors)list.push({
+    k,at:a,lo:1.5,hi:6,tries:30,ok:spot=>demand.benefit(spot)>=9,rank:spot=>-demand.benefit(spot),depotReserve:reserve,
+   })
+   return
+  }
+  // The first facility is still valuable for its ordinary study line,
+  // even before enough active long-haul workers can be measured. Later
+  // extensions must serve actual workers rather than hypothetical crews.
+  if(s.count[k])return
+ }
  for(const o of here){
   if(o.haul<(r===1?7:6)||o.haul>38||risky(m,o.a)||m.rivalLand(o.a))continue
   let rich=0
@@ -441,9 +470,11 @@ function develop(w,p,m,s){
   if(raised>=(s.workers.length>30?3:2)||jobs()>=most+(urgent?2:0))break
   if(urgent&&!v.must)continue
   const key=v.k+(v.at?.x??'')
+  if(v.depotReserve&&s.sites.some(a=>a.k===v.k&&a.build))continue
+  if(v.quickHousing&&s.sites.some(a=>['home','flats'].includes(a.k)&&a.build))continue
   if(tried.has(key))continue
   if(requirement(p,types[v.k],types)||types[v.k].age>p.era)continue
-  if(v.economyExtra&&!elective(p,v.k,m)){tried.add(key);continue}
+  if(v.economyExtra&&!elective(p,v.k,m)||v.depotReserve&&!affordable(p,v.k,v.depotReserve)){tried.add(key);continue}
   const basic=v.must||['home','flats','field','farm','camp'].includes(v.k)
   if(!affordable(p,v.k,basic?null:purse)){
    // Wait for the thing that matters most instead of buying around it.
