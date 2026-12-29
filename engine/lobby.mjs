@@ -8,7 +8,7 @@ import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
 // is a chat line that carries the setup before and after it (fold, below).
 export const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
 export const MINUTES=[15,30,45,60,90]
-export const VICTORIES=['conquest','hq','time']
+export const VICTORIES=['conquest','hq','time','prosperity']
 // Keep the three local scenarios in their existing menu slots (2–4).
 // Only shared modes get a slot in the room code.
 const MODES=[0,1,5,6,7,8,9]
@@ -66,9 +66,9 @@ export function normalize(o){
 // The leading digit separates clients that replay the same build drag
 // differently, even on the same bridge version. 0 predates queued work,
 // 1 builds cardinal walls only, 2 supports diagonal walls and gates,
-// and 3 predates Heartland.
+// 3 predates Heartland, and 4 predates the Prosperity race.
 const RULE_DIGIT=BASE**BigInt(HEAD-1)
-const BUILD_RULES=4n
+const BUILD_RULES=5n
 export function encode(o){
  const v=normalize(o)
  const options=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
@@ -116,8 +116,10 @@ export function decode(code){
  const o=parse(code)
  if(!o)return null
  const {mode,...rest}=o
- return {...rest,conquest:mode===1,peace:o.level===0,hard:o.level===2,regicide:false,deathMatch:false,
+ const rules={...rest,conquest:mode===1,peace:o.level===0,hard:o.level===2,regicide:false,deathMatch:false,
   humans:o.seats.filter(s=>!s.bot).length,...modeRules(mode)}
+ if(rules.victory==='prosperity')rules.cheats=false
+ return rules
 }
 // One change to a setup, made by someone who saw it as `from` and wanted `to`,
 // applied to the setup as it is by now. Only what they changed moves, so two

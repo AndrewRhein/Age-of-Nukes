@@ -1,0 +1,73 @@
+extends RefCounted
+# Setup codes are portable text, not executable game data. Strictly validate
+# the version and schema before normalizing names against installed content.
+const Presets=preload("res://match_presets.gd")
+const MapSeed=preload("res://map_seed.gd")
+const FORMAT="AgeOfNukesSetup"
+const VERSION=1
+const MAX_CODE_LENGTH=8192
+const MAX_NAME_LENGTH=128
+const MAX_REFERENCE=4095
+
+static func export_code(source,defaults,limits,nations,maps)->String:
+ var data=Presets.capture(source,defaults,limits,nations,maps)
+ return JSON.stringify({"format":FORMAT,"version":VERSION,"setup":data})
+
+static func invalid(message)->Dictionary:
+ return {"ok":false,"error":message}
+
+static func whole(value,lo,hi)->bool:
+ return (value is int or value is float) and is_finite(value) and value==floor(value) and value>=lo and value<=hi
+
+static func name_ok(value)->bool:
+ return value is String and not value.strip_edges().is_empty() and value.length()<=MAX_NAME_LENGTH and value==value.strip_edges()
+
+static func exact_keys(data,keys)->bool:
+ return data is Dictionary and data.size()==keys.size() and keys.all(func(k):return data.has(k))
+
+static func decode(code,defaults,limits,nations,maps)->Dictionary:
+ if not code is String:return invalid("Setup code must be text.")
+ if code.length()>MAX_CODE_LENGTH or code.to_utf8_buffer().size()>MAX_CODE_LENGTH:return invalid("Setup code is too long (8 KiB maximum).")
+ var parser=JSON.new()
+ if parser.parse(code)!=OK or not parser.data is Dictionary:return invalid("Invalid setup code. Paste the complete JSON text.")
+ var packet=parser.data
+ if packet.get("format")!=FORMAT:return invalid("Not an Age of Nukes setup code.")
+ if not whole(packet.get("version"),VERSION,VERSION):return invalid("Unsupported setup code version.")
+ if not exact_keys(packet,["format","version","setup"]):return invalid("Unexpected setup code fields.")
+ var data=packet.setup
+ var keys=Presets.KEYS+["god","map_seed","map_name","civ_name","seats"]
+ # Optional compatible extension: per-seat resources may be missing in
+ # earlier version-1 codes, and must not be silently lost on older clients.
+ if data is Dictionary and data.has("seatResources"):keys.append("seatResources")
+ if not exact_keys(data,keys):return invalid("Setup is missing rules or contains unexpected fields.")
+ var handicaps=data.get("seatResources",{})
+ if not handicaps is Dictionary or handicaps.size()>limits.count:return invalid("Invalid starting-resource handicaps.")
+ var canonical={}
+ for key in handicaps:
+  if not key is String or not key.is_valid_int() or key!=str(int(key)) or int(key)<0 or int(key)>=limits.count or not whole(handicaps[key],25,400):return invalid("Invalid starting-resource handicap.")
+  if handicaps[key]!=100:canonical[key]=int(handicaps[key])
+ if not canonical.is_empty() and not defaults.has("seatResources"):return invalid("This version does not support starting-resource handicaps.")
+ if defaults.has("seatResources"):data.seatResources=canonical
+ for k in Presets.KEYS:
+  # Legacy numeric positions may differ across installations. Stable names
+  # resolve them below, including a removed map/nation; bounds still apply.
+  var hi=MAX_REFERENCE if k in ["map","civ"] else limits[k] if k=="count" else limits[k]-1
+  if not whole(data[k],2 if k=="count" else 0,hi):return invalid("Invalid match setting: "+k+".")
+  data[k]=int(data[k])
+ if not data.god is bool:return invalid("God mode must be true or false.")
+ if not data.map_seed is String or (data.map_seed!="" and MapSeed.parse(data.map_seed)<0):return invalid("Invalid map seed.")
+ data.map_seed=MapSeed.normalized(data.map_seed)
+ if not name_ok(data.map_name) or not name_ok(data.civ_name):return invalid("Invalid map or nation reference.")
+ if not data.seats is Array or data.seats.size()!=limits.count:return invalid("Setup must include all %d seat settings."%limits.count)
+ var colors=[]
+ for i in data.seats.size():
+  var seat=data.seats[i]
+  if not exact_keys(seat,["civ","color","team","bot","nation_name"]):return invalid("Invalid seat %d fields."%(i+1))
+  if not whole(seat.civ,0,MAX_REFERENCE) or not whole(seat.color,0,limits.count-1) or not whole(seat.team,0,6) or not name_ok(seat.nation_name):return invalid("Invalid seat %d settings."%(i+1))
+  if not seat.bot is bool or seat.bot:return invalid("Shared local setups cannot contain multiplayer seats.")
+  for k in ["civ","color","team"]:seat[k]=int(seat[k])
+  if seat.color in colors:return invalid("Seat colours must be unique.")
+  colors.append(seat.color)
+ if data.seats[0].civ!=data.civ or data.seats[0].nation_name!=data.civ_name:return invalid("Commander nation and first seat disagree.")
+ var restored=Presets.restore(data,defaults,limits,nations,maps)
+ return {"ok":true,"settings":restored.settings,"missing":restored.missing}

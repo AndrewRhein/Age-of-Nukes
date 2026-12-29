@@ -3,7 +3,7 @@
 import {types,price} from './roster.mjs'
 import {techPrice,trait} from './doctrine.mjs'
 import {outerUnit} from './transport.mjs'
-import {leadership,mentoring} from './hero_leadership.mjs'
+import {leadership,mentoring,workdayStatus} from './hero_leadership.mjs'
 import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
 
@@ -106,7 +106,7 @@ export function heroStatus(w,seat){
   if(u.k==='president'){
    const outer=outerUnit(w,u)
    if(!outer)continue
-   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:u.cd||0,leadership:{...rank,active:mentoring(w,u)}}
+   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:u.cd||0,leadership:{...rank,active:mentoring(w,u)},workday:workdayStatus(w,w.players[seat],u)}
   }
   if(u.k!=='hq'||u.build)continue
   hq=u.id
@@ -119,7 +119,7 @@ export function heroStatus(w,seat){
    }
   }
  }
- return {...(training||{status:'lost',focus:hq}),leadership:{...rank,active:false}}
+ return {...(training||{status:'lost',focus:hq}),leadership:{...rank,active:false},workday:workdayStatus(w,w.players[seat],null)}
 }
 
 export function brief(w,seat){

@@ -1,5 +1,7 @@
+import * as prosperity from './prosperity.mjs'
+import {percent as handicapPercent,localHandicaps} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
-import {mentorDelivery,mentorPulse} from './hero_leadership.mjs'
+import {mentorDelivery,mentorPulse,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
@@ -83,7 +85,7 @@ function meleePoint(u,t){
 export class World{
  constructor(room,allowGod=false){
  // Online only a room that allows cheats has god mode, for everyone in it.
- this.allowGod=room.code?!!room.cheats:allowGod
+ this.allowGod=room.victory!=='prosperity'&&(room.code?!!room.cheats:allowGod)
  useSize(this.n=mapEdge(room))
  this.islands=islandMap(room.map)
  if(room.victory==='wonder'||room.victory==='defend'){
@@ -97,6 +99,7 @@ export class World{
  }
  // Alliance key per seat: teammates share one, free-for-all seats keep their own.
  this.alliance=alliances(room)
+ if(room.victory==='prosperity')this.prosperity=prosperity.create(room.minutes,this.alliance)
  this.teams=new Set(this.alliance).size<this.alliance.length
  this.roadVersion=0;this.layout=0;this.room=room;this.tick=0;this.last=0;this.objs=[];this.owned=[];this.ids={};this.players=[];this.contacts=new Map();this.droneTargets=new Map();this.strikes=[];this.shells=[];this.hits=[];this.fx=[];this.notes=[];this.chat=[];this.win=-1;this.market=market.createMarket();this.random=rng(room.seed);
  const rand=this.random;this.land=new Uint8Array(N*N);this.block=new Int32Array(N*N);this.fields=new Int32Array(N*N);this.terrain=new Float32Array(N*N);
@@ -250,6 +253,8 @@ export class World{
   for(const p of this.players){
    if(room.deathMatch)p.stock.fill(50000)
    else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
+   const handicap=localHandicaps(room)&&Array.isArray(room.handicaps)?handicapPercent(room.handicaps[p.id]):100
+   if(handicap!==100)p.stock=p.stock.map(v=>Math.round(v*handicap/100))
    if(era>p.era){
     setEpoch(p,era)
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
@@ -259,12 +264,13 @@ export class World{
     this.oilDirty=true
    }
   }
-  if(['hq','time','regicide','hill','wonder','defend'].includes(room.victory))this.victory=room.victory
+  if(['hq','time','regicide','hill','wonder','defend','prosperity'].includes(room.victory))this.victory=room.victory
   if(room.victory==='time')this.deadlineTick=clamp(room.minutes|0||30,5,240)*60*T
   this.recount()
   if(room.god&&this.allowGod)this.godMode(this.players[0],true)
  }
  godMode(p,on){
+  if(on&&this.prosperity)return
   if(!!p.god===on)return
   p.god=on
   if(on){
@@ -761,7 +767,7 @@ export class World{
   const message=Array.from(k.replace(/\s+/g,' ').trim()).slice(0,120).join('')
   if(!message)return
   if(['/god','god mode'].includes(message.toLowerCase())){
-   if(!this.allowGod||!this.room.code&&i!==0)return this.note(i,'God mode is off. The lobby has to allow cheats before the match starts.')
+   if(!this.allowGod||!this.room.code&&i!==0)return this.note(i,this.prosperity?'God mode is disabled for the Prosperity race.':'God mode is off. The lobby has to allow cheats before the match starts.')
    this.godMode(p,!p.god)
    this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision and maximum population.':'disabled.'))
    return
@@ -771,6 +777,7 @@ export class World{
  }
  if(!a)return;
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
+ if(kind==='up'&&k==='communityWorkday')return startWorkday(this,p,units.length===1?a:null)
  if(kind==='up'&&k==='hunt'){
   const v=this.wild?.find(v=>v.id===c.target&&v.hp>0)
   if(v)for(const u of units){
@@ -1591,7 +1598,7 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){o.build=p.god?0:Math.max(0,o.build-1);if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,workdayLabor(this,p,u,o)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+4);
@@ -1604,6 +1611,7 @@ export class World{
   const bonus=mentorDelivery(this,u)
   districts.delivery(this,p,o,u.carry,u.cargo)
   u.cargo+=bonus
+  prosperity.earn(this,p.id,u.cargo)
   this.results?.earn(p.id,u.carry,u.cargo)
   unloadCargo(p,u,this.tick);this.gather(u)
  }
@@ -1806,7 +1814,7 @@ export class World{
  if(u.job==='drop'){transport.dropStep(this,u);return}
  if(u.job==='mine'){mines.lay(this,u);return}
  if(u.job==='fish'){
-  if(++u.busy===10){p.stock[0]+=2;p.record.income+=2;this.results?.earn(p.id,0,2);u.busy=0}
+  if(++u.busy===10){p.stock[0]+=2;p.record.income+=2;this.results?.earn(p.id,0,2);prosperity.earn(this,p.id,2);u.busy=0}
   return
  }
  if(u.job==='trade'){tradeStep(this,u);return}
@@ -2063,7 +2071,7 @@ export class World{
   p.taxCarry+=income(p)
   const earned=Math.floor(p.taxCarry/(60*T))
   p.stock[MONEY]+=earned;p.record.income+=earned
-  if(earned)this.results?.earn(p.id,MONEY,earned)
+  if(earned){this.results?.earn(p.id,MONEY,earned);prosperity.earn(this,p.id,earned)}
   p.taxCarry-=earned*60*T
  }
  // Civic recovery is much less frequent than ordinary computer planning.
@@ -2194,6 +2202,7 @@ export class World{
  // A sole surviving alliance wins outright, even on an objective deadline.
  if(this.hill&&live.some(p=>!this.allied(p.id,live[0].id)))this.scoreHill(live)
  if(this.wonder&&this.wonder.sites.length)this.scoreWonders(live)
+ if(this.prosperity)prosperity.settle(this)
  if(!live.length)this.win=-2
  else if(live.every(p=>this.allied(p.id,live[0].id)))this.win=live[0].id
  if(this.win!==-1||this.tick%this.interval===0)sample(this)

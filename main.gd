@@ -47,9 +47,14 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
+const MatchPresets=preload("res://match_presets.gd")
+const SetupShare=preload("res://setup_share.gd")
+const SeatResources=preload("res://seat_resources.gd")
+var match_presets=MatchPresets.slots([])
+var presets_notice=""
 var terrain_surface="auto"
 const HealthDisplay=preload("res://health_display.gd")
 var high_contrast_health=false
@@ -224,7 +229,9 @@ func _ready():
  for a in OS.get_cmdline_user_args():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
   if a.begins_with("--civ="):test_civ=int(a.trim_prefix("--civ="))
- if test=="":load_profile()
+ if test=="":
+  load_profile()
+  load_match_presets()
  set_health_contrast(high_contrast_health)
  ensure_seats()
  launch_engine()
@@ -448,6 +455,7 @@ func receive(p):
    preview_pending=0
    check=p
  elif p.has("preview"):
+  if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
   session=p
@@ -793,6 +801,9 @@ func resize():
  size=get_viewport().get_visible_rect().size
  if page=="home":home()
  elif page=="setup":setup_ui()
+ elif page=="presets":presets_ui()
+ elif page=="share_setup":share_setup_ui()
+ elif page=="handicaps":handicaps_ui()
  elif page=="options":options_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
@@ -1102,8 +1113,10 @@ const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits t
 const SIZES=["Small","Medium","Large","Huge","Vast","Colossal"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
-const VICTORY=["Conquest","Headquarters","Time limit"]
-const VICTORY_KEYS=["conquest","hq","time"]
+const VICTORY=["Conquest","Headquarters","Time limit","Prosperity"]
+const VICTORY_KEYS=["conquest","hq","time","prosperity"]
+const PROSPERITY=3
+const PROSPERITY_GOALS=["5,000 points","10,000 points","20,000 points","40,000 points","80,000 points"]
 const MINUTES=[15,30,45,60,90]
 const REVEAL=["Normal","Explored","All visible"]
 const SPEEDS=["Normal","Fast"]
@@ -1178,26 +1191,225 @@ func save_profile():
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
  cfg.save("user://setup.cfg")
+func preset_limits():
+ return {"map":db.maps.size(),"count":MAX_SEATS,"civ":db.nations.size(),"mode":MODES.size(),"size":SIZES.size(),"level":LEVELS.size(),"resources":PLENTY.size(),"era":ERAS.size(),"pop":POPS.size(),"victory":VICTORY.size(),"minutes":MINUTES.size(),"reveal":REVEAL.size(),"speed":SPEEDS.size()}
+
 func ensure_seats():
- var seats=profile.seats if profile.seats is Array else []
- while seats.size()<MAX_SEATS:
-  var i=seats.size()
-  # A new seat takes the first colour no other seat uses.
-  var used=seats.map(func(s):return int(s.color))
-  var c=i
-  for k in COLOR_NAMES.size():
-   if not k in used:
-    c=k
-    break
-  seats.append({"civ":(profile.civ+i)%db.nations.size(),"color":c,"team":0,"bot":false})
- for seat in seats:
-  if not seat.has("team"):seat.team=0
-  # Saved while there were more custom civs than now.
-  seat.civ=int(seat.civ)%db.nations.size()
- profile.civ=int(profile.civ)%db.nations.size()
- profile.seats=seats
- profile.seats[0].civ=profile.civ
- profile.map=clampi(profile.map,0,db.maps.size()-1)
+ # Old profiles or a removed custom nation can contain missing or invalid
+ # seats. Normalize the local settings without touching commander identity.
+ profile.merge(MatchPresets.normalize(profile,DEFAULTS,preset_limits()),true)
+
+func preset_nations():
+ var ids=[]
+ var custom=db.get("civ_keys",{})
+ for i in db.nations.size():
+  ids.append("custom:"+str(custom[i]) if custom.has(i) else str(db.nations[i][0]))
+ return ids
+
+func load_match_presets():
+ var cfg=ConfigFile.new()
+ if cfg.load("user://match_presets.cfg")==OK:match_presets=MatchPresets.read(cfg)
+
+func save_match_presets():
+ if test!="":return OK
+ var cfg=ConfigFile.new()
+ MatchPresets.write(cfg,match_presets)
+ var temp="user://match_presets.tmp"
+ var error=cfg.save(temp)
+ if error!=OK:return error
+ # Replace only a complete config; failed writes leave the old slots intact.
+ return DirAccess.rename_absolute(temp,"user://match_presets.cfg")
+
+func apply_preset_change(i,record):
+ var old=match_presets[i]
+ match_presets[i]=record
+ if save_match_presets()!=OK:
+  match_presets[i]=old
+  presets_notice="Could not save preset. No changes made."
+  return
+ presets_notice="Preset deleted." if record==null else "Preset saved: "+record.name
+
+func preset_save(i,name):
+ var title=MatchPresets.clean_name(name)
+ if title=="":title="Preset %d"%(i+1)
+ apply_preset_change(i,{"name":title,"setup":MatchPresets.capture(profile,DEFAULTS,preset_limits(),preset_nations(),db.maps)})
+ presets_ui()
+
+func preset_rename(i,name):
+ if match_presets[i]==null:return
+ var title=MatchPresets.clean_name(name)
+ if title=="":presets_notice="Enter a name first."
+ else:apply_preset_change(i,{"name":title,"setup":match_presets[i].setup.duplicate(true)})
+ presets_ui()
+
+func preset_delete(i):
+ apply_preset_change(i,null)
+ presets_ui()
+
+func preset_load(i):
+ var slot=match_presets[i]
+ if slot==null:return
+ var restored=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ profile.merge(restored.settings,true)
+ if profile.map_seed=="":randomize_map_seed()
+ status="Loaded "+slot.name
+ if not restored.missing.is_empty():status+=" • Missing map/nation replaced by default"
+ # Loading deliberately changes the setup, but not identity/options. The
+ # existing setup save happens only when the player leaves or starts.
+ preview_key=""
+ setup_ui()
+
+func open_presets():
+ if page!="setup" or not apply_map_seed():return
+ presets_notice=""
+ presets_ui()
+
+# Describe the effective saved rule rather than just its opening mode.
+func setup_rule_summary(saved):
+ var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
+ if mode in OBJECTIVE_MODES.values() or mode in [3,4]:return MODES[mode]
+ var rule=VICTORY[saved.victory]
+ if saved.victory==PROSPERITY:return rule+" · "+PROSPERITY_GOALS[saved.minutes]
+ if saved.victory==2:return rule+" · %d minutes"%MINUTES[saved.minutes]
+ return rule
+
+func setup_handicap_summary(saved):
+ if saved.seatResources.is_empty():return ""
+ var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
+ if mode in [2,3,4,DEATH_MATCH]:return " · Handicaps ignored in this mode"
+ var count=SeatResources.ordered(saved.seatResources,saved.seats.slice(0,int(saved.count))).filter(func(v):return v!=SeatResources.NORMAL).size()
+ return " · %d active resource handicaps"%count if count else " · Handicaps saved for inactive seats"
+
+func presets_ui():
+ page="presets"
+ clear()
+ var x=size.x*.5-406
+ var y=size.y*.5-244
+ heading("Match presets",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Save your current local setup, or load a saved roster and match rules.",x+26,y+53,760,24,14,FADE)
+ label("Commander name and personal display options are not saved here.",x+26,y+77,760,22,13,FADE)
+ for i in MatchPresets.SLOT_COUNT:
+  var slot=match_presets[i]
+  var row=y+113+i*44
+  label(str(i+1),x+26,row,24,32,15,GOLD)
+  var name_box=edit(slot.name if slot!=null else "",x+52,row,260,MatchPresets.NAME_LIMIT,32)
+  name_box.placeholder_text="Empty slot"
+  var load_button=button("Load",x+326,row,100,32,preset_load.bind(i))
+  load_button.disabled=slot==null
+  var save_button=button("Replace" if slot!=null else "Save new",x+434,row,110,32,func():preset_save(i,name_box.text))
+  save_button.tooltip_text="Replace this saved setup with the current match settings." if slot!=null else "Save the current setup to this empty slot."
+  var rename_button=button("Rename",x+552,row,105,32,func():preset_rename(i,name_box.text))
+  rename_button.disabled=slot==null
+  var delete_button=button("Delete",x+665,row,105,32,preset_delete.bind(i))
+  delete_button.disabled=slot==null
+  if slot!=null:
+   var saved=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps).settings
+   load_button.tooltip_text="%s · %s · %s · %d players · %s"%[MODES[saved.mode],setup_rule_summary(saved),db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]+setup_handicap_summary(saved)
+ label(presets_notice,x+26,y+391,760,24,14,GOLD)
+ button("Share setup…",x+26,y+434,186,36,open_setup_share).tooltip_text="Copy this local setup or validate a pasted setup code."
+ menu_button("Back to setup",size.x*.5-140,y+425,280,48,setup_ui)
+
+# A share page holds text and validation separately from the live profile.
+# Only the explicit Apply button can replace the current setup.
+var share_text=""
+var share_notice=""
+var share_validated={}
+var share_checked_text=""
+var share_box:TextEdit
+var share_apply:Button
+var share_feedback:Label
+func open_setup_share():
+ if page!="presets":return
+ share_text=""
+ share_notice="Copy the current setup, or paste a code to validate."
+ share_validated={}
+ share_checked_text=""
+ share_setup_ui()
+
+func share_feedback_update(message):
+ share_notice=message
+ if is_instance_valid(share_feedback):share_feedback.text=message
+ if is_instance_valid(share_apply):share_apply.disabled=not share_validated.get("ok",false)
+
+func share_changed():
+ if not is_instance_valid(share_box):return
+ share_text=share_box.text
+ share_validated={}
+ share_checked_text=""
+ if share_text.length()>SetupShare.MAX_CODE_LENGTH or share_text.to_utf8_buffer().size()>SetupShare.MAX_CODE_LENGTH:
+  share_feedback_update("Setup code is too long (8 KiB maximum).")
+ else:share_feedback_update("Select Validate code before applying it.")
+
+func set_share_text(value):
+ share_box.text=value
+ share_changed()
+
+func copy_current_setup():
+ var value=SetupShare.export_code(profile,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ set_share_text(value)
+ DisplayServer.clipboard_set(value)
+ share_feedback_update("Current setup copied. You can also select and copy the text.")
+
+func paste_setup():
+ var value=DisplayServer.clipboard_get()
+ if value.length()>SetupShare.MAX_CODE_LENGTH or value.to_utf8_buffer().size()>SetupShare.MAX_CODE_LENGTH:
+  set_share_text("")
+  share_feedback_update("Clipboard setup code is too long (8 KiB maximum).")
+  return
+ set_share_text(value)
+
+func validate_setup_share():
+ share_changed()
+ share_validated=SetupShare.decode(share_text,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ if not share_validated.ok:
+  share_feedback_update(share_validated.error)
+  return
+ share_checked_text=share_text
+ var data=share_validated.settings
+ var summary="%s · %s · %s · %d players · %s"%[MODES[data.mode],setup_rule_summary(data),db.maps[data.map],data.count,"Random seed" if data.map_seed=="" else "Seed "+data.map_seed]+setup_handicap_summary(data)
+ if not share_validated.missing.is_empty():summary+=" · Missing map/nation uses default"
+ if watching and data.mode in [2,4]:summary+=" · Watch uses Standard mode"
+ share_feedback_update(summary+" — ready to apply.")
+
+func apply_setup_share():
+ # Even a direct invocation cannot apply text that changed after validation.
+ if page!="share_setup" or not share_validated.get("ok",false) or share_checked_text!=share_box.text:return
+ var checked=SetupShare.decode(share_box.text,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ if not checked.ok:
+  share_validated={}
+  share_feedback_update(checked.error)
+  return
+ profile.merge(checked.settings,true)
+ if profile.map_seed=="":randomize_map_seed()
+ status="Shared setup applied."
+ if not checked.missing.is_empty():status+=" • Missing map/nation replaced by default"
+ preview_key=""
+ share_validated={}
+ share_checked_text=""
+ setup_ui()
+
+func share_setup_ui():
+ page="share_setup"
+ clear()
+ var x=size.x*.5-406
+ var y=size.y*.5-244
+ heading("Share a match setup",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Copy the current match setup, or paste a shared code below.",x+26,y+55,760,24,14,FADE)
+ label("Local setup only; commander identity, display options and installed art are not included.",x+26,y+79,760,24,13,FADE)
+ share_box=mount(TextEdit.new(),x+26,y+112,760,235)
+ share_box.focus_mode=Control.FOCUS_ALL
+ share_box.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+ share_box.text=share_text
+ share_box.placeholder_text="Paste an Age of Nukes setup code here."
+ share_box.text_changed.connect(share_changed)
+ button("Copy current",x+26,y+360,144,34,copy_current_setup)
+ button("Paste code",x+178,y+360,136,34,paste_setup)
+ button("Validate code",x+322,y+360,150,34,validate_setup_share)
+ share_apply=button("Apply setup",x+480,y+360,144,34,apply_setup_share,true)
+ button("Back",x+632,y+360,154,34,presets_ui)
+ share_apply.disabled=not share_validated.get("ok",false)
+ share_feedback=label(share_notice,x+26,y+405,760,58,14,GOLD)
+ share_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func home():
  if civs_waiting:
@@ -1289,6 +1501,7 @@ func options_ui():
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
   profile.seats=[]
+  profile.seatResources={}
   save_profile()
   options_ui())
  menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
@@ -1303,9 +1516,11 @@ const LOBBY_BOTTOM=74.
 func in_room():return page=="lobby" and lobby.has("room")
 func rules():return table if in_room() else profile
 func solo_ui():
+ randomize_map_seed()
  watching=false
  setup_ui()
 func watch_ui():
+ randomize_map_seed()
  watching=true
  setup_ui()
 func viewer():return watching and page=="setup"
@@ -1334,10 +1549,11 @@ func setup_ui():
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
- if problem!="" or status!="":label(problem if problem!="" else status,26,by+12,size.x-646,28,14,GOLD)
- elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",26,by+12,size.x-646,28,14,FADE)
+ button("Presets…",26,by+8,110,36,open_presets).tooltip_text="Save or load a local match setup."
+ if problem!="" or status!="":label(problem if problem!="" else status,146,by+12,size.x-766,28,14,GOLD)
+ elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",146,by+12,size.x-766,28,14,FADE)
  else:
-  own_bonuses=label("",26,by-2,size.x-646,56,13,FADE)
+  own_bonuses=label("",146,by-2,size.x-766,56,13,FADE)
   own_bonuses.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   own_bonuses.clip_text=true
   show_bonuses()
@@ -1540,6 +1756,7 @@ func set_civ(v,i):
 func set_color(v,i):
  # Keep colours unique: trade with the seat that had it.
  var seats=rules().seats
+ if not in_room():SeatResources.swap(profile.seatResources,int(seats[i].color),v)
  for j in seats.size():
   if j!=i and int(seats[j].color)==v:seats[j].color=seats[i].color
  seats[i].color=v
@@ -1552,7 +1769,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
 const SETTING_ROW=54.
 # The room's conversation sits below its settings.
 func talk_height():return clampf(side_panel().size.y*.25,128.,240.) if in_room() else 0.
@@ -1572,6 +1789,57 @@ func tick_box(on):
     img.fill_rect(Rect2i(at.x-1,at.y-1,3,3),GOLD)
   tick_boxes[on]=ImageTexture.create_from_image(img)
  return tick_boxes[on]
+# A blank saved setting means a fresh random seed for each local setup.
+# The preview and next match share that draw until the user asks for another.
+const MapSeed=preload("res://map_seed.gd")
+var map_seed_edit:LineEdit
+var map_seed_label:Label
+var random_map_seed=-1
+func randomize_map_seed():
+ random_map_seed=randi_range(0,MapSeed.MAX_SEED)
+func local_seed_control():
+ return page=="setup" and not match_mode() in [2,3,4]
+func local_map_seed():
+ if match_mode() in [2,3,4]:return 24129
+ var explicit=MapSeed.parse(profile.get("map_seed",""))
+ if explicit>=0:return explicit
+ if random_map_seed<0:randomize_map_seed()
+ return random_map_seed
+func apply_map_seed():
+ if not local_seed_control():return true
+ if not is_instance_valid(map_seed_edit) or map_seed_edit.get_parent()!=ui:return true
+ var v=map_seed_edit.text.strip_edges()
+ var seed=MapSeed.parse(v)
+ if not v.is_empty() and seed<0:
+  map_seed_label.text="Invalid seed"
+  map_seed_label.tooltip_text="Enter an integer from 0 to %d, or clear it for random."%MapSeed.MAX_SEED
+  return false
+ profile.map_seed="" if v.is_empty() else str(seed)
+ map_seed_edit.text=profile.map_seed
+ map_seed_edit.placeholder_text=str(local_map_seed())
+ map_seed_label.text="Random seed" if v.is_empty() else "Map seed"
+ map_seed_label.tooltip_text="Seed used for the preview and next match."
+ request_preview()
+ return true
+func seed_controls(r):
+ var x=r.position.x+16
+ var y=r.position.y+56
+ var available=r.size.x-32
+ var field_width=available-286.
+ map_seed_label=label("Random seed" if MapSeed.parse(profile.get("map_seed",""))<0 else "Map seed",x,y,88,30,12,FADE)
+ map_seed_edit=edit(MapSeed.normalized(profile.get("map_seed","")),x+91,y,field_width,10,30)
+ map_seed_edit.placeholder_text=str(local_map_seed())
+ map_seed_edit.tooltip_text="0–%d; blank means random. Press Enter or Apply."%MapSeed.MAX_SEED
+ map_seed_edit.text_submitted.connect(func(_v):apply_map_seed())
+ var tail=x+91+field_width+5
+ button("Apply",tail,y,54,30,apply_map_seed)
+ button("New",tail+59,y,48,30,func():
+  randomize_map_seed()
+  map_seed_edit.text=""
+  apply_map_seed()).tooltip_text="Choose another random map seed."
+ button("Copy seed",tail+112,y,77,30,func():
+  if apply_map_seed():DisplayServer.clipboard_set(str(local_map_seed()))).tooltip_text="Copy the seed for this preview and next match."
+
 func settings_panel():
  var r=side_panel()
  var mode=match_mode()
@@ -1583,6 +1851,7 @@ func settings_panel():
  modes.append_array(SPECIAL_MODES)
  var rich=mode==DEATH_MATCH
  var objective=mode in [REGICIDE,HILL,WONDER_RACE,DEFEND_WONDER]
+ var race=not objective and not fixed_map and int(now.victory)==PROSPERITY
  # Peaceful computer players would never finish a match among themselves.
  var floor_level=1 if viewer() else 0
  var rows=[
@@ -1593,12 +1862,12 @@ func settings_panel():
   ["Resources",["50,000 each"] if rich else PLENTY,0 if rich else int(now.resources),func(i):set_rule("resources",i),fixed_map or rich],
   ["Starting era",ERAS.slice(floor_era),3 if rich else maxi(int(now.era),floor_era)-floor_era,func(i):set_rule("era",i+floor_era),fixed_map or rich],
   ["Population limit",POPS.map(func(n):return str(n)),int(now.pop),func(i):set_rule("pop",i),fixed_map],
-  ["Victory",[MODES[mode]] if objective else VICTORY,0 if objective else int(now.victory),func(i):set_rule("victory",i),fixed_map or objective],
-  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(now.minutes),func(i):set_rule("minutes",i),fixed_map or objective or int(now.victory)!=2],
+  ["Victory",[MODES[mode]] if objective else VICTORY,0 if objective else clampi(int(now.victory),0,VICTORY.size()-1),func(i):set_rule("victory",i),fixed_map or objective],
+  ["Prosperity goal" if race else "Time limit",PROSPERITY_GOALS if race else MINUTES.map(func(n):return "%d minutes"%n),clampi(int(now.minutes),0,MINUTES.size()-1),func(i):set_rule("minutes",i),fixed_map or objective or (not race and int(now.victory)!=2)],
   ["Reveal map",REVEAL,2 if viewer() else int(now.reveal),func(i):set_rule("reveal",i),fixed_map or viewer()],
   ["Game speed",SPEEDS,int(now.speed),func(i):set_rule("speed",i),fixed_map],
  ]
- if not in_room() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map])
+ if not in_room() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god and not race else 0,func(i):profile.god=i==1,fixed_map or race])
  var w=(r.size.x-28-24)/3.
  for j in rows.size():
   var row=rows[j]
@@ -1608,21 +1877,121 @@ func settings_panel():
   var opt=choice(row[1],row[2],x,y+18,w,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
-  opt.tooltip_text=MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
+  opt.tooltip_text="God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
  if in_room():
   var x=r.position.x+14+(w+12)*(rows.size()%3)
   var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
   tick.text="Allow Cheats"
   for on in [false,true]:tick.add_theme_icon_override("checked" if on else "unchecked",tick_box(on))
-  tick.button_pressed=bool(now.cheats)
+  tick.button_pressed=bool(now.cheats) and not race
+  tick.disabled=race
   tick.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-  tick.tooltip_text=SETTING_TIPS["Allow Cheats"]
+  tick.tooltip_text="God mode is disabled for the Prosperity race." if race else SETTING_TIPS["Allow Cheats"]
   tick.toggled.connect(func(on):set_rule("cheats",on))
- heading(db.maps[int(now.map)] if mode!=3 else db.maps[0],r.position.x+16,r.position.y+5,r.size.x-32,20)
- var about=label(MAP_INFO[int(now.map)] if int(now.map)<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
+ var shown_map=0 if fixed_map else int(now.map)
+ var handicap_available=local_handicap_control()
+ heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32-(106 if handicap_available else 0),20)
+ if handicap_available:
+  var b=button("Handicap",r.end.x-112,r.position.y+4,96,26,open_handicaps)
+  b.add_theme_font_size_override("font_size",13)
+  b.tooltip_text="Customize each player's starting resources. Local matches only."
+ var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
+ if local_seed_control():seed_controls(r)
+
+# Advanced local setup. A draft never changes the real profile until Save.
+var handicap_draft={}
+var handicap_seat=0
+var handicap_count=0
+var handicap_input="100"
+var handicap_edit
+var handicap_picker
+var handicap_feedback
+var handicap_summary
+var handicap_save
+
+func local_handicap_control():
+ return page=="setup" and match_mode() not in [2,3,4,DEATH_MATCH]
+
+func handicap_color():
+ return int(profile.seats[handicap_seat].color)
+
+func handicap_names():
+ var names=[]
+ for i in handicap_count:
+  var seat=profile.seats[i]
+  var value=SeatResources.percent(handicap_draft.get(str(seat.color)))
+  var role="You" if i==0 and not watching else "Computer"
+  names.append("%d · %s · %s · %s · %d%%"%[i+1,role,db.nations[seat.civ][0],COLOR_NAMES[seat.color],value])
+ return names
+
+func open_handicaps():
+ if not local_handicap_control() or not apply_map_seed():return
+ handicap_count=seat_count()
+ handicap_draft=SeatResources.normalized(profile.seatResources)
+ handicap_seat=0
+ handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
+ handicaps_ui()
+
+func handicap_update_feedback():
+ var selected=SeatResources.parse(handicap_input)
+ handicap_save.disabled=selected<0
+ handicap_feedback.text="Enter a whole number from 25 to 400." if selected<0 else "100% inherits the selected Resources setting." if selected==100 else "This player receives %d%% of the normal starting stock."%selected
+ handicap_summary.text="%d active player overrides · %d total saved"%[SeatResources.ordered(handicap_draft,profile.seats.slice(0,handicap_count)).filter(func(v):return v!=100).size(),handicap_draft.size()]
+
+func handicap_changed(value):
+ handicap_input=value
+ var selected=SeatResources.parse(value)
+ if selected>=0:
+  SeatResources.assign(handicap_draft,handicap_color(),selected)
+  var names=handicap_names()
+  handicap_picker.set_item_text(handicap_seat,names[handicap_seat])
+ handicap_update_feedback()
+
+func handicap_select(i):
+ if SeatResources.parse(handicap_input)<0:
+  handicap_picker.select(handicap_seat)
+  return
+ handicap_seat=i
+ handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
+ handicaps_ui()
+
+func handicap_reset(all=false):
+ if all:handicap_draft={}
+ else:SeatResources.assign(handicap_draft,handicap_color(),100)
+ handicap_input="100"
+ handicaps_ui()
+
+func save_handicaps():
+ if SeatResources.parse(handicap_input)<0:return
+ profile.seatResources=SeatResources.normalized(handicap_draft)
+ setup_ui()
+
+func handicaps_ui():
+ page="handicaps"
+ clear()
+ var x=size.x*.5-340
+ var y=size.y*.5-200
+ heading("Starting resource handicaps",x+20,y+12,640,36,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Optional local rule for Solo and Watch a Match.",x+26,y+58,628,26,15,FADE)
+ label("Applied after the global Resources choice; scripted and online matches stay unchanged.",x+26,y+86,628,24,13,FADE)
+ label("Player",x+26,y+132,628,24,15,GOLD)
+ handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+158,628,handicap_select,38)
+ label("Starting supplies (%)",x+26,y+213,244,38,16,LIGHT)
+ handicap_edit=edit(handicap_input,x+280,y+213,124,5,38)
+ handicap_edit.text_changed.connect(handicap_changed)
+ handicap_edit.text_submitted.connect(func(_v):
+  if SeatResources.parse(handicap_input)>=0:handicap_edit.release_focus())
+ button("Reset player",x+414,y+213,116,38,handicap_reset.bind(false))
+ button("Reset all",x+540,y+213,114,38,handicap_reset.bind(true))
+ handicap_feedback=label("",x+26,y+259,628,26,15,GOLD)
+ handicap_summary=label("",x+26,y+291,628,23,13,FADE)
+ button("Cancel",x+328,y+337,144,44,setup_ui)
+ handicap_save=button("Save handicaps",x+484,y+337,170,44,save_handicaps,true)
+ handicap_update_feedback()
 
 func start_setup():
+ if not apply_map_seed():return
  save_profile()
  match match_mode():
   0:play(false,false)
@@ -1635,8 +2004,8 @@ func start_setup():
 func room_options(t):
  return {"map":int(t.map),"size":int(t.size),"mode":int(t.mode),"level":int(t.level),
   "resources":int(t.resources),"era":int(t.era),"pop":POPS[clampi(int(t.pop),0,POPS.size()-1)],
-  "victory":VICTORY_KEYS[clampi(int(t.victory),0,2)],"minutes":MINUTES[clampi(int(t.minutes),0,MINUTES.size()-1)],
-  "reveal":int(t.reveal),"speed":int(t.speed)+1,"cheats":bool(t.cheats),
+  "victory":VICTORY_KEYS[clampi(int(t.victory),0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(int(t.minutes),0,MINUTES.size()-1)],
+  "reveal":int(t.reveal),"speed":int(t.speed)+1,"cheats":bool(t.cheats) and (int(t.victory)!=PROSPERITY or int(t.mode) in OBJECTIVE_MODES.values()),
   "seats":t.seats.map(func(s):return {"civ":int(s.civ),"color":int(s.color),"team":int(s.team),"bot":bool(s.bot)})}
 # And back: the room's settings as its lobby service last had them.
 func read_table():
@@ -1668,16 +2037,18 @@ func host_room():
  lobby_ui()
 
 func request_preview():
- var map=0 if match_mode()==3 else int(rules().map)
+ var map=0 if fixed_match() else int(rules().map)
  # A room of one still shows where a second player would start.
  var teams=seat_teams()
  while teams.size()<2:teams.append(0)
- ask_preview(map,2 if fixed_match() else int(rules().size),teams)
-func ask_preview(map,map_size,teams):
- var key="%d/%d/%d/%s"%[map,map_size,teams.size(),str(teams)]
+ ask_preview(map,2 if fixed_match() else int(rules().size),teams,local_map_seed() if page=="setup" else -1)
+func ask_preview(map,map_size,teams,seed=-1):
+ var key="%d/%d/%d/%s/%d"%[map,map_size,teams.size(),str(teams),seed]
  if key==preview_key:return
  preview_key=key
- send({"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams})
+ var packet={"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams}
+ if seed>=0:packet.seed=seed
+ send(packet)
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
  var terrain_style=Ground.style(p,terrain_surface)
@@ -1731,7 +2102,8 @@ func draw_match_lobby():
  var r=side_panel()
  var colors=rows().map(func(i):return rules().seats[i].color)
  draw_seats(colors)
- draw_preview(Rect2(r.position.x,r.position.y+56,r.size.x,settings_top()-r.position.y-62),colors)
+ var top=90 if local_seed_control() else 56
+ draw_preview(Rect2(r.position.x,r.position.y+top,r.size.x,settings_top()-r.position.y-top-6),colors)
 
 func draw_home():
  # A hanging banner behind the menu column, AOE style.
@@ -1771,6 +2143,8 @@ func draw_home():
 
 func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
+ var local_count=seat_count()
+ var seed=local_map_seed() if page=="setup" else -1
  clear()
  page="loading"
  started=Time.get_ticks_msec()
@@ -1778,10 +2152,15 @@ func play(city,stress,conquest=false,front=false,mode=0):
  ensure_seats()
  var options={"name":profile.name,"civ":profile.civ,"map":profile.map,"count":profile.count,"level":profile.level,
   "size":profile.size,"resources":profile.resources,"era":profile.era,"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
-  "victory":VICTORY_KEYS[clampi(profile.victory,0,2)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
-  "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god)}
+  "victory":VICTORY_KEYS[clampi(profile.victory,0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
+  "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
+ if seed>=0:options.seed=seed
  # Seat nations and colours come only from the setup screen.
- if from_setup:options.seats=profile.seats.slice(0,seat_count())
+ if from_setup:
+  options.seats=profile.seats.slice(0,local_count)
+  if not city and not stress and not front and mode!=DEATH_MATCH:
+   var rates=SeatResources.ordered(profile.seatResources,options.seats)
+   if rates.any(func(v):return v!=SeatResources.NORMAL):options.handicaps=rates
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true
@@ -2052,7 +2431,7 @@ func talk_line(entry):
  if not entry is Dictionary:return str(entry)
  var names={"map":func(v):return "Map to "+db.maps[int(v)],"size":func(v):return "Map size to "+SIZES[int(v)],"mode":func(v):return "Game mode to "+MODES[int(v)],
   "level":func(v):return "Difficulty to "+LEVELS[int(v)],"resources":func(v):return "Resources to "+PLENTY[int(v)],"era":func(v):return "Starting era to "+ERAS[int(v)],
-  "pop":func(v):return "Population limit to %d"%int(v),"victory":func(v):return "Victory to "+VICTORY[maxi(0,VICTORY_KEYS.find(str(v)))],"minutes":func(v):return "Time limit to %d minutes"%int(v),
+  "pop":func(v):return "Population limit to %d"%int(v),"victory":func(v):return "Victory to "+VICTORY[maxi(0,VICTORY_KEYS.find(str(v)))],"minutes":func(v):return "Prosperity goal to "+PROSPERITY_GOALS[maxi(0,MINUTES.find(int(v)))] if entry.set.get("victory",VICTORY_KEYS[clampi(int(table.get("victory",0)),0,VICTORY_KEYS.size()-1)])=="prosperity" else "Time limit to %d minutes"%int(v),
   "reveal":func(v):return "Reveal map to "+REVEAL[int(v)],"speed":func(v):return "Game speed to "+SPEEDS[int(v)-1],"cheats":func(v):return "Allow Cheats to "+("on" if v else "off")}
  var said=[]
  for k in names:
@@ -2460,6 +2839,12 @@ func result_title():
  if state.win==-1:return "Eliminated"
  return "Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
 func result_note():
+ var race=state.get("prosperity",{})
+ if race.get("decided",false):
+  var side=race.sides.filter(func(a):return int(a.seat)==int(race.winner))
+  if side:
+   return "Prosperity: %s of %s earned%s"%[Results.side_value(side[0].earned),Results.side_value(side[0].goal)," • tied; lower active seat won" if race.tied else " • economic goal reached"]
+ if race and state.win!=-1:return "No side survived the Prosperity race." if state.win==-2 else "The last surviving side won the Prosperity race."
  if state.get("wonder",{}).get("decided",false):
   if state.win==-2:return "Opposing Wonders reached the finish together."
   return "A Wonder survived for five minutes." if state.wonder.hold else "A Wonder was completed."
@@ -2489,7 +2874,9 @@ func refresh():
  if showing_menu:
   var x=size.x/2-154
   var y=size.y/2-110
-  label("Command menu",x,y,318,46,27,GOLD)
+  label("Command menu",x,y,318,38,27,GOLD)
+  if not session.online and session.has("seed"):
+   button("Map seed: %d · Copy"%int(session.seed),x,y+40,308,22,func():DisplayServer.clipboard_set(str(int(session.seed))))
   button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
   button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;desk.cue.reset();save_profile();refresh())
   button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
@@ -2509,7 +2896,7 @@ func refresh():
   return
  if chatting:
   var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),114 if desk.channel else 120)
-  chat.placeholder_text="Team only   ·   Enter to send" if desk.channel else "All players   ·   /god toggles God mode for you   ·   Shift+Enter opens team chat" if session.online and session.get("cheats",false) else "All players   ·   Shift+Enter opens team chat" if session.online else "Solo chat   ·   /god toggles resources and vision"
+  chat.placeholder_text="Team only   ·   Enter to send" if desk.channel else "All players   ·   /god toggles God mode for you   ·   Shift+Enter opens team chat" if session.online and session.get("cheats",false) else "All players   ·   Shift+Enter opens team chat" if session.online else "Solo chat   ·   God mode disabled for Prosperity" if session.get("victory","")=="prosperity" else "Solo chat   ·   /god toggles resources and vision"
   if desk.channel:chat.add_theme_color_override("font_color",Color("88e2b9"))
   chat.caret_column=match_msg.length()
   chat.text_changed.connect(func(text):match_msg=text)
@@ -2739,6 +3126,9 @@ func order(pt,id):
  attack=false
 func _unhandled_input(e):
  if is_instance_valid(guide):return
+ if page=="share_setup":
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
+  return
  if e is InputEventKey and e.pressed and not e.echo:
   if e.keycode==KEY_F11:
    get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -2755,6 +3145,7 @@ func _unhandled_input(e):
    if in_room():leave_room()
    else:leave()
    return
+  if page in ["presets","handicaps"] and e.keycode==KEY_ESCAPE:setup_ui();return
   if page in ["setup","options"] and e.keycode==KEY_ESCAPE:save_profile();home();return
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
@@ -3137,7 +3528,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading","setup","options"]:
+ if page in ["home","lobby","loading","setup","options","presets","share_setup","handicaps"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
@@ -3149,6 +3540,12 @@ func paint():
   elif page=="lobby":
    box(0,0,size.x,size.y,Color("050b12c0"))
    lobby_panel(Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM))
+  elif page in ["presets","share_setup"]:
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   lobby_panel(Rect2(size.x*.5-406,size.y*.5-244,812,488))
+  elif page=="handicaps":
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   lobby_panel(Rect2(size.x*.5-340,size.y*.5-200,680,400))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
    var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)

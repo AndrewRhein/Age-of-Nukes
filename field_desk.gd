@@ -1,4 +1,5 @@
 extends RefCounted
+const WorkerBoard=preload("res://worker_board.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const INK=Color("0c1922fa")
@@ -18,6 +19,10 @@ var objective_area=Rect2()
 var g
 var cue=preload("res://field_sound.gd").new()
 var latest=-1
+var worker_source=null
+var worker_seat=-1
+var worker_groups=[]
+var worker_cursor={}
 
 func _init(game):g=game
 func reset():
@@ -27,9 +32,16 @@ func reset():
  latest=-1
  regions.clear()
  objective_area=Rect2()
+ worker_source=null
+ worker_seat=-1
+ worker_groups.clear()
+ worker_cursor.clear()
  cue.reset()
 
 func receive(packet,previous):
+ if page=="workers" and (packet.get("dead",false) or packet.get("report",[])):
+  worker_source=null
+  worker_groups.clear()
  if packet.get("report",[]) and not previous.get("report",[]) and not g.watch.on():
   regions.clear()
   page="results"
@@ -66,7 +78,14 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
+ if mode=="workers" and not workers_available():return
+ if mode=="workers" and page!="workers":
+  g.set_place("")
+  worker_source=null
  page="" if mode==page else mode
+ if page!="workers":
+  worker_source=null
+  worker_groups.clear()
  g.ui.visible=not (g.over() and page!="")
  regions.clear()
  g.dragging=false
@@ -77,7 +96,13 @@ func toggle(mode):
  if g.deck.tree_open:g.deck.toggle_tree()
  cue.play(g,"order")
 
+func workers_available():
+ return not g.watch.on() and not g.over()
+
 func key(e):
+ if e.keycode==KEY_B and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
+  if workers_available():toggle("workers")
+  return true
  if e.keycode==KEY_ESCAPE and page:
   toggle(page)
   return true
@@ -86,6 +111,13 @@ func key(e):
   return true
  if e.keycode==KEY_F1 and not g.over():
   toggle("help")
+  return true
+ if page=="workers":
+  if not e.ctrl_pressed and not e.alt_pressed:
+   for code in [e.physical_keycode,e.keycode]:
+    if code>=KEY_0 and code<=KEY_9:
+     choose_workers(posmod(code-KEY_1,10),e.shift_pressed)
+     break
   return true
  if page:return true
  if e.keycode==KEY_F6 and not g.deck.tree_open:
@@ -121,6 +153,8 @@ func mouse(e):
    var action=item[1]
    match action[0]:
     "page":toggle(action[1])
+    "worker_select":choose_workers(int(action[1]),false)
+    "worker_locate":choose_workers(int(action[1]),true)
     "details":g.show_results(0)
     "chart":chart=action[1]
     "jump":jump(action[1])
@@ -141,6 +175,13 @@ func button(r,text,action,active=false,font_size=13):
  g.hud.draw_rect(r,GOLD if hot or active else LINE,false,1.)
  g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,GOLD if hot or active else TEXT)
 
+func race_percent(seat):
+ if not g.state.has("prosperity") or seat<0 or seat>=g.session.allies.size():return 0
+ var key=g.session.allies[seat]
+ for side in g.state.prosperity.sides:
+  if side.key==key:return int(side.percent)
+ return 0
+
 func objective():
  match g.session.get("victory","conquest"):
   "regicide":return "Protect command tank  ·  Ctrl+H"
@@ -148,6 +189,7 @@ func objective():
   "wonder":return "Wonder Race  ·  Ctrl+H"
   "defend":return "Defend the Wonder  ·  Ctrl+H"
   "hq":return "Protect HQ or town center"
+  "prosperity":return "Race %d%%  ·  lead %d%%"%[race_percent(int(g.session.seat)),int(g.state.get("prosperity",{}).get("leaderPercent",0))]
   "time":
    var left=ceili(maxf(0,g.session.limit-g.state.tick)/10.)
    return "Investment  ·  %02d:%02d left"%[left/60,left%60]
@@ -157,6 +199,7 @@ func victory_help():
  var key=g.session.get("victory","conquest")
  if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
  match key:
+  "prosperity":return "Earn income per starting team seat. Gifts, swaps, relief and starting stock don’t count. Last side can also win."
   "time":return "Allies pool unit and building costs. Unspent reserves don’t count. Lowest active seat breaks ties."
   "hq":return "Keep a headquarters or a finished town center standing."
  return "Protect your last finished unit producer. If HQ falls, press H to find a surviving producer."
@@ -173,7 +216,7 @@ func draw_remaining_objective(banner):
  elif g.state.has("wonder"):
   if g.state.wonder.sites:button(r,g.wonder_status(),["objective"],false,14)
   else:label("No active Wonder",r.position.x,r.position.y+21,r.size.x,DIM)
- elif g.session.get("victory")=="time":
+ elif g.session.get("victory") in ["time","prosperity"]:
   label(objective(),r.position.x,r.position.y+21,r.size.x,GOLD)
 
 const ALERT_TOP=79
@@ -247,7 +290,76 @@ func draw():
   label("%ds"%int(age/10.),x+257,y+19,30,DIM,12)
   y+=ALERT_STEP
 
+# Keep a cached summary only for this snapshot's dictionary. A click
+# classifies fresh authoritative rows again, so a delayed draw never selects
+# an old assignment, an enemy, or a worker that has left the map.
+func current_workers():
+ if not is_same(worker_source,g.units) or worker_seat!=int(g.session.seat):
+  worker_source=g.units
+  worker_seat=int(g.session.seat)
+  worker_groups=WorkerBoard.collect(g.units,worker_seat)
+ return worker_groups
+
+func choose_workers(category,locate):
+ if page!="workers" or not workers_available():return
+ if category<0 or category>WorkerBoard.ALL:return
+ var rows=WorkerBoard.collect(g.units,int(g.session.seat))[category]
+ if not rows:
+  worker_source=null
+  return
+ if locate:
+  var id=g.deck.choose_next(rows,worker_cursor.get(category,0))
+  worker_cursor[category]=id
+  toggle("workers")
+  g.deck.focus_id(id)
+ else:
+  toggle("workers")
+  g.set_place("")
+  g.selected=rows.map(func(u):return int(u[0]))
+  g.refresh()
+
+func worker_panel():
+ if not workers_available():
+  page=""
+  worker_source=null
+  worker_groups.clear()
+  return
+ var groups=current_workers()
+ var w=minf(874.,g.size.x-32.)
+ var height=356.
+ var x=floorf((g.size.x-w)*.5)
+ var y=floorf((g.size.y-height)*.5)
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(x,y,w,height,INK)
+ g.hud.draw_rect(Rect2(x,y,w,height),LINE,false,1.)
+ g.box(x,y,w,2,GOLD)
+ x+=18
+ w-=36
+ label("Workforce",x,y+37,230,GOLD,27,TITLE)
+ label("%d workers on the map"%groups[WorkerBoard.ALL].size(),x+220,y+33,w-350,TEXT,16)
+ button(Rect2(x+w-120,y+12,120,28),"Close Esc",["page","workers"])
+ label("Select a group with 1–0; Shift+number or Locate cycles one worker.",x,y+63,w,TEXT,14)
+ label("Assignments include travel to a resource. Transported workers are not on the map.",x,y+85,w,DIM,13)
+ var col=(w-12.)/2.
+ for i in WorkerBoard.LABELS.size():
+  var xx=x+(i%2)*(col+12.)
+  var yy=y+99+floori(i/2.)*42
+  g.box(xx,yy,col,37,Color("172c37") if i<6 else Color("10222c"))
+  label("%d  %s"%[(i+1)%10,WorkerBoard.LABELS[i]],xx+8,yy+24,col-204,TEXT,14)
+  var count=groups[i].size()
+  label(str(count),xx+col-199,yy+24,41,GOLD if count else DIM,15)
+  if count:
+   button(Rect2(xx+col-151,yy+5,68,27),"Select",["worker_select",i])
+   button(Rect2(xx+col-78,yy+5,71,27),"Locate",["worker_locate",i])
+  else:label("—",xx+col-137,yy+24,113,DIM)
+ if groups[WorkerBoard.ALL]:
+  button(Rect2(x,y+318,155,26),"Select all field workers",["worker_select",WorkerBoard.ALL],false,12)
+ label("Local view only • Ctrl+B or Esc closes",x+172,y+336,w-172,DIM,13)
+
 func panel():
+ if page=="workers":
+  worker_panel()
+  return
  var report=page=="results"
  var n=g.session.players.size()
  var w=940
@@ -282,7 +394,7 @@ func panel():
   help(x,y+61)
   return
  var cols=[201,305,373,443,513,588,660,739,822]
- var heads=["Commander","Outcome","Kills","Lost","Sites","Damage","Peak","Earned","Spent","ICBM / ABM"] if report else ["Commander","Side","Status","Population","Producers","Send supplies to an ally"]
+ var heads=["Commander","Outcome","Kills","Lost","Sites","Damage","Peak","Earned","Spent","ICBM / ABM"] if report else ["Commander","Side","Status","Population","Race progress" if g.state.has("prosperity") else "Producers","Send supplies to an ally"]
  var offsets=[0]+cols if report else [0,201,295,387,490,581]
  for j in heads.size():label(heads[j],x+offsets[j],y+68,142,DIM,12)
  var rows=g.state.get("statusRows",[])
@@ -306,14 +418,21 @@ func panel():
    label("Out" if row[0] else "Active",x+295,sy+17,85,DIM if row[0] else TEXT,13)
    if row.size()>1:
     label("%d / %d"%[row[1],row[2]],x+387,sy+17,99,TEXT,13)
-    label(row[3],x+490,sy+17,74,TEXT,13)
+    if not g.state.has("prosperity"):label(row[3],x+490,sy+17,74,TEXT,13)
     if i!=int(g.session.seat) and not row[0] and not g.over() and not g.watch.on():
      for j in 5:button(Rect2(x+581+j*63,sy+1,61,21),g.db.res[j],["give",i,j])
+   if g.state.has("prosperity"):label("%d%%"%race_percent(i),x+490,sy+17,86,GOLD if not row[0] else DIM,13)
  var bottom=y+79+24*n
  if report:
   graph(x,bottom)
  else:
   var hint=g.state.get("note","")
+  if not hint and g.state.has("prosperity"):
+   var key=g.session.allies[int(g.session.seat)]
+   for side in g.state.prosperity.sides:
+    if side.key==key:
+     hint="Your side earned %d / %d points. Lead %d%%. Select allies' supplies to transfer them; transfers do not count."%[floori(side.earned),int(side.goal),int(g.state.prosperity.leaderPercent)]
+     break
   label(hint if hint else "Send 100 with a click or 500 with Shift-click.    •    Enter for all chat   /   Shift+Enter for allies",x,bottom+26,882,GOLD)
   label("Alt + left click   Attack     /     Alt + right click   Defend     /     Alt + Shift + click   Help     /     F4   Latest attack",x,bottom+52,885,TEXT)
 
@@ -339,7 +458,7 @@ func graph(x,y):
 func help(x,y):
  var lines=[
   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
-  ["FIND","H finds HQ. I cycles idle workers, Shift+I selects all. Ctrl+I finds blocked routes. F7 finds your hero."],
+  ["FIND","H HQ • I idle worker • Shift+I all idle • Ctrl+I blocked • Ctrl+B workforce • F7 hero."],
   ["GROUPS","Ctrl + number saves a group. Tap the number twice to center. G selects your army."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],

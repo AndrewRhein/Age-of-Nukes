@@ -1,3 +1,4 @@
+import {earn as earnProsperity} from './prosperity.mjs'
 import {trait} from './doctrine.mjs'
 
 // Each town center can commission one local civilian service wing. This
@@ -73,6 +74,7 @@ export function delivery(w,p,u,resource,amount){
  if(earned){
   p.stock[4]+=earned
   p.record.income+=earned
+  earnProsperity(w,p.id,earned)
   w.results?.earn(p.id,4,earned)
   d.earned+=earned
  }
