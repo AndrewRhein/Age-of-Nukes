@@ -9,6 +9,7 @@ const GOLD=Color("efcf91")
 const BRASS=Color("a28a5c")
 const BLACK=Color("0e1517")
 const IVORY=Color("f4ecda")
+const HealthDisplay=preload("res://health_display.gd")
 const GREEN=Color("6dbf52")
 const RED=Color("a33023")
 const OUT=Color("ffc080")
@@ -225,6 +226,10 @@ func bar(r,v,base=Color("602d21"),fill=GREEN):
  if inner.size.x>0:
   box(inner,fill)
   rect(inner.position.x,inner.position.y,inner.size.x,1,fill.lightened(.25))
+func health_bar(r,v,base=Color("602d21"),fill=GREEN):
+ if g.get("high_contrast_health")==true:
+  bar(r,v,HealthDisplay.EMPTY,HealthDisplay.FILL)
+ else:bar(r,v,base,fill)
 func pressable(r,cmd,info,enabled=true):
  buttons.append([r,cmd,info,enabled])
  if r.has_point(g.mouse):
@@ -912,7 +917,7 @@ func single(u):
  else:icon(u[1],r.grow(-4),civ)
  var hp=squad.hp if squad else u[7]
  var capacity=squad.max if squad else u[8]
- bar(Rect2(x,y+135,86,7),float(hp)/capacity,Color("943424"),GREEN)
+ health_bar(Rect2(x,y+135,86,7),float(hp)/capacity,Color("943424"),GREEN)
  center("%d / %d"%[hp,capacity],x-4,y+158,94,12)
  txt(title,x,y+36,23,INK,detail-x-5,TITLE)
  var col=x+98
@@ -1165,7 +1170,7 @@ func formation():
   var over=pressable(r,["select",int(u[0])],["info","Rifle squad" if squad else g.unit_name(u),info])
   frame(r,over)
   icon(u[1],r.grow(-2))
-  bar(Rect2(r.position.x+1,r.end.y-5,36,5),float(hp)/capacity)
+  health_bar(Rect2(r.position.x+1,r.end.y-5,36,5),float(hp)/capacity)
   if squad:
    rect(r.end.x-18,r.position.y,18,15,BLACK)
    center(str(squad.count),r.end.x-18,r.position.y+12,18,11,GOLD)
@@ -1269,7 +1274,7 @@ func tooltip(fields):
    var yy=y+42+row*j
    icon(a[0],Rect2(x+12,yy,row-3,row-3))
    txt(name_for(a[0]),x+52,yy+22,13,IVORY,149)
-   if a.size()>=7:bar(Rect2(x+52,yy+25,140,3),float(a[5])/maxf(1.,a[6]),BLACK,GOLD)
+   if a.size()>=7:health_bar(Rect2(x+52,yy+25,140,3),float(a[5])/maxf(1.,a[6]),BLACK,GOLD)
    txt(a[1].capitalize(),x+203,yy+22,12,GOLD,93)
    right("%ds"%ceili((a[2] if a[1]=="servicing" else a[3])*.1),x+298,yy+22,64,13,IVORY)
   return
@@ -1635,7 +1640,7 @@ func hero_card(rectangle):
  var width=rectangle.size.x-30
  center("F7",text_x,rectangle.position.y+12,width,10,IVORY)
  center(caption,text_x,rectangle.position.y+23,width,10,color)
- if health:bar(Rect2(rectangle.position+Vector2(3,25),Vector2(rectangle.size.x-6,4)),float(info.hp)/maxf(1.,info.max))
+ if health:health_bar(Rect2(rectangle.position+Vector2(3,25),Vector2(rectangle.size.x-6,4)),float(info.hp)/maxf(1.,info.max))
 
 func focus_hero():
  if not hero_card_available():return false

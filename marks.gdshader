@@ -4,6 +4,7 @@ render_mode unshaded,cull_disabled,depth_test_disabled,depth_draw_never,skip_ver
 // Custom: health left, 1 ring + 2 armor + 4 not ours, owner, unused.
 #include "res://crowd.gdshaderinc"
 global uniform float view_zoom;
+global uniform bool high_contrast_health;
 uniform vec3 colors[12];
 varying vec2 px;
 varying flat vec3 look;
@@ -17,7 +18,7 @@ void vertex(){
  team=colors[int(INSTANCE_CUSTOM.b+.5)];
  bool armor=mod(floor(flags/2.),2.)>.5;
  // Bar width, bar height over the feet, ring radius.
- look=vec3(clamp(23.*view_zoom,19.,97.),(armor?1.05:.86)*24.49*view_zoom+4.,view_zoom*(armor?23.:10.));
+ look=vec3(clamp(23.*view_zoom,19.,97.),(armor?1.05:.86)*24.49*view_zoom+(high_contrast_health?6.:4.),view_zoom*(armor?23.:10.));
  vec4 clip=PROJECTION_MATRIX*VIEW_MATRIX*vec4(step_place(MODEL_MATRIX,t),1.);
  // Which way is up differs between drawing to the window and to a texture.
  vec2 way=vec2(1.,-sign(PROJECTION_MATRIX[1].y));
@@ -33,11 +34,15 @@ void fragment(){
   c=vec4(1.,1.,.953,.88*(1.-smoothstep(.5,1.6,d)));
  }
  vec2 b=px-vec2(-floor(look.x*.5),-floor(look.y));
- if(b.x>=-1.&&b.y>=-1.&&b.x<look.x+1.&&b.y<3.){
+ float height=high_contrast_health?4.:2.;
+ // Keep the thicker bar above, rather than lower on top of the model.
+ if(b.x>=-1.&&b.y>=-1.&&b.x<look.x+1.&&b.y<height+1.){
   c=vec4(.075,.094,.078,1.);
-  if(b.x>=0.&&b.y>=0.&&b.x<look.x&&b.y<2.)c.rgb=b.x<look.x*share?vec3(.349,.831,.302):vec3(.796,.231,.2);
+  vec3 fill=high_contrast_health?vec3(.616,.937,1.):vec3(.349,.831,.302);
+  vec3 empty=high_contrast_health?vec3(.380,.224,.114):vec3(.796,.231,.2);
+  if(b.x>=0.&&b.y>=0.&&b.x<look.x&&b.y<height)c.rgb=b.x<look.x*share?fill:empty;
  }
- if(flags>3.5&&b.x>=-4.&&b.x<-1.&&b.y>=-1.&&b.y<3.)c=vec4(team,1.);
+ if(flags>3.5&&b.x>=-4.&&b.x<-1.&&b.y>=-1.&&b.y<height+1.)c=vec4(team,1.);
  if(c.a<.01)discard;
  ALBEDO=c.rgb;
  ALPHA=c.a;
