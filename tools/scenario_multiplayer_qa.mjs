@@ -613,6 +613,11 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
    const groups=s.units.filter(u=>u[4]!==null).map(u=>[u[0],u[4]])
    assert.deepEqual(reference.authoredUnits.filter(u=>u[6]!==null).map(u=>[u[0],u[6]]),groups,'Actual native exported group identity absent in backend preview')
   }
+  if(s.version>=4){
+   assert.deepEqual(reference.authoredSites.map(u=>[u[0],u[1],u[2],u[3],u[6]]),s.sites,'Actual native V4 site orientation absent in backend preview')
+   assert.deepEqual(reference.authoredBerths.map(u=>u.slice(0,4)),s.berths,'Actual native V4 ready facility placements absent in backend preview')
+   assert(reference.authoredBerths.every(u=>['inside-ready','at-helipad'].includes(u[7])))
+  }
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
   await awaitConfirmations(r)
@@ -633,8 +638,16 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
   assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
   if(s.version>=2&&s.triggers){
    const reports=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=5&&v.scenarioObjectives,'native trigger report')))
-   assert(reports[0].scenarioObjectives.objectives.some(o=>o.id==='arrival'&&o.completedAt===1));assert(!reports[1].scenarioObjectives.objectives.some(o=>o.id==='arrival'))
-   for(const v of reports)assert(v.scenarioObjectives.objectives.some(o=>o.id==='done'&&o.completedAt===5))
+   // Privacy depends on the canonical audience, not fixed fixture IDs;
+   // original native V2/V3 objective fixtures also retain their timed assertions.
+   for(let seat=0;seat<reports.length;seat++){
+    const visible=s.triggers.objectives.filter(o=>o.audience==='all'||o.audience===seat).map(o=>o.id)
+    assert.deepEqual(reports[seat].scenarioObjectives.objectives.map(o=>o.id),visible)
+   }
+   if(s.triggers.objectives.some(o=>o.id==='arrival'&&o.audience===0)&&s.triggers.objectives.some(o=>o.id==='done'&&o.audience==='all')){
+    assert(reports[0].scenarioObjectives.objectives.some(o=>o.id==='arrival'&&o.completedAt===1))
+    for(const v of reports)assert(v.scenarioObjectives.objectives.some(o=>o.id==='done'&&o.completedAt===5))
+   }
   }
   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'native host digest'),first(p.guest,v=>v.digest&&v.at===80,'native guest digest')])
   assert.equal(da.digest,db.digest)
