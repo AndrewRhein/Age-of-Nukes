@@ -57,7 +57,7 @@ func begin_shape(tile):
  if not editor.can_shape() or not model.in_bounds(tile):return
  shape_dragging=true;shape_start=tile;shape_end=Vector2i(-1,-1);shape_capture=shape_signature()
  update_shape(tile)
- editor.set_notice("Shape preview only · release inside the map to apply; Esc cancels.",GOLD)
+ editor.set_notice("Shape preview only · requested tiles; protected tiles skipped. Release inside map; Esc cancels.",GOLD)
 func update_shape(tile):
  if not shape_dragging or tile==shape_end:return
  shape_end=tile

@@ -343,7 +343,7 @@ func build_sidebar():
    brush_size_picker=OptionButton.new();brush_size_picker.fit_to_longest_item=false;sidebar_items.add_child(brush_size_picker)
    for n in [1,3,5,7,9,11]:brush_size_picker.add_item("%d × %d tiles"%[n,n])
    brush_size_picker.select([1,3,5,7,9,11].find(brush_size));brush_size_picker.item_selected.connect(func(i):map_canvas.cancel_shape();brush_size=[1,3,5,7,9,11][i];map_canvas.queue_redraw())
-   fill_button=CheckButton.new();fill_button.text="Fill connected terrain";sidebar_items.add_child(fill_button);fill_button.set_pressed_no_signal(fill_mode);fill_button.tooltip_text="Fill only the connected terrain class from a validated current preview. Bounded to 65,536 authored cells."
+   fill_button=CheckButton.new();fill_button.text="Fill connected terrain";sidebar_items.add_child(fill_button);fill_button.set_pressed_no_signal(fill_mode);fill_button.tooltip_text="Fill only the connected terrain class from a validated current preview. Bounded to the current file format’s terrain limit."
    fill_button.toggled.connect(func(v):
     if v:set_shape("freehand")
     fill_mode=v;refresh_brushes();map_canvas.queue_redraw())
@@ -901,7 +901,7 @@ func set_shape(kind):
  if kind not in Shapes.MODES or draft_locked():return
  map_canvas.cancel_shape()
  shape_tool=kind if kind=="freehand" or not shape_brush().is_empty() else "freehand"
- if shape_tool!="freehand":fill_mode=false
+ fill_mode=false
  refresh_brushes();map_canvas.queue_redraw()
 func can_shape():
  return shape_tool!="freehand" and can_paint() and is_valid() and model.edit_mask.size()==model.n*model.n
@@ -920,6 +920,7 @@ func refresh_brushes():
   if shape_picker.selected!=Shapes.MODES.find(shape_tool):shape_picker.select(Shapes.MODES.find(shape_tool))
  if is_instance_valid(shape_hint):
   if shape_brush().is_empty():shape_hint.text="Shapes require land/water or Terrain-only erasure."
+  elif fill_mode:shape_hint.text="Connected fill is active. B returns to freehand."
   elif shape_tool=="freehand":shape_hint.text="Freehand: continuous strokes. Choose a shape for precise layouts."
   elif not is_valid():shape_hint.text="Validate this draft before drawing the next shape."
   elif shape_tool=="rectangle":shape_hint.text="Drag inclusive tile corners. Brush width does not affect filled rectangles."
