@@ -61,6 +61,7 @@ func run():
  g.profile.speed=1
  g.profile.map_seed="0"
  g.profile.seatResources={"0":25,"11":400}
+ g.profile.aiTargets={"0":50,"11":500}
  g.ensure_seats()
  for i in 12:g.profile.seats[i].team=i%6+1
  g.profile.seats[3].civ=0
@@ -70,7 +71,7 @@ func run():
  check("Private commander" not in code and "snow" not in code and "high_contrast" not in code,"Personal identity or preferences exported")
  var valid=decode(g,code)
  check(valid.ok and valid.missing.is_empty(),"Valid code must decode")
- for k in Presets.KEYS+["god","seats","map_seed","seatResources"]:check(valid.settings[k]==original[k],"Roundtrip setting: "+k)
+ for k in Presets.KEYS+["god","seats","map_seed","seatResources","aiTargets"]:check(valid.settings[k]==original[k],"Roundtrip setting: "+k)
  var packet=JSON.parse_string(code)
  check(packet.version==1 and packet.setup.civ_name=="custom:custom-c" and packet.setup.seats[0].nation_name=="custom:custom-c","Stable custom identity and version")
  check(not decode(g,"{not json").ok and not decode(g,"").ok and not decode(g,"x".repeat(Share.MAX_CODE_LENGTH+1)).ok,"Malformed, blank and oversized codes rejected")
@@ -141,17 +142,17 @@ func run():
  check(g.messages.size()==sent and g.page=="share_setup","Gameplay shortcuts blocked during editing")
  # A valid import replaces only the setup, not identity/display or watch mode.
  g.profile.name="Other commander"
- g.profile.map=0;g.profile.civ=1;g.profile.count=2;g.profile.map_seed="42";g.profile.seatResources={"1":300}
+ g.profile.map=0;g.profile.civ=1;g.profile.count=2;g.profile.map_seed="42";g.profile.seatResources={"1":300};g.profile.aiTargets={"1":200}
  g.watching=true
  set_code(g,code)
  press(g,"Validate code")
  press(g,"Apply setup")
  check(g.page=="setup" and g.viewer() and g.profile.name=="Other commander" and g.high_contrast_health and g.terrain_surface=="snow","Import preserves identity, display and viewer mode")
- for k in Presets.KEYS+["god","seats","map_seed","seatResources"]:check(g.profile[k]==original[k],"Imported setup "+k)
+ for k in Presets.KEYS+["god","seats","map_seed","seatResources","aiTargets"]:check(g.profile[k]==original[k],"Imported setup "+k)
  check(g.messages.back().op=="preview" and g.messages.back().seed==0 and g.messages.back().map==1 and g.messages.back().count==12,"Imported setup drives actual preview with seed zero")
  g.start_setup()
  var launch=g.messages.back()
- check(launch.op=="solo" and launch.watch and launch.seed==0 and launch.map==1 and launch.count==12 and launch.seats==original.seats and launch.victory=="prosperity" and launch.minutes==90 and not launch.god and launch.handicaps==[25,100,100,100,100,100,100,100,100,100,100,400],"Imported setup drives actual watched race launch with goal and God restriction")
+ check(launch.op=="solo" and launch.watch and launch.seed==0 and launch.map==1 and launch.count==12 and launch.seats==original.seats and launch.victory=="prosperity" and launch.minutes==90 and not launch.god and launch.handicaps==[25,100,100,100,100,100,100,100,100,100,100,400] and launch.aiTargets==[50,0,0,0,0,0,0,0,0,0,0,500],"Imported setup drives actual watched race launch with goal and God restriction")
  g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
  set_code(g,random_code);press(g,"Validate code");press(g,"Apply setup")
  check(g.profile.map_seed=="" and g.messages.back().seed==g.local_map_seed(),"Random share draws actual fresh preview seed")
@@ -169,22 +170,22 @@ func run():
  press(g,"Apply setup")
  check(g.profile.mode==g.REGICIDE and g.profile.victory==g.PROSPERITY and g.profile.minutes==4,"Special code preserves hidden normal settings")
  g.start_setup()
- check(g.messages.back().mode==g.REGICIDE and g.messages.back().god and g.messages.back().seed==0 and g.messages.back().handicaps[0]==25 and g.messages.back().handicaps[11]==400,"Imported special launch remains special, preserving allowed handicaps and prior God preference")
+ check(g.messages.back().mode==g.REGICIDE and g.messages.back().god and g.messages.back().seed==0 and g.messages.back().handicaps[0]==25 and g.messages.back().handicaps[11]==400 and g.messages.back().aiTargets[0]==0 and g.messages.back().aiTargets[11]==500,"Imported special launch remains special, preserving allowed handicaps and prior God preference")
  g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
  special.setup.mode=g.DEATH_MATCH
  set_code(g,JSON.stringify(special));press(g,"Validate code")
  check("Handicaps ignored" in g.share_notice,"Fixed-stock mode explains retained but inactive handicaps")
  press(g,"Apply setup")
  g.start_setup()
- check(g.messages.back().mode==g.DEATH_MATCH and not g.messages.back().has("handicaps") and g.profile.seatResources==original.seatResources,"Fixed-stock launch suppresses handicaps without discarding saved values")
+ check(g.messages.back().mode==g.DEATH_MATCH and not g.messages.back().has("handicaps") and g.profile.seatResources==original.seatResources and not g.messages.back().has("aiTargets") and g.profile.aiTargets==original.aiTargets,"Fixed-stock launch suppresses handicaps without discarding saved values")
  g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
  var ordinary=packet.duplicate(true)
- ordinary.setup.victory=2;ordinary.setup.mode=0;ordinary.setup.erase("seatResources")
+ ordinary.setup.victory=2;ordinary.setup.mode=0;ordinary.setup.erase("seatResources");ordinary.setup.erase("aiTargets")
  set_code(g,JSON.stringify(ordinary));press(g,"Validate code")
  check("90 minutes" in g.share_notice and "Prosperity" not in g.share_notice and "resource handicaps" not in g.share_notice,"Ordinary time code does not show race or inactive resource adjustments")
  press(g,"Apply setup")
  g.start_setup()
- check(g.messages.back().victory=="time" and g.messages.back().god and not g.messages.back().has("handicaps") and g.profile.seatResources.is_empty(),"Legacy share clears prior handicaps and restores ordinary victory")
+ check(g.messages.back().victory=="time" and g.messages.back().god and not g.messages.back().has("handicaps") and g.profile.seatResources.is_empty() and g.profile.aiTargets.is_empty() and not g.messages.back().has("aiTargets"),"Legacy share clears prior handicaps and restores ordinary victory")
  g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
  set_code(g,JSON.stringify(copy));press(g,"Validate code")
  check("Missing map/nation" in g.share_notice and not find(g,"Apply setup").disabled,"Missing content warning before explicit apply")

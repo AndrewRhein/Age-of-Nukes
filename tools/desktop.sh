@@ -27,6 +27,9 @@ node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
+node tools/recruitment_test.mjs
+node tools/refund_audit_test.mjs
+node tools/plan_refund_test.mjs
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
 node tools/prosperity_test.mjs
@@ -38,6 +41,7 @@ node tools/tree_test.mjs
 node tools/trade_test.mjs
 node tools/roads_test.mjs
 node tools/market_test.mjs
+node tools/market_restock_test.mjs
 node tools/units_test.mjs
 node tools/doctrine_test.mjs
 node tools/civs_test.mjs
@@ -51,6 +55,7 @@ node tools/strategy_test.mjs
 node tools/lobby_test.mjs
 node tools/map_seed_test.mjs
 node tools/handicaps_test.mjs
+node tools/ai_targets_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
 node tools/balance_test.mjs
@@ -75,6 +80,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/prosperity_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/recruitment_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/districts_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/terrain_preference_test.gd | ^Pass: | no errors
@@ -87,6 +93,7 @@ godot --headless --script tools/motion_test.gd
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/handicap_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/ai_targets_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
 45 godot --headless --script tools/match_presets_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
@@ -105,6 +112,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/production_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/market_restock_panel_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/islands_test.gd | no errors
 35 godot --headless -- --test=strategy | no errors
 35 godot --headless -- --test=strategy --civ=4 | no errors

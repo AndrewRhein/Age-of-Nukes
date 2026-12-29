@@ -1,3 +1,4 @@
+import {planReceipt,assignLineReceipts} from './plan_receipts.mjs'
 // Cardinal bits in clockwise order starting at -Z. Corner meshes have
 // their unrotated arms on -Z and +X. Frames live in tools/kit.mjs.
 export const barrier=k=>k==='wall'||k==='reinforced'||k==='gate'
@@ -294,7 +295,8 @@ function roadQuote(w,i,start,end,n){
 export function buildLine(w,p,workers,k,start,end,queue,n){
  const {route,cost,valid}=lineQuote(w,p.id,k,start,end,n)
  if(!valid)return w.note(p.id,k==='road'?'Check supplies and drag a clear road, up to '+REACH+' tiles.':'Check your supplies and choose a clear wall line.')
- cost.forEach((v,r)=>{p.stock[r]-=v;if(p.record)p.record.spent+=v})
+ const paid=k==='road'?planReceipt(p,cost):cost
+ paid.forEach((v,r)=>{p.stock[r]-=v;if(p.record)p.record.spent+=v})
  let sites
  if(k==='gate'){
   const a=route[0],b=route.at(-1),horizontal=Math.abs(a-b)===GATE-1
@@ -311,5 +313,6 @@ export function buildLine(w,p,workers,k,start,end,queue,n){
   const h=k==='road'?0:.5
   sites=route.map(j=>w.add(p.id,k,j%n+h,Math.floor(j/n)+h,true))
  }
+ if(k==='road')assignLineReceipts(sites,paid)
  w.schedule(workers,sites,queue)
 }

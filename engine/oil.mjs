@@ -5,6 +5,7 @@ import {price,canBuild,types} from './roster.mjs'
 import {access} from './economy.mjs'
 import {trait} from './doctrine.mjs'
 import {REACH,nearest} from './barriers.mjs'
+import {planReceipt,assignLineReceipts} from './plan_receipts.mjs'
 
 export const OIL_STOCK=7200
 const steps=()=>[1,N,-1,-N]
@@ -102,8 +103,10 @@ function install(w,p,units,route,cost,queue){
  const workers=units.filter(u=>canBuild(u,types.pipe))
  if(!workers.length||!w.canSchedule(workers,queue))return
  if(cost.some((v,r)=>p.stock[r]<v))return w.note(p.id,'Insufficient supplies for this pipeline')
- cost.forEach((v,r)=>{p.stock[r]-=v;if(p.record)p.record.spent+=v})
+ const paid=planReceipt(p,cost)
+ paid.forEach((v,r)=>{p.stock[r]-=v;if(p.record)p.record.spent+=v})
  const line=route.map(j=>{const {x,y}=point(j);return w.add(p.id,'pipe',x,y,true)})
+ assignLineReceipts(line,paid)
  w.schedule(workers,line,queue)
 }
 // What a pump draws each second. A spent field still gives a quarter, for good.

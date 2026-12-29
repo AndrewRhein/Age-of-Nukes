@@ -83,6 +83,7 @@ export function begin(w,u,o){
   w.layoutChanged()
  }
  o.plan=false
+ delete o.planPaid
  return true
 }
 
