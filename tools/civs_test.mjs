@@ -16,6 +16,7 @@ function ask(civs,question,packed=false){
   fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,packed?JSON.stringify(Function('return '+text)()):'export default '+text)
  }
  fs.writeFileSync(run,`import {World,types,nations,builtIn,price} from './engine/sim.mjs'
+import {encode as save,decode as restore} from './engine/save.mjs'
 import {spec,offered,banned,doctrine,label} from './engine/doctrine.mjs'
 import {civs,mark} from './engine/civs.mjs'
 import {encode,parse} from './engine/lobby.mjs'
@@ -44,6 +45,44 @@ assert(own.text.some(t=>t.includes('Buccaneer')||t.includes('10% faster')))
 // The copy the installed game fetches is the same civ, and any other rule is another fingerprint.
 assert.equal(ask({pirates},'mark',true),own.mark)
 assert.notEqual(ask({pirates:pirates.replace('speed:10','speed:11')},'mark'),own.mark)
+// Timers from real custom civ percentages aren't necessarily whole ticks.
+// A worker must finish the site on the first labor tick at or beyond its
+// advertised duration, including a save made partway through that timer.
+const builders=`{name:'Builders',bonuses:[{who:'farm',buildTime:-8},{who:'home',buildTime:7}]}`
+const construction=`(()=>{
+ const outcomes=[]
+ for(const [civ,k] of [[9,'farm'],[9,'home'],[3,'home']]){
+  let w=new World({players:[{civ},{civ:3}],seed:301,map:0})
+  w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice()
+  w.ids=Object.fromEntries(w.objs.map(a=>[a.id,a]))
+  w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0)
+  w.reserves.clear();w.layoutChanged();w.players[0].stock.fill(5000);w.recount()
+  const worker=w.add(0,'worker',94.5,100.5)
+  w.recount();w.command(0,{kind:'build',what:k,ids:[worker.id],x:10000,y:10000,target:0})
+  let site=w.owned.at(-1),id=site.id,initial=site.build,labor=0,resumed=false
+  for(let tick=0;tick<600&&site.build;tick++){
+   const before=site.build;w.step()
+   if(site.build<before)labor++
+   if(!resumed&&labor>=100){
+    w=restore(save(w));site=w.ids[id];resumed=true
+   }
+  }
+  w.recount()
+  outcomes.push({civ,k,initial,labor,resumed,remaining:site.build,full:site.hp===site.max,
+   finished:!site.plan&&w.players[0].sites[k]===1,
+   reports:w.players[0].dispatch.filter(a=>a.kind==='built'&&a.k===k).length})
+ }
+ return outcomes
+})()`
+const completed=ask({builders},construction)
+assert(!Number.isInteger(completed[0].initial)&&!Number.isInteger(completed[1].initial))
+for(const site of completed){
+ assert.equal(site.remaining,0,JSON.stringify(site))
+ assert.equal(site.labor,Math.ceil(site.initial),JSON.stringify(site))
+ assert(site.resumed&&site.full&&site.finished&&site.reports===1,JSON.stringify(site))
+}
+assert.deepEqual(ask({builders},construction,true),completed,'installed civ construction diverged')
+
 // More nations than one letter of the old codes could hold still fit a room title.
 const many=Object.fromEntries(Array.from({length:14},(_,i)=>['civ'+String.fromCharCode(97+i),`{name:'Civ ${i}'}`]))
 const crowd=ask(many,`(()=>{const o={map:0,size:1,mode:0,seats:Array.from({length:12},(_,i)=>({civ:(i*7+11)%nations.length,team:i%7,color:i,bot:i>2}))},c=encode(o);return {n:nations.length,before:o.seats.map(s=>s.civ),after:parse(c).seats.map(s=>s.civ),long:c.length}})()`)
