@@ -6,7 +6,7 @@ const GOLD=Color("edc889")
 const LAND=Color("587c46")
 const WATER=Color("22628a")
 const DEEP=Color("133950")
-const RESOURCE_COLORS={"food":Color("d8b64f"),"timber":Color("a66a3b"),"steel":Color("c8d5ed")}
+const RESOURCE_COLORS={"food":Color("d8b64f"),"timber":Color("a66a3b"),"steel":Color("c8d5ed"),"oil":Color("c89c65")}
 var editor
 var model
 var raw=PackedByteArray()
@@ -14,6 +14,10 @@ var base_texture:ImageTexture
 var edit_texture:ImageTexture
 var restricted_terrain:ImageTexture
 var restricted_resources:ImageTexture
+var removable_texture:ImageTexture
+var authored_sites=[]
+var authored_units=[]
+var oil_fields=[]
 var show_mask=true
 var overlay_image:Image
 var nodes=[]
@@ -61,6 +65,7 @@ func color_for(brush):
  return LAND if brush=="land" else WATER if brush=="water" else DEEP if brush=="deep-water" else Color.TRANSPARENT
 func load_preview(packet,bytes):
  raw=bytes;nodes=packet.get("nodes",[]);bases=packet.get("bases",[])
+ authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);oil_fields=packet.get("oilFields",[])
  var edge=int(packet.n)
  var pixels=PackedByteArray();pixels.resize(edge*edge*3)
  # Preserve terrain readability in the overhead editing view, including a
@@ -76,18 +81,24 @@ func load_preview(packet,bytes):
   var at=Vector2i(floori(float(node[0])),floori(float(node[1])))
   if at.x<0 or at.y<0 or at.x>=edge or at.y>=edge:continue
   var r=node[2]
-  var kind=model.RESOURCES[int(r)] if (r is int or r is float) and int(r)>=0 and int(r)<3 else str(r)
+  var kind=model.V2_RESOURCES[int(r)] if (r is int or r is float) and int(r)>=0 and int(r)<4 else str(r)
   if RESOURCE_COLORS.has(kind):img.set_pixelv(at,RESOURCE_COLORS[kind].darkened(.15))
+ for pad in oil_fields:
+  if pad is Array and pad.size()>=2:
+   var at=Vector2i(int(pad[0]),int(pad[1]))
+   if model.in_bounds(at):img.set_pixelv(at,RESOURCE_COLORS.oil)
  base_texture=ImageTexture.create_from_image(img)
  restricted_terrain=mask_texture(model.edit_mask,edge)
  restricted_resources=mask_texture(model.resource_mask,edge)
+ removable_texture=mask_texture(model.removal_mask,edge,true)
  overlay_image=null
  dirty_overlay=true;update_overlay();queue_redraw()
-func mask_texture(mask,edge):
+func mask_texture(mask,edge,removable=false):
  if mask.size()!=edge*edge:return null
  var pixels=PackedByteArray();pixels.resize(edge*edge*4)
  for j in mask.size():
-  if mask[j]==0:pixels[j*4]=201;pixels[j*4+1]=76;pixels[j*4+2]=54;pixels[j*4+3]=75
+  if removable and mask[j]>0:pixels[j*4]=83;pixels[j*4+1]=233;pixels[j*4+2]=213;pixels[j*4+3]=215
+  elif not removable and mask[j]==0:pixels[j*4]=201;pixels[j*4+1]=76;pixels[j*4+2]=54;pixels[j*4+3]=75
  return ImageTexture.create_from_image(Image.create_from_data(edge,edge,false,Image.FORMAT_RGBA8,pixels))
 func update_overlay():
  if model.n<=0:return
@@ -98,10 +109,12 @@ func update_overlay():
   overlay_image.fill(Color.TRANSPARENT)
   for p in model.terrain:model.dirty_points[p]=true
   for p in model.resources:model.dirty_points[p]=true
+  for p in model.removals:model.dirty_points[p]=true
  for p in model.dirty_points:
   if not model.in_bounds(p):continue
   var c=Color.TRANSPARENT
   if model.terrain.has(p):c=Color(color_for(model.terrain[p]),.8)
+  if model.removals.has(p):c=Color("ed746e")
   if model.resources.has(p):c=RESOURCE_COLORS.get(model.resources[p][0],GOLD)
   overlay_image.set_pixelv(p,c)
  model.dirty_points.clear()
@@ -119,8 +132,8 @@ func _draw():
  var src=Rect2((visible.position-r.position)*model.n/r.size.x,visible.size*model.n/r.size.x)
  draw_texture_rect_region(base_texture,visible,src)
  if edit_texture:draw_texture_rect_region(edit_texture,visible,src)
- if show_mask and editor.brush!="erase":
-  var mask=restricted_resources if editor.brush in model.RESOURCES else restricted_terrain
+ if show_mask and editor.brush!="erase" and editor.tab==0 and editor.paint_mode==0:
+  var mask=removable_texture if editor.brush=="remove" else restricted_resources if editor.brush in model.V2_RESOURCES else restricted_terrain
   if mask:draw_texture_rect_region(mask,visible,src)
  draw_rect(visible,Color("7e8f8f"),false,1.)
  var pitch=r.size.x/model.n
@@ -141,16 +154,74 @@ func _draw():
   draw_arc(p,10.,0,TAU,20,Color("f4ead4"),1.5,true)
   var text=str(i+1);var width=FACE.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
   draw_string(FACE,p+Vector2(-width*.5,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("071018"))
- if model.in_bounds(hover_tile) and editor.can_paint():
+ if model.v2():draw_authored(r,pitch)
+ if model.in_bounds(hover_tile) and editor.can_click_map():draw_click_intent(r,pitch)
+ elif model.in_bounds(hover_tile) and editor.can_paint():
   var d=1 if editor.fill_mode else editor.brush_size
   var p=point_at(hover_tile)-Vector2.ONE*pitch*d*.5
-  draw_rect(Rect2(p,Vector2.ONE*pitch*d).intersection(Rect2(Vector2.ZERO,size)),Color(1,.95,.7,.9) if model.paint_allowed(hover_tile,editor.brush) else Color("ff7768"),false,maxf(1.,minf(2.,pitch*.4)))
+  draw_rect(Rect2(p,Vector2.ONE*pitch*d).intersection(Rect2(Vector2.ZERO,size)),Color(1,.95,.7,.9) if model.paint_allowed(hover_tile,editor.active_brush()) else Color("ff7768"),false,maxf(1.,minf(2.,pitch*.4)))
+func actual_point(key,value,layer):
+ var rows=authored_sites if layer=="site" else authored_units
+ if editor.preview_geometry==editor.geometry():
+  for row in rows:
+   if row is Array and row.size()>=6 and int(row[2])==key.x and int(row[3])==key.y and int(row[0])==int(value[0]) and str(row[1])==str(value[1]):return Vector2(float(row[4]),float(row[5]))
+ return Vector2(key)+Vector2.ONE*.5
+func authored_at(tile,layer):
+ var authored=model.sites if layer=="site" else model.units
+ var best=tile;var distance=INF
+ for p in authored:
+  var value=authored[p];var center=actual_point(p,value,layer)
+  var d=editor.g.db.types.get(str(value[1]),{})
+  var half=maxf(.5,float(d.get("size",1))*.5) if layer=="site" else .7
+  var delta=(Vector2(tile)+Vector2.ONE*.5-center).abs()
+  var score=delta.length_squared()
+  if maxf(delta.x,delta.y)<=half+.5 and score<distance:best=p;distance=score
+ return best
+func draw_authored(r,pitch):
+ var view=Rect2(Vector2.ZERO,size)
+ for pad in oil_fields:
+  if not pad is Array or pad.size()<3:continue
+  var p=r.position+Vector2(float(pad[0])+.5,float(pad[1])+.5)*pitch
+  if view.grow(-4).has_point(p):draw_circle(p,maxf(2.,minf(5.,pitch*.65)),RESOURCE_COLORS.oil)
+ for tile in model.removals:
+  var p=point_at(tile)
+  if not view.grow(-5).has_point(p):continue
+  var q=maxf(3.,minf(6.,pitch*.6));draw_line(p-Vector2.ONE*q,p+Vector2.ONE*q,Color("ff7768"),1.7,true);draw_line(p+Vector2(-q,q),p+Vector2(q,-q),Color("ff7768"),1.7,true)
+ for layer in ["site","unit"]:
+  var authored=model.sites if layer=="site" else model.units
+  for key in authored:
+   var value=authored[key];var p=r.position+actual_point(key,value,layer)*pitch
+   if not view.grow(10).has_point(p):continue
+   var c=editor.seat_color(int(value[0]));var d=editor.g.db.types.get(str(value[1]),{})
+   if layer=="site":
+    var dims=Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1)))*pitch
+    dims=dims.max(Vector2.ONE*5.)
+    var rect=Rect2(p-dims*.5,dims).intersection(view)
+    if rect.size.x>0 and rect.size.y>0:draw_rect(rect,Color(c,.36));draw_rect(rect,c,false,1.5)
+    if pitch>=3. and view.grow(-8).has_point(p):draw_string(FACE,p+Vector2(-3,4),"S",HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+   elif view.grow(-5).has_point(p):draw_circle(p,4.,Color("081018"));draw_circle(p,3.,c)
+ for i in model.config.seats.size():
+  var authored=model.config.seats[i].get("start")
+  if authored==null or editor.is_valid():continue
+  var p=point_at(Vector2i(int(authored[0]),int(authored[1])))
+  if view.grow(-12).has_point(p):
+   draw_arc(p,12.,0,TAU,24,editor.seat_color(i),2.,true)
+   draw_string(FACE,p+Vector2(12,4),"Seat %d (draft)"%(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,12,GOLD)
+func draw_click_intent(r,pitch):
+ var p=point_at(hover_tile)
+ if not editor.start_placing.is_empty():
+  var c=editor.seat_color(editor.start_placing[0]);draw_arc(p,12,0,TAU,24,c,2.,true);draw_line(p-Vector2(7,0),p+Vector2(7,0),c,1.5);draw_line(p-Vector2(0,7),p+Vector2(0,7),c,1.5)
+ else:
+  var d=editor.g.db.types.get(editor.asset_kind,{})
+  var dims=Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1)))*pitch if editor.asset_layer=="site" else Vector2.ONE*maxf(7.,pitch)
+  dims=dims.max(Vector2.ONE*7.)
+  draw_rect(Rect2(p-dims*.5,dims).intersection(Rect2(Vector2.ZERO,size)),Color("ff7768") if editor.asset_erase else editor.seat_color(editor.asset_seat),false,2.)
 func _gui_input(e):
  if e is InputEventMouseMotion:
   cursor=e.position;hover_tile=tile_at(cursor)
   if panning:pan+=e.relative;clamp_pan()
   elif dragging and model.in_bounds(hover_tile):
-   model.line(last if model.in_bounds(last) else hover_tile,hover_tile,editor.brush,editor.brush_size,editor.stock)
+   model.line(last if model.in_bounds(last) else hover_tile,hover_tile,editor.active_brush(),editor.brush_size,editor.stock)
    last=hover_tile;dirty_overlay=true;update_overlay()
   editor.cursor_feedback(hover_tile)
   queue_redraw();accept_event();return
@@ -160,16 +231,18 @@ func _gui_input(e):
   zoom_by(1.25 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .8,cursor)
  elif e.button_index in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_RIGHT]:panning=e.pressed
  elif e.button_index==MOUSE_BUTTON_LEFT:
-  if e.pressed and editor.can_paint() and model.in_bounds(hover_tile):
+  if e.pressed and editor.can_click_map() and model.in_bounds(hover_tile):editor.map_click(hover_tile)
+  elif e.pressed and editor.can_paint() and model.in_bounds(hover_tile):
    if editor.fill_mode:
-    var ok=model.fill(hover_tile,editor.brush,raw)
+    var ok=model.fill(hover_tile,editor.active_brush(),raw)
     editor.stroke_complete(ok);dirty_overlay=true;update_overlay()
    else:
     dragging=true;last=hover_tile;model.begin_stroke();editor.stroke_started()
-    model.stamp(last,editor.brush,editor.brush_size,editor.stock);dirty_overlay=true;update_overlay()
+    var at=authored_at(last,"site") if editor.active_brush()=="erase-site" else authored_at(last,"unit") if editor.active_brush()=="erase-unit" else last
+    model.stamp(at,editor.active_brush(),editor.brush_size,editor.stock);dirty_overlay=true;update_overlay()
   elif not e.pressed and dragging:
    dragging=false
-   if model.in_bounds(hover_tile):model.line(last,hover_tile,editor.brush,editor.brush_size,editor.stock)
+   if model.in_bounds(hover_tile):model.line(last,hover_tile,editor.active_brush(),editor.brush_size,editor.stock)
    var ok=model.finish_stroke();editor.stroke_complete(ok);dirty_overlay=true;update_overlay()
  editor.cursor_feedback(hover_tile);queue_redraw();accept_event()
 func finish_gesture():

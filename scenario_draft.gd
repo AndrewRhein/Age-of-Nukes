@@ -3,14 +3,21 @@ extends RefCounted
 # whether a draft is playable; the editor never executes content from a file.
 const FORMAT="age-of-nukes-scenario"
 const VERSION=1
+const VERSION2=2
 const MAX_BYTES=524288
 const MAX_CELLS=65536
 const MAX_RUNS=16384
 const MAX_RESOURCES=2048
+const MAX_REMOVALS=4096
+const MAX_SITES=1024
+const MAX_UNITS=4096
 const HISTORY_LIMIT=32
 const HISTORY_POINTS=131072
 const TERRAIN=["land","water","deep-water"]
 const RESOURCES=["food","timber","steel"]
+const V2_RESOURCES=["food","timber","steel","oil"]
+const CIVILIAN_SITES=["home","flats","office","farm","field","lumber","mine","market","townCenter","university","oil","refinery","hospital","road","bridge","port"]
+const CIVILIAN_UNITS=["worker","trade","fishing","cargo"]
 const MAP_KEYS=["sapphire-coast","pine-inlet","sunset-basin","great-desert","desert-oasis","dune-sea","islands","team-islands","four-lakes","ring-basin","crossroads","heartland","river-valley","alpine-pass"]
 const SIZE_KEYS=["small","medium","large","huge","vast","colossal"]
 const BUILTINS=["france","united-states","germany","united-kingdom","russia","israel","iran","china","japan"]
@@ -20,6 +27,9 @@ const VICTORIES=["conquest","hq","time","prosperity"]
 var config={}
 var terrain={}
 var resources={}
+var removals={}
+var sites={}
+var units={}
 var n=0
 var revision=0
 var past=[]
@@ -29,13 +39,29 @@ var painting=false
 var dirty_points={}
 var edit_mask=PackedByteArray()
 var resource_mask=PackedByteArray()
+var removal_mask=PackedByteArray()
 var blocked_points={}
 var error=""
 
-static func default_seat(i):
- return {"civ":"builtin:france" if i%2==0 else "builtin:united-states","team":0,"color":i,"bot":i>0,"stock":null,"era":null}
-static func blank():
- return {"format":FORMAT,"version":VERSION,"name":"New scenario","template":{"map":MAP_KEYS[0],"size":SIZE_KEYS[0],"seed":0},"rules":{"level":1,"resources":1,"era":0,"pop":200,"victory":"conquest","minutes":30,"reveal":0,"speed":1},"seats":[default_seat(0),default_seat(1)],"terrain":[],"resources":[]}
+static func default_seat(i,version=VERSION):
+ var seat={"civ":"builtin:france" if i%2==0 else "builtin:united-states","team":0,"color":i,"bot":i>0,"stock":null,"era":null}
+ if version==VERSION2:seat.start=null
+ return seat
+static func blank(version=VERSION):
+ var result={"format":FORMAT,"version":version,"name":"New scenario","template":{"map":MAP_KEYS[0],"size":SIZE_KEYS[0],"seed":0},"rules":{"level":1,"resources":1,"era":0,"pop":200,"victory":"conquest","minutes":30,"reveal":0,"speed":1},"seats":[default_seat(0,version),default_seat(1,version)],"terrain":[],"resources":[]}
+ if version==VERSION2:
+  result.description="";result.tags=[];result.removals=[];result.sites=[];result.units=[];result.triggers=null
+  result.template.kind="generated";result.template.opening="standard";result.template.fairStarts=false
+ return result
+func v2():return int(config.get("version",VERSION))==VERSION2
+func terrain_limit():return n*n if v2() else MAX_CELLS
+func upgrade():
+ if v2():return false
+ var c=config.duplicate(true)
+ c.version=VERSION2;c.description="";c.tags=[];c.triggers=null
+ c.template.kind="generated";c.template.opening="standard";c.template.fairStarts=false
+ for seat in c.seats:seat.start=null
+ return config_change(c)
 func _init():
  load_canonical(blank(),0)
 
@@ -45,25 +71,29 @@ func load_canonical(data,edge):
  config=data.duplicate(true)
  var runs=config.get("terrain",[])
  var adds=config.get("resources",[])
- config.erase("terrain")
- config.erase("resources")
- terrain.clear();resources.clear();dirty_points.clear();edit_mask.clear();resource_mask.clear();blocked_points.clear()
+ var removed=config.get("removals",[]);var buildings=config.get("sites",[]);var people=config.get("units",[])
+ for key in ["terrain","resources","removals","sites","units"]:config.erase(key)
+ terrain.clear();resources.clear();removals.clear();sites.clear();units.clear();dirty_points.clear();edit_mask.clear();resource_mask.clear();removal_mask.clear();blocked_points.clear()
  for row in runs:
   for x in range(int(row[0]),int(row[0])+int(row[2])):terrain[Vector2i(x,int(row[1]))]=str(row[3])
  for row in adds:resources[Vector2i(int(row[0]),int(row[1]))]=[str(row[2]),int(row[3])]
+ for row in removed:removals[Vector2i(int(row[0]),int(row[1]))]=str(row[2])
+ for row in buildings:sites[Vector2i(int(row[2]),int(row[3]))]=[int(row[0]),str(row[1])]
+ for row in people:units[Vector2i(int(row[2]),int(row[3]))]=[int(row[0]),str(row[1])]
  n=int(edge)
  past.clear();future.clear();stroke.clear()
  painting=false;error="";revision+=1
 func in_bounds(p):return p.x>=0 and p.y>=0 and p.x<n and p.y<n
-func set_masks(terrain_mask,neutral_mask):
- edit_mask=terrain_mask.duplicate();resource_mask=neutral_mask.duplicate()
+func set_masks(terrain_mask,neutral_mask,removed=PackedByteArray()):
+ edit_mask=terrain_mask.duplicate();resource_mask=neutral_mask.duplicate();removal_mask=removed.duplicate()
 func paint_allowed(p,brush):
  if not in_bounds(p):return false
- if brush=="erase":return true
+ if brush=="erase" or v2() and str(brush).begins_with("erase-"):return true
  var j=p.x+p.y*n
- if brush in TERRAIN:return not resources.has(p) and (edit_mask.size()!=n*n or bool(edit_mask[j]))
- if brush in RESOURCES:
-  if terrain.has(p) and terrain[p]!="land":return false
+ if brush=="remove":return v2() and config.template.kind=="generated" and (removals.has(p) or removal_mask.size()==n*n and int(removal_mask[j]) in [1,2,3,4])
+ if brush in TERRAIN:return not resources.has(p) and not sites.has(p) and not units.has(p) and (edit_mask.size()!=n*n or bool(edit_mask[j]))
+ if brush in (V2_RESOURCES if v2() else RESOURCES):
+  if terrain.has(p) and terrain[p]!="land" or sites.has(p) or units.has(p):return false
   return resources.has(p) or resource_mask.size()!=n*n or bool(resource_mask[j])
  return false
 func ordered(a,b):return a.y<b.y or a.y==b.y and a.x<b.x
@@ -81,6 +111,16 @@ func serialized():
  for p in keys:nodes.append([p.x,p.y,resources[p][0],resources[p][1]])
  result.terrain=runs
  result.resources=nodes
+ if v2():
+  var removed=[];keys=removals.keys();keys.sort_custom(ordered)
+  for p in keys:removed.append([p.x,p.y,removals[p]])
+  result.removals=removed
+  result.sites=placement_rows(sites);result.units=placement_rows(units)
+ return result
+func placement_rows(layer):
+ var result=[]
+ for p in layer:result.append([int(layer[p][0]),str(layer[p][1]),p.x,p.y])
+ result.sort_custom(func(a,b):return a[0]<b[0] or a[0]==b[0] and (a[3]<b[3] or a[3]==b[3] and a[2]<b[2]))
  return result
 func config_change(new_config):
  if painting:finish_stroke()
@@ -94,8 +134,9 @@ func add_history(record):
  var points=0
  for r in past:points+=int(r.weight)
  while past.size()>HISTORY_LIMIT or points>HISTORY_POINTS and past.size()>1:points-=int(past.pop_front().weight)
+func point_values(p):return [terrain.get(p),resources.get(p),removals.get(p),sites.get(p),units.get(p)]
 func mark_point(p):
- if not stroke.has(p):stroke[p]=[terrain.get(p),resources.get(p)]
+ if not stroke.has(p):stroke[p]=point_values(p)
  dirty_points[p]=true
 func begin_stroke():
  if painting:finish_stroke()
@@ -108,18 +149,47 @@ func stamp(p,brush,diameter=1,stock=1000):
    var at=Vector2i(x,y)
    if not in_bounds(at):continue
    if not paint_allowed(at,brush):blocked_points[at]=true;continue
-   if brush=="erase":
-    if not terrain.has(at) and not resources.has(at):continue
-    mark_point(at);terrain.erase(at);resources.erase(at)
+   if brush=="erase" or str(brush).begins_with("erase-"):
+    var layers=[terrain,resources,removals,sites,units]
+    var which=["erase-terrain","erase-resource","erase-removal","erase-site","erase-unit"].find(brush)
+    for i in layers.size():
+     if (which<0 or i==which) and layers[i].has(at):mark_point(at);layers[i].erase(at)
    elif brush in TERRAIN:
     if terrain.get(at)==brush:continue
-    if not terrain.has(at) and terrain.size()>=MAX_CELLS:error="Terrain edit limit: 65,536 cells. Stroke canceled.";return
+    if not terrain.has(at) and terrain.size()>=terrain_limit():error="Terrain edit limit: %d cells. Stroke canceled."%terrain_limit();return
     mark_point(at);terrain[at]=brush
-   elif brush in RESOURCES:
+   elif brush in (V2_RESOURCES if v2() else RESOURCES):
     var value=[brush,clampi(int(stock),1,20000)]
     if resources.get(at)==value:continue
     if not resources.has(at) and resources.size()>=MAX_RESOURCES:error="Resource limit: 2,048 additions. Stroke canceled.";return
     mark_point(at);resources[at]=value
+   elif brush=="remove" and v2():
+    if removals.has(at):continue
+    if removals.size()>=MAX_REMOVALS:error="Generated-resource removal limit: 4,096. Stroke canceled.";return
+    var index=int(removal_mask[at.x+at.y*n])-1
+    if index<0 or index>=V2_RESOURCES.size():continue
+    mark_point(at);removals[at]=V2_RESOURCES[index]
+# V2 civilian assets use actual backend placement constraints. The editor
+# validates the schema and avoids duplicate authored coordinates, but never
+# guesses a legal shoreline, footprint, prerequisite or population cap.
+func place_asset(p,kind,seat,layer):
+ error="";blocked_points.clear()
+ if not v2() or not in_bounds(p) or p.x<1 or p.y<1 or p.x>=n-1 or p.y>=n-1 or seat<0 or seat>=config.seats.size():error="Choose a legal interior tile and scenario seat.";return false
+ var site=layer=="site"
+ var target=sites if site else units
+ if not kind in (CIVILIAN_SITES if site else CIVILIAN_UNITS):error="Unsupported civilian placement.";return false
+ if resources.has(p) or (units.has(p) if site else sites.has(p)):error="Erase the authored item at this tile first.";return false
+ if not target.has(p) and target.size()>=(MAX_SITES if site else MAX_UNITS):error="Authored placement limit reached.";return false
+ begin_stroke();mark_point(p);target[p]=[int(seat),str(kind)];return finish_stroke()
+func place_start(p,seat,color):
+ error="";blocked_points.clear()
+ if not v2() or seat<0 or seat>=config.seats.size() or int(config.seats[seat].color)!=int(color):error="That player slot changed. Choose the seat again.";return false
+ if p.x<18 or p.y<18 or p.x>=n-18 or p.y>=n-18:error="Starting tile must be at least 18 tiles from every map edge.";return false
+ for i in config.seats.size():
+  var other=config.seats[i].start
+  if i!=seat and other!=null and Vector2(p).distance_to(Vector2(other[0],other[1]))<32.:error="Authored starts must be at least 32 tiles apart.";return false
+ var c=config.duplicate(true);c.seats[seat].start=[p.x,p.y]
+ return config_change(c)
 # Integer Bresenham interpolation keeps a fast drag continuous.
 func line(a,b,brush,diameter=1,stock=1000):
  var p=a
@@ -134,10 +204,10 @@ func line(a,b,brush,diameter=1,stock=1000):
   if f<=dx:e+=dx;p.y+=sy
 func put_pair(p,pair):
  dirty_points[p]=true
- if pair[0]==null:terrain.erase(p)
- else:terrain[p]=pair[0]
- if pair[1]==null:resources.erase(p)
- else:resources[p]=pair[1]
+ var layers=[terrain,resources,removals,sites,units]
+ for i in layers.size():
+  if i>=pair.size() or pair[i]==null:layers[i].erase(p)
+  else:layers[i][p]=pair[i]
 func abort_stroke():
  for p in stroke:put_pair(p,stroke[p])
  painting=false;stroke.clear()
@@ -148,7 +218,7 @@ func finish_stroke():
  var changes={}
  for p in stroke:
   var old=stroke[p]
-  var now=[terrain.get(p),resources.get(p)]
+  var now=point_values(p)
   if old!=now:changes[p]=[old,now]
  painting=false;stroke.clear()
  if changes.is_empty():return false
@@ -169,8 +239,8 @@ func redo():
  var record=future.pop_back();apply_record(record,true);past.append(record);return true
 func clear_edits():
  begin_stroke()
- for p in terrain.keys():mark_point(p);terrain.erase(p)
- for p in resources.keys():mark_point(p);resources.erase(p)
+ for layer in [terrain,resources,removals,sites,units]:
+  for p in layer.keys():mark_point(p);layer.erase(p)
  return finish_stroke()
 func effective(p,raw):
  if terrain.has(p):return terrain[p]
@@ -192,8 +262,8 @@ func fill(start,brush,raw):
   var j=int(q[head]);head+=1
   var p=Vector2i(j%n,j/n)
   if not terrain.has(p):additions+=1
-  if terrain.size()+additions>MAX_CELLS or q.size()>MAX_CELLS:
-   error="Fill exceeds the 65,536-cell edit limit. Nothing changed; choose a smaller area.";return false
+  if terrain.size()+additions>terrain_limit() or q.size()>terrain_limit():
+   error="Fill exceeds the %d-cell edit limit. Nothing changed; choose a smaller area."%terrain_limit();return false
   for delta in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
    var at=p+delta
    if not in_bounds(at):continue
@@ -210,5 +280,5 @@ static func parse_text(raw):
  if not raw is String or raw.to_utf8_buffer().size()>MAX_BYTES:return {"ok":false,"error":"Scenario file exceeds the 512 KiB limit."}
  var json=JSON.new()
  if json.parse(raw)!=OK or not json.data is Dictionary:return {"ok":false,"error":"Invalid scenario JSON."}
- if json.data.get("format")!=FORMAT or json.data.get("version")!=VERSION:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1."}
+ if json.data.get("format")!=FORMAT or not json.data.get("version") in [VERSION,VERSION2]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1 or v2."}
  return {"ok":true,"scenario":json.data}
