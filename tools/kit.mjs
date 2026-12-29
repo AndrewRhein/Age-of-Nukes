@@ -510,7 +510,7 @@ function infantry(catalog,k,portraitId){
   if(hero&&(running||i>=clips.fall)){
    // Stow carried objects and counter-swing each arm against its leg.
    const prop=root.getObjectByName('accessory')
-   if(prop)prop.removeFromParent()
+   if(prop?.parent)prop.parent.remove(prop)
    const swing=running?.64*Math.cos(2*Math.PI*(i-clips.run)/clips.strides):0
    for(const s of [-1,1]){
     const arm=joint=>root.getObjectByName((s>0?'r_':'l_')+joint)
