@@ -12,6 +12,7 @@ import {foes,gap,armed} from './intel.mjs'
 import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 import {localHandicaps} from './handicaps.mjs'
 import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
+import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} from './civilian_continuity.mjs'
 import {regions} from './regions.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
@@ -199,16 +200,28 @@ export function lot(w,p,m,s,k,at,lo,hi,{dir,spread=Math.PI,tries=46,rank,ok}={})
  return best
 }
 
-export function builders(w,s,site,most=1){
+export function builders(w,s,site,most=1,kind=site.k){
  const reach=u=>buildDistance(site,u.x,u.y)
- return s.hands.filter(u=>!s.hired.has(u.id)&&access(w,u,site,buildDistance)).map(u=>[reach(u)+(u.job==='idle'?-4:0),u])
+ return s.hands.filter(u=>!s.hired.has(u.id)&&(!localContinuity(w,w.players[u.i])||!u.route.length)&&access(w,u,site,buildDistance))
+  .map(u=>[reach(u)+(u.job==='idle'?-4:0)+laborPenalty(w,u,kind),u])
   .sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id).slice(0,most).map(a=>a[1])
 }
-function raise(w,p,m,s,k,spot){
- const crew=builders(w,s,spot,types[k].time>=16?3:types[k].time>=9?2:1)
+export function raise(w,p,m,s,k,spot,critical=false){
+ const crew=builders(w,s,spot,types[k].time>=16?3:types[k].time>=9?2:1,k)
  if(!crew.length)return false
- w.command(p.id,{kind:'build',ids:crew.map(u=>u.id),what:k,x:spot.x*100,y:spot.y*100})
- if(!crew.some(u=>u.job==='build'))return false
+ const delayed=canDefer(w,p,k,critical)?crew.filter(u=>nearComplete(w,u)):[]
+ if(delayed.length){
+  const immediate=crew.filter(u=>!delayed.includes(u)),before=w.owned.length
+  // Reserve the true paid plan once. Idle/low-progress workers start now;
+  // those almost through a raw load append exactly the same civilian site.
+  w.command(p.id,{kind:'build',ids:(immediate.length?immediate:delayed).map(u=>u.id),what:k,x:spot.x*100,y:spot.y*100,queue:!immediate.length})
+  const site=w.owned.slice(before).find(o=>o.i===p.id&&o.k===k&&o.hp>0&&o.build)
+  if(!site)return false
+  if(immediate.length)w.command(p.id,{kind:'go',ids:delayed.map(u=>u.id),what:'line',target:site.id,x:site.x*100,y:site.y*100,queue:true})
+ }else{
+  w.command(p.id,{kind:'build',ids:crew.map(u=>u.id),what:k,x:spot.x*100,y:spot.y*100})
+  if(!crew.some(u=>u.job==='build'))return false
+ }
  for(const u of crew)s.hired.add(u.id)
  s.count[k]=(s.count[k]||0)+1
  s.sites.push({...spot,k,i:p.id,build:1,b:true,ghost:true})
@@ -217,7 +230,11 @@ function raise(w,p,m,s,k,spot){
 
 // Finish what was started and mend what was hit before anything new.
 function upkeep(w,p,m,s){
- const covered=new Set(s.workers.flatMap(u=>u.job==='build'?[u.target,...u.follow||[],...u.route.flatMap(r=>r.id?[r.id]:r.sites||[])]:[]))
+ const local=localContinuity(w,p)
+ const covered=new Set(s.workers.flatMap(u=>[
+  ...u.job==='build'?[u.target,...u.follow||[],...u.route.flatMap(r=>r.id?[r.id]:r.sites||[])]:[],
+  ...local?queuedCivilianSites(w,u):[]
+ ]))
  let jobs=0
  for(const started of [true,false])for(const a of s.sites){
   if(jobs>=3||covered.has(a.id)||a.ghost||Boolean(a.build)!==started||risky(m,a))continue
@@ -407,7 +424,8 @@ function plot(w,p,m,s){
 function develop(w,p,m,s){
  if(!s.hands.length)return
  upkeep(w,p,m,s)
- const jobs=()=>s.workers.filter(u=>u.job==='build').length
+ const local=localContinuity(w,p)
+ const jobs=()=>s.workers.filter(u=>u.job==='build'||local&&queuedCivilianSites(w,u).length>0).length
  const most=Math.max(1,Math.min(m.keen?12:9,Math.floor(s.workers.length/4)))
  // Building takes four times as long as it used to, so the builders are often
  // all busy. Urgent sites (a missing headquarters, air defense for a silo
@@ -436,7 +454,7 @@ function develop(w,p,m,s){
   // A crowded rear district can lock out Logistics. Keep the same placement
   // rules but try the full town perimeter before giving up on research.
   if(!spot&&v.k==='university')spot=lot(w,p,m,s,v.k,v.at,v.lo,m.radius)
-  if(!spot||!raise(w,p,m,s,v.k,spot)){
+  if(!spot||!raise(w,p,m,s,v.k,spot,v.must)){
    if(v.k==='refinery')m.refineryMiss=(m.refineryMiss||0)+1
    tried.add(key);continue
   }
@@ -447,7 +465,7 @@ function develop(w,p,m,s){
 // Wells, pipes and repairs. The first field is by the headquarters; later
 // ones follow the towns out, and every pump joins the same network.
 function oilworks(w,p,m,s){
- const hands=s.hands.filter(u=>!s.hired.has(u.id))
+ const hands=s.hands.filter(u=>!s.hired.has(u.id)&&(!localContinuity(w,p)||!u.route.length))
  // A raid on the opening well must not interrupt repairs in another town.
  if(restoreSupply(w,p,s.sites,hands,a=>!risky(m,a)))return true
  if(risky(m,p.pad))return false
