@@ -4,6 +4,7 @@
 // their own missions on the side: scouting, raids on the economy, landings
 // behind the lines and air strikes.
 import {types} from './roster.mjs'
+import {idleAssemblyBatch,localIdleAssembly} from './idle_assembly.mjs'
 import {offered} from './doctrine.mjs'
 import {layer,reachable as mineReachable} from './mines.mjs'
 import {objective} from './recon.mjs'
@@ -86,7 +87,8 @@ function relieve(w,p,m,s,troops){
  }
 }
 function assemble(w,p,m,troops){
- const late=troops.filter(u=>!flyer(u)&&u.job==='idle'&&!u.foe&&!(u.nextMuster>w.tick)&&gap(u,m.stage)>(troops.length>50?17:12)).slice(0,14)
+ const late=localIdleAssembly(w.room)?idleAssemblyBatch(w,p,troops,u=>gap(u,m.stage)>(troops.length>50?17:12)):
+  troops.filter(u=>!flyer(u)&&u.job==='idle'&&!u.foe&&!(u.nextMuster>w.tick)&&gap(u,m.stage)>(troops.length>50?17:12)).slice(0,14)
  if(!late.length||m.threats.length)return
  for(const u of late)u.nextMuster=w.tick+200
  const a=late[0].id*2.4

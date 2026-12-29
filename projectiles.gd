@@ -1,4 +1,5 @@
 extends RefCounted
+const ImpactPaint=preload("res://impact_paint.gd")
 # Battlefield rounds, trails, muzzle blasts and explosions as real objects in
 # the 3D field, lit and depth-sorted with the units that fire them. Direct hits
 # stay immediate in the simulation; indirect fire uses the launch event's
@@ -227,13 +228,14 @@ func blast(at:Vector3,k,born=-1.):
  ensure()
  if born<0.:born=clock
  at.y=maxf(at.y,0.)
+ var paint=ImpactPaint.for_event(k)
  match k:
   "silo":detonate(at,born)
-  "mortar":boom(at,born,.75)
-  "mlrs":boom(at,born,1.)
-  "bomber":boom(at,born,1.55)
-  "missileSub":boom(at,born,1.25)
-  _:boom(at,born,1.15)
+  "mortar":boom(at,born,.75,paint)
+  "mlrs":boom(at,born,1.,paint)
+  "bomber":boom(at,born,1.55,paint)
+  "missileSub":boom(at,born,1.25,paint)
+  _:boom(at,born,1.15,paint)
 
 # A confirmed strike arrives as one public event, visible to every seat. Throw
 # up dust across the lethal radius along with the blast at its centre.
@@ -270,17 +272,22 @@ func nuke(at,born):
   var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/44.+rng.randf()*.15)
   puff(at+Vector3(0,.6,0)+dir*2.,dir*rng.randf_range(10.,13.),born+.15,rng.randf_range(6.,8.),3.,7.5,Color(.64,.57,.47,.82),.8,.15)
 
-func boom(at,born,s):
- flash(at+Vector3(0,.35*s,0),born,.16,2.2*s,Color(1.,.8,.45),2)
- cell(at+Vector3(0,.55*s,0),born,.42,1.1*s,1.9*s,Color(1,1,1,1),1,2)
- cell(at+Vector3(0,.8*s,0),born+.12,.7,1.4*s,2.4*s,Color(1,1,1,.92),2,3)
+func boom(at,born,s,paint=ImpactPaint.CINDER):
+ # Palette, painted cells and flash silhouette distinguish the looks.
+ # All existing effect positions, durations, scales and particle counts
+ # remain fixed, including the ordinary low-detail render budgets.
+ flash(at+Vector3(0,.35*s,0),born,.16,2.2*s,paint.flash,paint.shape)
+ cell(at+Vector3(0,.55*s,0),born,.42,1.1*s,1.9*s,paint.fire,paint.first,paint.first+1)
+ cell(at+Vector3(0,.8*s,0),born+.12,.7,1.4*s,2.4*s,paint.after,paint.second,paint.second+1)
+ var dust_tint:Color=paint.dust
+ var debris_tint:Color=paint.debris
  for j in 3:
   var off=Vector3(rng.randf_range(-.5,.5),0,rng.randf_range(-.5,.5))*s
-  dust(at+off,born+.05*j,.7*s,1.9*s,1.6+.4*j,Color(.52,.45,.36,.75))
- puff(at+Vector3(0,.9*s,0),Vector3(.25,.9,.15),born+.35,2.2,.8*s,1.9*s,Color(.32,.3,.28,.6),.8,.6)
+  dust(at+off,born+.05*j,.7*s,1.9*s,1.6+.4*j,dust_tint)
+ puff(at+Vector3(0,.9*s,0),Vector3(.25,.9,.15),born+.35,2.2,.8*s,1.9*s,paint.smoke,.8,.6)
  for j in 5:
   var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(1.6,2.8),rng.randf_range(-1,1))*s*1.6
-  puff(at+Vector3(0,.2,0),dir,born,.55,.09*s,.06*s,Color(.13,.11,.09,.95),.01,-2.6)
+  puff(at+Vector3(0,.2,0),dir,born,.55,.09*s,.06*s,debris_tint,.01,-2.6)
 
 # ---------------------------------------------------------- particles
 # puff: [origin, velocity, born, life, size0, size1, color, cell, rotation, spin, drag, rise, seed]
