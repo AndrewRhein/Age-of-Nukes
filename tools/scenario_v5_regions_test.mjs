@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {deserialize} from 'node:v8'
+import {readFileSync} from 'node:fs'
 import {isDeepStrictEqual} from 'node:util'
 import {World} from '../engine/sim.mjs'
 import {clone} from '../engine/clone.mjs'
@@ -10,6 +11,7 @@ import {scenarioPreview} from '../engine/scenario_world.mjs'
 import {scenarioPalette} from '../engine/scenario_palette.mjs'
 import {applyScenario} from '../engine/scenario_transactions.mjs'
 import {canonicalTriggers,validRegionalProgress,report,advance,install,LIMITS} from '../engine/scenario_triggers.mjs'
+import {scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
 const copy=structuredClone
 const region=(id,x,y,width,height)=>({id,name:id,x,y,width,height})
 const condition=(region,seat=0,unit='worker',atLeast=1,holdTicks=1)=>({kind:'civilianRegion',seat,region,unit,atLeast,holdTicks})
@@ -23,6 +25,7 @@ const online=s=>new World(scenarioRoom(s,{server:{code:'REGION-TEST',start:1000}
 const graph=w=>deserialize(encode(clone(w)))
 const equalWorld=(a,b)=>assert(isDeepStrictEqual(graph(a),graph(b)),'actual saved World graphs diverged')
 const one=doc([region('yard',58,44,4,7),region('depot',80,80,2,2)],[objective('arrival',0)],[trigger('dwell',[condition('yard',0,'worker',1,20)],[complete('arrival')])])
+const example=canonicalScenario(readFileSync(new URL('scenario_v5_regions_example.json',import.meta.url),'utf8'));assert.equal(example.hash,canonicalScenario(scenarioV5RegionFixture()).hash);assert.equal(scenarioPreview(online(example.scenario)).authoredRegions.length,1)
 {
  const s=fixture();s.triggers=one
  const a=canonicalScenario(s),b=copy(s);b.triggers.regions.reverse()
@@ -62,6 +65,16 @@ const one=doc([region('yard',58,44,4,7),region('depot',80,80,2,2)],[objective('a
  assert.deepEqual(copyRegion.scenario.triggers.regions,a.scenario.triggers.regions)
  const p=scenarioPreview(online(a.scenario));assert.deepEqual(p.authoredRegions,a.scenario.triggers.regions);assert.equal(p.authoredBerths.length,0)
  console.log('Pass strict V5 region IDs/bounds/role/seat/count/timer/dependency/version/duplicate checks, canonical named order, legacy parser rejects, V5 palette/transaction/preview and separate room token')
+}
+{
+ const legacy=scenarioTemplate('community-prosperity').scenario;legacy.version=4;legacy.sites=legacy.sites.map(r=>[...r,0]);legacy.units=legacy.units.map(r=>[...r,null]);legacy.berths=[]
+ const upgrade=copy(legacy);upgrade.version=5
+ const a=canonicalScenario(legacy),b=canonicalScenario(upgrade);assert.notEqual(a.hash,b.hash);assert.deepEqual(a.scenario.triggers,b.scenario.triggers)
+ const x=new World(scenarioRoom(a.canonical,{watch:true})),y=new World(scenarioRoom(b.canonical,{watch:true}))
+ assert(!Object.hasOwn(y.scenarioTriggers,'regionHolds'));assert.deepEqual(scenarioPreview(y).authoredRegions,[])
+ for(let i=0;i<5;i++){x.step();y.step()}
+ assert.deepEqual(x.scenarioTriggers,y.scenarioTriggers);assert.deepEqual(report(x,0),report(y,0));assert.equal(report(y,0).version,2)
+ console.log('Pass explicit V5 with existing legacy V2 trigger document retains exact trigger state and report shape')
 }
 {
  const s=fixture();s.triggers=doc([region('yard',58,44,4,7)],[objective('arrival',0),objective('dwell','all')],[

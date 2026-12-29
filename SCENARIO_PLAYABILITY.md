@@ -17,7 +17,7 @@ rules block an invalid scenario from preview/play/hosting.
 {"op":"scenario_lint","requestId":18,"scenario":"<the raw or canonical scenario JSON string>"}
 ```
 
-The bridge accepts the same bounds and strict V1–V4 scenario parser as
+The bridge accepts the same bounds and strict V1–V5 scenario parser as
 ordinary validation, including raw JSON duplicate-field protection.
 Prefer the original string for pasted JSON. A successful response contains
 matching `requestId`, `scenario_result:true`, `action:"lint"`, `ok:true`,
