@@ -499,6 +499,39 @@ for(const mode of ['diagonal','crossing','breach','halt','occupied']){
  run(f,30)
  assert.deepEqual(a.map(u=>[u.x,u.y]),settled,'idle jitter')
  console.log('Pass:',mode,'max slot error',peak.toFixed(3),'final',slotError(a).toFixed(3))
+ if(mode==='diagonal'){
+  // A passing actor deflects a previously settled file. It must close the
+  // gap without a fresh command, recentering, or moving the other files.
+  const original=a.map(u=>[u.x,u.y])
+  a[0].x-=.32;a[0].y+=.17
+  run(f,45)
+  assert(a.every(u=>Math.hypot(u.x-u.halt.x,u.y-u.halt.y)<.08),'a displaced idle file did not return to its rank')
+  assert(a.slice(1).every((u,i)=>Math.hypot(u.x-original[i+1][0],u.y-original[i+1][1])<.025),'other files shifted their halt')
+  const quiet=a.map(u=>[u.x,u.y]);run(f,25)
+  assert.deepEqual(a.map(u=>[u.x,u.y]),quiet,'idle file recovery jittered')
+  console.log('Pass: a deflected idle file closes its gap without shifting the squad')
+ }
+ if(tank){
+  const before=Math.max(...a.map(u=>Math.hypot(u.x-u.halt.x,u.y-u.halt.y)))
+  assert(before>.4,'fixture must have a temporarily obstructed rank')
+  const recoveredSave=decode(encode(f))
+  const clear={kind:'go',ids:[tank.id],x:11000,y:10000}
+  f.command(0,clear);recoveredSave.command(0,clear)
+  for(let t=0;t<135;t++){
+   f.step();recoveredSave.step()
+   for(const u of a){
+    const v=recoveredSave.ids[u.id]
+    assert.deepEqual([u.x,u.y,u.halt],[v.x,v.y,v.halt],'formation clearance differed after reload')
+   }
+  }
+  assert(tank.x>107,'the actual game obstruction moved away')
+  const after=Math.max(...a.map(u=>Math.hypot(u.x-u.halt.x,u.y-u.halt.y)))
+  assert(after<.08,'squad failed to close temporary gaps after the parked hull left: '+after)
+  const recovered=a.map(u=>[u.x,u.y])
+  run(f,30)
+  assert.deepEqual(a.map(u=>[u.x,u.y]),recovered,'idle recovery jittered')
+  console.log('Pass: temporary formation gap closes after traffic clears, error',before.toFixed(2),'→',after.toFixed(3))
+ }
 }
 // Squads meeting several enemies used to split every volley, even
 // when all fifteen soldiers could reach the same target.

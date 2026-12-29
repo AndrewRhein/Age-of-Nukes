@@ -191,8 +191,44 @@ export function marchRank(w,u,n,speed){
  return true
 }
 
-// Dress once around the halt point. Never translate the center every
-// tick, restart an order, or pursue a blocked spot indefinitely.
+// An idle file may have to wait for a temporary obstruction. Remember
+// only external occupants along the short correction, not squadmates:
+// retry when the obstacle actually clears instead of shuffling forever.
+function haltObstruction(u,h,b){
+ if(!b||b.hp<=0||b.inside||b===u||b.sq===u.sq&&b.i===u.i)return false
+ const dx=h.x-u.x,dy=h.y-u.y,ax=b.x-u.x,ay=b.y-u.y
+ const t=Math.max(0,Math.min(1,(ax*dx+ay*dy)/Math.max(.0001,dx*dx+dy*dy)))
+ const r=u.radius+b.radius+(b.ext||0)+.12
+ return (ax-t*dx)**2+(ay-t*dy)**2<r*r
+}
+function haltGround(w,u,h,n){
+ const dx=h.x-u.x,dy=h.y-u.y,scale=Math.min(1,.21/Math.max(.0001,Math.hypot(dx,dy)))
+ return w.walkable(u,Math.floor(h.x)+n*Math.floor(h.y))&&clearStep(w,u,u.x+dx*scale,u.y+dy*scale,n)
+}
+function waitHalt(w,u,h,n,len){
+ const max=u.braced?1.1:2.5
+ if(len<.08||len>max){h.done=true;h.reached=len<.08;return}
+ const ids=nearTraffic(w,u,Math.min(4,len+2)).filter(b=>haltObstruction(u,h,b)).map(b=>b.id)
+ const wall=!haltGround(w,u,h,n)
+ if(!ids.length&&!wall){h.done=true;h.reached=false;return}
+ h.wait={ids,layout:wall?w.layout:null,check:w.tick+10}
+}
+function resumeHalt(w,u,h,n,len){
+ if(h.done)return false
+ if(!h.wait){waitHalt(w,u,h,n,len);return false}
+ if(w.tick<h.wait.check)return false
+ h.wait.check=w.tick+10
+ if(h.wait.ids.some(id=>haltObstruction(u,h,w.ids[id])))return false
+ if(h.wait.layout!==null&&h.wait.layout===w.layout)return false
+ if(!haltGround(w,u,h,n))return false
+ delete h.wait
+ h.cleared=true
+ h.until=w.tick+28
+ return true
+}
+
+// Dress around one fixed halt point. Never translate the center every
+// tick, restart an order, or chase a still-blocked slot indefinitely.
 export function dressRanks(w,m,x,y,n){
  if(m.some(u=>u.job!=='idle'||u.foe||u.escort||u.patrol||u.route.length))return
  if(m.some(u=>u.halt?.count!==m.length)){
@@ -203,11 +239,30 @@ export function dressRanks(w,m,x,y,n){
    s.unit.halt={x:s.x,y:s.y,facing,count:m.length,until:w.tick+28}
   }
  }
+ // After external traffic clears, let the last file settle once the
+ // other ranks have stopped moving. A single final pass cannot jitter.
+ if(m.some(u=>u.halt.cleared)&&m.every(u=>u.halt.done)&&!m.some(u=>u.halt.finalPass)){
+  for(const u of m){
+   const h=u.halt;h.finalPass=true
+   const len=Math.hypot(u.x-h.x,u.y-h.y)
+   if(len>.015&&len<=(u.braced?1.1:2.5)){h.done=false;h.reached=false;h.until=w.tick+28}
+  }
+ }
  for(const u of m){
   const h=u.halt
-  if(h.until<w.tick)continue
-  const dx=h.x-u.x,dy=h.y-u.y,len=Math.hypot(dx,dy)
-  if(len<.015){u.turnTo=h.facing;h.until=0;continue}
+  if(h.done&&!h.reached)continue
+  const dx=h.x-u.x,dy=h.y-u.y
+  if(h.done&&dx*dx+dy*dy<=.20**2)continue // common settled case
+  const len=Math.hypot(dx,dy)
+  if(h.done){
+   // Normal passing traffic can deflect a previously settled file.
+   // Ignore tiny flex; a substantial new displacement earns one
+   // bounded return to that same slot, never a different center.
+   if(len>(u.braced?1.1:2.5))continue
+   h.done=false;h.reached=false;h.until=w.tick+28
+  }
+  if(h.until<w.tick&&!resumeHalt(w,u,h,n,len))continue
+  if(len<.015){u.turnTo=h.facing;h.until=0;h.done=true;h.reached=true;continue}
   if(len>(u.braced?1.1:2.5)||!walk(w,u,n,dx,dy,.21))h.until=0
  }
 }

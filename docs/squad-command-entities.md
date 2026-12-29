@@ -29,6 +29,16 @@ a selected squad or an in-flight network order.
   tested seed/gap/offset variants, all 60 engaged in each; worst case
   improved from 6.16 to 5.87 tiles, although one offset case spread a bit
   more (5.50 to 5.87). This is not a universal tight-formation guarantee.
+- Idle squads now retain their fixed formation slots. A file disrupted by
+  traffic returns to its own slot without shifting the other ranks.
+  Temporarily blocked files wait for the recorded external obstruction
+  or terrain to clear, then make a bounded correction and one final
+  settling pass. In the parked-hull regression, maximum halt-slot error
+  dropped from 1.16 to 0.011 tiles after the hull moved, with no jitter;
+  save/reload preserves the entire clearance sequence.
+- Dome Surge invalidates obsolete pre-displacement formation hints, so
+  surviving squads close ranks around their displaced center after they
+  recover rather than snapping back to their old position.
 - The existing shared trail, pathfinding, rank correction, combat focus,
   patrol, individual damage and recovery remain active. Mixed squads can
   still temporarily stretch in congested map terrain; normal passage and
