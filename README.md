@@ -155,6 +155,8 @@ Choose **Watch a Match** on the main menu to set up a match in which every seat 
 - Drag the ground, push the pointer against a side of the screen, or use the arrows or the minimap, to move. The mouse wheel zooms in and out. Space pauses, and the speed button steps through 1×, 2×, 4× and 8×. A large match runs as fast as the PC can manage.
 - Nobody watching can give orders. The match ends when one side is left, and the result banner names the winner.
 
+In ordinary local Standard matches, computer workers can fill a resource shortage from another reachable work crew if the first worker cannot reach a suitable collection site. They keep existing productive assignments, respect each patch’s capacity and the normal reassignment interval, and keep loads and queued jobs intact. If the most-needed resource is unavailable, they can address another significant shortage instead. This uses normal movement and gathering orders, with no additional resources or vision; online and scripted modes retain their existing worker selection. Run `node tools/ai_civilian_assignment_test.mjs` for the isolated two-bank, scarce-resource and save/resume checks.
+
 `engine/bridge.mjs` runs the match with `watch: true` and sends a `board` with one line per player. [watch.gd](watch.gd) holds the table, the camera and the keys.
 
 ## Scouting and the minimap
