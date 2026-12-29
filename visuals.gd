@@ -1028,7 +1028,7 @@ func update(u,dt,time,instant=false):
   # no hangar to fit, so the aircraft keeps its full size.
   var pose=float(u[14])
   rig.field=pose>=1.5
-  var approach=(clampf(pose-4. if pose>=3.5 else pose,0.,1.)) if air else 0.
+  var approach=plane_approach(pose) if air else 0.
   if not air:
    altitude=0. if rig.field else db.catalog.airport.hangar_mouth[1]
    rig.yaw=angle
@@ -1039,7 +1039,7 @@ func update(u,dt,time,instant=false):
   rig.lower_gear=not air or approach>.15
   # Start the flare above the threshold and let the wheels settle on
   # touchdown. A blocked strip keeps approaching planes at cruise height.
-  if air:altitude=lerpf(altitude,.14,smoothstep(0.,1.,approach))
+  if air:altitude=plane_height(approach,altitude)
   var flare=smoothstep(.52,1.,approach)
   var pitch=.105*rotate+.115*flare-.085*sin(PI*approach)
   if air and not instant and not rig.first and approach==0. and b.position.y<4.72:
@@ -1926,8 +1926,15 @@ func defense_tip(rig,k):
   "samSite":return Vector3(.76,1.28,-.18)
  return null
 
+# Also used by the camera before an offscreen plane has a rendered rig.
+const PLANE_HEIGHT=4.8
+static func plane_approach(pose:float)->float:
+ return clampf(pose-4. if pose>=3.5 else pose,0.,1.)
+static func plane_height(approach:float,cruise:float=PLANE_HEIGHT)->float:
+ return lerpf(cruise,.14,smoothstep(0.,1.,approach))
+
 func flight_height(d):
- return 4.8 if d.get("facility","")=="airport" else 2.5
+ return PLANE_HEIGHT if d.get("facility","")=="airport" else 2.5
 
 func muzzle(f):
  var src=Vector3(f.x,flight_height(unit_defs.get(f.k,{})) if f.get("sky",false) else 0.,f.y)

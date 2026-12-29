@@ -19,6 +19,7 @@ class Selection extends "res://main.gd":
  func flash(_text):pass
 
 class Picker extends "res://main.gd":
+ func move_camera():pass
  var projections=0
  func band(u):
   projections+=1
@@ -157,6 +158,49 @@ func check_picking():
  check(game.selected==[10,11,13],"Double click followed aircraft shadows: "+str(game.selected))
  game.select_box(Rect2(Vector2.ZERO,game.size),false)
  check(game.selected==[10,11,13],"Box missed a visible plane")
+ # Camera shortcuts should frame the flying model and the point under it.
+ var jet=game.units[10]
+ var field=Rect2(0,32,game.size.x,game.size.y-game.panel_y-32)
+ var mid=field.get_center()
+ var rig=game.vis.objs[10]
+ # Flight interpolation can put the aircraft ahead of the last snapshot.
+ rig.root.position=Vector3(107.25,0.,106.5)
+ game.zoom=2.2
+ game.center_on(jet)
+ var sky=game.band(jet)[0]
+ var foot=game.proj(rig.root.position)
+ check(game.plane_ground(jet).is_equal_approx(foot),"Marker used the latest packet instead of the rendered aircraft")
+ check(field.has_point(sky) and field.has_point(foot),"Camera lost the aircraft or its ground point: "+str([sky,foot]))
+ check(sky.lerp(foot,.5).is_equal_approx(mid),"Camera ignored the displayed flight position")
+ check(game.pick(foot)!=10,"Ground indicator stole an aircraft click")
+ game.groups[KEY_3]=[10,11]
+ game.last_group_key=KEY_3
+ game.last_group_at=Time.get_ticks_msec()
+ game.control_group(KEY_3,false,false)
+ var center=Vector2.ZERO
+ for id in [10,11]:
+  center+=game.band(game.units[id])[0]+game.proj(game.vis.objs[id].root.position)
+ check((center/4.).is_equal_approx(mid),"Group recall centered on shadows alone")
+ game.zoom=3.2
+ game.center_on(jet)
+ check(field.has_point(game.band(jet)[0]-Vector2(0,game.band(jet)[1])),"Clipped the selected plane's health bar")
+ # Far from the camera the rig is absent. Approach poses still give
+ # the displayed height for both a runway and an open-field landing.
+ game.vis.objs.erase(10)
+ game.zoom=1.632
+ for pose in [.5,4.5]:
+  jet[14]=pose
+  game.center_on(jet)
+  var base=Vector2(jet[3],jet[4])
+  check(game.band(jet)[0].is_equal_approx(game.screen(base,2.47)),"Unrendered approach assumed cruise height")
+  check(game.screen(base,2.47*.5).is_equal_approx(mid),"Offscreen approach lost its ground reference")
+ jet[13]=true
+ game.center_on(jet)
+ check(game.screen(Vector2(jet[3],jet[4])).is_equal_approx(mid),"Lifted a landed jet")
+ check(game.plane_ground(jet)==null,"Parked plane retained its altitude guide")
+ game.db.types.apache={"air":true}
+ var heli=row(22,"apache")
+ check(game.plane_ground(heli)==null,"Fixed-wing guide appeared on a helicopter")
  for child in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:child.free()
  game.free()
 
@@ -286,5 +330,5 @@ func run():
  check_tiles()
  check_diagonals()
  check_ships()
- if not failures:print("Pass: pointer hits, diagonal gates and walls, ordered selections, static and animated tiles, ship motion, cargo scale and shared wakes")
+ if not failures:print("Pass: pointer hits, flight framing, diagonal gates and walls, ordered selections, static and animated tiles, ship motion, cargo scale and shared wakes")
  quit(1 if failures else 0)

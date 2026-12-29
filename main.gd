@@ -1,4 +1,5 @@
 extends Node3D
+const Visuals=preload("res://visuals.gd")
 const Diagonal=preload("res://diagonal.gd")
 const Blast=preload("res://blast.gd")
 const GOLD=Color("edc889")
@@ -201,7 +202,7 @@ func _ready():
  dash.draw.connect(func():on_canvas(dash,deck.draw_panel))
  lens.draw.connect(func():on_canvas(lens,draw_lens))
  size=get_viewport().get_visible_rect().size
- vis=preload("res://visuals.gd").new(world)
+ vis=Visuals.new(world)
  db=vis.db
  for k in db.catalog:
   var model=db.catalog[k]
@@ -2306,7 +2307,7 @@ func control_group(key,assign,add):
  else:selected=members
  if again:
   var sum=Vector2.ZERO
-  for id in members:sum+=Vector2(units[id][3],units[id][4])
+  for id in members:sum+=camera_target(units[id])
   center_at(sum/members.size())
  refresh()
 func select_all(mode):
@@ -2321,8 +2322,24 @@ func select_all(mode):
    break
  set_place("")
  refresh()
+# The displayed aircraft can be several tiles ahead of the last packet.
+# Project its root on the map, directly under the moving selection ring.
+func plane_ground(u):
+ var d=db.types[u[1]]
+ if not d.get("air",false) or d.get("facility","")!="airport" or u[13]:return null
+ var rig=vis.objs.get(int(u[0]))
+ return proj(rig.root.position) if rig else screen(Vector2(u[3],u[4]))
+
+func camera_target(u):
+ var ground=plane_ground(u)
+ if ground==null:return Vector2(u[3],u[4])
+ # Frame both ends unless the plane and its bar would cross the top HUD.
+ var shape=band(u)
+ var room=maxf(0.,(size.y-panel_y-32.)*.5-shape[1]-8.)
+ return at(shape[0]+Vector2.DOWN*minf(room,(ground.y-shape[0].y)*.5))
+
 func center_on(u):
- center_at(Vector2(u[3],u[4]))
+ center_at(camera_target(u))
 func center_at(pt):
  watch.manual()
  focus=pt+Vector2.ONE*(panel_y-32)/(40.*zoom)
@@ -2435,7 +2452,13 @@ func band(u):
  var d=db.types[u[1]]
  var rig=vis.objs.get(int(u[0]))
  if rig!=null and vis.crowd:vis.crowd.sync(rig)
- var p=proj(rig.root.position+Vector3.UP*rig.body.position.y) if rig!=null else screen(Vector2(u[3],u[4]),(4.8 if d.get("facility","")=="airport" else 2.5) if d.get("air",false) and not u[13] else 0.)
+ var p:Vector2
+ if rig!=null:p=proj(rig.root.position+Vector3.UP*rig.body.position.y)
+ else:
+  var height=0.
+  if d.get("air",false) and not u[13]:
+   height=Visuals.plane_height(Visuals.plane_approach(u[14])) if d.get("facility","")=="airport" else 2.5
+  p=screen(Vector2(u[3],u[4]),height)
  var h=1.73 if u[1]=="president" else 1.05 if d.get("armor",false) or d.get("sea",false) else .86
  if d.get("b",false):
   var model=vis.lot(vis.model_for(u[1],vis.roster[int(u[2])].civ),u[3],u[4])
@@ -2841,6 +2864,21 @@ func padlock(p):
  hud.draw_arc(p,13.,0.,TAU,28,GOLD,1.5,true)
  hud.draw_arc(p+Vector2(0,-2),4.,PI,TAU,14,GOLD,2.,true)
  box(p.x-6,p.y-2,12,9,GOLD)
+# A fine vertical guide and a two-tone contact point keep a selected
+# plane readable over roofs and water. Fade out as it touches down.
+func draw_plane_ground(plane:Vector2,ground:Vector2):
+ var gap=ground.y-plane.y
+ var fade=smoothstep(10.*zoom,32.*zoom,gap)
+ if fade<=0.:return
+ var start=plane+Vector2.DOWN*(6.*zoom+2.)
+ var radius=clampf(3.5*zoom,3.,6.)
+ var end=ground-Vector2.DOWN*radius
+ if end.y>start.y+4.:
+  hud.draw_line(start,end,Color(INK,.55*fade),2.5,true)
+  hud.draw_dashed_line(start,end,Color(LIGHT,.86*fade),1.2,5.)
+ hud.draw_circle(ground,radius,Color(INK,.8*fade))
+ hud.draw_circle(ground,radius-1.5,Color(LIGHT,.95*fade))
+
 # Use the displayed pose so the crown follows motion between snapshots.
 func draw_command_tanks():
  for number in state.commandTanks:
@@ -3042,11 +3080,13 @@ func paint():
   if batched and not (sel and (u[19] or selected.size()==1 and own(u) and (show_vision or intent=="airstrike"))):continue
   var pp=band(u)
   var p=pp[0]
+  var ground=plane_ground(u) if sel else null
+  if ground!=null:draw_plane_ground(p,ground)
   var b=d.get("b",false)
   if b and not u[9] and u[7]<u[8]*.65 and not d.get("surface",false) and u[1]!="field":
    building_damage(u,vis.objs[id],d.size)
   if sel and selected.size()==1 and own(u) and (show_vision or intent=="airstrike"):
-   var anchor=screen(Vector2(u[3],u[4]))
+   var anchor=ground if ground!=null else screen(Vector2(u[3],u[4]))
    hud.draw_set_transform(anchor,0,Vector2(1,.5))
    hud.draw_arc(Vector2.ZERO,28.284*zoom*u[27],0,TAU,128,Color("ecf4e696"),1.35,true)
    if d.get("range",0)>0:hud.draw_arc(Vector2.ZERO,28.284*zoom*deck.spec(u[1],int(session.players[int(u[2])].civ)).range,0,TAU,100,Color("ffcf7396"),1.45,true)
@@ -3076,7 +3116,7 @@ func paint():
    if not own(u):box(t.x-4,t.y-1,3,4,vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)])
   if sel and u[19]:
    var end=screen(Vector2(u[19][0],u[19][1]))
-   hud.draw_dashed_line(p,end,GOLD,1.,6.)
+   hud.draw_dashed_line(ground if ground!=null else p,end,GOLD,1.,6.)
    hud.draw_circle(end,5,GOLD)
  if state.has("hill"):
   var objective=state.hill
