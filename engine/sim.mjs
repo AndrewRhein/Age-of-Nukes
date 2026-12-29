@@ -33,7 +33,7 @@ import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
-import {workTicks,capacity,felled} from './gathering.mjs'
+import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
@@ -114,8 +114,12 @@ export class World{
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
+ const gatherPace=localHandicaps(room)&&room.mode!==6?gatheringPace(room.gatherPace):100
  room.players.forEach((m,i)=>{
  const [x,y]=bases[i],p={...m,id:i,record:startRecord(),dispatch:[],god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ // The match-wide value is copied onto each seat only when customized.
+ // Never trust per-seat input or change the default/online opening object.
+ if(gatherPace!==100)p.gatherPace=gatherPace;else delete p.gatherPace
  if(trait(p,'net'))p.net=new Map()
  p.origin={x:x+.5,y:y+.5}
  p.hq=this.add(i,'hq',x+.5,y+.5);
