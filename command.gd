@@ -609,10 +609,55 @@ func draw_panel():
  else:single(unit)
  map_controls()
  if g.watch.on():g.watch.draw()
+ draw_group_strip()
  if hover and not g.dragging and not g.showing_menu:tooltip(hover[2])
  if until>Time.get_ticks_msec():
   rect(x0+14,top-43,356,33,Color("101a1bed"))
   txt(local_notice,x0+25,top-21,14,OUT,332)
+
+func group_summary(members):
+ var seen={}
+ var kinds={}
+ var count=0
+ # Count first; resolve the potentially national label just once per type
+ # rather than asking for it on every row of a large control group.
+ for id in members:
+  var u=g.units.get(id)
+  if not u:continue
+  var squad=g.squad_of(u)
+  if squad:
+   if seen.has(squad):continue
+   seen[squad]=true
+  var kind=str(u[1])+(" squad" if squad else "")
+  kinds[kind]=int(kinds.get(kind,0))+1
+  count+=1
+ var pieces=[]
+ for kind in kinds:
+  var is_squad=kind.ends_with(" squad")
+  var key=kind.trim_suffix(" squad") if is_squad else kind
+  var label="Hero" if key=="president" else "Rifle squad" if is_squad and key=="rifle" else name_for(key)+(" squad" if is_squad else "")
+  pieces.append("%d× %s"%[kinds[kind],label])
+ return {"count":count,"composition":", ".join(PackedStringArray(pieces))}
+
+func draw_group_strip():
+ for item in g.group_strip_rects():
+  var r=item[0]
+  var key=item[1]
+  if key==-1:
+   var hint=["group_toggle","Show control groups" if not g.group_strip_open else "Collapse control groups"]
+   var hot=pressable(r,["group_toggle"],hint)
+   frame(r,hot)
+   center("‹" if g.group_strip_open else "Groups ›",r.position.x,r.position.y+21,r.size.x,13,GOLD)
+   continue
+  var summary=group_summary(g.group_members(key))
+  var count=summary.count
+  var saved=g.groups.has(key) or g.group_squads.has(key)
+  var title="Group %d · %d deployed"%[key-KEY_0,count]
+  var description=summary.composition if count>0 else "No deployed members. Group may contain boarded or lost units." if saved else "Empty. Ctrl-click to save your selection."
+  var hot=pressable(r,["control_group",key],["group_slot",title,description])
+  frame(r,hot,count>0)
+  center(str(key-KEY_0),r.position.x,r.position.y+13,r.size.x,11,GOLD if saved else Color("b0b1aa"))
+  center(str(count) if count>0 else "·" if saved else "–",r.position.x+1,r.position.y+25,r.size.x-2,10,IVORY if count>0 else Color("a7aaa3"))
 
 func chrome():
  var w=g.size.x
@@ -1321,6 +1366,21 @@ func cost_row(k,x,y,col):
   symbol(4,Rect2(x+69,y,23,23))
   txt(int(d.get("pop",1)),x+95,y+17,14,col)
 func tooltip(fields):
+ if fields[0] in ["group_slot","group_toggle"]:
+  var width=420.
+  var x=8.
+  var height=106. if fields[0]=="group_slot" else 58.
+  var y=top-height-44.
+  var r=Rect2(x,y,width,height)
+  box(r,Color("101c1df9"))
+  border(r,GOLD)
+  txt(fields[1],x+12,y+22,16,GOLD,width-24,TITLE)
+  if fields[0]=="group_slot":
+   txt(fields[2],x+12,y+43,13,IVORY,width-24,TEXT)
+   txt("Click: select · Shift: add · Double-click: center",x+12,y+65,12,IVORY,width-24)
+   txt("Ctrl: save · Ctrl+Shift: add to group · Right-click: clear",x+12,y+85,12,OUT,width-24)
+  else:txt("Number-key shortcuts still work when collapsed.",x+12,y+42,13,IVORY,width-24)
+  return
  if fields[0]=="crew":
   var r=fields[1]
   var s=g.state

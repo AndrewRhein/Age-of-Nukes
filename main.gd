@@ -88,6 +88,7 @@ var zoom=FIELD_ZOOM
 var selected=[]
 var groups={}
 var group_squads={}
+var group_strip_open=true # Local HUD preference; hotkeys always stay available.
 var mouse=Vector2.ZERO
 var hover=-1
 var dragging=false
@@ -487,6 +488,8 @@ func receive(p):
   selected.clear()
   groups.clear()
   group_squads.clear()
+  last_group_key=-1
+  last_group_at=-1000
   effects.clear()
   set_place("")
   if not p.online or not chatting:
@@ -1004,7 +1007,7 @@ func _process(dt):
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
-   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y else -1
+   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) else -1
    timer=0.
   hud.queue_redraw()
  refresh_canvases(dt)
@@ -1180,6 +1183,8 @@ func load_profile():
  # The old ceiling was 500, the last of eight choices. Lift it once to 2,000.
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  sound=bool(cfg.get_value("options","sound",sound))
+ var show_groups=cfg.get_value("options","group_strip_open",true)
+ group_strip_open=show_groups if show_groups is bool else true
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
  set_health_contrast(HealthDisplay.read(cfg))
  vis.load_models(cfg)
@@ -1188,6 +1193,7 @@ func save_profile():
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
+ cfg.set_value("options","group_strip_open",group_strip_open)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
  HealthDisplay.write(cfg,high_contrast_health)
  cfg.set_value("options","pops",POPS.size())
@@ -2793,12 +2799,78 @@ func select_box(rect,add):
 # the selection, and pressing the number twice quickly centres the camera.
 var last_group_key=-1
 var last_group_at=-1000
-func group_members(key):
- var members=groups.get(key,[]).filter(func(id):return units.has(id) and own(units[id]))
- append_squad_members(members,group_squads.get(key,{}))
- return members
+func group_storage_allowed():
+ return session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1
 
-func control_group(key,assign,add):
+func group_controls_allowed():
+ return group_storage_allowed() and not showing_menu and not chatting and results_tab<0 and desk.page=="" and deck!=null and not deck.tree_open
+
+# Ten local control group slots (keyboard order). Keep their footprint in
+# the left action column, below the chat, clear of notices and score area.
+func group_strip_rects():
+ if page!="game" or not group_controls_allowed():return []
+ var y=size.y-panel_y-38.
+ if not group_strip_open:return [[Rect2(6,y,92,32),-1]]
+ var result=[]
+ for j in 10:result.append([Rect2(6+j*27,y,26,32),KEY_0+((j+1)%10)])
+ result.append([Rect2(277,y,17,32),-1])
+ return result
+
+func group_strip_contains(at):
+ if page!="game" or not group_controls_allowed():return false
+ var y=size.y-panel_y-38.
+ return Rect2(6,y,288 if group_strip_open else 92,32).has_point(at)
+
+func press_group_strip(e):
+ if not group_strip_contains(e.position):return false
+ if e.alt_pressed:return true # Never let an attempted map ping clear a group.
+ for item in group_strip_rects():
+  if not item[0].has_point(e.position):continue
+  var key=item[1]
+  if key==-1:
+   if e.button_index==MOUSE_BUTTON_LEFT:toggle_group_strip()
+   return true
+  if e.button_index==MOUSE_BUTTON_RIGHT:
+   clear_control_group(key)
+  elif e.button_index==MOUSE_BUTTON_LEFT:
+   var assign=e.ctrl_pressed or e.meta_pressed
+   if assign and not selected.any(live_group_member):
+    deck.flash("Select your own deployed units first. Right-click to clear a group.")
+   else:control_group(key,assign,e.shift_pressed,e.double_click)
+  # Consume all buttons here, including Alt-left/right; this is not ground.
+  return true
+ return true
+
+func live_group_member(id):
+ var u=units.get(id)
+ return u is Array and u.size()>7 and own(u) and u[7]>0
+
+func group_members(key):
+ if not session.has("seat") or watch.on():return []
+ var members=groups.get(key,[]).filter(live_group_member)
+ var anchors=group_squads.get(key,{})
+ if anchors.is_empty():return members
+ append_squad_members(members,anchors)
+ # A withdrawn or stale row can remain in a partial snapshot. Keep the
+ # stored group and squad anchors, but never count or select that row.
+ return members.filter(live_group_member)
+
+func clear_control_group(key):
+ if not group_storage_allowed():return
+ groups.erase(key)
+ group_squads.erase(key)
+ last_group_key=-1
+ dash_age=1.
+ deck.flash("Group %d cleared"%(key-KEY_0))
+
+func toggle_group_strip():
+ if not group_controls_allowed():return
+ group_strip_open=not group_strip_open
+ dash_age=1.
+ save_profile()
+
+func control_group(key,assign,add,center_requested=false):
+ if not group_storage_allowed():return
  var n=key-KEY_0
  if assign:
   var list=groups.get(key,[]).duplicate() if add else []
@@ -2807,7 +2879,7 @@ func control_group(key,assign,add):
   var anchors=group_squads.get(key,{}) if add else {}
   var taken=id_set(list)
   for id in selected:
-   if taken.has(id) or not units.has(id) or not own(units[id]):continue
+   if taken.has(id) or not live_group_member(id):continue
    taken[id]=true
    list.append(id)
    var sq=squad_of(units[id])
@@ -2816,15 +2888,16 @@ func control_group(key,assign,add):
    groups[key]=list
    group_squads[key]=anchors
   else:
-   groups.erase(key)
-   group_squads.erase(key)
-  deck.flash("Group %d: %d selected"%[n,selection_count(group_members(key))] if list else "Group %d cleared"%n)
+   clear_control_group(key)
+   return
+  deck.flash("Group %d: %d selected"%[n,selection_count(group_members(key))])
   last_group_key=-1
+  dash_age=1.
   return
  var members=group_members(key)
  if not members:return
  var now=Time.get_ticks_msec()
- var again=key==last_group_key and now-last_group_at<450 and not add
+ var again=not add and (center_requested or (key==last_group_key and now-last_group_at<450))
  last_group_key=-1 if add or again else key
  last_group_at=now
  set_place("")
@@ -3298,6 +3371,9 @@ func _unhandled_input(e):
   if e.button_index==MOUSE_BUTTON_MIDDLE:pan=e.pressed
   else:watch_click(e)
   return
+ # Live, local group buttons are above the main panel; intercept before
+ # Alt-click pings or ground commands. A drag released here still ends normally.
+ if page=="game" and state and e.pressed and press_group_strip(e):return
  if page=="game" and state and not deck.tree_open and desk.mouse(e):return
  if page=="game" and deck.tree_open:
   if e.pressed:deck.press(e)
@@ -3666,7 +3742,7 @@ func paint():
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])) if a[2]>0 else "%d / s"%ceili(state.gathering.oil*.25),pt+Vector2(-9,5),13,GOLD if a[2]>0 else Color("ff9675"))
  var repair_gap=[]
- var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open
+ var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open and not group_strip_contains(mouse)
  if state.breaks and over_field:
   if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))
  # Hover is sampled less often than drawing. Recheck sight before marking
