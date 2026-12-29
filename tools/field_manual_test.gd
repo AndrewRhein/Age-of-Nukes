@@ -187,11 +187,17 @@ func run():
  # Modal captures every unrelated key/click; no placement, chat, group
  # recall, dashboard action, ping, camera command or network order leaks.
  g.place="road";g.selected=[7];g.groups={KEY_1:[7]}
- press(g,KEY_ENTER);press(g,KEY_1);press(g,KEY_L,Keys.CTRL);press(g,KEY_X)
+ press(g,KEY_ENTER);press(g,KEY_1);press(g,KEY_L,Keys.CTRL);press(g,KEY_X);press(g,KEY_F,Keys.CTRL);press(g,KEY_T,Keys.CTRL)
  mouse(g,Vector2(10,580),MOUSE_BUTTON_RIGHT,true,true)
  mouse(g,Vector2(15,70),MOUSE_BUTTON_LEFT,true)
  check(g.desk.page=="help" and not g.chatting and g.place=="road" and g.selected==[7] and g.writes.is_empty(),"Modal allowed an unrelated game action")
  check(click_region(g,["page","help"]) and g.desk.page=="" and not g.dragging and g.writes.is_empty(),"Close click/release leaked into game")
+ press(g,KEY_F1)
+ g.desk.manual_select(1);await redraw(g)
+ check("Ctrl+F" in g.desk.finding_help() and str(g.desk.manual_sections()).contains("Ctrl+T"),"Combined manual lost finder or freight shortcut")
+ check(click_region(g,["page","freight"]) and g.desk.page=="freight" and g.writes.is_empty(),"Manual freight access did not open private dashboard safely")
+ press(g,KEY_ESCAPE)
+ check(g.desk.page=="","Freight modal did not close")
  g.chatting=true
  press(g,KEY_F1)
  check(g.desk.page=="" and g.chatting,"F1 opened manual while typing in chat")
