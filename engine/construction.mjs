@@ -5,6 +5,7 @@ import {gateGap,gatePanel} from './barriers.mjs'
 import {N,cell} from './sim.mjs'
 import {types,canBuild,sight} from './roster.mjs'
 import {REACH,access,fieldOwner,patch,sourceFor} from './economy.mjs'
+import {civilianPlan} from './plan_receipts.mjs'
 
 const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const covers=(o,v)=>o.diagonal?gateGap(o,v.x,v.y)===0:Math.abs(o.x-v.x)<(o.span||o.size)/2&&Math.abs(o.y-v.y)<o.size/2
@@ -55,7 +56,7 @@ export function begin(w,u,o){
     own=true
     sailOff(w,v,o)
    }
-   const silent=own&&!w.owned.some(v=>v.i!==u.i&&ground(v)&&covers(o,v))
+   const silent=own&&!w.owned.some(v=>v.i!==u.i&&!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&covers(o,v))
    if(blocker.i===u.i&&blocker.job==='build'&&blocker.target===o.id&&blocker!==u){
     // Back away to let the builder inside exit. Only members of the
     // same active crew yield, using normal movement and collision rules.
@@ -186,6 +187,22 @@ export function reservedSites(w,u,ids=new Set()){
  return ids
 }
 
+// Priority is a preference for existing authorized follow-on work, not
+// a new assignment or a purchase. Explicit queues and harvesting win.
+export const prioritySite=o=>!!(o?.b&&o.hp>0&&o.build>0&&civilianPlan(o.k))
+export function setPriority(p,o,value){
+ if(p.bot||!prioritySite(o)||o.i!==p.id||(value!==0&&value!==1))return false
+ if(value)o.buildPriority=true
+ else delete o.buildPriority
+ return true
+}
+function preferred(w,u,o,reserved){
+ if(o.buildPriority!==true||!prioritySite(o)||o.k==='field'&&reserved.has(o.id))return false
+ // A site occupied by another seat will not actually begin. Leave its
+ // priority set for the future, but don't redirect a crew into the wait.
+ return !o.plan||o.k==='field'||types[o.k].surface||!w.owned.some(v=>v.i!==u.i&&!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&covers(o,v))
+}
+
 export function afterBuild(w,u,done){
  // A gathering job retained through Shift construction takes priority
  // over automatic harvesting and nearby sites, just like queued orders.
@@ -204,8 +221,11 @@ export function afterBuild(w,u,done){
  const reserved=new Set()
  for(const v of w.army)if(v.i===u.i&&v!==u)reservedSites(w,v,reserved)
  const rank=o=>distance(o,u)+(reserved.has(o.id)?4*radius**2:0)+(o.k==='pipe'?2*radius**2:0)
- const next=sites.sort((a,b)=>rank(a)-rank(b)||a.id-b.id).find(o=>
-  !(o.k==='field'&&reserved.has(o.id))&&access(w,u,o,buildDistance))
+ const ordered=sites.sort((a,b)=>rank(a)-rank(b)||a.id-b.id)
+ const eligible=o=>!(o.k==='field'&&reserved.has(o.id))&&access(w,u,o,buildDistance)
+ // Maintain the old rank order within each group; when all flags are
+ // absent, this is precisely the previous search and result.
+ const next=ordered.find(o=>preferred(w,u,o,reserved)&&eligible(o))||ordered.find(eligible)
  if(!next)return false
  if(next.k==='field')next.crew=u.id
  w.order(u,next.x,next.y,next)
