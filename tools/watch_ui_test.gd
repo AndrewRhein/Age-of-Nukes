@@ -22,6 +22,7 @@ class Field:
 class Deck:
  const TITLE=null
  var tree_open=false
+ var mode=0 # actual static chart filter examined by refresh_canvases
  var presses=0
  var buttons=[]
  var flashes=[]
