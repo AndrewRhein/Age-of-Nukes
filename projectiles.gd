@@ -204,6 +204,9 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
   var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*float(p.get("gap",.07)),"flight":flight,
    "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","scale":sc,
    "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false),"to":int(opts.get("to",0)),"off":Vector3.ZERO}
+  if j and opts.has("burst"):
+   r.socket=opts.burst
+   r.round_index=j
   # A direct round stays on its target, so it lands where the damage does.
   if r.to and locate.is_valid():
    var mark=locate.call(r.to)
@@ -463,6 +466,12 @@ func advance(dt=0.):
   if age<0.:
    if r.node:r.node.visible=false
    continue
+  if r.has("socket"):
+   var origin=r.socket.call(r.round_index)
+   r.erase("socket")
+   if origin!=null:
+    r.a=origin
+    r.muzzle=false
   if not r.muzzle:
    r.muzzle=true
    muzzle(r)

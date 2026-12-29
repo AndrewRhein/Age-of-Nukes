@@ -1030,7 +1030,12 @@ func update(u,dt,time,instant=false):
   else:q=1.
  var angle=u[5] if not d.get("b",false) or u[1]=="airport" else 0.
  var gun=u[6]
- if rig.model and rig.model.get("emplacement",false):gun=lerp_angle(rig.gun,u[6],1.-exp(-dt*14.)) if not instant else u[6]
+ if rig.model and rig.model.get("emplacement",false):
+  # Hold the firing bearing during a burst, even on a new snapshot.
+  if instant:gun=u[6]
+  elif rig.fire<.16:gun=rig.gun
+  else:gun=lerp_angle(rig.gun,u[6],1.-exp(-dt*14.))
+  if rig.fire>1.2 and rig.has("elev"):rig.elev=move_toward(rig.elev,0.,dt*.8)
  var turn=angle_difference(rig.yaw,angle)
  rig.yaw=lerp_angle(rig.yaw,angle,q)
  # A hull without a rotating turret uses this heading on the firing
@@ -1516,7 +1521,7 @@ func update_kit(rig,u,d,seat,air,time,action):
      if u[1]=="trade":fit_tractor(rig,loaded)
    "turret","barrel":
     part.rotation.y=rig.yaw-rig.gun
-    if model.get("emplacement",false):
+    if model.get("emplacement",false) and not model.has("trunnion"):
      var anchor=model.frames[0][j]
      part.position=Vector3(anchor[1],anchor[2],anchor[3])-part.basis.x*model.recoil*pow(maxf(0.,1.-rig.fire/.26),2.)
     var lift=float(rig.get("elev",0.))
@@ -1859,7 +1864,15 @@ func pose_barrel(rig,lift,kick):
  var part=rig.parts[j]
  var rest=rig.model.frames[0][j]
  var pivot=Vector3.ZERO
- if lift>0.:
+ var axis=Vector3.RIGHT
+ if rig.model.has("trunnion"):
+  var joint=rig.model.trunnion
+  pivot=Vector3(joint[0],joint[1],joint[2])
+  # The coastal tube is already inclined in its resting mesh.
+  if kick>0.:
+   var tip=rig.model.tip
+   axis=(Vector3(tip[0],tip[1],tip[2])-pivot).normalized()
+ elif lift>0.:
   if not rig.has("trunnion"):
    var box=part.get_aabb()
    rig.trunnion=Vector3(box.position.x+box.size.x*.06,box.get_center().y,0.)
@@ -1867,7 +1880,7 @@ func pose_barrel(rig,lift,kick):
  var yaw=Basis(Vector3.UP,rig.yaw-rig.gun)
  var pitch=Basis(Vector3.BACK,lift)
  part.transform=Transform3D(yaw*pitch,Vector3(rest[1],rest[2],rest[3])+yaw*(pivot-pitch*pivot))
- part.position-=part.transform.basis.x*kick
+ if kick>0.:part.position-=part.basis*axis*kick
 
 # Weapons that lay on the target or open a hatch before the round leaves.
 const WINDUP=["guard","fort","coastal","hq","townCenter","mortar","arty","superArty","mlrs","missileSub"]
@@ -1898,10 +1911,26 @@ func aim_launch(f,amount):
   if keys.has("barrel"):pose_barrel(rig,rig.elev,rig.model.recoil*pow(maxf(0.,1.-rig.fire/.24),2.))
   else:turret.rotation.z=rig.elev
 
-# The flat defenses have no live mesh socket. Approximate their local tips
-# from building-standard geometry scaled by data/building-sprites.json.
-# Match each scan to the actual animation slot on screen.
+# Use the fixed ring center for aiming. The recoiling barrel can be
+# below the roof or raised over it when the next target is acquired.
 func lay_gun(rig,f,amount):
+ var model=rig.model
+ if model.has("trunnion"):
+  var ring=rig.parts[model.keys.find("turret")]
+  var joint=model.trunnion
+  var target=Vector3(f.tx,f.get("height",PLANE_HEIGHT) if f.get("toAir",false) else .52,f.ty)
+  var delta=rig.body.to_local(target)-ring.position
+  rig.gun=lerp_angle(rig.gun,rig.yaw+atan2(delta.z,delta.x),amount)
+  ring.rotation.y=rig.yaw-rig.gun
+  var distance=maxf(.01,Vector2(delta.x,delta.z).length()-joint[0])
+  var pitch=atan2(delta.y-joint[1],distance)
+  var rest=atan2(model.tip[1]-joint[1],model.tip[0]-joint[0])
+  rig.elev=lerpf(rig.get("elev",0.),clampf(pitch,-.43,.65)-rest,amount)
+  # A firing snapshot may already have reset the recoil clock. Lay the
+  # first round at full extension before the next frame starts the kick.
+  pose_barrel(rig,rig.elev,0.)
+  return
+ # Older and national assemblies have just one rotating part.
  var weapon=rig.parts[int(rig.model.tipPart)]
  var delta=Vector3(f.tx,0,f.ty)-weapon.global_position
  rig.gun=lerp_angle(rig.gun,atan2(delta.z,delta.x),amount)
@@ -1940,6 +1969,7 @@ func point_defense(rig,k):
  elif k!="bunker":rig.mount.rotation.y=-rig.gun
  rig.tube.position.x=-.076*pow(maxf(0.,1.-rig.fire/.23),2.)
 
+# Flat defenses without live sockets follow the baked scan.
 func defense_tip(rig,k):
  var scan=0.
  if rig.tile.has("anim"):
@@ -1963,6 +1993,18 @@ static func plane_height(approach:float,cruise:float=PLANE_HEIGHT)->float:
 func flight_height(d):
  return PLANE_HEIGHT if d.get("facility","")=="airport" else 2.5
 
+# Take one sample per tracer. Later rounds can leave a recoiling gun,
+# but an airborne round must never move with the gun after release.
+func burst_socket(index,id):
+ var rig=objs.get(id)
+ if not rig or not rig.get("model") or not rig.model.get("emplacement",false):return null
+ if rig.has("work") or rig.get("planned",false):return null
+ var model=rig.model
+ var tip=model.tip
+ var side=model.get("bore",0.)*(-1. if index%2 else 1.)
+ rig.fire=0.
+ return rig.parts[int(model.tipPart)].to_global(Vector3(tip[0],tip[1],tip[2]+side))
+
 func muzzle(f):
  var src=Vector3(f.x,flight_height(unit_defs.get(f.k,{})) if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
@@ -1985,6 +2027,7 @@ func muzzle(f):
   if m.get("emplacement",false) and f.has("tx") and f.has("ty"):
    lay_gun(rig,f,1.)
    rig.fire=0.
+   if m.has("bore"):t=[t[0],t[1],t[2]+m.bore]
   if m.get("kit",false):return rig.parts[int(m.tipPart)].to_global(Vector3(t[0],t[1],t[2]))
   var p=m.pivot
   var pos=Vector3(p[0],p[2],p[1]).rotated(Vector3.UP,-rig.yaw)
