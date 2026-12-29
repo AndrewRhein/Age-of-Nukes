@@ -48,6 +48,8 @@ var teams_checked=false
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
+const Ground=preload("res://terrain.gd")
+var terrain_surface="auto"
 var session={}
 var last_wonder=null
 var objective_names={}
@@ -479,7 +481,7 @@ func receive(p):
   showing_menu=false
   results_tab=-1
   if is_instance_valid(guide):guide.queue_free()
-  vis.battlefield(p)
+  vis.battlefield(p,terrain_surface)
   if squad_floor:
    squad_floor.material=ShaderMaterial.new()
    squad_floor.material.shader=preload("res://squad_floor.gdshader")
@@ -1159,12 +1161,14 @@ func load_profile():
  # The old ceiling was 500, the last of eight choices. Lift it once to 2,000.
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  sound=bool(cfg.get_value("options","sound",sound))
+ terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
  vis.load_models(cfg)
 func save_profile():
  if test!="":return
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
+ cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
  cfg.save("user://setup.cfg")
@@ -1243,7 +1247,7 @@ func options_ui():
  clear()
  var w=560.
  var x=size.x*.5-w*.5
- var y=size.y*.5-200
+ var y=size.y*.5-226
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
  y+=80
  label("Sound effects",x+40,y,220,38,17,LIGHT)
@@ -1251,6 +1255,13 @@ func options_ui():
  y+=56
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
+ y+=56
+ label("Ground appearance",x+40,y,220,38,17,LIGHT)
+ var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
+  terrain_surface=Ground.SURFACES[i]
+  preview_key=""
+  save_profile())
+ ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
  y+=56
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
@@ -1651,7 +1662,7 @@ func ask_preview(map,map_size,teams):
  send({"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams})
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
- var terrain_style=preload("res://terrain.gd").style(p)
+ var terrain_style=Ground.style(p,terrain_surface)
  preview_n=int(p.n)
  var img=Image.create_empty(preview_n,preview_n,false,Image.FORMAT_RGBA8)
  for i in raw.size():
@@ -3066,7 +3077,7 @@ func paint():
    lobby_panel(Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
-   var o=Rect2(size.x*.5-300,size.y*.5-230,600,460)
+   var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)
    box(o.position.x,o.position.y,o.size.x,o.size.y,Color("101b22f4"))
    hud.draw_rect(o.grow(-2),GOLD,false,1.)
    hud.draw_rect(o.grow(-7),Color("8a7249"),false,1.)

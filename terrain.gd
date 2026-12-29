@@ -8,10 +8,19 @@ const PAINT={
  "snow":[3,"aabccb","8a948b"]
 }
 const MAP_PAINT={1:"snow",2:"dead_grass"}
+const SURFACES=["auto","grass","dead_grass","desert","snow"]
+const SURFACE_NAMES=["Map default","Green grass","Dry grass","Desert sand","Snow"]
 
-static func style(info):
+static func preference(value):
+ return value if value is String and value in SURFACES else "auto"
+
+static func style(info,local_surface="auto"):
  var fallback="desert" if info.get("biome","")=="desert" else "grass"
  var key=info.get("surface",MAP_PAINT.get(int(info.get("map",-1)),fallback))
+ # A local appearance preference never changes the terrain bytes, the
+ # resource biome, visibility, match setup or another client's view.
+ var preferred=preference(local_surface)
+ if preferred!="auto":key=preferred
  var paint=PAINT.get(key,PAINT[fallback])
  return [paint[0],Color(paint[1]),Color(paint[2])]
 

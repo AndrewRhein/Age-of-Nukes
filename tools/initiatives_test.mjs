@@ -112,6 +112,35 @@ assert.equal(rate({sites:{home:40}}),0)
  assert.equal(p.used,p.cap)
 }
 
+// Renewal repairs the four most damaged completed civilian sites. It
+// respects ownership and cooldown, and does not spend credits on a full town.
+{
+ const w=game(),p=w.players[0]
+ fund(p)
+ command(w,0,'civicRenewal',p.hq)
+ assert.match(w.notes.at(-1).text,/No damaged completed civilian services/)
+ assert.equal(p.civic.credits,CAP)
+ const targets=['home','flats','office','farm','market'].map((k,j)=>w.add(0,k,50+8*j,50))
+ for(let j=0;j<targets.length;j++)targets[j].hp=targets[j].max*(.1+.15*j)
+ const enemy=w.add(1,'home',80,65),unfinished=w.add(0,'home',80,75,true),hq=p.hq
+ enemy.hp=enemy.max/2;unfinished.hp=1;hq.hp=hq.max/2
+ const hpBefore=[...targets,enemy,unfinished,hq].map(u=>u.hp)
+ w.recount()
+ command(w,1,'civicRenewal',p.hq)
+ assert.equal(p.civic.credits,CAP)
+ const saved=decode(encode(w)),copied=clone(w)
+ for(const world of [w,saved,copied]){
+  const player=world.players[0]
+  command(world,0,'civicRenewal',player.hq)
+  const after=[...targets,enemy,unfinished,hq].map(u=>world.ids[u.id].hp)
+  assert.deepEqual(after,hpBefore.map((hp,j)=>j<4?Math.min(targets[j].max,hp+Math.ceil(targets[j].max*.25)):hp))
+  assert.equal(player.civic.credits,CAP-3)
+  assert.equal(report(world,player).powers.civicRenewal.remaining,1500)
+  command(world,0,'civicRenewal',player.hq)
+  assert.match(world.notes.at(-1).text,/Ready in 150/)
+  assert.deepEqual([...targets,enemy,unfinished,hq].map(u=>world.ids[u.id].hp),after)
+ }
+}
 // Computer players hold credits during an ordinary opening, then use the
 // same player-wide ability to rebuild a lost civilian workforce.
 {
@@ -179,6 +208,7 @@ try{
  assert.equal(s.civic.credits,0)
  assert.equal(s.civic.rate,1)
  assert.equal(s.civic.powers.civicRelief.blocked,'Need 2 civic credits.')
+ assert.equal(s.civic.powers.civicRenewal.blocked,'Need 3 civic credits.')
  send({op:'command',data:{kind:'up',what:'civicRelief',ids:[hq[0]],x:0,y:0,target:0}})
  const rejected=await read(p=>p.note==='Need 2 civic credits.')
  assert.equal(rejected.civic.credits,0)

@@ -343,7 +343,7 @@ func help(x,y):
   ["GROUPS","Ctrl + number saves a group. Tap the number twice to center. G selects your army."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
-  ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 for research. F5 for nation."],
+  ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 research. F5 nation. F8 projects; Shift+F8 waiting; Ctrl+F8 idle facilities."],
   ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows players and resource gifts."],

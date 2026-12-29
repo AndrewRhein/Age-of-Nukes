@@ -8,6 +8,9 @@ import {N,T,cell} from './sim.mjs'
 export function access(w,u,o,distance=null){
  const {labels}=regions(w,u,N,false)
  const id=labels[cell(u.x,u.y)]
+ return touches(labels,id,o,distance)
+}
+function touches(labels,id,o,distance){
  if(!id)return false
  const half=o.size/2,wide=(o.span||o.size)/2
  for(let y=Math.max(0,Math.floor(o.y-half-.8));y<Math.min(N,Math.ceil(o.y+half+.8));y++){
@@ -19,6 +22,24 @@ export function access(w,u,o,distance=null){
   }
  }
  return false
+}
+// Within one group order workers don't move and the layout cannot change.
+// Each connected region has exactly the same access to a particular node. Share those answers among a large crew, never across orders.
+function crewAccess(w){
+ const byWorker=new Map(),byLabels=new Map()
+ return (_world,u,o)=>{
+  let component=byWorker.get(u)
+  if(!component){
+   const {labels}=regions(w,u,N,false),id=labels[cell(u.x,u.y)]
+   let map=byLabels.get(labels)
+   if(!map)byLabels.set(labels,map=new Map())
+   component=map.get(id)
+   if(!component)map.set(id,component={labels,id,seen:new Map()})
+   byWorker.set(u,component)
+  }
+  if(!component.seen.has(o))component.seen.set(o,touches(component.labels,component.id,o))
+  return component.seen.get(o)
+ }
 }
 export const sourceFor=(u,o,r=u.resource)=>o?.hp>0&&o.r===r&&o.stock>0&&!o.build&&(o.i<0||o.i===u.i)
 export const dropFor=(u,o,r=u.carry)=>o?.hp>0&&o.i===u.i&&!o.build&&(o.k==='hq'||types[o.k].drop?.includes(r))
@@ -116,12 +137,12 @@ function claimsFor(w,i,skip){
  }
  return claims
 }
-function pick(w,u,nodes,origin,claims,exclude){
+function pick(w,u,nodes,origin,claims,exclude,reachable=access){
  let best,score=Infinity
  for(const v of nodes){
   if(v===exclude||!sourceFor(u,v,origin.r))continue
   const rank=(v.x-origin.x)**2+(v.y-origin.y)**2+9*(claims.get(v.id)||0)
-  if(rank<score&&access(w,u,v)){score=rank;best=v}
+  if(rank<score&&reachable(w,u,v)){score=rank;best=v}
  }
  return best
 }
@@ -146,9 +167,9 @@ export function distribute(w,units,o){
  const crew=units.filter(u=>u.k==='worker')
  if(crew.length<2)return
  const task=assignment(o),nodes=patch(w,task,crewRadius)
- const claims=claimsFor(w,crew[0].i,new Set(crew)),plan=new Map()
+ const claims=claimsFor(w,crew[0].i,new Set(crew)),plan=new Map(),reachable=crewAccess(w)
  for(const u of crew){
-  const best=pick(w,u,nodes,task,claims)||o
+  const best=pick(w,u,nodes,task,claims,null,reachable)||o
   claims.set(best.id,(claims.get(best.id)||0)+1);plan.set(u.id,best)
  }
  return plan
