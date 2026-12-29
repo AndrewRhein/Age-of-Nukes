@@ -100,6 +100,7 @@ godot --headless --script tools/fx_test.gd
 35 godot --headless -- --test=runway | bomber sortie complete | no errors
 35 godot --headless -- --test=commands | no errors
 60 godot --headless -- --test=watch | Watched match verified | no errors
+45 godot --headless --audio-driver Dummy --script tools/watch_ui_test.gd | ^Pass: | no errors
 35 godot --headless -- --test=launch | no errors
 35 godot --headless -- --test=groups | Verified per-unit Box formation | no errors
 60 godot --headless -- --test=board | Transport loaded | no errors

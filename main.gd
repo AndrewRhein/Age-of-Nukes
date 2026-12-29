@@ -973,7 +973,7 @@ func _process(dt):
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
-   hover=pick(mouse) if mouse.y>=32 and mouse.y<size.y-panel_y else -1
+   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y else -1
    timer=0.
   hud.queue_redraw()
  refresh_canvases(dt)
@@ -2325,7 +2325,7 @@ func center_on(u):
  center_at(Vector2(u[3],u[4]))
 func center_at(pt):
  watch.manual()
- focus=pt+Vector2.ONE*(panel_y-32)/(40.*zoom)
+ focus=pt+watch.offset()
  move_camera()
 func headquarters():
  var fallback=[]
@@ -2669,6 +2669,13 @@ func _unhandled_input(e):
     KEY_RIGHT:show_results((results_tab+1)%Results.TABS.size())
    return
   if not showing_menu and state.win!=-1 and e.keycode==KEY_TAB:show_results(0);return
+  # A hidden panel must not respond to its old shortcuts. Keep only the
+  # watcher controls, playback and camera movement while recording.
+  if watch.clean():
+   if e.keycode==KEY_ESCAPE:watch.toggle_cinematic();return
+   if watch.hotkey(e):return
+   if e.keycode in [KEY_SPACE,KEY_P]:flip()
+   return
   if not showing_menu and desk.key(e):return
   if not showing_menu and not state.dead and state.win==-1:
    if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat(e.shift_pressed);return
@@ -2720,6 +2727,11 @@ func _unhandled_input(e):
   if minimoving:center_at(mini_click(mouse))
  if not e is InputEventMouseButton:return
  mouse=e.position
+ if page=="game" and state and watch.clean():
+  # The full window is the battlefield; there are no invisible panel hits.
+  if e.button_index==MOUSE_BUTTON_MIDDLE:pan=e.pressed
+  else:watch_click(e)
+  return
  if page=="game" and state and not deck.tree_open and desk.mouse(e):return
  if page=="game" and deck.tree_open:
   if e.pressed:deck.press(e)
@@ -2770,7 +2782,7 @@ func watch_click(e):
  elif e.button_index==MOUSE_BUTTON_LEFT:
   if not e.pressed:
    minimoving=false
-   if pan and mouse.distance_to(origin)<5:choose(mouse)
+   if pan and mouse.distance_to(origin)<5 and not watch.clean():choose(mouse)
    pan=false
   elif watch.area().has_point(mouse):deck.press(e)
   else:
@@ -2988,6 +3000,9 @@ func paint():
   show_fx()
   return
  if not state:return
+ if watch.clean():
+  paint_clean_watch()
+  return
  var team=int(session.seat)
  if survey and state.inspection and state.inspection[0]==survey:
   var info=state.inspection
@@ -3133,6 +3148,16 @@ func paint():
  if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic(not note.is_empty())
 
+# Cinematic view still shows the battlefield's actual smoke, impact and
+# explosion effects; only the informational overlay and controls disappear.
+func paint_clean_watch():
+ for id in vis.objs:
+  var u=units.get(id)
+  if u==null or u[9] or u[7]>=u[8]*.65:continue
+  var d=db.types[u[1]]
+  if d.get("b",false) and not d.get("surface",false) and u[1]!="field":building_damage(u,vis.objs[id],d.size)
+ show_fx()
+
 # Everything that draws writes to hud. Lend that name to another canvas.
 func on_canvas(canvas,draw):
  if page!="game" or not state or not deck:return
@@ -3149,6 +3174,16 @@ func on_canvas(canvas,draw):
 # then too or right after the mouse or a key was used on them.
 func refresh_canvases(dt):
  if not glass:return
+ # Suspend the cached panel and its per-frame lens while recording. Dirty
+ # their caches so everything returns immediately when the HUD is restored.
+ var clean=page=="game" and watch.clean()
+ pane.visible=not clean
+ lens.visible=not clean
+ if monitor:monitor.visible=not clean
+ if clean:
+  dash_age=1.
+  chart_age=1.
+  return
  var fit=Vector2i(size.ceil())
  if glass.size!=fit:
   glass.size=fit
