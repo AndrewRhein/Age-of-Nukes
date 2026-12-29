@@ -88,6 +88,10 @@ Select one completed headquarters or town center to see your civic credits and t
 
 These policies give rebuilding and expanding cities something useful to work toward without adding another stockpile to manage. Computer cities also call on them in severe shortages. The game records relief as ordinary resource income.
 
+### Repeat civilian recruitment
+
+Select one completed HQ or Town Center and click the **AUTO** worker icon to cycle Off, 10, 25, 50 or 100 workers. Each site has its own setting; the target counts all of your living workers, including passengers, plus worker orders already paid for at any site. Once per game second an idle enabled site may queue one normal-cost worker if the global target, population, resources and actual connected exit allow it. Existing manual orders keep priority, and normal rally orders apply. The tooltip reports the target and reason for waiting. Shift-click to switch Off immediately without refunding or canceling an already paid worker; canceling a worker order refunds it normally and turns repeat Off at that site. God mode pauses this paid automation. A demolished or transferred building loses its setting.
+
 ### Town center service wings
 
 A completed town center may install one permanent local service in 30 game seconds. The other choice then becomes unavailable at that site; other centers make their own choice. Installation does not interrupt the normal production queue. Cancel during installation for a full refund; a completed wing or destroyed center cannot be refunded.
