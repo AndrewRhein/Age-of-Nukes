@@ -47,9 +47,12 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
+const MatchPresets=preload("res://match_presets.gd")
+var match_presets=MatchPresets.slots([])
+var presets_notice=""
 var terrain_surface="auto"
 const HealthDisplay=preload("res://health_display.gd")
 var high_contrast_health=false
@@ -224,7 +227,9 @@ func _ready():
  for a in OS.get_cmdline_user_args():
   if a.begins_with("--test="):test=a.trim_prefix("--test=")
   if a.begins_with("--civ="):test_civ=int(a.trim_prefix("--civ="))
- if test=="":load_profile()
+ if test=="":
+  load_profile()
+  load_match_presets()
  set_health_contrast(high_contrast_health)
  ensure_seats()
  launch_engine()
@@ -448,6 +453,7 @@ func receive(p):
    preview_pending=0
    check=p
  elif p.has("preview"):
+  if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
   session=p
@@ -793,6 +799,7 @@ func resize():
  size=get_viewport().get_visible_rect().size
  if page=="home":home()
  elif page=="setup":setup_ui()
+ elif page=="presets":presets_ui()
  elif page=="options":options_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
@@ -1178,26 +1185,106 @@ func save_profile():
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
  cfg.save("user://setup.cfg")
+func preset_limits():
+ return {"map":db.maps.size(),"count":MAX_SEATS,"civ":db.nations.size(),"mode":MODES.size(),"size":SIZES.size(),"level":LEVELS.size(),"resources":PLENTY.size(),"era":ERAS.size(),"pop":POPS.size(),"victory":VICTORY.size(),"minutes":MINUTES.size(),"reveal":REVEAL.size(),"speed":SPEEDS.size()}
+
 func ensure_seats():
- var seats=profile.seats if profile.seats is Array else []
- while seats.size()<MAX_SEATS:
-  var i=seats.size()
-  # A new seat takes the first colour no other seat uses.
-  var used=seats.map(func(s):return int(s.color))
-  var c=i
-  for k in COLOR_NAMES.size():
-   if not k in used:
-    c=k
-    break
-  seats.append({"civ":(profile.civ+i)%db.nations.size(),"color":c,"team":0,"bot":false})
- for seat in seats:
-  if not seat.has("team"):seat.team=0
-  # Saved while there were more custom civs than now.
-  seat.civ=int(seat.civ)%db.nations.size()
- profile.civ=int(profile.civ)%db.nations.size()
- profile.seats=seats
- profile.seats[0].civ=profile.civ
- profile.map=clampi(profile.map,0,db.maps.size()-1)
+ # Old profiles or a removed custom nation can contain missing or invalid
+ # seats. Normalize the local settings without touching commander identity.
+ profile.merge(MatchPresets.normalize(profile,DEFAULTS,preset_limits()),true)
+
+func preset_nations():
+ var ids=[]
+ var custom=db.get("civ_keys",{})
+ for i in db.nations.size():
+  ids.append("custom:"+str(custom[i]) if custom.has(i) else str(db.nations[i][0]))
+ return ids
+
+func load_match_presets():
+ var cfg=ConfigFile.new()
+ if cfg.load("user://match_presets.cfg")==OK:match_presets=MatchPresets.read(cfg)
+
+func save_match_presets():
+ if test!="":return OK
+ var cfg=ConfigFile.new()
+ MatchPresets.write(cfg,match_presets)
+ var temp="user://match_presets.tmp"
+ var error=cfg.save(temp)
+ if error!=OK:return error
+ # Replace only a complete config; failed writes leave the old slots intact.
+ return DirAccess.rename_absolute(temp,"user://match_presets.cfg")
+
+func apply_preset_change(i,record):
+ var old=match_presets[i]
+ match_presets[i]=record
+ if save_match_presets()!=OK:
+  match_presets[i]=old
+  presets_notice="Could not save preset. No changes made."
+  return
+ presets_notice="Preset deleted." if record==null else "Preset saved: "+record.name
+
+func preset_save(i,name):
+ var title=MatchPresets.clean_name(name)
+ if title=="":title="Preset %d"%(i+1)
+ apply_preset_change(i,{"name":title,"setup":MatchPresets.capture(profile,DEFAULTS,preset_limits(),preset_nations(),db.maps)})
+ presets_ui()
+
+func preset_rename(i,name):
+ if match_presets[i]==null:return
+ var title=MatchPresets.clean_name(name)
+ if title=="":presets_notice="Enter a name first."
+ else:apply_preset_change(i,{"name":title,"setup":match_presets[i].setup.duplicate(true)})
+ presets_ui()
+
+func preset_delete(i):
+ apply_preset_change(i,null)
+ presets_ui()
+
+func preset_load(i):
+ var slot=match_presets[i]
+ if slot==null:return
+ var restored=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ profile.merge(restored.settings,true)
+ if profile.map_seed=="":randomize_map_seed()
+ status="Loaded "+slot.name
+ if not restored.missing.is_empty():status+=" • Missing map/nation replaced by default"
+ # Loading deliberately changes the setup, but not identity/options. The
+ # existing setup save happens only when the player leaves or starts.
+ preview_key=""
+ setup_ui()
+
+func open_presets():
+ if page!="setup" or not apply_map_seed():return
+ presets_notice=""
+ presets_ui()
+
+func presets_ui():
+ page="presets"
+ clear()
+ var x=size.x*.5-406
+ var y=size.y*.5-244
+ heading("Match presets",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Save your current local setup, or load a saved roster and match rules.",x+26,y+53,760,24,14,FADE)
+ label("Commander name and personal display options are not saved here.",x+26,y+77,760,22,13,FADE)
+ for i in MatchPresets.SLOT_COUNT:
+  var slot=match_presets[i]
+  var row=y+113+i*44
+  label(str(i+1),x+26,row,24,32,15,GOLD)
+  var name_box=edit(slot.name if slot!=null else "",x+52,row,260,MatchPresets.NAME_LIMIT,32)
+  name_box.placeholder_text="Empty slot"
+  var load_button=button("Load",x+326,row,100,32,preset_load.bind(i))
+  load_button.disabled=slot==null
+  var save_button=button("Replace" if slot!=null else "Save new",x+434,row,110,32,func():preset_save(i,name_box.text))
+  save_button.tooltip_text="Replace this saved setup with the current match settings." if slot!=null else "Save the current setup to this empty slot."
+  var rename_button=button("Rename",x+552,row,105,32,func():preset_rename(i,name_box.text))
+  rename_button.disabled=slot==null
+  var delete_button=button("Delete",x+665,row,105,32,preset_delete.bind(i))
+  delete_button.disabled=slot==null
+  if slot!=null:
+   var saved=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps).settings
+   load_button.tooltip_text="%s · %s · %d players · %s"%[MODES[saved.mode],db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]
+ label(presets_notice,x+26,y+391,760,24,14,GOLD)
+ menu_button("Back to setup",size.x*.5-140,y+425,280,48,setup_ui)
 
 func home():
  if civs_waiting:
@@ -1303,9 +1390,11 @@ const LOBBY_BOTTOM=74.
 func in_room():return page=="lobby" and lobby.has("room")
 func rules():return table if in_room() else profile
 func solo_ui():
+ randomize_map_seed()
  watching=false
  setup_ui()
 func watch_ui():
+ randomize_map_seed()
  watching=true
  setup_ui()
 func viewer():return watching and page=="setup"
@@ -1334,10 +1423,11 @@ func setup_ui():
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
- if problem!="" or status!="":label(problem if problem!="" else status,26,by+12,size.x-646,28,14,GOLD)
- elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",26,by+12,size.x-646,28,14,FADE)
+ button("Presets…",26,by+8,110,36,open_presets).tooltip_text="Save or load a local match setup."
+ if problem!="" or status!="":label(problem if problem!="" else status,146,by+12,size.x-766,28,14,GOLD)
+ elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",146,by+12,size.x-766,28,14,FADE)
  else:
-  own_bonuses=label("",26,by-2,size.x-646,56,13,FADE)
+  own_bonuses=label("",146,by-2,size.x-766,56,13,FADE)
   own_bonuses.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   own_bonuses.clip_text=true
   show_bonuses()
@@ -1572,6 +1662,57 @@ func tick_box(on):
     img.fill_rect(Rect2i(at.x-1,at.y-1,3,3),GOLD)
   tick_boxes[on]=ImageTexture.create_from_image(img)
  return tick_boxes[on]
+# A blank saved setting means a fresh random seed for each local setup.
+# The preview and next match share that draw until the user asks for another.
+const MapSeed=preload("res://map_seed.gd")
+var map_seed_edit:LineEdit
+var map_seed_label:Label
+var random_map_seed=-1
+func randomize_map_seed():
+ random_map_seed=randi_range(0,MapSeed.MAX_SEED)
+func local_seed_control():
+ return page=="setup" and not match_mode() in [2,3,4]
+func local_map_seed():
+ if match_mode() in [2,3,4]:return 24129
+ var explicit=MapSeed.parse(profile.get("map_seed",""))
+ if explicit>=0:return explicit
+ if random_map_seed<0:randomize_map_seed()
+ return random_map_seed
+func apply_map_seed():
+ if not local_seed_control():return true
+ if not is_instance_valid(map_seed_edit) or map_seed_edit.get_parent()!=ui:return true
+ var v=map_seed_edit.text.strip_edges()
+ var seed=MapSeed.parse(v)
+ if not v.is_empty() and seed<0:
+  map_seed_label.text="Invalid seed"
+  map_seed_label.tooltip_text="Enter an integer from 0 to %d, or clear it for random."%MapSeed.MAX_SEED
+  return false
+ profile.map_seed="" if v.is_empty() else str(seed)
+ map_seed_edit.text=profile.map_seed
+ map_seed_edit.placeholder_text=str(local_map_seed())
+ map_seed_label.text="Random seed" if v.is_empty() else "Map seed"
+ map_seed_label.tooltip_text="Seed used for the preview and next match."
+ request_preview()
+ return true
+func seed_controls(r):
+ var x=r.position.x+16
+ var y=r.position.y+56
+ var available=r.size.x-32
+ var field_width=available-286.
+ map_seed_label=label("Random seed" if MapSeed.parse(profile.get("map_seed",""))<0 else "Map seed",x,y,88,30,12,FADE)
+ map_seed_edit=edit(MapSeed.normalized(profile.get("map_seed","")),x+91,y,field_width,10,30)
+ map_seed_edit.placeholder_text=str(local_map_seed())
+ map_seed_edit.tooltip_text="0–%d; blank means random. Press Enter or Apply."%MapSeed.MAX_SEED
+ map_seed_edit.text_submitted.connect(func(_v):apply_map_seed())
+ var tail=x+91+field_width+5
+ button("Apply",tail,y,54,30,apply_map_seed)
+ button("New",tail+59,y,48,30,func():
+  randomize_map_seed()
+  map_seed_edit.text=""
+  apply_map_seed()).tooltip_text="Choose another random map seed."
+ button("Copy seed",tail+112,y,77,30,func():
+  if apply_map_seed():DisplayServer.clipboard_set(str(local_map_seed()))).tooltip_text="Copy the seed for this preview and next match."
+
 func settings_panel():
  var r=side_panel()
  var mode=match_mode()
@@ -1618,11 +1759,14 @@ func settings_panel():
   tick.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
   tick.tooltip_text=SETTING_TIPS["Allow Cheats"]
   tick.toggled.connect(func(on):set_rule("cheats",on))
- heading(db.maps[int(now.map)] if mode!=3 else db.maps[0],r.position.x+16,r.position.y+5,r.size.x-32,20)
- var about=label(MAP_INFO[int(now.map)] if int(now.map)<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
+ var shown_map=0 if fixed_map else int(now.map)
+ heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32,20)
+ var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
+ if local_seed_control():seed_controls(r)
 
 func start_setup():
+ if not apply_map_seed():return
  save_profile()
  match match_mode():
   0:play(false,false)
@@ -1668,16 +1812,18 @@ func host_room():
  lobby_ui()
 
 func request_preview():
- var map=0 if match_mode()==3 else int(rules().map)
+ var map=0 if fixed_match() else int(rules().map)
  # A room of one still shows where a second player would start.
  var teams=seat_teams()
  while teams.size()<2:teams.append(0)
- ask_preview(map,2 if fixed_match() else int(rules().size),teams)
-func ask_preview(map,map_size,teams):
- var key="%d/%d/%d/%s"%[map,map_size,teams.size(),str(teams)]
+ ask_preview(map,2 if fixed_match() else int(rules().size),teams,local_map_seed() if page=="setup" else -1)
+func ask_preview(map,map_size,teams,seed=-1):
+ var key="%d/%d/%d/%s/%d"%[map,map_size,teams.size(),str(teams),seed]
  if key==preview_key:return
  preview_key=key
- send({"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams})
+ var packet={"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams}
+ if seed>=0:packet.seed=seed
+ send(packet)
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
  var terrain_style=Ground.style(p,terrain_surface)
@@ -1731,7 +1877,8 @@ func draw_match_lobby():
  var r=side_panel()
  var colors=rows().map(func(i):return rules().seats[i].color)
  draw_seats(colors)
- draw_preview(Rect2(r.position.x,r.position.y+56,r.size.x,settings_top()-r.position.y-62),colors)
+ var top=90 if local_seed_control() else 56
+ draw_preview(Rect2(r.position.x,r.position.y+top,r.size.x,settings_top()-r.position.y-top-6),colors)
 
 func draw_home():
  # A hanging banner behind the menu column, AOE style.
@@ -1771,6 +1918,7 @@ func draw_home():
 
 func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
+ var seed=local_map_seed() if page=="setup" else -1
  clear()
  page="loading"
  started=Time.get_ticks_msec()
@@ -1780,6 +1928,7 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "size":profile.size,"resources":profile.resources,"era":profile.era,"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
   "victory":VICTORY_KEYS[clampi(profile.victory,0,2)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god)}
+ if seed>=0:options.seed=seed
  # Seat nations and colours come only from the setup screen.
  if from_setup:options.seats=profile.seats.slice(0,seat_count())
  if viewing:
@@ -2489,7 +2638,9 @@ func refresh():
  if showing_menu:
   var x=size.x/2-154
   var y=size.y/2-110
-  label("Command menu",x,y,318,46,27,GOLD)
+  label("Command menu",x,y,318,38,27,GOLD)
+  if not session.online and session.has("seed"):
+   button("Map seed: %d · Copy"%int(session.seed),x,y+40,308,22,func():DisplayServer.clipboard_set(str(int(session.seed))))
   button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
   button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;desk.cue.reset();save_profile();refresh())
   button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
@@ -2755,6 +2906,7 @@ func _unhandled_input(e):
    if in_room():leave_room()
    else:leave()
    return
+  if page=="presets" and e.keycode==KEY_ESCAPE:setup_ui();return
   if page in ["setup","options"] and e.keycode==KEY_ESCAPE:save_profile();home();return
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
@@ -3137,7 +3289,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading","setup","options"]:
+ if page in ["home","lobby","loading","setup","options","presets"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
@@ -3149,6 +3301,9 @@ func paint():
   elif page=="lobby":
    box(0,0,size.x,size.y,Color("050b12c0"))
    lobby_panel(Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM))
+  elif page=="presets":
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   lobby_panel(Rect2(size.x*.5-406,size.y*.5-244,812,488))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
    var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)

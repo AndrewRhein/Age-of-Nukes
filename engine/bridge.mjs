@@ -172,6 +172,8 @@ function fixture(){
  }
  w.recount()
 }
+// Only local setup can supply a seed. Preserve the old random fallback.
+const validSeed=n=>Number.isInteger(n)&&n>=0&&n<0x7fffffff
 function terrain(){
  told.clear()
  lastFog=null
@@ -179,7 +181,7 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- send({init:true,...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,...!online?{seed:room.seed}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
@@ -548,7 +550,7 @@ async function handle(m){
   // Benchmarks and scripted scenarios keep their fixed maps and rules.
   const custom=!m.stress&&!m.front
   const mode=custom&&!m.city?m.mode:0
-  start({mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
+  start({mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:validSeed(m.seed)?m.seed:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
    ...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='rejoin'){
   // Back into the online match this installation was playing.
@@ -573,13 +575,13 @@ async function handle(m){
  }else if(m.op==='preview'){
   // Setup screen map preview: terrain only, no units or resources.
   const count=Math.max(2,Math.min(MAX_SEATS,m.count|0||2))
-  const room={map:m.map|0,size:m.size??2,seed:1,players:Array.from({length:count},(_,i)=>({team:Array.isArray(m.teams)?m.teams[i]|0:0}))}
+  const room={map:m.map|0,size:m.size??2,seed:validSeed(m.seed)?m.seed:1,players:Array.from({length:count},(_,i)=>({team:Array.isArray(m.teams)?m.teams[i]|0:0}))}
   const n=mapEdge(room),mid=n/2
   const bases=startPoints(room,basepoints,mid)
   const plan=desert(room.map)?desertPlan(room,bases,mid):null
   const tiles=new Uint8Array(n*n)
   for(let j=0;j<n*n;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan)*15))
-  send({preview:b64(tiles),n,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases})
+  send({preview:b64(tiles),n,seed:room.seed,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases})
  }else if(m.op==='room'){
   let gen=generation
   nick=m.name;civ=m.civ
