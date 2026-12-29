@@ -124,7 +124,10 @@ function spellArena(){
 // Excluded modes, other players and legacy state stay unchanged.
 for(const flags of [{code:'online'},{watch:true},{city:true},{front:true},{stress:true},{mode:1,conquest:true},{mode:6,deathMatch:true},{mode:5,regicide:true},{victory:'hill'},{victory:'wonder'},{victory:'defend'}]){
  const {w,p}=arena(flags),a=w.add(0,'university',75,75),stock=p.stock.slice()
- assert(!localInvoker(w,p));assert(!w.orders(a).includes('invoker'));up(w,a,CHARTER);action(w,a,'train','invoker');assert(!a.sanctuaryCharter&&!a.q.length);assert.deepEqual(p.stock,stock)
+ assert(!localInvoker(w,p));assert(!w.owned.some(u=>u.k==='invoker'));assert(!w.orders(a).includes('invoker'));up(w,a,CHARTER);action(w,a,'train','invoker');assert(!a.sanctuaryCharter&&!a.q.length);assert.deepEqual(p.stock,stock)
+ // A stale/foreign saved Sanctuary marker must not make a local-only
+ // recruit appear in an excluded room, even with a completed charter.
+ a.sanctuaryCharter={left:0,paid:CHARTER_COST.slice()};assert(sanctuary(a));assert(!w.orders(a).includes('invoker'));action(w,a,'train','invoker');assert(!a.q.length);assert.deepEqual(p.stock,stock)
 }
 // Save/clone active concentration, actual effect and late Timeline cancel.
 {

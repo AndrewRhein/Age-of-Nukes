@@ -6,8 +6,13 @@ import {passing} from '../engine/traffic.mjs'
 
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
-// Dec 28 adds one recruitable hero to the 59 remaining units.
-assert.equal(units.length,60)
+// Dec 29 adds one local-only civilian Invoker to the 60 prior units.
+assert.equal(units.length,61)
+assert.equal(units.filter(d=>d.k!=='invoker').length,60)
+assert.equal(types.invoker.pop,3)
+assert.equal(types.invoker.magicLocal,true)
+assert.equal(types.invoker.look,'worker')
+assert(!types.university.train.includes('invoker'))
 // Dec 27: seven buildings removed or merged (was 48).
 assert.equal(buildings.length,41)
 const w=new World({players:nations.map(([name])=>({name,civ:3})),map:0,seed:301})
