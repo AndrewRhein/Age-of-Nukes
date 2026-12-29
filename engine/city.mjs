@@ -470,7 +470,9 @@ function freight(w,p,m,s){
   }
   // Only where a road can reach: a pipeline or a river can wall a lot off.
   const from=a?[a]:s.sites.filter(v=>v.k==='market'&&!v.ghost&&!v.build)
-  const ok=from.length?spot=>from.some(v=>roadway(w,p,v,spot)):undefined
+  // After repeated failed routes the existing market may be boxed in.
+  // Start a new pair instead; the second anchor must still reach it.
+  const ok=from.length&&(t.tries||0)<3?spot=>from.some(v=>roadway(w,p,v,spot)):undefined
   // Work down the list over successive tries, so a few blocked favourites
   // can't keep the road from ever being built.
   const ranked=spots.sort((x,y)=>y.v-x.v),from5=((t.tries=(t.tries||0)+1)-1)%4*5
