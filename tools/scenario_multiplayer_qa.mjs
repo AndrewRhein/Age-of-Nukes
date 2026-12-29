@@ -593,6 +593,42 @@ await runCase('start-cancel-after-send',async()=>{
  }finally{await dispose(p)}
 })
 
+// Optional cross-language roundtrip: this file must be exported by the real
+// native editor fixture, rather than authored by this JavaScript test.
+if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCase('native-authored',async()=>{
+ const file=process.env.AON_SCENARIO_AUTHORED_FILE
+ assert(file,'Set AON_SCENARIO_AUTHORED_FILE to the native editor QA export')
+ const raw=readFileSync(file,'utf8'),s=JSON.parse(raw),expected=canonicalScenario(raw)
+ assert.equal(raw,expected.canonical,'Native export was not canonical')
+ assert.equal(s.seats.filter(seat=>!seat.bot).length,2,'Native export must have two human seats')
+ assert(s.terrain.length&&s.resources.length,'Native export lacked actual authored edits')
+ const p=await pair({digestAt:80})
+ try{
+  const reference=ok(await p.host.scenario('preview',{scenario:raw}),'native file terrain preview')
+  assert.equal(reference.hash,expected.hash)
+  await prepareMatch(p,raw)
+  const r=await launchMatch(p)
+  await awaitConfirmations(r)
+  assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash),scenarioAnnouncement(expected.hash)])
+  p.relay.advance(r,95)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  for(const init of [a,b]){
+   assert(init.online&&!init.watch);assert.equal(init.scenarioHash,expected.hash)
+   assert.equal(init.scenarioName,s.name);assert.equal(init.terrain,reference.preview)
+   assert.deepEqual(init.players.map(x=>x.team),s.seats.map(x=>x.team))
+   assert.deepEqual(init.players.map(x=>x.color),s.seats.map(x=>x.color))
+   for(const [x,y,kind] of s.resources){
+    const index=['food','timber','steel'].indexOf(kind)
+    assert(init.nodes.some(o=>o[1]===x+.5&&o[2]===y+.5&&o[5]===index),'Native resource missing')
+   }
+  }
+  assert.deepEqual(a.nodes,b.nodes)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'native host digest'),first(p.guest,v=>v.digest&&v.at===80,'native guest digest')])
+  assert.equal(da.digest,db.digest)
+  console.log('  native actual canonical file SHA256',expected.hash,'matching peer digest tick80',da.digest)
+ }finally{await dispose(p)}
+})
+
 await runCase('ordinary-room',async()=>{
  const p=await pair({digestAt:80})
  try{
