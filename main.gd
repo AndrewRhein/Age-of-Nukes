@@ -51,6 +51,7 @@ const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const MatchPresets=preload("res://match_presets.gd")
+const SetupShare=preload("res://setup_share.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
 var terrain_surface="auto"
@@ -800,6 +801,7 @@ func resize():
  if page=="home":home()
  elif page=="setup":setup_ui()
  elif page=="presets":presets_ui()
+ elif page=="share_setup":share_setup_ui()
  elif page=="options":options_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
@@ -1260,6 +1262,15 @@ func open_presets():
  presets_notice=""
  presets_ui()
 
+# Describe the effective saved rule rather than just its opening mode.
+func setup_rule_summary(saved):
+ var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
+ if mode in OBJECTIVE_MODES.values() or mode in [3,4]:return MODES[mode]
+ var rule=VICTORY[saved.victory]
+ if saved.victory==PROSPERITY:return rule+" · "+PROSPERITY_GOALS[saved.minutes]
+ if saved.victory==2:return rule+" · %d minutes"%MINUTES[saved.minutes]
+ return rule
+
 func presets_ui():
  page="presets"
  clear()
@@ -1284,13 +1295,112 @@ func presets_ui():
   delete_button.disabled=slot==null
   if slot!=null:
    var saved=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps).settings
-   var rule=MODES[saved.mode] if saved.mode in OBJECTIVE_MODES.values() or saved.mode in [3,4] else VICTORY[saved.victory]
-   if saved.mode not in OBJECTIVE_MODES.values() and saved.mode not in [3,4]:
-    if saved.victory==PROSPERITY:rule+=" · "+PROSPERITY_GOALS[saved.minutes]
-    elif saved.victory==2:rule+=" · %d minutes"%MINUTES[saved.minutes]
-   load_button.tooltip_text="%s · %s · %s · %d players · %s"%[MODES[saved.mode],rule,db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]
+   load_button.tooltip_text="%s · %s · %s · %d players · %s"%[MODES[saved.mode],setup_rule_summary(saved),db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]
  label(presets_notice,x+26,y+391,760,24,14,GOLD)
+ button("Share setup…",x+26,y+434,186,36,open_setup_share).tooltip_text="Copy this local setup or validate a pasted setup code."
  menu_button("Back to setup",size.x*.5-140,y+425,280,48,setup_ui)
+
+# A share page holds text and validation separately from the live profile.
+# Only the explicit Apply button can replace the current setup.
+var share_text=""
+var share_notice=""
+var share_validated={}
+var share_checked_text=""
+var share_box:TextEdit
+var share_apply:Button
+var share_feedback:Label
+func open_setup_share():
+ if page!="presets":return
+ share_text=""
+ share_notice="Copy the current setup, or paste a code to validate."
+ share_validated={}
+ share_checked_text=""
+ share_setup_ui()
+
+func share_feedback_update(message):
+ share_notice=message
+ if is_instance_valid(share_feedback):share_feedback.text=message
+ if is_instance_valid(share_apply):share_apply.disabled=not share_validated.get("ok",false)
+
+func share_changed():
+ if not is_instance_valid(share_box):return
+ share_text=share_box.text
+ share_validated={}
+ share_checked_text=""
+ if share_text.length()>SetupShare.MAX_CODE_LENGTH or share_text.to_utf8_buffer().size()>SetupShare.MAX_CODE_LENGTH:
+  share_feedback_update("Setup code is too long (8 KiB maximum).")
+ else:share_feedback_update("Select Validate code before applying it.")
+
+func set_share_text(value):
+ share_box.text=value
+ share_changed()
+
+func copy_current_setup():
+ var value=SetupShare.export_code(profile,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ set_share_text(value)
+ DisplayServer.clipboard_set(value)
+ share_feedback_update("Current setup copied. You can also select and copy the text.")
+
+func paste_setup():
+ var value=DisplayServer.clipboard_get()
+ if value.length()>SetupShare.MAX_CODE_LENGTH or value.to_utf8_buffer().size()>SetupShare.MAX_CODE_LENGTH:
+  set_share_text("")
+  share_feedback_update("Clipboard setup code is too long (8 KiB maximum).")
+  return
+ set_share_text(value)
+
+func validate_setup_share():
+ share_changed()
+ share_validated=SetupShare.decode(share_text,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ if not share_validated.ok:
+  share_feedback_update(share_validated.error)
+  return
+ share_checked_text=share_text
+ var data=share_validated.settings
+ var summary="%s · %s · %s · %d players · %s"%[MODES[data.mode],setup_rule_summary(data),db.maps[data.map],data.count,"Random seed" if data.map_seed=="" else "Seed "+data.map_seed]
+ if not share_validated.missing.is_empty():summary+=" · Missing map/nation uses default"
+ if watching and data.mode in [2,4]:summary+=" · Watch uses Standard mode"
+ share_feedback_update(summary+" — ready to apply.")
+
+func apply_setup_share():
+ # Even a direct invocation cannot apply text that changed after validation.
+ if page!="share_setup" or not share_validated.get("ok",false) or share_checked_text!=share_box.text:return
+ var checked=SetupShare.decode(share_box.text,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ if not checked.ok:
+  share_validated={}
+  share_feedback_update(checked.error)
+  return
+ profile.merge(checked.settings,true)
+ if profile.map_seed=="":randomize_map_seed()
+ status="Shared setup applied."
+ if not checked.missing.is_empty():status+=" • Missing map/nation replaced by default"
+ preview_key=""
+ share_validated={}
+ share_checked_text=""
+ setup_ui()
+
+func share_setup_ui():
+ page="share_setup"
+ clear()
+ var x=size.x*.5-406
+ var y=size.y*.5-244
+ heading("Share a match setup",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Copy the current match setup, or paste a shared code below.",x+26,y+55,760,24,14,FADE)
+ label("Local setup only; commander identity, display options and installed art are not included.",x+26,y+79,760,24,13,FADE)
+ share_box=mount(TextEdit.new(),x+26,y+112,760,235)
+ share_box.focus_mode=Control.FOCUS_ALL
+ share_box.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+ share_box.text=share_text
+ share_box.placeholder_text="Paste an Age of Nukes setup code here."
+ share_box.text_changed.connect(share_changed)
+ button("Copy current",x+26,y+360,144,34,copy_current_setup)
+ button("Paste code",x+178,y+360,136,34,paste_setup)
+ button("Validate code",x+322,y+360,150,34,validate_setup_share)
+ share_apply=button("Apply setup",x+480,y+360,144,34,apply_setup_share,true)
+ button("Back",x+632,y+360,154,34,presets_ui)
+ share_apply.disabled=not share_validated.get("ok",false)
+ share_feedback=label(share_notice,x+26,y+405,760,58,14,GOLD)
+ share_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func home():
  if civs_waiting:
@@ -2904,6 +3014,9 @@ func order(pt,id):
  attack=false
 func _unhandled_input(e):
  if is_instance_valid(guide):return
+ if page=="share_setup":
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
+  return
  if e is InputEventKey and e.pressed and not e.echo:
   if e.keycode==KEY_F11:
    get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -3303,7 +3416,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading","setup","options","presets"]:
+ if page in ["home","lobby","loading","setup","options","presets","share_setup"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
@@ -3315,7 +3428,7 @@ func paint():
   elif page=="lobby":
    box(0,0,size.x,size.y,Color("050b12c0"))
    lobby_panel(Rect2(16,LOBBY_TOP,size.x-32,size.y-LOBBY_TOP-LOBBY_BOTTOM))
-  elif page=="presets":
+  elif page in ["presets","share_setup"]:
    box(0,0,size.x,size.y,Color("050b12a8"))
    lobby_panel(Rect2(size.x*.5-406,size.y*.5-244,812,488))
   elif page=="options":
