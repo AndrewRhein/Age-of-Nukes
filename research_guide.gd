@@ -27,6 +27,7 @@ var progress_bar:ProgressBar
 var related:VBoxContainer
 var related_title:Label
 var related_buttons={}
+var related_jump:Button
 var panel:Panel
 var title:Label
 var context:Label
@@ -120,6 +121,8 @@ func _ready():
  related.add_theme_constant_override("separation",5)
  locate=button(panel,"Locate research site",locate_site)
  locate.tooltip_text="Select and center the completed own research building; never starts research."
+ related_jump=button(panel,"Related research",focus_related)
+ related_jump.tooltip_text="Scroll to prerequisites and related studies. Read-only navigation."
  arrange()
  sync()
  search.grab_focus.call_deferred()
@@ -166,10 +169,12 @@ func arrange():
  put(categories,20,123,left,34)
  put(statuses,20,163,left,34)
  put(rows,20,203,left,h-258.)
- put(count_label,20,h-51,left-103,27)
- put(reset,20+left-101,h-52,101,36)
+ put(count_label,20,h-51,left-130,27)
+ put(reset,20+left-128,h-52,128,36)
  put(detail,dx,86,rw,h-152.)
- put(locate,dx,h-52,minf(rw,260.),36)
+ var locate_width=minf(rw*.56,260.)
+ put(locate,dx,h-52,locate_width,36)
+ put(related_jump,dx+locate_width+10,h-52,minf(rw-locate_width-10,158.),36)
  search.focus_neighbor_bottom=search.get_path_to(categories)
  categories.focus_neighbor_top=categories.get_path_to(search)
  categories.focus_neighbor_bottom=categories.get_path_to(statuses)
@@ -180,6 +185,8 @@ func arrange():
  reset.focus_neighbor_top=reset.get_path_to(rows)
  rows.focus_neighbor_right=rows.get_path_to(locate)
  locate.focus_neighbor_left=locate.get_path_to(rows)
+ locate.focus_neighbor_right=locate.get_path_to(related_jump)
+ related_jump.focus_neighbor_left=related_jump.get_path_to(locate)
 
 func _process(dt):
  if not valid():
@@ -194,10 +201,20 @@ func global_key(e):
  if e is InputEventKey and e.pressed and not e.echo:
   if e.keycode in [KEY_ESCAPE,KEY_F2]:deck.toggle_tree();return true
   if e.keycode==KEY_F5:deck.toggle_nation();return true
+  if e.keycode==KEY_F11:
+   g.get_window().mode=Window.MODE_WINDOWED if g.get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+   return true
+  if e.keycode==KEY_F9:g.toggle_monitor();return true
   if e.keycode==KEY_F and (e.ctrl_pressed or e.meta_pressed) and not e.alt_pressed:
    search.grab_focus();search.select_all();return true
- if e is InputEventJoypadButton and e.pressed and (e.button_index==JOY_BUTTON_B or e.is_action_pressed("ui_cancel")):
-  deck.toggle_tree();return true
+ if e is InputEventJoypadButton and e.pressed:
+  if e.button_index==JOY_BUTTON_B or e.is_action_pressed("ui_cancel"):deck.toggle_tree();return true
+  # Explicit gamepad list movement keeps read-only row selection reliable
+  # even when a controller backend does not dispatch ItemList actions.
+  if rows.has_focus() and not row_keys.is_empty() and e.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+   var step=-1 if e.button_index==JOY_BUTTON_DPAD_UP else 1
+   var index=clampi(row_keys.find(selected)+step,0,row_keys.size()-1)
+   rows.select(index);on_row(index);rows.ensure_current_is_visible();return true
  return false
 func remaining_key(e):
  if global_key(e):return
@@ -405,6 +422,8 @@ func show_related(key):
   for k in entries:groups[k]=entries[k].group
   for link in Discovery.links(key,entries.keys(),deck.db.types,groups):links.append([link[0],link[1],entries[link[0]].name,entries[link[0]].status])
  related_title.visible=not links.is_empty()
+ related_jump.disabled=links.is_empty()
+ related_jump.text="Related (%d)"%links.size()
  if links==related_signature:return
  var old_signature=related_signature
  related_signature=links
@@ -428,6 +447,11 @@ func show_related(key):
   b.tooltip_text="Inspect "+str(link[2])+". Read-only navigation; no research order."
   related_buttons[target]=b
  if related_buttons.has(focus_key):related_buttons[focus_key].grab_focus()
+func focus_related():
+ if not valid() or related_buttons.is_empty():return
+ var first=related_buttons.values()[0]
+ first.grab_focus()
+ detail.ensure_control_visible(first)
 func locate_site():
  if not valid() or g.watch.on() or selected=="" or not selected in choices():return
  var row=info(selected,snapshot())
