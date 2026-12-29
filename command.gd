@@ -956,7 +956,9 @@ func market_panel(u,x,y,w):
  var m=g.state.market
  txt("Market prices",x,y+27,20,INK,w*.6,TITLE)
  right("per %d   ·   Money"%int(m.lot),x+w*.5,y+26,w*.5,12,FAINT)
- var cols=[x+30,x+w*.42,x+w*.64,x+w*.86]
+ var auto=g.own(u) and not g.watch.on()
+ var cols=[x+22,x+w*.36,x+w*.53,x+w*.70] if auto else [x+30,x+w*.42,x+w*.64,x+w*.86]
+ if auto:txt("Reserve",x+w*.82,y+46,11,FAINT,w*.18)
  txt("Buy",cols[1],y+46,11,FAINT,w*.2)
  txt("Sell",cols[2],y+46,11,FAINT,w*.2)
  txt("Trend",cols[3]-8,y+46,11,FAINT,w*.2)
@@ -968,13 +970,19 @@ func market_panel(u,x,y,w):
   txt(str(int(m.sell[r])),cols[2],yy+15,14,INK,w*.2)
   var t=int(m.trend[r])
   var col=RED if t>=106 else Color("3f7a32") if t<=94 else FAINT
-  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,x+w-cols[3]+8)
+  txt(("+%d%%" if t>=100 else "%d%%")%(t-100),cols[3]-8,yy+15,13,col,w*.18 if auto else x+w-cols[3]+8)
+  if auto:
+   var reserve=int(m.get("reserve",[0,0,0,0])[r])
+   var bounds=Rect2(x+w*.82,yy,w*.18,19)
+   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale","Click to cycle Off / 500 / 1,000 / 2,000 / 5,000. Sell one lot every five seconds above this reserve, even with multiple markets. Never buys."])
+   frame(bounds,over,reserve>0)
+   center(str(reserve) if reserve else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if reserve else IVORY)
  line(x,y+139,x+w,y+139,Color("93764288"))
  var q=u[18]
  if q:
   var v=done_share(q[0][1],q[0][0])
   txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
- else:txt("Trend compares with the base price. Trucks run between markets.",x,y+157,12,FAINT,w,TEXT)
+ else:txt("Click Reserve to sell surplus automatically." if auto else "Trend compares with the base price.",x,y+157,12,FAINT,w,TEXT)
 
 func queue_panel(u,x,y,w):
  var q=u[18]
@@ -1812,6 +1820,7 @@ func press(e):
      g.whole_squads()
     g.set_place("")
     g.refresh()
+   "reserve":order_for(cmd[1],"up","reserve"+str(cmd[2]),0)
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
