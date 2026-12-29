@@ -532,6 +532,7 @@ func receive(p):
   page="game"
   clear()
   state={}
+  visible_squads=null
   units.clear()
   units_in_view.clear()
   others=[]
@@ -643,6 +644,7 @@ func receive(p):
    if vis.objs.has(nid):vis.plant(node)
   var previous_units=units
   units=fresh
+  visible_squads=null
   view_dirty=true
   lap("  scenery")
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
@@ -702,6 +704,7 @@ func reconcile_replay(correction):
  if not correction.has("stable"):return
  # Only entities allocated before the changed order are guaranteed to
  # retain their IDs. Never attach an old selection or rig to a new unit.
+ visible_squads=null
  var stable=int(correction.stable)
  for registry in [units,last_seen]:
   for id in registry.keys():
@@ -3005,6 +3008,7 @@ func request(action,args={}):
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
  squad_edges.clear()
+ visible_squads=null
  var return_to_editor=can_return_to_scenario_editor()
  results_tab=-1
  send({"op":"reset"})
@@ -3586,6 +3590,43 @@ func press_city_view_strip(e):
 func live_group_member(id):
  var u=units.get(id)
  return u is Array and u.size()>7 and own(u) and u[7]>0
+
+# Index only a displayed snapshot, on first use. The bridge can replace
+# visibility at the same tick. Never carry membership across packets.
+var visible_squads=null
+func displayed_squads():
+ if visible_squads!=null:return visible_squads
+ var roster={}
+ for id in units:
+  var u=units[id]
+  var sq=squad_of(u)
+  if not sq:continue
+  var key=Vector2i(int(u[2]),sq)
+  if not roster.has(key):roster[key]=[]
+  roster[key].append(id)
+ # Outside the packet receiver a preview may edit its rows in place.
+ if motion.frames and is_same(motion.frames.back()[1],units):visible_squads=roster
+ return roster
+
+# Count just one deployed soldier per anchored squad on the HUD. A
+# replacement can still represent a group whose assigned IDs all left.
+# Actual recall below keeps all soldiers and the original command order.
+func group_strip_members(key):
+ if not session.has("seat") or watch.on():return []
+ var members=groups.get(key,[]).filter(live_group_member)
+ var anchors=group_squads.get(key,{})
+ if anchors.is_empty():return members
+ var missing=anchors.duplicate()
+ for id in members:
+  missing.erase(squad_of(units[id]))
+  if missing.is_empty():return members
+ var roster=displayed_squads()
+ for sq in missing:
+  for id in roster.get(Vector2i(session.seat,sq),[]):
+   if live_group_member(id):
+    members.append(id)
+    break
+ return members
 
 func group_members(key):
  if not session.has("seat") or watch.on():return []
@@ -4447,9 +4488,10 @@ func squad_rings():
  var ids=selected
  if extra:
   ids=selected.duplicate()
-  for id in units:
-   var row=units[id]
-   if squad_of(row) and extra.has(Vector2i(int(row[2]),squad_of(row))) and id not in selected:ids.append(id)
+  var roster=displayed_squads()
+  for sq in extra:
+   for id in roster.get(sq,[]):
+    if id not in selected:ids.append(id)
  for id in ids:
   var u=units.get(id)
   if not u or not squad_of(u):continue

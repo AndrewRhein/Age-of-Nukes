@@ -738,7 +738,7 @@ func draw_group_strip():
    frame(r,hot)
    center("‹" if g.group_strip_open else "Groups ›",r.position.x,r.position.y+21,r.size.x,13,GOLD)
    continue
-  var summary=group_summary(g.group_members(key))
+  var summary=group_summary(g.group_strip_members(key))
   var count=summary.count
   var saved=g.groups.has(key) or g.group_squads.has(key)
   var title="Group %d · %d deployed"%[key-KEY_0,count]

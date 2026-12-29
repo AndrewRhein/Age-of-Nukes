@@ -10,6 +10,10 @@ class Art:
 class Game extends "res://main.gd":
  var sent=[]
  var saves=0
+ var squad_reads=0
+ func squad_of(u)->int:
+  squad_reads+=1
+  return super(u)
  func _ready():pass
  func _process(_dt):pass
  func send(data):sent.append(data.duplicate(true))
@@ -130,6 +134,8 @@ func run():
  check("0 deployed" in displayed(g,KEY_2)[1],"Boarded group falsely displayed visible units")
  g.units[8]=row(8,"rifle",0,7)
  g.units[9]=row(9,"rifle",0,7,0)
+ await draw(g,KEY_2)
+ check("1 deployed" in displayed(g,KEY_2)[1],"Returned squad was missing or duplicated on the strip")
  click(g,KEY_2)
  check(g.selected==[8],"Returned group included stale/dead or rival rows")
  # Rewind invalidates an anchor/id beyond the stable point. Reused IDs
@@ -142,6 +148,16 @@ func run():
  g.units[500]=row(500,"worker",0)
  g.units[501]=row(501,"rifle",0,31)
  check(g.group_members(KEY_3).is_empty(),"Group retained unstable ID through replay")
+ # Ten squad slots should not each scan an unrelated army on redraw.
+ g.units.clear();g.groups.clear();g.group_squads.clear()
+ for i in 2000:g.units[1000+i]=row(1000+i,"rifle",0,1+floori(i/15.))
+ for j in 10:
+  g.selected=range(1000+j*15,1015+j*15)
+  key(g,KEY_0+j,true)
+ g.squad_reads=0
+ await draw(g,KEY_0)
+ check(g.squad_reads<2000,"Control strip rescanned the army for deployed squads")
+ for j in 10:check("1 deployed" in displayed(g,KEY_0+j)[1],"Squad count changed on a large field")
  # Populate every slot with 2,000 owned and 11 rival seats. Large slots
  # still use the same own-only selection helper, not player-score rows.
  g.units.clear();g.groups.clear();g.group_squads.clear()
