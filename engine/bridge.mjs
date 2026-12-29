@@ -29,7 +29,14 @@ import {join} from 'node:path'
 import {Timeline} from './timeline.mjs'
 import {clone} from './clone.mjs'
 import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
-import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes} from './sim.mjs'
+import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize} from './sim.mjs'
+import {VERSION,VERSION2,VERSION3,VERSION4,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
+import {scenarioPreview} from './scenario_world.mjs'
+import {scenarioStore} from './scenario_store.mjs'
+import {report as scenarioTriggerReport} from './scenario_triggers.mjs'
+import {scenarioPalette} from './scenario_palette.mjs'
+import {applyScenario,ScenarioTransactionError} from './scenario_transactions.mjs'
+import {scenarioTemplates,scenarioTemplate} from './scenario_templates.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS,ALPINE_PASS,alpinePlan} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
@@ -69,6 +76,12 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
 const protocol='AoN2026122937'
+// Scenario rooms use their own immutable content title and protocol.
+const scenarioProtocol='AoN2026122939'
+const scenarioProtocolV2='AoN2026122940'
+const scenarioProtocolV3='AoN2026122941'
+const scenarioProtocolV4='AoN2026122942'
+const scenarioBuild=version=>version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
 const codeOf=r=>roomTitleOf(r)?.code||''
@@ -90,6 +103,7 @@ function decode(r,mine=false){
 const mismatch='Different PC game version. Restart the launcher to update.'
 // The folder the client keeps its profile in, for the online session file.
 const home=process.argv[4]||''
+const scenarios=scenarioStore(home)
 const load=name=>{try{return JSON.parse(readFileSync(join(home,name),'utf8'))}catch{return null}}
 const save=(name,v)=>{if(!home)return;try{mkdirSync(home,{recursive:true});writeFileSync(join(home,name),JSON.stringify(v))}catch{}}
 // One lasting identity per installation, so the relay knows a player who
@@ -111,7 +125,7 @@ function keep(mark){
  if(!home||saving)return
  let bytes
  try{bytes=encodeMatch(mark.world)}catch(e){send({note:'Match save skipped: '+e.message});return}
- const meta={code:room.code,start:room.start,seat,tick:mark.tick,orders:tl.tally(mark.tick)}
+ const meta={code:room.code,start:room.start,seat,tick:mark.tick,orders:tl.tally(mark.tick),...room.scenario?{scenarioHash:room.scenarioHash}:{}}
  saving=true
  mkdirSync(home,{recursive:true})
  // Write beside the old save, then swap, so a crash never leaves half a file.
@@ -123,8 +137,22 @@ function keep(mark){
 // The save for this match and seat, read back, or null.
 function reload(r,id){
  const meta=load(MATCH_META)
- if(!meta||meta.code!==r.code||meta.start!==r.start||meta.seat!==id)return null
- try{return {meta,world:decodeMatch(readFileSync(join(home,MATCH)))}}catch{return null}
+ if(!meta||meta.code!==r.code||meta.start!==r.start||meta.seat!==id||r.scenario&&meta.scenarioHash!==r.scenarioHash)return null
+ try{
+  const world=decodeMatch(readFileSync(join(home,MATCH)))
+  if(r.scenario){
+   if(!(world instanceof World)||!world.room?.scenario||world.room.code!==r.code||world.room.start!==r.start||world.room.scenarioHash!==r.scenarioHash||world.tick!==meta.tick||world.n!==mapEdge(r))return null
+   checkScenarioRoom(world.room)
+   if(r.scenario.version>=VERSION2){
+    if(r.scenario.triggers){
+     const expected=canonicalScenarioTriggers(JSON.stringify(r.scenario.triggers),r.players.length)
+     const actual=canonicalScenarioTriggers(JSON.stringify(world.scenarioTriggers?.document),r.players.length)
+     if(world.scenarioTriggers.hash!==expected.hash||actual.canonical!==expected.canonical)return null
+    }else if(world.scenarioTriggers)return null
+   }
+  }
+  return {meta,world}
+ }catch{return null}
 }
 // Copies of the online match every ten seconds, the last ten of them.
 let tl=null,catchup=0,marks=[]
@@ -137,7 +165,16 @@ let tl=null,catchup=0,marks=[]
 // within a few seconds of the start; every PC waits until it knows it all.
 const GATHER_MS=5000
 let picking=false,picked=new Set(),settler=Infinity
-const gathers=item=>item.stamp<=room.start+GATHER_MS
+const SCENARIO_GATHER_MS=15000
+let scenarioAgreements=new Set(),scenarioFault=''
+const gathers=item=>item.stamp<=room.start+(room.scenario?SCENARIO_GATHER_MS:GATHER_MS)
+const scenarioReady=()=>room.players.every((p,i)=>p.bot||scenarioAgreements.has(i))
+function stopScenario(message){
+ generation++;online=false;picking=false;catchup=0;w=room=tl=replay=null
+ forget()
+ send({scenario_result:true,action:'room_start',ok:false,error:message})
+ send({error:message})
+}
 // Settings from one seat. The lowest seat heard from decides, so every PC
 // ends up with the same ones whatever order they arrive in.
 function settle(from,code){
@@ -161,6 +198,7 @@ function raise(solo=false){
 function pick(seat,c){
  const p=room.players[seat],n=Math.floor(Number(c.what))
  if(!p||p.bot||!(n>=0&&n<nations.length))return false
+ if(room.scenario&&p.civ!==n){scenarioFault='A peer selected a civilization different from the scenario file.';return false}
  picked.add(seat)
  const name=typeof c.name==='string'&&c.name.trim()?c.name.trim().slice(0,24):p.name
  if(p.civ===n&&p.name===name)return false
@@ -193,7 +231,7 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- send({init:true,...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,depotAnnex:true,invoker:true}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,depotAnnex:true,invoker:true}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
@@ -224,7 +262,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
    restored=back.meta;tl.base=restored.tick;saved=restored;settler=-1
   }
  }
- if(online){session={code:room.code,nick,civ,at:Date.now()};save(SESSION,session)}
+ if(online){session={code:room.code,nick,civ,at:Date.now(),...room.scenario?{scenarioHash:room.scenarioHash}:{}};save(SESSION,session)}
  // A returning player replays the match so far before seeing it.
  catchup=resume?1:0
  if(stress)fixture()
@@ -232,11 +270,11 @@ function start(r,id=0,large=false,solo=false,resume=false){
  if(!restored)w.results=new Results(w)
  // A returning player first replays the match out of sight; the battlefield
  // appears once it is back to the present, or once everyone's nation is in.
- picking=false;picked=new Set()
+ picking=false;picked=new Set();scenarioAgreements=new Set();scenarioFault=''
  if(online&&!resume&&!watch){
   picking=true
-  queue.push({kind:'pick',what:String(civ),name:nick,ids:[],x:0,y:0,target:0},
-   {kind:'setup',what:room.setup,ids:[],x:0,y:0,target:0})
+  queue.push({kind:'pick',what:String(room.scenario?room.players[seat].civ:civ),name:nick,ids:[],x:0,y:0,target:0},
+   {kind:'setup',what:room.scenario?scenarioAnnouncement(room.scenarioHash,room.scenario.version):room.setup,ids:[],x:0,y:0,target:0})
  }
  if(!catchup&&!picking){terrain();snapshot()}
  // The lobby says the match is starting while the nations come in.
@@ -385,7 +423,7 @@ function snapshot(){
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
  const invocationMarkers=invocation.localInvoker(w,p)?units.filter(row=>row[2]===seat&&(row[34]?.invocation||row[34]?.sanctuary?.active)).map(row=>row[0]):[]
- const news={wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),...!watch&&powerbookRoom(room)&&p.id===0?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat),scenarioObjectiveSeat:seat}:{},wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),...!watch&&powerbookRoom(room)&&p.id===0?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
   ...invocationMarkers.length?{invocationMarkers}:{},
@@ -414,6 +452,13 @@ function absorb(v,asked){
   try{c=JSON.parse(item.data)}catch{continue}
   const at=tl.add(item,c)
   if(at<0)continue
+  if(room.scenario&&c.kind==='setup'){
+   if(gathers(item)&&room.players[item.seat]&&!room.players[item.seat].bot){
+    if(c.what===scenarioAnnouncement(room.scenarioHash,room.scenario.version))scenarioAgreements.add(item.seat)
+    else scenarioFault='A peer has a different scenario digest. Import the identical file before playing.'
+   }
+   continue
+  }
   // The lead makes this rare: only a relay that stamps out of order can
   // deliver an order for a tick already played.
   // Already inside a match read back from disk: counted, not replayed.
@@ -505,6 +550,154 @@ async function sync(gen){
 // Members a room may have, tried in turn: the service sets its own limit.
 const CAPS=[12,8,6,4]
 let repeated=0
+// Validate actual terrain and objects, restoring the engine-wide dimensions
+// before returning. A preview may never change an active match's globals.
+function checkedScenario(input,preview=false){
+ if(w)throw Error('Leave the current match before editing a scenario.')
+ const value=canonicalScenario(input),prior=N
+ try{
+  const world=new World(scenarioRoom(value.scenario,{watch:true}))
+  return {...value,...preview?{preview:scenarioPreview(world)}:{}}
+ }finally{useSize(prior)}
+}
+const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
+const scenarioTitleOf=r=>{
+ for(const version of [VERSION,VERSION2,VERSION3,VERSION4]){
+  const protocol=scenarioBuild(version),title=readScenarioTitle(r?.name,protocol,civMark)
+  if(title)return {...title,version,protocol}
+ }
+ return null
+}
+function scenarioLobby(r,{knownHash=null,knownCode=null,knownTitle=null,requireFile=false}={}){
+ const title=scenarioTitleOf(r)
+ if(!title)throw Error('Different scenario or PC game version.')
+ if(typeof r.code!=='string'||!r.code||r.code.length>128||knownCode!==null&&r.code!==knownCode||knownTitle!==null&&r.name!==knownTitle)throw Error('The scenario room identity changed.')
+ if(requireFile&&!Array.isArray(r.players))throw Error('The relay did not return scenario members.')
+ const announced=announcedHash(r.chat,title.prefix,title.version)
+ const anchored=knownHash&&knownCode===r.code&&hashPrefix(knownHash)===title.prefix?knownHash:null
+ if(announced&&anchored&&announced!==anchored)throw Error('Scenario lobby digest changed.')
+ const hash=announced||anchored
+ const file=hash&&scenarios.get(hash)
+ if(requireFile&&!hash)throw Error('The host has not announced a full scenario digest yet. Try again.')
+ if(requireFile&&!file)throw Error('Import the identical scenario file first. Required SHA256: '+hash)
+ if(file&&(file.scenario.version!==title.version||r.name!==scenarioTitle(title.protocol,civMark,hash,file.scenario.name)))throw Error('The immutable scenario title changed.')
+ const common={...r,wireTitle:r.name,name:file?.scenario.name||title.name,scenario:true,scenarioLobby:true,scenarioHash:hash,hash,prefix:title.prefix,...title.version>=VERSION2?{scenarioVersion:title.version}:{},missingScenario:!file,digestPending:!hash,chat:cleanScenarioChat(r.chat,title.version)}
+ if(!file)return common
+ const options=scenarioOptions(file.scenario),setup=lobby.encode(options),rules=lobby.decode(setup),players=Array.isArray(r.players)?r.players:[]
+ if(players.length>scenarioHumans(file.scenario))throw Error('All designated human scenario seats are full.')
+ return {...common,...rules,mode:0,setup,options,players:players.map((p,i)=>({...p,civ:options.seats[i].civ,color:options.seats[i].color,team:options.seats[i].team}))}
+}
+function scenarioStart(r,id,resume=false){
+ if(!Number.isInteger(id)||id<0||id>=r.humans||r.players.length!==r.humans)throw Error('Scenario start has a different human seat count or seat assignment.')
+ const file=scenarios.get(r.scenarioHash)
+ if(!file)throw Error('Import the identical scenario file first.')
+ const actual=scenarioRoom(file.scenario,{server:r,members:r.players,seat:id})
+ start(actual,id,false,false,resume)
+}
+let scenarioBusy=false
+async function handleScenarioRoom(m){
+ const action=m.action,reply=data=>scenarioResult(m,'room_'+action,data)
+ if(scenarioBusy){reply({ok:false,error:'A scenario lobby request is already in progress.'});return}
+ scenarioBusy=true
+ const gen=generation
+ const stale=()=>gen!==generation
+ try{
+  if(w)throw Error('Leave the current match before opening a scenario lobby.')
+  if(!['create','list','join','poll','ready','chat','start','leave'].includes(action))throw Error('Scenario seats and rules are fixed by the file.')
+  if(typeof m.name==='string'&&m.name.trim())nick=m.name.trim().slice(0,24)
+  if(action==='list'){
+   const v=await api('list')
+   if(stale())return
+   // Missing local content is discoverable, but cannot be joined without
+   // importing the identical file and its verified full digest.
+   const rooms=[]
+   for(const r of v.rooms||[])if(scenarioTitleOf(r))try{rooms.push(scenarioLobby(r))}catch{}
+   reply({ok:true,lobby:{rooms}});return
+  }
+  let v,expectedHash=null,expectedCode=null,expectedTitle=null
+  if(action==='create'){
+   if(room?.code)throw Error('Leave the current lobby before hosting another scenario.')
+   const value=checkedScenario(m.scenario),s=value.scenario,humans=scenarioHumans(s)
+   if(humans<2)throw Error('Multiplayer requires at least two designated human seats.')
+   const file=scenarios.put(value);expectedHash=file.hash;civ=scenarioOptions(s).seats[0].civ
+   const title=scenarioTitle(scenarioBuild(s.version),civMark,file.hash,s.name),caps=CAPS.filter(c=>c>=humans)
+   for(const cap of caps){
+    try{v=await api('create',{title,map:0,cap});break}catch(e){if(cap===caps.at(-1)||/Could not reach/.test(e.message))throw e}
+   }
+   if(stale()){if(v?.room?.code&&v.seat===0)await api('leave',{code:v.room.code}).catch(()=>{});return}
+   if(!v?.room||v.room.name!==title||v.seat!==0){
+    if(v?.room?.code&&v.seat===0)await api('leave',{code:v.room.code}).catch(()=>{})
+    throw Error('The lobby service changed the scenario room title. Please host again.')
+   }
+   const code=v.room.code
+   if(typeof code!=='string'||!code||code.length>128)throw Error('The relay did not return a scenario room code.')
+   expectedCode=code;expectedTitle=title
+   try{
+    const announced=await api('chat',{code,msg:scenarioAnnouncement(file.hash,s.version)})
+    if(stale()){await api('leave',{code}).catch(()=>{});return}
+    if(!announced.room)throw Error('The lobby did not return the scenario announcement.')
+    if(announced.room.code!==code||announced.room.name!==title||announced.seat!==0||announcedHash(announced.room.chat,hashPrefix(file.hash),s.version)!==file.hash)throw Error('The lobby did not preserve the full scenario digest.')
+    v=announced
+   }catch(e){await api('leave',{code}).catch(()=>{});throw e}
+  }else if(action==='join'){
+   if(room?.code)throw Error('Leave your current lobby before joining a scenario.')
+   const code=m.code??m.args?.code
+   if(typeof code!=='string'||!code||code.length>128)throw Error('Invalid scenario room code.')
+   const peek=await api('peek',{code})
+   if(stale())return
+   if(!peek.room)throw Error('Scenario room unavailable.')
+   const r=scenarioLobby(peek.room,{requireFile:true})
+   if(r.start)throw Error('Scenario room has already started.')
+   if(r.players.length>=r.humans)throw Error('All designated human scenario seats are full.')
+   checkedScenario(scenarios.get(r.scenarioHash).canonical)
+   expectedHash=r.scenarioHash;expectedCode=code;expectedTitle=peek.room.name;civ=r.options.seats[r.players.length].civ
+   v=await api('join',{code})
+   if(stale()){await api('leave',{code}).catch(()=>{});return}
+   try{
+    if(!v.room||v.room.start||scenarioLobby(v.room,{knownHash:expectedHash,knownCode:expectedCode,knownTitle:expectedTitle,requireFile:true}).scenarioHash!==expectedHash)throw Error('Scenario room changed while joining.')
+   }catch(e){await api('leave',{code}).catch(()=>{});throw e}
+  }else{
+   if(!room?.scenarioLobby||!room.code)throw Error('No scenario lobby is open.')
+   expectedHash=room.scenarioHash;expectedCode=room.code;expectedTitle=room.wireTitle
+   if(action==='leave'){
+    await api('leave');if(stale())return;room=null;reply({ok:true,lobby:{}});return
+   }
+   if(action==='start'||action==='ready'){
+    if(action==='start'&&seat!==0)throw Error('Only the host can start the scenario.')
+    const fresh=await api('poll')
+    if(stale())return
+    const r=scenarioLobby(fresh.room,{knownHash:expectedHash,knownCode:expectedCode,knownTitle:expectedTitle,requireFile:true})
+    if(!Number.isInteger(fresh.seat)||fresh.seat!==seat||!r.players[seat])throw Error('The relay returned a different scenario seat.')
+    if(action==='start'&&(r.players.length!==r.humans||!r.players.every(p=>p.ready===true)))throw Error('Every designated human seat must join and be ready.')
+    if(action==='ready'&&typeof m.args?.ready!=='boolean')throw Error('Ready state must be true or false.')
+   }
+   const args=action==='chat'?{msg:m.args?.msg}:action==='ready'?{ready:m.args.ready}:{}
+   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||/!scenario-v[1234]/.test(args.msg)))throw Error('Invalid scenario chat message.')
+   v=await api(action,args)
+   if(stale())return
+   if(!v.room)v=await api('poll')
+  }
+  if(stale())return
+  if(!v?.room)throw Error('Scenario lobby unavailable.')
+  const r=scenarioLobby(v.room,{knownHash:expectedHash,knownCode:expectedCode,knownTitle:expectedTitle,requireFile:true})
+  if(r.scenarioHash!==expectedHash)throw Error('Scenario lobby digest changed.')
+  if(!Number.isInteger(v.seat)||v.seat<0||v.seat>=r.humans||v.seat>=r.players.length)throw Error('The relay did not return a designated scenario seat.')
+  room=r;seat=v.seat
+  if(r.start){
+   scenarioStart(r,seat)
+   reply({ok:true,lobby:{room:r,seat},starting:true});return
+  }
+  // Host refreshes the full digest if ordinary chat displaced the original.
+  if(seat===0&&!announcedHash(v.room.chat,r.prefix,r.scenarioVersion??VERSION)){
+   const repeat=await api('chat',{msg:scenarioAnnouncement(expectedHash,r.scenarioVersion??VERSION)})
+   if(stale())return
+   if(!repeat.room||announcedHash(repeat.room.chat,r.prefix,r.scenarioVersion??VERSION)!==expectedHash)throw Error('Could not refresh the scenario digest.')
+   room=scenarioLobby(repeat.room,{knownHash:expectedHash,knownCode:expectedCode,knownTitle:expectedTitle,requireFile:true})
+  }
+  reply({ok:true,lobby:{room,seat}})
+ }catch(e){if(!stale())reply({ok:false,error:e.message})}
+ finally{scenarioBusy=false}
+}
 async function handle(m){
  if(m.op==='changes'){changes=true;told.clear();return}
  if(m.op==='reuse-fog'){
@@ -524,6 +717,58 @@ async function handle(m){
   if(room?.code&&!online)api('leave').catch(()=>{})
   if(online&&w?.win!==-1)forget()
   generation++;w=room=replay=tl=null;online=false;return
+ }
+ if(m.op==='scenario_templates'){
+  try{scenarioResult(m,'templates',{ok:true,templates:scenarioTemplates()})}
+  catch(e){scenarioResult(m,'templates',{ok:false,error:e.message})}
+  return
+ }
+ if(m.op==='scenario_template'){
+  try{
+   if(w)throw Error('Leave the current match before choosing a scenario template.')
+   const selected=scenarioTemplate(m.id),value=checkedScenario(selected.canonical,true)
+   scenarioResult(m,'template',{ok:true,id:m.id,canonical:value.canonical,hash:value.hash,...value.preview})
+  }catch(e){scenarioResult(m,'template',{ok:false,error:e.message})}
+  return
+ }
+ if(m.op==='scenario_apply'){
+  try{
+   if(w)throw new ScenarioTransactionError('world','Leave the current match before editing a scenario.')
+   if(m.preview!==undefined&&typeof m.preview!=='boolean')throw new ScenarioTransactionError('operations','Preview must be true or false.')
+   const edited=applyScenario(m.scenario,m.expectedHash,m.operations)
+   let value
+   try{value=checkedScenario(edited.canonical,m.preview!==false)}
+   catch(e){throw new ScenarioTransactionError('world',e.message,null,edited.baseHash)}
+   scenarioResult(m,'apply',{ok:true,baseHash:edited.baseHash,operationCount:edited.operationCount,canonical:value.canonical,hash:value.hash,...value.preview||{}})
+  }catch(e){scenarioResult(m,'apply',{ok:false,error:e.message,stage:e.stage||'world',operationIndex:e.operationIndex??null,baseHash:e.baseHash??null})}
+  return
+ }
+ if(m.op==='scenario_palette'){
+  try{scenarioResult(m,'palette',{ok:true,...scenarioPalette(m.version,m.civ,m.era)})}
+  catch(e){scenarioResult(m,'palette',{ok:false,error:e.message})}
+  return
+ }
+ if(m.op==='scenario_triggers_validate'){
+  try{
+   const value=canonicalScenarioTriggers(m.document,m.seatCount)
+   scenarioResult(m,'triggers_validate',{ok:true,...value})
+  }catch(e){scenarioResult(m,'triggers_validate',{ok:false,error:e.message})}
+  return
+ }
+ if(m.op==='scenario_room'){await handleScenarioRoom(m);return}
+ if(['scenario_validate','scenario_preview','scenario_import','scenario_play'].includes(m.op)){
+  const action=m.op.slice(9)
+  try{
+   const value=checkedScenario(m.scenario,action==='preview')
+   if(action==='import')scenarios.put(value)
+   if(action==='play'){
+    if(room?.code)throw Error('Leave the multiplayer lobby before playtesting.')
+    const r=scenarioRoom(value.scenario,{watch:m.watch===true,seat:m.seat??0,name:m.name})
+    start(r,m.watch===true?0:m.seat??0,false,true)
+   }
+   scenarioResult(m,action,{ok:true,canonical:value.canonical,hash:value.hash,...value.preview||{}})
+  }catch(e){scenarioResult(m,action,{ok:false,error:e.message})}
+  return
  }
  if(m.op==='solo'){
   generation++
@@ -568,10 +813,17 @@ async function handle(m){
    let v
    try{v=await api('join',{code:session.code})}catch{v=await api('poll',{code:session.code})}
    if(gen!==generation)return
-   if(!v.room?.start||!compatible(v.room))throw Error('That match has ended.')
-   const r=decode(v.room,true)
-   r.players=lobby.roster(r,r.players,nations)
-   start(r,v.seat,false,false,true)
+   if(!v.room?.start)throw Error('That match has ended.')
+   if(session.scenarioHash){
+    const r=scenarioLobby(v.room,{knownHash:session.scenarioHash,knownCode:session.code,requireFile:true})
+    if(r.scenarioHash!==session.scenarioHash)throw Error('The saved scenario digest no longer matches.')
+    scenarioStart(r,v.seat,true)
+   }else{
+    if(!compatible(v.room))throw Error('That match has ended.')
+    const r=decode(v.room,true)
+    r.players=lobby.roster(r,r.players,nations)
+    start(r,v.seat,false,false,true)
+   }
   }catch(e){
    if(gen!==generation)return
    if(/ended|unavailable|full|started/i.test(e.message))forget()
@@ -589,6 +841,7 @@ async function handle(m){
   for(let j=0;j<n*n;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan)*15))
   send({preview:b64(tiles),n,seed:room.seed,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases,...room.map===ALPINE_PASS?{cliffs:alpinePlan(room,bases,n).ridges}:{}})
  }else if(m.op==='room'){
+  if(room?.scenarioLobby||room?.scenario)return send({error:'Use the fixed scenario lobby controls.'})
   let gen=generation
   nick=m.name;civ=m.civ
   try{
@@ -712,9 +965,19 @@ setInterval(()=>{
   const goal=tl.goal(Date.now())
   const behind=goal-w.tick
   // Hold the first tick until every person's nation is in, or a few seconds pass.
+  if(room.scenario&&scenarioFault){stopScenario(scenarioFault);return}
   if(picking){
-   if(tl.clock<=room.start+GATHER_MS&&!(settler===0&&room.players.every((p,i)=>p.bot||picked.has(i))))return
+   if(room.scenario){
+    if(!scenarioReady()||!room.players.every((p,i)=>p.bot||picked.has(i))){
+     if(tl.heardAt&&tl.clock>room.start+SCENARIO_GATHER_MS){stopScenario('A player did not confirm the identical scenario file. No match was played.')}
+     return
+    }
+   }else if(tl.clock<=room.start+GATHER_MS&&!(settler===0&&room.players.every((p,i)=>p.bot||picked.has(i))))return
    picking=false;terrain();snapshot()
+   return
+  }
+  if(room.scenario&&catchup&&!scenarioReady()){
+   if(tl.heardAt&&tl.clock>room.start+SCENARIO_GATHER_MS){stopScenario('Cannot replay a scenario without all original matching file confirmations.')}
    return
   }
   if(catchup&&tl.heardAt&&behind<=2){

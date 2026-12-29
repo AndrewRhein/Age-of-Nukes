@@ -275,7 +275,7 @@ func build(game):
  var note=cell(score_note() if tab==0 else economy_note() if tab==2 else NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  g.button("Battlefield",x+width-310,bottom,146,40,g.show_results.bind(-1)).tooltip_text="Return to the map   ·   Esc"
- g.button("Leave match",x+width-154,bottom,154,40,g.end_match,true)
+ g.button("Return to editor" if g.has_method("can_return_to_scenario_editor") and g.can_return_to_scenario_editor() else "Leave match",x+width-154,bottom,154,40,g.end_match,true)
 
 # Keep a separate ordering of seats; never reorder the report itself. The
 # timeline, player palettes, team victory and exported standings all use
