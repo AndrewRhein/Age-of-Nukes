@@ -1,5 +1,8 @@
 extends RefCounted
+const Manual=preload("res://field_manual.gd")
+const Hotkeys=preload("res://hotkeys.gd")
 const WorkerBoard=preload("res://worker_board.gd")
+const FreightBoard=preload("res://freight_board.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const INK=Color("0c1922fa")
@@ -23,9 +26,26 @@ var worker_source=null
 var worker_seat=-1
 var worker_groups=[]
 var worker_cursor={}
+var freight_source=null
+var freight_seat=-1
+var freight_data={}
+var freight_cursor={}
+var freight_offset=0
+var finder_entry:LineEdit
+var finder_category=-1
+var finder_scroll=0
+var finder_notice=""
+const FINDER_CATEGORIES=["All","Economy","Military","Defense","Roads"]
+const FINDER_ALIASES={"farm":"farm food camp","lumber":"lumber camp timber wood","mine":"mining camp steel","field":"farm crop","townCenter":"town centre","road":"roads transport","office":"business commerce","home":"housing residence","flats":"housing apartments","market":"trade goods"}
+var manual_section=0
+var manual_page=0
+var manual_cache_key=[]
+var manual_cache={}
+var manual_release=false
 
 func _init(game):g=game
 func reset():
+ close_finder_input()
  g.ui.visible=true
  page=""
  channel=false
@@ -36,9 +56,29 @@ func reset():
  worker_seat=-1
  worker_groups.clear()
  worker_cursor.clear()
+ clear_freight(true)
+ manual_section=0
+ manual_page=0
+ manual_cache_key=[]
+ manual_cache={}
+ manual_release=false
  cue.reset()
 
+func clear_freight(reset_cursor=false):
+ freight_source=null
+ freight_seat=-1
+ freight_data={}
+ if reset_cursor:
+  freight_cursor.clear()
+  freight_offset=0
+
 func receive(packet,previous):
+ if packet.has("correction") or packet.get("dead",false) or packet.get("report",[]):
+  clear_freight(true)
+  if page=="freight":
+   page=""
+   regions.clear()
+ if page=="build" and (packet.get("dead",false) or int(packet.get("win",-1))!=-1):toggle("build")
  if page=="workers" and (packet.get("dead",false) or packet.get("report",[])):
   worker_source=null
   worker_groups.clear()
@@ -78,14 +118,26 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
- if mode=="workers" and not workers_available():return
+ if mode=="help" and page!="help":
+  manual_section=0
+  manual_page=0
+  manual_release=false
+ if page=="build":close_finder_input()
+ if mode=="build" and page!="build":g.set_place("")
+ if mode in ["workers","freight"] and not workers_available():return
  if mode=="workers" and page!="workers":
   g.set_place("")
   worker_source=null
+ if mode=="freight" and page!="freight":
+  g.set_place("")
+  if freight_seat!=int(g.session.seat):clear_freight(true)
  page="" if mode==page else mode
  if page!="workers":
   worker_source=null
   worker_groups.clear()
+ if page!="freight":
+  freight_source=null
+  freight_data={}
  g.ui.visible=not (g.over() and page!="")
  regions.clear()
  g.dragging=false
@@ -100,7 +152,26 @@ func workers_available():
  return not g.watch.on() and not g.over()
 
 func key(e):
- if e.keycode==KEY_B and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
+ if page=="help":
+  match e.keycode:
+   KEY_ESCAPE,KEY_F1:toggle("help")
+   KEY_LEFT,KEY_PAGEUP:manual_step(-1)
+   KEY_RIGHT,KEY_PAGEDOWN:manual_step(1)
+   KEY_HOME:manual_select(0)
+   KEY_END:
+    var groups=manual_layout().groups
+    manual_select(groups.size()-1,groups[-1].pages.size()-1)
+  return true
+ if page=="build":
+  if e.keycode==KEY_ESCAPE or finder_shortcut(e):toggle("build")
+  return true
+ if finder_shortcut(e):
+  if page=="" and finder_available():open_finder()
+  return true
+ if e.keycode==KEY_T and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
+  if workers_available() and not g.deck.tree_open:toggle("freight")
+  return true
+ if Hotkeys.matches(g,"workforce",e):
   if workers_available():toggle("workers")
   return true
  if e.keycode==KEY_ESCAPE and page:
@@ -111,6 +182,9 @@ func key(e):
   return true
  if e.keycode==KEY_F1 and not g.over():
   toggle("help")
+  return true
+ if page=="freight":
+  if e.keycode in [KEY_LEFT,KEY_RIGHT]:scroll_freight(-1 if e.keycode==KEY_LEFT else 1)
   return true
  if page=="workers":
   if not e.ctrl_pressed and not e.alt_pressed:
@@ -132,7 +206,54 @@ func send(text):
  g.send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
 
 func mouse(e):
+ if manual_release and e.button_index==MOUSE_BUTTON_LEFT:
+  manual_release=false
+  if not e.pressed:return true
+ if page=="help":
+  # A resize can happen between a rendered page and its next click.
+  # Expire old hit regions before using them with the new geometry.
+  manual_layout()
+  if e.pressed:
+   if e.button_index==MOUSE_BUTTON_WHEEL_UP:manual_step(-1)
+   elif e.button_index==MOUSE_BUTTON_WHEEL_DOWN:manual_step(1)
+   elif e.button_index==MOUSE_BUTTON_LEFT:
+    for item in regions:
+     if not item[0].has_point(e.position):continue
+     var action=item[1]
+     match action[0]:
+      "manual_tab":manual_select(int(action[1]))
+      "manual_step":manual_step(int(action[1]))
+      "page":
+       if action[1]=="help":
+        toggle("help")
+        manual_release=true
+       elif action[1]=="freight" and workers_available():
+        toggle("freight")
+        manual_release=true
+     break
+  # This modal never falls through to game orders, group slots or pings.
+  return true
+ if page=="build":
+  if not e.pressed:return true
+  if not finder_available():toggle("build");return true
+  if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+   if finder_rect().has_point(e.position):scroll_finder(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
+   return true
+  if e.button_index!=MOUSE_BUTTON_LEFT:return true
+  for item in regions:
+   if not item[0].has_point(e.position):continue
+   var action=item[1]
+   match action[0]:
+    "page":toggle("build")
+    "build_category":finder_category=int(action[1]);finder_scroll=0;finder_notice="";regions.clear()
+    "build_scroll":scroll_finder(int(action[1]))
+    "build_pick":pick_finder(str(action[1]))
+   return true
+  return true
  if not e.pressed:return page!=""
+ if page=="freight" and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  scroll_freight(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+  return true
  var left=e.button_index==MOUSE_BUTTON_LEFT
  if not page and g.state.has("playerScores") and (left or e.button_index==MOUSE_BUTTON_RIGHT):
   var panel=g.deck.score_area()
@@ -155,6 +276,8 @@ func mouse(e):
     "page":toggle(action[1])
     "worker_select":choose_workers(int(action[1]),false)
     "worker_locate":choose_workers(int(action[1]),true)
+    "freight_scroll":scroll_freight(int(action[1]))
+    "freight_select","freight_locate","freight_home":choose_freight(action[1],action[0],int(action[2]))
     "details":g.show_results(0)
     "chart":chart=action[1]
     "jump":jump(action[1])
@@ -184,10 +307,10 @@ func race_percent(seat):
 
 func objective():
  match g.session.get("victory","conquest"):
-  "regicide":return "Protect command tank  ·  Ctrl+H"
-  "hill":return "King of the Hill  ·  Ctrl+H"
-  "wonder":return "Wonder Race  ·  Ctrl+H"
-  "defend":return "Defend the Wonder  ·  Ctrl+H"
+  "regicide":return "Protect command tank  ·  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)
+  "hill":return "King of the Hill  ·  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)
+  "wonder":return "Wonder Race  ·  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)
+  "defend":return "Defend the Wonder  ·  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)
   "hq":return "Protect HQ or town center"
   "prosperity":return "Race %d%%  ·  lead %d%%"%[race_percent(int(g.session.seat)),int(g.state.get("prosperity",{}).get("leaderPercent",0))]
   "time":
@@ -197,12 +320,12 @@ func objective():
 
 func victory_help():
  var key=g.session.get("victory","conquest")
- if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
+ if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]].replace("Ctrl+H",Hotkeys.label(g,"hq",Hotkeys.CTRL)).replace("Press H","Press "+Hotkeys.label(g,"hq"))
  match key:
   "prosperity":return "Earn income per starting team seat. Gifts, swaps, relief and starting stock don’t count. Last side can also win."
   "time":return "Allies pool unit and building costs. Unspent reserves don’t count. Lowest active seat breaks ties."
   "hq":return "Keep a headquarters or a finished town center standing."
- return "Protect your last finished unit producer. If HQ falls, press H to find a surviving producer."
+ return "Protect your last finished unit producer. If HQ falls, press %s to find a surviving producer."%Hotkeys.label(g,"hq")
 
 func relation(i):
  if i==int(g.session.seat):return "You"
@@ -230,6 +353,7 @@ func alert_area():
 
 func draw():
  regions.clear()
+ if page=="build" and not finder_available():toggle("build")
  if g.showing_menu or g.deck.tree_open:return
  if page:
   panel()
@@ -318,6 +442,158 @@ func choose_workers(category,locate):
   g.selected=rows.map(func(u):return int(u[0]))
   g.refresh()
 
+# The finder is a local worker menu, never a selection or construction order.
+# Recheck the first selected row, the seat, and a deployed live worker at
+# every opening and placement choice. No stale deck/group cache is trusted.
+func finder_available():
+ if page!="" and page!="build":return false
+ if g.page!="game" or not g.state or not g.session.has("seat") or not g.deck:return false
+ if g.watch.on() or g.over() or g.showing_menu or g.chatting or g.results_tab>=0 or g.deck.tree_open or g.deck.engineering:return false
+ var first=g.one()
+ if not first or first[7]<=0 or not g.own(first):return false
+ var worker=false
+ for id in g.selected:
+  var u=g.units.get(id)
+  # A stale/mixed selection is not a safe placement source even if its
+  # first row is ours. Normal selection cleanup will restore eligibility.
+  if not u or not g.own(u) or u[7]<=0:return false
+  if u[1]=="worker":worker=true
+ return worker
+
+func finder_shortcut(e):
+ return e.keycode==KEY_F and (e.ctrl_pressed or e.meta_pressed) and not e.alt_pressed and not e.shift_pressed
+
+func open_finder():
+ if page!="" or not finder_available():return false
+ toggle("build")
+ finder_category=-1
+ finder_scroll=0
+ finder_notice=""
+ finder_entry=LineEdit.new()
+ g.lens.add_child(finder_entry)
+ finder_entry.name="ConstructionSearch"
+ finder_entry.placeholder_text="Search buildings, e.g. housing, mining camp, road"
+ finder_entry.max_length=96
+ finder_entry.clear_button_enabled=true
+ finder_entry.add_theme_font_size_override("font_size",15)
+ finder_entry.add_theme_stylebox_override("normal",g.skin(Color("192e3d"),LINE))
+ finder_entry.add_theme_stylebox_override("focus",g.skin(Color("192e3d"),GOLD))
+ finder_entry.text_changed.connect(func(_text):finder_scroll=0;finder_notice="";regions.clear())
+ position_finder_input()
+ finder_entry.grab_focus()
+ return true
+
+func close_finder_input():
+ if is_instance_valid(finder_entry):
+  finder_entry.release_focus()
+  if finder_entry.get_parent():finder_entry.get_parent().remove_child(finder_entry)
+  finder_entry.queue_free()
+ finder_entry=null
+
+func finder_rect():
+ # The modal stays wholly inside the battlefield, even at 1024x600.
+ var w=minf(800.,g.size.x-32.)
+ var available=g.size.y-g.panel_y-42.
+ var height=minf(460.,available-12.)
+ return Rect2(floorf((g.size.x-w)*.5),42.+floorf((available-height)*.5),w,height)
+
+func position_finder_input():
+ if not is_instance_valid(finder_entry):return
+ var r=finder_rect()
+ finder_entry.position=r.position+Vector2(16,42)
+ finder_entry.size=Vector2(r.size.x-32,32)
+
+func finder_page_size():
+ return maxi(1,floori((finder_rect().size.y-166.)/42.))
+
+func finder_matches():
+ if not finder_available():return []
+ g.deck.layout()
+ var rebuild=not g.units.values().any(func(u):return g.own(u) and u[7]>0 and u[1]=="hq")
+ var terms=finder_entry.text.to_lower().strip_edges().split(" ",false) if is_instance_valid(finder_entry) else PackedStringArray()
+ var result=[]
+ for i in 4:
+  if finder_category>=0 and finder_category!=i:continue
+  for k in g.deck.construction_slots(i,rebuild):
+   if not g.deck.offered(k):continue
+   var d=g.db.types[k]
+   var title=g.deck.name_for(k)
+   var keywords=(title+" "+str(d.name)+" "+k+" "+g.deck.CATEGORIES[i]+" "+FINDER_ALIASES.get(k,"")).to_lower()
+   if not Array(terms).all(func(term):return term in keywords):continue
+   var reason=g.deck.blocked(k)
+   var price=[]
+   var prices=g.deck.prices(d)
+   for r in prices.size():
+    if prices[r]:price.append("%d %s"%[prices[r],g.db.res[r]])
+   result.append({"kind":k,"name":title,"category":FINDER_CATEGORIES[i+1],"reason":reason,"price":", ".join(price) if price else "Free"})
+ return result
+
+func scroll_finder(delta):
+ finder_scroll=clampi(finder_scroll+delta,0,maxi(0,finder_matches().size()-finder_page_size()))
+ regions.clear()
+
+func pick_finder(k):
+ if page!="build":return
+ if not finder_available():toggle("build");return
+ var current=finder_matches().filter(func(entry):return entry.kind==k)
+ if current.is_empty():return
+ var item=current[0]
+ if item.reason:
+  finder_notice=item.reason
+  return
+ # Every result goes through the existing build control, which checks
+ # costs again and starts the ghost. Only the normal map click buys it.
+ toggle("build")
+ g.deck.page=1 if k=="hq" else g.deck.CATEGORIES.find(g.db.types[k].category)
+ g.deck.activate(k,false)
+ g.dash_age=1.
+
+func finder_panel():
+ if not finder_available():toggle("build");return
+ position_finder_input()
+ var r=finder_rect()
+ var x=r.position.x
+ var y=r.position.y
+ var w=r.size.x
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(x,y,w,r.size.y,INK)
+ g.hud.draw_rect(r,LINE,false,1.)
+ g.box(x,y,w,2,GOLD)
+ label("Find construction",x+16,y+30,w-165,GOLD,24,TITLE)
+ button(Rect2(r.end.x-120,y+8,104,26),"Close  Esc",["page","build"])
+ var chip=(w-48.)/5.
+ for i in FINDER_CATEGORIES.size():
+  button(Rect2(x+16+i*(chip+4),y+80,chip,27),FINDER_CATEGORIES[i],["build_category",i-1],finder_category==i-1,12)
+ var rows=finder_matches()
+ var count=finder_page_size()
+ finder_scroll=clampi(finder_scroll,0,maxi(0,rows.size()-count))
+ var end=mini(finder_scroll+count,rows.size())
+ label("%d matching entries  •  Click Place, then choose a site on the map."%rows.size(),x+16,y+126,w-32,DIM,13)
+ if rows.is_empty():label("No matching construction. Try another name or category.",x+20,y+164,w-40,TEXT,15)
+ for i in range(finder_scroll,end):
+  var item=rows[i]
+  var sy=y+134+(i-finder_scroll)*42
+  var rr=Rect2(x+16,sy,w-32,39)
+  var enabled=item.reason==""
+  g.hud.draw_rect(rr,Color("29424c") if enabled and rr.has_point(g.mouse) else Color("172c37"))
+  label(item.name,rr.position.x+8,sy+15,rr.size.x*.43,GOLD if enabled else TEXT,14)
+  label(item.category+"  ·  "+item.price,rr.position.x+8,sy+32,rr.size.x-(104 if enabled else 24),DIM,12)
+  if enabled:
+   button(Rect2(rr.end.x-86,sy+6,78,27),"Place",["build_pick",item.kind])
+   # The label row itself is also a hit target, behind the explicit button.
+   regions.append([rr,["build_pick",item.kind]])
+  else:
+   var need=str(item.reason)
+   var max_width=rr.size.x*.53-12
+   var fs=12 if FACE.get_string_size(need,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x<=max_width else 11
+   label(need,rr.position.x+rr.size.x*.45,sy+15,max_width,RED,fs)
+   regions.append([rr,["build_pick",item.kind]])
+ var fy=r.end.y-31
+ var msg=finder_notice if finder_notice else ("%d–%d of %d"%[finder_scroll+1,end,rows.size()] if rows else "No results")
+ label(msg,x+16,fy+20,w-224,RED if finder_notice else DIM,13)
+ if finder_scroll>0:button(Rect2(r.end.x-195,fy,84,25),"↑ Earlier",["build_scroll",-count])
+ if end<rows.size():button(Rect2(r.end.x-104,fy,88,25),"↓ More",["build_scroll",count])
+
 func worker_panel():
  if not workers_available():
   page=""
@@ -354,16 +630,118 @@ func worker_panel():
   else:label("—",xx+col-137,yy+24,113,DIM)
  if groups[WorkerBoard.ALL]:
   button(Rect2(x,y+318,155,26),"Select all field workers",["worker_select",WorkerBoard.ALL],false,12)
- label("Local view only • Ctrl+B or Esc closes",x+172,y+336,w-172,DIM,13)
+ label("Local view only • %s or Esc closes"%Hotkeys.label(g,"workforce"),x+172,y+336,w-172,DIM,13)
+
+func current_freight():
+ var seat=int(g.session.seat)
+ if freight_seat!=seat:clear_freight(true)
+ if not is_same(freight_source,g.units):
+  freight_source=g.units
+  freight_seat=seat
+  freight_data=FreightBoard.collect(g.units,seat)
+ return freight_data
+
+func scroll_freight(direction):
+ if page!="freight" or not workers_available():return
+ var n=current_freight().routes.size()
+ freight_offset=clampi(freight_offset+direction*FreightBoard.ROWS,0,maxi(0,ceili(float(n)/FreightBoard.ROWS)-1)*FreightBoard.ROWS)
+ regions.clear()
+
+func choose_freight(key,action,seat):
+ if page!="freight" or not workers_available() or seat!=int(g.session.seat):return
+ # A rendered button may now point to a removed/reassigned trader. Re-read
+ # the current authoritative rows and match the stable route key, not index.
+ var rows=FreightBoard.collect(g.units,seat).routes
+ for route in rows:
+  if route.key!=key:continue
+  if action=="freight_home":
+   var home=FreightBoard.home_row(g.units,key,seat)
+   if home:
+    toggle("freight")
+    g.deck.focus_id(int(home[0]))
+  elif action=="freight_locate":
+   var id=g.deck.choose_next(route.units,freight_cursor.get(key,0))
+   freight_cursor[key]=id
+   toggle("freight")
+   g.deck.focus_id(id)
+  elif action=="freight_select":
+   toggle("freight")
+   g.set_place("")
+   g.selected=route.units.map(func(u):return int(u[0]))
+   g.refresh()
+  return
+
+func freight_panel():
+ if not workers_available():
+  page=""
+  clear_freight(true)
+  return
+ var data=current_freight()
+ var routes=data.routes
+ var w=minf(940.,g.size.x-32.)
+ var h=467.
+ var x=floorf((g.size.x-w)*.5)
+ var y=floorf((g.size.y-h)*.5)
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(x,y,w,h,INK)
+ g.hud.draw_rect(Rect2(x,y,w,h),LINE,false,1.)
+ g.box(x,y,w,2,GOLD)
+ x+=18
+ w-=36
+ label("Freight routes",x,y+37,235,GOLD,27,TITLE)
+ label("%d trucks  /  %d vessels  /  %d Steel aboard"%[data.counts[0],data.counts[1],data.load],x+237,y+33,w-359,TEXT,15)
+ button(Rect2(x+w-112,y+12,112,28),"Close Esc",["page","freight"])
+ label("Home → known partner (player / site ID). A partner may be out of sight.",x,y+63,w,TEXT,14)
+ label("Counts are current legs or orders. Blocked means the reported route retry; loading is not a separate phase.",x,y+83,w,DIM,13)
+ var statuses=data.statuses
+ label("To home %d   •   Outbound %d   •   Returning %d   •   Recalled %d   •   Blocked %d   •   Idle %d   •   Other %d"%statuses,x,y+106,w,GOLD,13)
+ label("Route",x+8,y+128,300,DIM,12)
+ label("Units",x+307,y+128,54,DIM,12)
+ label("Steel aboard",x+365,y+128,85,DIM,12)
+ label("Actions",x+w-245,y+128,245,DIM,12)
+ freight_offset=mini(freight_offset,maxi(0,ceili(float(routes.size())/FreightBoard.ROWS)-1)*FreightBoard.ROWS)
+ for j in mini(FreightBoard.ROWS,routes.size()-freight_offset):
+  var r=routes[freight_offset+j]
+  var key=r.key
+  var yy=y+135+j*41
+  var seat=int(g.session.seat)
+  g.box(x,yy,w,39,Color("172c37") if j%2==0 else Color("10222c"))
+  label(FreightBoard.title(key),x+8,yy+15,300,TEXT,13)
+  var items=[]
+  for i in r.counts.size():
+   if r.counts[i]:items.append("%s %d"%[["Home","Out","Back","Recall","Blocked","Idle","Other"][i],r.counts[i]])
+  label("  •  ".join(items),x+8,yy+31,w-266,RED if r.counts[4] else DIM,12)
+  label(str(r.units.size()),x+307,yy+16,54,GOLD,13)
+  label(str(r.load),x+365,yy+16,85,TEXT,13)
+  button(Rect2(x+w-245,yy+6,76,27),"Select",["freight_select",key,seat])
+  button(Rect2(x+w-164,yy+6,76,27),"Locate",["freight_locate",key,seat])
+  if FreightBoard.home_row(g.units,key,seat):
+   button(Rect2(x+w-83,yy+6,83,27),"Home",["freight_home",key,seat])
+  else:label("—",x+w-53,yy+25,45,DIM,13)
+ if routes.is_empty():label("No freight on the map. Train trucks at a market or container vessels at a port.",x+8,y+180,w-16,DIM,15)
+ var pages=maxi(1,ceili(float(routes.size())/FreightBoard.ROWS))
+ label("Page %d / %d   •   %d route groups"%[floori(float(freight_offset)/FreightBoard.ROWS)+1,pages,routes.size()],x,y+h-18,300,TEXT,13)
+ if freight_offset>0:button(Rect2(x+302,y+h-40,86,28),"Previous",["freight_scroll",-1])
+ if freight_offset+FreightBoard.ROWS<routes.size():button(Rect2(x+394,y+h-40,86,28),"Next",["freight_scroll",1])
+ label("Local only • Ctrl+T or Esc closes",x+w-300,y+h-18,300,DIM,13)
 
 func panel():
+ if page=="help":
+  manual_panel()
+  return
+ if page=="build":
+  finder_panel()
+  return
+ if page=="freight":
+  freight_panel()
+  return
  if page=="workers":
   worker_panel()
   return
  var report=page=="results"
  var n=g.session.players.size()
  var w=940
- var height=435 if page=="help" else (267 if report else 154)+n*24
+ var height=(267 if report else 154)+n*24
  var x=floorf((g.size.x-w)*.5)
  var y=floorf((g.size.y-height)*.5)
  g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
@@ -371,7 +749,7 @@ func panel():
  g.hud.draw_rect(Rect2(x,y,w,height),LINE,false,1.)
  g.box(x,y,w,2,GOLD)
  x+=22
- label({"teams":"Commanders","help":"Field manual","results":g.result_title() if not g.watch.on() else "After action"}[page],x,y+36,215,GOLD,26,TITLE)
+ label({"teams":"Commanders","results":g.result_title() if not g.watch.on() else "After action"}[page],x,y+36,215,GOLD,26,TITLE)
  var sec=int(g.state.tick/10)
  var title="%02d:%02d   /   "%[sec/60,sec%60]
  var title_size=15
@@ -390,9 +768,6 @@ func panel():
  else:title+=objective()
  label(title,x+223,y+33,510,TEXT,title_size)
  button(Rect2(x+771,y+12,125,29),"Close   Esc",["page",page])
- if page=="help":
-  help(x,y+61)
-  return
  var cols=[201,305,373,443,513,588,660,739,822]
  var heads=["Commander","Outcome","Kills","Lost","Sites","Damage","Peak","Earned","Spent","ICBM / ABM"] if report else ["Commander","Side","Status","Population","Race progress" if g.state.has("prosperity") else "Producers","Send supplies to an ally"]
  var offsets=[0]+cols if report else [0,201,295,387,490,581]
@@ -455,21 +830,114 @@ func graph(x,y):
   if points.size()>1:g.hud.draw_polyline(points,g.vis.palette[i].lightened(.22),2.,true)
  label("Lost counts combat casualties. Earned includes gathering, taxes and trade. Spent covers production, sites and research.",x,y+173,898,DIM,12)
 
-func help(x,y):
- var lines=[
-  ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
-  ["FIND","H HQ • I idle worker • Shift+I all idle • Ctrl+I blocked • Ctrl+B workforce • F7 hero."],
-  ["GROUPS","Ctrl + number saves a group. Tap the number twice to center. G selects your army."],
-  ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
-  ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
-  ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 research. F5 nation. F8 projects; Shift+F8 waiting; Ctrl+F8 idle facilities."],
-  ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
-  ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
-  ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows players and resource gifts."],
-  ["ALLIES","Shift+Enter for team chat. Alt-click to attack, Alt-right-click to defend, Alt-Shift-click for help."],
-  ["VICTORY",victory_help()]]
- for j in lines.size():
-  var ly=y+j*33
-  g.box(x,ly,896,1,LINE)
-  label(lines[j][0],x,ly+22,139,GOLD,13)
-  label(lines[j][1],x+143,ly+22,752,TEXT,14)
+func finding_help():
+ return "%s HQ • %s idle • %s all idle • %s blocked • %s workforce • %s hero • Ctrl+F build finder."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL),Hotkeys.label(g,"workforce"),Hotkeys.label(g,"hero")]
+
+func production_help():
+ return "Shift-click: five. Queue click: refund. F2 research, F5 nation. %s active • %s waiting • %s idle."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
+
+# The original short manual is now categorized, with actual controls and
+# local setup features. Key family labels are always live.
+func manual_sections()->Array:
+ return [
+  {"name":"Controls","rows":[
+   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
+   ["FIND",finding_help()],
+   ["GROUPS","Ctrl+number or Ctrl-click saves. Ctrl+Shift adds to the group; Shift selects in addition. Double-tap centers. Right-click a group slot clears it."],
+   ["CAMERA","Arrow keys, screen edges, middle drag or the minimap move the view. Space or P pauses a local match. F11 toggles fullscreen."],
+   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows commanders and resource gifts; F6 opens scores."]]},
+  {"name":"Economy","rows":[
+   ["GATHERING","Assign workers to food, timber and steel. One farmer per field. Houses add population and taxes."],
+   ["WORKFORCE","Use %s or Ctrl-click population to inspect worker groups. Select or Locate a category; neither sends an order."%Hotkeys.label(g,"workforce")],
+   ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a total target of 10, 25, 50 or 100, including queued jobs. Off stops new orders; paid jobs remain."],
+   ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
+   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a trade truck to the other market; cargo vessels trade between ports."],
+   ["FREIGHT","Ctrl+T opens your private freight routes. Select, locate or return to a route’s home terminal without issuing movement orders."],
+   ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."]]},
+  {"name":"Production","rows":[
+   ["PRODUCTION",production_help()],
+   ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
+   ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site."],
+   ["HERO","Use %s or the hero portrait. Nearby civilian deliveries develop leadership; resting leadership supports the economy. Community Workday becomes available at level two."%Hotkeys.label(g,"hero")],
+   ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
+   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."]]},
+  {"name":"Match","rows":[
+   ["VICTORY",victory_help()],
+   ["PROSPERITY","In this economy race, genuine deliveries, trade income, pumping and taxes count. Gifts, starting stock, refunds and market swaps do not."],
+   ["ALLIES","Shift+Enter for team chat. Alt-click, Alt-right-click and Alt-Shift-click send attack, defend and help pings. The F3 panel allows supply gifts."],
+   ["LOCAL SETUP","Choose starting supplies, workforce and AI growth targets under Handicap. Set a map seed to repeat the world. Presets remember settings; Share setup exports a reusable code."],
+   ["DISPLAY","Change keyboard shortcuts, ground appearance, field atmosphere and health contrast in Options. These are local preferences, not game rules."]]},
+  {"name":"Watch","rows":[
+   ["SEATS","Number keys 1–0 follow seats 1–10. Shift+1 and Shift+2 follow seats 11 and 12. N advances to the next player."],
+   ["CAMERA","Drag to pan, wheel to zoom, C toggles the camera director. Manual panning switches the director off; C enables it again."],
+   ["BOOKMARKS","Ctrl+1–4 save a camera view; Alt+1–4 recall it. These are local to this match."],
+   ["PLAYBACK","Space or P pauses; [ and ] change speed. F10 hides the interface for clean recording; F10 or Esc restores it."],
+   ["OBSERVING","The standings use public observer information; private management actions are unavailable while watching. F1 remains available in the ordinary observer view."]]}
+ ]
+
+func manual_layout()->Dictionary:
+ var signature=[g.size,Hotkeys.bindings(g).duplicate(true),victory_help()]
+ if manual_cache_key!=signature:
+  regions.clear()
+  manual_cache_key=signature
+  manual_cache=Manual.calculate(g.size,manual_sections(),FACE)
+ return manual_cache
+
+func manual_select(section,subpage=0):
+ var groups=manual_layout().groups
+ manual_section=clampi(section,0,groups.size()-1)
+ manual_page=clampi(subpage,0,groups[manual_section].pages.size()-1)
+ regions.clear()
+ if g.hud.has_method("queue_redraw"):g.hud.queue_redraw()
+
+func manual_step(direction):
+ var groups=manual_layout().groups
+ manual_section=clampi(manual_section,0,groups.size()-1)
+ manual_page=clampi(manual_page,0,groups[manual_section].pages.size()-1)
+ if direction<0:
+  if manual_page>0:manual_select(manual_section,manual_page-1)
+  elif manual_section>0:manual_select(manual_section-1,groups[manual_section-1].pages.size()-1)
+ elif direction>0:
+  if manual_page+1<groups[manual_section].pages.size():manual_select(manual_section,manual_page+1)
+  elif manual_section+1<groups.size():manual_select(manual_section+1)
+
+func manual_nav_button(r,text,step,enabled):
+ if enabled:button(r,text,["manual_step",step])
+ else:
+  g.hud.draw_rect(r,Color("101c24"),true)
+  g.hud.draw_rect(r,LINE,false,1.)
+  g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,13,DIM)
+
+func manual_panel():
+ var layout=manual_layout()
+ var frame=layout.frame
+ var body=layout.body
+ var footer=layout.footer
+ var groups=layout.groups
+ manual_section=clampi(manual_section,0,groups.size()-1)
+ manual_page=clampi(manual_page,0,groups[manual_section].pages.size()-1)
+ var current=groups[manual_section].pages[manual_page]
+ var index=manual_page
+ for j in manual_section:index+=groups[j].pages.size()
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(frame.position.x,frame.position.y,frame.size.x,frame.size.y,INK)
+ g.hud.draw_rect(frame,LINE,false,1.)
+ g.box(frame.position.x,frame.position.y,frame.size.x,2,GOLD)
+ label("Field manual",frame.position.x+20,frame.position.y+37,300,GOLD,26,TITLE)
+ label("Quick reference",frame.position.x+320,frame.position.y+35,180,DIM,15)
+ button(Rect2(frame.end.x-145,frame.position.y+12,125,30),"Close   Esc",["page","help"])
+ if manual_section==1 and workers_available():button(Rect2(frame.end.x-285,frame.position.y+12,130,30),"Freight   Ctrl+T",["page","freight"])
+ for j in groups.size():button(layout.tab_rects[j],groups[j].name,["manual_tab",j],j==manual_section,14)
+ var y=body.position.y
+ for row in current:
+  g.box(body.position.x,y,body.size.x,1,LINE)
+  var baseline=y+8+FACE.get_ascent(Manual.BODY_SIZE)
+  label(row.title+(" …" if row.continued else ""),body.position.x+3,baseline,layout.title_width-6,GOLD,Manual.LABEL_SIZE)
+  for j in row.lines.size():
+   label(row.lines[j],body.position.x+layout.title_width+12,baseline+j*layout.line_height,layout.text_width,TEXT,Manual.BODY_SIZE)
+  y+=row.height
+ g.box(footer.position.x,footer.position.y-8,footer.size.x,1,LINE)
+ manual_nav_button(Rect2(footer.position,Vector2(112,footer.size.y)),"‹ Previous",-1,index>0)
+ manual_nav_button(Rect2(Vector2(footer.end.x-112,footer.position.y),Vector2(112,footer.size.y)),"Next ›",1,index+1<layout.total)
+ var status="Page %d / %d   •   Tabs, arrows, PgUp/PgDn or wheel   •   F1 / Esc closes"%[index+1,layout.total]
+ g.hud.draw_string(FACE,Vector2(footer.position.x+122,footer.get_center().y+5),status,HORIZONTAL_ALIGNMENT_CENTER,footer.size.x-244,13,DIM)

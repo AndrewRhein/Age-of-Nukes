@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded;
+#include "res://atmosphere.gdshaderinc"
 // Tiles along one side of the map (visuals.gd resize_map).
 global uniform float map_edge;
 uniform sampler2D land:filter_linear,repeat_disable;
@@ -108,5 +109,5 @@ void fragment(){
   color=mix(sea,color,smoothstep(.487,.51,h));
  }
  float f=textureLod(visibility_map,UV,1.).r;
- ALBEDO=(min(color,vec3(.89))+.10*(1.-exp(-max(color-.89,vec3(0.))*10.)))*mix(vec3(.088,.125,.165),vec3(1.),f);
+ ALBEDO=field_tone(min(color,vec3(.89))+.10*(1.-exp(-max(color-.89,vec3(0.))*10.)))*mix(vec3(.088,.125,.165),vec3(1.),f);
 }

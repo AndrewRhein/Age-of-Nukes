@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 #include "res://sun.gdshaderinc"
+#include "res://atmosphere.gdshaderinc"
 
 // Tiles along one side of the map (visuals.gd resize_map).
 global uniform float map_edge;
@@ -52,5 +53,5 @@ void vertex(){
 void fragment(){
  float f=textureLod(sight,stand/map_edge,1.).r;
  float grain_light=1.+dot(texture(grain,detail_uv).rg-vec2(.435,.5),detail_weight);
- ALBEDO=tint*grain_light*mix(vec3(.088,.125,.165),vec3(1.),f);
+ ALBEDO=field_tone(tint*grain_light)*mix(vec3(.088,.125,.165),vec3(1.),f);
 }

@@ -4,6 +4,7 @@ extends RefCounted
 const MapSeed=preload("res://map_seed.gd")
 const SeatResources=preload("res://seat_resources.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
+const SeatWorkers=preload("res://seat_workers.gd")
 const SLOT_COUNT=6
 const NAME_LIMIT=32
 const KEYS=["map","count","civ","mode","size","level","resources","era","pop","victory","minutes","reveal","speed"]
@@ -20,6 +21,7 @@ static func normalize(source,defaults,limits):
  # Explicit zero remains "0"; legacy or invalid values remain random.
  settings.map_seed=MapSeed.normalized(data.get("map_seed",""))
  settings.seatResources=SeatResources.normalized(data.get("seatResources",{}))
+ settings.seatWorkers=SeatWorkers.normalized(data.get("seatWorkers",{}))
  settings.aiTargets=SeatAiTargets.normalized(data.get("aiTargets",{}))
  var seats=data.get("seats",[])
  if not seats is Array:seats=[]

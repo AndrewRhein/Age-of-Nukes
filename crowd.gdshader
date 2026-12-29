@@ -4,6 +4,7 @@ render_mode cull_disabled,unshaded,depth_prepass_alpha,skip_vertex_transform;
 // upright sprite as sprite.gdshader. The step and the frame of the walk come
 // from the match clock, so a marching army needs no script.
 #include "res://march.gdshaderinc"
+#include "res://atmosphere.gdshaderinc"
 // Matches sprite.gdshader. outlines.gdshader reads it back.
 float owner_key(vec3 c){
  vec3 q=floor(clamp(c,0.,1.)*vec3(7.,7.,3.)+.5);
@@ -13,7 +14,8 @@ void fragment(){
  vec4 texel=texture(sheet,(cell+UV)/cells);
  if(texel.a<.32)discard;
  vec3 c=texel.rgb;
- if(c.b>c.r*1.32&&c.b>c.g*1.16)c=team*clamp(c.b*1.25,.3,1.24);
+ bool owner_paint=c.b>c.r*1.32&&c.b>c.g*1.16;
+ if(owner_paint)c=team*clamp(c.b*1.25,.3,1.24);
  // Depth of the standing figure, not of the slanted sprite.
  float r=UV.x-.5,v=anchor-UV.y;
  float foot=v<0.?-2.*v:0.;
@@ -32,7 +34,7 @@ void fragment(){
   ALPHA=1.;
  }else{
   float f=textureLod(sight,root.xz/map_edge,1.).r;
-  ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);
+  ALBEDO=(owner_paint?c:field_tone(c))*mix(vec3(.088,.125,.165),vec3(1.),f);
   ALPHA=texel.a;
  }
 }

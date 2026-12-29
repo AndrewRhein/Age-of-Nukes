@@ -1,5 +1,6 @@
 extends SceneTree
 const Ground=preload("res://terrain.gd")
+const Mood=preload("res://atmosphere.gd")
 var failures=0
 
 func check(ok,why):
@@ -31,6 +32,18 @@ func test():
   if i==0:atlas=mat.get_shader_parameter("materials")
   check(atlas!=null and atlas==mat.get_shader_parameter("materials") and atlas.get_width()>1024,"Missing or reloaded terrain atlas")
   check(vis.mini.get_image().get_pixel(0,0).is_equal_approx(Ground.style(base)[1]),"Minimap palette")
+  await process_frame
+ # The real battlefield entry point accepts the saved local mood. It must
+ # not recolor the navigation map, owner hues, visibility, or terrain bytes.
+ var mini_before=vis.mini.get_image().get_data()
+ var terrain_before=vis.terrain.get_data()
+ var palette_before=vis.palette.duplicate()
+ for mode in Mood.MODES:
+  vis.battlefield(base,"auto",mode)
+  check(vis.mini.get_image().get_data()==mini_before and vis.terrain.get_data()==terrain_before,"Atmosphere changed actual terrain or minimap")
+  check(vis.palette==palette_before and vis.surface.material_override.get_shader_parameter("visibility_map")==vis.fog,"Atmosphere changed actual seat palette or visibility map")
+  if DisplayServer.get_name()!="headless":
+   check(RenderingServer.global_shader_parameter_get("field_atmosphere")==Mood.index(mode),"Actual battlefield did not apply atmosphere")
   await process_frame
  check(Ground.style({"map":0,"surface":"snow"})[0]==3,"Map surface override")
  check(Ground.style({"surface":"unknown"})[0]==0,"Default surface")

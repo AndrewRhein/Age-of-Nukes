@@ -16,3 +16,11 @@ export function normalizedAiTargets(values,players){
  const targets=players.map((p,i)=>p.bot?aiTarget(values[i]):0)
  return targets.some(Boolean)?targets:[]
 }
+
+// Optional starting civilian workforce. Zero preserves the eight-worker opening.
+export const workerTarget=value=>[3,5,12,16,20].includes(value)?value:0
+export function normalizedWorkers(values,count){
+ if(!Array.isArray(values))return []
+ const targets=Array.from({length:count},(_,i)=>workerTarget(values[i]))
+ return targets.some(Boolean)?targets:[]
+}

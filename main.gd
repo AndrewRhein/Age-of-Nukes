@@ -47,16 +47,24 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
+const Atmosphere=preload("res://atmosphere.gd")
+const Hotkeys=preload("res://hotkeys.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
+const SeatWorkers=preload("res://seat_workers.gd")
 const SeatResources=preload("res://seat_resources.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
 var terrain_surface="auto"
+var field_atmosphere="daylight"
+var key_bindings=Hotkeys.defaults()
+var hotkey_draft={}
+var hotkey_capture=""
+var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
 var high_contrast_health=false
 var session={}
@@ -87,6 +95,7 @@ var zoom=FIELD_ZOOM
 var selected=[]
 var groups={}
 var group_squads={}
+var group_strip_open=true # Local HUD preference; hotkeys always stay available.
 var mouse=Vector2.ZERO
 var hover=-1
 var dragging=false
@@ -486,6 +495,8 @@ func receive(p):
   selected.clear()
   groups.clear()
   group_squads.clear()
+  last_group_key=-1
+  last_group_at=-1000
   effects.clear()
   set_place("")
   if not p.online or not chatting:
@@ -494,7 +505,7 @@ func receive(p):
   showing_menu=false
   results_tab=-1
   if is_instance_valid(guide):guide.queue_free()
-  vis.battlefield(p,terrain_surface)
+  vis.battlefield(p,terrain_surface,field_atmosphere)
   if squad_floor:
    squad_floor.material=ShaderMaterial.new()
    squad_floor.material.shader=preload("res://squad_floor.gdshader")
@@ -806,11 +817,13 @@ func resize():
  elif page=="share_setup":share_setup_ui()
  elif page=="handicaps":handicaps_ui()
  elif page=="options":options_ui()
+ elif page=="hotkeys":hotkeys_ui()
  elif page=="lobby":lobby_ui()
  elif page=="game":
   move_camera()
   ui_tag=""
   refresh()
+  if desk.page=="build":desk.position_finder_input()
  elif page=="inspect":inspect()
 
 # Milliseconds spent per part of a frame, for --test=perf and the frame
@@ -1003,7 +1016,7 @@ func _process(dt):
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
-   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y else -1
+   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) else -1
    timer=0.
   hud.queue_redraw()
  refresh_canvases(dt)
@@ -1110,7 +1123,7 @@ const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a sm
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
  "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
  "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
-const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities.","Fertile banks around a winding river with three wide natural crossings."]
 const SIZES=["Small","Medium","Large","Huge","Vast","Colossal"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
@@ -1179,7 +1192,11 @@ func load_profile():
  # The old ceiling was 500, the last of eight choices. Lift it once to 2,000.
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
  sound=bool(cfg.get_value("options","sound",sound))
+ var show_groups=cfg.get_value("options","group_strip_open",true)
+ group_strip_open=show_groups if show_groups is bool else true
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
+ field_atmosphere=Atmosphere.read(cfg)
+ key_bindings=Hotkeys.read(cfg)
  set_health_contrast(HealthDisplay.read(cfg))
  vis.load_models(cfg)
 func save_profile():
@@ -1187,7 +1204,10 @@ func save_profile():
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
+ cfg.set_value("options","group_strip_open",group_strip_open)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
+ Atmosphere.write(cfg,field_atmosphere)
+ Hotkeys.write(cfg,key_bindings)
  HealthDisplay.write(cfg,high_contrast_health)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
@@ -1275,13 +1295,15 @@ func setup_rule_summary(saved):
  return rule
 
 func setup_handicap_summary(saved):
- if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty():return ""
+ if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty():return ""
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
  if mode in [2,3,4,DEATH_MATCH]:return " · Handicaps ignored in this mode"
  var active=saved.seats.slice(0,int(saved.count))
  var count=SeatResources.ordered(saved.seatResources,active).filter(func(v):return v!=SeatResources.NORMAL).size()
  var targets=SeatAiTargets.ordered(saved.get("aiTargets",{}),active,watching).filter(func(v):return v!=0).size()
+ var workers=SeatWorkers.ordered(saved.get("seatWorkers",{}),active).filter(func(v):return v!=0).size()
  var parts=[]
+ if workers:parts.append("%d starting workforce overrides"%workers)
  if count:parts.append("%d active resource handicaps"%count)
  if targets:parts.append("%d AI targets"%targets)
  return " · "+" · ".join(parts) if parts else " · Handicaps saved for inactive seats"
@@ -1472,46 +1494,140 @@ func set_health_contrast(enabled:bool):
  hud.queue_redraw()
  dash_age=1.
 
+func set_field_atmosphere(value):
+ field_atmosphere=Atmosphere.preference(value)
+ Atmosphere.apply(field_atmosphere)
+
 func options_ui():
  page="options"
  clear()
  var w=560.
  var x=size.x*.5-w*.5
- var y=size.y*.5-226
+ var y=size.y*.5-240
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
- y+=76
+ y+=60
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=48
+ y+=43
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=48
+ y+=43
  label("Ground appearance",x+40,y,220,38,17,LIGHT)
  var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
  ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
- y+=48
+ y+=43
+ label("Field atmosphere",x+40,y,220,38,17,LIGHT)
+ var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
+  set_field_atmosphere(Atmosphere.MODES[i])
+  save_profile())
+ atmosphere_choice.tooltip_text="Local battlefield color mood only. The original light and shadow direction, visibility, team colors, previews and minimap stay unchanged."
+ y+=43
  label("Health bars",x+40,y,220,38,17,LIGHT)
  var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
   set_health_contrast(i==1)
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
- y+=48
+ y+=43
+ label("Keyboard shortcuts",x+40,y,220,38,17,LIGHT)
+ button("Edit hotkeys…",x+280,y,220,38,open_hotkeys)
+ y+=43
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=48
+ y+=43
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
   profile.seats=[]
   profile.seatResources={}
   profile.aiTargets={}
+  profile.seatWorkers={}
   save_profile()
   options_ui())
- menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
+ menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
+
+func mode_info(mode):
+ return MODE_INFO[mode].replace("Ctrl+H",Hotkeys.label(self,"hq",Hotkeys.CTRL)).replace("Press H","Press "+Hotkeys.label(self,"hq"))
+
+func hotkey_bindings()->Dictionary:
+ return key_bindings
+
+func open_hotkeys():
+ hotkey_draft=Hotkeys.normalized(key_bindings)
+ hotkey_capture=""
+ hotkeys_ui()
+
+func hotkeys_ui():
+ page="hotkeys"
+ clear()
+ var x=size.x*.5-338
+ var y=size.y*.5-253
+ heading("Keyboard shortcuts",x,y,676,42,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Choose a row, then press a replacement key or chord.",x+16,y+52,644,26,16,LIGHT)
+ label("F12–F24 or Alt + a safe letter; Ctrl + letter for hero/workforce.",x+16,y+80,644,26,14,FADE)
+ label("Number groups, camera keys and command-grid letters remain reserved.",x+16,y+105,644,24,13,FADE)
+ for i in Hotkeys.ACTIONS.size():
+  var action=Hotkeys.ACTIONS[i]
+  var row=y+149+i*49
+  label(Hotkeys.NAMES[action],x+18,row,268,37,16,LIGHT)
+  var chord=Hotkeys.chord_text(hotkey_draft[action])
+  button("Press a key…" if hotkey_capture==action else chord,x+300,row,180,37,begin_hotkey_capture.bind(action))
+  var reset=button("Default",x+492,row,154,37,reset_hotkey.bind(action))
+  reset.disabled=hotkey_draft[action]==Hotkeys.DEFAULTS[action]
+ hotkey_feedback=label("Modifiers follow the HQ, idle and production key families.",x+18,y+400,644,28,14,GOLD)
+ button("Reset all",x+18,y+449,144,44,reset_hotkeys)
+ button("Cancel",x+328,y+449,144,44,cancel_hotkeys)
+ button("Save hotkeys",x+484,y+449,162,44,save_hotkeys,true)
+
+func begin_hotkey_capture(action):
+ hotkey_capture=action
+ hotkeys_ui()
+ hotkey_feedback.text="Press the replacement chord, or Esc to cancel capture."
+
+func reset_hotkey(action):
+ hotkey_draft[action]=Hotkeys.DEFAULTS[action].duplicate()
+ hotkey_capture=""
+ hotkeys_ui()
+
+func reset_hotkeys():
+ hotkey_draft=Hotkeys.defaults()
+ hotkey_capture=""
+ hotkeys_ui()
+
+func cancel_hotkeys():
+ hotkey_capture=""
+ hotkey_draft={}
+ options_ui()
+
+func save_hotkeys():
+ hotkey_capture=""
+ key_bindings=Hotkeys.normalized(hotkey_draft)
+ hotkey_draft={}
+ save_profile()
+ options_ui()
+
+func capture_hotkey(e:InputEventKey):
+ if not e.pressed or e.echo:return
+ if e.keycode==KEY_ESCAPE:
+  if hotkey_capture!="":
+   hotkey_capture=""
+   hotkeys_ui()
+  else:cancel_hotkeys()
+  return
+ if hotkey_capture=="":return
+ # Do not turn a modifier pressed before its letter into a binding.
+ if e.keycode in [KEY_CTRL,KEY_SHIFT,KEY_ALT,KEY_META]:return
+ var result=Hotkeys.capture(hotkey_draft,hotkey_capture,e)
+ if result.has("error"):
+  hotkey_feedback.text=result.error
+  return
+ hotkey_draft[hotkey_capture]=result.value
+ hotkey_capture=""
+ hotkeys_ui()
+ hotkey_feedback.text="Draft updated. Save hotkeys to apply."
 
 # ---------------------------------------------------------------- match lobby
 # One full-screen lobby for a solo match and for a room people are gathering
@@ -1545,7 +1661,7 @@ func setup_ui():
  clear()
  var mode=match_mode()
  heading(("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode],26,14,size.x*.6,28)
- var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else MODE_INFO[mode],size.x*.40,20,size.x*.6-26,28,14,FADE)
+ var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else mode_info(mode),size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  seat_table()
  settings_panel()
@@ -1766,6 +1882,7 @@ func set_color(v,i):
  if not in_room():
   SeatResources.swap(profile.seatResources,int(seats[i].color),v)
   SeatAiTargets.swap(profile.aiTargets,int(seats[i].color),v)
+  SeatWorkers.swap(profile.seatWorkers,int(seats[i].color),v)
  for j in seats.size():
   if j!=i and int(seats[j].color)==v:seats[j].color=seats[i].color
  seats[i].color=v
@@ -1886,7 +2003,7 @@ func settings_panel():
   var opt=choice(row[1],row[2],x,y+18,w,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
-  opt.tooltip_text="God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
+  opt.tooltip_text="God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
  if in_room():
   var x=r.position.x+14+(w+12)*(rows.size()%3)
   var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
@@ -1910,6 +2027,8 @@ func settings_panel():
 
 # Advanced local setup. A draft never changes the real profile until Save.
 var handicap_draft={}
+var seat_workers_draft={}
+var seat_workers_picker
 var ai_target_draft={}
 var ai_target_picker
 var ai_target_feedback
@@ -1937,6 +2056,8 @@ func handicap_names():
   var role="You" if i==0 and not watching else "Computer"
   var aim=SeatAiTargets.target(ai_target_draft.get(str(seat.color),0))
   var tag="" if role=="You" else " · AI "+(str(aim) if aim else "Auto")
+  var workforce=SeatWorkers.target(seat_workers_draft.get(str(seat.color),0))
+  if workforce:tag+=" · %d workers"%workforce
   names.append("%d · %s · %s · %s · %d%%"%[i+1,role,db.nations[seat.civ][0],COLOR_NAMES[seat.color],value]+tag)
  return names
 
@@ -1945,6 +2066,7 @@ func open_handicaps():
  handicap_count=seat_count()
  handicap_draft=SeatResources.normalized(profile.seatResources)
  ai_target_draft=SeatAiTargets.normalized(profile.aiTargets)
+ seat_workers_draft=SeatWorkers.normalized(profile.seatWorkers)
  handicap_seat=0
  handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
  handicaps_ui()
@@ -1996,13 +2118,19 @@ func ai_target_changed(i):
  handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
  ai_target_update_feedback()
 
+func seat_workers_changed(i):
+ SeatWorkers.assign(seat_workers_draft,handicap_color(),SeatWorkers.OPTIONS[i])
+ handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
+
 func handicap_reset(all=false):
  if all:
   handicap_draft={}
   ai_target_draft={}
+  seat_workers_draft={}
  else:
   SeatResources.assign(handicap_draft,handicap_color(),100)
   SeatAiTargets.assign(ai_target_draft,handicap_color(),0)
+  SeatWorkers.assign(seat_workers_draft,handicap_color(),0)
  handicap_input="100"
  handicaps_ui()
 
@@ -2010,15 +2138,16 @@ func save_handicaps():
  if SeatResources.parse(handicap_input)<0:return
  profile.seatResources=SeatResources.normalized(handicap_draft)
  profile.aiTargets=SeatAiTargets.normalized(ai_target_draft)
+ profile.seatWorkers=SeatWorkers.normalized(seat_workers_draft)
  setup_ui()
 
 func handicaps_ui():
  page="handicaps"
  clear()
  var x=size.x*.5-340
- var y=size.y*.5-240
+ var y=size.y*.5-292
  heading("Local scenario handicaps",x+20,y+12,640,36,HORIZONTAL_ALIGNMENT_CENTER)
- label("Starting supplies and computer population targets for Solo and Watch.",x+26,y+58,628,26,15,FADE)
+ label("Starting supplies, civilian workforce and AI growth for Solo and Watch.",x+26,y+58,628,26,15,FADE)
  label("Scripted and online matches stay unchanged. Targets do not grant resources.",x+26,y+86,628,24,13,FADE)
  label("Player",x+26,y+132,628,24,15,GOLD)
  handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+158,628,handicap_select,38)
@@ -2038,8 +2167,13 @@ func handicaps_ui():
  ai_target_picker.tooltip_text="AI training and housing planning target, capped by match population. Automatic keeps the existing seat-count scaling."
  ai_target_feedback=label("",x+26,y+355,628,24,13,FADE)
  ai_target_summary=label("",x+26,y+380,628,24,13,FADE)
- button("Cancel",x+328,y+421,144,44,setup_ui)
- handicap_save=button("Save handicaps",x+484,y+421,170,44,save_handicaps,true)
+ label("Starting workers",x+26,y+413,244,38,16,LIGHT)
+ var workforce=SeatWorkers.target(seat_workers_draft.get(str(handicap_color()),0))
+ seat_workers_picker=choice(SeatWorkers.OPTIONS.map(func(n):return str(n) if n else "Automatic (8)"),SeatWorkers.OPTIONS.find(workforce),x+280,y+413,220,seat_workers_changed,38)
+ seat_workers_picker.tooltip_text="Initial civilian workers only. Higher counts are limited by ordinary housing and legal HQ exits."
+ label("Additional workers require ordinary housing and available HQ exits.",x+26,y+456,628,24,13,FADE)
+ button("Cancel",x+328,y+503,144,44,setup_ui)
+ handicap_save=button("Save handicaps",x+484,y+503,170,44,save_handicaps,true)
  handicap_update_feedback()
 
 func start_setup():
@@ -2215,6 +2349,8 @@ func play(city,stress,conquest=false,front=false,mode=0):
    if rates.any(func(v):return v!=SeatResources.NORMAL):options.handicaps=rates
    var targets=SeatAiTargets.ordered(profile.aiTargets,options.seats,viewing)
    if targets.any(func(v):return v!=0):options.aiTargets=targets
+   var workforces=SeatWorkers.ordered(profile.seatWorkers,options.seats)
+   if workforces.any(func(v):return v!=0):options.seatWorkers=workforces
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true
@@ -2769,12 +2905,78 @@ func select_box(rect,add):
 # the selection, and pressing the number twice quickly centres the camera.
 var last_group_key=-1
 var last_group_at=-1000
-func group_members(key):
- var members=groups.get(key,[]).filter(func(id):return units.has(id) and own(units[id]))
- append_squad_members(members,group_squads.get(key,{}))
- return members
+func group_storage_allowed():
+ return session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1
 
-func control_group(key,assign,add):
+func group_controls_allowed():
+ return group_storage_allowed() and not showing_menu and not chatting and results_tab<0 and desk.page=="" and deck!=null and not deck.tree_open
+
+# Ten local control group slots (keyboard order). Keep their footprint in
+# the left action column, below the chat, clear of notices and score area.
+func group_strip_rects():
+ if page!="game" or not group_controls_allowed():return []
+ var y=size.y-panel_y-38.
+ if not group_strip_open:return [[Rect2(6,y,92,32),-1]]
+ var result=[]
+ for j in 10:result.append([Rect2(6+j*27,y,26,32),KEY_0+((j+1)%10)])
+ result.append([Rect2(277,y,17,32),-1])
+ return result
+
+func group_strip_contains(at):
+ if page!="game" or not group_controls_allowed():return false
+ var y=size.y-panel_y-38.
+ return Rect2(6,y,288 if group_strip_open else 92,32).has_point(at)
+
+func press_group_strip(e):
+ if not group_strip_contains(e.position):return false
+ if e.alt_pressed:return true # Never let an attempted map ping clear a group.
+ for item in group_strip_rects():
+  if not item[0].has_point(e.position):continue
+  var key=item[1]
+  if key==-1:
+   if e.button_index==MOUSE_BUTTON_LEFT:toggle_group_strip()
+   return true
+  if e.button_index==MOUSE_BUTTON_RIGHT:
+   clear_control_group(key)
+  elif e.button_index==MOUSE_BUTTON_LEFT:
+   var assign=e.ctrl_pressed or e.meta_pressed
+   if assign and not selected.any(live_group_member):
+    deck.flash("Select your own deployed units first. Right-click to clear a group.")
+   else:control_group(key,assign,e.shift_pressed,e.double_click)
+  # Consume all buttons here, including Alt-left/right; this is not ground.
+  return true
+ return true
+
+func live_group_member(id):
+ var u=units.get(id)
+ return u is Array and u.size()>7 and own(u) and u[7]>0
+
+func group_members(key):
+ if not session.has("seat") or watch.on():return []
+ var members=groups.get(key,[]).filter(live_group_member)
+ var anchors=group_squads.get(key,{})
+ if anchors.is_empty():return members
+ append_squad_members(members,anchors)
+ # A withdrawn or stale row can remain in a partial snapshot. Keep the
+ # stored group and squad anchors, but never count or select that row.
+ return members.filter(live_group_member)
+
+func clear_control_group(key):
+ if not group_storage_allowed():return
+ groups.erase(key)
+ group_squads.erase(key)
+ last_group_key=-1
+ dash_age=1.
+ deck.flash("Group %d cleared"%(key-KEY_0))
+
+func toggle_group_strip():
+ if not group_controls_allowed():return
+ group_strip_open=not group_strip_open
+ dash_age=1.
+ save_profile()
+
+func control_group(key,assign,add,center_requested=false):
+ if not group_storage_allowed():return
  var n=key-KEY_0
  if assign:
   var list=groups.get(key,[]).duplicate() if add else []
@@ -2783,7 +2985,7 @@ func control_group(key,assign,add):
   var anchors=group_squads.get(key,{}) if add else {}
   var taken=id_set(list)
   for id in selected:
-   if taken.has(id) or not units.has(id) or not own(units[id]):continue
+   if taken.has(id) or not live_group_member(id):continue
    taken[id]=true
    list.append(id)
    var sq=squad_of(units[id])
@@ -2792,15 +2994,16 @@ func control_group(key,assign,add):
    groups[key]=list
    group_squads[key]=anchors
   else:
-   groups.erase(key)
-   group_squads.erase(key)
-  deck.flash("Group %d: %d selected"%[n,selection_count(group_members(key))] if list else "Group %d cleared"%n)
+   clear_control_group(key)
+   return
+  deck.flash("Group %d: %d selected"%[n,selection_count(group_members(key))])
   last_group_key=-1
+  dash_age=1.
   return
  var members=group_members(key)
  if not members:return
  var now=Time.get_ticks_msec()
- var again=key==last_group_key and now-last_group_at<450 and not add
+ var again=not add and (center_requested or (key==last_group_key and now-last_group_at<450))
  last_group_key=-1 if add or again else key
  last_group_at=now
  set_place("")
@@ -3180,6 +3383,12 @@ func order(pt,id):
  attack=false
 func _unhandled_input(e):
  if is_instance_valid(guide):return
+ if page=="hotkeys":return
+ # Native text editing gets first refusal. Any remaining keys belong to
+ # the finder, never to hotkeys, control groups, chat or field commands.
+ if page=="game" and desk.page=="build" and e is InputEventKey:
+  if e.pressed and not e.echo:desk.key(e)
+  return
  if page=="share_setup":
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
   return
@@ -3231,20 +3440,24 @@ func _unhandled_input(e):
    elif (selected or survey) and not showing_menu:selected=[];survey=0;refresh()
    else:menu()
    return
-  if e.keycode==KEY_H and over() and not showing_menu:
+  if Hotkeys.matches(self,"hq",e) and over() and not showing_menu:
    if e.ctrl_pressed and state.win==-1:visit_objective()
    else:headquarters()
    return
   if showing_menu or over():return
   if watch.on() and watch.hotkey(e):return
   if can_turn(place) and e.keycode==KEY_R:turn_place();return
-  if e.keycode==KEY_H and e.ctrl_pressed and visit_objective():return
+  if Hotkeys.matches(self,"hq",e) and e.ctrl_pressed and visit_objective():return
   if deck.hotkey(e):return
-  match e.keycode:
+  var action_key=e.keycode
+  if Hotkeys.matches(self,"hq",e):action_key=KEY_H
+  elif Hotkeys.matches(self,"idle",e):action_key=KEY_I
+  elif action_key in [KEY_H,KEY_I]:action_key=0
+  match action_key:
    KEY_SPACE,KEY_P:flip()
    KEY_H:headquarters()
-   KEY_X:set_place("");attack=true
    KEY_I:select_all("idle")
+   KEY_X:set_place("");attack=true
    KEY_O:show_vision=not show_vision
    KEY_B:select_all("workers")
    KEY_G:select_all("army")
@@ -3274,6 +3487,9 @@ func _unhandled_input(e):
   if e.button_index==MOUSE_BUTTON_MIDDLE:pan=e.pressed
   else:watch_click(e)
   return
+ # Live, local group buttons are above the main panel; intercept before
+ # Alt-click pings or ground commands. A drag released here still ends normally.
+ if page=="game" and state and e.pressed and press_group_strip(e):return
  if page=="game" and state and not deck.tree_open and desk.mouse(e):return
  if page=="game" and deck.tree_open:
   if e.pressed:deck.press(e)
@@ -3351,6 +3567,14 @@ func finish_drag(e):
 
 func _input(e):
  if is_instance_valid(guide):return
+ if page=="hotkeys" and e is InputEventKey and (hotkey_capture!="" or e.keycode==KEY_ESCAPE):
+  capture_hotkey(e)
+  get_viewport().set_input_as_handled()
+  return
+ if page=="game" and desk.page=="build" and e is InputEventKey and e.pressed and not e.echo and (e.keycode==KEY_ESCAPE or desk.finder_shortcut(e)):
+  desk.key(e)
+  get_viewport().set_input_as_handled()
+  return
  # Buttons light up under the pointer and answer keys at once.
  if not e is InputEventMouseMotion or deck and deck.tree_open or mouse.y<34. or mouse.y>=size.y-panel_y-40. or e.position.y>=size.y-panel_y-40.:dash_age=1.
  # Buttons keep pointer movement to themselves, so a drag reads it here.
@@ -3582,7 +3806,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
 
 func paint():
  if not db:return
- if page in ["home","lobby","loading","setup","options","presets","share_setup","handicaps"]:
+ if page in ["home","lobby","loading","setup","options","presets","share_setup","handicaps","hotkeys"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
   hud.draw_texture_rect(vis.textures.cover,Rect2((size-extent)*.5,extent),false)
@@ -3600,6 +3824,9 @@ func paint():
   elif page=="handicaps":
    box(0,0,size.x,size.y,Color("050b12a8"))
    lobby_panel(Rect2(size.x*.5-340,size.y*.5-240,680,480))
+  elif page=="hotkeys":
+   box(0,0,size.x,size.y,Color("050b12a8"))
+   lobby_panel(Rect2(size.x*.5-346,size.y*.5-260,692,520))
   elif page=="options":
    box(0,0,size.x,size.y,Color("050b12a8"))
    var o=Rect2(size.x*.5-300,size.y*.5-256,600,512)
@@ -3642,7 +3869,7 @@ func paint():
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])) if a[2]>0 else "%d / s"%ceili(state.gathering.oil*.25),pt+Vector2(-9,5),13,GOLD if a[2]>0 else Color("ff9675"))
  var repair_gap=[]
- var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open
+ var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open and not group_strip_contains(mouse)
  if state.breaks and over_field:
   if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))
  # Hover is sampled less often than drawing. Recheck sight before marking
@@ -3746,7 +3973,7 @@ func paint():
   note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
  var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
  var extra=22 if forecast else 0
- if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   Ctrl+H finds your command tank"
+ if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   %s finds your command tank"%Hotkeys.label(self,"hq",Hotkeys.CTRL)
  if state.has("wonder"):draw_wonders(not note.is_empty())
  if note:
   box(12,42,470,34+extra,INK)
@@ -5042,12 +5269,12 @@ func objective_name(seat):
 func wonder_status():
  var plan=state.wonder
  if not plan.sites:
-  if watch.on():return "No active Wonder   ·   Find University   ·   Ctrl+H"
-  return ("Defend" if plan.hold else "Race")+"   ·   Start a Wonder at a University   ·   Ctrl+H"
+  if watch.on():return "No active Wonder   ·   Find University   ·   "+Hotkeys.label(self,"hq",Hotkeys.CTRL)
+  return ("Defend" if plan.hold else "Race")+"   ·   Start a Wonder at a University   ·   "+Hotkeys.label(self,"hq",Hotkeys.CTRL)
  var first=plan.sites[0]
  var name=objective_name(first.i)
  if plan.sites.size()>1 and plan.sites[1].end==first.end:name="Joint lead"
- return "Wonder   ·   %s   ·   %s   ·   Ctrl+H"%[name,wonder_clock(first)]
+ return "Wonder   ·   %s   ·   %s   ·   %s"%[name,wonder_clock(first),Hotkeys.label(self,"hq",Hotkeys.CTRL)]
 
 func hill_status(h):
  var side=int(h.side)
@@ -5056,7 +5283,7 @@ func hill_status(h):
  elif side>=0:owner=objective_name(side)
  var remaining=ceili((h.goal-h.held)/10.)
  var status="   ·   Contested" if h.contested else ""
- return "Hill   ·   %s%s   ·   %d:%02d   ·   Ctrl+H"%[owner,status,int(remaining/60),remaining%60]
+ return "Hill   ·   %s%s   ·   %d:%02d   ·   %s"%[owner,status,int(remaining/60),remaining%60,Hotkeys.label(self,"hq",Hotkeys.CTRL)]
 
 # The same tile circle projected onto the battlefield and minimap. Only
 # the public owner is used, so no unit in fog acquires a marker.
