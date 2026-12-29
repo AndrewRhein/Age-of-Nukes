@@ -5,6 +5,7 @@ signal pick_requested(mode:String)
 signal changed
 signal preview_requested(operation:Dictionary,revision:int)
 signal apply_requested(revision:int)
+const PreviewMap=preload("res://scenario_preview_image.gd")
 const TRANSFORMS=["copy","mirror-x","mirror-y","rotate-180","rotate-90","rotate-270"]
 const LAYERS=["terrain","resources","civilian-sites","civilian-units"]
 const GOLD=Color("edc889")
@@ -39,6 +40,8 @@ var notice:Label
 var preview_button:Button
 var apply_button:Button
 var image_view:TextureRect
+var preview_legend:Label
+var preview_data={}
 func _ready():build()
 func label(parent,text,fs=13,color=FADE):
  var l=Label.new();l.text=text;l.add_theme_font_size_override("font_size",fs);l.add_theme_color_override("font_color",color);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(l);return l
@@ -78,6 +81,7 @@ func build():
  preview_button=button(self,"Preview and validate",request_preview)
  image_view=TextureRect.new();image_view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image_view.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;image_view.custom_minimum_size.y=104;image_view.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;add_child(image_view)
  image_view.visible=false
+ preview_legend=label(self,"",11);preview_legend.visible=false
  apply_button=button(self,"Apply validated region",apply)
  notice=label(self,"Select the source and destination first.")
  update_fields();refresh()
@@ -96,7 +100,7 @@ func setup(next:Dictionary):
  if int(context.get("version",1))<2:
   layers["civilian-sites"]=false;layers["civilian-units"]=false
  if old_hash!=context.get("hash","") or old_edge!=edge or old_version!=context.get("version",1):
-  revision+=1;pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false
+  revision+=1;pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={}
  if old_owners!=context.get("owners",[]) or old_names!=context.get("seat_names",[]) or old_version!=context.get("version",1):rebuild_mapping()
  updating=true
  for i in source_fields.size():source_fields[i].max_value=edge if i>=2 else edge-1
@@ -172,7 +176,7 @@ func operation():
   for seat in context.get("owners",[]):mappings.append([int(seat),int(seat_map[seat])])
  return {"op":"copy_region","source":[source.position.x,source.position.y,source.size.x,source.size.y],"destination":[target.x,target.y],"transform":transform,"layers":active_layers(),"terrainMode":terrain_mode if layers.terrain else null,"seatMap":mappings}
 func invalidate():
- revision+=1;pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false
+ revision+=1;pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={}
  changed.emit();refresh()
 func refresh():
  if not built:return
@@ -202,22 +206,20 @@ func request_preview():
  var op=operation()
  if op.is_empty() or preview_button.disabled:return
  pending=revision;accepted=-1;refresh();set_notice("Checking the transformed region in the actual world…");preview_requested.emit(op,revision)
-func show_result(local_revision:int,result_hash:String,raw:PackedByteArray,edge:int,delta:Dictionary):
+func show_result(local_revision:int,result_hash:String,raw:PackedByteArray,edge:int,delta:Dictionary,packet:Dictionary={},document:Dictionary={},palette:Array=[],prior:Dictionary={}):
  if local_revision!=revision or pending!=revision or raw.size()!=edge*edge or edge<1 or edge>512:return false
+ preview_data=PreviewMap.render(raw,edge,packet,document,palette,prior)
+ if preview_data.is_empty():return false
  pending=-1;accepted=revision
- var small=mini(128,edge);var rgb=PackedByteArray();rgb.resize(small*small*3)
- for y in small:
-  for x in small:
-   var value=raw[mini(edge-1,int(x*edge/small))+mini(edge-1,int(y*edge/small))*edge]
-   var c=Color("133950") if value<=98 else Color("22628a") if value<128 else Color("587c46")
-   var i=(x+y*small)*3;rgb[i]=roundi(c.r*255);rgb[i+1]=roundi(c.g*255);rgb[i+2]=roundi(c.b*255)
- image_view.texture=ImageTexture.create_from_image(Image.create_from_data(small,small,false,Image.FORMAT_RGB8,rgb));image_view.visible=true
+ image_view.texture=ImageTexture.create_from_image(preview_data.image);image_view.visible=true
+ preview_legend.text="Actual markers: starts · deposits · sites · units · ready berths"+(" • Gold: %d changed tiles, %d marker locations."%[preview_data.terrainChanges,preview_data.markerChanges] if preview_data.compared else "")
+ preview_legend.visible=true
  refresh()
  set_notice("Validated result: %+d paint · %+d resources · %+d sites · %+d units. SHA %s"%[int(delta.get("terrain",0)),int(delta.get("resources",0)),int(delta.get("sites",0)),int(delta.get("units",0)),result_hash.left(12)],GOOD)
  return true
 func reject(local_revision:int,message:String):
  if local_revision!=revision:return
- pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false;refresh();set_notice(message,WARN)
+ pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={};refresh();set_notice(message,WARN)
 func apply():
  if accepted!=revision or apply_button.disabled:return
  apply_requested.emit(revision)

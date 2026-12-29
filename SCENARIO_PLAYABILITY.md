@@ -135,3 +135,44 @@ using regular edits or [atomic edit transactions](SCENARIO_TRANSACTIONS.md),
 followed by a new revision check. Templates and authored maps remain
 portable files; this report does not change a scenario version or
 multiplayer negotiation.
+
+## Native advisory panel (optional editor integration)
+
+`scenario_playability.gd` is a standalone Control for the editor sidebar.
+The parent retains the actual draft, request IDs, canonical hash, camera,
+and strict validation state. Call `setup(report, context)` with:
+
+- `current_hash` and `report_hash`: lowercase 64-character SHA-256 of the
+  current canonical draft and returned report. Both must match; do not
+  reuse a previous hash while the current raw revision is unresolved.
+- `pending`: true while the exact current request is being checked.
+- `error`: returned error (empty when successful); set `strict_error`
+  true only for an actual strict validation blocker, not a service error.
+- `map_size`: the current actual map dimension; optional `seat_names`
+  array of display names in the same zero-based seat order.
+
+The parent must discard out-of-order IDs and responses whose revision or
+returned canonical hash does not match. The panel additionally withholds
+old findings and map links when hashes mismatch, a request is pending,
+or a strict/transport error is present. Refresh emits
+`refresh_requested`, and a Locate action emits
+`focus_requested(seat:int, tile:Vector2i)` for a bounded current report
+coordinate. The parent rechecks revision/scope and moves only the
+editor camera; neither signal implies a document change or game order.
+
+Findings are grouped in warnings and information, with severity filters,
+actual suggestions and affected objective IDs. Global land-area findings
+link to affected seats' reported start tiles. The separate Seats tab
+shows measured worker access, queue capacity, missing stock, nearby
+resources and actual start labels. There is no automatically applied fix.
+The native local TCP regression covers real strict/advisory distinction,
+explicit refresh, current/stale focus, 12-seat diagnostics and layouts at
+1024×600, 1600×900 and 1920×1080, without a public relay or gameplay changes.
+
+In the native editor, open **Rules → Playability Check…**. The modal locks
+other authoring inputs during inspection, and an explicit Refresh checks
+the current revision again. Locate returns to the unchanged editor, zooms
+and centers on the affected tile only when its ordinary validated preview
+shares the exact report hash. Close or Escape preserves the draft/history.
+A strict invalid draft can be checked for its validation error, and valid
+advisories never disable Playtest or Host after closing the modal.
