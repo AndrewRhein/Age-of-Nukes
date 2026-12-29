@@ -27,13 +27,13 @@ import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {begin,afterBuild,buildDistance,clearWay,reservedSites} from './construction.mjs'
+import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
-import {workTicks,capacity,felled} from './gathering.mjs'
+import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
@@ -114,8 +114,12 @@ export class World{
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
+ const gatherPace=localHandicaps(room)&&room.mode!==6?gatheringPace(room.gatherPace):100
  room.players.forEach((m,i)=>{
  const [x,y]=bases[i],p={...m,id:i,record:startRecord(),dispatch:[],god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ // The match-wide value is copied onto each seat only when customized.
+ // Never trust per-seat input or change the default/online opening object.
+ if(gatherPace!==100)p.gatherPace=gatherPace;else delete p.gatherPace
  if(trait(p,'net'))p.net=new Map()
  p.origin={x:x+.5,y:y+.5}
  p.hq=this.add(i,'hq',x+.5,y+.5);
@@ -810,6 +814,7 @@ export class World{
  }
  if(!a)return;
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
+ if(kind==='up'&&k==='buildPriority')return units.length===1&&setPriority(p,a,c.target)
  if(kind==='up'&&k==='communityWorkday')return startWorkday(this,p,units.length===1?a:null)
  if(kind==='up'&&k==='hunt'){
   const v=this.wild?.find(v=>v.id===c.target&&v.hp>0)
@@ -1644,7 +1649,7 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,workdayLabor(this,p,u,o)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,workdayLabor(this,p,u,o)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+4);

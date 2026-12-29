@@ -857,7 +857,7 @@ func manual_sections()->Array:
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],
    ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
-   ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site."],
+   ["CONSTRUCTION","Ctrl+F opens the search and category finder with selected workers; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
    ["HERO","Use %s or the hero portrait. Nearby civilian deliveries develop leadership; resting leadership supports the economy. Community Workday becomes available at level two."%Hotkeys.label(g,"hero")],
    ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
    ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."]]},
@@ -865,7 +865,7 @@ func manual_sections()->Array:
    ["VICTORY",victory_help()],
    ["PROSPERITY","In this economy race, genuine deliveries, trade income, pumping and taxes count. Gifts, starting stock, refunds and market swaps do not."],
    ["ALLIES","Shift+Enter for team chat. Alt-click, Alt-right-click and Alt-Shift-click send attack, defend and help pings. The F3 panel allows supply gifts."],
-   ["LOCAL SETUP","Choose starting supplies, workforce and AI growth targets under Handicap. Set a map seed to repeat the world. Presets remember settings; Share setup exports a reusable code."],
+   ["LOCAL SETUP","Choose starting supplies, workforce, AI growth targets and gathering pace under Handicap. Set a map seed to repeat the world. Presets remember settings; Share setup exports a reusable code."],
    ["DISPLAY","Change keyboard shortcuts, ground appearance, field atmosphere and health contrast in Options. These are local preferences, not game rules."]]},
   {"name":"Watch","rows":[
    ["SEATS","Number keys 1–0 follow seats 1–10. Shift+1 and Shift+2 follow seats 11 and 12. N advances to the next player."],

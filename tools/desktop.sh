@@ -31,6 +31,7 @@ node tools/initiatives_test.mjs
 node tools/recruitment_test.mjs
 node tools/refund_audit_test.mjs
 node tools/plan_refund_test.mjs
+node tools/build_priority_test.mjs
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
 node tools/prosperity_test.mjs
@@ -58,6 +59,7 @@ node tools/lobby_test.mjs
 node tools/room_header_test.mjs | real time
 node tools/map_seed_test.mjs
 node tools/handicaps_test.mjs
+node tools/gather_pace_test.mjs
 node tools/ai_targets_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
@@ -101,6 +103,7 @@ godot --headless --script tools/motion_test.gd
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/handicap_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/gather_pace_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/ai_targets_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/workforce_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
@@ -146,6 +149,7 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless -- --test=watch | Watched match verified | no errors
 35 godot --headless --audio-driver Dummy --script tools/hero_card_test.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/workday_panel_test.gd | ^Pass: | no errors
+35 godot --headless --audio-driver Dummy --script tools/build_priority_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/watch_ui_test.gd | ^Pass: | no errors
 35 godot --headless -- --test=launch | no errors
 35 godot --headless -- --test=groups | Verified per-unit Box formation | no errors

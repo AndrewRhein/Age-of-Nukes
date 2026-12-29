@@ -151,7 +151,7 @@ console.log('Pass: rank unlock, private cooldown, paid construction, 50% labor a
 // The race records genuine deliveries, never activation, construction labor,
 // initial handicapped stock, or an accelerated completion by itself.
 {
- const game=new World({...setup,victory:'prosperity',minutes:90,handicaps:[25,100,400]},true)
+ const game=new World({...setup,victory:'prosperity',minutes:90,handicaps:[25,100,400],gatherPace:150},true)
  const player=game.players[0]
  assert(!game.allowGod)
  assert.deepEqual(prosperityReport(game).earned,[0,0,0])
@@ -165,9 +165,13 @@ console.log('Pass: rank unlock, private cooldown, paid construction, 50% labor a
  game.command(0,{ids:[builder.id],kind:'build',what:'home',x:10000,y:10000,target:0})
  const site=game.owned.at(-1)
  assert.equal(site.k,'home')
+ assert.equal(player.gatherPace,150)
+ assert(game.command(0,{ids:[site.id],kind:'up',what:'buildPriority',x:0,y:0,target:1}))
+ assert.equal(site.buildPriority,true)
  const starting=site.build
  for(let t=0;t<20;t++)game.step()
  assert(site.build<starting)
+ assert.equal(site.buildPriority,true)
  assert.deepEqual(prosperityReport(game).earned,[0,0,0],'Paid construction or Workday counted as earned race income')
  // Automatic recruitment reserves and pays normally without scoring points.
  const government=player.hq

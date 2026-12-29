@@ -5,6 +5,7 @@ const Presets=preload("res://match_presets.gd")
 const MapSeed=preload("res://map_seed.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
+const GatherPace=preload("res://gather_pace.gd")
 const FORMAT="AgeOfNukesSetup"
 const VERSION=1
 const MAX_CODE_LENGTH=8192
@@ -13,6 +14,9 @@ const MAX_REFERENCE=4095
 
 static func export_code(source,defaults,limits,nations,maps)->String:
  var data=Presets.capture(source,defaults,limits,nations,maps)
+ # Normal pace needs no extension, so existing version-one clients can
+ # still read ordinary setup codes. Non-default rates must be preserved.
+ if data.get("gatherPace",GatherPace.NORMAL)==GatherPace.NORMAL:data.erase("gatherPace")
  return JSON.stringify({"format":FORMAT,"version":VERSION,"setup":data})
 
 static func invalid(message)->Dictionary:
@@ -43,6 +47,7 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
  if data is Dictionary and data.has("seatResources"):keys.append("seatResources")
  if data is Dictionary and data.has("aiTargets"):keys.append("aiTargets")
  if data is Dictionary and data.has("seatWorkers"):keys.append("seatWorkers")
+ if data is Dictionary and data.has("gatherPace"):keys.append("gatherPace")
  if not exact_keys(data,keys):return invalid("Setup is missing rules or contains unexpected fields.")
  var handicaps=data.get("seatResources",{})
  if not handicaps is Dictionary or handicaps.size()>limits.count:return invalid("Invalid starting-resource handicaps.")
@@ -68,6 +73,10 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
   if workers[key]!=0:workforce[key]=int(workers[key])
  if not workforce.is_empty() and not defaults.has("seatWorkers"):return invalid("This version does not support starting workforce.")
  if defaults.has("seatWorkers"):data.seatWorkers=workforce
+ var rate=data.get("gatherPace",GatherPace.NORMAL)
+ if not whole(rate,50,200) or not int(rate) in GatherPace.OPTIONS:return invalid("Invalid worker gathering pace.")
+ if rate!=GatherPace.NORMAL and not defaults.has("gatherPace"):return invalid("This version does not support worker gathering pace.")
+ if defaults.has("gatherPace"):data.gatherPace=int(rate)
  for k in Presets.KEYS:
   # Legacy numeric positions may differ across installations. Stable names
   # resolve them below, including a removed map/nation; bounds still apply.
