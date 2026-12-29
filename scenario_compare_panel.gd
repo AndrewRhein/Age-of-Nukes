@@ -48,7 +48,7 @@ func build():
  if built:return
  built=true;mouse_filter=Control.MOUSE_FILTER_STOP
  var shade=ColorRect.new();shade.color=Color(.02,.05,.08,.92);add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- shell=PanelContainer.new();add_child(shell)
+ shell=PanelContainer.new();add_child(shell);shell.minimum_size_changed.connect(func():arrange.call_deferred())
  var skin=StyleBoxFlat.new();skin.bg_color=Color("122631");skin.border_color=Color("a4895d");skin.set_border_width_all(1);skin.set_corner_radius_all(10);skin.content_margin_left=14;skin.content_margin_right=14;skin.content_margin_top=11;skin.content_margin_bottom=11;shell.add_theme_stylebox_override("panel",skin)
  var box=VBoxContainer.new();shell.add_child(box);box.add_theme_constant_override("separation",7)
  var header=HBoxContainer.new();box.add_child(header)
@@ -79,7 +79,7 @@ func build():
  status=label(box,"Choose a baseline first.",13);status.custom_minimum_size.y=33;status.max_lines_visible=2
  dialog=FileDialog.new();dialog.access=FileDialog.ACCESS_FILESYSTEM;dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;dialog.filters=PackedStringArray(["*.json ; Scenario JSON"]);dialog.title="Choose read-only comparison baseline";add_child(dialog);dialog.file_selected.connect(read_baseline)
  refresh_empty()
- arrange()
+ arrange();arrange.call_deferred()
 func arrange():
  if not built or size.x<100 or size.y<100:return
  var fit=Vector2(minf(size.x-30.,1210.),minf(size.y-26.,790.))
@@ -100,7 +100,7 @@ func setup(raw:PackedByteArray,edge:int,hash_value:String,last_raw:String,last_h
  after_sha.text="Current SHA "+current_hash.left(16)+"…";after_sha.tooltip_text=current_hash+"\nClick to copy full current digest."
  refresh_empty();return true
 func notice(text:String,color=FADE):
- status.text=text.left(380);status.tooltip_text=text.left(1000);status.add_theme_color_override("font_color",color)
+ status.text=text.left(380);status.tooltip_text=text.left(1000);status.add_theme_color_override("font_color",color);arrange.call_deferred()
 func refresh_empty():
  report={};section.clear();section.add_item("Overview");section.disabled=true
  details.text="Choose a saved/opened revision or a JSON file explicitly, then compare. The current draft stays unchanged."
@@ -246,4 +246,4 @@ func show_section(index:int):
   else:legend.text="Invalid returned tile mask. No overlay shown."
  else:
   legend.text="Current actual map only • no tile mask for this section." if key not in ["actualTerrain","actualNeutral"] or report.alignment.actualComparable else "Actual dimensions differ. No aligned actual tile overlay."
- focus_button.disabled=viewer.changed_tiles==0;viewer.fit()
+ focus_button.disabled=viewer.changed_tiles==0;viewer.fit();arrange.call_deferred()

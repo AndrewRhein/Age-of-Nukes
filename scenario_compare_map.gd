@@ -43,6 +43,7 @@ func clear_mask():
  if base_image!=null:display_image=base_image.duplicate();texture=ImageTexture.create_from_image(display_image)
  queue_redraw()
 func set_mask(mask:Dictionary,expected_edge:int)->bool:
+ clear_mask()
  if not whole(mask.get("edge"),184,448) or int(mask.edge)!=expected_edge or expected_edge<current_edge or expected_edge%8!=0 or not mask.get("encoding") is String or mask.get("encoding")!="base64-bitset-lsb0" or not whole(mask.get("changedTiles"),0,expected_edge*expected_edge) or not mask.get("bits") is String:return false
  var count=int(mask.changedTiles)
  if count==0:

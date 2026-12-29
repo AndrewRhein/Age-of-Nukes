@@ -48,9 +48,9 @@ func run():
  check(e.model.config.version==2 and e.human_count()==2 and e.is_valid(),"Actual two-human V2 scenario unavailable")
  var base=e.model.serialized().duplicate(true);var base_hash=e.validated.hash;var original_history=e.model.past.duplicate(true)
  for dims in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(1024,600)]:
-  root.size=dims;await process_frame;await process_frame
+  root.size=dims;g.size=Vector2(dims);e.arrange();await process_frame;await process_frame
   e.sidebar.ensure_control_visible(e.shape_picker);await process_frame
-  check(e.sidebar.get_global_rect().encloses(e.shape_picker.get_global_rect()) and e.shape_picker.item_count==4,"Native shape selector inaccessible at "+str(dims))
+  check(Rect2(Vector2.ZERO,Vector2(dims)).encloses(e.sidebar.get_global_rect()) and e.sidebar.get_global_rect().encloses(e.shape_picker.get_global_rect()) and e.shape_picker.item_count==4,"Native shape selector inaccessible at "+str(dims))
  var c=e.map_canvas;c.fit();c.zoom_by(3.0,c.size*.5)
  # Pan to the actual upper-left map tiles at a useful scale.
  c.pan+=c.size*.5-c.point_at(Vector2i(15,15));c.clamp_pan();await process_frame

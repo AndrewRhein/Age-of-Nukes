@@ -54,8 +54,8 @@ func run():
  var default_config=await packet(g,await preview_request(g,tp,"scenario_template_configure"))
  check(default_config.get("ok",false) and default_config.hash==default.hash and default_config.canonical==default.canonical and not tp.use_button.disabled,"Default configuration changed original exact bytes")
  for dims in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(1024,600)]:
-  root.size=dims;await process_frame;await process_frame
-  check(tp.panel.get_global_rect().encloses(tp.verify_button.get_global_rect()) and tp.panel.get_global_rect().encloses(f.scroll.get_global_rect()),"Native template form overflow "+str(dims))
+  root.size=dims;g.size=Vector2(dims);e.arrange();await process_frame;await process_frame
+  check(Rect2(Vector2.ZERO,Vector2(dims)).encloses(tp.panel.get_global_rect()) and tp.panel.get_global_rect().encloses(tp.verify_button.get_global_rect()) and tp.panel.get_global_rect().encloses(f.scroll.get_global_rect()),"Native template form overflow "+str(dims))
   f.scroll.ensure_control_visible(f.controls.startWorkers);await process_frame
   check(f.controls.startWorkers.get_global_rect().intersects(f.scroll.get_global_rect()),"Last scroll field unreachable "+str(dims))
  await set_choice(f,"size","medium");await set_number(f,"seatCount",12)
