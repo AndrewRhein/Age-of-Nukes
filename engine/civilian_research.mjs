@@ -4,7 +4,7 @@
 import {types,price} from './roster.mjs'
 import {income,requirement} from './rules.mjs'
 export const CIVILIAN_STUDIES=Object.freeze(['agricultureII','agricultureIII','forestryII','forestryIII','miningII','miningIII','tools'])
-export const STALL_TICKS=600,MAX_HOLD_TICKS=1200,BACKOFF_TICKS=300
+export const STALL_TICKS=600,MAX_HOLD_TICKS=1200,BACKOFF_TICKS=300,BUDGET_BREAK_TICKS=100
 export function localCivilianResearch(w,p){
  const r=w.room
  return !!p.bot&&!!r&&!r.code&&!r.city&&!r.front&&!r.stress&&!r.deathMatch&&!r.conquest&&!r.regicide&&
@@ -17,12 +17,14 @@ const laborers=s=>{
 }
 const deficit=(p,cost)=>cost.reduce((n,v,r)=>n+Math.max(0,v-p.stock[r]),0)
 function candidates(w,p,m,s,existing){
- const crew=laborers(s),working=crew.reduce((a,b)=>a+b,0),ready=new Set(s.sites.filter(a=>a.hp>0&&!a.ghost&&!a.build&&!a.plan&&!a.q.length).map(a=>a.k))
+ const crew=laborers(s),working=crew.reduce((a,b)=>a+b,0),ready=new Set()
+ for(const a of s.sites)if(['farm','lumber','mine','university'].includes(a.k)&&a.hp>0&&!a.ghost&&!a.build&&!a.plan&&!a.q.length)
+  for(const key of w.orders(a))if(CIVILIAN_STUDIES.includes(key))ready.add(key)
  const hasMarket=!!s.done.market,hasIncome=income(p)>0
  const list=[]
  for(const key of CIVILIAN_STUDIES){
   const d=types[key]
-  if(p.tech[key]||s.count[key]||requirement(p,d,types)||!ready.has(d.facility)||w.tick<(m.studyBackoff?.[key]||0))continue
+  if(p.tech[key]||s.count[key]||requirement(p,d,types)||!ready.has(key)||w.tick<(m.studyBackoff?.[key]||0))continue
   const logistics=key==='tools',affected=logistics?working:crew[d.resource]
   // The active reserve has a little hysteresis: a few workers returning or
   // finishing a shift needn't discard a sensible existing purchase plan.
@@ -42,7 +44,7 @@ function candidates(w,p,m,s,existing){
 }
 export function civilianResearchGoal(w,p,m,s){
  if(!localCivilianResearch(w,p))return null
- if(!p.era||s.workers.length<30||m.threats.length>2||w.tick<(m.studyAt||0)){
+ if(!p.era||s.workers.length<30||m.threats.length>2||w.tick<Math.max(m.studyAt||0,m.studyBudgetAt||0)){
   delete m.studyPlan;return null
  }
  const list=candidates(w,p,m,s,m.studyPlan?.key)
@@ -56,7 +58,10 @@ export function civilianResearchGoal(w,p,m,s){
   if(w.tick-plan.started>=MAX_HOLD_TICKS||w.tick-plan.progress>=STALL_TICKS){
    (m.studyBackoff??={})[plan.key]=w.tick+BACKOFF_TICKS
    delete m.studyPlan
-   choice=null
+   // A brief unreserved window protects the rest of the town even when
+   // several different studies are waiting for the same scarce good.
+   m.studyBudgetAt=w.tick+BUDGET_BREAK_TICKS
+   return null
   }
  }
  if(!choice){

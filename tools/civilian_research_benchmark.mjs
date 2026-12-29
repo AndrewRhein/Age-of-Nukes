@@ -43,28 +43,30 @@ export function measure(w,ticks=440){
   }
   return original.call(this,i,c)
  }
- const reserve={active:0,changes:0,invalid:0,duplicate:0,maxStreak:0}
+ const reserve={activeDecisions:0,changes:0,invalidDecisions:0,repeatPurchases:0,maxStreakTicks:0}
  try{
   for(let t=0;t<ticks;t++){
    w.step()
    for(const p of w.players){
-    if(!p.bot)continue
+    if(!p.bot||(w.tick+(p.id+19)*7)%20!==0)continue
     const m=p.mind,goal=m?.studyGoal||'',last=prev.get(p.id)||{key:'',since:w.tick}
     if(goal!==last.key){reserve.changes++;goals.push([w.tick,p.id,goal]);prev.set(p.id,{key:goal,since:w.tick})}
-    if(goal){reserve.active++;reserve.maxStreak=Math.max(reserve.maxStreak,w.tick-(prev.get(p.id)||last).since+1)
+    if(goal){reserve.activeDecisions++;reserve.maxStreakTicks=Math.max(reserve.maxStreakTicks,w.tick-(prev.get(p.id)||last).since+1)
      const d=types[goal],ready=w.owned.some(a=>a.i===p.id&&a.k===d?.facility&&a.hp>0&&!a.build&&!a.q.length)
-     if(!ready)reserve.invalid++
+     if(!ready)reserve.invalidDecisions++
     }
    }
   }
  }finally{delete w.command}
  const botRows=w.players.filter(p=>p.bot).map(p=>({id:p.id,research:techs.filter(k=>p.tech[k]),stock:p.stock.map(x=>Math.round(x)),workers:w.owned.filter(u=>u.i===p.id&&u.k==='worker'&&u.hp>0).length,queued:w.owned.filter(u=>u.i===p.id).flatMap(u=>u.q.filter(q=>techSet.has(q.k)).map(q=>q.k))}))
- const seen=new Set();for(const [,i,k] of orders){const key=i+':'+k;if(seen.has(key))reserve.duplicate++;seen.add(key)}
+ const seen=new Set();for(const [,i,k] of orders){const key=i+':'+k;if(seen.has(key))reserve.repeatPurchases++;seen.add(key)}
  return {seed:w.room.seed,seats:w.players.length,hard:w.room.hard,tick:w.tick,orders:orders.map(([t,i,k])=>[t,i,k]),completed:botRows.reduce((n,p)=>n+p.research.length,0),purchases:orders.length,reserve,botRows,goals}
 }
 if(process.argv[1]?.endsWith('civilian_research_benchmark.mjs')){
+ const arg=process.argv.find(a=>a.startsWith("--ticks=")),ticks=arg?Number(arg.split("=")[1]):1200
+ if(!Number.isSafeInteger(ticks)||ticks<1||ticks>12000)throw Error("Use --ticks=1 through 12000")
  for(const [seats,seed,hard] of [[2,151,false],[4,81,true],[12,198,false]]){
-  const w=mature(seats,seed,hard,true,process.argv.includes("--poor")),result=measure(w,440)
+  const w=mature(seats,seed,hard,true,process.argv.includes("--poor")),result=measure(w,ticks)
   console.log(JSON.stringify(result))
  }
 }

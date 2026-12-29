@@ -66,6 +66,7 @@ node tools/deposit_abundance_test.mjs
 node tools/housing_planner_test.mjs
 node tools/depot_annex_test.mjs
 node tools/ai_targets_test.mjs
+node tools/civilian_research_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
