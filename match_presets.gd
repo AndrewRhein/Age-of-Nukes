@@ -3,6 +3,7 @@ extends RefCounted
 # multiplayer state. Name references survive reordering installed nations.
 const MapSeed=preload("res://map_seed.gd")
 const SeatResources=preload("res://seat_resources.gd")
+const SeatEras=preload("res://seat_eras.gd")
 const GatherPace=preload("res://gather_pace.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
@@ -27,6 +28,7 @@ static func normalize(source,defaults,limits):
  settings.secondaryDeadline=deadline if deadline is int and deadline in DEADLINES else 0
  settings.seatResources=SeatResources.normalized(data.get("seatResources",{}))
  settings.seatWorkers=SeatWorkers.normalized(data.get("seatWorkers",{}))
+ settings.seatEras=SeatEras.normalized(data.get("seatEras",{}))
  settings.aiTargets=SeatAiTargets.normalized(data.get("aiTargets",{}))
  settings.gatherPace=GatherPace.normalized(data.get("gatherPace",GatherPace.NORMAL))
  var seats=data.get("seats",[])

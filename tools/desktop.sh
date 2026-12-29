@@ -62,6 +62,7 @@ node tools/room_header_test.mjs | real time
 node tools/map_seed_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
+node tools/seat_eras_test.mjs
 node tools/ai_targets_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
@@ -78,6 +79,7 @@ node tools/workday_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/river_valley_test.mjs
+node tools/alpine_pass_test.mjs
 node tools/squads_test.mjs
 node tools/frontier_test.mjs
 node tools/airdefense_test.mjs
@@ -107,6 +109,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/handicap_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/gather_pace_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/seat_eras_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/ai_targets_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/workforce_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
@@ -114,6 +117,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_details_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/river_valley_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/alpine_pass_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
 45 godot --headless --audio-driver Dummy --script tools/room_header_ui_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/repair_test.gd | no errors

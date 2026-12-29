@@ -1,6 +1,6 @@
 import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
-import {percent as handicapPercent,localHandicaps,workerTarget} from './handicaps.mjs'
+import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -34,7 +34,7 @@ import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCar
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
-import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY} from './maps.mjs'
+import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
 // bindings; a world selects its own size whenever it is built or stepped, so
@@ -123,6 +123,9 @@ export class World{
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  const gatherPace=localHandicaps(room)&&room.mode!==6?gatheringPace(room.gatherPace):100
+ const alpine=room.map===ALPINE_PASS?alpinePlan(room,bases,N):null
+ if(alpine)frontier.installRidges(this,alpine.ridges)
+ const passClear=alpine?(x,y,pad=0)=>alpinePassClear(alpine,x+.5,y+.5,N,pad):null
  room.players.forEach((m,i)=>{
  const [x,y]=bases[i],p={...m,id:i,record:startRecord(),dispatch:[],god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
  // The match-wide value is copied onto each seat only when customized.
@@ -168,7 +171,7 @@ export class World{
   for(const u of this.army)applyTier(u,this.players[u.i],types[u.k])
  }
  if(plan)placeDesert(this,plan,N,rand,reserve,bases)
- else if(ringLayout(room)||room.map===RIVER_VALLEY){this.kit(bases,rand);this.scatter(bases,rand)}
+ else if(ringLayout(room)||room.map===RIVER_VALLEY||room.map===ALPINE_PASS){this.kit(bases,rand,passClear);this.scatter(bases,rand,passClear)}
  else for(let i=0;i<Math.round(520*(N/208)**2);i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
  if(r===3){
@@ -224,14 +227,14 @@ export class World{
    if(god)this.godMode(p,true)
   }
  }
- frontier.populate(this)
+ frontier.populate(this,alpine)
  this.timeline=[];this.interval=300;sample(this)
  }
  // The same outlying resources for every seat on a ring: two woodlines,
  // berries, steel and an oil field, drawn once in each seat's own frame
  // (facing the centre) at 22-28 tiles. A patch that would fall in water or
  // off the map is mirrored across the seat's axis, then pulled closer.
- kit(bases,rand){
+ kit(bases,rand,passClear=null){
   const items=[[1,18],[1,14],[0,6],[2,5],[3,1]]
   const plan=items.map(([r,count],j)=>({r,count,a:j/items.length*Math.PI*2+(rand()-.5)*.6,d:22+rand()*6,
    cells:Array.from({length:count*3},()=>[(rand()-.5)*Math.sqrt(count)*1.7,(rand()-.5)*Math.sqrt(count)*1.7])}))
@@ -249,8 +252,8 @@ export class World{
      // Each patch stays clearly nearer its own start than any other.
      const own=Math.hypot(cx-bx-.5,cy-by-.5)
      if(bases.some(([x,y])=>(x!==bx||y!==by)&&Math.hypot(cx-x-.5,cy-y-.5)<own+6))continue
-     if(it.r===3){done=reserve(this,Math.floor(cx),Math.floor(cy),9);continue}
-     const spots=it.cells.map(([dx,dy])=>[Math.floor(cx+dx),Math.floor(cy+dy)]).filter(([X,Y])=>this.free(X,Y))
+     if(it.r===3){done=!passClear?.(Math.floor(cx),Math.floor(cy),2)&&reserve(this,Math.floor(cx),Math.floor(cy),9);continue}
+     const spots=it.cells.map(([dx,dy])=>[Math.floor(cx+dx),Math.floor(cy+dy)]).filter(([X,Y])=>this.free(X,Y)&&!passClear?.(X,Y))
      // Duplicated sample cells and cells outside the home radius do
      // not count as a full starting patch.
      if(new Set(spots.filter(([x,y])=>Math.hypot(x-bx,y-by)<30).map(([x,y])=>x+y*N)).size<it.count)continue
@@ -264,7 +267,7 @@ export class World{
  // Wild resources for a ring of starts: every cluster is drawn once in the
  // slice between seat 0 and the next seat, then copied to every other slice
  // by rotating it about the centre, so each seat finds the same ground.
- scatter(bases,rand){
+ scatter(bases,rand,passClear=null){
   const n=bases.length,start=Math.atan2(bases[0][1]-mid,bases[0][0]-mid)
   const away=(x,y,r)=>bases.every(([a,b])=>Math.hypot(x-a,y-b)>r)
   const copies=(x,y)=>Array.from({length:n},(_,k)=>spin(x+.5,y+.5,mid,k*Math.PI*2/n).map(Math.floor))
@@ -275,23 +278,25 @@ export class World{
    if(r===3){
     // Paired outlying oil wells in every slice.
     if(i%12===4)for(const [X,Y] of copies(x,y)){
-     if(!away(X,Y,32)||!reserve(this,X,Y))continue
-     for(const [dx,dy] of [[6,0],[0,-6],[-6,0],[0,6]])if(away(X+dx,Y+dy,32)&&reserve(this,X+dx,Y+dy,5))break
+     if(!away(X,Y,32)||passClear?.(X,Y,2)||!reserve(this,X,Y))continue
+     for(const [dx,dy] of [[6,0],[0,-6],[-6,0],[0,6]])if(away(X+dx,Y+dy,32)&&!passClear?.(X+dx,Y+dy,2)&&reserve(this,X+dx,Y+dy,5))break
     }
     continue
    }
    const many=r===1?12+rand()*24:4,cells=[]
    for(let j=0;j<many;j++)cells.push([Math.round(x+(rand()-.5)*Math.sqrt(many)),Math.round(y+(rand()-.5)*Math.sqrt(many))])
    for(const [cx,cy] of cells)for(const [X,Y] of copies(cx,cy))
-    if(X>11&&Y>11&&X<N-12&&Y<N-12&&this.free(X,Y)&&away(X,Y,32))this.node(X,Y,r)
+    if(X>11&&Y>11&&X<N-12&&Y<N-12&&this.free(X,Y)&&away(X,Y,32)&&!passClear?.(X,Y))this.node(X,Y,r)
   }
  }
  // Match setup screen options, applied after the opening is built.
  options(room){
   const more=plenty[room.resources]??1
   // The fourth choice is Modern Day with every technology already known.
-  const start=clamp(room.era|0,0,3),era=Math.min(2,start)
+  const globalStart=clamp(room.era|0,0,3)
+  const overrides=localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
   for(const p of this.players){
+   const start=overrides[p.id]>=0?overrides[p.id]:globalStart,era=Math.min(2,start)
    if(room.deathMatch)p.stock.fill(50000)
    else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
    const handicap=localHandicaps(room)&&Array.isArray(room.handicaps)?handicapPercent(room.handicaps[p.id]):100
@@ -408,7 +413,7 @@ export class World{
  }
  layoutChanged(){this.layout++;this.regions=null}
  free(x,y){let j=x+y*N;return !this.oilLand[j]&&this.land[j]&&!this.block[j]&&!this.fields[j]}
- node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(this.room.map===1?4+(this.random()*3|0):desert(this.room.map)?[11,12,13,6,11][this.random()*5|0]:this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
+ node(x,y,r){if(r===3)throw Error('Oil requires a pump');let o=this.add(-1,'supply',x+.5,y+.5);o.r=r;o.stock=o.initialStock=[240,150,4400][r];o.sprite=r===1?(pine(this.room.map)?4+(this.random()*3|0):desert(this.room.map)?[11,12,13,6,11][this.random()*5|0]:this.random()*7|0):[10,0,8,9][r];o.scale=.78+this.random()*.44;return o}
  footprint(o,f){
  if(o.diagonal){
   for(let t=-(GATE-1)/2;t<GATE/2;t++)f(cell(o.x+t*o.diagonal,o.y+t))

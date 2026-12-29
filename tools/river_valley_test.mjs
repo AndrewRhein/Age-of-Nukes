@@ -12,7 +12,7 @@ import {once} from 'node:events'
 
 const seats=(n,team=()=>0)=>Array.from({length:n},(_,i)=>({name:'Seat '+i,civ:i%4,color:i,team:team(i),bot:false}))
 const map=RIVER_VALLEY
-assert.equal(maps[map],'River Valley');assert.equal(maps.length,13);assert.equal(biomes[map],'temperate')
+assert.equal(maps[map],'River Valley');assert.equal(maps.length,14);assert.equal(biomes[map],'temperate')
 const shares=w=>{
  const out=w.players.map(()=>[0,0,0,0])
  const take=(x,y,r)=>{
@@ -104,15 +104,15 @@ for(const v of [-80,-30,30,80]){
 }
 for(let y=0;y<n;y++)for(let x=0;x<n;x++)assert.equal(a.land[y*n+x],a.land[(n-1-y)*n+n-1-x],'opposite banks must mirror')
 // Expanded mixed-radix header must stay below the six-digit payload.
-const combinations=13n*6n*7n*3n*4n*4n*BigInt(POPS.length)*BigInt(VICTORIES.length)*BigInt(MINUTES.length)*3n*2n*2n*12n
-assert.equal(combinations,905748480n);assert.equal(Number(combinations),roomCodeInfo.optionCount);assert(combinations<62n**6n)
+const combinations=BigInt(biomes.length)*6n*7n*3n*4n*4n*BigInt(POPS.length)*BigInt(VICTORIES.length)*BigInt(MINUTES.length)*3n*2n*2n*12n
+assert.equal(combinations,975421440n);assert.equal(Number(combinations),roomCodeInfo.optionCount);assert(combinations<62n**6n)
 for(let count=2;count<=12;count++){
  const setup={map,size:5,mode:9,level:2,resources:3,era:3,pop:2000,victory:'prosperity',minutes:90,reveal:2,speed:2,cheats:true,seats:Array.from({length:count},(_,i)=>({civ:i%4,team:6,color:11-i,bot:false}))}
  const code=encode(setup)
- assert.equal(code[0],'7');assert.equal(code.length,12+roomCodeInfo.seatWidths[count])
- assert.deepEqual(parse(code),setup);assert.equal(decode('5'+code.slice(1)),null);assert.equal(decode('6'+code.slice(1)),null)
+ assert.equal(code[0],'8');assert.equal(code.length,12+roomCodeInfo.seatWidths[count])
+ assert.deepEqual(parse(code),setup);assert.equal(decode('5'+code.slice(1)),null);assert.equal(decode('6'+code.slice(1)),null);assert.equal(decode('7'+code.slice(1)),null)
 }
-console.log('Pass: seeded mirrored river, water and three natural crossings, 13-map header '+combinations+' < '+62n**6n+', 2–12-seat roundtrips')
+console.log('Pass: seeded mirrored river, water and three natural crossings, 14-map header '+combinations+' < '+62n**6n+', 2–12-seat roundtrips')
 
 // Actual bridge sends the same terrain bytes and start markers as World.
 const server=createServer().listen(0,'127.0.0.1')
