@@ -5,6 +5,7 @@ render_mode cull_disabled,unshaded,depth_prepass_alpha,skip_vertex_transform;
 // side, with the paint and light of the real model, and how deep every spot
 // lies. So a tank costs two flat squares, and still hides what is behind it.
 #include "res://crowd.gdshaderinc"
+#include "res://atmosphere.gdshaderinc"
 uniform sampler2D paint:filter_linear_mipmap,repeat_disable;
 uniform sampler2D solid:filter_linear_mipmap,repeat_disable;
 uniform vec3 team;
@@ -73,7 +74,7 @@ void fragment(){
   vec3 c=color.rgb/color.a;
   float mid=.5*(max(team.r,max(team.g,team.b))+min(team.r,min(team.g,team.b)));
   c=mix(c,c*mix(vec3(mid),team,.66)/.5,shape.g);
-  ALBEDO=c;
+  ALBEDO=shape.g>.01?c:field_tone(c);
   ALPHA=color.a;
  }
 }

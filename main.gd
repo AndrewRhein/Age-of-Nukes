@@ -50,6 +50,7 @@ const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
+const Atmosphere=preload("res://atmosphere.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
@@ -58,6 +59,7 @@ const SeatAiTargets=preload("res://seat_ai_targets.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
 var terrain_surface="auto"
+var field_atmosphere="daylight"
 const HealthDisplay=preload("res://health_display.gd")
 var high_contrast_health=false
 var session={}
@@ -498,7 +500,7 @@ func receive(p):
   showing_menu=false
   results_tab=-1
   if is_instance_valid(guide):guide.queue_free()
-  vis.battlefield(p,terrain_surface)
+  vis.battlefield(p,terrain_surface,field_atmosphere)
   if squad_floor:
    squad_floor.material=ShaderMaterial.new()
    squad_floor.material.shader=preload("res://squad_floor.gdshader")
@@ -1186,6 +1188,7 @@ func load_profile():
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
+ field_atmosphere=Atmosphere.read(cfg)
  set_health_contrast(HealthDisplay.read(cfg))
  vis.load_models(cfg)
 func save_profile():
@@ -1195,6 +1198,7 @@ func save_profile():
  cfg.set_value("options","sound",sound)
  cfg.set_value("options","group_strip_open",group_strip_open)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
+ Atmosphere.write(cfg,field_atmosphere)
  HealthDisplay.write(cfg,high_contrast_health)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
@@ -1481,37 +1485,47 @@ func set_health_contrast(enabled:bool):
  hud.queue_redraw()
  dash_age=1.
 
+func set_field_atmosphere(value):
+ field_atmosphere=Atmosphere.preference(value)
+ Atmosphere.apply(field_atmosphere)
+
 func options_ui():
  page="options"
  clear()
  var w=560.
  var x=size.x*.5-w*.5
- var y=size.y*.5-226
+ var y=size.y*.5-240
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
- y+=76
+ y+=60
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=48
+ y+=43
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=48
+ y+=43
  label("Ground appearance",x+40,y,220,38,17,LIGHT)
  var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
  ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
- y+=48
+ y+=43
+ label("Field atmosphere",x+40,y,220,38,17,LIGHT)
+ var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
+  set_field_atmosphere(Atmosphere.MODES[i])
+  save_profile())
+ atmosphere_choice.tooltip_text="Local battlefield color mood only. The original light and shadow direction, visibility, team colors, previews and minimap stay unchanged."
+ y+=43
  label("Health bars",x+40,y,220,38,17,LIGHT)
  var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
   set_health_contrast(i==1)
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
- y+=48
+ y+=43
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=48
+ y+=43
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
@@ -1521,7 +1535,7 @@ func options_ui():
   profile.seatWorkers={}
   save_profile()
   options_ui())
- menu_button("Back",x+w*.5-120,y+86,240,50,func():save_profile();home())
+ menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
 
 # ---------------------------------------------------------------- match lobby
 # One full-screen lobby for a solo match and for a room people are gathering

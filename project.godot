@@ -32,6 +32,10 @@ view_zoom={
 "type": "float",
 "value": 1.0
 }
+field_atmosphere={
+"type": "int",
+"value": 0
+}
 high_contrast_health={
 "type": "bool",
 "value": false

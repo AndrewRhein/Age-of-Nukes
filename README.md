@@ -18,6 +18,10 @@ The Handicap panel also lets any local player request an initial civilian workfo
 
 The same Handicap setup panel lets each computer player use an AI population growth target (Automatic, 50, 100, 200, 300, 400 or 500), limited by the selected match population cap. Automatic keeps the usual 170–500 seat-count scaling. These are AI training and housing planning targets, not hard population caps or resource grants; larger total targets may reduce performance. The human seat in Solo ignores AI targets; Watch permits all seats. Presets and share codes retain these local choices, and Reset player or Reset all restores automatic targets along with ordinary starting supplies. Scripted City Start, Frontline, benchmark, Death Match and online rules are unchanged.
 
+### Local field atmosphere
+
+Open **Options → Field atmosphere** to choose Daylight (original), Warm evening or Cool overcast. This is a subtle color mood applied to battlefield terrain, vegetation, civilian and other unit materials, buildings and cast-shadow color. The original directional light, baked shadow geometry, material detail, owner paint, selection markers, health colors and fog rules are preserved; this is not a simulated time of day or weather system. The setup preview and minimap retain their normal navigation palette, and the model library retains its original studio lighting. The setting is saved locally on the PC, applies when entering a match (including Watch), and does not affect the match seed, terrain rules, saves, multiplayer or shared setup codes.
+
 ## Shared rules and art handoff
 
 [ROSTER.md](ROSTER.md) lists every trainable unit, the operator-launched drone, the sea mine and all buildings with stable IDs, production sources and current visuals. All nations share one baseline, listed in the nations array of [engine/roster.mjs](engine/roster.mjs). [engine/doctrine.mjs](engine/doctrine.mjs) holds what each one does differently. Current numbers are provisional.

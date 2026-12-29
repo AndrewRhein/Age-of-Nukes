@@ -41,6 +41,7 @@ var palette=[]
 var base_palette=[]
 var base_mats=[]
 var desert=false
+const Atmosphere=preload("res://atmosphere.gd")
 const Terrain=preload("res://terrain.gd")
 var unit_defs
 var roster
@@ -413,6 +414,7 @@ func wildlife(rows,dt,time):
   animals.erase(id)
 
 func reset():
+ Atmosphere.apply("daylight")
  animals.clear()
  studying=false
  outlines=null
@@ -444,8 +446,9 @@ func piece(parent,mesh,mat):
  parent.add_child(v)
  return v
 
-func battlefield(info,local_surface="auto"):
+func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  reset()
+ Atmosphere.apply(local_atmosphere)
  outlines=preload("res://outlines.gd").new()
  scene.add_child(outlines)
  # Matches draw in batches. Scenes that pose single units themselves do not.

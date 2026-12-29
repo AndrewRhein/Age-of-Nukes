@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled,unshaded,depth_prepass_alpha;
 #include "res://damage.gdshaderinc"
+#include "res://atmosphere.gdshaderinc"
 // Tiles along one side of the map (visuals.gd resize_map).
 global uniform float map_edge;
 uniform sampler2D sheet:filter_linear_mipmap;
@@ -73,7 +74,8 @@ void fragment(){
  if(texel.a<.32)discard;
  vec3 c=texel.rgb;
  // Alpha 254 marks blue paint that is not the player's colour (tools/stages.mjs).
- if(c.b>c.r*1.32&&c.b>c.g*1.16&&!(texel.a>.994&&texel.a<.998))c=team*clamp(c.b*1.25,.3,1.24);
+ bool owner_paint=c.b>c.r*1.32&&c.b>c.g*1.16&&!(texel.a>.994&&texel.a<.998);
+ if(owner_paint)c=team*clamp(c.b*1.25,.3,1.24);
  if(steel){
   float l=dot(texel.rgb,vec3(.30,.55,.15));
   c=mix(vec3(.105,.14,.18),vec3(.83,.90,.95),smoothstep(.10,.82,l));
@@ -142,7 +144,7 @@ void fragment(){
  }else{
  vec2 pos=MODEL_MATRIX[3].xz/map_edge;
  float f=textureLod(sight,pos,1.).r;
- ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);
+ ALBEDO=((owner_paint&&!steel)||blueprint?c:field_tone(c))*mix(vec3(.088,.125,.165),vec3(1.),f);
  ALPHA=texel.a;
  }
 }
