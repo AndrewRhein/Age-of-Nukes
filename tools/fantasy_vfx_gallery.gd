@@ -60,7 +60,7 @@ func run():
  root.add_child(scene)
  camera=Camera3D.new()
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
- camera.size=20.
+ camera.size=17.6
  camera.far=700
  root.add_child(camera)
  var center=Vector3(104,0,104)
@@ -75,9 +75,9 @@ func run():
  for row in 2:
   for col in 2:
    # Four well-spaced positions in the actual orthographic view.
-   var at=center+camera.global_basis.x*(float(col)*16.-8.)+depth*(float(row)*19.-9.5)
+   var at=center+camera.global_basis.x*(float(col)*14.4-7.2)+depth*(float(row)*16.4-8.2)
    centers.append(at)
-   var pos=camera.unproject_position(at)+Vector2(-105,-121)
+   var pos=camera.unproject_position(at)+Vector2(-105,-112)
    if row==0:pos.y=maxf(43.,pos.y)
    labels.append(add_label(layer,"",pos,20,Color.WHITE))
  atlas=load("res://art/effects.webp")

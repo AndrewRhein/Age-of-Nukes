@@ -43,10 +43,10 @@ void fragment(){
   heat=clamp((1.-edge)*1.0+(n2-.5)*.37,0.,1.);
  }else if(mode<1.5){
   // Expanding, irregular ground wave: bright crest and softer inner wake.
-  float r0=.68+(n-.5)*.12;
-  float crest=1.-smoothstep(.035,.18,abs(r-r0));
-  float inner=(1.-smoothstep(.03,.28,abs(r-.49)))*.25;
-  a=(crest+inner)*(1.-smoothstep(.9,1.,r))*(.66+.34*n2);heat=.3+.64*crest;
+  float r0=.65+(n-.5)*.27+(n2-.5)*.09;
+  float crest=1.-smoothstep(.045,.23,abs(r-r0));
+  float inner=(1.-smoothstep(.035,.32,abs(r-.48+(n-.5)*.14)))*.36;
+  a=(crest+inner)*(1.-smoothstep(.88,1.,r))*(.30+.70*n2);heat=.25+.57*crest;
  }else if(mode<2.5){
   // Coherent tapered ribbon or electric filament, never separate beads.
   float u=UV.x;float x=abs(p.y+(n-.5)*.36);
@@ -78,14 +78,14 @@ void fragment(){
  }else if(mode<7.5){
   // Rounded translucent protection veil, luminous edge with moving veil detail.
   float curve=length(vec2(p.x,p.y*.93));
-  float rim=1.-smoothstep(.028,.17,abs(curve-.83+(n-.5)*.08));
-  float body=(1.-smoothstep(.38,.91,curve))*(.12+.24*n);
-  a=(.76*rim+body)*smoothstep(.0,.15,1.-p.y);heat=.37+.4*rim;
+  float rim=1.-smoothstep(.045,.26,abs(curve-.80+(n-.5)*.17));
+  float body=(1.-smoothstep(.30,.91,curve))*(.11+.37*n);
+  a=(.59*rim+body)*smoothstep(.0,.15,1.-p.y);heat=.25+.43*rim;
  }else if(mode<8.5){
   // Jagged, ground-aligned earth seam with a luminous irregular inner edge.
   float jagged=abs(p.y+(noise(vec2(UV.x*8.+seed,1.))-.5)*.87);
   float cut=(1.-smoothstep(.09,.30,jagged))*smoothstep(0.,.12,UV.x)*(1.-smoothstep(.84,1.,UV.x));
-  a=cut;heat=.28+.62*(1.-smoothstep(.015,.15,jagged));
+  a=cut;heat=0.;c*=mix(.18,.6,n);
  }else{
   // Wide ground fan: feathered sides, sweeping arced front, rolling streaks.
   float u=UV.x;float wing=mix(.06,.95,u);
@@ -94,7 +94,7 @@ void fragment(){
   a=(1.-smoothstep(.65,1.04,edge))*(.35*n2+front*.72)*smoothstep(0.,.19,u)*(1.-smoothstep(.87,1.,u));
   heat=clamp(front*.63+n2*.42-edge*.25,0.,1.);
  }
- vec3 hot=mix(c,vec3(1.,.98,.91),smoothstep(.38,1.,heat)*.82);
+ vec3 hot=mix(c,vec3(1.,.98,.91),smoothstep(.40,1.,heat)*.62);
  if(mode>2.5&&mode<3.5)hot=c;
  ALBEDO=hot;
  ALPHA=clamp(a*tint.a,0.,1.);

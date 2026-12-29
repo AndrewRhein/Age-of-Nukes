@@ -114,13 +114,13 @@ func animate(fx,event,age:float,low:bool):
    var q=clampf(age/flight,0.,1.)
    if q<1.:
     var head=arc(a,b,q,2.25 if id=="azureComet" else 1.0)
-    strip(2.,arc(a,b,maxf(0.,q-.16),2.25 if id=="azureComet" else 1.0),head,.62,c,seed,q,.87)
-    sprite(0.,head,1.32 if id=="azureComet" else 1.65,c,seed,q,.95)
+    strip(2.,arc(a,b,maxf(0.,q-.20),2.25 if id=="azureComet" else 1.0),head,.86,c,seed,q,.92)
+    sprite(0.,head,1.7 if id=="azureComet" else 1.95,c,seed,q,.95)
     mote_ring(event,head,age,q,c,4 if low else 8,.62,.6,.8)
    else:
     var v=clampf((age-flight)/(float(DURATIONS[i])-flight),0.,1.)
     sprite(1.,floor_b,1.1+4.6*v if id=="azureComet" else 4.8*(1.-v)+.45,c,seed,v,1.-v)
-    sprite(0.,b+Vector3.UP*.50,2.5*(1.-v)+.3,c,seed,v,fade(v,.09,.4))
+    sprite(0.,b+Vector3.UP*.50,3.0*(1.-v)+.45,c,seed,v,fade(v,.09,.4))
     mote_ring(event,b,age,v,c,count,1.8*v,.95,1.-v)
   "sunLance":
    var pulse=fade(u,.09,.35)
@@ -137,19 +137,27 @@ func animate(fx,event,age:float,low:bool):
    var side=Vector3(-dir.z,0,dir.x)
    for j in (4 if low else 8):
     var off=(float(j)/maxf(1.,float((4 if low else 8)-1))-.5)*length*.81
-    var spot=end+side*off-dir*absf(off)*.15+Vector3.UP*.30
-    sprite(4. if id=="emberFan" else 3.,spot,1.20,c,fposmod(seed+j*.091,1.),u,power*.89,.8 if id=="emberFan" else 1.4)
+    var spot=end+side*off-dir*(absf(off)*.21+.20*(j%3))+Vector3.UP*(.25+.13*(j%3))
+    sprite(4. if id=="emberFan" else 3.,spot,1.4+.15*(j%3),c,fposmod(seed+j*.091,1.),u,power*.89,.78 if id=="emberFan" else 1.05)
+    if id=="tideSurge":sprite(0.,spot+Vector3.UP*.18-dir*.15,.68,Color("#c8ecf1"),seed+j*.091,u,power*.45,.55)
    if id=="tideSurge":
-    strip(2.,end-side*length*.44+Vector3.UP*.45,end+side*length*.44+Vector3.UP*.45,.75,Color("#a8eeff"),seed,u,power*.85)
+    sprite(3.,end-dir*.40+Vector3.UP*.24,2.2,Color("#65b9df"),seed,u,power*.58,.53)
   "dawnWave","frostNova":
    var size=lerpf(.5,8.0 if id=="dawnWave" else 6.5,1.-pow(1.-u,1.8))
    sprite(1.,floor_b,size,c,seed,u,power)
-   sprite(1.,floor_b+Vector3.UP*.025,size*.78,c,seed+.1,u,power*.45)
+   sprite(1.,floor_b+Vector3.UP*.025,size*.78,c,seed+.1,u,power*.34)
    var n=6 if low else 14
    for j in n:
-    var angle=seed*TAU+j*TAU/n
-    var spot=radial(b,angle,size*.34,.25+(sin(u*PI)*.55 if id=="frostNova" else .07))
-    sprite(5. if id=="frostNova" else 0.,spot,.42 if id=="frostNova" else .23,c,seed+j*.031,u,power,.1+2.7*sin(PI*u) if id=="frostNova" else 1.)
+    var theta=seed*TAU+j*2.399963
+    var radius=size*(.27+.10*float((j*7)%5)/4.)
+    var crest=radial(b,theta,radius,.12+.13*(j%3))
+    sprite(3.,crest,.58+.18*(j%4),c,seed+j*.031,u,power*.52,.65+.1*(j%3))
+    if id=="frostNova":
+     var rise=sin(PI*clampf(u*1.6-.07*(j%4),0.,1.))
+     var point=radial(b,theta,radius*.93,.22+rise*(.22+.25*(j%3)))
+     sprite(5.,point,.27+.14*(j%3),Color("#b8eaff"),seed+j*.07,u,power*rise,.95+rise*.83)
+    else:
+     sprite(0.,crest+Vector3.UP*.14,.28+.10*(j%3),Color("#fff1c7"),seed+j*.07,u,power*.58)
   "stormArc":
    var flash=fade(u,.045,.46)*(.79+.21*sin(age*27.))
    var n=5 if low else 9
@@ -180,16 +188,20 @@ func animate(fx,event,age:float,low:bool):
   "voidCollapse":
    var collapse=1.-smoothstep(0.,.67,u)
    var n=7 if low else 16
-   sprite(1.,floor_b,1.0+6.0*collapse,c,seed,u,power)
+   sprite(1.,floor_b,1.0+6.0*collapse,c,seed,u,power*.54)
    sprite(0.,b+Vector3.UP*.5,.60+2.*collapse,Color("#4c2e74"),seed,u,power)
    for j in n:
     var theta=j*TAU/n+age*2.6
     var pos=radial(b,theta,2.6*collapse+.1,.68+.3*sin(theta*2.))
     var tail=radial(b,theta-.30,2.6*collapse+.65,.68)
-    strip(2.,tail,pos,.26,c,seed+j*.03,u,power*.86)
+    strip(2.,tail,pos,.31,c,seed+j*.03,u,power*.72)
+    if j%2==0:sprite(3.,pos,.78,Color("#66518a"),seed+j*.09,u,power*.56)
   "verdantMend":
-   sprite(6.,floor_b,3.7,Color("#65ba6c"),seed,u,power)
-   sprite(1.,floor_b,2.5+.35*sin(age*.9),c,seed,u,power*.60)
+   sprite(6.,floor_b,3.7,Color("#65ba6c"),seed,u,power*.72)
+   sprite(1.,floor_b,2.5,c,seed,u,power*.43)
+   for j in (3 if low else 6):
+    var v=fposmod(age*.30+j*.17,1.)
+    sprite(3.,radial(b,seed*TAU+j*2.4+age*.55,1.24,.25+v*.85),.86,Color("#75a879"),seed+j*.1,u,power*.36,.85)
    mote_ring(event,b,age,u,c,8 if low else 18,1.52,2.4,power,5.)
    for j in (3 if low else 6):
     var v=fposmod(age*.32+float(j)/6.,1.)
@@ -199,17 +211,21 @@ func animate(fx,event,age:float,low:bool):
    var radius=3.6*smoothstep(0.,.14,u)
    sprite(6.,floor_b,maxf(.15,radius),c,seed,u,power)
    sprite(7.,b+Vector3.UP*(radius*.36),maxf(.15,radius),Color("#8bcfe5"),seed,u,power*.65,.79)
-   sprite(1.,floor_b+Vector3.UP*.06,radius*.85,c,seed,u,power*.79)
+   sprite(1.,floor_b+Vector3.UP*.06,radius*.85,c,seed,u,power*.58)
+   for j in (3 if low else 6):
+    var angle=seed*TAU+j*2.4+age*.5
+    sprite(3.,radial(b,angle,radius*.36,.28+.38*(j%3)),.84,Color("#a6d8db"),seed+j*.12,u,power*.30,1.3)
    mote_ring(event,b,age,u,c,6 if low else 12,1.65,2.3,power*.62,5.)
   "earthwake":
    var size=lerpf(.35,7.6,1.-pow(1.-u,1.5))
-   sprite(1.,floor_b,size,Color("#bda781"),seed,u,power*.64)
+   sprite(1.,floor_b,size,Color("#9a7959"),seed,u,power*.28)
    for j in (4 if low else 9):
     var theta=j*2.399963+seed*TAU
     var length=size*.45*(.70+.30*sin(j*3.+1.))
     strip(8.,floor_b+Vector3.UP*.02,radial(floor_b,theta,length,.02),.42,Color("#765343"),seed+j*.12,u,power*.92)
     var h=sin(PI*clampf(u*1.8-j*.035,0.,1.))*.62
-    sprite(5.,radial(b,theta,length*.48,h+.15),.35+.13*(j%3),Color("#92775a"),seed+j*.13,u,power,1.3)
+    sprite(5.,radial(b,theta,length*.48,h+.12),.27+.12*(j%3),Color("#705441"),seed+j*.13,u,power,.70+.35*(j%3))
+    sprite(3.,radial(b,theta,length*.74,.16+.07*(j%3)),.8+.30*(j%4),Color("#8b765c"),seed+j*.19,u,power*.57,.61)
    if not event.impact:
     event.impact=true
     for j in (4 if low else 8):
@@ -228,8 +244,8 @@ func animate(fx,event,age:float,low:bool):
      sprite(0.,head,.64,c,seed+j*.05,u,.95)
     else:
      var v=clampf((age-delay-.85)/3.1,0.,1.)
-     sprite(4.,target+Vector3.UP*.38,.86,c,seed+j*.07,v,(1.-v)*smoothstep(0.,.12,v),.78)
-     sprite(1.,target,1.6,Color("#ed692e"),seed+j*.11,v,(1.-v)*.43)
+     sprite(4.,target+Vector3.UP*.33,1.1,c,seed+j*.07,v,(1.-v)*smoothstep(0.,.12,v),.66)
+     sprite(0.,target+Vector3.UP*.05,.96,Color("#d45f25"),seed+j*.11,v,(1.-v)*.34,.30)
    if age>1.4 and not event.impact:
     event.impact=true
     for j in (4 if low else 8):
@@ -240,8 +256,8 @@ func animate(fx,event,age:float,low:bool):
     var angle=seed*TAU+j*2.399963+age*.35
     var radius=(.22+1.85*smoothstep(0.,.56,u))*(.60+.40*float(j%4)/3.)
     var spot=radial(b,angle,radius,.24+.18*(j%3))
-    sprite(3.,spot,1.75+.95*u,Color("#59436d"),fposmod(seed+j*.10,1.),u,power*.48,.68)
-   sprite(1.,floor_b,4.4,c,seed,u,power*.27)
+    sprite(3.,spot,2.0+1.05*u,Color("#51445e"),fposmod(seed+j*.10,1.),u,power*.63,.74+.1*(j%3))
+   sprite(3.,b+Vector3.UP*.3,3.3+1.6*u,Color("#594b69"),seed,u,power*.43,.46)
 
 func advance(fx,clock:float,root_node:Node3D):
  sprites.clear()
