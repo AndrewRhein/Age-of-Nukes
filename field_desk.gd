@@ -361,9 +361,14 @@ func finder_available():
  if g.watch.on() or g.over() or g.showing_menu or g.chatting or g.results_tab>=0 or g.deck.tree_open or g.deck.engineering:return false
  var first=g.one()
  if not first or first[7]<=0 or not g.own(first):return false
- return g.selected.any(func(id):
+ var worker=false
+ for id in g.selected:
   var u=g.units.get(id)
-  return u and g.own(u) and u[7]>0 and u[1]=="worker")
+  # A stale/mixed selection is not a safe placement source even if its
+  # first row is ours. Normal selection cleanup will restore eligibility.
+  if not u or not g.own(u) or u[7]<=0:return false
+  if u[1]=="worker":worker=true
+ return worker
 
 func finder_shortcut(e):
  return e.keycode==KEY_F and (e.ctrl_pressed or e.meta_pressed) and not e.alt_pressed and not e.shift_pressed

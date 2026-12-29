@@ -201,7 +201,7 @@ func run():
  click(stale)
  check(g.desk.page=="" and g.place=="" and g.sent.is_empty(),"Stale dead worker activated placement")
  g.units[2][7]=100
- for ids in [[3],[4],[5],[]]:
+ for ids in [[3],[4],[5],[],[2,3],[2,4],[2,99999]]:
   g.selected=ids
   key(KEY_F,true)
   check(g.desk.page=="","Finder accepted a foreign/dead/unsupported/empty selection")
