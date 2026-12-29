@@ -16,7 +16,7 @@ const NOTES=[
  "Known includes starting upgrades. The total excludes national restrictions. Researched counts only upgrades completed during play.",
  "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
  "Hover for population. Click or press Space to pin or release. Scroll or use Up and Down to step. Select a commander to highlight their line."]
-const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt"}
+const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt","prosperity":"Race %"}
 var victory
 var score_column=""
 var g
@@ -56,6 +56,7 @@ static func side_value(value):
 
 func objective_value(r):
  match victory:
+  "prosperity":return "%d%%"%int(r.prosperityPercent) if r.has("prosperityPercent") else "—"
   "time":return side_value(r.timeValue) if r.has("timeValue") else "—"
   "regicide":
    return {"lost the command tank":"Tank lost","lost the last unit producer":"Base lost",
@@ -96,6 +97,8 @@ static func deadline_note(game):
 func score_note():
  if victory=="time" and score_column:
   return deadline_note(g)+" Side value combines allies' unit and building costs. The lowest active seat breaks ties."
+ if victory=="prosperity":
+  return g.result_note()+" Team race progress includes earned contributions from all original members."
  if victory=="regicide":return "Status shows how each commander left the battle. A surviving ally can still win for the team."
  if victory not in ["hill","wonder","defend"]:return NOTES[0]
  var finish="No side survived." if g.state.win==-2 else "The last surviving side won."
@@ -180,6 +183,7 @@ func sort_value(i,column):
     "Army":return r.army
     "Total":return r.total
     "Side value":return r.get("timeValue")
+    "Race %":return r.get("prosperityPercent")
     "Status":return objective_value(r)
     "Best hold":return r.hillBest if r.get("hillBest",0)>0 else null
     "Best build","Best attempt":return r.get("wonderTicks")
@@ -299,13 +303,17 @@ func table(area):
    var left=x+384+j*span
    var value=entry if entry is String else str(int(entry))
    var timed=tab==0 and j==5 and victory=="time"
-   var key=timed or (tab==0 and j in [0,3])
+   var race=tab==0 and j==5 and victory=="prosperity"
+   var key=timed or race or (tab==0 and j in [0,3])
    var label=cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
    if timed:
     label.mouse_filter=Control.MOUSE_FILTER_STOP
     label.tooltip_text="Out before scoring at the time limit."
     if rows[i].has("investment"):
      label.tooltip_text="This commander contributed %s of %s at the deadline. Unspent resources are excluded."%[side_value(rows[i].investment),value]
+   if race and rows[i].has("prosperityEarned"):
+    label.mouse_filter=Control.MOUSE_FILTER_STOP
+    label.tooltip_text="This commander earned %s. Team earned %s of %s."%[side_value(rows[i].prosperityEarned),side_value(rows[i].prosperitySide),side_value(rows[i].prosperityGoal)]
    if tab==0 and j==3:
     bars.append(Rect2(left+6,pos+step-6,(span-14)*rows[i].total/top,2))
     bar_seats.append(i)
@@ -330,6 +338,7 @@ func sample_objective(sample):
   return "Time limit   ·   %d:%02d left"%[int(left/60),left%60]
  if sample.size()<=rows.size()+1:return ""
  var status=sample.back()
+ if victory=="prosperity":return "Race lead   ·   Seat %d   ·   %d%%"%[int(status.leader)+1,int(status.percent)] if status.leader>=0 else "No surviving side"
  if victory=="hill":
   var side=int(status.side)
   var owner="Neutral" if side<0 else "Team %d"%(side-100) if side>=100 else "Seat %d"%(side+1)

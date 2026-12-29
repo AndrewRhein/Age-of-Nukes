@@ -61,3 +61,45 @@ export function mentorPulse(w){
   }
  }
 }
+
+// Community Workday is a voluntary, temporary civic construction boost.
+// No new orders, resources, structures, repair ticks or unit movement.
+// Keep this list narrow: armed government buildings are intentionally excluded.
+const WORKDAY_SITES=new Set(['home','flats','office','farm','field','lumber','mine','market','university','oil','refinery'])
+const WORKDAY_DURATION=200,WORKDAY_COOLDOWN=900,WORKDAY_RATE=1.5
+const workdayRemaining=(w,p,h)=>h?.hp>0&&p.workday?.hero===h.id?Math.max(0,p.workday.until-w.tick):0
+
+function workdayBlocked(w,p,hero){
+ if(!hero||hero.k!=='president'||hero.i!==p.id||hero.hp<=0||hero.inside||p.dead||p.forfeit)return 'Select your own field hero.'
+ if(leadership(p).level<2)return 'Leadership level 2 required.'
+ if(workdayRemaining(w,p,hero))return 'Community Workday is already underway.'
+ const cooldown=Math.max(0,(p.workday?.ready||0)-w.tick)
+ if(cooldown)return 'Ready in '+Math.ceil(cooldown/10)+' seconds.'
+ if(!mentoring(w,hero))return 'Stop and stay safe for five seconds.'
+ return ''
+}
+
+export function workdayStatus(w,p,hero){
+ const remaining=workdayRemaining(w,p,hero)
+ return {remaining,cooldown:Math.max(0,(p.workday?.ready||0)-w.tick),
+  active:!!remaining&&mentoring(w,hero),blocked:workdayBlocked(w,p,hero)}
+}
+
+export function startWorkday(w,p,hero){
+ const blocked=workdayBlocked(w,p,hero)
+ if(blocked){w.note(p.id,blocked);return false}
+ p.workday={hero:hero.id,until:w.tick+WORKDAY_DURATION,ready:w.tick+WORKDAY_COOLDOWN}
+ w.note(p.id,'Community Workday: nearby civilian construction +50% for 20 seconds.')
+ return true
+}
+
+// Called only AFTER the real labor engine confirms this worker can build.
+// Store absolute game ticks and the original hero ID on the player: replays,
+// saves and replacement heroes cannot restart or duplicate the power.
+export function workdayLabor(w,p,worker,site){
+ const day=p.workday
+ if(!day||day.until<=w.tick||worker.k!=='worker'||worker.i!==p.id||worker.hp<=0||worker.inside||worker.defending||
+  site.i!==p.id||!site.build||site.plan||!WORKDAY_SITES.has(site.k))return 1
+ const hero=w.ids[day.hero]
+ return hero?.i===p.id&&mentoring(w,hero)&&close(hero,worker)?WORKDAY_RATE:1
+}

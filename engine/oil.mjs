@@ -1,3 +1,4 @@
+import {earn as earnProsperity} from './prosperity.mjs'
 import {oilRate,seepRate} from './gathering.mjs'
 import {cell,N} from './sim.mjs'
 import {price,canBuild,types} from './roster.mjs'
@@ -147,6 +148,7 @@ export function pump(w){
   // Bonus oil and a slower drain come in fractions. Stock and field stay whole.
   p.oilCarry=(p.oilCarry||0)+Math.round(draw(p,pad)*(trait(p,'oil')||1)*10)
   const got=Math.floor(p.oilCarry/10)
+  earnProsperity(w,p.id,got)
   w.results?.earn(p.id,3,got)
   p.stock[3]+=got;if(p.record)p.record.income+=got;p.oilCarry-=got*10
   if(!before)continue

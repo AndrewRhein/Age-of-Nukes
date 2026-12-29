@@ -29,6 +29,7 @@ node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
+node tools/prosperity_test.mjs
 node tools/navigation_test.mjs
 node tools/formation_test.mjs
 node tools/crowd_test.mjs
@@ -48,6 +49,8 @@ node tools/naval_test.mjs
 node tools/transport_test.mjs
 node tools/strategy_test.mjs
 node tools/lobby_test.mjs
+node tools/map_seed_test.mjs
+node tools/handicaps_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
 node tools/balance_test.mjs
@@ -58,6 +61,7 @@ node tools/results_test.mjs
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
 node tools/hero_leadership_test.mjs
+node tools/workday_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/squads_test.mjs
@@ -68,6 +72,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/prosperity_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/districts_panel_test.gd | ^Pass: | no errors
@@ -80,7 +85,11 @@ godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
 35 godot --headless --script tools/nature_test.gd
 godot --headless --script tools/crew_test.gd | no errors
+45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/handicap_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
+45 godot --headless --script tools/match_presets_test.gd | ^Pass: | no errors
+45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
 35 godot --headless --script tools/repair_test.gd | no errors
 godot --headless --script tools/kit_test.gd
@@ -94,6 +103,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/production_navigation_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/islands_test.gd | no errors
 35 godot --headless -- --test=strategy | no errors
@@ -113,6 +123,7 @@ godot --headless --script tools/fx_test.gd
 35 godot --headless -- --test=commands | no errors
 60 godot --headless -- --test=watch | Watched match verified | no errors
 35 godot --headless --audio-driver Dummy --script tools/hero_card_test.gd | ^Pass: | no errors
+35 godot --headless --audio-driver Dummy --script tools/workday_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/watch_ui_test.gd | ^Pass: | no errors
 35 godot --headless -- --test=launch | no errors
 35 godot --headless -- --test=groups | Verified per-unit Box formation | no errors

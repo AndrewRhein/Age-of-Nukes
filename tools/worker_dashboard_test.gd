@@ -1,0 +1,123 @@
+extends SceneTree
+const Deck=preload("res://command.gd")
+const Board=preload("res://worker_board.gd")
+
+class Game extends "res://main.gd":
+ var writes=[]
+ var refreshes=0
+ func send(data):writes.append(data)
+ func refresh():refreshes+=1
+ func move_camera():pass
+
+class Art:
+ var textures={}
+ var mapn=208
+
+class Ink:
+ var labels=[]
+ var clipped=[]
+ func draw_rect(_r,_c,_fill=true,_width=1.):pass
+ func draw_string(font,pt,value,align,width,fs,_c):
+  labels.append(str(value))
+  if width>0 and font.get_string_size(str(value),align,-1,fs).x>width:clipped.append([value,width,pt])
+
+var failures=0
+func check(ok,why):
+ if not ok:
+  failures+=1
+  printerr(why)
+
+func row(id,seat,job,resource=-1,notice="",queue=[],hp=100,k="worker"):
+ var u=[]
+ u.resize(37)
+ u[0]=id;u[1]=k;u[2]=seat;u[3]=float(id%100);u[4]=32.;u[7]=hp
+ u[15]=job;u[21]=8 if job=="return" else 0;u[22]=1;u[26]=resource;u[30]=queue;u[31]=notice
+ return u
+
+func key(g,code,ctrl=false,shift=false):
+ var e=InputEventKey.new()
+ e.keycode=code;e.pressed=true;e.ctrl_pressed=ctrl;e.shift_pressed=shift
+ g._unhandled_input(e)
+
+func click(g,action,index):
+ g.desk.draw()
+ for r in g.desk.regions:
+  if r[1]==[action,index]:
+   var e=InputEventMouseButton.new()
+   e.position=r[0].get_center();e.button_index=MOUSE_BUTTON_LEFT;e.pressed=true
+   g._unhandled_input(e)
+   return true
+ return false
+
+func run():
+ var g=Game.new()
+ g.hud.free()
+ g.hud=Ink.new()
+ g.page="game";g.sound=false;g.size=Vector2(1024,600);g.vis=Art.new()
+ g.db={"types":{"worker":{},"rifle":{}}}
+ g.session={"seat":0,"watch":false,"online":true,"players":[]}
+ g.state={"win":-1,"dead":false}
+ for i in 12:g.session.players.append({"name":"Seat %d"%i})
+ g.deck=Deck.new(g)
+ g.units={40:row(40,0,"gather",0),7:row(7,0,"gather",0),11:row(11,0,"gather",1),12:row(12,0,"gather",2),13:row(13,0,"gather"),14:row(14,0,"return",2),15:row(15,0,"build"),16:row(16,0,"build",-1,"Route blocked"),17:row(17,0,"idle"),18:row(18,0,"board"),19:row(19,0,"idle",-1,"Guard"),20:row(20,0,"blocked"),21:row(21,0,"idle",-1,"",[[8,9]]),99:row(99,1,"gather",0),100:row(100,0,"idle",-1,"",[],0),101:row(101,0,"idle",-1,"",[],100,"rifle")}
+ var bins=Board.collect(g.units,0)
+ check(bins.map(func(b):return b.size())==[2,1,1,1,1,1,2,1,1,2,13],"Misclassified exclusive groups, rival, dead or non-worker included")
+ key(g,KEY_B,true)
+ check(g.desk.page=="workers","Ctrl+B did not activate dashboard")
+ g.desk.draw()
+ check(g.hud.clipped.is_empty(),"Text clipped in 1024 × 600: "+str(g.hud.clipped))
+ for region in g.desk.regions:
+  check(Rect2(Vector2.ZERO,g.size).encloses(region[0]),"Click regions exceed window")
+ check(click(g,"worker_select",6) and g.selected==[16,20] and g.desk.page=="","Blocked group selection wrong")
+ for id in [7,40,7]:
+  key(g,KEY_B,true)
+  check(click(g,"worker_locate",0) and g.selected==[id] and g.desk.page=="" and g.focus==Vector2(float(id%100),32.)+g.watch.offset(),"Locate did not cycle stable worker IDs and center camera")
+ key(g,KEY_B,true)
+ key(g,KEY_7)
+ check(g.selected==[16,20] and g.desk.page=="","Number shortcut did not select blocked workers")
+ key(g,KEY_B,true)
+ key(g,KEY_1,false,true)
+ check(g.selected==[40] and g.desk.page=="","Shift+number did not locate next worker")
+ key(g,KEY_B,true)
+ g.desk.draw()
+ var old_click=Vector2.ZERO
+ for region in g.desk.regions:
+  if region[1]==["worker_select",1]:old_click=region[0].get_center()
+ g.units=g.units.duplicate();g.units.erase(11)
+ var e=InputEventMouseButton.new();e.position=old_click;e.button_index=MOUSE_BUTTON_LEFT;e.pressed=true
+ g._unhandled_input(e)
+ check(g.selected==[40] and g.desk.page=="workers","Stale click selected removed worker")
+ g.desk.draw()
+ check(not g.desk.regions.any(func(r):return r[1]==["worker_select",1]),"Dead row remains actionable")
+ key(g,KEY_ESCAPE)
+ check(g.desk.page=="","Escape did not close")
+ g.deck.buttons=[[Rect2(0,0,22,24),["resource",5],[],true]]
+ e.position=Vector2(10,10);e.ctrl_pressed=true
+ g._unhandled_input(e)
+ check(g.desk.page=="workers","Ctrl-click population did not activate")
+ key(g,KEY_ESCAPE)
+ # Opposing seat and rebased snapshot do not expose prior worker groups.
+ g.session.seat=1
+ key(g,KEY_B,true)
+ check(g.desk.current_workers()[Board.ALL].size()==1,"Seat change retained previous worker groups")
+ key(g,KEY_ESCAPE)
+ g.session.watch=true
+ key(g,KEY_B,true)
+ check(g.desk.page=="","Spectator exposed private dashboard")
+ g.session.watch=false;g.state.dead=true
+ key(g,KEY_B,true)
+ check(g.desk.page=="","Eliminated player opened dashboard")
+ g.state.dead=false;g.session.seat=0;g.units={}
+ for i in 2000:g.units[i+1]=row(i+1,0,"gather",i%3)
+ key(g,KEY_B,true)
+ var large=g.desk.current_workers()
+ check(large[Board.ALL].size()==2000 and large[0].size()==667 and large[1].size()==667 and large[2].size()==666,"Large workforce totals incorrect")
+ g.desk.draw()
+ check(g.hud.clipped.is_empty(),"Large counts clipped")
+ check(click(g,"worker_select",Board.ALL) and g.selected.size()==2000,"Group selection omitted workers")
+ check(g.writes.is_empty(),"Dashboard issued network orders")
+ for node in [g.camera,g.world,g.chart,g.dash,g.lens,g.ui]:node.free()
+ g.free()
+ if not failures:print("Pass: workforce categories, live selection, stable locators, private seat, 12-seat compact layout and 2,000 workers without orders")
+ quit(int(failures>0))
+func _init():run.call_deferred()
