@@ -665,6 +665,44 @@ All accepted reservations in the reported runs retain actual cargo and enter the
 
 Focused `node tools/civilian_resource_mix_test.mjs` proves an actual loaded worker retains cargo/current destination, receives one ordinary raw reservation, unloads the old cargo and the same worker later gathers and delivers the new raw resource, no weak or actual-source-scarce reservation, no queue overwrite or blocked fictitious projection, and actual save/clone/Timeline replay. Existing `civilian_continuity_equivalence.mjs` against #249 separately checks unchanged-mode decoded graph values, key order and alias topology.
 
+### Civilian AI advancement at attainable workforce targets (local Standard Solo/Watch)
+
+A custom small AI growth target no longer creates an impossible era progression threshold. The existing Standard bot recruitment plan targets 36% of its AI population planning ceiling (40% on hard, bounded by the existing worker limits). At a target of 50, this is 18 ordinary workers (20 on hard). Previously the existing city advancement plan always required 20/34 workers for its two era steps, or 17/30 on hard, even when the bot would never schedule that many paid workers. The local Standard advancement gate now uses the lower of the original threshold and that same achievable mature-worker target. Thus a normal target-50 economy saves for its first and second advancement at 18 workers; a hard target-50 economy retains its original first threshold of 17 and saves for the second at 20. Economies with an effective AI growth ceiling of 100 or larger have attainable original thresholds, so those remain unchanged.
+
+This corrects only when an ordinary AI chooses its existing advancement budget. All normal headquarters queue rules, existing completed production-site condition for the Modern Day goal, actual nation price, resource payment, research time, progression effects and other savings priorities stay exactly as before. A queued advancement is charged by the usual purchase path and does not grant the new epoch before normal completion. There is no free epoch, grant, recruitment, new technology, or change to human, fixed, scenario or coded-online behavior. Existing worker targets are not increased.
+
+Reproduce: `node tools/ai_epoch_progression_benchmark.mjs --baseline /path/to/unchanged/engine [--seats 2|4|12] [--era 0|1] [--target 50|100] [--hard true] [--ticks N]`. Real generated Peaceful Watch, paired same seeds/map/seat nations/rules, double starting supplies. The optional funded opportunity counter measures completed headquarters, attainable workforce, existing Modern production-site condition, legal technology, actual current resources and queue capacity at end of tick; it is not a claim the next planner decision necessarily pays. Actual accepted ordinary queue entries are separately observed and their exact stock deductions, existing receipt and research duration verified. Actual era completion is observed only after its paid queue.
+
+Exact #258 ordinary target-50 baseline: all seats in all six cases reached their 18-worker mature target, yet no actual paid advancement occurred. On era-0 starts, 2/4/3 seats (2/4/12 matches) had at least one observed fully funded end-of-tick opportunity; on era-1 starts the corresponding counts were 2/4/0. The last case remained resource constrained throughout the old behavior, not merely stranded with paid supplies. The threshold correction permits its existing ordinary savings plan instead of inventing an advancement.
+
+| Target-50 natural case | Paid/completed first step (baseline → candidate) | Paid/completed Modern step (baseline → candidate) | Final Modern seats |
+|---|---:|---:|---:|
+| 2 seats, start 1970s / 4,800 ticks | 0 → 2 | 0 → 2 | 0 → 2 |
+| 4 seats, start 1970s / 4,800 ticks | 0 → 4 | 0 → 4 | 0 → 4 |
+| 12 seats, start 1970s / 3,000 ticks | 0 → 12 | 0 → 12 | 0 → 12 |
+| 2 seats, start 2000s / 4,800 ticks | — | 0 → 2 | 0 → 2 |
+| 4 seats, start 2000s / 4,800 ticks | — | 0 → 4 | 0 → 4 |
+| 12 seats, start 2000s / 3,000 ticks | — | 0 → 10 | 0 → 10 |
+
+The last two constrained seats still need actual resources and time; they are not automatically advanced. A separate hard target-50 two-seat Modern test went from no paid or completed advancement with mature 20-worker economies to two real paid/completed advancements. All low-target standard workers remained exactly 18 per seat, hard workers 20 per seat.
+
+This is a progression correctness fix rather than a general economic efficiency claim. An AI finally paying for its desired advancement necessarily spends real goods and adapts to the changed era, so balances, secondary city projects and scarcity counters can differ substantially. For example, the two-seat start-1970s case paid the actual first-epoch receipt 245 Food/105 Timber/75 Steel at worker 18 and the original 170-tick initial queue. The two genuine payments for the later step each charged 340 Food/200 Timber/220 Steel/95 Oil. Across twelve start-1970s seats the exact accumulated advancement purchase receipts were 7,020 Food/3,660 Timber/3,540 Steel/1,140 Oil; across ten start-2000s seats they were 3,400/2,000/2,200/950. No credit was counted before payment or completion.
+
+| Target-50 natural case | Gross raw worker goods | Completed civilian sites |
+|---|---:|---:|
+| 2 seats, start 1970s | 4,400.75 → 4,352.75 | 37 → 42 |
+| 4 seats, start 1970s | 8,973.625 → 8,626.5 | 73 → 83 |
+| 12 seats, start 1970s | 13,907 → 13,965.125 | 195 → 186 |
+| 2 seats, start 2000s | 4,453.125 → 4,412 | 37 → 37 |
+| 4 seats, start 2000s | 8,988.25 → 8,633.875 | 77 → 87 |
+| 12 seats, start 2000s | 13,336.5 → 13,297.625 | 182 → 182 |
+
+All final worker counts stayed 36/72/216. As the newly reachable advancement changes actual purchases, many material stock shortages increase; for example start-1970s 4-seat aggregate Food/Timber/Steel-below-50 ticks 2291/0/0 → 3655/831/4514; start-1970s 12-seat 15796/0/0 → 9162/4195/3236 (Food scarcity improved while the other material shortages increased). The two-seat and twelve-seat start-2000s cases had 10 of 1,670 and 9 of 6,095 sampled workers blocked respectively versus zero baseline; other standard cases had zero sampled blocked. Hard target50 Modern two-seat completed sites37→40, workers40 both, actual paid advancements and lower Food/Steel shortage counts. These are real progression costs and tradeoffs, not a universal growth or speed bonus.
+
+All six ordinary target-100 paired full-horizon reports (2/4/12 seats, both starting epochs) matched #258 exactly across measured per-seat paid progression, goods, shortages, stock, worker and building rows. Separate actual decoded-world comparisons at 1,600/1,600/1,000 ticks match all values, key order and alias topology and preserve the authored-context scope marker. No later authored-room transport is introduced in this draft.
+
+The focused `node tools/civilian_epoch_test.mjs` uses actual 17-worker preparation, ordinary paid training to worker 18, then verifies normal exact paid advancement and delayed completion, the existing Modern completed-site condition, original larger-target/hard gates and actual save/clone/Timeline replay. `civilian_continuity_equivalence.mjs` against #258 verifies unchanged fixed/online/all-human decoded graphs. `civilian_epoch_equivalence.mjs` verifies normal target-100 actual World graphs and explicit authored-context scope marker exclusion on this earlier source tree; the later scenario-editor transport is outside this draft.
+
 ### Developer: repeatable civilian AI quality report
 
 Run `node tools/ai_quality_benchmark.mjs` (Node 22.17) for four seeded, normal local Watch economic openings: two seats on Sapphire Coast, four on River Valley and Islands, twelve on Alpine Pass. This is the real game `World` and match results recorder, not a scripted economy simulator. Defaults are Peaceful and 3,000 game ticks (five minutes at ten ticks/second). To isolate a change, run the same command on the prior and candidate trees, with the same seed and options, for example:

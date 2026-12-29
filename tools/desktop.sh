@@ -81,6 +81,7 @@ node tools/civilian_depots_test.mjs
 node tools/civilian_housing_test.mjs
 node tools/civilian_recovery_test.mjs
 node tools/civilian_resource_mix_test.mjs
+node tools/civilian_epoch_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
