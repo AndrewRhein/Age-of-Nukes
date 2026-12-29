@@ -175,6 +175,13 @@ func button(r,text,action,active=false,font_size=13):
  g.hud.draw_rect(r,GOLD if hot or active else LINE,false,1.)
  g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,GOLD if hot or active else TEXT)
 
+func race_percent(seat):
+ if not g.state.has("prosperity") or seat<0 or seat>=g.session.allies.size():return 0
+ var key=g.session.allies[seat]
+ for side in g.state.prosperity.sides:
+  if side.key==key:return int(side.percent)
+ return 0
+
 func objective():
  match g.session.get("victory","conquest"):
   "regicide":return "Protect command tank  ·  Ctrl+H"
@@ -182,6 +189,7 @@ func objective():
   "wonder":return "Wonder Race  ·  Ctrl+H"
   "defend":return "Defend the Wonder  ·  Ctrl+H"
   "hq":return "Protect HQ or town center"
+  "prosperity":return "Race %d%%  ·  lead %d%%"%[race_percent(int(g.session.seat)),int(g.state.get("prosperity",{}).get("leaderPercent",0))]
   "time":
    var left=ceili(maxf(0,g.session.limit-g.state.tick)/10.)
    return "Investment  ·  %02d:%02d left"%[left/60,left%60]
@@ -191,6 +199,7 @@ func victory_help():
  var key=g.session.get("victory","conquest")
  if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
  match key:
+  "prosperity":return "Earn income per starting team seat. Gifts, swaps, relief and starting stock don’t count. Last side can also win."
   "time":return "Allies pool unit and building costs. Unspent reserves don’t count. Lowest active seat breaks ties."
   "hq":return "Keep a headquarters or a finished town center standing."
  return "Protect your last finished unit producer. If HQ falls, press H to find a surviving producer."
@@ -207,7 +216,7 @@ func draw_remaining_objective(banner):
  elif g.state.has("wonder"):
   if g.state.wonder.sites:button(r,g.wonder_status(),["objective"],false,14)
   else:label("No active Wonder",r.position.x,r.position.y+21,r.size.x,DIM)
- elif g.session.get("victory")=="time":
+ elif g.session.get("victory") in ["time","prosperity"]:
   label(objective(),r.position.x,r.position.y+21,r.size.x,GOLD)
 
 const ALERT_TOP=79
@@ -385,7 +394,7 @@ func panel():
   help(x,y+61)
   return
  var cols=[201,305,373,443,513,588,660,739,822]
- var heads=["Commander","Outcome","Kills","Lost","Sites","Damage","Peak","Earned","Spent","ICBM / ABM"] if report else ["Commander","Side","Status","Population","Producers","Send supplies to an ally"]
+ var heads=["Commander","Outcome","Kills","Lost","Sites","Damage","Peak","Earned","Spent","ICBM / ABM"] if report else ["Commander","Side","Status","Population","Race progress" if g.state.has("prosperity") else "Producers","Send supplies to an ally"]
  var offsets=[0]+cols if report else [0,201,295,387,490,581]
  for j in heads.size():label(heads[j],x+offsets[j],y+68,142,DIM,12)
  var rows=g.state.get("statusRows",[])
@@ -409,14 +418,21 @@ func panel():
    label("Out" if row[0] else "Active",x+295,sy+17,85,DIM if row[0] else TEXT,13)
    if row.size()>1:
     label("%d / %d"%[row[1],row[2]],x+387,sy+17,99,TEXT,13)
-    label(row[3],x+490,sy+17,74,TEXT,13)
+    if not g.state.has("prosperity"):label(row[3],x+490,sy+17,74,TEXT,13)
     if i!=int(g.session.seat) and not row[0] and not g.over() and not g.watch.on():
      for j in 5:button(Rect2(x+581+j*63,sy+1,61,21),g.db.res[j],["give",i,j])
+   if g.state.has("prosperity"):label("%d%%"%race_percent(i),x+490,sy+17,86,GOLD if not row[0] else DIM,13)
  var bottom=y+79+24*n
  if report:
   graph(x,bottom)
  else:
   var hint=g.state.get("note","")
+  if not hint and g.state.has("prosperity"):
+   var key=g.session.allies[int(g.session.seat)]
+   for side in g.state.prosperity.sides:
+    if side.key==key:
+     hint="Your side earned %d / %d points. Lead %d%%. Select allies' supplies to transfer them; transfers do not count."%[floori(side.earned),int(side.goal),int(g.state.prosperity.leaderPercent)]
+     break
   label(hint if hint else "Send 100 with a click or 500 with Shift-click.    •    Enter for all chat   /   Shift+Enter for allies",x,bottom+26,882,GOLD)
   label("Alt + left click   Attack     /     Alt + right click   Defend     /     Alt + Shift + click   Help     /     F4   Latest attack",x,bottom+52,885,TEXT)
 

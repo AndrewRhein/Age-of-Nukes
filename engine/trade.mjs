@@ -1,3 +1,4 @@
+import {earn as earnProsperity} from './prosperity.mjs'
 // Fixed-step freight. Only a completed round trip credits the owner's Steel.
 // Both classes use the existing model IDs so art can be swapped independently.
 import {N,cell,T} from './sim.mjs'
@@ -240,6 +241,7 @@ export function tradeStep(w,u){
    if(live)t.load=t.value
    leg(u,live?'back':'recall')
   }else{
+   earnProsperity(w,u.i,t.load)
    w.results?.earn(u.i,2,t.load)
    w.players[u.i].stock[2]+=t.load
    if(w.players[u.i].record)w.players[u.i].record.income+=t.load

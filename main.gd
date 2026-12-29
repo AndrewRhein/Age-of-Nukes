@@ -1109,8 +1109,10 @@ const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits t
 const SIZES=["Small","Medium","Large","Huge","Vast","Colossal"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
-const VICTORY=["Conquest","Headquarters","Time limit"]
-const VICTORY_KEYS=["conquest","hq","time"]
+const VICTORY=["Conquest","Headquarters","Time limit","Prosperity"]
+const VICTORY_KEYS=["conquest","hq","time","prosperity"]
+const PROSPERITY=3
+const PROSPERITY_GOALS=["5,000 points","10,000 points","20,000 points","40,000 points","80,000 points"]
 const MINUTES=[15,30,45,60,90]
 const REVEAL=["Normal","Explored","All visible"]
 const SPEEDS=["Normal","Fast"]
@@ -1282,7 +1284,11 @@ func presets_ui():
   delete_button.disabled=slot==null
   if slot!=null:
    var saved=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps).settings
-   load_button.tooltip_text="%s · %s · %d players · %s"%[MODES[saved.mode],db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]
+   var rule=MODES[saved.mode] if saved.mode in OBJECTIVE_MODES.values() or saved.mode in [3,4] else VICTORY[saved.victory]
+   if saved.mode not in OBJECTIVE_MODES.values() and saved.mode not in [3,4]:
+    if saved.victory==PROSPERITY:rule+=" · "+PROSPERITY_GOALS[saved.minutes]
+    elif saved.victory==2:rule+=" · %d minutes"%MINUTES[saved.minutes]
+   load_button.tooltip_text="%s · %s · %s · %d players · %s"%[MODES[saved.mode],rule,db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]
  label(presets_notice,x+26,y+391,760,24,14,GOLD)
  menu_button("Back to setup",size.x*.5-140,y+425,280,48,setup_ui)
 
@@ -1642,7 +1648,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out.","Time limit":"Length of a Time limit match.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
 const SETTING_ROW=54.
 # The room's conversation sits below its settings.
 func talk_height():return clampf(side_panel().size.y*.25,128.,240.) if in_room() else 0.
@@ -1724,6 +1730,7 @@ func settings_panel():
  modes.append_array(SPECIAL_MODES)
  var rich=mode==DEATH_MATCH
  var objective=mode in [REGICIDE,HILL,WONDER_RACE,DEFEND_WONDER]
+ var race=not objective and not fixed_map and int(now.victory)==PROSPERITY
  # Peaceful computer players would never finish a match among themselves.
  var floor_level=1 if viewer() else 0
  var rows=[
@@ -1734,12 +1741,12 @@ func settings_panel():
   ["Resources",["50,000 each"] if rich else PLENTY,0 if rich else int(now.resources),func(i):set_rule("resources",i),fixed_map or rich],
   ["Starting era",ERAS.slice(floor_era),3 if rich else maxi(int(now.era),floor_era)-floor_era,func(i):set_rule("era",i+floor_era),fixed_map or rich],
   ["Population limit",POPS.map(func(n):return str(n)),int(now.pop),func(i):set_rule("pop",i),fixed_map],
-  ["Victory",[MODES[mode]] if objective else VICTORY,0 if objective else int(now.victory),func(i):set_rule("victory",i),fixed_map or objective],
-  ["Time limit",MINUTES.map(func(n):return "%d minutes"%n),int(now.minutes),func(i):set_rule("minutes",i),fixed_map or objective or int(now.victory)!=2],
+  ["Victory",[MODES[mode]] if objective else VICTORY,0 if objective else clampi(int(now.victory),0,VICTORY.size()-1),func(i):set_rule("victory",i),fixed_map or objective],
+  ["Prosperity goal" if race else "Time limit",PROSPERITY_GOALS if race else MINUTES.map(func(n):return "%d minutes"%n),clampi(int(now.minutes),0,MINUTES.size()-1),func(i):set_rule("minutes",i),fixed_map or objective or (not race and int(now.victory)!=2)],
   ["Reveal map",REVEAL,2 if viewer() else int(now.reveal),func(i):set_rule("reveal",i),fixed_map or viewer()],
   ["Game speed",SPEEDS,int(now.speed),func(i):set_rule("speed",i),fixed_map],
  ]
- if not in_room() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god else 0,func(i):profile.god=i==1,fixed_map])
+ if not in_room() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god and not race else 0,func(i):profile.god=i==1,fixed_map or race])
  var w=(r.size.x-28-24)/3.
  for j in rows.size():
   var row=rows[j]
@@ -1749,15 +1756,16 @@ func settings_panel():
   var opt=choice(row[1],row[2],x,y+18,w,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
-  opt.tooltip_text=MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
+  opt.tooltip_text="God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
  if in_room():
   var x=r.position.x+14+(w+12)*(rows.size()%3)
   var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
   tick.text="Allow Cheats"
   for on in [false,true]:tick.add_theme_icon_override("checked" if on else "unchecked",tick_box(on))
-  tick.button_pressed=bool(now.cheats)
+  tick.button_pressed=bool(now.cheats) and not race
+  tick.disabled=race
   tick.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-  tick.tooltip_text=SETTING_TIPS["Allow Cheats"]
+  tick.tooltip_text="God mode is disabled for the Prosperity race." if race else SETTING_TIPS["Allow Cheats"]
   tick.toggled.connect(func(on):set_rule("cheats",on))
  var shown_map=0 if fixed_map else int(now.map)
  heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32,20)
@@ -1779,8 +1787,8 @@ func start_setup():
 func room_options(t):
  return {"map":int(t.map),"size":int(t.size),"mode":int(t.mode),"level":int(t.level),
   "resources":int(t.resources),"era":int(t.era),"pop":POPS[clampi(int(t.pop),0,POPS.size()-1)],
-  "victory":VICTORY_KEYS[clampi(int(t.victory),0,2)],"minutes":MINUTES[clampi(int(t.minutes),0,MINUTES.size()-1)],
-  "reveal":int(t.reveal),"speed":int(t.speed)+1,"cheats":bool(t.cheats),
+  "victory":VICTORY_KEYS[clampi(int(t.victory),0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(int(t.minutes),0,MINUTES.size()-1)],
+  "reveal":int(t.reveal),"speed":int(t.speed)+1,"cheats":bool(t.cheats) and (int(t.victory)!=PROSPERITY or int(t.mode) in OBJECTIVE_MODES.values()),
   "seats":t.seats.map(func(s):return {"civ":int(s.civ),"color":int(s.color),"team":int(s.team),"bot":bool(s.bot)})}
 # And back: the room's settings as its lobby service last had them.
 func read_table():
@@ -1926,8 +1934,8 @@ func play(city,stress,conquest=false,front=false,mode=0):
  ensure_seats()
  var options={"name":profile.name,"civ":profile.civ,"map":profile.map,"count":profile.count,"level":profile.level,
   "size":profile.size,"resources":profile.resources,"era":profile.era,"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
-  "victory":VICTORY_KEYS[clampi(profile.victory,0,2)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
-  "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god)}
+  "victory":VICTORY_KEYS[clampi(profile.victory,0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
+  "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
  if seed>=0:options.seed=seed
  # Seat nations and colours come only from the setup screen.
  if from_setup:options.seats=profile.seats.slice(0,seat_count())
@@ -2201,7 +2209,7 @@ func talk_line(entry):
  if not entry is Dictionary:return str(entry)
  var names={"map":func(v):return "Map to "+db.maps[int(v)],"size":func(v):return "Map size to "+SIZES[int(v)],"mode":func(v):return "Game mode to "+MODES[int(v)],
   "level":func(v):return "Difficulty to "+LEVELS[int(v)],"resources":func(v):return "Resources to "+PLENTY[int(v)],"era":func(v):return "Starting era to "+ERAS[int(v)],
-  "pop":func(v):return "Population limit to %d"%int(v),"victory":func(v):return "Victory to "+VICTORY[maxi(0,VICTORY_KEYS.find(str(v)))],"minutes":func(v):return "Time limit to %d minutes"%int(v),
+  "pop":func(v):return "Population limit to %d"%int(v),"victory":func(v):return "Victory to "+VICTORY[maxi(0,VICTORY_KEYS.find(str(v)))],"minutes":func(v):return "Prosperity goal to "+PROSPERITY_GOALS[maxi(0,MINUTES.find(int(v)))] if entry.set.get("victory",VICTORY_KEYS[clampi(int(table.get("victory",0)),0,VICTORY_KEYS.size()-1)])=="prosperity" else "Time limit to %d minutes"%int(v),
   "reveal":func(v):return "Reveal map to "+REVEAL[int(v)],"speed":func(v):return "Game speed to "+SPEEDS[int(v)-1],"cheats":func(v):return "Allow Cheats to "+("on" if v else "off")}
  var said=[]
  for k in names:
@@ -2609,6 +2617,12 @@ func result_title():
  if state.win==-1:return "Eliminated"
  return "Draw" if state.win==-2 else "Victory" if friendly(state.win) else "Defeat"
 func result_note():
+ var race=state.get("prosperity",{})
+ if race.get("decided",false):
+  var side=race.sides.filter(func(a):return int(a.seat)==int(race.winner))
+  if side:
+   return "Prosperity: %s of %s earned%s"%[Results.side_value(side[0].earned),Results.side_value(side[0].goal)," • tied; lower active seat won" if race.tied else " • economic goal reached"]
+ if race and state.win!=-1:return "No side survived the Prosperity race." if state.win==-2 else "The last surviving side won the Prosperity race."
  if state.get("wonder",{}).get("decided",false):
   if state.win==-2:return "Opposing Wonders reached the finish together."
   return "A Wonder survived for five minutes." if state.wonder.hold else "A Wonder was completed."
@@ -2660,7 +2674,7 @@ func refresh():
   return
  if chatting:
   var chat=edit(match_msg,12,size.y-panel_y-47,minf(520,size.x-24),114 if desk.channel else 120)
-  chat.placeholder_text="Team only   ·   Enter to send" if desk.channel else "All players   ·   /god toggles God mode for you   ·   Shift+Enter opens team chat" if session.online and session.get("cheats",false) else "All players   ·   Shift+Enter opens team chat" if session.online else "Solo chat   ·   /god toggles resources and vision"
+  chat.placeholder_text="Team only   ·   Enter to send" if desk.channel else "All players   ·   /god toggles God mode for you   ·   Shift+Enter opens team chat" if session.online and session.get("cheats",false) else "All players   ·   Shift+Enter opens team chat" if session.online else "Solo chat   ·   God mode disabled for Prosperity" if session.get("victory","")=="prosperity" else "Solo chat   ·   /god toggles resources and vision"
   if desk.channel:chat.add_theme_color_override("font_color",Color("88e2b9"))
   chat.caret_column=match_msg.length()
   chat.text_changed.connect(func(text):match_msg=text)

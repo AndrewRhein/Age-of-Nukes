@@ -26,6 +26,10 @@ func find(g,text,occurrence=0):
    if occurrence==0:return c
    occurrence-=1
  return null
+func pick(g,first):
+ for c in g.ui.get_children():
+  if c is OptionButton and c.item_count and c.get_item_text(0)==first:return c
+ return null
 func inputs(g):
  return g.ui.get_children().filter(func(c):return c is LineEdit)
 func _init():run.call_deferred()
@@ -143,6 +147,45 @@ func run():
  var esc=InputEventKey.new();esc.keycode=KEY_ESCAPE;esc.pressed=true
  g._unhandled_input(esc)
  check(g.page=="setup" and g.viewer(),"Escape returns to spectator setup")
+ # The goal and Time limit intentionally share the same existing option
+ # index; the preset must preserve both the chosen rule and the seed.
+ g.watching=false
+ g.profile.mode=0;g.profile.victory=g.PROSPERITY;g.profile.minutes=3;g.profile.map_seed="314159";g.profile.god=true
+ g.setup_ui()
+ check(pick(g,"5,000 points").selected==3 and pick(g,"Off").disabled and pick(g,"Off").selected==0,"Prosperity goal and cheat control")
+ find(g,"Presets…").pressed.emit()
+ inputs(g)[1].text="Economic race"
+ find(g,"Save new").pressed.emit()
+ check(g.match_presets[1].setup.victory==3 and g.match_presets[1].setup.minutes==3 and g.match_presets[1].setup.map_seed=="314159","Saved race goal/seed")
+ check("40,000 points" in find(g,"Load",1).tooltip_text,"Race goal visible in preset")
+ g.profile.victory=2;g.profile.minutes=0;g.profile.map_seed="0"
+ find(g,"Load",1).pressed.emit()
+ check(g.profile.victory==g.PROSPERITY and g.profile.minutes==3 and g.profile.map_seed=="314159","Load race goal/seed after different rule")
+ check(pick(g,"5,000 points").selected==3 and pick(g,"Off").disabled and pick(g,"Off").selected==0,"Loaded goal displayed and God prevented")
+ check(g.messages.back().op=="preview" and g.messages.back().seed==314159,"Loaded race preview seed")
+ g.start_setup()
+ var race_packet=g.messages.back()
+ check(race_packet.op=="solo" and race_packet.victory=="prosperity" and race_packet.minutes==60 and not race_packet.god and race_packet.seed==314159,"Actual solo race packet")
+ g.setup_ui()
+ pick(g,"Conquest").item_selected.emit(2)
+ check(pick(g,"15 minutes").selected==3 and not pick(g,"Off").disabled and pick(g,"Off").selected==1,"Time goal and God setting restored after race")
+ g.start_setup()
+ check(g.messages.back().victory=="time" and g.messages.back().minutes==60 and g.messages.back().god and g.messages.back().seed==314159,"Actual time match packet")
+ g.profile.mode=g.REGICIDE;g.profile.victory=g.PROSPERITY
+ g.setup_ui()
+ check(pick(g,"Regicide").disabled and pick(g,"15 minutes").disabled,"Special mode overrides race")
+ find(g,"Presets…").pressed.emit()
+ inputs(g)[2].text="Special mode"
+ find(g,"Save new").pressed.emit()
+ g.profile.mode=0;g.profile.victory=0;g.profile.minutes=0
+ find(g,"Load",2).pressed.emit()
+ check(g.profile.mode==g.REGICIDE and g.profile.victory==g.PROSPERITY and g.profile.minutes==3 and pick(g,"Regicide").disabled and pick(g,"15 minutes").disabled,"Special preset keeps hidden goal but overrides victory")
+ g.start_setup()
+ check(g.messages.back().mode==g.REGICIDE and g.messages.back().god and g.messages.back().seed==314159,"Special mode launch retains allowed God and local seed")
+ var invalid=Presets.normalize({"victory":-4,"minutes":999},defaults,limits)
+ check(invalid.victory==0 and invalid.minutes==4,"Invalid victory/goal sanitize")
+ var legacy_goal=Presets.normalize({},defaults,limits)
+ check(legacy_goal.victory==defaults.victory and legacy_goal.minutes==defaults.minutes,"Legacy default victory/time unchanged")
  g.queue_free()
  await process_frame
  if not failures:print("Pass: reusable local match presets, safe profile and storage, stable names, corrupt data, six slots and 1024x600 controls")
