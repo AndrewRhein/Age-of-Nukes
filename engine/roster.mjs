@@ -88,6 +88,10 @@ types.townCenter.train.push('worker')
 // Sanctuary Charter is complete; it is not a normal producer or tech-tree line.
 unit('invoker','Invoker (fictional)','worker','university',90,2.05,13,0,0,0,[180,80,0,0,250],20,'Standard Solo fantasy Invoker. Accumulates personal Faith; concentrates to invoke original civilian area magic.',{limit:1,pop:3,civilian:true,magicLocal:true,look:'worker',grow:1.08})
 types.university.train.pop()
+// Local experimental visual test unit, never part of the AI or multiplayer
+// production menu. The actual World supplies the conditional order.
+unit('prophet','Prophet','worker','townCenter',100,2.15,12,0,0,0,[80,0,0,0,50],8,'Standard Solo visual test unit. Samples sixteen original fantasy effects; casts never change match rules, health or resources.',{limit:1,pop:1,civilian:true,magicLocal:true,visualTest:true,look:'worker',grow:1.13})
+types.townCenter.train.pop()
 unit('president','Donald Trump','president','hq',350,2.55,14,0,0,0,[180,0,0,0,250],25,'Unarmed hero. Orders two heavy bombers to strike within his own sight every 45 seconds.',{limit:1,hero:true,pop:1})
 unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another market connected by road. Brings Steel home.',{pop:1})
 unit('fishing','Fishing boat','boat','port',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})

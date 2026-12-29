@@ -130,6 +130,7 @@ var nuke_center=Vector3.ZERO
 var clock=0.
 var fireball_enabled=false
 var fireball_preview=preload("res://fireball_preview.gd").new()
+var fantasy=preload("res://fantasy_vfx.gd").new()
 var cap_puffs=1800
 var cap_glow=700
 var rng=RandomNumberGenerator.new()
@@ -176,6 +177,7 @@ func layer(shader,count,priority,textured):
 
 # The scene owner frees every child on a new match; drop our handles too.
 func clear():
+ fantasy.clear()
  fireball_preview.clear()
  rounds.clear()
  nuke_center=Vector3.ZERO
@@ -451,6 +453,12 @@ func pose_at(r,t):
  return [pos,dir.normalized()]
 
 # ---------------------------------------------------------------- frame
+# Confirmed/local presentation callers can request a purely decorative spell.
+# Selection, payments and future gameplay abilities belong outside this API.
+func play_fantasy(id:String,origin:Vector3,target:Vector3,born=-1.)->bool:
+ ensure()
+ return fantasy.play(id,origin,target,clock if born<0. else born)
+
 func set_clock(now):
  clock=now
 
@@ -459,7 +467,7 @@ var locate=Callable()
 func advance(dt=0.):
  clock+=dt
  if not (root and is_instance_valid(root) and root.is_inside_tree()):
-  if rounds or puffs or flashes or lights:ensure()
+  if rounds or puffs or flashes or lights or not fantasy.active.is_empty():ensure()
   else:return
  var glows=lights
  lights=[]
@@ -495,9 +503,9 @@ func advance(dt=0.):
   var fade=1.-age/f[2]
   var c=f[4]
   glows.append([f[0],f[3]*(.75+.25*fade),Color(c.r,c.g,c.b,c.a*fade),f[5],f[6],f[7],f[8]])
- if fireball_enabled:
-  glows.append_array(lights)
-  lights=[]
+ fantasy.advance(self,clock,root)
+ glows.append_array(lights)
+ lights=[]
  fireball_preview.flush(root)
  write_glow(glows)
  write_smoke()

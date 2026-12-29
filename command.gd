@@ -1,5 +1,7 @@
 extends RefCounted
 const InvokerPaint=preload("res://invoker_paint.gd")
+const ProphetPaint=preload("res://prophet_paint.gd")
+const FantasyVFX=preload("res://fantasy_vfx.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 # Shared draw and hit-test layout for the desktop command panel.
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
@@ -96,6 +98,7 @@ var last_branch=2
 var first_row=0
 var max_row=0
 var page=0
+var prophet_page=0
 var last_group=""
 var roster_page=0
 var last_idle=0
@@ -322,6 +325,13 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
+ if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
+  ProphetPaint.icon(h,k,r,dim)
+  return
+ if k=="prophet":
+  icon("worker",r,civ,dim)
+  ProphetPaint.sigil(h,r.position+Vector2(r.size.x*.76,r.size.y*.24),r.size.x*.19,FAINT if dim else GOLD)
+  return
  if k in InvokerPaint.ORDERS:
   InvokerPaint.icon(h,k,r,dim)
   return
@@ -428,6 +438,9 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
 func name_for(k,civ=-1):
+ if k=="prophetPage":return "Next spellbook page"
+ var visual_id=FantasyVFX.id_from_order(k)
+ if visual_id!="":return FantasyVFX.name_for(visual_id)
  if k=="president":return g.vis.seat_hero(owner).name
  if k=="wonder":return "Start Wonder"
  if k.begins_with("buy") or k.begins_with("sell"):
@@ -516,6 +529,8 @@ func priority_available(u):
  return u and u.size()>37 and u[37] is bool and u[9]>0 and u[7]>0 and g.own(u) and not g.watch.on() and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
 func order_blocked(k):
+ if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
+  return "" if ProphetPaint.selected(g) and group.size()==1 else "Select your own living Prophet in Standard Solo."
  if k in InvokerPaint.ORDERS:
   var charter=k in ["sanctuaryCharter","sanctuaryCancel"]
   var current=InvokerPaint.selected(g,"university" if charter else "invoker")
@@ -850,6 +865,11 @@ func actions():
    if s.left>0:slots.append("sanctuaryCancel")
    title="Sanctuary"
    suffix="Open" if s.active else "Installing" if s.left>0 else "Charter"
+  elif unit[1]=="prophet" and group.size()==1 and ProphetPaint.selected(g):
+   slots=FantasyVFX.orders().slice(prophet_page*8,(prophet_page+1)*8)
+   slots.append_array(["prophetPage","stop","vision"])
+   title="Prophet"
+   suffix="Visual tests %d/2"%(prophet_page+1)
   elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.faith(unit) and not g.over():
    slots=["invokerHush","invokerStone","invokerCancel","stop","vision"]
    title="Invoker"
@@ -939,7 +959,7 @@ func actions():
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":Hotkeys.label(g,"hq"),"idle":Hotkeys.label(g,"idle"),"clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k in InvokerPaint.ORDERS or k=="invoker":hot=""
+  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k in InvokerPaint.ORDERS or k in ["invoker","prophet","prophetPage"] or FantasyVFX.id_from_order(k)!="":hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -1620,6 +1640,8 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
+ if FantasyVFX.id_from_order(k)!="":message="Preview the named fantasy effect at visible ground. No damage, healing or gameplay changes."
+ if k=="prophetPage":message="Switch between the two pages of eight visual effects."
  if k in CIVIC_POWERS and g.state.has("civic"):
   var civics=g.state.civic
   message+="  ·  +%d/min"%civics.rate
@@ -2220,7 +2242,7 @@ func press(e):
  if on_map(p):
   # The minimap may move the camera while choosing a magical area, but
   # cannot buy a cast without the battlefield radius preview.
-  if g.intent in InvokerPaint.SPELLS:
+  if g.intent in InvokerPaint.SPELLS or FantasyVFX.id_from_order(g.intent)!="":
    if e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
    elif e.button_index==MOUSE_BUTTON_LEFT:g.center_at(mini_click(p))
    return
@@ -2231,6 +2253,17 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
+  var why=order_blocked(k)
+  if why:flash(why);return
+  g.set_place("")
+  if k=="prophetPage":
+   prophet_page=1-prophet_page
+   g.dash_age=1.
+  else:
+   g.intent=k
+   flash("Visual only: choose visible ground. Right-click or Esc cancels.")
+  return
  if k in ANNEX_ORDERS:
   var why=order_blocked(k)
   if why:flash(why);return

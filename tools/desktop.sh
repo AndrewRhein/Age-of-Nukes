@@ -89,6 +89,7 @@ node tools/deposit_abundance_test.mjs
 node tools/housing_planner_test.mjs
 node tools/depot_annex_test.mjs
 node tools/invoker_test.mjs
+node tools/prophet_test.mjs
 node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
@@ -185,6 +186,7 @@ godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
 35 godot --headless --audio-driver Dummy --script tools/impact_paint_test.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/fireball_vfx_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/fantasy_vfx_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/crowd_slots_test.gd | ^Pass:
 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd | ^Pass:
 60 godot --headless --script tools/transport_test.gd

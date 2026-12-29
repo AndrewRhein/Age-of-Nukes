@@ -5,6 +5,8 @@ const Diagonal=preload("res://diagonal.gd")
 const Blast=preload("res://blast.gd")
 const WorkdayPaint=preload("res://workday_paint.gd")
 const InvokerPaint=preload("res://invoker_paint.gd")
+const ProphetPaint=preload("res://prophet_paint.gd")
+const FantasyVFX=preload("res://fantasy_vfx.gd")
 const GOLD=Color("edc889")
 const INK=Color("0c1b27f7")
 const LIGHT=Color("e4edea")
@@ -3847,6 +3849,20 @@ func order(pt,id):
   deck.flash("Select a friendly unit to "+intent+".")
   return
  if not one() or not own(one()):return
+ var visual_id=FantasyVFX.id_from_order(intent)
+ if visual_id!="":
+  var prophet=ProphetPaint.selected(self)
+  var why=ProphetPaint.target_reason(self,prophet,pt)
+  if why:deck.flash(why);return
+  var origin=Vector3(prophet[3],1.1,prophet[4])
+  if vis.fx.locate.is_valid():
+   var displayed=vis.fx.locate.call(int(prophet[0]))
+   if displayed is Vector3:origin=displayed+Vector3.UP*1.1
+  if vis.fx.play_fantasy(visual_id,origin,Vector3(pt.x,0.,pt.y)):
+   deck.flash(FantasyVFX.name_for(visual_id)+" · Visual test only")
+   intent=""
+  else:deck.flash("Effects limit reached; wait for the previous visual to finish.")
+  return
  if intent in InvokerPaint.SPELLS:
   var inv=InvokerPaint.selected(self,"invoker")
   if not inv or not InvokerPaint.faith(inv):intent="";return
@@ -4465,6 +4481,7 @@ func paint():
   draw_hill(hud,screen(Vector2(objective.x,objective.y)),radius,radius*.5,false)
  if state.has("commandTanks"):draw_command_tanks()
  InvokerPaint.draw(self,over_field)
+ ProphetPaint.draw(self,over_field)
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
  if dragging:
@@ -4495,6 +4512,10 @@ func paint():
     diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
   else:deck.ghost(s,ok,estimate)
  var note="Reconnecting…" if state.reconnecting else ("Place "+deck.name_for(place)+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
+ if not state.reconnecting and FantasyVFX.id_from_order(intent)!="" and not chatting and desk.page=="" and results_tab<0:
+  var prophet=ProphetPaint.selected(self)
+  var why=ProphetPaint.target_reason(self,prophet,at(on_field(mouse)))
+  note=why if why else FantasyVFX.name_for(FantasyVFX.id_from_order(intent))+" · Visual only · Left-click ground · Esc cancels"
  if not state.reconnecting and intent in InvokerPaint.SPELLS and not chatting and desk.page=="" and results_tab<0:
   var inv=InvokerPaint.selected(self,"invoker")
   if inv and InvokerPaint.faith(inv):
@@ -5241,9 +5262,9 @@ func qa():
   var keys=db.types.keys().filter(func(k):return not db.types[k].get("tech",false))
   if test_stage>=keys.size():
    print("Roster model and selection checks ",test_stage)
-   # 61 units (including the local fictional Invoker) and 41 buildings.
+   # 62 units (including the two local fictional test units) and 41 buildings.
    # Also checked separately by tools/mechanics.mjs.
-   get_tree().quit(0 if test_stage==102 else 8)
+   get_tree().quit(0 if test_stage==103 else 8)
    return
   var k=keys[test_stage]
   var d=db.types[k]
@@ -5263,6 +5284,13 @@ func qa():
     get_tree().quit(8)
     return
    print("Invoker model and selection verified")
+  if k=="prophet":
+   var rig=vis.objs.get(id,{})
+   if not d.get("visualTest",false) or d.damage!=0 or d.look!="worker" or not rig.get("model") or portrait.size()!=2:
+    printerr("ERROR: Prophet roster identity, placeholder model or selection missing")
+    get_tree().quit(8)
+    return
+   print("Prophet model and selection verified")
   hud.queue_redraw()
   test_stage+=1
   return
