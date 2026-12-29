@@ -14,6 +14,7 @@ const Templates=preload("res://scenario_templates.gd")
 const Region=preload("res://scenario_region.gd")
 const Playability=preload("res://scenario_playability.gd")
 const Compare=preload("res://scenario_compare_panel.gd")
+const Navigation=preload("res://scenario_navigation.gd")
 const GOLD=Color("edc889")
 const LIGHT=Color("e4edea")
 const MUTED=Color("a2b7bf")
@@ -30,6 +31,9 @@ var brush="land"
 var brush_size=3
 var stock=1000
 var fill_mode=false
+var navigation_open=false
+var navigation:Panel
+var navigation_button:Button
 var shape_tool="freehand"
 var shape_picker:OptionButton
 var shape_hint:Label
@@ -207,6 +211,8 @@ func _ready():
  watch_button=make_button(self,"Watch test",playtest.bind(true));watch_button.tooltip_text="Watch all seats as computer players using the exact validated scenario."
  host_button=make_button(self,"Host scenario",host_room,true);host_button.tooltip_text="Create an online scenario room using the exact validated file. At least two human seats are required."
  footer=[save_button,library_button,import_button,export_button,validate_button,play_button,watch_button,host_button]
+ navigation_button=make_button(canvas_bar,"Nav (M)",toggle_navigation);navigation_button.toggle_mode=true;navigation_button.tooltip_text="Toggle the read-only map overview and exact coordinate jump."
+ navigation=Navigation.new(self);add_child(navigation);navigation.hide()
  file_dialog=FileDialog.new();file_dialog.access=FileDialog.ACCESS_FILESYSTEM;file_dialog.filters=PackedStringArray(["*.json ; Scenario JSON"]);file_dialog.file_selected.connect(file_selected);file_dialog.canceled.connect(func():dialog_import_hash="";dialog_export_hash="";dialog_room_code="");add_child(file_dialog)
  confirmation=ConfirmationDialog.new();add_child(confirmation)
  arrange();build_sidebar();refresh_controls();cursor_feedback(Vector2i(-1,-1))
@@ -235,8 +241,9 @@ func arrange():
  put(minus,4,2,37,29);put(plus,45,2,37,29);put(fit_button,86,2,55,29);put(grid_button,149,2,74,29)
  put(undo_button,229,2,63,29);put(redo_button,296,2,63,29)
  put(mask_button,365,2,72,29)
- put(canvas_hint,442,2,mw-451,29)
+ put(navigation_button,442,2,78,29);put(canvas_hint,525,2,mw-534,29)
  put(map_canvas,mx,94,mw,h-202.)
+ if is_instance_valid(navigation):navigation.place_on(Rect2(map_canvas.position,map_canvas.size))
  put(room_panel,mx,94,mw,h-202.)
  if is_instance_valid(room_content):put(room_content,14,10,mw-28,h-222.)
  put(status_box,16,h-102,w-32,46)
@@ -667,6 +674,24 @@ func map_click(p):
   map_canvas.dirty_overlay=true;map_canvas.update_overlay()
  map_canvas.queue_redraw()
 func active_brush():return erase_layer if model.v2() and brush=="erase" else brush
+func navigation_visible()->bool:
+ return navigation_open and tab!=3 and not draft_locked() and not confirmation.visible and not file_dialog.visible and not (is_instance_valid(library) and library.visible) and not (is_instance_valid(trigger_panel) and trigger_panel.visible) and map_canvas.size.x>=Navigation.WIDTH+16. and map_canvas.size.y>=Navigation.HEIGHT+16.
+func navigation_blocks(point:Vector2)->bool:
+ return is_instance_valid(navigation) and navigation.visible and navigation.get_global_rect().has_point(point)
+func navigation_allowed()->bool:
+ return navigation_visible() and is_valid() and preview_geometry==geometry() and map_canvas.base_texture!=null and model.n>0 and map_canvas.raw.size()==model.n*model.n and not map_canvas.dragging and not map_canvas.shape_dragging and not map_canvas.region_dragging and not model.painting
+func toggle_navigation():
+ if draft_locked() or tab==3 or confirmation.visible or file_dialog.visible:return
+ if not navigation_open:map_canvas.finish_gesture()
+ navigation_open=not navigation_open;refresh_navigation()
+func refresh_navigation():
+ if not is_instance_valid(navigation) or not is_instance_valid(navigation_button):return
+ var available=map_canvas.size.x>=Navigation.WIDTH+16. and map_canvas.size.y>=Navigation.HEIGHT+16.
+ navigation_button.disabled=not available or draft_locked()
+ navigation_button.set_pressed_no_signal(navigation_open)
+ navigation.visible=navigation_visible()
+ if not navigation.visible:navigation.cancel_pointer()
+ navigation.refresh()
 func authoring_open():return is_instance_valid(batch_panel) or is_instance_valid(template_panel) or is_instance_valid(lint_overlay) or is_instance_valid(compare_panel)
 func open_compare():
  if draft_locked() or region_busy() or confirmation.visible or file_dialog.visible:return
@@ -1227,7 +1252,7 @@ func refresh_controls():
  if is_instance_valid(undo_button):undo_button.disabled=model.past.is_empty() or draft_locked()
  if is_instance_valid(redo_button):redo_button.disabled=model.future.is_empty() or draft_locked()
  if is_instance_valid(asset_count_label):asset_count_label.text="Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS]
- refresh_brushes();refresh_object_panel();refresh_room_browser();refresh_region_panel();refresh_playability()
+ refresh_brushes();refresh_object_panel();refresh_room_browser();refresh_region_panel();refresh_playability();refresh_navigation()
 func safe_name():
  var result=""
  for ch in str(model.config.name).to_lower():
@@ -1485,6 +1510,7 @@ func key(e):
  elif e.ctrl_pressed and e.keycode==KEY_Y:redo()
  elif e.ctrl_pressed and e.keycode==KEY_S:save_local()
  elif e.keycode==KEY_HOME:map_canvas.fit()
+ elif e.keycode==KEY_M and not e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed and tab!=3:toggle_navigation()
  elif e.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and tab==0:
   map_canvas.cancel_shape()
   var sizes=[1,3,5,7,9,11];var i=clampi(sizes.find(brush_size)+(1 if e.keycode==KEY_BRACKETRIGHT else -1),0,sizes.size()-1);brush_size=sizes[i]
