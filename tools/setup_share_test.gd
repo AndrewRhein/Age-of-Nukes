@@ -72,6 +72,13 @@ func run():
  var valid=decode(g,code)
  check(valid.ok and valid.missing.is_empty(),"Valid code must decode")
  for k in Presets.KEYS+["god","seats","map_seed","seatResources","aiTargets"]:check(valid.settings[k]==original[k],"Roundtrip setting: "+k)
+ check(not JSON.parse_string(code).setup.has("expandedPowerbook"),"Ordinary code includes optional expansion")
+ g.profile.expandedPowerbook=true
+ var expanded=Share.export_code(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
+ check(decode(g,expanded).settings.expandedPowerbook,"Expanded setup code roundtrip")
+ var malformed=JSON.parse_string(expanded);malformed.setup.expandedPowerbook="true";bad(g,malformed,"Malformed expanded toggle accepted")
+ check(not decode(g,code).settings.expandedPowerbook,"Old setup did not default expansion off")
+ g.profile.expandedPowerbook=false
  var packet=JSON.parse_string(code)
  check(packet.version==1 and packet.setup.civ_name=="custom:custom-c" and packet.setup.seats[0].nation_name=="custom:custom-c","Stable custom identity and version")
  check(not decode(g,"{not json").ok and not decode(g,"").ok and not decode(g,"x".repeat(Share.MAX_CODE_LENGTH+1)).ok,"Malformed, blank and oversized codes rejected")

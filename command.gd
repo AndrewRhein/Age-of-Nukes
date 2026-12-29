@@ -1,5 +1,9 @@
 extends RefCounted
 const InvokerPaint=preload("res://invoker_paint.gd")
+const MagicIcons=preload("res://magic_icons.gd")
+const CommandCard=preload("res://command_card.gd")
+const ProphetPaint=preload("res://prophet_paint.gd")
+const FantasyVFX=preload("res://fantasy_vfx.gd")
 const EconomyNeeds=preload("res://economy_needs.gd")
 # Shared draw and hit-test layout for the desktop command panel.
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
@@ -96,6 +100,7 @@ var last_branch=2
 var first_row=0
 var max_row=0
 var page=0
+var prophet_page=0
 var last_group=""
 var roster_page=0
 var last_idle=0
@@ -274,6 +279,7 @@ func art(k,civ):
  return model_art(k,civ)
 
 func model_art(k,civ):
+ if db.types.get(k,{}).get("municipal",false) or db.types.get(k,{}).get("freightResearch",false):return model_art("tools",civ)
  if db.types.get(k,{}).has("program"):
   return [tex.icons,Rect2(db.types[k].resource*96,0,96,96)]
  if db.types.get(k,{}).has("line"):k=db.types[k].line
@@ -322,12 +328,15 @@ static func wonder_star(canvas,point,radius,tint):
  canvas.draw_colored_polygon(points,GOLD)
 
 func icon(k,r,civ=-1,dim=false):
- if k in InvokerPaint.ORDERS:
-  InvokerPaint.icon(h,k,r,dim)
+ if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
+  ProphetPaint.icon(h,k,r,dim)
   return
- if k=="invoker":
+ if k=="prophet":
   icon("worker",r,civ,dim)
-  InvokerPaint.sigil(h,r.position+Vector2(r.size.x*.78,r.size.y*.24),r.size.x*.19,InvokerPaint.GOLD if not dim else FAINT)
+  ProphetPaint.sigil(h,r.position+Vector2(r.size.x*.76,r.size.y*.24),r.size.x*.19,FAINT if dim else GOLD)
+  return
+ if k in InvokerPaint.ORDERS or k=="invoker":
+  MagicIcons.command(h,k,r,dim)
   return
  if k=="buildPriority":
   icon("construction",r,civ,dim)
@@ -353,12 +362,12 @@ func icon(k,r,civ=-1,dim=false):
   center("SITE",r.end.x-25,r.position.y+10,25,9,GOLD)
   return
  if k=="communityWorkday":
-  icon("home",r,civ,dim)
+  MagicIcons.command(h,k,r,dim,true)
   rect(r.end.x-20,r.position.y+1,20,12,Color("183a3eea"))
   center("+50",r.end.x-20,r.position.y+10,20,9,GOLD)
   return
  if k in CIVIC_POWERS:
-  icon({"civicRelief":"supply","civicSettlers":"workers","civicRenewal":"repair"}[k],r,civ,dim)
+  MagicIcons.command(h,k,r,dim,true)
   var tag={"civicRelief":"2 ◇","civicSettlers":"1–3 ◇","civicRenewal":"3 ◇"}[k]
   var wide=tag.length()*6+4
   rect(r.end.x-wide,r.position.y+1,wide,13,Color("183a3eea"))
@@ -415,7 +424,7 @@ func icon(k,r,civ=-1,dim=false):
   sz=Vector2(r.size.x,side)
  var dest=Rect2((r.get_center()-sz*.5).round(),sz)
  h.draw_texture_rect_region(a[0],dest,a[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
- if db.types.get(k,{}).has("line") or db.types.get(k,{}).has("program"):
+ if db.types.get(k,{}).has("line") or db.types.get(k,{}).has("program") or db.types.get(k,{}).get("municipal",false) or db.types.get(k,{}).get("freightResearch",false):
   rect(r.end.x-21,r.position.y,21,15,Color("654717"))
   center("II" if db.types[k].get("tier",db.types[k].get("age",1))==1 else "III",r.end.x-21,r.position.y+12,21,11,IVORY)
  elif k in BADGES and r.size.x>=28:
@@ -428,6 +437,9 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
 func name_for(k,civ=-1):
+ if k=="prophetPage":return "Next spellbook page"
+ var visual_id=FantasyVFX.id_from_order(k)
+ if visual_id!="":return FantasyVFX.name_for(visual_id)
  if k=="president":return g.vis.seat_hero(owner).name
  if k=="wonder":return "Start Wonder"
  if k.begins_with("buy") or k.begins_with("sell"):
@@ -516,12 +528,15 @@ func priority_available(u):
  return u and u.size()>37 and u[37] is bool and u[9]>0 and u[7]>0 and g.own(u) and not g.watch.on() and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
 func order_blocked(k):
+ if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
+  return "" if ProphetPaint.selected(g) and group.size()==1 else "Select your own living Prophet in Standard Solo."
  if k in InvokerPaint.ORDERS:
-  var charter=k in ["sanctuaryCharter","sanctuaryCancel"]
+  var charter=k in ["sanctuaryCharter","sanctuaryCancel","sanctuaryArchive","sanctuaryArchiveCancel"]
   var current=InvokerPaint.selected(g,"university" if charter else "invoker")
   if not current or group.size()!=1 or not unit or int(unit[0])!=int(current[0]):return "Select one eligible local civilian site or Invoker."
   if charter:
    var s=InvokerPaint.sanctuary(current)
+   if k in ["sanctuaryArchive","sanctuaryArchiveCancel"]:return str(s.get("archive",{}).get("cancel" if k=="sanctuaryArchiveCancel" else "blocked","Unavailable"))
    return str(s.get("cancel" if k=="sanctuaryCancel" else "blocked","Unavailable"))
   var f=InvokerPaint.faith(current)
   return str(f.get("cancel","Unavailable") if k=="invokerCancel" else f.get("options",{}).get(k,{}).get("blocked","Unavailable"))
@@ -567,6 +582,8 @@ func spec(k,civ=-1):
  if not specs.has(key):specs[key]=d.merged(d.national[str(c)],true)
  return specs[key]
 func offered(k):
+ if db.types[k].get("municipal",false) and not g.session.get("municipalWorks",false):return false
+ if db.types[k].get("freightResearch",false) and not g.session.get("freightResearch",false):return false
  var d=db.types[db.types[k].line] if db.types[k].has("line") else db.types[k]
  return not d.has("only_for") or d.only_for.any(func(c):return int(c)==faction)
 # Seconds of work still to do, as a share of the whole job.
@@ -574,6 +591,7 @@ func done_share(left,k):
  return clampf(1.-left/maxf(1.,spec(k).time*10.),0.,1.)
 func blocked(k):
  var d=db.types[k]
+ if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return "Local Standard Solo/Watch only."
  if g.state.locks.has(k):return g.state.locks[k]
  if d.get("age",0)>g.state.era:return "Advance to "+db.ages[int(d.age)]+" at headquarters"
  if d.get("tech",false):
@@ -817,12 +835,12 @@ func actions():
    for i in 4:
     var r=Rect2(17+(tab_width+2)*i,top+9,tab_width,24)
     var allow=not engineering or i>=2
-    var over=pressable(r,["tab",i],["info",CATEGORIES[i],"Switch building group   ·   Tab to cycle"],allow)
-    frame(r,over,page==i)
+    var over=pressable(r,["tab",i],["info",CATEGORIES[i],"Switch building group · Tab to cycle." if allow else "Field engineers can choose Defense or Roads; this group is unavailable."],allow)
+    frame(r,over and allow,page==i)
     center(["Economy","Military","Defense","Roads"][i],r.position.x,top+26,tab_width,11,GOLD if page==i else IVORY if allow else FAINT)
    if finder:
     var r=Rect2(245,top+9,33,24)
-    frame(r,pressable(r,["buildFinder"],["info","Find construction   ·   Ctrl+F","Search building names, prices and availability. Select a result to place it."]))
+    frame(r,pressable(r,["buildFinder"],["info","Find construction"+("   ·   "+Hotkeys.label(g,"finder") if Hotkeys.bound(g,"finder") else ""),"Search building names, prices and availability. Select a result to place it."]))
     center("Find",r.position.x,top+26,r.size.x,11,IVORY)
    slots=construction_slots(page,not own.any(func(u):return u[1]=="hq"))
    if engineering:slots.append("orders")
@@ -848,10 +866,18 @@ func actions():
    slots.append("sanctuaryCharter")
    var s=InvokerPaint.sanctuary(unit)
    if s.left>0:slots.append("sanctuaryCancel")
+   if s.active and s.has("archive"):
+    slots.append("sanctuaryArchive")
+    if s.archive.left>0:slots.append("sanctuaryArchiveCancel")
    title="Sanctuary"
    suffix="Open" if s.active else "Installing" if s.left>0 else "Charter"
+  elif unit[1]=="prophet" and group.size()==1 and ProphetPaint.selected(g):
+   slots=FantasyVFX.orders().slice(prophet_page*8,(prophet_page+1)*8)
+   slots.append_array(["prophetPage","stop","vision"])
+   title="Prophet"
+   suffix="Visual tests %d/2"%(prophet_page+1)
   elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.faith(unit) and not g.over():
-   slots=["invokerHush","invokerStone","invokerCancel","stop","vision"]
+   slots=InvokerPaint.SPELLS.filter(func(k):return InvokerPaint.faith(unit).options.has(k))+["invokerCancel","stop","vision"]
    title="Invoker"
    suffix="Faith"
   elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
@@ -879,17 +905,18 @@ func actions():
   elif unit[1]=="market" and not unit[9] and g.own(unit):
    # Buy row, sell row, then the truck. Right-click a market for its rally.
    slots=["buy0","buy1","buy2","buy3","trade","sell0","sell1","sell2","sell3","clear","demolition"]
+   if g.session.get("freightResearch",false) and unit[17].has("roadFreight"):slots.append("roadFreight")
    title="Market"
    suffix="Shift  ×5"
   elif producers:
-   slots=producers[0][17].duplicate()
+   slots=producers[0][17].filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
    if producers[0][1]=="fort":slots.append("unload")
    if producers[0][1]=="airport":
     slots.append_array(SORTIES.keys())
     slots.append("standDown")
    if slots.size()<15 and group.size()==1:slots.append("demolition")
-   var research_only=slots.all(func(k):return db.types.get(k,{}).get("tech",false))
+   var research_only=not producers[0][17].is_empty() and producers[0][17].all(func(k):return db.types.get(k,{}).get("tech",false))
    title="Research" if research_only else "Production"
    suffix="" if research_only else "Shift  ×5"
    if group.size()==1 and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
@@ -937,9 +964,10 @@ func actions():
   var k=slots[j]
   var r=Rect2(18+53*(j%5),top+36+int(j/5)*44,50,41)
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
+  if not disabled:disabled=market_card_blocker(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":Hotkeys.label(g,"hq"),"idle":Hotkeys.label(g,"idle"),"clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")
   if k in ["center","production","rally"]:hot="L" if k=="rally" else "F"
-  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k in InvokerPaint.ORDERS or k=="invoker":hot=""
+  if k in ["confirmStrike","wonder","communityWorkday","repeatWorkers","buildPriority"] or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k in InvokerPaint.ORDERS or k in ["invoker","prophet","prophetPage"] or FantasyVFX.id_from_order(k)!="" or db.types.get(k,{}).get("freightResearch",false):hot=""
   # Launch buttons come last; skip any key the rally point or a slot took.
   if k in SORTIES and (shortcuts.has(hot) or hot=="L"):
    for c in KEYS:
@@ -956,29 +984,44 @@ func actions():
   if k=="communityWorkday":active=bool(g.state.hero.workday.get("active",false))
   if installed:active=true
   if k=="sanctuaryCharter" and InvokerPaint.sanctuary(unit).get("installed",false):active=true;installed=true
+  if k=="sanctuaryArchive" and InvokerPaint.sanctuary(unit).get("archive",{}).get("installed",false):active=true;installed=true
   if k in InvokerPaint.SPELLS:
    var f=InvokerPaint.faith(unit)
    if f and f.cast and f.cast.kind==k:active=true;installed=true
-  frame(r,over,active)
+  frame(r,over and (not disabled or installed),active)
   icon(k,r.grow(-2),faction,disabled!="" and not installed)
-  if hot:
-   var ww=mini(48,hot.length()*6+4) if hot.length()>3 else 23 if hot.length()>1 else 13
-   rect(r.position.x+1,r.end.y-14,ww,13,Color("0a141ae6"))
-   center(hot,r.position.x+1,r.end.y-3,ww,10,GOLD if active else IVORY)
-  if installed and wing and wing.left>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(wing.left)/maxf(1.,wing.total),BLACK,GOLD)
-  if k=="sanctuaryCharter":
+  var caption=CommandCard.caption(k,BOLD,r.size.x-4.)
+  if caption:
+   rect(r.position.x+1,r.end.y-14,r.size.x-2,13,Color("081319f4"))
+   center(caption,r.position.x+2,r.end.y-3,r.size.x-4,10,OUT if disabled and not installed else GOLD if active else IVORY)
+  var shown_key=card_key(k,hot)
+  if shown_key:
+   var ww=minf(48.,BOLD.get_string_size(shown_key,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x+5.)
+   var by=r.position.y+1 if caption else r.end.y-14
+   # A long rebound chord is fully explained in the hover card instead of
+   # overlapping the art/availability badge. Never present a false key.
+   if not caption or ww<=27.:
+    rect(r.position.x+1,by,ww,13,Color("0a141ae6"))
+    center(shown_key,r.position.x+1,by+11,ww,10,GOLD if active else IVORY)
+  if caption and active:
+   rect(r.position.x+1,r.position.y+1,2,25,GOLD)
+  if installed and wing and wing.left>0:bar(Rect2(r.position.x+2,r.end.y-(19 if caption else 6),r.size.x-4,4),1.-float(wing.left)/maxf(1.,wing.total),BLACK,GOLD)
+  if k in ["sanctuaryCharter","sanctuaryArchive"]:
    var s=InvokerPaint.sanctuary(unit)
-   if s.get("left",0)>0:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),1.-float(s.left)/s.total,BLACK,GOLD)
+   if k=="sanctuaryArchive":s=s.get("archive",{})
+   if s.get("left",0)>0:bar(Rect2(r.position.x+2,r.end.y-(19 if caption else 6),r.size.x-4,4),1.-float(s.left)/s.total,BLACK,GOLD)
   if k in InvokerPaint.SPELLS:
    var f=InvokerPaint.faith(unit)
-   if f and f.cast and f.cast.kind==k:bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),clampf(float(g.state.tick-f.cast.start)/maxf(1.,f.channel),0.,1.),BLACK,GOLD)
+   if f and f.cast and f.cast.kind==k:bar(Rect2(r.position.x+2,r.end.y-(19 if caption else 6),r.size.x-4,4),clampf(float(g.state.tick-f.cast.start)/maxf(1.,f.channel),0.,1.),BLACK,GOLD)
   if k=="communityWorkday" and g.state.hero.workday.remaining>0:
-   bar(Rect2(r.position.x+2,r.end.y-6,r.size.x-4,4),float(g.state.hero.workday.remaining)/200.,BLACK,GOLD)
+   bar(Rect2(r.position.x+2,r.end.y-(19 if caption else 6),r.size.x-4,4),float(g.state.hero.workday.remaining)/200.,BLACK,GOLD)
   if disabled and not installed:
    var needs=db.types[k].get("age",0) if db.types.has(k) else 0
-   var badge="!" if needs<=g.state.era else ["I","II","III"][int(needs)]
-   rect(r.end.x-21,r.position.y+1,20,15,Color("4d2419ed"))
-   center(badge,r.end.x-21,r.position.y+13,20,11,OUT)
+   var market_tile=k.begins_with("buy") or k.begins_with("sell")
+   var badge="NO" if needs<=g.state.era and (caption or market_tile) else "!" if needs<=g.state.era else ["I","II","III"][int(needs)]
+   var bx=r.position.x+1 if market_tile else r.end.x-21
+   rect(bx,r.position.y+1,20,15,Color("4d2419ed"))
+   center(badge,bx,r.position.y+13,20,11,OUT)
  if slots.size()<=5 and not building:
   var s="Right-click to issue orders."
   if g.watch.on():
@@ -991,13 +1034,14 @@ func actions():
    txt("Faith %d / %d"%[int(f.faith),int(f.cap)],20,top+111,16,GOLD,260,TEXT)
    bar(Rect2(20,top+118,258,7),clampf(float(f.faith)/maxf(1.,f.cap),0.,1.),BLACK,InvokerPaint.INDIGO)
    if f.cast:txt("Concentrating · %.1fs left"%maxf(0.,float(f.cast.end-g.state.tick)*.1),20,top+147,13,IVORY,260,TEXT)
-   else:txt("Hush 45 · Stonewake 65 Faith · +1/s",20,top+147,13,IVORY,260,TEXT)
+   else:txt("Faith recharge +%d/s · select an invocation"%int(f.get("recharge",1)),20,top+147,13,IVORY,260,TEXT)
    return
   if title=="Sanctuary":
    var sanctum=InvokerPaint.sanctuary(unit)
-   txt("Sanctuary open · 6-tile protection" if sanctum.active else "Installing · %ds remaining"%ceili(sanctum.left*.1) if sanctum.left>0 else "Sanctuary Charter · 20s",20,top+111,14,GOLD,260,TEXT)
+   txt("Sanctuary open · %d-tile protection"%int(sanctum.radius) if sanctum.active else "Installing · %ds remaining"%ceili(sanctum.left*.1) if sanctum.left>0 else "Sanctuary Charter · 20s",20,top+111,14,GOLD,260,TEXT)
    txt("Trains one unarmed Invoker." if sanctum.active else "Cancel before opening for refund." if sanctum.left>0 else "%d Timber · %d Steel · %d Money"%[sanctum.cost[1],sanctum.cost[2],sanctum.cost[4]],20,top+133,13,IVORY,260,TEXT)
-   txt("Protects all nearby civilian sites/workers.",20,top+153,12,IVORY,260,TEXT)
+   var archive=sanctum.get("archive",{})
+   txt("Archive · %ds remaining"%ceili(archive.left*.1) if archive.get("left",0)>0 else "Archive: +2 Faith/s nearby" if archive.get("active",false) else "Exempts nearby civilian targets.",20,top+153,12,IVORY,260,TEXT)
    return
   if "wonder" in slots:
    txt(wonder_price(),20,top+117,13,GOLD,266,TEXT)
@@ -1316,8 +1360,8 @@ func queue_panel(u,x,y,w):
   var slot=q[j]
   var k=slot[0]
   var enabled=true
-  var note="" if g.watch.on() else "Click to cancel and refund the cost."
-  if not g.watch.on() and k=="worker" and site_recruitment(u).get("target",0)>0:note="Cancel, refund, and turn repeat off here."
+  var note="Click to locate this facility (read-only Watch)." if g.watch.on() else "Click or right-click: cancel this queued order and refund its paid cost."
+  if not g.watch.on() and k=="worker" and site_recruitment(u).get("target",0)>0:note="Click or right-click: cancel, refund paid cost, and turn repeat off here."
   var eta=job(u) if slot[1]<=0 else "%ds"%ceili(slot[1]/rate)
   var over=pressable(r,["jump",int(u[0])] if g.watch.on() else ["cancel",int(u[0]),int(slot[2])],["info",name_for(k)+"   ·   "+eta,note],enabled)
   frame(r,over,j==0)
@@ -1419,6 +1463,8 @@ func stats(u,x,y,w,civ,friendly):
   elif u[15]=="build":tail="%d more sites   ·   %d queued orders"%[u[24].size(),u[30].size()]
  if friendly and k=="worker" and u.size()>34 and u[34] is Dictionary and u[34].get("hush",0)>0:
   tail="Lantern Hush: %ds · half labor; hauling normal"%ceili(u[34].hush*.1)
+ if friendly and k in ["fishing","cargo"] and u.size()>34 and u[34] is Dictionary and u[34].get("tide",0)>0:
+  tail="Tidemirror: %ds · %s"%[ceili(u[34].tide*.1),"half fishing labor" if k=="fishing" else "dock handling paused"]
  if friendly and u.size()>34 and u[34] and k in ["pipe","oil"]:
   tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
   if k=="oil" and not u[34].remaining:tail="Spent   ·   Still gives a quarter of the flow"
@@ -1620,6 +1666,8 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
+ if FantasyVFX.id_from_order(k)!="":message="Preview the named fantasy effect at visible ground. No damage, healing or gameplay changes."
+ if k=="prophetPage":message="Switch between the two pages of eight visual effects."
  if k in CIVIC_POWERS and g.state.has("civic"):
   var civics=g.state.civic
   message+="  ·  +%d/min"%civics.rate
@@ -1631,9 +1679,13 @@ func tooltip(fields):
  if k in InvokerPaint.ORDERS:
   if k=="sanctuaryCharter":message="120 Timber · 60 Steel · 150 Money · 20s. Opens Invoker training and 6-tile protection."
   elif k=="sanctuaryCancel":message="Cancel Charter installation and refund exactly what was paid."
+  elif k=="sanctuaryArchive":message="90 Timber · 60 Steel · 180 Money · 25s. Radius 8; +2 Faith/s nearby (nonstacking)."
+  elif k=="sanctuaryArchiveCancel":message="Cancel Archive research and refund exactly what was paid."
   elif k=="invokerCancel":message="Interrupt concentration and retain all Faith."
   elif k=="invokerHush":message="45 Faith · 3s channel · range 8 · radius 4. Half worker labor for 12s, both sides. Sanctuary exempts."
   elif k=="invokerStone":message="65 Faith · 3s channel · range 8 · radius 4. Civilian completed sites lose 10% max HP, nonlethal. Both sides."
+  elif k=="invokerTide":message="55 Faith · 3s · range 8 · water radius 4. Both sides: 18s half fishing, dock pause; cargo safe."
+  elif k=="invokerMend":message="50 Faith · 3s · range 8 · radius 3. Mend own completed civilian sites by 10% max HP. Sanctuary exempts."
  if k in DISTRICT_ORDERS:
   if k=="districtExchange":message="%s Money per 10 worker resources delivered here."%String.num(float(site_district(unit).get("commissionRate",1.)),3)
   var offer=site_district(unit).get("options",{}).get(k,{})
@@ -1646,7 +1698,7 @@ func tooltip(fields):
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
  if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
- if k.begins_with("buy") or k.begins_with("sell"):message="One price for all players. Buying raises it, selling lowers it."
+ if k.begins_with("buy") or k.begins_with("sell"):message="Shared market prices move after each lot. A five-lot trade uses the changing quote and stops if supplies run out."
  # An unavailable order gives its reason under the description.
  var reason=str(fields[1]) if not detailed and k!="info" else ""
  if k=="repeatWorkers" and not reason:
@@ -1654,26 +1706,103 @@ func tooltip(fields):
   if repeat:
    var target=int(repeat.target)
    reason="%d workers + %d queued · %s"%[repeat.workers,repeat.queued,"Target %d: %s"%[target,repeat.status] if target else "Off"]
- var ht=126 if detailed else (96 if reason else 73) if message!="" else 40
- var w=458
- var wrap=(k in ["info","communityWorkday","repeatWorkers","buildPriority"] or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k in InvokerPaint.ORDERS) and TEXT.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>w-32
- if wrap:ht+=21
- var x=clampf(g.mouse.x-85,8,g.size.x-w-8)
- var y=37. if g.mouse.y<32 else top-ht-6
- var r=Rect2(x,y,w,ht)
+ if not detailed and not reason:reason=market_card_blocker(k)
+ # Attach exact quote and current selection context, not example costs.
+ # Keep the existing authoritative blocker string and existing action routing.
+ var sections=[]
+ if detailed:
+  var d=db.types[k]
+  var amounts=[]
+  var short=[]
+  var quoted=prices(d)
+  for i in quoted.size():
+   if quoted[i]<=0:continue
+   amounts.append("%d %s"%[int(quoted[i]),db.res[i]])
+   if quoted[i]>g.state.stock[i]:short.append("%d %s"%[ceili(quoted[i]-g.state.stock[i]),db.res[i]])
+  sections.append({"text":"Cost: "+(" · ".join(amounts) if amounts else "None"),"tone":"quote","bold":true})
+  var timing="Base work: %ds"%roundi(spec(k).time)
+  if not d.get("b",false) and not d.get("tech",false):timing+=" · Population: %d"%int(d.get("pop",1))
+  sections.append({"text":timing,"tone":"body"})
+  if short:sections.append({"text":"Short: "+", ".join(short),"tone":"blocked"})
+  var eligible=[]
+  if not d.get("b",false):
+   eligible=producers.filter(func(u):return u[17].has(k))
+   if eligible:
+    var used=0
+    for u in eligible:used+=u[18].size()
+    var limit=int(db.queueLimit)*eligible.size()
+    sections.append({"text":"Selected eligible queues: %d / %d slots used (%d %s)"%[used,limit,eligible.size(),"facility" if eligible.size()==1 else "facilities"],"tone":"body"})
+    if used>=limit and not note:note="All eligible queues are full."
+  if note=="" and g.state.get("finances",{}).get("gain",{}).has(k):
+   sections.append({"text":tax_preview(k),"tone":"body"})
+  if note:sections.append({"text":note,"tone":"blocked","bold":true})
+  elif short.is_empty() and (d.get("b",false) or not eligible.is_empty()):sections.append({"text":"Ready to choose placement." if d.get("b",false) else "Ready to request queue order.","tone":"gesture","bold":true})
+ elif reason:sections.append({"text":reason,"tone":"blocked" if fields[1] or market_card_blocker(k) else "body","bold":true})
+ if k=="buildPriority":
+  sections.append({"text":"Prefer this nearby site after building.","tone":"body"})
+  sections.append({"text":"Queues and harvesting come first. No reassignment or speed boost.","tone":"body"})
+ elif k=="repeatWorkers":
+  sections.append({"text":"Off / 10 / 25 / 50 / 100 workers across your economy.","tone":"body"})
+  sections.append({"text":"Paid, idle site, open exit. Shift-click off.","tone":"body"})
+ elif message:sections.append({"text":message,"tone":"body"})
+ if k!="info":
+  var gesture=card_gesture(k,str(fields[2]))
+  if gesture:sections.append({"text":gesture,"tone":"gesture","size":13,"bold":true})
+ var card=CommandCard.layout(g.size,top,g.mouse,title,sections,TITLE,TEXT,BOLD)
+ var r=card.rect
  box(r,Color("101c1df9"))
  border(r,GOLD)
  border(r.grow(-3),Color("5b5545"))
- txt(title,x+16,y+25,18,GOLD,w-72,TITLE)
- if k!="info":right(fields[2],x+w-66,y+25,48,14,IVORY)
- if detailed:
-  cost_row(k,x+16,y+36,IVORY)
-  if note=="" and g.state.finances.gain.has(k):note=tax_preview(k)
-  if note=="":note="Click to build   ·   Shift to place several" if db.types[k].get("b",false) else "Click to research" if db.types[k].get("tech",false) else "Click to train   ·   Shift for 5"
-  txt(note,x+16,y+109,13,OUT,w-32)
- if wrap:h.draw_multiline_string(TEXT,Vector2(x+16,y+51),message,HORIZONTAL_ALIGNMENT_LEFT,w-32,14,2,IVORY)
- else:txt(message,x+16,y+(84 if detailed else 51),14,IVORY,w-32,TEXT)
- if reason:txt(reason,x+16,y+(101 if wrap else 80),13,OUT,w-32)
+ var colors={"title":GOLD,"quote":GOLD,"blocked":OUT,"gesture":Color("a6d8d2"),"body":IVORY}
+ for row in card.rows:txt(row.text,r.position.x+16,r.position.y+row.baseline,row.size,colors[row.tone],card.width,row.font)
+
+# Display actual configured primary navigation keys while preserving all
+# existing positional aliases in the command map (including F for Projects).
+# Presentation-only current one-lot affordability. The server still
+# quotes each lot at execution, and existing click/Shift behavior is unchanged.
+func market_card_blocker(k):
+ if not (k.begins_with("buy") or k.begins_with("sell")) or not g.state.has("market") or g.state.get("god",false):return ""
+ var idx=int(k[-1])
+ var m=g.state.market
+ var selling=k.begins_with("sell")
+ var need=int(m.lot)-g.state.stock[idx] if selling else int(m.buy[idx])-g.state.stock[4]
+ return "Need %d more %s for one lot."%[ceili(need),db.res[idx] if selling else db.res[4]] if need>0 else ""
+
+func card_key(k,slot):
+ if k=="production":return Hotkeys.label(g,"production")
+ if k=="idle":return Hotkeys.label(g,"idle")
+ if k=="homebase":return Hotkeys.label(g,"hq")
+ return str(slot)
+
+func card_gesture(k,slot):
+ var pieces=[]
+ if db.types.has(k):
+  var d=db.types[k]
+  if d.get("b",false):pieces.append("Click: choose placement · Right-click or Esc: cancel · Hold Shift to place several.")
+  elif d.get("tech",false):pieces.append("Click: queue one research order.")
+  elif k=="invoker":pieces.append("Click: queue one Invoker.")
+  else:pieces.append("Click: train one · Shift-click: queue up to five.")
+ elif k=="production":pieces.append("Click: next active project · Shift-click: waiting queues.")
+ elif k=="idle":pieces.append("Click: next idle worker · Shift-click: all idle workers.")
+ elif k=="repeatWorkers":pieces.append("Click: cycle worker target · Shift-click off.")
+ elif k=="buildPriority":pieces.append("Click: toggle construction priority.")
+ elif k.begins_with("buy") or k.begins_with("sell"):pieces.append("Click: one lot · Shift-click: five lots. Each trade follows current market prices.")
+ elif k=="rally":pieces.append("Click this button, then click destination. Right-click terrain also sets rally.")
+ elif k=="demolition":pieces.append("Click: remove one selected unit or structure. Delete key also works.")
+ elif k=="clear":pieces.append("Click: clear selection. Esc clears selection if no placement is active.")
+ elif k=="vision":pieces.append("Click or O: toggle selected sight overlay.")
+ elif k=="map":pieces.append("Click: cycle map filter.")
+ elif k=="communityWorkday" or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS:pieces.append("Click to use with the current eligible own selection.")
+ elif k in InvokerPaint.SPELLS:pieces.append("Click: choose an eligible area. Right-click or Esc cancels selection.")
+ elif k in InvokerPaint.ORDERS:pieces.append("Click to use with the current eligible own selection.")
+ elif k in ["homebase","workers","army","center","stop","fish","engineering","orders","lock","unlock","unload"]:pieces.append("Click to use.")
+ # Only show the rendered dynamic shortcut if it still maps to the
+ # actual card, or is a fixed global action. Never claim an overwritten key.
+ var fixed=k in ["production","idle","homebase","workers","army","clear","demolition"]
+ var primary=card_key(k,slot)
+ if primary and (fixed or shortcuts.get(slot,"")==k):
+  pieces.append("Key: "+primary+(" · Grid alias: "+slot if slot and slot!=primary and shortcuts.get(slot,"")==k else ""))
+ return "  ".join(pieces)
 
 func map_layout():
  map_center=Vector2(x1+169,top+89)
@@ -1757,7 +1886,8 @@ func draw_supplies():
   supply_lines.clear()
   supply_colors.clear()
   var sight=g.vis.visibility
-  for n in g.nodes.values():
+  var candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
+  for n in candidates:
    # Trees are part of the terrain texture. Keep remembered bushes and
    # steel on explored tiles, but never mark an unexplored resource.
    if n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
@@ -2220,7 +2350,7 @@ func press(e):
  if on_map(p):
   # The minimap may move the camera while choosing a magical area, but
   # cannot buy a cast without the battlefield radius preview.
-  if g.intent in InvokerPaint.SPELLS:
+  if g.intent in InvokerPaint.SPELLS or FantasyVFX.id_from_order(g.intent)!="":
    if e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
    elif e.button_index==MOUSE_BUTTON_LEFT:g.center_at(mini_click(p))
    return
@@ -2231,6 +2361,17 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
+  var why=order_blocked(k)
+  if why:flash(why);return
+  g.set_place("")
+  if k=="prophetPage":
+   prophet_page=1-prophet_page
+   g.dash_age=1.
+  else:
+   g.intent=k
+   flash("Visual only: choose visible ground. Right-click or Esc cancels.")
+  return
  if k in ANNEX_ORDERS:
   var why=order_blocked(k)
   if why:flash(why);return
@@ -2242,7 +2383,7 @@ func activate(k,batch):
   if k in InvokerPaint.SPELLS:
    g.set_place("")
    g.intent=k
-   flash("Choose dry ground within 8 tiles. Right-click or Esc cancels.")
+   flash("Choose water within 8 tiles. Right-click or Esc cancels." if k=="invokerTide" else "Choose dry ground within 8 tiles. Right-click or Esc cancels.")
   else:order_for(int(unit[0]),"up",k,0)
   return
  if k=="invoker":
@@ -2437,7 +2578,7 @@ func top_strip():
   var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
   var details="%d reserved. Click: workers. Ctrl-click or %s: workforce."%[s.pending,Hotkeys.label(g,"workforce")]
-  if j==5 and g.has_method("economy_needs_allowed") and g.economy_needs_allowed():details+=" Shift-click: economy needs"+(" (%d)"%needs_count if needs_count else "")+"."
+  if j==5 and g.has_method("economy_needs_allowed") and g.economy_needs_allowed():details+=" Shift-click: economy needs"+(" (%d)"%needs_count if needs_count else "")+(" · "+Hotkeys.label(g,"needs") if Hotkeys.bound(g,"needs") else "")+"."
   if j==3:
    details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
    if s.breaks:details="%d pipeline gaps   ·   Shift-click to locate. Right-click a gap with builders to repair."%s.breaks.size()
@@ -2559,13 +2700,14 @@ func tree_chains(site):
   var d=db.types[k]
   if d.has("line") or placed.has(k) or d.get("transient",false) or not offered(k):continue
   if d.has("program") and d.get("study","")!="":continue
+  if k=="prefabrication" and d.get("municipal",false):continue
   var chain=[k]
   placed[k]=true
   if d.has("tiers"):
    for n in range(int(d.age)+1,3):
     var key=k+"Tier"+str(n+1)
     if db.types.has(key):chain.append(key)
-  elif d.has("program"):
+  elif d.has("program") or d.get("municipal",false) and d.has("steps"):
    for step in d.steps.slice(1):chain.append(step)
   elif k=="ind":
    chain.append("avi")
@@ -2587,6 +2729,7 @@ func tree_producer(k,sites):
 func tree_state(k,sites,queued={}):
  var d=db.types[k]
  var lock=g.state.locks.get(k,"")
+ if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return ["Unavailable","Local Standard Solo/Watch only."]
  # A later starting era can grant tier flags even on a banned unit line.
  if lock.begins_with("Unavailable"):return ["Unavailable",lock]
  if queued.has(k) and d.get("tech",false):return ["Queued",""]

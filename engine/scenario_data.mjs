@@ -7,7 +7,7 @@ import {civs} from './civs.mjs'
 import {POPS,MINUTES,VICTORIES,encode as encodeRoom,roomToken,ROOM_TITLE_LIMIT} from './lobby.mjs'
 import {canonicalTriggers} from './scenario_triggers.mjs'
 
-export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2, VERSION3=3, VERSION4=4
+export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2, VERSION3=3, VERSION4=4, VERSION5=5
 export const MAX_BYTES=512*1024,MAX_RUNS=16384,MAX_CELLS=65536,MAX_RESOURCES=2048,MAX_REMOVALS=4096,MAX_SITES=1024,MAX_UNITS=4096,MAX_BERTHS=1024
 export const MAP_KEYS=Object.freeze(['sapphire-coast','pine-inlet','sunset-basin','great-desert','desert-oasis','dune-sea','islands','team-islands','four-lakes','ring-basin','crossroads','heartland','river-valley','alpine-pass'])
 export const SIZE_KEYS=Object.freeze(['small','medium','large','huge','vast','colossal'])
@@ -79,8 +79,9 @@ export function civKey(id){
  if(id<builtIn&&!BUILTIN_KEYS[id])fail('Civilization is not available in scenario version 1.')
  return id<builtIn?'builtin:'+BUILTIN_KEYS[id]:'custom:'+civs[id-builtIn].key
 }
-export function canonicalScenarioTriggers(input,seats){
- const checked=canonicalTriggers(input,seats)
+export function canonicalScenarioTriggers(input,seats,version=VERSION4,n=null){
+ if(![VERSION2,VERSION3,VERSION4,VERSION5].includes(version))fail('Unsupported scenario trigger context version.')
+ const checked=canonicalTriggers(input,seats,{allowRegions:version===VERSION5,mapEdge:n})
  noDuplicateKeys(input)
  return checked
 }
@@ -98,8 +99,8 @@ export function canonicalScenario(input){
  }
  if(!plain(raw))fail('Scenario must be a JSON object.')
  if(raw.format!==FORMAT)fail('Not an Age of Nukes scenario.')
- if(![VERSION,VERSION2,VERSION3,VERSION4].includes(raw.version))fail('Unsupported scenario version.')
- const v2=raw.version>=VERSION2,v3=raw.version>=VERSION3,v4=raw.version===VERSION4
+ if(![VERSION,VERSION2,VERSION3,VERSION4,VERSION5].includes(raw.version))fail('Unsupported scenario version.')
+ const v2=raw.version>=VERSION2,v3=raw.version>=VERSION3,v4=raw.version>=VERSION4
  keys(raw,['format','version','name','template','rules','seats','terrain','resources',...v2?['description','tags','removals','sites','units','triggers']:[],...v4?['berths']:[]],'Scenario')
  const name=textOK(raw.name,80,'scenario name')
  let metadata={}
@@ -204,7 +205,7 @@ export function canonicalScenario(input){
    }).sort((a,b)=>a[0]-b[0]||a[3]-b[3]||a[2]-b[2])
   }
   const sites=placement(raw.sites,v4?V4_SITES:v3?ROSTER_SITES:CIVILIAN_SITES,MAX_SITES,'site'),units=placement(raw.units,v4?V4_UNITS:v3?ROSTER_UNITS:CIVILIAN_UNITS,MAX_UNITS,'unit')
-  const triggers=raw.triggers===null?null:canonicalScenarioTriggers(JSON.stringify(raw.triggers),seats.length).document
+  const triggers=raw.triggers===null?null:canonicalScenarioTriggers(JSON.stringify(raw.triggers),seats.length,raw.version,n).document
   authored={removals,sites,units,triggers}
   if(v4){
    if(!Array.isArray(raw.berths)||raw.berths.length>MAX_BERTHS)fail('Too many authored facility berth rows.')
@@ -295,11 +296,11 @@ export function readScenarioTitle(title,build,civMark=''){
  if(end<0||!(/^[A-Za-z0-9_-]{27}$/).test(prefix)||Buffer.from(prefix,'base64url').length!==20||Buffer.from(prefix,'base64url').toString('base64url')!==prefix||!name||name.trim()!==name)return null
  return {prefix,name}
 }
-export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2,VERSION3,VERSION4],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
+export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2,VERSION3,VERSION4,VERSION5],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
 export function announcedHash(chat,prefix,version=VERSION){
  const hashes=new Set()
  for(const line of Array.isArray(chat)?chat:[]){
-  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([1234]) ([a-f0-9]{64})$/)
+  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([12345]) ([a-f0-9]{64})$/)
   if(m&&Number(m[1])===version&&hashPrefix(m[2])===prefix)hashes.add(m[2])
  }
  if(hashes.size>1)fail('Conflicting full scenario digests were announced. Rehost the room.')

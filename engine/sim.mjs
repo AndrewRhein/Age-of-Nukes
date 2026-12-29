@@ -11,6 +11,7 @@ import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
+import {municipalRoom,municipalLabor,municipalRepair} from './municipal.mjs'
 import * as invoker from './invocation.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
@@ -24,7 +25,7 @@ import * as air from './airfields.mjs'
 import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
-import {prepareRanks,marchRank,dressRanks,SPACING as SQUAD_SPACING} from './ranks.mjs'
+import {fitSquad,prepareRanks,marchRank,dressRanks,SPACING as SQUAD_SPACING} from './ranks.mjs'
 import {passing,STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
@@ -36,7 +37,7 @@ import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from 
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
 import {buildHousing} from './housing_planner.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
-import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather} from './economy.mjs'
+import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
@@ -86,8 +87,9 @@ function yieldsTo(unit,other,tick){
 // tiles, and how far apart soldiers stand in a squad's block.
 const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1
 export {SQUAD_LEASH}
-// Hand off to individual firing positions this far outside weapon range.
-const FIRING_APPROACH=5
+// Let a compact squad finish the turn before it spreads out to fire.
+// Mixed orders need an earlier handoff for their wider formation.
+const firingApproach=(p,u)=>spec(p,u.k).range+(u.march?.ranked?2:5)
 const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
@@ -315,7 +317,8 @@ export class World{
  // Match setup screen options, applied after the opening is built.
  options(room){
   const more=plenty[room.resources]??1
-  // The fourth choice is Modern Day with every technology already known.
+  // The fourth choice grants the standard technology tree; special local
+  // Municipal Works studies still require their ordinary paid research.
   const globalStart=clamp(room.era|0,0,3)
   const overrides=room.scenario?room.scenario.seats.map(s=>s.era??-1):localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
   for(const p of this.players){
@@ -330,7 +333,7 @@ export class World{
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
    }
    if(start===3){
-    for(const d of Object.values(types))if(d.tech&&!d.line&&offered(p.civ,d.k))p.tech[d.k]=true
+    for(const d of Object.values(types))if(d.tech&&!d.line&&!d.municipal&&!d.freightResearch&&offered(p.civ,d.k))p.tech[d.k]=true
     this.oilDirty=true
    }
   }
@@ -574,7 +577,7 @@ export class World{
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
- orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');return list.filter(k=>!p.tech[k]&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
+ orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');if(a.k==='townCenter'&&a.hp>0&&!a.plan&&invoker.localInvoker(this,p))list.push('prophet');return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){
   const list=[...new Set(c.ids)].map(id=>this.ids[id]).filter(a=>a&&!a.inside&&!a.support&&a.k!=='fpv'&&a.i===i&&a.hp>0)
@@ -734,6 +737,10 @@ export class World{
     // A soldier already shooting at a foot soldier's range may stand a
     // little wider, so the rear ranks can get their shots in.
     if(far<=SQUAD_FIGHT&&t?.hp>0&&t.i!==a.i&&this.gap(a,t)<=types[a.k].range+.5)return
+    // When chasing the same mobile contact, a trailing rifleman is
+    // already closing on the squad. A fixed regroup order would send
+    // him back to where his squad used to be on every other tick.
+    if(a.job==='attack'&&t===focus&&t?.move&&(a.x-cx)*(t.x-cx)+(a.y-cy)*(t.y-cy)<0)return
     // On an attack-move, a soldier still marching to its place in the
     // block is not straying; the march keeps the squad together.
     if(a.job==='advance'&&(!(t?.hp>0)||far<=SQUAD_FIGHT||Math.hypot(a.x-mid.x,a.y-mid.y)<=SQUAD_REJOIN)&&a.dest&&Math.hypot(a.dest.x-dx,a.dest.y-dy)<=SQUAD_LEASH)return
@@ -776,7 +783,10 @@ export class World{
   const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
   const plan=this.squadSlots(group,x,y,shape,origin,facing)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
   if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
-  else fit(plan,x,y,N)
+  else{
+   fit(plan,x,y,N)
+   if(c.kind==='go'&&group.length>1&&group[0].sq&&group.every(u=>u.sq===group[0].sq))fitSquad(this,plan,N)
+  }
   return plan
  }
  // Each squad in an order stands as one tight block, and the group's
@@ -854,6 +864,7 @@ export class World{
   return
  }
  if(kind==='powerbook')return influence.act(this,p,k)
+ if(kind==='assignIdle')return assignIdle(this,p,units,k,c.target)
  if(!a)return;
  if(kind==='up'&&invoker.isOrder(k))return units.length===1&&invoker.invoke(this,p,a,k,c)
  if(kind==='go'||kind==='stop')for(const u of units)if(u.invocation?.cast)invoker.cancel(this,u)
@@ -992,7 +1003,7 @@ export class World{
    // Rifle squads use formation slots on the way to a designated target.
    // Keep their distance field separate from vehicle and siege orders.
    const pursuit=!mode&&tar&&this.hostile(i,tar.i)&&group.length>1&&group.some(u=>u.sq)?
-    {x:tar.x,y:tar.y,rx:0,ry:0,pursuit:true}:null
+    {x:tar.x,y:tar.y,rx:0,ry:0,pursuit:true,ranked:squad}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
    // Boarding: the nearest units fill the clicked transport and the rest
@@ -1166,7 +1177,7 @@ export class World{
    if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
    this.order(u,v.x,v.y,o,v.attack);u.march=v.march
    if(v.offset){
-    if(u.job!=='attack'||this.gap(u,o)<=types[u.k].range+FIRING_APPROACH)u.march=null
+    if(u.job!=='attack'||this.gap(u,o)<=firingApproach(this.players[u.i],u))u.march=null
     else{
      u.dest.offset=v.offset
      u.dest.x=clamp(v.march.x+v.offset.x,1,N-1);u.dest.y=clamp(v.march.y+v.offset.y,1,N-1)
@@ -1696,10 +1707,10 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o))));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
- else o.hp=Math.min(o.max,o.hp+4);
+ else o.hp=Math.min(o.max,o.hp+municipalRepair(this,p,u,o));
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  if(o.r===1&&!felled(o))this.layoutChanged()
@@ -1720,14 +1731,16 @@ export class World{
  // last few tiles, where each rifleman needs its own firing position.
  advanceSquad(u,target,reach){
   const march=u.march,spot=u.dest
-  if(this.gap(u,target)>types[u.k].range+FIRING_APPROACH){
+  if(this.gap(u,target)>firingApproach(this.players[u.i],u)){
    // Refresh one shared field after a mobile target moves a few tiles.
    if(dist(march,target)>3){
-    march.x=target.x;march.y=target.y;march.land=null
+    march.x=target.x;march.y=target.y;march.land=null;march.progress=null
    }
    const x=clamp(march.x+spot.offset.x,1,N-1),y=clamp(march.y+spot.offset.y,1,N-1)
    if(spot.x!==x||spot.y!==y){
+    // The rank translation and lane check used the old target position.
     spot.x=x;spot.y=y;u.path=null;u.approach=null
+    u.rankStep=null;u.laneCheck=null
    }
    if(this.moveTo(u,spot))return true
   }
@@ -1811,6 +1824,7 @@ export class World{
  let p=this.players[u.i],d=spec(p,u.k);u.move=false;if(u.cd)u.cd--;
  if(u.invocation&&invoker.tickUnit(this,u))return
  if(u.invocationHushUntil&&u.invocationHushUntil<=this.tick)delete u.invocationHushUntil
+ if(u.invocationTideUntil&&!invoker.tideActive(this,u))delete u.invocationTideUntil
  if(u.inside)return
  if(u.support)return frontier.flyStrike(this,u,d)
  if(u.job==='hunt')return frontier.hunt(this,u,d)
@@ -1830,6 +1844,7 @@ export class World{
  if(u.district)districts.tick(this,u)
  if(u.depotAnnex)annex.tick(this,u)
  if(u.sanctuaryCharter)invoker.tickCharter(this,u)
+ if(u.sanctuaryArchive)invoker.tickArchive(this,u)
  if(u.k==='gate'){
   if(!u.locked)for(const a of this.nearby(u,1.5+GATE/2))if(this.allied(a.i,u.i)&&!a.b&&a.hp>0&&!a.inside&&!types[a.k].air&&!types[a.k].sea&&this.gap(a,u)<1.15){
    u.openUntil=this.tick+6;break
@@ -1840,7 +1855,7 @@ export class World{
  }
 
  // God mode finishes the current order on its first step.
- if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k))<=0){
+ if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
  const k=u.q[0].k
  if(!types[k].tech&&!(types[k].squad?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
  u.q.shift()
@@ -1917,6 +1932,7 @@ export class World{
  if(u.job==='drop'){transport.dropStep(this,u);return}
  if(u.job==='mine'){mines.lay(this,u);return}
  if(u.job==='fish'){
+  if(u.k==='fishing'&&invoker.tideActive(this,u)&&this.tick%2===1)return
   if(++u.busy===10){p.stock[0]+=2;p.record.income+=2;this.results?.earn(p.id,0,2);prosperity.earn(this,p.id,2);u.busy=0}
   return
  }
@@ -2158,7 +2174,7 @@ export class World{
   if(!contested&&side>=0&&++h.held>=h.goal)
    this.win=live.find(p=>this.alliance[p.id]===side).id
  }
- ai(p){commandBase(this,p)}
+ ai(p){commandBase(this,p);influence.aidComputer(this,p)}
  step(){
  if(this.win!==-1)return;
  if(N!==this.n)useSize(this.n)

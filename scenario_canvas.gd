@@ -1,6 +1,7 @@
 extends Control
 # Editor-only overhead map. The validated renderer bytes remain authoritative;
 # local brush edits are immediately tinted until the next service preview.
+const Shapes=preload("res://scenario_shapes.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const GOLD=Color("edc889")
 const LAND=Color("587c46")
@@ -18,6 +19,7 @@ var removable_texture:ImageTexture
 var authored_sites=[]
 var authored_units=[]
 var authored_berths=[]
+var authored_regions=[]
 var actual_sites={}
 var actual_units={}
 var oil_fields=[]
@@ -29,6 +31,13 @@ var tex_revision=-1
 var zoom=1.
 var pan=Vector2.ZERO
 var dragging=false
+var shape_dragging=false
+var shape_start=Vector2i(-1,-1)
+var shape_end=Vector2i(-1,-1)
+var shape_capture=[]
+var shape_guide={}
+var region_dragging=false
+var region_start=Vector2i.ZERO
 var panning=false
 var last=Vector2i(-1,-1)
 var hover_tile=Vector2i(-1,-1)
@@ -41,6 +50,36 @@ func _init(owner):
  clip_contents=true
  texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  mouse_default_cursor_shape=Control.CURSOR_CROSS
+func _ready():mouse_exited.connect(func():if shape_dragging:cancel_shape(true))
+func shape_signature():
+ return [model.revision,editor.validated.get("hash",""),editor.geometry(),editor.shape_tool,editor.shape_brush(),editor.brush_size]
+func begin_shape(tile):
+ if not editor.can_shape() or not model.in_bounds(tile):return
+ shape_dragging=true;shape_start=tile;shape_end=Vector2i(-1,-1);shape_capture=shape_signature()
+ update_shape(tile)
+ editor.set_notice("Shape preview only · requested tiles; protected tiles skipped. Release inside map; Esc cancels.",GOLD)
+func update_shape(tile):
+ if not shape_dragging or tile==shape_end:return
+ shape_end=tile
+ shape_guide=Shapes.geometry(shape_capture[3],shape_start,tile,shape_capture[5],model.n) if Rect2(Vector2.ZERO,size).has_point(cursor) else {}
+ queue_redraw()
+func cancel_shape(announce=false):
+ if not shape_dragging:return false
+ shape_dragging=false;shape_capture=[];shape_guide={};shape_start=Vector2i(-1,-1);shape_end=Vector2i(-1,-1)
+ if announce:editor.set_notice("Shape canceled. No tiles changed.",GOLD)
+ queue_redraw();return true
+func release_shape(tile):
+ if not shape_dragging:return
+ var current=editor.can_shape() and shape_capture==shape_signature()
+ var inside=Rect2(Vector2.ZERO,size).has_point(cursor) and model.in_bounds(tile)
+ var start_tile=shape_start;var capture=shape_capture.duplicate()
+ cancel_shape()
+ if not current or not inside:
+  editor.set_notice("Shape canceled: map revision or endpoint changed. No tiles changed.",Color("ff7768"));return
+ var changed=model.apply_shape(capture[3],start_tile,tile,capture[4],capture[5])
+ editor.stroke_complete(changed)
+ dirty_overlay=true;update_overlay();queue_redraw()
+ if not changed and model.error.is_empty() and model.blocked_points.is_empty():editor.set_notice("Shape contains no new terrain changes.",GOLD)
 func rect_map():
  var side=maxf(1.,minf(size.x-28.,size.y-28.))*zoom
  return Rect2((size-Vector2.ONE*side)*.5+pan,Vector2.ONE*side)
@@ -57,18 +96,19 @@ func clamp_pan():
  var limit=Vector2(maxf(0.,(side+size.x)*.5-80.),maxf(0.,(side+size.y)*.5-80.))
  pan=pan.clamp(-limit,limit)
 func zoom_by(factor,point):
+ cancel_shape(true)
  var before=rect_map()
  var uv=(point-before.position)/before.size
  zoom=clampf(zoom*factor,1.,20.)
  var after=rect_map()
  pan+=point-(after.position+uv*after.size)
  clamp_pan();queue_redraw()
-func fit():zoom=1.;pan=Vector2.ZERO;queue_redraw()
+func fit():cancel_shape();zoom=1.;pan=Vector2.ZERO;queue_redraw()
 func color_for(brush):
  return LAND if brush=="land" else WATER if brush=="water" else DEEP if brush=="deep-water" else Color.TRANSPARENT
 func load_preview(packet,bytes):
  raw=bytes;nodes=packet.get("nodes",[]);bases=packet.get("bases",[])
- authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);oil_fields=packet.get("oilFields",[])
+ authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);authored_regions=packet.get("authoredRegions",[]);oil_fields=packet.get("oilFields",[])
  actual_sites=index_actual(authored_sites);actual_units=index_actual(authored_units)
  var edge=int(packet.n)
  var pixels=PackedByteArray();pixels.resize(edge*edge*3)
@@ -141,6 +181,8 @@ func _draw():
   if mask:draw_texture_rect_region(mask,visible,src)
  draw_rect(visible,Color("7e8f8f"),false,1.)
  var pitch=r.size.x/model.n
+ if editor.region_active():draw_region_guides(r,pitch)
+ elif model.v5() and editor.is_valid():draw_named_regions(r,pitch)
  if grid and pitch>=7.:
   var x0=clampi(floori(-r.position.x/pitch),0,model.n)
   var x1=clampi(ceili((size.x-r.position.x)/pitch),0,model.n)
@@ -159,11 +201,26 @@ func _draw():
   var text=str(i+1);var width=FACE.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
   draw_string(FACE,p+Vector2(-width*.5,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("071018"))
  if model.v2():draw_authored(r,pitch)
- if model.in_bounds(hover_tile) and editor.can_click_map():draw_click_intent(r,pitch)
+ if shape_dragging:draw_shape_guides(r,pitch)
+ elif model.in_bounds(hover_tile) and editor.can_click_map():draw_click_intent(r,pitch)
  elif model.in_bounds(hover_tile) and editor.can_paint():
-  var d=1 if editor.fill_mode else editor.brush_size
+  var d=1 if editor.fill_mode or editor.shape_tool in ["rectangle","outline"] else editor.brush_size
   var p=point_at(hover_tile)-Vector2.ONE*pitch*d*.5
   draw_rect(Rect2(p,Vector2.ONE*pitch*d).intersection(Rect2(Vector2.ZERO,size)),Color(1,.95,.7,.9) if model.paint_allowed(hover_tile,editor.active_brush()) else Color("ff7768"),false,maxf(1.,minf(2.,pitch*.4)))
+func draw_shape_guides(r,pitch):
+ var viewport=Rect2(Vector2.ZERO,size)
+ if shape_guide.is_empty():
+  draw_string(FACE,Vector2(12,28),"Release inside the map · outside cancels",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("ff7768"));return
+ var color=Color("c7eae3") if shape_capture[4]=="erase-terrain" else Color("a9def4") if shape_capture[4]!="land" else Color("d0e8a7")
+ for span in shape_guide.spans:
+  var row=Rect2(r.position+Vector2(span.y,span.x)*pitch,Vector2(span.z-span.y+1,1)*pitch).intersection(viewport)
+  if row.size.x>0 and row.size.y>0:draw_rect(row,Color(color,.22))
+ var bounds:Rect2i=shape_guide.bounds
+ var screen=Rect2(r.position+Vector2(bounds.position)*pitch,Vector2(bounds.size)*pitch).intersection(viewport)
+ if screen.size.x>0 and screen.size.y>0:draw_rect(screen,color,false,2.)
+ var title="%s • %d × %d bounds • %d requested tiles"%[str(shape_capture[3]).capitalize(),bounds.size.x,bounds.size.y,shape_guide.count]
+ var panel_w=minf(size.x-14.,FACE.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+20.)
+ draw_rect(Rect2(7,7,panel_w,31),Color("0d2631"));draw_string(FACE,Vector2(15,28),title,HORIZONTAL_ALIGNMENT_LEFT,panel_w-15.,14,color)
 # Index preview positions once, not once per object on every hover/redraw.
 func index_actual(rows):
  var out={}
@@ -255,10 +312,40 @@ func draw_click_intent(r,pitch):
   if model.v4() and editor.asset_layer=="site" and editor.asset_turn%2:dims=Vector2(dims.y,dims.x)
   dims=dims.max(Vector2.ONE*7.)
   draw_rect(Rect2(p-dims*.5,dims).intersection(Rect2(Vector2.ZERO,size)),Color("ff7768") if editor.asset_erase else editor.seat_color(editor.asset_seat),false,2.)
+func draw_named_regions(r,pitch):
+ for region in authored_regions:
+  if not region is Dictionary:continue
+  var area=Rect2i(int(region.get("x",-1)),int(region.get("y",-1)),int(region.get("width",0)),int(region.get("height",0)))
+  if not Rect2i(0,0,model.n,model.n).encloses(area) or area.size.x<=0 or area.size.y<=0:continue
+  region_outline(area,r,pitch,Color("b5a1e8"),str(region.get("name","")).left(36))
+func region_outline(rect,r,pitch,color,label_text):
+ if rect.size.x<=0 or rect.size.y<=0:return
+ var screen=Rect2(r.position+Vector2(rect.position)*pitch,Vector2(rect.size)*pitch)
+ var visible=screen.intersection(Rect2(Vector2.ZERO,size))
+ if visible.size.x<=0 or visible.size.y<=0:return
+ draw_rect(visible,Color(color,.13));draw_rect(visible,color,false,2.)
+ if Rect2(Vector2.ZERO,size).has_point(screen.position):
+  draw_string(FACE,screen.position+Vector2(4,14),label_text,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
+func draw_region_guides(r,pitch):
+ var panel=editor.region_panel
+ if not is_instance_valid(panel):return
+ var map=Rect2i(0,0,model.n,model.n)
+ var source=panel.source
+ if region_dragging:
+  var corner=Vector2i(mini(region_start.x,hover_tile.x),mini(region_start.y,hover_tile.y))
+  var other=Vector2i(maxi(region_start.x,hover_tile.x),maxi(region_start.y,hover_tile.y))
+  source=Rect2i(corner,other-corner+Vector2i.ONE)
+ if panel.has_source or region_dragging:
+  region_outline(source,r,pitch,Color("6ddfd7") if map.encloses(source) else Color("ff7768"),"SOURCE %d×%d"%[source.size.x,source.size.y])
+ if panel.has_source and (panel.has_target or editor.region_pick_mode=="destination"):
+  var destination=panel.destination_rect()
+  if editor.region_pick_mode=="destination" and model.in_bounds(hover_tile):destination.position=hover_tile
+  region_outline(destination,r,pitch,GOLD if map.encloses(destination) else Color("ff7768"),"TARGET %d×%d"%[destination.size.x,destination.size.y])
 func _gui_input(e):
  if e is InputEventMouseMotion:
   cursor=e.position;hover_tile=tile_at(cursor)
   if panning:pan+=e.relative;clamp_pan()
+  elif shape_dragging:update_shape(hover_tile)
   elif dragging and model.in_bounds(hover_tile):
    model.line(last if model.in_bounds(last) else hover_tile,hover_tile,editor.active_brush(),editor.brush_size,editor.stock)
    last=hover_tile;dirty_overlay=true;update_overlay()
@@ -268,9 +355,20 @@ func _gui_input(e):
  cursor=e.position;hover_tile=tile_at(cursor)
  if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and e.pressed:
   zoom_by(1.25 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .8,cursor)
- elif e.button_index in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_RIGHT]:panning=e.pressed
+ elif e.button_index in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_RIGHT]:
+  if e.pressed:cancel_shape(true)
+  panning=e.pressed
  elif e.button_index==MOUSE_BUTTON_LEFT:
-  if e.pressed and editor.can_click_map() and model.in_bounds(hover_tile):editor.map_click(hover_tile)
+  if e.pressed and editor.region_can_pick() and model.in_bounds(hover_tile):
+   if editor.region_pick_mode=="source":region_dragging=true;region_start=hover_tile
+   else:editor.region_select_target(hover_tile)
+  elif not e.pressed and region_dragging:
+   region_dragging=false
+   if model.in_bounds(hover_tile):editor.region_select_source(region_start,hover_tile)
+   else:editor.set_notice("Source rectangle must remain fully on the map. Nothing changed.",Color("ff7768"))
+  elif not e.pressed and shape_dragging:release_shape(hover_tile)
+  elif e.pressed and editor.can_shape() and model.in_bounds(hover_tile):begin_shape(hover_tile)
+  elif e.pressed and editor.can_click_map() and model.in_bounds(hover_tile):editor.map_click(hover_tile)
   elif e.pressed and editor.can_paint() and model.in_bounds(hover_tile):
    if editor.active_brush() in ["erase-site","erase-unit"]:
     var at=authored_at(hover_tile,"site" if editor.active_brush()=="erase-site" else "unit")
@@ -288,5 +386,7 @@ func _gui_input(e):
    var ok=model.finish_stroke();editor.stroke_complete(ok);dirty_overlay=true;update_overlay()
  editor.cursor_feedback(hover_tile);queue_redraw();accept_event()
 func finish_gesture():
+ cancel_shape()
+ region_dragging=false
  if dragging:dragging=false;var ok=model.finish_stroke();editor.stroke_complete(ok);dirty_overlay=true;update_overlay();queue_redraw()
  panning=false

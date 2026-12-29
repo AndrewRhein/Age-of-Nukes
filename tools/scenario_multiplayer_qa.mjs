@@ -13,6 +13,8 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
 import {resolve,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {deserialize,serialize} from 'node:v8'
+import {registerV5Cases} from './scenario_v5_peer_cases.mjs'
+import {registerConfiguredTemplateCase} from './scenario_template_config_peer_case.mjs'
 
 const backend=resolve(process.argv[2]||fileURLToPath(new URL('..',import.meta.url)))
 const engine=name=>import(pathToFileURL(join(backend,'engine',name+'.mjs')).href)
@@ -106,6 +108,7 @@ function fakeRelay({maxCap=8,chatLines=30}={}){
      if(seat===1&&orderMode==='wrongVersion'&&c.kind==='setup')c.what=c.what.replace('!scenario-v2 ','!scenario-v1 ')
      if(seat===1&&orderMode==='wrongV3Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v3 ','!scenario-v2 ')
      if(seat===1&&orderMode==='wrongV4Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v4 ','!scenario-v3 ')
+     if(seat===1&&orderMode==='wrongV5Version'&&c.kind==='setup')c.what=c.what.replace('!scenario-v5 ','!scenario-v4 ')
      if(seat===1&&orderMode==='ordinarySetup'&&c.kind==='setup')c.what=encodeRoom({map:3,seats:[{civ:0},{civ:1}]})
      if(seat===1&&orderMode==='wrongCiv'&&c.kind==='pick')c.what='8'
      order(r,seat,c)
@@ -618,6 +621,7 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
    assert.deepEqual(reference.authoredBerths.map(u=>u.slice(0,4)),s.berths,'Actual native V4 ready facility placements absent in backend preview')
    assert(reference.authoredBerths.every(u=>['inside-ready','at-helipad'].includes(u[7])))
   }
+  if(s.version>=5)assert.deepEqual(reference.authoredRegions,s.triggers?.version===3?s.triggers.regions:[],'Actual native named regions missing from canonical preview')
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
   await awaitConfirmations(r)
@@ -648,6 +652,12 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
     assert(reports[0].scenarioObjectives.objectives.some(o=>o.id==='arrival'&&o.completedAt===1))
     for(const v of reports)assert(v.scenarioObjectives.objectives.some(o=>o.id==='done'&&o.completedAt===5))
    }
+  }
+  if(s.version===5&&s.triggers?.objectives.some(o=>o.id==='native_dwell')){
+   const host=await first(p.host,v=>v.scenarioObjectives?.objectives.some(o=>o.id==='native_dwell'&&o.completedAt!==null),'V5 native dwell completion')
+   assert(host.scenarioObjectives.objectives.some(o=>o.id==='native_dwell'&&o.completedAt===10))
+   const guest=await first(p.guest,v=>v.tick>=15&&v.scenarioObjectives,'V5 native private scope')
+   assert(!guest.scenarioObjectives.objectives.some(o=>o.id==='native_dwell'))
   }
   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'native host digest'),first(p.guest,v=>v.digest&&v.at===80,'native guest digest')])
   assert.equal(da.digest,db.digest)
@@ -925,7 +935,9 @@ const verifySavedV4=world=>{
 }
 if(only.startsWith('v4-')){
  await runCase('v4-facility-rejoin',async()=>{
-  const p=await pair({digestAt:350})
+  const frozen=process.env.AON_SCENARIO_V4_BACKEND
+  const p=await pair({digestAt:350,...frozen?{guestBackend:resolve(frozen)}:{}})
+  if(frozen)console.log('  Cross-build V4 actual guest from frozen backend:',resolve(frozen))
   try{
    const s=scenarioV4(),expected=canonicalScenario(s)
    const reference=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'V4 actual authoring preview')
@@ -1009,8 +1021,14 @@ if(only.startsWith('v4-')){
  })
 }
 
+if(only==='configured-template-peers')await registerConfiguredTemplateCase({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,launchMatch,awaitConfirmations,confirmations,initFor,first,ok,no})
+
+if(only.startsWith('v5-'))await registerV5Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no,legacyFixtures:[[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4]]})
+
 await runCase('ordinary-room',async()=>{
- const p=await pair({digestAt:80})
+ const frozen=process.env.AON_ORDINARY_PEER_BACKEND
+ const p=await pair({digestAt:80,...frozen?{guestBackend:resolve(frozen)}:{}})
+ if(frozen)console.log('  Cross-build ordinary actual guest from same-protocol frozen backend:',resolve(frozen))
  try{
   const options={title:'Normal QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
   const made=await p.host.ordinary('create',options)
@@ -1034,6 +1052,21 @@ await runCase('ordinary-room',async()=>{
   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'ordinary host digest'),first(p.guest,v=>v.digest&&v.at===80,'ordinary guest digest')])
   assert.equal(da.digest,db.digest,'Ordinary room lockstep regressed')
   console.log('  matching actual ordinary-room digest tick80',da.digest)
+ }finally{await dispose(p)}
+})
+
+if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',async()=>{
+ const frozen=process.env.AON_SCENARIO_V4_BACKEND;assert(frozen,'Set frozen scenario core checkout')
+ const p=await pair({guestBackend:resolve(frozen)})
+ try{
+  const options={title:'New normal QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+  const opened=await p.host.ordinary('create',options)
+  assert(opened.lobby&&!opened.error)
+  const code=opened.lobby.room.code,r=p.relay.scene()
+  assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0,'Old ordinary backend listed a new ordinary room')
+  assert((await p.guest.ordinary('join',{code})).error,'Old ordinary backend joined a new ordinary room')
+  assert.equal(r.members.length,1)
+  console.log('  Frozen scenario-core ordinary 2937 bridge rejects deeper ordinary 2938 room')
  }finally{await dispose(p)}
 })
 

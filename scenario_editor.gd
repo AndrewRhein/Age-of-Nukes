@@ -2,6 +2,7 @@ extends Control
 # Native authoring screen. All world/relay authority stays in the match
 # service; local drafts are bounded data and explicitly validated before use.
 const Draft=preload("res://scenario_draft.gd")
+const Shapes=preload("res://scenario_shapes.gd")
 const Canvas=preload("res://scenario_canvas.gd")
 const Players=preload("res://scenario_players.gd")
 const Library=preload("res://scenario_library.gd")
@@ -10,6 +11,9 @@ const Triggers=preload("res://scenario_triggers_editor.gd")
 const Objects=preload("res://scenario_objects.gd")
 const Batch=preload("res://scenario_batch.gd")
 const Templates=preload("res://scenario_templates.gd")
+const Region=preload("res://scenario_region.gd")
+const Playability=preload("res://scenario_playability.gd")
+const Compare=preload("res://scenario_compare_panel.gd")
 const GOLD=Color("edc889")
 const LIGHT=Color("e4edea")
 const MUTED=Color("a2b7bf")
@@ -26,6 +30,9 @@ var brush="land"
 var brush_size=3
 var stock=1000
 var fill_mode=false
+var shape_tool="freehand"
+var shape_picker:OptionButton
+var shape_hint:Label
 var tab=0
 var paint_mode=0 # 0 terrain/resources; 1 authored civilian placements (V2)
 var erase_layer="erase"
@@ -52,8 +59,26 @@ var map_setup_panel:Control
 var trigger_panel:Control
 var batch_panel:Control
 var template_panel:Control
+var compare_panel:Control
+var compare_open_button:Button
+var lint_overlay:ColorRect
+var lint_shell:Panel
+var lint_panel:Control
+var lint_close:Button
+var lint_title:Label
+var lint_request=0
+var lint_revision=-1
+var lint_hash=""
+var lint_report={}
+var lint_error=""
+var lint_strict=false
 var batch_candidate={}
 var template_candidate={}
+var region_panel:Control
+var region_pick_mode=""
+var region_candidate={}
+var region_stats_key=[]
+var region_stats={}
 var version_button:Button
 var version_menu:PopupMenu
 var play_seat=0
@@ -104,6 +129,7 @@ var notice="Choose a template, then paint the terrain and add resource nodes."
 var notice_color=MUTED
 var validated={}
 var saved_hash=""
+var saved_canonical=""
 var requested_geometry=[]
 var preview_geometry=[]
 var preview_due=.1
@@ -216,6 +242,7 @@ func arrange():
  put(status_box,16,h-102,w-32,46)
  var bw=(w-32-(footer.size()-1)*7.)/footer.size()
  for i in footer.size():put(footer[i],16+i*(bw+7.),h-48,bw,38)
+ arrange_playability()
  queue_redraw();map_canvas.queue_redraw()
 func _draw():draw_rect(Rect2(Vector2.ZERO,size),Color("0b1822"))
 func _process(dt):
@@ -237,9 +264,14 @@ func _process(dt):
    if id==room_pending:room_pending=0;set_notice("Scenario room request timed out. Try again.",WARN)
    if id==catalog_request:catalog_request=0;catalog_notice="Catalog timed out. Retry the object palette.";refresh_object_panel()
    if id==launch_pending:clear_playtest_request();set_notice("Playtest did not start. Retry after checking validation.",WARN)
+   if req.kind=="region_preview" and region_active() and region_panel.get_instance_id()==int(req.get("panel_id",-1)):region_panel.reject(int(req.local_revision),"Region preview timed out. Draft unchanged.")
+   if req.kind=="lint" and id==lint_request and is_instance_valid(lint_panel) and lint_panel.get_instance_id()==int(req.get("panel_id",-1)):
+    lint_request=0;lint_error="Playability Check timed out. Refresh to retry.";lint_strict=false;refresh_playability()
    if req.kind=="batch_preview" and is_instance_valid(batch_panel) and batch_panel.get_instance_id()==int(req.get("panel_id",-1)):batch_panel.reject(int(req.local_revision),"Preview timed out. Current draft unchanged.")
    if req.kind=="templates" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.set_notice("Template catalog timed out. Reopen to retry.",WARN)
-   if req.kind=="template_preview" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject(str(req.template_id),int(req.local_revision),"Preview timed out. Current draft unchanged.")
+   if req.kind=="revision_compare" and is_instance_valid(compare_panel) and compare_panel.get_instance_id()==int(req.get("panel_id",-1)):compare_panel.reject(int(req.local_revision),"Comparison timed out. Current draft unchanged.")
+   if req.kind=="template_options" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject_options(str(req.template_id),int(req.local_revision),"Settings request timed out. Current draft unchanged.")
+   if req.kind in ["template_preview","template_configure"] and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject(str(req.template_id),int(req.local_revision),"Preview timed out. Current draft unchanged.")
    if req.kind=="trigger_validate" and is_instance_valid(trigger_panel) and trigger_panel.get_instance_id()==int(req.get("panel_id",-1)):trigger_panel.reject_validation(int(req.trigger_local),"Validation timed out. Retry the exact JSON.")
  if playtest_hash!="" and now>playtest_expires:
   clear_playtest_request()
@@ -265,7 +297,7 @@ func select_tab(i,refresh_rooms=true):
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
- player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;object_panel=null
+ player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;object_panel=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
 func body(text):
@@ -292,8 +324,18 @@ func build_sidebar():
     var modes=HBoxContainer.new();sidebar_items.add_child(modes)
     for i in 2:
      var mode_button=make_button(modes,["Terrain / nodes","Object palette" if model.v3() else "Civilian assets"][i],set_paint_mode.bind(i));mode_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;mode_button.custom_minimum_size.y=32;mode_button.toggle_mode=true;mode_button.set_pressed_no_signal(paint_mode==i)
-    if paint_mode==1:build_asset_tools();return
-   else:paint_mode=0
+   elif paint_mode==1:paint_mode=0
+   if paint_mode==2:
+    side_button("Back to terrain paint",set_paint_mode.bind(0))
+    build_region_tools();return
+   side_button("Region copy & transform…",set_paint_mode.bind(2))
+   if paint_mode==1:build_asset_tools();return
+   subsection("Draw shape")
+   shape_picker=OptionButton.new();shape_picker.name="TerrainShapePicker";shape_picker.fit_to_longest_item=false;shape_picker.custom_minimum_size.y=31;sidebar_items.add_child(shape_picker)
+   for label_text in ["Freehand (B)","Straight line (L)","Filled rectangle (R)","Rectangle outline (O)"]:shape_picker.add_item(label_text)
+   shape_picker.select(Shapes.MODES.find(shape_tool));shape_picker.item_selected.connect(func(i):set_shape(Shapes.MODES[i]))
+   shape_picker.tooltip_text="Terrain only: drag an exact shape; release applies one undoable edit. Esc cancels. For V2+ shape erasing choose the Terrain-only erase layer."
+   shape_hint=make_label(sidebar_items,"Freehand: continuous terrain/resource strokes.",12,MUTED);shape_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shape_hint.clip_text=false
    subsection("Terrain brush")
    brush_row([0]);brush_row([1,2]);subsection("Resource additions")
    brush_row([3,4]);brush_row([5,6])
@@ -305,9 +347,11 @@ func build_sidebar():
    subsection("Brush size")
    brush_size_picker=OptionButton.new();brush_size_picker.fit_to_longest_item=false;sidebar_items.add_child(brush_size_picker)
    for n in [1,3,5,7,9,11]:brush_size_picker.add_item("%d × %d tiles"%[n,n])
-   brush_size_picker.select([1,3,5,7,9,11].find(brush_size));brush_size_picker.item_selected.connect(func(i):brush_size=[1,3,5,7,9,11][i];map_canvas.queue_redraw())
-   fill_button=CheckButton.new();fill_button.text="Fill connected terrain";sidebar_items.add_child(fill_button);fill_button.set_pressed_no_signal(fill_mode);fill_button.tooltip_text="Fill only the connected terrain class from a validated current preview. Bounded to 65,536 authored cells."
-   fill_button.toggled.connect(func(v):fill_mode=v;map_canvas.queue_redraw())
+   brush_size_picker.select([1,3,5,7,9,11].find(brush_size));brush_size_picker.item_selected.connect(func(i):map_canvas.cancel_shape();brush_size=[1,3,5,7,9,11][i];map_canvas.queue_redraw())
+   fill_button=CheckButton.new();fill_button.text="Fill connected terrain";sidebar_items.add_child(fill_button);fill_button.set_pressed_no_signal(fill_mode);fill_button.tooltip_text="Fill only the connected terrain class from a validated current preview. Bounded to the current file format’s terrain limit."
+   fill_button.toggled.connect(func(v):
+    if v:set_shape("freehand")
+    fill_mode=v;refresh_brushes();map_canvas.queue_redraw())
    subsection("Resource stock per node")
    stock_spin=SpinBox.new();stock_spin.min_value=1;stock_spin.max_value=20000;stock_spin.step=1;stock_spin.value=stock;stock_spin.custom_minimum_size.y=30;stock_spin.value_changed.connect(func(v):stock=int(v));sidebar_items.add_child(stock_spin)
    side_button("Clear authored edits",confirm_clear)
@@ -333,6 +377,10 @@ func build_sidebar():
   2:
    side_button("Quick-start templates…",open_templates)
    side_button("Apply edit batch…",open_batch)
+   var check_button=side_button("Playability Check…",open_playability)
+   check_button.tooltip_text="Check the real opening for optional advice. Strict validation remains separate."
+   compare_open_button=side_button("Compare revisions…",open_compare)
+   compare_open_button.tooltip_text="Read-only exact review of the current validated draft against a user-selected baseline; no file or draft changes."
    if model.v2():
     side_button("Objectives & triggers…",open_triggers)
     map_setup_panel=MapSetup.new();sidebar_items.add_child(map_setup_panel);map_setup_panel.custom_minimum_size=Vector2(270,390);map_setup_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -377,6 +425,8 @@ func open_version_menu():
  if not model.v2():version_menu.add_item("Upgrade current draft to V2",2)
  if not model.v3():version_menu.add_item("Upgrade current draft to V3",4)
  if not model.v4():version_menu.add_item("Upgrade current draft to V4",6)
+ if not model.v5():version_menu.add_item("Upgrade current draft to V5",9)
+ version_menu.add_item("New V5 scenario",10)
  version_menu.add_item("New V4 scenario",7)
  version_menu.add_item("New V3 scenario",5)
  version_menu.add_item("New V2 scenario",3)
@@ -385,23 +435,91 @@ func open_version_menu():
 func version_action(id):
  if draft_locked():return
  if id==8:open_templates();return
- if id in [2,4,6]:
-  var version=4 if id==6 else 3 if id==4 else 2
+ if id in [2,4,6,9]:
+  var version=5 if id==9 else 4 if id==6 else 3 if id==4 else 2
   ask("Upgrade this portable draft to V%d? Current authored content and settings are retained. The upgrade is undoable; older clients cannot open the new version."%version,func():if model.upgrade(version):after_history())
  else:
-  var version=4 if id==7 else 3 if id==5 else 2 if id==3 else 1
+  var version=5 if id==10 else 4 if id==7 else 3 if id==5 else 2 if id==3 else 1
   if is_dirty() and model.revision>1:ask("Create a new V%d scenario? Unsaved current edits will be replaced."%version,func():new_draft(version))
   else:new_draft(version)
 func new_draft(version):
  if draft_locked():return
  reset_object_mode()
- model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false
- map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.authored_berths.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
+ model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";saved_canonical="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false;shape_tool="freehand"
+ map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.authored_berths.clear();map_canvas.authored_regions.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  select_tab(0,false);schedule_preview()
 func set_paint_mode(i):
- paint_mode=clampi(int(i),0,1);fill_mode=false;start_placing.clear()
+ if draft_locked():return
+ map_canvas.finish_gesture()
+ paint_mode=clampi(int(i),0,2);fill_mode=false;start_placing.clear()
+ if paint_mode==1 and not model.v2():paint_mode=0
  build_sidebar();map_canvas.queue_redraw()
+func region_active():return tab==0 and paint_mode==2 and is_instance_valid(region_panel)
+func region_busy():return region_active() and (region_panel.pending==region_panel.revision or region_panel.accepted==region_panel.revision)
+func region_can_pick():return region_active() and not draft_locked() and not region_pick_mode.is_empty() and model.n>0 and preview_geometry==geometry()
+func build_region_tools():
+ region_stats_key=[];region_stats={}
+ region_panel=Region.new();sidebar_items.add_child(region_panel)
+ region_panel.pick_requested.connect(region_begin_pick)
+ region_panel.changed.connect(region_changed)
+ region_panel.preview_requested.connect(region_preview)
+ region_panel.apply_requested.connect(region_apply)
+ refresh_region_panel()
+func region_begin_pick(mode):
+ if not region_active() or draft_locked() or model.n<1 or preview_geometry!=geometry():return
+ region_pick_mode=mode
+ set_notice("Drag on the map to set the source rectangle." if mode=="source" else "Click the top-left destination tile. The guide shows transformed extents.",GOLD)
+ map_canvas.queue_redraw()
+func region_select_source(a,b):
+ if not region_can_pick() or region_pick_mode!="source":return
+ region_pick_mode="";region_panel.choose_source(a,b);map_canvas.queue_redraw()
+func region_select_target(p):
+ if not region_can_pick() or region_pick_mode!="destination":return
+ region_pick_mode="";region_panel.choose_target(p);map_canvas.queue_redraw()
+func region_changed():
+ region_candidate={};region_stats_key=[]
+ refresh_region_panel();refresh_controls();map_canvas.queue_redraw()
+func region_counts():
+ var key=[model.revision,region_panel.has_source,region_panel.source,region_panel.active_layers()]
+ if key==region_stats_key:return region_stats
+ region_stats_key=key
+ var counts={"terrain":0,"resources":0,"sites":0,"units":0};var owners={}
+ if region_panel.has_source:
+  var rect=region_panel.source
+  for p in model.terrain:
+   if rect.has_point(p):counts.terrain+=1
+  for p in model.resources:
+   if rect.has_point(p):counts.resources+=1
+  for p in model.sites:
+   if rect.has_point(p) and model.sites[p][1] in Draft.CIVILIAN_SITES:
+    counts.sites+=1
+    if region_panel.layers["civilian-sites"]:owners[int(model.sites[p][0])]=true
+  for p in model.units:
+   if rect.has_point(p) and model.units[p][1] in Draft.CIVILIAN_UNITS:
+    counts.units+=1
+    if region_panel.layers["civilian-units"]:owners[int(model.units[p][0])]=true
+ var list=owners.keys();list.sort()
+ region_stats={"counts":counts,"owners":list}
+ return region_stats
+func refresh_region_panel():
+ if not region_active():return
+ var stats=region_counts()
+ var names=[]
+ for seat in model.config.seats:names.append(g.COLOR_NAMES[int(seat.color)])
+ region_panel.setup({"edge":model.n,"version":int(model.config.version),"hash":validated.get("hash","") if is_valid() else "","valid":is_valid(),"locked":draft_locked(),"seat_names":names,"owners":stats.owners,"counts":stats.counts})
+func region_preview(op,local_revision):
+ if not region_active() or draft_locked() or not is_valid():return
+ region_candidate={}
+ var id=send_packet("scenario_apply","region_preview",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":[op],"preview":true},model.revision)
+ pending[id].panel_id=region_panel.get_instance_id();pending[id].local_revision=local_revision;pending[id].base_hash=validated.hash;pending[id].base_preview=batch_preview_snapshot()
+ refresh_controls()
+func region_apply(local_revision):
+ if not region_active() or draft_locked() or not is_valid() or region_candidate.is_empty() or region_candidate.local_revision!=local_revision or region_panel.revision!=local_revision or region_candidate.base_hash!=validated.hash or region_candidate.rev!=model.revision:return
+ var candidate=region_candidate
+ region_candidate={}
+ if candidate.packet.hash==validated.hash:set_paint_mode(0);set_notice("Region copy produced no change.",GOOD);return
+ adopt_authoritative(candidate.packet,candidate.result,"Applied validated region copy")
 func build_asset_tools():
  if model.v3():build_object_tools();return
  subsection("Authored civilian placements")
@@ -549,14 +667,133 @@ func map_click(p):
   map_canvas.dirty_overlay=true;map_canvas.update_overlay()
  map_canvas.queue_redraw()
 func active_brush():return erase_layer if model.v2() and brush=="erase" else brush
-func authoring_open():return is_instance_valid(batch_panel) or is_instance_valid(template_panel)
+func authoring_open():return is_instance_valid(batch_panel) or is_instance_valid(template_panel) or is_instance_valid(lint_overlay) or is_instance_valid(compare_panel)
+func open_compare():
+ if draft_locked() or region_busy() or confirmation.visible or file_dialog.visible:return
+ if is_instance_valid(library) and library.visible or is_instance_valid(trigger_panel) and trigger_panel.visible:return
+ map_canvas.finish_gesture()
+ if not is_valid():set_notice("Validate the current draft before comparing revisions.",WARN);return
+ compare_panel=Compare.new();add_child(compare_panel);compare_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ if not compare_panel.setup(map_canvas.raw,model.n,validated.hash,saved_canonical,saved_hash):close_compare();set_notice("Current validated terrain is unavailable. Validate again.",WARN);return
+ compare_panel.compare_requested.connect(request_compare)
+ compare_panel.closed.connect(close_compare)
+ compare_panel.close_button.grab_focus();refresh_controls()
+func close_compare():
+ if is_instance_valid(compare_panel):
+  var panel_id=compare_panel.get_instance_id()
+  for id in pending.keys():
+   if pending[id].kind=="revision_compare" and int(pending[id].get("panel_id",-1))==panel_id:pending.erase(id)
+  compare_panel.hide();compare_panel.queue_free()
+ compare_panel=null;refresh_controls()
+func request_compare(raw,expected,local_revision):
+ if not is_instance_valid(compare_panel) or setup_locked() or not is_valid() or local_revision!=compare_panel.revision or compare_panel.pending!=local_revision or compare_panel.baseline!=raw or compare_panel.expected_before!=expected or raw.to_utf8_buffer().size()>Draft.MAX_BYTES:return
+ if compare_panel.current_hash!=validated.hash:compare_panel.reject(local_revision,"Current validated revision changed. Close and reopen comparison.");return
+ var args={"before":raw,"after":validated.canonical,"expectedAfterHash":validated.hash,"detailLimit":16}
+ if expected!="":args.expectedBeforeHash=expected
+ var id=send_packet("scenario_compare","revision_compare",args,model.revision)
+ pending[id].panel_id=compare_panel.get_instance_id();pending[id].local_revision=local_revision;pending[id].after_hash=validated.hash;pending[id].before_hash=expected
+func receive_compare(p,req):
+ if not is_instance_valid(compare_panel) or compare_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+ var local=int(req.local_revision)
+ if local!=compare_panel.revision or compare_panel.pending!=local:return
+ if not is_valid() or req.rev!=model.revision or req.after_hash!=validated.hash or compare_panel.current_hash!=validated.hash:
+  compare_panel.reject(local,"Current validated revision changed. Close and reopen comparison.");return
+ if p.get("action")!="compare" or not p.get("ok",false):
+  compare_panel.reject(local,str(p.get("stage","Comparison")).capitalize()+": "+str(p.get("error","Invalid revision response. Current draft unchanged.")));return
+ if not good_hash(p.get("beforeHash")) or p.get("afterHash")!=req.after_hash or (req.before_hash!="" and p.beforeHash!=req.before_hash) or not p.get("report") is Dictionary:
+  compare_panel.reject(local,"Comparison response did not match the exact requested revisions.");return
+ compare_panel.show_result(local,p.beforeHash,p.afterHash,p.report)
+func arrange_playability():
+ if not is_instance_valid(lint_shell):return
+ var fit=Vector2(minf(size.x-36.,780.),minf(size.y-32.,710.))
+ lint_shell.position=(size-fit)*.5;lint_shell.size=fit
+ put(lint_title,14,10,fit.x-130,32)
+ put(lint_close,fit.x-104,10,90,32)
+ put(lint_panel,14,51,fit.x-28,fit.y-65)
+func open_playability():
+ if draft_locked() or authoring_open() or confirmation.visible or file_dialog.visible:return
+ if is_instance_valid(library) and library.visible or is_instance_valid(trigger_panel) and trigger_panel.visible:return
+ map_canvas.finish_gesture()
+ lint_overlay=ColorRect.new();lint_overlay.color=Color(0.02,0.05,0.08,.87);lint_overlay.mouse_filter=Control.MOUSE_FILTER_STOP
+ add_child(lint_overlay);lint_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ lint_shell=Panel.new();lint_shell.mouse_filter=Control.MOUSE_FILTER_STOP;lint_overlay.add_child(lint_shell)
+ lint_shell.add_theme_stylebox_override("panel",g.skin(Color("122731"),GOLD))
+ lint_title=make_label(lint_shell,"Opening diagnostics",18,GOLD,TITLE)
+ lint_close=make_button(lint_shell,"Close",close_playability)
+ lint_close.tooltip_text="Close without making any edits. Esc also closes."
+ lint_close.focus_mode=Control.FOCUS_ALL
+ lint_panel=Playability.new();lint_shell.add_child(lint_panel)
+ lint_panel.refresh_requested.connect(request_playability)
+ lint_panel.focus_requested.connect(focus_playability)
+ arrange_playability();refresh_controls()
+ lint_close.grab_focus();request_playability()
+func close_playability():
+ if lint_request:pending.erase(lint_request)
+ lint_request=0;lint_revision=-1;lint_hash="";lint_report={};lint_error="";lint_strict=false
+ if is_instance_valid(lint_overlay):lint_overlay.hide();lint_overlay.queue_free()
+ lint_overlay=null;lint_shell=null;lint_panel=null;lint_close=null;lint_title=null
+ refresh_controls()
+func request_playability():
+ if not is_instance_valid(lint_panel) or setup_locked() or lint_request:return
+ lint_revision=model.revision;lint_hash="";lint_report={};lint_error="";lint_strict=false
+ var snapshot=model.serialized()
+ var raw=validated.canonical if is_valid() else JSON.stringify(snapshot)
+ if raw.to_utf8_buffer().size()>Draft.MAX_BYTES:
+  lint_error="Scenario exceeds 512 KiB. Remove some edits and try again.";lint_strict=true;refresh_playability();return
+ lint_request=send_packet("scenario_lint","lint",{"scenario":raw},model.revision)
+ pending[lint_request].panel_id=lint_panel.get_instance_id()
+ pending[lint_request].snapshot=snapshot.duplicate(true)
+ pending[lint_request].expected_hash=validated.hash if is_valid() else ""
+ refresh_playability()
+func receive_playability(p,req,id):
+ if id!=lint_request or not is_instance_valid(lint_panel) or lint_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+ lint_request=0
+ if req.rev!=model.revision or req.snapshot!=model.serialized() or model.painting:
+  lint_revision=-1;lint_error="Draft changed. Refresh to check the current revision.";refresh_playability();return
+ if p.get("action")!="lint":
+  lint_error="Unexpected Playability Check response. Refresh to retry.";refresh_playability();return
+ if not p.get("ok",false):
+  lint_error=str(p.get("error","Playability Check did not return diagnostics."))
+  lint_strict=p.get("error") is String and not lint_error.begins_with("Leave the current match")
+  refresh_playability();return
+ var hash=p.get("hash","")
+ if not good_hash(hash) or not p.get("canonical") is String or p.canonical.sha256_text()!=hash or not Draft.parse_text(p.canonical).ok or not p.get("report") is Dictionary or p.report.get("version")!=1 or not p.report.get("issues") is Array or not p.report.get("seats") is Array or req.expected_hash!="" and hash!=req.expected_hash or is_valid() and validated.hash!=hash:
+  lint_error="Playability Check response did not match the exact current revision. Refresh to retry.";refresh_playability();return
+ lint_hash=hash;lint_report=p.report.duplicate(true)
+ # The report does not contain a second map raster. The normal validated
+ # preview must match this exact hash before a camera link can be used.
+ if not is_valid() and preview_due<0. and not pending.has(latest_preview):request_preview()
+ refresh_playability()
+func refresh_playability():
+ if not is_instance_valid(lint_panel):return
+ var same=lint_revision==model.revision and not model.painting and (not is_valid() or lint_hash=="" or validated.hash==lint_hash)
+ var names=[];var keys=nation_keys();var civ_labels=nation_names()
+ for seat in model.config.seats:
+  var index=keys.find(seat.civ);names.append(civ_labels[index] if index>=0 else str(seat.civ))
+ lint_panel.setup(lint_report,{"current_hash":lint_hash if same else "","report_hash":lint_hash,"pending":lint_request!=0,"error":lint_error if same or lint_revision==-1 else "","strict_error":lint_strict and same,"map_size":model.n if same and is_valid() and validated.hash==lint_hash else 0,"seat_names":names})
+func focus_playability(seat:int,tile:Vector2i):
+ if not is_instance_valid(lint_panel) or lint_revision!=model.revision or not is_valid() or validated.hash!=lint_hash or lint_request or seat<0 or seat>=model.config.seats.size() or tile.x<0 or tile.y<0 or tile.x>=model.n or tile.y>=model.n:return
+ close_playability()
+ if tab==3:select_tab(2,false)
+ map_canvas.zoom=clampf(maxf(map_canvas.zoom,float(model.n)/38.),1.,20.)
+ map_canvas.pan=Vector2.ZERO
+ map_canvas.pan=map_canvas.size*.5-map_canvas.point_at(tile)
+ map_canvas.clamp_pan();map_canvas.queue_redraw()
+ set_notice("Playability: focused Seat %d at tile (%d, %d). No edits made."%[seat+1,tile.x,tile.y],GOOD)
+# Capture the already validated real canvas raster/markers, not guesses from
+# draft coordinates. This is a private local comparison snapshot only.
+func batch_preview_snapshot():
+ # Canvas packet rows are immutable values, replaced as arrays on each
+ # accepted preview. Shallow copies avoid duplicating thousands of generated
+ # rows while the modal has exclusive control of the draft.
+ return {"edge":model.n,"raw":map_canvas.raw.duplicate(),"document":validated.scenario.duplicate(true),"packet":{"bases":map_canvas.bases.duplicate(),"nodes":map_canvas.nodes.duplicate(),"oilFields":map_canvas.oil_fields.duplicate(),"authoredSites":map_canvas.authored_sites.duplicate(),"authoredUnits":map_canvas.authored_units.duplicate(),"authoredBerths":map_canvas.authored_berths.duplicate(),"authoredRegions":map_canvas.authored_regions.duplicate()}}
 func open_batch():
  if draft_locked() or authoring_open():return
  map_canvas.finish_gesture()
  if not is_valid():set_notice("Validate the current draft before applying an edit batch.",WARN);return
  batch_candidate={}
  batch_panel=Batch.new();add_child(batch_panel);batch_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- batch_panel.setup(validated.hash,int(model.config.version));batch_panel.operations.grab_focus()
+ batch_panel.setup(validated.hash,int(model.config.version),batch_preview_snapshot());batch_panel.operations.grab_focus()
  batch_panel.preview_requested.connect(batch_preview)
  batch_panel.apply_requested.connect(apply_batch)
  batch_panel.closed.connect(func():
@@ -584,6 +821,8 @@ func open_templates():
  template_candidate={}
  template_panel=Templates.new();add_child(template_panel);template_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);template_panel.search.grab_focus()
  template_panel.preview_requested.connect(template_preview)
+ template_panel.options_requested.connect(template_options)
+ template_panel.configured_preview_requested.connect(template_configure)
  template_panel.use_requested.connect(use_template)
  template_panel.closed.connect(close_templates)
  var id=send_packet("scenario_templates","templates",{},model.revision)
@@ -596,6 +835,16 @@ func template_preview(id,local_revision):
  template_candidate={}
  var request=send_packet("scenario_template","template_preview",{"id":id},model.revision)
  pending[request].panel_id=template_panel.get_instance_id();pending[request].template_id=id;pending[request].local_revision=local_revision
+func template_options(id,local_revision):
+ if not is_instance_valid(template_panel) or setup_locked():return
+ template_candidate={}
+ var request=send_packet("scenario_template_options","template_options",{"id":id},model.revision)
+ pending[request].panel_id=template_panel.get_instance_id();pending[request].template_id=id;pending[request].local_revision=local_revision
+func template_configure(id,local_revision,parameters):
+ if not is_instance_valid(template_panel) or setup_locked() or not template_panel.settings_mode or not template_panel.parameter_panel.valid() or parameters!=template_panel.parameter_panel.parameters():return
+ template_candidate={}
+ var request=send_packet("scenario_template_configure","template_configure",{"id":id,"parameters":parameters},model.revision)
+ pending[request].panel_id=template_panel.get_instance_id();pending[request].template_id=id;pending[request].local_revision=local_revision;pending[request].parameters=parameters.duplicate(true)
 func use_template(id,local_revision):
  if not is_instance_valid(template_panel) or setup_locked() or template_candidate.is_empty() or template_candidate.template_id!=id or template_candidate.local_revision!=local_revision or template_panel.revision!=local_revision or template_candidate.rev!=model.revision:return
  var candidate=template_candidate
@@ -611,7 +860,7 @@ func adopt_authoritative(packet,result,message):
  var previous_revision=model.revision
  model.replace_document(result.scenario,int(packet.n))
  preview_due=-1.;latest_preview=0
- reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=0;fill_mode=false;brush="land";erase_layer="erase"
+ reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=0;fill_mode=false;shape_tool="freehand";brush="land";erase_layer="erase"
  preview_geometry=geometry();preview_raster_key=raster_key()
  fairness_report=packet.get("fairness",{}).duplicate(true) if model.v2() else {}
  model.set_masks(result.edit,result.resource,result.removal)
@@ -625,10 +874,14 @@ func open_triggers():
  if not model.v2() or draft_locked() or is_instance_valid(trigger_panel):return
  trigger_panel=Triggers.new();add_child(trigger_panel);trigger_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var current=model.config.get("triggers")
- trigger_panel.setup(current.duplicate(true) if current is Dictionary else {},model.config.seats.size())
+ var region_geometry={"edge":model.n}
+ if is_valid():
+  var snapshot=batch_preview_snapshot()
+  region_geometry.merge({"raw":snapshot.raw,"packet":snapshot.packet,"document":snapshot.document,"palette":g.db.get("colors",[]),"hash":validated.hash},true)
+ trigger_panel.setup(current.duplicate(true) if current is Dictionary else {},model.config.seats.size(),int(model.config.version),region_geometry)
  trigger_panel.set_validator_available(true)
  trigger_panel.validate_requested.connect(func(raw,seats,local_id):
-  var id=send_packet("scenario_triggers_validate","trigger_validate",{"document":raw,"seatCount":seats},model.revision)
+  var id=send_packet("scenario_triggers_validate","trigger_validate",{"document":raw,"seatCount":seats,"scenarioVersion":int(model.config.version),"mapEdge":model.n},model.revision)
   pending[id].trigger_local=int(local_id);pending[id].panel_id=trigger_panel.get_instance_id())
  trigger_panel.close_requested.connect(close_triggers)
 func close_triggers():
@@ -682,15 +935,41 @@ func change_config(c,_geometry=false):
  if model.config_change(c):
   brush_notice="";schedule_preview();refresh_controls();refresh_v2_panels()
   if is_instance_valid(object_panel):request_catalog();refresh_object_panel()
+func shape_brush():
+ if brush in Draft.TERRAIN:return brush
+ if brush=="erase" and (not model.v2() or erase_layer=="erase-terrain"):return "erase-terrain"
+ return ""
+func set_shape(kind):
+ if kind not in Shapes.MODES or draft_locked():return
+ map_canvas.cancel_shape()
+ shape_tool=kind if kind=="freehand" or not shape_brush().is_empty() else "freehand"
+ fill_mode=false
+ refresh_brushes();map_canvas.queue_redraw()
+func can_shape():
+ return shape_tool!="freehand" and can_paint() and is_valid() and model.edit_mask.size()==model.n*model.n
 func set_brush(k):
+ map_canvas.cancel_shape()
  brush=k if model.v2() or k in BRUSHES.slice(0,7) else "land"
  if not brush in Draft.TERRAIN:fill_mode=false
+ if shape_brush().is_empty():shape_tool="freehand"
  refresh_brushes();map_canvas.queue_redraw()
 func refresh_brushes():
  for item in brush_buttons:item[0].set_pressed_no_signal(item[1]==brush)
  if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
  if is_instance_valid(stock_spin):stock_spin.editable=brush in Draft.RESOURCES
-func can_paint():return not authoring_open() and tab==0 and paint_mode==0 and model.n>0 and preview_geometry==geometry() and not draft_locked() and (not fill_mode or is_valid())
+ if is_instance_valid(shape_picker):
+  shape_picker.disabled=shape_brush().is_empty()
+  if shape_picker.selected!=Shapes.MODES.find(shape_tool):shape_picker.select(Shapes.MODES.find(shape_tool))
+ if is_instance_valid(shape_hint):
+  if shape_brush().is_empty():shape_hint.text="Shapes require land/water or Terrain-only erasure."
+  elif fill_mode:shape_hint.text="Connected fill is active. B returns to freehand."
+  elif shape_tool=="freehand":shape_hint.text="Freehand: continuous strokes. Choose a shape for precise layouts."
+  elif not is_valid():shape_hint.text="Validate this draft before drawing the next shape."
+  elif shape_tool=="rectangle":shape_hint.text="Drag inclusive tile corners. Brush width does not affect filled rectangles."
+  elif shape_tool=="outline":shape_hint.text="Drag inclusive corners. Brush size is the inward outline thickness."
+  else:shape_hint.text="Drag a straight strip at the chosen brush width. Release to apply."
+
+func can_paint():return not authoring_open() and tab==0 and paint_mode==0 and model.n>0 and preview_geometry==geometry() and not draft_locked() and (not fill_mode or is_valid()) and (shape_tool=="freehand" or not shape_brush().is_empty() and is_valid() and model.edit_mask.size()==model.n*model.n)
 func stroke_started():brush_notice="";refresh_controls()
 func stroke_complete(changed):
  if not model.error.is_empty():set_notice(model.error,WARN)
@@ -789,12 +1068,15 @@ func validated_packet(p):
    if byte>4:return {}
   if not p.get("oilFields",[]) is Array or not p.get("authoredSites",[]) is Array or not p.get("authoredUnits",[]) is Array or not p.get("fairness",{}) is Dictionary:return {}
  if int(parsed.scenario.version)>=Draft.VERSION4 and not p.get("authoredBerths") is Array:return {}
+ if int(parsed.scenario.version)>=Draft.VERSION5 and not p.get("authoredRegions") is Array:return {}
  return {"scenario":parsed.scenario,"raw":raw,"edit":masks[0],"resource":masks[1],"removal":removal}
 func receive(p):
  var id=int(p.get("requestId",-1))
  if not pending.has(id):return
  var req=pending[id];pending.erase(id)
  match req.kind:
+  "lint":
+   receive_playability(p,req,id)
   "preview","import_preview":
    var importing=req.kind=="import_preview"
    if importing:
@@ -808,7 +1090,7 @@ func receive(p):
     if not importing:validated={}
     set_notice(str(p.get("error","Invalid scenario preview from match service. Try Validate.")),WARN);start_notice=notice;refresh_controls();refresh_v2_panels();return
    if importing:
-    reset_object_mode();model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;brush_notice="";start_placing.clear();start_notice="";paint_mode=0
+    reset_object_mode();model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;saved_canonical=p.canonical;brush_notice="";start_placing.clear();start_notice="";paint_mode=0;shape_tool="freehand";fill_mode=false
     if not model.v2() and not brush in BRUSHES.slice(0,7):brush="land"
     name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
     preview_due=-1.;map_canvas.fit();build_sidebar()
@@ -824,16 +1106,27 @@ func receive(p):
    if id!=catalog_request:return
    catalog_request=0
    if req.get("scope",[])!=current_catalog_scope():return
-   if not p.get("ok",false) or p.get("version")!=req.scope[0] or not p.get("sites") is Array or not p.get("units") is Array or (req.scope[0]==4 and not p.get("berths") is Array) or p.sites.size()+p.units.size()+p.get("berths",[]).size()>128:
+   if not p.get("ok",false) or p.get("version")!=req.scope[0] or not p.get("sites") is Array or not p.get("units") is Array or (req.scope[0]>=4 and not p.get("berths") is Array) or p.sites.size()+p.units.size()+p.get("berths",[]).size()>128:
     catalog_scope=[];catalog_entries=[];catalog_notice=str(p.get("error","Invalid roster palette. Refresh roster to retry."));refresh_object_panel();return
    var entries=[]
-   for layer in (["site","unit","berth"] if req.scope[0]==4 else ["site","unit"]):
+   for layer in (["site","unit","berth"] if req.scope[0]>=4 else ["site","unit"]):
     for row in p.sites if layer=="site" else p.units if layer=="unit" else p.berths:
      if row is Dictionary:
       var entry=row.duplicate(true);entry.layer=layer
       if Objects._valid_entry(entry,req.scope[0]):entries.append(entry)
    catalog_entries=entries;catalog_scope=req.scope.duplicate();catalog_limits=p.get("limitations",[]) if p.get("limitations") is Array else [];catalog_notice=""
    refresh_object_panel()
+  "region_preview":
+   if not region_active() or region_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+   var local=int(req.local_revision)
+   if req.rev!=model.revision or not is_valid() or req.base_hash!=validated.hash or local!=region_panel.revision:region_panel.reject(local,"Current draft or selection changed. Preview again.");return
+   var result=validated_packet(p)
+   if result.is_empty() or p.get("action")!="apply" or p.get("baseHash")!=req.base_hash or p.get("operationCount")!=1 or result.scenario.version!=model.config.version:
+    region_panel.reject(local,str(p.get("error","Invalid region preview response.")));return
+   var paint_count=0
+   for run in result.scenario.terrain:paint_count+=int(run[2])
+   var delta={"terrain":paint_count-model.terrain.size(),"resources":result.scenario.resources.size()-model.resources.size(),"sites":result.scenario.get("sites",[]).size()-model.sites.size(),"units":result.scenario.get("units",[]).size()-model.units.size()}
+   if region_panel.show_result(local,p.hash,result.raw,int(p.n),delta,p,result.scenario,g.db.get("colors",[]),req.base_preview):region_candidate={"packet":p.duplicate(true),"result":result,"base_hash":req.base_hash,"rev":req.rev,"local_revision":local}
   "batch_preview":
    if not is_instance_valid(batch_panel) or batch_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    var local=int(req.local_revision)
@@ -843,20 +1136,32 @@ func receive(p):
    if result.is_empty() or p.get("action")!="apply" or p.get("baseHash")!=req.base_hash or result.scenario.version!=model.config.version or not (count is int or count is float) or not is_finite(count) or count!=floor(count) or count<1 or count>256:
     var stage=str(p.get("stage",""));var index=p.get("operationIndex")
     batch_panel.reject(local,("Operation %d: "%(int(index)+1) if index!=null else stage.capitalize()+": " if not stage.is_empty() else "")+str(p.get("error","Invalid authoritative batch response.")));return
-   if batch_panel.show_result(local,p.hash,result.scenario,result.raw,int(p.n),int(p.get("operationCount",0))):
+   if batch_panel.show_result(local,p.hash,result.scenario,result.raw,int(p.n),int(p.get("operationCount",0)),p,g.db.get("colors",[])):
     batch_candidate={"packet":p.duplicate(true),"result":result,"base_hash":req.base_hash,"rev":req.rev,"local_revision":local}
   "templates":
    if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    if p.get("ok",false) and p.get("action")=="templates" and p.get("templates") is Array:template_panel.setup(p.templates)
    else:template_panel.set_notice(str(p.get("error","Could not load templates.")),WARN)
-  "template_preview":
+  "template_options":
+   if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+   var local=int(req.local_revision);var template_id=str(req.template_id)
+   if req.rev!=model.revision or local!=template_panel.revision or template_id!=template_panel.choice:return
+   if p.get("ok",false) and p.get("action")=="template_options" and p.get("id")==template_id:template_panel.show_options(template_id,local,p)
+   else:template_panel.reject_options(template_id,local,str(p.get("error","Invalid template settings.")))
+  "template_preview","template_configure":
    if not is_instance_valid(template_panel) or template_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    var local=int(req.local_revision);var template_id=str(req.template_id)
    if req.rev!=model.revision or local!=template_panel.revision or template_id!=template_panel.choice:template_panel.reject(template_id,local,"Current draft changed. Preview again.");return
    var result=validated_packet(p)
-   if result.is_empty() or p.get("action")!="template" or p.get("id")!=template_id:template_panel.reject(template_id,local,str(p.get("error","Invalid template preview.")));return
-   if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{})):
+   var configured=req.kind=="template_configure"
+   if result.is_empty() or p.get("action")!=("template_configure" if configured else "template") or p.get("id")!=template_id:template_panel.reject(template_id,local,str(p.get("error","Invalid template preview.")));return
+   if configured:
+    var reply=p.get("parameters")
+    var expected:Dictionary=req.parameters
+    if not reply is Dictionary or reply.size()!=expected.size() or not good_hash(p.get("baseTemplateHash")) or not expected.keys().all(func(k):return reply.has(k) and template_panel.parameter_panel.same(reply[k],expected[k])):template_panel.reject(template_id,local,"Returned configured settings do not match the requested values.");return
+   if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{}),p,g.db.get("colors",[])):
     template_candidate={"packet":p.duplicate(true),"result":result,"template_id":template_id,"rev":req.rev,"local_revision":local}
+  "revision_compare":receive_compare(p,req)
   "trigger_validate":
    if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
    var local_id=int(req.trigger_local)
@@ -890,6 +1195,7 @@ func receive(p):
  refresh_controls()
 func is_dirty():return not is_valid() or validated.hash!=saved_hash
 func request_back():
+ if authoring_open():return
  if playtest_hash!="":set_notice("Playtest starting; return to this editor from the match menu.",WARN);return
  if launch_pending:set_notice("Playtest is starting. Wait for the match service.",WARN);return
  if in_room():set_notice("Leave the scenario room before closing the editor.",WARN);select_tab(3);return
@@ -898,7 +1204,7 @@ func request_back():
 func close():stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
- var good=is_valid() and not draft_locked()
+ var good=is_valid() and not draft_locked() and not region_busy()
  version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
  back.disabled=authoring_open()
@@ -906,6 +1212,7 @@ func refresh_controls():
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
  validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else notice
  save_button.disabled=not good;export_button.disabled=not good;play_button.disabled=not good;watch_button.disabled=not good;host_button.disabled=not good or human_count()<2
+ if is_instance_valid(compare_open_button):compare_open_button.disabled=not good
  import_button.disabled=draft_locked()
  library_button.disabled=draft_locked()
  validate_button.disabled=draft_locked() or model.painting
@@ -920,7 +1227,7 @@ func refresh_controls():
  if is_instance_valid(undo_button):undo_button.disabled=model.past.is_empty() or draft_locked()
  if is_instance_valid(redo_button):redo_button.disabled=model.future.is_empty() or draft_locked()
  if is_instance_valid(asset_count_label):asset_count_label.text="Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS]
- refresh_brushes();refresh_object_panel();refresh_room_browser()
+ refresh_brushes();refresh_object_panel();refresh_room_browser();refresh_region_panel();refresh_playability()
 func safe_name():
  var result=""
  for ch in str(model.config.name).to_lower():
@@ -928,15 +1235,16 @@ func safe_name():
   elif ch in " -_" and not result.ends_with("-"):result+="-"
  return result.strip_edges().trim_suffix("-").left(48) if result.strip_edges().trim_suffix("-")!="" else "scenario"
 func write_file(path):
+ if authoring_open() or region_busy():return false
  if playtest_hash!="":return false
  if not is_valid():set_notice("Validate the current draft before saving.",WARN);return false
  var f=FileAccess.open(path,FileAccess.WRITE)
  if not f:set_notice("Could not save scenario file: "+error_string(FileAccess.get_open_error()),WARN);return false
  f.store_string(validated.canonical);var result=f.get_error();f.close()
  if result!=OK or FileAccess.get_file_as_string(path)!=validated.canonical:set_notice("Scenario write failed verification.",WARN);return false
- saved_hash=validated.hash;set_notice("Saved exact validated scenario: "+path,GOOD);return true
+ saved_hash=validated.hash;saved_canonical=validated.canonical;set_notice("Saved exact validated scenario: "+path,GOOD);return true
 func save_local():
- if playtest_hash!="" or not is_valid():return
+ if draft_locked() or not is_valid() or region_busy():return
  var folder="user://scenarios"
  if DirAccess.make_dir_recursive_absolute(folder)!=OK:set_notice("Could not create local scenario library.",WARN);return
  var path=folder+"/"+safe_name()+"-"+validated.hash.left(16)+".json"
@@ -959,6 +1267,7 @@ func choose_import_file(expected_hash="",code=""):
  dialog_import_hash=expected_hash;dialog_export_hash="";dialog_room_code=code
  file_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;file_dialog.title="Import exact matching scenario JSON" if good_hash(expected_hash) else "Import scenario JSON";file_dialog.popup_centered_ratio(.75)
 func open_export(expected_hash=""):
+ if authoring_open() or region_busy() or setup_locked() and not in_room() or in_room() and expected_hash=="":return
  if playtest_hash!="" or not is_valid():return
  if expected_hash!="" and not matches_locked_room(expected_hash):set_notice("The locked scenario digest changed. Export canceled.",WARN);return
  dialog_export_hash=expected_hash;dialog_import_hash="";dialog_room_code=""
@@ -984,7 +1293,7 @@ func import_text(text,expected_hash="",require_raw_match=true):
  if not parsed.ok:set_notice(parsed.error,WARN);return
  preview_due=-1.;request_preview(text,true,expected_hash)
 func playtest(viewing):
- if not is_valid() or draft_locked():return
+ if region_busy() or not is_valid() or draft_locked():return
  playtest_hash=validated.hash
  playtest_watch=bool(viewing)
  playtest_seat=play_seat
@@ -1024,7 +1333,7 @@ func resume_after_playtest():
  set_notice("Back from playtest · draft and undo history preserved.",GOOD)
 func in_room():return lobby.get("room",{}) is Dictionary and not lobby.get("room",{}).is_empty()
 func host_room():
- if not is_valid() or human_count()<2 or in_room() or room_pending:return
+ if region_busy() or draft_locked() or not is_valid() or human_count()<2 or in_room() or room_pending:return
  select_tab(3,false)
  room_request("create",{"scenario":validated.canonical})
 func room_request(action,args={}):
@@ -1153,12 +1462,18 @@ func key(e):
   if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE and not confirmation.visible:
    if is_instance_valid(batch_panel) and not batch_panel.file_dialog.visible:batch_panel.closed.emit()
    elif is_instance_valid(template_panel):close_templates()
+   elif is_instance_valid(lint_overlay):close_playability()
+   elif is_instance_valid(compare_panel) and not compare_panel.dialog.visible:close_compare()
   return
  if is_instance_valid(library) and library.visible or is_instance_valid(trigger_panel) and trigger_panel.visible:return
  if confirmation.visible or file_dialog.visible:return
  if not e is InputEventKey or not e.pressed or e.echo:return
  if e.keycode==KEY_ESCAPE:
-  if not start_placing.is_empty():cancel_start();set_notice("Start placement canceled.",MUTED)
+  if map_canvas.cancel_shape(true):return
+  if region_active():
+   if not region_pick_mode.is_empty():region_pick_mode="";map_canvas.finish_gesture();set_notice("Region selection canceled.",MUTED);map_canvas.queue_redraw()
+   else:set_paint_mode(0)
+  elif not start_placing.is_empty():cancel_start();set_notice("Start placement canceled.",MUTED)
   elif model.v3() and not object_active.is_empty():cancel_object();set_notice("Object placement canceled.",MUTED)
   else:request_back()
   return
@@ -1171,11 +1486,15 @@ func key(e):
  elif e.ctrl_pressed and e.keycode==KEY_S:save_local()
  elif e.keycode==KEY_HOME:map_canvas.fit()
  elif e.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and tab==0:
+  map_canvas.cancel_shape()
   var sizes=[1,3,5,7,9,11];var i=clampi(sizes.find(brush_size)+(1 if e.keycode==KEY_BRACKETRIGHT else -1),0,sizes.size()-1);brush_size=sizes[i]
   if is_instance_valid(brush_size_picker):brush_size_picker.select(i)
   map_canvas.queue_redraw()
  elif e.keycode==KEY_G and tab!=3:grid_button.button_pressed=not grid_button.button_pressed
- elif e.keycode==KEY_F and tab==0 and brush in Draft.TERRAIN and is_valid():fill_mode=not fill_mode;refresh_brushes();map_canvas.queue_redraw()
+ elif e.keycode==KEY_F and tab==0 and paint_mode==0 and brush in Draft.TERRAIN and is_valid():
+  var next=not fill_mode;set_shape("freehand");fill_mode=next;refresh_brushes();map_canvas.queue_redraw()
+ elif e.keycode in [KEY_B,KEY_L,KEY_R,KEY_O] and not e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed and tab==0 and paint_mode==0 and not shape_brush().is_empty():
+  set_shape(Shapes.MODES[[KEY_B,KEY_L,KEY_R,KEY_O].find(e.keycode)])
  elif e.keycode in [KEY_EQUAL,KEY_PLUS] and tab!=3:map_canvas.zoom_by(1.25,map_canvas.size*.5)
  elif e.keycode==KEY_MINUS and tab!=3:map_canvas.zoom_by(.8,map_canvas.size*.5)
  elif e.keycode>=KEY_1 and e.keycode<=(KEY_9 if model.v2() else KEY_7) and tab==0 and paint_mode==0:set_brush(BRUSHES[e.keycode-KEY_1])

@@ -7,13 +7,16 @@ import {CHARTER,CHARTER_TIME,sanctuary} from '../engine/invocation.mjs'
 
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
-// Dec 29 adds one local-only civilian Invoker to the 60 prior units.
-assert.equal(units.length,61)
-assert.equal(units.filter(d=>d.k!=='invoker').length,60)
+// Local-only civilian visual test units: Invoker and Prophet.
+assert.equal(units.length,62)
+assert.equal(units.filter(d=>!['invoker','prophet'].includes(d.k)).length,60)
 assert.equal(types.invoker.pop,3)
 assert.equal(types.invoker.magicLocal,true)
 assert.equal(types.invoker.look,'worker')
 assert(!types.university.train.includes('invoker'))
+assert.equal(types.prophet.visualTest,true)
+assert.equal(types.prophet.damage,0)
+assert(!types.townCenter.train.includes('prophet'))
 // Dec 27: seven buildings removed or merged (was 48).
 assert.equal(buildings.length,41)
 const w=new World({players:nations.map(([name])=>({name,civ:3})),map:0,seed:301})
@@ -56,7 +59,10 @@ for(const a of w.players){
   // The Invoker is the sole local fictional unit offered by an installed
   // building service, not by a static producer. All ordinary offers retain
   // the unchanged generic assertion. Verify the live service below.
-  if(d.k==='invoker'){
+  if(d.k==='prophet'){
+   assert.equal(d.facility,'townCenter');assert.equal(d.visualTest,true)
+   assert(!types.townCenter.train.includes(d.k))
+  }else if(d.k==='invoker'){
    assert.equal(d.facility,'university');assert.equal(d.magicLocal,true)
    assert(!w.orders({k:d.facility,b:true,i:a.id}).includes(d.k),d.name)
   }else if(!d.b)assert.ok(w.orders({k:d.facility,b:true,i:a.id}).includes(d.k),d.name)

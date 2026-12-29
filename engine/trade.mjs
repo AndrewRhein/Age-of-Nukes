@@ -1,3 +1,5 @@
+import {freightBonus} from './freight_research.mjs'
+import {tideActive} from './invocation.mjs'
 import {earn as earnProsperity} from './prosperity.mjs'
 // Fixed-step freight. Only a completed round trip credits the owner's Steel.
 // Both classes use the existing model IDs so art can be swapped independently.
@@ -10,6 +12,12 @@ const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='market':b.k==='port
 // Trucks carry a small load. A container vessel still carries a large one,
 // but it crawls, so its Steel per minute is far below the old rate.
 const freight=(k,d)=>Math.max(1,Math.round(d*(.56+d/105)*(k==='cargo'?1.4:.35)))
+const routeValue=(w,p,k,d)=>{
+ const base=freight(k,d),national=trait(p,'trade')||1,bonus=freightBonus(w,p,k)
+ // Preserve legacy rounding exactly without research. For the researched
+ // sum, avoid binary floating point underpaying a true half-Steel boundary.
+ return bonus?Math.round(base*national+base*bonus+1e-9):Math.round(base*national)
+}
 const round=x=>Math.round(x*10000)/10000
 
 // The upper left tile of the two-by-two road plate a tile belongs to.
@@ -89,7 +97,7 @@ export function startTrade(w,u,end){
  // is discovered on arrival, not reported through fog by a remote callback.
  const {id,x,y,i,size,k}=end
  u.braced=false
- u.trade={home:start.id,partner:{id,x,y,i,size,k,b:true},load:0,value:Math.round(freight(u.k,dist)*(trait(w.players[u.i],'trade')||1))}
+ u.trade={home:start.id,partner:{id,x,y,i,size,k,b:true},load:0,value:routeValue(w,w.players[u.i],u.k,dist)}
  u.job='trade';leg(u,'home')
  return true
 }
@@ -245,8 +253,16 @@ export function tradeStep(w,u){
  }
  if(road ? !paved(w,j)||!road.has(j) : !w.walkable(u,j)){wait(w,u);return}
  if(road ? road.get(j)===0&&!t.entry : w.gap(u,dest)<=.95){
+  // Fictional local magic delays only civilian handling, never sailing.
+  if(u.k==='cargo'&&tideActive(w,u))return
   if(dest===b){
-   if(live)t.load=t.value
+   if(live){
+    // Only a real new pickup can adopt research. A loaded return keeps its
+    // original cargo and ordinary delivered credit, including old saves.
+    const p=w.players[u.i]
+    if(freightBonus(w,p,u.k))t.value=routeValue(w,p,u.k,Math.hypot(a.x-b.x,a.y-b.y))
+    t.load=t.value
+   }
    leg(u,live?'back':'recall')
   }else{
    earnProsperity(w,u.i,t.load)

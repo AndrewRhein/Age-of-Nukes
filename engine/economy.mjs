@@ -5,6 +5,8 @@ import {regions} from './regions.mjs'
 import {types} from './roster.mjs'
 import {N,T,cell} from './sim.mjs'
 import {accepts as annexAccepts} from './depot_annex.mjs'
+import {observe} from './recon.mjs'
+import {municipalRoom} from './municipal.mjs'
 
 export function access(w,u,o,distance=null){
  const {labels}=regions(w,u,N,false)
@@ -319,4 +321,44 @@ export function resumeGather(w,u,exclude){
   return
  }
  u.job='gather';u.target=o.id;u.dest={x:o.x,y:o.y}
+}
+
+
+// Explicit, one-shot local civilian assignment. No tick hook, new persistent
+// task shape, cost, yield, automated purchase or change to normal commands.
+export const IDLE_ASSIGN_COUNTS=[5,10,25,50]
+const IDLE_ASSIGN_RES=['food','timber','steel'],IDLE_ASSIGN_RADIUS=18
+export const idleAssignmentRoom=r=>municipalRoom(r)&&!r.watch
+export const idleAssignmentAllowed=(w,p)=>idleAssignmentRoom(w.room)&&p?.id===0&&!p.bot&&!p.dead&&!p.forfeit&&w.win===-1
+export const idleAssignable=u=>u?.k==='worker'&&u.hp>0&&!u.inside&&!u.support&&u.job==='idle'&&!u.move&&!u.cargo&&!u.task&&!u.target&&!u.escort&&!u.patrol&&!u.project&&!u.prev&&!u.route?.length&&!u.follow?.length
+export function assignIdle(w,p,units,what,count){
+ if(!idleAssignmentAllowed(w,p)||!IDLE_ASSIGN_COUNTS.includes(count))return
+ const r=IDLE_ASSIGN_RES.indexOf(what)
+ if(r<0)return
+ const workers=units.filter(u=>u.i===p.id&&idleAssignable(u)).sort((a,b)=>a.id-b.id).slice(0,count)
+ if(!workers.length){w.note(p.id,'No eligible idle workers.');return}
+ const vis=new Uint8Array(w.n*w.n)
+ if(p.god||w.room.reveal===2)vis.fill(255);else observe(w,p,vis)
+ const visible=o=>vis[cell(o.x,o.y)]===255
+ const reach=crewAccess(w),claims=claimsFor(w,p.id,new Set(workers))
+ const drops=dropBuildings(w.owned).filter(o=>dropFor(workers[0],o,r))
+ const fields=r===0?w.owned.filter(o=>o.k==='field'&&o.i===p.id&&o.hp>=o.max&&sourceFor(workers[0],o,r)&&!fieldOwner(w,o)&&visible(o)):[]
+ let assigned=0
+ for(const u of workers){
+  // A reachable source is worthwhile only with a completed same-region
+  // drop-off. Reuse ordinary region/access and current annex rules.
+  if(!drops.some(o=>reach(w,u,o)))continue
+  const origin={x:u.x,y:u.y,r}
+  const nodes=[...new Set(patch(w,origin,IDLE_ASSIGN_RADIUS))].filter(visible)
+  for(const f of fields)if(!fieldOwner(w,f)&&(f.x-u.x)**2+(f.y-u.y)**2<=IDLE_ASSIGN_RADIUS**2)nodes.push(f)
+  nodes.sort((a,b)=>a.id-b.id)
+  const source=pick(w,u,nodes,origin,claims,null,reach)
+  if(!source)continue
+  startPatch(w,u,{patch:assignment(source),id:source.id})
+  if(u.job!=='gather')continue
+  claims.set(source.id,(claims.get(source.id)||0)+1)
+  assigned++
+ }
+ w.note(p.id,assigned+' idle worker'+(assigned===1?'':'s')+' assigned to '+what+'; '+(workers.length-assigned)+' remained idle.')
+ return {assigned,idle:workers.length-assigned}
 }

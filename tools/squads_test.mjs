@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {World,types} from '../engine/sim.mjs'
+import {installRidges} from '../engine/frontier.mjs'
 import {encode,decode} from '../engine/save.mjs'
 // Rifle squads: one order trains 15 soldiers for 10 population, an order to
 // one soldier goes to the squad, the squad keeps together, fallen soldiers
@@ -135,6 +136,82 @@ for(const count of [15,9]){
  console.log('Pass: shared detour, queued corners, mid-march save and individual deletion with',count,'soldiers. Max spread:',worst.toFixed(2))
 }
 
+// A short straight-line distance to the waypoint can still mean a long
+// walk around a ridge. Do not split at opposite ends or strand a file
+// on the near side when the back rank would land inside the wall.
+for(const [obstacle,x,queue] of [['ridge',7100,false],['wall',7000,true],['wall',6900,false]]){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ const sq=f.newSquad()
+ const m=Array.from({length:15},(_,n)=>Object.assign(
+  f.add(0,'rifle',40+(n%3-1)*.76,100+((n/3|0)-2)*.76),{sq,stance:'passive'}))
+ f.recount()
+ const order={kind:'go',ids:[m[0].id],x,y:10000}
+ const before=f.markers(0,order)
+ const ridge=Array.from({length:24},(_,j)=>[69,88+j])
+ if(obstacle==='ridge')installRidges(f,[ridge])
+ else{
+  const wall=ridge.map(([a,b])=>f.add(1,'reinforced',a+.5,b+.5))
+  f.recount()
+  assert.deepEqual(f.markers(0,order),before,'markers disclosed a distant enemy wall')
+  for(const panel of wall)panel.i=0
+  f.recount()
+ }
+ const preview=f.markers(0,order)
+ assert.equal(preview.length,15)
+ assert(preview.every(([a])=>x===6900?a<69:a>=70),'slot on wrong side of ridge')
+ f.command(0,order)
+ const key=({dest})=>[+dest.x.toFixed(4),+dest.y.toFixed(4)].join()
+ assert.deepEqual(m.map(key).sort(),preview.map(String).sort())
+ if(queue)f.command(0,{...order,x:11000,y:11000,queue:true})
+ const ends=new Set()
+ let peak=0,replay
+ for(let t=0;t<(queue?420:280);t++){
+  if(queue&&t===85)replay=decode(encode(f))
+  f.step()
+  if(replay)replay.step()
+  const cx=m.reduce((s,u)=>s+u.x,0)/m.length,cy=m.reduce((s,u)=>s+u.y,0)/m.length
+  for(const u of m){
+   if(Math.floor(u.x)===69){
+    assert(u.y<88||u.y>=112,'walked through the ridge')
+    ends.add(Math.sign(u.y-100))
+   }
+   peak=Math.max(peak,Math.hypot(u.x-cx,u.y-cy))
+   if(replay){
+    const v=replay.ids[u.id]
+    assert.deepEqual([v.x,v.y,v.job],[u.x,u.y,u.job],'detour changed after loading')
+   }
+  }
+ }
+ assert.equal(ends.size,x===6900?0:1,'split around opposite ends of the ridge')
+ assert(peak<2.8,'straggler at ridge: '+peak)
+ assert(m.every(u=>u.job==='idle'&&!u.route.length&&Math.hypot(u.x-u.dest.x,u.y-u.dest.y)<.04),'failed to settle')
+ if(queue)assert(m.every(u=>u.x>107&&u.y>107),'lost the queued move')
+ console.log('Pass:',obstacle,x,'waypoint, max radius',peak.toFixed(2))
+}
+
+// A gate is open ground for destination markers, even with temporary
+// traffic in its doorway. A lock is public to the owner.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0)
+ const sq=f.newSquad()
+ const m=Array.from({length:15},(_,n)=>Object.assign(f.add(0,'rifle',40+n%3,98+(n/3|0)),{sq}))
+ f.recount()
+ const order={kind:'go',ids:[m[0].id],x:7000,y:10000,queue:true}
+ f.command(0,{...order,x:5200,queue:false})
+ const open=f.markers(0,order)
+ const gate=f.add(0,'gate',69.5,100,false,{size:6,span:1})
+ f.closed=new Set([69+100*f.n])
+ assert.deepEqual(f.markers(0,order),open,'gate traffic changed preview')
+ gate.locked=true
+ const shifted=f.markers(0,order)
+ assert(shifted.every(([x])=>x>=70),'queued rank in locked door')
+ f.command(0,order)
+ assert.deepEqual(m.map(u=>[u.route[0].x,u.route[0].y].map(a=>+a.toFixed(4)).join()).sort(),shifted.map(String).sort())
+}
+
 // A long chase must not replace the original attack-move or the turn after it.
 {
  const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
@@ -221,9 +298,55 @@ for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
    }
   }
  }
- assert(worst<(count===1?3:count===2?4:6),'split at the forest gap: '+worst)
+ assert(worst<(count===1?2.5:count===2?4:6),'split at the forest gap: '+worst)
  assert(squads.flat().every(u=>u.fired>0),'rear ranks failed to engage')
  console.log('Pass: direct attack through forest and armor by',count,'squad(s), max radius',worst.toFixed(2))
+}
+
+// A direct attack should keep ranks through a bend, then release all
+// rifles to take their shots. Reload during a tank detour, and check
+// that a fleeing target does not draw the rear into a regroup loop.
+for(const mode of ['ridge','parked','chase']){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ const sq=f.newSquad()
+ const m=Array.from({length:15},(_,n)=>Object.assign(
+  f.add(0,'rifle',40+(n%3-1)*.76,100+((n/3|0)-2)*.76),{sq}))
+ if(mode==='ridge')installRidges(f,[Array.from({length:24},(_,j)=>[69,88+j])])
+ const parked=mode==='parked'?Array.from({length:6},(_,i)=>Object.assign(
+  f.add(0,'tank',62,95+2*i),{stance:'stand',braced:true,angle:0})):[]
+ const target=Object.assign(f.add(1,'tank',mode==='ridge'?76:94,100),{stance:'passive',hp:1e6,max:1e6,braced:true})
+ f.recount()
+ const ids=[m[0].id]
+ f.command(0,{kind:'go',ids,x:target.x*100,y:10000,target:target.id})
+ f.command(0,{kind:'go',ids,x:11000,y:12000,queue:true})
+ let peak=0,replay
+ const ends=new Set()
+ for(let tick=0;tick<(mode==='chase'?440:320);tick++){
+  if(mode==='chase'&&tick===125)f.command(1,{kind:'go',ids:[target.id],x:13000,y:13000})
+  if(mode==='parked'&&tick===115)replay=decode(encode(f))
+  f.step()
+  if(replay)replay.step()
+  const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
+  for(const u of m){
+   peak=Math.max(peak,Math.hypot(u.x-x,u.y-y))
+   if(mode==='ridge'&&Math.floor(u.x)===69){
+    assert(u.y<88||u.y>=112,'crossed a blocked cliff')
+    ends.add(Math.sign(u.y-100))
+   }
+   if(replay){
+    const v=replay.ids[u.id]
+    assert.deepEqual([v.x,v.y,v.fired],[u.x,u.y,u.fired],'detour diverged after reload')
+   }
+  }
+ }
+ if(mode==='ridge')assert.equal(ends.size,1,'pursuit split at the ridge')
+ if(mode==='chase')assert(target.x>128,'target did not flee')
+ for(const [i,t] of parked.entries())assert.deepEqual([t.x,t.y],[62,95+2*i],'pushed a parked tank')
+ assert(m.every(u=>u.fired>0&&u.target===target.id&&u.route.length===1),'lost contact or queued turn: '+mode)
+ assert(peak<(mode==='chase'?3.6:2.8),'direct attack spread: '+mode+' '+peak)
+ console.log('Pass: squad pursuit',mode,'max radius',peak.toFixed(2))
 }
 
 // Follow a moving contact without turning the attack into a move or

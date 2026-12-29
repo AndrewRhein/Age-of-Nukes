@@ -4,7 +4,7 @@
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {types} from './roster.mjs'
 import {POPS,MINUTES,VICTORIES} from './lobby.mjs'
-import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
+import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,VERSION5,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
 export const MAX_OPERATIONS=256,MAX_OPERATION_BYTES=512*1024,MAX_BRUSH_TOUCHES=401408
 const HASH=/^[a-f0-9]{64}$/
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -104,11 +104,11 @@ export function applyScenario(input,expectedHash,rawOps){
   }
   s.terrain=runs;mask=null
  }
- const authored=()=>!!(mask?mask.some(Boolean):s.terrain.length)||s.resources.length||v>=VERSION2&&(s.removals.length||s.sites.length||s.units.length||s.seats.some(p=>p.start!==null))||v===VERSION4&&s.berths.length
+ const authored=()=>!!(mask?mask.some(Boolean):s.terrain.length)||s.resources.length||v>=VERSION2&&(s.removals.length||s.sites.length||s.units.length||s.seats.some(p=>p.start!==null))||v>=VERSION4&&s.berths.length
  const clear=(starts)=>{
   mask=null;s.terrain=[];s.resources=[]
   if(v>=VERSION2){s.removals=[];s.sites=[];s.units=[];if(starts)s.seats.forEach(p=>p.start=null)}
-  if(v===VERSION4)s.berths=[]
+  if(v>=VERSION4)s.berths=[]
  }
  const resize=(next,seatCountChanged=false)=>{
   if((next!==n||seatCountChanged)&&authored())fail('Changing map dimensions or seat count requires clearing authored geometry and custom starts first.')
@@ -122,10 +122,10 @@ export function applyScenario(input,expectedHash,rawOps){
  const spotKey=r=>r[2]+':'+r[3]
  const atomKey=r=>r[0]+':'+r[2]+':'+r[3]
  const placement=(r,field)=>{
-  const site=field==='sites',berth=field==='berths',extra=site?v===VERSION4:!berth&&v>=VERSION3
+  const site=field==='sites',berth=field==='berths',extra=site?v>=VERSION4:!berth&&v>=VERSION3
   row(r,extra?5:4,'Placement row')
   const i=seatIndex(r[0]),[x,y]=xy(r[2],r[3])
-  const allowed=site?v===VERSION4?V4_SITES:v===VERSION3?ROSTER_SITES:CIVILIAN_SITES:berth?BERTH_UNITS:v===VERSION4?V4_UNITS:v===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS
+  const allowed=site?v>=VERSION4?V4_SITES:v===VERSION3?ROSTER_SITES:CIVILIAN_SITES:berth?BERTH_UNITS:v>=VERSION4?V4_UNITS:v===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS
   const k=choice(r[1],allowed,'placement kind')
   if(!extra)return [i,k,x,y]
   if(site){const turn=int(r[4],0,3,'Quarter turn');if(k!=='airport'&&turn!==0)fail('Only airports support quarter-turn rotation.');return [i,k,x,y,turn]}
@@ -157,6 +157,86 @@ export function applyScenario(input,expectedHash,rawOps){
   }
   s[field].push(...out)
  }
+ const copyRegion=o=>{
+  exact(o,['op','source','destination','transform','layers','terrainMode','seatMap'],'Copy region')
+  const from=row(o.source,4,'Source rectangle'),to=row(o.destination,2,'Destination anchor')
+  const sx=int(from[0],0,n-1,'Source x'),sy=int(from[1],0,n-1,'Source y')
+  const width=int(from[2],1,n-sx,'Source width'),height=int(from[3],1,n-sy,'Source height')
+  const transform=choice(o.transform,['copy','mirror-x','mirror-y','rotate-180','rotate-90','rotate-270'],'region transform')
+  const swapped=transform==='rotate-90'||transform==='rotate-270',dw=swapped?height:width,dh=swapped?width:height
+  const dx=int(to[0],0,n-dw,'Destination x'),dy=int(to[1],0,n-dh,'Destination y')
+  const validLayers=['terrain','resources','civilian-sites','civilian-units']
+  if(!Array.isArray(o.layers)||!o.layers.length||o.layers.length>validLayers.length||o.layers.some(k=>!validLayers.includes(k))||new Set(o.layers).size!==o.layers.length)fail('Choose distinct allowed region copy layers.')
+  const layers=new Set(o.layers),terrain=layers.has('terrain'),siteCopy=layers.has('civilian-sites'),unitCopy=layers.has('civilian-units')
+  if(siteCopy||unitCopy)has(VERSION2,'Civilian region copy')
+  if(terrain)choice(o.terrainMode,['overlay','replace'],'terrain copy mode')
+  else if(o.terrainMode!==null)fail('Terrain copy mode must be null without the terrain layer.')
+  if(!Array.isArray(o.seatMap)||o.seatMap.length>MAX_SEATS||!siteCopy&&!unitCopy&&o.seatMap.length)fail('Use an explicit seat mapping only for civilian layers.')
+  const owners=new Map(),targets=new Set()
+  for(const pair of o.seatMap){
+   row(pair,2,'Seat mapping');const from=seatIndex(pair[0]),to=seatIndex(pair[1])
+   if(owners.has(from)||targets.has(to))fail('Seat mapping must be one-to-one.')
+   owners.set(from,to);targets.add(to)
+  }
+  const within=(x,y)=>x>=sx&&x<sx+width&&y>=sy&&y<sy+height
+  // Screen coordinates: x right, y down. Quarter turns are clockwise.
+  const project=(x,y)=>{
+   const a=x-sx,b=y-sy
+   switch(transform){
+    case 'mirror-x':return [dx+width-1-a,dy+b]
+    case 'mirror-y':return [dx+a,dy+height-1-b]
+    case 'rotate-180':return [dx+width-1-a,dy+height-1-b]
+    case 'rotate-90':return [dx+height-1-b,dy+a]
+    case 'rotate-270':return [dx+b,dy+width-1-a]
+    default:return [dx+a,dy+b]
+   }
+  }
+  // Resolve only existing authored rows at this operation's source snapshot.
+  // Never copy generated resources/removals, starts, triggers, non-civilian
+  // roster, groups or facility berths. Object collisions are not replaced.
+  let deposits=[],sites=[],units=[],snapshot=null
+  if(layers.has('resources')){
+   const occupied=new Set(s.resources.map(r=>r[0]+':'+r[1]))
+   deposits=s.resources.filter(r=>within(r[0],r[1])).map(r=>{
+    const [x,y]=project(r[0],r[1]),value=resource([x,y,r[2],r[3]]),key=x+':'+y
+    if(occupied.has(key))fail('Destination already has an authored resource at ('+x+', '+y+').')
+    occupied.add(key);return value
+   })
+   if(s.resources.length+deposits.length>MAX_RESOURCES)fail('Too many authored resources after copying region.')
+  }
+  const assets=(field,allowed)=>{
+   const occupied=new Set(s[field].map(spotKey))
+   return s[field].filter(r=>allowed.includes(r[1])&&within(r[2],r[3])).map(r=>{
+    if(!owners.has(r[0]))fail('Copying civilian assets requires an explicit mapping for source seat '+(r[0]+1)+'.')
+    const [x,y]=project(r[2],r[3]),key=x+':'+y
+    if(occupied.has(key))fail('Authored '+field+' overlap at destination tile ('+x+', '+y+').')
+    occupied.add(key)
+    // Eligible civilian unit group is always null; V4 eligible civilian
+    // site turn is always zero. Preserve exact versioned row suffix.
+    return [owners.get(r[0]),r[1],x,y,...r.slice(4)]
+   })
+  }
+  if(siteCopy)sites=assets('sites',CIVILIAN_SITES)
+  if(unitCopy)units=assets('units',CIVILIAN_UNITS)
+  if(terrain){
+   // Read + write each cell from a bounded independent snapshot. An
+   // overlapping target never feeds back into the source during a copy.
+   touches+=2*width*height
+   if(touches>MAX_BRUSH_TOUCHES)fail('Transaction exceeds the brush work limit.')
+   const m=makeMask();snapshot=new Uint8Array(width*height)
+   for(let b=0;b<height;b++)snapshot.set(m.subarray(sx+(sy+b)*n,sx+(sy+b)*n+width),b*width)
+  }
+  if(sites.length)append('sites',sites,MAX_SITES)
+  if(units.length)append('units',units,MAX_UNITS)
+  if(deposits.length)s.resources.push(...deposits)
+  if(snapshot){
+   const m=makeMask(),replace=o.terrainMode==='replace'
+   for(let b=0;b<height;b++)for(let a=0;a<width;a++){
+    const k=snapshot[a+b*width]
+    if(k||replace){const [x,y]=project(sx+a,sy+b);m[x+y*n]=k}
+   }
+  }
+ }
  const removeAnchor=(field,i,x,y)=>{
   has(field==='berths'?VERSION4:VERSION2,'Authored '+field)
   seatIndex(i);xy(x,y)
@@ -167,6 +247,7 @@ export function applyScenario(input,expectedHash,rawOps){
  const execute=o=>{
   if(!plain(o)||typeof o.op!=='string')fail('Operation needs an allowed op name.')
   switch(o.op){
+   case 'copy_region':copyRegion(o);return
    case 'paint':case 'erase_paint':{
     const paint=o.op==='paint'
     exact(o,['op','x','y','width','height',...paint?['brush']:[]],'Brush operation')
@@ -227,7 +308,7 @@ export function applyScenario(input,expectedHash,rawOps){
    }
    case 'set_triggers':
     has(VERSION2,'Declarative triggers');exact(o,['op','document'],'Set triggers')
-    s.triggers=o.document===null?null:canonicalScenarioTriggers(typeof o.document==='string'?o.document:JSON.stringify(o.document),s.seats.length).document;return
+    s.triggers=o.document===null?null:canonicalScenarioTriggers(typeof o.document==='string'?o.document:JSON.stringify(o.document),s.seats.length,v,n).document;return
    case 'add_sites':case 'add_units':case 'add_berths':{
     exact(o,['op','rows'],'Add authored rows');const field=o.op.slice(4)
     append(field,o.rows,field==='sites'?MAX_SITES:field==='units'?MAX_UNITS:MAX_BERTHS);return

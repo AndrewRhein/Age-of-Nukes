@@ -1,4 +1,4 @@
-# Atomic scenario authoring (V1–V4)
+# Atomic scenario authoring (V1–V5)
 
 The desktop engine exposes an editor-only transaction boundary for a future
 assistant, native editor tools, or other local authoring clients. It is a
@@ -43,7 +43,7 @@ supplied revision from stale or mismatched edit requests; the caller must
 also discard asynchronous responses if its visible revision or request ID
 has changed. A client can keep an undo/redo stack of canonical revisions,
 batch an entire brush gesture into one operation list, and replace the
-current revision only when that request succeeds. For multiplayer, share the
+current revision only when that request succeeds. Use the separate [read-only revision comparison](SCENARIO_REVISION_COMPARE.md) to review the exact authored and actual opening changes before accepting a candidate. For multiplayer, share the
 final ordinary JSON file using the existing explicitly imported matching-file
 workflow. Transactions themselves are never sent to the relay.
 
@@ -53,14 +53,15 @@ Coordinates are integer map tiles (zero-based); seats are zero-based stable
 indices in the current canonical seat array. Operations require precisely
 the fields listed. Values and role IDs use the corresponding version's
 [scenario specification](SCENARIO_FORMAT.md),
-[V2](SCENARIO_FORMAT_V2.md), [V3](SCENARIO_FORMAT_V3.md), or
-[V4](SCENARIO_FORMAT_V4.md). Use the authoritative `scenario_palette`
+[V2](SCENARIO_FORMAT_V2.md), [V3](SCENARIO_FORMAT_V3.md),
+[V4](SCENARIO_FORMAT_V4.md), or [V5](SCENARIO_FORMAT_V5.md). Use the authoritative `scenario_palette`
 endpoint for available authored placement IDs, not arbitrary type names.
 
 | Op | Required fields in addition to `op` | Version | Meaning |
 |---|---|---|---|
 | `paint` | `x,y,width,height,brush` | 1+ | Rectangular land, water or deep-water authored paint; last paint wins. |
 | `erase_paint` | `x,y,width,height` | 1+ | Remove authored paint, revealing underlying template. |
+| `copy_region` | `source,destination,transform,layers,terrainMode,seatMap` | 1+ (civilian layers 2+) | Copy, mirror or rotate selected authored layers from a source rectangle into a destination. See below. |
 | `put_resource` | `row:[x,y,kind,stock]` | 1+ | Add or replace an authored neutral resource at that tile; V1 excludes oil. |
 | `remove_resource` | `x,y` | 1+ | Remove a matching authored addition (not a generated resource). |
 | `remove_generated` | `row:[x,y,expectedKind]` | 2+ | Record a generated neutral removal; exact generated target checked by final World. |
@@ -71,13 +72,13 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `set_seats` | `seats:[...]` | 1+ | Replace the entire version-correct seat array. |
 | `set_template` | `template:{...}` | 1+ | Replace the whole version-correct map/size/seed and (V2+) kind/opening/fairStarts. |
 | `set_triggers` | `document` | 2+ | Replace with a canonically validated declarative trigger document or null. |
-| `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4 includes required quarter turn. |
-| `add_units` | `rows:[...]` | 2+ | Add author-allowed unit rows; V3–V4 include required group ID/null. |
+| `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4+ includes required quarter turn. |
+| `add_units` | `rows:[...]` | 2+ | Add author-allowed unit rows; V3+ include required group ID/null. |
 | `remove_site`, `remove_unit` | `seat,x,y` | 2+ | Remove one matching owned authored row. |
 | `remove_group` | `seat,group` | 3+ | Remove exactly that owner-scoped authored squad group. |
-| `add_berths` | `rows:[...]` | 4 | Add allowed ready berth rows at owned authored facilities. |
-| `remove_berth` | `row:[seat,kind,facilityX,facilityY]` | 4 | Remove one exact matching berth; identical rows count individually. |
-| `clear_berths` | `seat,x,y` | 4 | Clear all authored berths at that owned facility anchor. |
+| `add_berths` | `rows:[...]` | 4+ | Add allowed ready berth rows at owned authored facilities. |
+| `remove_berth` | `row:[seat,kind,facilityX,facilityY]` | 4+ | Remove one exact matching berth; identical rows count individually. |
+| `clear_berths` | `seat,x,y` | 4+ | Clear all authored berths at that owned facility anchor. |
 | `clear_authored` | `starts:false/true` | 1+ | Clear all authored terrain/resources and V2+ removal/site/unit/berth rows. With true (V2+) also clear custom starts. Preserve metadata, rules and triggers. |
 
 Paint rectangles must fit within actual map bounds. Final validation rejects
@@ -111,6 +112,104 @@ generated map, explicitly remove the expected generated row and put a new
 resource in the same batch. To move a V4 facility, explicitly remove its
 berths, remove the site, add the replacement site and add its matching
 ready berths as separate ordered operations in the same batch.
+
+## Scoped region copy, mirror and rotation
+
+To quickly duplicate a settlement district, design a symmetrical map or
+reuse a hand-painted terrain section, use one atomic `copy_region`
+operation. For example, mirror a region horizontally into a second seat:
+
+```json
+{
+  "op":"copy_region",
+  "source":[31,35,19,16],
+  "destination":[131,135],
+  "transform":"mirror-x",
+  "layers":["resources","civilian-sites","civilian-units"],
+  "terrainMode":null,
+  "seatMap":[[0,1]]
+}
+```
+
+`source` is the top-left x/y tile, width and height; `destination` is
+the top-left x/y tile of the transformed target rectangle. Coordinates
+increase right and down. Width and height must be positive. Both the
+source rectangle and transformed destination must fit entirely inside the
+actual map; nothing clips automatically.
+
+| Transform | Mapped source offset `(a,b)` in destination | Destination size |
+|---|---|---|
+| `copy` | `(a,b)` | width × height |
+| `mirror-x` | `(width-1-a,b)` | width × height |
+| `mirror-y` | `(a,height-1-b)` | width × height |
+| `rotate-180` | `(width-1-a,height-1-b)` | width × height |
+| `rotate-90` | `(height-1-b,a)` | height × width |
+| `rotate-270` | `(b,width-1-a)` | height × width |
+
+The quarter turns are clockwise. Choose a nonempty, distinct subset of the
+following exact layer names:
+
+- `terrain`: copy only authored paint, **not** the generated template
+  terrain. Specify `terrainMode:"overlay"` to keep existing destination
+  paint wherever the source has no authored brush, or
+  `terrainMode:"replace"` to set the entire destination brush mask to the
+  transformed source (including explicitly clearing destination paint
+  where the source is empty). With no terrain layer, set
+  `terrainMode:null`.
+- `resources`: copy authored neutral additions inside the source by
+  x/y tile anchor, retaining the exact kind and stock; generated deposits
+  and generated-removal rows never copy. Existing authored target
+  coordinates are never overwritten, even if their kind matches. Oil
+  still needs its actual legal reserve footprint in supported versions.
+- `civilian-sites` and `civilian-units` (V2+): copy only the original V2
+  civilian placement allowlists inside the source by requested tile
+  anchor, preserving each version's row shape (V3+ individual units have
+  a null group; V4+ civilian sites have zero quarter turn). Map each copied
+  source owner explicitly to a destination owner in
+  `seatMap:[[from,to],...]`. Indices are zero-based. Mappings must be
+  one-to-one and in range; copying a same-owner district is allowed.
+  A mapped source with no eligible asset is harmless, but every selected
+  copied civilian row needs a mapping. Use `seatMap:[]` if no civilian
+  layer is selected. Existing target site/unit anchor collisions with any
+  authored row are rejected instead of overwritten. The final actual
+  World validates cross-layer occupancy, footprint snapping, terrain,
+  ownership, era, population and all other existing constraints.
+
+The operation does not copy mandatory headquarters or starting oil,
+custom start markers, player rules or stock, generated resources,
+generated removals, non-civilian V3/V4 roster entries, squad groups,
+facility berths, or trigger documents. Other selected source rows are
+left alone. This is deliberately a safe civilian/map authoring copy,
+not a general simulation-state duplicator.
+
+The source is snapshotted at the moment of the operation, including
+earlier valid operations in the same transaction. An overlapping terrain
+destination is allowed: it uses a separate snapshot, so writes never
+feed back into the source within that operation. Only the destination
+range changes, but if that range overlaps the source, those cells are
+also part of the destination and change accordingly. Authored resource
+and civilian copies can also use overlapping rectangles if their new
+anchors do not collide. Object replacement is never implicit; explicitly
+remove a conflicting authored row in an earlier operation if you intend
+to replace it. A source with no selected paint or eligible rows is a
+no-op in overlay mode. Replacement with empty paint still clears
+destination paint.
+
+Each terrain region copy consumes twice the source area from the
+transaction's cumulative brush-work budget (one bounded snapshot read,
+one destination write). All output rows obey the existing resource,
+site, unit and document bounds. The transaction's final actual World
+validation is the authority: a transformed request may be geometrically
+in bounds but still illegal because it overlaps a protected opening,
+occupied footprint, unsupported terrain or another actual constraint.
+The client receives an indexed operation collision or final World
+diagnostic and **no partial revision**. On success, use the returned
+authoritative canonical hash/preview; the previous canonical revision
+remains available to the caller as one undo step. No live match simulation state or persistent data is changed; ordinary playtest and import remain explicit actions.
+
+A native editor can offer drag-selection, layer/owner choices and a
+transformed destination rectangle preview before submitting the local
+transaction. This backend does not itself provide that native UI.
 
 ## Limits, diagnostics and side effects
 
