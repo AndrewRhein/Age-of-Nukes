@@ -55,7 +55,7 @@ var engineering=false
 const KEYS="QWERTASDYJZCVKNMU"
 const MARK={"airstrike":9,"standDown":12,"fish":0,"lock":21,"unlock":13,"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"layMine":3,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
 const NAMES={"fish":"Fish here","army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
-const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"Cycle through facilities with active production.","clear":"Deselect the current group."}
+const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"F8 cycles projects. Shift-click or Shift+F8 locates waiting queues. Ctrl+F8 locates idle facilities.","clear":"Deselect the current group."}
 var g
 var h
 var db
@@ -92,6 +92,8 @@ var last_idle=0
 var last_stalled=0
 var last_gap=-1
 var last_prod=0
+var last_waiting_prod=0
+var last_idle_prod=0
 var unit
 var group=[]
 var squad_totals={}
@@ -190,6 +192,8 @@ func reset():
  last_stalled=0
  last_gap=-1
  last_prod=0
+ last_waiting_prod=0
+ last_idle_prod=0
  selection_tag=""
  until=0
 
@@ -838,7 +842,7 @@ func overview():
  for i in 4:
   var k=["workers","idle","army","production"][i]
   var r=Rect2(x+i*gap,y+52,gap-4,36)
-  if pressable(r,["do",k],[k,"",""]):box(r,Color("f7eac08a"))
+  if pressable(r,["do",k],["info",NAMES[k],HINTS[k]]):box(r,Color("f7eac08a"))
   icon(k,Rect2(r.position+Vector2(1,4),Vector2(28,28)))
   txt(str(values[i]),r.position.x+36,y+77,19,INK,48)
   right(["Workers","Idle","Army","Active"][i],r.position.x+65,y+76,gap-78,13,FAINT)
@@ -846,7 +850,7 @@ func overview():
  var list=held+production.filter(func(u):return u[18][0][1]>0)+construction if held else production+construction
  if list:
   txt("%d waiting"%held.size() if held else "In progress",x,y+115,17,RED if held else INK,101,TITLE)
-  txt("Click to locate",x,y+138,12,FAINT,100)
+  txt("F8 to locate",x,y+138,12,FAINT,100)
   for j in mini(list.size(),int((room-112)/51.)):
    var u=list[j]
    var k=u[18][0][0] if u[18] else u[1]
@@ -1645,7 +1649,7 @@ func map_controls():
  for entry in nav:
   var k=entry[0]
   var r=Rect2(x1+entry[1],y+entry[2],35,35)
-  var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else NAMES[k]
+  var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else "Production   ·   F8" if k=="production" else NAMES[k]
   var help=HINTS[k]
   if k=="homebase":
    tiptext="Headquarters   ·   H   ·   %d producers"%g.state.producers
@@ -1666,12 +1670,49 @@ func focus_id(id):
  g.center_on(g.units[id])
  g.refresh()
 func choose_next(list,prev):
- if not list:return 0
+ # Snapshot order can change as units enter or leave sight. Use ID order
+ # so cycling never skips a low-ID item or gets stuck on one facility.
+ var first=0
+ var next=0
  for u in list:
-  if u[0]>prev:return int(u[0])
- return int(list[0][0])
+  var id=int(u[0])
+  if not first or id<first:first=id
+  if id>prev and (not next or id<next):next=id
+ return next if next else first
+
+func production_sites(mode):
+ var sites=[]
+ for u in g.units.values():
+  if not g.own(u):continue
+  match mode:
+   "waiting":
+    if u[18] and u[18][0][1]<=0:sites.append(u)
+   "idle":
+    if not u[9] and u[17] and not u[18]:sites.append(u)
+   _:
+    if u[9] or u[18]:sites.append(u)
+ return sites
+
+func locate_production(mode):
+ var sites=production_sites(mode)
+ if mode=="waiting":
+  last_waiting_prod=choose_next(sites,last_waiting_prod)
+  if last_waiting_prod:focus_id(last_waiting_prod)
+  else:flash("No queues waiting for an exit")
+ elif mode=="idle":
+  last_idle_prod=choose_next(sites,last_idle_prod)
+  if last_idle_prod:focus_id(last_idle_prod)
+  else:flash("No idle production facilities")
+ else:
+  last_prod=choose_next(sites,last_prod)
+  if last_prod:focus_id(last_prod)
+  else:flash("No production in progress")
+
 func hotkey(e):
  if e.keycode==KEY_F7:return focus_hero()
+ if e.keycode==KEY_F8 and not e.alt_pressed:
+  locate_production("idle" if e.ctrl_pressed else "waiting" if e.shift_pressed else "active")
+  return true
  if e.keycode==KEY_TAB and unit and (unit[1]=="worker" or engineering):
   page=(page+1)%4
   if engineering and page<2:page=2
@@ -1869,10 +1910,7 @@ func activate(k,batch):
    else:
     last_stalled=choose_next(stalled,last_stalled)
     focus_id(last_stalled)
-  "production":
-   last_prod=choose_next(production+construction,last_prod)
-   if last_prod:focus_id(last_prod)
-   else:flash("No production in progress")
+  "production":locate_production("waiting" if batch else "active")
   "homebase":g.headquarters()
   "workers","army":g.select_all(k)
   "center":
@@ -1976,9 +2014,12 @@ func top_strip():
  txt(era,r.position.x+29,20,15,GOLD,136,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
  right("F2",r.end.x-27,19,21,11,IVORY)
  var total=construction.size()
- for u in production:total+=u[18].size()
+ var waiting=0
+ for u in production:
+  total+=u[18].size()
+  if u[18][0][1]<=0:waiting+=1
  var clock=int(s.tick/10)
- var list=[["idle",str(idle.size()),54,"idle","I   ·   Next idle worker    Shift+I   ·   Select all idle workers"],["production",str(total),56,"production","Active and queued orders"],["timer","%02d:%02d"%[int(clock/60),clock%60],86,"clock","Elapsed match time"]]
+ var list=[["idle",str(idle.size()),54,"idle","I   ·   Next idle worker    Shift+I   ·   Select all idle workers"],["production",str(total),56,"production","Production   ·   F8"+("   ·   %d waiting"%waiting if waiting else "")],["timer","%02d:%02d"%[int(clock/60),clock%60],86,"clock","Elapsed match time"]]
  if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,"","Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,"","Change speed"]])
  list.append(["menu","Menu",62,"","Game menu   ·   Esc"])
  # Keep the warning beside the idle count only while routes are blocked.
@@ -1996,7 +2037,7 @@ func top_strip():
   var rr=Rect2(xx,2,entry[2],25)
   var action=entry[0]
   var over=pressable(rr,["do",action],["info",entry[4],HINTS.get(action,"")])
-  box(rr,Color("44514b") if over else Color("732d21") if action=="stalled" else Color("182527"))
+  box(rr,Color("44514b") if over else Color("732d21") if action=="stalled" or (action=="production" and waiting) else Color("182527"))
   border(rr,GOLD if over else Color("87734d"))
   var pad=0
   if entry[3]:
