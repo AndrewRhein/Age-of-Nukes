@@ -1,0 +1,24 @@
+{
+  "format": "age-of-nukes-scenario-triggers",
+  "version": 2,
+  "objectives": [
+    {"id": "arrival", "audience": "all", "title": "A new settlement", "description": "Establish the first neighborhood."},
+    {"id": "housing", "audience": 0, "title": "Build a neighborhood", "description": "Complete three houses."},
+    {"id": "prosper", "audience": 0, "title": "Supply the village", "description": "Have at least 500 Food after completing the neighborhood."}
+  ],
+  "triggers": [
+    {"id": "welcome", "name": "Arrival", "when": [{"kind": "start"}], "effects": [
+      {"kind": "message", "audience": "all", "title": "Welcome", "text": "Build a thriving village."},
+      {"kind": "complete", "objective": "arrival"},
+      {"kind": "grant", "seat": 0, "resource": "timber", "amount": 100}
+    ]},
+    {"id": "neighborhood", "name": "New homes", "when": [{"kind": "completedSite", "seat": 0, "site": "home", "atLeast": 3}], "effects": [
+      {"kind": "complete", "objective": "housing"},
+      {"kind": "message", "audience": 0, "title": "Neighborhood complete", "text": "Now stock the village with Food."}
+    ]},
+    {"id": "supply", "name": "Food reserves", "when": [{"kind": "objectiveComplete", "objective": "housing"}, {"kind": "stock", "seat": 0, "resource": "food", "atLeast": 500}], "effects": [
+      {"kind": "complete", "objective": "prosper"},
+      {"kind": "victory", "seat": 0}
+    ]}
+  ]
+}

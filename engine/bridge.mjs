@@ -26,9 +26,10 @@ import {Timeline} from './timeline.mjs'
 import {clone} from './clone.mjs'
 import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize} from './sim.mjs'
-import {canonicalScenario,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
+import {VERSION,VERSION2,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
 import {scenarioPreview} from './scenario_world.mjs'
 import {scenarioStore} from './scenario_store.mjs'
+import {report as scenarioTriggerReport} from './scenario_triggers.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS,ALPINE_PASS,alpinePlan} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
@@ -70,6 +71,8 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 const protocol='AoN2026122935'
 // Scenario rooms use their own immutable content title and protocol.
 const scenarioProtocol='AoN2026122939'
+const scenarioProtocolV2='AoN2026122940'
+const scenarioBuild=version=>version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
 const codeOf=r=>roomTitleOf(r)?.code||''
@@ -131,6 +134,13 @@ function reload(r,id){
   if(r.scenario){
    if(!(world instanceof World)||!world.room?.scenario||world.room.code!==r.code||world.room.start!==r.start||world.room.scenarioHash!==r.scenarioHash||world.tick!==meta.tick||world.n!==mapEdge(r))return null
    checkScenarioRoom(world.room)
+   if(r.scenario.version===VERSION2){
+    if(r.scenario.triggers){
+     const expected=canonicalScenarioTriggers(JSON.stringify(r.scenario.triggers),r.players.length)
+     const actual=canonicalScenarioTriggers(JSON.stringify(world.scenarioTriggers?.document),r.players.length)
+     if(world.scenarioTriggers.hash!==expected.hash||actual.canonical!==expected.canonical)return null
+    }else if(world.scenarioTriggers)return null
+   }
   }
   return {meta,world}
  }catch{return null}
@@ -212,7 +222,7 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- send({init:true,...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version===VERSION2?{scenarioVersion:VERSION2,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
@@ -255,7 +265,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  if(online&&!resume&&!watch){
   picking=true
   queue.push({kind:'pick',what:String(room.scenario?room.players[seat].civ:civ),name:nick,ids:[],x:0,y:0,target:0},
-   {kind:'setup',what:room.scenario?scenarioAnnouncement(room.scenarioHash):room.setup,ids:[],x:0,y:0,target:0})
+   {kind:'setup',what:room.scenario?scenarioAnnouncement(room.scenarioHash,room.scenario.version):room.setup,ids:[],x:0,y:0,target:0})
  }
  if(!catchup&&!picking){terrain();snapshot()}
  // The lobby says the match is starting while the nations come in.
@@ -425,7 +435,7 @@ function snapshot(){
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
- const news={wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat)}:{},wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>workTicks(p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),civic:civicReport(w,p),market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
   // A viewer only needs the news that concerns the whole match.
@@ -454,7 +464,7 @@ function absorb(v,asked){
   if(at<0)continue
   if(room.scenario&&c.kind==='setup'){
    if(gathers(item)&&room.players[item.seat]&&!room.players[item.seat].bot){
-    if(c.what===scenarioAnnouncement(room.scenarioHash))scenarioAgreements.add(item.seat)
+    if(c.what===scenarioAnnouncement(room.scenarioHash,room.scenario.version))scenarioAgreements.add(item.seat)
     else scenarioFault='A peer has a different scenario digest. Import the identical file before playing.'
    }
    continue
@@ -561,21 +571,27 @@ function checkedScenario(input,preview=false){
  }finally{useSize(prior)}
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
-const scenarioTitleOf=r=>readScenarioTitle(r?.name,scenarioProtocol,civMark)
+const scenarioTitleOf=r=>{
+ for(const version of [VERSION,VERSION2]){
+  const protocol=scenarioBuild(version),title=readScenarioTitle(r?.name,protocol,civMark)
+  if(title)return {...title,version,protocol}
+ }
+ return null
+}
 function scenarioLobby(r,{knownHash=null,knownCode=null,knownTitle=null,requireFile=false}={}){
  const title=scenarioTitleOf(r)
  if(!title)throw Error('Different scenario or PC game version.')
  if(typeof r.code!=='string'||!r.code||r.code.length>128||knownCode!==null&&r.code!==knownCode||knownTitle!==null&&r.name!==knownTitle)throw Error('The scenario room identity changed.')
  if(requireFile&&!Array.isArray(r.players))throw Error('The relay did not return scenario members.')
- const announced=announcedHash(r.chat,title.prefix)
+ const announced=announcedHash(r.chat,title.prefix,title.version)
  const anchored=knownHash&&knownCode===r.code&&hashPrefix(knownHash)===title.prefix?knownHash:null
  if(announced&&anchored&&announced!==anchored)throw Error('Scenario lobby digest changed.')
  const hash=announced||anchored
  const file=hash&&scenarios.get(hash)
  if(requireFile&&!hash)throw Error('The host has not announced a full scenario digest yet. Try again.')
  if(requireFile&&!file)throw Error('Import the identical scenario file first. Required SHA256: '+hash)
- if(file&&r.name!==scenarioTitle(scenarioProtocol,civMark,hash,file.scenario.name))throw Error('The immutable scenario title changed.')
- const common={...r,wireTitle:r.name,name:file?.scenario.name||title.name,scenario:true,scenarioLobby:true,scenarioHash:hash,hash,prefix:title.prefix,missingScenario:!file,digestPending:!hash,chat:cleanScenarioChat(r.chat)}
+ if(file&&(file.scenario.version!==title.version||r.name!==scenarioTitle(title.protocol,civMark,hash,file.scenario.name)))throw Error('The immutable scenario title changed.')
+ const common={...r,wireTitle:r.name,name:file?.scenario.name||title.name,scenario:true,scenarioLobby:true,scenarioHash:hash,hash,prefix:title.prefix,...title.version===VERSION2?{scenarioVersion:VERSION2}:{},missingScenario:!file,digestPending:!hash,chat:cleanScenarioChat(r.chat,title.version)}
  if(!file)return common
  const options=scenarioOptions(file.scenario),setup=lobby.encode(options),rules=lobby.decode(setup),players=Array.isArray(r.players)?r.players:[]
  if(players.length>scenarioHumans(file.scenario))throw Error('All designated human scenario seats are full.')
@@ -614,7 +630,7 @@ async function handleScenarioRoom(m){
    const value=checkedScenario(m.scenario),s=value.scenario,humans=scenarioHumans(s)
    if(humans<2)throw Error('Multiplayer requires at least two designated human seats.')
    const file=scenarios.put(value);expectedHash=file.hash;civ=scenarioOptions(s).seats[0].civ
-   const title=scenarioTitle(scenarioProtocol,civMark,file.hash,s.name),caps=CAPS.filter(c=>c>=humans)
+   const title=scenarioTitle(scenarioBuild(s.version),civMark,file.hash,s.name),caps=CAPS.filter(c=>c>=humans)
    for(const cap of caps){
     try{v=await api('create',{title,map:0,cap});break}catch(e){if(cap===caps.at(-1)||/Could not reach/.test(e.message))throw e}
    }
@@ -627,10 +643,10 @@ async function handleScenarioRoom(m){
    if(typeof code!=='string'||!code||code.length>128)throw Error('The relay did not return a scenario room code.')
    expectedCode=code;expectedTitle=title
    try{
-    const announced=await api('chat',{code,msg:scenarioAnnouncement(file.hash)})
+    const announced=await api('chat',{code,msg:scenarioAnnouncement(file.hash,s.version)})
     if(stale()){await api('leave',{code}).catch(()=>{});return}
     if(!announced.room)throw Error('The lobby did not return the scenario announcement.')
-    if(announced.room.code!==code||announced.room.name!==title||announced.seat!==0||announcedHash(announced.room.chat,hashPrefix(file.hash))!==file.hash)throw Error('The lobby did not preserve the full scenario digest.')
+    if(announced.room.code!==code||announced.room.name!==title||announced.seat!==0||announcedHash(announced.room.chat,hashPrefix(file.hash),s.version)!==file.hash)throw Error('The lobby did not preserve the full scenario digest.')
     v=announced
    }catch(e){await api('leave',{code}).catch(()=>{});throw e}
   }else if(action==='join'){
@@ -666,7 +682,7 @@ async function handleScenarioRoom(m){
     if(action==='ready'&&typeof m.args?.ready!=='boolean')throw Error('Ready state must be true or false.')
    }
    const args=action==='chat'?{msg:m.args?.msg}:action==='ready'?{ready:m.args.ready}:{}
-   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||args.msg.includes('!scenario-v1')))throw Error('Invalid scenario chat message.')
+   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||/!scenario-v[12]/.test(args.msg)))throw Error('Invalid scenario chat message.')
    v=await api(action,args)
    if(stale())return
    if(!v.room)v=await api('poll')
@@ -682,10 +698,10 @@ async function handleScenarioRoom(m){
    reply({ok:true,lobby:{room:r,seat},starting:true});return
   }
   // Host refreshes the full digest if ordinary chat displaced the original.
-  if(seat===0&&!announcedHash(v.room.chat,r.prefix)){
-   const repeat=await api('chat',{msg:scenarioAnnouncement(expectedHash)})
+  if(seat===0&&!announcedHash(v.room.chat,r.prefix,r.scenarioVersion??VERSION)){
+   const repeat=await api('chat',{msg:scenarioAnnouncement(expectedHash,r.scenarioVersion??VERSION)})
    if(stale())return
-   if(!repeat.room||announcedHash(repeat.room.chat,r.prefix)!==expectedHash)throw Error('Could not refresh the scenario digest.')
+   if(!repeat.room||announcedHash(repeat.room.chat,r.prefix,r.scenarioVersion??VERSION)!==expectedHash)throw Error('Could not refresh the scenario digest.')
    room=scenarioLobby(repeat.room,{knownHash:expectedHash,knownCode:expectedCode,knownTitle:expectedTitle,requireFile:true})
   }
   reply({ok:true,lobby:{room,seat}})
@@ -711,6 +727,13 @@ async function handle(m){
   if(room?.code&&!online)api('leave').catch(()=>{})
   if(online&&w?.win!==-1)forget()
   generation++;w=room=replay=tl=null;online=false;return
+ }
+ if(m.op==='scenario_triggers_validate'){
+  try{
+   const value=canonicalScenarioTriggers(m.document,m.seatCount)
+   scenarioResult(m,'triggers_validate',{ok:true,...value})
+  }catch(e){scenarioResult(m,'triggers_validate',{ok:false,error:e.message})}
+  return
  }
  if(m.op==='scenario_room'){await handleScenarioRoom(m);return}
  if(['scenario_validate','scenario_preview','scenario_import','scenario_play'].includes(m.op)){
