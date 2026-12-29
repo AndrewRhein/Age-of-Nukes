@@ -1520,39 +1520,39 @@ func options_ui():
  y+=60
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=43
+ y+=40
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=43
+ y+=40
  label("Ground appearance",x+40,y,220,38,17,LIGHT)
  var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
  ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
- y+=43
+ y+=40
  label("Field atmosphere",x+40,y,220,38,17,LIGHT)
  var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
   set_field_atmosphere(Atmosphere.MODES[i])
   save_profile())
  atmosphere_choice.tooltip_text="Local battlefield color mood only. The original light and shadow direction, visibility, team colors, previews and minimap stay unchanged."
- y+=43
+ y+=40
  label("Health bars",x+40,y,220,38,17,LIGHT)
  var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
   set_health_contrast(i==1)
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
- y+=43
+ y+=40
  label("Economy alerts",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if economy_needs_on else 1,x+280,y,220,func(i):set_economy_needs(i==0)).tooltip_text="Local population-cell indicator for persistent civilian needs. The manual needs panel remains available."
- y+=43
+ y+=40
  label("Keyboard shortcuts",x+40,y,220,38,17,LIGHT)
  button("Edit hotkeys…",x+280,y,220,38,open_hotkeys)
- y+=43
+ y+=40
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=43
+ y+=40
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
   for k in ["mode","size","resources","era","pop","victory","minutes","secondaryDeadline","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]

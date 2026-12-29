@@ -221,7 +221,7 @@ func run():
  var option=false
  for c in g.ui.get_children():
   if c is Label and c.text=="Economy alerts":option=true
-  check(Rect2(Vector2.ZERO,g.size).encloses(Rect2(c.position,c.size)),"Options overflow at 1024x600")
+  check(Rect2(Vector2.ZERO,g.size).encloses(Rect2(c.position,c.size)) and c.position.y>=g.size.y*.5-256 and c.position.y+c.size.y<=g.size.y*.5+256,"Options overflow at 1024x600 or outside original panel frame")
  check(option,"Home Options lacks local alerts choice")
  g.page="game";g.clear();g.session.popLimit=500
 
