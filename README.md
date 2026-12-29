@@ -643,3 +643,10 @@ Unlocking stays in the book, casting returns to the field and confirmed activati
 In Scenario Builder → Paint choose **Region copy & transform**. Drag a source rectangle on the overhead map (or enter exact top-left tile/size), then click the destination top-left tile. The cyan source and gold target guides show the actual selected and transformed extents. Choose direct copy, horizontal/vertical mirror, or a clockwise quarter-turn/half-turn. Select authored terrain, neutral resource additions, and (V2+) eligible civilian sites/units. Every copied civilian source owner must map to a distinct target owner; no implicit seat remapping occurs.
 
 Terrain **Overlay** preserves unrelated destination paint; explicit **Replace** clears destination brushes where the source has no authored paint. Generated template terrain/deposits, starts, removals, noncivilian roster/groups, berths and trigger data are not copied. Existing destination objects are never silently overwritten. Preview checks the complete actual world, then Apply commits one undoable document edit; invalid bounds, collisions, stale requests or rejected final openings leave the current scenario unchanged.
+
+
+### Playability Check and preview details
+
+In Rules, open **Playability Check…** to inspect actual opening advisories, resource access, civilian population and route diagnostics. These are read-only recommendations; a warning does not prevent an otherwise strictly valid scenario from playing. Locate focuses the current validated map at the reported seat/tile without changing any scenario data. Refresh checks the exact current revision; stale reports cannot apply or navigate.
+
+Quick-start, atomic batch, and region preview thumbnails show actual markers from the validated World (starts, neutral deposits, authored sites/units, and owned ready berths when present). Gold markers and terrain outlines identify changes versus the previous exact preview; no guessed object positions are used.

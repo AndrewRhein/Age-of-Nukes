@@ -83,6 +83,7 @@ func run():
  await select_target(e,r,Vector2i(131,135))
  p=await region_check(g,e,r)
  check(p.get("ok",false) and not r.apply_button.disabled and r.image_view.texture!=null,"Actual mirror preview invalid: "+str(p.get("error","")))
+ check(r.preview_data.get("compared",false) and r.preview_data.get("counts",{}).get("sites",0)==2 and r.preview_data.get("counts",{}).get("units",0)==4 and r.preview_data.get("markerChanges",0)>0,"Actual mirror preview must show copied civilian markers and changed locations")
  check(e.model.serialized()==before and e.validated.hash==digest and e.model.past==history and e.play_button.disabled and e.host_button.disabled,"Preview must not mutate source or launch stale draft")
  var count=g.sent.size()
  await visible_click(e,r.apply_button);await process_frame
