@@ -678,6 +678,17 @@ export class World{
     const gap=Math.hypot(t.x-cx,t.y-cy)
     if(gap<nearest){nearest=gap;focus=t}
    }
+   // Do not follow a wide, stale formation slot after the main body
+   // has reached an immobile game contact. Release only files that
+   // are actually separated; others keep their original approach.
+   if(focus?.b){
+    const arrived=m.filter(a=>a.job==='attack'&&a.target===focus.id&&!a.march&&this.gap(a,focus)<=firingApproach(this.players[a.i],a)).length
+    if(arrived>=Math.ceil(m.length/2))for(const a of m){
+     if(a.job!=='attack'||a.target!==focus.id||!a.march?.pursuit||a.march.ranked||!a.dest)continue
+     if(Math.hypot(a.dest.x-cx,a.dest.y-cy)<=SQUAD_REJOIN||Math.hypot(a.x-cx,a.y-cy)<=SQUAD_REJOIN)continue
+     a.march=null;a.path=null;a.approach=null;a.rankStep=null
+    }
+   }
    for(const a of m){
     const t=this.ids[a.foe]
     if(focus&&focus!==t&&a.stance!=='passive'&&(!a.escort||a.escort.guard)&&(a.job==='idle'||a.job==='advance')&&this.can(a,focus)){

@@ -20,6 +20,15 @@ a selected squad or an in-flight network order.
   and do not independently chase while waiting. The leg starts for all
   survivors on the same tick; casualties and removed orders cannot keep
   it waiting. A full squad queue rejects the whole squad's added leg.
+- When several squads converge on a stationary game structure, members
+  that are substantially separated from their squad can leave obsolete
+  outer formation slots once at least half the block is close to the
+  contact. They retain the same attack order and use the existing approach.
+  The crowded four-squad forest fixture shrank its peak radius from 5.38
+  to 4.43 game tiles, with all 60 actors still engaging. Across the six
+  tested seed/gap/offset variants, all 60 engaged in each; worst case
+  improved from 6.16 to 5.87 tiles, although one offset case spread a bit
+  more (5.50 to 5.87). This is not a universal tight-formation guarantee.
 - The existing shared trail, pathfinding, rank correction, combat focus,
   patrol, individual damage and recovery remain active. Mixed squads can
   still temporarily stretch in congested map terrain; normal passage and
