@@ -65,6 +65,8 @@ node tools/map_seed_test.mjs
 node tools/scenario_data_test.mjs
 node tools/scenario_local_bridge_test.mjs
 node tools/scenario_multiplayer_qa.mjs | real time
+node tools/scenario_v2_test.mjs
+node tools/scenario_v2_local_bridge_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs

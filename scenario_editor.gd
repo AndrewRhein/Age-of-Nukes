@@ -30,6 +30,7 @@ var asset_layer="site"
 var asset_kind="home"
 var asset_seat=0
 var asset_erase=false
+var asset_count_label:Label
 var start_placing=[]
 var start_notice=""
 var fairness_report={}
@@ -236,7 +237,7 @@ func select_tab(i,refresh_rooms=true):
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
- player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;brush_buttons=[];map_setup_panel=null
+ player_panel=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
 func body(text):
@@ -370,7 +371,7 @@ func build_asset_tools():
  side_button("Place selected" if asset_erase else "Placement tool active",func():asset_erase=false;build_sidebar();map_canvas.queue_redraw())
  side_button("Erase authored "+("site" if asset_layer=="site" else "unit")+" (active)" if asset_erase else "Erase authored "+("site" if asset_layer=="site" else "unit"),func():asset_erase=true;build_sidebar();map_canvas.queue_redraw())
  body("Click one tile to author a civilian placement. The match service snaps footprints and checks terrain, era, prerequisites, ownership and population; a red error remains editable. Undo or erase the placement to correct it. No armed placements in V2.")
- body("Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS])
+ asset_count_label=body("Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS])
 func raster_key():
  var t=model.config.template
  return [t.map,t.size,t.seed,t.get("kind","generated"),t.get("opening","standard"),model.config.seats.size()]
@@ -653,6 +654,7 @@ func refresh_controls():
  last_locked=lock_side
  if is_instance_valid(undo_button):undo_button.disabled=model.past.is_empty() or draft_locked()
  if is_instance_valid(redo_button):redo_button.disabled=model.future.is_empty() or draft_locked()
+ if is_instance_valid(asset_count_label):asset_count_label.text="Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS]
  refresh_brushes()
 func safe_name():
  var result=""

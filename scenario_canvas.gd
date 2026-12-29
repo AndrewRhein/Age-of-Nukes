@@ -233,7 +233,10 @@ func _gui_input(e):
  elif e.button_index==MOUSE_BUTTON_LEFT:
   if e.pressed and editor.can_click_map() and model.in_bounds(hover_tile):editor.map_click(hover_tile)
   elif e.pressed and editor.can_paint() and model.in_bounds(hover_tile):
-   if editor.fill_mode:
+   if editor.active_brush() in ["erase-site","erase-unit"]:
+    var at=authored_at(hover_tile,"site" if editor.active_brush()=="erase-site" else "unit")
+    model.begin_stroke();model.stamp(at,editor.active_brush(),1);editor.stroke_complete(model.finish_stroke());dirty_overlay=true;update_overlay()
+   elif editor.fill_mode:
     var ok=model.fill(hover_tile,editor.active_brush(),raw)
     editor.stroke_complete(ok);dirty_overlay=true;update_overlay()
    else:

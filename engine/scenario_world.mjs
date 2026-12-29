@@ -6,6 +6,7 @@ import {islandShore} from './islands.mjs'
 import {biomes} from './maps.mjs'
 import {types} from './roster.mjs'
 import {requirement} from './rules.mjs'
+import {spec} from './doctrine.mjs'
 import {reserve} from './oil.mjs'
 import {access} from './economy.mjs'
 
@@ -91,6 +92,16 @@ function authoredAssets(w,s,units){
   const o=w.add(i,k,x+.5,y+.5);placed.add(j);people.push([i,k,x,y,o.x,o.y])
  }
  if(s.units.length)w.recount()
+ // Apply the same per-kind finished object limit as ordinary construction
+ // and recruitment. Exactly the limit is legal; only excess authored
+ // assets fail, including objects already in the template's opening.
+ const checked=new Set()
+ for(const [i,k] of [...s.sites,...s.units]){
+  const key=i+':'+k;if(checked.has(key))continue;checked.add(key)
+  const limit=spec(w.players[i],k).limit
+  if(limit&&w.owned.filter(o=>o.i===i&&o.k===k&&o.hp>0).length>limit)
+   throw Error('Seat '+(i+1)+' exceeds the '+k+' limit of '+limit+'.')
+ }
  for(const p of w.players)if(p.used>p.cap)throw Error('Seat '+(p.id+1)+' authored opening exceeds population capacity ('+p.used+'/'+p.cap+'). Add housing or remove units.')
  return {sites,units:people}
 }

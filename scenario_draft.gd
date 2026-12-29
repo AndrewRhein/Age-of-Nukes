@@ -69,6 +69,17 @@ func _init():
 # template above. Coordinate keys don't depend on a template's raster size.
 func load_canonical(data,edge):
  config=data.duplicate(true)
+ # Godot JSON numbers are floats. The service has already strictly
+ # validated these schema integer fields; normalize them only for exact
+ # native dropdown lookups and stable seat/start indices.
+ config.version=int(config.version)
+ config.template.seed=int(config.template.seed)
+ for key in ["level","resources","era","pop","minutes","reveal","speed"]:config.rules[key]=int(config.rules[key])
+ for seat in config.seats:
+  seat.team=int(seat.team);seat.color=int(seat.color)
+  if seat.era!=null:seat.era=int(seat.era)
+  if seat.stock!=null:seat.stock=seat.stock.map(func(v):return int(v))
+  if seat.get("start")!=null:seat.start=seat.start.map(func(v):return int(v))
  var runs=config.get("terrain",[])
  var adds=config.get("resources",[])
  var removed=config.get("removals",[]);var buildings=config.get("sites",[]);var people=config.get("units",[])
@@ -280,5 +291,6 @@ static func parse_text(raw):
  if not raw is String or raw.to_utf8_buffer().size()>MAX_BYTES:return {"ok":false,"error":"Scenario file exceeds the 512 KiB limit."}
  var json=JSON.new()
  if json.parse(raw)!=OK or not json.data is Dictionary:return {"ok":false,"error":"Invalid scenario JSON."}
- if json.data.get("format")!=FORMAT or not json.data.get("version") in [VERSION,VERSION2]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1 or v2."}
+ var version=json.data.get("version")
+ if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1 or v2."}
  return {"ok":true,"scenario":json.data}
