@@ -241,7 +241,7 @@ After the whole match ends, click **Full results** on the F3 summary or press **
 - Destroying the University cancels its project without a refund. A replacement starts from scratch. Other projects keep their own clocks. Losing the last producer still eliminates a player.
 - Damage and elimination resolve before the finish. Teammates share victory. If opposing sides finish on the same tick, the match is a draw.
 
-Under **Conquest** victory, destroy the last completed unit producer of every rival. HQ, town centers, markets, docks and military recruitment facilities count. Research labs, defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. When the match ends the whole map opens up. Look around as long as you like, then choose **Leave match**. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
+Under **Conquest** victory, destroy the last completed unit producer of every rival. HQ, town centers, markets, docks and military recruitment facilities count. A finished Fortress counts when it has national units to train. Research labs, other defenses, missile silos and unfinished sites do not. A blocked exit or a missing unit prerequisite does not remove a producer. When the match ends the whole map opens up. Look around as long as you like, then choose **Leave match**. Losses are settled after the entire simulation tick, so a newly finished barracks can keep you alive. If no one survives, the game ends in a draw. Resignation and the first-use deadline still eliminate a player immediately at the end of the tick.
 
 Hover over the HQ button at the upper right of the minimap to check how many producers you have left. After losing HQ, press **H** to cycle through surviving producers. While another producer survives, select a worker and open **Military** to build one replacement headquarters. It costs 230 timber and 120 steel and takes 25 seconds with one worker. Epochs and completed research are preserved. After placement, H locates the new site.
 
@@ -276,6 +276,24 @@ Pine Inlet uses snow, Sunset Basin uses dead grass, and the desert maps use sand
 The mipmapped WebP atlas in `data/ground.bin` has grass and straw on top, sand and snow below. [map.gdshader](map.gdshader) mixes the quadrants in world space. [tools/sun.mjs](tools/sun.mjs) projects kit geometry along the light in [sun.gdshaderinc](sun.gdshaderinc). The normal bake writes compressed ground masks under `data/sun-*.bin`. Tanks turn the hull and gun channels independently. Infantry shadows reuse the walking and firing poses. Run `godot --headless --script tools/sunshine_test.gd` after baking and importing to test the surfaces and shadow batches.
 
 ## Building visuals and defenses
+
+The **Fortress** holds 12 infantry and detects submerged submarines. Its gun hits one target for 54 base damage. Nearby enemies within 1.25 tiles take 38% of the shot's damage. A burst hits only the target's group (airborne, surface or submerged). Landed aircraft and surfaced submarines count as surface targets. Allies are safe.
+
+Select a Fortress to train these units. Normal costs, population, era and research requirements apply. Research upgrades at the original production building.
+
+| Nation | Fortress training |
+|---|---|
+| France | Machine gunner, Light armored vehicle |
+| United States | Main battle tank, Special forces |
+| Germany | Super heavy tank, Super heavy artillery |
+| United Kingdom | Sniper, Tank destroyer |
+| Russia | Self-propelled artillery, Heavy tank |
+| Israel | Anti-tank infantry, Mobile SAM launcher |
+| Iran | Mortar team, FPV drone operator |
+| China | Rifleman squad, Anti-tank infantry |
+| Japan | Mobile anti-aircraft gun, Main battle tank |
+
+Custom nations retain their own Fortress unit permissions.
 
 Click **All models** on the main menu to see every 3D model in the repository. Each model has a stable ID from its folder and file number: `G-` for `vehicle-models/ground-vehicles`, `V-` for `vehicle-models/vehicles` (aircraft and infantry), `N-` for `vehicle-models/navies` (warships of 19 countries), `C-` for `vehicle-models/civilians`, `R-` for `vehicle-models/projectiles`, `B-` for `vehicle-models/buildings-us/vehicles`, `RU-`, `FR-`, `IL-`, `IR-`, `CN-` and `JP-` for the `vehicles` folders of `vehicle-models/russia`, `vehicle-models/france`, `vehicle-models/israel`, `vehicle-models/iran`, `vehicle-models/china` and `vehicle-models/japan`, `X-` for `vehicle-models/special`, and `P-` for models built in code by `tools/models.js` and `tools/kit.mjs`. For example, `G-001` is `01-t90m.js`. The list shows whether the game uses each model and for which units, buildings or city styles. Filter by use or type, search by name, ID, nation or role, and click **View in 3D** to open a used model in the viewer. The viewer header shows the ID of the model on screen. `tools/model_index.mjs` writes the list to `data/models.json` during every bake. Run `node tools/model_index.mjs` alone after adding a model file without baking. Keep the numbers in its `PROCEDURAL` table when adding code-built models.
 

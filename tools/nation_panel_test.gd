@@ -46,6 +46,15 @@ func check_facilities():
  var sample=preload("res://command.gd").new(game)
  sample.db={"types":game.db.types.duplicate(true)}
  var types=sample.db.types
+ # Exercise the secondary producer even with a pre-bake atlas.
+ sample.faction=0
+ types.fort.national={"0":{"train":["lav"]}}
+ var last={"fort":7}
+ if sample.tree_producer("lav",last)!="fort" or sample.tree_state("lav",last)[0]!="Available":return false
+ if sample.tree_producer("lav",{"garage":1,"fort":7})!="garage":return false
+ if sample.tree_producer("lavTier3",last)!="garage":return false
+ sample.faction=1
+ if sample.tree_producer("lav",last)!="garage":return false
  var source=types.sensors.facility
  types[source].train.erase("sensors")
  types.annex=types[source].duplicate(true)

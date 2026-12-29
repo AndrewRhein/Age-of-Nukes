@@ -60,7 +60,8 @@ func show_nation(civ):
  for k in db.types:
   var site=db.types[k]
   if not site.get("b",false) or not offered(site,civ):continue
-  var entries=site.get("train",[]).filter(func(key):return offered(db.types[key],civ))
+  var products=site.get("national",{}).get(str(civ),{}).get("train",site.get("train",[]))
+  var entries=products.filter(func(key):return offered(db.types[key],civ))
   if k=="hq":entries.append_array(["ind","avi"])
   if entries.is_empty():continue
   var col=VBoxContainer.new()

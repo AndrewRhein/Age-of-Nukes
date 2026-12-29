@@ -1,6 +1,7 @@
 // What each nation does differently (engine/doctrine.mjs).
 import assert from 'node:assert/strict'
-import {World,types,nations,price,sight,N,cell} from '../engine/sim.mjs'
+import {raiseForces,styles} from '../engine/forces.mjs'
+import {World,types,nations,builtIn,price,sight,N,cell} from '../engine/sim.mjs'
 import {copiedPrices} from '../engine/dispatch.mjs'
 import {spec,doctrine,offered,banned,structures} from '../engine/doctrine.mjs'
 import {requirement,setEpoch,income,revenue,tier} from '../engine/rules.mjs'
@@ -30,7 +31,7 @@ const flat=w=>{ // An empty plain, or open sea with level<0.
 const sea=w=>{flat(w);for(let j=0;j<N*N;j++){const x=j%N,y=j/N|0;if(x>30&&x<N-30&&y>30&&y<N-30){w.land[j]=0;w.terrain[j]=-9}}w.layoutChanged();return w}
 
 // Nobody without an entry changes, and shared entries are never edited.
-for(const k in types)assert.equal(spec({civ:UK},k),types[k])
+for(const k in types)if(k!=='fort')assert.equal(spec({civ:UK},k),types[k])
 assert.equal(types.tank.hp,370)
 for(const k of ['heavyBomber','superTank','superArty','shahed','kamikaze','seaMine'])assert(!offered(UK,k)&&requirement({civ:UK,limits:{},era:2,tech:{},sites:{}},types[k],types))
 
@@ -283,3 +284,49 @@ for(const [i,n] of nations.entries()){
  assert(!doctrine(i).text.some(t=>/dodge/i.test(t)),n[0]+' still describes dodging')
 }
 console.log('Pass: no nation dodges automatically')
+
+// A Fortress can keep production alive without the usual factory, but
+// grants neither free research nor access to another nation's equipment.
+for(const [civ,...products] of [
+ [FR,'mg','lav'],[US,'tank','special'],[DE,'superTank','superArty'],
+ [UK,'sniper','destroyer'],[RU,'arty','heavyTank'],[IL,'rocket','sam'],
+ [IR,'mortar','operator'],[CN,'rifle','rocket'],[JP,'aa','tank']
+]){
+ const w=flat(match(civ)),p=w.players[0]
+ setEpoch(p,2)
+ place(w,0,'armory',60.5,68.5)
+ place(w,0,'flats',70.5,68.5)
+ const fort=place(w,0,'fort',90.5,90.5)
+ const train=what=>w.command(0,{kind:'train',ids:[fort.id],what})
+ assert.deepEqual(w.orders(fort),products,nations[civ][0])
+ train(civ===DE?'tank':'superTank')
+ train('guns')
+ if(civ===IL)train('sam')
+ if(civ===US)train('special')
+ assert.equal(fort.q.length,0)
+ p.tech.guns=p.tech.sensors=true
+ for(const k of products)train(k)
+ assert.deepEqual(fort.q.map(q=>q.k),products)
+ assert.deepEqual(fort.q.map(q=>q.paid),products.map(k=>price(p,k)))
+ p.hq.hp=0
+ for(const q of fort.q)q.left=1
+ run(w,3)
+ assert(!p.dead&&p.producers===1)
+ for(const k of products)assert.equal(w.owned.filter(u=>u.i===0&&u.k===k).length,types[k].squad||1,k)
+}
+assert.deepEqual(types.fort.train,['superTank','superArty'])
+for(let civ=builtIn;civ<nations.length;civ++){
+ const w=match(civ),fort=place(w,0,'fort',90.5,90.5)
+ assert.deepEqual(w.orders(fort),types.fort.train.filter(k=>offered(civ,k)),nations[civ][0])
+}
+{
+ // No primary factory to put either unit into the AI's plan.
+ const w=flat(match(FR)),p=w.players[0]
+ setEpoch(p,2)
+ const fort=place(w,0,'fort',90.5,90.5)
+ const mind={threats:[],limit:200,known:new Map(),strength:0,want:[],style:styles[0]}
+ raiseForces(w,p,mind,{own:[fort],sites:[fort],count:{},workers:[],army:[],age:5})
+ assert.equal(fort.q.length,1)
+ assert(w.orders(fort).includes(fort.q[0].k))
+}
+console.log('Pass: national Fortress queues, research, prices, last producer and AI')

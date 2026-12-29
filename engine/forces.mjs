@@ -78,7 +78,7 @@ export function raiseForces(w,p,m,s){
  // Per soldier: one order of a squad brings several.
  const price=k=>(paid(p,k).reduce((t,v,r)=>t+v*[1,1,1.4,2,1][r]*scarce[r],0)+(types[k].pop||1)*seat)/(types[k].squad||1)
  const options=new Map()
- for(const a of ready)for(const k of types[a.k].train){
+ for(const a of ready)for(const k of spec(p,a.k).train){
   const d=types[k]
   if(options.has(k)||d.tech||!d.damage||d.civilian||d.sea||d.sub||['scout','engineer','operator','strikeDrone'].includes(k)||d.oneWay||!offered(p.civ,k)||requirement(p,d,types)||w.limitReason(p,k))continue
   // Scouts and carriers with a gun are not line units.
@@ -106,7 +106,7 @@ export function raiseForces(w,p,m,s){
  const quota=w.room.conquest?Infinity:Math.max(6+(s.age-1.5)*(m.keen?9:7),enemy*1.15+6)
  if(strength>quota&&p.stock[0]<900&&s.workers.length<crew*.9&&!under)return
  for(const a of ready){
-  const list=types[a.k].train.filter(k=>plan.has(k)&&!types[k].sea)
+  const list=spec(p,a.k).train.filter(k=>plan.has(k)&&!types[k].sea)
   if(w.islands&&!['airport','heliport'].includes(a.k)&&strength>m.limit*.45&&!under)continue
   if(!list.length||a.k==='airport'&&available(a)<1)continue
   const deep=s.age>8&&p.stock[a.k==='camp'||a.k==='academy'?0:2]>1500?2:0
