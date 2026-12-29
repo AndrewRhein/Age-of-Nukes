@@ -1433,7 +1433,7 @@ func tooltip(fields):
  if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
   if k=="army":message="Select all except the crowned tank or its transport."
-  if k=="homebase":message="H finds headquarters. Ctrl+H finds your command tank."
+  if k=="homebase":message="%s finds headquarters. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
  if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"

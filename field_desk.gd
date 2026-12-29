@@ -185,10 +185,10 @@ func race_percent(seat):
 
 func objective():
  match g.session.get("victory","conquest"):
-  "regicide":return "Protect command tank  ·  Ctrl+H"
-  "hill":return "King of the Hill  ·  Ctrl+H"
-  "wonder":return "Wonder Race  ·  Ctrl+H"
-  "defend":return "Defend the Wonder  ·  Ctrl+H"
+  "regicide":return "Protect command tank  ·  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)
+  "hill":return "King of the Hill  ·  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)
+  "wonder":return "Wonder Race  ·  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)
+  "defend":return "Defend the Wonder  ·  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)
   "hq":return "Protect HQ or town center"
   "prosperity":return "Race %d%%  ·  lead %d%%"%[race_percent(int(g.session.seat)),int(g.state.get("prosperity",{}).get("leaderPercent",0))]
   "time":
@@ -198,12 +198,12 @@ func objective():
 
 func victory_help():
  var key=g.session.get("victory","conquest")
- if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]]
+ if key in g.OBJECTIVE_MODES:return g.MODE_INFO[g.OBJECTIVE_MODES[key]].replace("Ctrl+H",Hotkeys.label(g,"hq",Hotkeys.CTRL)).replace("Press H","Press "+Hotkeys.label(g,"hq"))
  match key:
   "prosperity":return "Earn income per starting team seat. Gifts, swaps, relief and starting stock don’t count. Last side can also win."
   "time":return "Allies pool unit and building costs. Unspent reserves don’t count. Lowest active seat breaks ties."
   "hq":return "Keep a headquarters or a finished town center standing."
- return "Protect your last finished unit producer. If HQ falls, press H to find a surviving producer."
+ return "Protect your last finished unit producer. If HQ falls, press %s to find a surviving producer."%Hotkeys.label(g,"hq")
 
 func relation(i):
  if i==int(g.session.seat):return "You"
@@ -456,14 +456,20 @@ func graph(x,y):
   if points.size()>1:g.hud.draw_polyline(points,g.vis.palette[i].lightened(.22),2.,true)
  label("Lost counts combat casualties. Earned includes gathering, taxes and trade. Spent covers production, sites and research.",x,y+173,898,DIM,12)
 
+func finding_help():
+ return "%s HQ • %s idle • %s all idle • %s blocked • %s workforce • %s hero."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL),Hotkeys.label(g,"workforce"),Hotkeys.label(g,"hero")]
+
+func production_help():
+ return "Shift-click: five. Queue click: refund. F2 research, F5 nation. %s active • %s waiting • %s idle."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
+
 func help(x,y):
  var lines=[
   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
-  ["FIND","%s HQ • %s idle • %s all idle • %s blocked • %s workforce • %s hero."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL),Hotkeys.label(g,"workforce"),Hotkeys.label(g,"hero")]],
+  ["FIND",finding_help()],
   ["GROUPS","Ctrl+number or Ctrl-click saves. Shift adds. Double-tap centers. Right-click a group slot clears."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
-  ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 research. F5 nation. %s projects; %s waiting; %s idle facilities."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]],
+  ["PRODUCTION",production_help()],
   ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
   ["ALERTS","Click a report to jump there. F4 returns to the latest attack. F3 shows players and resource gifts."],

@@ -1534,6 +1534,9 @@ func options_ui():
   options_ui())
  menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
 
+func mode_info(mode):
+ return MODE_INFO[mode].replace("Ctrl+H",Hotkeys.label(self,"hq",Hotkeys.CTRL)).replace("Press H","Press "+Hotkeys.label(self,"hq"))
+
 func hotkey_bindings()->Dictionary:
  return key_bindings
 
@@ -1643,7 +1646,7 @@ func setup_ui():
  clear()
  var mode=match_mode()
  heading(("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode],26,14,size.x*.6,28)
- var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else MODE_INFO[mode],size.x*.40,20,size.x*.6-26,28,14,FADE)
+ var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else mode_info(mode),size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  seat_table()
  settings_panel()
@@ -1985,7 +1988,7 @@ func settings_panel():
   var opt=choice(row[1],row[2],x,y+18,w,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
-  opt.tooltip_text="God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else MODE_INFO[mode] if preset else SETTING_TIPS[row[0]]
+  opt.tooltip_text="God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
  if in_room():
   var x=r.position.x+14+(w+12)*(rows.size()%3)
   var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
@@ -3946,7 +3949,7 @@ func paint():
   note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
  var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
  var extra=22 if forecast else 0
- if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   Ctrl+H finds your command tank"
+ if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   %s finds your command tank"%Hotkeys.label(self,"hq",Hotkeys.CTRL)
  if state.has("wonder"):draw_wonders(not note.is_empty())
  if note:
   box(12,42,470,34+extra,INK)
@@ -5242,12 +5245,12 @@ func objective_name(seat):
 func wonder_status():
  var plan=state.wonder
  if not plan.sites:
-  if watch.on():return "No active Wonder   ·   Find University   ·   Ctrl+H"
-  return ("Defend" if plan.hold else "Race")+"   ·   Start a Wonder at a University   ·   Ctrl+H"
+  if watch.on():return "No active Wonder   ·   Find University   ·   "+Hotkeys.label(self,"hq",Hotkeys.CTRL)
+  return ("Defend" if plan.hold else "Race")+"   ·   Start a Wonder at a University   ·   "+Hotkeys.label(self,"hq",Hotkeys.CTRL)
  var first=plan.sites[0]
  var name=objective_name(first.i)
  if plan.sites.size()>1 and plan.sites[1].end==first.end:name="Joint lead"
- return "Wonder   ·   %s   ·   %s   ·   Ctrl+H"%[name,wonder_clock(first)]
+ return "Wonder   ·   %s   ·   %s   ·   %s"%[name,wonder_clock(first),Hotkeys.label(self,"hq",Hotkeys.CTRL)]
 
 func hill_status(h):
  var side=int(h.side)
@@ -5256,7 +5259,7 @@ func hill_status(h):
  elif side>=0:owner=objective_name(side)
  var remaining=ceili((h.goal-h.held)/10.)
  var status="   ·   Contested" if h.contested else ""
- return "Hill   ·   %s%s   ·   %d:%02d   ·   Ctrl+H"%[owner,status,int(remaining/60),remaining%60]
+ return "Hill   ·   %s%s   ·   %d:%02d   ·   %s"%[owner,status,int(remaining/60),remaining%60,Hotkeys.label(self,"hq",Hotkeys.CTRL)]
 
 # The same tile circle projected onto the battlefield and minimap. Only
 # the public owner is used, so no unit in fog acquires a marker.
