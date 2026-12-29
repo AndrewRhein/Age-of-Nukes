@@ -44,7 +44,7 @@ Press **F1** (or click F1 beside the objectives) for the field manual. Its Contr
 
 ## Scenario builder
 
-Create and share portable versioned scenario files with generated map templates, editable terrain, neutral resources, fixed player setup and local playtest or matching-file multiplayer. See [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) for the original JSON format, validation and multiplayer import workflow.
+Create and share portable versioned scenario files with generated map templates, editable terrain, neutral resources, fixed player setup and local playtest or matching-file multiplayer. See [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) for the original JSON format, validation and multiplayer import workflow. Version 2 adds a blank-map canvas, custom starts, generated-resource removal, completed civilian opening assets, fairness checks and declarative objectives; see [SCENARIO_FORMAT_V2.md](SCENARIO_FORMAT_V2.md).
 
 ## Shared rules and art handoff
 
