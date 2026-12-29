@@ -815,6 +815,7 @@ func resize():
   move_camera()
   ui_tag=""
   refresh()
+  if desk.page=="build":desk.position_finder_input()
  elif page=="inspect":inspect()
 
 # Milliseconds spent per part of a frame, for --test=perf and the frame
@@ -3277,6 +3278,11 @@ func order(pt,id):
  attack=false
 func _unhandled_input(e):
  if is_instance_valid(guide):return
+ # Native text editing gets first refusal. Any remaining keys belong to
+ # the finder, never to hotkeys, control groups, chat or field commands.
+ if page=="game" and desk.page=="build" and e is InputEventKey:
+  if e.pressed and not e.echo:desk.key(e)
+  return
  if page=="share_setup":
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
   return
@@ -3451,6 +3457,10 @@ func finish_drag(e):
 
 func _input(e):
  if is_instance_valid(guide):return
+ if page=="game" and desk.page=="build" and e is InputEventKey and e.pressed and not e.echo and (e.keycode==KEY_ESCAPE or desk.finder_shortcut(e)):
+  desk.key(e)
+  get_viewport().set_input_as_handled()
+  return
  # Buttons light up under the pointer and answer keys at once.
  if not e is InputEventMouseMotion or deck and deck.tree_open or mouse.y<34. or mouse.y>=size.y-panel_y-40. or e.position.y>=size.y-panel_y-40.:dash_age=1.
  # Buttons keep pointer movement to themselves, so a drag reads it here.

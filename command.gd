@@ -689,6 +689,16 @@ func chrome():
    h.draw_colored_polygon([pt,pt+v*dist,pt+v.orthogonal()*8.+v*8.],tint)
    h.draw_line(pt+v*dist,pt-v.orthogonal()*8.+v*8.,tint,1.)
 
+# Shared ordering for the worker tabs and the quick finder. Keep replacement
+# headquarters at the end of the Military tab so existing hotkeys do not shift.
+func construction_slots(category,rebuild_hq):
+ var slots=[]
+ for k in db.types:
+  var d=db.types[k]
+  if d.get("b",false) and k!="hq" and d.category==CATEGORIES[category]:slots.append(k)
+ if category==1 and rebuild_hq:slots.append("hq")
+ return slots
+
 func actions():
  var title="Command"
  # Global shortcuts only with nothing selected. Anything else shows
@@ -710,17 +720,19 @@ func actions():
    building=true
    slots=[]
    if engineering and page<2:page=2
+   var finder=g.desk.finder_available()
+   var tab_width=55 if finder else 64
    for i in 4:
-    var r=Rect2(17+66*i,top+9,64,24)
+    var r=Rect2(17+(tab_width+2)*i,top+9,tab_width,24)
     var allow=not engineering or i>=2
     var over=pressable(r,["tab",i],["info",CATEGORIES[i],"Switch building group   ·   Tab to cycle"],allow)
     frame(r,over,page==i)
-    center(["Economy","Military","Defense","Roads"][i],r.position.x,top+26,64,11,GOLD if page==i else IVORY if allow else FAINT)
-   for k in db.types:
-    var d=db.types[k]
-    if d.get("b",false) and k!="hq" and d.category==CATEGORIES[page]:slots.append(k)
-   # Append the replacement so familiar build hotkeys never shift.
-   if page==1 and not own.any(func(u):return u[1]=="hq"):slots.append("hq")
+    center(["Economy","Military","Defense","Roads"][i],r.position.x,top+26,tab_width,11,GOLD if page==i else IVORY if allow else FAINT)
+   if finder:
+    var r=Rect2(245,top+9,33,24)
+    frame(r,pressable(r,["buildFinder"],["info","Find construction   ·   Ctrl+F","Search building names, prices and availability. Select a result to place it."]))
+    center("Find",r.position.x,top+26,r.size.x,11,IVORY)
+   slots=construction_slots(page,not own.any(func(u):return u[1]=="hq"))
    if engineering:slots.append("orders")
   elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
    # Keep the command available after the last technology is researched.
@@ -1940,6 +1952,7 @@ func press(e):
   match cmd[0]:
    "watch":g.watch.press(cmd)
    "tab":page=cmd[1];g.set_place("")
+   "buildFinder":g.desk.open_finder()
    "resource":
     g.set_place("")
     if cmd[1]==5:

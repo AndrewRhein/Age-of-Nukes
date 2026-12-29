@@ -23,9 +23,16 @@ var worker_source=null
 var worker_seat=-1
 var worker_groups=[]
 var worker_cursor={}
+var finder_entry:LineEdit
+var finder_category=-1
+var finder_scroll=0
+var finder_notice=""
+const FINDER_CATEGORIES=["All","Economy","Military","Defense","Roads"]
+const FINDER_ALIASES={"farm":"farm food camp","lumber":"lumber camp timber wood","mine":"mining camp steel","field":"farm crop","townCenter":"town centre","road":"roads transport","office":"business commerce","home":"housing residence","flats":"housing apartments","market":"trade goods"}
 
 func _init(game):g=game
 func reset():
+ close_finder_input()
  g.ui.visible=true
  page=""
  channel=false
@@ -39,6 +46,7 @@ func reset():
  cue.reset()
 
 func receive(packet,previous):
+ if page=="build" and (packet.get("dead",false) or int(packet.get("win",-1))!=-1):toggle("build")
  if page=="workers" and (packet.get("dead",false) or packet.get("report",[])):
   worker_source=null
   worker_groups.clear()
@@ -78,6 +86,8 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
+ if page=="build":close_finder_input()
+ if mode=="build" and page!="build":g.set_place("")
  if mode=="workers" and not workers_available():return
  if mode=="workers" and page!="workers":
   g.set_place("")
@@ -100,6 +110,12 @@ func workers_available():
  return not g.watch.on() and not g.over()
 
 func key(e):
+ if page=="build":
+  if e.keycode==KEY_ESCAPE or finder_shortcut(e):toggle("build")
+  return true
+ if finder_shortcut(e):
+  if page=="" and finder_available():open_finder()
+  return true
  if e.keycode==KEY_B and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
   if workers_available():toggle("workers")
   return true
@@ -132,6 +148,23 @@ func send(text):
  g.send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
 
 func mouse(e):
+ if page=="build":
+  if not e.pressed:return true
+  if not finder_available():toggle("build");return true
+  if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+   if finder_rect().has_point(e.position):scroll_finder(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
+   return true
+  if e.button_index!=MOUSE_BUTTON_LEFT:return true
+  for item in regions:
+   if not item[0].has_point(e.position):continue
+   var action=item[1]
+   match action[0]:
+    "page":toggle("build")
+    "build_category":finder_category=int(action[1]);finder_scroll=0;finder_notice="";regions.clear()
+    "build_scroll":scroll_finder(int(action[1]))
+    "build_pick":pick_finder(str(action[1]))
+   return true
+  return true
  if not e.pressed:return page!=""
  var left=e.button_index==MOUSE_BUTTON_LEFT
  if not page and g.state.has("playerScores") and (left or e.button_index==MOUSE_BUTTON_RIGHT):
@@ -230,6 +263,7 @@ func alert_area():
 
 func draw():
  regions.clear()
+ if page=="build" and not finder_available():toggle("build")
  if g.showing_menu or g.deck.tree_open:return
  if page:
   panel()
@@ -318,6 +352,153 @@ func choose_workers(category,locate):
   g.selected=rows.map(func(u):return int(u[0]))
   g.refresh()
 
+# The finder is a local worker menu, never a selection or construction order.
+# Recheck the first selected row, the seat, and a deployed live worker at
+# every opening and placement choice. No stale deck/group cache is trusted.
+func finder_available():
+ if page!="" and page!="build":return false
+ if g.page!="game" or not g.state or not g.session.has("seat") or not g.deck:return false
+ if g.watch.on() or g.over() or g.showing_menu or g.chatting or g.results_tab>=0 or g.deck.tree_open or g.deck.engineering:return false
+ var first=g.one()
+ if not first or first[7]<=0 or not g.own(first):return false
+ return g.selected.any(func(id):
+  var u=g.units.get(id)
+  return u and g.own(u) and u[7]>0 and u[1]=="worker")
+
+func finder_shortcut(e):
+ return e.keycode==KEY_F and (e.ctrl_pressed or e.meta_pressed) and not e.alt_pressed and not e.shift_pressed
+
+func open_finder():
+ if page!="" or not finder_available():return false
+ toggle("build")
+ finder_category=-1
+ finder_scroll=0
+ finder_notice=""
+ finder_entry=LineEdit.new()
+ g.lens.add_child(finder_entry)
+ finder_entry.name="ConstructionSearch"
+ finder_entry.placeholder_text="Search buildings, e.g. housing, mining camp, road"
+ finder_entry.max_length=96
+ finder_entry.clear_button_enabled=true
+ finder_entry.add_theme_font_size_override("font_size",15)
+ finder_entry.add_theme_stylebox_override("normal",g.skin(Color("192e3d"),LINE))
+ finder_entry.add_theme_stylebox_override("focus",g.skin(Color("192e3d"),GOLD))
+ finder_entry.text_changed.connect(func(_text):finder_scroll=0;finder_notice="";regions.clear())
+ position_finder_input()
+ finder_entry.grab_focus()
+ return true
+
+func close_finder_input():
+ if is_instance_valid(finder_entry):
+  finder_entry.release_focus()
+  if finder_entry.get_parent():finder_entry.get_parent().remove_child(finder_entry)
+  finder_entry.queue_free()
+ finder_entry=null
+
+func finder_rect():
+ # The modal stays wholly inside the battlefield, even at 1024x600.
+ var w=minf(800.,g.size.x-32.)
+ var available=g.size.y-g.panel_y-42.
+ var height=minf(460.,available-12.)
+ return Rect2(floorf((g.size.x-w)*.5),42.+floorf((available-height)*.5),w,height)
+
+func position_finder_input():
+ if not is_instance_valid(finder_entry):return
+ var r=finder_rect()
+ finder_entry.position=r.position+Vector2(16,42)
+ finder_entry.size=Vector2(r.size.x-32,32)
+
+func finder_page_size():
+ return maxi(1,floori((finder_rect().size.y-166.)/42.))
+
+func finder_matches():
+ if not finder_available():return []
+ g.deck.layout()
+ var rebuild=not g.units.values().any(func(u):return g.own(u) and u[7]>0 and u[1]=="hq")
+ var terms=finder_entry.text.to_lower().strip_edges().split(" ",false) if is_instance_valid(finder_entry) else PackedStringArray()
+ var result=[]
+ for i in 4:
+  if finder_category>=0 and finder_category!=i:continue
+  for k in g.deck.construction_slots(i,rebuild):
+   if not g.deck.offered(k):continue
+   var d=g.db.types[k]
+   var title=g.deck.name_for(k)
+   var keywords=(title+" "+str(d.name)+" "+k+" "+g.deck.CATEGORIES[i]+" "+FINDER_ALIASES.get(k,"")).to_lower()
+   if not Array(terms).all(func(term):return term in keywords):continue
+   var reason=g.deck.blocked(k)
+   var price=[]
+   var prices=g.deck.prices(d)
+   for r in prices.size():
+    if prices[r]:price.append("%d %s"%[prices[r],g.db.res[r]])
+   result.append({"kind":k,"name":title,"category":FINDER_CATEGORIES[i+1],"reason":reason,"price":", ".join(price) if price else "Free"})
+ return result
+
+func scroll_finder(delta):
+ finder_scroll=clampi(finder_scroll+delta,0,maxi(0,finder_matches().size()-finder_page_size()))
+ regions.clear()
+
+func pick_finder(k):
+ if page!="build":return
+ if not finder_available():toggle("build");return
+ var current=finder_matches().filter(func(entry):return entry.kind==k)
+ if current.is_empty():return
+ var item=current[0]
+ if item.reason:
+  finder_notice=item.reason
+  return
+ # Every result goes through the existing build control, which checks
+ # costs again and starts the ghost. Only the normal map click buys it.
+ toggle("build")
+ g.deck.page=1 if k=="hq" else g.deck.CATEGORIES.find(g.db.types[k].category)
+ g.deck.activate(k,false)
+ g.dash_age=1.
+
+func finder_panel():
+ if not finder_available():toggle("build");return
+ position_finder_input()
+ var r=finder_rect()
+ var x=r.position.x
+ var y=r.position.y
+ var w=r.size.x
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(x,y,w,r.size.y,INK)
+ g.hud.draw_rect(r,LINE,false,1.)
+ g.box(x,y,w,2,GOLD)
+ label("Find construction",x+16,y+30,w-165,GOLD,24,TITLE)
+ button(Rect2(r.end.x-120,y+8,104,26),"Close  Esc",["page","build"])
+ var chip=(w-48.)/5.
+ for i in FINDER_CATEGORIES.size():
+  button(Rect2(x+16+i*(chip+4),y+80,chip,27),FINDER_CATEGORIES[i],["build_category",i-1],finder_category==i-1,12)
+ var rows=finder_matches()
+ var count=finder_page_size()
+ finder_scroll=clampi(finder_scroll,0,maxi(0,rows.size()-count))
+ var end=mini(finder_scroll+count,rows.size())
+ label("%d matching entries  •  Click Place, then choose a site on the map."%rows.size(),x+16,y+126,w-32,DIM,13)
+ if rows.is_empty():label("No matching construction. Try another name or category.",x+20,y+164,w-40,TEXT,15)
+ for i in range(finder_scroll,end):
+  var item=rows[i]
+  var sy=y+134+(i-finder_scroll)*42
+  var rr=Rect2(x+16,sy,w-32,39)
+  var enabled=item.reason==""
+  g.hud.draw_rect(rr,Color("29424c") if enabled and rr.has_point(g.mouse) else Color("172c37"))
+  label(item.name,rr.position.x+8,sy+15,rr.size.x*.43,GOLD if enabled else TEXT,14)
+  label(item.category+"  ·  "+item.price,rr.position.x+8,sy+32,rr.size.x-(104 if enabled else 24),DIM,12)
+  if enabled:
+   button(Rect2(rr.end.x-86,sy+6,78,27),"Place",["build_pick",item.kind])
+   # The label row itself is also a hit target, behind the explicit button.
+   regions.append([rr,["build_pick",item.kind]])
+  else:
+   var need=str(item.reason)
+   var max_width=rr.size.x*.53-12
+   var fs=12 if FACE.get_string_size(need,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x<=max_width else 11
+   label(need,rr.position.x+rr.size.x*.45,sy+15,max_width,RED,fs)
+   regions.append([rr,["build_pick",item.kind]])
+ var fy=r.end.y-31
+ var msg=finder_notice if finder_notice else ("%d–%d of %d"%[finder_scroll+1,end,rows.size()] if rows else "No results")
+ label(msg,x+16,fy+20,w-224,RED if finder_notice else DIM,13)
+ if finder_scroll>0:button(Rect2(r.end.x-195,fy,84,25),"↑ Earlier",["build_scroll",-count])
+ if end<rows.size():button(Rect2(r.end.x-104,fy,88,25),"↓ More",["build_scroll",count])
+
 func worker_panel():
  if not workers_available():
   page=""
@@ -357,6 +538,9 @@ func worker_panel():
  label("Local view only • Ctrl+B or Esc closes",x+172,y+336,w-172,DIM,13)
 
 func panel():
+ if page=="build":
+  finder_panel()
+  return
  if page=="workers":
   worker_panel()
   return
@@ -458,7 +642,7 @@ func graph(x,y):
 func help(x,y):
  var lines=[
   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
-  ["FIND","H HQ • I idle worker • Shift+I all idle • Ctrl+I blocked • Ctrl+B workforce • F7 hero."],
+  ["FIND","H HQ • I idle worker • Shift+I all idle • Ctrl+I blocked • Ctrl+B workforce • Ctrl+F build finder • F7 hero."],
   ["GROUPS","Ctrl+number or Ctrl-click saves. Shift adds. Double-tap centers. Right-click a group slot clears."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
