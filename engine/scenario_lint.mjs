@@ -36,6 +36,13 @@ function startLandGroups(w){
 }
 export function scenarioLint(w){
  if(!w?.room?.scenario||w.tick!==0)throw Error('Playability check requires a validated scenario opening.')
+ // Economy access lazily caches region labels. Preserve the actual World
+ // cache identity and shape, even for V1 openings with no precomputed labels.
+ const had=Object.hasOwn(w,'regions'),prior=w.regions
+ try{w.regions={...prior};return inspect(w)}
+ finally{if(had)w.regions=prior;else delete w.regions}
+}
+function inspect(w){
  const s=w.room.scenario,nearby=w.scenarioLayout?.fairness??scenarioFairness(w,false),{groups,seatGroups}=startLandGroups(w)
  const issues=[],seats=[],alliances=new Set(w.alliance)
  const add=(code,severity,seat,at,message,suggestion,details={},objectives=[])=>issues.push({code,severity,seat,tile:at,objectives,message,suggestion,details})
@@ -64,7 +71,7 @@ export function scenarioLint(w){
   if(r.workerExit===false)add('no-hq-worker-exit','warning',i,at,'This headquarters has no legal adjacent worker exit.','Clear ground or an obstructing asset next to the headquarters.')
   for(let resource=0;resource<3;resource++)if(!r.stock[resource]&&!(resource===0&&r.fields)){
    const blankCanvas=s.template.kind==='blank'&&!s.resources.length&&!s.sites.length
-   add('no-nearby-resource',blankCanvas?'info':'warning',i,at,'No reachable '+resourceNames[resource]+' source within 24 tiles of this headquarters.','Add a reachable nearby '+resourceNames[resource].toLowerCase()+(resource===0?' source or completed field.':' deposit.')+' Distant resources or intentional scarcity may be valid for this scenario.',{resource:resourceNames[resource],radius:24})
+   add('no-nearby-resource',blankCanvas?'info':'warning',i,at,'No reachable finite '+resourceNames[resource]+' deposit'+(resource===0?' or completed field':'')+' within 24 tiles of this headquarters.','Add a reachable nearby '+resourceNames[resource].toLowerCase()+(resource===0?' source or completed field.':' deposit.')+' Distant resources or intentional scarcity may be valid for this scenario.',{resource:resourceNames[resource],radius:24})
   }
   if(!crew.length){
    if(canQueue)add('no-starting-workers','info',i,at,'This seat begins without a worker but can queue one immediately.','Add a starting worker for immediate building and resource gathering, or keep the minimal opening intentionally.',{workerCanQueue:true})
