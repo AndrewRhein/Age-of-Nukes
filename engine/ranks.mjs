@@ -2,7 +2,7 @@
 // Keep the ordinary pathfinder in charge of gates, bends and blocked slots.
 import {gateDoor} from './barriers.mjs'
 import {slots,fit} from './formations.mjs'
-import {clearStep,steer,face} from './traffic.mjs'
+import {clearStep,steer,face,crewTraffic,nearTraffic} from './traffic.mjs'
 
 export const SPACING=.76
 const round=x=>Math.round(x*10000)/10000
@@ -83,12 +83,58 @@ function bend(w,m,n){
  return {x,y}
 }
 
+// A line of parked vehicles can be wider than local sidesteps. Use one
+// traffic-aware route for the block after two seconds of little progress.
+function aroundTraffic(w,m,n){
+ const order=m[0].march
+ let x=0,y=0
+ for(const a of m){x+=a.x;y+=a.y}
+ x/=m.length;y/=m.length
+ const last=order.progress
+ if(!last||w.tick>=last.until||last.layout!==w.layout){
+  const check=order.progress={x,y,until:w.tick+20,layout:w.layout}
+  if(!last||last.layout!==w.layout||!w.traffic||Math.hypot(x-last.x,y-last.y)>1)return
+  const distance=a=>(a.x-x)**2+(a.y-y)**2
+  const u=m.reduce((a,b)=>distance(a)<=distance(b)?a:b)
+  if(!nearTraffic(w,u,2.4).some(v=>v.ext&&!v.move))return
+  // Sample only the next stretch of the open lane. Route a copy so
+  // a failed probe cannot change the soldier's real path fallback.
+  const dx=u.dest.x-u.x,dy=u.dest.y-u.y
+  const scale=Math.min(1,12/Math.hypot(dx,dy))
+  const goal={x:u.x+dx*scale,y:u.y+dy*scale}
+  const probe={x:u.x,y:u.y,k:u.k,i:u.i}
+  const path=w.route(probe,goal,.72,false,crewTraffic(w,u,n))
+  // Find the bend farthest off our line, then leave room for the
+  // outer files before turning back toward the contact.
+  const angle=Math.atan2(order.y-y,order.x-x),sx=-Math.sin(angle),sy=Math.cos(angle)
+  let side=0
+  for(let i=path.length-1;i>=Math.max(0,path.length-12);i--){
+   const j=path[i],offset=(j%n+.5-x)*sx+(Math.floor(j/n)+.5-y)*sy
+   if(Math.abs(offset)>Math.abs(side))side=offset
+  }
+  if(Math.abs(side)<1)return
+  side+=Math.sign(side)*2
+  if(!m.every(a=>clearLane(w,a,n,sx*side,sy*side)))return
+  check.via={x:x+sx*side,y:y+sy*side}
+  check.until=w.tick+60
+ }
+ const via=order.progress.via
+ if(!via)return
+ const dx=via.x-x,dy=via.y-y
+ if(Math.hypot(dx,dy)<.6){order.progress=null;return}
+ return {x:dx,y:dy}
+}
+
 export function prepareRanks(w,n){
  const groups=new Map()
  for(const u of w.army){
   if(!u.sq)continue
   u.rankStep=null
-  if(u.hp<=0||u.inside||u.job!=='move'&&u.job!=='advance'||u.facing==null||!u.dest||u.lane||u.approach||u.stalls)continue
+  if(u.hp<=0||u.inside||!u.dest||u.lane||u.approach||u.stalls)continue
+  // A single squad has a compact block centered on the target. Mixed
+  // orders fan out into separate blocks and need their wider approaches.
+  const closing=u.job==='attack'&&u.march?.ranked
+  if(!closing&&((u.job!=='move'&&u.job!=='advance')||u.facing==null))continue
   let m=groups.get(u.sq)
   if(!m)groups.set(u.sq,m=[])
   m.push(u)
@@ -96,7 +142,9 @@ export function prepareRanks(w,n){
  for(const m of groups.values()){
   if(!m.every(u=>u.march===m[0].march&&u.facing===m[0].facing))continue
   const direct=m.every(u=>openLane(w,u,n))
-  const leg=direct?null:bend(w,m,n)
+  let leg
+  if(!direct)leg=bend(w,m,n)
+  else if(m[0].march?.ranked)leg=aroundTraffic(w,m,n)
   if(!direct&&!leg)continue
   // Average remaining displacement is the distance from the current
   // center to its goal. Subtract it to get each man's own slot error.

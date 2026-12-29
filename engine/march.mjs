@@ -101,8 +101,8 @@ export function marchPath(world,u,goal,n,sea,range){
  const distanceSq=(goal.x-startX-.5)**2+(goal.y-startY-.5)**2
  // A slot can be close as the crow flies but a long walk around a
  // ridge. Keep rifle ranks on their common trail until the remaining
- // walk (handoff below) is short too. Pursuit keeps its range check.
- const shared=u.sq&&!order.target&&!order.pursuit
+ // walk (handoff below) is short too. Mixed pursuits still fan out.
+ const shared=u.sq&&!order.target&&(!order.pursuit||order.ranked)
  if(!center||!shared&&distanceSq<12**2)return null
  const cost=group.cost??=new Uint16Array(n*n)
  extendField(open,n,id,center,cost,i)

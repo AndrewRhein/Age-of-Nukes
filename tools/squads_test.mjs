@@ -298,9 +298,55 @@ for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
    }
   }
  }
- assert(worst<(count===1?3:count===2?4:6),'split at the forest gap: '+worst)
+ assert(worst<(count===1?2.5:count===2?4:6),'split at the forest gap: '+worst)
  assert(squads.flat().every(u=>u.fired>0),'rear ranks failed to engage')
  console.log('Pass: direct attack through forest and armor by',count,'squad(s), max radius',worst.toFixed(2))
+}
+
+// A direct attack should keep ranks through a bend, then release all
+// rifles to take their shots. Reload during a tank detour, and check
+// that a fleeing target does not draw the rear into a regroup loop.
+for(const mode of ['ridge','parked','chase']){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ const sq=f.newSquad()
+ const m=Array.from({length:15},(_,n)=>Object.assign(
+  f.add(0,'rifle',40+(n%3-1)*.76,100+((n/3|0)-2)*.76),{sq}))
+ if(mode==='ridge')installRidges(f,[Array.from({length:24},(_,j)=>[69,88+j])])
+ const parked=mode==='parked'?Array.from({length:6},(_,i)=>Object.assign(
+  f.add(0,'tank',62,95+2*i),{stance:'stand',braced:true,angle:0})):[]
+ const target=Object.assign(f.add(1,'tank',mode==='ridge'?76:94,100),{stance:'passive',hp:1e6,max:1e6,braced:true})
+ f.recount()
+ const ids=[m[0].id]
+ f.command(0,{kind:'go',ids,x:target.x*100,y:10000,target:target.id})
+ f.command(0,{kind:'go',ids,x:11000,y:12000,queue:true})
+ let peak=0,replay
+ const ends=new Set()
+ for(let tick=0;tick<(mode==='chase'?440:320);tick++){
+  if(mode==='chase'&&tick===125)f.command(1,{kind:'go',ids:[target.id],x:13000,y:13000})
+  if(mode==='parked'&&tick===115)replay=decode(encode(f))
+  f.step()
+  if(replay)replay.step()
+  const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
+  for(const u of m){
+   peak=Math.max(peak,Math.hypot(u.x-x,u.y-y))
+   if(mode==='ridge'&&Math.floor(u.x)===69){
+    assert(u.y<88||u.y>=112,'crossed a blocked cliff')
+    ends.add(Math.sign(u.y-100))
+   }
+   if(replay){
+    const v=replay.ids[u.id]
+    assert.deepEqual([v.x,v.y,v.fired],[u.x,u.y,u.fired],'detour diverged after reload')
+   }
+  }
+ }
+ if(mode==='ridge')assert.equal(ends.size,1,'pursuit split at the ridge')
+ if(mode==='chase')assert(target.x>128,'target did not flee')
+ for(const [i,t] of parked.entries())assert.deepEqual([t.x,t.y],[62,95+2*i],'pushed a parked tank')
+ assert(m.every(u=>u.fired>0&&u.target===target.id&&u.route.length===1),'lost contact or queued turn: '+mode)
+ assert(peak<(mode==='chase'?3.6:2.8),'direct attack spread: '+mode+' '+peak)
+ console.log('Pass: squad pursuit',mode,'max radius',peak.toFixed(2))
 }
 
 // Follow a moving contact without turning the attack into a move or

@@ -251,9 +251,12 @@ function inTransit(u){
 export function passing(a,b){
  // Leave room for mixed columns to fan out behind their vehicles.
  if(!a.sq&&!b.sq&&a.march&&a.march===b.march)return false
+ // Let ranks squeeze past one another only during the shared approach.
+ // Each soldier gives up the march when taking a firing position.
+ const sameApproach=!!a.march?.ranked&&a.march===b.march&&a.sq===b.sq
  return a.i===b.i&&types[a.k].category==='Infantry'&&types[b.k].category==='Infantry'&&
   !(a.job==='idle'&&(a.braced||a.stance==='stand'))&&!(b.job==='idle'&&(b.braced||b.stance==='stand'))&&
-  (inTransit(a)||inTransit(b))
+  (inTransit(a)||inTransit(b)||sameApproach)
 }
 
 export function steer(w,u,dx,dy,n,sidestep=false){

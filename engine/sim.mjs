@@ -86,8 +86,9 @@ function yieldsTo(unit,other,tick){
 // tiles, and how far apart soldiers stand in a squad's block.
 const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1
 export {SQUAD_LEASH}
-// Hand off to individual firing positions this far outside weapon range.
-const FIRING_APPROACH=5
+// Let a compact squad finish the turn before it spreads out to fire.
+// Mixed orders need an earlier handoff for their wider formation.
+const firingApproach=(p,u)=>spec(p,u.k).range+(u.march?.ranked?2:5)
 const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
@@ -734,6 +735,10 @@ export class World{
     // A soldier already shooting at a foot soldier's range may stand a
     // little wider, so the rear ranks can get their shots in.
     if(far<=SQUAD_FIGHT&&t?.hp>0&&t.i!==a.i&&this.gap(a,t)<=types[a.k].range+.5)return
+    // When chasing the same mobile contact, a trailing rifleman is
+    // already closing on the squad. A fixed regroup order would send
+    // him back to where his squad used to be on every other tick.
+    if(a.job==='attack'&&t===focus&&t?.move&&(a.x-cx)*(t.x-cx)+(a.y-cy)*(t.y-cy)<0)return
     // On an attack-move, a soldier still marching to its place in the
     // block is not straying; the march keeps the squad together.
     if(a.job==='advance'&&(!(t?.hp>0)||far<=SQUAD_FIGHT||Math.hypot(a.x-mid.x,a.y-mid.y)<=SQUAD_REJOIN)&&a.dest&&Math.hypot(a.dest.x-dx,a.dest.y-dy)<=SQUAD_LEASH)return
@@ -995,7 +1000,7 @@ export class World{
    // Rifle squads use formation slots on the way to a designated target.
    // Keep their distance field separate from vehicle and siege orders.
    const pursuit=!mode&&tar&&this.hostile(i,tar.i)&&group.length>1&&group.some(u=>u.sq)?
-    {x:tar.x,y:tar.y,rx:0,ry:0,pursuit:true}:null
+    {x:tar.x,y:tar.y,rx:0,ry:0,pursuit:true,ranked:squad}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
    // Boarding: the nearest units fill the clicked transport and the rest
@@ -1169,7 +1174,7 @@ export class World{
    if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
    this.order(u,v.x,v.y,o,v.attack);u.march=v.march
    if(v.offset){
-    if(u.job!=='attack'||this.gap(u,o)<=types[u.k].range+FIRING_APPROACH)u.march=null
+    if(u.job!=='attack'||this.gap(u,o)<=firingApproach(this.players[u.i],u))u.march=null
     else{
      u.dest.offset=v.offset
      u.dest.x=clamp(v.march.x+v.offset.x,1,N-1);u.dest.y=clamp(v.march.y+v.offset.y,1,N-1)
@@ -1723,14 +1728,16 @@ export class World{
  // last few tiles, where each rifleman needs its own firing position.
  advanceSquad(u,target,reach){
   const march=u.march,spot=u.dest
-  if(this.gap(u,target)>types[u.k].range+FIRING_APPROACH){
+  if(this.gap(u,target)>firingApproach(this.players[u.i],u)){
    // Refresh one shared field after a mobile target moves a few tiles.
    if(dist(march,target)>3){
-    march.x=target.x;march.y=target.y;march.land=null
+    march.x=target.x;march.y=target.y;march.land=null;march.progress=null
    }
    const x=clamp(march.x+spot.offset.x,1,N-1),y=clamp(march.y+spot.offset.y,1,N-1)
    if(spot.x!==x||spot.y!==y){
+    // The rank translation and lane check used the old target position.
     spot.x=x;spot.y=y;u.path=null;u.approach=null
+    u.rankStep=null;u.laneCheck=null
    }
    if(this.moveTo(u,spot))return true
   }
