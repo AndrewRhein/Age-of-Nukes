@@ -48,6 +48,7 @@ node tools/naval_test.mjs
 node tools/transport_test.mjs
 node tools/strategy_test.mjs
 node tools/lobby_test.mjs
+node tools/map_seed_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
 node tools/balance_test.mjs
@@ -80,6 +81,7 @@ godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
 35 godot --headless --script tools/nature_test.gd
 godot --headless --script tools/crew_test.gd | no errors
+45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
 35 godot --headless --script tools/repair_test.gd | no errors

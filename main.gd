@@ -46,7 +46,7 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 var terrain_surface="auto"
@@ -447,6 +447,7 @@ func receive(p):
    preview_pending=0
    check=p
  elif p.has("preview"):
+  if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
   session=p
@@ -1302,9 +1303,11 @@ const LOBBY_BOTTOM=74.
 func in_room():return page=="lobby" and lobby.has("room")
 func rules():return table if in_room() else profile
 func solo_ui():
+ randomize_map_seed()
  watching=false
  setup_ui()
 func watch_ui():
+ randomize_map_seed()
  watching=true
  setup_ui()
 func viewer():return watching and page=="setup"
@@ -1571,6 +1574,57 @@ func tick_box(on):
     img.fill_rect(Rect2i(at.x-1,at.y-1,3,3),GOLD)
   tick_boxes[on]=ImageTexture.create_from_image(img)
  return tick_boxes[on]
+# A blank saved setting means a fresh random seed for each local setup.
+# The preview and next match share that draw until the user asks for another.
+const MapSeed=preload("res://map_seed.gd")
+var map_seed_edit:LineEdit
+var map_seed_label:Label
+var random_map_seed=-1
+func randomize_map_seed():
+ random_map_seed=randi_range(0,MapSeed.MAX_SEED)
+func local_seed_control():
+ return page=="setup" and not match_mode() in [2,3,4]
+func local_map_seed():
+ if match_mode() in [2,3,4]:return 24129
+ var explicit=MapSeed.parse(profile.get("map_seed",""))
+ if explicit>=0:return explicit
+ if random_map_seed<0:randomize_map_seed()
+ return random_map_seed
+func apply_map_seed():
+ if not local_seed_control():return true
+ if not is_instance_valid(map_seed_edit) or map_seed_edit.get_parent()!=ui:return true
+ var v=map_seed_edit.text.strip_edges()
+ var seed=MapSeed.parse(v)
+ if not v.is_empty() and seed<0:
+  map_seed_label.text="Invalid seed"
+  map_seed_label.tooltip_text="Enter an integer from 0 to %d, or clear it for random."%MapSeed.MAX_SEED
+  return false
+ profile.map_seed="" if v.is_empty() else str(seed)
+ map_seed_edit.text=profile.map_seed
+ map_seed_edit.placeholder_text=str(local_map_seed())
+ map_seed_label.text="Random seed" if v.is_empty() else "Map seed"
+ map_seed_label.tooltip_text="Seed used for the preview and next match."
+ request_preview()
+ return true
+func seed_controls(r):
+ var x=r.position.x+16
+ var y=r.position.y+56
+ var available=r.size.x-32
+ var field_width=available-286.
+ map_seed_label=label("Random seed" if MapSeed.parse(profile.get("map_seed",""))<0 else "Map seed",x,y,88,30,12,FADE)
+ map_seed_edit=edit(MapSeed.normalized(profile.get("map_seed","")),x+91,y,field_width,10,30)
+ map_seed_edit.placeholder_text=str(local_map_seed())
+ map_seed_edit.tooltip_text="0–%d; blank means random. Press Enter or Apply."%MapSeed.MAX_SEED
+ map_seed_edit.text_submitted.connect(func(_v):apply_map_seed())
+ var tail=x+91+field_width+5
+ button("Apply",tail,y,54,30,apply_map_seed)
+ button("New",tail+59,y,48,30,func():
+  randomize_map_seed()
+  map_seed_edit.text=""
+  apply_map_seed()).tooltip_text="Choose another random map seed."
+ button("Copy seed",tail+112,y,77,30,func():
+  if apply_map_seed():DisplayServer.clipboard_set(str(local_map_seed()))).tooltip_text="Copy the seed for this preview and next match."
+
 func settings_panel():
  var r=side_panel()
  var mode=match_mode()
@@ -1617,11 +1671,14 @@ func settings_panel():
   tick.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
   tick.tooltip_text=SETTING_TIPS["Allow Cheats"]
   tick.toggled.connect(func(on):set_rule("cheats",on))
- heading(db.maps[int(now.map)] if mode!=3 else db.maps[0],r.position.x+16,r.position.y+5,r.size.x-32,20)
- var about=label(MAP_INFO[int(now.map)] if int(now.map)<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
+ var shown_map=0 if fixed_map else int(now.map)
+ heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32,20)
+ var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
+ if local_seed_control():seed_controls(r)
 
 func start_setup():
+ if not apply_map_seed():return
  save_profile()
  match match_mode():
   0:play(false,false)
@@ -1667,16 +1724,18 @@ func host_room():
  lobby_ui()
 
 func request_preview():
- var map=0 if match_mode()==3 else int(rules().map)
+ var map=0 if fixed_match() else int(rules().map)
  # A room of one still shows where a second player would start.
  var teams=seat_teams()
  while teams.size()<2:teams.append(0)
- ask_preview(map,2 if fixed_match() else int(rules().size),teams)
-func ask_preview(map,map_size,teams):
- var key="%d/%d/%d/%s"%[map,map_size,teams.size(),str(teams)]
+ ask_preview(map,2 if fixed_match() else int(rules().size),teams,local_map_seed() if page=="setup" else -1)
+func ask_preview(map,map_size,teams,seed=-1):
+ var key="%d/%d/%d/%s/%d"%[map,map_size,teams.size(),str(teams),seed]
  if key==preview_key:return
  preview_key=key
- send({"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams})
+ var packet={"op":"preview","map":map,"size":map_size,"count":teams.size(),"teams":teams}
+ if seed>=0:packet.seed=seed
+ send(packet)
 func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
  var terrain_style=Ground.style(p,terrain_surface)
@@ -1730,7 +1789,8 @@ func draw_match_lobby():
  var r=side_panel()
  var colors=rows().map(func(i):return rules().seats[i].color)
  draw_seats(colors)
- draw_preview(Rect2(r.position.x,r.position.y+56,r.size.x,settings_top()-r.position.y-62),colors)
+ var top=90 if local_seed_control() else 56
+ draw_preview(Rect2(r.position.x,r.position.y+top,r.size.x,settings_top()-r.position.y-top-6),colors)
 
 func draw_home():
  # A hanging banner behind the menu column, AOE style.
@@ -1770,6 +1830,7 @@ func draw_home():
 
 func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
+ var seed=local_map_seed() if page=="setup" else -1
  clear()
  page="loading"
  started=Time.get_ticks_msec()
@@ -1779,6 +1840,7 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "size":profile.size,"resources":profile.resources,"era":profile.era,"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
   "victory":VICTORY_KEYS[clampi(profile.victory,0,2)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god)}
+ if seed>=0:options.seed=seed
  # Seat nations and colours come only from the setup screen.
  if from_setup:options.seats=profile.seats.slice(0,seat_count())
  if viewing:
@@ -2462,7 +2524,9 @@ func refresh():
  if showing_menu:
   var x=size.x/2-154
   var y=size.y/2-110
-  label("Command menu",x,y,318,46,27,GOLD)
+  label("Command menu",x,y,318,38,27,GOLD)
+  if not session.online and session.has("seed"):
+   button("Map seed: %d · Copy"%int(session.seed),x,y+40,308,22,func():DisplayServer.clipboard_set(str(int(session.seed))))
   button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
   button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;desk.cue.reset();save_profile();refresh())
   button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
