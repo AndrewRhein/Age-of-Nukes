@@ -4,6 +4,7 @@ shader_type spatial;
 // tufts of surviving grass. It takes the field's own grass texture so the
 // patch reads as the same meadow, beaten up.
 render_mode unshaded,depth_draw_never,cull_disabled;
+#include "res://atmosphere.gdshaderinc"
 // Tiles along one side of the map (visuals.gd resize_map).
 global uniform float map_edge;
 uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
@@ -44,6 +45,6 @@ void fragment(){
  // Tufts of grass that made it, mostly toward the edge.
  float alive=smoothstep(.58,.7,fbm(w*3.4+11.)+box*.1);
  float f=textureLod(sight,world/map_edge,1.).r;
- ALBEDO=c*mix(vec3(.088,.125,.165),vec3(1.),f);
+ ALBEDO=field_tone(c)*mix(vec3(.088,.125,.165),vec3(1.),f);
  ALPHA=.9*mask*(1.-.9*alive)*fade;
 }

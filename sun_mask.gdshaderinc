@@ -1,4 +1,5 @@
 #include "res://sun.gdshaderinc"
+#include "res://atmosphere.gdshaderinc"
 uniform sampler2D cast_sheet:filter_linear_mipmap,repeat_disable;
 uniform float span;
 uniform float turns;
@@ -50,6 +51,6 @@ void fragment(){
   float arm=mix(sample_cast(p-offset_uv,a.y,tiles).g,sample_cast(p-offset_uv,b.y,tiles).g,f.y);
   amount=max(body,arm);
  }
- ALBEDO=SHADE_COLOR;
+ ALBEDO=field_tone(SHADE_COLOR);
  ALPHA=strength*smoothstep(.045,.96,amount);
 }

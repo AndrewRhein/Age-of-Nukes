@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,depth_draw_never,skip_vertex_transform;
+#include "res://atmosphere.gdshaderinc"
 // shadow.gdshader for everything crowd.gd moves. Custom: width, depth and
 // where the middle lies beside the unit.
 #include "res://crowd.gdshaderinc"
@@ -12,6 +13,6 @@ void vertex(){
 }
 void fragment(){
  float r=length(abs(UV*2.-1.));
- ALBEDO=vec3(.055,.039,.014);
+ ALBEDO=field_tone(vec3(.055,.039,.014));
  ALPHA=.58*(1.-smoothstep(.48,1.,r));
 }
