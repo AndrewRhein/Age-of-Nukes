@@ -13,9 +13,11 @@ effect. No rules, damage, game data, networking, launcher art, or audio are
 modified. Ground flames are decorative and expire after 5.5 presentation
 seconds; they do not affect units or terrain.
 
-The 3D quad batch renders an animated, noise-shaped flame core and tapered
-wake, a short inward collapsing shell and luminous impact, bright ground
-flames and an ember contact patch. It uses the existing batched smoke and glow
+The 3D quad batch renders a dense, noise-shaped flame core and one continuous
+tapered wake strip, a soft contracting cloud, a one-way expanding impact and
+low overlapping flame fronts on the ground. Surface turbulence moves inside
+stable envelopes rather than bouncing entire sprites. The contact patch and
+smoke remain bounded, purely decorative effects. It uses the existing batched smoke and glow
 renderers. The new spatial shader works with the project's GL Compatibility
 renderer, without requiring HDR, new textures, per-particle nodes, or a
 screen-wide post-processing pass. A fixed maximum of 192 flame sprites and 12

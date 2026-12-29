@@ -71,6 +71,9 @@ func run():
   check(normal.where(plain)[0].is_equal_approx(magic.where(styled)[0]),"Appearance option changed the existing presentation position")
   check(styled.node==null and magic.fireball_preview.node!=null and magic.fireball_preview.node.multimesh.visible_instance_count>0,"Experimental appearance did not replace the ordinary mesh")
   check(plain.node!=null and normal.fireball_preview.node==null,"Normal preference did not preserve the original visual")
+  if t>1.1:
+   var ribbons=magic.fireball_preview.sprites.filter(func(s):return s[3].r==4.)
+   check(ribbons.size()==1 and ribbons[0][4].length_squared()>.01,"Flight should have one continuous tapered trail, not a string of fireballs")
  at(magic,2.3)
  check(magic.fireball_preview.patches.is_empty(),"Arrival alone must not create a ground effect; wait for a confirmed impact")
  magic.blast(b,"arty",2.2)

@@ -27,36 +27,39 @@ func sprite(at:Vector3,size:float,kind:float,seed:float,phase:float,alpha:float)
  if sprites.size()>=CAPACITY or alpha<=0.:return
  sprites.append([at,size,Color(1,1,1,alpha),Color(kind,seed,phase,0.)])
 
+# A single tapered strip follows the existing visual sample, replacing a
+# string of glowing spheres. The strip is just a presentation quad.
+func ribbon(head:Vector3,tail:Vector3,width:float,seed:float):
+ var axis=head-tail
+ if axis.length_squared()<.0025 or sprites.size()>=CAPACITY:return
+ sprites.append([head,axis.length(),Color(1,1,1,.87),Color(4.,seed,0.,0.),axis,width])
+
 func flight(fx,r,pos:Vector3,age:float,low:bool):
  if sprites.size()>=CAPACITY-2:return
  # Read the existing presentation position, without mutating its route.
  var u=clampf(age/maxf(r.flight,.001),0.,1.)
- var collapse=smoothstep(.84,1.,u)
- var flicker=.92+.08*sin(age*39.+r.born*3.)
- var size=(1.25-.43*collapse)*flicker
+ var collapse=smoothstep(.88,1.,u)
+ var size=1.42-.24*collapse
  var seed=fposmod(r.born*.173,.99)
+ # Continuous tapered wake, then a stable hot head. Surface animation happens
+ # inside the shader rather than repeatedly bouncing the entire silhouette.
+ var previous=maxf(0.,u-(.10 if low else .16))
+ ribbon(pos,fx.pose_at(r,previous)[0],size*.82,seed)
  sprite(pos,size,0.,seed,u,1.)
- fx.light(pos,size*2.25,Color(1.,.29,.03,.4))
- # Sample a short history of the existing visual position. No physics.
- var count=3 if low else 7
- for i in range(1,count+1):
-  var t=u-float(i)*.035
-  if t<=0.:break
-  var w=fx.pose_at(r,t)[0]
-  var taper=1.-float(i)/(count+1)
-  sprite(w,size*(.30+.43*taper),0.,fposmod(seed+i*.137,1.),t,.78*taper)
+ fx.light(pos,size*2.,Color(1.,.25,.035,.26))
  if collapse>.01:
-  sprite(pos,1.9-1.12*collapse,3.,seed,collapse,.85)
- # A bounded, presentation-only smoke wake, time-based to avoid frame dependence.
- var step=clampi(floori(age/.09),0,18)
+  sprite(pos,1.6-.58*collapse,3.,seed,collapse,.27)
+ # A bounded, more continuous smoke wake. The head consumes no ordinary RNG.
+ var interval=.085 if low else .0625
+ var step=clampi(floori(age/interval),0,24)
  var last=int(r.get("fireball_smoke_step",-1))
  if step>last:
   r.fireball_smoke_step=step
-  var shade=Color(.26,.22,.19,.60)
+  var shade=Color(.22,.18,.15,.77)
   for i in range(maxi(last+1,step-2),step+1):
-   var t=clampf(i*.09/maxf(r.flight,.001),0.,1.)
+   var t=clampf(i*interval/maxf(r.flight,.001),0.,1.)
    var p:Vector3=fx.pose_at(r,t)[0]
-   smoke(fx,p,Vector3(0,.22,0),r.born+i*.09,1.6,.42,1.12,shade,seed+i*.23)
+   smoke(fx,p,Vector3(0,.17,0),r.born+i*interval,2.05,.57,1.47,shade,seed+i*.23)
 
 func smoke(fx,at:Vector3,v:Vector3,born:float,life:float,s0:float,s1:float,c:Color,seed:float):
  # Use the existing batched smoke shader without consuming its ordinary RNG.
@@ -70,17 +73,17 @@ func impact(fx,at:Vector3,born:float):
  var seed=fposmod(at.x*.173+at.z*.319+born*.137,1.)
  var low=fx.rounds.size()>80
  patches.append({"at":at,"born":born,"seed":seed,"low":low})
- fx.flash(at+Vector3(0,.45,0),born,.3,3.8,Color(1.,.76,.32,.88),2)
+ fx.flash(at+Vector3(0,.40,0),born+.10,.22,4.1,Color(1.,.61,.26,.76),0)
  # Deliberately stagger a few dynamic smoke plumes, then let the GPU age them.
- for i in range(7 if low else 12):
+ for i in range(8 if low else 15):
   var a=seed*TAU+i*2.399963
   var d=Vector3(cos(a),0.,sin(a))
-  var late=i>4
-  var delay=.08+i*.24 if late else i*.035
+  var late=i>5
+  var delay=.22+(i-6)*.35 if late else i*.025
   smoke(fx,at+d*(.23+.12*(i%4))+Vector3(0,.45,0),
-   d*(.38 if late else 1.3)+Vector3(0,.68 if late else 1.12,0),
-   born+delay,2.1 if late else 2.8,.64 if late else .47,1.75 if late else 2.35,
-   Color(.28,.23,.19,.64 if late else .77),seed+i*.217)
+   d*(.25 if late else .92)+Vector3(0,.75 if late else 1.05,0),
+   born+delay,2.8 if late else 3.1,.70 if late else .75,1.90 if late else 2.65,
+   Color(.24,.21,.19,.72 if late else .90),seed+i*.217)
 
 func draw_impacts(fx,now:float):
  for i in range(patches.size()-1,-1,-1):
@@ -93,28 +96,34 @@ func draw_impacts(fx,now:float):
   var at:Vector3=p.at
   var seed=float(p.seed)
   var fade=1.-smoothstep(3.4,LIFETIME,age)
-  if age<.52:
-   var u=age/.52
-   var collapse=1.-smoothstep(0.,.17,age)
-   if collapse>0.:
-    sprite(at+Vector3(0,.24,0),.6+3.2*collapse,3.,seed,1.-collapse,.90*collapse)
-   var swell=sin(PI*clampf((age-.10)/.42,0.,1.))
-   sprite(at+Vector3(0,.35+.65*swell,0),1.2+3.4*swell,0.,seed,u,clampf(swell*1.5,0.,1.))
-   fx.light(at+Vector3(0,.4,0),5.4,Color(1.,.38,.07,1.-u))
-  sprite(at+Vector3(0,.055,0),3.4,2.,seed,0.,fade*.86)
-  # Small rising embers share the already batched additive light layer.
-  for j in (2 if p.low else 5):
-   var drift=fposmod(age*.68+j*.217+seed,1.)
+  if age<.70:
+   # Quick contraction, then a one-way expanding, dissipating fire cloud.
+   # No oscillating scale or HUD-like crisp ring.
+   if age<.14:
+    var u=clampf(age/.14,0.,1.)
+    sprite(at+Vector3(0,.36,0),lerpf(2.9,.65,smoothstep(0.,1.,u)),3.,seed,u,.55*(1.-u))
+   var u=clampf((age-.10)/.60,0.,1.)
+   var growth=1.-pow(1.-u,2.2)
+   var burst_alpha=smoothstep(0.,.11,u)*(1.-smoothstep(.34,1.,u))
+   sprite(at+Vector3(0,.34+growth*.62,0),1.35+3.3*growth,0.,seed,u,burst_alpha)
+   fx.light(at+Vector3(0,.36,0),4.8,Color(1.,.34,.055,.66*burst_alpha))
+  var ignition=smoothstep(.14,.38,age)
+  sprite(at+Vector3(0,.055,0),3.5,2.,seed,0.,fade*ignition*.76)
+  # Small, irregular embers instead of bright, regularly bouncing dots.
+  for j in (2 if p.low else 4):
+   var drift=fposmod(age*.41+j*.239+seed,1.)
    var a=j*2.399963+seed*TAU
-   var d=Vector3(cos(a),0.,sin(a))*(.34+drift*.68)
-   fx.light(at+d+Vector3(0,.18+drift*1.65,0),.12+.11*(1.-drift),Color(1.,.48+.28*(1.-drift),.07,fade*(1.-drift)))
-  var count=4 if p.low else 8
+   var d=Vector3(cos(a),0.,sin(a))*(.27+drift*.76)
+   var flicker=smoothstep(0.,.20,drift)*(1.-smoothstep(.43,1.,drift))
+   fx.light(at+d+Vector3(0,.15+drift*1.9,0),.08+.06*(1.-drift),Color(1.,.46,.08,fade*ignition*flicker*.7))
+  # Wide interlocking flame beds: fixed silhouette envelopes, upward-moving
+  # shader detail and asymmetric placement. The fire never bobs or hops.
+  var count=3 if p.low else 5
   for j in count:
    var a=j*2.399963+seed*TAU
-   var d=Vector3(cos(a),0.,sin(a))*(.30+.20*(j%4))
-   var flicker=.87+.13*sin(age*14.+j*7.3)
-   var size=(.68+.15*(j%3))*flicker*(.65+.35*fade)
-   sprite(at+d+Vector3(0,size*.58,0),size,1.,fposmod(seed+j*.119,1.),age/LIFETIME,fade)
+   var d=Vector3(cos(a),0.,sin(a))*(.18+.18*(j%4))
+   var size=(1.40+.22*((j+int(seed*11.))%3))*(.82+.18*fade)
+   sprite(at+d+Vector3(0,size*.28,0),size,1.,fposmod(seed+j*.119,1.),age/LIFETIME,fade*ignition*.91)
 
 func flush(root:Node3D):
  if sprites.is_empty() and not is_instance_valid(node):return
@@ -139,7 +148,9 @@ func flush(root:Node3D):
  var mm=node.multimesh
  for i in sprites.size():
   var s=sprites[i]
-  mm.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*s[1]),s[0]))
+  var basis=Basis.from_scale(Vector3.ONE*s[1])
+  if s.size()>4:basis=Basis(s[4],Vector3(0,s[5],0),Vector3.ZERO)
+  mm.set_instance_transform(i,Transform3D(basis,s[0]))
   mm.set_instance_color(i,s[2])
   mm.set_instance_custom_data(i,s[3])
  mm.visible_instance_count=sprites.size()
