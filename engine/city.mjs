@@ -11,6 +11,7 @@ import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
 import {depotDemand} from './civilian_depots.mjs'
 import {observeDropLoss,recoverDropWork} from './civilian_recovery.mjs'
+import {projectedGather,queueScarceShift} from './civilian_resource_mix.mjs'
 import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 import {localHandicaps} from './handicaps.mjs'
 import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
@@ -55,6 +56,8 @@ export function employ(w,p,m,s){
  const blocked=m.blockedGatherers=new Map()
  for(const u of crew){
   if(u.job==='idle'&&u.cargo)deliver(w,u)
+  const pending=localRecovery?projectedGather(w,u):null
+  if(pending){counts[pending.r]++;if(pending.id)assigned.set(pending.id,(assigned.get(pending.id)||0)+1);continue}
   if(extracting(u)){counts[u.resource]++;assigned.set(u.source,(assigned.get(u.source)||0)+1);continue}
   if(u.cargo||u.route.length||u.fled>w.tick||u.defending)continue
   if(u.job==='idle'){idle.push(u);continue}
@@ -73,17 +76,18 @@ export function employ(w,p,m,s){
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
  const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
- function workSite(u,r){
+ function workSite(u,r,rawOnly=false){
   if(!drops[r].some(d=>access(w,u,d)))return null
   let best=null,score=Infinity
   const consider=(a,haul)=>{
+   if(rawOnly&&a.k!=='supply')return
    const crowd=assigned.get(a.id)||0
    if(a.k==='field'?crowd||fieldOwner(w,a)&&fieldOwner(w,a)!==u:crowd>=(a.r===2?6:a.r===0?3:1))return
    const rank=haul*2.2+gap(a,u)*.4+crowd*4+(a.k==='field'?6:0)
    if(rank<score&&sourceFor(u,a,r)&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
   }
   for(const {a,haul} of m.sources[r])if(haul*2.2<score)consider(a,haul)
-  if(r===0)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
+  if(r===0&&!rawOnly)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
   return best?{a:best,rank:score}:null
  }
  function send(u,r,best=workSite(u,r)?.a){
@@ -163,6 +167,9 @@ export function employ(w,p,m,s){
    }
    if(!moved)break
   }
+  // A genuine full returning load can reserve its next scarce raw
+  // resource after the ordinary immediate transfers had their chance.
+  if(localRecovery)queueScarceShift(w,p,m,s,counts,short,workSite)
   // Ordinary inter-resource shortages keep priority over an optional
   // same-resource recovery after a genuinely invalidated drop-off.
   if(localRecovery)recoverDropWork(w,p,m,s,assigned,short,a=>!risky(m,a)&&!m.rivalLand?.(a))

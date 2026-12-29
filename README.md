@@ -635,6 +635,36 @@ Each candidate case still records four actual unloads from the old patch; the fo
 
 Focused `node tools/civilian_recovery_test.mjs` verifies an actual loss and prior genuine unload before re-anchoring, no cargo/partial-work/queued/defending override, unreachable-bank and real pending Mine/Market replacement safety, expiry, save/clone/task identity and Timeline replay. Existing `civilian_continuity_equivalence.mjs` against #240 separately verifies old-mode exact decoded values/key order/alias topology.
 
+### Civilian AI next-load rebalancing (local Standard Solo/Watch)
+
+A computer city can now reserve a genuinely laden returning worker's **next** raw gathering assignment when a strong resource imbalance persists and its normal immediate transfers have not succeeded. This is a rare optional fallback on the existing 40-game-tick macro cadence: destination projected worker deficit at least two and actual stock below the greater of 50 or 60% of desired stock, source projected surplus at least two **and actual source stock at least 100 and half its desired amount**. A projected workforce surplus is not sufficient reason to take labor from another depleted stock. Only real returning workers with intact cargo for their current resource, a live valid drop, no existing queued action and no defending/emergency job are considered. Check up to six closest-returning candidates, choose an accessible natural raw node/drop through the normal city planner, and issue at most one ordinary Shift-queued gather. Existing field, construction, movement, same-resource recovery, market and freight rules are unchanged.
+
+The existing worker job and actual cargo remain on board until the normal unload, then the ordinary queued action dispatches. Count the existing raw route's intended resource once during the return and one idle dispatch tick, reserving its live target in the existing crowd-count calculation rather than counting both old and new assignments. A lost/depleted target is not counted as actual reserved node occupancy; a stranded blocked cargo is not fictional future labor. The actual route, not additional private save state, remains authoritative. Human orders and fixed/scenario/coded online modes are unchanged. No new resource credit, gathering rate, unit cap, recruitment action or route behavior.
+
+Developer baseline observer: `node tools/ai_civilian_mix_opportunities.mjs --engine /path/to/unchanged/engine [--seats 2|4|12] [--mature true]`. On exact #249, ordinary early 2/4/12 openings had 1/6/3 potentially reachable raw returner windows after matching shortage/cooldown and absence of an immediate empty worker. Only 1/0/0 had healthy source stock; at extended horizons 6,000/6,000/4,000 ticks the corresponding counts were 5/10/6 raw and 1/1/2 healthy. These are observer-defined necessary conditions after real planner turns, not guaranteed next-order predictions. The healthy-source restriction matters: do not redistribute merely because another stock has become even scarcer.
+
+Actual paired report: `node tools/ai_civilian_mix_benchmark.mjs --baseline /path/to/unchanged/engine [--seats 2|4|12] [--mode generated|staged] [--mature true]`. Same-seed ordinary generated early four/twelve seat final reports match #249 exactly for all measured rows; no queues. The early two-seat case accepts one loaded reservation and all gross goods, workers and civilian sites are unchanged (one fewer Food-below-50 seat-tick). Extended ordinary cities:
+
+| Case | Actual accepted/loaded-preserved/started queues | Gross worker cargo | Final workers / civilian sites |
+|---|---:|---:|---:|
+| Sapphire Coast 2 seats / 6,000 ticks | 1 / 1 / 1 | 9,369.25 → 9,350.25 | 72/57 → 72/57 |
+| River Valley 4 seats / 6,000 ticks | 1 / 1 / 1 | 17,269.875 → 17,269.875 | 144/164 → 144/164 |
+| Alpine Pass 12 seats / 4,000 ticks | 1 / 1 / 1 | 20,967.5 → 20,980 | 216/188 → 216/188 |
+
+Mature two-seat Food delivery +55.125, Timber −39.125, Steel −35 and aggregate Food-below-50 ticks +104; four-seat Food +17.5/Steel −17.5, Food-below-50 +28; twelve-seat Food +32.625, Timber −55.125, Steel +35 with all shortage counters unchanged. All ordinary final worker/site counts are unchanged. These are rare stock-mix adjustments, not a broad output or performance improvement claim.
+
+The staged control explicitly prepares a civilian town with low Food/Timber and ample Steel, and 12 workers already assigned to Steel. The first actual loaded returns are earned through normal extraction before bot activation; no new resources, cargo or labor injected during the game. Over 1,800 actual post-activation ticks:
+
+| Prepared case | First different-resource gathering (ticks after activation) | First actual different-resource unload | Accepted queues preserving original loads / actual next jobs started |
+|---|---:|---:|---:|
+| 2 seats | 24 → 10 | 560 → 540 | 4/4 |
+| 4 seats | 24 → 11 | 553 → 542 | 2/2 |
+| 12 seats | 24 → 9 | 555 → 540 | 2/2 |
+
+All accepted reservations in the reported runs retain actual cargo and enter the desired gathering job only after observed real unloads; zero duplicate/canceled/unresolved or start-without-unload queues. Staged two-seat Timber cargo +17.5, Food/Steel and final workers/sites unchanged. Four-seat gross Food +35, Timber +17.5 and excess Steel −105, workers26→33 and civilian sites10→13; Food stock shortage seat-ticks increase 291, Timber falls22. Twelve-seat staged original crew gross Food/Timber/Steel unchanged, total Food −17.5 and total workers/sites unchanged; small Food and Timber shortage increases. All cases zero sampled blocked workers. A prepared severe imbalance represents a targeted condition, not a claim every generated city needs a new job faster.
+
+Focused `node tools/civilian_resource_mix_test.mjs` proves an actual loaded worker retains cargo/current destination, receives one ordinary raw reservation, unloads the old cargo and the same worker later gathers and delivers the new raw resource, no weak or actual-source-scarce reservation, no queue overwrite or blocked fictitious projection, and actual save/clone/Timeline replay. Existing `civilian_continuity_equivalence.mjs` against #249 separately checks unchanged-mode decoded graph values, key order and alias topology.
+
 ### Developer: repeatable civilian AI quality report
 
 Run `node tools/ai_quality_benchmark.mjs` (Node 22.17) for four seeded, normal local Watch economic openings: two seats on Sapphire Coast, four on River Valley and Islands, twelve on Alpine Pass. This is the real game `World` and match results recorder, not a scripted economy simulator. Defaults are Peaceful and 3,000 game ticks (five minutes at ten ticks/second). To isolate a change, run the same command on the prior and candidate trees, with the same seed and options, for example:
