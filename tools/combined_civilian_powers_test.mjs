@@ -23,6 +23,10 @@ assert.deepEqual(p.stock,before.map((v,r)=>v-total[r]));assert.deepEqual(standin
 for(let i=0;i<300;i++)for(const a of [tc,barn,library,otherLibrary])w.stepUnit(a)
 assert.deepEqual(standing(w,0),[initial[0]+total.reduce((a,b)=>a+b,0)*scale,initial[1]])
 assert(districtReport(p,tc).capacity&&annexReport(p,barn).kind==='annexTimber'&&charterReport(p,library).active)
+// Actual ordinary paid Municipal research, before later magic effects. The
+// permanent +30% baseline must not multiply the two +50% temporary powers.
+p.era=2
+for(const k of ['sitePlanning','prefabrication']){w.command(0,{kind:'train',what:k,ids:[library.id],x:0,y:0});assert.equal(library.q[0].k,k);const left=library.q[0].left;for(let i=0;i<left;i++)w.stepUnit(library);assert(p.tech[k]&&!library.q.length)}
 // Actual raw worker deliveries (with ordinary mentor accounting) earn just
 // enough Influence for the existing two economy powers. Charter/annex do not
 // provide Influence or Faith or a second payment.
@@ -44,7 +48,7 @@ for(let j=0;j<10&&u.busy===0;j++){w.tick++;w.work(u)}assert(u.busy>0)
 const base=clone(w);delete base.ids[u.id].invocationHushUntil;const beforeLabor=u.busy,stock=node.stock
 for(let j=0;j<8;j++){w.tick++;base.tick++;w.work(u);base.work(base.ids[u.id])}
 assert.equal(u.busy-beforeLabor,5);assert.equal(base.ids[u.id].busy-beforeLabor,10);assert.equal(node.stock,stock);assert.equal(bookReport(w,p).raw,455)
-// Actual started construction combines Workday and Mason at max 1.5 (not
+// Actual started construction combines Workday, Mason and Municipal at max 1.5 (not
 // product), then the Hush skips half of labor ticks. Normal repair/cost stays.
 const home=w.add(0,'home',96,98,true);u.x=96;u.y=99.5;w.order(u,home.x,home.y,home);hero.x=93;hero.y=98;hero.job='idle';hero.hit=-100;p.heroXp=75;up(hero,'communityWorkday');assert(p.workday)
 const initialBuild=home.build;for(let j=0;j<20&&home.build===initialBuild;j++){w.tick++;w.work(u)}assert(home.build<initialBuild&&!home.plan)

@@ -60,6 +60,12 @@ func make_game():
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.page="game";g.size=Vector2(1024,600);g.sound=false;g.vis=Art.new();g.panel_y=174;g.focus=Vector2(96,100);g.zoom=.65
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ if not g.db.types.has("sitePlanning"):
+  var municipal_path=OS.get_environment("AON_MUNICIPAL_ROSTER")
+  if municipal_path!="" and FileAccess.file_exists(municipal_path):
+   var source=JSON.parse_string(FileAccess.get_file_as_string(municipal_path))
+   for k in source.types:g.db.types[k]=source.types[k]
+   g.db.types.university.train=source.train
  if not g.db.types.has("invoker"):
   # The full package gate bakes authoritative metadata. Sparse local tests
   # may supply the exact source-derived roster object, not edit the atlas.
@@ -149,6 +155,18 @@ func run():
   buttons=await draw(g,archive);var cancel=buttons.filter(func(b):return b[1][1]=="sanctuaryArchiveCancel")
   if cancel:click(g,cancel[0]);check(g.sent.size()==2 and g.sent.back().data==expected("sanctuaryArchiveCancel",1),"Archive cancel packet wrong")
   else:check(false,"Archive cancel missing")
+  # Actual local University card: normal paid research controls coexist with
+  # its magical service, with prerequisite locks and no implicit queue.
+  if g.db.types.has("sitePlanning"):
+   g.session.municipalWorks=true;g.state.locks={"prefabrication":"Research Site Planning at University","buildingCare":"Research Site Planning at University"};g.state.tech={}
+   var study=campus(true,0);study[17]=["tools","sitePlanning","prefabrication","buildingCare","invoker"]
+   await draw(g,study);var first=g.deck.buttons.filter(func(b):return b[1]==["do","sitePlanning"]);var second=g.deck.buttons.filter(func(b):return b[1]==["do","prefabrication"]);var care=g.deck.buttons.filter(func(b):return b[1]==["do","buildingCare"])
+   check(first.size()==1 and second.size()==1 and care.size()==1,"Actual University omitted Municipal research control")
+   g.sent.clear()
+   if first and second and care:
+    click(g,second[0]);click(g,care[0]);check(g.sent.is_empty(),"Locked research sent")
+    click(g,first[0]);check(g.sent.size()==1 and g.sent.back().data==expected("sitePlanning",1,"train"),"Ordinary paid Municipal research packet wrong")
+   g.session.municipalWorks=false;g.state.locks={};g.state.tech={}
   # Actual CanvasItem confirmed event ring, distinct visible marker and
   # render-time stamp; no network mutation or speculative event needed.
   g.state.invocationEvents=[{"kind":"invokerStone","x":100,"y":100,"radius":4,"t":20,"end":64}]

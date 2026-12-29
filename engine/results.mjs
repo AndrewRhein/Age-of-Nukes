@@ -2,6 +2,7 @@ import {report as prosperityReport} from './prosperity.mjs'
 // Local match statistics. No commands, changes to the roster or network orders.
 // The bridge attaches a fresh recorder to each World, including a rewind.
 import {types} from './roster.mjs'
+import {municipalRoom} from './municipal.mjs'
 import {T} from './sim.mjs'
 import {unavailable} from './rules.mjs'
 import {scores} from './investment.mjs'
@@ -12,10 +13,10 @@ export {scores}
 export const cityBuilding=d=>d.b&&!d.surface&&!['field','wall','reinforced','gate','pipe'].includes(d.k)
 const military=d=>!d.b&&!d.transient&&d.category!=='Civil'
 const technologies=Object.values(types).filter(d=>d.tech)
-function research(p){
+function research(w,p){
  let known=0,possible=0
  for(const d of technologies){
-  if(unavailable(p,d))continue
+  if(unavailable(p,d)||d.municipal&&!municipalRoom(w.room))continue
   possible++
   if(p.tech[d.k])known++
  }
@@ -33,7 +34,7 @@ export class Results{
   this.interval=10*T
   this.history=[]
   this.rows=w.players.map(p=>({
-   income:[0,0,0,0,0],lost:0,peak:p.used,granted:research(p).known,
+   income:[0,0,0,0,0],lost:0,peak:p.used,granted:research(w,p).known,
    industrial:p.era>=1?0:-1,modern:p.era>=2?0:-1
   }))
   this.record(w)
@@ -79,7 +80,7 @@ export class Results{
     else land++
    }
   }
-  const {known,possible}=research(p)
+  const {known,possible}=research(w,p)
   const [economy,army]=scores(w,p.id)
   // Squad soldiers each hold a share of their order's population.
   pop=Math.ceil(pop-1e-6)

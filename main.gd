@@ -47,7 +47,7 @@ var started=Time.get_ticks_msec()
 var page="loading"
 var status=""
 var teams_checked=false
-# The last one is Modern Day with every technology researched.
+# The last one is Modern Day with the standard technology tree researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"depositAbundance":100,"seats":[]}
 var profile=DEFAULTS.duplicate(true)

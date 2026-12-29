@@ -61,6 +61,14 @@ func make_game():
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.page="game";g.size=Vector2(1024,600);g.vis=Art.new()
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ # Full gate uses baked metadata. Sparse local testing may supply the exact
+ # source-derived tech definitions and University producer list, not edit atlas.
+ if not g.db.types.has("sitePlanning"):
+  var path=OS.get_environment("AON_MUNICIPAL_ROSTER")
+  if path!="" and FileAccess.file_exists(path):
+   var source=JSON.parse_string(FileAccess.get_file_as_string(path))
+   for k in source.types:g.db.types[k]=source.types[k]
+   g.db.types.university.train=source.train
  g.session={"stress":false,"watch":false,"seat":0,"online":false,"players":[{"civ":0},{"civ":1}]}
  g.state={"stock":[1000,1000,1000,1000,1000],"used":1,"pending":0,"cap":10,"tick":1,"flow":0,"breaks":[],"finances":{"gain":{},"rate":0,"housing":0},"pause":false,"speed":1,"tech":{},"locks":{},"era":1,"dead":false,"win":-1}
  g.units={2:row(2,"hq"),10:row(10,"farm"),11:row(11,"mine",1),12:row(12,"university",0,100),13:row(13,"lumber",0),14:row(14,"refinery",0)}
@@ -131,6 +139,42 @@ func run():
  if b:
   g.state.dead=true;await process_frame;await process_frame
   check(not is_instance_valid(g.deck.research_browser),"Guide survived lost-seat state")
+ # Actual expanded graph and F2 at narrow size. Legacy modal checks above
+ # still require exactly the original eleven rows when mode is unsupported.
+ g.state.dead=false;g.session.watch=false;g.session.seat=0;g.session.municipalWorks=true
+ var seats=[]
+ for i in 12:seats.append({"civ":i%4})
+ g.session.players=seats;g.state.era=1;g.state.tech={};g.state.locks={"prefabrication":"Advance to Modern Day at headquarters","buildingCare":"Advance to Modern Day at headquarters"};g.units[12][9]=0
+ g.size=Vector2(1024,600);root.size=Vector2i(1024,600)
+ check(g.db.types.has("sitePlanning"),"Missing generated Municipal data; run ordinary bake or exact source fixture")
+ if g.db.types.has("sitePlanning"):
+  var chains=g.deck.tree_chains("university")
+  check(["sitePlanning","prefabrication"] in chains and ["buildingCare"] in chains,"Municipal progression branch not shown")
+  b=await open_browser(g)
+  if b:
+   check(b.entries.size()==14 and b.categories.item_count==8,"Three municipal entries or group missing")
+   b.categories.select(7);b.categories.item_selected.emit(7)
+   check(b.row_keys.size()==3 and b.entries.sitePlanning.status=="Available" and b.entries.prefabrication.status=="Locked","Municipal epoch gating or filtering wrong")
+   await select_row(b,"sitePlanning")
+   check("15%" in b.fields.effect.text and "160 Food" in b.fields.price.text and "18" in b.fields.duration.text,"Actual Site Planning quote/time/effect missing")
+   g.state.era=2;g.state.locks={"prefabrication":"Research Site Planning at University","buildingCare":"Research Site Planning at University"};b.sync()
+   check(b.entries.prefabrication.status=="Locked" and "Site Planning" in b.entries.prefabrication.requirements and "Site Planning" in b.entries.buildingCare.requirements,"Branch prerequisite missing")
+   g.units[12][18]=[["sitePlanning",91]];b.sync();check(b.entries.sitePlanning.status=="Queued" and "10 s" in b.entries.sitePlanning.progress,"Paid research progress missing")
+   g.units[12][18]=[];g.state.tech.sitePlanning=true;g.state.locks={};b.sync();check(b.entries.sitePlanning.status=="Researched" and b.entries.prefabrication.status=="Available" and b.entries.buildingCare.status=="Available","Municipal prerequisite did not unlock both branches")
+   await select_row(b,"buildingCare");check("5 HP" in b.fields.effect.text and "4" in b.fields.effect.text and "120 Food" in b.fields.price.text,"Repair effect or price wrong")
+   for display in [Vector2(1024,600),Vector2(1920,1080)]:
+    root.size=Vector2i(display);g.size=display;b.arrange();await process_frame;await process_frame;bounds(g,b)
+   check(g.sent.is_empty(),"Read-only Municipal guide issued game order")
+   key(g,KEY_ESCAPE);await process_frame
+  g.session.watch=true;g.session.seat=11;g.units[12][2]=11
+  b=await open_browser(g)
+  if b:
+   check(b.entries.size()==14 and b.locate.disabled,"Watch Municipal guide wrong scope")
+   key(g,KEY_ESCAPE);await process_frame
+  g.session.municipalWorks=false;g.session.watch=false;g.session.seat=0
+  check(not ["sitePlanning","prefabrication"] in g.deck.tree_chains("university"),"Unsupported mode exposed Municipal chain")
+  b=await open_browser(g)
+  if b:check(b.entries.size()==11 and b.categories.item_count==7,"Unsupported guide exposed local-only research")
  g.free()
  if failures:quit(1)
  else:print("Pass: native civilian research guide, actual categories/prerequisites/quotes/time/effects, compact and wide fit, long detail scroll, safe locate, observer and modal isolation");quit()

@@ -1,8 +1,9 @@
 // Small, reproducible mature-town probes. No fighting, targeting or military
 // metrics: these are actual seeded peaceful matches and ordinary AI pulses.
+import {MUNICIPAL} from '../engine/municipal.mjs'
 import {World,types,cell,N} from '../engine/sim.mjs'
 import {access} from '../engine/economy.mjs'
-export const techs=['agricultureII','agricultureIII','forestryII','forestryIII','miningII','miningIII','tools']
+export const techs=['agricultureII','agricultureIII','forestryII','forestryIII','miningII','miningIII','tools',...MUNICIPAL]
 const techSet=new Set(techs)
 export function mature(seats,seed,hard=false,watch=true,poor=false){
  const players=Array.from({length:seats},(_,id)=>({name:'Seat '+id,civ:id%4,color:id,bot:watch||id!==0}))

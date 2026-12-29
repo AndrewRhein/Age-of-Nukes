@@ -298,7 +298,8 @@ export class World{
  // Match setup screen options, applied after the opening is built.
  options(room){
   const more=plenty[room.resources]??1
-  // The fourth choice is Modern Day with every technology already known.
+  // The fourth choice grants the standard technology tree; special local
+  // Municipal Works studies still require their ordinary paid research.
   const globalStart=clamp(room.era|0,0,3)
   const overrides=localSeatEras(room)?normalizedSeatEras(room.seatEras,this.players.length):[]
   for(const p of this.players){
@@ -312,7 +313,7 @@ export class World{
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
    }
    if(start===3){
-    for(const d of Object.values(types))if(d.tech&&!d.line&&offered(p.civ,d.k))p.tech[d.k]=true
+    for(const d of Object.values(types))if(d.tech&&!d.line&&!d.municipal&&offered(p.civ,d.k))p.tech[d.k]=true
     this.oilDirty=true
    }
   }
