@@ -608,6 +608,10 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
  try{
   const reference=ok(await p.host.scenario('preview',{scenario:raw}),'native file terrain preview')
   assert.equal(reference.hash,expected.hash)
+  if(s.version>=3){
+   const groups=s.units.filter(u=>u[4]!==null).map(u=>[u[0],u[4]])
+   assert.deepEqual(reference.authoredUnits.filter(u=>u[6]!==null).map(u=>[u[0],u[6]]),groups,'Actual native exported group identity absent in backend preview')
+  }
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
   await awaitConfirmations(r)
