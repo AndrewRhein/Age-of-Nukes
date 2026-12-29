@@ -183,7 +183,7 @@ func _select_page(index:int):
  for i in pages.size():pages[i].visible=i==index
  scroll.scroll_vertical=0
 
-func _v2()->bool:return data.get("version",1) in [2,3]
+func _v2()->bool:return data.get("version",1) in [2,3,4]
 func _locked()->bool:return bool(context.get("locked",false))
 func _editable()->bool:return _v2() and not updating and not _locked()
 

@@ -5,6 +5,7 @@ const FORMAT="age-of-nukes-scenario"
 const VERSION=1
 const VERSION2=2
 const VERSION3=3
+const VERSION4=4
 const MAX_BYTES=524288
 const MAX_CELLS=65536
 const MAX_RUNS=16384
@@ -12,6 +13,7 @@ const MAX_RESOURCES=2048
 const MAX_REMOVALS=4096
 const MAX_SITES=1024
 const MAX_UNITS=4096
+const MAX_BERTHS=1024
 const HISTORY_LIMIT=32
 const HISTORY_POINTS=131072
 const TERRAIN=["land","water","deep-water"]
@@ -31,6 +33,7 @@ var resources={}
 var removals={}
 var sites={}
 var units={}
+var berths={}
 var n=0
 var revision=0
 var past=[]
@@ -53,12 +56,14 @@ static func blank(version=VERSION):
  if version>=VERSION2:
   result.description="";result.tags=[];result.removals=[];result.sites=[];result.units=[];result.triggers=null
   result.template.kind="generated";result.template.opening="standard";result.template.fairStarts=false
+ if version>=VERSION4:result.berths=[]
  return result
 func v2():return int(config.get("version",VERSION))>=VERSION2
-func v3():return int(config.get("version",VERSION))==VERSION3
+func v3():return int(config.get("version",VERSION))>=VERSION3
+func v4():return int(config.get("version",VERSION))==VERSION4
 func terrain_limit():return n*n if v2() else MAX_CELLS
 func upgrade(version=VERSION2):
- if not int(version) in [VERSION2,VERSION3] or version<=int(config.version):return false
+ if not int(version) in [VERSION2,VERSION3,VERSION4] or version<=int(config.version):return false
  var c=config.duplicate(true)
  c.version=version
  if not v2():
@@ -86,18 +91,24 @@ func load_canonical(data,edge):
   if seat.get("start")!=null:seat.start=seat.start.map(func(v):return int(v))
  var runs=config.get("terrain",[])
  var adds=config.get("resources",[])
- var removed=config.get("removals",[]);var buildings=config.get("sites",[]);var people=config.get("units",[])
- for key in ["terrain","resources","removals","sites","units"]:config.erase(key)
- terrain.clear();resources.clear();removals.clear();sites.clear();units.clear();dirty_points.clear();edit_mask.clear();resource_mask.clear();removal_mask.clear();blocked_points.clear()
+ var removed=config.get("removals",[]);var buildings=config.get("sites",[]);var people=config.get("units",[]);var ready=config.get("berths",[])
+ for key in ["terrain","resources","removals","sites","units","berths"]:config.erase(key)
+ terrain.clear();resources.clear();removals.clear();sites.clear();units.clear();berths.clear();dirty_points.clear();edit_mask.clear();resource_mask.clear();removal_mask.clear();blocked_points.clear()
  for row in runs:
   for x in range(int(row[0]),int(row[0])+int(row[2])):terrain[Vector2i(x,int(row[1]))]=str(row[3])
  for row in adds:resources[Vector2i(int(row[0]),int(row[1]))]=[str(row[2]),int(row[3])]
  for row in removed:removals[Vector2i(int(row[0]),int(row[1]))]=str(row[2])
- for row in buildings:sites[Vector2i(int(row[2]),int(row[3]))]=[int(row[0]),str(row[1])]
+ for row in buildings:
+  var value=[int(row[0]),str(row[1])]
+  if v4() and row.size()==5 and int(row[4])!=0:value.append(int(row[4]))
+  sites[Vector2i(int(row[2]),int(row[3]))]=value
  for row in people:
   var value=[int(row[0]),str(row[1])]
   if v3() and row.size()==5 and row[4]!=null:value.append(int(row[4]))
   units[Vector2i(int(row[2]),int(row[3]))]=value
+ for row in ready:
+  var at=Vector2i(int(row[2]),int(row[3]));var entries=berths.get(at,[])
+  entries.append([int(row[0]),str(row[1])]);berths[at]=entries
  n=int(edge)
  past.clear();future.clear();stroke.clear()
  painting=false;error="";revision+=1
@@ -133,13 +144,20 @@ func serialized():
   var removed=[];keys=removals.keys();keys.sort_custom(ordered)
   for p in keys:removed.append([p.x,p.y,removals[p]])
   result.removals=removed
-  result.sites=placement_rows(sites);result.units=placement_rows(units,v3())
+  result.sites=placement_rows(sites,false,v4());result.units=placement_rows(units,v3())
+  if v4():
+   var ready=[]
+   for p in berths:
+    for value in berths[p]:ready.append([value[0],value[1],p.x,p.y])
+   ready.sort_custom(func(a,b):return a[0]<b[0] or a[0]==b[0] and (a[3]<b[3] or a[3]==b[3] and (a[2]<b[2] or a[2]==b[2] and a[1]<b[1])))
+   result.berths=ready
  return result
-func placement_rows(layer,groups=false):
+func placement_rows(layer,groups=false,rotation=false):
  var result=[]
  for p in layer:
   var row=[int(layer[p][0]),str(layer[p][1]),p.x,p.y]
   if groups:row.append(layer[p][2] if layer[p].size()>2 else null)
+  if rotation:row.append(layer[p][2] if layer[p].size()>2 else 0)
   result.append(row)
  result.sort_custom(func(a,b):return a[0]<b[0] or a[0]==b[0] and (a[3]<b[3] or a[3]==b[3] and a[2]<b[2]))
  return result
@@ -155,7 +173,7 @@ func add_history(record):
  var points=0
  for r in past:points+=int(r.weight)
  while past.size()>HISTORY_LIMIT or points>HISTORY_POINTS and past.size()>1:points-=int(past.pop_front().weight)
-func point_values(p):return [terrain.get(p),resources.get(p),removals.get(p),sites.get(p),units.get(p)]
+func point_values(p):return [terrain.get(p),resources.get(p),removals.get(p),sites.get(p),units.get(p),berths.get(p)]
 func mark_point(p):
  if not stroke.has(p):stroke[p]=point_values(p)
  dirty_points[p]=true
@@ -171,8 +189,9 @@ func stamp(p,brush,diameter=1,stock=1000):
    if not in_bounds(at):continue
    if not paint_allowed(at,brush):blocked_points[at]=true;continue
    if brush=="erase" or str(brush).begins_with("erase-"):
-    var layers=[terrain,resources,removals,sites,units]
-    var which=["erase-terrain","erase-resource","erase-removal","erase-site","erase-unit"].find(brush)
+    var layers=[terrain,resources,removals,sites,units,berths]
+    var which=["erase-terrain","erase-resource","erase-removal","erase-site","erase-unit","erase-berth"].find(brush)
+    if which==3 and berths.has(at):blocked_points[at]=true;continue
     for i in layers.size():
      if (which<0 or i==which) and layers[i].has(at):mark_point(at);layers[i].erase(at)
    elif brush in TERRAIN:
@@ -210,10 +229,11 @@ func group_tiles(origin,count,spacing):
  for i in count:
   out.append(origin+Vector2i(i%side-(side-1)/2,i/side-(ceili(float(count)/side)-1)/2)*spacing)
  return out
-func place_catalog(p,entry,seat,count):
+func place_catalog(p,entry,seat,count,turn=0):
  error="";blocked_points.clear()
  if not v3() or seat<0 or seat>=config.seats.size() or not entry.get("available",false) or not entry.get("layer") in ["site","unit"]:error="Choose a current available roster entry.";return false
  var is_site=entry.layer=="site"
+ if turn<0 or turn>3 or turn!=0 and (not v4() or not is_site or not entry.get("turnAllowed",false)):error="Choose a supported site orientation.";return false
  var grouped=not is_site and entry.get("requiresGroup",false)
  if count<1 or count>(int(entry.squadSize) if grouped else 1):error="Choose a supported member count.";return false
  var target=sites if is_site else units
@@ -232,13 +252,34 @@ func place_catalog(p,entry,seat,count):
  begin_stroke()
  for at in tiles:
   mark_point(at)
-  target[at]=[seat,str(entry.id),group] if grouped else [seat,str(entry.id)]
+  target[at]=[seat,str(entry.id),group] if grouped else [seat,str(entry.id),turn] if is_site and v4() and turn else [seat,str(entry.id)]
  return finish_stroke()
 func erase_catalog(p,layer,seat):
  error="";blocked_points.clear()
  var target=sites if layer=="site" else units
  if not target.has(p) or target[p][0]!=seat:error="Choose an authored item of the selected owner.";return false
+ if layer=="site" and berths.has(p):error="Erase the facility berths before erasing the site.";return false
  begin_stroke();mark_point(p);target.erase(p);return finish_stroke()
+func berth_count():
+ var count=0
+ for entries in berths.values():count+=entries.size()
+ return count
+func place_berth(p,entry,seat):
+ error="";blocked_points.clear()
+ if not v4() or not entry.get("available",false) or entry.get("layer")!="berth" or not sites.has(p) or sites[p][0]!=seat or sites[p][1]!=entry.get("facility"):error="Choose a completed authored facility belonging to the selected owner.";return false
+ var current=berths.get(p,[])
+ if current.size()>=int(entry.get("capacity",0)) or berth_count()>=MAX_BERTHS:error="Facility or authored berth limit reached.";return false
+ begin_stroke();mark_point(p)
+ var updated=current.duplicate(true);updated.append([seat,str(entry.id)]);berths[p]=updated
+ return finish_stroke()
+func erase_berth(p,seat):
+ error="";blocked_points.clear()
+ if not v4() or not berths.has(p) or not sites.has(p) or sites[p][0]!=seat:error="Choose an authored owner facility containing a berth.";return false
+ begin_stroke();mark_point(p)
+ var updated=berths[p].duplicate(true);updated.pop_back()
+ if updated.is_empty():berths.erase(p)
+ else:berths[p]=updated
+ return finish_stroke()
 func place_start(p,seat,color):
  error="";blocked_points.clear()
  if not v2() or seat<0 or seat>=config.seats.size() or int(config.seats[seat].color)!=int(color):error="That player slot changed. Choose the seat again.";return false
@@ -262,7 +303,7 @@ func line(a,b,brush,diameter=1,stock=1000):
   if f<=dx:e+=dx;p.y+=sy
 func put_pair(p,pair):
  dirty_points[p]=true
- var layers=[terrain,resources,removals,sites,units]
+ var layers=[terrain,resources,removals,sites,units,berths]
  for i in layers.size():
   if i>=pair.size() or pair[i]==null:layers[i].erase(p)
   else:layers[i][p]=pair[i]
@@ -297,7 +338,7 @@ func redo():
  var record=future.pop_back();apply_record(record,true);past.append(record);return true
 func clear_edits():
  begin_stroke()
- for layer in [terrain,resources,removals,sites,units]:
+ for layer in [terrain,resources,removals,sites,units,berths]:
   for p in layer.keys():mark_point(p);layer.erase(p)
  return finish_stroke()
 func effective(p,raw):
@@ -339,5 +380,5 @@ static func parse_text(raw):
  var json=JSON.new()
  if json.parse(raw)!=OK or not json.data is Dictionary:return {"ok":false,"error":"Invalid scenario JSON."}
  var version=json.data.get("version")
- if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2 or v3."}
+ if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3,VERSION4]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2, v3 or v4."}
  return {"ok":true,"scenario":json.data}

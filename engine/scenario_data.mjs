@@ -7,8 +7,8 @@ import {civs} from './civs.mjs'
 import {POPS,MINUTES,VICTORIES,encode as encodeRoom,roomToken,ROOM_TITLE_LIMIT} from './lobby.mjs'
 import {canonicalTriggers} from './scenario_triggers.mjs'
 
-export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2, VERSION3=3
-export const MAX_BYTES=512*1024,MAX_RUNS=16384,MAX_CELLS=65536,MAX_RESOURCES=2048,MAX_REMOVALS=4096,MAX_SITES=1024,MAX_UNITS=4096
+export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2, VERSION3=3, VERSION4=4
+export const MAX_BYTES=512*1024,MAX_RUNS=16384,MAX_CELLS=65536,MAX_RESOURCES=2048,MAX_REMOVALS=4096,MAX_SITES=1024,MAX_UNITS=4096,MAX_BERTHS=1024
 export const MAP_KEYS=Object.freeze(['sapphire-coast','pine-inlet','sunset-basin','great-desert','desert-oasis','dune-sea','islands','team-islands','four-lakes','ring-basin','crossroads','heartland','river-valley','alpine-pass'])
 export const SIZE_KEYS=Object.freeze(['small','medium','large','huge','vast','colossal'])
 export const BUILTIN_KEYS=Object.freeze(['france','united-states','germany','united-kingdom','russia','israel','iran','china','japan'])
@@ -22,6 +22,12 @@ export const CIVILIAN_UNITS=Object.freeze(['worker','trade','fishing','cargo'])
 // airborne/berth/deployment states are accepted by this palette.
 export const ROSTER_SITES=Object.freeze([...CIVILIAN_SITES,'camp','academy','garage','mill','works','heliport','shipyard','armory','repair','guard','bunker','fort','reinforced','lab','atGun','flak','coastal','fieldRepair'])
 export const ROSTER_UNITS=Object.freeze([...CIVILIAN_UNITS,'rifle','mg','sniper','mortar','medic','engineer','scout','dog','special','flamer','humvee','lav','apc','lightTank','tank','heavyTank','destroyer','flameTank','arty','aa','radar','recovery','superTank','superArty'])
+// V4 adds ordinary existing naval hulls and owned-facility berths, not
+// arbitrary flight, weapon, deployment, payload or strategic states.
+export const V4_SITES=Object.freeze([...ROSTER_SITES,'airport'])
+export const V4_UNITS=Object.freeze([...ROSTER_UNITS,'boat','landing','corvette','frigate','ship','cruiser','battleship','tender'])
+export const BERTH_UNITS=Object.freeze(['fighter','jet','cas','airlift','awacs','lift'])
+
 
 // Version 1 retains these stable keys even if a later build adds maps.
 const plain=o=>o!==null&&typeof o==='object'&&(Object.getPrototypeOf(o)===Object.prototype||Object.getPrototypeOf(o)===null)
@@ -92,9 +98,9 @@ export function canonicalScenario(input){
  }
  if(!plain(raw))fail('Scenario must be a JSON object.')
  if(raw.format!==FORMAT)fail('Not an Age of Nukes scenario.')
- if(![VERSION,VERSION2,VERSION3].includes(raw.version))fail('Unsupported scenario version.')
- const v2=raw.version>=VERSION2,v3=raw.version===VERSION3
- keys(raw,['format','version','name','template','rules','seats','terrain','resources',...v2?['description','tags','removals','sites','units','triggers']:[]],'Scenario')
+ if(![VERSION,VERSION2,VERSION3,VERSION4].includes(raw.version))fail('Unsupported scenario version.')
+ const v2=raw.version>=VERSION2,v3=raw.version>=VERSION3,v4=raw.version===VERSION4
+ keys(raw,['format','version','name','template','rules','seats','terrain','resources',...v2?['description','tags','removals','sites','units','triggers']:[],...v4?['berths']:[]],'Scenario')
  const name=textOK(raw.name,80,'scenario name')
  let metadata={}
  if(v2){
@@ -174,11 +180,16 @@ export function canonicalScenario(input){
   if(template.kind==='blank'&&removals.length)fail('A blank template has no generated resources to remove.')
   const placement=(rows,allowed,limit,label)=>{
    if(!Array.isArray(rows)||rows.length>limit)fail('Too many authored '+label+' rows.')
-   const seen=new Set(),groups=new Map(),grouped=v3&&label==='unit'
+   const seen=new Set(),groups=new Map(),grouped=v3&&label==='unit',rotated=v4&&label==='site'
    return rows.map(row=>{
-    if(!Array.isArray(row)||row.length!==(grouped?5:4))fail('A '+label+' row needs seat, '+(v3?'existing roster':'civilian')+' kind, x and y'+(grouped?', and group ID or null.':'.'))
+    if(!Array.isArray(row)||row.length!==(grouped||rotated?5:4))fail('A '+label+' row needs seat, '+(v3?'existing roster':'civilian')+' kind, x and y'+(grouped?', and group ID or null.':rotated?', and quarter turn.':'.'))
     const i=whole(row[0],0,seats.length-1,'Placement seat'),kind=choice(row[1],allowed,label+' kind'),x=whole(row[2],1,n-2,'Placement x'),y=whole(row[3],1,n-2,'Placement y')
     const j=x+y*n;if(seen.has(j))fail('Authored '+label+' rows overlap.');seen.add(j)
+    if(rotated){
+     const turn=whole(row[4],0,3,'Site quarter turn')
+     if(kind!=='airport'&&turn!==0)fail('Only the authored airport uses quarter-turn rotation in V4.')
+     return [i,kind,x,y,turn]
+    }
     if(!grouped)return [i,kind,x,y]
     const d=types[kind],group=row[4]
     if(!d.squad){if(group!==null)fail('An individual '+kind+' must have a null squad group.')}
@@ -192,9 +203,23 @@ export function canonicalScenario(input){
     return [i,kind,x,y,group]
    }).sort((a,b)=>a[0]-b[0]||a[3]-b[3]||a[2]-b[2])
   }
-  const sites=placement(raw.sites,v3?ROSTER_SITES:CIVILIAN_SITES,MAX_SITES,'site'),units=placement(raw.units,v3?ROSTER_UNITS:CIVILIAN_UNITS,MAX_UNITS,'unit')
+  const sites=placement(raw.sites,v4?V4_SITES:v3?ROSTER_SITES:CIVILIAN_SITES,MAX_SITES,'site'),units=placement(raw.units,v4?V4_UNITS:v3?ROSTER_UNITS:CIVILIAN_UNITS,MAX_UNITS,'unit')
   const triggers=raw.triggers===null?null:canonicalScenarioTriggers(JSON.stringify(raw.triggers),seats.length).document
   authored={removals,sites,units,triggers}
+  if(v4){
+   if(!Array.isArray(raw.berths)||raw.berths.length>MAX_BERTHS)fail('Too many authored facility berth rows.')
+   const anchor=new Map(sites.map(row=>[row[0]+':'+row[2]+':'+row[3],row[1]])),counts=new Map()
+   const berths=raw.berths.map(row=>{
+    if(!Array.isArray(row)||row.length!==4)fail('A berth row needs seat, existing aircraft kind, owned facility x and y.')
+    const i=whole(row[0],0,seats.length-1,'Berth seat'),kind=choice(row[1],BERTH_UNITS,'berth kind'),x=whole(row[2],1,n-2,'Facility x'),y=whole(row[3],1,n-2,'Facility y')
+    const key=i+':'+x+':'+y,facility=types[kind].facility
+    if(anchor.get(key)!==facility)fail('Berth at ('+x+', '+y+') requires a completed owned authored '+facility+'.')
+    counts.set(key,(counts.get(key)||0)+1)
+    if(counts.get(key)>(facility==='airport'?12:1))fail('Too many authored aircraft at facility ('+x+', '+y+').')
+    return [i,kind,x,y]
+   }).sort((a,b)=>a[0]-b[0]||a[3]-b[3]||a[2]-b[2]||(a[1]<b[1]?-1:a[1]>b[1]?1:0))
+   authored.berths=berths
+  }
  }
  const scenario={format:FORMAT,version:raw.version,name,...metadata,template,rules,seats,terrain:merged,resources,...authored}
  const canonical=JSON.stringify(scenario)
@@ -270,11 +295,11 @@ export function readScenarioTitle(title,build,civMark=''){
  if(end<0||!(/^[A-Za-z0-9_-]{27}$/).test(prefix)||Buffer.from(prefix,'base64url').length!==20||Buffer.from(prefix,'base64url').toString('base64url')!==prefix||!name||name.trim()!==name)return null
  return {prefix,name}
 }
-export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2,VERSION3],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
+export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2,VERSION3,VERSION4],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
 export function announcedHash(chat,prefix,version=VERSION){
  const hashes=new Set()
  for(const line of Array.isArray(chat)?chat:[]){
-  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([123]) ([a-f0-9]{64})$/)
+  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([1234]) ([a-f0-9]{64})$/)
   if(m&&Number(m[1])===version&&hashPrefix(m[2])===prefix)hashes.add(m[2])
  }
  if(hashes.size>1)fail('Conflicting full scenario digests were announced. Rehost the room.')

@@ -1,7 +1,7 @@
 // Actual World-based scenario overlay. V1 is the unchanged generated
 // template overlay. V2 adds explicitly authored starts, blank canvases,
 // neutral removal and completed civilian opening assets, never scripts.
-import {BRUSHES,RESOURCES,VERSION2,VERSION3} from './scenario_data.mjs'
+import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4} from './scenario_data.mjs'
 import {islandShore} from './islands.mjs'
 import {biomes} from './maps.mjs'
 import {types} from './roster.mjs'
@@ -9,6 +9,7 @@ import {requirement} from './rules.mjs'
 import {spec,offered} from './doctrine.mjs'
 import {regions} from './regions.mjs'
 import {SQUAD_LEASH} from './sim.mjs'
+import {commission as commissionAircraft,capacity as berthCapacity,fixed as fixedAircraft} from './airfields.mjs'
 import {reserve} from './oil.mjs'
 import {access} from './economy.mjs'
 
@@ -66,9 +67,9 @@ function removeNeutral(w,s){
  if(s.removals.length)w.layoutChanged()
 }
 function authoredAssets(w,s,units){
- const v3=s.version===VERSION3,sites=[],people=[]
- for(const [i,k,x,y] of s.sites){
-  const p=w.players[i],d=types[k],spot=w.snap(k,x+.5,y+.5)
+ const v3=s.version>=VERSION3,v4=s.version===VERSION4,sites=[],people=[],berths=[],facilities=new Map()
+ for(const [i,k,x,y,turn=0] of s.sites){
+  const p=w.players[i],d=types[k],spot=w.snap(k,x+.5,y+.5,turn)
   if(!d?.b||!w.site(k,spot,i))throw Error('Seat '+(i+1)+' '+k+' has no legal footprint at ('+x+', '+y+').')
   let blocked=false
   w.footprint(spot,j=>{if(units[j])blocked=true})
@@ -76,7 +77,8 @@ function authoredAssets(w,s,units){
   if(v3&&!offered(p.civ,k))throw Error('Seat '+(i+1)+' '+k+' is unavailable to this nation.')
   if((d.age||0)>p.era)throw Error('Seat '+(i+1)+' '+k+' needs a later starting era.')
   const o=w.add(i,k,spot.x,spot.y,false,spot)
-  sites.push([i,k,x,y,o.x,o.y])
+  sites.push([i,k,x,y,o.x,o.y,...v4?[turn]:[]])
+  if(v4)facilities.set(i+':'+x+':'+y,o)
  }
  if(s.sites.length)w.recount()
  for(const [i,k,x,y] of s.sites){
@@ -115,10 +117,30 @@ function authoredAssets(w,s,units){
   }
   return true
  }
+ const clearWater=(d,x,y)=>{
+  const cx=x+.5,cy=y+.5,n=w.n,j=x+y*n,radius=d.large?3:1.7
+  // Existing ordinary naval production requires this generic depth and
+  // surrounding-water clearance. No combat/navigation state is authored.
+  if(w.terrain[j]>-radius)return false
+  for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){
+   const tx=Math.floor(cx+dx*radius),ty=Math.floor(cy+dy*radius)
+   if(tx<0||ty<0||tx>=n||ty>=n||w.land[tx+ty*n]||w.block[tx+ty*n])return false
+  }
+  for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++){
+   if(x+dx<0||x+dx>=n||y+dy<0||y+dy>=n)continue
+   for(const o of buckets.get(x+dx+(y+dy)*n)||[]){
+    const other=types[o.k];if(!other?.sea)continue
+    const separation=Math.max(radius,other.large?3:1.7)+2.4
+    if(Math.hypot(o.x-cx,o.y-cy)<separation)return false
+   }
+  }
+  return true
+ }
  for(const [i,k,x,y,group] of s.units){
   const p=w.players[i],d=types[k],j=x+y*w.n
   if(!d||d.b||placed.has(j)||!w.walkable({k,i},j))throw Error('Seat '+(i+1)+' '+k+' cannot occupy tile ('+x+', '+y+').')
   if(v3&&!d.sea&&!clearGround(d,x,y))throw Error('Seat '+(i+1)+' '+k+' at ('+x+', '+y+') needs the ordinary ground-unit starting clearance.')
+  if(v4&&d.sea&&!clearWater(d,x,y))throw Error('Seat '+(i+1)+' '+k+' at ('+x+', '+y+') needs ordinary deep-water hull clearance.')
   if(v3&&!offered(p.civ,k))throw Error('Seat '+(i+1)+' '+k+' is unavailable to this nation.')
   const why=requirement(p,d,types)
   if(why)throw Error('Seat '+(i+1)+' '+k+' at ('+x+', '+y+'): '+why)
@@ -132,18 +154,42 @@ function authoredAssets(w,s,units){
   people.push([i,k,x,y,o.x,o.y,...v3?[group]:[]])
  }
  if(s.units.length)w.recount()
+ if(v4){
+  const heliUsed=new Set()
+  for(const [i,k,x,y] of s.berths){
+   const p=w.players[i],d=types[k],b=facilities.get(i+':'+x+':'+y)
+   if(!b||b.i!==i||b.hp<=0||b.build||b.k!==d.facility)throw Error('No completed owned '+d.facility+' for berth at ('+x+', '+y+').')
+   if(!offered(p.civ,k))throw Error('Seat '+(i+1)+' '+k+' is unavailable to this nation.')
+   const why=requirement(p,d,types);if(why)throw Error('Seat '+(i+1)+' '+k+' berth: '+why)
+   let u
+   if(b.k==='airport'&&fixedAircraft(k)){
+    if((b.berths?.size||0)>=berthCapacity(b.k))throw Error('The authored airport at ('+x+', '+y+') has no free berth.')
+    // The same ordinary commission path, with ready-only opening option.
+    // No airborne coordinates, instructions, loadouts or flight overrides.
+    u=commissionAircraft(w,b,k,true)
+    if(!u||u.inside!==b.id||u.home!==b.id||u.flight!=='ready')throw Error('Could not commission a ready aircraft at ('+x+', '+y+').')
+   }else if(b.k==='heliport'&&k==='lift'){
+    if(heliUsed.has(b.id))throw Error('The authored helipad already has its transport helicopter.')
+    u=w.spawn(b,k)
+    if(!u||u.home!==b.id||u.job!=='idle')throw Error('Could not place a transport at its helipad.')
+    heliUsed.add(b.id)
+   }else throw Error('This existing aircraft does not support an authored berth.')
+   berths.push([i,k,x,y,b.id,u.x,u.y,b.k==='airport'?'inside-ready':'at-helipad'])
+  }
+  if(s.berths.length)w.recount()
+ }
  // Apply the same per-kind finished object limit as ordinary construction
  // and recruitment. Exactly the limit is legal; only excess authored
  // assets fail, including objects already in the template's opening.
  const checked=new Set()
- for(const [i,k] of [...s.sites,...s.units]){
+ for(const [i,k] of [...s.sites,...s.units,...v4?s.berths:[]]){
   const key=i+':'+k;if(checked.has(key))continue;checked.add(key)
   const limit=spec(w.players[i],k).limit
   if(limit&&w.owned.filter(o=>o.i===i&&o.k===k&&o.hp>0).length>limit)
    throw Error('Seat '+(i+1)+' exceeds the '+k+' limit of '+limit+'.')
  }
  for(const p of w.players)if(p.used>p.cap)throw Error('Seat '+(p.id+1)+' authored opening exceeds population capacity ('+p.used+'/'+p.cap+'). Add housing or remove units.')
- return {sites,units:people}
+ return {sites,units:people,...v4?{berths}:{}}
 }
 function fairness(w){
  const n=w.n,nodes=w.objs.filter(o=>o.i===-1&&o.r!==undefined&&o.hp>0&&o.stock>0),rows=[]
@@ -228,7 +274,7 @@ export function scenarioPreview(w){
    const x=Math.floor(pad.x),y=Math.floor(pad.y);oilFields.push([x,y,pad.stock])
    if(removable(x,y)&&!w.players.some(p=>p.pad===pad))removal[x+y*n]=4
   }
-  Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,fairness:w.scenarioLayout.fairness})
+  Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,...w.room.scenario.version===VERSION4?{authoredBerths:w.scenarioLayout.berths}:{},fairness:w.scenarioLayout.fairness})
  }
  return result
 }

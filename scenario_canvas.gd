@@ -17,6 +17,7 @@ var restricted_resources:ImageTexture
 var removable_texture:ImageTexture
 var authored_sites=[]
 var authored_units=[]
+var authored_berths=[]
 var actual_sites={}
 var actual_units={}
 var oil_fields=[]
@@ -67,7 +68,7 @@ func color_for(brush):
  return LAND if brush=="land" else WATER if brush=="water" else DEEP if brush=="deep-water" else Color.TRANSPARENT
 func load_preview(packet,bytes):
  raw=bytes;nodes=packet.get("nodes",[]);bases=packet.get("bases",[])
- authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);oil_fields=packet.get("oilFields",[])
+ authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);oil_fields=packet.get("oilFields",[])
  actual_sites=index_actual(authored_sites);actual_units=index_actual(authored_units)
  var edge=int(packet.n)
  var pixels=PackedByteArray();pixels.resize(edge*edge*3)
@@ -175,7 +176,7 @@ func actual_point(key,value,layer,geometry_current=null):
  if geometry_current==true or geometry_current==null and editor.preview_geometry==editor.geometry():
   var row=rows.get(key,[])
   if row.size()>=6 and int(row[0])==int(value[0]) and str(row[1])==str(value[1]):
-   return Vector2(float(row[4]),float(row[5]))
+   if layer!="site" or not model.v4() or (row.size()>=7 and int(row[6])==int(value[2] if value.size()>2 else 0)):return Vector2(float(row[4]),float(row[5]))
  return Vector2(key)+Vector2.ONE*.5
 func authored_at(tile,layer,owner=-1):
  var authored=model.sites if layer=="site" else model.units
@@ -186,10 +187,12 @@ func authored_at(tile,layer,owner=-1):
   if owner>=0 and int(value[0])!=owner:continue
   var center=actual_point(p,value,layer,geometry_current)
   var d=editor.g.db.types.get(str(value[1]),{})
-  var half=maxf(.5,float(d.get("size",1))*.5) if layer=="site" else .7
+  var dims=Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1))) if layer=="site" else Vector2.ONE*1.4
+  if layer=="site" and model.v4() and value.size()>2 and int(value[2])%2:dims=Vector2(dims.y,dims.x)
+  var half=dims*.5+Vector2.ONE*.5
   var delta=(Vector2(tile)+Vector2.ONE*.5-center).abs()
   var score=delta.length_squared()
-  if maxf(delta.x,delta.y)<=half+.5 and score<distance:best=p;distance=score
+  if delta.x<=half.x and delta.y<=half.y and score<distance:best=p;distance=score
  return best
 func draw_authored(r,pitch):
  var view=Rect2(Vector2.ZERO,size)
@@ -212,10 +215,14 @@ func draw_authored(r,pitch):
    var c=editor.seat_color(int(value[0]));var d=editor.g.db.types.get(str(value[1]),{})
    if layer=="site":
     var dims=Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1)))*pitch
+    if model.v4() and value.size()>2 and int(value[2])%2:dims=Vector2(dims.y,dims.x)
     dims=dims.max(Vector2.ONE*5.)
     var rect=Rect2(p-dims*.5,dims).intersection(view)
     if rect.size.x>0 and rect.size.y>0:draw_rect(rect,Color(c,.36));draw_rect(rect,c,false,1.5)
     if pitch>=3. and view.grow(-8).has_point(p):draw_string(FACE,p+Vector2(-3,4),"S",HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+    if model.v4() and model.berths.has(key) and view.grow(-9).has_point(p):
+     var label=str(model.berths[key].size())
+     draw_circle(p+Vector2(8,-8),8.,Color("10252c"));draw_string(FACE,p+Vector2(5,-4),label,HORIZONTAL_ALIGNMENT_LEFT,-1,10,GOLD)
    elif view.grow(-5).has_point(p):
     draw_circle(p,4.,Color("081018"));draw_circle(p,3.,c)
     if highlighted and value.size()>2 and value[0]==hovered[0] and value[2]==hovered[2]:
@@ -231,6 +238,13 @@ func draw_click_intent(r,pitch):
  var p=point_at(hover_tile)
  if not editor.start_placing.is_empty():
   var c=editor.seat_color(editor.start_placing[0]);draw_arc(p,12,0,TAU,24,c,2.,true);draw_line(p-Vector2(7,0),p+Vector2(7,0),c,1.5);draw_line(p-Vector2(0,7),p+Vector2(0,7),c,1.5)
+ elif model.v4() and editor.asset_layer=="berth":
+  var at=authored_at(hover_tile,"site",editor.asset_seat)
+  var value=model.sites.get(at,[])
+  if not value.is_empty() and value[0]==editor.asset_seat:
+   var center=r.position+actual_point(at,value,"site")*pitch
+   draw_arc(center,maxf(10.,pitch*2.),0,TAU,24,editor.seat_color(editor.asset_seat),2.,true)
+  else:draw_arc(p,10.,0,TAU,24,Color("ff7768"),2.,true)
  elif model.v3() and editor.asset_layer=="unit" and not editor.asset_erase:
   var entry=editor.catalog_entry(editor.asset_kind,"unit")
   for tile in model.group_tiles(hover_tile,editor.asset_count,clampi(int(entry.get("spacing",1)),1,4)):
@@ -238,6 +252,7 @@ func draw_click_intent(r,pitch):
  else:
   var d=editor.g.db.types.get(editor.asset_kind,{})
   var dims=Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1)))*pitch if editor.asset_layer=="site" else Vector2.ONE*maxf(7.,pitch)
+  if model.v4() and editor.asset_layer=="site" and editor.asset_turn%2:dims=Vector2(dims.y,dims.x)
   dims=dims.max(Vector2.ONE*7.)
   draw_rect(Rect2(p-dims*.5,dims).intersection(Rect2(Vector2.ZERO,size)),Color("ff7768") if editor.asset_erase else editor.seat_color(editor.asset_seat),false,2.)
 func _gui_input(e):

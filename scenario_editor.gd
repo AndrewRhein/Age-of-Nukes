@@ -41,6 +41,7 @@ var catalog_notice=""
 var object_active={}
 var object_recent=[]
 var asset_count=1
+var asset_turn=0
 var start_placing=[]
 var start_notice=""
 var fairness_report={}
@@ -287,7 +288,11 @@ func build_sidebar():
    subsection("Terrain brush")
    brush_row([0]);brush_row([1,2]);subsection("Resource additions")
    brush_row([3,4]);brush_row([5,6])
-   if model.v2():brush_row([7,8]);side_choice("Erase authored layers",["All layers","Terrain","Resource additions","Removal edits","Sites","Units"],["erase","erase-terrain","erase-resource","erase-removal","erase-site","erase-unit"],erase_layer,func(v):erase_layer=v;set_brush("erase"))
+   if model.v2():
+    brush_row([7,8])
+    var names=["All layers","Terrain","Resource additions","Removal edits","Sites","Units"];var keys=["erase","erase-terrain","erase-resource","erase-removal","erase-site","erase-unit"]
+    if model.v4():names.append("Facility berths");keys.append("erase-berth")
+    side_choice("Erase authored layers",names,keys,erase_layer,func(v):erase_layer=v;set_brush("erase"))
    subsection("Brush size")
    brush_size_picker=OptionButton.new();brush_size_picker.fit_to_longest_item=false;sidebar_items.add_child(brush_size_picker)
    for n in [1,3,5,7,9,11]:brush_size_picker.add_item("%d × %d tiles"%[n,n])
@@ -358,24 +363,26 @@ func open_version_menu():
  version_menu.clear()
  if not model.v2():version_menu.add_item("Upgrade current draft to V2",2)
  if not model.v3():version_menu.add_item("Upgrade current draft to V3",4)
+ if not model.v4():version_menu.add_item("Upgrade current draft to V4",6)
+ version_menu.add_item("New V4 scenario",7)
  version_menu.add_item("New V3 scenario",5)
  version_menu.add_item("New V2 scenario",3)
  version_menu.add_item("New V1 scenario",1)
  version_menu.position=Vector2i(version_button.global_position+Vector2(0,version_button.size.y));version_menu.popup()
 func version_action(id):
  if draft_locked():return
- if id in [2,4]:
-  var version=3 if id==4 else 2
+ if id in [2,4,6]:
+  var version=4 if id==6 else 3 if id==4 else 2
   ask("Upgrade this portable draft to V%d? Current authored content and settings are retained. The upgrade is undoable; older clients cannot open the new version."%version,func():if model.upgrade(version):after_history())
  else:
-  var version=3 if id==5 else 2 if id==3 else 1
+  var version=4 if id==7 else 3 if id==5 else 2 if id==3 else 1
   if is_dirty() and model.revision>1:ask("Create a new V%d scenario? Unsaved current edits will be replaced."%version,func():new_draft(version))
   else:new_draft(version)
 func new_draft(version):
  if draft_locked():return
  reset_object_mode()
  model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false
- map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
+ map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.authored_berths.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  select_tab(0,false);schedule_preview()
 func set_paint_mode(i):
@@ -396,27 +403,29 @@ func build_asset_tools():
  body("Click one tile to author a civilian placement. The match service snaps footprints and checks terrain, era, prerequisites, ownership and population; a red error remains editable. Undo or erase the placement to correct it. No armed placements in V2.")
  asset_count_label=body("Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS])
 func reset_object_mode():
- object_active={};catalog_scope=[];catalog_entries=[];catalog_request=0;catalog_limits=[];catalog_notice="";asset_count=1;asset_seat=0;asset_erase=false
+ object_active={};catalog_scope=[];catalog_entries=[];catalog_request=0;catalog_limits=[];catalog_notice="";asset_count=1;asset_turn=0;asset_seat=0;asset_erase=false
 func current_catalog_scope():
  if not model.v3() or model.config.seats.is_empty():return []
  asset_seat=clampi(asset_seat,0,model.config.seats.size()-1)
  var seat=model.config.seats[asset_seat]
- return [3,asset_seat,int(seat.color),str(seat.civ),int(model.config.rules.era if seat.era==null else seat.era)]
+ return [int(model.config.version),asset_seat,int(seat.color),str(seat.civ),int(model.config.rules.era if seat.era==null else seat.era)]
 func catalog_current():return not catalog_scope.is_empty() and catalog_scope==current_catalog_scope()
 func request_catalog():
  var scope=current_catalog_scope()
  if scope.is_empty() or draft_locked():return
  if catalog_current() or catalog_request and pending.get(catalog_request,{}).get("scope",[])==scope:return
  object_active={};catalog_notice="Loading selected owner roster…"
- catalog_request=send_packet("scenario_palette","palette",{"version":3,"civ":scope[3],"era":scope[4]})
+ catalog_request=send_packet("scenario_palette","palette",{"version":scope[0],"civ":scope[3],"era":scope[4]})
  pending[catalog_request].scope=scope
  refresh_object_panel()
 func build_object_tools():
  subsection("Existing roster objects")
  object_panel=Objects.new();sidebar_items.add_child(object_panel)
- object_panel.custom_minimum_size.y=maxf(438.,sidebar.size.y-64.)
+ object_panel.custom_minimum_size.y=maxf(470. if model.v4() else 438.,sidebar.size.y-64.)
  object_panel.owner_changed.connect(catalog_owner)
  object_panel.placement_requested.connect(object_place_mode)
+ object_panel.site_placement_requested.connect(object_site_mode)
+ object_panel.berth_requested.connect(object_berth_mode)
  object_panel.erase_requested.connect(object_erase_mode)
  object_panel.cancel_requested.connect(cancel_object)
  object_panel.recent_changed.connect(func(keys):object_recent=keys.duplicate())
@@ -427,10 +436,21 @@ func refresh_object_panel():
  var scope=current_catalog_scope()
  var valid=catalog_current()
  if not valid and not object_active.is_empty():object_active={}
- var context={"version":3,"owner":asset_seat,"global_era":int(model.config.rules.era),"current":valid,"locked":draft_locked(),"color_names":g.COLOR_NAMES,"limitations":catalog_limits if valid else [],"active":object_active,"notice":catalog_notice,"recent":object_recent}
+ var context={"version":int(model.config.version),"owner":asset_seat,"global_era":int(model.config.rules.era),"current":valid,"locked":draft_locked(),"color_names":g.COLOR_NAMES,"limitations":catalog_limits if valid else [],"active":object_active,"notice":catalog_notice,"recent":object_recent}
  if valid:
-  context.catalog_seat=scope[1];context.catalog_color=scope[2];context.catalog_civ=scope[3];context.catalog_era=scope[4]
+  context.catalog_version=scope[0];context.catalog_seat=scope[1];context.catalog_color=scope[2];context.catalog_civ=scope[3];context.catalog_era=scope[4]
+ if model.v4():
+  context.facilities_current=is_valid()
+  context.facilities=facility_rows() if is_valid() else []
  object_panel.setup(catalog_entries if valid else [],model.config.seats,context)
+func facility_rows():
+ var rows=[]
+ for p in model.sites:
+  var value=model.sites[p]
+  if value[1] not in ["airport","heliport"] or value[0]>=model.config.seats.size():continue
+  var seat=int(value[0]);var capacity=12 if value[1]=="airport" else 1
+  rows.append({"kind":value[1],"seat":seat,"color":int(model.config.seats[seat].color),"anchor":[p.x,p.y],"occupied":model.berths.get(p,[]).size(),"capacity":capacity,"complete":true})
+ return rows
 func catalog_owner(seat,color):
  if draft_locked() or not model.v3() or seat<0 or seat>=model.config.seats.size() or int(model.config.seats[seat].color)!=color:return
  asset_seat=seat;object_active={};request_catalog();refresh_object_panel();map_canvas.queue_redraw()
@@ -443,18 +463,33 @@ func object_place_mode(kind,layer,seat,color,count):
  if draft_locked() or not catalog_current() or seat!=asset_seat or color!=catalog_scope[2]:return
  var row=catalog_entry(kind,layer)
  if row.is_empty() or not row.available or count<1 or count>(int(row.get("squadSize",1)) if row.get("requiresGroup",false) else 1):return
- asset_kind=kind;asset_layer=layer;asset_count=count;asset_erase=false
+ asset_kind=kind;asset_layer=layer;asset_count=count;asset_turn=0;asset_erase=false
  object_active={"mode":"place","kind":kind,"layer":layer,"name":row.name,"count":count,"scope":catalog_scope.duplicate()}
  catalog_notice="Click a tile to place. Esc cancels."
  refresh_object_panel();map_canvas.queue_redraw()
+func object_site_mode(kind,seat,color,turn):
+ if not model.v4():return
+ var row=catalog_entry(kind,"site")
+ if row.is_empty() or turn<0 or turn>3 or turn!=0 and not row.get("turnAllowed",false):return
+ object_place_mode(kind,"site",seat,color,1)
+ if object_active.get("kind","")==kind and object_active.get("scope",[])==current_catalog_scope():
+  asset_turn=turn;object_active.turn=turn;refresh_object_panel();map_canvas.queue_redraw()
+func object_berth_mode(kind,facility,seat,color):
+ if not model.v4() or draft_locked() or not catalog_current() or seat!=asset_seat or color!=catalog_scope[2]:return
+ var row=catalog_entry(kind,"berth")
+ if row.is_empty() or not row.available or row.facility!=facility:return
+ asset_kind=kind;asset_layer="berth";asset_count=1;asset_turn=0;asset_erase=false
+ object_active={"mode":"place","kind":kind,"layer":"berth","name":row.name,"count":1,"scope":catalog_scope.duplicate()}
+ catalog_notice="Choose a validated owned "+facility+" with a free berth."
+ refresh_object_panel();map_canvas.queue_redraw()
 func object_erase_mode(layer,seat,color):
  if draft_locked() or not model.v3() or seat!=asset_seat or seat<0 or seat>=model.config.seats.size() or int(model.config.seats[seat].color)!=color:return
- asset_layer=layer;asset_erase=true;asset_count=1
+ asset_layer=layer;asset_erase=true;asset_count=1;asset_turn=0
  object_active={"mode":"erase","layer":layer,"kind":"","count":1,"scope":current_catalog_scope()}
- catalog_notice="Choose an authored item belonging to this owner. Esc cancels."
+ catalog_notice="Choose an owned facility to erase one berth. Esc cancels." if layer=="berth" else "Choose an authored item belonging to this owner. Esc cancels."
  refresh_object_panel();map_canvas.queue_redraw()
 func cancel_object():
- object_active={};catalog_notice="";asset_count=1;asset_erase=false
+ object_active={};catalog_notice="";asset_count=1;asset_turn=0;asset_erase=false
  refresh_object_panel();map_canvas.queue_redraw()
 func object_mode_ready():
  return not object_active.is_empty() and object_active.get("scope",[])==current_catalog_scope() and (object_active.mode=="erase" or catalog_current())
@@ -486,8 +521,13 @@ func map_click(p):
  elif paint_mode==1:
   var changed=false
   if model.v3():
-   if asset_erase:changed=model.erase_catalog(map_canvas.authored_at(p,asset_layer,asset_seat),asset_layer,asset_seat)
-   else:changed=model.place_catalog(p,catalog_entry(asset_kind,asset_layer),asset_seat,asset_count)
+   if model.v4() and asset_layer=="berth":
+    var anchor=map_canvas.authored_at(p,"site",asset_seat)
+    if asset_erase:changed=model.erase_berth(anchor,asset_seat)
+    elif not is_valid():model.error="Validate the current authored facility before placing a berth."
+    else:changed=model.place_berth(anchor,catalog_entry(asset_kind,"berth"),asset_seat)
+   elif asset_erase:changed=model.erase_catalog(map_canvas.authored_at(p,asset_layer,asset_seat),asset_layer,asset_seat)
+   else:changed=model.place_catalog(p,catalog_entry(asset_kind,asset_layer),asset_seat,asset_count,asset_turn)
   elif asset_erase:
    var at=map_canvas.authored_at(p,asset_layer);model.begin_stroke();model.stamp(at,"erase-"+asset_layer);changed=model.finish_stroke()
   else:changed=model.place_asset(p,asset_kind,asset_seat,asset_layer)
@@ -582,6 +622,7 @@ func cursor_feedback(p):
  if model.in_bounds(p):
   tip+="\nTile %d,%d — %s · %s"%[p.x,p.y,model.effective(p,map_canvas.raw).capitalize(),"Editable" if model.paint_allowed(p,active_brush()) else "Protected/unavailable"]
   if model.resources.has(p):tip+="\nAuthored %s: %d stock"%model.resources[p]
+  if model.v4() and model.berths.has(p):tip+="\nAuthored facility: %d occupied berth(s)"%model.berths[p].size()
   if model.v3() and model.units.has(p):
    var value=model.units[p]
    tip+="\nAuthored %s · Seat %d"%[str(g.db.types.get(value[1],{}).get("name",value[1])),int(value[0])+1]
@@ -602,6 +643,7 @@ func after_history():
  cancel_object()
  brush_notice="";start_placing.clear();start_notice=""
  if not model.v2():paint_mode=0;if not brush in BRUSHES.slice(0,7):brush="land"
+ if not model.v4() and erase_layer=="erase-berth":erase_layer="erase"
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  build_sidebar();schedule_preview();map_canvas.dirty_overlay=true;map_canvas.update_overlay();map_canvas.queue_redraw()
 func ask(text,fn):
@@ -658,6 +700,7 @@ func validated_packet(p):
   for byte in removal:
    if byte>4:return {}
   if not p.get("oilFields",[]) is Array or not p.get("authoredSites",[]) is Array or not p.get("authoredUnits",[]) is Array or not p.get("fairness",{}) is Dictionary:return {}
+ if int(parsed.scenario.version)>=Draft.VERSION4 and not p.get("authoredBerths") is Array:return {}
  return {"scenario":parsed.scenario,"raw":raw,"edit":masks[0],"resource":masks[1],"removal":removal}
 func receive(p):
  var id=int(p.get("requestId",-1))
@@ -693,14 +736,14 @@ func receive(p):
    if id!=catalog_request:return
    catalog_request=0
    if req.get("scope",[])!=current_catalog_scope():return
-   if not p.get("ok",false) or p.get("version")!=3 or not p.get("sites") is Array or not p.get("units") is Array or p.sites.size()+p.units.size()>128:
+   if not p.get("ok",false) or p.get("version")!=req.scope[0] or not p.get("sites") is Array or not p.get("units") is Array or (req.scope[0]==4 and not p.get("berths") is Array) or p.sites.size()+p.units.size()+p.get("berths",[]).size()>128:
     catalog_scope=[];catalog_entries=[];catalog_notice=str(p.get("error","Invalid roster palette. Refresh roster to retry."));refresh_object_panel();return
    var entries=[]
-   for layer in ["site","unit"]:
-    for row in p.sites if layer=="site" else p.units:
+   for layer in (["site","unit","berth"] if req.scope[0]==4 else ["site","unit"]):
+    for row in p.sites if layer=="site" else p.units if layer=="unit" else p.berths:
      if row is Dictionary:
       var entry=row.duplicate(true);entry.layer=layer
-      if Objects._valid_entry(entry):entries.append(entry)
+      if Objects._valid_entry(entry,req.scope[0]):entries.append(entry)
    catalog_entries=entries;catalog_scope=req.scope.duplicate();catalog_limits=p.get("limitations",[]) if p.get("limitations") is Array else [];catalog_notice=""
    refresh_object_panel()
   "trigger_validate":
