@@ -1,4 +1,5 @@
 import * as recruitment from './recruitment.mjs'
+import {freightReport} from './trade.mjs'
 import {report as prosperityReport} from './prosperity.mjs'
 import {normalizedHandicaps,normalizedAiTargets} from './handicaps.mjs'
 import {ceiling as aiCeiling} from './commander.mjs'
@@ -368,7 +369,7 @@ function snapshot(){
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),unitAction(u),!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(transport.pose(w,u)):u.settled?round(u.settled/transport.SETTLE):0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
-   sight(u,w.players[u.i]),u.stance,transport.load(w,u),u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?{load:u.trade.load,value:u.trade.value,phase:u.trade.phase}:u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.k==='gate'&&w.allied(u.i,seat)?{locked:!!u.locked}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):u.i===seat&&['hq','townCenter'].includes(u.k)?{...u.k==='townCenter'?{district:districtReport(p,u)}:{},repeat:recruitment.report(u,civilianTotals)}:null,
+   sight(u,w.players[u.i]),u.stance,transport.load(w,u),u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?freightReport(u,seat,watch):u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.k==='gate'&&w.allied(u.i,seat)?{locked:!!u.locked}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):u.i===seat&&['hq','townCenter'].includes(u.k)?{...u.k==='townCenter'?{district:districtReport(p,u)}:{},repeat:recruitment.report(u,civilianTotals)}:null,
    u.i===seat&&!u.b?u.formation||'line':'',u.sq||0])
  }
  const {lost,restored,drain}=observeResources(w,resources,vis,p.god)

@@ -1,5 +1,6 @@
 extends RefCounted
 const WorkerBoard=preload("res://worker_board.gd")
+const FreightBoard=preload("res://freight_board.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const INK=Color("0c1922fa")
@@ -23,6 +24,11 @@ var worker_source=null
 var worker_seat=-1
 var worker_groups=[]
 var worker_cursor={}
+var freight_source=null
+var freight_seat=-1
+var freight_data={}
+var freight_cursor={}
+var freight_offset=0
 
 func _init(game):g=game
 func reset():
@@ -36,9 +42,23 @@ func reset():
  worker_seat=-1
  worker_groups.clear()
  worker_cursor.clear()
+ clear_freight(true)
  cue.reset()
 
+func clear_freight(reset_cursor=false):
+ freight_source=null
+ freight_seat=-1
+ freight_data={}
+ if reset_cursor:
+  freight_cursor.clear()
+  freight_offset=0
+
 func receive(packet,previous):
+ if packet.has("correction") or packet.get("dead",false) or packet.get("report",[]):
+  clear_freight(true)
+  if page=="freight":
+   page=""
+   regions.clear()
  if page=="workers" and (packet.get("dead",false) or packet.get("report",[])):
   worker_source=null
   worker_groups.clear()
@@ -78,14 +98,20 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
- if mode=="workers" and not workers_available():return
+ if mode in ["workers","freight"] and not workers_available():return
  if mode=="workers" and page!="workers":
   g.set_place("")
   worker_source=null
+ if mode=="freight" and page!="freight":
+  g.set_place("")
+  if freight_seat!=int(g.session.seat):clear_freight(true)
  page="" if mode==page else mode
  if page!="workers":
   worker_source=null
   worker_groups.clear()
+ if page!="freight":
+  freight_source=null
+  freight_data={}
  g.ui.visible=not (g.over() and page!="")
  regions.clear()
  g.dragging=false
@@ -100,6 +126,9 @@ func workers_available():
  return not g.watch.on() and not g.over()
 
 func key(e):
+ if e.keycode==KEY_T and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
+  if workers_available() and not g.deck.tree_open:toggle("freight")
+  return true
  if e.keycode==KEY_B and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
   if workers_available():toggle("workers")
   return true
@@ -111,6 +140,9 @@ func key(e):
   return true
  if e.keycode==KEY_F1 and not g.over():
   toggle("help")
+  return true
+ if page=="freight":
+  if e.keycode in [KEY_LEFT,KEY_RIGHT]:scroll_freight(-1 if e.keycode==KEY_LEFT else 1)
   return true
  if page=="workers":
   if not e.ctrl_pressed and not e.alt_pressed:
@@ -133,6 +165,9 @@ func send(text):
 
 func mouse(e):
  if not e.pressed:return page!=""
+ if page=="freight" and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  scroll_freight(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+  return true
  var left=e.button_index==MOUSE_BUTTON_LEFT
  if not page and g.state.has("playerScores") and (left or e.button_index==MOUSE_BUTTON_RIGHT):
   var panel=g.deck.score_area()
@@ -155,6 +190,8 @@ func mouse(e):
     "page":toggle(action[1])
     "worker_select":choose_workers(int(action[1]),false)
     "worker_locate":choose_workers(int(action[1]),true)
+    "freight_scroll":scroll_freight(int(action[1]))
+    "freight_select","freight_locate","freight_home":choose_freight(action[1],action[0],int(action[2]))
     "details":g.show_results(0)
     "chart":chart=action[1]
     "jump":jump(action[1])
@@ -356,7 +393,103 @@ func worker_panel():
   button(Rect2(x,y+318,155,26),"Select all field workers",["worker_select",WorkerBoard.ALL],false,12)
  label("Local view only • Ctrl+B or Esc closes",x+172,y+336,w-172,DIM,13)
 
+func current_freight():
+ var seat=int(g.session.seat)
+ if freight_seat!=seat:clear_freight(true)
+ if not is_same(freight_source,g.units):
+  freight_source=g.units
+  freight_seat=seat
+  freight_data=FreightBoard.collect(g.units,seat)
+ return freight_data
+
+func scroll_freight(direction):
+ if page!="freight" or not workers_available():return
+ var n=current_freight().routes.size()
+ freight_offset=clampi(freight_offset+direction*FreightBoard.ROWS,0,maxi(0,ceili(float(n)/FreightBoard.ROWS)-1)*FreightBoard.ROWS)
+ regions.clear()
+
+func choose_freight(key,action,seat):
+ if page!="freight" or not workers_available() or seat!=int(g.session.seat):return
+ # A rendered button may now point to a removed/reassigned trader. Re-read
+ # the current authoritative rows and match the stable route key, not index.
+ var rows=FreightBoard.collect(g.units,seat).routes
+ for route in rows:
+  if route.key!=key:continue
+  if action=="freight_home":
+   var home=FreightBoard.home_row(g.units,key,seat)
+   if home:
+    toggle("freight")
+    g.deck.focus_id(int(home[0]))
+  elif action=="freight_locate":
+   var id=g.deck.choose_next(route.units,freight_cursor.get(key,0))
+   freight_cursor[key]=id
+   toggle("freight")
+   g.deck.focus_id(id)
+  elif action=="freight_select":
+   toggle("freight")
+   g.set_place("")
+   g.selected=route.units.map(func(u):return int(u[0]))
+   g.refresh()
+  return
+
+func freight_panel():
+ if not workers_available():
+  page=""
+  clear_freight(true)
+  return
+ var data=current_freight()
+ var routes=data.routes
+ var w=minf(940.,g.size.x-32.)
+ var h=467.
+ var x=floorf((g.size.x-w)*.5)
+ var y=floorf((g.size.y-h)*.5)
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(x,y,w,h,INK)
+ g.hud.draw_rect(Rect2(x,y,w,h),LINE,false,1.)
+ g.box(x,y,w,2,GOLD)
+ x+=18
+ w-=36
+ label("Freight routes",x,y+37,235,GOLD,27,TITLE)
+ label("%d trucks  /  %d vessels  /  %d Steel aboard"%[data.counts[0],data.counts[1],data.load],x+237,y+33,w-359,TEXT,15)
+ button(Rect2(x+w-112,y+12,112,28),"Close Esc",["page","freight"])
+ label("Home → known partner (player / site ID). A partner may be out of sight.",x,y+63,w,TEXT,14)
+ label("Counts are current legs or orders. Blocked means the reported route retry; loading is not a separate phase.",x,y+83,w,DIM,13)
+ var statuses=data.statuses
+ label("To home %d   •   Outbound %d   •   Returning %d   •   Recalled %d   •   Blocked %d   •   Idle %d   •   Other %d"%statuses,x,y+106,w,GOLD,13)
+ label("Route",x+8,y+128,300,DIM,12)
+ label("Units",x+307,y+128,54,DIM,12)
+ label("Steel aboard",x+365,y+128,85,DIM,12)
+ label("Actions",x+w-245,y+128,245,DIM,12)
+ freight_offset=mini(freight_offset,maxi(0,ceili(float(routes.size())/FreightBoard.ROWS)-1)*FreightBoard.ROWS)
+ for j in mini(FreightBoard.ROWS,routes.size()-freight_offset):
+  var r=routes[freight_offset+j]
+  var key=r.key
+  var yy=y+135+j*41
+  var seat=int(g.session.seat)
+  g.box(x,yy,w,39,Color("172c37") if j%2==0 else Color("10222c"))
+  label(FreightBoard.title(key),x+8,yy+15,300,TEXT,13)
+  var items=[]
+  for i in r.counts.size():
+   if r.counts[i]:items.append("%s %d"%[["Home","Out","Back","Recall","Blocked","Idle","Other"][i],r.counts[i]])
+  label("  •  ".join(items),x+8,yy+31,w-266,RED if r.counts[4] else DIM,12)
+  label(str(r.units.size()),x+307,yy+16,54,GOLD,13)
+  label(str(r.load),x+365,yy+16,85,TEXT,13)
+  button(Rect2(x+w-245,yy+6,76,27),"Select",["freight_select",key,seat])
+  button(Rect2(x+w-164,yy+6,76,27),"Locate",["freight_locate",key,seat])
+  if FreightBoard.home_row(g.units,key,seat):
+   button(Rect2(x+w-83,yy+6,83,27),"Home",["freight_home",key,seat])
+  else:label("—",x+w-53,yy+25,45,DIM,13)
+ if routes.is_empty():label("No freight on the map. Train trucks at a market or container vessels at a port.",x+8,y+180,w-16,DIM,15)
+ var pages=maxi(1,ceili(float(routes.size())/FreightBoard.ROWS))
+ label("Page %d / %d   •   %d route groups"%[floori(float(freight_offset)/FreightBoard.ROWS)+1,pages,routes.size()],x,y+h-18,300,TEXT,13)
+ if freight_offset>0:button(Rect2(x+302,y+h-40,86,28),"Previous",["freight_scroll",-1])
+ if freight_offset+FreightBoard.ROWS<routes.size():button(Rect2(x+394,y+h-40,86,28),"Next",["freight_scroll",1])
+ label("Local only • Ctrl+T or Esc closes",x+w-300,y+h-18,300,DIM,13)
+
 func panel():
+ if page=="freight":
+  freight_panel()
+  return
  if page=="workers":
   worker_panel()
   return
@@ -461,7 +594,7 @@ func help(x,y):
   ["FIND","H HQ • I idle worker • Shift+I all idle • Ctrl+I blocked • Ctrl+B workforce • F7 hero."],
   ["GROUPS","Ctrl + number saves a group. Tap the number twice to center. G selects your army."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
-  ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],
+  ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads. Ctrl+T opens freight routes."],
   ["PRODUCTION","Shift-click trains five. Click a queue entry to refund. Leave room for units to exit. F2 research. F5 nation. F8 projects; Shift+F8 waiting; Ctrl+F8 idle facilities."],
   ["AIR","Select the airfield to launch planes. Give a destination. Aircraft return for fuel and ammunition."],
   ["DEFENSE","Pair anti-air with armor. Two of your SAM batteries within 12 tiles of impact intercept a nuke."],
@@ -472,4 +605,7 @@ func help(x,y):
   var ly=y+j*33
   g.box(x,ly,896,1,LINE)
   label(lines[j][0],x,ly+22,139,GOLD,13)
-  label(lines[j][1],x+143,ly+22,752,TEXT,14)
+  if j==4 and workers_available():
+   label(lines[j][1],x+143,ly+22,603,TEXT,14)
+   button(Rect2(x+762,ly+4,134,25),"Freight   Ctrl+T",["page","freight"])
+  else:label(lines[j][1],x+143,ly+22,752,TEXT,14)
