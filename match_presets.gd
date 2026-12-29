@@ -3,10 +3,14 @@ extends RefCounted
 # multiplayer state. Name references survive reordering installed nations.
 const MapSeed=preload("res://map_seed.gd")
 const SeatResources=preload("res://seat_resources.gd")
+const SeatEras=preload("res://seat_eras.gd")
+const DepositAbundance=preload("res://deposit_abundance.gd")
+const GatherPace=preload("res://gather_pace.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
 const SLOT_COUNT=6
 const NAME_LIMIT=32
+const DEADLINES=[0,15,30,45,60,90]
 const KEYS=["map","count","civ","mode","size","level","resources","era","pop","victory","minutes","reveal","speed"]
 static func number(value,default_value,lo,hi):
  return clampi(value if typeof(value)==TYPE_INT else default_value,lo,hi)
@@ -20,9 +24,15 @@ static func normalize(source,defaults,limits):
  settings.god=cheat if cheat is bool else false
  # Explicit zero remains "0"; legacy or invalid values remain random.
  settings.map_seed=MapSeed.normalized(data.get("map_seed",""))
+ # In earlier profiles/presets an absent deadline means no secondary clock.
+ var deadline=data.get("secondaryDeadline",0)
+ settings.secondaryDeadline=deadline if deadline is int and deadline in DEADLINES else 0
  settings.seatResources=SeatResources.normalized(data.get("seatResources",{}))
  settings.seatWorkers=SeatWorkers.normalized(data.get("seatWorkers",{}))
+ settings.seatEras=SeatEras.normalized(data.get("seatEras",{}))
  settings.aiTargets=SeatAiTargets.normalized(data.get("aiTargets",{}))
+ settings.gatherPace=GatherPace.normalized(data.get("gatherPace",GatherPace.NORMAL))
+ settings.depositAbundance=DepositAbundance.normalized(data.get("depositAbundance",DepositAbundance.NORMAL))
  var seats=data.get("seats",[])
  if not seats is Array:seats=[]
  settings.seats=[]

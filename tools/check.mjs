@@ -13,7 +13,7 @@ const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},60000)
 try{
  const [socket]=await once(server,'connection')
  const iter=createInterface({input:socket})[Symbol.asyncIterator]()
- let lastFog='',lastShade='',receivedFog=false,compact=0
+ let lastFog='',lastShade='',receivedFog=false,compact=0,mixedPackets=0
  async function next(test=()=>true){
   while(true){
    const m=await iter.next()
@@ -24,17 +24,29 @@ try{
    if(obj.tick!==undefined){
     compact=0
     if(obj.unitWidth){
+     let extended=false
      for(const [i,row] of obj.units.entries()){
       if(row.length===obj.unitWidth)continue
+      if(row.length>obj.unitWidth){
+       // A full civilian plan may append the own-seat priority boolean.
+       // Its extension is real data, not a compact template reference.
+       assert.equal(obj.unitWidth,37)
+       assert.equal(row.length,38)
+       assert.equal(typeof row[37],'boolean')
+       extended=true
+       continue
+      }
       const index=row.pop()
       assert(Number.isInteger(index)&&index>=0&&index<i)
       const source=obj.units[index]
+      assert.equal(source.length,obj.unitWidth)
       assert.equal(source[1],row[1])
       assert.equal(source[2],row[2])
       row.push(...source.slice(row.length))
       assert.equal(row.length,obj.unitWidth)
       compact++
      }
+     if(extended){assert(compact>0);mixedPackets++}
     }
     receivedFog=!!obj.fog
     assert.equal(receivedFog,!!obj.shade,'Fog and minimap shade must arrive together')
@@ -218,7 +230,8 @@ try{
    assert(Math.hypot(t[3]-tank[3],t[4]-tank[4])>.5)
    assert(st.units.filter(a=>a[1]==='worker'&&a[2]===0).length>own('worker').length)
    assert(st.scores[0]>start.scores[0])
-   console.log('placement, construction, movement, recruitment OK')
+   assert(mixedPackets>0,'Expected compact snapshots to preserve full civilian priority rows')
+ console.log('placement, construction, movement, recruitment OK')
    // Workers gather at a quarter of the old pace, so allow four times as long.
    await next(v=>v.tick>start.tick+960)
    // On this seeded map the other cities have begun harvesting beyond

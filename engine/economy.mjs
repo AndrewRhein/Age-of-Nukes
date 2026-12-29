@@ -284,7 +284,9 @@ export function startPatch(w,u,v){
 
 function reassign(w,u,origin,exclude){
  const list=patch(w,u.task)
- const o=pick(w,u,list,origin,claimsFor(w,u.i,new Set([u])),exclude)
+ // A depleted patch has nothing to rank. Avoid a world-wide claims
+ // tally for every worker separately in a large crew leaving it.
+ const o=list.length?pick(w,u,list,origin,claimsFor(w,u.i,new Set([u])),exclude):null
  if(o){
   u.job='gather';u.source=o.id;u.target=o.id;u.dest={x:o.x,y:o.y}
  }else if(list.some(v=>sourceFor(u,v))){

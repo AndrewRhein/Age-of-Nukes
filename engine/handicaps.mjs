@@ -24,3 +24,37 @@ export function normalizedWorkers(values,count){
  const targets=Array.from({length:count},(_,i)=>workerTarget(values[i]))
  return targets.some(Boolean)?targets:[]
 }
+
+// Only an ordinary local opening may choose distinct start epochs. Fixed
+// and special scenarios keep their normal script and research; rooms
+// always use the one shared epoch. -1 inherits the current global choice.
+export const seatEra=value=>Number.isInteger(value)&&value>=0&&value<=3?value:-1
+export const localSeatEras=room=>localHandicaps(room)&&!room.conquest&&!room.regicide&&
+ (room.mode==null||room.mode===0)&&!['regicide','hill','wonder','defend'].includes(room.victory)
+export function normalizedSeatEras(values,count){
+ if(!Array.isArray(values))return []
+ const eras=Array.from({length:count},(_,i)=>seatEra(values[i]))
+ return eras.some(v=>v>=0)?eras:[]
+}
+
+// Standard local scenarios only. Scale finite neutral deposits after the
+// entire normal map and opening have been generated, never during placement.
+export const depositPercent=value=>value===50||value===150||value===200?value:100
+export function depositAbundance(room){
+ if(!localHandicaps(room)||room.conquest||room.regicide||(room.mode!=null&&room.mode!==0))return 100
+ if(room.victory!=null&&!['conquest','hq','time','prosperity'].includes(room.victory))return 100
+ return depositPercent(room.depositAbundance)
+}
+export function scaleNeutralDeposits(w){
+ const rate=depositAbundance(w.room)
+ if(rate===100)return
+ const scale=deposit=>{
+  if(!Number.isFinite(deposit.stock)||!Number.isFinite(deposit.initialStock))return
+  deposit.stock=Math.round(deposit.stock*rate/100)
+  deposit.initialStock=Math.round(deposit.initialStock*rate/100)
+ }
+ for(const o of w.objs)if(o.i<0&&o.k==='supply'&&(o.r===0||o.r===1||o.r===2))scale(o)
+ // The player's starting pad is the same object as its entry in reserves.
+ // Iterate the authoritative map once, rather than scaling any alias twice.
+ for(const pad of w.reserves.values())scale(pad)
+}

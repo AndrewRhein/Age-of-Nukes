@@ -47,15 +47,19 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"seatEras":{},"gatherPace":100,"depositAbundance":100,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const Atmosphere=preload("res://atmosphere.gd")
 const Hotkeys=preload("res://hotkeys.gd")
+const EconomyNeeds=preload("res://economy_needs.gd")
 const MatchPresets=preload("res://match_presets.gd")
 const SetupShare=preload("res://setup_share.gd")
 const SeatWorkers=preload("res://seat_workers.gd")
+const DepositAbundance=preload("res://deposit_abundance.gd")
+const GatherPace=preload("res://gather_pace.gd")
 const SeatResources=preload("res://seat_resources.gd")
+const SeatEras=preload("res://seat_eras.gd")
 const SeatAiTargets=preload("res://seat_ai_targets.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
@@ -96,6 +100,7 @@ var selected=[]
 var groups={}
 var group_squads={}
 var group_strip_open=true # Local HUD preference; hotkeys always stay available.
+var economy_needs_on=true # Private, optional passive population-cell indicator.
 var mouse=Vector2.ZERO
 var hover=-1
 var dragging=false
@@ -397,13 +402,29 @@ func network():
 # The last item of a short row refers to a full row in this packet.
 # Restore independent arrays before handing the snapshot to motion or UI.
 func expand_units(rows,width):
+ # Full rows may carry a private optional extension. References may only
+ # point backwards to a full common-width template of the same kind/seat.
+ # Validate the entire packet before changing any shared array.
+ if not rows is Array or width<4:return false
+ for i in rows.size():
+  var row=rows[i]
+  if not row is Array or row.size()<4:return false
+  if row.size()>=width:continue
+  var index=row.back()
+  if not (index is int or index is float) or not is_finite(index) or index!=floor(index) or index<0 or index>=i:return false
+  var source=rows[int(index)]
+  if not source is Array or source.size()!=width or source[1]!=row[1] or source[2]!=row[2]:return false
  for row in rows:
   if row.size()<width:
    var source=rows[int(row.pop_back())]
    row.append_array(source.slice(row.size(),width,1,true))
+ return true
 
 func receive(p):
  frame_packets+=1
+ if p.has("unitWidth") and not expand_units(p.get("units",[]),int(p.unitWidth)):
+  push_warning("Ignoring malformed compact snapshot")
+  return
  if p.has("error") and rejoining:
   # The match could not be rejoined. Back to the menu, saying why.
   rejoining=false
@@ -543,7 +564,6 @@ func receive(p):
   else:
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
-  if p.has("unitWidth"):expand_units(p.units,int(p.unitWidth))
   state=p
   lap("")
   # Units that did not change keep the very same row.
@@ -814,6 +834,7 @@ func resize():
  if page=="home":home()
  elif page=="setup":setup_ui()
  elif page=="presets":presets_ui()
+ elif page=="preset_details":preset_details_ui()
  elif page=="share_setup":share_setup_ui()
  elif page=="handicaps":handicaps_ui()
  elif page=="options":options_ui()
@@ -1123,7 +1144,7 @@ const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a sm
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
  "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
  "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
-const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities.","Fertile banks around a winding river with three wide natural crossings."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities.","Fertile banks around a winding river with three wide natural crossings.","Snowy highlands and rocky ridges with four wide passes."]
 const SIZES=["Small","Medium","Large","Huge","Vast","Colossal"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
@@ -1132,6 +1153,7 @@ const VICTORY_KEYS=["conquest","hq","time","prosperity"]
 const PROSPERITY=3
 const PROSPERITY_GOALS=["5,000 points","10,000 points","20,000 points","40,000 points","80,000 points"]
 const MINUTES=[15,30,45,60,90]
+const SECONDARY_DEADLINES=MatchPresets.DEADLINES
 const REVEAL=["Normal","Explored","All visible"]
 const SPEEDS=["Normal","Fast"]
 const LEVELS=["Peaceful","Standard","Veteran"]
@@ -1191,9 +1213,13 @@ func load_profile():
    if typeof(v)==typeof(profile[k]):profile[k]=v
  # The old ceiling was 500, the last of eight choices. Lift it once to 2,000.
  if int(cfg.get_value("options","pops",8))<POPS.size() and int(profile.pop)==7:profile.pop=POPS.size()-1
+ profile.gatherPace=GatherPace.normalized(profile.gatherPace)
+ profile.seatEras=SeatEras.normalized(profile.seatEras)
+ profile.depositAbundance=DepositAbundance.normalized(profile.depositAbundance)
  sound=bool(cfg.get_value("options","sound",sound))
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
+ economy_needs_on=EconomyNeeds.read(cfg)
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
  field_atmosphere=Atmosphere.read(cfg)
  key_bindings=Hotkeys.read(cfg)
@@ -1205,6 +1231,7 @@ func save_profile():
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
  cfg.set_value("options","group_strip_open",group_strip_open)
+ EconomyNeeds.write(cfg,economy_needs_on)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
  Atmosphere.write(cfg,field_atmosphere)
  Hotkeys.write(cfg,key_bindings)
@@ -1288,14 +1315,20 @@ func open_presets():
 # Describe the effective saved rule rather than just its opening mode.
 func setup_rule_summary(saved):
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
- if mode in OBJECTIVE_MODES.values() or mode in [3,4]:return MODES[mode]
+ var deadline=int(saved.get("secondaryDeadline",0))
+ var ignored=" · Secondary deadline ignored" if deadline else ""
+ if mode in OBJECTIVE_MODES.values() or mode in [3,4]:return MODES[mode]+ignored
  var rule=VICTORY[saved.victory]
- if saved.victory==PROSPERITY:return rule+" · "+PROSPERITY_GOALS[saved.minutes]
- if saved.victory==2:return rule+" · %d minutes"%MINUTES[saved.minutes]
+ if saved.victory==PROSPERITY:rule+=" · "+PROSPERITY_GOALS[saved.minutes]
+ if saved.victory==2:return rule+" · %d minutes"%MINUTES[saved.minutes]+ignored
+ if deadline>0:rule+=" · %dm deadline"%deadline if mode in [0,1] else ignored
  return rule
 
 func setup_handicap_summary(saved):
- if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty():return ""
+ var rate=GatherPace.normalized(saved.get("gatherPace",100))
+ var eras=SeatEras.normalized(saved.get("seatEras",{}))
+ var abundance=DepositAbundance.normalized(saved.get("depositAbundance",100))
+ if saved.seatResources.is_empty() and saved.get("aiTargets",{}).is_empty() and saved.get("seatWorkers",{}).is_empty() and eras.is_empty() and rate==GatherPace.NORMAL and abundance==DepositAbundance.NORMAL:return ""
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
  if mode in [2,3,4,DEATH_MATCH]:return " · Handicaps ignored in this mode"
  var active=saved.seats.slice(0,int(saved.count))
@@ -1304,9 +1337,79 @@ func setup_handicap_summary(saved):
  var workers=SeatWorkers.ordered(saved.get("seatWorkers",{}),active).filter(func(v):return v!=0).size()
  var parts=[]
  if workers:parts.append("%d starting workforce overrides"%workers)
+ if rate!=GatherPace.NORMAL:parts.append("Worker gathering %d%%"%rate)
+ if abundance!=DepositAbundance.NORMAL:parts.append("Deposit capacity %d%%"%abundance if mode==0 else "Deposit capacity saved (Standard only)")
  if count:parts.append("%d active resource handicaps"%count)
  if targets:parts.append("%d AI targets"%targets)
+ var epoch_count=SeatEras.ordered(eras,active).filter(func(v):return v>=0).size()
+ if epoch_count:parts.append("%d era overrides"%epoch_count if mode==0 else "Era overrides inactive")
  return " · "+" · ".join(parts) if parts else " · Handicaps saved for inactive seats"
+
+# Inspect the portable setup without mutating the current match or profile.
+func setup_overview(saved):
+ return "%s · %s · %s · %d players · %s"%[MODES[saved.mode],setup_rule_summary(saved),db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]+setup_handicap_summary(saved)
+
+func setup_details_text(saved,missing):
+ var lines=[setup_overview(saved),
+  "Saved choices: %s map · %s difficulty · %s resources · %s · %d population"%[SIZES[saved.size],LEVELS[saved.level],PLENTY[saved.resources],ERAS[saved.era],POPS[saved.pop]],
+  "%s visibility · %s speed · God mode %s (subject to match restrictions)"%[REVEAL[saved.reveal],SPEEDS[saved.speed],"On" if saved.god else "Off"]]
+ if watching and saved.mode in [2,4]:lines.append("Watch uses Standard mode for this saved opening.")
+ if not missing.is_empty():
+  lines.append("WARNING — Missing map/nation uses default. Unavailable installed content:")
+  var names=[]
+  for value in missing:
+   var item=str(value).replace("\n"," ").replace("\r"," ").left(128)
+   if not names.has(item):names.append(item)
+  for item in names:lines.append("• "+item)
+ lines.append("Seat settings (saved values; fixed modes may ignore overrides)")
+ for i in int(saved.count):
+  var seat=saved.seats[i]
+  var color=str(seat.color)
+  var nation=str(db.nations[seat.civ][0]).left(128)
+  var role="You" if i==0 and not watching else "AI"
+  var amount=SeatResources.percent(saved.seatResources.get(color,100))
+  var workers=SeatWorkers.target(saved.get("seatWorkers",{}).get(color,0))
+  var aim=SeatAiTargets.target(saved.get("aiTargets",{}).get(color,0))
+  var epoch=SeatEras.era(saved.get("seatEras",{}).get(color,SeatEras.INHERIT))
+  var team="FFA" if not seat.team else "Team "+str(seat.team)
+  var line="%d · %s · %s · %s · %s"%[i+1,role,nation,COLOR_NAMES[seat.color],team]
+  if amount!=100:line+=" · Supplies %d%%"%amount
+  if workers:line+=" · %d starting workers"%workers
+  if epoch>=0:line+=" · Epoch "+ERAS[epoch]
+  if aim:line+=" · AI target %d%s"%[aim," (ignored in Solo)" if role=="You" else ""]
+  lines.append(line)
+ return "\n".join(lines)
+
+func bounded_setup_details(text,x,y,w,h):
+ var box=mount(TextEdit.new(),x,y,w,h)
+ box.editable=false
+ box.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+ box.focus_mode=Control.FOCUS_ALL
+ box.text=text
+ return box
+
+var preset_detail_slot=-1
+var preset_detail_box:TextEdit
+func open_preset_details(i):
+ if page!="presets" or i<0 or i>=match_presets.size() or match_presets[i]==null:return
+ preset_detail_slot=i
+ preset_details_ui()
+
+func preset_details_ui():
+ if preset_detail_slot<0 or preset_detail_slot>=match_presets.size() or match_presets[preset_detail_slot]==null:
+  presets_ui();return
+ page="preset_details"
+ clear()
+ var x=size.x*.5-406
+ var y=size.y*.5-244
+ var slot=match_presets[preset_detail_slot]
+ var restored=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ heading("Preset details",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label(slot.name,x+26,y+55,760,32,18,GOLD)
+ label("Review the saved match and seat settings. Nothing changes until you Load." if restored.missing.is_empty() else "Missing map/nation uses default. Review the warning and seat choices before Load.",x+26,y+88,760,26,14,FADE if restored.missing.is_empty() else GOLD)
+ preset_detail_box=bounded_setup_details(setup_details_text(restored.settings,restored.missing),x+26,y+125,760,278)
+ button("Back to presets",x+26,y+425,180,44,presets_ui)
+ menu_button("Load preset",x+526,y+422,260,48,preset_load.bind(preset_detail_slot))
 
 func presets_ui():
  page="presets"
@@ -1320,8 +1423,10 @@ func presets_ui():
   var slot=match_presets[i]
   var row=y+113+i*44
   label(str(i+1),x+26,row,24,32,15,GOLD)
-  var name_box=edit(slot.name if slot!=null else "",x+52,row,260,MatchPresets.NAME_LIMIT,32)
+  var name_box=edit(slot.name if slot!=null else "",x+52,row,190,MatchPresets.NAME_LIMIT,32)
   name_box.placeholder_text="Empty slot"
+  var detail_button=button("Details",x+250,row,70,32,open_preset_details.bind(i))
+  detail_button.disabled=slot==null
   var load_button=button("Load",x+326,row,100,32,preset_load.bind(i))
   load_button.disabled=slot==null
   var save_button=button("Replace" if slot!=null else "Save new",x+434,row,110,32,func():preset_save(i,name_box.text))
@@ -1332,7 +1437,7 @@ func presets_ui():
   delete_button.disabled=slot==null
   if slot!=null:
    var saved=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps).settings
-   load_button.tooltip_text="%s · %s · %s · %d players · %s"%[MODES[saved.mode],setup_rule_summary(saved),db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]+setup_handicap_summary(saved)
+   load_button.tooltip_text=setup_overview(saved)
  label(presets_notice,x+26,y+391,760,24,14,GOLD)
  button("Share setup…",x+26,y+434,186,36,open_setup_share).tooltip_text="Copy this local setup or validate a pasted setup code."
  menu_button("Back to setup",size.x*.5-140,y+425,280,48,setup_ui)
@@ -1346,6 +1451,7 @@ var share_checked_text=""
 var share_box:TextEdit
 var share_apply:Button
 var share_feedback:Label
+var share_detail:TextEdit
 func open_setup_share():
  if page!="presets":return
  share_text=""
@@ -1354,10 +1460,23 @@ func open_setup_share():
  share_checked_text=""
  share_setup_ui()
 
+func refresh_share_summary():
+ var valid=share_validated.get("ok",false)
+ if is_instance_valid(share_feedback):
+  if valid:
+   var saved=share_validated.settings
+   var warning=" • Missing map/nation uses default" if not share_validated.missing.is_empty() else ""
+   if watching and saved.mode in [2,4]:warning+=" • Watch uses Standard mode"
+   share_feedback.text="Validated — ready to apply"+warning+"\n"+setup_rule_summary(saved)+" · %d players"%saved.count
+  else:share_feedback.text=share_notice
+ if is_instance_valid(share_detail):
+  share_detail.text=setup_details_text(share_validated.settings,share_validated.missing) if valid else ""
+  share_detail.scroll_vertical=0
+ if is_instance_valid(share_apply):share_apply.disabled=not valid
+
 func share_feedback_update(message):
  share_notice=message
- if is_instance_valid(share_feedback):share_feedback.text=message
- if is_instance_valid(share_apply):share_apply.disabled=not share_validated.get("ok",false)
+ refresh_share_summary()
 
 func share_changed():
  if not is_instance_valid(share_box):return
@@ -1394,7 +1513,7 @@ func validate_setup_share():
   return
  share_checked_text=share_text
  var data=share_validated.settings
- var summary="%s · %s · %s · %d players · %s"%[MODES[data.mode],setup_rule_summary(data),db.maps[data.map],data.count,"Random seed" if data.map_seed=="" else "Seed "+data.map_seed]+setup_handicap_summary(data)
+ var summary=setup_overview(data)
  if not share_validated.missing.is_empty():summary+=" · Missing map/nation uses default"
  if watching and data.mode in [2,4]:summary+=" · Watch uses Standard mode"
  share_feedback_update(summary+" — ready to apply.")
@@ -1424,20 +1543,23 @@ func share_setup_ui():
  heading("Share a match setup",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
  label("Copy the current match setup, or paste a shared code below.",x+26,y+55,760,24,14,FADE)
  label("Local setup only; commander identity, display options and installed art are not included.",x+26,y+79,760,24,13,FADE)
- share_box=mount(TextEdit.new(),x+26,y+112,760,235)
+ share_box=mount(TextEdit.new(),x+26,y+112,760,180)
  share_box.focus_mode=Control.FOCUS_ALL
  share_box.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
  share_box.text=share_text
  share_box.placeholder_text="Paste an Age of Nukes setup code here."
  share_box.text_changed.connect(share_changed)
- button("Copy current",x+26,y+360,144,34,copy_current_setup)
- button("Paste code",x+178,y+360,136,34,paste_setup)
- button("Validate code",x+322,y+360,150,34,validate_setup_share)
- share_apply=button("Apply setup",x+480,y+360,144,34,apply_setup_share,true)
- button("Back",x+632,y+360,154,34,presets_ui)
+ button("Copy current",x+26,y+303,144,34,copy_current_setup)
+ button("Paste code",x+178,y+303,136,34,paste_setup)
+ button("Validate code",x+322,y+303,150,34,validate_setup_share)
+ share_apply=button("Apply setup",x+480,y+303,144,34,apply_setup_share,true)
+ button("Back",x+632,y+303,154,34,presets_ui)
  share_apply.disabled=not share_validated.get("ok",false)
- share_feedback=label(share_notice,x+26,y+405,760,58,14,GOLD)
+ share_feedback=label("",x+26,y+345,760,46,14,GOLD)
  share_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ share_detail=bounded_setup_details("",x+26,y+398,760,86)
+ share_detail.placeholder_text="Validated setup details and warnings appear here. Scroll to review all seats."
+ refresh_share_summary()
 
 func home():
  if civs_waiting:
@@ -1508,43 +1630,49 @@ func options_ui():
  y+=60
  label("Sound effects",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if sound else 1,x+280,y,220,func(i):sound=i==0;save_profile())
- y+=43
+ y+=40
  label("Display",x+40,y,220,38,17,LIGHT)
  choice(["Window","Fullscreen"],1 if get_window().mode==Window.MODE_FULLSCREEN else 0,x+280,y,220,func(i):get_window().mode=Window.MODE_FULLSCREEN if i==1 else Window.MODE_WINDOWED)
- y+=43
+ y+=40
  label("Ground appearance",x+40,y,220,38,17,LIGHT)
  var ground_choice=choice(Ground.SURFACE_NAMES,Ground.SURFACES.find(terrain_surface),x+280,y,220,func(i):
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
  ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
- y+=43
+ y+=40
  label("Field atmosphere",x+40,y,220,38,17,LIGHT)
  var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
   set_field_atmosphere(Atmosphere.MODES[i])
   save_profile())
  atmosphere_choice.tooltip_text="Local battlefield color mood only. The original light and shadow direction, visibility, team colors, previews and minimap stay unchanged."
- y+=43
+ y+=40
  label("Health bars",x+40,y,220,38,17,LIGHT)
  var health_choice=choice(["Classic","High contrast"],int(high_contrast_health),x+280,y,220,func(i):
   set_health_contrast(i==1)
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
- y+=43
+ y+=40
+ label("Economy alerts",x+40,y,220,38,17,LIGHT)
+ choice(["On","Off"],0 if economy_needs_on else 1,x+280,y,220,func(i):set_economy_needs(i==0)).tooltip_text="Local population-cell indicator for persistent civilian needs. The manual needs panel remains available."
+ y+=40
  label("Keyboard shortcuts",x+40,y,220,38,17,LIGHT)
  button("Edit hotkeys…",x+280,y,220,38,open_hotkeys)
- y+=43
+ y+=40
  label("Commander name",x+40,y,220,38,17,LIGHT)
  var name_box=edit(profile.name,x+280,y,220,18)
  name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
- y+=43
+ y+=40
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
-  for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
+  for k in ["mode","size","resources","era","pop","victory","minutes","secondaryDeadline","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
   profile.seats=[]
   profile.seatResources={}
   profile.aiTargets={}
   profile.seatWorkers={}
+  profile.seatEras={}
+  profile.gatherPace=GatherPace.NORMAL
+  profile.depositAbundance=DepositAbundance.NORMAL
   save_profile()
   options_ui())
  menu_button("Back",x+w*.5-120,y+64,240,50,func():save_profile();home())
@@ -1672,11 +1800,11 @@ func setup_ui():
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
- button("Presets…",26,by+8,110,36,open_presets).tooltip_text="Save or load a local match setup."
- if problem!="" or status!="":label(problem if problem!="" else status,146,by+12,size.x-766,28,14,GOLD)
- elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",146,by+12,size.x-766,28,14,FADE)
+ button("Presets & share",26,by+8,136,36,open_presets).tooltip_text="Save, inspect, load or share a local match setup."
+ if problem!="" or status!="":label(problem if problem!="" else status,172,by+12,size.x-792,28,14,GOLD)
+ elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",172,by+12,size.x-792,28,14,FADE)
  else:
-  own_bonuses=label("",146,by-2,size.x-766,56,13,FADE)
+  own_bonuses=label("",172,by-2,size.x-792,56,13,FADE)
   own_bonuses.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   own_bonuses.clip_text=true
   show_bonuses()
@@ -1883,6 +2011,7 @@ func set_color(v,i):
   SeatResources.swap(profile.seatResources,int(seats[i].color),v)
   SeatAiTargets.swap(profile.aiTargets,int(seats[i].color),v)
   SeatWorkers.swap(profile.seatWorkers,int(seats[i].color),v)
+  SeatEras.swap(profile.seatEras,int(seats[i].color),v)
  for j in seats.size():
   if j!=i and int(seats[j].color)==v:seats[j].color=seats[i].color
  seats[i].color=v
@@ -1895,7 +2024,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Deadline":"Optional secondary game-time deadline. Primary victory or elimination wins first. Otherwise allies pool exact standing unit and building value; unspent supplies are excluded and the lowest active seat breaks ties. Local Standard and Conquest starts only.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
 const SETTING_ROW=54.
 # The room's conversation sits below its settings.
 func talk_height():return clampf(side_panel().size.y*.25,128.,240.) if in_room() else 0.
@@ -1966,6 +2095,9 @@ func seed_controls(r):
  button("Copy seed",tail+112,y,77,30,func():
   if apply_map_seed():DisplayServer.clipboard_set(str(local_map_seed()))).tooltip_text="Copy the seed for this preview and next match."
 
+func secondary_deadline_allowed(mode,victory):
+ return mode in [0,1] and victory in [0,1,PROSPERITY]
+
 func settings_panel():
  var r=side_panel()
  var mode=match_mode()
@@ -1994,16 +2126,24 @@ func settings_panel():
   ["Game speed",SPEEDS,int(now.speed),func(i):set_rule("speed",i),fixed_map],
  ]
  if not in_room() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god and not race else 0,func(i):profile.god=i==1,fixed_map or race])
+ var secondary_allowed=not in_room() and secondary_deadline_allowed(mode,int(now.victory))
+ if not in_room():
+  rows.append(["Deadline",SECONDARY_DEADLINES.map(func(n):return "%d min"%n if n else "Off"),maxi(0,SECONDARY_DEADLINES.find(profile.secondaryDeadline)) if secondary_allowed else 0,func(i):set_rule("secondaryDeadline",SECONDARY_DEADLINES[i]),not secondary_allowed])
  var w=(r.size.x-28-24)/3.
  for j in rows.size():
   var row=rows[j]
-  var x=r.position.x+14+(w+12)*(j%3)
+  # Keep the map preview and all twelve seats at 1024x600. Only the
+  # bottom Solo row gains a fourth column; room layout remains unchanged.
+  var narrow=rows.size()==13 and j>=9
+  var width=(r.size.x-28-36)/4. if narrow else w
+  var x=r.position.x+14+(width+12)*(j-9 if narrow else j%3)
   var y=settings_top()+int(j/3)*SETTING_ROW
-  label(row[0],x,y,w,18,12,FADE)
-  var opt=choice(row[1],row[2],x,y+18,w,row[3],32)
+  if narrow:y=settings_top()+3*SETTING_ROW
+  label(row[0],x,y,width,18,12,FADE)
+  var opt=choice(row[1],row[2],x,y+18,width,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
-  opt.tooltip_text="God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
+  opt.tooltip_text="Secondary deadline is available only with normal local Conquest, HQ or Prosperity victory. A saved choice is retained but ignored in this mode." if row[0]=="Deadline" and not secondary_allowed else "God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
  if in_room():
   var x=r.position.x+14+(w+12)*(rows.size()%3)
   var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
@@ -2018,9 +2158,10 @@ func settings_panel():
  var handicap_available=local_handicap_control()
  heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32-(106 if handicap_available else 0),20)
  if handicap_available:
-  var b=button("Handicap",r.end.x-112,r.position.y+4,96,26,open_handicaps)
-  b.add_theme_font_size_override("font_size",13)
-  b.tooltip_text="Customize starting resources and AI population targets. Local matches only."
+  var active=advanced_override_count()
+  var b=button("Advanced +%d"%active if active else "Advanced…",r.end.x-112,r.position.y+4,96,26,open_handicaps,active>0)
+  b.add_theme_font_size_override("font_size",12)
+  b.tooltip_text="Advanced local settings · %d active overrides. Player: supplies, workforce, epoch, AI. Match-wide: gathering pace, deposit capacity."%active
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
@@ -2029,8 +2170,15 @@ func settings_panel():
 var handicap_draft={}
 var seat_workers_draft={}
 var seat_workers_picker
+var gather_pace_draft=GatherPace.NORMAL
+var deposit_abundance_draft=DepositAbundance.NORMAL
+var deposit_abundance_picker
+var gather_pace_picker
 var ai_target_draft={}
 var ai_target_picker
+var seat_era_draft={}
+var seat_era_picker
+var seat_era_feedback
 var ai_target_feedback
 var ai_target_summary
 var handicap_seat=0
@@ -2041,9 +2189,30 @@ var handicap_picker
 var handicap_feedback
 var handicap_summary
 var handicap_save
+var handicap_tab=0 # 0 Player settings, 1 Match-wide settings
+var handicap_warning
 
 func local_handicap_control():
  return page=="setup" and match_mode() not in [2,3,4,DEATH_MATCH]
+
+func advanced_override_count():
+ var active=profile.seats.slice(0,seat_count())
+ var n=SeatResources.ordered(profile.seatResources,active).filter(func(v):return v!=100).size()
+ n+=SeatWorkers.ordered(profile.seatWorkers,active).filter(func(v):return v!=0).size()
+ n+=SeatAiTargets.ordered(profile.aiTargets,active,watching).filter(func(v):return v!=0).size()
+ if local_era_control():n+=SeatEras.ordered(profile.seatEras,active).filter(func(v):return v>=0).size()
+ if GatherPace.normalized(profile.gatherPace)!=GatherPace.NORMAL:n+=1
+ if standard_deposit_control() and DepositAbundance.normalized(profile.depositAbundance)!=DepositAbundance.NORMAL:n+=1
+ return n
+
+func select_handicap_tab(tab):
+ if page!="handicaps" or tab not in [0,1] or tab==handicap_tab:return
+ handicap_tab=tab
+ handicaps_ui()
+
+func local_era_control():
+ # Watch resolves saved City/Benchmark choices to the Standard opening.
+ return page in ["setup","handicaps"] and not in_room() and (int(profile.mode)==0 or watching and int(profile.mode) in [2,4])
 
 func handicap_color():
  return int(profile.seats[handicap_seat].color)
@@ -2067,18 +2236,26 @@ func open_handicaps():
  handicap_draft=SeatResources.normalized(profile.seatResources)
  ai_target_draft=SeatAiTargets.normalized(profile.aiTargets)
  seat_workers_draft=SeatWorkers.normalized(profile.seatWorkers)
+ seat_era_draft=SeatEras.normalized(profile.seatEras)
+ gather_pace_draft=GatherPace.normalized(profile.gatherPace)
+ deposit_abundance_draft=DepositAbundance.normalized(profile.depositAbundance)
  handicap_seat=0
+ handicap_tab=0
  handicap_input=str(SeatResources.percent(handicap_draft.get(str(handicap_color()))))
  handicaps_ui()
 
 func handicap_update_feedback():
  var selected=SeatResources.parse(handicap_input)
  handicap_save.disabled=selected<0
+ if is_instance_valid(handicap_warning):handicap_warning.text="Fix the player’s starting supplies before saving." if selected<0 else "Save applies all draft changes; Cancel discards both tabs."
+ if handicap_tab!=0:return
  handicap_feedback.text="Enter a whole number from 25 to 400." if selected<0 else "100% inherits the selected Resources setting." if selected==100 else "This player receives %d%% of the normal starting stock."%selected
  handicap_summary.text="%d active resource overrides · %d saved"%[SeatResources.ordered(handicap_draft,profile.seats.slice(0,handicap_count)).filter(func(v):return v!=100).size(),handicap_draft.size()]
  ai_target_update_feedback()
+ seat_era_update_feedback()
 
 func handicap_changed(value):
+ if page!="handicaps" or handicap_tab!=0:return
  handicap_input=value
  var selected=SeatResources.parse(value)
  if selected>=0:
@@ -2088,6 +2265,7 @@ func handicap_changed(value):
  handicap_update_feedback()
 
 func handicap_select(i):
+ if page!="handicaps" or handicap_tab!=0:return
  if SeatResources.parse(handicap_input)<0:
   handicap_picker.select(handicap_seat)
   return
@@ -2113,24 +2291,59 @@ func ai_target_update_feedback():
  ai_target_summary.add_theme_color_override("font_color",GOLD if total>2000 else FADE)
 
 func ai_target_changed(i):
+ if page!="handicaps" or handicap_tab!=0:return
  if handicap_seat==0 and not watching:return
  SeatAiTargets.assign(ai_target_draft,handicap_color(),SeatAiTargets.OPTIONS[i])
  handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
  ai_target_update_feedback()
 
 func seat_workers_changed(i):
+ if page!="handicaps" or handicap_tab!=0:return
  SeatWorkers.assign(seat_workers_draft,handicap_color(),SeatWorkers.OPTIONS[i])
  handicap_picker.set_item_text(handicap_seat,handicap_names()[handicap_seat])
+
+func seat_era_update_feedback():
+ if not is_instance_valid(seat_era_feedback):return
+ if not local_era_control():
+  seat_era_feedback.text="Saved overrides apply only to Standard Solo or Watch."
+  return
+ var pick=SeatEras.era(seat_era_draft.get(str(handicap_color()),SeatEras.INHERIT))
+ var inherited=ERAS[clampi(int(profile.era),0,ERAS.size()-1)]
+ var n=SeatEras.ordered(seat_era_draft,profile.seats.slice(0,handicap_count)).filter(func(v):return v>=0).size()
+ seat_era_feedback.text=("%s · %d active overrides"%["Inherits "+inherited if pick<0 else "Starts in "+ERAS[pick],n])
+
+func seat_era_changed(i):
+ if page!="handicaps" or handicap_tab!=0:return
+ if not local_era_control() or i<0 or i>=SeatEras.OPTIONS.size():return
+ SeatEras.assign(seat_era_draft,handicap_color(),SeatEras.OPTIONS[i])
+ seat_era_update_feedback()
+
+# Watch may coerce a retained City/Benchmark selection to Standard while
+# setting up. The effective mode is still Standard inside this modal.
+func standard_deposit_control():
+ var mode=int(profile.mode)
+ if watching and mode in [2,4]:mode=0
+ return not in_room() and mode==0
+
+func deposit_abundance_changed(i):
+ if page=="handicaps" and handicap_tab==1 and standard_deposit_control() and i>=0 and i<DepositAbundance.OPTIONS.size():deposit_abundance_draft=DepositAbundance.OPTIONS[i]
+
+func gather_pace_changed(i):
+ if page=="handicaps" and handicap_tab==1 and i>=0 and i<GatherPace.OPTIONS.size():gather_pace_draft=GatherPace.OPTIONS[i]
 
 func handicap_reset(all=false):
  if all:
   handicap_draft={}
   ai_target_draft={}
   seat_workers_draft={}
+  seat_era_draft={}
+  gather_pace_draft=GatherPace.NORMAL
+  deposit_abundance_draft=DepositAbundance.NORMAL
  else:
   SeatResources.assign(handicap_draft,handicap_color(),100)
   SeatAiTargets.assign(ai_target_draft,handicap_color(),0)
   SeatWorkers.assign(seat_workers_draft,handicap_color(),0)
+  SeatEras.assign(seat_era_draft,handicap_color(),SeatEras.INHERIT)
  handicap_input="100"
  handicaps_ui()
 
@@ -2139,41 +2352,78 @@ func save_handicaps():
  profile.seatResources=SeatResources.normalized(handicap_draft)
  profile.aiTargets=SeatAiTargets.normalized(ai_target_draft)
  profile.seatWorkers=SeatWorkers.normalized(seat_workers_draft)
+ profile.seatEras=SeatEras.normalized(seat_era_draft)
+ profile.gatherPace=GatherPace.normalized(gather_pace_draft)
+ profile.depositAbundance=DepositAbundance.normalized(deposit_abundance_draft)
+ save_profile()
  setup_ui()
 
 func handicaps_ui():
  page="handicaps"
  clear()
+ # Only the active tab owns widgets. Draft values live independently.
+ handicap_edit=null
+ handicap_picker=null
+ handicap_feedback=null
+ handicap_summary=null
+ ai_target_picker=null
+ ai_target_feedback=null
+ ai_target_summary=null
+ seat_workers_picker=null
+ seat_era_picker=null
+ seat_era_feedback=null
+ gather_pace_picker=null
+ deposit_abundance_picker=null
  var x=size.x*.5-340
- var y=size.y*.5-292
- heading("Local scenario handicaps",x+20,y+12,640,36,HORIZONTAL_ALIGNMENT_CENTER)
- label("Starting supplies, civilian workforce and AI growth for Solo and Watch.",x+26,y+58,628,26,15,FADE)
- label("Scripted and online matches stay unchanged. Targets do not grant resources.",x+26,y+86,628,24,13,FADE)
- label("Player",x+26,y+132,628,24,15,GOLD)
- handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+158,628,handicap_select,38)
- label("Starting supplies (%)",x+26,y+213,244,38,16,LIGHT)
- handicap_edit=edit(handicap_input,x+280,y+213,124,5,38)
- handicap_edit.text_changed.connect(handicap_changed)
- handicap_edit.text_submitted.connect(func(_v):
-  if SeatResources.parse(handicap_input)>=0:handicap_edit.release_focus())
- button("Reset player",x+414,y+213,116,38,handicap_reset.bind(false))
- button("Reset all",x+540,y+213,114,38,handicap_reset.bind(true))
- handicap_feedback=label("",x+26,y+259,628,26,15,GOLD)
- handicap_summary=label("",x+26,y+285,628,23,13,FADE)
- label("AI growth target",x+26,y+314,244,38,16,LIGHT)
- var aim=SeatAiTargets.target(ai_target_draft.get(str(handicap_color()),0))
- ai_target_picker=choice(SeatAiTargets.OPTIONS.map(func(n):return str(n) if n else "Automatic"),SeatAiTargets.OPTIONS.find(aim),x+280,y+314,220,ai_target_changed,38)
- ai_target_picker.disabled=handicap_seat==0 and not watching
- ai_target_picker.tooltip_text="AI training and housing planning target, capped by match population. Automatic keeps the existing seat-count scaling."
- ai_target_feedback=label("",x+26,y+355,628,24,13,FADE)
- ai_target_summary=label("",x+26,y+380,628,24,13,FADE)
- label("Starting workers",x+26,y+413,244,38,16,LIGHT)
- var workforce=SeatWorkers.target(seat_workers_draft.get(str(handicap_color()),0))
- seat_workers_picker=choice(SeatWorkers.OPTIONS.map(func(n):return str(n) if n else "Automatic (8)"),SeatWorkers.OPTIONS.find(workforce),x+280,y+413,220,seat_workers_changed,38)
- seat_workers_picker.tooltip_text="Initial civilian workers only. Higher counts are limited by ordinary housing and legal HQ exits."
- label("Additional workers require ordinary housing and available HQ exits.",x+26,y+456,628,24,13,FADE)
- button("Cancel",x+328,y+503,144,44,setup_ui)
- handicap_save=button("Save handicaps",x+484,y+503,170,44,save_handicaps,true)
+ var y=size.y*.5-270
+ heading("Advanced match settings",x+20,y+8,640,28,HORIZONTAL_ALIGNMENT_CENTER)
+ button("Player settings",x+26,y+50,300,38,select_handicap_tab.bind(0),handicap_tab==0)
+ button("Match-wide settings",x+354,y+50,300,38,select_handicap_tab.bind(1),handicap_tab==1)
+ if handicap_tab==1:
+  label("Applies to everyone in the local match. These are independent of each player's opening.",x+26,y+100,628,23,13,FADE)
+  label("Worker gathering pace",x+26,y+139,244,38,16,LIGHT)
+  gather_pace_picker=choice(GatherPace.NAMES,GatherPace.OPTIONS.find(gather_pace_draft),x+280,y+139,244,gather_pace_changed,38)
+  gather_pace_picker.tooltip_text="Food, Timber and Steel worker labor only. Same cargo, travel, depletion and delivery rules; no change to oil, fishing, trade, taxes, training or construction."
+  label("Changes collection labor only; cargo, travel and delivery stay the same.",x+26,y+181,628,24,13,FADE)
+  label("Natural deposit capacity",x+26,y+234,244,38,16,LIGHT)
+  deposit_abundance_picker=choice(DepositAbundance.NAMES,DepositAbundance.OPTIONS.find(deposit_abundance_draft),x+280,y+234,244,deposit_abundance_changed,38)
+  deposit_abundance_picker.disabled=not standard_deposit_control()
+  deposit_abundance_picker.tooltip_text="Standard Solo/Watch only: scale finite neutral Food, Timber, Steel and Oil reserves. Same map locations, starting supplies and gathering labor; no change to fields or other income."
+  label("Changes finite neutral deposits; locations and gathering speed stay the same.",x+26,y+276,628,24,13,FADE)
+  label("Available in Standard Solo and Watch." if standard_deposit_control() else "Saved deposit capacity is ignored outside Standard openings.",x+26,y+304,628,24,13,GOLD)
+  label("Player settings are on the other tab; changing these choices will not reset them.",x+26,y+377,628,28,14,FADE)
+ else:
+  label("Choose a player. Changes follow that player's seat colour in saved setups.",x+26,y+100,628,23,13,FADE)
+  handicap_picker=choice(handicap_names(),handicap_seat,x+26,y+130,628,handicap_select,34)
+  label("Starting supplies (%)",x+26,y+178,244,34,16,LIGHT)
+  handicap_edit=edit(handicap_input,x+280,y+178,124,5,34)
+  handicap_edit.text_changed.connect(handicap_changed)
+  handicap_edit.text_submitted.connect(func(_v):
+   if SeatResources.parse(handicap_input)>=0:handicap_edit.release_focus())
+  button("Reset player",x+414,y+178,116,34,handicap_reset.bind(false))
+  handicap_feedback=label("",x+26,y+215,628,21,13,GOLD)
+  handicap_summary=label("",x+26,y+239,628,20,12,FADE)
+  label("AI growth target",x+26,y+264,244,34,16,LIGHT)
+  var aim=SeatAiTargets.target(ai_target_draft.get(str(handicap_color()),0))
+  ai_target_picker=choice(SeatAiTargets.OPTIONS.map(func(n):return str(n) if n else "Automatic"),SeatAiTargets.OPTIONS.find(aim),x+280,y+264,244,ai_target_changed,34)
+  ai_target_picker.disabled=handicap_seat==0 and not watching
+  ai_target_picker.tooltip_text="AI training and housing planning target, capped by match population. Automatic keeps the existing seat-count scaling."
+  ai_target_feedback=label("",x+26,y+300,628,21,13,FADE)
+  ai_target_summary=label("",x+26,y+324,628,20,12,FADE)
+  label("Starting workers",x+26,y+350,244,34,16,LIGHT)
+  var workforce=SeatWorkers.target(seat_workers_draft.get(str(handicap_color()),0))
+  seat_workers_picker=choice(SeatWorkers.OPTIONS.map(func(n):return str(n) if n else "Automatic (8)"),SeatWorkers.OPTIONS.find(workforce),x+280,y+350,244,seat_workers_changed,34)
+  seat_workers_picker.tooltip_text="Initial civilian workers only. Higher counts are limited by ordinary housing and legal HQ exits."
+  label("Starting epoch",x+26,y+394,244,34,16,LIGHT)
+  var chosen=SeatEras.era(seat_era_draft.get(str(handicap_color()),SeatEras.INHERIT))
+  seat_era_picker=choice(SeatEras.NAMES,SeatEras.OPTIONS.find(chosen),x+280,y+394,244,seat_era_changed,34)
+  seat_era_picker.disabled=not local_era_control()
+  seat_era_picker.tooltip_text="Standard Solo and Watch only. Inherit the global starting era, or choose this player's existing epoch. Normal research and nation limits apply; no extra starting resources."
+  seat_era_feedback=label("",x+26,y+430,628,20,12,FADE)
+ handicap_warning=label("",x+26,y+455,628,20,13,GOLD)
+ button("Reset all",x+26,y+480,144,44,handicap_reset.bind(true)).tooltip_text="Reset all player settings and both match-wide options in the draft."
+ button("Cancel",x+328,y+480,144,44,setup_ui)
+ handicap_save=button("Save settings",x+484,y+480,170,44,save_handicaps,true)
  handicap_update_feedback()
 
 func start_setup():
@@ -2241,6 +2491,7 @@ func show_preview(p):
  var n=int(p.n)
  var img=Ground.preview(raw,n,terrain_style)
  if not img:return
+ Ground.cliff_marks(img,p.get("cliffs",[]))
  preview_n=n
  preview_tex=ImageTexture.create_from_image(img)
  preview_bases=p.bases
@@ -2341,6 +2592,8 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "victory":VICTORY_KEYS[clampi(profile.victory,0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
  if seed>=0:options.seed=seed
+ if from_setup and not city and not stress and not front and secondary_deadline_allowed(mode,int(profile.victory)) and profile.secondaryDeadline in SECONDARY_DEADLINES.slice(1):
+  options.secondaryDeadline=profile.secondaryDeadline
  # Seat nations and colours come only from the setup screen.
  if from_setup:
   options.seats=profile.seats.slice(0,local_count)
@@ -2351,6 +2604,13 @@ func play(city,stress,conquest=false,front=false,mode=0):
    if targets.any(func(v):return v!=0):options.aiTargets=targets
    var workforces=SeatWorkers.ordered(profile.seatWorkers,options.seats)
    if workforces.any(func(v):return v!=0):options.seatWorkers=workforces
+   var pace=GatherPace.normalized(profile.gatherPace)
+   if pace!=GatherPace.NORMAL:options.gatherPace=pace
+   if not conquest and mode==0:
+    var eras=SeatEras.ordered(profile.seatEras,options.seats)
+    if eras.any(func(v):return v>=0):options.seatEras=eras
+   var abundance=DepositAbundance.normalized(profile.depositAbundance)
+   if abundance!=DepositAbundance.NORMAL and mode==0 and not conquest:options.depositAbundance=abundance
  if viewing:
   options.level=maxi(1,int(profile.level))
   options.watch=true
@@ -2705,6 +2965,7 @@ func open_chat(team_only=false):
  dragging=false
  minimoving=false
  pan=false
+ if housing_planner(place) and pipe_start:reset_preview()
  pipe_start=0
  desk.channel=team_only
  chatting=true
@@ -2794,6 +3055,24 @@ func preview_site(s):
  preview_deadline=now+500
  send({"op":"check","request":preview_serial,"start":pipe_start,"k":place,"x":s.x,"y":s.y,"turn":place_turn})
 
+# A Ctrl-drag only changes local housing; ordinary clicks and Shift repeat
+# still enter the existing single-building path. The anchor is tile+1 so
+# zero remains the shared no-drag sentinel.
+func housing_planner(k):
+ return k in ["home","flats"] and session.get("housingPlanner",false) and not session.get("online",false) and not watch.on()
+func housing_centers(site):
+ var size_=int(db.types[place].size)
+ var pitch=size_+1
+ var tile=pipe_start-1
+ var anchor=snap_pos(Vector2(tile%vis.mapn,floori(float(tile)/vis.mapn)))
+ var diff=site-anchor
+ var cols=1+floori(absf(diff.x)/pitch)
+ var rows=1+floori(absf(diff.y)/pitch)
+ if cols*rows>16:return []
+ var spots=[]
+ for row in rows:
+  for col in cols:spots.append(anchor+Vector2(signf(diff.x)*pitch*col,signf(diff.y)*pitch*row))
+ return spots
 func place_build(site,queued):
  # The event's Shift state owns both repeat mode and the queued order.
  # An extra tap on the same snapped footprint cannot buy a second site.
@@ -2801,7 +3080,10 @@ func place_build(site,queued):
  var key=[place,site,target,selected]
  var now=Time.get_ticks_msec()
  if not over() and (now>=repeat_until or key!=last_build):
-  give("build",place,site,target,0,queued)
+  if housing_planner(place) and pipe_start:
+   if housing_centers(site):give("buildPlot",place,site,pipe_start,0,queued)
+   else:deck.flash("Housing block limit is 16 sites.")
+  else:give("build",place,site,target,0,queued)
   last_build=[place,site,target,selected.duplicate()]
   repeat_until=now+250
  pipe_start=0
@@ -2905,6 +3187,21 @@ func select_box(rect,add):
 # the selection, and pressing the number twice quickly centres the camera.
 var last_group_key=-1
 var last_group_at=-1000
+func economy_needs_allowed():
+ return page=="game" and session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1 and not session.get("stress",false)
+
+func economy_needs_collecting():
+ return economy_needs_allowed() and (economy_needs_on or desk.page=="needs")
+
+func set_economy_needs(on):
+ economy_needs_on=on
+ desk.needs.reset()
+ if page=="game":
+  deck_due=true
+  dash_age=1.
+  if state:refresh()
+ save_profile()
+
 func group_storage_allowed():
  return session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1
 
@@ -3089,6 +3386,7 @@ func victory_name(key):
 # Death Match changes the opening, independent of the chosen victory rule.
 func result_objective():
  var label_text=victory_name(session.get("victory","conquest"))
+ if int(session.get("secondaryLimit",0))>0:label_text+=" · %dm deadline"%int(session.secondaryLimit/600)
  return MODES[DEATH_MATCH]+" · "+label_text if session.get("deathMatch",false) else label_text
 
 func result_title():
@@ -3101,6 +3399,9 @@ func result_note():
   var side=race.sides.filter(func(a):return int(a.seat)==int(race.winner))
   if side:
    return "Prosperity: %s of %s earned%s"%[Results.side_value(side[0].earned),Results.side_value(side[0].goal)," • tied; lower active seat won" if race.tied else " • economic goal reached"]
+ if state.win!=-1 and int(session.get("secondaryLimit",0))>0:
+  var secondary_result=Results.deadline_note(self)
+  if secondary_result:return secondary_result
  if race and state.win!=-1:return "No side survived the Prosperity race." if state.win==-2 else "The last surviving side won the Prosperity race."
  if state.get("wonder",{}).get("decided",false):
   if state.win==-2:return "Opposing Wonders reached the finish together."
@@ -3121,7 +3422,7 @@ func refresh():
  var u=one()
  var finished=over()
  if finished:chatting=false
- var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,chatting])
+ var tag="chat" if chatting else str([selected.size(),selected.front() if selected else -1,state.era,state.pause,state.speed,showing_menu,finished,state.win,u[17] if u else [],u[18].size() if u else 0,sound,economy_needs_on,chatting])
  if not selected and (attack or choosing_rally or place or intent):set_place("")
  # Update the banner when an ally falls, without rebuilding it for clock ticks.
  if finished and state.win==-1:tag+=result_note()
@@ -3130,13 +3431,14 @@ func refresh():
  clear()
  if showing_menu:
   var x=size.x/2-154
-  var y=size.y/2-110
+  var y=size.y/2-121
   label("Command menu",x,y,318,38,27,GOLD)
   if not session.online and session.has("seed"):
    button("Map seed: %d · Copy"%int(session.seed),x,y+40,308,22,func():DisplayServer.clipboard_set(str(int(session.seed))))
   button("Resume" if not finished else "Look around",x,y+62,308,43,menu,true)
-  button("Sound   "+("On" if sound else "Off"),x,y+114,308,40,func():sound=not sound;desk.cue.reset();save_profile();refresh())
-  button("Return to menu" if finished or not session.online else "Resign match",x,y+168,308,41,end_match)
+  button("Sound   "+("On" if sound else "Off"),x,y+111,308,36,func():sound=not sound;desk.cue.reset();save_profile();refresh())
+  button("Economy alerts   "+("On" if economy_needs_on else "Off"),x,y+153,308,36,func():set_economy_needs(not economy_needs_on))
+  button("Return to menu" if finished or not session.online else "Resign match",x,y+195,308,41,end_match)
   return
  if finished:
   set_place("")
@@ -3389,6 +3691,9 @@ func _unhandled_input(e):
  if page=="game" and desk.page=="build" and e is InputEventKey:
   if e.pressed and not e.echo:desk.key(e)
   return
+ if page=="preset_details":
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
+  return
  if page=="share_setup":
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
   return
@@ -3520,6 +3825,12 @@ func _unhandled_input(e):
   else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
+   if housing_planner(place) and e.ctrl_pressed:
+    var v=snap_pos(at(mouse))
+    if v.x>=0 and v.y>=0 and v.x<vis.mapn and v.y<vis.mapn:
+     pipe_start=1+floori(v.x)+vis.mapn*floori(v.y)
+     reset_preview()
+    return
    if place in ["wall","reinforced","gate","pipe","road"]:
     var v=at(mouse)
     pipe_start=floori(v.x)+vis.mapn*floori(v.y)
@@ -3553,6 +3864,10 @@ func watch_click(e):
 # The left button is up: lay the line or take the units in the box.
 func finish_drag(e):
  if pipe_start:
+  if housing_planner(place) and (showing_menu or chatting or deck.tree_open or desk.page!="" or results_tab>=0 or over()):
+   pipe_start=0
+   reset_preview()
+   return
   # Over the panel at the edge of the screen the line ends at the last
   # ground in view, so a drag can go on for as long as the camera moves.
   place_build(snap_pos(at(on_field(mouse))),e.shift_pressed)
@@ -3593,6 +3908,17 @@ func _input(e):
     dragging=false
     pipe_start=0
     if watch.on():pan=false
+func housing_caption(preview):
+ var n=int(preview.get("count",0))
+ var reason=preview.get("reason","")
+ if reason=="overflow":return "Housing block limit: 16 sites. Drag a smaller area."
+ if reason=="blocked":return "Housing block obstructed · No sites purchased"
+ if reason=="supplies":return "Need supplies · %d Timber · %d Steel"%[int(preview.cost[1]),int(preview.cost[2]) if preview.cost.size()>2 else 0]
+ if reason:return "Invalid housing block"
+ var cost=preview.cost
+ var prefix="Fog estimate · " if preview.get("uncertain",false) else ""
+ return "%s%d sites · %d Timber · %d Steel"%[prefix,n,int(cost[1]),int(cost[2]) if cost.size()>2 else 0]
+
 func line_price(preview):
  var count=preview.get("route",[]).size()
  if not count:return "No clear route"
@@ -3949,8 +4275,18 @@ func paint():
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
   var estimate=ok and check.get("uncertain",false)
   var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
-  if place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
-  if place in ["wall","reinforced","gate","pipe","road"]:
+  if housing_planner(place) and pipe_start:
+   var spots=housing_centers(s)
+   var quoted=check.get("spots",[]) if check and s==Vector2(check.x,check.y) else []
+   for j in spots.size():
+    var answer=quoted[j].valid if j<quoted.size() else null
+    var doubtful=answer==true and (not ok or estimate)
+    var color=Color("c4d2dc") if answer==null else (Color("ff6550") if not answer else GOLD if doubtful else Color("71f890"))
+    diamond(spots[j],Vector2.ONE*d.size,color)
+    deck.ghost(spots[j],answer,doubtful)
+  elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
+  if housing_planner(place) and pipe_start:pass
+  elif place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
     # A road plate is two tiles wide and lies around the corner of its cell.
     var wide=int(d.size)
@@ -3961,7 +4297,12 @@ func paint():
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
  if place and not state.reconnecting:
-  if not check:note="Checking site…"
+  if housing_planner(place) and pipe_start:
+   var spots=housing_centers(snap_pos(at(on_field(mouse))))
+   if spots.is_empty():note="Housing block limit: 16 sites. Drag a smaller area."
+   elif not check or not check.has("spots") or Vector2(check.x,check.y)!=snap_pos(at(on_field(mouse))):note="Checking %d housing sites…"%spots.size()
+   else:note=housing_caption(check)
+  elif not check:note="Checking site…"
   elif pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
    note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")

@@ -6,16 +6,20 @@ const TABS=["Score","Military","Economy","Technology","Society","Timeline"]
 const COLUMNS=[
  ["Result","Economy","Army","Total","Last active"],
  ["Ground","Aircraft","Navy","In service","Lost"],
- ["Food","Timber","Steel","Oil","Taxes"],
+ ["Food","Timber","Steel","Oil","Money"],
  ["Era","2000s","Modern Day","Researched","Known / total"],
  ["Population","Peak","Workers","Buildings","Last active"]]
 const NOTES=[
  "Score uses standing assets at exit. The match objective decides the winner.",
  "Military units at exit include transported and hangared units. Losses exclude forces cleared on defeat.",
- "Gross income includes worker deliveries, fishing, trade, pumps and taxes. Starting supplies and market exchanges are excluded.",
+ "Recorded income includes gathering, fishing, returned freight, oil, taxes, commissions and civic relief. Starting supplies, gifts, refunds and market exchanges are excluded.",
  "Known includes starting upgrades. The total excludes national restrictions. Researched counts only upgrades completed during play.",
  "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
  "Hover for population. Click or press Space to pin or release. Scroll or use Up and Down to step. Select a commander to highlight their line."]
+const ECONOMY_VIEWS=["Income","Accounts","Stockpiles"]
+const ACCOUNT_COLUMNS=["Income","Net spent","Workers","Freight jobs","Civic credits"]
+const COMMODITIES=["Food","Timber","Steel","Oil","Money"]
+var economy_view=0
 const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt","prosperity":"Race %"}
 var victory
 var score_column=""
@@ -55,6 +59,7 @@ static func side_value(value):
  return str(int(value)) if value==int(value) else "%.2f"%value
 
 func objective_value(r):
+ if score_column=="Side value":return side_value(r.timeValue) if r.has("timeValue") else "—"
  match victory:
   "prosperity":return "%d%%"%int(r.prosperityPercent) if r.has("prosperityPercent") else "—"
   "time":return side_value(r.timeValue) if r.has("timeValue") else "—"
@@ -73,7 +78,8 @@ func objective_value(r):
  return "—"
 
 static func deadline_note(game):
- if game.session.get("victory","")!="time" or not game.state.has("results"):return ""
+ var secondary=int(game.session.get("secondaryLimit",0))>0
+ if (game.session.get("victory","")!="time" and not secondary) or not game.state.has("results"):return ""
  # Count allied rows once. A seat may lose its last producer on the
  # deadline, so use the first eligible seat instead of the final survivor.
  var sides={}
@@ -91,11 +97,12 @@ static func deadline_note(game):
  if game.state.win==-2:return "No side survived the deadline."
  var totals=sides.values()
  totals.sort()
- if best==totals[-2]:return "Tied at %s. Seat %d won the tiebreak."%[side_value(best),seat]
+ if best==totals[-2]:return ("Secondary deadline tied at %s. Seat %d won." if secondary else "Tied at %s. Seat %d won the tiebreak.")%[side_value(best),seat]
+ if secondary:return "Secondary deadline reached. Margin: %s."%side_value(best-totals[-2])
  return "Time limit reached. Winning margin of %s over the next side."%side_value(best-totals[-2])
 
 func score_note():
- if victory=="time" and score_column:
+ if score_column=="Side value":
   return deadline_note(g)+" Side value combines allies' unit and building costs. The lowest active seat breaks ties."
  if victory=="prosperity":
   return g.result_note()+" Team race progress includes earned contributions from all original members."
@@ -116,9 +123,119 @@ func values(i):
    if score_column:scores.append(objective_value(r))
    return scores
   1:return [r.land,r.air,r.navy,r.land+r.air+r.navy,r.lost]
-  2:return r.income
+  2:return economy_values(i)
   3:return [g.ERAS[int(r.era)],clock(r.industrial),clock(r.modern),r.researched,"%d / %d"%[r.known,r.possible] if r.has("possible") else r.known]
   _:return [r.pop,r.peak,r.workers,r.buildings,clock(r.end)]
+
+# The new views read frozen recorder rows. Missing legacy values are
+# unknown, not zero; raw numbers stay numeric for sorting.
+static func finite_number(v):
+ return v if (v is int or v is float) and is_finite(v) else null
+
+func resources_or_unknown(value):
+ if value is Array and value.size()==5:return value.map(finite_number)
+ return [null,null,null,null,null]
+
+func civilian(i):
+ var value=rows[i].get("civilian",{})
+ return value if value is Dictionary else {}
+
+func income_total(i):
+ var values=resources_or_unknown(rows[i].get("income"))
+ if values.has(null):return null
+ return values.reduce(func(total,value):return total+value,0.)
+
+func legacy_spend(i):
+ var report=g.state.get("report",[])
+ if report is Array and i<report.size() and report[i] is Dictionary:return finite_number(report[i].get("spent"))
+ return null
+
+func recorded_spend(i):
+ var value=finite_number(civilian(i).get("spent"))
+ return value if value!=null else legacy_spend(i)
+
+func freight_count(i):
+ var data=civilian(i)
+ var assigned=finite_number(data.get("assignedFreight"))
+ var total=finite_number(data.get("freight"))
+ if assigned==null or total==null or assigned<0 or total<assigned or assigned!=floor(assigned) or total!=floor(total):return null
+ return "%d / %d"%[assigned,total]
+
+func economy_values(i):
+ var r=rows[i]
+ var data=civilian(i)
+ match economy_view:
+  1:return [income_total(i),recorded_spend(i),finite_number(r.get("workers")),freight_count(i),finite_number(data.get("civicCredits"))]
+  2:return resources_or_unknown(data.get("stock")) if not data.get("god",false) else resources_or_unknown(null)
+ return resources_or_unknown(r.get("income"))
+
+func data_columns():
+ if tab==2 and economy_view==1:return ACCOUNT_COLUMNS.duplicate()
+ return COLUMNS[tab].duplicate()
+
+func economy_note():
+ if economy_view==1:return "Income totals credited resource units, not Money or profit. Net spent is recorded costs after refunds, excluding gifts and market trades. Workforce, freight jobs and civic credits are at exit."
+ if economy_view==2:return "Balances at each commander's own exit, before assets are cleared. Not a common end-time snapshot. God-mode artificial reserves and unrecorded legacy data are unavailable."
+ return NOTES[2]
+
+func market_readout():
+ var data=g.state.results.get("marketLots",{})
+ if not data is Dictionary:return {}
+ var bought=data.get("bought",[])
+ var sold=data.get("sold",[])
+ var lot=finite_number(data.get("lot"))
+ if not bought is Array or not sold is Array or bought.size()!=4 or sold.size()!=4 or lot==null or lot<=0 or lot!=floor(lot):return {}
+ if bought.any(func(v):return finite_number(v)==null or v<0 or v!=floor(v)) or sold.any(func(v):return finite_number(v)==null or v<0 or v!=floor(v)):return {}
+ var total_b=bought.reduce(func(a,b):return a+b,0)
+ var total_s=sold.reduce(func(a,b):return a+b,0)
+ var details=[]
+ for i in 4:details.append("%s: %d bought / %d sold"%[COMMODITIES[i],bought[i],sold[i]])
+ return {"text":"All markets: %d bought · %d sold (%d-unit lots)"%[total_b,total_s,lot],
+  "tip":"Match-wide totals across all seats, not per player. "+"; ".join(details)+"."}
+
+func select_economy(view):
+ g.set_meta("results_economy_view",view)
+ g.show_results(2)
+
+func economy_toolbar(area):
+ var x=area.position.x
+ var y=area.position.y
+ for i in ECONOMY_VIEWS.size():
+  var b=g.button(ECONOMY_VIEWS[i],x+i*112,y,106,25,select_economy.bind(i),economy_view==i)
+  b.add_theme_font_size_override("font_size",13)
+  b.tooltip_text=["Recorded income by resource","Credited resources, recorded spending and services at exit","Actual resource balances frozen at each seat's exit"][i]
+ var market=market_readout()
+ var label=cell(market.get("text","Match-wide market totals unavailable"),x+348,y,area.size.x-348,25,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,12)
+ label.mouse_filter=Control.MOUSE_FILTER_STOP
+ label.tooltip_text=market.get("tip","Older match data did not include final market activity.")
+ return Rect2(area.position+Vector2(0,30),area.size-Vector2(0,30))
+
+func economy_tooltip(i,j,value):
+ var data=civilian(i)
+ var amount=str(value)
+ if economy_view==2:
+  if data.get("god",false):return "Artificial God-mode reserves are omitted."
+  if value==null:return "Exit stockpile was not recorded in this older match."
+  return COMMODITIES[j]+": "+amount+" at this commander's exit, before the defeat sweep."
+ if economy_view==1:
+  match j:
+   0:return "Total recorded resource units credited: "+amount+". Includes civic relief; not Money or profit." if value!=null else "Recorded income unavailable."
+   1:
+    if value==null:return "Recorded spending unavailable."
+    var basis="Net recorded project and production costs: "+amount+". After refunds; market exchanges and transfers excluded."
+    return basis if finite_number(data.get("spent"))!=null else basis+" Legacy final match record; no frozen exit snapshot."
+   2:return "Surviving workers at this commander's exit, including passengers."
+   3:return "Assigned freight jobs / surviving trucks and container vessels at exit (including blocked or recalled routes). Not completed trips or freight earnings." if value!=null else "Freight state at exit was not recorded."
+   4:
+    if value==null:return "Civic state at exit was not recorded."
+    var homes=finite_number(data.get("residential"))
+    var exchange=finite_number(data.get("exchange"))
+    var wings=" Completed wings: %d residential, %d exchange."%[homes,exchange] if homes!=null and exchange!=null else ""
+    return "Unspent civic credits at exit, not total earned or used."+wings
+ if value==null:return "Recorded "+COMMODITIES[j]+" income unavailable."
+ if j==2:return "Recorded Steel: "+amount+". Includes returned freight deliveries; freight income is not separately recorded."
+ if j==4:return "Recorded Money: "+amount+". Includes taxes and exchange commissions, not market sales."
+ return "Recorded "+COMMODITIES[j]+": "+amount+" credited by exit; not starting resources or transfers."
 
 func commander(i):
  var team=int(g.session.players[i].team)
@@ -134,6 +251,7 @@ func build(game):
  g=game
  rows=g.state.results.rows
  tab=g.results_tab
+ economy_view=clampi(int(g.get_meta("results_economy_view",0)),0,ECONOMY_VIEWS.size()-1)
  g.mount(self,0,0,g.size.x,g.size.y)
  var extent=(g.size-Vector2(64,48)).min(Vector2(1340,820))
  frame=Rect2((g.size-extent)*.5,extent)
@@ -144,7 +262,7 @@ func build(game):
  title.add_theme_font_override("font",g.SERIF)
  victory=g.session.get("victory","conquest")
  score_column=OBJECTIVE_COLUMNS.get(victory,"")
- if victory=="time" and deadline_note(g):score_column="Side value"
+ if deadline_note(g):score_column="Side value"
  var objective=g.result_objective()
  cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
  var span=(width+6)/TABS.size()
@@ -152,9 +270,9 @@ func build(game):
   g.button(TABS[j],x+j*span,y+64,span-6,39,g.show_results.bind(j),j==tab)
  var area=Rect2(x,y+122,width,extent.y-216)
  if tab==5:timeline(area)
- else:table(area)
+ else:table(economy_toolbar(area) if tab==2 else area)
  var bottom=frame.end.y-66
- var note=cell(score_note() if tab==0 else NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
+ var note=cell(score_note() if tab==0 else economy_note() if tab==2 else NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  g.button("Battlefield",x+width-310,bottom,146,40,g.show_results.bind(-1)).tooltip_text="Return to the map   ·   Esc"
  g.button("Leave match",x+width-154,bottom,154,40,g.end_match,true)
@@ -163,7 +281,7 @@ func build(game):
 # timeline, player palettes, team victory and exported standings all use
 # the original seat indices. Sort choices are local UI preferences per tab.
 func column_names():
- var names=["Commander","Nation"]+COLUMNS[tab]
+ var names=["Commander","Nation"]+data_columns()
  if tab==0 and score_column:names.append(score_column)
  return names
 
@@ -195,8 +313,11 @@ func sort_value(i,column):
     "In service":return r.land+r.air+r.navy
     "Lost":return r.lost
   2:
-   var index=COLUMNS[2].find(column)
-   if index>=0:return r.income[index]
+   var index=data_columns().find(column)
+   if index>=0:
+    if economy_view==1 and index==3:
+     return finite_number(civilian(i).get("assignedFreight")) if freight_count(i)!=null else null
+    return economy_values(i)[index]
   3:
    match column:
     "Era":return r.era
@@ -228,10 +349,12 @@ func seat_before(a,b):
  if order==0:return a<b
  return order>0 if sort_descending else order<0
 
+func sort_key():return str(tab)+":"+str(economy_view) if tab==2 and economy_view else str(tab)
+
 func order_rows():
  row_order.clear()
  for i in rows.size():row_order.append(i)
- var preference=g.get_meta("results_sort",{}).get(str(tab),{})
+ var preference=g.get_meta("results_sort",{}).get(sort_key(),{})
  sort_column=preference.get("column","")
  sort_descending=preference.get("descending",false)
  if sort_column in column_names():row_order.sort_custom(seat_before)
@@ -241,11 +364,11 @@ func choose_sort(column):
  var preferences=g.get_meta("results_sort",{}).duplicate()
  var default_direction=sort_default_descending(column)
  if sort_column!=column:
-  preferences[str(tab)]={"column":column,"descending":default_direction}
+  preferences[sort_key()]={"column":column,"descending":default_direction}
  elif sort_descending==default_direction:
-  preferences[str(tab)]={"column":column,"descending":not default_direction}
+  preferences[sort_key()]={"column":column,"descending":not default_direction}
  else:
-  preferences.erase(str(tab))
+  preferences.erase(sort_key())
  g.set_meta("results_sort",preferences)
  g.show_results(tab)
 
@@ -270,13 +393,17 @@ func sort_header(text,x,y,w,h,align=HORIZONTAL_ALIGNMENT_RIGHT):
  b.tooltip_text=text+"  ·  "+action
  if text=="Known / total":b.tooltip_text+=" by known technology count"
  if text in ["2000s","Modern Day","Last active"]:b.tooltip_text+=" by match time"
+ if tab==2 and economy_view==1:
+  var descriptions={"Income":"credited resource units, not profit","Net spent":"recorded payments minus refunds","Workers":"surviving workers at exit","Freight jobs":"assigned / live freight vehicles, sorted by assigned","Civic credits":"unspent credits at exit"}
+  if descriptions.has(text):b.tooltip_text+=" · "+descriptions[text]
+ elif tab==2 and economy_view==2 and text in COMMODITIES:b.tooltip_text+=" · actual balance at own exit"
  sort_headers[text]=b
 
 func table(area):
  var x=area.position.x
  var y=area.position.y
  var step=minf(48.,floor((area.size.y-34.)/rows.size()))
- var columns=COLUMNS[tab]
+ var columns=data_columns()
  if tab==0 and score_column:columns=columns+[score_column]
  var span=(area.size.x-392.)/columns.size()
  order_rows()
@@ -301,11 +428,14 @@ func table(area):
   for j in entries.size():
    var entry=entries[j]
    var left=x+384+j*span
-   var value=entry if entry is String else str(int(entry))
-   var timed=tab==0 and j==5 and victory=="time"
-   var race=tab==0 and j==5 and victory=="prosperity"
+   var value="—" if entry==null else entry if entry is String else side_value(entry) if tab==2 else str(int(entry))
+   var timed=tab==0 and j==5 and score_column=="Side value"
+   var race=tab==0 and j==5 and score_column=="Race %"
    var key=timed or race or (tab==0 and j in [0,3])
    var label=cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
+   if tab==2:
+    label.mouse_filter=Control.MOUSE_FILTER_STOP
+    label.tooltip_text=economy_tooltip(i,j,entry)
    if timed:
     label.mouse_filter=Control.MOUSE_FILTER_STOP
     label.tooltip_text="Out before scoring at the time limit."
@@ -336,9 +466,18 @@ func sample_objective(sample):
  if victory=="time" and g.session.get("limit",0)>0:
   var left=ceili(maxf(0,g.session.limit-tick)/10.)
   return "Time limit   ·   %d:%02d left"%[int(left/60),left%60]
- if sample.size()<=rows.size()+1:return ""
+ var secondary=int(g.session.get("secondaryLimit",0))
+ var countdown=""
+ if secondary>0:
+  if tick>=secondary and deadline_note(g):return "Secondary deadline · assets scored"
+  var left=ceili(maxf(0,secondary-tick)/10.)
+  countdown="Deadline %d:%02d"%[int(left/60),left%60]
+ if sample.size()<=rows.size()+1:return countdown
  var status=sample.back()
- if victory=="prosperity":return "Race lead   ·   Seat %d   ·   %d%%"%[int(status.leader)+1,int(status.percent)] if status.leader>=0 else "No surviving side"
+ if victory=="prosperity":
+  if countdown:
+   return ("Race %d%% · "%int(status.percent) if status.leader>=0 else "")+countdown
+  return "Race lead   ·   Seat %d   ·   %d%%"%[int(status.leader)+1,int(status.percent)] if status.leader>=0 else "No surviving side"
  if victory=="hill":
   var side=int(status.side)
   var owner="Neutral" if side<0 else "Team %d"%(side-100) if side>=100 else "Seat %d"%(side+1)

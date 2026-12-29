@@ -4,8 +4,8 @@
 // twelve) gets a ring of starts spaced evenly by angle, each moved to the
 // best nearby land, with shared features copied to every gap of the ring.
 import {islandMap,islandStarts,islandHeight,TEAM_ISLANDS} from './islands.mjs'
-export const RIVER_VALLEY=12
-export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate','temperate']
+export const RIVER_VALLEY=12, ALPINE_PASS=13
+export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate']
 // A map size is the edge of the square battlefield in tiles. The land, the
 // starts, the shared features and the sea around them all scale with it, so
 // a small map is a small battlefield and not a small island on a large sea.
@@ -15,6 +15,7 @@ export const edges=[184,224,264,312,376,448]
 const BASE=208
 export const scales=edges.map(n=>n/BASE)
 export const desert=map=>biomes[map]==='desert'
+export const pine=map=>map===1||map===ALPINE_PASS
 // Starting stock multipliers for Low, Standard, High and Very high.
 export const plenty=[.5,1,2,4]
 export const MAX_SEATS=12,MAX_TEAMS=6
@@ -152,6 +153,73 @@ export function quarters(x,y,mid){
  return out
 }
 
+// Alpine Pass has four quarter-symmetric broken ridge arcs enclosing a broad
+// central plateau. Four radial openings remain intentionally clear. The
+// secondary shoulders appear only where every rotated copy has a city apron.
+// Use exactly the same integer cliff cells in preview and World; neither the
+// ridges nor their cosmetic relief changes the terrain height field.
+export function alpinePlan(room,bases,n=mapEdge(room)){
+ const mid=n/2,s=scaleOf(room),rand=random((room.seed|0)^0x6a17e6)
+ const angle=rand()*Math.PI/2
+ const half=(20+rand()*2)*Math.PI/180,bend=2.2+rand()*1.8
+ const make=(radius,span,turn=0)=>{
+  const cells=[],seen=new Map()
+  const add=(x,y)=>{
+   const j=y*n+x
+   if(seen.has(j)){
+    // Sampling a shallow curve can backtrack one tile after rounding.
+    // Erase that tiny loop rather than leave a duplicate or a gap.
+    const at=seen.get(j)
+    while(cells.length>at+1){const [a,b]=cells.pop();seen.delete(b*n+a)}
+    return
+   }
+   seen.set(j,cells.length);cells.push([x,y])
+  }
+  let px,py
+  for(let i=0;i<=Math.ceil(radius*s*span*8);i++){
+   const t=i/Math.ceil(radius*s*span*8)*2-1,a=angle+turn+t*span
+   const r=(radius+bend*Math.sin(t*Math.PI*.8))*s
+   const x=Math.floor(mid+Math.cos(a)*r),y=Math.floor(mid+Math.sin(a)*r)
+   if(px===undefined){px=x;py=y;add(x,y);continue}
+   // Adjacent cardinal cells make a continuous actual barrier, not a
+   // visually connected diagonal that would allow an unintended gap.
+   while(px!==x||py!==y){
+    if(px!==x){px+=Math.sign(x-px);add(px,py)}
+    if(py!==y){py+=Math.sign(y-py);add(px,py)}
+   }
+  }
+  return cells
+ }
+ const rotate=([x,y],k)=>{
+  for(let j=0;j<k;j++)[x,y]=[n-1-y,x]
+  return [x+.5,y+.5]
+ }
+ const copies=cells=>Array.from({length:4},(_,k)=>cells.map(p=>rotate(p,k)))
+ const safe=runs=>runs.every(run=>run.every(([x,y])=>x>4&&y>4&&x<n-4&&y<n-4&&bases.every(([a,b])=>Math.hypot(x-a-.5,y-b-.5)>=28)))
+ const ridges=copies(make(34,half))
+ // On the crowded Small battlefield only the main arcs are needed. The
+ // optional longer outer contours never cut across an opening city's land.
+ const shoulders=copies(make(61,half*.66))
+ const outer=safe(shoulders)
+ if(outer)ridges.push(...shoulders)
+ if(!safe(ridges))throw Error('Alpine start apron is not clear')
+ return {ridges,angle,scale:s,outer}
+}
+// Keep a generous central strip of each pass clear of map obstacles. The
+// optional outer shoulders have matching gaps, but retain their nearby
+// starting patches. pad reserves the whole footprint of an outlying well.
+export function alpinePassClear(plan,x,y,n,pad=0){
+ if(!plan)return false
+ const u=x-n/2,v=y-n/2,r=Math.hypot(u,v),s=plan.scale
+ if(r<24*s-pad||r>45*s+pad)return false
+ const width=Math.max(8,9*s)+pad
+ for(let k=0;k<4;k++){
+  const a=plan.angle+Math.PI/4+k*Math.PI/2
+  if(u*Math.cos(a)+v*Math.sin(a)>0&&Math.abs(u*Math.sin(a)-v*Math.cos(a))<=width)return true
+ }
+ return false
+}
+
 // Desert features for one seat, in map coordinates. In the original
 // layouts base 0 sits at the top left and the plan is copied to the other
 // three quarters. On a ring every seat gets its own copy, and the shared
@@ -263,6 +331,15 @@ export function terrainAt(room,x,y,mid,bases,plan){
    const ford=Math.max(10.5*s-Math.abs(fordV),8.5*s-Math.abs(Math.abs(fordV)-60*s))
    d=Math.min(d,Math.max(channel,ford))
   }
+  // Alpine Pass keeps the enormous highland landmass intact, with four
+  // shallow tarns near its far corners. Ridges are separate existing cliff
+  // obstacles (alpinePlan), never new collision or elevation rules.
+  if(room.map===ALPINE_PASS){
+   const a=(Math.abs(u)+Math.abs(v))*Math.SQRT1_2,b=Math.abs(Math.abs(u)-Math.abs(v))*Math.SQRT1_2
+   const variation=(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
+   d=100*s-Math.pow(Math.abs(u)**8+Math.abs(v)**8,1/8)+.8*Math.cos(u/((7+variation*2)*s))*Math.cos(v/((7+variation*2)*s))
+   d=Math.min(d,Math.max(Math.hypot((a-(116+variation)*s)/1.35,b)-5.1*s,-1.4))
+  }
   // Fourfold symmetry gives the two- and four-player starts equal access.
   if(room.map===8)d=Math.min(d,Math.hypot(Math.abs(u)-24*s,Math.abs(v)-24*s)-12*s+Math.cos(u*.31)*Math.cos(v*.31))
   if(room.map===9)d=Math.min(d,Math.max(Math.abs(Math.hypot(u,v)-34*s)-6*s,7*s-Math.min(Math.abs(u),Math.abs(v))))
@@ -271,7 +348,7 @@ export function terrainAt(room,x,y,mid,bases,plan){
   if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23*s+1.7*Math.cos(u*.5))
  }
  for(const [a,b] of bases)d=Math.max(d,17-Math.hypot(x-a,y-b))
- return room.map===RIVER_VALLEY?Math.fround(d):d
+ return room.map===RIVER_VALLEY||room.map===ALPINE_PASS?Math.fround(d):d
 }
 
 // Place the desert plan in all four quarters with the same cell offsets,

@@ -254,7 +254,10 @@ func draw():
  var r=area()
  d.box(r,Color("0c161cf0"))
  d.border(r,GOLD)
- d.txt("Race lead %d%%"%g.state.prosperity.leaderPercent if g.state.has("prosperity") else "Players",r.position.x+10,r.position.y+19,15,GOLD,150,d.TITLE)
+ var clock=g.desk.secondary_clock()
+ var title="Race lead %d%%"%g.state.prosperity.leaderPercent if g.state.has("prosperity") else "Players"
+ if clock:title="Lead %d%% · %s"%[g.state.prosperity.leaderPercent,clock] if g.state.has("prosperity") else "Deadline "+clock
+ d.txt(title,r.position.x+10,r.position.y+19,13 if clock else 15,GOLD,150,d.TITLE)
  # Always reachable, even when the player table is folded.
  var cinema=Rect2(r.end.x-160,r.position.y+3,129,20)
  var hot_cinema=d.pressable(cinema,["watch","cinematic"],["info","Clean view   ·   F10","Hide match interface for recording. F10 or Esc restores it. C toggles the camera director; [ and ] adjust speed. Shift+1 / Shift+2 visit seats 11 and 12. Ctrl+1–4 save views; Alt+1–4 recall."])
