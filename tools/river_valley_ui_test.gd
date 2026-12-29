@@ -65,7 +65,7 @@ func run():
  check(reordered.ok and reordered.settings.map==0,"Shared River Valley resolves after reorder")
  # Actual share UI restores this selection, not just the stored value.
  g.profile.map=0;g.profile.map_seed="0";g.profile.seatWorkers={};g.profile.seatResources={};g.profile.aiTargets={};g.profile.gatherPace=100;g.profile.secondaryDeadline=0;g.setup_ui()
- click(g,"Presets…");click(g,"Share setup…")
+ click(g,"Presets & share");click(g,"Share setup…")
  g.set_share_text(code);click(g,"Validate code")
  check("River Valley" in g.share_notice and "Seed 731" in g.share_notice and "80,000" in g.share_notice and "150%" in g.share_notice and "30m deadline" in g.share_notice,"Actual validation names River Valley and its seed")
  click(g,"Apply setup")

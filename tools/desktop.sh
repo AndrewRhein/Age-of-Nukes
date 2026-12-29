@@ -112,6 +112,7 @@ godot --headless --script tools/crew_test.gd | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
 45 godot --headless --script tools/match_presets_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
+45 godot --headless --script tools/setup_details_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/river_valley_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
 45 godot --headless --audio-driver Dummy --script tools/room_header_ui_test.gd | ^Pass: | no errors

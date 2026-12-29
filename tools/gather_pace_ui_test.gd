@@ -103,7 +103,7 @@ func run():
  var standard_code=Share.export_code(standard,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
  check(not JSON.parse_string(standard_code).setup.has("gatherPace"),"Ordinary share must omit optional pace field")
  g.profile.gatherPace=50
- g.watching=true;g.setup_ui();click(g,"Presets…");click(g,"Share setup…")
+ g.watching=true;g.setup_ui();click(g,"Presets & share");click(g,"Share setup…")
  g.set_share_text(code);click(g,"Validate code")
  check("Worker gathering 150%" in g.share_notice and g.profile.gatherPace==50,"Validation did not preview rate without mutation")
  click(g,"Apply setup")

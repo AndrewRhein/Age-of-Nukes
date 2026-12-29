@@ -91,7 +91,7 @@ func run():
  g.close_seat(11);g.set_count(12)
  check(g.profile.aiTargets==retained and g.profile.seats[11].color==0,"Removing and reopening seat retains target")
  # Actual export/import controls restore exact targets, seed, and mode.
- g.setup_ui();click(g,"Presets…");click(g,"Share setup…")
+ g.setup_ui();click(g,"Presets & share");click(g,"Share setup…")
  g.set_share_text(code);click(g,"Validate code");click(g,"Apply setup")
  check(g.page=="setup" and g.viewer() and g.profile.aiTargets==saved and g.profile.map_seed=="0" and g.profile.name=="Local commander","Actual shared setup restores targets and seed, preserves identity")
  g.start_setup()

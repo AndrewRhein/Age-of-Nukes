@@ -815,6 +815,7 @@ func resize():
  if page=="home":home()
  elif page=="setup":setup_ui()
  elif page=="presets":presets_ui()
+ elif page=="preset_details":preset_details_ui()
  elif page=="share_setup":share_setup_ui()
  elif page=="handicaps":handicaps_ui()
  elif page=="options":options_ui()
@@ -1316,6 +1317,70 @@ func setup_handicap_summary(saved):
  if targets:parts.append("%d AI targets"%targets)
  return " · "+" · ".join(parts) if parts else " · Handicaps saved for inactive seats"
 
+# Inspect the portable setup without mutating the current match or profile.
+func setup_overview(saved):
+ return "%s · %s · %s · %d players · %s"%[MODES[saved.mode],setup_rule_summary(saved),db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]+setup_handicap_summary(saved)
+
+func setup_details_text(saved,missing):
+ var lines=[setup_overview(saved),
+  "Saved choices: %s map · %s difficulty · %s resources · %s · %d population"%[SIZES[saved.size],LEVELS[saved.level],PLENTY[saved.resources],ERAS[saved.era],POPS[saved.pop]],
+  "%s visibility · %s speed · God mode %s (subject to match restrictions)"%[REVEAL[saved.reveal],SPEEDS[saved.speed],"On" if saved.god else "Off"]]
+ if watching and saved.mode in [2,4]:lines.append("Watch uses Standard mode for this saved opening.")
+ if not missing.is_empty():
+  lines.append("WARNING — Missing map/nation uses default. Unavailable installed content:")
+  var names=[]
+  for value in missing:
+   var item=str(value).replace("\n"," ").replace("\r"," ").left(128)
+   if not names.has(item):names.append(item)
+  for item in names:lines.append("• "+item)
+ lines.append("Seat settings (saved values; fixed modes may ignore overrides)")
+ for i in int(saved.count):
+  var seat=saved.seats[i]
+  var color=str(seat.color)
+  var nation=str(db.nations[seat.civ][0]).left(128)
+  var role="You" if i==0 and not watching else "AI"
+  var amount=SeatResources.percent(saved.seatResources.get(color,100))
+  var workers=SeatWorkers.target(saved.get("seatWorkers",{}).get(color,0))
+  var aim=SeatAiTargets.target(saved.get("aiTargets",{}).get(color,0))
+  var team="FFA" if not seat.team else "Team "+str(seat.team)
+  var line="%d · %s · %s · %s · %s"%[i+1,role,nation,COLOR_NAMES[seat.color],team]
+  if amount!=100:line+=" · Supplies %d%%"%amount
+  if workers:line+=" · %d starting workers"%workers
+  if aim:line+=" · AI target %d%s"%[aim," (ignored in Solo)" if role=="You" else ""]
+  lines.append(line)
+ return "\n".join(lines)
+
+func bounded_setup_details(text,x,y,w,h):
+ var box=mount(TextEdit.new(),x,y,w,h)
+ box.editable=false
+ box.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+ box.focus_mode=Control.FOCUS_ALL
+ box.text=text
+ return box
+
+var preset_detail_slot=-1
+var preset_detail_box:TextEdit
+func open_preset_details(i):
+ if page!="presets" or i<0 or i>=match_presets.size() or match_presets[i]==null:return
+ preset_detail_slot=i
+ preset_details_ui()
+
+func preset_details_ui():
+ if preset_detail_slot<0 or preset_detail_slot>=match_presets.size() or match_presets[preset_detail_slot]==null:
+  presets_ui();return
+ page="preset_details"
+ clear()
+ var x=size.x*.5-406
+ var y=size.y*.5-244
+ var slot=match_presets[preset_detail_slot]
+ var restored=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ heading("Preset details",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label(slot.name,x+26,y+55,760,32,18,GOLD)
+ label("Review the saved match and seat settings. Nothing changes until you Load." if restored.missing.is_empty() else "Missing map/nation uses default. Review the warning and seat choices before Load.",x+26,y+88,760,26,14,FADE if restored.missing.is_empty() else GOLD)
+ preset_detail_box=bounded_setup_details(setup_details_text(restored.settings,restored.missing),x+26,y+125,760,278)
+ button("Back to presets",x+26,y+425,180,44,presets_ui)
+ menu_button("Load preset",x+526,y+422,260,48,preset_load.bind(preset_detail_slot))
+
 func presets_ui():
  page="presets"
  clear()
@@ -1328,8 +1393,10 @@ func presets_ui():
   var slot=match_presets[i]
   var row=y+113+i*44
   label(str(i+1),x+26,row,24,32,15,GOLD)
-  var name_box=edit(slot.name if slot!=null else "",x+52,row,260,MatchPresets.NAME_LIMIT,32)
+  var name_box=edit(slot.name if slot!=null else "",x+52,row,190,MatchPresets.NAME_LIMIT,32)
   name_box.placeholder_text="Empty slot"
+  var detail_button=button("Details",x+250,row,70,32,open_preset_details.bind(i))
+  detail_button.disabled=slot==null
   var load_button=button("Load",x+326,row,100,32,preset_load.bind(i))
   load_button.disabled=slot==null
   var save_button=button("Replace" if slot!=null else "Save new",x+434,row,110,32,func():preset_save(i,name_box.text))
@@ -1340,7 +1407,7 @@ func presets_ui():
   delete_button.disabled=slot==null
   if slot!=null:
    var saved=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps).settings
-   load_button.tooltip_text="%s · %s · %s · %d players · %s"%[MODES[saved.mode],setup_rule_summary(saved),db.maps[saved.map],saved.count,"Random seed" if saved.map_seed=="" else "Seed "+saved.map_seed]+setup_handicap_summary(saved)
+   load_button.tooltip_text=setup_overview(saved)
  label(presets_notice,x+26,y+391,760,24,14,GOLD)
  button("Share setup…",x+26,y+434,186,36,open_setup_share).tooltip_text="Copy this local setup or validate a pasted setup code."
  menu_button("Back to setup",size.x*.5-140,y+425,280,48,setup_ui)
@@ -1354,6 +1421,7 @@ var share_checked_text=""
 var share_box:TextEdit
 var share_apply:Button
 var share_feedback:Label
+var share_detail:TextEdit
 func open_setup_share():
  if page!="presets":return
  share_text=""
@@ -1362,10 +1430,23 @@ func open_setup_share():
  share_checked_text=""
  share_setup_ui()
 
+func refresh_share_summary():
+ var valid=share_validated.get("ok",false)
+ if is_instance_valid(share_feedback):
+  if valid:
+   var saved=share_validated.settings
+   var warning=" • Missing map/nation uses default" if not share_validated.missing.is_empty() else ""
+   if watching and saved.mode in [2,4]:warning+=" • Watch uses Standard mode"
+   share_feedback.text="Validated — ready to apply"+warning+"\n"+setup_rule_summary(saved)+" · %d players"%saved.count
+  else:share_feedback.text=share_notice
+ if is_instance_valid(share_detail):
+  share_detail.text=setup_details_text(share_validated.settings,share_validated.missing) if valid else ""
+  share_detail.scroll_vertical=0
+ if is_instance_valid(share_apply):share_apply.disabled=not valid
+
 func share_feedback_update(message):
  share_notice=message
- if is_instance_valid(share_feedback):share_feedback.text=message
- if is_instance_valid(share_apply):share_apply.disabled=not share_validated.get("ok",false)
+ refresh_share_summary()
 
 func share_changed():
  if not is_instance_valid(share_box):return
@@ -1402,7 +1483,7 @@ func validate_setup_share():
   return
  share_checked_text=share_text
  var data=share_validated.settings
- var summary="%s · %s · %s · %d players · %s"%[MODES[data.mode],setup_rule_summary(data),db.maps[data.map],data.count,"Random seed" if data.map_seed=="" else "Seed "+data.map_seed]+setup_handicap_summary(data)
+ var summary=setup_overview(data)
  if not share_validated.missing.is_empty():summary+=" · Missing map/nation uses default"
  if watching and data.mode in [2,4]:summary+=" · Watch uses Standard mode"
  share_feedback_update(summary+" — ready to apply.")
@@ -1432,20 +1513,23 @@ func share_setup_ui():
  heading("Share a match setup",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
  label("Copy the current match setup, or paste a shared code below.",x+26,y+55,760,24,14,FADE)
  label("Local setup only; commander identity, display options and installed art are not included.",x+26,y+79,760,24,13,FADE)
- share_box=mount(TextEdit.new(),x+26,y+112,760,235)
+ share_box=mount(TextEdit.new(),x+26,y+112,760,180)
  share_box.focus_mode=Control.FOCUS_ALL
  share_box.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
  share_box.text=share_text
  share_box.placeholder_text="Paste an Age of Nukes setup code here."
  share_box.text_changed.connect(share_changed)
- button("Copy current",x+26,y+360,144,34,copy_current_setup)
- button("Paste code",x+178,y+360,136,34,paste_setup)
- button("Validate code",x+322,y+360,150,34,validate_setup_share)
- share_apply=button("Apply setup",x+480,y+360,144,34,apply_setup_share,true)
- button("Back",x+632,y+360,154,34,presets_ui)
+ button("Copy current",x+26,y+303,144,34,copy_current_setup)
+ button("Paste code",x+178,y+303,136,34,paste_setup)
+ button("Validate code",x+322,y+303,150,34,validate_setup_share)
+ share_apply=button("Apply setup",x+480,y+303,144,34,apply_setup_share,true)
+ button("Back",x+632,y+303,154,34,presets_ui)
  share_apply.disabled=not share_validated.get("ok",false)
- share_feedback=label(share_notice,x+26,y+405,760,58,14,GOLD)
+ share_feedback=label("",x+26,y+345,760,46,14,GOLD)
  share_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ share_detail=bounded_setup_details("",x+26,y+398,760,86)
+ share_detail.placeholder_text="Validated setup details and warnings appear here. Scroll to review all seats."
+ refresh_share_summary()
 
 func home():
  if civs_waiting:
@@ -1681,11 +1765,11 @@ func setup_ui():
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
- button("Presets…",26,by+8,110,36,open_presets).tooltip_text="Save or load a local match setup."
- if problem!="" or status!="":label(problem if problem!="" else status,146,by+12,size.x-766,28,14,GOLD)
- elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",146,by+12,size.x-766,28,14,FADE)
+ button("Presets & share",26,by+8,136,36,open_presets).tooltip_text="Save, inspect, load or share a local match setup."
+ if problem!="" or status!="":label(problem if problem!="" else status,172,by+12,size.x-792,28,14,GOLD)
+ elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",172,by+12,size.x-792,28,14,FADE)
  else:
-  own_bonuses=label("",146,by-2,size.x-766,56,13,FADE)
+  own_bonuses=label("",172,by-2,size.x-792,56,13,FADE)
   own_bonuses.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   own_bonuses.clip_text=true
   show_bonuses()
@@ -3429,6 +3513,9 @@ func _unhandled_input(e):
  # the finder, never to hotkeys, control groups, chat or field commands.
  if page=="game" and desk.page=="build" and e is InputEventKey:
   if e.pressed and not e.echo:desk.key(e)
+  return
+ if page=="preset_details":
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
   return
  if page=="share_setup":
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()

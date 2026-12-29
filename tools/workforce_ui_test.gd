@@ -81,7 +81,7 @@ func run():
  var retained=g.profile.seatWorkers.duplicate(true)
  g.close_seat(11);g.set_count(12)
  check(g.profile.seatWorkers==retained and g.profile.seats[11].color==0,"Removing and reopening seat retains workforce")
- g.setup_ui();click(g,"Presets…");click(g,"Share setup…")
+ g.setup_ui();click(g,"Presets & share");click(g,"Share setup…")
  g.set_share_text(code);click(g,"Validate code");click(g,"Apply setup")
  check(g.page=="setup" and g.viewer() and g.profile.seatWorkers==saved and g.profile.map_seed=="0" and g.profile.name=="Local commander","Actual shared setup restores workforce and seed")
  g.start_setup()

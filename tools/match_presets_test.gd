@@ -77,7 +77,7 @@ func run():
  g.setup_ui()
  var saved=g.profile.duplicate(true)
  g.map_seed_edit.text="0000000000"
- find(g,"Presets…").pressed.emit()
+ find(g,"Presets & share").pressed.emit()
  check(g.page=="presets" and inputs(g).size()==6,"Real setup opens six named slots")
  for c in g.ui.get_children():check(Rect2(Vector2.ZERO,g.size).encloses(Rect2(c.position,c.size)),"Preset UI outside 1024x600: "+str(c.position))
  inputs(g)[2].text="  City night  "
@@ -98,7 +98,7 @@ func run():
  check(packet.op=="solo" and packet.map==saved.map and packet.count==12 and packet.seats==saved.seats and packet.pop==g.POPS[10] and packet.god and packet.name=="Another Name" and packet.seed==0,"Restored launch options reach actual engine packet")
  g.setup_ui()
  # Rename does not replace the stored setup; replacement is explicit.
- find(g,"Presets…").pressed.emit()
+ find(g,"Presets & share").pressed.emit()
  var untouched=g.match_presets[2].setup.duplicate(true)
  inputs(g)[2].text="A new name"
  find(g,"Rename",2).pressed.emit()
@@ -124,7 +124,7 @@ func run():
  g.start_setup()
  check(g.messages.back().seed==g.random_map_seed and g.messages.back().seed>=0,"Random preset launch uses same chosen seed")
  g.setup_ui()
- find(g,"Presets…").pressed.emit()
+ find(g,"Presets & share").pressed.emit()
  find(g,"Delete",2).pressed.emit()
  check(g.match_presets[2]==null,"Explicit deletion")
  # Name references survive nations and maps moving, and absent custom nations
@@ -140,8 +140,8 @@ func run():
  g.db.erase("civ_keys")
  find(g,"Back to setup").pressed.emit()
  g.watching=true;g.setup_ui()
- check(find(g,"Presets…")!=null and g.viewer(),"Presets available for local spectator setup")
- find(g,"Presets…").pressed.emit()
+ check(find(g,"Presets & share")!=null and g.viewer(),"Presets available for local spectator setup")
+ find(g,"Presets & share").pressed.emit()
  find(g,"Save new").pressed.emit()
  check(g.match_presets[0]!=null and g.watching,"Saving in watch preserves mode")
  var esc=InputEventKey.new();esc.keycode=KEY_ESCAPE;esc.pressed=true
@@ -153,7 +153,7 @@ func run():
  g.profile.mode=0;g.profile.victory=g.PROSPERITY;g.profile.minutes=3;g.profile.map_seed="314159";g.profile.god=true
  g.setup_ui()
  check(pick(g,"5,000 points").selected==3 and pick(g,"Off").disabled and pick(g,"Off").selected==0,"Prosperity goal and cheat control")
- find(g,"Presets…").pressed.emit()
+ find(g,"Presets & share").pressed.emit()
  inputs(g)[1].text="Economic race"
  find(g,"Save new").pressed.emit()
  check(g.match_presets[1].setup.victory==3 and g.match_presets[1].setup.minutes==3 and g.match_presets[1].setup.map_seed=="314159","Saved race goal/seed")
@@ -174,7 +174,7 @@ func run():
  g.profile.mode=g.REGICIDE;g.profile.victory=g.PROSPERITY
  g.setup_ui()
  check(pick(g,"Regicide").disabled and pick(g,"15 minutes").disabled,"Special mode overrides race")
- find(g,"Presets…").pressed.emit()
+ find(g,"Presets & share").pressed.emit()
  inputs(g)[2].text="Special mode"
  find(g,"Save new").pressed.emit()
  g.profile.mode=0;g.profile.victory=0;g.profile.minutes=0
