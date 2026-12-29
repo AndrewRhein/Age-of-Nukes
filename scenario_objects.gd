@@ -136,7 +136,7 @@ func _ensure_ui():
  for title in ["0°","90°","180°","270°"]:rotation_picker.add_item(title)
  rotation_picker.tooltip_text="Quarter turns of this authored object's existing map footprint; the editor validates the chosen location."
  rotation_picker.item_selected.connect(func(i):
-  if not updating and _v4() and i>=0 and i<=3:
+  if not updating and _v4() and rotation_row.visible and not rotation_picker.disabled and i>=0 and i<=3:
    selected_turn=i
    _refresh_details())
  rotation_row.hide()
