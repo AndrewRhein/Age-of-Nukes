@@ -79,6 +79,8 @@ node tools/scenario_transactions_test.mjs
 node tools/scenario_transactions_bridge_test.mjs
 node tools/scenario_templates_test.mjs
 node tools/scenario_templates_bridge_test.mjs
+node tools/scenario_lint_test.mjs
+node tools/scenario_lint_bridge_test.mjs
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
@@ -159,6 +161,8 @@ godot --headless --script tools/crew_test.gd | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_playtest_return_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_v2_tcp_qa.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/scenario_playability_ui_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_playability_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_v3_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_v4_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_room_tcp_qa.gd | ^Pass: | no errors
