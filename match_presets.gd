@@ -2,6 +2,7 @@ extends RefCounted
 # Local presets contain only match options, not identity, presentation or
 # multiplayer state. Name references survive reordering installed nations.
 const MapSeed=preload("res://map_seed.gd")
+const SeatResources=preload("res://seat_resources.gd")
 const SLOT_COUNT=6
 const NAME_LIMIT=32
 const KEYS=["map","count","civ","mode","size","level","resources","era","pop","victory","minutes","reveal","speed"]
@@ -17,6 +18,7 @@ static func normalize(source,defaults,limits):
  settings.god=cheat if cheat is bool else false
  # Explicit zero remains "0"; legacy or invalid values remain random.
  settings.map_seed=MapSeed.normalized(data.get("map_seed",""))
+ settings.seatResources=SeatResources.normalized(data.get("seatResources",{}))
  var seats=data.get("seats",[])
  if not seats is Array:seats=[]
  settings.seats=[]

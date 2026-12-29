@@ -60,6 +60,7 @@ func run():
  g.profile.reveal=1
  g.profile.speed=1
  g.profile.map_seed="0"
+ g.profile.seatResources={"0":25,"11":400}
  g.ensure_seats()
  for i in 12:g.profile.seats[i].team=i%6+1
  g.profile.seats[3].civ=0
@@ -69,7 +70,7 @@ func run():
  check("Private commander" not in code and "snow" not in code and "high_contrast" not in code,"Personal identity or preferences exported")
  var valid=decode(g,code)
  check(valid.ok and valid.missing.is_empty(),"Valid code must decode")
- for k in Presets.KEYS+["god","seats","map_seed"]:check(valid.settings[k]==original[k],"Roundtrip setting: "+k)
+ for k in Presets.KEYS+["god","seats","map_seed","seatResources"]:check(valid.settings[k]==original[k],"Roundtrip setting: "+k)
  var packet=JSON.parse_string(code)
  check(packet.version==1 and packet.setup.civ_name=="custom:custom-c" and packet.setup.seats[0].nation_name=="custom:custom-c","Stable custom identity and version")
  check(not decode(g,"{not json").ok and not decode(g,"").ok and not decode(g,"x".repeat(Share.MAX_CODE_LENGTH+1)).ok,"Malformed, blank and oversized codes rejected")
@@ -93,8 +94,12 @@ func run():
  copy=packet.duplicate(true);copy.setup.seats[0].nation_name="B";bad(g,copy,"Conflicting host nation rejected")
  copy=packet.duplicate(true);copy.setup.map_name="x".repeat(129);bad(g,copy,"Oversized map reference rejected")
  copy=packet.duplicate(true);copy.setup.seatResources={}
- check(decode(g,JSON.stringify(copy)).ok,"Optional empty starting-resource settings accepted")
- for invalid in [{"01":25},{"12":25},{"0":24},{"0":401},{"0":"50"}]:
+ check(decode(g,JSON.stringify(copy)).ok and decode(g,JSON.stringify(copy)).settings.seatResources=={},"Optional empty starting-resource settings accepted")
+ copy=packet.duplicate(true);copy.setup.erase("seatResources")
+ check(decode(g,JSON.stringify(copy)).ok and decode(g,JSON.stringify(copy)).settings.seatResources=={},"Older code without handicaps defaults to normal")
+ copy=packet.duplicate(true);copy.setup.seatResources={"0":100,"11":400}
+ check(decode(g,JSON.stringify(copy)).settings.seatResources=={"11":400},"Default 100 percent removed from canonical mapping")
+ for invalid in [{"01":25},{"12":25},{"0":24},{"0":401},{"0":"50"},{"0":50.5},{"-1":50},{"0":true}]:
   copy=packet.duplicate(true);copy.setup.seatResources=invalid;bad(g,copy,"Invalid optional starting-resource settings rejected")
  copy=packet.duplicate(true);copy.setup.seatResources={"0":50}
  var handicap=decode(g,JSON.stringify(copy))
@@ -121,7 +126,7 @@ func run():
  # Editing text blocks prior validation and cannot inject commands.
  set_code(g,code)
  press(g,"Validate code")
- check(not find(g,"Apply setup").disabled and g.profile==original and "Prosperity" in g.share_notice and "80,000 points" in g.share_notice,"Validation shows actual race goal without mutation")
+ check(not find(g,"Apply setup").disabled and g.profile==original and "Prosperity" in g.share_notice and "80,000 points" in g.share_notice and "2 active resource handicaps" in g.share_notice,"Validation shows actual race goal without mutation")
  g.share_setup_ui()
  check(g.share_box.text==code and not find(g,"Apply setup").disabled,"Rebuilding the share page preserves validated text")
  set_code(g,"broken")
@@ -136,23 +141,50 @@ func run():
  check(g.messages.size()==sent and g.page=="share_setup","Gameplay shortcuts blocked during editing")
  # A valid import replaces only the setup, not identity/display or watch mode.
  g.profile.name="Other commander"
- g.profile.map=0;g.profile.civ=1;g.profile.count=2;g.profile.map_seed="42"
+ g.profile.map=0;g.profile.civ=1;g.profile.count=2;g.profile.map_seed="42";g.profile.seatResources={"1":300}
  g.watching=true
  set_code(g,code)
  press(g,"Validate code")
  press(g,"Apply setup")
  check(g.page=="setup" and g.viewer() and g.profile.name=="Other commander" and g.high_contrast_health and g.terrain_surface=="snow","Import preserves identity, display and viewer mode")
- for k in Presets.KEYS+["god","seats","map_seed"]:check(g.profile[k]==original[k],"Imported setup "+k)
+ for k in Presets.KEYS+["god","seats","map_seed","seatResources"]:check(g.profile[k]==original[k],"Imported setup "+k)
  check(g.messages.back().op=="preview" and g.messages.back().seed==0 and g.messages.back().map==1 and g.messages.back().count==12,"Imported setup drives actual preview with seed zero")
  g.start_setup()
  var launch=g.messages.back()
- check(launch.op=="solo" and launch.watch and launch.seed==0 and launch.map==1 and launch.count==12 and launch.seats==original.seats and launch.victory=="prosperity" and launch.minutes==90 and not launch.god,"Imported setup drives actual watched race launch with goal and God restriction")
+ check(launch.op=="solo" and launch.watch and launch.seed==0 and launch.map==1 and launch.count==12 and launch.seats==original.seats and launch.victory=="prosperity" and launch.minutes==90 and not launch.god and launch.handicaps==[25,100,100,100,100,100,100,100,100,100,100,400],"Imported setup drives actual watched race launch with goal and God restriction")
  g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
  set_code(g,random_code);press(g,"Validate code");press(g,"Apply setup")
  check(g.profile.map_seed=="" and g.messages.back().seed==g.local_map_seed(),"Random share draws actual fresh preview seed")
  var chosen=g.local_map_seed()
  g.start_setup()
  check(g.messages.back().seed==chosen,"Random share launch uses preview seed")
+ # A special objective code keeps its hidden normal goal but cannot
+ # accidentally present or launch as a Prosperity match.
+ g.watching=false
+ g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
+ var special=packet.duplicate(true)
+ special.setup.mode=g.REGICIDE
+ set_code(g,JSON.stringify(special));press(g,"Validate code")
+ check("Regicide" in g.share_notice and "80,000 points" not in g.share_notice,"Special scenario summary overrides normal goal")
+ press(g,"Apply setup")
+ check(g.profile.mode==g.REGICIDE and g.profile.victory==g.PROSPERITY and g.profile.minutes==4,"Special code preserves hidden normal settings")
+ g.start_setup()
+ check(g.messages.back().mode==g.REGICIDE and g.messages.back().god and g.messages.back().seed==0 and g.messages.back().handicaps[0]==25 and g.messages.back().handicaps[11]==400,"Imported special launch remains special, preserving allowed handicaps and prior God preference")
+ g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
+ special.setup.mode=g.DEATH_MATCH
+ set_code(g,JSON.stringify(special));press(g,"Validate code")
+ check("Handicaps ignored" in g.share_notice,"Fixed-stock mode explains retained but inactive handicaps")
+ press(g,"Apply setup")
+ g.start_setup()
+ check(g.messages.back().mode==g.DEATH_MATCH and not g.messages.back().has("handicaps") and g.profile.seatResources==original.seatResources,"Fixed-stock launch suppresses handicaps without discarding saved values")
+ g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
+ var ordinary=packet.duplicate(true)
+ ordinary.setup.victory=2;ordinary.setup.mode=0;ordinary.setup.erase("seatResources")
+ set_code(g,JSON.stringify(ordinary));press(g,"Validate code")
+ check("90 minutes" in g.share_notice and "Prosperity" not in g.share_notice and "resource handicaps" not in g.share_notice,"Ordinary time code does not show race or inactive resource adjustments")
+ press(g,"Apply setup")
+ g.start_setup()
+ check(g.messages.back().victory=="time" and g.messages.back().god and not g.messages.back().has("handicaps") and g.profile.seatResources.is_empty(),"Legacy share clears prior handicaps and restores ordinary victory")
  g.setup_ui();press(g,"Presets…");press(g,"Share setup…")
  set_code(g,JSON.stringify(copy));press(g,"Validate code")
  check("Missing map/nation" in g.share_notice and not find(g,"Apply setup").disabled,"Missing content warning before explicit apply")

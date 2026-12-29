@@ -1,4 +1,5 @@
 import * as prosperity from './prosperity.mjs'
+import {percent as handicapPercent,localHandicaps} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
 import {mentorDelivery,mentorPulse} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -252,6 +253,8 @@ export class World{
   for(const p of this.players){
    if(room.deathMatch)p.stock.fill(50000)
    else if(more!==1)p.stock=p.stock.map(v=>Math.round(v*more))
+   const handicap=localHandicaps(room)&&Array.isArray(room.handicaps)?handicapPercent(room.handicaps[p.id]):100
+   if(handicap!==100)p.stock=p.stock.map(v=>Math.round(v*handicap/100))
    if(era>p.era){
     setEpoch(p,era)
     for(const u of this.owned)if(u.i===p.id)applyTier(u,p,types[u.k])
