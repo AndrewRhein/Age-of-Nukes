@@ -51,7 +51,14 @@ export function raiseForces(w,p,m,s){
  for(const a of halls)if(n('worker')<(glut?crew*.7:crew)&&!(under&&s.workers.length>16))
   train(a,'worker',n('worker')<(p.era?26:14)?null:m.hold,m.keen&&p.stock[0]>200?1:0)
  // ---- Research, one purchase at a time, once the basics are covered
- if(w.tick>=(m.studyAt||0)&&s.workers.length>=16&&!under)study(w,p,m,s,ready,train,n)
+ if(w.tick>=(m.studyAt||0)&&s.workers.length>=16&&!under){
+  if(m.studyGoal){
+   // The city's reserve is for this purchase, not a second copy of its cost.
+   const k=m.studyGoal,d=types[k]
+   const site=ready.find(a=>a.k===d.facility&&!a.q.length)
+   if(train(site,k,null)){m.studyAt=w.tick+(m.keen?40:90);m.studyGoal=null;m.hold=null}
+  }else study(w,p,m,s,ready,train,n)
+ }
 
  // ---- Eyes and helpers
  const camp=ready.find(a=>a.k==='camp'&&!a.q.length),academy=ready.find(a=>a.k==='academy'&&!a.q.length)

@@ -49,6 +49,24 @@ console.log('Pass: deterministic commanders')
  assert(open(schools[0]))
 }
 
+// An established agricultural economy can invest the exact reserved
+// price in crop rotation rather than waiting for a surplus that recruits
+// consume. No cheaper/free research, no extra supplies, no relaxed test.
+{
+ const w=start({conquest:false,peace:true}),p=w.players[1]
+ p.era=2
+ for(let i=0;i<24;i++)w.add(1,'worker',p.origin.x-6+i%5,p.origin.y-6+Math.floor(i/5))
+ w.recount()
+ const farm=mine(w).find(a=>a.k==='farm')
+ for(const u of mine(w).filter(u=>u.k==='worker').slice(0,12)){u.job='gather';u.resource=0}
+ p.stock=types.agricultureII.cost.slice()
+ w.site=()=>false // No new building lot in this already established test city.
+ w.ai(p)
+ assert(farm.q.some(q=>q.k==='agricultureII'),'AI failed to invest its reserved price in crop rotation')
+ assert(p.stock.every(v=>v===0),'Research must pay its exact ordinary price')
+}
+console.log('Pass: mature-city research reserve uses normal purchase price')
+
 // ---- One long skirmish on each side of a difficulty setting ----------------
 const grown={}
 for(const hard of [false,true]){
