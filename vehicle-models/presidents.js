@@ -113,6 +113,7 @@ function rig(THREE, root){
     arm(1,[.236,1.114,.137],[-.1,-1,.83],[0,1.35,1.45]);
   }
   if(pose==='salute')arm(1,[.14,1.63,.295],[.2,-.2,1],[1.93,0,-.19]);
+  if(style.stance)style.stance(J,arm);
   J.head.scale.set(...style.head);
   J.head.position.y-=.014;
   root.updateMatrixWorld(true);
@@ -125,10 +126,10 @@ function describe(THREE, J){
       local:[r4(g.position.x), r4(g.position.y), r4(g.position.z)],
       quat:[r4(g.quaternion.x), r4(g.quaternion.y), r4(g.quaternion.z), r4(g.quaternion.w)]}; });
 }
-const SKEL = (typeof THREE !== 'undefined') ? describe(THREE, rig(THREE, new THREE.Group())) : [];
+const SKEL = (!style.finish && typeof THREE !== 'undefined') ? describe(THREE, rig(THREE, new THREE.Group())) : [];
 
 return {
-  skeleton: SKEL,
+  ...(style.finish?{}:{skeleton:SKEL}),
   build(K){
   const {THREE, add, cyl, plate, frustum, M, mats} = K;
   const root = K.root;
@@ -189,36 +190,42 @@ return {
   const CH = J.chest;
   A(lathe([[0,-0.10],[0.152,-0.095],[0.162,-0.02],[0.171,0.07],[0.174,0.14],[0.168,0.19],[0.148,0.232],[0.11,0.262],[0.07,0.28],[0,0.286]], 24).scale(0.66, 1, 1), uni, 0, 0, 0, CH);
 
-  const collar=lathe([[.062,.248],[.078,.268],[.072,.312],[.06,.309]],24).scale(.93,1,.89);
-  A(collar,shirt,.004,-.012,0,CH);
-  panel(CH,[[-.023,.111,-.012,.012,.008],[.09,.113,-.05,.05,.009],[.18,.11,-.062,.062,.008],[.258,.084,-.055,.055,.006],[.284,.064,-.047,.047,.007]],shirt);
-  for(const side of [-1,1]){
-    const face=(rows,mat)=>panel(CH,rows.map(([y,x,l,r,d])=>[y,x,side<0?-r:l,side<0?-l:r,d]),mat);
-    face([[-.054,.113,.006,.009],[.045,.116,.018,.068,.004],[.176,.101,.047,.115,.006],[.20,.098,.055,.093,.004],[.215,.094,.057,.069]],lapel);
-    face([[.172,.105,.05,.115,.003],[.205,.097,.054,.11,.002],[.247,.076,.058,.084,.002],[.28,.059,.056,.064]],lapel);
-    face([[.186,.119,.034,.037],[.248,.091,.012,.058,.005],[.287,.074,.024,.047,.003]],shirt);
-    curve(CH,[[.115,-.045,.007*side],[.121,.04,.022*side],[.113,.16,.047*side],[.088,.234,.058*side]],.0015,welt);
-    const flap=A(rbox(.01,.032,.103,.003),lapel,.082,.011,.105*side,SP);
-    flap.rotation.y=-side*.67;
-    A(rbox(.012,.004,.099,.001),shadow,.084,.028,.106*side,SP).rotation.y=-side*.67;
-    curve(H,[[.128,.055,.004*side],[.132,-.008,.009*side],[.123,-.07,.045*side]],.003,shadow);
+  if(!style.plain){
+    const collar=lathe([[.062,.248],[.078,.268],[.072,.312],[.06,.309]],24).scale(.93,1,.89);
+    A(collar,shirt,.004,-.012,0,CH);
+    panel(CH,[[-.023,.111,-.012,.012,.008],[.09,.113,-.05,.05,.009],[.18,.11,-.062,.062,.008],[.258,.084,-.055,.055,.006],[.284,.064,-.047,.047,.007]],shirt);
+    for(const side of [-1,1]){
+      const face=(rows,mat)=>panel(CH,rows.map(([y,x,l,r,d])=>[y,x,side<0?-r:l,side<0?-l:r,d]),mat);
+      face([[-.054,.113,.006,.009],[.045,.116,.018,.068,.004],[.176,.101,.047,.115,.006],[.20,.098,.055,.093,.004],[.215,.094,.057,.069]],lapel);
+      face([[.172,.105,.05,.115,.003],[.205,.097,.054,.11,.002],[.247,.076,.058,.084,.002],[.28,.059,.056,.064]],lapel);
+      face([[.186,.119,.034,.037],[.248,.091,.012,.058,.005],[.287,.074,.024,.047,.003]],shirt);
+      curve(CH,[[.115,-.045,.007*side],[.121,.04,.022*side],[.113,.16,.047*side],[.088,.234,.058*side]],.0015,welt);
+      const flap=A(rbox(.01,.032,.103,.003),lapel,.082,.011,.105*side,SP);
+      flap.rotation.y=-side*.67;
+      A(rbox(.012,.004,.099,.001),shadow,.084,.028,.106*side,SP).rotation.y=-side*.67;
+      curve(H,[[.128,.055,.004*side],[.132,-.008,.009*side],[.123,-.07,.045*side]],.003,shadow);
+    }
   }
-  // Long crimson silk tie, separate knot and dimple.
-  panel(CH,[[-(pose==='point'?.266:.198),.154,0,.001],[-(pose==='point'?.230:.164),.151,-.032,.032,.003],[-.094,.137,-.029,.029,.005],[.11,.133,-.024,.024,.006],[.213,.123,-.012,.012,.004],[.24,.111,-.015,.015,.005]],silk);
-  panel(CH,[[.209,.129,-.013,.013,.004],[.25,.114,-.026,.026,.009],[.263,.1,-.021,.021,.005]],silk);
-  curve(CH,[[.13,.18,0],[.129,.208,-.002],[.131,.213,0]],.0016,tieShade);
-  for(const y of [-.019,.073])A(C(.009,.004,12),shadow,.113,y,.036,SP).rotation.z=Math.PI/2;
-  if(style.stripe)for(let i=0;i<8;i++){
-    const y=.16-.041*i,w=.013+.0015*i,x=.146-.039*y;
-    panel(CH,[[y-.01,x,-w,-w+.003],[y-.004,x,-w,w,.003],[y+.002,x,w-.003,w]],cloth(style.stripe));
+  if(style.tie){
+    // Long crimson silk tie, separate knot and dimple.
+    panel(CH,[[-(pose==='point'?.266:.198),.154,0,.001],[-(pose==='point'?.230:.164),.151,-.032,.032,.003],[-.094,.137,-.029,.029,.005],[.11,.133,-.024,.024,.006],[.213,.123,-.012,.012,.004],[.24,.111,-.015,.015,.005]],silk);
+    panel(CH,[[.209,.129,-.013,.013,.004],[.25,.114,-.026,.026,.009],[.263,.1,-.021,.021,.005]],silk);
+    curve(CH,[[.13,.18,0],[.129,.208,-.002],[.131,.213,0]],.0016,tieShade);
+    for(const y of [-.019,.073])A(C(.009,.004,12),shadow,.113,y,.036,SP).rotation.z=Math.PI/2;
+    if(style.stripe)for(let i=0;i<8;i++){
+      const y=.16-.041*i,w=.013+.0015*i,x=.146-.039*y;
+      panel(CH,[[y-.01,x,-w,-w+.003],[y-.004,x,-w,w,.003],[y+.002,x,w-.003,w]],cloth(style.stripe));
+    }
   }
-  // Enamel flag pin, pocket piping and a folded square.
-  const pin=new THREE.Group();CH.add(pin);pin.position.set(.102,.172,-.078);pin.rotation.y=.55;
-  A(rbox(.005,.020,.029,.001),metal,0,0,0,pin);
-  for(let i=-3;i<=3;i++)A(new THREE.BoxGeometry(.002,.0025,.026),i%2?silk:shirt,.003,i*.0025,0,pin);
-  A(new THREE.BoxGeometry(.002,.01,.012),team,.004,.004,.007,pin);
-  A(rbox(.01,.012,.059,.001),welt,.089,.11,-.103,CH).rotation.y=.6;
-  A(rbox(.007,.014,.052,.002),shirt,.089,.117,-.103,CH).rotation.y=.6;
+  if(!style.finish){
+    // Enamel flag pin, pocket piping and a folded square.
+    const pin=new THREE.Group();CH.add(pin);pin.position.set(.102,.172,-.078);pin.rotation.y=.55;
+    A(rbox(.005,.020,.029,.001),metal,0,0,0,pin);
+    for(let i=-3;i<=3;i++)A(new THREE.BoxGeometry(.002,.0025,.026),i%2?silk:shirt,.003,i*.0025,0,pin);
+    A(new THREE.BoxGeometry(.002,.01,.012),team,.004,.004,.007,pin);
+    A(rbox(.01,.012,.059,.001),welt,.089,.11,-.103,CH).rotation.y=.6;
+    A(rbox(.007,.014,.052,.002),shirt,.089,.117,-.103,CH).rotation.y=.6;
+  }
   const NK=J.neck,HD=J.head;
   A(lathe([[0,-.04],[.059,-.036],[.057,.09],[.061,.116],[0,.119]],18),skin,0,0,0,NK);
   // Broaden the jaw and cut eye sockets into the face. The last field
@@ -319,7 +326,7 @@ return {
       const f=i/7;
       lock([[.065,.16,.069],[.11,.18+.013*f,.046],[.119,.15+.022*f,0],[.105,.148+.016*f,-.042],[.07,.137,-.073]],.006,[honey,gold,light,honey][i%4]);
     }
-  }else{
+  }else if(hair!=='bare'){
     const white=hair==='silver',crop=hair==='crop',wave=hair==='waves',pompadour=hair==='pompadour';
     const rise=white?.008:crop?.003:wave?.038:pompadour?.035:.016;
     A(ell(.099,.063+rise,.094,26,16),base,-.012,.151,0,HD);
@@ -512,7 +519,8 @@ return {
     root.updateMatrixWorld(true);
     CH.attach(prop);
   }
-  root.userData.skeleton = describe(THREE, J);
+  if(style.finish)style.finish({THREE,root,J,A,M,cloth,curve,lathe,C,ell,rbox,V,uni,lapel,shadow,skin,shirt,bootM,base,deep,lit,lock});
+  else root.userData.skeleton = describe(THREE, J);
   }
 };
 }

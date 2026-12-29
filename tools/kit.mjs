@@ -114,7 +114,8 @@ function load(folder,id,aim=false){
   .replace('// bipod collar','root.children.slice(startTube).forEach(o=>o.userData.tube=true); // bipod collar')
  if(aim&&(mine?own.level:[93,101,118,187]).includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
- if(src.includes("presidentModel("))vm.runInContext(read("presidents.js"),ctx,{filename:"presidents.js"})
+ if(src.includes("worldLeader(")||src.includes("presidentModel("))vm.runInContext(read("presidents.js"),ctx,{filename:"presidents.js"})
+ if(src.includes("worldLeader("))vm.runInContext(read("world-leaders.js"),ctx,{filename:"world-leaders.js"})
  vm.runInContext(src,ctx,{filename})
  const root=new THREE.Group(), K={THREE,root,team:ctx.KIT.mats.team,...ctx.KIT,...ctx.makeHelpers(root)}
  // Bevels smaller than a pixel cost far more than the silhouette does.

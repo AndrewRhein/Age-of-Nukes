@@ -37,6 +37,15 @@ func test():
  if total==0 or total!=int(lib.data.total) or used!=int(lib.data.used) or total-used!=int(lib.data.unused):
   fail("Model library totals do not match the generated inventory",61)
   return
+ var leaders=lib.models.filter(func(m):return m.category=="World leader")
+ if leaders.size()<30 or lib.CATEGORIES.find("World leader")<0:
+  fail("Missing world leader portraits",80)
+  return
+ for m in leaders:
+  var art=lib.picture(m)
+  if not art or art.get_width()<320 or art.get_height()<320:
+   fail("Missing portrait "+m.id,81)
+   return
  var home_source:String=game.db.catalog.home.skins[3].source
  var home_id="S-"+home_source.get_file() if home_source.begins_with("building-standard/") else "B-094"
  if lib.ids_for("tank")!=["G-001"] or lib.ids_for("home",3)!=[home_id]:

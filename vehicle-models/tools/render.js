@@ -53,7 +53,8 @@ if (!hit.length) { realConsole.log(JSON.stringify({ error: 'vehicle id not regis
 for (const f of hit) {
   try {
     const source = fs.readFileSync(f, 'utf8');
-    if (source.includes('presidentModel(')) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, 'presidents.js'), 'utf8'));
+    if (source.includes("worldLeader(")||source.includes('presidentModel(')) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, 'presidents.js'), 'utf8'));
+    if (source.includes('worldLeader(')) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, 'world-leaders.js'), 'utf8'));
     vm.runInThisContext(source, { filename: f });
   }
   catch (e) { errs.push('pageerror: ' + f + ': ' + (e && e.stack || e)); }

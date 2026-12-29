@@ -92,6 +92,7 @@ function category(prefix,num,slug){
  if(prefix==='CN'||prefix==='JP')return num<20?'Ground vehicle':num<40?'Aircraft':num<60||num===66||num===67?'Ship':num<65?'Civilian':num<70?'Ground vehicle':'Infantry'
  if(['RU','FR','IL','IR'].includes(prefix))return num<20?({18:'Ship',19:'Ship'}[num]||'Ground vehicle'):num<40?'Aircraft':num<60?'Ship':num<80?'Infantry':'Civilian'
  if(prefix==='G')return num>=32?'Artillery':num>=24?'Ship':'Ground vehicle'
+ if(prefix==='V'&&slug.startsWith('leader-'))return 'World leader'
  if(prefix==='V')return num>=71?'Infantry':'Aircraft'
  if(prefix==='N')return 'Ship'
  if(prefix==='R')return 'Projectile'
