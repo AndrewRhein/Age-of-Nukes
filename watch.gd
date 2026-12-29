@@ -8,6 +8,8 @@ const DIM=Color("7d8a8d")
 const SPEEDS=[1,2,4,8]
 const W=330.
 const ROW=22.
+const VIEW_SLOTS=4
+const VIEW_ROW=27.
 # Tiles per side of a square of the map that counts as one place to look at.
 const PATCH=12.
 const FINAL_TICKS=300 # Last 30 game seconds of a winning hold or project.
@@ -18,6 +20,8 @@ var action=true
 var shown=true
 # Local spectator presentation only. Never sent to the match engine.
 var cinematic=false
+# Four match-local camera bookmarks; no engine commands, saves or player IDs.
+var views={}
 var heat={}
 var goal=null
 var dwell=0.
@@ -36,6 +40,7 @@ func reset():
  action=true
  shown=true
  cinematic=false
+ views.clear()
  heat.clear()
  goal=null
  dwell=0.
@@ -100,6 +105,22 @@ func toggle_action():
  goal=null
  dwell=100.
  look=1.
+# Preserve the centre of the visible playfield rather than the centre of
+# the window, so a view saved with the HUD works in clean view too.
+func save_view(slot):
+ if not on() or not g.state or g.state.win!=-1 or slot<0 or slot>=VIEW_SLOTS:return
+ views[slot]=[g.focus-offset(),g.zoom]
+ if not clean():g.deck.flash("Camera view %d saved."%(slot+1))
+func recall_view(slot):
+ if not on() or not g.state or g.state.win!=-1:return
+ if not views.has(slot):
+  if not clean():g.deck.flash("Save camera view %d first."%(slot+1))
+  return
+ var saved=views[slot]
+ g.zoom=saved[1]
+ g.center_at(saved[0])
+ # Unlike visiting a player's home, jumping is a purely local camera move.
+ if not clean():g.deck.flash("Camera view %d recalled."%(slot+1))
 func next_speed():
  g.state.speed=SPEEDS[(SPEEDS.find(int(g.state.speed))+1)%SPEEDS.size()]
  g.speed(g.state.speed,g.state.pause)
@@ -226,7 +247,7 @@ func decide():
 func area():
  if clean():return Rect2()
  var n=board().size() if shown else 0
- return Rect2(g.size.x-W-8,40,W,26+(18+n*ROW+33 if shown else 0))
+ return Rect2(g.size.x-W-8,40,W,26+VIEW_ROW+(18+n*ROW+33 if shown else 0))
 func draw():
  if clean():return
  var d=g.deck
@@ -236,15 +257,30 @@ func draw():
  d.txt("Players",r.position.x+10,r.position.y+19,15,GOLD,150,d.TITLE)
  # Always reachable, even when the player table is folded.
  var cinema=Rect2(r.end.x-160,r.position.y+3,129,20)
- var hot_cinema=d.pressable(cinema,["watch","cinematic"],["info","Clean view   ·   F10","Hide match interface for recording. F10 or Esc restores it. C toggles the camera director; [ and ] adjust speed. Shift+1 / Shift+2 visit seats 11 and 12."])
+ var hot_cinema=d.pressable(cinema,["watch","cinematic"],["info","Clean view   ·   F10","Hide match interface for recording. F10 or Esc restores it. C toggles the camera director; [ and ] adjust speed. Shift+1 / Shift+2 visit seats 11 and 12. Ctrl+1–4 save views; Alt+1–4 recall."])
  if hot_cinema:d.box(cinema,Color("3b524e"))
  d.center("Clean view  ·  F10",cinema.position.x,cinema.position.y+15,cinema.size.x,12,GOLD if hot_cinema else IVORY)
  var fold=Rect2(r.end.x-27,r.position.y+3,22,20)
  if d.pressable(fold,["watch","fold"],["info","Hide the table" if shown else "Show the table",""]):d.box(fold,Color("3b524e"))
  d.center("–" if shown else "+",fold.position.x,fold.position.y+16,22,17,IVORY)
+ # A compact camera strip remains available when the player table is folded.
+ var y=r.position.y+26
+ d.txt("Views",r.position.x+10,y+17,12,DIM,68,d.TITLE)
+ for slot in VIEW_SLOTS:
+  var jump=Rect2(r.position.x+74+slot*63,y+2,37,22)
+  var save=Rect2(jump.end.x+2,y+2,20,22)
+  var filled=views.has(slot)
+  var tip="Recall this camera position and zoom. Stops the director." if filled else "Empty. Use + to save this camera position and zoom."
+  var hot=d.pressable(jump,["watch","view",slot],["info","Camera view %d  ·  Alt+%d"%[slot+1,slot+1],tip])
+  d.box(jump,Color("655536") if filled else Color("263337") if not hot else Color("3b524e"))
+  d.border(jump,GOLD if filled or hot else Color("425358"))
+  d.center(str(slot+1),jump.position.x,jump.position.y+16,jump.size.x,13,GOLD if filled or hot else DIM)
+  var save_hot=d.pressable(save,["watch","save_view",slot],["info","Save view %d  ·  Ctrl+%d"%[slot+1,slot+1],"Replace this view with the current camera." if filled else "Remember the current position and zoom."])
+  if save_hot:d.box(save,Color("3b524e"))
+  d.center("+",save.position.x,save.position.y+16,save.size.x,15,GOLD if save_hot else IVORY)
  if not shown:return
  var cols=[[166.,44.,"Pop"],[210.,38.,"Army"],[248.,38.,"City"],[286.,36.,"Lost"]]
- var y=r.position.y+26
+ y+=VIEW_ROW
  for c in cols:d.right(c[2],r.position.x+c[0],y+11,c[1],11,DIM)
  y+=18
  var rows=board()
@@ -275,11 +311,25 @@ func press(cmd):
   "fold":shown=not shown
   "action":toggle_action()
   "cinematic":toggle_cinematic()
+  "save_view":save_view(int(cmd[2]))
+  "view":recall_view(int(cmd[2]))
   "player":
    if alive(int(cmd[2])):visit(cmd[2])
 
+func digit(e):
+ for code in [e.keycode,e.physical_keycode]:
+  if code>=KEY_0 and code<=KEY_9:return code-KEY_0
+  if code>=KEY_KP_0 and code<=KEY_KP_9:return code-KEY_KP_0
+ return -1
 func hotkey(e):
- if e.ctrl_pressed or e.alt_pressed:return false
+ if e.ctrl_pressed or e.alt_pressed:
+  # Modified digits are distinct from the ordinary seat shortcuts.
+  var n=digit(e)
+  if not e.shift_pressed and not e.meta_pressed and e.ctrl_pressed!=e.alt_pressed and n>=1 and n<=VIEW_SLOTS:
+   if e.ctrl_pressed:save_view(n-1)
+   else:recall_view(n-1)
+   return true
+  return false
  match e.keycode:
   KEY_F10:toggle_cinematic();return true
   KEY_BRACKETLEFT:change_speed(-1);return true
@@ -290,14 +340,12 @@ func hotkey(e):
    if i>=0:visit(i)
    return true
   KEY_X,KEY_DELETE:return true
- for code in [e.keycode,e.physical_keycode]:
-  var n=code-KEY_0 if code>=KEY_0 and code<=KEY_9 else code-KEY_KP_0 if code>=KEY_KP_0 and code<=KEY_KP_9 else -1
-  if n<0:continue
-  n=9 if n==0 else n-1
-  if e.shift_pressed and n in [0,1]:n+=10
-  if alive(n):visit(n)
-  return true
- return false
+ var n=digit(e)
+ if n<0:return false
+ n=9 if n==0 else n-1
+ if e.shift_pressed and n in [0,1]:n+=10
+ if alive(n):visit(n)
+ return true
 func wheel(up):
  var before=g.at(g.mouse)
  g.zoom=clampf(g.zoom*(1.12 if up else 1./1.12),.5,3.2)

@@ -24,11 +24,13 @@ class Deck:
  var tree_open=false
  var presses=0
  var buttons=[]
+ var flashes=[]
+ func flash(message):flashes.append(message)
  func press(_event):presses+=1
  func hotkey(_event):return false
  func box(_rect,_color):pass
  func border(_rect,_color):pass
- func txt(_text,_x,_y,_size,_color,_width,_font):pass
+ func txt(_text,_x,_y,_size,_color,_width,_font=null):pass
  func center(_text,_x,_y,_width,_size,_color):pass
  func right(_text,_x,_y,_width,_size,_color):pass
  func pressable(rect,cmd,_tip):
@@ -37,12 +39,14 @@ class Deck:
 
 var game=Game.new()
 
-func key(code,shift=false,physical=0):
+func key(code,shift=false,physical=0,ctrl=false,alt=false):
  var e=InputEventKey.new()
  e.pressed=true
  e.keycode=code
  e.physical_keycode=physical
  e.shift_pressed=shift
+ e.ctrl_pressed=ctrl
+ e.alt_pressed=alt
  game._unhandled_input(e)
 
 func mouse(button,down,point):
@@ -82,7 +86,15 @@ func test():
  game.watch.draw()
  assert(game.deck.buttons.any(func(b):return b[1]==["watch","cinematic"]))
  assert(game.deck.buttons.all(func(b):return game.watch.area().encloses(b[0])))
+ for slot in 4:
+  assert(game.deck.buttons.any(func(b):return b[1]==["watch","view",slot]))
+  assert(game.deck.buttons.any(func(b):return b[1]==["watch","save_view",slot]))
  game.watch.press(["watch","fold"])
+ game.deck.buttons.clear()
+ game.watch.draw()
+ assert(game.deck.buttons.all(func(b):return game.watch.area().encloses(b[0])))
+ assert(game.deck.buttons.filter(func(b):return b[1][0]=="watch" and b[1][1]=="player").size()==12)
+ assert(game.deck.buttons.any(func(b):return b[1]==["watch","action"]))
  game.selected=[1]
  game.survey=4
  game.hover=2
@@ -115,6 +127,50 @@ func test():
  assert(game.desk.page=="")
  key(KEY_F2)
  assert(not game.deck.tree_open)
+ # Save in clean view via real input, recall in clean view, with no engine
+ # writes or seat change. An empty slot leaves the director untouched.
+ var writes_before=game.writes.size()
+ var saved_seat=game.session.seat
+ var clean_focus=Vector2(60,75)
+ game.focus=clean_focus
+ game.zoom=2.5
+ key(KEY_4,false,0,false,true)
+ assert(game.watch.action and game.focus==clean_focus)
+ key(KEY_1,false,0,true)
+ game.focus=Vector2(8,9)
+ game.zoom=1.
+ key(KEY_1,false,0,false,true)
+ assert(game.focus==clean_focus and game.zoom==2.5 and not game.watch.action)
+ assert(game.session.seat==saved_seat and game.writes.size()==writes_before)
+ # A HUD toggle changes the visible centre; a saved scene uses its old
+ # centre with the new offset, not the old window-centre coordinate.
+ key(KEY_F10)
+ game.watch.press(["watch","view",0])
+ assert(game.focus.distance_to(clean_focus+game.watch.offset())<.001)
+ var hud_anchor=Vector2(105,95)
+ game.zoom=1.75
+ game.focus=hud_anchor+game.watch.offset()
+ game.watch.press(["watch","save_view",1])
+ key(KEY_F10)
+ game.focus=Vector2(30,40)
+ key(KEY_2,false,0,false,true)
+ assert(game.focus==hud_anchor and is_equal_approx(game.zoom,1.75))
+ # Overwrite a saved slot, using a physical numpad digit if necessary.
+ key(KEY_NONE,false,KEY_KP_1,true)
+ game.focus=clean_focus
+ key(KEY_1,false,0,false,true)
+ assert(game.focus==hud_anchor)
+ assert(game.watch.views.size()==2 and game.session.seat==saved_seat and game.writes.size()==writes_before)
+ for slot in [2,3]:
+  game.focus=Vector2(4+slot,15+slot)
+  game.zoom=1.+slot*.5
+  game.watch.save_view(slot)
+ for slot in [2,3]:
+  game.watch.recall_view(slot)
+  assert(game.focus==Vector2(4+slot,15+slot) and game.zoom==1.+slot*.5)
+ assert(game.watch.views.size()==4 and game.writes.size()==writes_before)
+ game.watch.toggle_action()
+ game.zoom=game.FIELD_ZOOM
  # The camera and playback shortcuts still work over the full viewport.
  game.focus=Vector2(80,80)
  var at=Vector2(50,700)
@@ -167,11 +223,13 @@ func test():
  game.state.win=-1
  game.watch.reset()
  game.watch.toggle_cinematic()
- assert(not game.watch.clean() and not game.watch.cinematic)
+ assert(not game.watch.clean() and not game.watch.cinematic and game.watch.views.is_empty())
+ game.watch.save_view(0)
+ assert(game.watch.views.is_empty())
 
  for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui,game.glass,game.pane,game.monitor]:node.free()
  game.free()
- print("Pass: spectator clean view, hidden HUD and inputs, preserved field effects, camera/playback shortcuts, twelve seats and automatic restoration")
+ print("Pass: spectator clean view, hidden HUD and inputs, preserved field effects, camera/playback shortcuts, twelve seats, match-local camera bookmarks and automatic restoration")
  quit()
 
 func _init():
