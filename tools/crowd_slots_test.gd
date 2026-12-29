@@ -13,6 +13,7 @@ class Field:
  var deck_version=0
  var decks=[]
  var objs={}
+ var surge_reactions={} # Same empty/default reaction state as Visuals.
  var unit_defs={"rifle":{},"tank":{"armor":true}}
  func deck_height(_x,_y):return 0.
 
@@ -50,6 +51,38 @@ func check_marks(crowd,seat):
   crowd.drop(rig)
   crowd.vis.objs.erase(id)
  return true
+
+# A reaction-only snapshot may reuse identical actor rows. Verify the
+# actual batched draw path changes its pose and then restores idle while
+# keeping the stable batch handle and selection marker.
+func check_surge(crowd):
+ var id=42
+ var row=[id,"rifle",0,5.,5.,0.,0.,86,100,0,0.,0,false,false,0,"idle",-100]
+ var p=crowd.Place.new()
+ p.kind=crowd.SOLDIER
+ p.clips={"idle":0.,"fall":20.,"fallFrames":11.}
+ var rig={"look":id,"model":{},"place":p}
+ crowd.vis.objs[id]=rig
+ crowd.choose([id],0)
+ if not crowd.plot(row,row,row,0.,1.,0.) or p.pose_mode!=0 or p.mark<0:return false
+ var handle=p.spot
+ var marker=p.mark
+ crowd.vis.surge_reactions[id]=Vector2(10.,32.)
+ if not crowd.plot(row,row,row,0.,1.,0.) or p.pose_mode!=5 or p.spot!=handle or p.mark!=marker:return false
+ if p.frame.origin!=Vector3(10.,32.,11.) or p.sheet.customs[p.sheet.slot(handle)]!=Color(20.,5.,0.,0.):return false
+ for sample in [[9.,0],[10.,20],[20.,30],[27.,25],[32.,0]]:
+  crowd.clock=sample[0]
+  var pose=crowd.soldier_pose(p,0.,-1.)
+  if sample[0]==27.:
+   if pose<=20 or pose>=30:return false
+  elif pose!=sample[1]:return false
+ crowd.vis.surge_reactions.erase(id)
+ if not crowd.plot(row,row,row,0.,1.,0.) or p.pose_mode!=0 or p.surge_key!=-1. or p.spot!=handle or p.mark!=marker:return false
+ if p.sheet.customs[p.sheet.slot(handle)]!=Color(0.,0.,0.,0.):return false
+ crowd.choose([],0)
+ crowd.drop(rig)
+ crowd.vis.objs.erase(id)
+ return crowd.marks.used==0
 
 # Start with a 2,000-unit crowd, then pan/cull nineteen out of every
 # twenty instances (including many interior holes). Each survivor keeps its
@@ -147,6 +180,8 @@ func _init():
  if not check_pictures(crowd) and fail("photo queue or memory cap keeps a rejected request busy"):return
  for seat in [0,1]:
   if not check_marks(crowd,seat) and fail("selection bar missing or stale after panning for seat "+str(seat)):return
+ if not check_surge(crowd) and fail("batched rifleman reaction failed to animate, clear or preserve selected handle"):return
+ print("Pass: batched rifleman reaction changes and recovers pose on unchanged rows with stable selection")
  print("Pass: selected friendly and enemy health bars survive panning, deselection releases them")
  print("Pass: empty places in the unit batches stand far off the map, never in its corner")
  print("Pass: 2,000-to-100 packed draw rows retain all stable handles, poses and colors; empty batches draw zero rows")
