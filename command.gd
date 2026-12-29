@@ -488,7 +488,7 @@ func annex_available(u):
 func annex_caption(u):
  var a=site_annex(u)
  if not a:return ""
- if not a.kind:return "Annex: choose a second delivery resource"
+ if not a.kind:return "Annex: choose one extra resource"
  var resource=db.res[int(a.resource)]
  if a.left>0:return "%s annex · %ds"%[resource,ceili(a.left*.1)]
  return "Accepts %s + %s"%[db.res[int(a.base)],resource]
@@ -920,6 +920,18 @@ func actions():
    var armed=unit[34].has("aim")
    txt("Clear target      Launch" if armed else "Please wait" if unit[23] else "Rearm silo" if unit[34].spent else "Designate target",20,top+111,14,GOLD,262)
    txt("First use starts an 8 min win timer." if armed else "Two nearby SAM sites can intercept.",20,top+139,13,IVORY,266)
+   return
+  if title=="Depot services":
+   var a=site_annex(unit)
+   txt(annex_caption(unit),20,top+111,14,GOLD,260,TEXT)
+   if a.kind:
+    txt("Cancel before opening for refund." if a.left>0 else "Permanent choice at this camp.",20,top+133,13,IVORY,260,TEXT)
+    txt("Normal deliveries only; no extra income.",20,top+153,12,IVORY,260,TEXT)
+   else:
+    var offer=a.options[ANNEX_CHOICES.filter(func(k):return a.options.has(k))[0]]
+    var cost=offer.cost
+    txt("%d Timber · %d Steel · %d Money · %ds"%[cost[1],cost[2],cost[4],ceili(offer.time*.1)],20,top+133,13,IVORY,260,TEXT)
+    txt("One permanent extra delivery resource.",20,top+153,12,IVORY,260,TEXT)
    return
   if "buildPriority" in slots:
    txt("Priority: %s   ·   %d%% built"%["On" if unit[37] else "Off",int(done_share(unit[9],unit[1])*100)],20,top+111,14,GOLD,260,TEXT)
