@@ -28,7 +28,13 @@ void vertex(){
  else if(mode==2.)pose+=mod(floor(battle_clock*.9)+MODEL_MATRIX[3].x,work_frames);
  else if(mode==3.){if(fire>=0.&&fire<.6)pose=MODEL_MATRIX[3].x+min(work_frames-1.,floor(fire/.6*work_frames));}
  else if(mode==4.){low=max(0.,(battle_clock-MODEL_MATRIX[3].x)*.1);pose=min(shots.w,pose+floor(min(low,.26)/.065));}
- if(shots.x>=0.&&mode!=2.&&mode!=3.&&fire>=0.){
+ else if(mode==5.){
+  float first=MODEL_MATRIX[3].x,last=MODEL_MATRIX[3].y,frames=MODEL_MATRIX[3].z;
+  float u=clamp((battle_clock-first)/max(last-first,.001),0.,1.);
+  float fall=u<.32?clamp(u/.32,0.,1.):u<.53?1.:1.-clamp((u-.53)/.47,0.,1.);
+  pose=battle_clock<first||battle_clock>=last?0.:pose+clamp(floor(fall*(frames-1.)+.5),0.,frames-1.);
+ }
+ if(shots.x>=0.&&mode!=2.&&mode!=3.&&mode!=5.&&fire>=0.){
   if(fire<.105)pose=low>.16?shots.z:shots.y;
   else if(mode==0.&&fire<.64)pose=shots.x;
  }

@@ -413,7 +413,19 @@ func wildlife(rows,dt,time):
   stale[id][0].queue_free()
   animals.erase(id)
 
+var surge_reactions={}
+var surge_tick=0.
+const SurgeAnimation=preload("res://surge_animation.gd")
+func observe_surge(events:Array,reactions:Array,corrected=false):
+ surge_reactions.clear()
+ for row in reactions:
+  if row is Array and row.size()==3:surge_reactions[int(row[0])]=Vector2(float(row[1]),float(row[2]))
+ fx.surge.observe(events,corrected)
+
 func reset():
+ surge_reactions.clear()
+ surge_tick=0.
+
  Atmosphere.apply("daylight")
  animals.clear()
  studying=false
@@ -1331,6 +1343,11 @@ func update_infantry(rig,u,seat,dt,time,instant):
 func update_soldier(rig,u,seat,time,action):
  var c=rig.model.clips
  var pose=c.idle
+ if u[1]=="rifle" and surge_reactions.has(int(u[0])):
+  var reaction=surge_reactions[int(u[0])]
+  if surge_tick>=reaction.x and surge_tick<reaction.y:
+   infantry_frame(rig,seat,SurgeAnimation.frame(reaction.x,reaction.y,surge_tick,int(c.fall),int(c.fallFrames)))
+   return
  # The construction worker walks, carries its load on the shoulder and
  # swings the tool for its job. A hand-to-hand blow uses the hammer.
  if c.has("work"):

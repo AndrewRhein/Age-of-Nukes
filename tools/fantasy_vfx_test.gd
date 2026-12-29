@@ -77,11 +77,12 @@ func run():
  game.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  root.add_child(game)
  game.session={"invoker":true,"online":false,"seat":0,"players":[{"civ":0}]}
- game.state={"dead":false,"win":-1}
+ game.state={"dead":false,"win":-1,"era":0,"tick":0,"locks":{}}
  var u=[]
  u.resize(38)
  u.fill(0)
  u[0]=9;u[1]="prophet";u[2]=0;u[3]=100.;u[4]=100.;u[7]=100;u[8]=100;u[17]=[];u[18]=[];u[27]=12.;u[28]="stand"
+ u[34]={"surge":{"ready":true,"charge":0,"cooldown":0}}
  game.units={9:u}
  game.selected=[9]
  game.deck=preload("res://command.gd").new(game)
@@ -94,6 +95,9 @@ func run():
   game.order(Vector2(104,102),0)
   check(game.intent=="" and game.packets.is_empty(),"Local visual leaked a command "+id)
   tick(local_fx,local_fx.clock+8.)
+ game.deck.activate("prophetSurge",false)
+ check(game.packets.size()==1 and game.packets[0].data.kind=="up" and game.packets[0].data.what=="prophetSurge","Explicit gameplay surge uses its confirmed command")
+ game.packets.clear()
  game.deck.top=game.size.y-game.panel_y
  game.hud.draw.connect(func():
   game.deck.buttons.clear()

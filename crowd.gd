@@ -195,6 +195,7 @@ class Place:
  var deck_version:int=-1
  var base_pose:float=0.
  var pose_mode:int=0
+ var surge_key=-1.
 
 var vis
 var hulls={}
@@ -437,7 +438,10 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  if p.kind==OTHER:return false
  if b==null:b=u
  if a==null:a=b
- var same_rows:bool=is_same(p.a,a) and is_same(p.b,b)
+ var reaction_key=-1.
+ if u[1]=="rifle" and not vis.surge_reactions.is_empty() and vis.surge_reactions.has(id):reaction_key=float(vis.surge_reactions[id].x)
+ var same_rows:bool=is_same(p.a,a) and is_same(p.b,b) and p.surge_key==reaction_key
+ p.surge_key=reaction_key
  var deck_changed:bool=p.deck_version!=vis.deck_version
  if same_rows and not deck_changed and (not p.busy or t0==p.t0 and t1==p.t1):return true
  p.deck_version=vis.deck_version
@@ -507,6 +511,11 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   pose=c.kneel
   third.x=p.knelt
  if mode!=4.:p.knelt=-1.
+ if b[1]=="rifle" and p.surge_key>=0. and vis.surge_reactions.has(id):
+  var reaction=vis.surge_reactions[id]
+  mode=5.
+  pose=c.fall
+  third=Vector3(reaction.x,reaction.y,c.fallFrames)
  var sheet:=sheet_for(rig,texture)
  if p.sheet!=sheet:
   if p.sheet!=null:p.sheet.give(p.spot)
@@ -594,6 +603,8 @@ func soldier_pose(p:Place,t:float,since:float)->int:
   4:
    low=maxf(0.,(clock-data.x)*.1)
    pose=mini(int(c.low),pose+floori(minf(low,.26)/.065))
+  5:
+   return preload("res://surge_animation.gd").frame(data.x,data.y,clock,int(c.fall),int(c.fallFrames))
  if not c.has("work") and since>=0.:
   if since<.105:pose=int(c.lowFire if low>.16 else c.fire)
   elif p.pose_mode==0 and since<.64:pose=int(c.aim)
