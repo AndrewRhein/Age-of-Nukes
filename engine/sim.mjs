@@ -1,7 +1,7 @@
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
-import {mentorDelivery,mentorPulse} from './hero_leadership.mjs'
+import {mentorDelivery,mentorPulse,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
@@ -777,6 +777,7 @@ export class World{
  }
  if(!a)return;
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
+ if(kind==='up'&&k==='communityWorkday')return startWorkday(this,p,units.length===1?a:null)
  if(kind==='up'&&k==='hunt'){
   const v=this.wild?.find(v=>v.id===c.target&&v.hp>0)
   if(v)for(const u of units){
@@ -1597,7 +1598,7 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){o.build=p.god?0:Math.max(0,o.build-1);if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,workdayLabor(this,p,u,o)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+4);
