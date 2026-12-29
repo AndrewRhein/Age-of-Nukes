@@ -64,6 +64,7 @@ node tools/hero_leadership_test.mjs
 node tools/workday_test.mjs
 node tools/workers_test.mjs
 node tools/players_test.mjs
+node tools/river_valley_test.mjs
 node tools/squads_test.mjs
 node tools/frontier_test.mjs
 node tools/airdefense_test.mjs
@@ -90,6 +91,7 @@ godot --headless --script tools/crew_test.gd | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
 45 godot --headless --script tools/match_presets_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/river_valley_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
 35 godot --headless --script tools/repair_test.gd | no errors
 godot --headless --script tools/kit_test.gd

@@ -1,0 +1,78 @@
+extends SceneTree
+const Presets=preload("res://match_presets.gd")
+const Share=preload("res://setup_share.gd")
+class Field extends "res://main.gd":
+ var sent=[]
+ func _ready():pass
+ func _process(_dt):pass
+ func save_profile():pass
+ func send(packet):sent.append(packet.duplicate(true))
+class Art:
+ var base_palette=Array()
+ func _init():
+  for _i in 12:base_palette.append(Color.WHITE)
+var failures=0
+func check(ok,why):
+ if not ok:printerr(why);failures+=1
+func find(g,txt):
+ for c in g.ui.get_children():
+  if c is Button and c.text==txt:return c
+ return null
+func click(g,txt):
+ var b=find(g,txt)
+ check(b!=null,"Missing button: "+txt)
+ if b!=null:b.pressed.emit()
+func _init():run.call_deferred()
+
+func run():
+ var g=Field.new()
+ for child in [g.world,g.camera,g.ui,g.lens,g.dash,g.chart,g.hud]:g.add_child(child)
+ root.add_child(g)
+ if is_instance_valid(g.civ_files):g.civ_files.free()
+ g.size=Vector2(1024,600)
+ # The real source roster has exactly these names; the desktop build
+ # regenerates the atlas from that roster. This UI fixture tests the new
+ # entry without needing a full art bake locally.
+ var maps=["Sapphire Coast","Pine Inlet","Sunset Basin","Great Desert","Desert Oasis","Dune Sea","Islands","Team Islands","Four Lakes","Ring Basin","Crossroads","Heartland","River Valley"]
+ g.db={"maps":maps,"nations":[["A"],["B"],["C"]],"doctrines":[{"title":"A","text":[]},{"title":"B","text":[]},{"title":"C","text":[]}]}
+ g.vis=Art.new()
+ g.profile=g.DEFAULTS.duplicate(true)
+ g.profile.count=12
+ g.profile.map_seed="731"
+ g.setup_ui()
+ var picker
+ for c in g.ui.get_children():
+  if c is OptionButton and c.item_count==maps.size() and c.get_item_text(12)=="River Valley":picker=c;break
+ check(picker!=null,"River Valley absent from setup map dropdown")
+ if not picker:quit(1);return
+ picker.select(12)
+ picker.item_selected.emit(12)
+ check(g.profile.map==12 and g.sent.back().op=="preview" and g.sent.back().map==12 and g.sent.back().seed==731 and g.sent.back().count==12,"Actual selection sends seeded 12-seat River Valley preview")
+ check(g.ui.get_children().any(func(c):return c is Label and "winding river" in c.text),"Map's description is correct")
+ check(g.seat_count()==12,"Twelve local seats")
+ for c in g.ui.get_children():check(Rect2(Vector2.ZERO,g.size).encloses(Rect2(c.position,c.size)),"Map setup control outside 1024×600")
+ var settings=Presets.capture(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
+ check(settings.map_name=="River Valley" and settings.map_seed=="731","Preset stable map identity and seed")
+ var code=Share.export_code(g.profile,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
+ var decoded=Share.decode(code,g.DEFAULTS,g.preset_limits(),g.preset_nations(),g.db.maps)
+ check(decoded.ok and decoded.settings.map==12 and decoded.settings.map_seed=="731","Share setup map and seed")
+ # A moved map index still loads by the stable name.
+ var moved=maps.duplicate()
+ moved.remove_at(12);moved.push_front("River Valley")
+ var reordered=Share.decode(code,g.DEFAULTS,g.preset_limits(),g.preset_nations(),moved)
+ check(reordered.ok and reordered.settings.map==0,"Shared River Valley resolves after reorder")
+ # Actual share UI restores this selection, not just the stored value.
+ g.profile.map=0;g.profile.map_seed="0";g.setup_ui()
+ click(g,"Presets…");click(g,"Share setup…")
+ g.set_share_text(code);click(g,"Validate code")
+ check("River Valley" in g.share_notice and "Seed 731" in g.share_notice,"Actual validation names River Valley and its seed")
+ click(g,"Apply setup")
+ check(g.profile.map==12 and g.profile.map_seed=="731" and g.sent.back().map==12 and g.sent.back().seed==731,"Applied code refreshes actual preview")
+ g.start_setup()
+ check(g.sent.back().op=="solo" and g.sent.back().map==12 and g.sent.back().seed==731,"Actual local launch uses the new map")
+ g.watching=true;g.setup_ui();g.start_setup()
+ check(g.sent.back().watch and g.sent.back().map==12 and g.sent.back().seed==731,"Actual watch launch uses seed and map")
+ g.queue_free()
+ await process_frame
+ if not failures:print("Pass: River Valley map selection, narrow twelve-seat setup, stable presets/share and seeded solo/watch preview/launch")
+ quit(int(failures>0))

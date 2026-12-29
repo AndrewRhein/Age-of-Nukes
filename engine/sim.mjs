@@ -32,7 +32,7 @@ import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCar
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled} from './gathering.mjs'
-import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin} from './maps.mjs'
+import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY} from './maps.mjs'
 // All simulation changes run in fixed 100 ms steps. Only player orders travel over the wire.
 // The edge of the current battlefield in tiles. Every module reads these live
 // bindings; a world selects its own size whenever it is built or stepped, so
@@ -154,7 +154,7 @@ export class World{
   for(const u of this.army)applyTier(u,this.players[u.i],types[u.k])
  }
  if(plan)placeDesert(this,plan,N,rand,reserve,bases)
- else if(ringLayout(room)){this.kit(bases,rand);this.scatter(bases,rand)}
+ else if(ringLayout(room)||room.map===RIVER_VALLEY){this.kit(bases,rand);this.scatter(bases,rand)}
  else for(let i=0;i<Math.round(520*(N/208)**2);i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
  if(r===3){

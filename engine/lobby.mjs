@@ -28,7 +28,7 @@ const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=6,PAINT=5
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS]]
 // The bridge version tracks the movement rules of the underlying build.
-// Rule 4 adds Heartland while retaining the compact payload.
+// Rule 6 adds River Valley while retaining the compact payload.
 // Older decoders reject the leading rule digit.
 const FORMAT=0n
 // Team and nation of one seat. With up to 12 nations all seats together fit in
@@ -66,9 +66,9 @@ export function normalize(o){
 // The leading digit separates clients that replay the same build drag
 // differently, even on the same bridge version. 0 predates queued work,
 // 1 builds cardinal walls only, 2 supports diagonal walls and gates,
-// 3 predates Heartland, and 4 predates the Prosperity race.
+// 3 predates Heartland, 4 predates Prosperity, and 5 predates River Valley.
 const RULE_DIGIT=BASE**BigInt(HEAD-1)
-const BUILD_RULES=5n
+const BUILD_RULES=6n
 export function encode(o){
  const v=normalize(o)
  const options=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
