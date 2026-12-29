@@ -1,6 +1,19 @@
 extends SceneTree
 
 const CivicPanel=preload("res://tools/initiatives_panel_test.gd")
+class ProjectInk extends CivicPanel.Ink:
+ var positioned=[]
+ func draw_texture_rect(_texture,_r,_tile):pass
+ func draw_string(_font,_at,text,_align,_width,_size,_color):
+  texts.append(text)
+  positioned.append([_at,text])
+
+class ProjectTown extends CivicPanel.Town:
+ func _init():
+  hud=ProjectInk.new()
+  vis.textures.flags=vis.textures.shared
+ func unit_name(u):return db.types[u[1]].name
+
 func site(owner=0,build=0,kind="",left=0):
  var u=[]
  u.resize(37)
@@ -93,5 +106,58 @@ func _init():
  game.watch.enabled=true
  if buttons(deck,game,site()):
   printerr("Spectator can purchase service");quit(12);return
- print("Pass: site choices, installation, affordability, cancellation, permanent state and ownership in actual command panel")
+ if not check_overview():
+  printerr("Deselecting an installing center hides its service project");quit(18);return
+ print("Pass: site choices, installation, affordability, cancellation, permanent state, ownership and independent service projects in actual command panel")
  quit()
+
+func check_overview():
+ var game=ProjectTown.new()
+ game.session.players=[{"name":"Commander"}]
+ game.session.online=false
+ game.state.merge({"tick":10,"speed":1,"pause":false,"flow":0,"breaks":[],"finances":{"housing":0,"rate":0}})
+ game.selected=[]
+ var deck=preload("res://command.gd").new(game)
+ deck.x0=10;deck.x1=930;deck.top=100
+ var u=site(0,0,"districtHousing",150)
+ game.units={1:u}
+ deck.update_data()
+ deck.buttons.clear()
+ deck.overview()
+ var has_wing=func(b):return b[1]==["jump",1] and "Residential wing" in b[2][2] and "50%" in b[2][2]
+ if not deck.buttons.any(has_wing) or deck.production_total()!=1:return false
+ if not read_top_count(deck,game,1,false):return false
+ # Waiting worker and second queued worker are independent from the wing.
+ u[18]=[["worker",0,1],["worker",60,2]]
+ var rival=site(1,0,"districtExchange",150)
+ rival[0]=3
+ game.units[3]=rival
+ deck.update_data()
+ deck.buttons.clear()
+ deck.overview()
+ var cards=deck.buttons.filter(func(b):return b[1]==["jump",1])
+ if cards.size()!=2 or not cards.any(has_wing) or "Exit blocked" not in cards[0][2][2]:return false
+ if deck.production_total()!=3 or not read_top_count(deck,game,3,true):return false
+ u[34].district.left=0
+ deck.update_data()
+ deck.buttons.clear()
+ deck.overview()
+ if deck.buttons.filter(func(b):return b[1]==["jump",1]).size()!=1 or deck.production_total()!=2:return false
+ u[34].district.left=120
+ u[18]=[]
+ deck.update_data()
+ if deck.production_total()!=1:return false
+ u[34].district={"kind":"","left":0,"total":0}
+ deck.update_data()
+ deck.buttons.clear()
+ deck.overview()
+ return deck.production_total()==0 and not deck.buttons.any(func(b):return b[1][0]=="jump") and read_top_count(deck,game,0,false)
+
+func read_top_count(deck,game,total,waiting):
+ deck.buttons.clear()
+ game.hud.positioned.clear()
+ deck.top_strip()
+ var button=deck.buttons.filter(func(b):return b[1]==["do","production"])
+ if button.size()!=1:return false
+ var r=button[0][0]
+ return game.hud.positioned.any(func(t):return r.has_point(t[0]) and t[1]==str(total)) and ("waiting" in button[0][2][1])==waiting
