@@ -10,7 +10,7 @@ export const seatOfGovernment=u=>u&&u.hp>0&&!u.build&&!u.plan&&['hq','townCenter
 export const housingRoom=p=>Math.max(0,p.cap-p.used-p.pending)
 export function rate(p){
  if(p.dead||p.forfeit||!(p.sites.hq||p.sites.townCenter))return 0
- const homes=(p.sites.home||0)+3*(p.sites.flats||0)
+ const homes=(p.sites.home||0)+3*(p.sites.flats||0)+2*(p.residentialWings||0)
  const business=Math.min(homes,3*(p.sites.office||0))
  // Flat base means a small recovering village is not permanently denied aid.
  // Existing housing supports more credits; empty office spam does not.
