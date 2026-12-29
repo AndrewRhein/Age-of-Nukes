@@ -12,6 +12,7 @@ import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {observe,armed,gap} from './intel.mjs'
 import {runCity} from './city.mjs'
+import {economyFor} from './economic_personality.mjs'
 import {raiseForces,styles} from './forces.mjs'
 import {runWar,staging} from './warfare.mjs'
 
@@ -100,6 +101,8 @@ function mind(w,p){
   events:[],strength:0,threats:[],sighted:[],sources:[[],[],[]],deposits:[],want:[380,330,220],hold:null,busy:new Set(),home:[],
   towns:[{x:p.origin.x,y:p.origin.y,open:true}],stageAt:0,
   raidAt:Math.floor((keen?2300:3900)*early*(.85+(hash>>4)%7*.05)),strikeAt:0}
+ const economy=economyFor(w.room,p)
+ if(economy)m.economy=economy
  p.next=Math.floor((keen?2700:4500)*early/style.nerve)
  const rivals=w.players.filter(q=>!w.allied(q.id,p.id)),mean=k=>rivals.reduce((n,q)=>n+q.origin[k],0)/(rivals.length||1)
  // Face the closest rival. Behind that is where the quiet suburbs go.
