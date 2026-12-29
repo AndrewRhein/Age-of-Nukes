@@ -119,8 +119,15 @@ var room_list:ItemList
 var room_codes=[]
 var room_code:LineEdit
 var room_message=""
-var room_list_selection=-1
 var typed_room_code=""
+var room_details:Label
+var room_join_button:Button
+var room_import_button:Button
+var room_browser_state=[]
+# File dialogs carry the exact room digest, never a remembered row index.
+var dialog_import_hash=""
+var dialog_export_hash=""
+var dialog_room_code=""
 var stopped=false
 
 func _init(game):
@@ -167,7 +174,7 @@ func _ready():
  watch_button=make_button(self,"Watch test",playtest.bind(true));watch_button.tooltip_text="Watch all seats as computer players using the exact validated scenario."
  host_button=make_button(self,"Host scenario",host_room,true);host_button.tooltip_text="Create an online scenario room using the exact validated file. At least two human seats are required."
  footer=[save_button,library_button,import_button,export_button,validate_button,play_button,watch_button,host_button]
- file_dialog=FileDialog.new();file_dialog.access=FileDialog.ACCESS_FILESYSTEM;file_dialog.filters=PackedStringArray(["*.json ; Scenario JSON"]);file_dialog.file_selected.connect(file_selected);add_child(file_dialog)
+ file_dialog=FileDialog.new();file_dialog.access=FileDialog.ACCESS_FILESYSTEM;file_dialog.filters=PackedStringArray(["*.json ; Scenario JSON"]);file_dialog.file_selected.connect(file_selected);file_dialog.canceled.connect(func():dialog_import_hash="";dialog_export_hash="";dialog_room_code="");add_child(file_dialog)
  confirmation=ConfirmationDialog.new();add_child(confirmation)
  arrange();build_sidebar();refresh_controls();cursor_feedback(Vector2i(-1,-1))
 func make_label(parent,text,n=14,color=LIGHT,font=FACE):
@@ -663,7 +670,7 @@ func receive(p):
     if id!=import_pending:return
     import_pending=0
     if int(req.rev)!=model.revision:set_notice("Import response was stale; current draft unchanged.",WARN);refresh_controls();return
-    if req.get("expected_hash","")!="" and p.get("hash")!=req.expected_hash:set_notice("Saved-file digest mismatch; current draft unchanged.",WARN);refresh_controls();return
+    if req.get("expected_hash","")!="" and p.get("hash")!=req.expected_hash:set_notice("File digest mismatch; current draft unchanged. Ask the host for the exact matching JSON." if tab==3 else "Saved-file digest mismatch; current draft unchanged.",WARN);refresh_controls();return
    elif id!=latest_preview or int(req.rev)!=model.revision or model.painting or import_pending:return
    var result=validated_packet(p)
    if result.is_empty():
@@ -758,7 +765,7 @@ func refresh_controls():
  if is_instance_valid(undo_button):undo_button.disabled=model.past.is_empty() or draft_locked()
  if is_instance_valid(redo_button):redo_button.disabled=model.future.is_empty() or draft_locked()
  if is_instance_valid(asset_count_label):asset_count_label.text="Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS]
- refresh_brushes();refresh_object_panel()
+ refresh_brushes();refresh_object_panel();refresh_room_browser()
 func safe_name():
  var result=""
  for ch in str(model.config.name).to_lower():
@@ -793,22 +800,31 @@ func open_import():
  if draft_locked():return
  if is_dirty() and model.revision>1:ask("Import a different scenario? Unsaved edits will be replaced only if the imported file validates.",choose_import_file)
  else:choose_import_file()
-func choose_import_file():
- file_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;file_dialog.title="Import scenario JSON";file_dialog.popup_centered_ratio(.75)
-func open_export():
+func choose_import_file(expected_hash="",code=""):
+ dialog_import_hash=expected_hash;dialog_export_hash="";dialog_room_code=code
+ file_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;file_dialog.title="Import exact matching scenario JSON" if good_hash(expected_hash) else "Import scenario JSON";file_dialog.popup_centered_ratio(.75)
+func open_export(expected_hash=""):
  if playtest_hash!="" or not is_valid():return
+ if expected_hash!="" and not matches_locked_room(expected_hash):set_notice("The locked scenario digest changed. Export canceled.",WARN);return
+ dialog_export_hash=expected_hash;dialog_import_hash="";dialog_room_code=""
  file_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE;file_dialog.title="Export exact scenario JSON";file_dialog.current_file=safe_name()+".json";file_dialog.popup_centered_ratio(.75)
 func file_selected(path):
- if file_dialog.file_mode==FileDialog.FILE_MODE_SAVE_FILE:write_file(path);return
- import_path(path)
-func import_path(path):
+ var expected_import=dialog_import_hash;var expected_export=dialog_export_hash;var expected_code=dialog_room_code
+ dialog_import_hash="";dialog_export_hash="";dialog_room_code=""
+ if file_dialog.file_mode==FileDialog.FILE_MODE_SAVE_FILE:
+  if expected_export!="" and not matches_locked_room(expected_export):set_notice("The locked scenario digest changed. Export canceled.",WARN);return
+  if write_file(path) and expected_export!="":set_notice("Exported exact room JSON. Share this file and the room code with friends.",GOOD)
+  return
+ if expected_code!="" and (draft_locked() or not is_instance_valid(room_code) or normalized_code(room_code.text)!=expected_code or room_digest(listed_room(expected_code))!=expected_import):set_notice("Room selection changed. Choose its exact file again.",WARN);return
+ import_path(path,expected_import,expected_code=="")
+func import_path(path,expected_hash="",require_raw_match=true):
  var f=FileAccess.open(path,FileAccess.READ)
  if not f:set_notice("Cannot read scenario file.",WARN);return
  if f.get_length()>Draft.MAX_BYTES:f.close();set_notice("Scenario file exceeds the 512 KiB limit.",WARN);return
- var text=f.get_as_text();f.close();import_text(text)
-func import_text(text,expected_hash=""):
+ var text=f.get_as_text();f.close();import_text(text,expected_hash,require_raw_match)
+func import_text(text,expected_hash="",require_raw_match=true):
  if draft_locked():return
- if expected_hash!="" and (not good_hash(expected_hash) or text.sha256_text()!=expected_hash):set_notice("Saved-file digest mismatch; current draft unchanged.",WARN);return
+ if expected_hash!="" and (not good_hash(expected_hash) or require_raw_match and text.sha256_text()!=expected_hash):set_notice("Saved-file digest mismatch; current draft unchanged.",WARN);return
  var parsed=Draft.parse_text(text)
  if not parsed.ok:set_notice(parsed.error,WARN);return
  preview_due=-1.;request_preview(text,true,expected_hash)
@@ -876,42 +892,107 @@ func join_code(code):
  room_pending=send_packet("scenario_import","cache_join",{"scenario":validated.canonical},model.revision)
  pending[room_pending].code=code
  set_notice("Importing exact scenario digest before joining…",MUTED);refresh_controls()
+func normalized_code(value):return str(value).strip_edges().to_upper()
+func listed_room(code):
+ for r in lobby.get("rooms",[]):
+  if normalized_code(r.get("code",""))==normalized_code(code):return r
+ return {}
+func room_digest(r):return str(r.get("hash",r.get("scenarioHash","")))
+func matches_locked_room(expected_hash):
+ return in_room() and is_valid() and good_hash(expected_hash) and validated.hash==expected_hash and room_digest(lobby.room)==expected_hash
+func room_version(r):return int(r.get("scenarioVersion",1))
+func room_file_status(r):
+ if r.get("digestPending",false) or not good_hash(room_digest(r)):return "Awaiting host digest"
+ if is_valid() and room_digest(r)==validated.hash:return "Matching file"
+ return "Import exact file"
+func set_room_code(value):
+ if draft_locked():return
+ typed_room_code=str(value)
+ if is_instance_valid(room_code) and room_code.text!=typed_room_code:room_code.text=typed_room_code
+ refresh_room_browser()
+func refresh_room_browser():
+ if tab!=3 or in_room() or not is_instance_valid(room_list) or not is_instance_valid(room_details) or not is_instance_valid(room_code):return
+ var code=normalized_code(room_code.text);var valid_hash=str(validated.hash) if is_valid() else "";var locked=draft_locked()
+ var state_key=[code,valid_hash,locked]
+ if state_key==room_browser_state:return
+ room_browser_state=state_key
+ var r=listed_room(code);var required=room_digest(r);var exact=good_hash(required) and valid_hash==required
+ room_code.editable=not locked
+ for i in room_codes.size():room_list.set_item_selectable(i,not locked)
+ # Keep the actual text unchanged on refresh; derive selection from its stable code.
+ var index=room_codes.find(code)
+ if index<0:room_list.deselect_all()
+ elif not locked and not room_list.is_selected(index):room_list.select(index)
+ for i in room_codes.size():
+  var entry=listed_room(room_codes[i])
+  if entry.is_empty():continue
+  room_list.set_item_text(i,"%s · %s · V%d · %s"%[entry.get("name","Scenario"),room_codes[i],room_version(entry),room_file_status(entry)])
+  room_list.set_item_tooltip(i,"Required SHA256: "+room_digest(entry) if good_hash(room_digest(entry)) else "Waiting for the host to announce the exact file digest.")
+ room_join_button.disabled=locked or code.is_empty() or not is_valid() or (not r.is_empty() and not exact)
+ room_import_button.disabled=locked or r.is_empty() or not good_hash(required) or exact
+ if r.is_empty():
+  room_details.text="Choose a room or enter its code. Import the JSON your host sent, then join explicitly. Refresh to find its exact digest."
+ elif not good_hash(required):
+  room_details.text="V%d · Waiting for host's full SHA256. Refresh rooms before importing or joining."%room_version(r)
+ elif exact:
+  room_details.text="V%d · Exact file matches. Select Join by code when ready.\nSHA256: %s"%[room_version(r),required]
+ else:
+  room_details.text="V%d · Import the host's exact file. A mismatched file will not replace your draft.\nSHA256: %s"%[room_version(r),required]
+ room_details.tooltip_text=room_details.text
+func open_matching_room_import():
+ if draft_locked() or in_room() or not is_instance_valid(room_code):return
+ var code=normalized_code(room_code.text);var r=listed_room(code);var required=room_digest(r)
+ if not good_hash(required):set_notice("Select a room with an announced full SHA256 first.",WARN);return
+ if is_valid() and validated.hash==required:set_notice("The exact file already matches. Join when ready.",GOOD);return
+ var open=func():
+  # A room refresh can replace the selected listing while the confirmation is open.
+  # Keep the requested immutable hash, never silently substitute another room's file.
+  if draft_locked() or not is_instance_valid(room_code) or code!=normalized_code(room_code.text) or room_digest(listed_room(code))!=required:set_notice("Room selection changed. Choose its exact file again.",WARN);return
+  choose_import_file(required,code)
+ if is_dirty() and model.revision>1:ask("Import the exact file for room %s? Your draft changes only if the complete SHA256 matches. It will not join automatically."%code,func():open.call_deferred())
+ else:open.call()
 func build_rooms():
  if not is_instance_valid(room_panel):return
  if is_instance_valid(room_code):typed_room_code=room_code.text
  if is_instance_valid(room_content):room_panel.remove_child(room_content);room_content.queue_free()
- room_code=null;room_list=null
- room_content=VBoxContainer.new();room_content.add_theme_constant_override("separation",8);room_panel.add_child(room_content);put(room_content,14,10,room_panel.size.x-28,room_panel.size.y-20)
- var title=make_label(room_content,"Locked scenario room" if in_room() else "Scenario rooms",22,GOLD,TITLE);title.custom_minimum_size.y=34
+ room_code=null;room_list=null;room_details=null;room_join_button=null;room_import_button=null;room_browser_state=[]
+ room_content=VBoxContainer.new();room_content.add_theme_constant_override("separation",7);room_panel.add_child(room_content);put(room_content,14,10,room_panel.size.x-28,room_panel.size.y-20)
+ var title=make_label(room_content,"Locked scenario room" if in_room() else "Scenario rooms",22,GOLD,TITLE);title.custom_minimum_size.y=32
  if in_room():
-  var r=lobby.room;var id=int(lobby.get("seat",0));var members=r.get("players",[])
-  make_label(room_content,str(r.get("name",model.config.name))+" · Code "+str(r.get("code","")),16)
-  var hash_label=make_label(room_content,"Exact digest: "+str(r.get("hash",validated.get("hash",""))).left(20),13,MUTED);hash_label.tooltip_text=str(r.get("hash",validated.get("hash","")))
+  var r=lobby.room;var id=int(lobby.get("seat",0));var members=r.get("players",[]);var required=room_digest(r)
+  var room_name=make_label(room_content,"%s · V%d · Code %s"%[r.get("name",model.config.name),room_version(r),r.get("code","")],16);room_name.tooltip_text=room_name.text
+  var share=make_label(room_content,"1. Export the matching JSON and send it to friends.  2. Share the room code. Everyone imports the same file before joining.",13,MUTED);share.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;share.custom_minimum_size.y=35
+  var hash_label=make_label(room_content,"SHA256: "+required,12,MUTED);hash_label.tooltip_text=required
+  var share_actions=HBoxContainer.new();room_content.add_child(share_actions)
+  var export_file=make_button(share_actions,"Export matching JSON",open_export.bind(required),true);export_file.disabled=not matches_locked_room(required);export_file.tooltip_text="Save the exact locked canonical JSON without leaving this room. No draft settings change."
+  var copy=make_button(share_actions,"Copy code",func():DisplayServer.clipboard_set(str(r.get("code",""))));copy.tooltip_text="Share this room code separately from the JSON file."
+  var copy_hash=make_button(share_actions,"Copy full SHA256",func():DisplayServer.clipboard_set(required));copy_hash.disabled=not good_hash(required);copy_hash.tooltip_text=required
+  for item in share_actions.get_children():item.size_flags_horizontal=Control.SIZE_EXPAND_FILL;item.custom_minimum_size.y=30
   var people=ItemList.new();people.size_flags_vertical=Control.SIZE_EXPAND_FILL;room_content.add_child(people)
   for m in members:people.add_item(str(m.get("name","Player"))+" · "+("Ready" if m.get("ready",false) else "Waiting"))
   var actions=HBoxContainer.new();room_content.add_child(actions)
-  var copy=make_button(actions,"Copy code",func():DisplayServer.clipboard_set(str(r.get("code",""))));copy.tooltip_text="Share the room code and exact exported JSON with participants."
   var ready=id<members.size() and members[id].get("ready",false)
   make_button(actions,"Cancel ready" if ready else "Ready",func():room_request("ready",{"ready":not ready}))
   if id==0:
    var start=make_button(actions,"Start scenario",func():room_request("start"),true);start.disabled=members.size()<human_count() or not members.all(func(m):return m.get("ready",false))
   make_button(actions,"Leave",func():room_request("leave"))
+  for item in actions.get_children():item.size_flags_horizontal=Control.SIZE_EXPAND_FILL;item.custom_minimum_size.y=30
   var chat=LineEdit.new();chat.placeholder_text="Message room";chat.max_length=90;chat.text=room_message;chat.text_changed.connect(func(t):room_message=t);room_content.add_child(chat)
-  chat.text_submitted.connect(func(t):if t.strip_edges()!="":room_request("chat",{"msg":t});chat.clear();room_message="")
-  var log=make_label(room_content,"\n".join(r.get("chat",[]).slice(-3).map(str)),13,MUTED);log.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;log.custom_minimum_size.y=45
+  chat.text_submitted.connect(func(t):if t.strip_edges()!="" and not room_pending:room_request("chat",{"msg":t});chat.clear();room_message="")
+  var log=make_label(room_content,"\n".join(r.get("chat",[]).slice(-3).map(str)),13,MUTED);log.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;log.custom_minimum_size.y=35
  else:
   var codebar=HBoxContainer.new();room_content.add_child(codebar)
   room_code=LineEdit.new();room_code.placeholder_text="Room code";room_code.max_length=128;room_code.text=typed_room_code;room_code.size_flags_horizontal=Control.SIZE_EXPAND_FILL;codebar.add_child(room_code)
-  make_button(codebar,"Join by code",func():join_code(room_code.text));make_button(codebar,"Refresh",func():room_request("list"))
+  room_join_button=make_button(codebar,"Join by code",func():join_code(room_code.text),true);room_join_button.custom_minimum_size=Vector2(112,30)
+  var refresh=make_button(codebar,"Refresh",func():room_request("list"));refresh.custom_minimum_size=Vector2(82,30)
   room_list=ItemList.new();room_list.size_flags_vertical=Control.SIZE_EXPAND_FILL;room_content.add_child(room_list);room_codes=[]
   for r in lobby.get("rooms",[]):
-   var code=str(r.get("code",""));var digest=str(r.get("hash",""));var exact=is_valid() and digest==validated.hash
-   room_codes.append(code)
-   var idx=room_list.add_item(str(r.get("name","Scenario"))+" · "+code+" · "+("Matching file" if exact else "Import matching file"))
-   room_list.set_item_tooltip(idx,"Exact scenario digest: "+digest)
-  room_list.item_selected.connect(func(i):room_list_selection=i;room_code.text=room_codes[i])
-  if room_list_selection>=0 and room_list_selection<room_codes.size():room_list.select(room_list_selection);room_code.text=room_codes[room_list_selection]
-  var hint=make_label(room_content,"Import the exact exported JSON first. A matching room code alone is not enough.",13,MUTED);hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.custom_minimum_size.y=42
+   var code=normalized_code(r.get("code",""));room_codes.append(code);room_list.add_item("")
+  room_details=make_label(room_content,"",13,MUTED);room_details.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;room_details.custom_minimum_size.y=58
+  room_import_button=make_button(room_content,"Import exact selected file",open_matching_room_import);room_import_button.custom_minimum_size.y=31
+  room_list.item_selected.connect(func(i):if i>=0 and i<room_codes.size():set_room_code(room_codes[i]))
+  room_code.text_changed.connect(func(value):typed_room_code=value;refresh_room_browser())
+  refresh_room_browser()
 func key(e):
  if is_instance_valid(library) and library.visible or is_instance_valid(trigger_panel) and trigger_panel.visible:return
  if confirmation.visible or file_dialog.visible:return
