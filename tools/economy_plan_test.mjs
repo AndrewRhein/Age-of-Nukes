@@ -2,7 +2,7 @@
 // ordering, old field reservations, and exact resource-radius geometry.
 import assert from 'node:assert/strict'
 import {N,useSize,rng} from '../engine/sim.mjs'
-import {access,sourceFor,fieldOwner,fieldPlan,assignment,patch} from '../engine/economy.mjs'
+import {access,sourceFor,fieldOwner,fieldPlan,assignment,patch,distribute} from '../engine/economy.mjs'
 
 // A deliberately straightforward reference. Keep the legacy circle and
 // row-major scan, including repeated IDs should a block occupy two cells.
@@ -42,6 +42,24 @@ function referenceFields(w,units,o){
  }
  return plan
 }
+// Independent original crew assignment, with fresh access scans for each worker.
+function referenceDistribute(w,units,o){
+ const crew=units.filter(u=>u.k==='worker')
+ const task=assignment(o),nodes=patch(w,task,5),claims=new Map(),plan=new Map()
+ for(const u of w.owned)if(u.i===crew[0].i&&u.k==='worker'&&u.hp>0&&u.task&&u.source&&!crew.includes(u)){
+  claims.set(u.source,(claims.get(u.source)||0)+1)
+ }
+ for(const u of crew){
+  let best=o,score=Infinity
+  for(const v of nodes){
+   if(!sourceFor(u,v,task.r))continue
+   const rank=(v.x-task.x)**2+(v.y-task.y)**2+9*(claims.get(v.id)||0)
+   if(rank<score&&access(w,u,v)){score=rank;best=v}
+  }
+  claims.set(best.id,(claims.get(best.id)||0)+1);plan.set(u.id,best)
+ }
+ return plan
+}
 const ordered=plan=>[...plan].map(([id,f])=>[id,f.id])
 const priorSize=N
 try{
@@ -74,6 +92,33 @@ try{
   assert.equal(zeros,0)
  }
 
+ // Both banks issue one order, including workers on an unwalkable cell.
+ // Access results must never leak across a component or a later order.
+ {
+  const ids={},owned=[],block=new Int32Array(N*N)
+  let split=true,last=0,reads=0
+  const w={ids,owned,block,allied:(a,b)=>a===b,walkable:(_u,j)=>j>=0&&j<N*N&&(!split||j%N!==32)}
+  const add=o=>{o.id=++last;owned.push(o);ids[o.id]=o;return o}
+  const nodes=[]
+  for(let y=28;y<=36;y++)for(let x=28;x<=36;x++)if(x!==32){
+   const n=add({i:-1,k:'tree',x:x+.5,y:y+.5,r:1,hp:100,stock:100,get size(){reads++;return 1}})
+   block[x+y*N]=n.id;nodes.push(n)
+  }
+  const crew=Array.from({length:500},(_,i)=>add({i:0,k:'worker',x:[29.5,35.5,32.5][i%3],y:25.5,hp:100}))
+  // One existing gatherer still claims its tree when the crew moves.
+  add({i:0,k:'worker',x:29.5,y:25.5,hp:100,task:assignment(nodes[0]),source:nodes[0].id})
+  const clicked=nodes.find(n=>n.x===31.5&&n.y===32.5)
+  const expected=ordered(referenceDistribute(w,crew,clicked)),referenceReads=reads
+  reads=0
+  assert.deepEqual(ordered(distribute(w,crew,clicked)),expected)
+  assert.ok(reads<referenceReads/5,'repeat no more than a fifth of the perimeter reads')
+  console.log('Crew perimeter geometry reads:',referenceReads,'reference,',reads,'shared')
+  // A later order after opening the boundary sees the changed connectivity.
+  split=false;w.regions={}
+  const newer=ordered(referenceDistribute(w,crew,clicked))
+  assert.notDeepEqual(newer,expected)
+  assert.deepEqual(ordered(distribute(w,crew,clicked)),newer)
+ }
  const district=(count,split=false)=>{
   const w={owned:[],ids:{},allied:(a,b)=>a===b,walkable:(_u,j)=>j>=0&&j<N*N&&(!split||j%N!==32)}
   let last=0

@@ -34,6 +34,30 @@ func test():
   await process_frame
  check(Ground.style({"map":0,"surface":"snow"})[0]==3,"Map surface override")
  check(Ground.style({"surface":"unknown"})[0]==0,"Default surface")
+ # Local snow on a desert still has the same terrain and native biome,
+ # and the preview palette and actual shader both use the chosen surface.
+ var previous=base.duplicate(true)
+ base.map=3
+ base.biome="desert"
+ var original=base.duplicate(true)
+ vis.battlefield(base,"snow")
+ check(vis.desert and vis.surface.material_override.get_shader_parameter("climate")==3,"Local snow did not preserve the desert biome")
+ check(vis.mini.get_image().get_pixel(0,0).is_equal_approx(Ground.style(base,"snow")[1]),"Local minimap colors diverged")
+ check(base==original,"Local preference changed the match packet")
+ check(Ground.style(base,"auto")[0]==2 and Ground.style(base,"bogus")[0]==2,"Default/invalid preference changed map paint")
+ check(Ground.preference(13)=="auto" and Ground.preference("snow")=="snow","Saved preference validation")
+ for map in vis.db.maps.size():
+  var sample={"map":map,"biome":"desert" if map in [3,4,5] else "temperate"}
+  var unchanged=sample.duplicate(true)
+  for j in range(1,Ground.SURFACES.size()):
+   var paint=Ground.style(sample,Ground.SURFACES[j])
+   var relief=PackedByteArray([128,128,128,128,128,128,128,128])
+   var mini=Ground.minimap(PackedByteArray([220,140,80,220]),2,paint,relief)
+   check(paint[0]==j-1 and mini.get_pixel(0,0).is_equal_approx(paint[1]) and mini.get_pixel(1,0).is_equal_approx(paint[2]),"Surface or minimap mismatch")
+   check(sample==unchanged,"Local surface mutated a map packet")
+ await process_frame
+ vis.battlefield(previous,"auto")
+ await process_frame
  var garage=actor(2001,"garage")
  garage[9]=vis.db.types.garage.time*10
  vis.update(garage,0.,1.,true)
