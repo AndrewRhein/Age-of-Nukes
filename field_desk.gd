@@ -1,4 +1,5 @@
 extends RefCounted
+const WorkerBoard=preload("res://worker_board.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const INK=Color("0c1922fa")
@@ -18,6 +19,10 @@ var objective_area=Rect2()
 var g
 var cue=preload("res://field_sound.gd").new()
 var latest=-1
+var worker_source=null
+var worker_seat=-1
+var worker_groups=[]
+var worker_cursor={}
 
 func _init(game):g=game
 func reset():
@@ -27,9 +32,16 @@ func reset():
  latest=-1
  regions.clear()
  objective_area=Rect2()
+ worker_source=null
+ worker_seat=-1
+ worker_groups.clear()
+ worker_cursor.clear()
  cue.reset()
 
 func receive(packet,previous):
+ if page=="workers" and (packet.get("dead",false) or packet.get("report",[])):
+  worker_source=null
+  worker_groups.clear()
  if packet.get("report",[]) and not previous.get("report",[]) and not g.watch.on():
   regions.clear()
   page="results"
@@ -66,7 +78,14 @@ func jump(a):
  g.move_camera()
 
 func toggle(mode):
+ if mode=="workers" and not workers_available():return
+ if mode=="workers" and page!="workers":
+  g.set_place("")
+  worker_source=null
  page="" if mode==page else mode
+ if page!="workers":
+  worker_source=null
+  worker_groups.clear()
  g.ui.visible=not (g.over() and page!="")
  regions.clear()
  g.dragging=false
@@ -77,7 +96,13 @@ func toggle(mode):
  if g.deck.tree_open:g.deck.toggle_tree()
  cue.play(g,"order")
 
+func workers_available():
+ return not g.watch.on() and not g.over()
+
 func key(e):
+ if e.keycode==KEY_B and e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed:
+  if workers_available():toggle("workers")
+  return true
  if e.keycode==KEY_ESCAPE and page:
   toggle(page)
   return true
@@ -86,6 +111,13 @@ func key(e):
   return true
  if e.keycode==KEY_F1 and not g.over():
   toggle("help")
+  return true
+ if page=="workers":
+  if not e.ctrl_pressed and not e.alt_pressed:
+   for code in [e.physical_keycode,e.keycode]:
+    if code>=KEY_0 and code<=KEY_9:
+     choose_workers(posmod(code-KEY_1,10),e.shift_pressed)
+     break
   return true
  if page:return true
  if e.keycode==KEY_F6 and not g.deck.tree_open:
@@ -121,6 +153,8 @@ func mouse(e):
    var action=item[1]
    match action[0]:
     "page":toggle(action[1])
+    "worker_select":choose_workers(int(action[1]),false)
+    "worker_locate":choose_workers(int(action[1]),true)
     "details":g.show_results(0)
     "chart":chart=action[1]
     "jump":jump(action[1])
@@ -247,7 +281,76 @@ func draw():
   label("%ds"%int(age/10.),x+257,y+19,30,DIM,12)
   y+=ALERT_STEP
 
+# Keep a cached summary only for this snapshot's dictionary. A click
+# classifies fresh authoritative rows again, so a delayed draw never selects
+# an old assignment, an enemy, or a worker that has left the map.
+func current_workers():
+ if not is_same(worker_source,g.units) or worker_seat!=int(g.session.seat):
+  worker_source=g.units
+  worker_seat=int(g.session.seat)
+  worker_groups=WorkerBoard.collect(g.units,worker_seat)
+ return worker_groups
+
+func choose_workers(category,locate):
+ if page!="workers" or not workers_available():return
+ if category<0 or category>WorkerBoard.ALL:return
+ var rows=WorkerBoard.collect(g.units,int(g.session.seat))[category]
+ if not rows:
+  worker_source=null
+  return
+ if locate:
+  var id=g.deck.choose_next(rows,worker_cursor.get(category,0))
+  worker_cursor[category]=id
+  toggle("workers")
+  g.deck.focus_id(id)
+ else:
+  toggle("workers")
+  g.set_place("")
+  g.selected=rows.map(func(u):return int(u[0]))
+  g.refresh()
+
+func worker_panel():
+ if not workers_available():
+  page=""
+  worker_source=null
+  worker_groups.clear()
+  return
+ var groups=current_workers()
+ var w=minf(874.,g.size.x-32.)
+ var height=356.
+ var x=floorf((g.size.x-w)*.5)
+ var y=floorf((g.size.y-height)*.5)
+ g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
+ g.box(x,y,w,height,INK)
+ g.hud.draw_rect(Rect2(x,y,w,height),LINE,false,1.)
+ g.box(x,y,w,2,GOLD)
+ x+=18
+ w-=36
+ label("Workforce",x,y+37,230,GOLD,27,TITLE)
+ label("%d workers on the map"%groups[WorkerBoard.ALL].size(),x+220,y+33,w-350,TEXT,16)
+ button(Rect2(x+w-120,y+12,120,28),"Close Esc",["page","workers"])
+ label("Select a group with 1–0; Shift+number or Locate cycles one worker.",x,y+63,w,TEXT,14)
+ label("Assignments include travel to a resource. Transported workers are not on the map.",x,y+85,w,DIM,13)
+ var col=(w-12.)/2.
+ for i in WorkerBoard.LABELS.size():
+  var xx=x+(i%2)*(col+12.)
+  var yy=y+99+floori(i/2.)*42
+  g.box(xx,yy,col,37,Color("172c37") if i<6 else Color("10222c"))
+  label("%d  %s"%[(i+1)%10,WorkerBoard.LABELS[i]],xx+8,yy+24,col-204,TEXT,14)
+  var count=groups[i].size()
+  label(str(count),xx+col-199,yy+24,41,GOLD if count else DIM,15)
+  if count:
+   button(Rect2(xx+col-151,yy+5,68,27),"Select",["worker_select",i])
+   button(Rect2(xx+col-78,yy+5,71,27),"Locate",["worker_locate",i])
+  else:label("—",xx+col-137,yy+24,113,DIM)
+ if groups[WorkerBoard.ALL]:
+  button(Rect2(x,y+318,155,26),"Select all field workers",["worker_select",WorkerBoard.ALL],false,12)
+ label("Local view only • Ctrl+B or Esc closes",x+172,y+336,w-172,DIM,13)
+
 func panel():
+ if page=="workers":
+  worker_panel()
+  return
  var report=page=="results"
  var n=g.session.players.size()
  var w=940
@@ -339,7 +442,7 @@ func graph(x,y):
 func help(x,y):
  var lines=[
   ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
-  ["FIND","H finds HQ. I cycles idle workers, Shift+I selects all. Ctrl+I finds blocked routes. F7 finds your hero."],
+  ["FIND","H HQ • I idle worker • Shift+I all idle • Ctrl+I blocked • Ctrl+B workforce • F7 hero."],
   ["GROUPS","Ctrl + number saves a group. Tap the number twice to center. G selects your army."],
   ["ECONOMY","Assign workers to food, timber and steel. Houses add population and taxes. One farmer per field."],
   ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a truck to the other market."],

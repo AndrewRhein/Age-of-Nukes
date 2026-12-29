@@ -1805,7 +1805,9 @@ func press(e):
    "tab":page=cmd[1];g.set_place("")
    "resource":
     g.set_place("")
-    if cmd[1]==5:g.select_all("workers")
+    if cmd[1]==5:
+     if e.ctrl_pressed and not g.watch.on():g.desk.toggle("workers")
+     else:g.select_all("workers")
     elif cmd[1]==3:
      if e.shift_pressed:
       if not g.state.breaks:
@@ -2019,7 +2021,7 @@ func top_strip():
   var width=93 if j<4 else 138 if j==4 else 105
   var r=Rect2(x,2,width-2,25)
   var pop="%d / %d"%[s.used,s.cap] if not g.session.stress else "%d / 500"%s.mine
-  var details="%d slots reserved. Click to select all workers."%s.pending
+  var details="%d slots reserved. Click to select all workers. Ctrl-click or Ctrl+B: workforce dashboard."%s.pending
   if j==3:
    details="+%d oil/s   ·   Click to cycle pumps. Connect to a refinery under Roads."%s.flow
    if s.breaks:details="%d pipeline gaps   ·   Shift-click to locate. Right-click a gap with builders to repair."%s.breaks.size()
