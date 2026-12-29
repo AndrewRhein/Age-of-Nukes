@@ -17,6 +17,7 @@ static func export_code(source,defaults,limits,nations,maps)->String:
  # Normal pace needs no extension, so existing version-one clients can
  # still read ordinary setup codes. Non-default rates must be preserved.
  if data.get("gatherPace",GatherPace.NORMAL)==GatherPace.NORMAL:data.erase("gatherPace")
+ if not data.secondaryDeadline:data.erase("secondaryDeadline")
  return JSON.stringify({"format":FORMAT,"version":VERSION,"setup":data})
 
 static func invalid(message)->Dictionary:
@@ -48,7 +49,12 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
  if data is Dictionary and data.has("aiTargets"):keys.append("aiTargets")
  if data is Dictionary and data.has("seatWorkers"):keys.append("seatWorkers")
  if data is Dictionary and data.has("gatherPace"):keys.append("gatherPace")
+ if data is Dictionary and data.has("secondaryDeadline"):keys.append("secondaryDeadline")
  if not exact_keys(data,keys):return invalid("Setup is missing rules or contains unexpected fields.")
+ var deadline=data.get("secondaryDeadline",0)
+ if not whole(deadline,0,90) or not int(deadline) in Presets.DEADLINES:return invalid("Invalid secondary match deadline.")
+ if int(deadline)!=0 and not defaults.has("secondaryDeadline"):return invalid("This version does not support a secondary deadline.")
+ if defaults.has("secondaryDeadline"):data.secondaryDeadline=int(deadline)
  var handicaps=data.get("seatResources",{})
  if not handicaps is Dictionary or handicaps.size()>limits.count:return invalid("Invalid starting-resource handicaps.")
  var canonical={}

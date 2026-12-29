@@ -47,7 +47,7 @@ var status=""
 var teams_checked=false
 # The last one is Modern Day with every technology researched.
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
-const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"gatherPace":100,"seats":[]}
+const DEFAULTS={"name":"Commander","civ":1,"map":0,"count":4,"level":1,"mode":0,"size":2,"resources":1,"era":0,"pop":11,"victory":0,"minutes":1,"secondaryDeadline":0,"reveal":0,"speed":0,"god":false,"map_seed":"","seatResources":{},"aiTargets":{},"seatWorkers":{},"gatherPace":100,"seats":[]}
 var profile=DEFAULTS.duplicate(true)
 const Ground=preload("res://terrain.gd")
 const Atmosphere=preload("res://atmosphere.gd")
@@ -1133,6 +1133,7 @@ const VICTORY_KEYS=["conquest","hq","time","prosperity"]
 const PROSPERITY=3
 const PROSPERITY_GOALS=["5,000 points","10,000 points","20,000 points","40,000 points","80,000 points"]
 const MINUTES=[15,30,45,60,90]
+const SECONDARY_DEADLINES=MatchPresets.DEADLINES
 const REVEAL=["Normal","Explored","All visible"]
 const SPEEDS=["Normal","Fast"]
 const LEVELS=["Peaceful","Standard","Veteran"]
@@ -1290,10 +1291,13 @@ func open_presets():
 # Describe the effective saved rule rather than just its opening mode.
 func setup_rule_summary(saved):
  var mode=0 if watching and int(saved.mode) in [2,4] else int(saved.mode)
- if mode in OBJECTIVE_MODES.values() or mode in [3,4]:return MODES[mode]
+ var deadline=int(saved.get("secondaryDeadline",0))
+ var ignored=" · Secondary deadline ignored" if deadline else ""
+ if mode in OBJECTIVE_MODES.values() or mode in [3,4]:return MODES[mode]+ignored
  var rule=VICTORY[saved.victory]
- if saved.victory==PROSPERITY:return rule+" · "+PROSPERITY_GOALS[saved.minutes]
- if saved.victory==2:return rule+" · %d minutes"%MINUTES[saved.minutes]
+ if saved.victory==PROSPERITY:rule+=" · "+PROSPERITY_GOALS[saved.minutes]
+ if saved.victory==2:return rule+" · %d minutes"%MINUTES[saved.minutes]+ignored
+ if deadline>0:rule+=" · %dm deadline"%deadline if mode in [0,1] else ignored
  return rule
 
 func setup_handicap_summary(saved):
@@ -1544,7 +1548,7 @@ func options_ui():
  y+=43
  label("Match setup",x+40,y,220,38,17,LIGHT)
  button("Restore defaults",x+280,y,220,38,func():
-  for k in ["mode","size","resources","era","pop","victory","minutes","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
+  for k in ["mode","size","resources","era","pop","victory","minutes","secondaryDeadline","reveal","speed","god","level"]:profile[k]=DEFAULTS[k]
   profile.seats=[]
   profile.seatResources={}
   profile.aiTargets={}
@@ -1900,7 +1904,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Deadline":"Optional secondary game-time deadline. Primary victory or elimination wins first. Otherwise allies pool exact standing unit and building value; unspent supplies are excluded and the lowest active seat breaks ties. Local Standard and Conquest starts only.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
 const SETTING_ROW=54.
 # The room's conversation sits below its settings.
 func talk_height():return clampf(side_panel().size.y*.25,128.,240.) if in_room() else 0.
@@ -1971,6 +1975,9 @@ func seed_controls(r):
  button("Copy seed",tail+112,y,77,30,func():
   if apply_map_seed():DisplayServer.clipboard_set(str(local_map_seed()))).tooltip_text="Copy the seed for this preview and next match."
 
+func secondary_deadline_allowed(mode,victory):
+ return mode in [0,1] and victory in [0,1,PROSPERITY]
+
 func settings_panel():
  var r=side_panel()
  var mode=match_mode()
@@ -1999,16 +2006,24 @@ func settings_panel():
   ["Game speed",SPEEDS,int(now.speed),func(i):set_rule("speed",i),fixed_map],
  ]
  if not in_room() and not viewer():rows.append(["God mode",["Off","On"],1 if profile.god and not race else 0,func(i):profile.god=i==1,fixed_map or race])
+ var secondary_allowed=not in_room() and secondary_deadline_allowed(mode,int(now.victory))
+ if not in_room():
+  rows.append(["Deadline",SECONDARY_DEADLINES.map(func(n):return "%d min"%n if n else "Off"),maxi(0,SECONDARY_DEADLINES.find(profile.secondaryDeadline)) if secondary_allowed else 0,func(i):set_rule("secondaryDeadline",SECONDARY_DEADLINES[i]),not secondary_allowed])
  var w=(r.size.x-28-24)/3.
  for j in rows.size():
   var row=rows[j]
-  var x=r.position.x+14+(w+12)*(j%3)
+  # Keep the map preview and all twelve seats at 1024x600. Only the
+  # bottom Solo row gains a fourth column; room layout remains unchanged.
+  var narrow=rows.size()==13 and j>=9
+  var width=(r.size.x-28-36)/4. if narrow else w
+  var x=r.position.x+14+(width+12)*(j-9 if narrow else j%3)
   var y=settings_top()+int(j/3)*SETTING_ROW
-  label(row[0],x,y,w,18,12,FADE)
-  var opt=choice(row[1],row[2],x,y+18,w,row[3],32)
+  if narrow:y=settings_top()+3*SETTING_ROW
+  label(row[0],x,y,width,18,12,FADE)
+  var opt=choice(row[1],row[2],x,y+18,width,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
-  opt.tooltip_text="God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
+  opt.tooltip_text="Secondary deadline is available only with normal local Conquest, HQ or Prosperity victory. A saved choice is retained but ignored in this mode." if row[0]=="Deadline" and not secondary_allowed else "God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
  if in_room():
   var x=r.position.x+14+(w+12)*(rows.size()%3)
   var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
@@ -2359,6 +2374,8 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "victory":VICTORY_KEYS[clampi(profile.victory,0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
  if seed>=0:options.seed=seed
+ if from_setup and not city and not stress and not front and secondary_deadline_allowed(mode,int(profile.victory)) and profile.secondaryDeadline in SECONDARY_DEADLINES.slice(1):
+  options.secondaryDeadline=profile.secondaryDeadline
  # Seat nations and colours come only from the setup screen.
  if from_setup:
   options.seats=profile.seats.slice(0,local_count)
@@ -3109,6 +3126,7 @@ func victory_name(key):
 # Death Match changes the opening, independent of the chosen victory rule.
 func result_objective():
  var label_text=victory_name(session.get("victory","conquest"))
+ if int(session.get("secondaryLimit",0))>0:label_text+=" · %dm deadline"%int(session.secondaryLimit/600)
  return MODES[DEATH_MATCH]+" · "+label_text if session.get("deathMatch",false) else label_text
 
 func result_title():
@@ -3121,6 +3139,9 @@ func result_note():
   var side=race.sides.filter(func(a):return int(a.seat)==int(race.winner))
   if side:
    return "Prosperity: %s of %s earned%s"%[Results.side_value(side[0].earned),Results.side_value(side[0].goal)," • tied; lower active seat won" if race.tied else " • economic goal reached"]
+ if state.win!=-1 and int(session.get("secondaryLimit",0))>0:
+  var secondary_result=Results.deadline_note(self)
+  if secondary_result:return secondary_result
  if race and state.win!=-1:return "No side survived the Prosperity race." if state.win==-2 else "The last surviving side won the Prosperity race."
  if state.get("wonder",{}).get("decided",false):
   if state.win==-2:return "Opposing Wonders reached the finish together."

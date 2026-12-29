@@ -42,6 +42,14 @@ import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,class
 export let N=208,mid=N/2
 export function useSize(n){N=n;mid=n/2}
 export const POP=2000, T=10, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), cell=(x,y)=>Math.floor(x)+N*Math.floor(y);
+// Secondary clock is local and opt-in. Keep the primary Time-limit
+// option and all scripted/online room representations exactly as before.
+export function secondaryDeadlineMinutes(room){
+ if(room.code||room.city||room.front||room.stress||room.deathMatch||room.regicide||
+    room.mode!=null&&![0,1].includes(room.mode)||
+    !['conquest','hq','prosperity'].includes(room.victory??'conquest'))return 0
+ return [15,30,45,60,90].includes(room.secondaryDeadline)?room.secondaryDeadline:0
+}
 // Player colours, one per seat. Seats use them in order unless the setup screen picks others.
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
@@ -299,6 +307,8 @@ export class World{
   }
   if(['hq','time','regicide','hill','wonder','defend','prosperity'].includes(room.victory))this.victory=room.victory
   if(room.victory==='time')this.deadlineTick=clamp(room.minutes|0||30,5,240)*60*T
+  const secondary=secondaryDeadlineMinutes(room)
+  if(secondary)this.secondaryDeadlineTick=secondary*60*T
   this.recount()
   if(room.god&&this.allowGod)this.godMode(this.players[0],true)
  }
@@ -2221,6 +2231,12 @@ export class World{
   // Last-tick producer losses take precedence over a win on points.
   this.settleDefeats()
   this.timeUp()
+ }else if(this.secondaryDeadlineTick&&this.tick===this.secondaryDeadlineTick&&this.win===-1){
+  // A primary resolution on this very tick takes precedence: eliminated
+  // sides never score and a reached income goal beats the secondary clock.
+  this.settleDefeats()
+  if(this.prosperity)prosperity.settle(this)
+  if(this.win===-1)this.timeUp()
  }
  // God mode holds every stock at its fixed amount, after the step's income.
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
