@@ -1,0 +1,70 @@
+name: Exact current civilian resource geometry invalidation QA
+on:
+  push:
+    branches: [dot/qa-resource-geometry-invalidation-current-20261230]
+permissions:
+  contents: read
+jobs:
+  native-resource:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e54a4fd5f4ae2a8e9881d5acb53b0caa7f5ca37
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and existing resource geometry code
+        run: |
+          set -eu
+          test "$(git -C candidate rev-parse HEAD)" = '4e54a4fd5f4ae2a8e9881d5acb53b0caa7f5ca37'
+          test "$(git -C candidate rev-parse HEAD^{tree})" = '6918e35485e0caceb50343c7a198df0aee7ad983'
+          test "$(node --version)" = 'v22.17.0'
+          cd candidate
+          test "$(git hash-object main.gd)" = 'ff94c40f359d4101466d7fb54614e13f37c46bd7'
+          test "$(git hash-object command.gd)" = '6c58fd313e5c1287991ec99a6f7ac8f754117575'
+          test "$(git hash-object resource_grid.gd)" = 'fd85de698e7873e1b9f664bc195b9f20b1efe789'
+          test "$(git hash-object tools/minimap_resource_performance.gd)" = '705ba98c4a975a39e934f8b9135fc03d0ea57e13'
+          test "$(git hash-object tools/minimap_resource_fixture.mjs)" = '21d18d9af27cdb8f6087d84a2562c865dddd03c7'
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Install exact repository-pinned native engine
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          cd "$RUNNER_TEMP/godot-bin"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Actual generated civilian bridge data 2 and 12 seats
+        working-directory: candidate
+        env:
+          CIVS: none
+          AON_QA_DELTA_FIXTURE: '1'
+        run: |
+          node tools/minimap_resource_fixture.mjs "$RUNNER_TEMP/resource-geometry"
+          echo "AON_MINIMAP_FIXTURE_DIR=$RUNNER_TEMP/resource-geometry" >> "$GITHUB_ENV"
+      - name: Import existing native dependencies only (no export/render)
+        working-directory: candidate
+        run: |
+          godot --version
+          godot --headless --audio-driver Dummy --editor --import --quit
+      - name: Existing exact resource geometry parity and current rebuild
+        working-directory: candidate
+        run: godot --headless --audio-driver Dummy --script tools/minimap_resource_performance.gd
+      - name: Actual current worker-only delta geometry invalidation and cache hit
+        working-directory: candidate
+        run: |
+          set -eu
+          cp "$GITHUB_WORKSPACE/harness/tools/dot_qa_resource_geometry_invalidation.gd" tools/dot_qa_resource_geometry_invalidation.gd
+          trap 'rm -f tools/dot_qa_resource_geometry_invalidation.gd tools/dot_qa_resource_geometry_invalidation.gd.uid' EXIT
+          godot --headless --audio-driver Dummy --script tools/dot_qa_resource_geometry_invalidation.gd
