@@ -1,0 +1,60 @@
+name: Exact resource geometry event cache targeted native gate
+on:
+  push:
+    branches: [dot/qa-resource-geometry-event-cache-product-20261230]
+permissions:
+  contents: read
+jobs:
+  native-resource:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e54a4fd5f4ae2a8e9881d5acb53b0caa7f5ca37
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 38eedaf5a977691e1cbe8340b63829f44273c8d3
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact pre-change and candidate source
+        run: |
+          set -eu
+          test "$(git -C baseline rev-parse HEAD)" = '4e54a4fd5f4ae2a8e9881d5acb53b0caa7f5ca37'
+          test "$(git -C baseline rev-parse HEAD^{tree})" = '6918e35485e0caceb50343c7a198df0aee7ad983'
+          test "$(git -C candidate rev-parse HEAD)" = '38eedaf5a977691e1cbe8340b63829f44273c8d3'
+          test "$(git -C candidate rev-parse HEAD^{tree})" = 'c339b7125f0bb3245a17e6e750b5bc5845e81759'
+          test "$(git -C baseline hash-object baseline/command.gd 2>/dev/null || git -C baseline hash-object command.gd)" = '6c58fd313e5c1287991ec99a6f7ac8f754117575'
+          test "$(git -C candidate hash-object command.gd)" = 'e69b4801687f06cb6fe53e34a5fec71ddb1ccd50'
+          test "$(git -C candidate hash-object main.gd)" = 'c6bef9d0d8941452da56a4e34aa26ffab62d1ecb'
+          test "$(git -C candidate hash-object resource_grid.gd)" = 'fd85de698e7873e1b9f664bc195b9f20b1efe789'
+          test "$(git -C candidate hash-object tools/resource_geometry_invalidation_test.gd)" = '2db4ef6a6b911c2118058cfa6f80d31f64632957'
+          test "$(node --version)" = 'v22.17.0'
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Install exact repository-pinned native engine
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          cd "$RUNNER_TEMP/godot-bin"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import existing native dependencies only (no export)
+        working-directory: candidate
+        run: |
+          godot --version
+          godot --headless --audio-driver Dummy --editor --import --quit
+      - name: Actual targeted resource overview native gate (no Windows/export)
+        working-directory: candidate
+        env:
+          CIVS: none
+          AON_SUPPLY_BASELINE_COMMAND: ${{ github.workspace }}/baseline/command.gd
+        run: node tools/minimap_resource_gate.mjs
