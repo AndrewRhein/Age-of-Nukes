@@ -159,6 +159,8 @@ node tools/civilian_recovery_test.mjs
 240 node tools/civilian_early_fishing_legacy_test.mjs | ^Pass: | no errors
 360 node tools/civilian_cargo_pair_test.mjs | ^Pass: | no errors
 360 node tools/civilian_cargo_pair_legacy_test.mjs | ^Pass: | no errors
+180 node tools/civilian_worker_exit_test.mjs | ^Pass: | no errors
+180 node tools/civilian_worker_exit_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_resource_mix_test.mjs
 90 node tools/ai_civilian_incoming_cargo_test.mjs | ^Pass: | no errors
 node tools/civilian_epoch_test.mjs
