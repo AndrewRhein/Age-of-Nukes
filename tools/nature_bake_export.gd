@@ -44,9 +44,9 @@ func _init():
   printerr("Cannot export fallback grain")
   quit(1)
   return
- var book=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
+ var book=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-derived-sprites.json"))
  if not book is Dictionary:
-  printerr("Missing existing nature atlas metadata")
+  printerr("Missing derived nature atlas metadata")
   quit(1)
   return
  var models=[]

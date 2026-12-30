@@ -583,8 +583,10 @@ func check_paint_faces(grove,kind,stage,foliage_layers):
   if stage:check(cut_wood>0,"Cut end grain missing")
 
 func _init():
- var book=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
+ var book=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-derived-sprites.json"))
  var field=Field.new()
+ check(book.texture=="nature-derived" and field.nature==book and field.textures.nature.resource_path=="res://art/nature-derived.png","Runtime did not load the checked-in derived nature atlas")
+ check(field.nature_frame==Vector2i(int(book.side),int(book.side)),"Runtime derived atlas cell dimensions changed")
  var fog=field.fog
  var grove=preload("res://nature.gd").new(fog)
  var start=Time.get_ticks_usec()
