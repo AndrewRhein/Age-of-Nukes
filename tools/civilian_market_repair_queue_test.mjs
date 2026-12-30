@@ -5,6 +5,8 @@ import {deserialize} from 'node:v8'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {World,useSize} from '../engine/sim.mjs'
+import {Results} from '../engine/results.mjs'
+import {LOT,quote} from '../engine/market.mjs'
 import {upkeep} from '../engine/city.mjs'
 import {workTicks} from '../engine/gathering.mjs'
 import {encode,decode} from '../engine/save.mjs'
@@ -45,9 +47,12 @@ function fixture(seats,seed){
  w.command(0,{kind:'go',ids:[u.id],what:'line',target:market.id,x:market.x*100,y:market.y*100,queue:true})
  assert(u.route[0]?.repair&&u.route[0]?.id===market.id)
  w.recount();p.bot=true;p.mind={threats:[]};Object.assign(w.room,{localPlaytestRulesVersion:1,civilianPlanner:1})
- const money=p.stock[4],food=p.stock[0]
+ // Real final-only observer, just as a normal match starts with one.
+ w.results=new Results(w)
+ const money=p.stock[4],food=p.stock[0],cost=quote(w.market,0).buy
  w.command(0,{kind:'up',ids:[market.id],what:'buy0'})
- assert(p.stock[4]<money&&p.stock[0]>food,'damaged market remains functional')
+ assert.equal(p.stock[4],money-cost);assert.equal(p.stock[0],food+LOT,'damaged market remains functional')
+ assert.deepEqual(w.results.rows[0].marketExchange,{bought:[1,0,0,0],sold:[0,0,0,0],moneySpent:cost,moneyReceived:0})
  return {w,market:market.id,u:u.id,v:v.id}
 }
 let saved,ids
@@ -55,10 +60,11 @@ for(const [seats,seed] of [[2,151],[4,81],[12,198]]){
  const f=fixture(seats,seed),{w}=f,p=w.players[0],market=w.ids[f.market],u=w.ids[f.u],v=w.ids[f.v]
  const snapshot=encode(w),before=p.stock.slice(),other=restore(snapshot),s=state(w,p)
  if(seats===2){saved=snapshot;ids={market:f.market,u:f.u,v:f.v}}
- const repairRoute=structuredClone(u.route),busy=v.busy
+ const repairRoute=structuredClone(u.route),busy=v.busy,receipt=structuredClone(w.results.rows[0].marketExchange)
  upkeep(w,p,p.mind,s);assert(!s.hired.size);assert.equal(v.job,'gather');assert.equal(v.busy,busy);assert.deepEqual(u.route,repairRoute);assert.deepEqual(p.stock,before)
  const prior=state(other,other.players[0]);priorDecision(other,other.players[0],prior)
  assert(prior.hired.has(v.id));assert.equal(other.ids[v.id].target,market.id);assert.deepEqual(other.players[0].stock,before)
+ for(const g of [w,other])assert.deepEqual(g.results.rows[0].marketExchange,receipt,'planning must not duplicate or erase a paid market receipt')
  for(const g of [clone(restore(snapshot)),restore(snapshot)]){
   const state1=state(g,g.players[0]);upkeep(g,g.players[0],g.players[0].mind,state1)
   assert(isDeepStrictEqual(graph(g),graph(w)),'exact save/clone planning')
@@ -67,7 +73,7 @@ for(const [seats,seed] of [[2,151],[4,81],[12,198]]){
   const pa=a.players[0],pb=b.players[0];upkeep(a,pa,pa.mind,state(a,pa));priorDecision(b,pb,state(b,pb));assert(isDeepStrictEqual(graph(a),graph(b)),'complete exact disabled prior graph')}
  for(const g of [w,other])for(const q of g.players)q.bot=false
  const results=[]
- for(const g of [w,other]){let steel=0,repair=0,wood=0;const start=g.tick,prior=(g.players[0].delivered||[0,0,0]).slice();for(let j=0;j<1800;j++){g.step();if(!steel&&g.players[0].delivered?.[2]>prior[2])steel=g.tick-start;if(!wood&&g.players[0].delivered?.[1]>prior[1])wood=g.tick-start;if(!repair&&g.ids[market.id].hp===g.ids[market.id].max)repair=g.tick-start;if(steel&&repair&&wood)break}results.push({steel,repair,wood})}
+ for(const g of [w,other]){let steel=0,repair=0,wood=0;const start=g.tick,prior=(g.players[0].delivered||[0,0,0]).slice();for(let j=0;j<1800;j++){g.step();if(!steel&&g.players[0].delivered?.[2]>prior[2])steel=g.tick-start;if(!wood&&g.players[0].delivered?.[1]>prior[1])wood=g.tick-start;if(!repair&&g.ids[market.id].hp===g.ids[market.id].max)repair=g.tick-start;if(steel&&repair&&wood)break}results.push({steel,repair,wood});assert.deepEqual(g.results.rows[0].marketExchange,receipt,'actual repair and gathering leave prior commodity receipt unchanged')}
  console.log(seats,results);assert(results[0].steel>0&&results[0].steel<results[1].steel&&results[0].repair>0&&results[0].repair>=results[1].repair&&results[0].wood===results[1].wood&&results[0].wood>0)
 }
 // Invalid or nonlocal coverage evidence must preserve prior decisions and graph.
