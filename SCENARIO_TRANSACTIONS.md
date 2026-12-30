@@ -241,3 +241,37 @@ arbitrary files, or changes an active match. Explicit import, export and
 playtest remain separate user/editor actions. The base is copied; no partial
 state is committed. No arbitrary scenario version upgrades, custom unit
 stats, scripts, orders, or unsupported fields are allowed.
+
+## Verified local save and export
+
+Save locally and Export JSON use the same bounded native file writer.
+It never opens the destination in a truncating mode. Same-content saves
+leave the existing file and modification time alone. New canonical bytes
+are written and flushed to a uniquely named sibling stage, then read back
+and checked against the exact validated bytes and SHA-256. For an explicit
+replacement, the existing bounded file is checked for write access, and
+its exact bytes and digest are saved to a separately verified sibling
+backup before replacement. The destination is checked again before the
+same-directory rename and verified again afterward. Content-addressed
+local library saves never replace another file; they use the full-digest
+filename on a short-name conflict or report a conflict.
+
+If staging or backup fails, the prior destination has not been replaced.
+If replacement cannot be verified, a definitely absent destination may
+be restored from another verified stage; unknown destination bytes
+are not overwritten in recovery. A retained recovery backup's exact
+path is reported when needed. A failed export does not mark the new
+revision saved. Linked/directory destinations and existing files larger
+than the scenario limit are rejected; choose a different location.
+An abrupt process interruption may leave a recognizable hidden sibling
+`.aon-scenario-*.stage` or `.aon-scenario-*.backup`; these are not local
+library JSON files. Keep a recovery backup until the destination is
+verified. This does not claim filesystem crash-atomicity on every
+platform or guarantee persistence through power loss.
+
+The permanent actual native/TCP gate is
+`tools/scenario_export_durable_native_tcp_qa.gd`. On Linux, the separate
+`bash tools/scenario_export_failure_test.sh` verifies that a real process
+file-size failure during either the stage or backup write leaves the
+original exact scenario bytes intact. It uses only private temporary
+fixtures and does not modify any user export.
