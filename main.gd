@@ -3310,7 +3310,7 @@ func carries_command_tank(u):
 func unit_name(u):
  if u[1]=="president":return vis.seat_hero(int(u[2])).name
  if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
- return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
+ return preload("res://command.gd").civic_center_label(u[1],db.types[u[1]].names[int(session.players[int(u[2])].civ)])
 func one():
  return units.get(selected[0]) if selected else null
 # The command stream carries a whole squad as one stable negative token.
@@ -3906,16 +3906,31 @@ func center_at(pt):
  focus=pt+watch.offset()
  move_camera()
 func headquarters():
+ # Capital remains the first destination. A surviving completed town
+ # center is a much more useful home-base fallback than an arbitrary
+ # producer. Use stable row IDs so repeating H cycles only these centers.
+ var capitals=[]
+ var centers=[]
+ var pending=[]
  var fallback=[]
  for u in units.values():
-  if not own(u):continue
+  if not own(u) or u[7]<=0:continue
   if u[1]=="hq":
-   deck.focus_id(int(u[0]))
-   return
-  if not u[9] and db.types[u[1]].get("producer",false):fallback.append(u)
- if fallback:
+   if u[9]:pending.append(u)
+   else:capitals.append(u)
+  elif not u[9]:
+   if u[1]=="townCenter":centers.append(u)
+   elif db.types[u[1]].get("producer",false):fallback.append(u)
+ if capitals:
+  deck.focus_id(deck.choose_next(capitals,0))
+ elif centers:
+  var previous=selected.front() if selected and centers.any(func(u):return int(u[0])==int(selected.front())) else 0
+  deck.focus_id(deck.choose_next(centers,previous))
+ elif pending:
+  deck.focus_id(deck.choose_next(pending,0))
+ elif fallback:
   deck.focus_id(deck.choose_next(fallback,selected.front() if selected else 0))
-  deck.flash("Rebuild HQ with a worker under Military.")
+  deck.flash("Rebuild your Capital under Military.")
 func show_results(tab):
  if not state or state.win==-1 or not state.has("results"):return
  if tab>=0 and desk.page:
