@@ -2646,15 +2646,27 @@ func market_policy_order(id,k):
  if not site or not g.own(site) or site[1]!="market" or site[7]<=0 or site[9]:return
  order_for(id,"up",k,0)
 
-func order_for(id,kind,k,target):
+func order_for(id,kind,k,target,hero_identity=-2):
  g.desk.cue.play(g,"order")
- g.send({"op":"command","data":{"kind":kind,"what":k,"ids":[id],"x":0,"y":0,"target":target,"queue":false,"attack":false}})
-func train(k,count):
+ var data={"kind":kind,"what":k,"ids":[id],"x":0,"y":0,"target":target,"queue":false,"attack":false}
+ if hero_identity>=0:data.heroModel=hero_identity
+ g.send({"op":"command","data":data})
+func train(k,count,hero_identity=-2):
+ var choosing=k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
+ if choosing and hero_identity==-2:
+  g.open_hero_choice(true)
+  return
+ if hero_identity>=0 and (not choosing or not g.hero_choice_available(hero_identity)):return
+
  var d=db.types[k]
  var times={}
  var slots={}
  var space={}
- for u in producers:
+ for old_unit in producers:
+  var u=old_unit
+  if choosing and hero_identity>=0:
+   u=g.units.get(int(old_unit[0]))
+   if not u or not g.own(u) or u[1]!="hq" or u[7]<=0 or u[9] or not int(u[0]) in g.selected:continue
   if not u[17].has(k):continue
   var id=int(u[0])
   times[id]=0
@@ -2683,7 +2695,7 @@ func train(k,count):
   if missing:
    why="Next unit needs "+", ".join(missing)
    break
-  order_for(id,"train",k,0)
+  order_for(id,"train",k,0,hero_identity)
   times[id]+=spec(k).time*10
   slots[id]+=1
   space[id]-=1

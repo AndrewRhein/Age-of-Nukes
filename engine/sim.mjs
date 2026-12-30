@@ -1,7 +1,7 @@
 import * as recruitment from './recruitment.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
-import {dealHeroes} from './heroes.mjs'
+import {dealHeroes,openingHero,replacementHero,completedHeroIdentity} from './heroes.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
@@ -221,6 +221,7 @@ export class World{
  if((!room.code||room.seats)&&!room.stress)this.options(room)
  if(!room.stress){
   dealHeroes(this.players,room.seed,rng)
+  openingHero(this.players,room)
   if(!minimal)for(const p of this.players){
    if(!this.spawn(p.hq,'president'))throw Error('No opening hero exit for seat '+p.id)
   }
@@ -932,7 +933,11 @@ export class World{
  // Record the actual supplies charged, not the nominal quote. God
  // mode creates a zero receipt so a later cancellation cannot mint stock.
  const paid=price(p,k).map(v=>p.god?0:v)
- if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1});if(!d.tech)p.pending+=d.pop||1}
+ // A selected hero portrait is metadata on the already valid paid receipt.
+ // It cannot bypass availability, cost, population or the normal queue.
+ const choose=k==='president'&&c.heroModel!==undefined&&this.room.heroChoice===true;
+ if(choose&&!replacementHero(this,p,a,c.heroModel))return this.note(i,'Choose an available hero identity.');
+ if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1,...choose?{heroModel:c.heroModel}:{}});if(!d.tech)p.pending+=d.pop||1}
  }else if(kind==='cancel'&&a.b&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
@@ -1899,7 +1904,8 @@ export class World{
  if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
  const k=u.q[0].k
  if(!types[k].tech&&!(types[k].squad?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
- u.q.shift()
+ const receipt=u.q.shift()
+ if(receipt.heroModel!==undefined)completedHeroIdentity(this,p,u,receipt)
  if(types[k].tech){
   p.tech[k]=true;complete(this,u,'study',k)
   for(const q of this.players)if(q!==p)q.known.add(k)

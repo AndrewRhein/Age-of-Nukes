@@ -521,6 +521,7 @@ func receive(p):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
+  close_hero_choice()
   surge_packet_active=false
   park_scenario_playtest(p)
   session=p
@@ -584,6 +585,8 @@ func receive(p):
   elapsed=0.
   update_scene=true
  elif p.has("tick") and page=="game":
+  if is_instance_valid(hero_choice_modal) and hero_choice_modal.replacement and (p.get("dead",false) or p.get("win",-1)!=-1):close_hero_choice()
+  update_hero_choice(p)
   if session.get("watch",false):
    p.dead=false
    watch.record(p.fx,p.tick)
@@ -1266,6 +1269,7 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
+ if is_instance_valid(hero_choice_modal) and page not in ["setup","game"]:close_hero_choice()
  benchmark_controls.clear()
  for node in ui.get_children():
   ui.remove_child(node)
@@ -1824,6 +1828,8 @@ func restore_scenario_playtest():
  hud.queue_redraw()
 
 func home():
+ starting_hero_choice=-1
+ close_hero_choice()
  battle_flights.reset()
  battle_book.cancel()
  if civs_waiting:
@@ -2080,6 +2086,67 @@ func watch_ui():
  setup_ui()
 func viewer():return watching and page=="setup"
 var guide
+const HeroChoice=preload("res://hero_choice.gd")
+var hero_choice_modal
+var starting_hero_choice=-1
+var hero_choice_entry:Button
+
+func hero_choice_setup_allowed():
+ return OS.get_environment("AON_HERO_CHOICE_PROTOTYPE")=="1" and page=="setup" and not watching and match_mode()==0
+
+func hero_choice_active():
+ return OS.get_environment("AON_HERO_CHOICE_PROTOTYPE")=="1" and page=="game" and session.get("heroChoice",false) and not session.get("online",false) and not session.get("watch",false) and not session.has("scenarioHash") and int(session.get("seat",-1))==0
+
+func hero_choice_model(id:int):
+ for m in vis.presidents:
+  if int(m.get("heroModel",-2))==id:return m
+ return {}
+
+func hero_choice_current():
+ if session.get("players",[]).is_empty():return -2
+ return int(session.players[0].get("heroModel",-2))
+
+func hero_choice_available(id:int):
+ if hero_choice_model(id).is_empty():return false
+ for i in range(1,session.get("players",[]).size()):
+  if int(session.players[i].get("heroModel",-2))==id:return false
+ return true
+
+func open_hero_choice(replacement=false):
+ if is_instance_valid(hero_choice_modal) or is_instance_valid(guide):return
+ if replacement and (not hero_choice_active() or state.get("dead",false) or state.get("win",-1)!=-1) or not replacement and not hero_choice_setup_allowed():return
+ hero_choice_modal=HeroChoice.new(self,replacement,hero_choice_current() if replacement else starting_hero_choice)
+ add_child(hero_choice_modal)
+
+func close_hero_choice():
+ if is_instance_valid(hero_choice_modal):
+  hero_choice_modal.hide()
+  hero_choice_modal.queue_free()
+ hero_choice_modal=null
+ if page=="setup" and is_instance_valid(hero_choice_entry):hero_choice_entry.grab_focus()
+
+func apply_starting_hero_choice(id:int):
+ if not hero_choice_setup_allowed() or id!=-1 and hero_choice_model(id).is_empty():return
+ starting_hero_choice=id
+ setup_ui()
+ if is_instance_valid(hero_choice_entry):hero_choice_entry.grab_focus()
+
+func recruit_chosen_hero(id:int):
+ if not hero_choice_active() or not hero_choice_available(id) or state.get("dead",false) or state.get("win",-1)!=-1:return
+ deck.train("president",1,id)
+
+func update_hero_choice(packet):
+ if not hero_choice_active() or not packet.has("heroChoiceModel"):return
+ var raw=packet.heroChoiceModel
+ if not (raw is int or raw is float) or not is_finite(float(raw)) or float(raw)!=float(int(raw)):return
+ var id=int(raw)
+ if not hero_choice_available(id):return
+ if hero_choice_current()==id:return
+ session.players[0].heroModel=id
+ if vis.roster and not vis.roster.is_empty():vis.roster[0].heroModel=id
+ dash_age=1.
+ if is_instance_valid(hero_choice_modal):hero_choice_modal.rebuild()
+
 func open_guide(civ=-1,match_tree=false):
  if is_instance_valid(guide):return
  guide=preload("res://guide.gd").new()
@@ -2097,6 +2164,16 @@ func setup_ui():
  heading(("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode],26,14,size.x*.6,28)
  var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else mode_info(mode),size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ if hero_choice_setup_allowed():
+  note.size.x=maxf(60,note.size.x-184)
+  var selected_model=hero_choice_model(starting_hero_choice)
+  note.text="Starting hero: "+str(selected_model.get("name","Random"))
+  note.clip_text=true
+  note.tooltip_text=note.text+" · Identity only."
+  hero_choice_entry=button("Choose hero",size.x-188,14,166,36,open_hero_choice)
+  hero_choice_entry.focus_mode=Control.FOCUS_ALL
+  hero_choice_entry.tooltip_text="Choose from the existing hero gallery; Random is the seeded default."
+ else:hero_choice_entry=null
  seat_table()
  settings_panel()
  request_preview()
@@ -2948,6 +3025,7 @@ func draw_home():
 
 func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
+ var choose_identity=hero_choice_setup_allowed() and not city and not stress and not conquest and not front and mode==0
  var local_count=seat_count()
  var seed=local_map_seed() if page=="setup" else -1
  clear()
@@ -2960,6 +3038,9 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "victory":VICTORY_KEYS[clampi(profile.victory,0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
  if seed>=0:options.seed=seed
+ if choose_identity:
+  options.heroChoice=true
+  if starting_hero_choice>=0 and not hero_choice_model(starting_hero_choice).is_empty():options.startingHero=starting_hero_choice
  if from_setup and not city and not stress and not front and secondary_deadline_allowed(mode,int(profile.victory)) and profile.secondaryDeadline in SECONDARY_DEADLINES.slice(1):
   options.secondaryDeadline=profile.secondaryDeadline
  # Seat nations and colours come only from the setup screen.
@@ -4281,6 +4362,9 @@ func order(pt,id):
  intent=""
  attack=false
 func _unhandled_input(e):
+ if is_instance_valid(hero_choice_modal):
+  get_viewport().set_input_as_handled()
+  return
  if page=="scenario":
   if is_instance_valid(scenario_editor):scenario_editor.key(e)
   return
@@ -4487,6 +4571,9 @@ func finish_drag(e):
    refresh()
 
 func _input(e):
+ if is_instance_valid(hero_choice_modal):
+  if hero_choice_modal.key(e):get_viewport().set_input_as_handled()
+  return
  if is_instance_valid(guide):return
  if page=="game" and battle_book.input(self,e):
   get_viewport().set_input_as_handled()
