@@ -234,6 +234,8 @@ Select a fishing boat and choose **Fish here** for 2 Food/s. Move or Stop ends f
 
 Workers keep their hard hat and work clothes when switching jobs. They use a hammer to build and repair, an axe for timber, a pickaxe for steel and a pitchfork for food. They carry timber as planks and other loads in sacks. Right-click an enemy to order a melee attack. Workers spread around the target to get within tool reach. They have to go around a wall to strike a vehicle behind it.
 
+Left-click a currently visible horse, cow, wolf or wolf cave to inspect it as **Gaia · Neutral wildlife**. Its own neutral outline and read-only panel show the health supplied by the current report, without selecting an army unit or giving any order. The ordinary model, squad, resource and oil-field clicks keep precedence. Escape, Clear, changing your inspection, or losing sight closes the card; wildlife is never remembered under fog.
+
 Right-click a visible wolf cave with workers or ground troops to attack it. Workers spread around the entrance. Wolves and workers cannot hit each other through a closed corner. Every 30 seconds the cave can replace one defender, up to three, if any of its four sides is open. Destroying the cave stops reinforcements and awards 175 Money to the player who lands the final blow.
 
 Workers never start fights on their own and barely scratch armor or buildings. A worker under attack can leave a job to hit back against an enemy within four tiles, then return to work. **Stand ground** allows a worker to hit back only at contact. **No attack** keeps the worker on the job without retaliating.

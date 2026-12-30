@@ -189,6 +189,7 @@ godot --headless --script tools/motion_test.gd
 45 godot --headless --audio-driver Dummy --script tools/cliff_art_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/wildlife_info_test.gd | ^Pass: | no errors
+360 node tools/neutral_selection_gate.mjs | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 300 node tools/minimap_camera_gate.mjs | ^Pass: | no errors
 300 node tools/health_field_endpoint_gate.mjs | ^Pass: | no errors

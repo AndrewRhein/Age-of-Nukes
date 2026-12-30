@@ -9,23 +9,63 @@ static func describe(kind:String)->Dictionary:
   "cow":return {"title":"Wild cow","lines":["Neutral wildlife"]}
  return {}
 
-static func nearest(rows:Array,pointer:Vector2,project:Callable,visibility:Image,zoom:float)->Dictionary:
+static func visible_cell(point:Vector2,visibility:Image)->bool:
+ if visibility==null or visibility.is_empty() or not point.is_finite():return false
+ var cell=Vector2i(floori(point.x),floori(point.y))
+ var bounds=visibility.get_size()
+ return cell.x>=0 and cell.y>=0 and cell.x<bounds.x and cell.y<bounds.y and visibility.get_pixelv(cell).r>=.999
+
+static func visible(row,visibility:Image)->bool:
+ if not row is Dictionary or not row.has("k") or not row.has("x") or not row.has("y"):return false
+ if describe(str(row.k)).is_empty() or row.get("hp",1)<=0:return false
+ return visible_cell(Vector2(float(row.x),float(row.y)),visibility)
+
+# Wildlife IDs are local to this separate roster. They can have the same
+# number as an ordinary unit ID and must never enter the command selection.
+static func identity(row)->int:
+ if not row is Dictionary:return 0
+ var value=row.get("id",0)
+ if not (value is int or value is float) or not is_finite(float(value)) or float(value)!=float(int(value)):return 0
+ return maxi(0,int(value))
+
+static func selected_row(rows:Array,selection:Dictionary,visibility:Image)->Dictionary:
+ if selection.is_empty():return {}
+ for row in rows:
+  if identity(row)>0 and identity(row)==selection.id and str(row.get("k",""))==selection.kind and visible(row,visibility):return row
+ return {}
+
+static func nearest(rows:Array,pointer:Vector2,project:Callable,visibility:Image,zoom:float,require_identity=false)->Dictionary:
  if visibility==null or visibility.is_empty():return {}
  var found={}
  var best=INF
- var bounds=visibility.get_size()
  for row in rows:
-  if not row is Dictionary or not row.has("k") or not row.has("x") or not row.has("y"):continue
-  if describe(str(row.k)).is_empty() or row.get("hp",1)<=0:continue
-  var cell=Vector2i(floori(float(row.x)),floori(float(row.y)))
-  if cell.x<0 or cell.y<0 or cell.x>=bounds.x or cell.y>=bounds.y:continue
-  if visibility.get_pixelv(cell).r<.999:continue
+  if not visible(row,visibility) or require_identity and identity(row)==0:continue
   var d=pointer.distance_to(project.call(row))
   var radius=clampf((36. if row.k=="cave" else 18.)*zoom,12.,54.)
   if d<=radius and d<best:
    found=row
    best=d
  return found
+
+# Only use health that the current visible row actually supplied.
+static func health(row:Dictionary)->Dictionary:
+ var hp=row.get("hp")
+ var maximum=row.get("max")
+ if not (hp is int or hp is float) or not (maximum is int or maximum is float):return {}
+ if not is_finite(float(hp)) or not is_finite(float(maximum)) or hp<=0 or maximum<=0 or hp>maximum:return {}
+ return {"current":hp,"maximum":maximum,"share":float(hp)/float(maximum)}
+
+static func health_label(hp:Dictionary)->String:
+ var current=str(int(hp.current)) if float(hp.current)==floorf(float(hp.current)) else str(hp.current)
+ var maximum=str(int(hp.maximum)) if float(hp.maximum)==floorf(float(hp.maximum)) else str(hp.maximum)
+ return "%s / %s health"%[current,maximum]
+
+static func panel_layout(x0:float,x1:float,top:float)->Dictionary:
+ var x=x0+24.
+ var width=minf(410.,x1-x-18.)
+ if width<180.:return {}
+ return {"bounds":Rect2(x,top+14.,width,140.),"title":Vector2(x,top+36.),"owner":Vector2(x,top+57.),
+  "health":Vector2(x,top+80.),"bar":Rect2(x,top+89.,width,8.),"line1":Vector2(x,top+117.),"line2":Vector2(x,top+138.)}
 
 # Anchor to the cursor but keep text off the command panel and screen edges.
 static func layout(pointer:Vector2,viewport:Vector2,field_bottom:float,line_count:int)->Rect2:

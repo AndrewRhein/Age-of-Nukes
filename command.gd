@@ -17,6 +17,7 @@ const BLACK=Color("0e1517")
 const IVORY=Color("f4ecda")
 const Hotkeys=preload("res://hotkeys.gd")
 const HealthDisplay=preload("res://health_display.gd")
+const WildlifeInfo=preload("res://wildlife_info.gd")
 const GREEN=Color("6dbf52")
 const RED=Color("a33023")
 const OUT=Color("ffc080")
@@ -701,7 +702,8 @@ func draw_panel():
  layout()
  selection_rows()
  var picked=g.command_ids(g.selected)
- var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0)])
+ var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
+ var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0),neutral.get("id",0),neutral.get("k","")])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
  buttons.clear()
  shortcuts.clear()
@@ -712,7 +714,8 @@ func draw_panel():
  map_layout()
  top_strip()
  actions()
- if not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
+ if not group and not neutral.is_empty():neutral_info(neutral)
+ elif not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
  elif not group:overview()
  elif g.place:blueprint()
  elif group.size()>1:formation()
@@ -842,15 +845,19 @@ func actions():
  var slots=["homebase","idle","workers","army","production"]
  var suffix=""
  var building=false
+ var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
  if g.watch.on():
   title="Watching"
-  if unit or g.survey:slots[1]="clear"
+  if unit or g.survey or not neutral.is_empty():slots[1]="clear"
  elif unit and not g.own(unit):
   slots=["clear"]
   title="Enemy" if int(unit[2])>=0 else "Resource"
  elif not group and g.survey:
   slots=["clear"]
   title="Resource"
+ elif not group and not neutral.is_empty():
+  slots=["clear"]
+  title="Gaia"
  if unit and g.own(unit) and not g.watch.on():
   if group.any(func(u):return u[1]=="worker") or engineering:
    building=true
@@ -1050,6 +1057,11 @@ func actions():
    center(badge,bx,r.position.y+13,20,11,OUT)
  if slots.size()<=5 and not building:
   var s="Right-click to issue orders."
+  if not neutral.is_empty():
+   line(21,top+99,277,top+99,Color("91866983"))
+   txt("Read-only neutral inspection.",20,top+121,13,IVORY,258,TEXT)
+   txt("Esc or Clear to close.",20,top+145,12,Color("c0cdc8"),262,TEXT)
+   return
   if g.watch.on():
    line(21,top+99,277,top+99,Color("91866983"))
    txt("Click a player, unit or building.",20,top+121,13,IVORY,258,TEXT)
@@ -1138,6 +1150,25 @@ static func resource_summary(info,state):
  var kind=["bush","tree","deposit"][int(info[1])]
  if count!=1:kind+="es" if kind=="bush" else "s"
  return "%d visible %s within %d tiles   ·   %s %s"%[count,kind,patch.radius,resource_amount(patch.stock),["food","timber","steel"][int(info[1])]]
+
+func neutral_info(row):
+ var info=WildlifeInfo.describe(str(row.k))
+ var bounds=WildlifeInfo.panel_layout(x0,x1,top)
+ if info.is_empty() or bounds.is_empty():return
+ var w=bounds.bounds.size.x
+ txt(info.title,bounds.title.x,bounds.title.y,23,INK,w,TITLE)
+ txt("GAIA · Neutral wildlife",bounds.owner.x,bounds.owner.y,15,Color("476447"),w,TITLE)
+ var hp=WildlifeInfo.health(row)
+ if not hp.is_empty():
+  txt(WildlifeInfo.health_label(hp),bounds.health.x,bounds.health.y,16,INK,w)
+  health_bar(bounds.bar,hp.share,Color("76603e"),Color("609151"))
+ else:txt("Health not supplied in this report",bounds.health.x,bounds.health.y,14,FAINT,w)
+ if row.k=="cave":
+  txt(info.lines[1],bounds.line1.x,bounds.line1.y,14,INK,w,TEXT)
+  txt(info.lines[2],bounds.line2.x,bounds.line2.y,14,INK,w,TEXT)
+ else:
+  txt("Moving" if row.get("move",false) else "Still",bounds.line1.x,bounds.line1.y,14,INK,w,TEXT)
+  txt("Read-only · current sight only",bounds.line2.x,bounds.line2.y,13,FAINT,w,TEXT)
 
 func resource_info(info):
  var x=x0+24
@@ -2652,7 +2683,10 @@ func activate(k,batch):
   "attack":g.attack=true
   "stop":g.give("stop")
   "demolition":g.delete_one()
-  "clear":g.selected=[];g.survey=0;g.refresh()
+  "clear":
+   g.selected=[];g.survey=0
+   if g.has_method("clear_neutral_selection"):g.clear_neutral_selection()
+   g.refresh()
   "map":mode=(mode+1)%3
 
 func market_policy_order(id,k):
