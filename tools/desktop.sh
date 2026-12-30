@@ -146,6 +146,7 @@ node tools/manners_test.mjs
 node tools/unit_rows_test.mjs
 node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/construction_audio_native_test.gd | ^Pass: | no errors | real time
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/economy_results_ui_test.gd | ^Pass: | no errors
