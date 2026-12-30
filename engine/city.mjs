@@ -17,6 +17,7 @@ import {localHandicaps} from './handicaps.mjs'
 import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
 import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} from './civilian_continuity.mjs'
 import {regions} from './regions.mjs'
+import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -473,7 +474,15 @@ function plot(w,p,m,s){
  return best
 }
 
-function develop(w,p,m,s){
+// This decision only selects an actually idle empty builder. The same
+// ordinary paid construction routine is used; laden workers stay assigned.
+export function rescueDropOff(w,p,m,s){
+ const plan=strandedDropPlan(w,p,s,spot=>!risky(m,spot)&&!m.rivalLand?.(spot))
+ if(!plan)return false
+ return raise(w,p,m,{...s,hands:[plan.builder]},plan.k,plan.spot,true)
+}
+
+export function develop(w,p,m,s){
  if(!s.hands.length)return
  upkeep(w,p,m,s)
  const local=localContinuity(w,p)
@@ -483,6 +492,7 @@ function develop(w,p,m,s){
  // all busy. Urgent sites (a missing headquarters, air defense for a silo
  // under threat) still start then; everything else waits its turn.
  const urgent=jobs()>=most
+ if(!urgent&&rescueDropOff(w,p,m,s))return
  if(!urgent&&w.tick-(m.oilAt||0)>=40){m.oilAt=w.tick;if(oilworks(w,p,m,s))return}
  let raised=0
  const tried=new Set()
