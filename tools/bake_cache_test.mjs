@@ -81,6 +81,10 @@ put('tools/bake_nation.mjs',`import assert from 'node:assert/strict'
 import {ready} from '../engine/shared.mjs'
 assert(ready,'Started national bake before shared module completed')
 `)
+put('tools/bake_stress_geometry.mjs',`import assert from 'node:assert/strict'
+import {ready} from '../engine/shared.mjs'
+assert(ready,'Started geometry bake before shared module completed')
+`)
 const ordered=spawnSync(process.execPath,['tools/bake.mjs'],{cwd:dir,encoding:'utf8',env:{...process.env,NATIONS:'',CIVS:'none'}})
 assert.equal(ordered.status,0,ordered.stderr)
 fs.rmSync(dir,{recursive:true})
