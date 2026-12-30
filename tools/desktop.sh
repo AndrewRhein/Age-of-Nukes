@@ -130,6 +130,7 @@ node tools/civilian_depots_test.mjs
 node tools/civilian_housing_test.mjs
 node tools/civilian_recovery_test.mjs
 node tools/civilian_resource_mix_test.mjs
+90 node tools/ai_civilian_incoming_cargo_test.mjs | ^Pass: | no errors
 node tools/civilian_epoch_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time

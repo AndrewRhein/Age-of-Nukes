@@ -5,7 +5,7 @@ import {types,price} from './roster.mjs'
 import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
-import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
+import {REACH,access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 import {quote,BASE} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
@@ -48,6 +48,26 @@ const risky=(m,a)=>m.threats.some(t=>groundDanger(t)&&gap(t,a)<12)
 
 // Share the crews out by what the city is short of. Move people only when
 // there is a vacancy, and never throw away a load.
+// Near-arrival cargo may inform workforce allocation, not any purchase
+// or actual stock. Only a live matching return with current short route
+// (or unloading reach) is evidence of a virtually imminent delivery.
+function approachingStock(w,p,m,crew){
+ const room=w.room
+ if(!localCivilianResearch(w,p)||room.localPlaytestRulesVersion!==1||room.civilianPlanner!==1||room.mode!==0||room.watch||room.scenario)return null
+ const projected=[0,0,0],limit=m.want.map(v=>Number.isFinite(v)?Math.max(0,Math.min(100,v*.25)):0)
+ for(const u of crew){
+  const r=u.carry
+  if(u.i!==p.id||u.hp<=0||u.inside||u.job!=='return'||u.resource!==r||!Number.isInteger(r)||r<0||r>2||
+   !Number.isFinite(u.cargo)||u.cargo<=0||u.route.length||u.defending||u.fled>w.tick||projected[r]>=limit[r])continue
+  const d=w.ids[u.target]
+  if(!d?.b||d.plan||d.ghost||!dropFor(u,d))continue
+  const gap=w.gap(u,d),path=u.path?.length
+  if(gap>REACH&&(gap>6||u.workLayout!==w.layout||u.routeId!==u.target||!path||path>6))continue
+  if(!access(w,u,d))continue
+  projected[r]=Math.min(limit[r],projected[r]+u.cargo)
+ }
+ return projected
+}
 export function employ(w,p,m,s){
  const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
  const localRecovery=localContinuity(w,p)
@@ -71,7 +91,8 @@ export function employ(w,p,m,s){
   if(w.tick-since>=60)idle.push(u)
  }
  const base=crew.length<16?[6,3.6,1]:p.era?[5,2.4,2.8]:[5,3.2,2]
- const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/(p.stock[r]+150))))
+ const approaching=approachingStock(w,p,m,crew)
+ const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/((approaching?p.stock[r]+approaching[r]:p.stock[r])+150))))
  const total=need.reduce((a,b)=>a+b,0),hands=idle.length+counts.reduce((a,b)=>a+b,0)
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
