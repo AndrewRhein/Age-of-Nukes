@@ -117,9 +117,9 @@ func run():
   click(g,action(g,"worker"))
   check(g.sent.size()==before+1 and g.sent[-1].data.what=="worker" and g.sent[-1].data.kind=="train","Paid worker command changed")
   await tooltip_check(g,"repeatWorkers")
-  check("8 workers + 1 queued" in text_(g) and "Waiting for resources" in text_(g) and "Shift-click off" in text_(g),"Repeat status/gesture not visible")
-  click(g,action(g,"repeatWorkers"),true)
-  check(g.sent[-1].data.target==0,"Shift repeat off changed")
+  check("8 workers + 1 queued" in text_(g) and "Waiting for resources" in text_(g) and "stop legacy repeat recruitment" in text_(g) and "Already-paid" in text_(g),"Legacy repeat status/cancel-only guidance not visible")
+  click(g,action(g,"repeatWorkers"))
+  check(g.sent[-1].data.target==0,"Legacy repeat cancellation did not use the existing stop target")
   # Research button remains exactly one order, and requirement shown.
   g.state.locks.ind="Complete the required civilian facility first."
   g.mouse=Vector2(-1,-1);await draw_(g)

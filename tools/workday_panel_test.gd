@@ -52,6 +52,8 @@ func run():
  var game=Game.new()
  game.ensure_leader_catalog()
  var deck=Deck.new(game)
+ # Explicit fixture-only access retains coverage of the paused implementation.
+ deck._test_civic_review=true
  deck.top=430
  var u=actor()
  var buttons=draw_buttons(deck,game,u)

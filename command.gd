@@ -120,6 +120,10 @@ var group=[]
 var squad_totals={}
 var shape="line"
 var owner=0
+# The owner asked to keep unsolicited civic controls out of normal play.
+# Only dedicated native fixtures set this local test seam; there is no
+# player setting, saved profile flag, session flag or engine command for it.
+var _test_civic_review=false
 var map_center
 var scale_x
 var scale_y
@@ -443,6 +447,7 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
 func name_for(k,civ=-1):
+ if k=="repeatWorkers" and not _test_civic_review:return "Stop legacy repeat recruitment"
  if k=="prophetPage":return "Next spellbook page"
  if k=="prophetSurge":return "Dome Surge"
  var visual_id=FantasyVFX.id_from_order(k)
@@ -531,10 +536,26 @@ func annex_caption(u):
 func site_recruitment(u):
  return u[34].get("repeat",{}) if u and u[1] in ["hq","townCenter"] and u.size()>34 and u[34] is Dictionary else {}
 
+func paused_civic_action(k)->bool:
+ return not _test_civic_review and (k in CIVIC_POWERS or k=="communityWorkday")
+
+# Older saves can contain a paid repeat policy. Do not offer a new target,
+# silently cancel a policy, or cancel an already-paid queue. The one legacy
+# escape hatch is scoped to the current live, own, completed selected site.
+func legacy_repeat_site():
+ if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1 or not unit or group.size()!=1 or g.selected.size()!=1 or not g.selected.has(int(unit[0])):return null
+ var current=g.units.get(int(unit[0]))
+ if not current or current[1] not in ["hq","townCenter"] or current[9] or not g.own(current):return null
+ if int(site_recruitment(current).get("target",0))<=0:return null
+ if not (current[7] is int or current[7] is float) or current[7]<=0:return null
+ return current
+
 func priority_available(u):
  return u and u.size()>37 and u[37] is bool and u[9]>0 and u[7]>0 and g.own(u) and not g.watch.on() and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
 func order_blocked(k):
+ if paused_civic_action(k):return "Civic actions are hidden for review."
+ if k=="repeatWorkers" and not _test_civic_review:return "" if legacy_repeat_site() else "New Repeat Workers policies are disabled pending review."
  if k=="prophetSurge":return ProphetPaint.surge_reason(g)
  if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
   return "" if ProphetPaint.selected(g) and group.size()==1 else "Select your own living Prophet in Standard Solo."
@@ -912,7 +933,7 @@ func actions():
   elif unit[1]=="president" and g.own(unit):
    title="Hero abilities"
    slots=["airstrike","stop","vision"]
-   if group.size()==1 and hero_card_available() and hero_rank_for(unit) and g.state.hero.has("workday"):slots.append("communityWorkday")
+   if _test_civic_review and group.size()==1 and hero_card_available() and hero_rank_for(unit) and g.state.hero.has("workday"):slots.append("communityWorkday")
    suffix="Strike ready" if unit[23]==0 else "Strike %ds"%ceili(unit[23]*.1)
   elif unit[1] in ["fishing","trade","cargo"]:
    slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
@@ -934,11 +955,11 @@ func actions():
    var research_only=not producers[0][17].is_empty() and producers[0][17].all(func(k):return db.types.get(k,{}).get("tech",false))
    title="Research" if research_only else "Production"
    suffix="" if research_only else "Shift  ×5"
-   if group.size()==1 and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
+   if _test_civic_review and group.size()==1 and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
     slots.append_array(CIVIC_POWERS)
     var civics=g.state.civic
     suffix="Civic ◇ %d/%d"%[civics.credits,civics.cap]
-   if group.size()==1 and unit[1] in ["hq","townCenter"] and site_recruitment(unit):slots.append("repeatWorkers")
+   if _test_civic_review and group.size()==1 and unit[1] in ["hq","townCenter"] and site_recruitment(unit):slots.append("repeatWorkers")
    if group.size()==1 and unit[1]=="townCenter":
     var district=site_district(unit)
     if district:
@@ -961,6 +982,9 @@ func actions():
    if db.types[unit[1]].get("carry",0):slots.append("unload")
    slots.append("demolition")
    title="Structure"
+ if not _test_civic_review and legacy_repeat_site():
+  slots.append("repeatWorkers")
+  suffix="Legacy repeat ON"
  # Every building and unit of yours can be demolished, even when its own
  # orders fill the panel: a small Demolish button sits beside the title.
  var corner=not building and not "demolition" in slots and not g.watch.on() and g.selected.any(func(id):return g.units.has(id) and g.own(g.units[id]) and not g.units[id][0] in g.state.get("commandTanks",[]))
@@ -1005,7 +1029,7 @@ func actions():
    if f and f.cast and f.cast.kind==k:active=true;installed=true
   frame(r,over and (not disabled or installed),active)
   icon(k,r.grow(-2),faction,disabled!="" and not installed)
-  var caption=CommandCard.caption(k,BOLD,r.size.x-4.)
+  var caption="Stop" if k=="repeatWorkers" and not _test_civic_review else CommandCard.caption(k,BOLD,r.size.x-4.)
   if caption:
    rect(r.position.x+1,r.end.y-14,r.size.x-2,13,Color("081319f4"))
    center(caption,r.position.x+2,r.end.y-3,r.size.x-4,10,OUT if disabled and not installed else GOLD if active else IVORY)
@@ -1098,7 +1122,7 @@ func actions():
    txt("Choose an upgrade for your nation.",20,top+120,13,IVORY,260,TEXT)
    txt("F2   ·   View the technology tree",20,top+145,12,Color("c0cdc8"),258,TEXT)
    return
-  elif producers and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
+  elif _test_civic_review and producers and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
    var civics=g.state.civic
    txt("Civic credits: +%d per game minute"%civics.rate,20,top+120,13,GOLD,260,TEXT)
    txt("Grow housing and offices to earn more.",20,top+145,12,IVORY,260,TEXT)
@@ -1701,7 +1725,8 @@ func tooltip(fields):
  if FantasyVFX.id_from_order(k)!="":message="Preview the named fantasy effect at visible ground. No damage, healing or gameplay changes."
  if k=="prophetPage":message="Switch between the two pages of eight visual effects."
  if k=="prophetSurge":message="Charge and burst a huge circular fantasy wave around the Prophet. Enemy ground units take game damage and are knocked back; riflemen fall and recover."
- if k in CIVIC_POWERS and g.state.has("civic"):
+ if paused_civic_action(k):message="This civic action is hidden pending owner review."
+ elif k in CIVIC_POWERS and g.state.has("civic"):
   var civics=g.state.civic
   message+="  ·  +%d/min"%civics.rate
  if k in ANNEX_ORDERS:
@@ -1735,10 +1760,12 @@ func tooltip(fields):
  # An unavailable order gives its reason under the description.
  var reason=str(fields[1]) if not detailed and k!="info" else ""
  if k=="repeatWorkers" and not reason:
-  var repeat=site_recruitment(unit)
+  var repeat=site_recruitment(unit if _test_civic_review else legacy_repeat_site())
   if repeat:
    var target=int(repeat.target)
    reason="%d workers + %d queued · %s"%[repeat.workers,repeat.queued,"Target %d: %s"%[target,repeat.status] if target else "Off"]
+  elif not _test_civic_review:reason=order_blocked(k)
+ if paused_civic_action(k):reason=order_blocked(k)
  if not detailed and not reason:reason=market_card_blocker(k)
  # Attach exact quote and current selection context, not example costs.
  # Keep the existing authoritative blocker string and existing action routing.
@@ -1775,8 +1802,12 @@ func tooltip(fields):
   sections.append({"text":"Prefer this nearby site after building.","tone":"body"})
   sections.append({"text":"Queues and harvesting come first. No reassignment or speed boost.","tone":"body"})
  elif k=="repeatWorkers":
-  sections.append({"text":"Off / 10 / 25 / 50 / 100 workers across your economy.","tone":"body"})
-  sections.append({"text":"Paid, idle site, open exit. Shift-click off.","tone":"body"})
+  if _test_civic_review:
+   sections.append({"text":"Off / 10 / 25 / 50 / 100 workers across your economy.","tone":"body"})
+   sections.append({"text":"Paid, idle site, open exit. Shift-click off.","tone":"body"})
+  else:
+   sections.append({"text":"Legacy repeat recruitment remains active until stopped; it can still spend supplies.","tone":"body"})
+   sections.append({"text":"Stop future automatic worker orders here. Already-paid production stays in the queue.","tone":"body"})
  elif message:sections.append({"text":message,"tone":"body"})
  if k!="info":
   var gesture=card_gesture(k,str(fields[2]))
@@ -1808,6 +1839,7 @@ func card_key(k,slot):
  return str(slot)
 
 func card_gesture(k,slot):
+ if paused_civic_action(k):return "No action is available pending review."
  var pieces=[]
  if db.types.has(k):
   var d=db.types[k]
@@ -1817,7 +1849,7 @@ func card_gesture(k,slot):
   else:pieces.append("Click: train one · Shift-click: queue up to five.")
  elif k=="production":pieces.append("Click: next active project · Shift-click: waiting queues.")
  elif k=="idle":pieces.append("Click: next idle worker · Shift-click: all idle workers.")
- elif k=="repeatWorkers":pieces.append("Click: cycle worker target · Shift-click off.")
+ elif k=="repeatWorkers":pieces.append("Click: cycle worker target · Shift-click off." if _test_civic_review else "Click: stop legacy repeat recruitment.")
  elif k=="buildPriority":pieces.append("Click: toggle construction priority.")
  elif k.begins_with("buy") or k.begins_with("sell"):pieces.append("Click: one lot · Shift-click: five lots. Each trade follows current market prices.")
  elif k=="rally":pieces.append("Click this button, then click destination. Right-click terrain also sets rally.")
@@ -2486,6 +2518,7 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if paused_civic_action(k):flash(order_blocked(k));return
  if k=="prophetSurge":
   var why=ProphetPaint.surge_reason(g)
   if why:flash(why);return
@@ -2534,6 +2567,12 @@ func activate(k,batch):
  if k=="repeatWorkers":
   var why=order_blocked(k)
   if why:flash(why);return
+  if not _test_civic_review:
+   var legacy=legacy_repeat_site()
+   if not legacy:return
+   order_for(int(legacy[0]),"up","repeatWorkers",0)
+   flash("Repeat workers off requested. Paid queue stays.")
+   return
   var current=int(site_recruitment(unit).get("target",0))
   var next_target=0 if batch else RECRUIT_TARGETS[(RECRUIT_TARGETS.find(current)+1)%RECRUIT_TARGETS.size()]
   order_for(int(unit[0]),"up","repeatWorkers",next_target)

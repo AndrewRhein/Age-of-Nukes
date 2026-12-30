@@ -89,6 +89,8 @@ func click(deck,button):
 func _init():
  var game=Town.new()
  var deck=preload("res://command.gd").new(game)
+ # Explicit fixture-only access retains coverage of the paused implementation.
+ deck._test_civic_review=true
  var hq=site("hq")
  var powers=buttons(deck,game,hq)
  if powers.size()!=3:

@@ -37,6 +37,8 @@ func _init():
  game.ensure_leader_catalog()
  game.size=Vector2(1024,600)
  var deck=preload("res://command.gd").new(game)
+ # Explicit fixture-only access retains coverage of the paused implementation.
+ deck._test_civic_review=true
  deck.top=426
  for k in ["hq","townCenter"]:
   var u=site(k)
