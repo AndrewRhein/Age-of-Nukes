@@ -1,0 +1,38 @@
+name: QA-only exact generic checkpoint microvariant pairs
+on:
+  push:
+    branches: [dot/qa-checkpoint-microvariants-20261230]
+permissions:
+  contents: read
+jobs:
+  microvariants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 942f7f77ea6ec06894fd5b4eb434689e64cbb941
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and no-publish QA-only harness
+        run: |
+          set -eu
+          test "$(git -C candidate rev-parse HEAD)" = '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          test "$(git -C candidate rev-parse HEAD^{tree})" = '26e4800b9a68d32bc86c0652b075dc7f8e92d039'
+          test "$(git -C harness rev-parse HEAD^)" = '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          test "$(node --version)" = 'v22.17.0'
+          git -C candidate hash-object engine/clone.mjs engine/save.mjs
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Actual peaceful generated paired exact byte microvariants (QA only)
+        env:
+          CIVS: none
+        run: |
+          node harness/tools/dot_qa_checkpoint_microvariants.mjs candidate
+          test -z "$(git -C candidate status --porcelain)"
