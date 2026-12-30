@@ -535,6 +535,30 @@ func run():
  check(g.deck.queue_title(["flamer",30,1,120,6])==title,"New specialist queue title")
  g.state.erase("squadRoutes")
 
+ # Optional actual TCP snapshot from squad_replenishment_bridge_test.mjs.
+ var fixture=OS.get_environment("AON_SQUAD_REPLENISH_FIXTURE")
+ if not fixture.is_empty():
+  var data=JSON.parse_string(FileAccess.get_file_as_string(fixture))
+  check(data is Dictionary,"Missing real Second Wind snapshot")
+  if data is Dictionary:
+   g.units.clear()
+   g.selected=[]
+   for row in data.before:
+    g.units[int(row[0])]=row
+    g.selected.append(int(row[0]))
+   g.deck.selection_rows()
+   check(g.deck.group.size()==1 and g.deck.squad_totals[int(data.sq)].count==2,"Actual pre-cast squad card")
+   var fresh={}
+   for row in data.after:
+    g.units[int(row[0])]=row
+    if int(row[0])==int(data.fresh):fresh[int(row[0])]=row
+   g.whole_squads(fresh)
+   g.deck.selection_rows()
+   check(g.selected.size()==3 and int(data.fresh) in g.selected and g.deck.squad_totals[int(data.sq)].count==3,"Actual restored member joins existing selection/card")
+   check(g.command_ids(g.selected)==[-int(data.sq)],"Actual restored group still sends one entity")
+   g.focus=Vector2(data.after[0][3],data.after[0][4])
+   check(g.squad_rings().size()==1,"Actual restored group still draws one outline")
+   print("Verified native selection with real TCP Second Wind unit rows")
  g.hud.free()
  g.free()
  if not failures:print("Pass: squad clicks, drag facing, box, orders, roster, squad ranges, waypoints and camera, bridge contours, groups, casualties and arrivals")

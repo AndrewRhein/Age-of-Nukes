@@ -40,6 +40,8 @@ node tools/power_progression_bridge_test.mjs | real time
 node tools/god_power_test.mjs
 node tools/god_power_bridge_test.mjs | real time
 node tools/unit_effect_feedback_test.mjs
+node tools/squad_replenishment_test.mjs
+90 node tools/squad_replenishment_bridge_test.mjs | real time
 90 node tools/unit_effect_bridge_test.mjs | real time
 node tools/powerbook_test.mjs
 node tools/powerbook_expanded_test.mjs

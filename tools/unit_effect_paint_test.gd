@@ -158,6 +158,28 @@ func run():
  n.g.state.unitEffects=[]
  await redraw(n)
  check(n.painter.glow.mesh.visible_instance_count==0 and n.painter.rings[3].mesh.visible_instance_count==0,"new snapshot removes expired/corrected/fogged effects")
+ # When provided, consume the actual restored-member snapshot from
+ # the desktop TCP regression instead of synthesizing its cue.
+ var fixture=OS.get_environment("AON_SQUAD_REPLENISH_FIXTURE")
+ if not fixture.is_empty():
+  var data=JSON.parse_string(FileAccess.get_file_as_string(fixture))
+  check(data is Dictionary,"Missing real Second Wind snapshot")
+  if data is Dictionary:
+   n.g.units.clear()
+   n.g.vis.objs.clear()
+   for row in data.after:
+    recipient(n.g,int(row[0]),Vector2(row[3]*5.,row[4]*5.))
+    n.g.units[int(row[0])]=row
+   n.g.state.tick=int(data.tick)
+   n.g.motion.cursor=float(data.tick)+2.
+   n.g.state.unitEffects=data.effects
+   await redraw(n)
+   check(n.painter.mend.used==1 and n.painter.rings[12].used==3,"Actual restored member's healing stamp plus every survivor's shield")
+   print("Verified native status painter with real TCP Second Wind recipient rows")
+   n.g.units.clear()
+   n.g.vis.objs.clear()
+   n.g.state.tick=110
+   n.g.motion.cursor=110.
  # Full unit-count test: no arbitrary target cap; each of 2,000 recipients
  # gets an organic heal stamp and every active status ring segment.
  # Large/distant fallback groups omit only the secondary wash.
