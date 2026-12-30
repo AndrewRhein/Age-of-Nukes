@@ -1,0 +1,210 @@
+// Differential civilian claim cache gate: actual ordinary economy calls,
+// not synthetic ranking or live combat. Supply exact unchanged engine dir.
+import assert from 'node:assert/strict'
+import {deserialize} from 'node:v8'
+import {resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {readdirSync,readFileSync} from 'node:fs'
+
+// The source membership audit must stay explicit as the rest of the
+// simulation evolves. Check the actual audited civilian row assignments.
+const currentDir=new URL('../engine/',import.meta.url)
+const writes=[]
+for(const name of readdirSync(currentDir).filter(n=>n.endsWith('.mjs'))){
+ const lines=readFileSync(new URL(name,currentDir),'utf8').split('\n')
+ for(const line of lines)if(/(?:\.source|\[['\"]source['\"]\])\s*=(?!=)/.test(line))writes.push([name,line.trim()])
+}
+assert.deepEqual(writes,[['economy.mjs','prior.source=row.source;prior.count++'],['economy.mjs','u.source=source'],['economy.mjs','rec.source=source']])
+if(process.argv[2]==='--audit-only'){console.log('Pass: all civilian source membership writes are indexed');process.exit(0)}
+const base=process.argv[2]
+assert(base,'Usage: CIVS=none node tools/civilian_claim_buckets_test.mjs /path/to/unchanged/engine')
+assert.equal(process.env.CIVS,'none','Use built-in fixtures')
+const paths=[pathToFileURL(resolve(base)+'/'),new URL('../engine/',import.meta.url)]
+async function engine(path){
+ const load=name=>import(new URL(name+'.mjs',path))
+ const [sim,E,save,copy,data,templates,scenario]=await Promise.all(['sim','economy','save','clone','scenario_data','scenario_templates','scenario_world'].map(load))
+ return {sim,E,save,copy,data,templates,scenario}
+}
+const api=await Promise.all(paths.map(engine))
+// Stronger than ordinary deep equality: decoded key order, collection
+// order, typed data and forward/reverse alias topology must all match.
+function compare(a,b,forward=new WeakMap(),reverse=new WeakMap(),path='root'){
+ if(a===null||typeof a!=='object'){assert(Object.is(a,b),path);return}
+ assert(b!==null&&typeof b==='object',path)
+ if(forward.has(a)||reverse.has(b)){assert(forward.get(a)===b&&reverse.get(b)===a,'alias '+path);return}
+ forward.set(a,b);reverse.set(b,a)
+ assert.equal(a.constructor,b.constructor,path)
+ if(ArrayBuffer.isView(a)){assert.deepEqual(a,b,path);return}
+ const walk=(x,y,key)=>compare(x,y,forward,reverse,path+'.'+key)
+ if(a instanceof Map){
+  assert.equal(a.size,b.size,path)
+  const x=[...a],y=[...b];for(let i=0;i<x.length;i++){walk(x[i][0],y[i][0],i+'key');walk(x[i][1],y[i][1],i+'val')}return
+ }
+ if(a instanceof Set){assert.equal(a.size,b.size,path);const x=[...a],y=[...b];for(let i=0;i<x.length;i++)walk(x[i],y[i],i);return}
+ assert.deepEqual(Object.keys(a),Object.keys(b),path)
+ for(const key of Object.keys(a))walk(a[key],b[key],key)
+}
+const graph=(e,w)=>deserialize(e.save.encode(w))
+function check(a,b,label){compare(graph(api[0],a),graph(api[1],b),new WeakMap(),new WeakMap(),label)}
+const players=n=>Array.from({length:n},(_,i)=>({name:'Civilian '+i,civ:i%4,color:i,bot:false}))
+function order(w,u,o){w.order(u,o.x,o.y,o)}
+function issue(w,u,kind,o,queue=false){
+ w.recount()
+ w.command(u.i,{ids:[u.id],kind,what:'line',x:(o?.x??u.x)*100,y:(o?.y??u.y)*100,target:o?.id,queue})
+}
+function prepare(e,n,concentrated=false){
+ const w=new e.sim.World({players:players(n),seed:301+n,map:0,size:n===2?0:n===4?1:5,peace:true,reveal:2})
+ // Civilians-only controlled land and actual resource nodes/depot methods.
+ // No live animal, weapon or attack operation is part of these fixtures.
+ w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice();w.ids=Object.fromEntries(w.objs.map(o=>[o.id,o]))
+ w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0);w.reserves.clear();w.layoutChanged()
+ for(const p of w.players)p.stock.fill(5000)
+ // The candidate deliberately stays on the original scan for small
+ // or quiet waves. Stage enough irrelevant idle civilian rows that
+ // the same-tick invalidation cases exercise the activated index.
+ for(let j=0;j<520;j++)w.add(j%n,'worker',3.5+j%26*.3,5.5+Math.floor(j/26)*.3)
+ const groups=w.players.map((p,i)=>{
+  const x=35+i%4*37,y=35+Math.floor(i/4)*37
+  const a=w.node(x,y,1),b=w.node(x-1,y+1,1),c=w.node(x+1,y+1,1),d=w.node(x+2,y,1)
+  const depot=w.add(i,'lumber',x+6,y+4)
+  const crew=Array.from({length:concentrated&&i===0?48:12},(_,j)=>w.add(i,'worker',x+.5+(j%5-2)*.2,y-2.5+(Math.floor(j/5)%3)*.2))
+  const warm=Array.from({length:10},(_,j)=>w.add(i,'worker',x+.5+j%5*.2,y-4.5+Math.floor(j/5)*.2))
+  for(const u of [...crew,...warm])order(w,u,a)
+  order(w,crew[1],b);order(w,crew[3],c)
+  a.stock=0 // Staged finite resource, not a change in how it depletes.
+  return {a:a.id,b:b.id,c:c.id,d:d.id,depot:depot.id,crew:crew.map(u=>u.id),warm:warm.map(u=>u.id),x,y}
+ })
+ w.recount()
+ return {w,groups}
+}
+const h=(w,g,id)=>w.ids[g[id]]
+function resume(e,w,g,i){
+ const u=w.ids[g.crew[i]]
+ e.E.resumeGather(w,u,h(w,g,'a'))
+ return u
+}
+function phase(e,w,groups,n){
+ if(n===6)w.tick++ // Exact derived-cache epoch boundary; no other match hooks.
+ for(const g of groups){
+  const u=i=>w.ids[g.crew[i]]
+  const a=h(w,g,'a'),b=h(w,g,'b'),c=h(w,g,'c'),d=h(w,g,'d')
+  if(n===0){
+   // Before checking live source mutations, cross the measured quiet
+   // threshold in one actual blocked resource patch; both engines
+   // perform the same simulation calls in the same order.
+   for(const id of g.warm)e.E.resumeGather(w,w.ids[id],a)
+   const r=resume(e,w,g,0)
+   assert.equal(r.job,'gather');assert.notEqual(r.source,a.id)
+   // Actual direct order changes source after the first bucket read.
+   order(w,u(1),d);resume(e,w,g,2)
+   // New current-main peaceful wild-food orders clear old patch
+   // membership after the cache is live. Stage an already-existing
+   // carcass only: no live animal, combat or damage fixture.
+   const corpse={id:++w.wildId,k:'cow',x:g.x,y:g.y-2,angle:0,hp:0,max:95,move:false,food:30}
+   w.carcasses.push(corpse)
+   w.command(u(1).i,{kind:'up',what:'harvestWild',ids:[u(1).id,u(3).id],target:corpse.id})
+   assert([u(1),u(3)].every(row=>row.task?.carcass===corpse.id&&row.source===0))
+   resume(e,w,g,4)
+   w.carcasses=w.carcasses.filter(v=>v!==corpse)
+   e.E.resumeGather(w,u(1));w.work(u(3))
+   assert([u(1),u(3)].every(row=>!row.task&&row.source===0))
+   order(w,u(1),d);order(w,u(3),c);resume(e,w,g,5)
+  }else if(n===1){
+   issue(w,u(3),'stop');assert(!u(3).task&&!u(3).source)
+   resume(e,w,g,4)
+   // Same tick add deliberately before recount, like a new HQ recruit.
+   const recruit=w.add(u(0).i,'worker',g.x+.5,g.y-3.5)
+   order(w,recruit,b);resume(e,w,g,5)
+  }else if(n===2){
+   // Live predicates, independent of the indexed source. These are
+   // temporary staged rows and do not simulate damage or conversion.
+   const row=u(1),task=row.task,owner=row.i,hp=row.hp
+   row.task=null;resume(e,w,g,6);row.task=task
+   row.i=(owner+1)%w.players.length;resume(e,w,g,7);row.i=owner
+   row.hp=0;resume(e,w,g,8);row.hp=hp
+  }else if(n===3){
+   issue(w,u(0),'go',c,true);assert(u(0).route.length>0)
+   e.E.resumeGather(w,u(0));assert(u(0).route.length>0&&!u(0).task)
+   resume(e,w,g,9)
+  }else if(n===4){
+   // Actual normal cargo returns and deposits before source resumption.
+   const loader=u(1),depot=h(w,g,'depot')
+   loader.cargo=17.5;loader.carry=1
+   loader.x=depot.x-depot.size/2-.5;loader.y=depot.y
+   e.E.resumeGather(w,loader)
+   assert.equal(loader.job,'return');assert.equal(loader.target,depot.id)
+   w.work(loader);assert.equal(loader.cargo,0)
+   resume(e,w,g,10)
+  }else if(n===5){
+   w.owned=w.owned.slice() // Existing replacement contract, same tick.
+   resume(e,w,g,11)
+  }else if(n===6){
+   b.stock=0
+   // Stagger a second exhaustion after the first wave, including all
+   // workers in the concentrated single patch.
+   for(const id of g.crew){
+    const row=w.ids[id]
+    if(row.source===b.id&&row.task&&!row.cargo)e.E.resumeGather(w,row,b)
+   }
+   for(let i=12;i<g.crew.length;i++)resume(e,w,g,i)
+  }
+ }
+}
+for(const n of [2,4,12]){
+ const prepared=api.map(e=>prepare(e,n,n===2))
+ const groups=prepared[0].groups;assert.deepEqual(prepared[1].groups,groups)
+ let worlds=prepared.map(v=>v.w)
+ check(...worlds,n+' opening')
+ // Same operation stream replayed from a pre-cache old save is a
+ // deterministic civilian-command replay fixture, not a TCP test.
+ const older=api[0].save.encode(worlds[0])
+ for(let p=0;p<=2;p++){worlds.forEach((w,j)=>phase(api[j],w,groups,p));check(...worlds,n+' phase '+p)}
+ const cloneWorlds=worlds.map((w,j)=>api[j].copy.clone(w)),oldMid=api[0].save.encode(worlds[0])
+ const savedWorlds=api.map(e=>e.save.decode(oldMid))
+ check(...cloneWorlds,n+' clone with cold derived cache');check(...savedWorlds,n+' old saved graph')
+ compare(graph(api[0],worlds[0]),graph(api[0],cloneWorlds[0]))
+ compare(graph(api[1],worlds[1]),graph(api[1],cloneWorlds[1]))
+ for(let p=3;p<=6;p++){
+  for(const pair of [worlds,cloneWorlds,savedWorlds]){
+   pair.forEach((w,j)=>phase(api[j],w,groups,p));check(...pair,n+' continued phase '+p)
+  }
+  for(let j=0;j<2;j++){
+   compare(graph(api[j],worlds[j]),graph(api[j],cloneWorlds[j]))
+   compare(graph(api[j],worlds[j]),graph(api[j],savedWorlds[j]))
+  }
+ }
+ const replay=api.map(e=>e.save.decode(older))
+ for(let p=0;p<=6;p++)replay.forEach((w,j)=>phase(api[j],w,groups,p))
+ check(...replay,n+' replay')
+ replay.forEach((w,j)=>compare(graph(api[j],worlds[j]),graph(api[j],w)))
+ console.log('Pass '+n+' seats: concentrated/staggered resource assignment, same-tick source/Stop/append/live predicates/queue/cargo/replacement, save/clone/civilian-command replay')
+}
+// Use actual canonical authored documents, compare the unmodified
+// scenario rules/initial graphs and exercise real existing worker jobs.
+// V1 has generated workers; V2-V5 use civilian settlement templates.
+const scenarioFor=(v,version)=>{
+ if(version===1)return v.templates.scenarioTemplate('river-valley-classic').scenario
+ const s=v.templates.scenarioTemplate('balanced-two-townships').scenario
+ s.version=version
+ if(version>=3)s.units=s.units.map(row=>[...row,null])
+ if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}
+ return s
+}
+for(let v=1;v<=5;v++){
+ const docs=api.map(e=>e.data.canonicalScenario(scenarioFor(e,v)))
+ assert.equal(docs[0].canonical,docs[1].canonical);assert.equal(docs[0].hash,docs[1].hash)
+ const worlds=api.map((e,i)=>new e.sim.World(e.data.scenarioRoom(docs[i].scenario,{watch:false,seat:0})))
+ assert.deepEqual(api[0].scenario.scenarioPreview(worlds[0]),api[1].scenario.scenarioPreview(worlds[1]))
+ check(...worlds,'authored V'+v+' opening')
+ worlds.forEach((w,j)=>{
+  const e=api[j],u=w.owned.find(o=>o.k==='worker'&&o.i===0&&o.hp>0)
+  assert(u,'authored civilian worker')
+  const node=w.objs.find(o=>o.i===-1&&o.r===1&&o.hp>0&&o.stock>0&&Math.hypot(o.x-u.x,o.y-u.y)<80)
+  assert(node,'authored timber source')
+  order(w,u,node);node.stock=0
+  e.E.resumeGather(w,u,node)
+ })
+ check(...worlds,'authored V'+v+' civilian exhaustion')
+ console.log('Pass authored V'+v+' canonical SHA, preview, actual opening and civilian assignment graph')
+}
+console.log('Civilian claim cache differential gate passed')

@@ -25,6 +25,7 @@ node tools/civilians_test.mjs
 120 node tools/finite_farms_ai_test.mjs | ^Pass: | no errors
 node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
+node tools/civilian_field_haul_test.mjs
 node tools/ai_civilian_nearest_transfer_test.mjs
 90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
 node tools/economy_plan_test.mjs
@@ -140,9 +141,13 @@ node tools/civilian_research_test.mjs
 node tools/economic_personality_test.mjs
 node tools/civilian_continuity_test.mjs
 node tools/civilian_depots_test.mjs
+node tools/civilian_claim_buckets_test.mjs --audit-only
+node tools/cargo_estimate_memo_test.mjs
 node tools/civilian_housing_test.mjs
 node tools/civilian_recovery_test.mjs
+node tools/civilian_depot_anchor_test.mjs
 node tools/civilian_resource_mix_test.mjs
+node tools/civilian_survey_test.mjs
 node tools/civilian_epoch_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time

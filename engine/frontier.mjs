@@ -5,7 +5,7 @@ import {alpinePassClear} from './maps.mjs'
 import {damage} from './dispatch.mjs'
 import {drop,bombStep} from './airfields.mjs'
 import {strikeBlocked,STRIKE_COOLDOWN} from './hero_power_status.mjs'
-import {deliver,resumeGather,REACH} from './economy.mjs'
+import {deliver,resumeGather,REACH,setGatherSource} from './economy.mjs'
 import {observe} from './recon.mjs'
 const distance=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
 const step=(u,angle,d)=>({x:u.x+Math.cos(angle)*d,y:u.y+Math.sin(angle)*d})
@@ -43,7 +43,7 @@ export function harvestOrder(w,p,units,id){
   if(vis[Math.floor(v.y)*w.n+Math.floor(v.x)]!==255)return false
  }
  for(const u of workers){
-  w.clearRoute(u);w.idle(u);u.braced=false;u.follow=[];u.source=0;u.resource=0
+  w.clearRoute(u);w.idle(u);u.braced=false;u.follow=[];setGatherSource(w,u,0);u.resource=0
   u.task={x:v.x,y:v.y,r:0,carcass:v.id}
   resumeGather(w,u)
  }
@@ -52,7 +52,7 @@ export function harvestOrder(w,p,units,id){
 export function harvest(w,u,labor,ticks,capacity){
  if(u.cargo){deliver(w,u);return}
  const v=carcass(w,u.task?.carcass)
- if(!v){u.task=null;u.source=0;w.idle(u);return}
+ if(!v){u.task=null;setGatherSource(w,u,0);w.idle(u);return}
  const free=(x,y)=>w.walkable(u,x+y*w.n)
  const tileFree=free(Math.floor(v.x),Math.floor(v.y))
  if(!tileFree||distance(u,v)>REACH||!w.meleeLane(u,v,free)){

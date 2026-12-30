@@ -28,18 +28,52 @@ export const affordable=(p,k,hold)=>price(p,k).every((v,r)=>!v||p.stock[r]-v>=(h
 const elective=(p,k,m)=>p.stock[0]>=(m.economy===BUILDER?100:60)&&affordable(p,k,electiveReserve(m,m.economy===BUILDER?[100,55,30,0,60]:undefined))
 
 // Remember where each resource lies and how far it is from a drop-off.
-function survey(w,p,m,s){
+export function survey(w,p,m,s){
  if(m.surveyed&&w.tick-m.surveyed<100&&m.surveyedLayout===s.drops)return
  m.surveyed=w.tick;m.surveyedLayout=s.drops
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
+ // Any source within 45 tiles of a depot must be inside its resource
+ // group's expanded rectangle. Give the rectangle a whole extra tile
+ // of margin: borderline/fractional distances still use the exact old
+ // squared minimum and sqrt. Small lists or a sprawling group whose
+ // rectangle covers half the map retain the simple scan.
+ const width=edge(w)
+ const bounds=drops.map(list=>{
+  if(list.length<8)return null
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
+  for(const d of list){
+   left=Math.min(left,d.x);top=Math.min(top,d.y)
+   right=Math.max(right,d.x);bottom=Math.max(bottom,d.y)
+  }
+  left-=46;top-=46;right+=46;bottom+=46
+  const area=Math.max(0,Math.min(width,right)-Math.max(0,left))*Math.max(0,Math.min(width,bottom)-Math.max(0,top))
+  return area>width*width*.5?null:{left,top,right,bottom}
+ })
  m.sources=[[],[],[]]
  m.deposits=[]
+ // With no useful rectangle, keep the original scan itself: no per-node
+ // bound lookup in ordinary small cities or wholly sprawling settlements.
+ if(!bounds.some(Boolean)){
+  for(const a of w.objs){
+   if(a.i!==-1||a.r===undefined||a.hp<=0)continue
+   let haul=Infinity
+   for(const d of drops[a.r])haul=Math.min(haul,(a.x-d.x)**2+(a.y-d.y)**2)
+   haul=Math.sqrt(haul)
+   if(haul<=45)m.sources[a.r].push({a,haul})
+   if(a.r===2)m.deposits.push(a)
+  }
+  return
+ }
  for(const a of w.objs){
   if(a.i!==-1||a.r===undefined||a.hp<=0)continue
-  let haul=Infinity
-  for(const d of drops[a.r])haul=Math.min(haul,(a.x-d.x)**2+(a.y-d.y)**2)
-  haul=Math.sqrt(haul)
-  if(haul<=45)m.sources[a.r].push({a,haul})
+  const b=bounds[a.r]
+  if(!b||a.x>=b.left&&a.x<=b.right&&a.y>=b.top&&a.y<=b.bottom){
+   let haul=Infinity
+   for(const d of drops[a.r])haul=Math.min(haul,(a.x-d.x)**2+(a.y-d.y)**2)
+   haul=Math.sqrt(haul)
+   if(haul<=45)m.sources[a.r].push({a,haul})
+  }
+  // The next town planner needs every steel deposit, even far from a camp.
   if(a.r===2)m.deposits.push(a)
  }
 }
@@ -102,6 +136,10 @@ export function employ(w,p,m,s){
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
  const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
+ // Only reuse the exact geometric distance within this synchronous employ
+ // call. Worker orders can change claims/renewals, not these field/drop
+ // footprints; each candidate still runs the original live eligibility.
+ let fieldHauls
  // Finite plots remain real buildings after harvest, but sourceFor must
  // not advertise them as ordinary food. Only a bot's idle allocation may
  // reclaim an orphaned plot. Budget for already committed farmers before
@@ -127,7 +165,10 @@ export function employ(w,p,m,s){
    if(rank<score&&(renewing||sourceFor(u,a,r))&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
   }
   for(const {a,haul} of m.sources[r])if(haul*2.2<score)consider(a,haul)
-  if(r===0&&!rawOnly)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
+  if(r===0&&!rawOnly&&fields.length){
+   fieldHauls??=fields.map(f=>Math.min(...drops[0].map(d=>gap(d,f))))
+   for(let j=0;j<fields.length;j++)consider(fields[j],fieldHauls[j])
+  }
   return best?{a:best,rank:score}:null
  }
  function send(u,r,best=workSite(u,r)?.a){
