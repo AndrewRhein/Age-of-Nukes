@@ -74,6 +74,9 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `append_seats` | `seats:[...]` | 2+ | Append 1–10 new explicit-start seats without altering existing seat IDs on an unchanged-size blank/minimal map (12 total maximum). |
 | `set_template` | `template:{...}` | 1+ | Replace the whole version-correct map/size/seed and (V2+) kind/opening/fairStarts. |
 | `set_triggers` | `document` | 2+ | Replace with a canonically validated declarative trigger document or null. |
+| `rename_objective` | `from,to` | 2+ | Rename one existing objective ID and update only its typed condition/effect references. |
+| `rename_region` | `from,to` | 5 (regional trigger document V3) | Rename one existing named region ID and update only matching `civilianRegion` conditions. |
+| `set_region_rect` | `region,x,y,width,height` | 5 (regional trigger document V3) | Set a named region’s explicit bounded rectangle, retaining its ID, name and references. |
 | `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4+ includes required quarter turn. |
 | `add_units` | `rows:[...]` | 2+ | Add author-allowed unit rows; V3+ include required group ID/null. |
 | `remove_site`, `remove_unit` | `seat,x,y` | 2+ | Remove one matching owned authored row. |
@@ -279,6 +282,46 @@ Existing `copy_region` behavior/budget are unchanged. The result is the
 same portable file as an equivalent explicit remove/erase/add batch;
 Preview/Apply remains one native undoable edit. No source document or
 active match changes if any operation or final World validation fails.
+
+## Maintain objective and named-region references
+
+For targeted edits to a current canonical trigger document, use the typed
+operations instead of replacing the entire document with `set_triggers`.
+For example, after relocating an authored district, explicitly move its
+civilian objective area and rename the relevant objective/region IDs:
+
+```json
+[
+  {"op":"move_region","source":[79,79,18,20],"destination":[80,79],"transform":"copy","layers":["terrain","resources","civilian-sites","civilian-units"]},
+  {"op":"rename_objective","from":"yard","to":"arrival"},
+  {"op":"rename_region","from":"yard","to":"town_yard"},
+  {"op":"set_region_rect","region":"town_yard","x":81,"y":80,"width":8,"height":6}
+]
+```
+
+Objective and region IDs are independent namespaces, so identical IDs can
+legitimately exist in both. `rename_objective` updates only the matching
+`objectiveComplete` conditions and `complete` effects. `rename_region`
+updates only matching `civilianRegion` conditions, not objective IDs.
+Neither renames trigger IDs, names, titles, descriptions, literal message
+text, audiences, owners, grant amounts or other conditions/effects.
+The source must exist, and the destination must be a valid unused ID in
+that same namespace (1–32 lowercase letters/digits/underscore/hyphen,
+starting with a letter). Renaming to the identical existing ID is a no-op;
+no deletion or merging is performed. Named-region edits require a V5
+scenario and regional trigger document version 3. Rectangle coordinates
+must be explicit whole tiles and fit the current actual map dimensions;
+setting an identical rectangle is a no-op. Region overlap remains allowed
+by the existing canonical parser. `move_region` does not implicitly move
+any objective region; use an explicit `set_region_rect` when needed.
+
+Each operation checks the current trigger document using the normal
+canonical parser, then the final transaction checks the entire resulting
+scenario and actual World. For a shrinking map, fix any affected region
+rectangles before reducing its dimensions; the existing resize and all
+other validation constraints remain unchanged. Preview/Apply is one
+undoable edit, and a missing ID, collision, invalid rectangle or later
+failed operation does not adopt partial content.
 
 ## Limits, diagnostics and side effects
 

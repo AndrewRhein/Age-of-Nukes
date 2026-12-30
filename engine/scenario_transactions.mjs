@@ -319,6 +319,43 @@ export function applyScenario(input,expectedHash,rawOps){
   if(at<0)fail('No matching authored '+field+' at that owner/tile.')
   s[field].splice(at,1)
  }
+ // Granular trigger authoring never rewrites literal labels/messages or
+ // touches runtime trigger state. Work only on canonical typed rows in the
+ // transaction's copied document and revalidate through the existing parser.
+ const triggerId=(value,label)=>typeof value==='string'&&/^[a-z][a-z0-9_-]{0,31}$/.test(value)?value:fail(label+' must be a lowercase ID of 1–32 letters, digits, _ or -.')
+ const triggerDocument=(regional=false)=>{
+  has(regional?VERSION5:VERSION2,regional?'Named regions':'Declarative objectives')
+  if(s.triggers===null)fail('This scenario has no authored trigger document.')
+  const doc=canonicalScenarioTriggers(JSON.stringify(s.triggers),s.seats.length,v,n).document
+  if(regional&&doc.version!==3)fail('Named regions require a version 3 trigger document in scenario V5.')
+  return doc
+ }
+ const storeTriggers=doc=>{s.triggers=canonicalScenarioTriggers(JSON.stringify(doc),s.seats.length,v,n).document}
+ const renameReference=(o,regional)=>{
+  exact(o,['op','from','to'],regional?'Rename region':'Rename objective')
+  const doc=triggerDocument(regional),list=regional?doc.regions:doc.objectives,label=regional?'Region':'Objective'
+  const from=triggerId(o.from,'Source '+label+' ID'),to=triggerId(o.to,'Destination '+label+' ID'),item=list.find(r=>r.id===from)
+  if(!item)fail('No authored '+label.toLowerCase()+' with ID '+from+'.')
+  if(from===to)return
+  if(list.some(r=>r.id===to))fail(label+' ID '+to+' already exists in this namespace.')
+  item.id=to
+  for(const tr of doc.triggers){
+   for(const c of tr.when){
+    if(regional&&c.kind==='civilianRegion'&&c.region===from)c.region=to
+    else if(!regional&&c.kind==='objectiveComplete'&&c.objective===from)c.objective=to
+   }
+   if(!regional)for(const e of tr.effects)if(e.kind==='complete'&&e.objective===from)e.objective=to
+  }
+  storeTriggers(doc)
+ }
+ const setRegionRect=o=>{
+  exact(o,['op','region','x','y','width','height'],'Set region rectangle')
+  const doc=triggerDocument(true),id=triggerId(o.region,'Region ID'),item=doc.regions.find(r=>r.id===id)
+  if(!item)fail('No authored region with ID '+id+'.')
+  const x=int(o.x,0,n-1,'Region x'),y=int(o.y,0,n-1,'Region y'),width=int(o.width,1,n-x,'Region width'),height=int(o.height,1,n-y,'Region height')
+  if(item.x===x&&item.y===y&&item.width===width&&item.height===height)return
+  Object.assign(item,{x,y,width,height});storeTriggers(doc)
+ }
  const execute=o=>{
   if(!plain(o)||typeof o.op!=='string')fail('Operation needs an allowed op name.')
   switch(o.op){
@@ -395,6 +432,9 @@ export function applyScenario(input,expectedHash,rawOps){
     resize(dimension(o.template,s.seats))
     s.template=clone(o.template);return
    }
+   case 'rename_objective':renameReference(o,false);return
+   case 'rename_region':renameReference(o,true);return
+   case 'set_region_rect':setRegionRect(o);return
    case 'set_triggers':
     has(VERSION2,'Declarative triggers');exact(o,['op','document'],'Set triggers')
     s.triggers=o.document===null?null:canonicalScenarioTriggers(typeof o.document==='string'?o.document:JSON.stringify(o.document),s.seats.length,v,n).document;return
