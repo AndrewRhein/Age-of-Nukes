@@ -565,7 +565,7 @@ function oilworks(w,p,m,s){
 
 // Found a town where steel, oil and timber lie together and no rival is
 // closer. It gets its own homes, fields, guards and town center.
-function expand(w,p,m,s){
+export function expand(w,p,m,s){
  for(const t of m.towns.slice(1)){
   const hall=w.ids[t.id]
   if(hall?.hp>0){t.open=!hall.build}
@@ -576,6 +576,12 @@ function expand(w,p,m,s){
  if(halls>=most||s.age<4.5+halls*4||s.workers.length<26+halls*12||w.tick<(m.surveyAt||0)||m.threats.some(groundDanger))return
  const cost=types.townCenter.cost
  if(!cost.every((v,r)=>p.stock[r]>=v+(m.hold?.[r]||0)*(r===4?0:1))||p.stock[4]<cost[4])return
+ // No available civilian builder is a transient shortage, not evidence
+ // that a valuable resource anchor can never host a town. Defer before
+ // survey RNG or the established genuinely failed-site blacklist.
+ const room=w.room
+ if(localCivilianResearch(w,p)&&room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario&&
+  !s.hands.some(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id)))return
  m.surveyAt=w.tick+200
  let best=null,score=0
  const pads=[...w.reserves.values()].filter(a=>a.stock)
