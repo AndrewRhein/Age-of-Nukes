@@ -530,7 +530,9 @@ function snapshot(){
  const deposits=observeOil(w,seat,vis)
  placement.update(w,units,vis,deposits,correction?.stable)
  // Local UI selection only. Never return a live count through fog.
- const refreshBoard=watch&&(!board.length||w.tick%5===0||w.win!==-1)
+ // Keep the running cache cadence, but pause may stop on any tick and
+ // no subsequent simulation sample will refresh the displayed board.
+ const refreshBoard=watch&&(!board.length||pause||w.tick%5===0||w.win!==-1)
  if(refreshBoard)board=standings()
  // The minimap shares only the two rounded totals. Detailed rows stay spectator-only.
  const playerScores=refreshBoard?board.map(row=>row.slice(9)):investments(w).map(points)
