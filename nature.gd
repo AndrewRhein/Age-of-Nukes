@@ -61,12 +61,23 @@ func prepare_paint_images(source:Image)->Array[Image]:
    for i in range(0,bytes.size(),3):
     mean+=Vector3(bytes[i],bytes[i+1],bytes[i+2])
    mean/=float(PAINT_SIDE*PAINT_SIDE)
-   mean=mean.max(Vector3.ONE*32.)
+   # Keep the measured channel mean as the center even for a very dark
+   # channel. Only the denominator needs a floor to limit contrast.
+   var scale=mean.max(Vector3.ONE*32.)
+   var clipped_mean=Vector3.ZERO
    for i in range(0,bytes.size(),3):
     for channel in 3:
      # Signed, bounded detail rather than baking a second direction of
      # light into the mesh. Keep crevices and bright material variations.
-     bytes[i+channel]=clampi(roundi(128.+108.*(bytes[i+channel]/mean[channel]-1.)),18,238)
+     bytes[i+channel]=clampi(roundi(128.+108.*(bytes[i+channel]-mean[channel])/scale[channel]),18,238)
+    clipped_mean+=Vector3(bytes[i],bytes[i+1],bytes[i+2])
+   # Correct only remaining bias from bounded quantization. This constant
+   # offset does not reduce the painted pattern's local contrast.
+   var bias=Vector3.ONE*128.-clipped_mean/float(PAINT_SIDE*PAINT_SIDE)
+   if bias.length_squared()>1.:
+    for i in range(0,bytes.size(),3):
+     for channel in 3:
+      bytes[i+channel]=clampi(roundi(bytes[i+channel]+bias[channel]),18,238)
    tile=Image.create_from_data(PAINT_SIDE,PAINT_SIDE,false,Image.FORMAT_RGB8,bytes)
    tile.generate_mipmaps()
    layers.append(tile)
