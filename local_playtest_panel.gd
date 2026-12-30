@@ -47,7 +47,7 @@ func _ready():
  panel.add_child(body)
  var title=Label.new();title.text="Playtest rules · Standard Solo" if shared_mode==0 else "Shared rules · Multiplayer";title.add_theme_font_size_override("font_size",23)
  body.add_child(title)
- var lead=Label.new();lead.text="Choose optional rules for this new local match only." if shared_mode==0 else "Choose before hosting. Any enabled rule fixes the room to Standard." if shared_mode==1 else "Confirmed by the room title; fixed for everyone until a new room."
+ var lead=Label.new();lead.text="Three rules start enabled; change them for this match." if shared_mode==0 else "Choose before hosting. Any enabled rule fixes the room to Standard." if shared_mode==1 else "Confirmed by the room title; fixed for everyone until a new room."
  body.add_child(lead)
  for item in OPTIONS:
   if shared_mode!=0 and not SHARED_BITS.has(item[0]):continue

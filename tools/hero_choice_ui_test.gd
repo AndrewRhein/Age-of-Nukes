@@ -110,6 +110,56 @@ func run():
  for viewport in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   root.size=Vector2i(viewport);root.content_scale_size=Vector2i(viewport);g.size=viewport
   g.reset_local_playtest_rules();setup(g);await settle()
+  var defaults={"heroChoice":true,"finiteFarms":true,"unifiedRoads":true}
+  check(g.local_playtest_rules==defaults and button(g,"Choose hero")!=null and not g.starting_hero_confirmed,"Fresh Standard Solo did not select exactly the three requested rules")
+  var default_profile=g.profile.duplicate(true)
+  var default_panel=await open_rules(g)
+  if not is_instance_valid(default_panel):continue
+  rules_bounds(default_panel,viewport)
+  for k in default_panel.checks:check(default_panel.checks[k].button_pressed==defaults.has(k),"Incorrect default checkbox "+k)
+  click(default_panel.reset_button.get_global_rect().get_center());await settle()
+  click(default_panel.cancel_button.get_global_rect().get_center());await settle()
+  check(g.local_playtest_rules==defaults and g.sent.is_empty(),"Cancel committed a temporary Legacy draft")
+  default_panel=await open_rules(g)
+  if not default_panel:continue
+  click(default_panel.reset_button.get_global_rect().get_center());await settle()
+  click(default_panel.apply_button.get_global_rect().get_center());await settle()
+  g.setup_ui();await settle()
+  check(g.local_playtest_rules.is_empty() and button(g,"Choose hero")==null,"Explicit Legacy choice was reseeded on redraw")
+  click(button(g,"Start Game").get_global_rect().get_center());await settle()
+  check(g.sent.size()==1 and not g.sent[0].has("localPlaytestRules") and not is_instance_valid(g.hero_choice_modal),"Legacy Start was intercepted or transmitted default flags")
+  g.sent.clear();setup(g);await settle()
+  check(g.local_playtest_rules==defaults,"Fresh setup after a Legacy launch did not reset to Standard defaults")
+  # Real Start offers a hero, rather than silently starting with Random.
+  click(button(g,"Start Game").get_global_rect().get_center());await settle()
+  var start_modal=g.hero_choice_modal
+  check(is_instance_valid(start_modal) and g.sent.is_empty(),"Start skipped the chooser or launched prematurely")
+  if not is_instance_valid(start_modal):continue
+  bounds(start_modal,viewport)
+  check(start_modal.launch and start_modal.picked==-1 and start_modal.apply_button.text=="Start with this hero","Start chooser did not offer Random and direct start")
+  click(start_modal.cancel_button.get_global_rect().get_center());await settle()
+  check(g.page=="setup" and not is_instance_valid(g.hero_choice_modal) and not g.starting_hero_confirmed and g.local_playtest_rules==defaults and g.sent.is_empty(),"Cancel Start did not preserve the setup")
+  click(button(g,"Start Game").get_global_rect().get_center());await settle()
+  start_modal=g.hero_choice_modal
+  await pick(start_modal,chosen_id)
+  click(start_modal.apply_button.get_global_rect().get_center());await settle()
+  var actual=g.sent[0] if g.sent.size()==1 else {}
+  check(actual.get("localPlaytestRules",{})=={"version":1,"heroChoice":true,"startingHero":chosen_id,"finiteFarms":true,"unifiedRoads":true} and g.page=="loading" and not is_instance_valid(g.hero_choice_modal),"Default Start confirmation did not launch the exact chosen three-rule packet")
+  check(g.profile==default_profile and g.local_playtest_rules.is_empty() and not g.starting_hero_confirmed,"Start persisted temporary rules or the chosen identity")
+  var packet_path=OS.get_environment("AON_LOCAL_DEFAULT_PACKET")
+  if viewport.x==1024 and not packet_path.is_empty() and not actual.is_empty():
+   var f=FileAccess.open(packet_path,FileAccess.WRITE)
+   if f:f.store_string(JSON.stringify(actual));f.close()
+  g.sent.clear();setup(g);await settle()
+  click(button(g,"Start Game").get_global_rect().get_center());await settle()
+  start_modal=g.hero_choice_modal
+  check(is_instance_valid(start_modal) and start_modal.picked==-1,"New match inherited prior identity")
+  if not is_instance_valid(start_modal):continue
+  click(start_modal.apply_button.get_global_rect().get_center());await settle()
+  check(g.sent.size()==1 and g.sent[0].get("localPlaytestRules",{})=={"version":1,"heroChoice":true,"finiteFarms":true,"unifiedRoads":true},"Random did not launch the exact default packet")
+  g.sent.clear()
+  # Retain the existing all-five, isolated single-rule, and cancellation tests.
+  g.reset_local_playtest_rules(true);setup(g);await settle()
   check(button(g,"Choose hero")==null and g.local_playtest_rules.is_empty(),"Legacy setup exposed hero chooser without explicit choice")
   var original_profile=g.profile.duplicate(true)
   var rules=await open_rules(g)
@@ -149,8 +199,9 @@ func run():
   entry=button(g,"Choose hero");click(entry.get_global_rect().get_center());await settle()
   modal=g.hero_choice_modal;await pick(modal,chosen_id)
   click(modal.apply_button.get_global_rect().get_center());await settle()
-  check(g.starting_hero_choice==chosen_id and g.sent.is_empty(),"Selection committed prematurely to engine")
-  g.play(false,false)
+  check(g.starting_hero_choice==chosen_id and g.starting_hero_confirmed and g.sent.is_empty(),"Selection committed prematurely to engine")
+  click(button(g,"Start Game").get_global_rect().get_center());await settle()
+  check(not is_instance_valid(g.hero_choice_modal),"Start unnecessarily asked for an already confirmed hero")
   var wire=g.sent[0].get("localPlaytestRules",{}) if g.sent.size()==1 else {}
   check(wire=={"version":1,"heroChoice":true,"startingHero":chosen_id,"finiteFarms":true,"unifiedRoads":true,"civilianPlanner":true,"governmentCenters":true},"Actual local start did not carry all five selected rules and exact identity")
   check(not g.sent[0].has("heroChoice") and not g.sent[0].has("unifiedRoads") and not g.sent[0].has("governmentCenters") and g.local_playtest_rules.is_empty(),"Raw flags leaked or next setup inherited draft")
@@ -160,6 +211,7 @@ func run():
   setup(g);await settle()
   rules=await open_rules(g)
   if rules:
+   click(rules.reset_button.get_global_rect().get_center());await settle()
    click(rules.checks.governmentCenters.get_global_rect().get_center());await settle()
    click(rules.apply_button.get_global_rect().get_center());await settle()
   g.play(false,false)
@@ -168,6 +220,7 @@ func run():
   g.starting_hero_choice=-1;setup(g);await settle()
   rules=await open_rules(g)
   if rules:
+   click(rules.reset_button.get_global_rect().get_center());await settle()
    click(rules.checks.heroChoice.get_global_rect().get_center());await settle()
    click(rules.apply_button.get_global_rect().get_center());await settle()
   g.play(false,false)
@@ -213,7 +266,9 @@ func run():
   setup(g);g.watching=true;g.setup_ui();await settle()
   check(button(g,"Choose hero")==null and rules_button(g)==null,"Watch setup unexpectedly shows local rules")
   setup(g);g.profile.mode=1;g.setup_ui();await settle()
-  check(button(g,"Choose hero")==null and rules_button(g)==null,"Nonstandard setup unexpectedly shows local rules")
+  check(button(g,"Choose hero")==null and rules_button(g)==null and g.local_playtest_packet().is_empty(),"Nonstandard setup unexpectedly shows local rules")
+  g.profile.mode=0;g.setup_ui();await settle()
+  check(g.local_playtest_rules==defaults and not g.starting_hero_confirmed,"Returning to eligible Standard did not start a fresh default draft")
   g.sent.clear()
  # Obsolete process flags cannot activate user rules. Loading an old preset
  # must likewise discard a prior explicit setup draft, not inherit it.
@@ -232,5 +287,5 @@ func run():
  if layout_path!="":
   var file=FileAccess.open(layout_path,FileAccess.WRITE);file.store_string(JSON.stringify(layouts))
  g.free()
- if not failures:print("Pass: actual native five-rule local setup, Enable/Apply/Cancel, individual choice, legacy preset/reset isolation, shared 37-identity chooser, exact start and paid replacement, three viewports and default/Watch/online/scenario isolation")
+ if not failures:print("Pass: actual native three-rule Standard defaults, Start/Cancel/Random/Legacy and five-rule local setup, Enable/Apply/Cancel, individual choice, legacy preset/reset isolation, shared 37-identity chooser, exact start and paid replacement, three viewports and default/Watch/online/scenario isolation")
  quit(1 if failures else 0)

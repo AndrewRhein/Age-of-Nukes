@@ -82,11 +82,29 @@ func update(g,p):
  g.units={}
  for u in rows(g,p):g.units[int(u[0])]=u
  g.state=p.duplicate(true)
+# Wire JSON uses numeric floats on receipt. Validate exact keys, true
+# booleans and integral numbers instead of type-sensitive Dictionary equality.
+func exact_default_vector(v,opening=false):
+ if not v is Dictionary or v.size()!=(4 if opening else 5):return false
+ var version=v.get("version")
+ if not (version is int or version is float) or float(version)!=1.:return false
+ for k in ["heroChoice","finiteFarms","unifiedRoads"]:
+  if not v.get(k,false) is bool or not v.get(k,false):return false
+ if opening:return true
+ var choice=v.get("startingHero")
+ return (choice is int or choice is float) and float(choice)==225.
 func open(g,count,size_,seed,feature)->Dictionary:
  var players=[];var handicaps=[]
  for i in count:players.append({"civ":i%9,"color":i,"team":0});handicaps.append(400)
  var opts={"op":"solo","mode":0,"name":"Road Trial QA","civ":0,"map":12,"size":size_,"count":count,"seed":seed,"level":0,"resources":3,"handicaps":handicaps,"era":0,"speed":1,"reveal":2,"pop":200,"victory":"conquest","minutes":30,"seats":players}
  if feature=="enabled":opts.localPlaytestRules={"version":1,"unifiedRoads":true}
+ elif feature=="combined":
+  var expected={"version":1,"heroChoice":true,"finiteFarms":true,"unifiedRoads":true,"startingHero":225}
+  var path=OS.get_environment("AON_LOCAL_DEFAULT_PACKET")
+  var captured=JSON.parse_string(FileAccess.get_file_as_string(path)) if not path.is_empty() else {"localPlaytestRules":expected}
+  check(captured is Dictionary and exact_default_vector(captured.get("localPlaytestRules",{})),"Native default Start vector changed")
+  if not captured is Dictionary:return {}
+  opts.localPlaytestRules=captured.get("localPlaytestRules",{})
  elif feature=="legacy":opts.unifiedRoads=true
  request(opts)
  var init=await read(func(p):return p.has("init"))
@@ -166,11 +184,14 @@ func run():
  if defaults.is_empty():finish(g);return
  check(not defaults.init.has("unifiedRoads"),"Ordinary default silently activated Road corridor")
  var known_route=[]
- for entry in [[2,0,194,Vector2(1024,600)],[4,2,731,Vector2(1600,900)],[12,5,246,Vector2(1920,1080)]]:
+ for entry in [[2,0,194,Vector2(1024,600),"enabled"],[4,2,731,Vector2(1600,900),"enabled"],[12,5,246,Vector2(1920,1080),"enabled"],[2,0,194,Vector2(1024,600),"combined"]]:
   g.size=entry[3];g.zoom=.75
-  var o=await open(g,int(entry[0]),int(entry[1]),int(entry[2]),"enabled")
+  var o=await open(g,int(entry[0]),int(entry[1]),int(entry[2]),entry[4])
   if o.is_empty():finish(g);return
   check(o.init.get("unifiedRoads",false) and g.unified_roads(),"Actual normal player local rule capability missing")
+  if entry[4]=="combined":
+   check(exact_default_vector(o.init.get("localPlaytestRules",{}),true) and int(o.init.players[0].heroModel)==225 and not o.init.has("civilianPlanner") and not o.init.has("governmentCenters"),"Combined native default launch did not retain only three exact flags and chosen identity")
+   check(rows(g,o.opening).any(func(u):return u[1]=="field" and u[2]==0 and u.size()>34 and u[34] is Dictionary and u[34].get("field",{}).get("capacity",0)>0),"Combined launch lacks actual finite field")
   # A malformed/stale or foreign client session cannot revive a local rule.
   var actual_session=g.session.duplicate(true)
   var rejected=[{"init":false},{"localPlaytestRules":{}},{"localPlaytestRules":{"version":2,"unifiedRoads":true}},{"localPlaytestRules":{"version":"1","unifiedRoads":true}},{"localPlaytestRules":{"version":1,"unifiedRoads":"true"}},{"unifiedRoads":"true"},{"seat":1},{"online":true},{"watch":true},{"scenarioHash":"old"},{"stress":true},{"front":true},{"conquest":true},{"deathMatch":true}]
@@ -246,5 +267,5 @@ func run():
  finish(g)
 func finish(g):
  close_bridge();g.queue_free();await process_frame
- if not failures:print("Pass: disabled ordinary default/legacy flag, player-accessible local Road rule without QA environment, 2/4/12 actual typed TCP quote/paid bridge parity, exact CanvasItem preview and Stop/Shift cancellation")
+ if not failures:print("Pass: disabled ordinary default/legacy flag, individual and three-rule default Road opens without QA environment, 2/4/12 actual typed TCP quote/paid bridge parity, exact CanvasItem preview and Stop/Shift cancellation")
  quit(int(failures>0))

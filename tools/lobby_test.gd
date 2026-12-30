@@ -23,6 +23,15 @@ func press(b):
  b.pressed.emit()
  await process_frame
  await process_frame
+func start_solo():
+ await press(find(Button,"Start Game"))
+ # The fresh Standard path now asks for an existing hero or Random once.
+ # Keep this end-to-end lobby test on its actual UI path rather than calling
+ # the lower-level launch method or clearing the requested defaults.
+ var chooser=game.hero_choice_modal
+ if not check(is_instance_valid(chooser) and chooser.launch and chooser.picked==-1 and game.page=="setup","Standard Start must offer Random before sending the match"):return false
+ await press(chooser.apply_button)
+ return true
 func test():
  game=load("res://main.tscn").instantiate()
  root.add_child(game)
@@ -77,9 +86,11 @@ func test():
   game.profile.map=0
   game.profile.size=size
   game.split_teams(3)
-  await press(find(Button,"Start Game"))
+  if not await start_solo():return
   while game.page!="game" or not game.state:await process_frame
   if not check(game.session.players.size()==12,"Twelve players in the match"):return
+  var flags=game.session.get("localPlaytestRules",{})
+  if not check(flags.size()==4 and float(flags.get("version",0))==1. and flags.get("heroChoice",false)==true and flags.get("finiteFarms",false)==true and flags.get("unifiedRoads",false)==true,"Actual default Standard match did not activate exactly three rules"):return
   if not check(game.vis.mapn==int(game.session.n) and game.vis.mapn==(312 if size else 224 if game.vis.mapn==224 else game.vis.mapn),"Map size"):return
   if not check(game.vis.surface.mesh.size.x==game.vis.mapn,"Ground does not match the map"):return
   game.leave()
@@ -155,7 +166,7 @@ func test():
  game.lobby={}
  game.profile=game.DEFAULTS.duplicate(true)
  game.setup_ui()
- await press(find(Button,"Start Game"))
+ if not await start_solo():return
  while game.page!="game" or not game.state:await process_frame
  var enter=InputEventKey.new()
  enter.keycode=KEY_ENTER
