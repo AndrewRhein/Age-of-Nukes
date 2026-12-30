@@ -163,7 +163,8 @@ func pixel_screen(game,field,node,pixel:Vector2i)->Vector2:
  var rig=field.objs[int(node[0])]
  var uv=(Vector2(pixel)+Vector2(.5,.5))/Vector2(field.nature_frame)
  var base=game.screen(Vector2(node[1],node[2]))
- return base+(uv-Vector2(.5,field.nature.anchor))*float(rig.img.scale.x)*(20./.7071067811865476)*game.zoom
+ var span=float(rig.span if rig.has("span") else rig.img.scale.x)
+ return base+(uv-Vector2(.5,field.nature.anchor))*span*(20./.7071067811865476)*game.zoom
 
 func mask_points(field,rig)->Array:
  var frame=field.nature_frame
@@ -189,13 +190,13 @@ func mask_points(field,rig)->Array:
 func mask_at_screen(game,field,node,point:Vector2)->bool:
  var rig=field.objs[int(node[0])]
  var base=game.screen(Vector2(node[1],node[2]))
- var span=float(rig.img.scale.x)*(20./.7071067811865476)*game.zoom
+ var span=float(rig.span if rig.has("span") else rig.img.scale.x)*(20./.7071067811865476)*game.zoom
  var uv=(point-base)/span+Vector2(.5,field.nature.anchor)
  if not Rect2(0.,0.,1.,1.).has_point(uv):return false
  var p=Vector2i(uv*Vector2(field.nature_frame))
  return field.nature_mask.get_bitv(rig.sprite_origin+p)
 
-func check_far_mask_contract():
+func check_far_mask_contract(batched=false):
  var game=Game.new()
  for node in [game.camera,game.world,game.hud,game.chart,game.dash,game.lens,game.ui]:game.add_child(node)
  var field=Field.new()
@@ -204,6 +205,9 @@ func check_far_mask_contract():
  field.visibility=Image.create_empty(208,208,false,Image.FORMAT_L8)
  field.visibility.fill(Color.WHITE)
  field.detailed_nature=false
+ if batched:
+  field.crowd=preload("res://crowd.gd").new(field)
+  field.scene.add_child(field.crowd)
  game.focus=Vector2(20.5,20.5)
  var base=Vector2(20.5,20.5)
  var count=0
@@ -216,7 +220,16 @@ func check_far_mask_contract():
    field.plant(node)
    var rig=field.objs[id]
    var points=mask_points(field,rig)
-   var label=str(kind)+"/"+str(stage)
+   var label=("batched " if batched else "individual ")+str(kind)+"/"+str(stage)
+   if batched:
+    var leaves=field.crowd.leaves
+    var slot=int(field.nature.kinds[key][stage])
+    var cols=int(field.nature.cols)
+    var scale=float(node[4])*(1. if node[5]==1 else .82)
+    var row=leaves.slot(rig.spots[1][1])
+    check(rig.at.is_equal_approx(Vector3(base.x,0.,base.y)) and is_equal_approx(float(rig.span),scale*float(field.nature.span)),"Batched rig has wrong root or span "+label)
+    check(rig.spots[1][0]==leaves and leaves.used==1 and leaves.mesh.visible_instance_count==1 and row==0,"Batched stage leaked or duplicated an atlas row "+label)
+    check(is_equal_approx(leaves.transforms[row].basis.x.z,float(slot%cols)*TAU/cols) and is_equal_approx(leaves.customs[row].r,floorf(float(slot)/cols)) and is_equal_approx(leaves.customs[row].a,scale),"Batched visible atlas frame disagrees with native alpha slot "+label)
    check(not points.is_empty(),"No opaque interior in far sprite "+label)
    if points.is_empty():continue
    count+=1
@@ -236,6 +249,8 @@ func check_far_mask_contract():
     field.visibility.set_pixel(20,20,Color.WHITE)
   field.remove(id)
  check(count==28,"Not all native distant sprite stages were exercised")
+ if batched:
+  check(field.crowd.leaves.used==0 and field.crowd.leaves.mesh.visible_instance_count==0 and field.crowd.shadows.used==0,"Pan leaked a batched far resource or shadow row")
  var back=[61,20.5,20.5,1,1.22,1]
  var front=[62,21.5,21.5,1,1.22,1]
  game.index_resources([back,front])
@@ -262,6 +277,10 @@ func check_far_mask_contract():
   check(game.pick(overlap)==62,"Far overlap selected the obscured tree")
   field.visibility.set_pixel(21,21,Color8(108,108,108))
   check(game.pick(overlap)==61,"Fogged near tree hid visible overlapping tree")
+  if batched:
+   field.remove(62)
+   var back_rig=field.objs[61]
+   check(field.crowd.leaves.slot(back_rig.spots[1][1])==0 and field.crowd.leaves.used==1 and game.pick(overlap)==61,"Compacting the visible atlas batch broke the remaining tree pick")
  field.scene.free()
  game.free()
 
@@ -628,8 +647,9 @@ func _init():
  check_wells(field)
  check_clicks()
  check_far_mask_contract()
+ check_far_mask_contract(true)
  check_reuse()
  check_canopies()
  field.scene.free()
- if not failures:print("Pass: resource reuse, harvest continuity, 16 shared painted material layers, rock veins, grain, canopy masks and batches, oil gauges, dry caps, fog memory, replay, mesh and all 28 native alpha-mask stage picks and resource orders")
+ if not failures:print("Pass: resource reuse, harvest continuity, 16 shared painted material layers, rock veins, grain, canopy masks and batches, oil gauges, dry caps, fog memory, replay, mesh and all 28 native alpha-mask stage picks in individual and production batches, resource orders")
  quit(1 if failures else 0)
