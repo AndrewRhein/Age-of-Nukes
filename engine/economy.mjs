@@ -158,11 +158,88 @@ function claimsFor(w,i,skip){
  }
  return claims
 }
+// Reassignment alone may ask for the same patch's claims hundreds of times
+// in one tick. Index only each owned row's source membership, never its
+// current job/task, health, seat, access, position, or the resource stock.
+// This is disposable derived state, outside the World/save/clone graph.
+// World.owned appends new rows and replaces its array when removing them.
+// Key by the owned array, so a replaced list and its old rows are not kept
+// alive by a World that happens not to reassign again for many ticks.
+const claimBuckets=new WeakMap()
+function putClaimRow(index,row,source,count){
+ if(!source)return
+ let bucket=index.buckets.get(source)
+ if(!bucket)index.buckets.set(source,bucket=new Map())
+ bucket.set(row,count)
+}
+function removeClaimRow(index,row,source){
+ const bucket=index.buckets.get(source)
+ if(!bucket)return
+ bucket.delete(row)
+ if(!bucket.size)index.buckets.delete(source)
+}
+function currentClaimIndex(w){
+ const owned=w.owned
+ let index=claimBuckets.get(owned)
+ if(!index||index.tick!==w.tick||index.length>owned.length){
+  index={tick:w.tick,length:0,rows:new WeakMap(),buckets:new Map()}
+  claimBuckets.set(owned,index)
+ }
+ for(let j=index.length;j<owned.length;j++){
+  const row=owned[j],prior=index.rows.get(row)
+  // World rows are unique; count even duplicate references in a staged
+  // list exactly as the original full scan would have counted them.
+  if(prior){
+   if(prior.source!==row.source)removeClaimRow(index,row,prior.source)
+   prior.source=row.source;prior.count++
+   putClaimRow(index,row,prior.source,prior.count)
+  }else{
+   const rec={source:row.source,count:1}
+   index.rows.set(row,rec);putClaimRow(index,row,rec.source,rec.count)
+  }
+ }
+ index.length=owned.length
+ return index
+}
+// All actual civilian source assignments pass through this helper at their
+// original statement locations. New rows still awaiting the next append
+// scan are read directly then. A stale tick/array is simply rebuilt.
+export function setGatherSource(w,u,source){
+ u.source=source
+ const index=claimBuckets.get(w.owned)
+ if(!index||index.tick!==w.tick||index.length>w.owned.length)return
+ const rec=index.rows.get(u)
+ if(!rec||rec.source===source)return
+ removeClaimRow(index,u,rec.source)
+ rec.source=source
+ putClaimRow(index,u,source,rec.count)
+}
+function patchClaims(w,u){
+ const index=currentClaimIndex(w),memo=new Map()
+ return {get(id){
+  if(memo.has(id))return memo.get(id)
+  let count=0
+  const bucket=index.buckets.get(id)
+  if(bucket)for(const [v,n] of bucket){
+   // Re-evaluate the original live tally predicates. Rows may have been
+   // stopped, reassigned, returned, removed, transferred, or have a new
+   // task since the index was built. Only source membership is cached.
+   if(v!==u&&v.i===u.i&&v.k==='worker'&&v.hp>0&&v.task&&v.source===id)count+=n
+  }
+  memo.set(id,count)
+  return count
+ }}
+}
+
 function pick(w,u,nodes,origin,claims,exclude,reachable=access){
  let best,score=Infinity
  for(const v of nodes){
   if(v===exclude||!sourceFor(u,v,origin.r))continue
-  const rank=(v.x-origin.x)**2+(v.y-origin.y)**2+9*(claims.get(v.id)||0)
+  const base=(v.x-origin.x)**2+(v.y-origin.y)**2
+  // The penalty is a nonnegative integer. A tied geometric lower bound
+  // cannot win the existing strict comparison, even with zero claims.
+  if(base>=score)continue
+  const rank=base+9*(claims.get(v.id)||0)
   if(rank<score&&reachable(w,u,v)){score=rank;best=v}
  }
  return best
@@ -278,7 +355,7 @@ export function startPatch(w,u,v){
   v={patch:assignment(f),id:f.id};claimField(w,u,f)
  }
  w.idle(u);u.braced=false;u.follow=[]
- u.task=v.patch;u.resource=v.patch.r;u.source=v.id
+ u.task=v.patch;u.resource=v.patch.r;setGatherSource(w,u,v.id)
  const o=w.ids[v.id]
  if(!v.spread&&sourceFor(u,o)&&access(w,u,o)){
   u.job='gather';u.target=o.id;u.dest={x:o.x,y:o.y}
@@ -289,13 +366,13 @@ function reassign(w,u,origin,exclude){
  const list=patch(w,u.task)
  // A depleted patch has nothing to rank. Avoid a world-wide claims
  // tally for every worker separately in a large crew leaving it.
- const o=list.length?pick(w,u,list,origin,claimsFor(w,u.i,new Set([u])),exclude):null
+ const o=list.length?pick(w,u,list,origin,patchClaims(w,u),exclude):null
  if(o){
-  u.job='gather';u.source=o.id;u.target=o.id;u.dest={x:o.x,y:o.y}
+  u.job='gather';setGatherSource(w,u,o.id);u.target=o.id;u.dest={x:o.x,y:o.y}
  }else if(list.some(v=>sourceFor(u,v))){
   u.job='blocked';u.retryAt=w.tick+20+u.id%10;u.retryLayout=w.layout
  }else{
-  u.task=null;u.source=0
+  u.task=null;setGatherSource(w,u,0)
   if(u.cargo)deliver(w,u)
  }
 }
