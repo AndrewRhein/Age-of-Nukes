@@ -57,3 +57,35 @@ export function nearest(map,id,n,o,wide=0,half=0){
  }
  return best
 }
+
+
+// A worker crew repeatedly asks for the same reachable edge of a region,
+// especially when a collection/drop-off lies across a natural obstruction.
+// Only memoize this pure boundary calculation for civilian workers. The
+// region object is immutable after construction; layoutChanged replaces
+// it, while clone/save/replay build or restore distinct objects. This
+// bounded weak cache is entirely derived and never part of a World.
+export const WORKER_NEAREST_LIMIT=256
+const workerBoundaries=new WeakMap()
+const exactNumberKey=v=>Object.is(v,-0)?'-0':String(v)
+export function workerNearest(map,id,n,o,wide=0,half=0,owner,layout){
+ // Ordinary route targets have own numeric coordinates. For unusual
+ // inputs, preserve the original function (including errors/edge cases).
+ const xd=o&&typeof o==='object'?Object.getOwnPropertyDescriptor(o,'x'):null
+ const yd=o&&typeof o==='object'?Object.getOwnPropertyDescriptor(o,'y'):null
+ if(!map||typeof map!=='object'||!Number.isSafeInteger(layout)||!Number.isSafeInteger(owner)||
+  !Number.isSafeInteger(id)||id<=0||!Number.isSafeInteger(n)||n<=0||
+  !xd||!yd||!Object.hasOwn(xd,'value')||!Object.hasOwn(yd,'value')||
+  !Number.isFinite(xd.value)||!Number.isFinite(yd.value)||!Number.isFinite(wide)||!Number.isFinite(half)||wide<0||half<0||
+  !map.labels||!map.edges?.[id])return nearest(map,id,n,o,wide,half)
+ const key=[layout,owner,id,n,xd.value,yd.value,wide,half].map(exactNumberKey).join('|')
+ let memo=workerBoundaries.get(map)
+ if(!memo){memo=new Map();workerBoundaries.set(map,memo)}
+ const cached=memo.get(key)
+ if(cached!==undefined)return cached
+ const result=nearest(map,id,n,o,wide,half)
+ // After the fixed cap, calculate novel queries as before. Never retain
+ // an unbounded list for a long-lived unchanged region.
+ if(memo.size<WORKER_NEAREST_LIMIT)memo.set(key,result)
+ return result
+}
