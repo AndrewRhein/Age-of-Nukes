@@ -62,6 +62,7 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `paint` | `x,y,width,height,brush` | 1+ | Rectangular land, water or deep-water authored paint; last paint wins. |
 | `erase_paint` | `x,y,width,height` | 1+ | Remove authored paint, revealing underlying template. |
 | `copy_region` | `source,destination,transform,layers,terrainMode,seatMap` | 1+ (civilian layers 2+) | Copy, mirror or rotate selected authored layers from a source rectangle into a destination. See below. |
+| `paste_region` | `sourceScenario,sourceHash,source,destination,transform,layers,seatMap` | 1+ (civilian layers 2+) | Paste selected authored layers from an independent exact same-version canonical document, with explicit owner mapping and no overwrites. |
 | `move_region` | `source,destination,transform,layers` | 1+ (civilian layers 2+) | Relocate selected authored layers, optionally mirror/rotate, preserving owner IDs and rejecting unrelated destination collisions. |
 | `put_resource` | `row:[x,y,kind,stock]` | 1+ | Add or replace an authored neutral resource at that tile; V1 excludes oil. |
 | `remove_resource` | `x,y` | 1+ | Remove a matching authored addition (not a generated resource). |
@@ -197,6 +198,53 @@ final World also rejects the entire batch. Existing single-row remove
 operations retain their original behavior; other authored geometry,
 starts, metadata, rules and objectives are left untouched. A validated
 batch can be applied and undone in one step.
+
+## Reuse a district from an independent scenario
+
+Unlike `copy_region`, `paste_region` reads only the supplied literal source
+document rather than the current draft. Obtain that document's exact
+canonical string and SHA-256 from its own preview. No filename, library
+ID, generated map state or script is read. Use the same scenario version
+in both documents; the actual map dimensions and seat counts may differ.
+
+```json
+{
+  "op":"paste_region",
+  "sourceScenario":"<exact canonical JSON returned for the source>",
+  "sourceHash":"<source canonical SHA-256>",
+  "source":[70,70,16,16],
+  "destination":[100,100],
+  "transform":"copy",
+  "layers":["terrain","resources","civilian-sites","civilian-units"],
+  "seatMap":[[0,11]]
+}
+```
+
+Source coordinates are bounded by the **source** actual dimensions;
+destination coordinates and the transformed rectangle are bounded by the
+current draft's dimensions. Transform and layer names match region copy
+below. Each owner mapping is explicitly one-to-one from the source seat
+array into the destination seat array, with every pasted civilian asset
+covered. Neutral-only pastes use an empty mapping. Starts, generated
+terrain/resources/removals, objectives, berth rows, non-civilian placements,
+source metadata and rules never transfer.
+
+Paste is overlay-only: empty source brush cells leave destination authored
+paint alone, and a nonempty source brush cell colliding with any authored
+destination brush (even the same material) rejects the operation. Existing
+resource or authored site/unit anchor collisions also reject; actual World
+validation catches cross-layer footprints, protected starts and all other
+ordinary opening constraints. There is no `terrainMode` override.
+
+The supplied canonical string counts toward the existing 512 KiB encoded
+operation budget. The requested rectangle is subject to the existing
+cumulative brush work limit (three touches per cell for paste: read,
+collision check and write); paste uses bounded source-run intersections
+and an independent snapshot, never a source World construction or mutable
+store. The source hash confirms canonical content, not a separate claim of
+playability: preview the source first if that matters. The final destination
+always receives the existing real World validation. Apply/Undo/Redo remain
+one edit and the source scenario is never modified.
 
 ## Scoped region copy, mirror and rotation
 
