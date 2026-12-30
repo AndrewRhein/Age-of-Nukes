@@ -79,7 +79,10 @@ export function raiseForces(w,p,m,s){
  // ---- Fighting troops
  const mix=expected(w,m,p)
  // City buildings count a little, so the army can also break a town.
- const targets=merge(mix,new Map([['flats',1],['guard',1]]))
+ // Match intel.expected's .4 weighting for a reported static defense; the
+ // hypothetical one must not outweigh the actual scouted unit mix now that
+ // the guard has a distinct game counter profile. Reported guards remain additive.
+ const targets=merge(mix,new Map([['flats',1],['guard',.4]]))
  const scarce=[0,1,2,3,4].map(r=>Math.max(.12,Math.min(2,Math.sqrt(((m.want[r]??(r===3?350:400))+200)/(p.stock[r]+200))*(p.stock[r]>(m.want[r]??400)*4?.4:1))))
  // Near the population limit every place has to go to a better unit.
  const crowd=p.used/m.limit,seat=crowd>.85?80:crowd>.6?45:22

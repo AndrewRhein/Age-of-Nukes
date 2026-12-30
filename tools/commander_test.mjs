@@ -268,6 +268,10 @@ console.log('Pass: defense, repairs, oil loss, abandoned sites, jams, legal trad
  assert(planes.air>tanks.air*1.5&&planes.air>infantry.air,'no answer to aircraft')
  assert(tanks.armor>infantry.armor,'no answer to armor')
  assert(infantry.foot>planes.foot,'no answer to infantry')
+ // A reported game defense still changes the composition, beyond the
+ // hypothetical city-defense prior already counted in every matchup.
+ const fortified=shares({rifle:60,mg:12,guard:4})
+ assert(fortified.armor>infantry.armor,'scouted defenses make no difference')
 }
 {
  const air=new Map([['jet',1],['apache',1]]),foot=new Map([['rifle',1]])

@@ -42,7 +42,7 @@ Pinned Node 22.17.0, finalized scenario V1 commit `47e125883468ad933e1d0ca11ea1c
 
 ## Cross-build integration (deeper gameplay + scenario core)
 
-The combined ability approach, squad restoration, infantry targeting and fictional defense balance release uses ordinary room protocol AoN2026123111 and scenario-room protocols AoN2026123112–AoN2026123116. The underlying canonical scenario formats remain unchanged; both clients must update to the same deterministic rules. Use the same installed civilization set in all checkouts; for the built-in-only packaged baseline, set `CIVS=none` (and do not set a different fetched-civ directory). Different installed civ marks are intentionally incompatible.
+The combined fourth gameplay release and its commander game-mix correction use ordinary room protocol AoN2026123131 and scenario-room protocols AoN2026123132–AoN2026123136. The underlying canonical scenario formats remain unchanged; both clients must update to the same deterministic rules. Use the same installed civilization set in all checkouts; for the built-in-only packaged baseline, set `CIVS=none` (and do not set a different fetched-civ directory). Different installed civ marks are intentionally incompatible.
 
 On the combined source, the ordinary `v4-facility-rejoin` case can use a separately frozen V4 scenario-core backend as its actual second bridge by setting `AON_SCENARIO_V4_BACKEND` to that checkout. This checks the two real backend builds' canonical content, private ready-facility inventory, complete decoded saved World graphs, same-tick digest and resumed guest. A separate previous-build ordinary-room case ensures the older ordinary protocol is not offered and cannot join:
 
