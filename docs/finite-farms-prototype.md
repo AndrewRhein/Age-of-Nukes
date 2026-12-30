@@ -1,12 +1,6 @@
-# Finite fields and paid replanting (local Standard playtest option)
+# Finite fields and paid replanting (local Standard rule)
 
-This is a separate, explicitly selected local Standard Solo civilian economy implementation of the finite farm
-request in [#284](https://github.com/AndrewRhein/Age-of-Nukes/issues/284). It is
-**not an ordinary online rules change**. The normal match default, ordinary room
-protocol, authored scenario formats V1–V5 and existing saves/replay semantics
-remain unchanged. Coordinate a new ordinary rule/protocol release before
-turning this on; do not reuse an existing protocol. A remote room marker by
-itself cannot enable this prototype.
+The finite farm request in [#284](https://github.com/AndrewRhein/Age-of-Nukes/issues/284) is enabled in a fresh local Standard Solo setup. Select Legacy defaults or turn off finite farms in Playtest rules to retain the old economy for the new match. The separate shared multiplayer option, room protocol, authored scenario formats V1–V5 and existing saves/replay semantics remain unchanged. Local default activation never changes an online room.
 
 ## Rule
 
@@ -44,8 +38,7 @@ itself cannot enable this prototype.
 
 ## Verification
 
-The common Playtest rules panel sends `{localPlaytestRules: {version: 1,
-finiteFarms: true}}` only on a new local Standard Solo match. The bridge
+A new local Standard Solo launch sends an explicit versioned local rule vector including `finiteFarms: true` when enabled. The bridge
 freezes the explicit local version and `finiteFarmRules: 1` in that room.
 Raw markers, unknown versions, Watch, remote matches, scripted modes and
 authored scenarios cannot activate it. Existing ordinary saves and replays
