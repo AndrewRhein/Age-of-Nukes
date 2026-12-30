@@ -180,6 +180,8 @@ node tools/civilian_resource_mix_test.mjs
 node tools/civilian_survey_test.mjs
 240 node --max-old-space-size=1024 tools/civilian_coherent_interaction_test.mjs | ^Pass: | no errors
 node tools/civilian_epoch_test.mjs
+node tools/government_centers_test.mjs
+180 node tools/government_centers_bridge_test.mjs | real time
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
