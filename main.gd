@@ -2,6 +2,7 @@ extends Node3D
 const Visuals=preload("res://visuals.gd")
 const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
+const RoadCorridorView=preload("res://road_corridor_view.gd")
 const Blast=preload("res://blast.gd")
 const WorkdayPaint=preload("res://workday_paint.gd")
 const InvokerPaint=preload("res://invoker_paint.gd")
@@ -3466,6 +3467,7 @@ func preview_site(s):
 # A Ctrl-drag only changes local housing; ordinary clicks and Shift repeat
 # still enter the existing single-building path. The anchor is tile+1 so
 # zero remains the shared no-drag sentinel.
+func unified_roads():return session.get("unifiedRoads",false) and not watch.on()
 func housing_planner(k):
  return k in ["home","flats"] and session.get("housingPlanner",false) and not session.get("online",false) and not watch.on()
 func housing_centers(site):
@@ -3491,6 +3493,7 @@ func place_build(site,queued):
   if housing_planner(place) and pipe_start:
    if housing_centers(site):give("buildPlot",place,site,pipe_start,0,queued)
    else:deck.flash("Housing block limit is 16 sites.")
+  elif place=="road" and unified_roads():give("buildInfrastructure",place,site,target,0,queued)
   else:give("build",place,site,target,0,queued)
   last_build=[place,site,target,selected.duplicate()]
   repeat_until=now+250
@@ -3517,6 +3520,7 @@ func turn_place():
  reset_preview()
 func set_place(k):
  if watch.on():k=""
+ elif k=="bridge" and unified_roads():k="road"
  intent=""
  choosing_rally=false
  pipe_start=0
@@ -5036,6 +5040,7 @@ func paint():
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
+  if place=="road" and unified_roads() and not RoadCorridorView.matches(check,s,pipe_start):ok=null
   var estimate=ok and check.get("uncertain",false)
   var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
   if housing_planner(place) and pipe_start:
@@ -5049,6 +5054,7 @@ func paint():
     deck.ghost(spots[j],answer,doubtful)
   elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if housing_planner(place) and pipe_start:pass
+  elif place=="road" and unified_roads():RoadCorridorView.draw(self,check,s,pipe_start,tint,ok)
   elif place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
     # A road plate is two tiles wide and lies around the corner of its cell.
@@ -5069,8 +5075,12 @@ func paint():
    note=why if why else "%s · %d Faith · Left-click %s · Esc cancels"%[InvokerPaint.NAMES[intent],int(f.options[intent].cost),"water" if f.options[intent].get("water",false) else "ground"]
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
+ if not state.reconnecting and place=="road" and unified_roads():note="Drag road · water becomes a bridge · Shift to queue"
  if place and not state.reconnecting:
-  if housing_planner(place) and pipe_start:
+  if place=="road" and unified_roads():
+   var site=snap_pos(at(on_field(mouse) if pipe_start else mouse))
+   note=RoadCorridorView.caption(check) if RoadCorridorView.matches(check,site,pipe_start) else "Checking road and bridge sections…"
+  elif housing_planner(place) and pipe_start:
    var spots=housing_centers(snap_pos(at(on_field(mouse))))
    if spots.is_empty():note="Housing block limit: 16 sites. Drag a smaller area."
    elif not check or not check.has("spots") or Vector2(check.x,check.y)!=snap_pos(at(on_field(mouse))):note="Checking %d housing sites…"%spots.size()
@@ -5086,13 +5096,20 @@ func paint():
   var action="Right-click to repair" if state.stock[1]>=n*cost[1] and state.stock[2]>=n*cost[2] else "Need supplies"
   note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
  var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
+ var mixed_note=place=="road" and unified_roads() and not state.reconnecting
+ if mixed_note:
+  var site=snap_pos(at(on_field(mouse) if pipe_start else mouse))
+  if RoadCorridorView.matches(check,site,pipe_start):forecast=RoadCorridorView.cost(check,db.res)
  var extra=22 if forecast else 0
  if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   %s finds your command tank"%Hotkeys.label(self,"hq",Hotkeys.CTRL)
  if state.has("wonder"):draw_wonders(not note.is_empty())
  if note:
-  box(12,42,470,34+extra,INK)
-  caption(note,Vector2(23,65),15,GOLD,450)
-  if forecast:caption(forecast,Vector2(23,86),14,LIGHT,450)
+  # A mixed quote has three resource prices instead of the old two. Keep
+  # the full actual line readable at the ordinary native viewports.
+  var note_width=minf(size.x-24.,maxf(470.,ThemeDB.fallback_font.get_string_size(forecast,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+30.)) if mixed_note else 470.
+  box(12,42,note_width,34+extra,INK)
+  caption(note,Vector2(23,65),15,GOLD,note_width-20.)
+  if forecast:caption(forecast,Vector2(23,86),14,LIGHT,note_width-20.)
  if state.get("god",false):
   box(12,78+extra,205,24,INK)
   caption("GOD MODE" if session.online else "GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)

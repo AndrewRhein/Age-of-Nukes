@@ -578,6 +578,7 @@ func flash(s):
  local_notice=s
  until=Time.get_ticks_msec()+1550
 func prices(d):
+ if d.k=="road" and g.has_method("unified_roads") and g.unified_roads():return d.cost
  # The bridge quotes the followed player's exact price, including rounding.
  return g.state.get("researchPrices",{}).get(d.k,d.prices[faction])
 # A kind with this nation's own numbers (engine/doctrine.mjs).
@@ -820,7 +821,7 @@ func construction_slots(category,rebuild_hq):
  var slots=[]
  for k in db.types:
   var d=db.types[k]
-  if d.get("b",false) and k!="hq" and d.category==CATEGORIES[category]:slots.append(k)
+  if d.get("b",false) and k!="hq" and d.category==CATEGORIES[category] and not (k=="bridge" and g.has_method("unified_roads") and g.unified_roads()):slots.append(k)
  if category==1 and rebuild_hq:slots.append("hq")
  return slots
 
@@ -1571,10 +1572,14 @@ func blueprint():
  txt(d.name,x,y+40,24,INK,w-87,TITLE)
  right("6 × 1" if k=="gate" else "%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
  cost_row(k,x,y+54,INK)
- var desc=d.desc
+ var mixed=k=="road" and g.has_method("unified_roads") and g.unified_roads()
+ var desc="Water automatically needs a bridge." if mixed else d.desc
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
- if g.housing_planner(k):
+ if mixed:
+  txt("Bridges cost more and build slower.",x,y+129,14,FAINT,w)
+  txt("Drag · Shift to queue · Right-click: cancel",x,y+149,12,FAINT,w)
+ elif g.housing_planner(k):
   txt("Ctrl-drag: block (max 16)",x,y+129,14,FAINT,w)
   txt("Shift: queue · Right-click: cancel",x,y+149,12,FAINT,w)
  else:txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    R to turn    ·    Shift to queue    ·    Right-click to cancel" if g.can_turn(k) else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
@@ -1698,6 +1703,7 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
+ if k=="road" and g.has_method("unified_roads") and g.unified_roads():message="Drag a road. Water needs expensive, slower bridge sections. Turn on dry land."
  if FantasyVFX.id_from_order(k)!="":message="Preview the named fantasy effect at visible ground. No damage, healing or gameplay changes."
  if k=="prophetPage":message="Switch between the two pages of eight visual effects."
  if k=="prophetSurge":message="Charge and burst a huge circular fantasy wave around the Prophet. Enemy ground units take game damage and are knocked back; riflemen fall and recover."
@@ -2486,6 +2492,7 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k=="bridge" and g.has_method("unified_roads") and g.unified_roads():k="road"
  if k=="prophetSurge":
   var why=ProphetPaint.surge_reason(g)
   if why:flash(why);return

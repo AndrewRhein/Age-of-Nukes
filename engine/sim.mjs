@@ -38,6 +38,7 @@ import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
+import {unifiedRoads,buildInfrastructure} from './infrastructure.mjs'
 import {buildHousing} from './housing_planner.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle} from './economy.mjs'
@@ -943,7 +944,15 @@ export class World{
  const stock=p.god?(p.savedStock||p.stock):p.stock,refund=q.paid||price(p,q.k)
  refund.forEach((v,j)=>{if(v){stock[j]+=v;p.record.spent-=v}})
  this.recount()
- }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
+ }else if(kind==='buildInfrastructure'){
+  // Explicit ordinary prototype only. Legacy road/bridge commands (and
+  // all immutable scenarios) still execute their original exact rules.
+  if(!unifiedRoads(this.room)||k!=='road')return
+  const builders=units.filter(u=>canBuild(u,types.road)&&canBuild(u,types.bridge))
+  if(!builders.length)return
+  return buildInfrastructure(this,p,builders,c.target,cell(x,y),c.queue,N)
+ }
+ if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
  if(k==='hq'&&p.hq.hp>0)return this.note(i,'You already have a headquarters or a reserved site.')
  const full=this.limitReason(p,k);if(full)return this.note(i,full)
@@ -1644,7 +1653,7 @@ export class World{
     for(let j=0;j<left.length;j++){
      const o=this.ids[left[j]]
      const panel=o.k==='wall'||o.k==='reinforced'
-     if(left.length===1||!panel&&o.k!=='pipe'&&o.k!=='road')break
+     if(left.length===1||!panel&&o.k!=='pipe'&&o.k!=='road'&&!(o.k==='bridge'&&o.roadCorridor))break
      const other=this.ids[o.builder]
      const busy=other?.hp>0&&other.job==='build'&&other.target===o.id
      const score=(busy?N*N*2:0)+(panel?j:(o.x-u.x)**2+(o.y-u.y)**2)
@@ -1654,7 +1663,7 @@ export class World{
      }
     }
     const o=this.ids[left.splice(pick,1)[0]]
-    if(o.k==='pipe'||o.k==='road'||o.k==='wall'||o.k==='reinforced')o.builder=u.id
+    if(o.k==='pipe'||o.k==='road'||o.k==='wall'||o.k==='reinforced'||o.k==='bridge'&&o.roadCorridor)o.builder=u.id
     this.idle(u);u.project={x:o.x,y:o.y};u.job='build';u.target=o.id;u.dest={x:o.x,y:o.y}
     return
    }

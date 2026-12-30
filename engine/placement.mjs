@@ -2,6 +2,7 @@ import {N,cell,types} from './sim.mjs'
 import {barrier,lineQuote} from './barriers.mjs'
 import {quote,point,refresh} from './oil.mjs'
 import {housingKind,housingPlanner,housingQuote} from './housing_planner.mjs'
+import {unifiedRoads,infrastructureQuote} from './infrastructure.mjs'
 
 // Read-only inputs for the normal site, road, gate, wall and pipe rules.
 // Use the last published frame, even while a late command is being replayed.
@@ -10,6 +11,7 @@ export class PlacementView{
  constructor(w,seat,resources){
   this.seat=seat
   this.housingPlanner=housingPlanner(w.room)&&seat===0
+  this.unifiedRoads=unifiedRoads(w.room)
   this.resources=resources
   this.cliffs=(w.cliffs||[]).flatMap(run=>run.map(([x,y])=>cell(x,y)))
   this.dens=[]
@@ -120,6 +122,12 @@ export class PlacementView{
   if(this.housingPlanner&&housingKind(k)&&start){
    result=housingQuote(this,k,start,x,y,N,this.players[this.seat])
    for(const spot of result.spots)this.footprint(this.snap(k,spot.x,spot.y),j=>{if(hidden(j))uncertain=true})
+  }else if(k==='road'&&this.unifiedRoads){
+   result=infrastructureQuote(this,this.seat,start,end,N)
+   uncertain=hidden(start||end)||hidden(end)
+   // Each two-by-two plate must be fully observed. Missing sight is an
+   // estimate only; do not query live hidden buildings or occupants.
+   for(const j of result.path)this.footprint(this.snap('road',j%N,Math.floor(j/N)),tile=>{if(hidden(tile))uncertain=true})
   }else if(k==='pipe'||barrier(k)||k==='road'){
    result=k==='pipe'?quote(this,this.seat,start,end):lineQuote(this,this.seat,k,start,end,N)
    if(k==='pipe'&&result.route.length)result.pipeline=this.pipeline(result.route)
