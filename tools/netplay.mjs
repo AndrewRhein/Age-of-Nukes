@@ -19,6 +19,7 @@ export const PROFILES={
  clean:{lat:10,jitter:5,loss:0},
  wan:{lat:60,jitter:40,loss:.01},
  squad:{lat:60,jitter:40,loss:.01,squad:true},
+ replenish:{lat:60,jitter:40,loss:.01,squad:true,replenish:true},
  rough:{lat:120,jitter:120,loss:.05},
  outage:{lat:60,jitter:40,loss:.01,outage:[[25,37]]},
  crash:{lat:60,jitter:40,loss:.01,crash:[25,31]},
@@ -163,7 +164,8 @@ class Player{
   const now=performance.now()
   this.frames.push([now,p.tick,!!p.reconnecting])
   if(p.correction)this.corrections++
-  this.god=p.god;this.stock=p.stock
+  this.god=p.god;this.stock=p.stock;this.used=p.used
+  if(this.net.replenish)for(const row of p.unitEffects||[])if(row[1]&4&&row.length===3)(this.restoredEffects??=new Set()).add(row[0])
   this.catchup=0
   for(const u of p.units||[])if(u[2]===this.init?.seat&&!['hq'].includes(u[1])){this.mine.add(u[0]);(this.kinds??=new Map()).set(u[0],u[1])}
   if(this.net.squad){
@@ -218,7 +220,7 @@ export async function run(count=12,seconds=60,profile='wan'){
  const players=Array.from({length:count},(_,n)=>new Player(n,port,{...net,...n%3===1?{}:{outage:[]}},env))
  await Promise.all(players.map(p=>p.launch()))
  const seats=Array.from({length:12},(_,i)=>({civ:i%4,team:0,color:i,bot:false}))
- const host=await players[0].insist('create',{title:'Net',map:0,mode:0,size:3,seats})
+ const host=await players[0].insist('create',{title:'Net',map:0,mode:0,size:3,seats,...net.replenish?{cheats:true}:{}})
  const code=host.lobby.room.code
  // The room is open from the first moment: everyone walks in.
  for(const p of players.slice(1))await p.insist('join',{code})
@@ -255,8 +257,23 @@ export async function run(count=12,seconds=60,profile='wan'){
    go(x+4,y+3,false,101,'unit@90')
    p.send({op:'command',data:{kind:'delete',ids:[first[0]],x:0,y:0,target:0}})
    go(x+6,y+5,true,102)
-   return {first:first[0],members:ranks.map(u=>u[0]),start:ranks.map(u=>[u[3],u[4]]),token}
+   return {first:first[0],members:ranks.map(u=>u[0]),start:ranks.map(u=>[u[3],u[4]]),token,used:p.used}
   })
+ }
+ if(net.replenish){
+  // Allow Cheats is an actual room option: Second Wind can be tested
+  // without injecting score or modifying any peer's authoritative state.
+  await Promise.all(players.map(async(p,i)=>{
+   const q=squadOrders[i],until=Date.now()+12000
+   p.send({op:'command',data:{kind:'chat',what:'/god',ids:[]}})
+   while((!p.god||p.ranks.has(q.first))&&Date.now()<until)await new Promise(r=>setTimeout(r,100))
+   if(!p.god||p.ranks.has(q.first))throw Error('Restoration fixture did not reach the shared casualty and God state')
+   const a=p.ranks.get(q.members[1])
+   if(!a)throw Error('Expected remaining squad member')
+   p.send({op:'command',data:{kind:'up',what:'pp!renew',ids:[],x:Math.round(a[3]*100),y:Math.round(a[4]*100),target:0}})
+   while([...p.ranks.values()].filter(u=>u[36]===-q.token).length!==3&&Date.now()<until)await new Promise(r=>setTimeout(r,100))
+   if([...p.ranks.values()].filter(u=>u[36]===-q.token).length!==3)throw Error('Second Wind failed to restore the shared casualty')
+  }))
  }
  // Scripted play: everyone moves units every second or two and chats now and then.
  const sent=[],end=Date.now()+seconds*1000
@@ -312,7 +329,9 @@ export async function run(count=12,seconds=60,profile='wan'){
     JSON.stringify(preview)===JSON.stringify(p.marks?.[101]?.squads)
    return {token:q.token,facing,oneMarker:p.marks?.[101]?.squads?.length===1&&p.marks[101].squads[0].length===3&&!p.marks[101].slots.length,
     queuedMarker:p.marks?.[102]?.squads?.length===1,anchorGone:!p.ranks.has(q.first),
-    survivors:left.filter(Boolean).length,moved:left.every((u,j)=>u&&Math.hypot(u[3]-q.start[j+1][0],u[4]-q.start[j+1][1])>.5)}
+    restored:[...p.ranks.values()].filter(u=>u[36]===-q.token&&!q.members.includes(u[0])).map(u=>u[0]),
+    restoredCue:[...p.ranks.values()].some(u=>u[36]===-q.token&&!q.members.includes(u[0])&&p.restoredEffects?.has(u[0])),
+    populationPreserved:p.used===q.used,survivors:left.filter(Boolean).length,moved:left.every((u,j)=>u&&Math.hypot(u[3]-q.start[j+1][0],u[4]-q.start[j+1][1])>.5)}
   }),
   settings,inits:players.map(p=>p.init&&{map:p.init.map,n:p.init.n,cheats:p.init.cheats,popLimit:p.init.popLimit,seats:p.init.players.length,teams:p.init.players.map(q=>q.team).join()}),
   god:players.map(p=>!!p.god),stock:players.map(p=>p.stock?.[0]),

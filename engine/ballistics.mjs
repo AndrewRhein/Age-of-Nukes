@@ -27,6 +27,9 @@ export function advantage(k,against){
  if(k==='rifle'&&(v.armor||v.b))f*=.55
  if(k==='sniper'&&v.armor)f*=.3
  if(d.against==='foot'&&foot({k:against})||d.against==='armor'&&v.armor)f*=1.8
+ // Distinct abstract RTS counter profile for dedicated static infantry defense.
+ // Preserve all other target classes and existing game attack mechanics.
+ if(v.armor&&d.armoredTargetMultiplier!=null)f*=d.armoredTargetMultiplier
  if(d.flame)f*=v.b?2:v.armor?.4:1
  return f
 }

@@ -1,4 +1,5 @@
 import {healWithFeedback} from './unit_effect_feedback.mjs'
+import {replenishSquads} from './squad_replenishment.mjs'
 // Match ticks are tenths of a second. Costs apply once, at unlock.
 import {types} from './roster.mjs'
 import {observe} from './recon.mjs'
@@ -13,7 +14,7 @@ export const common={
  labor:power('Golden harvest','harvest','sanctuaryVeil',5,[],135,8,'Your villagers gather and build 50% faster for 35s.'),
  shield:power('Aegis','renewal','frostNova',10,['heal','fury'],150,7,'Your units take 40% less damage for 20s.'),
  bolt:power('Thunderbolt','invokerHush','stormArc',10,['fury','labor'],120,4,'Lightning hits enemy ground forces for up to 145 damage.'),
- renew:power('Second wind','wayfarer','verdantMend',15,['shield'],180,10,'Fully restore your units and shield them for 12s.'),
+ renew:power('Second wind','wayfarer','verdantMend',15,['shield'],180,10,'Heal fully, refill surviving squads on clear ground, shield for 12s.'),
  raid:power('Bomber wing','workshop','raid',15,['bolt'],210,3,'Two bombers drop six bombs across a 14-tile corridor.'),
  tempest:power('Skyfall','invokerTide','brimstoneRain',25,['renew','raid'],300,8,'Seven fiery impacts strike enemies over three seconds.')
 }
@@ -101,6 +102,7 @@ export function act(w,p,command,x,y){
    if(k==='labor')u.battleLabor=w.tick+350
    if(k==='shield'||k==='renew')u.battleShield=Math.max(u.battleShield||0,w.tick+(k==='shield'?200:120))
   }
+  if(k==='renew')replenishSquads(w,p,group,x,y,d.radius)
  }
  if(knows(s,k))s.ready[k]=w.tick+d.cd
  ;(w.battleEvents??=[]).push({id:'battle:'+(w.battleSerial=(w.battleSerial||0)+1),i:p.id,k,t:w.tick,x,y,effect:d.effect,hits,...p.god?{god:true}:{}})
