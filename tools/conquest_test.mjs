@@ -12,6 +12,10 @@ for(let map=0;map<3;map++)for(const seed of [1,329,752]){
  for(const p of w.players){
   assert.equal(p.era,1)
   assert.equal(p.used,28) // 1 hero, 17 soldiers and workers (riflemen hold 2 population for every 3), 4 tanks, a patrol boat and an artillery piece
+  const guard=w.army.filter(u=>u.i===p.id&&u.k==='rifle'&&u.home)
+  assert.equal(guard.length,4)
+  assert(guard.every(u=>u.sq===guard[0].sq&&u.squadCapacity===4&&u.home===guard[0].home))
+  assert(guard.every(u=>Math.hypot(u.x-guard[0].x,u.y-guard[0].y)<1.5))
   assert.equal(p.cap,102)
   assert.equal(p.sites.camp,2)
   assert.equal(p.sites.works,1)
