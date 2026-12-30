@@ -330,6 +330,92 @@ func check_harvest(grove):
   if stage==0:gravel=chips
   check(veins>0 and chips==gravel and not chips.is_empty(),"Missing seams or displaced outer gravel")
 
+# The source swatches retain distinct texture relief at game resolution.
+# Every mesh still uses the original geometry, material surface and wind
+# data: UV2 simply chooses the new paint detail for an existing face.
+func check_painted(grove,field):
+ var bank=grove.material.get_shader_parameter("painted_detail")
+ check(grove.material.get_shader_parameter("paint_ready")==true,"Paint bank did not import")
+ check(bank is Texture2DArray,"Missing shared texture array")
+ if bank is Texture2DArray:
+  check(bank.get_layers()==grove.PAINT_LAYERS and bank.get_width()==grove.PAINT_SIDE and bank.get_height()==grove.PAINT_SIDE,"Paint layer dimensions")
+  check(grove.make_paint()==bank and field.grove.make_paint()==bank,"Paint array duplicated between groves")
+ var source=load(grove.PAINT_SOURCE) as Texture2D
+ check(source!=null,"Missing original paint atlas")
+ if source:
+  var layers=grove.prepare_paint_images(source.get_image())
+  check(layers.size()==grove.PAINT_LAYERS,"Wrong number of source swatches")
+  var signatures=[]
+  for image in layers:
+   check(image.has_mipmaps() and image.get_size()==Vector2i.ONE*grove.PAINT_SIDE,"Paint layer mipmaps or size")
+   var data=image.get_data()
+   var total=Vector3.ZERO
+   var lo=255
+   var hi=0
+   for i in range(0,grove.PAINT_SIDE*grove.PAINT_SIDE*3,3):
+    total+=Vector3(data[i],data[i+1],data[i+2])
+    lo=mini(lo,mini(data[i],mini(data[i+1],data[i+2])))
+    hi=maxi(hi,maxi(data[i],maxi(data[i+1],data[i+2])))
+   var mean=total/float(grove.PAINT_SIDE*grove.PAINT_SIDE)
+   check(mean.x>=100. and mean.y>=100. and mean.z>=100. and mean.x<=155. and mean.y<=155. and mean.z<=155.,"Paint swatch shifts base palette")
+   check(hi-lo>=40,"Paint swatch lacks texture contrast")
+   var fingerprint=data.hex_encode().sha256_text()
+   check(not fingerprint in signatures,"Duplicate paint swatches")
+   signatures.append(fingerprint)
+ var foliage_layers={0:0,1:1,2:2,3:0,4:4,5:5,6:4,7:3,10:7,11:6,12:6,13:6}
+ for kind in range(14):
+  if kind==9:continue
+  if kind==8 or kind==10:
+   for stage in 3:check_paint_faces(grove,kind,stage,foliage_layers)
+  else:
+   for stage in 2:check_paint_faces(grove,kind,stage,foliage_layers)
+ # Oil casing remains the previous painted-metal palette and exact reserve
+ # gauge, never sampling leaves or bark.
+ for stage in 4:
+  var data=grove.model(grove.WELL,stage).surface_get_arrays(0)
+  for uv in data[Mesh.ARRAY_TEX_UV2]:
+   check(uv==Vector2.ZERO,"Oil gauge inherited resource paint")
+
+func check_paint_faces(grove,kind,stage,foliage_layers):
+ var data=grove.model(kind,stage).surface_get_arrays(0)
+ var layer_uv=data[Mesh.ARRAY_TEX_UV2]
+ var surfaces=data[Mesh.ARRAY_TEX_UV]
+ var colors=data[Mesh.ARRAY_COLOR]
+ check(layer_uv.size()==surfaces.size() and layer_uv.size()==data[Mesh.ARRAY_VERTEX].size(),"Paint UV does not match mesh")
+ if layer_uv.size()!=surfaces.size():return
+ var bark_layer=10 if kind>=11 else (9 if kind in [4,5,6] else 8)
+ var bark=0
+ var leaves=0
+ var ore_seams=0
+ var berries=0
+ var cut_wood=0
+ for i in layer_uv.size():
+  var paint=int(layer_uv[i].x)-1
+  check(layer_uv[i].x==float(paint+1) and paint>=-1 and paint<grove.PAINT_LAYERS,"Invalid paint layer")
+  if i%3!=0:check(layer_uv[i]==layer_uv[i-i%3],"Paint layer varies within face")
+  if surfaces[i].x==grove.LEAVES:
+   leaves+=1
+   check(paint==foliage_layers.get(kind,-2),"Wrong foliage species")
+  elif surfaces[i].x==grove.BARK_GRAIN:
+   bark+=1
+   check(paint==bark_layer,"Wrong bark species")
+  elif surfaces[i].x==grove.STONE:
+   if surfaces[i].y>.4:
+    ore_seams+=1
+    check(paint==13,"Steel seam not textured")
+   else:check(paint in [12,15],"Rock face has plant material")
+  elif kind==10 and colors[i].a>0.:
+   berries+=1
+   check(paint==14,"Fruit lost its skin texture")
+  elif paint==11:cut_wood+=1
+ if kind==8:
+  check(ore_seams>0,"No painted mineral veins")
+ elif kind==10:
+  check(bark>0 and leaves>0 and berries>0,"Fruit bush paint missing")
+ else:
+  check(bark>0 and leaves>0,"Tree paint missing")
+  if stage:check(cut_wood>0,"Cut end grain missing")
+
 func _init():
  var book=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
  var field=Field.new()
@@ -391,10 +477,11 @@ func _init():
  check(grove.material.get_shader_parameter("sight")==fog,"Lost battlefield visibility")
  print("Built ",count," shared nature meshes twice in ",(Time.get_ticks_usec()-start)/1000," ms, peak ",peak," triangles")
  check_harvest(grove)
+ check_painted(grove,field)
  check_wells(field)
  check_clicks()
  check_reuse()
  check_canopies()
  field.scene.free()
- if not failures:print("Pass: resource reuse, harvest continuity, rock veins, grain, canopy masks and batches, oil gauges, dry caps, fog memory, replay, mesh and sprite picking and resource orders")
+ if not failures:print("Pass: resource reuse, harvest continuity, 16 shared painted material layers, rock veins, grain, canopy masks and batches, oil gauges, dry caps, fog memory, replay, mesh and sprite picking and resource orders")
  quit(1 if failures else 0)
