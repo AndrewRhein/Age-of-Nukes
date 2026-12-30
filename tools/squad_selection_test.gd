@@ -20,7 +20,8 @@ class Field extends "res://main.gd":
   return super(hull,feet,radius)
  func send(data):sent=data.duplicate(true)
  func refresh():pass
- func pick(p):return int(p.x)
+ var ground=false
+ func pick(p):return -1 if ground else int(p.x)
  func band(u):return [Vector2(u[3],u[4]),0.]
  func center_at(pt):focus=pt
  func soldier(id,sq,x,seat=0):
@@ -91,6 +92,78 @@ func check_arcs(g,points:PackedVector2Array,radius:float):
    if strokes!=int(exposed):
     check(false,"Incorrect squad range boundary at "+str(sample))
     return
+
+func right(pt,pressed,shift=false):
+ var e=InputEventMouseButton.new()
+ e.button_index=MOUSE_BUTTON_RIGHT
+ e.position=pt
+ e.pressed=pressed
+ e.shift_pressed=shift
+ return e
+
+func check_facing(g):
+ var start=g.size*.5
+ var old_page=g.page
+ var old_state=g.state
+ g.state={"win":-1,"dead":false,"breaks":[]}
+ g.page="game"
+ g.ground=true
+ g.sent=null
+ g._unhandled_input(right(start,true,true))
+ check(g.sent==null and not g.squad_drag.is_empty(),"Press sent a premature move")
+ if not g.squad_drag.is_empty():
+  # Screen down-left is south in world space. Moving the camera while
+  # holding the button must not move the original destination.
+  var anchor=g.focus
+  g.focus+=Vector2(1,0)
+  g.mouse=g.screen(anchor+Vector2(0,3))
+  g.update_facing()
+  check(g.sent and g.sent.op=="squadPreview" and g.sent.data.what=="unit@90" and g.sent.data.ids==[-7],"Wrong world facing or squad token")
+  var query=g.sent
+  g.receive({"squadPreview":query.request+1,"squads":[[[10,10],[10,11]]]})
+  check(g.squad_drag.hull.is_empty(),"Accepted stale preview")
+  g.mouse=g.screen(anchor+Vector2(3,0))
+  g.update_facing()
+  check(g.squad_drag.heading==0 and g.sent==query,"Multiple outstanding previews")
+  g.receive({"squadPreview":query.request,"squads":[[[10,10],[10,11]]]})
+  check(g.squad_drag.hull.size()>3,"No preview outline")
+  g.hud.queue_redraw()
+  await process_frame
+  await process_frame
+  g.mouse=g.screen(anchor+Vector2(0,3))
+  g.facing_input(right(g.mouse,false))
+  check(g.sent.op=="command" and g.sent.data.what=="unit@90" and g.sent.data.queue and g.sent.data.ids==[-7] and g.sent.data.x==1000 and g.sent.data.y==1000,"Release lost heading, anchor or queue")
+  g.focus=anchor
+  g._unhandled_input(right(start,true))
+  g.facing_input(right(start+Vector2(4,1),false))
+  check(g.sent.data.what=="unit " and not g.sent.data.queue,"Short click changed normal orders")
+  for cancel in ["escape","focus","panel","selection","menu"]:
+   g.sent=null
+   g._unhandled_input(right(start,true))
+   if cancel=="escape":
+    var key=InputEventKey.new()
+    key.keycode=KEY_ESCAPE
+    key.pressed=true
+    check(g.facing_input(key),"Escape should consume the gesture")
+   elif cancel=="focus":g._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+   elif cancel=="selection":g.selected=[3,4]
+   elif cancel=="menu":g.showing_menu=true
+   if g.squad_drag:g.facing_input(right(Vector2(50,700) if cancel=="panel" else start,false))
+   check(g.sent==null and not g.squad_drag,"Stale facing order after "+cancel)
+   g.selected=[2,1]
+   g.showing_menu=false
+  g.selected=[1,7]
+  g._unhandled_input(right(start,true))
+  check(not g.squad_drag and g.sent.data.ids==[-7,7],"Mixed selection should move immediately")
+  g.selected=[2,1]
+  g.ground=false
+  g._unhandled_input(right(Vector2(6,300),true))
+  check(not g.squad_drag and g.sent.data.target==6,"Targeted order was intercepted")
+ g.ground=false
+ g.order_marks.clear()
+ g.sent=null
+ g.state=old_state
+ g.page=old_page
 
 func check_reach(g):
  var overlay=g.squad_range_overlay()
@@ -287,6 +360,7 @@ func run():
  g.deck.x1=680.
  g.hud.draw.connect(func():
   g.drawn_routes.clear()
+  if g.squad_drag:g.draw_facing()
   g.draw_squad_ranges()
   g.deck.buttons.clear()
   if g.deck.group.size()==1:g.deck.single(g.deck.unit)
@@ -315,6 +389,7 @@ func run():
  check(g.selected==[2,1],"Click should preserve the first pick and expand only friendly members")
  check(g.command_ids([2,1,3,4,5,6])==[-7,-8,5],"Mixed selection did not use one stable token per owned squad")
  check(g.squad_ground_pick(Vector2(11,10)) in [1,2],"Ground gap inside a squad was not selectable")
+ await check_facing(g)
  var footprint=g.squad_destination_hull([[5.,5.],[5.76,5.],[5.76,5.76]])
  check(footprint.size()>4 and footprint[0]==footprint[-1],"Squad destination does not have one closed perimeter")
  for pt in [Vector2(5,5),Vector2(5.76,5),Vector2(5.76,5.76)]:
@@ -428,5 +503,5 @@ func run():
  check(not g.intent,"Hero power rearmed while cooling down")
  g.hud.free()
  g.free()
- if not failures:print("Pass: squad clicks, box, orders, roster, squad ranges, waypoints and camera, bridge contours, groups, casualties and arrivals")
+ if not failures:print("Pass: squad clicks, drag facing, box, orders, roster, squad ranges, waypoints and camera, bridge contours, groups, casualties and arrivals")
  quit(int(failures>0))

@@ -501,6 +501,16 @@ func receive(p):
   if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
   if old!=JSON.stringify(lobby) or not status.is_empty():status="";refresh_lobby()
   send_pending()
+ elif p.has("squadPreview"):
+  if squad_drag and squad_drag.request and squad_drag.request==int(p.squadPreview):
+   squad_drag.request=0
+   squad_drag.hull=PackedVector2Array()
+   if p.squads.size()==1 and p.squads[0].size()==squad_drag.count:
+    var center=Vector2.ZERO
+    for slot in p.squads[0]:center+=Vector2(slot[0],slot[1])
+    squad_drag.center=center/float(squad_drag.count)
+    squad_drag.hull=squad_destination_hull(p.squads[0])
+    squad_drag.angle=squad_drag.sent
  elif p.has("mark"):
   for mark in order_marks:
    if mark.serial==int(p.mark):
@@ -541,6 +551,7 @@ func receive(p):
   motion.reset(p.online)
   waiting_fx.clear()
   order_marks.clear()
+  squad_drag={}
   choosing_rally=false
   page="game"
   clear()
@@ -1139,6 +1150,7 @@ func _process(dt):
  hold_pointer()
  var before=int(state.get("tick",-1))
  network()
+ if squad_drag and (page!="game" or not state):squad_drag={}
  if deck_due and page=="game" and int(state.get("tick",-1))==before:
   deck_due=false
   deck_frame=Engine.get_process_frames()
@@ -1175,6 +1187,7 @@ func _process(dt):
     focus=at(size*.5+delta.limit_length()*EDGE_SPEED*dt).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn)
     move_camera()
   if not battle_book.opened and not battle_book.armed:repeat_delete(dt)
+  if squad_drag:update_facing()
   if watch.on():watch.advance(dt)
   # The engine reports the pace it really keeps when it cannot keep up.
   var pace=float(state.get("rate",state.speed))
@@ -3430,6 +3443,7 @@ func edge_push()->Vector2:
  var push=Vector2(int(p.x>=size.x-1.-EDGE)-int(p.x<=EDGE),int(p.y>=size.y-1.-EDGE)-int(p.y<=EDGE))
  return push
 func _notification(what):
+ if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT]:squad_drag={}
  if what==NOTIFICATION_WM_MOUSE_EXIT:pointer_inside=false
  elif what==NOTIFICATION_WM_MOUSE_ENTER:pointer_inside=true
 # Hold the pointer inside the window during a match, or it would slip past the
@@ -3516,6 +3530,7 @@ func turn_place():
  place_turn=(place_turn+1)%4
  reset_preview()
 func set_place(k):
+ squad_drag={}
  if watch.on():k=""
  intent=""
  choosing_rally=false
@@ -4207,7 +4222,92 @@ func pipe_gap(pt):
   if selected.all(func(id):return units.has(id) and own(units[id]) and units[id][1] in ["worker","engineer"]):return gap
  return []
 
-func field_order(pt,id,spread=false):
+# Right-drag starts only on empty ground with one owned squad. Capture
+# the destination in world space so camera motion cannot shift the order.
+var squad_drag={}
+var facing_serial=0
+
+func selected_squad_token()->int:
+ if not selected or not session.has("seat"):return 0
+ var token=0
+ for id in selected:
+  var u=units.get(id)
+  if not u or not own(u) or not squad_of(u):return 0
+  if token and token!=-squad_of(u):return 0
+  token=-squad_of(u)
+ return token
+
+func facing_allowed():
+ return (page=="game" and group_controls_allowed() and not battle_book.armed
+  and not is_instance_valid(guide) and not is_instance_valid(deck.get("research_browser"))
+  and not (place or attack or intent or choosing_rally or dragging or pan or minimoving))
+
+func facing_heading(cursor)->int:
+ if cursor.distance_to(squad_drag.start)<9.:return -1
+ var delta=at(cursor)-squad_drag.point
+ if delta.length_squared()<.0001:return -1
+ return posmod(roundi(rad_to_deg(delta.angle())),360)
+
+func update_facing():
+ if not facing_allowed() or selected_squad_token()!=squad_drag.token:
+  squad_drag={}
+  return
+ var heading=facing_heading(mouse)
+ var now=Time.get_ticks_msec()
+ squad_drag.heading=heading
+ if selected.size()!=squad_drag.count:
+  squad_drag.count=selected.size()
+  squad_drag.hull=PackedVector2Array()
+  squad_drag.request=0
+  squad_drag.after=0
+  squad_drag.retry=0
+ # One pending local request, capped at 20 Hz. Refresh a held pose
+ # twice a second for terrain changes or a newly available queue slot.
+ if heading<0 or now<squad_drag.after:return
+ if now<squad_drag.retry and (squad_drag.request or squad_drag.sent==heading):return
+ squad_drag.sent=heading
+ facing_serial+=1
+ squad_drag.request=facing_serial
+ squad_drag.after=now+50
+ squad_drag.retry=now+500
+ var pt=squad_drag.point
+ send({"op":"squadPreview","request":facing_serial,"data":{"kind":"go","what":"unit@"+str(heading),
+  "ids":[squad_drag.token],"x":roundi(pt.x*100),"y":roundi(pt.y*100),"queue":squad_drag.queued}})
+
+func finish_facing(cursor):
+ var drag=squad_drag
+ var heading=facing_heading(cursor)
+ squad_drag={}
+ if not facing_allowed() or selected_squad_token()!=drag.token:return
+ if cursor.y<32 or cursor.y>=size.y-panel_y or group_strip_contains(cursor) or city_view_strip_contains(cursor) or deck.hero_strip_contains(cursor):return
+ var what="unit@"+str(heading) if heading>=0 else formation+" "
+ send_move(drag.point,0,what,drag.queued)
+
+func draw_facing():
+ if squad_drag.heading<0:return
+ var rim=Color("15170f",.88)
+ var tint=Color("a4ffaf")
+ var edge=PackedVector2Array()
+ # Rotate the most recent footprint between replies so it never blinks
+ # while dragging. The bridge corrects the center near walls and edges.
+ if squad_drag.hull:
+  var turn=deg_to_rad(squad_drag.heading-squad_drag.angle)
+  var center=squad_drag.center
+  for pt in squad_drag.hull:edge.append(screen(center+(pt-center).rotated(turn)))
+ if edge.size()>2:
+  hud.draw_polyline(edge,rim,4.,true)
+  hud.draw_polyline(edge,tint,1.8,true)
+ var start=screen(squad_drag.point)
+ var axis=screen(squad_drag.point+Vector2.from_angle(deg_to_rad(squad_drag.heading)))-start
+ var tip=start+axis.normalized()*clampf(axis.length()*2.,32.,88.)
+ var back=(start-tip).normalized()*10.
+ var head=PackedVector2Array([tip+back.rotated(.58),tip,tip+back.rotated(-.58)])
+ for width in [5.,2.]:
+  var ink=rim if width>2. else tint
+  hud.draw_line(start,tip,ink,width,true)
+  hud.draw_polyline(head,ink,width,true)
+
+func field_order(pt,id,spread=false,queued=Input.is_key_pressed(KEY_SHIFT)):
  if selected and id<=0:
   for v in state.get("wild",[]):
    if screen(Vector2(v.x,v.y),.58 if v.k=="cave" else .36).distance_to(screen(pt))<(36 if v.k=="cave" else 18)*zoom:
@@ -4230,6 +4330,12 @@ func field_order(pt,id,spread=false):
   var center=pt.floor()+Vector2.ONE*.5
   give("up","patch",center,gap.size())
   return
+ if id==-1 and facing_allowed():
+  var token=selected_squad_token()
+  if token:
+   squad_drag={"token":token,"point":pt,"start":mouse,"queued":queued,"heading":-1,
+    "count":selected.size(),"hull":PackedVector2Array(),"sent":-1,"request":0,"after":0,"retry":0}
+   return
  order(pt,id)
 
 func gathering_selection():
@@ -4277,14 +4383,17 @@ func order(pt,id):
  # trunk. Anchor gathering and HQ rallies, leaving movement orders alone.
  if nodes.has(id) and not intent and not attack and gathering_selection():
   pt=Vector2(nodes[id][1],nodes[id][2])
+ send_move(pt,id,formation+" "+intent,Input.is_key_pressed(KEY_SHIFT))
+
+func send_move(pt,id,what,queued):
  var target=units.get(id)
  var hostile=target!=null and not friendly(target[2]) and not intent in ["bombard","mine"]
  order_serial+=1
- if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
+ if not queued:order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
  order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
   "squads":[],"target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
- give("go",formation+" "+intent,pt,id,order_serial if id<=0 else 0)
+ give("go",what,pt,id,order_serial if id<=0 else 0,queued)
  intent=""
  attack=false
 func _unhandled_input(e):
@@ -4435,7 +4544,7 @@ func _unhandled_input(e):
   # An airfield launch button waits for a right-click on the destination.
   if intent.begins_with("sortie"):order(at(mouse),pick(mouse))
   elif place or attack or choosing_rally or intent:set_place("")
-  else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
+  else:field_order(at(mouse),pick(mouse),e.ctrl_pressed,e.shift_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
    if housing_planner(place) and e.ctrl_pressed:
@@ -4493,7 +4602,22 @@ func finish_drag(e):
    select_box(Rect2(corner,mouse-corner).abs(),e.shift_pressed)
    refresh()
 
+# Capture release even if a Control has moved under the pointer.
+func facing_input(e)->bool:
+ if e is InputEventMouseButton:
+  if e.button_index==MOUSE_BUTTON_RIGHT and not e.pressed:
+   finish_facing(e.position)
+   return true
+  if e.pressed:squad_drag={}
+ elif e is InputEventKey and e.pressed and not e.echo and e.keycode not in [KEY_SHIFT,KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+  squad_drag={}
+  return e.keycode==KEY_ESCAPE
+ return false
+
 func _input(e):
+ if squad_drag and facing_input(e):
+  get_viewport().set_input_as_handled()
+  return
  if is_instance_valid(guide):return
  if page=="game" and battle_book.input(self,e):
   get_viewport().set_input_as_handled()
@@ -5038,6 +5162,7 @@ func paint():
  ProphetPaint.draw(self,over_field)
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
+ if squad_drag:draw_facing()
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)

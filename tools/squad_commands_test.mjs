@@ -87,3 +87,72 @@ const copy=(w)=>decode(encode(w))
  assert.equal(unit.job,'move','unrelated unit should still receive order')
  console.log('Pass: queue capacity is atomic per squad; independent units unaffected')
 }
+
+{
+ const {w,sq,m,unit}=fixture()
+ const go={...cmd(sq,62,100),what:'unit@90'}
+ const before=encode(w)
+ const points=w.markers(0,go,true).squads[0]
+ assert.deepEqual(encode(w),before,'preview changed the match')
+ assert.equal(new Set(points.map(p=>p[0])).size,5)
+ assert.equal(new Set(points.map(p=>p[1])).size,3)
+ const sorted=pts=>pts.map(p=>p.map(x=>x.toFixed(4)).join(',')).sort()
+ w.command(0,go)
+ assert.deepEqual(sorted(m.map(u=>[u.dest.x,u.dest.y])),sorted(points))
+ assert(m.every(u=>u.facing===Math.PI/2&&u.convoy&&u.job==='move'))
+ const turn={...cmd(sq,62,123,true),what:'unit@315'}
+ const next=w.markers(0,turn,true).squads[0]
+ w.command(0,turn)
+ assert.deepEqual(sorted(m.map(u=>[u.route[0].x,u.route[0].y])),sorted(next))
+ assert(m.every(u=>u.route[0].facing===-Math.PI/4))
+ for(let i=0;i<25;i++)w.step()
+ const replay=copy(w)
+ for(let i=0;i<270;i++){w.step();replay.step()}
+ for(const u of m){
+  const v=replay.ids[u.id]
+  assert.deepEqual([u.x,u.y,u.angle,u.job],[v.x,v.y,v.angle,v.job])
+  assert.equal(u.job,'idle')
+  assert.equal(u.angle,-Math.PI/4)
+  assert(Math.hypot(u.x-62,u.y-123)<2)
+ }
+ const normal={...cmd(sq,80,123),what:'unit '}
+ for(const what of ['unit@360','unit@-1','unit@1.5','unit@0900','unit@NaN','unit@90 patrol'])
+  assert.deepEqual(w.markers(0,{...normal,what}),w.markers(0,normal))
+ for(const extra of [{ids:[-sq,unit.id]},{ids:[m[0].id]},{attack:true}])
+  assert.deepEqual(w.markers(0,{...go,...extra}),w.markers(0,{...go,...extra,what:'unit '}))
+ console.log('Pass: squad facing preview, queue, reload, final heading and ordinary order fallbacks')
+}
+{
+ const {w,sq,m}=fixture()
+ for(const u of m.slice(1))u.hp=0
+ w.recount()
+ w.command(0,{...cmd(sq,40,120),what:'unit@0'})
+ for(let i=0;i<140;i++)w.step()
+ assert.equal(m[0].job,'idle')
+ assert.equal(m[0].angle,0,'last survivor ignored explicit east facing')
+ console.log('Pass: surviving squad member faces east after moving south')
+}
+{
+ const {w,sq,m}=fixture()
+ const go={...cmd(sq,80,100),what:'unit@90'}
+ const open=w.markers(0,go)
+ const wall=Array.from({length:7},(_,j)=>w.add(1,'reinforced',81.5,97.5+j))
+ assert.deepEqual(w.markers(0,go),open,'rotation exposed a foreign wall')
+ for(const b of wall)b.i=0
+ const shifted=w.markers(0,go)
+ assert.notDeepEqual(shifted,open)
+ assert(shifted.every(([x])=>x<81),'outside file inside friendly wall')
+ w.command(0,go)
+ assert(m.every(u=>u.facing===Math.PI/2&&u.dest.x<81))
+ for(const degrees of [0,1,45,90,135,180,225,270,315,359]){
+  const c={...cmd(sq,1,1),what:'unit@'+degrees}
+  const preview=w.markers(0,c)
+  w.command(0,c)
+  assert(preview.every(([x,y])=>x>=1&&y>=1))
+  for(const u of m){
+   assert(preview.some(([x,y])=>Math.hypot(x-u.dest.x,y-u.dest.y)<.001))
+   assert(Math.cos(u.facing-degrees*Math.PI/180)>.999999)
+  }
+ }
+ console.log('Pass: rotated squad fits map edges and friendly walls without previewing hidden walls')
+}

@@ -83,13 +83,13 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026123051'
+const protocol='AoN2026123061'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2026123052'
-const scenarioProtocolV2='AoN2026123053'
-const scenarioProtocolV3='AoN2026123054'
-const scenarioProtocolV4='AoN2026123055'
-const scenarioProtocolV5='AoN2026123056'
+const scenarioProtocol='AoN2026123062'
+const scenarioProtocolV2='AoN2026123063'
+const scenarioProtocolV3='AoN2026123064'
+const scenarioProtocolV4='AoN2026123065'
+const scenarioProtocolV5='AoN2026123066'
 const scenarioBuild=version=>version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
@@ -946,6 +946,15 @@ async function handle(m){
    if(!survey)return // Closing the panel needs no extra simulation snapshot.
   }
   if(m.op==='check'){send(placement.check(m));return}
+  // Facing previews stay on this PC, including in a room or during rollback.
+  // Use the same visibility-safe placement as the post-order marker.
+  if(m.op==='squadPreview'){
+   const c=m.data
+   if(!watch&&c?.kind==='go'&&c.ids?.length===1&&Number.isSafeInteger(c.ids[0])&&c.ids[0]<0&&
+      Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isSafeInteger(m.request))
+    send({squadPreview:m.request,squads:view.markers(seat,c,true).squads})
+   return
+  }
   if(m.op==='follow'){
    if(!watch||!w.players[m.seat])return
    seat=m.seat

@@ -822,6 +822,14 @@ export class World{
  positions(group,c,x,y,facing,assault=false){
   const asked=String(c.what||'').split(' ')[0]
   const shape=formations.includes(asked)?asked:common(group)
+  // A right-drag carries whole world degrees in the existing formation
+  // word. Keep the mode empty so queued legs and convoy rules still apply.
+  // Markers and dispatch both resolve against the live squad here.
+  if(c.kind==='go'&&!c.target&&!c.attack&&c.ids?.length===1&&c.ids[0]<0&&
+     group.length&&group.every(u=>u.sq===-c.ids[0])&&typeof c.what==='string'&&/^unit@[0-9]{1,3}$/.test(c.what)){
+   const degrees=Number(c.what.slice(5))
+   if(degrees<360)facing=(degrees>180?degrees-360:degrees)*Math.PI/180
+  }
   // The first queued turn starts at the current leg's formation slots.
   const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
   const plan=this.squadSlots(group,x,y,shape,origin,facing,assault)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
@@ -830,6 +838,7 @@ export class World{
    fit(plan,x,y,N)
    if(c.kind==='go'&&group.length>1&&group[0].sq&&group.every(u=>u.sq===group[0].sq))fitSquad(this,plan,N)
   }
+  if(facing!=null)plan.explicitFacing=true
   return plan
  }
  // Each squad in an order stands as one tight block, and the group's
@@ -1093,7 +1102,7 @@ export class World{
     let u=slot.unit
     const cohort=cohorts.get(u.sq)
     if(u.job==='fuel'||cohort?.full)continue
-    const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode,facing:!tar&&!fields&&!patch&&plan.length>1?plan.heading:undefined}
+    const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode,facing:!tar&&!fields&&!patch&&(plan.length>1||plan.explicitFacing)?plan.heading:undefined}
     if(together&&!types[u.k].air)order.convoy=together[types[u.k].sea?'sea':'land']
     if(fields){
      const f=fields.get(u.id)
