@@ -2264,6 +2264,10 @@ export class World{
   carryWay(this,o,x,y,angle,N)
  }
  air.separate(this)
+ // Passive hero healing uses simulated time, not renderer or wall time.
+ // Include living heroes in transport and the local Prophet test hero.
+ // Dead or unfinished entities never regenerate, and healing caps at max HP.
+ if(this.tick%T===0)for(const o of this.owned)if(o.hp>0&&o.hp<o.max&&!o.plan&&!o.build&&(types[o.k].hero||o.k==='prophet'))o.hp=Math.min(o.max,o.hp+o.max*.01)
  mentorPulse(this)
  this.keepSquads()
  // Limit displacement over the whole tick, regardless of crowd size.
