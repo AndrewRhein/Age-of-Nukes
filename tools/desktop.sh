@@ -33,6 +33,7 @@ node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
+node tools/battle_powers_test.mjs
 node tools/powerbook_test.mjs
 node tools/powerbook_expanded_test.mjs
 node tools/recruitment_test.mjs

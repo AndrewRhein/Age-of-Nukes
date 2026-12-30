@@ -33,6 +33,7 @@ export function complete(w,u,kind,k){
  if(p.dispatch)event(w,p,kind,{k,x:u.x,y:u.y})
 }
 export function damage(w,u,amount,seat,id){
+ if(u.battleShield>w.tick&&w.hostile(seat,u.i))amount*=.6
  const before=u.hp
  u.hp-=amount;u.hit=w.tick;u.attacker=id
  const victim=w.players[u.i],source=w.players[seat]

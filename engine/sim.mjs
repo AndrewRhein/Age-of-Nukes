@@ -8,6 +8,7 @@ import * as frontier from './frontier.mjs'
 import * as civic from './initiatives.mjs'
 import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 
+import * as battlePowers from './battle_powers.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
@@ -144,7 +145,7 @@ export class World{
  if(alpine)frontier.installRidges(this,alpine.ridges)
  const passClear=alpine?(x,y,pad=0)=>alpinePassClear(alpine,x+.5,y+.5,N,pad):null
  room.players.forEach((m,i)=>{
- const [x,y]=bases[i],p={...m,id:i,record:startRecord(),dispatch:[],god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};this.players.push(p);
+ const [x,y]=bases[i],p={...m,id:i,record:startRecord(),dispatch:[],god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};delete p.battleBook;this.players.push(p);
  // The match-wide value is copied onto each seat only when customized.
  // Never trust per-seat input or change the default/online opening object.
  if(gatherPace!==100)p.gatherPace=gatherPace;else delete p.gatherPace
@@ -865,6 +866,7 @@ export class World{
   dispatchMessage(this,p,message)
   return
  }
+ if(kind==='up'&&typeof k==='string'&&/^pp[+!]/.test(k))return battlePowers.act(this,p,k,c.x/100,c.y/100)
  if(kind==='powerbook')return influence.act(this,p,k)
  if(kind==='assignIdle')return assignIdle(this,p,units,k,c.target)
  if(!a)return;
@@ -1693,13 +1695,13 @@ export class World{
  if(!(o.k==='field'&&u.job==='gather'))u.angle=Math.atan2(o.y-u.y,o.x-u.x)
  else if(!u.move)u.angle=stand(o).angle
  if(u.k==='worker'&&(u.job==='gather'||u.job==='build')&&u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u))return
- u.busy+=u.job==='gather'&&o.k!=='field'?influence.gatheringRate(this,p,u.resource,u):1;
+ u.busy+=u.job==='gather'&&o.k!=='field'?influence.gatheringRate(this,p,u.resource,u)*(u.battleLabor>this.tick?1.5:1):1;
  if(o.k==='field'&&u.job==='gather'){
    // Only labor advances a plot. Deliver three loads per harvest before replanting.
    // Fixed-point labor keeps existing growth and harvest markers intact.
    // Two loads of labor ripen a plot, then each load takes one more.
    const ticks=workTicks(p,0)
-   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)/ticks
+   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)*(u.battleLabor>this.tick?1.5:1)/ticks
    const next=o.crop<100?100:o.crop<125?125:150
    const work=Math.min(next-o.crop,Math.floor(o.labor/16+1e-6))
    o.crop+=work;o.labor-=work*16
@@ -1710,7 +1712,7 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))*(u.battleLabor>this.tick?1.5:1)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+municipalRepair(this,p,u,o));
@@ -1720,6 +1722,7 @@ export class World{
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
+  battlePowers.delivery(this,p,u.cargo)
   influence.earnRaw(this,p,u)
   const bonus=mentorDelivery(this,u)
   districts.delivery(this,p,o,u.carry,u.cargo)
@@ -1807,7 +1810,7 @@ export class World{
  // Fixed wings fire short bursts on each pass at a ground target.
  u.cd=air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay;
  if(d.sub)naval.ping(this,u)
- let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1);
+ let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1)*(u.battleFury>this.tick?1.35:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
  if(air.LOAD[u.k])return air.drop(this,u,t,dmg)
  // Strike fighters bomb surface targets, one stick per pass, and use the gun on aircraft.
@@ -2178,11 +2181,12 @@ export class World{
   if(!contested&&side>=0&&++h.held>=h.goal)
    this.win=live.find(p=>this.alliance[p.id]===side).id
  }
- ai(p){commandBase(this,p);influence.aidComputer(this,p)}
+ ai(p){commandBase(this,p);influence.aidComputer(this,p);battlePowers.bot(this,p)}
  step(){
  if(this.win!==-1)return;
  if(N!==this.n)useSize(this.n)
  this.tick++;
+ battlePowers.step(this)
  domeSurge.advance(this,damage)
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  strategic.tick(this)

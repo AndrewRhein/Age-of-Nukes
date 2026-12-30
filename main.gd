@@ -13,6 +13,8 @@ const LIGHT=Color("e4edea")
 const FADE=Color("a2b7bf")
 var world=Node3D.new()
 var camera=Camera3D.new()
+var battle_book=preload("res://battle_book.gd").new()
+var battle_flights=preload("res://battle_flights.gd").new()
 var hud=Control.new()
 var squad_floor:Node2D
 # The match panel's own canvases, over the field's: see draw_panel in command.gd.
@@ -525,6 +527,8 @@ func receive(p):
   objective_names.clear()
   formation="unit"
   intent=""
+  battle_book.cancel()
+  battle_flights.reset()
   motion.reset(p.online)
   waiting_fx.clear()
   order_marks.clear()
@@ -1039,14 +1043,14 @@ func _process(dt):
   if squad_floor.visible:squad_floor.queue_redraw()
  if page=="game" and state:
   var delta=Vector2.ZERO
-  if results_tab<0 and not chatting and not showing_menu and not deck.tree_open and not desk.page:
+  if not battle_book.opened and results_tab<0 and not chatting and not showing_menu and not deck.tree_open and not desk.page:
    delta=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
    if delta==Vector2.ZERO:delta=edge_push()
    if delta!=Vector2.ZERO:
     watch.manual()
     focus=at(size*.5+delta.limit_length()*EDGE_SPEED*dt).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn)
     move_camera()
-  repeat_delete(dt)
+  if not battle_book.opened and not battle_book.armed:repeat_delete(dt)
   if watch.on():watch.advance(dt)
   # The engine reports the pace it really keeps when it cannot keep up.
   var pace=float(state.get("rate",state.speed))
@@ -1098,6 +1102,7 @@ func _process(dt):
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.wildlife(state.get("wild",[]),dt,visual_clock)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
+  battle_flights.advance(vis,state.get("battleEvents",[]))
   vis.fx.advance()
   lap("effects")
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
@@ -1690,6 +1695,8 @@ func restore_scenario_playtest():
  hud.queue_redraw()
 
 func home():
+ battle_flights.reset()
+ battle_book.cancel()
  if civs_waiting:
   civs_waiting=false
   get_tree().reload_current_scene.call_deferred()
@@ -3233,6 +3240,8 @@ func speed(s,paused):
 func flip():
  speed(state.speed,not state.pause)
 func end_match():
+ battle_book.cancel()
+ battle_flights.reset()
  if session.online and not state.dead and state.win==-1:send({"op":"resign"})
  resume_code=""
  leave()
@@ -4253,6 +4262,9 @@ func finish_drag(e):
 
 func _input(e):
  if is_instance_valid(guide):return
+ if page=="game" and battle_book.input(self,e):
+  get_viewport().set_input_as_handled()
+  return
  if page=="game" and deck and is_instance_valid(deck.get("research_browser")) and deck.research_browser.global_key(e):
   get_viewport().set_input_as_handled()
   return
@@ -4788,6 +4800,7 @@ func refresh_canvases(dt):
 
 func draw_lens():
  deck.draw_lens()
+ battle_book.draw(self)
  if showing_menu:
   box(0,0,size.x,size.y,Color("07151b90"))
   box(size.x/2-189,size.y/2-135,378,270,INK)
