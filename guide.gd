@@ -14,6 +14,8 @@ const BORDER=Color("94754b")
 const PAPER=Color("ead5ad")
 const COLORS=[Color("984a30"),Color("245c76"),Color("426249"),Color("654676")]
 const FILTERS=["All entries","Units","Research","National exclusives","Buildings"]
+const CIVILIAN_LINK_ROLES=["worker","trade","fishing","cargo","ind","avi","tools"]
+const TRAIL_LIMIT=12
 const SECTIONS={
  "Command":["hq","townCenter"],
  "Infantry":["camp","academy"],
@@ -49,6 +51,14 @@ var detail_list=VBoxContainer.new()
 var detail_fields={}
 var detail_headings={}
 var detail_footer=Label.new()
+var dependency_list=VBoxContainer.new()
+var dependency_buttons={}
+var dependency_signature=[]
+var catalogue_keys={}
+var back_entry=Button.new()
+var trail=[]
+var trail_scope=[]
+var travel_serial=0
 var last_live_context=[]
 var last_live_era=-1
 var opened_page=""
@@ -127,11 +137,20 @@ func make_inspector():
  detail_scroll.add_child(detail_list)
  detail_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  detail_list.add_theme_constant_override("separation",5)
+ detail_list.add_child(back_entry)
+ style_dependency(back_entry)
+ back_entry.pressed.connect(return_to_entry)
+ back_entry.hide()
  for pair in [["overview","National doctrine"],["legend","Card key"],["context","Availability"],["cost","Resource cost"],["stats","Game statistics"],["requires","Prerequisites"],["desc","Description"]]:
   var heading=details_label(detail_list,SEMI,12,GOLD)
   heading.text=pair[1]
   detail_headings[pair[0]]=heading
   detail_fields[pair[0]]=details_label(detail_list,BODY,14,PALE)
+  if pair[0]=="requires":
+   detail_list.add_child(dependency_list)
+   dependency_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+   dependency_list.add_theme_constant_override("separation",4)
+   dependency_list.hide()
  sidebar.add_child(detail_footer)
  detail_footer.mouse_filter=Control.MOUSE_FILTER_IGNORE
  detail_footer.add_theme_font_override("font",SEMI)
@@ -147,12 +166,17 @@ func arrange_inspector():
  var top=85. if selected_key=="" else stage.position.y+stage.size.y+9.
  rect(detail_scroll,14,top,w-28,maxf(24.,h-top-65.))
  for field in detail_fields.values():field.add_theme_font_size_override("font_size",13 if small else 15)
+ back_entry.add_theme_font_size_override("font_size",12 if small else 14)
+ for b in dependency_buttons.values():b.add_theme_font_size_override("font_size",12 if small else 14)
+ for child in dependency_list.get_children():
+  if child is Label:child.add_theme_font_size_override("font_size",13 if small else 15)
  rect(detail_footer,13,h-22,w-26,19)
  rect(locate,14,sidebar.position.y+h-59,w-28,30)
 
 func inspect_first_match(_text=""):
  if visible_keys.is_empty() or groups.is_empty():return
  var col=groups[0]
+ clear_trail()
  pinned=true
  inspect(str(col.keys[0]),col)
  unpin.show()
@@ -352,6 +376,7 @@ func show_nation(civ):
  doctrine.text=national.get("title",db.nations[selected_nation][0])
  doctrine.tooltip_text="\n".join(national.get("text",[]))
  art_cache.clear()
+ rebuild_catalogue_keys()
  refresh()
 
 func name_for(d,civ):
@@ -396,8 +421,9 @@ func products(k):
   if db.types.has(key) and db.types[key].get("facility","")==k and key not in out:out.append(key)
  return out
 
-func refresh():
+func refresh(keep_trail=false):
  if not db:return
+ if not keep_trail:clear_trail()
  pinned=false
  hover_group=null
  selected_key=""
@@ -526,6 +552,7 @@ func update_navigation():
    nav[n].add_theme_stylebox_override("normal",style(Color("77532c"),GOLD) if n==key else style(Color("1d323a"),Color("50616a")))
 
 func sync_live():
+ validate_trail()
  var prior_built=built
  var prior_queued=queued
  var prior_tags=tags
@@ -583,6 +610,7 @@ func point(e,col):
   if key=="" or pinned and key==selected_key and col==hover_group:
    release_pin()
    return
+  clear_trail()
   pinned=true
   inspect(key,col)
   unpin.show()
@@ -593,6 +621,7 @@ func leave_group(col):
  if not pinned and hover_group==col:inspect("",null)
 
 func release_pin():
+ clear_trail()
  pinned=false
  unpin.hide()
  inspect("",null)
@@ -797,14 +826,175 @@ func tile(h,k,r,hot,scoped):
    h.draw_circle(Vector2(r.end.x-10,y+8),9,Color("772d23") if blocked else DEEP)
    mid(h,mark,r.end.x-19,y+13,18,13,PALE if state!="Researched" else Color("99ffac"))
 
-func field(key,value,tint=PALE):
+func field(key,value,tint=PALE,plain=true):
  var body=detail_fields[key]
  var title_node=detail_headings[key]
  var shown=value!=""
- if body.visible!=shown:body.visible=shown
+ if body.visible!=(shown and plain):body.visible=shown and plain
  if title_node.visible!=shown:title_node.visible=shown
  if body.text!=value:body.text=value
  if body.get_theme_color("font_color")!=tint:body.add_theme_color_override("font_color",tint)
+
+# Catalogue navigation has no gameplay action. Only civilian/economic
+# roles and the existing civilian research fields gain clickable links.
+func civilian_dependencies(k,d):
+ return k in CIVILIAN_LINK_ROLES or d.get("category","")=="Economy" or (d.get("tech",false) and (d.has("program") or d.get("municipal",false) or d.get("freightResearch",false)))
+
+func rebuild_catalogue_keys():
+ catalogue_keys.clear()
+ for k in db.types:
+  var d=db.types[k]
+  if not d.get("b",false) or not offered(d,selected_nation) or d.get("transient",false):continue
+  catalogue_keys[k]=true
+  for child in products(k):
+   if db.types.has(child) and offered(db.types[child],selected_nation) and not db.types[child].get("transient",false):
+    catalogue_keys[child]=true
+
+func requirement_rows(d):
+ var out=[]
+ if int(d.get("age",0))>0:
+  var age=int(d.age)
+  out.append({"text":"Epoch · "+str(db.ages[age]),"key":"ind" if age==1 else "avi" if age==2 else ""})
+ if d.get("facility","")!="" and db.types.has(d.facility):
+  out.append({"text":"Producer · "+title(d.facility),"key":str(d.facility)})
+ for req in [d.get("requires",""),d.get("study","")]:
+  if req and db.types.has(req):out.append({"text":"Requires · "+title(req),"key":str(req)})
+ return out
+
+func style_dependency(b):
+ b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+ b.clip_text=true
+ b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ b.custom_minimum_size=Vector2(0,29)
+ b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+ b.add_theme_font_override("font",SEMI)
+ b.add_theme_font_size_override("font_size",12 if small else 14)
+ b.add_theme_color_override("font_color",PALE)
+ b.add_theme_color_override("font_hover_color",Color.WHITE)
+ b.add_theme_stylebox_override("normal",style(Color("22363d"),Color("50616a")))
+ b.add_theme_stylebox_override("hover",style(Color("34515a"),GOLD))
+ b.add_theme_stylebox_override("pressed",style(Color("314a51"),GOLD))
+ b.add_theme_stylebox_override("focus",style(Color.TRANSPARENT,GOLD))
+
+func clear_dependency_rows():
+ dependency_signature=[]
+ dependency_buttons.clear()
+ for child in dependency_list.get_children():
+  dependency_list.remove_child(child)
+  child.queue_free()
+ dependency_list.hide()
+
+func show_prerequisites(k,d):
+ var items=requirement_rows(d)
+ var text="\n".join(items.map(func(row):return row.text))
+ var links=pinned and civilian_dependencies(k,d) and items.any(func(row):return row.key!=k and catalogue_keys.has(row.key))
+ field("requires",text,PALE,not links)
+ if not links:
+  if dependency_list.visible:clear_dependency_rows()
+  return
+ var signature=[k,selected_nation,items]
+ if dependency_signature==signature:return
+ clear_dependency_rows()
+ dependency_signature=signature
+ dependency_list.show()
+ for row in items:
+  if row.key==k or not catalogue_keys.has(row.key):
+   details_label(dependency_list,BODY,13 if small else 15,PALE).text=row.text
+   continue
+  var b=Button.new()
+  dependency_list.add_child(b)
+  style_dependency(b)
+  b.text=row.text+"  ›"
+  b.tooltip_text="Inspect "+title(row.key)+". Opens its catalogue card; Back restores your previous view."
+  b.pressed.connect(follow_dependency.bind(row.key,k,selected_nation))
+  dependency_buttons[row.key]=b
+
+func current_trail_scope():
+ return [str(host.page) if host else "catalogue",int(host.session.get("seat",-1)) if host and host.page=="game" else -1,selected_nation]
+
+func clear_trail():
+ trail.clear()
+ travel_serial+=1
+ trail_scope=current_trail_scope()
+ update_back_entry()
+
+func validate_trail():
+ if trail_scope!=current_trail_scope():clear_trail()
+
+func update_back_entry():
+ back_entry.visible=not trail.is_empty()
+ if trail.is_empty():return
+ back_entry.text="‹  Back to "+title(trail.back().key)
+ back_entry.tooltip_text="Restore "+title(trail.back().key)+", previous search, era, type and scroll."
+
+func filters_differ(view):
+ return search.text!=view.query or era_picker.selected!=view.era or filter_picker.selected!=view.kind
+
+func group_for_entry(k,site=""):
+ var fallback=null
+ for col in groups:
+  if k not in col.cells:continue
+  if col.site==site:return col
+  if fallback==null:fallback=col
+ return fallback
+
+func saved_view(target):
+ return {"key":selected_key,"site":selected_site,"nation":selected_nation,"query":search.text,"era":era_picker.selected,"kind":filter_picker.selected,"x":scroll.scroll_horizontal,"y":detail_scroll.scroll_vertical,"target":target}
+
+func pin_entry(k,col,restore_x=-1,restore_y=0):
+ pinned=true
+ inspect(k,col)
+ unpin.show()
+ update_back_entry()
+ travel_serial+=1
+ reveal_entry.call_deferred(k,col,travel_serial,restore_x,restore_y)
+
+func reveal_entry(k,col,serial,restore_x,restore_y):
+ # HBox may synchronously change after a filtered tree is expanded. Wait
+ # for its real layout, then center the actual card, not just its branch.
+ await get_tree().process_frame
+ if not is_inside_tree() or serial!=travel_serial or not pinned or selected_key!=k or hover_group!=col or not col.cells.has(k):return
+ var cell=col.cells[k]
+ var at=col.node.position.x+cell.get_center().x
+ scroll.scroll_horizontal=int(maxf(0.,at-scroll.size.x*.5)) if restore_x<0 else int(restore_x)
+ detail_scroll.scroll_vertical=int(restore_y)
+ update_navigation()
+
+func follow_dependency(target,source,nation_id):
+ validate_trail()
+ if not pinned or selected_key!=source or selected_nation!=nation_id or target==source or not catalogue_keys.has(target) or not civilian_dependencies(source,spec(source)):return
+ var view=saved_view(target)
+ var preferred=target if db.types[target].get("b",false) else str(spec(target).get("facility",""))
+ var col=group_for_entry(target,preferred)
+ trail.append(view)
+ if trail.size()>TRAIL_LIMIT:trail.pop_front()
+ if col==null:
+  search.text="";era_picker.select(0);filter_picker.select(0)
+  refresh(true)
+  col=group_for_entry(target,preferred)
+ if col==null:
+  return_to_entry()
+  return
+ pin_entry(target,col)
+ back_entry.grab_focus()
+
+func return_to_entry():
+ validate_trail()
+ if trail.is_empty():return
+ var view=trail.pop_back()
+ if view.nation!=selected_nation:return
+ if filters_differ(view):
+  search.text=view.query;era_picker.select(view.era);filter_picker.select(view.kind)
+  refresh(true)
+ var col=group_for_entry(view.key,view.site)
+ if col==null:
+  update_back_entry()
+  return
+ pin_entry(view.key,col,view.x,view.y)
+ if dependency_buttons.has(view.target):dependency_buttons[view.target].grab_focus()
+ elif back_entry.visible:back_entry.grab_focus()
+ else:unpin.grab_focus()
 
 func refresh_details():
  if not db or not is_instance_valid(detail_scroll):return
@@ -814,6 +1004,7 @@ func refresh_details():
  var pending_note="Waiting for the followed player's report. Showing catalogue values only."
  if selected_key=="":
   locate.hide()
+  clear_dependency_rows()
   field("overview",doctrine.tooltip_text if doctrine.tooltip_text!="" else "No additional national doctrine notes.")
   field("legend","Rust · Building\nBlue · Unit\nGreen · Research\nViolet · National exclusive"+("\n✓ Complete    ◆ Locked    × Unavailable" if scoped else ""))
   for key in ["context","cost","stats","requires","desc"]:field(key,"")
@@ -852,17 +1043,12 @@ func refresh_details():
  for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"],["squad","Squad"]]:
   if base.get(item[0],0)>0:stats.append(item[1]+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
  field("stats","\n".join(stats))
- var needs=[]
- if int(d.get("age",0))>0:needs.append("Epoch · "+str(db.ages[int(d.age)]))
- if d.get("facility","")!="" and db.types.has(d.facility):needs.append("Producer · "+title(d.facility))
- for req in [d.get("requires",""),d.get("study","")]:
-  if req and db.types.has(req):needs.append("Requires · "+title(req))
- field("requires","\n".join(needs) if needs else "")
+ show_prerequisites(k,d)
  var desc=str(d.get("desc",""))
  var effect=str(d.get("effect",""))
  if effect and not desc.contains(effect):desc="Effect · "+effect+("\n"+desc if desc else "")
  field("desc",desc)
- detail_footer.text=("Pinned · scroll details" if pinned else "Click card to pin & scroll")
+ detail_footer.text=("Back restores prior filters" if pinned and not trail.is_empty() and filters_differ(trail.back()) else "Pinned · scroll details" if pinned else "Click card to pin & scroll")
  detail_footer.tooltip_text=("Rotating 3D model" if stage.active else "Illustration shown when a 3D model is unavailable")
 
 func draw_sidebar():
