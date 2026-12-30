@@ -172,13 +172,18 @@ function harvest(w,u,done){
  // not consume a plot already named by another worker's Shift route.
  // The route still dispatches normally; no claim or persistent state
  // is created here, so canceling that route immediately frees the plot.
+ const local=activeLocalPlaytestRoom(w.room)&&w.room.civilianPlanner===1
  let queued
- if(activeLocalPlaytestRoom(w.room)&&w.room.civilianPlanner===1&&options.some(v=>v.k==='field'&&sourceFor(u,v,0))){
+ if(local&&options.some(v=>v.k==='field'&&v.hp===v.max&&sourceFor(u,v,0))){
   queued=new Set()
   for(const other of w.owned)if(other!==u&&other.k==='worker'&&other.i===u.i&&other.hp>0&&!other.inside)
    for(const order of other.route||[])if(order.id&&order.patch?.field===order.id)queued.add(order.id)
  }
- const free=options.filter(v=>sourceFor(u,v,v.r)&&(v.k!=='field'||!queued?.has(v.id)&&(!fieldOwner(w,v)||fieldOwner(w,v)===u)))
+ // A damaged finished field is an ordinary repair target, not a
+ // harvest order. Avoid sending this automatic crew to repair and then
+ // idle when a healthy field or raw food source is available. Explicit
+ // direct repair and queued player orders still dispatch unchanged.
+ const free=options.filter(v=>sourceFor(u,v,v.r)&&(v.k!=='field'||(!local||v.hp===v.max)&&!queued?.has(v.id)&&(!fieldOwner(w,v)||fieldOwner(w,v)===u)))
  // Barns fill their own plots first. Mixed drop-offs take the nearest work.
  const farm=done.k==='farm'||done.k==='field'
  free.sort((a,b)=>farm&&Number(b.k==='field')-Number(a.k==='field')||distance(a,done)-distance(b,done))

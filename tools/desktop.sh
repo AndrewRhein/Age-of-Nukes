@@ -69,6 +69,7 @@ node tools/field_repair_retirement_test.mjs
 node tools/build_priority_test.mjs
 300 node --max-old-space-size=1024 tools/civilian_queued_field_harvest_test.mjs | ^Pass: | no errors
 300 node tools/civilian_queued_field_isolated_test.mjs | ^Pass: | no errors
+300 node --max-old-space-size=1024 tools/civilian_auto_harvest_healthy_test.mjs | ^Pass: | no errors
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
 node tools/prosperity_test.mjs
@@ -130,6 +131,7 @@ node tools/scenario_move_region_test.mjs
 node tools/scenario_region_copy_bridge_test.mjs
 node tools/scenario_v5_regions_test.mjs
 node tools/scenario_trigger_reference_edits_test.mjs
+node tools/scenario_append_trigger_rows_test.mjs
 node tools/scenario_v5_local_bridge_test.mjs
 node tools/scenario_template_config_test.mjs
 node tools/scenario_template_config_bridge_test.mjs
@@ -188,6 +190,8 @@ node tools/civilian_survey_test.mjs
 90 node tools/ai_civilian_berry_transition_test.mjs | ^Pass: | no errors
 240 node --max-old-space-size=1024 tools/civilian_coherent_interaction_test.mjs | ^Pass: | no errors
 node tools/civilian_epoch_test.mjs
+node tools/government_centers_test.mjs
+180 node tools/government_centers_bridge_test.mjs | real time
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
 node tools/timeline_test.mjs
@@ -198,6 +202,7 @@ node tools/dispatch_test.mjs
 node tools/results_test.mjs
 node tools/economy_results_test.mjs | real time
 120 node tools/freight_results_test.mjs | real time
+180 node --max-old-space-size=512 tools/civilian_loaded_freight_recall_test.mjs | ^Pass: | no errors
 90 node tools/market_results_test.mjs | real time
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
@@ -233,6 +238,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/secondary_deadline_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/nation_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/research_guide_test.gd | ^Pass: | no errors
+120 node tools/tech_worker_producer_gate.mjs | ^Pass: | real time | no errors
 45 godot --headless --audio-driver Dummy --script tools/research_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/god_battle_ui_test.gd | ^Pass: | no errors
@@ -248,6 +254,7 @@ node tools/check.mjs
 60 godot --headless --audio-driver Dummy --script tools/dashboard_hotkeys_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/field_manual_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/command_card_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/civilian_production_native_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/defense_role_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_objectives_ui_test.gd | ^Pass: | no errors
@@ -260,6 +267,7 @@ godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
+360 node tools/neutral_selection_gate.mjs | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 240 node tools/finite_farms_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors
@@ -304,6 +312,7 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_v4_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_v5_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_trigger_reference_native_tcp_qa.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_append_trigger_rows_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_template_config_tcp_qa.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_shapes_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_shapes_tcp_qa.gd | ^Pass: | no errors

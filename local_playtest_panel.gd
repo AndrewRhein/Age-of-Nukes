@@ -5,7 +5,8 @@ const OPTIONS=[
  ["heroChoice","Choose starting / replacement hero","Use the existing hero roster, or leave the seeded Random choice."],
  ["finiteFarms","Finite fields and paid replanting","Fields run out; their assigned worker can pay to replant the same plot."],
  ["unifiedRoads","Unified roads and bridges","One drag builds road on land and ordinary priced bridges across water."],
- ["civilianPlanner","Adaptive civilian economy AI","Eligible empty workers nearer scarce civilian resources are preferred."]
+ ["civilianPlanner","Adaptive civilian economy AI","Eligible empty workers nearer scarce civilian resources are preferred."],
+ ["governmentCenters","Era advances at any civic center","Use the same paid age research at a completed Headquarters or Town center."]
 ]
 var g
 var shared_mode=0 # 0 local, 1 pre-host, 2 read-only joined room
@@ -78,7 +79,7 @@ func _ready():
 func arrange():
  if not is_instance_valid(panel):return
  var viewport=get_viewport().get_visible_rect().size
- panel.size=Vector2(minf(710,viewport.x-56),minf(500,viewport.y-48))
+ panel.size=Vector2(minf(710,viewport.x-56),minf(555 if shared_mode==0 else 500,viewport.y-48))
  panel.position=(viewport-panel.size)*.5
 func set_all(enabled):
  for control in checks.values():control.button_pressed=enabled
