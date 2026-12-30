@@ -28,7 +28,7 @@ jobs:
       - name: Checkout exact draft candidate
         uses: actions/checkout@v4
         with:
-          ref: '0055bf3f0d40e681e7fa0e9ae1976115f5dc9497'
+          ref: '46e0eef6dde64834d9b1cf49c1d7d158e708f3c5'
           path: candidate
           persist-credentials: false
           lfs: false
@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C baseline rev-parse HEAD)" = "88ba438327df648f58b1fb0012dfd6a609b2d52c"
-          test "$(git -C candidate rev-parse HEAD)" = "0055bf3f0d40e681e7fa0e9ae1976115f5dc9497"
+          test "$(git -C candidate rev-parse HEAD)" = "46e0eef6dde64834d9b1cf49c1d7d158e708f3c5"
           test "$(node --version)" = "v22.17.0"
           node --check candidate/engine/economy.mjs
           node --check candidate/engine/sim.mjs
