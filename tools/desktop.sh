@@ -66,6 +66,7 @@ node tools/roads_test.mjs
 node tools/market_test.mjs
 node tools/market_restock_test.mjs
 node tools/units_test.mjs
+node tools/anti_infantry_defense_test.mjs
 node tools/doctrine_test.mjs
 node tools/civs_test.mjs
 node tools/projects_test.mjs
@@ -185,6 +186,7 @@ node tools/check.mjs
 60 godot --headless --audio-driver Dummy --script tools/dashboard_hotkeys_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/field_manual_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/command_card_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/defense_role_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_objectives_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors
