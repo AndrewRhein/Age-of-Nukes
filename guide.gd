@@ -1,6 +1,7 @@
 extends CanvasLayer
 # One atlas for setup, online lobbies and live matches. The graph is read only.
 const Turntable=preload("res://tech_turntable.gd")
+const Nation=preload("res://nation.gd")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const BODY=preload("res://ui/OpenSans-Regular.ttf")
 const SEMI=preload("res://ui/OpenSans-Semibold.ttf")
@@ -56,6 +57,7 @@ var page=Control.new()
 var jumps={}
 var groups=[]
 var art_cache={}
+var art_scope=[]
 var tags={}
 var built={}
 var queued={}
@@ -83,8 +85,11 @@ var drag_at=null
 var drag_scroll=0
 var theme_font=ThemeDB.fallback_font
 
+func watched_report_pending():
+ return host!=null and host.page=="game" and not host.state.is_empty() and not Nation.ready(host.deck)
+
 func live():
- if host==null or host.page!="game" or not host.state:return false
+ if host==null or host.page!="game" or not host.state or watched_report_pending():return false
  var seat=int(host.session.get("seat",-1))
  var players=host.session.get("players",[])
  if seat<0 or seat>=players.size():return false
@@ -94,7 +99,12 @@ func live():
 
 func live_context():
  if not host or host.page!="game" or not host.state:return []
- return [live(),int(host.session.get("seat",-1)),host.deck.faction,host.watch.on()]
+ return [live(),int(host.session.get("seat",-1)),host.deck.faction,host.watch.on(),watched_report_pending()]
+
+# Input or paint can run before the next process frame. Cached tags, queues
+# and sites belong only to the exact live context that populated them.
+func live_fields_ready():
+ return live() and last_live_context==live_context()
 
 func details_label(parent,font,pts,tint):
  var label=Label.new()
@@ -588,6 +598,7 @@ func release_pin():
  inspect("",null)
 
 func inspect(k,col):
+ if live_context()!=last_live_context:sync_live()
  if selected_key==k and hover_group==col:
   refresh_details()
   return
@@ -610,6 +621,7 @@ func refresh_preview():
  else:stage.clear()
 
 func _input(e):
+ if live_context()!=last_live_context:sync_live()
  if e is InputEventKey and e.pressed:
   if e.keycode==KEY_ESCAPE or e.keycode==KEY_F2:
    get_viewport().set_input_as_handled()
@@ -692,13 +704,18 @@ func draw_eras():
 
 func art(k):
  if not host:return []
+ var seat=int(host.session.seat) if live() else -1
+ var scope=[selected_nation,seat]
+ if art_scope!=scope:
+  art_scope=scope
+  art_cache.clear()
  if not art_cache.has(k):
   var d=db.types[k]
   var role=d.get("line",k)
   if not d.get("tech",false) or d.has("line"):
    var base=db.types[role]
    var key=role if db.catalog.has(role) else base.get("look",base.get("art",role))
-   var m=host.vis.model_for(key,selected_nation,host.deck.owner if live() else -1)
+   var m=host.vis.model_for(key,selected_nation,seat)
    if m and m.has("portrait"):
     art_cache[k]=host.deck.shared_tile(int(m.portrait),m.get("shared","shared"))
   if not art_cache.has(k):art_cache[k]=host.deck.art(k,selected_nation)
@@ -745,13 +762,14 @@ func draw_group(col):
    if highlight:h.draw_polyline(points,Color("fff6d1"),6.,true)
    h.draw_polyline(points,Color("98350e") if highlight else Color("594532"),3. if highlight else 1.6,true)
    h.draw_circle(Vector2(b.x,join),2.6,Color("b58034") if highlight else Color("594532"))
+ var scoped=live_fields_ready()
  for k in col.cells:
-  tile(h,k,col.cells[k],hover_group==col and k==selected_key)
+  tile(h,k,col.cells[k],hover_group==col and k==selected_key,scoped)
 
-func tile(h,k,r,hot):
+func tile(h,k,r,hot,scoped):
  var d=db.types[k]
  var shade=COLORS[category(d)]
- var state=tags.get(k,["",""])[0]
+ var state=tags.get(k,["",""])[0] if scoped else ""
  var blocked=state=="Unavailable"
  if blocked:shade=Color("676560")
  h.draw_rect(Rect2(r.position+Vector2(1,3),r.size),Color("51351a50"))
@@ -791,31 +809,36 @@ func field(key,value,tint=PALE):
 func refresh_details():
  if not db or not is_instance_valid(detail_scroll):return
  active_id=0
+ var scoped=live_fields_ready()
+ var pending=watched_report_pending()
+ var pending_note="Waiting for the followed player's report. Showing catalogue values only."
  if selected_key=="":
   locate.hide()
   field("overview",doctrine.tooltip_text if doctrine.tooltip_text!="" else "No additional national doctrine notes.")
-  field("legend","Rust · Building\nBlue · Unit\nGreen · Research\nViolet · National exclusive"+("\n✓ Complete    ◆ Locked    × Unavailable" if live() else ""))
+  field("legend","Rust · Building\nBlue · Unit\nGreen · Research\nViolet · National exclusive"+("\n✓ Complete    ◆ Locked    × Unavailable" if scoped else ""))
   for key in ["context","cost","stats","requires","desc"]:field(key,"")
+  if pending:field("context",pending_note)
   detail_footer.text="Hover a card to inspect its model"
   return
  field("overview","")
  field("legend","")
  var k=selected_key
  var d=spec(k)
- var state=tags.get(k,["",""])
+ var state=tags.get(k,["",""]) if scoped else ["",""]
  var site=k if d.get("b",false) else selected_site
- if live() and site:active_id=queued.get(k,built.get(site,0))
+ if scoped and site:active_id=queued.get(k,built.get(site,0))
  # Keep the native button focus stable on a paused or unchanged snapshot.
  locate.visible=active_id!=0 and not host.watch.on()
  var status=str(state[0])
  var availability=title(site) if site and site!=k else d.get("category","Building")
  if status:availability+=" · "+status
  else:availability+=" · Catalogue reference"
- if not live() and host and host.page=="game":availability+="\nLive status is shown only for the followed nation."
+ if pending:availability+="\n"+pending_note
+ elif not scoped and host and host.page=="game":availability+="\nLive status is shown only for the followed nation."
  if state[1]:availability+="\n"+str(state[1])
  field("context",availability,GOLD if status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
  var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
- if live():cost=host.state.get("researchPrices",{}).get(k,cost)
+ if scoped:cost=host.state.get("researchPrices",{}).get(k,cost)
  var values=[]
  for i in mini(db.res.size(),cost.size()):
   if cost[i]>0:values.append("%d %s"%[cost[i],db.res[i]])
