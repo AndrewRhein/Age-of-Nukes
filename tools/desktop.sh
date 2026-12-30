@@ -100,6 +100,7 @@ node tools/lobby_test.mjs
 node tools/room_header_test.mjs | real time
 node tools/map_seed_test.mjs
 node tools/scenario_data_test.mjs
+90 node tools/authored_setup_codec_test.mjs | ^Pass: | no errors
 node tools/scenario_local_bridge_test.mjs
 node tools/scenario_multiplayer_qa.mjs | real time
 node tools/scenario_v2_test.mjs
