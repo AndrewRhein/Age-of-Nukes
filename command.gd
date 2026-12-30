@@ -605,6 +605,7 @@ func offered(k):
 func done_share(left,k):
  return clampf(1.-left/maxf(1.,spec(k).time*10.),0.,1.)
 func blocked(k):
+ if construction_retired(k):return "No longer available for construction."
  var d=db.types[k]
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return "Local Standard Solo/Watch only."
  if g.state.locks.has(k):return g.state.locks[k]
@@ -821,13 +822,19 @@ func chrome():
    h.draw_colored_polygon([pt,pt+v*dist,pt+v.orthogonal()*8.+v*8.],tint)
    h.draw_line(pt+v*dist,pt-v.orthogonal()*8.+v*8.,tint,1.)
 
+# Retired player-facing construction choices keep their authoritative IDs
+# and art for existing saves and authored scenarios. The normal match UI
+# must not offer new placement or let a stale shortcut enter that mode.
+static func construction_retired(k)->bool:
+ return k=="fieldRepair"
+
 # Shared ordering for the worker tabs and the quick finder. Keep replacement
 # headquarters at the end of the Military tab so existing hotkeys do not shift.
 func construction_slots(category,rebuild_hq):
  var slots=[]
  for k in db.types:
   var d=db.types[k]
-  if d.get("b",false) and k!="hq" and d.category==CATEGORIES[category]:slots.append(k)
+  if d.get("b",false) and k!="hq" and not construction_retired(k) and d.category==CATEGORIES[category]:slots.append(k)
  if category==1 and rebuild_hq:slots.append("hq")
  return slots
 
@@ -2877,6 +2884,7 @@ func tree_producer(k,sites):
 
 func tree_state(k,sites,queued={}):
  var d=db.types[k]
+ if construction_retired(k):return ["Built",""] if sites.has(k) else ["Unavailable","No longer available for construction."]
  var lock=g.state.locks.get(k,"")
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return ["Unavailable","Local Standard Solo/Watch only."]
  # A later starting era can grant tier flags even on a banned unit line.
@@ -2935,7 +2943,7 @@ func tree_grid(tab):
    var list=[]
    for k in db.types:
     var d=db.types[k]
-    if d.get("b",false) and d.category==group[0] and offered(k):list.append(k)
+    if d.get("b",false) and not construction_retired(k) and d.category==group[0] and offered(k):list.append(k)
    list.sort_custom(func(a,b):return int(db.types[a].age)<int(db.types[b].age))
    cols.append({"title":group[0],"site":"","list":list,"width":group[1]})
  # Rows per band: production tabs keep a building row above the unit row.

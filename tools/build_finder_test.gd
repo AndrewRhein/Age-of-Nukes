@@ -112,22 +112,60 @@ func run():
  g.units[3]=row(3,"worker",1)
  g.units[4]=row(4,"worker",0,0)
  g.units[5]=row(5,"engineer",0)
+ g.units[6]=row(6,"fieldRepair",0) # existing authored/save-compatible row
  for id in range(10,2010):g.units[id]=row(id,"worker",(id-10)%12)
  g.selected=[2]
  g.hud.draw.connect(func():
   if g.desk.page=="build":g.desk.draw()
-  elif g.desk.finder_available():
-   g.deck.buttons.clear()
+  elif g.desk.finder_available() or g.selected==[6] or g.selected==[5] and g.deck.engineering:
+   g.deck.buttons.clear();g.deck.shortcuts.clear();g.deck.hover=[]
    g.deck.selection_rows()
    g.deck.actions())
  await draw(g)
  var find=g.deck.buttons.filter(func(item):return item[1]==["buildFinder"])
  check(find.size()==1,"No Find button in the real worker command strip")
+ # True worker and engineer menus at all supported layouts. The retired
+ # site is still a valid existing row, not a new normal construction choice.
+ for size_ in [Vector2(1024,600),Vector2(1366,768),Vector2(1920,1080)]:
+  root.size=Vector2i(size_);g.size=size_
+  for id in [2,5]:
+   g.selected=[id];g.deck.engineering=id==5;g.deck.page=3
+   await draw(g)
+   var choices=g.deck.buttons.filter(func(b):return b[1][0]=="do").map(func(b):return b[1][1])
+   check(choices.has("road") and choices.has("runway") and not choices.has("fieldRepair") and not g.deck.shortcuts.values().has("fieldRepair"),"Retired structure or lost ordinary infrastructure in real command grid: "+str([size_,id]))
+  g.selected=[6];g.deck.engineering=false;await draw(g)
+  check(g.deck.unit==g.units[6] and g.unit_name(g.units[6])==g.deck.name_for("fieldRepair") and g.deck.buttons.any(func(b):return b[1]==["do","demolition"]),"Existing Field Repair Station selection/identity/removal unavailable")
+  check(g.selected==[6] and g.sent.is_empty(),"Viewing a retired existing site changed orders or selection")
+ root.size=Vector2i(1024,600);g.size=Vector2(1024,600)
+ g.selected=[2];g.deck.page=0;g.deck.engineering=false
+ await draw(g)
+ find=g.deck.buttons.filter(func(item):return item[1]==["buildFinder"])
+ for category in 4:check(not g.deck.construction_slots(category,true).has("fieldRepair"),"Retired type in construction catalogue")
+ check(not g.deck.tree_grid(g.deck.TREE_COLUMNS.size()-1).cells.any(func(c):return c.k=="fieldRepair"),"Retired type in normal Buildings tree")
+ check(g.deck.tree_state("fieldRepair",{} )[0]=="Unavailable" and g.deck.tree_state("fieldRepair",{"fieldRepair":1})[0]=="Built","Retired tree status is false for old site")
+ check(g.db.types.fieldRepair.b and g.db.catalog.has("fieldRepair"),"Legacy source model/type was removed")
+ # Explicit stale routes: activate, public placement setter and a retained
+ # active ghost must never send a construction packet for the retired ID.
+ g.deck.activate("fieldRepair",false)
+ check(g.place=="" and g.sent.is_empty(),"Stale command card entered retired placement")
+ g.set_place("fieldRepair")
+ check(g.place=="" and g.sent.is_empty(),"Direct placement setter entered retired mode")
+ g.place="fieldRepair"
+ g.place_build(Vector2(100,100),true)
+ check(g.place=="" and g.sent.is_empty(),"Stale retained ghost sent a retired construction order")
  if find:click(find[0][0].get_center())
  await draw(g)
  check(g.desk.page=="build" and g.desk.finder_entry.has_focus(),"Find did not focus native search")
  var all=kinds(g)
- check(all.has("mine") and all.has("road") and all.has("townCenter") and not all.has("hq"),"Wrong catalog or live HQ shown as rebuild")
+ check(all.has("mine") and all.has("road") and all.has("townCenter") and not all.has("hq") and not all.has("fieldRepair"),"Wrong catalog, retired Field Repair Station, or live HQ shown as rebuild")
+ for query in ["field repair station","fieldRepair"]:
+  set_query(g,query)
+  await draw(g)
+  check(kinds(g).is_empty(),"Retired building located through finder")
+  g.desk.pick_finder("fieldRepair")
+  check(g.desk.page=="build" and g.place=="" and g.sent.is_empty(),"Stale finder selected retired construction")
+ set_query(g,"")
+ await draw(g)
  var rect=g.desk.finder_rect()
  check(Rect2(Vector2(0,32),Vector2(g.size.x,g.size.y-g.panel_y-32)).encloses(rect),"Finder overlaps compact HUD")
  check(rect.encloses(Rect2(g.desk.finder_entry.position,g.desk.finder_entry.size)),"Search box is outside the finder")
@@ -244,7 +282,7 @@ func run():
  await draw(g)
  check(g.desk.page=="" and g.desk.finder_entry==null,"Modal did not close after becoming spectator")
  check(g.sent.is_empty(),"Unintended final bridge requests")
- if not failures:print("Pass: construction finder native input, compact 12-seat UI, offered/locked costs, stale selection, modal privacy, guide search, ordinary placement and road drag")
+ if not failures:print("Pass: construction finder native input, compact 12-seat UI, retired station absent at three sizes, existing selection intact, stale construction blocked, ordinary placement and road drag")
  g.queue_free()
  await process_frame
  quit(1 if failures else 0)

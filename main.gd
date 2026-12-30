@@ -3482,6 +3482,9 @@ func housing_centers(site):
   for col in cols:spots.append(anchor+Vector2(signf(diff.x)*pitch*col,signf(diff.y)*pitch*row))
  return spots
 func place_build(site,queued):
+ if preload("res://command.gd").construction_retired(place):
+  set_place("")
+  return
  # The event's Shift state owns both repeat mode and the queued order.
  # An extra tap on the same snapped footprint cannot buy a second site.
  var target=place_turn if can_turn(place) else pipe_start
@@ -3516,7 +3519,7 @@ func turn_place():
  place_turn=(place_turn+1)%4
  reset_preview()
 func set_place(k):
- if watch.on():k=""
+ if watch.on() or preload("res://command.gd").construction_retired(k):k=""
  intent=""
  choosing_rally=false
  pipe_start=0
