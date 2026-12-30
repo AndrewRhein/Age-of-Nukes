@@ -118,6 +118,7 @@ node tools/dome_surge_test.mjs
 node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
+90 node tools/ai_civilian_study_threshold_test.mjs | ^Pass: | no errors
 node tools/economic_personality_test.mjs
 node tools/civilian_continuity_test.mjs
 node tools/civilian_depots_test.mjs
