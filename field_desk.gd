@@ -723,7 +723,7 @@ func needs_panel():
  if info.capacity_known:
   if info.full:
    cap_text="%d/%d occupied · %s"%[info.used,info.cap,"match cap" if info.match_cap else "%d housing project%s"%[info.housing,"" if info.housing==1 else "s"] if info.housing else "housing full"]
-   if info.population:cap_text+=" · %d repeat site%s waiting"%[info.population,"" if info.population==1 else "s"]
+   if g.session.get("civicReview",false) and info.population:cap_text+=" · %d repeat site%s waiting"%[info.population,"" if info.population==1 else "s"]
    cap_action="Workforce" if info.match_cap else "Locate housing" if info.housing else "Select builder" if info.workers else ""
   else:cap_text="%d slots free (%d/%d occupied)"%[maxi(0,info.cap-info.used),info.used,info.cap]
  var supplies="%d site%s waiting for supplies"%[info.supplies,"" if info.supplies==1 else "s"] if info.supplies else "No reported shortage"
@@ -732,8 +732,8 @@ func needs_panel():
   ["capacity","Housing / population",cap_text,cap_action,info.full],
   ["idle","Idle workers","%d waiting for orders"%info.idle if info.idle else "No idle field workers","Select idle" if info.idle else "",info.idle>0],
   ["blocked","Blocked worker routes","%d worker%s need%s a route"%[info.blocked,"" if info.blocked==1 else "s","s" if info.blocked==1 else ""] if info.blocked else "No blocked field workers","Locate next" if info.blocked else "",info.blocked>0],
-  ["exit","Worker production exits","%d government site%s blocked"%[info.exit,"" if info.exit==1 else "s"] if info.exit else "No blocked worker exits","Locate site" if info.exit else "",info.exit>0],
-  ["supplies","Repeat worker supplies",supplies,"Locate site" if info.supplies else "",info.supplies>0]]
+  ["exit","Worker production exits","%d government site%s blocked"%[info.exit,"" if info.exit==1 else "s"] if info.exit else "No blocked worker exits","Locate site" if info.exit else "",info.exit>0]]
+ if g.session.get("civicReview",false):rows.append(["supplies","Repeat worker supplies",supplies,"Locate site" if info.supplies else "",info.supplies>0])
  for j in rows.size():
   var row=rows[j]
   var yy=y+82+j*47
@@ -1300,12 +1300,9 @@ func manual_sections()->Array:
    ["RESEARCH GUIDE","Open F2, then Research guide. Search names, sites, effects and live status with Ctrl+F; filter by program and availability. Select a row for current prerequisites, affordability, progress, effects and related research links. Locate only selects the existing research site. In Standard Solo/Watch, Municipal Works improves eligible civilian construction and repairs through paid University studies; Freight Logistics improves subsequent genuine road/sea freight pickups through paid Market/Naval Yard studies."],
    ["ECONOMY NEEDS",(Hotkeys.label(g,"needs")+", " if Hotkeys.bound(g,"needs") else "")+"Shift-click Population or open Needs from the workforce dashboard to inspect idle workers, housing, blocked routes and actual worker recruitment issues. The indicator is optional."],
    ["WORKFORCE","Use %s or Ctrl-click population to inspect worker groups. Select or Locate a category; neither sends an order."%Hotkeys.label(g,"workforce")],
-   ["REPEAT WORKERS","A completed headquarters or town center can repeat normal-cost workers to a total target of 10, 25, 50 or 100, including queued jobs. Off stops new orders; paid jobs remain."],
    ["MARKET","Auto sell retains a chosen amount; Auto buy tops up a shortfall. Keep Money reserves a cash floor. Both are optional, and trades use the live market price."],
    ["OIL & TRADE","Drag pipes from pump to refinery. Link markets with roads and send a trade truck to the other market; cargo vessels trade between ports."],
    ["FREIGHT",(Hotkeys.label(g,"freight")+" opens your private freight routes." if Hotkeys.bound(g,"freight") else "Use Freight in this manual tab to open your private routes.")+" Select, locate or return to a route’s home terminal without issuing movement orders."],
-   ["DEPOT ANNEX","In Standard Solo, each completed barn, lumberyard or mining camp can add one permanent extra delivery resource. Choose the annex, pay its installation, then workers may use the reachable camp normally."],
-   ["CIVIC SERVICES","Use civic credits for relief, settlers or renewal. Town centers can install a housing or Exchange wing; choose a service in that building's panel."],
    ["POWERBOOK","In Standard Solo, open Powerbook beneath the match objective. Genuine raw worker deliveries earn Influence. Unlock powers permanently, then cast on game-time cooldowns. Advanced match settings offer Expanded Powerbook for every seat in Standard Solo/Watch; Watch is read-only."]]},
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],
