@@ -5,10 +5,49 @@ import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {resolve,join} from 'node:path'
+import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {deserialize} from 'node:v8'
+import {isDeepStrictEqual} from 'node:util'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 const source=resolve(process.argv[2]||'.'),engine=join(source,'engine')
 const load=name=>import(pathToFileURL(join(engine,name)).href)
 const hash=v=>createHash('sha256').update(v instanceof Uint8Array?v:JSON.stringify(v)).digest('hex')
+// Canonical ordered graph traversal, including alias/back references,
+// array holes/key order, ordered Map/Set, typed-array bytes and exact scalars.
+// The raw V8 byte stream is reported independently, never mistaken for
+// logical World graph identity if packing representations can differ.
+function orderedGraphDigest(root){
+ const h=createHash('sha256'),seen=new Map()
+ const token=(tag,v='')=>{const b=Buffer.from(String(v));h.update(tag+':'+b.length+':');h.update(b)}
+ const walk=v=>{
+  if(v===null){token('null');return}
+  const t=typeof v
+  if(t!=='object'){
+   if(t==='number')token(t,Object.is(v,-0)?'-0':String(v))
+   else if(t==='undefined')token(t)
+   else if(t==='string'||t==='boolean'||t==='bigint')token(t,v)
+   else throw Error('unexpected serialized primitive '+t)
+   return
+  }
+  if(seen.has(v)){token('ref',seen.get(v));return}
+  const id=seen.size;seen.set(v,id);token('object-id',id)
+  if(ArrayBuffer.isView(v)){
+   token('view',v.constructor.name);token('byte-length',v.byteLength)
+   token('length',v.length??'data-view')
+   const bytes=Buffer.from(v.buffer,v.byteOffset,v.byteLength);h.update(bytes);return
+  }
+  if(v instanceof ArrayBuffer){token('array-buffer',v.byteLength);h.update(Buffer.from(v));return}
+  if(v instanceof Date){token('date',v.getTime());return}
+  if(v instanceof Map){token('map',v.size);for(const [k,x] of v){walk(k);walk(x)}return}
+  if(v instanceof Set){token('set',v.size);for(const x of v)walk(x);return}
+  if(Array.isArray(v))token('array-length',v.length)
+  else token('prototype',Object.getPrototypeOf(v)?.constructor?.name??'null')
+  const keys=Object.keys(v);token('keys',keys.length)
+  for(const key of keys){token('key',key);walk(v[key])}
+ }
+ walk(root);return h.digest('hex')
+}
 const stats=a=>{
  if(!a.length)return null
  const s=[...a].sort((x,y)=>x-y),n=s.length,r=x=>+x.toFixed(4)
@@ -17,21 +56,35 @@ const stats=a=>{
 if(process.argv[3]!=='child'){
  assert.equal(process.env.CIVS,'none');assert.equal(process.version,'v22.17.0')
  for(const [seats,size,count] of [[2,'small',30],[12,'colossal',2000]]){
-  const result=[]
-  for(const mode of ['measure','control']){
-   const p=spawnSync(process.execPath,[fileURLToPath(import.meta.url),source,'child',String(seats),size,String(count),mode],{env:process.env,encoding:'utf8',maxBuffer:32*1024*1024,timeout:180000})
-   if(p.status!==0){console.log(p.stdout,p.stderr);throw Error('independent '+mode+' process failed: '+p.status+' '+p.signal)}
-   const line=p.stdout.trim().split('\n').findLast(s=>s.startsWith('{"result":'))
-   assert(line,'independent result missing');result.push(JSON.parse(line).result)
-  }
-  const [m,c]=result
-  assert.deepEqual(m.parity,c.parity,'independent process exact route/order/complete serialized graphs diverged')
-  console.log(JSON.stringify({fixture:'actual peaceful generated civilian route and path cache, independent process control',seats,size,count,node:process.version,parity:m.parity,metrics:m.metrics,proof:'independent process exact graph/route ordered digests and worker state every phase; isolated route/movement CPU observations, NOT FPS'}))
+  const dir=mkdtempSync(join(tmpdir(),'aon-civilian-nav-')),result=[]
+  try{
+   for(const mode of ['measure','control']){
+    const p=spawnSync(process.execPath,[fileURLToPath(import.meta.url),source,'child',String(seats),size,String(count),mode,dir],{env:process.env,encoding:'utf8',maxBuffer:32*1024*1024,timeout:180000})
+    if(p.status!==0){console.log(p.stdout,p.stderr);throw Error('independent '+mode+' process failed: '+p.status+' '+p.signal)}
+    const line=p.stdout.trim().split('\n').findLast(s=>s.startsWith('{"result":'))
+    assert(line,'independent result missing');result.push(JSON.parse(line).result)
+   }
+   const [m,c]=result
+   const normalize=x=>({...x,graphs:x.graphs.map(({rawGraphHash,...g})=>g)})
+   assert.deepEqual(normalize(m.parity),normalize(c.parity),'independent ordered route/order/state summaries diverged')
+   const savedGraphs=[]
+   for(let j=0;j<m.parity.graphs.length;j++){
+    const a=readFileSync(join(dir,'measure-'+j+'.bin')),b=readFileSync(join(dir,'control-'+j+'.bin'))
+    const da=deserialize(a),db=deserialize(b),label=m.parity.graphs[j].label
+    const orderedA=orderedGraphDigest(da),orderedB=orderedGraphDigest(db)
+    const deep=isDeepStrictEqual(da,db),ordered=orderedA===orderedB
+    if(!deep||!ordered)console.log(JSON.stringify({failedCompleteSavedGraph:label,deep,ordered,orderedA,orderedB,rawA:hash(a),rawB:hash(b)}))
+    assert(deep&&ordered,'actual independent complete deserialized ordered/alias World graph mismatch: '+label)
+    assert.equal(hash(a),m.parity.graphs[j].rawGraphHash);assert.equal(hash(b),c.parity.graphs[j].rawGraphHash)
+    savedGraphs.push({label,orderedGraphDigest:orderedA,strictDeepGraph:true,strictOrderedAliasGraph:true,rawBytesEqual:a.equals(b),rawMeasureHash:hash(a),rawControlHash:hash(b)})
+   }
+   console.log(JSON.stringify({fixture:'actual peaceful generated civilian route and path cache, independent process control',seats,size,count,node:process.version,parity:normalize(m.parity),savedGraphs,metrics:m.metrics,proof:'independent process strict complete deserialized graph equality AND ordered alias/map/set/typed traversal; raw V8 byte equality reported separately; isolated route/movement CPU observations, NOT FPS'}))
+  }finally{rmSync(dir,{recursive:true,force:true})}
  }
  console.log('PASS actual civilian navigation ordered route and complete serialized World graph independent process parity')
  process.exit(0)
 }
-const seats=Number(process.argv[4]),size=process.argv[5],count=Number(process.argv[6]),timed=process.argv[7]==='measure'
+const seats=Number(process.argv[4]),size=process.argv[5],count=Number(process.argv[6]),mode=process.argv[7],timed=mode==='measure',saveDir=process.argv[8]
 const {World,cell}=await load('sim.mjs')
 const {encode}=await load('save.mjs')
 const {deliver}=await load('economy.mjs')
@@ -146,7 +199,8 @@ World.prototype.moveTo=function(u,o,range=.47){
  return result
 }
 const phaseGraph=label=>{
- const result={label,tick:w.tick,layout:w.layout,graphs:hash(encode(w)),ordered:hash(workers.map(u=>[u.id,u.i,u.job,u.source??null,u.target??null,u.resource??null,u.cargo??null,u.carry??null,u.x,u.y,u.dest??null,u.path??null,u.routeId??null,u.repath??null,u.retryAt??null,u.fallback??null,u.task??null])),routeCount,outerCount,moveCount,regionKeys:Object.keys(w.regions||{}).sort()}
+ const bytes=encode(w);writeFileSync(join(saveDir,mode+'-'+graphs.length+'.bin'),bytes)
+ const result={label,tick:w.tick,layout:w.layout,rawGraphHash:hash(bytes),ordered:hash(workers.map(u=>[u.id,u.i,u.job,u.source??null,u.target??null,u.resource??null,u.cargo??null,u.carry??null,u.x,u.y,u.dest??null,u.path??null,u.routeId??null,u.repath??null,u.retryAt??null,u.fallback??null,u.task??null])),routeCount,outerCount,moveCount,regionKeys:Object.keys(w.regions||{}).sort()}
  graphs.push(result)
 }
 const openNear=(u,x,y,radius=12)=>{
