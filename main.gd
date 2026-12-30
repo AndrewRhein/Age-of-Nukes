@@ -3008,6 +3008,7 @@ func request(action,args={}):
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
  squad_edges.clear()
+ squad_reach.clear()
  visible_squads=null
  var return_to_editor=can_return_to_scenario_editor()
  results_tab=-1
@@ -3725,6 +3726,13 @@ func camera_target(u):
  return at(shape[0]+Vector2.DOWN*minf(room,(ground.y-shape[0].y)*.5))
 
 func center_on(u):
+ if squad_of(u) and selected.has(int(u[0])):
+  var points:=selected_squad_points()
+  if not points.is_empty():
+   var center:=Vector2.ZERO
+   for pt in points:center+=pt
+   center_at(center/points.size())
+   return
  center_at(camera_target(u))
 func center_at(pt):
  watch.manual()
@@ -4564,6 +4572,83 @@ func squad_outline(hull:PackedVector2Array,feet:PackedVector2Array,radius:float)
  edge.append(hull[-1])
  return edge
 
+# Match the single card in the panel. Never combine a mixed selection
+# or let an inspected enemy contribute sight or attack information.
+func selected_squad_points()->PackedVector2Array:
+ var points:=PackedVector2Array()
+ if selected.size()<2 or not session.has("seat"):return points
+ var first=one()
+ if not first or not own(first) or not squad_of(first):return points
+ var sq=squad_of(first)
+ for id in selected:
+  var u=units.get(id)
+  if not u or squad_of(u)!=sq or not own(u):return PackedVector2Array()
+  points.append(Vector2(u[3],u[4]))
+ return points
+
+# A nearby soldier covers an interval of this soldier's range circle.
+# Draw just the gaps between covered intervals, including across angle 0.
+# This leaves genuine gaps open when a formation splits around a barrier.
+func squad_range_arcs(points:PackedVector2Array,radius:float)->Array[Vector4]:
+ var arcs:Array[Vector4]=[]
+ if radius<=0.:return arcs
+ for i in points.size():
+  var p:=points[i]
+  var covered:Array[Vector2]=[]
+  var duplicate:=false
+  for j in points.size():
+   if i==j:continue
+   var delta:=points[j]-p
+   if delta==Vector2.ZERO:
+    if j<i:
+     duplicate=true
+     break
+    continue
+   var distance:=delta.length()
+   if distance>=2.*radius:continue
+   var half_angle:=acos(distance/(2.*radius))
+   var start:=fposmod(delta.angle()-half_angle,TAU)
+   var end:=start+2.*half_angle
+   covered.append(Vector2(start,minf(end,TAU)))
+   if end>TAU:covered.append(Vector2(0.,end-TAU))
+  if duplicate:continue
+  covered.sort_custom(func(a,b):return a.x<b.x)
+  var cursor:=0.
+  for span in covered:
+   if span.x>cursor+.00001:arcs.append(Vector4(p.x,p.y,cursor,span.x))
+   cursor=maxf(cursor,span.y)
+  if cursor<TAU-.00001:arcs.append(Vector4(p.x,p.y,cursor,TAU))
+ return arcs
+
+# Cache world angles so panning and zooming only reproject the arcs.
+var squad_reach={}
+func squad_range_overlay():
+ if not show_vision:return {}
+ var points:=selected_squad_points()
+ if points.is_empty():return {}
+ var u=one()
+ var sight=float(u[27])
+ var reach=float(deck.spec(u[1],int(session.players[int(u[2])].civ)).range)
+ if not squad_reach or squad_reach.points!=points or squad_reach.sight!=sight or squad_reach.reach!=reach:
+  squad_reach={"points":points,"sight":sight,"reach":reach,
+   "white":squad_range_arcs(points,sight),"gold":squad_range_arcs(points,reach)}
+ return squad_reach
+
+func draw_squad_arcs(arcs,radius,tint,width):
+ for arc in arcs:
+  # screen() rotates the ground by 45 degrees before halving Y.
+  var center=screen(Vector2(arc.x,arc.y))*Vector2(1,2)
+  var samples=1+ceili((arc.w-arc.z)*128./TAU)
+  hud.draw_arc(center,28.284*zoom*radius,arc.z+PI/4.,arc.w+PI/4.,samples,tint,width,true)
+
+func draw_squad_ranges():
+ var overlay=squad_range_overlay()
+ if not overlay:return
+ hud.draw_set_transform(Vector2.ZERO,0,Vector2(1,.5))
+ draw_squad_arcs(overlay.white,overlay.sight,Color("ecf4e696"),1.35)
+ draw_squad_arcs(overlay.gold,overlay.reach,Color("ffcf7396"),1.45)
+ hud.draw_set_transform(Vector2.ZERO)
+
 func draw_squad_floor():
  for edge in squad_rings():
   if edge.size()<3:continue
@@ -4660,6 +4745,7 @@ func paint():
    if on_screen(v,30):
     diamond(v,Vector2.ONE,tint)
     caption("×",screen(v)+Vector2(-7,6),21,tint)
+ draw_squad_ranges()
  # Avoid scanning the entire army once per visible rig. Small selections
  # and nearly empty views are cheaper to check directly.
  var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected

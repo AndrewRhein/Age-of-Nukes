@@ -19,7 +19,6 @@ class Field extends "res://main.gd":
  func pick(p):return int(p.x)
  func band(u):return [Vector2(u[3],u[4]),0.]
  func center_at(pt):focus=pt
- func center_on(u):focus=Vector2(u[3],u[4])
  func soldier(id,sq,x,seat=0):
   var u=[id,"rifle",seat,x,10.,0.,0.,80,86,0,0.,0,false,false,0,"idle",-1,[],[]]
   u.resize(37)
@@ -69,6 +68,56 @@ func check_outline(g,feet):
   if absf(expected-actual)>.01:
    check(false,"Perimeter misses a foot at zoom "+str(g.zoom)+" by "+str(absf(expected-actual))+" pixels")
    return
+
+# Compare exposed angles against the actual union of all weapon circles.
+# Sample between arc endpoints to avoid tangent-point ambiguity.
+func check_arcs(g,points:PackedVector2Array,radius:float):
+ var arcs=g.squad_range_arcs(points,radius)
+ for i in points.size():
+  var p=points[i]
+  for j in 96:
+   var angle=(j+.37)*TAU/96.
+   var sample=p+Vector2.from_angle(angle)*radius
+   var exposed=true
+   for other in points:
+    if sample.distance_to(other)<radius-.00001:exposed=false
+   var strokes=0
+   for arc in arcs:
+    if Vector2(arc.x,arc.y)==p and angle>arc.z and angle<arc.w:strokes+=1
+   if strokes!=int(exposed):
+    check(false,"Incorrect squad range boundary at "+str(sample))
+    return
+
+func check_reach(g):
+ var overlay=g.squad_range_overlay()
+ check(overlay.sight==12 and overlay.reach==g.deck.spec("rifle",0).range,"Squad ignored snapshot sight or weapon range")
+ check(overlay.white and overlay.gold,"Missing squad sight or range arcs")
+ var original=g.focus
+ g.focus+=Vector2(.5,-1.)
+ g.zoom=2.
+ check(is_same(overlay,g.squad_range_overlay()),"Camera change rebuilt world arcs")
+ g.zoom=1.
+ g.focus=original
+ g.deck.activate("vision",false)
+ check(g.squad_range_overlay().is_empty(),"Sight toggle left squad ranges visible")
+ g.deck.activate("vision",false)
+ for id in g.selected:g.units[id][27]=14
+ var upgraded=g.squad_range_overlay()
+ check(upgraded.sight==14 and upgraded.white!=overlay.white and upgraded.gold==overlay.gold,"Sight update did not preserve weapon reach")
+ for id in g.selected:g.units[id][27]=12
+ var saved=g.selected
+ for ids in [[1],[1,3],[1,6],[1,7]]:
+  g.selected=ids
+  check(g.squad_range_overlay().is_empty(),"Squad overlay shown for individual, mixed or rival selection")
+ g.selected=saved
+ var line=PackedVector2Array([Vector2.ZERO,Vector2(2,0),Vector2(14,0)])
+ check_arcs(g,line,4.3)
+ line.append(Vector2.ZERO)
+ check(g.squad_range_arcs(line,4.3)==g.squad_range_arcs(line.slice(0,3),4.3),"Coincident riflemen doubled the overlay")
+ var block=PackedVector2Array()
+ for i in 15:block.append(Vector2(i%5,floori(i/5.))*.76)
+ check_arcs(g,block,4.3)
+ check_arcs(g,block,12.)
 
 func check_crossing(g):
  var saved=g.selected
@@ -196,6 +245,7 @@ func run():
  g.zoom=1.
  g.deck.x1=680.
  g.hud.draw.connect(func():
+  g.draw_squad_ranges()
   g.deck.buttons.clear()
   if g.deck.group.size()==1:g.deck.single(g.deck.unit)
   elif g.deck.group:g.deck.formation())
@@ -250,6 +300,8 @@ func run():
  check(g.selected==[3,4],"Portrait selected a lone soldier")
  g.deck.focus_id(1)
  check(g.selected==[1,2],"Centering broke the squad")
+ check(g.focus.is_equal_approx(Vector2(11,10)),"Squad portrait centered an individual soldier")
+ check_reach(g)
  g.choose(Vector2(1,0),true)
  check(g.selected==[1,2,3,5,4],"Double-click left an off-screen soldier behind")
  g.selected.append(7)
@@ -262,6 +314,7 @@ func run():
  var late=g.soldier(9,7,13.)
  g.whole_squads({9:late})
  check(g.selected==[2,8,9],"A late arrival missed the selection")
+ check(g.squad_range_overlay().points==PackedVector2Array([Vector2(12,10),Vector2(12.5,10),Vector2(13,10)]),"Range retained a casualty or missed a replacement")
  # A double tap centers on everyone deployed, including late arrivals.
  g.last_group_key=KEY_1
  g.last_group_at=Time.get_ticks_msec()
@@ -317,5 +370,5 @@ func run():
  check(not g.intent,"Hero power rearmed while cooling down")
  g.hud.free()
  g.free()
- if not failures:print("Pass: squad clicks, box, orders, roster, bridge contours, groups, casualties and arrivals")
+ if not failures:print("Pass: squad clicks, box, orders, roster, squad ranges and camera, bridge contours, groups, casualties and arrivals")
  quit(int(failures>0))
