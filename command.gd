@@ -513,7 +513,8 @@ func site_district(u):
  return u[34].get("district",{}) if u and u[1]=="townCenter" and u.size()>34 and u[34] is Dictionary else {}
 
 func civic_review():
- return g.session.get("civicReview",false)
+ var session=g.get("session")
+ return session is Dictionary and session.get("civicReview",false)
 
 func site_annex(u):
  if not civic_review():return {}
