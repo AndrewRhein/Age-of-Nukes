@@ -22,7 +22,7 @@ jobs:
       - name: Checkout exact fog transport draft
         uses: actions/checkout@v4
         with:
-          ref: '2324a36e7d7000ff2a385e9a0a01737c2988f671'
+          ref: 'd39b9661a487826052fffeb6167cc68182b2a4e3'
           path: candidate
           persist-credentials: false
           lfs: false
@@ -35,8 +35,8 @@ jobs:
           set -euo pipefail
           test "$(git -C baseline rev-parse HEAD)" = "c0706d83aa10740b5d8bf12770419c937783e893"
           test "$(git -C baseline rev-parse HEAD^{tree})" = "8cd386e24d7a1137bc1b77d5a3ab269030de0d6f"
-          test "$(git -C candidate rev-parse HEAD)" = "2324a36e7d7000ff2a385e9a0a01737c2988f671"
-          test "$(git -C candidate rev-parse HEAD^{tree})" = "19b8c7c95829008e5e31cd415dc259d7c667dd0a"
+          test "$(git -C candidate rev-parse HEAD)" = "d39b9661a487826052fffeb6167cc68182b2a4e3"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "91544413116cfe15e62c2f82314a8bbfac559068"
           test "$(node --version)" = "v22.17.0"
           node --check candidate/engine/bridge.mjs
           node --check candidate/engine/fog_transport.mjs
