@@ -11,10 +11,10 @@ import {World} from '../engine/sim.mjs'
 import {canonicalScenario,scenarioRoom,BUILTIN_KEYS} from '../engine/scenario_data.mjs'
 const out=resolve(process.argv[2]||'.minimap-fixtures')
 mkdirSync(out,{recursive:true})
-function authored(count,size,workers){
+function authored(count,size,workers,reveal=2){
  const s={format:'age-of-nukes-scenario',version:2,name:'Civilian overview benchmark',description:'Generated city overview fixture',tags:['qa'],
   template:{map:'heartland',size,seed:42,kind:'generated',opening:'minimal',fairStarts:false},
-  rules:{level:0,resources:1,era:0,pop:500,victory:'conquest',minutes:30,reveal:2,speed:1},
+  rules:{level:0,resources:1,era:0,pop:500,victory:'conquest',minutes:30,reveal,speed:1},
   seats:Array.from({length:count},(_,i)=>({civ:'builtin:'+BUILTIN_KEYS[i%BUILTIN_KEYS.length],team:i%2+1,color:i,bot:i>1,stock:null,era:null,start:null})),
   terrain:[],resources:[],removals:[],sites:[],units:[],triggers:null}
  const w=new World(scenarioRoom(s,{watch:true})),occupied=new Set(w.wild.map(o=>Math.floor(o.x)+Math.floor(o.y)*w.n))
@@ -46,8 +46,8 @@ function authored(count,size,workers){
  assert.equal(check.owned.filter(x=>x.k==='worker').length,workers)
  return canonical
 }
-async function sample(count,size,workers){
- const scenario=authored(count,size,workers)
+async function sample(count,size,workers,watch=true,name=size){
+ const scenario=authored(count,size,workers,watch?2:0)
  const server=createServer().listen(0,'127.0.0.1');await once(server,'listening')
  const child=spawn(process.execPath,['engine/bridge.mjs',String(server.address().port),'overview-fixture',out],{stdio:'inherit'})
  const timer=setTimeout(()=>child.kill(),60000)
@@ -55,12 +55,22 @@ async function sample(count,size,workers){
   const [socket]=await once(server,'connection'),it=createInterface({input:socket})[Symbol.asyncIterator]()
   async function read(check){for(;;){const q=await it.next();if(q.done)throw Error('Bridge closed');const p=JSON.parse(q.value);if(p.error&&!p.scenario_result)throw Error(p.error);if(check(p))return p}}
   await read(p=>p.token==='overview-fixture')
-  const delta=process.env.AON_QA_DELTA_FIXTURE==='1'
+  const delta=watch&&process.env.AON_QA_DELTA_FIXTURE==='1'
   if(delta)for(const op of ['changes','reuse-fog'])socket.write(JSON.stringify({op})+'\n')
-  socket.write(JSON.stringify({op:'scenario_play',scenario,watch:true,seat:0,requestId:1})+'\n')
+  socket.write(JSON.stringify({op:'scenario_play',scenario,watch,seat:0,requestId:1})+'\n')
   const init=await read(p=>p.init),news=await read(p=>p.units)
-  assert.equal(init.players.length,count);assert.equal(news.units.filter(u=>u[1]==='worker').length,workers)
-  const file=resolve(out,size+'.json')
+  assert.equal(init.players.length,count)
+  if(watch)assert.equal(news.units.filter(u=>u[1]==='worker').length,workers)
+  else{
+   // The actual normal, fogged client receives only public score pairs;
+   // no observer board or invented scores from visible worker counts.
+   assert.equal(init.watch,false)
+   assert(!news.board&&!Buffer.from(news.fog,'base64').every(v=>v===255))
+   assert.equal(news.playerScores.length,count)
+   assert.deepEqual(news.scores,news.playerScores[0])
+   for(const pair of news.playerScores){assert.equal(pair.length,2);assert(pair.every(Number.isFinite))}
+  }
+  const file=resolve(out,name+'.json')
   const deltas=[]
   if(delta){
    assert.equal(news.full,true,'ordinary delta stream begins with complete rows')
@@ -78,3 +88,5 @@ async function sample(count,size,workers){
 }
 await sample(2,'small',30)
 await sample(12,'colossal',2000)
+
+if(process.env.AON_QA_SCORE_PRIVACY==='1')await sample(12,'small',12,false,'score-privacy')

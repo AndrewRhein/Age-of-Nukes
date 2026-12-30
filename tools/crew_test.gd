@@ -23,6 +23,7 @@ class MapInk:
 
 class MapGame extends "res://main.gd":
  var destinations=[]
+ func save_profile():pass # Native input fixture must not modify a real profile.
  func move_camera():update_scene=true
  func order(pt,_id):destinations.append(pt)
  func click_map(pt,button=MOUSE_BUTTON_LEFT,down=true):

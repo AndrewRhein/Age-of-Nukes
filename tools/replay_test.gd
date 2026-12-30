@@ -840,13 +840,17 @@ func check_wonder_labels(game,viewport):
  game.session.watch=true
  game.state.board=[]
  game.state.wonder.sites=[]
+ var prior_players=game.session.players
+ game.session.players=[]
+ game.state.playerScores=[]
  for i in game.MAX_SEATS:
   game.vis.palette.append(Color.from_hsv(i/12.,1.,1.))
   game.state.board.append([])
+  game.session.players.append({"name":"Seat %d"%[i+1]})
+  game.state.playerScores.append([100+i,200+i])
   var ready=1800+10*i
   game.state.wonder.sites.append({"i":i,"x":70+4*(i%4),"y":70+4*floori(i/4.),"ready":ready,"end":ready+3000})
  game.state.dispatch=[{},{},{},{}]
- game.state.playerScores=game.state.board
  var alerts=Rect2(game.size.x-299,79,287,121)
  for observer in [false,true]:
   game.session.watch=observer
@@ -874,6 +878,7 @@ func check_wonder_labels(game,viewport):
       if r.intersects(canvas.plates[j]):return false
  game.state.erase("dispatch")
  game.state.erase("playerScores")
+ game.session.players=prior_players
  # A centered University stays legible even with the roof off the top.
  game.focus=Vector2(70,70)
  game.state.wonder.sites.resize(1)
