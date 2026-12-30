@@ -18,6 +18,7 @@ import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
 import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} from './civilian_continuity.mjs'
 import {regions} from './regions.mjs'
 import {finiteFarms,exhaustedField} from './finite_farms.mjs'
+import {unifiedRoads,infrastructureQuote} from './infrastructure.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -669,9 +670,12 @@ function expand(w,p,m,s){
 }
 
 // ---- Trade ----------------------------------------------------------------
+// A failed original dry lot search can spend a few typed mixed quotes,
+// but never launch hundreds of extra corridor searches per planner pulse.
+const MIXED_LOT_QUOTES=8
 // Two markets a good distance apart, a road between them and a column of
 // trucks. The far end sits in another town, or out behind the city.
-function freight(w,p,m,s){
+export function freight(w,p,m,s){
  if(w.islands)return seaFreight(w,p,m,s)
  const merchant=m.economy===MERCHANT
  if(!p.era||s.workers.length<(merchant?20:24)||s.age<4||m.hold===types.ind.cost)return
@@ -690,7 +694,9 @@ function freight(w,p,m,s){
  const home=m.towns[0]
  // The market the city already has is as good an end as any.
  if(b&&!t.a){
-  a=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b)).find(v=>roadway(w,p,v,b))
+  const partners=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b))
+  a=partners.find(v=>roadway(w,p,v,b))
+  if(!a&&mixedFreightAllowed(w,p))a=partners.find(v=>mixedRoadway(w,p,v,b))
   if(a)t.a=a.id
  }
  if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'market',m.hold)))return
@@ -716,7 +722,15 @@ function freight(w,p,m,s){
   // Work down the list over successive tries, so a few blocked favourites
   // can't keep the road from ever being built.
   const ranked=spots.sort((x,y)=>y.v-x.v),from5=((t.tries=(t.tries||0)+1)-1)%4*5
-  for(const {at} of ranked.slice(from5,from5+5))if((t.b=place(at,0,9,{tries:24,ok})))break
+  const shortlist=ranked.slice(from5,from5+5)
+  for(const {at} of shortlist)if((t.b=place(at,0,9,{tries:24,ok})))break
+  // Try the exact old market search first; only a failed dry search may
+  // consider a mixed alternative in the explicit local bot scope.
+  if(!t.b&&ok&&mixedFreightAllowed(w,p)){
+   let left=MIXED_LOT_QUOTES
+   const mixedOk=spot=>from.some(v=>left>0&&(--left,mixedRoadway(w,p,v,spot)))
+   for(const {at} of shortlist){if(!left||(t.b=place(at,0,9,{tries:24,ok:mixedOk})))break}
+  }
   if(t.b)t.tries=0
   // Walled in: next time start from a market somewhere else.
   if(!t.b&&a)t.a=0
@@ -726,7 +740,12 @@ function freight(w,p,m,s){
  if(!t.a){
   const dir=Math.atan2(b.y-home.y,b.x-home.x)
   t.wait=w.tick+100
-  t.a=place(home,9,Math.max(14,Math.min(34,gap(home,b)-23)),{dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home),ok:v=>!!roadway(w,p,v,b)})
+  const hi=Math.max(14,Math.min(34,gap(home,b)-23)),options={dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home)}
+  t.a=place(home,9,hi,{...options,ok:v=>!!roadway(w,p,v,b)})
+  if(!t.a&&mixedFreightAllowed(w,p)){
+   let left=MIXED_LOT_QUOTES
+   t.a=place(home,9,hi,{...options,ok:v=>left>0&&(--left,!!mixedRoadway(w,p,v,b))})
+  }
   // No reachable lot at home for this partner: give it up and look again.
   if(t.a)t.miss=0
   else if((t.miss=(t.miss||0)+1)>3){t.miss=0;t.b=0}
@@ -735,14 +754,30 @@ function freight(w,p,m,s){
  if(!a||a.build||b.build)return
  if(!linked(w,a,b)){
   if(w.tick<(t.wait||0)||m.threats.some(groundDanger))return
-  if(s.sites.some(o=>o.k==='road'&&o.build)){t.wait=w.tick+50;return}
+  if(s.sites.some(o=>o.build&&(o.k==='road'||mixedFreightAllowed(w,p)&&o.k==='bridge'&&o.roadCorridor))){t.wait=w.tick+50;return}
   t.wait=w.tick+400
-  const path=roadway(w,p,a,b)
+  const path=freightRoadway(w,p,a,b)
   // No way through, or it keeps getting cut: look for another pair of sites.
   // With no way at all, a pipeline or the city has walled one end in.
   if(!path||(t.failed||0)>4){t.failed=0;t.b=0;t.a=0;return}
   const fresh=path.fresh
   const roadReserve=merchant?electiveReserve(m):m.hold
+  if(path.mixed){
+   // The complete, actual typed corridor must be affordable over the same
+   // existing elective reserve. A blocked/short quote is not a failed
+   // purchase; wait without replacing partners or reserving foundations.
+   if(!path.quote.valid||!path.quote.cost.every((c,r)=>p.stock[r]>=c+(roadReserve?.[r]||0))){t.wait=w.tick+60;return}
+   const idle=s.hands.filter(u=>u.i===p.id&&u.k==='worker'&&u.job==='idle'&&!u.busy&&!u.task&&!u.move&&!u.cargo&&!u.route?.length&&!u.follow?.length&&!u.project&&!u.fieldReplantWait&&!(u.fled>w.tick)&&!u.defending)
+   const crew=builders(w,{...s,hands:idle},a,Math.max(2,Math.min(5,Math.ceil(fresh/12))),'road')
+   if(!crew.length){t.wait=w.tick+60;return}
+   const n=edge(w),to=path.to
+   // One ordinary authoritative plan, not a sequence that can charge a
+   // partial corridor. Existing builder access/labor/receipt paths own it.
+   if(!w.command(p.id,{kind:'buildInfrastructure',what:'road',ids:crew.map(u=>u.id),target:path.from,x:(to%n+.5)*100,y:(Math.floor(to/n)+.5)*100,queue:false})){t.wait=w.tick+60;return}
+   t.failed=(t.failed||0)+1
+   for(const u of crew)s.hired.add(u.id)
+   return
+  }
   if(!types.road.cost.every((c,r)=>p.stock[r]>=c*fresh+(roadReserve?.[r]||0))){t.wait=w.tick+60;return}
   t.failed=(t.failed||0)+1
   const crew=builders(w,s,a,Math.max(2,Math.min(5,Math.ceil(fresh/12))))
@@ -763,6 +798,22 @@ function freight(w,p,m,s){
  for(const u of trucks)if(u.job==='idle')w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
  if((s.count.trade||0)<most&&!a.q.length&&(merchant?elective(p,'trade',m):affordable(p,'trade',m.hold))&&p.used+p.pending<(merchant?Math.min(p.cap,m.limit):p.cap))
   w.command(p.id,{kind:'train',ids:[a.id],what:'trade',x:0,y:0})
+}
+// Both explicit local rules and an actual computer player are required.
+// The original dry plan remains the first choice, even with both enabled.
+export const mixedFreightAllowed=(w,p)=>!!p?.bot&&!p.god&&unifiedRoads(w.room)&&w.room.civilianPlanner===1
+export function freightRoadway(w,p,a,b){
+ const dry=roadway(w,p,a,b)
+ return dry||!mixedFreightAllowed(w,p)?dry:mixedRoadway(w,p,a,b)
+}
+function mixedRoadway(w,p,a,b){
+ const n=edge(w),cell=o=>Math.floor(o.x)+Math.floor(o.y)*n,from=cell(a),to=cell(b)
+ const quote=infrastructureQuote(w,p.id,from,to,n)
+ // A prospective pair may not yet have funds or a clear plate. Retain its
+ // genuine geometrical route; the completed-market attempt will re-quote.
+ // Never change the dry-only route planner or add a new dry alternative.
+ if(!quote.bridgeCount||!quote.segments.length||!(quote.valid||quote.reason==='supplies'||quote.reason==='occupied'))return null
+ return {mixed:true,from,to,fresh:quote.segments.length,quote}
 }
 // Cheapest route for a road: open ground, few bends, off the city's lanes.
 export function roadway(w,p,a,b){

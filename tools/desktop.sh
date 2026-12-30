@@ -112,6 +112,7 @@ node tools/seat_eras_test.mjs
 node tools/deposit_abundance_test.mjs
 node tools/housing_planner_test.mjs
 node tools/infrastructure_trial_test.mjs
+node tools/ai_mixed_freight_test.mjs
 node tools/depot_annex_test.mjs
 node tools/invoker_test.mjs
 node tools/invoker_depth_test.mjs
