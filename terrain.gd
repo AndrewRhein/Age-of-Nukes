@@ -76,12 +76,41 @@ static func minimap(raw:PackedByteArray,n:int,paint,relief:PackedByteArray):
    image.set_pixel(x,y,color)
  return image
 
+# Preserve the complete four original climate quadrants at base resolution.
+# Separate mip chains keep snow/sand/grass/straw from bleeding into each
+# other at the strategic camera's low LODs. No extra disk art or sampler.
+static var ground_layers:Texture2DArray
+
+static func prepare_ground_layers(image:Image)->Array[Image]:
+ var layers:Array[Image]=[]
+ if not image or image.is_empty():return layers
+ if image.is_compressed() and image.decompress()!=OK:return layers
+ var size=image.get_size()
+ if size.x<2 or size.y<2 or size.x%2 or size.y%2:return layers
+ var side=Vector2i(size.x/2,size.y/2)
+ for row in 2:
+  for col in 2:
+   var piece=image.get_region(Rect2i(Vector2i(col,row)*side,side))
+   piece.convert(Image.FORMAT_RGB8)
+   piece.generate_mipmaps()
+   layers.append(piece)
+ return layers
+
 static func load_ground():
- # One atlas for every map, decoded and mipmapped once per client.
+ # Decode the original art once and retain one four-layer GPU resource.
+ if ground_layers:return ground_layers
  var image=Image.new()
  var error=image.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://data/ground.bin"))
  if error!=OK:
   push_error("Failed to load terrain atlas")
   return null
- image.generate_mipmaps()
- return ImageTexture.create_from_image(image)
+ var layers=prepare_ground_layers(image)
+ if layers.size()!=4:
+  push_error("Invalid terrain climate quadrants")
+  return null
+ var bank=Texture2DArray.new()
+ if bank.create_from_images(layers)!=OK:
+  push_error("Failed to create isolated terrain climate layers")
+  return null
+ ground_layers=bank
+ return ground_layers

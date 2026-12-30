@@ -30,7 +30,7 @@ func test():
   var mat=vis.surface.material_override
   check(mat.get_shader_parameter("climate")==i,"Wrong terrain on map "+str(base.map))
   if i==0:atlas=mat.get_shader_parameter("materials")
-  check(atlas!=null and atlas==mat.get_shader_parameter("materials") and atlas.get_width()>1024,"Missing or reloaded terrain atlas")
+  check(atlas!=null and atlas==mat.get_shader_parameter("materials") and atlas is Texture2DArray and atlas.get_layers()==4 and atlas.get_width()>512 and atlas.has_mipmaps(),"Missing or reloaded isolated terrain climate layers")
   check(vis.mini.get_image().get_pixel(0,0).is_equal_approx(Ground.style(base)[1]),"Minimap palette")
   await process_frame
  # The real battlefield entry point accepts the saved local mood. It must
