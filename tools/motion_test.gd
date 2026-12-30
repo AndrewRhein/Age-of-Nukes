@@ -30,10 +30,15 @@ func run_checks():
  for k in models.AIR_LENGTH:
   var old_size=2.05*pow(models.AIR_LENGTH[k]/19.,.55)
   var plane=k in ["fighter","jet","cas","bomber","heavyBomber","kamikaze","airlift","awacs"]
-  if not is_equal_approx(models.air_size(k),old_size*(.85 if plane else 1.)):
+  var growth=1.20 if k in ["bomber","heavyBomber"] else 1.15 if plane else 1.
+  if not is_equal_approx(models.air_size(k),old_size*(.85 if plane else 1.)*growth):
    printerr("Unexpected aircraft size ",k)
    quit(5)
    return
+ if not is_equal_approx(models.PLANE_HEIGHT,6.) or not is_equal_approx(models.plane_height(0.),6.) or not is_equal_approx(models.plane_height(1.),.14) or not is_equal_approx(models.event_display_height({"height":4.8},0.),6.) or not is_equal_approx(models.event_display_height({"height":2.5},0.),2.5):
+  printerr("Cruise altitude, touchdown or non-plane visual height changed incorrectly")
+  quit(5)
+  return
  for online in [false,true]:
   clock.reset(online)
   var last=0.
@@ -117,9 +122,21 @@ func check_culling():
  field.view_dirty=true
  field.update_units_in_view()
  var latest=is_same(field.units_in_view[0],arrived) if field.units_in_view.size()==1 else false
+ field.focus=Vector2(20.,20.)
+ var plane=[3,"bomber",0,47.5,47.5,0.,0.,100,100,0,0.,1,false,false,0.,"move",-1]
+ var hull=plane.duplicate()
+ hull[0]=4
+ hull[1]="tank"
+ field.units={3:plane,4:hull}
+ field.view_dirty=true
+ field.update_units_in_view()
+ var elevated=field.units_in_view==[plane]
+ plane[13]=true
+ field.update_units_in_view()
+ var parked=field.units_in_view.is_empty()
  for child in [field.world,field.camera,field.hud,field.chart,field.dash,field.lens,field.ui]:child.free()
  field.free()
- return initial and panned and latest
+ return initial and panned and latest and elevated and parked
 
 func check_projectiles():
  # Direct fire flies straight from the muzzle; only indirect fire arcs.

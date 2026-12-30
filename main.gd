@@ -774,14 +774,14 @@ func crosses_view(f):
  var source=Vector2(f.x,f.y)
  var view=Rect2(Vector2.ZERO,size).grow(90.)
  if not f.has("tx"):
-  return f.get("sky",false) and view.has_point(screen(source,f.get("height",2.5)))
+  return f.get("sky",false) and view.has_point(screen(source,Visuals.event_display_height(f,2.5)))
  var top=0.
  if f.has("flight"):
   # Include the muzzle height and the six-tile artillery apex.
   top=9.
  elif f.get("sky",false) or f.get("toAir",false):
   if f.get("sky",false):top=vis.flight_height(db.types[f.k])
-  if f.get("toAir",false):top=maxf(top,f.get("height",2.8))
+  if f.get("toAir",false):top=maxf(top,Visuals.event_display_height(f,2.8))
   top+=1.4 # Allow for launch sockets and the SAM arc.
  else:return false
  var target=Vector2(f.tx,f.ty)
@@ -824,13 +824,13 @@ func dispatch_effects():
    var def=db.types[f.k]
    # Every ground vehicle goes up in the same heavy blast as armour.
    var kind="wreck" if not def.get("b",false) and not def.get("air",false) and not def.get("sea",false) else "blast"
-   if f.get("sky",false):end.y=f.get("height",2.5)
+   if f.get("sky",false):end.y=Visuals.event_display_height(f,2.5)
    effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else 1.12,f.t])
    continue
   if session.stress and vis.fx.rounds.size()>=120 and not f.has("flight"):continue
   var start=vis.muzzle(f)
   var to_air=f.get("toAir",false)
-  var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
+  var end=Vector3(f.tx,Visuals.event_display_height(f,2.8) if to_air else .52,f.ty)
   var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t),"launcher":vis.launcher_length(f)}
   if session.stress:opts.stress=true
   if f.k in ["guard","fort"] and f.has("from"):
@@ -898,7 +898,11 @@ func update_units_in_view():
   var u=units[id]
   var x:float=u[3]
   var y:float=u[4]
-  if absf(x-y-across)<=wide and absf(x+y-down)<=tall:units_in_view.append(u)
+  # An elevated fixed-wing model can enter the view from below even
+  # while its ground position lies outside the ordinary padded viewport.
+  var vertical=x+y-down
+  var in_height=absf(vertical)<=tall or (vertical>tall and vertical<=tall+5. and u[1] in Visuals.FIXED_WINGS and not u[13])
+  if absf(x-y-across)<=wide and in_height:units_in_view.append(u)
   elif known.has(id):vis.remove(id)
  view_dirty=false
 
@@ -4043,6 +4047,8 @@ func band(u):
   if model and model.get("flat",false):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
+ if d.get("air",false) and d.get("facility","")=="airport" and not u[13]:
+  h*=Visuals.air_growth(u[1])
  return [p,h*24.49*zoom]
 func footprint(u):
  if u[1]=="gate":return Vector2(6,1) if int(u[14])%2 else Vector2(1,6)
@@ -4056,7 +4062,9 @@ const PICK_WIDE=21.
 func pick_radius(u,d,rig):
  if d.get("sea",false) and rig and rig.has("length") and not d.get("buoy",false):
   return Visuals.naval_ring_radius(rig.length)
- return PICK_WIDE if vis.lengths.has(u[1]) or d.get("armor",false) else 12.
+ var radius=PICK_WIDE if vis.lengths.has(u[1]) or d.get("armor",false) else 12.
+ if d.get("air",false) and d.get("facility","")=="airport" and not u[13]:radius*=Visuals.air_growth(u[1])
+ return radius
 
 func hit(p,u,ground=null):
  var d=db.types[u[1]]
@@ -4095,7 +4103,7 @@ func pick(p):
   if u[1]=="fpv" and own(u):continue
   var d=db.types[u[1]]
   if not d.get("b",false):
-   var reach=maxf(default_reach,pick_radius(u,d,rig)/20.+.001) if d.get("sea",false) else default_reach
+   var reach=maxf(default_reach,pick_radius(u,d,rig)/20.+.001) if d.get("sea",false) or d.get("air",false) else default_reach
    # Crowd rigs only sync their root in band(). For those units test
    # the entire interpolated column range, including extrapolation.
    var moving=rig.get("place")

@@ -75,7 +75,7 @@ func check_burst(game,stress):
  var bomb=fx.rounds[0]
  # No aircraft rig is in view. Start at the reported plane, without the
  # generic forward and upward offset of a ground weapon.
- check(bomb.a.is_equal_approx(Vector3(290.,4.8,290.)),"Wrong offscreen release: "+str(bomb.a))
+ check(bomb.a.is_equal_approx(Vector3(290.,6.,290.)),"Wrong offscreen release: "+str(bomb.a))
  check(bomb.node.visible and bomb.node.position.is_equal_approx(bomb.a),"Bomb release position")
  for i in 100:game.waiting_fx.append(shot("mg"))
  game.waiting_fx.append(shot("arty"))
@@ -125,7 +125,7 @@ func check_airborne(game):
  game.db={"types":game.vis.unit_defs}
  var pos=Vector2(294.,294.)
  var window=Rect2(Vector2.ZERO,game.size)
- check(not game.on_screen(pos,90) and window.has_point(game.screen(pos,4.8)),"Expected only the airborne position in view")
+ check(not game.on_screen(pos,90) and window.has_point(game.screen(pos,6.)),"Expected only the airborne position in view")
  var incoming=shot("sam",pos.x+2.,pos.y+2.)
  incoming.merge({"toAir":true,"height":4.8,"travel":8})
  incoming.tx=pos.x
@@ -140,9 +140,9 @@ func check_airborne(game):
  var rounds=game.vis.fx.rounds
  check(rounds.size()==2,"Expected two visible air combat rounds, got "+str(rounds.size()))
  if rounds.size()==2:
-  check(rounds[0].style=="sam" and is_equal_approx(rounds[0].b.y,4.8),"SAM lost its airborne target")
+  check(rounds[0].style=="sam" and is_equal_approx(rounds[0].b.y,6.),"SAM lost its airborne target")
   check(rounds[1].style=="agm" and rounds[1].node and rounds[1].node.visible,"Jet missile missing at launch")
- check(game.effects.size()==1 and is_equal_approx(game.effects[0][1].y,4.8),"Airborne explosion missing or distant explosion kept")
+ check(game.effects.size()==1 and is_equal_approx(game.effects[0][1].y,6.),"Airborne explosion missing or distant explosion kept")
  step(game,30)
  game.effects.clear()
 
