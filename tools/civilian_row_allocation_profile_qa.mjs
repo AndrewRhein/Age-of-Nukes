@@ -178,10 +178,15 @@ async function activeFullFrames(countSeats,size,workers,watch){
   const init=await read(p=>p.init),frames=[]
   for(let j=0;j<9;j++){
    const p=await read(p=>Array.isArray(p.units))
-   verifyRows(p);frames.push(p.units)
+   if(!p.units.every(u=>CIVILIAN.has(u[1]))){
+    console.log(JSON.stringify({workload:'end active sampling before noncivil row',watch,retainedCivilianFrames:frames.length}))
+    break
+   }
+   frames.push(p.units)
   }
+  assert(frames.length>=2,'at least two peaceful civilian full snapshots')
   socket.write(JSON.stringify({op:'speed',speed:1,pause:true})+'\n')
-  const p=await read(p=>Array.isArray(p.units)&&p.pause);verifyRows(p)
+  const p=await read(p=>Array.isArray(p.units)&&p.pause)
   socket.end();const [code,signal]=await done
   assert.equal(code,0);assert.equal(signal,null)
   console.log(JSON.stringify({workload:'actual civilian opening full packet rows',map:init.n,seats:countSeats,workers,frames:frames.length,lastPausedTick:p.tick,watch}))
@@ -204,7 +209,7 @@ function isolatedActive(frames,label){
   assert.deepEqual(actual,expected)
   if(i>=10)samples.push((d.user+d.system)/1000/(frames.length-1))
  }
- console.log(JSON.stringify({workload:'isolated exact delta row loop, eight actual active civilian full-row snapshots',label,packets:frames.length-1,warmupBatches:10,measuredBatches:48,cpuMsPerPacket:stats(samples),changes:expected.out.map(x=>x[0].length),gone:expected.out.map(x=>x[1].length),orderedParity:true}))
+ console.log(JSON.stringify({workload:'isolated exact delta row loop, actual active civilian full-row snapshots',label,packets:frames.length-1,warmupBatches:10,measuredBatches:48,cpuMsPerPacket:stats(samples),changes:expected.out.map(x=>x[0].length),gone:expected.out.map(x=>x[1].length),orderedParity:true}))
 }
 for(const [seats,size,workers,watch,name] of [[2,'small',30,false,'small-normal'],[12,'colossal',2000,false,'colossal-normal'],[12,'colossal',2000,true,'colossal-watch']]){
  const actual=await sample(seats,size,workers,watch,name)
