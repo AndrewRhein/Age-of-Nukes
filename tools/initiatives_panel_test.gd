@@ -37,7 +37,7 @@ class Town:
  var units={}
  var state={"civic":{"credits":3,"cap":8,"rate":2,"powers":{"civicRelief":{"blocked":""},"civicSettlers":{"blocked":""},"civicRenewal":{"blocked":"No damaged completed civilian services."}}},
  "era":0,"stock":[999,999,999,999,999],"used":6,"pending":0,"cap":20,"locks":{},"tech":{}}
- var session={"popLimit":500,"stress":false}
+ var session={"popLimit":500,"stress":false,"civicReview":true}
  var size=Vector2(1280,720)
  var mouse=Vector2(-1,-1)
  var survey=0
@@ -90,6 +90,11 @@ func _init():
  var game=Town.new()
  var deck=preload("res://command.gd").new(game)
  var hq=site("hq")
+ game.session.erase("civicReview")
+ if buttons(deck,game,hq):printerr("Retired civic controls exposed without review");quit(20);return
+ deck.activate("civicRelief",false)
+ if game.sent:printerr("Retired civic order emitted");quit(21);return
+ game.session.civicReview=true
  var powers=buttons(deck,game,hq)
  if powers.size()!=3:
   printerr("Missing HQ civic buttons on checked-in atlas");quit(8);return

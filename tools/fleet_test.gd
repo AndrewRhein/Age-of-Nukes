@@ -122,6 +122,16 @@ func check_picking():
   check(game.pick(center+edge*.999)==1,"Missed the visible hull or changed tie order")
   check(game.projections==2,"Projected units in distant screen columns")
   check(game.pick(center-edge*1.001)==-1,"Expanded the hit radius")
+ # The bigger live ship's selection range must reach beyond the old cull.
+ game.vis.objs[1].length=7.2
+ game.vis.objs[2].root.position.x=240.
+ game.zoom=1.632
+ var ship_center=game.screen(Vector2(230.,220.))-Vector2(0,1.05*24.49*game.zoom*.4)
+ var ship_edge=game.zoom*preload("res://visuals.gd").naval_ring_radius(7.2)
+ check(game.pick(ship_center+Vector2(ship_edge*.99,0.))==1,"Large ship ring cannot be clicked near its edge")
+ check(game.pick(ship_center-Vector2(ship_edge*1.01,0.))==-1,"Large ship click extends beyond ring")
+ game.vis.objs[1].erase("length")
+ game.vis.objs[2].root.position.x=230.
  # The batched model may still have its old root until band() asks
  # the renderer to sync it. The movement filter must let it through.
  game.vis.objs[3].place={"a":[0,0,0,210.,230.],"b":[0,0,0,230.,220.]}
@@ -314,7 +324,9 @@ func check_ships():
   var u=row(id,"cargo" if id==1 else "ship")
   vis.update(u,.016,0.)
   var rig=vis.objs[id]
-  check(is_equal_approx(rig.body.scale.x,vis.CARGO_SCALE if id==1 else 1.) and vis.db.catalog.cargo.s==1.,"Hull scale leaked")
+  check(is_equal_approx(rig.body.scale.x,vis.CARGO_SCALE if id==1 else 1.20) and vis.db.catalog.cargo.s==1.,"Hull scale leaked")
+  check(is_equal_approx(rig.length,5.*(vis.CARGO_SCALE if id==1 else 1.20)),"Displayed hull length was not updated")
+  check(vis.naval_ring_radius(rig.length)*2./28.284>=rig.length*.5,"Selection ring covers less than half the displayed hull")
   check(not rig.has("shadow"),"Dark waterline shadow")
   for j in range(1,61):
    var before=rig.root.position.x

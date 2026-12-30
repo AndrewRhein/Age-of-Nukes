@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
-import {World,types} from '../engine/sim.mjs'
+import {Results} from '../engine/results.mjs'
+import {spec} from '../engine/doctrine.mjs'
+import {marchRank} from '../engine/ranks.mjs'
+import {World,T,types} from '../engine/sim.mjs'
 import {indexTraffic,steer} from '../engine/traffic.mjs'
 import {installRidges} from '../engine/frontier.mjs'
 import {squadRoutes} from '../engine/unit_rows.mjs'
 import {encode,decode} from '../engine/save.mjs'
 // Rifle squads: one order trains 15 soldiers for 10 population, an order to
-// one soldier goes to the squad, the squad keeps together, fallen soldiers
-// free their share, tank rounds blast soldiers near the burst, and a saved
+// one soldier goes to the squad, the squad keeps together, the last casualty
+// releases the population, tank rounds blast soldiers near the burst, and a saved
 // match keeps its squads.
 const run=(w,n)=>{while(n--)w.step()}
 const alive=(w,sq)=>w.owned.filter(u=>u.sq===sq&&u.hp>0)
@@ -50,11 +53,11 @@ run(w,120)
 cx=m.reduce((t,u)=>t+u.x,0)/15;cy=m.reduce((t,u)=>t+u.y,0)/15
 assert(Math.hypot(stray.x-cx,stray.y-cy)<3.5,'the stray rejoined its squad')
 
-// The fallen free their share of the squad's population.
+// Casualties do not free individual population slots.
 for(const u of m.slice(0,6))u.hp=0
 run(w,1)
 assert.equal(alive(w,sq).length,9)
-assert.equal(p.used,before+6)
+assert.equal(p.used,before+10)
 
 // A saved match keeps its squads, and an order to one soldier still moves them all.
 const copy=decode(encode(w))
@@ -62,6 +65,117 @@ const kept=copy.owned.filter(u=>u.sq===sq&&u.hp>0)
 assert.equal(kept.length,9)
 copy.command(0,{kind:'go',ids:[kept[0].id],x:Math.round((goal.x-10)*100),y:Math.round(goal.y*100)})
 assert.equal(kept.filter(u=>u.job==='move').length,9)
+
+// One surviving passenger holds the original reservation, across a save
+// and the final results snapshot. A second order has its own identity.
+{
+ const p=copy.players[0],truck=copy.add(0,'apc',80,70)
+ const last=kept[0]
+ for(const u of kept.slice(1))u.hp=0
+ truck.passengers.push(last.id);last.inside=truck.id
+ copy.recount()
+ assert.equal(last.squadCapacity,15)
+ assert.equal(p.used,before+10+types.apc.pop)
+ const end=new Results(copy)
+ end.close(copy,p)
+ assert.equal(end.rows[0].pop,p.used)
+ last.hp=0;copy.recount()
+ assert.equal(p.used,before+types.apc.pop)
+}
+
+// A completed order waits for a single assembly area. Fourteen tiles
+// and an isolated pocket across water cannot release a partial squad.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const p=f.players[0],site=f.add(0,'camp',100,100)
+ f.godMode(p,true);f.land.fill(0);f.block.fill(0)
+ const open=(x,y)=>{f.land[x+y*f.n]=1}
+ for(let x=98;x<=102;x++)for(let y=102;y<=104;y++)if(x!==102||y!==104)open(x,y)
+ for(let x=98;x<=102;x++)open(x,96)
+ f.recount()
+ const base=p.used,serial=f.squads
+ const train=()=>f.command(0,{kind:'train',what:'rifle',ids:[site.id]})
+ train();f.stepUnit(site);f.recount()
+ assert.equal(site.q[0].left,0)
+ assert.equal(f.squads,serial)
+ assert(!f.owned.some(u=>u.home===site.id))
+ assert.deepEqual([p.used,p.pending],[base,10])
+ const restored=decode(encode(f))
+ for(const world of [f,restored]){
+  const camp=world.ids[site.id]
+  world.land[102+104*world.n]=1
+  world.stepUnit(camp);world.recount()
+  const men=world.owned.filter(u=>u.home===camp.id)
+  assert.equal(men.length,15)
+  assert.equal(new Set(men.map(u=>u.sq)).size,1)
+  assert.equal(new Set(men.map(u=>u.x)).size,5)
+  assert.equal(new Set(men.map(u=>u.y)).size,3)
+  assert.equal(new Set(men.map(u=>u.x+world.n*u.y)).size,15)
+  assert(men.every(u=>u.y>102&&u.squadCapacity===15&&u.angle===men[0].angle))
+  assert.deepEqual([world.players[0].used,world.players[0].pending],[base+10,0])
+ }
+ // A second squad must avoid the first even before traffic is rebuilt.
+ train();f.stepUnit(site)
+ assert.equal(site.q.length,1)
+ f.land.fill(1)
+ site.rally={x:138,y:100}
+ f.stepUnit(site);f.recount()
+ const troops=f.owned.filter(u=>u.home===site.id)
+ assert.equal(troops.length,30)
+ assert.equal(new Set(troops.map(u=>u.x+f.n*u.y)).size,30)
+ const next=troops.slice(15)
+ assert(next.every(u=>u.x>102&&u.sq===next[0].sq&&u.job==='move'&&u.march===next[0].march))
+ assert.notEqual(troops[0].sq,next[0].sq)
+ for(const u of troops.slice(1,15))u.hp=0
+ for(const u of next.slice(1))u.hp=0
+ f.recount()
+ assert.equal(p.used,base+20)
+ for(const u of troops)u.hp=0
+ f.recount()
+ assert.equal(p.used,base)
+}
+// Old saves may have started releasing a paid order one soldier at
+// a time. Do not count that order twice or replace an existing loss.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const site=f.add(0,'camp',100,100),sq=f.newSquad(),base=f.players[0].used
+ const veteran=f.add(0,'rifle',98.5,102.5)
+ veteran.sq=sq;veteran.home=site.id
+ site.q.push({k:'rifle',left:0,sq,made:2})
+ f.land.fill(0);f.block.fill(0)
+ f.stepUnit(site);f.recount()
+ assert.equal(f.players[0].used+f.players[0].pending,base+10)
+ assert.equal(site.q.length,1)
+ f.land.fill(1)
+ f.stepUnit(site);f.recount()
+ assert.equal(site.q.length,0)
+ assert.equal(alive(f,sq).length,14)
+ assert(alive(f,sq).every(u=>u.squadCapacity===15))
+ assert.equal(f.players[0].used,base+10)
+}
+
+// On irregular ground use a connected patch when no rectangle fits.
+// Three starting guards keep their two population until the last loss.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const site=f.add(0,'camp',100,100),p=f.players[0],base=p.used
+ const guards=f.army.filter(u=>u.i===0&&u.k==='rifle')
+ assert(guards.length===3&&guards.every(u=>u.squadCapacity===3))
+ guards[0].hp=guards[1].hp=0;f.recount()
+ assert.equal(p.used,base)
+ guards[2].hp=0;f.recount()
+ assert.equal(p.used,base-2)
+ f.land.fill(0);f.block.fill(0)
+ for(let x=98;x<=101;x++)for(let y=102;y<=105;y++)if(x!==100||y!==103)f.land[x+y*f.n]=1
+ site.q.push({k:'rifle',left:0})
+ f.stepUnit(site)
+ const men=f.owned.filter(u=>u.home===site.id)
+ assert.equal(men.length,15)
+ assert(men.every(u=>f.land[Math.floor(u.x)+Math.floor(u.y)*f.n]))
+ assert.equal(new Set(men.map(u=>u.x+f.n*u.y)).size,15)
+}
+
+console.log('Pass: cohesive exits, blocked queues, simultaneous squads, rallies and last-survivor population')
 
 // A tank round throws soldiers around its target off their feet.
 {
@@ -330,12 +444,17 @@ for(const manual of [false,true]){
 
 // #72: a direct attack through a forest gap used to strand riflemen
 // behind the tanks or repeatedly send them back to a regroup point.
-for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0,4],[4,'camp',2,0,4.8],[4,'camp',3,0,5],[4,'camp',3,3,5.1],[4,'camp',2,-3,6],[4,'camp',4,4,5.2]]){
+// Also cover a broad line folding into multiple rows. One rifleman
+// used to stay outside weapon range even after 500 ticks in each case.
+for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0,4],[4,'camp',2,0,4.8],[4,'camp',3,0,5],[4,'camp',3,3,5.1],[4,'camp',2,-3,6],[4,'camp',4,4,5.2],
+ [6,'camp',null,0,4],[9,'camp',3,0,4.8]]){
  const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
  f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
  for(const o of f.objs)if(o.i<0)o.hp=0
- for(let x=60;x<76;x++)for(let y=90;y<110;y++)if(y<100-gap||y>100+gap)f.node(x,y,x%7?1:2)
- for(let i=0;i<2;i++)Object.assign(f.add(0,'tank',63.5+i*6,100.5-i),{braced:true,stance:'stand',angle:0})
+ if(gap!==null){
+  for(let x=60;x<76;x++)for(let y=90;y<110;y++)if(y<100-gap||y>100+gap)f.node(x,y,x%7?1:2)
+  for(let i=0;i<2;i++)Object.assign(f.add(0,'tank',63.5+i*6,100.5-i),{braced:true,stance:'stand',angle:0})
+ }
  const squads=Array.from({length:count},(_,j)=>{
   const sq=f.newSquad(),y=98.5+(j-(count-1)/2)*4
   return Array.from({length:15},(_,i)=>{
@@ -347,7 +466,7 @@ for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0
  const target=f.add(1,kind,kind==='tank'?99:98,100+offset)
  target.hp=target.max=1e6;target.stance='passive';target.braced=true
  f.recount()
- const ids=squads.map(m=>m[0].id)
+ const ids=squads.map(m=>count>4?-m[0].sq:m[0].id)
  f.command(0,{kind:'go',ids,x:target.x*100,y:target.y*100,target:target.id})
  let worst=0,replay
  for(let t=0;t<(count===4?600:500);t++){
@@ -360,7 +479,7 @@ for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0
   if(target.b&&t===119)replay=decode(encode(f)) // Midway through the bottleneck.
   if(target.b&&t===349){
    assert(squads.flat().every(u=>u.fired>0),'rear ranks late to the assault')
-   assert(worst<3.8,'assault formation stretched through the forest: '+worst)
+   assert(worst<(count>4?limit:3.8),'assault formation stretched on approach: '+worst)
   }
   for(const m of squads){
    const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
@@ -375,7 +494,7 @@ for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0
  }
  assert(worst<limit,'split at the forest gap: '+worst)
  assert(squads.flat().every(u=>u.fired>0),'rear ranks failed to engage')
- console.log('Pass: direct attack through forest and armor by',count,'squad(s), gap',gap,'offset',offset,'max radius',worst.toFixed(2))
+ console.log('Pass: direct attack',gap===null?'on open ground by':'through forest and armor by',count,'squad(s), gap',gap,'offset',offset,'max radius',worst.toFixed(2))
 }
 
 // A direct attack should keep ranks through a bend, then release all
@@ -528,6 +647,63 @@ function slotError(m){
  const dy=m.reduce((s,u)=>s+u.dest.y-u.y,0)/m.length
  return Math.max(...m.map(u=>Math.hypot(u.dest.x-u.x-dx,u.dest.y-u.y-dy)))
 }
+// The outer file used to split around a parked tank. Approach from
+// either side, keep the queued turn and reload during the first leg.
+function parkedLane(offset,owner=0){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ const sq=f.newSquad(),ids=[-sq]
+ const m=Array.from({length:15},(_,i)=>Object.assign(
+  f.add(0,'rifle',40+(i%3-1)*.76,100+((i/3|0)-2)*.76),{sq,stance:'passive'}))
+ const tank=Object.assign(f.add(owner,'tank',58,100+offset),{braced:true,stance:'passive'})
+ f.recount()
+ f.command(0,{kind:'go',ids,x:9500,y:10000})
+ f.command(0,{kind:'go',ids,x:11500,y:10000,queue:true})
+ return {f,m,tank}
+}
+for(const offset of [-1.5,0,1.5]){
+ const {f,m,tank}=parkedLane(offset)
+ let replay,peak=0
+ for(let tick=0;tick<320;tick++){
+  if(tick===50)replay=decode(encode(f))
+  const before=m.map(u=>u.x)
+  f.step();replay?.step()
+  if(tick>=30&&tick<110){
+   peak=Math.max(peak,slotError(m))
+   assert(m.every((u,i)=>u.x>=before[i]),'file doubled back')
+   assert(m.every(u=>Math.hypot(u.x-tank.x,u.y-tank.y)>=tank.radius+tank.ext+u.radius),'clipped tank')
+  }
+  if(replay)for(const u of m){
+   const v=replay.ids[u.id]
+   assert.deepEqual([u.x,u.y,u.job,u.route.length],[v.x,v.y,v.job,v.route.length])
+  }
+ }
+ assert(peak<.05,'formation split around parked tank: '+peak)
+ assert.deepEqual([tank.x,tank.y],[58,100+offset])
+ assert(m.every(u=>u.job==='idle'&&!u.route.length&&u.x>113),'lost queued leg')
+}
+
+// Leave ordinary steering in charge if the free flank disappears,
+// a parked hull gets a new order, or the hull belongs to an opponent.
+for(const mode of ['wall','closing','moving','enemy','pair']){
+ const {f,m,tank}=parkedLane(1.5,mode==='enemy'?1:0)
+ const center=()=>m.reduce((s,u)=>s+u.y,0)/m.length
+ if(mode==='pair')Object.assign(f.add(0,'tank',62,98.5),{braced:true})
+ f.recount()
+ if(mode==='wall')for(let x=54;x<62;x++)f.add(0,'reinforced',x+.5,97.5)
+ run(f,50)
+ if(mode==='moving'||mode==='closing'){
+  const y=center()
+  assert(y<99.7,'expected squad to start turning')
+  if(mode==='closing')f.add(0,'reinforced',58.5,97.5)
+  else f.command(0,{kind:'go',ids:[tank.id],x:5800,y:12000})
+  run(f,6)
+  assert(center()>y,'squad kept turning toward a stale waypoint')
+ }else assert(Math.abs(center()-100)<.01,'unexpected early turn: '+mode)
+}
+console.log('Pass: parked tank flank clearance, blocked flank, enemy, moving hull, queued order and reload')
+
 for(const mode of ['diagonal','crossing','breach','halt','occupied']){
  const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
  f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
@@ -608,6 +784,67 @@ for(const mode of ['diagonal','crossing','breach','halt','occupied']){
   console.log('Pass: temporary formation gap closes after traffic clears, error',before.toFixed(2),'→',after.toFixed(3))
  }
 }
+// A deflected rear file used to make the entire formation brake, even
+// reverse. Measure against the nation's normal pace and replay mid-run.
+for(const [count,civ,back,lag,y] of [[15,1,1,3.5,100],[15,1,5,1.5,100],[9,0,1,1.5,145]]){
+ const f=new World({players:[{civ},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ const sq=f.newSquad(),ids=[-sq]
+ const m=Array.from({length:count},(_,i)=>Object.assign(
+  f.add(0,'rifle',40+(i%3-1)*.76,100+((i/3|0)-2)*.76),{sq,stance:'passive'}))
+ f.recount()
+ f.command(0,{kind:'go',ids,x:12000,y:y*100,attack:count===9})
+ run(f,45)
+ const speed=spec(f.players[0],'rifle').speed/T
+ const length=Math.hypot(80,y-100),dx=80/length,dy=(y-100)/length
+ const along=u=>u.x*dx+u.y*dy
+ m.sort((a,b)=>along(a)-along(b))
+ for(const u of m.slice(0,back)){u.x-=lag*dx;u.y-=lag*dy}
+ let replay
+ for(let tick=0;tick<95;tick++){
+  if(tick===10)replay=decode(encode(f))
+  const prev=m.map(u=>({x:u.x,y:u.y}))
+  f.step();replay?.step()
+  m.forEach((u,i)=>{
+   const step=Math.hypot(u.x-prev[i].x,u.y-prev[i].y)
+   assert(step<=speed*(i<back?1.18:1)+.0001,'excess catch-up speed')
+   if(i>=back)assert(along(u)-along(prev[i])>speed*.98,'front rank slowed down')
+   if(i<back&&tick===0)assert(step>speed,'rear did not accelerate')
+   if(replay){
+    const v=replay.ids[u.id]
+    assert.deepEqual([u.x,u.y,u.job],[v.x,v.y,v.job])
+   }
+  })
+ }
+ assert(slotError(m)<.015,'rear failed to rejoin')
+}
+console.log('Pass: bounded rifle catch-up, normal front pace, diagonal attack-move and reload')
+
+// Only a trailing file gets the narrower gap beside moving friendly
+// infantry. The same sweep must still respect a guard, tank or enemy.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.block.fill(0)
+ const rear=f.add(0,'rifle',70,80),front=f.add(0,'rifle',70.54,80)
+ const tank=f.add(0,'tank',70.54,80)
+ Object.assign(rear,{sq:f.newSquad(),job:'move',dest:{x:91,y:80}})
+ for(const b of [front,tank])Object.assign(b,{job:'move',dest:{x:92,y:80}})
+ const straight=(b,lag=1)=>{
+  f.army=[rear,b];rear.x=70;rear.y=80
+  rear.rankStep={x:21-lag,y:0,tx:21-lag,ty:0,d:21-lag,pace:1,formed:true}
+  indexTraffic(f,f.n)
+  return marchRank(f,rear,f.n,.27)&&rear.y===80
+ }
+ assert(straight(front),'narrow moving gap blocked')
+ assert(!straight(front,.4),'ordinary stride got the narrower gap')
+ assert(!straight(tank),'moving tank lost clearance')
+ front.i=1
+ assert(!straight(front),'enemy lost clearance')
+ Object.assign(front,{i:0,job:'idle',braced:true})
+ assert(!straight(front),'held file lost clearance')
+}
+
 // Squads meeting several enemies used to split every volley, even
 // when all fifteen soldiers could reach the same target.
 function crossfire(civ=1){
@@ -686,3 +923,57 @@ for(const civ of [0,1]){
  assert.equal(ranks[1].x,39)
 }
 console.log('Pass: shared rifle fire, target loss, retaliation, stances and national range')
+
+// #284: only the last file can see a passive enemy at the edge of
+// sight. Previously it repeatedly broke off to rejoin fourteen idle men.
+function edgeContact(advance=false){
+ const {f,ranks,targets:[enemy,other]}=crossfire()
+ other.hp=0
+ Object.assign(enemy,{x:53.03,y:101.52})
+ // Exercise both phases of the alternating keepSquads update.
+ const sq=advance?f.newSquad():ranks[0].sq,ids=[-sq]
+ ranks.forEach((u,i)=>Object.assign(u,{sq,x:40+i%5*.76,y:100+Math.floor(i/5)*.76}))
+ f.recount()
+ assert.deepEqual(ranks.filter(u=>f.gap(u,enemy)<=types.rifle.vision),[ranks.at(-1)])
+ if(advance){
+  f.command(0,{kind:'go',ids,x:4100,y:14000,attack:true})
+  f.command(0,{kind:'go',ids,x:2200,y:13000,queue:true})
+ }
+ f.step()
+ return {f,ranks,enemy,ids}
+}
+for(const advance of [false,true]){
+ const {f,ranks,enemy}=edgeContact(advance)
+ const replay=decode(encode(f))
+ const state=w=>ranks.map(a=>{
+  const u=w.ids[a.id]
+  return [u.x,u.y,u.foe,u.fired,u.job,u.route.length]
+ })
+ for(let tick=2;tick<=60;tick++){
+  f.step();replay.step()
+  assert.deepEqual(state(f),state(replay))
+  if(tick===2)assert(ranks.every(u=>u.foe===enemy.id&&u.move),'rear ranks ignored the spotter')
+  for(const u of ranks){
+   if(u.fired===tick)assert(f.gap(u,enemy)<=types.rifle.range+.001,'shared sight extended weapon range')
+   if(advance)assert(u.job==='advance'&&u.route[0]?.squadLeg,'attack-move lost its queued turn')
+  }
+ }
+ assert(ranks.every(u=>u.fired>0),'some riflemen never joined the fight')
+ if(advance){
+  enemy.hp=0
+  run(f,350)
+  assert(ranks.every(u=>u.job==='idle'&&!u.route.length&&Math.hypot(u.x-22,u.y-130)<3))
+ }
+}
+for(const loss of ['casualty','retreat','stand','passive','defensive','move']){
+ const {f,ranks,enemy,ids}=edgeContact()
+ if(loss==='casualty')ranks.at(-1).hp=0
+ else if(loss==='retreat')enemy.x+=10
+ else if(loss==='move')f.command(0,{kind:'go',ids,x:4100,y:14000})
+ else f.command(0,{kind:'up',what:loss,ids})
+ run(f,12)
+ assert(ranks.every(u=>!u.fired&&u.x<45),loss+' allowed pursuit')
+ if(loss==='casualty'||loss==='retreat')assert(ranks.every(u=>u.hp<=0||!u.foe),'stale spotter lock')
+ if(loss==='move')assert(ranks.every(u=>u.job==='move'&&u.y>102))
+}
+console.log('Pass: one spotter, squad pursuit, sight loss, stance change, queued turn and replay')

@@ -1,6 +1,7 @@
 import {report as prosperityReport} from './prosperity.mjs'
 // Local match statistics. No commands, changes to the roster or network orders.
 // The bridge attaches a fresh recorder to each World, including a rewind.
+import {squadPopulation} from './squad_production.mjs'
 import {types} from './roster.mjs'
 import {municipalRoom} from './municipal.mjs'
 import {T} from './sim.mjs'
@@ -53,6 +54,7 @@ export class Results{
   // Recount here because the regular population counters still describe the
   // preceding tick when a producer is destroyed.
   const row=this.rows[p.id]
+  const soldiers=[]
   let land=0,air=0,navy=0,workers=0,pop=0,buildings=0
   let freight=0,assignedFreight=0,residential=0,exchange=0
   for(const u of w.owned){
@@ -68,7 +70,8 @@ export class Results{
     }
     continue
    }
-   pop+=(d.pop||1)/(d.squad||1)
+   if(d.squad)soldiers.push(u)
+   else pop+=d.pop||1
    if(u.k==='worker')workers++
    if(u.k==='trade'||u.k==='cargo'){
     freight++
@@ -82,8 +85,7 @@ export class Results{
   }
   const {known,possible}=research(w,p)
   const [economy,army]=scores(w,p.id)
-  // Squad soldiers each hold a share of their order's population.
-  pop=Math.ceil(pop-1e-6)
+  pop+=squadPopulation(soldiers)
   // A tiny immutable snapshot of actual exit-time balances and services,
   // not an additional per-tick history. God mode has a synthetic stockpile;
   // omit it rather than pretending that those resources were earned.

@@ -37,7 +37,7 @@ func make_game():
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  var players=[]
  for i in 12:players.append({"name":"Nation %d"%i,"civ":i%4})
- g.session={"seat":0,"online":false,"watch":false,"players":players,"stress":false,"popLimit":500}
+ g.session={"seat":0,"online":false,"watch":false,"civicReview":true,"players":players,"stress":false,"popLimit":500}
  g.state={"win":-1,"dead":false,"tick":20,"stock":[1000,1000,1000,1000,1000],"era":1,"tech":{},"locks":{},"pending":0,"used":8,"cap":30,"gathering":{"load":17.5,"ticks":[480,480,480]},"finances":{"gain":{}}}
  g.key_bindings=Keys.defaults()
  g.deck=MeasureDeck.new(g)

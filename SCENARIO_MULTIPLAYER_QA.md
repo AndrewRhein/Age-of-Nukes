@@ -42,7 +42,7 @@ Pinned Node 22.17.0, finalized scenario V1 commit `47e125883468ad933e1d0ca11ea1c
 
 ## Cross-build integration (deeper gameplay + scenario core)
 
-The current economy and hero healing release uses ordinary room protocol AoN2026123011 and scenario-room protocols AoN2026123012–AoN2026123016. The underlying canonical scenario formats remain unchanged; both clients must update to the same deterministic rules. Use the same installed civilization set in all checkouts; for the built-in-only packaged baseline, set `CIVS=none` (and do not set a different fetched-civ directory). Different installed civ marks are intentionally incompatible.
+The combined squad movement, civic simplification, economy and hero healing release uses ordinary room protocol AoN2026123051 and scenario-room protocols AoN2026123052–AoN2026123056. The underlying canonical scenario formats remain unchanged; both clients must update to the same deterministic rules. Use the same installed civilization set in all checkouts; for the built-in-only packaged baseline, set `CIVS=none` (and do not set a different fetched-civ directory). Different installed civ marks are intentionally incompatible.
 
 On the combined source, the ordinary `v4-facility-rejoin` case can use a separately frozen V4 scenario-core backend as its actual second bridge by setting `AON_SCENARIO_V4_BACKEND` to that checkout. This checks the two real backend builds' canonical content, private ready-facility inventory, complete decoded saved World graphs, same-tick digest and resumed guest. A separate previous-build ordinary-room case ensures the older ordinary protocol is not offered and cannot join:
 

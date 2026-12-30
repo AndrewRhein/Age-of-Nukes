@@ -39,7 +39,7 @@ func make_game():
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  var players=[]
  for i in 12:players.append({"name":"Nation %d"%i,"civ":i%4})
- g.session={"seat":0,"online":false,"watch":false,"depotAnnex":true,"players":players,"stress":false}
+ g.session={"seat":0,"online":false,"watch":false,"depotAnnex":true,"civicReview":true,"players":players,"stress":false}
  g.state={"win":-1,"dead":false,"tick":20,"stock":[1000,1000,1000,0,1000],"era":1,"tech":{},"locks":{},"pending":0,"gathering":{"load":17.5,"ticks":[480,480,480]},"finances":{"gain":{}}}
  g.selected=[1];g.deck=MeasureDeck.new(g);g.deck.layout()
  return g
@@ -55,6 +55,10 @@ func run():
  var painter=func():
   g.deck.buttons.clear();g.deck.shortcuts.clear();g.deck.layout();g.deck.actions()
  g.hud.draw.connect(painter)
+ g.session.erase("civicReview")
+ check((await draw(g,site())).is_empty(),"Retired annex exposed without review flag")
+ g.deck.activate("annexTimber",false);check(g.sent.is_empty(),"Retired annex order emitted")
+ g.session.civicReview=true
  for k in ["farm","lumber","mine"]:
   var u=site(k)
   var buttons=await draw(g,u)

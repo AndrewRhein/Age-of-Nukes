@@ -47,6 +47,11 @@ func _init():
  game.ensure_leader_catalog()
  var deck=preload("res://command.gd").new(game)
  var u=site()
+ game.session.erase("civicReview")
+ if buttons(deck,game,u):printerr("Retired town wings exposed");quit(20);return
+ deck.activate("districtHousing",false)
+ if game.sent:printerr("Retired town wing order emitted");quit(21);return
+ game.session.civicReview=true
  var wings=buttons(deck,game,u)
  if wings.size()!=2 or wings[0][1][1]!="districtHousing" or wings[1][1][1]!="districtExchange":
   printerr("Town center missing mutually exclusive service choices");quit(1);return
