@@ -1,0 +1,82 @@
+name: Isolated combined civilian performance proof
+on:
+  push:
+    branches:
+      - 'dot/qa-combined-civilian-performance-20261230'
+permissions:
+  contents: read
+jobs:
+  exact-combined-civilian-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CIVS: none
+    steps:
+      - name: Checkout QA-only scripts
+        uses: actions/checkout@v4
+        with:
+          path: qa
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact unchanged main baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '88ba438327df648f58b1fb0012dfd6a609b2d52c'
+          path: baseline
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact combined draft
+        uses: actions/checkout@v4
+        with:
+          ref: 'c14b350e5b19bd6cef37d5f92ee078142ee54894'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source heads and syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = "88ba438327df648f58b1fb0012dfd6a609b2d52c"
+          test "$(git -C baseline rev-parse HEAD^{tree})" = "97cd55579a7d5ebd32ddec6d52308529f742e8e5"
+          test "$(git -C candidate rev-parse HEAD)" = "c14b350e5b19bd6cef37d5f92ee078142ee54894"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "8d64c96795c48269d75c13c1544e12b54707dcac"
+          test "$(git -C candidate cat-file -p HEAD | sed -n 's/^parent //p' | paste -sd ' ' -)" = "46e0eef6dde64834d9b1cf49c1d7d158e708f3c5 12f358f2492a5ea7f466388a6cc85d6af6aa9b0b"
+          test "$(node --version)" = "v22.17.0"
+          node --check candidate/engine/economy.mjs
+          node --check candidate/engine/sim.mjs
+          node --check candidate/tools/civilian_claim_buckets_test.mjs
+          node --check candidate/tools/cargo_estimate_memo_test.mjs
+          node --check candidate/tools/civilian_burst_benchmark.mjs
+          node --check candidate/tools/city_haul_benchmark.mjs
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Exact claim graph 2 4 12 seats old save and authored V1 V5
+        working-directory: candidate
+        run: node tools/civilian_claim_buckets_test.mjs "$GITHUB_WORKSPACE/baseline/engine"
+      - name: Exact cargo 2 4 12 seats and bounded live memo
+        working-directory: candidate
+        run: node tools/cargo_estimate_memo_test.mjs "$GITHUB_WORKSPACE/baseline/engine"
+      - name: Reassignment paired correctness and timing
+        working-directory: candidate
+        run: node tools/civilian_burst_benchmark.mjs --only=reassign --baseline-engine="$GITHUB_WORKSPACE/baseline/engine" --warmup=6 --samples=24
+      - name: Quiet 1 and 8 query paired regression control
+        run: node qa/tools/civilian_claim_quiet_qa.mjs "$GITHUB_WORKSPACE/baseline/engine" "$GITHUB_WORKSPACE/candidate/engine"
+      - name: Cargo paired benchmark correctness and timing
+        working-directory: candidate
+        run: node tools/civilian_burst_benchmark.mjs --only=cargo --baseline-engine="$GITHUB_WORKSPACE/baseline/engine" --warmup=6 --samples=24
+      - name: Dense 80-depot city benchmark
+        working-directory: candidate
+        run: node tools/city_haul_benchmark.mjs "$GITHUB_WORKSPACE/baseline/engine"
+      - name: Small 12-depot city baseline fallback
+        working-directory: candidate
+        env:
+          AON_HAUL_SMALL: '1'
+        run: node tools/city_haul_benchmark.mjs "$GITHUB_WORKSPACE/baseline/engine"
+      - name: Existing civilian regression suite on full checkout
+        working-directory: candidate
+        run: node tools/civilians_test.mjs
+      - name: Existing civilian depot and annex regression
+        working-directory: candidate
+        run: node tools/civilian_depots_test.mjs
