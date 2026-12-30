@@ -496,8 +496,10 @@ export class World{
  return o
  }
  spawn(a,k,probe=false,opening=false){
- // A pure probe exists only for civilian repeat recruitment.
- if((probe||opening)&&k!=='worker')return null
+ // A pure probe exists only for civilian repeat recruitment and the
+ // opt-in island town's ordinary fishing boat purchase. Opening still
+ // accepts workers only; other non-worker probe guards are unchanged.
+ if(opening&&k!=='worker'||probe&&k!=='worker'&&k!=='fishing')return null
  let d=types[k],z=a.size/2;
  if(air.fixed(k))return air.commission(this,a,k)
  if(d.air){
