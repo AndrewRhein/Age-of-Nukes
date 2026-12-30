@@ -2208,16 +2208,18 @@ func seat_table():
   var member=lobby.room.players[i] if i<people else null
   if member:
    # Who is here, and whether they are ready for the host to start.
-   label(member.name,cols[0][0]+6,y,cols[0][1]-76,h,16).text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-   var state_of=label("Host" if i==0 else "Ready" if member.ready else "Not ready",cols[0][0]+cols[0][1]-68,y,64,h,12,Color("a3edae") if i==0 or member.ready else FADE)
-   state_of.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+   room_member_labels(member,i,cols[0],y,h)
   elif i==0 and not online and not viewer():
    var name_box=edit(profile.name,cols[0][0],y,cols[0][1],18,h)
    name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
   else:label("Computer",cols[0][0]+(6 if online else 10),y,cols[0][1]-10,h,15,FADE if online else LIGHT)
   if member and i!=int(lobby.seat):
    # Each person picks their own nation; it is sent when the match starts.
-   label(db.nations[room_civ(lobby.room,member)][0],cols[1][0]+10,y,cols[1][1]-10,h,15)
+   var civ=room_civ(lobby.room,member)
+   var nation_label=label(db.nations[civ][0],cols[1][0]+10,y,cols[1][1]-10,h,15)
+   nation_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+   nation_label.mouse_filter=Control.MOUSE_FILTER_PASS
+   nation_label.tooltip_text=bonuses(civ)
   else:
    var civ=int(profile.civ)%db.nations.size() if member else int(seat.civ)%db.nations.size()
    var pick=choice(db.nations.map(func(v):return v[0]),civ,cols[1][0],y,cols[1][1],set_room_civ if member else set_civ.bind(i),h)
@@ -2229,6 +2231,35 @@ func seat_table():
   team_button(i,n,cols[3][0],y,cols[3][1],h)
   if not member and not fixed and (online or i and count>2):
    button("×",cols[4][0],y,cols[4][1],h,drop_computer.bind(i) if online else close_seat.bind(i)).tooltip_text="Remove this player."
+
+# Reserve the actual status text width, not a fixed 76 pixels of every
+# Commander column. The smallest room layout would otherwise leave a
+# human's name only 41 pixels. Keep the full state and name on hover.
+func room_member_labels(member,i,col,y,h):
+ var full="Host" if i==0 else "Ready" if member.ready else "Not ready"
+ var compact=col[1]<160.
+ var status_size=11 if compact else 12
+ var status_label=label(full,col[0],y,64,h,status_size,Color("a3edae") if i==0 or member.ready else FADE)
+ var face=status_label.get_theme_font("font")
+ var state_width=ceilf(face.get_string_size(full,HORIZONTAL_ALIGNMENT_LEFT,-1,status_size).x)+4.
+ var name_min=face.get_string_size(member.name,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
+ if compact and full=="Not ready" and name_min+state_width>col[1]-11.:
+  status_label.text="Wait"
+  state_width=ceilf(face.get_string_size(status_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,status_size).x)+4.
+ status_label.position.x=col[0]+col[1]-3.-state_width
+ status_label.size.x=state_width
+ status_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ var name_start=col[0]+4.
+ var name_width=status_label.position.x-name_start-4.
+ var name_label=label(member.name,name_start,y,name_width,h,16)
+ var font=name_label.get_theme_font("font")
+ var fs=16
+ while fs>13 and font.get_string_size(member.name,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>name_width:fs-=1
+ name_label.add_theme_font_size_override("font_size",fs)
+ name_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ for n in [name_label,status_label]:
+  n.mouse_filter=Control.MOUSE_FILTER_PASS
+  n.tooltip_text=member.name+"  ·  "+full
 
 # The team is one button: each click moves on, 1 to 6 and round again.
 func team_button(i,n,x,y,w,h):
