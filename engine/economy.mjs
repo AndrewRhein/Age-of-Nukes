@@ -309,6 +309,12 @@ export function resumeGather(w,u,exclude){
  }
  if(u.cargo){deliver(w,u);return}
  if(!u.task)return
+ if(u.task.carcass){
+  const v=w.carcasses?.find(v=>v.id===u.task.carcass&&v.food>0)
+  if(!v){u.task=null;u.source=0;return}
+  u.job='gather';u.target=0;u.dest={x:v.x,y:v.y}
+  return
+ }
  if(u.task.field&&w.ids[u.task.field]&&!claimField(w,u,w.ids[u.task.field])){
   const f=openField(w,u,w.ids[u.task.field])
   u.task=null

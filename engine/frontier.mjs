@@ -3,6 +3,8 @@ import {types,sight} from './roster.mjs'
 import {alpinePassClear} from './maps.mjs'
 import {damage} from './dispatch.mjs'
 import {drop,bombStep} from './airfields.mjs'
+import {deliver,resumeGather,REACH} from './economy.mjs'
+import {observe} from './recon.mjs'
 const distance=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
 const step=(u,angle,d)=>({x:u.x+Math.cos(angle)*d,y:u.y+Math.sin(angle)*d})
 const open=(w,x,y)=>x>=1&&y>=1&&x<w.n-1&&y<w.n-1&&w.free(Math.floor(x),Math.floor(y))
@@ -13,6 +15,62 @@ function canStep(w,v,p){
   open(w,v.x,p.y)&&open(w,p.x,v.y)
 }
 const exits=[[1,0],[0,1],[-1,0],[0,-1]]
+// A killed animal provides a limited ordinary Food reserve, never a cash
+// reward or instant supplies. Caves are structures, not food.
+export const CARCASS_FOOD=Object.freeze({wolf:45,horse:100,cow:140})
+export const carcass=(w,id)=>w.carcasses?.find(v=>v.id===id&&v.food>0)
+export function visibleWildlife(w,vis){
+ const visible=v=>vis[Math.floor(v.y)*w.n+Math.floor(v.x)]===255
+ return [...(w.wild||[]).filter(v=>v.hp>0&&visible(v)),...(w.carcasses||[]).filter(v=>v.food>0&&visible(v))]
+}
+function leaveCarcass(w,v){
+ const food=CARCASS_FOOD[v.k]
+ if(!food||carcass(w,v.id))return
+ // Keep the wildlife identifier in its own namespace. No ordinary
+ // resource ID, map block, new RNG draw or unit footprint is introduced.
+ ;(w.carcasses??=[]).push({id:v.id,k:v.k,x:v.x,y:v.y,angle:v.angle,hp:0,max:v.max,move:false,food})
+}
+export function harvestOrder(w,p,units,id){
+ const v=carcass(w,id)
+ if(!v)return false
+ const workers=units.filter(u=>u.k==='worker'&&u.i===p.id&&u.hp>0&&!u.inside)
+ if(!workers.length)return false
+ if(!p.god&&w.room.reveal!==2){
+  const vis=new Uint8Array(w.n*w.n)
+  observe(w,p,vis)
+  if(vis[Math.floor(v.y)*w.n+Math.floor(v.x)]!==255)return false
+ }
+ for(const u of workers){
+  w.clearRoute(u);w.idle(u);u.braced=false;u.follow=[];u.source=0;u.resource=0
+  u.task={x:v.x,y:v.y,r:0,carcass:v.id}
+  resumeGather(w,u)
+ }
+ return true
+}
+export function harvest(w,u,labor,ticks,capacity){
+ if(u.cargo){deliver(w,u);return}
+ const v=carcass(w,u.task?.carcass)
+ if(!v){u.task=null;u.source=0;w.idle(u);return}
+ const free=(x,y)=>w.walkable(u,x+y*w.n)
+ const tileFree=free(Math.floor(v.x),Math.floor(v.y))
+ if(!tileFree||distance(u,v)>REACH||!w.meleeLane(u,v,free)){
+  // The corpse is not a solid node. Approach its actual point with a
+  // disjoint route key, and wait for a blocked approach rather than
+  // reaching through a gate/foundation or consuming resources.
+  const target={id:'wild-food:'+v.id,x:v.x,y:v.y}
+  if(tileFree&&w.moveTo(u,target,REACH))return
+  w.idle(u);u.job='blocked';u.retryAt=w.tick+20+u.id%10;u.retryLayout=w.layout
+  return
+ }
+ u.angle=Math.atan2(v.y-u.y,v.x-u.x)
+ u.busy+=labor()
+ if(u.busy<ticks)return
+ u.cargo=Math.min(v.food,capacity);u.carry=0;v.food-=u.cargo
+ if(v.food<=0)w.carcasses=w.carcasses.filter(o=>o!==v)
+ // Use the existing loaded-worker return, real deposit acceptance and
+ // delivery accounting; collecting the food does not credit stock.
+ deliver(w,u)
+}
 function spawn(w,k,x,y,home=0){
  const hp={cave:550,wolf:75,cow:95,horse:120}[k]
  const v={id:++w.wildId,k,x,y,hp,max:hp,home,angle:0,move:false,next:0}
@@ -28,7 +86,7 @@ export function installRidges(w,runs){
  w.layoutChanged()
 }
 export function populate(w,alpine=null){
- w.wild=[];w.cliffs??=[];w.wildId=0
+ w.wild=[];w.carcasses=[];w.cliffs??=[];w.wildId=0
  if(w.room.stress||w.room.front||w.room.city)return
  let state=w.room.seed|0
  const random=()=>((state=Math.imul(1664525,state)+1013904223|0)>>>0)/4294967296
@@ -146,6 +204,7 @@ function strike(w,u,d,v){
  u.fired=w.tick
  v.hp-=d.damage
  w.fx.push({from:u.id,k:u.k,x:u.x,y:u.y,tx:v.x,ty:v.y,seat:u.i,angle,t:w.tick,melee:!!d.melee})
+ if(v.hp<=0&&v.k!=='cave')leaveCarcass(w,v)
  if(v.hp<=0&&v.k==='cave'){
   const index=Math.floor(v.y)*w.n+Math.floor(v.x)
   if(w.block[index]===-2){w.block[index]=0;w.layoutChanged()}

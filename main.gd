@@ -4333,12 +4333,30 @@ func draw_facing():
   hud.draw_line(start,tip,ink,width,true)
   hud.draw_polyline(head,ink,width,true)
 
+# Wildlife IDs have their own space, including depleted-health carcasses.
+# Ordinary terrain and unit picks continue to win over a neutral contact.
+func wildlife_at(point):
+ var best={}
+ var distance=INF
+ for v in state.get("wild",[]):
+  var dead=float(v.get("food",0))>0
+  var height=.13 if dead else .58 if v.k=="cave" else .36
+  var hit=screen(Vector2(v.x,v.y),height).distance_to(point)
+  if hit<distance and hit<(36 if v.k=="cave" else 20 if dead else 18)*zoom:
+   best=v
+   distance=hit
+ return best
+
 func field_order(pt,id,spread=false,queued=Input.is_key_pressed(KEY_SHIFT)):
  if selected and id<=0:
-  for v in state.get("wild",[]):
-   if screen(Vector2(v.x,v.y),.58 if v.k=="cave" else .36).distance_to(screen(pt))<(36 if v.k=="cave" else 18)*zoom:
-    give("up","hunt",Vector2(v.x,v.y),int(v.id))
-    return
+  var v=wildlife_at(screen(pt))
+  if v:
+   if float(v.get("food",0))>0:
+    if selected.any(func(i):return units.has(i) and own(units[i]) and units[i][1]=="worker"):
+     give("up","harvestWild",Vector2(v.x,v.y),int(v.id),0,false)
+    else:deck.flash("Select villagers to harvest Food.")
+   else:give("up","hunt",Vector2(v.x,v.y),int(v.id))
+   return
  if spread and selected.any(func(i):return units.has(i) and units[i][1]=="worker" and own(units[i])):
   # A worker standing on a plot normally wins picking over the field.
   for u in units.values():
@@ -5183,6 +5201,16 @@ func paint():
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
  if squad_drag:draw_facing()
+ if over_field and hover<=0 and not (dragging or place or intent or attack or squad_drag):
+  var v=wildlife_at(mouse)
+  if v and float(v.get("food",0))>0:
+   var label_pos=Vector2(clampf(mouse.x+15,6.,size.x-175.),clampf(mouse.y-50,36.,size.y-panel_y-47.))
+   box(label_pos.x,label_pos.y,169,43,Color("101b22ed"))
+   deck.symbol(0,Rect2(label_pos+Vector2(5,2),Vector2(22,22)))
+   var amount=float(v.food)
+   var shown=str(int(amount)) if amount==floor(amount) else "%.1f"%amount
+   caption("%s  ·  %s Food"%[str(v.k).capitalize(),shown],label_pos+Vector2(29,17),12,GOLD)
+   caption("Right-click with villagers",label_pos+Vector2(7,35),12,LIGHT)
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)

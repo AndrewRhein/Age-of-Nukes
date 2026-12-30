@@ -956,6 +956,7 @@ export class World{
  if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
  if(kind==='up'&&k==='buildPriority')return units.length===1&&setPriority(p,a,c.target)
  if(kind==='up'&&k==='communityWorkday')return startWorkday(this,p,units.length===1?a:null)
+ if(kind==='up'&&k==='harvestWild')return frontier.harvestOrder(this,p,units,c.target)
  if(kind==='up'&&k==='hunt'){
   const v=this.wild?.find(v=>v.id===c.target&&v.hp>0)
   if(v)for(const u of units){
@@ -1778,6 +1779,9 @@ export class World{
  }
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
+ if(u.k==='worker'&&u.job==='gather'&&u.task?.carcass)
+  return frontier.harvest(this,u,()=>u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u)?0:
+   influence.gatheringRate(this,p,0,u)*(u.battleLabor>this.tick?1.5:1),workTicks(p,0),capacity(p))
  if(!o||o.hp<=0){if(u.job==='build'){this.finishSite(u);return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
  if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u,o);return}
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
