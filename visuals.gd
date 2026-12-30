@@ -391,6 +391,8 @@ func set_fog(b64,mask):
  fog.update(img)
 
 const Figures=preload("res://figures.gd")
+const PastureFigures=preload("res://pasture_figures.gd")
+var pasture
 var animals={}
 func walk_figure(actor,moving,time):
  for index in actor[1].size():
@@ -405,15 +407,26 @@ func wildlife(rows,dt,time):
   if not animals.has(id):
    var node=Node3D.new()
    scene.add_child(node)
-   var actor=Figures.new().figure(node,v.k)
+   var actor
+   if v.k in ["horse","cow"]:
+    if not pasture:pasture=PastureFigures.new()
+    actor=pasture.figure(node,v.k,id)
+   else:actor=Figures.new().figure(node,v.k)
    animals[id]=[node,actor]
    node.position=Vector3(v.x,0,v.y)
-   add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
+   if v.k=="horse":
+    actor[0].rotation.y=-v.angle
+    add_shadow(node,1.55,.57)
+   elif v.k=="cow":
+    actor[0].rotation.y=-v.angle
+    add_shadow(node,1.55,.76)
+   else:add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
   var animal=animals[id]
   var blend=1.-exp(-dt*18.)
   animal[0].position=animal[0].position.lerp(Vector3(v.x,0,v.y),blend)
   animal[1][0].rotation.y=lerp_angle(animal[1][0].rotation.y,-v.angle,blend)
-  walk_figure(animal[1],v.move,time+id)
+  if animal[1].size()>2:pasture.animate(animal[1],v.move,time,throttle)
+  else:walk_figure(animal[1],v.move,time+id)
  for id in stale:
   stale[id][0].queue_free()
   animals.erase(id)
