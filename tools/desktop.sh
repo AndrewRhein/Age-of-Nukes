@@ -260,6 +260,7 @@ godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
+360 node tools/neutral_selection_gate.mjs | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 240 node tools/finite_farms_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors

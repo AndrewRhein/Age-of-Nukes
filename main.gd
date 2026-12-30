@@ -3640,6 +3640,8 @@ func command_ids(ids):
  return tokens
 
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
+ # A read-only neutral inspection cannot create an empty order packet.
+ if not neutral_selection.is_empty() and selected.is_empty():return
  send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":command_ids(selected),"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
  desk.cue.play(self,"order")
 
@@ -4556,7 +4558,11 @@ func choose(p,double=false):
   elif not state.get("reconnecting",false) and not watch.clean() and (watch.on() or not over()):
    # Ordinary unit, squad, resource and bare oil picks keep precedence.
    # No command or survey packet is needed for this visible local row.
-   var row=WildlifeInfo.nearest(state.get("wild",[]),p,func(v):return screen(neutral_position(v),.58 if v.k=="cave" else .36),vis.visibility,zoom,true)
+   # A visible carcass keeps its existing Food hover/harvest hit. Do not
+   # reinterpret that click as selecting a nearby live animal underneath.
+   var hit_wild=wildlife_at(p)
+   var corpse_hit=not hit_wild.is_empty() and float(hit_wild.get("food",0))>0 and WildlifeInfo.visible_cell(Vector2(hit_wild.x,hit_wild.y),vis.visibility)
+   var row={} if corpse_hit else WildlifeInfo.nearest(state.get("wild",[]),p,func(v):return screen(neutral_position(v),.58 if v.k=="cave" else .36),vis.visibility,zoom,true)
    if not row.is_empty():
     neutral_selection={"id":WildlifeInfo.identity(row),"kind":str(row.k),"seat":int(session.seat)}
     dash_age=1.
