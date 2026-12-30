@@ -110,7 +110,7 @@ export function employ(w,p,m,s){
   // Only an explicitly opted-in new local Standard Solo match uses the
   // closer-worker planner. Old saves, Watch, rooms and authored maps keep
   // their previous civilian assignment order.
-  const closerWorkers=room.civilianPlanner===1&&!room.watch&&!room.scenario
+  const closerWorkers=room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario
   function transfer(to,from){
    const eligible=crew.filter(u=>u.resource===from&&u.job==='gather'&&!u.busy&&!u.cargo&&!u.route.length&&!(u.fled>w.tick)&&!u.defending)
    const first=eligible[0]

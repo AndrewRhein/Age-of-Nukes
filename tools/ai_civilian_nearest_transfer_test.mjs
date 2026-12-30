@@ -35,20 +35,20 @@ function fixture(count,extra={},protect=false){
  return {w,p,m,s,crew,ore}
 }
 for(const count of [2,4,12]){
- for(const extra of [{},{civilianPlanner:1},{civilianPlanner:1,code:'legacy'},{civilianPlanner:1,watch:true},{civilianPlanner:1,scenario:true}]){
+ for(const extra of [{},{civilianPlanner:1},{civilianPlanner:1,localPlaytestRulesVersion:1},{civilianPlanner:1,localPlaytestRulesVersion:1,code:'legacy'},{civilianPlanner:1,localPlaytestRulesVersion:1,watch:true},{civilianPlanner:1,localPlaytestRulesVersion:1,scenario:true}]){
   const {w,p,m,s,crew,ore}=fixture(count,extra)
   const before=p.stock.slice()
   const distances=crew.map(u=>gap(u,ore))
   employ(w,p,m,s)
   const moved=crew.filter(u=>u.resource===2&&u.job==='gather')
   assert.equal(moved.length,1,JSON.stringify(extra))
-  const enabled=!baseline&&extra.civilianPlanner===1&&!extra.code&&!extra.watch&&!extra.scenario
+  const enabled=!baseline&&extra.civilianPlanner===1&&extra.localPlaytestRulesVersion===1&&!extra.code&&!extra.watch&&!extra.scenario
   assert.equal(moved[0].id,crew[enabled?1:0].id,JSON.stringify(extra))
   assert.deepEqual(p.stock,before,'No free resource credit or charge on ordinary reassignment')
   assert.equal(m.moved,w.tick)
   console.log(JSON.stringify({count,extra,worker:moved[0].id,initialTiles:distances[crew.indexOf(moved[0])],savedWalk:distances[0]-distances[crew.indexOf(moved[0])] }))
  }
- const {w,p,m,s,crew}=fixture(count,{civilianPlanner:1},true)
+ const {w,p,m,s,crew}=fixture(count,{civilianPlanner:1,localPlaytestRulesVersion:1},true)
  employ(w,p,m,s)
  assert.equal(crew.find(u=>u.resource===2)?.id,crew[baseline?0:3].id,'Do not disrupt invested labor or queued work')
  assert.equal(crew[1].busy,1);assert.equal(crew[2].route.length,1)
