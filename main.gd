@@ -1863,7 +1863,7 @@ func home():
 func home_menu_items():
  var items=[]
  if menu_mode=="models":
-  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Model Stress Trial",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
+  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Model Stress Trial",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every repository model, with exact appearance-role browsing and current shared models."],["Back",func():menu_mode="main";home(),""]]
  else:
   items=[["Rejoin Match",rejoin,"Your online match is still on. Jump back in where you left off."]] if resume_code else []
   items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
@@ -3030,8 +3030,12 @@ func inspect():
  else:
   button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=not can_demo(k,model)
  button("Next",size.x/2+82,size.y-77,133,44,cycle.bind(1))
- button("All models",size.x-201,size.y-77,170,44,library.open)
+ study_library_button(k)
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
+func study_library_button(k):
+ var focused=vis.universal(k) and k!="president"
+ button("Models for this role" if focused else "All models",size.x-201,size.y-77,170,44,library.open_role.bind(k) if focused else library.open)
+
 func study_controls(k):
  var active=vis.unit_models.get(k,1)
  var source="Default" if active==1 else db.nations[active][0]
