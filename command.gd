@@ -1120,7 +1120,10 @@ static func field_maintenance_text(u):
  if u[1]!="field" or u.size()<35 or not u[34] is Dictionary or not u[34].has("field"):return ""
  var harvest=u[34].field
  if u[9]>0:return "Planting. Food becomes available when construction finishes."
- if harvest.remaining<=0:return "Depleted. The assigned worker will return and pay to replant."
+ if harvest.remaining<=0:
+  if bool(harvest.get("waiting",false)):return "Depleted. Assigned worker is waiting for replanting supplies."
+  if bool(harvest.get("assigned",false)):return "Depleted. The assigned worker will return and pay to replant."
+  return "Depleted. Assign a worker to pay and replant."
  return "%s / %s food remaining · paid replanting"%[resource_amount(harvest.remaining),resource_amount(harvest.capacity)]
 
 static func resource_amount(value):

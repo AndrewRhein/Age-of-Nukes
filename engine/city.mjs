@@ -17,6 +17,7 @@ import {localHandicaps} from './handicaps.mjs'
 import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
 import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} from './civilian_continuity.mjs'
 import {regions} from './regions.mjs'
+import {finiteFarms,exhaustedField} from './finite_farms.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -76,6 +77,17 @@ export function employ(w,p,m,s){
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
  const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
+ // Finite plots remain real buildings after harvest, but sourceFor must
+ // not advertise them as ordinary food. Only a bot's idle allocation may
+ // reclaim an orphaned plot. Budget for already committed farmers before
+ // assigning another, with no up-front purchase or persistent reservation.
+ const reclaim=p.bot&&finiteFarms(w.room)
+ const renewals=reclaim?new Set(fields.filter(f=>exhaustedField(w,f)&&fieldOwner(w,f)).map(f=>f.id)):null
+ const renewCost=reclaim?price(p,'field'):null
+ const priorClaim=u=>reclaim&&renewals.has(u.task?.field)&&fieldOwner(w,w.ids[u.task.field])===u
+ const renew=(u,f)=>reclaim&&['idle','blocked'].includes(u.job)&&!u.cargo&&!u.route.length&&
+  f.i===p.id&&exhaustedField(w,f)&&!fieldOwner(w,f)&&
+  renewCost.every((v,j)=>v*(renewals.size+1-(priorClaim(u)?1:0))<=p.stock[j])
  function workSite(u,r,rawOnly=false){
   if(!drops[r].some(d=>access(w,u,d)))return null
   let best=null,score=Infinity
@@ -83,8 +95,11 @@ export function employ(w,p,m,s){
    if(rawOnly&&a.k!=='supply')return
    const crowd=assigned.get(a.id)||0
    if(a.k==='field'?crowd||fieldOwner(w,a)&&fieldOwner(w,a)!==u:crowd>=(a.r===2?6:a.r===0?3:1))return
-   const rank=haul*2.2+gap(a,u)*.4+crowd*4+(a.k==='field'?6:0)
-   if(rank<score&&sourceFor(u,a,r)&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
+   const renewing=r===0&&a.k==='field'&&renew(u,a)
+   // Prefer available food to bare soil when the ordinary haul is equal,
+   // while retaining the same reachable food-drop and plot requirements.
+   const rank=haul*2.2+gap(a,u)*.4+crowd*4+(a.k==='field'?6:0)+(renewing?12:0)
+   if(rank<score&&(renewing||sourceFor(u,a,r))&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
   }
   for(const {a,haul} of m.sources[r])if(haul*2.2<score)consider(a,haul)
   if(r===0&&!rawOnly)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
@@ -92,8 +107,11 @@ export function employ(w,p,m,s){
  }
  function send(u,r,best=workSite(u,r)?.a){
   if(!best)return false
+  const renewing=renew(u,best),oldField=priorClaim(u)?u.task.field:0
   w.order(u,best.x,best.y,best)
   if(u.job!=='gather')return false
+  if(oldField&&oldField!==best.id)renewals.delete(oldField)
+  if(renewing)renewals.add(best.id)
   blocked.delete(u.id)
   assigned.set(best.id,(assigned.get(best.id)||0)+1);counts[r]++
   return true
