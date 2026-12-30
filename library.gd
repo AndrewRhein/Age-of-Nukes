@@ -299,6 +299,15 @@ func view():
  g.study_civ=1
  for i in g.db.nations.size():
   if g.db.nations[i][0]==u.get("nation",""):g.study_civ=i
+ # Each worker source represents one job in its family's shared outfit.
+ # Open the selected source's animation rather than the previously viewed job.
+ if u.key=="worker":
+  match u["as"]:
+   "model":g.study_job=1
+   "trade 2 of 4":g.study_job=2
+   "trade 3 of 4":g.study_job=3
+   "trade 4 of 4":g.study_job=4
+   _:g.study_job=0
  close()
  g.inspect()
 

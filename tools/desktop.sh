@@ -171,7 +171,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_objectives_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors
-35 godot --headless --script tools/library_test.gd
+45 godot --headless --script tools/library_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/unit_models_test.gd | ^Pass: | no errors
 godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
