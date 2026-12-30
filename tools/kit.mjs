@@ -702,8 +702,8 @@ export function workerSprite(catalog){
   footprint:[.68,.51],portrait,...frame,dirs,poses}
 }
 // Placeholder scout dog (a proper model and effects come later): a low-poly
-// shepherd-type dog in a team-colour harness, built here from boxes and
-// cylinders on a few pivots. Clips: stand, an 8-frame gallop, a 4-frame
+// Archived P-024 shared procedural dog, built from boxes and cylinders.
+// The live shared sheet uses the authored neutral-harness Malinois. Clips: stand, an 8-frame gallop, a 4-frame
 // sniff with the head down, and a roll onto its side to die. Same 16-way
 // sheet as the infantry.
 export const dogClips={idle:0,run:1,strides:8,strideLength:1.7,sniff:9,sniffFrames:4,fall:13,fallFrames:6}
@@ -770,16 +770,26 @@ function poseDog(root,c,i){
   n('neck').rotation.z=-.4*t
  }
 }
+// Use the existing nation-specific loader so this source retains its authored
+// joint/paint setup. Restore the shared context before writing the atlas or
+// retaining the nominal shared Study mesh. P-024 remains in the inventory.
+function sharedDogModel(){
+ const previous=own
+ try{
+  own={folder:'france/vehicles',key:'france'}
+  return load(own.folder,73)
+ }finally{own=previous}
+}
 function dogSprite(types,catalog){
- const k='dog',c=dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_dog'+(own?'_'+own.key:''),scale=.62,authored=own&&load(own.folder,own.dog)
+ const k='dog',c=dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_dog'+(own?'_'+own.key:''),scale=.62,authored=own?load(own.folder,own.dog):sharedDogModel()
  if(!types[k])throw Error('Dog missing from roster')
  const frames=[]
  let radius=.5,top=.6,bottom=.4
  for(let i=0;i<poses;i++){
-  const model=authored?{...authored,root:authored.root.clone(true)}:dogModel()
+  const model={...authored,root:authored.root.clone(true)}
   poseDog(model.root,c,i)
   const batches=collect(model,scale,new V(),{},()=>'body',.006)
-  if(authored)batches.body=simplify(batches.body,.009)
+  batches.body=simplify(batches.body,.009)
   frames.push(batches)
   const v=batches.body.vertices
   for(let j=0;j<v.length;j+=3){
@@ -793,10 +803,10 @@ function dogSprite(types,catalog){
  const portrait=next++
  retainStudy("dog",frames[c.idle].body)
  raster(atlas,portrait,side,frames[c.idle],{},-.6,null,1.1)
- catalog[k]={kit:true,marine:true,source:authored?authored.spec.id:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
+ catalog[k]={kit:true,marine:true,source:authored.spec.id,name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
   footprint:[.6,.25],portrait,...frame,dirs,poses}
  fs.writeFileSync('art/'+texture+'.png',drawSheet('raster',frames,{n,dirs,frame,look:1.33}))
- console.log('Baked',k,'placeholder',dirs*poses)
+ console.log('Baked',k,authored.spec.id,dirs*poses)
 }
 // A truck drops the entire trailer, including the frame and rear axles.
 // Some national models put the container beside the trailer in the tree.
