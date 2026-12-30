@@ -5600,7 +5600,11 @@ func paint():
   var d=db.types[u[1]]
   # The batches carry the bars and rings of soldiers and vehicles.
   var batched=vis.crowd!=null and vis.crowd.marks_unit(id)
-  if batched and not (sel and (u[19] or selected.size()==1 and own(u) and (show_vision or intent=="airstrike" or u.size()>34 and u[34] is Dictionary and u[34].has("abilityOrder")))):continue
+  # Selection is the authority for health bars. Crowd batching only changes
+  # the mesh draw, so a selected enemy still gets a bar even when its rig is
+  # rendered by the instanced crowd.
+  var draw_health=HealthDisplay.should_draw_field_bar(sel,batched)
+  if batched and not (sel and (draw_health or u[19] or selected.size()==1 and own(u) and (show_vision or intent=="airstrike" or u.size()>34 and u[34] is Dictionary and u[34].has("abilityOrder")))):continue
   var pp=band(u)
   var p=pp[0]
   var ground=plane_ground(u) if sel else null
@@ -5627,7 +5631,7 @@ func paint():
     if d.get("sea",false) and not d.get("buoy",false):radius=Visuals.naval_ring_radius(vis.objs[id].get("length",0.))
     hud.draw_arc(Vector2.ZERO,zoom*radius,0,TAU,48 if d.get("sea",false) else 32,Color("fffff3e0"),1.32,true)
     hud.draw_set_transform(Vector2.ZERO)
-  if sel and not batched:
+  if draw_health:
    var w=clampf((23 if not b else d.size*14)*zoom,19,97)
    var owner_color=null if own(u) else vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)]
    field_health_bar(p,w,pp[1],float(u[7])/maxf(1.,u[8]),owner_color)
