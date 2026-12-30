@@ -53,3 +53,23 @@ SHA-256 of powers.mp4 is `fcb02c4cf8d5e972fb3f73acc7f04e23dab6d0350cd64436569362
 Watch the spacing between ranks as the front units meet the target. Compare how much of the ground and individual silhouettes remain visible under the health bars.
 
 [Earlier BFME2 screenshot](../BFME2.webp)
+
+## Reinforcements and crowd reactions
+
+[First half of the data](rally.001) · [Remaining data](rally.002) · 29.97 s. Use the same binary join as above with `rally` in place of `powers`. The original recording ends in 205859.
+
+| 00:11 · Reinforcements | 00:17 · Scattered ranks | 00:23 · Blue light over the formation |
+| --- | --- | --- |
+| ![Approach](advance.png) | ![Units spread out](scatter.png) | ![Formation under a blue glow](rally.png) |
+
+SHA-256 of rally.mp4 is `068624b8b5745f19c141b4021868b2f2cb02bfddbfed6ee2dd5a5c06041ef5e1`.
+
+## Ability selection and lightning
+
+[Download lightning.mp4](lightning.mp4) · 11.9 s · Original recording ending in 210126.
+
+| 00:01 · Ability rail | 00:05.7 · Strike | 00:08 · Residual light |
+| --- | --- | --- |
+| ![Left-side abilities](abilities.png) | ![Lightning on the wall](lightning.png) | ![Fading purple light](afterglow.png) |
+
+Watch at normal speed first, then step through the onset of the bolt and the much slower fade.
