@@ -77,3 +77,17 @@ silhouette, so any changed silhouette must be checked against actual opaque
 pixels and actual resource hit regions before adopting a replacement. Commit
 only the verified actual candidate art and its accurate provenance; contributor
 models and original generator are retained.
+
+## Silhouette refinement child
+
+The first CPU review made the mismatch between the old close meshes and the
+contributor distant sheet measurable: the standing oak crown widths were
+roughly 15–39% smaller, pines 24–28% shorter, and fallen timber was much shorter
+than the recognizable distant fallen-tree silhouettes. The refinement adjusts
+standing branching crowns and tree heights inside the existing mesh budget,
+lays the species' recognizable fallen stem/crown on the ground while leaving
+the cut stump anchored, separates visibly mined ore and picked berry stages,
+and extends the resource pick-query fringe only for fallen near resources.
+It retains the actual source sprite atlas until the revised candidate is
+visually inspected and its native picking tests pass. No gameplay radius,
+stock, collision, terrain, resource identity or engine changes.

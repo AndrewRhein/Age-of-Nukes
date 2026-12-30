@@ -124,6 +124,32 @@ func check_clicks():
  game.nodes[51]=oak+[1]
  field.plant(game.nodes[51])
  check(game.pick(game.screen(base,.1))==51 and game.pick(game.screen(base,1.5))==-1,"Felled tree kept its crown")
+ # The real near geometry now has a recognizable long fallen crown.
+ # Probe the interior of an actual leaf triangle beyond the standing
+ # candidate strip; it must still select the original immutable root.
+ game.zoom=1.4
+ var rig=field.objs[51]
+ var pose=rig.root.transform*rig.img.transform
+ var data=rig.img.mesh.surface_get_arrays(0)
+ var verts=data[Mesh.ARRAY_VERTEX]
+ var uvs=data[Mesh.ARRAY_TEX_UV]
+ var long_point=Vector2.ZERO
+ var found_long=false
+ for i in range(0,verts.size(),3):
+  if uvs[i].x!=field.grove.LEAVES:continue
+  var center=(verts[i]+verts[i+1]+verts[i+2])/3.
+  if center.dot(field.grove.FALL_AXIS)<1.6:continue
+  var click=game.proj(pose*center)
+  if absf(click.x-game.screen(base).x)<=68.*game.zoom:continue
+  if game.pick(click)!=51:continue
+  long_point=click
+  found_long=true
+  break
+ check(found_long,"Long fallen near crown no longer picks its root")
+ if found_long:
+  game.nodes[51]=oak
+  field.plant(oak)
+  check(game.pick(long_point)==-1,"Restored standing tree kept its long fallen hit region")
  field.scene.free()
  game.free()
 
@@ -279,6 +305,7 @@ func check_timber(grove,kind):
  for stage in 2:
   var data=grove.model(kind,stage).surface_get_arrays(0)
   var foliage=0
+  var reach=0.
   var bark={}
   for i in data[Mesh.ARRAY_VERTEX].size():
    var p=data[Mesh.ARRAY_VERTEX][i]
@@ -288,6 +315,7 @@ func check_timber(grove,kind):
     bark[p.snapped(Vector3.ONE*.0001)]=true
    if stage and surface==grove.LEAVES:
     foliage+=1
+    reach=maxf(reach,p.dot(grove.FALL_AXIS))
     if p.y<-.02 or p.y>.32:
      check(false,"Floating or buried cut branches "+str(kind))
      break
@@ -297,12 +325,15 @@ func check_timber(grove,kind):
   else:
    check(bark.has_all(feet.keys()),"Moved trunk or roots after felling "+str(kind))
    check(foliage>0,"No fallen foliage "+str(kind))
+   check(reach>1.5 and reach<2.95,"Fallen crown does not read as a long grounded stem "+str(kind))
 
 func check_harvest(grove):
  var grain=grove.material.get_shader_parameter("grain")
  check(grain is ImageTexture and grain.get_image().has_mipmaps(),"Missing filtered surface grain")
  var shrub=PackedVector3Array()
  var previous={}
+ var full_fruit_count=0
+ var previous_veins=INF
  var gravel=PackedVector3Array()
  for stage in 3:
   var data=grove.model(10,stage).surface_get_arrays(0)
@@ -312,7 +343,10 @@ func check_harvest(grove):
    var v=data[Mesh.ARRAY_VERTEX][i]
    if data[Mesh.ARRAY_TEX_UV][i].x==grove.LEAVES:leaves.append(v)
    elif data[Mesh.ARRAY_COLOR][i].a>0.:fruit[v]=true
-  if stage==0:shrub=leaves
+  if stage==0:
+   shrub=leaves
+   full_fruit_count=fruit.size()
+  if stage==2:check(fruit.size()<full_fruit_count*.16,"Last berry stage still looks full")
   check(leaves==shrub and leaves.size()>0,"Picking moved the shrub")
   check(not fruit.is_empty() and (stage==0 or previous.has_all(fruit.keys()) and previous.size()>fruit.size()),"Picking moved or added fruit")
   previous=fruit
@@ -328,7 +362,8 @@ func check_harvest(grove):
    var point=ore[Mesh.ARRAY_VERTEX][i]
    if Vector2(point.x,point.z).length()>.84:chips.append(point)
   if stage==0:gravel=chips
-  check(veins>0 and chips==gravel and not chips.is_empty(),"Missing seams or displaced outer gravel")
+  check(veins>0 and veins<previous_veins and chips==gravel and not chips.is_empty(),"Missing or unchanged seams, or displaced outer gravel")
+  previous_veins=veins
 
 # The source swatches retain distinct texture relief at game resolution.
 # Every mesh still uses the original geometry, material surface and wind
