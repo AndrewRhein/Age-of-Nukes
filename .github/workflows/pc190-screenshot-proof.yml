@@ -1,0 +1,137 @@
+name: PC190 native screenshot proof (no publish)
+on:
+  push:
+    branches: [dot/pc190-native-screenshot-proof-20261230]
+permissions:
+  contents: read
+jobs:
+  screenshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify released PC190 package and preinstalled native renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v Xvfb
+          command -v import
+          python3 -c "import ctypes;ctypes.CDLL('libX11.so.6');ctypes.CDLL('libXtst.so.6')"
+          test "$(git ls-remote https://github.com/AndrewRhein/Age-of-Nukes.git refs/tags/pc-190-1 | cut -f1)" = 89ec3331c19e637490ce0659953b9905931f6dcf
+          mkdir -p "$RUNNER_TEMP/pc190-native/game" "$RUNNER_TEMP/pc190-native/proof"
+          cd "$RUNNER_TEMP/pc190-native"
+          curl -fsSL --retry 2 --max-time 150 https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-190-1/Age-of-Nukes-Update.zip -o pc190.zip
+          test "$(stat -c %s pc190.zip)" = 533454240
+          echo 'b8023ffb1a2907305b8f56daafe521683b24799535178f6564ad90723f0fa138  pc190.zip' | sha256sum -c
+          unzip -q pc190.zip -d game
+          test -s 'game/Age of Nukes.pck'
+          test -s game/engine/bridge.mjs
+          curl -fsSL --retry 2 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          cp Godot_v4.8-stable_linux.x86_64 game/pc190-proof
+          chmod +x game/pc190-proof
+          curl -fsSL --retry 2 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          {
+            echo 'Release tag: pc-190-1'
+            echo 'Source: 89ec3331c19e637490ce0659953b9905931f6dcf'
+            echo 'Release ZIP SHA256: b8023ffb1a2907305b8f56daafe521683b24799535178f6564ad90723f0fa138'
+            sha256sum 'game/Age of Nukes.pck'
+            game/pc190-proof --version
+            node-v22.17.0-linux-x64/bin/node --version
+          } > proof/manifest.txt
+      - name: Capture genuine released native UI under Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pc190-native"
+          export PATH="$PWD/node-v22.17.0-linux-x64/bin:$PATH"
+          export DISPLAY=:93 LIBGL_ALWAYS_SOFTWARE=1 CIVS=none XDG_DATA_HOME="$PWD/native-profile"
+          Xvfb :93 -screen 0 1280x720x24 -ac +extension GLX >proof/xvfb.log 2>&1 &
+          xvfb_pid=$!
+          trap 'kill "${game_pid:-}" "$xvfb_pid" 2>/dev/null || true' EXIT
+          sleep 2
+          cd game
+          ./pc190-proof --display-driver x11 --rendering-method gl_compatibility --audio-driver Dummy --main-pack 'Age of Nukes.pck' --resolution 1280x720 --position 0,0 --fullscreen >../proof/godot.log 2>&1 &
+          game_pid=$!
+          cd ..
+          python3 - <<'PY'
+          import ctypes as c, os, time, subprocess, pathlib
+          x11=c.CDLL('libX11.so.6'); xt=c.CDLL('libXtst.so.6')
+          x11.XOpenDisplay.argtypes=[c.c_char_p];x11.XOpenDisplay.restype=c.c_void_p
+          d=x11.XOpenDisplay(None)
+          if not d:raise RuntimeError('Native Xvfb display unavailable')
+          xt.XTestFakeMotionEvent.argtypes=[c.c_void_p,c.c_int,c.c_int,c.c_int,c.c_ulong]
+          xt.XTestFakeButtonEvent.argtypes=[c.c_void_p,c.c_uint,c.c_int,c.c_ulong]
+          xt.XTestFakeKeyEvent.argtypes=[c.c_void_p,c.c_uint,c.c_int,c.c_ulong]
+          x11.XFlush.argtypes=[c.c_void_p]
+          x11.XStringToKeysym.argtypes=[c.c_char_p];x11.XStringToKeysym.restype=c.c_ulong
+          x11.XKeysymToKeycode.argtypes=[c.c_void_p,c.c_ulong];x11.XKeysymToKeycode.restype=c.c_ubyte
+          def move(x,y):
+              xt.XTestFakeMotionEvent(d,-1,x,y,0);x11.XFlush(d);time.sleep(.12)
+          def click(x,y):
+              move(x,y);xt.XTestFakeButtonEvent(d,1,1,0);x11.XFlush(d);time.sleep(.12)
+              xt.XTestFakeButtonEvent(d,1,0,0);x11.XFlush(d);time.sleep(.35)
+          def ev(name,down):
+              code=x11.XKeysymToKeycode(d,x11.XStringToKeysym(name.encode()))
+              if not code:raise RuntimeError('Missing native key '+name)
+              xt.XTestFakeKeyEvent(d,code,int(down),0);x11.XFlush(d)
+          def key(name):
+              ev(name,True);time.sleep(.06);ev(name,False);time.sleep(.14)
+          def type_text(text):
+              names={' ':'space','"':'quotedbl','{':'braceleft','}':'braceright',':':'colon',',':'comma','[':'bracketleft',']':'bracketright','_':'underscore','-':'minus','.':'period'}
+              for ch in text:
+                  name=names.get(ch,ch)
+                  shift=ch.isupper() or ch in '"{}:_'
+                  if shift:ev('Shift_L',True)
+                  ev(name,True);ev(name,False)
+                  if shift:ev('Shift_L',False)
+                  time.sleep(.018)
+          def capture(name):
+              move(10,10);time.sleep(.7)
+              out=pathlib.Path('proof')/(name+'.png')
+              subprocess.run(['import','-window','root',str(out)],check=True)
+              assert out.stat().st_size>10000
+              print(name,out.stat().st_size,flush=True)
+              if subprocess.call(['sh','-c','command -v tesseract >/dev/null'])==0:
+                  ocr=subprocess.run(['tesseract',str(out),'stdout'],capture_output=True,text=True)
+                  (out.with_suffix('.txt')).write_text(ocr.stdout)
+                  print(ocr.stdout,flush=True)
+          time.sleep(15)
+          capture('00-home-diagnostic')
+          click(325,240);time.sleep(4)
+          capture('00-setup-diagnostic')
+          click(1175,32);time.sleep(2)
+          key('Return');time.sleep(1)
+          capture('01-PC190-local-playtest-rules')
+          key('Escape');time.sleep(1)
+          click(909,682);time.sleep(3)
+          click(325,418);time.sleep(5)
+          capture('00-editor-diagnostic')
+          click(220,70);time.sleep(1)
+          click(175,118);time.sleep(2)
+          click(330,125);type_text('twelve boroughs');time.sleep(1)
+          click(330,166);time.sleep(.5)
+          click(390,649);time.sleep(6)
+          capture('02-PC190-scenario-template')
+          click(890,649);time.sleep(3)
+          capture('00-editor-template-applied')
+          click(175,157);time.sleep(2)
+          click(355,245)
+          type_text('[{"op":"add_resources","rows":[[80,90,"timber",600],[86,90,"steel",1200],[92,90,"food",300]]}]')
+          click(390,649);time.sleep(5)
+          capture('03-PC190-scenario-batch')
+          PY
+          kill -0 "$game_pid"
+          sha256sum proof/*.png >> proof/manifest.txt
+          cat proof/manifest.txt
+          tail -30 proof/godot.log
+      - name: Upload private capture proof (not a game release)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PC190-native-screenshot-proof
+          path: ${{ runner.temp }}/pc190-native/proof/
+          if-no-files-found: warn
+          retention-days: 3
