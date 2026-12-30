@@ -804,7 +804,11 @@ func refresh_details():
  var d=spec(k)
  var state=tags.get(k,["",""])
  var site=k if d.get("b",false) else selected_site
- if live() and site:active_id=queued.get(k,built.get(site,0))
+ if live() and site:
+  if k=="worker" and not built.has(site):
+   var alternate=host.deck.tree_producer(k,built)
+   if built.has(alternate):site=alternate
+  active_id=queued.get(k,built.get(site,0))
  # Keep the native button focus stable on a paused or unchanged snapshot.
  locate.visible=active_id!=0 and not host.watch.on()
  var status=str(state[0])
@@ -831,7 +835,10 @@ func refresh_details():
  field("stats","\n".join(stats))
  var needs=[]
  if int(d.get("age",0))>0:needs.append("Epoch · "+str(db.ages[int(d.age)]))
- if d.get("facility","")!="" and db.types.has(d.facility):needs.append("Producer · "+title(d.facility))
+ if d.get("facility","")!="" and db.types.has(d.facility):
+  var producer=title(d.facility)
+  if k=="worker" and db.types.has("townCenter") and k in products("townCenter") and offered(spec("townCenter"),selected_nation):producer+=" or "+title("townCenter")
+  needs.append("Producer · "+producer)
  for req in [d.get("requires",""),d.get("study","")]:
   if req and db.types.has(req):needs.append("Requires · "+title(req))
  field("requires","\n".join(needs) if needs else "")

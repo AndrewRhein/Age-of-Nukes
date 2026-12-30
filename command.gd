@@ -3015,10 +3015,14 @@ func tree_chains(site):
 func fortress_product(k):
  return db.types.has("fort") and k in spec("fort").train and offered(k)
 
+func worker_town_producer():
+ return db.types.has("townCenter") and "worker" in spec("townCenter").get("train",[]) and offered("worker")
+
 func tree_producer(k,sites):
  var d=db.types[k]
  if d.get("b",false):return k
  var site=d.get("facility","")
+ if k=="worker" and not sites.has(site) and sites.has("townCenter") and worker_town_producer():return "townCenter"
  if not sites.has(site) and sites.has("fort") and fortress_product(k):return "fort"
  return site
 
@@ -3035,7 +3039,10 @@ func tree_state(k,sites,queued={}):
   return ["Locked",lock] if lock else ["Available",""]
  if d.get("tech",false) and g.state.tech.has(k):return ["Researched",""]
  if lock:return ["Locked",lock]
- if not sites.has(tree_producer(k,sites)):return ["Needs building","Build a "+name_for(d.facility)]
+ if not sites.has(tree_producer(k,sites)):
+  var needed=name_for(d.facility)
+  if k=="worker" and worker_town_producer():needed+=" or "+name_for("townCenter")
+  return ["Needs building","Build a "+needed]
  return ["Available",""]
 
 # The atlas fixes the roster and age bands for each nation. Keep only
