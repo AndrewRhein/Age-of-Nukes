@@ -649,6 +649,13 @@ func civilian_producers(k):
   eligible.append(u)
  return eligible
 
+# Alternative local recruitment is still a live authority-provided card.
+# Revalidate the selected completed civic rows at click/confirmation time.
+func common_civic_recruitment(k):
+ return k=="prophet" or k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
+func civic_recruitment_producers(k):
+ if k=="prophet" and (not ProphetPaint.local(g) or g.session.has("scenarioHash") or int(g.session.get("seat",-1))!=0):return []
+ return civilian_producers(k).filter(func(u):return u[1] in ["hq","townCenter"])
 func blocked(k):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
@@ -663,7 +670,8 @@ func blocked(k):
   var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
   if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
-  var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  if common_civic_recruitment(k) and eligible.is_empty():return "Select a completed owned Headquarters or Town center offering this recruit."
   if k in CIVILIAN_PRODUCTION and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
   if not eligible.is_empty() and eligible.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
@@ -2448,7 +2456,8 @@ func hero_card(rectangle):
  var status=str(info.status)
  var caption="Lost"
  var color=OUT
- var hint="Train a replacement at your headquarters."
+ var local_choice=g.has_method("hero_choice_active") and g.hero_choice_active()
+ var hint="Train a replacement at your Headquarters or Town center." if local_choice else "Train a replacement at your headquarters."
  var health=status in ["field","aboard"]
  if health:
   var hp="%d / %d HP"%[int(info.hp),int(info.max)]
@@ -2464,9 +2473,9 @@ func hero_card(rectangle):
  elif status=="training":
   caption="Exit" if int(info.remaining)==0 else "T %ds"%ceili(info.remaining*.1)
   color=GOLD
-  hint="Waiting for a clear exit at headquarters." if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
+  hint=("Waiting for a clear exit at the civic center." if local_choice else "Waiting for a clear exit at headquarters.") if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
  elif not info.focus:
-  hint="Rebuild your headquarters to train a replacement."
+  hint="Rebuild a civic center to train a replacement." if local_choice else "Rebuild your headquarters to train a replacement."
  if status=="field" and rank:
   hint+="  ·  "+hero_stewardship(rank)+(" (paused)" if not rank.get("active",false) else "")
  var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   "+Hotkeys.label(g,"hero")
@@ -2493,14 +2502,16 @@ func focus_hero(center=true):
  var target=g.units.get(id)
  # Rewinds and seat changes may invalidate the locator. Never select a
  # different seat's unit or issue an order as a side effect of this key.
- if target and g.own(target) and target[7]>0 and (info.status=="aboard" or target[1]==("president" if info.status=="field" else "hq")):
+ var local_choice=g.has_method("hero_choice_active") and g.hero_choice_active()
+ var alternate=local_choice and target and target[1]=="townCenter" and target.size()>9 and not target[9] and info.status in ["training","lost"]
+ if target and g.own(target) and target[7]>0 and (info.status=="aboard" or target[1]==("president" if info.status=="field" else "hq") or alternate):
   focus_id(id,center)
   match info.status:
    "aboard":flash("Your hero is aboard this unit. Unload to select them.")
    "training":flash("Your hero replacement is in this queue.")
    "lost":flash("Train your replacement hero here.")
  else:
-  flash("Rebuild HQ to train a replacement hero." if info.status=="lost" and not id else "Hero location unavailable. Try again shortly.")
+  flash(("Rebuild a civic center to train a replacement hero." if local_choice else "Rebuild HQ to train a replacement hero.") if info.status=="lost" and not id else "Hero location unavailable. Try again shortly.")
  return true
 
 func navigation_hint(k):
@@ -2935,22 +2946,24 @@ func order_for(id,kind,k,target,hero_identity=-2):
  g.send({"op":"command","data":data})
 func train(k,count,hero_identity=-2):
  var choosing=k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
- if choosing and hero_identity==-2:
-  g.open_hero_choice(true)
-  return
+ var common=common_civic_recruitment(k)
+ var eligible=civic_recruitment_producers(k) if common else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+ if common and eligible.is_empty():flash("Select a completed owned Headquarters or Town center offering this recruit.");return
+ if choosing:
+  var reason=blocked(k)
+  if reason!="":flash(reason);return
+  if hero_identity==-2:
+   g.open_hero_choice(true)
+   return
  if hero_identity>=0 and (not choosing or not g.hero_choice_available(hero_identity)):return
 
  var d=db.types[k]
  var times={}
  var slots={}
  var space={}
- var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
  if k in CIVILIAN_PRODUCTION and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
  for old_unit in eligible:
   var u=old_unit
-  if choosing and hero_identity>=0:
-   u=g.units.get(int(old_unit[0]))
-   if not u or not g.own(u) or u[1]!="hq" or u[7]<=0 or u[9] or not int(u[0]) in g.selected:continue
   if not u[17].has(k):continue
   var id=int(u[0])
   times[id]=0

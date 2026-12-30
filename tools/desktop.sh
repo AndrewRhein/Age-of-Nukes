@@ -17,6 +17,8 @@ node tools/checks.mjs "$out" <<'CHECKS'
 # The longest ones first, so none is left running alone at the end.
 node tools/commander_test.mjs
 240 node tools/hero_choice_identity_test.mjs | ^Pass: | no errors
+90 node tools/civic_recruitment_test.mjs | ^Pass: | no errors
+180 node tools/civic_recruitment_bridge_test.mjs | ^Pass: | no errors
 node tools/islands_test.mjs
 node tools/save_test.mjs
 node tools/civilians_test.mjs
@@ -361,6 +363,7 @@ godot --headless --script tools/fx_test.gd
 120 godot --headless --audio-driver Dummy --script tools/shared_opening_hero_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_ready_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/hero_choice_ui_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/civic_recruitment_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/tech_preview_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
