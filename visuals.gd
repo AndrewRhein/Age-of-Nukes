@@ -233,6 +233,26 @@ func has_art(civ):
 # Preferences are local art choices. Store stable art keys on disk and
 # resolve them once, so a reordered roster can't select a different kit.
 var unit_models={}
+var assignments
+
+func configure_models():
+ assignments=preload("res://model_assignments.gd").new(self)
+
+func sync_study():
+ unit_models.clear()
+ for k in assignments.choices:
+  if not universal(k):continue
+  var source=assignments.choices[k][assignments.get_cell(k,-1)].civ
+  if source>=0:unit_models[k]=source
+
+func share_model(k,civ):
+ if civ==1:unit_models.erase(k)
+ else:unit_models[k]=civ
+ if assignments and assignments.choices.has(k):
+  assignments.put(k,-1,"shared" if civ==1 else art_key(civ))
+  assignments.share(k,int(db.built_in))
+  assignments.refresh()
+
 var studying=false
 var study_roles={}
 var presidents=[]
@@ -273,14 +293,19 @@ func offers_model(civ,k):
 func load_models(cfg):
  unit_models.clear()
  select_president(cfg.get_value("appearance","president","us-president"))
+ if assignments and cfg.has_section_key("appearance","models"):
+  assignments.read_rows(cfg.get_value("appearance","models"))
+  sync_study()
+  return
  if not cfg.has_section("unit_models"):return
  var sources={}
  for i in int(db.built_in):sources[art_key(i)]=i
  for k in cfg.get_section_keys("unit_models"):
   var source=sources.get(cfg.get_value("unit_models",k),-1)
-  if source>=0 and universal(k) and offers_model(source,k):unit_models[k]=source
+  if source>=0 and universal(k) and offers_model(source,k):share_model(k,source)
 
 func save_models(cfg):
+ if assignments:cfg.set_value("appearance","models",assignments.edits)
  if presidents:cfg.set_value("appearance","president",presidents[president_index].source)
  for k in unit_models:cfg.set_value("unit_models",k,art_key(unit_models[k]))
 
@@ -300,6 +325,11 @@ func model_for(k,civ,seat=-1):
   var hero=seat_hero(seat)
   if not textures.has(hero.texture):textures[hero.texture]=load("res://art/"+hero.texture+".png")
   return hero
+ if not studying and assignments and assignments.resolved.has(k) and int(civ)>=0 and int(civ)<assignments.keys.size():
+  var source=assignments.resolved[k][int(civ)]
+  var model=native_model(k,source.civ)
+  if source.style>=0 and model and source.style<model.get("skins",[]).size():return model.skins[source.style]
+  return model
  if not studying and int(civ)<db.get("built_in",0) and universal(k):
   if not unit_models.has(k):return db.catalog[k]
   civ=unit_models[k]
