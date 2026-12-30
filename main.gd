@@ -88,6 +88,7 @@ var hotkey_capture=""
 var hotkey_tab=0
 var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
+const WildlifeInfo=preload("res://wildlife_info.gd")
 const ScoreDisplay=preload("res://score_display.gd")
 var high_contrast_health=false
 var player_scores_visible=true # Local HUD preference, never a match rule.
@@ -117,6 +118,8 @@ var focus=Vector2.ZERO
 const FIELD_ZOOM=1.632
 var zoom=FIELD_ZOOM
 var selected=[]
+# Separate local neutral identity; never an ordinary command or survey ID.
+var neutral_selection={}
 var groups={}
 var group_squads={}
 var group_strip_open=true # Local HUD preference; hotkeys always stay available.
@@ -570,6 +573,7 @@ func receive(p):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
+  clear_neutral_selection()
   close_hero_choice()
   surge_packet_active=false
   prophet_seen.clear()
@@ -669,6 +673,7 @@ func receive(p):
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
   state=p
+  validate_neutral_selection()
   if state.get("note","")=="" and not shared_hero_notice.is_empty() and Time.get_ticks_msec()<shared_hero_notice_until:state.note=shared_hero_notice
   if p.has("surgeEvents") or p.has("surgeReactions") or surge_packet_active:
    vis.observe_surge(p.get("surgeEvents",[]),p.get("surgeReactions",[]),p.has("correction"))
@@ -773,6 +778,8 @@ func restore_resource(id):
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
+ # Ordinary correction.stable is not the neutral identity namespace.
+ clear_neutral_selection()
  if correction.restored:
   for id in correction.restored:restore_resource(int(id))
   resource_grid.refresh=true
@@ -1337,6 +1344,7 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
+ if page!="game":clear_neutral_selection()
  if is_instance_valid(local_playtest_panel) and (page not in ["setup","lobby"] or page=="setup" and local_playtest_panel.shared_mode!=0 or page=="lobby" and (local_playtest_panel.shared_mode==0 or local_playtest_panel.shared_mode==1 and in_room() or local_playtest_panel.shared_mode==2 and not in_room())):close_local_playtest_panel()
  if is_instance_valid(hero_choice_modal) and page not in ["setup","game"] and not shared_hero_setup_allowed():close_hero_choice()
  benchmark_controls.clear()
@@ -3901,6 +3909,7 @@ func owned_selection():
  return selected if first and own(first) else []
 
 func select_box(rect,add):
+ clear_neutral_selection()
  survey=0
  var picked=owned_selection() if add else []
  var existing=id_set(picked)
@@ -4190,6 +4199,7 @@ func control_group(key,assign,add,center_requested=false):
   center_at(sum/members.size())
  refresh()
 func select_all(mode):
+ clear_neutral_selection()
  selected=[]
  for u in units.values():
   if u[1]=="fpv" or not own(u) or db.types[u[1]].get("b",false):continue
@@ -4297,6 +4307,7 @@ func result_note():
  if not allies:return "You can keep watching."
  return "1 ally is still fighting." if allies==1 else "%d allies are still fighting."%allies
 func refresh():
+ validate_neutral_selection()
  if not state:return
  if selected:survey=0
  var u=one()
@@ -4483,7 +4494,49 @@ func squad_ground_pick(p):
    distance=d
  return best
 
+func clear_neutral_selection():
+ if neutral_selection.is_empty():return
+ neutral_selection={}
+ dash_age=1.
+ hud.queue_redraw()
+
+func neutral_selection_row():
+ if neutral_selection.is_empty() or page!="game" or not state or selected or survey or watch.clean() or state.get("reconnecting",false):return {}
+ if not watch.on() and over():return {}
+ if int(session.get("seat",-1))!=int(neutral_selection.seat):return {}
+ return WildlifeInfo.selected_row(state.get("wild",[]),neutral_selection,vis.visibility)
+
+func validate_neutral_selection():
+ if not neutral_selection.is_empty() and neutral_selection_row().is_empty():clear_neutral_selection()
+
+# Use the existing rendered pose only while its cell and actual report are
+# in current sight. Wildlife rendering and harvesting remain unchanged.
+func neutral_position(row):
+ var point=Vector2(row.x,row.y)
+ var animals=vis.get("animals")
+ if animals!=null and animals.has(WildlifeInfo.identity(row)):
+  var actor=animals[WildlifeInfo.identity(row)]
+  if actor is Array and not actor.is_empty() and is_instance_valid(actor[0]):
+   var rendered=Vector2(actor[0].position.x,actor[0].position.z)
+   if WildlifeInfo.visible_cell(rendered,vis.visibility):point=rendered
+ return point
+
+func neutral_marker_points(row):
+ var point=neutral_position(row)
+ var radius=1.18 if row.k=="cave" else .79 if row.k in ["horse","cow"] else .51
+ var points=PackedVector2Array()
+ for i in range(33):points.append(screen(point+Vector2.from_angle(i*TAU/32.)*radius))
+ return points
+
+func draw_neutral_selection():
+ var row=neutral_selection_row()
+ if row.is_empty() or showing_menu or deck.tree_open or results_tab>=0 or desk.page!="" or battle_book.opened:return
+ var points=neutral_marker_points(row)
+ hud.draw_polyline(points,Color("152019"),3.2,true)
+ hud.draw_polyline(points,Color("c4ddaa"),1.65,true)
+
 func choose(p,double=false):
+ clear_neutral_selection()
  var id=pick(p)
  if id==-1:id=squad_ground_pick(p)
  var add=Input.is_key_pressed(KEY_SHIFT)
@@ -4500,6 +4553,14 @@ func choose(p,double=false):
      survey=-floori(a[0])-vis.mapn*floori(a[1])
      break
   if survey:send({"op":"inspect","id":survey})
+  elif not state.get("reconnecting",false) and not watch.clean() and (watch.on() or not over()):
+   # Ordinary unit, squad, resource and bare oil picks keep precedence.
+   # No command or survey packet is needed for this visible local row.
+   var row=WildlifeInfo.nearest(state.get("wild",[]),p,func(v):return screen(neutral_position(v),.58 if v.k=="cave" else .36),vis.visibility,zoom,true)
+   if not row.is_empty():
+    neutral_selection={"id":WildlifeInfo.identity(row),"kind":str(row.k),"seat":int(session.seat)}
+    dash_age=1.
+    hud.queue_redraw()
  if units.has(id):
   var u=units[id]
   if double and own(u):
@@ -4805,7 +4866,7 @@ func _unhandled_input(e):
     return
   if e.keycode==KEY_ESCAPE:
    if place or attack or choosing_rally or intent:set_place("")
-   elif (selected or survey) and not showing_menu:selected=[];survey=0;refresh()
+   elif (selected or survey or not neutral_selection.is_empty()) and not showing_menu:selected=[];survey=0;clear_neutral_selection();refresh()
    else:menu()
    return
   if Hotkeys.matches(self,"hq",e) and over() and not showing_menu:
@@ -4927,6 +4988,7 @@ func watch_click(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT and e.pressed:
   selected=[]
   survey=0
+  clear_neutral_selection()
   refresh()
 # The left button is up: lay the line or take the units in the box.
 func finish_drag(e):
@@ -5422,6 +5484,7 @@ func paint():
   paint_clean_watch()
   return
  var team=int(session.seat)
+ draw_neutral_selection()
  if survey and state.inspection and state.inspection[0]==survey:
   var info=state.inspection
   if state.has("surveyPatch"):
@@ -5662,7 +5725,7 @@ func refresh_canvases(dt):
   chart_dirty=true
  dash_age+=dt
  chart_age=minf(1.,chart_age+dt)
- var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey,battle_book.opened]
+ var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey,neutral_selection.duplicate(),battle_book.opened]
  if now!=dash_view:
   dash_view=now
   dash_age=1.
