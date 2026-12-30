@@ -390,6 +390,8 @@ export function gateStep(w,u,goal,n,speed){
  }
  const dx=(ahead-along)*fx-(across-side)*fy,dy=(ahead-along)*fy+(across-side)*fx
  if(Math.abs(dx)+Math.abs(dy)<.035)return true
+ const normal=speed
+ if(types[u.k].fellsTrees)speed=w.forestPace(u,speed,dx,dy)
  const factor=Math.min(1,speed/Math.max(.0001,Math.hypot(dx,dy)))
  let vx=dx*factor,vy=dy*factor
  const round=a=>Math.round(a*10000)/10000
@@ -403,6 +405,15 @@ export function gateStep(w,u,goal,n,speed){
   if(!clearStep(w,u,round(u.x+vx),round(u.y+vy),n)||steer(w,u,vx,vy,n)!==0)return true
  }else if(shift<0)return true
  if(shift>0){vx=u.shiftX;vy=u.shiftY}
+ // The checked sidestep/correction may now cross a trunk rather than the
+ // original gate approach. Do not shorten a step that is already slow.
+ if(types[u.k].fellsTrees&&speed===normal){
+  const length=Math.hypot(vx,vy)
+  if(length){
+   const scale=w.forestPace(u,length,vx,vy)/length
+   vx*=scale;vy*=scale
+  }
+ }
  face(u,vx,vy);u.move=true;u.walk+=Math.hypot(vx,vy)
  u.x=round(u.x+vx);u.y=round(u.y+vy)
  return true

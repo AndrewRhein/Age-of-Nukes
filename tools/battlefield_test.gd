@@ -129,7 +129,7 @@ func test():
   shot.toAir=k!="coastal"
   shot.height=4.8
   var origin=vis.muzzle(shot)
-  var target=Vector3(108.,4.8 if shot.toAir else .52,100.)
+  var target=Vector3(108.,6. if shot.toAir else .52,100.)
   var direction=(origin-part.to_global(joint)).normalized()
   check(direction.dot((target-origin).normalized())>.995,k+" bore not aimed at target")
   check(ring.basis.y.is_equal_approx(Vector3.UP),k+" ring tilted")

@@ -156,6 +156,7 @@ class Player{
   if(p.error&&this.init)this.errors.push('E:'+p.error)
   if(p.lobby||p.error||p.starting){this.lobby=p;for(const f of this.waiters.splice(0))f(p);return}
   if(p.digest){this.digest=p;this.digests=(this.digests||0)+1;return}
+  if(p.squadPreview&&this.net.squad){this.preview=p;return}
   if(p.mark&&this.net.squad){(this.marks??={})[p.mark]=p;return}
   if(p.init){this.init=p;for(const f of this.waiters.splice(0))f(p);return}
   if(p.tick===undefined)return
@@ -246,8 +247,12 @@ export async function run(count=12,seconds=60,profile='wan'){
    const ranks=[...(p.ranks?.values()||[])],first=ranks[0]
    if(ranks.length!==3||!first?.[36])throw Error('Expected initial squad of three')
    const x=first[3],y=first[4],token=-first[36]
-   const go=(a,b,queue,mark)=>p.send({op:'command',mark,data:{kind:'go',what:'line',ids:[token],x:Math.round(a*100),y:Math.round(b*100),queue,target:0}})
-   go(x+4,y+3,false,101)
+   const go=(a,b,queue,mark,what='line')=>{
+    const data={kind:'go',what,ids:[token],x:Math.round(a*100),y:Math.round(b*100),queue,target:0}
+    if(!queue)p.send({op:'squadPreview',request:7,data})
+    p.send({op:'command',mark,data})
+   }
+   go(x+4,y+3,false,101,'unit@90')
    p.send({op:'command',data:{kind:'delete',ids:[first[0]],x:0,y:0,target:0}})
    go(x+6,y+5,true,102)
    return {first:first[0],members:ranks.map(u=>u[0]),start:ranks.map(u=>[u[3],u[4]]),token}
@@ -300,7 +305,12 @@ export async function run(count=12,seconds=60,profile='wan'){
   demolished:demolished&&{ids:demolished,seenGone:players.map(p=>demolished.every(id=>p.removed?.has(id)))},
   squad:squadOrders?.map((q,i)=>{
    const p=players[i],left=q.members.filter(id=>id!==q.first).map(id=>p.ranks.get(id))
-   return {token:q.token,oneMarker:p.marks?.[101]?.squads?.length===1&&p.marks[101].squads[0].length===3&&!p.marks[101].slots.length,
+   const preview=p.preview?.squads
+   // A three-person starter squad is one file, three deep. A 90 degree
+   // heading aligns the file on world Y even when moving diagonally.
+   const facing=preview?.[0]?.length===3&&new Set(preview[0].map(pt=>pt[0])).size===1&&
+    JSON.stringify(preview)===JSON.stringify(p.marks?.[101]?.squads)
+   return {token:q.token,facing,oneMarker:p.marks?.[101]?.squads?.length===1&&p.marks[101].squads[0].length===3&&!p.marks[101].slots.length,
     queuedMarker:p.marks?.[102]?.squads?.length===1,anchorGone:!p.ranks.has(q.first),
     survivors:left.filter(Boolean).length,moved:left.every((u,j)=>u&&Math.hypot(u[3]-q.start[j+1][0],u[4]-q.start[j+1][1])>.5)}
   }),

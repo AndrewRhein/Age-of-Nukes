@@ -1,10 +1,22 @@
 extends RefCounted
-# The Prophet is a local visual test unit, not an authority for future spells.
+# The Prophet displays authoritative local test spells and their shared clock.
 const Library=preload("res://fantasy_vfx.gd")
 const Gold=Color("#edd395")
 const Ink=Color("#1c2438")
 const Red=Color("#ff9180")
 const RANGE=12.
+const EFFECT_INFO=[
+ "Fiery impact damages nearby enemies.","A cyan comet damages enemies around its landing point.",
+ "Collapsing purple impact damages nearby enemies.","A narrow golden beam damages enemies along its path.",
+ "A forward fan damages enemies in its path.","A circular wave damages surrounding enemies.",
+ "A narrow arc damages enemies along its path.","A fiery bloom damages enemies around the selected point.",
+ "A contracting void damages nearby enemies.","Restores up to 30% maximum HP to nearby allied mobile units.",
+ "Nearby allied mobile units take 40% less damage for four seconds.","A ground ripple damages nearby enemies.",
+ "Three timed pulses damage enemies around the selected point.","An icy wave damages nearby enemies.",
+ "Three pulses damage enemies within the shadow mist.","A forward wave damages enemies including surfaced non-submarine ships."]
+static func effect_info(id):
+ var i=Library.index(id)
+ return EFFECT_INFO[i] if i>=0 else ""
 static func local(g)->bool:
  return g.session.get("invoker",false) and not g.session.get("online",false) and not g.watch.on() and not g.over()
 static func selected(g):
@@ -20,13 +32,15 @@ static func surge_reason(g)->String:
  var u=selected(g)
  if not u:return "Select your living Prophet in Standard Solo."
  var r=surge_report(u)
- if not r:return "Waiting for the confirmed surge status."
+ if not r:return "Waiting for the confirmed spellbook status."
  if int(r.get("charge",0))>0:return "Charging Dome Surge."
- if not r.get("ready",false):return "Ready in %ds"%ceili(float(r.get("cooldown",0))*.1)
+ if not r.get("ready",false):return str(r.get("reason","Ready in %ds"%ceili(float(r.get("cooldown",0))*.1)))
  return ""
 
 static func target_reason(g,u,pt:Vector2)->String:
  if not u or not local(g):return "Select your living Prophet in Standard Solo."
+ var why=surge_reason(g)
+ if why:return why
  if not pt.is_finite() or pt.x<1. or pt.y<1. or pt.x>=g.vis.mapn-1 or pt.y>=g.vis.mapn-1:return "Choose a valid map point."
  if Vector2(u[3],u[4]).distance_to(pt)>minf(RANGE,float(u[27])):return "Choose a point within the Prophet's sight."
  if g.vis.visibility is Image and g.vis.visibility.get_pixel(floori(pt.x),floori(pt.y)).r<.9:return "Choose a visible map point."
