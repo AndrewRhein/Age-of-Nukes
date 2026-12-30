@@ -1,0 +1,217 @@
+name: Coherent current-core economic focused proof (Node-only)
+on:
+  push:
+    branches:
+      - 'dot/qa-coherent-civilian-economic-20261230'
+permissions:
+  contents: read
+env:
+  CIVS: none
+jobs:
+  claims-cargo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout exact unchanged core baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '2ca172fd1630a647cd0104fd5174fbded3ff55c8'
+          path: core
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact coherent candidate
+        uses: actions/checkout@v4
+        with:
+          ref: '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C core rev-parse HEAD)" = "2ca172fd1630a647cd0104fd5174fbded3ff55c8"
+          test "$(git -C core rev-parse HEAD^{tree})" = "a8426f5c1a259f44067318f1e68af740967c7038"
+          test "$(git -C candidate rev-parse HEAD)" = "942f7f77ea6ec06894fd5b4eb434689e64cbb941"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "26e4800b9a68d32bc86c0652b075dc7f8e92d039"
+          test "$(git hash-object candidate/engine/economy.mjs)" = "ed169c89d60b2d3efb217072b6f9df4335a253c9"
+          test "$(git hash-object candidate/engine/sim.mjs)" = "93e8c66b79c7cf405720a9dc240478f593915020"
+          test "$(git hash-object candidate/engine/city.mjs)" = "9ae5927f71362447496821f04e7f5b3bc9143d58"
+          test "$(git hash-object candidate/engine/civilian_depots.mjs)" = "18fd167a79b63f9f79c77dc19f41f8a2561c2027"
+          test "$(git hash-object candidate/tools/desktop.sh)" = "af69a5e79fb49f4b242a277823371cf3e7d81116"
+          test "$(node --version)" = "v22.17.0"
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Claim source write audit and exact 2 4 12 plus legacy graph
+        working-directory: candidate
+        run: |
+          node tools/civilian_claim_buckets_test.mjs --audit-only
+          node tools/civilian_claim_buckets_test.mjs "$GITHUB_WORKSPACE/core/engine"
+      - name: Exact cargo 2 4 12 and live paid anchor/route graph
+        working-directory: candidate
+        run: node tools/cargo_estimate_memo_test.mjs "$GITHUB_WORKSPACE/core/engine"
+      - name: Paired current civilian reassignment and cargo timing
+        working-directory: candidate
+        run: |
+          node tools/civilian_burst_benchmark.mjs --only=reassign --baseline-engine="$GITHUB_WORKSPACE/core/engine" --warmup=6 --samples=24
+          node tools/civilian_burst_benchmark.mjs --only=cargo --baseline-engine="$GITHUB_WORKSPACE/core/engine" --warmup=6 --samples=24
+          node tools/city_haul_benchmark.mjs "$GITHUB_WORKSPACE/core/engine"
+          AON_HAUL_SMALL=1 node tools/city_haul_benchmark.mjs "$GITHUB_WORKSPACE/core/engine"
+      - name: Actual existing civilian and paid depot regression
+        working-directory: candidate
+        run: |
+          node tools/civilians_test.mjs
+          node tools/civilian_depots_test.mjs
+  survey-default-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout exact unchanged core baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '2ca172fd1630a647cd0104fd5174fbded3ff55c8'
+          path: core
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact coherent candidate
+        uses: actions/checkout@v4
+        with:
+          ref: '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C core rev-parse HEAD)" = "2ca172fd1630a647cd0104fd5174fbded3ff55c8"
+          test "$(git -C core rev-parse HEAD^{tree})" = "a8426f5c1a259f44067318f1e68af740967c7038"
+          test "$(git -C candidate rev-parse HEAD)" = "942f7f77ea6ec06894fd5b4eb434689e64cbb941"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "26e4800b9a68d32bc86c0652b075dc7f8e92d039"
+          test "$(git hash-object candidate/engine/economy.mjs)" = "ed169c89d60b2d3efb217072b6f9df4335a253c9"
+          test "$(git hash-object candidate/engine/sim.mjs)" = "93e8c66b79c7cf405720a9dc240478f593915020"
+          test "$(git hash-object candidate/engine/city.mjs)" = "9ae5927f71362447496821f04e7f5b3bc9143d58"
+          test "$(git hash-object candidate/engine/civilian_depots.mjs)" = "18fd167a79b63f9f79c77dc19f41f8a2561c2027"
+          test "$(git hash-object candidate/tools/desktop.sh)" = "af69a5e79fb49f4b242a277823371cf3e7d81116"
+          test "$(node --version)" = "v22.17.0"
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Survey actual default 2 4 12 peaceful timelines and ordered graphs
+        working-directory: candidate
+        run: node tools/civilian_survey_test.mjs "$GITHUB_WORKSPACE/core/engine"
+      - name: Survey actual opted-in local finite/planner 2 4 12 peaceful timelines
+        working-directory: candidate
+        run: node tools/civilian_survey_test.mjs "$GITHUB_WORKSPACE/core/engine" --local-rules
+      - name: Paired actual generated civilian survey timings
+        working-directory: candidate
+        run: node tools/civilian_survey_test.mjs "$GITHUB_WORKSPACE/core/engine" --bench
+  depot-anchor-field:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout exact unchanged core baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '2ca172fd1630a647cd0104fd5174fbded3ff55c8'
+          path: core
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact coherent candidate
+        uses: actions/checkout@v4
+        with:
+          ref: '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C core rev-parse HEAD)" = "2ca172fd1630a647cd0104fd5174fbded3ff55c8"
+          test "$(git -C core rev-parse HEAD^{tree})" = "a8426f5c1a259f44067318f1e68af740967c7038"
+          test "$(git -C candidate rev-parse HEAD)" = "942f7f77ea6ec06894fd5b4eb434689e64cbb941"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "26e4800b9a68d32bc86c0652b075dc7f8e92d039"
+          test "$(git hash-object candidate/engine/economy.mjs)" = "ed169c89d60b2d3efb217072b6f9df4335a253c9"
+          test "$(git hash-object candidate/engine/sim.mjs)" = "93e8c66b79c7cf405720a9dc240478f593915020"
+          test "$(git hash-object candidate/engine/city.mjs)" = "9ae5927f71362447496821f04e7f5b3bc9143d58"
+          test "$(git hash-object candidate/engine/civilian_depots.mjs)" = "18fd167a79b63f9f79c77dc19f41f8a2561c2027"
+          test "$(git hash-object candidate/tools/desktop.sh)" = "af69a5e79fb49f4b242a277823371cf3e7d81116"
+          test "$(node --version)" = "v22.17.0"
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Depot anchors exact eligibility, paid lot and 2 4 12/dense peaceful timeline
+        working-directory: candidate
+        run: node tools/civilian_depot_anchor_test.mjs "$GITHUB_WORKSPACE/core/engine"
+      - name: Field haul actual paid crop, default/local 2 4 12 complete graphs
+        working-directory: candidate
+        run: node tools/civilian_field_haul_test.mjs "$GITHUB_WORKSPACE/core/engine"
+      - name: Paired actual civilian depot and field lot timings
+        working-directory: candidate
+        run: |
+          node tools/civilian_depot_anchor_test.mjs "$GITHUB_WORKSPACE/core/engine" --bench
+          node --expose-gc tools/civilian_field_haul_test.mjs "$GITHUB_WORKSPACE/core/engine" --bench
+  current-core-focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout exact unchanged core baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '2ca172fd1630a647cd0104fd5174fbded3ff55c8'
+          path: core
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact coherent candidate
+        uses: actions/checkout@v4
+        with:
+          ref: '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C core rev-parse HEAD)" = "2ca172fd1630a647cd0104fd5174fbded3ff55c8"
+          test "$(git -C core rev-parse HEAD^{tree})" = "a8426f5c1a259f44067318f1e68af740967c7038"
+          test "$(git -C candidate rev-parse HEAD)" = "942f7f77ea6ec06894fd5b4eb434689e64cbb941"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "26e4800b9a68d32bc86c0652b075dc7f8e92d039"
+          test "$(git hash-object candidate/engine/economy.mjs)" = "ed169c89d60b2d3efb217072b6f9df4335a253c9"
+          test "$(git hash-object candidate/engine/sim.mjs)" = "93e8c66b79c7cf405720a9dc240478f593915020"
+          test "$(git hash-object candidate/engine/city.mjs)" = "9ae5927f71362447496821f04e7f5b3bc9143d58"
+          test "$(git hash-object candidate/engine/civilian_depots.mjs)" = "18fd167a79b63f9f79c77dc19f41f8a2561c2027"
+          test "$(git hash-object candidate/tools/desktop.sh)" = "af69a5e79fb49f4b242a277823371cf3e7d81116"
+          test "$(node --version)" = "v22.17.0"
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Checkout exact actual pre-core legacy baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 'de57e3185e5bedd2b79b50eafeeda23d603752bf'
+          path: legacy
+          persist-credentials: false
+          lfs: false
+      - name: Finite farms paid/default, legacy, AI and actual local TCP
+        working-directory: candidate
+        run: |
+          node tools/finite_farms_test.mjs
+          node tools/finite_farms_legacy_test.mjs "$GITHUB_WORKSPACE/legacy/engine"
+          node tools/finite_farms_ai_test.mjs
+          node tools/finite_farms_bridge_test.mjs
+      - name: Existing current core civilian infrastructure/passive identity/assignment
+        working-directory: candidate
+        run: |
+          node tools/infrastructure_trial_test.mjs
+          node tools/hero_choice_identity_test.mjs
+          node tools/ai_civilian_nearest_transfer_test.mjs
+          node tools/ai_civilian_idle_assignment_test.mjs
+          node tools/idle_assignment_test.mjs
+          node tools/ai_civilian_assignment_test.mjs
