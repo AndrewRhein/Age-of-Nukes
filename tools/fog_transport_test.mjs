@@ -63,7 +63,7 @@ function exactFog(src){
 const oldFog=exactFog(oldSrc),currentFog=exactFog(currentSrc)
 const scalarCode=oldFog.slice(oldFog.indexOf('{')+1,oldFog.indexOf('\n if(reuseFog)'))
 const scalar=new Function('vis','explored','god',scalarCode)
-assert.equal(currentFog,oldFog.replace(scalarCode,'\n mergeExplored(vis,explored,god)\n'),'only original explored/light merge replaced')
+assert.equal(currentFog,oldFog.replace(scalarCode,'\n mergeExplored(vis,explored,god)'),'only original explored/light merge replaced')
 function pairs(raw,known,god){
  const a=raw.slice(),b=raw.slice(),x=known.slice(),y=known.slice()
  scalar(a,x,god);mergeExplored(b,y,god)
