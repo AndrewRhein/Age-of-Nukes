@@ -351,6 +351,12 @@ func test():
      printerr("Standalone model or footprint missing ",k)
      quit(35)
      return
+  if vis.db.types[k].get("sea",false) and not vis.db.types[k].get("buoy",false):
+   var factor=1.155 if k=="cargo" else 1.30 if k=="fishing" else 1.20
+   if not is_equal_approx(rig.body.scale.x,m.s*factor) or not is_equal_approx(rig.length,maxf(m.footprint[0],m.footprint[1])*m.s*factor) or vis.naval_ring_radius(rig.length)*2./28.284<rig.length*.499:
+    printerr("Incorrect scaled naval rig or selection ring ",k)
+    quit(70)
+    return
   # Warships and boats from the naval model set ride on the waterline at RTS ship scale.
   if vis.db.types[k].get("sea",false) and not k in ["cargo","sub","seaMine"]:
    var hull_box=rig.parts[0].get_aabb()
