@@ -2,10 +2,12 @@
 // where, new towns, oil fields, trade roads and the market. Every purchase
 // is an ordinary command with ordinary prices.
 import {types,price} from './roster.mjs'
+import {spec} from './doctrine.mjs'
+import {T} from './sim.mjs'
 import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
-import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
+import {REACH,access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
 import {quote,BASE,LOT} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
@@ -78,6 +80,26 @@ export function initialIdleChoice(idle,ranked,workSite,tick){
  return null
 }
 
+// Near-arrival cargo may inform workforce allocation, not any purchase
+// or actual stock. Only a live matching return with current short route
+// (or unloading reach) is evidence of a virtually imminent delivery.
+function approachingStock(w,p,m,crew){
+ const room=w.room
+ if(!localCivilianResearch(w,p)||room.localPlaytestRulesVersion!==1||room.civilianPlanner!==1||room.mode!==0||room.watch||room.scenario)return null
+ const projected=[0,0,0],limit=m.want.map(v=>Number.isFinite(v)?Math.max(0,Math.min(100,v*.25)):0)
+ for(const u of crew){
+  const r=u.carry
+  if(u.i!==p.id||u.hp<=0||u.inside||u.job!=='return'||u.resource!==r||!Number.isInteger(r)||r<0||r>2||
+   !Number.isFinite(u.cargo)||u.cargo<=0||u.route.length||u.defending||u.fled>w.tick||projected[r]>=limit[r])continue
+  const d=w.ids[u.target]
+  if(!d?.b||d.plan||d.ghost||!dropFor(u,d))continue
+  const gap=w.gap(u,d),path=u.path?.length
+  if(gap>REACH&&(gap>6||u.workLayout!==w.layout||u.routeId!==u.target||!path||path>6))continue
+  if(!access(w,u,d))continue
+  projected[r]=Math.min(limit[r],projected[r]+u.cargo)
+ }
+ return projected
+}
 export function employ(w,p,m,s){
  const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
  const localRecovery=localContinuity(w,p)
@@ -102,7 +124,8 @@ export function employ(w,p,m,s){
   if(w.tick-since>=60)idle.push(u)
  }
  const base=crew.length<16?[6,3.6,1]:p.era?[5,2.4,2.8]:[5,3.2,2]
- const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/(p.stock[r]+150))))
+ const approaching=approachingStock(w,p,m,crew)
+ const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/((approaching?p.stock[r]+approaching[r]:p.stock[r])+150))))
  const total=need.reduce((a,b)=>a+b,0),hands=idle.length+counts.reduce((a,b)=>a+b,0)
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
@@ -321,15 +344,38 @@ export function raise(w,p,m,s,k,spot,critical=false){
  return true
 }
 
+// Lift one almost-finished elective, already paid facility into the
+// first free elective slot. Essential construction keeps its actual
+// positions; old default, covered tasks and repair order stay unchanged.
+function electiveUpkeep(w,p,m,s,covered){
+ const r=w.room
+ if(!localCivilianResearch(w,p)||r.localPlaytestRulesVersion!==1||r.civilianPlanner!==1||r.mode!==0||r.watch||r.scenario)return s.sites
+ const slots=[]
+ let best=-1,remaining=Infinity
+ for(let i=0;i<s.sites.length;i++){
+  const a=s.sites[i]
+  if(!['office','market','university'].includes(a.k)||a.i!==p.id||a.hp<=0||!a.build||a.ghost||covered.has(a.id)||risky(m,a))continue
+  slots.push(i)
+  const total=spec(p,a.k).time*T
+  if(a.plan||!Number.isFinite(a.build)||a.build<0||a.build>total*.25||a.build>=remaining)continue
+  if(!s.hands.some(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id)&&access(w,u,a,buildDistance)))continue
+  best=slots.length-1;remaining=a.build
+ }
+ if(best<=0)return s.sites
+ const ordered=s.sites.slice(),chosen=s.sites[slots[best]]
+ for(let j=best;j>0;j--)ordered[slots[j]]=s.sites[slots[j-1]]
+ ordered[slots[0]]=chosen
+ return ordered
+}
 // Finish what was started and mend what was hit before anything new.
-function upkeep(w,p,m,s){
+export function upkeep(w,p,m,s){
  const local=localContinuity(w,p)
  const covered=new Set(s.workers.flatMap(u=>[
   ...u.job==='build'?[u.target,...u.follow||[],...u.route.flatMap(r=>r.id?[r.id]:r.sites||[])]:[],
   ...local?queuedCivilianSites(w,u):[]
  ]))
  let jobs=0
- for(const started of [true,false])for(const a of s.sites){
+ for(const started of [true,false])for(const a of started?electiveUpkeep(w,p,m,s,covered):s.sites){
   if(jobs>=3||covered.has(a.id)||a.ghost||Boolean(a.build)!==started||risky(m,a))continue
   if(!started&&(a.hp>=a.max*.72||['pipe','field','road'].includes(a.k)))continue
   const [u]=builders(w,s,a)
@@ -677,7 +723,7 @@ function oilworks(w,p,m,s){
 
 // Found a town where steel, oil and timber lie together and no rival is
 // closer. It gets its own homes, fields, guards and town center.
-function expand(w,p,m,s){
+export function expand(w,p,m,s){
  for(const t of m.towns.slice(1)){
   const hall=w.ids[t.id]
   if(hall?.hp>0){t.open=!hall.build}
@@ -688,6 +734,12 @@ function expand(w,p,m,s){
  if(halls>=most||s.age<4.5+halls*4||s.workers.length<26+halls*12||w.tick<(m.surveyAt||0)||m.threats.some(groundDanger))return
  const cost=types.townCenter.cost
  if(!cost.every((v,r)=>p.stock[r]>=v+(m.hold?.[r]||0)*(r===4?0:1))||p.stock[4]<cost[4])return
+ // No available civilian builder is a transient shortage, not evidence
+ // that a valuable resource anchor can never host a town. Defer before
+ // survey RNG or the established genuinely failed-site blacklist.
+ const room=w.room
+ if(localCivilianResearch(w,p)&&room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario&&
+  !s.hands.some(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id)))return
  m.surveyAt=w.tick+200
  let best=null,score=0
  const pads=[...w.reserves.values()].filter(a=>a.stock)
