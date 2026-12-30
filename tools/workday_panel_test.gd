@@ -71,9 +71,9 @@ func run():
  check(game.hud.texts.has("Ready • +50% labor for 20s"),"Ready state missing")
  check(game.hud.clipped.is_empty(),"Ready view clips a label")
  game.hud.texts.clear();deck.tooltip(buttons[0][2])
- check(game.hud.texts.has("Community Workday") and game.hud.texts.any(func(s):return "90s cooldown" in s),"Duration/cooldown tooltip missing")
+ check(game.hud.texts.has("Community Workday") and game.hud.texts.any(func(s):return "150s cooldown" in s),"Duration/cooldown tooltip missing")
  click(deck,buttons[0]);check(game.sent==[["up","communityWorkday"]],"Valid click did not send exactly one ability order")
- day.remaining=127;day.cooldown=827;day.active=true;day.blocked="Community Workday is already underway."
+ day.remaining=127;day.cooldown=1427;day.active=true;day.blocked="Community Workday is already underway."
  buttons=draw_buttons(deck,game,u)
  check(game.hud.texts.has("Active • 13s left"),"Active countdown missing")
  click(deck,buttons[0]);check(game.sent.size()==1,"Active ability could be stacked")

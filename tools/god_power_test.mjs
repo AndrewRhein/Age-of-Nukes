@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
 import {damage,heroStatus} from '../engine/dispatch.mjs'
-import {common,report as battleReport,delivery} from '../engine/battle_powers.mjs'
+import {common,report as battleReport,DAMAGE_PER_POINT} from '../engine/battle_powers.mjs'
 import {report as influenceReport,earnRaw,gatheringRate} from '../engine/powerbook.mjs'
 import {SPELLS,report as invokerReport,CHANNEL} from '../engine/invocation.mjs'
 import {report as prophetReport,KEY,WARMUP} from '../engine/dome_surge.mjs'
@@ -29,7 +29,9 @@ const view=(w,i=0)=>battleReport(w,w.players[i],new Uint8Array(w.n*w.n).fill(255
 const ticks=(w,n)=>{for(let i=0;i<n;i++)w.step()}
 
 {
- const {w,p,rifle,worker,enemy}=arena()
+ const {w,p,rifle,worker,enemy,add}=arena()
+ // Legitimate dispatch damage buys a normal branch before the temporary God overlay.
+ for(let n=common.heal.cost*DAMAGE_PER_POINT;n>0;){const t=add(1,'tank',135,135),hit=Math.min(t.hp,n);damage(w,t,hit,0,0);n-=hit}
  assert(power(w,'+heal'));rifle.hp=1;assert(power(w,'!heal'))
  assert(!power(w,'!heal'));assert(!power(w,'!tempest'))
  const permanent=structuredClone(p.battleBook.ready),spent=p.battleBook.spent
@@ -52,7 +54,6 @@ const ticks=(w,n)=>{for(let i=0;i<n;i++)w.step()}
  assert(w.battleEvents.length===12)
  assert.equal(new Set(w.battleEvents.map(e=>e.id)).size,12)
  assert(view(w).blocked)
- delivery(w,p,900)
  damage(w,enemy,15,0,0)
  const copy=decode(encode(w)),fork=clone(w)
  for(const a of [copy,fork,w]){
@@ -69,7 +70,7 @@ const ticks=(w,n)=>{for(let i=0;i<n;i++)w.step()}
   assert.equal(a.players[0].record.damage-(a.players[0].battleGodDamage||0),paidDamage)
   assert(!power(a,'!tempest')&&!power(a,'!heal'))
   assert(view(a).ready.heal>a.tick)
-  assert(view(a).points>=before.points,'Ordinary elapsed time resumes')
+  assert.equal(view(a).points,before.points,'Ordinary elapsed time never earns power points')
  }
 }
 {

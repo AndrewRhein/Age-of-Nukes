@@ -21,8 +21,9 @@ try{
  assert(!frame.god&&frame.powerbook.expanded)
  const own=k=>frame.units.filter(u=>u[2]===0&&u[1]===k)
  const hero=own('president')[0],hq=own('hq')[0],worker=own('worker')[0];assert(hero&&hq&&worker)
- cmd('up','pp+heal');frame=await read(v=>v.battleBook?.ready.heal===0)
- assert.deepEqual(Object.keys(frame.battleBook.ready),['heal'])
+ assert.equal(frame.battleBook.points,0)
+ cmd('up','pp+heal');frame=await read(v=>v.units&&v.pause&&v.note?.includes('power points and prerequisites'))
+ assert.deepEqual(Object.keys(frame.battleBook.ready),[])
  cmd('up','airstrike',hero[0],hero[3]+1,hero[4])
  frame=await read(v=>v.hero?.cd>0&&v.units)
  assert(own('president')[0][23]>0)
@@ -44,7 +45,7 @@ try{
  assert.equal(frame.hero.cd,0)
  god();frame=await read(v=>!v.god&&v.units)
  assert(!frame.battleBook.unlimited&&!frame.powerbook.unlimited)
- assert.deepEqual(Object.keys(frame.battleBook.ready),['heal'])
+ assert.deepEqual(Object.keys(frame.battleBook.ready),[])
  assert.equal(frame.battleBook.points,initialPoints)
  assert.equal(frame.powerbook.points,initialInfluence)
  assert(Object.values(frame.powerbook.powers).every(d=>!d.unlocked))
@@ -53,7 +54,7 @@ try{
  // Ordinary locked cast remains rejected, even at the same frozen tick.
  const eventCount=frame.battleEvents.length
  cmd('up','pp!tempest',null,hq[3]+1,hq[4])
- frame=await read(v=>v.pause&&v.units)
+ frame=await read(v=>v.pause&&v.units&&v.note?.includes('Power unavailable or recharging'))
  assert.equal(frame.battleEvents.length,eventCount)
  // Build an actual University, Charter and Invoker via the same bridge.
  god();frame=await read(v=>v.god&&v.units)

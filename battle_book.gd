@@ -67,6 +67,10 @@ func linked(book,k):
 func delay(g,k):
  return maxi(0,int(g.state.battleBook.ready.get(k,0))-int(g.state.tick))
 
+func earning_hint(book):
+ if book.get("unlimited",false):return "Temporary powers; normal progress preserved."
+ return "%d damage to next point · Enemy damage only"%int(book.get("damageToNext",book.get("damagePerPoint",700)))
+
 func cancel():
  opened=false
  armed=""
@@ -178,7 +182,7 @@ func draw(g):
  if hot:
   h.draw_rect(Rect2(c+Vector2(-216,33),Vector2(432,54)),INK)
   label(h,c+Vector2(0,48),"God mode   ·   Unlimited power points" if book.get("unlimited",false) else "Power tree   ·   %d%% toward the next point"%int(book.progress*100),15,GOLD)
-  label(h,c+Vector2(0,70),"Temporary powers; normal progress preserved." if book.get("unlimited",false) else "Earn points from time, damage and deliveries.",14)
+  label(h,c+Vector2(0,70),earning_hint(book),14)
  var positions=rail(g)
  for k in positions:
   var p=positions[k]
@@ -242,7 +246,7 @@ func draw_tree(g,h,book,pulse):
   var v=Vector2.from_angle(i*TAU/96.)
   h.draw_line(c+v*250,c+v*(259 if i%4==0 else 254),Color(GOLD,.65 if i%4==0 else .27),1.5,true)
  label(h,c+Vector2(0,-231),"P O W E R S",18,GOLD)
- label(h,c+Vector2(0,-207),"God mode · Unlimited points" if book.get("unlimited",false) else "%d points available"%int(book.points),16)
+ label(h,c+Vector2(0,-207),"God mode · Unlimited points" if book.get("unlimited",false) else "%d points · %d damage / point"%[int(book.points),int(book.get("damagePerPoint",700))],16)
  var close=c+Vector2(235,-208)
  h.draw_circle(close,18,INK)
  ring(h,close,18,GOLD)

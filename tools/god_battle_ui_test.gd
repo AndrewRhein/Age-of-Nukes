@@ -40,7 +40,7 @@ func run():
  for k in b.SLOTS:
   # Actual native icon renderer; no generated meshes are needed to test the
   # unlimited overlay label and click routing.
-  powers[k]={"name":k,"description":"Fictional test","cost":5,"cd":450,"radius":4,"needs":[],"icon":"invokerMend","effect":"verdantMend"}
+  powers[k]={"name":k,"description":"Fictional test","cost":5,"cd":900,"radius":4,"needs":[],"icon":"invokerMend","effect":"verdantMend"}
   ready[k]=0
  g.state={"win":-1,"dead":false,"tick":100,"reconnecting":false,"god":true,"battleBook":{"unlimited":true,"points":0,"progress":0.,"ready":ready,"powers":powers}}
  g.hud.queue_redraw();await process_frame;await process_frame
@@ -57,6 +57,16 @@ func run():
  g.state.battleBook.ready={"heal":190}
  click(g,b.rail(g).heal)
  check(b.armed=="","Ordinary cooldown bypassed after exit")
+ # Ordinary tree is available even with zero learned spells, but it cannot
+ # send a purchase until the authoritative damage-derived balance suffices.
+ g.state.battleBook.ready={};g.state.battleBook.damagePerPoint=700;g.state.battleBook.damageToNext=680
+ check(b.earning_hint(g.state.battleBook)=="680 damage to next point · Enemy damage only","Wrong ordinary earning tooltip")
+ click(g,b.counter(g));click(g,b.center(g)+b.SLOTS.heal)
+ check(b.message=="Need 5 more points" and g.packets.size()==1,"Zero-damage purchase escaped locked tree")
+ g.state.battleBook.points=5
+ click(g,b.center(g)+b.SLOTS.heal)
+ check(g.packets.size()==2 and g.packets[-1].data.what=="pp+heal","Earned balance did not permit ordinary purchase")
+ b.cancel()
  g.state.god=true
  g.state.battleBook.unlimited=true
  g.state.battleBook.ready=ready
@@ -67,7 +77,7 @@ func run():
  click(g,b.counter(g))
  check(b.opened,"God power tree missing")
  click(g,b.center(g)+b.SLOTS.heal)
- check(g.packets.size()==1 and "Temporarily" in b.message,"Temporary God unlock attempted a permanent purchase")
+ check(g.packets.size()==2 and "Temporarily" in b.message,"Temporary God unlock attempted a permanent purchase")
  g.hud.queue_redraw();await process_frame;await process_frame
  g.queue_free();await process_frame
  if failures:quit(1)

@@ -7,42 +7,35 @@ const power=(name,icon,effect,cost,needs,seconds,radius,description)=>({
  name,icon,effect,cost,needs,cd:seconds*10,radius,description
 })
 export const common={
- heal:power('Field medicine','invokerMend','verdantMend',5,[],45,6,'Restore 40% of maximum health to your units.'),
- fury:power('Battle cry','invokerStone','dawnWave',5,[],55,7,'Your troops deal 35% more weapon damage for 20s.'),
- labor:power('Golden harvest','harvest','sanctuaryVeil',5,[],65,8,'Your villagers gather and build 50% faster for 35s.'),
- shield:power('Aegis','renewal','frostNova',10,['heal','fury'],75,7,'Your units take 40% less damage for 20s.'),
- bolt:power('Thunderbolt','invokerHush','stormArc',10,['fury','labor'],60,4,'Lightning hits enemy ground forces for up to 145 damage.'),
- renew:power('Second wind','wayfarer','verdantMend',15,['shield'],95,10,'Fully restore your units and shield them for 12s.'),
- raid:power('Bomber wing','workshop','raid',15,['bolt'],100,3,'Two bombers drop six bombs across a 14-tile corridor.'),
- tempest:power('Skyfall','invokerTide','brimstoneRain',25,['renew','raid'],150,8,'Seven fiery impacts strike enemies over three seconds.')
+ heal:power('Field medicine','invokerMend','verdantMend',5,[],90,6,'Restore 40% of maximum health to your units.'),
+ fury:power('Battle cry','invokerStone','dawnWave',5,[],120,7,'Your troops deal 35% more weapon damage for 20s.'),
+ labor:power('Golden harvest','harvest','sanctuaryVeil',5,[],135,8,'Your villagers gather and build 50% faster for 35s.'),
+ shield:power('Aegis','renewal','frostNova',10,['heal','fury'],150,7,'Your units take 40% less damage for 20s.'),
+ bolt:power('Thunderbolt','invokerHush','stormArc',10,['fury','labor'],120,4,'Lightning hits enemy ground forces for up to 145 damage.'),
+ renew:power('Second wind','wayfarer','verdantMend',15,['shield'],180,10,'Fully restore your units and shield them for 12s.'),
+ raid:power('Bomber wing','workshop','raid',15,['bolt'],210,3,'Two bombers drop six bombs across a 14-tile corridor.'),
+ tempest:power('Skyfall','invokerTide','brimstoneRain',25,['renew','raid'],300,8,'Seven fiery impacts strike enemies over three seconds.')
 }
 // Override individual entries by civilization index. Every nation starts identical.
 export const byCiv=new Map()
 export const tree=p=>byCiv.get(p.civ)??common
 const supported=w=>!w.room.scenario&&!w.room.stress
-const empty=()=>({spent:0,ready:{},cargo:0})
+const empty=()=>({spent:0,ready:{}})
 const MAX_EVENTS_PER_SEAT=12,MAX_GOD_EVENTS=24
 const eventRoom=(w,p)=>(w.battleEvents||[]).filter(e=>e.i===p.id).length<MAX_EVENTS_PER_SEAT&&(!p.god||(w.battleEvents||[]).filter(e=>e.god).length<MAX_GOD_EVENTS)
-// Pause the ordinary time/earned-damage/delivery budget during cheats. The
-// unlimited overlay never writes permanent unlocks; pre-existing progress is
-// retained. Old saves that were already in God mode start pausing now.
-export function godTransition(w,p,on){
- if(!supported(w))return
- const s=p.battleBook??=empty()
- if(on)s.godSince=w.tick
- else if(Number.isFinite(s.godSince)){
-  s.godTicks=(s.godTicks||0)+Math.max(0,w.tick-s.godSince)
-  delete s.godSince
- }
-}
-export function delivery(w,p,amount){
- if(supported(w)&&!p.god&&amount>0)(p.battleBook??=empty()).cargo+=amount
-}
+// No points from elapsed time, economy, or match setup. Actual HP removed
+// from a hostile opponent is already capped against their remaining HP by
+// dispatch.damage; the separate God ledger excludes cheat-origin impacts.
+export const DAMAGE_PER_POINT=700
 function wallet(w,p){
  const s=p.battleBook??empty()
- const paused=(s.godTicks||0)+(p.god&&Number.isFinite(s.godSince)?Math.max(0,w.tick-s.godSince):0)
- const total=Math.max(0,w.tick-paused)/300+Math.max(0,p.record.damage-(p.battleGodDamage||0))/600+s.cargo/450
- return {points:5+Math.floor(total)-s.spent,progress:total%1}
+ const damage=Math.max(0,p.record.damage-(p.battleGodDamage||0))
+ const earned=Math.floor(damage/DAMAGE_PER_POINT),spent=s.spent||0
+ // Preserve learned powers in old saves without minting their old time and
+ // cargo points into this wallet. If old spending exceeds the new earned
+ // balance, the next spendable point requires paying off that earlier spend.
+ const nextAt=(Math.max(earned,spent)+1)*DAMAGE_PER_POINT
+ return {points:Math.max(0,earned-spent),progress:Math.max(0,1-(nextAt-damage)/DAMAGE_PER_POINT),damagePerPoint:DAMAGE_PER_POINT,damageToNext:Math.ceil(nextAt-damage)}
 }
 const knows=(s,k)=>Object.hasOwn(s.ready,k)
 const connected=(s,d)=>!d.needs.length||d.needs.some(k=>knows(s,k))
@@ -113,7 +106,6 @@ export function act(w,p,command,x,y){
  return true
 }
 export function step(w){
- for(const p of w.players)if(p.god&&supported(w)&&!Number.isFinite(p.battleBook?.godSince))godTransition(w,p,true)
  if(!w.battleEvents?.length)return
  for(const e of w.battleEvents)for(const h of e.hits)if(h.t===w.tick)strike(w,h)
  if(w.tick-w.battleEvents[0].t>60)w.battleEvents=w.battleEvents.filter(e=>w.tick-e.t<=60)

@@ -78,7 +78,7 @@ export function mentorPulse(w){
 // No new orders, resources, structures, repair ticks or unit movement.
 // Keep this list narrow: armed government buildings are intentionally excluded.
 const WORKDAY_SITES=new Set(['home','flats','office','farm','field','lumber','mine','market','university','oil','refinery'])
-const WORKDAY_DURATION=200,WORKDAY_COOLDOWN=900,WORKDAY_RATE=1.5
+const WORKDAY_DURATION=200,WORKDAY_COOLDOWN=1500,WORKDAY_RATE=1.5
 const workdayRemaining=(w,p,h)=>h?.hp>0&&p.workday?.hero===h.id?Math.max(0,p.workday.until-w.tick):0
 
 function workdayBlocked(w,p,hero){

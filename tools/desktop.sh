@@ -35,6 +35,8 @@ node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
 node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
+node tools/power_progression_test.mjs
+node tools/power_progression_bridge_test.mjs | real time
 node tools/god_power_test.mjs
 node tools/god_power_bridge_test.mjs | real time
 node tools/powerbook_test.mjs

@@ -357,7 +357,6 @@ export class World{
  godMode(p,on){
   if(on&&this.prosperity)return
   if(!!p.god===on)return
-  battlePowers.godTransition(this,p,on)
   influence.godTransition(p,on)
   p.god=on
   if(on){
@@ -1802,7 +1801,6 @@ export class World{
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
-  battlePowers.delivery(this,p,u.cargo)
   influence.earnRaw(this,p,u)
   const bonus=mentorDelivery(this,u)
   districts.delivery(this,p,o,u.carry,u.cargo)
