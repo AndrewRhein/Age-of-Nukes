@@ -237,7 +237,7 @@ func toggle(mode):
  g.dragging=false
  g.minimoving=false
  g.pan=false
- if g.housing_planner(g.place) and g.pipe_start:g.reset_preview()
+ if g.place!="":g.cancel_placement_gesture()
  g.pipe_start=0
  g.delete_held=-1.
  if g.deck.tree_open:g.deck.toggle_tree()
@@ -838,6 +838,7 @@ func finder_matches():
    var d=g.db.types[k]
    var title=g.deck.name_for(k)
    var keywords=(title+" "+str(d.name)+" "+k+" "+g.deck.CATEGORIES[i]+" "+FINDER_ALIASES.get(k,"")).to_lower()
+   if k=="road" and g.has_method("unified_roads") and g.unified_roads():keywords+=" bridge crossing water"
    if not Array(terms).all(func(term):return term in keywords):continue
    var reason=g.deck.blocked(k)
    var price=[]

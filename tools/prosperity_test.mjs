@@ -139,7 +139,7 @@ for(let count=2;count<=12;count++)for(const minutes of lobby.MINUTES){
  const seats=Array.from({length:count},(_,i)=>({civ:i%9,color:i,team:i%3+1,bot:i!==0}))
  const code=lobby.encode({map:12,size:5,mode:0,level:2,resources:3,era:3,pop:2000,victory:'prosperity',minutes,reveal:2,speed:2,cheats:true,seats})
  const parsed=lobby.parse(code),decoded=lobby.decode(code)
- assert.equal(code.length,12+lobby.roomCodeInfo.seatWidths[count]);assert.equal(code[0],'8')
+ assert.equal(code.length,12+lobby.roomCodeInfo.seatWidths[count]);assert.equal(code[0],'A')
  assert.equal(parsed.minutes,minutes);assert.equal(parsed.victory,'prosperity')
  assert.deepEqual(parsed.seats,seats);assert.equal(decoded.cheats,false)
  assert.equal(lobby.decode('4'+code.slice(1)),null)

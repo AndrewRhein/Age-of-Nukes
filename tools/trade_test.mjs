@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {World,N,cell,types} from '../engine/sim.mjs'
 import {lineQuote} from '../engine/barriers.mjs'
 import {paved} from '../engine/trade.mjs'
+import {Results} from '../engine/results.mjs'
 
 function arena(){
  const w=new World({players:[{civ:0},{civ:1}],seed:347,map:0})
@@ -37,6 +38,7 @@ function bend(w){
 }
 {
  const w=arena(),[a,b]=depots(w),p=w.players[0]
+ w.results=new Results(w)
  const u=w.add(0,'worker',81.5,91.5)
  w.recount()
  assert(w.orders(a).includes('trade'))
@@ -57,6 +59,8 @@ function bend(w){
  assert(run(w,7200,()=>p.stock[2]>start-22*types.road.cost[2]),'worker-built route did not pay')
  assert.equal(w.owned.filter(o=>o.k==='road'&&!o.build).length,22)
  assert.equal(w.owned.find(o=>o.k==='trade').job,'trade')
+ const paid=w.results.rows[0].freightDelivered
+ assert.equal(paid.truckTrips,1);assert.equal(paid.truckSteel,p.stock[2]-(start-22*types.road.cost[2]));assert.equal(paid.shipTrips,0);assert.equal(paid.shipSteel,0)
 }
 console.log('Pass: Shift-drag, junction costs, actual construction, blocked exit and automatic rally')
 {

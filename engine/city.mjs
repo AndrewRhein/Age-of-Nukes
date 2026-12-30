@@ -1,22 +1,34 @@
+import {sharedEnabled} from './shared_rules.mjs'
 // How a computer player runs its cities: who gathers what, what gets built
 // where, new towns, oil fields, trade roads and the market. Every purchase
 // is an ordinary command with ordinary prices.
 import {types,price} from './roster.mjs'
+import {spec} from './doctrine.mjs'
+import {T} from './sim.mjs'
 import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
-import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
-import {quote,BASE} from './market.mjs'
+import {REACH,access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
+import {capacity} from './gathering.mjs'
+import {quote,BASE,LOT} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
 import {depotDemand} from './civilian_depots.mjs'
 import {observeDropLoss,recoverDropWork} from './civilian_recovery.mjs'
 import {projectedGather,queueScarceShift} from './civilian_resource_mix.mjs'
-import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
+import {CIVILIAN_STUDIES,civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 import {localHandicaps} from './handicaps.mjs'
-import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
+import {BUILDER,MERCHANT,SCHOLAR,SCHOLAR_FOOD,electiveReserve} from './economic_personality.mjs'
 import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} from './civilian_continuity.mjs'
 import {regions} from './regions.mjs'
+import {finiteFarms,exhaustedField} from './finite_farms.mjs'
+import {unifiedRoads,infrastructureQuote} from './infrastructure.mjs'
+import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
+import {housingRecoveryBuilders} from './civilian_housing_recovery.mjs'
+import {strandedDropPlan} from './civilian_drop_rescue.mjs'
+import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
+import {earlyIslandFishing} from './civilian_early_fishing.mjs'
+import {civilianCargoPlanner} from './civilian_cargo_pair.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -27,18 +39,52 @@ export const affordable=(p,k,hold)=>price(p,k).every((v,r)=>!v||p.stock[r]-v>=(h
 const elective=(p,k,m)=>p.stock[0]>=(m.economy===BUILDER?100:60)&&affordable(p,k,electiveReserve(m,m.economy===BUILDER?[100,55,30,0,60]:undefined))
 
 // Remember where each resource lies and how far it is from a drop-off.
-function survey(w,p,m,s){
+export function survey(w,p,m,s){
  if(m.surveyed&&w.tick-m.surveyed<100&&m.surveyedLayout===s.drops)return
  m.surveyed=w.tick;m.surveyedLayout=s.drops
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
+ // Any source within 45 tiles of a depot must be inside its resource
+ // group's expanded rectangle. Give the rectangle a whole extra tile
+ // of margin: borderline/fractional distances still use the exact old
+ // squared minimum and sqrt. Small lists or a sprawling group whose
+ // rectangle covers half the map retain the simple scan.
+ const width=edge(w)
+ const bounds=drops.map(list=>{
+  if(list.length<8)return null
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
+  for(const d of list){
+   left=Math.min(left,d.x);top=Math.min(top,d.y)
+   right=Math.max(right,d.x);bottom=Math.max(bottom,d.y)
+  }
+  left-=46;top-=46;right+=46;bottom+=46
+  const area=Math.max(0,Math.min(width,right)-Math.max(0,left))*Math.max(0,Math.min(width,bottom)-Math.max(0,top))
+  return area>width*width*.5?null:{left,top,right,bottom}
+ })
  m.sources=[[],[],[]]
  m.deposits=[]
+ // With no useful rectangle, keep the original scan itself: no per-node
+ // bound lookup in ordinary small cities or wholly sprawling settlements.
+ if(!bounds.some(Boolean)){
+  for(const a of w.objs){
+   if(a.i!==-1||a.r===undefined||a.hp<=0)continue
+   let haul=Infinity
+   for(const d of drops[a.r])haul=Math.min(haul,(a.x-d.x)**2+(a.y-d.y)**2)
+   haul=Math.sqrt(haul)
+   if(haul<=45)m.sources[a.r].push({a,haul})
+   if(a.r===2)m.deposits.push(a)
+  }
+  return
+ }
  for(const a of w.objs){
   if(a.i!==-1||a.r===undefined||a.hp<=0)continue
-  let haul=Infinity
-  for(const d of drops[a.r])haul=Math.min(haul,(a.x-d.x)**2+(a.y-d.y)**2)
-  haul=Math.sqrt(haul)
-  if(haul<=45)m.sources[a.r].push({a,haul})
+  const b=bounds[a.r]
+  if(!b||a.x>=b.left&&a.x<=b.right&&a.y>=b.top&&a.y<=b.bottom){
+   let haul=Infinity
+   for(const d of drops[a.r])haul=Math.min(haul,(a.x-d.x)**2+(a.y-d.y)**2)
+   haul=Math.sqrt(haul)
+   if(haul<=45)m.sources[a.r].push({a,haul})
+  }
+  // The next town planner needs every steel deposit, even far from a camp.
   if(a.r===2)m.deposits.push(a)
  }
 }
@@ -48,6 +94,51 @@ const risky=(m,a)=>m.threats.some(t=>groundDanger(t)&&gap(t,a)<12)
 
 // Share the crews out by what the city is short of. Move people only when
 // there is a vacancy, and never throw away a load.
+// One bounded initial choice for the opt-in local civilian planner. The
+// caller supplies the ordinary work-site quote and issues the actual order;
+// this helper neither changes a worker nor reserves a resource.
+export const IDLE_LOOKAHEAD=6
+export function initialIdleChoice(idle,ranked,workSite,tick){
+ const pool=[]
+ for(const u of idle){
+  if(u.job!=='idle'||u.task||u.move||u.busy||u.cargo||u.route?.length||u.fled>tick||u.defending)continue
+  pool.push(u)
+  if(pool.length===IDLE_LOOKAHEAD)break
+ }
+ if(pool.length<2)return null
+ // First keep the same resource-deficit ordering. Within that resource,
+ // prefer the existing haul/travel/crowding quote over arbitrary roster ID.
+ for(const r of ranked){
+  let best=null
+  for(const u of pool){
+   const work=workSite(u,r)
+   if(work&&(!best||work.rank<best.rank||work.rank===best.rank&&u.id<best.u.id))best={u,r,a:work.a,rank:work.rank}
+  }
+  if(best)return best
+ }
+ return null
+}
+
+// Near-arrival cargo may inform workforce allocation, not any purchase
+// or actual stock. Only a live matching return with current short route
+// (or unloading reach) is evidence of a virtually imminent delivery.
+function approachingStock(w,p,m,crew){
+ const room=w.room
+ if(!localCivilianResearch(w,p)||room.localPlaytestRulesVersion!==1||room.civilianPlanner!==1||room.mode!==0||room.watch||room.scenario)return null
+ const projected=[0,0,0],limit=m.want.map(v=>Number.isFinite(v)?Math.max(0,Math.min(100,v*.25)):0)
+ for(const u of crew){
+  const r=u.carry
+  if(u.i!==p.id||u.hp<=0||u.inside||u.job!=='return'||u.resource!==r||!Number.isInteger(r)||r<0||r>2||
+   !Number.isFinite(u.cargo)||u.cargo<=0||u.route.length||u.defending||u.fled>w.tick||projected[r]>=limit[r])continue
+  const d=w.ids[u.target]
+  if(!d?.b||d.plan||d.ghost||!dropFor(u,d))continue
+  const gap=w.gap(u,d),path=u.path?.length
+  if(gap>REACH&&(gap>6||u.workLayout!==w.layout||u.routeId!==u.target||!path||path>6))continue
+  if(!access(w,u,d))continue
+  projected[r]=Math.min(limit[r],projected[r]+u.cargo)
+ }
+ return projected
+}
 export function employ(w,p,m,s){
  const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
  const localRecovery=localContinuity(w,p)
@@ -55,6 +146,7 @@ export function employ(w,p,m,s){
  const previous=m.blockedGatherers
  const blocked=m.blockedGatherers=new Map()
  for(const u of crew){
+  if(u.civilianUnload)pruneCivilianUnload(w,p,u)
   if(u.job==='idle'&&u.cargo)deliver(w,u)
   const pending=localRecovery?projectedGather(w,u):null
   if(pending){counts[pending.r]++;if(pending.id)assigned.set(pending.id,(assigned.get(pending.id)||0)+1);continue}
@@ -71,11 +163,27 @@ export function employ(w,p,m,s){
   if(w.tick-since>=60)idle.push(u)
  }
  const base=crew.length<16?[6,3.6,1]:p.era?[5,2.4,2.8]:[5,3.2,2]
- const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/(p.stock[r]+150))))
+ const approaching=approachingStock(w,p,m,crew)
+ const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/((approaching?p.stock[r]+approaching[r]:p.stock[r])+150))))
  const total=need.reduce((a,b)=>a+b,0),hands=idle.length+counts.reduce((a,b)=>a+b,0)
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
  const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
+ // Only reuse the exact geometric distance within this synchronous employ
+ // call. Worker orders can change claims/renewals, not these field/drop
+ // footprints; each candidate still runs the original live eligibility.
+ let fieldHauls
+ // Finite plots remain real buildings after harvest, but sourceFor must
+ // not advertise them as ordinary food. Only a bot's idle allocation may
+ // reclaim an orphaned plot. Budget for already committed farmers before
+ // assigning another, with no up-front purchase or persistent reservation.
+ const reclaim=p.bot&&finiteFarms(w.room)
+ const renewals=reclaim?new Set(fields.filter(f=>exhaustedField(w,f)&&fieldOwner(w,f)).map(f=>f.id)):null
+ const renewCost=reclaim?price(p,'field'):null
+ const priorClaim=u=>reclaim&&renewals.has(u.task?.field)&&fieldOwner(w,w.ids[u.task.field])===u
+ const renew=(u,f)=>reclaim&&['idle','blocked'].includes(u.job)&&!u.cargo&&!u.route.length&&
+  f.i===p.id&&exhaustedField(w,f)&&!fieldOwner(w,f)&&
+  renewCost.every((v,j)=>v*(renewals.size+1-(priorClaim(u)?1:0))<=p.stock[j])
  function workSite(u,r,rawOnly=false){
   if(!drops[r].some(d=>access(w,u,d)))return null
   let best=null,score=Infinity
@@ -83,20 +191,39 @@ export function employ(w,p,m,s){
    if(rawOnly&&a.k!=='supply')return
    const crowd=assigned.get(a.id)||0
    if(a.k==='field'?crowd||fieldOwner(w,a)&&fieldOwner(w,a)!==u:crowd>=(a.r===2?6:a.r===0?3:1))return
-   const rank=haul*2.2+gap(a,u)*.4+crowd*4+(a.k==='field'?6:0)
-   if(rank<score&&sourceFor(u,a,r)&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
+   const renewing=r===0&&a.k==='field'&&renew(u,a)
+   // Prefer available food to bare soil when the ordinary haul is equal,
+   // while retaining the same reachable food-drop and plot requirements.
+   const rank=haul*2.2+gap(a,u)*.4+crowd*4+(a.k==='field'?6:0)+(renewing?12:0)
+   if(rank<score&&(renewing||sourceFor(u,a,r))&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
   }
   for(const {a,haul} of m.sources[r])if(haul*2.2<score)consider(a,haul)
-  if(r===0&&!rawOnly)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
+  if(r===0&&!rawOnly&&fields.length){
+   fieldHauls??=fields.map(f=>Math.min(...drops[0].map(d=>gap(d,f))))
+   for(let j=0;j<fields.length;j++)consider(fields[j],fieldHauls[j])
+  }
   return best?{a:best,rank:score}:null
  }
  function send(u,r,best=workSite(u,r)?.a){
   if(!best)return false
+  const renewing=renew(u,best),oldField=priorClaim(u)?u.task.field:0
   w.order(u,best.x,best.y,best)
   if(u.job!=='gather')return false
+  if(oldField&&oldField!==best.id)renewals.delete(oldField)
+  if(renewing)renewals.add(best.id)
   blocked.delete(u.id)
   assigned.set(best.id,(assigned.get(best.id)||0)+1);counts[r]++
   return true
+ }
+ // Opt-in Standalone Standard Solo only: one better initial idle
+ // assignment, then the ordinary loop handles everyone else. At most
+ // six workers x three resources are quoted; no quadratic matching.
+ const idleRoom=w.room
+ if(idle.length>1&&p.bot&&(sharedEnabled(idleRoom,'civilianPlanner')||idleRoom.localPlaytestRulesVersion===1&&idleRoom.civilianPlanner===1&&idleRoom.mode===0&&!idleRoom.watch&&!idleRoom.scenario&&localHandicaps(idleRoom))&&
+  !idleRoom.conquest&&!idleRoom.regicide&&
+  (idleRoom.victory==null||['conquest','hq','time','prosperity'].includes(idleRoom.victory))){
+  const choice=initialIdleChoice(idle,[0,1,2].sort((a,b)=>short(b)-short(a)),workSite,w.tick)
+  if(choice&&send(choice.u,choice.r,choice.a))idle.splice(idle.indexOf(choice.u),1)
  }
  for(const u of idle)for(const r of [0,1,2].sort((a,b)=>short(b)-short(a)))if(send(u,r))break
  if(w.tick-(m.moved||0)<40)return
@@ -104,9 +231,13 @@ export function employ(w,p,m,s){
  // than waiting forever on the first gatherer across a river. Keep the
  // established online and scripted ordering unchanged.
  const room=w.room
- if(p.bot&&localHandicaps(room)&&!room.conquest&&!room.regicide&&(room.mode==null||room.mode===0)&&
+ if(p.bot&&(localHandicaps(room)||sharedEnabled(room,'civilianPlanner'))&&!room.conquest&&!room.regicide&&(room.mode==null||room.mode===0)&&
   (room.victory==null||['conquest','hq','time','prosperity'].includes(room.victory))){
   const width=edge(w)
+  // Only an explicitly opted-in new local Standard Solo match uses the
+  // closer-worker planner. Old saves, Watch, rooms and authored maps keep
+  // their previous civilian assignment order.
+  const closerWorkers=sharedEnabled(room,'civilianPlanner')||room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario
   function transfer(to,from){
    const eligible=crew.filter(u=>u.resource===from&&u.job==='gather'&&!u.busy&&!u.cargo&&!u.route.length&&!(u.fled>w.tick)&&!u.defending)
    const first=eligible[0]
@@ -124,9 +255,25 @@ export function employ(w,p,m,s){
    // Keep a successful ordinary assignment as before. The extra planning
    // is a fallback, not a reason to reshuffle a working economy.
    const firstWork=workSite(first,to)
-   if(firstWork&&accept(first,firstWork.a))return true
-   const groups=new Map()
    const component=u=>regions(w,u,width,false).labels[Math.floor(u.x)+Math.floor(u.y)*width]
+   if(firstWork){
+    // Keep the original, valid source and exactly the same ordinary order.
+    // A player would usually send an available worker nearby, rather than
+    // the oldest worker on the far side of that same connected district.
+    if(closerWorkers){
+     const bank=component(first)
+     let best=first,distance=gap(first,firstWork.a)
+     if(bank)for(const u of eligible.slice(1)){
+      const d=gap(u,firstWork.a)
+      if((d<distance||d===distance&&u.id<best.id)&&component(u)===bank&&access(w,u,firstWork.a)){
+       best=u;distance=d
+      }
+     }
+     if(best!==first&&accept(best,firstWork.a))return true
+    }
+    if(accept(first,firstWork.a))return true
+   }
+   const groups=new Map()
    const tried=component(first)
    for(const u of eligible.slice(1)){
     const id=component(u)
@@ -172,7 +319,8 @@ export function employ(w,p,m,s){
   if(localRecovery)queueScarceShift(w,p,m,s,counts,short,workSite)
   // Ordinary inter-resource shortages keep priority over an optional
   // same-resource recovery after a genuinely invalidated drop-off.
-  if(localRecovery)recoverDropWork(w,p,m,s,assigned,short,a=>!risky(m,a)&&!m.rivalLand?.(a))
+  if(localRecovery&&!recoverDropWork(w,p,m,s,assigned,short,a=>!risky(m,a)&&!m.rivalLand?.(a)))
+   reconsiderHaul(w,p,m,s,assigned,a=>!risky(m,a)&&!m.rivalLand?.(a))
   return
  }
  for(let n=0;n<(crew.length>40?3:1);n++){
@@ -242,15 +390,57 @@ export function raise(w,p,m,s,k,spot,critical=false){
  return true
 }
 
+// Lift one almost-finished elective, already paid facility into the
+// first free elective slot. Essential construction keeps its actual
+// positions; old default, covered tasks and repair order stay unchanged.
+function electiveUpkeep(w,p,m,s,covered){
+ const r=w.room
+ if(!localCivilianResearch(w,p)||r.localPlaytestRulesVersion!==1||r.civilianPlanner!==1||r.mode!==0||r.watch||r.scenario)return s.sites
+ const slots=[]
+ let best=-1,remaining=Infinity
+ for(let i=0;i<s.sites.length;i++){
+  const a=s.sites[i]
+  if(!['office','market','university'].includes(a.k)||a.i!==p.id||a.hp<=0||!a.build||a.ghost||covered.has(a.id)||risky(m,a))continue
+  slots.push(i)
+  const total=spec(p,a.k).time*T
+  if(a.plan||!Number.isFinite(a.build)||a.build<0||a.build>total*.25||a.build>=remaining)continue
+  if(!s.hands.some(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id)&&access(w,u,a,buildDistance)))continue
+  best=slots.length-1;remaining=a.build
+ }
+ if(best<=0)return s.sites
+ const ordered=s.sites.slice(),chosen=s.sites[slots[best]]
+ for(let j=best;j>0;j--)ordered[slots[j]]=s.sites[slots[j-1]]
+ ordered[slots[0]]=chosen
+ return ordered
+}
+// A full raw load on a verified short return can finish unloading before
+// its first explicit, reachable queued market repair. Do not recruit a
+// second builder for that functioning noncritical market in this pulse.
+function queuedMarketRepairCoverage(w,p,m,workers,covered){
+ if(!localCivilianResearch(w,p)||!activeLocalPlaytestRoom(w.room)||w.room.civilianPlanner!==1||p.dead||p.forfeit||p.god||w.win!==-1)return
+ for(const u of workers){
+  const first=u.route?.[0],r=u.carry
+  if(u.i!==p.id||u.k!=='worker'||u.hp<=0||u.inside||u.job!=='return'||u.resource!==r||!Number.isInteger(r)||r<0||r>2||
+   u.cargo!==capacity(p)||u.braced||u.abilityOrder||u.defending||u.fled>w.tick||first?.repair!==true||!first.id)continue
+  const a=w.ids[first.id],d=w.ids[u.target],src=w.ids[u.source]
+  if(covered.has(first.id)||a?.k!=='market'||a.i!==p.id||!a.b||a.build||a.plan||a.ghost||a.hp<a.max*.5||a.hp>=a.max*.72||risky(m,a))continue
+  if(src?.k!=='supply'||src.r!==r||!d?.b||d.plan||d.ghost||!dropFor(u,d))continue
+  const gap=w.gap(u,d),path=u.path?.length
+  if(gap>REACH&&(gap>6||u.workLayout!==w.layout||u.routeId!==u.target||!path||path>6))continue
+  if(!access(w,u,d)||!access(w,u,a,buildDistance))continue
+  covered.add(a.id)
+ }
+}
 // Finish what was started and mend what was hit before anything new.
-function upkeep(w,p,m,s){
+export function upkeep(w,p,m,s){
  const local=localContinuity(w,p)
  const covered=new Set(s.workers.flatMap(u=>[
   ...u.job==='build'?[u.target,...u.follow||[],...u.route.flatMap(r=>r.id?[r.id]:r.sites||[])]:[],
   ...local?queuedCivilianSites(w,u):[]
  ]))
+ queuedMarketRepairCoverage(w,p,m,s.workers,covered)
  let jobs=0
- for(const started of [true,false])for(const a of s.sites){
+ for(const started of [true,false])for(const a of started?electiveUpkeep(w,p,m,s,covered):s.sites){
   if(jobs>=3||covered.has(a.id)||a.ghost||Boolean(a.build)!==started||risky(m,a))continue
   if(!started&&(a.hp>=a.max*.72||['pipe','field','road'].includes(a.k)))continue
   const [u]=builders(w,s,a)
@@ -299,7 +489,18 @@ function goal(w,p,m,s){
  return null
 }
 
-function agenda(w,p,m,s){
+// A capped town can have two real untaxed housing shares even though its
+// usual three-per-office target is satisfied. Only invest surplus goods
+// for this partial office when its economy actually needs Money.
+function partialOffice(w,p,m,s,liveRoom,pendingRoof){
+ const r=w.room
+ if(!localCivilianResearch(w,p)||r.localPlaytestRulesVersion!==1||r.civilianPlanner!==1||r.mode!==0||r.watch||r.scenario)return false
+ if(!p.era||m.economy===BUILDER||!Number.isFinite(m.limit)||m.limit<=0||p.cap<m.limit||liveRoom<=8||pendingRoof||p.stock[TAX]>=300)return false
+ const completed=(s.done.home||0)+3*(s.done.flats||0),offices=s.done.office||0
+ if(offices>=14||(s.count.office||0)!==offices||completed-3*offices!==2||income(p,'office')-income(p)<=0)return false
+ return elective(p,'office',m)
+}
+export function agenda(w,p,m,s){
  const list=[],c=s.count,has=k=>c[k]||0,n=s.workers.length,era=p.era
  const home=m.towns[0],front=m.facing,back=front+Math.PI
  const span=Math.min(m.radius,13+Math.sqrt(s.city)*2.5)
@@ -348,6 +549,19 @@ function agenda(w,p,m,s){
   const plots=farmers-has('field')
   for(let j=0;j<Math.min(4,plots);j++)list.push({k:'field',crops:true,must:n<20})
  }
+ // A nearly exhausted berry patch is not two sustainable farm jobs.
+ // Consider one early paid transition plot after the original agenda,
+ // only during real food scarcity. The normal pending/affordability
+ // guard prevents a duplicate if an ordinary plot is paid first.
+ const berryRoom=w.room
+ if(localCivilianResearch(w,p)&&berryRoom.localPlaytestRulesVersion===1&&berryRoom.civilianPlanner===1&&berryRoom.mode===0&&!berryRoom.watch&&!berryRoom.scenario&&
+  Number.isFinite(m.want?.[0])&&p.stock[0]<m.want[0]*.6&&berries>0&&farmers-has('field')<4&&!s.sites.some(a=>a.k==='field'&&a.build)){
+  const load=capacity(p)
+  const available=m.sources[0].reduce((n,{a,haul})=>n+(haul<14&&sourceFor({i:p.id,resource:0},a,0)?Math.min(2,Math.floor(a.stock/load)):0),0)
+  const future=Math.min(m.keen?46:34,Math.ceil((m.jobs?.[0]??6)-available+1))
+  const reserve=[0,40,0,0,0].map((v,r)=>v+(m.hold?.[r]||0))
+  if(available<berries&&has('field')<future&&affordable(p,'field',reserve))list.push({k:'field',crops:true,depotReserve:reserve})
+ }
  for(const r of [1,2,0])outpost(w,p,m,s,r,list)
  // Builder may bring forward a supported commercial block, after basic
  // housing and gathering sites. Existing tax rules determine real income.
@@ -367,6 +581,7 @@ function agenda(w,p,m,s){
  if(m.siloWarning&&s.sites.filter(a=>a.k==='samSite'&&gap(a,p.hq)<=12).length<2&&era===2)add('samSite',{at:p.hq,lo:4,hi:11,must:true})
  if(era){
   if(!builderOffice&&has('office')<Math.floor(homes/3)&&has('office')<14)suburb('office',{hi:Math.min(span,16)})
+  else if(!builderOffice&&partialOffice(w,p,m,s,liveRoom,pendingRoof))suburb('office',{hi:Math.min(span,16),economyExtra:true})
   if(!has('mill'))add('mill',{dir:front,spread:1.2})
   if(!has('armory'))add('armory')
   if(!w.wonder&&!has('university')&&n>22)add('university',{dir:back,spread:2})
@@ -473,7 +688,26 @@ function plot(w,p,m,s){
  return best
 }
 
-function develop(w,p,m,s){
+// A disconnected paid housing plan cannot serve the current population
+// bottleneck. Try one normal House near a genuinely eligible existing
+// worker, preserving the old paid lot and the existing essential reserve.
+export function recoverHousing(w,p,m,s){
+ for(const u of housingRecoveryBuilders(w,p,m,s)){
+  const spot=lot(w,p,m,s,'home',u,3,10,{tries:24,ok:site=>access(w,u,site,buildDistance)&&!risky(m,site)&&!m.rivalLand?.(site)})
+  if(spot&&raise(w,p,m,{...s,hands:[u]},'home',spot,true))return true
+ }
+ return false
+}
+
+// This decision only selects an actually idle empty builder. The same
+// ordinary paid construction routine is used; laden workers stay assigned.
+export function rescueDropOff(w,p,m,s){
+ const plan=strandedDropPlan(w,p,s,spot=>!risky(m,spot)&&!m.rivalLand?.(spot))
+ if(!plan)return false
+ return raise(w,p,m,{...s,hands:[plan.builder]},plan.k,plan.spot,true)
+}
+
+export function develop(w,p,m,s){
  if(!s.hands.length)return
  upkeep(w,p,m,s)
  const local=localContinuity(w,p)
@@ -483,6 +717,8 @@ function develop(w,p,m,s){
  // all busy. Urgent sites (a missing headquarters, air defense for a silo
  // under threat) still start then; everything else waits its turn.
  const urgent=jobs()>=most
+ if(!urgent&&recoverHousing(w,p,m,s))return
+ if(!urgent&&rescueDropOff(w,p,m,s))return
  if(!urgent&&w.tick-(m.oilAt||0)>=40){m.oilAt=w.tick;if(oilworks(w,p,m,s))return}
  let raised=0
  const tried=new Set()
@@ -565,7 +801,7 @@ function oilworks(w,p,m,s){
 
 // Found a town where steel, oil and timber lie together and no rival is
 // closer. It gets its own homes, fields, guards and town center.
-function expand(w,p,m,s){
+export function expand(w,p,m,s){
  for(const t of m.towns.slice(1)){
   const hall=w.ids[t.id]
   if(hall?.hp>0){t.open=!hall.build}
@@ -576,6 +812,12 @@ function expand(w,p,m,s){
  if(halls>=most||s.age<4.5+halls*4||s.workers.length<26+halls*12||w.tick<(m.surveyAt||0)||m.threats.some(groundDanger))return
  const cost=types.townCenter.cost
  if(!cost.every((v,r)=>p.stock[r]>=v+(m.hold?.[r]||0)*(r===4?0:1))||p.stock[4]<cost[4])return
+ // No available civilian builder is a transient shortage, not evidence
+ // that a valuable resource anchor can never host a town. Defer before
+ // survey RNG or the established genuinely failed-site blacklist.
+ const room=w.room
+ if(localCivilianResearch(w,p)&&room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario&&
+  !s.hands.some(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id)))return
  m.surveyAt=w.tick+200
  let best=null,score=0
  const pads=[...w.reserves.values()].filter(a=>a.stock)
@@ -596,9 +838,12 @@ function expand(w,p,m,s){
 }
 
 // ---- Trade ----------------------------------------------------------------
+// A failed original dry lot search can spend a few typed mixed quotes,
+// but never launch hundreds of extra corridor searches per planner pulse.
+const MIXED_LOT_QUOTES=8
 // Two markets a good distance apart, a road between them and a column of
 // trucks. The far end sits in another town, or out behind the city.
-function freight(w,p,m,s){
+export function freight(w,p,m,s){
  if(w.islands)return seaFreight(w,p,m,s)
  const merchant=m.economy===MERCHANT
  if(!p.era||s.workers.length<(merchant?20:24)||s.age<4||m.hold===types.ind.cost)return
@@ -617,7 +862,9 @@ function freight(w,p,m,s){
  const home=m.towns[0]
  // The market the city already has is as good an end as any.
  if(b&&!t.a){
-  a=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b)).find(v=>roadway(w,p,v,b))
+  const partners=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b))
+  a=partners.find(v=>roadway(w,p,v,b))
+  if(!a&&mixedFreightAllowed(w,p))a=partners.find(v=>mixedRoadway(w,p,v,b))
   if(a)t.a=a.id
  }
  if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'market',m.hold)))return
@@ -643,7 +890,15 @@ function freight(w,p,m,s){
   // Work down the list over successive tries, so a few blocked favourites
   // can't keep the road from ever being built.
   const ranked=spots.sort((x,y)=>y.v-x.v),from5=((t.tries=(t.tries||0)+1)-1)%4*5
-  for(const {at} of ranked.slice(from5,from5+5))if((t.b=place(at,0,9,{tries:24,ok})))break
+  const shortlist=ranked.slice(from5,from5+5)
+  for(const {at} of shortlist)if((t.b=place(at,0,9,{tries:24,ok})))break
+  // Try the exact old market search first; only a failed dry search may
+  // consider a mixed alternative in the explicit local bot scope.
+  if(!t.b&&ok&&mixedFreightAllowed(w,p)){
+   let left=MIXED_LOT_QUOTES
+   const mixedOk=spot=>from.some(v=>left>0&&(--left,mixedRoadway(w,p,v,spot)))
+   for(const {at} of shortlist){if(!left||(t.b=place(at,0,9,{tries:24,ok:mixedOk})))break}
+  }
   if(t.b)t.tries=0
   // Walled in: next time start from a market somewhere else.
   if(!t.b&&a)t.a=0
@@ -653,7 +908,12 @@ function freight(w,p,m,s){
  if(!t.a){
   const dir=Math.atan2(b.y-home.y,b.x-home.x)
   t.wait=w.tick+100
-  t.a=place(home,9,Math.max(14,Math.min(34,gap(home,b)-23)),{dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home),ok:v=>!!roadway(w,p,v,b)})
+  const hi=Math.max(14,Math.min(34,gap(home,b)-23)),options={dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home)}
+  t.a=place(home,9,hi,{...options,ok:v=>!!roadway(w,p,v,b)})
+  if(!t.a&&mixedFreightAllowed(w,p)){
+   let left=MIXED_LOT_QUOTES
+   t.a=place(home,9,hi,{...options,ok:v=>left>0&&(--left,!!mixedRoadway(w,p,v,b))})
+  }
   // No reachable lot at home for this partner: give it up and look again.
   if(t.a)t.miss=0
   else if((t.miss=(t.miss||0)+1)>3){t.miss=0;t.b=0}
@@ -662,14 +922,30 @@ function freight(w,p,m,s){
  if(!a||a.build||b.build)return
  if(!linked(w,a,b)){
   if(w.tick<(t.wait||0)||m.threats.some(groundDanger))return
-  if(s.sites.some(o=>o.k==='road'&&o.build)){t.wait=w.tick+50;return}
+  if(s.sites.some(o=>o.build&&(o.k==='road'||mixedFreightAllowed(w,p)&&o.k==='bridge'&&o.roadCorridor))){t.wait=w.tick+50;return}
   t.wait=w.tick+400
-  const path=roadway(w,p,a,b)
+  const path=freightRoadway(w,p,a,b)
   // No way through, or it keeps getting cut: look for another pair of sites.
   // With no way at all, a pipeline or the city has walled one end in.
   if(!path||(t.failed||0)>4){t.failed=0;t.b=0;t.a=0;return}
   const fresh=path.fresh
   const roadReserve=merchant?electiveReserve(m):m.hold
+  if(path.mixed){
+   // The complete, actual typed corridor must be affordable over the same
+   // existing elective reserve. A blocked/short quote is not a failed
+   // purchase; wait without replacing partners or reserving foundations.
+   if(!path.quote.valid||!path.quote.cost.every((c,r)=>p.stock[r]>=c+(roadReserve?.[r]||0))){t.wait=w.tick+60;return}
+   const idle=s.hands.filter(u=>u.i===p.id&&u.k==='worker'&&u.job==='idle'&&!u.busy&&!u.task&&!u.move&&!u.cargo&&!u.route?.length&&!u.follow?.length&&!u.project&&!u.fieldReplantWait&&!(u.fled>w.tick)&&!u.defending)
+   const crew=builders(w,{...s,hands:idle},a,Math.max(2,Math.min(5,Math.ceil(fresh/12))),'road')
+   if(!crew.length){t.wait=w.tick+60;return}
+   const n=edge(w),to=path.to
+   // One ordinary authoritative plan, not a sequence that can charge a
+   // partial corridor. Existing builder access/labor/receipt paths own it.
+   if(!w.command(p.id,{kind:'buildInfrastructure',what:'road',ids:crew.map(u=>u.id),target:path.from,x:(to%n+.5)*100,y:(Math.floor(to/n)+.5)*100,queue:false})){t.wait=w.tick+60;return}
+   t.failed=(t.failed||0)+1
+   for(const u of crew)s.hired.add(u.id)
+   return
+  }
   if(!types.road.cost.every((c,r)=>p.stock[r]>=c*fresh+(roadReserve?.[r]||0))){t.wait=w.tick+60;return}
   t.failed=(t.failed||0)+1
   const crew=builders(w,s,a,Math.max(2,Math.min(5,Math.ceil(fresh/12))))
@@ -690,6 +966,22 @@ function freight(w,p,m,s){
  for(const u of trucks)if(u.job==='idle')w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
  if((s.count.trade||0)<most&&!a.q.length&&(merchant?elective(p,'trade',m):affordable(p,'trade',m.hold))&&p.used+p.pending<(merchant?Math.min(p.cap,m.limit):p.cap))
   w.command(p.id,{kind:'train',ids:[a.id],what:'trade',x:0,y:0})
+}
+// Both explicit local rules and an actual computer player are required.
+// The original dry plan remains the first choice, even with both enabled.
+export const mixedFreightAllowed=(w,p)=>!!p?.bot&&!p.god&&activeLocalPlaytestRoom(w.room)&&unifiedRoads(w.room)&&w.room.civilianPlanner===1
+export function freightRoadway(w,p,a,b){
+ const dry=roadway(w,p,a,b)
+ return dry||!mixedFreightAllowed(w,p)?dry:mixedRoadway(w,p,a,b)
+}
+function mixedRoadway(w,p,a,b){
+ const n=edge(w),cell=o=>Math.floor(o.x)+Math.floor(o.y)*n,from=cell(a),to=cell(b)
+ const quote=infrastructureQuote(w,p.id,from,to,n)
+ // A prospective pair may not yet have funds or a clear plate. Retain its
+ // genuine geometrical route; the completed-market attempt will re-quote.
+ // Never change the dry-only route planner or add a new dry alternative.
+ if(!quote.bridgeCount||!quote.segments.length||!(quote.valid||quote.reason==='supplies'||quote.reason==='occupied'))return null
+ return {mixed:true,from,to,fresh:quote.segments.length,quote}
 }
 // Cheapest route for a road: open ground, few bends, off the city's lanes.
 export function roadway(w,p,a,b){
@@ -749,31 +1041,62 @@ export function roadway(w,p,a,b){
  return null
 }
 function seaFreight(w,p,m,s){
- if(s.workers.length<18)return
+ if(s.workers.length<18){earlyIslandFishing(w,p,m,s);return}
  const ends=s.sites.filter(a=>a.k==='port'&&!a.build)
  // With the fishing dock folded into the naval yard, the warship yard nearest
  // home keeps building the navy; the farthest one fishes and ships freight.
- if(ends.length<2)return
+ if(ends.length<2){earlyIslandFishing(w,p,m,s);return}
  const dock=ends.slice().sort((a,b)=>gap(b,p.hq||b)-gap(a,p.hq||a))[0]
  const other=ends.filter(a=>a!==dock&&gap(a,dock)>=8).sort((a,b)=>gap(b,dock)-gap(a,dock))[0]
+ const cargoPlanner=civilianCargoPlanner(w,p,ends,dock,other)
  // Boats that fish keep the city fed without any more land.
  const boats=s.own.filter(u=>u.k==='fishing')
  for(const u of boats)if(u.job==='idle')w.command(p.id,{kind:'up',ids:[u.id],what:'fish',x:0,y:0})
- for(const u of s.own)if(u.k==='cargo'&&u.job==='idle'&&other)w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:other.id,x:other.x*100,y:other.y*100})
+ for(const u of s.own)if(u.k==='cargo'&&u.job==='idle'&&other){
+  const target=cargoPlanner?cargoPlanner.destination(u):other
+  if(target)w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:target.id,x:target.x*100,y:target.y*100})
+ }
  if(p.used+p.pending>=p.cap)return
  for(const a of [dock].filter(a=>!a.q.length)){
   if((s.count.fishing||0)<(m.keen?12:8)&&affordable(p,'fishing',m.hold))w.command(p.id,{kind:'train',ids:[a.id],what:'fishing',x:0,y:0})
-  else if(other&&p.era&&(s.count.cargo||0)<(m.keen?6:4)&&affordable(p,'cargo',m.hold))w.command(p.id,{kind:'train',ids:[a.id],what:'cargo',x:0,y:0})
-  else continue
+  else if(other&&p.era&&(s.count.cargo||0)<(m.keen?6:4)&&affordable(p,'cargo',m.hold)){
+   const choice=cargoPlanner?cargoPlanner.productionChoice():{port:a,fallback:false}
+   if(!choice)continue
+   const producer=choice.port,before=producer.q.length
+   w.command(p.id,{kind:'train',ids:[producer.id],what:'cargo',x:0,y:0})
+   if(choice.fallback){
+    const q=producer.q.at(-1),cost=price(p,'cargo')
+    if(producer.q.length>before&&q.k==='cargo'&&q.paid?.length===cost.length&&q.paid.every((v,r)=>v===cost[r]))s.count.cargo=(s.count.cargo||0)+1
+    continue
+   }
+  }else continue
   s.count.fishing=(s.count.fishing||0)+1
  }
 }
 
+// The opt-in local civilian planner may finish a legal current study
+// with one ordinary market lot, retaining the complete study and cash
+// reserves. No general cash-floor relaxation or speculative sales.
+function studyShortfall(w,p,m,s,market){
+ const room=w.room,key=m.studyGoal
+ if(!localCivilianResearch(w,p)||room.localPlaytestRulesVersion!==1||room.civilianPlanner!==1||room.mode!==0||room.watch||room.scenario)return
+ if(!CIVILIAN_STUDIES.includes(key)||m.studyPlan?.key!==key||m.studyPlan.last!==w.tick||p.tech[key]||s.count[key]||market.i!==p.id||market.hp<=0||market.plan||market.ghost)return
+ const cost=price(p,key),hold=m.hold
+ if(!Array.isArray(hold)||hold.length!==cost.length||!hold.every((v,r)=>v===cost[r]+(r===0&&m.economy===SCHOLAR?SCHOLAR_FOOD:0)))return
+ if(!s.sites.some(a=>a.k===types[key].facility&&a.i===p.id&&a.hp>0&&!a.build&&!a.plan&&!a.ghost&&!a.q.length&&w.orders(a).includes(key)))return
+ const missing=[0,1,2,3].filter(r=>p.stock[r]<hold[r])
+ if(missing.length!==1)return
+ const r=missing[0],q=quote(w.market,r)
+ if(hold[r]-p.stock[r]>LOT||w.market.price[r]>=BASE[r]*2.2||p.stock[TAX]-q.buy<(hold[TAX]||0)+80)return
+ return r
+}
 // The shared market: sell what piles up, buy what holds the plan back.
-function exchange(w,p,m,s){
+export function exchange(w,p,m,s){
  const market=s.sites.find(a=>a.k==='market'&&!a.build)
  if(!market)return
  const trade=what=>{w.command(p.id,{kind:'up',ids:[market.id],what})}
+ const shortfall=studyShortfall(w,p,m,s,market)
+ if(shortfall!==undefined){trade('buy'+shortfall);return}
  const saving=m.hold&&m.hold[TAX]>p.stock[TAX]
  const floor=[0,1,2,3].map(r=>Math.max(saving?m.want[r]*.6:m.want[r]*1.15,(m.hold?.[r]||0)+60))
  for(let i=0;i<(m.keen?4:3);i++){
