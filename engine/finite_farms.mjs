@@ -2,6 +2,7 @@
 // scenario versions retain exactly their original renewable field rules.
 // The ordinary room protocol must be coordinated before enabling by default.
 import {level} from './gathering.mjs'
+import {sharedEnabled} from './shared_rules.mjs'
 import {price} from './roster.mjs'
 import {spec} from './doctrine.mjs'
 import {planReceipt} from './plan_receipts.mjs'
@@ -10,7 +11,7 @@ export const FINITE_FARM_RULES=1
 // Online activation remains closed until the ordinary room protocol is
 // advanced in a separate reviewed release. A remote marker alone cannot
 // opt two peers into different simulation rules.
-export const finiteFarms=room=>room?.localPlaytestRulesVersion===1&&room.mode===0&&room.finiteFarmRules===FINITE_FARM_RULES&&!room.scenario&&!room.code&&
+export const finiteFarms=room=>sharedEnabled(room,'finiteFarms')||room?.localPlaytestRulesVersion===1&&room.mode===0&&room.finiteFarmRules===FINITE_FARM_RULES&&!room.scenario&&!room.code&&
  !room.watch&&!room.city&&!room.front&&!room.stress&&!room.conquest&&!room.regicide
 export const fieldYield=p=>[300,400,500][level(p,0)]
 export const FARM_SUPPLIES_WAIT='Waiting for field supplies'

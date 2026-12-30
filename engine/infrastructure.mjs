@@ -2,10 +2,11 @@
 // rule is frozen in the room; all old default saves, online and immutable
 // scenarios keep their original road and bridge commands.
 import {types,price} from './roster.mjs'
+import {sharedEnabled} from './shared_rules.mjs'
 import {REACH,nearest,detour,bridgeAxis} from './barriers.mjs'
 import {planReceipt} from './plan_receipts.mjs'
 
-export const unifiedRoads=room=>room?.localPlaytestRulesVersion===1&&room.unifiedRoads===true&&room.mode===0&&
+export const unifiedRoads=room=>sharedEnabled(room,'unifiedRoads')||room?.localPlaytestRulesVersion===1&&room.unifiedRoads===true&&room.mode===0&&
  !room.code&&!room.watch&&!room.scenario&&!room.authored&&!room.city&&!room.front&&!room.stress&&!room.conquest&&!room.regicide&&!room.deathMatch
 const empty=reason=>({infrastructure:true,valid:false,reason,route:[],segments:[],path:[],roadCount:0,bridgeCount:0,cost:[0,0,0,0,0]})
 const HORIZONTAL=1,VERTICAL=0

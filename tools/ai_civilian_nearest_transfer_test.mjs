@@ -35,14 +35,14 @@ function fixture(count,extra={},protect=false){
  return {w,p,m,s,crew,ore}
 }
 for(const count of [2,4,12]){
- for(const extra of [{},{civilianPlanner:1},{civilianPlanner:1,localPlaytestRulesVersion:1},{civilianPlanner:1,localPlaytestRulesVersion:1,code:'legacy'},{civilianPlanner:1,localPlaytestRulesVersion:1,watch:true},{civilianPlanner:1,localPlaytestRulesVersion:1,scenario:true}]){
+ for(const extra of [{},{civilianPlanner:1},{civilianPlanner:1,localPlaytestRulesVersion:1},{civilianPlanner:1,localPlaytestRulesVersion:1,code:'legacy'},{civilianPlanner:1,localPlaytestRulesVersion:1,watch:true},{civilianPlanner:1,localPlaytestRulesVersion:1,scenario:true},{code:"SHARED",mode:0,sharedRulesVersion:1,sharedRules:4},{code:"SHARED",mode:0,sharedRules:4},{code:"SHARED",mode:0,sharedRulesVersion:1,sharedRules:3}]){
   const {w,p,m,s,crew,ore}=fixture(count,extra)
   const before=p.stock.slice()
   const distances=crew.map(u=>gap(u,ore))
   employ(w,p,m,s)
   const moved=crew.filter(u=>u.resource===2&&u.job==='gather')
   assert.equal(moved.length,1,JSON.stringify(extra))
-  const enabled=!baseline&&extra.civilianPlanner===1&&extra.localPlaytestRulesVersion===1&&!extra.code&&!extra.watch&&!extra.scenario
+  const enabled=!baseline&&(extra.civilianPlanner===1&&extra.localPlaytestRulesVersion===1&&!extra.code&&!extra.watch&&!extra.scenario||extra.code==="SHARED"&&extra.sharedRulesVersion===1&&extra.sharedRules===4)
   assert.equal(moved[0].id,crew[enabled?1:0].id,JSON.stringify(extra))
   assert.deepEqual(p.stock,before,'No free resource credit or charge on ordinary reassignment')
   assert.equal(m.moved,w.tick)
