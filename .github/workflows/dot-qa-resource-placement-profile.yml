@@ -1,0 +1,110 @@
+name: Read-only peaceful resource memory and placement data CPU profile
+on:
+  push:
+    branches: [dot/qa-peaceful-resource-placement-profile-20261230]
+permissions:
+  contents: read
+jobs:
+  resource-placement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 942f7f77ea6ec06894fd5b4eb434689e64cbb941
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact coherent source and pinned Node
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          test "$(git rev-parse HEAD^{tree})" = '26e4800b9a68d32bc86c0652b075dc7f8e92d039'
+          test "$(node --version)" = 'v22.17.0'
+          git hash-object engine/recon.mjs engine/placement.mjs engine/economy.mjs
+          grep -nF 'observeResources(w,resources,vis,p.god)' engine/bridge.mjs
+          grep -nF 'placement.update(w,units,vis,deposits' engine/bridge.mjs
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Actual peaceful source memory and cursor-input grid profile, no writes
+        env:
+          CIVS: none
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          import {World,cell,types} from './engine/sim.mjs'
+          import {observe,observeResources,observeOil} from './engine/recon.mjs'
+          import {PlacementView} from './engine/placement.mjs'
+          const stats=v=>{
+           const a=[...v].sort((a,b)=>a-b),n=a.length,r=x=>+x.toFixed(5)
+           return {p50:r((a[(n-1)>>1]+a[n>>1])/2),p95:r(a[Math.ceil(n*.95)-1]),max:r(a.at(-1))}
+          }
+          const timed=(f,batch=32)=>{
+           const cpu=[],wall=[]
+           for(let j=-8;j<40;j++){
+            const c=process.cpuUsage(),t=performance.now()
+            for(let i=0;i<batch;i++)f()
+            const e=performance.now()-t,d=process.cpuUsage(c)
+            if(j>=0){cpu.push((d.user+d.system)/1000/batch);wall.push(e/batch)}
+           }
+           return {cpuMs:stats(cpu),wallMs:stats(wall),warmupBatches:8,measuredBatches:40,operationsPerBatch:batch}
+          }
+          const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
+          const grids=view=>createHash('sha256').update(Buffer.from(view.block.buffer)).update(Buffer.from(view.fields.buffer)).update(JSON.stringify(view.ids)).digest('hex')
+          const civilianBuildings=new Set(['hq','townCenter','home','lumber','mine','farm','field','warehouse','market','port','road','bridge','oil','refinery'])
+          for(const [seats,size,n] of [[2,0,0],[4,2,0],[12,5,2000]]){
+           const w=new World({code:'resourceplacementprofile',seed:301,map:0,size,players:Array.from({length:seats},(_,i)=>({name:'P'+i,civ:i%4,color:i,team:0,bot:false}))})
+           for(let j=0;j<n;j++){const i=j%seats,p=w.players[i],k=j/seats|0;w.add(i,'worker',p.origin.x+(k%25-12)*.6,p.origin.y+((k/25|0)-4)*.6)}
+           w.recount()
+           const p=w.players[0],normal=new Uint8Array(w.n*w.n),full=new Uint8Array(w.n*w.n).fill(255)
+           observe(w,p,normal)
+           const nodes=w.objs.filter(o=>o.i<0)
+           const fresh=()=>nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
+           for(const [mode,vis] of [['normal',normal],['full',full]]){
+            const memory=fresh()
+            observeResources(w,memory,vis,false)
+            const state=hash(memory)
+            const empty={lost:[],restored:[],drain:[]}
+            assert.deepEqual(observeResources(w,memory,vis,false),empty)
+            let latest
+            const resource=timed(()=>{latest=observeResources(w,memory,vis,false)})
+            assert.deepEqual(latest,empty);assert.equal(hash(memory),state)
+            const units=w.active.filter(o=>(o.k==='worker'||civilianBuildings.has(o.k))&&(o.i===0||vis[cell(o.x,o.y)]===255)).map(o=>[o.id,o.k,o.i])
+            const deposits=observeOil(w,0,vis)
+            const view=new PlacementView(w,0,memory)
+            view.update(w,units,vis,deposits);view.prepare()
+            const grid=grids(view),buildingKeys=[...view.buildings.keys()],reserveKeys=[...view.reserves.keys()]
+            const countView=()=>[view.army.length,view.buildings.size,view.reserves.size]
+            const counts=countView()
+            const update=timed(()=>view.update(w,units,vis,deposits))
+            assert.deepEqual(countView(),counts);assert.deepEqual([...view.buildings.keys()],buildingKeys);assert.deepEqual([...view.reserves.keys()],reserveKeys)
+            view.prepare();assert.equal(grids(view),grid)
+            const prepare=timed(()=>{view.ready=false;view.prepare()})
+            assert.equal(grids(view),grid)
+            const cycle=timed(()=>{view.update(w,units,vis,deposits);view.prepare()})
+            assert.equal(grids(view),grid)
+            const oils=timed(()=>{latest=observeOil(w,0,vis)})
+            assert.deepEqual(latest,deposits)
+            console.log(JSON.stringify({fixture:'actual peaceful generated source memory and cursor data only, no World.step',seats,map:w.n,mode,actualResources:nodes.length,visibleResources:memory.filter(e=>vis[e.tile]===255).length,visibleCivilianRows:units.length,rememberedBuildings:counts[1],visibleOilDeposits:deposits.length,node:process.version,stableMemoryDigest:state,exactGridDigest:grid,metrics:{observeResources:resource,observeOil:oils,placementUpdate:update,placementPrepare:prepare,placementUpdateAndPrepare:cycle},unchangedExactMemoryAndGrid:true,warning:'isolated CPU/wall milliseconds, NOT full tick or FPS'}))
+           }
+           // A staged observed resource-stage transition demonstrates actual ordered
+           // logic separately from stable timing. Do not step or kill any unit.
+           const memory=fresh();observeResources(w,memory,full,false)
+           const changed=nodes.filter(o=>o.hp>0&&Number.isFinite(o.initialStock)&&o.initialStock>0).slice(0,Math.max(1,Math.floor(nodes.length/100)))
+           const old=changed.map(o=>o.stock),oldMemory=structuredClone(memory)
+           for(const o of changed)o.stock=o.initialStock/4
+           const result=observeResources(w,memory,full,false)
+           const paired=structuredClone(oldMemory);assert.deepEqual(observeResources(w,paired,full,false),result);assert.deepEqual(paired,memory)
+           const cpu=[],wall=[]
+           for(let j=-4;j<36;j++){
+            const m=structuredClone(oldMemory),c=process.cpuUsage(),t=performance.now()
+            const v=observeResources(w,m,full,false)
+            const e=performance.now()-t,d=process.cpuUsage(c)
+            assert.deepEqual(v,result);assert.deepEqual(m,memory)
+            if(j>=0){cpu.push((d.user+d.system)/1000);wall.push(e)}
+           }
+           changed.forEach((o,i)=>o.stock=old[i]);assert.deepEqual(observeResources(w,memory,full,false),observeResources(w,paired,full,false))
+           console.log(JSON.stringify({fixture:'staged peaceful observed finite stock changes only',seats,map:w.n,actualResources:nodes.length,stagedStockRows:changed.length,orderedDrainRows:result.drain.length,orderedResultDigest:hash(result),metrics:{cpuMs:stats(cpu),wallMs:stats(wall),warmup:4,samples:36},exactOrderedAndMemoryParity:true,noWorldStep:true}))
+          }
+          JS
