@@ -1,0 +1,172 @@
+name: Isolated next-batch civilian QA only
+on:
+  push:
+    branches: ['dot/qa-next-batch-integrated-20261230']
+permissions:
+  contents: read
+jobs:
+  memo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3b7755d741418f3fce7ac3d04ce7fc5ebf4ba405
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+          sparse-checkout-cone-mode: true
+      - uses: actions/checkout@v4
+        with:
+          ref: a2bb072428e307fbc46420475c889a0e9b31d699
+          path: prememo
+          persist-credentials: false
+          sparse-checkout: engine
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact current and pre-memo trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '3b7755d741418f3fce7ac3d04ce7fc5ebf4ba405'
+          test "$(git -C current rev-parse HEAD^{tree})" = '405d150aa807f053e705be31646e1cd828763f4f'
+          test "$(git -C prememo rev-parse HEAD)" = 'a2bb072428e307fbc46420475c889a0e9b31d699'
+          test "$(git -C prememo rev-parse HEAD^{tree})" = 'e9138be22cc2ff786b97a88592585cf13bbc5c35'
+          test "$(node --version)" = 'v22.17.0'
+      - name: Independent actual route, old-save replay and specific memo proof
+        working-directory: current
+        run: node tools/civilian_worker_nearest_test.mjs . ../prememo
+  civilian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3b7755d741418f3fce7ac3d04ce7fc5ebf4ba405
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - uses: actions/checkout@v4
+        with:
+          ref: 89ec3331c19e637490ce0659953b9905931f6dcf
+          path: prior
+          persist-credentials: false
+          sparse-checkout: engine
+      - uses: actions/checkout@v4
+        with:
+          ref: de57e3185e5bedd2b79b50eafeeda23d603752bf
+          path: old
+          persist-credentials: false
+          sparse-checkout: engine
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact current/prior/legacy trees
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '3b7755d741418f3fce7ac3d04ce7fc5ebf4ba405'
+          test "$(git -C current rev-parse HEAD^{tree})" = '405d150aa807f053e705be31646e1cd828763f4f'
+          test "$(git -C prior rev-parse HEAD)" = '89ec3331c19e637490ce0659953b9905931f6dcf'
+          test "$(git -C prior rev-parse HEAD^{tree})" = '2552a700f1af60968240a204c55d553ad691e1ad'
+          test "$(git -C old rev-parse HEAD)" = 'de57e3185e5bedd2b79b50eafeeda23d603752bf'
+          test "$(git -C old rev-parse HEAD^{tree})" = '42b396269f3a801967789dfdbc4be655e8792ddd'
+          test "$(node --version)" = 'v22.17.0'
+      - name: Actual local paid civic, harvest and loaded freight replay
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/government_centers_bridge_test.mjs
+          node --max-old-space-size=1024 tools/civilian_auto_harvest_healthy_test.mjs ../prior/engine
+          node --max-old-space-size=512 tools/civilian_loaded_freight_recall_test.mjs ../prior/engine
+      - name: Existing actual scenario editor additive privacy, Watch, graph, codec
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/scenario_append_trigger_rows_test.mjs
+          node tools/watch_board_pause_test.mjs
+          node tools/civilian_coherent_interaction_test.mjs ../prior/engine
+          node tools/authored_setup_codec_test.mjs ../old/engine
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3b7755d741418f3fce7ac3d04ce7fc5ebf4ba405
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Pinned Godot 4.8 native dependencies and exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '3b7755d741418f3fce7ac3d04ce7fc5ebf4ba405'
+          test "$(git -C current rev-parse HEAD^{tree})" = '405d150aa807f053e705be31646e1cd828763f4f'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import existing tracked native resources, no art bake
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual local setup, native editor TCP and Watch/shared guards
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in hero_choice_ui_test scenario_append_trigger_rows_native_tcp_qa watch_ui_test shared_rules_native_test; do
+            godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+      - name: Current sight-only neutral selection and original resource/unchanged chart parity
+        working-directory: current
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          for f in neutral_selection_gate minimap_resource_gate; do
+            node "tools/$f.mjs" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR|CHART QA:' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
