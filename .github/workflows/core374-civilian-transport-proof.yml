@@ -1,0 +1,62 @@
+name: Exact current core generic civilian transport proof
+on:
+  push:
+    branches:
+      - 'dot/qa-core374-civilian-transport-20261230'
+permissions:
+  contents: read
+jobs:
+  exact-core-transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CIVS: none
+    steps:
+      - name: Checkout exact latest core374 unchanged baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '2ca172fd1630a647cd0104fd5174fbded3ff55c8'
+          path: baseline
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact combined transport draft
+        uses: actions/checkout@v4
+        with:
+          ref: '9c7209d8b736339dd72fef17761fa2c3e21c3ccb'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source tree parent heads and helper syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = "2ca172fd1630a647cd0104fd5174fbded3ff55c8"
+          test "$(git -C baseline rev-parse HEAD^{tree})" = "a8426f5c1a259f44067318f1e68af740967c7038"
+          test "$(git -C candidate rev-parse HEAD)" = "9c7209d8b736339dd72fef17761fa2c3e21c3ccb"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "16dca6b5ddcd7e77ccf910088d9e164705935632"
+          test "$(git -C candidate cat-file -p HEAD | sed -n 's/^parent //p' | paste -sd ' ' -)" = "2ca172fd1630a647cd0104fd5174fbded3ff55c8 d39b9661a487826052fffeb6167cc68182b2a4e3 72698d173ae30d2acef8670c29519334ed2ec10c"
+          test "$(git hash-object candidate/engine/fog_transport.mjs)" = "030fbde44d68b2e8471825b8669b3ff367d64414"
+          test "$(git hash-object candidate/engine/civilian_row_cache.mjs)" = "33589133777449718cb39050144523497c477e92"
+          test "$(git hash-object baseline/engine/sim.mjs)" = "$(git hash-object candidate/engine/sim.mjs)"
+          test "$(node --version)" = "v22.17.0"
+          node --check candidate/engine/bridge.mjs
+          node --check candidate/engine/fog_transport.mjs
+          node --check candidate/engine/civilian_row_cache.mjs
+          node --check candidate/tools/fog_transport_test.mjs
+          node --check candidate/tools/civilian_row_cache_test.mjs
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Exact fog byte and TCP parity and paired current timings
+        working-directory: candidate
+        run: node tools/fog_transport_test.mjs "$GITHUB_WORKSPACE/baseline"
+      - name: Exact simple worker row TCP parity and paired timings/heap
+        working-directory: candidate
+        run: node --expose-gc tools/civilian_row_cache_test.mjs "$GITHUB_WORKSPACE/baseline"
+      - name: Actual local authored V5 TCP region and Watch privacy
+        working-directory: candidate
+        run: node tools/scenario_v5_local_bridge_test.mjs
+      - name: Actual local civilian V5 saved and peer rejoin replay
+        working-directory: candidate
+        run: node tools/scenario_v5_peer_gate.mjs
