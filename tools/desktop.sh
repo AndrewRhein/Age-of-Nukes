@@ -27,6 +27,7 @@ node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
 node tools/ai_civilian_nearest_transfer_test.mjs
 90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
+90 node tools/ai_civilian_expansion_defer_test.mjs | ^Pass: | no errors
 node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
 node tools/depleted_patch_test.mjs
@@ -124,6 +125,7 @@ node tools/seat_eras_test.mjs
 node tools/deposit_abundance_test.mjs
 node tools/housing_planner_test.mjs
 node tools/infrastructure_trial_test.mjs
+node tools/ai_mixed_freight_test.mjs
 node tools/depot_annex_test.mjs
 node tools/invoker_test.mjs
 node tools/invoker_depth_test.mjs
@@ -137,12 +139,24 @@ node tools/dome_surge_test.mjs
 node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
+90 node tools/ai_civilian_study_threshold_test.mjs | ^Pass: | no errors
+90 node tools/ai_civilian_market_shortfall_test.mjs | ^Pass: | no errors
 node tools/economic_personality_test.mjs
+# Exact office 2/4/12 replay ran ~203s alongside other local regressions; only the outer timeout is longer.
+360 node tools/ai_civilian_tax_investment_test.mjs | ^Pass: | no errors
 node tools/civilian_continuity_test.mjs
+180 node --max-old-space-size=1024 tools/ai_civilian_elective_upkeep_test.mjs | ^Pass: | no errors
 node tools/civilian_depots_test.mjs
+180 node tools/civilian_drop_rescue_test.mjs | ^Pass: | no errors
+120 node tools/civilian_drop_rescue_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_housing_test.mjs
+180 node tools/civilian_housing_rescue_test.mjs | ^Pass: | no errors
+120 node tools/civilian_housing_rescue_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_recovery_test.mjs
+120 node tools/civilian_haul_reallocation_test.mjs | ^Pass: | no errors
+120 node tools/civilian_haul_reallocation_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_resource_mix_test.mjs
+90 node tools/ai_civilian_incoming_cargo_test.mjs | ^Pass: | no errors
 node tools/civilian_epoch_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time

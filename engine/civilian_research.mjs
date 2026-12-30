@@ -13,6 +13,18 @@ export function localCivilianResearch(w,p){
  return !!p.bot&&!!r&&!r.code&&!r.city&&!r.front&&!r.stress&&!r.deathMatch&&!r.conquest&&!r.regicide&&
   (r.mode==null||r.mode===0)&&['conquest','hq','time','prosperity'].includes(r.victory??'conquest')
 }
+// A small opt-in local town can finish its planned workforce below the
+// normal 30-worker savings threshold. Match the ordinary worker target,
+// not a new cap: the existing queued recruitment, affordability, legal
+// research sites and essential-project priority remain authoritative.
+export function civilianResearchCrew(w,p,m){
+ if(m.economy===SCHOLAR)return scholarCrew(m)
+ const r=w.room
+ if(!localCivilianResearch(w,p)||r.localPlaytestRulesVersion!==1||r.civilianPlanner!==1||r.mode!==0||r.watch||r.scenario||
+  !Number.isFinite(m.limit)||m.limit<=0)return 30
+ const target=Math.min(m.keen?84:58,Math.floor(m.limit*(m.keen?.4:.36)))
+ return Math.min(30,Math.max(16,target))
+}
 const laborers=s=>{
  const count=[0,0,0]
  for(const u of s.workers)if((u.job==='gather'||u.job==='return')&&Number.isInteger(u.resource)&&u.resource>=0&&u.resource<3)count[u.resource]++
@@ -54,7 +66,7 @@ function candidates(w,p,m,s,existing){
 }
 export function civilianResearchGoal(w,p,m,s){
  if(!localCivilianResearch(w,p))return null
- if(!p.era||s.workers.length<(m.economy===SCHOLAR?scholarCrew(m):30)||m.threats.length>2||w.tick<Math.max(m.studyAt||0,m.studyBudgetAt||0)){
+ if(!p.era||s.workers.length<civilianResearchCrew(w,p,m)||m.threats.length>2||w.tick<Math.max(m.studyAt||0,m.studyBudgetAt||0)){
   delete m.studyPlan;return null
  }
  const list=candidates(w,p,m,s,m.studyPlan?.key)
