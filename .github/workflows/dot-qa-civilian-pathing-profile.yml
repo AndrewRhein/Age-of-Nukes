@@ -1,0 +1,40 @@
+name: Exact peaceful civilian navigation independent-process profile
+on:
+  push:
+    branches: [dot/qa-civilian-pathing-independent-profile-20261230]
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d90562af8b452b8d01ab6f257f2ef2cce22fe5a6
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify actual exact source and pinned Node
+        run: |
+          set -eu
+          test "$(git -C candidate rev-parse HEAD)" = 'd90562af8b452b8d01ab6f257f2ef2cce22fe5a6'
+          test "$(git -C candidate rev-parse HEAD^{tree})" = '2552a700f1af60968240a204c55d553ad691e1ad'
+          test "$(node --version)" = 'v22.17.0'
+          cd candidate
+          test "$(git hash-object engine/sim.mjs)" = '2f416c3beeb260a40e3f909be5027cd65c032c14'
+          test "$(git hash-object engine/regions.mjs)" = 'ef8f16d2d49ec106b817ba0ee03c51263b6c8715'
+          test "$(git hash-object engine/economy.mjs)" = 'ed169c89d60b2d3efb217072b6f9df4335a253c9'
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Actual peaceful ordinary worker route/cache profile with independent process exact graphs
+        env:
+          CIVS: none
+        run: |
+          node harness/tools/dot_qa_civilian_path_profile.mjs candidate
+          test -z "$(git -C candidate status --porcelain)"
