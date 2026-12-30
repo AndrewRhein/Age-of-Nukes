@@ -5,6 +5,7 @@ import * as annex from './depot_annex.mjs'
 import {municipalRoom} from './municipal.mjs'
 import * as invocation from './invocation.mjs'
 import * as domeSurge from './dome_surge.mjs'
+import * as prophetSpells from './prophet_spells.mjs'
 import {prioritySite} from './construction.mjs'
 import * as recruitment from './recruitment.mjs'
 import {civicReview} from './civic_review.mjs'
@@ -440,6 +441,7 @@ function snapshot(){
   ...invocationMarkers.length?{invocationMarkers}:{},
   ...invocation.localInvoker(w,p)&&w.invocationEvents?{invocationEvents:w.invocationEvents.filter(e=>vis[cell(e.x,e.y)]===255)}:{},
   ...invocation.localInvoker(w,p)&&!watch&&w.surgeEvents?{surgeEvents:domeSurge.publicEvents(w,p),surgeReactions:domeSurge.visibleReactions(w,units)}:{},
+  ...invocation.localInvoker(w,p)&&!watch&&w.prophetEvents?{prophetEvents:prophetSpells.publicEvents(w,p)}:{},
   // A viewer only needs the news that concerns the whole match.
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>2500?Math.floor((Date.now()-lastNet)/1000):0,
@@ -952,7 +954,7 @@ async function handle(m){
   }
   if(m.op==='command'){
    // Nobody watching has a side to give orders to.
-   if(watch||m.data.kind==='assignIdle'&&(online||!idleAssignmentAllowed(w,w.players[seat]))||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
+   if(watch||m.data.kind==='assignIdle'&&(online||!idleAssignmentAllowed(w,w.players[seat]))||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&(prophetSpells.isOrder(m.data.what)||m.data.what===domeSurge.KEY)&&(!invocation.localInvoker(w,w.players[seat])||room.scenario)||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
    if(m.mark)send({mark:m.mark,...view.markers(seat,m.data,true)})
    if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)

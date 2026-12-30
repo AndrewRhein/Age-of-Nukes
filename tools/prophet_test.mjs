@@ -1,5 +1,5 @@
 // Actual paid training and local-only authority boundary for a harmless
-// original fictional presentation test unit. No effects are game commands.
+// original fictional local test unit. Unlimited paid recruitment, normal cap.
 import assert from 'node:assert/strict'
 import {World,types} from '../engine/sim.mjs'
 import {nations,builtIn,price} from '../engine/roster.mjs'
@@ -33,13 +33,17 @@ for(let civ=0;civ<nations.length;civ++){
  assert.deepEqual(tc.q[0].paid,cost)
  assert.deepEqual(p.stock,before.map((v,i)=>v-cost[i]))
  train(w,0,tc)
- assert.equal(tc.q.length,1,"The per-seat test-unit limit counts the queue")
- for(let n=0;n<240&&!w.owned.some(u=>u.k==="prophet"&&u.i===0);n++)w.step()
- const prophet=w.owned.find(u=>u.k==="prophet"&&u.i===0)
- assert(prophet&&prophet.hp>0,"Real training failed: "+nations[civ][0])
- const stock=p.stock.slice(),hp=other.hp,fx=w.fx.length
- w.command(0,{kind:"up",what:"testVfx_fireball",ids:[prophet.id],x:9000,y:9000,target:0,queue:false})
- assert.deepEqual(p.stock,stock);assert.equal(other.hp,hp);assert.equal(w.fx.length,fx)
+ assert.equal(tc.q.length,2,"Multiple queued Prophets should be allowed")
+ assert.deepEqual(p.stock,before.map((v,i)=>v-cost[i]*2))
+ const trained=()=>w.owned.filter(u=>u.k==="prophet"&&u.i===0&&u.hp>0)
+ for(let n=0;n<240&&trained().length<2;n++)w.step()
+ assert.equal(trained().length,2,"Real multiple training failed: "+nations[civ][0])
+ const used=p.used
+ p.stock.fill(0)
+ train(w,0,tc);assert.equal(tc.q.length,0,"Normal supplies still enforced")
+ p.stock.fill(5000);p.cap=p.used
+ train(w,0,tc);assert.equal(tc.q.length,0,"Normal population still enforced")
+ assert.equal(p.used,used)
 }
 for(const extra of [{watch:true},{code:"TEST12"},{city:true},{stress:true},{mode:1},{players:[{civ:0,bot:true},{civ:1,bot:false}]}]){
  const {w,tc}=arena(0,extra)
@@ -47,4 +51,4 @@ for(const extra of [{watch:true},{code:"TEST12"},{city:true},{stress:true},{mode
  train(w,0,tc)
  assert.equal(tc.q.length,0)
 }
-console.log("Pass: every civilization ("+builtIn+" built-in, "+(nations.length-builtIn)+" installed custom) has real paid local Town Center Prophet training, one limit, no AI/online/Watch offer, no game-cast authority")
+console.log("Pass: every civilization ("+builtIn+" built-in, "+(nations.length-builtIn)+" installed custom) has real paid local Town Center Prophet training, multiple paid recruits, ordinary resources/population, no AI/online/Watch offer")

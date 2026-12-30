@@ -111,6 +111,8 @@ node tools/municipal_test.mjs
 node tools/freight_research_test.mjs
 node tools/economy_research_scope_test.mjs
 node tools/prophet_test.mjs
+node tools/prophet_spells_test.mjs
+node tools/prophet_bridge_test.mjs | real time
 node tools/dome_surge_test.mjs
 node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs

@@ -1,12 +1,12 @@
 # Dome Surge (experimental Prophet power)
 
-In local Solo matches, select a Prophet and choose **Dome Surge** from the spellbook. The caster swells a translucent procedural energy dome before releasing an expanding radial wave. This ability has actual gameplay effects, unlike the other visual-only spellbook previews.
+In local Solo matches, select a Prophet and choose **Dome Surge** from the spellbook. The caster swells a translucent procedural energy dome before releasing an expanding radial wave. This ability shares its gameplay recharge with the other sixteen test spells.
 
 ## Game behavior
 - 14 game-tile radius, 12 simulation-tick charge, 8-tick wave.
 - 28 game HP damage per enemy mobile ground unit, one hit per cast; surviving units are displaced up to 3 game tiles with normal terrain checks.
 - A 22-tick reaction pauses normal orders. Riflemen fall, hold, then rise using the existing sprite animation frames; squad membership is preserved.
-- 240-tick cooldown following successful release. A movement/stop command can interrupt charging.
+- 150-tick shared cooldown following successful release, bypassed by God mode. A movement/stop command can interrupt charging.
 - Local Solo only; allied, out-of-range, building, air, sea and transient entities are unaffected. The bridge sends reactions only for visible riflemen.
 
 ## Presentation

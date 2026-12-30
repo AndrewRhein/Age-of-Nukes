@@ -185,6 +185,7 @@ var elapsed=0.
 var test_doors=0.
 var visual_clock=0.
 var surge_packet_active=false
+var prophet_seen={}
 var president_walk=false
 var inspect_keys=["tank","apc","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
@@ -444,6 +445,21 @@ func expand_units(rows,width):
    row.append_array(source.slice(row.size(),width,1,true))
  return true
 
+# Authoritative match events are repeated until their visual expires. Draw once
+# at the original match timestamp; retry a temporarily full VFX pool.
+func observe_prophet_events(events):
+ var present={}
+ for e in events:
+  var key=str(e.id)
+  present[key]=true
+  if prophet_seen.has(key):continue
+  if not session.get("invoker",false) or session.get("online",false) or session.get("watch",false):continue
+  if int(e.seat)!=int(session.get("seat",-1)):continue
+  if vis.fx.play_fantasy(str(e.kind),Vector3(e.fromX,1.1,e.fromY),Vector3(e.x,0.,e.y),float(e.start)*.1):
+   prophet_seen[key]=true
+ for key in prophet_seen.keys():
+  if not present.has(key):prophet_seen.erase(key)
+
 func receive(p):
  frame_packets+=1
  if p.has("scenario_result"):
@@ -522,6 +538,7 @@ func receive(p):
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
   surge_packet_active=false
+  prophet_seen.clear()
   park_scenario_playtest(p)
   session=p
   render_benchmark.reset()
@@ -611,6 +628,7 @@ func receive(p):
   if p.has("surgeEvents") or p.has("surgeReactions") or surge_packet_active:
    vis.observe_surge(p.get("surgeEvents",[]),p.get("surgeReactions",[]),p.has("correction"))
    surge_packet_active=p.has("surgeEvents") or p.has("surgeReactions")
+  observe_prophet_events(p.get("prophetEvents",[]))
   # A newer packet can change the chart even at the same tick (correction,
   # revealed tiles or a changed remembered resource). Do not key by time.
   chart_dirty=true
@@ -4247,14 +4265,8 @@ func order(pt,id):
   var prophet=ProphetPaint.selected(self)
   var why=ProphetPaint.target_reason(self,prophet,pt)
   if why:deck.flash(why);return
-  var origin=Vector3(prophet[3],1.1,prophet[4])
-  if vis.fx.locate.is_valid():
-   var displayed=vis.fx.locate.call(int(prophet[0]))
-   if displayed is Vector3:origin=displayed+Vector3.UP*1.1
-  if vis.fx.play_fantasy(visual_id,origin,Vector3(pt.x,0.,pt.y)):
-   deck.flash(FantasyVFX.name_for(visual_id)+" · Visual test only")
-   intent=""
-  else:deck.flash("Effects limit reached; wait for the previous visual to finish.")
+  give("up",intent,pt,0,0,false)
+  intent=""
   return
  if intent in InvokerPaint.SPELLS:
   var inv=InvokerPaint.selected(self,"invoker")
@@ -5069,7 +5081,7 @@ func paint():
  if not state.reconnecting and FantasyVFX.id_from_order(intent)!="" and not chatting and desk.page=="" and results_tab<0:
   var prophet=ProphetPaint.selected(self)
   var why=ProphetPaint.target_reason(self,prophet,at(on_field(mouse)))
-  note=why if why else FantasyVFX.name_for(FantasyVFX.id_from_order(intent))+" · Visual only · Left-click ground · Esc cancels"
+  note=why if why else FantasyVFX.name_for(FantasyVFX.id_from_order(intent))+" · Test spell · Left-click ground · Esc cancels"
  if not state.reconnecting and intent in InvokerPaint.SPELLS and not chatting and desk.page=="" and results_tab<0:
   var inv=InvokerPaint.selected(self,"invoker")
   if inv and InvokerPaint.faith(inv):

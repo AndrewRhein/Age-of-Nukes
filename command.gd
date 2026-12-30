@@ -86,7 +86,8 @@ var shortcuts={}
 var own=[]
 var hero_snapshot=null
 var hero_seat=-1
-var prophet_id=0
+var prophet_ids=[]
+var prophet_strip_page=0
 var production=[]
 var construction=[]
 var installations=[]
@@ -208,6 +209,9 @@ func reset():
  buttons=[]
  shortcuts={}
  roster_page=0
+ prophet_strip_page=0
+ hero_snapshot=null
+ prophet_ids=[]
  mode=0
  last_tick=-1
  last_idle=0
@@ -544,7 +548,8 @@ func order_blocked(k):
  if not civic_review() and (k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k=="repeatWorkers"):return "This civic option is disabled pending review."
  if k=="prophetSurge":return ProphetPaint.surge_reason(g)
  if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
-  return "" if ProphetPaint.selected(g) and group.size()==1 else "Select your own living Prophet in Standard Solo."
+  if not ProphetPaint.selected(g) or group.size()!=1:return "Select your own living Prophet in Standard Solo."
+  return "" if k=="prophetPage" else ProphetPaint.surge_reason(g)
  if k in InvokerPaint.ORDERS:
   var charter=k in ["sanctuaryCharter","sanctuaryCancel","sanctuaryArchive","sanctuaryArchiveCancel"]
   var current=InvokerPaint.selected(g,"university" if charter else "invoker")
@@ -897,7 +902,7 @@ func actions():
    slots=FantasyVFX.orders().slice(prophet_page*8,(prophet_page+1)*8)
    slots.append_array(["prophetSurge","prophetPage","stop","vision"])
    title="Prophet"
-   suffix="Visual tests %d/2"%(prophet_page+1)
+   suffix="Test spells %d/2"%(prophet_page+1)
   elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.faith(unit) and not g.over():
    slots=InvokerPaint.SPELLS.filter(func(k):return InvokerPaint.faith(unit).options.has(k))+["invokerCancel","stop","vision"]
    title="Invoker"
@@ -1705,7 +1710,7 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
- if FantasyVFX.id_from_order(k)!="":message="Preview the named fantasy effect at visible ground. No damage, healing or gameplay changes."
+ if FantasyVFX.id_from_order(k)!="":message=ProphetPaint.effect_info(FantasyVFX.id_from_order(k))+" Shared 15-second recharge for this Prophet; God mode bypasses recharge."
  if k=="prophetPage":message="Switch between the two pages of eight visual effects."
  if k=="prophetSurge":message="Charge and burst a huge circular fantasy wave around the Prophet. Enemy ground units take game damage and are knocked back; riflemen fall and recover."
  if k in CIVIC_POWERS and g.state.has("civic"):
@@ -2143,29 +2148,40 @@ static func hero_face_region(number:int)->Rect2:
 
 # Match the current immutable snapshot only once, rather than searching the
 # unit table during every hover/paint. Recheck the row at the instant of use.
-func deployed_prophet():
- if not g.session.get("invoker",false) or g.session.get("online",false):return null
+func deployed_prophets():
+ if not g.session.get("invoker",false) or g.session.get("online",false):return []
  var seat=int(g.session.get("seat",-1))
  if not is_same(hero_snapshot,g.units) or hero_seat!=seat:
   hero_snapshot=g.units
   hero_seat=seat
-  prophet_id=0
+  prophet_ids=[]
   for u in g.units.values():
    if u[1]=="prophet" and g.own(u) and u[7]>0 and not u[9]:
-    prophet_id=int(u[0])
-    break
- var u=g.units.get(prophet_id)
+    prophet_ids.append(int(u[0]))
+  prophet_ids.sort()
+ return prophet_ids.filter(func(id):return eligible_prophet(id)!=null)
+
+func eligible_prophet(id):
+ if not g.session.get("invoker",false) or g.session.get("online",false):return null
+ var u=g.units.get(id)
  return u if u and u[1]=="prophet" and g.own(u) and u[7]>0 and not u[9] else null
 
-# Align the bottom of the larger portraits with the numbered group and
-# camera hotkeys. Reserve no battlefield area if the strip is hidden.
+# Align portraits with the hotkeys. Large numbers use a bounded pager so
+# every Prophet can be selected without covering the battlefield/minimap.
 func hero_strip_rects():
  if not g.has_method("group_controls_allowed") or g.page!="game" or not g.group_controls_allowed() or g.session.get("stress",false):return []
  var y=g.size.y-g.panel_y-80.
  var cards=[]
  if hero_card_available():cards.append([Rect2(300,y,62,74),0])
- var prophet=deployed_prophet()
- if prophet:cards.append([Rect2(300+cards.size()*66,y,62,74),int(prophet[0])])
+ var prophets=deployed_prophets()
+ var available=maxi(2,mini(4,floori((g.size.x-300.-220.)/66.)-cards.size()))
+ var overflow=prophets.size()>available
+ var per_page=available-1 if overflow else available
+ var pages=maxi(1,ceili(float(prophets.size())/per_page))
+ prophet_strip_page=posmod(prophet_strip_page,pages)
+ for id in prophets.slice(prophet_strip_page*per_page,(prophet_strip_page+1)*per_page):
+  cards.append([Rect2(300+cards.size()*66,y,62,74),id])
+ if overflow:cards.append([Rect2(300+cards.size()*66,y,62,74),-1,prophet_strip_page+1,pages])
  return cards
 
 func hero_strip_contains(at):
@@ -2178,13 +2194,14 @@ func press_hero_strip(e):
   if not item[0].has_point(e.position):continue
   if e.button_index==MOUSE_BUTTON_LEFT and not e.alt_pressed:
    if item[1]==0:focus_hero(e.double_click)
+   elif item[1]==-1:prophet_strip_page+=1;g.refresh()
    else:focus_prophet(int(item[1]),e.double_click)
   return true # all mouse buttons here are HUD, never ground orders/pings
  return false
 
 func focus_prophet(id,center=true):
- var u=deployed_prophet()
- if u and int(u[0])==id:
+ var u=eligible_prophet(id)
+ if u:
   focus_id(id,center)
   return true
  return false
@@ -2192,6 +2209,12 @@ func focus_prophet(id,center=true):
 func draw_hero_strip():
  for item in hero_strip_rects():
   if item[1]==0:hero_card(item[0])
+  elif item[1]==-1:
+   var r=item[0]
+   var hot=pressable(r,["prophet_next"],["hero_info","Prophets","Next portrait page · %d/%d"%[item[2],item[3]]])
+   frame(r,hot,false)
+   center("Next",r.position.x+3,r.position.y+31,r.size.x-6,14,IVORY)
+   center("%d/%d"%[item[2],item[3]],r.position.x+3,r.end.y-12,r.size.x-6,10,IVORY)
   else:
    var u=g.units.get(item[1])
    if u:prophet_card(item[0],u)
@@ -2210,7 +2233,9 @@ func card_face(portrait:Rect2,look:Dictionary,health:bool):
 
 func prophet_card(r,u):
  var id=int(u[0])
- var hint="%d / %d HP · Click to select; double-click to center on your Prophet."%[int(u[7]),int(u[8])]
+ var rstatus=ProphetPaint.surge_report(u)
+ var status=" · Spellbook ready" if rstatus.get("ready",false) else " · "+str(rstatus.get("reason","Awaiting spellbook status"))
+ var hint="%d / %d HP%s · Click to select; double-click to center."%[int(u[7]),int(u[8]),status]
  var hot=pressable(r,["prophet_portrait",id],["hero_info","Prophet",hint])
  frame(r,hot,id in g.selected)
  var portrait=Rect2(r.position+Vector2(4,3),Vector2(54,54))
@@ -2461,6 +2486,7 @@ func press(e):
     if cmd[1]=="hero":focus_hero(e.double_click)
     else:activate(cmd[1],e.shift_pressed)
    "prophet_portrait":focus_prophet(int(cmd[1]),e.double_click)
+   "prophet_next":prophet_strip_page+=1;g.refresh()
    "jump":focus_id(cmd[1])
    "page":roster_page+=cmd[1]
    "select":
@@ -2509,7 +2535,7 @@ func activate(k,batch):
    g.dash_age=1.
   else:
    g.intent=k
-   flash("Visual only: choose visible ground. Right-click or Esc cancels.")
+   flash("Choose visible ground. Right-click or Esc cancels.")
   return
  if k in ANNEX_ORDERS:
   var why=order_blocked(k)
