@@ -89,6 +89,7 @@ var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
 const ScoreDisplay=preload("res://score_display.gd")
 const WildlifeInfo=preload("res://wildlife_info.gd")
+const ModeRulesPanel=preload("res://mode_rules_panel.gd")
 var high_contrast_health=false
 var player_scores_visible=true # Local HUD preference, never a match rule.
 var session={}
@@ -1268,6 +1269,7 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
+ if is_instance_valid(mode_rules_panel) and page!="setup" and not in_room():close_mode_rules()
  benchmark_controls.clear()
  for node in ui.get_children():
   ui.remove_child(node)
@@ -1870,7 +1872,7 @@ func home():
 func home_menu_items():
  var items=[]
  if menu_mode=="models":
-  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Model Stress Trial",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
+  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Model Stress Trial",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every repository model, with exact appearance-role browsing and current shared models."],["Back",func():menu_mode="main";home(),""]]
  else:
   items=[["Rejoin Match",rejoin,"Your online match is still on. Jump back in where you left off."]] if resume_code else []
   items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
@@ -2082,6 +2084,7 @@ func watch_ui():
  setup_ui()
 func viewer():return watching and page=="setup"
 var guide
+var mode_rules_panel
 func open_guide(civ=-1,match_tree=false):
  if is_instance_valid(guide):return
  guide=preload("res://guide.gd").new()
@@ -2089,6 +2092,20 @@ func open_guide(civ=-1,match_tree=false):
  guide.host=self
  guide.match_tree=match_tree
  guide.open(db,int(profile.civ) if civ<0 else civ)
+
+func open_mode_rules():
+ if page!="setup" and not in_room():return
+ if not is_instance_valid(mode_rules_panel):
+  mode_rules_panel=ModeRulesPanel.new(self)
+  add_child(mode_rules_panel)
+ mode_rules_panel.refresh()
+ mode_rules_panel.close_button.grab_focus()
+
+func close_mode_rules():
+ if not is_instance_valid(mode_rules_panel):return
+ mode_rules_panel.hide()
+ mode_rules_panel.queue_free()
+ mode_rules_panel=null
 
 func setup_ui():
  page="setup"
@@ -2099,6 +2116,7 @@ func setup_ui():
  heading(("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode],26,14,size.x*.6,28)
  var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else mode_info(mode),size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ note.tooltip_text=mode_info(mode)
  seat_table()
  settings_panel()
  request_preview()
@@ -2215,16 +2233,18 @@ func seat_table():
   var member=lobby.room.players[i] if i<people else null
   if member:
    # Who is here, and whether they are ready for the host to start.
-   label(member.name,cols[0][0]+6,y,cols[0][1]-76,h,16).text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-   var state_of=label("Host" if i==0 else "Ready" if member.ready else "Not ready",cols[0][0]+cols[0][1]-68,y,64,h,12,Color("a3edae") if i==0 or member.ready else FADE)
-   state_of.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+   room_member_labels(member,i,cols[0],y,h)
   elif i==0 and not online and not viewer():
    var name_box=edit(profile.name,cols[0][0],y,cols[0][1],18,h)
    name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
   else:label("Computer",cols[0][0]+(6 if online else 10),y,cols[0][1]-10,h,15,FADE if online else LIGHT)
   if member and i!=int(lobby.seat):
    # Each person picks their own nation; it is sent when the match starts.
-   label(db.nations[room_civ(lobby.room,member)][0],cols[1][0]+10,y,cols[1][1]-10,h,15)
+   var civ=room_civ(lobby.room,member)
+   var nation_label=label(db.nations[civ][0],cols[1][0]+10,y,cols[1][1]-10,h,15)
+   nation_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+   nation_label.mouse_filter=Control.MOUSE_FILTER_PASS
+   nation_label.tooltip_text=bonuses(civ)
   else:
    var civ=int(profile.civ)%db.nations.size() if member else int(seat.civ)%db.nations.size()
    var pick=choice(db.nations.map(func(v):return v[0]),civ,cols[1][0],y,cols[1][1],set_room_civ if member else set_civ.bind(i),h)
@@ -2236,6 +2256,35 @@ func seat_table():
   team_button(i,n,cols[3][0],y,cols[3][1],h)
   if not member and not fixed and (online or i and count>2):
    button("×",cols[4][0],y,cols[4][1],h,drop_computer.bind(i) if online else close_seat.bind(i)).tooltip_text="Remove this player."
+
+# Reserve the actual status text width, not a fixed 76 pixels of every
+# Commander column. The smallest room layout would otherwise leave a
+# human's name only 41 pixels. Keep the full state and name on hover.
+func room_member_labels(member,i,col,y,h):
+ var full="Host" if i==0 else "Ready" if member.ready else "Not ready"
+ var compact=col[1]<160.
+ var status_size=11 if compact else 12
+ var status_label=label(full,col[0],y,64,h,status_size,Color("a3edae") if i==0 or member.ready else FADE)
+ var face=status_label.get_theme_font("font")
+ var state_width=ceilf(face.get_string_size(full,HORIZONTAL_ALIGNMENT_LEFT,-1,status_size).x)+4.
+ var name_min=face.get_string_size(member.name,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
+ if compact and full=="Not ready" and name_min+state_width>col[1]-11.:
+  status_label.text="Wait"
+  state_width=ceilf(face.get_string_size(status_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,status_size).x)+4.
+ status_label.position.x=col[0]+col[1]-3.-state_width
+ status_label.size.x=state_width
+ status_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ var name_start=col[0]+4.
+ var name_width=status_label.position.x-name_start-4.
+ var name_label=label(member.name,name_start,y,name_width,h,16)
+ var font=name_label.get_theme_font("font")
+ var fs=16
+ while fs>13 and font.get_string_size(member.name,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>name_width:fs-=1
+ name_label.add_theme_font_size_override("font_size",fs)
+ name_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ for n in [name_label,status_label]:
+  n.mouse_filter=Control.MOUSE_FILTER_PASS
+  n.tooltip_text=member.name+"  ·  "+full
 
 # The team is one button: each click moves on, 1 to 6 and round again.
 func team_button(i,n,x,y,w,h):
@@ -2448,7 +2497,11 @@ func settings_panel():
   var x=r.position.x+14+(width+12)*(j-9 if narrow else j%3)
   var y=settings_top()+int(j/3)*SETTING_ROW
   if narrow:y=settings_top()+3*SETTING_ROW
-  label(row[0],x,y,width,18,12,FADE)
+  label(row[0],x,y,width-66. if j==0 else width,18,12,FADE)
+  if j==0:
+   var help=button("Rules",x+width-60.,y,60.,18.,open_mode_rules)
+   help.add_theme_font_size_override("font_size",12)
+   help.tooltip_text="Read the current win condition and how all five special game modes work."
   var opt=choice(row[1],row[2],x,y+18,width,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
@@ -2474,6 +2527,7 @@ func settings_panel():
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
+ if is_instance_valid(mode_rules_panel):mode_rules_panel.refresh()
 
 # Advanced local setup. A draft never changes the real profile until Save.
 var handicap_draft={}
@@ -3037,8 +3091,12 @@ func inspect():
  else:
   button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=not can_demo(k,model)
  button("Next",size.x/2+82,size.y-77,133,44,cycle.bind(1))
- button("All models",size.x-201,size.y-77,170,44,library.open)
+ study_library_button(k)
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
+func study_library_button(k):
+ var focused=vis.universal(k) and k!="president"
+ button("Models for this role" if focused else "All models",size.x-201,size.y-77,170,44,library.open_role.bind(k) if focused else library.open)
+
 func study_controls(k):
  var active=vis.unit_models.get(k,1)
  var source="Default" if active==1 else db.nations[active][0]
@@ -4290,6 +4348,9 @@ func order(pt,id):
  intent=""
  attack=false
 func _unhandled_input(e):
+ if is_instance_valid(mode_rules_panel):
+  get_viewport().set_input_as_handled()
+  return
  if page=="scenario":
   if is_instance_valid(scenario_editor):scenario_editor.key(e)
   return
@@ -4497,6 +4558,9 @@ func finish_drag(e):
    refresh()
 
 func _input(e):
+ if is_instance_valid(mode_rules_panel):
+  if mode_rules_panel.key(e):get_viewport().set_input_as_handled()
+  return
  if is_instance_valid(guide):return
  if page=="game" and battle_book.input(self,e):
   get_viewport().set_input_as_handled()
@@ -4684,7 +4748,7 @@ func translated_squad_edge(saved,points:PackedVector2Array)->PackedVector2Array:
 
 # Hover and inspection outline a squad without changing selection, orders
 # or health bars. Only use members in the current visibility snapshot.
-func squad_rings():
+func squad_rings(with_roles=false):
  var rings=[]
  # Keep just the last frame's visible groups. A new zoom changes both
  # the foot ellipse and whether the small-scale contour uses insets.
@@ -4695,9 +4759,13 @@ func squad_rings():
  var extra={}
  if units.has(hover) and squad_of(units[hover]) and hover not in selected:
   extra[Vector2i(int(units[hover][2]),squad_of(units[hover]))]=true
+ var selected_groups={}
  for id in selected:
   var u=units.get(id)
-  if u and not own(u) and squad_of(u):extra[Vector2i(int(u[2]),squad_of(u))]=true
+  if not u or not squad_of(u):continue
+  var sq=Vector2i(int(u[2]),squad_of(u))
+  if with_roles:selected_groups[sq]=true
+  if not own(u):extra[sq]=true
  if not selected and not extra:return rings
  var radius=.38*20.*sqrt(2.)*zoom
  if rim_zoom!=zoom:
@@ -4744,7 +4812,7 @@ func squad_rings():
    var translated:=translated_squad_edge(saved,points)
    if not translated.is_empty():
     squad_edges[sq]=saved
-    rings.append(translated)
+    rings.append({"edge":translated,"selected":selected_groups.has(sq)} if with_roles else translated)
     continue
   # Only the outermost centers can contribute to the rounded envelope.
   var outer=Geometry2D.convex_hull(points) if points.size()>2 else points
@@ -4755,7 +4823,7 @@ func squad_rings():
    for offset in squad_rim:edge.append(outer[i]+offset)
   var outline=squad_outline(Geometry2D.convex_hull(edge),points,radius)
   squad_edges[sq]={"feet":points,"edge":outline}
-  rings.append(outline)
+  rings.append({"edge":outline,"selected":selected_groups.has(sq)} if with_roles else outline)
  return rings
 
 # Follow the outside arcs of adjacent feet. Pull the long tangents inward
@@ -4889,10 +4957,20 @@ func draw_waypoints(anchor,turns):
   anchor=to
 
 func draw_squad_floor():
- for edge in squad_rings():
-  if edge.size()<3:continue
-  squad_floor.draw_polyline(edge,Color("15241d99"),3.5,true)
-  squad_floor.draw_polyline(edge,Color("fffff3ed"),1.6,true)
+ for ring in squad_rings(true):
+  draw_squad_edge(squad_floor,ring.edge,ring.selected)
+
+# Keep the selected white perimeter unchanged. A different, merely
+# hovered group still has one closed outline, but should not look like
+# another selection. Both strokes use the identical cached boundary.
+func draw_squad_edge(canvas,edge,active):
+ if edge.size()<3:return
+ if active:
+  canvas.draw_polyline(edge,Color("15241d99"),3.5,true)
+  canvas.draw_polyline(edge,Color("fffff3ed"),1.6,true)
+ else:
+  canvas.draw_polyline(edge,Color("15241d99"),2.5,true)
+  canvas.draw_polyline(edge,Color("fffff399"),1.,true)
 
 # Keep the same field geometry and colours as the instanced marks shader.
 func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=null):
