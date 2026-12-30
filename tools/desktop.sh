@@ -25,6 +25,7 @@ node tools/civilians_test.mjs
 120 node tools/finite_farms_ai_test.mjs | ^Pass: | no errors
 node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
+node tools/civilian_field_haul_test.mjs
 node tools/ai_civilian_nearest_transfer_test.mjs
 90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
 90 node tools/ai_civilian_expansion_defer_test.mjs | ^Pass: | no errors
@@ -149,6 +150,8 @@ node tools/civilian_continuity_test.mjs
 node tools/civilian_depots_test.mjs
 180 node tools/civilian_drop_rescue_test.mjs | ^Pass: | no errors
 120 node tools/civilian_drop_rescue_legacy_test.mjs | ^Pass: | no errors
+node tools/civilian_claim_buckets_test.mjs --audit-only
+node tools/cargo_estimate_memo_test.mjs
 node tools/civilian_housing_test.mjs
 180 node tools/civilian_housing_rescue_test.mjs | ^Pass: | no errors
 120 node tools/civilian_housing_rescue_legacy_test.mjs | ^Pass: | no errors
@@ -157,8 +160,11 @@ node tools/civilian_recovery_test.mjs
 120 node tools/civilian_haul_reallocation_legacy_test.mjs | ^Pass: | no errors
 180 node tools/civilian_early_fishing_test.mjs | ^Pass: | no errors
 240 node tools/civilian_early_fishing_legacy_test.mjs | ^Pass: | no errors
+node tools/civilian_depot_anchor_test.mjs
 node tools/civilian_resource_mix_test.mjs
 90 node tools/ai_civilian_incoming_cargo_test.mjs | ^Pass: | no errors
+node tools/civilian_survey_test.mjs
+240 node --max-old-space-size=1024 tools/civilian_coherent_interaction_test.mjs | ^Pass: | no errors
 node tools/civilian_epoch_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time

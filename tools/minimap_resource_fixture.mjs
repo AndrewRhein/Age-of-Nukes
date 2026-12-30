@@ -87,6 +87,7 @@ async function sample(count,size,workers,watch=true,name=size){
  }finally{clearTimeout(timer);child.kill();server.close()}
 }
 await sample(2,'small',30)
+if(process.env.AON_QA_HUD_SUMMARY==='1')await sample(4,'medium',32)
 await sample(12,'colossal',2000)
 
 if(process.env.AON_QA_SCORE_PRIVACY==='1')await sample(12,'small',12,false,'score-privacy')
