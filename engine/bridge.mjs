@@ -19,6 +19,7 @@ import {normalizedHandicaps,normalizedAiTargets,normalizedWorkers,localSeatEras,
 import {ceiling as aiCeiling} from './commander.mjs'
 import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
+import {mergeExplored} from './fog_transport.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {unitAction} from './labor.mjs'
 import {oilRate,capacity,gatheringPace} from './gathering.mjs'
@@ -362,10 +363,7 @@ function report(news,units){
 // visibility array, so retaining its buffer never aliases the next frame.
 // Omit both images together only on the ordered, opted-in local connection.
 function fogFrame(vis,god){
- for(let j=0;j<vis.length;j++){
-  if(vis[j]){if(!god)explored[j]=108}
-  else vis[j]=explored[j]
- }
+ mergeExplored(vis,explored,god)
  if(reuseFog){
   const light=Buffer.from(vis.buffer,vis.byteOffset,vis.byteLength)
   if(lastFog&&light.equals(lastFog))return {shade:null,b64:()=>''}
