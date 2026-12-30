@@ -22,7 +22,7 @@ jobs:
       - name: Checkout exact worker-row transport candidate
         uses: actions/checkout@v4
         with:
-          ref: 'eef8f149125b53a68f61fae23bc76a4a75d0120d'
+          ref: '72698d173ae30d2acef8670c29519334ed2ec10c'
           path: candidate
           persist-credentials: false
           lfs: false
@@ -35,8 +35,8 @@ jobs:
           set -euo pipefail
           test "$(git -C baseline rev-parse HEAD)" = "de57e3185e5bedd2b79b50eafeeda23d603752bf"
           test "$(git -C baseline rev-parse HEAD^{tree})" = "42b396269f3a801967789dfdbc4be655e8792ddd"
-          test "$(git -C candidate rev-parse HEAD)" = "eef8f149125b53a68f61fae23bc76a4a75d0120d"
-          test "$(git -C candidate rev-parse HEAD^{tree})" = "2866d4faa907f94a698799ba03d26d3226115fe0"
+          test "$(git -C candidate rev-parse HEAD)" = "72698d173ae30d2acef8670c29519334ed2ec10c"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "ed87551c38bfdbb617ac913696ee9c1a0825cabc"
           test "$(node --version)" = "v22.17.0"
           node --check candidate/engine/bridge.mjs
           node --check candidate/engine/civilian_row_cache.mjs
