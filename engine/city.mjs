@@ -6,15 +6,15 @@ import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
 import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
-import {quote,BASE} from './market.mjs'
+import {quote,BASE,LOT} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
 import {depotDemand} from './civilian_depots.mjs'
 import {observeDropLoss,recoverDropWork} from './civilian_recovery.mjs'
 import {projectedGather,queueScarceShift} from './civilian_resource_mix.mjs'
-import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
+import {CIVILIAN_STUDIES,civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 import {localHandicaps} from './handicaps.mjs'
-import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
+import {BUILDER,MERCHANT,SCHOLAR,SCHOLAR_FOOD,electiveReserve} from './economic_personality.mjs'
 import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} from './civilian_continuity.mjs'
 import {regions} from './regions.mjs'
 
@@ -769,11 +769,29 @@ function seaFreight(w,p,m,s){
  }
 }
 
+// The opt-in local civilian planner may finish a legal current study
+// with one ordinary market lot, retaining the complete study and cash
+// reserves. No general cash-floor relaxation or speculative sales.
+function studyShortfall(w,p,m,s,market){
+ const room=w.room,key=m.studyGoal
+ if(!localCivilianResearch(w,p)||room.localPlaytestRulesVersion!==1||room.civilianPlanner!==1||room.mode!==0||room.watch||room.scenario)return
+ if(!CIVILIAN_STUDIES.includes(key)||m.studyPlan?.key!==key||m.studyPlan.last!==w.tick||p.tech[key]||s.count[key]||market.i!==p.id||market.hp<=0||market.plan||market.ghost)return
+ const cost=price(p,key),hold=m.hold
+ if(!Array.isArray(hold)||hold.length!==cost.length||!hold.every((v,r)=>v===cost[r]+(r===0&&m.economy===SCHOLAR?SCHOLAR_FOOD:0)))return
+ if(!s.sites.some(a=>a.k===types[key].facility&&a.i===p.id&&a.hp>0&&!a.build&&!a.plan&&!a.ghost&&!a.q.length&&w.orders(a).includes(key)))return
+ const missing=[0,1,2,3].filter(r=>p.stock[r]<hold[r])
+ if(missing.length!==1)return
+ const r=missing[0],q=quote(w.market,r)
+ if(hold[r]-p.stock[r]>LOT||w.market.price[r]>=BASE[r]*2.2||p.stock[TAX]-q.buy<(hold[TAX]||0)+80)return
+ return r
+}
 // The shared market: sell what piles up, buy what holds the plan back.
-function exchange(w,p,m,s){
+export function exchange(w,p,m,s){
  const market=s.sites.find(a=>a.k==='market'&&!a.build)
  if(!market)return
  const trade=what=>{w.command(p.id,{kind:'up',ids:[market.id],what})}
+ const shortfall=studyShortfall(w,p,m,s,market)
+ if(shortfall!==undefined){trade('buy'+shortfall);return}
  const saving=m.hold&&m.hold[TAX]>p.stock[TAX]
  const floor=[0,1,2,3].map(r=>Math.max(saving?m.want[r]*.6:m.want[r]*1.15,(m.hold?.[r]||0)+60))
  for(let i=0;i<(m.keen?4:3);i++){
