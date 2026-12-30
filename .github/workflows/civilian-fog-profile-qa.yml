@@ -1,0 +1,36 @@
+name: Civilian backend fog runtime read-only profile (no publish)
+on:
+  push:
+    branches:
+      - 'dot/qa-civilian-fog-runtime-profile-20261230'
+permissions:
+  contents: read
+jobs:
+  profile-peaceful-paused-snapshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: false
+      - name: Verify original immutable bridge and simulation source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object engine/bridge.mjs)" = "510883ae8d0b3da37da4b80c9e1af320aff5d139"
+          test "$(git hash-object engine/sim.mjs)" = "89871dd844d238aa96b5833c7d76da00f88a96e6"
+          test "$(git hash-object tools/minimap_resource_fixture.mjs)" = "e7dbcd03f038c515f63b4f0e1f14719254273b43"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Actual paused peaceful bridge profile and isolated exact current fog function
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v22.17.0"
+          node --check tools/civilian_fog_runtime_profile_qa.mjs
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+          node tools/civilian_fog_runtime_profile_qa.mjs "$RUNNER_TEMP/civilian-fog-profile"
