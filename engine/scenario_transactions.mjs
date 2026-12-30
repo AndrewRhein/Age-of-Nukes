@@ -464,6 +464,26 @@ export function applyScenario(input,expectedHash,rawOps){
     exact(o,['op','rows'],'Add authored rows');const field=o.op.slice(4)
     append(field,o.rows,field==='sites'?MAX_SITES:field==='units'?MAX_UNITS:MAX_BERTHS);return
    }
+   case 'remove_civilian_sites':case 'remove_civilian_units':{
+    has(VERSION2,'Remove civilian placements')
+    const field=o.op==='remove_civilian_sites'?'sites':'units',site=field==='sites'
+    const allowed=site?CIVILIAN_SITES:CIVILIAN_UNITS,limit=site?MAX_SITES:MAX_UNITS
+    exact(o,['op','rows'],'Remove civilian '+field)
+    if(!Array.isArray(o.rows)||!o.rows.length||o.rows.length>limit)fail('Remove civilian '+field+' requires 1–'+limit+' rows.')
+    const existing=new Map(s[field].map(r=>[atomKey(r),r])),seen=new Set()
+    const berths=site&&v>=VERSION4?new Set(s.berths.map(atomKey)):null
+    for(const [j,r] of o.rows.entries()){
+     let value
+     try{value=placement(r,field)}catch(e){fail('Row '+j+': '+e.message)}
+     if(!allowed.includes(value[1]))fail('Row '+j+': only authored civilian '+field+' are allowed.')
+     const key=atomKey(value),match=existing.get(key)
+     if(seen.has(key))fail('Row '+j+': duplicate authored '+field+' owner/tile.')
+     if(!match||match.length!==value.length||!match.every((a,i)=>a===value[i]))fail('Row '+j+': no exact matching authored '+field+' row.')
+     if(berths?.has(key))fail('Row '+j+': a site with authored facility berths cannot be removed.')
+     seen.add(key)
+    }
+    s[field]=s[field].filter(r=>!seen.has(atomKey(r)));return
+   }
    case 'remove_site':case 'remove_unit':
     exact(o,['op','seat','x','y'],'Remove authored placement');removeAnchor(o.op==='remove_site'?'sites':'units',o.seat,o.x,o.y);return
    case 'remove_group':{
