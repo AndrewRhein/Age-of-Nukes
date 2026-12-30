@@ -5,13 +5,14 @@ import {nodeStage} from './gathering.mjs'
 // be updated by an observation. Never retain a pointer to a live building.
 export function observe(w,p,vis){
  const n=Math.sqrt(vis.length)
- for(const a of w.active)if(w.allied(a.i,p.id)&&!a.plan&&a.hp>0){
-  const r=sight(a,w.players[a.i])
+ function reveal(a,r){
   for(let y=Math.max(0,Math.floor(a.y-r));y<Math.min(n,a.y+r);y++){
    const dx=Math.sqrt(Math.max(0,r*r-(y+.5-a.y)**2))
    vis.fill(255,y*n+Math.max(0,Math.floor(a.x-dx)),y*n+Math.min(n,Math.ceil(a.x+dx)))
   }
  }
+ for(const a of w.active)if(w.allied(a.i,p.id)&&!a.plan&&a.hp>0&&!(a.empUntil>w.tick))reveal(a,sight(a,w.players[a.i]))
+ for(const e of w.battleEvents||[])if(e.k==='recon'&&e.i===p.id&&e.until>w.tick)reveal(e,e.radius)
 }
 
 // Keep the original tile even after harvesting deletes the simulation

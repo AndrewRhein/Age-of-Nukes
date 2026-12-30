@@ -489,7 +489,21 @@ func piece(parent,mesh,mat):
  parent.add_child(v)
  return v
 
+var discovered_wells={}
+func sync_discoveries(deposits):
+ var oilfield=db.catalog.get("oilfield")
+ if not oilfield:return
+ for a in deposits:
+  var key=Vector2(a[0],a[1])
+  if discovered_wells.has(key):continue
+  var spot=piece(scene,quad,sheet(oilfield.texture,int(oilfield.slot),int(oilfield.cols),int(oilfield.rows),0,oilfield.anchor,false,true))
+  spot.position=Vector3(a[0],.004,a[1])
+  spot.scale=Vector3.ONE*oilfield.span
+  spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+  discovered_wells[key]=true
+
 func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
+ discovered_wells.clear()
  reset()
  Atmosphere.apply(local_atmosphere)
  outlines=preload("res://outlines.gd").new()
@@ -537,6 +551,7 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  var oilfield=db.catalog.get("oilfield")
  if oilfield:
   for a in info.get("oilFields",[]):
+   discovered_wells[Vector2(a[0],a[1])]=true
    var spot=piece(scene,quad,sheet(oilfield.texture,int(oilfield.slot),int(oilfield.cols),int(oilfield.rows),0,oilfield.anchor,false,true))
    spot.position=Vector3(a[0],.004,a[1])
    spot.scale=Vector3.ONE*oilfield.span

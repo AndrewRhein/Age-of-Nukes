@@ -1265,6 +1265,7 @@ func _process(dt):
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.wildlife(state.get("wild",[]),dt,visual_clock)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
+  if state.has("discoveries"):vis.sync_discoveries(state.discoveries)
   battle_flights.advance(vis,state.get("battleEvents",[]))
   vis.fx.advance()
   lap("effects")
@@ -5123,6 +5124,7 @@ func paint():
  if watch.clean():
   paint_clean_watch()
   return
+ battle_book.fields(self)
  var team=int(session.seat)
  if survey and state.inspection and state.inspection[0]==survey:
   var info=state.inspection
@@ -5165,6 +5167,7 @@ func paint():
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
+  if u.size()>34 and u[34] is Dictionary:battle_book.status(self,u)
   if u[1]=="gate" and u.size()>34 and u[34] and u[34].locked:padlock(screen(Vector2(u[3],u[4]))-Vector2(0,34*zoom))
   var sel=id in marked
   if not sel and id!=hover and u[7]>=u[8] and u[9]==0:continue
