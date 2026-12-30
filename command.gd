@@ -2921,9 +2921,11 @@ func market_cancel_order(id,serial):
  g.dash_age=1.
 
 func market_policy_order(id,k):
- # A button can outlive a snapshot (defeat, sell a market or change
- # followed seat). Recheck the current own completed market before sending.
+ # A painted standing-policy button can survive the next selection,
+ # snapshot or queue-view switch. Never enable automatic spending or
+ # sales from a Market the player is no longer inspecting.
  if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return
+ if g.selected.size()!=1 or int(g.selected[0])!=id or market_queue_site==id:return
  var site=g.units.get(id)
  if not site or not g.own(site) or site[1]!="market" or site[7]<=0 or site[9]:return
  order_for(id,"up",k,0)
