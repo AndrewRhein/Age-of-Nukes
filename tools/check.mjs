@@ -9,7 +9,9 @@ const server=createServer()
 server.listen(0,'127.0.0.1')
 await once(server,'listening')
 const child=spawn(process.execPath,[resolve(process.argv[2]||'engine/bridge.mjs'),server.address().port,'test'],{stdio:'inherit'})
-const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},60000)
+// The real-time gathering segment alone advances 960 ticks; leave headroom
+// for the later 2,000-unit stress and objective assertions on slower runners.
+const timeout=setTimeout(()=>{child.kill();throw Error("Timed out")},90000)
 try{
  const [socket]=await once(server,'connection')
  const iter=createInterface({input:socket})[Symbol.asyncIterator]()
