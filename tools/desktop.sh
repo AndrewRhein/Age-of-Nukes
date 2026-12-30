@@ -25,6 +25,7 @@ node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
 node tools/depleted_patch_test.mjs
 node tools/watch_test.mjs
+90 node tools/watch_board_pause_test.mjs | ^Pass: | real time
 node tools/clone_test.mjs
 node tools/bake_cache_test.mjs
 node tools/import_sources_test.mjs
