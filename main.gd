@@ -2071,10 +2071,12 @@ func watch_ui():
  setup_ui()
 func viewer():return watching and page=="setup"
 var guide
-func open_guide(civ=-1):
+func open_guide(civ=-1,match_tree=false):
  if is_instance_valid(guide):return
  guide=preload("res://guide.gd").new()
  add_child(guide)
+ guide.host=self
+ guide.match_tree=match_tree
  guide.open(db,int(profile.civ) if civ<0 else civ)
 
 func setup_ui():
@@ -4320,7 +4322,7 @@ func _unhandled_input(e):
   if not showing_menu and desk.key(e):return
   if not showing_menu and not state.dead and state.win==-1:
    if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:open_chat(e.shift_pressed);return
-   if e.keycode==KEY_F2:deck.toggle_tree();return
+   if e.keycode==KEY_F2:deck.show_tree();return
    if e.keycode==KEY_F5:deck.toggle_nation();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
@@ -6283,7 +6285,7 @@ func qa():
   print("QA ",page,"  objects ",vis.objs.size(),"  units ",units.size())
   test_stage=1
   if page=="game" and not session.stress:
-   if test=="tree":deck.toggle_tree()
+   if test=="tree":deck.show_tree()
    elif test=="city":select_all("workers")
    else:headquarters()
   if page=="inspect":fire_demo()

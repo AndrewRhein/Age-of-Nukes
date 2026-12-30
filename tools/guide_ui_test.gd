@@ -2,6 +2,13 @@ extends SceneTree
 
 # Uses the same guide.open(db,civ) entry point as the match lobby. This
 # deliberately needs only the checked-in atlas, not generated art.
+class PreviewArt:
+ var meshes=[BoxMesh.new(),BoxMesh.new()]
+ var db={"types":{},"catalog":{"tank":{"frames":[[[0,0.,0.,0.],[1,0.,.8,0.]]]},"camp":{"studyMesh":1}}}
+ func native_model(k,_civ):return db.catalog.get(k)
+ func model_for(k,civ,_seat):return native_model(k,civ)
+ func armor(_seat,_model):return null
+
 func _init():
  call_deferred("test")
 
@@ -38,6 +45,34 @@ func test():
  assert(guide.doctrine.text==db.doctrines[1].title)
  assert(guide.doctrine.tooltip_text.contains(db.doctrines[1].text[0]))
  var full_count=guide.visible_keys.size()
+ var armor=guide.groups.filter(func(col):return col.site=="mill")[0]
+ assert(armor.parents.tank=="mill")
+ assert(armor.parents.tankTier2=="tank")
+ assert(armor.parents.tankTier3=="tankTier2")
+ var motion=InputEventMouseMotion.new()
+ motion.position=armor.cells.tank.get_center()
+ guide.point(motion,armor)
+ assert(guide.selected_key=="tank")
+ var click=InputEventMouseButton.new()
+ click.position=motion.position
+ click.button_index=MOUSE_BUTTON_LEFT
+ click.pressed=true
+ guide.point(click,armor)
+ guide.leave_group(armor)
+ assert(guide.pinned and guide.selected_key=="tank")
+ guide.release_pin()
+ assert(not guide.pinned and guide.selected_key=="")
+ var art=PreviewArt.new()
+ var stage=guide.stage
+ var loaded=stage.show_role(art,"tank",1,0)
+ assert(loaded and stage.turn.get_child_count()==2)
+ var angle=stage.angle
+ stage._process(.1)
+ assert(stage.angle!=angle)
+ loaded=stage.show_role(art,"camp",1,0)
+ assert(loaded and stage.turn.get_child_count()==1)
+ stage.clear()
+ assert(not stage.active and stage.turn.get_child_count()==0)
 
  select_kind(guide,2)
  assert(guide.visible_keys.has("ind") and guide.visible_keys.has("avi"))
@@ -108,6 +143,15 @@ func test():
    assert(guide.visible_keys.size()==products.size())
    for product in products:assert(guide.visible_keys.has(product))
  guide.reset_filters()
+
+ # Browsing several equally sized rosters must not leave a stale scroll range.
+ for n in db.nations.size():guide.show_nation(n)
+ guide.show_nation(1)
+ await settle()
+ guide.jump("Armor")
+ await settle()
+ assert(guide.scroll.scroll_horizontal>0)
+ assert(guide.jumps.Armor.get_global_rect().intersects(guide.scroll.get_global_rect()))
 
  # Compact window layout still leaves room for the browser itself.
  root.content_scale_size=Vector2i(960,540)

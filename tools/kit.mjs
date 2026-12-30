@@ -16,6 +16,19 @@ import {dress} from './figure.mjs'
 import {readGlb,PARTS} from './glb.mjs'
 import {sheet} from './stages.mjs'
 let own=null
+// Keep one true 3D pose per sprite role for the technology inspector.
+// Appended after the shared meshes, leaving battle mesh IDs and sheets intact.
+const studies=new Map()
+function retainStudy(key,body){
+ if(own||!body?.paint?.length||studies.has(key))return
+ let compact=body
+ for(let cell=.012;compact.paint.length>14000&&cell<.15;cell*=1.4){
+  const next=simplify(body,cell)
+  if(!next.paint.length)break
+  compact=next
+ }
+ studies.set(key,compact)
+}
 const sunKey=k=>(own?.key||'shared')+'-'+k
 const read=p=>fs.readFileSync('vehicle-models/'+p,'utf8')
 const html=read('index.html')
@@ -567,6 +580,7 @@ function infantry(catalog,k,portraitId,geometryOnly=false){
   }
  }
  if(geometryOnly)return frames.map(frame=>frame.body)
+ if(!hero||portraitId===189)retainStudy(k,frames[0].body)
  const span=Math.max(2*radius,top+bottom)*1.055
  const frame=legacy?{span:1.92,anchor:.576}:{span,anchor:.5+(top-bottom)/(2*span)}
  // Paint graded for the realistic viewer is darker than the older flat colours.
@@ -675,6 +689,7 @@ export function workerSprite(catalog){
   people.push({base,frames})
  }
  const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
+ retainStudy("worker",people[0].frames[0].body)
  const portrait=next++,looks=[]
  for(const [index,{base,frames}] of people.entries()){
   const texture='infantry_worker'+(index||'')+(own?'_'+own.key:'')
@@ -776,6 +791,7 @@ function dogSprite(types,catalog){
  }
  const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
  const portrait=next++
+ retainStudy("dog",frames[c.idle].body)
  raster(atlas,portrait,side,frames[c.idle],{},-.6,null,1.1)
  catalog[k]={kit:true,marine:true,source:authored?authored.spec.id:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
   footprint:[.6,.25],portrait,...frame,dirs,poses}
@@ -1041,6 +1057,7 @@ function buildingCast(name,e,variant,tile,footprint,center,fit){
   const x=v[i],z=v[i+1]
   v[i]=c*x-s*z;v[i+1]=s*x+c*z
  }
+ if(!own&&!center.study)center.study=batches.body
  return machine(name,batches,{},1)
 }
 // The standard guard and keep merge the tubes, sight, breech and turret
@@ -1156,6 +1173,17 @@ function standardSites(types,catalog,encode){
   })
   const tile={kit:true,flat:true,name:e.name,source:standard+'/'+e.variants[0].id,...variants[0],portrait,footprint,tip:null,turret:false}
   if(['guard','fort','coastal'].includes(k))gunSite(k,e,tile,encode)
+  if(!own&&tile.flat&&!studies.has(k)){
+   if(!center.study){
+    // Fields and paved tiles normally skip shadow generation entirely.
+    try{
+     const model=loadStandard(e.variants[0].id)
+     const bounds=new THREE.Box3().setFromObject(model.root)
+     center.study=collect(model,e.scale*fit,bounds.getCenter(new V()),{},()=>'body').body
+    }catch(error){console.warn('No authored study for',k,error.message)}
+   }
+   retainStudy(k,center.study)
+  }
   if(e.skin){(skins[k]??=[]).push(tile);continue}
   if(variants.length>1)tile.variants=variants.map(v=>({...v,portrait}))
   if(k==='gate')tile.turnedRuin=variants[1].ruin
@@ -1183,6 +1211,10 @@ export function bakeKit(types,catalog,encode){
  workerSprite(catalog)
  dogSprite(types,catalog)
  bakePresidents(catalog)
+ for(const [k,body] of studies)if(catalog[k])catalog[k].studyMesh=encode(body)
+ if(catalog.townCenter)catalog.townCenter.studyMesh=catalog.hq.studyMesh
+ for(const skin of catalog.president.skins)skin.studyMesh=catalog.president.studyMesh
+ studies.clear()
  if(next>256)throw Error('Shared atlas overflow')
  fs.writeFileSync('art/shared.png',PNG.sync.write(atlas))
  fs.writeFileSync('art/tops.png',PNG.sync.write(tops))

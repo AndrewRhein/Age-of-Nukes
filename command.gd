@@ -2596,7 +2596,7 @@ func activate(k,batch):
   "pause":g.flip()
   "fast" when g.watch.on():g.watch.next_speed()
   "fast":g.speed(1 if g.state.speed==2 else 2,g.state.pause)
-  "tree":toggle_tree()
+  "tree":show_tree()
   "nation":toggle_nation()
   "menu":g.menu()
   "idle","stalled":
@@ -2799,6 +2799,16 @@ func open_research_browser():
  g.ui.add_sibling(research_browser)
  buttons.clear()
 
+# Shared lobby and match atlas. The stand-alone command canvas still works
+# for the nation panel, research navigation and clients without a renderer.
+func show_tree():
+ if tree_open:
+  toggle_tree()
+  return
+ toggle_tree()
+ if g.vis and g.vis.has_method("native_model") and g.ui.is_inside_tree():
+  g.open_guide(faction,true)
+
 func toggle_tree():
  close_research_browser()
  tree_open=not tree_open
@@ -2945,6 +2955,9 @@ func tree_grid(tab):
  return grid
 
 func draw_tree():
+ if is_instance_valid(g.get("guide")):
+  buttons.clear()
+  return
  # The native guide is a full-screen modal. Do not leave graph hit regions
  # active beneath it or redraw the underlying production graph.
  if is_instance_valid(research_browser):

@@ -1,16 +1,32 @@
 extends CanvasLayer
-
-# Lobby reference sheet. All filters read the baked roster and national
-# prices; nothing here requires a match or changes simulation state.
-const GOLD=Color("f3ce81")
-const FADE=Color("a9bdc6")
-const INK=Color("f0f2e9")
-const ERA_COLORS=[Color("8caa8c"),Color("86b5c7"),Color("e2ba71")]
-const COLUMN_WIDTH=292
-const FILTERS=["All entries","Units","Research","National exclusives"]
+# One atlas for setup, online lobbies and live matches. The graph is read only.
+const Turntable=preload("res://tech_turntable.gd")
+const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
+const GOLD=Color("edc783")
+const PALE=Color("fff0cd")
+const INK=Color("19282b")
+const DEEP=Color("101f25")
+const SILT=Color("afbdba")
+const BORDER=Color("94754b")
+const PAPER=Color("ead5ad")
+const COLORS=[Color("984a30"),Color("245c76"),Color("426249"),Color("654676")]
+const FILTERS=["All entries","Units","Research","National exclusives","Buildings"]
+const SECTIONS={
+ "Command":["hq","townCenter"],
+ "Infantry":["camp","academy"],
+ "Armor":["mill","works","garage"],
+ "Air":["airport","heliport"],
+ "Navy":["port","shipyard"],
+ "Science":["armory","university"],
+ "Economy":["market","farm","lumber","mine","refinery"],
+ "Defense":["fort"],
+ "Buildings":[]}
+var host
+var match_tree=false
+var db
+var selected_nation=0
 var scroll=ScrollContainer.new()
 var columns=HBoxContainer.new()
-var db
 var picker=OptionButton.new()
 var search=LineEdit.new()
 var era_picker=OptionButton.new()
@@ -21,119 +37,215 @@ var summary=Label.new()
 var doctrine=Label.new()
 var empty=Label.new()
 var visible_keys:Array=[]
-var selected_nation=0
+var sidebar=Control.new()
+var stage=Turntable.new()
+var strip=Control.new()
+var page=Control.new()
+var jumps={}
+var groups=[]
+var art_cache={}
+var tags={}
+var built={}
+var queued={}
+var selected_key=""
+var selected_site=""
+var pinned=false
+var active_section=""
+var pitch=109.
+var tile_h=77.
+var band=190.
+var band_count=3
+var live_clock=0.
+var last_tick=-1
+var noise=NoiseTexture2D.new()
+var close_btn=Button.new()
+var reset=Button.new()
+var research=Button.new()
+var nation=Button.new()
+var locate=Button.new()
+var unpin=Button.new()
+var nav={}
+var small=false
+var active_id=0
+var hover_group=null
+var drag_at=null
+var drag_scroll=0
+var theme_font=ThemeDB.fallback_font
 
-func label_for(parent,text,points,tint):
- var l=Label.new()
- l.text=text
- l.add_theme_font_size_override("font_size",points)
- l.add_theme_color_override("font_color",tint)
- l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- parent.add_child(l)
- return l
+func live():
+ return host!=null and host.page=="game" and host.state and selected_nation==host.deck.faction
 
-func button(parent,text,cb,tip=""):
- var b=Button.new()
- b.text=text
- b.tooltip_text=tip
- b.pressed.connect(cb)
- parent.add_child(b)
- return b
+func style(bg,edge):
+ var box=StyleBoxFlat.new()
+ box.bg_color=bg
+ box.set_border_width_all(1)
+ box.border_color=edge
+ box.set_corner_radius_all(3)
+ box.content_margin_left=9
+ box.content_margin_right=9
+ box.content_margin_top=4
+ box.content_margin_bottom=4
+ return box
 
-func style_panel(color,border=Color.TRANSPARENT,margin=12):
- var s=StyleBoxFlat.new()
- s.bg_color=color
- s.border_color=border
- if border!=Color.TRANSPARENT:s.set_border_width_all(1)
- s.set_corner_radius_all(6)
- s.set_content_margin_all(margin)
- return s
+func control(node):
+ page.add_child(node)
+ node.add_theme_font_size_override("font_size",14)
+ node.add_theme_color_override("font_color",PALE)
+ node.add_theme_color_override("font_hover_color",Color.WHITE)
+ node.add_theme_stylebox_override("normal",style(Color("1d323a"),Color("50616a")))
+ node.add_theme_stylebox_override("hover",style(Color("34515a"),GOLD))
+ node.add_theme_stylebox_override("pressed",style(Color("314a51"),GOLD))
+ node.add_theme_stylebox_override("focus",style(Color.TRANSPARENT,GOLD))
+ if node is OptionButton:
+  node.fit_to_longest_item=false
+  node.clip_text=true
+ return node
 
-func row(parent,gap=12):
- var r=HBoxContainer.new()
- r.add_theme_constant_override("separation",gap)
- parent.add_child(r)
- return r
+func btn(node,title,action):
+ control(node)
+ node.text=title
+ node.pressed.connect(action)
+ return node
+
+func rect(n,x,y,w,h):
+ n.position=Vector2(x,y)
+ n.size=Vector2(w,h)
 
 func open(data,civ):
  db=data
  layer=60
- var bg=ColorRect.new()
- bg.color=Color("08131bfa")
- add_child(bg)
- bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- var layout=VBoxContainer.new()
- bg.add_child(layout)
- layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,24)
- layout.add_theme_constant_override("separation",12)
- var top=row(layout)
- var title=label_for(top,"Technology Tree",28,GOLD)
- title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- top.add_child(picker)
- picker.custom_minimum_size.x=185
- picker.tooltip_text="Choose a nation to see its roster and costs."
+ add_child(page)
+ page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ page.draw.connect(background)
+ var grain=FastNoiseLite.new()
+ grain.frequency=.14
+ grain.fractal_octaves=5
+ noise.noise=grain
+ noise.seamless=true
+ noise.changed.connect(func():page.queue_redraw())
+ control(picker)
  for n in db.nations:picker.add_item(n[0])
- picker.select(clampi(civ,0,db.nations.size()-1))
  picker.item_selected.connect(show_nation)
- button(top," Close  ·  Esc ",queue_free,"Close the technology tree")
-
- var filter=row(layout)
- search.placeholder_text="Search units, research or buildings…"
- search.tooltip_text="Search entry names, producer names and descriptions (Ctrl+F)."
+ control(search)
+ search.placeholder_text="Search the tree    Ctrl+F"
  search.clear_button_enabled=true
- search.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- search.custom_minimum_size.x=140
- filter.add_child(search)
- search.text_changed.connect(func(_value):refresh())
- filter.add_child(era_picker)
+ search.text_changed.connect(func(_t):refresh())
+ control(era_picker)
  era_picker.add_item("All eras")
- for age in db.ages:era_picker.add_item(age)
- era_picker.item_selected.connect(func(_index):refresh())
- filter.add_child(filter_picker)
- for item in FILTERS:filter_picker.add_item(item)
- filter_picker.item_selected.connect(func(_index):refresh())
- button(filter," Reset ",reset_filters,"Show every entry for this nation")
-
- var overview=PanelContainer.new()
- overview.add_theme_stylebox_override("panel",style_panel(Color("13252e"),Color("334d55"),10))
- layout.add_child(overview)
- var readout=row(overview,16)
- readout.add_child(doctrine)
- doctrine.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- doctrine.add_theme_color_override("font_color",GOLD)
- doctrine.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
- readout.add_child(summary)
- summary.add_theme_color_override("font_color",FADE)
- summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-
- layout.add_child(scroll)
- scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ for era in db.ages:era_picker.add_item(era)
+ era_picker.item_selected.connect(func(_i):refresh())
+ control(filter_picker)
+ for f in FILTERS:filter_picker.add_item(f)
+ filter_picker.item_selected.connect(func(_i):refresh())
+ btn(reset,"Reset",reset_filters)
+ btn(close_btn,"Close   ×",dismiss)
+ for data_node in [summary,doctrine]:
+  page.add_child(data_node)
+  data_node.hide()
+ if not match_tree:
+  research.free()
+  nation.free()
+ page.add_child(sidebar)
+ sidebar.draw.connect(draw_sidebar)
+ sidebar.add_child(stage)
+ page.add_child(strip)
+ strip.draw.connect(draw_eras)
+ page.add_child(scroll)
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+ scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.add_child(columns)
- columns.add_theme_constant_override("separation",14)
- columns.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- empty.text="No entries found. Try a different search, era or entry type."
- empty.add_theme_color_override("font_color",FADE)
- empty.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- empty.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- empty.size_flags_vertical=Control.SIZE_EXPAND_FILL
- layout.add_child(empty)
-
- var nav=row(layout)
- var left=label_for(nav,"Browse by production building  ·  Scroll sideways for more",14,FADE)
- left.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- prev.text="◀  Previous"
- prev.tooltip_text="Scroll one building to the left"
- nav.add_child(prev)
- prev.pressed.connect(func():scroll.scroll_horizontal-=COLUMN_WIDTH+14)
- next.text="Next  ▶"
- next.tooltip_text="Scroll one building to the right"
- nav.add_child(next)
- next.pressed.connect(func():scroll.scroll_horizontal+=COLUMN_WIDTH+14)
- scroll.get_h_scroll_bar().value_changed.connect(func(_value):update_navigation())
+ columns.add_theme_constant_override("separation",0)
+ scroll.get_h_scroll_bar().value_changed.connect(func(_v):update_navigation())
  scroll.get_h_scroll_bar().changed.connect(update_navigation)
- show_nation(picker.selected)
+ columns.sort_children.connect(update_navigation.call_deferred)
+ page.add_child(empty)
+ empty.text="No matching entries. Try another nation or reset the filters."
+ empty.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ empty.add_theme_color_override("font_color",INK)
+ for section in SECTIONS:
+  nav[section]=btn(Button.new(),section,jump.bind(section))
+ btn(prev,"‹",move_page.bind(-1))
+ btn(next,"›",move_page.bind(1))
+ btn(unpin,"Unpin",release_pin)
+ btn(locate,"Locate building",locate_site)
+ if match_tree:
+  btn(research,"Research guide",switch_mode.bind(true))
+  btn(nation,"Nation",switch_mode.bind(false))
+ page.resized.connect(arrange)
+ arrange()
+ show_nation(civ)
+
+func arrange():
+ var w=page.size.x
+ var h=page.size.y
+ if w<700 or h<400:return
+ small=w<1150 or h<650
+ var side=clampf(round(w*.235),238.,358.)
+ var eras=72. if small else 89.
+ var head=98.
+ var foot=42.
+ var right=w-14.
+ var left=side+eras
+ rect(picker,14,56,side-28,32)
+ var x=side+12
+ rect(close_btn,right-91,10,91,34)
+ rect(reset,right-172,10,73,34)
+ rect(filter_picker,right-354,10,174,34)
+ rect(era_picker,right-502,10,140,34)
+ rect(search,x,10,maxf(132.,right-510-x),34)
+ var gap=(right-x+4.)/nav.size()
+ var i=0
+ for key in nav:
+  var b=nav[key]
+  b.add_theme_font_size_override("font_size",12 if gap<92 else 14)
+  rect(b,x+i*gap,56,gap-4,32)
+  i+=1
+ rect(sidebar,0,head,side,h-head-foot)
+ rect(strip,side,head,eras,h-head-foot)
+ rect(scroll,left,head,w-left,h-head-foot)
+ rect(empty,left,head+68,w-left,64)
+ rect(prev,w-104,h-36,42,30)
+ rect(next,w-56,h-36,42,30)
+ rect(unpin,side-80,head+5,70,26)
+ rect(locate,14,h-foot-40,side-28,30)
+ if match_tree:
+  rect(research,12,h-36,side-107,30)
+  rect(nation,side-89,h-36,77,30)
+ var model_height=clampf(sidebar.size.y*.32,98.,226.)
+ rect(stage,13,65,side-26,model_height)
+ band_count=1 if era_picker.selected>0 else 3
+ var available=scroll.size.y-maxf(14.,scroll.get_h_scroll_bar().get_combined_minimum_size().y)
+ band=available/band_count
+ tile_h=clampf(floor((available/3.-30.)*.5),45.,105.)
+ pitch=clampf(round(tile_h*1.37),92.,154.)
+ var span=0.
+ for col in groups:
+  resize_group(col)
+  span+=col.node.custom_minimum_size.x
+ # A nation swap can rebuild the same width in one frame. Invalidate the
+ # scroll range even when the HBox ends up at its previous size.
+ columns.custom_minimum_size=Vector2(span,floor(available))
+ scroll.queue_sort.call_deferred()
+ page.queue_redraw()
+ strip.queue_redraw()
+ sidebar.queue_redraw()
+ update_navigation.call_deferred()
+
+func dismiss():
+ if is_queued_for_deletion():return
+ if match_tree and host.deck.tree_open:host.deck.toggle_tree()
+ queue_free()
+
+func switch_mode(to_research):
+ match_tree=false
+ queue_free()
+ if to_research:host.deck.open_research_browser()
+ else:host.deck.open_branch(host.deck.NATION)
+
+func locate_site():
+ if active_id and live() and host.units.has(active_id):
+  dismiss()
+  host.deck.focus_id(active_id)
 
 func reset_filters():
  search.text=""
@@ -148,113 +260,503 @@ func show_nation(civ):
  var national=profile[selected_nation] if selected_nation<profile.size() else {}
  doctrine.text=national.get("title",db.nations[selected_nation][0])
  doctrine.tooltip_text="\n".join(national.get("text",[]))
+ art_cache.clear()
  refresh()
 
 func name_for(d,civ):
  return d.names[civ] if d.has("names") and civ<d.names.size() else d.name
 
+func title(k):
+ return name_for(db.types[k],selected_nation)
+
+func spec(k):
+ var d=db.types[k]
+ return d.merged(d.get("national",{}).get(str(selected_nation),{}),true)
+
 func is_unique(d):
- var base=db.types.get(d.get("line",""),d)
- return base.has("only_for")
+ return db.types.get(d.get("line",""),d).has("only_for")
 
 func offered(d,civ):
  var base=db.types.get(d.get("line",""),d)
  return not base.has("only_for") or base.only_for.any(func(n):return int(n)==civ)
 
 func matches_entry(d,site,civ):
- if not offered(d,civ):return false
+ if not offered(d,civ) or d.get("transient",false):return false
  if era_picker.selected>0 and int(d.get("age",0))!=era_picker.selected-1:return false
- var is_tech=d.get("tech",false)
+ var tech=d.get("tech",false)
+ var building=d.get("b",false)
  match filter_picker.selected:
   1:
-   if is_tech:return false
+   if tech or building:return false
   2:
-   if not is_tech:return false
+   if not tech:return false
   3:
    if not is_unique(d):return false
- var haystack=(name_for(d,civ)+" "+d.name+" "+name_for(site,civ)+" "+d.get("desc","")+" "+d.get("category","")).to_lower()
+  4:
+   if not building:return false
+ var full=(name_for(d,civ)+" "+d.name+" "+name_for(site,civ)+" "+d.get("desc","")+" "+d.get("category","")).to_lower()
  for word in search.text.to_lower().split(" ",false):
-  if not haystack.contains(word):return false
+  if not full.contains(word):return false
  return true
 
+func products(k):
+ var out=spec(k).get("train",[]).duplicate()
+ for key in ["ind","avi","invoker","prophet"]:
+  if db.types.has(key) and db.types[key].get("facility","")==k and key not in out:out.append(key)
+ return out
+
 func refresh():
+ if not db:return
+ pinned=false
+ hover_group=null
+ selected_key=""
+ selected_site=""
+ stage.clear()
+ unpin.hide()
+ locate.hide()
  for child in columns.get_children():
   columns.remove_child(child)
   child.queue_free()
- scroll.scroll_horizontal=0
+ groups.clear()
+ jumps.clear()
  visible_keys.clear()
- var civ=selected_nation
- var locations=0
+ scroll.get_h_scroll_bar().value=0
+ scroll.scroll_horizontal=0
+ var done={}
+ for section in SECTIONS:
+  for k in SECTIONS[section]:
+   if not db.types.has(k):continue
+   done[k]=true
+   add_site(section,k)
+ # Group non-production buildings by purpose without filling the display
+ # with empty columns. Each one retains its real construction era.
+ var facilities={}
  for k in db.types:
-  var site=db.types[k]
-  if not site.get("b",false) or not offered(site,civ):continue
-  var products=site.get("national",{}).get(str(civ),{}).get("train",site.get("train",[])).duplicate()
-  if k=="hq":
-   for advance in ["ind","avi"]:
-    if db.types.has(advance) and not advance in products:products.append(advance)
-  var entries=products.filter(func(key):return db.types.has(key) and matches_entry(db.types[key],site,civ))
-  if entries.is_empty():continue
-  locations+=1
-  var column=VBoxContainer.new()
-  column.custom_minimum_size.x=COLUMN_WIDTH
-  column.add_theme_constant_override("separation",8)
-  columns.add_child(column)
-  var header=PanelContainer.new()
-  header.custom_minimum_size.y=82
-  header.add_theme_stylebox_override("panel",style_panel(Color("20353d"),Color("3c5962"),12))
-  column.add_child(header)
-  var title=VBoxContainer.new()
-  title.add_theme_constant_override("separation",4)
-  header.add_child(title)
-  label_for(title,name_for(site,civ),20,GOLD)
-  label_for(title,"%s  ·  %d entries"%[db.ages[int(site.age)],entries.size()],13,FADE)
-  # Keep the existing order within each era to preserve upgrade groups.
-  for age in db.ages.size():
-   var band=entries.filter(func(key):return int(db.types[key].get("age",0))==age)
-   if band.is_empty():continue
-   label_for(column,db.ages[age],14,ERA_COLORS[mini(age,ERA_COLORS.size()-1)])
-   for key in band:
-    visible_keys.append(key)
-    entry_card(column,db.types[key],civ,age)
- summary.text="%d entries  ·  %d buildings"%[visible_keys.size(),locations]
+  var d=db.types[k]
+  if not d.get("b",false) or done.has(k):continue
+  if products(k):
+   add_site("Buildings",k)
+  elif matches_entry(d,d,selected_nation):
+   var category=d.get("category","Other")
+   if not facilities.has(category):facilities[category]=[]
+   facilities[category].append(k)
+ for group in facilities:add_group("Buildings","",facilities[group],group)
+ summary.text="%d entries"%visible_keys.size()
  empty.visible=visible_keys.is_empty()
  scroll.visible=not empty.visible
- update_navigation.call_deferred()
+ for key in nav:nav[key].disabled=not jumps.has(key)
+ sync_live()
+ arrange()
 
-func entry_card(col,d,civ,age):
- var card=PanelContainer.new()
- var style=style_panel(Color("172930"),Color("30464f"),11)
- style.border_width_left=3
- style.border_color=GOLD if is_unique(d) else ERA_COLORS[mini(age,ERA_COLORS.size()-1)]
- card.add_theme_stylebox_override("panel",style)
- col.add_child(card)
- var details=VBoxContainer.new()
- details.add_theme_constant_override("separation",5)
- card.add_child(details)
- var title=label_for(details,name_for(d,civ),17,INK)
- title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- var kind="Research" if d.get("tech",false) else "Unit"
- if is_unique(d):kind+="  ·  National exclusive"
- label_for(details,kind,12,GOLD if is_unique(d) else FADE)
- var prices=d.prices[civ] if d.has("prices") and civ<d.prices.size() else d.get("cost",[])
- var cost=PackedStringArray()
- for i in mini(prices.size(),db.res.size()):
-  if prices[i]>0:cost.append("%d %s"%[prices[i],db.res[i].to_lower()])
- label_for(details,"  /  ".join(cost) if not cost.is_empty() else "No resource cost",13,GOLD)
- var desc=d.get("desc","")
- if desc:label_for(details,desc,14,FADE)
+func add_site(section,k):
+ var site=db.types[k]
+ if not offered(site,selected_nation):return
+ var keys=[]
+ if matches_entry(site,site,selected_nation):keys.append(k)
+ for child in products(k):
+  if db.types.has(child) and matches_entry(db.types[child],site,selected_nation) and child not in keys:keys.append(child)
+ if keys:add_group(section,k,keys,title(k))
+
+func add_group(section,site,keys,caption):
+ var node=Control.new()
+ node.mouse_filter=Control.MOUSE_FILTER_PASS
+ node.clip_contents=true
+ var col={"node":node,"section":section,"keys":keys,"site":site,"caption":caption,"cells":{},"lanes":0,"parents":{}}
+ if not jumps.has(section):jumps[section]=node
+ groups.append(col)
+ columns.add_child(node)
+ node.draw.connect(draw_group.bind(col))
+ node.gui_input.connect(point.bind(col))
+ node.mouse_exited.connect(leave_group.bind(col))
+ var slots={}
+ var counts=[0,0,0]
+ for k in keys:
+  visible_keys.append(k)
+  var d=db.types[k]
+  var age=int(d.get("age",0))
+  var parent=d.get("study","")
+  if d.has("line"):
+   var prior=d.line+"Tier2"
+   parent=prior if age==2 and prior in keys else d.line
+  if k=="avi":parent="ind"
+  if parent not in keys:parent=site
+  if k!=site and parent and parent in keys:col.parents[k]=parent
+  if not site:
+   slots[k]=counts[age]/2
+   counts[age]+=1
+   col.lanes=maxi(col.lanes,ceili(counts[age]*.5))
+  elif k!=site:
+   var index=slots.get(parent,-1)
+   if index>=0:
+    for key in slots:
+     if slots[key]==index and int(db.types[key].age)==age:index=-1;break
+   if index<0:
+    index=col.lanes
+    col.lanes+=1
+   slots[k]=index
+ col.lanes=maxi(col.lanes,1)
+ col.slots=slots
+
+func resize_group(col):
+ var width=col.lanes*pitch+22.
+ col.node.custom_minimum_size=Vector2(width,floor(band*band_count))
+ col.cells.clear()
+ var counts=[0,0,0]
+ for k in col.keys:
+  var age=int(db.types[k].get("age",0))
+  var y=(0 if band_count==1 else age)*band
+  var cx=width*.5 if k==col.site else 11.+(col.slots[k]+.5)*pitch
+  var high=k==col.site
+  if not col.site:
+   high=counts[age]%2==0
+   counts[age]+=1
+  y+=band*.5+(-tile_h-8 if high else 8)
+  col.cells[k]=Rect2(round(cx-pitch*.5+4),round(y),pitch-8,tile_h)
+ col.node.queue_redraw()
+
+func jump(key):
+ if jumps.has(key):scroll.scroll_horizontal=int(jumps[key].position.x)
+
+func move_page(dir):
+ scroll.scroll_horizontal+=int(dir*maxf(pitch,scroll.size.x-pitch))
 
 func update_navigation():
  var bar=scroll.get_h_scroll_bar()
- var limit=maxf(0.,bar.max_value-bar.page)
- prev.disabled=empty.visible or bar.value<=0.5
- next.disabled=empty.visible or bar.value>=limit-0.5
+ var limit=maxf(0.,columns.get_combined_minimum_size().x-scroll.size.x)
+ prev.disabled=empty.visible or bar.value<=.5
+ next.disabled=empty.visible or bar.value>=limit-.5
+ var key=""
+ for section in jumps:
+  if jumps[section].position.x<=bar.value+16:key=section
+ if key!=active_section:
+  active_section=key
+  for n in nav:
+   nav[n].add_theme_stylebox_override("normal",style(Color("77532c"),GOLD) if n==key else style(Color("1d323a"),Color("50616a")))
+
+func sync_live():
+ built.clear()
+ queued.clear()
+ tags.clear()
+ if live():
+  for u in host.deck.own:
+   if not u[9] and db.types[u[1]].get("b",false):built[u[1]]=int(u[0])
+   for task in u[18]:queued[task[0]]=int(u[0])
+  for k in visible_keys:tags[k]=host.deck.tree_state(k,built,queued)
+ for col in groups:col.node.queue_redraw()
+ sidebar.queue_redraw()
+
+func _process(dt):
+ if not match_tree or not host:return
+ if host.page!="game" or not host.deck.tree_open or host.over():
+  dismiss()
+  return
+ live_clock+=dt
+ if live_clock>.25:
+  live_clock=0.
+  if last_tick!=int(host.state.tick):
+   last_tick=int(host.state.tick)
+   sync_live()
+   strip.queue_redraw()
+
+func point(e,col):
+ if not e is InputEventMouse:return
+ var key=""
+ for k in col.cells:
+  if col.cells[k].has_point(e.position):
+   key=k
+   break
+ if e is InputEventMouseMotion:
+  if not pinned and drag_at==null:inspect(key,col)
+ elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed:
+  if key=="" or pinned and key==selected_key and col==hover_group:
+   release_pin()
+   return
+  pinned=true
+  inspect(key,col)
+  unpin.show()
+  sidebar.queue_redraw()
+
+func leave_group(col):
+ if not pinned and hover_group==col:inspect("",null)
+
+func release_pin():
+ pinned=false
+ unpin.hide()
+ inspect("",null)
+
+func inspect(k,col):
+ if selected_key==k and hover_group==col:return
+ if hover_group: hover_group.node.queue_redraw()
+ selected_key=k
+ hover_group=col
+ selected_site=col.site if col else ""
+ if col:col.node.queue_redraw()
+ if k and host:
+  var d=db.types[k]
+  var role=d.get("line",selected_site if d.get("tech",false) else k)
+  stage.show_role(host.vis,role,selected_nation,host.deck.owner if live() else -1)
+ else:stage.clear()
+ sidebar.queue_redraw()
 
 func _input(e):
- if e is InputEventKey and e.pressed and not e.echo:
-  if e.keycode==KEY_ESCAPE:
+ if e is InputEventKey and e.pressed:
+  if e.keycode==KEY_ESCAPE or e.keycode==KEY_F2:
    get_viewport().set_input_as_handled()
-   queue_free()
+   dismiss()
   elif e.keycode==KEY_F and e.ctrl_pressed:
    get_viewport().set_input_as_handled()
    search.grab_focus()
+   search.select_all()
+  elif e.keycode==KEY_F5 and match_tree:
+   get_viewport().set_input_as_handled()
+   switch_mode(false)
+  elif not search.has_focus() and e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_HOME,KEY_END]:
+   get_viewport().set_input_as_handled()
+   match e.keycode:
+    KEY_LEFT:scroll.scroll_horizontal-=int(pitch)
+    KEY_RIGHT:scroll.scroll_horizontal+=int(pitch)
+    KEY_HOME:scroll.scroll_horizontal=0
+    KEY_END:scroll.scroll_horizontal=int(scroll.get_h_scroll_bar().max_value)
+ if e is InputEventMouseButton:
+  if e.button_index==MOUSE_BUTTON_MIDDLE:
+   if e.pressed and scroll.get_global_rect().has_point(e.position):
+    drag_at=e.position
+    drag_scroll=scroll.scroll_horizontal
+   elif not e.pressed:drag_at=null
+  if e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
+   get_viewport().set_input_as_handled()
+   if pinned:release_pin()
+   else:dismiss()
+  if e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP] and scroll.get_global_rect().has_point(e.position):
+   get_viewport().set_input_as_handled()
+   if not pinned:release_pin()
+   scroll.scroll_horizontal+=roundi((1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)*pitch*1.6*(e.factor if e.factor>0 else 1.))
+ if e is InputEventMouseMotion and drag_at!=null:
+  scroll.scroll_horizontal=roundi(drag_scroll+drag_at.x-e.position.x)
+
+func line(h,t,x,y,w,fs,c,align=HORIZONTAL_ALIGNMENT_LEFT,font=theme_font):
+ var msg=str(t)
+ var pts=fs
+ while pts>10 and font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,pts).x>w:pts-=1
+ h.draw_string(font,Vector2(x,y),msg,align,w,pts,c)
+
+func mid(h,t,x,y,w,fs,c,font=theme_font):
+ line(h,t,x,y,w,fs,c,HORIZONTAL_ALIGNMENT_CENTER,font)
+
+func wrapped_text(h,t,x,y,w,fs,c,limit):
+ var flags=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
+ h.draw_multiline_string(theme_font,Vector2(x,y),str(t),HORIZONTAL_ALIGNMENT_LEFT,w,fs,limit,c,flags)
+ return minf(limit*theme_font.get_height(fs),theme_font.get_multiline_string_size(str(t),HORIZONTAL_ALIGNMENT_LEFT,w,fs,-1,flags).y)
+
+func background():
+ var h=page
+ var w=h.size.x
+ var ht=h.size.y
+ h.draw_rect(Rect2(0,0,w,ht),DEEP)
+ var chart=Rect2(0,98,w,ht-140)
+ h.draw_rect(chart,PAPER)
+ h.draw_texture_rect(noise,chart,true,Color(1.,.86,.63,.091))
+ for y in [0,95,ht-43,ht-2]:h.draw_rect(Rect2(0,y,w,2),BORDER)
+ mid(h,"Technology Tree",5,36,sidebar.size.x-10,27,GOLD,TITLE)
+ var x=sidebar.size.x+16 if match_tree else 16
+ line(h,"Scroll to browse    /    Click to pin    /    Ctrl+F to find",x,ht-16,w-x-238,14,SILT)
+ mid(h,summary.text,w-227,ht-16,110,14,GOLD)
+
+func draw_eras():
+ var h=strip
+ var w=h.size.x
+ h.draw_rect(Rect2(Vector2.ZERO,h.size),Color("c3a87c"))
+ h.draw_texture_rect(noise,Rect2(Vector2.ZERO,h.size),true,Color(1.,.83,.63,.11))
+ for i in band_count:
+  var age=i if band_count==3 else era_picker.selected-1
+  var y=i*band
+  var active=live() and int(host.state.era)==age
+  h.draw_rect(Rect2(0,y,w,band),Color("694f3440") if not active else Color("edc06f95"))
+  h.draw_rect(Rect2(0,y,w,2),BORDER)
+  var center=Vector2(w*.5,y+band*.5-12)
+  var points=PackedVector2Array()
+  for v in [Vector2(-23,-22),Vector2(23,-22),Vector2(21,10),Vector2(0,25),Vector2(-21,10),Vector2(-23,-22)]:points.append(center+v)
+  h.draw_colored_polygon(points,Color("263f44") if not active else Color("8b422b"))
+  h.draw_polyline(points,Color("f5d299"),2.,true)
+  mid(h,["I","II","III"][age],0,center.y+6,w,23,PALE,TITLE)
+  mid(h,db.ages[age],3,center.y+46,w-6,15,INK,TITLE)
+  if active and band>150:mid(h,"CURRENT",0,center.y+64,w,10,INK)
+ h.draw_rect(Rect2(w-2,0,2,h.size.y),BORDER)
+
+func art(k):
+ if not host:return []
+ if not art_cache.has(k):
+  var d=db.types[k]
+  var role=d.get("line",k)
+  if not d.get("tech",false) or d.has("line"):
+   var base=db.types[role]
+   var key=role if db.catalog.has(role) else base.get("look",base.get("art",role))
+   var m=host.vis.model_for(key,selected_nation,host.deck.owner if live() else -1)
+   if m and m.has("portrait"):
+    art_cache[k]=host.deck.shared_tile(int(m.portrait),m.get("shared","shared"))
+  if not art_cache.has(k):art_cache[k]=host.deck.art(k,selected_nation)
+ return art_cache[k]
+
+func picture(h,k,r):
+ var a=art(k)
+ if a:h.draw_texture_rect_region(a[0],r,a[1])
+
+func category(d):
+ if is_unique(d):return 3
+ if d.get("b",false):return 0
+ if d.get("tech",false):return 2
+ return 1
+
+func draw_group(col):
+ var h=col.node
+ var w=h.size.x
+ for i in band_count:
+  var y=i*band
+  if i%2:h.draw_rect(Rect2(0,y,w,band),Color("85582812"))
+  h.draw_line(Vector2(0,y),Vector2(w,y),Color("866039"),2.)
+  h.draw_line(Vector2(0,y+3),Vector2(w,y+3),Color("ffefc9"),1.)
+ h.draw_line(Vector2(0,0),Vector2(0,h.size.y),Color("745e4940"),1.)
+ if col.site and col.site not in col.cells:
+  mid(h,col.caption,5,22,w-10,15,INK,TITLE)
+ var path={}
+ if hover_group==col:
+  var cursor=selected_key
+  while col.parents.has(cursor) and not path.has(cursor):
+   path[cursor]=true
+   cursor=col.parents[cursor]
+ for highlight in [false,true]:
+  for k in col.parents:
+   if highlight!=path.has(k):continue
+   var parent=col.parents[k]
+   var source=col.cells[parent]
+   var dest=col.cells[k]
+   var a=Vector2(source.get_center().x,source.end.y)
+   var b=Vector2(dest.get_center().x,dest.position.y)
+   var join=a.y+8.
+   var points=PackedVector2Array([a,Vector2(a.x,join),Vector2(b.x,join),b])
+   if b.y<a.y:continue
+   if highlight:h.draw_polyline(points,Color("fff6d1"),6.,true)
+   h.draw_polyline(points,Color("98350e") if highlight else Color("594532"),3. if highlight else 1.6,true)
+   h.draw_circle(Vector2(b.x,join),2.6,Color("b58034") if highlight else Color("594532"))
+ for k in col.cells:
+  tile(h,k,col.cells[k],hover_group==col and k==selected_key)
+
+func tile(h,k,r,hot):
+ var d=db.types[k]
+ var shade=COLORS[category(d)]
+ var state=tags.get(k,["",""])[0]
+ var blocked=state=="Unavailable"
+ if blocked:shade=Color("676560")
+ h.draw_rect(Rect2(r.position+Vector2(1,3),r.size),Color("51351a50"))
+ h.draw_rect(r.grow(2 if hot else 1),Color("fff9cf") if hot else Color("4e3829"))
+ h.draw_rect(r,shade)
+ h.draw_rect(r.grow(-2),Color("ffffff42"),false,1.)
+ if hot:h.draw_rect(r.grow(3),Color("a04915"),false,2.)
+ var name=title(k).split(" · ")[0]
+ if d.has("line"):name=title(d.line)
+ var fs=14 if r.size.x>=116 else 12
+ var two=tile_h>=60 and theme_font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>r.size.x-9 and " " in name
+ var side=minf(r.size.x-10,r.size.y-(35 if two else 24))
+ var p=r.get_center()
+ var y=r.position.y+3
+ var img=Rect2(p.x-side*.5,y,side,side)
+ h.draw_rect(Rect2(r.position.x+3,y,r.size.x-6,side),Color("0b1924a0"))
+ picture(h,k,img)
+ if two:
+  h.draw_multiline_string(theme_font,Vector2(r.position.x+4,img.end.y+12),name,HORIZONTAL_ALIGNMENT_CENTER,r.size.x-8,11,2,Color.WHITE,TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE)
+ else:mid(h,name,r.position.x+4,img.end.y+15,r.size.x-8,fs,Color.WHITE)
+ if d.has("line"):line(h,"III" if int(d.age)==2 else "II",r.position.x+5,y+12,22,12,GOLD)
+ if state:
+  var mark={"Built":"✓","Researched":"✓","Queued":"…","Locked":"◆","Unavailable":"×","Needs building":"–"}.get(state,"")
+  if mark:
+   h.draw_circle(Vector2(r.end.x-10,y+8),9,Color("772d23") if blocked else DEEP)
+   mid(h,mark,r.end.x-19,y+13,18,13,PALE if state!="Researched" else Color("99ffac"))
+
+func draw_sidebar():
+ var h=sidebar
+ var w=h.size.x
+ var ht=h.size.y
+ var fs=13 if small else 15
+ h.draw_rect(Rect2(0,0,w,ht),Color("16292e"))
+ h.draw_rect(Rect2(6,3,w-12,ht-7),Color("876944"),false,1.)
+ h.draw_line(Vector2(w-1,0),Vector2(w-1,ht),GOLD,2.)
+ locate.hide()
+ active_id=0
+ if not selected_key:
+  if host:
+   h.draw_texture_rect_region(host.vis.textures.flags,Rect2(17,17,47,47),Rect2(0,selected_nation*160,160,160))
+  line(h,db.nations[selected_nation][0],72,36,w-90,22,PALE,HORIZONTAL_ALIGNMENT_LEFT,TITLE)
+  line(h,doctrine.text,72,58,w-90,14,GOLD)
+  h.draw_line(Vector2(19,76),Vector2(w-19,76),BORDER)
+  var y=99.
+  for text in doctrine.tooltip_text.split("\n",false):
+   if y>ht-187:break
+   h.draw_circle(Vector2(22,y-4),2.2,GOLD)
+   y+=wrapped_text(h,text,33,y,w-53,fs-1,PALE,2)+9
+  y=ht-132
+  h.draw_line(Vector2(19,y-17),Vector2(w-19,y-17),BORDER)
+  for j in 4:
+   var x=19+(j%2)*(w-26)*.5
+   var top=y+floori(j/2.)*25
+   h.draw_rect(Rect2(x,top,14,14),COLORS[j])
+   h.draw_rect(Rect2(x,top,14,14),Color("e0c69780"),false,1.)
+   line(h,["Building","Unit","Research","Exclusive"][j],x+21,top+12,w*.5-38,13,PALE)
+  if live():line(h,"✓ Complete    ◆ Locked    × Unavailable",19,ht-65,w-38,12,GOLD)
+  mid(h,"Hover a card to inspect its model",14,ht-27,w-28,14,SILT)
+  return
+ var k=selected_key
+ var d=spec(k)
+ var state=tags.get(k,["",""])
+ var kind=["BUILDING","UNIT","RESEARCH","EXCLUSIVE"][category(d)]
+ line(h,kind+"   /   "+str(db.ages[int(d.age)]),18,24,w-106,12,GOLD)
+ line(h,title(k),18,53,w-36,22,PALE,HORIZONTAL_ALIGNMENT_LEFT,TITLE)
+ var area=stage.get_rect()
+ h.draw_rect(area,Color("0b1b22"))
+ for j in 12:
+  var x=area.position.x+area.size.x*j/12.
+  h.draw_line(Vector2(x,area.position.y),Vector2(x,area.end.y),Color("26414b55"))
+ for i in 8:
+  var y=area.position.y+area.size.y*i/8.
+  h.draw_line(Vector2(area.position.x,y),Vector2(area.end.x,y),Color("26414b55"))
+ h.draw_rect(area,Color("536265"),false,1.)
+ if not stage.active:
+  var span=minf(area.size.y,area.size.x)
+  picture(h,k,Rect2(area.get_center()-Vector2.ONE*span*.5,Vector2.ONE*span))
+ var y=area.end.y+20
+ var site=k if d.get("b",false) else selected_site
+ if live() and site:
+  active_id=queued.get(k,built.get(site,0))
+  if active_id and not host.watch.on():locate.show()
+ var note=title(site) if site and site!=k else d.get("category","Building")
+ if state[0]:note+="   ·   "+state[0]
+ line(h,note,18,y,w-36,fs,GOLD)
+ y+=22
+ var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
+ if live():cost=host.state.get("researchPrices",{}).get(k,cost)
+ var values=[]
+ for i in mini(db.res.size(),cost.size()):
+  if cost[i]>0:values.append("%d %s"%[cost[i],db.res[i]])
+ if not values:values.append("No resource cost")
+ y+=wrapped_text(h,"  ·  ".join(values),18,y,w-36,fs-1,PALE,2)+8
+ var base=spec(d.get("line",k))
+ var age=int(d.get("tier",d.get("age",0)))
+ if base.has("tiers") and age<base.tiers.size() and base.tiers[age] is Dictionary:base=base.merged(base.tiers[age],true)
+ var stats=[["Time",str(d.get("time",0))+" s"]]
+ for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"],["squad","Squad"]]:
+  if base.get(item[0],0)>0:stats.append([item[1],str(snappedf(float(base[item[0]]),.01))])
+ var cells=3 if w>270 else 2
+ var cw=(w-36)/float(cells)
+ for i in mini(cells*2,stats.size()):
+  var x=18+i%cells*cw
+  var top=y+floori(i/float(cells))*34.
+  line(h,stats[i][0],x,top,cw-2,11,SILT)
+  line(h,stats[i][1],x,top+16,cw-2,14,PALE)
+ y+=minf(2.,ceilf(stats.size()/float(cells)))*34.
+ var needs=[]
+ for req in [d.get("requires",""),d.get("study","")]:
+  if req and db.types.has(req):needs.append(title(req))
+ var reason=state[1] if state[1] else ("Requires "+" and ".join(needs) if needs else "")
+ var bottom=ht-(46 if locate.visible else 14)
+ if reason and y<bottom-15:y+=wrapped_text(h,reason,18,y,w-36,fs-1,GOLD,2)+6
+ var lines=floori((bottom-y)/theme_font.get_height(fs-1))+1
+ if lines>0:wrapped_text(h,d.get("desc",""),18,y,w-36,fs-1,PALE,lines)
