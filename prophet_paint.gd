@@ -42,7 +42,7 @@ static func target_reason(g,u,pt:Vector2)->String:
  var why=surge_reason(g)
  if why:return why
  if not pt.is_finite() or pt.x<1. or pt.y<1. or pt.x>=g.vis.mapn-1 or pt.y>=g.vis.mapn-1:return "Choose a valid map point."
- if Vector2(u[3],u[4]).distance_to(pt)>minf(RANGE,float(u[27])):return "Choose a point within the Prophet's sight."
+ if Vector2(u[3],u[4]).distance_to(pt)>minf(RANGE,float(u[27])):return ""
  if g.vis.visibility is Image and g.vis.visibility.get_pixel(floori(pt.x),floori(pt.y)).r<.9:return "Choose a visible map point."
  return ""
 static func sigil(h,pt:Vector2,r:float,col:Color=Gold):

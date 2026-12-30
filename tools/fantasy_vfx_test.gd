@@ -130,7 +130,9 @@ func run():
  u[34].surge={"ready":true,"charge":0,"cooldown":0,"reason":""}
  game.deck.activate(Library.order_id("fireball"),false)
  game.order(Vector2(150,150),0)
- check(game.intent!="" and local_fx.fantasy.active.is_empty() and game.packets.is_empty(),"Out-of-sight cast accepted")
+ check(game.intent=="" and local_fx.fantasy.active.is_empty() and game.packets.size()==1 and game.packets[0].data.x==15000,"Out-of-sight order did not send approach")
+ game.packets.clear()
+ game.deck.activate(Library.order_id("fireball"),false)
  game.vis.visibility.set_pixel(104,102,Color.BLACK)
  game.order(Vector2(104,102),0)
  check(game.intent!="" and local_fx.fantasy.active.is_empty() and game.packets.is_empty(),"Fog cast accepted")

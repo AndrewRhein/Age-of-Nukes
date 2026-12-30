@@ -2,6 +2,7 @@ extends SceneTree
 
 # Exercise real field, control group, order and panel paths with snapshot rows.
 class Art:
+ var mapn=208
  var objs={}
  var palette=[Color.RED]
  var textures={"flags":preload("res://art/flags.webp"),"icons":preload("res://art/icons.webp")}
@@ -495,7 +496,8 @@ func run():
  g.deck.activate("airstrike",false)
  check(g.intent=="airstrike","Strike did not arm")
  g.order(Vector2(50.,20.),0)
- check(g.intent=="airstrike","Out-of-range click lost targeting")
+ check(not g.intent and g.sent.data.what=="airstrike" and g.sent.data.x==5000,"Out-of-range strike did not send approach")
+ g.deck.activate("airstrike",false)
  g.order(Vector2(12.,10.),0)
  check(g.sent.data.what=="airstrike" and g.sent.data.x==1200 and not g.intent,"No strike order")
  hero[23]=445
