@@ -6,6 +6,7 @@ import {N,cell} from './sim.mjs'
 import {types,canBuild,sight} from './roster.mjs'
 import {REACH,access,fieldOwner,patch,sourceFor} from './economy.mjs'
 import {civilianPlan} from './plan_receipts.mjs'
+import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
 
 const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const covers=(o,v)=>o.diagonal?gateGap(o,v.x,v.y)===0:Math.abs(o.x-v.x)<(o.span||o.size)/2&&Math.abs(o.y-v.y)<o.size/2
@@ -167,7 +168,17 @@ function harvest(w,u,done){
  const options=done.k==='field'?[]:list.flatMap(r=>patch(w,{x:done.x,y:done.y,r},near))
  if(list.includes(0))
   for(const f of w.owned)if(f.k==='field'&&f.i===u.i&&distance(f,done)<=near**2)options.push(f)
- const free=options.filter(v=>sourceFor(u,v,v.r)&&(v.k!=='field'||!fieldOwner(w,v)||fieldOwner(w,v)===u))
+ // In the explicit local civilian trial, an automatic assignment must
+ // not consume a plot already named by another worker's Shift route.
+ // The route still dispatches normally; no claim or persistent state
+ // is created here, so canceling that route immediately frees the plot.
+ let queued
+ if(activeLocalPlaytestRoom(w.room)&&w.room.civilianPlanner===1&&options.some(v=>v.k==='field'&&sourceFor(u,v,0))){
+  queued=new Set()
+  for(const other of w.owned)if(other!==u&&other.k==='worker'&&other.i===u.i&&other.hp>0&&!other.inside)
+   for(const order of other.route||[])if(order.id&&order.patch?.field===order.id)queued.add(order.id)
+ }
+ const free=options.filter(v=>sourceFor(u,v,v.r)&&(v.k!=='field'||!queued?.has(v.id)&&(!fieldOwner(w,v)||fieldOwner(w,v)===u)))
  // Barns fill their own plots first. Mixed drop-offs take the nearest work.
  const farm=done.k==='farm'||done.k==='field'
  free.sort((a,b)=>farm&&Number(b.k==='field')-Number(a.k==='field')||distance(a,done)-distance(b,done))
