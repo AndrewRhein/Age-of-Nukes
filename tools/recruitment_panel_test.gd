@@ -38,6 +38,11 @@ func _init():
  game.size=Vector2(1024,600)
  var deck=preload("res://command.gd").new(game)
  deck.top=426
+ game.session.erase("civicReview")
+ if repeat_buttons(deck,game,site("hq",0,0,25)):printerr("Retired repeat automation exposed");quit(20);return
+ deck.activate("repeatWorkers",false)
+ if game.sent:printerr("Retired repeat order emitted");quit(21);return
+ game.session.civicReview=true
  for k in ["hq","townCenter"]:
   var u=site(k)
   var controls=repeat_buttons(deck,game,u)

@@ -259,7 +259,7 @@ export function passing(a,b){
   (inTransit(a)||inTransit(b)||sameApproach)
 }
 
-export function steer(w,u,dx,dy,n,sidestep=false){
+export function steer(w,u,dx,dy,n,sidestep=false,catching=false){
  w.blocker=null
  if(!w.traffic)return 0
  const length=dx*dx+dy*dy
@@ -292,7 +292,12 @@ export function steer(w,u,dx,dy,n,sidestep=false){
     // once they stop. Never grant this to parked units or other squads.
     const closing=u.sq&&u.sq===b.sq&&u.i===b.i&&!u.march&&u.job==='attack'&&
      b.job==='attack'&&u.target===b.target&&w.ids[u.target]?.b
-    const r=(reach(b,-x,-y,gap)+reach(u,x,y,gap))*(closing||passing(u,b)?.48:b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
+    // A trailing file can squeeze a little closer to friendly marching
+    // infantry. Keep the normal swept test and separation after the step.
+    let space=b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance
+    if(closing)space=.48
+    else if(passing(u,b))space=catching&&inTransit(b)&&!b.foe&&!b.braced ? .40 : .48
+    const r=(reach(b,-x,-y,gap)+reach(u,x,y,gap))*space
     limits[j]=limit=r*r
    }
    const t=Math.min(1,dot/length)
