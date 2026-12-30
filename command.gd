@@ -1112,6 +1112,17 @@ func actions():
   txt(s,20,top+121,13,IVORY,258,TEXT)
   txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
 
+# Only owner-provided finite field rows have this optional report. Legacy
+# fields, other seats and old scenarios retain their exact existing text.
+static func field_maintenance_text(u):
+ if u.size()<32:return ""
+ if u[1]=="worker" and u[31]=="Waiting for field supplies":return "Waiting for supplies to pay for field replanting."
+ if u[1]!="field" or u.size()<35 or not u[34] is Dictionary or not u[34].has("field"):return ""
+ var harvest=u[34].field
+ if u[9]>0:return "Planting. Food becomes available when construction finishes."
+ if harvest.remaining<=0:return "Depleted. The assigned worker will return and pay to replant."
+ return "%s / %s food remaining · paid replanting"%[resource_amount(harvest.remaining),resource_amount(harvest.capacity)]
+
 static func resource_amount(value):
  return String.num(value,1).trim_suffix(".0")
 
@@ -1477,9 +1488,13 @@ func stats(u,x,y,w,civ,friendly):
  line(x,y+121,x+w,y+121,Color("93764288"))
  var tail=d.desc
  if friendly and k in ["trade","cargo"] and u[31]=="Route blocked":tail="Route blocked. Reconnect the road or clear traffic." if k=="trade" else "Route blocked. Check the waterway between ports."
- if friendly and k=="field" and not g.watch.on():tail="One worker per field. Ctrl-right-click to staff nearby plots."
+ if friendly and k=="field" and not g.watch.on():
+  tail="One worker per field. Ctrl-right-click to staff nearby plots."
+  var maintenance=field_maintenance_text(u)
+  if maintenance:tail=maintenance
  if friendly and k=="worker":
-  if u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
+  if u[31]=="Waiting for field supplies":tail=field_maintenance_text(u)
+  elif u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
   elif u[15]=="idle":tail="Waiting for work." if g.watch.on() else "Right-click to work. Ctrl-right-click a field to spread out."
   elif u[15] in ["gather","return"] and u[26]>=0:
    tail="%s   ·   %.1fs base labor per load   ·   %d queued"%[db.res[int(u[26])],g.state.gathering.ticks[int(u[26])]*.1,u[30].size()]

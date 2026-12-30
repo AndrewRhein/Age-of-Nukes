@@ -7,6 +7,7 @@ import {N,T,cell} from './sim.mjs'
 import {accepts as annexAccepts} from './depot_annex.mjs'
 import {observe} from './recon.mjs'
 import {municipalRoom} from './municipal.mjs'
+import {exhaustedField,fieldWait} from './finite_farms.mjs'
 
 export function access(w,u,o,distance=null){
  const {labels}=regions(w,u,N,false)
@@ -45,6 +46,9 @@ function crewAccess(w){
  }
 }
 export const sourceFor=(u,o,r=u.resource)=>o?.hp>0&&o.r===r&&o.stock>0&&!o.build&&(o.i<0||o.i===u.i)
+// Explicit field orders may also renew an empty, owned plot. Do not
+// turn empty fields into ordinary available food sources.
+const orderedField=(w,u,f)=>sourceFor(u,f,0)||exhaustedField(w,f)&&f.i===u.i
 export const dropFor=(u,o,r=u.carry)=>o?.hp>0&&o.i===u.i&&!o.build&&(o.k==='hq'||(o.depotAnnex?types[o.k].drop?.includes(r)||annexAccepts(o,r):types[o.k].drop?.includes(r)))
 
 // Collection buildings have grid-aligned footprints. Their ring of cell
@@ -229,13 +233,13 @@ export function openField(w,u,near){
 // A later field in the same district does not inherit an old order.
 export function fieldPlan(w,units,o){
  const plan=new Map(),crew=units.filter(u=>u.k==='worker')
- if(!crew.length||o?.k!=='field'||!sourceFor(crew[0],o,0))return plan
+ if(!crew.length||o?.k!=='field'||!orderedField(w,crew[0],o))return plan
  const members=new Set(crew)
  // A reservation held outside this order is unavailable to every member.
  // Record that fact once instead of looking up the same farmer for every
  // worker. Keep the original owned-array order for equally near plots.
  const fields=w.owned.filter(f=>{
-  if(f.k!=='field'||!sourceFor(crew[0],f,0)||(f.x-o.x)**2+(f.y-o.y)**2>FIELDS**2)return false
+  if(f.k!=='field'||!orderedField(w,crew[0],f)||(f.x-o.x)**2+(f.y-o.y)**2>FIELDS**2)return false
   const owner=fieldOwner(w,f)
   return !owner||members.has(owner)
  })
@@ -280,6 +284,10 @@ export function startPatch(w,u,v){
  w.idle(u);u.braced=false;u.follow=[]
  u.task=v.patch;u.resource=v.patch.r;u.source=v.id
  const o=w.ids[v.id]
+ if(v.patch.field&&exhaustedField(w,o)&&o.i===u.i){
+  if(!access(w,u,o)){fieldWait(w,u,o);return}
+  u.job='gather';u.target=o.id;u.dest={x:o.x,y:o.y};return
+ }
  if(!v.spread&&sourceFor(u,o)&&access(w,u,o)){
   u.job='gather';u.target=o.id;u.dest={x:o.x,y:o.y}
  }else reassign(w,u,v.patch)
@@ -316,6 +324,12 @@ export function resumeGather(w,u,exclude){
   return
  }
  const o=w.ids[u.source]
+ // After the last load's ordinary delivery, keep the same field task.
+ // Never jump to a new plot or pay from the barn. A blocked path waits.
+ if(u.task.field&&o?.id===u.task.field&&exhaustedField(w,o)&&o.i===u.i){
+  if(o===exclude||!access(w,u,o)){fieldWait(w,u,o);return}
+  u.job='gather';u.target=o.id;u.dest={x:o.x,y:o.y};return
+ }
  if(o===exclude||!sourceFor(u,o)||!access(w,u,o)){
   reassign(w,u,{x:u.x,y:u.y,r:u.resource},exclude)
   return

@@ -38,6 +38,7 @@ import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
+import {finiteFarms,initialField,finalizeOpeningFields,exhaustedField,finishFieldHarvest,plantField,replantField,keepFieldSupplyWait} from './finite_farms.mjs'
 import {buildHousing} from './housing_planner.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle} from './economy.mjs'
@@ -257,6 +258,7 @@ export class World{
  else frontier.populate(this,alpine)
  scaleNeutralDeposits(this)
  if(room.scenario)applyScenarioWorld(this,room.scenario)
+ finalizeOpeningFields(this)
  if(v2?.triggers)installScenarioTriggers(this,JSON.stringify(v2.triggers))
  this.timeline=[];this.interval=300;sample(this)
  }
@@ -473,7 +475,7 @@ export class World{
  if(air.fixed(k)){o.flight='airborne';o.fuel=air.MAX_FUEL;if(air.LOAD[k])o.bombs=air.LOAD[k]}
  if(p)applyTier(o,p,d)
  this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
-   this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0
+   this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0;initialField(this,o,p,unfinished)
  }else if(d.surface)this.footprint(o,j=>this.fields[j]=o.id)
  else if(o.b||i<0){this.footprint(o,j=>this.block[j]=o.id);this.layoutChanged()}
  if(k==='bridge'&&!unfinished)this.layoutChanged()
@@ -1265,6 +1267,7 @@ export class World{
  }
  // Units that reach their formation slot turn to face the formation.
  idle(u){
+ if(u.fieldReplantWait)delete u.fieldReplantWait
  if(u.sq){
   if(u.facing!=null)u.rankFacing=u.facing
   u.halt=null;u.rankStep=null;u.laneCheck=null;u.arrival=null
@@ -1692,6 +1695,12 @@ export class World{
  if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u,o);return}
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
+ if(u.job==='gather'&&o.k==='field'&&o.build&&finiteFarms(this.room)){
+   // A paid planting can be resumed, but its zero stock is never
+   // extracted before construction actually completes.
+   if(u.task?.field===o.id&&o.i===u.i&&!u.route.length&&claimField(this,u,o)){u.job='build';u.project={x:o.x,y:o.y}}
+   else{this.gather(u);return}
+ }
  const building=u.job==='build'&&o.b
  const outOfReach=building?buildDistance(o,u.x,u.y)>0:this.gap(u,o)>REACH
  // A soldier may approach the near side of a wall. A civilian needs
@@ -1728,6 +1737,12 @@ export class World{
  if(!(o.k==='field'&&u.job==='gather')&&u.job!=='return'&&closeIn(this,u,o))return
  if(!(o.k==='field'&&u.job==='gather'))u.angle=Math.atan2(o.y-u.y,o.x-u.x)
  else if(!u.move)u.angle=stand(o).angle
+ // An exhausted field stays as a bare plot. Only its assigned farmer,
+ // after the final food was delivered, can buy the next planting here.
+ if(o.k==='field'&&u.job==='gather'&&exhaustedField(this,o)){
+   if(u.route.length){this.gather(u);return}
+   replantField(this,u,o,T);return
+ }
  if(u.k==='worker'&&(u.job==='gather'||u.job==='build')&&u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u))return
  u.busy+=u.job==='gather'&&o.k!=='field'?influence.gatheringRate(this,p,u.resource,u)*(u.battleLabor>this.tick?1.5:1):1;
  if(o.k==='field'&&u.job==='gather'){
@@ -1746,14 +1761,14 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))*(u.battleLabor>this.tick?1.5:1)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))*(u.battleLabor>this.tick?1.5:1)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(o.k==='field'&&finiteFarms(this.room))plantField(o,p);if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+municipalRepair(this,p,u,o));
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  if(o.r===1&&!felled(o))this.layoutChanged()
- u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
+ u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0&&!finishFieldHarvest(this,o))o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
   battlePowers.delivery(this,p,u.cargo)
@@ -1964,7 +1979,7 @@ export class World{
  if(d.civilian&&this.defend(u))return
  if(u.job==='blocked'){
   if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
-  else if(this.tick>=u.retryAt||this.layout!==u.retryLayout)this.gather(u)
+  else if((this.tick>=u.retryAt||this.layout!==u.retryLayout)&&!keepFieldSupplyWait(this,u,p))this.gather(u)
   return
  }
  if(['gather','build','return'].includes(u.job)){this.work(u);return}
