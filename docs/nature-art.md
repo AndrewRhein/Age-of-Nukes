@@ -32,10 +32,12 @@ vertices, normals, color, UV and each paint layer; the offline CPU rasterizer
 approximates the live shader with its fixed representative angle/phase. It is not
 a live game/GPU screenshot and does not replace game art by itself.
 
-The checked-in `docs/nature-art-manifest.json` is the unmodified original
-review manifest for this derived atlas. It records the exact candidate and
-prior contributor PNG hashes, native mesh export and layer hashes. The source
-metadata note inside that manifest intentionally reflects the input at bake time.
+The checked-in `docs/nature-art-manifest.json` is the unmodified review
+manifest for the current fuller-foliage derived atlas; it references the prior
+derived PNG and records the exact candidate, native mesh export and layer
+hashes. `docs/nature-art-first-derived-manifest.json` preserves the first
+source-derived bake against the untouched contributor PNG. All metadata notes
+inside those manifests intentionally reflect the inputs at bake time.
 
 Inspect `nature-contact-sheet.png` for all stages, and
 `nature-candidate.json` for SHA256, alpha bounds, reference overlap and the
