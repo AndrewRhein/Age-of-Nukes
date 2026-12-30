@@ -1,7 +1,7 @@
 extends RefCounted
-# Purely decorative, original RTS effects. The caller supplies visible world
-# positions. No spell sends orders, changes health, creates damaging objects,
-# checks hidden units, changes terrain, or affects movement.
+# Original presentation-only RTS effects. The caller supplies confirmed world
+# positions or isolated gallery positions. This library never owns gameplay
+# orders, HP, terrain, or movement.
 const SHADER=preload("res://fantasy_vfx.gdshader")
 const Fire=preload("res://fireball_preview.gd")
 const CAPACITY=320

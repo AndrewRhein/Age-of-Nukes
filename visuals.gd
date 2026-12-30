@@ -870,14 +870,17 @@ func lot(model,x,y):
 
 # Real overall length in meters, rotors included. Display size grows with
 # the 0.55 power of length so a bomber reads larger than a fighter without
-# covering a city block. Reduce fixed wings together, leaving rotors
-# and drones at their existing scale.
+# covering a city block. Match the playtest's larger fixed-wing silhouettes
+# relative to the previous 85% size ladder; retain rotor/drone sizes.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
  "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
+const FIXED_WINGS=["fighter","jet","cas","bomber","heavyBomber","kamikaze","airlift","awacs"]
+static func air_growth(k):
+ return 1.20 if k in ["bomber","heavyBomber"] else 1.15 if k in FIXED_WINGS else 1.
 static func air_size(k):
- var scale=1. if k in ["apache","lift","drone","strikeDrone"] else .85
- return 2.05*scale*pow(AIR_LENGTH[k]/19.,.55)
+ var scale=.85 if k in FIXED_WINGS else 1.
+ return 2.05*scale*air_growth(k)*pow(AIR_LENGTH[k]/19.,.55)
 
 # Display-only multipliers relative to the previous live rig (not collision).
 # Fishing vessels grow more than the military fleet; cargo remains restrained.
@@ -1103,8 +1106,8 @@ func update(u,dt,time,instant=false):
   if air:altitude=plane_height(approach,altitude)
   var flare=smoothstep(.52,1.,approach)
   var pitch=.105*rotate+.115*flare-.085*sin(PI*approach)
-  if air and not instant and not rig.first and approach==0. and b.position.y<4.72:
-   pitch+=.16*(1.-b.position.y/4.8)
+  if air and not instant and not rig.first and approach==0. and b.position.y<PLANE_HEIGHT-.08:
+   pitch+=.16*(1.-b.position.y/PLANE_HEIGHT)
    q=1.-exp(-dt*3.)
   b.rotation.z=lerpf(b.rotation.z,pitch,ease)
   rig.tail_pitch=-clampf(b.rotation.z*1.65,-.13,.21)
@@ -1952,7 +1955,7 @@ func lay_gun(rig,f,amount):
  if model.has("trunnion"):
   var ring=rig.parts[model.keys.find("turret")]
   var joint=model.trunnion
-  var target=Vector3(f.tx,f.get("height",PLANE_HEIGHT) if f.get("toAir",false) else .52,f.ty)
+  var target=Vector3(f.tx,event_display_height(f,PLANE_HEIGHT) if f.get("toAir",false) else .52,f.ty)
   var delta=rig.body.to_local(target)-ring.position
   rig.gun=lerp_angle(rig.gun,rig.yaw+atan2(delta.z,delta.x),amount)
   ring.rotation.y=rig.yaw-rig.gun
@@ -1969,7 +1972,7 @@ func lay_gun(rig,f,amount):
  var delta=Vector3(f.tx,0,f.ty)-weapon.global_position
  rig.gun=lerp_angle(rig.gun,atan2(delta.z,delta.x),amount)
  weapon.rotation.y=rig.yaw-rig.gun
- var alt=f.get("height",4.8) if f.get("toAir",false) else .52
+ var alt=event_display_height(f,PLANE_HEIGHT) if f.get("toAir",false) else .52
  var pitch=atan2(alt-weapon.global_position.y,Vector2(delta.x,delta.z).length())
  weapon.rotation.z=lerpf(weapon.rotation.z,clampf(pitch,-.43,.65),amount)
 
@@ -2018,7 +2021,17 @@ func defense_tip(rig,k):
  return null
 
 # Also used by the camera before an offscreen plane has a rendered rig.
-const PLANE_HEIGHT=4.8
+const PLANE_HEIGHT=6.
+# Simulation packets use the old presentation height to identify a cruising
+# fixed-wing plane. Remap it only at the rendering boundary; leave lower
+# helicopters and explicit drone heights as reported. Old replay data and
+# synthetic model-study events continue to work without a protocol change.
+const LEGACY_PLANE_HEIGHT=4.8
+static func event_display_height(f,fallback):
+ var height=float(f.get("height",fallback))
+ if is_equal_approx(height,LEGACY_PLANE_HEIGHT):return PLANE_HEIGHT
+ if f.get("sky",false) and f.get("boom",false) and f.get("k","") in FIXED_WINGS:return PLANE_HEIGHT
+ return height
 static func plane_approach(pose:float)->float:
  return clampf(pose-4. if pose>=3.5 else pose,0.,1.)
 static func plane_height(approach:float,cruise:float=PLANE_HEIGHT)->float:

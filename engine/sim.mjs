@@ -16,6 +16,7 @@ import * as annex from './depot_annex.mjs'
 import {municipalRoom,municipalLabor,municipalRepair} from './municipal.mjs'
 import * as invoker from './invocation.mjs'
 import * as domeSurge from './dome_surge.mjs'
+import * as prophetSpells from './prophet_spells.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -68,7 +69,7 @@ export function secondaryDeadlineMinutes(room){
 // Player colours, one per seat. Seats use them in order unless the setup screen picks others.
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
-import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT,maps} from './roster.mjs'
+import {types,price,swivels,sight,foot,canBuild,liveConstructionReason,QUEUE_LIMIT,maps} from './roster.mjs'
 import {slots,fit,formations,common} from './formations.mjs'
 export * from './roster.mjs'
 // The match's random numbers. The state rides on the function, so a copied
@@ -595,7 +596,7 @@ export class World{
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
- orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');if(a.k==='townCenter'&&a.hp>0&&!a.plan&&invoker.localInvoker(this,p))list.push('prophet');return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
+ orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');if(a.k==='townCenter'&&a.hp>0&&!a.plan&&!this.room.scenario&&invoker.localInvoker(this,p))list.push('prophet');return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){return selectCommand(this,i,c)}
  // A blocked squad stays paid and queued at 100%. Commit all members
@@ -822,6 +823,14 @@ export class World{
  positions(group,c,x,y,facing,assault=false){
   const asked=String(c.what||'').split(' ')[0]
   const shape=formations.includes(asked)?asked:common(group)
+  // A right-drag carries whole world degrees in the existing formation
+  // word. Keep the mode empty so queued legs and convoy rules still apply.
+  // Markers and dispatch both resolve against the live squad here.
+  if(c.kind==='go'&&!c.target&&!c.attack&&c.ids?.length===1&&c.ids[0]<0&&
+     group.length&&group.every(u=>u.sq===-c.ids[0])&&typeof c.what==='string'&&/^unit@[0-9]{1,3}$/.test(c.what)){
+   const degrees=Number(c.what.slice(5))
+   if(degrees<360)facing=(degrees>180?degrees-360:degrees)*Math.PI/180
+  }
   // The first queued turn starts at the current leg's formation slots.
   const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
   const plan=this.squadSlots(group,x,y,shape,origin,facing,assault)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
@@ -830,6 +839,7 @@ export class World{
    fit(plan,x,y,N)
    if(c.kind==='go'&&group.length>1&&group[0].sq&&group.every(u=>u.sq===group[0].sq))fitSquad(this,plan,N)
   }
+  if(facing!=null)plan.explicitFacing=true
   return plan
  }
  // Each squad in an order stands as one tight block, and the group's
@@ -938,7 +948,8 @@ export class World{
  if(kind==='powerbook')return influence.act(this,p,k)
  if(kind==='assignIdle')return assignIdle(this,p,units,k,c.target)
  if(!a)return;
- if(kind==='up'&&k===domeSurge.KEY)return units.length===1&&domeSurge.cast(this,p,a)
+ if(kind==='build'||kind==='buildPlot'){const retired=liveConstructionReason(k);if(retired)return this.note(i,retired)}
+ if(kind==='up'&&(k===domeSurge.KEY||prophetSpells.isOrder(k)))return Array.isArray(c.ids)&&c.ids.length===1&&units.length===1&&(k===domeSurge.KEY?domeSurge.cast(this,p,a):prophetSpells.cast(this,p,a,k,c))
  if(kind==='up'&&invoker.isOrder(k))return units.length===1&&invoker.invoke(this,p,a,k,c)
  if(kind==='go'||kind==='stop')for(const u of units){if(u.invocation?.cast)invoker.cancel(this,u);if(u.surgeCast)domeSurge.cancel(this,u)}
  if(kind==='buildPlot')return buildHousing(this,p,units.filter(u=>u.k==='worker'),k,c,N)
@@ -1093,7 +1104,7 @@ export class World{
     let u=slot.unit
     const cohort=cohorts.get(u.sq)
     if(u.job==='fuel'||cohort?.full)continue
-    const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode,facing:!tar&&!fields&&!patch&&plan.length>1?plan.heading:undefined}
+    const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode,facing:!tar&&!fields&&!patch&&(plan.length>1||plan.explicitFacing)?plan.heading:undefined}
     if(together&&!types[u.k].air)order.convoy=together[types[u.k].sea?'sea':'land']
     if(fields){
      const f=fields.get(u.id)
@@ -1396,6 +1407,34 @@ export class World{
  // The one hostility test. Resources and other neutral objects (seat -1) are nobody's ally.
  allied(a,b){return a===b||a>=0&&b>=0&&this.alliance[a]!==undefined&&this.alliance[a]===this.alliance[b]}
  hostile(a,b){return a>=0&&b>=0&&!this.allied(a,b)}
+ // Slow only the hulls already permitted to fell trees. Look one ordinary
+ // movement budget ahead of the drawn hull so it cannot spend its entire
+ // normal stride entering a standing trunk. Nearby cleared logs do not
+ // slow a follower. A hull keeps the lower pace while it is still in
+ // contact with a tree it has just felled, preventing stop-start lurches
+ // between successive trunks, and restores normal pace once clear.
+ forestPace(u,budget,dx,dy){
+  const touching=(tree,x=0,y=0)=>{
+   if(!tree||tree.i>=0||tree.r!==1||tree.hp<=0)return false
+   const dx=tree.x-u.x-x,dy=tree.y-u.y-y,distance=Math.hypot(dx,dy)
+   return distance<=reach(u,dx,dy,distance)+.16
+  }
+  if(u.crushedTrees){
+   u.crushedTrees=u.crushedTrees.filter(id=>touching(this.ids[id]))
+   if(u.crushedTrees.length)return budget*.4
+   delete u.crushedTrees
+  }
+  const length=Math.hypot(dx,dy),step=length?Math.min(1,budget/length):0
+  const vx=dx*step,vy=dy*step
+  const span=u.radius+(u.ext||0)+.16+Math.min(length,budget)
+  for(let y=Math.max(0,Math.floor(u.y-span));y<=Math.min(N-1,Math.floor(u.y+span));y++){
+   for(let x=Math.max(0,Math.floor(u.x-span));x<=Math.min(N-1,Math.floor(u.x+span));x++){
+    const tree=this.ids[this.block[x+y*N]]
+    if(tree&&!felled(tree)&&(touching(tree)||touching(tree,vx,vy)))return budget*.4
+   }
+  }
+  return budget
+ }
  // Test trunks against the moving hull, never the canopy or a planned
  // route. Keep the node in block for patch searches and site reservations.
  fellTrees(u){
@@ -1409,6 +1448,7 @@ export class World{
     const distance=Math.hypot(dx,dy)
     if(distance>reach(u,dx,dy,distance)+.16)continue
     tree.felled=true
+    u.crushedTrees??=[];u.crushedTrees.push(tree.id)
     opened=true
    }
   }
@@ -1608,6 +1648,7 @@ export class World{
     }
    }
    const sx=u.x,sy=u.y
+   let forestSlow=false
    while(u.path.length&&budget>1e-6){
      const j=u.path.at(-1)
      if(!this.walkable(u,j)){u.path=null;return true}
@@ -1620,6 +1661,10 @@ export class World{
      if(len<.0001){u.path.pop();continue}
      // A hull doesn't carry on to a later waypoint that lies off its nose.
      if(u.ext&&!d.sea&&u.move&&len>.15&&Math.cos(Math.atan2(dy,dx)-u.angle)<Math.cos(PIVOT))break
+     if(d.fellsTrees&&!forestSlow){
+      const speed=this.forestPace(u,budget,dx,dy)
+      forestSlow=speed<budget;budget=speed
+     }
      const ds=Math.min(len,budget)
      const vx=dx*ds/len,vy=dy*ds/len
      if(!clearStep(this,u,round(u.x+vx),round(u.y+vy),N)){u.path=null;return true}
@@ -1646,7 +1691,11 @@ export class World{
       // In a fight a hull only edges round a neighbour in the direction it
       // faces; on the road it steers round as before.
       if(side>0&&(!u.ext||d.sea||!(u.foe||u.job==='attack')||(u.shiftX*Math.cos(u.angle)+u.shiftY*Math.sin(u.angle))>=.7*Math.hypot(u.shiftX,u.shiftY))){
-       u.x=round(u.x+u.shiftX);u.y=round(u.y+u.shiftY);u.walk+=ds;u.move=true
+       // Steering may choose a different lane from the prospective path.
+       // Shortening its already collision-checked segment remains safe.
+       const step=d.fellsTrees&&!forestSlow?this.forestPace(u,ds,u.shiftX,u.shiftY):ds
+       const scale=step/ds
+       u.x=round(u.x+u.shiftX*scale);u.y=round(u.y+u.shiftY*scale);u.walk+=step;u.move=true
       }else if(side>0){
        // Swing the nose toward the way round instead.
        const delta=Math.atan2(Math.sin(Math.atan2(u.shiftY,u.shiftX)-u.angle),Math.cos(Math.atan2(u.shiftY,u.shiftX)-u.angle))
@@ -2276,6 +2325,7 @@ export class World{
  this.tick++;
  battlePowers.step(this)
  domeSurge.advance(this,damage)
+ prophetSpells.advance(this)
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)
  strategic.tick(this)
  if(this.tick%10===0)for(const [id,p] of this.contacts)if(this.tick>=p.until)this.contacts.delete(id)

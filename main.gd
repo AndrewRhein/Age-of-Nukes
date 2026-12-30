@@ -185,6 +185,7 @@ var elapsed=0.
 var test_doors=0.
 var visual_clock=0.
 var surge_packet_active=false
+var prophet_seen={}
 var president_walk=false
 var inspect_keys=["tank","apc","arty","humvee","apache","jet","ship","worker","rifle","rocket","hq","home","flats","office","market","farm","mill","airport","port","lab"]
 var inspect_idx=0
@@ -444,6 +445,21 @@ func expand_units(rows,width):
    row.append_array(source.slice(row.size(),width,1,true))
  return true
 
+# Authoritative match events are repeated until their visual expires. Draw once
+# at the original match timestamp; retry a temporarily full VFX pool.
+func observe_prophet_events(events):
+ var present={}
+ for e in events:
+  var key=str(e.id)
+  present[key]=true
+  if prophet_seen.has(key):continue
+  if not session.get("invoker",false) or session.get("online",false) or session.get("watch",false):continue
+  if int(e.seat)!=int(session.get("seat",-1)):continue
+  if vis.fx.play_fantasy(str(e.kind),Vector3(e.fromX,1.1,e.fromY),Vector3(e.x,0.,e.y),float(e.start)*.1):
+   prophet_seen[key]=true
+ for key in prophet_seen.keys():
+  if not present.has(key):prophet_seen.erase(key)
+
 func receive(p):
  frame_packets+=1
  if p.has("scenario_result"):
@@ -501,6 +517,16 @@ func receive(p):
   if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
   if old!=JSON.stringify(lobby) or not status.is_empty():status="";refresh_lobby()
   send_pending()
+ elif p.has("squadPreview"):
+  if squad_drag and squad_drag.request and squad_drag.request==int(p.squadPreview):
+   squad_drag.request=0
+   squad_drag.hull=PackedVector2Array()
+   if p.squads.size()==1 and p.squads[0].size()==squad_drag.count:
+    var center=Vector2.ZERO
+    for slot in p.squads[0]:center+=Vector2(slot[0],slot[1])
+    squad_drag.center=center/float(squad_drag.count)
+    squad_drag.hull=squad_destination_hull(p.squads[0])
+    squad_drag.angle=squad_drag.sent
  elif p.has("mark"):
   for mark in order_marks:
    if mark.serial==int(p.mark):
@@ -522,6 +548,7 @@ func receive(p):
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
   surge_packet_active=false
+  prophet_seen.clear()
   park_scenario_playtest(p)
   session=p
   render_benchmark.reset()
@@ -541,6 +568,7 @@ func receive(p):
   motion.reset(p.online)
   waiting_fx.clear()
   order_marks.clear()
+  squad_drag={}
   choosing_rally=false
   page="game"
   clear()
@@ -611,6 +639,7 @@ func receive(p):
   if p.has("surgeEvents") or p.has("surgeReactions") or surge_packet_active:
    vis.observe_surge(p.get("surgeEvents",[]),p.get("surgeReactions",[]),p.has("correction"))
    surge_packet_active=p.has("surgeEvents") or p.has("surgeReactions")
+  observe_prophet_events(p.get("prophetEvents",[]))
   # A newer packet can change the chart even at the same tick (correction,
   # revealed tiles or a changed remembered resource). Do not key by time.
   chart_dirty=true
@@ -774,14 +803,14 @@ func crosses_view(f):
  var source=Vector2(f.x,f.y)
  var view=Rect2(Vector2.ZERO,size).grow(90.)
  if not f.has("tx"):
-  return f.get("sky",false) and view.has_point(screen(source,f.get("height",2.5)))
+  return f.get("sky",false) and view.has_point(screen(source,Visuals.event_display_height(f,2.5)))
  var top=0.
  if f.has("flight"):
   # Include the muzzle height and the six-tile artillery apex.
   top=9.
  elif f.get("sky",false) or f.get("toAir",false):
   if f.get("sky",false):top=vis.flight_height(db.types[f.k])
-  if f.get("toAir",false):top=maxf(top,f.get("height",2.8))
+  if f.get("toAir",false):top=maxf(top,Visuals.event_display_height(f,2.8))
   top+=1.4 # Allow for launch sockets and the SAM arc.
  else:return false
  var target=Vector2(f.tx,f.ty)
@@ -824,13 +853,13 @@ func dispatch_effects():
    var def=db.types[f.k]
    # Every ground vehicle goes up in the same heavy blast as armour.
    var kind="wreck" if not def.get("b",false) and not def.get("air",false) and not def.get("sea",false) else "blast"
-   if f.get("sky",false):end.y=f.get("height",2.5)
+   if f.get("sky",false):end.y=Visuals.event_display_height(f,2.5)
    effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else 1.12,f.t])
    continue
   if session.stress and vis.fx.rounds.size()>=120 and not f.has("flight"):continue
   var start=vis.muzzle(f)
   var to_air=f.get("toAir",false)
-  var end=Vector3(f.tx,f.get("height",2.8) if to_air else .52,f.ty)
+  var end=Vector3(f.tx,Visuals.event_display_height(f,2.8) if to_air else .52,f.ty)
   var opts={"seat":int(f.get("seat",0)),"to_air":to_air,"born":born,"tick":int(f.t),"launcher":vis.launcher_length(f)}
   if session.stress:opts.stress=true
   if f.k in ["guard","fort"] and f.has("from"):
@@ -898,7 +927,11 @@ func update_units_in_view():
   var u=units[id]
   var x:float=u[3]
   var y:float=u[4]
-  if absf(x-y-across)<=wide and absf(x+y-down)<=tall:units_in_view.append(u)
+  # An elevated fixed-wing model can enter the view from below even
+  # while its ground position lies outside the ordinary padded viewport.
+  var vertical=x+y-down
+  var in_height=absf(vertical)<=tall or (vertical>tall and vertical<=tall+5. and u[1] in Visuals.FIXED_WINGS and not u[13])
+  if absf(x-y-across)<=wide and in_height:units_in_view.append(u)
   elif known.has(id):vis.remove(id)
  view_dirty=false
 
@@ -1139,6 +1172,7 @@ func _process(dt):
  hold_pointer()
  var before=int(state.get("tick",-1))
  network()
+ if squad_drag and (page!="game" or not state):squad_drag={}
  if deck_due and page=="game" and int(state.get("tick",-1))==before:
   deck_due=false
   deck_frame=Engine.get_process_frames()
@@ -1175,6 +1209,7 @@ func _process(dt):
     focus=at(size*.5+delta.limit_length()*EDGE_SPEED*dt).clamp(Vector2.ZERO,Vector2.ONE*vis.mapn)
     move_camera()
   if not battle_book.opened and not battle_book.armed:repeat_delete(dt)
+  if squad_drag:update_facing()
   if watch.on():watch.advance(dt)
   # The engine reports the pace it really keeps when it cannot keep up.
   var pace=float(state.get("rate",state.speed))
@@ -3430,6 +3465,7 @@ func edge_push()->Vector2:
  var push=Vector2(int(p.x>=size.x-1.-EDGE)-int(p.x<=EDGE),int(p.y>=size.y-1.-EDGE)-int(p.y<=EDGE))
  return push
 func _notification(what):
+ if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT]:squad_drag={}
  if what==NOTIFICATION_WM_MOUSE_EXIT:pointer_inside=false
  elif what==NOTIFICATION_WM_MOUSE_ENTER:pointer_inside=true
 # Hold the pointer inside the window during a match, or it would slip past the
@@ -3516,6 +3552,7 @@ func turn_place():
  place_turn=(place_turn+1)%4
  reset_preview()
 func set_place(k):
+ squad_drag={}
  if watch.on():k=""
  intent=""
  choosing_rally=false
@@ -4043,6 +4080,8 @@ func band(u):
   if model and model.get("flat",false):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
+ if d.get("air",false) and d.get("facility","")=="airport" and not u[13]:
+  h*=Visuals.air_growth(u[1])
  return [p,h*24.49*zoom]
 func footprint(u):
  if u[1]=="gate":return Vector2(6,1) if int(u[14])%2 else Vector2(1,6)
@@ -4056,7 +4095,9 @@ const PICK_WIDE=21.
 func pick_radius(u,d,rig):
  if d.get("sea",false) and rig and rig.has("length") and not d.get("buoy",false):
   return Visuals.naval_ring_radius(rig.length)
- return PICK_WIDE if vis.lengths.has(u[1]) or d.get("armor",false) else 12.
+ var radius=PICK_WIDE if vis.lengths.has(u[1]) or d.get("armor",false) else 12.
+ if d.get("air",false) and d.get("facility","")=="airport" and not u[13]:radius*=Visuals.air_growth(u[1])
+ return radius
 
 func hit(p,u,ground=null):
  var d=db.types[u[1]]
@@ -4095,7 +4136,7 @@ func pick(p):
   if u[1]=="fpv" and own(u):continue
   var d=db.types[u[1]]
   if not d.get("b",false):
-   var reach=maxf(default_reach,pick_radius(u,d,rig)/20.+.001) if d.get("sea",false) else default_reach
+   var reach=maxf(default_reach,pick_radius(u,d,rig)/20.+.001) if d.get("sea",false) or d.get("air",false) else default_reach
    # Crowd rigs only sync their root in band(). For those units test
    # the entire interpolated column range, including extrapolation.
    var moving=rig.get("place")
@@ -4207,7 +4248,92 @@ func pipe_gap(pt):
   if selected.all(func(id):return units.has(id) and own(units[id]) and units[id][1] in ["worker","engineer"]):return gap
  return []
 
-func field_order(pt,id,spread=false):
+# Right-drag starts only on empty ground with one owned squad. Capture
+# the destination in world space so camera motion cannot shift the order.
+var squad_drag={}
+var facing_serial=0
+
+func selected_squad_token()->int:
+ if not selected or not session.has("seat"):return 0
+ var token=0
+ for id in selected:
+  var u=units.get(id)
+  if not u or not own(u) or not squad_of(u):return 0
+  if token and token!=-squad_of(u):return 0
+  token=-squad_of(u)
+ return token
+
+func facing_allowed():
+ return (page=="game" and group_controls_allowed() and not battle_book.armed
+  and not is_instance_valid(guide) and not is_instance_valid(deck.get("research_browser"))
+  and not (place or attack or intent or choosing_rally or dragging or pan or minimoving))
+
+func facing_heading(cursor)->int:
+ if cursor.distance_to(squad_drag.start)<9.:return -1
+ var delta=at(cursor)-squad_drag.point
+ if delta.length_squared()<.0001:return -1
+ return posmod(roundi(rad_to_deg(delta.angle())),360)
+
+func update_facing():
+ if not facing_allowed() or selected_squad_token()!=squad_drag.token:
+  squad_drag={}
+  return
+ var heading=facing_heading(mouse)
+ var now=Time.get_ticks_msec()
+ squad_drag.heading=heading
+ if selected.size()!=squad_drag.count:
+  squad_drag.count=selected.size()
+  squad_drag.hull=PackedVector2Array()
+  squad_drag.request=0
+  squad_drag.after=0
+  squad_drag.retry=0
+ # One pending local request, capped at 20 Hz. Refresh a held pose
+ # twice a second for terrain changes or a newly available queue slot.
+ if heading<0 or now<squad_drag.after:return
+ if now<squad_drag.retry and (squad_drag.request or squad_drag.sent==heading):return
+ squad_drag.sent=heading
+ facing_serial+=1
+ squad_drag.request=facing_serial
+ squad_drag.after=now+50
+ squad_drag.retry=now+500
+ var pt=squad_drag.point
+ send({"op":"squadPreview","request":facing_serial,"data":{"kind":"go","what":"unit@"+str(heading),
+  "ids":[squad_drag.token],"x":roundi(pt.x*100),"y":roundi(pt.y*100),"queue":squad_drag.queued}})
+
+func finish_facing(cursor):
+ var drag=squad_drag
+ var heading=facing_heading(cursor)
+ squad_drag={}
+ if not facing_allowed() or selected_squad_token()!=drag.token:return
+ if cursor.y<32 or cursor.y>=size.y-panel_y or group_strip_contains(cursor) or city_view_strip_contains(cursor) or deck.hero_strip_contains(cursor):return
+ var what="unit@"+str(heading) if heading>=0 else formation+" "
+ send_move(drag.point,0,what,drag.queued)
+
+func draw_facing():
+ if squad_drag.heading<0:return
+ var rim=Color("15170f",.88)
+ var tint=Color("a4ffaf")
+ var edge=PackedVector2Array()
+ # Rotate the most recent footprint between replies so it never blinks
+ # while dragging. The bridge corrects the center near walls and edges.
+ if squad_drag.hull:
+  var turn=deg_to_rad(squad_drag.heading-squad_drag.angle)
+  var center=squad_drag.center
+  for pt in squad_drag.hull:edge.append(screen(center+(pt-center).rotated(turn)))
+ if edge.size()>2:
+  hud.draw_polyline(edge,rim,4.,true)
+  hud.draw_polyline(edge,tint,1.8,true)
+ var start=screen(squad_drag.point)
+ var axis=screen(squad_drag.point+Vector2.from_angle(deg_to_rad(squad_drag.heading)))-start
+ var tip=start+axis.normalized()*clampf(axis.length()*2.,32.,88.)
+ var back=(start-tip).normalized()*10.
+ var head=PackedVector2Array([tip+back.rotated(.58),tip,tip+back.rotated(-.58)])
+ for width in [5.,2.]:
+  var ink=rim if width>2. else tint
+  hud.draw_line(start,tip,ink,width,true)
+  hud.draw_polyline(head,ink,width,true)
+
+func field_order(pt,id,spread=false,queued=Input.is_key_pressed(KEY_SHIFT)):
  if selected and id<=0:
   for v in state.get("wild",[]):
    if screen(Vector2(v.x,v.y),.58 if v.k=="cave" else .36).distance_to(screen(pt))<(36 if v.k=="cave" else 18)*zoom:
@@ -4230,6 +4356,12 @@ func field_order(pt,id,spread=false):
   var center=pt.floor()+Vector2.ONE*.5
   give("up","patch",center,gap.size())
   return
+ if id==-1 and facing_allowed():
+  var token=selected_squad_token()
+  if token:
+   squad_drag={"token":token,"point":pt,"start":mouse,"queued":queued,"heading":-1,
+    "count":selected.size(),"hull":PackedVector2Array(),"sent":-1,"request":0,"after":0,"retry":0}
+   return
  order(pt,id)
 
 func gathering_selection():
@@ -4247,14 +4379,8 @@ func order(pt,id):
   var prophet=ProphetPaint.selected(self)
   var why=ProphetPaint.target_reason(self,prophet,pt)
   if why:deck.flash(why);return
-  var origin=Vector3(prophet[3],1.1,prophet[4])
-  if vis.fx.locate.is_valid():
-   var displayed=vis.fx.locate.call(int(prophet[0]))
-   if displayed is Vector3:origin=displayed+Vector3.UP*1.1
-  if vis.fx.play_fantasy(visual_id,origin,Vector3(pt.x,0.,pt.y)):
-   deck.flash(FantasyVFX.name_for(visual_id)+" · Visual test only")
-   intent=""
-  else:deck.flash("Effects limit reached; wait for the previous visual to finish.")
+  give("up",intent,pt,0,0,false)
+  intent=""
   return
  if intent in InvokerPaint.SPELLS:
   var inv=InvokerPaint.selected(self,"invoker")
@@ -4277,14 +4403,17 @@ func order(pt,id):
  # trunk. Anchor gathering and HQ rallies, leaving movement orders alone.
  if nodes.has(id) and not intent and not attack and gathering_selection():
   pt=Vector2(nodes[id][1],nodes[id][2])
+ send_move(pt,id,formation+" "+intent,Input.is_key_pressed(KEY_SHIFT))
+
+func send_move(pt,id,what,queued):
  var target=units.get(id)
  var hostile=target!=null and not friendly(target[2]) and not intent in ["bombard","mine"]
  order_serial+=1
- if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
+ if not queued:order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
  order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
   "squads":[],"target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
- give("go",formation+" "+intent,pt,id,order_serial if id<=0 else 0)
+ give("go",what,pt,id,order_serial if id<=0 else 0,queued)
  intent=""
  attack=false
 func _unhandled_input(e):
@@ -4435,7 +4564,7 @@ func _unhandled_input(e):
   # An airfield launch button waits for a right-click on the destination.
   if intent.begins_with("sortie"):order(at(mouse),pick(mouse))
   elif place or attack or choosing_rally or intent:set_place("")
-  else:field_order(at(mouse),pick(mouse),e.ctrl_pressed)
+  else:field_order(at(mouse),pick(mouse),e.ctrl_pressed,e.shift_pressed)
  if e.button_index==MOUSE_BUTTON_LEFT:
   if place:
    if housing_planner(place) and e.ctrl_pressed:
@@ -4493,7 +4622,22 @@ func finish_drag(e):
    select_box(Rect2(corner,mouse-corner).abs(),e.shift_pressed)
    refresh()
 
+# Capture release even if a Control has moved under the pointer.
+func facing_input(e)->bool:
+ if e is InputEventMouseButton:
+  if e.button_index==MOUSE_BUTTON_RIGHT and not e.pressed:
+   finish_facing(e.position)
+   return true
+  if e.pressed:squad_drag={}
+ elif e is InputEventKey and e.pressed and not e.echo and e.keycode not in [KEY_SHIFT,KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+  squad_drag={}
+  return e.keycode==KEY_ESCAPE
+ return false
+
 func _input(e):
+ if squad_drag and facing_input(e):
+  get_viewport().set_input_as_handled()
+  return
  if is_instance_valid(guide):return
  if page=="game" and battle_book.input(self,e):
   get_viewport().set_input_as_handled()
@@ -5038,6 +5182,7 @@ func paint():
  ProphetPaint.draw(self,over_field)
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
+ if squad_drag:draw_facing()
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)
@@ -5069,7 +5214,7 @@ func paint():
  if not state.reconnecting and FantasyVFX.id_from_order(intent)!="" and not chatting and desk.page=="" and results_tab<0:
   var prophet=ProphetPaint.selected(self)
   var why=ProphetPaint.target_reason(self,prophet,at(on_field(mouse)))
-  note=why if why else FantasyVFX.name_for(FantasyVFX.id_from_order(intent))+" · Visual only · Left-click ground · Esc cancels"
+  note=why if why else FantasyVFX.name_for(FantasyVFX.id_from_order(intent))+" · Test spell · Left-click ground · Esc cancels"
  if not state.reconnecting and intent in InvokerPaint.SPELLS and not chatting and desk.page=="" and results_tab<0:
   var inv=InvokerPaint.selected(self,"invoker")
   if inv and InvokerPaint.faith(inv):

@@ -125,6 +125,43 @@ func run():
   g.mouse=Vector2(-1,-1);await draw_(g)
   await tooltip_check(g,"ind")
   check("Complete the required civilian facility first." in text_(g) and "queue one research order" in text_(g),"Research requirement or gesture missing")
+  # Direct linear resource research replaces its exact live card slot.
+  # Both backend orders are present initially; the full research tree is
+  # deliberately unaffected by the production UI collapse.
+  var refinery=row("refinery")
+  refinery[17]=["extractionII","extractionIII"]
+  g.state.locks={};g.state.era=2;g.state.tech={};g.state.stock.fill(1000)
+  select_(g,refinery);g.mouse=Vector2(-1,-1);await draw_(g)
+  var first=action(g,"extractionII")
+  check(not first.is_empty() and action(g,"extractionIII").is_empty(),"Later oil research leaked into the command deck")
+  var first_key=""
+  for key in g.deck.shortcuts:
+   if g.deck.shortcuts[key]=="extractionII":first_key=key
+  refinery[18]=[["extractionII",30,1]];await draw_(g)
+  check(not action(g,"extractionII").is_empty() and action(g,"extractionIII").is_empty(),"Queued research prematurely revealed its successor")
+  refinery[18]=[];refinery[17]=["extractionIII"];g.state.tech.extractionII=true;await draw_(g)
+  var second=action(g,"extractionIII")
+  check(not second.is_empty() and not first.is_empty() and second[0]==first[0] and g.deck.shortcuts.get(first_key)=="extractionIII" and action(g,"extractionII").is_empty(),"Smart Pumps did not replace Pump Controls in the same card and hotkey")
+  if not second.is_empty():
+   var count_before=g.sent.size();click(g,second)
+   check(g.sent.size()==count_before+1 and g.sent[-1].data.kind=="train" and g.sent[-1].data.what=="extractionIII","Successor card did not queue exact research")
+  refinery[17]=[];g.state.tech.extractionIII=true;await draw_(g)
+  check(action(g,"extractionII").is_empty() and action(g,"extractionIII").is_empty(),"Completed chain remained as an active slot")
+  # A non-adjacent successor keeps its original root's position relative
+  # to an unrelated command even when the root drops out of the packet.
+  var original_train=g.db.types.refinery.train
+  g.db.types.refinery.train=["extractionII","tools","extractionIII"]
+  refinery[17]=["extractionII","tools","extractionIII"];g.state.tech={}
+  check(g.deck.production_slots(refinery)==["extractionII","tools"],"Linear chain changed an unrelated card")
+  refinery[17]=["tools","extractionIII"];g.state.tech.extractionII=true
+  check(g.deck.production_slots(refinery)==["extractionIII","tools"],"Non-adjacent successor moved to the end")
+  g.db.types.refinery.train=original_train
+  # Branching research remains discoverable; neither child is a replacement.
+  var university=row("university")
+  university[17]=["tools","sitePlanning","prefabrication","buildingCare"]
+  select_(g,university);g.session.municipalWorks=true;g.state.tech={};await draw_(g)
+  for key in ["tools","sitePlanning","prefabrication","buildingCare"]:check(not action(g,key).is_empty(),"Branching research disappeared: "+key)
+  g.state.era=1;g.state.tech={};g.state.locks={}
   # Market quote and affordability are presentation-only, no fake locked action.
   var market=row("market");select_(g,market)
   g.state.stock=[50,100,100,100,100]
@@ -150,4 +187,4 @@ func run():
   g.state.locks.clear()
  g.hud.draw.disconnect(draw);g.queue_free();await process_frame
  if failures:quit(1)
- else:print("Pass: actual native two-size command grid, long measured descriptions/quotes/requirements, true queue and market costs, civilian placements and training, repeat modifier, configured navigation, 12-seat ownership/Watch isolation");quit(0)
+ else:print("Pass: actual native two-size command grid, long measured descriptions/quotes/requirements, true queue and market costs, civilian placements and training, repeat modifier, configured navigation, same-slot linear research, branching research, 12-seat ownership/Watch isolation");quit(0)
