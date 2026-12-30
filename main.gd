@@ -2213,7 +2213,7 @@ func apply_local_playtest_rules(draft:Dictionary):
  if not local_playtest_setup_allowed():return
  if status.begins_with("Playtest rules reset • "):status=status.trim_prefix("Playtest rules reset • ")
  local_playtest_rules={}
- for key in ["heroChoice","finiteFarms","unifiedRoads","civilianPlanner"]:
+ for key in ["heroChoice","finiteFarms","unifiedRoads","civilianPlanner","governmentCenters"]:
   if draft.get(key,false)==true:local_playtest_rules[key]=true
  if not local_playtest_rules.get("heroChoice",false):starting_hero_choice=-1
  setup_ui()
@@ -2222,7 +2222,7 @@ func apply_local_playtest_rules(draft:Dictionary):
 func local_playtest_packet():
  if not local_playtest_setup_allowed() or local_playtest_rules.is_empty():return {}
  var packet={"version":1}
- for key in ["heroChoice","finiteFarms","unifiedRoads","civilianPlanner"]:
+ for key in ["heroChoice","finiteFarms","unifiedRoads","civilianPlanner","governmentCenters"]:
   if local_playtest_rules.get(key,false):packet[key]=true
  if packet.get("heroChoice",false) and starting_hero_choice>=0 and not hero_choice_model(starting_hero_choice).is_empty():packet.startingHero=starting_hero_choice
  return packet if packet.size()>1 else {}
@@ -2350,7 +2350,7 @@ func setup_ui():
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  if local_playtest_setup_allowed():
   note.size.x=maxf(60,note.size.x-(350 if hero_choice_setup_allowed() else 184))
-  note.text="Playtest rules: %d / 4"%local_playtest_rules.size()
+  note.text="Playtest rules: %d / 5"%local_playtest_rules.size()
   note.clip_text=true
   note.tooltip_text="Optional local new-match rules. Legacy defaults if none selected."
   local_playtest_entry=button("Playtest rules"+(" (%d)"%local_playtest_rules.size() if not local_playtest_rules.is_empty() else ""),size.x-188,14,166,36,open_local_playtest_panel)

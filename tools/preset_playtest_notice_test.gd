@@ -38,7 +38,7 @@ func status_visible(g):
   check(text_width(notice,"Playtest rules reset")<=notice.size.x,"Reset wording clipped at "+str(g.size))
   check("legacy defaults" in notice.tooltip_text,"Missing complete reset tooltip")
 func choose(g):
- g.apply_local_playtest_rules({"heroChoice":true,"finiteFarms":true,"unifiedRoads":true,"civilianPlanner":true})
+ g.apply_local_playtest_rules({"heroChoice":true,"finiteFarms":true,"unifiedRoads":true,"civilianPlanner":true,"governmentCenters":true})
  g.starting_hero_choice=189
  g.setup_ui()
  var packet=g.local_playtest_packet()
@@ -66,8 +66,8 @@ func run():
   var notice=exact_label(g,"Playtest rules omitted")
   check(notice!=null and "current draft unchanged" in g.presets_notice,"Save omission not clearly confirmed")
   if notice:check(text_width(notice,notice.text)<=notice.size.x,"Preset save notice clipped")
-  check(not saved.has("localPlaytestRules") and not saved.has("startingHero") and not saved.has("heroChoice"),"Session-only values persisted")
-  check(g.profile==profile and g.local_playtest_rules.size()==4 and g.starting_hero_choice==189,"Saving altered active draft")
+  check(not saved.has("localPlaytestRules") and not saved.has("startingHero") and not saved.has("heroChoice") and not saved.has("governmentCenters"),"Session-only values persisted")
+  check(g.profile==profile and g.local_playtest_rules.size()==5 and g.local_playtest_rules.get("governmentCenters",false) and g.starting_hero_choice==189,"Saving altered active draft")
   var roundtrip=ConfigFile.new()
   check(roundtrip.parse(g.written.encode_to_text())==OK and Presets.read(roundtrip)==g.match_presets,"Existing preset storage roundtrip changed")
   g.write_error=ERR_CANT_CREATE;g.preset_save(0,"Failed write");g.write_error=OK
@@ -84,8 +84,8 @@ func run():
   if explanation:check(text_width(explanation,explanation.text)<=explanation.size.x,"Share explanation clipped")
   g.copy_current_setup();var code=g.share_text;var decoded=JSON.parse_string(code)
   check("Playtest rules omitted" in g.share_notice and "current draft unchanged" in g.share_notice,"Copy omission not clearly confirmed")
-  check(not decoded.setup.has("localPlaytestRules") and not decoded.setup.has("startingHero") and not decoded.setup.has("heroChoice"),"Session-only data exported")
-  check(g.local_playtest_rules.size()==4 and g.starting_hero_choice==189,"Copy altered current choices")
+  check(not decoded.setup.has("localPlaytestRules") and not decoded.setup.has("startingHero") and not decoded.setup.has("heroChoice") and not decoded.setup.has("governmentCenters"),"Session-only data exported")
+  check(g.local_playtest_rules.size()==5 and g.local_playtest_rules.get("governmentCenters",false) and g.starting_hero_choice==189,"Copy altered current choices")
   g.validate_setup_share();check(g.share_validated.ok and "Playtest rules reset on Apply" in g.share_feedback.text and "one-match only" in g.share_detail.text,"Validation omitted reset warning")
   g.apply_setup_share();status_visible(g)
   check(g.local_playtest_rules.is_empty() and g.starting_hero_choice==-1 and g.local_playtest_packet().is_empty(),"Share Apply did not preserve explicit legacy reset")

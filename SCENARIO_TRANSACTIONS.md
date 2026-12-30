@@ -77,6 +77,7 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `append_seats` | `seats:[...]` | 2+ | Append 1–10 new explicit-start seats without altering existing seat IDs on an unchanged-size blank/minimal map (12 total maximum). |
 | `set_template` | `template:{...}` | 1+ | Replace the whole version-correct map/size/seed and (V2+) kind/opening/fairStarts. |
 | `set_triggers` | `document` | 2+ | Replace with a canonically validated declarative trigger document or null. |
+| `append_trigger_rows` | `version,objectives,triggers` (+ `regions` for existing trigger V3) | 2+ | Append typed rows to the existing trigger document without replacing old objectives, trigger order, or audiences. |
 | `rename_objective` | `from,to` | 2+ | Rename one existing objective ID and update only its typed condition/effect references. |
 | `rename_region` | `from,to` | 5 (regional trigger document V3) | Rename one existing named region ID and update only matching `civilianRegion` conditions. |
 | `set_region_rect` | `region,x,y,width,height` | 5 (regional trigger document V3) | Set a named region’s explicit bounded rectangle, retaining its ID, name and references. |
@@ -384,6 +385,41 @@ Existing `copy_region` behavior/budget are unchanged. The result is the
 same portable file as an equivalent explicit remove/erase/add batch;
 Preview/Apply remains one native undoable edit. No source document or
 active match changes if any operation or final World validation fails.
+
+## Append a cooperative objective chain
+
+Use `append_trigger_rows` to extend an already-authored trigger document
+with new objective steps without re-sending every old objective, private
+audience, condition, effect or region. Supply the exact **trigger document**
+version (2 or 3), not the outer scenario version. Trigger V3 in outer
+scenario V5 additionally requires a `regions` array. Each array may be empty
+but at least one new row is required. For example, in an existing V2
+trigger document where `supplies` is an existing objective:
+
+```json
+{
+  "op":"append_trigger_rows",
+  "version":2,
+  "objectives":[{"id":"town_ready","title":"Town ready","audience":"all"}],
+  "triggers":[{"id":"town_ready","name":"Town ready","when":[
+    {"kind":"objectiveComplete","objective":"supplies"},
+    {"kind":"timer","ticks":120}
+  ],"effects":[{"kind":"complete","objective":"town_ready"}]}]
+}
+```
+
+All new rows are added in their supplied objective/trigger order after
+existing rows. Named regions retain their existing canonical ID sorting.
+References may point to earlier rows or any row in the new addition; the
+combined document, not the fragment on its own, is checked by the ordinary
+strict trigger parser. Duplicate IDs in a namespace, unknown references,
+dependency cycles, invalid owners/audiences/region bounds, combined byte,
+row, effect and grant budgets reject the entire edit. An existing document
+is required; create one or deliberately replace it with `set_triggers`.
+No existing row is replaced, deleted, reordered or version-upgraded by
+append. Any actual final World validation failure also discards the batch.
+Use the existing native Apply edit batch panel to validate and apply the
+entire extension as one Undo/Redo edit.
 
 ## Maintain objective and named-region references
 
