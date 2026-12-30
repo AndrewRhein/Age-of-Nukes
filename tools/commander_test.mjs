@@ -262,12 +262,14 @@ console.log('Pass: defense, repairs, oil loss, abandoned sites, jams, legal trad
   w.recount();w.ai(p)
   const of=test=>[...m.plan].reduce((n,[k,v])=>n+(test(types[k])?v:0),0)
   // Artillery is armored but no answer to tanks: it shells from afar.
-  return {air:of(d=>d.anti&&!d.air),armor:of(d=>d.k==='rocket'||d.armor&&!d.splash||d.air||d.against==='armor'),foot:of(d=>d.against==='foot'||d.splash)}
+  return {rockets:m.plan.get('rocket')||0,flamers:m.plan.get('flamer')||0,air:of(d=>d.anti&&!d.air),armor:of(d=>d.k==='rocket'||d.armor&&!d.splash||d.air||d.against==='armor'),foot:of(d=>d.against==='foot'||d.splash)}
  }
  const planes=shares({jet:9,bomber:6,apache:8}),tanks=shares({tank:24,heavyTank:10}),infantry=shares({rifle:60,mg:12})
  assert(planes.air>tanks.air*1.5&&planes.air>infantry.air,'no answer to aircraft')
  assert(tanks.armor>infantry.armor,'no answer to armor')
  assert(infantry.foot>planes.foot,'no answer to infantry')
+ // Large stockpiles used to cap both specialists at the same score.
+ assert(tanks.rockets>tanks.flamers&&infantry.flamers>infantry.rockets,'lost specialist counters with full stores')
 }
 {
  const air=new Map([['jet',1],['apache',1]]),foot=new Map([['rifle',1]])

@@ -73,6 +73,16 @@ for(const [kind,multiplier] of [['tank',.3],['heavyTank',.3],['rifle',1.8]]){
 }
 console.log('Pass: snipers keep their infantry bonus and deal reduced damage to armor')
 
+// A tank shell can catch nearby foot soldiers. Squad members take
+// reduced blast damage, and vehicles and buildings take no extra hits.
+{
+ const direct=types.tank.damage*10/types.tank.delay
+ assert(dps('tank','worker')>dps('tank','rifle'))
+ assert(dps('tank','rifle')>direct)
+ for(const k of ['heavyTank','flats'])assert.equal(dps('tank',k),direct)
+}
+console.log('Pass: commanders account for tank blast against foot soldiers only')
+
 // A burst hits only enemies in the same layer when the round arrives.
 for(const kind of ['tank','apache','sub']){
  const w=new World({players:[{civ:3,team:1},{civ:2,team:2},{civ:1,team:1}],map:0,seed:24129})

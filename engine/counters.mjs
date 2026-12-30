@@ -1,7 +1,7 @@
 // What beats what, worked out from the shared stats. Nothing here names a
 // nation: a new civilization or a rebalanced unit needs no change.
-import {types,excludedFlyingPlane} from './roster.mjs'
-import {advantage,indirect} from './ballistics.mjs'
+import {types,foot,excludedFlyingPlane} from './roster.mjs'
+import {advantage,indirect,BLAST,SQUAD_BLAST} from './ballistics.mjs'
 import {STICK} from './airfields.mjs'
 
 const table=new Map()
@@ -20,6 +20,9 @@ export function dps(a,b){
   else n*=advantage(a,b)
   // A blast catches the rest of a crowd. Foot soldiers bunch up the most.
   if(d.splash&&!v.b)n*=1+d.splash*(v.category==='Infantry'?.95:.2)
+  // Tank rounds also catch nearby foot soldiers. Estimate one extra
+  // soldier per tile of blast radius, halfway from the center to the edge.
+  if(d.blast&&foot({k:b}))n*=1+d.blast*BLAST*(v.squad?SQUAD_BLAST:1)*.75
   // Planes spend much of a sortie turning, landing and rearming.
   if(d.air&&d.facility==='airport')n*=.5
  }
@@ -71,5 +74,10 @@ export function rating(k,mix,price=worth){
  if(!total)return 0
  const even=new Map()
  for(const [v,n] of mix)even.set(v,n*1000/total)
- return Math.min(2.5,odds(new Map([[k,1000/price(k)]]),even))
+ // Bound combat odds at normal prices, then apply local purchasing power.
+ // Otherwise a stockpile can push every affordable unit up to the same
+ // ceiling and erase the advantage of counters like rockets against tanks.
+ const cost=worth(k)
+ const score=Math.min(2.5,odds(new Map([[k,1000/cost]]),even))
+ return score*(cost/price(k))
 }
