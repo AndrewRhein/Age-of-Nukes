@@ -59,8 +59,14 @@ func run():
   var preview=g.sent.back()
   check(preview.op=="check" and preview.start==g.pipe_start,"Preview anchor missing")
   g.receive({"check":k,"request":preview.request,"start":0,"x":finish.x,"y":finish.y,"valid":true})
-  check(g.check.is_empty(),"Stale single site preview accepted")
-  g.receive({"check":k,"request":preview.request,"start":g.pipe_start,"x":finish.x,"y":finish.y,"valid":true,"reason":"","spots":[],"count":4,"cost":[0,220,0],"uncertain":true})
+  check(g.check.is_empty() and not g.preview_pending,"Stale single site preview accepted or consumed slot left pending")
+  g.preview_site(finish)
+  var fresh=g.sent.back()
+  check(fresh.request>preview.request and fresh.start==g.pipe_start,"Fresh actual anchor must immediately obtain new request")
+  var valid={"check":k,"request":preview.request,"start":g.pipe_start,"x":finish.x,"y":finish.y,"valid":true,"reason":"","spots":[],"count":4,"cost":[0,220,0],"uncertain":true}
+  g.receive(valid)
+  check(g.check.is_empty() and g.preview_pending==fresh.request,"Old authentic housing quote displaced fresh request")
+  valid.request=fresh.request;g.receive(valid)
   check(g.housing_caption(g.check).begins_with("Fog estimate · 4 sites"),"Fog quote not visible")
   click(g,finish,false,false,true)
   var cmd=g.sent.back().data

@@ -2,6 +2,7 @@ extends Node3D
 const Visuals=preload("res://visuals.gd")
 const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
+const WallPreview=preload("res://wall_preview.gd")
 const Blast=preload("res://blast.gd")
 const WorkdayPaint=preload("res://workday_paint.gd")
 const InvokerPaint=preload("res://invoker_paint.gd")
@@ -87,6 +88,8 @@ var hotkey_tab=0
 var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
 const ScoreDisplay=preload("res://score_display.gd")
+const WildlifeInfo=preload("res://wildlife_info.gd")
+const ModeRulesPanel=preload("res://mode_rules_panel.gd")
 var high_contrast_health=false
 var player_scores_visible=true # Local HUD preference, never a match rule.
 var session={}
@@ -539,10 +542,16 @@ func receive(p):
     break
  elif p.has("check"):
   if not preview_pending or p.get("request",0)!=preview_pending:return
-  if checked_tick<0:preview_pending=0;return
+  # The bridge returns exactly one reply per request. Even a geometry
+  # mismatch has consumed that request; don't make a fresh tile wait for
+  # a timeout, and never restore an obsolete quote after cancellation.
+  preview_pending=0
+  if checked_tick<0:return
   if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:
-   preview_pending=0
    check=p
+  else:
+   checked_tick=-1
+   check={}
  elif p.has("preview"):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
@@ -602,7 +611,7 @@ func receive(p):
    squad_floor.material=ShaderMaterial.new()
    squad_floor.material.shader=preload("res://squad_floor.gdshader")
    squad_floor.material.set_shader_parameter("units",vis.outlines.mask.get_texture())
-  for ridge in p.get("cliffs",[]):preload("res://figures.gd").new().ridge(world,ridge)
+  for ridge in p.get("cliffs",[]):preload("res://figures.gd").new().ridge(world,ridge,Ground.style(p,terrain_surface)[0])
   index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
   zoom=FIELD_ZOOM
@@ -1265,7 +1274,7 @@ func _process(dt):
   battle_flights.advance(vis,state.get("battleEvents",[]))
   vis.fx.advance()
   lap("effects")
-  if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
+  if place and not field_input_suspended and not showing_menu and not deck.tree_open and not desk.page and not chatting and not is_instance_valid(guide) and results_tab<0 and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
    hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) and not deck.hero_strip_contains(mouse) else -1
@@ -1301,6 +1310,7 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
+ if is_instance_valid(mode_rules_panel) and page!="setup" and not in_room():close_mode_rules()
  benchmark_controls.clear()
  for node in ui.get_children():
   ui.remove_child(node)
@@ -1903,7 +1913,7 @@ func home():
 func home_menu_items():
  var items=[]
  if menu_mode=="models":
-  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Model Stress Trial",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
+  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Model Stress Trial",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every repository model, with exact appearance-role browsing and current shared models."],["Back",func():menu_mode="main";home(),""]]
  else:
   items=[["Rejoin Match",rejoin,"Your online match is still on. Jump back in where you left off."]] if resume_code else []
   items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
@@ -2115,13 +2125,29 @@ func watch_ui():
  setup_ui()
 func viewer():return watching and page=="setup"
 var guide
+var mode_rules_panel
 func open_guide(civ=-1,match_tree=false):
  if is_instance_valid(guide):return
+ if page=="game":cancel_field_gesture()
  guide=preload("res://guide.gd").new()
  add_child(guide)
  guide.host=self
  guide.match_tree=match_tree
  guide.open(db,int(profile.civ) if civ<0 else civ)
+
+func open_mode_rules():
+ if page!="setup" and not in_room():return
+ if not is_instance_valid(mode_rules_panel):
+  mode_rules_panel=ModeRulesPanel.new(self)
+  add_child(mode_rules_panel)
+ mode_rules_panel.refresh()
+ mode_rules_panel.close_button.grab_focus()
+
+func close_mode_rules():
+ if not is_instance_valid(mode_rules_panel):return
+ mode_rules_panel.hide()
+ mode_rules_panel.queue_free()
+ mode_rules_panel=null
 
 func setup_ui():
  page="setup"
@@ -2132,6 +2158,7 @@ func setup_ui():
  heading(("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode],26,14,size.x*.6,28)
  var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else mode_info(mode),size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ note.tooltip_text=mode_info(mode)
  seat_table()
  settings_panel()
  request_preview()
@@ -2248,16 +2275,18 @@ func seat_table():
   var member=lobby.room.players[i] if i<people else null
   if member:
    # Who is here, and whether they are ready for the host to start.
-   label(member.name,cols[0][0]+6,y,cols[0][1]-76,h,16).text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-   var state_of=label("Host" if i==0 else "Ready" if member.ready else "Not ready",cols[0][0]+cols[0][1]-68,y,64,h,12,Color("a3edae") if i==0 or member.ready else FADE)
-   state_of.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+   room_member_labels(member,i,cols[0],y,h)
   elif i==0 and not online and not viewer():
    var name_box=edit(profile.name,cols[0][0],y,cols[0][1],18,h)
    name_box.text_changed.connect(func(t):profile.name=t.strip_edges() if t.strip_edges()!="" else "Commander")
   else:label("Computer",cols[0][0]+(6 if online else 10),y,cols[0][1]-10,h,15,FADE if online else LIGHT)
   if member and i!=int(lobby.seat):
    # Each person picks their own nation; it is sent when the match starts.
-   label(db.nations[room_civ(lobby.room,member)][0],cols[1][0]+10,y,cols[1][1]-10,h,15)
+   var civ=room_civ(lobby.room,member)
+   var nation_label=label(db.nations[civ][0],cols[1][0]+10,y,cols[1][1]-10,h,15)
+   nation_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+   nation_label.mouse_filter=Control.MOUSE_FILTER_PASS
+   nation_label.tooltip_text=bonuses(civ)
   else:
    var civ=int(profile.civ)%db.nations.size() if member else int(seat.civ)%db.nations.size()
    var pick=choice(db.nations.map(func(v):return v[0]),civ,cols[1][0],y,cols[1][1],set_room_civ if member else set_civ.bind(i),h)
@@ -2269,6 +2298,35 @@ func seat_table():
   team_button(i,n,cols[3][0],y,cols[3][1],h)
   if not member and not fixed and (online or i and count>2):
    button("×",cols[4][0],y,cols[4][1],h,drop_computer.bind(i) if online else close_seat.bind(i)).tooltip_text="Remove this player."
+
+# Reserve the actual status text width, not a fixed 76 pixels of every
+# Commander column. The smallest room layout would otherwise leave a
+# human's name only 41 pixels. Keep the full state and name on hover.
+func room_member_labels(member,i,col,y,h):
+ var full="Host" if i==0 else "Ready" if member.ready else "Not ready"
+ var compact=col[1]<160.
+ var status_size=11 if compact else 12
+ var status_label=label(full,col[0],y,64,h,status_size,Color("a3edae") if i==0 or member.ready else FADE)
+ var face=status_label.get_theme_font("font")
+ var state_width=ceilf(face.get_string_size(full,HORIZONTAL_ALIGNMENT_LEFT,-1,status_size).x)+4.
+ var name_min=face.get_string_size(member.name,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
+ if compact and full=="Not ready" and name_min+state_width>col[1]-11.:
+  status_label.text="Wait"
+  state_width=ceilf(face.get_string_size(status_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,status_size).x)+4.
+ status_label.position.x=col[0]+col[1]-3.-state_width
+ status_label.size.x=state_width
+ status_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ var name_start=col[0]+4.
+ var name_width=status_label.position.x-name_start-4.
+ var name_label=label(member.name,name_start,y,name_width,h,16)
+ var font=name_label.get_theme_font("font")
+ var fs=16
+ while fs>13 and font.get_string_size(member.name,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>name_width:fs-=1
+ name_label.add_theme_font_size_override("font_size",fs)
+ name_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ for n in [name_label,status_label]:
+  n.mouse_filter=Control.MOUSE_FILTER_PASS
+  n.tooltip_text=member.name+"  ·  "+full
 
 # The team is one button: each click moves on, 1 to 6 and round again.
 func team_button(i,n,x,y,w,h):
@@ -2481,7 +2539,11 @@ func settings_panel():
   var x=r.position.x+14+(width+12)*(j-9 if narrow else j%3)
   var y=settings_top()+int(j/3)*SETTING_ROW
   if narrow:y=settings_top()+3*SETTING_ROW
-  label(row[0],x,y,width,18,12,FADE)
+  label(row[0],x,y,width-66. if j==0 else width,18,12,FADE)
+  if j==0:
+   var help=button("Rules",x+width-60.,y,60.,18.,open_mode_rules)
+   help.add_theme_font_size_override("font_size",12)
+   help.tooltip_text="Read the current win condition and how all five special game modes work."
   var opt=choice(row[1],row[2],x,y+18,width,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
@@ -2507,6 +2569,7 @@ func settings_panel():
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
+ if is_instance_valid(mode_rules_panel):mode_rules_panel.refresh()
 
 # Advanced local setup. A draft never changes the real profile until Save.
 var handicap_draft={}
@@ -3070,8 +3133,12 @@ func inspect():
  else:
   button("Fire",size.x/2-68,size.y-77,136,44,fire_demo,true).disabled=not can_demo(k,model)
  button("Next",size.x/2+82,size.y-77,133,44,cycle.bind(1))
- button("All models",size.x-201,size.y-77,170,44,library.open)
+ study_library_button(k)
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
+func study_library_button(k):
+ var focused=vis.universal(k) and k!="president"
+ button("Models for this role" if focused else "All models",size.x-201,size.y-77,170,44,library.open_role.bind(k) if focused else library.open)
+
 func study_controls(k):
  var active=vis.unit_models.get(k,1)
  var source="Default" if active==1 else db.nations[active][0]
@@ -3345,7 +3412,7 @@ func carries_command_tank(u):
 func unit_name(u):
  if u[1]=="president":return vis.seat_hero(int(u[2])).name
  if u[1]=="tank" and u[0] in state.get("commandTanks",[]):return "Command tank"
- return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
+ return preload("res://command.gd").civic_center_label(u[1],db.types[u[1]].names[int(session.players[int(u[2])].civ)])
 func one():
  return units.get(selected[0]) if selected else null
 # The command stream carries a whole squad as one stable negative token.
@@ -3403,11 +3470,7 @@ func over():return state and (state.win!=-1 or state.dead)
 func open_chat(team_only=false):
  if chatting or showing_menu or over() or watch.on() or Time.get_ticks_msec()<chat_ready:return
  if deck.tree_open:deck.toggle_tree()
- dragging=false
- minimoving=false
- pan=false
- if housing_planner(place) and pipe_start:reset_preview()
- pipe_start=0
+ cancel_field_gesture()
  desk.channel=team_only
  chatting=true
  ui_tag=""
@@ -3449,6 +3512,7 @@ func rejoin():
  send({"op":"rejoin","name":profile.name,"civ":profile.civ})
 func menu():
  showing_menu=not showing_menu
+ if showing_menu:cancel_field_gesture()
  if not session.online:
   if showing_menu:sampled=int(state.pause)
   speed(state.speed,showing_menu or sampled==1)
@@ -3459,6 +3523,9 @@ func menu():
 const EDGE=3.
 const EDGE_SPEED=1050.
 var pointer_inside=true
+# Native focus loss cancels a held drag even if the release happens in
+# another application. Already-sent queued construction is unaffected.
+var field_input_suspended=false
 func edge_push()->Vector2:
  if test!="" or pan or minimoving or not pointer_inside or not get_window().has_focus():return Vector2.ZERO
  var p=get_viewport().get_mouse_position()
@@ -3468,6 +3535,10 @@ func _notification(what):
  if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT]:squad_drag={}
  if what==NOTIFICATION_WM_MOUSE_EXIT:pointer_inside=false
  elif what==NOTIFICATION_WM_MOUSE_ENTER:pointer_inside=true
+ elif what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT]:
+  field_input_suspended=true
+  if page=="game":cancel_field_gesture()
+ elif what in [NOTIFICATION_WM_WINDOW_FOCUS_IN,NOTIFICATION_APPLICATION_FOCUS_IN]:field_input_suspended=false
 # Hold the pointer inside the window during a match, or it would slip past the
 # side it should push. The menu, the end of a match and Alt+Tab let it go.
 func hold_pointer():
@@ -3480,7 +3551,17 @@ func reset_preview():
  preview_pending=0
  check={}
 
+# Cancel only a local, incomplete gesture and its asynchronous quote.
+# Keep placement mode/selection and already-committed Shift queues intact.
+func cancel_field_gesture():
+ dragging=false
+ minimoving=false
+ pan=false
+ pipe_start=0
+ reset_preview()
+
 func preview_site(s):
+ if field_input_suspended:return
  # Allow one outstanding query. While the bridge is busy, remember only
  # the latest snapped tile. Never delay a real order on a preview.
  if s!=checked:
@@ -3518,6 +3599,9 @@ func housing_centers(site):
   for col in cols:spots.append(anchor+Vector2(signf(diff.x)*pitch*col,signf(diff.y)*pitch*row))
  return spots
 func place_build(site,queued):
+ if preload("res://command.gd").construction_retired(place):
+  set_place("")
+  return
  # The event's Shift state owns both repeat mode and the queued order.
  # An extra tap on the same snapped footprint cannot buy a second site.
  var target=place_turn if can_turn(place) else pipe_start
@@ -3553,7 +3637,7 @@ func turn_place():
  reset_preview()
 func set_place(k):
  squad_drag={}
- if watch.on():k=""
+ if watch.on() or preload("res://command.gd").construction_retired(k):k=""
  intent=""
  choosing_rally=false
  pipe_start=0
@@ -3943,16 +4027,31 @@ func center_at(pt):
  focus=pt+watch.offset()
  move_camera()
 func headquarters():
+ # Capital remains the first destination. A surviving completed town
+ # center is a much more useful home-base fallback than an arbitrary
+ # producer. Use stable row IDs so repeating H cycles only these centers.
+ var capitals=[]
+ var centers=[]
+ var pending=[]
  var fallback=[]
  for u in units.values():
-  if not own(u):continue
+  if not own(u) or u[7]<=0:continue
   if u[1]=="hq":
-   deck.focus_id(int(u[0]))
-   return
-  if not u[9] and db.types[u[1]].get("producer",false):fallback.append(u)
- if fallback:
+   if u[9]:pending.append(u)
+   else:capitals.append(u)
+  elif not u[9]:
+   if u[1]=="townCenter":centers.append(u)
+   elif db.types[u[1]].get("producer",false):fallback.append(u)
+ if capitals:
+  deck.focus_id(deck.choose_next(capitals,0))
+ elif centers:
+  var previous=selected.front() if selected and centers.any(func(u):return int(u[0])==int(selected.front())) else 0
+  deck.focus_id(deck.choose_next(centers,previous))
+ elif pending:
+  deck.focus_id(deck.choose_next(pending,0))
+ elif fallback:
   deck.focus_id(deck.choose_next(fallback,selected.front() if selected else 0))
-  deck.flash("Rebuild HQ with a worker under Military.")
+  deck.flash("Rebuild your Capital under Military.")
 func show_results(tab):
  if not state or state.win==-1 or not state.has("results"):return
  if tab>=0 and desk.page:
@@ -3960,9 +4059,7 @@ func show_results(tab):
   desk.regions.clear()
   ui.visible=true
  results_tab=tab
- pan=false
- minimoving=false
- dragging=false
+ cancel_field_gesture()
  ui_tag=""
  refresh()
 
@@ -4153,7 +4250,7 @@ func pick(p):
   var depth=-INF
   var highest=-INF
   var ray_origin=Vector3(tile.x,0.,tile.y)+VIEW_OFFSET*6.
-  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom,vis.detailed_nature):
+  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom,vis.detailed_nature,nodes):
    if not visible_resource(id):continue
    var n=nodes[id]
    # On this downward orthographic ray the highest intersection is
@@ -4417,6 +4514,9 @@ func send_move(pt,id,what,queued):
  intent=""
  attack=false
 func _unhandled_input(e):
+ if is_instance_valid(mode_rules_panel):
+  get_viewport().set_input_as_handled()
+  return
  if page=="scenario":
   if is_instance_valid(scenario_editor):scenario_editor.key(e)
   return
@@ -4478,6 +4578,7 @@ func _unhandled_input(e):
    if e.keycode==KEY_F5:deck.toggle_nation();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
+    elif deck.branch==deck.NATION:deck.nation_key(e)
     return
   if e.keycode==KEY_ESCAPE:
    if place or attack or choosing_rally or intent:set_place("")
@@ -4518,7 +4619,7 @@ func _unhandled_input(e):
   if digit>=0:
    control_group(digit,e.ctrl_pressed or e.meta_pressed,e.shift_pressed)
    return
- if page not in ["game","inspect"] or showing_menu or chatting or results_tab>=0:return
+ if page not in ["game","inspect"] or showing_menu or chatting or results_tab>=0 or (page=="game" and field_input_suspended):return
  if e is InputEventMouseMotion:
   mouse=e.position
   if pan:
@@ -4606,9 +4707,8 @@ func watch_click(e):
 # The left button is up: lay the line or take the units in the box.
 func finish_drag(e):
  if pipe_start:
-  if housing_planner(place) and (showing_menu or chatting or deck.tree_open or desk.page!="" or results_tab>=0 or over()):
-   pipe_start=0
-   reset_preview()
+  if field_input_suspended or showing_menu or chatting or deck.tree_open or desk.page!="" or is_instance_valid(guide) or results_tab>=0 or over():
+   cancel_field_gesture()
    return
   # Over the panel at the edge of the screen the line ends at the last
   # ground in view, so a drag can go on for as long as the camera moves.
@@ -4637,6 +4737,10 @@ func facing_input(e)->bool:
 func _input(e):
  if squad_drag and facing_input(e):
   get_viewport().set_input_as_handled()
+  return
+ if page=="game" and field_input_suspended and e is InputEventMouse:return
+ if is_instance_valid(mode_rules_panel):
+  if mode_rules_panel.key(e):get_viewport().set_input_as_handled()
   return
  if is_instance_valid(guide):return
  if page=="game" and battle_book.input(self,e):
@@ -4825,7 +4929,7 @@ func translated_squad_edge(saved,points:PackedVector2Array)->PackedVector2Array:
 
 # Hover and inspection outline a squad without changing selection, orders
 # or health bars. Only use members in the current visibility snapshot.
-func squad_rings():
+func squad_rings(with_roles=false):
  var rings=[]
  # Keep just the last frame's visible groups. A new zoom changes both
  # the foot ellipse and whether the small-scale contour uses insets.
@@ -4836,9 +4940,13 @@ func squad_rings():
  var extra={}
  if units.has(hover) and squad_of(units[hover]) and hover not in selected:
   extra[Vector2i(int(units[hover][2]),squad_of(units[hover]))]=true
+ var selected_groups={}
  for id in selected:
   var u=units.get(id)
-  if u and not own(u) and squad_of(u):extra[Vector2i(int(u[2]),squad_of(u))]=true
+  if not u or not squad_of(u):continue
+  var sq=Vector2i(int(u[2]),squad_of(u))
+  if with_roles:selected_groups[sq]=true
+  if not own(u):extra[sq]=true
  if not selected and not extra:return rings
  var radius=.38*20.*sqrt(2.)*zoom
  if rim_zoom!=zoom:
@@ -4885,7 +4993,7 @@ func squad_rings():
    var translated:=translated_squad_edge(saved,points)
    if not translated.is_empty():
     squad_edges[sq]=saved
-    rings.append(translated)
+    rings.append({"edge":translated,"selected":selected_groups.has(sq)} if with_roles else translated)
     continue
   # Only the outermost centers can contribute to the rounded envelope.
   var outer=Geometry2D.convex_hull(points) if points.size()>2 else points
@@ -4896,7 +5004,7 @@ func squad_rings():
    for offset in squad_rim:edge.append(outer[i]+offset)
   var outline=squad_outline(Geometry2D.convex_hull(edge),points,radius)
   squad_edges[sq]={"feet":points,"edge":outline}
-  rings.append(outline)
+  rings.append({"edge":outline,"selected":selected_groups.has(sq)} if with_roles else outline)
  return rings
 
 # Follow the outside arcs of adjacent feet. Pull the long tangents inward
@@ -5030,10 +5138,20 @@ func draw_waypoints(anchor,turns):
   anchor=to
 
 func draw_squad_floor():
- for edge in squad_rings():
-  if edge.size()<3:continue
-  squad_floor.draw_polyline(edge,Color("15241d99"),3.5,true)
-  squad_floor.draw_polyline(edge,Color("fffff3ed"),1.6,true)
+ for ring in squad_rings(true):
+  draw_squad_edge(squad_floor,ring.edge,ring.selected)
+
+# Keep the selected white perimeter unchanged. A different, merely
+# hovered group still has one closed outline, but should not look like
+# another selection. Both strokes use the identical cached boundary.
+func draw_squad_edge(canvas,edge,active):
+ if edge.size()<3:return
+ if active:
+  canvas.draw_polyline(edge,Color("15241d99"),3.5,true)
+  canvas.draw_polyline(edge,Color("fffff3ed"),1.6,true)
+ else:
+  canvas.draw_polyline(edge,Color("15241d99"),2.5,true)
+  canvas.draw_polyline(edge,Color("fffff399"),1.,true)
 
 # Keep the same field geometry and colours as the instanced marks shader.
 func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=null):
@@ -5041,7 +5159,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
  var t=(p-Vector2(w*.5,elevation+2+height)).round()
  box(t.x-1,t.y-1,w+2,height+2,Color("131814"))
  box(t.x,t.y,w,height,HealthDisplay.field_empty(high_contrast_health))
- box(t.x,t.y,w*clampf(share,0.,1.),height,HealthDisplay.field_fill(high_contrast_health))
+ box(t.x,t.y,HealthDisplay.field_fill_width(w,share),height,HealthDisplay.field_fill(high_contrast_health))
  # Another seat's colour shows as a small tab at the bar's left end.
  if owner_color!=null:box(t.x-4,t.y-1,3,height+2,owner_color)
 
@@ -5189,7 +5307,10 @@ func paint():
  if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
+  var wall_preview=WallPreview.applies(place)
+  var wall_route=WallPreview.route_for(check,place,s,pipe_start) if wall_preview else []
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
+  if wall_preview and not WallPreview.matches(check,place,s,pipe_start):ok=null
   var estimate=ok and check.get("uncertain",false)
   var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
   if housing_planner(place) and pipe_start:
@@ -5201,9 +5322,10 @@ func paint():
     var color=Color("c4d2dc") if answer==null else (Color("ff6550") if not answer else GOLD if doubtful else Color("71f890"))
     diamond(spots[j],Vector2.ONE*d.size,color)
     deck.ghost(spots[j],answer,doubtful)
-  elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
+  elif place!="gate" or wall_route.is_empty():diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if housing_planner(place) and pipe_start:pass
-  elif place in ["wall","reinforced","gate","pipe","road"]:
+  elif wall_preview:WallPreview.draw(self,place,wall_route,tint)
+  elif place in ["pipe","road"]:
    for j in check.get("route",[]):
     # A road plate is two tiles wide and lies around the corner of its cell.
     var wide=int(d.size)
@@ -5255,6 +5377,25 @@ func paint():
   caption("TEAM ONLY",Vector2(21,size.y-panel_y-56),13,Color("88e2b9"))
  if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic(not note.is_empty())
+ if over_field and repair_gap.is_empty():draw_neutral_wildlife_hint()
+
+# Informational only: no selection, input, order or pathing changes.
+func draw_neutral_wildlife_hint():
+ if chatting or desk.page!="" or results_tab>=0 or battle_book.opened or state.get("reconnecting",false):return
+ if dragging or place or intent or attack or choosing_rally:return
+ if units.has(hover) or visible_resource(hover):return
+ var row=WildlifeInfo.nearest(state.get("wild",[]),mouse,func(v):return screen(Vector2(v.x,v.y),.58 if v.k=="cave" else .36),vis.visibility,zoom)
+ if row.is_empty():return
+ var info=WildlifeInfo.describe(str(row.k))
+ var rect=WildlifeInfo.layout(mouse,size,size.y-panel_y,info.lines.size())
+ if rect.size.x<=0.:return
+ var p=rect.position
+ box(p.x,p.y,rect.size.x,rect.size.y,Color("0c1b27f7"))
+ hud.draw_rect(rect,Color("6d8069"),false,1.)
+ box(p.x,p.y,3.,rect.size.y,Color("9bb889"))
+ caption(info.title,p+Vector2(13,23),16,GOLD,rect.size.x-26.)
+ for i in info.lines.size():
+  caption(info.lines[i],p+Vector2(13,42+17*i),13,LIGHT,rect.size.x-26.)
 
 # Cinematic view still shows the battlefield's actual smoke, impact and
 # explosion effects; only the informational overlay and controls disappear.

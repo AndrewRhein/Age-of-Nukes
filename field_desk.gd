@@ -57,7 +57,7 @@ var finder_category=-1
 var finder_scroll=0
 var finder_notice=""
 const FINDER_CATEGORIES=["All","Economy","Military","Defense","Roads"]
-const FINDER_ALIASES={"farm":"farm food camp","lumber":"lumber camp timber wood","mine":"mining camp steel","field":"farm crop","townCenter":"town centre","road":"roads transport","office":"business commerce","home":"housing residence","flats":"housing apartments","market":"trade goods"}
+const FINDER_ALIASES={"farm":"farm food camp","lumber":"lumber camp timber wood","mine":"mining camp steel","field":"farm crop","townCenter":"town centre civic center civic centre","hq":"capital headquarters town center town centre civic center civic centre","road":"roads transport","office":"business commerce","home":"housing residence","flats":"housing apartments","market":"trade goods"}
 var manual_section=0
 var manual_page=0
 var manual_cache_key=[]
@@ -146,9 +146,7 @@ func receive(packet,previous):
   g.ui.visible=false
   chart=1
   g.showing_menu=false
-  g.dragging=false
-  g.minimoving=false
-  g.pan=false
+  g.cancel_field_gesture()
   cue.play(g,"ready")
  elif packet.get("dead",false) and not previous.get("dead",false):
   regions.clear()
@@ -234,11 +232,7 @@ func toggle(mode):
  if page!="airports":clear_traffic()
  g.ui.visible=not (g.over() and page!="")
  regions.clear()
- g.dragging=false
- g.minimoving=false
- g.pan=false
- if g.housing_planner(g.place) and g.pipe_start:g.reset_preview()
- g.pipe_start=0
+ g.cancel_field_gesture()
  g.delete_held=-1.
  if g.deck.tree_open:g.deck.toggle_tree()
  cue.play(g,"order")
