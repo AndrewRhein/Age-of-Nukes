@@ -97,6 +97,131 @@ func check_prices():
  game.state=saved
  return true
 
+func filter_buttons():
+ return deck.buttons.filter(func(b):return b[1][0]=="nation_filter")
+
+func research_hits():
+ return deck.buttons.filter(func(b):return b[1][0] in ["site","info"])
+
+func click_filter(state):
+ var matches=filter_buttons().filter(func(b):return b[1][1]==state)
+ if matches.size()!=1:return false
+ var event=InputEventMouseButton.new()
+ event.position=matches[0][0].get_center()
+ event.button_index=MOUSE_BUTTON_LEFT
+ event.pressed=true
+ game._unhandled_input(event)
+ return true
+
+func expected_hits(summary,state):
+ return deck.Nation.special_units(deck).size()+summary.counts[state]
+
+# Exercise the actual F5 controls, not just the state classifier. The
+# fixture uses existing civilian research and actual producer rows.
+func check_filters(resolution):
+ var saved=game.state
+ var saved_units=game.units
+ var saved_own=deck.own
+ var saved_civ=game.session.players[0].civ
+ game.size=resolution
+ game.session.players[0].civ=0
+ game.state=saved.duplicate(true)
+ game.state.tech={"ind":true}
+ game.state.locks={"avi":"Example requirement","miningIII":"Unavailable to this nation"}
+ game.state.stock=[0,0,0,0,0]
+ var university=[71,"university",0,10.,10.,0,0,100,100,0,0,0,false,false,0,"idle",0,[],[]]
+ var lumber=[72,"lumber",0,12.,10.,0,0,100,100,0,0,0,false,false,0,"idle",0,[],[["forestryII",8,1]]]
+ var sites={"university":71,"lumber":72}
+ var queued={"forestryII":72}
+ deck.own=[university,lumber]
+ game.units={71:university,72:lumber}
+ game.sent.clear()
+ game.selected=[]
+ deck.open_branch(deck.NATION)
+ if not await frame():return false
+ var summary=deck.Nation.research(deck,sites,queued)
+ if summary.counts.Researched!=1 or summary.counts.Queued!=1 or summary.counts.Unavailable!=1 or summary.counts.Available<=0 or summary.counts.Locked<=0 or summary.counts["Needs building"]<=0:return false
+ if summary.counts.All!=summary.total+summary.excluded or summary.counts.Available+summary.counts.Locked+summary.counts["Needs building"]+summary.done+summary.pending!=summary.total:return false
+ # Available is not a claim of affordability: stockpiles are all zero.
+ if deck.tree_state("tools",sites,queued)[0]!="Available":return false
+ var snapshot=game.state.duplicate(true)
+ var chips=filter_buttons()
+ if chips.size()!=7:return false
+ for i in chips.size():
+  var r=chips[i][0]
+  if r.size.x<64 or r.size.y<35 or not Rect2(Vector2.ZERO,resolution).encloses(r):return false
+  if deck.BOLD.get_string_size(deck.Nation.FILTER_LABELS[i],HORIZONTAL_ALIGNMENT_LEFT,-1,11).x>r.size.x-4:return false
+  for j in i:
+   if r.intersects(chips[j][0]):return false
+  for hit in research_hits():
+   if r.intersects(hit[0]):return false
+ var all_hits=research_hits().map(func(b):return b[0])
+ for state in deck.Nation.FILTER_STATES.slice(1):
+  if not click_filter(state) or deck.nation_filter!=state or not deck.buttons.is_empty():return false
+  if not await frame() or research_hits().size()!=expected_hits(summary,state):return false
+  for hit in research_hits():
+   if hit[0] not in all_hits:return false
+  if not click_filter(state) or deck.nation_filter!="All" or not await frame():return false
+  if research_hits().size()!=expected_hits(summary,"All"):return false
+ if game.state!=snapshot or game.selected or game.sent:return false
+ key(KEY_4)
+ if not await frame() or deck.nation_filter!="Available":return false
+ var old_tick=game.state.tick
+ game.state.tech.tools=true
+ var revised=deck.Nation.research(deck,sites,queued)
+ if not await frame() or game.state.tick!=old_tick or revised.counts.Available>=summary.counts.Available or research_hits().size()!=expected_hits(revised,"Available"):return false
+ # Latest unit snapshot wins even if the coalesced deck still holds the
+ # previous facility and the game clock has not advanced.
+ game.state.tech.erase("tools")
+ game.units.erase(71)
+ var lost_site=deck.Nation.research(deck,{"lumber":72},queued)
+ if not await frame() or game.state.tick!=old_tick or research_hits().size()!=expected_hits(lost_site,"Available"):return false
+ key(KEY_F5)
+ if deck.tree_open:return false
+ key(KEY_F5)
+ if not await frame() or deck.nation_filter!="All":return false
+ # Scope the observer panel to a verified matching bridge report. A
+ # follow changes the UI seat immediately; old or absent tags fail closed.
+ game.session.watch=true
+ game.state.researchSeat=0
+ key(KEY_2)
+ if not await frame() or deck.nation_filter!="Researched":return false
+ var stale=filter_buttons()[1][0].get_center()
+ var stale_branch=deck.buttons.filter(func(b):return b[1]==["branch",0])[0][0].get_center()
+ game.watch.follow(1)
+ var event=InputEventMouseButton.new()
+ event.position=stale;event.button_index=MOUSE_BUTTON_LEFT;event.pressed=true
+ game._unhandled_input(event)
+ event.position=stale_branch
+ game._unhandled_input(event)
+ if deck.branch!=deck.NATION:return false
+ if not await frame() or deck.Nation.ready(deck) or filter_buttons() or research_hits() or deck.nation_filter!="All":return false
+ if deck.buttons.size()!=1 or deck.buttons[0][1]!=["close"]:return false
+ key(KEY_3)
+ if deck.nation_filter!="All":return false
+ game.state.erase("researchSeat")
+ if not await frame() or deck.Nation.ready(deck) or research_hits():return false
+ game.state.researchSeat=1
+ game.state.tech={"avi":true}
+ game.state.locks={}
+ # Old own rows must never be counted under the new followed seat.
+ if not await frame() or not deck.Nation.ready(deck) or filter_buttons().size()!=7:return false
+ var scoped=deck.Nation.research(deck,{},{})
+ key(KEY_2)
+ if not await frame() or research_hits().size()!=expected_hits(scoped,"Researched"):return false
+ key(KEY_3)
+ if not await frame() or research_hits().size()!=deck.Nation.special_units(deck).size():return false
+ if game.sent!=[{"op":"follow","seat":1}] or game.selected:return false
+ game.session.watch=false
+ game.session.seat=0
+ game.session.players[0].civ=saved_civ
+ game.state=saved
+ game.units=saved_units
+ deck.own=saved_own
+ game.sent.clear()
+ deck.open_branch(deck.NATION)
+ return true
+
 func check():
  game.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  game.page="game"
@@ -206,6 +331,10 @@ func check():
       for prev in j:
        if tile.intersects(tiles[prev][0]):return false
     deck.open_branch(deck.NATION)
+ for resolution in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
+  if not await check_filters(resolution):
+   printerr("Nation filter input/layout/scope failed at ",resolution)
+   return false
  # Every original branch remains accessible, including Buildings.
  game.size=Vector2(1280,720)
  for i in deck.NATION:
@@ -265,7 +394,7 @@ func run():
   printerr("Unexpected nation profile, research key, tree layout or input")
   quit(1)
   return
- print("Pass: nation profiles, research prices and states, every branch, spectator and key controls")
+ print("Pass: nation profiles, research prices and states, every branch, 7 live filters, actual click/keyboard, same-tick update, scoped Watch and old report handling")
  quit()
 
 func _init():

@@ -40,7 +40,10 @@ void fragment(){
   c=vec4(.075,.094,.078,1.);
   vec3 fill=high_contrast_health?vec3(.616,.937,1.):vec3(.349,.831,.302);
   vec3 empty=high_contrast_health?vec3(.380,.224,.114):vec3(.796,.231,.2);
-  if(b.x>=0.&&b.y>=0.&&b.x<look.x&&b.y<height)c.rgb=b.x<look.x*share?fill:empty;
+  // Match HealthDisplay.field_fill_width: a tiny living/damaged sliver
+  // remains one visible pixel, while exact zero and full remain exact.
+  float filled=share<=0.?0.:share>=1.?look.x:clamp(look.x*share,1.,look.x-1.);
+  if(b.x>=0.&&b.y>=0.&&b.x<look.x&&b.y<height)c.rgb=b.x<filled?fill:empty;
  }
  if(flags>3.5&&b.x>=-4.&&b.x<-1.&&b.y>=-1.&&b.y<height+1.)c=vec4(team,1.);
  if(c.a<.01)discard;
