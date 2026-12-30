@@ -237,7 +237,7 @@ func toggle(mode):
  g.dragging=false
  g.minimoving=false
  g.pan=false
- if g.housing_planner(g.place) and g.pipe_start:g.reset_preview()
+ if g.place!="":g.cancel_placement_gesture()
  g.pipe_start=0
  g.delete_held=-1.
  if g.deck.tree_open:g.deck.toggle_tree()
