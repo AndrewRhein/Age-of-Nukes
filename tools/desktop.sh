@@ -132,6 +132,7 @@ node tools/results_test.mjs
 node tools/economy_results_test.mjs | real time
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
+60 node tools/hero_opening_identity_test.mjs | ^Pass: | no errors
 node tools/hero_leadership_test.mjs
 node tools/workday_test.mjs
 node tools/workers_test.mjs
@@ -282,6 +283,8 @@ godot --headless --script tools/fx_test.gd
 35 godot --headless -- --test=commands | no errors
 60 godot --headless -- --test=watch | Watched match verified | no errors
 35 godot --headless --audio-driver Dummy --script tools/hero_card_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/hero_gallery_identity_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/hero_model_identity_test.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/workday_panel_test.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/build_priority_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/watch_ui_test.gd | ^Pass: | no errors
