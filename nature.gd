@@ -641,4 +641,13 @@ func ore(stage:int):
   var p=radial(a,d*.625)
   var r=(.38-.184*d)*rng.randf_range(.85,1.12)
   var h=(.84-.69*d)*scale*rng.randf_range(.84,1.13)
+  var first=points.size()
   slab(p,r*(.34+.66*scale)*.96,h,a)
+  # An exposed outer bench on the full outcrop carries the left ridge
+  # silhouette into the far art. The mined stages remove this bench.
+  # Keep the existing triangle budget and all persistent gravel intact.
+  if stage==0 and i==14:
+   var bench=Vector3(1.15,2.0,1.15)
+   for v in range(first,points.size()):
+    points[v]=p+(points[v]-p)*bench
+    normals[v]=(normals[v]/bench).normalized()
