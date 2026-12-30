@@ -52,6 +52,7 @@ node tools/idle_assembly_test.mjs
 node tools/crowd_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
+45 node tools/wildlife_habitat_test.mjs | ^Pass: | no errors
 node tools/trade_test.mjs
 node tools/freight_report_test.mjs
 node tools/roads_test.mjs
@@ -175,6 +176,7 @@ godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
 35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
+45 godot --headless --audio-driver Dummy --script tools/wildlife_info_test.gd | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors

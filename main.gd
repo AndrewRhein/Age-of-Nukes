@@ -86,6 +86,7 @@ var hotkey_capture=""
 var hotkey_tab=0
 var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
+const WildlifeInfo=preload("res://wildlife_info.gd")
 var high_contrast_health=false
 var session={}
 var last_wonder=null
@@ -5089,6 +5090,25 @@ func paint():
   caption("TEAM ONLY",Vector2(21,size.y-panel_y-56),13,Color("88e2b9"))
  if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic(not note.is_empty())
+ if over_field and repair_gap.is_empty():draw_neutral_wildlife_hint()
+
+# Informational only: no selection, input, order or pathing changes.
+func draw_neutral_wildlife_hint():
+ if chatting or desk.page!="" or results_tab>=0 or battle_book.opened or state.get("reconnecting",false):return
+ if dragging or place or intent or attack or choosing_rally:return
+ if units.has(hover) or visible_resource(hover):return
+ var row=WildlifeInfo.nearest(state.get("wild",[]),mouse,func(v):return screen(Vector2(v.x,v.y),.58 if v.k=="cave" else .36),vis.visibility,zoom)
+ if row.is_empty():return
+ var info=WildlifeInfo.describe(str(row.k))
+ var rect=WildlifeInfo.layout(mouse,size,size.y-panel_y,info.lines.size())
+ if rect.size.x<=0.:return
+ var p=rect.position
+ box(p.x,p.y,rect.size.x,rect.size.y,Color("0c1b27f7"))
+ hud.draw_rect(rect,Color("6d8069"),false,1.)
+ box(p.x,p.y,3.,rect.size.y,Color("9bb889"))
+ caption(info.title,p+Vector2(13,23),16,GOLD,rect.size.x-26.)
+ for i in info.lines.size():
+  caption(info.lines[i],p+Vector2(13,42+17*i),13,LIGHT,rect.size.x-26.)
 
 # Cinematic view still shows the battlefield's actual smoke, impact and
 # explosion effects; only the informational overlay and controls disappear.
