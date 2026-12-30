@@ -24,7 +24,12 @@ function rally(map,order,id,n){
  const len=Math.hypot(dx,dy)
  // Set the front rank just inside the shore or wall and keep the rear
  // ranks behind it. Don't shift for ordinary clicks on a structure.
- if(len<2||order.target&&len<=(order.width||0)+1)return {goal,x:order.x,y:order.y}
+ // A building's center is blocked by the building itself. Keep the
+ // pursuit slots centered on it when this region reaches its perimeter.
+ // Shifting them to the nearest edge sends the outer files past the fight.
+ const site=order.site
+ const adjacent=site&&Math.abs(dx)<=site.halfX+1&&Math.abs(dy)<=site.halfY+1
+ if(len<2||adjacent||order.target&&len<=(order.width||0)+1)return {goal,x:order.x,y:order.y}
  const depth=(Math.abs(dx)*order.rx+Math.abs(dy)*order.ry)/len
  return {goal,x:order.x+dx*(1+depth/len),y:order.y+dy*(1+depth/len),blocked:true}
 }

@@ -90,7 +90,9 @@ const SQUAD_LEASH=2.42,SQUAD_FIGHT=2.68,SQUAD_REJOIN=3.1
 export {SQUAD_LEASH}
 // Let a compact squad finish the turn before it spreads out to fire.
 // Mixed orders need an earlier handoff for their wider formation.
-const firingApproach=(p,u)=>spec(p,u.k).range+(u.march?.ranked?2:5)
+// Keep squads approaching a fixed footprint together for one more tile
+// before the front files break off and block the others' firing lanes.
+const firingApproach=(p,u)=>spec(p,u.k).range+(u.march?.ranked?2:u.march?.site?4:5)
 const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
@@ -1006,7 +1008,8 @@ export class World{
    // Rifle squads use formation slots on the way to a designated target.
    // Keep their distance field separate from vehicle and siege orders.
    const pursuit=!mode&&tar&&this.hostile(i,tar.i)&&group.length>1&&group.some(u=>u.sq)?
-    {x:tar.x,y:tar.y,rx:0,ry:0,pursuit:true,ranked:squad}:null
+    {x:tar.x,y:tar.y,rx:0,ry:0,pursuit:true,ranked:squad,
+     site:assault?{halfX:(tar.span||tar.size)/2,halfY:tar.size/2}:null}:null
    const spread=patch&&c.queue&&group.filter(u=>u.k==='worker').length>1
    const split=c.queue?null:distribute(this,group,tar)
    // Boarding: the nearest units fill the clicked transport and the rest

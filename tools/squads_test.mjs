@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {World,types} from '../engine/sim.mjs'
+import {indexTraffic,steer} from '../engine/traffic.mjs'
 import {installRidges} from '../engine/frontier.mjs'
 import {encode,decode} from '../engine/save.mjs'
 // Rifle squads: one order trains 15 soldiers for 10 population, an order to
@@ -261,6 +262,28 @@ for(const manual of [false,true]){
  console.log('Pass: all fifteen riflemen fired on',manual?'direct attack':'attack-move','with max radius',max.toFixed(2))
 }
 
+// A short final step can pass a squadmate attacking the same building.
+// Held lines, other squads and opponents must still block that step.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.block.fill(0)
+ const rear=f.add(0,'rifle',70,80),front=f.add(0,'rifle',70.55,80)
+ const camp=f.add(1,'camp',76.5,80),tank=f.add(1,'tank',77,90)
+ const attack={sq:f.newSquad(),job:'attack',target:camp.id}
+ for(const u of [rear,front])Object.assign(u,attack)
+ f.army=[rear,front]
+ indexTraffic(f,f.n)
+ const straight=()=>steer(f,rear,.2,0,f.n)===0
+ assert(straight(),'rear rank blocked by a squadmate')
+ for(const change of [{sq:f.newSquad()},{i:1},{target:tank.id},{job:'idle',braced:true}]){
+  Object.assign(front,attack,{i:0,braced:false},change)
+  assert(!straight(),'incorrect clearance for '+JSON.stringify(change))
+ }
+ Object.assign(front,attack,{braced:false,target:tank.id})
+ rear.target=tank.id
+ assert(!straight(),'building approach clearance carried over to a mobile target')
+}
+
 // #72: a direct attack through a forest gap used to strand riflemen
 // behind the tanks or repeatedly send them back to a regroup point.
 for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
@@ -287,6 +310,11 @@ for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
   if(count===1&&t===90)replay=decode(encode(f))
   f.step()
   if(replay)replay.step()
+  // The target blocks its own center. A reachable edge must not send
+  // the outer files to a displaced rally point beyond the building.
+  if(target.b&&t===0)assert(squads.flat().every(u=>!u.approach),'unnecessary rally at a reachable footprint')
+  if(target.b&&t===119)replay=decode(encode(f)) // Midway through the bottleneck.
+  if(target.b&&t===349)assert(squads.flat().every(u=>u.fired>0),'rear ranks late to the assault')
   for(const m of squads){
    const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
    for(const u of m){

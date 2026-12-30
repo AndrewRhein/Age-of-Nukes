@@ -251,9 +251,9 @@ function inTransit(u){
 export function passing(a,b){
  // Leave room for mixed columns to fan out behind their vehicles.
  if(!a.sq&&!b.sq&&a.march&&a.march===b.march)return false
- // Let ranks squeeze past one another only during the shared approach.
- // Each soldier gives up the march when taking a firing position.
- const sameApproach=!!a.march?.ranked&&a.march===b.march&&a.sq===b.sq
+ // Keep a squad moving through narrow lanes even if other squads are
+ // in its assault order. Do not grant passage between separate squads.
+ const sameApproach=!!(a.march?.ranked||a.march?.site)&&a.march===b.march&&a.sq===b.sq
  return a.i===b.i&&types[a.k].category==='Infantry'&&types[b.k].category==='Infantry'&&
   !(a.job==='idle'&&(a.braced||a.stance==='stand'))&&!(b.job==='idle'&&(b.braced||b.stance==='stand'))&&
   (inTransit(a)||inTransit(b)||sameApproach)
@@ -286,7 +286,13 @@ export function steer(w,u,dx,dy,n,sidestep=false){
    let limit=limits[j]
    if(!limit){
     const gap=b.ext||u.ext?Math.hypot(x,y):0
-    const r=(reach(b,-x,-y,gap)+reach(u,x,y,gap))*(passing(u,b)?.48:b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
+    // On the final approach the march has ended. A rear rifleman can
+    // still need a fraction of a tile to fire. Let him step past a
+    // squadmate attacking the same building, retaining normal separation
+    // once they stop. Never grant this to parked units or other squads.
+    const closing=u.sq&&u.sq===b.sq&&u.i===b.i&&!u.march&&u.job==='attack'&&
+     b.job==='attack'&&u.target===b.target&&w.ids[u.target]?.b
+    const r=(reach(b,-x,-y,gap)+reach(u,x,y,gap))*(closing||passing(u,b)?.48:b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance)
     limits[j]=limit=r*r
    }
    const t=Math.min(1,dot/length)
