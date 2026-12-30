@@ -1,0 +1,94 @@
+name: Read-only actual civilian road drag quote CPU profile
+on:
+  push:
+    branches: [dot/qa-civilian-road-quote-profile-20261230]
+permissions:
+  contents: read
+jobs:
+  quotes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 942f7f77ea6ec06894fd5b4eb434689e64cbb941
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact coherent source
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          test "$(git rev-parse HEAD^{tree})" = '26e4800b9a68d32bc86c0652b075dc7f8e92d039'
+          test "$(node --version)" = 'v22.17.0'
+          git hash-object engine/infrastructure.mjs engine/placement.mjs engine/barriers.mjs
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Actual generated peaceful road and bridge cursor quotes over fixed diverse drags
+        env:
+          CIVS: none
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          import {World,cell} from './engine/sim.mjs'
+          import {PlacementView} from './engine/placement.mjs'
+          import {observeOil} from './engine/recon.mjs'
+          import {unifiedRoads} from './engine/infrastructure.mjs'
+          const stats=v=>{
+           if(!v.length)return null
+           const a=[...v].sort((a,b)=>a-b),n=a.length,r=x=>+x.toFixed(4)
+           return {p50:r((a[(n-1)>>1]+a[n>>1])/2),p95:r(a[Math.ceil(n*.95)-1]),max:r(a.at(-1))}
+          }
+          const h=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+          const type=q=>{
+           if(!q.path?.length)return 'invalid:'+q.reason
+           const a=q.path[0],b=q.path.at(-1),n=q._map
+           const direct=1+(Math.abs(a%n-b%n)+Math.abs(Math.floor(a/n)-Math.floor(b/n)))/2
+           return q.path.length>direct?'detour':q.bridgeCount?'direct-wet':'direct-dry'
+          }
+          const civilianBuildings=new Set(['hq','townCenter','home','lumber','mine','farm','field','warehouse','market','port','road','bridge','oil','refinery'])
+          for(const [seats,size,nExtra] of [[2,0,0],[4,2,0],[12,5,2000]]){
+           const w=new World({seed:194+seats,map:12,size,peace:true,resources:3,handicaps:Array(seats).fill(400),mode:0,localPlaytestRulesVersion:1,unifiedRoads:true,players:Array.from({length:seats},(_,i)=>({name:'Seat '+i,civ:i%4,color:i,team:0,bot:false}))})
+           assert(unifiedRoads(w.room))
+           for(let j=0;j<nExtra;j++){const i=j%seats,p=w.players[i],k=j/seats|0;w.add(i,'worker',p.origin.x+(k%25-12)*.6,p.origin.y+((k/25|0)-4)*.6)}
+           w.recount()
+           const n=w.n,p=w.players[0],vis=new Uint8Array(n*n).fill(255)
+           const resources=w.objs.filter(o=>o.i<0).map(o=>({id:o.id,tile:cell(o.x,o.y),stage:o.hp>0?0:-1}))
+           const view=new PlacementView(w,0,resources)
+           const units=w.active.filter(o=>o.k==='worker'||civilianBuildings.has(o.k)).map(o=>[o.id,o.k,o.i])
+           view.update(w,units,vis,observeOil(w,0,vis));view.prepare()
+           // Fixed directional drags from actual player origin, and both sides
+           // of the inland river. No selection based on measured speed.
+           const startPoints=[[p.origin.x,p.origin.y],[n*.3,n*.32],[n*.43,n*.28],[n*.58,n*.68],[n*.7,n*.75]]
+           const offsets=[[20,0],[0,24],[32,24],[-42,18],[60,0],[-72,0],[64,48],[-66,-48],[32,-58],[-36,68]]
+           const drags=[]
+           for(const [sx,sy] of startPoints)for(const [dx,dy] of offsets){
+            const x=Math.round(sx+dx),y=Math.round(sy+dy)
+            if(x<8||y<8||x>n-8||y>n-8)continue
+            drags.push({k:'road',start:cell(sx,sy),x,y,request:drags.length+1})
+           }
+           const expected=drags.map(q=>view.check(q)),groups=new Map()
+           const records=drags.map((q,i)=>({q,expected:expected[i],kind:type({...expected[i],_map:n}),cpu:[],wall:[]}))
+           assert(records.length>=20)
+           // Calls are interleaved by deterministic reversed scan across
+           // eight repeat pairs, with warmup outside measurements.
+           for(let sample=-2;sample<8;sample++){
+            const order=sample%2===0?records:[...records].reverse()
+            for(const r of order){
+             const c=process.cpuUsage(),t=performance.now()
+             const result=view.check(r.q)
+             const e=performance.now()-t,d=process.cpuUsage(c)
+             assert.deepEqual(result,r.expected,'exact original quote repeated')
+             if(sample>=0){r.cpu.push((d.user+d.system)/1000);r.wall.push(e)}
+            }
+           }
+           for(const r of records){
+            if(!groups.has(r.kind))groups.set(r.kind,[])
+            groups.get(r.kind).push(r)
+           }
+           const groupStats=Object.fromEntries([...groups].map(([k,rs])=>[k,{drags:rs.length,cpuMs:stats(rs.flatMap(r=>r.cpu)),wallMs:stats(rs.flatMap(r=>r.wall)),actualRouteLengths:rs.map(r=>r.expected.path?.length||0),validQuotes:rs.filter(r=>r.expected.valid).length}]))
+           const worst=records.map(r=>({start:r.q.start,end:[r.q.x,r.q.y],kind:r.kind,reason:r.expected.reason,valid:r.expected.valid,plates:r.expected.path?.length||0,roads:r.expected.roadCount||0,bridges:r.expected.bridgeCount||0,cpuMs:stats(r.cpu),wallMs:stats(r.wall)})).sort((a,b)=>b.cpuMs.p50-a.cpuMs.p50).slice(0,6)
+           console.log(JSON.stringify({fixture:'actual peaceful native input detached observed civilian road quote only',node:process.version,seats,map:n,seed:w.room.seed,actualResources:resources.length,visibleCivilianRows:units.length,drags:records.length,warmup:2,samplesPerDrag:8,cpuMs:stats(records.flatMap(r=>r.cpu)),wallMs:stats(records.flatMap(r=>r.wall)),groupStats,worst,orderedExactQuoteDigest:h(expected),everyQuoteExact:true,noWorldStep:true,warning:'isolated CPU/wall ms, no FPS/full tick'}))
+          }
+          JS
