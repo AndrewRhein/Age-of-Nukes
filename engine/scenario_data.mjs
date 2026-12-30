@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {nations,builtIn,types} from './roster.mjs'
 import {civs} from './civs.mjs'
-import {POPS,MINUTES,VICTORIES,encode as encodeRoom,roomToken,ROOM_TITLE_LIMIT} from './lobby.mjs'
+import {POPS,MINUTES,VICTORIES,encodeAuthoredSetup as encodeRoom,roomToken,ROOM_TITLE_LIMIT} from './lobby.mjs'
 import {canonicalTriggers} from './scenario_triggers.mjs'
 
 export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2, VERSION3=3, VERSION4=4, VERSION5=5

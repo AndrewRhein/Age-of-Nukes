@@ -28,6 +28,10 @@ const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=7,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS],['sharedRules',16]]
+// Authored V1–V5 saves have a fixed legacy metadata codec, independent of
+// ordinary room extensions. Its 14 maps and option radices never grow.
+const AUTHORED_FIELDS=[['map',14],['size',6],['mode',7],['level',3],['resources',4],['era',4],
+ ['pop',12],['victory',4],['minutes',5],['reveal',3],['speed',2],['cheats',2],['humans',12]]
 // The bridge version identifies the full underlying build. Rule A includes Willow Marsh and immutable shared civilian and opening identity options; it retains
 // six base62 option digits after the explicit leading format digit.
 // Older decoders reject the leading rule digit even if the code length fits.
@@ -78,11 +82,20 @@ export const roomCodeInfo=Object.freeze({
  maxMapsWithCurrentRules:Number(RULE_DIGIT/(OPTION_COUNT/BigInt(biomes.length))),
  seatWidths:Object.freeze(WIDTHS.slice())
 })
-export function encode(o){
+export function encode(o){return encodePacked(normalize(o),FIELDS,BUILD_RULES)}
+// This is only an authored scenario's saved metadata, never an ordinary
+// room title or accepted ordinary setup. Keep exact prior format-8 bytes.
+export function encodeAuthoredSetup(o){
+ if(o?.mode!==0||!Number.isInteger(o.map)||o.map<0||o.map>=14||!Number.isInteger(o.size)||o.size<0||o.size>=6||
+  o.sharedRules!==undefined&&o.sharedRules!==0)throw RangeError('Invalid authored scenario setup metadata.')
  const v=normalize(o)
- const options=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
+ if(AUTHORED_FIELDS.some(([k,size])=>v[k]<0||v[k]>=size))throw RangeError('Authored scenario setup exceeds its fixed schema.')
+ return encodePacked(v,AUTHORED_FIELDS,8n)
+}
+function encodePacked(v,fields,buildRules){
+ const options=fields.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
  if(options>=RULE_DIGIT)throw RangeError('Room options exceed the header')
- const head=BUILD_RULES*RULE_DIGIT+options
+ const head=buildRules*RULE_DIGIT+options
  // The colours are a pick of distinct numbers: store each as its place
  // among the ones still free.
  const free=Array.from({length:COLORS},(_,i)=>i)
