@@ -38,7 +38,7 @@ export class Results{
    income:[0,0,0,0,0],lost:0,peak:p.used,granted:research(w,p).known,
    // A restored legacy recorder (or one started mid-match) cannot know
    // its previous freight credits. Absence means unavailable, not zero.
-   ...(w.tick===0?{freightDelivered:{truckTrips:0,truckSteel:0,shipTrips:0,shipSteel:0}}:{}),
+   ...(w.tick===0?{freightDelivered:{truckTrips:0,truckSteel:0,shipTrips:0,shipSteel:0},marketExchange:{bought:[0,0,0,0],sold:[0,0,0,0],moneySpent:0,moneyReceived:0}}:{}),
    industrial:p.era>=1?0:-1,modern:p.era>=2?0:-1
   }))
   this.record(w)
@@ -51,6 +51,14 @@ export class Results{
   if(!totals||!(amount>0))return
   if(k==='trade'){totals.truckTrips++;totals.truckSteel+=amount}
   else if(k==='cargo'){totals.shipTrips++;totals.shipSteel+=amount}
+ }
+ marketReceipt(i,r,sell,lots,amount){
+  // Per-commander accounting, never a new resource/score input. A legacy
+  // partial-history recorder cannot know the earlier market transactions.
+  const totals=this.rows[i].marketExchange
+  if(!totals||!lots)return
+  if(sell){totals.sold[r]+=lots;totals.moneyReceived+=amount}
+  else{totals.bought[r]+=lots;totals.moneySpent+=amount}
  }
  deadline(i,investment,timeValue){
   // Preserve the unrounded values used to decide the match.

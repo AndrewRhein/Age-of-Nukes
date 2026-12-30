@@ -50,6 +50,16 @@ export function trade(m,p,r,sell,lots=1){
  return done
 }
 
+// The three actual in-match entry points share this observer wrapper.
+// Keep trade's quotes, rounding, partial fills and stock mutation intact.
+// The synchronous before/after Money difference is the actual cash flow,
+// not an estimate from a new quote or the net project-spend record.
+export function recordedTrade(w,p,r,sell,lots=1){
+ const before=p.stock[MONEY],done=trade(w.market,p,r,sell,lots)
+ if(done)w.results?.marketReceipt(p.id,r,sell,done,sell?p.stock[MONEY]-before:before-p.stock[MONEY])
+ return done
+}
+
 // Call once per simulated second.
 export function recover(m){
  for(const r of GOODS){
@@ -91,7 +101,7 @@ export function sellSurplus(w){
   if(!hasMarket(w,p))continue
   for(const r of GOODS){
    const reserve=p.marketReserve[r]
-   if(reserve>0&&p.stock[r]>=reserve+LOT)trade(w.market,p,r,true)
+   if(reserve>0&&p.stock[r]>=reserve+LOT)recordedTrade(w,p,r,true)
   }
  }
 }
@@ -110,7 +120,7 @@ export function buyShortages(w){
   for(const r of GOODS){
    const target=p.marketRestock[r]
    if(!(target>0)||p.marketReserve?.[r]>0||p.stock[r]>=target)continue
-   if(p.stock[MONEY]-quote(w.market,r).buy>=floor)trade(w.market,p,r,false)
+   if(p.stock[MONEY]-quote(w.market,r).buy>=floor)recordedTrade(w,p,r,false)
   }
  }
 }

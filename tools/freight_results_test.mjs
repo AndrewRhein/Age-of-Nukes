@@ -22,7 +22,15 @@ const step=w=>{w.step();w.results.record(w)}
 const run=(w,done,max=4500)=>{for(let i=0;i<max;i++){if(done())return;step(w)}assert(done(),'Freight fixture timed out at tick '+w.tick)}
 const graph=(world,copy,save)=>{const w=copy(world);for(const row of w.results.rows)delete row.freightDelivered;return deserialize(save(w))}
 const metric=w=>w.results.rows[0].freightDelivered
-const equalGraph=(a,b)=>assert.deepEqual(graph(a,clone,encode),graph(b,clone,encode))
+// Only an explicitly selected older recorder can omit the newly added
+// market observer (this freight fixture performs no commodity exchanges).
+const sameGraphs=(left,right,legacy=false)=>{
+ if(legacy&&right.results.rows.every(row=>row.marketExchange===undefined)){
+  for(const row of left.results.rows){assert.deepEqual(row.marketExchange,{bought:[0,0,0,0],sold:[0,0,0,0],moneySpent:0,moneyReceived:0});delete row.marketExchange}
+ }
+ assert.deepEqual(left,right)
+}
+const equalGraph=(a,b,legacy=false)=>sameGraphs(graph(a,clone,encode),graph(b,clone,encode),legacy)
 
 function arena(seats,k,Engine=World,Recorder=Results,extra={}){
  const room={players:Array.from({length:seats},(_,i)=>({civ:i%4,bot:false})),seed:347,map:0,size:0,peace:true,era:2,reveal:2,victory:'conquest',...extra}
@@ -53,7 +61,7 @@ for(const seats of [2,4,12])for(const k of ['trade','cargo']){
  assert.deepEqual(metric(w),empty());assert(!brief(w,1).report)
  const prior=old?arena(seats,k,old.World,old.Results):null
  if(prior)paidRoute(prior,k,old.price)
- const checkpoints=()=>{if(prior){while(prior.w.tick<w.tick)step(prior.w);assert.equal(prior.w.tick,w.tick);assert.deepEqual(graph(w,clone,encode),graph(prior.w,old.clone,old.encode))}}
+ const checkpoints=()=>{if(prior){while(prior.w.tick<w.tick)step(prior.w);assert.equal(prior.w.tick,w.tick);sameGraphs(graph(w,clone,encode),graph(prior.w,old.clone,old.encode),true)}}
  checkpoints()
  // Genuine pickup never credits, including a saved in-flight cargo.
  run(w,()=>u.trade.load>0);const amount=u.trade.load
@@ -70,7 +78,7 @@ for(const seats of [2,4,12])for(const k of ['trade','cargo']){
   for(let i=0;i<5;i++)step(copy)
   assert.equal(copy.players[0].stock[2],stock+amount);assert.deepEqual(metric(copy),copy===legacy?undefined:expected(k,1,amount))
  }
- equalGraph(w,loaded);equalGraph(w,saved);equalGraph(w,legacy)
+ equalGraph(w,loaded);equalGraph(w,saved);equalGraph(w,legacy,!!old)
  if(prior){order(prior.w,prior.w.ids[prior.b.id],'delete');checkpoints()}
  // Replay the same late command from a pre-return checkpoint. Replaying
  // its original sequence must count the credit once, not twice.
