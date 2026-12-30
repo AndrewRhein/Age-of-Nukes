@@ -19,3 +19,9 @@ static func field_fill(enabled:bool)->Color:
 
 static func field_empty(enabled:bool)->Color:
  return EMPTY if enabled else Color("cb3b33")
+
+# Health bars follow the local selection, independent of owner or batching.
+# Crowd instancing changes how a mesh is drawn, not which selected unit is
+# inspectable. Hover-only units remain hidden by the caller's selection flag.
+static func should_draw_field_bar(selected:bool,_batched:bool)->bool:
+ return selected
