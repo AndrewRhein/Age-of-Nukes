@@ -26,6 +26,8 @@ import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
 import {earlyIslandFishing} from './civilian_early_fishing.mjs'
 import {civilianCargoPlanner} from './civilian_cargo_pair.mjs'
+import {capacity} from './gathering.mjs'
+import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -410,6 +412,24 @@ function electiveUpkeep(w,p,m,s,covered){
  ordered[slots[0]]=chosen
  return ordered
 }
+// A full raw load on a verified short return can finish unloading before
+// its first explicit, reachable queued market repair. Do not recruit a
+// second builder for that functioning noncritical market in this pulse.
+function queuedMarketRepairCoverage(w,p,m,workers,covered){
+ if(!localCivilianResearch(w,p)||!activeLocalPlaytestRoom(w.room)||w.room.civilianPlanner!==1||p.dead||p.forfeit||p.god||w.win!==-1)return
+ for(const u of workers){
+  const first=u.route?.[0],r=u.carry
+  if(u.i!==p.id||u.k!=='worker'||u.hp<=0||u.inside||u.job!=='return'||u.resource!==r||!Number.isInteger(r)||r<0||r>2||
+   u.cargo!==capacity(p)||u.braced||u.abilityOrder||u.defending||u.fled>w.tick||first?.repair!==true||!first.id)continue
+  const a=w.ids[first.id],d=w.ids[u.target],src=w.ids[u.source]
+  if(covered.has(first.id)||a?.k!=='market'||a.i!==p.id||!a.b||a.build||a.plan||a.ghost||a.hp<a.max*.5||a.hp>=a.max*.72||risky(m,a))continue
+  if(src?.k!=='supply'||src.r!==r||!d?.b||d.plan||d.ghost||!dropFor(u,d))continue
+  const gap=w.gap(u,d),path=u.path?.length
+  if(gap>REACH&&(gap>6||u.workLayout!==w.layout||u.routeId!==u.target||!path||path>6))continue
+  if(!access(w,u,d)||!access(w,u,a,buildDistance))continue
+  covered.add(a.id)
+ }
+}
 // Finish what was started and mend what was hit before anything new.
 export function upkeep(w,p,m,s){
  const local=localContinuity(w,p)
@@ -417,6 +437,7 @@ export function upkeep(w,p,m,s){
   ...u.job==='build'?[u.target,...u.follow||[],...u.route.flatMap(r=>r.id?[r.id]:r.sites||[])]:[],
   ...local?queuedCivilianSites(w,u):[]
  ]))
+ queuedMarketRepairCoverage(w,p,m,s.workers,covered)
  let jobs=0
  for(const started of [true,false])for(const a of started?electiveUpkeep(w,p,m,s,covered):s.sites){
   if(jobs>=3||covered.has(a.id)||a.ghost||Boolean(a.build)!==started||risky(m,a))continue
