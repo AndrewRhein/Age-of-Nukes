@@ -530,7 +530,10 @@ func receive(p):
   if not in_room() or shared_hero_draft.get("roomCode",str(lobby.room.code))!=str(lobby.room.code) or int(shared_hero_draft.get("seat",int(lobby.seat)))!=int(lobby.seat) or shared_hero_pending and (shared_hero_pending_scope.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_pending_scope.get("seat",-1))!=int(lobby.seat)):reset_shared_hero()
   # While a change of this player's own waits its turn, it stays on screen.
   if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
-  if old!=JSON.stringify(lobby) or not status.is_empty():status="";refresh_lobby()
+  if old!=JSON.stringify(lobby) or not status.is_empty() or p.has("readyInvalidated"):
+   status=str(p.get("readyInvalidated",""))
+   if in_room() and p.has("readyInvalidated"):shared_ready_notice={"roomCode":str(lobby.room.code),"seat":int(lobby.seat),"text":status}
+   refresh_lobby()
   send_pending()
  elif p.has("squadPreview"):
   if squad_drag and squad_drag.request and squad_drag.request==int(p.squadPreview):
@@ -2161,6 +2164,7 @@ var shared_hero_pending_scope={}
 var shared_hero_starting=false
 var shared_hero_notice=""
 var shared_hero_notice_until=0
+var shared_ready_notice={}
 const LocalPlaytestPanel=preload("res://local_playtest_panel.gd")
 var local_playtest_panel
 var local_playtest_entry:Button
@@ -2224,7 +2228,7 @@ func shared_hero_current_draft():
  if not shared_hero_room() or shared_hero_draft.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_draft.get("seat",-1))!=int(lobby.seat):return -1
  return int(shared_hero_draft.get("heroModel",-1))
 func reset_shared_hero():
- shared_hero_draft={};shared_hero_pending=false;shared_hero_pending_scope={};shared_hero_starting=false
+ shared_hero_draft={};shared_hero_pending=false;shared_hero_pending_scope={};shared_hero_starting=false;shared_ready_notice={}
  if page=="lobby" and is_instance_valid(hero_choice_modal):close_hero_choice()
 func hero_choice_setup_allowed():
  return local_playtest_setup_allowed() and local_playtest_rules.get("heroChoice",false) or shared_hero_setup_allowed()
@@ -3416,6 +3420,7 @@ func open_lobby():
  lobby_ui()
  request("list")
 func request(action,args={}):
+ if action=="ready" and args.get("ready",false):shared_ready_notice={}
  if busy:
   # Polls repeat on their own. Anything else waits its turn; a newer press of
   # the same button replaces an older one, and every message is kept.
@@ -3544,10 +3549,11 @@ func room_ui():
   menu_button("Start Game",size.x-286,by,270,52,request.bind("start"),"Starts for everyone, with the settings shown here.").disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
  else:
   var rdy=r.players[id].ready
-  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,request.bind("ready",{"ready":not rdy})).disabled=shared_hero_pending or shared_hero_starting
+  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,request.bind("ready",{"ready":not rdy}),"Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else "").disabled=shared_hero_pending or shared_hero_starting
  menu_button("Leave",size.x-446,by,150,52,leave_room)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
- var hint=status if status!="" else "Your room is open. Friends can join from the list or with the room code." if r.players.size()<2 else problem if problem!="" else "Waiting for everyone to be ready." if not room_ready() else "Everyone is ready." if id==0 else "Waiting for the host to start."
+ var reconfirm=shared_ready_notice.get("text","") if shared_ready_notice.get("roomCode","")==str(r.code) and int(shared_ready_notice.get("seat",-1))==id and not r.players[id].get("ready",false) else ""
+ var hint=status if status!="" else reconfirm if reconfirm!="" else "Your room is open. Friends can join from the list or with the room code." if r.players.size()<2 else problem if problem!="" else "Waiting for everyone to be ready." if not room_ready() else "Everyone is ready." if id==0 else "Waiting for the host to start."
  label(hint,26,by+12,size.x-646,28,15,GOLD)
 # One line of the room's conversation. A change of settings says who made it.
 func talk_line(entry):

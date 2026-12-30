@@ -1161,7 +1161,7 @@ if(only==='ordinary-willow-previous-build')await runCase('ordinary-willow-previo
   const older=await p.guest.ordinary('create',{...options,title:'Old ordinary QA',map:13});assert(older.lobby&&!older.error)
   assert.equal((await p.host.ordinary('list')).lobby.rooms.length,0)
   assert((await p.host.ordinary('join',{code:older.lobby.room.code})).error)
-  console.log('  Exact frozen ordinary 3111 and new 3120 reject each other before relay join, including old map0 and new map14')
+  console.log('  Exact frozen ordinary 3120 and new 3121 reject each other before relay join, including old map0 and new map14')
  }finally{await dispose(p)}
 })
 // Scenario map keys and immutable protocol tokens V1–V5 were not extended.

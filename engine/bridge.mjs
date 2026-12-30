@@ -94,7 +94,7 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026123120'
+const protocol='AoN2026123121'
 // Scenario rooms use their own immutable content title and protocol.
 const scenarioProtocol='AoN2026123112'
 const scenarioProtocolV2='AoN2026123113'
@@ -208,8 +208,25 @@ function stopScenario(message){
 // The relay authenticates an order's seat; chat display names do not.
 const SHARED_GATHER_MS=15000
 let sharedAgreement=null,sharedHeroDraft=null,sharedHeroLock=null,sharedHeroLockSerial=0
+let sharedReady=null,sharedReadySerial=0
 const sameVector=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i])
 const ownOpeningDraft=(r,id)=>sharedHeroDraft?.code===r.code&&sharedHeroDraft.seat===id&&knownOpeningChoice(sharedHeroDraft.heroModel)?sharedHeroDraft.heroModel:-1
+const READY_NOTICE='Settings changed. Ready again to confirm.'
+const READY_AGAIN='Ready setup changed. Recreate room and Ready again.'
+// This is a local acknowledgement of the exact relay Ready response, not a
+// chat claim and not persistent user preference. The authenticated seat's
+// opening order later carries it as a fail-closed proof.
+function readyContext(r,id,n=civ){
+ if(!activeSharedRules(r)||!Number.isInteger(id)||id<0||!Number.isInteger(n)||n<0||n>=nations.length||typeof r.setup!=='string'||typeof r.wireTitle!=='string')return null
+ return {code:r.code,title:r.wireTitle,seat:id,setup:r.setup,civ:n,...sharedOpeningHeroes(r)?{heroModel:ownOpeningDraft(r,id)}:{}}
+}
+const sameReady=(a,b)=>!!a&&!!b&&['code','title','seat','setup','civ','heroModel'].every(k=>a[k]===b[k])
+function openingReady(r,id){
+ const proof=id===0?readyContext(r,id):sharedReady
+ return proof&&proof.code===r.code&&proof.title===r.wireTitle&&proof.seat===id?{readySetup:proof.setup,readyCiv:proof.civ,...sharedOpeningHeroes(r)?{readyHero:proof.heroModel}:{}}:{}
+}
+function clearSharedReady(){sharedReady=null;sharedReadySerial++}
+
 function openingOutcome(r,world,id){
  if(!sharedOpeningHeroes(r)||!validOpeningVector(r.players,r.openingHeroChoices)||!Number.isInteger(id)||!r.players[id]||r.players[id].bot)return null
  const requested=r.openingHeroChoices[id],assigned=world.players[id].heroModel
@@ -217,7 +234,7 @@ function openingOutcome(r,world,id){
 }
 function stopShared(message){
  generation++;online=false;picking=false;catchup=0;w=room=tl=replay=null;sharedAgreement=null
- forget();send({error:message,sharedRoomError:true})
+ clearSharedReady();forget();send({error:message,sharedRoomError:true})
 }
 function beginShared(r,resume=false){
  const hero=sharedOpeningHeroes(r)
@@ -235,8 +252,12 @@ function recordShared(item,c){
   const n=Number(c.what),name=typeof c.name==='string'&&c.name.trim()?c.name.trim().slice(0,24):a.members[seat].name
   if(!Number.isInteger(n)||n<0||n>=nations.length)return
   if(a.hero&&(!knownOpeningChoice(c.heroModel)||Object.hasOwn(c,'seat'))){a.fault='A player sent an invalid authenticated opening hero identity.';return}
-  const old=a.picks.get(seat),value={civ:n,name,...a.hero?{heroModel:c.heroModel}:{}}
-  if(old&&(old.civ!==n||old.name!==name||a.hero&&old.heroModel!==value.heroModel)){a.fault='A player sent conflicting opening choices.';return}
+  const ready=lobby.parse(c.readySetup)
+  if(!ready||lobby.encode(ready)!==c.readySetup||ready.mode!==0||ready.sharedRules!==a.mask||!Number.isInteger(c.readyCiv)||c.readyCiv!==n||Object.hasOwn(c,'seat')||Object.hasOwn(c,'readySeat')||
+   (a.hero?!knownOpeningChoice(c.readyHero)||c.readyHero!==c.heroModel:Object.hasOwn(c,'readyHero'))){a.fault=READY_AGAIN+' No match was played.';return}
+
+  const old=a.picks.get(seat),value={civ:n,name,readySetup:c.readySetup,readyCiv:c.readyCiv,...a.hero?{heroModel:c.heroModel,readyHero:c.readyHero}:{}}
+  if(old&&(old.civ!==n||old.name!==name||old.readySetup!==value.readySetup||old.readyCiv!==value.readyCiv||a.hero&&(old.heroModel!==value.heroModel||old.readyHero!==value.readyHero))){a.fault='A player sent conflicting opening choices.';return}
   a.picks.set(seat,value)
  }
 }
@@ -252,6 +273,7 @@ function finishShared(){
  if(!setup||a.setups.size!==a.members.length||a.picks.size!==a.members.length||[...a.setups.values()].some(v=>v!==code)){
   stopShared('Not every player confirmed the identical shared room setup. No match was played.');return false
  }
+ if([...a.picks.values()].some(p=>p.readySetup!==code)){stopShared(READY_AGAIN+' No match was played.');return false}
  const players=lobby.roster(setup,a.members,nations)
  for(const [i,pick] of a.picks)Object.assign(players[i],{civ:pick.civ,name:pick.name})
  const vector=a.hero?players.map((p,i)=>p.bot?-1:a.picks.get(i)?.heroModel):null
@@ -367,10 +389,10 @@ function start(r,id=0,large=false,solo=false,resume=false){
  picking=false;picked=new Set();scenarioAgreements=new Set();scenarioFault=''
  if(online&&!resume&&!watch){
   picking=true
-  queue.push({kind:'pick',what:String(room.scenario?room.players[seat].civ:civ),name:nick,ids:[],x:0,y:0,target:0,...sharedOpeningHeroes(room)?{heroModel:ownOpeningDraft(room,seat)}:{}},
+  queue.push({kind:'pick',what:String(room.scenario?room.players[seat].civ:civ),name:nick,ids:[],x:0,y:0,target:0,...sharedOpeningHeroes(room)?{heroModel:ownOpeningDraft(room,seat)}:{},...activeSharedRules(room)?openingReady(room,seat):{}},
    {kind:'setup',what:room.scenario?scenarioAnnouncement(room.scenarioHash,room.scenario.version):room.setup,ids:[],x:0,y:0,target:0})
  }
- sharedHeroDraft=sharedHeroLock=null
+ sharedHeroDraft=sharedHeroLock=null;clearSharedReady()
  if(!catchup&&!picking){terrain();snapshot()}
  // The lobby says the match is starting while the nations come in.
  if(picking)send({starting:true,...activeSharedRules(room)?{sharedRules:sharedRuleReport(room)}:{}})
@@ -824,7 +846,7 @@ async function handle(m){
   return
  }
  if(m.op==='reset'){
-  sharedHeroDraft=sharedHeroLock=null
+  sharedHeroDraft=sharedHeroLock=null;clearSharedReady()
   if(room?.code&&!online)api('leave').catch(()=>{})
   if(online&&w?.win!==-1)forget()
   generation++;w=room=replay=tl=null;online=false;return
@@ -997,7 +1019,7 @@ async function handle(m){
   send({preview:b64(tiles),n,seed:room.seed,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases,...room.map===ALPINE_PASS?{cliffs:alpinePlan(room,bases,n).ridges}:{}})
  }else if(m.op==='room'){
   if(room?.scenarioLobby||room?.scenario)return send({error:'Use the fixed scenario lobby controls.'})
-  let gen=generation,heroLock=0
+  let gen=generation,heroLock=0,readyAttempt=null,readyNotice=''
   nick=m.name;civ=m.civ
   try{
    let opts={...m.args},action=m.action,peekTitle=null
@@ -1017,6 +1039,11 @@ async function handle(m){
    }
    if(activeSharedRules(room)&&action==='start'&&seat!==0)throw Error('Only the host can start a shared rules room.')
    if(activeSharedRules(room)&&action==='ready'&&typeof opts.ready!=='boolean')throw Error('Ready state must be true or false.')
+   if(activeSharedRules(room)&&action==='ready'&&seat>0){
+    clearSharedReady()
+    if(opts.ready){const proof=readyContext(room,seat);if(!proof)throw Error('Cannot confirm Ready without the exact shared setup and opening choice.');readyAttempt={serial:sharedReadySerial,proof}}
+   }
+
    // Lock the local draft during the authenticated Ready or Start request,
    // including the interval before its asynchronous relay response arrives.
    if(sharedOpeningHeroes(room)&&['ready','start'].includes(action)){
@@ -1047,12 +1074,31 @@ async function handle(m){
    if(v.room)v.room=decode(v.room,true)
    if(gen!==generation)return
    if(v.room?.start&&online&&w&&room?.code===v.room.code)return
-   if(v.room){if(sharedHeroDraft&&(sharedHeroDraft.code!==v.room.code||sharedHeroDraft.seat!==v.seat))sharedHeroDraft=null;if(sharedHeroLock&&(sharedHeroLock.code!==v.room.code||sharedHeroLock.seat!==v.seat))sharedHeroLock=null;room=v.room;seat=v.seat;if(room.start){
+   // Ready belongs to the exact setup and own opening choices actually
+   // acknowledged while still in the lobby. If another edit arrived while
+   // Ready was in flight, never bless the newer setup implicitly.
+   if(v.room&&!online&&activeSharedRules(v.room)&&Number.isInteger(v.seat)&&v.seat>0&&!v.room.start){
+    const context=readyContext(v.room,v.seat),member=v.room.players?.[v.seat]
+    if(readyAttempt&&readyAttempt.serial===sharedReadySerial&&member?.ready===true&&sameReady(readyAttempt.proof,context))sharedReady=readyAttempt.proof
+    if(member?.ready===true&&!sameReady(sharedReady,context)){
+     const identity={code:v.room.code,title:v.room.wireTitle,seat:v.seat}
+     clearSharedReady();readyNotice=READY_NOTICE
+     let undone=await api('ready',{code:identity.code,ready:false})
+     if(gen!==generation)return
+     if(!undone.room)undone=await api('poll',{code:identity.code})
+     if(gen!==generation)return
+     if(!undone.room||undone.room.code!==identity.code||undone.room.name!==identity.title||undone.seat!==identity.seat||!compatible(undone.room))throw Error('Shared room changed while clearing Ready. Rejoin and Ready again.')
+     v={...undone,room:decode(undone.room,true)}
+     if(!v.room.start&&v.room.players?.[v.seat]?.ready===true)throw Error('Could not clear stale Ready. Cancel Ready and try again.')
+    }else if(member?.ready!==true&&sharedReady)clearSharedReady()
+   }
+
+   if(v.room){if(sharedReady&&(sharedReady.code!==v.room.code||sharedReady.seat!==v.seat||!activeSharedRules(v.room)))clearSharedReady();if(sharedHeroDraft&&(sharedHeroDraft.code!==v.room.code||sharedHeroDraft.seat!==v.seat))sharedHeroDraft=null;if(sharedHeroLock&&(sharedHeroLock.code!==v.room.code||sharedHeroLock.seat!==v.seat))sharedHeroLock=null;room=v.room;seat=v.seat;if(room.start){
     // Computer players take their seats after the people who came.
     room.players=lobby.roster(room,room.players,nations)
     start(room,seat);return
    }}
-   send({lobby:v})
+   send({lobby:v,...readyNotice?{readyInvalidated:readyNotice}:{}})
    // The host keeps the current settings within the end of the conversation.
    if(v.room?.sync&&seat===0&&Date.now()-repeated>3000){repeated=Date.now();api('chat',{msg:v.room.sync}).catch(()=>{})}
   }catch(e){if(gen===generation)send({error:e.message})}
