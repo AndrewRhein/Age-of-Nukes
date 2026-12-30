@@ -10,13 +10,14 @@ import {createInterface} from 'node:readline'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {encode,parse,change} from '../engine/lobby.mjs'
 import {price} from '../engine/roster.mjs'
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 async function until(fn,label,ms=30000){const end=Date.now()+ms;do{const v=fn();if(v)return v;await wait(10)}while(Date.now()<end);throw Error('Timeout: '+label)}
 const options=(mask,map=12)=>({title:'Shared QA',map,size:0,mode:0,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,sharedRules:mask,seats:[{civ:0,color:0,team:1,bot:false},{civ:1,color:1,team:2,bot:false},{civ:2,color:2,team:3,bot:true},{civ:3,color:3,team:4,bot:true}]})
 function makeRelay(){
- const rooms=new Map();let serial=0,mode='',joinCalls=0
+ const rooms=new Map();let serial=0,mode='',joinCalls=0,gate=null
  const view=r=>({name:r.title,code:r.code,cap:r.cap,players:r.members.map((p,i)=>({name:p.name,civ:p.civ,ready:i===0||p.ready})),chat:r.chat.slice(-30),...r.start?{start:r.start,seed:301}:{}})
  const add=(r,seat,c,stamp=r.clock)=>{const seq=r.orders.length+1;r.orders.push({seq,nonce:seq,seat,stamp,data:JSON.stringify(c)})}
  function reply(b){
@@ -48,6 +49,13 @@ function makeRelay(){
    if(b.q?.length&&!r.batches.has(batch)){
     r.batches.add(batch)
     for(const input of b.q){const c=structuredClone(input)
+     if(seat===1&&c.kind==='pick'&&Object.hasOwn(c,'heroModel')){
+      if(mode==='hero-missing')delete c.heroModel
+      if(mode==='hero-wrong')c.heroModel=999
+      if(mode==='hero-forged')c.seat=0
+      if(mode==='hero-conflict'){add(r,seat,c);c.heroModel=c.heroModel===189?190:189;add(r,seat,c,r.start+1000);continue}
+      if(mode==='hero-late'){add(r,seat,c,r.start+16000);continue}
+     }
      if(seat===1&&c.kind==='setup'){
       if(mode==='omit')continue
       if(mode==='wrong-mask')c.what=encode({...parse(c.what),sharedRules:3})
@@ -61,11 +69,12 @@ function makeRelay(){
   }
   return {error:'Unexpected '+b.op}
  }
- const server=http(async(req,res)=>{let body='';for await(const c of req)body+=c;let data;try{data=reply(JSON.parse(body))}catch(e){data={error:e.message}};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}).listen(0,'127.0.0.1')
- return {server,rooms,get scene(){return [...rooms.values()][0]},get joins(){return joinCalls},set mode(v){mode=v},advance(ms){const r=this.scene;r.clock=Math.max(r.clock,r.start+ms)},close(){server.closeAllConnections();server.close()}}
+ const server=http(async(req,res)=>{let body='';for await(const c of req)body+=c;let data;try{const request=JSON.parse(body);data=reply(request);if(gate&&gate.op===request.op){const current=gate;gate=null;current.seen=true;await current.promise}}catch(e){data={error:e.message}};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}).listen(0,'127.0.0.1')
+ const api={server,rooms,get scene(){return [...rooms.values()][0]},get joins(){return joinCalls},set mode(v){mode=v},defer(op){let release;const value={op,seen:false,promise:new Promise(r=>release=r),release:()=>release()};gate=value;return value},advance(ms){const r=this.scene;r.clock=Math.max(r.clock,r.start+ms)},close(){server.closeAllConnections();server.close();relays.delete(api)}}
+ relays.add(api);return api
 }
 const scratch=mkdtempSync(join(tmpdir(),'shared-rules-peer-'))
-const clients=[];let serial=0
+const relays=new Set(),clients=[];let serial=0
 class Client{
  constructor(relay,name,civ,home){this.relay=relay;this.name=name;this.civ=civ;this.home=home||mkdtempSync(join(scratch,'client-'));this.messages=[];this.stderr='';clients.push(this)}
  async launch(digest=0){
@@ -78,11 +87,11 @@ class Client{
  }
  send(v){this.socket.write(JSON.stringify(v)+'\n')}
  find(fn,label,from=0,ms=30000){return until(()=>{const p=this.messages.slice(from).find(fn);if(p)return p;if(this.exited)throw Error(this.stderr||'Bridge exited');return null},this.name+' '+label,ms)}
- async room(action,args={}){const from=this.messages.length;this.send({op:'room',name:this.name,civ:this.civ,action,args});return this.find(p=>p.lobby||p.error||p.starting||p.init,action,from)}
+ async room(action,args={}){const from=this.messages.length;this.send({op:'room',name:this.name,civ:this.civ,action,args});return this.find(p=>p.lobby||p.error&&!p.sharedHeroDraft||p.starting||p.init,action,from)}
  async stop(){if(this.socket)this.socket.destroy();if(!this.exited&&this.child){this.child.kill();await until(()=>this.exited,'bridge exit',5000)}}
 }
 const last=(c,pred)=>c.messages.findLast(pred)
-async function opened(mask,map,mode='',digest=0){
+async function opened(mask,map,mode='',digest=0,heroChoices=null){
  const relay=makeRelay();await once(relay.server,'listening');relay.mode=mode
  const host=await new Client(relay,'Same',0).launch(digest),guest=await new Client(relay,'Same',1).launch(digest)
  const create=await host.room('create',options(mask,map));assert(create.lobby&&!create.error,create.error)
@@ -97,22 +106,33 @@ async function opened(mask,map,mode='',digest=0){
   assert.match((await guest.room('set',{base:parse(setup),options:parse(wrong)})).error,/fixed/)
   assert.match((await guest.room('start')).error,/host/)
  }
- assert((await guest.room('ready',{ready:true})).lobby)
- assert((await host.room('start')).starting);assert((await guest.room('poll')).starting)
+ const choose=async(client,seat,id,claimed=seat)=>{const from=client.messages.length;client.send({op:'shared_hero_choice',roomCode:code,seat:claimed,heroModel:id});return client.find(v=>v.sharedHeroDraft,'local opening draft',from)}
+ if(heroChoices){
+  assert(!(await choose(guest,1,heroChoices[1],0)).ok,'Guest cannot choose for host')
+  assert(!(await choose(guest,1,999)).ok,'Unknown stable identity rejected')
+  const [h,g]=await Promise.all([choose(host,0,heroChoices[0]),choose(guest,1,heroChoices[1])]);assert(h.ok&&g.ok);assert.equal(h.heroModel,heroChoices[0]);assert.equal(g.heroModel,heroChoices[1])
+  const hold=relay.defer('ready'),pending=guest.room('ready',{ready:true})
+  try{await until(()=>hold.seen,'Ready response held');assert(!(await choose(guest,1,heroChoices[1]===189?190:189)).ok,'Pending authenticated Ready locks draft immediately')}finally{hold.release()}
+  assert((await pending).lobby)
+  assert(!(await choose(guest,1,heroChoices[1]===189?190:189)).ok,'Guest must cancel ready before changing choice')
+ }else assert((await guest.room('ready',{ready:true})).lobby)
+ if(heroChoices){const hold=relay.defer('start'),pending=host.room('start');try{await until(()=>hold.seen,'Start response held');assert(!(await choose(host,0,heroChoices[0]===189?190:189)).ok,'Pending authenticated Start locks host draft immediately')}finally{hold.release()}assert((await pending).starting)}else assert((await host.room('start')).starting);assert((await guest.room('poll')).starting)
  await until(()=>relay.scene.orders.filter(o=>JSON.parse(o.data).kind==='pick').length>=2,'both opening picks')
  if(mode!=='omit')await until(()=>relay.scene.orders.filter(o=>JSON.parse(o.data).kind==='setup').length>=2,'both setup requests')
  return {relay,host,guest,code,setup}
 }
 async function cleanup(p){await Promise.all([p.host.stop(),p.guest.stop()]);p.relay.close()}
 const units=p=>p.units&&Array.isArray(p.units),field=(p,seat)=>p.units?.find(u=>u[1]==='field'&&u[2]===seat)
-try{
+export {opened,cleanup,Client,last,until,wait}
+export async function closeHarness(){await Promise.all(clients.map(c=>c.stop().catch(()=>{})));for(const relay of relays)relay.close();rmSync(scratch,{recursive:true,force:true})}
+if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href)try{
  const p=await opened(7,12,'',500)
  try{
   p.relay.advance(10000);await wait(400)
   assert(!last(p.host,v=>v.init||v.digest||v.units)&&!last(p.guest,v=>v.init||v.digest||v.units),'No world output before authenticated agreement window closes')
   p.relay.advance(15100)
   const [hi,gi]=await Promise.all([p.host.find(v=>v.init,'host init'),p.guest.find(v=>v.init,'guest init')])
-  assert.deepEqual(hi.sharedRules,{version:1,mask:7});assert.deepEqual(gi.sharedRules,hi.sharedRules);assert.equal(hi.seat,0);assert.equal(gi.seat,1);assert.equal(hi.map,12);assert.deepEqual(hi.terrain,gi.terrain)
+  assert.deepEqual(hi.sharedRules,{version:2,mask:7});assert.deepEqual(gi.sharedRules,hi.sharedRules);assert.equal(hi.seat,0);assert.equal(gi.seat,1);assert.equal(hi.map,12);assert.deepEqual(hi.terrain,gi.terrain)
   const [h,g]=await Promise.all([p.host.find(v=>units(v)&&field(v,0)&&field(v,1),'host field snapshot'),p.guest.find(v=>units(v)&&field(v,0)&&field(v,1),'guest field snapshot')])
   assert.equal(field(h,0)[34].field.capacity,300);assert.equal(field(g,1)[34].field.capacity,300);assert.equal(field(h,1)[34],null);assert.equal(field(g,0)[34],null)
   // Both independent peers use real placement/ordinary paid field commands.
@@ -163,7 +183,7 @@ try{
   // Save on the normal stable mark; reopen the same authenticated guest.
   p.relay.advance(23000)
   await until(()=>existsSync(join(p.guest.home,'match.json')),'ordinary persisted shared save',40000)
-  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,1);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2026123100')
+  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2026123101')
   const home=p.guest.home;await p.guest.stop();p.guest=await new Client(p.relay,'Same',1,home).launch(500)
   p.guest.send({op:'rejoin',name:'Same'})
   const resumed=await p.guest.find(v=>v.init,'verified shared rejoin',0,35000)
@@ -199,4 +219,4 @@ try{
   console.log('Pass: ordinary default Willow map no shared marker and same tick80')
  }finally{await cleanup(p)}}
  console.log('Pass: actual independent ordinary shared peers, immutable room authority, rule agreement, civilian transactions, owner privacy, disk rejoin, failure closed, default Willow compatibility')
-}finally{await Promise.all(clients.map(c=>c.stop().catch(()=>{})));rmSync(scratch,{recursive:true,force:true})}
+}finally{await closeHarness()}

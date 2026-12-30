@@ -113,12 +113,12 @@ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
  assert.equal(a.land[y*n+x],a.land[x*n+n-1-y],'quarter-symmetric terrain')
  assert.equal(a.block[y*n+x]===-1,a.block[x*n+n-1-y]===-1,'quarter-symmetric cliff cells')
 }
-const combinations=BigInt(biomes.length)*6n*7n*3n*4n*4n*BigInt(POPS.length)*BigInt(VICTORIES.length)*BigInt(MINUTES.length)*3n*2n*2n*12n*8n
-assert.equal(combinations,8360755200n);assert.equal(Number(combinations),roomCodeInfo.optionCount);assert(combinations<62n**6n)
-assert.equal(roomCodeInfo.headerDigits,7);assert.equal(roomCodeInfo.ruleDigit,9)
+const combinations=BigInt(biomes.length)*6n*7n*3n*4n*4n*BigInt(POPS.length)*BigInt(VICTORIES.length)*BigInt(MINUTES.length)*3n*2n*2n*12n*16n
+assert.equal(combinations,16721510400n);assert.equal(Number(combinations),roomCodeInfo.optionCount);assert(combinations<62n**6n)
+assert.equal(roomCodeInfo.headerDigits,7);assert.equal(roomCodeInfo.ruleDigit,10)
 for(let count=2;count<=12;count++){
  const setup={map,size:5,mode:9,level:2,resources:3,era:3,pop:2000,victory:'prosperity',minutes:90,reveal:2,speed:2,cheats:true,seats:Array.from({length:count},(_,i)=>({civ:i%4,team:6,color:11-i,bot:false}))}
- const code=encode(setup);assert.equal(code[0],'9');assert.deepEqual(parse(code),setup)
+ const code=encode(setup);assert.equal(code[0],'A');assert.deepEqual(parse(code),setup)
  assert.equal(decode('7'+code.slice(1)),null);assert.equal(code.length,12+roomCodeInfo.seatWidths[count])
 }
 console.log('Pass: quarter-symmetric seeded terrain and cliffs, 15-map header '+combinations+' < '+62n**6n+', 2–12-seat roundtrips')

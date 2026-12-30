@@ -10,7 +10,7 @@ const OPTIONS=[
 var g
 var shared_mode=0 # 0 local, 1 pre-host, 2 read-only joined room
 var shared_mask=0
-const SHARED_BITS={"finiteFarms":1,"unifiedRoads":2,"civilianPlanner":4}
+const SHARED_BITS={"finiteFarms":1,"unifiedRoads":2,"civilianPlanner":4,"heroChoice":8}
 var shell:ColorRect
 var panel:PanelContainer
 var checks={}
@@ -51,12 +51,14 @@ func _ready():
  for item in OPTIONS:
   if shared_mode!=0 and not SHARED_BITS.has(item[0]):continue
   var check=CheckButton.new()
-  check.text=item[1];check.tooltip_text=item[2];check.button_pressed=g.local_playtest_rules.get(item[0],false) if shared_mode==0 else bool(shared_mask&int(SHARED_BITS[item[0]]))
+  var title_text="Choose starting hero identity" if shared_mode!=0 and item[0]=="heroChoice" else item[1]
+  var detail_text="Each human picks before Ready; duplicate requests resolve by seat order." if shared_mode!=0 and item[0]=="heroChoice" else item[2]
+  check.text=title_text;check.tooltip_text=detail_text;check.button_pressed=g.local_playtest_rules.get(item[0],false) if shared_mode==0 else bool(shared_mask&int(SHARED_BITS[item[0]]))
   check.disabled=shared_mode==2
   check.custom_minimum_size.y=34
   checks[item[0]]=check
   body.add_child(check)
-  var line=Label.new();line.text=item[2];line.add_theme_font_size_override("font_size",13)
+  var line=Label.new();line.text=detail_text;line.add_theme_font_size_override("font_size",13)
   body.add_child(line)
  var spacer=Control.new();spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(spacer)
  var actions=HBoxContainer.new()

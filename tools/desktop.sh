@@ -26,6 +26,8 @@ node tools/civilians_test.mjs
 node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
 90 node tools/shared_rules_test.mjs | ^Pass: | no errors
+90 node tools/shared_opening_hero_test.mjs | ^Pass: | no errors
+240 node tools/shared_opening_hero_peer_test.mjs | ^Pass: | no errors
 240 node tools/shared_rules_peer_test.mjs | ^Pass: | no errors
 node tools/ai_civilian_nearest_transfer_test.mjs
 90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
@@ -285,6 +287,7 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless --script tools/guide_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_rules_native_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/shared_opening_hero_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/hero_choice_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/tech_preview_test.gd | ^Pass: | no errors

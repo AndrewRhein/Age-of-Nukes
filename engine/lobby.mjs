@@ -27,8 +27,8 @@ const BASE=BigInt(DIGITS.length)
 const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=7,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
- ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS],['sharedRules',8]]
-// The bridge version identifies the full underlying build. Rule 9 includes Willow Marsh and immutable shared civilian options; it retains
+ ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS],['sharedRules',16]]
+// The bridge version identifies the full underlying build. Rule A includes Willow Marsh and immutable shared civilian and opening identity options; it retains
 // six base62 option digits after the explicit leading format digit.
 // Older decoders reject the leading rule digit even if the code length fits.
 const FORMAT=0n
@@ -69,7 +69,7 @@ export function normalize(o){
 // the relay's fixed title budget; assert the whole schema fits, not just
 // the specific options somebody happened to choose.
 const RULE_DIGIT=BASE**BigInt(HEAD-1)
-const BUILD_RULES=9n
+const BUILD_RULES=10n
 const OPTION_COUNT=FIELDS.reduce((n,[,size])=>n*BigInt(size),1n)
 if(OPTION_COUNT>RULE_DIGIT)throw RangeError('Room option schema exceeds the header')
 export const roomCodeInfo=Object.freeze({

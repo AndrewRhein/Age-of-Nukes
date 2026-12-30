@@ -5,6 +5,7 @@ class LobbyArt:
  var textures={}
  var base_palette=[]
  var roster=[]
+ var presidents=[]
  var mapn=0
  var outlines=null
  var objs={}
@@ -13,6 +14,7 @@ class LobbyArt:
  var resets=0
  func _init(db):
   for color in db.colors:base_palette.append(Color(color))
+  presidents=db.catalog.president.skins
  func reset():resets+=1;objs.clear()
  func battlefield(packet,_surface,_atmosphere):
   mapn=int(packet.n);roster=packet.players
@@ -75,7 +77,7 @@ func run():
  await activate(host)
  await button_click(named(host,"Host a Game"))
  var legacy=host.local_playtest_panel
- check(is_instance_valid(legacy) and legacy.checks.size()==3 and legacy.checks.values().all(func(n):return not n.button_pressed),"Actual default rules unchecked before host")
+ check(is_instance_valid(legacy) and legacy.checks.size()==4 and legacy.checks.values().all(func(n):return not n.button_pressed),"Actual default rules unchecked before host")
  if not is_instance_valid(legacy):await clean_up();quit(1);return
  await button_click(legacy.apply_button)
  if not await until(func():return host.in_room() and not host.busy,"actual default room creation"):await clean_up();quit(1);return
@@ -93,14 +95,14 @@ func run():
   var panel=host.local_playtest_panel
   check(is_instance_valid(panel) and panel.shared_mode==1,"Actual Host button opens shared rule selector")
   if not is_instance_valid(panel):continue
-  bounds(panel,viewport);check(panel.checks.size()==3 and not panel.checks.has("heroChoice"),"No local hero identity in ordinary shared rules")
+  bounds(panel,viewport);check(panel.checks.size()==4 and panel.checks.has("heroChoice"),"Four shared opening/civilian choices")
   check(panel.checks.values().all(func(n):return not n.button_pressed),"New host begins with legacy shared rules off")
-  await button_click(panel.enable_button);check(panel.checks.values().all(func(n):return n.button_pressed),"Enable all three")
+  await button_click(panel.enable_button);check(panel.checks.values().all(func(n):return n.button_pressed),"Enable all four")
   await button_click(panel.cancel_button)
   check(not is_instance_valid(host.local_playtest_panel) and host.profile==profile and host.sent.size()==before,"Cancel sent a create request or changed profile")
  await activate(host)
  await button_click(named(host,"Host a Game"));var panel=host.local_playtest_panel
- await button_click(panel.enable_button);await button_click(panel.apply_button)
+ await button_click(panel.enable_button);await button_click(panel.checks.heroChoice);await button_click(panel.apply_button)
  if not await until(func():return host.in_room() and not host.busy,"actual shared room creation"):await clean_up();quit(1);return
  check(int(host.lobby.room.options.sharedRules)==7 and int(host.lobby.room.options.mode)==0,"Authoritative host shared vector")
  var create=host.sent.filter(func(p):return p.get("op","")=="room" and p.get("action","")=="create" and p.args.has("sharedRules"))
@@ -114,10 +116,10 @@ func run():
  for g in [host,guest]:
   for viewport in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
    await activate(g,viewport);var before=g.sent.size()
-   await button_click(named(g,"Rules 3/3"));panel=g.local_playtest_panel
+   await button_click(named(g,"Rules 3/4"));panel=g.local_playtest_panel
    check(is_instance_valid(panel) and panel.shared_mode==2,"Actual joined rules are inspectable")
    if not is_instance_valid(panel):continue
-   bounds(panel,viewport);check(panel.checks.values().all(func(n):return n.button_pressed and n.disabled),"Guest and host cannot alter confirmed rules")
+   bounds(panel,viewport);check(panel.checks.values().all(func(n):return n.disabled) and not panel.checks.heroChoice.button_pressed and panel.checks.values().filter(func(n):return n.button_pressed).size()==3,"Guest and host cannot alter confirmed rules")
    check(not panel.apply_button.visible and not panel.enable_button.visible and not panel.reset_button.visible,"Read-only panel exposes no apply action")
    await button_click(panel.cancel_button);check(g.sent.size()==before,"Reading confirmed rules sent no order")
  await activate(guest);await button_click(named(guest,"Ready Up"))
@@ -130,11 +132,11 @@ func run():
  await until(func():return guest.received.any(func(p):return p.get("starting",false)),"actual guest opening agreement")
  check(host.page=="lobby" and guest.page=="lobby" and host.status.contains("confirming shared rules") and guest.status.contains("confirming shared rules"),"No premature gameplay or misleading status")
  if not await until(func():return host.page=="game" and guest.page=="game","actual agreed shared native start",40.):await clean_up();quit(1);return
- check(host.session.get("sharedRules",{})==guest.session.get("sharedRules",{}) and int(host.session.sharedRules.mask)==7 and int(host.session.sharedRules.version)==1,"Confirmed shared init identical")
+ check(host.session.get("sharedRules",{})==guest.session.get("sharedRules",{}) and int(host.session.sharedRules.mask)==7 and int(host.session.sharedRules.version)==2,"Confirmed shared init identical")
  check(host.session.terrain==guest.session.terrain and int(host.session.map)==14,"Both native clients received real Willow terrain")
  check(host.unified_roads() and guest.unified_roads() and not host.hero_choice_active() and not guest.hero_choice_active(),"Confirmed shared road mode for both humans, hero remains local")
  var valid=guest.session.duplicate(true)
- for malformed in [{"version":2,"mask":7},{"version":1,"mask":8},{"version":1,"mask":2.5},{"version":1,"mask":"7"}]:
+ for malformed in [{"version":3,"mask":7},{"version":1,"mask":8},{"version":2,"mask":2.5},{"version":2,"mask":"7"}]:
   guest.session.sharedRules=malformed;check(not guest.unified_roads(),"Malformed shared native session fails closed")
  guest.session=valid.duplicate(true);guest.session.online=1;check(not guest.unified_roads(),"Nonboolean online marker fails closed")
  guest.session=valid

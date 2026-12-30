@@ -140,7 +140,7 @@ func test():
  await press(find(Button,"Host a Game"))
  var rules=game.local_playtest_panel
  if not check(is_instance_valid(rules) and rules.shared_mode==1 and not game.opening and game.pending.is_empty(),"Host first opens rule selection without requesting a room"):return
- if not check(rules.checks.size()==3 and rules.checks.values().all(func(n):return not n.button_pressed),"Shared host options begin with exact legacy defaults"):return
+ if not check(rules.checks.size()==4 and rules.checks.values().all(func(n):return not n.button_pressed),"Shared host options begin with exact legacy defaults"):return
  await press(rules.enable_button)
  await press(rules.cancel_button)
  if not check(not is_instance_valid(game.local_playtest_panel) and not game.opening and game.pending.is_empty(),"Cancel creates no room and sends no request"):return

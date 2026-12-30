@@ -464,6 +464,15 @@ func observe_prophet_events(events):
 
 func receive(p):
  frame_packets+=1
+ if p.get("sharedHeroDraft",false):
+  if not shared_hero_pending or p.get("roomCode","")!=shared_hero_pending_scope.get("roomCode","") or int(p.get("seat",-1))!=int(shared_hero_pending_scope.get("seat",-1)):return
+  shared_hero_pending=false;shared_hero_pending_scope={}
+  if not in_room():return
+  if p.get("ok",false) and p.get("roomCode","")==str(lobby.room.code) and int(p.get("seat",-1))==int(lobby.seat):
+   var raw=p.get("heroModel",-2)
+   if (raw is int or raw is float) and float(raw)==float(int(raw)) and (int(raw)==-1 or not hero_choice_model(int(raw)).is_empty()):shared_hero_draft={"roomCode":str(lobby.room.code),"seat":int(lobby.seat),"heroModel":int(raw)}
+  elif not p.get("ok",false):status=str(p.get("error","Opening identity was not accepted."))
+  refresh_lobby();return
  if p.has("scenario_result"):
   if is_instance_valid(scenario_editor):scenario_editor.receive(p)
   return
@@ -485,6 +494,7 @@ func receive(p):
   hud.queue_redraw()
   return
  if p.has("starting"):
+  shared_hero_starting=true;close_hero_choice()
   # Everyone's nation and name are on their way before the first tick.
   status="Starting the match   ·   confirming shared rules with every player" if p.has("sharedRules") else "Starting the match   ·   gathering every nation"
   if page=="lobby":refresh_lobby()
@@ -496,7 +506,7 @@ func receive(p):
   elif page=="home":home()
   return
  if p.get("sharedRoomError",false):
-  lobby={};pending=[];opening=false;busy=false;status=p.error;page="lobby";lobby_ui();return
+  lobby={};pending=[];opening=false;busy=false;reset_shared_hero();status=p.error;page="lobby";lobby_ui();return
  if p.has("error"):
   busy=false
   status=p.error
@@ -517,6 +527,7 @@ func receive(p):
    preview_key=""
   var old=JSON.stringify(lobby)
   lobby=p.lobby
+  if not in_room() or shared_hero_draft.get("roomCode",str(lobby.room.code))!=str(lobby.room.code) or int(shared_hero_draft.get("seat",int(lobby.seat)))!=int(lobby.seat) or shared_hero_pending and (shared_hero_pending_scope.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_pending_scope.get("seat",-1))!=int(lobby.seat)):reset_shared_hero()
   # While a change of this player's own waits its turn, it stays on screen.
   if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
   if old!=JSON.stringify(lobby) or not status.is_empty():status="";refresh_lobby()
@@ -556,6 +567,13 @@ func receive(p):
   prophet_seen.clear()
   park_scenario_playtest(p)
   session=p
+  shared_hero_notice="";shared_hero_notice_until=0
+  var outcome=p.get("heroOpeningOutcome",{})
+  if outcome is Dictionary and outcome.has("assigned") and outcome.has("reason") and (outcome.assigned is int or outcome.assigned is float) and float(outcome.assigned)==float(int(outcome.assigned)):
+   var model=hero_choice_model(int(outcome.assigned))
+   if not model.is_empty():
+    shared_hero_notice="Starting hero: "+str(model.name)+( " · duplicate request resolved by seat order" if outcome.reason=="duplicate" else " · seeded draw" if outcome.reason=="random" else " · your choice confirmed")
+    shared_hero_notice_until=Time.get_ticks_msec()+10000
   render_benchmark.reset()
   benchmark_last_frame_usec=0
   desk.reset()
@@ -643,6 +661,7 @@ func receive(p):
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
   state=p
+  if state.get("note","")=="" and not shared_hero_notice.is_empty() and Time.get_ticks_msec()<shared_hero_notice_until:state.note=shared_hero_notice
   if p.has("surgeEvents") or p.has("surgeReactions") or surge_packet_active:
    vis.observe_surge(p.get("surgeEvents",[]),p.get("surgeReactions",[]),p.has("correction"))
    surge_packet_active=p.has("surgeEvents") or p.has("surgeReactions")
@@ -1311,7 +1330,7 @@ func _process(dt):
 
 func clear():
  if is_instance_valid(local_playtest_panel) and (page not in ["setup","lobby"] or page=="setup" and local_playtest_panel.shared_mode!=0 or page=="lobby" and (local_playtest_panel.shared_mode==0 or local_playtest_panel.shared_mode==1 and in_room() or local_playtest_panel.shared_mode==2 and not in_room())):close_local_playtest_panel()
- if is_instance_valid(hero_choice_modal) and page not in ["setup","game"]:close_hero_choice()
+ if is_instance_valid(hero_choice_modal) and page not in ["setup","game"] and not shared_hero_setup_allowed():close_hero_choice()
  benchmark_controls.clear()
  for node in ui.get_children():
   ui.remove_child(node)
@@ -1872,6 +1891,7 @@ func restore_scenario_playtest():
  hud.queue_redraw()
 
 func home():
+ reset_shared_hero()
  reset_local_playtest_rules()
  close_hero_choice()
  battle_flights.reset()
@@ -2134,6 +2154,13 @@ const HeroChoice=preload("res://hero_choice.gd")
 var hero_choice_modal
 var starting_hero_choice=-1
 var hero_choice_entry:Button
+var shared_hero_entry:Button
+var shared_hero_draft={}
+var shared_hero_pending=false
+var shared_hero_pending_scope={}
+var shared_hero_starting=false
+var shared_hero_notice=""
+var shared_hero_notice_until=0
 const LocalPlaytestPanel=preload("res://local_playtest_panel.gd")
 var local_playtest_panel
 var local_playtest_entry:Button
@@ -2156,7 +2183,7 @@ func open_local_playtest_panel():
  add_child(local_playtest_panel)
 
 func open_shared_rules(readonly=false):
- if page!="lobby" or in_room()!=readonly or is_instance_valid(local_playtest_panel) or is_instance_valid(guide) or opening:return
+ if page!="lobby" or in_room()!=readonly or is_instance_valid(local_playtest_panel) or is_instance_valid(hero_choice_modal) or is_instance_valid(guide) or opening:return
  local_playtest_panel=LocalPlaytestPanel.new(self,2 if readonly else 1,int(table.get("sharedRules",0)) if readonly else 0)
  add_child(local_playtest_panel)
 
@@ -2185,8 +2212,22 @@ func local_playtest_packet():
  if packet.get("heroChoice",false) and starting_hero_choice>=0 and not hero_choice_model(starting_hero_choice).is_empty():packet.startingHero=starting_hero_choice
  return packet if packet.size()>1 else {}
 
+func shared_hero_room():
+ if not in_room():return false
+ var version=lobby.room.get("sharedRulesVersion",0);var mask=lobby.room.options.get("sharedRules",0)
+ return (version is int or version is float) and float(version)==2. and (mask is int or mask is float) and float(mask)==float(int(mask)) and int(mask)>=8 and int(mask)<=15 and int(lobby.room.options.get("mode",-1))==0
+func shared_hero_setup_allowed():
+ if not shared_hero_room() or shared_hero_pending or shared_hero_starting:return false
+ var id=int(lobby.seat);var players=lobby.room.get("players",[])
+ return id>=0 and id<players.size() and (id==0 or not players[id].get("ready",false))
+func shared_hero_current_draft():
+ if not shared_hero_room() or shared_hero_draft.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_draft.get("seat",-1))!=int(lobby.seat):return -1
+ return int(shared_hero_draft.get("heroModel",-1))
+func reset_shared_hero():
+ shared_hero_draft={};shared_hero_pending=false;shared_hero_pending_scope={};shared_hero_starting=false
+ if page=="lobby" and is_instance_valid(hero_choice_modal):close_hero_choice()
 func hero_choice_setup_allowed():
- return local_playtest_setup_allowed() and local_playtest_rules.get("heroChoice",false)
+ return local_playtest_setup_allowed() and local_playtest_rules.get("heroChoice",false) or shared_hero_setup_allowed()
 
 func local_rule_active(key:String):
  if page!="game":return false
@@ -2208,7 +2249,7 @@ func shared_rule_active(bit:int):
  var init_flag=session.get("init",false)
  if not init_flag is bool or not init_flag or not report is Dictionary:return false
  var version=report.get("version",0);var mask=report.get("mask",0);var seat_number=session.get("seat",-1)
- if not (version is int or version is float) or float(version)!=1. or not (mask is int or mask is float) or float(mask)!=float(int(mask)) or int(mask)<1 or int(mask)>7:return false
+ if not (version is int or version is float) or float(version) not in [1.,2.] or not (mask is int or mask is float) or float(mask)!=float(int(mask)) or int(mask)<1 or int(mask)>(7 if float(version)==1. else 15):return false
  var players=session.get("players",[])
  if not players is Array:return false
  if not (seat_number is int or seat_number is float) or float(seat_number)!=float(int(seat_number)) or int(seat_number)<0 or int(seat_number)>=players.size():return false
@@ -2237,7 +2278,7 @@ func open_hero_choice(replacement=false):
  if is_instance_valid(hero_choice_modal) or is_instance_valid(local_playtest_panel) or is_instance_valid(guide):return
  if replacement and (not hero_choice_active() or state.get("dead",false) or state.get("win",-1)!=-1) or not replacement and not hero_choice_setup_allowed():return
  if replacement:squad_drag={}
- hero_choice_modal=HeroChoice.new(self,replacement,hero_choice_current() if replacement else starting_hero_choice)
+ hero_choice_modal=HeroChoice.new(self,replacement,hero_choice_current() if replacement else shared_hero_current_draft() if in_room() else starting_hero_choice)
  add_child(hero_choice_modal)
 
 func close_hero_choice():
@@ -2246,9 +2287,15 @@ func close_hero_choice():
   hero_choice_modal.queue_free()
  hero_choice_modal=null
  if page=="setup" and is_instance_valid(hero_choice_entry) and hero_choice_entry.is_inside_tree():hero_choice_entry.grab_focus()
+ if page=="lobby" and is_instance_valid(shared_hero_entry) and shared_hero_entry.is_visible_in_tree() and not shared_hero_entry.disabled:shared_hero_entry.grab_focus()
 
 func apply_starting_hero_choice(id:int):
  if not hero_choice_setup_allowed() or id!=-1 and hero_choice_model(id).is_empty():return
+ if shared_hero_setup_allowed():
+  shared_hero_pending=true
+  shared_hero_pending_scope={"roomCode":str(lobby.room.code),"seat":int(lobby.seat)}
+  send({"op":"shared_hero_choice","roomCode":shared_hero_pending_scope.roomCode,"seat":shared_hero_pending_scope.seat,"heroModel":id})
+  refresh_lobby();return
  starting_hero_choice=id
  setup_ui()
  if is_instance_valid(hero_choice_entry):hero_choice_entry.grab_focus()
@@ -2674,13 +2721,19 @@ func settings_panel():
   tick.toggled.connect(func(on):set_rule("cheats",on))
  var shown_map=0 if fixed_map else int(now.map)
  var handicap_available=local_handicap_control()
- heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32-(106 if handicap_available or in_room() else 0),20)
+ heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32-(228 if shared_hero_room() else 106 if handicap_available or in_room() else 0),20)
  if in_room():
   var mask=int(now.get("sharedRules",0))
-  var count=int(bool(mask&1))+int(bool(mask&2))+int(bool(mask&4))
-  shared_rules_entry=button("Rules %d/3"%count,r.end.x-108,r.position.y+4,92,26,open_shared_rules.bind(true),count>0)
+  var count=int(bool(mask&1))+int(bool(mask&2))+int(bool(mask&4))+int(bool(mask&8))
+  shared_rules_entry=button("Rules %d/4"%count,r.end.x-108,r.position.y+4,92,26,open_shared_rules.bind(true),count>0)
   shared_rules_entry.focus_mode=Control.FOCUS_ALL
   shared_rules_entry.tooltip_text="Read the room-wide optional rules. Fixed at hosting."
+  if shared_hero_room():
+   var model=hero_choice_model(shared_hero_current_draft())
+   shared_hero_entry=button("Choose hero",r.end.x-226,r.position.y+4,112,26,open_hero_choice)
+   shared_hero_entry.focus_mode=Control.FOCUS_ALL
+   shared_hero_entry.disabled=not shared_hero_setup_allowed()
+   shared_hero_entry.tooltip_text="Starting request: "+str(model.get("name","Random"))+" · confirmed when all seats agree. Duplicate requests resolve by seat order."
  if handicap_available:
   var active=advanced_override_count()
   var b=button("Advanced +%d"%active if active else "Advanced…",r.end.x-112,r.position.y+4,96,26,open_handicaps,active>0)
@@ -3349,6 +3402,7 @@ func launch_demo(k,amount,release=true):
 
 # ---------------------------------------------------------------- multiplayer
 func open_lobby():
+ reset_shared_hero()
  close_local_playtest_panel()
  page="lobby"
  lobby={}
@@ -3487,10 +3541,10 @@ func room_ui():
  var by=size.y-LOBBY_BOTTOM+11
  var problem=setup_problem()
  if id==0:
-  menu_button("Start Game",size.x-286,by,270,52,request.bind("start"),"Starts for everyone, with the settings shown here.").disabled=not room_ready() or problem!=""
+  menu_button("Start Game",size.x-286,by,270,52,request.bind("start"),"Starts for everyone, with the settings shown here.").disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
  else:
   var rdy=r.players[id].ready
-  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,request.bind("ready",{"ready":not rdy}))
+  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,request.bind("ready",{"ready":not rdy})).disabled=shared_hero_pending or shared_hero_starting
  menu_button("Leave",size.x-446,by,150,52,leave_room)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
  var hint=status if status!="" else "Your room is open. Friends can join from the list or with the room code." if r.players.size()<2 else problem if problem!="" else "Waiting for everyone to be ready." if not room_ready() else "Everyone is ready." if id==0 else "Waiting for the host to start."

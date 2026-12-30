@@ -56,7 +56,7 @@ func _ready():
  heading.add_theme_color_override("font_color",Color("ebd39a"))
  v.add_child(heading)
  var sub=Label.new()
- sub.text="Choose an available portrait. Normal recruitment cost and queue still apply." if replacement else "Random keeps the normal seeded deal. Your choice changes identity only."
+ sub.text="Choose an available portrait. Normal recruitment cost and queue still apply." if replacement else "Shared opening · duplicate choices go to the lowest seat; others keep a seeded draw." if g.in_room() else "Random keeps the normal seeded deal. Your choice changes identity only."
  sub.add_theme_font_size_override("font_size",15)
  v.add_child(sub)
  search=LineEdit.new()
@@ -167,7 +167,7 @@ func detail():
  var chosen=model(picked)
  portrait.texture=icon(picked) if visible_row else null
  identity.text=("Random" if picked==RANDOM else str(chosen.get("name",""))) if visible_row else "Select a hero"
- availability.text="The match seed draws unique identities." if visible_row and picked==RANDOM else ("Available · appearance only" if visible_row else "Choose an available row. Your current selection is not visible in this search.")
+ availability.text="The match seed draws unique identities." if visible_row and picked==RANDOM else ("Requested identity · resolved when every seat confirms" if visible_row and not replacement and g.in_room() else "Available · appearance only" if visible_row else "Choose an available row. Your current selection is not visible in this search.")
  apply_button.disabled=not visible_row or (replacement and not g.hero_choice_available(picked))
 
 func confirm():
