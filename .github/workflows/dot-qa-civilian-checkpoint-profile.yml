@@ -1,0 +1,78 @@
+name: Read-only peaceful checkpoint and save CPU profile
+on:
+  push:
+    branches: [dot/qa-civilian-checkpoint-profile-20261230]
+permissions:
+  contents: read
+jobs:
+  peaceful-checkpoint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 942f7f77ea6ec06894fd5b4eb434689e64cbb941
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and current bridge checkpoint cadence
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          test "$(git rev-parse HEAD^{tree})" = '26e4800b9a68d32bc86c0652b075dc7f8e92d039'
+          test "$(node --version)" = 'v22.17.0'
+          git hash-object engine/clone.mjs engine/save.mjs engine/timeline.mjs engine/bridge.mjs
+          grep -nF 'marks.push({tick:w.tick,world:clone(w)})' engine/bridge.mjs
+          grep -nF 'encodeMatch(mark.world)' engine/bridge.mjs
+          grep -nF 'w.tick%300===0' engine/bridge.mjs
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Actual generated peaceful World clone and disk encode/decode read-only isolated CPU profile
+        env:
+          CIVS: none
+        run: |
+          node --input-type=module <<'JS'
+          import {World} from './engine/sim.mjs'
+          import {clone} from './engine/clone.mjs'
+          import {encode,decode} from './engine/save.mjs'
+          import {Results} from './engine/results.mjs'
+          import {isDeepStrictEqual} from 'node:util'
+          import {deserialize} from 'node:v8'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          const stat=v=>{
+           const a=[...v].sort((a,b)=>a-b),n=a.length
+           const rnd=x=>+x.toFixed(3)
+           return {p50:rnd((a[(n-1)>>1]+a[n>>1])/2),p95:rnd(a[Math.ceil(n*.95)-1]),max:rnd(a.at(-1))}
+          }
+          const measure=f=>{let c=process.cpuUsage(),t=performance.now();let result=f();let e=performance.now()-t;c=process.cpuUsage(c);return {result,cpu:(c.user+c.system)/1000,wall:e}}
+          const census=root=>{
+           const seen=new Set(),todo=[root],n={plain:0,array:0,map:0,set:0,typed:0,otherObject:0,primitiveProperties:0,objectProperties:0,typedBytes:0}
+           while(todo.length){
+            const v=todo.pop()
+            if(!v||typeof v!=='object'||seen.has(v))continue
+            seen.add(v)
+            const proto=Object.getPrototypeOf(v),props=x=>{if(x&&typeof x==='object'){n.objectProperties++;todo.push(x)}else n.primitiveProperties++}
+            if(ArrayBuffer.isView(v)){n.typed++;n.typedBytes+=v.byteLength;continue}
+            if(v instanceof Map){n.map++;for(const [k,x] of v){props(k);props(x)};continue}
+            if(v instanceof Set){n.set++;for(const x of v)props(x);continue}
+            if(Array.isArray(v))n.array++;else if(proto===Object.prototype)n.plain++;else n.otherObject++
+            for(const k of Object.keys(v))props(v[k])
+           }
+           return n
+          }
+          for(const [seats,size,n] of [[2,0,0],[4,2,0],[12,5,2000]]){
+           const w=new World({code:'cloneprofile',seed:301,map:0,size,players:Array.from({length:seats},(_,i)=>({name:'P'+i,civ:i%4,color:i,team:0,bot:false}))})
+           for(let j=0;j<n;j++){const i=j%seats,p=w.players[i],k=j/seats|0;w.add(i,'worker',p.origin.x+(k%25-12)*.6,p.origin.y+((k/25|0)-4)*.6)}
+           w.recount();w.results=new Results(w)
+           const expected=encode(w),ref=deserialize(expected),timings={clone:[],encode:[],decode:[],cloneWall:[],encodeWall:[],decodeWall:[]};let bytes
+           for(let j=-3;j<12;j++){
+             const a=measure(()=>clone(w)),b=measure(()=>encode(a.result)),c=measure(()=>decode(b.result))
+             assert(isDeepStrictEqual(deserialize(b.result),ref),'clone graph differs')
+             assert(isDeepStrictEqual(deserialize(encode(c.result)),ref),'roundtrip graph differs')
+             bytes=b.result.length
+             if(j>=0)for(const [op,v] of [['clone',a],['encode',b],['decode',c]]){timings[op].push(v.cpu);timings[op+'Wall'].push(v.wall)}
+           }
+           console.log(JSON.stringify({fixture:'actual peaceful generated World, checkpoint copy and sync encode/decode only',node:process.version,seats,size,map:w.n,owned:w.owned.length,objects:w.objs.length,stagedExtraCivilianWorkers:n,bytes,census:census(w),statsMs:Object.fromEntries(Object.entries(timings).map(([k,v])=>[k,stat(v)])),graphDigest:createHash('sha256').update(expected).digest('hex'),warmup:3,samples:12,exactEncodedCloneAndDecodeGraph:true,noWorldStep:true,warning:'isolated CPU/wall time, no FPS/total tick timing'}))
+          }
+          JS
