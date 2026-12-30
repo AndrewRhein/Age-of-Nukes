@@ -10,6 +10,10 @@ class Art:
 
 class Field extends "res://main.gd":
  var sent
+ var drawn_routes=[]
+ func draw_waypoints(anchor,turns):
+  drawn_routes.append([anchor,turns])
+  super(anchor,turns)
  var outline_builds=0
  func squad_outline(hull,feet,radius):
   outline_builds+=1
@@ -118,6 +122,43 @@ func check_reach(g):
  for i in 15:block.append(Vector2(i%5,floori(i/5.))*.76)
  check_arcs(g,block,4.3)
  check_arcs(g,block,12.)
+
+func check_waypoints(g):
+ var turns=[[14,12],[16,14]]
+ g.state.squadRoutes={"7":{"via":[12,11],"turns":turns}}
+ var original=g.selected
+ g.deck.selection_rows()
+ g.one()[30]=[[9,10],[14,12],[16,14]]
+ check(g.deck.waypoint_count(g.one())==2,"Squad card counted the first soldier's regroup order")
+ check(g.squad_route(g.units[6])==null,"Shared squad number exposed our route on a rival")
+ for ids in [original,[1,3],[1,6],original]:
+  g.selected=ids
+  g.hud.queue_redraw()
+  await process_frame
+  await process_frame
+  var expected=[[g.screen(Vector2(12,11)),turns]] if ids==original else []
+  check(g.drawn_routes==expected,"Expected one shared route only for a single friendly squad")
+ g.state.squadRoutes["7"].via=null
+ g.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ check(g.drawn_routes==[[null,turns]],"Drew an invented active leg while regrouping")
+ g.deck.activate("vision",false)
+ g.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ check(not g.drawn_routes,"Sight toggle left waypoints visible")
+ g.deck.activate("vision",false)
+ g.state.erase("squadRoutes")
+ check(g.deck.waypoint_count(g.one())==0,"Missing shared route fell back to individual orders")
+ g.selected=[1]
+ check(g.deck.waypoint_count(g.one())==3,"Single soldier lost individual orders")
+ g.one()[30]=[]
+ g.selected=original
+ g.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ check(not g.drawn_routes,"Clearing orders left stale waypoints")
 
 func check_crossing(g):
  var saved=g.selected
@@ -245,6 +286,7 @@ func run():
  g.zoom=1.
  g.deck.x1=680.
  g.hud.draw.connect(func():
+  g.drawn_routes.clear()
   g.draw_squad_ranges()
   g.deck.buttons.clear()
   if g.deck.group.size()==1:g.deck.single(g.deck.unit)
@@ -302,6 +344,7 @@ func run():
  check(g.selected==[1,2],"Centering broke the squad")
  check(g.focus.is_equal_approx(Vector2(11,10)),"Squad portrait centered an individual soldier")
  check_reach(g)
+ await check_waypoints(g)
  g.choose(Vector2(1,0),true)
  check(g.selected==[1,2,3,5,4],"Double-click left an off-screen soldier behind")
  g.selected.append(7)
@@ -370,5 +413,5 @@ func run():
  check(not g.intent,"Hero power rearmed while cooling down")
  g.hud.free()
  g.free()
- if not failures:print("Pass: squad clicks, box, orders, roster, squad ranges and camera, bridge contours, groups, casualties and arrivals")
+ if not failures:print("Pass: squad clicks, box, orders, roster, squad ranges, waypoints and camera, bridge contours, groups, casualties and arrivals")
  quit(int(failures>0))

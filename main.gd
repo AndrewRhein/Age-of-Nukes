@@ -4641,6 +4641,9 @@ func draw_squad_arcs(arcs,radius,tint,width):
   var samples=1+ceili((arc.w-arc.z)*128./TAU)
   hud.draw_arc(center,28.284*zoom*radius,arc.z+PI/4.,arc.w+PI/4.,samples,tint,width,true)
 
+func squad_route(u):
+ return state.get("squadRoutes",{}).get(str(squad_of(u))) if own(u) else null
+
 func draw_squad_ranges():
  var overlay=squad_range_overlay()
  if not overlay:return
@@ -4648,6 +4651,30 @@ func draw_squad_ranges():
  draw_squad_arcs(overlay.white,overlay.sight,Color("ecf4e696"),1.35)
  draw_squad_arcs(overlay.gold,overlay.reach,Color("ffcf7396"),1.45)
  hud.draw_set_transform(Vector2.ZERO)
+ var route=squad_route(one())
+ if not route:return
+ # A split formation can still agree on future turns. Leave the first
+ # dot disconnected until everyone shares the same active leg again.
+ var anchor=null
+ if route.via!=null:
+  var center:=Vector2.ZERO
+  for point in overlay.points:center+=point
+  anchor=screen(Vector2(route.via[0],route.via[1]))
+  waypoint_line(screen(center/overlay.points.size()),anchor)
+  hud.draw_circle(anchor,5,GOLD,false,1.8,true)
+ draw_waypoints(anchor,route.turns)
+
+func waypoint_line(start,finish):
+ if start.is_equal_approx(finish):return
+ if not Rect2(Vector2.ZERO,size).grow(2).intersects(Rect2(start,finish-start).abs(),true):return
+ hud.draw_dashed_line(start,finish,GOLD,1.2,7.)
+
+func draw_waypoints(anchor,turns):
+ for v in turns:
+  var to=screen(Vector2(v[0],v[1]))
+  if anchor!=null:waypoint_line(anchor,to)
+  hud.draw_circle(to,4,GOLD)
+  anchor=to
 
 func draw_squad_floor():
  for edge in squad_rings():
@@ -4773,11 +4800,7 @@ func paint():
    if d.get("range",0)>0:hud.draw_arc(Vector2.ZERO,28.284*zoom*deck.spec(u[1],int(session.players[int(u[2])].civ)).range,0,TAU,100,Color("ffcf7396"),1.45,true)
    if show_vision and intent!="airstrike":deck.hero_support_ring(u,zoom)
    hud.draw_set_transform(Vector2.ZERO)
-   for v in u[30]:
-    var to=screen(Vector2(v[0],v[1]))
-    hud.draw_dashed_line(anchor,to,GOLD,1.2,7.)
-    hud.draw_circle(to,4,GOLD)
-    anchor=to
+   if u[30]:draw_waypoints(anchor,u[30])
   if (sel or id==hover) and not batched and not squad_of(u):
    if b:
     if Diagonal.slope(u):

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {World,types} from '../engine/sim.mjs'
 import {installRidges} from '../engine/frontier.mjs'
+import {squadRoutes} from '../engine/unit_rows.mjs'
 import {encode,decode} from '../engine/save.mjs'
 // Rifle squads: one order trains 15 soldiers for 10 population, an order to
 // one soldier goes to the squad, the squad keeps together, fallen soldiers
@@ -111,6 +112,21 @@ for(const count of [15,9]){
  f.command(0,{kind:'go',ids,x:10000,y:14000,queue:true})
  f.command(0,{kind:'go',ids,x:6000,y:14000,queue:true})
  assert(m.every(u=>Math.abs(u.route[0].facing-Math.PI/2)<1e-6),'turn starts at first waypoint')
+ const route=squadRoutes(m,0)[sq]
+ assert.equal(route.turns.length,2)
+ for(const [i,[x,y]] of [route.via,...route.turns].entries()){
+  assert(Math.hypot(x-[100,100,60][i],y-[100,140,140][i])<.001,'one marker at each formation center')
+ }
+ assert.deepEqual(squadRoutes(m,1),{},'rival must not see our queue')
+ assert.deepEqual(squadRoutes(decode(encode(f)).active,0)[sq],route,'saved shared legs')
+ const pending=m[0].route
+ const firstWith=orders=>squadRoutes([{...m[0],route:orders},...m.slice(1)],0)[sq]
+ assert.deepEqual(firstWith([{x:70,y:99},...pending]),{via:null,turns:route.turns},'ignore private regroup')
+ assert.deepEqual(firstWith(pending.slice(1)),{via:null,turns:route.turns.slice(1)},'front moved ahead')
+ assert.equal(firstWith([]),undefined,'no common queued leg')
+ assert.equal(firstWith([pending[0],{...pending[1],march:{},convoy:{}}]),undefined,'matching coordinates alone are insufficient')
+ assert.equal(firstWith([pending[0],{...pending[1],id:41}]),undefined,'never plot a targeted attack as a ground order')
+ assert.deepEqual(squadRoutes([...m,{...m[0],i:1,route:[]}],0)[sq],route,'same squad number on another side')
  const crossing=new Set()
  let worst=0,replay
  for(let t=0;t<750;t++){

@@ -1409,6 +1409,14 @@ func queue_panel(u,x,y,w):
  if site_annex(u):info=annex_caption(u)
  txt(info,x,y+156,12,FAINT,w,TEXT)
 
+func waypoint_count(u):
+ # A squad portrait represents everyone, including when the first
+ # soldier has an extra order to rejoin the formation.
+ if u[1]=="rifle" and g.selected.size()>1 and g.squad_of(u):
+  var route=g.squad_route(u)
+  return route.turns.size() if route else 0
+ return u[30].size() if u[30] else 0
+
 func stats(u,x,y,w,civ,friendly):
  var k=u[1]
  var d=spec(k,civ)
@@ -1486,7 +1494,9 @@ func stats(u,x,y,w,civ,friendly):
  if d.get("oneWay",false) and friendly:tail="One flight   ·   Right-click a target, or attack-move into the enemy"
  if k in ["runway","carrier"] and friendly and u.size()>34 and u[34]:tail="Aircraft   %d / %d    ·    Runway %s"%[u[34].planes.size(),u[34].limit,u[34].strip]
  if d.get("carry",0):tail=("Cargo   %d / %d slots   ·   Tank 6   ·   Soldier 1   ·   Lands on open ground" if d.get("vehicles",false) else "Passengers   %d / %d   ·   Right-click this unit to board")%[u[29],d.carry]
- if u[30] and k not in ["worker","engineer"]:tail="%d queued waypoints"%u[30].size()
+ if friendly and k not in ["worker","engineer"]:
+  var pending=waypoint_count(u)
+  if pending:tail="1 queued waypoint" if pending==1 else "%d queued waypoints"%pending
  if k in ["worker","engineer"] and (u[30] or u[24]):
   tail="%s   ·   %d sites left   ·   %d queued orders"%[job(u),u[24].size()+int(u[15]=="build"),u[30].size()]
  if friendly and site_annex(u):tail=annex_caption(u)

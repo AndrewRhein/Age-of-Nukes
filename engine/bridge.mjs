@@ -1,4 +1,4 @@
-import {packUnits} from './unit_rows.mjs'
+import {packUnits,squadRoutes} from './unit_rows.mjs'
 import {housingPlanner} from './housing_planner.mjs'
 import * as annex from './depot_annex.mjs'
 import {municipalRoom} from './municipal.mjs'
@@ -376,6 +376,7 @@ function snapshot(){
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
  const contacts=new Set()
  const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
+ let queuedSquad=false
  const civilianTotals=recruitment.count(w,seat)
  const researchPrices=copiedPrices(p)
  const seeMine=mines.visibility(w,seat)
@@ -395,6 +396,7 @@ function snapshot(){
   if(u.i===seat&&u.q.length)for(const q of u.q){
    if(q.paid&&researchPrices[q.k])researchPrices[q.k]=q.paid
   }
+  if(!watch&&u.i===seat&&u.sq&&u.route.length)queuedSquad=true
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),unitAction(u),!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(transport.pose(w,u)):u.settled?round(u.settled/transport.SETTLE):0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
@@ -440,6 +442,7 @@ function snapshot(){
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>2500?Math.floor((Date.now()-lastNet)/1000):0,
   ping:tl?Math.round(tl.rtt):0,lead:tl?tl.leadAt(tl.clock):0}
+ if(queuedSquad)news.squadRoutes=squadRoutes(w.active,seat)
  report(news,units)
 }
 async function api(op,extra={},timeout=8000){

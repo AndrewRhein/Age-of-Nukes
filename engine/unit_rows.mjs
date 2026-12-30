@@ -31,3 +31,40 @@ export function packUnits(packet){
   packet.unitWidth=width
  }
 }
+
+// The local HUD gets one route per owned squad, never another side's
+// destinations. A common march (or small mixed convoy) identifies a turn
+// even when each soldier has a different slot. No simulation state changes.
+export function squadRoutes(active,seat){
+ const squads=new Map(),routes={}
+ for(const u of active){
+  if(!u.sq||u.i!==seat||u.inside||u.hp<=0)continue
+  let members=squads.get(u.sq)
+  if(!members)squads.set(u.sq,members=[])
+  members.push(u)
+ }
+ for(const [sq,members] of squads){
+  if(members.length<2)continue
+  // The front can start the next leg early. Private regroup orders
+  // also enter at the front, so align the shared queue from its end.
+  const turns=[]
+  for(let i=1;i<=members[0].route.length;i++){
+   const orders=members.map(u=>u.route.at(-i))
+   const leg=orders[0].march||orders[0].convoy
+   if(!leg||!orders.every(o=>o&&!o.id&&(o.march||o.convoy)===leg))break
+   turns.push(center(orders))
+  }
+  if(!turns.length)continue
+  const moving=members[0].march||members[0].convoy
+  const together=moving&&members.every(u=>u.route.length===turns.length&&
+   (u.job==='move'||u.job==='advance')&&u.dest&&(u.march||u.convoy)===moving)
+  routes[sq]={via:together?center(members.map(u=>u.dest)):null,turns:turns.reverse()}
+ }
+ return routes
+}
+
+function center(slots){
+ let x=0,y=0
+ for(const o of slots){x+=o.x;y+=o.y}
+ return [x/slots.length,y/slots.length]
+}
