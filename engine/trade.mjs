@@ -246,7 +246,7 @@ function rejoin(w,u,road){
 // route or pickup. All quotes and actual delivery/credit stay ordinary.
 function alternateRecall(w,u,t,old){
  const p=w.players[u.i],r=w.room,b=t.partner
- if(!activeLocalPlaytestRoom(r)||!localEconomicProfile(r)||r.civilianPlanner!==1||!p||p.dead||p.forfeit||p.god||w.win!==-1||
+ if(!activeLocalPlaytestRoom(r)||!localEconomicProfile(r)||r.authored||r.sharedRulesVersion||r.sharedRules||r.civilianPlanner!==1||!p||p.dead||p.forfeit||p.god||w.win!==-1||
   !['trade','cargo'].includes(u.k)||u.hp<=0||u.inside||u.braced||u.abilityOrder||u.route?.length||u.follow?.length||u.patrol||u.escort||u.task||u.project||
   u.support||u.defending||u.fled>w.tick||u.target!==t.home||!['back','recall'].includes(t.phase)||
   !Number.isSafeInteger(t.load)||t.load<=0||t.load!==t.value||!b||b.k!==(u.k==='trade'?'market':'port')||!Number.isSafeInteger(b.id)||!Number.isFinite(b.x)||!Number.isFinite(b.y))return null

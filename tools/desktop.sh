@@ -181,6 +181,7 @@ node tools/dispatch_test.mjs
 node tools/results_test.mjs
 node tools/economy_results_test.mjs | real time
 120 node tools/freight_results_test.mjs | real time
+180 node --max-old-space-size=512 tools/civilian_loaded_freight_recall_test.mjs | ^Pass: | no errors
 90 node tools/market_results_test.mjs | real time
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
