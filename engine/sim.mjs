@@ -39,7 +39,7 @@ import {passing,STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,rese
 import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
-import {regions,regionKey,nearest} from './regions.mjs'
+import {regions,regionKey,nearest,workerNearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
@@ -1566,7 +1566,7 @@ export class World{
   if(probe--===0){
    const map=regions(this,u,N,types[u.k].sea),id=map.labels[start]
    if(id&&map.labels[cell(o.x,o.y)]!==id){
-    const j=nearest(map,id,N,o,wide,half),x=j%N+.5,y=(j/N|0)+.5
+    const j=u.k==='worker'?workerNearest(map,id,N,o,wide,half,u.i,this.layout):nearest(map,id,N,o,wide,half),x=j%N+.5,y=(j/N|0)+.5
     if(this.gap({x,y},o)>range){
      u.fallback=this.layout
      return this.route(u,{x,y},.01,true,busy)
