@@ -1,6 +1,6 @@
 // What beats what, worked out from the shared stats. Nothing here names a
 // nation: a new civilization or a rebalanced unit needs no change.
-import {types} from './roster.mjs'
+import {types,excludedFlyingPlane} from './roster.mjs'
 import {advantage,indirect} from './ballistics.mjs'
 import {STICK} from './airfields.mjs'
 
@@ -11,7 +11,7 @@ export function dps(a,b){
  if(table.has(key))return table.get(key)
  const d=types[a],v=types[b]
  let n=0
- const can=d?.damage&&v&&(d.only?!!v[d.only]:!v.air||!!d.anti)
+ const can=d?.damage&&v&&!excludedFlyingPlane(d,v)&&(d.only?!!v[d.only]:!v.air||!!d.anti)
  if(can){
   n=d.damage*10/d.delay
   if(a==='operator')n*=.7

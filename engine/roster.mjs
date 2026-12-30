@@ -102,12 +102,12 @@ category=categories[1]
 // Riflemen train as a squad: one order brings 15 soldiers for 10 population,
 // at a little over half the price of 15 trained one by one. Each soldier
 // fights on its own; the squad takes orders and keeps together as one.
-unit('rifle','Rifleman','rifle','camp',86,2.7,10,4.3,10,8,[450,0,0,0,36],18,'Squad of 15 riflemen that train, move and take orders together. General infantry. Can engage aircraft.',{anti:true,squad:15,pop:10})
+unit('rifle','Rifleman','rifle','camp',86,2.7,10,4.3,10,8,[450,0,0,0,36],18,'Squad of 15 riflemen that train, move and take orders together. General infantry. Can engage helicopters, drones and landed aircraft, but not flying planes.',{anti:true,squad:15,pop:10})
 unit('mg','Machine gunner','rifle','camp',98,2.6,11,5.3,8,4,[75,0,0,0,6],5,'Rapid fire against groups of infantry.',{against:'foot'})
 unit('rocket','Anti-tank infantry','rocket','camp',73,2.6,11,6.3,38,22,[90,0,6,0,9],6,'Strong against armor and structures.',{age:1})
 unit('manpad','Anti-air infantry','rocket','camp',71,2.6,14,8,40,16,[100,0,7,0,10],7,'Shoulder-launched air defense.',{anti:true,only:'air',age:1})
 unit('sniper','Sniper','rifle','academy',62,2.7,16,10,53,34,[130,0,6,0,16],10,'Long-range anti-infantry specialist. Armored vehicles take 30% of normal damage.',{against:'foot'})
-unit('mortar','Mortar team','rocket','camp',75,2.55,13,12,37,25,[105,0,7,0,10],8,'Indirect fire against infantry and structures.',{age:1,splash:1.4})
+unit('mortar','Mortar team','rocket','camp',75,2.55,13,12,37,30,[105,0,7,0,10],8,'Long-range indirect support against infantry and structures. Slower reload and a smaller area of effect.',{age:1,splash:1.2})
 unit('medic','Combat medic','medic','academy',100,2.8,10,0,0,0,[95,0,0,0,11],7,'Heals nearby soldiers and workers.')
 unit('engineer','Combat engineer','worker','academy',85,2.7,11,3,9,9,[100,0,5,0,9],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
 unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[40,0,0,0,3],4,'Fast reconnaissance infantry.')
@@ -235,6 +235,11 @@ export const price=(p,k)=>{
 }
 export const sight=(o,p)=>o.build?3:spec(p,o.k).vision+(p.tech.sensors?2:0)
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
+// Fictional roster targeting: a parked plane is a surface target; only
+// dedicated anti-air infantry may target a fixed-wing unit in flight.
+// Airport-based one-way planes are included, but helicopters and the
+// separate drone family retain their existing eligibility.
+export const excludedFlyingPlane=(d,v,landed=false)=>!landed&&v?.air&&v.facility==='airport'&&d?.category==='Infantry'&&d.k!=='manpad'
 // Tanks fire high-explosive rounds that hurt every soldier near the burst
 // (engine/ballistics.mjs land): blast radius in tiles.
 for(const [k,r] of [['lightTank',1.1],['tank',1.4],['heavyTank',1.7],['superTank',2.2],['destroyer',1.2]])if(types[k])types[k].blast=r

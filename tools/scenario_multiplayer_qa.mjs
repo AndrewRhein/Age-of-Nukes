@@ -937,6 +937,51 @@ const verifySavedV4=world=>{
   assert(transport);assert.equal(Math.floor(transport.x),x);assert.equal(Math.floor(transport.y),y)
  }
 }
+// Real desktop TCP clients in the same authored fictional-squad match.
+// No production relay, protocol switch or injected combat orders: the two
+// ordinary command packets travel through the existing loopback relay.
+if(only==='v4-infantry-air-classes')await runCase('v4-infantry-air-classes',async()=>{
+ const p=await pair({digestAt:180})
+ try{
+  const s=scenarioV4();s.name='Infantry class QA';s.description='Grouped units and an ordinary flight';s.tags=['qa'];s.terrain=[]
+  s.sites=[[0,'home',32,35,0],[1,'airport',83,110,0],[1,'home',132,135,0]]
+  s.berths=[[1,'airlift',83,110]]
+  s.units=[...Array.from({length:15},(_,i)=>[0,'rifle',113+i%5,109+(i/5|0),1]),[0,'mortar',55,45,2],[0,'mortar',56,45,2]]
+  await prepareMatch(p,s);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,10)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  assert.equal(a.scenarioVersion,4);assert.equal(a.scenarioHash,b.scenarioHash)
+  const initial=await first(p.host,v=>v.tick===0&&v.units?.length,'initial grouped infantry'),rows=expandedUnits(initial)
+  const rifle=rows.filter(u=>u[1]==='rifle'&&u[2]===0&&u[36]&&u[3]>110&&u[3]<120)
+  const mortars=rows.filter(u=>u[1]==='mortar'&&u[2]===0)
+  assert.equal(rifle.length,15);assert(rifle.every(u=>u[36]===rifle[0][36]))
+  assert.equal(mortars.length,2);assert(mortars[0][36]&&mortars.every(u=>u[36]===mortars[0][36]))
+  const field=rows.find(u=>u[1]==='airport'&&u[2]===1);assert(field)
+  const send=async(client,seat,data)=>{
+   const from=r.orders.length;client.send({op:'command',data})
+   await waitFor(()=>r.orders.slice(from).some(o=>o.seat===seat&&isDeepStrictEqual(JSON.parse(o.data),data)),'actual desktop command on relay',15000)
+  }
+  const fly={kind:'go',what:'line sortie',ids:[field[0]],x:12100,y:11000,target:0,queue:false}
+  await send(p.guest,1,fly);p.relay.advance(r,90)
+  const visible=v=>v.units?.length&&expandedUnits(v).find(u=>u[1]==='airlift'&&u[2]===1&&!u[13]&&u[3]>109&&u[3]<128)
+  const frame=await first(p.host,visible,'real airborne plane near rifle squad'),plane=visible(frame)
+  const data={kind:'go',what:'unit',ids:[-rifle[0][36]],x:Math.round(plane[3]*100),y:Math.round(plane[4]*100),target:plane[0],queue:false}
+  await send(p.host,0,data);p.relay.advance(r,125)
+  await Promise.all([tickFor(p.host,120),tickFor(p.guest,120)])
+  const contactFrames=p.host.messages.filter(v=>v.tick>frame.tick&&v.units?.length).flatMap(expandedUnits).filter(u=>u[1]==='rifle'&&u[36]===rifle[0][36])
+  assert(contactFrames.length>0,'no actual squad update after explicit target packet')
+  assert(contactFrames.every(u=>u[25]!==plane[0]&&u[15]!=='attack'),'non-AA squad accepted an airborne plane attack')
+  const advance={kind:'go',what:'unit',ids:data.ids,x:12200,y:11000,target:0,attack:true,queue:false}
+  await send(p.host,0,advance);p.relay.advance(r,190)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===180,'host targeting digest'),first(p.guest,v=>v.digest&&v.at===180,'guest targeting digest')])
+  assert.equal(da.digest,db.digest,'actual independent peers disagree on infantry class rules')
+  const after=p.host.messages.filter(v=>v.tick>=120&&v.units?.length).flatMap(expandedUnits).filter(u=>u[1]==='rifle'&&u[36]===rifle[0][36])
+  assert(after.length&&after.every(u=>u[25]!==plane[0]&&u[16]<0),'attack-move reacquired or fired at the excluded airborne plane')
+  const flightFrames=p.host.messages.filter(v=>v.tick>=frame.tick&&v.units?.length).flatMap(expandedUnits).filter(u=>u[0]===plane[0]&&!u[13])
+  assert(flightFrames.length&&flightFrames.every(u=>u[7]===u[8]),'airborne plane took damage from a non-AA squad')
+  console.log('  Real V4 grouped rifle and mortar units, real guest flight, explicit and attack-move TCP orders and identical tick180 digest',da.digest)
+ }finally{await dispose(p)}
+})
+
 if(only.startsWith('v4-')){
  await runCase('v4-facility-rejoin',async()=>{
   const frozen=process.env.AON_SCENARIO_V4_BACKEND
