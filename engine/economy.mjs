@@ -63,6 +63,53 @@ function estimate(sites,x,y){
  }
  return best
 }
+// Only the exact scalar heuristic is shared, never a route or a depot
+// decision. A tick can contain construction, annex completion, removal or
+// ownership changes, so compare the ordered *live* candidate footprint
+// snapshot on every haul. Re-evaluate eligibility and access beforehand.
+const haulEstimates=new WeakMap()
+const ESTIMATE_SITE_MIN=8,ESTIMATE_SITE_LIMIT=128,ESTIMATE_LIMIT=16384,ESTIMATE_BUCKET_LIMIT=4096
+function sameEstimateSites(signature,sites){
+ if(signature.length!==sites.length)return false
+ for(let i=0;i<sites.length;i++){
+  const s=sites[i],v=signature[i]
+  if(v.o!==s.o||v.x!==s.o.x||v.y!==s.o.y||v.wide!==s.wide||v.half!==s.half)return false
+ }
+ return true
+}
+function haulEstimate(w,u,sites){
+ // Small or huge live lists and unusual old save state retain the original
+ // cheap uncached behavior. Only a repeated substantial haul allocates cells.
+ if(sites.length<ESTIMATE_SITE_MIN||sites.length>ESTIMATE_SITE_LIMIT||!Number.isInteger(u.i)||u.i<0||u.i>=12||!Number.isInteger(u.carry)||u.carry<0||u.carry>=3)
+  return (x,y)=>estimate(sites,x,y)
+ let frame=haulEstimates.get(w)
+ if(!frame||frame.tick!==w.tick||frame.layout!==w.layout||frame.n!==N){
+  frame={tick:w.tick,layout:w.layout,n:N,count:0,buckets:new Map()}
+  haulEstimates.set(w,frame)
+ }
+ const key=u.i*3+u.carry
+ let bucket=frame.buckets.get(key)
+ // Store independent numeric values, not mutable building coordinates.
+ // Object identity and ordered geometry must both match, including exclusions.
+ if(!bucket||!sameEstimateSites(bucket.signature,sites)){
+  const signature=sites.map(s=>({o:s.o,x:s.o.x,y:s.o.y,wide:s.wide,half:s.half}))
+  bucket={signature,goal:null}
+  frame.buckets.set(key,bucket)
+  return (x,y)=>estimate(sites,x,y)
+ }
+ if(!bucket.goal){
+  const values=new Map()
+  bucket.goal=(x,y)=>{
+   // World.route visits only tile centers; use the same cell identifier.
+   const j=cell(x,y),old=values.get(j)
+   if(old!==undefined)return old
+   const result=estimate(sites,x,y)
+   if(values.size<ESTIMATE_BUCKET_LIMIT&&frame.count<ESTIMATE_LIMIT){values.set(j,result);frame.count++}
+   return result
+  }
+ }
+ return bucket.goal
+}
 // World.owned appends newly added objects and replaces the array when
 // removing them. Cache only the static building flag in array order; do
 // not cache ownership, completion, health, access or routes. Save/clone
@@ -91,7 +138,7 @@ function haul(w,u,exclude){
  if(sites.length<2)return sites[0]
  // One search, terminating at the first legal unloading cell. All sites
  // have already passed the component check, so no fallback projection.
- const path=w.route(u,sites[0].o,.8,true,null,(x,y)=>estimate(sites,x,y))
+ const path=w.route(u,sites[0].o,.8,true,null,haulEstimate(w,u,sites))
  const j=path[0]??cell(u.x,u.y),x=j%N+.5,y=(j/N|0)+.5
  const site=sites.find(s=>Math.abs(x-s.o.x)<=s.wide&&Math.abs(y-s.o.y)<=s.half)
  if(site)return {o:site.o,path}
@@ -162,11 +209,101 @@ function claimsFor(w,i,skip){
  }
  return claims
 }
+// Reassignment alone may ask for the same patch's claims hundreds of times
+// in one tick. Index only each owned row's source membership, never its
+// current job/task, health, seat, access, position, or the resource stock.
+// This is disposable derived state, outside the World/save/clone graph.
+// World.owned appends new rows and replaces its array when removing them.
+// Key by the owned array, so a replaced list and its old rows are not kept
+// alive by a World that happens not to reassign again for many ticks.
+const claimBuckets=new WeakMap()
+// Measured quiet 1/8-query and 200-worker waves lost time to setup. Keep
+// ordinary small arrays and the first eight requests on the proven scan;
+// build the index only for sustained, larger same-tick work bursts.
+const MIN_CLAIM_ROWS=512,SCAN_FIRST=8
+function putClaimRow(index,row,source,count){
+ if(!source)return
+ let bucket=index.buckets.get(source)
+ if(!bucket)index.buckets.set(source,bucket=new Map())
+ bucket.set(row,count)
+}
+function removeClaimRow(index,row,source){
+ const bucket=index.buckets.get(source)
+ if(!bucket)return
+ bucket.delete(row)
+ if(!bucket.size)index.buckets.delete(source)
+}
+function currentClaimIndex(w){
+ const owned=w.owned
+ let index=claimBuckets.get(owned)
+ if(!index||!index.rows||index.tick!==w.tick||index.length>owned.length){
+  index={tick:w.tick,length:0,rows:new WeakMap(),buckets:new Map()}
+  claimBuckets.set(owned,index)
+ }
+ for(let j=index.length;j<owned.length;j++){
+  const row=owned[j],prior=index.rows.get(row)
+  // World rows are unique; count even duplicate references in a staged
+  // list exactly as the original full scan would have counted them.
+  if(prior){
+   if(prior.source!==row.source)removeClaimRow(index,row,prior.source)
+   prior.source=row.source;prior.count++
+   putClaimRow(index,row,prior.source,prior.count)
+  }else{
+   const rec={source:row.source,count:1}
+   index.rows.set(row,rec);putClaimRow(index,row,rec.source,rec.count)
+  }
+ }
+ index.length=owned.length
+ return index
+}
+// All actual civilian source assignments pass through this helper at their
+// original statement locations. New rows still awaiting the next append
+// scan are read directly then. A stale tick/array is simply rebuilt.
+export function setGatherSource(w,u,source){
+ u.source=source
+ const index=claimBuckets.get(w.owned)
+ if(!index||!index.rows||index.tick!==w.tick||index.length>w.owned.length)return
+ const rec=index.rows.get(u)
+ if(!rec||rec.source===source)return
+ removeClaimRow(index,u,rec.source)
+ rec.source=source
+ putClaimRow(index,u,source,rec.count)
+}
+function patchClaims(w,u){
+ const owned=w.owned
+ if(owned.length<MIN_CLAIM_ROWS)return claimsFor(w,u.i,new Set([u]))
+ let index=claimBuckets.get(owned)
+ if(!index||index.tick!==w.tick||index.length>owned.length){
+  index={tick:w.tick,length:owned.length,queries:0}
+  claimBuckets.set(owned,index)
+ }
+ if(!index.rows&&++index.queries<=SCAN_FIRST)return claimsFor(w,u.i,new Set([u]))
+ index=currentClaimIndex(w)
+ const memo=new Map()
+ return {get(id){
+  if(memo.has(id))return memo.get(id)
+  let count=0
+  const bucket=index.buckets.get(id)
+  if(bucket)for(const [v,n] of bucket){
+   // Re-evaluate the original live tally predicates. Rows may have been
+   // stopped, reassigned, returned, removed, transferred, or have a new
+   // task since the index was built. Only source membership is cached.
+   if(v!==u&&v.i===u.i&&v.k==='worker'&&v.hp>0&&v.task&&v.source===id)count+=n
+  }
+  memo.set(id,count)
+  return count
+ }}
+}
+
 function pick(w,u,nodes,origin,claims,exclude,reachable=access){
  let best,score=Infinity
  for(const v of nodes){
   if(v===exclude||!sourceFor(u,v,origin.r))continue
-  const rank=(v.x-origin.x)**2+(v.y-origin.y)**2+9*(claims.get(v.id)||0)
+  const base=(v.x-origin.x)**2+(v.y-origin.y)**2
+  // The penalty is a nonnegative integer. A tied geometric lower bound
+  // cannot win the existing strict comparison, even with zero claims.
+  if(base>=score)continue
+  const rank=base+9*(claims.get(v.id)||0)
   if(rank<score&&reachable(w,u,v)){score=rank;best=v}
  }
  return best
@@ -282,7 +419,7 @@ export function startPatch(w,u,v){
   v={patch:assignment(f),id:f.id};claimField(w,u,f)
  }
  w.idle(u);u.braced=false;u.follow=[]
- u.task=v.patch;u.resource=v.patch.r;u.source=v.id
+ u.task=v.patch;u.resource=v.patch.r;setGatherSource(w,u,v.id)
  const o=w.ids[v.id]
  if(v.patch.field&&exhaustedField(w,o)&&o.i===u.i){
   if(!access(w,u,o)){fieldWait(w,u,o);return}
@@ -297,13 +434,13 @@ function reassign(w,u,origin,exclude){
  const list=patch(w,u.task)
  // A depleted patch has nothing to rank. Avoid a world-wide claims
  // tally for every worker separately in a large crew leaving it.
- const o=list.length?pick(w,u,list,origin,claimsFor(w,u.i,new Set([u])),exclude):null
+ const o=list.length?pick(w,u,list,origin,patchClaims(w,u),exclude):null
  if(o){
-  u.job='gather';u.source=o.id;u.target=o.id;u.dest={x:o.x,y:o.y}
+  u.job='gather';setGatherSource(w,u,o.id);u.target=o.id;u.dest={x:o.x,y:o.y}
  }else if(list.some(v=>sourceFor(u,v))){
   u.job='blocked';u.retryAt=w.tick+20+u.id%10;u.retryLayout=w.layout
  }else{
-  u.task=null;u.source=0
+  u.task=null;setGatherSource(w,u,0)
   if(u.cargo)deliver(w,u)
  }
 }

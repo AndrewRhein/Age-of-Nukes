@@ -2,6 +2,8 @@
 
 These requests supersede older rules in the play guide. Check items off when the behavior ships through the private launcher. Keep shared rules across countries and leave contributor model sources intact.
 
+- [ ] Measured civilian and renderer optimization follow-up: [#357](https://github.com/AndrewRhein/Age-of-Nukes/issues/357).
+
 ## Dec 28 playtest [#72](https://github.com/AndrewRhein/Age-of-Nukes/issues/72)
 
 Keep these open until verified in the private PC launcher.
