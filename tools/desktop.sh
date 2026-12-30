@@ -132,6 +132,7 @@ node tools/cargo_estimate_memo_test.mjs
 node tools/civilian_housing_test.mjs
 node tools/civilian_recovery_test.mjs
 node tools/civilian_resource_mix_test.mjs
+node tools/civilian_survey_test.mjs
 node tools/civilian_epoch_test.mjs
 node tools/workforce_test.mjs
 node tools/room_test.mjs | real time
