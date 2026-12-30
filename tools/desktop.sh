@@ -119,6 +119,7 @@ node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
 node tools/economic_personality_test.mjs
+180 node tools/ai_civilian_tax_investment_test.mjs | ^Pass: | no errors
 node tools/civilian_continuity_test.mjs
 node tools/civilian_depots_test.mjs
 node tools/civilian_housing_test.mjs

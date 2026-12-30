@@ -299,7 +299,18 @@ function goal(w,p,m,s){
  return null
 }
 
-function agenda(w,p,m,s){
+// A capped town can have two real untaxed housing shares even though its
+// usual three-per-office target is satisfied. Only invest surplus goods
+// for this partial office when its economy actually needs Money.
+function partialOffice(w,p,m,s,liveRoom,pendingRoof){
+ const r=w.room
+ if(!localCivilianResearch(w,p)||r.localPlaytestRulesVersion!==1||r.civilianPlanner!==1||r.mode!==0||r.watch||r.scenario)return false
+ if(!p.era||m.economy===BUILDER||!Number.isFinite(m.limit)||m.limit<=0||p.cap<m.limit||liveRoom<=8||pendingRoof||p.stock[TAX]>=300)return false
+ const completed=(s.done.home||0)+3*(s.done.flats||0),offices=s.done.office||0
+ if(offices>=14||(s.count.office||0)!==offices||completed-3*offices!==2||income(p,'office')-income(p)<=0)return false
+ return elective(p,'office',m)
+}
+export function agenda(w,p,m,s){
  const list=[],c=s.count,has=k=>c[k]||0,n=s.workers.length,era=p.era
  const home=m.towns[0],front=m.facing,back=front+Math.PI
  const span=Math.min(m.radius,13+Math.sqrt(s.city)*2.5)
@@ -367,6 +378,7 @@ function agenda(w,p,m,s){
  if(m.siloWarning&&s.sites.filter(a=>a.k==='samSite'&&gap(a,p.hq)<=12).length<2&&era===2)add('samSite',{at:p.hq,lo:4,hi:11,must:true})
  if(era){
   if(!builderOffice&&has('office')<Math.floor(homes/3)&&has('office')<14)suburb('office',{hi:Math.min(span,16)})
+  else if(!builderOffice&&partialOffice(w,p,m,s,liveRoom,pendingRoof))suburb('office',{hi:Math.min(span,16),economyExtra:true})
   if(!has('mill'))add('mill',{dir:front,spread:1.2})
   if(!has('armory'))add('armory')
   if(!w.wonder&&!has('university')&&n>22)add('university',{dir:back,spread:2})
