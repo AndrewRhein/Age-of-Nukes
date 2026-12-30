@@ -102,7 +102,7 @@ if(process.argv[3]!=='child'){
  process.exit(0)
 }
 const seats=Number(process.argv[4]),size=process.argv[5],count=Number(process.argv[6]),mode=process.argv[7],timed=true,saveDir=process.argv[8],candidateSource=process.argv[9],resumeFile=process.argv[10],resumeMeta=process.argv[11]?JSON.parse(process.argv[11]):null
-const {World,cell}=await load('sim.mjs')
+const {World,cell,useSize}=await load('sim.mjs')
 const {encode,decode}=await load('save.mjs')
 const {deliver}=await load('economy.mjs')
 const {workTicks}=await load('gathering.mjs')
@@ -154,7 +154,11 @@ function makeWorld(){
  w.wild=[]
  return w
 }
-const w=resumeFile?decode(readFileSync(resumeFile)):makeWorld(),n=w.n,workers=w.owned.filter(o=>o.k==='worker')
+const w=resumeFile?decode(readFileSync(resumeFile)):makeWorld()
+// Real reload is after World construction selects the map size. A fresh
+// independent decoder needs the same existing dimension context.
+if(resumeFile)useSize(w.n)
+const n=w.n,workers=w.owned.filter(o=>o.k==='worker')
 const capture=[],mapIds=new WeakMap();let nextMapId=1
 const mapId=m=>{if(!mapIds.has(m))mapIds.set(m,nextMapId++);return mapIds.get(m)}
 const bySeat=w.players.map(p=>workers.filter(u=>u.i===p.id))

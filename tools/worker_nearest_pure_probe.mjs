@@ -120,7 +120,7 @@ function explicit(productQueries){
  assert.equal(saturated.count(q.id),513,'entry 257 not retained')
  assert.equal(now({...unique[511],map:saturated.map}),old(unique[511]))
  assert.equal(saturated.count(q.id),514,'later unseen query remains uncached')
- return {cap:WORKER_NEAREST_LIMIT,actualBoundaryScanOnceOnHit:true,freshOwner:true,freshLayout:true,freshRegion:true,freshActualMap:true,actualLayouts:[q.layout,otherMap.layout],invalidMetadataFallback:true,unusualCoordinateFallback:true,saturation:{distinct:512,scanCountAfterDistinct:512,firstAnd256thHit:true,257thAnd512thMiss:true,scanCountAfterRetest:514},exact:true}
+ return {cap:WORKER_NEAREST_LIMIT,actualBoundaryScanOnceOnHit:true,freshOwner:true,freshLayout:true,freshRegion:true,freshActualMap:true,actualLayouts:[q.layout,otherMap.layout],invalidMetadataFallback:true,unusualCoordinateFallback:true,saturation:{distinct:512,scanCountAfterDistinct:512,firstAnd256thHit:true,entry257And512Miss:true,scanCountAfterRetest:514},exact:true}
 }
 export function pureProductProbe(capture){
  assert(capture.length,'actual captured region-nearest inputs')
