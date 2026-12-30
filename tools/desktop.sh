@@ -145,6 +145,8 @@ node tools/civilian_housing_test.mjs
 180 node tools/civilian_housing_rescue_test.mjs | ^Pass: | no errors
 120 node tools/civilian_housing_rescue_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_recovery_test.mjs
+120 node tools/civilian_haul_reallocation_test.mjs | ^Pass: | no errors
+120 node tools/civilian_haul_reallocation_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_resource_mix_test.mjs
 node tools/civilian_epoch_test.mjs
 node tools/workforce_test.mjs

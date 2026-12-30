@@ -45,6 +45,7 @@ import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
 import {finiteFarms,initialField,finalizeOpeningFields,exhaustedField,finishFieldHarvest,plantField,replantField,keepFieldSupplyWait} from './finite_farms.mjs'
 import {unifiedRoads,buildInfrastructure} from './infrastructure.mjs'
 import {buildHousing} from './housing_planner.mjs'
+import {fullUnloadMark} from './civilian_haul_reallocation.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
@@ -1154,7 +1155,7 @@ export class World{
      // A queued repair stays a repair. A teammate finishing it must not
      // turn it into a move or a boarding order for a restored bunker.
      if(!mode&&tar?.b&&tar.i===i&&tar.k!=='field'&&tar.hp<tar.max&&['worker','engineer'].includes(u.k))order.repair=true
-     if(u.route.length<20)u.route.push(order)
+     if(u.route.length<20){if(u.civilianUnload)delete u.civilianUnload;u.route.push(order)}
     }else{
      this.clearRoute(u)
      if(split?.has(u.id))order.id=split.get(u.id).id
@@ -1217,8 +1218,9 @@ export class World{
   const first=sites[0],ids=sites.map(o=>o.id)
   for(const u of workers){
    const wall=u.job==='build'&&barrier(first.k)&&barrier(this.ids[u.target]?.k)
-   if(wall&&!u.route.length){(u.follow??=[]).push(...ids);continue}
+   if(wall&&!u.route.length){if(u.civilianUnload)delete u.civilianUnload;(u.follow??=[]).push(...ids);continue}
    if(queue&&(u.route.length||['advance','move','attack','attackTo','build','return','gather','blocked'].includes(u.job))){
+    if(u.civilianUnload)delete u.civilianUnload
     u.route.push({sites:ids,x:first.x,y:first.y})
     continue
    }
@@ -1341,6 +1343,7 @@ export class World{
  }
  // Units that reach their formation slot turn to face the formation.
  idle(u){
+ if(u.civilianUnload)delete u.civilianUnload
  if(u.fieldReplantWait)delete u.fieldReplantWait
  if(u.sq){
   if(u.facing!=null)u.rankFacing=u.facing
@@ -1891,6 +1894,7 @@ export class World{
  u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0&&!finishFieldHarvest(this,o))o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
+  const civilianUnload=fullUnloadMark(this,p,u,o)
   influence.earnRaw(this,p,u)
   const bonus=mentorDelivery(this,u)
   districts.delivery(this,p,o,u.carry,u.cargo)
@@ -1898,6 +1902,7 @@ export class World{
   prosperity.earn(this,p.id,u.cargo)
   this.results?.earn(p.id,u.carry,u.cargo)
   unloadCargo(p,u,this.tick);this.gather(u)
+  if(civilianUnload&&u.job==='gather'&&u.task===civilianUnload.task&&u.source===civilianUnload.source)u.civilianUnload=civilianUnload
  }
  }
  // The first ranks used to converge on the same occupied tile, then

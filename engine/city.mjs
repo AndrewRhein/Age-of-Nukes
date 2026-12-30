@@ -21,6 +21,7 @@ import {finiteFarms,exhaustedField} from './finite_farms.mjs'
 import {unifiedRoads,infrastructureQuote} from './infrastructure.mjs'
 import {housingRecoveryBuilders} from './civilian_housing_recovery.mjs'
 import {strandedDropPlan} from './civilian_drop_rescue.mjs'
+import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -84,6 +85,7 @@ export function employ(w,p,m,s){
  const previous=m.blockedGatherers
  const blocked=m.blockedGatherers=new Map()
  for(const u of crew){
+  if(u.civilianUnload)pruneCivilianUnload(w,p,u)
   if(u.job==='idle'&&u.cargo)deliver(w,u)
   const pending=localRecovery?projectedGather(w,u):null
   if(pending){counts[pending.r]++;if(pending.id)assigned.set(pending.id,(assigned.get(pending.id)||0)+1);continue}
@@ -248,7 +250,8 @@ export function employ(w,p,m,s){
   if(localRecovery)queueScarceShift(w,p,m,s,counts,short,workSite)
   // Ordinary inter-resource shortages keep priority over an optional
   // same-resource recovery after a genuinely invalidated drop-off.
-  if(localRecovery)recoverDropWork(w,p,m,s,assigned,short,a=>!risky(m,a)&&!m.rivalLand?.(a))
+  if(localRecovery&&!recoverDropWork(w,p,m,s,assigned,short,a=>!risky(m,a)&&!m.rivalLand?.(a)))
+   reconsiderHaul(w,p,m,s,assigned,a=>!risky(m,a)&&!m.rivalLand?.(a))
   return
  }
  for(let n=0;n<(crew.length>40?3:1);n++){
