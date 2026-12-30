@@ -70,6 +70,7 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `set_metadata` | `changes:{...}` | 1+ | Patch name; V2+ also description and tags. |
 | `set_seat` | `seat,changes:{...}` | 1+ | Patch civ/team/color/bot/stock/era; V2+ also start. |
 | `set_seats` | `seats:[...]` | 1+ | Replace the entire version-correct seat array. |
+| `append_seats` | `seats:[...]` | 2+ | Append 1–10 new explicit-start seats without altering existing seat IDs on an unchanged-size blank/minimal map (12 total maximum). |
 | `set_template` | `template:{...}` | 1+ | Replace the whole version-correct map/size/seed and (V2+) kind/opening/fairStarts. |
 | `set_triggers` | `document` | 2+ | Replace with a canonically validated declarative trigger document or null. |
 | `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4+ includes required quarter turn. |
@@ -89,7 +90,33 @@ removing its dependent authored berths in the same batch; no implicit
 deletion occurs. Changing dimensions or seat count requires clearing existing
 authored geometry and custom starts first, even if a map dimensions change
 would appear to leave some edits in bounds. Same-size reseeding retains
-the rows explicitly; the new actual World must still validate. Existing
+the rows explicitly; the new actual World must still validate. The separate `append_seats` operation is an explicit safe exception for
+expanding an already-authored **blank, minimal-opening** scenario without
+changing the actual dimensions. All existing and appended seats must have
+explicit legal starts; supply only the new version-correct seat rows, in
+the desired order. It does not modify existing seat records, custom starts,
+terrain, resources, owned placements, berth rows, metadata or trigger
+references. Existing seat IDs stay stable. Ordinary color uniqueness,
+human-prefix roles, start separation and footprint constraints still apply;
+the final actual World must validate. Generated or standard-opening
+scenarios, null starts, resizing, removal and renumbering are not supported
+by this operation. `set_seats` retains its original clearing guard.
+
+For example, append one human seat to a two-human authored scenario, then
+place a civilian worker for that new seat in the same batch (V2 row shape):
+
+```json
+[
+  {"op":"append_seats","seats":[{"civ":"builtin:france","team":0,"color":2,"bot":false,"stock":null,"era":null,"start":[140,40]}]},
+  {"op":"add_units","rows":[[2,"worker",142,45]]}
+]
+```
+
+Choose a free color and genuinely legal unused start in the actual map;
+these coordinates are illustrative. In V3–V5 the worker row ends with
+`null` for its group. Later operations may explicitly add the new seat's
+resources, sites or objectives while retaining all ordinary constraints.
+Existing
 trigger references are preserved unless explicitly replaced or cleared,
 and are validated for the final seat count. Seat color swaps can use
 multiple individually well-formed patches in one transaction; uniqueness

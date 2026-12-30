@@ -301,6 +301,19 @@ export function applyScenario(input,expectedHash,rawOps){
     const next=dimension(s.template,o.seats);o.seats.forEach(p=>seat(p,v,next))
     resize(next,o.seats.length!==s.seats.length);s.seats=clone(o.seats);return
    }
+   case 'append_seats':{
+    has(VERSION2,'Append seats');exact(o,['op','seats'],'Append seats')
+    // Explicit append-only authoring on a fixed blank/minimal opening. No
+    // generated-start reassignment, dimension change or old owner-ID remap.
+    const blank=t=>t.kind==='blank'&&t.opening==='minimal'
+    if(!blank(base.scenario.template)||!blank(s.template)||n!==base.n)fail('Appending seats requires an unchanged-size blank template with a minimal opening.')
+    if(base.scenario.seats.some(p=>p.start===null)||s.seats.some(p=>p.start===null))fail('Appending seats requires explicit starts for every existing seat.')
+    if(!Array.isArray(o.seats)||!o.seats.length||s.seats.length+o.seats.length>MAX_SEATS)fail('Append 1 or more seats without exceeding 12 total seats.')
+    const next=[...s.seats,...o.seats]
+    if(dimension(s.template,next)!==n)fail('Appending seats cannot change map dimensions.')
+    for(const p of o.seats){seat(p,v,n);if(p.start===null)fail('Every appended seat requires an explicit start tile.')}
+    s.seats=clone(next);return
+   }
    case 'set_template':{
     exact(o,['op','template'],'Set template');template(o.template,v)
     resize(dimension(o.template,s.seats))

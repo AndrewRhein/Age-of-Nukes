@@ -98,6 +98,7 @@ node tools/scenario_v4_test.mjs
 node tools/scenario_v4_local_bridge_test.mjs
 node tools/scenario_v4_peer_gate.mjs | real time
 node tools/scenario_transactions_test.mjs
+node tools/scenario_append_seats_test.mjs
 node tools/scenario_transactions_bridge_test.mjs
 node tools/scenario_templates_test.mjs
 node tools/scenario_templates_bridge_test.mjs
@@ -252,6 +253,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_compare_map_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_compare_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_authoring_tcp_qa.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_append_seats_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_playability_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_objective_lint_native_tcp_qa.gd | ^Pass: | no errors
