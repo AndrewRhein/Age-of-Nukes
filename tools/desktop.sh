@@ -35,6 +35,8 @@ node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
 node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
+node tools/god_power_test.mjs
+node tools/god_power_bridge_test.mjs | real time
 node tools/powerbook_test.mjs
 node tools/powerbook_expanded_test.mjs
 node tools/recruitment_test.mjs
@@ -159,6 +161,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/research_guide_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/research_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/god_battle_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/powerbook_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/powerbook_expanded_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/recruitment_panel_test.gd | ^Pass: | no errors

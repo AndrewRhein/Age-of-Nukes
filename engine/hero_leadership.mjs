@@ -83,9 +83,9 @@ const workdayRemaining=(w,p,h)=>h?.hp>0&&p.workday?.hero===h.id?Math.max(0,p.wor
 
 function workdayBlocked(w,p,hero){
  if(!hero||hero.k!=='president'||hero.i!==p.id||hero.hp<=0||hero.inside||p.dead||p.forfeit)return 'Select your own field hero.'
- if(leadership(p).level<2)return 'Leadership level 2 required.'
+ if(!p.god&&leadership(p).level<2)return 'Leadership level 2 required.'
  if(workdayRemaining(w,p,hero))return 'Community Workday is already underway.'
- const cooldown=Math.max(0,(p.workday?.ready||0)-w.tick)
+ const cooldown=p.god?0:Math.max(0,(p.workday?.ready||0)-w.tick)
  if(cooldown)return 'Ready in '+Math.ceil(cooldown/10)+' seconds.'
  if(!mentoring(w,hero))return 'Stop and stay safe for five seconds.'
  return ''
@@ -93,7 +93,7 @@ function workdayBlocked(w,p,hero){
 
 export function workdayStatus(w,p,hero){
  const remaining=workdayRemaining(w,p,hero)
- return {remaining,cooldown:Math.max(0,(p.workday?.ready||0)-w.tick),
+ return {remaining,cooldown:p.god?0:Math.max(0,(p.workday?.ready||0)-w.tick),
   active:!!remaining&&mentoring(w,hero),blocked:workdayBlocked(w,p,hero)}
 }
 

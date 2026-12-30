@@ -357,6 +357,8 @@ export class World{
  godMode(p,on){
   if(on&&this.prosperity)return
   if(!!p.god===on)return
+  battlePowers.godTransition(this,p,on)
+  influence.godTransition(p,on)
   p.god=on
   if(on){
    p.savedStock=p.stock
@@ -929,7 +931,7 @@ export class World{
   if(['/god','god mode'].includes(message.toLowerCase())){
    if(!this.allowGod||!this.room.code&&i!==0)return this.note(i,this.prosperity?'God mode is disabled for the Prosperity race.':'God mode is off. The lobby has to allow cheats before the match starts.')
    this.godMode(p,!p.god)
-   this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision and maximum population.':'disabled.'))
+   this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision, maximum population, unlimited test power points and instant power recharge.':'disabled.'))
    return
   }
   dispatchMessage(this,p,message)

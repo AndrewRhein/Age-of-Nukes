@@ -45,7 +45,7 @@ func advance(vis,events):
  var fx=vis.fx
  for e in events:
   var age=fx.clock-e.t*.1
-  var key="%d/%d/%s"%[int(e.t),int(e.i),e.k]
+  var key=str(e.get("id","%d/%d/%s"%[int(e.t),int(e.i),e.k]))
   var dest=Vector3(e.x,.04,e.y)
   if age<0:continue
   current[key]=true

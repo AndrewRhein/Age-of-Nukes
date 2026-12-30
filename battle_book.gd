@@ -85,6 +85,7 @@ func input(g,e):
  pointer=e.position
  if g.dragging or g.pipe_start or g.pan or g.minimoving:return false
  var book=g.state.battleBook
+ if armed and (not book.ready.has(armed) or delay(g,armed)>0 or book.get("blocked","")):armed=""
  var click=e is InputEventMouseButton and e.pressed
  if click and e.button_index==MOUSE_BUTTON_RIGHT and (opened or armed):
   cancel()
@@ -97,7 +98,8 @@ func input(g,e):
     focus=k
     if left:
      var d=book.powers[k]
-     if book.ready.has(k):message="Already learned"
+     if book.get("unlimited",false):message="Temporarily available in God mode"
+     elif book.ready.has(k):message="Already learned"
      elif not linked(book,k):message="Learn a connected power first"
      elif book.points<d.cost:message="Need %d more points"%int(d.cost-book.points)
      else:
@@ -118,7 +120,7 @@ func input(g,e):
  var positions=rail(g)
  for k in positions:
   if pointer.distance_to(positions[k])<22:
-   if left and delay(g,k)==0:
+   if left and delay(g,k)==0 and not book.get("blocked",""):
     armed="" if armed==k else k
     g.place=""
     g.intent=""
@@ -159,6 +161,7 @@ func draw(g):
   cancel()
   return
  var book=g.state.battleBook
+ if armed and (not book.ready.has(armed) or delay(g,armed)>0 or book.get("blocked","")):armed=""
  var h=g.hud
  var c=counter(g)
  var pulse=.5+.5*sin(g.visual_clock*3.)
@@ -171,25 +174,25 @@ func draw(g):
  ring(h,c,26,GOLD,1.5)
  ring(h,c,22,Color("293e49"),3.)
  if book.progress>0:h.draw_arc(c,22,-PI*.5,TAU*book.progress-PI*.5,80,ICE,3.,true)
- label(h,c,str(int(book.points)),19,GOLD)
+ label(h,c,"∞" if book.get("unlimited",false) else str(int(book.points)),19,GOLD)
  if hot:
   h.draw_rect(Rect2(c+Vector2(-216,33),Vector2(432,54)),INK)
-  label(h,c+Vector2(0,48),"Power tree   ·   %d%% toward the next point"%int(book.progress*100),15,GOLD)
-  label(h,c+Vector2(0,70),"Earn points from time, damage and deliveries.",14)
+  label(h,c+Vector2(0,48),"God mode   ·   Unlimited power points" if book.get("unlimited",false) else "Power tree   ·   %d%% toward the next point"%int(book.progress*100),15,GOLD)
+  label(h,c+Vector2(0,70),"Temporary powers; normal progress preserved." if book.get("unlimited",false) else "Earn points from time, damage and deliveries.",14)
  var positions=rail(g)
  for k in positions:
   var p=positions[k]
   var d=book.powers[k]
   var left=delay(g,k)
   var hover=pointer.distance_to(p)<22
-  medal(g,h,p,18,d,left==0,hover or armed==k)
+  medal(g,h,p,18,d,left==0 and not book.get("blocked",""),hover or armed==k)
   if left:
    h.draw_circle(p,17,Color("06111b94"))
    h.draw_arc(p,19,-PI*.5,TAU*left/float(d.cd)-PI*.5,48,GOLD,2.5,true)
    label(h,p,str(ceili(left*.1)),14)
   if hover:
    h.draw_rect(Rect2(p+Vector2(29,-26),Vector2(482,52)),INK)
-   label(h,p+Vector2(270,-11),d.name+"   ·   "+("Ready" if not left else "%ds remaining"%ceili(left*.1)),15,GOLD)
+   label(h,p+Vector2(270,-11),d.name+"   ·   "+("Effect limit reached" if book.get("blocked","") else "Ready" if not left else "%ds remaining"%ceili(left*.1)),15,GOLD)
    label(h,p+Vector2(270,10),d.description,14)
  if armed:
   var d=book.powers[armed]
@@ -239,7 +242,7 @@ func draw_tree(g,h,book,pulse):
   var v=Vector2.from_angle(i*TAU/96.)
   h.draw_line(c+v*250,c+v*(259 if i%4==0 else 254),Color(GOLD,.65 if i%4==0 else .27),1.5,true)
  label(h,c+Vector2(0,-231),"P O W E R S",18,GOLD)
- label(h,c+Vector2(0,-207),"%d points available"%int(book.points),16)
+ label(h,c+Vector2(0,-207),"God mode · Unlimited points" if book.get("unlimited",false) else "%d points available"%int(book.points),16)
  var close=c+Vector2(235,-208)
  h.draw_circle(close,18,INK)
  ring(h,close,18,GOLD)
@@ -273,7 +276,7 @@ func draw_tree(g,h,book,pulse):
  var info=c+Vector2(0,312)
  h.draw_rect(Rect2(info-Vector2(315,34),Vector2(630,68)),INK)
  h.draw_rect(Rect2(info-Vector2(315,34),Vector2(630,68)),Color(GOLD,.75),false,1.)
- var hint="Learned" if book.ready.has(focus) else "Click to learn for %d points"%int(d.cost)
+ var hint="Temporary access" if book.get("unlimited",false) else "Learned" if book.ready.has(focus) else "Click to learn for %d points"%int(d.cost)
  if not linked(book,focus):hint="Requires a connected power"
- label(h,info+Vector2(0,-13),"%s  ·  %ds cooldown  ·  %s"%[d.name,int(d.cd*.1),message if message else hint],15,GOLD)
+ label(h,info+Vector2(0,-13),"%s  ·  %s  ·  %s"%[d.name,"Instant recharge" if book.get("unlimited",false) else "%ds cooldown"%int(d.cd*.1),message if message else hint],15,GOLD)
  label(h,info+Vector2(0,12),d.description,15)

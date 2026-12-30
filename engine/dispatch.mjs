@@ -4,6 +4,7 @@ import {types,price} from './roster.mjs'
 import {techPrice,trait} from './doctrine.mjs'
 import {outerUnit} from './transport.mjs'
 import {leadership,mentoring,workdayStatus} from './hero_leadership.mjs'
+import {strikeRemaining,strikeBlocked} from './hero_power_status.mjs'
 import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
 
@@ -32,7 +33,7 @@ export function complete(w,u,kind,k){
  const p=w.players[u.i]
  if(p.dispatch)event(w,p,kind,{k,x:u.x,y:u.y})
 }
-export function damage(w,u,amount,seat,id){
+export function damage(w,u,amount,seat,id,godCast=false){
  if(u.battleShield>w.tick&&w.hostile(seat,u.i))amount*=.6
  const before=u.hp
  u.hp-=amount;u.hit=w.tick;u.attacker=id
@@ -41,7 +42,11 @@ export function damage(w,u,amount,seat,id){
  if(u.hp<=0&&!u.b)victim.record.lost++
  if(!source?.record||w.allied(seat,u.i))return
  const r=source.record
- r.damage+=Math.min(before,amount)
+ const credited=Math.min(before,amount)
+ r.damage+=credited
+ // Result stats stay factual; cheat-enabled HP changes do not add to the
+ // permanent battlefield power budget (including delayed cheat effects).
+ if(source.god||godCast)source.battleGodDamage=(source.battleGodDamage||0)+credited
  if(u.hp<=0){
   if(u.b)r.buildings++
   else r.kills++
@@ -107,7 +112,8 @@ export function heroStatus(w,seat){
   if(u.k==='president'){
    const outer=outerUnit(w,u)
    if(!outer)continue
-   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:u.cd||0,leadership:{...rank,active:mentoring(w,u)},workday:workdayStatus(w,w.players[seat],u)}
+   const p=w.players[seat],blocked=strikeBlocked(w,p,u)
+   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:strikeRemaining(w,p,u),...p.god&&blocked?{strikeBlocked:blocked}:{},leadership:{...rank,active:mentoring(w,u)},workday:workdayStatus(w,w.players[seat],u)}
   }
   if(u.k!=='hq'||u.build)continue
   hq=u.id

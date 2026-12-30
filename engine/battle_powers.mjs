@@ -21,12 +21,27 @@ export const byCiv=new Map()
 export const tree=p=>byCiv.get(p.civ)??common
 const supported=w=>!w.room.scenario&&!w.room.stress
 const empty=()=>({spent:0,ready:{},cargo:0})
+const MAX_EVENTS_PER_SEAT=12,MAX_GOD_EVENTS=24
+const eventRoom=(w,p)=>(w.battleEvents||[]).filter(e=>e.i===p.id).length<MAX_EVENTS_PER_SEAT&&(!p.god||(w.battleEvents||[]).filter(e=>e.god).length<MAX_GOD_EVENTS)
+// Pause the ordinary time/earned-damage/delivery budget during cheats. The
+// unlimited overlay never writes permanent unlocks; pre-existing progress is
+// retained. Old saves that were already in God mode start pausing now.
+export function godTransition(w,p,on){
+ if(!supported(w))return
+ const s=p.battleBook??=empty()
+ if(on)s.godSince=w.tick
+ else if(Number.isFinite(s.godSince)){
+  s.godTicks=(s.godTicks||0)+Math.max(0,w.tick-s.godSince)
+  delete s.godSince
+ }
+}
 export function delivery(w,p,amount){
- if(supported(w)&&amount>0)(p.battleBook??=empty()).cargo+=amount
+ if(supported(w)&&!p.god&&amount>0)(p.battleBook??=empty()).cargo+=amount
 }
 function wallet(w,p){
  const s=p.battleBook??empty()
- const total=w.tick/300+p.record.damage/600+s.cargo/450
+ const paused=(s.godTicks||0)+(p.god&&Number.isFinite(s.godSince)?Math.max(0,w.tick-s.godSince):0)
+ const total=Math.max(0,w.tick-paused)/300+Math.max(0,p.record.damage-(p.battleGodDamage||0))/600+s.cargo/450
  return {points:5+Math.floor(total)-s.spent,progress:total%1}
 }
 const knows=(s,k)=>Object.hasOwn(s.ready,k)
@@ -48,13 +63,13 @@ function strike(w,e){
  for(const u of w.active){
   if(!ground(u)||!w.hostile(e.i,u.i)||!inRange(u,e.x,e.y,e.r))continue
   const falloff=1-.55*Math.hypot(u.x-e.x,u.y-e.y)/e.r
-  damage(w,u,e.amount*falloff*(u.b?.55:1),e.i,0)
+  damage(w,u,e.amount*falloff*(u.b?.55:1),e.i,0,e.god)
  }
 }
 function attack(w,p,k,x,y){
  const hits=[]
  function push(dx,dy,delay,r,amount,lane=0){
-  hits.push({i:p.id,x:x+dx,y:y+dy,t:w.tick+delay,r,amount,lane})
+  hits.push({i:p.id,x:x+dx,y:y+dy,t:w.tick+delay,r,amount,lane,...p.god?{god:true}:{}})
  }
  if(k==='bolt')push(0,0,2,4,145)
  if(k==='raid'){
@@ -73,12 +88,14 @@ export function act(w,p,command,x,y){
  const d=book[k],s=p.battleBook??=empty()
  const fail=msg=>{if(!p.bot)w.note(p.id,msg)}
  if(command.startsWith('pp+')){
+  if(p.god){w.note(p.id,'Every power is temporarily unlocked in God mode.');return true}
   if(knows(s,k)||!connected(s,d)||wallet(w,p).points<d.cost)return fail('Check power points and prerequisites.')
   s.spent+=d.cost
   s.ready[k]=0
   return true
  }
- if(!command.startsWith('pp!')||!knows(s,k)||s.ready[k]>w.tick)return fail('Power unavailable or recharging.')
+ if(!command.startsWith('pp!')||!p.god&&(!knows(s,k)||s.ready[k]>w.tick))return fail('Power unavailable or recharging.')
+ if(!eventRoom(w,p))return fail('Power effect limit reached; wait for an earlier effect to finish.')
  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=w.n||y>=w.n||!visible(w,p,x,y))return fail('Choose visible ground.')
  const hits=attack(w,p,k,x,y)
  if(!attacks.has(k)){
@@ -91,11 +108,12 @@ export function act(w,p,command,x,y){
    if(k==='shield'||k==='renew')u.battleShield=Math.max(u.battleShield||0,w.tick+(k==='shield'?200:120))
   }
  }
- s.ready[k]=w.tick+d.cd
- ;(w.battleEvents??=[]).push({i:p.id,k,t:w.tick,x,y,effect:d.effect,hits})
+ if(knows(s,k))s.ready[k]=w.tick+d.cd
+ ;(w.battleEvents??=[]).push({id:'battle:'+(w.battleSerial=(w.battleSerial||0)+1),i:p.id,k,t:w.tick,x,y,effect:d.effect,hits,...p.god?{god:true}:{}})
  return true
 }
 export function step(w){
+ for(const p of w.players)if(p.god&&supported(w)&&!Number.isFinite(p.battleBook?.godSince))godTransition(w,p,true)
  if(!w.battleEvents?.length)return
  for(const e of w.battleEvents)for(const h of e.hits)if(h.t===w.tick)strike(w,h)
  if(w.tick-w.battleEvents[0].t>60)w.battleEvents=w.battleEvents.filter(e=>w.tick-e.t<=60)
@@ -105,7 +123,8 @@ export function report(w,p,vis,watch){
  const events=(w.battleEvents||[]).filter(e=>watch||e.i===p.id||vis[Math.floor(e.x)+w.n*Math.floor(e.y)])
  if(watch)return {battleEvents:events}
  const s=p.battleBook??empty()
- return {battleEvents:events,battleBook:{...wallet(w,p),ready:s.ready,powers:tree(p)}}
+ const powers=tree(p),ready=p.god?Object.fromEntries(Object.keys(powers).map(k=>[k,0])):s.ready
+ return {battleEvents:events,battleBook:{...wallet(w,p),...p.god?{unlimited:true}:{},...eventRoom(w,p)?{}:{blocked:'Power effect limit reached; wait for an earlier effect to finish.'},ready,powers}}
 }
 export function bot(w,p){
  if(!eligible(w,p))return

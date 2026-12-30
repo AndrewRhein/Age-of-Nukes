@@ -3,6 +3,7 @@ import {types,sight} from './roster.mjs'
 import {alpinePassClear} from './maps.mjs'
 import {damage} from './dispatch.mjs'
 import {drop,bombStep} from './airfields.mjs'
+import {strikeBlocked} from './hero_power_status.mjs'
 const distance=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
 const step=(u,angle,d)=>({x:u.x+Math.cos(angle)*d,y:u.y+Math.sin(angle)*d})
 const open=(w,x,y)=>x>=1&&y>=1&&x<w.n-1&&y<w.n-1&&w.free(Math.floor(x),Math.floor(y))
@@ -155,7 +156,9 @@ function strike(w,u,d,v){
 }
 export function callStrike(w,a,x,y){
  const p=w.players[a.i]
- if(a.cd||p.strikeReady>w.tick||!Number.isFinite(x+y)||distance(a,{x,y})>sight(a,p))return w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.')
+ const blocked=strikeBlocked(w,p,a)
+ if(blocked){w.note(a.i,blocked);return false}
+ if(!Number.isFinite(x+y)||distance(a,{x,y})>sight(a,p)){w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.');return false}
  // The sortie belongs to this player even if the hero is lost mid-flight.
  a.cd=450
  p.strikeReady=w.tick+a.cd
@@ -164,8 +167,9 @@ export function callStrike(w,a,x,y){
  for(const flank of [-1,1]){
   const pos=step(start,heading+Math.PI/2,flank*1.1)
   const u=w.add(a.i,'heavyBomber',pos.x,pos.y)
-  u.angle=heading;u.support={x,y,heading,left:19}
+  u.angle=heading;u.support={x,y,heading,left:19,...p.god?{god:true}:{}}
  }
+ return true
 }
 export function flyStrike(w,u,d){
  const s=u.support

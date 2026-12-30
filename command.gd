@@ -544,8 +544,13 @@ func site_recruitment(u):
 func priority_available(u):
  return u and u.size()>37 and u[37] is bool and u[9]>0 and u[7]>0 and g.own(u) and not g.watch.on() and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
+func strike_reason(u):
+ if g.state.get("god",false):return str(g.state.get("hero",{}).get("strikeBlocked",""))
+ return "Ready in %d seconds"%ceili(u[23]*.1) if u and u.size()>23 and u[23]>0 else ""
+
 func order_blocked(k):
  if not civic_review() and (k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k=="repeatWorkers"):return "This civic option is disabled pending review."
+ if k=="airstrike":return strike_reason(unit)
  if k=="prophetSurge":return ProphetPaint.surge_reason(g)
  if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
   if not ProphetPaint.selected(g) or group.size()!=1:return "Select your own living Prophet in Standard Solo."
@@ -925,7 +930,7 @@ func actions():
    title="Hero abilities"
    slots=["airstrike","stop","vision"]
    if group.size()==1 and hero_card_available() and hero_rank_for(unit) and g.state.hero.has("workday"):slots.append("communityWorkday")
-   suffix="Strike ready" if unit[23]==0 else "Strike %ds"%ceili(unit[23]*.1)
+   suffix="Support busy" if g.state.get("hero",{}).get("strikeBlocked","") else "Strike ready" if unit[23]==0 else "Strike %ds"%ceili(unit[23]*.1)
   elif unit[1] in ["fishing","trade","cargo"]:
    slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
    title="Civilian orders"
@@ -1058,10 +1063,10 @@ func actions():
    return
   if title=="Invoker":
    var f=InvokerPaint.faith(unit)
-   txt("Faith %d / %d"%[int(f.faith),int(f.cap)],20,top+111,16,GOLD,260,TEXT)
+   txt("Faith: Unlimited (God mode)" if f.get("unlimited",false) else "Faith %d / %d"%[int(f.faith),int(f.cap)],20,top+111,16,GOLD,260,TEXT)
    bar(Rect2(20,top+118,258,7),clampf(float(f.faith)/maxf(1.,f.cap),0.,1.),BLACK,InvokerPaint.INDIGO)
    if f.cast:txt("Concentrating · %.1fs left"%maxf(0.,float(f.cast.end-g.state.tick)*.1),20,top+147,13,IVORY,260,TEXT)
-   else:txt("Faith recharge +%d/s · select an invocation"%int(f.get("recharge",1)),20,top+147,13,IVORY,260,TEXT)
+   else:txt("Instant recharge · select an invocation" if f.get("unlimited",false) else "Faith recharge +%d/s · select an invocation"%int(f.get("recharge",1)),20,top+147,13,IVORY,260,TEXT)
    return
   if title=="Sanctuary":
    var sanctum=InvokerPaint.sanctuary(unit)
@@ -2261,9 +2266,10 @@ func hero_card(rectangle):
    color=IVORY
    hint=hp+"   ·   Click to select the transport; double-click to center."
   else:
-   caption="Ready" if int(info.cd)==0 else "%ds"%ceili(info.cd*.1)
-   color=GREEN if int(info.cd)==0 else GOLD
+   caption="Busy" if info.get("strikeBlocked","") else "Ready" if int(info.cd)==0 else "%ds"%ceili(info.cd*.1)
+   color=GREEN if int(info.cd)==0 and not info.get("strikeBlocked","") else GOLD
    hint=hp+"   ·   Click to select; double-click to center on your hero."
+   if info.get("strikeBlocked",""):hint+="   ·   "+str(info.strikeBlocked)
  elif status=="training":
   caption="Exit" if int(info.remaining)==0 else "T %ds"%ceili(info.remaining*.1)
   color=GOLD
@@ -2583,8 +2589,9 @@ func activate(k,batch):
  if k=="airstrike":
   var a=g.one()
   if not a or a[1]!="president":return
-  if a[23]:
-   flash("Ready in %d seconds"%ceili(a[23]*.1))
+  var why=strike_reason(a)
+  if why:
+   flash(why)
    return
   g.set_place("")
   g.intent="airstrike"

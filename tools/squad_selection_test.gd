@@ -426,6 +426,19 @@ func run():
  hero[23]=445
  g.deck.activate("airstrike",false)
  check(not g.intent,"Hero power rearmed while cooling down")
+ g.state.god=true
+ g.deck.activate("airstrike",false)
+ check(g.intent=="airstrike","God hero strike did not bypass recharge")
+ g.state.hero={"strikeBlocked":"Support limit reached."}
+ g.order(Vector2(12.,10.),0)
+ check(not g.intent and g.deck.local_notice=="Support limit reached.","God effect cap ignored")
+ g.state.hero={}
+ g.deck.activate("airstrike",false)
+ g.order(Vector2(12.,10.),0)
+ check(g.sent.data.what=="airstrike" and not g.intent,"God hero strike order missing")
+ g.state.god=false
+ g.deck.activate("airstrike",false)
+ check(not g.intent,"Hero strike retained God recharge after exit")
  g.hud.free()
  g.free()
  if not failures:print("Pass: squad clicks, box, orders, roster, squad ranges, waypoints and camera, bridge contours, groups, casualties and arrivals")
